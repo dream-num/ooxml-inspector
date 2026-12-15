@@ -6,6 +6,8 @@ import { isOfficeRelType } from '../common/namespace.js';
 import { XlsxError } from '../errors.js';
 import { parseSharedStringsPart } from '../parts/shared-strings/index.js';
 import type { SharedStringsPart } from '../parts/shared-strings/index.js';
+import { parseStylesPart } from '../parts/styles/index.js';
+import type { StylesPart } from '../parts/styles/index.js';
 import { parseWorkbookPart } from '../parts/workbook/index.js';
 import type { SheetState, WorkbookPart } from '../parts/workbook/index.js';
 import { Sheet } from './sheet.js';
@@ -34,6 +36,8 @@ export class Workbook {
     private cachedSheets: readonly Sheet[] | undefined;
     private sharedStringsLoaded = false;
     private cachedSharedStrings: SharedStringsPart | undefined;
+    private stylesLoaded = false;
+    private cachedStyles: StylesPart | undefined;
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -179,6 +183,41 @@ export class Workbook {
     /** 便捷返回解析后的共享字符串数组（不含 `sharedStrings.xml` 时为空数组）。 */
     sharedStrings(): readonly string[] {
         return this.sharedStringsPart()?.strings ?? [];
+    }
+
+    /** 按需流式解析并缓存 `styles.xml`（不含 `styles` 关系时返回 `undefined`）。 */
+    stylesPart(): StylesPart | undefined {
+        if (this.stylesLoaded) {
+            return this.cachedStyles;
+        }
+        const stylesRels = this.rawPart
+            .relationships()
+            .filter((rel) => isOfficeRelType(rel.type, 'styles'));
+        const [stylesRel] = stylesRels;
+        if (stylesRel === undefined) {
+            this.stylesLoaded = true;
+            return undefined;
+        }
+        if (stylesRels.length > 1) {
+            throw new XlsxError(
+                'INVALID_STYLES',
+                `Workbook contains multiple (${stylesRels.length}) styles relationships`,
+                { path: this.rawPart.path },
+            );
+        }
+        const part = this.rawPart.resolveRel(stylesRel.id);
+        if (part === undefined) {
+            const targetPath = this.rawPart.resolveRelTarget(stylesRel.id);
+            throw new XlsxError(
+                'INVALID_STYLES',
+                `Target part for styles relationship ${JSON.stringify(stylesRel.id)} (${targetPath ?? stylesRel.target}) is missing`,
+                { path: targetPath ?? this.rawPart.path },
+            );
+        }
+        const parsed = parseStylesPart(part);
+        this.cachedStyles = parsed;
+        this.stylesLoaded = true;
+        return parsed;
     }
 
     private getOrLoadSheet(index: number): Sheet | undefined {

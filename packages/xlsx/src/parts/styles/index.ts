@@ -1,0 +1,96 @@
+import type { Part } from '@ooxml-inspector/opc';
+import { readXmlBytes } from '@ooxml-inspector/xml';
+import type { XmlStartTag } from '@ooxml-inspector/xml';
+
+import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import { createLazyRawXml } from '../../common/part-base.js';
+import type { XmlPartModel } from '../../common/part-base.js';
+import { parseUnsignedInt } from '../../common/xml-attr.js';
+import { XlsxError } from '../../errors.js';
+import { readStyleColors } from './colors.js';
+import type { StyleColors } from './colors.js';
+import { readNumFmts } from './num-fmts.js';
+import type { NumFmt } from './num-fmts.js';
+
+export type { StyleColor } from './color.js';
+export type { RgbColor, StyleColors } from './colors.js';
+export type { NumFmt } from './num-fmts.js';
+
+/**
+ * `xl/styles.xml` 的 1:1 忠实只读模型（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）。
+ * @public
+ */
+export interface StylesPart extends XmlPartModel {
+    readonly numFmts: readonly NumFmt[];
+    readonly colors: StyleColors | undefined;
+}
+
+/**
+ * 通过 `XmlReader` 单遍流式解析样式表 Part 为忠实的 `StylesPart`。
+ */
+export function parseStylesPart(part: Part): StylesPart {
+    const bytes = part.bytes();
+    const partPath = part.path;
+
+    let numFmts: readonly NumFmt[] | undefined;
+    let colors: StyleColors | undefined;
+
+    readXmlBytes(bytes, (r) => {
+        const root = r.readRoot();
+        if (!isSpreadsheetTag(root, 'styleSheet')) {
+            throw new XlsxError(
+                'INVALID_STYLES',
+                `Expected root element <styleSheet> in ${partPath}, got <${root.name}>`,
+                { path: partPath },
+            );
+        }
+
+        r.readChildren((child) => {
+            if (!isSpreadsheetNs(child.namespace)) {
+                return;
+            }
+            switch (child.name) {
+                case 'numFmts':
+                    if (numFmts !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Duplicate <numFmts> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    validateOptionalCount(child, partPath);
+                    numFmts = readNumFmts(r, partPath);
+                    break;
+                case 'colors':
+                    if (colors !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Duplicate <colors> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    colors = readStyleColors(r, partPath);
+                    break;
+            }
+        });
+    });
+
+    return {
+        path: partPath,
+        rawPart: part,
+        rawXml: createLazyRawXml(bytes),
+        numFmts: numFmts ?? [],
+        colors,
+    };
+}
+
+function validateOptionalCount(tag: XmlStartTag, partPath: string): void {
+    const rawCount = tag.attr('count');
+    if (rawCount !== undefined && parseUnsignedInt(rawCount) === undefined) {
+        throw new XlsxError(
+            'INVALID_STYLES',
+            `Invalid count ${JSON.stringify(rawCount)} on <${tag.name}> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+}

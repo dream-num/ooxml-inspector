@@ -249,4 +249,19 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
         expect(nonEmptyRefs).toEqual(['A1', 'E1', 'A2', 'A3']);
     });
+
+    it('reads styles-numfmts-excel.xlsx (<numFmts> custom formats vs omitted built-in format)', () => {
+        const wb = openWorkbook(loadFixture('styles-numfmts-excel.xlsx'));
+        const styles = wb.stylesPart();
+
+        expect(styles).toBeDefined();
+        expect(styles?.path).toBe('/xl/styles.xml');
+        expect(styles?.colors).toBeUndefined();
+        expect(styles?.numFmts).toEqual([
+            { numFmtId: 176, formatCode: '"¥"#,##0.00;[Red]\\-"¥"#,##0.00' },
+            { numFmtId: 177, formatCode: 'yyyy\\-mm\\-dd' },
+            { numFmtId: 178, formatCode: '0.00"元"' },
+        ]);
+        expect(styles?.rawXml().root.name).toBe('styleSheet');
+    });
 });

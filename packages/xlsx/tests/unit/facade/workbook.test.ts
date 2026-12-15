@@ -132,6 +132,62 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
         });
         // 显式访问 sharedStringsPart() 时才报错
         expectErrorCode(() => wb.sharedStringsPart(), 'INVALID_SHARED_STRINGS');
+        // 无 styles 关系时 stylesPart() 返回 undefined 并缓存
+        expect(wb.stylesPart()).toBeUndefined();
+        expect(wb.stylesPart()).toBeUndefined();
+    });
+
+    it('lazily loads styles.xml, caches result, and throws INVALID_STYLES when styles target is missing', () => {
+        const withStyles = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_STRICT_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}"><sheets/></workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_STRICT_NS}/styles" Target="styles.xml"/>
+            </Relationships>`,
+            'xl/styles.xml': `<styleSheet xmlns="${SPREADSHEET_STRICT_NS}"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts></styleSheet>`,
+        });
+        const wb = openWorkbook(withStyles);
+        const styles = wb.stylesPart();
+        expect(styles?.path).toBe('/xl/styles.xml');
+        expect(styles?.numFmts).toEqual([{ numFmtId: 164, formatCode: '0.00' }]);
+        expect(wb.stylesPart()).toBe(styles);
+        expect(styles?.rawXml().root.name).toBe('styleSheet');
+
+        const missingStyles = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets/></workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/styles" Target="missing-styles.xml"/>
+            </Relationships>`,
+        });
+        const brokenWb = openWorkbook(missingStyles);
+        // 两次调用都应抛错（失败不缓存）
+        expectErrorCode(() => brokenWb.stylesPart(), 'INVALID_STYLES');
+        expectErrorCode(() => brokenWb.stylesPart(), 'INVALID_STYLES');
+
+        const multipleStyles = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets/></workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/styles" Target="styles1.xml"/>
+                <Relationship Id="rId2" Type="${OFFICE_REL_NS}/styles" Target="styles2.xml"/>
+            </Relationships>`,
+            'xl/styles1.xml': `<styleSheet xmlns="${SPREADSHEET_NS}"/>`,
+            'xl/styles2.xml': `<styleSheet xmlns="${SPREADSHEET_NS}"/>`,
+        });
+        expectErrorCode(() => openWorkbook(multipleStyles).stylesPart(), 'INVALID_STYLES');
     });
 
     it('throws typed XlsxError on missing workbook, invalid workbook, and missing sheet parts', () => {

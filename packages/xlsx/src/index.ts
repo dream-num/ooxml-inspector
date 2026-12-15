@@ -9,6 +9,13 @@ export { Workbook, openWorkbook } from './facade/workbook.js';
 export type { OpenWorkbookOptions } from './facade/workbook.js';
 export type { SharedStringsPart } from './parts/shared-strings/index.js';
 export type {
+    NumFmt,
+    RgbColor,
+    StyleColor,
+    StyleColors,
+    StylesPart,
+} from './parts/styles/index.js';
+export type {
     SheetState,
     WorkbookPart,
     WorkbookPr,
