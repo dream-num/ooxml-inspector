@@ -2,9 +2,11 @@ import { SaxesParser } from 'saxes';
 import type { SaxesAttributeNS, SaxesTagNS } from 'saxes';
 
 import { XmlError } from './errors.js';
-import type { CharRange, TextPos } from './errors.js';
+import type { CharRange } from './errors.js';
 
 const XMLNS_URI = 'http://www.w3.org/2000/xmlns/';
+const EMPTY_ATTRS: readonly XmlAttr[] = [];
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
 /**
  * XML 元素上单个非 `xmlns` 属性的只读视图。
@@ -17,9 +19,7 @@ export interface XmlAttr {
     readonly value: string;
 }
 
-type ChildEntry =
-    | { readonly kind: 'element'; readonly node: XmlNode }
-    | { readonly kind: 'text'; readonly text: string };
+type NodeContent = undefined | string | XmlNode | Array<XmlNode | string>;
 
 /**
  * 只读 XML 元素节点，保留命名空间、属性、子节点与原始源码切片。
@@ -29,8 +29,9 @@ export class XmlNode {
     private readonly doc: XmlDocument;
     private readonly _parent: XmlNode | undefined;
     private readonly _attrs: readonly XmlAttr[];
-    private readonly _children: ChildEntry[];
-    private _range: CharRange;
+    private _content: NodeContent;
+    private readonly _startOffset: number;
+    private _endOffset: number;
 
     /** 不含前缀的元素本地名。 */
     readonly name: string;
@@ -38,8 +39,6 @@ export class XmlNode {
     readonly namespace: string | undefined;
     /** 源码中的原始前缀（无前缀时为 `undefined`）。 */
     readonly prefix: string | undefined;
-    /** 元素起始 `<` 在源码中的 1-based 行列位置。 */
-    readonly pos: TextPos;
 
     /** @internal */
     constructor(
@@ -50,7 +49,6 @@ export class XmlNode {
         prefix: string | undefined,
         attrs: readonly XmlAttr[],
         startOffset: number,
-        pos: TextPos,
     ) {
         this.doc = doc;
         this._parent = parent;
@@ -58,24 +56,49 @@ export class XmlNode {
         this.namespace = namespace;
         this.prefix = prefix;
         this._attrs = attrs;
-        this._children = [];
-        this._range = { start: startOffset, end: startOffset };
-        this.pos = pos;
+        this._content = undefined;
+        this._startOffset = startOffset;
+        this._endOffset = startOffset;
     }
 
     /** @internal */
     _appendChildElement(child: XmlNode): void {
-        this._children.push({ kind: 'element', node: child });
+        const cur = this._content;
+        if (cur === undefined) {
+            this._content = child;
+        } else if (Array.isArray(cur)) {
+            cur.push(child);
+        } else {
+            this._content = [cur, child];
+        }
     }
 
     /** @internal */
     _appendText(text: string): void {
-        this._children.push({ kind: 'text', text });
+        if (text.length === 0) {
+            return;
+        }
+        const cur = this._content;
+        if (cur === undefined) {
+            this._content = text;
+        } else if (typeof cur === 'string') {
+            this._content = cur + text;
+        } else if (Array.isArray(cur)) {
+            const lastIdx = cur.length - 1;
+            const last = cur[lastIdx];
+            if (typeof last === 'string') {
+                cur[lastIdx] = last + text;
+            } else {
+                cur.push(text);
+            }
+        } else {
+            this._content = [cur, text];
+        }
     }
 
     /** @internal */
     _setEndOffset(endOffset: number): void {
-        this._range = { start: this._range.start, end: endOffset };
+        this._endOffset = endOffset;
     }
 
     /** 父元素节点，根元素返回 `undefined`。 */
@@ -85,12 +108,12 @@ export class XmlNode {
 
     /** 元素在 `XmlDocument.source` 中的字符区间 `[start, end)`。 */
     get range(): CharRange {
-        return this._range;
+        return { start: this._startOffset, end: this._endOffset };
     }
 
     /** 返回该元素在原始 XML 中的精确切片（不经重新序列化）。 */
     rawStr(): string {
-        return this.doc.source.slice(this._range.start, this._range.end);
+        return this.doc.source.slice(this._startOffset, this._endOffset);
     }
 
     /** 返回全部非 `xmlns` / `xmlns:*` 声明属性。 */
@@ -104,9 +127,15 @@ export class XmlNode {
      * - 传入 `namespaceUri` 时精确匹配该命名空间 URI 与本地名。
      */
     attr(localName: string, namespaceUri?: string): string | undefined {
+        const attrs = this._attrs;
+        const len = attrs.length;
+        if (len === 0) {
+            return undefined;
+        }
         const expectedNs = namespaceUri === '' ? undefined : namespaceUri;
-        for (const a of this._attrs) {
-            if (a.name === localName && a.namespace === expectedNs) {
+        for (let i = 0; i < len; i++) {
+            const a = attrs[i];
+            if (a !== undefined && a.name === localName && a.namespace === expectedNs) {
                 return a.value;
             }
         }
@@ -115,10 +144,21 @@ export class XmlNode {
 
     /** 拼接全部直系文本与 CDATA 子节点，保留原始空白字符。 */
     text(): string {
+        const cur = this._content;
+        if (cur === undefined) {
+            return '';
+        }
+        if (typeof cur === 'string') {
+            return cur;
+        }
+        if (!Array.isArray(cur)) {
+            return '';
+        }
         let out = '';
-        for (const entry of this._children) {
-            if (entry.kind === 'text') {
-                out += entry.text;
+        for (let i = 0; i < cur.length; i++) {
+            const entry = cur[i];
+            if (typeof entry === 'string') {
+                out += entry;
             }
         }
         return out;
@@ -126,12 +166,23 @@ export class XmlNode {
 
     /** 按文档顺序拼接全部后代文本与 CDATA 内容。 */
     collectText(): string {
+        const cur = this._content;
+        if (cur === undefined) {
+            return '';
+        }
+        if (typeof cur === 'string') {
+            return cur;
+        }
+        if (!Array.isArray(cur)) {
+            return cur.collectText();
+        }
         let out = '';
-        for (const entry of this._children) {
-            if (entry.kind === 'text') {
-                out += entry.text;
-            } else {
-                out += entry.node.collectText();
+        for (let i = 0; i < cur.length; i++) {
+            const entry = cur[i];
+            if (typeof entry === 'string') {
+                out += entry;
+            } else if (entry !== undefined) {
+                out += entry.collectText();
             }
         }
         return out;
@@ -139,10 +190,18 @@ export class XmlNode {
 
     /** 返回全部直系子元素（按文档顺序）。 */
     children(): XmlNode[] {
+        const cur = this._content;
+        if (cur === undefined || typeof cur === 'string') {
+            return [];
+        }
+        if (!Array.isArray(cur)) {
+            return [cur];
+        }
         const out: XmlNode[] = [];
-        for (const entry of this._children) {
-            if (entry.kind === 'element') {
-                out.push(entry.node);
+        for (let i = 0; i < cur.length; i++) {
+            const entry = cur[i];
+            if (entry !== undefined && typeof entry !== 'string') {
+                out.push(entry);
             }
         }
         return out;
@@ -154,9 +213,21 @@ export class XmlNode {
      * - 传入 `namespaceUri`（传 `''` 表示显式无命名空间）时精确匹配命名空间与本地名。
      */
     child(localName: string, namespaceUri?: string): XmlNode | undefined {
-        for (const entry of this._children) {
-            if (entry.kind === 'element' && matchesNode(entry.node, localName, namespaceUri)) {
-                return entry.node;
+        const cur = this._content;
+        if (cur === undefined || typeof cur === 'string') {
+            return undefined;
+        }
+        if (!Array.isArray(cur)) {
+            return matchesNode(cur, localName, namespaceUri) ? cur : undefined;
+        }
+        for (let i = 0; i < cur.length; i++) {
+            const entry = cur[i];
+            if (
+                entry !== undefined &&
+                typeof entry !== 'string' &&
+                matchesNode(entry, localName, namespaceUri)
+            ) {
+                return entry;
             }
         }
         return undefined;
@@ -164,10 +235,22 @@ export class XmlNode {
 
     /** 返回全部匹配的直系子元素。 */
     childrenNamed(localName: string, namespaceUri?: string): XmlNode[] {
+        const cur = this._content;
+        if (cur === undefined || typeof cur === 'string') {
+            return [];
+        }
+        if (!Array.isArray(cur)) {
+            return matchesNode(cur, localName, namespaceUri) ? [cur] : [];
+        }
         const out: XmlNode[] = [];
-        for (const entry of this._children) {
-            if (entry.kind === 'element' && matchesNode(entry.node, localName, namespaceUri)) {
-                out.push(entry.node);
+        for (let i = 0; i < cur.length; i++) {
+            const entry = cur[i];
+            if (
+                entry !== undefined &&
+                typeof entry !== 'string' &&
+                matchesNode(entry, localName, namespaceUri)
+            ) {
+                out.push(entry);
             }
         }
         return out;
@@ -182,12 +265,23 @@ export class XmlNode {
 
     /** 返回首个匹配的后代元素（不含自身）。 */
     findFirst(localName: string, namespaceUri?: string): XmlNode | undefined {
-        for (const entry of this._children) {
-            if (entry.kind === 'element') {
-                if (matchesNode(entry.node, localName, namespaceUri)) {
-                    return entry.node;
+        const cur = this._content;
+        if (cur === undefined || typeof cur === 'string') {
+            return undefined;
+        }
+        if (!Array.isArray(cur)) {
+            if (matchesNode(cur, localName, namespaceUri)) {
+                return cur;
+            }
+            return cur.findFirst(localName, namespaceUri);
+        }
+        for (let i = 0; i < cur.length; i++) {
+            const entry = cur[i];
+            if (entry !== undefined && typeof entry !== 'string') {
+                if (matchesNode(entry, localName, namespaceUri)) {
+                    return entry;
                 }
-                const nested = entry.node.findFirst(localName, namespaceUri);
+                const nested = entry.findFirst(localName, namespaceUri);
                 if (nested !== undefined) {
                     return nested;
                 }
@@ -201,12 +295,24 @@ export class XmlNode {
         namespaceUri: string | undefined,
         out: XmlNode[],
     ): void {
-        for (const entry of this._children) {
-            if (entry.kind === 'element') {
-                if (matchesNode(entry.node, localName, namespaceUri)) {
-                    out.push(entry.node);
+        const cur = this._content;
+        if (cur === undefined || typeof cur === 'string') {
+            return;
+        }
+        if (!Array.isArray(cur)) {
+            if (matchesNode(cur, localName, namespaceUri)) {
+                out.push(cur);
+            }
+            cur.collectDescendants(localName, namespaceUri, out);
+            return;
+        }
+        for (let i = 0; i < cur.length; i++) {
+            const entry = cur[i];
+            if (entry !== undefined && typeof entry !== 'string') {
+                if (matchesNode(entry, localName, namespaceUri)) {
+                    out.push(entry);
                 }
-                entry.node.collectDescendants(localName, namespaceUri, out);
+                entry.collectDescendants(localName, namespaceUri, out);
             }
         }
     }
@@ -229,20 +335,19 @@ export class XmlDocument {
 
     /** 解析 UTF-8 XML 字符串（自动剥离前导 UTF-8 BOM）。 */
     static parse(rawSource: string): XmlDocument {
-        const source = rawSource.startsWith('\uFEFF') ? rawSource.slice(1) : rawSource;
-        if (source.trim().length === 0) {
+        const source =
+            rawSource.length > 0 && rawSource.charCodeAt(0) === 0xfeff
+                ? rawSource.slice(1)
+                : rawSource;
+        if (isWhitespaceOnly(source)) {
             throw new XmlError('EMPTY_DOCUMENT', 'XML document is empty');
         }
-        const lineStarts = computeLineStarts(source);
 
         const parser = new SaxesParser({ xmlns: true, position: true });
         let parseError: XmlError | undefined;
 
-        const doc = Object.create(XmlDocument.prototype) as {
-            source: string;
-            root: XmlNode;
-        };
-        doc.source = source;
+        const doc = Object.create(XmlDocument.prototype) as XmlDocument;
+        (doc as { source: string }).source = source;
 
         const startOffsetStack: number[] = [];
         const nodeStack: XmlNode[] = [];
@@ -267,32 +372,36 @@ export class XmlDocument {
             if (parseError !== undefined) return;
 
             const startOffset = startOffsetStack.pop() ?? 0;
-            const pos = offsetToPos(lineStarts, startOffset);
 
-            const attrs: XmlAttr[] = [];
-            for (const rawAttr of Object.values(tag.attributes) as SaxesAttributeNS[]) {
-                // 跳过 xmlns / xmlns:* 命名空间声明，只保留元素属性。
-                if (rawAttr.uri === XMLNS_URI) {
+            const rawAttrs = tag.attributes as Record<string, SaxesAttributeNS>;
+            let attrs: XmlAttr[] | undefined;
+            for (const key in rawAttrs) {
+                const rawAttr = rawAttrs[key];
+                if (rawAttr === undefined || rawAttr.uri === XMLNS_URI) {
                     continue;
                 }
-                attrs.push({
+                const attr: XmlAttr = {
                     name: rawAttr.local,
                     namespace: rawAttr.uri !== '' ? rawAttr.uri : undefined,
                     prefix: rawAttr.prefix !== '' ? rawAttr.prefix : undefined,
                     value: rawAttr.value,
-                });
+                };
+                if (attrs === undefined) {
+                    attrs = [attr];
+                } else {
+                    attrs.push(attr);
+                }
             }
 
             const parent = nodeStack[nodeStack.length - 1];
             const node = new XmlNode(
-                doc as XmlDocument,
+                doc,
                 parent,
                 tag.local,
                 tag.uri !== '' ? tag.uri : undefined,
                 tag.prefix !== '' ? tag.prefix : undefined,
-                attrs,
+                attrs ?? EMPTY_ATTRS,
                 startOffset,
-                pos,
             );
 
             if (parent !== undefined) {
@@ -328,15 +437,15 @@ export class XmlDocument {
             throw new XmlError('EMPTY_DOCUMENT', 'XML document has no root element');
         }
 
-        doc.root = rootNode;
-        return doc as XmlDocument;
+        (doc as { root: XmlNode }).root = rootNode;
+        return doc;
     }
 
     /** 按严格 UTF-8 解码字节流并解析为 `XmlDocument`。 */
     static parseBytes(bytes: Uint8Array): XmlDocument {
         let text: string;
         try {
-            text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+            text = UTF8_DECODER.decode(bytes);
         } catch (err) {
             const detail = err instanceof Error ? err.message : String(err);
             throw new XmlError('INVALID_UTF8', `XML is not valid UTF-8: ${detail}`);
@@ -355,6 +464,16 @@ export class XmlDocument {
     }
 }
 
+function isWhitespaceOnly(source: string): boolean {
+    for (let i = 0; i < source.length; i++) {
+        const code = source.charCodeAt(i);
+        if (code !== 32 && code !== 9 && code !== 10 && code !== 13) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function matchesNode(
     node: XmlNode,
     localName: string | undefined,
@@ -370,33 +489,4 @@ function matchesNode(
         return node.namespace === undefined;
     }
     return node.namespace === namespaceUri;
-}
-
-function computeLineStarts(source: string): number[] {
-    const starts = [0];
-    for (let i = 0; i < source.length; i++) {
-        if (source.charCodeAt(i) === 10) {
-            starts.push(i + 1);
-        }
-    }
-    return starts;
-}
-
-function offsetToPos(lineStarts: readonly number[], offset: number): TextPos {
-    let lo = 0;
-    let hi = lineStarts.length - 1;
-    while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1;
-        const midStart = lineStarts[mid] ?? 0;
-        if (midStart <= offset) {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
-    }
-    const lineStart = lineStarts[lo] ?? 0;
-    return {
-        line: lo + 1,
-        col: offset - lineStart + 1,
-    };
 }

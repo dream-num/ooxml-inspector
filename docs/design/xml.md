@@ -64,7 +64,6 @@ export class XmlNode {
     readonly name: string;
     readonly namespace: string | undefined;
     readonly prefix: string | undefined;
-    readonly pos: TextPos;
     readonly range: CharRange;
     readonly parent: XmlNode | undefined;
 

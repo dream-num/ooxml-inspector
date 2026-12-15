@@ -4,7 +4,7 @@ English | [中文](./README.zh-CN.md)
 
 Read-only W3C XML 1.0 and Namespaces tree reader in pure TypeScript, backed by `saxes`.
 
-`@ooxml-inspector/xml` parses XML strings or UTF-8 bytes into an immutable `XmlDocument` / `XmlNode` tree with strict well-formedness checks, namespace URI resolution, exact source slices (`rawStr()`), and 1-based line/column positions.
+`@ooxml-inspector/xml` parses XML strings or UTF-8 bytes into an immutable `XmlDocument` / `XmlNode` tree with strict well-formedness checks, namespace URI resolution, and exact source slices (`rawStr()`).
 
 ## Runtime & Dependencies
 
@@ -31,14 +31,14 @@ const rel = doc.root.child('Relationship', NS);
 console.log(rel?.attr('Id'));      // 'rId1'
 console.log(rel?.attr('Target'));  // 'xl/workbook.xml'
 console.log(rel?.rawStr());        // '<Relationship Id="rId1" Target="xl/workbook.xml"/>'
-console.log(rel?.pos);             // { line: 1, col: ... }
+console.log(rel?.range);           // { start: ..., end: ... }
 ```
 
 ## Public API
 
 - `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)` — strict UTF-8 and XML 1.0 + Namespaces parser (strips leading UTF-8 BOM).
 - `XmlDocument` — exposes `source`, `root`, `descendants(localName?, namespaceUri?)`, `findFirst(localName, namespaceUri?)`.
-- `XmlNode` — exposes `name`, `namespace`, `prefix`, `pos`, `range`, `parent`, `rawStr()`, `attrs()`, `attr(localName, namespaceUri?)`, `text()`, `collectText()`, `children()`, `child(localName, namespaceUri?)`, `childrenNamed(localName, namespaceUri?)`, `descendants(...)`, `findFirst(...)`.
+- `XmlNode` — exposes `name`, `namespace`, `prefix`, `range`, `parent`, `rawStr()`, `attrs()`, `attr(localName, namespaceUri?)`, `text()`, `collectText()`, `children()`, `child(localName, namespaceUri?)`, `childrenNamed(localName, namespaceUri?)`, `descendants(...)`, `findFirst(...)`.
 - `XmlAttr`, `TextPos`, `CharRange`, `XmlErrorCode`, `XmlError` — typed attribute, position, and error definitions.
 
 ## License

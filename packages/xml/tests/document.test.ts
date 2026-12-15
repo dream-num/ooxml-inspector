@@ -37,7 +37,7 @@ describe('XmlDocument & XmlNode', () => {
         expect(bItem?.attr('flag', NS_B)).toBe('true');
     });
 
-    it('preserves exact rawStr slices and 1-based line/column positions', () => {
+    it('preserves exact rawStr slices and character ranges', () => {
         const xml = `<root>
     <row r="1"><c r="A1"><v>42</v></c></row>
     <empty a="1"/>
@@ -46,11 +46,11 @@ describe('XmlDocument & XmlNode', () => {
         const doc = XmlDocument.parse(xml);
         const cell = doc.findFirst('c');
         expect(cell?.rawStr()).toBe('<c r="A1"><v>42</v></c>');
-        expect(cell?.pos).toEqual({ line: 2, col: 16 });
+        expect(cell?.range).toEqual({ start: 22, end: 45 });
 
         const empty = doc.findFirst('empty');
         expect(empty?.rawStr()).toBe('<empty a="1"/>');
-        expect(empty?.pos).toEqual({ line: 3, col: 5 });
+        expect(empty?.range).toEqual({ start: 56, end: 70 });
 
         expect(doc.root.rawStr()).toBe(xml);
     });
