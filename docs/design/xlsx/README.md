@@ -866,6 +866,21 @@ export interface TablePart extends XmlPartModel {
     readonly tableColumns: readonly TableColumn[];
     readonly tableStyleInfo: TableStyleInfo | undefined;
 }
+
+/** @public */
+export interface SheetComment {
+    readonly ref: string;
+    readonly authorId: number;
+    readonly guid: string | undefined;
+    readonly shapeId: number | undefined;
+    readonly text: string;
+}
+
+/** @public */
+export interface CommentsPart extends XmlPartModel {
+    readonly authors: readonly string[];
+    readonly commentList: readonly SheetComment[];
+}
 ```
 
 ### 3.3 Layer 2：`facade/` 高层只读门面
@@ -916,6 +931,7 @@ export class Sheet {
 
     rawXml(): XmlDocument;
     tableParts(): readonly TablePart[];
+    commentsPart(): CommentsPart | undefined;
     col(colIndex: number): Col | undefined;
     row(rowNumber: number): Row | undefined;
     cell(ref: string): Cell | undefined;
@@ -971,6 +987,7 @@ export class Workbook {
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，或样式记录节点缺失必填属性/单个必填子元素或格式非法 |
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序或属性非法 |
+| `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，或缺少 `<authors>`/`<commentList>`/`<text>` 或属性非法 |
 
 ## 5. 解析规则实测依据索引
 
@@ -990,7 +1007,8 @@ export class Workbook {
 12. [worksheet/views-and-page.md](../../research/xlsx/worksheet/views-and-page.md)：`<sheetPr>`、`<sheetViews>`（冻结/拆分窗格与选区）、`<pageMargins>` 与 `<pageSetup>`；
 13. [worksheet/hyperlinks-dv-tables.md](../../research/xlsx/worksheet/hyperlinks-dv-tables.md)：`<hyperlinks>`、`<dataValidations>` 与 `<tableParts>`；
 14. [worksheet/auto-filter-cf.md](../../research/xlsx/worksheet/auto-filter-cf.md)：`<autoFilter>`（列筛选与 `<sortState>`）与 `<conditionalFormatting>`（`<cfRule>`、色阶、数据条与图标集）；
-15. [table.md](../../research/xlsx/table.md)：`xl/tables/table*.xml`（`<table>`、`<tableColumns>` 与 `<tableStyleInfo>`）。
+15. [table.md](../../research/xlsx/table.md)：`xl/tables/table*.xml`（`<table>`、`<tableColumns>` 与 `<tableStyleInfo>`）；
+16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）。
 
 ## 6. 增量扩展约定
 

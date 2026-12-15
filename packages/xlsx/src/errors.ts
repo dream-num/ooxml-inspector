@@ -12,7 +12,8 @@ export type XlsxErrorCode =
     | 'INVALID_CELL_REF'
     | 'INVALID_CELL_VALUE'
     | 'INVALID_STYLES'
-    | 'INVALID_TABLE';
+    | 'INVALID_TABLE'
+    | 'INVALID_COMMENTS';
 
 /**
  * {@link XlsxError} 构造选项。

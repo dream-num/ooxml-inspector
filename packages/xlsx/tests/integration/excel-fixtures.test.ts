@@ -653,5 +653,28 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             { id: 2, name: 'Price', totalsRowFunction: 'sum', totalsRowLabel: undefined },
         ]);
         expect(tables[0]?.rawXml().root.name).toBe('table');
+
+        const comments = sheet?.commentsPart();
+        expect(comments).toBeDefined();
+        expect(sheet?.commentsPart()).toBe(comments);
+        expect(comments?.path).toBe('/xl/comments1.xml');
+        expect(comments?.authors).toEqual(['fixture']);
+        expect(comments?.commentList).toEqual([
+            {
+                ref: 'A1',
+                authorId: 0,
+                guid: undefined,
+                shapeId: 0,
+                text: 'Header note',
+            },
+            {
+                ref: 'B2',
+                authorId: 0,
+                guid: undefined,
+                shapeId: 0,
+                text: 'Line 1\rLine 2',
+            },
+        ]);
+        expect(comments?.rawXml().root.name).toBe('comments');
     });
 });

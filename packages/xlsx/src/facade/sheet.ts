@@ -4,6 +4,8 @@ import type { XmlDocument } from '@ooxml-inspector/xml';
 import { parseCellRef } from '../common/cell-ref.js';
 import { isOfficeRelType } from '../common/namespace.js';
 import { XlsxError } from '../errors.js';
+import { parseCommentsPart } from '../parts/comments/index.js';
+import type { CommentsPart } from '../parts/comments/index.js';
 import { parseTablePart } from '../parts/table/index.js';
 import type { TablePart } from '../parts/table/index.js';
 import type { SheetState } from '../parts/workbook/index.js';
@@ -27,6 +29,8 @@ import type { ResolvedCellValue } from './cell-value.js';
 export class Sheet {
     private readonly getSharedStrings: () => readonly string[];
     private cachedTableParts: readonly TablePart[] | undefined;
+    private commentsLoaded = false;
+    private cachedCommentsPart: CommentsPart | undefined;
 
     /** 工作表标签名（`<sheet name="...">`）。 */
     readonly name: string;
@@ -107,6 +111,41 @@ export class Sheet {
         }
         this.cachedTableParts = tables;
         return tables;
+    }
+
+    /** 按需流式解析并缓存当前工作表关联的 `comments*.xml`（无 `comments` 关系时返回 `undefined`）。 */
+    commentsPart(): CommentsPart | undefined {
+        if (this.commentsLoaded) {
+            return this.cachedCommentsPart;
+        }
+        const commentRels = this.rawPart
+            .relationships()
+            .filter((rel) => isOfficeRelType(rel.type, 'comments'));
+        const [commentRel] = commentRels;
+        if (commentRel === undefined) {
+            this.commentsLoaded = true;
+            return undefined;
+        }
+        if (commentRels.length > 1) {
+            throw new XlsxError(
+                'INVALID_COMMENTS',
+                `Worksheet ${this.path} contains multiple (${commentRels.length}) comments relationships`,
+                { path: this.path },
+            );
+        }
+        const target = this.rawPart.resolveRel(commentRel.id);
+        if (target === undefined) {
+            const targetPath = this.rawPart.resolveRelTarget(commentRel.id);
+            throw new XlsxError(
+                'INVALID_COMMENTS',
+                `Target part for comments relationship ${JSON.stringify(commentRel.id)} (${targetPath ?? commentRel.target}) is missing`,
+                { path: targetPath ?? this.path },
+            );
+        }
+        const parsed = parseCommentsPart(target);
+        this.cachedCommentsPart = parsed;
+        this.commentsLoaded = true;
+        return parsed;
     }
 
     /** 按 1-based 列号查找首个覆盖该列的 `<col>` 定义。 */
