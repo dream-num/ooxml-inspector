@@ -4,7 +4,9 @@ English | [中文](./README.zh-CN.md)
 
 Read-only SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`) inspector in pure TypeScript.
 
-`@ooxml-inspector/xlsx` provides a single-entry workbook reader (`openWorkbook`) that internally composes `@ooxml-inspector/opc` and `@ooxml-inspector/xml`. It exposes parsed spreadsheet domain semantics (`Workbook`, `Sheet`, sparse `Cell`, `CellFormula`, shared strings) alongside lossless `rawXml` access to the underlying `XmlDocument` and `XmlNode` trees, supporting both Transitional and Strict OOXML.
+`@ooxml-inspector/xlsx` composes `@ooxml-inspector/opc` and `@ooxml-inspector/xml` into a single-entry workbook reader (`openWorkbook`) split into two layers:
+- **Layer 1 (Faithful Part models)**: Streaming zero-tree parsers for `workbook.xml`, `sharedStrings.xml`, and `worksheets/sheet*.xml` that preserve raw OOXML attributes (omitted optional attributes remain `undefined`) with lazy cached Part-level `rawXml()`.
+- **Layer 2 (Read-only Facade)**: `Workbook`, `Sheet`, and `resolveCellValue()` for sparse lookup and cross-part semantic reading over the in-memory Part models.
 
 ## Runtime & Dependencies
 
@@ -23,45 +25,36 @@ pnpm add @ooxml-inspector/xlsx
 import { openWorkbook } from '@ooxml-inspector/xlsx';
 
 const wb = openWorkbook(bytes);
-
-console.log('date1904:', wb.date1904);
-console.log('sheets:', wb.sheets().map((s) => `${s.name} (${s.state})`));
-
 const sheet = wb.sheet('Sheet1');
-const cell = sheet?.cell('C1');
-if (cell) {
-    // Parsed spreadsheet semantics
-    console.log(cell.ref, cell.valueType, cell.value, cell.formula);
 
-    // Lossless access to underlying <c> XML attributes and child nodes
-    console.log('cm:', cell.rawXml.attr('cm'));
+if (sheet) {
+    // Faithful OOXML cell attributes (t, s, cm, vm, v, f, is)
+    const cell = sheet.cell('C1');
+    console.log(cell?.ref, cell?.t, cell?.s, cell?.cm, cell?.f);
+
+    // Cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings)
+    const val = sheet.cellValue('C1');
+    console.log(val?.valueType, val?.value, val?.hasCachedValue);
+
+    // Lazy Part-level XmlDocument escape hatch for unmodeled blocks or extensions
+    console.log(sheet.rawXml().root.name);
 }
 ```
 
 ## Public API
 
 - `openWorkbook(bytes, options?)` / `Workbook.open(bytes, options?)`: Synchronously opens a `.xlsx` / `.xlsm` / `.xltx` archive (`OpenWorkbookOptions`, including `maxUncompressedBytes`, defaulting to 200 MiB).
-- `Workbook`:
-  - `date1904`: Whether the workbook uses the 1904 date system (`<workbookPr date1904="1"/>`).
-  - `sheets()` / `sheet(name)` / `sheetAt(index)`: Access worksheets in `<sheets>` document order (non-worksheet tabs such as chartsheets are excluded).
-  - `sharedStrings()`: Decoded shared string table (`ST_Xstring` single-pass unescaping, excluding `<rPh>` phonetic runs; empty array if `sharedStrings.xml` is absent).
-  - `rawPackage`: Underlying `@ooxml-inspector/opc` `Package`.
-  - `rawXml`: Underlying `workbook.xml` `XmlDocument`.
-- `Sheet`:
-  - `name`, `sheetId`, `state` (`SheetState`: `'visible' | 'hidden' | 'veryHidden'`), `path`, `rawPart`, `rawXml` (worksheet `XmlDocument`)
-  - `dimension`: Declared `<dimension>` (`SheetDimension | undefined`, extending `CellRange` with `rawXml`).
-  - `sheetFormatPr`: Worksheet default layout properties (`SheetFormatPr | undefined`: `baseColWidth`, `defaultColWidth`, `defaultRowHeight`, `customHeight`, `zeroHeight`, `outlineLevelRow`, `outlineLevelCol`, `thickTop`, `thickBottom`, `rawXml`).
-  - `cols` / `col(colIndex)`: Column range definitions (`readonly Col[]` across all `<cols>` blocks; 1-based lookup via `col(colIndex)`).
-  - `rows` / `row(rowNumber)`: Sparse rows map (`ReadonlyMap<number, Row>`, keyed by 1-based row number in document order, including cell-less rows carrying height/hidden/style/outline properties; each `Row` exposes `cells: ReadonlyMap<number, Cell>` keyed by 1-based column).
-  - `mergeCells`: Merged cell ranges in document order (`readonly MergeCell[]`, each extending `CellRange` with `rawXml`).
-  - `cell(ref)` / `cellAt(row, col)`: Lookup a sparse cell by A1 reference (column letters are ASCII case-insensitive) or 1-based `(row, col)`.
-  - `forEachCell(fn)`: Zero-allocation traversal over all sparse cells in `<sheetData>` document order.
-- `CellRange`: 1-based inclusive rectangular range (`ref`, `startRow`, `startCol`, `endRow`, `endCol`).
-- `Cell`:
-  - `ref`, `row`, `col` (1-based), `value` (`CellValue`), `valueType` (`CellValueType`: `'empty' | 'number' | 'string' | 'boolean' | 'error'`), `formula` (`CellFormula | undefined`), `styleIndex`, `rawXml` (`<c>` `XmlNode`).
-- `CellFormula`:
-  - `kind` (`FormulaKind`: `'normal' | 'shared' | 'array' | 'dataTable'`), `text` (`undefined` on shared-formula slave cells that omit text), `ref`, `sharedIndex`, `hasCachedValue` (distinguishes uncached formulas from cached empty strings `<v/>`), `rawXml` (`<f>` `XmlNode`).
-- `XlsxError`, `XlsxErrorCode`, `XlsxErrorOptions`: Typed errors thrown on missing or invalid workbook, worksheet, shared strings, cell reference, or cell value structures.
+- `Workbook` (Facade):
+  - `date1904`, `rawPackage`, `rawPart`, `part` (`WorkbookPart`), lazy cached `rawXml()`.
+  - `sheets()` / `sheet(name)` / `sheetAt(index)`: Access worksheets in `<sheets>` document order (non-worksheet tabs such as chartsheets are filtered out, while `wb.part.sheets` preserves all declared entries).
+  - `sharedStringsPart()` / `sharedStrings()`: Lazily streamed `SharedStringsPart` and decoded string list (`ST_Xstring` single-pass unescaping, excluding `<rPh>` phonetic runs).
+- `Sheet` (Facade):
+  - `name`, `sheetId`, `state` (`SheetState`: `'visible' | 'hidden' | 'veryHidden'`), `path`, `rawPart`, `part` (`WorksheetPart`), lazy cached `rawXml()`.
+  - `dimension`, `sheetFormatPr`, `cols`, `rows`, `mergeCells`.
+  - `col(colIndex)` / `row(rowNumber)` / `cell(ref)` / `cellAt(row, col)` / `forEachCell(fn)`: Zero-allocation access to faithful `Col`, `Row`, and `Cell` records.
+  - `cellValue(ref)` / `cellValueAt(row, col)` & `resolveCellValue(cell, sharedStrings?, partPath?)`: Resolve semantic `{ value, valueType, hasCachedValue }`.
+- Faithful Part models: `XmlPartModel`, `WorkbookPart`, `WorkbookPr`, `WorkbookSheetRef`, `SharedStringsPart`, `WorksheetPart`, `CellRange`, `SheetDimension`, `MergeCell`, `SheetFormatPr`, `Col`, `Row`, `Cell`, `CellType`, `CellFormula`, `FormulaType`.
+- `XlsxError`, `XlsxErrorCode`, `XlsxErrorOptions`: Typed errors thrown on missing or invalid workbook, worksheet, shared strings, cell reference, cell value, or styles structures.
 
 ## License
 

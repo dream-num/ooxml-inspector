@@ -1,8 +1,9 @@
 import type { Part } from '@ooxml-inspector/opc';
-import { XmlDocument } from '@ooxml-inspector/xml';
+import type { XmlDocument } from '@ooxml-inspector/xml';
 
-import { parseCellRef } from './common/cell-ref.js';
-import { parseWorksheet } from './features/worksheet/index.js';
+import { parseCellRef } from '../common/cell-ref.js';
+import type { SheetState } from '../parts/workbook/index.js';
+import { parseWorksheetPart } from '../parts/worksheet/index.js';
 import type {
     Cell,
     Col,
@@ -10,31 +11,30 @@ import type {
     Row,
     SheetDimension,
     SheetFormatPr,
-} from './features/worksheet/index.js';
+    WorksheetPart,
+} from '../parts/worksheet/index.js';
+import { resolveCellValue } from './cell-value.js';
+import type { ResolvedCellValue } from './cell-value.js';
 
 /**
- * 工作表可见状态（ECMA-376 Part 1 §18.18.68 `ST_SheetState`）。
- * @public
- */
-export type SheetState = 'visible' | 'hidden' | 'veryHidden';
-
-/**
- * 电子表格中的单张普通工作表；构造时一次性解析工作表 XML 与全部表级属性及稀疏行列单元格。
+ * 电子表格中的单张普通工作表高层门面；内部封装 Layer 1 的 `WorksheetPart`。
  * @public
  */
 export class Sheet {
+    private readonly getSharedStrings: () => readonly string[];
+
     /** 工作表标签名（`<sheet name="...">`）。 */
     readonly name: string;
     /** 工作簿内唯一数字标识（`<sheet sheetId="...">`）。 */
     readonly sheetId: number;
-    /** 可见状态（省略时默认为 `'visible'`）。 */
+    /** 规范默认可见状态（`<sheet state>` 省略时默认为 `'visible'`）。 */
     readonly state: SheetState;
     /** 对应工作表 Part 的规范化 OPC 路径（如 `'/xl/worksheets/sheet1.xml'`）。 */
     readonly path: string;
     /** 底层 OPC `Part`。 */
     readonly rawPart: Part;
-    /** 工作表底层 `XmlDocument`。 */
-    readonly rawXml: XmlDocument;
+    /** 对应的 Layer 1 忠实工作表模型。 */
+    readonly part: WorksheetPart;
     /** 工作表 XML 声明的使用范围（`<dimension>`，省略时为 `undefined`）。 */
     readonly dimension: SheetDimension | undefined;
     /** 工作表全局默认布局属性（`<sheetFormatPr>`，省略时为 `undefined`）。 */
@@ -52,23 +52,26 @@ export class Sheet {
         sheetId: number,
         state: SheetState,
         rawPart: Part,
-        sharedStrings: readonly string[],
+        getSharedStrings: () => readonly string[],
     ) {
+        const part = parseWorksheetPart(rawPart);
         this.name = name;
         this.sheetId = sheetId;
         this.state = state;
-        this.path = rawPart.path;
+        this.path = part.path;
         this.rawPart = rawPart;
+        this.part = part;
+        this.dimension = part.dimension;
+        this.sheetFormatPr = part.sheetFormatPr;
+        this.cols = part.cols;
+        this.rows = part.rows;
+        this.mergeCells = part.mergeCells;
+        this.getSharedStrings = getSharedStrings;
+    }
 
-        const rawXml = XmlDocument.parseBytes(rawPart.bytes());
-        const parsed = parseWorksheet(rawXml, sharedStrings, rawPart.path);
-
-        this.rawXml = rawXml;
-        this.dimension = parsed.dimension;
-        this.sheetFormatPr = parsed.sheetFormatPr;
-        this.cols = parsed.cols;
-        this.rows = parsed.rows;
-        this.mergeCells = parsed.mergeCells;
+    /** 首次调用时按需解析并缓存工作表底层 `XmlDocument`。 */
+    rawXml(): XmlDocument {
+        return this.part.rawXml();
     }
 
     /** 按 1-based 列号查找首个覆盖该列的 `<col>` 定义。 */
@@ -87,7 +90,7 @@ export class Sheet {
         return this.rows.get(rowNumber);
     }
 
-    /** 按 A1 坐标查找单个单元格（列字母 ASCII 大小写不敏感）。 */
+    /** 按 A1 坐标查找单个稀疏 `Cell`（列字母 ASCII 大小写不敏感）。 */
     cell(ref: string): Cell | undefined {
         const parsed = parseCellRef(ref);
         if (parsed === undefined) {
@@ -96,7 +99,7 @@ export class Sheet {
         return this.rows.get(parsed.row)?.cells.get(parsed.col);
     }
 
-    /** 按 1-based `(row, col)` 查找单个单元格。 */
+    /** 按 1-based `(row, col)` 查找单个稀疏 `Cell`。 */
     cellAt(row: number, col: number): Cell | undefined {
         if (!Number.isSafeInteger(row) || !Number.isSafeInteger(col) || row < 1 || col < 1) {
             return undefined;
@@ -111,5 +114,27 @@ export class Sheet {
                 fn(cell);
             }
         }
+    }
+
+    /** 按 A1 坐标解析单元格语义值（单元格不存在时返回 `undefined`）。 */
+    cellValue(ref: string): ResolvedCellValue | undefined {
+        const c = this.cell(ref);
+        return c !== undefined ? this.resolveCell(c) : undefined;
+    }
+
+    /** 按 1-based `(row, col)` 解析单元格语义值（单元格不存在时返回 `undefined`）。 */
+    cellValueAt(row: number, col: number): ResolvedCellValue | undefined {
+        const c = this.cellAt(row, col);
+        return c !== undefined ? this.resolveCell(c) : undefined;
+    }
+
+    private resolveCell(cell: Cell): ResolvedCellValue {
+        const needsSharedStrings =
+            cell.t === 's' && cell.v !== undefined && cell.v.trim().length > 0;
+        return resolveCellValue(
+            cell,
+            needsSharedStrings ? this.getSharedStrings() : undefined,
+            this.path,
+        );
     }
 }

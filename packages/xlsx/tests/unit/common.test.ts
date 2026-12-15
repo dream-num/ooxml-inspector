@@ -1,4 +1,4 @@
-import { XmlDocument, readXml } from '@ooxml-inspector/xml';
+import { readXml } from '@ooxml-inspector/xml';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -12,15 +12,14 @@ import {
     OFFICE_REL_STRICT_NS,
     SPREADSHEET_NS,
     SPREADSHEET_STRICT_NS,
-    getRelAttr,
+    getRelTagAttr,
     isOfficeRelType,
-    isSpreadsheetNode,
-    spreadsheetChild,
-    spreadsheetChildren,
+    isSpreadsheetTag,
 } from '../../src/common/namespace.js';
 import { createLazyRawXml } from '../../src/common/part-base.js';
-import { decodeXstring, extractRichText, readRichText } from '../../src/common/text.js';
+import { decodeXstring, readRichText } from '../../src/common/text.js';
 import {
+    parseOutlineLevel,
     parsePositiveUnsignedInt,
     parseSignedInt,
     parseUnsignedInt,
@@ -81,27 +80,28 @@ describe('common/cell-ref', () => {
 });
 
 describe('common/namespace', () => {
-    it('matches Transitional and Strict SpreadsheetML nodes and relationship attributes', () => {
-        const docT = XmlDocument.parse(
+    it('matches Transitional and Strict SpreadsheetML tags and relationship attributes', () => {
+        const relIds = [
             `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets><sheet r:id="rId1"/></sheets></workbook>`,
-        );
-        const docS = XmlDocument.parse(
             `<x:workbook xmlns:x="${SPREADSHEET_STRICT_NS}" xmlns:rel="${OFFICE_REL_STRICT_NS}"><x:sheets><x:sheet rel:id="rId2"/></x:sheets></x:workbook>`,
+        ].map((xml) =>
+            readXml(xml, (r) => {
+                expect(isSpreadsheetTag(r.readRoot(), 'workbook')).toBe(true);
+                let found: string | undefined;
+                r.readChildren((child) => {
+                    if (isSpreadsheetTag(child, 'sheets')) {
+                        r.readChildren((sheetTag) => {
+                            if (isSpreadsheetTag(sheetTag, 'sheet')) {
+                                found = getRelTagAttr(sheetTag, 'id');
+                            }
+                        });
+                    }
+                });
+                return found;
+            }),
         );
 
-        expect(isSpreadsheetNode(docT.root, 'workbook')).toBe(true);
-        expect(isSpreadsheetNode(docS.root, 'workbook')).toBe(true);
-
-        const sheetsT = spreadsheetChild(docT.root, 'sheets');
-        const sheetsS = spreadsheetChild(docS.root, 'sheets');
-        expect(sheetsT).toBeDefined();
-        expect(sheetsS).toBeDefined();
-
-        const sheetT = sheetsT ? spreadsheetChildren(sheetsT, 'sheet')[0] : undefined;
-        const sheetS = sheetsS ? spreadsheetChildren(sheetsS, 'sheet')[0] : undefined;
-        expect(sheetT ? getRelAttr(sheetT, 'id') : undefined).toBe('rId1');
-        expect(sheetS ? getRelAttr(sheetS, 'id') : undefined).toBe('rId2');
-
+        expect(relIds).toEqual(['rId1', 'rId2']);
         expect(isOfficeRelType(`${OFFICE_REL_NS}/worksheet`, 'worksheet')).toBe(true);
         expect(isOfficeRelType(`${OFFICE_REL_STRICT_NS}/worksheet`, 'worksheet')).toBe(true);
         expect(isOfficeRelType(`${OFFICE_REL_NS}/chartsheet`, 'worksheet')).toBe(false);
@@ -115,19 +115,9 @@ describe('common/text', () => {
         expect(decodeXstring('literal_x005F_x000D_end')).toBe('literal_x000D_end');
     });
 
-    it('extracts plain and rich text while excluding <rPh> phonetic runs', () => {
-        const phoneticSi = XmlDocument.parse(
-            `<si xmlns="${SPREADSHEET_NS}"><t>東京</t><rPh sb="0" eb="2"><t>トウキョウ</t></rPh><phoneticPr fontId="0"/></si>`,
-        );
-        expect(extractRichText(phoneticSi.root)).toBe('東京');
-
-        const richSi = XmlDocument.parse(
-            `<si xmlns="${SPREADSHEET_STRICT_NS}"><r><t xml:space="preserve">Hello </t></r><r><rPr><b/></rPr><t>World_x000D_</t></r></si>`,
-        );
-        expect(extractRichText(richSi.root)).toBe('Hello World\r');
-
+    it('streams plain and rich text while excluding <rPh> phonetic runs', () => {
         const streamed = readXml(
-            `<si xmlns="${SPREADSHEET_NS}"><t>東京</t><rPh sb="0" eb="2"><t>トウキョウ</t></rPh><r><t>_x0020_OK</t></r></si>`,
+            `<si xmlns="${SPREADSHEET_NS}"><t>東京</t><rPh sb="0" eb="2"><t>トウキョウ</t></rPh><phoneticPr fontId="0"/><r><t>_x0020_OK</t></r></si>`,
             (r) => {
                 r.readRoot();
                 return readRichText(r);
@@ -138,7 +128,7 @@ describe('common/text', () => {
 });
 
 describe('common/xml-attr & part-base', () => {
-    it('validates strict xsd:unsignedInt, xsd:int, and xsd:double lexical bounds', () => {
+    it('validates strict xsd:unsignedInt, xsd:int, outlineLevel, and xsd:double lexical bounds', () => {
         expect(parseUnsignedInt('0')).toBe(0);
         expect(parseUnsignedInt('01')).toBe(1);
         expect(parseUnsignedInt(' +42 ')).toBe(42);
@@ -158,6 +148,10 @@ describe('common/xml-attr & part-base', () => {
         expect(parseSignedInt('-0')).toBe(0);
         expect(parseSignedInt('2147483648')).toBeUndefined();
         expect(parseSignedInt('-2147483649')).toBeUndefined();
+
+        expect(parseOutlineLevel('0')).toBe(0);
+        expect(parseOutlineLevel('7')).toBe(7);
+        expect(parseOutlineLevel('8')).toBeUndefined();
 
         expect(parseXmlDouble('12.5')).toBe(12.5);
         expect(parseXmlDouble('-.5e+2')).toBe(-50);

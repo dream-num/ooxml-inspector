@@ -22,8 +22,11 @@ describe('ooxml-inspector aggregate entry', () => {
         expect(wb1).toBeInstanceOf(Workbook);
         expect(wb2).toBeInstanceOf(xlsx.Workbook);
         expect(wb3).toBeInstanceOf(Workbook);
-        expect(wb1.sheetAt(0)?.cell('A1')?.value).toBe(42.5);
-        expect(wb2.sheetAt(0)?.cell('D1')?.value).toBe('Hello');
-        expect(wb3.sheetAt(0)?.cell('F1')).toMatchObject({ value: '#DIV/0!', valueType: 'error' });
+        expect(wb1.sheetAt(0)?.cellValue('A1')?.value).toBe(42.5);
+        expect(wb2.sheetAt(0)?.cellValue('D1')?.value).toBe('Hello');
+        expect(wb3.sheetAt(0)?.cellValue('F1')).toMatchObject({
+            value: '#DIV/0!',
+            valueType: 'error',
+        });
     });
 });

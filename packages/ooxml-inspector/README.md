@@ -24,7 +24,7 @@ import { openWorkbook, xlsx } from 'ooxml-inspector';
 
 const wb = openWorkbook(bytes);
 const sheet = wb.sheet('Sheet1');
-console.log(sheet?.dimension?.ref, sheet?.cell('A1')?.value);
+console.log(sheet?.dimension?.ref, sheet?.cellValue('A1')?.value);
 
 // Or import full SpreadsheetML types and classes from the ./xlsx subpath
 // import { openWorkbook, Workbook, Sheet, type Cell } from 'ooxml-inspector/xlsx';
@@ -37,7 +37,7 @@ console.log(wb instanceof xlsx.Workbook);
   - `openWorkbook(bytes, options?)` & `OpenWorkbookOptions` — convenience entry for `.xlsx` / `.xlsm` / `.xltx`.
   - `xlsx` — full namespace re-export of `@ooxml-inspector/xlsx`.
 - Subpath (`ooxml-inspector/xlsx`):
-  - Full re-export of `@ooxml-inspector/xlsx` (`openWorkbook`, `Workbook`, `Sheet`, `XlsxError`, `CellRange`, `SheetDimension`, `SheetFormatPr`, `Col`, `Row`, `Cell`, `CellFormula`, `MergeCell`, and related types).
+  - Full re-export of `@ooxml-inspector/xlsx` (`openWorkbook`, `Workbook`, `Sheet`, `resolveCellValue`, `XlsxError`, `WorkbookPart`, `SharedStringsPart`, `WorksheetPart`, `CellRange`, `SheetDimension`, `SheetFormatPr`, `Col`, `Row`, `Cell`, `CellFormula`, `MergeCell`, and related types).
 
 ## Supported Formats
 

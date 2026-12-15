@@ -24,7 +24,7 @@ import { openWorkbook, xlsx } from 'ooxml-inspector';
 
 const wb = openWorkbook(bytes);
 const sheet = wb.sheet('Sheet1');
-console.log(sheet?.dimension?.ref, sheet?.cell('A1')?.value);
+console.log(sheet?.dimension?.ref, sheet?.cellValue('A1')?.value);
 
 // 也可从 ./xlsx 子路径导入完整的 SpreadsheetML 类型与类
 // import { openWorkbook, Workbook, Sheet, type Cell } from 'ooxml-inspector/xlsx';
@@ -37,7 +37,7 @@ console.log(wb instanceof xlsx.Workbook);
   - `openWorkbook(bytes, options?)` 与 `OpenWorkbookOptions`：`.xlsx` / `.xlsm` / `.xltx` 便捷入口。
   - `xlsx`：`@ooxml-inspector/xlsx` 完整命名空间重导出。
 - 子路径（`ooxml-inspector/xlsx`）：
-  - 完整重导出 `@ooxml-inspector/xlsx` 的全部公开符号（`openWorkbook`、`Workbook`、`Sheet`、`XlsxError`、`CellRange`、`SheetDimension`、`SheetFormatPr`、`Col`、`Row`、`Cell`、`CellFormula`、`MergeCell` 等）。
+  - 完整重导出 `@ooxml-inspector/xlsx` 的全部公开符号（`openWorkbook`、`Workbook`、`Sheet`、`resolveCellValue`、`XlsxError`、`WorkbookPart`、`SharedStringsPart`、`WorksheetPart`、`CellRange`、`SheetDimension`、`SheetFormatPr`、`Col`、`Row`、`Cell`、`CellFormula`、`MergeCell` 等）。
 
 ## 支持格式
 

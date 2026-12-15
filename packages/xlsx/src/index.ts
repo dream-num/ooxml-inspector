@@ -1,19 +1,28 @@
 export type { CellRange } from './common/cell-ref.js';
+export type { XmlPartModel } from './common/part-base.js';
 export { XlsxError } from './errors.js';
 export type { XlsxErrorCode, XlsxErrorOptions } from './errors.js';
+export { resolveCellValue } from './facade/cell-value.js';
+export type { CellValue, CellValueType, ResolvedCellValue } from './facade/cell-value.js';
+export { Sheet } from './facade/sheet.js';
+export { Workbook, openWorkbook } from './facade/workbook.js';
+export type { OpenWorkbookOptions } from './facade/workbook.js';
+export type { SharedStringsPart } from './parts/shared-strings/index.js';
+export type {
+    SheetState,
+    WorkbookPart,
+    WorkbookPr,
+    WorkbookSheetRef,
+} from './parts/workbook/index.js';
 export type {
     Cell,
     CellFormula,
-    CellValue,
-    CellValueType,
+    CellType,
     Col,
-    FormulaKind,
+    FormulaType,
     MergeCell,
     Row,
     SheetDimension,
     SheetFormatPr,
-} from './features/worksheet/index.js';
-export { Sheet } from './sheet.js';
-export type { SheetState } from './sheet.js';
-export { Workbook, openWorkbook } from './workbook.js';
-export type { OpenWorkbookOptions } from './workbook.js';
+    WorksheetPart,
+} from './parts/worksheet/index.js';

@@ -1,0 +1,207 @@
+import { openPackage } from '@ooxml-inspector/opc';
+import type { OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
+import type { XmlDocument } from '@ooxml-inspector/xml';
+
+import { isOfficeRelType } from '../common/namespace.js';
+import { XlsxError } from '../errors.js';
+import { parseSharedStringsPart } from '../parts/shared-strings/index.js';
+import type { SharedStringsPart } from '../parts/shared-strings/index.js';
+import { parseWorkbookPart } from '../parts/workbook/index.js';
+import type { SheetState, WorkbookPart } from '../parts/workbook/index.js';
+import { Sheet } from './sheet.js';
+
+interface SheetMeta {
+    readonly name: string;
+    readonly sheetId: number;
+    readonly state: SheetState;
+    readonly part: Part;
+}
+
+/**
+ * 打开工作簿的可选配置。
+ * @public
+ */
+export type OpenWorkbookOptions = OpenPackageOptions;
+
+/**
+ * 只读 SpreadsheetML 工作簿高层门面，内部编排 Layer 1 忠实 Part 模型。
+ * @public
+ */
+export class Workbook {
+    private readonly sheetMetas: readonly SheetMeta[];
+    private readonly sheetIndexByName: ReadonlyMap<string, number>;
+    private readonly sheetCache: Array<Sheet | undefined>;
+    private cachedSheets: readonly Sheet[] | undefined;
+    private sharedStringsLoaded = false;
+    private cachedSharedStrings: SharedStringsPart | undefined;
+
+    /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
+    readonly date1904: boolean;
+    /** 底层只读 OPC `Package`。 */
+    readonly rawPackage: Package;
+    /** `workbook.xml` 对应的底层 OPC `Part`。 */
+    readonly rawPart: Part;
+    /** 对应的 Layer 1 忠实工作簿模型。 */
+    readonly part: WorkbookPart;
+
+    private constructor(rawPackage: Package, part: WorkbookPart, sheetMetas: readonly SheetMeta[]) {
+        this.rawPackage = rawPackage;
+        this.rawPart = part.rawPart;
+        this.part = part;
+        this.date1904 = part.workbookPr?.date1904 ?? false;
+        this.sheetMetas = sheetMetas;
+        this.sheetCache = new Array<Sheet | undefined>(sheetMetas.length);
+
+        const indexByName = new Map<string, number>();
+        for (let i = 0; i < sheetMetas.length; i++) {
+            const meta = sheetMetas[i];
+            if (meta !== undefined) {
+                indexByName.set(meta.name, i);
+            }
+        }
+        this.sheetIndexByName = indexByName;
+    }
+
+    /** 同步读取并打开 `.xlsx` / `.xlsm` / `.xltx` 字节流。 */
+    static open(bytes: Uint8Array, options?: OpenWorkbookOptions): Workbook {
+        const pkg = openPackage(bytes, options);
+
+        const officeDocRel = pkg
+            .relationships()
+            .find((rel) => isOfficeRelType(rel.type, 'officeDocument'));
+        const wbPart = officeDocRel !== undefined ? pkg.resolveRel(officeDocRel.id) : undefined;
+        if (wbPart === undefined) {
+            throw new XlsxError(
+                'MISSING_WORKBOOK',
+                'OPC package does not contain an officeDocument workbook part',
+            );
+        }
+
+        const workbookPart = parseWorkbookPart(wbPart);
+        const sheetMetas: SheetMeta[] = [];
+
+        for (const ref of workbookPart.sheets) {
+            const rel = wbPart.relationship(ref.rId);
+            if (rel === undefined) {
+                throw new XlsxError(
+                    'MISSING_SHEET_PART',
+                    `Relationship ${JSON.stringify(ref.rId)} for sheet ${JSON.stringify(ref.name)} not found`,
+                    { path: wbPart.path },
+                );
+            }
+
+            // 仅将普通工作表（worksheet）纳入工作表清单，跳过 chartsheet / dialogsheet 等非普通表
+            if (!isOfficeRelType(rel.type, 'worksheet')) {
+                continue;
+            }
+
+            const sheetPart = wbPart.resolveRel(ref.rId);
+            if (sheetPart === undefined) {
+                const targetPath = wbPart.resolveRelTarget(ref.rId);
+                throw new XlsxError(
+                    'MISSING_SHEET_PART',
+                    `Target part for sheet ${JSON.stringify(ref.name)} (${targetPath ?? rel.target}) is missing`,
+                    { path: targetPath ?? wbPart.path },
+                );
+            }
+
+            sheetMetas.push({
+                name: ref.name,
+                sheetId: ref.sheetId,
+                state: ref.state ?? 'visible',
+                part: sheetPart,
+            });
+        }
+
+        return new Workbook(pkg, workbookPart, sheetMetas);
+    }
+
+    /** 首次调用时按需解析并缓存 `workbook.xml` 底层 `XmlDocument`。 */
+    rawXml(): XmlDocument {
+        return this.part.rawXml();
+    }
+
+    /** 按 `<sheets>` 文档顺序返回全部普通工作表。 */
+    sheets(): readonly Sheet[] {
+        if (this.cachedSheets === undefined) {
+            const list: Sheet[] = [];
+            for (let i = 0; i < this.sheetMetas.length; i++) {
+                const sheet = this.getOrLoadSheet(i);
+                if (sheet !== undefined) {
+                    list.push(sheet);
+                }
+            }
+            this.cachedSheets = list;
+        }
+        return this.cachedSheets;
+    }
+
+    /** 按工作表名称精确查找工作表。 */
+    sheet(name: string): Sheet | undefined {
+        const index = this.sheetIndexByName.get(name);
+        return index !== undefined ? this.getOrLoadSheet(index) : undefined;
+    }
+
+    /** 按 0-based 位置索引获取工作表。 */
+    sheetAt(index: number): Sheet | undefined {
+        return index >= 0 && index < this.sheetMetas.length
+            ? this.getOrLoadSheet(index)
+            : undefined;
+    }
+
+    /** 按需流式解析并缓存 `sharedStrings.xml`（不含 `sharedStrings` 关系时返回 `undefined`）。 */
+    sharedStringsPart(): SharedStringsPart | undefined {
+        if (this.sharedStringsLoaded) {
+            return this.cachedSharedStrings;
+        }
+        const sstRel = this.rawPart
+            .relationships()
+            .find((rel) => isOfficeRelType(rel.type, 'sharedStrings'));
+        if (sstRel === undefined) {
+            this.sharedStringsLoaded = true;
+            return undefined;
+        }
+        const sstPart = this.rawPart.resolveRel(sstRel.id);
+        if (sstPart === undefined) {
+            const targetPath = this.rawPart.resolveRelTarget(sstRel.id);
+            throw new XlsxError(
+                'INVALID_SHARED_STRINGS',
+                `Target part for sharedStrings relationship ${JSON.stringify(sstRel.id)} (${targetPath ?? sstRel.target}) is missing`,
+                { path: targetPath ?? this.rawPart.path },
+            );
+        }
+        const parsed = parseSharedStringsPart(sstPart);
+        this.cachedSharedStrings = parsed;
+        this.sharedStringsLoaded = true;
+        return parsed;
+    }
+
+    /** 便捷返回解析后的共享字符串数组（不含 `sharedStrings.xml` 时为空数组）。 */
+    sharedStrings(): readonly string[] {
+        return this.sharedStringsPart()?.strings ?? [];
+    }
+
+    private getOrLoadSheet(index: number): Sheet | undefined {
+        const cached = this.sheetCache[index];
+        if (cached !== undefined) {
+            return cached;
+        }
+        const meta = this.sheetMetas[index];
+        if (meta === undefined) {
+            return undefined;
+        }
+        const sheet = new Sheet(meta.name, meta.sheetId, meta.state, meta.part, () =>
+            this.sharedStrings(),
+        );
+        this.sheetCache[index] = sheet;
+        return sheet;
+    }
+}
+
+/**
+ * 同步打开 `.xlsx` / `.xlsm` / `.xltx` 字节流的便捷入口（等价于 `Workbook.open(bytes, options)`）。
+ * @public
+ */
+export function openWorkbook(bytes: Uint8Array, options?: OpenWorkbookOptions): Workbook {
+    return Workbook.open(bytes, options);
+}

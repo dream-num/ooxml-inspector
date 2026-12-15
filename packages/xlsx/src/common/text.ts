@@ -1,6 +1,6 @@
-import type { XmlNode, XmlReader } from '@ooxml-inspector/xml';
+import type { XmlReader } from '@ooxml-inspector/xml';
 
-import { isSpreadsheetNode, isSpreadsheetNs, isSpreadsheetTag } from './namespace.js';
+import { isSpreadsheetNs, isSpreadsheetTag } from './namespace.js';
 
 const XSTRING_ESCAPE_PATTERN = /_x([0-9A-Fa-f]{4})_/g;
 
@@ -35,28 +35,6 @@ export function readRichText(r: XmlReader): string {
             r.readChildren((runChild) => {
                 if (isSpreadsheetTag(runChild, 't')) {
                     out += decodeXstring(r.readText());
-                }
-            });
-        }
-    });
-    return out;
-}
-
-/**
- * 从 `<si>`（共享字符串项）或 `<is>`（内联字符串）提取正文文本：
- * - 支持直系 `<t>` 与富文本 `<r>/<t>` 按顺序拼接；
- * - 显式忽略 `<rPh>` 东亚注音节点与 `<phoneticPr>`；
- * - 对提取到的 `<t>` 文本应用 `ST_Xstring` 解码。
- */
-export function extractRichText(container: XmlNode): string {
-    let out = '';
-    container.forEachChild((child) => {
-        if (isSpreadsheetNode(child, 't')) {
-            out += decodeXstring(child.text());
-        } else if (isSpreadsheetNode(child, 'r')) {
-            child.forEachChild((runChild) => {
-                if (isSpreadsheetNode(runChild, 't')) {
-                    out += decodeXstring(runChild.text());
                 }
             });
         }
