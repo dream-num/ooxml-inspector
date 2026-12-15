@@ -7,7 +7,7 @@
 ## 1. 职责边界
 
 ### 负责范围（纯 W3C XML 1.0 + Namespaces）
-- **严格解码与语法校验**：基于 `saxes`（`xmlns: true`、`position: true`）解析 UTF-8 字符串或 `Uint8Array`（自动剥离前导 UTF-8 BOM），拦截非法 UTF-8、空文档、未闭合标签、重复属性与未绑定前缀；语法报错时在 `XmlError.pos` 上提供 1-based `{ line, col }` 位置。
+- **严格解码与语法校验**：基于 `saxes`（`xmlns: true`、`position: true`、`defaultXMLVersion: '1.0'`、`forceXMLVersion: true`）解析 UTF-8 字符串或 `Uint8Array`（自动剥离前导 UTF-8 BOM），拦截非法 UTF-8、空文档、XML 1.1 声明与控制字符、未闭合标签、重复属性与未绑定前缀；语法报错时在 `XmlError.pos` 上提供 1-based `{ line, col }` 位置（换行后立即 EOF 时列号归一化为 `1`）。
 - **零树同步流式游标（主路径）**：提供 `readXml` / `readXmlBytes` 与 `XmlReader`（StAX 风格拉取游标），通过分块向 `saxes` 喂入源码避免构建整棵 `XmlNode` 树与全量事件数组；上层直接用普通函数调用传递 `XmlReader` 完成子模块委托解析。
 - **按需只读文档树（逃生舱）**：提供 `XmlDocument` 与 `XmlNode`，保留每个元素的本地名、命名空间 URI、原始前缀、非 `xmlns` 属性、直系文本、子节点顺序与精确字符区间（`range` / `rawStr()`），供 Part 级按需 `rawXml()` 与独立 XML 检查使用。
 
@@ -71,10 +71,10 @@ readXml(xml, (r) => {
 ```
 
 ### 硬不变量与边界约束
-- **调用顺序与重入约束**：`readRoot()` 仅可在 `readXml` 回调起始处调用一次；`readChildren` / `readText` / `collectText` / `skipElement` 仅在处于已打开元素上有效（已消费闭合后重复调用同一元素上的读取方法抛出 `Error`）。
-- **尾部完整校验**：当 `readXml` / `readXmlBytes` 回调函数正常返回时，底层自动排空剩余文档并调用 `saxes.close()`，确保未读取或被跳过区域的 XML 语法错误仍抛出 `XmlError('MALFORMED_XML')`。
+- **调用顺序与重入约束**：`readRoot()` 仅可在 `readXml` 回调起始处调用一次；`readChildren` / `readText` / `collectText` / `skipElement` 仅在处于已打开且未消费元素上有效，同一子元素消费完毕后重复调用会立即抛出 `Error`（避免越界消费父元素）。
+- **事件顺序与尾部完整校验**：同一分块内先于语法错误产生的合法标签会按顺序先交付给调用方，仅在待消费事件排空后才抛出该语法错误，确保业务校验与语法错误的优先级不随分块大小变化。当 `readXml` / `readXmlBytes` 回调正常返回时，底层自动排空剩余文档并调用 `saxes.close()`，确保未读取或被跳过区域的语法错误仍抛出 `XmlError('MALFORMED_XML')`。
 - **业务异常透出**：回调函数内抛出的业务错误（如 `OpcError` / `XlsxError`）立即中断解析并原样透出，不包装为 `XmlError`。
-- **标签对象生命周期**：`XmlStartTag` 仅在当次回调（或 `readRoot()` 返回后直至下一次推进游标前）有效，调用方不得跨元素缓存引用。
+- **标签视图稳定性**：每次开始标签事件生成独立的只读 `XmlStartTag` 实例，嵌套调用 `readChildren()` 返回后外层 `tag` 仍保持自身属性与字段不变。
 
 ## 3. 公开 API 契约
 

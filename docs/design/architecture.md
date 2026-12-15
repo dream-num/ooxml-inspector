@@ -111,11 +111,15 @@ ooxml-inspector/
     └── ooxml-inspector/      # 多格式聚合入口
 ```
 
-## 5. 自底向上推进路线
+## 5. 当前基线与演进边界
 
-严格从底层向上逐包落实，每块小增量经单元测试、真 Excel 回归与维护者 review 后再进入下一块：
+当前已落地的主干分层：
 
-1. **Level 1（`@ooxml-inspector/xml`）**：补齐零树同步流式游标 API（`readXml` / `readXmlBytes`、`XmlReader`、`XmlStartTag`），保留按需 `XmlDocument` / `XmlNode`，详见 [xml.md](./xml.md)。
-2. **Level 2（`@ooxml-inspector/opc`）**：`[Content_Types].xml` 与 `.rels` 全部切为流式解析，`Relationship` 转为纯数据，`ContentTypes` 提供按需 `rawXml()`，详见 [opc.md](./opc.md)。
-3. **Level 3（`@ooxml-inspector/xlsx` Layer 1 Part 模型）**：按流式直出纯数据模型重新组织 `workbook`、`sharedStrings`、`worksheet` 与 `styles` 等 Part 模型，每个 Part 仅提供 Part 级按需 `rawXml()`，详见 [xlsx/README.md](./xlsx/README.md)。
-4. **Level 4（`@ooxml-inspector/xlsx` Layer 2 Facade 与扩展）**：在完备的 Layer 1 内存模型之上建设高层只读 Facade（单元格值/样式/有效行列属性等），并按需扩展 DrawingML（主题色/图形/图片/图表）、条件格式、Tables、数据验证、批注与多格式支持。
+1. **`@ooxml-inspector/xml`**：零树同步流式游标（`readXml` / `readXmlBytes`、`XmlReader`、`XmlStartTag`）与按需只读树（`XmlDocument` / `XmlNode`），详见 [xml.md](./xml.md)。
+2. **`@ooxml-inspector/opc`**：ZIP 安全解包、基于 `XmlReader` 的忠实 `ContentTypes` 与 `Relationships` 模型（含孤儿 `.rels` 校验与私有字节快照懒解析 `rawXml()`）以及关系图寻址，详见 [opc.md](./opc.md)。
+3. **`@ooxml-inspector/xlsx`**：Layer 1 忠实 Part 模型（`WorkbookPart`、`SharedStringsPart`、`WorksheetPart`）与 Layer 2 只读 Facade（`Workbook`、`Sheet`、`resolveCellValue`），详见 [xlsx/README.md](./xlsx/README.md)。
+4. **`ooxml-inspector`**：顶层聚合入口与 `./xlsx` 子路径重导出。
+
+后续按专题在既有分层上增量扩展：
+- `@ooxml-inspector/xlsx` 补齐 `styles.xml`（Layer 1 忠实样式表 + Layer 2 样式与内建数字格式 Facade）、条件格式、Tables、数据验证、批注与元数据 Part；
+- 按需独立拆出 `@ooxml-inspector/drawingml`（主题色/图形/图片/图表）与 `.docx` / `.pptx` 格式包。

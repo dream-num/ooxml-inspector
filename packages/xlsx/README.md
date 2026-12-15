@@ -52,7 +52,7 @@ if (sheet) {
   - `name`, `sheetId`, `state` (`SheetState`: `'visible' | 'hidden' | 'veryHidden'`), `path`, `rawPart`, `part` (`WorksheetPart`), lazy cached `rawXml()`.
   - `dimension`, `sheetFormatPr`, `cols`, `rows`, `mergeCells`.
   - `col(colIndex)` / `row(rowNumber)` / `cell(ref)` / `cellAt(row, col)` / `forEachCell(fn)`: Zero-allocation access to faithful `Col`, `Row`, and `Cell` records.
-  - `cellValue(ref)` / `cellValueAt(row, col)` & `resolveCellValue(cell, sharedStrings?, partPath?)`: Resolve semantic `{ value, valueType, hasCachedValue }`.
+  - `cellValue(ref)` / `cellValueAt(row, col)` & `resolveCellValue(cell, sharedStrings?, partPath?)`: Resolve semantic `ResolvedCellValue` (`value: CellValue`, `valueType: CellValueType`, `hasCachedValue`).
 - Faithful Part models: `XmlPartModel`, `WorkbookPart`, `WorkbookPr`, `WorkbookSheetRef`, `SharedStringsPart`, `WorksheetPart`, `CellRange`, `SheetDimension`, `MergeCell`, `SheetFormatPr`, `Col`, `Row`, `Cell`, `CellType`, `CellFormula`, `FormulaType`.
 - `XlsxError`, `XlsxErrorCode`, `XlsxErrorOptions`: Typed errors thrown on missing or invalid workbook, worksheet, shared strings, cell reference, cell value, or styles structures.
 

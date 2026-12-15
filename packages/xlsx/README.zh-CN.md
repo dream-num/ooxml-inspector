@@ -52,7 +52,7 @@ if (sheet) {
   - `name`、`sheetId`、`state`（`SheetState`：`'visible' | 'hidden' | 'veryHidden'`）、`path`、`rawPart`、`part`（`WorksheetPart`）、按需懒解析缓存的 `rawXml()`。
   - `dimension`、`sheetFormatPr`、`cols`、`rows`、`mergeCells`。
   - `col(colIndex)` / `row(rowNumber)` / `cell(ref)` / `cellAt(row, col)` / `forEachCell(fn)`：零分配访问忠实 `Col`、`Row` 与 `Cell` 数据。
-  - `cellValue(ref)` / `cellValueAt(row, col)` 与 `resolveCellValue(cell, sharedStrings?, partPath?)`：解析语义 `{ value, valueType, hasCachedValue }`。
+  - `cellValue(ref)` / `cellValueAt(row, col)` 与 `resolveCellValue(cell, sharedStrings?, partPath?)`：解析语义 `ResolvedCellValue`（`value: CellValue`、`valueType: CellValueType`、`hasCachedValue`）。
 - Part 忠实模型：`XmlPartModel`、`WorkbookPart`、`WorkbookPr`、`WorkbookSheetRef`、`SharedStringsPart`、`WorksheetPart`、`CellRange`、`SheetDimension`、`MergeCell`、`SheetFormatPr`、`Col`、`Row`、`Cell`、`CellType`、`CellFormula`、`FormulaType`。
 - `XlsxError`、`XlsxErrorCode`、`XlsxErrorOptions`：面对缺失或非法工作簿、工作表、共享字符串、单元格坐标、单元格值或样式结构时抛出的类型化错误。
 

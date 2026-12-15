@@ -2,8 +2,6 @@
 
 `@ooxml-inspector/xlsx` 是面向程序化读取、单元测试、评测系统与导出检查的 Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口包。包内部组合 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml`，以流式解析直出纯数据模型、Part 级按需 `rawXml()` 以及忠实 Part 模型与 Facade 分离为组织架构。
 
-> 本文档定义 `@ooxml-inspector/xlsx` 重建后的目标架构与公开契约，按第 6 节顺序逐块落地。
-
 - 整体架构：[../architecture.md](../architecture.md)
 - XML 底座设计：[../xml.md](../xml.md)
 - OPC 容器设计：[../opc.md](../opc.md)
@@ -62,14 +60,13 @@ packages/xlsx/
 │   ├── parts/                        # Layer 1: 各 OOXML Part 的 1:1 流式忠实解析
 │   │   ├── workbook/                 # workbook.xml (<workbookPr>, <sheets>)
 │   │   ├── shared-strings/           # sharedStrings.xml (<sst>, <si>, 跳过 <rPh>)
-│   │   ├── worksheet/                # worksheets/sheet*.xml (1:1 子模块委托解析)
-│   │   │   ├── index.ts              # <worksheet> 单遍流式分发
-│   │   │   ├── dimension.ts          # <dimension>
-│   │   │   ├── sheet-format-pr.ts    # <sheetFormatPr>
-│   │   │   ├── cols.ts               # <cols> / <col>
-│   │   │   ├── sheet-data.ts         # <sheetData> / <row> / <c> / <f> / <v> / <is>
-│   │   │   └── merge-cells.ts        # <mergeCells> / <mergeCell>
-│   │   └── styles/                   # 后续专题: styles.xml
+│   │   └── worksheet/                # worksheets/sheet*.xml (1:1 子模块委托解析)
+│   │       ├── index.ts              # <worksheet> 单遍流式分发
+│   │       ├── dimension.ts          # <dimension>
+│   │       ├── sheet-format-pr.ts    # <sheetFormatPr>
+│   │       ├── cols.ts               # <cols> / <col>
+│   │       ├── sheet-data.ts         # <sheetData> / <row> / <c> / <f> / <v> / <is>
+│   │       └── merge-cells.ts        # <mergeCells> / <mergeCell>
 │   └── facade/                       # Layer 2: 基于 Layer 1 内存模型的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 │       ├── sheet.ts                  # Sheet 门面
@@ -322,7 +319,6 @@ export class Workbook {
 | `workbook.xml` | `openWorkbook()` 时流式解析 | `Workbook.part` 持有；`rawXml()` 按需懒解析缓存 |
 | `sharedStrings.xml` | 首次调用 `wb.sharedStringsPart()`、`wb.sharedStrings()` 或 `sheet.cellValue*()` 需要解引用 `t="s"` 时流式解析 | `Workbook` 内缓存；无 `sharedStrings` 关系时返回 `undefined` |
 | `worksheets/sheet*.xml` | 首次通过 `wb.sheet()` / `wb.sheetAt()` / `wb.sheets()` 访问该表时一次性流式解析 | `Workbook` 内按表缓存 `Sheet`；`sheet.rawXml()` 按需懒解析缓存 |
-| `styles.xml`（后续） | 首次访问 `wb.stylesPart()` 时一次性流式解析 | `Workbook` 内缓存；无 `styles` 关系时返回 `undefined` |
 
 ## 4. 错误边界（`XlsxError`）
 
@@ -354,9 +350,10 @@ export class Workbook {
 8. [worksheet/cols.md](../../research/xlsx/worksheet/cols.md)：多 `<cols>` 块、`<col min/max>` 区间、列宽与列级属性；
 9. [worksheet/rows.md](../../research/xlsx/worksheet/rows.md)：`<row>` 行高与 `customHeight` 交互、隐藏、整行样式与无单元格空行。
 
-## 6. 分步落地顺序
+## 6. 增量扩展约定
 
-1. **XLSX Step 1**：`common/`（含 `XmlPartModel` 懒解析基类、严格 XSD 属性解析器、流式 `readRichText`）+ `parts/workbook/` + `parts/shared-strings/` + 单测；
-2. **XLSX Step 2**：`parts/worksheet/`（`dimension`、`sheetFormatPr`、`cols`、`mergeCells`、`sheetData`、`WorksheetPart`）+ 单测；
-3. **XLSX Step 3**：`facade/`（`resolveCellValue`、`Sheet`、`Workbook`、`openWorkbook`）+ 清理旧实现 + 真 Excel 集成测试 + 全仓双语 README；
-4. **后续专题**：按相同 `parts/` + `facade/` 范式落地 `parts/styles/`（`styles.xml` 全子区块）。
+新增工作簿或工作表特性（如 `styles.xml`、条件格式、Tables、数据验证、批注与元数据 Part）时，遵循以下单向扩展路径：
+
+1. **先双源调研**：按 `verify-ooxml-rule` 核对 ECMA-376 条款并用真实 Excel 样张实测，客观事实独立落盘到 `docs/research/xlsx/`。
+2. **公开命名先 review**：在 `src/parts/<part>/` 按 OOXML 术语拟定 `@public` 类型与字段，经维护者确认后再编码。
+3. **1:1 子模块流式落地**：通过 `XmlReader` 逐块实现 Layer 1 忠实解析，再在 `src/facade/` 按需叠加跨 Part 语义方法，补齐单测、脱敏真 Excel 集成测试与中英双语 README。
