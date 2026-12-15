@@ -539,4 +539,52 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             verticalDpi: 0,
         });
     });
+
+    it('reads links-filter-dv-excel.xlsx (<hyperlinks>, <dataValidations>, and <sheetPr filterMode>) and tableParts', () => {
+        const wb = openWorkbook(loadFixture('links-filter-dv-excel.xlsx'));
+        const ws = wb.sheet('Main')?.part;
+
+        expect(ws?.sheetPr?.filterMode).toBe(true);
+        expect(ws?.hyperlinks).toEqual([
+            {
+                ref: 'D1',
+                rId: 'rId1',
+                location: undefined,
+                tooltip: 'Open Docs',
+                display: undefined,
+            },
+            {
+                ref: 'D2',
+                rId: undefined,
+                location: 'Main!A1',
+                tooltip: undefined,
+                display: 'Jump A1',
+            },
+        ]);
+        expect(ws?.dataValidations?.dataValidations).toHaveLength(2);
+        expect(ws?.dataValidations?.dataValidations[0]).toMatchObject({
+            sqref: 'E1:E5',
+            type: 'list',
+            allowBlank: true,
+            showInputMessage: true,
+            showErrorMessage: true,
+            errorTitle: 'Bad Choice',
+            error: 'Must be Yes, No, or Maybe',
+            promptTitle: 'Choice',
+            prompt: 'Pick one',
+            formula1: '"Yes,No,Maybe"',
+            formula2: undefined,
+        });
+        expect(ws?.dataValidations?.dataValidations[1]).toMatchObject({
+            sqref: 'F1:F5',
+            type: 'whole',
+            errorStyle: 'warning',
+            operator: undefined,
+            formula1: '1',
+            formula2: '100',
+        });
+
+        const tblWb = openWorkbook(loadFixture('styles-dxfs-tables-excel.xlsx'));
+        expect(tblWb.sheetAt(0)?.part.tableParts).toEqual([{ rId: 'rId1' }]);
+    });
 });

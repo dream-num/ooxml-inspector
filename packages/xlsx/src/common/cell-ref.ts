@@ -141,3 +141,23 @@ export function formatCellRef(row: number, col: number): string {
 export function normalizeCellRef(raw: string): string | undefined {
     return parseCellRef(raw)?.ref;
 }
+
+/**
+ * 校验空白分隔的 `ST_Sqref`（`ST_Ref` 列表），返回全部解析后的区域；空串或任一区间非法时返回 `undefined`。
+ */
+export function parseSqref(raw: string): readonly CellRange[] | undefined {
+    const trimmed = raw.trim();
+    if (trimmed.length === 0) {
+        return undefined;
+    }
+    const tokens = trimmed.split(/\s+/);
+    const ranges: CellRange[] = [];
+    for (const token of tokens) {
+        const range = parseCellRange(token);
+        if (range === undefined) {
+            return undefined;
+        }
+        ranges.push(range);
+    }
+    return ranges;
+}

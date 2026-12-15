@@ -373,6 +373,86 @@ export interface PageSetup {
 }
 
 /** @public */
+export type DataValidationType =
+    | 'none'
+    | 'whole'
+    | 'decimal'
+    | 'list'
+    | 'date'
+    | 'time'
+    | 'textLength'
+    | 'custom';
+
+/** @public */
+export type DataValidationOperator =
+    | 'between'
+    | 'notBetween'
+    | 'equal'
+    | 'notEqual'
+    | 'lessThan'
+    | 'lessThanOrEqual'
+    | 'greaterThan'
+    | 'greaterThanOrEqual';
+
+/** @public */
+export type DataValidationErrorStyle = 'stop' | 'warning' | 'information';
+
+/** @public */
+export type DataValidationImeMode =
+    | 'noControl'
+    | 'off'
+    | 'on'
+    | 'disabled'
+    | 'hiragana'
+    | 'fullKatakana'
+    | 'halfKatakana'
+    | 'fullAlpha'
+    | 'halfAlpha'
+    | 'fullHangul'
+    | 'halfHangul';
+
+/** @public */
+export interface DataValidation {
+    readonly sqref: string;
+    readonly type: DataValidationType | undefined;
+    readonly errorStyle: DataValidationErrorStyle | undefined;
+    readonly imeMode: DataValidationImeMode | undefined;
+    readonly operator: DataValidationOperator | undefined;
+    readonly allowBlank: boolean | undefined;
+    readonly showDropDown: boolean | undefined;
+    readonly showInputMessage: boolean | undefined;
+    readonly showErrorMessage: boolean | undefined;
+    readonly errorTitle: string | undefined;
+    readonly error: string | undefined;
+    readonly promptTitle: string | undefined;
+    readonly prompt: string | undefined;
+    readonly formula1: string | undefined;
+    readonly formula2: string | undefined;
+}
+
+/** @public */
+export interface DataValidations {
+    readonly disablePrompts: boolean | undefined;
+    readonly xWindow: number | undefined;
+    readonly yWindow: number | undefined;
+    readonly dataValidations: readonly DataValidation[];
+}
+
+/** @public */
+export interface Hyperlink {
+    readonly ref: string;
+    readonly rId: string | undefined;
+    readonly location: string | undefined;
+    readonly tooltip: string | undefined;
+    readonly display: string | undefined;
+}
+
+/** @public */
+export interface TablePartRef {
+    readonly rId: string;
+}
+
+/** @public */
 export interface WorksheetPart extends XmlPartModel {
     readonly sheetPr: SheetPr | undefined;
     readonly dimension: SheetDimension | undefined;
@@ -381,8 +461,11 @@ export interface WorksheetPart extends XmlPartModel {
     readonly cols: readonly Col[];
     readonly rows: ReadonlyMap<number, Row>;
     readonly mergeCells: readonly MergeCell[];
+    readonly dataValidations: DataValidations | undefined;
+    readonly hyperlinks: readonly Hyperlink[];
     readonly pageMargins: PageMargins | undefined;
     readonly pageSetup: PageSetup | undefined;
+    readonly tableParts: readonly TablePartRef[];
 }
 ```
 
@@ -503,7 +586,8 @@ export class Workbook {
 9. [worksheet/rows.md](../../research/xlsx/worksheet/rows.md)：`<row>` 行高与 `customHeight` 交互、隐藏、整行样式与无单元格空行；
 10. [styles/overview.md](../../research/xlsx/styles/overview.md)：`styles.xml`（`<styleSheet>`）定位、可选性与跨子区块通用规则；
 11. [defined-names.md](../../research/xlsx/defined-names.md)：`<definedNames>` / `<definedName>` 工作簿级与表级局部命名定义；
-12. [worksheet/views-and-page.md](../../research/xlsx/worksheet/views-and-page.md)：`<sheetPr>`、`<sheetViews>`（冻结/拆分窗格与选区）、`<pageMargins>` 与 `<pageSetup>`。
+12. [worksheet/views-and-page.md](../../research/xlsx/worksheet/views-and-page.md)：`<sheetPr>`、`<sheetViews>`（冻结/拆分窗格与选区）、`<pageMargins>` 与 `<pageSetup>`；
+13. [worksheet/hyperlinks-dv-tables.md](../../research/xlsx/worksheet/hyperlinks-dv-tables.md)：`<hyperlinks>`、`<dataValidations>` 与 `<tableParts>`。
 
 ## 6. 增量扩展约定
 

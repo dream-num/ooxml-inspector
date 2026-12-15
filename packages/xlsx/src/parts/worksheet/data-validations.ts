@@ -1,0 +1,342 @@
+import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+
+import { parseSqref } from '../../common/cell-ref.js';
+import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import { decodeXstring } from '../../common/text.js';
+import { parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
+import { XlsxError } from '../../errors.js';
+
+/**
+ * 数据验证类型枚举（`ST_DataValidationType`，ECMA-376 Part 1 §18.18.21）。
+ * @public
+ */
+export type DataValidationType =
+    | 'none'
+    | 'whole'
+    | 'decimal'
+    | 'list'
+    | 'date'
+    | 'time'
+    | 'textLength'
+    | 'custom';
+
+/**
+ * 数据验证运算符枚举（`ST_DataValidationOperator`，ECMA-376 Part 1 §18.18.20）。
+ * @public
+ */
+export type DataValidationOperator =
+    | 'between'
+    | 'notBetween'
+    | 'equal'
+    | 'notEqual'
+    | 'lessThan'
+    | 'lessThanOrEqual'
+    | 'greaterThan'
+    | 'greaterThanOrEqual';
+
+/**
+ * 数据验证错误提示样式枚举（`ST_DataValidationErrorStyle`，ECMA-376 Part 1 §18.18.18）。
+ * @public
+ */
+export type DataValidationErrorStyle = 'stop' | 'warning' | 'information';
+
+/**
+ * 数据验证输入法模式枚举（`ST_DataValidationImeMode`，ECMA-376 Part 1 §18.18.19）。
+ * @public
+ */
+export type DataValidationImeMode =
+    | 'noControl'
+    | 'off'
+    | 'on'
+    | 'disabled'
+    | 'hiragana'
+    | 'fullKatakana'
+    | 'halfKatakana'
+    | 'fullAlpha'
+    | 'halfAlpha'
+    | 'fullHangul'
+    | 'halfHangul';
+
+/**
+ * 单条数据验证规则（对应 `<dataValidation>`，ECMA-376 Part 1 §18.3.1.32）。
+ * @public
+ */
+export interface DataValidation {
+    readonly sqref: string;
+    readonly type: DataValidationType | undefined;
+    readonly errorStyle: DataValidationErrorStyle | undefined;
+    readonly imeMode: DataValidationImeMode | undefined;
+    readonly operator: DataValidationOperator | undefined;
+    readonly allowBlank: boolean | undefined;
+    readonly showDropDown: boolean | undefined;
+    readonly showInputMessage: boolean | undefined;
+    readonly showErrorMessage: boolean | undefined;
+    readonly errorTitle: string | undefined;
+    readonly error: string | undefined;
+    readonly promptTitle: string | undefined;
+    readonly prompt: string | undefined;
+    readonly formula1: string | undefined;
+    readonly formula2: string | undefined;
+}
+
+/**
+ * 工作表数据验证容器（对应 `<dataValidations>`，ECMA-376 Part 1 §18.3.1.33）。
+ * @public
+ */
+export interface DataValidations {
+    readonly disablePrompts: boolean | undefined;
+    readonly xWindow: number | undefined;
+    readonly yWindow: number | undefined;
+    readonly dataValidations: readonly DataValidation[];
+}
+
+const DV_TYPES = new Set<string>([
+    'none',
+    'whole',
+    'decimal',
+    'list',
+    'date',
+    'time',
+    'textLength',
+    'custom',
+]);
+const DV_OPERATORS = new Set<string>([
+    'between',
+    'notBetween',
+    'equal',
+    'notEqual',
+    'lessThan',
+    'lessThanOrEqual',
+    'greaterThan',
+    'greaterThanOrEqual',
+]);
+const DV_ERROR_STYLES = new Set<string>(['stop', 'warning', 'information']);
+const DV_IME_MODES = new Set<string>([
+    'noControl',
+    'off',
+    'on',
+    'disabled',
+    'hiragana',
+    'fullKatakana',
+    'halfKatakana',
+    'fullAlpha',
+    'halfAlpha',
+    'fullHangul',
+    'halfHangul',
+]);
+
+/**
+ * 流式读取 `<dataValidations>` 容器节点。
+ */
+export function readDataValidations(
+    r: XmlReader,
+    tag: XmlStartTag,
+    partPath: string,
+): DataValidations {
+    const rawCount = tag.attr('count');
+    if (rawCount !== undefined && parseUnsignedInt(rawCount) === undefined) {
+        throw new XlsxError(
+            'INVALID_WORKSHEET',
+            `Invalid count ${JSON.stringify(rawCount)} on <dataValidations> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+
+    const disablePrompts = parseOptionalBool(
+        tag.attr('disablePrompts'),
+        'dataValidations',
+        'disablePrompts',
+        partPath,
+    );
+    const xWindow = parseOptionalUint(tag.attr('xWindow'), 'xWindow', partPath);
+    const yWindow = parseOptionalUint(tag.attr('yWindow'), 'yWindow', partPath);
+
+    const dataValidations: DataValidation[] = [];
+    r.readChildren((child) => {
+        if (!isSpreadsheetTag(child, 'dataValidation')) {
+            return;
+        }
+        dataValidations.push(readDataValidation(r, child, partPath));
+    });
+
+    if (dataValidations.length === 0) {
+        throw new XlsxError(
+            'INVALID_WORKSHEET',
+            `<dataValidations> requires at least one <dataValidation> child in ${partPath}`,
+            { path: partPath },
+        );
+    }
+
+    return { disablePrompts, xWindow, yWindow, dataValidations };
+}
+
+function readDataValidation(r: XmlReader, tag: XmlStartTag, partPath: string): DataValidation {
+    const sqref = tag.attr('sqref');
+    if (sqref === undefined || sqref.trim().length === 0) {
+        throw new XlsxError(
+            'INVALID_WORKSHEET',
+            `Missing or empty sqref on <dataValidation> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    if (parseSqref(sqref) === undefined) {
+        throw new XlsxError(
+            'INVALID_CELL_REF',
+            `Invalid sqref ${JSON.stringify(sqref)} on <dataValidation> in ${partPath}`,
+            { path: partPath, cellRef: sqref },
+        );
+    }
+
+    let formula1: string | undefined;
+    let formula2: string | undefined;
+
+    r.readChildren((child) => {
+        if (!isSpreadsheetNs(child.namespace)) {
+            return;
+        }
+        switch (child.name) {
+            case 'formula1':
+                if (formula1 !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Duplicate <formula1> inside <dataValidation> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                if (formula2 !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Invalid element order: <formula1> must precede <formula2> inside <dataValidation> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                formula1 = decodeXstring(r.readText());
+                break;
+            case 'formula2':
+                if (formula2 !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Duplicate <formula2> inside <dataValidation> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                formula2 = decodeXstring(r.readText());
+                break;
+        }
+    });
+
+    return {
+        sqref,
+        type: parseOptionalEnum<DataValidationType>(tag.attr('type'), DV_TYPES, 'type', partPath),
+        errorStyle: parseOptionalEnum<DataValidationErrorStyle>(
+            tag.attr('errorStyle'),
+            DV_ERROR_STYLES,
+            'errorStyle',
+            partPath,
+        ),
+        imeMode: parseOptionalEnum<DataValidationImeMode>(
+            tag.attr('imeMode'),
+            DV_IME_MODES,
+            'imeMode',
+            partPath,
+        ),
+        operator: parseOptionalEnum<DataValidationOperator>(
+            tag.attr('operator'),
+            DV_OPERATORS,
+            'operator',
+            partPath,
+        ),
+        allowBlank: parseOptionalBool(
+            tag.attr('allowBlank'),
+            'dataValidation',
+            'allowBlank',
+            partPath,
+        ),
+        showDropDown: parseOptionalBool(
+            tag.attr('showDropDown'),
+            'dataValidation',
+            'showDropDown',
+            partPath,
+        ),
+        showInputMessage: parseOptionalBool(
+            tag.attr('showInputMessage'),
+            'dataValidation',
+            'showInputMessage',
+            partPath,
+        ),
+        showErrorMessage: parseOptionalBool(
+            tag.attr('showErrorMessage'),
+            'dataValidation',
+            'showErrorMessage',
+            partPath,
+        ),
+        errorTitle: decodeOptionalXstring(tag.attr('errorTitle')),
+        error: decodeOptionalXstring(tag.attr('error')),
+        promptTitle: decodeOptionalXstring(tag.attr('promptTitle')),
+        prompt: decodeOptionalXstring(tag.attr('prompt')),
+        formula1,
+        formula2,
+    };
+}
+
+function decodeOptionalXstring(raw: string | undefined): string | undefined {
+    return raw !== undefined ? decodeXstring(raw) : undefined;
+}
+
+function parseOptionalUint(
+    raw: string | undefined,
+    attrName: string,
+    partPath: string,
+): number | undefined {
+    if (raw === undefined) {
+        return undefined;
+    }
+    const parsed = parseUnsignedInt(raw);
+    if (parsed === undefined) {
+        throw new XlsxError(
+            'INVALID_WORKSHEET',
+            `Invalid ${attrName} ${JSON.stringify(raw)} on <dataValidations> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return parsed;
+}
+
+function parseOptionalBool(
+    raw: string | undefined,
+    elementName: string,
+    attrName: string,
+    partPath: string,
+): boolean | undefined {
+    if (raw === undefined) {
+        return undefined;
+    }
+    const parsed = parseXmlBoolean(raw);
+    if (parsed === undefined) {
+        throw new XlsxError(
+            'INVALID_WORKSHEET',
+            `Invalid boolean ${attrName} ${JSON.stringify(raw)} on <${elementName}> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return parsed;
+}
+
+function parseOptionalEnum<T extends string>(
+    raw: string | undefined,
+    allowed: ReadonlySet<string>,
+    attrName: string,
+    partPath: string,
+): T | undefined {
+    if (raw === undefined) {
+        return undefined;
+    }
+    if (!allowed.has(raw)) {
+        throw new XlsxError(
+            'INVALID_WORKSHEET',
+            `Invalid ${attrName} ${JSON.stringify(raw)} on <dataValidation> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return raw as T;
+}

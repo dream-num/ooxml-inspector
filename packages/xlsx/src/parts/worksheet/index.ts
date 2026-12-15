@@ -7,8 +7,12 @@ import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { readCols } from './cols.js';
 import type { Col } from './cols.js';
+import { readDataValidations } from './data-validations.js';
+import type { DataValidations } from './data-validations.js';
 import { readDimension } from './dimension.js';
 import type { SheetDimension } from './dimension.js';
+import { readHyperlinks } from './hyperlinks.js';
+import type { Hyperlink } from './hyperlinks.js';
 import { readMergeCells } from './merge-cells.js';
 import type { MergeCell } from './merge-cells.js';
 import { readPageMargins, readPageSetup } from './page-setup.js';
@@ -21,9 +25,20 @@ import { readSheetPr } from './sheet-pr.js';
 import type { SheetPr } from './sheet-pr.js';
 import { readSheetViews } from './sheet-views.js';
 import type { SheetView } from './sheet-views.js';
+import { readTableParts } from './table-parts.js';
+import type { TablePartRef } from './table-parts.js';
 
 export type { Col } from './cols.js';
+export type {
+    DataValidation,
+    DataValidationErrorStyle,
+    DataValidationImeMode,
+    DataValidationOperator,
+    DataValidations,
+    DataValidationType,
+} from './data-validations.js';
 export type { SheetDimension } from './dimension.js';
+export type { Hyperlink } from './hyperlinks.js';
 export type { MergeCell } from './merge-cells.js';
 export type {
     CellCommentsPrint,
@@ -44,6 +59,7 @@ export type {
     SheetView,
     SheetViewType,
 } from './sheet-views.js';
+export type { TablePartRef } from './table-parts.js';
 
 /**
  * `xl/worksheets/sheet*.xml` 的 1:1 忠实只读模型（ECMA-376 Part 1 §18.3.1.99 `<worksheet>`）。
@@ -57,8 +73,11 @@ export interface WorksheetPart extends XmlPartModel {
     readonly cols: readonly Col[];
     readonly rows: ReadonlyMap<number, Row>;
     readonly mergeCells: readonly MergeCell[];
+    readonly dataValidations: DataValidations | undefined;
+    readonly hyperlinks: readonly Hyperlink[];
     readonly pageMargins: PageMargins | undefined;
     readonly pageSetup: PageSetup | undefined;
+    readonly tableParts: readonly TablePartRef[];
 }
 
 /**
@@ -75,8 +94,11 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     const cols: Col[] = [];
     let rows: ReadonlyMap<number, Row> | undefined;
     let mergeCells: readonly MergeCell[] | undefined;
+    let dataValidations: DataValidations | undefined;
+    let hyperlinks: readonly Hyperlink[] | undefined;
     let pageMargins: PageMargins | undefined;
     let pageSetup: PageSetup | undefined;
+    let tableParts: readonly TablePartRef[] | undefined;
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -156,6 +178,26 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     mergeCells = readMergeCells(r, partPath);
                     break;
+                case 'dataValidations':
+                    if (dataValidations !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <dataValidations> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    dataValidations = readDataValidations(r, child, partPath);
+                    break;
+                case 'hyperlinks':
+                    if (hyperlinks !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <hyperlinks> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    hyperlinks = readHyperlinks(r, partPath);
+                    break;
                 case 'pageMargins':
                     if (pageMargins !== undefined) {
                         throw new XlsxError(
@@ -176,6 +218,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     pageSetup = readPageSetup(child, partPath);
                     break;
+                case 'tableParts':
+                    if (tableParts !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <tableParts> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    tableParts = readTableParts(r, child, partPath);
+                    break;
             }
         });
     });
@@ -191,7 +243,10 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         cols,
         rows: rows ?? new Map<number, Row>(),
         mergeCells: mergeCells ?? [],
+        dataValidations,
+        hyperlinks: hyperlinks ?? [],
         pageMargins,
         pageSetup,
+        tableParts: tableParts ?? [],
     };
 }

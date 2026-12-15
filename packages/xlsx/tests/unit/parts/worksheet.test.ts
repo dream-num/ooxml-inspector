@@ -314,6 +314,91 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
     });
 
+    it('faithfully parses <dataValidations>, <hyperlinks>, and <tableParts>', () => {
+        const ws = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}">
+                    <dataValidations disablePrompts="1" xWindow="10" yWindow="20" count="2">
+                        <dataValidation type="list" allowBlank="1" showDropDown="0" showInputMessage="1" showErrorMessage="1" errorStyle="stop" imeMode="off" errorTitle="Err_x0020_Title" error="Bad" promptTitle="Hint" prompt="Choose" sqref="A1:A10">
+                            <formula1>"A,B,C"</formula1>
+                        </dataValidation>
+                        <dataValidation type="whole" operator="between" sqref="B1:B10">
+                            <formula1>1</formula1>
+                            <formula2>100</formula2>
+                        </dataValidation>
+                    </dataValidations>
+                    <hyperlinks>
+                        <hyperlink ref="d1" r:id="rId1" tooltip="Open_x0020_Docs"/>
+                        <hyperlink ref="D2:E2" location="Main!A1" display="Jump"/>
+                    </hyperlinks>
+                    <tableParts count="2">
+                        <tablePart r:id="rId2"/>
+                        <tablePart r:id="rId3"/>
+                    </tableParts>
+                </worksheet>`,
+            ),
+        );
+
+        expect(ws.dataValidations).toEqual({
+            disablePrompts: true,
+            xWindow: 10,
+            yWindow: 20,
+            dataValidations: [
+                {
+                    sqref: 'A1:A10',
+                    type: 'list',
+                    errorStyle: 'stop',
+                    imeMode: 'off',
+                    operator: undefined,
+                    allowBlank: true,
+                    showDropDown: false,
+                    showInputMessage: true,
+                    showErrorMessage: true,
+                    errorTitle: 'Err Title',
+                    error: 'Bad',
+                    promptTitle: 'Hint',
+                    prompt: 'Choose',
+                    formula1: '"A,B,C"',
+                    formula2: undefined,
+                },
+                {
+                    sqref: 'B1:B10',
+                    type: 'whole',
+                    errorStyle: undefined,
+                    imeMode: undefined,
+                    operator: 'between',
+                    allowBlank: undefined,
+                    showDropDown: undefined,
+                    showInputMessage: undefined,
+                    showErrorMessage: undefined,
+                    errorTitle: undefined,
+                    error: undefined,
+                    promptTitle: undefined,
+                    prompt: undefined,
+                    formula1: '1',
+                    formula2: '100',
+                },
+            ],
+        });
+        expect(ws.hyperlinks).toEqual([
+            {
+                ref: 'D1',
+                rId: 'rId1',
+                location: undefined,
+                tooltip: 'Open Docs',
+                display: undefined,
+            },
+            {
+                ref: 'D2:E2',
+                rId: undefined,
+                location: 'Main!A1',
+                tooltip: undefined,
+                display: 'Jump',
+            },
+        ]);
+        expect(ws.tableParts).toEqual([{ rId: 'rId2' }, { rId: 'rId3' }]);
+    });
+
     it('rejects malformed elements, duplicate singletons, and invalid attribute types', () => {
         expectError(`<notWorksheet xmlns="${SPREADSHEET_NS}"/>`, 'INVALID_WORKSHEET');
         expectError(
@@ -438,6 +523,50 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         );
         expectError(
             `<worksheet xmlns="${SPREADSHEET_NS}"><pageSetup paperWidth="210"/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><dataValidations/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><dataValidations count="-1"><dataValidation sqref="A1"/></dataValidations></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><dataValidations><dataValidation type="list"/></dataValidations></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><dataValidations><dataValidation sqref="A0"/></dataValidations></worksheet>`,
+            'INVALID_CELL_REF',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><dataValidations><dataValidation sqref="A1 B5:A1"/></dataValidations></worksheet>`,
+            'INVALID_CELL_REF',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><dataValidations><dataValidation sqref="A1" type="bogus"/></dataValidations></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><dataValidations><dataValidation sqref="A1"><formula2>2</formula2><formula1>1</formula1></dataValidation></dataValidations></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><hyperlinks/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><hyperlinks><hyperlink ref="bad"/></hyperlinks></worksheet>`,
+            'INVALID_CELL_REF',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><tableParts count="bad"/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><tableParts><tablePart/></tableParts></worksheet>`,
             'INVALID_WORKSHEET',
         );
     });
