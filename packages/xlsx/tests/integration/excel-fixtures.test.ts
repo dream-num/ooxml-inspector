@@ -467,4 +467,28 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             tableStyles: [],
         });
     });
+
+    it('reads defined-names-excel.xlsx (<definedNames> global, sheet-scoped, and hidden names)', () => {
+        const wb = openWorkbook(loadFixture('defined-names-excel.xlsx'));
+
+        expect(wb.part.definedNames).toHaveLength(3);
+        expect(wb.part.definedNames[0]).toMatchObject({
+            name: 'HiddenConst',
+            text: '42',
+            hidden: true,
+            localSheetId: undefined,
+        });
+        expect(wb.part.definedNames[1]).toMatchObject({
+            name: 'LocalRate',
+            text: '0.15',
+            localSheetId: 0,
+            hidden: undefined,
+        });
+        expect(wb.part.definedNames[2]).toMatchObject({
+            name: 'SalesTotal',
+            text: 'Data!$A$2:$A$3',
+            localSheetId: undefined,
+            hidden: undefined,
+        });
+    });
 });

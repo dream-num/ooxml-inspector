@@ -40,6 +40,7 @@ export type {
     Xf,
 } from './parts/styles/index.js';
 export type {
+    DefinedName,
     SheetState,
     WorkbookPart,
     WorkbookPr,

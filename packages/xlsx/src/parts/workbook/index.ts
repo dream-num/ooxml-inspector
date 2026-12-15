@@ -12,6 +12,10 @@ import {
     parseXmlBoolean,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readDefinedNames } from './defined-names.js';
+import type { DefinedName } from './defined-names.js';
+
+export type { DefinedName } from './defined-names.js';
 
 /**
  * 工作表可见状态（ECMA-376 Part 1 §18.18.68 `ST_SheetState`）。
@@ -48,6 +52,7 @@ export interface WorkbookPart extends XmlPartModel {
     readonly workbookPr: WorkbookPr | undefined;
     /** 忠实保留 `<sheets>` 中声明的全部 `<sheet>`（含 chartsheet / dialogsheet）。 */
     readonly sheets: readonly WorkbookSheetRef[];
+    readonly definedNames: readonly DefinedName[];
 }
 
 /**
@@ -58,6 +63,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
     const partPath = part.path;
     let workbookPr: WorkbookPr | undefined;
     let sheets: readonly WorkbookSheetRef[] | undefined;
+    let definedNames: readonly DefinedName[] | undefined;
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -91,6 +97,15 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                     );
                 }
                 sheets = readSheets(r, partPath);
+            } else if (child.name === 'definedNames') {
+                if (definedNames !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_WORKBOOK',
+                        `Duplicate <definedNames> element in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                definedNames = readDefinedNames(r, partPath);
             }
         });
     });
@@ -101,6 +116,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
         rawXml: createLazyRawXml(bytes),
         workbookPr,
         sheets: sheets ?? [],
+        definedNames: definedNames ?? [],
     };
 }
 

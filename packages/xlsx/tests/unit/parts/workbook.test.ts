@@ -38,6 +38,10 @@ describe('parts/workbook (parseWorkbookPart)', () => {
                     <sheet name="Hidden" sheetId=" +2 " state="hidden" r:id="rId2"/>
                     <sheet name="ChartTab" sheetId="9" state="visible" r:id="rId3"/>
                 </sheets>
+                <definedNames>
+                    <definedName name="Sales_x0020_Total" comment="Sum_x0020_col" localSheetId="0" hidden="1" function="0" vbProcedure="1" xlm="0" functionGroupId="14" shortcutKey="k" publishToServer="1" workbookParameter="0">Data!$A$2:$A$3</definedName>
+                    <definedName name="EmptyName"/>
+                </definedNames>
             </workbook>`,
         );
 
@@ -54,6 +58,44 @@ describe('parts/workbook (parseWorkbookPart)', () => {
             { name: 'Hidden', sheetId: 2, state: 'hidden', rId: 'rId2' },
             { name: 'ChartTab', sheetId: 9, state: 'visible', rId: 'rId3' },
         ]);
+        expect(parsed.definedNames).toEqual([
+            {
+                name: 'Sales Total',
+                text: 'Data!$A$2:$A$3',
+                comment: 'Sum col',
+                customMenu: undefined,
+                description: undefined,
+                help: undefined,
+                statusBar: undefined,
+                localSheetId: 0,
+                hidden: true,
+                function: false,
+                vbProcedure: true,
+                xlm: false,
+                functionGroupId: 14,
+                shortcutKey: 'k',
+                publishToServer: true,
+                workbookParameter: false,
+            },
+            {
+                name: 'EmptyName',
+                text: '',
+                comment: undefined,
+                customMenu: undefined,
+                description: undefined,
+                help: undefined,
+                statusBar: undefined,
+                localSheetId: undefined,
+                hidden: undefined,
+                function: undefined,
+                vbProcedure: undefined,
+                xlm: undefined,
+                functionGroupId: undefined,
+                shortcutKey: undefined,
+                publishToServer: undefined,
+                workbookParameter: undefined,
+            },
+        ]);
 
         const raw = parsed.rawXml();
         expect(raw.root.name).toBe('workbook');
@@ -66,6 +108,7 @@ describe('parts/workbook (parseWorkbookPart)', () => {
         );
         expect(minimal.workbookPr).toBeUndefined();
         expect(minimal.sheets).toEqual([]);
+        expect(minimal.definedNames).toEqual([]);
 
         const badCases = [
             `<notWorkbook xmlns="${SPREADSHEET_NS}"/>`,
@@ -77,6 +120,10 @@ describe('parts/workbook (parseWorkbookPart)', () => {
             `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets><sheet name="" sheetId="1" r:id="rId1"/></sheets></workbook>`,
             `<workbook xmlns="${SPREADSHEET_NS}"><workbookPr/><workbookPr/></workbook>`,
             `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets><sheets/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><definedNames/><definedNames/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><definedNames><definedName>1</definedName></definedNames></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><definedNames><definedName name="X" localSheetId="-1">1</definedName></definedNames></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><definedNames><definedName name="X" hidden="yes">1</definedName></definedNames></workbook>`,
         ];
 
         for (const xml of badCases) {

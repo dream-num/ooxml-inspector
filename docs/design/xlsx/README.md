@@ -123,10 +123,31 @@ export interface WorkbookSheetRef {
 }
 
 /** @public */
+export interface DefinedName {
+    readonly name: string;
+    readonly text: string;
+    readonly comment: string | undefined;
+    readonly customMenu: string | undefined;
+    readonly description: string | undefined;
+    readonly help: string | undefined;
+    readonly statusBar: string | undefined;
+    readonly localSheetId: number | undefined;
+    readonly hidden: boolean | undefined;
+    readonly function: boolean | undefined;
+    readonly vbProcedure: boolean | undefined;
+    readonly xlm: boolean | undefined;
+    readonly functionGroupId: number | undefined;
+    readonly shortcutKey: string | undefined;
+    readonly publishToServer: boolean | undefined;
+    readonly workbookParameter: boolean | undefined;
+}
+
+/** @public */
 export interface WorkbookPart extends XmlPartModel {
     readonly workbookPr: WorkbookPr | undefined;
     /** 忠实保留 `<sheets>` 中声明的全部 `<sheet>`（含 chartsheet / dialogsheet）。 */
     readonly sheets: readonly WorkbookSheetRef[];
+    readonly definedNames: readonly DefinedName[];
 }
 
 /** @public */
@@ -350,7 +371,8 @@ export class Workbook {
 7. [worksheet/sheet-format-pr.md](../../research/xlsx/worksheet/sheet-format-pr.md)：`<sheetFormatPr>` 默认行高/列宽、`zeroHeight` 与大纲最大层级；
 8. [worksheet/cols.md](../../research/xlsx/worksheet/cols.md)：多 `<cols>` 块、`<col min/max>` 区间、列宽与列级属性；
 9. [worksheet/rows.md](../../research/xlsx/worksheet/rows.md)：`<row>` 行高与 `customHeight` 交互、隐藏、整行样式与无单元格空行；
-10. [styles/overview.md](../../research/xlsx/styles/overview.md)：`styles.xml`（`<styleSheet>`）定位、可选性与跨子区块通用规则。
+10. [styles/overview.md](../../research/xlsx/styles/overview.md)：`styles.xml`（`<styleSheet>`）定位、可选性与跨子区块通用规则；
+11. [defined-names.md](../../research/xlsx/defined-names.md)：`<definedNames>` / `<definedName>` 工作簿级与表级局部命名定义。
 
 ## 6. 增量扩展约定
 
