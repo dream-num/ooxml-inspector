@@ -40,6 +40,15 @@ export type {
     Xf,
 } from './parts/styles/index.js';
 export type {
+    TableColumn,
+    TableFormula,
+    TablePart,
+    TableStyleInfo,
+    TableType,
+    TotalsRowFunction,
+    XmlColumnPr,
+} from './parts/table/index.js';
+export type {
     DefinedName,
     SheetState,
     WorkbookPart,

@@ -22,3 +22,4 @@
 | `defined-names-excel.xlsx` | 含工作簿级命名区域（`SalesTotal`）、隐藏常量（`HiddenConst`）与工作表级局部名称（`LocalRate`，`localSheetId="0"`） | [defined-names.md](../../../../docs/research/xlsx/defined-names.md) |
 | `sheet-views-page-excel.xlsx` | 含红色标签页颜色、冻结首行首列窗格（`frozenSplit`）、隐藏网格线、125% 缩放、横向打印缩放与自定义页边距 | [worksheet/views-and-page.md](../../../../docs/research/xlsx/worksheet/views-and-page.md) |
 | `links-filter-dv-excel.xlsx` | 含外部与工作簿内部超链接、AutoFilter 列筛选（`filterMode="1"`）及列表/整数区间数据验证（含输入提示与错误提示） | [worksheet/hyperlinks-dv-tables.md](../../../../docs/research/xlsx/worksheet/hyperlinks-dv-tables.md) |
+| `comments-table-excel.xlsx` | 含 2 条单元格批注（含 `_x000D_` 换行，作者名已脱敏为 `fixture`）与带汇总行（`totalsRowCount="1"`、`totalsRowFunction="sum"`）的 `OrdersTable` 表格 | [table.md](../../../../docs/research/xlsx/table.md) |

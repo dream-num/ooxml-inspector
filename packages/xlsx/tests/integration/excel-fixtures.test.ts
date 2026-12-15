@@ -624,4 +624,34 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             ],
         });
     });
+
+    it('reads comments-table-excel.xlsx (TablePart via Sheet.tableParts())', () => {
+        const wb = openWorkbook(loadFixture('comments-table-excel.xlsx'));
+        const sheet = wb.sheetAt(0);
+        const tables = sheet?.tableParts() ?? [];
+
+        expect(tables).toHaveLength(1);
+        expect(sheet?.tableParts()).toBe(tables);
+        expect(tables[0]).toMatchObject({
+            path: '/xl/tables/table1.xml',
+            id: 1,
+            name: 'OrdersTable',
+            displayName: 'OrdersTable',
+            ref: 'A1:B4',
+            totalsRowCount: 1,
+            autoFilter: { ref: 'A1:B3', filterColumns: [], sortState: undefined },
+            tableStyleInfo: {
+                name: 'TableStyleMedium9',
+                showFirstColumn: false,
+                showLastColumn: false,
+                showRowStripes: true,
+                showColumnStripes: false,
+            },
+        });
+        expect(tables[0]?.tableColumns).toMatchObject([
+            { id: 1, name: 'Product', totalsRowLabel: 'Total', totalsRowFunction: undefined },
+            { id: 2, name: 'Price', totalsRowFunction: 'sum', totalsRowLabel: undefined },
+        ]);
+        expect(tables[0]?.rawXml().root.name).toBe('table');
+    });
 });

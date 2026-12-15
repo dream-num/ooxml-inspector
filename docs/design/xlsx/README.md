@@ -778,6 +778,94 @@ export interface WorksheetPart extends XmlPartModel {
     readonly pageSetup: PageSetup | undefined;
     readonly tableParts: readonly TablePartRef[];
 }
+
+/** @public */
+export type TableType = 'worksheet' | 'xml' | 'queryTable';
+
+/** @public */
+export type TotalsRowFunction =
+    | 'none'
+    | 'sum'
+    | 'min'
+    | 'max'
+    | 'average'
+    | 'count'
+    | 'countNums'
+    | 'stdDev'
+    | 'var'
+    | 'custom';
+
+/** @public */
+export interface TableFormula {
+    readonly array: boolean | undefined;
+    readonly text: string;
+}
+
+/** @public */
+export interface XmlColumnPr {
+    readonly mapId: number;
+    readonly xpath: string;
+    readonly denormalized: boolean | undefined;
+    readonly xmlDataType: string;
+}
+
+/** @public */
+export interface TableColumn {
+    readonly id: number;
+    readonly uniqueName: string | undefined;
+    readonly name: string;
+    readonly totalsRowFunction: TotalsRowFunction | undefined;
+    readonly totalsRowLabel: string | undefined;
+    readonly queryTableFieldId: number | undefined;
+    readonly headerRowDxfId: number | undefined;
+    readonly dataDxfId: number | undefined;
+    readonly totalsRowDxfId: number | undefined;
+    readonly headerRowCellStyle: string | undefined;
+    readonly dataCellStyle: string | undefined;
+    readonly totalsRowCellStyle: string | undefined;
+    readonly calculatedColumnFormula: TableFormula | undefined;
+    readonly totalsRowFormula: TableFormula | undefined;
+    readonly xmlColumnPr: XmlColumnPr | undefined;
+}
+
+/** @public */
+export interface TableStyleInfo {
+    readonly name: string | undefined;
+    readonly showFirstColumn: boolean | undefined;
+    readonly showLastColumn: boolean | undefined;
+    readonly showRowStripes: boolean | undefined;
+    readonly showColumnStripes: boolean | undefined;
+}
+
+/** @public */
+export interface TablePart extends XmlPartModel {
+    readonly id: number;
+    readonly name: string | undefined;
+    readonly displayName: string;
+    readonly comment: string | undefined;
+    readonly ref: string;
+    readonly tableType: TableType | undefined;
+    readonly headerRowCount: number | undefined;
+    readonly insertRow: boolean | undefined;
+    readonly insertRowShift: boolean | undefined;
+    readonly totalsRowCount: number | undefined;
+    readonly totalsRowShown: boolean | undefined;
+    readonly published: boolean | undefined;
+    readonly headerRowDxfId: number | undefined;
+    readonly dataDxfId: number | undefined;
+    readonly totalsRowDxfId: number | undefined;
+    readonly headerRowBorderDxfId: number | undefined;
+    readonly tableBorderDxfId: number | undefined;
+    readonly totalsRowBorderDxfId: number | undefined;
+    readonly headerRowCellStyle: string | undefined;
+    readonly dataCellStyle: string | undefined;
+    readonly totalsRowCellStyle: string | undefined;
+    readonly connectionId: number | undefined;
+    readonly autoFilter: AutoFilter | undefined;
+    readonly sortState: SortState | undefined;
+    readonly tableColumns: readonly TableColumn[];
+    readonly tableStyleInfo: TableStyleInfo | undefined;
+}
 ```
 
 ### 3.3 Layer 2：`facade/` 高层只读门面
@@ -827,6 +915,7 @@ export class Sheet {
     readonly mergeCells: readonly MergeCell[];
 
     rawXml(): XmlDocument;
+    tableParts(): readonly TablePart[];
     col(colIndex: number): Col | undefined;
     row(rowNumber: number): Row | undefined;
     cell(ref: string): Cell | undefined;
@@ -881,6 +970,7 @@ export class Workbook {
 | `INVALID_CELL_REF` | `<row r>`、`<c r>`、`<dimension ref>` 或 `<mergeCell ref>` 坐标/范围格式非法或起止倒置 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，或样式记录节点缺失必填属性/单个必填子元素或格式非法 |
+| `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序或属性非法 |
 
 ## 5. 解析规则实测依据索引
 
@@ -899,7 +989,8 @@ export class Workbook {
 11. [defined-names.md](../../research/xlsx/defined-names.md)：`<definedNames>` / `<definedName>` 工作簿级与表级局部命名定义；
 12. [worksheet/views-and-page.md](../../research/xlsx/worksheet/views-and-page.md)：`<sheetPr>`、`<sheetViews>`（冻结/拆分窗格与选区）、`<pageMargins>` 与 `<pageSetup>`；
 13. [worksheet/hyperlinks-dv-tables.md](../../research/xlsx/worksheet/hyperlinks-dv-tables.md)：`<hyperlinks>`、`<dataValidations>` 与 `<tableParts>`；
-14. [worksheet/auto-filter-cf.md](../../research/xlsx/worksheet/auto-filter-cf.md)：`<autoFilter>`（列筛选与 `<sortState>`）与 `<conditionalFormatting>`（`<cfRule>`、色阶、数据条与图标集）。
+14. [worksheet/auto-filter-cf.md](../../research/xlsx/worksheet/auto-filter-cf.md)：`<autoFilter>`（列筛选与 `<sortState>`）与 `<conditionalFormatting>`（`<cfRule>`、色阶、数据条与图标集）；
+15. [table.md](../../research/xlsx/table.md)：`xl/tables/table*.xml`（`<table>`、`<tableColumns>` 与 `<tableStyleInfo>`）。
 
 ## 6. 增量扩展约定
 

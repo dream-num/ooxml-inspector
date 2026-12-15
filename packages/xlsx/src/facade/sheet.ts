@@ -2,6 +2,10 @@ import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 
 import { parseCellRef } from '../common/cell-ref.js';
+import { isOfficeRelType } from '../common/namespace.js';
+import { XlsxError } from '../errors.js';
+import { parseTablePart } from '../parts/table/index.js';
+import type { TablePart } from '../parts/table/index.js';
 import type { SheetState } from '../parts/workbook/index.js';
 import { parseWorksheetPart } from '../parts/worksheet/index.js';
 import type {
@@ -22,6 +26,7 @@ import type { ResolvedCellValue } from './cell-value.js';
  */
 export class Sheet {
     private readonly getSharedStrings: () => readonly string[];
+    private cachedTableParts: readonly TablePart[] | undefined;
 
     /** 工作表标签名（`<sheet name="...">`）。 */
     readonly name: string;
@@ -72,6 +77,36 @@ export class Sheet {
     /** 首次调用时按需解析并缓存工作表底层 `XmlDocument`。 */
     rawXml(): XmlDocument {
         return this.part.rawXml();
+    }
+
+    /** 按 `<tableParts>` 顺序按需流式解析并缓存当前工作表关联的全部 `TablePart`。 */
+    tableParts(): readonly TablePart[] {
+        if (this.cachedTableParts !== undefined) {
+            return this.cachedTableParts;
+        }
+        const tables: TablePart[] = [];
+        for (const ref of this.part.tableParts) {
+            const rel = this.rawPart.relationship(ref.rId);
+            if (rel === undefined || !isOfficeRelType(rel.type, 'table')) {
+                throw new XlsxError(
+                    'INVALID_TABLE',
+                    `Table relationship ${JSON.stringify(ref.rId)} not found or has unexpected type in ${this.path}`,
+                    { path: this.path },
+                );
+            }
+            const target = this.rawPart.resolveRel(ref.rId);
+            if (target === undefined) {
+                const targetPath = this.rawPart.resolveRelTarget(ref.rId);
+                throw new XlsxError(
+                    'INVALID_TABLE',
+                    `Target part for table relationship ${JSON.stringify(ref.rId)} (${targetPath ?? rel.target}) is missing`,
+                    { path: targetPath ?? this.path },
+                );
+            }
+            tables.push(parseTablePart(target));
+        }
+        this.cachedTableParts = tables;
+        return tables;
     }
 
     /** 按 1-based 列号查找首个覆盖该列的 `<col>` 定义。 */
