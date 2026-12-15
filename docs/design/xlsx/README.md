@@ -5,6 +5,7 @@
 - 整体架构：[../architecture.md](../architecture.md)
 - XML 底座设计：[../xml.md](../xml.md)
 - OPC 容器设计：[../opc.md](../opc.md)
+- 样式表 Part 设计：[styles.md](./styles.md)
 - 规范术语：[CONTEXT.md](../../../CONTEXT.md)
 - 规范考证与真 Excel 实测档案：`docs/research/xlsx/`（客观事实与代码设计解耦）
 
@@ -348,7 +349,8 @@ export class Workbook {
 6. [worksheet/merge-cells.md](../../research/xlsx/worksheet/merge-cells.md)：`<mergeCells>` / `<mergeCell ref>` 顺序、省略/失配 `count` 处理；
 7. [worksheet/sheet-format-pr.md](../../research/xlsx/worksheet/sheet-format-pr.md)：`<sheetFormatPr>` 默认行高/列宽、`zeroHeight` 与大纲最大层级；
 8. [worksheet/cols.md](../../research/xlsx/worksheet/cols.md)：多 `<cols>` 块、`<col min/max>` 区间、列宽与列级属性；
-9. [worksheet/rows.md](../../research/xlsx/worksheet/rows.md)：`<row>` 行高与 `customHeight` 交互、隐藏、整行样式与无单元格空行。
+9. [worksheet/rows.md](../../research/xlsx/worksheet/rows.md)：`<row>` 行高与 `customHeight` 交互、隐藏、整行样式与无单元格空行；
+10. [styles/overview.md](../../research/xlsx/styles/overview.md)：`styles.xml`（`<styleSheet>`）定位、可选性与跨子区块通用规则。
 
 ## 6. 增量扩展约定
 
