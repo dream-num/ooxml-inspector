@@ -1,254 +1,156 @@
-# `@ooxml-inspector/xlsx` 模块设计
+# `@ooxml-inspector/xlsx` 模块总体设计
 
-`@ooxml-inspector/xlsx` 是面向程序化读取、单元测试、评测系统与导出检查的 Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口包。包内部组合 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml`，调用方只需安装本包即可打开并检查工作簿。
+`@ooxml-inspector/xlsx` 是面向程序化读取、单元测试、评测系统与导出检查的 Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口包。包内部组合 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml`，以流式解析直出纯数据模型、Part 级按需 `rawXml()` 以及忠实 Part 模型与 Facade 分离为组织架构。
 
-- 整体架构位置：[architecture.md](../architecture.md)
+> 本文档定义 `@ooxml-inspector/xlsx` 重建后的目标架构与模块契约，实现按第 6 节顺序在 `@ooxml-inspector/xml` 与 `@ooxml-inspector/opc` 完成后逐块落地。
+
+- 整体架构：[../architecture.md](../architecture.md)
+- XML 底座设计：[../xml.md](../xml.md)
+- OPC 容器设计：[../opc.md](../opc.md)
 - 规范术语：[CONTEXT.md](../../../CONTEXT.md)
-- 规范考证与真实 Excel 实测档案：`docs/research/xlsx/`（与代码实现解耦，随各专题验证逐步补充）
+- 规范考证与真 Excel 实测档案：`docs/research/xlsx/`（客观事实与代码设计解耦）
 
-## 1. 职责与范围
+## 1. 两层架构：忠实 Part 模型（Layer 1）与 Facade 门面层（Layer 2）
 
-### 当前已实现范围
-- **单入口打开**：`openWorkbook(bytes, options?)`，接收内存字节流并返回 `Workbook`。
-- **`Workbook`**：经 `.rels` 解析工作表清单、`workbookPr/@date1904`、可选 `sharedStrings.xml`，并暴露 `rawPackage` 与 `rawXml`。
-- **`Sheet`**：访问工作表（`wb.sheet()` / `wb.sheetAt()` / `wb.sheets()`）时一次性完整解析该工作表 XML 并缓存 `Sheet` 实例，直接暴露 `rawXml`、`dimension`、`sheetFormatPr`、`cols`、`rows`、`mergeCells` 及单元格查找与遍历接口。
-- **`Row` 与 `Cell`**：按两层 `Map`（`Sheet.rows` → `Row.cells`）存储稀疏行与单元格，解析行属性、A1 坐标、标量 `value` / `valueType`、公式 `<f>`、样式索引 `s`，并通过 `rawXml` 无损暴露底层 `XmlNode`。
-
-### 未涵盖范围（后续按专题增量扩展）
-- 动态数组元数据 `xl/metadata.xml`（当前可直接通过 `cell.rawXml.attr('cm')` 查看）；
-- 样式表 `styles.xml` 与数字格式 `numFmt`；
-- DrawingML 独立包（主题色、图片、形状、图表）；
-- 数据验证、条件格式、迷你图、Tables、批注、透视表与切片器；
-- 公式求值、共享公式坐标平移推算、写入或渲染。
-
-## 2. 内部代码分层与测试布局
-
-内部按单向三层组织（`workbook.ts` / `sheet.ts` → `features/*` → `common/*` + `errors.ts`），特性之间不产生循环依赖：
+本包将“忠实还原 OOXML 文件事实”与“面向业务/评测的高层语义门面”分为两层单向依赖：
 
 ```mermaid
 flowchart TB
     entry["src/index.ts (最小 @public 导出面)"]
-    facade["src/workbook.ts & src/sheet.ts (门面装配与按表按需实例化)"]
-    features["src/features/* (正交特性解析：shared-strings / worksheet / 后续扩展)"]
-    common["src/common/* & src/errors.ts (纯基础工具：namespace / cell-ref / text / XlsxError)"]
+    facade["src/facade/* (Layer 2: 跑在内存模型上的高层只读 Facade 与跨 Part 语义编排)"]
+    parts["src/parts/* (Layer 1: 按 OOXML Part 1:1 流式解析的纯只读内存模型 + Part 级 rawXml())"]
+    common["src/common/* & src/errors.ts (纯基础工具: namespace / cell-ref / xstring / xml-attr / XlsxError)"]
 
     entry --> facade
-    facade --> features
-    features --> common
+    entry --> parts
+    facade --> parts
+    parts --> common
 ```
 
-目录布局：
+### Layer 1：Part 忠实内存模型（`src/parts/*`）
+每个 SpreadsheetML XML Part 对应一个自治子目录，使用 `@ooxml-inspector/xml` 的 `readXmlBytes` / `XmlReader` 以“顶层遍历 + 子模块函数委托”单遍流式解析为 **1:1 忠实于 ECMA-376 Part 1 的纯只读数据对象**：
+
+1. **零跨 Part 耦合**：解析 `worksheet` 时不依赖 `sharedStrings`、`styles` 或 `theme`；每个 Part 解析器仅读取自身 XML 字节流，产出独立纯数据。
+2. **零信息丢失的省略约定**：
+   - 所有 ECMA-376 XSD `use="optional"` 的标量属性与单个可选子元素，在 XML 省略时一律保留为 `undefined`（无损区分“未声明”与“显式写入 `0`/`false`/`none`”，导出器检查与差量样式 `<dxfs>` 均零失真）；
+   - 仅 XSD `use="required"` 的必填项为非可选类型；
+   - 集合容器元素（如 `<cols>`、`<mergeCells>`、`<numFmts>`、`<fonts>`、`<cellXfs>` 等）在 XML 省略或为空时统一返回空数组 `[]`（不对空集合容器抛错）。
+3. **无子节点 `rawXml`**：`Col`、`Row`、`Cell`、`CellFormula`、`Font`、`Fill`、`Border`、`CellXf` 等子元素对象全是纯只读数据，不挂任何 `XmlNode` 引用，可直接深度相等断言与序列化。
+4. **统一 Part 级按需 `rawXml()`**：每个 Part 级顶层对象（`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart` 及后续 `TablePart`、`CommentsPart` 等）持有 `path`、`rawPart: Part`，并提供 `rawXml(): XmlDocument` 方法；首次调用时按需解析完整 `XmlDocument` 并缓存，平时零树开销。
+
+### Layer 2：Facade 门面层（`src/facade/*`）
+所有“跨 Part 关联、默认值补全、继承层叠与便捷读取”一律作为建立在 Layer 1 纯数据内存模型之上的**高层只读 Facade**，仅做内存编排与查询，不重复触碰 ZIP 或 XML：
+
+- **`Workbook` / `Sheet` 门面**：负责按 `.rels` 懒加载并缓存各 Part 模型，同时向用户暴露最常用的高层语义访问入口。
+- **单元格语义读取**：结合 `WorksheetPart` 的 `<c>`（`t` / `v` / `is` / `f`）与 `SharedStringsPart` 解引用计算语义 `value` 与 `valueType`，区分未缓存公式与缓存空串 `<v/>`。
+- **工作表坐标与稀疏索引**：按 A1 坐标（`cell(ref)`）、1-based `(row, col)`（`cellAt`）、行号（`row(n)`）、列号（`col(c)`）与零分配遍历（`forEachCell`）查询。
+- **后续演进的跨 Part 语义能力**：
+  - 样式展开与继承层叠（`cellXfs` → `cellStyleXfs` 与 `apply*`、`cell → row → col`）；
+  - 内建 `numFmtId`（`0`–`163`）标准格式码映射；
+  - 结合 DrawingML 独立包解析 `xl/theme/theme1.xml` 的主题色、`tint` 与 `scheme` 字体；
+  - 区域/合并格/Tables/条件格式命中查询。
+
+## 2. 目标目录布局
 
 ```text
 packages/xlsx/
 ├── src/
-│   ├── index.ts                # 最小公开导出面（全部标注 @public）
-│   ├── errors.ts               # XlsxError 与错误码
+│   ├── index.ts                      # 最小 @public 导出面
+│   ├── errors.ts                     # XlsxError 与错误码
 │   ├── common/
-│   │   ├── namespace.ts        # Strict/Transitional 命名空间与关系 URI 匹配
-│   │   ├── cell-ref.ts         # A1 坐标与 ST_Ref 区域互转
-│   │   ├── text.ts             # <si>/<is> 文本拼接（排除 <rPh>）
-│   │   └── xml-attr.ts         # XML 数值、整数与布尔属性基础解析
-│   ├── features/
-│   │   ├── shared-strings/     # sharedStrings.xml 解析
-│   │   └── worksheet/          # <worksheet> 单遍分发（index.ts）与各子元素 1:1 独立模块
-│   │       ├── index.ts        # 单遍遍历 <worksheet> 子节点并分发至子解析器
-│   │       ├── dimension.ts    # <dimension>
-│   │       ├── sheet-format-pr.ts # <sheetFormatPr>
-│   │       ├── cols.ts         # <cols> / <col>
-│   │       ├── sheet-data.ts   # <sheetData> 行、单元格与公式
-│   │       └── merge-cells.ts  # <mergeCells> / <mergeCell>
-│   ├── sheet.ts                # Sheet 门面（构造时一次性解析单张工作表 XML）
-│   └── workbook.ts             # Workbook 门面与 openWorkbook()
+│   │   ├── namespace.ts              # Strict/Transitional 命名空间与关系 URI 匹配
+│   │   ├── cell-ref.ts               # A1 坐标与 ST_Ref 区域解析与格式化
+│   │   ├── text.ts                   # ST_Xstring 单趟解码与流式富文本 <si>/<is> 收集器
+│   │   ├── xml-attr.ts               # 严格 xsd:unsignedInt / xsd:int / xsd:double / xsd:boolean 解析
+│   │   └── part-base.ts              # Part 级按需 rawXml() 懒解析基类/辅助
+│   ├── parts/                        # Layer 1: 各 OOXML Part 的 1:1 流式忠实解析
+│   │   ├── workbook/                 # workbook.xml (<workbookPr>, <sheets>, ...)
+│   │   ├── shared-strings/           # sharedStrings.xml (<sst>, <si>, 跳过 <rPh>)
+│   │   ├── worksheet/                # worksheets/sheet*.xml (1:1 子模块委托解析)
+│   │   │   ├── index.ts              # <worksheet> 单遍流式派发
+│   │   │   ├── dimension.ts          # <dimension>
+│   │   │   ├── sheet-format-pr.ts    # <sheetFormatPr>
+│   │   │   ├── cols.ts               # <cols> / <col>
+│   │   │   ├── sheet-data.ts         # <sheetData> / <row> / <c> / <f> / <v> / <is>
+│   │   │   └── merge-cells.ts        # <mergeCells> / <mergeCell>
+│   │   └── styles/                   # 后续专题: styles.xml (1:1 子模块委托解析)
+│   └── facade/                       # Layer 2: 基于 Layer 1 内存模型的高层只读门面
+│       ├── workbook.ts               # Workbook 门面与 openWorkbook()
+│       ├── sheet.ts                  # Sheet 门面（封装 WorksheetPart + 便捷查询）
+│       └── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 └── tests/
-    ├── unit/                   # 自构造最小 XML / 合成 ZIP 单测
-    ├── integration/            # 基于真 Excel 样张的集成回归测试
-    └── fixtures/               # 真 Excel 实测的最小公开样张与来源清单 README.md
+    ├── unit/                         # 自构造最小 XML / 合成 ZIP 单测（按层与子模块组织）
+    ├── integration/                  # 基于真 Excel 样张的集成回归测试
+    └── fixtures/                     # 脱敏真 Excel 黄金样张与来源清单 README.md
 ```
 
-## 3. 核心设计决策与规则索引
+## 3. 核心模型形态草案（待维护者确认后按模块落地）
 
-每条 OOXML / Excel 行为规则的具体规范条款与真实 Excel 实测记录均独立沉淀在 `docs/research/xlsx/`（不与代码设计混写）；本节只记录代码层选定的模型形态：
+### 3.1 通用 Part 级契约
 
-- **单模型 + `rawXml`**：`Workbook`、`Sheet`、`SheetDimension`、`SheetFormatPr`、`Col`、`Row`、`Cell`、`CellFormula`、`MergeCell` 均直接暴露语义字段并统一附带 `rawXml`。
-- **纯两层 `Map` 稀疏存储**：底层仅保留 `Sheet.rows: ReadonlyMap<number, Row>`（1-based 行号）与 `Row.cells: ReadonlyMap<number, Cell>`（1-based 列号），借 `Map` 插入顺序保留文档顺序，避免维护重复的扁平数组与独立索引；单元格访问通过 `cell(ref)`、`cellAt(row, col)` 与零分配 `forEachCell(fn)` 提供。
-- **按表实例化、表内单次解析**：`Workbook.open()` 只解析 `workbook.xml` 与 `sharedStrings.xml`；首次通过 `wb.sheet()` / `wb.sheetAt()` / `wb.sheets()` 访问某张表时，一次性单遍分发解析该工作表全部子元素并缓存 `Sheet` 实例，`Sheet` 自身不维护懒解析状态。
-- **`value` 与 `valueType` 分离**：单元格以 `value: number | string | boolean | null` 搭配 `valueType: 'empty' | 'number' | 'string' | 'boolean' | 'error'` 呈现，兼顾单测断言简洁性与错误值/文本的严格区分。
-- **共享公式从属格忠实透传**：对不含公式文本的 `<f t="shared" si="..."/>`，保留 `text: undefined` 与 `sharedIndex`，不做公式坐标平移推算。
-- **解析规则实测依据（独立专题，与代码解耦）**：
-  1. [workbook.md](../../research/xlsx/workbook.md)：工作簿定位、Strict/Transitional 命名空间与关系 URI、`<sheets>` 顺序与 `chartsheet` 过滤、`state` 枚举、`date1904`；
-  2. [shared-strings.md](../../research/xlsx/shared-strings.md)：`sharedStrings.xml` 可选性、`<t>`/`<r><t>` 拼接、`<rPh>` 排除与 `ST_Xstring`（`_xHHHH_`）解码；
-  3. [worksheet/cells.md](../../research/xlsx/worksheet/cells.md)：`<sheetData>` 稀疏结构、标准单元格 `t` 类型（`n`/`s`/`inlineStr`/`str`/`b`/`e`/`d`）与样式索引 `s`；
-  4. [worksheet/formulas.md](../../research/xlsx/worksheet/formulas.md)：公式 `<f>` 类型枚举、共享公式主/从格、多格数组公式及缓存 `<v>`（含 `t="str"` + `<v/>` 与未缓存区分）；
-  5. [worksheet/dimension.md](../../research/xlsx/worksheet/dimension.md)：`<dimension ref>` 的可选性、单格与矩形范围写法、与 `<sheetData>` 失配时的保真语义；
-  6. [worksheet/merge-cells.md](../../research/xlsx/worksheet/merge-cells.md)：`<mergeCells>` / `<mergeCell ref>` 顺序、省略/失配 `count` 的处理与合并区单元格形态；
-  7. [worksheet/sheet-format-pr.md](../../research/xlsx/worksheet/sheet-format-pr.md)：`<sheetFormatPr>` 默认行高/列宽、`zeroHeight` 与大纲最大层级；
-  8. [worksheet/cols.md](../../research/xlsx/worksheet/cols.md)：多 `<cols>` 块、`<col min/max>` 区间合并、列宽与 `customWidth`/`bestFit`/`hidden`/`style`/`outlineLevel`；
-  9. [worksheet/rows.md](../../research/xlsx/worksheet/rows.md)：`<row>` 行高与 `customHeight` 交互、隐藏、整行样式与无单元格空行。
-
-## 4. 公开 API 契约
+所有代表单个 XML Part 的对象统一实现：
 
 ```ts
 /** @public */
-export type OpenWorkbookOptions = OpenPackageOptions;
-
-/** @public */
-export function openWorkbook(bytes: Uint8Array, options?: OpenWorkbookOptions): Workbook;
-
-/** @public */
-export type SheetState = 'visible' | 'hidden' | 'veryHidden';
-
-/** @public */
-export type CellValueType = 'empty' | 'number' | 'string' | 'boolean' | 'error';
-
-/** @public */
-export type CellValue = number | string | boolean | null;
-
-/** @public */
-export type FormulaKind = 'normal' | 'shared' | 'array' | 'dataTable';
-
-/** @public */
-export interface CellFormula {
-    readonly kind: FormulaKind;
-    readonly text: string | undefined;
-    readonly ref: string | undefined;
-    readonly sharedIndex: number | undefined;
-    readonly hasCachedValue: boolean;
-    readonly rawXml: XmlNode;
-}
-
-/** @public */
-export interface Cell {
-    readonly ref: string;
-    readonly row: number;
-    readonly col: number;
-    readonly value: CellValue;
-    readonly valueType: CellValueType;
-    readonly formula: CellFormula | undefined;
-    readonly styleIndex: number | undefined;
-    readonly rawXml: XmlNode;
-}
-
-/** @public */
-export interface CellRange {
-    readonly ref: string;
-    readonly startRow: number;
-    readonly startCol: number;
-    readonly endRow: number;
-    readonly endCol: number;
-}
-
-/** @public */
-export interface SheetDimension extends CellRange {
-    readonly rawXml: XmlNode;
-}
-
-/** @public */
-export interface MergeCell extends CellRange {
-    readonly rawXml: XmlNode;
-}
-
-/** @public */
-export interface SheetFormatPr {
-    readonly baseColWidth: number | undefined;
-    readonly defaultColWidth: number | undefined;
-    readonly defaultRowHeight: number;
-    readonly customHeight: boolean;
-    readonly zeroHeight: boolean;
-    readonly outlineLevelRow: number;
-    readonly outlineLevelCol: number;
-    readonly thickTop: boolean;
-    readonly thickBottom: boolean;
-    readonly rawXml: XmlNode;
-}
-
-/** @public */
-export interface Col {
-    readonly min: number;
-    readonly max: number;
-    readonly width: number | undefined;
-    readonly styleIndex: number | undefined;
-    readonly hidden: boolean;
-    readonly bestFit: boolean;
-    readonly customWidth: boolean;
-    readonly outlineLevel: number;
-    readonly collapsed: boolean;
-    readonly phonetic: boolean;
-    readonly rawXml: XmlNode;
-}
-
-/** @public */
-export interface Row {
-    readonly row: number;
-    readonly spans: string | undefined;
-    readonly styleIndex: number | undefined;
-    readonly customFormat: boolean;
-    readonly height: number | undefined;
-    readonly customHeight: boolean;
-    readonly hidden: boolean;
-    readonly outlineLevel: number;
-    readonly collapsed: boolean;
-    readonly thickTop: boolean;
-    readonly thickBot: boolean;
-    readonly cells: ReadonlyMap<number, Cell>;
-    readonly rawXml: XmlNode;
-}
-
-/** @public */
-export class Sheet {
-    readonly name: string;
-    readonly sheetId: number;
-    readonly state: SheetState;
+export interface XmlPartModel {
+    /** 对应 OPC Part 的规范化路径（如 `'/xl/worksheets/sheet1.xml'`）。 */
     readonly path: string;
+    /** 底层 OPC `Part`。 */
     readonly rawPart: Part;
-    readonly rawXml: XmlDocument;
-    readonly dimension: SheetDimension | undefined;
-    readonly sheetFormatPr: SheetFormatPr | undefined;
-    readonly cols: readonly Col[];
-    readonly rows: ReadonlyMap<number, Row>;
-    readonly mergeCells: readonly MergeCell[];
-
-    col(colIndex: number): Col | undefined;
-    row(rowNumber: number): Row | undefined;
-    cell(ref: string): Cell | undefined;
-    cellAt(row: number, col: number): Cell | undefined;
-    forEachCell(fn: (cell: Cell) => void): void;
-}
-
-/** @public */
-export class Workbook {
-    readonly date1904: boolean;
-    readonly rawPackage: Package;
-    readonly rawXml: XmlDocument;
-
-    static open(bytes: Uint8Array, options?: OpenWorkbookOptions): Workbook;
-
-    sheets(): readonly Sheet[];
-    sheet(name: string): Sheet | undefined;
-    sheetAt(index: number): Sheet | undefined;
-    sharedStrings(): readonly string[];
+    /** 首次调用时按需解析并缓存该 Part 完整的 `XmlDocument`；后续调用返回同一实例，解析失败不缓存。 */
+    rawXml(): XmlDocument;
 }
 ```
 
-## 5. 错误边界（`XlsxError`）
+### 3.2 工作簿与各 Part 的按需加载策略
 
-底层 ZIP/OPC 错误（`OpcError`）与 XML 语法错误（`XmlError`）原样透出；SpreadsheetML 领域结构错误抛出 `XlsxError`：
+| Part | 加载时机 | 缓存方式 |
+| --- | --- | --- |
+| `workbook.xml` | `openWorkbook()` 时流式解析 | `Workbook` 持有 `rawPart` 与解析出的纯数据；`rawXml()` 按需懒解析 |
+| `sharedStrings.xml` | 首次访问 `wb.sharedStrings()` 或首次需要解引用 `t="s"` 单元格时流式解析 | `Workbook` 内缓存；缺失 `sharedStrings` 关系时返回 `undefined` |
+| `worksheets/sheet*.xml` | 首次通过 `wb.sheet()` / `wb.sheetAt()` / `wb.sheets()` 访问该表时一次性流式解析 | `Workbook` 内按表缓存 `Sheet`；`sheet.rawXml()` 按需懒解析 |
+| `styles.xml`（后续） | 首次访问 `wb.styles()` 时一次性流式解析 | `Workbook` 内缓存；缺失 `styles` 关系时返回 `undefined` |
+
+### 3.3 `Cell` 在 Layer 1 与 Layer 2 之间的设计边界
+
+- **Layer 1（`<c>` 忠实字段）**：保留 `<c>` 的标准属性与原始子元素事实，包括 `ref`、`row`、`col`、`t`（`'b' | 'd' | 'e' | 'inlineStr' | 'n' | 's' | 'str' | undefined`）、`s`、`cm`、`vm`、`ph`、原始 `<v>` 文本 `rawValue: string | undefined`、内联文本 `inlineString: string | undefined`，以及 `<f>` 的标准属性与公式文本（`t`、`ref`、`si`、`ca`、`aca`、`dt2D`、`dtr`、`del1`、`del2`、`r1`、`r2`、`text`）。
+- **Layer 2（Facade 语义读取）**：基于 `Cell` 与 `SharedStrings` 提供零分配的语义值读取（例如 `resolveCellValue(cell, sharedStrings)` 或 `Sheet` 门面方法），返回 `{ value, valueType, hasCachedValue }`，严格区分空格、错误值、文本 `"#DIV/0!"` 与公式缓存空串 `<v/>`。
+- **设计取舍**：若在 `<sheetData>` 解析过程中直接查 `sharedStrings` 并转换 `<v>`，会导致 `worksheet` 无法脱离 `sharedStrings` 独立解析，同时丢失 `cm`/`vm`/`ph`/`ca` 与原始 `<v>` 文本；拆分为 Layer 1（`parts/`）与 Layer 2（`facade/`）后，底层忠实保留 OOXML 事实，高层 Facade 负责跨 Part 组合读取。
+
+> 注：以上公开字段命名（例如 `<c>` 属性是用 `s` 还是 `styleIndex`、门面查询方法怎么组织）在进入 Level 3 编码前逐模块交由维护者确认。
+
+## 4. 错误边界（`XlsxError`）
+
+底层 ZIP/OPC 错误（`OpcError`）与 XML 语法/UTF-8 错误（`XmlError`）原样透出；SpreadsheetML 领域结构错误抛出 `XlsxError`：
 
 | `XlsxError.code` | 触发条件 |
 | --- | --- |
 | `MISSING_WORKBOOK` | 包根关系中找不到 `officeDocument` 目标 Part |
-| `INVALID_WORKBOOK` | `workbook.xml` 根节点、`<sheet>` 必填属性或 `state` 不合法 |
+| `INVALID_WORKBOOK` | `workbook.xml` 根节点、`<sheet>` 必填属性或枚举值不合法 |
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的 worksheet Part 不存在 |
-| `INVALID_SHARED_STRINGS` | `sharedStrings.xml` 根节点不是 `<sst>` |
-| `INVALID_SHARED_STRING_INDEX` | `t="s"` 的索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |
-| `INVALID_WORKSHEET` | 工作表 XML 根节点不是 `<worksheet>`，或 `<sheetFormatPr>` / `<col>` / `<row>` 表级属性缺失必填项或格式非法 |
+| `INVALID_SHARED_STRINGS` | `sharedStrings` 关系目标 Part 缺失或根节点不是 `<sst>` |
+| `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"` 时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |
+| `INVALID_WORKSHEET` | 工作表 XML 根节点不是 `<worksheet>`，或表级/行列/单元格标准属性缺失必填项或格式非法 |
 | `INVALID_CELL_REF` | `<row r>`、`<c r>`、`<dimension ref>` 或 `<mergeCell ref>` 坐标/范围格式非法或起止倒置 |
-| `INVALID_CELL_VALUE` | 单元格数值、布尔值、公式类型或样式索引 `s` 非法 |
+| `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
+| `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，或样式记录节点缺失必填属性/单个必填子元素或格式非法 |
 
-## 6. 增量扩展约定
+## 5. 解析规则实测依据索引
 
-新增工作表或工作簿子特性时，保持以下单向扩展路径：
+每条 OOXML / Excel 行为规则的规范条款与真实 Microsoft Excel 实测结论独立沉淀在 `docs/research/xlsx/`（与代码设计解耦）：
 
-1. **先双源调研**：按 `verify-ooxml-rule` 核对 ECMA-376 条款并用真实 Excel 样张验证，将客观事实独立落盘到 `docs/research/xlsx/` 对应 Part 子目录。
-2. **公开命名 review**：对照 OOXML 术语拟定 `@public` 类型与字段，经维护者确认后再编码。
-3. **1:1 子模块落地**：在 `src/features/worksheet/` 下按 OOXML 元素名新增独立解析文件（直接接收对应 `XmlNode`），在 `src/features/worksheet/index.ts` 的单遍分发 `switch` 中挂接，并补齐单元测试、脱敏真机 Excel 集成测试与中英双语 README。
+1. [workbook.md](../../research/xlsx/workbook.md)：工作簿定位、Strict/Transitional 命名空间与关系 URI、`<sheets>` 顺序与 `chartsheet` 过滤、`state` 枚举、`date1904`；
+2. [shared-strings.md](../../research/xlsx/shared-strings.md)：`sharedStrings.xml` 可选性、`<t>`/`<r><t>` 拼接、`<rPh>` 排除与 `ST_Xstring`（`_xHHHH_`）解码；
+3. [worksheet/cells.md](../../research/xlsx/worksheet/cells.md)：`<sheetData>` 稀疏结构、标准单元格 `t` 类型（`n`/`s`/`inlineStr`/`str`/`b`/`e`/`d`）与样式索引 `s`；
+4. [worksheet/formulas.md](../../research/xlsx/worksheet/formulas.md)：公式 `<f>` 类型枚举、共享公式主/从格、多格数组公式及缓存 `<v>`；
+5. [worksheet/dimension.md](../../research/xlsx/worksheet/dimension.md)：`<dimension ref>` 的可选性、单格与矩形范围写法、与 `<sheetData>` 失配时的保真语义；
+6. [worksheet/merge-cells.md](../../research/xlsx/worksheet/merge-cells.md)：`<mergeCells>` / `<mergeCell ref>` 顺序、省略/失配 `count` 处理；
+7. [worksheet/sheet-format-pr.md](../../research/xlsx/worksheet/sheet-format-pr.md)：`<sheetFormatPr>` 默认行高/列宽、`zeroHeight` 与大纲最大层级；
+8. [worksheet/cols.md](../../research/xlsx/worksheet/cols.md)：多 `<cols>` 块、`<col min/max>` 区间、列宽与列级属性；
+9. [worksheet/rows.md](../../research/xlsx/worksheet/rows.md)：`<row>` 行高与 `customHeight` 交互、隐藏、整行样式与无单元格空行。
+
+## 6. 增量重建与扩展约定
+
+1. **自底向上按包推进**：先定稿并实现 `@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/xlsx` Layer 1 Part 模型（`parts/workbook`、`parts/shared-strings`、`parts/worksheet`、`parts/styles` 等）→ `@ooxml-inspector/xlsx` Layer 2 Facade（`facade/`）。
+2. **先双源调研**：新增任何未覆盖 OOXML 特性前，按 `verify-ooxml-rule` 核对 ECMA-376 条款并用真实 Excel 样张实测，客观事实独立落盘到 `docs/research/xlsx/`。
+3. **公开命名先 review**：每个子模块落地前先确认 `@public` 类型与字段命名，全部通过 `check`、`typecheck`、`test` 与 `build` 后交付 review。
