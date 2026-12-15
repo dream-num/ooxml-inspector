@@ -453,6 +453,315 @@ export interface TablePartRef {
 }
 
 /** @public */
+export type IconSetType =
+    | '3Arrows'
+    | '3ArrowsGray'
+    | '3Flags'
+    | '3TrafficLights1'
+    | '3TrafficLights2'
+    | '3Signs'
+    | '3Symbols'
+    | '3Symbols2'
+    | '4Arrows'
+    | '4ArrowsGray'
+    | '4RedToBlack'
+    | '4Rating'
+    | '4TrafficLights'
+    | '5Arrows'
+    | '5ArrowsGray'
+    | '5Rating'
+    | '5Quarters';
+
+/** @public */
+export type CalendarType =
+    | 'gregorian'
+    | 'gregorianUs'
+    | 'gregorianMeFrench'
+    | 'gregorianArabic'
+    | 'hijri'
+    | 'hebrew'
+    | 'taiwan'
+    | 'japan'
+    | 'thai'
+    | 'korea'
+    | 'saka'
+    | 'gregorianXlitEnglish'
+    | 'gregorianXlitFrench'
+    | 'none';
+
+/** @public */
+export type DateTimeGrouping = 'year' | 'month' | 'day' | 'hour' | 'minute' | 'second';
+
+/** @public */
+export type FilterOperator =
+    | 'equal'
+    | 'lessThan'
+    | 'lessThanOrEqual'
+    | 'notEqual'
+    | 'greaterThanOrEqual'
+    | 'greaterThan';
+
+/** @public */
+export type DynamicFilterType =
+    | 'null'
+    | 'aboveAverage'
+    | 'belowAverage'
+    | 'tomorrow'
+    | 'today'
+    | 'yesterday'
+    | 'nextWeek'
+    | 'thisWeek'
+    | 'lastWeek'
+    | 'nextMonth'
+    | 'thisMonth'
+    | 'lastMonth'
+    | 'nextQuarter'
+    | 'thisQuarter'
+    | 'lastQuarter'
+    | 'nextYear'
+    | 'thisYear'
+    | 'lastYear'
+    | 'yearToDate'
+    | 'Q1'
+    | 'Q2'
+    | 'Q3'
+    | 'Q4'
+    | 'M1'
+    | 'M2'
+    | 'M3'
+    | 'M4'
+    | 'M5'
+    | 'M6'
+    | 'M7'
+    | 'M8'
+    | 'M9'
+    | 'M10'
+    | 'M11'
+    | 'M12';
+
+/** @public */
+export type SortMethod = 'stroke' | 'pinYin' | 'none';
+
+/** @public */
+export type SortBy = 'value' | 'cellColor' | 'fontColor' | 'icon';
+
+/** @public */
+export interface Filter {
+    readonly val: string | undefined;
+}
+
+/** @public */
+export interface DateGroupItem {
+    readonly year: number;
+    readonly month: number | undefined;
+    readonly day: number | undefined;
+    readonly hour: number | undefined;
+    readonly minute: number | undefined;
+    readonly second: number | undefined;
+    readonly dateTimeGrouping: DateTimeGrouping;
+}
+
+/** @public */
+export interface Filters {
+    readonly blank: boolean | undefined;
+    readonly calendarType: CalendarType | undefined;
+    readonly filters: readonly Filter[];
+    readonly dateGroupItems: readonly DateGroupItem[];
+}
+
+/** @public */
+export interface CustomFilter {
+    readonly operator: FilterOperator | undefined;
+    readonly val: string | undefined;
+}
+
+/** @public */
+export interface CustomFilters {
+    readonly and: boolean | undefined;
+    readonly customFilters: readonly CustomFilter[];
+}
+
+/** @public */
+export interface Top10Filter {
+    readonly top: boolean | undefined;
+    readonly percent: boolean | undefined;
+    readonly val: number;
+    readonly filterVal: number | undefined;
+}
+
+/** @public */
+export interface DynamicFilter {
+    readonly type: DynamicFilterType;
+    readonly val: number | undefined;
+    readonly valIso: string | undefined;
+    readonly maxVal: number | undefined;
+    readonly maxValIso: string | undefined;
+}
+
+/** @public */
+export interface ColorFilter {
+    readonly dxfId: number | undefined;
+    readonly cellColor: boolean | undefined;
+}
+
+/** @public */
+export interface IconFilter {
+    readonly iconSet: IconSetType;
+    readonly iconId: number | undefined;
+}
+
+/** @public */
+export interface FilterColumn {
+    readonly colId: number;
+    readonly hiddenButton: boolean | undefined;
+    readonly showButton: boolean | undefined;
+    readonly filters: Filters | undefined;
+    readonly top10: Top10Filter | undefined;
+    readonly customFilters: CustomFilters | undefined;
+    readonly dynamicFilter: DynamicFilter | undefined;
+    readonly colorFilter: ColorFilter | undefined;
+    readonly iconFilter: IconFilter | undefined;
+}
+
+/** @public */
+export interface SortCondition {
+    readonly ref: string;
+    readonly descending: boolean | undefined;
+    readonly sortBy: SortBy | undefined;
+    readonly customList: string | undefined;
+    readonly dxfId: number | undefined;
+    readonly iconSet: IconSetType | undefined;
+    readonly iconId: number | undefined;
+}
+
+/** @public */
+export interface SortState {
+    readonly ref: string;
+    readonly columnSort: boolean | undefined;
+    readonly caseSensitive: boolean | undefined;
+    readonly sortMethod: SortMethod | undefined;
+    readonly sortConditions: readonly SortCondition[];
+}
+
+/** @public */
+export interface AutoFilter {
+    readonly ref: string | undefined;
+    readonly filterColumns: readonly FilterColumn[];
+    readonly sortState: SortState | undefined;
+}
+
+/** @public */
+export type CfType =
+    | 'expression'
+    | 'cellIs'
+    | 'colorScale'
+    | 'dataBar'
+    | 'iconSet'
+    | 'top10'
+    | 'uniqueValues'
+    | 'duplicateValues'
+    | 'containsText'
+    | 'notContainsText'
+    | 'beginsWith'
+    | 'endsWith'
+    | 'containsBlanks'
+    | 'notContainsBlanks'
+    | 'containsErrors'
+    | 'notContainsErrors'
+    | 'timePeriod'
+    | 'aboveAverage';
+
+/** @public */
+export type ConditionalFormattingOperator =
+    | 'lessThan'
+    | 'lessThanOrEqual'
+    | 'equal'
+    | 'notEqual'
+    | 'greaterThanOrEqual'
+    | 'greaterThan'
+    | 'between'
+    | 'notBetween'
+    | 'containsText'
+    | 'notContains'
+    | 'beginsWith'
+    | 'endsWith';
+
+/** @public */
+export type TimePeriod =
+    | 'today'
+    | 'yesterday'
+    | 'tomorrow'
+    | 'last7Days'
+    | 'thisMonth'
+    | 'lastMonth'
+    | 'nextMonth'
+    | 'thisWeek'
+    | 'lastWeek'
+    | 'nextWeek';
+
+/** @public */
+export type CfvoType = 'num' | 'percent' | 'max' | 'min' | 'formula' | 'percentile';
+
+/** @public */
+export interface Cfvo {
+    readonly type: CfvoType;
+    readonly val: string | undefined;
+    readonly gte: boolean | undefined;
+}
+
+/** @public */
+export interface ColorScale {
+    readonly cfvos: readonly Cfvo[];
+    readonly colors: readonly StyleColor[];
+}
+
+/** @public */
+export interface DataBar {
+    readonly minLength: number | undefined;
+    readonly maxLength: number | undefined;
+    readonly showValue: boolean | undefined;
+    readonly cfvos: readonly Cfvo[];
+    readonly color: StyleColor;
+}
+
+/** @public */
+export interface IconSet {
+    readonly iconSet: IconSetType | undefined;
+    readonly showValue: boolean | undefined;
+    readonly percent: boolean | undefined;
+    readonly reverse: boolean | undefined;
+    readonly cfvos: readonly Cfvo[];
+}
+
+/** @public */
+export interface CfRule {
+    readonly priority: number;
+    readonly type: CfType | undefined;
+    readonly dxfId: number | undefined;
+    readonly stopIfTrue: boolean | undefined;
+    readonly aboveAverage: boolean | undefined;
+    readonly percent: boolean | undefined;
+    readonly bottom: boolean | undefined;
+    readonly operator: ConditionalFormattingOperator | undefined;
+    readonly text: string | undefined;
+    readonly timePeriod: TimePeriod | undefined;
+    readonly rank: number | undefined;
+    readonly stdDev: number | undefined;
+    readonly equalAverage: boolean | undefined;
+    readonly formulas: readonly string[];
+    readonly colorScale: ColorScale | undefined;
+    readonly dataBar: DataBar | undefined;
+    readonly iconSet: IconSet | undefined;
+}
+
+/** @public */
+export interface ConditionalFormatting {
+    readonly pivot: boolean | undefined;
+    readonly sqref: string | undefined;
+    readonly cfRules: readonly CfRule[];
+}
+
+/** @public */
 export interface WorksheetPart extends XmlPartModel {
     readonly sheetPr: SheetPr | undefined;
     readonly dimension: SheetDimension | undefined;
@@ -460,7 +769,9 @@ export interface WorksheetPart extends XmlPartModel {
     readonly sheetFormatPr: SheetFormatPr | undefined;
     readonly cols: readonly Col[];
     readonly rows: ReadonlyMap<number, Row>;
+    readonly autoFilter: AutoFilter | undefined;
     readonly mergeCells: readonly MergeCell[];
+    readonly conditionalFormattings: readonly ConditionalFormatting[];
     readonly dataValidations: DataValidations | undefined;
     readonly hyperlinks: readonly Hyperlink[];
     readonly pageMargins: PageMargins | undefined;
@@ -587,7 +898,8 @@ export class Workbook {
 10. [styles/overview.md](../../research/xlsx/styles/overview.md)：`styles.xml`（`<styleSheet>`）定位、可选性与跨子区块通用规则；
 11. [defined-names.md](../../research/xlsx/defined-names.md)：`<definedNames>` / `<definedName>` 工作簿级与表级局部命名定义；
 12. [worksheet/views-and-page.md](../../research/xlsx/worksheet/views-and-page.md)：`<sheetPr>`、`<sheetViews>`（冻结/拆分窗格与选区）、`<pageMargins>` 与 `<pageSetup>`；
-13. [worksheet/hyperlinks-dv-tables.md](../../research/xlsx/worksheet/hyperlinks-dv-tables.md)：`<hyperlinks>`、`<dataValidations>` 与 `<tableParts>`。
+13. [worksheet/hyperlinks-dv-tables.md](../../research/xlsx/worksheet/hyperlinks-dv-tables.md)：`<hyperlinks>`、`<dataValidations>` 与 `<tableParts>`；
+14. [worksheet/auto-filter-cf.md](../../research/xlsx/worksheet/auto-filter-cf.md)：`<autoFilter>`（列筛选与 `<sortState>`）与 `<conditionalFormatting>`（`<cfRule>`、色阶、数据条与图标集）。
 
 ## 6. 增量扩展约定
 

@@ -545,6 +545,28 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         const ws = wb.sheet('Main')?.part;
 
         expect(ws?.sheetPr?.filterMode).toBe(true);
+        expect(ws?.autoFilter).toEqual({
+            ref: 'A1:B4',
+            filterColumns: [
+                {
+                    colId: 0,
+                    hiddenButton: undefined,
+                    showButton: undefined,
+                    filters: {
+                        blank: undefined,
+                        calendarType: undefined,
+                        filters: [{ val: 'Alpha' }],
+                        dateGroupItems: [],
+                    },
+                    top10: undefined,
+                    customFilters: undefined,
+                    dynamicFilter: undefined,
+                    colorFilter: undefined,
+                    iconFilter: undefined,
+                },
+            ],
+            sortState: undefined,
+        });
         expect(ws?.hyperlinks).toEqual([
             {
                 ref: 'D1',
@@ -585,6 +607,21 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
 
         const tblWb = openWorkbook(loadFixture('styles-dxfs-tables-excel.xlsx'));
-        expect(tblWb.sheetAt(0)?.part.tableParts).toEqual([{ rId: 'rId1' }]);
+        const tblWs = tblWb.sheetAt(0)?.part;
+        expect(tblWs?.tableParts).toEqual([{ rId: 'rId1' }]);
+        expect(tblWs?.conditionalFormattings).toHaveLength(1);
+        expect(tblWs?.conditionalFormattings[0]).toMatchObject({
+            sqref: 'B2:B3',
+            cfRules: [
+                {
+                    type: 'cellIs',
+                    dxfId: 0,
+                    priority: 1,
+                    stopIfTrue: true,
+                    operator: 'greaterThan',
+                    formulas: ['10'],
+                },
+            ],
+        });
     });
 });

@@ -5,8 +5,12 @@ import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import { createLazyRawXml } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
+import { readAutoFilter } from './auto-filter.js';
+import type { AutoFilter } from './auto-filter.js';
 import { readCols } from './cols.js';
 import type { Col } from './cols.js';
+import { readConditionalFormatting } from './conditional-formatting.js';
+import type { ConditionalFormatting } from './conditional-formatting.js';
 import { readDataValidations } from './data-validations.js';
 import type { DataValidations } from './data-validations.js';
 import { readDimension } from './dimension.js';
@@ -28,7 +32,41 @@ import type { SheetView } from './sheet-views.js';
 import { readTableParts } from './table-parts.js';
 import type { TablePartRef } from './table-parts.js';
 
+export type {
+    AutoFilter,
+    CalendarType,
+    ColorFilter,
+    CustomFilter,
+    CustomFilters,
+    DateGroupItem,
+    DateTimeGrouping,
+    DynamicFilter,
+    DynamicFilterType,
+    Filter,
+    FilterColumn,
+    FilterOperator,
+    Filters,
+    IconFilter,
+    IconSetType,
+    SortBy,
+    SortCondition,
+    SortMethod,
+    SortState,
+    Top10Filter,
+} from './auto-filter.js';
 export type { Col } from './cols.js';
+export type {
+    CfRule,
+    CfType,
+    Cfvo,
+    CfvoType,
+    ColorScale,
+    ConditionalFormatting,
+    ConditionalFormattingOperator,
+    DataBar,
+    IconSet,
+    TimePeriod,
+} from './conditional-formatting.js';
 export type {
     DataValidation,
     DataValidationErrorStyle,
@@ -72,7 +110,9 @@ export interface WorksheetPart extends XmlPartModel {
     readonly sheetFormatPr: SheetFormatPr | undefined;
     readonly cols: readonly Col[];
     readonly rows: ReadonlyMap<number, Row>;
+    readonly autoFilter: AutoFilter | undefined;
     readonly mergeCells: readonly MergeCell[];
+    readonly conditionalFormattings: readonly ConditionalFormatting[];
     readonly dataValidations: DataValidations | undefined;
     readonly hyperlinks: readonly Hyperlink[];
     readonly pageMargins: PageMargins | undefined;
@@ -93,7 +133,9 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let sheetFormatPr: SheetFormatPr | undefined;
     const cols: Col[] = [];
     let rows: ReadonlyMap<number, Row> | undefined;
+    let autoFilter: AutoFilter | undefined;
     let mergeCells: readonly MergeCell[] | undefined;
+    const conditionalFormattings: ConditionalFormatting[] = [];
     let dataValidations: DataValidations | undefined;
     let hyperlinks: readonly Hyperlink[] | undefined;
     let pageMargins: PageMargins | undefined;
@@ -168,6 +210,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     rows = readSheetData(r, partPath);
                     break;
+                case 'autoFilter':
+                    if (autoFilter !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <autoFilter> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    autoFilter = readAutoFilter(r, child, partPath);
+                    break;
                 case 'mergeCells':
                     if (mergeCells !== undefined) {
                         throw new XlsxError(
@@ -177,6 +229,9 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         );
                     }
                     mergeCells = readMergeCells(r, partPath);
+                    break;
+                case 'conditionalFormatting':
+                    conditionalFormattings.push(readConditionalFormatting(r, child, partPath));
                     break;
                 case 'dataValidations':
                     if (dataValidations !== undefined) {
@@ -242,7 +297,9 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         sheetFormatPr,
         cols,
         rows: rows ?? new Map<number, Row>(),
+        autoFilter,
         mergeCells: mergeCells ?? [],
+        conditionalFormattings,
         dataValidations,
         hyperlinks: hyperlinks ?? [],
         pageMargins,

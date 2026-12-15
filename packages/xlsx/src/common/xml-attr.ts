@@ -67,3 +67,37 @@ export function parseXmlBoolean(raw: string): boolean | undefined {
     }
     return undefined;
 }
+
+const XML_DATETIME_PATTERN =
+    /^-?(\d{4,})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|([+-])(\d{2}):(\d{2}))?$/;
+
+/** 校验 `xsd:dateTime` 词法格式及日历时间字段范围（允许前后空白）。 */
+export function isValidXmlDateTime(raw: string): boolean {
+    const m = XML_DATETIME_PATTERN.exec(raw.trim());
+    if (m === null) {
+        return false;
+    }
+    const year = Number(m[1]);
+    const month = Number(m[2]);
+    const day = Number(m[3]);
+    const hour = Number(m[4]);
+    const minute = Number(m[5]);
+    const second = Number(m[6]);
+    if (year === 0 || month < 1 || month > 12 || day < 1 || day > 31) {
+        return false;
+    }
+    if (hour > 24 || minute > 59 || second > 59) {
+        return false;
+    }
+    if (hour === 24 && (minute !== 0 || second !== 0)) {
+        return false;
+    }
+    if (m[8] !== undefined && m[9] !== undefined) {
+        const tzHour = Number(m[8]);
+        const tzMin = Number(m[9]);
+        if (tzHour > 14 || tzMin > 59 || (tzHour === 14 && tzMin !== 0)) {
+            return false;
+        }
+    }
+    return true;
+}

@@ -399,6 +399,142 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         expect(ws.tableParts).toEqual([{ rId: 'rId2' }, { rId: 'rId3' }]);
     });
 
+    it('faithfully parses <autoFilter> (all filter types + sortState) and <conditionalFormatting>', () => {
+        const ws = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_NS}">
+                    <autoFilter ref="a1:f10">
+                        <filterColumn colId="0" showButton="1">
+                            <filters blank="1" calendarType="gregorian">
+                                <filter val="Alpha_x0020_1"/>
+                                <dateGroupItem year="2026" month="12" dateTimeGrouping="month"/>
+                            </filters>
+                        </filterColumn>
+                        <filterColumn colId="1">
+                            <customFilters and="1">
+                                <customFilter operator="greaterThan" val="10"/>
+                                <customFilter operator="lessThan" val="50"/>
+                            </customFilters>
+                        </filterColumn>
+                        <filterColumn colId="2"><top10 top="0" percent="1" val="10" filterVal="5.5"/></filterColumn>
+                        <filterColumn colId="3"><dynamicFilter type="aboveAverage" val="42.5" valIso="2026-12-16T00:00:00Z"/></filterColumn>
+                        <filterColumn colId="4"><colorFilter dxfId="0" cellColor="0"/></filterColumn>
+                        <filterColumn colId="5"><iconFilter iconSet="3TrafficLights1" iconId="2"/></filterColumn>
+                        <sortState ref="A2:F10" caseSensitive="1" sortMethod="pinYin">
+                            <sortCondition ref="B2:B10" descending="1" sortBy="value"/>
+                        </sortState>
+                    </autoFilter>
+                    <conditionalFormatting sqref="B2:B10">
+                        <cfRule type="cellIs" dxfId="0" priority="1" stopIfTrue="1" operator="between">
+                            <formula>10</formula>
+                            <formula>20</formula>
+                        </cfRule>
+                        <cfRule type="colorScale" priority="2">
+                            <colorScale>
+                                <cfvo type="min"/>
+                                <cfvo type="max"/>
+                                <color rgb="FFF8696B"/>
+                                <color rgb="FF63BE7B"/>
+                            </colorScale>
+                        </cfRule>
+                    </conditionalFormatting>
+                    <conditionalFormatting sqref="C2:C10 D2:D10">
+                        <cfRule type="dataBar" priority="3">
+                            <dataBar minLength="0" maxLength="100" showValue="0">
+                                <cfvo type="min"/>
+                                <cfvo type="max"/>
+                                <color rgb="FF638EC6"/>
+                            </dataBar>
+                        </cfRule>
+                        <cfRule type="iconSet" priority="4">
+                            <iconSet iconSet="3Arrows" showValue="1" percent="1" reverse="1">
+                                <cfvo type="percent" val="0"/>
+                                <cfvo type="percent" val="33" gte="0"/>
+                                <cfvo type="percent" val="67"/>
+                            </iconSet>
+                        </cfRule>
+                    </conditionalFormatting>
+                </worksheet>`,
+            ),
+        );
+
+        expect(ws.autoFilter?.ref).toBe('A1:F10');
+        expect(ws.autoFilter?.filterColumns).toHaveLength(6);
+        expect(ws.autoFilter?.filterColumns[0]).toMatchObject({
+            colId: 0,
+            showButton: true,
+            filters: {
+                blank: true,
+                calendarType: 'gregorian',
+                filters: [{ val: 'Alpha 1' }],
+                dateGroupItems: [{ year: 2026, month: 12, dateTimeGrouping: 'month' }],
+            },
+        });
+        expect(ws.autoFilter?.filterColumns[1]?.customFilters).toEqual({
+            and: true,
+            customFilters: [
+                { operator: 'greaterThan', val: '10' },
+                { operator: 'lessThan', val: '50' },
+            ],
+        });
+        expect(ws.autoFilter?.filterColumns[2]?.top10).toEqual({
+            top: false,
+            percent: true,
+            val: 10,
+            filterVal: 5.5,
+        });
+        expect(ws.autoFilter?.filterColumns[3]?.dynamicFilter).toMatchObject({
+            type: 'aboveAverage',
+            val: 42.5,
+            valIso: '2026-12-16T00:00:00Z',
+        });
+        expect(ws.autoFilter?.filterColumns[4]?.colorFilter).toEqual({
+            dxfId: 0,
+            cellColor: false,
+        });
+        expect(ws.autoFilter?.filterColumns[5]?.iconFilter).toEqual({
+            iconSet: '3TrafficLights1',
+            iconId: 2,
+        });
+        expect(ws.autoFilter?.sortState).toMatchObject({
+            ref: 'A2:F10',
+            caseSensitive: true,
+            sortMethod: 'pinYin',
+            sortConditions: [{ ref: 'B2:B10', descending: true, sortBy: 'value' }],
+        });
+
+        expect(ws.conditionalFormattings).toHaveLength(2);
+        expect(ws.conditionalFormattings[0]?.cfRules[0]).toMatchObject({
+            type: 'cellIs',
+            dxfId: 0,
+            priority: 1,
+            stopIfTrue: true,
+            operator: 'between',
+            formulas: ['10', '20'],
+        });
+        expect(ws.conditionalFormattings[0]?.cfRules[1]?.colorScale?.cfvos).toHaveLength(2);
+        expect(ws.conditionalFormattings[0]?.cfRules[1]?.colorScale?.colors[0]?.rgb).toBe(
+            'FFF8696B',
+        );
+        expect(ws.conditionalFormattings[1]?.cfRules[0]?.dataBar).toMatchObject({
+            minLength: 0,
+            maxLength: 100,
+            showValue: false,
+            color: { rgb: 'FF638EC6' },
+        });
+        expect(ws.conditionalFormattings[1]?.cfRules[1]?.iconSet).toMatchObject({
+            iconSet: '3Arrows',
+            showValue: true,
+            percent: true,
+            reverse: true,
+            cfvos: [
+                { type: 'percent', val: '0', gte: undefined },
+                { type: 'percent', val: '33', gte: false },
+                { type: 'percent', val: '67', gte: undefined },
+            ],
+        });
+    });
+
     it('rejects malformed elements, duplicate singletons, and invalid attribute types', () => {
         expectError(`<notWorksheet xmlns="${SPREADSHEET_NS}"/>`, 'INVALID_WORKSHEET');
         expectError(
@@ -567,6 +703,42 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         );
         expectError(
             `<worksheet xmlns="${SPREADSHEET_NS}"><tableParts><tablePart/></tableParts></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><autoFilter/><autoFilter/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><autoFilter ref="bad"/></worksheet>`,
+            'INVALID_CELL_REF',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><autoFilter><filterColumn colId="0"><filters/><top10 val="5"/></filterColumn></autoFilter></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><autoFilter><filterColumn colId="0"><customFilters/></filterColumn></autoFilter></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><autoFilter><filterColumn colId="0"><dynamicFilter type="today" valIso="not-a-date"/></filterColumn></autoFilter></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><conditionalFormatting sqref="A1"/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><conditionalFormatting sqref="bad"><cfRule priority="1"/></conditionalFormatting></worksheet>`,
+            'INVALID_CELL_REF',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><conditionalFormatting sqref="A1"><cfRule type="cellIs"/></conditionalFormatting></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><conditionalFormatting sqref="A1"><cfRule priority="1"><dataBar><cfvo type="min"/><color rgb="FF000000"/></dataBar></cfRule></conditionalFormatting></worksheet>`,
             'INVALID_WORKSHEET',
         );
     });
