@@ -1,9 +1,16 @@
 import { XmlDocument } from '@ooxml-inspector/xml';
 import { describe, expect, it } from 'vitest';
 
+import { parseCellRef } from '../../../src/common/cell-ref.js';
 import { SPREADSHEET_NS, SPREADSHEET_STRICT_NS } from '../../../src/common/namespace.js';
 import { XlsxError } from '../../../src/errors.js';
 import { parseSheetData } from '../../../src/features/worksheet/sheet-data.js';
+import type { Cell, Row } from '../../../src/features/worksheet/sheet-data.js';
+
+function cellByRef(rows: ReadonlyMap<number, Row>, ref: string): Cell | undefined {
+    const parsed = parseCellRef(ref);
+    return parsed !== undefined ? rows.get(parsed.row)?.cells.get(parsed.col) : undefined;
+}
 
 describe('features/worksheet/sheet-data', () => {
     it('parses all standard cell types (n, s, inlineStr, str, b, e, d) and styled empty cells', () => {
@@ -21,14 +28,14 @@ describe('features/worksheet/sheet-data', () => {
     </row>
 </sheetData>`;
 
-        const { cells, cellsByRef } = parseSheetData(
+        const rows = parseSheetData(
             XmlDocument.parse(xml).root,
             ['Hello', '#DIV/0!'],
             '/xl/worksheets/sheet1.xml',
         );
 
-        expect(cells).toHaveLength(9);
-        expect(cellsByRef.get('A1')).toMatchObject({
+        expect(rows.get(1)?.cells.size).toBe(9);
+        expect(cellByRef(rows, 'A1')).toMatchObject({
             ref: 'A1',
             row: 1,
             col: 1,
@@ -36,23 +43,26 @@ describe('features/worksheet/sheet-data', () => {
             valueType: 'number',
             styleIndex: undefined,
         });
-        expect(cellsByRef.get('B1')).toMatchObject({ value: true, valueType: 'boolean' });
-        expect(cellsByRef.get('C1')).toMatchObject({ value: false, valueType: 'boolean' });
-        expect(cellsByRef.get('D1')).toMatchObject({ value: 'Hello', valueType: 'string' });
-        expect(cellsByRef.get('E1')).toMatchObject({
+        expect(cellByRef(rows, 'B1')).toMatchObject({ value: true, valueType: 'boolean' });
+        expect(cellByRef(rows, 'C1')).toMatchObject({ value: false, valueType: 'boolean' });
+        expect(cellByRef(rows, 'D1')).toMatchObject({ value: 'Hello', valueType: 'string' });
+        expect(cellByRef(rows, 'E1')).toMatchObject({
             value: '#DIV/0!',
             valueType: 'string',
             styleIndex: 1,
         });
-        expect(cellsByRef.get('F1')).toMatchObject({ value: '#DIV/0!', valueType: 'error' });
-        expect(cellsByRef.get('G1')).toMatchObject({ value: '漢', valueType: 'string' });
-        expect(cellsByRef.get('H1')).toMatchObject({
+        expect(cellByRef(rows, 'F1')).toMatchObject({ value: '#DIV/0!', valueType: 'error' });
+        expect(cellByRef(rows, 'G1')).toMatchObject({ value: '漢', valueType: 'string' });
+        expect(cellByRef(rows, 'H1')).toMatchObject({
             value: null,
             valueType: 'empty',
             styleIndex: 2,
         });
-        expect(cellsByRef.get('I1')).toMatchObject({ value: '2026-12-15', valueType: 'string' });
-        expect(cellsByRef.get('I1')?.rawXml.attr('t')).toBe('d');
+        expect(cellByRef(rows, 'I1')).toMatchObject({
+            value: '2026-12-15',
+            valueType: 'string',
+        });
+        expect(cellByRef(rows, 'I1')?.rawXml.attr('t')).toBe('d');
     });
 
     it('parses normal, shared master/slave, array formulas and distinguishes cached empty string vs uncached', () => {
@@ -74,51 +84,47 @@ describe('features/worksheet/sheet-data', () => {
     </row>
 </sheetData>`;
 
-        const { cellsByRef } = parseSheetData(
-            XmlDocument.parse(xml).root,
-            [],
-            '/xl/worksheets/sheet1.xml',
-        );
+        const rows = parseSheetData(XmlDocument.parse(xml).root, [], '/xl/worksheets/sheet1.xml');
 
-        expect(cellsByRef.get('B1')?.formula).toMatchObject({
+        expect(cellByRef(rows, 'B1')?.formula).toMatchObject({
             kind: 'normal',
             text: 'SUM(A1:A4)',
             ref: undefined,
             sharedIndex: undefined,
             hasCachedValue: true,
         });
-        expect(cellsByRef.get('C1')?.formula).toMatchObject({
+        expect(cellByRef(rows, 'C1')?.formula).toMatchObject({
             kind: 'shared',
             text: 'A1*2',
             ref: 'C1:C2',
             sharedIndex: 0,
             hasCachedValue: true,
         });
-        expect(cellsByRef.get('C2')?.formula).toMatchObject({
+        expect(cellByRef(rows, 'C2')?.formula).toMatchObject({
             kind: 'shared',
             text: undefined,
             ref: undefined,
             sharedIndex: 0,
             hasCachedValue: true,
         });
-        expect(cellsByRef.get('C2')?.value).toBe(40);
-        expect(cellsByRef.get('D1')?.formula).toMatchObject({
+        expect(cellByRef(rows, 'C2')?.value).toBe(40);
+        expect(cellByRef(rows, 'D1')?.formula).toMatchObject({
             kind: 'array',
             text: 'A1:A2+1',
             ref: 'D1:D2',
             hasCachedValue: true,
         });
-        expect(cellsByRef.get('D2')?.formula).toBeUndefined();
-        expect(cellsByRef.get('D2')?.value).toBe(21);
+        expect(cellByRef(rows, 'D2')?.formula).toBeUndefined();
+        expect(cellByRef(rows, 'D2')?.value).toBe(21);
 
-        expect(cellsByRef.get('B2')).toMatchObject({ value: 'OK', valueType: 'string' });
-        expect(cellsByRef.get('B2')?.formula?.hasCachedValue).toBe(true);
-        expect(cellsByRef.get('B3')).toMatchObject({ value: '', valueType: 'string' });
-        expect(cellsByRef.get('B3')?.formula?.hasCachedValue).toBe(true);
-        expect(cellsByRef.get('C3')).toMatchObject({ value: null, valueType: 'empty' });
-        expect(cellsByRef.get('C3')?.formula?.hasCachedValue).toBe(false);
-        expect(cellsByRef.get('D3')).toMatchObject({ value: null, valueType: 'empty' });
-        expect(cellsByRef.get('D3')?.formula?.hasCachedValue).toBe(false);
+        expect(cellByRef(rows, 'B2')).toMatchObject({ value: 'OK', valueType: 'string' });
+        expect(cellByRef(rows, 'B2')?.formula?.hasCachedValue).toBe(true);
+        expect(cellByRef(rows, 'B3')).toMatchObject({ value: '', valueType: 'string' });
+        expect(cellByRef(rows, 'B3')?.formula?.hasCachedValue).toBe(true);
+        expect(cellByRef(rows, 'C3')).toMatchObject({ value: null, valueType: 'empty' });
+        expect(cellByRef(rows, 'C3')?.formula?.hasCachedValue).toBe(false);
+        expect(cellByRef(rows, 'D3')).toMatchObject({ value: null, valueType: 'empty' });
+        expect(cellByRef(rows, 'D3')?.formula?.hasCachedValue).toBe(false);
     });
 
     it('supports Strict SpreadsheetML and implicit row/cell coordinates', () => {
@@ -129,12 +135,12 @@ describe('features/worksheet/sheet-data', () => {
     </x:row>
 </x:sheetData>`;
 
-        const { cells } = parseSheetData(
+        const rows = parseSheetData(
             XmlDocument.parse(strictXml).root,
             [],
             '/xl/worksheets/sheet1.xml',
         );
-        expect(cells.map((c) => [c.ref, c.value])).toEqual([
+        expect(Array.from(rows.get(1)?.cells.values() ?? []).map((c) => [c.ref, c.value])).toEqual([
             ['A1', 1],
             ['B1', 2],
         ]);
@@ -147,43 +153,56 @@ describe('features/worksheet/sheet-data', () => {
     <row r="4" s="3" customFormat="1" outlineLevel="2" collapsed="1"/>
 </sheetData>`;
 
-        const { rows, rowsByIndex, cells } = parseSheetData(
-            XmlDocument.parse(xml).root,
-            [],
-            '/xl/worksheets/sheet1.xml',
-        );
+        const rows = parseSheetData(XmlDocument.parse(xml).root, [], '/xl/worksheets/sheet1.xml');
 
-        expect(rows).toHaveLength(3);
-        expect(cells).toHaveLength(1);
-
-        expect(rowsByIndex.get(1)).toMatchObject({
+        expect(rows.size).toBe(3);
+        expect(rows.get(1)).toMatchObject({
             row: 1,
             spans: '1:5',
             height: 36,
             customHeight: false,
             hidden: false,
         });
-        expect(rowsByIndex.get(1)?.cells).toHaveLength(1);
-        expect(rowsByIndex.get(1)?.rawXml.name).toBe('row');
+        expect(rows.get(1)?.cells.size).toBe(1);
+        expect(rows.get(1)?.rawXml.name).toBe('row');
 
-        expect(rowsByIndex.get(2)).toMatchObject({
+        expect(rows.get(2)).toMatchObject({
             row: 2,
             height: 32,
             customHeight: true,
             hidden: true,
             thickTop: true,
             thickBot: true,
-            cells: [],
         });
+        expect(rows.get(2)?.cells.size).toBe(0);
 
-        expect(rowsByIndex.get(4)).toMatchObject({
+        expect(rows.get(4)).toMatchObject({
             row: 4,
             styleIndex: 3,
             customFormat: true,
             outlineLevel: 2,
             collapsed: true,
-            cells: [],
         });
+        expect(rows.get(4)?.cells.size).toBe(0);
+    });
+
+    it('handles unsorted columns and duplicate row/cell definitions (last-wins)', () => {
+        const xml = `<sheetData xmlns="${SPREADSHEET_NS}">
+    <row r="1">
+        <c r="C1"><v>30</v></c>
+        <c r="A1"><v>10</v></c>
+        <c r="A1"><v>11</v></c>
+    </row>
+    <row r="1">
+        <c r="B1"><v>20</v></c>
+    </row>
+</sheetData>`;
+
+        const rows = parseSheetData(XmlDocument.parse(xml).root, [], '/xl/worksheets/sheet1.xml');
+        expect(cellByRef(rows, 'A1')?.value).toBe(11);
+        expect(cellByRef(rows, 'B1')?.value).toBe(20);
+        expect(cellByRef(rows, 'C1')?.value).toBe(30);
+        expect(cellByRef(rows, 'D1')).toBeUndefined();
     });
 
     it('throws typed XlsxError on invalid row/cell refs, indices, and values', () => {

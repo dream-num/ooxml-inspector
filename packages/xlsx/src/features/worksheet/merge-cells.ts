@@ -2,7 +2,7 @@ import type { XmlNode } from '@ooxml-inspector/xml';
 
 import { parseCellRange } from '../../common/cell-ref.js';
 import type { CellRange } from '../../common/cell-ref.js';
-import { spreadsheetChildren } from '../../common/namespace.js';
+import { isSpreadsheetNode } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
 
 /**
@@ -20,7 +20,10 @@ export interface MergeCell extends CellRange {
 export function parseMergeCells(mergeCellsNode: XmlNode, partPath: string): readonly MergeCell[] {
     const merges: MergeCell[] = [];
 
-    for (const mergeNode of spreadsheetChildren(mergeCellsNode, 'mergeCell')) {
+    mergeCellsNode.forEachChild((mergeNode) => {
+        if (!isSpreadsheetNode(mergeNode, 'mergeCell')) {
+            return;
+        }
         const rawRef = mergeNode.attr('ref');
         if (rawRef === undefined) {
             throw new XlsxError(
@@ -43,7 +46,7 @@ export function parseMergeCells(mergeCellsNode: XmlNode, partPath: string): read
             ...range,
             rawXml: mergeNode,
         });
-    }
+    });
 
     return merges;
 }

@@ -18,40 +18,63 @@ export interface CellRange {
     readonly endCol: number;
 }
 
-const CELL_REF_PATTERN = /^([A-Za-z]+)([1-9][0-9]*)$/;
-
 /**
  * 解析 A1 单元格坐标（如 `"A1"`、`"aa10"`），列字母 ASCII 大小写不敏感。
  * 非法格式或超出安全整数范围时返回 `undefined`。
  */
 export function parseCellRef(raw: string): ParsedCellRef | undefined {
-    const match = CELL_REF_PATTERN.exec(raw);
-    if (match === null) {
+    const len = raw.length;
+    if (len < 2) {
         return undefined;
     }
 
-    const colLetters = match[1];
-    const rowDigits = match[2];
-    if (colLetters === undefined || rowDigits === undefined) {
-        return undefined;
-    }
-
-    const upperCol = colLetters.toUpperCase();
+    let i = 0;
     let col = 0;
-    for (let i = 0; i < upperCol.length; i++) {
-        col = col * 26 + (upperCol.charCodeAt(i) - 64);
+    let hasLower = false;
+
+    while (i < len) {
+        const ch = raw.charCodeAt(i);
+        if (ch >= 65 && ch <= 90) {
+            col = col * 26 + (ch - 64);
+        } else if (ch >= 97 && ch <= 122) {
+            hasLower = true;
+            col = col * 26 + (ch - 96);
+        } else {
+            break;
+        }
         if (!Number.isSafeInteger(col)) {
             return undefined;
         }
+        i += 1;
     }
 
-    const row = Number(rowDigits);
-    if (!Number.isSafeInteger(row) || row < 1 || col < 1) {
+    if (i === 0 || i === len) {
         return undefined;
     }
 
+    // 行号不能以 '0' 开头
+    const firstDigit = raw.charCodeAt(i);
+    if (firstDigit < 49 || firstDigit > 57) {
+        return undefined;
+    }
+
+    let row = firstDigit - 48;
+    i += 1;
+
+    while (i < len) {
+        const ch = raw.charCodeAt(i);
+        if (ch < 48 || ch > 57) {
+            return undefined;
+        }
+        row = row * 10 + (ch - 48);
+        if (!Number.isSafeInteger(row)) {
+            return undefined;
+        }
+        i += 1;
+    }
+
     return {
-        ref: `${upperCol}${row}`,
+        ref: hasLower ? raw.toUpperCase() : raw,
         row,
         col,
     };

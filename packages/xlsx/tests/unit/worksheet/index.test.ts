@@ -24,10 +24,14 @@ describe('features/worksheet (dispatcher)', () => {
             [1, 1, 20, true],
             [2, 3, 30, false],
         ]);
-        expect(parsed.rows).toHaveLength(1);
-        expect(parsed.rowsByIndex.get(1)).toMatchObject({ row: 1, height: 24, customHeight: true });
+        expect(parsed.rows.size).toBe(1);
+        expect(parsed.rows.get(1)).toMatchObject({
+            row: 1,
+            height: 24,
+            customHeight: true,
+        });
         expect(parsed.mergeCells.map((m) => m.ref)).toEqual(['A1:B1']);
-        expect(parsed.cellsByRef.get('A1')?.value).toBe(7);
+        expect(parsed.rows.get(1)?.cells.get(1)?.value).toBe(7);
     });
 
     it('returns empty defaults when optional children are omitted and rejects non-worksheet roots', () => {
@@ -39,9 +43,8 @@ describe('features/worksheet (dispatcher)', () => {
         expect(empty.dimension).toBeUndefined();
         expect(empty.sheetFormatPr).toBeUndefined();
         expect(empty.cols).toEqual([]);
-        expect(empty.rows).toEqual([]);
+        expect(empty.rows.size).toBe(0);
         expect(empty.mergeCells).toEqual([]);
-        expect(empty.cells).toEqual([]);
 
         try {
             parseWorksheet(

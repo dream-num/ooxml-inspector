@@ -1,7 +1,7 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { XmlDocument } from '@ooxml-inspector/xml';
 
-import { normalizeCellRef } from './common/cell-ref.js';
+import { parseCellRef } from './common/cell-ref.js';
 import { parseWorksheet } from './features/worksheet/index.js';
 import type {
     Cell,
@@ -23,10 +23,6 @@ export type SheetState = 'visible' | 'hidden' | 'veryHidden';
  * @public
  */
 export class Sheet {
-    private readonly rowsByIndex: ReadonlyMap<number, Row>;
-    private readonly _cells: readonly Cell[];
-    private readonly cellsByRef: ReadonlyMap<string, Cell>;
-
     /** 工作表标签名（`<sheet name="...">`）。 */
     readonly name: string;
     /** 工作簿内唯一数字标识（`<sheet sheetId="...">`）。 */
@@ -45,8 +41,8 @@ export class Sheet {
     readonly sheetFormatPr: SheetFormatPr | undefined;
     /** 工作表列定义列表（汇总全部 `<cols>` 块内的 `<col>`，按文档顺序排列）。 */
     readonly cols: readonly Col[];
-    /** 工作表稀疏行列表（`<sheetData>` 中全部 `<row>`，含不含单元格的空行）。 */
-    readonly rows: readonly Row[];
+    /** 工作表稀疏行映射（按 1-based 行号索引，保留文档顺序，含不含单元格的空行）。 */
+    readonly rows: ReadonlyMap<number, Row>;
     /** 工作表合并单元格列表（`<mergeCells>`，按文档顺序排列）。 */
     readonly mergeCells: readonly MergeCell[];
 
@@ -72,10 +68,7 @@ export class Sheet {
         this.sheetFormatPr = parsed.sheetFormatPr;
         this.cols = parsed.cols;
         this.rows = parsed.rows;
-        this.rowsByIndex = parsed.rowsByIndex;
         this.mergeCells = parsed.mergeCells;
-        this._cells = parsed.cells;
-        this.cellsByRef = parsed.cellsByRef;
     }
 
     /** 按 1-based 列号查找首个覆盖该列的 `<col>` 定义。 */
@@ -91,20 +84,32 @@ export class Sheet {
         if (!Number.isSafeInteger(rowNumber) || rowNumber < 1) {
             return undefined;
         }
-        return this.rowsByIndex.get(rowNumber);
+        return this.rows.get(rowNumber);
     }
 
     /** 按 A1 坐标查找单个单元格（列字母 ASCII 大小写不敏感）。 */
     cell(ref: string): Cell | undefined {
-        const normalized = normalizeCellRef(ref);
-        if (normalized === undefined) {
+        const parsed = parseCellRef(ref);
+        if (parsed === undefined) {
             return undefined;
         }
-        return this.cellsByRef.get(normalized);
+        return this.rows.get(parsed.row)?.cells.get(parsed.col);
     }
 
-    /** 按文档顺序返回工作表中全部稀疏单元格。 */
-    cells(): readonly Cell[] {
-        return this._cells;
+    /** 按 1-based `(row, col)` 查找单个单元格。 */
+    cellAt(row: number, col: number): Cell | undefined {
+        if (!Number.isSafeInteger(row) || !Number.isSafeInteger(col) || row < 1 || col < 1) {
+            return undefined;
+        }
+        return this.rows.get(row)?.cells.get(col);
+    }
+
+    /** 按文档顺序零分配遍历工作表内全部稀疏单元格。 */
+    forEachCell(fn: (cell: Cell) => void): void {
+        for (const row of this.rows.values()) {
+            for (const cell of row.cells.values()) {
+                fn(cell);
+            }
+        }
     }
 }

@@ -1,7 +1,7 @@
 import type { XmlNode } from '@ooxml-inspector/xml';
 
 import { formatCellRef, parseCellRef } from '../../common/cell-ref.js';
-import { spreadsheetChild, spreadsheetChildren } from '../../common/namespace.js';
+import { isSpreadsheetNode, spreadsheetChild } from '../../common/namespace.js';
 import { decodeXstring, extractRichText } from '../../common/text.js';
 import {
     parseFiniteNumber,
@@ -88,35 +88,28 @@ export interface Row {
     readonly collapsed: boolean;
     readonly thickTop: boolean;
     readonly thickBot: boolean;
-    /** 该行下按文档顺序排列的稀疏单元格（纯行属性空行时为空数组）。 */
-    readonly cells: readonly Cell[];
+    /** 该行内的稀疏单元格映射（按 1-based 列号索引，保留文档顺序；纯行属性空行时为空 Map）。 */
+    readonly cells: ReadonlyMap<number, Cell>;
     /** 对应的底层 `<row>` `XmlNode`。 */
     readonly rawXml: XmlNode;
 }
 
-export interface ParsedSheetData {
-    readonly rows: readonly Row[];
-    readonly rowsByIndex: ReadonlyMap<number, Row>;
-    readonly cells: readonly Cell[];
-    readonly cellsByRef: ReadonlyMap<string, Cell>;
-}
-
 /**
- * 解析 `<sheetData>` 元素节点中的全部稀疏行、单元格与公式。
+ * 解析 `<sheetData>` 元素节点为按 1-based 行号索引的稀疏行 `Map`（保留文档顺序）。
  */
 export function parseSheetData(
     sheetDataNode: XmlNode,
     sharedStrings: readonly string[],
     partPath: string,
-): ParsedSheetData {
-    const rows: Row[] = [];
-    const rowsByIndex = new Map<number, Row>();
-    const cells: Cell[] = [];
-    const cellsByRef = new Map<string, Cell>();
-
+): ReadonlyMap<number, Row> {
+    const rows = new Map<number, Row>();
     let currentRow = 0;
 
-    for (const rowNode of spreadsheetChildren(sheetDataNode, 'row')) {
+    sheetDataNode.forEachChild((rowNode) => {
+        if (!isSpreadsheetNode(rowNode, 'row')) {
+            return;
+        }
+
         const rawRow = rowNode.attr('r');
         if (rawRow !== undefined) {
             const parsedRow = parsePositiveInt(rawRow);
@@ -132,10 +125,18 @@ export function parseSheetData(
             currentRow += 1;
         }
 
-        const rowCells: Cell[] = [];
+        const existing = rows.get(currentRow);
+        const rowCells =
+            existing !== undefined
+                ? new Map<number, Cell>(existing.cells)
+                : new Map<number, Cell>();
         let currentCol = 0;
 
-        for (const cellNode of spreadsheetChildren(rowNode, 'c')) {
+        rowNode.forEachChild((cellNode) => {
+            if (!isSpreadsheetNode(cellNode, 'c')) {
+                return;
+            }
+
             const rawRef = cellNode.attr('r');
             let ref: string;
             let row: number;
@@ -161,17 +162,16 @@ export function parseSheetData(
                 ref = formatCellRef(row, col);
             }
 
-            const styleIndex = parseOptionalNonNegativeInt(
-                cellNode.attr('s'),
-                'style index',
-                partPath,
-                ref,
-            );
+            const rawStyle = cellNode.attr('s');
+            const styleIndex =
+                rawStyle !== undefined
+                    ? parseRequiredNonNegativeInt(rawStyle, 'style index', partPath, ref)
+                    : undefined;
 
-            const fNode = spreadsheetChild(cellNode, 'f');
-            const vNode = spreadsheetChild(cellNode, 'v');
-            const isNode = spreadsheetChild(cellNode, 'is');
             const rawType = cellNode.attr('t') ?? 'n';
+            const vNode = spreadsheetChild(cellNode, 'v');
+            const fNode = spreadsheetChild(cellNode, 'f');
+            const isNode = rawType === 'inlineStr' ? spreadsheetChild(cellNode, 'is') : undefined;
 
             const { value, valueType } = parseCellValue(
                 rawType,
@@ -187,7 +187,7 @@ export function parseSheetData(
                     ? parseCellFormula(fNode, rawType, vNode, partPath, ref)
                     : undefined;
 
-            const cell: Cell = {
+            rowCells.set(col, {
                 ref,
                 row,
                 col,
@@ -196,25 +196,19 @@ export function parseSheetData(
                 formula,
                 styleIndex,
                 rawXml: cellNode,
-            };
+            });
+        });
 
-            rowCells.push(cell);
-            cells.push(cell);
-            cellsByRef.set(ref, cell);
-        }
+        rows.set(currentRow, parseRowAttributes(rowNode, currentRow, rowCells, partPath));
+    });
 
-        const rowObj = parseRowAttributes(rowNode, currentRow, rowCells, partPath);
-        rows.push(rowObj);
-        rowsByIndex.set(currentRow, rowObj);
-    }
-
-    return { rows, rowsByIndex, cells, cellsByRef };
+    return rows;
 }
 
 function parseRowAttributes(
     rowNode: XmlNode,
     rowIndex: number,
-    rowCells: readonly Cell[],
+    rowCells: ReadonlyMap<number, Cell>,
     partPath: string,
 ): Row {
     const rawStyle = rowNode.attr('s');
@@ -439,12 +433,11 @@ function parseCellFormula(
         );
     }
 
-    const sharedIndex = parseOptionalNonNegativeInt(
-        fNode.attr('si'),
-        'shared formula index',
-        partPath,
-        cellRef,
-    );
+    const rawSi = fNode.attr('si');
+    const sharedIndex =
+        rawSi !== undefined
+            ? parseRequiredNonNegativeInt(rawSi, 'shared formula index', partPath, cellRef)
+            : undefined;
 
     const rawText = fNode.text();
     const hasCachedValue =
@@ -462,15 +455,12 @@ function parseCellFormula(
     };
 }
 
-function parseOptionalNonNegativeInt(
-    raw: string | undefined,
+function parseRequiredNonNegativeInt(
+    raw: string,
     label: string,
     partPath: string,
     cellRef: string,
-): number | undefined {
-    if (raw === undefined) {
-        return undefined;
-    }
+): number {
     const parsed = parseNonNegativeInt(raw);
     if (parsed === undefined) {
         throw new XlsxError(

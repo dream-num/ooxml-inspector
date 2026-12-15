@@ -22,6 +22,13 @@ export function isSpreadsheetNode(node: XmlNode, localName: string): boolean {
 
 /** 查找首个匹配的 SpreadsheetML 直系子元素（兼容 Transitional 与 Strict）。 */
 export function spreadsheetChild(parent: XmlNode, localName: string): XmlNode | undefined {
+    const first = parent.child(localName);
+    if (first === undefined) {
+        return undefined;
+    }
+    if (isSpreadsheetNs(first.namespace)) {
+        return first;
+    }
     for (const child of parent.children()) {
         if (isSpreadsheetNode(child, localName)) {
             return child;
@@ -33,11 +40,11 @@ export function spreadsheetChild(parent: XmlNode, localName: string): XmlNode | 
 /** 查找全部匹配的 SpreadsheetML 直系子元素（兼容 Transitional 与 Strict）。 */
 export function spreadsheetChildren(parent: XmlNode, localName: string): XmlNode[] {
     const out: XmlNode[] = [];
-    for (const child of parent.children()) {
+    parent.forEachChild((child) => {
         if (isSpreadsheetNode(child, localName)) {
             out.push(child);
         }
-    }
+    });
     return out;
 }
 

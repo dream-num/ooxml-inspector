@@ -59,7 +59,7 @@ export function parseContentTypes(
     const overrides = new Map<string, string>();
     const overridesByKey = new Map<string, string>();
 
-    for (const child of doc.root.children()) {
+    doc.root.forEachChild((child) => {
         if (child.namespace !== CONTENT_TYPES_NS) {
             throw new OpcError(
                 'INVALID_CONTENT_TYPES',
@@ -122,7 +122,7 @@ export function parseContentTypes(
                 { path: entryPath },
             );
         }
-    }
+    });
 
     return {
         defaults,

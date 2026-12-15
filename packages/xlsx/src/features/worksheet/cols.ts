@@ -1,6 +1,6 @@
 import type { XmlNode } from '@ooxml-inspector/xml';
 
-import { spreadsheetChildren } from '../../common/namespace.js';
+import { isSpreadsheetNode } from '../../common/namespace.js';
 import {
     parseFiniteNumber,
     parseNonNegativeInt,
@@ -39,7 +39,10 @@ export interface Col {
 export function parseCols(colsNode: XmlNode, partPath: string): readonly Col[] {
     const cols: Col[] = [];
 
-    for (const colNode of spreadsheetChildren(colsNode, 'col')) {
+    colsNode.forEachChild((colNode) => {
+        if (!isSpreadsheetNode(colNode, 'col')) {
+            return;
+        }
         const rawMin = colNode.attr('min');
         const rawMax = colNode.attr('max');
         const min = rawMin !== undefined ? parsePositiveInt(rawMin) : undefined;
@@ -114,7 +117,7 @@ export function parseCols(colsNode: XmlNode, partPath: string): readonly Col[] {
             phonetic,
             rawXml: colNode,
         });
-    }
+    });
 
     return cols;
 }

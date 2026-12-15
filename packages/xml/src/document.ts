@@ -188,6 +188,24 @@ export class XmlNode {
         return out;
     }
 
+    /** 按文档顺序无分配遍历全部直系子元素。 */
+    forEachChild(fn: (child: XmlNode) => void): void {
+        const cur = this._content;
+        if (cur === undefined || typeof cur === 'string') {
+            return;
+        }
+        if (!Array.isArray(cur)) {
+            fn(cur);
+            return;
+        }
+        for (let i = 0; i < cur.length; i++) {
+            const entry = cur[i];
+            if (entry !== undefined && typeof entry !== 'string') {
+                fn(entry);
+            }
+        }
+    }
+
     /** 返回全部直系子元素（按文档顺序）。 */
     children(): XmlNode[] {
         const cur = this._content;

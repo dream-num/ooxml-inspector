@@ -35,6 +35,12 @@ describe('XmlDocument & XmlNode', () => {
         expect(bItem?.parent).toBe(doc.root);
         expect(bItem?.attr('code')).toBe('y');
         expect(bItem?.attr('flag', NS_B)).toBe('true');
+
+        const visited: string[] = [];
+        doc.root.forEachChild((child) => {
+            visited.push(child.name);
+        });
+        expect(visited).toEqual(['item', 'item']);
     });
 
     it('preserves exact rawStr slices and character ranges', () => {

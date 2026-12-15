@@ -65,7 +65,7 @@ export function parseRelationships(
     const seenIds = new Set<string>();
     const relationships: Relationship[] = [];
 
-    for (const child of doc.root.children()) {
+    doc.root.forEachChild((child) => {
         if (child.name !== 'Relationship' || child.namespace !== PACKAGE_REL_NS) {
             throw new OpcError('INVALID_RELS', `Unexpected element <${child.name}> in .rels`, {
                 path: relsPath,
@@ -126,7 +126,7 @@ export function parseRelationships(
             resolvedTarget,
             rawXml: child,
         });
-    }
+    });
 
     return relationships;
 }

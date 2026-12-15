@@ -1,22 +1,52 @@
-const POSITIVE_INT_PATTERN = /^[1-9][0-9]*$/;
-const NON_NEGATIVE_INT_PATTERN = /^(?:0|[1-9][0-9]*)$/;
-
 /** 解析严格正整数（1-based，无符号且在安全整数范围内）。 */
 export function parsePositiveInt(raw: string): number | undefined {
-    if (!POSITIVE_INT_PATTERN.test(raw)) {
+    const len = raw.length;
+    if (len === 0) {
         return undefined;
     }
-    const n = Number(raw);
-    return Number.isSafeInteger(n) && n >= 1 ? n : undefined;
+    const first = raw.charCodeAt(0);
+    if (first < 49 || first > 57) {
+        return undefined;
+    }
+    let n = first - 48;
+    for (let i = 1; i < len; i++) {
+        const ch = raw.charCodeAt(i);
+        if (ch < 48 || ch > 57) {
+            return undefined;
+        }
+        n = n * 10 + (ch - 48);
+        if (!Number.isSafeInteger(n)) {
+            return undefined;
+        }
+    }
+    return n;
 }
 
 /** 解析非负整数（0-based，无符号且在安全整数范围内）。 */
 export function parseNonNegativeInt(raw: string): number | undefined {
-    if (!NON_NEGATIVE_INT_PATTERN.test(raw)) {
+    const len = raw.length;
+    if (len === 0) {
         return undefined;
     }
-    const n = Number(raw);
-    return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+    const first = raw.charCodeAt(0);
+    if (first === 48) {
+        return len === 1 ? 0 : undefined;
+    }
+    if (first < 49 || first > 57) {
+        return undefined;
+    }
+    let n = first - 48;
+    for (let i = 1; i < len; i++) {
+        const ch = raw.charCodeAt(i);
+        if (ch < 48 || ch > 57) {
+            return undefined;
+        }
+        n = n * 10 + (ch - 48);
+        if (!Number.isSafeInteger(n)) {
+            return undefined;
+        }
+    }
+    return n;
 }
 
 /** 解析 `xsd:unsignedByte`（0–255）。 */

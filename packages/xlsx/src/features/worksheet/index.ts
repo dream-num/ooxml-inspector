@@ -9,7 +9,7 @@ import type { SheetDimension } from './dimension.js';
 import { parseMergeCells } from './merge-cells.js';
 import type { MergeCell } from './merge-cells.js';
 import { parseSheetData } from './sheet-data.js';
-import type { Cell, ParsedSheetData, Row } from './sheet-data.js';
+import type { Row } from './sheet-data.js';
 import { parseSheetFormatPr } from './sheet-format-pr.js';
 import type { SheetFormatPr } from './sheet-format-pr.js';
 
@@ -30,11 +30,8 @@ export interface ParsedWorksheet {
     readonly dimension: SheetDimension | undefined;
     readonly sheetFormatPr: SheetFormatPr | undefined;
     readonly cols: readonly Col[];
-    readonly rows: readonly Row[];
-    readonly rowsByIndex: ReadonlyMap<number, Row>;
+    readonly rows: ReadonlyMap<number, Row>;
     readonly mergeCells: readonly MergeCell[];
-    readonly cells: readonly Cell[];
-    readonly cellsByRef: ReadonlyMap<string, Cell>;
 }
 
 /**
@@ -57,11 +54,11 @@ export function parseWorksheet(
     let sheetFormatPr: SheetFormatPr | undefined;
     const cols: Col[] = [];
     let mergeCells: readonly MergeCell[] | undefined;
-    let sheetData: ParsedSheetData | undefined;
+    let rows: ReadonlyMap<number, Row> | undefined;
 
-    for (const child of doc.root.children()) {
+    doc.root.forEachChild((child) => {
         if (!isSpreadsheetNs(child.namespace)) {
-            continue;
+            return;
         }
 
         switch (child.name) {
@@ -75,22 +72,19 @@ export function parseWorksheet(
                 cols.push(...parseCols(child, partPath));
                 break;
             case 'sheetData':
-                sheetData ??= parseSheetData(child, sharedStrings, partPath);
+                rows ??= parseSheetData(child, sharedStrings, partPath);
                 break;
             case 'mergeCells':
                 mergeCells ??= parseMergeCells(child, partPath);
                 break;
         }
-    }
+    });
 
     return {
         dimension,
         sheetFormatPr,
         cols,
-        rows: sheetData?.rows ?? [],
-        rowsByIndex: sheetData?.rowsByIndex ?? new Map<number, Row>(),
+        rows: rows ?? new Map<number, Row>(),
         mergeCells: mergeCells ?? [],
-        cells: sheetData?.cells ?? [],
-        cellsByRef: sheetData?.cellsByRef ?? new Map<string, Cell>(),
     };
 }

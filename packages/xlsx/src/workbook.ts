@@ -7,7 +7,6 @@ import {
     isOfficeRelType,
     isSpreadsheetNode,
     spreadsheetChild,
-    spreadsheetChildren,
 } from './common/namespace.js';
 import { parsePositiveInt, parseXmlBoolean } from './common/xml-attr.js';
 import { XlsxError } from './errors.js';
@@ -112,7 +111,10 @@ export class Workbook {
         const sheetMetas: SheetMeta[] = [];
 
         if (sheetsNode !== undefined) {
-            for (const sheetNode of spreadsheetChildren(sheetsNode, 'sheet')) {
+            sheetsNode.forEachChild((sheetNode) => {
+                if (!isSpreadsheetNode(sheetNode, 'sheet')) {
+                    return;
+                }
                 const name = sheetNode.attr('name');
                 const rawSheetId = sheetNode.attr('sheetId');
                 const rId = getRelAttr(sheetNode, 'id');
@@ -146,7 +148,7 @@ export class Workbook {
 
                 // 仅将普通工作表（worksheet）纳入工作表清单，跳过 chartsheet / dialogsheet 等非普通表。
                 if (!isOfficeRelType(rel.type, 'worksheet')) {
-                    continue;
+                    return;
                 }
 
                 const sheetPart = wbPart.resolveRel(rId);
@@ -159,7 +161,7 @@ export class Workbook {
                 }
 
                 sheetMetas.push({ name, sheetId, state, part: sheetPart });
-            }
+            });
         }
 
         return new Workbook(date1904, pkg, wbDoc, sheetMetas, sharedStrings);

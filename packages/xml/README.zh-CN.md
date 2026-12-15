@@ -38,8 +38,8 @@ console.log(rel?.range);           // { start: ..., end: ... }
 
 - `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)`：按严格 UTF-8 与 XML 1.0 + 命名空间解析（自动剥离前导 UTF-8 BOM）。
 - `XmlDocument`：提供 `source`、`root`、`descendants(localName?, namespaceUri?)`、`findFirst(localName, namespaceUri?)`。
-- `XmlNode`：提供 `name`、`namespace`、`prefix`、`range`、`parent`、`rawStr()`、`attrs()`、`attr(localName, namespaceUri?)`、`text()`、`collectText()`、`children()`、`child(localName, namespaceUri?)`、`childrenNamed(localName, namespaceUri?)`、`descendants(...)`、`findFirst(...)`。
-- `XmlAttr`、`TextPos`、`CharRange`、`XmlErrorCode`、`XmlError`：属性、位置与错误类型定义。
+- `XmlNode`：提供 `name`、`namespace`、`prefix`、`range`、`parent`、`rawStr()`、`attrs()`、`attr(localName, namespaceUri?)`、`text()`、`collectText()`、`children()`、`forEachChild(fn)`、`child(localName, namespaceUri?)`、`childrenNamed(localName, namespaceUri?)`、`descendants(...)`、`findFirst(...)`。
+- `XmlAttr`、`CharRange`、`TextPos`、`XmlErrorCode`、`XmlError`：属性、源码字符区间、错误行列位置（`XmlError.pos`）与错误类型定义。
 
 ## 许可
 

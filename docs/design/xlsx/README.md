@@ -8,13 +8,13 @@
 
 ## 1. 职责与范围
 
-### 最小切片包含
+### 当前已实现范围
 - **单入口打开**：`openWorkbook(bytes, options?)`，接收内存字节流并返回 `Workbook`。
 - **`Workbook`**：经 `.rels` 解析工作表清单、`workbookPr/@date1904`、可选 `sharedStrings.xml`，并暴露 `rawPackage` 与 `rawXml`。
-- **`Sheet`**：访问工作表（`wb.sheet()` / `wb.sheetAt()` / `wb.sheets()`）时一次性完整解析该工作表 XML 并缓存 `Sheet` 实例，直接暴露 `rawXml`、`dimension`、`sheetFormatPr`、`cols`、`rows`、`mergeCells` 与稀疏 `<sheetData>`。
-- **`Cell`**：解析 A1 坐标、标量 `value` 与 `valueType`、公式 `<f>`、样式索引 `s`，并通过 `rawXml` 无损暴露底层 `<c>` `XmlNode`。
+- **`Sheet`**：访问工作表（`wb.sheet()` / `wb.sheetAt()` / `wb.sheets()`）时一次性完整解析该工作表 XML 并缓存 `Sheet` 实例，直接暴露 `rawXml`、`dimension`、`sheetFormatPr`、`cols`、`rows`、`mergeCells` 及单元格查找与遍历接口。
+- **`Row` 与 `Cell`**：按两层 `Map`（`Sheet.rows` → `Row.cells`）存储稀疏行与单元格，解析行属性、A1 坐标、标量 `value` / `valueType`、公式 `<f>`、样式索引 `s`，并通过 `rawXml` 无损暴露底层 `XmlNode`。
 
-### 后续增量特性（不在最小切片内）
+### 未涵盖范围（后续按专题增量扩展）
 - 动态数组元数据 `xl/metadata.xml`（当前可直接通过 `cell.rawXml.attr('cm')` 查看）；
 - 样式表 `styles.xml` 与数字格式 `numFmt`；
 - DrawingML 独立包（主题色、图片、形状、图表）；
@@ -28,7 +28,7 @@
 ```mermaid
 flowchart TB
     entry["src/index.ts (最小 @public 导出面)"]
-    facade["src/workbook.ts & src/sheet.ts (门面装配与懒解析缓存)"]
+    facade["src/workbook.ts & src/sheet.ts (门面装配与按表按需实例化)"]
     features["src/features/* (正交特性解析：shared-strings / worksheet / 后续扩展)"]
     common["src/common/* & src/errors.ts (纯基础工具：namespace / cell-ref / text / XlsxError)"]
 
@@ -58,7 +58,7 @@ packages/xlsx/
 │   │       ├── cols.ts         # <cols> / <col>
 │   │       ├── sheet-data.ts   # <sheetData> 行、单元格与公式
 │   │       └── merge-cells.ts  # <mergeCells> / <mergeCell>
-│   ├── sheet.ts                # Sheet 门面与工作表 XML 懒解析
+│   ├── sheet.ts                # Sheet 门面（构造时一次性解析单张工作表 XML）
 │   └── workbook.ts             # Workbook 门面与 openWorkbook()
 └── tests/
     ├── unit/                   # 自构造最小 XML / 合成 ZIP 单测
@@ -70,7 +70,9 @@ packages/xlsx/
 
 每条 OOXML / Excel 行为规则的具体规范条款与真实 Excel 实测记录均独立沉淀在 `docs/research/xlsx/`（不与代码设计混写）；本节只记录代码层选定的模型形态：
 
-- **单模型 + `rawXml`**：`Workbook`、`Sheet`、`Cell`、`CellFormula` 直接暴露语义字段并统一附带 `rawXml`。
+- **单模型 + `rawXml`**：`Workbook`、`Sheet`、`SheetDimension`、`SheetFormatPr`、`Col`、`Row`、`Cell`、`CellFormula`、`MergeCell` 均直接暴露语义字段并统一附带 `rawXml`。
+- **纯两层 `Map` 稀疏存储**：底层仅保留 `Sheet.rows: ReadonlyMap<number, Row>`（1-based 行号）与 `Row.cells: ReadonlyMap<number, Cell>`（1-based 列号），借 `Map` 插入顺序保留文档顺序，避免维护重复的扁平数组与独立索引；单元格访问通过 `cell(ref)`、`cellAt(row, col)` 与零分配 `forEachCell(fn)` 提供。
+- **按表实例化、表内单次解析**：`Workbook.open()` 只解析 `workbook.xml` 与 `sharedStrings.xml`；首次通过 `wb.sheet()` / `wb.sheetAt()` / `wb.sheets()` 访问某张表时，一次性单遍分发解析该工作表全部子元素并缓存 `Sheet` 实例，`Sheet` 自身不维护懒解析状态。
 - **`value` 与 `valueType` 分离**：单元格以 `value: number | string | boolean | null` 搭配 `valueType: 'empty' | 'number' | 'string' | 'boolean' | 'error'` 呈现，兼顾单测断言简洁性与错误值/文本的严格区分。
 - **共享公式从属格忠实透传**：对不含公式文本的 `<f t="shared" si="..."/>`，保留 `text: undefined` 与 `sharedIndex`，不做公式坐标平移推算。
 - **解析规则实测依据（独立专题，与代码解耦）**：
@@ -188,7 +190,7 @@ export interface Row {
     readonly collapsed: boolean;
     readonly thickTop: boolean;
     readonly thickBot: boolean;
-    readonly cells: readonly Cell[];
+    readonly cells: ReadonlyMap<number, Cell>;
     readonly rawXml: XmlNode;
 }
 
@@ -203,13 +205,14 @@ export class Sheet {
     readonly dimension: SheetDimension | undefined;
     readonly sheetFormatPr: SheetFormatPr | undefined;
     readonly cols: readonly Col[];
-    readonly rows: readonly Row[];
+    readonly rows: ReadonlyMap<number, Row>;
     readonly mergeCells: readonly MergeCell[];
 
     col(colIndex: number): Col | undefined;
     row(rowNumber: number): Row | undefined;
     cell(ref: string): Cell | undefined;
-    cells(): readonly Cell[];
+    cellAt(row: number, col: number): Cell | undefined;
+    forEachCell(fn: (cell: Cell) => void): void;
 }
 
 /** @public */
@@ -242,11 +245,10 @@ export class Workbook {
 | `INVALID_CELL_REF` | `<row r>`、`<c r>`、`<dimension ref>` 或 `<mergeCell ref>` 坐标/范围格式非法或起止倒置 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、公式类型或样式索引 `s` 非法 |
 
-## 6. 实现与 Review 顺序
+## 6. 增量扩展约定
 
-完成 `docs/research/xlsx/` 中对应专题的规范核对与真 Excel 样张验证后，按依赖自底向上分 4 步实现：
+新增工作表或工作簿子特性时，保持以下单向扩展路径：
 
-1. **`src/errors.ts` + `src/common/`**：`XlsxError`、`namespace.ts`、`cell-ref.ts`、`text.ts` 与单元测试。
-2. **`src/features/shared-strings/`**：`sharedStrings.xml` 解析与单元测试。
-3. **`src/features/worksheet/`**：`<sheetData>` 稀疏解析（全部 `t` 类型与公式）与单元测试。
-4. **`src/sheet.ts` + `src/workbook.ts` + `src/index.ts`**：门面装配、端到端与真 Excel 样张回归测试、中英双语 README。
+1. **先双源调研**：按 `verify-ooxml-rule` 核对 ECMA-376 条款并用真实 Excel 样张验证，将客观事实独立落盘到 `docs/research/xlsx/` 对应 Part 子目录。
+2. **公开命名 review**：对照 OOXML 术语拟定 `@public` 类型与字段，经维护者确认后再编码。
+3. **1:1 子模块落地**：在 `src/features/worksheet/` 下按 OOXML 元素名新增独立解析文件（直接接收对应 `XmlNode`），在 `src/features/worksheet/index.ts` 的单遍分发 `switch` 中挂接，并补齐单元测试、脱敏真机 Excel 集成测试与中英双语 README。

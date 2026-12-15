@@ -25,16 +25,16 @@ export function decodeXstring(raw: string): string {
  */
 export function extractRichText(container: XmlNode): string {
     let out = '';
-    for (const child of container.children()) {
+    container.forEachChild((child) => {
         if (isSpreadsheetNode(child, 't')) {
             out += decodeXstring(child.text());
         } else if (isSpreadsheetNode(child, 'r')) {
-            for (const runChild of child.children()) {
+            child.forEachChild((runChild) => {
                 if (isSpreadsheetNode(runChild, 't')) {
                     out += decodeXstring(runChild.text());
                 }
-            }
+            });
         }
-    }
+    });
     return out;
 }

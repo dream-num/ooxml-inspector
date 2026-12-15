@@ -52,10 +52,10 @@ if (cell) {
   - `dimension`：工作表声明的使用范围（`SheetDimension | undefined`，扩展 `CellRange` 并附带 `rawXml`）。
   - `sheetFormatPr`：工作表全局默认布局属性（`SheetFormatPr | undefined`：`baseColWidth`、`defaultColWidth`、`defaultRowHeight`、`customHeight`、`zeroHeight`、`outlineLevelRow`、`outlineLevelCol`、`thickTop`、`thickBottom`、`rawXml`）。
   - `cols` / `col(colIndex)`：工作表列定义列表（汇总全部 `<cols>` 块内的 `readonly Col[]`，支持按 1-based 列号查找）。
-  - `rows` / `row(rowNumber)`：稀疏行列表（`readonly Row[]`，包含无单元格的纯行属性空行，支持按 1-based 行号查找）。
+  - `rows` / `row(rowNumber)`：稀疏行映射（`ReadonlyMap<number, Row>`，按 1-based 行号索引并保留文档顺序，含无单元格的纯行属性空行；每行内通过 `cells: ReadonlyMap<number, Cell>` 按 1-based 列号索引单元格）。
   - `mergeCells`：按文档顺序排列的合并单元格列表（`readonly MergeCell[]`，每项扩展 `CellRange` 并附带 `rawXml`）。
-  - `cell(ref)`：按 A1 坐标查找稀疏单元格（列字母 ASCII 大小写不敏感）。
-  - `cells()`：按 `<sheetData>` 文档顺序返回全部稀疏单元格。
+  - `cell(ref)` / `cellAt(row, col)`：按 A1 坐标（列字母 ASCII 大小写不敏感）或 1-based `(row, col)` 查找单个稀疏单元格。
+  - `forEachCell(fn)`：按 `<sheetData>` 文档顺序零分配遍历全部稀疏单元格。
 - `CellRange`：1-based 闭区间矩形区域（`ref`、`startRow`、`startCol`、`endRow`、`endCol`）。
 - `Cell`：
   - `ref`、`row`、`col`（1-based）、`value`（`CellValue`）、`valueType`（`CellValueType`：`'empty' | 'number' | 'string' | 'boolean' | 'error'`）、`formula`（`CellFormula | undefined`）、`styleIndex`、`rawXml`（`<c>` `XmlNode`）。

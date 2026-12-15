@@ -110,7 +110,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             endRow: 1,
             endCol: 1,
         });
-        expect(wb.sheet('Empty')?.cells()).toEqual([]);
+        expect(wb.sheet('Empty')?.rows.size).toBe(0);
 
         expect(wb.sheet('SingleCell')?.dimension).toMatchObject({
             ref: 'C4',
@@ -171,7 +171,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             outlineLevelCol: 0,
         });
         expect(def?.cols).toEqual([]);
-        expect(def?.rows).toEqual([]);
+        expect(def?.rows.size).toBe(0);
 
         const sheet = wb.sheet('ColsAndRows');
         expect(sheet?.sheetFormatPr).toMatchObject({
@@ -212,7 +212,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
         expect(sheet?.col(99)).toBeUndefined();
 
-        expect(sheet?.rows.map((r) => r.row)).toEqual([1, 2, 3, 4, 5, 6, 8]);
+        expect(Array.from(sheet?.rows.keys() ?? [])).toEqual([1, 2, 3, 4, 5, 6, 8]);
         expect(sheet?.row(1)).toMatchObject({ row: 1, height: undefined, customHeight: false });
         expect(sheet?.row(2)).toMatchObject({ row: 2, height: 32, customHeight: true });
         expect(sheet?.row(3)).toMatchObject({ row: 3, hidden: true });
@@ -220,15 +220,23 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             row: 4,
             styleIndex: 1,
             customFormat: true,
-            cells: [],
         });
-        expect(sheet?.row(5)).toMatchObject({ row: 5, outlineLevel: 1, cells: [] });
+        expect(sheet?.row(4)?.cells.size).toBe(0);
+        expect(sheet?.row(5)).toMatchObject({ row: 5, outlineLevel: 1 });
+        expect(sheet?.row(5)?.cells.size).toBe(0);
         expect(sheet?.row(8)).toMatchObject({
             row: 8,
             height: 40,
             customHeight: true,
-            cells: [],
         });
+        expect(sheet?.row(8)?.cells.size).toBe(0);
         expect(sheet?.row(7)).toBeUndefined();
+        expect(sheet?.cellAt(1, 5)?.value).toBe('AutoFittedLongHeaderText');
+
+        const nonEmptyRefs: string[] = [];
+        sheet?.forEachCell((c) => {
+            nonEmptyRefs.push(c.ref);
+        });
+        expect(nonEmptyRefs).toEqual(['A1', 'E1', 'A2', 'A3']);
     });
 });

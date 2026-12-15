@@ -38,8 +38,8 @@ console.log(rel?.range);           // { start: ..., end: ... }
 
 - `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)` — strict UTF-8 and XML 1.0 + Namespaces parser (strips leading UTF-8 BOM).
 - `XmlDocument` — exposes `source`, `root`, `descendants(localName?, namespaceUri?)`, `findFirst(localName, namespaceUri?)`.
-- `XmlNode` — exposes `name`, `namespace`, `prefix`, `range`, `parent`, `rawStr()`, `attrs()`, `attr(localName, namespaceUri?)`, `text()`, `collectText()`, `children()`, `child(localName, namespaceUri?)`, `childrenNamed(localName, namespaceUri?)`, `descendants(...)`, `findFirst(...)`.
-- `XmlAttr`, `TextPos`, `CharRange`, `XmlErrorCode`, `XmlError` — typed attribute, position, and error definitions.
+- `XmlNode` — exposes `name`, `namespace`, `prefix`, `range`, `parent`, `rawStr()`, `attrs()`, `attr(localName, namespaceUri?)`, `text()`, `collectText()`, `children()`, `forEachChild(fn)`, `child(localName, namespaceUri?)`, `childrenNamed(localName, namespaceUri?)`, `descendants(...)`, `findFirst(...)`.
+- `XmlAttr`, `CharRange`, `TextPos`, `XmlErrorCode`, `XmlError` — typed attribute, source character range, error position (`XmlError.pos`), and error definitions.
 
 ## License
 

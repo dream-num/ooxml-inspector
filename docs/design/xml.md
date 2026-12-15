@@ -8,8 +8,8 @@
 
 ### 负责范围（纯 W3C XML 1.0 + Namespaces）
 - **严格解析**：基于 `saxes`（`xmlns: true`、`position: true`）解析 UTF-8 字符串或 `Uint8Array`（自动剥离 UTF-8 BOM），拦截非法 UTF-8、未闭合标签、重复属性与未绑定前缀。
-- **只读文档树**：构建 `XmlDocument` 与 `XmlNode`，保留每个元素的本地名、命名空间 URI、原始前缀、非 `xmlns` 属性、直系文本、子节点顺序、精确字符区间（`rawStr()`）与 1-based `{ line, col }` 位置。
-- **命名空间感知查询**：提供直系子元素查找（`child`、`childrenNamed`）、后代遍历（`descendants`、`findFirst`）与属性查找（`attr`）。
+- **只读文档树**：构建 `XmlDocument` 与 `XmlNode`，保留每个元素的本地名、命名空间 URI、原始前缀、非 `xmlns` 属性、直系文本、子节点顺序与精确字符区间（`range` / `rawStr()`）；解析语法报错时在 `XmlError.pos` 上提供 1-based `{ line, col }` 位置。
+- **命名空间感知查询**：提供直系子元素遍历与查找（`forEachChild`、`children`、`child`、`childrenNamed`）、后代遍历（`descendants`、`findFirst`）与属性查找（`attr`）。
 
 ### 明确不做
 - 不含任何 Office / OOXML 专用概念（无 Strict/Transitional 命名空间映射表、无 `mc:AlternateContent`、无 `extLst`）。
@@ -84,7 +84,9 @@ export class XmlNode {
     collectText(): string;
 
     /** 全部直系子元素 */
-    children(): readonly XmlNode[];
+    children(): XmlNode[];
+    /** 按文档顺序零分配遍历全部直系子元素 */
+    forEachChild(fn: (child: XmlNode) => void): void;
     /**
      * 查找首个/全部匹配直系子元素：
      * - 未传 `namespaceUri` 时按本地名匹配任意命名空间；
@@ -101,7 +103,7 @@ export class XmlNode {
 
 ## 3. 内部模块划分
 
-包内保持极简，仅 2 个内部源文件：
+包内保持极简，仅 3 个源文件：
 
 | 文件 | 职责 | 外部依赖 |
 | --- | --- | --- |

@@ -52,10 +52,10 @@ if (cell) {
   - `dimension`: Declared `<dimension>` (`SheetDimension | undefined`, extending `CellRange` with `rawXml`).
   - `sheetFormatPr`: Worksheet default layout properties (`SheetFormatPr | undefined`: `baseColWidth`, `defaultColWidth`, `defaultRowHeight`, `customHeight`, `zeroHeight`, `outlineLevelRow`, `outlineLevelCol`, `thickTop`, `thickBottom`, `rawXml`).
   - `cols` / `col(colIndex)`: Column range definitions (`readonly Col[]` across all `<cols>` blocks; 1-based lookup via `col(colIndex)`).
-  - `rows` / `row(rowNumber)`: Sparse rows (`readonly Row[]` including cell-less rows carrying height/hidden/style/outline properties; 1-based lookup via `row(rowNumber)`).
+  - `rows` / `row(rowNumber)`: Sparse rows map (`ReadonlyMap<number, Row>`, keyed by 1-based row number in document order, including cell-less rows carrying height/hidden/style/outline properties; each `Row` exposes `cells: ReadonlyMap<number, Cell>` keyed by 1-based column).
   - `mergeCells`: Merged cell ranges in document order (`readonly MergeCell[]`, each extending `CellRange` with `rawXml`).
-  - `cell(ref)`: Lookup a sparse cell by A1 reference (column letters are ASCII case-insensitive).
-  - `cells()`: All sparse cells in `<sheetData>` document order.
+  - `cell(ref)` / `cellAt(row, col)`: Lookup a sparse cell by A1 reference (column letters are ASCII case-insensitive) or 1-based `(row, col)`.
+  - `forEachCell(fn)`: Zero-allocation traversal over all sparse cells in `<sheetData>` document order.
 - `CellRange`: 1-based inclusive rectangular range (`ref`, `startRow`, `startCol`, `endRow`, `endCol`).
 - `Cell`:
   - `ref`, `row`, `col` (1-based), `value` (`CellValue`), `valueType` (`CellValueType`: `'empty' | 'number' | 'string' | 'boolean' | 'error'`), `formula` (`CellFormula | undefined`), `styleIndex`, `rawXml` (`<c>` `XmlNode`).

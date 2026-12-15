@@ -70,6 +70,13 @@ describe('Workbook & Sheet (synthetic unit tests)', () => {
         expect(first?.dimension?.ref).toBe('A1:B2');
         expect(first?.mergeCells.map((m) => m.ref)).toEqual(['A1:B2']);
         expect(first?.cell('a1')?.value).toBe('StrictVal');
+        expect(first?.cellAt(1, 1)?.value).toBe('StrictVal');
+        expect(first?.cellAt(0, 1)).toBeUndefined();
+        const visitedRefs: string[] = [];
+        first?.forEachCell((c) => {
+            visitedRefs.push(c.ref);
+        });
+        expect(visitedRefs).toEqual(['A1']);
         expect(wb.sheetAt(0)).toBe(first);
         expect(wb.sheet('ChartTab')).toBeUndefined();
         expect(wb.sheetAt(99)).toBeUndefined();

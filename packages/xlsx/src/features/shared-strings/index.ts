@@ -1,6 +1,6 @@
 import { XmlDocument } from '@ooxml-inspector/xml';
 
-import { isSpreadsheetNode, spreadsheetChildren } from '../../common/namespace.js';
+import { isSpreadsheetNode } from '../../common/namespace.js';
 import { extractRichText } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
 
@@ -18,5 +18,11 @@ export function parseSharedStrings(bytes: Uint8Array, partPath: string): string[
         );
     }
 
-    return spreadsheetChildren(doc.root, 'si').map((si) => extractRichText(si));
+    const strings: string[] = [];
+    doc.root.forEachChild((child) => {
+        if (isSpreadsheetNode(child, 'si')) {
+            strings.push(extractRichText(child));
+        }
+    });
+    return strings;
 }
