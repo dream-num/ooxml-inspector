@@ -13,12 +13,16 @@ import { readCellStyles } from './cell-styles.js';
 import type { CellStyle } from './cell-styles.js';
 import { readStyleColors } from './colors.js';
 import type { StyleColors } from './colors.js';
+import { readDxfs } from './dxfs.js';
+import type { Dxf } from './dxfs.js';
 import { readFills } from './fills.js';
 import type { Fill } from './fills.js';
 import { readFonts } from './fonts.js';
 import type { Font } from './fonts.js';
 import { readNumFmts } from './num-fmts.js';
 import type { NumFmt } from './num-fmts.js';
+import { readTableStyles } from './table-styles.js';
+import type { TableStyles } from './table-styles.js';
 import { readXfs } from './xfs.js';
 import type { Xf } from './xfs.js';
 
@@ -27,6 +31,7 @@ export type { Border, BorderPr, BorderStyle } from './borders.js';
 export type { CellStyle } from './cell-styles.js';
 export type { StyleColor } from './color.js';
 export type { RgbColor, StyleColors } from './colors.js';
+export type { Dxf } from './dxfs.js';
 export type {
     Fill,
     GradientFill,
@@ -38,6 +43,12 @@ export type {
 export type { Font, FontScheme, UnderlineValue, VerticalAlignFont } from './fonts.js';
 export type { NumFmt } from './num-fmts.js';
 export type { CellProtection } from './protection.js';
+export type {
+    TableStyle,
+    TableStyleElement,
+    TableStyles,
+    TableStyleType,
+} from './table-styles.js';
 export type { Xf } from './xfs.js';
 
 /**
@@ -52,6 +63,8 @@ export interface StylesPart extends XmlPartModel {
     readonly cellStyleXfs: readonly Xf[];
     readonly cellXfs: readonly Xf[];
     readonly cellStyles: readonly CellStyle[];
+    readonly dxfs: readonly Dxf[];
+    readonly tableStyles: TableStyles | undefined;
     readonly colors: StyleColors | undefined;
 }
 
@@ -69,6 +82,8 @@ export function parseStylesPart(part: Part): StylesPart {
     let cellStyleXfs: readonly Xf[] | undefined;
     let cellXfs: readonly Xf[] | undefined;
     let cellStyles: readonly CellStyle[] | undefined;
+    let dxfs: readonly Dxf[] | undefined;
+    let tableStyles: TableStyles | undefined;
     let colors: StyleColors | undefined;
 
     readXmlBytes(bytes, (r) => {
@@ -163,6 +178,28 @@ export function parseStylesPart(part: Part): StylesPart {
                     validateOptionalCount(child, partPath);
                     cellStyles = readCellStyles(r, partPath);
                     break;
+                case 'dxfs':
+                    if (dxfs !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Duplicate <dxfs> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    validateOptionalCount(child, partPath);
+                    dxfs = readDxfs(r, partPath);
+                    break;
+                case 'tableStyles':
+                    if (tableStyles !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Duplicate <tableStyles> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    validateOptionalCount(child, partPath);
+                    tableStyles = readTableStyles(r, child, partPath);
+                    break;
                 case 'colors':
                     if (colors !== undefined) {
                         throw new XlsxError(
@@ -188,6 +225,8 @@ export function parseStylesPart(part: Part): StylesPart {
         cellStyleXfs: cellStyleXfs ?? [],
         cellXfs: cellXfs ?? [],
         cellStyles: cellStyles ?? [],
+        dxfs: dxfs ?? [],
+        tableStyles,
         colors,
     };
 }

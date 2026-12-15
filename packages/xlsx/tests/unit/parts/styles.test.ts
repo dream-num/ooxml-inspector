@@ -43,6 +43,8 @@ describe('parts/styles (parseStylesPart)', () => {
         expect(minimal.cellStyleXfs).toEqual([]);
         expect(minimal.cellXfs).toEqual([]);
         expect(minimal.cellStyles).toEqual([]);
+        expect(minimal.dxfs).toEqual([]);
+        expect(minimal.tableStyles).toBeUndefined();
         expect(minimal.colors).toBeUndefined();
 
         const raw = minimal.rawXml();
@@ -584,6 +586,74 @@ describe('parts/styles (parseStylesPart)', () => {
         ]);
     });
 
+    it('faithfully parses <dxfs> and <tableStyles> (incl. custom tableStyle without ST_Xstring decoding)', () => {
+        const parsed = parseStylesPart(
+            makeStylesPart(
+                `<styleSheet xmlns="${SPREADSHEET_NS}">
+                    <dxfs count="2">
+                        <dxf/>
+                        <dxf>
+                            <font><b/><i val="0"/><color rgb="FF9C0006"/></font>
+                            <numFmt numFmtId="164" formatCode="0.00"/>
+                            <fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill>
+                            <alignment horizontal="right"/>
+                            <border><bottom style="thin"><color rgb="FF000000"/></bottom></border>
+                            <protection locked="0"/>
+                            <extLst><ext uri="{9999}"/></extLst>
+                        </dxf>
+                    </dxfs>
+                    <tableStyles count="1" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16">
+                        <tableStyle name="Custom_x0020_Style" pivot="0" table="1" count="2">
+                            <tableStyleElement type="wholeTable" dxfId="0"/>
+                            <tableStyleElement type="firstRowStripe" size="2" dxfId="1"/>
+                        </tableStyle>
+                    </tableStyles>
+                </styleSheet>`,
+            ),
+        );
+
+        expect(parsed.dxfs).toHaveLength(2);
+        expect(parsed.dxfs[0]).toEqual({
+            font: undefined,
+            numFmt: undefined,
+            fill: undefined,
+            alignment: undefined,
+            border: undefined,
+            protection: undefined,
+        });
+        expect(parsed.dxfs[1]).toMatchObject({
+            font: { b: true, i: false, color: { rgb: 'FF9C0006' } },
+            numFmt: { numFmtId: 164, formatCode: '0.00' },
+            fill: {
+                patternFill: {
+                    patternType: undefined,
+                    fgColor: undefined,
+                    bgColor: { rgb: 'FFFFC7CE' },
+                },
+                gradientFill: undefined,
+            },
+            alignment: { horizontal: 'right' },
+            border: { bottom: { style: 'thin', color: { rgb: 'FF000000' } } },
+            protection: { locked: false, hidden: undefined },
+        });
+
+        expect(parsed.tableStyles).toEqual({
+            defaultTableStyle: 'TableStyleMedium2',
+            defaultPivotStyle: 'PivotStyleLight16',
+            tableStyles: [
+                {
+                    name: 'Custom_x0020_Style',
+                    pivot: false,
+                    table: true,
+                    tableStyleElements: [
+                        { type: 'wholeTable', size: undefined, dxfId: 0 },
+                        { type: 'firstRowStripe', size: 2, dxfId: 1 },
+                    ],
+                },
+            ],
+        });
+    });
+
     it('rejects invalid root, duplicates, missing required attributes, and out-of-range values', () => {
         const badCases = [
             `<notStyleSheet xmlns="${SPREADSHEET_NS}"/>`,
@@ -600,6 +670,20 @@ describe('parts/styles (parseStylesPart)', () => {
             `<styleSheet xmlns="${SPREADSHEET_NS}"><cellStyleXfs/><cellStyleXfs/></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs/><cellXfs/></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><cellStyles/><cellStyles/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><dxfs/><dxfs/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><dxfs count="-1"/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><dxfs><dxf><font/><font/></dxf></dxfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><dxfs><dxf><font/><constructor/><font/></dxf></dxfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><dxfs><dxf><fill/><font/></dxf></dxfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><tableStyles/><tableStyles/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><tableStyles count="bad"/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><tableStyles><tableStyle/></tableStyles></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><tableStyles><tableStyle name="T" count="-1"/></tableStyles></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><tableStyles><tableStyle name="T" pivot="yes"/></tableStyles></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><tableStyles><tableStyle name="T"><tableStyleElement/></tableStyle></tableStyles></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><tableStyles><tableStyle name="T"><tableStyleElement type="unknown"/></tableStyle></tableStyles></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><tableStyles><tableStyle name="T"><tableStyleElement type="wholeTable" size="-1"/></tableStyle></tableStyles></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><tableStyles><tableStyle name="T"><tableStyleElement type="wholeTable" dxfId="abc"/></tableStyle></tableStyles></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs count="bad"/></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf numFmtId="-1"/></cellXfs></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf applyFont="yes"/></cellXfs></styleSheet>`,

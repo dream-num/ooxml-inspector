@@ -1,0 +1,110 @@
+import type { XmlReader } from '@ooxml-inspector/xml';
+
+import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import { XlsxError } from '../../errors.js';
+import { readCellAlignment } from './alignment.js';
+import type { CellAlignment } from './alignment.js';
+import { readBorder } from './borders.js';
+import type { Border } from './borders.js';
+import { readFill } from './fills.js';
+import type { Fill } from './fills.js';
+import { readFont } from './fonts.js';
+import type { Font } from './fonts.js';
+import { readNumFmt } from './num-fmts.js';
+import type { NumFmt } from './num-fmts.js';
+import { readCellProtection } from './protection.js';
+import type { CellProtection } from './protection.js';
+
+/**
+ * 差量格式定义（对应 `<dxf>`，ECMA-376 Part 1 §18.8.14）。
+ * @public
+ */
+export interface Dxf {
+    readonly font: Font | undefined;
+    readonly numFmt: NumFmt | undefined;
+    readonly fill: Fill | undefined;
+    readonly alignment: CellAlignment | undefined;
+    readonly border: Border | undefined;
+    readonly protection: CellProtection | undefined;
+}
+
+const DXF_CHILD_ORDER = new Map<string, number>([
+    ['font', 0],
+    ['numFmt', 1],
+    ['fill', 2],
+    ['alignment', 3],
+    ['border', 4],
+    ['protection', 5],
+    ['extLst', 6],
+]);
+
+/**
+ * 流式读取 `<dxfs>` 容器节点下的全部 `<dxf>` 子元素。
+ */
+export function readDxfs(r: XmlReader, partPath: string): readonly Dxf[] {
+    const dxfs: Dxf[] = [];
+    r.readChildren((child) => {
+        if (!isSpreadsheetTag(child, 'dxf')) {
+            return;
+        }
+        dxfs.push(readDxf(r, partPath));
+    });
+    return dxfs;
+}
+
+function readDxf(r: XmlReader, partPath: string): Dxf {
+    let font: Font | undefined;
+    let numFmt: NumFmt | undefined;
+    let fill: Fill | undefined;
+    let alignment: CellAlignment | undefined;
+    let border: Border | undefined;
+    let protection: CellProtection | undefined;
+    let lastOrder = -1;
+
+    r.readChildren((child) => {
+        if (!isSpreadsheetNs(child.namespace)) {
+            return;
+        }
+        const order = DXF_CHILD_ORDER.get(child.name);
+        if (order !== undefined) {
+            if (order === lastOrder) {
+                throw new XlsxError(
+                    'INVALID_STYLES',
+                    `Duplicate <${child.name}> element inside <dxf> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            if (order < lastOrder) {
+                throw new XlsxError(
+                    'INVALID_STYLES',
+                    `Invalid element order for <${child.name}> inside <dxf> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            lastOrder = order;
+        }
+
+        switch (child.name) {
+            case 'font':
+                font = readFont(r, partPath);
+                break;
+            case 'numFmt':
+                numFmt = readNumFmt(child, partPath);
+                break;
+            case 'fill':
+                fill = readFill(r, partPath);
+                break;
+            case 'alignment':
+                alignment = readCellAlignment(child, partPath);
+                break;
+            case 'border':
+                border = readBorder(r, child, partPath);
+                break;
+            case 'protection':
+                protection = readCellProtection(child, partPath);
+                break;
+        }
+    });
+
+    return { font, numFmt, fill, alignment, border, protection };
+}

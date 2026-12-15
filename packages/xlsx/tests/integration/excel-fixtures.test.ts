@@ -436,4 +436,35 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             customBuiltin: undefined,
         });
     });
+
+    it('reads styles-dxfs-tables-excel.xlsx (<dxfs> conditional formatting diff & <tableStyles> defaults)', () => {
+        const wb = openWorkbook(loadFixture('styles-dxfs-tables-excel.xlsx'));
+        const styles = wb.stylesPart();
+
+        expect(styles?.dxfs).toHaveLength(1);
+        expect(styles?.dxfs[0]).toMatchObject({
+            font: {
+                b: true,
+                i: false,
+                color: { rgb: 'FF9C0006' },
+            },
+            fill: {
+                patternFill: {
+                    patternType: undefined,
+                    fgColor: undefined,
+                    bgColor: { rgb: 'FFFFC7CE' },
+                },
+                gradientFill: undefined,
+            },
+            numFmt: undefined,
+            alignment: undefined,
+            border: undefined,
+            protection: undefined,
+        });
+        expect(styles?.tableStyles).toEqual({
+            defaultTableStyle: 'TableStyleMedium2',
+            defaultPivotStyle: 'PivotStyleLight16',
+            tableStyles: [],
+        });
+    });
 });
