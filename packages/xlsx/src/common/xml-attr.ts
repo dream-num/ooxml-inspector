@@ -91,6 +91,12 @@ export function parseUnsignedByte(raw: string): number | undefined {
     return n !== undefined && n <= 255 ? n : undefined;
 }
 
+/** 解析工作表大纲层级（`0`–`7`）。 */
+export function parseOutlineLevel(raw: string): number | undefined {
+    const n = parseUnsignedByte(raw);
+    return n !== undefined && n <= 7 ? n : undefined;
+}
+
 /** 解析有限实数（`xsd:double`）。 */
 export function parseFiniteNumber(raw: string): number | undefined {
     const trimmed = raw.trim();
