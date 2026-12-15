@@ -1,0 +1,44 @@
+{
+    "name": "@ooxml-inspector/xlsx",
+    "version": "0.1.0",
+    "description": "Read-only SpreadsheetML (.xlsx) inspector built on @ooxml-inspector/opc and @ooxml-inspector/xml",
+    "type": "module",
+    "license": "MIT",
+    "sideEffects": false,
+    "engines": {
+        "node": ">=20"
+    },
+    "keywords": [
+        "xlsx",
+        "excel",
+        "ooxml",
+        "spreadsheetml",
+        "ecma-376",
+        "readonly",
+        "inspector",
+        "testing"
+    ],
+    "files": ["dist", "README.md", "README.zh-CN.md"],
+    "publishConfig": {
+        "access": "public"
+    },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        }
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "typecheck": "tsc -p tsconfig.json --noEmit",
+        "test": "vitest run",
+        "prepublishOnly": "pnpm build"
+    },
+    "dependencies": {
+        "@ooxml-inspector/opc": "workspace:*",
+        "@ooxml-inspector/xml": "workspace:*"
+    },
+    "devDependencies": {
+        "fflate": "^0.8.2"
+    }
+}

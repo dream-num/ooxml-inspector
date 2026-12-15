@@ -1,0 +1,15 @@
+# 真 Excel 黄金样张清单
+
+本目录收录由真实 **Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）** 生成并保存的最小公开 `.xlsx` 样张，用于回归验证 `@ooxml-inspector/xlsx` 对真实 Excel 产物的解析结果。
+
+入库脱敏说明：仅将 `docProps/core.xml` 中的 `lastModifiedBy` 替换为 `fixture` 并移除 `xl/workbook.xml` 中的本机路径节点 `<x15ac:absPath>`；其余所有工作表、共享字符串、样式与关系 Part 均与 Excel 原始保存字节完全一致。
+
+| 文件名 | 实测内容与覆盖规则 | 对应研究档案 |
+| --- | --- | --- |
+| `workbook-sheets-excel.xlsx` | 含 `Summary`（`visible`）、`HiddenSheet`（`hidden`）、`VeryHiddenSheet`（`veryHidden`）与 `ChartTab`（`chartsheet`），验证 `<sheets>` 顺序、`chartsheet` 过滤、非连续 `sheetId`/`rId` 与 `date1904 = false` | [workbook.md](../../../../docs/research/xlsx/workbook.md) |
+| `shared-strings-excel.xlsx` | 含重复共享字符串、前后空白（`xml:space="preserve"`）、换行文本与部分加粗富文本（首段省略 `<rPr>`） | [shared-strings.md](../../../../docs/research/xlsx/shared-strings.md) |
+| `cells-excel.xlsx` | 含数值（省略 `t`）、布尔 `1`/`0`、普通字符串、字面量文本 `"#DIV/0!"`（`t="s"`）与真实错误公式 `=1/0` / `=NA()`（`t="e"`）以及仅加粗的空单元格（自闭合 `<c s="2"/>`） | [worksheet/cells.md](../../../../docs/research/xlsx/worksheet/cells.md) |
+| `formulas-excel.xlsx` | 含普通数值公式、返回字符串的公式（`t="str"`）、返回空字符串的公式（`t="str"` + `<v/>`）、返回布尔的公式（`t="b"`）、共享公式主/从格（`C1:C4`）与多格数组公式（`D1:D2`） | [worksheet/formulas.md](../../../../docs/research/xlsx/worksheet/formulas.md) |
+| `dimension-excel.xlsx` | 含空表（`A1`）、单格非 `A1`（`C4`）、稀疏多格（`B2:E7`）及合并与纯样式空单元格共同决定范围（`B2:F5`） | [worksheet/dimension.md](../../../../docs/research/xlsx/worksheet/dimension.md) |
+| `merge-cells-excel.xlsx` | 含无合并工作表（省略 `<mergeCells>`）与横向（`A1:C1`）、纵向（`A3:A5`）、二维块（`C3:E5`）合并区域 | [worksheet/merge-cells.md](../../../../docs/research/xlsx/worksheet/merge-cells.md) |
+| `cols-rows-excel.xlsx` | 含默认空白工作表与自定义列宽、合并相邻列（`B:C`）、隐藏列、AutoFit、列/行分组、整列/整行样式、自定义行高、隐藏行及不含单元格的空 `<row>` | [worksheet/sheet-format-pr.md](../../../../docs/research/xlsx/worksheet/sheet-format-pr.md)、[worksheet/cols.md](../../../../docs/research/xlsx/worksheet/cols.md)、[worksheet/rows.md](../../../../docs/research/xlsx/worksheet/rows.md) |

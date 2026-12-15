@@ -1,0 +1,120 @@
+/** 解析后的 1-based A1 单元格坐标。 */
+export interface ParsedCellRef {
+    readonly ref: string;
+    readonly row: number;
+    readonly col: number;
+}
+
+/**
+ * 1-based 闭区间矩形单元格区域（对应 OOXML `ST_Ref`）。
+ * @public
+ */
+export interface CellRange {
+    /** 规范化大写区域引用（单格如 `'A1'`，区域如 `'A1:D10'`）。 */
+    readonly ref: string;
+    readonly startRow: number;
+    readonly startCol: number;
+    readonly endRow: number;
+    readonly endCol: number;
+}
+
+const CELL_REF_PATTERN = /^([A-Za-z]+)([1-9][0-9]*)$/;
+
+/**
+ * 解析 A1 单元格坐标（如 `"A1"`、`"aa10"`），列字母 ASCII 大小写不敏感。
+ * 非法格式或超出安全整数范围时返回 `undefined`。
+ */
+export function parseCellRef(raw: string): ParsedCellRef | undefined {
+    const match = CELL_REF_PATTERN.exec(raw);
+    if (match === null) {
+        return undefined;
+    }
+
+    const colLetters = match[1];
+    const rowDigits = match[2];
+    if (colLetters === undefined || rowDigits === undefined) {
+        return undefined;
+    }
+
+    const upperCol = colLetters.toUpperCase();
+    let col = 0;
+    for (let i = 0; i < upperCol.length; i++) {
+        col = col * 26 + (upperCol.charCodeAt(i) - 64);
+        if (!Number.isSafeInteger(col)) {
+            return undefined;
+        }
+    }
+
+    const row = Number(rowDigits);
+    if (!Number.isSafeInteger(row) || row < 1 || col < 1) {
+        return undefined;
+    }
+
+    return {
+        ref: `${upperCol}${row}`,
+        row,
+        col,
+    };
+}
+
+/**
+ * 解析 OOXML `ST_Ref` 单格或矩形区域引用（如 `"C4"`、`"a1:d10"`、`"C4:C4"`）。
+ * 要求左上角行列号不大于右下角行列号；非法格式或倒置范围时返回 `undefined`。
+ */
+export function parseCellRange(raw: string): CellRange | undefined {
+    const colonIdx = raw.indexOf(':');
+    if (colonIdx === -1) {
+        const single = parseCellRef(raw);
+        if (single === undefined) {
+            return undefined;
+        }
+        return {
+            ref: single.ref,
+            startRow: single.row,
+            startCol: single.col,
+            endRow: single.row,
+            endCol: single.col,
+        };
+    }
+
+    if (raw.indexOf(':', colonIdx + 1) !== -1) {
+        return undefined;
+    }
+
+    const start = parseCellRef(raw.slice(0, colonIdx));
+    const end = parseCellRef(raw.slice(colonIdx + 1));
+    if (start === undefined || end === undefined) {
+        return undefined;
+    }
+
+    if (start.row > end.row || start.col > end.col) {
+        return undefined;
+    }
+
+    return {
+        ref: `${start.ref}:${end.ref}`,
+        startRow: start.row,
+        startCol: start.col,
+        endRow: end.row,
+        endCol: end.col,
+    };
+}
+
+/**
+ * 将 1-based `(row, col)` 格式化为大写 A1 坐标（如 `(1, 27)` -> `"AA1"`）。
+ */
+export function formatCellRef(row: number, col: number): string {
+    let remaining = col;
+    let letters = '';
+    while (remaining > 0) {
+        const rem = (remaining - 1) % 26;
+        letters = String.fromCharCode(65 + rem) + letters;
+        remaining = Math.floor((remaining - 1) / 26);
+    }
+    return `${letters}${row}`;
+}
+
+/** 将 A1 坐标规范化为大写形式；非法时返回 `undefined`。 */
+export function normalizeCellRef(raw: string): string | undefined {
+    return parseCellRef(raw)?.ref;
+}

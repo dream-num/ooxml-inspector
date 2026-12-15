@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+
+import { XmlDocument, XmlError } from '../src/index.js';
+
+const NS_A = 'urn:example:a';
+const NS_B = 'urn:example:b';
+const XML_NS = 'http://www.w3.org/XML/1998/namespace';
+
+describe('XmlDocument & XmlNode', () => {
+    it('parses elements, namespaces, prefixes, and excludes xmlns declarations from attrs', () => {
+        const xml = `<root xmlns="${NS_A}" xmlns:b="${NS_B}" id="1" b:ref="r1">
+    <item code="x">hello</item>
+    <b:item code="y" b:flag="true"/>
+</root>`;
+
+        const doc = XmlDocument.parse(xml);
+        expect(doc.root.name).toBe('root');
+        expect(doc.root.namespace).toBe(NS_A);
+        expect(doc.root.prefix).toBeUndefined();
+        expect(doc.root.parent).toBeUndefined();
+
+        // xmlns 与 xmlns:b 不出现在 attrs() 中
+        expect(doc.root.attrs().map((a) => a.name)).toEqual(['id', 'ref']);
+        expect(doc.root.attr('id')).toBe('1');
+        expect(doc.root.attr('ref')).toBeUndefined();
+        expect(doc.root.attr('ref', NS_B)).toBe('r1');
+
+        const allItems = doc.root.childrenNamed('item');
+        expect(allItems).toHaveLength(2);
+        expect(doc.root.childrenNamed('item', NS_A)).toHaveLength(1);
+        expect(doc.root.childrenNamed('item', NS_B)).toHaveLength(1);
+
+        const bItem = doc.root.child('item', NS_B);
+        expect(bItem?.prefix).toBe('b');
+        expect(bItem?.parent).toBe(doc.root);
+        expect(bItem?.attr('code')).toBe('y');
+        expect(bItem?.attr('flag', NS_B)).toBe('true');
+    });
+
+    it('preserves exact rawStr slices and 1-based line/column positions', () => {
+        const xml = `<root>
+    <row r="1"><c r="A1"><v>42</v></c></row>
+    <empty a="1"/>
+</root>`;
+
+        const doc = XmlDocument.parse(xml);
+        const cell = doc.findFirst('c');
+        expect(cell?.rawStr()).toBe('<c r="A1"><v>42</v></c>');
+        expect(cell?.pos).toEqual({ line: 2, col: 16 });
+
+        const empty = doc.findFirst('empty');
+        expect(empty?.rawStr()).toBe('<empty a="1"/>');
+        expect(empty?.pos).toEqual({ line: 3, col: 5 });
+
+        expect(doc.root.rawStr()).toBe(xml);
+    });
+
+    it('preserves whitespace, decodes entities and CDATA, and collects text in document order', () => {
+        const xml = `<p><r><t xml:space="preserve"> Hi </t></r><r><t>A &amp; <![CDATA[<B>]]></t></r></p>`;
+        const doc = XmlDocument.parse(xml);
+
+        const firstT = doc.findFirst('t');
+        expect(firstT?.attr('space', XML_NS)).toBe('preserve');
+        expect(firstT?.text()).toBe(' Hi ');
+        expect(doc.root.collectText()).toBe(' Hi A & <B>');
+    });
+
+    it('supports explicit no-namespace filtering via empty string', () => {
+        const xml = `<root xmlns="${NS_A}"><child/><plain xmlns=""/></root>`;
+        const doc = XmlDocument.parse(xml);
+
+        expect(doc.root.child('child', '')).toBeUndefined();
+        expect(doc.root.child('plain', '')?.name).toBe('plain');
+        expect(doc.descendants(undefined, '')).toHaveLength(1);
+    });
+
+    it('handles UTF-8 BOM and throws typed XmlError on invalid inputs', () => {
+        const bomBytes = new Uint8Array([0xef, 0xbb, 0xbf, ...Buffer.from('<ok/>')]);
+        const doc = XmlDocument.parseBytes(bomBytes);
+        expect(doc.root.name).toBe('ok');
+
+        try {
+            XmlDocument.parseBytes(new Uint8Array([0xff, 0xfe]));
+            expect.unreachable();
+        } catch (err) {
+            expect(err).toBeInstanceOf(XmlError);
+            expect((err as XmlError).code).toBe('INVALID_UTF8');
+        }
+
+        try {
+            XmlDocument.parse('<root>\n    <bad a="1" a="2"/>\n</root>');
+            expect.unreachable();
+        } catch (err) {
+            expect(err).toBeInstanceOf(XmlError);
+            expect((err as XmlError).code).toBe('MALFORMED_XML');
+            expect((err as XmlError).pos?.line).toBe(2);
+        }
+
+        try {
+            XmlDocument.parse('   ');
+            expect.unreachable();
+        } catch (err) {
+            expect(err).toBeInstanceOf(XmlError);
+            expect((err as XmlError).code).toBe('EMPTY_DOCUMENT');
+        }
+    });
+});

@@ -1,0 +1,31 @@
+{
+    "name": "@ooxml-inspector/xml",
+    "version": "0.1.0",
+    "description": "Read-only W3C XML 1.0 and Namespaces tree reader built on saxes",
+    "type": "module",
+    "license": "MIT",
+    "sideEffects": false,
+    "engines": {
+        "node": ">=20"
+    },
+    "keywords": ["xml", "ooxml", "namespaces", "saxes", "parser", "readonly", "inspector"],
+    "files": ["dist", "README.md", "README.zh-CN.md"],
+    "publishConfig": {
+        "access": "public"
+    },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        }
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "typecheck": "tsc -p tsconfig.json --noEmit",
+        "test": "vitest run",
+        "prepublishOnly": "pnpm build"
+    },
+    "dependencies": {
+        "saxes": "^6.0.0"
+    }
+}

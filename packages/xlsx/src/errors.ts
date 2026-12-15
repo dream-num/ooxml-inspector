@@ -1,0 +1,41 @@
+/**
+ * SpreadsheetML 解析错误码。
+ * @public
+ */
+export type XlsxErrorCode =
+    | 'MISSING_WORKBOOK'
+    | 'INVALID_WORKBOOK'
+    | 'MISSING_SHEET_PART'
+    | 'INVALID_SHARED_STRINGS'
+    | 'INVALID_SHARED_STRING_INDEX'
+    | 'INVALID_WORKSHEET'
+    | 'INVALID_CELL_REF'
+    | 'INVALID_CELL_VALUE';
+
+/**
+ * {@link XlsxError} 构造选项。
+ * @public
+ */
+export interface XlsxErrorOptions {
+    readonly path?: string;
+    readonly cellRef?: string;
+    readonly cause?: unknown;
+}
+
+/**
+ * SpreadsheetML 领域解析失败时抛出的类型化错误。
+ * @public
+ */
+export class XlsxError extends Error {
+    readonly code: XlsxErrorCode;
+    readonly path: string | undefined;
+    readonly cellRef: string | undefined;
+
+    constructor(code: XlsxErrorCode, message: string, options?: XlsxErrorOptions) {
+        super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
+        this.name = 'XlsxError';
+        this.code = code;
+        this.path = options?.path;
+        this.cellRef = options?.cellRef;
+    }
+}

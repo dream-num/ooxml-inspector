@@ -1,0 +1,41 @@
+{
+    "name": "@ooxml-inspector/opc",
+    "version": "0.1.0",
+    "description": "Read-only ECMA-376 Part 2 OPC container inspector",
+    "type": "module",
+    "license": "MIT",
+    "sideEffects": false,
+    "engines": {
+        "node": ">=20"
+    },
+    "keywords": [
+        "opc",
+        "ooxml",
+        "ecma-376",
+        "zip",
+        "rels",
+        "content-types",
+        "readonly",
+        "inspector"
+    ],
+    "files": ["dist", "README.md", "README.zh-CN.md"],
+    "publishConfig": {
+        "access": "public"
+    },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        }
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "typecheck": "tsc -p tsconfig.json --noEmit",
+        "test": "vitest run",
+        "prepublishOnly": "pnpm build"
+    },
+    "dependencies": {
+        "@ooxml-inspector/xml": "workspace:*",
+        "fflate": "^0.8.2"
+    }
+}
