@@ -385,4 +385,55 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             diagonal: { style: 'thin', color: { indexed: 64 } },
         });
     });
+
+    it('reads styles-xfs-excel.xlsx (<cellXfs>, <cellStyleXfs>, <cellStyles>, alignment, and protection)', () => {
+        const wb = openWorkbook(loadFixture('styles-xfs-excel.xlsx'));
+        const styles = wb.stylesPart();
+
+        expect(styles?.cellStyleXfs).toHaveLength(42);
+        expect(styles?.cellStyleXfs[0]).toMatchObject({
+            numFmtId: 0,
+            fontId: 0,
+            fillId: 0,
+            borderId: 0,
+            xfId: undefined,
+            alignment: { vertical: 'center' },
+        });
+        expect(styles?.cellStyleXfs[1]).toMatchObject({
+            fontId: 2,
+            applyNumberFormat: false,
+            applyFont: undefined,
+            applyFill: false,
+            applyBorder: false,
+            applyAlignment: false,
+            applyProtection: false,
+        });
+
+        expect(styles?.cellXfs).toHaveLength(8);
+        expect(styles?.cellXfs[1]).toMatchObject({
+            xfId: 0,
+            applyAlignment: true,
+            alignment: { horizontal: 'center', vertical: 'top', wrapText: true },
+        });
+        expect(styles?.cellXfs[2]?.alignment).toMatchObject({ horizontal: 'left', indent: 2 });
+        expect(styles?.cellXfs[3]?.alignment).toMatchObject({ shrinkToFit: true });
+        expect(styles?.cellXfs[4]?.alignment).toMatchObject({ textRotation: 45 });
+        // 顺时针 -30° 在 OOXML 中存储为 120，竖排为 255
+        expect(styles?.cellXfs[5]?.alignment).toMatchObject({ textRotation: 120 });
+        expect(styles?.cellXfs[6]?.alignment).toMatchObject({ textRotation: 255 });
+        expect(styles?.cellXfs[7]).toMatchObject({
+            applyProtection: true,
+            protection: { locked: false, hidden: true },
+        });
+
+        expect(styles?.cellStyles).toHaveLength(42);
+        expect(styles?.cellStyles.find((s) => s.builtinId === 0)).toEqual({
+            name: '常规',
+            xfId: 0,
+            builtinId: 0,
+            iLevel: undefined,
+            hidden: undefined,
+            customBuiltin: undefined,
+        });
+    });
 });

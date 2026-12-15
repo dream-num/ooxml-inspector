@@ -40,6 +40,9 @@ describe('parts/styles (parseStylesPart)', () => {
         expect(minimal.fonts).toEqual([]);
         expect(minimal.fills).toEqual([]);
         expect(minimal.borders).toEqual([]);
+        expect(minimal.cellStyleXfs).toEqual([]);
+        expect(minimal.cellXfs).toEqual([]);
+        expect(minimal.cellStyles).toEqual([]);
         expect(minimal.colors).toBeUndefined();
 
         const raw = minimal.rawXml();
@@ -456,6 +459,131 @@ describe('parts/styles (parseStylesPart)', () => {
         expect(strictParsed.borders[0]?.end).toEqual({ style: 'medium', color: undefined });
     });
 
+    it('faithfully parses <cellStyleXfs>, <cellXfs>, <alignment>, <protection>, and <cellStyles>', () => {
+        const parsed = parseStylesPart(
+            makeStylesPart(
+                `<styleSheet xmlns="${SPREADSHEET_NS}">
+                    <cellStyleXfs count="1">
+                        <xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyNumberFormat="0" applyAlignment="1">
+                            <alignment vertical="center"/>
+                        </xf>
+                    </cellStyleXfs>
+                    <cellXfs count="2">
+                        <xf/>
+                        <xf numFmtId="164" fontId="1" fillId="2" borderId="3" xfId="0" quotePrefix="1" pivotButton="0" applyNumberFormat="1" applyFont="1" applyFill="0" applyBorder="1" applyAlignment="1" applyProtection="1">
+                            <alignment horizontal="centerContinuous" vertical="distributed" textRotation="120" wrapText="1" indent="2" relativeIndent="-1" justifyLastLine="1" shrinkToFit="0" readingOrder="2"/>
+                            <protection locked="0" hidden="1"/>
+                            <extLst><ext uri="{1234}"/></extLst>
+                        </xf>
+                    </cellXfs>
+                    <cellStyles count="2">
+                        <cellStyle name="Normal_x0020_Style" xfId="0" builtinId="0" iLevel="1" hidden="0" customBuiltin="1"/>
+                        <cellStyle xfId="0"/>
+                    </cellStyles>
+                </styleSheet>`,
+            ),
+        );
+
+        expect(parsed.cellStyleXfs).toEqual([
+            {
+                numFmtId: 0,
+                fontId: 0,
+                fillId: 0,
+                borderId: 0,
+                xfId: undefined,
+                quotePrefix: undefined,
+                pivotButton: undefined,
+                applyNumberFormat: false,
+                applyFont: undefined,
+                applyFill: undefined,
+                applyBorder: undefined,
+                applyAlignment: true,
+                applyProtection: undefined,
+                alignment: {
+                    horizontal: undefined,
+                    vertical: 'center',
+                    textRotation: undefined,
+                    wrapText: undefined,
+                    indent: undefined,
+                    relativeIndent: undefined,
+                    justifyLastLine: undefined,
+                    shrinkToFit: undefined,
+                    readingOrder: undefined,
+                },
+                protection: undefined,
+            },
+        ]);
+
+        expect(parsed.cellXfs).toEqual([
+            {
+                numFmtId: undefined,
+                fontId: undefined,
+                fillId: undefined,
+                borderId: undefined,
+                xfId: undefined,
+                quotePrefix: undefined,
+                pivotButton: undefined,
+                applyNumberFormat: undefined,
+                applyFont: undefined,
+                applyFill: undefined,
+                applyBorder: undefined,
+                applyAlignment: undefined,
+                applyProtection: undefined,
+                alignment: undefined,
+                protection: undefined,
+            },
+            {
+                numFmtId: 164,
+                fontId: 1,
+                fillId: 2,
+                borderId: 3,
+                xfId: 0,
+                quotePrefix: true,
+                pivotButton: false,
+                applyNumberFormat: true,
+                applyFont: true,
+                applyFill: false,
+                applyBorder: true,
+                applyAlignment: true,
+                applyProtection: true,
+                alignment: {
+                    horizontal: 'centerContinuous',
+                    vertical: 'distributed',
+                    textRotation: 120,
+                    wrapText: true,
+                    indent: 2,
+                    relativeIndent: -1,
+                    justifyLastLine: true,
+                    shrinkToFit: false,
+                    readingOrder: 2,
+                },
+                protection: {
+                    locked: false,
+                    hidden: true,
+                },
+            },
+        ]);
+
+        expect(parsed.cellStyles).toEqual([
+            {
+                name: 'Normal Style',
+                xfId: 0,
+                builtinId: 0,
+                iLevel: 1,
+                hidden: false,
+                customBuiltin: true,
+            },
+            {
+                name: undefined,
+                xfId: 0,
+                builtinId: undefined,
+                iLevel: undefined,
+                hidden: undefined,
+                customBuiltin: undefined,
+            },
+        ]);
+    });
+
     it('rejects invalid root, duplicates, missing required attributes, and out-of-range values', () => {
         const badCases = [
             `<notStyleSheet xmlns="${SPREADSHEET_NS}"/>`,
@@ -469,6 +597,23 @@ describe('parts/styles (parseStylesPart)', () => {
             `<styleSheet xmlns="${SPREADSHEET_NS}"><fills count="bad"/></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><borders/><borders/></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><borders count="-1"/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellStyleXfs/><cellStyleXfs/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs/><cellXfs/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellStyles/><cellStyles/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs count="bad"/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf numFmtId="-1"/></cellXfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf applyFont="yes"/></cellXfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf><alignment/><alignment/></xf></cellXfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf><protection/><alignment/></xf></cellXfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf><protection/><protection/></xf></cellXfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf><alignment horizontal="middle"/></xf></cellXfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf><alignment vertical="middle"/></xf></cellXfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf><alignment textRotation="-1"/></xf></cellXfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf><alignment wrapText="yes"/></xf></cellXfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf><alignment relativeIndent="abc"/></xf></cellXfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf><protection locked="yes"/></xf></cellXfs></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellStyles><cellStyle name="NoXfId"/></cellStyles></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><cellStyles><cellStyle xfId="0" hidden="yes"/></cellStyles></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><borders><border diagonalUp="yes"/></borders></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><borders><border><left/><left/></border></borders></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><borders><border><top style="bogus"/></border></borders></styleSheet>`,

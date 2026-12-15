@@ -9,6 +9,8 @@ import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readBorders } from './borders.js';
 import type { Border } from './borders.js';
+import { readCellStyles } from './cell-styles.js';
+import type { CellStyle } from './cell-styles.js';
 import { readStyleColors } from './colors.js';
 import type { StyleColors } from './colors.js';
 import { readFills } from './fills.js';
@@ -17,8 +19,12 @@ import { readFonts } from './fonts.js';
 import type { Font } from './fonts.js';
 import { readNumFmts } from './num-fmts.js';
 import type { NumFmt } from './num-fmts.js';
+import { readXfs } from './xfs.js';
+import type { Xf } from './xfs.js';
 
+export type { CellAlignment, HorizontalAlignment, VerticalAlignment } from './alignment.js';
 export type { Border, BorderPr, BorderStyle } from './borders.js';
+export type { CellStyle } from './cell-styles.js';
 export type { StyleColor } from './color.js';
 export type { RgbColor, StyleColors } from './colors.js';
 export type {
@@ -31,6 +37,8 @@ export type {
 } from './fills.js';
 export type { Font, FontScheme, UnderlineValue, VerticalAlignFont } from './fonts.js';
 export type { NumFmt } from './num-fmts.js';
+export type { CellProtection } from './protection.js';
+export type { Xf } from './xfs.js';
 
 /**
  * `xl/styles.xml` 的 1:1 忠实只读模型（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）。
@@ -41,6 +49,9 @@ export interface StylesPart extends XmlPartModel {
     readonly fonts: readonly Font[];
     readonly fills: readonly Fill[];
     readonly borders: readonly Border[];
+    readonly cellStyleXfs: readonly Xf[];
+    readonly cellXfs: readonly Xf[];
+    readonly cellStyles: readonly CellStyle[];
     readonly colors: StyleColors | undefined;
 }
 
@@ -55,6 +66,9 @@ export function parseStylesPart(part: Part): StylesPart {
     let fonts: readonly Font[] | undefined;
     let fills: readonly Fill[] | undefined;
     let borders: readonly Border[] | undefined;
+    let cellStyleXfs: readonly Xf[] | undefined;
+    let cellXfs: readonly Xf[] | undefined;
+    let cellStyles: readonly CellStyle[] | undefined;
     let colors: StyleColors | undefined;
 
     readXmlBytes(bytes, (r) => {
@@ -116,6 +130,39 @@ export function parseStylesPart(part: Part): StylesPart {
                     validateOptionalCount(child, partPath);
                     borders = readBorders(r, partPath);
                     break;
+                case 'cellStyleXfs':
+                    if (cellStyleXfs !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Duplicate <cellStyleXfs> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    validateOptionalCount(child, partPath);
+                    cellStyleXfs = readXfs(r, partPath);
+                    break;
+                case 'cellXfs':
+                    if (cellXfs !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Duplicate <cellXfs> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    validateOptionalCount(child, partPath);
+                    cellXfs = readXfs(r, partPath);
+                    break;
+                case 'cellStyles':
+                    if (cellStyles !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Duplicate <cellStyles> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    validateOptionalCount(child, partPath);
+                    cellStyles = readCellStyles(r, partPath);
+                    break;
                 case 'colors':
                     if (colors !== undefined) {
                         throw new XlsxError(
@@ -138,6 +185,9 @@ export function parseStylesPart(part: Part): StylesPart {
         fonts: fonts ?? [],
         fills: fills ?? [],
         borders: borders ?? [],
+        cellStyleXfs: cellStyleXfs ?? [],
+        cellXfs: cellXfs ?? [],
+        cellStyles: cellStyles ?? [],
         colors,
     };
 }
