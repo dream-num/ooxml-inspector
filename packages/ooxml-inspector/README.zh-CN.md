@@ -37,7 +37,7 @@ console.log(wb instanceof xlsx.Workbook);
   - `openWorkbook(bytes, options?)` 与 `OpenWorkbookOptions`：`.xlsx` / `.xlsm` / `.xltx` 便捷入口。
   - `xlsx`：`@ooxml-inspector/xlsx` 完整命名空间重导出。
 - 子路径（`ooxml-inspector/xlsx`）：
-  - 完整重导出 `@ooxml-inspector/xlsx` 的全部公开符号（`openWorkbook`、`Workbook`、`Sheet`、`resolveCellValue`、`XlsxError`、`WorkbookPart`、`SharedStringsPart`、`WorksheetPart`、`CellRange`、`SheetDimension`、`SheetFormatPr`、`Col`、`Row`、`Cell`、`CellFormula`、`MergeCell` 等）。
+  - 完整重导出 `@ooxml-inspector/xlsx` 的全部公开符号（`openWorkbook`、`Workbook`、`Sheet`、`resolveCellValue`、`XlsxError`、`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart`、`TablePart`、`CommentsPart` 及相关子类型）。
 
 ## 支持格式
 

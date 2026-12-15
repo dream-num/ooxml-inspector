@@ -7,7 +7,7 @@ Read-only OOXML inspection library in pure TypeScript, built for programmatic re
 ## Core Characteristics
 
 - **Read-only by design**: Focuses strictly on faithful inspection. It does not write/repack files, evaluate formulas, or render layouts, keeping the model predictable and free of side effects.
-- **Streaming pure-data Part models + lazy Part-level `rawXml()`**: Parsers stream XML via `XmlReader` directly into faithful 1:1 OOXML data models (`WorkbookPart`, `SharedStringsPart`, `WorksheetPart`, `Col`, `Row`, `Cell`, `CellFormula`, etc.) with no intermediate `XmlNode` tree retained per element. Part-level objects expose lazy cached `rawXml(): XmlDocument` alongside `wb.rawPackage` so unmodeled elements, extensions (`<extLst>`), and custom parts remain directly inspectable.
+- **Streaming pure-data Part models + lazy Part-level `rawXml()`**: Parsers stream XML via `XmlReader` directly into faithful 1:1 OOXML data models (`WorkbookPart`, `SharedStringsPart`, `StylesPart`, `WorksheetPart`, `TablePart`, `CommentsPart`, etc.) with no intermediate `XmlNode` tree retained per element. Part-level objects expose lazy cached `rawXml(): XmlDocument` alongside `wb.rawPackage` so unmodeled elements, extensions (`<extLst>`), and custom parts remain directly inspectable.
 - **Faithful models separated from Facade queries**: Layer 1 preserves raw OOXML attributes and omitted optional values (`undefined`); Layer 2 (`Workbook`, `Sheet`, `resolveCellValue()`) provides cross-part semantic lookup over the in-memory models.
 - **Pure TypeScript, zero native bindings**: Depends only on lightweight pure-JS libraries (`saxes` and `fflate`), running in Node.js 20+, Bun, and modern browsers without .NET or native toolchains.
 - **Standards-strict layering**: Each package owns a single ECMA-376 / W3C specification boundary (`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/xlsx`), verified against both ECMA-376 clauses and real Microsoft Excel fixtures.
@@ -27,7 +27,7 @@ Format packages provide a single entry point and compose the lower-level package
 | Layer | Package | Responsibility | Version |
 | --- | --- | --- | --- |
 | Aggregate | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (currently exports `.xlsx` via `@ooxml-inspector/xlsx`; `.docx` and `.pptx` not yet supported) | `0.1.0` |
-| Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Single-entry `.xlsx` / `.xlsm` / `.xltx` inspector (`openWorkbook`): faithful streaming Part models (`WorkbookPart`, `SharedStringsPart`, `WorksheetPart`) + `Workbook`/`Sheet` Facade & lazy Part-level `rawXml()` | `0.1.0` |
+| Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Single-entry `.xlsx` / `.xlsm` / `.xltx` inspector (`openWorkbook`): faithful streaming Part models (`WorkbookPart`, `SharedStringsPart`, `StylesPart`, `WorksheetPart`, `TablePart`, `CommentsPart`) + `Workbook`/`Sheet` Facade & lazy Part-level `rawXml()` | `0.1.0` |
 | Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container: ZIP unpacking, Part paths, faithful `[Content_Types].xml` & `*.rels` models with lazy `rawXml()` | `0.1.0` |
 | Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`readXml` / `XmlReader`) and on-demand tree (`XmlDocument`, `XmlNode`) | `0.1.0` |
 
@@ -75,7 +75,7 @@ pnpm test        # Unit tests + real Excel fixture integration tests
 
 - Domain glossary: [CONTEXT.md](./CONTEXT.md)
 - Architecture overview: [docs/design/architecture.md](./docs/design/architecture.md)
-- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [xlsx/README.md](./docs/design/xlsx/README.md)
+- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md)
 - ECMA-376 & real Excel empirical notes: `docs/research/`
 - Contributor & agent guidelines: [AGENTS.md](./AGENTS.md)
 

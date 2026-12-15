@@ -37,7 +37,7 @@ console.log(wb instanceof xlsx.Workbook);
   - `openWorkbook(bytes, options?)` & `OpenWorkbookOptions` — convenience entry for `.xlsx` / `.xlsm` / `.xltx`.
   - `xlsx` — full namespace re-export of `@ooxml-inspector/xlsx`.
 - Subpath (`ooxml-inspector/xlsx`):
-  - Full re-export of `@ooxml-inspector/xlsx` (`openWorkbook`, `Workbook`, `Sheet`, `resolveCellValue`, `XlsxError`, `WorkbookPart`, `SharedStringsPart`, `WorksheetPart`, `CellRange`, `SheetDimension`, `SheetFormatPr`, `Col`, `Row`, `Cell`, `CellFormula`, `MergeCell`, and related types).
+  - Full re-export of `@ooxml-inspector/xlsx` (`openWorkbook`, `Workbook`, `Sheet`, `resolveCellValue`, `XlsxError`, `WorkbookPart`, `SharedStringsPart`, `StylesPart`, `WorksheetPart`, `TablePart`, `CommentsPart`, and all supporting types).
 
 ## Supported Formats
 

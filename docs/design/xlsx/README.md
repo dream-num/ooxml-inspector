@@ -59,15 +59,28 @@ packages/xlsx/
 │   │   ├── xml-attr.ts               # 严格 xsd:unsignedInt / xsd:int / xsd:double / xsd:boolean 解析
 │   │   └── part-base.ts              # XmlPartModel 与私有字节快照懒解析 rawXml()
 │   ├── parts/                        # Layer 1: 各 OOXML Part 的 1:1 流式忠实解析
-│   │   ├── workbook/                 # workbook.xml (<workbookPr>, <sheets>)
+│   │   ├── workbook/                 # workbook.xml (<workbookPr>, <bookViews>, <sheets>, <definedNames>, <calcPr>)
 │   │   ├── shared-strings/           # sharedStrings.xml (<sst>, <si>, 跳过 <rPh>)
-│   │   └── worksheet/                # worksheets/sheet*.xml (1:1 子模块委托解析)
-│   │       ├── index.ts              # <worksheet> 单遍流式分发
-│   │       ├── dimension.ts          # <dimension>
-│   │       ├── sheet-format-pr.ts    # <sheetFormatPr>
-│   │       ├── cols.ts               # <cols> / <col>
-│   │       ├── sheet-data.ts         # <sheetData> / <row> / <c> / <f> / <v> / <is>
-│   │       └── merge-cells.ts        # <mergeCells> / <mergeCell>
+│   │   ├── styles/                   # styles.xml (<numFmts>, <fonts>, <fills>, <borders>, <cellStyleXfs>, <cellXfs>, <cellStyles>, <dxfs>, <tableStyles>, <colors>)
+│   │   ├── worksheet/                # worksheets/sheet*.xml (1:1 子模块委托解析)
+│   │   │   ├── index.ts              # <worksheet> 单遍流式分发
+│   │   │   ├── sheet-pr.ts           # <sheetPr> (<tabColor>, <outlinePr>, <pageSetUpPr>)
+│   │   │   ├── dimension.ts          # <dimension>
+│   │   │   ├── sheet-views.ts        # <sheetViews> / <sheetView> / <pane> / <selection>
+│   │   │   ├── sheet-format-pr.ts    # <sheetFormatPr>
+│   │   │   ├── cols.ts               # <cols> / <col>
+│   │   │   ├── sheet-data.ts         # <sheetData> / <row> / <c> / <f> / <v> / <is>
+│   │   │   ├── sheet-protection.ts   # <sheetProtection>
+│   │   │   ├── auto-filter.ts        # <autoFilter> / <filterColumn> / <sortState>
+│   │   │   ├── merge-cells.ts        # <mergeCells> / <mergeCell>
+│   │   │   ├── conditional-formatting.ts # <conditionalFormatting> / <cfRule>
+│   │   │   ├── data-validations.ts   # <dataValidations> / <dataValidation>
+│   │   │   ├── hyperlinks.ts         # <hyperlinks> / <hyperlink>
+│   │   │   ├── page-setup.ts         # <pageMargins> / <pageSetup>
+│   │   │   ├── header-footer.ts      # <headerFooter>
+│   │   │   └── table-parts.ts        # <tableParts> / <tablePart>
+│   │   ├── table/                    # tables/table*.xml (<table>, <tableColumns>, <tableStyleInfo>)
+│   │   └── comments/                 # comments*.xml (<authors>, <commentList>, <comment>)
 │   └── facade/                       # Layer 2: 基于 Layer 1 内存模型的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 │       ├── sheet.ts                  # Sheet 门面
@@ -1046,6 +1059,8 @@ export class Workbook {
     sharedStringsPart(): SharedStringsPart | undefined;
     /** 便捷返回共享字符串数组（不含 `sharedStrings.xml` 时为空数组）。 */
     sharedStrings(): readonly string[];
+    /** 按需流式解析并缓存 `styles.xml`（不含 `styles` 关系时为 `undefined`）。 */
+    stylesPart(): StylesPart | undefined;
 }
 ```
 
@@ -1055,9 +1070,12 @@ export class Workbook {
 | --- | --- | --- |
 | `workbook.xml` | `openWorkbook()` 时流式解析 | `Workbook.part` 持有；`rawXml()` 按需懒解析缓存 |
 | `sharedStrings.xml` | 首次调用 `wb.sharedStringsPart()`、`wb.sharedStrings()` 或 `sheet.cellValue*()` 需要解引用 `t="s"` 时流式解析 | `Workbook` 内缓存；无 `sharedStrings` 关系时返回 `undefined` |
+| `styles.xml` | 首次调用 `wb.stylesPart()` 时流式解析 | `Workbook` 内缓存；无 `styles` 关系时返回 `undefined`（失败不缓存） |
 | `worksheets/sheet*.xml` | 首次通过 `wb.sheet()` / `wb.sheetAt()` / `wb.sheets()` 访问该表时一次性流式解析 | `Workbook` 内按表缓存 `Sheet`；`sheet.rawXml()` 按需懒解析缓存 |
+| `tables/table*.xml` | 首次调用 `sheet.tableParts()` 时按 `<tableParts>` 顺序流式解析 | `Sheet` 内缓存 |
+| `comments*.xml` | 首次调用 `sheet.commentsPart()` 时流式解析 | `Sheet` 内缓存；无 `comments` 关系时返回 `undefined` |
 
-## 4. 错误边界（`XlsxError`）
+## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 
 底层 ZIP/OPC 错误（`OpcError`）与 XML 语法/UTF-8 错误（`XmlError`）原样透出；SpreadsheetML 领域结构错误抛出 `XlsxError`：
 
@@ -1088,7 +1106,7 @@ export class Workbook {
 7. [worksheet/sheet-format-pr.md](../../research/xlsx/worksheet/sheet-format-pr.md)：`<sheetFormatPr>` 默认行高/列宽、`zeroHeight` 与大纲最大层级；
 8. [worksheet/cols.md](../../research/xlsx/worksheet/cols.md)：多 `<cols>` 块、`<col min/max>` 区间、列宽与列级属性；
 9. [worksheet/rows.md](../../research/xlsx/worksheet/rows.md)：`<row>` 行高与 `customHeight` 交互、隐藏、整行样式与无单元格空行；
-10. [styles/overview.md](../../research/xlsx/styles/overview.md)：`styles.xml`（`<styleSheet>`）定位、可选性与跨子区块通用规则；
+10. [styles/overview.md](../../research/xlsx/styles/overview.md)、[num-fmts.md](../../research/xlsx/styles/num-fmts.md)、[colors.md](../../research/xlsx/styles/colors.md)、[fonts.md](../../research/xlsx/styles/fonts.md)、[fills.md](../../research/xlsx/styles/fills.md)、[borders.md](../../research/xlsx/styles/borders.md)、[xfs.md](../../research/xlsx/styles/xfs.md)、[dxfs-table-styles.md](../../research/xlsx/styles/dxfs-table-styles.md)：`styles.xml`（`<styleSheet>`）全部 10 个子区块规范条款与真 Excel 实测记录；
 11. [defined-names.md](../../research/xlsx/defined-names.md)：`<definedNames>` / `<definedName>` 工作簿级与表级局部命名定义；
 12. [worksheet/views-and-page.md](../../research/xlsx/worksheet/views-and-page.md)：`<sheetPr>`、`<sheetViews>`（冻结/拆分窗格与选区）、`<pageMargins>` 与 `<pageSetup>`；
 13. [worksheet/hyperlinks-dv-tables.md](../../research/xlsx/worksheet/hyperlinks-dv-tables.md)：`<hyperlinks>`、`<dataValidations>` 与 `<tableParts>`；

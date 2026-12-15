@@ -117,9 +117,9 @@ ooxml-inspector/
 
 1. **`@ooxml-inspector/xml`**：零树同步流式游标（`readXml` / `readXmlBytes`、`XmlReader`、`XmlStartTag`）与按需只读树（`XmlDocument` / `XmlNode`），详见 [xml.md](./xml.md)。
 2. **`@ooxml-inspector/opc`**：ZIP 安全解包、基于 `XmlReader` 的忠实 `ContentTypes` 与 `Relationships` 模型（含孤儿 `.rels` 校验与私有字节快照懒解析 `rawXml()`）以及关系图寻址，详见 [opc.md](./opc.md)。
-3. **`@ooxml-inspector/xlsx`**：Layer 1 忠实 Part 模型（`WorkbookPart`、`SharedStringsPart`、`WorksheetPart`）与 Layer 2 只读 Facade（`Workbook`、`Sheet`、`resolveCellValue`），详见 [xlsx/README.md](./xlsx/README.md)。
+3. **`@ooxml-inspector/xlsx`**：Layer 1 忠实 Part 模型（`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart`、`TablePart`、`CommentsPart`）与 Layer 2 只读 Facade（`Workbook`、`Sheet`、`resolveCellValue`），详见 [xlsx/README.md](./xlsx/README.md) 与 [xlsx/styles.md](./xlsx/styles.md)。
 4. **`ooxml-inspector`**：顶层聚合入口与 `./xlsx` 子路径重导出。
 
 后续按专题在既有分层上增量扩展：
-- `@ooxml-inspector/xlsx` 补齐 `styles.xml`（Layer 1 忠实样式表 + Layer 2 样式与内建数字格式 Facade）、条件格式、Tables、数据验证、批注与元数据 Part；
+- `@ooxml-inspector/xlsx` 补齐 Layer 2 样式继承/层叠与内建数字格式 Facade，以及其余按需 SpreadsheetML 特性；
 - 按需独立拆出 `@ooxml-inspector/drawingml`（主题色/图形/图片/图表）与 `.docx` / `.pptx` 格式包。
