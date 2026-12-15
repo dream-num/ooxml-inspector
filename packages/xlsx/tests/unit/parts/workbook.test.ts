@@ -33,6 +33,9 @@ describe('parts/workbook (parseWorkbookPart)', () => {
             '/xl/workbook.xml',
             `<workbook xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}">
                 <workbookPr date1904="true" codeName="ThisWorkbook" defaultThemeVersion="202300"/>
+                <bookViews>
+                    <workbookView xWindow="-100" yWindow="200" windowWidth="24000" windowHeight="18000" activeTab="1" visibility="visible" showSheetTabs="1"/>
+                </bookViews>
                 <sheets>
                     <sheet name="Data_x005F_x0041_" sheetId="01" r:id="rId1"/>
                     <sheet name="Hidden" sheetId=" +2 " state="hidden" r:id="rId2"/>
@@ -42,6 +45,7 @@ describe('parts/workbook (parseWorkbookPart)', () => {
                     <definedName name="Sales_x0020_Total" comment="Sum_x0020_col" localSheetId="0" hidden="1" function="0" vbProcedure="1" xlm="0" functionGroupId="14" shortcutKey="k" publishToServer="1" workbookParameter="0">Data!$A$2:$A$3</definedName>
                     <definedName name="EmptyName"/>
                 </definedNames>
+                <calcPr calcId="191029" calcMode="manual" fullCalcOnLoad="1" refMode="R1C1" iterate="1" iterateCount="50" iterateDelta="0.0001"/>
             </workbook>`,
         );
 
@@ -52,6 +56,38 @@ describe('parts/workbook (parseWorkbookPart)', () => {
             date1904: true,
             codeName: 'ThisWorkbook',
             defaultThemeVersion: 202300,
+        });
+        expect(parsed.bookViews).toEqual([
+            {
+                visibility: 'visible',
+                minimized: undefined,
+                showHorizontalScroll: undefined,
+                showVerticalScroll: undefined,
+                showSheetTabs: true,
+                xWindow: -100,
+                yWindow: 200,
+                windowWidth: 24000,
+                windowHeight: 18000,
+                tabRatio: undefined,
+                firstSheet: undefined,
+                activeTab: 1,
+                autoFilterDateGrouping: undefined,
+            },
+        ]);
+        expect(parsed.calcPr).toEqual({
+            calcId: 191029,
+            calcMode: 'manual',
+            fullCalcOnLoad: true,
+            refMode: 'R1C1',
+            iterate: true,
+            iterateCount: 50,
+            iterateDelta: 0.0001,
+            fullPrecision: undefined,
+            calcCompleted: undefined,
+            calcOnSave: undefined,
+            concurrentCalc: undefined,
+            concurrentManualCount: undefined,
+            forceFullCalc: undefined,
         });
         expect(parsed.sheets).toEqual([
             { name: 'Data_x0041_', sheetId: 1, state: undefined, rId: 'rId1' },
@@ -107,8 +143,10 @@ describe('parts/workbook (parseWorkbookPart)', () => {
             makePart('/xl/workbook.xml', `<workbook xmlns="${SPREADSHEET_NS}"/>`),
         );
         expect(minimal.workbookPr).toBeUndefined();
+        expect(minimal.bookViews).toEqual([]);
         expect(minimal.sheets).toEqual([]);
         expect(minimal.definedNames).toEqual([]);
+        expect(minimal.calcPr).toBeUndefined();
 
         const badCases = [
             `<notWorkbook xmlns="${SPREADSHEET_NS}"/>`,
@@ -124,6 +162,11 @@ describe('parts/workbook (parseWorkbookPart)', () => {
             `<workbook xmlns="${SPREADSHEET_NS}"><definedNames><definedName>1</definedName></definedNames></workbook>`,
             `<workbook xmlns="${SPREADSHEET_NS}"><definedNames><definedName name="X" localSheetId="-1">1</definedName></definedNames></workbook>`,
             `<workbook xmlns="${SPREADSHEET_NS}"><definedNames><definedName name="X" hidden="yes">1</definedName></definedNames></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><bookViews/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><bookViews><workbookView visibility="bad"/></bookViews></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><calcPr/><calcPr/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><calcPr calcMode="bad"/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><calcPr refMode="bad"/></workbook>`,
         ];
 
         for (const xml of badCases) {

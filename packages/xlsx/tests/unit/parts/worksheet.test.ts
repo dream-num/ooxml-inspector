@@ -535,6 +535,50 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
     });
 
+    it('faithfully parses <sheetProtection> and <headerFooter>', () => {
+        const ws = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_NS}">
+                    <sheetProtection password="ABCD" algorithmName="SHA-512" hashValue="AAAA" saltValue="BBBB" spinCount="100000" sheet="1" objects="1" scenarios="1" formatCells="0" sort="0"/>
+                    <headerFooter differentOddEven="1" differentFirst="1" scaleWithDoc="0" alignWithMargins="1">
+                        <oddHeader>&amp;CHeader_x0020_1</oddHeader>
+                        <oddFooter>&amp;RPage &amp;P</oddFooter>
+                        <evenHeader>EvenH</evenHeader>
+                        <evenFooter>EvenF</evenFooter>
+                        <firstHeader>FirstH</firstHeader>
+                        <firstFooter>FirstF</firstFooter>
+                    </headerFooter>
+                </worksheet>`,
+            ),
+        );
+
+        expect(ws.sheetProtection).toMatchObject({
+            password: 'ABCD',
+            algorithmName: 'SHA-512',
+            hashValue: 'AAAA',
+            saltValue: 'BBBB',
+            spinCount: 100000,
+            sheet: true,
+            objects: true,
+            scenarios: true,
+            formatCells: false,
+            sort: false,
+            deleteRows: undefined,
+        });
+        expect(ws.headerFooter).toEqual({
+            differentOddEven: true,
+            differentFirst: true,
+            scaleWithDoc: false,
+            alignWithMargins: true,
+            oddHeader: '&CHeader 1',
+            oddFooter: '&RPage &P',
+            evenHeader: 'EvenH',
+            evenFooter: 'EvenF',
+            firstHeader: 'FirstH',
+            firstFooter: 'FirstF',
+        });
+    });
+
     it('rejects malformed elements, duplicate singletons, and invalid attribute types', () => {
         expectError(`<notWorksheet xmlns="${SPREADSHEET_NS}"/>`, 'INVALID_WORKSHEET');
         expectError(
@@ -739,6 +783,34 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         );
         expectError(
             `<worksheet xmlns="${SPREADSHEET_NS}"><conditionalFormatting sqref="A1"><cfRule priority="1"><dataBar><cfvo type="min"/><color rgb="FF000000"/></dataBar></cfRule></conditionalFormatting></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetProtection/><sheetProtection/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetProtection password="123"/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_STRICT_NS}"><sheetProtection password="ABCD"/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetProtection hashValue="***"/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetProtection hashValue="AB=="/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetProtection saltValue="AAB="/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><headerFooter><oddFooter>F</oddFooter><oddHeader>H</oddHeader></headerFooter></worksheet>`,
             'INVALID_WORKSHEET',
         );
     });

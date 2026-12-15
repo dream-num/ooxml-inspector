@@ -50,11 +50,16 @@ export type {
     XmlColumnPr,
 } from './parts/table/index.js';
 export type {
+    CalcMode,
+    CalcPr,
     DefinedName,
+    RefMode,
     SheetState,
     WorkbookPart,
     WorkbookPr,
     WorkbookSheetRef,
+    WorkbookView,
+    WorkbookVisibility,
 } from './parts/workbook/index.js';
 export type {
     AutoFilter,
@@ -90,6 +95,7 @@ export type {
     FilterOperator,
     Filters,
     FormulaType,
+    HeaderFooter,
     Hyperlink,
     IconFilter,
     IconSet,
@@ -110,6 +116,7 @@ export type {
     SheetDimension,
     SheetFormatPr,
     SheetPr,
+    SheetProtection,
     SheetView,
     SheetViewType,
     SortBy,

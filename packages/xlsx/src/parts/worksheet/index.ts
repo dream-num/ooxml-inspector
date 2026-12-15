@@ -15,6 +15,8 @@ import { readDataValidations } from './data-validations.js';
 import type { DataValidations } from './data-validations.js';
 import { readDimension } from './dimension.js';
 import type { SheetDimension } from './dimension.js';
+import { readHeaderFooter } from './header-footer.js';
+import type { HeaderFooter } from './header-footer.js';
 import { readHyperlinks } from './hyperlinks.js';
 import type { Hyperlink } from './hyperlinks.js';
 import { readMergeCells } from './merge-cells.js';
@@ -27,6 +29,8 @@ import { readSheetFormatPr } from './sheet-format-pr.js';
 import type { SheetFormatPr } from './sheet-format-pr.js';
 import { readSheetPr } from './sheet-pr.js';
 import type { SheetPr } from './sheet-pr.js';
+import { readSheetProtection } from './sheet-protection.js';
+import type { SheetProtection } from './sheet-protection.js';
 import { readSheetViews } from './sheet-views.js';
 import type { SheetView } from './sheet-views.js';
 import { readTableParts } from './table-parts.js';
@@ -76,6 +80,7 @@ export type {
     DataValidationType,
 } from './data-validations.js';
 export type { SheetDimension } from './dimension.js';
+export type { HeaderFooter } from './header-footer.js';
 export type { Hyperlink } from './hyperlinks.js';
 export type { MergeCell } from './merge-cells.js';
 export type {
@@ -89,6 +94,7 @@ export type {
 export type { Cell, CellFormula, CellType, FormulaType, Row } from './sheet-data.js';
 export type { SheetFormatPr } from './sheet-format-pr.js';
 export type { OutlinePr, PageSetUpPr, SheetPr } from './sheet-pr.js';
+export type { SheetProtection } from './sheet-protection.js';
 export type {
     Pane,
     PanePosition,
@@ -110,6 +116,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly sheetFormatPr: SheetFormatPr | undefined;
     readonly cols: readonly Col[];
     readonly rows: ReadonlyMap<number, Row>;
+    readonly sheetProtection: SheetProtection | undefined;
     readonly autoFilter: AutoFilter | undefined;
     readonly mergeCells: readonly MergeCell[];
     readonly conditionalFormattings: readonly ConditionalFormatting[];
@@ -117,6 +124,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly hyperlinks: readonly Hyperlink[];
     readonly pageMargins: PageMargins | undefined;
     readonly pageSetup: PageSetup | undefined;
+    readonly headerFooter: HeaderFooter | undefined;
     readonly tableParts: readonly TablePartRef[];
 }
 
@@ -133,6 +141,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let sheetFormatPr: SheetFormatPr | undefined;
     const cols: Col[] = [];
     let rows: ReadonlyMap<number, Row> | undefined;
+    let sheetProtection: SheetProtection | undefined;
     let autoFilter: AutoFilter | undefined;
     let mergeCells: readonly MergeCell[] | undefined;
     const conditionalFormattings: ConditionalFormatting[] = [];
@@ -140,6 +149,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let hyperlinks: readonly Hyperlink[] | undefined;
     let pageMargins: PageMargins | undefined;
     let pageSetup: PageSetup | undefined;
+    let headerFooter: HeaderFooter | undefined;
     let tableParts: readonly TablePartRef[] | undefined;
 
     readXmlBytes(bytes, (r) => {
@@ -210,6 +220,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     rows = readSheetData(r, partPath);
                     break;
+                case 'sheetProtection':
+                    if (sheetProtection !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <sheetProtection> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    sheetProtection = readSheetProtection(child, partPath);
+                    break;
                 case 'autoFilter':
                     if (autoFilter !== undefined) {
                         throw new XlsxError(
@@ -273,6 +293,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     pageSetup = readPageSetup(child, partPath);
                     break;
+                case 'headerFooter':
+                    if (headerFooter !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <headerFooter> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    headerFooter = readHeaderFooter(r, child, partPath);
+                    break;
                 case 'tableParts':
                     if (tableParts !== undefined) {
                         throw new XlsxError(
@@ -297,6 +327,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         sheetFormatPr,
         cols,
         rows: rows ?? new Map<number, Row>(),
+        sheetProtection,
         autoFilter,
         mergeCells: mergeCells ?? [],
         conditionalFormattings,
@@ -304,6 +335,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         hyperlinks: hyperlinks ?? [],
         pageMargins,
         pageSetup,
+        headerFooter,
         tableParts: tableParts ?? [],
     };
 }

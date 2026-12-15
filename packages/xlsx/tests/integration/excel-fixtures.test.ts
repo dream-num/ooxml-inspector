@@ -677,4 +677,37 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         ]);
         expect(comments?.rawXml().root.name).toBe('comments');
     });
+
+    it('reads sheet-protection-hf-excel.xlsx (<bookViews>, <calcPr>, <sheetProtection>, <headerFooter>)', () => {
+        const wb = openWorkbook(loadFixture('sheet-protection-hf-excel.xlsx'));
+
+        expect(wb.part.bookViews).toHaveLength(1);
+        expect(wb.part.bookViews[0]?.windowWidth).toBeGreaterThan(0);
+        expect(wb.part.calcPr?.calcId).toBe(191029);
+
+        const ws = wb.sheetAt(0)?.part;
+        expect(ws?.sheetProtection).toMatchObject({
+            password: undefined,
+            algorithmName: 'SHA-512',
+            spinCount: 100000,
+            sheet: true,
+            objects: true,
+            scenarios: true,
+            formatCells: false,
+        });
+        expect(ws?.sheetProtection?.hashValue).toBeTruthy();
+        expect(ws?.sheetProtection?.saltValue).toBeTruthy();
+        expect(ws?.headerFooter).toEqual({
+            differentOddEven: undefined,
+            differentFirst: undefined,
+            scaleWithDoc: undefined,
+            alignWithMargins: undefined,
+            oddHeader: '&LConfidential&CMonthly Report',
+            oddFooter: '&RPage &P of &N',
+            evenHeader: undefined,
+            evenFooter: undefined,
+            firstHeader: undefined,
+            firstFooter: undefined,
+        });
+    });
 });

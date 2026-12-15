@@ -12,9 +12,15 @@ import {
     parseXmlBoolean,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readBookViews } from './book-views.js';
+import type { WorkbookView } from './book-views.js';
+import { readCalcPr } from './calc-pr.js';
+import type { CalcPr } from './calc-pr.js';
 import { readDefinedNames } from './defined-names.js';
 import type { DefinedName } from './defined-names.js';
 
+export type { WorkbookView, WorkbookVisibility } from './book-views.js';
+export type { CalcMode, CalcPr, RefMode } from './calc-pr.js';
 export type { DefinedName } from './defined-names.js';
 
 /**
@@ -50,9 +56,11 @@ export interface WorkbookSheetRef {
  */
 export interface WorkbookPart extends XmlPartModel {
     readonly workbookPr: WorkbookPr | undefined;
+    readonly bookViews: readonly WorkbookView[];
     /** 忠实保留 `<sheets>` 中声明的全部 `<sheet>`（含 chartsheet / dialogsheet）。 */
     readonly sheets: readonly WorkbookSheetRef[];
     readonly definedNames: readonly DefinedName[];
+    readonly calcPr: CalcPr | undefined;
 }
 
 /**
@@ -62,8 +70,10 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
     const bytes = part.bytes();
     const partPath = part.path;
     let workbookPr: WorkbookPr | undefined;
+    let bookViews: readonly WorkbookView[] | undefined;
     let sheets: readonly WorkbookSheetRef[] | undefined;
     let definedNames: readonly DefinedName[] | undefined;
+    let calcPr: CalcPr | undefined;
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -88,6 +98,15 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                     );
                 }
                 workbookPr = readWorkbookPr(child, partPath);
+            } else if (child.name === 'bookViews') {
+                if (bookViews !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_WORKBOOK',
+                        `Duplicate <bookViews> element in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                bookViews = readBookViews(r, partPath);
             } else if (child.name === 'sheets') {
                 if (sheets !== undefined) {
                     throw new XlsxError(
@@ -106,6 +125,15 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                     );
                 }
                 definedNames = readDefinedNames(r, partPath);
+            } else if (child.name === 'calcPr') {
+                if (calcPr !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_WORKBOOK',
+                        `Duplicate <calcPr> element in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                calcPr = readCalcPr(child, partPath);
             }
         });
     });
@@ -115,8 +143,10 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
         rawPart: part,
         rawXml: createLazyRawXml(bytes),
         workbookPr,
+        bookViews: bookViews ?? [],
         sheets: sheets ?? [],
         definedNames: definedNames ?? [],
+        calcPr,
     };
 }
 

@@ -143,11 +143,56 @@ export interface DefinedName {
 }
 
 /** @public */
+export type WorkbookVisibility = 'visible' | 'hidden' | 'veryHidden';
+
+/** @public */
+export interface WorkbookView {
+    readonly visibility: WorkbookVisibility | undefined;
+    readonly minimized: boolean | undefined;
+    readonly showHorizontalScroll: boolean | undefined;
+    readonly showVerticalScroll: boolean | undefined;
+    readonly showSheetTabs: boolean | undefined;
+    readonly xWindow: number | undefined;
+    readonly yWindow: number | undefined;
+    readonly windowWidth: number | undefined;
+    readonly windowHeight: number | undefined;
+    readonly tabRatio: number | undefined;
+    readonly firstSheet: number | undefined;
+    readonly activeTab: number | undefined;
+    readonly autoFilterDateGrouping: boolean | undefined;
+}
+
+/** @public */
+export type CalcMode = 'manual' | 'auto' | 'autoNoTable';
+
+/** @public */
+export type RefMode = 'A1' | 'R1C1';
+
+/** @public */
+export interface CalcPr {
+    readonly calcId: number | undefined;
+    readonly calcMode: CalcMode | undefined;
+    readonly fullCalcOnLoad: boolean | undefined;
+    readonly refMode: RefMode | undefined;
+    readonly iterate: boolean | undefined;
+    readonly iterateCount: number | undefined;
+    readonly iterateDelta: number | undefined;
+    readonly fullPrecision: boolean | undefined;
+    readonly calcCompleted: boolean | undefined;
+    readonly calcOnSave: boolean | undefined;
+    readonly concurrentCalc: boolean | undefined;
+    readonly concurrentManualCount: number | undefined;
+    readonly forceFullCalc: boolean | undefined;
+}
+
+/** @public */
 export interface WorkbookPart extends XmlPartModel {
     readonly workbookPr: WorkbookPr | undefined;
+    readonly bookViews: readonly WorkbookView[];
     /** 忠实保留 `<sheets>` 中声明的全部 `<sheet>`（含 chartsheet / dialogsheet）。 */
     readonly sheets: readonly WorkbookSheetRef[];
     readonly definedNames: readonly DefinedName[];
+    readonly calcPr: CalcPr | undefined;
 }
 
 /** @public */
@@ -762,6 +807,45 @@ export interface ConditionalFormatting {
 }
 
 /** @public */
+export interface SheetProtection {
+    readonly password: string | undefined;
+    readonly algorithmName: string | undefined;
+    readonly hashValue: string | undefined;
+    readonly saltValue: string | undefined;
+    readonly spinCount: number | undefined;
+    readonly sheet: boolean | undefined;
+    readonly objects: boolean | undefined;
+    readonly scenarios: boolean | undefined;
+    readonly formatCells: boolean | undefined;
+    readonly formatColumns: boolean | undefined;
+    readonly formatRows: boolean | undefined;
+    readonly insertColumns: boolean | undefined;
+    readonly insertRows: boolean | undefined;
+    readonly insertHyperlinks: boolean | undefined;
+    readonly deleteColumns: boolean | undefined;
+    readonly deleteRows: boolean | undefined;
+    readonly selectLockedCells: boolean | undefined;
+    readonly sort: boolean | undefined;
+    readonly autoFilter: boolean | undefined;
+    readonly pivotTables: boolean | undefined;
+    readonly selectUnlockedCells: boolean | undefined;
+}
+
+/** @public */
+export interface HeaderFooter {
+    readonly differentOddEven: boolean | undefined;
+    readonly differentFirst: boolean | undefined;
+    readonly scaleWithDoc: boolean | undefined;
+    readonly alignWithMargins: boolean | undefined;
+    readonly oddHeader: string | undefined;
+    readonly oddFooter: string | undefined;
+    readonly evenHeader: string | undefined;
+    readonly evenFooter: string | undefined;
+    readonly firstHeader: string | undefined;
+    readonly firstFooter: string | undefined;
+}
+
+/** @public */
 export interface WorksheetPart extends XmlPartModel {
     readonly sheetPr: SheetPr | undefined;
     readonly dimension: SheetDimension | undefined;
@@ -769,6 +853,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly sheetFormatPr: SheetFormatPr | undefined;
     readonly cols: readonly Col[];
     readonly rows: ReadonlyMap<number, Row>;
+    readonly sheetProtection: SheetProtection | undefined;
     readonly autoFilter: AutoFilter | undefined;
     readonly mergeCells: readonly MergeCell[];
     readonly conditionalFormattings: readonly ConditionalFormatting[];
@@ -776,6 +861,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly hyperlinks: readonly Hyperlink[];
     readonly pageMargins: PageMargins | undefined;
     readonly pageSetup: PageSetup | undefined;
+    readonly headerFooter: HeaderFooter | undefined;
     readonly tableParts: readonly TablePartRef[];
 }
 
@@ -1008,7 +1094,8 @@ export class Workbook {
 13. [worksheet/hyperlinks-dv-tables.md](../../research/xlsx/worksheet/hyperlinks-dv-tables.md)：`<hyperlinks>`、`<dataValidations>` 与 `<tableParts>`；
 14. [worksheet/auto-filter-cf.md](../../research/xlsx/worksheet/auto-filter-cf.md)：`<autoFilter>`（列筛选与 `<sortState>`）与 `<conditionalFormatting>`（`<cfRule>`、色阶、数据条与图标集）；
 15. [table.md](../../research/xlsx/table.md)：`xl/tables/table*.xml`（`<table>`、`<tableColumns>` 与 `<tableStyleInfo>`）；
-16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）。
+16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；
+17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`。
 
 ## 6. 增量扩展约定
 
