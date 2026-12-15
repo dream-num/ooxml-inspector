@@ -264,4 +264,46 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         ]);
         expect(styles?.rawXml().root.name).toBe('styleSheet');
     });
+
+    it('reads styles-fonts-excel.xlsx (<fonts> bold/italic/strike/underlines/vertAlign/theme fonts)', () => {
+        const wb = openWorkbook(loadFixture('styles-fonts-excel.xlsx'));
+        const styles = wb.stylesPart();
+
+        expect(styles?.fonts).toHaveLength(26);
+        expect(styles?.fonts[0]).toMatchObject({
+            name: '等线',
+            sz: 12,
+            family: 2,
+            charset: 134,
+            scheme: 'minor',
+            color: { theme: 1 },
+            b: undefined,
+            i: undefined,
+        });
+        expect(styles?.fonts[2]).toMatchObject({
+            name: '等线 Light',
+            sz: 18,
+            scheme: 'major',
+            color: { theme: 3 },
+        });
+        // fonts[18] 省略 <color>
+        expect(styles?.fonts[18]?.color).toBeUndefined();
+        // Arial 14pt 粗斜体红字（非主题字体省略 scheme 与 charset）
+        expect(styles?.fonts[19]).toMatchObject({
+            name: 'Arial',
+            sz: 14,
+            b: true,
+            i: true,
+            color: { rgb: 'FFFF0000' },
+            family: 2,
+            scheme: undefined,
+            charset: undefined,
+        });
+        expect(styles?.fonts[20]).toMatchObject({ strike: true, u: 'single' });
+        expect(styles?.fonts[21]).toMatchObject({ u: 'double' });
+        expect(styles?.fonts[22]).toMatchObject({ u: 'singleAccounting' });
+        expect(styles?.fonts[23]).toMatchObject({ u: 'doubleAccounting' });
+        expect(styles?.fonts[24]).toMatchObject({ vertAlign: 'superscript' });
+        expect(styles?.fonts[25]).toMatchObject({ vertAlign: 'subscript' });
+    });
 });

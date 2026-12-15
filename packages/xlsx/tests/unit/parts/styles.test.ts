@@ -37,6 +37,7 @@ describe('parts/styles (parseStylesPart)', () => {
         const minimal = parseStylesPart(makeStylesPart(`<styleSheet xmlns="${SPREADSHEET_NS}"/>`));
         expect(minimal.path).toBe('/xl/styles.xml');
         expect(minimal.numFmts).toEqual([]);
+        expect(minimal.fonts).toEqual([]);
         expect(minimal.colors).toBeUndefined();
 
         const raw = minimal.rawXml();
@@ -128,6 +129,102 @@ describe('parts/styles (parseStylesPart)', () => {
         });
     });
 
+    it('faithfully parses <fonts> with all 15 CT_Font properties, omitted vs false booleans, and any child order', () => {
+        const parsed = parseStylesPart(
+            makeStylesPart(
+                `<styleSheet xmlns="${SPREADSHEET_NS}">
+                    <fonts count="3">
+                        <font/>
+                        <font>
+                            <b/>
+                            <i val="0"/>
+                            <strike val="true"/>
+                            <outline val="false"/>
+                            <shadow/>
+                            <condense val="1"/>
+                            <extend val="0"/>
+                            <u/>
+                            <sz val="14.5"/>
+                            <color rgb="FFFF0000"/>
+                            <name val="Arial_x0020_Bold"/>
+                            <family val="2"/>
+                            <charset val="134"/>
+                            <vertAlign val="superscript"/>
+                            <scheme val="major"/>
+                        </font>
+                        <font>
+                            <u val="doubleAccounting"/>
+                            <vertAlign val="subscript"/>
+                            <scheme val="none"/>
+                            <family val="-0"/>
+                            <charset val="-1"/>
+                        </font>
+                    </fonts>
+                </styleSheet>`,
+            ),
+        );
+
+        expect(parsed.fonts).toEqual([
+            {
+                name: undefined,
+                charset: undefined,
+                family: undefined,
+                b: undefined,
+                i: undefined,
+                strike: undefined,
+                outline: undefined,
+                shadow: undefined,
+                condense: undefined,
+                extend: undefined,
+                color: undefined,
+                sz: undefined,
+                u: undefined,
+                vertAlign: undefined,
+                scheme: undefined,
+            },
+            {
+                name: 'Arial Bold',
+                charset: 134,
+                family: 2,
+                b: true,
+                i: false,
+                strike: true,
+                outline: false,
+                shadow: true,
+                condense: true,
+                extend: false,
+                color: {
+                    auto: undefined,
+                    indexed: undefined,
+                    rgb: 'FFFF0000',
+                    theme: undefined,
+                    tint: undefined,
+                },
+                sz: 14.5,
+                u: 'single',
+                vertAlign: 'superscript',
+                scheme: 'major',
+            },
+            {
+                name: undefined,
+                charset: -1,
+                family: 0,
+                b: undefined,
+                i: undefined,
+                strike: undefined,
+                outline: undefined,
+                shadow: undefined,
+                condense: undefined,
+                extend: undefined,
+                color: undefined,
+                sz: undefined,
+                u: 'doubleAccounting',
+                vertAlign: 'subscript',
+                scheme: 'none',
+            },
+        ]);
+    });
+
     it('rejects invalid root, duplicates, missing required attributes, and out-of-range values', () => {
         const badCases = [
             `<notStyleSheet xmlns="${SPREADSHEET_NS}"/>`,
@@ -135,6 +232,18 @@ describe('parts/styles (parseStylesPart)', () => {
             `<styleSheet xmlns="${SPREADSHEET_NS}"><numFmts/><numFmts/></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><numFmts count="-1"/></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><numFmts count="abc"/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts/><fonts/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts count="-1"/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><b/><b/></font></fonts></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><name/></font></fonts></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><charset val="abc"/></font></fonts></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><family val="15"/></font></fonts></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><b val="yes"/></font></fonts></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><sz/></font></fonts></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><sz val="NaN"/></font></fonts></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><u val="triple"/></font></fonts></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><vertAlign val="middle"/></font></fonts></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><scheme val="custom"/></font></fonts></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><colors/><colors/></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><colors><indexedColors/><indexedColors/></colors></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><colors><mruColors/><mruColors/></colors></styleSheet>`,

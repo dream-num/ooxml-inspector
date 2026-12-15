@@ -14,3 +14,4 @@
 | `merge-cells-excel.xlsx` | 含无合并工作表（省略 `<mergeCells>`）与横向（`A1:C1`）、纵向（`A3:A5`）、二维块（`C3:E5`）合并区域 | [worksheet/merge-cells.md](../../../../docs/research/xlsx/worksheet/merge-cells.md) |
 | `cols-rows-excel.xlsx` | 含默认空白工作表与自定义列宽、合并相邻列（`B:C`）、隐藏列、AutoFit、列/行分组、整列/整行样式、自定义行高、隐藏行及不含单元格的空 `<row>` | [worksheet/sheet-format-pr.md](../../../../docs/research/xlsx/worksheet/sheet-format-pr.md)、[worksheet/cols.md](../../../../docs/research/xlsx/worksheet/cols.md)、[worksheet/rows.md](../../../../docs/research/xlsx/worksheet/rows.md) |
 | `styles-numfmts-excel.xlsx` | 含内建数字格式 `#,##0.00`（`numFmtId="4"`，省略于 `<numFmts>`）与 3 条自定义数字格式（`numFmtId` 176/177/178），验证 `<numFmts>` 解析与 `ST_Xstring` 格式串 | [styles/num-fmts.md](../../../../docs/research/xlsx/styles/num-fmts.md) |
+| `styles-fonts-excel.xlsx` | 含 Arial 14pt 粗斜体红字、删除线、单/双/单双会计下划线、上标与下标及主题字体，验证 `<fonts>` 全属性与非固定子元素顺序 | [styles/fonts.md](../../../../docs/research/xlsx/styles/fonts.md) |

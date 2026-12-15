@@ -9,11 +9,15 @@ export { Workbook, openWorkbook } from './facade/workbook.js';
 export type { OpenWorkbookOptions } from './facade/workbook.js';
 export type { SharedStringsPart } from './parts/shared-strings/index.js';
 export type {
+    Font,
+    FontScheme,
     NumFmt,
     RgbColor,
     StyleColor,
     StyleColors,
     StylesPart,
+    UnderlineValue,
+    VerticalAlignFont,
 } from './parts/styles/index.js';
 export type {
     SheetState,
