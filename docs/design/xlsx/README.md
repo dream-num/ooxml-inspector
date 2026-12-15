@@ -247,12 +247,142 @@ export interface Row {
 }
 
 /** @public */
+export interface OutlinePr {
+    readonly applyStyles: boolean | undefined;
+    readonly summaryBelow: boolean | undefined;
+    readonly summaryRight: boolean | undefined;
+    readonly showOutlineSymbols: boolean | undefined;
+}
+
+/** @public */
+export interface PageSetUpPr {
+    readonly autoPageBreaks: boolean | undefined;
+    readonly fitToPage: boolean | undefined;
+}
+
+/** @public */
+export interface SheetPr {
+    readonly syncHorizontal: boolean | undefined;
+    readonly syncVertical: boolean | undefined;
+    readonly syncRef: string | undefined;
+    readonly transitionEvaluation: boolean | undefined;
+    readonly transitionEntry: boolean | undefined;
+    readonly published: boolean | undefined;
+    readonly codeName: string | undefined;
+    readonly filterMode: boolean | undefined;
+    readonly enableFormatConditionsCalculation: boolean | undefined;
+    readonly tabColor: StyleColor | undefined;
+    readonly outlinePr: OutlinePr | undefined;
+    readonly pageSetUpPr: PageSetUpPr | undefined;
+}
+
+/** @public */
+export type SheetViewType = 'normal' | 'pageBreakPreview' | 'pageLayout';
+
+/** @public */
+export type PanePosition = 'bottomRight' | 'topRight' | 'bottomLeft' | 'topLeft';
+
+/** @public */
+export type PaneState = 'split' | 'frozen' | 'frozenSplit';
+
+/** @public */
+export interface Pane {
+    readonly xSplit: number | undefined;
+    readonly ySplit: number | undefined;
+    readonly topLeftCell: string | undefined;
+    readonly activePane: PanePosition | undefined;
+    readonly state: PaneState | undefined;
+}
+
+/** @public */
+export interface Selection {
+    readonly pane: PanePosition | undefined;
+    readonly activeCell: string | undefined;
+    readonly activeCellId: number | undefined;
+    readonly sqref: string | undefined;
+}
+
+/** @public */
+export interface SheetView {
+    readonly workbookViewId: number;
+    readonly windowProtection: boolean | undefined;
+    readonly showFormulas: boolean | undefined;
+    readonly showGridLines: boolean | undefined;
+    readonly showRowColHeaders: boolean | undefined;
+    readonly showZeros: boolean | undefined;
+    readonly rightToLeft: boolean | undefined;
+    readonly tabSelected: boolean | undefined;
+    readonly showRuler: boolean | undefined;
+    readonly showOutlineSymbols: boolean | undefined;
+    readonly defaultGridColor: boolean | undefined;
+    readonly showWhiteSpace: boolean | undefined;
+    readonly view: SheetViewType | undefined;
+    readonly topLeftCell: string | undefined;
+    readonly colorId: number | undefined;
+    readonly zoomScale: number | undefined;
+    readonly zoomScaleNormal: number | undefined;
+    readonly zoomScaleSheetLayoutView: number | undefined;
+    readonly zoomScalePageLayoutView: number | undefined;
+    readonly pane: Pane | undefined;
+    readonly selections: readonly Selection[];
+}
+
+/** @public */
+export type PageOrder = 'downThenOver' | 'overThenDown';
+
+/** @public */
+export type PageOrientation = 'default' | 'portrait' | 'landscape';
+
+/** @public */
+export type CellCommentsPrint = 'none' | 'asDisplayed' | 'atEnd';
+
+/** @public */
+export type PrintError = 'displayed' | 'blank' | 'dash' | 'NA';
+
+/** @public */
+export interface PageMargins {
+    readonly left: number;
+    readonly right: number;
+    readonly top: number;
+    readonly bottom: number;
+    readonly header: number;
+    readonly footer: number;
+}
+
+/** @public */
+export interface PageSetup {
+    readonly paperSize: number | undefined;
+    readonly paperHeight: string | undefined;
+    readonly paperWidth: string | undefined;
+    readonly scale: number | undefined;
+    readonly firstPageNumber: number | undefined;
+    readonly fitToWidth: number | undefined;
+    readonly fitToHeight: number | undefined;
+    readonly pageOrder: PageOrder | undefined;
+    readonly orientation: PageOrientation | undefined;
+    readonly usePrinterDefaults: boolean | undefined;
+    readonly blackAndWhite: boolean | undefined;
+    readonly draft: boolean | undefined;
+    readonly cellComments: CellCommentsPrint | undefined;
+    readonly useFirstPageNumber: boolean | undefined;
+    readonly errors: PrintError | undefined;
+    readonly horizontalDpi: number | undefined;
+    readonly verticalDpi: number | undefined;
+    readonly copies: number | undefined;
+    readonly rId: string | undefined;
+}
+
+/** @public */
 export interface WorksheetPart extends XmlPartModel {
+    readonly sheetPr: SheetPr | undefined;
     readonly dimension: SheetDimension | undefined;
+    readonly sheetViews: readonly SheetView[];
     readonly sheetFormatPr: SheetFormatPr | undefined;
     readonly cols: readonly Col[];
     readonly rows: ReadonlyMap<number, Row>;
     readonly mergeCells: readonly MergeCell[];
+    readonly pageMargins: PageMargins | undefined;
+    readonly pageSetup: PageSetup | undefined;
 }
 ```
 
@@ -372,7 +502,8 @@ export class Workbook {
 8. [worksheet/cols.md](../../research/xlsx/worksheet/cols.md)：多 `<cols>` 块、`<col min/max>` 区间、列宽与列级属性；
 9. [worksheet/rows.md](../../research/xlsx/worksheet/rows.md)：`<row>` 行高与 `customHeight` 交互、隐藏、整行样式与无单元格空行；
 10. [styles/overview.md](../../research/xlsx/styles/overview.md)：`styles.xml`（`<styleSheet>`）定位、可选性与跨子区块通用规则；
-11. [defined-names.md](../../research/xlsx/defined-names.md)：`<definedNames>` / `<definedName>` 工作簿级与表级局部命名定义。
+11. [defined-names.md](../../research/xlsx/defined-names.md)：`<definedNames>` / `<definedName>` 工作簿级与表级局部命名定义；
+12. [worksheet/views-and-page.md](../../research/xlsx/worksheet/views-and-page.md)：`<sheetPr>`、`<sheetViews>`（冻结/拆分窗格与选区）、`<pageMargins>` 与 `<pageSetup>`。
 
 ## 6. 增量扩展约定
 

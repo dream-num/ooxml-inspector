@@ -2,6 +2,7 @@ import type { XmlStartTag } from '@ooxml-inspector/xml';
 
 import { parseUnsignedInt, parseXmlBoolean, parseXmlDouble } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import type { XlsxErrorCode } from '../../errors.js';
 
 const HEX_RGB_PATTERN = /^[0-9A-Fa-f]{8}$/;
 
@@ -20,11 +21,16 @@ export interface StyleColor {
 /**
  * 校验并规范化 8 位十六进制 `ST_UnsignedIntHex` 颜色字符串（`AARRGGBB`）。
  */
-export function parseHexRgb(raw: string, partPath: string, elementName: string): string {
+export function parseHexRgb(
+    raw: string,
+    partPath: string,
+    elementName: string,
+    errorCode: XlsxErrorCode = 'INVALID_STYLES',
+): string {
     const trimmed = raw.trim();
     if (!HEX_RGB_PATTERN.test(trimmed)) {
         throw new XlsxError(
-            'INVALID_STYLES',
+            errorCode,
             `Invalid rgb ${JSON.stringify(raw)} on <${elementName}> in ${partPath}`,
             { path: partPath },
         );
@@ -33,16 +39,20 @@ export function parseHexRgb(raw: string, partPath: string, elementName: string):
 }
 
 /**
- * 读取任意 `CT_Color` 元素的属性（`<color>`、`<fgColor>`、`<bgColor>` 等）。
+ * 读取任意 `CT_Color` 元素的属性（`<color>`、`<fgColor>`、`<bgColor>`、`<tabColor>` 等）。
  */
-export function readStyleColor(tag: XmlStartTag, partPath: string): StyleColor {
+export function readStyleColor(
+    tag: XmlStartTag,
+    partPath: string,
+    errorCode: XlsxErrorCode = 'INVALID_STYLES',
+): StyleColor {
     const rawAuto = tag.attr('auto');
     let auto: boolean | undefined;
     if (rawAuto !== undefined) {
         auto = parseXmlBoolean(rawAuto);
         if (auto === undefined) {
             throw new XlsxError(
-                'INVALID_STYLES',
+                errorCode,
                 `Invalid auto ${JSON.stringify(rawAuto)} on <${tag.name}> in ${partPath}`,
                 { path: partPath },
             );
@@ -55,7 +65,7 @@ export function readStyleColor(tag: XmlStartTag, partPath: string): StyleColor {
         indexed = parseUnsignedInt(rawIndexed);
         if (indexed === undefined) {
             throw new XlsxError(
-                'INVALID_STYLES',
+                errorCode,
                 `Invalid indexed ${JSON.stringify(rawIndexed)} on <${tag.name}> in ${partPath}`,
                 { path: partPath },
             );
@@ -63,7 +73,8 @@ export function readStyleColor(tag: XmlStartTag, partPath: string): StyleColor {
     }
 
     const rawRgb = tag.attr('rgb');
-    const rgb = rawRgb !== undefined ? parseHexRgb(rawRgb, partPath, tag.name) : undefined;
+    const rgb =
+        rawRgb !== undefined ? parseHexRgb(rawRgb, partPath, tag.name, errorCode) : undefined;
 
     const rawTheme = tag.attr('theme');
     let theme: number | undefined;
@@ -71,7 +82,7 @@ export function readStyleColor(tag: XmlStartTag, partPath: string): StyleColor {
         theme = parseUnsignedInt(rawTheme);
         if (theme === undefined) {
             throw new XlsxError(
-                'INVALID_STYLES',
+                errorCode,
                 `Invalid theme ${JSON.stringify(rawTheme)} on <${tag.name}> in ${partPath}`,
                 { path: partPath },
             );
@@ -84,7 +95,7 @@ export function readStyleColor(tag: XmlStartTag, partPath: string): StyleColor {
         tint = parseXmlDouble(rawTint);
         if (tint === undefined || tint < -1 || tint > 1) {
             throw new XlsxError(
-                'INVALID_STYLES',
+                errorCode,
                 `Invalid tint ${JSON.stringify(rawTint)} on <${tag.name}> in ${partPath}`,
                 { path: partPath },
             );

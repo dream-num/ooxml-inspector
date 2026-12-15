@@ -491,4 +491,52 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             hidden: undefined,
         });
     });
+
+    it('reads sheet-views-page-excel.xlsx (<sheetPr>, <sheetViews>, <pageMargins>, and <pageSetup>)', () => {
+        const wb = openWorkbook(loadFixture('sheet-views-page-excel.xlsx'));
+        const ws = wb.sheetAt(0)?.part;
+
+        expect(ws?.sheetPr).toMatchObject({
+            tabColor: { rgb: 'FFFF0000' },
+            pageSetUpPr: { fitToPage: true },
+        });
+        expect(ws?.sheetViews).toHaveLength(1);
+        expect(ws?.sheetViews[0]).toMatchObject({
+            workbookViewId: 0,
+            showGridLines: false,
+            tabSelected: true,
+            zoomScale: 125,
+            zoomScaleNormal: 125,
+            pane: {
+                xSplit: 1,
+                ySplit: 1,
+                topLeftCell: 'B2',
+                activePane: 'bottomRight',
+                state: 'frozenSplit',
+            },
+        });
+        expect(ws?.sheetViews[0]?.selections).toHaveLength(3);
+        expect(ws?.sheetViews[0]?.selections[2]).toEqual({
+            pane: 'bottomRight',
+            activeCell: undefined,
+            activeCellId: undefined,
+            sqref: undefined,
+        });
+        expect(ws?.pageMargins).toEqual({
+            left: 0.5,
+            right: 0.5,
+            top: 0.75,
+            bottom: 0.75,
+            header: 0.25,
+            footer: 0.25,
+        });
+        expect(ws?.pageSetup).toMatchObject({
+            paperSize: 9,
+            fitToWidth: undefined,
+            fitToHeight: 2,
+            orientation: 'landscape',
+            horizontalDpi: 0,
+            verticalDpi: 0,
+        });
+    });
 });

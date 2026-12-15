@@ -20,3 +20,4 @@
 | `styles-xfs-excel.xlsx` | 含居中顶对齐换行、缩进、缩小字体填充、45°/`-30°`（`120`）/竖排（`255`）文字旋转、解锁隐藏公式以及 42 条 `<cellStyleXfs>` 与本地化 `<cellStyles>` | [styles/xfs.md](../../../../docs/research/xlsx/styles/xfs.md) |
 | `styles-dxfs-tables-excel.xlsx` | 含表格（`TableStyleMedium9`）与条件格式差量样式 `<dxf>`（`<b/>` + `<i val="0"/>` + 省略 `patternType` 的 `<bgColor>`）及 `<tableStyles>` 默认样式声明 | [styles/dxfs-table-styles.md](../../../../docs/research/xlsx/styles/dxfs-table-styles.md) |
 | `defined-names-excel.xlsx` | 含工作簿级命名区域（`SalesTotal`）、隐藏常量（`HiddenConst`）与工作表级局部名称（`LocalRate`，`localSheetId="0"`） | [defined-names.md](../../../../docs/research/xlsx/defined-names.md) |
+| `sheet-views-page-excel.xlsx` | 含红色标签页颜色、冻结首行首列窗格（`frozenSplit`）、隐藏网格线、125% 缩放、横向打印缩放与自定义页边距 | [worksheet/views-and-page.md](../../../../docs/research/xlsx/worksheet/views-and-page.md) |

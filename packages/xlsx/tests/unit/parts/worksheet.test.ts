@@ -2,7 +2,11 @@ import { openPackage } from '@ooxml-inspector/opc';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
-import { SPREADSHEET_NS, SPREADSHEET_STRICT_NS } from '../../../src/common/namespace.js';
+import {
+    OFFICE_REL_STRICT_NS,
+    SPREADSHEET_NS,
+    SPREADSHEET_STRICT_NS,
+} from '../../../src/common/namespace.js';
 import { XlsxError } from '../../../src/errors.js';
 import { parseWorksheetPart } from '../../../src/parts/worksheet/index.js';
 
@@ -192,6 +196,124 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         expect(ws.rawXml()).toBe(raw);
     });
 
+    it('faithfully parses <sheetPr>, <sheetViews>, <pageMargins>, and <pageSetup>', () => {
+        const ws = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}">
+                    <sheetPr filterMode="1" codeName="Sheet1" enableFormatConditionsCalculation="0">
+                        <tabColor rgb="FFFF0000"/>
+                        <outlinePr summaryBelow="0" summaryRight="1"/>
+                        <pageSetUpPr fitToPage="1"/>
+                    </sheetPr>
+                    <sheetViews>
+                        <sheetView workbookViewId="0" showGridLines="0" rightToLeft="1" tabSelected="1" view="pageLayout" topLeftCell="A1" zoomScale="125">
+                            <pane xSplit="1" ySplit="2" topLeftCell="B3" activePane="bottomRight" state="frozen"/>
+                            <selection pane="bottomRight" activeCell="B3" activeCellId="0" sqref="B3:D5"/>
+                        </sheetView>
+                    </sheetViews>
+                    <pageMargins left="0.5" right="0.5" top="0.75" bottom="0.75" header="0.25" footer="0.25"/>
+                    <pageSetup paperSize="9" paperHeight="297mm" paperWidth="210mm" scale="80" fitToWidth="1" fitToHeight="2" pageOrder="overThenDown" orientation="landscape" blackAndWhite="1" cellComments="atEnd" errors="dash" horizontalDpi="300" verticalDpi="300" copies="2" r:id="rId9"/>
+                </worksheet>`,
+            ),
+        );
+
+        expect(ws.sheetPr).toEqual({
+            syncHorizontal: undefined,
+            syncVertical: undefined,
+            syncRef: undefined,
+            transitionEvaluation: undefined,
+            transitionEntry: undefined,
+            published: undefined,
+            codeName: 'Sheet1',
+            filterMode: true,
+            enableFormatConditionsCalculation: false,
+            tabColor: {
+                auto: undefined,
+                indexed: undefined,
+                rgb: 'FFFF0000',
+                theme: undefined,
+                tint: undefined,
+            },
+            outlinePr: {
+                applyStyles: undefined,
+                summaryBelow: false,
+                summaryRight: true,
+                showOutlineSymbols: undefined,
+            },
+            pageSetUpPr: {
+                autoPageBreaks: undefined,
+                fitToPage: true,
+            },
+        });
+        expect(ws.sheetViews).toEqual([
+            {
+                workbookViewId: 0,
+                windowProtection: undefined,
+                showFormulas: undefined,
+                showGridLines: false,
+                showRowColHeaders: undefined,
+                showZeros: undefined,
+                rightToLeft: true,
+                tabSelected: true,
+                showRuler: undefined,
+                showOutlineSymbols: undefined,
+                defaultGridColor: undefined,
+                showWhiteSpace: undefined,
+                view: 'pageLayout',
+                topLeftCell: 'A1',
+                colorId: undefined,
+                zoomScale: 125,
+                zoomScaleNormal: undefined,
+                zoomScaleSheetLayoutView: undefined,
+                zoomScalePageLayoutView: undefined,
+                pane: {
+                    xSplit: 1,
+                    ySplit: 2,
+                    topLeftCell: 'B3',
+                    activePane: 'bottomRight',
+                    state: 'frozen',
+                },
+                selections: [
+                    {
+                        pane: 'bottomRight',
+                        activeCell: 'B3',
+                        activeCellId: 0,
+                        sqref: 'B3:D5',
+                    },
+                ],
+            },
+        ]);
+        expect(ws.pageMargins).toEqual({
+            left: 0.5,
+            right: 0.5,
+            top: 0.75,
+            bottom: 0.75,
+            header: 0.25,
+            footer: 0.25,
+        });
+        expect(ws.pageSetup).toEqual({
+            paperSize: 9,
+            paperHeight: '297mm',
+            paperWidth: '210mm',
+            scale: 80,
+            firstPageNumber: undefined,
+            fitToWidth: 1,
+            fitToHeight: 2,
+            pageOrder: 'overThenDown',
+            orientation: 'landscape',
+            usePrinterDefaults: undefined,
+            blackAndWhite: true,
+            draft: undefined,
+            cellComments: 'atEnd',
+            useFirstPageNumber: undefined,
+            errors: 'dash',
+            horizontalDpi: 300,
+            verticalDpi: 300,
+            copies: 2,
+            rId: 'rId9',
+        });
+    });
+
     it('rejects malformed elements, duplicate singletons, and invalid attribute types', () => {
         expectError(`<notWorksheet xmlns="${SPREADSHEET_NS}"/>`, 'INVALID_WORKSHEET');
         expectError(
@@ -264,6 +386,58 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         );
         expectError(
             `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData><row r="1" outlineLevel="8"/></sheetData></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetPr/><sheetPr/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetPr><outlinePr/><tabColor rgb="FFFF0000"/></sheetPr></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetPr><tabColor rgb="BAD"/></sheetPr></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetViews/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetViews><sheetView/></sheetViews></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetViews><sheetView workbookViewId="0"><pane/><pane/></sheetView></sheetViews></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetViews><sheetView workbookViewId="0"><selection/><pane/></sheetView></sheetViews></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetViews><sheetView workbookViewId="0"><selection/><selection/><selection/><selection/><selection/></sheetView></sheetViews></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><sheetViews><sheetView workbookViewId="0"><pane state="bad"/></sheetView></sheetViews></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3"/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><pageSetup orientation="diagonal"/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><pageSetup paperHeight="-10mm"/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><pageSetup paperWidth="210"/></worksheet>`,
             'INVALID_WORKSHEET',
         );
     });
