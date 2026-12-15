@@ -1,12 +1,12 @@
 import { SaxesParser } from 'saxes';
 import type { SaxesAttributeNS, SaxesTagNS } from 'saxes';
 
+import { decodeXmlBytes, normalizeXmlSource } from './decode.js';
 import { XmlError } from './errors.js';
 import type { CharRange } from './errors.js';
 
 const XMLNS_URI = 'http://www.w3.org/2000/xmlns/';
 const EMPTY_ATTRS: readonly XmlAttr[] = [];
-const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
 /**
  * XML 元素上单个非 `xmlns` 属性的只读视图。
@@ -353,15 +353,14 @@ export class XmlDocument {
 
     /** 解析 UTF-8 XML 字符串（自动剥离前导 UTF-8 BOM）。 */
     static parse(rawSource: string): XmlDocument {
-        const source =
-            rawSource.length > 0 && rawSource.charCodeAt(0) === 0xfeff
-                ? rawSource.slice(1)
-                : rawSource;
-        if (isWhitespaceOnly(source)) {
-            throw new XmlError('EMPTY_DOCUMENT', 'XML document is empty');
-        }
+        const source = normalizeXmlSource(rawSource);
 
-        const parser = new SaxesParser({ xmlns: true, position: true });
+        const parser = new SaxesParser({
+            xmlns: true,
+            position: true,
+            defaultXMLVersion: '1.0',
+            forceXMLVersion: true,
+        });
         let parseError: XmlError | undefined;
 
         const doc = Object.create(XmlDocument.prototype) as XmlDocument;
@@ -374,9 +373,22 @@ export class XmlDocument {
         parser.on('error', (err) => {
             if (parseError === undefined) {
                 parseError = new XmlError('MALFORMED_XML', err.message, {
-                    line: parser.line,
-                    col: parser.column,
+                    line: Math.max(1, parser.line),
+                    col: Math.max(1, parser.column),
                 });
+            }
+        });
+
+        parser.on('xmldecl', (decl) => {
+            if (parseError === undefined && decl.version !== '1.0') {
+                parseError = new XmlError(
+                    'MALFORMED_XML',
+                    `Unsupported XML version ${JSON.stringify(decl.version)}; only XML 1.0 is supported`,
+                    {
+                        line: Math.max(1, parser.line),
+                        col: Math.max(1, parser.column),
+                    },
+                );
             }
         });
 
@@ -461,14 +473,7 @@ export class XmlDocument {
 
     /** 按严格 UTF-8 解码字节流并解析为 `XmlDocument`。 */
     static parseBytes(bytes: Uint8Array): XmlDocument {
-        let text: string;
-        try {
-            text = UTF8_DECODER.decode(bytes);
-        } catch (err) {
-            const detail = err instanceof Error ? err.message : String(err);
-            throw new XmlError('INVALID_UTF8', `XML is not valid UTF-8: ${detail}`);
-        }
-        return XmlDocument.parse(text);
+        return XmlDocument.parse(decodeXmlBytes(bytes));
     }
 
     /** 快捷代理 `this.root.descendants(localName, namespaceUri)`。 */
@@ -480,16 +485,6 @@ export class XmlDocument {
     findFirst(localName: string, namespaceUri?: string): XmlNode | undefined {
         return this.root.findFirst(localName, namespaceUri);
     }
-}
-
-function isWhitespaceOnly(source: string): boolean {
-    for (let i = 0; i < source.length; i++) {
-        const code = source.charCodeAt(i);
-        if (code !== 32 && code !== 9 && code !== 10 && code !== 13) {
-            return false;
-        }
-    }
-    return true;
 }
 
 function matchesNode(

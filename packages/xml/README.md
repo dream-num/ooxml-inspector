@@ -2,9 +2,11 @@
 
 English | [中文](./README.zh-CN.md)
 
-Read-only W3C XML 1.0 and Namespaces tree reader in pure TypeScript, backed by `saxes`.
+Read-only W3C XML 1.0 and Namespaces streaming cursor and document tree reader in pure TypeScript, backed by `saxes`.
 
-`@ooxml-inspector/xml` parses XML strings or UTF-8 bytes into an immutable `XmlDocument` / `XmlNode` tree with strict well-formedness checks, namespace URI resolution, and exact source slices (`rawStr()`).
+`@ooxml-inspector/xml` provides two complementary read-only APIs over strict UTF-8 and XML 1.0 + Namespaces validation:
+- **Streaming pull cursor (`readXml` / `readXmlBytes`)**: Feeds input chunks to `saxes` on demand with no intermediate `XmlNode` tree allocation, designed for recursive-descent parsers.
+- **On-demand document tree (`XmlDocument` / `XmlNode`)**: Parses an XML document into an immutable tree with namespace URI resolution and exact source slices (`rawStr()`).
 
 ## Runtime & Dependencies
 
@@ -18,6 +20,31 @@ pnpm add @ooxml-inspector/xml
 ```
 
 ## Quick Start
+
+### Streaming Pull Cursor (`readXml` / `readXmlBytes`)
+
+```ts
+import { readXml } from '@ooxml-inspector/xml';
+
+const NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const xml = `<Relationships xmlns="${NS}"><Relationship Id="rId1" Target="xl/workbook.xml"/></Relationships>`;
+
+const ids = readXml(xml, (r) => {
+    const root = r.readRoot();
+    if (root.name !== 'Relationships' || root.namespace !== NS) {
+        throw new Error('Unexpected root');
+    }
+    const out: string[] = [];
+    r.readChildren((tag) => {
+        if (tag.name === 'Relationship' && tag.namespace === NS) {
+            out.push(tag.attr('Id') ?? '');
+        }
+    });
+    return out;
+});
+```
+
+### On-Demand Document Tree (`XmlDocument`)
 
 ```ts
 import { XmlDocument } from '@ooxml-inspector/xml';
@@ -36,10 +63,13 @@ console.log(rel?.range);           // { start: ..., end: ... }
 
 ## Public API
 
-- `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)` — strict UTF-8 and XML 1.0 + Namespaces parser (strips leading UTF-8 BOM).
-- `XmlDocument` — exposes `source`, `root`, `descendants(localName?, namespaceUri?)`, `findFirst(localName, namespaceUri?)`.
-- `XmlNode` — exposes `name`, `namespace`, `prefix`, `range`, `parent`, `rawStr()`, `attrs()`, `attr(localName, namespaceUri?)`, `text()`, `collectText()`, `children()`, `forEachChild(fn)`, `child(localName, namespaceUri?)`, `childrenNamed(localName, namespaceUri?)`, `descendants(...)`, `findFirst(...)`.
-- `XmlAttr`, `CharRange`, `TextPos`, `XmlErrorCode`, `XmlError` — typed attribute, source character range, error position (`XmlError.pos`), and error definitions.
+- `readXml(rawSource, fn)` / `readXmlBytes(bytes, fn)`: Streaming pull cursor entry points (strip leading UTF-8 BOM and verify full well-formedness on completion).
+- `XmlReader`: Pull cursor exposing `readRoot()`, `readChildren(fn)`, `readText()`, `collectText()`, and `skipElement()`.
+- `XmlStartTag`: Start-tag view exposing `name`, `namespace`, `prefix`, `isSelfClosing`, `attr(localName, namespaceUri?)`, and `attrs()`.
+- `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)`: Strict UTF-8 and XML 1.0 + Namespaces tree parser.
+- `XmlDocument`: Exposes `source`, `root`, `descendants(localName?, namespaceUri?)`, and `findFirst(localName, namespaceUri?)`.
+- `XmlNode`: Exposes `name`, `namespace`, `prefix`, `range`, `parent`, `rawStr()`, `attrs()`, `attr(localName, namespaceUri?)`, `text()`, `collectText()`, `children()`, `forEachChild(fn)`, `child(localName, namespaceUri?)`, `childrenNamed(localName, namespaceUri?)`, `descendants(...)`, and `findFirst(...)`.
+- `XmlAttr`, `CharRange`, `TextPos`, `XmlErrorCode`, `XmlError`: Typed attribute, source character range, error position (`XmlError.pos`), and error definitions.
 
 ## License
 

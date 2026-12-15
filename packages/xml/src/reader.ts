@@ -1,0 +1,434 @@
+import { SaxesParser } from 'saxes';
+import type { SaxesAttributeNS, SaxesTagNS } from 'saxes';
+
+import { decodeXmlBytes, normalizeXmlSource } from './decode.js';
+import type { XmlAttr } from './document.js';
+import { XmlError } from './errors.js';
+
+const XMLNS_URI = 'http://www.w3.org/2000/xmlns/';
+const DEFAULT_CHUNK_SIZE = 16384;
+
+const EVENT_OPEN = 0;
+const EVENT_TEXT = 1;
+const EVENT_CLOSE = 2;
+
+type StreamEvent = StartTagView | TextEvent | CloseEvent;
+
+/**
+ * 流式读取到的单个开始标签只读视图（仅在当次回调或下一次游标推进前有效）。
+ * @public
+ */
+export interface XmlStartTag {
+    /** 不含前缀的元素本地名。 */
+    readonly name: string;
+    /** 元素绑定的命名空间 URI，无命名空间时为 `undefined`。 */
+    readonly namespace: string | undefined;
+    /** 源码中的原始前缀（无前缀时为 `undefined`）。 */
+    readonly prefix: string | undefined;
+    /** 是否为自闭合标签（如 `<a/>`）。 */
+    readonly isSelfClosing: boolean;
+    /**
+     * 按本地名读取非 `xmlns` 属性值（零数组分配）：
+     * - 未传 `namespaceUri` 时匹配无命名空间属性；
+     * - 传入 `namespaceUri`（传 `''` 表示显式无命名空间）时精确匹配该命名空间 URI 与本地名。
+     */
+    attr(localName: string, namespaceUri?: string): string | undefined;
+    /** 按需构造并返回全部非 `xmlns` / `xmlns:*` 声明属性。 */
+    attrs(): readonly XmlAttr[];
+}
+
+/**
+ * 同步流式 XML 拉取游标，通过分块向 `saxes` 喂入源码实现零 `XmlNode` 树分配解析。
+ * @public
+ */
+export interface XmlReader {
+    /** 读取并定位到文档根元素（每个文档仅调用一次）。 */
+    readRoot(): XmlStartTag;
+    /** 遍历当前元素的直接子元素；回调未消费的子元素会自动跳过至其闭标签。 */
+    readChildren(fn: (tag: XmlStartTag) => void): void;
+    /** 读取当前元素的直系文本与 CDATA（跳过嵌套子元素），并消费至其闭标签。 */
+    readText(): string;
+    /** 按文档顺序读取当前元素的全部后代文本与 CDATA，并消费至其闭标签。 */
+    collectText(): string;
+    /** 跳过当前元素的全部内容与后代，消费至其闭标签。 */
+    skipElement(): void;
+}
+
+interface TextEvent {
+    readonly kind: typeof EVENT_TEXT;
+    readonly text: string;
+}
+
+interface CloseEvent {
+    readonly kind: typeof EVENT_CLOSE;
+}
+
+class StartTagView implements XmlStartTag {
+    readonly kind = EVENT_OPEN;
+    readonly name: string;
+    readonly namespace: string | undefined;
+    readonly prefix: string | undefined;
+    readonly isSelfClosing: boolean;
+    private readonly rawAttrs: Record<string, SaxesAttributeNS>;
+
+    constructor(
+        name: string,
+        namespace: string | undefined,
+        prefix: string | undefined,
+        isSelfClosing: boolean,
+        rawAttrs: Record<string, SaxesAttributeNS>,
+    ) {
+        this.name = name;
+        this.namespace = namespace;
+        this.prefix = prefix;
+        this.isSelfClosing = isSelfClosing;
+        this.rawAttrs = rawAttrs;
+    }
+
+    attr(localName: string, namespaceUri?: string): string | undefined {
+        const rawAttrs = this.rawAttrs;
+        if (namespaceUri === undefined || namespaceUri === '') {
+            if (!Object.hasOwn(rawAttrs, localName)) {
+                return undefined;
+            }
+            const rawAttr = rawAttrs[localName];
+            return rawAttr !== undefined && rawAttr.uri === '' ? rawAttr.value : undefined;
+        }
+        for (const key in rawAttrs) {
+            if (!Object.hasOwn(rawAttrs, key)) {
+                continue;
+            }
+            const rawAttr = rawAttrs[key];
+            if (
+                rawAttr !== undefined &&
+                rawAttr.uri !== XMLNS_URI &&
+                rawAttr.local === localName &&
+                rawAttr.uri === namespaceUri
+            ) {
+                return rawAttr.value;
+            }
+        }
+        return undefined;
+    }
+
+    attrs(): readonly XmlAttr[] {
+        const rawAttrs = this.rawAttrs;
+        const out: XmlAttr[] = [];
+        for (const key in rawAttrs) {
+            if (!Object.hasOwn(rawAttrs, key)) {
+                continue;
+            }
+            const rawAttr = rawAttrs[key];
+            if (rawAttr === undefined || rawAttr.uri === XMLNS_URI) {
+                continue;
+            }
+            out.push({
+                name: rawAttr.local,
+                namespace: rawAttr.uri !== '' ? rawAttr.uri : undefined,
+                prefix: rawAttr.prefix !== '' ? rawAttr.prefix : undefined,
+                value: rawAttr.value,
+            });
+        }
+        return out;
+    }
+}
+
+class ChunkedXmlReader implements XmlReader {
+    private readonly source: string;
+    private readonly chunkSize: number;
+    private readonly parser: SaxesParser<{ xmlns: true; position: true }>;
+    private readonly events: StreamEvent[] = [];
+    private head = 0;
+    private cursor = 0;
+    private closed = false;
+    private parseError: XmlError | undefined;
+    private sawRoot = false;
+    private rootRead = false;
+    private finished = false;
+    private depth = 0;
+    private minDepth = 0;
+
+    constructor(source: string, chunkSize: number) {
+        this.source = source;
+        this.chunkSize = chunkSize;
+        this.parser = new SaxesParser({
+            xmlns: true,
+            position: true,
+            defaultXMLVersion: '1.0',
+            forceXMLVersion: true,
+        });
+
+        this.parser.on('error', (err) => {
+            if (this.parseError === undefined) {
+                this.parseError = new XmlError('MALFORMED_XML', err.message, {
+                    line: Math.max(1, this.parser.line),
+                    col: Math.max(1, this.parser.column),
+                });
+            }
+        });
+
+        this.parser.on('xmldecl', (decl) => {
+            if (this.parseError === undefined && decl.version !== '1.0') {
+                this.parseError = new XmlError(
+                    'MALFORMED_XML',
+                    `Unsupported XML version ${JSON.stringify(decl.version)}; only XML 1.0 is supported`,
+                    {
+                        line: Math.max(1, this.parser.line),
+                        col: Math.max(1, this.parser.column),
+                    },
+                );
+            }
+        });
+
+        this.parser.on('opentag', (tag: SaxesTagNS) => {
+            if (this.parseError !== undefined) {
+                return;
+            }
+            this.sawRoot = true;
+            this.events.push(
+                new StartTagView(
+                    tag.local,
+                    tag.uri !== '' ? tag.uri : undefined,
+                    tag.prefix !== '' ? tag.prefix : undefined,
+                    tag.isSelfClosing,
+                    tag.attributes as Record<string, SaxesAttributeNS>,
+                ),
+            );
+        });
+
+        this.parser.on('text', (text) => {
+            if (this.parseError !== undefined || text.length === 0) {
+                return;
+            }
+            this.events.push({ kind: EVENT_TEXT, text });
+        });
+
+        this.parser.on('cdata', (text) => {
+            if (this.parseError !== undefined || text.length === 0) {
+                return;
+            }
+            this.events.push({ kind: EVENT_TEXT, text });
+        });
+
+        this.parser.on('closetag', () => {
+            if (this.parseError !== undefined) {
+                return;
+            }
+            this.events.push({ kind: EVENT_CLOSE });
+        });
+    }
+
+    readRoot(): XmlStartTag {
+        if (this.finished) {
+            throw new Error('XmlReader cannot be used after readXml() has completed');
+        }
+        if (this.rootRead) {
+            throw new Error('readRoot() can only be called once per XML document');
+        }
+        this.rootRead = true;
+
+        while (true) {
+            const ev = this.nextEvent();
+            if (ev === undefined) {
+                throw new XmlError('EMPTY_DOCUMENT', 'XML document has no root element');
+            }
+            if (ev.kind === EVENT_OPEN) {
+                this.depth = 1;
+                return ev;
+            }
+        }
+    }
+
+    readChildren(fn: (tag: XmlStartTag) => void): void {
+        this.assertActiveElement('readChildren');
+        const parentDepth = this.depth;
+        const childDepth = parentDepth + 1;
+        const targetDepth = parentDepth - 1;
+
+        while (true) {
+            const ev = this.nextEvent();
+            if (ev === undefined) {
+                throw new XmlError('MALFORMED_XML', 'Unexpected end of XML document');
+            }
+            if (ev.kind === EVENT_CLOSE) {
+                this.depth -= 1;
+                if (this.depth === targetDepth) {
+                    return;
+                }
+                continue;
+            }
+            if (ev.kind === EVENT_OPEN) {
+                this.depth += 1;
+                const prevMinDepth = this.minDepth;
+                this.minDepth = parentDepth;
+                try {
+                    fn(ev);
+                } finally {
+                    this.minDepth = prevMinDepth;
+                }
+                if (this.depth >= childDepth) {
+                    this.skipToDepth(parentDepth);
+                }
+            }
+        }
+    }
+
+    readText(): string {
+        this.assertActiveElement('readText');
+        const elementDepth = this.depth;
+        const targetDepth = elementDepth - 1;
+        let out = '';
+
+        while (true) {
+            const ev = this.nextEvent();
+            if (ev === undefined) {
+                throw new XmlError('MALFORMED_XML', 'Unexpected end of XML document');
+            }
+            if (ev.kind === EVENT_TEXT) {
+                if (this.depth === elementDepth) {
+                    out += ev.text;
+                }
+            } else if (ev.kind === EVENT_OPEN) {
+                this.depth += 1;
+            } else {
+                this.depth -= 1;
+                if (this.depth === targetDepth) {
+                    return out;
+                }
+            }
+        }
+    }
+
+    collectText(): string {
+        this.assertActiveElement('collectText');
+        const targetDepth = this.depth - 1;
+        let out = '';
+
+        while (true) {
+            const ev = this.nextEvent();
+            if (ev === undefined) {
+                throw new XmlError('MALFORMED_XML', 'Unexpected end of XML document');
+            }
+            if (ev.kind === EVENT_TEXT) {
+                out += ev.text;
+            } else if (ev.kind === EVENT_OPEN) {
+                this.depth += 1;
+            } else {
+                this.depth -= 1;
+                if (this.depth === targetDepth) {
+                    return out;
+                }
+            }
+        }
+    }
+
+    skipElement(): void {
+        this.assertActiveElement('skipElement');
+        this.skipToDepth(this.depth - 1);
+    }
+
+    drainAndVerify(): void {
+        while (this.nextEvent() !== undefined) {
+            // 排空剩余分块并触发 saxes.close()，保证尾部语法错误被严格检查
+        }
+        if (!this.sawRoot) {
+            throw new XmlError('EMPTY_DOCUMENT', 'XML document has no root element');
+        }
+    }
+
+    markFinished(): void {
+        this.finished = true;
+    }
+
+    private assertActiveElement(methodName: string): void {
+        if (this.finished) {
+            throw new Error('XmlReader cannot be used after readXml() has completed');
+        }
+        if (this.depth <= this.minDepth) {
+            throw new Error(`${methodName}() requires an active unconsumed open element`);
+        }
+    }
+
+    private skipToDepth(targetDepth: number): void {
+        while (this.depth > targetDepth) {
+            const ev = this.nextEvent();
+            if (ev === undefined) {
+                throw new XmlError('MALFORMED_XML', 'Unexpected end of XML document');
+            }
+            if (ev.kind === EVENT_OPEN) {
+                this.depth += 1;
+            } else if (ev.kind === EVENT_CLOSE) {
+                this.depth -= 1;
+            }
+        }
+    }
+
+    private nextEvent(): StreamEvent | undefined {
+        while (this.head >= this.events.length) {
+            this.events.length = 0;
+            this.head = 0;
+
+            if (this.parseError !== undefined) {
+                throw this.parseError;
+            }
+            if (this.closed) {
+                return undefined;
+            }
+
+            if (this.cursor < this.source.length) {
+                let end = Math.min(this.cursor + this.chunkSize, this.source.length);
+                // 避免在 UTF-16 代理对中间切断
+                if (end < this.source.length) {
+                    const lastCode = this.source.charCodeAt(end - 1);
+                    if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+                        end += 1;
+                    }
+                }
+                const chunk = this.source.slice(this.cursor, end);
+                this.cursor = end;
+                this.parser.write(chunk);
+            } else {
+                this.closed = true;
+                this.parser.close();
+            }
+        }
+        return this.events[this.head++];
+    }
+}
+
+/**
+ * 内部辅助：允许单元测试指定小分块大小以覆盖跨块边界解析行为。
+ * @internal
+ */
+export function readXmlWithChunkSize<T>(
+    rawSource: string,
+    fn: (reader: XmlReader) => T,
+    chunkSize: number,
+): T {
+    const source = normalizeXmlSource(rawSource);
+    const reader = new ChunkedXmlReader(source, chunkSize);
+    let result: T;
+    try {
+        result = fn(reader);
+        reader.drainAndVerify();
+    } finally {
+        reader.markFinished();
+    }
+    return result;
+}
+
+/**
+ * 同步流式读取 XML 字符串（自动剥离前导 UTF-8 BOM）。
+ * @public
+ */
+export function readXml<T>(rawSource: string, fn: (reader: XmlReader) => T): T {
+    return readXmlWithChunkSize(rawSource, fn, DEFAULT_CHUNK_SIZE);
+}
+
+/**
+ * 按严格 UTF-8 解码字节流并同步流式读取。
+ * @public
+ */
+export function readXmlBytes<T>(bytes: Uint8Array, fn: (reader: XmlReader) => T): T {
+    return readXml(decodeXmlBytes(bytes), fn);
+}

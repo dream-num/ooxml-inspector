@@ -2,9 +2,11 @@
 
 [English](./README.md) | 中文
 
-基于 `saxes` 的纯 TypeScript 只读 W3C XML 1.0 与命名空间文档树读取库。
+基于 `saxes` 的纯 TypeScript 只读 W3C XML 1.0 与命名空间流式游标及文档树读取库。
 
-`@ooxml-inspector/xml` 将 XML 字符串或 UTF-8 字节流解析为只读的 `XmlDocument` / `XmlNode` 树，提供严格的良构性检查、命名空间 URI 解析与精确原始源码切片（`rawStr()`）。
+`@ooxml-inspector/xml` 在统一的严格 UTF-8 与 XML 1.0 + 命名空间校验之上提供两套互补的只读 API：
+- **同步流式拉取游标（`readXml` / `readXmlBytes`）**：按分块驱动 `saxes`，不构造中间 `XmlNode` 树，适合按子模块递归下降解析。
+- **按需文档树（`XmlDocument` / `XmlNode`）**：将单个 XML 文档解析为只读元素树，提供命名空间 URI 解析与精确源码切片（`rawStr()`）。
 
 ## 运行环境与依赖
 
@@ -18,6 +20,31 @@ pnpm add @ooxml-inspector/xml
 ```
 
 ## 快速开始
+
+### 同步流式拉取游标（`readXml` / `readXmlBytes`）
+
+```ts
+import { readXml } from '@ooxml-inspector/xml';
+
+const NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const xml = `<Relationships xmlns="${NS}"><Relationship Id="rId1" Target="xl/workbook.xml"/></Relationships>`;
+
+const ids = readXml(xml, (r) => {
+    const root = r.readRoot();
+    if (root.name !== 'Relationships' || root.namespace !== NS) {
+        throw new Error('Unexpected root');
+    }
+    const out: string[] = [];
+    r.readChildren((tag) => {
+        if (tag.name === 'Relationship' && tag.namespace === NS) {
+            out.push(tag.attr('Id') ?? '');
+        }
+    });
+    return out;
+});
+```
+
+### 按需文档树（`XmlDocument`）
 
 ```ts
 import { XmlDocument } from '@ooxml-inspector/xml';
@@ -36,7 +63,10 @@ console.log(rel?.range);           // { start: ..., end: ... }
 
 ## 公开 API
 
-- `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)`：按严格 UTF-8 与 XML 1.0 + 命名空间解析（自动剥离前导 UTF-8 BOM）。
+- `readXml(rawSource, fn)` / `readXmlBytes(bytes, fn)`：同步流式拉取游标入口（自动剥离前导 UTF-8 BOM，回调结束时校验全文档良构性）。
+- `XmlReader`：拉取游标接口，提供 `readRoot()`、`readChildren(fn)`、`readText()`、`collectText()` 与 `skipElement()`。
+- `XmlStartTag`：开始标签视图，提供 `name`、`namespace`、`prefix`、`isSelfClosing`、`attr(localName, namespaceUri?)` 与 `attrs()`。
+- `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)`：按严格 UTF-8 与 XML 1.0 + 命名空间解析文档树。
 - `XmlDocument`：提供 `source`、`root`、`descendants(localName?, namespaceUri?)`、`findFirst(localName, namespaceUri?)`。
 - `XmlNode`：提供 `name`、`namespace`、`prefix`、`range`、`parent`、`rawStr()`、`attrs()`、`attr(localName, namespaceUri?)`、`text()`、`collectText()`、`children()`、`forEachChild(fn)`、`child(localName, namespaceUri?)`、`childrenNamed(localName, namespaceUri?)`、`descendants(...)`、`findFirst(...)`。
 - `XmlAttr`、`CharRange`、`TextPos`、`XmlErrorCode`、`XmlError`：属性、源码字符区间、错误行列位置（`XmlError.pos`）与错误类型定义。
