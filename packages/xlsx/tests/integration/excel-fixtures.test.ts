@@ -341,4 +341,48 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             bgColor: undefined,
         });
     });
+
+    it('reads styles-borders-excel.xlsx (<borders> empty sides, mixed edge styles/colors, and diagonals)', () => {
+        const wb = openWorkbook(loadFixture('styles-borders-excel.xlsx'));
+        const styles = wb.stylesPart();
+
+        expect(styles?.borders).toHaveLength(14);
+        // 默认边框显式写出 5 个空侧边元素，start/end/vertical/horizontal 未写出
+        expect(styles?.borders[0]).toEqual({
+            diagonalUp: undefined,
+            diagonalDown: undefined,
+            outline: undefined,
+            left: { style: undefined, color: undefined },
+            right: { style: undefined, color: undefined },
+            start: undefined,
+            end: undefined,
+            top: { style: undefined, color: undefined },
+            bottom: { style: undefined, color: undefined },
+            diagonal: { style: undefined, color: undefined },
+            vertical: undefined,
+            horizontal: undefined,
+        });
+        expect(styles?.borders[10]).toMatchObject({
+            left: { style: 'mediumDashed', color: { indexed: 64 } },
+            right: { style: 'thick', color: { rgb: 'FFFF0000' } },
+            top: { style: 'thin', color: { indexed: 64 } },
+            bottom: { style: 'double', color: { indexed: 64 } },
+            diagonal: { style: undefined, color: undefined },
+        });
+        expect(styles?.borders[11]).toMatchObject({
+            diagonalUp: true,
+            diagonalDown: undefined,
+            diagonal: { style: 'thin', color: { rgb: 'FF0000FF' } },
+        });
+        expect(styles?.borders[12]).toMatchObject({
+            diagonalUp: undefined,
+            diagonalDown: true,
+            diagonal: { style: 'dotted', color: { rgb: 'FF008000' } },
+        });
+        expect(styles?.borders[13]).toMatchObject({
+            diagonalUp: true,
+            diagonalDown: true,
+            diagonal: { style: 'thin', color: { indexed: 64 } },
+        });
+    });
 });

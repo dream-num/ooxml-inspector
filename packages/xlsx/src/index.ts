@@ -9,6 +9,9 @@ export { Workbook, openWorkbook } from './facade/workbook.js';
 export type { OpenWorkbookOptions } from './facade/workbook.js';
 export type { SharedStringsPart } from './parts/shared-strings/index.js';
 export type {
+    Border,
+    BorderPr,
+    BorderStyle,
     Fill,
     Font,
     FontScheme,

@@ -7,6 +7,8 @@ import { createLazyRawXml } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readBorders } from './borders.js';
+import type { Border } from './borders.js';
 import { readStyleColors } from './colors.js';
 import type { StyleColors } from './colors.js';
 import { readFills } from './fills.js';
@@ -16,6 +18,7 @@ import type { Font } from './fonts.js';
 import { readNumFmts } from './num-fmts.js';
 import type { NumFmt } from './num-fmts.js';
 
+export type { Border, BorderPr, BorderStyle } from './borders.js';
 export type { StyleColor } from './color.js';
 export type { RgbColor, StyleColors } from './colors.js';
 export type {
@@ -37,6 +40,7 @@ export interface StylesPart extends XmlPartModel {
     readonly numFmts: readonly NumFmt[];
     readonly fonts: readonly Font[];
     readonly fills: readonly Fill[];
+    readonly borders: readonly Border[];
     readonly colors: StyleColors | undefined;
 }
 
@@ -50,6 +54,7 @@ export function parseStylesPart(part: Part): StylesPart {
     let numFmts: readonly NumFmt[] | undefined;
     let fonts: readonly Font[] | undefined;
     let fills: readonly Fill[] | undefined;
+    let borders: readonly Border[] | undefined;
     let colors: StyleColors | undefined;
 
     readXmlBytes(bytes, (r) => {
@@ -100,6 +105,17 @@ export function parseStylesPart(part: Part): StylesPart {
                     validateOptionalCount(child, partPath);
                     fills = readFills(r, partPath);
                     break;
+                case 'borders':
+                    if (borders !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Duplicate <borders> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    validateOptionalCount(child, partPath);
+                    borders = readBorders(r, partPath);
+                    break;
                 case 'colors':
                     if (colors !== undefined) {
                         throw new XlsxError(
@@ -121,6 +137,7 @@ export function parseStylesPart(part: Part): StylesPart {
         numFmts: numFmts ?? [],
         fonts: fonts ?? [],
         fills: fills ?? [],
+        borders: borders ?? [],
         colors,
     };
 }

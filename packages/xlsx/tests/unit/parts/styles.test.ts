@@ -39,6 +39,7 @@ describe('parts/styles (parseStylesPart)', () => {
         expect(minimal.numFmts).toEqual([]);
         expect(minimal.fonts).toEqual([]);
         expect(minimal.fills).toEqual([]);
+        expect(minimal.borders).toEqual([]);
         expect(minimal.colors).toBeUndefined();
 
         const raw = minimal.rawXml();
@@ -324,6 +325,137 @@ describe('parts/styles (parseStylesPart)', () => {
         ]);
     });
 
+    it('faithfully parses <borders> distinguishing empty side tags from omitted sides and supporting Strict start/end', () => {
+        const parsed = parseStylesPart(
+            makeStylesPart(
+                `<styleSheet xmlns="${SPREADSHEET_NS}">
+                    <borders count="3">
+                        <border/>
+                        <border diagonalUp="1" diagonalDown="0" outline="0">
+                            <left/>
+                            <right style="thick"><color rgb="FFFF0000"/></right>
+                            <top style="thin"><color indexed="64"/></top>
+                            <bottom style="double"/>
+                            <diagonal style="dotted"><color theme="4" tint="0.5"/></diagonal>
+                            <vertical style="hair"/>
+                            <horizontal style="slantDashDot"/>
+                        </border>
+                        <border>
+                            <start style="mediumDashed"><color auto="1"/></start>
+                            <end style="dashDotDot"/>
+                        </border>
+                    </borders>
+                </styleSheet>`,
+            ),
+        );
+
+        expect(parsed.borders).toEqual([
+            {
+                diagonalUp: undefined,
+                diagonalDown: undefined,
+                outline: undefined,
+                left: undefined,
+                right: undefined,
+                start: undefined,
+                end: undefined,
+                top: undefined,
+                bottom: undefined,
+                diagonal: undefined,
+                vertical: undefined,
+                horizontal: undefined,
+            },
+            {
+                diagonalUp: true,
+                diagonalDown: false,
+                outline: false,
+                left: { style: undefined, color: undefined },
+                right: {
+                    style: 'thick',
+                    color: {
+                        auto: undefined,
+                        indexed: undefined,
+                        rgb: 'FFFF0000',
+                        theme: undefined,
+                        tint: undefined,
+                    },
+                },
+                start: undefined,
+                end: undefined,
+                top: {
+                    style: 'thin',
+                    color: {
+                        auto: undefined,
+                        indexed: 64,
+                        rgb: undefined,
+                        theme: undefined,
+                        tint: undefined,
+                    },
+                },
+                bottom: { style: 'double', color: undefined },
+                diagonal: {
+                    style: 'dotted',
+                    color: {
+                        auto: undefined,
+                        indexed: undefined,
+                        rgb: undefined,
+                        theme: 4,
+                        tint: 0.5,
+                    },
+                },
+                vertical: { style: 'hair', color: undefined },
+                horizontal: { style: 'slantDashDot', color: undefined },
+            },
+            {
+                diagonalUp: undefined,
+                diagonalDown: undefined,
+                outline: undefined,
+                left: undefined,
+                right: undefined,
+                start: {
+                    style: 'mediumDashed',
+                    color: {
+                        auto: true,
+                        indexed: undefined,
+                        rgb: undefined,
+                        theme: undefined,
+                        tint: undefined,
+                    },
+                },
+                end: { style: 'dashDotDot', color: undefined },
+                top: undefined,
+                bottom: undefined,
+                diagonal: undefined,
+                vertical: undefined,
+                horizontal: undefined,
+            },
+        ]);
+
+        const strictParsed = parseStylesPart(
+            makeStylesPart(
+                `<styleSheet xmlns="${SPREADSHEET_STRICT_NS}">
+                    <borders count="1">
+                        <border>
+                            <start style="thin"><color rgb="FF112233"/></start>
+                            <end style="medium"/>
+                        </border>
+                    </borders>
+                </styleSheet>`,
+            ),
+        );
+        expect(strictParsed.borders).toHaveLength(1);
+        expect(strictParsed.borders[0]?.start).toEqual({
+            style: 'thin',
+            color: {
+                auto: undefined,
+                indexed: undefined,
+                rgb: 'FF112233',
+                theme: undefined,
+                tint: undefined,
+            },
+        });
+        expect(strictParsed.borders[0]?.end).toEqual({ style: 'medium', color: undefined });
+    });
+
     it('rejects invalid root, duplicates, missing required attributes, and out-of-range values', () => {
         const badCases = [
             `<notStyleSheet xmlns="${SPREADSHEET_NS}"/>`,
@@ -335,6 +467,12 @@ describe('parts/styles (parseStylesPart)', () => {
             `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts count="-1"/></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><fills/><fills/></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><fills count="bad"/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><borders/><borders/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><borders count="-1"/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><borders><border diagonalUp="yes"/></borders></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><borders><border><left/><left/></border></borders></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><borders><border><top style="bogus"/></border></borders></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><borders><border><top style="thin"><color rgb="FF000000"/><color rgb="FFFFFFFF"/></top></border></borders></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><patternFill/><gradientFill/></fill></fills></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><patternFill/><patternFill/></fill></fills></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><patternFill patternType="bogus"/></fill></fills></styleSheet>`,
