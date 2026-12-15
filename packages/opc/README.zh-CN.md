@@ -45,13 +45,14 @@ if (mainDoc) {
 - `Package`：
   - `entries()` / `entry(path)`：访问全部原始 ZIP 条目（含 `[Content_Types].xml` 与 `*.rels`）。
   - `parts()` / `part(path)`：访问业务 `Part`，支持 ASCII 大小写不敏感查找（前导 `/` 可选）。
-  - `contentTypes()`：返回解析后的 `ContentTypes`（`defaults`、`overrides`、`resolve(partPath)`、`rawXml`）。
-  - `relationships()` / `relationship(id)` / `resolveRel(id)` / `relatedParts(type?)`：访问 `/_rels/.rels` 包级根关系。
+  - `contentTypes()`：忠实 `ContentTypes` 模型（`path`、原始 `defaults`、`overrides`、`resolve(partPath)` 与按需懒解析缓存的 `rawXml()`）。
+  - `relationshipsParts()` / `relationshipsPart(relsPath?)`：访问归档内全部 `.rels` 的忠实 `Relationships` 模型（含孤儿 `.rels`，各自提供按需 `rawXml()`）。
+  - `relationships()` / `relationship(id)` / `resolveRelTarget(id)` / `resolveRel(id)` / `relatedParts(type?)`：访问 `/_rels/.rels` 包级根关系与目标解析。
 - `Part`：
   - `path`、`rawEntryName`、`contentType`
   - `bytes()` / `text()`（严格 UTF-8 解码，自动剥离前导 BOM 并缓存）
-  - `relationships()` / `relationship(id)` / `resolveRel(id)` / `relatedParts(type?)`
-- `Relationship`、`RelationshipTargetMode`、`ContentTypes`、`ZipEntry`、`OpenPackageOptions`：只读数据与选项类型。
+  - `relationshipsPart()` / `relationships()` / `relationship(id)` / `resolveRelTarget(id)` / `resolveRel(id)` / `relatedParts(type?)`
+- `ContentTypeDefault`、`ContentTypeOverride`、`ContentTypes`、`Relationship`、`Relationships`、`RelationshipTargetMode`、`ZipEntry`、`OpenPackageOptions`：只读数据与选项类型。
 - `OpcError`、`OpcErrorCode`、`OpcErrorOptions`：面对非 ZIP、路径穿越、重复条目、缺失或非法 `[Content_Types].xml`、非法 `.rels`、重复关系 ID 或非法 UTF-8 时抛出的类型化错误。
 
 ## 许可

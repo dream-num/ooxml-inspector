@@ -168,6 +168,26 @@ export function relsPathForPart(normalizedPartPath: string): string {
 }
 
 /**
+ * 根据 `.rels` 规范化路径反推其所属源端路径，用于校验与解析内部关系相对目标：
+ * - `'/_rels/.rels'` -> `null`（包级根关系，基准目录为 `/`）
+ * - `'/_rels/foo.xml.rels'` -> `'/foo.xml'`
+ * - `'/xl/_rels/workbook.xml.rels'` -> `'/xl/workbook.xml'`
+ */
+export function sourcePartPathForRelsPath(normalizedRelsPath: string): string | null {
+    if (toAsciiLower(normalizedRelsPath) === PACKAGE_RELS_PATH) {
+        return null;
+    }
+    const lastSlash = normalizedRelsPath.lastIndexOf('/');
+    const fileName = normalizedRelsPath.slice(lastSlash + 1);
+    // 去掉末尾 '.rels'（5 字符）
+    const sourceFileName = fileName.slice(0, -5);
+    const relsDir = normalizedRelsPath.slice(0, lastSlash);
+    const parentSlash = relsDir.lastIndexOf('/');
+    const baseDir = relsDir.slice(0, parentSlash);
+    return baseDir === '' ? `/${sourceFileName}` : `${baseDir}/${sourceFileName}`;
+}
+
+/**
  * 解析内部 `.rels` 的 `Target` 为规范化 OPC 路径。
  * - `sourcePartPath` 为 `null` 表示包级根关系（`/_rels/.rels`），基准目录为 `/`；
  * - 否则以 `sourcePartPath` 所在目录为基准解析相对路径；

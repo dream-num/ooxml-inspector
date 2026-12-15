@@ -153,10 +153,11 @@ export class Workbook {
 
                 const sheetPart = wbPart.resolveRel(rId);
                 if (sheetPart === undefined) {
+                    const targetPath = wbPart.resolveRelTarget(rId);
                     throw new XlsxError(
                         'MISSING_SHEET_PART',
-                        `Target part for sheet ${JSON.stringify(name)} (${rel.resolvedTarget ?? rel.target}) is missing`,
-                        { path: rel.resolvedTarget ?? wbPart.path },
+                        `Target part for sheet ${JSON.stringify(name)} (${targetPath ?? rel.target}) is missing`,
+                        { path: targetPath ?? wbPart.path },
                     );
                 }
 

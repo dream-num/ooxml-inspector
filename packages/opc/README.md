@@ -45,13 +45,14 @@ if (mainDoc) {
 - `Package`:
   - `entries()` / `entry(path)`: Access raw ZIP entries (including `[Content_Types].xml` and `*.rels`).
   - `parts()` / `part(path)`: Access business parts with ASCII case-insensitive lookup (leading `/` optional).
-  - `contentTypes()`: Parsed `ContentTypes` (`defaults`, `overrides`, `resolve(partPath)`, `rawXml`).
-  - `relationships()` / `relationship(id)` / `resolveRel(id)` / `relatedParts(type?)`: Package root relationships from `/_rels/.rels`.
+  - `contentTypes()`: Faithful `ContentTypes` (`path`, raw `defaults`, raw `overrides`, `resolve(partPath)`, lazy cached `rawXml()`).
+  - `relationshipsParts()` / `relationshipsPart(relsPath?)`: Faithful `Relationships` parts across the archive (including orphan `.rels`, each with lazy cached `rawXml()`).
+  - `relationships()` / `relationship(id)` / `resolveRelTarget(id)` / `resolveRel(id)` / `relatedParts(type?)`: Package root relationships from `/_rels/.rels`.
 - `Part`:
   - `path`, `rawEntryName`, `contentType`
   - `bytes()` / `text()` (strict UTF-8 with BOM stripping and caching)
-  - `relationships()` / `relationship(id)` / `resolveRel(id)` / `relatedParts(type?)`
-- `Relationship`, `RelationshipTargetMode`, `ContentTypes`, `ZipEntry`, `OpenPackageOptions`: Read-only data and option types.
+  - `relationshipsPart()` / `relationships()` / `relationship(id)` / `resolveRelTarget(id)` / `resolveRel(id)` / `relatedParts(type?)`
+- `ContentTypeDefault`, `ContentTypeOverride`, `ContentTypes`, `Relationship`, `Relationships`, `RelationshipTargetMode`, `ZipEntry`, `OpenPackageOptions`: Read-only data and option types.
 - `OpcError`, `OpcErrorCode`, `OpcErrorOptions`: Typed errors thrown on invalid ZIP archives, path traversal, duplicate entries, missing/invalid `[Content_Types].xml`, invalid `.rels`, duplicate relationship IDs, or invalid UTF-8 text.
 
 ## License

@@ -81,11 +81,24 @@ describe('Package & Part', () => {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml',
         );
 
-        // 外链关系可读元信息，resolveRel 返回 undefined
+        // 外链关系可读元信息，resolveRelTarget / resolveRel 返回 undefined
         const extRel = sheet1?.relationship('rId2');
         expect(extRel?.targetMode).toBe('External');
         expect(extRel?.target).toBe('https://example.com');
+        expect(sheet1?.resolveRelTarget('rId2')).toBeUndefined();
         expect(sheet1?.resolveRel('rId2')).toBeUndefined();
+
+        // Part 与 Package 的 Relationships Part 均支持按需 rawXml()
+        expect(pkg.relationshipsPart()?.path).toBe('/_rels/.rels');
+        expect(pkg.relationshipsPart()?.rawXml().root.name).toBe('Relationships');
+        expect(pkg.relationshipsParts().map((r) => r.path)).toEqual([
+            '/_rels/.rels',
+            '/xl/_rels/workbook.xml.rels',
+            '/xl/worksheets/_rels/sheet1.xml.rels',
+            '/xl/drawings/_rels/drawing1.xml.rels',
+        ]);
+        expect(sheet1?.relationshipsPart()?.path).toBe('/xl/worksheets/_rels/sheet1.xml.rels');
+        expect(sheet1?.relationshipsPart()?.rawXml().root.name).toBe('Relationships');
 
         const drawing1 = sheet1?.resolveRel('rId1');
         expect(drawing1?.contentType).toBe('application/xml');
@@ -108,9 +121,60 @@ describe('Package & Part', () => {
 
         const pkg = openPackage(archive);
         const rel = pkg.relationship('rId1');
-        expect(rel?.resolvedTarget).toBe('/xl/missing.xml');
+        expect(rel).toEqual({
+            id: 'rId1',
+            type: OFFICE_DOC_REL,
+            target: 'xl/missing.xml',
+            targetMode: undefined,
+        });
+        expect(pkg.resolveRelTarget('rId1')).toBe('/xl/missing.xml');
         expect(pkg.resolveRel('rId1')).toBeUndefined();
         expect(pkg.relatedParts()).toEqual([]);
+    });
+
+    it('validates and exposes orphan .rels files and rejects escaping internal targets', () => {
+        const orphanValid = zipSync({
+            '[Content_Types].xml': strToU8(
+                `<Types xmlns="${CT_NS}"><Default Extension="xml" ContentType="application/xml"/></Types>`,
+            ),
+            'xl/_rels/orphan.xml.rels': strToU8(`<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${WORKSHEET_REL}" Target="worksheets/sheet1.xml"/>
+            </Relationships>`),
+        });
+        const pkg = openPackage(orphanValid);
+        expect(pkg.relationshipsPart('/xl/_rels/orphan.xml.rels')?.relationships).toHaveLength(1);
+        expect(pkg.relationshipsParts().map((r) => r.path)).toEqual(['/xl/_rels/orphan.xml.rels']);
+
+        const orphanMalformed = zipSync({
+            '[Content_Types].xml': strToU8(
+                `<Types xmlns="${CT_NS}"><Default Extension="xml" ContentType="application/xml"/></Types>`,
+            ),
+            'xl/_rels/orphan.xml.rels': strToU8('<Relationships><broken>'),
+        });
+        try {
+            openPackage(orphanMalformed);
+            expect.unreachable();
+        } catch (err) {
+            expect(err).toBeInstanceOf(OpcError);
+            expect((err as OpcError).code).toBe('INVALID_RELS');
+        }
+
+        const escapingTarget = zipSync({
+            '[Content_Types].xml': strToU8(
+                `<Types xmlns="${CT_NS}"><Default Extension="xml" ContentType="application/xml"/></Types>`,
+            ),
+            'xl/workbook.xml': strToU8('<workbook/>'),
+            'xl/_rels/workbook.xml.rels': strToU8(`<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${WORKSHEET_REL}" Target="../../escape.xml"/>
+            </Relationships>`),
+        });
+        try {
+            openPackage(escapingTarget);
+            expect.unreachable();
+        } catch (err) {
+            expect(err).toBeInstanceOf(OpcError);
+            expect((err as OpcError).code).toBe('INVALID_RELS');
+        }
     });
 
     it('opens a minimal package with no .rels files at all', () => {

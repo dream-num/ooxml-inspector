@@ -8,12 +8,16 @@ import {
     isRelsPath,
     normalizeOpcPath,
     relsPathForPart,
+    resolveRelationshipTarget,
+    sourcePartPathForRelsPath,
     toLookupKey,
 } from './path.js';
 import { parseRelationships } from './relationships.js';
-import type { Relationship } from './relationships.js';
+import type { Relationship, Relationships } from './relationships.js';
 import { readZipEntries } from './zip.js';
 import type { ZipEntry } from './zip.js';
+
+const EMPTY_RELATIONSHIPS: readonly Relationship[] = [];
 
 /**
  * 打开 OPC 包的可选配置。
@@ -31,8 +35,7 @@ export interface OpenPackageOptions {
 export class Part {
     private readonly pkg: Package;
     private readonly entry: ZipEntry;
-    private readonly _relationships: readonly Relationship[];
-    private readonly relationshipsById: ReadonlyMap<string, Relationship>;
+    private readonly _relationshipsPart: Relationships | undefined;
     private cachedText: string | undefined;
 
     /** 规范化 OPC 路径（始终带前导 `/`），如 `"/xl/worksheets/sheet1.xml"`。 */
@@ -47,20 +50,14 @@ export class Part {
         pkg: Package,
         entry: ZipEntry,
         contentType: string | undefined,
-        relationships: readonly Relationship[],
+        relationshipsPart: Relationships | undefined,
     ) {
         this.pkg = pkg;
         this.entry = entry;
         this.path = entry.normalizedPath;
         this.rawEntryName = entry.rawName;
         this.contentType = contentType;
-        this._relationships = relationships;
-
-        const byId = new Map<string, Relationship>();
-        for (const rel of relationships) {
-            byId.set(rel.id, rel);
-        }
-        this.relationshipsById = byId;
+        this._relationshipsPart = relationshipsPart;
     }
 
     /** 返回该 Part 的原始字节。 */
@@ -86,32 +83,39 @@ export class Part {
         }
     }
 
-    /** 返回该 Part 的全部出向关系（来自 `<dir>/_rels/<name>.rels`）。 */
+    /** 返回该 Part 对应的 `.rels` 模型（无 `.rels` 文件时为 `undefined`）。 */
+    relationshipsPart(): Relationships | undefined {
+        return this._relationshipsPart;
+    }
+
+    /** 返回该 Part 的全部出向关系（无 `.rels` 时为空数组）。 */
     relationships(): readonly Relationship[] {
-        return this._relationships;
+        return this._relationshipsPart?.relationships ?? EMPTY_RELATIONSHIPS;
     }
 
     /** 按关系 ID 查找单条出向关系。 */
     relationship(id: string): Relationship | undefined {
-        return this.relationshipsById.get(id);
+        return this._relationshipsPart?.relationship(id);
+    }
+
+    /** 解析关系 `id` 指向的内部目标规范化 OPC 路径（外链或关系不存在时返回 `undefined`）。 */
+    resolveRelTarget(id: string): string | undefined {
+        const rel = this._relationshipsPart?.relationship(id);
+        if (rel === undefined || rel.targetMode === 'External') {
+            return undefined;
+        }
+        return resolveRelationshipTarget(this.path, rel.target);
     }
 
     /** 按关系 ID 解析内部目标 Part；若为外链或目标不存在则返回 `undefined`。 */
     resolveRel(id: string): Part | undefined {
-        const rel = this.relationshipsById.get(id);
-        if (
-            rel === undefined ||
-            rel.targetMode !== 'Internal' ||
-            rel.resolvedTarget === undefined
-        ) {
-            return undefined;
-        }
-        return this.pkg.part(rel.resolvedTarget);
+        const targetPath = this.resolveRelTarget(id);
+        return targetPath !== undefined ? this.pkg.part(targetPath) : undefined;
     }
 
     /** 按完整关系类型 URI 筛选内部关联 Part；省略 `type` 时返回全部可解析的内部关联 Part。 */
     relatedParts(type?: string): Part[] {
-        return collectRelatedParts(this.pkg, this._relationships, type);
+        return collectRelatedParts(this.pkg, this.path, this.relationships(), type);
     }
 }
 
@@ -125,25 +129,23 @@ export class Package {
     private readonly _parts: readonly Part[];
     private readonly partsByKey: ReadonlyMap<string, Part>;
     private readonly _contentTypes: ContentTypes;
-    private readonly _relationships: readonly Relationship[];
-    private readonly relationshipsById: ReadonlyMap<string, Relationship>;
+    private readonly _relationshipsParts: readonly Relationships[];
+    private readonly relsPartsByKey: ReadonlyMap<string, Relationships>;
+    private readonly _rootRelationshipsPart: Relationships | undefined;
 
     private constructor(
         entries: readonly ZipEntry[],
         entriesByKey: ReadonlyMap<string, ZipEntry>,
         contentTypes: ContentTypes,
-        rootRelationships: readonly Relationship[],
+        relationshipsParts: readonly Relationships[],
+        relsPartsByKey: ReadonlyMap<string, Relationships>,
     ) {
         this._entries = entries;
         this.entriesByKey = entriesByKey;
         this._contentTypes = contentTypes;
-        this._relationships = rootRelationships;
-
-        const rootById = new Map<string, Relationship>();
-        for (const rel of rootRelationships) {
-            rootById.set(rel.id, rel);
-        }
-        this.relationshipsById = rootById;
+        this._relationshipsParts = relationshipsParts;
+        this.relsPartsByKey = relsPartsByKey;
+        this._rootRelationshipsPart = relsPartsByKey.get(toLookupKey(PACKAGE_RELS_PATH));
 
         const parts: Part[] = [];
         const partsByKey = new Map<string, Part>();
@@ -154,16 +156,7 @@ export class Package {
             }
 
             const relsPath = relsPathForPart(entry.normalizedPath);
-            const relsEntry = entriesByKey.get(toLookupKey(relsPath));
-            const partRels =
-                relsEntry !== undefined
-                    ? parseRelationships(
-                          relsEntry.bytes(),
-                          entry.normalizedPath,
-                          relsEntry.normalizedPath,
-                      )
-                    : [];
-
+            const partRels = relsPartsByKey.get(toLookupKey(relsPath));
             const contentType = contentTypes.resolve(entry.normalizedPath);
             const part = new Part(this, entry, contentType, partRels);
             parts.push(part);
@@ -201,13 +194,24 @@ export class Package {
             contentTypesEntry.normalizedPath,
         );
 
-        const rootRelsEntry = entriesByKey.get(toLookupKey(PACKAGE_RELS_PATH));
-        const rootRelationships =
-            rootRelsEntry !== undefined
-                ? parseRelationships(rootRelsEntry.bytes(), null, rootRelsEntry.normalizedPath)
-                : [];
+        // 解析并校验归档内全部 *.rels（含包根、各业务 Part 与孤儿 .rels）
+        const relationshipsParts: Relationships[] = [];
+        const relsPartsByKey = new Map<string, Relationships>();
 
-        return new Package(entries, entriesByKey, contentTypes, rootRelationships);
+        for (const entry of entries) {
+            if (!isRelsPath(entry.normalizedPath)) {
+                continue;
+            }
+            const rels = parseRelationships(entry.bytes(), entry.normalizedPath);
+            validateInternalRelationshipTargets(
+                rels,
+                sourcePartPathForRelsPath(entry.normalizedPath),
+            );
+            relationshipsParts.push(rels);
+            relsPartsByKey.set(toLookupKey(entry.normalizedPath), rels);
+        }
+
+        return new Package(entries, entriesByKey, contentTypes, relationshipsParts, relsPartsByKey);
     }
 
     /** 返回 ZIP 中的全部原始条目（包含 `[Content_Types].xml` 与 `*.rels`）。 */
@@ -239,32 +243,50 @@ export class Package {
         return this._contentTypes;
     }
 
-    /** 返回包级根关系列表（来自 `/_rels/.rels`）。 */
+    /** 返回归档内全部 `.rels` 文件的忠实模型（按归档顺序，含孤儿 `.rels`）。 */
+    relationshipsParts(): readonly Relationships[] {
+        return this._relationshipsParts;
+    }
+
+    /** 按路径查找指定 `.rels` 模型（省略参数时返回包级根关系 `/_rels/.rels`）。 */
+    relationshipsPart(relsPath?: string): Relationships | undefined {
+        if (relsPath === undefined) {
+            return this._rootRelationshipsPart;
+        }
+        const normalized = normalizeOpcPath(relsPath);
+        return normalized !== undefined
+            ? this.relsPartsByKey.get(toLookupKey(normalized))
+            : undefined;
+    }
+
+    /** 返回包级根关系列表（来自 `/_rels/.rels`，缺失时为空数组）。 */
     relationships(): readonly Relationship[] {
-        return this._relationships;
+        return this._rootRelationshipsPart?.relationships ?? EMPTY_RELATIONSHIPS;
     }
 
     /** 按关系 ID 查找单条包级根关系。 */
     relationship(id: string): Relationship | undefined {
-        return this.relationshipsById.get(id);
+        return this._rootRelationshipsPart?.relationship(id);
+    }
+
+    /** 解析包级根关系 `id` 指向的内部目标规范化路径（外链或不存在时返回 `undefined`）。 */
+    resolveRelTarget(id: string): string | undefined {
+        const rel = this._rootRelationshipsPart?.relationship(id);
+        if (rel === undefined || rel.targetMode === 'External') {
+            return undefined;
+        }
+        return resolveRelationshipTarget(null, rel.target);
     }
 
     /** 按关系 ID 解析包级根关系指向的内部 Part；外链或目标不存在时返回 `undefined`。 */
     resolveRel(id: string): Part | undefined {
-        const rel = this.relationshipsById.get(id);
-        if (
-            rel === undefined ||
-            rel.targetMode !== 'Internal' ||
-            rel.resolvedTarget === undefined
-        ) {
-            return undefined;
-        }
-        return this.part(rel.resolvedTarget);
+        const targetPath = this.resolveRelTarget(id);
+        return targetPath !== undefined ? this.part(targetPath) : undefined;
     }
 
     /** 按完整关系类型 URI 筛选包级根关系指向的内部 Part；省略 `type` 时返回全部可解析目标。 */
     relatedParts(type?: string): Part[] {
-        return collectRelatedParts(this, this._relationships, type);
+        return collectRelatedParts(this, null, this.relationships(), type);
     }
 }
 
@@ -276,8 +298,28 @@ export function openPackage(bytes: Uint8Array, options?: OpenPackageOptions): Pa
     return Package.open(bytes, options);
 }
 
+function validateInternalRelationshipTargets(
+    rels: Relationships,
+    sourcePartPath: string | null,
+): void {
+    for (const rel of rels.relationships) {
+        if (rel.targetMode === 'External') {
+            continue;
+        }
+        const resolved = resolveRelationshipTarget(sourcePartPath, rel.target);
+        if (resolved === undefined) {
+            throw new OpcError(
+                'INVALID_RELS',
+                `Invalid internal Target ${JSON.stringify(rel.target)} for Relationship ${rel.id}`,
+                { path: rels.path },
+            );
+        }
+    }
+}
+
 function collectRelatedParts(
     pkg: Package,
+    sourcePartPath: string | null,
     relationships: readonly Relationship[],
     type: string | undefined,
 ): Part[] {
@@ -286,10 +328,14 @@ function collectRelatedParts(
         if (type !== undefined && rel.type !== type) {
             continue;
         }
-        if (rel.targetMode !== 'Internal' || rel.resolvedTarget === undefined) {
+        if (rel.targetMode === 'External') {
             continue;
         }
-        const target = pkg.part(rel.resolvedTarget);
+        const targetPath = resolveRelationshipTarget(sourcePartPath, rel.target);
+        if (targetPath === undefined) {
+            continue;
+        }
+        const target = pkg.part(targetPath);
         if (target !== undefined) {
             out.push(target);
         }
