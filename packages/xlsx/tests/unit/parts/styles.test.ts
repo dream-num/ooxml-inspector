@@ -38,6 +38,7 @@ describe('parts/styles (parseStylesPart)', () => {
         expect(minimal.path).toBe('/xl/styles.xml');
         expect(minimal.numFmts).toEqual([]);
         expect(minimal.fonts).toEqual([]);
+        expect(minimal.fills).toEqual([]);
         expect(minimal.colors).toBeUndefined();
 
         const raw = minimal.rawXml();
@@ -225,6 +226,104 @@ describe('parts/styles (parseStylesPart)', () => {
         ]);
     });
 
+    it('faithfully parses <fills> (<patternFill>, <gradientFill>, and empty <fill/>)', () => {
+        const parsed = parseStylesPart(
+            makeStylesPart(
+                `<styleSheet xmlns="${SPREADSHEET_NS}">
+                    <fills count="4">
+                        <fill/>
+                        <fill>
+                            <patternFill patternType="solid">
+                                <fgColor theme="4" tint="0.5"/>
+                                <bgColor indexed="65"/>
+                            </patternFill>
+                        </fill>
+                        <fill>
+                            <patternFill><bgColor rgb="FFFFC7CE"/></patternFill>
+                        </fill>
+                        <fill>
+                            <gradientFill type="path" degree="90" left="0.5" right="0.5" top="0.25" bottom="0.75">
+                                <stop position="0"><color rgb="FFFFFFFF"/></stop>
+                                <stop position="1"><color theme="4" tint="-0.25"/></stop>
+                            </gradientFill>
+                        </fill>
+                    </fills>
+                </styleSheet>`,
+            ),
+        );
+
+        expect(parsed.fills).toEqual([
+            { patternFill: undefined, gradientFill: undefined },
+            {
+                patternFill: {
+                    patternType: 'solid',
+                    fgColor: {
+                        auto: undefined,
+                        indexed: undefined,
+                        rgb: undefined,
+                        theme: 4,
+                        tint: 0.5,
+                    },
+                    bgColor: {
+                        auto: undefined,
+                        indexed: 65,
+                        rgb: undefined,
+                        theme: undefined,
+                        tint: undefined,
+                    },
+                },
+                gradientFill: undefined,
+            },
+            {
+                patternFill: {
+                    patternType: undefined,
+                    fgColor: undefined,
+                    bgColor: {
+                        auto: undefined,
+                        indexed: undefined,
+                        rgb: 'FFFFC7CE',
+                        theme: undefined,
+                        tint: undefined,
+                    },
+                },
+                gradientFill: undefined,
+            },
+            {
+                patternFill: undefined,
+                gradientFill: {
+                    type: 'path',
+                    degree: 90,
+                    left: 0.5,
+                    right: 0.5,
+                    top: 0.25,
+                    bottom: 0.75,
+                    stops: [
+                        {
+                            position: 0,
+                            color: {
+                                auto: undefined,
+                                indexed: undefined,
+                                rgb: 'FFFFFFFF',
+                                theme: undefined,
+                                tint: undefined,
+                            },
+                        },
+                        {
+                            position: 1,
+                            color: {
+                                auto: undefined,
+                                indexed: undefined,
+                                rgb: undefined,
+                                theme: 4,
+                                tint: -0.25,
+                            },
+                        },
+                    ],
+                },
+            },
+        ]);
+    });
+
     it('rejects invalid root, duplicates, missing required attributes, and out-of-range values', () => {
         const badCases = [
             `<notStyleSheet xmlns="${SPREADSHEET_NS}"/>`,
@@ -234,6 +333,19 @@ describe('parts/styles (parseStylesPart)', () => {
             `<styleSheet xmlns="${SPREADSHEET_NS}"><numFmts count="abc"/></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts/><fonts/></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts count="-1"/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills/><fills/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills count="bad"/></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><patternFill/><gradientFill/></fill></fills></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><patternFill/><patternFill/></fill></fills></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><patternFill patternType="bogus"/></fill></fills></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><patternFill><fgColor/><fgColor/></patternFill></fill></fills></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><patternFill><bgColor/><fgColor/></patternFill></fill></fills></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><patternFill><bgColor/><bgColor/></patternFill></fill></fills></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><gradientFill type="radial"/></fill></fills></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><gradientFill degree="abc"/></fill></fills></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><gradientFill><stop><color rgb="FFFFFFFF"/></stop></gradientFill></fill></fills></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><gradientFill><stop position="0"/></gradientFill></fill></fills></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><fills><fill><gradientFill><stop position="0"><color rgb="FFFFFFFF"/><color rgb="FF000000"/></stop></gradientFill></fill></fills></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><b/><b/></font></fonts></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><name/></font></fonts></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><fonts><font><charset val="abc"/></font></fonts></styleSheet>`,

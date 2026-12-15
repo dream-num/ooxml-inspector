@@ -9,9 +9,15 @@ export { Workbook, openWorkbook } from './facade/workbook.js';
 export type { OpenWorkbookOptions } from './facade/workbook.js';
 export type { SharedStringsPart } from './parts/shared-strings/index.js';
 export type {
+    Fill,
     Font,
     FontScheme,
+    GradientFill,
+    GradientStop,
+    GradientType,
     NumFmt,
+    PatternFill,
+    PatternType,
     RgbColor,
     StyleColor,
     StyleColors,

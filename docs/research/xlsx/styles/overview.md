@@ -47,7 +47,7 @@
 
 ### 2.2 必填子元素与 Strict 变体
 #### 规范条款
-- **ECMA-376 Part 1 §18.8.25（`stop`，`CT_GradientStop`）**：`position` 为必填属性（`xsd:double`），且包含必填子元素 `<color>`（`minOccurs="1" maxOccurs="1"`）。
+- **ECMA-376 Part 1 §18.8.38（`stop`，`CT_GradientStop`）**：`position` 为必填属性（`xsd:double`），且包含必填子元素 `<color>`（`minOccurs="1" maxOccurs="1"`）。
 - **ECMA-376 Part 1 §18.8.4（`border`，`CT_Border`）**：Transitional 使用 `<left>`/`<right>` 子元素，Strict（ECMA-376 4th Edition Part 1）将其重命名为 `<start>`/`<end>`；两者的子元素类型均为 `CT_BorderPr`。
 
 #### 未实测说明

@@ -306,4 +306,39 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(styles?.fonts[24]).toMatchObject({ vertAlign: 'superscript' });
         expect(styles?.fonts[25]).toMatchObject({ vertAlign: 'subscript' });
     });
+
+    it('reads styles-fills-excel.xlsx (<fills> reserved none/gray125, theme+tint, solid RGB, and patterns)', () => {
+        const wb = openWorkbook(loadFixture('styles-fills-excel.xlsx'));
+        const styles = wb.stylesPart();
+
+        expect(styles?.fills).toHaveLength(36);
+        expect(styles?.fills[0]).toEqual({
+            patternFill: { patternType: 'none', fgColor: undefined, bgColor: undefined },
+            gradientFill: undefined,
+        });
+        expect(styles?.fills[1]).toEqual({
+            patternFill: { patternType: 'gray125', fgColor: undefined, bgColor: undefined },
+            gradientFill: undefined,
+        });
+        expect(styles?.fills[10]?.patternFill).toMatchObject({
+            patternType: 'solid',
+            fgColor: { theme: 4, tint: 0.79998168889431442 },
+            bgColor: { indexed: 65 },
+        });
+        expect(styles?.fills[33]?.patternFill).toMatchObject({
+            patternType: 'solid',
+            fgColor: { rgb: 'FFFFFF00' },
+            bgColor: { indexed: 64 },
+        });
+        expect(styles?.fills[34]?.patternFill).toMatchObject({
+            patternType: 'gray125',
+            fgColor: { rgb: 'FF0000FF' },
+            bgColor: { rgb: 'FFFFFFC8' },
+        });
+        expect(styles?.fills[35]?.patternFill).toMatchObject({
+            patternType: 'lightTrellis',
+            fgColor: { rgb: 'FFFF0000' },
+            bgColor: undefined,
+        });
+    });
 });

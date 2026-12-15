@@ -9,6 +9,8 @@ import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readStyleColors } from './colors.js';
 import type { StyleColors } from './colors.js';
+import { readFills } from './fills.js';
+import type { Fill } from './fills.js';
 import { readFonts } from './fonts.js';
 import type { Font } from './fonts.js';
 import { readNumFmts } from './num-fmts.js';
@@ -16,6 +18,14 @@ import type { NumFmt } from './num-fmts.js';
 
 export type { StyleColor } from './color.js';
 export type { RgbColor, StyleColors } from './colors.js';
+export type {
+    Fill,
+    GradientFill,
+    GradientStop,
+    GradientType,
+    PatternFill,
+    PatternType,
+} from './fills.js';
 export type { Font, FontScheme, UnderlineValue, VerticalAlignFont } from './fonts.js';
 export type { NumFmt } from './num-fmts.js';
 
@@ -26,6 +36,7 @@ export type { NumFmt } from './num-fmts.js';
 export interface StylesPart extends XmlPartModel {
     readonly numFmts: readonly NumFmt[];
     readonly fonts: readonly Font[];
+    readonly fills: readonly Fill[];
     readonly colors: StyleColors | undefined;
 }
 
@@ -38,6 +49,7 @@ export function parseStylesPart(part: Part): StylesPart {
 
     let numFmts: readonly NumFmt[] | undefined;
     let fonts: readonly Font[] | undefined;
+    let fills: readonly Fill[] | undefined;
     let colors: StyleColors | undefined;
 
     readXmlBytes(bytes, (r) => {
@@ -77,6 +89,17 @@ export function parseStylesPart(part: Part): StylesPart {
                     validateOptionalCount(child, partPath);
                     fonts = readFonts(r, partPath);
                     break;
+                case 'fills':
+                    if (fills !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Duplicate <fills> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    validateOptionalCount(child, partPath);
+                    fills = readFills(r, partPath);
+                    break;
                 case 'colors':
                     if (colors !== undefined) {
                         throw new XlsxError(
@@ -97,6 +120,7 @@ export function parseStylesPart(part: Part): StylesPart {
         rawXml: createLazyRawXml(bytes),
         numFmts: numFmts ?? [],
         fonts: fonts ?? [],
+        fills: fills ?? [],
         colors,
     };
 }
