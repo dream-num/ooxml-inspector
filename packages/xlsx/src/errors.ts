@@ -10,7 +10,8 @@ export type XlsxErrorCode =
     | 'INVALID_SHARED_STRING_INDEX'
     | 'INVALID_WORKSHEET'
     | 'INVALID_CELL_REF'
-    | 'INVALID_CELL_VALUE';
+    | 'INVALID_CELL_VALUE'
+    | 'INVALID_STYLES';
 
 /**
  * {@link XlsxError} 构造选项。

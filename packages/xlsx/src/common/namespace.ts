@@ -1,4 +1,4 @@
-import type { XmlNode } from '@ooxml-inspector/xml';
+import type { XmlNode, XmlStartTag } from '@ooxml-inspector/xml';
 
 /** Transitional SpreadsheetML 主命名空间。 */
 export const SPREADSHEET_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -13,6 +13,16 @@ export const OFFICE_REL_STRICT_NS = 'http://purl.oclc.org/ooxml/officeDocument/r
 /** 判断命名空间 URI 是否为 Transitional 或 Strict SpreadsheetML 主命名空间。 */
 export function isSpreadsheetNs(namespaceUri: string | undefined): boolean {
     return namespaceUri === SPREADSHEET_NS || namespaceUri === SPREADSHEET_STRICT_NS;
+}
+
+/** 判断流式开始标签是否为指定本地名的 SpreadsheetML 元素（兼容 Transitional 与 Strict）。 */
+export function isSpreadsheetTag(tag: XmlStartTag, localName: string): boolean {
+    return tag.name === localName && isSpreadsheetNs(tag.namespace);
+}
+
+/** 读取流式开始标签上的关系命名空间属性（如 `r:id`，兼容 Transitional 与 Strict）。 */
+export function getRelTagAttr(tag: XmlStartTag, localName: string): string | undefined {
+    return tag.attr(localName, OFFICE_REL_NS) ?? tag.attr(localName, OFFICE_REL_STRICT_NS);
 }
 
 /** 判断节点是否为指定本地名的 SpreadsheetML 元素（兼容 Transitional 与 Strict）。 */

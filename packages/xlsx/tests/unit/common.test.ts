@@ -1,4 +1,4 @@
-import { XmlDocument } from '@ooxml-inspector/xml';
+import { XmlDocument, readXml } from '@ooxml-inspector/xml';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -18,7 +18,14 @@ import {
     spreadsheetChild,
     spreadsheetChildren,
 } from '../../src/common/namespace.js';
-import { decodeXstring, extractRichText } from '../../src/common/text.js';
+import { createLazyRawXml } from '../../src/common/part-base.js';
+import { decodeXstring, extractRichText, readRichText } from '../../src/common/text.js';
+import {
+    parsePositiveUnsignedInt,
+    parseSignedInt,
+    parseUnsignedInt,
+    parseXmlDouble,
+} from '../../src/common/xml-attr.js';
 
 describe('common/cell-ref', () => {
     it('parses and formats 1-based A1 cell references', () => {
@@ -118,5 +125,55 @@ describe('common/text', () => {
             `<si xmlns="${SPREADSHEET_STRICT_NS}"><r><t xml:space="preserve">Hello </t></r><r><rPr><b/></rPr><t>World_x000D_</t></r></si>`,
         );
         expect(extractRichText(richSi.root)).toBe('Hello World\r');
+
+        const streamed = readXml(
+            `<si xmlns="${SPREADSHEET_NS}"><t>東京</t><rPh sb="0" eb="2"><t>トウキョウ</t></rPh><r><t>_x0020_OK</t></r></si>`,
+            (r) => {
+                r.readRoot();
+                return readRichText(r);
+            },
+        );
+        expect(streamed).toBe('東京 OK');
+    });
+});
+
+describe('common/xml-attr & part-base', () => {
+    it('validates strict xsd:unsignedInt, xsd:int, and xsd:double lexical bounds', () => {
+        expect(parseUnsignedInt('0')).toBe(0);
+        expect(parseUnsignedInt('01')).toBe(1);
+        expect(parseUnsignedInt(' +42 ')).toBe(42);
+        expect(parseUnsignedInt('4294967295')).toBe(4294967295);
+        expect(parseUnsignedInt('4294967296')).toBeUndefined();
+        expect(parseUnsignedInt('-1')).toBeUndefined();
+
+        expect(parsePositiveUnsignedInt('1')).toBe(1);
+        expect(parsePositiveUnsignedInt('01')).toBe(1);
+        expect(parsePositiveUnsignedInt('+2')).toBe(2);
+        expect(parsePositiveUnsignedInt('4294967295')).toBe(4294967295);
+        expect(parsePositiveUnsignedInt('0')).toBeUndefined();
+        expect(parsePositiveUnsignedInt('4294967296')).toBeUndefined();
+
+        expect(parseSignedInt('-2147483648')).toBe(-2147483648);
+        expect(parseSignedInt('2147483647')).toBe(2147483647);
+        expect(parseSignedInt('-0')).toBe(0);
+        expect(parseSignedInt('2147483648')).toBeUndefined();
+        expect(parseSignedInt('-2147483649')).toBeUndefined();
+
+        expect(parseXmlDouble('12.5')).toBe(12.5);
+        expect(parseXmlDouble('-.5e+2')).toBe(-50);
+        expect(parseXmlDouble('0x1')).toBeUndefined();
+        expect(parseXmlDouble('0b1')).toBeUndefined();
+        expect(parseXmlDouble('Infinity')).toBeUndefined();
+    });
+
+    it('isolates createLazyRawXml snapshot from external byte mutation and caches parsed document', () => {
+        const bytes = new TextEncoder().encode('<root a="1"/>');
+        const rawXml = createLazyRawXml(bytes);
+        bytes.fill(0);
+
+        const doc = rawXml();
+        expect(doc.root.name).toBe('root');
+        expect(doc.root.attr('a')).toBe('1');
+        expect(rawXml()).toBe(doc);
     });
 });
