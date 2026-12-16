@@ -178,3 +178,38 @@ describe('命名样式的生命周期', () => {
         }
     });
 });
+
+describe('Normal 位于非零索引时的单元格 XF', () => {
+    it('原件区分省略、显式 0 和显式引用 Normal', () => {
+        const { ws, wb, probe } = load('synthetic/styles/normal-nonzero-xf');
+        const normal = wb.parts.styles()?.cellStyles.find((s) => s.builtinId === 0);
+        expect(probe.xfId).toBe(0);
+        expect(normal?.xfId).toBe(1);
+        const cells = ['A1', 'B1', 'C1'].map((ref) => ws.cell(ref).declaredStyle());
+        expect(cells.map((s) => s?.partModel.xfId)).toEqual([undefined, 0, 1]);
+        expect(cells.map((s) => s?.partModel.numFmtId)).toEqual([9, 9, 9]);
+        expect(ws.cell('D1').style()?.partModel.xfId).toBe(1);
+    });
+    it('Excel 重存时将 Normal 排回 0，A1 和 B1 均引用 Probe', () => {
+        const { ws, wb, probe } = load('excel-resaved/styles/normal-nonzero-xf');
+        expect(probe.xfId).toBe(1);
+        expect(wb.parts.styles()?.cellStyles.find((s) => s.builtinId === 0)?.xfId).toBe(0);
+        expect(['A1', 'B1', 'C1'].map((ref) => ws.cell(ref).style()?.partModel.xfId)).toEqual([
+            1, 1, 0,
+        ]);
+        expect(ws.cell('A1').style()?.numFmtId).toBe(9);
+    });
+    it('默认格式改为与 C1 相同后，Excel 重存时省略 A1 和 B1 的样式索引', () => {
+        const { ws, probe } = load('excel-resaved/styles/normal-nonzero-xf-matching-default');
+        expect(probe.xfId).toBe(1);
+        for (const ref of ['A1', 'B1']) {
+            expect(ws.cell(ref).exists).toBe(true);
+            expect(ws.cell(ref).declaredStyle()).toBeUndefined();
+            expect(ws.cell(ref).style()).toMatchObject({
+                index: 0,
+                numFmtId: 9,
+                partModel: { xfId: 0 },
+            });
+        }
+    });
+});
