@@ -186,7 +186,7 @@ describe('parts/comments (parseCommentsPart & FWorksheet.commentsPart)', () => {
         const wb = openWorkbook(missingZip);
         for (const name of ['S1', 'S2']) {
             try {
-                wb.worksheet(name)?.commentsPart();
+                wb.worksheet(name)?.parts.comments();
                 expect.unreachable(`expected INVALID_COMMENTS for ${name}`);
             } catch (err) {
                 expect(err).toBeInstanceOf(XlsxError);

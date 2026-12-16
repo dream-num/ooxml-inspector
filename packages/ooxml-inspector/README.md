@@ -28,8 +28,8 @@ const wb = openWorkbook(bytes);
 const ws = wb.worksheet('Sheet1');
 
 if (ws) {
-    const val = ws.cellValue('A1');
-    console.log(val?.valueType, val?.value);
+    const cell = ws.cell('A1');
+    console.log(cell.valueType, cell.value);
 }
 ```
 
@@ -39,8 +39,8 @@ Start at the highest level that answers your question and drop down only when yo
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, cell values, formulas, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `resolveCellValue()`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
-| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.workbook`, `wb.parts.styles()`, `wb.parts.sharedStrings()`, `wb.parts.theme()`, `wb.parts.metadata()`, `wb.parts.calcChain()`, `wb.parts.coreProperties()`, `wb.parts.extendedProperties()`, `wb.parts.customProperties()`, `wb.parts.externalLinks()`, `wb.parts.persons()`, `ws.part`, `cs.part`, `ws.tableParts()`, `ws.commentsPart()`, `ws.threadedCommentsPart()`, `ws.drawingPart()`, `ws.chartParts()`, `cs.drawingPart()`, `cs.chartParts()`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and Part-level `extLst` exposed as typed branches or `XmlNode` fallbacks |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
+| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and Part-level `extLst` exposed as typed branches or `XmlNode` fallbacks |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
 ## Common Inspection Tasks
@@ -54,23 +54,23 @@ const wb = openWorkbook(bytes);
 const ws = wb.worksheet('Summary');
 
 if (ws) {
-    // Raw OOXML cell attributes (t, s, cm, vm, v, f) and cross-part resolved values
+    // Cell semantic value, formula, cross-part lookups, and raw OOXML attributes via .partModel
     const cell = ws.cell('C2');
-    const val = ws.cellValue('C2');
-    console.log(cell?.t, cell?.s, cell?.f?.text, cell?.f?.t);
-    console.log(val?.valueType, val?.value);
+    console.log(cell.valueType, cell.value, cell.formula);
+    console.log(cell.hyperlink()?.target, cell.comment()?.author, cell.comment()?.text);
+    console.log(cell.partModel?.t, cell.partModel?.s);
 
-    // Worksheet layout and merged ranges
-    console.log(ws.dimension?.ref);
-    console.log(ws.col(1)?.width, ws.row(2)?.ht, ws.row(2)?.customHeight);
-    console.log(ws.mergeCells.map((m) => m.ref));
+    // Worksheet bounds, range values, layout, and merged ranges
+    console.log(ws.dimension()?.ref, ws.usedRange()?.ref);
+    console.log(ws.range('A1:C3').values());
+    console.log(ws.col('A')?.width, ws.row(2)?.ht, ws.mergedRanges().map((m) => m.ref));
 
-    // Iterate over all populated cells
-    ws.forEachCell((c) => {
-        if (c.f) {
-            console.log(c.ref, c.f.text);
+    // Sparse iteration over all populated cells
+    for (const c of ws.iterCells()) {
+        if (c.formula) {
+            console.log(c.ref, c.formula, c.value);
         }
-    });
+    }
 }
 
 // Unified tab view and workbook-level lookups (case-insensitive)
@@ -94,26 +94,26 @@ const ws = wb.worksheet('Summary');
 if (ws) {
     // Resolve cell style index `s` through xl/styles.xml (cellXfs -> fonts / fills / borders / numFmts)
     const styles = wb.parts.styles();
-    const cell = ws.cell('A1');
-    const xf = cell?.s !== undefined ? styles?.cellXfs[cell.s] : undefined;
+    const s = ws.cell('A1').partModel?.s;
+    const xf = s !== undefined ? styles?.cellXfs[s] : undefined;
     const font = xf?.fontId !== undefined ? styles?.fonts[xf.fontId] : undefined;
     console.log(xf?.numFmtId, font?.name, font?.sz, font?.b);
 
-    // Frozen panes, auto-filters, and conditional formatting
-    console.log(ws.part.sheetViews[0]?.pane?.state);
-    console.log(ws.part.autoFilter?.ref);
-    console.log(ws.part.conditionalFormattings.length);
+    // Frozen panes, auto-filters, and conditional formatting via ws.parts
+    console.log(ws.parts.worksheet.sheetViews[0]?.pane?.state);
+    console.log(ws.parts.worksheet.autoFilter?.ref);
+    console.log(ws.parts.worksheet.conditionalFormattings.length);
 
-    // Tables, notes (rich text), and threaded comments resolved lazily via worksheet relationships
-    for (const table of ws.tableParts()) {
+    // Tables, notes (rich text), and threaded comments resolved lazily via ws.parts
+    for (const table of ws.parts.tables()) {
         console.log(table.displayName, table.ref, table.tableColumns.map((col) => col.name));
     }
-    const comments = ws.commentsPart();
+    const comments = ws.parts.comments();
     console.log(
         comments?.authors,
         comments?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
     );
-    console.log(ws.threadedCommentsPart()?.threadedComments.map((tc) => [tc.ref, tc.text]));
+    console.log(ws.parts.threadedComments()?.threadedComments.map((tc) => [tc.ref, tc.text]));
 }
 
 // Workbook-level metadata, document properties, and defined names via wb.parts

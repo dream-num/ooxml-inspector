@@ -1,9 +1,9 @@
-import { decodeXstring } from '../common/text.js';
-import { parseUnsignedInt, parseXmlBoolean, parseXmlDouble } from '../common/xml-attr.js';
-import { XlsxError } from '../errors.js';
-import type { XlsxErrorOptions } from '../errors.js';
-import { richTextToPlainText } from '../parts/shared/rich-text.js';
-import type { Cell } from '../parts/worksheet/index.js';
+import { decodeXstring } from '../../common/text.js';
+import { parseUnsignedInt, parseXmlBoolean, parseXmlDouble } from '../../common/xml-attr.js';
+import { XlsxError } from '../../errors.js';
+import type { XlsxErrorOptions } from '../../errors.js';
+import { richTextToPlainText } from '../../parts/shared/rich-text.js';
+import type { Cell } from '../../parts/worksheet/index.js';
 
 /**
  * 单元格值语义分类。

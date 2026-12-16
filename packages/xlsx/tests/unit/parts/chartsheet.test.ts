@@ -142,7 +142,7 @@ describe('parts/chartsheet (parseChartsheetPart & FWorkbook.chartsheets)', () =>
         expect(strictWb.worksheets()).toEqual([]);
         const charts = strictWb.chartsheets();
         expect(charts).toHaveLength(1);
-        expect(charts[0]?.part.drawing).toEqual({ rId: 'rId1' });
+        expect(charts[0]?.parts.chartsheet.drawing).toEqual({ rId: 'rId1' });
         expect(strictWb.chartsheets()).toBe(charts);
     });
 

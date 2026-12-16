@@ -7,8 +7,21 @@ import type { DrawingPart } from '../parts/drawing/index.js';
 import type { SheetState } from '../parts/workbook/index.js';
 
 /**
+ * 图表工作表及关联子 Part 的 1:1 OOXML Part Model 统一按需访问入口（挂载在 `cs.parts`）。
+ * @public
+ */
+export interface ChartsheetParts {
+    /** 当前图表工作表 `xl/chartsheets/sheet*.xml` 的忠实只读模型。 */
+    readonly chartsheet: ChartsheetPart;
+    /** 按需流式解析并缓存图表工作表关联的绘图 Part（`xl/drawings/drawing*.xml`）。 */
+    drawing(): DrawingPart;
+    /** 按锚点顺序按需流式解析并缓存当前图表工作表绘图内引用的全部图表 Part（`xl/charts/chart*.xml`）。 */
+    charts(): readonly ChartPart[];
+}
+
+/**
  * 电子表格中的单张独立图表工作表高层门面；内部封装忠实 Part Model `ChartsheetPart`，
- * 提供与 `FWorksheet` 对称的 `drawingPart()` / `chartParts()` / `xmlDocument()` 访问接口。
+ * 通过 `cs.parts` 与 `FWorkbook.parts` / `FWorksheet.parts` 保持完全对称的下钻结构。
  * @public
  */
 export class FChartsheet {
@@ -31,8 +44,8 @@ export class FChartsheet {
     readonly path: string;
     /** 底层 OPC `Part`。 */
     readonly rawPart: Part;
-    /** 对应的忠实图表工作表 Part Model。 */
-    readonly part: ChartsheetPart;
+    /** 图表工作表及关联子 Part 的 1:1 OOXML Part Model 统一入口。 */
+    readonly parts: ChartsheetParts;
 
     /** @internal */
     constructor(
@@ -50,32 +63,34 @@ export class FChartsheet {
         this.state = state;
         this.path = part.path;
         this.rawPart = part.rawPart;
-        this.part = part;
         this.resolveDrawing = resolveDrawing;
         this.getDrawingChartParts = getDrawingChartParts;
+        this.parts = {
+            chartsheet: part,
+            drawing: () => this.loadDrawingPart(),
+            charts: () => this.loadChartParts(),
+        };
     }
 
     /** 首次调用时按需解析并缓存图表工作表底层 `XmlDocument`。 */
     xmlDocument(): XmlDocument {
-        return this.part.xmlDocument();
+        return this.parts.chartsheet.xmlDocument();
     }
 
-    /** 按需流式解析并缓存图表工作表关联的绘图 Part（`xl/drawings/drawing*.xml`）。 */
-    drawingPart(): DrawingPart {
+    private loadDrawingPart(): DrawingPart {
         if (this.cachedDrawingPart !== undefined) {
             return this.cachedDrawingPart;
         }
-        const parsed = this.resolveDrawing(this.rawPart, this.part.drawing.rId);
+        const parsed = this.resolveDrawing(this.rawPart, this.parts.chartsheet.drawing.rId);
         this.cachedDrawingPart = parsed;
         return parsed;
     }
 
-    /** 按锚点顺序按需流式解析并缓存当前图表工作表绘图内引用的全部图表 Part（`xl/charts/chart*.xml`）。 */
-    chartParts(): readonly ChartPart[] {
+    private loadChartParts(): readonly ChartPart[] {
         if (this.cachedChartParts !== undefined) {
             return this.cachedChartParts;
         }
-        const charts = this.getDrawingChartParts(this.drawingPart());
+        const charts = this.getDrawingChartParts(this.loadDrawingPart());
         this.cachedChartParts = charts;
         return charts;
     }

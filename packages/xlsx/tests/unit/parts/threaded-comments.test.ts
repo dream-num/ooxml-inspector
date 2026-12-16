@@ -184,10 +184,10 @@ describe('parts/persons & parts/threaded-comments', () => {
             }),
         );
         expect(
-            multiSheetWb.worksheet('S1')?.threadedCommentsPart()?.threadedComments[0]?.text,
+            multiSheetWb.worksheet('S1')?.parts.threadedComments()?.threadedComments[0]?.text,
         ).toBe('On S1');
         expect(
-            multiSheetWb.worksheet('S2')?.threadedCommentsPart()?.threadedComments[0]?.text,
+            multiSheetWb.worksheet('S2')?.parts.threadedComments()?.threadedComments[0]?.text,
         ).toBe('On S2');
     });
 
@@ -258,6 +258,6 @@ describe('parts/persons & parts/threaded-comments', () => {
         );
 
         expect(() => wb.parts.persons()).toThrow(XlsxError);
-        expect(() => wb.worksheetAt(0)?.threadedCommentsPart()).toThrow(XlsxError);
+        expect(() => wb.worksheetAt(0)?.parts.threadedComments()).toThrow(XlsxError);
     });
 });

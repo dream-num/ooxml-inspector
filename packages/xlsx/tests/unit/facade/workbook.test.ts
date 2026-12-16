@@ -100,22 +100,18 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         expect(first?.sheetId).toBe(10);
         expect(first?.state).toBe('visible');
         expect(first?.path).toBe('/xl/worksheets/alpha.xml');
-        expect(first?.dimension?.ref).toBe('A1:B2');
-        expect(first?.mergeCells.map((m) => m.ref)).toEqual(['A1:B2']);
-        expect(first?.cell('a1')).toMatchObject({ ref: 'A1', t: 's', v: '0' });
-        expect(first?.cellAt(1, 1)?.ref).toBe('A1');
-        expect(first?.cellValue('A1')).toEqual({
-            value: 'StrictVal',
-            valueType: 'string',
-        });
-        expect(first?.cellValueAt(1, 1)?.value).toBe('StrictVal');
-        expect(first?.cellAt(0, 1)).toBeUndefined();
+        expect(first?.dimension()?.ref).toBe('A1:B2');
+        expect(first?.usedRange()?.ref).toBe('A1');
+        expect(first?.mergedRanges().map((m) => m.ref)).toEqual(['A1:B2']);
+        expect(first?.cell('a1').partModel).toMatchObject({ ref: 'A1', t: 's', v: '0' });
+        expect(first?.cell(1, 1).ref).toBe('A1');
+        expect(first?.cell('A1').value).toBe('StrictVal');
+        expect(first?.cell('A1').valueType).toBe('string');
+        expect(first?.cell(1, 1).value).toBe('StrictVal');
+        expectErrorCode(() => first?.cell(0, 1), 'INVALID_CELL_REF');
         expect(first?.xmlDocument().root.name).toBe('worksheet');
 
-        const visitedRefs: string[] = [];
-        first?.forEachCell((c) => {
-            visitedRefs.push(c.ref);
-        });
+        const visitedRefs = [...(first?.iterCells() ?? [])].map((c) => c.ref);
         expect(visitedRefs).toEqual(['A1']);
 
         // 全页签视图与投影共享同一缓存实例
@@ -257,15 +253,11 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         });
 
         const wb = openWorkbook(missingSst);
-        expect(wb.worksheet('S1')?.cellValue('A1')?.value).toBe(7);
-        expect(wb.worksheet('S1')?.cellValue('B1')).toEqual({
-            value: null,
-            valueType: 'empty',
-        });
-        expect(wb.worksheet('S1')?.cellValue('C1')).toEqual({
-            value: null,
-            valueType: 'empty',
-        });
+        expect(wb.worksheet('S1')?.cell('A1').value).toBe(7);
+        expect(wb.worksheet('S1')?.cell('B1').value).toBeNull();
+        expect(wb.worksheet('S1')?.cell('B1').valueType).toBe('empty');
+        expect(wb.worksheet('S1')?.cell('C1').value).toBeNull();
+        expect(wb.worksheet('S1')?.cell('C1').valueType).toBe('empty');
         expectErrorCode(() => wb.parts.sharedStrings(), 'INVALID_SHARED_STRINGS');
         expect(wb.parts.styles()).toBeUndefined();
         expect(wb.parts.styles()).toBeUndefined();
@@ -469,7 +461,7 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         expect(w1).not.toBe(w2);
         expect(w1?.tabIndex).toBe(0);
         expect(w2?.tabIndex).toBe(1);
-        expect(w1?.part).toBe(w2?.part);
+        expect(w1?.parts.worksheet).toBe(w2?.parts.worksheet);
         expect(w1?.xmlDocument()).toBe(w2?.xmlDocument());
 
         const c1 = wb.chartsheet('C1');
@@ -479,9 +471,9 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         expect(c1).not.toBe(c2);
         expect(c1?.tabIndex).toBe(2);
         expect(c2?.tabIndex).toBe(3);
-        expect(c1?.part).toBe(c2?.part);
+        expect(c1?.parts.chartsheet).toBe(c2?.parts.chartsheet);
         expect(c1?.xmlDocument()).toBe(c2?.xmlDocument());
-        expect(c1?.drawingPart()).toBe(c2?.drawingPart());
+        expect(c1?.parts.drawing()).toBe(c2?.parts.drawing());
     });
 });
 

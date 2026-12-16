@@ -1,41 +1,40 @@
-import { DrawingMlError, parseChartPart, parseThemePart } from '@ooxml-inspector/drawingml';
-import type { ChartPart, ThemePart } from '@ooxml-inspector/drawingml';
+import { DrawingMlError, parseThemePart } from '@ooxml-inspector/drawingml';
+import type { ThemePart } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
 import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 
-import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS, isOfficeRelType } from '../common/namespace.js';
-import { XlsxError } from '../errors.js';
-import { parseCalcChainPart } from '../parts/calc-chain/index.js';
-import type { CalcChainPart } from '../parts/calc-chain/index.js';
-import { parseChartsheetPart } from '../parts/chartsheet/index.js';
-import type { ChartsheetPart } from '../parts/chartsheet/index.js';
+import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS, isOfficeRelType } from '../../common/namespace.js';
+import { XlsxError } from '../../errors.js';
+import { parseCalcChainPart } from '../../parts/calc-chain/index.js';
+import type { CalcChainPart } from '../../parts/calc-chain/index.js';
+import { parseChartsheetPart } from '../../parts/chartsheet/index.js';
+import type { ChartsheetPart } from '../../parts/chartsheet/index.js';
 import {
     parseCustomPropertiesPart,
     parseExtendedPropertiesPart,
-} from '../parts/doc-props/index.js';
-import type { CustomPropertiesPart, ExtendedPropertiesPart } from '../parts/doc-props/index.js';
-import { parseDrawingPart } from '../parts/drawing/index.js';
-import type { DrawingObject, DrawingPart } from '../parts/drawing/index.js';
-import { parseExternalLinkPart } from '../parts/external-links/index.js';
-import type { ExternalLinkPart } from '../parts/external-links/index.js';
-import { parseMetadataPart } from '../parts/metadata/index.js';
-import type { MetadataPart } from '../parts/metadata/index.js';
-import { PERSON_REL_TYPE, parsePersonsPart } from '../parts/persons/index.js';
-import type { Person, PersonsPart } from '../parts/persons/index.js';
-import { parseSharedStringsPart } from '../parts/shared-strings/index.js';
-import type { SharedStringsPart } from '../parts/shared-strings/index.js';
-import { richTextToPlainText } from '../parts/shared/rich-text.js';
-import { parseStylesPart } from '../parts/styles/index.js';
-import type { StylesPart } from '../parts/styles/index.js';
-import type { TablePart } from '../parts/table/index.js';
-import { parseWorkbookPart } from '../parts/workbook/index.js';
-import type { DefinedName, SheetState, WorkbookPart } from '../parts/workbook/index.js';
-import { parseWorksheetPart } from '../parts/worksheet/index.js';
-import type { WorksheetPart } from '../parts/worksheet/index.js';
-import { FChartsheet } from './chartsheet.js';
-import { createLazySingleRelPart } from './lazy-rel-part.js';
-import { FWorksheet } from './worksheet.js';
+} from '../../parts/doc-props/index.js';
+import type { CustomPropertiesPart, ExtendedPropertiesPart } from '../../parts/doc-props/index.js';
+import type { ExternalLinkPart } from '../../parts/external-links/index.js';
+import { parseMetadataPart } from '../../parts/metadata/index.js';
+import type { MetadataPart } from '../../parts/metadata/index.js';
+import { PERSON_REL_TYPE, parsePersonsPart } from '../../parts/persons/index.js';
+import type { Person, PersonsPart } from '../../parts/persons/index.js';
+import { parseSharedStringsPart } from '../../parts/shared-strings/index.js';
+import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
+import { richTextToPlainText } from '../../parts/shared/rich-text.js';
+import { parseStylesPart } from '../../parts/styles/index.js';
+import type { StylesPart } from '../../parts/styles/index.js';
+import type { TablePart } from '../../parts/table/index.js';
+import { parseWorkbookPart } from '../../parts/workbook/index.js';
+import type { DefinedName, SheetState, WorkbookPart } from '../../parts/workbook/index.js';
+import { parseWorksheetPart } from '../../parts/worksheet/index.js';
+import type { WorksheetPart } from '../../parts/worksheet/index.js';
+import { FChartsheet } from '../chartsheet.js';
+import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
+import { normalizeName } from '../shared/name-match.js';
+import { FWorksheet } from '../worksheet/index.js';
+import { WorkbookRelLoader } from './rel-loader.js';
 
 const EXTENDED_PROPS_REL_TYPES = new Set([
     `${OFFICE_REL_NS}/extended-properties`,
@@ -152,14 +151,12 @@ export class FWorkbook {
     private cachedChartsheets: readonly FChartsheet[] | undefined;
 
     private cachedSharedStringsPlain: readonly string[] | undefined;
-    private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
     private cachedPersonsByUpperId: ReadonlyMap<string, Person> | undefined;
     private cachedTables: readonly WorkbookTableMatch[] | undefined;
     private cachedTableByLowerName: ReadonlyMap<string, WorkbookTableMatch> | undefined;
     private readonly worksheetPartCacheByPath = new Map<string, WorksheetPart>();
     private readonly chartsheetPartCacheByPath = new Map<string, ChartsheetPart>();
-    private readonly drawingCacheByPath = new Map<string, DrawingPart>();
-    private readonly chartCacheByPath = new Map<string, ChartPart>();
+    private readonly relLoader = new WorkbookRelLoader();
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -297,7 +294,11 @@ export class FWorkbook {
                 parse: parseCustomPropertiesPart,
                 errorCode: 'INVALID_CUSTOM_PROPERTIES',
             }),
-            externalLinks: () => this.loadExternalLinkParts(),
+            externalLinks: () =>
+                this.relLoader.loadExternalLinkParts(
+                    this.rawPart,
+                    this.parts.workbook.externalReferences,
+                ),
             persons: createLazySingleRelPart({
                 source: this.rawPart,
                 ownerLabel: 'Workbook',
@@ -649,7 +650,7 @@ export class FWorkbook {
         const all: WorkbookTableMatch[] = [];
         const byLowerName = new Map<string, WorkbookTableMatch>();
         for (const ws of this.worksheets()) {
-            for (const table of ws.tableParts()) {
+            for (const table of ws.parts.tables()) {
                 const match: WorkbookTableMatch = { worksheet: ws, table };
                 all.push(match);
                 const displayKey = normalizeName(table.displayName);
@@ -693,8 +694,10 @@ export class FWorkbook {
                 entry.tab.state,
                 parsed,
                 () => this.sharedStrings(),
-                (ownerRawPart, rId) => this.resolveDrawingForPart(ownerRawPart, rId),
-                (drawing) => this.resolveChartsForDrawing(drawing),
+                () => this.parts.sharedStrings(),
+                (id) => this.person(id),
+                (ownerRawPart, rId) => this.relLoader.resolveDrawingForPart(ownerRawPart, rId),
+                (drawing) => this.relLoader.resolveChartsForDrawing(drawing),
             );
             this.tabCache[tabIndex] = ws;
             return ws;
@@ -718,129 +721,11 @@ export class FWorkbook {
             entry.tab.sheetId,
             entry.tab.state,
             parsed,
-            (ownerRawPart, rId) => this.resolveDrawingForPart(ownerRawPart, rId),
-            (drawing) => this.resolveChartsForDrawing(drawing),
+            (ownerRawPart, rId) => this.relLoader.resolveDrawingForPart(ownerRawPart, rId),
+            (drawing) => this.relLoader.resolveChartsForDrawing(drawing),
         );
         this.tabCache[tabIndex] = cs;
         return cs;
-    }
-
-    private resolveDrawingForPart(ownerRawPart: Part, rId: string): DrawingPart {
-        const rel = ownerRawPart.relationship(rId);
-        if (rel === undefined || !isOfficeRelType(rel.type, 'drawing')) {
-            throw new XlsxError(
-                'INVALID_DRAWING',
-                `Drawing relationship ${JSON.stringify(rId)} not found or has unexpected type in ${ownerRawPart.path}`,
-                { path: ownerRawPart.path },
-            );
-        }
-        const target = ownerRawPart.resolveRel(rId);
-        if (target === undefined) {
-            const targetPath = ownerRawPart.resolveRelTarget(rId);
-            throw new XlsxError(
-                'INVALID_DRAWING',
-                `Target part for drawing relationship ${JSON.stringify(rId)} (${targetPath ?? rel.target}) is missing`,
-                { path: targetPath ?? ownerRawPart.path },
-            );
-        }
-        let parsed = this.drawingCacheByPath.get(target.path);
-        if (parsed === undefined) {
-            parsed = parseDrawingPart(target);
-            this.drawingCacheByPath.set(target.path, parsed);
-        }
-        return parsed;
-    }
-
-    private resolveChartsForDrawing(drawing: DrawingPart): readonly ChartPart[] {
-        const chartRIds: string[] = [];
-        for (const anchor of drawing.anchors) {
-            if (anchor.object !== undefined) {
-                collectChartRIds(anchor.object, chartRIds);
-            }
-        }
-        const charts: ChartPart[] = [];
-        for (const rId of chartRIds) {
-            const rel = drawing.rawPart.relationship(rId);
-            if (rel === undefined || !isOfficeRelType(rel.type, 'chart')) {
-                throw new DrawingMlError(
-                    'INVALID_CHART',
-                    `Chart relationship ${JSON.stringify(rId)} not found or has unexpected type in ${drawing.path}`,
-                    { path: drawing.path },
-                );
-            }
-            const target = drawing.rawPart.resolveRel(rId);
-            if (target === undefined) {
-                const targetPath = drawing.rawPart.resolveRelTarget(rId);
-                throw new DrawingMlError(
-                    'INVALID_CHART',
-                    `Target part for chart relationship ${JSON.stringify(rId)} (${targetPath ?? rel.target}) is missing`,
-                    { path: targetPath ?? drawing.path },
-                );
-            }
-            let parsed = this.chartCacheByPath.get(target.path);
-            if (parsed === undefined) {
-                parsed = parseChartPart(target);
-                this.chartCacheByPath.set(target.path, parsed);
-            }
-            charts.push(parsed);
-        }
-        return charts;
-    }
-
-    private loadExternalLinkParts(): readonly ExternalLinkPart[] {
-        if (this.cachedExternalLinks !== undefined) {
-            return this.cachedExternalLinks;
-        }
-        const parts: ExternalLinkPart[] = [];
-        const byPath = new Map<string, ExternalLinkPart>();
-        for (const ref of this.parts.workbook.externalReferences) {
-            const rel = this.rawPart.relationship(ref.rId);
-            if (rel === undefined) {
-                throw new XlsxError(
-                    'INVALID_EXTERNAL_LINK',
-                    `Relationship ${JSON.stringify(ref.rId)} for externalReference not found`,
-                    { path: this.rawPart.path },
-                );
-            }
-            if (!isOfficeRelType(rel.type, 'externalLink')) {
-                throw new XlsxError(
-                    'INVALID_EXTERNAL_LINK',
-                    `Relationship ${JSON.stringify(ref.rId)} has unexpected type ${JSON.stringify(rel.type)} (expected externalLink)`,
-                    { path: this.rawPart.path },
-                );
-            }
-            const extPart = this.rawPart.resolveRel(ref.rId);
-            if (extPart === undefined) {
-                const targetPath = this.rawPart.resolveRelTarget(ref.rId);
-                throw new XlsxError(
-                    'INVALID_EXTERNAL_LINK',
-                    `Target part for externalLink relationship ${JSON.stringify(ref.rId)} (${targetPath ?? rel.target}) is missing`,
-                    { path: targetPath ?? this.rawPart.path },
-                );
-            }
-            let parsed = byPath.get(extPart.path);
-            if (parsed === undefined) {
-                parsed = parseExternalLinkPart(extPart);
-                byPath.set(extPart.path, parsed);
-            }
-            parts.push(parsed);
-        }
-        this.cachedExternalLinks = parts;
-        return parts;
-    }
-}
-
-function normalizeName(name: string): string {
-    return name.toLowerCase().toUpperCase();
-}
-
-function collectChartRIds(obj: DrawingObject, out: string[]): void {
-    if (obj.type === 'graphicFrame' && obj.graphic.chartRId !== undefined) {
-        out.push(obj.graphic.chartRId);
-    } else if (obj.type === 'grpSp') {
-        for (const child of obj.children) {
-            collectChartRIds(child, out);
-        }
     }
 }
 

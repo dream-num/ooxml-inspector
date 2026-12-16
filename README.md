@@ -26,8 +26,8 @@ pnpm add ooxml-inspector
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, cell values, formulas, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `resolveCellValue()`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic value resolution |
-| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.workbook`, `wb.parts.styles()`, `wb.parts.theme()`, `wb.parts.metadata()`, `wb.parts.coreProperties()`, `ws.part`, `cs.part`, `ws.tableParts()`, `ws.commentsPart()`, `ws.threadedCommentsPart()`, `ws.drawingPart()`, `ws.chartParts()`, etc.; 1:1 OOXML names with omitted attributes kept as `undefined`, plus typed / `XmlNode` Part-level `extLst` |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
+| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; 1:1 OOXML names with omitted attributes kept as `undefined`, plus typed / `XmlNode` Part-level `extLst` |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access via `wb.rawPackage` |
 
 ### 1. Facade: Inspect Cells, Formulas, and Layout
@@ -40,12 +40,11 @@ const ws = wb.worksheet('Summary');
 
 if (ws) {
     const cell = ws.cell('C2');
-    const val = ws.cellValue('C2');
-    console.log(cell?.t, cell?.s, cell?.f?.text, val?.valueType, val?.value);
+    console.log(cell.valueType, cell.value, cell.formula, cell.hyperlink()?.target, cell.comment()?.text);
 
-    console.log(ws.dimension?.ref);
-    console.log(ws.col(1)?.width, ws.row(2)?.ht, ws.row(2)?.customHeight);
-    console.log(ws.mergeCells.map((m) => m.ref));
+    console.log(ws.dimension()?.ref, ws.usedRange()?.ref);
+    console.log(ws.col('A')?.width, ws.row(2)?.ht, ws.mergedRanges().map((m) => m.ref));
+    console.log(ws.range('A1:C3').values());
 }
 
 // Workbook-level lookups (case-insensitive)
@@ -63,18 +62,18 @@ const wb = openWorkbook(exportedBytes);
 const ws = wb.worksheet('Summary');
 
 if (ws) {
-    // Styles are loaded on demand via wb.parts: resolve cell.s through cellXfs and fonts
+    // Styles are loaded on demand via wb.parts: resolve cell.partModel.s through cellXfs and fonts
     const styles = wb.parts.styles();
-    const cell = ws.cell('A1');
-    const xf = cell?.s !== undefined ? styles?.cellXfs[cell.s] : undefined;
+    const s = ws.cell('A1').partModel?.s;
+    const xf = s !== undefined ? styles?.cellXfs[s] : undefined;
     const font = xf?.fontId !== undefined ? styles?.fonts[xf.fontId] : undefined;
     console.log(xf?.numFmtId, font?.name, font?.sz, font?.b);
 
-    // Frozen panes, auto-filters, tables, and comments (preserving rich text runs)
-    console.log(ws.part.sheetViews[0]?.pane?.state, ws.part.autoFilter?.ref);
-    console.log(ws.tableParts().map((t) => [t.displayName, t.ref]));
+    // Frozen panes, auto-filters, tables, and comments via ws.parts (preserving rich text runs)
+    console.log(ws.parts.worksheet.sheetViews[0]?.pane?.state, ws.parts.worksheet.autoFilter?.ref);
+    console.log(ws.parts.tables().map((t) => [t.displayName, t.ref]));
     console.log(
-        ws.commentsPart()?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
+        ws.parts.comments()?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
     );
 }
 
@@ -139,7 +138,7 @@ pnpm test        # Unit tests + real Excel fixture integration tests
 
 - Domain glossary: [CONTEXT.md](./CONTEXT.md)
 - Architecture overview: [docs/design/architecture.md](./docs/design/architecture.md)
-- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md)
+- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md)
 - ECMA-376 & real Excel empirical notes: `docs/research/`
 - Contributor & agent guidelines: [AGENTS.md](./AGENTS.md)
 

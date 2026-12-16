@@ -28,8 +28,8 @@ const wb = openWorkbook(bytes);
 const ws = wb.worksheet('Sheet1');
 
 if (ws) {
-    const val = ws.cellValue('A1');
-    console.log(val?.valueType, val?.value);
+    const cell = ws.cell('A1');
+    console.log(cell.valueType, cell.value);
 }
 ```
 
@@ -39,8 +39,8 @@ if (ws) {
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、单元格值、公式、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`resolveCellValue()`；大小写不敏感查找、稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
-| **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.workbook`、`wb.parts.styles()`、`wb.parts.sharedStrings()`、`wb.parts.theme()`、`wb.parts.metadata()`、`wb.parts.calcChain()`、`wb.parts.coreProperties()`、`wb.parts.extendedProperties()`、`wb.parts.customProperties()`、`wb.parts.externalLinks()`、`wb.parts.persons()`、`ws.part`、`cs.part`、`ws.tableParts()`、`ws.commentsPart()`、`ws.threadedCommentsPart()`、`ws.drawingPart()`、`ws.chartParts()`、`cs.drawingPart()`、`cs.chartParts()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<mc:AlternateContent>`、子元素级扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
 ## 常见检查示例
@@ -54,23 +54,23 @@ const wb = openWorkbook(bytes);
 const ws = wb.worksheet('Summary');
 
 if (ws) {
-    // 单元格原始 OOXML 属性（t、s、cm、vm、v、f）与跨 Part 语义值
+    // 单元格语义值、公式、跨 Part 反查，以及经 .partModel 下钻原始 OOXML 属性
     const cell = ws.cell('C2');
-    const val = ws.cellValue('C2');
-    console.log(cell?.t, cell?.s, cell?.f?.text, cell?.f?.t);
-    console.log(val?.valueType, val?.value);
+    console.log(cell.valueType, cell.value, cell.formula);
+    console.log(cell.hyperlink()?.target, cell.comment()?.author, cell.comment()?.text);
+    console.log(cell.partModel?.t, cell.partModel?.s);
 
-    // 工作表布局与合并单元格
-    console.log(ws.dimension?.ref);
-    console.log(ws.col(1)?.width, ws.row(2)?.ht, ws.row(2)?.customHeight);
-    console.log(ws.mergeCells.map((m) => m.ref));
+    // 工作表范围、区域矩阵、布局与合并单元格
+    console.log(ws.dimension()?.ref, ws.usedRange()?.ref);
+    console.log(ws.range('A1:C3').values());
+    console.log(ws.col('A')?.width, ws.row(2)?.ht, ws.mergedRanges().map((m) => m.ref));
 
-    // 遍历全部非空单元格
-    ws.forEachCell((c) => {
-        if (c.f) {
-            console.log(c.ref, c.f.text);
+    // 稀疏遍历全部真实存在的单元格
+    for (const c of ws.iterCells()) {
+        if (c.formula) {
+            console.log(c.ref, c.formula, c.value);
         }
-    });
+    }
 }
 
 // 全页签视图与工作簿级查找（大小写不敏感）
@@ -94,26 +94,26 @@ const ws = wb.worksheet('Summary');
 if (ws) {
     // 按单元格样式索引 s 读取样式表（cellXfs -> fonts / fills / borders / numFmts）
     const styles = wb.parts.styles();
-    const cell = ws.cell('A1');
-    const xf = cell?.s !== undefined ? styles?.cellXfs[cell.s] : undefined;
+    const s = ws.cell('A1').partModel?.s;
+    const xf = s !== undefined ? styles?.cellXfs[s] : undefined;
     const font = xf?.fontId !== undefined ? styles?.fonts[xf.fontId] : undefined;
     console.log(xf?.numFmtId, font?.name, font?.sz, font?.b);
 
-    // 工作表冻结窗格、筛选与条件格式
-    console.log(ws.part.sheetViews[0]?.pane?.state);
-    console.log(ws.part.autoFilter?.ref);
-    console.log(ws.part.conditionalFormattings.length);
+    // 经 ws.parts 访问工作表冻结窗格、筛选与条件格式
+    console.log(ws.parts.worksheet.sheetViews[0]?.pane?.state);
+    console.log(ws.parts.worksheet.autoFilter?.ref);
+    console.log(ws.parts.worksheet.conditionalFormattings.length);
 
-    // 表格、旧式批注（含富文本）与线程批注（按工作表 .rels 关系按需解析）
-    for (const table of ws.tableParts()) {
+    // 表格、旧式批注（含富文本）与线程批注（经 ws.parts 按需解析）
+    for (const table of ws.parts.tables()) {
         console.log(table.displayName, table.ref, table.tableColumns.map((col) => col.name));
     }
-    const comments = ws.commentsPart();
+    const comments = ws.parts.comments();
     console.log(
         comments?.authors,
         comments?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
     );
-    console.log(ws.threadedCommentsPart()?.threadedComments.map((tc) => [tc.ref, tc.text]));
+    console.log(ws.parts.threadedComments()?.threadedComments.map((tc) => [tc.ref, tc.text]));
 }
 
 // 工作簿级文档属性、定义名称与计算配置（统一经 wb.parts 访问）

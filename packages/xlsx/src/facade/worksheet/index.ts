@@ -1,0 +1,465 @@
+import type { ChartPart } from '@ooxml-inspector/drawingml';
+import type { Part } from '@ooxml-inspector/opc';
+import type { XmlDocument } from '@ooxml-inspector/xml';
+
+import { formatCellRef, parseCellRange, parseCellRef, parseColRef } from '../../common/cell-ref.js';
+import { isOfficeRelType } from '../../common/namespace.js';
+import { parseUnsignedInt } from '../../common/xml-attr.js';
+import { XlsxError } from '../../errors.js';
+import { parseCommentsPart } from '../../parts/comments/index.js';
+import type { CommentsPart } from '../../parts/comments/index.js';
+import type { DrawingPart } from '../../parts/drawing/index.js';
+import type { Person } from '../../parts/persons/index.js';
+import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
+import type { RichText } from '../../parts/shared/rich-text.js';
+import type { TablePart } from '../../parts/table/index.js';
+import {
+    THREADED_COMMENT_REL_TYPE,
+    parseThreadedCommentsPart,
+} from '../../parts/threaded-comments/index.js';
+import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
+import type { SheetState } from '../../parts/workbook/index.js';
+import type { Cell, Col, Row, WorksheetPart } from '../../parts/worksheet/index.js';
+import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
+import { resolveCellValue } from './cell-value.js';
+import type { ResolvedCellValue } from './cell-value.js';
+import { FCell } from './cell.js';
+import type {
+    FComment,
+    FHyperlink,
+    FThreadedComment,
+    WorksheetFacadeHost,
+    WorksheetParts,
+} from './entities.js';
+import { WorksheetEntityIndex } from './indexes.js';
+import { FRange } from './range.js';
+
+/**
+ * 电子表格中的单张普通工作表高层门面；通过 `ws.parts` 统一暴露 1:1 OOXML Part Model，
+ * 顶层聚焦坐标/区域定位、稀疏遍历与跨 Part 语义反查。
+ * @public
+ */
+export class FWorksheet {
+    private readonly rawWorksheet: WorksheetPart;
+    private readonly host: WorksheetFacadeHost;
+    private readonly entities: WorksheetEntityIndex;
+    private readonly getSharedStrings: () => readonly string[];
+    private readonly getSharedStringsPart: () => SharedStringsPart | undefined;
+    private readonly resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart;
+    private readonly getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[];
+    private readonly loadComments: () => CommentsPart | undefined;
+    private readonly loadThreadedComments: () => ThreadedCommentsPart | undefined;
+
+    private drawingLoaded = false;
+    private cachedDrawingPart: DrawingPart | undefined;
+    private cachedChartParts: readonly ChartPart[] | undefined;
+    private dimensionLoaded = false;
+    private cachedDimension: FRange | undefined;
+    private usedRangeLoaded = false;
+    private cachedUsedRange: FRange | undefined;
+    private cachedMergedRanges: readonly FRange[] | undefined;
+
+    /** 页签类型判别字面量（与 `FChartsheet` 构成判别联合 `FSheet`）。 */
+    readonly kind = 'worksheet' as const;
+    /** 在 `workbook.xml` `<sheets>` 中的 0-based 原始位置（与 `activeTab`、`localSheetId` 同坐标系）。 */
+    readonly tabIndex: number;
+    /** 工作表标签名（`<sheet name="...">`）。 */
+    readonly name: string;
+    /** 工作簿内唯一数字标识（`<sheet sheetId="...">`）。 */
+    readonly sheetId: number;
+    /** 规范默认可见状态（`<sheet state>` 省略时默认为 `'visible'`）。 */
+    readonly state: SheetState;
+    /** 对应工作表 Part 的规范化 OPC 路径（如 `'/xl/worksheets/sheet1.xml'`）。 */
+    readonly path: string;
+    /** 底层 OPC `Part`。 */
+    readonly rawPart: Part;
+    /** 工作表及关联子 Part 的 1:1 OOXML Part Model 统一入口。 */
+    readonly parts: WorksheetParts;
+
+    /** @internal */
+    constructor(
+        tabIndex: number,
+        name: string,
+        sheetId: number,
+        state: SheetState,
+        part: WorksheetPart,
+        getSharedStrings: () => readonly string[],
+        getSharedStringsPart: () => SharedStringsPart | undefined,
+        getPerson: (id: string) => Person | undefined,
+        resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart,
+        getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[],
+    ) {
+        this.tabIndex = tabIndex;
+        this.name = name;
+        this.sheetId = sheetId;
+        this.state = state;
+        this.path = part.path;
+        this.rawPart = part.rawPart;
+        this.rawWorksheet = part;
+        this.getSharedStrings = getSharedStrings;
+        this.getSharedStringsPart = getSharedStringsPart;
+        this.resolveDrawing = resolveDrawing;
+        this.getDrawingChartParts = getDrawingChartParts;
+
+        this.loadComments = createLazySingleRelPart({
+            source: part.rawPart,
+            ownerLabel: `Worksheet ${part.path}`,
+            relLabel: 'comments',
+            match: (rel) => isOfficeRelType(rel.type, 'comments'),
+            parse: parseCommentsPart,
+            errorCode: 'INVALID_COMMENTS',
+        });
+        this.loadThreadedComments = createLazySingleRelPart({
+            source: part.rawPart,
+            ownerLabel: `Worksheet ${part.path}`,
+            relLabel: 'threadedComment',
+            match: (rel) => rel.type === THREADED_COMMENT_REL_TYPE,
+            parse: parseThreadedCommentsPart,
+            errorCode: 'INVALID_THREADED_COMMENTS',
+        });
+
+        this.host = {
+            worksheet: this,
+            path: this.path,
+            rawWorksheet: this.rawWorksheet,
+            createCell: (row, col, ref) => this.buildCellHandle(row, col, ref),
+            resolveCellValue: (cell) => this.resolveCell(cell),
+            resolveCellRichText: (cell) => this.resolveRichText(cell),
+            findMergedRange: (row, col) => this.findMergedRangeAt(row, col),
+            findHyperlink: (row, col) => this.entities.findHyperlinkAt(row, col),
+            findComment: (row, col) => this.entities.findCommentAt(row, col),
+            findThreadedComments: (row, col) => this.entities.findThreadedCommentsAt(row, col),
+            findTable: (row, col) => this.entities.findTableAt(row, col),
+            findDataValidations: (row, col) => this.entities.findDataValidationsAt(row, col),
+            findConditionalFormattings: (row, col) =>
+                this.entities.findConditionalFormattingsAt(row, col),
+        };
+
+        this.entities = new WorksheetEntityIndex(
+            this.rawPart,
+            this.rawWorksheet,
+            this.host,
+            this.loadComments,
+            this.loadThreadedComments,
+            getPerson,
+        );
+
+        this.parts = {
+            worksheet: part,
+            tables: () => this.entities.tables(),
+            comments: () => this.loadComments(),
+            threadedComments: () => this.loadThreadedComments(),
+            drawing: () => this.loadDrawingPart(),
+            charts: () => this.loadChartParts(),
+        };
+    }
+
+    // ------------------------------------------------------------------
+    // 范围与合并区域
+    // ------------------------------------------------------------------
+
+    /** 工作表 XML `<dimension ref="..."/>` 声明的范围（省略时为 `undefined`）。 */
+    dimension(): FRange | undefined {
+        if (!this.dimensionLoaded) {
+            const dim = this.rawWorksheet.dimension;
+            this.cachedDimension =
+                dim !== undefined
+                    ? new FRange(this.host, dim.startRow, dim.startCol, dim.endRow, dim.endCol)
+                    : undefined;
+            this.dimensionLoaded = true;
+        }
+        return this.cachedDimension;
+    }
+
+    /** 按 `<sheetData>` 中实际存在的 `<c>` 计算出的最小外接矩形（空表时返回 `undefined`）。 */
+    usedRange(): FRange | undefined {
+        if (!this.usedRangeLoaded) {
+            let minRow = Number.POSITIVE_INFINITY;
+            let maxRow = 0;
+            let minCol = Number.POSITIVE_INFINITY;
+            let maxCol = 0;
+            for (const row of this.rawWorksheet.rows.values()) {
+                for (const cell of row.cells.values()) {
+                    if (cell.row < minRow) minRow = cell.row;
+                    if (cell.row > maxRow) maxRow = cell.row;
+                    if (cell.col < minCol) minCol = cell.col;
+                    if (cell.col > maxCol) maxCol = cell.col;
+                }
+            }
+            this.cachedUsedRange =
+                maxRow > 0 ? new FRange(this.host, minRow, minCol, maxRow, maxCol) : undefined;
+            this.usedRangeLoaded = true;
+        }
+        return this.cachedUsedRange;
+    }
+
+    /** 返回全部 `<mergeCells>` 包装后的只读 `FRange` 列表（按文档顺序）。 */
+    mergedRanges(): readonly FRange[] {
+        if (this.cachedMergedRanges === undefined) {
+            this.cachedMergedRanges = this.rawWorksheet.mergeCells.map(
+                (m) => new FRange(this.host, m.startRow, m.startCol, m.endRow, m.endCol),
+            );
+        }
+        return this.cachedMergedRanges;
+    }
+
+    // ------------------------------------------------------------------
+    // 坐标定位、区域与稀疏遍历
+    // ------------------------------------------------------------------
+
+    /**
+     * 按 A1 坐标（大小写不敏感）或 1-based `(row, col)` 获取单元格只读句柄 `FCell`。
+     * 非法坐标抛出 `XlsxError('INVALID_CELL_REF')`；合法但 XML 缺失的格返回 `exists === false` 的句柄。
+     */
+    cell(ref: string): FCell;
+    cell(row: number, col: number): FCell;
+    cell(refOrRow: string | number, col?: number): FCell {
+        if (typeof refOrRow === 'string') {
+            const parsed = parseCellRef(refOrRow);
+            if (parsed === undefined) {
+                throw new XlsxError(
+                    'INVALID_CELL_REF',
+                    `Invalid cell reference ${JSON.stringify(refOrRow)} in ${this.path}`,
+                    { path: this.path, cellRef: refOrRow },
+                );
+            }
+            return this.buildCellHandle(parsed.row, parsed.col, parsed.ref);
+        }
+        if (
+            !Number.isSafeInteger(refOrRow) ||
+            refOrRow < 1 ||
+            col === undefined ||
+            !Number.isSafeInteger(col) ||
+            col < 1
+        ) {
+            throw new XlsxError(
+                'INVALID_CELL_REF',
+                `Invalid cell coordinates (${String(refOrRow)}, ${String(col)}) in ${this.path}`,
+                { path: this.path },
+            );
+        }
+        return this.buildCellHandle(refOrRow, col);
+    }
+
+    /**
+     * 按 `ST_Ref`（单格如 `'A1'` 或区域如 `'A1:C3'`，大小写不敏感）或 1-based 四角坐标获取 `FRange`。
+     * 非法格式、非正整数或倒置范围抛出 `XlsxError('INVALID_CELL_REF')`。
+     */
+    range(ref: string): FRange;
+    range(startRow: number, startCol: number, endRow: number, endCol: number): FRange;
+    range(
+        refOrStartRow: string | number,
+        startCol?: number,
+        endRow?: number,
+        endCol?: number,
+    ): FRange {
+        if (typeof refOrStartRow === 'string') {
+            const parsed = parseCellRange(refOrStartRow);
+            if (parsed === undefined) {
+                throw new XlsxError(
+                    'INVALID_CELL_REF',
+                    `Invalid cell range ${JSON.stringify(refOrStartRow)} in ${this.path}`,
+                    { path: this.path, cellRef: refOrStartRow },
+                );
+            }
+            return new FRange(
+                this.host,
+                parsed.startRow,
+                parsed.startCol,
+                parsed.endRow,
+                parsed.endCol,
+            );
+        }
+        if (
+            !Number.isSafeInteger(refOrStartRow) ||
+            refOrStartRow < 1 ||
+            startCol === undefined ||
+            !Number.isSafeInteger(startCol) ||
+            startCol < 1 ||
+            endRow === undefined ||
+            !Number.isSafeInteger(endRow) ||
+            endRow < 1 ||
+            endCol === undefined ||
+            !Number.isSafeInteger(endCol) ||
+            endCol < 1 ||
+            refOrStartRow > endRow ||
+            startCol > endCol
+        ) {
+            throw new XlsxError(
+                'INVALID_CELL_REF',
+                `Invalid cell range coordinates (${String(refOrStartRow)}, ${String(startCol)}, ${String(endRow)}, ${String(endCol)}) in ${this.path}`,
+                { path: this.path },
+            );
+        }
+        return new FRange(this.host, refOrStartRow, startCol, endRow, endCol);
+    }
+
+    /** 按文档顺序稀疏遍历工作表内真实存在于 XML `<sheetData>` 中的全部单元格（不物化空格）。 */
+    *iterCells(): IterableIterator<FCell> {
+        for (const row of this.rawWorksheet.rows.values()) {
+            for (const cell of row.cells.values()) {
+                yield this.buildCellHandle(cell.row, cell.col, cell.ref);
+            }
+        }
+    }
+
+    /** 按 1-based 行号查找 `<row>` 元数据（非法行号抛 `XlsxError('INVALID_CELL_REF')`；稀疏缺失返回 `undefined`）。 */
+    row(rowNumber: number): Row | undefined {
+        if (!Number.isSafeInteger(rowNumber) || rowNumber < 1) {
+            throw new XlsxError(
+                'INVALID_CELL_REF',
+                `Invalid 1-based row number ${String(rowNumber)} in ${this.path}`,
+                { path: this.path },
+            );
+        }
+        return this.rawWorksheet.rows.get(rowNumber);
+    }
+
+    /** 按 1-based 列号或 ASCII 列字母（如 `1` / `'A'` / `'aa'`）查找首个覆盖该列的 `<col>` 定义；非法参数抛 `XlsxError('INVALID_CELL_REF')`。 */
+    col(col: number | string): Col | undefined {
+        let colIndex: number;
+        if (typeof col === 'string') {
+            const parsed = parseColRef(col);
+            if (parsed === undefined) {
+                throw new XlsxError(
+                    'INVALID_CELL_REF',
+                    `Invalid column reference ${JSON.stringify(col)} in ${this.path}`,
+                    { path: this.path, cellRef: col },
+                );
+            }
+            colIndex = parsed;
+        } else {
+            if (!Number.isSafeInteger(col) || col < 1) {
+                throw new XlsxError(
+                    'INVALID_CELL_REF',
+                    `Invalid 1-based column index ${String(col)} in ${this.path}`,
+                    { path: this.path },
+                );
+            }
+            colIndex = col;
+        }
+        return this.rawWorksheet.cols.find((c) => c.min <= colIndex && colIndex <= c.max);
+    }
+
+    // ------------------------------------------------------------------
+    // 表级实体查询
+    // ------------------------------------------------------------------
+
+    /** 按 `<tableParts>` 顺序返回当前工作表的全部表格。 */
+    tables(): readonly TablePart[] {
+        return this.entities.tables();
+    }
+
+    /** 按 `displayName` 或 `name` 查找当前工作表内的表格（大小写不敏感）。 */
+    table(name: string): TablePart | undefined {
+        return this.entities.tableByName(name);
+    }
+
+    /** 返回当前工作表的全部超链接语义视图（自动经 `.rels` 解引用目标）。 */
+    hyperlinks(): readonly FHyperlink[] {
+        return this.entities.hyperlinks();
+    }
+
+    /** 返回当前工作表的全部传统批注语义视图（自动解引用作者与纯文本）。 */
+    comments(): readonly FComment[] {
+        return this.entities.comments();
+    }
+
+    /** 返回当前工作表的全部线程批注语义视图（自动经 `wb.person()` 解引用作者与 `@mention`）。 */
+    threadedComments(): readonly FThreadedComment[] {
+        return this.entities.threadedComments();
+    }
+
+    /** 首次调用时按需解析并缓存工作表底层 `XmlDocument`。 */
+    xmlDocument(): XmlDocument {
+        return this.rawWorksheet.xmlDocument();
+    }
+
+    // ------------------------------------------------------------------
+    // 内部解析辅助
+    // ------------------------------------------------------------------
+
+    private buildCellHandle(row: number, col: number, normalizedRef?: string): FCell {
+        const partModel = this.rawWorksheet.rows.get(row)?.cells.get(col);
+        const ref = partModel?.ref ?? normalizedRef ?? formatCellRef(row, col);
+        return new FCell(this.host, ref, row, col, partModel);
+    }
+
+    private resolveCell(cell: Cell): ResolvedCellValue {
+        const needsSharedStrings =
+            cell.t === 's' && cell.v !== undefined && cell.v.trim().length > 0;
+        return resolveCellValue(
+            cell,
+            needsSharedStrings ? this.getSharedStrings() : undefined,
+            this.path,
+        );
+    }
+
+    private resolveRichText(cell: Cell): RichText | undefined {
+        if (cell.t === 'inlineStr') {
+            return cell.is;
+        }
+        if (cell.t !== 's') {
+            return undefined;
+        }
+        if (cell.v === undefined || cell.v.trim().length === 0) {
+            return undefined;
+        }
+        const index = parseUnsignedInt(cell.v);
+        if (index === undefined) {
+            throw new XlsxError(
+                'INVALID_SHARED_STRING_INDEX',
+                `Invalid shared string index ${JSON.stringify(cell.v)} at cell ${cell.ref}`,
+                { path: this.path, cellRef: cell.ref },
+            );
+        }
+        const sst = this.getSharedStringsPart();
+        if (sst === undefined || index >= sst.si.length) {
+            throw new XlsxError(
+                'INVALID_SHARED_STRING_INDEX',
+                `Shared string index ${index} out of bounds (size=${sst?.si.length ?? 0}) at cell ${cell.ref}`,
+                { path: this.path, cellRef: cell.ref },
+            );
+        }
+        return sst.si[index];
+    }
+
+    private loadDrawingPart(): DrawingPart | undefined {
+        if (this.drawingLoaded) {
+            return this.cachedDrawingPart;
+        }
+        const ref = this.rawWorksheet.drawing;
+        if (ref === undefined) {
+            this.drawingLoaded = true;
+            return undefined;
+        }
+        const parsed = this.resolveDrawing(this.rawPart, ref.rId);
+        this.cachedDrawingPart = parsed;
+        this.drawingLoaded = true;
+        return parsed;
+    }
+
+    private loadChartParts(): readonly ChartPart[] {
+        if (this.cachedChartParts !== undefined) {
+            return this.cachedChartParts;
+        }
+        const drawing = this.loadDrawingPart();
+        const charts = drawing !== undefined ? this.getDrawingChartParts(drawing) : [];
+        this.cachedChartParts = charts;
+        return charts;
+    }
+
+    private findMergedRangeAt(row: number, col: number): FRange | undefined {
+        for (const range of this.mergedRanges()) {
+            if (
+                row >= range.startRow &&
+                row <= range.endRow &&
+                col >= range.startCol &&
+                col <= range.endCol
+            ) {
+                return range;
+            }
+        }
+        return undefined;
+    }
+}
