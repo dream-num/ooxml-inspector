@@ -42,7 +42,6 @@ describe('drawingml/main shared readers (spPr, blipFill, txBody)', () => {
                 flipV: undefined,
             },
             prstGeom: { prst: 'roundRect' },
-            hasCustGeom: undefined,
             fill: {
                 type: 'gradFill',
                 flip: 'xy',
@@ -86,7 +85,6 @@ describe('drawingml/main shared readers (spPr, blipFill, txBody)', () => {
             blip: { embed: 'rId2', link: undefined, cstate: 'print' },
             srcRect: { l: 5000, t: 10000, r: undefined, b: undefined },
             stretch: { fillRect: { l: undefined, t: undefined, r: undefined, b: undefined } },
-            tile: undefined,
         });
 
         const emptyStretch = readXml(

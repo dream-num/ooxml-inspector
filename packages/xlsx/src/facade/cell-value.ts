@@ -18,18 +18,16 @@ export type CellValueType = 'empty' | 'number' | 'string' | 'boolean' | 'error';
 export type CellValue = number | string | boolean | null;
 
 /**
- * Facade 解析后的单元格语义值与缓存状态。
+ * Facade 解析后的单元格语义值与分类。
  * @public
  */
 export interface ResolvedCellValue {
     readonly value: CellValue;
     readonly valueType: CellValueType;
-    /** 区分未缓存公式与缓存空字符串（`t="str"` + `<v/>`）。 */
-    readonly hasCachedValue: boolean;
 }
 
 /**
- * 基于忠实 Part Model `Cell` 与可选共享字符串表，计算单元格语义值、类型与缓存标志。
+ * 基于忠实 Part Model `Cell` 与可选共享字符串表，计算单元格语义值与类型。
  * @public
  */
 export function resolveCellValue(
@@ -39,13 +37,11 @@ export function resolveCellValue(
 ): ResolvedCellValue {
     const cellType = cell.t ?? 'n';
     const rawV = cell.v;
-    const hasCachedValue =
-        cellType === 'str' ? rawV !== undefined : rawV !== undefined && rawV.length > 0;
 
     switch (cellType) {
         case 'n': {
             if (rawV === undefined || rawV === '') {
-                return { value: null, valueType: 'empty', hasCachedValue: false };
+                return { value: null, valueType: 'empty' };
             }
             const num = parseXmlDouble(rawV);
             if (num === undefined) {
@@ -55,15 +51,15 @@ export function resolveCellValue(
                     cellErrorOptions(partPath, cell.ref),
                 );
             }
-            return { value: num, valueType: 'number', hasCachedValue: true };
+            return { value: num, valueType: 'number' };
         }
         case 's': {
             if (rawV === undefined) {
-                return { value: null, valueType: 'empty', hasCachedValue: false };
+                return { value: null, valueType: 'empty' };
             }
             const trimmed = rawV.trim();
             if (trimmed === '') {
-                return { value: null, valueType: 'empty', hasCachedValue: false };
+                return { value: null, valueType: 'empty' };
             }
             const idx = parseUnsignedInt(trimmed);
             if (idx === undefined || idx >= sharedStrings.length) {
@@ -81,32 +77,30 @@ export function resolveCellValue(
                     cellErrorOptions(partPath, cell.ref),
                 );
             }
-            return { value: resolved, valueType: 'string', hasCachedValue: true };
+            return { value: resolved, valueType: 'string' };
         }
         case 'inlineStr': {
             return {
                 value: cell.is !== undefined ? richTextToPlainText(cell.is) : '',
                 valueType: 'string',
-                hasCachedValue,
             };
         }
         case 'str': {
             if (rawV === undefined) {
-                return { value: null, valueType: 'empty', hasCachedValue: false };
+                return { value: null, valueType: 'empty' };
             }
             return {
                 value: decodeXstring(rawV),
                 valueType: 'string',
-                hasCachedValue: true,
             };
         }
         case 'b': {
             if (rawV === undefined) {
-                return { value: null, valueType: 'empty', hasCachedValue: false };
+                return { value: null, valueType: 'empty' };
             }
             const trimmed = rawV.trim();
             if (trimmed === '') {
-                return { value: null, valueType: 'empty', hasCachedValue: false };
+                return { value: null, valueType: 'empty' };
             }
             const parsedBool = parseXmlBoolean(trimmed);
             if (parsedBool === undefined) {
@@ -116,19 +110,19 @@ export function resolveCellValue(
                     cellErrorOptions(partPath, cell.ref),
                 );
             }
-            return { value: parsedBool, valueType: 'boolean', hasCachedValue: true };
+            return { value: parsedBool, valueType: 'boolean' };
         }
         case 'e': {
             if (rawV === undefined || rawV === '') {
-                return { value: null, valueType: 'empty', hasCachedValue: false };
+                return { value: null, valueType: 'empty' };
             }
-            return { value: rawV, valueType: 'error', hasCachedValue: true };
+            return { value: rawV, valueType: 'error' };
         }
         case 'd': {
             if (rawV === undefined || rawV === '') {
-                return { value: null, valueType: 'empty', hasCachedValue: false };
+                return { value: null, valueType: 'empty' };
             }
-            return { value: rawV, valueType: 'string', hasCachedValue: true };
+            return { value: rawV, valueType: 'string' };
         }
     }
 }

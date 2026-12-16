@@ -12,6 +12,8 @@ import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readStyleColor } from '../styles/color.js';
 import type { StyleColor } from '../styles/color.js';
 import { readHeaderFooter } from '../worksheet/header-footer.js';
@@ -90,6 +92,7 @@ export interface ChartsheetPart extends XmlPartModel {
     readonly legacyDrawing: WorksheetRelRef | undefined;
     readonly legacyDrawingHF: WorksheetRelRef | undefined;
     readonly picture: WorksheetRelRef | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 const CHARTSHEET_CHILD_ORDER = new Map<string, number>([
@@ -134,6 +137,7 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
     let legacyDrawing: WorksheetRelRef | undefined;
     let legacyDrawingHF: WorksheetRelRef | undefined;
     let picture: WorksheetRelRef | undefined;
+    let extLst: readonly UnknownExtension[] = [];
 
     try {
         readXmlBytes(bytes, (r) => {
@@ -230,7 +234,14 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
                     case 'customSheetViews':
                     case 'drawingHF':
                     case 'webPublishItems':
+                        return;
                     case 'extLst':
+                        extLst = readExtLst(
+                            r,
+                            (ns) => ns === rootNs,
+                            'INVALID_CHARTSHEET',
+                            partPath,
+                        );
                         return;
                 }
             });
@@ -279,6 +290,7 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
         legacyDrawing,
         legacyDrawingHF,
         picture,
+        extLst,
         xmlDocument: createLazyXmlDocument(bytes),
     };
 }

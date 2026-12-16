@@ -41,7 +41,7 @@ const ws = wb.worksheet('Summary');
 if (ws) {
     const cell = ws.cell('C2');
     const val = ws.cellValue('C2');
-    console.log(cell?.t, cell?.s, cell?.f?.text, val?.valueType, val?.value, val?.hasCachedValue);
+    console.log(cell?.t, cell?.s, cell?.f?.text, val?.valueType, val?.value);
 
     console.log(ws.dimension?.ref);
     console.log(ws.col(1)?.width, ws.row(2)?.ht, ws.row(2)?.customHeight);

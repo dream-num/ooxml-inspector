@@ -2,6 +2,8 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
+import { readDrawingExtLst } from '../common/ext-lst.js';
+import type { DrawingExtension } from '../common/ext-lst.js';
 import {
     DRAWINGML_CHART_NS,
     DRAWINGML_CHART_STRICT_NS,
@@ -218,6 +220,7 @@ export interface ChartPart extends DrawingMlPartModel {
     readonly externalData: ChartExternalData | undefined;
     readonly printSettings: ChartPrintSettings | undefined;
     readonly userShapesRId: string | undefined;
+    readonly extLst: readonly DrawingExtension[];
 }
 
 const AXIS_TYPES = new Set<string>(['catAx', 'valAx', 'dateAx', 'serAx']);
@@ -245,6 +248,7 @@ export function parseChartPart(part: Part): ChartPart {
     let externalData: ChartExternalData | undefined;
     let printSettings: ChartPrintSettings | undefined;
     let userShapesRId: string | undefined;
+    let extLst: readonly DrawingExtension[] = [];
 
     const bytes = part.bytes();
     readXmlBytes(bytes, (r) => {
@@ -343,6 +347,7 @@ export function parseChartPart(part: Part): ChartPart {
                     return;
                 case 'extLst':
                     advance(14);
+                    extLst = readDrawingExtLst(r, cNs, false, 'INVALID_CHART', partPath);
                     return;
             }
         });
@@ -372,6 +377,7 @@ export function parseChartPart(part: Part): ChartPart {
         externalData,
         printSettings,
         userShapesRId,
+        extLst,
         xmlDocument: createLazyXmlDocument(bytes),
     };
 }

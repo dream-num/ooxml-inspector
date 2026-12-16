@@ -26,17 +26,14 @@ describe('facade/cell-value (resolveCellValue)', () => {
         expect(resolveCellValue(makeCell({ v: '42.5' }))).toEqual({
             value: 42.5,
             valueType: 'number',
-            hasCachedValue: true,
         });
         expect(resolveCellValue(makeCell({ t: 'n', v: undefined }))).toEqual({
             value: null,
             valueType: 'empty',
-            hasCachedValue: false,
         });
         expect(resolveCellValue(makeCell({ t: 's', v: '1' }), ['zero', 'one'])).toEqual({
             value: 'one',
             valueType: 'string',
-            hasCachedValue: true,
         });
         expect(
             resolveCellValue(
@@ -56,43 +53,35 @@ describe('facade/cell-value (resolveCellValue)', () => {
         ).toEqual({
             value: 'Inline',
             valueType: 'string',
-            hasCachedValue: false,
         });
-        // t="str" + <v/> 为缓存空字符串，hasCachedValue 为 true
+        // t="str" + <v/> 为缓存空字符串，与未缓存（v === undefined）区分
         expect(resolveCellValue(makeCell({ t: 'str', v: '' }))).toEqual({
             value: '',
             valueType: 'string',
-            hasCachedValue: true,
         });
         expect(resolveCellValue(makeCell({ t: 'str', v: 'A_x0020_B' }))).toEqual({
             value: 'A B',
             valueType: 'string',
-            hasCachedValue: true,
         });
         expect(resolveCellValue(makeCell({ t: 'str', v: undefined }))).toEqual({
             value: null,
             valueType: 'empty',
-            hasCachedValue: false,
         });
         expect(resolveCellValue(makeCell({ t: 'b', v: '1' }))).toEqual({
             value: true,
             valueType: 'boolean',
-            hasCachedValue: true,
         });
         expect(resolveCellValue(makeCell({ t: 'b', v: '0' }))).toEqual({
             value: false,
             valueType: 'boolean',
-            hasCachedValue: true,
         });
         expect(resolveCellValue(makeCell({ t: 'e', v: '#DIV/0!' }))).toEqual({
             value: '#DIV/0!',
             valueType: 'error',
-            hasCachedValue: true,
         });
         expect(resolveCellValue(makeCell({ t: 'd', v: '2026-12-16T00:00:00Z' }))).toEqual({
             value: '2026-12-16T00:00:00Z',
             valueType: 'string',
-            hasCachedValue: true,
         });
     });
 

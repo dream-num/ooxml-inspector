@@ -1,0 +1,207 @@
+import { openPackage } from '@ooxml-inspector/opc';
+import { strToU8, zipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+
+import { OFFICE_REL_NS, SPREADSHEET_NS } from '../../../src/common/namespace.js';
+import { XlsxError } from '../../../src/errors.js';
+import { parseCalcChainPart } from '../../../src/parts/calc-chain/index.js';
+import { parseChartsheetPart } from '../../../src/parts/chartsheet/index.js';
+import { parseCommentsPart } from '../../../src/parts/comments/index.js';
+import { parseExternalLinkPart } from '../../../src/parts/external-links/index.js';
+import { parsePersonsPart } from '../../../src/parts/persons/index.js';
+import { parseSharedStringsPart } from '../../../src/parts/shared-strings/index.js';
+import { parseStylesPart } from '../../../src/parts/styles/index.js';
+import { parseTablePart } from '../../../src/parts/table/index.js';
+import { parseThreadedCommentsPart } from '../../../src/parts/threaded-comments/index.js';
+import { parseWorkbookPart } from '../../../src/parts/workbook/index.js';
+import { parseWorksheetPart } from '../../../src/parts/worksheet/index.js';
+
+const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const TC_NS = 'http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments';
+const EXT_NS = 'urn:example:ext';
+
+function makePart(path: string, xml: string) {
+    const cleanPath = path.startsWith('/') ? path.slice(1) : path;
+    const archive = zipSync({
+        '[Content_Types].xml': strToU8(
+            `<Types xmlns="${CT_NS}"><Default Extension="xml" ContentType="application/xml"/></Types>`,
+        ),
+        [cleanPath]: strToU8(xml),
+    });
+    const part = openPackage(archive).part(`/${cleanPath}`);
+    if (part === undefined) {
+        throw new Error(`missing part ${path}`);
+    }
+    return part;
+}
+
+const SAMPLE_EXT_LST = `<extLst>
+    <ext uri="{AAAA-1111}"><ex:item k="v"/></ext>
+    <ext><ex:noUri/></ext>
+</extLst>`;
+
+const SAMPLE_TC_EXT_LST = `<extLst>
+    <x:ext uri="{AAAA-1111}"><ex:item k="v"/></x:ext>
+    <x:ext><ex:noUri/></x:ext>
+</extLst>`;
+
+describe('parts/* (<extLst> unknown XmlNode preservation and validation)', () => {
+    it('preserves <extLst> entries with inherited namespaces and optional uri across all SpreadsheetML and MS-XLSX parts', () => {
+        const cases = [
+            {
+                label: 'WorkbookPart',
+                extLst: parseWorkbookPart(
+                    makePart(
+                        '/xl/workbook.xml',
+                        `<workbook xmlns="${SPREADSHEET_NS}" xmlns:ex="${EXT_NS}"><sheets/>${SAMPLE_EXT_LST}</workbook>`,
+                    ),
+                ).extLst,
+            },
+            {
+                label: 'WorksheetPart',
+                extLst: parseWorksheetPart(
+                    makePart(
+                        '/xl/worksheets/sheet1.xml',
+                        `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:ex="${EXT_NS}"><sheetData/>${SAMPLE_EXT_LST}</worksheet>`,
+                    ),
+                ).extLst,
+            },
+            {
+                label: 'StylesPart',
+                extLst: parseStylesPart(
+                    makePart(
+                        '/xl/styles.xml',
+                        `<styleSheet xmlns="${SPREADSHEET_NS}" xmlns:ex="${EXT_NS}">${SAMPLE_EXT_LST}</styleSheet>`,
+                    ),
+                ).extLst,
+            },
+            {
+                label: 'SharedStringsPart',
+                extLst: parseSharedStringsPart(
+                    makePart(
+                        '/xl/sharedStrings.xml',
+                        `<sst xmlns="${SPREADSHEET_NS}" xmlns:ex="${EXT_NS}"><si><t>A</t></si>${SAMPLE_EXT_LST}</sst>`,
+                    ),
+                ).extLst,
+            },
+            {
+                label: 'CalcChainPart',
+                extLst: parseCalcChainPart(
+                    makePart(
+                        '/xl/calcChain.xml',
+                        `<calcChain xmlns="${SPREADSHEET_NS}" xmlns:ex="${EXT_NS}"><c r="A1" i="1"/>${SAMPLE_EXT_LST}</calcChain>`,
+                    ),
+                ).extLst,
+            },
+            {
+                label: 'TablePart',
+                extLst: parseTablePart(
+                    makePart(
+                        '/xl/tables/table1.xml',
+                        `<table xmlns="${SPREADSHEET_NS}" xmlns:ex="${EXT_NS}" id="1" displayName="T1" ref="A1:A2"><tableColumns count="1"><tableColumn id="1" name="Col1"/></tableColumns>${SAMPLE_EXT_LST}</table>`,
+                    ),
+                ).extLst,
+            },
+            {
+                label: 'CommentsPart',
+                extLst: parseCommentsPart(
+                    makePart(
+                        '/xl/comments1.xml',
+                        `<comments xmlns="${SPREADSHEET_NS}" xmlns:ex="${EXT_NS}"><authors><author>A</author></authors><commentList/>${SAMPLE_EXT_LST}</comments>`,
+                    ),
+                ).extLst,
+            },
+            {
+                label: 'ChartsheetPart',
+                extLst: parseChartsheetPart(
+                    makePart(
+                        '/xl/chartsheets/sheet1.xml',
+                        `<chartsheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}" xmlns:ex="${EXT_NS}"><sheetViews><sheetView workbookViewId="0"/></sheetViews><drawing r:id="rId1"/>${SAMPLE_EXT_LST}</chartsheet>`,
+                    ),
+                ).extLst,
+            },
+            {
+                label: 'ExternalLinkPart',
+                extLst: parseExternalLinkPart(
+                    makePart(
+                        '/xl/externalLinks/externalLink1.xml',
+                        `<externalLink xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}" xmlns:ex="${EXT_NS}"><externalBook r:id="rId1"/>${SAMPLE_EXT_LST}</externalLink>`,
+                    ),
+                ).extLst,
+            },
+            {
+                label: 'ThreadedCommentsPart',
+                extLst: parseThreadedCommentsPart(
+                    makePart(
+                        '/xl/threadedComments/threadedComment1.xml',
+                        `<ThreadedComments xmlns="${TC_NS}" xmlns:x="${SPREADSHEET_NS}" xmlns:ex="${EXT_NS}">${SAMPLE_TC_EXT_LST}</ThreadedComments>`,
+                    ),
+                ).extLst,
+            },
+            {
+                label: 'PersonsPart',
+                extLst: parsePersonsPart(
+                    makePart(
+                        '/xl/persons/person.xml',
+                        `<personList xmlns="${TC_NS}" xmlns:x="${SPREADSHEET_NS}" xmlns:ex="${EXT_NS}">${SAMPLE_TC_EXT_LST}</personList>`,
+                    ),
+                ).extLst,
+            },
+        ];
+
+        for (const { label, extLst } of cases) {
+            expect(extLst, label).toHaveLength(2);
+            const first = extLst[0];
+            expect(first?.type, label).toBe('unknown');
+            expect(first?.uri, label).toBe('{AAAA-1111}');
+            expect(first?.node.child('item', EXT_NS)?.attr('k'), label).toBe('v');
+            expect(first?.node.rawStr(), label).toContain('uri="{AAAA-1111}"');
+
+            const second = extLst[1];
+            expect(second?.type, label).toBe('unknown');
+            expect(second?.uri, label).toBeUndefined();
+            expect(second?.node.child('noUri', EXT_NS), label).toBeDefined();
+
+            // 未知扩展树通过 XmlNode.toJSON() 保持无循环引用，可安全 JSON.stringify
+            expect(() => JSON.stringify(extLst), label).not.toThrow();
+        }
+    });
+
+    it('rejects unexpected children inside <extLst> and duplicate <extLst> containers', () => {
+        expect(() =>
+            parseWorkbookPart(
+                makePart(
+                    '/xl/workbook.xml',
+                    `<workbook xmlns="${SPREADSHEET_NS}"><sheets/><extLst><bad/></extLst></workbook>`,
+                ),
+            ),
+        ).toThrow(XlsxError);
+
+        expect(() =>
+            parseWorksheetPart(
+                makePart(
+                    '/xl/worksheets/sheet1.xml',
+                    `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/><extLst/><extLst/></worksheet>`,
+                ),
+            ),
+        ).toThrow(XlsxError);
+
+        expect(() =>
+            parseStylesPart(
+                makePart(
+                    '/xl/styles.xml',
+                    `<styleSheet xmlns="${SPREADSHEET_NS}"><extLst><bad/></extLst></styleSheet>`,
+                ),
+            ),
+        ).toThrow(XlsxError);
+
+        expect(() =>
+            parseSharedStringsPart(
+                makePart(
+                    '/xl/sharedStrings.xml',
+                    `<sst xmlns="${SPREADSHEET_NS}"><extLst/><si><t>late</t></si></sst>`,
+                ),
+            ),
+        ).toThrow(XlsxError);
+    });
+});

@@ -107,7 +107,6 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         expect(first?.cellValue('A1')).toEqual({
             value: 'StrictVal',
             valueType: 'string',
-            hasCachedValue: true,
         });
         expect(first?.cellValueAt(1, 1)?.value).toBe('StrictVal');
         expect(first?.cellAt(0, 1)).toBeUndefined();
@@ -262,12 +261,10 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         expect(wb.worksheet('S1')?.cellValue('B1')).toEqual({
             value: null,
             valueType: 'empty',
-            hasCachedValue: false,
         });
         expect(wb.worksheet('S1')?.cellValue('C1')).toEqual({
             value: null,
             valueType: 'empty',
-            hasCachedValue: false,
         });
         expectErrorCode(() => wb.parts.sharedStrings(), 'INVALID_SHARED_STRINGS');
         expect(wb.parts.styles()).toBeUndefined();

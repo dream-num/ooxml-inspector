@@ -67,7 +67,7 @@ Start at the highest level that answers your question and drop down only when yo
 - **`FWorksheet`** (`kind: 'worksheet'`, `tabIndex`)
   - Metadata and common views: `name`, `sheetId`, `state`, `path`, `dimension`, `sheetFormatPr`, `cols`, `rows`, `mergeCells`.
   - Sparse lookup: `col(colIndex)`, `row(rowNumber)`, `cell(ref)`, `cellAt(row, col)`, `forEachCell(fn)`.
-  - Semantic values: `cellValue(ref)`, `cellValueAt(row, col)` returning `ResolvedCellValue` (`value`, `valueType`, `hasCachedValue`).
+  - Semantic values: `cellValue(ref)`, `cellValueAt(row, col)` returning `ResolvedCellValue` (`value`, `valueType`).
   - Drill-down: `part` (`WorksheetPart`), `tableParts()`, `commentsPart()`, `threadedCommentsPart()`, `drawingPart()`, `chartParts()`, `xmlDocument()`, `rawPart`.
 - **`FChartsheet`** (`kind: 'chartsheet'`, `tabIndex`)
   - Metadata and drill-down: `name`, `sheetId`, `state`, `path`, `part` (`ChartsheetPart`), `drawingPart()`, `chartParts()`, `xmlDocument()`, `rawPart`.
@@ -101,7 +101,7 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 | `xl/drawings/drawing*.xml` | `ws.drawingPart()`, `cs.drawingPart()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.chartParts()`, `cs.chartParts()` | `ChartPart` |
 
-Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments/persons) element and attribute names and are exported from this package. Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
+Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments/persons/dynamic arrays) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
 
 ### Error Handling
 

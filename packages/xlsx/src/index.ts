@@ -64,6 +64,7 @@ export type {
     DrawingColor,
     DrawingColorTransform,
     DrawingCoordinate,
+    DrawingExtension,
     DrawingFill,
     DrawingGradientStop,
     DrawingGroupShapeProperties,
@@ -95,6 +96,7 @@ export type {
     ThemeFontScheme,
     ThemeFormatScheme,
     ThemePart,
+    UnknownDrawingExtension,
 } from '@ooxml-inspector/drawingml';
 export type { CoreProperties } from '@ooxml-inspector/opc';
 export type { CellRange } from './common/cell-ref.js';
@@ -167,14 +169,17 @@ export type {
     OleLink,
 } from './parts/external-links/index.js';
 export type {
+    DynamicArrayPropertiesExtension,
     FutureMetadata,
     FutureMetadataBlock,
+    FutureMetadataExtension,
     MetadataBlock,
     MetadataPart,
     MetadataRecord,
     MetadataType,
 } from './parts/metadata/index.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
+export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export { richTextToPlainText } from './parts/shared/rich-text.js';
 export type {
     PhoneticAlignment,

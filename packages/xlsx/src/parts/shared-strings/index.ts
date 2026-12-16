@@ -1,11 +1,13 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 
-import { isSpreadsheetTag } from '../../common/namespace.js';
+import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readRichText } from '../shared/rich-text.js';
 import type { RichText } from '../shared/rich-text.js';
 
@@ -20,6 +22,7 @@ export interface SharedStringsPart extends XmlPartModel {
     readonly uniqueCount: number | undefined;
     /** 按 0-based 索引排列的 `<si>` 忠实富文本条目列表。 */
     readonly si: readonly RichText[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -31,6 +34,7 @@ export function parseSharedStringsPart(part: Part): SharedStringsPart {
     let count: number | undefined;
     let uniqueCount: number | undefined;
     const si: RichText[] = [];
+    let extLst: readonly UnknownExtension[] | undefined;
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -67,10 +71,28 @@ export function parseSharedStringsPart(part: Part): SharedStringsPart {
         }
 
         r.readChildren((child) => {
-            if (!isSpreadsheetTag(child, 'si')) {
+            if (!isSpreadsheetNs(child.namespace)) {
                 return;
             }
-            si.push(readRichText(r, partPath, 'INVALID_SHARED_STRINGS'));
+            if (child.name === 'si') {
+                if (extLst !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_SHARED_STRINGS',
+                        `<si> cannot appear after <extLst> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                si.push(readRichText(r, partPath, 'INVALID_SHARED_STRINGS'));
+            } else if (child.name === 'extLst') {
+                if (extLst !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_SHARED_STRINGS',
+                        `Duplicate <extLst> element in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_SHARED_STRINGS', partPath);
+            }
         });
     });
 
@@ -81,5 +103,6 @@ export function parseSharedStringsPart(part: Part): SharedStringsPart {
         count,
         uniqueCount,
         si,
+        extLst: extLst ?? [],
     };
 }

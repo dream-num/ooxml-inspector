@@ -2,10 +2,13 @@ import type { Part } from '@ooxml-inspector/opc';
 import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 
+import { isSpreadsheetNs } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 
 /** `[MS-XLSX]` `xl/persons/person.xml` 的工作簿隐式关系类型 URI。 */
 export const PERSON_REL_TYPE = 'http://schemas.microsoft.com/office/2017/10/relationships/person';
@@ -31,6 +34,7 @@ export interface Person {
  */
 export interface PersonsPart extends XmlPartModel {
     readonly persons: readonly Person[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -40,6 +44,7 @@ export function parsePersonsPart(part: Part): PersonsPart {
     const bytes = part.bytes();
     const partPath = part.path;
     const persons: Person[] = [];
+    let extLst: readonly UnknownExtension[] = [];
     const seenIds = new Set<string>();
 
     try {
@@ -98,6 +103,7 @@ export function parsePersonsPart(part: Part): PersonsPart {
                 }
                 if (child.name === 'extLst' && !sawExtLst) {
                     sawExtLst = true;
+                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PERSONS', partPath);
                     return;
                 }
                 throw new XlsxError(
@@ -121,6 +127,7 @@ export function parsePersonsPart(part: Part): PersonsPart {
         path: partPath,
         rawPart: part,
         persons,
+        extLst,
         xmlDocument: createLazyXmlDocument(bytes),
     };
 }

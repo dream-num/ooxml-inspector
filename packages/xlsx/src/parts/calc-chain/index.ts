@@ -8,6 +8,8 @@ import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { parseSignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 
 /**
  * 计算链中的单个公式单元格条目（对应 `<c>` / `CT_CalcCell`，ECMA-376 Part 1 §18.6.1）。
@@ -36,6 +38,7 @@ export interface CalcCell {
  */
 export interface CalcChainPart extends XmlPartModel {
     readonly c: readonly CalcCell[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -45,6 +48,7 @@ export function parseCalcChainPart(part: Part): CalcChainPart {
     const bytes = part.bytes();
     const partPath = part.path;
     const cells: CalcCell[] = [];
+    let extLst: readonly UnknownExtension[] = [];
     let sawExtLst = false;
 
     readXmlBytes(bytes, (r) => {
@@ -82,6 +86,7 @@ export function parseCalcChainPart(part: Part): CalcChainPart {
                     );
                 }
                 sawExtLst = true;
+                extLst = readExtLst(r, (ns) => ns === rootNs, 'INVALID_CALC_CHAIN', partPath);
             }
         });
     });
@@ -99,6 +104,7 @@ export function parseCalcChainPart(part: Part): CalcChainPart {
         rawPart: part,
         xmlDocument: createLazyXmlDocument(bytes),
         c: cells,
+        extLst,
     };
 }
 

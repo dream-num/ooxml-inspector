@@ -1,4 +1,9 @@
 const MAX_UNSIGNED_INT = 0xffffffff;
+
+/** 仅裁剪 XML 1.0 空白字符（`#x20 | #x9 | #xD | #xA`）。 */
+export function trimXmlWs(raw: string): string {
+    return raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+}
 const MIN_SIGNED_INT = -2147483648;
 const MAX_SIGNED_INT = 2147483647;
 const XML_UNSIGNED_INT_PATTERN = /^\+?\d+$/;

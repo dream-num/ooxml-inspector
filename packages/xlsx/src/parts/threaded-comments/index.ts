@@ -3,10 +3,13 @@ import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { parseCellRange } from '../../common/cell-ref.js';
+import { isSpreadsheetNs } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 
 /** `[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 的工作表隐式关系类型 URI。 */
 export const THREADED_COMMENT_REL_TYPE =
@@ -52,6 +55,7 @@ export interface ThreadedComment {
  */
 export interface ThreadedCommentsPart extends XmlPartModel {
     readonly threadedComments: readonly ThreadedComment[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -61,6 +65,7 @@ export function parseThreadedCommentsPart(part: Part): ThreadedCommentsPart {
     const bytes = part.bytes();
     const partPath = part.path;
     const threadedComments: ThreadedComment[] = [];
+    let extLst: readonly UnknownExtension[] = [];
     const seenIds = new Set<string>();
 
     try {
@@ -107,6 +112,7 @@ export function parseThreadedCommentsPart(part: Part): ThreadedCommentsPart {
                 }
                 if (child.name === 'extLst' && !sawExtLst) {
                     sawExtLst = true;
+                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_THREADED_COMMENTS', partPath);
                     return;
                 }
                 throw new XlsxError(
@@ -131,6 +137,7 @@ export function parseThreadedCommentsPart(part: Part): ThreadedCommentsPart {
         path: partPath,
         rawPart: part,
         threadedComments,
+        extLst,
         xmlDocument: createLazyXmlDocument(bytes),
     };
 }

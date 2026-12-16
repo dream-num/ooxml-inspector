@@ -5,7 +5,7 @@
 ## XML 与容器
 
 **XmlReader**：
-`@ooxml-inspector/xml` 提供的零树同步流式拉取游标（经 `readXml` / `readXmlBytes` 创建），以 `readRoot` / `readChildren` / `readText` / `skipElement` 等方法配合普通函数调用完成子树委托解析，直接产出纯只读内存模型。
+`@ooxml-inspector/xml` 提供的零树同步流式拉取游标（经 `readXml` / `readXmlBytes` 创建），以 `readRoot` / `readChildren` / `readText` / `collectText` / `skipElement` / `readNode` 等方法配合普通函数调用完成子树委托解析，直接产出纯只读内存模型（需要局部保留未知子树时通过 `readNode()` 提取独立 `XmlNode`）。
 _Avoid_: SAX 包装、事件流、Delegate 栈
 
 **XmlDocument**：
@@ -43,7 +43,7 @@ Part 级按需懒解析并缓存的命名空间感知只读树（经 `xmlDocumen
 _Avoid_: Layer 0、Layer 3、Raw XML、rawXml、rawXMLNode、DOM
 
 **Extension**：
-嵌套在 `<extLst>/<ext uri="...">` 内的应用扩展 XML 子树（如 Excel 的 `x14`、`x15`、`xr2` 扩展），按扩展 URI 唯一标识，通过所属 Part 的 XML Tree（`xmlDocument()`）无损读取。
+嵌套在 `<extLst>/<ext uri="...">` 内的应用扩展条目（如 Excel 的动态数组 `xda`、`x14`、`x15`、`xr2` 扩展），按扩展 URI 唯一标识：已建模扩展在对应 Part Model 的 `extLst` 中以强类型判别联合分支返回（如 `DynamicArrayPropertiesExtension`），未建模扩展以 `UnknownExtension` / `UnknownDrawingExtension`（`type: 'unknown'` + `uri` + 独立 `XmlNode`）无损保留，也可通过所属 Part 的 XML Tree（`xmlDocument()`）查看上下文。
 _Avoid_: 自定义 XML、扩展块
 
 **Cell**：

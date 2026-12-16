@@ -64,6 +64,7 @@ export type {
     ChartManualLayout,
     ChartNumFmt,
 } from './chart/values.js';
+export type { DrawingExtension, UnknownDrawingExtension } from './common/ext-lst.js';
 export {
     DRAWINGML_CHART_NS,
     DRAWINGML_CHART_STRICT_NS,

@@ -67,7 +67,7 @@ if (ws) {
 - **`FWorksheet`**（`kind: 'worksheet'`、`tabIndex`）
   - 基本信息与高频只读视图：`name`、`sheetId`、`state`、`path`、`dimension`、`sheetFormatPr`、`cols`、`rows`、`mergeCells`。
   - 单元格与行列查询：`col(colIndex)`、`row(rowNumber)`、`cell(ref)`、`cellAt(row, col)`、`forEachCell(fn)`。
-  - 语义值读取：`cellValue(ref)`、`cellValueAt(row, col)`，返回 `ResolvedCellValue`（`value`、`valueType`、`hasCachedValue`）。
+  - 语义值读取：`cellValue(ref)`、`cellValueAt(row, col)`，返回 `ResolvedCellValue`（`value`、`valueType`）。
   - 下钻入口：`part`（`WorksheetPart`）、`tableParts()`、`commentsPart()`、`threadedCommentsPart()`、`drawingPart()`、`chartParts()`、`xmlDocument()`、`rawPart`。
 - **`FChartsheet`**（`kind: 'chartsheet'`、`tabIndex`）
   - 基本信息与下钻入口：`name`、`sheetId`、`state`、`path`、`part`（`ChartsheetPart`）、`drawingPart()`、`chartParts()`、`xmlDocument()`、`rawPart`。
@@ -101,7 +101,7 @@ if (ws) {
 | `xl/drawings/drawing*.xml` | `ws.drawingPart()`、`cs.drawingPart()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.chartParts()`、`cs.chartParts()` | `ChartPart` |
 
-各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注与人员目录按 `[MS-XLSX]`）原始标签/属性命名并从本包导出，具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
+各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录与动态数组扩展按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
 
 ### 错误处理
 

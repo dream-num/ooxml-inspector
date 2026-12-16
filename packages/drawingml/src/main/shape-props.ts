@@ -71,7 +71,6 @@ export interface DrawingBlipFill {
     readonly blip: DrawingBlip | undefined;
     readonly srcRect: DrawingRelativeRect | undefined;
     readonly stretch: DrawingStretchInfo | undefined;
-    readonly tile: boolean | undefined;
 }
 
 /**
@@ -125,7 +124,6 @@ export interface DrawingShapeProperties {
     readonly bwMode: string | undefined;
     readonly xfrm: DrawingTransform2D | undefined;
     readonly prstGeom: DrawingPresetGeometry | undefined;
-    readonly hasCustGeom: boolean | undefined;
     readonly fill: DrawingFill | undefined;
     readonly ln: DrawingLineProperties | undefined;
 }
@@ -359,7 +357,6 @@ export function readDrawingBlipFill(
     let blip: DrawingBlip | undefined;
     let srcRect: DrawingRelativeRect | undefined;
     let stretch: DrawingStretchInfo | undefined;
-    let tile: boolean | undefined;
     // CT_BlipFillProperties 顺序：1=blip, 2=srcRect, 3=(tile|stretch)
     let stage = 0;
 
@@ -446,12 +443,11 @@ export function readDrawingBlipFill(
                     );
                 }
                 stage = 3;
-                tile = true;
                 return;
         }
     });
 
-    return { dpi, rotWithShape, blip, srcRect, stretch, tile };
+    return { dpi, rotWithShape, blip, srcRect, stretch };
 }
 
 /**
@@ -617,7 +613,6 @@ export function readDrawingShapeProperties(
 
     let xfrm: DrawingTransform2D | undefined;
     let prstGeom: DrawingPresetGeometry | undefined;
-    let hasCustGeom: boolean | undefined;
     let fill: DrawingFill | undefined;
     let ln: DrawingLineProperties | undefined;
     // CT_ShapeProperties 顺序：1=xfrm, 2=(custGeom|prstGeom), 3=EG_FillProperties,
@@ -669,7 +664,6 @@ export function readDrawingShapeProperties(
                 );
             }
             stage = 2;
-            hasCustGeom = true;
             return;
         }
         if (isDrawingFillTag(child, dmlNs)) {
@@ -741,7 +735,7 @@ export function readDrawingShapeProperties(
         }
     });
 
-    return { bwMode, xfrm, prstGeom, hasCustGeom, fill, ln };
+    return { bwMode, xfrm, prstGeom, fill, ln };
 }
 
 /**

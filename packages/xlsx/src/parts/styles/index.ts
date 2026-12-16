@@ -7,6 +7,8 @@ import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readBorders } from './borders.js';
 import type { Border } from './borders.js';
 import { readCellStyles } from './cell-styles.js';
@@ -66,6 +68,7 @@ export interface StylesPart extends XmlPartModel {
     readonly dxfs: readonly Dxf[];
     readonly tableStyles: TableStyles | undefined;
     readonly colors: StyleColors | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -85,6 +88,7 @@ export function parseStylesPart(part: Part): StylesPart {
     let dxfs: readonly Dxf[] | undefined;
     let tableStyles: TableStyles | undefined;
     let colors: StyleColors | undefined;
+    let extLst: readonly UnknownExtension[] | undefined;
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -210,6 +214,16 @@ export function parseStylesPart(part: Part): StylesPart {
                     }
                     colors = readStyleColors(r, partPath);
                     break;
+                case 'extLst':
+                    if (extLst !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Duplicate <extLst> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_STYLES', partPath);
+                    break;
             }
         });
     });
@@ -228,6 +242,7 @@ export function parseStylesPart(part: Part): StylesPart {
         dxfs: dxfs ?? [],
         tableStyles,
         colors,
+        extLst: extLst ?? [],
     };
 }
 

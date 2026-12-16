@@ -12,6 +12,8 @@ import {
     parseXmlBoolean,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readBookViews } from './book-views.js';
 import type { WorkbookView } from './book-views.js';
 import { readCalcPr } from './calc-pr.js';
@@ -100,6 +102,7 @@ export interface WorkbookPart extends XmlPartModel {
     readonly externalReferences: readonly ExternalReferenceRef[];
     readonly definedNames: readonly DefinedName[];
     readonly calcPr: CalcPr | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 const WORKBOOK_OBJECTS = new Set<string>(['all', 'placeholders', 'none']);
@@ -119,6 +122,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
     let externalReferences: readonly ExternalReferenceRef[] | undefined;
     let definedNames: readonly DefinedName[] | undefined;
     let calcPr: CalcPr | undefined;
+    let extLst: readonly UnknownExtension[] | undefined;
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -215,6 +219,16 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                     }
                     calcPr = readCalcPr(child, partPath);
                     break;
+                case 'extLst':
+                    if (extLst !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate <extLst> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_WORKBOOK', partPath);
+                    break;
             }
         });
     });
@@ -231,6 +245,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
         externalReferences: externalReferences ?? [],
         definedNames: definedNames ?? [],
         calcPr,
+        extLst: extLst ?? [],
     };
 }
 

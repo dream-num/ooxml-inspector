@@ -58,7 +58,7 @@ if (ws) {
     const cell = ws.cell('C2');
     const val = ws.cellValue('C2');
     console.log(cell?.t, cell?.s, cell?.f?.text, cell?.f?.t);
-    console.log(val?.valueType, val?.value, val?.hasCachedValue);
+    console.log(val?.valueType, val?.value);
 
     // 工作表布局与合并单元格
     console.log(ws.dimension?.ref);
