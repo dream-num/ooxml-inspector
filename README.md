@@ -13,7 +13,7 @@ Read-only OOXML inspection library in pure TypeScript, built for programmatic re
 
 ## Quick Start
 
-Install the recommended top-level package `ooxml-inspector` without manually wiring OPC or XML layers:
+Install the top-level entry package `ooxml-inspector` (or `@ooxml-inspector/xlsx` directly if you only inspect `.xlsx` files) without manually wiring OPC or XML layers:
 
 ```bash
 pnpm add ooxml-inspector
@@ -105,11 +105,11 @@ See [`ooxml-inspector`](./packages/ooxml-inspector/README.md) and [`@ooxml-inspe
 
 ## Packages
 
-Install the recommended top-level package `ooxml-inspector` for everyday usage. Lower-level packages are also published independently for direct OPC or XML inspection.
+Install the top-level entry `ooxml-inspector` or `@ooxml-inspector/xlsx` directly. Lower-level packages are also published independently for direct OPC or XML inspection.
 
 | Layer | Package | Responsibility | Version |
 | --- | --- | --- | --- |
-| Recommended Entry | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (currently supports `.xlsx`; `.docx` and `.pptx` not yet supported) | `0.1.0` |
+| Aggregate | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (currently supports `.xlsx`; `.docx` and `.pptx` not yet supported) | `0.1.0` |
 | Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Single-entry `.xlsx` / `.xlsm` / `.xltx` inspector (`openWorkbook`) with Facade, streamed faithful Part models, and lazy Part-level `rawXml()` | `0.1.0` |
 | Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container: ZIP unpacking, Part paths, faithful `[Content_Types].xml` & `*.rels` models with lazy `rawXml()` | `0.1.0` |
 | Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`readXml` / `XmlReader`) and on-demand tree (`XmlDocument`, `XmlNode`) | `0.1.0` |

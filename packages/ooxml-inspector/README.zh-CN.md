@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-纯 TypeScript 实现的只读 OOXML 检查库推荐入口包，面向程序化读取、单元测试、评测系统与导出检查。
+纯 TypeScript 实现的只读 OOXML 检查总入口包，面向程序化读取、单元测试、评测系统与导出检查。
 
 当前支持 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`，底层由 `@ooxml-inspector/xlsx` 提供）；WordprocessingML（`.docx`）与 PresentationML（`.pptx`）尚未支持。
 

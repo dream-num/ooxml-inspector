@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Recommended entry package for read-only OOXML inspection in pure TypeScript, built for programmatic reading, unit tests, evaluation pipelines, and verifying exported Office files.
+Top-level entry package for read-only OOXML inspection in pure TypeScript, built for programmatic reading, unit tests, evaluation pipelines, and verifying exported Office files.
 
 Currently supports SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`, powered by `@ooxml-inspector/xlsx`). WordprocessingML (`.docx`) and PresentationML (`.pptx`) are not yet supported.
 

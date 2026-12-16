@@ -13,7 +13,7 @@
 
 ## 快速开始
 
-推荐直接安装总入口包 `ooxml-inspector`，无需手动组合底层 OPC 或 XML 包：
+安装总入口包 `ooxml-inspector`（若仅检查 `.xlsx`，也可直接安装 `@ooxml-inspector/xlsx`），无需手动组合底层 OPC 或 XML 包：
 
 ```bash
 pnpm add ooxml-inspector
@@ -105,11 +105,11 @@ try {
 
 ## 包结构
 
-日常使用直接安装推荐总入口 `ooxml-inspector`；底层基础包也独立发布，支持直接检查 OPC 容器或 XML。
+可直接安装总入口 `ooxml-inspector` 或单独安装 `@ooxml-inspector/xlsx`；底层基础包也独立发布，支持直接检查 OPC 容器或 XML。
 
 | 层级 | 包名 | 职责 | 版本 |
 | --- | --- | --- | --- |
-| 推荐总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层统一入口包（当前支持 `.xlsx`，`.docx` 与 `.pptx` 尚未支持） | `0.1.0` |
+| 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层统一入口包（当前支持 `.xlsx`，`.docx` 与 `.pptx` 尚未支持） | `0.1.0` |
 | 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`），提供 Facade、流式忠实 Part 模型与 Part 级按需 `rawXml()` | `0.1.0` |
 | 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器：ZIP 解包、Part 路径、忠实 `[Content_Types].xml` 与 `*.rels` 模型及按需 `rawXml()` | `0.1.0` |
 | 基础层 | [`@ooxml-inspector/xml`](./packages/xml/README.zh-CN.md) | 纯 W3C XML 1.0 + 命名空间流式游标（`readXml` / `XmlReader`）与按需文档树（`XmlDocument`、`XmlNode`） | `0.1.0` |
