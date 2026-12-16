@@ -23,7 +23,7 @@ import { resolveCellValue } from './cell-value.js';
 import type { ResolvedCellValue } from './cell-value.js';
 
 /**
- * 电子表格中的单张普通工作表高层门面；内部封装 Layer 1 的 `WorksheetPart`。
+ * 电子表格中的单张普通工作表高层门面；内部封装忠实 Part Model `WorksheetPart`。
  * @public
  */
 export class Sheet {
@@ -42,7 +42,7 @@ export class Sheet {
     readonly path: string;
     /** 底层 OPC `Part`。 */
     readonly rawPart: Part;
-    /** 对应的 Layer 1 忠实工作表模型。 */
+    /** 对应的忠实工作表 Part Model。 */
     readonly part: WorksheetPart;
     /** 工作表 XML 声明的使用范围（`<dimension>`，省略时为 `undefined`）。 */
     readonly dimension: SheetDimension | undefined;

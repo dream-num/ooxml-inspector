@@ -26,7 +26,7 @@ interface SheetMeta {
 export type OpenWorkbookOptions = OpenPackageOptions;
 
 /**
- * 只读 SpreadsheetML 工作簿高层门面，内部编排 Layer 1 忠实 Part 模型。
+ * 只读 SpreadsheetML 工作簿高层门面，内部编排忠实 Part Model。
  * @public
  */
 export class Workbook {
@@ -45,7 +45,7 @@ export class Workbook {
     readonly rawPackage: Package;
     /** `workbook.xml` 对应的底层 OPC `Part`。 */
     readonly rawPart: Part;
-    /** 对应的 Layer 1 忠实工作簿模型。 */
+    /** 对应的忠实工作簿 Part Model。 */
     readonly part: WorkbookPart;
 
     private constructor(rawPackage: Package, part: WorkbookPart, sheetMetas: readonly SheetMeta[]) {

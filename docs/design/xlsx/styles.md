@@ -1,15 +1,15 @@
 # `@ooxml-inspector/xlsx` 样式表 Part（`styles.xml`）设计
 
-本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Layer 1（`src/parts/styles/`）中的 1:1 忠实只读模型、流式解析约定与错误边界。
+本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实只读模型、流式解析约定与错误边界。
 
 - 所属模块总览：[README.md](./README.md)
 - 规范条款与真 Excel 实测档案：[docs/research/xlsx/styles/overview.md](../../research/xlsx/styles/overview.md)
 
 ## 1. 范围与边界
 
-`src/parts/styles/` 严格属于 **Layer 1 忠实 Part 模型**，仅负责把 `xl/styles.xml` 字节流按 ECMA-376 Part 1 忠实翻译为不可变只读内存对象：
+`src/parts/styles/` 严格属于 **Part Model（Part 忠实模型）**，仅负责把 `xl/styles.xml` 字节流按 ECMA-376 Part 1 忠实翻译为不可变只读内存对象：
 
-- **只做 1:1 翻译**：不做 `cellXfs` / `cellStyleXfs` 层叠继承、不补全内建 `numFmtId`（0–163）格式串、不跨 Part 查 `theme1.xml` 计算最终 RGB 颜色、不执行 `tint` 亮度换算、不校验跨表索引（如 `fontId`、`fillId`、`borderId`、`xfId`、`dxfId` 是否越界）。上述跨表/跨 Part 语义查询留待后续 Layer 2 `facade/` 阶段建立在 `StylesPart` 之上。
+- **只做 1:1 翻译**：不做 `cellXfs` / `cellStyleXfs` 层叠继承、不补全内建 `numFmtId`（0–163）格式串、不跨 Part 查 `theme1.xml` 计算最终 RGB 颜色、不执行 `tint` 亮度换算、不校验跨表索引（如 `fontId`、`fillId`、`borderId`、`xfId`、`dxfId` 是否越界）。上述跨表/跨 Part 语义查询留待后续 `facade/` 建立在 `StylesPart` 之上。
 - **100% 对齐 OOXML 原始标签与属性名**：子元素与属性字段名严格沿用 ECMA-376 原名（如 `<font>` 使用 `b` / `i` / `sz` / `u` / `vertAlign` / `name`，而不是语义重命名为 `bold` / `italic` / `size` / `underline`）。
 - **无子节点 `rawXml`**：仅顶层 `StylesPart` 实现 `XmlPartModel` 并提供私有字节快照懒解析 `rawXml(): XmlDocument`；`<numFmt>`、`<font>`、`<fill>`、`<border>`、`<xf>`、`<dxf>` 等子对象均为纯只读数据。
 - **无损省略语义**：

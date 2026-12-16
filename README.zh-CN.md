@@ -2,12 +2,15 @@
 
 [English](./README.md) | 中文
 
-面向程序化读取、单元测试、评测系统与导出检查的纯 TypeScript 只读 OOXML 检查库（当前支持 `.xlsx`）。
+面向程序化读取、单元测试、评测系统与导出检查的纯 TypeScript 只读 OOXML 检查库，既提供高层语义查询，又无损保留底层 OOXML 细节（当前支持 `.xlsx`）。
 
 ## 核心特点
 
+- **既提供高层语义，又无损保留底层细节（Facade · Part Model · XML Tree）**：按当前任务逐层下钻，兼顾易用性与协议级精度：
+  - **Facade**：面向常见检查的高层语义视图（工作表、稀疏单元格查找、跨 Part 语义值解引用）。
+  - **Part Model**：流式直出的 1:1 OOXML 忠实纯数据模型（原样保留规范标签/属性名与 `undefined` 省略状态，不折叠细节、不补全默认值）。
+  - **XML Tree**：Part 级按需懒解析并缓存的命名空间感知只读 `XmlDocument` / `XmlNode`（`rawXml()`），配合 `wb.rawPackage` 直达包内任意 OPC Part，覆盖未建模区块与 `<extLst>` 私有扩展，平时零树开销。
 - **纯只读，不做写入**：专注于准确读取与检查，不承担文件写入、公式求值或排版渲染，模型轻量且无副作用。
-- **三级渐进检查（Facade → Part → `rawXml()` / `rawPackage`）**：常见查询（工作表、单元格值、行列）直接使用 `Workbook` / `Sheet` Facade；Facade 未覆盖或需核对原始 OOXML 属性时，读取流式直出的 1:1 Part 忠实模型（省略的可选属性保持 `undefined`）；未建模特性、`<extLst>` 私有扩展与自定义 Part 通过 Part 级按需 `rawXml()` 或 `wb.rawPackage` 直接检查，不常驻全量 XML 树。
 - **纯 TypeScript，无原生依赖**：仅依赖纯 JS 底层库（`saxes`、`fflate`），不依赖 .NET 或本地编译工具链，运行于 Node.js 20+、Bun 与现代浏览器。
 - **按标准严格分层**：每个包对应单一规范边界（`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/xlsx`），解析行为结合 ECMA-376 规范与真实 Microsoft Excel 样张双重验证。
 
@@ -19,15 +22,15 @@
 pnpm add ooxml-inspector
 ```
 
-### 按需逐层检查
+### 三层检查视图（Facade → Part Model → XML Tree）
 
-| 场景 | 使用入口 | 特点 |
+| 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| 查工作表、单元格值、公式、行列、合并区域 | **Facade**：`Workbook`、`Sheet`、`resolveCellValue()` | 稀疏坐标查找与跨 Part 语义值解析 |
-| Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、表格、批注、定义名称等） | **Part 忠实模型**：`wb.part`、`sheet.part`、`wb.stylesPart()`、`sheet.tableParts()`、`sheet.commentsPart()` | 1:1 对齐 OOXML 标签与属性名，省略属性保持 `undefined` |
-| 检查未建模特性、`<extLst>` 私有扩展或包内任意 Part | **`rawXml()` 与 `wb.rawPackage`** | Part 级按需懒解析缓存 `XmlDocument`，底层 OPC 整包直达 |
+| **Facade**（高层语义） | 查工作表、单元格值、公式、行列、合并区域 | `Workbook`、`Sheet`、`resolveCellValue()`；稀疏坐标查找与跨 Part 语义值解析 |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、表格、批注、定义名称等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`sheet.tableParts()`、`sheet.commentsPart()`；1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
+| **XML Tree**（按需只读树） | 检查未建模区块、`<extLst>` 私有扩展或包内任意 Part | `rawXml()` 按需返回缓存的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直达底层 OPC 容器 |
 
-### 1. 检查单元格、公式与布局（Facade）
+### 1. Facade：检查单元格、公式与布局
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -46,7 +49,7 @@ if (sheet) {
 }
 ```
 
-### 2. 检查样式、工作表特性、表格与批注（Part 忠实模型）
+### 2. Part Model：检查样式、工作表特性、表格与批注
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -71,7 +74,7 @@ if (sheet) {
 console.log(wb.part.definedNames.map((dn) => [dn.name, dn.text]));
 ```
 
-### 3. 检查未建模区块、私有扩展与底层 OPC（`rawXml()` / `rawPackage`）
+### 3. XML Tree 与 OPC：检查未建模区块、私有扩展与任意 Part
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -99,7 +102,7 @@ try {
 
 - **对比常规读写库（`openpyxl`、`SheetJS`、`exceljs`、`calamine` 等）**：
   - 这类库面向业务取数与编辑，通常会丢弃或折叠底层 XML 细节（如单元格 `cm`/`vm`、`f/@t` 与 `f/@ref`、缓存空字符串 `<v/>` 与未缓存公式的区分、`row/@customHeight`、`x14` 扩展、`<mc:AlternateContent>` 分支）。
-  - 对于读写库**尚未支持的特性或扩展**（如动态数组 `xl/metadata.xml`、迷你图、自定义 `extLst`），其 API 无法检查，测试脚本往往只能退回手写 ZIP + XML 解析。`ooxml-inspector` 通过忠实的 Part 模型配合 Part 级按需 `rawXml()` 与 `wb.rawPackage`，在同一套体系内保留完整的底层检查路径。
+  - 对于读写库**尚未支持的特性或扩展**（如动态数组 `xl/metadata.xml`、迷你图、自定义 `extLst`），其 API 无法检查，测试脚本往往只能退回手写 ZIP + XML 解析。`ooxml-inspector` 通过 **Part Model** 配合按需 **XML Tree（`rawXml()`）** 与 `wb.rawPackage`，在同一套体系内保留完整的底层检查路径。
 - **对比手写 ZIP 解包加正则或通用 XML 解析**：容易受属性顺序、命名空间前缀、Strict/Transitional 变体和相对 `.rels` 路径影响，维护成本高。
 - **对比 `.NET OpenXmlValidator`**：强绑定 .NET 生态，难以直接嵌入 TypeScript/Node 的单测与评测流程。
 
@@ -110,7 +113,7 @@ try {
 | 层级 | 包名 | 职责 | 版本 |
 | --- | --- | --- | --- |
 | 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层统一入口包（当前支持 `.xlsx`，`.docx` 与 `.pptx` 尚未支持） | `0.1.0` |
-| 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`），提供 Facade、流式忠实 Part 模型与 Part 级按需 `rawXml()` | `0.1.0` |
+| 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree | `0.1.0` |
 | 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器：ZIP 解包、Part 路径、忠实 `[Content_Types].xml` 与 `*.rels` 模型及按需 `rawXml()` | `0.1.0` |
 | 基础层 | [`@ooxml-inspector/xml`](./packages/xml/README.zh-CN.md) | 纯 W3C XML 1.0 + 命名空间流式游标（`readXml` / `XmlReader`）与按需文档树（`XmlDocument`、`XmlNode`） | `0.1.0` |
 

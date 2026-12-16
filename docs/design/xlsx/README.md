@@ -9,15 +9,15 @@
 - 规范术语：[CONTEXT.md](../../../CONTEXT.md)
 - 规范考证与真 Excel 实测档案：`docs/research/xlsx/`（客观事实与代码设计解耦）
 
-## 1. 两层架构：忠实 Part 模型（Layer 1）与 Facade 门面层（Layer 2）
+## 1. 三层检查视图与代码组织：Facade、Part Model 与 XML Tree
 
-本包将“忠实还原 OOXML 文件事实”与“面向业务/评测的高层语义门面”分为两层单向依赖：
+本包围绕“既提供高层语义，又无损保留底层细节”组织单向依赖的代码结构，对外呈现 **Facade → Part Model → XML Tree** 三层渐进检查视图：
 
 ```mermaid
 flowchart TB
     entry["src/index.ts (最小 @public 导出面)"]
-    facade["src/facade/* (Layer 2: 跑在内存模型上的高层只读 Facade 与跨 Part 语义编排)"]
-    parts["src/parts/* (Layer 1: 按 OOXML Part 1:1 流式解析的纯只读内存模型 + Part 级 rawXml())"]
+    facade["src/facade/* (Facade: 跑在内存模型上的高层只读语义门面与跨 Part 编排)"]
+    parts["src/parts/* (Part Model: 按 OOXML Part 1:1 流式解析的纯只读内存模型 + Part 级按需 XML Tree)"]
     common["src/common/* & src/errors.ts (纯基础工具: namespace / cell-ref / xstring / xml-attr / XlsxError)"]
 
     entry --> facade
@@ -26,7 +26,7 @@ flowchart TB
     parts --> common
 ```
 
-### Layer 1：Part 忠实内存模型（`src/parts/*`）
+### Part Model：Part 忠实内存模型（`src/parts/*`）
 每个 SpreadsheetML XML Part 对应一个自治子目录，使用 `@ooxml-inspector/xml` 的 `readXmlBytes` / `XmlReader` 以“顶层遍历 + 子模块函数委托”单遍流式解析为 **1:1 忠实于 ECMA-376 Part 1 的纯只读数据对象**：
 
 1. **零跨 Part 耦合**：解析 `worksheet` 时不依赖 `sharedStrings`、`styles` 或 `theme`；每个 Part 解析器仅读取自身 XML 字节流，产出独立纯数据。
@@ -34,16 +34,16 @@ flowchart TB
    - 所有 ECMA-376 XSD `use="optional"` 的标量属性与单个可选子元素，在 XML 省略时一律保留为 `undefined`（无损区分“未声明”与“显式写入 `0`/`false`/`none`”）；
    - 仅 XSD `use="required"` 的必填项为非可选类型；
    - 集合容器元素（如 `<cols>`、`<mergeCells>`、`<numFmts>`、`<fonts>`、`<cellXfs>` 等）在 XML 省略或为空时统一返回空数组 `[]`（不对空集合容器抛错）。
-3. **无子节点 `rawXml`**：`Col`、`Row`、`Cell`、`CellFormula` 等子元素对象均为纯只读数据，不持有 `XmlNode` 引用，可直接深度比对与序列化。
-4. **统一 Part 级按需 `rawXml()`**：每个 Part 级顶层对象（`WorkbookPart`、`SharedStringsPart`、`WorksheetPart` 及后续 `StylesPart` 等）实现 `XmlPartModel`，持有 `path`、`rawPart`，内部保存私有字节快照；首次调用 `rawXml()` 时按需解析完整 `XmlDocument` 并缓存，解析失败不缓存。
-5. **命名贴近 OOXML**：Layer 1 子对象字段直接采用 OOXML 原名（如 `<c>` 的 `t`/`s`/`cm`/`vm`/`ph`/`v`/`is`/`f`，`<row>` 的 `ht`/`s`/`spans`，`<col>` 的 `style`），不人为重命名。
+3. **无子节点 XML Tree 引用**：`Col`、`Row`、`Cell`、`CellFormula` 等子元素对象均为纯只读数据，不持有 `XmlNode` 引用，可直接深度比对与序列化。
+4. **统一 Part 级按需 XML Tree（`rawXml()`）**：每个 Part 级顶层对象（`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart`、`TablePart`、`CommentsPart` 等）实现 `XmlPartModel`，持有 `path`、`rawPart`，内部保存私有字节快照；首次调用 `rawXml()` 时按需解析完整 `XmlDocument` 并缓存，解析失败不缓存。
+5. **命名贴近 OOXML**：Part Model 子对象字段直接采用 OOXML 原名（如 `<c>` 的 `t`/`s`/`cm`/`vm`/`ph`/`v`/`is`/`f`，`<row>` 的 `ht`/`s`/`spans`，`<col>` 的 `style`），不人为重命名。
 
-### Layer 2：Facade 门面层（`src/facade/*`）
-所有跨 Part 关联、默认值补全、继承层叠与便捷读取一律作为建立在 Layer 1 纯数据内存模型之上的**高层只读 Facade**，仅做内存编排与查询，不重复触碰 ZIP 或 XML：
+### Facade：高层语义门面（`src/facade/*`）
+所有跨 Part 关联、默认值补全、继承层叠与便捷读取一律作为建立在 Part Model 纯数据内存对象之上的**高层只读 Facade**，仅做内存编排与查询，不重复触碰 ZIP 或 XML：
 
-- **单一 `Cell` 结构体**：全库只有 Layer 1 的 `Cell`，不维护平行的 `RawCell` / `ResolvedCell` 双模型；`sheet.cell(ref)` / `sheet.cellAt(row, col)` / `sheet.forEachCell(fn)` 直接零分配返回 `Cell`。
+- **单一 `Cell` 结构体**：全库只有 Part Model 的 `Cell`，不维护平行的 `RawCell` / `ResolvedCell` 双模型；`sheet.cell(ref)` / `sheet.cellAt(row, col)` / `sheet.forEachCell(fn)` 直接零分配返回 `Cell`。
 - **按需语义计算**：`sheet.cellValue(ref)` / `sheet.cellValueAt(row, col)` 与纯函数 `resolveCellValue(cell, sharedStrings)` 基于 `Cell` 与按需加载的 `SharedStringsPart` 计算语义 `{ value, valueType, hasCachedValue }`。
-- **门面编排**：`Workbook` 按 `.rels` 懒加载并缓存各 Part（`sharedStrings`、`worksheet` 及后续 `styles`），过滤出普通工作表（排除 `chartsheet` 等）并补全 `Sheet.state` 默认值 `'visible'`；同时经 `wb.part` / `sheet.part` 直接暴露底层完整 Part 模型。
+- **门面编排**：`Workbook` 按 `.rels` 懒加载并缓存各 Part（`sharedStrings`、`styles`、`worksheet` 等），过滤出普通工作表（排除 `chartsheet` 等）并补全 `Sheet.state` 默认值 `'visible'`；同时经 `wb.part` / `sheet.part` 直接暴露底层完整 Part Model，并经 `rawXml()` / `rawPackage` 暴露按需 XML Tree 与 OPC 容器。
 
 ## 2. 目录布局
 
@@ -58,7 +58,7 @@ packages/xlsx/
 │   │   ├── text.ts                   # ST_Xstring 单趟解码与基于 XmlReader 的 <si>/<is> 富文本读取
 │   │   ├── xml-attr.ts               # 严格 xsd:unsignedInt / xsd:int / xsd:double / xsd:boolean 解析
 │   │   └── part-base.ts              # XmlPartModel 与私有字节快照懒解析 rawXml()
-│   ├── parts/                        # Layer 1: 各 OOXML Part 的 1:1 流式忠实解析
+│   ├── parts/                        # Part Model: 各 OOXML Part 的 1:1 流式忠实解析
 │   │   ├── workbook/                 # workbook.xml (<workbookPr>, <bookViews>, <sheets>, <definedNames>, <calcPr>)
 │   │   ├── shared-strings/           # sharedStrings.xml (<sst>, <si>, 跳过 <rPh>)
 │   │   ├── styles/                   # styles.xml (<numFmts>, <fonts>, <fills>, <borders>, <cellStyleXfs>, <cellXfs>, <cellStyles>, <dxfs>, <tableStyles>, <colors>)
@@ -81,7 +81,7 @@ packages/xlsx/
 │   │   │   └── table-parts.ts        # <tableParts> / <tablePart>
 │   │   ├── table/                    # tables/table*.xml (<table>, <tableColumns>, <tableStyleInfo>)
 │   │   └── comments/                 # comments*.xml (<authors>, <commentList>, <comment>)
-│   └── facade/                       # Layer 2: 基于 Layer 1 内存模型的高层只读门面
+│   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 │       ├── sheet.ts                  # Sheet 门面
 │       └── workbook.ts               # Workbook 门面与 openWorkbook()
@@ -114,7 +114,7 @@ export interface CellRange {
 }
 ```
 
-### 3.2 Layer 1：`parts/` 忠实模型
+### 3.2 Part Model：`parts/` 忠实模型
 
 ```ts
 /** @public */
@@ -982,7 +982,7 @@ export interface CommentsPart extends XmlPartModel {
 }
 ```
 
-### 3.3 Layer 2：`facade/` 高层只读门面
+### 3.3 Facade：`facade/` 高层只读门面
 
 ```ts
 /** @public */
@@ -1020,7 +1020,7 @@ export class Sheet {
     readonly state: SheetState;
     readonly path: string;
     readonly rawPart: Part;
-    /** 对应的 Layer 1 忠实工作表模型。 */
+    /** 对应的忠实工作表 Part Model。 */
     readonly part: WorksheetPart;
     readonly dimension: SheetDimension | undefined;
     readonly sheetFormatPr: SheetFormatPr | undefined;
@@ -1046,7 +1046,7 @@ export class Workbook {
     readonly date1904: boolean;
     readonly rawPackage: Package;
     readonly rawPart: Part;
-    /** 对应的 Layer 1 忠实工作簿模型。 */
+    /** 对应的忠实工作簿 Part Model。 */
     readonly part: WorkbookPart;
 
     static open(bytes: Uint8Array, options?: OpenWorkbookOptions): Workbook;
@@ -1121,4 +1121,4 @@ export class Workbook {
 
 1. **先双源调研**：按 `verify-ooxml-rule` 核对 ECMA-376 条款并用真实 Excel 样张实测，客观事实独立落盘到 `docs/research/xlsx/`。
 2. **公开命名先 review**：在 `src/parts/<part>/` 按 OOXML 术语拟定 `@public` 类型与字段，经维护者确认后再编码。
-3. **1:1 子模块流式落地**：通过 `XmlReader` 逐块实现 Layer 1 忠实解析，再在 `src/facade/` 按需叠加跨 Part 语义方法，补齐单测、脱敏真 Excel 集成测试与中英双语 README。
+3. **1:1 子模块流式落地**：通过 `XmlReader` 逐块实现 Part Model 忠实解析，再在 `src/facade/` 按需叠加跨 Part 语义方法，补齐单测、脱敏真 Excel 集成测试与中英双语 README。

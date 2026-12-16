@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Read-only SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`) inspector in pure TypeScript. Composes `@ooxml-inspector/opc` and `@ooxml-inspector/xml` behind a single `openWorkbook` entry point.
+Read-only SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`) inspector in pure TypeScript that delivers both high-level semantics and lossless low-level OOXML fidelity. Composes `@ooxml-inspector/opc` and `@ooxml-inspector/xml` behind a single `openWorkbook` entry point.
 
 ## Runtime & Dependencies
 
@@ -24,31 +24,31 @@ const wb = openWorkbook(bytes);
 const sheet = wb.sheet('Sheet1');
 
 if (sheet) {
-    // 1. Common tasks: inspect cells, resolved values, rows, and columns via Facade
+    // 1. Facade: inspect cells, resolved values, rows, and columns
     const cell = sheet.cell('C1');
     const val = sheet.cellValue('C1');
     console.log(cell?.ref, cell?.f?.text, val?.valueType, val?.value);
 
-    // 2. Unwrapped features or exact OOXML attributes: drop down to faithful Part models
+    // 2. Part Model: unwrapped features or exact OOXML attributes
     const frozenPane = sheet.part.sheetViews[0]?.pane;
     const xf = cell?.s !== undefined ? wb.stylesPart()?.cellXfs[cell.s] : undefined;
     console.log(frozenPane?.state, xf?.numFmtId);
 
-    // 3. Unmodeled blocks, private extensions (<extLst>), or custom parts: use rawXml() / rawPackage
-    console.log(sheet.rawXml().root.name);
+    // 3. XML Tree & OPC: unmodeled blocks, <extLst> extensions, or arbitrary parts
+    console.log(sheet.rawXml().findFirst('extLst')?.rawStr());
     console.log(wb.rawPackage.part('/xl/metadata.xml')?.path);
 }
 ```
 
-## Choosing the Right Layer
+## Three Inspection Levels (Facade → Part Model → XML Tree)
 
-Start at the highest level that answers your question and drop down only when you need raw OOXML fidelity or unmodeled parts:
+Start at the highest level that answers your question and drop down only when you need exact OOXML attributes or unmodeled parts:
 
-| Task | Entry Point | Guarantees |
+| Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| Look up worksheets, cell values, rows, columns, and merged ranges | **Facade**: `Workbook`, `Sheet`, `resolveCellValue()` | Sparse coordinate lookup and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
-| Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, frozen panes, filters, conditional formatting, data validation, tables, comments, defined names, etc.) | **Faithful Part models**: `wb.part`, `sheet.part`, `wb.stylesPart()`, `wb.sharedStringsPart()`, `sheet.tableParts()`, `sheet.commentsPart()` | Streamed plain-data objects mapped 1:1 to OOXML tags and attributes; omitted optional attributes stay `undefined` |
-| Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | **`rawXml()` and `wb.rawPackage`** | Lazy cached Part-level `XmlDocument` on every Part (and `Workbook`/`Sheet`); direct OPC access to any entry or `.rels` via `wb.rawPackage` |
+| **Facade** (Semantics) | Look up worksheets, cell values, rows, columns, and merged ranges | `Workbook`, `Sheet`, `resolveCellValue()`; sparse coordinate lookup and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
+| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, frozen panes, filters, conditional formatting, data validation, tables, comments, defined names, etc.) | `wb.part`, `sheet.part`, `wb.stylesPart()`, `wb.sharedStringsPart()`, `sheet.tableParts()`, `sheet.commentsPart()`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` |
+| **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `rawXml()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
 ## API Overview
 
@@ -69,7 +69,7 @@ Start at the highest level that answers your question and drop down only when yo
   - Drill-down: `part` (`WorksheetPart`), `tableParts()`, `commentsPart()`, `rawXml()`, `rawPart`.
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**: Standalone semantic value resolver for any `Cell`.
 
-### Faithful Part Models
+### Part Model (1:1 OOXML Models)
 
 Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `rawXml()`). Related parts are streamed on demand only when requested:
 

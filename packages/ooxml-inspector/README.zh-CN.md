@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-纯 TypeScript 实现的只读 OOXML 检查总入口包，面向程序化读取、单元测试、评测系统与导出检查。
+纯 TypeScript 实现的只读 OOXML 检查总入口包，既提供高层语义查询，又无损保留底层 OOXML 细节，面向程序化读取、单元测试、评测系统与导出检查。
 
 当前支持 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`，底层由 `@ooxml-inspector/xlsx` 提供）；WordprocessingML（`.docx`）与 PresentationML（`.pptx`）尚未支持。
 
@@ -33,19 +33,19 @@ if (sheet) {
 }
 ```
 
-## 按需逐层检查
+## 三层检查视图（Facade → Part Model → XML Tree）
 
-按当前检查任务的粒度选择入口：常见查询直接用 Facade，需要核对原始 OOXML 属性或检查未建模特性时再逐层下钻。
+按当前检查任务的粒度选择视图：常见查询直接用 **Facade**，需要核对原始 OOXML 属性时下钻 **Part Model**，检查未建模特性或私有扩展时按需展开 **XML Tree**（配合底层 OPC `Package`）。
 
-| 场景 | 使用入口 | 特点 |
+| 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| 查工作表、单元格值、公式、行列、合并区域 | **Facade**：`Workbook`、`Sheet`、`resolveCellValue()` | 稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
-| Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、数据验证、表格、批注、定义名称等） | **Part 忠实模型**：`wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`sheet.tableParts()`、`sheet.commentsPart()` | 流式直出纯数据对象，1:1 对齐 OOXML 标签与属性名，省略的可选属性保持 `undefined` |
-| 检查未建模特性、`<extLst>` 扩展或包内其他 Part | **`rawXml()` 与 `wb.rawPackage`** | 每个 Part（及 `Workbook`/`Sheet`）按需懒解析并缓存 `XmlDocument`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
+| **Facade**（高层语义） | 查工作表、单元格值、公式、行列、合并区域 | `Workbook`、`Sheet`、`resolveCellValue()`；稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、数据验证、表格、批注、定义名称等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`sheet.tableParts()`、`sheet.commentsPart()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
+| **XML Tree**（按需只读树） | 检查未建模特性、`<extLst>` 扩展或包内其他 Part | `rawXml()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
 ## 常见检查示例
 
-### 1. 检查单元格、公式与布局（Facade）
+### 1. Facade：检查单元格、公式与布局
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -74,9 +74,9 @@ if (sheet) {
 }
 ```
 
-### 2. 检查样式、工作表特性、表格与批注（Part 忠实模型）
+### 2. Part Model：检查样式、工作表特性、表格与批注
 
-Facade 未直接封装的特性或需要核对原始 OOXML 字段时，直接访问 Part 忠实模型。关联 Part（样式表、表格、批注等）只在首次调用对应方法时按需流式解析并缓存。
+Facade 未直接封装的特性或需要核对原始 OOXML 字段时，直接访问 Part Model。关联 Part（样式表、表格、批注等）只在首次调用对应方法时按需流式解析并缓存。
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -110,9 +110,9 @@ console.log(wb.part.definedNames.map((dn) => [dn.name, dn.text]));
 console.log(wb.part.calcPr?.calcMode);
 ```
 
-### 3. 检查未建模特性、私有扩展与底层 OPC 包（`rawXml()` / `rawPackage`）
+### 3. XML Tree 与 OPC：检查未建模特性、私有扩展与任意 Part
 
-遇到规范扩展区块（如 `<extLst>`、`<mc:AlternateContent>`）或尚未建模的 Part（如 `xl/metadata.xml`）时，无需退回手写 ZIP 解包：
+遇到规范扩展区块（如 `<extLst>`、`<mc:AlternateContent>`）或尚未建模的 Part（如 `xl/metadata.xml`）时，无需退回手写 ZIP 解包，直接按需获取该 Part 的 XML Tree 或底层 OPC `Part`：
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -158,7 +158,7 @@ try {
 ## 公开导出与子包
 
 - **根入口（`ooxml-inspector`）**：导出 `openWorkbook`、`OpenWorkbookOptions` 与 `xlsx`（`@ooxml-inspector/xlsx` 命名空间）。
-- **子路径（`ooxml-inspector/xlsx`）**：完整重导出 `@ooxml-inspector/xlsx` 的全部公开符号（Facade、忠实 Part 模型、辅助函数与 `XlsxError`；具体字段定义以 `.d.ts` 与 IDE 补全为准）。
+- **子路径（`ooxml-inspector/xlsx`）**：完整重导出 `@ooxml-inspector/xlsx` 的全部公开符号（Facade、Part Model、辅助函数与 `XlsxError`；具体字段定义以 `.d.ts` 与 IDE 补全为准）。
 - **独立底层包**：仅需检查纯 OPC 容器或纯 XML 文档时，可单独安装 `@ooxml-inspector/opc` 或 `@ooxml-inspector/xml`；仅需 SpreadsheetML 时也可直接安装 `@ooxml-inspector/xlsx`。
 
 ## 支持格式

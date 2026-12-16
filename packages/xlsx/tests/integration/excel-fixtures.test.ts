@@ -16,7 +16,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         const wb = openWorkbook(loadFixture('workbook-sheets-excel.xlsx'));
 
         expect(wb.date1904).toBe(false);
-        // Layer 1 忠实保留 4 条 <sheet>（含 ChartTab），Facade 仅保留 3 张普通表
+        // Part Model 忠实保留 4 条 <sheet>（含 ChartTab），Facade 仅保留 3 张普通表
         expect(wb.part.sheets).toHaveLength(4);
         expect(wb.sheets().map((s) => [s.name, s.sheetId, s.state])).toEqual([
             ['Summary', 1, 'visible'],

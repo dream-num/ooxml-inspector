@@ -28,7 +28,7 @@ export interface ResolvedCellValue {
 }
 
 /**
- * 基于 Layer 1 忠实 `Cell` 与可选共享字符串表，计算单元格语义值、类型与缓存标志。
+ * 基于忠实 Part Model `Cell` 与可选共享字符串表，计算单元格语义值、类型与缓存标志。
  * @public
  */
 export function resolveCellValue(

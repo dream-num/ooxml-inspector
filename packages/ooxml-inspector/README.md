@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Top-level entry package for read-only OOXML inspection in pure TypeScript, built for programmatic reading, unit tests, evaluation pipelines, and verifying exported Office files.
+Top-level entry package for read-only OOXML inspection in pure TypeScript, delivering both high-level semantics and lossless low-level OOXML fidelity for programmatic reading, unit tests, evaluation pipelines, and verifying exported Office files.
 
 Currently supports SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`, powered by `@ooxml-inspector/xlsx`). WordprocessingML (`.docx`) and PresentationML (`.pptx`) are not yet supported.
 
@@ -33,19 +33,19 @@ if (sheet) {
 }
 ```
 
-## Choosing the Right Layer
+## Three Inspection Levels (Facade → Part Model → XML Tree)
 
-Start at the highest level that answers your question and drop down only when you need raw OOXML attributes or unmodeled parts:
+Start at the highest level that answers your question and drop down only when you need exact OOXML attributes or unmodeled parts:
 
-| Task | Entry Point | Guarantees |
+| Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| Look up worksheets, cell values, formulas, rows, columns, and merged ranges | **Facade**: `Workbook`, `Sheet`, `resolveCellValue()` | Sparse coordinate lookup and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
-| Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, frozen panes, filters, conditional formatting, data validation, tables, comments, defined names, etc.) | **Faithful Part models**: `wb.part`, `sheet.part`, `wb.stylesPart()`, `wb.sharedStringsPart()`, `sheet.tableParts()`, `sheet.commentsPart()` | Streamed plain-data objects mapped 1:1 to OOXML tags and attributes; omitted optional attributes stay `undefined` |
-| Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | **`rawXml()` and `wb.rawPackage`** | Lazy cached Part-level `XmlDocument` on every Part (and `Workbook`/`Sheet`); direct OPC access to any entry or `.rels` via `wb.rawPackage` |
+| **Facade** (Semantics) | Look up worksheets, cell values, formulas, rows, columns, and merged ranges | `Workbook`, `Sheet`, `resolveCellValue()`; sparse coordinate lookup and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
+| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, frozen panes, filters, conditional formatting, data validation, tables, comments, defined names, etc.) | `wb.part`, `sheet.part`, `wb.stylesPart()`, `wb.sharedStringsPart()`, `sheet.tableParts()`, `sheet.commentsPart()`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` |
+| **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `rawXml()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
 ## Common Inspection Tasks
 
-### 1. Inspect Cells, Formulas, and Layout (Facade)
+### 1. Facade: Inspect Cells, Formulas, and Layout
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -74,9 +74,9 @@ if (sheet) {
 }
 ```
 
-### 2. Inspect Styles, Sheet Features, Tables, and Comments (Faithful Part Models)
+### 2. Part Model: Inspect Styles, Sheet Features, Tables, and Comments
 
-When Facade does not wrap a feature or when you want exact OOXML attributes, read the faithful Part models. Related parts (styles, tables, comments) are streamed and cached on demand.
+When Facade does not wrap a feature or when you want exact OOXML attributes, read the Part Model. Related parts (styles, tables, comments) are streamed and cached on demand.
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -110,9 +110,9 @@ console.log(wb.part.definedNames.map((dn) => [dn.name, dn.text]));
 console.log(wb.part.calcPr?.calcMode);
 ```
 
-### 3. Inspect Unmodeled Features, Extensions, and Raw OPC Parts (`rawXml()` / `rawPackage`)
+### 3. XML Tree & OPC: Inspect Unmodeled Features, Extensions, and Raw Parts
 
-When inspecting extension blocks (`<extLst>`, `<mc:AlternateContent>`) or parts that do not yet have a typed model (such as `xl/metadata.xml`), drop down to `rawXml()` or `wb.rawPackage`:
+When inspecting extension blocks (`<extLst>`, `<mc:AlternateContent>`) or parts that do not yet have a typed model (such as `xl/metadata.xml`), drop down to the Part's XML Tree (`rawXml()`) or `wb.rawPackage`:
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -158,7 +158,7 @@ try {
 ## Public Exports & Related Packages
 
 - **Root entry (`ooxml-inspector`)**: Exports `openWorkbook`, `OpenWorkbookOptions`, and the `xlsx` namespace (`@ooxml-inspector/xlsx`).
-- **Subpath (`ooxml-inspector/xlsx`)**: Re-exports all public symbols from `@ooxml-inspector/xlsx` (Facade, faithful Part models, helpers, and `XlsxError`; refer to `.d.ts` and IDE autocomplete for exact OOXML fields).
+- **Subpath (`ooxml-inspector/xlsx`)**: Re-exports all public symbols from `@ooxml-inspector/xlsx` (Facade, Part Model, helpers, and `XlsxError`; refer to `.d.ts` and IDE autocomplete for exact OOXML fields).
 - **Standalone lower-level packages**: Install `@ooxml-inspector/opc` or `@ooxml-inspector/xml` directly when you only need OPC container or XML inspection, or `@ooxml-inspector/xlsx` directly for SpreadsheetML alone.
 
 ## Supported Formats

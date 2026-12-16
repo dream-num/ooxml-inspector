@@ -8,7 +8,7 @@
 - **架构与包边界**：调整包划分、新增工作区包或推进下一阶段前，读取 [docs/design/architecture.md](./docs/design/architecture.md)。
 - **XML 实现**：实现或修改 `@ooxml-inspector/xml`（`readXml` / `readXmlBytes`、`XmlReader`、`XmlDocument`、`XmlNode`、`XmlError`）前，读取 [docs/design/xml.md](./docs/design/xml.md)。
 - **OPC 实现**：实现或修改 `@ooxml-inspector/opc`（ZIP 解包、OPC 路径、`[Content_Types].xml`、`.rels`、错误码）前，读取 [docs/design/opc.md](./docs/design/opc.md)。
-- **XLSX 实现**：实现或修改 `@ooxml-inspector/xlsx`（忠实 Part 模型、Facade 门面层、错误码与实现顺序）前，读取 [docs/design/xlsx/README.md](./docs/design/xlsx/README.md)。
+- **XLSX 实现**：实现或修改 `@ooxml-inspector/xlsx`（Part Model、Facade、XML Tree、错误码与实现顺序）前，读取 [docs/design/xlsx/README.md](./docs/design/xlsx/README.md)。
 - **规范调研与规则验证**：核对或新增 OOXML / Excel 行为规则前，查阅 `docs/research/` 并加载 [.agents/skills/verify-ooxml-rule/SKILL.md](./.agents/skills/verify-ooxml-rule/SKILL.md) 完成规范核对与真实 Excel 样张验证；客观规范与实测事实统一记录在 `docs/research/`，与 `docs/design/` 代码设计解耦。
 
 ## 硬约束
@@ -16,8 +16,8 @@
 - **按标准与领域严格划界**：每个包只承担对应标准或子规范的单一职责，保持严格单向依赖（`@ooxml-inspector/xml` 纯 W3C XML → `@ooxml-inspector/opc` 纯 ECMA-376 Part 2 → 上层共享规范如 DrawingML/MCE 与格式层 `xlsx` 等 → 顶层聚合）；格式包对外提供单入口封装。
 - **统一 XML 底层**：全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`，其余所有包一律通过 `@ooxml-inspector/xml` 读取 XML。
 - **纯只读与轻依赖**：仅提供只读检查能力，采用纯 TypeScript 实现，底层只引入轻量纯 JS 库（如 `fflate`、`saxes`），避免原生编译依赖与写入/求值/渲染职责。
-- **流式解析直出纯数据模型，仅 Part 级按需 `rawXml()`**：所有 OPC 与格式解析器通过 `@ooxml-inspector/xml` 流式游标 API（`readXml` / `readXmlBytes`）直接构建纯只读数据对象，子元素对象一律不持有 `XmlNode`；仅在 Part 级对象（如 `ContentTypes`、`Workbook`、`Sheet`、`SharedStrings`、`StyleSheet`）按需懒解析并缓存 `rawXml(): XmlDocument`。
-- **忠实模型与 Facade 分离**：每个 XML Part 先按 OOXML 规范做 1:1 忠实只读翻译（保留缺失/显式声明差异，不做跨 Part 推断或继承覆盖）；跨 Part 解引用、样式继承层叠、主题色计算等高层语义能力作为 Facade 建立在忠实内存模型之上。
+- **流式解析直出纯数据 Part Model，仅 Part 级按需构建 XML Tree（`rawXml()`）**：所有 OPC 与格式解析器通过 `@ooxml-inspector/xml` 流式游标 API（`readXml` / `readXmlBytes`）直接构建纯只读数据对象，子元素对象一律不持有 `XmlNode`；仅在 Part 级对象（如 `ContentTypes`、`Workbook`、`Sheet`、`SharedStringsPart`、`StylesPart`）按需懒解析并缓存 `rawXml(): XmlDocument`。
+- **Part Model 与 Facade 分离**：每个 XML Part 先按 OOXML 规范做 1:1 忠实只读翻译（保留缺失/显式声明差异，不做跨 Part 推断或继承覆盖）；跨 Part 解引用、样式继承层叠、主题色计算等高层语义能力作为 Facade 建立在 Part Model 内存对象之上。
 - **命名贴近 OOXML**：内部类型、变量与属性命名直接遵循 OOXML 规范术语；公开 API（`@public`）优先贴近 OOXML，并在新增或修改公开命名前交由维护者 review。
 - **最小公开导出面**：每个包的根入口 `src/index.ts` 只导出对应设计文档中约定的公开 API，且所有公开导出的类型、类与函数均显式标注 `@public` JSDoc 标签；内部实现与辅助函数保持包内私有，测试文件直接从对应内部模块路径导入。
 - **第一阶段快速失败（fail-fast）**：遇到损坏 ZIP、路径穿越、重复条目、缺失 `[Content_Types].xml`、畸形 XML 或非法规范值时直接抛出类型化错误，保留原始事实。

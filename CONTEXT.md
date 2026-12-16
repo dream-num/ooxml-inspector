@@ -1,6 +1,6 @@
 # OOXML Inspector 规范术语表
 
-面向程序化读取、单元测试与评测系统的只读 OOXML 检查领域，用于读取 Office 文件的容器结构、关系图、忠实 OOXML 内存模型、高层 Facade 语义视图与 Part 级底层 XML 事实。
+面向程序化读取、单元测试与评测系统的只读 OOXML 检查领域，用于读取 Office 文件的容器结构、关系图、高层语义 Facade、OOXML 忠实 Part Model 与 Part 级按需 XML Tree。
 
 ## XML 与容器
 
@@ -9,11 +9,11 @@
 _Avoid_: SAX 包装、事件流、Delegate 栈
 
 **XmlDocument**：
-单个 XML 文件按需解析出的只读 W3C XML 1.0 + 命名空间文档树，保留原始字符串、精确源码切片与完整命名空间上下文，仅在 Part 级逃生舱（`rawXml()`）或独立 XML 检查场景中按需构建。
+单个 XML 文件按需解析出的只读 W3C XML 1.0 + 命名空间文档树，保留原始字符串、精确源码切片与完整命名空间上下文，用于 Part 级 XML Tree（`rawXml()`）或独立 XML 检查场景。
 _Avoid_: XmlView、DOM、原始 XML、ElementTree
 
 **XmlNode**：
-`XmlDocument` 中的单个元素节点，提供命名空间感知的属性读取、子节点遍历、后代查询与原始 XML 切片访问。
+`XmlDocument` 中的单个元素节点，提供命名空间感知的属性读取、子节点遍历、后代查询与源码切片访问。
 _Avoid_: XmlElement、节点数据
 
 **Package**：
@@ -28,18 +28,22 @@ _Avoid_: 条目、成员、流
 声明在 `.rels` 文件中的有向带类型边，通过唯一关系 ID（如 `rId1`）将源端（`Package` 根或某个 `Part`）指向内部 `Part` 或外部 URI。
 _Avoid_: 链接、引用、边
 
-## OOXML 模型与 Facade 分层
-
-**Part Model（Part 忠实模型）**：
-按 OOXML 标准对单个 XML Part（如 `workbook.xml`、`sharedStrings.xml`、`styles.xml`、`worksheets/sheet1.xml`）流式解析产出的 1:1 忠实只读内存数据模型，同时通过 `rawPart` 与按需 `rawXml()` 保留该 Part 的无损底层逃生舱。
-_Avoid_: RawModel、AST、DTO
+## 三层检查视图（Facade / Part Model / XML Tree）
 
 **Facade（门面层）**：
-建立在 Part 忠实内存模型之上的高层只读门面与语义解释层（如 `Workbook`、`Sheet`、单元格值解引用、样式继承与层叠计算、内建数字格式映射、主题色推导），仅对内存模型做编排与查询，不重新解析 XML，不污染底层忠实数据。
-_Avoid_: QueryLayer、Resolver、ViewModel、业务层
+建立在 Part Model 之上的高层只读语义视图（如 `Workbook`、`Sheet`、单元格值解引用、样式继承与层叠计算、内建数字格式映射、主题色推导），仅对内存模型做编排与查询，不重新解析 XML，不污染底层忠实数据。
+_Avoid_: Layer 2、QueryLayer、Resolver、ViewModel、业务层
+
+**Part Model（Part 忠实模型）**：
+按 OOXML 标准对单个 XML Part（如 `workbook.xml`、`sharedStrings.xml`、`styles.xml`、`worksheets/sheet1.xml`）流式解析产出的 1:1 忠实只读内存数据模型，保留原始标签/属性名与省略状态（`undefined`），同时通过 `rawPart` 与按需 `rawXml()` 保留向 XML Tree 下钻的能力。
+_Avoid_: Layer 1、RawModel、AST、DTO
+
+**XML Tree（XML 树）**：
+Part 级按需懒解析并缓存的命名空间感知只读树（经 `rawXml()` 返回 `XmlDocument` / `XmlNode`，配合 `rawPackage` 访问底层 OPC `Package`），平时零树开销，用于检查未建模区块、`<extLst>` 私有扩展或包内任意自定义 Part。
+_Avoid_: Layer 0、Layer 3、Raw XML、rawXMLNode、DOM
 
 **Extension**：
-嵌套在 `<extLst>/<ext uri="...">` 内的应用扩展 XML 子树（如 Excel 的 `x14`、`x15`、`xr2` 扩展），按扩展 URI 唯一标识，通过所属 Part 的 `rawXml()` 无损读取。
+嵌套在 `<extLst>/<ext uri="...">` 内的应用扩展 XML 子树（如 Excel 的 `x14`、`x15`、`xr2` 扩展），按扩展 URI 唯一标识，通过所属 Part 的 XML Tree（`rawXml()`）无损读取。
 _Avoid_: 自定义 XML、扩展块
 
 **Cell**：

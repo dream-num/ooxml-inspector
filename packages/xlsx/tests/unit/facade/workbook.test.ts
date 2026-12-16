@@ -58,7 +58,7 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
         const wb = openWorkbook(archive);
         expect(wb).toBeInstanceOf(Workbook);
         expect(wb.date1904).toBe(true);
-        // Layer 1 WorkbookPart 忠实保留全部 3 条 <sheet>（含 ChartTab）
+        // WorkbookPart 忠实保留全部 3 条 <sheet>（含 ChartTab）
         expect(wb.part.sheets).toHaveLength(3);
         expect(wb.part.sheets[0]?.state).toBeUndefined();
         expect(wb.rawXml().root.name).toBe('workbook');

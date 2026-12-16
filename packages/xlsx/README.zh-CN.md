@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-纯 TypeScript 实现的只读 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`）检查库，内部组合 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml`，提供单入口 `openWorkbook`。
+纯 TypeScript 实现的只读 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`）检查库，既提供高层语义查询，又无损保留底层 OOXML 细节；内部组合 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml`，提供单入口 `openWorkbook`。
 
 ## 运行环境与依赖
 
@@ -24,31 +24,31 @@ const wb = openWorkbook(bytes);
 const sheet = wb.sheet('Sheet1');
 
 if (sheet) {
-    // 1. 常规检查：用 Facade 查单元格、语义值与行列
+    // 1. Facade：查单元格、语义值与行列
     const cell = sheet.cell('C1');
     const val = sheet.cellValue('C1');
     console.log(cell?.ref, cell?.f?.text, val?.valueType, val?.value);
 
-    // 2. Facade 未覆盖或核对原始 OOXML 属性：下钻 Part 忠实模型
+    // 2. Part Model：Facade 未覆盖或核对原始 OOXML 属性
     const frozenPane = sheet.part.sheetViews[0]?.pane;
     const xf = cell?.s !== undefined ? wb.stylesPart()?.cellXfs[cell.s] : undefined;
     console.log(frozenPane?.state, xf?.numFmtId);
 
-    // 3. 未建模区块、私有扩展（<extLst>）或自定义 Part：下钻 rawXml() / rawPackage
-    console.log(sheet.rawXml().root.name);
+    // 3. XML Tree 与 OPC：检查未建模区块、<extLst> 私有扩展或任意 Part
+    console.log(sheet.rawXml().findFirst('extLst')?.rawStr());
     console.log(wb.rawPackage.part('/xl/metadata.xml')?.path);
 }
 ```
 
-## 按需逐层检查
+## 三层检查视图（Facade → Part Model → XML Tree）
 
-按当前检查任务的粒度选择入口：常见查询直接用 Facade，需要核对原始 OOXML 属性或检查未建模特性时再逐层下钻。
+按当前检查任务的粒度选择视图：常见查询直接用 **Facade**，需要核对原始 OOXML 属性时下钻 **Part Model**，检查未建模特性或私有扩展时按需展开 **XML Tree**（配合底层 OPC `Package`）。
 
-| 场景 | 使用入口 | 特点 |
+| 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| 查工作表、单元格值、行列、合并区域 | **Facade**：`Workbook`、`Sheet`、`resolveCellValue()` | 稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
-| Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、数据验证、表格、批注、定义名称等） | **Part 忠实模型**：`wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`sheet.tableParts()`、`sheet.commentsPart()` | 流式直出纯数据对象，1:1 对齐 OOXML 标签与属性名，省略的可选属性保持 `undefined` |
-| 检查未建模特性、`<extLst>` 扩展或包内其他 Part | **`rawXml()` 与 `wb.rawPackage`** | 每个 Part（及 `Workbook`/`Sheet`）按需懒解析并缓存 `XmlDocument`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
+| **Facade**（高层语义） | 查工作表、单元格值、行列、合并区域 | `Workbook`、`Sheet`、`resolveCellValue()`；稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、数据验证、表格、批注、定义名称等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`sheet.tableParts()`、`sheet.commentsPart()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
+| **XML Tree**（按需只读树） | 检查未建模特性、`<extLst>` 扩展或包内其他 Part | `rawXml()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
 ## API 概览
 
@@ -69,7 +69,7 @@ if (sheet) {
   - 下钻入口：`part`（`WorksheetPart`）、`tableParts()`、`commentsPart()`、`rawXml()`、`rawPart`。
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**：脱离 `Sheet` 单独解析任意 `Cell` 的语义值。
 
-### Part 忠实模型
+### Part Model（OOXML 忠实模型）
 
 所有 Part 模型均继承 `XmlPartModel`（含 `path`、`rawPart` 与按需懒解析缓存的 `rawXml()`），未按需访问的关联 Part 不会提前解析：
 
