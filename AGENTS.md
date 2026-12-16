@@ -18,10 +18,10 @@
 - **统一 XML 底层**：全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`，其余所有包一律通过 `@ooxml-inspector/xml` 读取 XML。
 - **纯只读与轻依赖**：仅提供只读检查能力，采用纯 TypeScript 实现，底层只引入轻量纯 JS 库（如 `fflate`、`saxes`），避免原生编译依赖与写入/求值/渲染职责。
 - **流式解析直出纯数据 Part Model，仅 Part 级按需构建 XML Tree（`xmlDocument()`）**：所有 OPC 与格式解析器通过 `@ooxml-inspector/xml` 流式游标 API（`readXml` / `readXmlBytes`）直接构建纯只读数据对象，子元素对象一律不持有 `XmlNode`；仅在 Part 级对象（如 `ContentTypes`、`Workbook`、`Sheet`、`SharedStringsPart`、`StylesPart`）按需懒解析并缓存 `xmlDocument(): XmlDocument`。
-- **Part Model 与 Facade 分离**。Part Model 忠实保留单个 Part 的声明，区分省略与显式值，只校验结构、值类型和局部声明约束。语义约束由 Facade 按需检查，包括引用目标是否有效、公式所指区域是否符合要求。跨 Part 解引用、样式继承与主题色计算也归 Facade。
+- **Part Model** 忠实保留单个 Part 的声明，区分省略与显式值，只校验结构、值类型和局部声明约束。语义约束由 **Facade** 按需检查，包括引用目标是否有效、公式所指区域是否符合要求。跨 Part 解引用、样式继承与主题色计算也归 Facade。
 - **命名贴近 OOXML**：内部类型、变量与属性命名直接遵循 OOXML 规范术语；公开 API（`@public`）优先贴近 OOXML，并在新增或修改公开命名前交由维护者 review。
 - **最小公开导出面**：每个包的根入口 `src/index.ts` 只导出对应设计文档中约定的公开 API，且所有公开导出的类型、类与函数均显式标注 `@public` JSDoc 标签；内部实现与辅助函数保持包内私有，测试文件直接从对应内部模块路径导入。
-- **快速失败（fail-fast）**。在负责该项校验的层抛出类型化错误。损坏的 ZIP、路径穿越、重复条目、缺失 `[Content_Types].xml` 和畸形 XML 在读取时即报错。保留可解析的原始声明，避免因语义问题拒绝整个 Part。
+- 各层在职责范围内**快速失败（fail-fast）**，发现违规时立即抛出类型化错误。损坏的 ZIP、路径穿越、重复条目、缺失 `[Content_Types].xml` 和畸形 XML 在读取时即报错。保留可解析的原始声明，避免因语义问题拒绝整个 Part。
 - **公开仓库卫生**：仓库内部设计文档、注释与测试说明使用中文，每个子包维护中英双语 `README.md`（英文）与 `README.zh-CN.md`（中文）；仅引用本仓库相对路径、公开包名与公开标准 URL，源码注释只客观描述当前行为，不写排期或阶段词。
 - **提交信息和 PR 标题使用英文**。PR 正文可按作者的语言偏好撰写。
 
