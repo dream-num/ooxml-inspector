@@ -5,7 +5,7 @@
 ## 上下文指针（按触发分支读取）
 
 - **术语与命名**：新增或修改公开类型、字段、文档前，读取 [CONTEXT.md](./CONTEXT.md) 并统一使用其中的规范词汇。
-- **工程文档**：编写或自查 README、设计文档及开发者文档时使用 `writing-engineering-docs`。按完整章节和同级条目判断信息取舍。修改技能或 agent 指引时使用 `writing-for-agents`。
+- **工程文档**：编写或自查 README、设计文档及开发者文档时使用 `writing-engineering-docs`。修改技能或 agent 指引时使用 `writing-for-agents`。缺少相应技能时，手动检查并说明检查方式。工程文档要对照完整章节与同级条目判断内容取舍，核实示例和事实依据。技能和指引要写清触发条件、执行步骤与完成标准。
 - **架构与包边界**：调整包划分、新增工作区包或推进下一阶段前，读取 [docs/design/architecture.md](./docs/design/architecture.md)。
 - **XML 实现**：实现或修改 `@ooxml-inspector/xml`（`readXml` / `readXmlBytes`、`XmlReader`、`XmlDocument`、`XmlNode`、`XmlError`）前，读取 [docs/design/xml.md](./docs/design/xml.md)。
 - **OPC 实现**：实现或修改 `@ooxml-inspector/opc`（ZIP 解包、OPC 路径、`[Content_Types].xml`、`.rels`、错误码）前，读取 [docs/design/opc.md](./docs/design/opc.md)。
