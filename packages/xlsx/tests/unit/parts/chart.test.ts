@@ -66,11 +66,11 @@ describe('FWorksheet.chartParts & FChartsheet.chartParts', () => {
             }),
         );
 
-        expect(wb.worksheet('NoDraw')?.chartParts()).toEqual([]);
+        expect(wb.worksheet('NoDraw')?.parts.charts()).toEqual([]);
 
-        const s1Charts = wb.worksheet('S1')?.chartParts() ?? [];
+        const s1Charts = wb.worksheet('S1')?.parts.charts() ?? [];
         expect(s1Charts).toHaveLength(1);
-        expect(wb.worksheet('S1')?.chartParts()).toBe(s1Charts);
+        expect(wb.worksheet('S1')?.parts.charts()).toBe(s1Charts);
         const titleTx = s1Charts[0]?.chart.title?.tx;
         expect(titleTx?.type).toBe('rich');
         if (titleTx?.type === 'rich') {
@@ -80,9 +80,9 @@ describe('FWorksheet.chartParts & FChartsheet.chartParts', () => {
         const cs = wb.chartsheet('chart1');
         expect(cs).toBeDefined();
         if (cs) {
-            const csCharts = cs.chartParts();
+            const csCharts = cs.parts.charts();
             expect(csCharts).toHaveLength(1);
-            expect(cs.chartParts()).toBe(csCharts);
+            expect(cs.parts.charts()).toBe(csCharts);
             // Same underlying chart1.xml part shares workbook-level ChartPart cache
             expect(csCharts[0]).toBe(s1Charts[0]);
         }
@@ -114,6 +114,6 @@ describe('FWorksheet.chartParts & FChartsheet.chartParts', () => {
                 ),
             }),
         );
-        expect(() => brokenWb.worksheet('S1')?.chartParts()).toThrow(DrawingMlError);
+        expect(() => brokenWb.worksheet('S1')?.parts.charts()).toThrow(DrawingMlError);
     });
 });

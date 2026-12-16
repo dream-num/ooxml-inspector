@@ -124,6 +124,31 @@ export function parseCellRange(raw: string): CellRange | undefined {
 }
 
 /**
+ * 解析 ASCII 列字母为 1-based 列号（如 `"A"` -> `1`、`"aa"` -> `27`）；非法或溢出时返回 `undefined`。
+ */
+export function parseColRef(raw: string): number | undefined {
+    const len = raw.length;
+    if (len === 0) {
+        return undefined;
+    }
+    let col = 0;
+    for (let i = 0; i < len; i++) {
+        const ch = raw.charCodeAt(i);
+        if (ch >= 65 && ch <= 90) {
+            col = col * 26 + (ch - 64);
+        } else if (ch >= 97 && ch <= 122) {
+            col = col * 26 + (ch - 96);
+        } else {
+            return undefined;
+        }
+        if (!Number.isSafeInteger(col)) {
+            return undefined;
+        }
+    }
+    return col;
+}
+
+/**
  * 将 1-based `(row, col)` 格式化为大写 A1 坐标（如 `(1, 27)` -> `"AA1"`）。
  */
 export function formatCellRef(row: number, col: number): string {
@@ -135,6 +160,29 @@ export function formatCellRef(row: number, col: number): string {
         remaining = Math.floor((remaining - 1) / 26);
     }
     return `${letters}${row}`;
+}
+
+/**
+ * 将 1-based 矩形坐标格式化为大写区域引用（单格为 `"A1"`，多格为 `"A1:C3"`）。
+ */
+export function formatCellRange(
+    startRow: number,
+    startCol: number,
+    endRow: number,
+    endCol: number,
+): string {
+    const startRef = formatCellRef(startRow, startCol);
+    if (startRow === endRow && startCol === endCol) {
+        return startRef;
+    }
+    return `${startRef}:${formatCellRef(endRow, endCol)}`;
+}
+
+/** 判断 1-based `(row, col)` 是否落在闭区间 `range` 内。 */
+export function rangeContains(range: CellRange, row: number, col: number): boolean {
+    return (
+        row >= range.startRow && row <= range.endRow && col >= range.startCol && col <= range.endCol
+    );
 }
 
 /** 将 A1 坐标规范化为大写形式；非法时返回 `undefined`。 */

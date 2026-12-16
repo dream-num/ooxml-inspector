@@ -1,0 +1,325 @@
+import { strToU8, zipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+
+import { OFFICE_REL_NS, SPREADSHEET_NS } from '../../../src/common/namespace.js';
+import { XlsxError } from '../../../src/errors.js';
+import { FCell, FRange, openWorkbook } from '../../../src/index.js';
+import { PERSON_REL_TYPE } from '../../../src/parts/persons/index.js';
+import { THREADED_COMMENT_REL_TYPE } from '../../../src/parts/threaded-comments/index.js';
+
+const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const TC_NS = 'http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments';
+
+const P1 = '{11111111-1111-1111-1111-111111111111}';
+const P2 = '{22222222-2222-2222-2222-222222222222}';
+const C1 = '{AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA}';
+const C2 = '{BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB}';
+const M1 = '{CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC}';
+
+function zipFiles(files: Record<string, string>): Uint8Array {
+    const entries: Record<string, Uint8Array> = {};
+    for (const [k, v] of Object.entries(files)) {
+        entries[k] = strToU8(v);
+    }
+    return zipSync(entries);
+}
+
+function expectErrorCode(fn: () => void, code: string): void {
+    try {
+        fn();
+        expect.unreachable(`expected XlsxError(${code})`);
+    } catch (err) {
+        expect(err).toBeInstanceOf(XlsxError);
+        expect((err as XlsxError).code).toBe(code);
+    }
+}
+
+describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity lookups)', () => {
+    it('supports dimension vs usedRange, FRange matrix/iterators, FCell lookups on existing & missing cells, and cross-part dereferencing', () => {
+        const bytes = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/>
+            </Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                <sheets>
+                    <sheet name="Main" sheetId="1" r:id="rId1"/>
+                    <sheet name="Empty" sheetId="2" r:id="rId2"/>
+                </sheets>
+            </workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>
+                <Relationship Id="rId2" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet2.xml"/>
+                <Relationship Id="rId3" Type="${OFFICE_REL_NS}/sharedStrings" Target="sharedStrings.xml"/>
+                <Relationship Id="rId4" Type="${PERSON_REL_TYPE}" Target="persons/person.xml"/>
+            </Relationships>`,
+            'xl/sharedStrings.xml': `<sst xmlns="${SPREADSHEET_NS}">
+                <si><r><rPr><b/></rPr><t>Title</t></r><r><t> 1</t></r></si>
+                <si><t>Alice</t></si>
+            </sst>`,
+            'xl/persons/person.xml': `<personList xmlns="${TC_NS}">
+                <person displayName="Alice" id="${P1}" userId="alice@example.com"/>
+                <person displayName="Bob" id="${P2}" userId="bob@example.com"/>
+            </personList>`,
+            'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                <dimension ref="A1:Z99"/>
+                <cols><col min="1" max="2" width="20" customWidth="1"/></cols>
+                <sheetData>
+                    <row r="1">
+                        <c r="A1" t="s"><v>0</v></c>
+                        <c r="B1" t="inlineStr"><is><r><rPr><i/></rPr><t>Inline</t></r></is></c>
+                    </row>
+                    <row r="2">
+                        <c r="A2" t="s"><v>1</v></c>
+                        <c r="B2"><f>10+20</f><v>30</v></c>
+                    </row>
+                </sheetData>
+                <mergeCells count="1"><mergeCell ref="C1:D2"/></mergeCells>
+                <conditionalFormatting sqref="B2:C3">
+                    <cfRule type="cellIs" operator="greaterThan" priority="1"><formula>10</formula></cfRule>
+                </conditionalFormatting>
+                <dataValidations count="1">
+                    <dataValidation type="whole" sqref="B2:B5 C2"><formula1>0</formula1><formula2>100</formula2></dataValidation>
+                </dataValidations>
+                <hyperlinks>
+                    <hyperlink ref="A1:B1" r:id="rIdLink1" tooltip="Open Site"/>
+                    <hyperlink ref="C2" location="Empty!A1" display="Jump"/>
+                </hyperlinks>
+                <tableParts count="1"><tablePart r:id="rIdTable1"/></tableParts>
+            </worksheet>`,
+            'xl/worksheets/_rels/sheet1.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rIdLink1" Type="${OFFICE_REL_NS}/hyperlink" Target="https://example.com/report" TargetMode="External"/>
+                <Relationship Id="rIdTable1" Type="${OFFICE_REL_NS}/table" Target="../tables/table1.xml"/>
+                <Relationship Id="rIdComments" Type="${OFFICE_REL_NS}/comments" Target="../comments1.xml"/>
+                <Relationship Id="rIdTC" Type="${THREADED_COMMENT_REL_TYPE}" Target="../threadedComments/threadedComment1.xml"/>
+            </Relationships>`,
+            'xl/tables/table1.xml': `<table xmlns="${SPREADSHEET_NS}" id="1" name="Sales" displayName="SalesTable" ref="A1:B2">
+                <tableColumns count="2"><tableColumn id="1" name="Name"/><tableColumn id="2" name="Score"/></tableColumns>
+            </table>`,
+            'xl/comments1.xml': `<comments xmlns="${SPREADSHEET_NS}">
+                <authors><author>Reviewer</author></authors>
+                <commentList>
+                    <comment ref="C2" authorId="0"><text><r><t>Check C2</t></r></text></comment>
+                </commentList>
+            </comments>`,
+            'xl/threadedComments/threadedComment1.xml': `<ThreadedComments xmlns="${TC_NS}">
+                <threadedComment ref="C2" dT="2026-06-15T10:00:00Z" personId="${P1}" id="${C1}">
+                    <text>Ping @Bob</text>
+                    <mentions><mention mentionpersonId="${P2}" mentionId="${M1}" startIndex="5" length="4"/></mentions>
+                </threadedComment>
+                <threadedComment dT="2026-06-15T10:05:00Z" personId="${P2}" id="${C2}" parentId="${C1}">
+                    <text>On it</text>
+                </threadedComment>
+            </ThreadedComments>`,
+            'xl/worksheets/sheet2.xml': `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/></worksheet>`,
+        });
+
+        const wb = openWorkbook(bytes);
+        const ws = wb.worksheet('main');
+        const emptyWs = wb.worksheet('empty');
+        expect(ws).toBeDefined();
+        expect(emptyWs).toBeDefined();
+        if (!ws || !emptyWs) {
+            return;
+        }
+
+        // dimension vs usedRange (declared A1:Z99 vs actual populated A1:B2; empty sheet has undefined for both)
+        expect(ws.dimension()?.ref).toBe('A1:Z99');
+        expect(ws.usedRange()?.ref).toBe('A1:B2');
+        expect(emptyWs.dimension()).toBeUndefined();
+        expect(emptyWs.usedRange()).toBeUndefined();
+
+        // FCell on existing cells
+        const a1 = ws.cell('a1');
+        expect(a1).toBeInstanceOf(FCell);
+        expect(a1.ref).toBe('A1');
+        expect(a1.row).toBe(1);
+        expect(a1.col).toBe(1);
+        expect(a1.exists).toBe(true);
+        expect(a1.value).toBe('Title 1');
+        expect(a1.valueType).toBe('string');
+        expect(a1.formula).toBeUndefined();
+        expect(a1.richText?.r).toHaveLength(2);
+        expect(a1.partModel?.t).toBe('s');
+
+        const b1 = ws.cell(1, 2);
+        expect(b1.value).toBe('Inline');
+        expect(b1.richText?.r[0]).toMatchObject({ t: 'Inline', rPr: { i: true } });
+
+        const b2 = ws.cell('B2');
+        expect(b2.value).toBe(30);
+        expect(b2.valueType).toBe('number');
+        expect(b2.formula).toBe('10+20');
+        expect(b2.richText).toBeUndefined();
+        expect(b2.table()?.displayName).toBe('SalesTable');
+        expect(b2.dataValidations()).toHaveLength(1);
+        expect(b2.conditionalFormattings()).toHaveLength(1);
+
+        // FCell on missing XML cell (C2 does NOT exist in <sheetData>, yet reverse lookups all work and do NOT pollute usedRange/iterCells!)
+        const c2 = ws.cell('C2');
+        expect(c2.exists).toBe(false);
+        expect(c2.partModel).toBeUndefined();
+        expect(c2.value).toBeNull();
+        expect(c2.valueType).toBe('empty');
+        expect(c2.formula).toBeUndefined();
+        expect(c2.richText).toBeUndefined();
+        expect(c2.mergedRange()?.ref).toBe('C1:D2');
+        expect(c2.hyperlink()).toMatchObject({
+            ref: 'C2',
+            target: undefined,
+            location: 'Empty!A1',
+            display: 'Jump',
+        });
+        expect(c2.comment()).toMatchObject({
+            ref: 'C2',
+            author: 'Reviewer',
+            text: 'Check C2',
+        });
+        expect(c2.threadedComments()).toHaveLength(2);
+        expect(c2.threadedComments()[0]).toMatchObject({
+            id: C1,
+            createdAt: '2026-06-15T10:00:00Z',
+            author: { displayName: 'Alice' },
+            text: 'Ping @Bob',
+            mentions: [{ person: { displayName: 'Bob' }, startIndex: 5, length: 4 }],
+        });
+        expect(c2.threadedComments()[1]?.author?.displayName).toBe('Bob');
+        // Reply without explicit ref still resolves via parentId while keeping ref === undefined faithfully
+        expect(c2.threadedComments()[1]?.ref).toBeUndefined();
+        expect(c2.threadedComments()[1]?.partModel.ref).toBeUndefined();
+        expect(c2.dataValidations()).toHaveLength(1);
+        expect(c2.conditionalFormattings()).toHaveLength(1);
+        expect(ws.usedRange()?.ref).toBe('A1:B2');
+
+        // External hyperlink covering multi-cell range A1:B1
+        expect(b1.hyperlink()).toMatchObject({
+            ref: 'A1:B1',
+            target: 'https://example.com/report',
+            tooltip: 'Open Site',
+        });
+        expect(ws.hyperlinks()).toHaveLength(2);
+        expect(ws.comments()).toHaveLength(1);
+        expect(ws.threadedComments()).toHaveLength(2);
+        expect(ws.tables()).toHaveLength(1);
+        expect(ws.table('salestable')?.name).toBe('Sales');
+        expect(ws.table('SALES')?.displayName).toBe('SalesTable');
+        expect(ws.table('missing')).toBeUndefined();
+
+        // row() & col() (1-based number & column letters)
+        expect(ws.row(1)?.row).toBe(1);
+        expect(ws.row(99)).toBeUndefined();
+        expect(ws.col(1)?.width).toBe(20);
+        expect(ws.col('b')).toBe(ws.col(2));
+        expect(ws.col('AA')).toBeUndefined();
+
+        // FRange dense matrix, iterRows, iterCols, contains, and huge sparse iterCells
+        const r = ws.range('a1:c2');
+        expect(r).toBeInstanceOf(FRange);
+        expect(r.ref).toBe('A1:C2');
+        expect(r.rowCount).toBe(2);
+        expect(r.colCount).toBe(3);
+        expect(r.values()).toEqual([
+            ['Title 1', 'Inline', null],
+            ['Alice', 30, null],
+        ]);
+        expect(r.cells().map((row) => row.map((c) => [c.ref, c.exists]))).toEqual([
+            [
+                ['A1', true],
+                ['B1', true],
+                ['C1', false],
+            ],
+            [
+                ['A2', true],
+                ['B2', true],
+                ['C2', false],
+            ],
+        ]);
+        expect([...r.iterCells()].map((c) => c.ref)).toEqual(['A1', 'B1', 'A2', 'B2']);
+        expect([...r.iterRows()].map((row) => row.map((c) => c.ref))).toEqual([
+            ['A1', 'B1', 'C1'],
+            ['A2', 'B2', 'C2'],
+        ]);
+        expect([...r.iterCols()].map((col) => col.map((c) => c.ref))).toEqual([
+            ['A1', 'A2'],
+            ['B1', 'B2'],
+            ['C1', 'C2'],
+        ]);
+        expect(r.contains('B2')).toBe(true);
+        expect(r.contains(2, 3)).toBe(true);
+        expect(r.contains('D2')).toBe(false);
+        expect(r.contains(3, 1)).toBe(false);
+
+        // Single-cell range normalization for both string and numeric overloads
+        expect(ws.range('b2:b2').ref).toBe('B2');
+        expect(ws.range(2, 2, 2, 2).ref).toBe('B2');
+
+        // Huge range sparse iterCells is O(existing cells), never OOM
+        const huge = ws.range('A1:XFD1048576');
+        expect([...huge.iterCells()].map((c) => c.ref)).toEqual(['A1', 'B1', 'A2', 'B2']);
+    });
+
+    it('fails fast with INVALID_CELL_REF on invalid coordinates, ranges, rows, cols, and broken hyperlink rels', () => {
+        const bytes = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/>
+            </Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                <sheets><sheet name="S1" sheetId="1" r:id="rId1"/></sheets>
+            </workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>
+            </Relationships>`,
+            'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                <sheetData><row r="1"><c r="A1" t="s"><v>99</v></c></row></sheetData>
+                <hyperlinks><hyperlink ref="A1" r:id="rIdMissing"/></hyperlinks>
+            </worksheet>`,
+        });
+
+        const wb = openWorkbook(bytes);
+        const ws = wb.worksheet('S1');
+        expect(ws).toBeDefined();
+        if (!ws) {
+            return;
+        }
+
+        expectErrorCode(() => ws.cell('bad'), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.cell('A0'), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.cell(0, 1), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.cell(1, 0), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.cell(1.5, 1), 'INVALID_CELL_REF');
+
+        expectErrorCode(() => ws.range('C3:A1'), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.range('A1:B2:C3'), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.range(3, 1, 1, 1), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.range(1, 3, 1, 1), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.range(0, 1, 1, 1), 'INVALID_CELL_REF');
+
+        expectErrorCode(() => ws.row(0), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.row(-1), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.row(1.2), 'INVALID_CELL_REF');
+
+        expectErrorCode(() => ws.col(0), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.col(''), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.col('A1'), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.col('1'), 'INVALID_CELL_REF');
+
+        const r = ws.range('A1:B2');
+        expectErrorCode(() => r.contains('bad'), 'INVALID_CELL_REF');
+        expectErrorCode(() => r.contains(0, 1), 'INVALID_CELL_REF');
+
+        // Out-of-bounds shared string index throws INVALID_SHARED_STRING_INDEX on both value and richText
+        expectErrorCode(() => void ws.cell('A1').value, 'INVALID_SHARED_STRING_INDEX');
+        expectErrorCode(() => void ws.cell('A1').richText, 'INVALID_SHARED_STRING_INDEX');
+
+        // Broken hyperlink r:id throws INVALID_WORKSHEET
+        expectErrorCode(() => ws.hyperlinks(), 'INVALID_WORKSHEET');
+    });
+});

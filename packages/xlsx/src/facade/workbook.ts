@@ -649,7 +649,7 @@ export class FWorkbook {
         const all: WorkbookTableMatch[] = [];
         const byLowerName = new Map<string, WorkbookTableMatch>();
         for (const ws of this.worksheets()) {
-            for (const table of ws.tableParts()) {
+            for (const table of ws.parts.tables()) {
                 const match: WorkbookTableMatch = { worksheet: ws, table };
                 all.push(match);
                 const displayKey = normalizeName(table.displayName);
@@ -693,6 +693,8 @@ export class FWorkbook {
                 entry.tab.state,
                 parsed,
                 () => this.sharedStrings(),
+                () => this.parts.sharedStrings(),
+                (id) => this.person(id),
                 (ownerRawPart, rId) => this.resolveDrawingForPart(ownerRawPart, rId),
                 (drawing) => this.resolveChartsForDrawing(drawing),
             );

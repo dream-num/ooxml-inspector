@@ -173,14 +173,14 @@ describe('parts/drawing (parseDrawingPart, FWorksheet.drawingPart, FChartsheet.d
                 ),
             }),
         );
-        const wsDrawing = strictWb.worksheet('S1')?.drawingPart();
+        const wsDrawing = strictWb.worksheet('S1')?.parts.drawing();
         expect(wsDrawing?.anchors).toHaveLength(1);
         const cs = strictWb.chartsheet('C1');
         expect(cs).toBeDefined();
         if (cs) {
-            const csDrawing = cs.drawingPart();
+            const csDrawing = cs.parts.drawing();
             expect(csDrawing.anchors).toHaveLength(1);
-            expect(cs.drawingPart()).toBe(csDrawing);
+            expect(cs.parts.drawing()).toBe(csDrawing);
             // Shares workbook-level DrawingPart cache when worksheet & chartsheet reference same drawing1.xml
             expect(csDrawing).toBe(wsDrawing);
         }
@@ -215,6 +215,6 @@ describe('parts/drawing (parseDrawingPart, FWorksheet.drawingPart, FChartsheet.d
                 ),
             }),
         );
-        expect(() => brokenWb.worksheet('S1')?.drawingPart()).toThrow(XlsxError);
+        expect(() => brokenWb.worksheet('S1')?.parts.drawing()).toThrow(XlsxError);
     });
 });

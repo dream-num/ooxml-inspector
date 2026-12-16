@@ -26,8 +26,8 @@ pnpm add ooxml-inspector
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、单元格值、公式、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`resolveCellValue()`；大小写不敏感查找、稀疏坐标查找与跨 Part 语义值解析 |
-| **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.workbook`、`wb.parts.styles()`、`wb.parts.theme()`、`wb.parts.metadata()`、`wb.parts.coreProperties()`、`ws.part`、`cs.part`、`ws.tableParts()`、`ws.commentsPart()`、`ws.threadedCommentsPart()`、`ws.drawingPart()`、`ws.chartParts()` 等；1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
 | **XML Tree**（按需只读树） | 检查未建模区块、`<mc:AlternateContent>`、子元素级扩展或包内任意 Part | `xmlDocument()` 按需返回缓存的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直达底层 OPC 容器 |
 
 ### 1. Facade：检查单元格、公式与布局
@@ -40,12 +40,11 @@ const ws = wb.worksheet('Summary');
 
 if (ws) {
     const cell = ws.cell('C2');
-    const val = ws.cellValue('C2');
-    console.log(cell?.t, cell?.s, cell?.f?.text, val?.valueType, val?.value);
+    console.log(cell.valueType, cell.value, cell.formula, cell.hyperlink()?.target, cell.comment()?.text);
 
-    console.log(ws.dimension?.ref);
-    console.log(ws.col(1)?.width, ws.row(2)?.ht, ws.row(2)?.customHeight);
-    console.log(ws.mergeCells.map((m) => m.ref));
+    console.log(ws.dimension()?.ref, ws.usedRange()?.ref);
+    console.log(ws.col('A')?.width, ws.row(2)?.ht, ws.mergedRanges().map((m) => m.ref));
+    console.log(ws.range('A1:C3').values());
 }
 
 // 工作簿级查找（名称大小写不敏感）
@@ -63,18 +62,18 @@ const wb = openWorkbook(exportedBytes);
 const ws = wb.worksheet('Summary');
 
 if (ws) {
-    // 样式表通过 wb.parts 按需加载：用 cell.s 定位 cellXfs 与字体
+    // 样式表通过 wb.parts 按需加载：用 cell.partModel.s 定位 cellXfs 与字体
     const styles = wb.parts.styles();
-    const cell = ws.cell('A1');
-    const xf = cell?.s !== undefined ? styles?.cellXfs[cell.s] : undefined;
+    const s = ws.cell('A1').partModel?.s;
+    const xf = s !== undefined ? styles?.cellXfs[s] : undefined;
     const font = xf?.fontId !== undefined ? styles?.fonts[xf.fontId] : undefined;
     console.log(xf?.numFmtId, font?.name, font?.sz, font?.b);
 
-    // 冻结窗格、自动筛选、表格与批注（保留富文本 runs）
-    console.log(ws.part.sheetViews[0]?.pane?.state, ws.part.autoFilter?.ref);
-    console.log(ws.tableParts().map((t) => [t.displayName, t.ref]));
+    // 冻结窗格、自动筛选、表格与批注（经 ws.parts 访问 1:1 Part Model）
+    console.log(ws.parts.worksheet.sheetViews[0]?.pane?.state, ws.parts.worksheet.autoFilter?.ref);
+    console.log(ws.parts.tables().map((t) => [t.displayName, t.ref]));
     console.log(
-        ws.commentsPart()?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
+        ws.parts.comments()?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
     );
 }
 

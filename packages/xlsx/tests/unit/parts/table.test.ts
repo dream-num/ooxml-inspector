@@ -164,7 +164,7 @@ describe('parts/table (parseTablePart & FWorksheet.tableParts)', () => {
         });
         const wb = openWorkbook(missingTableZip);
         try {
-            wb.worksheet('S1')?.tableParts();
+            wb.worksheet('S1')?.parts.tables();
             expect.unreachable('expected INVALID_TABLE');
         } catch (err) {
             expect(err).toBeInstanceOf(XlsxError);

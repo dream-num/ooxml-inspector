@@ -25,8 +25,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         ]);
 
         const summary = wb.worksheet('Summary');
-        expect(summary?.cellValue('A1')?.value).toBe('Cat');
-        expect(summary?.cellValue('B2')?.value).toBe(10);
+        expect(summary?.cell('A1').value).toBe('Cat');
+        expect(summary?.cell('B2').value).toBe(10);
     });
 
     it('reads shared-strings-excel.xlsx (dedup, whitespace preserve, multiline, and rich text)', () => {
@@ -40,168 +40,169 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             t: 'Normal',
             rPr: { sz: 12, color: { theme: 1 }, family: 2, charset: 134, scheme: 'minor' },
         });
-        expect(sheet?.cellValue('A1')?.value).toBe('Hello');
-        expect(sheet?.cellValue('A2')?.value).toBe('Hello');
-        expect(sheet?.cellValue('A3')?.value).toBe('  padded  ');
-        expect(sheet?.cellValue('A4')?.value).toBe('line1\nline2');
-        expect(sheet?.cellValue('A5')?.value).toBe('BoldNormal');
+        expect(sheet?.cell('A1').value).toBe('Hello');
+        expect(sheet?.cell('A2').value).toBe('Hello');
+        expect(sheet?.cell('A3').value).toBe('  padded  ');
+        expect(sheet?.cell('A4').value).toBe('line1\nline2');
+        expect(sheet?.cell('A5').value).toBe('BoldNormal');
+        expect(sheet?.cell('A5').richText?.r).toHaveLength(2);
     });
 
     it('reads cells-excel.xlsx (all scalar types, text vs error #DIV/0!, and styled empty cell)', () => {
         const wb = openWorkbook(loadFixture('cells-excel.xlsx'));
         const sheet = wb.worksheetAt(0);
 
-        expect(sheet?.cellValue('A1')).toMatchObject({ value: 42.5, valueType: 'number' });
-        expect(sheet?.cellValue('B1')).toMatchObject({ value: true, valueType: 'boolean' });
-        expect(sheet?.cellValue('C1')).toMatchObject({ value: false, valueType: 'boolean' });
-        expect(sheet?.cellValue('D1')).toMatchObject({ value: 'Hello', valueType: 'string' });
-        expect(sheet?.cellValue('E1')).toMatchObject({ value: '#DIV/0!', valueType: 'string' });
-        expect(sheet?.cellValue('F1')).toMatchObject({ value: '#DIV/0!', valueType: 'error' });
-        expect(sheet?.cellValue('G1')).toMatchObject({ value: '#N/A', valueType: 'error' });
-        expect(sheet?.cell('H1')).toMatchObject({ s: 2, v: undefined });
-        expect(sheet?.cellValue('H1')).toMatchObject({ value: null, valueType: 'empty' });
+        expect(sheet?.cell('A1')).toMatchObject({ value: 42.5, valueType: 'number' });
+        expect(sheet?.cell('B1')).toMatchObject({ value: true, valueType: 'boolean' });
+        expect(sheet?.cell('C1')).toMatchObject({ value: false, valueType: 'boolean' });
+        expect(sheet?.cell('D1')).toMatchObject({ value: 'Hello', valueType: 'string' });
+        expect(sheet?.cell('E1')).toMatchObject({ value: '#DIV/0!', valueType: 'string' });
+        expect(sheet?.cell('F1')).toMatchObject({ value: '#DIV/0!', valueType: 'error' });
+        expect(sheet?.cell('G1')).toMatchObject({ value: '#N/A', valueType: 'error' });
+        expect(sheet?.cell('H1').partModel).toMatchObject({ s: 2, v: undefined });
+        expect(sheet?.cell('H1')).toMatchObject({ exists: true, value: null, valueType: 'empty' });
     });
 
     it('reads formulas-excel.xlsx (normal, string/empty-string/bool caches, shared, and array formulas)', () => {
         const wb = openWorkbook(loadFixture('formulas-excel.xlsx'));
         const sheet = wb.worksheetAt(0);
 
-        expect(sheet?.cellValue('B1')).toEqual({
+        expect(sheet?.cell('B1')).toMatchObject({
             value: 100,
             valueType: 'number',
+            formula: 'SUM(A1:A4)',
         });
-        expect(sheet?.cell('B1')?.f).toMatchObject({
+        expect(sheet?.cell('B1').partModel?.f).toMatchObject({
             t: undefined,
             text: 'SUM(A1:A4)',
         });
 
-        expect(sheet?.cellValue('B2')).toEqual({
-            value: 'OK',
-            valueType: 'string',
-        });
-        expect(sheet?.cellValue('B3')).toEqual({
-            value: '',
-            valueType: 'string',
-        });
-        expect(sheet?.cellValue('B4')).toEqual({
-            value: true,
-            valueType: 'boolean',
-        });
+        expect(sheet?.cell('B2')).toMatchObject({ value: 'OK', valueType: 'string' });
+        expect(sheet?.cell('B3')).toMatchObject({ value: '', valueType: 'string' });
+        expect(sheet?.cell('B4')).toMatchObject({ value: true, valueType: 'boolean' });
 
-        expect(sheet?.cell('C1')?.f).toMatchObject({
+        expect(sheet?.cell('C1').partModel?.f).toMatchObject({
             t: 'shared',
             text: 'A1*2',
             ref: 'C1:C4',
             si: 0,
         });
-        expect(sheet?.cell('C2')?.f).toMatchObject({
+        expect(sheet?.cell('C2').partModel?.f).toMatchObject({
             t: 'shared',
             text: undefined,
             si: 0,
         });
-        expect(sheet?.cellValue('C2')?.value).toBe(40);
-        expect(sheet?.cellValue('C4')?.value).toBe(80);
+        expect(sheet?.cell('C2').formula).toBeUndefined();
+        expect(sheet?.cell('C2').value).toBe(40);
+        expect(sheet?.cell('C4').value).toBe(80);
 
-        expect(sheet?.cell('D1')?.f).toMatchObject({
+        expect(sheet?.cell('D1').partModel?.f).toMatchObject({
             t: 'array',
             text: 'A1:A2+1',
             ref: 'D1:D2',
         });
-        expect(sheet?.cellValue('D1')?.value).toBe(11);
-        expect(sheet?.cell('D2')?.f).toBeUndefined();
-        expect(sheet?.cellValue('D2')?.value).toBe(21);
+        expect(sheet?.cell('D1').value).toBe(11);
+        expect(sheet?.cell('D2').partModel?.f).toBeUndefined();
+        expect(sheet?.cell('D2').value).toBe(21);
     });
 
     it('reads dimension-excel.xlsx (empty, single non-A1 cell, sparse, and styled/merged bounds)', () => {
         const wb = openWorkbook(loadFixture('dimension-excel.xlsx'));
 
-        expect(wb.worksheet('Empty')?.dimension).toEqual({
+        expect(wb.worksheet('Empty')?.dimension()).toMatchObject({
             ref: 'A1',
             startRow: 1,
             startCol: 1,
             endRow: 1,
             endCol: 1,
         });
-        expect(wb.worksheet('Empty')?.rows.size).toBe(0);
+        expect(wb.worksheet('Empty')?.usedRange()).toBeUndefined();
+        expect(wb.worksheet('Empty')?.parts.worksheet.rows.size).toBe(0);
 
-        expect(wb.worksheet('SingleCell')?.dimension).toEqual({
+        expect(wb.worksheet('SingleCell')?.dimension()).toMatchObject({
             ref: 'C4',
             startRow: 4,
             startCol: 3,
             endRow: 4,
             endCol: 3,
         });
-        expect(wb.worksheet('SingleCell')?.cellValue('C4')?.value).toBe(42);
+        expect(wb.worksheet('SingleCell')?.usedRange()?.ref).toBe('C4');
+        expect(wb.worksheet('SingleCell')?.cell('C4').value).toBe(42);
 
-        expect(wb.worksheet('Sparse')?.dimension).toEqual({
+        expect(wb.worksheet('Sparse')?.dimension()).toMatchObject({
             ref: 'B2:E7',
             startRow: 2,
             startCol: 2,
             endRow: 7,
             endCol: 5,
         });
+        expect(wb.worksheet('Sparse')?.usedRange()?.ref).toBe('B2:E7');
 
         const styledMerged = wb.worksheet('StyledAndMerged');
-        expect(styledMerged?.dimension).toEqual({
+        expect(styledMerged?.dimension()).toMatchObject({
             ref: 'B2:F5',
             startRow: 2,
             startCol: 2,
             endRow: 5,
             endCol: 6,
         });
-        expect(styledMerged?.mergeCells.map((m) => m.ref)).toEqual(['B2:D3']);
+        expect(styledMerged?.mergedRanges().map((m) => m.ref)).toEqual(['B2:D3']);
+        expect(styledMerged?.cell('C2').mergedRange()?.ref).toBe('B2:D3');
     });
 
     it('reads merge-cells-excel.xlsx (absent <mergeCells> and horizontal/vertical/block merges)', () => {
         const wb = openWorkbook(loadFixture('merge-cells-excel.xlsx'));
 
         const noMerge = wb.worksheet('NoMerge');
-        expect(noMerge?.mergeCells).toEqual([]);
+        expect(noMerge?.mergedRanges()).toEqual([]);
 
         const merges = wb.worksheet('Merges');
-        expect(merges?.dimension?.ref).toBe('A1:E5');
-        expect(merges?.mergeCells.map((m) => m.ref)).toEqual(['A1:C1', 'A3:A5', 'C3:E5']);
-        expect(merges?.mergeCells[2]).toEqual({
+        expect(merges?.dimension()?.ref).toBe('A1:E5');
+        expect(merges?.mergedRanges().map((m) => m.ref)).toEqual(['A1:C1', 'A3:A5', 'C3:E5']);
+        expect(merges?.parts.worksheet.mergeCells[2]).toEqual({
             ref: 'C3:E5',
             startRow: 3,
             startCol: 3,
             endRow: 5,
             endCol: 5,
         });
-        expect(merges?.cellValue('C3')?.value).toBe('Block');
-        expect(merges?.cellValue('D4')).toMatchObject({ value: null, valueType: 'empty' });
+        expect(merges?.cell('C3').value).toBe('Block');
+        expect(merges?.cell('D4')).toMatchObject({ value: null, valueType: 'empty' });
+        expect(merges?.cell('D4').mergedRange()?.ref).toBe('C3:E5');
     });
 
     it('reads cols-rows-excel.xlsx (sheetFormatPr, cols ranges, and row attributes incl. cell-less rows)', () => {
         const wb = openWorkbook(loadFixture('cols-rows-excel.xlsx'));
 
         const def = wb.worksheet('DefaultSheet');
-        expect(def?.sheetFormatPr).toMatchObject({
+        expect(def?.parts.worksheet.sheetFormatPr).toMatchObject({
             baseColWidth: 10,
             defaultRowHeight: 16,
             outlineLevelRow: undefined,
             outlineLevelCol: undefined,
         });
-        expect(def?.cols).toEqual([]);
-        expect(def?.rows.size).toBe(0);
+        expect(def?.parts.worksheet.cols).toEqual([]);
+        expect(def?.parts.worksheet.rows.size).toBe(0);
 
         const sheet = wb.worksheet('ColsAndRows');
-        expect(sheet?.sheetFormatPr).toMatchObject({
+        expect(sheet?.parts.worksheet.sheetFormatPr).toMatchObject({
             baseColWidth: 10,
             defaultRowHeight: 16,
             outlineLevelRow: 1,
             outlineLevelCol: 1,
         });
 
-        expect(sheet?.cols).toHaveLength(6);
+        expect(sheet?.parts.worksheet.cols).toHaveLength(6);
         expect(sheet?.col(1)).toMatchObject({
             min: 1,
             max: 1,
             width: 25.83203125,
             customWidth: true,
         });
+        expect(sheet?.col('A')).toBe(sheet?.col(1));
         // B:C 合并为单条 <col min="2" max="3">
         expect(sheet?.col(2)).toBe(sheet?.col(3));
+        expect(sheet?.col('b')).toBe(sheet?.col('C'));
         expect(sheet?.col(2)).toMatchObject({
             min: 2,
             max: 3,
@@ -224,7 +225,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
         expect(sheet?.col(99)).toBeUndefined();
 
-        expect(Array.from(sheet?.rows.keys() ?? [])).toEqual([1, 2, 3, 4, 5, 6, 8]);
+        expect(Array.from(sheet?.parts.worksheet.rows.keys() ?? [])).toEqual([1, 2, 3, 4, 5, 6, 8]);
         expect(sheet?.row(1)).toMatchObject({ row: 1, ht: undefined, customHeight: undefined });
         expect(sheet?.row(2)).toMatchObject({ row: 2, ht: 32, customHeight: true });
         expect(sheet?.row(3)).toMatchObject({ row: 3, hidden: true });
@@ -243,12 +244,9 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
         expect(sheet?.row(8)?.cells.size).toBe(0);
         expect(sheet?.row(7)).toBeUndefined();
-        expect(sheet?.cellValueAt(1, 5)?.value).toBe('AutoFittedLongHeaderText');
+        expect(sheet?.cell(1, 5).value).toBe('AutoFittedLongHeaderText');
 
-        const nonEmptyRefs: string[] = [];
-        sheet?.forEachCell((c) => {
-            nonEmptyRefs.push(c.ref);
-        });
+        const nonEmptyRefs = [...(sheet?.iterCells() ?? [])].map((c) => c.ref);
         expect(nonEmptyRefs).toEqual(['A1', 'E1', 'A2', 'A3']);
     });
 
@@ -496,7 +494,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
 
     it('reads sheet-views-page-excel.xlsx (<sheetPr>, <sheetViews>, <pageMargins>, and <pageSetup>)', () => {
         const wb = openWorkbook(loadFixture('sheet-views-page-excel.xlsx'));
-        const ws = wb.worksheetAt(0)?.part;
+        const ws = wb.worksheetAt(0)?.parts.worksheet;
 
         expect(ws?.sheetPr).toMatchObject({
             tabColor: { rgb: 'FFFF0000' },
@@ -544,7 +542,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
 
     it('reads links-filter-dv-excel.xlsx (<hyperlinks>, <dataValidations>, and <sheetPr filterMode>) and tableParts', () => {
         const wb = openWorkbook(loadFixture('links-filter-dv-excel.xlsx'));
-        const ws = wb.worksheet('Main')?.part;
+        const mainSheet = wb.worksheet('Main');
+        const ws = mainSheet?.parts.worksheet;
 
         expect(ws?.sheetPr?.filterMode).toBe(true);
         expect(ws?.autoFilter).toEqual({
@@ -609,9 +608,24 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
 
         const tblWb = openWorkbook(loadFixture('styles-dxfs-tables-excel.xlsx'));
-        const tblWs = tblWb.worksheetAt(0)?.part;
+        const tblSheet = tblWb.worksheetAt(0);
+        const tblWs = tblSheet?.parts.worksheet;
         expect(tblWs?.tableParts).toEqual([{ rId: 'rId1' }]);
         expect(tblWs?.conditionalFormattings).toHaveLength(1);
+        expect(tblSheet?.cell('B2').conditionalFormattings()).toHaveLength(1);
+        expect(tblSheet?.cell('A1').conditionalFormattings()).toEqual([]);
+        expect(mainSheet?.cell('D1').hyperlink()).toMatchObject({
+            ref: 'D1',
+            target: 'https://example.com/docs',
+            tooltip: 'Open Docs',
+        });
+        expect(mainSheet?.cell('D2').hyperlink()).toMatchObject({
+            ref: 'D2',
+            target: undefined,
+            location: 'Main!A1',
+            display: 'Jump A1',
+        });
+        expect(mainSheet?.cell('E3').dataValidations()).toHaveLength(1);
         expect(tblWs?.conditionalFormattings[0]).toMatchObject({
             sqref: 'B2:B3',
             cfRules: [
@@ -627,13 +641,16 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
     });
 
-    it('reads comments-table-excel.xlsx (TablePart via Sheet.tableParts())', () => {
+    it('reads comments-table-excel.xlsx (TablePart & CommentsPart via ws.parts and FWorksheet facade)', () => {
         const wb = openWorkbook(loadFixture('comments-table-excel.xlsx'));
         const sheet = wb.worksheetAt(0);
-        const tables = sheet?.tableParts() ?? [];
+        const tables = sheet?.parts.tables() ?? [];
 
         expect(tables).toHaveLength(1);
-        expect(sheet?.tableParts()).toBe(tables);
+        expect(sheet?.parts.tables()).toBe(tables);
+        expect(sheet?.table('orderstable')).toBe(tables[0]);
+        expect(sheet?.cell('B2').table()).toBe(tables[0]);
+        expect(sheet?.cell('Z9').table()).toBeUndefined();
         expect(tables[0]).toMatchObject({
             path: '/xl/tables/table1.xml',
             id: 1,
@@ -656,9 +673,15 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         ]);
         expect(tables[0]?.xmlDocument().root.name).toBe('table');
 
-        const comments = sheet?.commentsPart();
+        const comments = sheet?.parts.comments();
         expect(comments).toBeDefined();
-        expect(sheet?.commentsPart()).toBe(comments);
+        expect(sheet?.parts.comments()).toBe(comments);
+        expect(sheet?.cell('A1').comment()).toMatchObject({
+            ref: 'A1',
+            author: 'fixture',
+            text: 'Header note',
+        });
+        expect(sheet?.comments()).toHaveLength(2);
         expect(comments?.path).toBe('/xl/comments1.xml');
         expect(comments?.authors).toEqual(['fixture']);
         expect(comments?.commentList).toMatchObject([
@@ -708,9 +731,11 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         const sst = wb.parts.sharedStrings();
 
         expect(wb.sharedStrings()).toEqual(['Styled 2sub', '東京', 'InlineRun']);
-        expect(sheet?.cellValue('A1')?.value).toBe('Styled 2sub');
-        expect(sheet?.cellValue('A2')?.value).toBe('東京');
-        expect(sheet?.cellValue('A3')?.value).toBe('InlineRun');
+        expect(sheet?.cell('A1').value).toBe('Styled 2sub');
+        expect(sheet?.cell('A2').value).toBe('東京');
+        expect(sheet?.cell('A3').value).toBe('InlineRun');
+        expect(sheet?.cell('A1').richText?.r).toHaveLength(3);
+        expect(sheet?.cell('A2').richText?.rPh).toEqual([{ sb: 0, eb: 2, t: 'トウキョウ' }]);
 
         expect(sst?.si[0]?.r).toHaveLength(3);
         expect(sst?.si[0]?.r[0]).toMatchObject({
@@ -764,7 +789,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(wb.parts.workbook.bookViews[0]?.windowWidth).toBeGreaterThan(0);
         expect(wb.parts.workbook.calcPr?.calcId).toBe(191029);
 
-        const ws = wb.worksheetAt(0)?.part;
+        const ws = wb.worksheetAt(0)?.parts.worksheet;
         expect(ws?.sheetProtection).toMatchObject({
             password: undefined,
             algorithmName: 'SHA-512',
@@ -792,7 +817,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
 
     it('reads sheet-extra-excel.xlsx and legacyDrawing on comments-table-excel.xlsx', () => {
         const wb = openWorkbook(loadFixture('sheet-extra-excel.xlsx'));
-        const ws = wb.worksheetAt(0)?.part;
+        const ws = wb.worksheetAt(0)?.parts.worksheet;
 
         expect(ws?.protectedRanges).toMatchObject([
             { sqref: 'A1:B4', name: 'EditableArea', securityDescriptors: [] },
@@ -828,7 +853,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         ]);
 
         const commentsWb = openWorkbook(loadFixture('comments-table-excel.xlsx'));
-        expect(commentsWb.sheetAt(0)?.part.legacyDrawing).toEqual({ rId: 'rId1' });
+        expect(commentsWb.worksheetAt(0)?.parts.worksheet.legacyDrawing).toEqual({ rId: 'rId1' });
     });
 
     it('reads workbook-protection-excel.xlsx (<fileVersion> and SHA-512 <workbookProtection>)', () => {
@@ -857,13 +882,12 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         const sheet = wb.worksheetAt(0);
         const meta = wb.parts.metadata();
 
-        expect(sheet?.cell('C1')).toMatchObject({
+        expect(sheet?.cell('C1').partModel).toMatchObject({
             cm: 1,
             f: { t: 'array', ref: 'C1:C3', text: '_xlfn.SEQUENCE(3,1)' },
         });
-        expect(sheet?.cellValue('C1')?.value).toBe(1);
-        expect(sheet?.cellValue('C2')?.value).toBe(2);
-        expect(sheet?.cellValue('C3')?.value).toBe(3);
+        expect(sheet?.cell('C1').formula).toBe('_xlfn.SEQUENCE(3,1)');
+        expect(sheet?.range('C1:C3').values()).toEqual([[1], [2], [3]]);
 
         expect(meta?.path).toBe('/xl/metadata.xml');
         expect(meta?.metadataTypes).toMatchObject([
@@ -1055,16 +1079,16 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
 
         const cs = charts[0];
         expect(cs?.kind).toBe('chartsheet');
-        expect(cs?.part.path).toBe('/xl/chartsheets/sheet1.xml');
-        expect(cs?.part.sheetPr).toEqual({
+        expect(cs?.parts.chartsheet.path).toBe('/xl/chartsheets/sheet1.xml');
+        expect(cs?.parts.chartsheet.sheetPr).toEqual({
             published: undefined,
             codeName: undefined,
             tabColor: undefined,
         });
-        expect(cs?.part.sheetViews).toEqual([
+        expect(cs?.parts.chartsheet.sheetViews).toEqual([
             { tabSelected: true, zoomScale: 137, workbookViewId: 0, zoomToFit: true },
         ]);
-        expect(cs?.part.pageMargins).toEqual({
+        expect(cs?.parts.chartsheet.pageMargins).toEqual({
             left: 0.7,
             right: 0.7,
             top: 0.75,
@@ -1072,7 +1096,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             header: 0.3,
             footer: 0.3,
         });
-        expect(cs?.part.pageSetup).toMatchObject({
+        expect(cs?.parts.chartsheet.pageSetup).toMatchObject({
             paperSize: 9,
             orientation: 'landscape',
             blackAndWhite: true,
@@ -1080,11 +1104,11 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             horizontalDpi: 0,
             verticalDpi: 0,
         });
-        expect(cs?.part.headerFooter).toMatchObject({
+        expect(cs?.parts.chartsheet.headerFooter).toMatchObject({
             oddHeader: '&CChart Header',
             oddFooter: undefined,
         });
-        expect(cs?.part.drawing).toEqual({ rId: 'rId1' });
+        expect(cs?.parts.chartsheet.drawing).toEqual({ rId: 'rId1' });
         expect(cs?.xmlDocument().root.name).toBe('chartsheet');
 
         const baseWb = openWorkbook(loadFixture('workbook-sheets-excel.xlsx'));
@@ -1112,7 +1136,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(baseWb.worksheet('charttab')).toBeUndefined();
         expect(baseWb.worksheet('summary')?.tabIndex).toBe(0);
         expect(baseWb.worksheetAt(2)?.name).toBe('VeryHiddenSheet');
-        expect(baseWb.chartsheets()[0]?.part.drawing).toEqual({ rId: 'rId1' });
+        expect(baseWb.chartsheets()[0]?.parts.chartsheet.drawing).toEqual({ rId: 'rId1' });
     });
 
     it('reads threaded-comments-excel.xlsx (xl/persons/person.xml & xl/threadedComments/threadedComment1.xml)', () => {
@@ -1140,7 +1164,21 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(peoplePickerBob?.displayName).toBe('Bob');
         expect(persons?.xmlDocument().root.name).toBe('personList');
 
-        const tc = wb.worksheetAt(0)?.threadedCommentsPart();
+        const tcSheet = wb.worksheetAt(0);
+        const tc = tcSheet?.parts.threadedComments();
+        expect(tcSheet?.threadedComments()).toHaveLength(3);
+        expect(
+            tcSheet
+                ?.cell('A1')
+                .threadedComments()
+                .map((t) => [t.author?.displayName, t.text]),
+        ).toEqual([
+            ['Alice', 'Please check @Bob'],
+            ['Bob', 'Looks good!'],
+        ]);
+        expect(tcSheet?.cell('A1').threadedComments()[0]?.mentions[0]?.person?.displayName).toBe(
+            'Bob',
+        );
         expect(tc?.path).toBe('/xl/threadedComments/threadedComment1.xml');
         expect(tc?.threadedComments).toEqual([
             {
@@ -1225,7 +1263,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         const cs = wb.chartsheet('ChartTab');
         expect(cs).toBeDefined();
         if (cs) {
-            const csDrawing = cs.drawingPart();
+            const csDrawing = cs.parts.drawing();
             expect(csDrawing.path).toBe('/xl/drawings/drawing1.xml');
             expect(csDrawing.anchors).toHaveLength(1);
             expect(csDrawing.anchors[0]).toMatchObject({
@@ -1237,7 +1275,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
                     graphic: { chartRId: 'rId1' },
                 },
             });
-            const csCharts = cs.chartParts();
+            const csCharts = cs.parts.charts();
             expect(csCharts).toHaveLength(1);
             expect(csCharts[0]?.path).toBe('/xl/charts/chart1.xml');
             expect(csCharts[0]?.chart.plotArea.charts[0]?.type).toBe('barChart');
@@ -1274,7 +1312,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
     it('reads drawing-excel.xlsx (shape with txBody, embedded chart graphicFrame, and embedded PNG pic)', () => {
         const wb = openWorkbook(loadFixture('drawing-excel.xlsx'));
         const sheet = wb.worksheetAt(0);
-        const drawing = sheet?.drawingPart();
+        const drawing = sheet?.parts.drawing();
 
         expect(drawing?.path).toBe('/xl/drawings/drawing1.xml');
         expect(drawing?.anchors).toHaveLength(3);
@@ -1313,7 +1351,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         }
         expect(drawing?.xmlDocument().root.name).toBe('wsDr');
 
-        const charts = sheet?.chartParts() ?? [];
+        const charts = sheet?.parts.charts() ?? [];
         expect(charts).toHaveLength(1);
         expect(charts[0]?.path).toBe('/xl/charts/chart1.xml');
         const bar = charts[0]?.chart.plotArea.charts[0];
@@ -1340,10 +1378,10 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
     it('reads charts-excel.xlsx (4 real Excel charts: barChart, lineChart, pieChart, scatterChart)', () => {
         const wb = openWorkbook(loadFixture('charts-excel.xlsx'));
         const sheet = wb.worksheetAt(0);
-        const charts = sheet?.chartParts() ?? [];
+        const charts = sheet?.parts.charts() ?? [];
 
         expect(charts).toHaveLength(4);
-        expect(sheet?.chartParts()).toBe(charts);
+        expect(sheet?.parts.charts()).toBe(charts);
 
         // Chart 1: Clustered Column with title, bottom legend, and series data labels
         const c1 = charts[0];

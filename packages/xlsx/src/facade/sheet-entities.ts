@@ -1,0 +1,118 @@
+import type { ChartPart } from '@ooxml-inspector/drawingml';
+
+import type { CommentsPart, SheetComment } from '../parts/comments/index.js';
+import type { DrawingPart } from '../parts/drawing/index.js';
+import type { Person } from '../parts/persons/index.js';
+import type { RichText } from '../parts/shared/rich-text.js';
+import type { TablePart } from '../parts/table/index.js';
+import type {
+    ThreadedComment,
+    ThreadedCommentMention,
+    ThreadedCommentsPart,
+} from '../parts/threaded-comments/index.js';
+import type {
+    Cell,
+    ConditionalFormatting,
+    DataValidation,
+    Hyperlink,
+    WorksheetPart,
+} from '../parts/worksheet/index.js';
+import type { ResolvedCellValue } from './cell-value.js';
+import type { FCell } from './cell.js';
+import type { FRange } from './range.js';
+import type { FWorksheet } from './worksheet.js';
+
+/**
+ * 工作表及关联子 Part 的 1:1 OOXML Part Model 统一按需访问入口（挂载在 `ws.parts`）。
+ * @public
+ */
+export interface WorksheetParts {
+    /** 当前工作表 `xl/worksheets/sheet*.xml` 的忠实只读模型。 */
+    readonly worksheet: WorksheetPart;
+    /** 按 `<tableParts>` 顺序按需流式解析并缓存工作表关联的全部 `TablePart`。 */
+    tables(): readonly TablePart[];
+    /** 按需流式解析并缓存工作表关联的传统批注 Part（无 `comments` 关系时返回 `undefined`）。 */
+    comments(): CommentsPart | undefined;
+    /** 按需流式解析并缓存工作表关联的线程批注 Part（无 `threadedComment` 关系时返回 `undefined`）。 */
+    threadedComments(): ThreadedCommentsPart | undefined;
+    /** 按需流式解析并缓存工作表关联的绘图 Part（无 `<drawing>` 引用时返回 `undefined`）。 */
+    drawing(): DrawingPart | undefined;
+    /** 按锚点顺序按需流式解析并缓存工作表绘图内引用的全部图表 Part。 */
+    charts(): readonly ChartPart[];
+}
+
+/**
+ * 工作表超链接语义视图（自动经 `.rels` 解引用外链 URL / 内部目标，保留原始 `partModel`）。
+ * @public
+ */
+export interface FHyperlink {
+    readonly ref: string;
+    readonly range: FRange;
+    /** 由 `rId` 经工作表 `.rels` 解引用的外链 URL 或内部目标路径（纯站内 `location` 跳转时为 `undefined`）。 */
+    readonly target: string | undefined;
+    readonly location: string | undefined;
+    readonly tooltip: string | undefined;
+    readonly display: string | undefined;
+    readonly partModel: Hyperlink;
+}
+
+/**
+ * 工作表传统批注语义视图（自动解引用 `author` 与纯文本 `text`，同时保留 `richText` 与 `partModel`）。
+ * @public
+ */
+export interface FComment {
+    readonly ref: string;
+    readonly author: string;
+    readonly text: string;
+    readonly richText: RichText;
+    readonly partModel: SheetComment;
+}
+
+/**
+ * 线程批注 `@mention` 语义视图（自动经 `wb.person()` 解引用人员信息）。
+ * @public
+ */
+export interface FThreadedCommentMention {
+    readonly person: Person | undefined;
+    readonly mentionId: string;
+    readonly startIndex: number;
+    readonly length: number;
+    readonly partModel: ThreadedCommentMention;
+}
+
+/**
+ * 工作表线程批注语义视图（自动经 `wb.person()` 解引用作者与 `@mention`，保留 `partModel`）。
+ * @public
+ */
+export interface FThreadedComment {
+    readonly id: string | undefined;
+    readonly parentId: string | undefined;
+    readonly ref: string | undefined;
+    /** 创建/修改时间（对应 `partModel.dT`）。 */
+    readonly createdAt: string | undefined;
+    readonly done: boolean | undefined;
+    readonly author: Person | undefined;
+    readonly text: string | undefined;
+    readonly mentions: readonly FThreadedCommentMention[];
+    readonly partModel: ThreadedComment;
+}
+
+/**
+ * 供 `FCell` / `FRange` 内部委托回调 `FWorksheet` 的宿主契约，不对外暴露。
+ * @internal
+ */
+export interface WorksheetFacadeHost {
+    readonly worksheet: FWorksheet;
+    readonly path: string;
+    readonly rawWorksheet: WorksheetPart;
+    createCell(row: number, col: number, ref?: string): FCell;
+    resolveCellValue(cell: Cell): ResolvedCellValue;
+    resolveCellRichText(cell: Cell): RichText | undefined;
+    findMergedRange(row: number, col: number): FRange | undefined;
+    findHyperlink(row: number, col: number): FHyperlink | undefined;
+    findComment(row: number, col: number): FComment | undefined;
+    findThreadedComments(row: number, col: number): readonly FThreadedComment[];
+    findTable(row: number, col: number): TablePart | undefined;
+    findDataValidations(row: number, col: number): readonly DataValidation[];
+    findConditionalFormattings(row: number, col: number): readonly ConditionalFormatting[];
+}

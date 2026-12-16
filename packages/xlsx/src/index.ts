@@ -105,7 +105,17 @@ export { XlsxError } from './errors.js';
 export type { XlsxErrorCode, XlsxErrorOptions } from './errors.js';
 export { resolveCellValue } from './facade/cell-value.js';
 export type { CellValue, CellValueType, ResolvedCellValue } from './facade/cell-value.js';
+export { FCell } from './facade/cell.js';
 export { FChartsheet } from './facade/chartsheet.js';
+export type { ChartsheetParts } from './facade/chartsheet.js';
+export { FRange } from './facade/range.js';
+export type {
+    FComment,
+    FHyperlink,
+    FThreadedComment,
+    FThreadedCommentMention,
+    WorksheetParts,
+} from './facade/sheet-entities.js';
 export { FWorkbook, openWorkbook } from './facade/workbook.js';
 export type {
     FSheet,

@@ -1,0 +1,133 @@
+import type { RichText } from '../parts/shared/rich-text.js';
+import type { TablePart } from '../parts/table/index.js';
+import type { Cell, ConditionalFormatting, DataValidation } from '../parts/worksheet/index.js';
+import type { CellValue, CellValueType, ResolvedCellValue } from './cell-value.js';
+import type { FRange } from './range.js';
+import type {
+    FComment,
+    FHyperlink,
+    FThreadedComment,
+    WorksheetFacadeHost,
+} from './sheet-entities.js';
+import type { FWorksheet } from './worksheet.js';
+
+const EMPTY_RESOLVED: ResolvedCellValue = { value: null, valueType: 'empty' };
+
+/**
+ * 单个单元格的轻量只读门面句柄（按需创建，不修改或污染底层工作表）。
+ * 即使 XML `<sheetData>` 中不存在对应 `<c>`（`exists === false`），仍可正常查询合并区域、超链接、批注、数据验证与条件格式。
+ * @public
+ */
+export class FCell {
+    private readonly host: WorksheetFacadeHost;
+    private resolvedCache: ResolvedCellValue | undefined;
+    private richTextLoaded = false;
+    private richTextCache: RichText | undefined;
+
+    /** 所属工作表门面。 */
+    readonly worksheet: FWorksheet;
+    /** 规范化大写 A1 坐标（如 `'A1'`）。 */
+    readonly ref: string;
+    /** 1-based 行号。 */
+    readonly row: number;
+    /** 1-based 列号。 */
+    readonly col: number;
+    /** XML `<sheetData>` 中是否实际存在该 `<c>` 元素。 */
+    readonly exists: boolean;
+    /** 对应的 1:1 OOXML `<c>` 只读模型（XML 缺失该单元格时为 `undefined`）。 */
+    readonly partModel: Cell | undefined;
+
+    /** @internal */
+    constructor(
+        host: WorksheetFacadeHost,
+        ref: string,
+        row: number,
+        col: number,
+        partModel: Cell | undefined,
+    ) {
+        this.host = host;
+        this.worksheet = host.worksheet;
+        this.ref = ref;
+        this.row = row;
+        this.col = col;
+        this.partModel = partModel;
+        this.exists = partModel !== undefined;
+    }
+
+    /** 跨 Part 解析后的语义值（空单元格或无缓存值时返回 `null`）。 */
+    get value(): CellValue {
+        return this.getResolved().value;
+    }
+
+    /** 跨 Part 解析后的语义值类型（`'empty' | 'number' | 'string' | 'boolean' | 'error'`）。 */
+    get valueType(): CellValueType {
+        return this.getResolved().valueType;
+    }
+
+    /** 单元格公式文本（对应 `<f>` 文本；无公式或共享公式从属格省略公式文本时为 `undefined`）。 */
+    get formula(): string | undefined {
+        return this.partModel?.f?.text;
+    }
+
+    /**
+     * 单元格对应的忠实富文本模型（保留 `<r>/<rPr>` 与 `<rPh>`）：
+     * - `t="s"` 且存在有效索引时返回 `sharedStrings.si[index]`；
+     * - `t="inlineStr"` 时返回 `partModel.is`；
+     * - 其余单元格类型或空单元格返回 `undefined`。
+     */
+    get richText(): RichText | undefined {
+        if (!this.richTextLoaded) {
+            this.richTextCache =
+                this.partModel !== undefined
+                    ? this.host.resolveCellRichText(this.partModel)
+                    : undefined;
+            this.richTextLoaded = true;
+        }
+        return this.richTextCache;
+    }
+
+    /** 查找覆盖当前单元格的合并区域（未处于合并区域内时返回 `undefined`）。 */
+    mergedRange(): FRange | undefined {
+        return this.host.findMergedRange(this.row, this.col);
+    }
+
+    /** 查找覆盖当前单元格的超链接（未命中时返回 `undefined`）。 */
+    hyperlink(): FHyperlink | undefined {
+        return this.host.findHyperlink(this.row, this.col);
+    }
+
+    /** 查找覆盖当前单元格的传统批注（未命中时返回 `undefined`）。 */
+    comment(): FComment | undefined {
+        return this.host.findComment(this.row, this.col);
+    }
+
+    /** 查找关联到当前单元格的全部线程批注与回复（按文档顺序；无命中时返回空数组）。 */
+    threadedComments(): readonly FThreadedComment[] {
+        return this.host.findThreadedComments(this.row, this.col);
+    }
+
+    /** 查找范围覆盖当前单元格的表格（未命中时返回 `undefined`）。 */
+    table(): TablePart | undefined {
+        return this.host.findTable(this.row, this.col);
+    }
+
+    /** 查找 `sqref` 覆盖当前单元格的全部数据验证规则（无命中时返回空数组）。 */
+    dataValidations(): readonly DataValidation[] {
+        return this.host.findDataValidations(this.row, this.col);
+    }
+
+    /** 查找 `sqref` 覆盖当前单元格的全部条件格式块（无命中时返回空数组）。 */
+    conditionalFormattings(): readonly ConditionalFormatting[] {
+        return this.host.findConditionalFormattings(this.row, this.col);
+    }
+
+    private getResolved(): ResolvedCellValue {
+        if (this.resolvedCache === undefined) {
+            this.resolvedCache =
+                this.partModel !== undefined
+                    ? this.host.resolveCellValue(this.partModel)
+                    : EMPTY_RESOLVED;
+        }
+        return this.resolvedCache;
+    }
+}
