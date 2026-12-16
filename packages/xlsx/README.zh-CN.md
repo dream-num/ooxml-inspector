@@ -2,11 +2,7 @@
 
 [English](./README.md) | 中文
 
-纯 TypeScript 实现的只读 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`）检查库。
-
-`@ooxml-inspector/xlsx` 在内部组合 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml`，提供单入口工作簿读取器（`openWorkbook`），按两层组织：
-- **Layer 1（Part 忠实模型）**：通过流式游标直出 `workbook.xml`、`sharedStrings.xml`、`styles.xml`、`worksheets/sheet*.xml`、`tables/table*.xml` 与 `comments*.xml` 的 1:1 忠实纯数据模型（省略的可选属性严格保留 `undefined`），并在 Part 级提供按需懒解析缓存的 `rawXml()`。
-- **Layer 2（高层只读 Facade）**：提供 `Workbook`、`Sheet` 与 `resolveCellValue()`，基于内存中的 Part 模型完成稀疏坐标查找与跨 Part 语义值读取。
+纯 TypeScript 实现的只读 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`）检查库，内部组合 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml`，提供单入口 `openWorkbook`。
 
 ## 运行环境与依赖
 
@@ -28,35 +24,69 @@ const wb = openWorkbook(bytes);
 const sheet = wb.sheet('Sheet1');
 
 if (sheet) {
-    // 忠实的 OOXML 单元格原始属性（t、s、cm、vm、v、f、is）
+    // 1. 常规检查：用 Facade 查单元格、语义值与行列
     const cell = sheet.cell('C1');
-    console.log(cell?.ref, cell?.t, cell?.s, cell?.cm, cell?.f);
-
-    // 跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分）
     const val = sheet.cellValue('C1');
-    console.log(val?.valueType, val?.value, val?.hasCachedValue);
+    console.log(cell?.ref, cell?.f?.text, val?.valueType, val?.value);
 
-    // 未建模区块或私有扩展按需通过 Part 级 rawXml() 检查
+    // 2. Facade 未覆盖或核对原始 OOXML 属性：下钻 Part 忠实模型
+    const frozenPane = sheet.part.sheetViews[0]?.pane;
+    const xf = cell?.s !== undefined ? wb.stylesPart()?.cellXfs[cell.s] : undefined;
+    console.log(frozenPane?.state, xf?.numFmtId);
+
+    // 3. 未建模区块、私有扩展（<extLst>）或自定义 Part：下钻 rawXml() / rawPackage
     console.log(sheet.rawXml().root.name);
+    console.log(wb.rawPackage.part('/xl/metadata.xml')?.path);
 }
 ```
 
-## 公开 API
+## 按需逐层检查
 
-- `openWorkbook(bytes, options?)` / `Workbook.open(bytes, options?)`：同步打开 `.xlsx` / `.xlsm` / `.xltx` 归档（`OpenWorkbookOptions`，含默认 200 MiB 的 `maxUncompressedBytes`）。
-- `Workbook`（Facade）：
-  - `date1904`、`rawPackage`、`rawPart`、`part`（`WorkbookPart`）、按需懒解析缓存的 `rawXml()`。
-  - `sheets()` / `sheet(name)` / `sheetAt(index)`：按 `<sheets>` 文档顺序访问普通工作表（过滤 chartsheet 等非普通表；`wb.part.sheets` 保留全部原始声明）。
-  - `sharedStringsPart()` / `sharedStrings()`：按需流式解析 `SharedStringsPart` 与解码后的字符串列表（`ST_Xstring` 单趟解码，自动排除 `<rPh>` 拼音节点）。
-  - `stylesPart()`：按需流式解析 `StylesPart`，涵盖 `numFmts`、`fonts`、`fills`、`borders`、`cellStyleXfs`、`cellXfs`、`cellStyles`、`dxfs`、`tableStyles` 与 `colors`。
-- `Sheet`（Facade）：
-  - `name`、`sheetId`、`state`（`SheetState`：`'visible' | 'hidden' | 'veryHidden'`）、`path`、`rawPart`、`part`（`WorksheetPart`）、按需懒解析缓存的 `rawXml()`。
-  - `dimension`、`sheetFormatPr`、`cols`、`rows`、`mergeCells`（完整的 `sheetPr`、`sheetViews`、`sheetProtection`、`autoFilter`、`conditionalFormattings`、`dataValidations`、`hyperlinks`、`pageMargins`、`pageSetup`、`headerFooter`、`tableParts` 可经 `sheet.part` 直接访问）。
-  - `tableParts()` / `commentsPart()`：按工作表关系按需流式解析 `TablePart[]` 与可选 `CommentsPart`。
-  - `col(colIndex)` / `row(rowNumber)` / `cell(ref)` / `cellAt(row, col)` / `forEachCell(fn)`：零分配访问忠实 `Col`、`Row` 与 `Cell` 数据。
-  - `cellValue(ref)` / `cellValueAt(row, col)` 与 `resolveCellValue(cell, sharedStrings?, partPath?)`：解析语义 `ResolvedCellValue`（`value: CellValue`、`valueType: CellValueType`、`hasCachedValue`）。
-- Part 忠实模型：`XmlPartModel`、`WorkbookPart`（`WorkbookPr`、`WorkbookView`、`WorkbookSheetRef`、`DefinedName`、`CalcPr`）、`SharedStringsPart`、`StylesPart`（`NumFmt`、`Font`、`Fill`、`Border`、`Xf`、`CellStyle`、`Dxf`、`TableStyles`、`StyleColor`、`StyleColors`）、`WorksheetPart`（`SheetPr`、`SheetDimension`、`SheetView`、`SheetFormatPr`、`Col`、`Row`、`Cell`、`CellFormula`、`SheetProtection`、`AutoFilter`、`MergeCell`、`ConditionalFormatting`、`DataValidations`、`Hyperlink`、`PageMargins`、`PageSetup`、`HeaderFooter`、`TablePartRef`）、`TablePart`（`TableColumn`、`TableStyleInfo`）与 `CommentsPart`（`SheetComment`）。
-- `XlsxError`、`XlsxErrorCode`、`XlsxErrorOptions`：面对缺失或非法工作簿、工作表、共享字符串、样式、表格、批注、单元格坐标或单元格值结构时抛出的类型化错误。
+按当前检查任务的粒度选择入口：常见查询直接用 Facade，需要核对原始 OOXML 属性或检查未建模特性时再逐层下钻。
+
+| 场景 | 使用入口 | 特点 |
+| --- | --- | --- |
+| 查工作表、单元格值、行列、合并区域 | **Facade**：`Workbook`、`Sheet`、`resolveCellValue()` | 稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
+| Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、数据验证、表格、批注、定义名称等） | **Part 忠实模型**：`wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`sheet.tableParts()`、`sheet.commentsPart()` | 流式直出纯数据对象，1:1 对齐 OOXML 标签与属性名，省略的可选属性保持 `undefined` |
+| 检查未建模特性、`<extLst>` 扩展或包内其他 Part | **`rawXml()` 与 `wb.rawPackage`** | 每个 Part（及 `Workbook`/`Sheet`）按需懒解析并缓存 `XmlDocument`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
+
+## API 概览
+
+### 打开工作簿
+
+- `openWorkbook(bytes, options?)` / `Workbook.open(bytes, options?)`：同步打开 `.xlsx` / `.xlsm` / `.xltx` 字节流。`OpenWorkbookOptions.maxUncompressedBytes` 默认 200 MiB。
+
+### Facade（常规查询）
+
+- **`Workbook`**
+  - 工作表访问：`sheets()`、`sheet(name)`、`sheetAt(index)`。按 `<sheets>` 文档顺序返回普通工作表（过滤 chartsheet 等非普通表；`wb.part.sheets` 保留全部原始声明）。
+  - 常用属性与跨 Part 辅助：`date1904`、`sharedStrings()`（解码后的共享字符串数组，单趟 `ST_Xstring` 解码并排除 `<rPh>` 拼音节点）。
+  - 下钻入口：`part`（`WorkbookPart`）、`sharedStringsPart()`、`stylesPart()`、`rawXml()`、`rawPart`、`rawPackage`。
+- **`Sheet`**
+  - 基本信息与高频只读视图：`name`、`sheetId`、`state`、`path`、`dimension`、`sheetFormatPr`、`cols`、`rows`、`mergeCells`。
+  - 单元格与行列查询：`col(colIndex)`、`row(rowNumber)`、`cell(ref)`、`cellAt(row, col)`、`forEachCell(fn)`。
+  - 语义值读取：`cellValue(ref)`、`cellValueAt(row, col)`，返回 `ResolvedCellValue`（`value`、`valueType`、`hasCachedValue`）。
+  - 下钻入口：`part`（`WorksheetPart`）、`tableParts()`、`commentsPart()`、`rawXml()`、`rawPart`。
+- **`resolveCellValue(cell, sharedStrings?, partPath?)`**：脱离 `Sheet` 单独解析任意 `Cell` 的语义值。
+
+### Part 忠实模型
+
+所有 Part 模型均继承 `XmlPartModel`（含 `path`、`rawPart` 与按需懒解析缓存的 `rawXml()`），未按需访问的关联 Part 不会提前解析：
+
+| OOXML Part | 访问入口 | 模型类型 |
+| --- | --- | --- |
+| `xl/workbook.xml` | `wb.part` | `WorkbookPart` |
+| `xl/sharedStrings.xml` | `wb.sharedStringsPart()` | `SharedStringsPart` |
+| `xl/styles.xml` | `wb.stylesPart()` | `StylesPart` |
+| `xl/worksheets/sheet*.xml` | `sheet.part` | `WorksheetPart` |
+| `xl/tables/table*.xml` | `sheet.tableParts()` | `TablePart` |
+| `xl/comments*.xml` | `sheet.commentsPart()` | `CommentsPart` |
+
+各 Part 内部的子元素结构与枚举类型均按 ECMA-376 原始标签/属性命名并从本包导出，具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
+
+### 错误处理
+
+- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`）：遇到缺失或非法的工作簿、工作表、共享字符串、样式、表格、批注或单元格结构时抛出。
 
 ## 许可
 

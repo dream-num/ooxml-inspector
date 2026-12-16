@@ -2,11 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Read-only SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`) inspector in pure TypeScript.
-
-`@ooxml-inspector/xlsx` composes `@ooxml-inspector/opc` and `@ooxml-inspector/xml` into a single-entry workbook reader (`openWorkbook`) split into two layers:
-- **Layer 1 (Faithful Part models)**: Streaming zero-tree parsers for `workbook.xml`, `sharedStrings.xml`, `styles.xml`, `worksheets/sheet*.xml`, `tables/table*.xml`, and `comments*.xml` that preserve raw OOXML attributes (omitted optional attributes remain `undefined`) with lazy cached Part-level `rawXml()`.
-- **Layer 2 (Read-only Facade)**: `Workbook`, `Sheet`, and `resolveCellValue()` for sparse lookup and cross-part semantic reading over the in-memory Part models.
+Read-only SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`) inspector in pure TypeScript. Composes `@ooxml-inspector/opc` and `@ooxml-inspector/xml` behind a single `openWorkbook` entry point.
 
 ## Runtime & Dependencies
 
@@ -28,35 +24,69 @@ const wb = openWorkbook(bytes);
 const sheet = wb.sheet('Sheet1');
 
 if (sheet) {
-    // Faithful OOXML cell attributes (t, s, cm, vm, v, f, is)
+    // 1. Common tasks: inspect cells, resolved values, rows, and columns via Facade
     const cell = sheet.cell('C1');
-    console.log(cell?.ref, cell?.t, cell?.s, cell?.cm, cell?.f);
-
-    // Cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings)
     const val = sheet.cellValue('C1');
-    console.log(val?.valueType, val?.value, val?.hasCachedValue);
+    console.log(cell?.ref, cell?.f?.text, val?.valueType, val?.value);
 
-    // Lazy Part-level XmlDocument escape hatch for unmodeled blocks or extensions
+    // 2. Unwrapped features or exact OOXML attributes: drop down to faithful Part models
+    const frozenPane = sheet.part.sheetViews[0]?.pane;
+    const xf = cell?.s !== undefined ? wb.stylesPart()?.cellXfs[cell.s] : undefined;
+    console.log(frozenPane?.state, xf?.numFmtId);
+
+    // 3. Unmodeled blocks, private extensions (<extLst>), or custom parts: use rawXml() / rawPackage
     console.log(sheet.rawXml().root.name);
+    console.log(wb.rawPackage.part('/xl/metadata.xml')?.path);
 }
 ```
 
-## Public API
+## Choosing the Right Layer
 
-- `openWorkbook(bytes, options?)` / `Workbook.open(bytes, options?)`: Synchronously opens a `.xlsx` / `.xlsm` / `.xltx` archive (`OpenWorkbookOptions`, including `maxUncompressedBytes`, defaulting to 200 MiB).
-- `Workbook` (Facade):
-  - `date1904`, `rawPackage`, `rawPart`, `part` (`WorkbookPart`), lazy cached `rawXml()`.
-  - `sheets()` / `sheet(name)` / `sheetAt(index)`: Access worksheets in `<sheets>` document order (non-worksheet tabs such as chartsheets are filtered out, while `wb.part.sheets` preserves all declared entries).
-  - `sharedStringsPart()` / `sharedStrings()`: Lazily streamed `SharedStringsPart` and decoded string list (`ST_Xstring` single-pass unescaping, excluding `<rPh>` phonetic runs).
-  - `stylesPart()`: Lazily streamed `StylesPart` covering `numFmts`, `fonts`, `fills`, `borders`, `cellStyleXfs`, `cellXfs`, `cellStyles`, `dxfs`, `tableStyles`, and `colors`.
-- `Sheet` (Facade):
-  - `name`, `sheetId`, `state` (`SheetState`: `'visible' | 'hidden' | 'veryHidden'`), `path`, `rawPart`, `part` (`WorksheetPart`), lazy cached `rawXml()`.
-  - `dimension`, `sheetFormatPr`, `cols`, `rows`, `mergeCells` (with full `sheetPr`, `sheetViews`, `sheetProtection`, `autoFilter`, `conditionalFormattings`, `dataValidations`, `hyperlinks`, `pageMargins`, `pageSetup`, `headerFooter`, and `tableParts` exposed on `sheet.part`).
-  - `tableParts()` / `commentsPart()`: Lazily streamed `TablePart[]` and optional `CommentsPart` resolved via worksheet relationships.
-  - `col(colIndex)` / `row(rowNumber)` / `cell(ref)` / `cellAt(row, col)` / `forEachCell(fn)`: Zero-allocation access to faithful `Col`, `Row`, and `Cell` records.
-  - `cellValue(ref)` / `cellValueAt(row, col)` & `resolveCellValue(cell, sharedStrings?, partPath?)`: Resolve semantic `ResolvedCellValue` (`value: CellValue`, `valueType: CellValueType`, `hasCachedValue`).
-- Faithful Part models: `XmlPartModel`, `WorkbookPart` (`WorkbookPr`, `WorkbookView`, `WorkbookSheetRef`, `DefinedName`, `CalcPr`), `SharedStringsPart`, `StylesPart` (`NumFmt`, `Font`, `Fill`, `Border`, `Xf`, `CellStyle`, `Dxf`, `TableStyles`, `StyleColor`, `StyleColors`), `WorksheetPart` (`SheetPr`, `SheetDimension`, `SheetView`, `SheetFormatPr`, `Col`, `Row`, `Cell`, `CellFormula`, `SheetProtection`, `AutoFilter`, `MergeCell`, `ConditionalFormatting`, `DataValidations`, `Hyperlink`, `PageMargins`, `PageSetup`, `HeaderFooter`, `TablePartRef`), `TablePart` (`TableColumn`, `TableStyleInfo`), and `CommentsPart` (`SheetComment`).
-- `XlsxError`, `XlsxErrorCode`, `XlsxErrorOptions`: Typed errors thrown on missing or invalid workbook, worksheet, shared strings, styles, table, comments, cell reference, or cell value structures.
+Start at the highest level that answers your question and drop down only when you need raw OOXML fidelity or unmodeled parts:
+
+| Task | Entry Point | Guarantees |
+| --- | --- | --- |
+| Look up worksheets, cell values, rows, columns, and merged ranges | **Facade**: `Workbook`, `Sheet`, `resolveCellValue()` | Sparse coordinate lookup and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
+| Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, frozen panes, filters, conditional formatting, data validation, tables, comments, defined names, etc.) | **Faithful Part models**: `wb.part`, `sheet.part`, `wb.stylesPart()`, `wb.sharedStringsPart()`, `sheet.tableParts()`, `sheet.commentsPart()` | Streamed plain-data objects mapped 1:1 to OOXML tags and attributes; omitted optional attributes stay `undefined` |
+| Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | **`rawXml()` and `wb.rawPackage`** | Lazy cached Part-level `XmlDocument` on every Part (and `Workbook`/`Sheet`); direct OPC access to any entry or `.rels` via `wb.rawPackage` |
+
+## API Overview
+
+### Opening a Workbook
+
+- `openWorkbook(bytes, options?)` / `Workbook.open(bytes, options?)`: Synchronously opens a `.xlsx` / `.xlsm` / `.xltx` archive. `OpenWorkbookOptions.maxUncompressedBytes` defaults to 200 MiB.
+
+### Facade (Common Queries)
+
+- **`Workbook`**
+  - Worksheet access: `sheets()`, `sheet(name)`, `sheetAt(index)` in `<sheets>` document order (filters out non-worksheet tabs such as chartsheets; `wb.part.sheets` preserves all declared entries).
+  - Convenience accessors: `date1904`, `sharedStrings()` (decoded shared string table with single-pass `ST_Xstring` unescaping and `<rPh>` phonetic runs excluded).
+  - Drill-down: `part` (`WorkbookPart`), `sharedStringsPart()`, `stylesPart()`, `rawXml()`, `rawPart`, `rawPackage`.
+- **`Sheet`**
+  - Metadata and common views: `name`, `sheetId`, `state`, `path`, `dimension`, `sheetFormatPr`, `cols`, `rows`, `mergeCells`.
+  - Sparse lookup: `col(colIndex)`, `row(rowNumber)`, `cell(ref)`, `cellAt(row, col)`, `forEachCell(fn)`.
+  - Semantic values: `cellValue(ref)`, `cellValueAt(row, col)` returning `ResolvedCellValue` (`value`, `valueType`, `hasCachedValue`).
+  - Drill-down: `part` (`WorksheetPart`), `tableParts()`, `commentsPart()`, `rawXml()`, `rawPart`.
+- **`resolveCellValue(cell, sharedStrings?, partPath?)`**: Standalone semantic value resolver for any `Cell`.
+
+### Faithful Part Models
+
+Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `rawXml()`). Related parts are streamed on demand only when requested:
+
+| OOXML Part | Accessor | Model Type |
+| --- | --- | --- |
+| `xl/workbook.xml` | `wb.part` | `WorkbookPart` |
+| `xl/sharedStrings.xml` | `wb.sharedStringsPart()` | `SharedStringsPart` |
+| `xl/styles.xml` | `wb.stylesPart()` | `StylesPart` |
+| `xl/worksheets/sheet*.xml` | `sheet.part` | `WorksheetPart` |
+| `xl/tables/table*.xml` | `sheet.tableParts()` | `TablePart` |
+| `xl/comments*.xml` | `sheet.commentsPart()` | `CommentsPart` |
+
+Sub-element interfaces and enum types match ECMA-376 element and attribute names and are exported from this package. Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
+
+### Error Handling
+
+- `XlsxError` (with `code: XlsxErrorCode` and optional `path`): Thrown on missing or malformed workbook, worksheet, shared strings, styles, table, comments, cell reference, or cell value structures.
 
 ## License
 

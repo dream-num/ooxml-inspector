@@ -4,7 +4,7 @@
 
 纯 TypeScript 实现的只读 OOXML 检查总入口包。
 
-当前仅支持 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`，由 `@ooxml-inspector/xlsx` 提供）；WordprocessingML（`.docx`）与 PresentationML（`.pptx`）尚未支持。
+当前支持 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`，由 `@ooxml-inspector/xlsx` 提供）；WordprocessingML（`.docx`）与 PresentationML（`.pptx`）尚未支持。
 
 ## 运行环境与依赖
 
@@ -20,24 +20,26 @@ pnpm add ooxml-inspector
 ## 快速开始
 
 ```ts
-import { openWorkbook, xlsx } from 'ooxml-inspector';
+import { openWorkbook } from 'ooxml-inspector';
 
 const wb = openWorkbook(bytes);
 const sheet = wb.sheet('Sheet1');
-console.log(sheet?.dimension?.ref, sheet?.cellValue('A1')?.value);
 
-// 也可从 ./xlsx 子路径导入完整的 SpreadsheetML 类型与类
-// import { openWorkbook, Workbook, Sheet, type Cell } from 'ooxml-inspector/xlsx';
-console.log(wb instanceof xlsx.Workbook);
+if (sheet) {
+    // 常规检查用 Facade，原始属性下钻 Part，未建模扩展下钻 rawXml() / rawPackage
+    console.log(sheet.cellValue('A1')?.value);
+    console.log(sheet.part.autoFilter?.ref);
+    console.log(sheet.rawXml().root.name);
+}
 ```
 
 ## 公开导出
 
 - 根入口（`ooxml-inspector`）：
   - `openWorkbook(bytes, options?)` 与 `OpenWorkbookOptions`：`.xlsx` / `.xlsm` / `.xltx` 便捷入口。
-  - `xlsx`：`@ooxml-inspector/xlsx` 完整命名空间重导出。
+  - `xlsx`：`@ooxml-inspector/xlsx` 命名空间重导出。
 - 子路径（`ooxml-inspector/xlsx`）：
-  - 完整重导出 `@ooxml-inspector/xlsx` 的全部公开符号（`openWorkbook`、`Workbook`、`Sheet`、`resolveCellValue`、`XlsxError`、`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart`、`TablePart`、`CommentsPart` 及相关子类型）。
+  - 完整重导出 `@ooxml-inspector/xlsx` 的全部公开符号（Facade、忠实 Part 模型与错误类型；用法见 `@ooxml-inspector/xlsx`）。
 
 ## 支持格式
 

@@ -20,24 +20,26 @@ pnpm add ooxml-inspector
 ## Quick Start
 
 ```ts
-import { openWorkbook, xlsx } from 'ooxml-inspector';
+import { openWorkbook } from 'ooxml-inspector';
 
 const wb = openWorkbook(bytes);
 const sheet = wb.sheet('Sheet1');
-console.log(sheet?.dimension?.ref, sheet?.cellValue('A1')?.value);
 
-// Or import full SpreadsheetML types and classes from the ./xlsx subpath
-// import { openWorkbook, Workbook, Sheet, type Cell } from 'ooxml-inspector/xlsx';
-console.log(wb instanceof xlsx.Workbook);
+if (sheet) {
+    // Facade for common queries, Part models for raw OOXML attributes, rawXml()/rawPackage for unmodeled blocks
+    console.log(sheet.cellValue('A1')?.value);
+    console.log(sheet.part.autoFilter?.ref);
+    console.log(sheet.rawXml().root.name);
+}
 ```
 
 ## Public Exports
 
 - Root entry (`ooxml-inspector`):
-  - `openWorkbook(bytes, options?)` & `OpenWorkbookOptions` — convenience entry for `.xlsx` / `.xlsm` / `.xltx`.
-  - `xlsx` — full namespace re-export of `@ooxml-inspector/xlsx`.
+  - `openWorkbook(bytes, options?)` & `OpenWorkbookOptions`: Convenience entry for `.xlsx` / `.xlsm` / `.xltx`.
+  - `xlsx`: Namespace re-export of `@ooxml-inspector/xlsx`.
 - Subpath (`ooxml-inspector/xlsx`):
-  - Full re-export of `@ooxml-inspector/xlsx` (`openWorkbook`, `Workbook`, `Sheet`, `resolveCellValue`, `XlsxError`, `WorkbookPart`, `SharedStringsPart`, `StylesPart`, `WorksheetPart`, `TablePart`, `CommentsPart`, and all supporting types).
+  - Full re-export of `@ooxml-inspector/xlsx` (Facade, faithful Part models, and error types; see `@ooxml-inspector/xlsx` for usage details).
 
 ## Supported Formats
 
