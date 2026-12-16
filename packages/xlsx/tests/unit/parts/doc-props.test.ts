@@ -177,11 +177,11 @@ describe('parts/doc-props (ExtendedPropertiesPart & CustomPropertiesPart)', () =
                 appXml: `<Properties xmlns="${APP_STRICT_NS}" xmlns:vt="${VT_STRICT_NS}"><Application>StrictApp</Application><TitlesOfParts><vt:vector size="1" baseType="lpstr"><vt:lpstr>S1</vt:lpstr></vt:vector></TitlesOfParts></Properties>`,
             }),
         );
-        const strictApp = strictWb.extendedPropertiesPart();
+        const strictApp = strictWb.parts.extendedProperties();
         expect(strictApp?.Application).toBe('StrictApp');
         expect(strictApp?.TitlesOfParts?.items).toEqual([{ type: 'lpstr', value: 'S1' }]);
-        expect(strictWb.extendedPropertiesPart()).toBe(strictApp);
-        expect(strictWb.customPropertiesPart()).toBeUndefined();
+        expect(strictWb.parts.extendedProperties()).toBe(strictApp);
+        expect(strictWb.parts.customProperties()).toBeUndefined();
     });
 
     it('faithfully parses CustomPropertiesPart across variant types (Transitional & Strict)', () => {
@@ -252,7 +252,7 @@ describe('parts/doc-props (ExtendedPropertiesPart & CustomPropertiesPart)', () =
                 customXml: `<Properties xmlns="${CUSTOM_STRICT_NS}" xmlns:vt="${VT_STRICT_NS}"><property fmtid="${FMTID}" pid="2" name="StrictKey"><vt:bstr>ok</vt:bstr></property></Properties>`,
             }),
         );
-        const strictCustom = strictWb.customPropertiesPart();
+        const strictCustom = strictWb.parts.customProperties();
         expect(strictCustom?.properties).toEqual([
             {
                 fmtid: FMTID,
@@ -330,7 +330,7 @@ describe('parts/doc-props (ExtendedPropertiesPart & CustomPropertiesPart)', () =
                 extraRels: `<Relationship Id="rId9" Type="${OFFICE_REL_NS}/extended-properties" Target="docProps/missing.xml"/>`,
             }),
         );
-        expect(() => brokenAppWb.extendedPropertiesPart()).toThrow(XlsxError);
+        expect(() => brokenAppWb.parts.extendedProperties()).toThrow(XlsxError);
 
         const dupCustomWb = openWorkbook(
             makeWorkbookZip({
@@ -338,6 +338,6 @@ describe('parts/doc-props (ExtendedPropertiesPart & CustomPropertiesPart)', () =
                 extraRels: `<Relationship Id="rId9" Type="${OFFICE_REL_NS}/custom-properties" Target="docProps/custom.xml"/>`,
             }),
         );
-        expect(() => dupCustomWb.customPropertiesPart()).toThrow(XlsxError);
+        expect(() => dupCustomWb.parts.customProperties()).toThrow(XlsxError);
     });
 });

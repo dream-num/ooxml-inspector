@@ -21,21 +21,21 @@ pnpm add @ooxml-inspector/xlsx
 import { openWorkbook } from '@ooxml-inspector/xlsx';
 
 const wb = openWorkbook(bytes);
-const sheet = wb.sheet('Sheet1');
+const ws = wb.worksheet('Sheet1');
 
-if (sheet) {
+if (ws) {
     // 1. Facade：查单元格、语义值与行列
-    const cell = sheet.cell('C1');
-    const val = sheet.cellValue('C1');
+    const cell = ws.cell('C1');
+    const val = ws.cellValue('C1');
     console.log(cell?.ref, cell?.f?.text, val?.valueType, val?.value);
 
     // 2. Part Model：Facade 未覆盖或核对原始 OOXML 属性
-    const frozenPane = sheet.part.sheetViews[0]?.pane;
-    const xf = cell?.s !== undefined ? wb.stylesPart()?.cellXfs[cell.s] : undefined;
+    const frozenPane = ws.part.sheetViews[0]?.pane;
+    const xf = cell?.s !== undefined ? wb.parts.styles()?.cellXfs[cell.s] : undefined;
     console.log(frozenPane?.state, xf?.numFmtId);
 
     // 3. XML Tree 与 OPC：检查未建模区块、<extLst> 私有扩展或任意 Part
-    console.log(sheet.xmlDocument().findFirst('extLst')?.rawStr());
+    console.log(ws.xmlDocument().findFirst('extLst')?.rawStr());
     console.log(wb.rawPackage.part('/xl/pivotTables/pivotTable1.xml')?.path);
 }
 ```
@@ -46,29 +46,34 @@ if (sheet) {
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（高层语义） | 查工作表、单元格值、行列、合并区域 | `Workbook`、`Sheet`、`resolveCellValue()`；稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
-| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`wb.themePart()`、`wb.metadataPart()`、`wb.calcChainPart()`、`wb.coreProperties()`、`wb.extendedPropertiesPart()`、`wb.customPropertiesPart()`、`wb.externalLinkParts()`、`wb.chartsheetParts()`、`wb.chartsheetDrawingPart(cs)`、`wb.drawingChartParts(drawing)`、`wb.personsPart()`、`sheet.tableParts()`、`sheet.commentsPart()`、`sheet.threadedCommentsPart()`、`sheet.drawingPart()`、`sheet.chartParts()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、单元格值、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`resolveCellValue()`；大小写不敏感查找、稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.parts.*`（`workbook`、`styles()`、`sharedStrings()`、`theme()`、`metadata()`、`calcChain()`、`coreProperties()`、`extendedProperties()`、`customProperties()`、`externalLinks()`、`persons()`）、`ws.part`、`cs.part`、`ws.tableParts()`、`ws.commentsPart()`、`ws.threadedCommentsPart()`、`ws.drawingPart()`、`ws.chartParts()`、`cs.drawingPart()`、`cs.chartParts()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<extLst>` 扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
 ## API 概览
 
 ### 打开工作簿
 
-- `openWorkbook(bytes, options?)` / `Workbook.open(bytes, options?)`：同步打开 `.xlsx` / `.xlsm` / `.xltx` 字节流。`OpenWorkbookOptions.maxUncompressedBytes` 默认 200 MiB。
+- `openWorkbook(bytes, options?)` / `FWorkbook.open(bytes, options?)`：同步打开 `.xlsx` / `.xlsm` / `.xltx` 字节流。`OpenWorkbookOptions.maxUncompressedBytes` 默认 200 MiB。
 
-### Facade（常规查询）
+### Facade（`F*` 常规查询）
 
-- **`Workbook`**
-  - 工作表访问：`sheets()`、`sheet(name)`、`sheetAt(index)`。按 `<sheets>` 文档顺序返回普通工作表（过滤 chartsheet 等非普通表；`wb.part.sheets` 保留全部原始声明）。
-  - 常用属性与跨 Part 辅助：`date1904`、`sharedStrings()`（解码后的共享字符串数组，单趟 `ST_Xstring` 解码并排除 `<rPh>` 拼音节点）。
-  - 下钻入口：`part`（`WorkbookPart`）、`sharedStringsPart()`、`stylesPart()`、`themePart()`、`metadataPart()`、`calcChainPart()`、`coreProperties()`、`extendedPropertiesPart()`、`customPropertiesPart()`、`externalLinkParts()`、`chartsheetParts()`、`chartsheetDrawingPart(cs)`、`drawingChartParts(drawing)`、`personsPart()`、`xmlDocument()`、`rawPart`、`rawPackage`。
-- **`Sheet`**
+- **`FWorkbook`**
+  - 全页签视图（0-based `tabIndex` 与 OOXML `activeTab`/`localSheetId` 一致；按名查找大小写不敏感）：`tabs`（零解析 `readonly WorkbookTab[]`）、`hasSheet(name)`、`sheet(name)`、`sheetAt(tabIndex)`、`sheets()`、`activeSheet()`（按 `bookViews[0]?.activeTab ?? 0` 返回 `FSheet = FWorksheet | FChartsheet`）。
+  - 过滤投影 — 普通工作表（大小写不敏感）：`worksheetNames`、`hasWorksheet(name)`、`worksheet(name)`、`worksheetAt(index)`、`worksheets()`。
+  - 过滤投影 — 图表工作表（大小写不敏感）：`chartsheetNames`、`hasChartsheet(name)`、`chartsheet(name)`、`chartsheetAt(index)`、`chartsheets()`。
+  - 工作簿级跨表查找与语义辅助：`definedName(name, options?)`、`definedNames(options?)`（表局部名称遮蔽同名全局名称）、`table(name)`、`tables()`、`person(id)`、`sharedStrings()`（解码后的共享字符串数组，单趟 `ST_Xstring` 解码并排除 `<rPh>` 拼音节点）、`date1904`。
+  - Part Model 与 XML/OPC 下钻入口：`parts`（`WorkbookParts`：`workbook`、`sharedStrings()`、`styles()`、`theme()`、`metadata()`、`calcChain()`、`coreProperties()`、`extendedProperties()`、`customProperties()`、`externalLinks()`、`persons()`）、`xmlDocument()`、`rawPart`、`rawPackage`。
+- **`FWorksheet`**（`kind: 'worksheet'`、`tabIndex`）
   - 基本信息与高频只读视图：`name`、`sheetId`、`state`、`path`、`dimension`、`sheetFormatPr`、`cols`、`rows`、`mergeCells`。
   - 单元格与行列查询：`col(colIndex)`、`row(rowNumber)`、`cell(ref)`、`cellAt(row, col)`、`forEachCell(fn)`。
   - 语义值读取：`cellValue(ref)`、`cellValueAt(row, col)`，返回 `ResolvedCellValue`（`value`、`valueType`、`hasCachedValue`）。
   - 下钻入口：`part`（`WorksheetPart`）、`tableParts()`、`commentsPart()`、`threadedCommentsPart()`、`drawingPart()`、`chartParts()`、`xmlDocument()`、`rawPart`。
-- **`resolveCellValue(cell, sharedStrings?, partPath?)`**：脱离 `Sheet` 单独解析任意 `Cell` 的语义值。
-- **`richTextToPlainText(richText)`**：从单个 `RichText`（`sharedStringsPart().si[index]`、`cell.is` 或 `commentsPart().commentList[index].text`）提取纯文本（排除 `<rPh>` 东亚注音）。
+- **`FChartsheet`**（`kind: 'chartsheet'`、`tabIndex`）
+  - 基本信息与下钻入口：`name`、`sheetId`、`state`、`path`、`part`（`ChartsheetPart`）、`drawingPart()`、`chartParts()`、`xmlDocument()`、`rawPart`。
+- **`FSheet`**：判别联合 `FWorksheet | FChartsheet`（`sheet.kind === 'worksheet' | 'chartsheet'`）。
+- **`resolveCellValue(cell, sharedStrings?, partPath?)`**：脱离 `FWorksheet` 单独解析任意 `Cell` 的语义值。
+- **`richTextToPlainText(richText)`**：从单个 `RichText`（`wb.parts.sharedStrings()?.si[index]`、`cell.is` 或 `ws.commentsPart()?.commentList[index].text`）提取纯文本（排除 `<rPh>` 东亚注音）。
 - **`drawingTextBodyToPlainText(textBody)`**：从 DrawingML `DrawingTextBody`（`DrawingPart` 中的形状文本 `sp.txBody`，或 `ChartPart` 中收窄 `ChartTitle.tx?.type === 'rich'` 后的 `tx.rich`）提取纯文本。
 
 ### Part Model（OOXML 忠实模型）
@@ -77,31 +82,31 @@ if (sheet) {
 
 | OOXML Part | 访问入口 | 模型类型 |
 | --- | --- | --- |
-| `xl/workbook.xml` | `wb.part` | `WorkbookPart` |
-| `xl/sharedStrings.xml` | `wb.sharedStringsPart()` | `SharedStringsPart` |
-| `xl/styles.xml` | `wb.stylesPart()` | `StylesPart` |
-| `xl/worksheets/sheet*.xml` | `sheet.part` | `WorksheetPart` |
-| `xl/tables/table*.xml` | `sheet.tableParts()` | `TablePart` |
-| `xl/comments*.xml` | `sheet.commentsPart()` | `CommentsPart` |
-| `xl/metadata.xml` | `wb.metadataPart()` | `MetadataPart` |
-| `xl/calcChain.xml` | `wb.calcChainPart()` | `CalcChainPart` |
-| `docProps/core.xml` | `wb.coreProperties()` | `CoreProperties` |
-| `docProps/app.xml` | `wb.extendedPropertiesPart()` | `ExtendedPropertiesPart` |
-| `docProps/custom.xml` | `wb.customPropertiesPart()` | `CustomPropertiesPart` |
-| `xl/externalLinks/externalLink*.xml` | `wb.externalLinkParts()` | `ExternalLinkPart` |
-| `xl/chartsheets/sheet*.xml` | `wb.chartsheetParts()` | `ChartsheetPart` |
-| `xl/threadedComments/threadedComment*.xml` | `sheet.threadedCommentsPart()` | `ThreadedCommentsPart` |
-| `xl/persons/person.xml` | `wb.personsPart()` | `PersonsPart` |
-| `xl/theme/theme*.xml` | `wb.themePart()` | `ThemePart` |
-| `xl/drawings/drawing*.xml` | `sheet.drawingPart()`、`wb.chartsheetDrawingPart(cs)` | `DrawingPart` |
-| `xl/charts/chart*.xml` | `sheet.chartParts()`、`wb.drawingChartParts(drawing)` | `ChartPart` |
+| `xl/workbook.xml` | `wb.parts.workbook` | `WorkbookPart` |
+| `xl/sharedStrings.xml` | `wb.parts.sharedStrings()` | `SharedStringsPart` |
+| `xl/styles.xml` | `wb.parts.styles()` | `StylesPart` |
+| `xl/worksheets/sheet*.xml` | `ws.part` | `WorksheetPart` |
+| `xl/tables/table*.xml` | `ws.tableParts()` | `TablePart` |
+| `xl/comments*.xml` | `ws.commentsPart()` | `CommentsPart` |
+| `xl/metadata.xml` | `wb.parts.metadata()` | `MetadataPart` |
+| `xl/calcChain.xml` | `wb.parts.calcChain()` | `CalcChainPart` |
+| `docProps/core.xml` | `wb.parts.coreProperties()` | `CoreProperties` |
+| `docProps/app.xml` | `wb.parts.extendedProperties()` | `ExtendedPropertiesPart` |
+| `docProps/custom.xml` | `wb.parts.customProperties()` | `CustomPropertiesPart` |
+| `xl/externalLinks/externalLink*.xml` | `wb.parts.externalLinks()` | `ExternalLinkPart` |
+| `xl/chartsheets/sheet*.xml` | `cs.part` | `ChartsheetPart` |
+| `xl/threadedComments/threadedComment*.xml` | `ws.threadedCommentsPart()` | `ThreadedCommentsPart` |
+| `xl/persons/person.xml` | `wb.parts.persons()` | `PersonsPart` |
+| `xl/theme/theme*.xml` | `wb.parts.theme()` | `ThemePart` |
+| `xl/drawings/drawing*.xml` | `ws.drawingPart()`、`cs.drawingPart()` | `DrawingPart` |
+| `xl/charts/chart*.xml` | `ws.chartParts()`、`cs.chartParts()` | `ChartPart` |
 
 各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注与人员目录按 `[MS-XLSX]`）原始标签/属性命名并从本包导出，具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
 
 ### 错误处理
 
-- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿、工作表、图表工作表、绘图（含 `sheet.drawingPart()` / `wb.chartsheetDrawingPart(cs)` 内部遇到的形状/文本/填充校验错误，包装为 `INVALID_DRAWING` 并通过 `cause` 保留原始 `DrawingMlError`）、共享字符串、样式、表格、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接或单元格结构时抛出。
-- `DrawingMlError`（重导出自 `@ooxml-inspector/drawingml`，附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`）：由 `wb.themePart()`（`INVALID_THEME`）及 `sheet.chartParts()` / `wb.drawingChartParts(drawing)`（`INVALID_CHART`）在遇到非法主题或图表结构时直接抛出（`docProps/core.xml` 错误由 `@ooxml-inspector/opc` 抛出 `OpcError`；XML 语法错误由 `@ooxml-inspector/xml` 抛出 `XmlError`）。
+- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿（含向 `definedName()`/`definedNames()` 传入跨工作簿 `FSheet` 实例）、工作表、图表工作表、绘图（含 `ws.drawingPart()` / `cs.drawingPart()` 内部遇到的形状/文本/填充校验错误，包装为 `INVALID_DRAWING` 并通过 `cause` 保留原始 `DrawingMlError`）、共享字符串、样式、表格、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接或单元格结构时抛出。
+- `DrawingMlError`（重导出自 `@ooxml-inspector/drawingml`，附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`）：由 `wb.parts.theme()`（`INVALID_THEME`）及 `ws.chartParts()` / `cs.chartParts()`（`INVALID_CHART`）在遇到非法主题或图表结构时直接抛出（`docProps/core.xml` 错误由 `@ooxml-inspector/opc` 抛出 `OpcError`；XML 语法错误由 `@ooxml-inspector/xml` 抛出 `XmlError`）。
 
 ## 许可
 

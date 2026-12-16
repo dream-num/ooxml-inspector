@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { openWorkbook, xlsx } from '../src/index.js';
-import { Workbook, openWorkbook as openFromSubpath } from '../src/xlsx.js';
+import { FWorkbook, openWorkbook as openFromSubpath } from '../src/xlsx.js';
 
 const fixturePath = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -19,12 +19,12 @@ describe('ooxml-inspector aggregate entry', () => {
         const wb2 = xlsx.openWorkbook(bytes);
         const wb3 = openFromSubpath(bytes);
 
-        expect(wb1).toBeInstanceOf(Workbook);
-        expect(wb2).toBeInstanceOf(xlsx.Workbook);
-        expect(wb3).toBeInstanceOf(Workbook);
-        expect(wb1.sheetAt(0)?.cellValue('A1')?.value).toBe(42.5);
-        expect(wb2.sheetAt(0)?.cellValue('D1')?.value).toBe('Hello');
-        expect(wb3.sheetAt(0)?.cellValue('F1')).toMatchObject({
+        expect(wb1).toBeInstanceOf(FWorkbook);
+        expect(wb2).toBeInstanceOf(xlsx.FWorkbook);
+        expect(wb3).toBeInstanceOf(FWorkbook);
+        expect(wb1.worksheetAt(0)?.cellValue('A1')?.value).toBe(42.5);
+        expect(wb2.worksheetAt(0)?.cellValue('D1')?.value).toBe('Hello');
+        expect(wb3.worksheetAt(0)?.cellValue('F1')).toMatchObject({
             value: '#DIV/0!',
             valueType: 'error',
         });

@@ -26,8 +26,8 @@ pnpm add ooxml-inspector
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (Semantics) | Look up worksheets, cell values, formulas, rows, columns, and merged ranges | `Workbook`, `Sheet`, `resolveCellValue()`; sparse coordinate lookup and cross-part semantic value resolution |
-| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.) | `wb.part`, `sheet.part`, `wb.stylesPart()`, `wb.themePart()`, `wb.metadataPart()`, `wb.coreProperties()`, `sheet.tableParts()`, `sheet.commentsPart()`, `sheet.threadedCommentsPart()`, `sheet.drawingPart()`, `sheet.chartParts()`, etc.; 1:1 OOXML names with omitted attributes kept as `undefined` |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, cell values, formulas, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `resolveCellValue()`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic value resolution |
+| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.) | `wb.parts.workbook`, `wb.parts.styles()`, `wb.parts.theme()`, `wb.parts.metadata()`, `wb.parts.coreProperties()`, `ws.part`, `cs.part`, `ws.tableParts()`, `ws.commentsPart()`, `ws.threadedCommentsPart()`, `ws.drawingPart()`, `ws.chartParts()`, etc.; 1:1 OOXML names with omitted attributes kept as `undefined` |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access via `wb.rawPackage` |
 
 ### 1. Facade: Inspect Cells, Formulas, and Layout
@@ -36,17 +36,21 @@ pnpm add ooxml-inspector
 import { openWorkbook } from 'ooxml-inspector';
 
 const wb = openWorkbook(exportedBytes);
-const sheet = wb.sheet('Summary');
+const ws = wb.worksheet('Summary');
 
-if (sheet) {
-    const cell = sheet.cell('C2');
-    const val = sheet.cellValue('C2');
+if (ws) {
+    const cell = ws.cell('C2');
+    const val = ws.cellValue('C2');
     console.log(cell?.t, cell?.s, cell?.f?.text, val?.valueType, val?.value, val?.hasCachedValue);
 
-    console.log(sheet.dimension?.ref);
-    console.log(sheet.col(1)?.width, sheet.row(2)?.ht, sheet.row(2)?.customHeight);
-    console.log(sheet.mergeCells.map((m) => m.ref));
+    console.log(ws.dimension?.ref);
+    console.log(ws.col(1)?.width, ws.row(2)?.ht, ws.row(2)?.customHeight);
+    console.log(ws.mergeCells.map((m) => m.ref));
 }
+
+// Workbook-level lookups (case-insensitive)
+console.log(wb.tabs.map((t) => [t.tabIndex, t.kind, t.name]));
+console.log(wb.activeSheet()?.name, wb.definedName('TaxRate')?.text, wb.table('SalesTable')?.table.ref);
 ```
 
 ### 2. Part Model: Inspect Styles, Sheet Features, Tables, and Comments
@@ -56,25 +60,25 @@ import { openWorkbook } from 'ooxml-inspector';
 import { richTextToPlainText } from 'ooxml-inspector/xlsx';
 
 const wb = openWorkbook(exportedBytes);
-const sheet = wb.sheet('Summary');
+const ws = wb.worksheet('Summary');
 
-if (sheet) {
-    // Styles are loaded on demand: resolve cell.s through cellXfs and fonts
-    const styles = wb.stylesPart();
-    const cell = sheet.cell('A1');
+if (ws) {
+    // Styles are loaded on demand via wb.parts: resolve cell.s through cellXfs and fonts
+    const styles = wb.parts.styles();
+    const cell = ws.cell('A1');
     const xf = cell?.s !== undefined ? styles?.cellXfs[cell.s] : undefined;
     const font = xf?.fontId !== undefined ? styles?.fonts[xf.fontId] : undefined;
     console.log(xf?.numFmtId, font?.name, font?.sz, font?.b);
 
     // Frozen panes, auto-filters, tables, and comments (preserving rich text runs)
-    console.log(sheet.part.sheetViews[0]?.pane?.state, sheet.part.autoFilter?.ref);
-    console.log(sheet.tableParts().map((t) => [t.displayName, t.ref]));
+    console.log(ws.part.sheetViews[0]?.pane?.state, ws.part.autoFilter?.ref);
+    console.log(ws.tableParts().map((t) => [t.displayName, t.ref]));
     console.log(
-        sheet.commentsPart()?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
+        ws.commentsPart()?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
     );
 }
 
-console.log(wb.part.definedNames.map((dn) => [dn.name, dn.text]));
+console.log(wb.parts.workbook.definedNames.map((dn) => [dn.name, dn.text]));
 ```
 
 ### 3. XML Tree & OPC: Inspect Unmodeled Blocks, Extensions, and Raw Parts
@@ -85,10 +89,10 @@ import { XlsxError } from 'ooxml-inspector/xlsx';
 
 try {
     const wb = openWorkbook(exportedBytes);
-    const sheet = wb.sheet('Summary');
+    const ws = wb.worksheet('Summary');
 
     // Lazy Part-level XmlDocument
-    console.log(sheet?.xmlDocument().findFirst('extLst')?.rawStr());
+    console.log(ws?.xmlDocument().findFirst('extLst')?.rawStr());
 
     // Direct access to any OPC part in the archive
     console.log(wb.rawPackage.part('/xl/pivotTables/pivotTable1.xml')?.contentType);

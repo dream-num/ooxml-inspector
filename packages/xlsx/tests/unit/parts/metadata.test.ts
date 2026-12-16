@@ -38,7 +38,7 @@ function expectMetadataError(xml: string): void {
     }
 }
 
-describe('parts/metadata (parseMetadataPart & Workbook.metadataPart)', () => {
+describe('parts/metadata (parseMetadataPart & FWorkbook.parts.metadata)', () => {
     it('faithfully parses metadataTypes, metadataStrings, futureMetadata, cellMetadata, valueMetadata, and xmlDocument()', () => {
         const part = makeMetadataPart(
             `<metadata xmlns="${SPREADSHEET_STRICT_NS}">
@@ -155,7 +155,7 @@ describe('parts/metadata (parseMetadataPart & Workbook.metadataPart)', () => {
         });
         const wb = openWorkbook(archive);
         try {
-            wb.metadataPart();
+            wb.parts.metadata();
             expect.unreachable('expected INVALID_METADATA');
         } catch (err) {
             expect(err).toBeInstanceOf(XlsxError);

@@ -38,7 +38,7 @@ function expectCommentsError(xml: string, code: string): void {
     }
 }
 
-describe('parts/comments (parseCommentsPart & Sheet.commentsPart)', () => {
+describe('parts/comments (parseCommentsPart & FWorksheet.commentsPart)', () => {
     it('faithfully parses <comments>, ST_Xstring authors, rich-text <text>, guid, shapeId, and xmlDocument()', () => {
         const part = makeCommentsPart(
             `<comments xmlns="${SPREADSHEET_STRICT_NS}">
@@ -186,7 +186,7 @@ describe('parts/comments (parseCommentsPart & Sheet.commentsPart)', () => {
         const wb = openWorkbook(missingZip);
         for (const name of ['S1', 'S2']) {
             try {
-                wb.sheet(name)?.commentsPart();
+                wb.worksheet(name)?.commentsPart();
                 expect.unreachable(`expected INVALID_COMMENTS for ${name}`);
             } catch (err) {
                 expect(err).toBeInstanceOf(XlsxError);

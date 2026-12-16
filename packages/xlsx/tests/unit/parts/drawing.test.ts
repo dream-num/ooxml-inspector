@@ -47,7 +47,7 @@ function expectDrawingError(xml: string): void {
     }
 }
 
-describe('parts/drawing (parseDrawingPart, Sheet.drawingPart, Workbook.chartsheetDrawingPart)', () => {
+describe('parts/drawing (parseDrawingPart, FWorksheet.drawingPart, FChartsheet.drawingPart)', () => {
     it('faithfully parses twoCellAnchor, oneCellAnchor, absoluteAnchor and all 6 object choices (Transitional & Strict)', () => {
         const part = makeDrawingPart(
             `<xdr:wsDr xmlns:xdr="${XDR_NS}" xmlns:a="${DRAWINGML_MAIN_NS}" xmlns:r="${OFFICE_REL_NS}">
@@ -173,36 +173,16 @@ describe('parts/drawing (parseDrawingPart, Sheet.drawingPart, Workbook.chartshee
                 ),
             }),
         );
-        const wsDrawing = strictWb.sheet('S1')?.drawingPart();
+        const wsDrawing = strictWb.worksheet('S1')?.drawingPart();
         expect(wsDrawing?.anchors).toHaveLength(1);
-        const cs = strictWb.chartsheetParts()[0];
+        const cs = strictWb.chartsheet('C1');
         expect(cs).toBeDefined();
         if (cs) {
-            const csDrawing = strictWb.chartsheetDrawingPart(cs);
+            const csDrawing = cs.drawingPart();
             expect(csDrawing.anchors).toHaveLength(1);
-            expect(strictWb.chartsheetDrawingPart(cs)).toBe(csDrawing);
-
-            // Passing a ChartsheetPart from another workbook must fail rather than colliding on path cache
-            const otherWb = openWorkbook(
-                zipSync({
-                    '[Content_Types].xml': strToU8(
-                        `<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`,
-                    ),
-                    '_rels/.rels': strToU8(
-                        `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-                    ),
-                    'xl/workbook.xml': strToU8(
-                        `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets><sheet name="S1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-                    ),
-                    'xl/_rels/workbook.xml.rels': strToU8(
-                        `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
-                    ),
-                    'xl/worksheets/sheet1.xml': strToU8(
-                        `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/></worksheet>`,
-                    ),
-                }),
-            );
-            expect(() => otherWb.chartsheetDrawingPart(cs)).toThrow(XlsxError);
+            expect(cs.drawingPart()).toBe(csDrawing);
+            // Shares workbook-level DrawingPart cache when worksheet & chartsheet reference same drawing1.xml
+            expect(csDrawing).toBe(wsDrawing);
         }
     });
 
@@ -235,6 +215,6 @@ describe('parts/drawing (parseDrawingPart, Sheet.drawingPart, Workbook.chartshee
                 ),
             }),
         );
-        expect(() => brokenWb.sheet('S1')?.drawingPart()).toThrow(XlsxError);
+        expect(() => brokenWb.worksheet('S1')?.drawingPart()).toThrow(XlsxError);
     });
 });

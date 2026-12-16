@@ -26,8 +26,8 @@ pnpm add ooxml-inspector
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（高层语义） | 查工作表、单元格值、公式、行列、合并区域 | `Workbook`、`Sheet`、`resolveCellValue()`；稀疏坐标查找与跨 Part 语义值解析 |
-| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.themePart()`、`wb.metadataPart()`、`wb.coreProperties()`、`sheet.tableParts()`、`sheet.commentsPart()`、`sheet.threadedCommentsPart()`、`sheet.drawingPart()`、`sheet.chartParts()` 等；1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、单元格值、公式、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`resolveCellValue()`；大小写不敏感查找、稀疏坐标查找与跨 Part 语义值解析 |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.parts.workbook`、`wb.parts.styles()`、`wb.parts.theme()`、`wb.parts.metadata()`、`wb.parts.coreProperties()`、`ws.part`、`cs.part`、`ws.tableParts()`、`ws.commentsPart()`、`ws.threadedCommentsPart()`、`ws.drawingPart()`、`ws.chartParts()` 等；1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
 | **XML Tree**（按需只读树） | 检查未建模区块、`<extLst>` 私有扩展或包内任意 Part | `xmlDocument()` 按需返回缓存的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直达底层 OPC 容器 |
 
 ### 1. Facade：检查单元格、公式与布局
@@ -36,17 +36,21 @@ pnpm add ooxml-inspector
 import { openWorkbook } from 'ooxml-inspector';
 
 const wb = openWorkbook(exportedBytes);
-const sheet = wb.sheet('Summary');
+const ws = wb.worksheet('Summary');
 
-if (sheet) {
-    const cell = sheet.cell('C2');
-    const val = sheet.cellValue('C2');
+if (ws) {
+    const cell = ws.cell('C2');
+    const val = ws.cellValue('C2');
     console.log(cell?.t, cell?.s, cell?.f?.text, val?.valueType, val?.value, val?.hasCachedValue);
 
-    console.log(sheet.dimension?.ref);
-    console.log(sheet.col(1)?.width, sheet.row(2)?.ht, sheet.row(2)?.customHeight);
-    console.log(sheet.mergeCells.map((m) => m.ref));
+    console.log(ws.dimension?.ref);
+    console.log(ws.col(1)?.width, ws.row(2)?.ht, ws.row(2)?.customHeight);
+    console.log(ws.mergeCells.map((m) => m.ref));
 }
+
+// 工作簿级查找（名称大小写不敏感）
+console.log(wb.tabs.map((t) => [t.tabIndex, t.kind, t.name]));
+console.log(wb.activeSheet()?.name, wb.definedName('TaxRate')?.text, wb.table('SalesTable')?.table.ref);
 ```
 
 ### 2. Part Model：检查样式、工作表特性、表格与批注
@@ -56,25 +60,25 @@ import { openWorkbook } from 'ooxml-inspector';
 import { richTextToPlainText } from 'ooxml-inspector/xlsx';
 
 const wb = openWorkbook(exportedBytes);
-const sheet = wb.sheet('Summary');
+const ws = wb.worksheet('Summary');
 
-if (sheet) {
-    // 样式表按需加载：通过 cell.s 定位 cellXfs 与字体
-    const styles = wb.stylesPart();
-    const cell = sheet.cell('A1');
+if (ws) {
+    // 样式表通过 wb.parts 按需加载：用 cell.s 定位 cellXfs 与字体
+    const styles = wb.parts.styles();
+    const cell = ws.cell('A1');
     const xf = cell?.s !== undefined ? styles?.cellXfs[cell.s] : undefined;
     const font = xf?.fontId !== undefined ? styles?.fonts[xf.fontId] : undefined;
     console.log(xf?.numFmtId, font?.name, font?.sz, font?.b);
 
     // 冻结窗格、自动筛选、表格与批注（保留富文本 runs）
-    console.log(sheet.part.sheetViews[0]?.pane?.state, sheet.part.autoFilter?.ref);
-    console.log(sheet.tableParts().map((t) => [t.displayName, t.ref]));
+    console.log(ws.part.sheetViews[0]?.pane?.state, ws.part.autoFilter?.ref);
+    console.log(ws.tableParts().map((t) => [t.displayName, t.ref]));
     console.log(
-        sheet.commentsPart()?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
+        ws.commentsPart()?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
     );
 }
 
-console.log(wb.part.definedNames.map((dn) => [dn.name, dn.text]));
+console.log(wb.parts.workbook.definedNames.map((dn) => [dn.name, dn.text]));
 ```
 
 ### 3. XML Tree 与 OPC：检查未建模区块、私有扩展与任意 Part
@@ -85,10 +89,10 @@ import { XlsxError } from 'ooxml-inspector/xlsx';
 
 try {
     const wb = openWorkbook(exportedBytes);
-    const sheet = wb.sheet('Summary');
+    const ws = wb.worksheet('Summary');
 
     // Part 级按需解析 XmlDocument
-    console.log(sheet?.xmlDocument().findFirst('extLst')?.rawStr());
+    console.log(ws?.xmlDocument().findFirst('extLst')?.rawStr());
 
     // 整包任意 Part 直达
     console.log(wb.rawPackage.part('/xl/pivotTables/pivotTable1.xml')?.contentType);

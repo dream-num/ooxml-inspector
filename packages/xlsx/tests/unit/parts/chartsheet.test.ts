@@ -39,7 +39,7 @@ function expectChartsheetError(xml: string): void {
     }
 }
 
-describe('parts/chartsheet (parseChartsheetPart & Workbook.chartsheetParts)', () => {
+describe('parts/chartsheet (parseChartsheetPart & FWorkbook.chartsheets)', () => {
     it('faithfully parses ChartsheetPart (Transitional & Strict), preserving undefined and xmlDocument()', () => {
         const part = makeChartsheetPart(
             `<chartsheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
@@ -139,11 +139,11 @@ describe('parts/chartsheet (parseChartsheetPart & Workbook.chartsheetParts)', ()
                 ),
             }),
         );
-        expect(strictWb.sheets()).toEqual([]);
-        const charts = strictWb.chartsheetParts();
+        expect(strictWb.worksheets()).toEqual([]);
+        const charts = strictWb.chartsheets();
         expect(charts).toHaveLength(1);
-        expect(charts[0]?.drawing).toEqual({ rId: 'rId1' });
-        expect(strictWb.chartsheetParts()).toBe(charts);
+        expect(charts[0]?.part.drawing).toEqual({ rId: 'rId1' });
+        expect(strictWb.chartsheets()).toBe(charts);
     });
 
     it('fails fast on missing required blocks, bad order, Strict-disallowed legacy elements, and missing targets', () => {
@@ -189,6 +189,6 @@ describe('parts/chartsheet (parseChartsheetPart & Workbook.chartsheetParts)', ()
                 ),
             }),
         );
-        expect(() => brokenWb.chartsheetParts()).toThrow(XlsxError);
+        expect(() => brokenWb.chartsheets()).toThrow(XlsxError);
     });
 });

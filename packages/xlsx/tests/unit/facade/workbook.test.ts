@@ -7,7 +7,8 @@ import {
     SPREADSHEET_NS,
     SPREADSHEET_STRICT_NS,
 } from '../../../src/common/namespace.js';
-import { Sheet, Workbook, XlsxError, openWorkbook } from '../../../src/index.js';
+import { FChartsheet, FWorkbook, FWorksheet, XlsxError, openWorkbook } from '../../../src/index.js';
+import { PERSON_REL_TYPE } from '../../../src/parts/persons/index.js';
 
 const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -20,8 +21,8 @@ function zipFiles(files: Record<string, string>): Uint8Array {
     return zipSync(entries);
 }
 
-describe('facade/workbook & sheet (synthetic unit tests)', () => {
-    it('opens Strict OOXML workbooks, lazily loads sheets & sharedStrings, and exposes Part-level xmlDocument()', () => {
+describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () => {
+    it('opens Strict OOXML workbooks, separates tabs/worksheets/chartsheets, matches names case-insensitively, and exposes wb.parts', () => {
         const archive = zipFiles({
             '[Content_Types].xml': `<Types xmlns="${CT_NS}">
                 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -32,6 +33,7 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
             </Relationships>`,
             'xl/custom-book.xml': `<workbook xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}">
                 <workbookPr date1904="true"/>
+                <bookViews><workbookView activeTab="1"/></bookViews>
                 <sheets>
                     <sheet name="First" sheetId="10" r:id="rId1"/>
                     <sheet name="ChartTab" sheetId="20" r:id="rId2"/>
@@ -50,27 +52,50 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
                 <sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData>
                 <mergeCells count="1"><mergeCell ref="A1:B2"/></mergeCells>
             </worksheet>`,
-            'xl/chartsheets/c1.xml': '<chartsheet/>',
-            // 故意损坏第 2 张表 XML，验证未访问该表时 openWorkbook 与访问其他表均不受影响
+            'xl/chartsheets/c1.xml': `<chartsheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}"><sheetViews><sheetView workbookViewId="0"/></sheetViews><drawing r:id="rId1"/></chartsheet>`,
+            // 故意损坏第 3 张表 XML，验证未访问该表时 openWorkbook 与访问其他表均不受影响
             'xl/worksheets/broken.xml': '<worksheet><unclosed>',
         });
 
         const wb = openWorkbook(archive);
-        expect(wb).toBeInstanceOf(Workbook);
+        expect(wb).toBeInstanceOf(FWorkbook);
         expect(wb.date1904).toBe(true);
         // WorkbookPart 忠实保留全部 3 条 <sheet>（含 ChartTab）
-        expect(wb.part.sheets).toHaveLength(3);
-        expect(wb.part.sheets[0]?.state).toBeUndefined();
+        expect(wb.parts.workbook.sheets).toHaveLength(3);
+        expect(wb.parts.workbook.sheets[0]?.state).toBeUndefined();
         expect(wb.xmlDocument().root.name).toBe('workbook');
 
-        const sstPart = wb.sharedStringsPart();
+        // 零解析元数据与投影名单
+        expect(wb.tabs).toEqual([
+            { tabIndex: 0, kind: 'worksheet', name: 'First', sheetId: 10, state: 'visible' },
+            { tabIndex: 1, kind: 'chartsheet', name: 'ChartTab', sheetId: 20, state: 'visible' },
+            {
+                tabIndex: 2,
+                kind: 'worksheet',
+                name: 'BrokenLazy',
+                sheetId: 2,
+                state: 'veryHidden',
+            },
+        ]);
+        expect(wb.worksheetNames).toEqual(['First', 'BrokenLazy']);
+        expect(wb.chartsheetNames).toEqual(['ChartTab']);
+        expect(wb.hasSheet('first')).toBe(true);
+        expect(wb.hasSheet('CHARTTAB')).toBe(true);
+        expect(wb.hasWorksheet('FIRST')).toBe(true);
+        expect(wb.hasWorksheet('ChartTab')).toBe(false);
+        expect(wb.hasChartsheet('charttab')).toBe(true);
+        expect(wb.hasChartsheet('First')).toBe(false);
+
+        const sstPart = wb.parts.sharedStrings();
         expect(sstPart?.si).toEqual([{ t: 'StrictVal', r: [], rPh: [], phoneticPr: undefined }]);
         expect(sstPart?.xmlDocument().root.name).toBe('sst');
         expect(wb.sharedStrings()).toEqual(['StrictVal']);
 
-        // chartsheet 被 Facade 过滤；访问 First 时流式解析并缓存 Sheet
-        const first = wb.sheet('First');
-        expect(first).toBeInstanceOf(Sheet);
+        // 普通工作表过滤投影（大小写不敏感）
+        const first = wb.worksheet('first');
+        expect(first).toBeInstanceOf(FWorksheet);
+        expect(first?.kind).toBe('worksheet');
+        expect(first?.tabIndex).toBe(0);
         expect(first?.name).toBe('First');
         expect(first?.sheetId).toBe(10);
         expect(first?.state).toBe('visible');
@@ -93,13 +118,128 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
             visitedRefs.push(c.ref);
         });
         expect(visitedRefs).toEqual(['A1']);
+
+        // 全页签视图与投影共享同一缓存实例
+        expect(wb.worksheetAt(0)).toBe(first);
+        expect(wb.sheet('FIRST')).toBe(first);
         expect(wb.sheetAt(0)).toBe(first);
-        expect(wb.sheet('ChartTab')).toBeUndefined();
-        expect(wb.sheetAt(99)).toBeUndefined();
+        expect(wb.worksheet('ChartTab')).toBeUndefined();
+        expect(wb.worksheetAt(99)).toBeUndefined();
+        expect(wb.sheetAt(-1)).toBeUndefined();
+        expect(wb.sheetAt(1.5)).toBeUndefined();
+
+        // activeTab="1" 精确命中 ChartTab（FChartsheet）
+        const active = wb.activeSheet();
+        expect(active).toBeInstanceOf(FChartsheet);
+        expect(active?.kind).toBe('chartsheet');
+        expect(active?.tabIndex).toBe(1);
+        expect(active?.name).toBe('ChartTab');
+        expect(wb.chartsheet('charttab')).toBe(active);
+        expect(wb.chartsheetAt(0)).toBe(active);
+        expect(wb.sheet('CHARTTAB')).toBe(active);
+        expect(wb.sheetAt(1)).toBe(active);
+        expect(wb.chartsheets()).toEqual([active]);
 
         // 访问 BrokenLazy 时立即触发流式解析并抛出底层 XmlError
-        expect(() => wb.sheet('BrokenLazy')).toThrow();
+        expect(() => wb.worksheet('brokenlazy')).toThrow();
+        expect(() => wb.worksheets()).toThrow();
         expect(() => wb.sheets()).toThrow();
+    });
+
+    it('resolves definedName/definedNames scopes, cross-sheet tables, persons, and activeSheet defaults', () => {
+        const P1 = '{11111111-1111-1111-1111-111111111111}';
+        const archive = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                <sheets>
+                    <sheet name="Summary" sheetId="1" r:id="rId1"/>
+                    <sheet name="Chart1" sheetId="2" r:id="rId2"/>
+                    <sheet name="Detail" sheetId="3" r:id="rId3"/>
+                </sheets>
+                <definedNames>
+                    <definedName name="TaxRate">0.1</definedName>
+                    <definedName name="SharedFlag">1</definedName>
+                    <definedName name="TaxRate" localSheetId="2">0.2</definedName>
+                    <definedName name="DetailOnly" localSheetId="2">Detail!$A$1</definedName>
+                </definedNames>
+            </workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>
+                <Relationship Id="rId2" Type="${OFFICE_REL_NS}/chartsheet" Target="chartsheets/sheet1.xml"/>
+                <Relationship Id="rId3" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet2.xml"/>
+                <Relationship Id="rId4" Type="${PERSON_REL_TYPE}" Target="persons/person.xml"/>
+            </Relationships>`,
+            'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheetData/><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>`,
+            'xl/worksheets/_rels/sheet1.xml.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/table" Target="../tables/table1.xml"/></Relationships>`,
+            'xl/tables/table1.xml': `<table xmlns="${SPREADSHEET_NS}" id="1" name="T_Sales" displayName="SalesTable" ref="A1:B3"><tableColumns count="2"><tableColumn id="1" name="Item"/><tableColumn id="2" name="Amount"/></tableColumns></table>`,
+            'xl/chartsheets/sheet1.xml': `<chartsheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheetViews><sheetView workbookViewId="0"/></sheetViews><drawing r:id="rId1"/></chartsheet>`,
+            'xl/worksheets/sheet2.xml': `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/></worksheet>`,
+            'xl/persons/person.xml': `<personList xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"><person displayName="Alice" id="${P1}"/></personList>`,
+        });
+
+        const wb = openWorkbook(archive);
+
+        // Omitted bookViews defaults activeTab to 0 -> Summary
+        expect(wb.activeSheet()?.name).toBe('Summary');
+        expect(wb.sheets().map((s) => `${s.kind}:${s.name}:${s.tabIndex}`)).toEqual([
+            'worksheet:Summary:0',
+            'chartsheet:Chart1:1',
+            'worksheet:Detail:2',
+        ]);
+
+        // Defined names (case-insensitive, local shadowing global, localSheetId uses <sheets> tabIndex=2!)
+        expect(wb.definedName('taxrate')?.text).toBe('0.1');
+        expect(wb.definedName('taxrate', { sheet: 'summary' })?.text).toBe('0.1');
+        expect(wb.definedName('taxrate', { sheet: 'summary', localOnly: true })).toBeUndefined();
+        expect(wb.definedName('taxrate', { sheet: 'detail' })?.text).toBe('0.2');
+        expect(wb.definedName('sharedflag', { sheet: 'detail' })?.text).toBe('1');
+        expect(wb.definedName('detailonly')).toBeUndefined();
+        expect(wb.definedName('detailonly', { sheet: 'DETAIL', localOnly: true })?.text).toBe(
+            'Detail!$A$1',
+        );
+        expect(wb.definedName('taxrate', { sheet: 'NoSuchSheet' })).toBeUndefined();
+
+        const detailSheet = wb.worksheet('detail');
+        expect(detailSheet).toBeDefined();
+        if (detailSheet) {
+            expect(wb.definedName('TAXRATE', { sheet: detailSheet })?.text).toBe('0.2');
+            expect(
+                wb.definedNames({ sheet: detailSheet }).map((d) => `${d.name}=${d.text}`),
+            ).toEqual(['TaxRate=0.2', 'DetailOnly=Detail!$A$1', 'SharedFlag=1']);
+            expect(
+                wb.definedNames({ sheet: detailSheet, localOnly: true }).map((d) => d.name),
+            ).toEqual(['TaxRate', 'DetailOnly']);
+        }
+        expect(wb.definedNames().map((d) => d.name)).toEqual(['TaxRate', 'SharedFlag']);
+        expect(wb.definedNames({ localOnly: true })).toEqual([]);
+        expect(wb.definedNames({ sheet: 'NoSuchSheet' })).toEqual([]);
+
+        // Cross-workbook Sheet scope must be rejected
+        const otherWb = openWorkbook(archive);
+        const otherSheet = otherWb.worksheet('detail');
+        if (otherSheet) {
+            expectErrorCode(
+                () => wb.definedName('TaxRate', { sheet: otherSheet }),
+                'INVALID_WORKBOOK',
+            );
+        }
+
+        // Cross-sheet table lookup (by displayName & internal name, case-insensitive)
+        const byDisplay = wb.table('salestable');
+        const byName = wb.table('t_sales');
+        expect(byDisplay?.worksheet.name).toBe('Summary');
+        expect(byDisplay?.table.ref).toBe('A1:B3');
+        expect(byName).toBe(byDisplay);
+        expect(wb.table('missing')).toBeUndefined();
+        expect(wb.tables()).toEqual([byDisplay]);
+
+        // Person lookup (case-insensitive GUID)
+        expect(wb.person(P1.toLowerCase())?.displayName).toBe('Alice');
+        expect(wb.person('{00000000-0000-0000-0000-000000000000}')).toBeUndefined();
     });
 
     it('lazily defers sharedStrings.xml parsing until requested and throws INVALID_SHARED_STRINGS when target missing', () => {
@@ -118,23 +258,39 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
         });
 
         const wb = openWorkbook(missingSst);
-        // 数值单元格与无索引的空 t="s" 单元格均不触碰 sharedStrings.xml
-        expect(wb.sheet('S1')?.cellValue('A1')?.value).toBe(7);
-        expect(wb.sheet('S1')?.cellValue('B1')).toEqual({
+        expect(wb.worksheet('S1')?.cellValue('A1')?.value).toBe(7);
+        expect(wb.worksheet('S1')?.cellValue('B1')).toEqual({
             value: null,
             valueType: 'empty',
             hasCachedValue: false,
         });
-        expect(wb.sheet('S1')?.cellValue('C1')).toEqual({
+        expect(wb.worksheet('S1')?.cellValue('C1')).toEqual({
             value: null,
             valueType: 'empty',
             hasCachedValue: false,
         });
-        // 显式访问 sharedStringsPart() 时才报错
-        expectErrorCode(() => wb.sharedStringsPart(), 'INVALID_SHARED_STRINGS');
-        // 无 styles 关系时 stylesPart() 返回 undefined 并缓存
-        expect(wb.stylesPart()).toBeUndefined();
-        expect(wb.stylesPart()).toBeUndefined();
+        expectErrorCode(() => wb.parts.sharedStrings(), 'INVALID_SHARED_STRINGS');
+        expect(wb.parts.styles()).toBeUndefined();
+        expect(wb.parts.styles()).toBeUndefined();
+
+        const multipleSst = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets/></workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/sharedStrings" Target="sst1.xml"/>
+                <Relationship Id="rId2" Type="${OFFICE_REL_NS}/sharedStrings" Target="sst2.xml"/>
+            </Relationships>`,
+            'xl/sst1.xml': `<sst xmlns="${SPREADSHEET_NS}"/>`,
+            'xl/sst2.xml': `<sst xmlns="${SPREADSHEET_NS}"/>`,
+        });
+        expectErrorCode(
+            () => openWorkbook(multipleSst).parts.sharedStrings(),
+            'INVALID_SHARED_STRINGS',
+        );
     });
 
     it('lazily loads styles.xml, caches result, and throws INVALID_STYLES when styles target is missing', () => {
@@ -151,10 +307,10 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
             'xl/styles.xml': `<styleSheet xmlns="${SPREADSHEET_STRICT_NS}"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts></styleSheet>`,
         });
         const wb = openWorkbook(withStyles);
-        const styles = wb.stylesPart();
+        const styles = wb.parts.styles();
         expect(styles?.path).toBe('/xl/styles.xml');
         expect(styles?.numFmts).toEqual([{ numFmtId: 164, formatCode: '0.00' }]);
-        expect(wb.stylesPart()).toBe(styles);
+        expect(wb.parts.styles()).toBe(styles);
         expect(styles?.xmlDocument().root.name).toBe('styleSheet');
 
         const missingStyles = zipFiles({
@@ -169,9 +325,8 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
             </Relationships>`,
         });
         const brokenWb = openWorkbook(missingStyles);
-        // 两次调用都应抛错（失败不缓存）
-        expectErrorCode(() => brokenWb.stylesPart(), 'INVALID_STYLES');
-        expectErrorCode(() => brokenWb.stylesPart(), 'INVALID_STYLES');
+        expectErrorCode(() => brokenWb.parts.styles(), 'INVALID_STYLES');
+        expectErrorCode(() => brokenWb.parts.styles(), 'INVALID_STYLES');
 
         const multipleStyles = zipFiles({
             '[Content_Types].xml': `<Types xmlns="${CT_NS}">
@@ -187,7 +342,7 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
             'xl/styles1.xml': `<styleSheet xmlns="${SPREADSHEET_NS}"/>`,
             'xl/styles2.xml': `<styleSheet xmlns="${SPREADSHEET_NS}"/>`,
         });
-        expectErrorCode(() => openWorkbook(multipleStyles).stylesPart(), 'INVALID_STYLES');
+        expectErrorCode(() => openWorkbook(multipleStyles).parts.styles(), 'INVALID_STYLES');
     });
 
     it('throws typed XlsxError on missing workbook, invalid workbook, and missing sheet parts', () => {
@@ -210,6 +365,126 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
             'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/missing.xml"/></Relationships>`,
         });
         expectErrorCode(() => openWorkbook(missingSheetPart), 'MISSING_SHEET_PART');
+    });
+
+    it('uses Unicode case folding for non-ASCII sheet, definedName, and table lookups', () => {
+        const bytes = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/>
+            </Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                <sheets>
+                    <sheet name="οσ" sheetId="1" r:id="rId1"/>
+                    <sheet name="Straße" sheetId="2" r:id="rId2"/>
+                </sheets>
+                <definedNames>
+                    <definedName name="ΟΣ">GlobalSigma</definedName>
+                    <definedName name="οσ" localSheetId="0">LocalSigma</definedName>
+                    <definedName name="straße">GlobalStrasse</definedName>
+                </definedNames>
+            </workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>
+                <Relationship Id="rId2" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet2.xml"/>
+            </Relationships>`,
+            'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                <sheetData/>
+                <tableParts count="1"><tablePart r:id="rId1"/></tableParts>
+            </worksheet>`,
+            'xl/worksheets/_rels/sheet1.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/table" Target="../tables/table1.xml"/>
+            </Relationships>`,
+            'xl/tables/table1.xml': `<table xmlns="${SPREADSHEET_NS}" id="1" name="οσ_Tbl" displayName="Straße_Tbl" ref="A1:A2">
+                <tableColumns count="1"><tableColumn id="1" name="Col1"/></tableColumns>
+            </table>`,
+            'xl/worksheets/sheet2.xml': `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/></worksheet>`,
+        });
+
+        const wb = openWorkbook(bytes);
+
+        // Greek final sigma (οσ / ος / ΟΣ)
+        expect(wb.hasSheet('ΟΣ')).toBe(true);
+        expect(wb.worksheet('ΟΣ')?.name).toBe('οσ');
+        expect(wb.worksheet('ος')?.name).toBe('οσ');
+
+        // German eszett (ß / ẞ / SS)
+        expect(wb.hasWorksheet('STRASSE')).toBe(true);
+        expect(wb.worksheet('STRASSE')?.name).toBe('Straße');
+        expect(wb.worksheet('STRAẞE')?.name).toBe('Straße');
+
+        // Defined name lookup & local shadowing across Greek/German case folding
+        expect(wb.definedName('οσ')?.text).toBe('GlobalSigma');
+        expect(wb.definedName('ΟΣ', { sheet: 'ΟΣ' })?.text).toBe('LocalSigma');
+        expect(wb.definedNames({ sheet: 'ΟΣ' }).map((dn) => [dn.name, dn.text])).toEqual([
+            ['οσ', 'LocalSigma'],
+            ['straße', 'GlobalStrasse'],
+        ]);
+        expect(wb.definedName('STRASSE')?.text).toBe('GlobalStrasse');
+
+        // Table lookup across Greek/German case folding
+        expect(wb.table('ΟΣ_TBL')?.table.name).toBe('οσ_Tbl');
+        expect(wb.table('STRASSE_TBL')?.table.displayName).toBe('Straße_Tbl');
+    });
+
+    it('deduplicates parsed WorksheetPart and ChartsheetPart caches by resolved OPC path', () => {
+        const bytes = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/>
+            </Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                <sheets>
+                    <sheet name="W1" sheetId="1" r:id="rId1"/>
+                    <sheet name="W2" sheetId="2" r:id="rId2"/>
+                    <sheet name="C1" sheetId="3" r:id="rId3"/>
+                    <sheet name="C2" sheetId="4" r:id="rId4"/>
+                </sheets>
+            </workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>
+                <Relationship Id="rId2" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>
+                <Relationship Id="rId3" Type="${OFFICE_REL_NS}/chartsheet" Target="chartsheets/sheet1.xml"/>
+                <Relationship Id="rId4" Type="${OFFICE_REL_NS}/chartsheet" Target="chartsheets/sheet1.xml"/>
+            </Relationships>`,
+            'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/></worksheet>`,
+            'xl/chartsheets/sheet1.xml': `<chartsheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                <sheetViews><sheetView workbookViewId="0"/></sheetViews>
+                <drawing r:id="rId1"/>
+            </chartsheet>`,
+            'xl/chartsheets/_rels/sheet1.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/drawing" Target="../drawings/drawing1.xml"/>
+            </Relationships>`,
+            'xl/drawings/drawing1.xml': `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>`,
+        });
+
+        const wb = openWorkbook(bytes);
+        const w1 = wb.worksheet('W1');
+        const w2 = wb.worksheet('W2');
+        expect(w1).toBeDefined();
+        expect(w2).toBeDefined();
+        expect(w1).not.toBe(w2);
+        expect(w1?.tabIndex).toBe(0);
+        expect(w2?.tabIndex).toBe(1);
+        expect(w1?.part).toBe(w2?.part);
+        expect(w1?.xmlDocument()).toBe(w2?.xmlDocument());
+
+        const c1 = wb.chartsheet('C1');
+        const c2 = wb.chartsheet('C2');
+        expect(c1).toBeDefined();
+        expect(c2).toBeDefined();
+        expect(c1).not.toBe(c2);
+        expect(c1?.tabIndex).toBe(2);
+        expect(c2?.tabIndex).toBe(3);
+        expect(c1?.part).toBe(c2?.part);
+        expect(c1?.xmlDocument()).toBe(c2?.xmlDocument());
+        expect(c1?.drawingPart()).toBe(c2?.drawingPart());
     });
 });
 
