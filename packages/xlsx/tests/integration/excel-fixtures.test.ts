@@ -269,25 +269,25 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
     it('区分同一工作表中共享的 XF、单独声明的 XF 与省略的索引', () => {
         const wb = openWorkbook(loadFixture('styles-direct-excel.xlsx'));
         const ws = wb.worksheet('Direct');
-        const shared = ws?.cell('D1').style();
+        const shared = ws?.cell('D1').declaredStyle();
         expect(shared?.index).toBe(1);
         expect(shared?.font?.b).toBe(true);
         expect(shared?.partModel).toBe(wb.parts.styles()?.cellXfs[1]);
         expect(ws?.row(4).partModel?.customFormat).toBe(true);
-        expect(ws?.row(4).style()).toBe(shared);
-        expect(ws?.col('B').style()).toBe(shared);
-        expect(ws?.col('C').style()).toBe(shared);
+        expect(ws?.row(4).declaredStyle()).toBe(shared);
+        expect(ws?.col('B').declaredStyle()).toBe(shared);
+        expect(ws?.col('C').declaredStyle()).toBe(shared);
 
-        const distinct = ws?.cell('B4').style();
+        const distinct = ws?.cell('B4').declaredStyle();
         expect(distinct?.index).toBe(2);
         expect(distinct?.font).toMatchObject({ b: true, i: true });
         expect(ws?.cell('E1').value).toBe(42);
-        expect(ws?.cell('E1').style()).toBeUndefined();
+        expect(ws?.cell('E1').declaredStyle()).toBeUndefined();
         expect(ws?.cell('B2').exists).toBe(false);
-        expect(ws?.cell('B2').style()).toBeUndefined();
-        expect(ws?.cell('E4').style()).toBeUndefined();
-        expect(ws?.cell('C4').style()).toBeUndefined();
-        expect(ws?.cell('F1').style()?.numFmt).toMatchObject({
+        expect(ws?.cell('B2').declaredStyle()).toBeUndefined();
+        expect(ws?.cell('E4').declaredStyle()).toBeUndefined();
+        expect(ws?.cell('C4').declaredStyle()).toBeUndefined();
+        expect(ws?.cell('F1').declaredStyle()?.numFmt).toMatchObject({
             numFmtId: 176,
             formatCode: '0.0000',
         });
@@ -312,40 +312,41 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         }
 
         const cell = variant(xml.replace('<c r="E1">', '<c r="E1" s="0">'));
-        expect(cell?.cell('E1').style()?.index).toBe(0);
+        expect(cell?.cell('E1').declaredStyle()?.index).toBe(0);
         expect(cell?.cell('E1').value).toBe(42);
         const axes = variant(
             xml
                 .replace('style="1"', 'style="0"')
                 .replace('s="1" customFormat="1"', 's="0" customFormat="1"'),
         );
-        expect(axes?.row(4).style()?.index).toBe(0);
-        expect(axes?.col('B').style()?.index).toBe(0);
-        expect(axes?.cell('B4').style()?.index).toBe(2);
-        expect(axes?.cell('D1').style()?.index).toBe(1);
+        expect(axes?.row(4).declaredStyle()?.index).toBe(0);
+        expect(axes?.col('B').declaredStyle()?.index).toBe(0);
+        expect(axes?.cell('B4').declaredStyle()?.index).toBe(2);
+        expect(axes?.cell('D1').declaredStyle()?.index).toBe(1);
     });
 
     it('从 Excel 样张读取行列共享的 XF 和单元格直接引用的组件', () => {
         const sheet = (name: string) => openWorkbook(loadFixture(name)).worksheetAt(0);
         const ws = openWorkbook(loadFixture('cols-rows-excel.xlsx')).worksheet('ColsAndRows');
-        const rowStyle = ws?.row(4).style();
+        const rowStyle = ws?.row(4).declaredStyle();
         expect(rowStyle?.index).toBe(1);
-        expect(ws?.col('H').style()).toBe(rowStyle);
-        expect(sheet('styles-fonts-excel.xlsx')?.cell('A1').style()?.font?.b).toBe(true);
+        expect(ws?.col('H').declaredStyle()).toBe(rowStyle);
+        expect(sheet('styles-fonts-excel.xlsx')?.cell('A1').declaredStyle()?.font?.b).toBe(true);
         expect(
-            sheet('styles-fills-excel.xlsx')?.cell('A3').style()?.fill?.patternFill?.patternType,
+            sheet('styles-fills-excel.xlsx')?.cell('A3').declaredStyle()?.fill?.patternFill
+                ?.patternType,
         ).toBe('lightTrellis');
-        expect(sheet('styles-borders-excel.xlsx')?.cell('B2').style()?.border?.bottom?.style).toBe(
-            'double',
-        );
+        expect(
+            sheet('styles-borders-excel.xlsx')?.cell('B2').declaredStyle()?.border?.bottom?.style,
+        ).toBe('double');
         const xfs = sheet('styles-xfs-excel.xlsx');
-        expect(xfs?.cell('A4').style()?.alignment?.textRotation).toBe(45);
-        expect(xfs?.cell('A7').style()?.protection?.locked).toBe(false);
+        expect(xfs?.cell('A4').declaredStyle()?.alignment?.textRotation).toBe(45);
+        expect(xfs?.cell('A7').declaredStyle()?.protection?.locked).toBe(false);
         const formats = sheet('styles-numfmts-excel.xlsx');
-        const builtIn = formats?.cell('A1').style();
+        const builtIn = formats?.cell('A1').declaredStyle();
         expect(builtIn?.partModel.numFmtId).toBe(4);
         expect(builtIn?.numFmt).toBeUndefined();
-        expect(formats?.cell('A4').style()?.numFmt?.formatCode).toBe('0.00"元"');
+        expect(formats?.cell('A4').declaredStyle()?.numFmt?.formatCode).toBe('0.00"元"');
     });
 
     it('reads styles-numfmts-excel.xlsx (<numFmts> custom formats vs omitted built-in format)', () => {

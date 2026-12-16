@@ -14,7 +14,7 @@ import type {
  * 对应工作簿中一条显式引用的 cellXfs 记录，仅解引用直接声明的组件。
  * @public
  */
-export interface FStyle {
+export interface FDeclaredStyle {
     /** cellXfs 中的零基索引。 */
     readonly index: number;
     readonly partModel: Xf;
@@ -28,8 +28,8 @@ export interface FStyle {
 }
 
 /** 每个工作簿共享一个按需查询入口。 */
-export function createStyleLookup(load: () => StylesPart | undefined) {
-    const cache = new Map<number, FStyle>();
+export function createDeclaredStyleLookup(load: () => StylesPart | undefined) {
+    const cache = new Map<number, FDeclaredStyle>();
     let formats: Map<number, NumFmt | null> | undefined;
     function findFormat(styles: StylesPart, id: number | undefined): NumFmt | undefined {
         if (id === undefined) return undefined;
@@ -49,7 +49,7 @@ export function createStyleLookup(load: () => StylesPart | undefined) {
         return fmt;
     }
 
-    return (index: number | undefined, path: string): FStyle | undefined => {
+    return (index: number | undefined, path: string): FDeclaredStyle | undefined => {
         if (index === undefined) return undefined;
         const cached = cache.get(index);
         if (cached) return cached;
@@ -62,7 +62,7 @@ export function createStyleLookup(load: () => StylesPart | undefined) {
                 { path },
             );
         }
-        const style: FStyle = {
+        const style: FDeclaredStyle = {
             index,
             partModel: xf,
             alignment: xf.alignment,

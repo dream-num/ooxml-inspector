@@ -17,7 +17,7 @@ import type {
     Hyperlink,
     WorksheetPart,
 } from '../../parts/worksheet/index.js';
-import type { FStyle } from '../style.js';
+import type { FDeclaredStyle } from '../style.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import type { FCell } from './cell.js';
 import type { FWorksheet } from './index.js';
@@ -107,7 +107,7 @@ export interface WorksheetFacadeHost {
     readonly path: string;
     readonly rawWorksheet: WorksheetPart;
     createCell(row: number, col: number, ref?: string): FCell;
-    resolveStyle(index: number | undefined): FStyle | undefined;
+    resolveDeclaredStyle(index: number | undefined): FDeclaredStyle | undefined;
     resolveCellValue(cell: Cell): ResolvedCellValue;
     resolveCellRichText(cell: Cell): RichText | undefined;
     findMergedRange(row: number, col: number): FRange | undefined;

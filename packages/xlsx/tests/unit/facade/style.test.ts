@@ -2,6 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { assert, describe, expect, it } from 'vitest';
 
 import { OFFICE_REL_NS, SPREADSHEET_NS } from '../../../src/common/namespace.js';
+import type { FDeclaredStyle } from '../../../src/index.js';
 import { openWorkbook } from '../../../src/index.js';
 
 function required<T>(value: T | undefined): T {
@@ -56,16 +57,16 @@ describe('直接声明的样式', () => {
         const wb = workbook(xml);
         const ws = required(wb.worksheetAt(0));
         const other = required(wb.worksheetAt(1));
-        const style = ws.cell('A1').style();
+        const style: FDeclaredStyle | undefined = ws.cell('A1').declaredStyle();
         expect(style?.index).toBe(0);
         expect(style?.partModel).toBe(wb.parts.styles()?.cellXfs[0]);
-        expect(ws.row(1).style()).toBe(style);
-        expect(ws.col('B').style()).toBe(style);
-        expect(other.col(1).style()).toBe(style);
-        expect(workbook(xml).worksheetAt(0)?.row(1).style()).not.toBe(style);
-        expect(ws.cell('B1').style()).toBeUndefined();
-        expect(ws.row(2).style()).toBeUndefined();
-        expect(ws.col('C').style()).toBeUndefined();
+        expect(ws.row(1).declaredStyle()).toBe(style);
+        expect(ws.col('B').declaredStyle()).toBe(style);
+        expect(other.col(1).declaredStyle()).toBe(style);
+        expect(workbook(xml).worksheetAt(0)?.row(1).declaredStyle()).not.toBe(style);
+        expect(ws.cell('B1').declaredStyle()).toBeUndefined();
+        expect(ws.row(2).declaredStyle()).toBeUndefined();
+        expect(ws.col('C').declaredStyle()).toBeUndefined();
     });
 
     it('按显式 ID 读取组件，保留零值、apply 标记和内嵌对象', () => {
@@ -77,7 +78,7 @@ describe('直接声明的样式', () => {
             </xf></cellXfs>`);
         const ws = required(wb.worksheetAt(0));
         const styles = required(wb.parts.styles());
-        const style = required(ws.cell('A2').style());
+        const style = required(ws.cell('A2').declaredStyle());
         expect(style.index).toBe(1);
         expect(style.partModel.applyFont).toBe(false);
         expect(style.font).toBe(styles.fonts[0]);
@@ -85,7 +86,7 @@ describe('直接声明的样式', () => {
         expect(style.border).toBe(styles.borders[0]);
         expect(style.alignment?.horizontal).toBe('center');
         expect(style.protection?.locked).toBe(false);
-        const empty = required(ws.row(1).style());
+        const empty = required(ws.row(1).declaredStyle());
         expect(empty.font).toBeUndefined();
         expect(empty.fill).toBeUndefined();
         expect(empty.border).toBeUndefined();
@@ -96,7 +97,7 @@ describe('直接声明的样式', () => {
             '<fonts><font><b/></font></fonts><cellXfs><xf fontId="0" fillId="4" borderId="1"/></cellXfs>',
         );
         const ws = required(wb.worksheetAt(0));
-        const style = required(ws.col(1).style());
+        const style = required(ws.col(1).declaredStyle());
         expect(() => style.fill).toThrowError(
             expect.objectContaining({ code: 'INVALID_STYLES', path: '/xl/styles.xml' }),
         );
@@ -111,8 +112,8 @@ describe('直接声明的样式', () => {
             <numFmt numFmtId="203" formatCode="0.00"/>
         </numFmts><cellXfs><xf numFmtId="176"/><xf numFmtId="203"/></cellXfs>`);
         const ws = required(wb.worksheetAt(0));
-        expect(ws.row(1).style()?.numFmt).toBe(wb.parts.styles()?.numFmts[1]);
-        const ambiguous = required(ws.cell('A2').style());
+        expect(ws.row(1).declaredStyle()?.numFmt).toBe(wb.parts.styles()?.numFmts[1]);
+        const ambiguous = required(ws.cell('A2').declaredStyle());
         expect(ambiguous.partModel.numFmtId).toBe(203);
         expect(() => ambiguous.numFmt).toThrowError(/numFmtId=203/);
         expect(wb.parts.styles()?.numFmts).toHaveLength(3);
@@ -121,17 +122,17 @@ describe('直接声明的样式', () => {
     it('无声明时不加载损坏的样式表，显式引用缺少目标时按需报错', () => {
         const ws = required(workbook('<cellXfs/><cellXfs/>').worksheetAt(0));
         expect(ws.cell('B1').value).toBe(7);
-        expect(ws.cell('B1').style()).toBeUndefined();
-        expect(ws.cell('D5').style()).toBeUndefined();
-        expect(ws.row(5).style()).toBeUndefined();
-        expect(ws.col(5).style()).toBeUndefined();
-        expect(() => ws.row(1).style()).toThrowError(
+        expect(ws.cell('B1').declaredStyle()).toBeUndefined();
+        expect(ws.cell('D5').declaredStyle()).toBeUndefined();
+        expect(ws.row(5).declaredStyle()).toBeUndefined();
+        expect(ws.col(5).declaredStyle()).toBeUndefined();
+        expect(() => ws.row(1).declaredStyle()).toThrowError(
             expect.objectContaining({ code: 'INVALID_STYLES' }),
         );
-        expect(() => workbook().worksheetAt(0)?.col(1).style()).toThrowError(
+        expect(() => workbook().worksheetAt(0)?.col(1).declaredStyle()).toThrowError(
             expect.objectContaining({ code: 'INVALID_STYLES', path: '/xl/one.xml' }),
         );
         const short = required(workbook('<cellXfs><xf/></cellXfs>').worksheetAt(0));
-        expect(() => short.cell('A2').style()).toThrowError('cellXfs[1]');
+        expect(() => short.cell('A2').declaredStyle()).toThrowError('cellXfs[1]');
     });
 });

@@ -30,7 +30,7 @@ if (ws) {
 
     // 2. Part Model：经 ws.parts 与 .partModel 下钻原始 OOXML 属性
     const frozenPane = ws.parts.worksheet.sheetViews[0]?.pane;
-    const xf = cell.style()?.partModel;
+    const xf = cell.declaredStyle()?.partModel;
     console.log(frozenPane?.state, xf?.numFmtId);
 
     // 3. XML Tree 与 OPC：检查未建模区块、<mc:AlternateContent> 或任意 Part
@@ -45,7 +45,7 @@ if (ws) {
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FStyle`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
 | **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<mc:AlternateContent>`、子元素级扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
@@ -71,8 +71,8 @@ if (ws) {
 - **`FRow` / `FCol`**
   - 合法坐标总能取得句柄。用 `exists` 判断是否有行或列声明，用 `partModel` 读取原始记录。
   - `ws.row(2).height`、`ws.col('B').width` 和两者的 `hidden` 均保留省略状态（`undefined`）。
-- **`FStyle`**
-  - `cell.style()`、`ws.row(2).style()`、`ws.col('B').style()` 仅查各自显式引用的 XF。索引省略时返回 `undefined`，显式 0 读取首项。
+- **`FDeclaredStyle`**
+  - `cell.declaredStyle()`、`ws.row(2).declaredStyle()`、`ws.col('B').declaredStyle()` 仅查各自显式引用的 XF。索引省略时返回 `undefined`，显式 0 读取首项。
   - `index` 和 `partModel` 分别提供索引和原始 XF。`font`、`fill`、`border`、`alignment`、`protection`、`numFmt` 只返回直接声明的组件，不计算继承或内建格式串。
   - XF 缺失、组件索引越界或数字格式 ID 重复时，访问对应记录或组件会抛出 `INVALID_STYLES`。
 - **`FRange`**

@@ -21,7 +21,7 @@ import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.j
 import type { SheetState } from '../../parts/workbook/index.js';
 import type { Cell, WorksheetPart } from '../../parts/worksheet/index.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
-import type { FStyle } from '../style.js';
+import type { FDeclaredStyle } from '../style.js';
 import { resolveCellValue } from './cell-value.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import { FCell } from './cell.js';
@@ -86,7 +86,10 @@ export class FWorksheet {
         sheetId: number,
         state: SheetState,
         part: WorksheetPart,
-        lookupStyle: (index: number | undefined, path: string) => FStyle | undefined,
+        lookupDeclaredStyle: (
+            index: number | undefined,
+            path: string,
+        ) => FDeclaredStyle | undefined,
         getSharedStrings: () => readonly string[],
         getSharedStringsPart: () => SharedStringsPart | undefined,
         getPerson: (id: string) => Person | undefined,
@@ -127,7 +130,7 @@ export class FWorksheet {
             path: this.path,
             rawWorksheet: this.rawWorksheet,
             createCell: (row, col, ref) => this.buildCellHandle(row, col, ref),
-            resolveStyle: (index) => lookupStyle(index, this.path),
+            resolveDeclaredStyle: (index) => lookupDeclaredStyle(index, this.path),
             resolveCellValue: (cell) => this.resolveCell(cell),
             resolveCellRichText: (cell) => this.resolveRichText(cell),
             findMergedRange: (row, col) => this.findMergedRangeAt(row, col),

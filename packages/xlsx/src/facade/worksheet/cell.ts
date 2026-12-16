@@ -1,7 +1,7 @@
 import type { RichText } from '../../parts/shared/rich-text.js';
 import type { TablePart } from '../../parts/table/index.js';
 import type { Cell, ConditionalFormatting, DataValidation } from '../../parts/worksheet/index.js';
-import type { FStyle } from '../style.js';
+import type { FDeclaredStyle } from '../style.js';
 import type { CellValue, CellValueType, ResolvedCellValue } from './cell-value.js';
 import type { FComment, FHyperlink, FThreadedComment, WorksheetFacadeHost } from './entities.js';
 import type { FWorksheet } from './index.js';
@@ -51,8 +51,8 @@ export class FCell {
     }
 
     /** 查询自身显式引用的样式，省略索引时返回 undefined。 */
-    style(): FStyle | undefined {
-        return this.host.resolveStyle(this.partModel?.s);
+    declaredStyle(): FDeclaredStyle | undefined {
+        return this.host.resolveDeclaredStyle(this.partModel?.s);
     }
 
     /** 跨 Part 解析后的语义值（空单元格或无缓存值时返回 `null`）。 */

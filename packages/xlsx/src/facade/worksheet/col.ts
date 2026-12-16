@@ -1,5 +1,5 @@
 import type { Col } from '../../parts/worksheet/index.js';
-import type { FStyle } from '../style.js';
+import type { FDeclaredStyle } from '../style.js';
 import type { WorksheetFacadeHost } from './entities.js';
 import type { FWorksheet } from './index.js';
 
@@ -29,7 +29,7 @@ export class FCol {
     }
 
     /** 查询自身显式引用的样式，省略索引时返回 undefined。 */
-    style(): FStyle | undefined {
-        return this.host.resolveStyle(this.partModel?.style);
+    declaredStyle(): FDeclaredStyle | undefined {
+        return this.host.resolveDeclaredStyle(this.partModel?.style);
     }
 }

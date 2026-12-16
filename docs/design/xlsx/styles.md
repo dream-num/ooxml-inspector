@@ -93,22 +93,22 @@ export interface StylesPart extends XmlPartModel {
 
 ## 5. 直接声明的样式查询
 
-[行列句柄与样式查询](./facade.md#4-行列句柄与样式查询)中的三个 `style()` 入口都返回 `FStyle | undefined`。检查导出结果时，调用方需要区分某个位置省略了样式和显式引用第 0 条记录。这三个入口各自只读取自身声明。相关样张和重存差异见[行、列与单元格的样式索引](../../research/xlsx/styles/direct.md)。
+[行列句柄与样式查询](./facade.md#4-行列句柄与样式查询)中的三个 `declaredStyle()` 入口都返回 `FDeclaredStyle | undefined`。检查导出结果时，调用方需要区分某个位置省略了样式和显式引用第 0 条记录。这三个入口各自只读取自身声明。相关样张和重存差异见[行、列与单元格的样式索引](../../research/xlsx/styles/direct.md)。
 
 | 入口 | 索引来源 |
 | --- | --- |
-| `ws.cell('B2').style()` | `Cell.s` |
-| `ws.row(2).style()` | `Row.s`，可另从 `row.partModel?.customFormat` 检查原始标记 |
-| `ws.col('B').style()` | `Col.style` |
+| `ws.cell('B2').declaredStyle()` | `Cell.s` |
+| `ws.row(2).declaredStyle()` | `Row.s`，可另从 `row.partModel?.customFormat` 检查原始标记 |
+| `ws.col('B').declaredStyle()` | `Col.style` |
 
 若底层对象或索引缺失，直接返回 `undefined`，无需加载样式表。显式索引 0 与其他索引一样，按需通过 `wb.parts.styles()` 查找 `cellXfs[index]`。例如 B 列声明了样式 3，B2 省略了 `s`，则列查询可返回索引 3，单元格查询仍返回 `undefined`。
 
-### 5.1 FStyle 代表一条 cellXfs 记录
+### 5.1 FDeclaredStyle 代表一条 cellXfs 记录
 
 同一工作簿内，多个位置可以引用同一条 XF。门面只保存解析该记录所需的信息，不持有行、列或单元格句柄，也不提供 `source`。同一工作簿内按索引复用成功解析的对象。
 
 ```ts
-export interface FStyle {
+export interface FDeclaredStyle {
     readonly index: number;
     readonly partModel: Xf;
     readonly font: Font | undefined;
@@ -127,7 +127,7 @@ export interface FStyle {
 - `numFmt` 按 `numFmtId` 匹配 `numFmts` 中的显式定义。ID 并非数组下标。省略 ID 或没有匹配记录时返回 `undefined`，仍可从 `partModel.numFmtId` 检查原始 ID。
 
 ```ts
-const style = ws.cell('B2').style();
+const style = ws.cell('B2').declaredStyle();
 const fontName = style?.font?.name;
 const fillColor = style?.fill?.patternFill?.fgColor;
 const bottomBorder = style?.border?.bottom?.style;
@@ -142,7 +142,7 @@ const formatCode = style?.numFmt?.formatCode;
 
 | 条件 | 触发点 | 错误路径 |
 | --- | --- | --- |
-| 显式引用缺少样式表或 XF 越界 | 调用 `style()` | 引用所在的工作表 |
+| 显式引用缺少样式表或 XF 越界 | 调用 `declaredStyle()` | 引用所在的工作表 |
 | 字体、填充或边框索引越界 | 读取相应属性 | 样式表 |
 | 同一 `numFmtId` 有多条定义 | 读取引用该 ID 的 `numFmt` | 样式表 |
 
