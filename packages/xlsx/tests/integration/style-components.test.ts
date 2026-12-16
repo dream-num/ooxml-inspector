@@ -6,7 +6,7 @@ import { openWorkbook } from '../../src/index.js';
 const fixtures = new URL('../fixtures/style-components/', import.meta.url);
 const readings = readFileSync(new URL('readings.tsv', fixtures), 'utf8')
     .trim()
-    .split('\n')
+    .split(/\r?\n/)
     .slice(1);
 const cases = new Map<string, string[][]>();
 for (const line of readings) {
