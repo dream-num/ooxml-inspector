@@ -1,6 +1,6 @@
 # 真 Excel 黄金样张清单
 
-除明确标注的人工输入外，本目录收录由真实 **Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）** 生成并保存的最小公开 `.xlsx` 样张，用于回归验证 `@ooxml-inspector/xlsx` 对真实 Excel 产物的解析结果。
+除明确标注的人工输入与第三方样张外，本目录收录由真实 **Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）** 生成并保存的最小公开 `.xlsx` 样张，用于回归验证 `@ooxml-inspector/xlsx` 对真实 Excel 产物的解析结果。
 
 入库脱敏说明：将 `docProps/core.xml` 中的 `lastModifiedBy` 替换为 `fixture`（直接样式与行列交叉样张同时替换 `creator`），并移除 `xl/workbook.xml` 中的本机路径节点 `<x15ac:absPath>`；原生样张的工作表、共享字符串、样式与关系 Part 均与 Excel 原始保存字节完全一致。
 
@@ -13,6 +13,7 @@
 | `dimension-excel.xlsx` | 含空表（`A1`）、单格非 `A1`（`C4`）、稀疏多格（`B2:E7`）及合并与纯样式空单元格共同决定范围（`B2:F5`） | [worksheet/dimension.md](../../../../docs/research/xlsx/worksheet/dimension.md) |
 | `merge-cells-excel.xlsx` | 含无合并工作表（省略 `<mergeCells>`）与横向（`A1:C1`）、纵向（`A3:A5`）、二维块（`C3:E5`）合并区域 | [worksheet/merge-cells.md](../../../../docs/research/xlsx/worksheet/merge-cells.md) |
 | `cols-rows-excel.xlsx` | 含默认空白工作表与自定义列宽、合并相邻列（`B:C`）、隐藏列、AutoFit、列/行分组、整列/整行样式、自定义行高、隐藏行及不含单元格的空 `<row>` | [worksheet/sheet-format-pr.md](../../../../docs/research/xlsx/worksheet/sheet-format-pr.md)、[worksheet/cols.md](../../../../docs/research/xlsx/worksheet/cols.md)、[worksheet/rows.md](../../../../docs/research/xlsx/worksheet/rows.md) |
+| [style-selection/](./style-selection/) | Mac Excel 原生 native，第三方 openpyxl、xlsxwriter，人工 values、sparse、merged、unmerged、adjacent、overlap、reverse、nested、equal、omit、zero、nostyles、noxfs。另含 merged、overlap、nostyles、noxfs 四份 Excel 重存件（文件名以 -resaved 结尾）和 318 条对象模型读数 | [坐标边界实验](../../../../docs/research/xlsx/styles/coordinate-boundaries.md) |
 | `styles-col-first-excel.xlsx`、`styles-row-first-excel.xlsx` | 原生工作簿，交换行列格式设置顺序，核对有值和无值交点的独立 XF | [交叉实测](../../../../docs/research/xlsx/styles/coordinate-excel.md) |
 | `styles-coordinate-input.xlsx` | 人工输入。基于先列后行原件，仅修改工作表 XML，对照单元格是否存在、显式零、行标记与列默认 | [对照矩阵](../../../../docs/research/xlsx/styles/coordinate-excel.md) |
 | `styles-coordinate-resaved-excel.xlsx` | 上述人工输入经 Mac Excel 重存。覆盖补写空单元格、去除行列声明和 XF 重新编号 | [重存与重开](../../../../docs/research/xlsx/styles/coordinate-excel.md) |
