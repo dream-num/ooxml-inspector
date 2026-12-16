@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import { drawingTextBodyToPlainText, openWorkbook } from '../../src/index.js';
@@ -263,6 +264,65 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
 
         const nonEmptyRefs = [...(sheet?.iterCells() ?? [])].map((c) => c.ref);
         expect(nonEmptyRefs).toEqual(['A1', 'E1', 'A2', 'A3']);
+    });
+
+    it('区分同一工作表中共享的 XF、单独声明的 XF 与省略的索引', () => {
+        const wb = openWorkbook(loadFixture('styles-direct-excel.xlsx'));
+        const ws = wb.worksheet('Direct');
+        const shared = ws?.cell('D1').style();
+        expect(shared?.index).toBe(1);
+        expect(shared?.font?.b).toBe(true);
+        expect(shared?.partModel).toBe(wb.parts.styles()?.cellXfs[1]);
+        expect(ws?.row(4).partModel?.customFormat).toBe(true);
+        expect(ws?.row(4).style()).toBe(shared);
+        expect(ws?.col('B').style()).toBe(shared);
+        expect(ws?.col('C').style()).toBe(shared);
+
+        const distinct = ws?.cell('B4').style();
+        expect(distinct?.index).toBe(2);
+        expect(distinct?.font).toMatchObject({ b: true, i: true });
+        expect(ws?.cell('E1').value).toBe(42);
+        expect(ws?.cell('E1').style()).toBeUndefined();
+        expect(ws?.cell('B2').exists).toBe(false);
+        expect(ws?.cell('B2').style()).toBeUndefined();
+        expect(ws?.cell('E4').style()).toBeUndefined();
+        expect(ws?.cell('C4').style()).toBeUndefined();
+        expect(ws?.cell('F1').style()?.numFmt).toMatchObject({
+            numFmtId: 176,
+            formatCode: '0.0000',
+        });
+        expect(Array.from(ws?.iterCells() ?? [], (cell) => cell.ref)).toEqual([
+            'D1',
+            'E1',
+            'F1',
+            'B4',
+        ]);
+    });
+
+    it('在 Excel 样张的人工副本中保留显式零索引', () => {
+        const parts = unzipSync(loadFixture('styles-direct-excel.xlsx'));
+        const path = 'xl/worksheets/sheet1.xml';
+        const original = parts[path];
+        if (!original) throw new Error('Missing sheet1.xml');
+        const xml = strFromU8(original);
+        function variant(sheetXml: string) {
+            return openWorkbook(zipSync({ ...parts, [path]: strToU8(sheetXml) })).worksheet(
+                'Direct',
+            );
+        }
+
+        const cell = variant(xml.replace('<c r="E1">', '<c r="E1" s="0">'));
+        expect(cell?.cell('E1').style()?.index).toBe(0);
+        expect(cell?.cell('E1').value).toBe(42);
+        const axes = variant(
+            xml
+                .replace('style="1"', 'style="0"')
+                .replace('s="1" customFormat="1"', 's="0" customFormat="1"'),
+        );
+        expect(axes?.row(4).style()?.index).toBe(0);
+        expect(axes?.col('B').style()?.index).toBe(0);
+        expect(axes?.cell('B4').style()?.index).toBe(2);
+        expect(axes?.cell('D1').style()?.index).toBe(1);
     });
 
     it('从 Excel 样张读取行列共享的 XF 和单元格直接引用的组件', () => {

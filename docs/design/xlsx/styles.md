@@ -93,7 +93,7 @@ export interface StylesPart extends XmlPartModel {
 
 ## 5. 直接声明的样式查询
 
-[行列句柄与样式查询](./facade.md#4-行列句柄与样式查询)中的三个 `style()` 入口都返回 `FStyle | undefined`。检查导出结果时，调用方需要区分某个位置省略了样式和显式引用第 0 条记录。这三个入口各自只读取自身声明。
+[行列句柄与样式查询](./facade.md#4-行列句柄与样式查询)中的三个 `style()` 入口都返回 `FStyle | undefined`。检查导出结果时，调用方需要区分某个位置省略了样式和显式引用第 0 条记录。这三个入口各自只读取自身声明。相关样张和重存差异见[行、列与单元格的样式索引](../../research/xlsx/styles/direct.md)。
 
 | 入口 | 索引来源 |
 | --- | --- |
