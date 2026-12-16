@@ -8,7 +8,7 @@
 - DrawingML 共享层设计：[../drawingml.md](../drawingml.md)
 - Facade 专项设计：[facade.md](./facade.md)
 - 样式专项设计：[styles.md](./styles.md)
-- 已定设计（尚未实现）包括[行列句柄](./facade.md#4-行列句柄与样式查询)和[直接声明的样式查询](./styles.md#5-直接声明的样式查询)。
+- [行列句柄](./facade.md#4-行列句柄与样式查询)与[直接声明的样式查询](./styles.md#5-直接声明的样式查询)（样式查询尚未实现）。
 - 规范术语：[CONTEXT.md](../../../CONTEXT.md)
 - 规范考证与真 Excel 实测档案：`docs/research/xlsx/`（客观事实与代码设计解耦）
 
@@ -44,7 +44,7 @@ flowchart TB
 
 ### Facade：高层语义门面（`src/facade/*`）
 
-所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FHyperlink`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)。
+所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FHyperlink`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)。
 
 ## 2. 目录布局
 
@@ -78,7 +78,7 @@ packages/xlsx/
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面（详设见 facade.md）
 │       ├── shared/                   # lazy-rel-part.ts、name-match.ts
 │       ├── workbook/                 # index.ts (FWorkbook)、rel-loader.ts
-│       ├── worksheet/                # index.ts (FWorksheet)、cell.ts、cell-value.ts、range.ts、entities.ts、indexes.ts
+│       ├── worksheet/                # index.ts (FWorksheet)、cell.ts、cell-value.ts、row.ts、col.ts、range.ts、entities.ts、indexes.ts
 │       └── chartsheet.ts             # FChartsheet 与 ChartsheetParts
 └── tests/
     ├── unit/                         # 自构造最小 XML / 合成 ZIP 单测

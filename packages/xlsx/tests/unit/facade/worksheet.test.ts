@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { OFFICE_REL_NS, SPREADSHEET_NS } from '../../../src/common/namespace.js';
 import { XlsxError } from '../../../src/errors.js';
-import { FCell, FRange, openWorkbook } from '../../../src/index.js';
+import { FCell, FCol, FRange, FRow, openWorkbook } from '../../../src/index.js';
 import { PERSON_REL_TYPE } from '../../../src/parts/persons/index.js';
 import { THREADED_COMMENT_REL_TYPE } from '../../../src/parts/threaded-comments/index.js';
 
@@ -209,12 +209,35 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(ws.table('SALES')?.displayName).toBe('SalesTable');
         expect(ws.table('missing')).toBeUndefined();
 
-        // row() & col() (1-based number & column letters)
-        expect(ws.row(1)?.row).toBe(1);
-        expect(ws.row(99)).toBeUndefined();
-        expect(ws.col(1)?.width).toBe(20);
-        expect(ws.col('b')).toBe(ws.col(2));
-        expect(ws.col('AA')).toBeUndefined();
+        const row = ws.row(1);
+        expect(row).toBeInstanceOf(FRow);
+        expect(row.worksheet).toBe(ws);
+        expect(row.partModel).toBe(ws.parts.worksheet.rows.get(1));
+        expect(row).toMatchObject({ row: 1, exists: true });
+        expect(ws.row(99)).toMatchObject({
+            row: 99,
+            exists: false,
+            partModel: undefined,
+            height: undefined,
+            hidden: undefined,
+        });
+        expect(ws.parts.worksheet.rows.has(99)).toBe(false);
+
+        const col = ws.col('b');
+        expect(col).toBeInstanceOf(FCol);
+        expect(col.worksheet).toBe(ws);
+        expect(col).toMatchObject({ col: 2, exists: true, width: 20, hidden: undefined });
+        expect(col.partModel).toBe(ws.col(1).partModel);
+        expect(ws.col(1).col).toBe(1);
+        expect(ws.col('AA')).toMatchObject({
+            col: 27,
+            exists: false,
+            partModel: undefined,
+            width: undefined,
+            hidden: undefined,
+        });
+        expect(ws.parts.worksheet.cols).toHaveLength(1);
+        expect(ws.usedRange()?.ref).toBe('A1:B2');
 
         // FRange dense matrix, iterRows, iterCols, contains, and huge sparse iterCells
         const r = ws.range('a1:c2');

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { openWorkbook, xlsx } from '../src/index.js';
-import { FWorkbook, openWorkbook as openFromSubpath } from '../src/xlsx.js';
+import { FCol, FWorkbook, openWorkbook as openFromSubpath } from '../src/xlsx.js';
 
 const fixturePath = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -24,6 +24,8 @@ describe('ooxml-inspector aggregate entry', () => {
         expect(wb3).toBeInstanceOf(FWorkbook);
         expect(wb1.worksheetAt(0)?.cell('A1').value).toBe(42.5);
         expect(wb2.worksheetAt(0)?.cell('D1').value).toBe('Hello');
+        expect(wb1.worksheetAt(0)?.row(1)).toBeInstanceOf(xlsx.FRow);
+        expect(wb2.worksheetAt(0)?.col('A')).toBeInstanceOf(FCol);
         const f1 = wb3.worksheetAt(0)?.cell('F1');
         expect(f1?.value).toBe('#DIV/0!');
         expect(f1?.valueType).toBe('error');

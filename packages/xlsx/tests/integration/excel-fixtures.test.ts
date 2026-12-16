@@ -193,57 +193,72 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
 
         expect(sheet?.parts.worksheet.cols).toHaveLength(6);
-        expect(sheet?.col(1)).toMatchObject({
+        expect(sheet?.col(1).partModel).toMatchObject({
             min: 1,
             max: 1,
             width: 25.83203125,
             customWidth: true,
         });
-        expect(sheet?.col('A')).toBe(sheet?.col(1));
+        expect(sheet?.col('A').partModel).toBe(sheet?.col(1).partModel);
         // B:C 合并为单条 <col min="2" max="3">
-        expect(sheet?.col(2)).toBe(sheet?.col(3));
-        expect(sheet?.col('b')).toBe(sheet?.col('C'));
-        expect(sheet?.col(2)).toMatchObject({
+        expect(sheet?.col('b')).toMatchObject({ col: 2, exists: true, width: 18.83203125 });
+        expect(sheet?.col('C')).toMatchObject({ col: 3, exists: true, width: 18.83203125 });
+        expect(sheet?.col('b').partModel).toBe(sheet?.col('C').partModel);
+        expect(sheet?.col(2).partModel).toMatchObject({
             min: 2,
             max: 3,
             width: 18.83203125,
             customWidth: true,
         });
-        expect(sheet?.col(4)).toMatchObject({ min: 4, max: 4, width: 0, hidden: true });
-        expect(sheet?.col(5)).toMatchObject({ min: 5, max: 5, bestFit: true, customWidth: true });
-        expect(sheet?.col(6)).toMatchObject({
+        expect(sheet?.col(4)).toMatchObject({ width: 0, hidden: true });
+        expect(sheet?.col(4).partModel).toMatchObject({ min: 4, max: 4, width: 0, hidden: true });
+        expect(sheet?.col(5).partModel).toMatchObject({
+            min: 5,
+            max: 5,
+            bestFit: true,
+            customWidth: true,
+        });
+        expect(sheet?.col(6).partModel).toMatchObject({
             min: 6,
             max: 7,
             outlineLevel: 1,
             customWidth: undefined,
         });
-        expect(sheet?.col(8)).toMatchObject({
+        expect(sheet?.col(8).partModel).toMatchObject({
             min: 8,
             max: 8,
             style: 1,
             customWidth: undefined,
         });
-        expect(sheet?.col(99)).toBeUndefined();
+        expect(sheet?.col(99).partModel).toBeUndefined();
 
         expect(Array.from(sheet?.parts.worksheet.rows.keys() ?? [])).toEqual([1, 2, 3, 4, 5, 6, 8]);
-        expect(sheet?.row(1)).toMatchObject({ row: 1, ht: undefined, customHeight: undefined });
-        expect(sheet?.row(2)).toMatchObject({ row: 2, ht: 32, customHeight: true });
-        expect(sheet?.row(3)).toMatchObject({ row: 3, hidden: true });
-        expect(sheet?.row(4)).toMatchObject({
+        expect(sheet?.row(1).height).toBeUndefined();
+        expect(sheet?.row(2).height).toBe(32);
+        expect(sheet?.row(3).hidden).toBe(true);
+        expect(sheet?.row(8)).toMatchObject({ exists: true, height: 40 });
+        expect(sheet?.row(1).partModel).toMatchObject({
+            row: 1,
+            ht: undefined,
+            customHeight: undefined,
+        });
+        expect(sheet?.row(2).partModel).toMatchObject({ row: 2, ht: 32, customHeight: true });
+        expect(sheet?.row(3).partModel).toMatchObject({ row: 3, hidden: true });
+        expect(sheet?.row(4).partModel).toMatchObject({
             row: 4,
             s: 1,
             customFormat: true,
         });
-        expect(sheet?.row(4)?.cells.size).toBe(0);
-        expect(sheet?.row(5)).toMatchObject({ row: 5, outlineLevel: 1 });
-        expect(sheet?.row(5)?.cells.size).toBe(0);
-        expect(sheet?.row(8)).toMatchObject({
+        expect(sheet?.row(4).partModel?.cells.size).toBe(0);
+        expect(sheet?.row(5).partModel).toMatchObject({ row: 5, outlineLevel: 1 });
+        expect(sheet?.row(5).partModel?.cells.size).toBe(0);
+        expect(sheet?.row(8).partModel).toMatchObject({
             row: 8,
             ht: 40,
             customHeight: true,
         });
-        expect(sheet?.row(8)?.cells.size).toBe(0);
-        expect(sheet?.row(7)).toBeUndefined();
+        expect(sheet?.row(8).partModel?.cells.size).toBe(0);
+        expect(sheet?.row(7).partModel).toBeUndefined();
         expect(sheet?.cell(1, 5).value).toBe('AutoFittedLongHeaderText');
 
         const nonEmptyRefs = [...(sheet?.iterCells() ?? [])].map((c) => c.ref);
