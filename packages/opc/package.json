@@ -1,6 +1,6 @@
 {
     "name": "@ooxml-inspector/opc",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Read-only ECMA-376 Part 2 OPC container inspector",
     "type": "module",
     "license": "MIT",
