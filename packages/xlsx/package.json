@@ -35,6 +35,7 @@
         "prepublishOnly": "pnpm build"
     },
     "dependencies": {
+        "@ooxml-inspector/drawingml": "workspace:*",
         "@ooxml-inspector/opc": "workspace:*",
         "@ooxml-inspector/xml": "workspace:*"
     },

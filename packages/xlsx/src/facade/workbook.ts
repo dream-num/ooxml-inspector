@@ -1,3 +1,5 @@
+import { DrawingMlError, parseThemePart } from '@ooxml-inspector/drawingml';
+import type { ThemePart } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
 import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
@@ -76,6 +78,8 @@ export class Workbook {
     private cachedChartsheets: readonly ChartsheetPart[] | undefined;
     private personsLoaded = false;
     private cachedPersons: PersonsPart | undefined;
+    private themeLoaded = false;
+    private cachedTheme: ThemePart | undefined;
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -445,6 +449,41 @@ export class Workbook {
         }
         this.cachedExternalLinks = parts;
         return parts;
+    }
+
+    /** 按需流式解析并缓存工作簿主题（`xl/theme/theme*.xml`；不含 `theme` 关系时返回 `undefined`）。 */
+    themePart(): ThemePart | undefined {
+        if (this.themeLoaded) {
+            return this.cachedTheme;
+        }
+        const rels = this.rawPart
+            .relationships()
+            .filter((rel) => isOfficeRelType(rel.type, 'theme'));
+        const [rel] = rels;
+        if (rel === undefined) {
+            this.themeLoaded = true;
+            return undefined;
+        }
+        if (rels.length > 1) {
+            throw new DrawingMlError(
+                'INVALID_THEME',
+                `Workbook contains multiple (${rels.length}) theme relationships`,
+                { path: this.rawPart.path },
+            );
+        }
+        const part = this.rawPart.resolveRel(rel.id);
+        if (part === undefined) {
+            const targetPath = this.rawPart.resolveRelTarget(rel.id);
+            throw new DrawingMlError(
+                'INVALID_THEME',
+                `Target part for theme relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
+                { path: targetPath ?? this.rawPart.path },
+            );
+        }
+        const parsed = parseThemePart(part);
+        this.cachedTheme = parsed;
+        this.themeLoaded = true;
+        return parsed;
     }
 
     /** 按需流式解析并缓存人员目录（`xl/persons/person.xml`；不含 `person` 关系时返回 `undefined`）。 */

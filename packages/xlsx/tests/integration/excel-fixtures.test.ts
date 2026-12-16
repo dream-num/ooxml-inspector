@@ -1150,4 +1150,43 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         ]);
         expect(tc?.xmlDocument().root.name).toBe('ThreadedComments');
     });
+
+    it('reads xl/theme/theme1.xml via Workbook.themePart() on real Excel fixture', () => {
+        const wb = openWorkbook(loadFixture('workbook-sheets-excel.xlsx'));
+        const theme = wb.themePart();
+
+        expect(theme?.path).toBe('/xl/theme/theme1.xml');
+        expect(theme?.themeElements.clrScheme.name).toBe('Office');
+        expect(theme?.themeElements.clrScheme.dk1).toEqual({
+            type: 'sysClr',
+            val: 'windowText',
+            lastClr: '000000',
+            transforms: [],
+        });
+        expect(theme?.themeElements.clrScheme.lt1).toEqual({
+            type: 'sysClr',
+            val: 'window',
+            lastClr: 'FFFFFF',
+            transforms: [],
+        });
+        expect(theme?.themeElements.clrScheme.accent1).toEqual({
+            type: 'srgbClr',
+            val: '156082',
+            transforms: [],
+        });
+        expect(theme?.themeElements.fontScheme.name).toBe('Office');
+        expect(theme?.themeElements.fontScheme.majorFont.latin).toEqual({
+            typeface: 'Aptos Display',
+            panose: '02110004020202020204',
+            pitchFamily: undefined,
+            charset: undefined,
+        });
+        expect(theme?.themeElements.fontScheme.minorFont.latin.typeface).toBe('Aptos Narrow');
+        expect(
+            theme?.themeElements.fontScheme.minorFont.fonts.find((f) => f.script === 'Hans'),
+        ).toEqual({ script: 'Hans', typeface: '等线' });
+        expect(theme?.themeElements.fmtScheme).toEqual({ name: 'Office' });
+        expect(theme?.xmlDocument().root.name).toBe('theme');
+        expect(wb.themePart()).toBe(theme);
+    });
 });

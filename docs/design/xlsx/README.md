@@ -1602,6 +1602,8 @@ export class Workbook {
     externalLinkParts(): readonly ExternalLinkPart[];
     /** 按需流式解析并缓存人员目录（`xl/persons/person.xml`；不含 `person` 关系时为 `undefined`）。 */
     personsPart(): PersonsPart | undefined;
+    /** 按需流式解析并缓存工作簿主题（`xl/theme/theme*.xml`；不含 `theme` 关系时为 `undefined`）。 */
+    themePart(): ThemePart | undefined;
     /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时为 `undefined`）。 */
     calcChainPart(): CalcChainPart | undefined;
 }
@@ -1626,6 +1628,7 @@ export class Workbook {
 | `chartsheets/sheet*.xml` | 首次调用 `wb.chartsheetParts()` 时按 `<sheets>` 顺序流式解析 | `Workbook` 内缓存；无图表工作表时返回 `[]` |
 | `persons/person.xml` | 首次调用 `wb.personsPart()` 时流式解析 | `Workbook` 内缓存；无 `person` 关系时返回 `undefined` |
 | `threadedComments/threadedComment*.xml` | 首次调用 `sheet.threadedCommentsPart()` 时流式解析 | `Sheet` 内缓存；无 `threadedComment` 关系时返回 `undefined` |
+| `theme/theme*.xml` | 首次调用 `wb.themePart()` 时流式解析（由内部共享包 `@ooxml-inspector/drawingml` 提供） | `Workbook` 内缓存；无 `theme` 关系时返回 `undefined` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 

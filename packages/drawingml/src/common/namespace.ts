@@ -1,0 +1,62 @@
+import type { Part } from '@ooxml-inspector/opc';
+import { XmlDocument } from '@ooxml-inspector/xml';
+
+/**
+ * Transitional DrawingML Main（`a:`）命名空间。
+ * @public
+ */
+export const DRAWINGML_MAIN_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+/**
+ * Strict DrawingML Main（`a:`）命名空间。
+ * @public
+ */
+export const DRAWINGML_MAIN_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/main';
+
+/**
+ * Transitional DrawingML Chart（`c:`）命名空间。
+ * @public
+ */
+export const DRAWINGML_CHART_NS = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
+/**
+ * Strict DrawingML Chart（`c:`）命名空间。
+ * @public
+ */
+export const DRAWINGML_CHART_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/chart';
+
+/** Transitional OfficeDocument 关系命名空间。 */
+export const OFFICE_REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+/** Strict OfficeDocument 关系命名空间。 */
+export const OFFICE_REL_STRICT_NS = 'http://purl.oclc.org/ooxml/officeDocument/relationships';
+
+/** 判断是否为 Transitional 或 Strict DrawingML Main 命名空间。 */
+export function isDrawingMlMainNs(ns: string | undefined): ns is string {
+    return ns === DRAWINGML_MAIN_NS || ns === DRAWINGML_MAIN_STRICT_NS;
+}
+
+/** 判断是否为 Transitional 或 Strict DrawingML Chart 命名空间。 */
+export function isDrawingMlChartNs(ns: string | undefined): ns is string {
+    return ns === DRAWINGML_CHART_NS || ns === DRAWINGML_CHART_STRICT_NS;
+}
+
+/**
+ * DrawingML XML Part 忠实模型共享的基础契约。
+ * @public
+ */
+export interface DrawingMlPartModel {
+    readonly path: string;
+    readonly rawPart: Part;
+    /** 首次调用时按需解析并缓存该 Part 完整的 `XmlDocument`；后续调用返回同一实例，解析失败不缓存。 */
+    xmlDocument(): XmlDocument;
+}
+
+/** 基于私有字节快照创建 Part 级按需 `xmlDocument()` 懒解析器。 */
+export function createLazyXmlDocument(bytes: Uint8Array): () => XmlDocument {
+    const snapshot = bytes.slice();
+    let cached: XmlDocument | undefined;
+    return () => {
+        if (cached === undefined) {
+            cached = XmlDocument.parseBytes(snapshot);
+        }
+        return cached;
+    };
+}

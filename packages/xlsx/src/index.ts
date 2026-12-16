@@ -1,3 +1,24 @@
+export { DrawingMlError } from '@ooxml-inspector/drawingml';
+export type {
+    ColorMapping,
+    ColorScheme,
+    ColorSchemeIndex,
+    CustomColor,
+    DrawingColor,
+    DrawingColorTransform,
+    DrawingMlErrorCode,
+    DrawingMlErrorOptions,
+    ExtraColorScheme,
+    FontCollection,
+    SchemeColorVal,
+    SupplementalFont,
+    SystemColorVal,
+    ThemeElements,
+    ThemeFont,
+    ThemeFontScheme,
+    ThemeFormatScheme,
+    ThemePart,
+} from '@ooxml-inspector/drawingml';
 export type { CoreProperties } from '@ooxml-inspector/opc';
 export type { CellRange } from './common/cell-ref.js';
 export type { XmlPartModel } from './common/part-base.js';

@@ -1,0 +1,49 @@
+# `@ooxml-inspector/drawingml` 模块设计
+
+`@ooxml-inspector/drawingml` 是供格式层（`@ooxml-inspector/xlsx` 及后续 `docx` / `pptx`）复用的内部共享包，严格按 ECMA-376 命名空间承接 **DrawingML Main（`a:`，§20.1）** 与 **DrawingML Chart（`c:`，§21.2）** 的流式忠实解析。终端用户通过格式包或 `ooxml-inspector` 访问，不直接依赖本包。
+
+- 整体架构与分层边界：[architecture.md](./architecture.md)
+- 规范术语：[CONTEXT.md](../../CONTEXT.md)
+- 规范调研与实测档案：`docs/research/drawingml/`
+
+## 1. 职责与包边界
+
+| 归属 `@ooxml-inspector/drawingml` | 留在对应格式包（如 `@ooxml-inspector/xlsx`） |
+| --- | --- |
+| 独立 DrawingML Part 解析：`parseThemePart()`（`a:theme`）、`parseChartPart()`（`c:chartSpace`，后续） | 各格式专属宿主与锚点：`xdr:wsDr`（Excel）、`wp:`（Word）、`p:`（PPT） |
+| 宿主无关的 `a:` 子树流式读取器：`readDrawingColor`、`readDrawingColorElement`（后续补 `xfrm`/`spPr`/`blipFill`/`txBody`） | 格式专属映射与 Facade：Excel `StyleColor.theme` 0–11 映射、主题色计算 |
+| 错误类型 `DrawingMlError`（`INVALID_THEME` / `INVALID_DRAWING` / `INVALID_CHART`） | 格式包按需重导出返回值涉及的纯数据类型与 `DrawingMlError` |
+
+依赖方向严格单向：`@ooxml-inspector/drawingml` 仅依赖 `@ooxml-inspector/xml` 与 `@ooxml-inspector/opc`，不含任何 SpreadsheetML / WordprocessingML / PresentationML 业务概念。
+
+## 2. 命名空间与 Strict / Transitional 兼容
+
+- **DrawingML Main（`a:`）**：
+  - Transitional：`http://schemas.openxmlformats.org/drawingml/2006/main`
+  - Strict：`http://purl.oclc.org/ooxml/drawingml/main`
+- **DrawingML Chart（`c:`）**：
+  - Transitional：`http://schemas.openxmlformats.org/drawingml/2006/chart`
+  - Strict：`http://purl.oclc.org/ooxml/drawingml/chart`
+- **百分比词法（`ST_*Percentage`）**：
+  - Transitional 接受 1/1000 百分点整数（如 `50000`）与带 `%` 字面量（如 `"50%"`）；
+  - Strict 仅接受带 `%` 的 `s:ST_*Percentage` 字面量；
+  - 内存中统一按十进制精确左移三位折算为千分之一百分点数值（`100000 === 100%`，如 `"12.3456%"` 无损保留为 `12345.6`）。
+
+## 3. 已落地公开契约（面向格式包）
+
+- 命名空间常量：`DRAWINGML_MAIN_NS`、`DRAWINGML_MAIN_STRICT_NS`、`DRAWINGML_CHART_NS`、`DRAWINGML_CHART_STRICT_NS` 与基础接口 `DrawingMlPartModel`、`DrawingMlError`（`DrawingMlErrorCode` / `DrawingMlErrorOptions`）。
+
+### 3.1 颜色基元（`src/main/color.ts`）
+
+- `DrawingColor`：`srgbClr`、`scrgbClr`、`hslClr`、`sysClr`、`schemeClr`、`prstClr` 6 种 `EG_ColorChoice` 忠实联合类型，各自携带 `transforms: readonly DrawingColorTransform[]`（覆盖全部 28 种 `EG_ColorTransform`）。
+- `readDrawingColor(r, dmlNs, parentName, errorCode, partPath)` / `readDrawingColorElement(r, tag, dmlNs, errorCode, partPath)` / `isDrawingColorTag(tag, dmlNs)`。
+
+### 3.2 主题 Part（`src/main/theme.ts`）
+
+- `parseThemePart(part: Part): ThemePart`
+- `ThemePart`（实现 `DrawingMlPartModel`，提供 `path`、`rawPart` 与懒解析缓存的 `xmlDocument()`）：
+  - `name: string | undefined`
+  - `themeElements: ThemeElements`（`clrScheme: ColorScheme`、`fontScheme: ThemeFontScheme`、`fmtScheme: ThemeFormatScheme`）
+  - `extraClrSchemeLst: readonly ExtraColorScheme[]`
+  - `custClrLst: readonly CustomColor[]`
+- 严格校验 `CT_OfficeStyleSheet`、`CT_BaseStyles`、`CT_ColorScheme`（12 色槽位顺序必填）、`CT_FontScheme`、`CT_FontCollection`（`latin`/`ea`/`cs` 必填与 `font*`）及 `CT_StyleMatrix`（4 类样式列表各至少 3 项）。
