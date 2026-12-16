@@ -7,7 +7,7 @@
 Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、跨 Part 解引用与便捷查询，不重复触碰 ZIP 或重新解析 XML，也不向 Part Model 回写任何派生状态。
 
 1. **`F*` 前缀与三层入口显式对称**
-   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FHyperlink`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`Hyperlink` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
+   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FHyperlink`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`Hyperlink` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
    - **Part 级下钻统一经 `.parts`**：`wb.parts`、`ws.parts`、`cs.parts` 收拢各层级的 1:1 OOXML Part Model 按需懒加载入口。
    - **元素级下钻统一经 `.partModel`**：`cell.partModel`、`link.partModel`、`comment.partModel`、`tc.partModel` 直达底层忠实对象。
    - **XML Tree 与 OPC 容器**：统一经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
@@ -211,6 +211,7 @@ export class FCell {
     readonly richText: RichText | undefined;
 
     declaredStyle(): FDeclaredStyle | undefined;
+    style(): FStyle | undefined;
     mergedRange(): FRange | undefined;
     hyperlink(): FHyperlink | undefined;
     comment(): FComment | undefined;
@@ -255,4 +256,4 @@ export class FCell {
 
 `FCell`、`FRow`、`FCol` 统一通过 `declaredStyle(): FDeclaredStyle | undefined` 查询[直接声明的样式](./styles.md#5-直接声明的样式查询)。
 
-[单元格坐标样式草案](./styles.md#6-单元格坐标样式草案)另为 `FCell` 提议 `style(): FStyle | undefined`，用于查询该坐标选中的基础格式。
+`FCell.style(): FStyle | undefined` 查询[单元格坐标样式](./styles.md#6-单元格坐标样式)。即使没有单元格记录，也可以读取该坐标的基础格式。

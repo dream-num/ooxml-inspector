@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { selectCellStyleIndex } from '../../src/facade/worksheet/cell-style.js';
 import { openWorkbook } from '../../src/index.js';
 
 const fixtures = new URL('../fixtures/style-selection/', import.meta.url);
@@ -44,7 +43,7 @@ describe('Mac Excel 坐标样式对照', () => {
             if (!original) throw new Error(name);
             for (const [ref] of groups.get(name) ?? []) {
                 if (!ref) throw new Error(name);
-                expect(selectCellStyleIndex(original.cell(ref)), ref).toBeUndefined();
+                expect(original.cell(ref).style(), ref).toBeUndefined();
             }
             if (name === 'nostyles') expect(wb.parts.styles()).toBeUndefined();
             else expect(wb.parts.styles()?.cellXfs).toHaveLength(0);
@@ -52,25 +51,27 @@ describe('Mac Excel 坐标样式对照', () => {
         // 原件没有 XF 0 时，只有 Excel 重存副本能按索引核对。
         const target = missing ? load(`${name}-resaved`) : wb;
         const ws = target.worksheet('Axes');
-        const styles = target.parts.styles();
-        if (!ws || !styles) throw new Error(name);
+        if (!ws) throw new Error(name);
         for (const [ref, , , bold, italic, format] of groups.get(name) ?? []) {
             if (!ref) throw new Error(name);
-            const cell = ws.cell(ref);
-            const index = selectCellStyleIndex(cell);
-            const xf = styles.cellXfs[index ?? 0];
-            if (!xf || xf.fontId === undefined || xf.numFmtId === undefined) throw new Error(ref);
-            const font = styles.fonts[xf.fontId];
-            if (!font) throw new Error(ref);
-            const code =
-                formats.get(xf.numFmtId) ??
-                styles.numFmts.find((f) => f.numFmtId === xf.numFmtId)?.formatCode;
+            const style = ws.cell(ref).style();
+            if (!style?.font) throw new Error(ref);
+            const { font } = style;
+            const code = formats.get(style.numFmtId) ?? style.numFmt?.formatCode;
             expect([font.b ?? false, font.i ?? false, code], ref).toEqual([
                 bold === 'true',
                 italic === 'true',
                 format,
             ]);
         }
+    });
+
+    it('交叠列的声明查询取首条，坐标查询取末条并保留索引省略的语义', () => {
+        const ws = load('omit').worksheet('Axes');
+        if (!ws) throw new Error('Axes');
+        expect(ws.col('C').declaredStyle()?.index).toBe(1);
+        expect(ws.cell('C1').style()?.index).toBe(0);
+        expect(ws.cell('B1').style()?.index).toBe(1);
     });
 
     it('重存后交叠列被拆分，合并区域的空白坐标补写独立记录', () => {

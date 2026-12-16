@@ -1,6 +1,6 @@
 # `@ooxml-inspector/xlsx` 样式专项设计（`styles.xml`）
 
-本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实模型、解析复用与错误边界。第 5 节定义[直接声明](#5-直接声明的样式查询)，第 6 节讨论[单元格坐标样式](#6-单元格坐标样式草案)。
+本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实模型、解析复用与错误边界。第 5 节定义[直接声明](#5-直接声明的样式查询)，第 6 节定义[单元格坐标样式](#6-单元格坐标样式)。
 
 - 所属模块总览：[README.md](./README.md)
 - Facade 专项设计：[facade.md](./facade.md)
@@ -148,15 +148,11 @@ const formatCode = style?.numFmt?.formatCode;
 
 首次查询显式数字格式 ID 时，工作簿按 ID 建立索引。重复的 ID 无法唯一确定记录，查询时保留歧义并报告错误。其他 ID 仍可查询，原始定义均可通过 `wb.parts.styles()?.numFmts` 检查。
 
-## 6. 单元格坐标样式（草案）
+## 6. 单元格坐标样式
 
 检查导出文件时，`cell.declaredStyle()` 回答单元格自己写了什么。检查某个坐标上的基础格式时，`cell.style()` 先选择一条 `cellXfs` 记录，再读取它的组件。即使 `cell.exists === false`，坐标仍然可以有样式。行和列只保留 `declaredStyle()`。
 
 ```ts
-export interface FCell {
-    style(): FStyle | undefined;
-}
-
 export interface FStyle {
     readonly index: number;
     readonly partModel: Xf;

@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { selectCellStyleIndex } from '../../src/facade/worksheet/cell-style.js';
 import { openWorkbook } from '../../src/index.js';
 
 const fixtures = new URL('../fixtures/style-components/', import.meta.url);
@@ -41,24 +40,17 @@ describe('Excel 样式组件对照', () => {
     it.each([...cases.keys()])('%s 按坐标选取一个 XF 后与 Excel 读数对照', (name) => {
         const wb = load(name);
         const ws = wb.worksheetAt(0);
-        const styles = wb.parts.styles();
-        if (!ws || !styles) throw new Error(name);
+        if (!ws) throw new Error(name);
         for (const [ref, , , ...expected] of cases.get(name) ?? []) {
             if (!ref) throw new Error(name);
-            const cell = ws.cell(ref);
-            const index = selectCellStyleIndex(cell);
-            const xf = styles.cellXfs[index ?? 0];
-            if (!xf) throw new Error(ref);
-            const font = styles.fonts[xf.fontId ?? 0];
-            const fill = styles.fills[xf.fillId ?? 0]?.patternFill;
-            const border = styles.borders[xf.borderId ?? 0];
-            if (!font || !fill || !border) throw new Error(ref);
-            const edge = border.bottom;
+            const style = ws.cell(ref).style();
+            if (!style?.font) throw new Error(ref);
+            const { font } = style;
+            const fill = style.fill?.patternFill;
+            if (!fill || !style.border) throw new Error(ref);
+            const edge = style.border.bottom;
             const code =
-                formats.get(xf.numFmtId ?? 0) ??
-                styles.numFmts
-                    .find((f) => f.numFmtId === xf.numFmtId)
-                    ?.formatCode.replaceAll('\\', '');
+                formats.get(style.numFmtId) ?? style.numFmt?.formatCode.replaceAll('\\', '');
             const report = name === 'report';
             const actual = [
                 font.b ?? false,
@@ -69,9 +61,9 @@ describe('Excel 样式组件对照', () => {
                 !!edge?.style,
                 edge?.style === (report ? 'double' : 'medium'),
                 edge?.color?.rgb?.slice(-6) ?? '-',
-                xf.alignment?.horizontal === 'center',
-                xf.alignment?.wrapText ?? false,
-                xf.protection?.locked ?? true,
+                style.alignment?.horizontal === 'center',
+                style.alignment?.wrapText ?? false,
+                style.protection?.locked ?? true,
                 ...(report ? [font.sz, font.i ?? false, font.strike ?? false] : ['-', '-', '-']),
             ];
             expect(actual.map(String), ref).toEqual(expected);
@@ -96,6 +88,15 @@ describe('Excel 样式组件对照', () => {
     it('保留未分配、未标样式、显式零和空记录的区别', () => {
         const ws = load('paths').worksheet('Mix');
         if (!ws) throw new Error('Mix');
+        const refs = [...ws.iterCells()].map((cell) => cell.ref);
+        const range = ws.usedRange()?.ref;
+        expect(ws.cell('B4').declaredStyle()).toBeUndefined();
+        expect(ws.cell('B4').style()?.index).toBe(3);
+        expect(ws.cell('B4').style()?.numFmtId).toBe(0);
+        expect(ws.cell('B5').style()?.index).toBe(1);
+        for (const ref of ['C4', 'D4', 'E4']) expect(ws.cell(ref).style()?.index).toBe(0);
+        expect([...ws.iterCells()].map((cell) => cell.ref)).toEqual(refs);
+        expect(ws.usedRange()?.ref).toBe(range);
         expect(ws.cell('B4').exists).toBe(false);
         expect(ws.cell('C4').exists).toBe(true);
         expect(ws.cell('C4').partModel?.s).toBeUndefined();
