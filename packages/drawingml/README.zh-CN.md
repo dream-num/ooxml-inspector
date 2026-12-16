@@ -20,8 +20,7 @@
 - **宿主无关的 `a:` 子树流式读取器**：
   - 颜色基元：`readDrawingColor`、`readDrawingColorElement`、`isDrawingColorTag`。
   - 几何与变换：`parseDrawingCoordinate`、`parsePositiveCoordinate`、`readDrawingPoint2D`、`readDrawingSize2D`、`readDrawingTransform2D`、`readDrawingGroupTransform2D`、`readDrawingRelativeRect`。
-  - 形状与图片属性：`readNonVisualDrawingProps`、`isDrawingFillTag`、`readDrawingFill`、`readDrawingBlipFill`、`readDrawingLineProperties`、`readDrawingShapeProperties`、`readDrawingGroupShapeProperties`。
-  - `DrawingBlipFill.tile` 用 `DrawingTileInfo` 保留偏移、缩放、翻转和对齐。空的 `a:tile` 与省略填充模式可区分，拉伸模式单独见 `stretch`。
+  - 形状与图片属性：`readNonVisualDrawingProps`、`isDrawingFillTag`、`readDrawingFill`、`readDrawingBlipFill`（平铺与拉伸）、`readDrawingLineProperties`、`readDrawingShapeProperties`、`readDrawingGroupShapeProperties`。
   - 文本框：`readDrawingTextBody`、`drawingTextBodyToPlainText`。
 - **边界外职责**：各格式专属锚点与宿主容器（Excel `xdr:`、Word `wp:`、PPT `p:`）以及格式专属主题色索引映射留在对应格式包内。
 
