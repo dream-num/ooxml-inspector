@@ -266,6 +266,77 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(nonEmptyRefs).toEqual(['A1', 'E1', 'A2', 'A3']);
     });
 
+    it.each([
+        ['styles-col-first-excel.xlsx', 1, 2, 9],
+        ['styles-row-first-excel.xlsx', 2, 1, 2],
+    ] as const)('行列交叉位置的独立格式记录 %s', (file, colIndex, rowIndex, formatId) => {
+        const ws = openWorkbook(loadFixture(file)).worksheet('Axes');
+        const col = ws?.col('B').declaredStyle();
+        const row = ws?.row(4).declaredStyle();
+        expect(col?.index).toBe(colIndex);
+        expect(row?.index).toBe(rowIndex);
+        expect(col?.partModel.numFmtId).toBe(2);
+        expect(row?.partModel.numFmtId).toBe(9);
+        expect(ws?.cell('B2').declaredStyle()).toBe(col);
+        expect(ws?.cell('A4').declaredStyle()).toBe(row);
+
+        // B4 先填值，C4 后填值，D4 从未填值。三格都写出同一条独立 XF。
+        const intersection = ws?.cell('B4').declaredStyle();
+        expect(intersection?.index).toBe(3);
+        expect(intersection?.font).toMatchObject({ b: true, i: true });
+        expect(intersection?.partModel.numFmtId).toBe(formatId);
+        expect(ws?.cell('C4').declaredStyle()).toBe(intersection);
+        expect(ws?.cell('D4').declaredStyle()).toBe(intersection);
+        expect(ws?.cell('D4').value).toBeNull();
+        expect(ws?.cell('B3').exists).toBe(false);
+        expect(ws?.cell('E4').exists).toBe(false);
+    });
+
+    it('逐项区分交叉样张中缺失、空白、省略索引、显式零与独立 XF', () => {
+        const ws = openWorkbook(loadFixture('styles-coordinate-input.xlsx')).worksheet('Axes');
+        expect(ws?.row(2).partModel?.customFormat).toBe(true);
+        expect(ws?.row(3).partModel?.customFormat).toBe(false);
+        expect(ws?.row(4).partModel?.customFormat).toBeUndefined();
+        expect(ws?.row(5).declaredStyle()?.index).toBe(0);
+        expect(ws?.row(6).declaredStyle()).toBeUndefined();
+        expect(ws?.col('G').declaredStyle()?.index).toBe(1);
+        expect(ws?.col('M').declaredStyle()?.index).toBe(0);
+        for (const r of [1, 2, 3, 4, 5, 6]) {
+            for (const start of [1, 7, 13]) {
+                const cells = Array.from({ length: 6 }, (_, i) => ws?.cell(r, start + i));
+                expect(cells.map((c) => c?.exists)).toEqual([false, true, true, true, true, true]);
+                expect(cells.map((c) => c?.value)).toEqual([null, null, 7, 7, 7, null]);
+                expect(cells.map((c) => c?.declaredStyle()?.index)).toEqual([
+                    undefined,
+                    undefined,
+                    undefined,
+                    0,
+                    4,
+                    0,
+                ]);
+            }
+        }
+    });
+
+    it('Excel 重存后，行样式零值在有列样式的位置留下无索引空格', () => {
+        const ws = openWorkbook(loadFixture('styles-coordinate-resaved-excel.xlsx')).worksheet(
+            'Axes',
+        );
+        expect(ws?.col('M').exists).toBe(false);
+        expect(ws?.row(2).declaredStyle()?.index).toBe(2);
+        for (const r of [3, 4, 5, 6]) {
+            expect(ws?.row(r).declaredStyle()).toBeUndefined();
+        }
+        expect(ws?.cell('G2').exists).toBe(false);
+        for (const ref of ['G5', 'G6', 'H2', 'L2']) {
+            expect(ws?.cell(ref).exists).toBe(true);
+            expect(ws?.cell(ref).declaredStyle()).toBeUndefined();
+            expect(ws?.cell(ref).value).toBeNull();
+        }
+        expect(ws?.cell('K2').declaredStyle()?.index).toBe(3);
+        expect(ws?.cell('K2').declaredStyle()?.numFmt?.formatCode).toBe('0.0000');
+    });
+
     it('区分同一工作表中共享的 XF、单独声明的 XF 与省略的索引', () => {
         const wb = openWorkbook(loadFixture('styles-direct-excel.xlsx'));
         const ws = wb.worksheet('Direct');

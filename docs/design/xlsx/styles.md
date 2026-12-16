@@ -136,7 +136,7 @@ const formatCode = style?.numFmt?.formatCode;
 
 ### 5.2 查询边界与错误时机
 
-即使 `applyFont="0"`，`font` 仍返回 `fontId` 直接引用的字体。调用方可用 `style.partModel.applyFont` 单独检查标记。有效样式计算留给独立设计，包括行列优先级、默认回退、XF 继承、`apply*` 判定、内建格式串和颜色推导。直接查询也不叠加条件格式或表格样式。
+即使 `applyFont="0"`，`font` 仍返回 `fontId` 直接引用的字体。调用方可用 `style.partModel.applyFont` 单独检查标记。坐标选择的证据见[规范条款](../../research/xlsx/styles/coordinate-spec.md)与[Excel 交叉实验](../../research/xlsx/styles/coordinate-excel.md)。有效样式计算留给独立设计，包括行列优先级、默认回退、XF 继承、`apply*` 判定、内建格式串和颜色推导。直接查询也不叠加条件格式或表格样式。
 
 样式表自身的解析错误沿用第 4 节。以下引用错误统一抛出 `XlsxError('INVALID_STYLES')`。
 
