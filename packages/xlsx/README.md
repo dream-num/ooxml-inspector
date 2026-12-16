@@ -28,7 +28,7 @@ if (ws) {
     const cell = ws.cell('C1');
     console.log(cell.ref, cell.formula, cell.valueType, cell.value);
     const style = cell.style();
-    console.log(style?.font?.name, style?.numFmtId, style?.numFmt?.formatCode);
+    console.log(style?.font?.name, style?.numFmt.id, style?.numFmt.formatCode);
 
     // 2. Part Model: unwrapped features or exact OOXML attributes via ws.parts / .partModel
     const frozenPane = ws.parts.worksheet.sheetViews[0]?.pane;
@@ -47,7 +47,7 @@ Start at the highest level that answers your question and drop down only when yo
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and Part-level `extLst` exposed as typed branches or `XmlNode` fallbacks |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
@@ -77,16 +77,20 @@ Start at the highest level that answers your question and drop down only when yo
   - `ws.row(2).height`, `ws.col('B').width`, and each handle’s `hidden` property return `undefined` when omitted.
 - **`FStyle`**
   - `wb.defaultStyle()` reads the workbook default. `cell.style()` reads the base style at a coordinate. An existing cell record wins even when empty. For a missing cell, check a row with `customFormat` enabled, then the last covering column. An omitted index or no matching record selects XF 0.
-  - `index` and `partModel` expose the selected XF. `namedStyle` returns its associated named style. Omitted font, fill, and border IDs select the first entry or return `undefined` for an empty collection. `numFmtId` defaults to 0. `numFmt` only returns an explicit definition. Alignment and protection retain omissions.
+  - `index` and `partModel` expose the selected XF. `namedStyle` returns its associated named style. Omitted font, fill, and border IDs select the first entry or return `undefined` for an empty collection. `numFmt` always returns an `FNumberFormat`. Its `id` defaults to 0. Alignment and protection retain omissions.
   - A missing implicit default XF returns `undefined`. Broken explicit references raise `INVALID_STYLES` on access. XF inheritance, conditional formatting, and table styles are outside this query.
 - **`FDeclaredStyle`**
   - `cell.declaredStyle()`, `ws.row(2).declaredStyle()`, and `ws.col('B').declaredStyle()` follow only the explicit XF reference on that cell, row, or column. An omitted index returns `undefined`. An explicit zero selects the first record.
-  - `index` and `partModel` expose the index and raw XF. `namedStyle` follows an explicit named style reference. Read `font`, `fill`, `border`, `alignment`, `protection`, and `numFmt` directly, without inheritance or built-in format expansion.
-  - Missing XFs, invalid component indices, and duplicate number format IDs raise `INVALID_STYLES` when the affected record or component is accessed.
+  - `index` and `partModel` expose the index and raw XF. `namedStyle` follows an explicit named style reference. Omitted component references stay `undefined`, including `numFmt` when the XF omits `numFmtId`.
+  - Missing XFs and invalid component indices raise `INVALID_STYLES` when the affected record or component is accessed.
 - **`FNamedStyle`**
-  - `partModel` holds the declaration. `xf` refers to `cellStyleXfs[xfId]`. Font, fill, border, number format, alignment, and protection preserve omissions in that definition. Local overrides can make `cell.style()?.numFmtId` differ from `cell.style()?.namedStyle?.numFmtId`.
+  - `partModel` holds the declaration. `xf` refers to `cellStyleXfs[xfId]`. Font, fill, border, number format, alignment, and protection preserve omissions in that definition. Local overrides can make `cell.style()?.numFmt.id` differ from `cell.style()?.namedStyle?.numFmt?.id`.
   - If a declaration points outside `cellStyleXfs`, `namedStyles()`, `namedStyle(name)`, and `normalStyle()` still return it. Reading `xf` or a property that depends on it raises `INVALID_STYLES`.
   - On cells, rows, and columns, `declaredStyle()?.namedStyle` follows only an explicit `xfId`. For an omitted `xfId`, `FStyle.namedStyle` uses index 0, which can refer to a custom style. No matching declaration returns `undefined`. An invalid explicit index or multiple declarations for the same index raise `INVALID_STYLES` on lookup.
+- **`FNumberFormat`**
+  - `id` is the number format ID. `partModel` returns the matching `NumFmt` or `undefined` if the workbook omits the definition.
+  - `formatCode` uses an explicit definition first, then the OOXML built-ins common to all languages. For example, ID 2 yields `0.00` and ID 14 yields `mm-dd-yy`. IDs outside that table, such as 27, yield `undefined` without a definition. This lookup ignores host locale settings and does not render display text.
+  - Duplicate definitions for the same ID leave `id` readable. Accessing `partModel` or `formatCode` for that ID raises `INVALID_STYLES`.
 - **`FRange`**
   - Bounds: `worksheet`, `ref`, `startRow`, `startCol`, `endRow`, `endCol`, `rowCount`, `colCount`.
   - Reads and iteration: `values()`, `cells()`, `iterCells()` (sparse), `iterRows()`, `iterCols()`, `contains(ref | row, col)`.

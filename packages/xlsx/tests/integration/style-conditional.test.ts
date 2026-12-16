@@ -21,7 +21,7 @@ it.each(['synthetic', 'excel-resaved'])(
         for (const ref of ['B2', 'B3']) {
             const cell = ws.cell(ref);
             expect(cell.style()).toMatchObject({
-                numFmtId: 2,
+                numFmt: { id: 2, formatCode: '0.00' },
                 fill: { patternFill: { fgColor: { rgb: 'FFC6EFCE' } } },
             });
             const rules = cell.conditionalFormattings()[0]?.cfRules;

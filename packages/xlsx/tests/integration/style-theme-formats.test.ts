@@ -70,6 +70,36 @@ describe('工作簿默认主题与包内主题', () => {
 });
 
 describe('数字格式编号与格式串', () => {
+    it('没有声明时仅解析 ECMA-376 §18.8.30 的通用格式，保留标准中的空格和标点', () => {
+        const { style } = load('synthetic', 'implicit-number-formats');
+        const codes = Array.from({ length: 50 }, (_, id) => style(id + 1)?.numFmt.formatCode);
+        expect(codes.slice(0, 5)).toEqual(['General', '0', '0.00', '#,##0', '#,##0.00']);
+        expect(codes.slice(9, 23)).toEqual([
+            '0%',
+            '0.00%',
+            '0.00E+00',
+            '# ?/?',
+            '# ??/??',
+            'mm-dd-yy',
+            'd-mmm-yy',
+            'd-mmm',
+            'mmm-yy',
+            'h:mm AM/PM',
+            'h:mm:ss AM/PM',
+            'h:mm',
+            'h:mm:ss',
+            'm/d/yy h:mm',
+        ]);
+        expect(codes.slice(37, 41)).toEqual([
+            '#,##0 ;(#,##0)',
+            '#,##0 ;[Red](#,##0)',
+            '#,##0.00;(#,##0.00)',
+            '#,##0.00;[Red](#,##0.00)',
+        ]);
+        expect(codes.slice(45)).toEqual(['mm:ss', '[h]:mm:ss', 'mmss.0', '##0.0E+0', '@']);
+        expect(codes.filter((code) => code !== undefined)).toHaveLength(28);
+    });
+
     it('逐格对照 0–49 在中文 Excel 重存后的编号与显式格式表', () => {
         const input = load('synthetic', 'implicit-number-formats');
         const saved = load('excel-resaved', 'implicit-number-formats');
@@ -82,9 +112,9 @@ describe('数字格式编号与格式串', () => {
             [36, 57],
         ]);
         for (let id = 0; id < 50; id++) {
-            expect(input.style(id + 1)?.numFmtId).toBe(id);
-            expect(input.style(id + 1)?.numFmt).toBeUndefined();
-            expect(saved.style(id + 1)?.numFmtId).toBe(remap.get(id) ?? id);
+            expect(input.style(id + 1)?.numFmt.id).toBe(id);
+            expect(input.style(id + 1)?.numFmt.partModel).toBeUndefined();
+            expect(saved.style(id + 1)?.numFmt.id).toBe(remap.get(id) ?? id);
         }
         expect(
             saved.wb.parts
@@ -92,20 +122,20 @@ describe('数字格式编号与格式串', () => {
                 ?.numFmts.map((f) => f.numFmtId)
                 .sort((a, b) => a - b),
         ).toEqual([5, 6, 7, 8, 23, 24, 25, 26, 41, 42, 43, 44]);
-        expect(saved.style(6)?.numFmt?.formatCode).toContain('¥');
+        expect(saved.style(6)?.numFmt.formatCode).toContain('¥');
     });
 
     it('显式声明的 14 和 165 经 Excel 重编号后保留小数格式', () => {
         for (const source of ['synthetic', 'excel-resaved'] as const) {
             const { style } = load(source, 'explicit-date-id-override');
-            expect([1, 2, 3, 4].map((i) => style(i)?.numFmtId)).toEqual(
+            expect([1, 2, 3, 4].map((i) => style(i)?.numFmt.id)).toEqual(
                 source === 'synthetic' ? [14, 165, 2, 0] : [176, 177, 2, 0],
             );
-            expect([1, 2, 3, 4].map((i) => style(i)?.numFmt?.formatCode)).toEqual([
+            expect([1, 2, 3, 4].map((i) => style(i)?.numFmt.formatCode)).toEqual([
                 '0.00000',
                 '0.0000',
-                undefined,
-                undefined,
+                '0.00',
+                'General',
             ]);
         }
     });
@@ -158,9 +188,10 @@ describe('高编号及重复数字格式', () => {
             16, 17, 20, 21, 22, 45, 46, 47,
         ];
         ids.forEach((id, i) => {
-            expect(input.style(i + 1)?.numFmtId).toBe(id);
-            expect(input.style(i + 1)?.numFmt).toBeUndefined();
-            expect(saved.style(i + 1)?.numFmtId).toBe(normalized[i] ?? 0);
+            expect(input.style(i + 1)?.numFmt.id).toBe(id);
+            expect(input.style(i + 1)?.numFmt.partModel).toBeUndefined();
+            expect(input.style(i + 1)?.numFmt.formatCode).toBeUndefined();
+            expect(saved.style(i + 1)?.numFmt.id).toBe(normalized[i] ?? 0);
         });
     });
     it('重复编号原样保留，重存件可按唯一编号解引用', () => {
@@ -171,9 +202,11 @@ describe('高编号及重复数字格式', () => {
                 ?.numFmts.filter((f) => f.numFmtId === 164)
                 .map((f) => f.formatCode),
         ).toEqual(['0.000', '0.00000']);
-        expect(() => input.style(1)?.numFmt).toThrow(/Duplicate numFmtId=164/);
+        expect(input.style(1)?.numFmt.id).toBe(164);
+        expect(() => input.style(1)?.numFmt.partModel).toThrow(/Duplicate numFmtId=164/);
+        expect(() => input.style(1)?.numFmt.formatCode).toThrow(/Duplicate numFmtId=164/);
         const saved = load('excel-resaved', 'duplicate-number-format');
-        expect([1, 2, 3].map((i) => saved.style(i)?.numFmt?.formatCode)).toEqual([
+        expect([1, 2, 3].map((i) => saved.style(i)?.numFmt.formatCode)).toEqual([
             '0.00000',
             '0.0000',
             '0.000',

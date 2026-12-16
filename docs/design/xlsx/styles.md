@@ -1,6 +1,6 @@
 # `@ooxml-inspector/xlsx` 样式专项设计（`styles.xml`）
 
-本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实模型、解析复用与错误边界。第 5 节定义[直接声明](#5-直接声明的样式查询)，第 6 节定义[单元格坐标样式](#6-单元格坐标样式)。第 7–9 节说明[默认格式](#7-工作簿默认单元格格式)、[命名样式](#8-命名样式查询)及[反查](#9-从样式反查命名样式)。
+本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实模型、解析复用与错误边界。第 5 节定义[直接声明](#5-直接声明的样式查询)，第 6 节定义[单元格坐标样式](#6-单元格坐标样式)。第 7–9 节说明[默认格式](#7-工作簿默认单元格格式)、[命名样式](#8-命名样式查询)及[反查](#9-从样式反查命名样式)。第 10 节说明[数字格式查询](#10-数字格式查询)。
 
 - 所属模块总览：[README.md](./README.md)
 - Facade 专项设计：[facade.md](./facade.md)
@@ -117,15 +117,15 @@ export interface FDeclaredStyle {
     readonly border: Border | undefined;
     readonly alignment: CellAlignment | undefined;
     readonly protection: CellProtection | undefined;
-    readonly numFmt: NumFmt | undefined;
+    readonly numFmt: FNumberFormat | undefined;
 }
 ```
 
-`index` 为零基索引，`partModel` 指向原始 XF。组件属性直接返回已有的只读 Part Model 对象。`namedStyle` 返回关联的命名样式门面，见第 9 节。
+`index` 为零基索引，`partModel` 指向原始 XF。字体、填充、边框、对齐和保护直接返回已有的只读 Part Model 对象。`namedStyle` 返回关联的命名样式门面，见第 9 节。
 
 - `font`、`fill`、`border` 分别按 `fontId`、`fillId`、`borderId` 读取对应数组。省略 ID 时返回 `undefined`，显式 0 读取首项。
 - `alignment`、`protection` 读取 XF 的同名子对象，保留省略状态。
-- `numFmt` 按 `numFmtId` 匹配 `numFmts` 中的显式定义。ID 并非数组下标。省略 ID 或没有匹配记录时返回 `undefined`，仍可从 `partModel.numFmtId` 检查原始 ID。
+- `numFmt` 在 XF 显式声明 `numFmtId` 时返回第 10 节的 `FNumberFormat`，省略编号时返回 `undefined`。
 
 ```ts
 const style = ws.cell('B2').declaredStyle();
@@ -137,7 +137,7 @@ const formatCode = style?.numFmt?.formatCode;
 
 ### 5.2 查询边界与错误时机
 
-即使 `applyFont="0"`，`font` 仍返回 `fontId` 直接引用的字体。调用方可用 `style.partModel.applyFont` 单独检查标记。行列优先级和默认回退见第 6 节。直接查询不展开 XF 继承，不解释 `apply*`，不推导内建格式串和颜色。直接查询也不叠加条件格式或表格样式。
+即使 `applyFont="0"`，`font` 仍返回 `fontId` 直接引用的字体。调用方可用 `style.partModel.applyFont` 单独检查标记。行列优先级和默认回退见第 6 节。直接查询不展开 XF 继承，不解释 `apply*`，不推导颜色。直接查询也不叠加条件格式或表格样式。
 
 样式表自身的解析错误沿用第 4 节。以下引用错误统一抛出 `XlsxError('INVALID_STYLES')`。
 
@@ -145,9 +145,9 @@ const formatCode = style?.numFmt?.formatCode;
 | --- | --- | --- |
 | 显式引用缺少样式表或 XF 越界 | 调用 `declaredStyle()` | 引用所在的工作表 |
 | 字体、填充或边框索引越界 | 读取相应属性 | 样式表 |
-| 同一 `numFmtId` 有多条定义 | 读取引用该 ID 的 `numFmt` | 样式表 |
+| 同一 `numFmtId` 有多条定义 | 读取该 ID 的 `numFmt.partModel` 或 `numFmt.formatCode` | 样式表 |
 
-首次查询显式数字格式 ID 时，工作簿按 ID 建立索引。重复的 ID 无法唯一确定记录，查询时保留歧义并报告错误。其他 ID 仍可查询，原始定义均可通过 `wb.parts.styles()?.numFmts` 检查。
+重复定义只影响该编号的查询。原始记录均可通过 `wb.parts.styles()?.numFmts` 检查。
 
 ## 6. 单元格坐标样式
 
@@ -163,8 +163,7 @@ export interface FStyle {
     readonly border: Border | undefined;
     readonly alignment: CellAlignment | undefined;
     readonly protection: CellProtection | undefined;
-    readonly numFmtId: number;
-    readonly numFmt: NumFmt | undefined;
+    readonly numFmt: FNumberFormat;
 }
 ```
 
@@ -190,21 +189,21 @@ const b4 = ws.cell('B4');
 b4.exists;                                      // false
 b4.declaredStyle();                             // undefined
 b4.style()?.fill?.patternFill?.fgColor?.rgb;    // 'FFFFE699'
-b4.style()?.numFmtId;                           // 0
+b4.style()?.numFmt.id;                           // 0
 
 ws.cell('C4').declaredStyle();                   // undefined，有值但省略 s
 ws.cell('C4').style()?.index;                    // 0
 ws.cell('D4').declaredStyle()?.index;            // 0，显式引用
 ws.cell('D4').style()?.index;                    // 0
 ws.cell('B5').style()?.font?.b;                  // true，第 5 行未启用行样式
-ws.cell('B5').style()?.numFmtId;                 // 2
+ws.cell('B5').style()?.numFmt.id;                 // 2
 ```
 
 ### 6.3 组件与缺失记录
 
 - `index` 和 `partModel` 指向选中的原始 XF。保留原始 ID 的省略状态。共享同一 XF 的坐标可按工作簿和索引复用查询结果。
 - `font`、`fill`、`border` 省略 ID 时读取对应集合的第 0 项。若集合也为空，返回 `undefined`。例如 [仅声明边框的样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/border-only-omitted-ids.xlsx) 的 B4 只声明了边框，`declaredStyle()?.font` 为 `undefined`，`style()?.font` 读取字体 0。不会从列补入蓝色粗体。
-- `numFmtId` 为 `partModel.numFmtId ?? 0`。即使文件没有写出内建格式定义，也可直接断言 ID。`numFmt` 只查询该 ID 的显式定义。自定义格式可读 `style()?.numFmt?.formatCode`。
+- `numFmt` 始终返回第 10 节的 `FNumberFormat`，其 `id` 为 `partModel.numFmtId ?? 0`。
 - `alignment` 和 `protection` 保留 XF 的子对象。未声明时返回 `undefined`，例如不能将缺少 protection 解释为已解锁。
 - 隐式索引 0 且文件没有样式表或 XF 0 时，`style()` 返回 `undefined`。Excel 重存时可能补写默认记录，检查原件时不构造这条记录。
 - 选中显式索引（包括 0）却找不到 XF 时，调用 `style()` 抛出 `INVALID_STYLES`。显式组件越界和数字格式重复沿用第 5.2 节的按需错误。未选中的引用不参与解引用。样式表本身的解析错误仍按第 4 节处理。
@@ -229,7 +228,7 @@ Normal（常规）是内建命名样式，通过 `cellStyles` 中 `builtinId=0` 
 ```ts
 const base = wb.defaultStyle();
 base?.index;                           // 0
-base?.numFmtId;                        // 2，对应 0.00
+base?.numFmt.id;                        // 2，对应 0.00
 const ws = wb.worksheet('Axes');
 ws?.cell('A1').style()?.index;         // 0
 ws?.cell('G1').style()?.index;         // 1
@@ -260,11 +259,11 @@ wb.namedStyle('Normal');                     // undefined
 const probe = wb.namedStyle('probe');
 probe?.name;                                 // 'Probe'
 probe?.font?.b;                              // true
-probe?.numFmtId;                             // 2，两位小数
+probe?.numFmt?.id;                             // 2，两位小数
 
 const c1 = wb.worksheet('Style')?.cell('C1').style();
 c1?.partModel.xfId;                          // 1，与 probe?.xfId 相同
-c1?.numFmtId;                                // 9，百分比
+c1?.numFmt.id;                                // 9，百分比
 ```
 
 - `namedStyles()` 按文件顺序返回每条声明，包括隐藏、无名称和未被单元格使用的声明。缺少样式表或声明集合时返回空数组。
@@ -284,8 +283,7 @@ export interface FNamedStyle {
     readonly font: Font | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
-    readonly numFmtId: number | undefined;
-    readonly numFmt: NumFmt | undefined;
+    readonly numFmt: FNumberFormat | undefined;
     readonly alignment: CellAlignment | undefined;
     readonly protection: CellProtection | undefined;
 }
@@ -293,7 +291,7 @@ export interface FNamedStyle {
 
 `partModel` 保留声明，可读取 `hidden`、`customBuiltin` 和 `iLevel`。`xf` 指向 `cellStyleXfs[xfId]`，可检查六组 `apply*` 标记。`FStyle.index` 属于另一个集合，不能用来关联命名样式。
 
-组件按该 XF 的直接声明读取。省略索引或子节点时，对应属性返回 `undefined`，包括省略的 `numFmtId`。`numFmt` 只返回文件中显式定义的格式。即使应用某组的开关已关闭，仍可检查该组保存的值。例如[部分组件启用样张](../../../packages/xlsx/tests/fixtures/excel-resaved/styles/named-style-selected-components.xlsx)中的 Probe 保存了黄色填充，应用时跳过填充。
+组件按该 XF 的直接声明读取。省略索引或子节点时，对应属性返回 `undefined`，例如省略 `numFmtId` 时 `numFmt` 为 `undefined`。显式编号的格式串按第 10 节查询。即使应用某组的开关已关闭，仍可检查该组保存的值。例如[部分组件启用样张](../../../packages/xlsx/tests/fixtures/excel-resaved/styles/named-style-selected-components.xlsx)中的 Probe 保存了黄色填充，应用时跳过填充。
 
 ```ts
 const probe = wb.namedStyle('Probe');
@@ -304,7 +302,7 @@ probe?.xf.applyFill;                        // false
 ### 8.3 引用与错误边界
 
 - 按声明保留独立对象。[共享引用样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/shared-style-xf.xlsx)中 Twin 和 Probe 均引用 XF 1，两个名称均可查询。两个名称共享同一 XF 时，单数反查的处理见第 9 节。
-- 加载样式表时已解析全部 XF。枚举、按名查找和 `normalStyle()` 均无需按 `xfId` 查找目标记录。索引越界时，访问 `xf` 或依赖它的属性才抛出 `INVALID_STYLES`。组件越界或数字格式编号重复时，按第 5.2 节在读取相应组件时报错。必填 `xfId` 缺失或语法非法仍按第 4 节在解析时报告。
+- 加载样式表时已解析全部 XF。枚举、按名查找和 `normalStyle()` 均无需按 `xfId` 查找目标记录。索引越界时，访问 `xf` 或依赖它的属性才抛出 `INVALID_STYLES`。组件越界和数字格式编号重复的报错时机见第 5.2 节。必填 `xfId` 缺失或语法非法仍按第 4 节在解析时报告。
 - 复用已有 Part Model。首次查询命名样式时按声明建立工作簿内的名称和 XF 索引。枚举、单项查找和反查复用同一声明的对象。查询命名样式不修改 `cell.style()`、`declaredStyle()` 和 `defaultStyle()` 的选择规则。
 
 ## 9. 从样式反查命名样式
@@ -352,3 +350,48 @@ axes.col('B').declaredStyle()?.namedStyle?.name;   // '常规'
 - 隐式 0 缺少目标 XF，或目标 XF 存在但没有对应声明，返回 `undefined`。隐藏和无名称声明仍按索引参与匹配。
 - 显式索引越界或同一索引命中多个声明，访问 `namedStyle` 时抛出 `INVALID_STYLES`。其他属性仍可查询，`wb.namedStyles()` 仍可枚举全部声明。
 - 唯一匹配时返回第 8 节的 `FNamedStyle`。反查无需读取组件。名称相同但索引不同的声明可以分别反查，名称查找的歧义按第 8.1 节处理。
+
+## 10. 数字格式查询
+
+检查单元格使用的格式时，读取 `style.numFmt.formatCode`。检查工作簿是否实际写出了这条格式定义时，读取 `style.numFmt.partModel`。例如[原生样张](../../../packages/xlsx/tests/fixtures/excel-native/styles/number-formats.xlsx)中的 A1 使用内建千分位格式，A4 使用带单位的自定义格式。
+
+```ts
+const ws = wb.worksheetAt(0)!;
+const amount = ws.cell('A1').style()!.numFmt;
+amount.id;                           // 4
+amount.formatCode;                   // '#,##0.00'
+amount.partModel;                    // undefined
+
+const yuan = ws.cell('A4').style()!.numFmt;
+yuan.id;                             // 178
+yuan.partModel?.formatCode;          // '0.00"元"'
+yuan.formatCode;                     // '0.00"元"'
+```
+
+```ts
+export interface FNumberFormat {
+    readonly id: number;
+    readonly formatCode: string | undefined;
+    readonly partModel: NumFmt | undefined;
+}
+```
+
+`FStyle` 对省略的编号取 0。`FDeclaredStyle` 与 `FNamedStyle` 保留省略状态，此时 `numFmt` 为 `undefined`。显式编号 0 在三种样式中都返回对象。同一工作簿内按编号复用对象，读取 `id` 无需查找定义。
+
+### 10.1 定义与格式串
+
+首次读取 `partModel` 或 `formatCode` 时，按 `numFmtId` 为 `numFmts` 建立索引。编号不是数组下标。
+
+| 匹配的显式定义 | partModel | formatCode |
+| --- | --- | --- |
+| 唯一 | 对应的 `NumFmt` | 该记录的格式串，包括空串 |
+| 无，编号在通用内建表中 | `undefined` | 标准格式串 |
+| 无，编号在表外 | `undefined` | `undefined` |
+| 多条 | 抛出 `INVALID_STYLES` | 抛出 `INVALID_STYLES` |
+
+通用内建表取自 ECMA-376 第四版 Part 1 §18.8.30 的 All Languages 表，覆盖 0–4、9–22、37–40、45–49。结果不随运行环境变化。编号 14 在没有声明时得到 `mm-dd-yy`，在[显式覆盖样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/explicit-date-id-override.xlsx)中得到 `0.00000`。编号 27 和未定义的高编号均可读取 `id`，无需猜测格式串。标准写法与 Excel 对象模型读数的区别见[数字格式研究记录](../../research/xlsx/styles/num-fmts.md)。
+
+### 10.2 TODO：地区相关能力
+
+- 验证地区专属编号的映射与回退，以及短日期、时间、货币和会计格式受地区偏好的影响。
+- 区分地区格式选择、格式代码本地化与最终显示文本。当前查询只读格式定义，不执行数值格式化。
