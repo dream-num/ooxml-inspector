@@ -18,10 +18,19 @@ import { readCalcPr } from './calc-pr.js';
 import type { CalcPr } from './calc-pr.js';
 import { readDefinedNames } from './defined-names.js';
 import type { DefinedName } from './defined-names.js';
+import { readExternalReferences } from './external-references.js';
+import type { ExternalReferenceRef } from './external-references.js';
+import { readFileVersion } from './file-version.js';
+import type { FileVersion } from './file-version.js';
+import { readWorkbookProtection } from './workbook-protection.js';
+import type { WorkbookProtection } from './workbook-protection.js';
 
 export type { WorkbookView, WorkbookVisibility } from './book-views.js';
 export type { CalcMode, CalcPr, RefMode } from './calc-pr.js';
 export type { DefinedName } from './defined-names.js';
+export type { ExternalReferenceRef } from './external-references.js';
+export type { FileVersion } from './file-version.js';
+export type { WorkbookProtection } from './workbook-protection.js';
 
 /**
  * 工作表可见状态（ECMA-376 Part 1 §18.18.68 `ST_SheetState`）。
@@ -30,12 +39,39 @@ export type { DefinedName } from './defined-names.js';
 export type SheetState = 'visible' | 'hidden' | 'veryHidden';
 
 /**
+ * 工作簿对象显示模式枚举（`ST_Objects`，ECMA-376 Part 1 §18.18.48）。
+ * @public
+ */
+export type WorkbookObjects = 'all' | 'placeholders' | 'none';
+
+/**
+ * 工作簿外部链接更新策略枚举（`ST_UpdateLinks`，ECMA-376 Part 1 §18.18.87）。
+ * @public
+ */
+export type UpdateLinks = 'userSet' | 'never' | 'always';
+
+/**
  * 工作簿级属性（对应 `<workbookPr>`，ECMA-376 Part 1 §18.2.28）。
  * @public
  */
 export interface WorkbookPr {
     readonly date1904: boolean | undefined;
+    readonly showObjects: WorkbookObjects | undefined;
+    readonly showBorderUnselectedTables: boolean | undefined;
+    readonly filterPrivacy: boolean | undefined;
+    readonly promptedSolutions: boolean | undefined;
+    readonly showInkAnnotation: boolean | undefined;
+    readonly backupFile: boolean | undefined;
+    readonly saveExternalLinkValues: boolean | undefined;
+    readonly updateLinks: UpdateLinks | undefined;
     readonly codeName: string | undefined;
+    readonly hidePivotFieldList: boolean | undefined;
+    readonly showPivotChartFilter: boolean | undefined;
+    readonly allowRefreshQuery: boolean | undefined;
+    readonly publishItems: boolean | undefined;
+    readonly checkCompatibility: boolean | undefined;
+    readonly autoCompressPictures: boolean | undefined;
+    readonly refreshAllConnections: boolean | undefined;
     readonly defaultThemeVersion: number | undefined;
 }
 
@@ -55,13 +91,19 @@ export interface WorkbookSheetRef {
  * @public
  */
 export interface WorkbookPart extends XmlPartModel {
+    readonly fileVersion: FileVersion | undefined;
     readonly workbookPr: WorkbookPr | undefined;
+    readonly workbookProtection: WorkbookProtection | undefined;
     readonly bookViews: readonly WorkbookView[];
     /** 忠实保留 `<sheets>` 中声明的全部 `<sheet>`（含 chartsheet / dialogsheet）。 */
     readonly sheets: readonly WorkbookSheetRef[];
+    readonly externalReferences: readonly ExternalReferenceRef[];
     readonly definedNames: readonly DefinedName[];
     readonly calcPr: CalcPr | undefined;
 }
+
+const WORKBOOK_OBJECTS = new Set<string>(['all', 'placeholders', 'none']);
+const UPDATE_LINKS_VALUES = new Set<string>(['userSet', 'never', 'always']);
 
 /**
  * 通过 `XmlReader` 流式解析 `workbook.xml` Part 为忠实的 `WorkbookPart`。
@@ -69,9 +111,12 @@ export interface WorkbookPart extends XmlPartModel {
 export function parseWorkbookPart(part: Part): WorkbookPart {
     const bytes = part.bytes();
     const partPath = part.path;
+    let fileVersion: FileVersion | undefined;
     let workbookPr: WorkbookPr | undefined;
+    let workbookProtection: WorkbookProtection | undefined;
     let bookViews: readonly WorkbookView[] | undefined;
     let sheets: readonly WorkbookSheetRef[] | undefined;
+    let externalReferences: readonly ExternalReferenceRef[] | undefined;
     let definedNames: readonly DefinedName[] | undefined;
     let calcPr: CalcPr | undefined;
 
@@ -89,51 +134,87 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
             }
-            if (child.name === 'workbookPr') {
-                if (workbookPr !== undefined) {
-                    throw new XlsxError(
-                        'INVALID_WORKBOOK',
-                        `Duplicate <workbookPr> element in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                workbookPr = readWorkbookPr(child, partPath);
-            } else if (child.name === 'bookViews') {
-                if (bookViews !== undefined) {
-                    throw new XlsxError(
-                        'INVALID_WORKBOOK',
-                        `Duplicate <bookViews> element in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                bookViews = readBookViews(r, partPath);
-            } else if (child.name === 'sheets') {
-                if (sheets !== undefined) {
-                    throw new XlsxError(
-                        'INVALID_WORKBOOK',
-                        `Duplicate <sheets> element in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                sheets = readSheets(r, partPath);
-            } else if (child.name === 'definedNames') {
-                if (definedNames !== undefined) {
-                    throw new XlsxError(
-                        'INVALID_WORKBOOK',
-                        `Duplicate <definedNames> element in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                definedNames = readDefinedNames(r, partPath);
-            } else if (child.name === 'calcPr') {
-                if (calcPr !== undefined) {
-                    throw new XlsxError(
-                        'INVALID_WORKBOOK',
-                        `Duplicate <calcPr> element in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                calcPr = readCalcPr(child, partPath);
+            switch (child.name) {
+                case 'fileVersion':
+                    if (fileVersion !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate <fileVersion> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    fileVersion = readFileVersion(child, partPath);
+                    break;
+                case 'workbookPr':
+                    if (workbookPr !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate <workbookPr> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    workbookPr = readWorkbookPr(child, partPath);
+                    break;
+                case 'workbookProtection':
+                    if (workbookProtection !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate <workbookProtection> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    workbookProtection = readWorkbookProtection(child, partPath);
+                    break;
+                case 'bookViews':
+                    if (bookViews !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate <bookViews> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    bookViews = readBookViews(r, partPath);
+                    break;
+                case 'sheets':
+                    if (sheets !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate <sheets> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    sheets = readSheets(r, partPath);
+                    break;
+                case 'externalReferences':
+                    if (externalReferences !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate <externalReferences> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    externalReferences = readExternalReferences(r, partPath);
+                    break;
+                case 'definedNames':
+                    if (definedNames !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate <definedNames> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    definedNames = readDefinedNames(r, partPath);
+                    break;
+                case 'calcPr':
+                    if (calcPr !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate <calcPr> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    calcPr = readCalcPr(child, partPath);
+                    break;
             }
         });
     });
@@ -142,26 +223,42 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
         path: partPath,
         rawPart: part,
         xmlDocument: createLazyXmlDocument(bytes),
+        fileVersion,
         workbookPr,
+        workbookProtection,
         bookViews: bookViews ?? [],
         sheets: sheets ?? [],
+        externalReferences: externalReferences ?? [],
         definedNames: definedNames ?? [],
         calcPr,
     };
 }
 
 function readWorkbookPr(tag: XmlStartTag, partPath: string): WorkbookPr {
-    const rawDate1904 = tag.attr('date1904');
-    let date1904: boolean | undefined;
-    if (rawDate1904 !== undefined) {
-        date1904 = parseXmlBoolean(rawDate1904);
-        if (date1904 === undefined) {
+    const rawShowObjects = tag.attr('showObjects');
+    let showObjects: WorkbookObjects | undefined;
+    if (rawShowObjects !== undefined) {
+        if (!WORKBOOK_OBJECTS.has(rawShowObjects)) {
             throw new XlsxError(
                 'INVALID_WORKBOOK',
-                `Invalid boolean value ${JSON.stringify(rawDate1904)} for date1904`,
+                `Invalid showObjects ${JSON.stringify(rawShowObjects)} on <workbookPr>`,
                 { path: partPath },
             );
         }
+        showObjects = rawShowObjects as WorkbookObjects;
+    }
+
+    const rawUpdateLinks = tag.attr('updateLinks');
+    let updateLinks: UpdateLinks | undefined;
+    if (rawUpdateLinks !== undefined) {
+        if (!UPDATE_LINKS_VALUES.has(rawUpdateLinks)) {
+            throw new XlsxError(
+                'INVALID_WORKBOOK',
+                `Invalid updateLinks ${JSON.stringify(rawUpdateLinks)} on <workbookPr>`,
+                { path: partPath },
+            );
+        }
+        updateLinks = rawUpdateLinks as UpdateLinks;
     }
 
     const rawDefaultThemeVersion = tag.attr('defaultThemeVersion');
@@ -178,10 +275,84 @@ function readWorkbookPr(tag: XmlStartTag, partPath: string): WorkbookPr {
     }
 
     return {
-        date1904,
+        date1904: parseWorkbookPrBool(tag.attr('date1904'), 'date1904', partPath),
+        showObjects,
+        showBorderUnselectedTables: parseWorkbookPrBool(
+            tag.attr('showBorderUnselectedTables'),
+            'showBorderUnselectedTables',
+            partPath,
+        ),
+        filterPrivacy: parseWorkbookPrBool(tag.attr('filterPrivacy'), 'filterPrivacy', partPath),
+        promptedSolutions: parseWorkbookPrBool(
+            tag.attr('promptedSolutions'),
+            'promptedSolutions',
+            partPath,
+        ),
+        showInkAnnotation: parseWorkbookPrBool(
+            tag.attr('showInkAnnotation'),
+            'showInkAnnotation',
+            partPath,
+        ),
+        backupFile: parseWorkbookPrBool(tag.attr('backupFile'), 'backupFile', partPath),
+        saveExternalLinkValues: parseWorkbookPrBool(
+            tag.attr('saveExternalLinkValues'),
+            'saveExternalLinkValues',
+            partPath,
+        ),
+        updateLinks,
         codeName: tag.attr('codeName'),
+        hidePivotFieldList: parseWorkbookPrBool(
+            tag.attr('hidePivotFieldList'),
+            'hidePivotFieldList',
+            partPath,
+        ),
+        showPivotChartFilter: parseWorkbookPrBool(
+            tag.attr('showPivotChartFilter'),
+            'showPivotChartFilter',
+            partPath,
+        ),
+        allowRefreshQuery: parseWorkbookPrBool(
+            tag.attr('allowRefreshQuery'),
+            'allowRefreshQuery',
+            partPath,
+        ),
+        publishItems: parseWorkbookPrBool(tag.attr('publishItems'), 'publishItems', partPath),
+        checkCompatibility: parseWorkbookPrBool(
+            tag.attr('checkCompatibility'),
+            'checkCompatibility',
+            partPath,
+        ),
+        autoCompressPictures: parseWorkbookPrBool(
+            tag.attr('autoCompressPictures'),
+            'autoCompressPictures',
+            partPath,
+        ),
+        refreshAllConnections: parseWorkbookPrBool(
+            tag.attr('refreshAllConnections'),
+            'refreshAllConnections',
+            partPath,
+        ),
         defaultThemeVersion,
     };
+}
+
+function parseWorkbookPrBool(
+    raw: string | undefined,
+    attrName: string,
+    partPath: string,
+): boolean | undefined {
+    if (raw === undefined) {
+        return undefined;
+    }
+    const parsed = parseXmlBoolean(raw);
+    if (parsed === undefined) {
+        throw new XlsxError(
+            'INVALID_WORKBOOK',
+            `Invalid boolean value ${JSON.stringify(raw)} for ${attrName}`,
+            { path: partPath },
+        );
+    }
+    return parsed;
 }
 
 function readSheets(r: XmlReader, partPath: string): readonly WorkbookSheetRef[] {

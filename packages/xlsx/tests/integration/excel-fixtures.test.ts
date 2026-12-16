@@ -834,4 +834,25 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         const commentsWb = openWorkbook(loadFixture('comments-table-excel.xlsx'));
         expect(commentsWb.sheetAt(0)?.part.legacyDrawing).toEqual({ rId: 'rId1' });
     });
+
+    it('reads workbook-protection-excel.xlsx (<fileVersion> and SHA-512 <workbookProtection>)', () => {
+        const wb = openWorkbook(loadFixture('workbook-protection-excel.xlsx'));
+
+        expect(wb.part.fileVersion).toEqual({
+            appName: 'xl',
+            lastEdited: '7',
+            lowestEdited: '7',
+            rupBuild: '11129',
+            codeName: undefined,
+        });
+        expect(wb.part.workbookProtection).toMatchObject({
+            workbookPassword: undefined,
+            workbookAlgorithmName: 'SHA-512',
+            workbookSpinCount: 100000,
+            lockStructure: true,
+            lockWindows: undefined,
+        });
+        expect(wb.part.workbookProtection?.workbookHashValue).toBeTruthy();
+        expect(wb.part.workbookProtection?.workbookSaltValue).toBeTruthy();
+    });
 });

@@ -32,7 +32,9 @@ describe('parts/workbook (parseWorkbookPart)', () => {
         const part = makePart(
             '/xl/workbook.xml',
             `<workbook xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}">
-                <workbookPr date1904="true" codeName="ThisWorkbook" defaultThemeVersion="202300"/>
+                <fileVersion appName="xl" lastEdited="7" lowestEdited="7" rupBuild="11129" codeName="{12345678-ABCD-1234-ABCD-1234567890AB}"/>
+                <workbookPr date1904="true" showObjects="placeholders" filterPrivacy="1" updateLinks="never" codeName="ThisWorkbook" hidePivotFieldList="1" defaultThemeVersion="202300"/>
+                <workbookProtection lockStructure="1" lockWindows="0" workbookAlgorithmName="SHA-512" workbookHashValue="AAAA" workbookSaltValue="" workbookSpinCount="100000"/>
                 <bookViews>
                     <workbookView xWindow="-100" yWindow="200" windowWidth="24000" windowHeight="18000" activeTab="1" visibility="visible" showSheetTabs="1"/>
                 </bookViews>
@@ -41,6 +43,9 @@ describe('parts/workbook (parseWorkbookPart)', () => {
                     <sheet name="Hidden" sheetId=" +2 " state="hidden" r:id="rId2"/>
                     <sheet name="ChartTab" sheetId="9" state="visible" r:id="rId3"/>
                 </sheets>
+                <externalReferences>
+                    <externalReference r:id="rId10"/>
+                </externalReferences>
                 <definedNames>
                     <definedName name="Sales_x0020_Total" comment="Sum_x0020_col" localSheetId="0" hidden="1" function="0" vbProcedure="1" xlm="0" functionGroupId="14" shortcutKey="k" publishToServer="1" workbookParameter="0">Data!$A$2:$A$3</definedName>
                     <definedName name="EmptyName"/>
@@ -52,11 +57,51 @@ describe('parts/workbook (parseWorkbookPart)', () => {
         const parsed = parseWorkbookPart(part);
         expect(parsed.path).toBe('/xl/workbook.xml');
         expect(parsed.rawPart).toBe(part);
+        expect(parsed.fileVersion).toEqual({
+            appName: 'xl',
+            lastEdited: '7',
+            lowestEdited: '7',
+            rupBuild: '11129',
+            codeName: '{12345678-ABCD-1234-ABCD-1234567890AB}',
+        });
         expect(parsed.workbookPr).toEqual({
             date1904: true,
+            showObjects: 'placeholders',
+            showBorderUnselectedTables: undefined,
+            filterPrivacy: true,
+            promptedSolutions: undefined,
+            showInkAnnotation: undefined,
+            backupFile: undefined,
+            saveExternalLinkValues: undefined,
+            updateLinks: 'never',
             codeName: 'ThisWorkbook',
+            hidePivotFieldList: true,
+            showPivotChartFilter: undefined,
+            allowRefreshQuery: undefined,
+            publishItems: undefined,
+            checkCompatibility: undefined,
+            autoCompressPictures: undefined,
+            refreshAllConnections: undefined,
             defaultThemeVersion: 202300,
         });
+        expect(parsed.workbookProtection).toEqual({
+            workbookPassword: undefined,
+            workbookPasswordCharacterSet: undefined,
+            revisionsPassword: undefined,
+            revisionsPasswordCharacterSet: undefined,
+            lockStructure: true,
+            lockWindows: false,
+            lockRevision: undefined,
+            revisionsAlgorithmName: undefined,
+            revisionsHashValue: undefined,
+            revisionsSaltValue: undefined,
+            revisionsSpinCount: undefined,
+            workbookAlgorithmName: 'SHA-512',
+            workbookHashValue: 'AAAA',
+            workbookSaltValue: '',
+            workbookSpinCount: 100000,
+        });
+        expect(parsed.externalReferences).toEqual([{ rId: 'rId10' }]);
         expect(parsed.bookViews).toEqual([
             {
                 visibility: 'visible',
@@ -142,16 +187,44 @@ describe('parts/workbook (parseWorkbookPart)', () => {
         const minimal = parseWorkbookPart(
             makePart('/xl/workbook.xml', `<workbook xmlns="${SPREADSHEET_NS}"/>`),
         );
+        expect(minimal.fileVersion).toBeUndefined();
         expect(minimal.workbookPr).toBeUndefined();
+        expect(minimal.workbookProtection).toBeUndefined();
         expect(minimal.bookViews).toEqual([]);
         expect(minimal.sheets).toEqual([]);
+        expect(minimal.externalReferences).toEqual([]);
         expect(minimal.definedNames).toEqual([]);
         expect(minimal.calcPr).toBeUndefined();
 
+        const transitionalProt = parseWorkbookPart(
+            makePart(
+                '/xl/workbook.xml',
+                `<workbook xmlns="${SPREADSHEET_NS}"><workbookProtection workbookPassword="12AB" revisionsPassword="00FF" lockRevision="1"/></workbook>`,
+            ),
+        );
+        expect(transitionalProt.workbookProtection).toMatchObject({
+            workbookPassword: '12AB',
+            revisionsPassword: '00FF',
+            lockRevision: true,
+        });
+
         const badCases = [
             `<notWorkbook xmlns="${SPREADSHEET_NS}"/>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><fileVersion codeName="bad-guid"/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><fileVersion codeName="&#xA0;{12345678-ABCD-1234-ABCD-1234567890AB}"/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><fileVersion/><fileVersion/></workbook>`,
             `<workbook xmlns="${SPREADSHEET_NS}"><workbookPr date1904="yes"/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><workbookPr showObjects="bad"/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><workbookPr updateLinks="bad"/></workbook>`,
             `<workbook xmlns="${SPREADSHEET_NS}"><workbookPr defaultThemeVersion="4294967296"/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><workbookProtection workbookPassword="123"/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><workbookProtection workbookPassword="&#xA0;12AB"/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_STRICT_NS}"><workbookProtection workbookPassword="12AB"/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_STRICT_NS}"><workbookProtection workbookPasswordCharacterSet="UTF-8"/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><workbookProtection workbookHashValue="AA&#xA0;AA"/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}"><workbookProtection/><workbookProtection/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><externalReferences/></workbook>`,
+            `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><externalReferences><externalReference/></externalReferences></workbook>`,
             `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets><sheet name="S1" sheetId="0" r:id="rId1"/></sheets></workbook>`,
             `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets><sheet name="S1" sheetId="4294967296" r:id="rId1"/></sheets></workbook>`,
             `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets><sheet name="S1" sheetId="1" state="bad" r:id="rId1"/></sheets></workbook>`,

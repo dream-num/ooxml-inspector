@@ -60,7 +60,7 @@ packages/xlsx/
 │   │   └── part-base.ts              # XmlPartModel 与私有字节快照懒解析 xmlDocument()
 │   ├── parts/                        # Part Model: 各 OOXML Part 的 1:1 流式忠实解析
 │   │   ├── shared/                   # 跨 Part 共享流式子模型（RichText / CT_Rst / PhoneticPr）
-│   │   ├── workbook/                 # workbook.xml (<workbookPr>, <bookViews>, <sheets>, <definedNames>, <calcPr>)
+│   │   ├── workbook/                 # workbook.xml (<fileVersion>, <workbookPr>, <workbookProtection>, <bookViews>, <sheets>, <externalReferences>, <definedNames>, <calcPr>)
 │   │   ├── shared-strings/           # sharedStrings.xml (<sst>, <si>, 跳过 <rPh>)
 │   │   ├── styles/                   # styles.xml (<numFmts>, <fonts>, <fills>, <borders>, <cellStyleXfs>, <cellXfs>, <cellStyles>, <dxfs>, <tableStyles>, <colors>)
 │   │   ├── worksheet/                # worksheets/sheet*.xml (1:1 子模块委托解析)
@@ -126,10 +126,64 @@ export interface CellRange {
 export type SheetState = 'visible' | 'hidden' | 'veryHidden';
 
 /** @public */
+export type WorkbookObjects = 'all' | 'placeholders' | 'none';
+
+/** @public */
+export type UpdateLinks = 'userSet' | 'never' | 'always';
+
+/** @public */
+export interface FileVersion {
+    readonly appName: string | undefined;
+    readonly lastEdited: string | undefined;
+    readonly lowestEdited: string | undefined;
+    readonly rupBuild: string | undefined;
+    readonly codeName: string | undefined;
+}
+
+/** @public */
 export interface WorkbookPr {
     readonly date1904: boolean | undefined;
+    readonly showObjects: WorkbookObjects | undefined;
+    readonly showBorderUnselectedTables: boolean | undefined;
+    readonly filterPrivacy: boolean | undefined;
+    readonly promptedSolutions: boolean | undefined;
+    readonly showInkAnnotation: boolean | undefined;
+    readonly backupFile: boolean | undefined;
+    readonly saveExternalLinkValues: boolean | undefined;
+    readonly updateLinks: UpdateLinks | undefined;
     readonly codeName: string | undefined;
+    readonly hidePivotFieldList: boolean | undefined;
+    readonly showPivotChartFilter: boolean | undefined;
+    readonly allowRefreshQuery: boolean | undefined;
+    readonly publishItems: boolean | undefined;
+    readonly checkCompatibility: boolean | undefined;
+    readonly autoCompressPictures: boolean | undefined;
+    readonly refreshAllConnections: boolean | undefined;
     readonly defaultThemeVersion: number | undefined;
+}
+
+/** @public */
+export interface WorkbookProtection {
+    readonly workbookPassword: string | undefined;
+    readonly workbookPasswordCharacterSet: string | undefined;
+    readonly revisionsPassword: string | undefined;
+    readonly revisionsPasswordCharacterSet: string | undefined;
+    readonly lockStructure: boolean | undefined;
+    readonly lockWindows: boolean | undefined;
+    readonly lockRevision: boolean | undefined;
+    readonly revisionsAlgorithmName: string | undefined;
+    readonly revisionsHashValue: string | undefined;
+    readonly revisionsSaltValue: string | undefined;
+    readonly revisionsSpinCount: number | undefined;
+    readonly workbookAlgorithmName: string | undefined;
+    readonly workbookHashValue: string | undefined;
+    readonly workbookSaltValue: string | undefined;
+    readonly workbookSpinCount: number | undefined;
+}
+
+/** @public */
+export interface ExternalReferenceRef {
+    readonly rId: string;
 }
 
 /** @public */
@@ -205,10 +259,13 @@ export interface CalcPr {
 
 /** @public */
 export interface WorkbookPart extends XmlPartModel {
+    readonly fileVersion: FileVersion | undefined;
     readonly workbookPr: WorkbookPr | undefined;
+    readonly workbookProtection: WorkbookProtection | undefined;
     readonly bookViews: readonly WorkbookView[];
     /** 忠实保留 `<sheets>` 中声明的全部 `<sheet>`（含 chartsheet / dialogsheet）。 */
     readonly sheets: readonly WorkbookSheetRef[];
+    readonly externalReferences: readonly ExternalReferenceRef[];
     readonly definedNames: readonly DefinedName[];
     readonly calcPr: CalcPr | undefined;
 }
