@@ -43,7 +43,7 @@ flowchart TB
 
 - **单一 `Cell` 结构体**：全库只有 Part Model 的 `Cell`，不维护平行的 `RawCell` / `ResolvedCell` 双模型；`ws.cell(ref)` / `ws.cellAt(row, col)` / `ws.forEachCell(fn)` 直接零分配返回 `Cell`。
 - **按需语义计算**：`ws.cellValue(ref)` / `ws.cellValueAt(row, col)` 与纯函数 `resolveCellValue(cell, sharedStrings)` 基于 `Cell` 与按需加载的 `SharedStringsPart` 计算语义 `{ value, valueType, hasCachedValue }`。
-- **全页签视图与过滤投影分离**：`Workbook` 统一建模 `Worksheet`（`kind: 'worksheet'`）与 `Chartsheet`（`kind: 'chartsheet'`），并以判别联合 `type Sheet = Worksheet | Chartsheet` 表达全 `<sheets>` 页签视图（`tabs`、`sheets()`、`sheet()`、`sheetAt()`、`activeSheet()`），其 0-based `tabIndex` 与 OOXML `activeTab` / `localSheetId` 严格同坐标系；同时提供显式过滤投影 `worksheets()` / `worksheet()` / `worksheetAt()` / `worksheetNames` 与 `chartsheets()` / `chartsheet()` / `chartsheetAt()` / `chartsheetNames`，所有按名查找统一大小写不敏感。
+- **全页签视图与过滤投影分离**：Facade 实体统一采用 `F*` 前缀命名（与 1:1 OOXML Part Model 清晰区分）。`FWorkbook` 统一建模 `FWorksheet`（`kind: 'worksheet'`）与 `FChartsheet`（`kind: 'chartsheet'`），并以判别联合 `type FSheet = FWorksheet | FChartsheet` 表达全 `<sheets>` 页签视图（`tabs`、`sheets()`、`sheet()`、`sheetAt()`、`activeSheet()`），其 0-based `tabIndex` 与 OOXML `activeTab` / `localSheetId` 严格同坐标系；同时提供显式过滤投影 `worksheets()` / `worksheet()` / `worksheetAt()` / `worksheetNames` 与 `chartsheets()` / `chartsheet()` / `chartsheetAt()` / `chartsheetNames`，所有按名查找统一大小写不敏感。
 - **三层入口显式隔离**：工作簿顶层聚焦 Facade 语义编排（页签路由、跨表 `definedName()` / `table()` / `person()`、`sharedStrings()`、`date1904`）；工作簿与包级 1:1 Part Model 统一收拢在 `wb.parts` 下按需懒加载缓存；XML Tree 与 OPC 容器通过 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
 
 ## 2. 目录布局
@@ -97,10 +97,10 @@ packages/xlsx/
 │   │   └── drawing/                  # drawings/drawing*.xml (xdr:wsDr, twoCellAnchor/oneCellAnchor/absoluteAnchor, sp/pic/cxnSp/graphicFrame/grpSp)
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
-│       ├── chartsheet.ts             # Chartsheet 门面（kind: 'chartsheet'）
+│       ├── chartsheet.ts             # FChartsheet 门面（kind: 'chartsheet'）
 │       ├── lazy-rel-part.ts          # 单关系可选 Part 通用懒加载缓存辅助
-│       ├── worksheet.ts              # Worksheet 门面（kind: 'worksheet'）
-│       └── workbook.ts               # Workbook 门面、WorkbookParts、Sheet 联合与 openWorkbook()
+│       ├── worksheet.ts              # FWorksheet 门面（kind: 'worksheet'）
+│       └── workbook.ts               # FWorkbook 门面、WorkbookParts、FSheet 联合与 openWorkbook()
 └── tests/
     ├── unit/                         # 自构造最小 XML / 合成 ZIP 单测
     ├── integration/                  # 基于真 Excel 样张的集成回归测试
@@ -1636,7 +1636,7 @@ export interface DrawingPart extends XmlPartModel {
 export type OpenWorkbookOptions = OpenPackageOptions;
 
 /** @public */
-export function openWorkbook(bytes: Uint8Array, options?: OpenWorkbookOptions): Workbook;
+export function openWorkbook(bytes: Uint8Array, options?: OpenWorkbookOptions): FWorkbook;
 
 /** @public */
 export type CellValueType = 'empty' | 'number' | 'string' | 'boolean' | 'error';
@@ -1660,7 +1660,7 @@ export function resolveCellValue(
 ): ResolvedCellValue;
 
 /** @public */
-export type Sheet = Worksheet | Chartsheet;
+export type FSheet = FWorksheet | FChartsheet;
 
 /** @public */
 export type WorkbookTabKind = 'worksheet' | 'chartsheet' | 'other';
@@ -1677,15 +1677,15 @@ export interface WorkbookTab {
 
 /** @public */
 export interface WorkbookDefinedNameOptions {
-    /** 目标工作表作用域（可传页签名或 `Sheet` 实例；大小写不敏感）。 */
-    readonly sheet?: string | Sheet;
+    /** 目标工作表作用域（可传页签名或 `FSheet` 实例；大小写不敏感）。 */
+    readonly sheet?: string | FSheet;
     /** 为 `true` 时仅匹配指定工作表的局部定义名称，不回退全局定义名称。 */
     readonly localOnly?: boolean;
 }
 
 /** @public */
 export interface WorkbookTableMatch {
-    readonly worksheet: Worksheet;
+    readonly worksheet: FWorksheet;
     readonly table: TablePart;
 }
 
@@ -1705,7 +1705,7 @@ export interface WorkbookParts {
 }
 
 /** @public */
-export class Worksheet {
+export class FWorksheet {
     readonly kind = 'worksheet' as const;
     /** 在 `workbook.xml` `<sheets>` 中的 0-based 原始位置（与 `activeTab`、`localSheetId` 同坐标系）。 */
     readonly tabIndex: number;
@@ -1740,7 +1740,7 @@ export class Worksheet {
 }
 
 /** @public */
-export class Chartsheet {
+export class FChartsheet {
     readonly kind = 'chartsheet' as const;
     /** 在 `workbook.xml` `<sheets>` 中的 0-based 原始位置（与 `activeTab`、`localSheetId` 同坐标系）。 */
     readonly tabIndex: number;
@@ -1759,7 +1759,7 @@ export class Chartsheet {
 }
 
 /** @public */
-export class Workbook {
+export class FWorkbook {
     readonly date1904: boolean;
     /** 零解析的全页签元数据，按 `<sheets>` 原始顺序排列（`tabIndex` 与 `activeTab`、`localSheetId` 一致）。 */
     readonly tabs: readonly WorkbookTab[];
@@ -1772,29 +1772,29 @@ export class Workbook {
     readonly rawPackage: Package;
     readonly rawPart: Part;
 
-    static open(bytes: Uint8Array, options?: OpenWorkbookOptions): Workbook;
+    static open(bytes: Uint8Array, options?: OpenWorkbookOptions): FWorkbook;
 
     xmlDocument(): XmlDocument;
 
     // 全页签视图（大小写不敏感按名查找；tabIndex 与 <sheets> 原始顺序一致）
     hasSheet(name: string): boolean;
-    sheet(name: string): Sheet | undefined;
-    sheetAt(tabIndex: number): Sheet | undefined;
-    sheets(): readonly Sheet[];
-    /** 按 `bookViews[0]?.activeTab ?? 0` 定位当前激活页签（可为 `Worksheet` 或 `Chartsheet`）。 */
-    activeSheet(): Sheet | undefined;
+    sheet(name: string): FSheet | undefined;
+    sheetAt(tabIndex: number): FSheet | undefined;
+    sheets(): readonly FSheet[];
+    /** 按 `bookViews[0]?.activeTab ?? 0` 定位当前激活页签（可为 `FWorksheet` 或 `FChartsheet`）。 */
+    activeSheet(): FSheet | undefined;
 
     // 过滤投影：普通工作表
     hasWorksheet(name: string): boolean;
-    worksheet(name: string): Worksheet | undefined;
-    worksheetAt(index: number): Worksheet | undefined;
-    worksheets(): readonly Worksheet[];
+    worksheet(name: string): FWorksheet | undefined;
+    worksheetAt(index: number): FWorksheet | undefined;
+    worksheets(): readonly FWorksheet[];
 
     // 过滤投影：图表工作表
     hasChartsheet(name: string): boolean;
-    chartsheet(name: string): Chartsheet | undefined;
-    chartsheetAt(index: number): Chartsheet | undefined;
-    chartsheets(): readonly Chartsheet[];
+    chartsheet(name: string): FChartsheet | undefined;
+    chartsheetAt(index: number): FChartsheet | undefined;
+    chartsheets(): readonly FChartsheet[];
 
     // 工作簿级跨表查找（名称/GUID 均大小写不敏感）与常用语义辅助
     definedName(name: string, options?: WorkbookDefinedNameOptions): DefinedName | undefined;
@@ -1811,23 +1811,23 @@ export class Workbook {
 | Part | 加载时机 | 缓存方式 |
 | --- | --- | --- |
 | `workbook.xml` | `openWorkbook()` 时流式解析 | `wb.parts.workbook` 持有；`xmlDocument()` 按需懒解析缓存 |
-| `sharedStrings.xml` | 首次调用 `wb.parts.sharedStrings()`、`wb.sharedStrings()` 或 `ws.cellValue*()` 需要解引用 `t="s"` 时流式解析 | `Workbook` 内缓存；无 `sharedStrings` 关系时返回 `undefined` |
-| `styles.xml` | 首次调用 `wb.parts.styles()` 时流式解析 | `Workbook` 内缓存；无 `styles` 关系时返回 `undefined`（失败不缓存） |
-| `worksheets/sheet*.xml` | 首次通过 `wb.worksheet*()` / `wb.sheet*()` / `wb.activeSheet()` / `wb.table*()` 访问该表时一次性流式解析 | `Workbook` 内按 `tabIndex` 缓存 `Worksheet`；`ws.xmlDocument()` 按需懒解析缓存 |
-| `chartsheets/sheet*.xml` | 首次通过 `wb.chartsheet*()` / `wb.sheet*()` / `wb.activeSheet()` 访问该表时一次性流式解析 | `Workbook` 内按 `tabIndex` 缓存 `Chartsheet`；`cs.xmlDocument()` 按需懒解析缓存 |
-| `tables/table*.xml` | 首次调用 `ws.tableParts()` 或 `wb.table()` / `wb.tables()` 时按 `<tableParts>` 顺序流式解析 | `Worksheet` 与 `Workbook` 内缓存 |
-| `comments*.xml` | 首次调用 `ws.commentsPart()` 时流式解析 | `Worksheet` 内缓存；无 `comments` 关系时返回 `undefined` |
-| `metadata.xml` | 首次调用 `wb.parts.metadata()` 时流式解析 | `Workbook` 内缓存；无 `sheetMetadata` 关系时返回 `undefined` |
-| `calcChain.xml` | 首次调用 `wb.parts.calcChain()` 时流式解析 | `Workbook` 内缓存；无 `calcChain` 关系时返回 `undefined` |
+| `sharedStrings.xml` | 首次调用 `wb.parts.sharedStrings()`、`wb.sharedStrings()` 或 `ws.cellValue*()` 需要解引用 `t="s"` 时流式解析 | `FWorkbook` 内缓存；无 `sharedStrings` 关系时返回 `undefined` |
+| `styles.xml` | 首次调用 `wb.parts.styles()` 时流式解析 | `FWorkbook` 内缓存；无 `styles` 关系时返回 `undefined`（失败不缓存） |
+| `worksheets/sheet*.xml` | 首次通过 `wb.worksheet*()` / `wb.sheet*()` / `wb.activeSheet()` / `wb.table*()` 访问该表时一次性流式解析 | `FWorkbook` 内按 `tabIndex` 缓存 `FWorksheet`，按路径复用 `WorksheetPart`；`ws.xmlDocument()` 按需懒解析缓存 |
+| `chartsheets/sheet*.xml` | 首次通过 `wb.chartsheet*()` / `wb.sheet*()` / `wb.activeSheet()` 访问该表时一次性流式解析 | `FWorkbook` 内按 `tabIndex` 缓存 `FChartsheet`，按路径复用 `ChartsheetPart`；`cs.xmlDocument()` 按需懒解析缓存 |
+| `tables/table*.xml` | 首次调用 `ws.tableParts()` 或 `wb.table()` / `wb.tables()` 时按 `<tableParts>` 顺序流式解析 | `FWorksheet` 与 `FWorkbook` 内缓存 |
+| `comments*.xml` | 首次调用 `ws.commentsPart()` 时流式解析 | `FWorksheet` 内缓存；无 `comments` 关系时返回 `undefined` |
+| `metadata.xml` | 首次调用 `wb.parts.metadata()` 时流式解析 | `FWorkbook` 内缓存；无 `sheetMetadata` 关系时返回 `undefined` |
+| `calcChain.xml` | 首次调用 `wb.parts.calcChain()` 时流式解析 | `FWorkbook` 内缓存；无 `calcChain` 关系时返回 `undefined` |
 | `docProps/core.xml` | 首次调用 `wb.parts.coreProperties()` 或 `rawPackage.coreProperties()` 时流式解析 | `Package` 内缓存；无 `core-properties` 关系时返回 `undefined` |
-| `docProps/app.xml` | 首次调用 `wb.parts.extendedProperties()` 时流式解析 | `Workbook` 内缓存；无 `extended-properties` 关系时返回 `undefined` |
-| `docProps/custom.xml` | 首次调用 `wb.parts.customProperties()` 时流式解析 | `Workbook` 内缓存；无 `custom-properties` 关系时返回 `undefined` |
-| `externalLinks/externalLink*.xml` | 首次调用 `wb.parts.externalLinks()` 时按 `<externalReferences>` 顺序流式解析 | `Workbook` 内缓存；无外部引用时返回 `[]` |
-| `persons/person.xml` | 首次调用 `wb.parts.persons()` 或 `wb.person(id)` 时流式解析 | `Workbook` 内缓存；无 `person` 关系时返回 `undefined` |
-| `threadedComments/threadedComment*.xml` | 首次调用 `ws.threadedCommentsPart()` 时流式解析 | `Worksheet` 内缓存；无 `threadedComment` 关系时返回 `undefined` |
-| `theme/theme*.xml` | 首次调用 `wb.parts.theme()` 时流式解析（由内部共享包 `@ooxml-inspector/drawingml` 提供） | `Workbook` 内缓存；无 `theme` 关系时返回 `undefined` |
-| `drawings/drawing*.xml` | 首次调用 `ws.drawingPart()` 或 `cs.drawingPart()` 时流式解析 | `Worksheet` / `Chartsheet` 与 `Workbook` 按路径缓存；`Worksheet` 无 `<drawing>` 引用时返回 `undefined` |
-| `charts/chart*.xml` | 首次调用 `ws.chartParts()` 或 `cs.chartParts()` 时流式解析（由内部共享包 `@ooxml-inspector/drawingml` 提供） | `Workbook` 按路径缓存、`Worksheet` / `Chartsheet` 内缓存列表；无绘图或无图表时返回 `[]` |
+| `docProps/app.xml` | 首次调用 `wb.parts.extendedProperties()` 时流式解析 | `FWorkbook` 内缓存；无 `extended-properties` 关系时返回 `undefined` |
+| `docProps/custom.xml` | 首次调用 `wb.parts.customProperties()` 时流式解析 | `FWorkbook` 内缓存；无 `custom-properties` 关系时返回 `undefined` |
+| `externalLinks/externalLink*.xml` | 首次调用 `wb.parts.externalLinks()` 时按 `<externalReferences>` 顺序流式解析 | `FWorkbook` 内缓存；无外部引用时返回 `[]` |
+| `persons/person.xml` | 首次调用 `wb.parts.persons()` 或 `wb.person(id)` 时流式解析 | `FWorkbook` 内缓存；无 `person` 关系时返回 `undefined` |
+| `threadedComments/threadedComment*.xml` | 首次调用 `ws.threadedCommentsPart()` 时流式解析 | `FWorksheet` 内缓存；无 `threadedComment` 关系时返回 `undefined` |
+| `theme/theme*.xml` | 首次调用 `wb.parts.theme()` 时流式解析（由内部共享包 `@ooxml-inspector/drawingml` 提供） | `FWorkbook` 内缓存；无 `theme` 关系时返回 `undefined` |
+| `drawings/drawing*.xml` | 首次调用 `ws.drawingPart()` 或 `cs.drawingPart()` 时流式解析 | `FWorksheet` / `FChartsheet` 与 `FWorkbook` 按路径缓存；`FWorksheet` 无 `<drawing>` 引用时返回 `undefined` |
+| `charts/chart*.xml` | 首次调用 `ws.chartParts()` 或 `cs.chartParts()` 时流式解析（由内部共享包 `@ooxml-inspector/drawingml` 提供） | `FWorkbook` 按路径缓存、`FWorksheet` / `FChartsheet` 内缓存列表；无绘图或无图表时返回 `[]` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 
@@ -1836,7 +1836,7 @@ export class Workbook {
 | `XlsxError.code` | 触发条件 |
 | --- | --- |
 | `MISSING_WORKBOOK` | 包根关系中找不到 `officeDocument` 目标 Part |
-| `INVALID_WORKBOOK` | `workbook.xml` 根节点、`<sheet>` 必填属性或枚举值不合法，或向 `definedName()`/`definedNames()` 传入不属于当前工作簿的 `Sheet` 实例 |
+| `INVALID_WORKBOOK` | `workbook.xml` 根节点、`<sheet>` 必填属性或枚举值不合法，或向 `definedName()`/`definedNames()` 传入不属于当前工作簿的 `FSheet` 实例 |
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的 worksheet Part 不存在 |
 | `INVALID_SHARED_STRINGS` | `sharedStrings` 关系存在但目标 Part 缺失，或根节点不是 `<sst>` |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"` 时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |

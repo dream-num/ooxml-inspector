@@ -26,7 +26,7 @@ pnpm add ooxml-inspector
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、单元格值、公式、行列、合并区域 | `Workbook`、`Worksheet`、`Chartsheet`、`Sheet`、`resolveCellValue()`；大小写不敏感查找、稀疏坐标查找与跨 Part 语义值解析 |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、单元格值、公式、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`resolveCellValue()`；大小写不敏感查找、稀疏坐标查找与跨 Part 语义值解析 |
 | **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.parts.workbook`、`wb.parts.styles()`、`wb.parts.theme()`、`wb.parts.metadata()`、`wb.parts.coreProperties()`、`ws.part`、`cs.part`、`ws.tableParts()`、`ws.commentsPart()`、`ws.threadedCommentsPart()`、`ws.drawingPart()`、`ws.chartParts()` 等；1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
 | **XML Tree**（按需只读树） | 检查未建模区块、`<extLst>` 私有扩展或包内任意 Part | `xmlDocument()` 按需返回缓存的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直达底层 OPC 容器 |
 

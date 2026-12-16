@@ -103,18 +103,18 @@ export { XlsxError } from './errors.js';
 export type { XlsxErrorCode, XlsxErrorOptions } from './errors.js';
 export { resolveCellValue } from './facade/cell-value.js';
 export type { CellValue, CellValueType, ResolvedCellValue } from './facade/cell-value.js';
-export { Chartsheet } from './facade/chartsheet.js';
-export { Workbook, openWorkbook } from './facade/workbook.js';
+export { FChartsheet } from './facade/chartsheet.js';
+export { FWorkbook, openWorkbook } from './facade/workbook.js';
 export type {
+    FSheet,
     OpenWorkbookOptions,
-    Sheet,
     WorkbookDefinedNameOptions,
     WorkbookParts,
     WorkbookTab,
     WorkbookTabKind,
     WorkbookTableMatch,
 } from './facade/workbook.js';
-export { Worksheet } from './facade/worksheet.js';
+export { FWorksheet } from './facade/worksheet.js';
 export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type {
     ChartsheetPageSetup,

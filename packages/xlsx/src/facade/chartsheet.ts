@@ -8,16 +8,16 @@ import type { SheetState } from '../parts/workbook/index.js';
 
 /**
  * 电子表格中的单张独立图表工作表高层门面；内部封装忠实 Part Model `ChartsheetPart`，
- * 提供与 `Worksheet` 对称的 `drawingPart()` / `chartParts()` / `xmlDocument()` 访问接口。
+ * 提供与 `FWorksheet` 对称的 `drawingPart()` / `chartParts()` / `xmlDocument()` 访问接口。
  * @public
  */
-export class Chartsheet {
+export class FChartsheet {
     private readonly resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart;
     private readonly getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[];
     private cachedDrawingPart: DrawingPart | undefined;
     private cachedChartParts: readonly ChartPart[] | undefined;
 
-    /** 页签类型判别字面量（与 `Worksheet` 构成判别联合 `Sheet`）。 */
+    /** 页签类型判别字面量（与 `FWorksheet` 构成判别联合 `FSheet`）。 */
     readonly kind = 'chartsheet' as const;
     /** 在 `workbook.xml` `<sheets>` 中的 0-based 原始位置（与 `activeTab`、`localSheetId` 同坐标系）。 */
     readonly tabIndex: number;

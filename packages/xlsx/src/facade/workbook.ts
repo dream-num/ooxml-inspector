@@ -33,9 +33,9 @@ import { parseWorkbookPart } from '../parts/workbook/index.js';
 import type { DefinedName, SheetState, WorkbookPart } from '../parts/workbook/index.js';
 import { parseWorksheetPart } from '../parts/worksheet/index.js';
 import type { WorksheetPart } from '../parts/worksheet/index.js';
-import { Chartsheet } from './chartsheet.js';
+import { FChartsheet } from './chartsheet.js';
 import { createLazySingleRelPart } from './lazy-rel-part.js';
-import { Worksheet } from './worksheet.js';
+import { FWorksheet } from './worksheet.js';
 
 const EXTENDED_PROPS_REL_TYPES = new Set([
     `${OFFICE_REL_NS}/extended-properties`,
@@ -53,10 +53,10 @@ const CUSTOM_PROPS_REL_TYPES = new Set([
 export type OpenWorkbookOptions = OpenPackageOptions;
 
 /**
- * 工作簿内已建模的页签判别联合（普通工作表 `Worksheet` 或图表工作表 `Chartsheet`）。
+ * 工作簿内已建模的页签判别联合（普通工作表 `FWorksheet` 或图表工作表 `FChartsheet`）。
  * @public
  */
-export type Sheet = Worksheet | Chartsheet;
+export type FSheet = FWorksheet | FChartsheet;
 
 /**
  * 工作簿 `<sheets>` 页签种类分类。
@@ -78,12 +78,12 @@ export interface WorkbookTab {
 }
 
 /**
- * `Workbook.definedName()` / `Workbook.definedNames()` 的作用域查找选项。
+ * `FWorkbook.definedName()` / `FWorkbook.definedNames()` 的作用域查找选项。
  * @public
  */
 export interface WorkbookDefinedNameOptions {
-    /** 目标工作表作用域（可传页签名或 `Sheet` 实例；大小写不敏感）。 */
-    readonly sheet?: string | Sheet;
+    /** 目标工作表作用域（可传页签名或 `FSheet` 实例；大小写不敏感）。 */
+    readonly sheet?: string | FSheet;
     /** 为 `true` 时仅匹配指定工作表的局部定义名称，不回退全局定义名称。 */
     readonly localOnly?: boolean;
 }
@@ -93,7 +93,7 @@ export interface WorkbookDefinedNameOptions {
  * @public
  */
 export interface WorkbookTableMatch {
-    readonly worksheet: Worksheet;
+    readonly worksheet: FWorksheet;
     readonly table: TablePart;
 }
 
@@ -137,7 +137,7 @@ interface TabEntry {
  * 只读 SpreadsheetML 工作簿高层门面，内部编排忠实 Part Model。
  * @public
  */
-export class Workbook {
+export class FWorkbook {
     private readonly tabEntries: readonly TabEntry[];
     private readonly worksheetTabIndices: readonly number[];
     private readonly chartsheetTabIndices: readonly number[];
@@ -146,10 +146,10 @@ export class Workbook {
     private readonly worksheetPosByLowerName: ReadonlyMap<string, number>;
     private readonly chartsheetPosByLowerName: ReadonlyMap<string, number>;
 
-    private readonly tabCache: Array<Sheet | undefined>;
-    private cachedSheets: readonly Sheet[] | undefined;
-    private cachedWorksheets: readonly Worksheet[] | undefined;
-    private cachedChartsheets: readonly Chartsheet[] | undefined;
+    private readonly tabCache: Array<FSheet | undefined>;
+    private cachedSheets: readonly FSheet[] | undefined;
+    private cachedWorksheets: readonly FWorksheet[] | undefined;
+    private cachedChartsheets: readonly FChartsheet[] | undefined;
 
     private cachedSharedStringsPlain: readonly string[] | undefined;
     private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
@@ -181,7 +181,7 @@ export class Workbook {
         this.rawPart = part.rawPart;
         this.date1904 = part.workbookPr?.date1904 ?? false;
         this.tabEntries = tabEntries;
-        this.tabCache = new Array<Sheet | undefined>(tabEntries.length);
+        this.tabCache = new Array<FSheet | undefined>(tabEntries.length);
 
         const tabs: WorkbookTab[] = [];
         const worksheetTabIndices: number[] = [];
@@ -310,7 +310,7 @@ export class Workbook {
     }
 
     /** 同步读取并打开 `.xlsx` / `.xlsm` / `.xltx` 字节流。 */
-    static open(bytes: Uint8Array, options?: OpenWorkbookOptions): Workbook {
+    static open(bytes: Uint8Array, options?: OpenWorkbookOptions): FWorkbook {
         const pkg = openPackage(bytes, options);
 
         const officeDocRel = pkg
@@ -373,7 +373,7 @@ export class Workbook {
             });
         }
 
-        return new Workbook(pkg, workbookPart, tabEntries);
+        return new FWorkbook(pkg, workbookPart, tabEntries);
     }
 
     /** 首次调用时按需解析并缓存 `workbook.xml` 底层 `XmlDocument`。 */
@@ -385,29 +385,29 @@ export class Workbook {
     // 全页签视图（对应 <sheets> 原始顺序，下标 = activeTab = localSheetId）
     // ------------------------------------------------------------------
 
-    /** 判断是否存在指定名称的已建模页签（`Worksheet` 或 `Chartsheet`，大小写不敏感，零 XML 解析）。 */
+    /** 判断是否存在指定名称的已建模页签（`FWorksheet` 或 `FChartsheet`，大小写不敏感，零 XML 解析）。 */
     hasSheet(name: string): boolean {
         return this.sheetTabIndexByLowerName.has(normalizeName(name));
     }
 
-    /** 按名称查找页签（`Worksheet | Chartsheet`，大小写不敏感）。 */
-    sheet(name: string): Sheet | undefined {
+    /** 按名称查找页签（`FWorksheet | FChartsheet`，大小写不敏感）。 */
+    sheet(name: string): FSheet | undefined {
         const tabIndex = this.sheetTabIndexByLowerName.get(normalizeName(name));
         return tabIndex !== undefined ? this.loadTab(tabIndex) : undefined;
     }
 
     /** 按 `<sheets>` 中的 0-based `tabIndex` 查找页签（越界或非已建模类型返回 `undefined`）。 */
-    sheetAt(tabIndex: number): Sheet | undefined {
+    sheetAt(tabIndex: number): FSheet | undefined {
         if (!Number.isSafeInteger(tabIndex) || tabIndex < 0 || tabIndex >= this.tabEntries.length) {
             return undefined;
         }
         return this.loadTab(tabIndex);
     }
 
-    /** 按 `<sheets>` 原始顺序返回全部已建模页签（`Worksheet | Chartsheet`）。 */
-    sheets(): readonly Sheet[] {
+    /** 按 `<sheets>` 原始顺序返回全部已建模页签（`FWorksheet | FChartsheet`）。 */
+    sheets(): readonly FSheet[] {
         if (this.cachedSheets === undefined) {
-            const list: Sheet[] = [];
+            const list: FSheet[] = [];
             for (let i = 0; i < this.tabEntries.length; i++) {
                 const loaded = this.loadTab(i);
                 if (loaded !== undefined) {
@@ -420,13 +420,13 @@ export class Workbook {
     }
 
     /** 按 `<bookViews><workbookView activeTab>`（省略时默认为 `0`）定位当前激活页签。 */
-    activeSheet(): Sheet | undefined {
+    activeSheet(): FSheet | undefined {
         const activeTab = this.parts.workbook.bookViews[0]?.activeTab ?? 0;
         return this.sheetAt(activeTab);
     }
 
     // ------------------------------------------------------------------
-    // 过滤投影：普通工作表（Worksheet）
+    // 过滤投影：普通工作表（FWorksheet）
     // ------------------------------------------------------------------
 
     /** 判断是否存在指定名称的普通工作表（大小写不敏感，零 XML 解析）。 */
@@ -435,13 +435,13 @@ export class Workbook {
     }
 
     /** 按名称查找普通工作表（大小写不敏感）。 */
-    worksheet(name: string): Worksheet | undefined {
+    worksheet(name: string): FWorksheet | undefined {
         const pos = this.worksheetPosByLowerName.get(normalizeName(name));
         return pos !== undefined ? this.worksheetAt(pos) : undefined;
     }
 
     /** 按普通工作表过滤投影中的 0-based 位置查找工作表（与 `worksheetNames[index]` 对齐）。 */
-    worksheetAt(index: number): Worksheet | undefined {
+    worksheetAt(index: number): FWorksheet | undefined {
         if (!Number.isSafeInteger(index) || index < 0 || index >= this.worksheetTabIndices.length) {
             return undefined;
         }
@@ -454,9 +454,9 @@ export class Workbook {
     }
 
     /** 按 `<sheets>` 文档顺序返回全部普通工作表。 */
-    worksheets(): readonly Worksheet[] {
+    worksheets(): readonly FWorksheet[] {
         if (this.cachedWorksheets === undefined) {
-            const list: Worksheet[] = [];
+            const list: FWorksheet[] = [];
             for (const tabIndex of this.worksheetTabIndices) {
                 const loaded = this.loadTab(tabIndex);
                 if (loaded?.kind === 'worksheet') {
@@ -469,7 +469,7 @@ export class Workbook {
     }
 
     // ------------------------------------------------------------------
-    // 过滤投影：图表工作表（Chartsheet）
+    // 过滤投影：图表工作表（FChartsheet）
     // ------------------------------------------------------------------
 
     /** 判断是否存在指定名称的图表工作表（大小写不敏感，零 XML 解析）。 */
@@ -478,13 +478,13 @@ export class Workbook {
     }
 
     /** 按名称查找图表工作表（大小写不敏感）。 */
-    chartsheet(name: string): Chartsheet | undefined {
+    chartsheet(name: string): FChartsheet | undefined {
         const pos = this.chartsheetPosByLowerName.get(normalizeName(name));
         return pos !== undefined ? this.chartsheetAt(pos) : undefined;
     }
 
     /** 按图表工作表过滤投影中的 0-based 位置查找图表工作表（与 `chartsheetNames[index]` 对齐）。 */
-    chartsheetAt(index: number): Chartsheet | undefined {
+    chartsheetAt(index: number): FChartsheet | undefined {
         if (
             !Number.isSafeInteger(index) ||
             index < 0 ||
@@ -501,9 +501,9 @@ export class Workbook {
     }
 
     /** 按 `<sheets>` 文档顺序返回全部图表工作表。 */
-    chartsheets(): readonly Chartsheet[] {
+    chartsheets(): readonly FChartsheet[] {
         if (this.cachedChartsheets === undefined) {
-            const list: Chartsheet[] = [];
+            const list: FChartsheet[] = [];
             for (const tabIndex of this.chartsheetTabIndices) {
                 const loaded = this.loadTab(tabIndex);
                 if (loaded?.kind === 'chartsheet') {
@@ -628,7 +628,7 @@ export class Workbook {
     // 内部按需加载与缓存实现
     // ------------------------------------------------------------------
 
-    private resolveScopeTabIndex(sheet: string | Sheet): number | undefined {
+    private resolveScopeTabIndex(sheet: string | FSheet): number | undefined {
         if (typeof sheet === 'string') {
             return this.allTabIndexByLowerName.get(normalizeName(sheet));
         }
@@ -668,7 +668,7 @@ export class Workbook {
         this.cachedTableByLowerName = byLowerName;
     }
 
-    private loadTab(tabIndex: number): Sheet | undefined {
+    private loadTab(tabIndex: number): FSheet | undefined {
         const cached = this.tabCache[tabIndex];
         if (cached !== undefined) {
             return cached;
@@ -686,7 +686,7 @@ export class Workbook {
                 parsed = parseWorksheetPart(entry.part);
                 this.worksheetPartCacheByPath.set(entry.part.path, parsed);
             }
-            const ws = new Worksheet(
+            const ws = new FWorksheet(
                 entry.tab.tabIndex,
                 entry.tab.name,
                 entry.tab.sheetId,
@@ -712,7 +712,7 @@ export class Workbook {
             parsed = parseChartsheetPart(entry.part);
             this.chartsheetPartCacheByPath.set(entry.part.path, parsed);
         }
-        const cs = new Chartsheet(
+        const cs = new FChartsheet(
             entry.tab.tabIndex,
             entry.tab.name,
             entry.tab.sheetId,
@@ -845,9 +845,9 @@ function collectChartRIds(obj: DrawingObject, out: string[]): void {
 }
 
 /**
- * 同步打开 `.xlsx` / `.xlsm` / `.xltx` 字节流的便捷入口（等价于 `Workbook.open(bytes, options)`）。
+ * 同步打开 `.xlsx` / `.xlsm` / `.xltx` 字节流的便捷入口（等价于 `FWorkbook.open(bytes, options)`）。
  * @public
  */
-export function openWorkbook(bytes: Uint8Array, options?: OpenWorkbookOptions): Workbook {
-    return Workbook.open(bytes, options);
+export function openWorkbook(bytes: Uint8Array, options?: OpenWorkbookOptions): FWorkbook {
+    return FWorkbook.open(bytes, options);
 }

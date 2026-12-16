@@ -41,9 +41,9 @@ packages/xlsx/src/parts/styles/
 
 ## 3. 完整目标数据模型
 
-### 3.1 `StylesPart` 与 `Workbook` 入口
+### 3.1 `StylesPart` 与 `FWorkbook` 入口
 
-`Workbook.parts` 提供按需懒加载方法：
+`FWorkbook.parts` 提供按需懒加载方法：
 
 ```ts
 /** 按需流式解析并缓存 `styles.xml`（不含 `styles` 关系时返回 `undefined`）。 */

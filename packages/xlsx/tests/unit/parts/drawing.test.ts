@@ -47,7 +47,7 @@ function expectDrawingError(xml: string): void {
     }
 }
 
-describe('parts/drawing (parseDrawingPart, Worksheet.drawingPart, Chartsheet.drawingPart)', () => {
+describe('parts/drawing (parseDrawingPart, FWorksheet.drawingPart, FChartsheet.drawingPart)', () => {
     it('faithfully parses twoCellAnchor, oneCellAnchor, absoluteAnchor and all 6 object choices (Transitional & Strict)', () => {
         const part = makeDrawingPart(
             `<xdr:wsDr xmlns:xdr="${XDR_NS}" xmlns:a="${DRAWINGML_MAIN_NS}" xmlns:r="${OFFICE_REL_NS}">

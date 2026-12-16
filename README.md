@@ -26,7 +26,7 @@ pnpm add ooxml-inspector
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, cell values, formulas, rows, columns, and merged ranges | `Workbook`, `Worksheet`, `Chartsheet`, `Sheet`, `resolveCellValue()`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic value resolution |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, cell values, formulas, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `resolveCellValue()`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic value resolution |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.) | `wb.parts.workbook`, `wb.parts.styles()`, `wb.parts.theme()`, `wb.parts.metadata()`, `wb.parts.coreProperties()`, `ws.part`, `cs.part`, `ws.tableParts()`, `ws.commentsPart()`, `ws.threadedCommentsPart()`, `ws.drawingPart()`, `ws.chartParts()`, etc.; 1:1 OOXML names with omitted attributes kept as `undefined` |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access via `wb.rawPackage` |
 

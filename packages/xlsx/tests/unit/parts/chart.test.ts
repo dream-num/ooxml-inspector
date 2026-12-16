@@ -19,7 +19,7 @@ const MINIMAL_PIE_CHART = `<?xml version="1.0" encoding="UTF-8"?>
   </c:chart>
 </c:chartSpace>`;
 
-describe('Worksheet.chartParts & Chartsheet.chartParts', () => {
+describe('FWorksheet.chartParts & FChartsheet.chartParts', () => {
     it('resolves worksheet, grouped-shape, and chartsheet charts with shared workbook caching', () => {
         const wb = openWorkbook(
             zipSync({

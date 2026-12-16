@@ -46,7 +46,7 @@ Start at the highest level that answers your question and drop down only when yo
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, cell values, rows, columns, and merged ranges | `Workbook`, `Worksheet`, `Chartsheet`, `Sheet`, `resolveCellValue()`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, cell values, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `resolveCellValue()`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.) | `wb.parts.*` (`workbook`, `styles()`, `sharedStrings()`, `theme()`, `metadata()`, `calcChain()`, `coreProperties()`, `extendedProperties()`, `customProperties()`, `externalLinks()`, `persons()`), `ws.part`, `cs.part`, `ws.tableParts()`, `ws.commentsPart()`, `ws.threadedCommentsPart()`, `ws.drawingPart()`, `ws.chartParts()`, `cs.drawingPart()`, `cs.chartParts()`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
@@ -54,24 +54,24 @@ Start at the highest level that answers your question and drop down only when yo
 
 ### Opening a Workbook
 
-- `openWorkbook(bytes, options?)` / `Workbook.open(bytes, options?)`: Synchronously opens a `.xlsx` / `.xlsm` / `.xltx` archive. `OpenWorkbookOptions.maxUncompressedBytes` defaults to 200 MiB.
+- `openWorkbook(bytes, options?)` / `FWorkbook.open(bytes, options?)`: Synchronously opens a `.xlsx` / `.xlsm` / `.xltx` archive. `OpenWorkbookOptions.maxUncompressedBytes` defaults to 200 MiB.
 
-### Facade (Common Queries)
+### Facade (`F*` Common Queries)
 
-- **`Workbook`**
-  - Unified `<sheets>` tab view (0-based `tabIndex` matches OOXML `activeTab` and `localSheetId`; case-insensitive name lookups): `tabs` (zero-parse `readonly WorkbookTab[]`), `hasSheet(name)`, `sheet(name)`, `sheetAt(tabIndex)`, `sheets()`, and `activeSheet()` (resolved from `bookViews[0]?.activeTab ?? 0`, returning `Sheet = Worksheet | Chartsheet`).
+- **`FWorkbook`**
+  - Unified `<sheets>` tab view (0-based `tabIndex` matches OOXML `activeTab` and `localSheetId`; case-insensitive name lookups): `tabs` (zero-parse `readonly WorkbookTab[]`), `hasSheet(name)`, `sheet(name)`, `sheetAt(tabIndex)`, `sheets()`, and `activeSheet()` (resolved from `bookViews[0]?.activeTab ?? 0`, returning `FSheet = FWorksheet | FChartsheet`).
   - Filtered worksheet projection (case-insensitive): `worksheetNames`, `hasWorksheet(name)`, `worksheet(name)`, `worksheetAt(index)`, `worksheets()`.
   - Filtered chartsheet projection (case-insensitive): `chartsheetNames`, `hasChartsheet(name)`, `chartsheet(name)`, `chartsheetAt(index)`, `chartsheets()`.
   - Workbook-level lookups & semantics: `definedName(name, options?)`, `definedNames(options?)` (sheet-local shadows global), `table(name)`, `tables()`, `person(id)`, `sharedStrings()` (decoded shared string table with single-pass `ST_Xstring` unescaping and `<rPh>` excluded), `date1904`.
   - Part Model & XML/OPC drill-down: `parts` (`WorkbookParts`: `workbook`, `sharedStrings()`, `styles()`, `theme()`, `metadata()`, `calcChain()`, `coreProperties()`, `extendedProperties()`, `customProperties()`, `externalLinks()`, `persons()`), `xmlDocument()`, `rawPart`, `rawPackage`.
-- **`Worksheet`** (`kind: 'worksheet'`, `tabIndex`)
+- **`FWorksheet`** (`kind: 'worksheet'`, `tabIndex`)
   - Metadata and common views: `name`, `sheetId`, `state`, `path`, `dimension`, `sheetFormatPr`, `cols`, `rows`, `mergeCells`.
   - Sparse lookup: `col(colIndex)`, `row(rowNumber)`, `cell(ref)`, `cellAt(row, col)`, `forEachCell(fn)`.
   - Semantic values: `cellValue(ref)`, `cellValueAt(row, col)` returning `ResolvedCellValue` (`value`, `valueType`, `hasCachedValue`).
   - Drill-down: `part` (`WorksheetPart`), `tableParts()`, `commentsPart()`, `threadedCommentsPart()`, `drawingPart()`, `chartParts()`, `xmlDocument()`, `rawPart`.
-- **`Chartsheet`** (`kind: 'chartsheet'`, `tabIndex`)
+- **`FChartsheet`** (`kind: 'chartsheet'`, `tabIndex`)
   - Metadata and drill-down: `name`, `sheetId`, `state`, `path`, `part` (`ChartsheetPart`), `drawingPart()`, `chartParts()`, `xmlDocument()`, `rawPart`.
-- **`Sheet`**: Discriminated union `Worksheet | Chartsheet` (`sheet.kind === 'worksheet' | 'chartsheet'`).
+- **`FSheet`**: Discriminated union `FWorksheet | FChartsheet` (`sheet.kind === 'worksheet' | 'chartsheet'`).
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**: Standalone semantic value resolver for any `Cell`.
 - **`richTextToPlainText(richText)`**: Extracts plain text from a `RichText` value (`wb.parts.sharedStrings()?.si[index]`, `cell.is`, or `ws.commentsPart()?.commentList[index].text`), excluding `<rPh>` phonetic runs.
 - **`drawingTextBodyToPlainText(textBody)`**: Extracts plain text from a DrawingML `DrawingTextBody` (`sp.txBody` in `DrawingPart`, or `tx.rich` after narrowing `ChartTitle.tx?.type === 'rich'` in `ChartPart`).
@@ -105,7 +105,7 @@ Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for thread
 
 ### Error Handling
 
-- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing a `Sheet` from another `Workbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, drawing (including DrawingML shape/text/fill validation errors inside `ws.drawingPart()` / `cs.drawingPart()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, cell reference, or cell value structures.
+- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, drawing (including DrawingML shape/text/fill validation errors inside `ws.drawingPart()` / `cs.drawingPart()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, cell reference, or cell value structures.
 - `DrawingMlError` (re-exported from `@ooxml-inspector/drawingml`, with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`): Thrown directly by `wb.parts.theme()` (`INVALID_THEME`) and `ws.chartParts()` / `cs.chartParts()` (`INVALID_CHART`) on malformed theme or chart structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`; syntactically malformed XML throws `XmlError` from `@ooxml-inspector/xml`.)
 
 ## License

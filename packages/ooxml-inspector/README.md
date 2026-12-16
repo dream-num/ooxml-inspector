@@ -39,7 +39,7 @@ Start at the highest level that answers your question and drop down only when yo
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, cell values, formulas, rows, columns, and merged ranges | `Workbook`, `Worksheet`, `Chartsheet`, `Sheet`, `resolveCellValue()`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, cell values, formulas, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `resolveCellValue()`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.) | `wb.parts.workbook`, `wb.parts.styles()`, `wb.parts.sharedStrings()`, `wb.parts.theme()`, `wb.parts.metadata()`, `wb.parts.calcChain()`, `wb.parts.coreProperties()`, `wb.parts.extendedProperties()`, `wb.parts.customProperties()`, `wb.parts.externalLinks()`, `wb.parts.persons()`, `ws.part`, `cs.part`, `ws.tableParts()`, `ws.commentsPart()`, `ws.threadedCommentsPart()`, `ws.drawingPart()`, `ws.chartParts()`, `cs.drawingPart()`, `cs.chartParts()`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
@@ -153,11 +153,11 @@ if (pivot) {
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
-import { XlsxError, type StylesPart, type Worksheet } from 'ooxml-inspector/xlsx';
+import { XlsxError, type FWorksheet, type StylesPart } from 'ooxml-inspector/xlsx';
 
 try {
     const wb = openWorkbook(bytes, { maxUncompressedBytes: 50 * 1024 * 1024 });
-    const ws: Worksheet | undefined = wb.worksheetAt(0);
+    const ws: FWorksheet | undefined = wb.worksheetAt(0);
     const styles: StylesPart | undefined = wb.parts.styles();
     console.log(ws?.name, styles?.cellXfs.length);
 } catch (err) {

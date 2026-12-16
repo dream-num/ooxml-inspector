@@ -39,7 +39,7 @@ function expectChartsheetError(xml: string): void {
     }
 }
 
-describe('parts/chartsheet (parseChartsheetPart & Workbook.chartsheets)', () => {
+describe('parts/chartsheet (parseChartsheetPart & FWorkbook.chartsheets)', () => {
     it('faithfully parses ChartsheetPart (Transitional & Strict), preserving undefined and xmlDocument()', () => {
         const part = makeChartsheetPart(
             `<chartsheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">

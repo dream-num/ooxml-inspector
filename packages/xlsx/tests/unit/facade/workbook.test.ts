@@ -7,7 +7,7 @@ import {
     SPREADSHEET_NS,
     SPREADSHEET_STRICT_NS,
 } from '../../../src/common/namespace.js';
-import { Chartsheet, Workbook, Worksheet, XlsxError, openWorkbook } from '../../../src/index.js';
+import { FChartsheet, FWorkbook, FWorksheet, XlsxError, openWorkbook } from '../../../src/index.js';
 import { PERSON_REL_TYPE } from '../../../src/parts/persons/index.js';
 
 const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -58,7 +58,7 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         });
 
         const wb = openWorkbook(archive);
-        expect(wb).toBeInstanceOf(Workbook);
+        expect(wb).toBeInstanceOf(FWorkbook);
         expect(wb.date1904).toBe(true);
         // WorkbookPart 忠实保留全部 3 条 <sheet>（含 ChartTab）
         expect(wb.parts.workbook.sheets).toHaveLength(3);
@@ -93,7 +93,7 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
 
         // 普通工作表过滤投影（大小写不敏感）
         const first = wb.worksheet('first');
-        expect(first).toBeInstanceOf(Worksheet);
+        expect(first).toBeInstanceOf(FWorksheet);
         expect(first?.kind).toBe('worksheet');
         expect(first?.tabIndex).toBe(0);
         expect(first?.name).toBe('First');
@@ -128,9 +128,9 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         expect(wb.sheetAt(-1)).toBeUndefined();
         expect(wb.sheetAt(1.5)).toBeUndefined();
 
-        // activeTab="1" 精确命中 ChartTab（Chartsheet）
+        // activeTab="1" 精确命中 ChartTab（FChartsheet）
         const active = wb.activeSheet();
-        expect(active).toBeInstanceOf(Chartsheet);
+        expect(active).toBeInstanceOf(FChartsheet);
         expect(active?.kind).toBe('chartsheet');
         expect(active?.tabIndex).toBe(1);
         expect(active?.name).toBe('ChartTab');

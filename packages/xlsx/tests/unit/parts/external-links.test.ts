@@ -39,7 +39,7 @@ function expectExtLinkError(xml: string, code = 'INVALID_EXTERNAL_LINK'): void {
     }
 }
 
-describe('parts/external-links (parseExternalLinkPart & Workbook.parts.externalLinks)', () => {
+describe('parts/external-links (parseExternalLinkPart & FWorkbook.parts.externalLinks)', () => {
     it('faithfully parses externalBook, ddeLink, oleLink (Transitional & Strict), and xmlDocument()', () => {
         const bookPart = makeExternalLinkPart(
             `<externalLink xmlns="${SPREADSHEET_NS}" xmlns:xxl21="http://schemas.microsoft.com/office/spreadsheetml/2021/extlinks2021">

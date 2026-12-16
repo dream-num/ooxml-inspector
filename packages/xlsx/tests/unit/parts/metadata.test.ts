@@ -38,7 +38,7 @@ function expectMetadataError(xml: string): void {
     }
 }
 
-describe('parts/metadata (parseMetadataPart & Workbook.parts.metadata)', () => {
+describe('parts/metadata (parseMetadataPart & FWorkbook.parts.metadata)', () => {
     it('faithfully parses metadataTypes, metadataStrings, futureMetadata, cellMetadata, valueMetadata, and xmlDocument()', () => {
         const part = makeMetadataPart(
             `<metadata xmlns="${SPREADSHEET_STRICT_NS}">

@@ -38,7 +38,7 @@ function expectCalcChainError(xml: string, code: string): void {
     }
 }
 
-describe('parts/calc-chain (parseCalcChainPart & Workbook.parts.calcChain)', () => {
+describe('parts/calc-chain (parseCalcChainPart & FWorkbook.parts.calcChain)', () => {
     it('faithfully parses <calcChain> entries (Transitional & Strict), omitted i/flags, and xmlDocument()', () => {
         const part = makeCalcChainPart(
             `<calcChain xmlns="${SPREADSHEET_NS}">
