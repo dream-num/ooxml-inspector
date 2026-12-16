@@ -29,7 +29,7 @@ description: 核对 OOXML 规范、制作真实 Excel 样张或验证 Excel 读�
 ### 3. 调研与设计解耦落盘并沉淀测试
 - **客观调研入 `docs/research/<domain>/`（按 OOXML Part 与元素层级分目录，如 `xlsx/worksheet/<element>.md`、`xlsx/styles/<section>.md`）**：只记录与本项目代码无关的客观事实，并显式区分三类证据——**规范条款**、**Excel 实测（含平台与版本号）**、**未实测范围**。
 - **模块设计入 `docs/design/`**：只记录本项目架构与 API 决策，通过相对链接引用 `docs/research/` 的结论，不复制考证细节。
-- **测试沉淀**：将最小真 Excel 样张（登记于 `tests/fixtures/README.md`）与对应单测/集成用例落盘到目标包，确保 `check`、`typecheck`、`test` 与 `build` 全部通过。
+- **测试沉淀**：按[样张清单](../../../packages/xlsx/tests/fixtures/README.md)区分原生输入、人工输入、第三方生成件和 Excel 重存件，登记母本与改动并补齐对应单测或集成用例，确保 `check`、`typecheck`、`test` 与 `build` 全部通过。
 
 **完成标准**：`docs/research/` 中每条规则均附清晰证据标注且不含项目代码耦合；`docs/design/` 链接准确；每条已验证分支均有对应测试并全部通过。
 

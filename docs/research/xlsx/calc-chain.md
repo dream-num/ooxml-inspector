@@ -21,8 +21,8 @@
 ## 2. Excel 实测（Mac Excel `16.115.3`）
 
 在 4 份由 Mac Excel 原生保存的黄金样张中观察到的 `xl/calcChain.xml`：
-- **`formulas-excel.xlsx`**：含 11 条 `<c>` 记录，数组公式单元格携带 `a="1"`，新依赖层级携带 `l="1"`：`<c r="D1" i="1" l="1" a="1"/><c r="C1" i="1"/>...<c r="D2" i="1"/>`。
-- **`metadata-dynarray-excel.xlsx`**：动态数组公式 `=SEQUENCE(3,1)` 写出单条 `<c r="C1" i="1" l="1" a="1"/>`。
-- **`cells-excel.xlsx`**：写出 `<c r="G1" i="1" l="1"/><c r="F1" i="1"/>`。
-- **`comments-table-excel.xlsx`**：汇总行公式写出 `<c r="B4" i="1" l="1"/>`。
+- **`excel-native/worksheet/formulas.xlsx`**：含 11 条 `<c>` 记录，数组公式单元格携带 `a="1"`，新依赖层级携带 `l="1"`：`<c r="D1" i="1" l="1" a="1"/><c r="C1" i="1"/>...<c r="D2" i="1"/>`。
+- **`excel-native/workbook/dynamic-array-metadata.xlsx`**：动态数组公式 `=SEQUENCE(3,1)` 写出单条 `<c r="C1" i="1" l="1" a="1"/>`。
+- **`excel-native/worksheet/cell-values.xlsx`**：写出 `<c r="G1" i="1" l="1"/><c r="F1" i="1"/>`。
+- **`excel-native/tables/comments-and-totals.xlsx`**：汇总行公式写出 `<c r="B4" i="1" l="1"/>`。
 - **与工作表公式一致性**：当 `xl/calcChain.xml` 中残留指向非公式单元格的 `<c>` 记录时，Mac Excel 打开工作簿会弹出内容修复提示。

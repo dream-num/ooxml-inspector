@@ -3,7 +3,7 @@
 本文档记录 `xl/workbook.xml` 中的 `<bookViews>` / `<calcPr>` 与 `xl/worksheets/sheet*.xml` 中的 `<sheetProtection>` / `<headerFooter>` 相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **实测样张**：`sheet-protection-hf-excel.xlsx`、`defined-names-excel.xlsx`（均已脱敏入库）
+- **实测样张**：`excel-native/worksheet/protection-header-footer.xlsx`、`excel-native/workbook/defined-names.xlsx`（均已脱敏入库）
 - **未实测范围**：Windows Excel、Excel for the Web、旧版 4 位十六进制 `password` 哈希、`evenHeader`/`evenFooter`/`firstHeader`/`firstFooter`、`calcMode="manual"` 与 `refMode="R1C1"`。
 
 ---
@@ -17,7 +17,7 @@
   - 含 13 个可选属性（`calcId`、`calcMode`、`fullCalcOnLoad`、`refMode`、`iterate`、`iterateCount`、`iterateDelta`、`fullPrecision`、`calcCompleted`、`calcOnSave`、`concurrentCalc`、`concurrentManualCount`、`forceFullCalc`）。
 
 ### Excel 实测（Mac Excel `16.115.3`）
-在 `defined-names-excel.xlsx` 等所有真实 Excel 样张的 `xl/workbook.xml` 中均观察到：
+在 `excel-native/workbook/defined-names.xlsx` 等所有真实 Excel 样张的 `xl/workbook.xml` 中均观察到：
 ```xml
 <bookViews><workbookView xWindow="4420" yWindow="660" windowWidth="24980" windowHeight="18460"/></bookViews>
 <calcPr calcId="191029"/>
@@ -35,7 +35,7 @@
   - `<sequence>` 子元素依次为可选 `<oddHeader>`、`<oddFooter>`、`<evenHeader>`、`<evenFooter>`、`<firstHeader>`、`<firstFooter>`（均为 `ST_Xstring`）。
 
 ### Excel 实测（Mac Excel `16.115.3`）
-在 `sheet-protection-hf-excel.xlsx` 中对工作表设置密码保护（允许设置单元格格式）及左/中页眉与右页脚后，Excel 写出：
+在 `excel-native/worksheet/protection-header-footer.xlsx` 中对工作表设置密码保护（允许设置单元格格式）及左/中页眉与右页脚后，Excel 写出：
 
 ```xml
 <sheetProtection algorithmName="SHA-512" hashValue="..." saltValue="..." spinCount="100000" sheet="1" objects="1" scenarios="1" formatCells="0"/>

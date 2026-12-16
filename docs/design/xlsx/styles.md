@@ -177,11 +177,11 @@ export interface FStyle {
 | 前两项未命中，存在覆盖该列的列记录 | 按文档顺序取最后一条覆盖记录的 `Col.style` |
 | 均未命中 | 隐式索引 0 |
 
-合并区域逐坐标查询。交叠列的选择与 `ws.col()` 检查首条声明的语义不同。例如[交叠列样张](../../../packages/xlsx/tests/fixtures/style-selection/omit.xlsx)的 C1，最后一条列记录没有 style，坐标查询选 XF 0，列句柄仍能查到第一条上的 1。读样式不补写单元格，不影响遍历与使用范围。
+合并区域逐坐标查询。交叠列的选择与 `ws.col()` 检查首条声明的语义不同。例如[交叠列样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/column-overlap-omitted-style.xlsx)的 C1，最后一条列记录没有 style，坐标查询选 XF 0，列句柄仍能查到第一条上的 1。读样式不补写单元格，不影响遍历与使用范围。
 
 ### 6.2 调用示例
 
-打开 [paths.xlsx](../../../packages/xlsx/tests/fixtures/style-components/paths.xlsx) 的 Mix 工作表。第 4 行为黄底，B:E 列为蓝色粗体、两位小数。
+打开 [单元格记录样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/cell-record-variants.xlsx) 的 Mix 工作表。第 4 行为黄底，B:E 列为蓝色粗体、两位小数。
 
 ```ts
 const b4 = ws.cell('B4');
@@ -201,7 +201,7 @@ ws.cell('B5').style()?.numFmtId;                 // 2
 ### 6.3 组件与缺失记录
 
 - `index` 和 `partModel` 指向选中的原始 XF。保留原始 ID 的省略状态。共享同一 XF 的坐标可按工作簿和索引复用查询结果。
-- `font`、`fill`、`border` 省略 ID 时读取对应集合的第 0 项。若集合也为空，返回 `undefined`。例如 [partial.xlsx](../../../packages/xlsx/tests/fixtures/style-components/partial.xlsx) 的 B4 只声明了边框，`declaredStyle()?.font` 为 `undefined`，`style()?.font` 读取字体 0。不会从列补入蓝色粗体。
+- `font`、`fill`、`border` 省略 ID 时读取对应集合的第 0 项。若集合也为空，返回 `undefined`。例如 [仅声明边框的样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/border-only-omitted-ids.xlsx) 的 B4 只声明了边框，`declaredStyle()?.font` 为 `undefined`，`style()?.font` 读取字体 0。不会从列补入蓝色粗体。
 - `numFmtId` 为 `partModel.numFmtId ?? 0`。即使文件没有写出内建格式定义，也可直接断言 ID。`numFmt` 只查询该 ID 的显式定义。自定义格式可读 `style()?.numFmt?.formatCode`。
 - `alignment` 和 `protection` 保留 XF 的子对象。未声明时返回 `undefined`，例如不能将缺少 protection 解释为已解锁。
 - 隐式索引 0 且文件没有样式表或 XF 0 时，`style()` 返回 `undefined`。Excel 重存时可能补写默认记录，检查原件时不构造这条记录。

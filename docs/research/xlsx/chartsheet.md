@@ -2,7 +2,7 @@
 
 - 对应规范：ECMA-376 Part 1 §12.3.2（Chartsheet Part）、§18.3.1.12（`CT_Chartsheet`）、§18.3.1.82（`CT_ChartsheetPr`）、§18.3.1.87（`CT_ChartsheetView`）、§18.3.1.85（`CT_ChartsheetProtection`）、§18.3.1.63（`CT_CsPageSetup`）
 - 实测环境：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- 黄金样张：`packages/xlsx/tests/fixtures/workbook-sheets-excel.xlsx`、`packages/xlsx/tests/fixtures/chartsheet-excel.xlsx`
+- 黄金样张：`packages/xlsx/tests/fixtures/excel-native/workbook/sheets-and-chart-tabs.xlsx`、`packages/xlsx/tests/fixtures/excel-native/drawing/chart-sheet.xlsx`
 
 ## 1. 规范定义摘要
 
@@ -14,9 +14,9 @@
 
 ## 2. 真机 Excel 实测观察
 
-1. **`workbook-sheets-excel.xlsx`（默认图表工作表 `ChartTab`）**：
+1. **`excel-native/workbook/sheets-and-chart-tabs.xlsx`（默认图表工作表 `ChartTab`）**：
    - Excel 保存写出 `<sheetPr/>`、`<sheetViews><sheetView tabSelected="1" zoomScale="143" workbookViewId="0" zoomToFit="1"/></sheetViews>`、`<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>` 与 `<drawing r:id="rId1"/>`（`rId1` 在 `xl/chartsheets/_rels/sheet1.xml.rels` 中指向 `../drawings/drawing1.xml`）。
-2. **`chartsheet-excel.xlsx`（自定义页面设置与页眉）**：
+2. **`excel-native/drawing/chart-sheet.xlsx`（自定义页面设置与页眉）**：
    - 设置横向打印、黑白、草稿模式与居中页眉 `"Chart Header"` 并保存后，Excel 写出：
      - `<pageSetup paperSize="9" orientation="landscape" blackAndWhite="1" draft="1" horizontalDpi="0" verticalDpi="0"/>`（实测 `horizontalDpi`/`verticalDpi` 可为 `0`，因此解析器按 `xsd:unsignedInt` 接受 `0`）；
      - `<headerFooter><oddHeader>&amp;CChart Header</oddHeader></headerFooter>`。

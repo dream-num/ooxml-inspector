@@ -3,7 +3,7 @@
 本文档记录 `xl/worksheets/sheet*.xml` 中自动筛选（`<autoFilter>` / `<filterColumn>` / `<sortState>`）与条件格式（`<conditionalFormatting>` / `<cfRule>`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **实测样张**：`links-filter-dv-excel.xlsx`、`styles-dxfs-tables-excel.xlsx`（均已脱敏入库）
+- **实测样张**：`excel-native/worksheet/links-filters-validation.xlsx`、`excel-native/styles/conditional-table-formats.xlsx`（均已脱敏入库）
 - **未实测范围**：Windows Excel、Excel for the Web、`<top10>` / `<customFilters>` / `<dynamicFilter>` / `<colorFilter>` / `<iconFilter>` / `<dateGroupItem>` / `<sortState>` 以及 `<colorScale>` / `<dataBar>` / `<iconSet>` 的真 Excel 写出。
 
 ---
@@ -24,7 +24,7 @@
 ## 2. Excel 原生写出行为
 
 ### Excel 实测（Mac Excel `16.115.3`）
-1. 在 `links-filter-dv-excel.xlsx` 中对 `A1:B4` 按第 1 列筛选 `"Alpha"` 后，Excel 写出：
+1. 在 `excel-native/worksheet/links-filters-validation.xlsx` 中对 `A1:B4` 按第 1 列筛选 `"Alpha"` 后，Excel 写出：
    ```xml
    <autoFilter ref="A1:B4">
      <filterColumn colId="0">
@@ -33,7 +33,7 @@
    </autoFilter>
    ```
    同时在 `<sheetPr>` 上写出 `filterMode="1"`，并在 `<sheetData>` 中对被筛选隐藏的行写出 `<row r="3" hidden="1">`。
-2. 在 `styles-dxfs-tables-excel.xlsx` 中对 `B2:B3` 添加 `> 10` 的条件格式后，Excel 写出：
+2. 在 `excel-native/styles/conditional-table-formats.xlsx` 中对 `B2:B3` 添加 `> 10` 的条件格式后，Excel 写出：
    ```xml
    <conditionalFormatting sqref="B2:B3">
      <cfRule type="cellIs" dxfId="0" priority="1" stopIfTrue="1" operator="greaterThan">

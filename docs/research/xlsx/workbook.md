@@ -95,7 +95,7 @@
 - **ECMA-376 Part 1 §18.2.9 / §18.2.8（`CT_ExternalReferences` / `CT_ExternalReference`）**：容器至少包含 1 条 `<externalReference r:id="..."/>`。
 
 ### Excel 实测（Mac Excel `16.115.3`）
-- **`workbook-sheets-excel.xlsx`**：Excel 原生写出 `<fileVersion appName="xl" lastEdited="7" lowestEdited="7" rupBuild="11129"/>` 与 `<workbookPr defaultThemeVersion="202300"/>`。
-- **`workbook-protection-excel.xlsx`**：通过 Excel 原生设置密码保护工作簿结构并保存后，写出 `<workbookProtection workbookAlgorithmName="SHA-512" workbookHashValue="..." workbookSaltValue="..." workbookSpinCount="100000" lockStructure="1"/>`（省略旧式 `workbookPassword`）。
-- **`external-links-excel.xlsx`**：通过 Excel 原生建立外部工作簿引用公式并保存后，在 `xl/workbook.xml` 中写出 `<externalReferences><externalReference r:id="rId2"/></externalReferences>`（详见 [external-links.md](./external-links.md)）。
+- **`excel-native/workbook/sheets-and-chart-tabs.xlsx`**：Excel 原生写出 `<fileVersion appName="xl" lastEdited="7" lowestEdited="7" rupBuild="11129"/>` 与 `<workbookPr defaultThemeVersion="202300"/>`。
+- **`excel-native/workbook/structure-protection.xlsx`**：通过 Excel 原生设置密码保护工作簿结构并保存后，写出 `<workbookProtection workbookAlgorithmName="SHA-512" workbookHashValue="..." workbookSaltValue="..." workbookSpinCount="100000" lockStructure="1"/>`（省略旧式 `workbookPassword`）。
+- **`excel-native/workbook/external-links.xlsx`**：通过 Excel 原生建立外部工作簿引用公式并保存后，在 `xl/workbook.xml` 中写出 `<externalReferences><externalReference r:id="rId2"/></externalReferences>`（详见 [external-links.md](./external-links.md)）。
 - **未实测范围**：旧式 `workbookPassword` / `revisionsPassword` 属性、Strict `<workbookProtection>` 拒绝分支、`<workbookPr>` 除 `date1904`/`defaultThemeVersion` 外的其余 16 个可选属性在本机 Mac Excel 中的往返行为未实测。

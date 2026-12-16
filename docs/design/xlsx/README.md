@@ -83,7 +83,7 @@ packages/xlsx/
 └── tests/
     ├── unit/                         # 自构造最小 XML / 合成 ZIP 单测
     ├── integration/                  # 基于真 Excel 样张的集成回归测试
-    └── fixtures/                     # 脱敏真 Excel 黄金样张与来源清单 README.md
+    └── fixtures/                     # 按来源分类的样张与清单 README.md
 ```
 
 ## 3. Part Model 契约与按需加载策略

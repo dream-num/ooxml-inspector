@@ -20,7 +20,7 @@
 
 ## 2. Excel 实测（Mac Excel `16.115.3`）
 
-在 `metadata-dynarray-excel.xlsx` 中通过 Excel 原生写入动态数组公式 `=SEQUENCE(3,1)` 并保存：
+在 `excel-native/workbook/dynamic-array-metadata.xlsx` 中通过 Excel 原生写入动态数组公式 `=SEQUENCE(3,1)` 并保存：
 - `xl/_rels/workbook.xml.rels` 自动生成 `Type=".../relationships/sheetMetadata" Target="metadata.xml"`；
 - `xl/worksheets/sheet1.xml` 写出 `<c r="C1" cm="1"><f t="array" ref="C1:C3">_xlfn.SEQUENCE(3,1)</f><v>1</v></c>` 及溢出值 `C2=2`、`C3=3`；
 - `xl/metadata.xml` 实际写出：

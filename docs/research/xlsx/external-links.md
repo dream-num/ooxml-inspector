@@ -2,7 +2,7 @@
 
 - 对应规范：ECMA-376 Part 1 §12.3.8（External Workbook References Part）、§18.14（`CT_ExternalLink`、`CT_ExternalBook`、`CT_DdeLink`、`CT_OleLink`）
 - 实测环境：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- 黄金样张：`packages/xlsx/tests/fixtures/external-links-excel.xlsx`
+- 黄金样张：`packages/xlsx/tests/fixtures/excel-native/workbook/external-links.xlsx`
 
 ## 1. 规范定义摘要
 
@@ -14,7 +14,7 @@
    - `<externalBook r:id="...">` 下按序包含可选 `<sheetNames>`（含 1..n `<sheetName val="..."/>`）、可选 `<definedNames>`（含 0..n `<definedName name="..." refersTo="..." sheetId="..."/>`）与可选 `<sheetDataSet>`（含 1..n `<sheetData sheetId="..." refreshError="...">`，内含 `<row r="...">` / `<cell r="..." t="..." vm="..."><v>...</v></cell>`）。
    - `<externalBook r:id>` 在 `xl/externalLinks/_rels/externalLink*.xml.rels` 中对应关系类型为 `externalLinkPath`、`TargetMode="External"` 的外部文件路径。
 
-## 2. 真机 Excel 实测观察（`external-links-excel.xlsx`）
+## 2. 真机 Excel 实测观察（`excel-native/workbook/external-links.xlsx`）
 
 在 Mac Excel `16.115.3` 中同时打开源工作簿 `extsource.xlsx`（`Sheet1!A1=123.5`、`B1="SourceText"`、`C1=TRUE`，命名区域 `ExternalRate=Sheet1!$A$1`）与消费工作簿 `extlink.xlsx`（引用 `=[extsource.xlsx]Sheet1!A1`、`B1`、`C1` 与 `=extsource.xlsx!ExternalRate`）并保存：
 1. `xl/workbook.xml` 写入 `<externalReferences><externalReference r:id="rId2"/></externalReferences>`，`xl/_rels/workbook.xml.rels` 将 `rId2` 指向 `externalLinks/externalLink1.xml`（`Type=".../relationships/externalLink"`）。

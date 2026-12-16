@@ -12,9 +12,9 @@ function loadFixture(name: string): Uint8Array {
     return fs.readFileSync(path.join(fixturesDir, name));
 }
 
-describe('integration: real Mac Excel 16.115.3 fixtures', () => {
-    it('reads workbook-sheets-excel.xlsx (sheet states, order, and chartsheet filtering)', () => {
-        const wb = openWorkbook(loadFixture('workbook-sheets-excel.xlsx'));
+describe('integration: XLSX fixtures', () => {
+    it('reads sheets-and-chart-tabs.xlsx (sheet states, order, and chartsheet filtering)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/sheets-and-chart-tabs.xlsx'));
 
         expect(wb.date1904).toBe(false);
         // Part Model 忠实保留 4 条 <sheet>（含 ChartTab），Facade 仅保留 3 张普通表
@@ -30,8 +30,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(summary?.cell('B2').value).toBe(10);
     });
 
-    it('reads shared-strings-excel.xlsx (dedup, whitespace preserve, multiline, and rich text)', () => {
-        const wb = openWorkbook(loadFixture('shared-strings-excel.xlsx'));
+    it('reads shared-strings.xlsx (dedup, whitespace preserve, multiline, and rich text)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/shared-strings.xlsx'));
         const sheet = wb.worksheetAt(0);
 
         expect(wb.sharedStrings()).toEqual(['Hello', '  padded  ', 'line1\nline2', 'BoldNormal']);
@@ -49,8 +49,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(sheet?.cell('A5').richText?.r).toHaveLength(2);
     });
 
-    it('reads cells-excel.xlsx (all scalar types, text vs error #DIV/0!, and styled empty cell)', () => {
-        const wb = openWorkbook(loadFixture('cells-excel.xlsx'));
+    it('reads cell-values.xlsx (all scalar types, text vs error #DIV/0!, and styled empty cell)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/cell-values.xlsx'));
         const sheet = wb.worksheetAt(0);
 
         expect(sheet?.cell('A1')).toMatchObject({ value: 42.5, valueType: 'number' });
@@ -64,8 +64,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(sheet?.cell('H1')).toMatchObject({ exists: true, value: null, valueType: 'empty' });
     });
 
-    it('reads formulas-excel.xlsx (normal, string/empty-string/bool caches, shared, and array formulas)', () => {
-        const wb = openWorkbook(loadFixture('formulas-excel.xlsx'));
+    it('reads formulas.xlsx (normal, string/empty-string/bool caches, shared, and array formulas)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/formulas.xlsx'));
         const sheet = wb.worksheetAt(0);
 
         expect(sheet?.cell('B1')).toMatchObject({
@@ -107,8 +107,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(sheet?.cell('D2').value).toBe(21);
     });
 
-    it('reads dimension-excel.xlsx (empty, single non-A1 cell, sparse, and styled/merged bounds)', () => {
-        const wb = openWorkbook(loadFixture('dimension-excel.xlsx'));
+    it('reads used-range.xlsx (empty, single non-A1 cell, sparse, and styled/merged bounds)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/used-range.xlsx'));
 
         expect(wb.worksheet('Empty')?.dimension()).toMatchObject({
             ref: 'A1',
@@ -151,8 +151,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(styledMerged?.cell('C2').mergedRange()?.ref).toBe('B2:D3');
     });
 
-    it('reads merge-cells-excel.xlsx (absent <mergeCells> and horizontal/vertical/block merges)', () => {
-        const wb = openWorkbook(loadFixture('merge-cells-excel.xlsx'));
+    it('reads merged-cells.xlsx (absent <mergeCells> and horizontal/vertical/block merges)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/merged-cells.xlsx'));
 
         const noMerge = wb.worksheet('NoMerge');
         expect(noMerge?.mergedRanges()).toEqual([]);
@@ -172,8 +172,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(merges?.cell('D4').mergedRange()?.ref).toBe('C3:E5');
     });
 
-    it('reads cols-rows-excel.xlsx (sheetFormatPr, cols ranges, and row attributes incl. cell-less rows)', () => {
-        const wb = openWorkbook(loadFixture('cols-rows-excel.xlsx'));
+    it('reads rows-and-columns.xlsx (sheetFormatPr, cols ranges, and row attributes incl. cell-less rows)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/rows-and-columns.xlsx'));
 
         const def = wb.worksheet('DefaultSheet');
         expect(def?.parts.worksheet.sheetFormatPr).toMatchObject({
@@ -267,8 +267,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
     });
 
     it.each([
-        ['styles-col-first-excel.xlsx', 1, 2, 9],
-        ['styles-row-first-excel.xlsx', 2, 1, 2],
+        ['excel-native/styles/column-before-row.xlsx', 1, 2, 9],
+        ['excel-native/styles/row-before-column.xlsx', 2, 1, 2],
     ] as const)('行列交叉位置的独立格式记录 %s', (file, colIndex, rowIndex, formatId) => {
         const ws = openWorkbook(loadFixture(file)).worksheet('Axes');
         const col = ws?.col('B').declaredStyle();
@@ -293,7 +293,9 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
     });
 
     it('逐项区分交叉样张中缺失、空白、省略索引、显式零与独立 XF', () => {
-        const ws = openWorkbook(loadFixture('styles-coordinate-input.xlsx')).worksheet('Axes');
+        const ws = openWorkbook(
+            loadFixture('synthetic/styles/row-column-intersection.xlsx'),
+        ).worksheet('Axes');
         expect(ws?.row(2).partModel?.customFormat).toBe(true);
         expect(ws?.row(3).partModel?.customFormat).toBe(false);
         expect(ws?.row(4).partModel?.customFormat).toBeUndefined();
@@ -322,9 +324,9 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
     });
 
     it('Excel 重存后，行样式零值在有列样式的位置留下无索引空格', () => {
-        const ws = openWorkbook(loadFixture('styles-coordinate-resaved-excel.xlsx')).worksheet(
-            'Axes',
-        );
+        const ws = openWorkbook(
+            loadFixture('excel-resaved/styles/row-column-intersection.xlsx'),
+        ).worksheet('Axes');
         expect(ws?.col('M').exists).toBe(false);
         expect(ws?.row(2).declaredStyle()?.index).toBe(2);
         for (const r of [3, 4, 5, 6]) {
@@ -341,7 +343,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
     });
 
     it('区分同一工作表中共享的 XF、单独声明的 XF 与省略的索引', () => {
-        const wb = openWorkbook(loadFixture('styles-direct-excel.xlsx'));
+        const wb = openWorkbook(loadFixture('excel-native/styles/direct-references.xlsx'));
         const ws = wb.worksheet('Direct');
         const shared = ws?.cell('D1').declaredStyle();
         expect(shared?.index).toBe(1);
@@ -374,7 +376,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
     });
 
     it('在 Excel 样张的人工副本中保留显式零索引', () => {
-        const parts = unzipSync(loadFixture('styles-direct-excel.xlsx'));
+        const parts = unzipSync(loadFixture('excel-native/styles/direct-references.xlsx'));
         const path = 'xl/worksheets/sheet1.xml';
         const original = parts[path];
         if (!original) throw new Error('Missing sheet1.xml');
@@ -401,30 +403,35 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
 
     it('从 Excel 样张读取行列共享的 XF 和单元格直接引用的组件', () => {
         const sheet = (name: string) => openWorkbook(loadFixture(name)).worksheetAt(0);
-        const ws = openWorkbook(loadFixture('cols-rows-excel.xlsx')).worksheet('ColsAndRows');
+        const ws = openWorkbook(
+            loadFixture('excel-native/worksheet/rows-and-columns.xlsx'),
+        ).worksheet('ColsAndRows');
         const rowStyle = ws?.row(4).declaredStyle();
         expect(rowStyle?.index).toBe(1);
         expect(ws?.col('H').declaredStyle()).toBe(rowStyle);
-        expect(sheet('styles-fonts-excel.xlsx')?.cell('A1').declaredStyle()?.font?.b).toBe(true);
+        expect(sheet('excel-native/styles/fonts.xlsx')?.cell('A1').declaredStyle()?.font?.b).toBe(
+            true,
+        );
         expect(
-            sheet('styles-fills-excel.xlsx')?.cell('A3').declaredStyle()?.fill?.patternFill
+            sheet('excel-native/styles/fills.xlsx')?.cell('A3').declaredStyle()?.fill?.patternFill
                 ?.patternType,
         ).toBe('lightTrellis');
         expect(
-            sheet('styles-borders-excel.xlsx')?.cell('B2').declaredStyle()?.border?.bottom?.style,
+            sheet('excel-native/styles/borders.xlsx')?.cell('B2').declaredStyle()?.border?.bottom
+                ?.style,
         ).toBe('double');
-        const xfs = sheet('styles-xfs-excel.xlsx');
+        const xfs = sheet('excel-native/styles/alignment-protection.xlsx');
         expect(xfs?.cell('A4').declaredStyle()?.alignment?.textRotation).toBe(45);
         expect(xfs?.cell('A7').declaredStyle()?.protection?.locked).toBe(false);
-        const formats = sheet('styles-numfmts-excel.xlsx');
+        const formats = sheet('excel-native/styles/number-formats.xlsx');
         const builtIn = formats?.cell('A1').declaredStyle();
         expect(builtIn?.partModel.numFmtId).toBe(4);
         expect(builtIn?.numFmt).toBeUndefined();
         expect(formats?.cell('A4').declaredStyle()?.numFmt?.formatCode).toBe('0.00"元"');
     });
 
-    it('reads styles-numfmts-excel.xlsx (<numFmts> custom formats vs omitted built-in format)', () => {
-        const wb = openWorkbook(loadFixture('styles-numfmts-excel.xlsx'));
+    it('reads number-formats.xlsx (<numFmts> custom formats vs omitted built-in format)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/styles/number-formats.xlsx'));
         const styles = wb.parts.styles();
 
         expect(styles).toBeDefined();
@@ -438,8 +445,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(styles?.xmlDocument().root.name).toBe('styleSheet');
     });
 
-    it('reads styles-fonts-excel.xlsx (<fonts> bold/italic/strike/underlines/vertAlign/theme fonts)', () => {
-        const wb = openWorkbook(loadFixture('styles-fonts-excel.xlsx'));
+    it('reads fonts.xlsx (<fonts> bold/italic/strike/underlines/vertAlign/theme fonts)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/styles/fonts.xlsx'));
         const styles = wb.parts.styles();
 
         expect(styles?.fonts).toHaveLength(26);
@@ -480,8 +487,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(styles?.fonts[25]).toMatchObject({ vertAlign: 'subscript' });
     });
 
-    it('reads styles-fills-excel.xlsx (<fills> reserved none/gray125, theme+tint, solid RGB, and patterns)', () => {
-        const wb = openWorkbook(loadFixture('styles-fills-excel.xlsx'));
+    it('reads fills.xlsx (<fills> reserved none/gray125, theme+tint, solid RGB, and patterns)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/styles/fills.xlsx'));
         const styles = wb.parts.styles();
 
         expect(styles?.fills).toHaveLength(36);
@@ -515,8 +522,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
     });
 
-    it('reads styles-borders-excel.xlsx (<borders> empty sides, mixed edge styles/colors, and diagonals)', () => {
-        const wb = openWorkbook(loadFixture('styles-borders-excel.xlsx'));
+    it('reads borders.xlsx (<borders> empty sides, mixed edge styles/colors, and diagonals)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/styles/borders.xlsx'));
         const styles = wb.parts.styles();
 
         expect(styles?.borders).toHaveLength(14);
@@ -559,8 +566,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
     });
 
-    it('reads styles-xfs-excel.xlsx (<cellXfs>, <cellStyleXfs>, <cellStyles>, alignment, and protection)', () => {
-        const wb = openWorkbook(loadFixture('styles-xfs-excel.xlsx'));
+    it('reads alignment-protection.xlsx (<cellXfs>, <cellStyleXfs>, <cellStyles>, alignment, and protection)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/styles/alignment-protection.xlsx'));
         const styles = wb.parts.styles();
 
         expect(styles?.cellStyleXfs).toHaveLength(42);
@@ -610,8 +617,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
     });
 
-    it('reads styles-dxfs-tables-excel.xlsx (<dxfs> conditional formatting diff & <tableStyles> defaults)', () => {
-        const wb = openWorkbook(loadFixture('styles-dxfs-tables-excel.xlsx'));
+    it('reads conditional-table-formats.xlsx (<dxfs> conditional formatting diff & <tableStyles> defaults)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/styles/conditional-table-formats.xlsx'));
         const styles = wb.parts.styles();
 
         expect(styles?.dxfs).toHaveLength(1);
@@ -641,8 +648,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
     });
 
-    it('reads defined-names-excel.xlsx (<definedNames> global, sheet-scoped, and hidden names)', () => {
-        const wb = openWorkbook(loadFixture('defined-names-excel.xlsx'));
+    it('reads defined-names.xlsx (<definedNames> global, sheet-scoped, and hidden names)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/defined-names.xlsx'));
 
         expect(wb.parts.workbook.definedNames).toHaveLength(3);
         expect(wb.parts.workbook.definedNames[0]).toMatchObject({
@@ -665,8 +672,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
     });
 
-    it('reads sheet-views-page-excel.xlsx (<sheetPr>, <sheetViews>, <pageMargins>, and <pageSetup>)', () => {
-        const wb = openWorkbook(loadFixture('sheet-views-page-excel.xlsx'));
+    it('reads views-and-page-setup.xlsx (<sheetPr>, <sheetViews>, <pageMargins>, and <pageSetup>)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/views-and-page-setup.xlsx'));
         const ws = wb.worksheetAt(0)?.parts.worksheet;
 
         expect(ws?.sheetPr).toMatchObject({
@@ -713,8 +720,10 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
     });
 
-    it('reads links-filter-dv-excel.xlsx (<hyperlinks>, <dataValidations>, and <sheetPr filterMode>) and tableParts', () => {
-        const wb = openWorkbook(loadFixture('links-filter-dv-excel.xlsx'));
+    it('reads links-filters-validation.xlsx (<hyperlinks>, <dataValidations>, and <sheetPr filterMode>) and tableParts', () => {
+        const wb = openWorkbook(
+            loadFixture('excel-native/worksheet/links-filters-validation.xlsx'),
+        );
         const mainSheet = wb.worksheet('Main');
         const ws = mainSheet?.parts.worksheet;
 
@@ -780,7 +789,9 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             formula2: '100',
         });
 
-        const tblWb = openWorkbook(loadFixture('styles-dxfs-tables-excel.xlsx'));
+        const tblWb = openWorkbook(
+            loadFixture('excel-native/styles/conditional-table-formats.xlsx'),
+        );
         const tblSheet = tblWb.worksheetAt(0);
         const tblWs = tblSheet?.parts.worksheet;
         expect(tblWs?.tableParts).toEqual([{ rId: 'rId1' }]);
@@ -814,8 +825,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
     });
 
-    it('reads comments-table-excel.xlsx (TablePart & CommentsPart via ws.parts and FWorksheet facade)', () => {
-        const wb = openWorkbook(loadFixture('comments-table-excel.xlsx'));
+    it('reads comments-and-totals.xlsx (TablePart & CommentsPart via ws.parts and FWorksheet facade)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/tables/comments-and-totals.xlsx'));
         const sheet = wb.worksheetAt(0);
         const tables = sheet?.parts.tables() ?? [];
 
@@ -898,8 +909,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(comments?.xmlDocument().root.name).toBe('comments');
     });
 
-    it('reads rich-text-excel.xlsx (multi-run <rPr> styles, superscript/subscript, and <rPh>/<phoneticPr>)', () => {
-        const wb = openWorkbook(loadFixture('rich-text-excel.xlsx'));
+    it('reads rich-text.xlsx (multi-run <rPr> styles, superscript/subscript, and <rPh>/<phoneticPr>)', () => {
+        const wb = openWorkbook(loadFixture('excel-resaved/worksheet/rich-text.xlsx'));
         const sheet = wb.worksheetAt(0);
         const sst = wb.parts.sharedStrings();
 
@@ -955,8 +966,10 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
     });
 
-    it('reads sheet-protection-hf-excel.xlsx (<bookViews>, <calcPr>, <sheetProtection>, <headerFooter>)', () => {
-        const wb = openWorkbook(loadFixture('sheet-protection-hf-excel.xlsx'));
+    it('reads protection-header-footer.xlsx (<bookViews>, <calcPr>, <sheetProtection>, <headerFooter>)', () => {
+        const wb = openWorkbook(
+            loadFixture('excel-native/worksheet/protection-header-footer.xlsx'),
+        );
 
         expect(wb.parts.workbook.bookViews).toHaveLength(1);
         expect(wb.parts.workbook.bookViews[0]?.windowWidth).toBeGreaterThan(0);
@@ -988,8 +1001,10 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
     });
 
-    it('reads sheet-extra-excel.xlsx and legacyDrawing on comments-table-excel.xlsx', () => {
-        const wb = openWorkbook(loadFixture('sheet-extra-excel.xlsx'));
+    it('reads print-breaks-and-ranges.xlsx and legacyDrawing on excel-native/tables/comments-and-totals.xlsx', () => {
+        const wb = openWorkbook(
+            loadFixture('excel-resaved/worksheet/print-breaks-and-ranges.xlsx'),
+        );
         const ws = wb.worksheetAt(0)?.parts.worksheet;
 
         expect(ws?.protectedRanges).toMatchObject([
@@ -1025,12 +1040,14 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             { sqref: 'A2', numberStoredAsText: true, evalError: undefined },
         ]);
 
-        const commentsWb = openWorkbook(loadFixture('comments-table-excel.xlsx'));
+        const commentsWb = openWorkbook(
+            loadFixture('excel-native/tables/comments-and-totals.xlsx'),
+        );
         expect(commentsWb.worksheetAt(0)?.parts.worksheet.legacyDrawing).toEqual({ rId: 'rId1' });
     });
 
-    it('reads workbook-protection-excel.xlsx (<fileVersion> and SHA-512 <workbookProtection>)', () => {
-        const wb = openWorkbook(loadFixture('workbook-protection-excel.xlsx'));
+    it('reads structure-protection.xlsx (<fileVersion> and SHA-512 <workbookProtection>)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/structure-protection.xlsx'));
 
         expect(wb.parts.workbook.fileVersion).toEqual({
             appName: 'xl',
@@ -1050,8 +1067,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(wb.parts.workbook.workbookProtection?.workbookSaltValue).toBeTruthy();
     });
 
-    it('reads metadata-dynarray-excel.xlsx (xl/metadata.xml XLDAPR dynamic array & cell cm)', () => {
-        const wb = openWorkbook(loadFixture('metadata-dynarray-excel.xlsx'));
+    it('reads dynamic-array-metadata.xlsx (xl/metadata.xml XLDAPR dynamic array & cell cm)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/dynamic-array-metadata.xlsx'));
         const sheet = wb.worksheetAt(0);
         const meta = wb.parts.metadata();
 
@@ -1102,7 +1119,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         ]);
         expect(calcChain?.xmlDocument().root.name).toBe('calcChain');
 
-        const formulasWb = openWorkbook(loadFixture('formulas-excel.xlsx'));
+        const formulasWb = openWorkbook(loadFixture('excel-native/worksheet/formulas.xlsx'));
         expect(formulasWb.parts.calcChain()?.c).toHaveLength(11);
         expect(formulasWb.parts.calcChain()?.c[0]).toMatchObject({
             r: 'D1',
@@ -1112,8 +1129,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
     });
 
-    it('reads docprops-excel.xlsx (core.xml & app.xml) and docprops-custom-excel.xlsx (custom.xml)', () => {
-        const wb = openWorkbook(loadFixture('docprops-excel.xlsx'));
+    it('reads document-properties.xlsx (core.xml & app.xml) and excel-resaved/workbook/custom-properties.xlsx (custom.xml)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/document-properties.xlsx'));
         const core = wb.parts.coreProperties();
 
         expect(core?.path).toBe('/docProps/core.xml');
@@ -1161,7 +1178,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(app?.xmlDocument().root.name).toBe('Properties');
         expect(wb.parts.customProperties()).toBeUndefined();
 
-        const customWb = openWorkbook(loadFixture('docprops-custom-excel.xlsx'));
+        const customWb = openWorkbook(loadFixture('excel-resaved/workbook/custom-properties.xlsx'));
         const custom = customWb.parts.customProperties();
         expect(custom?.path).toBe('/docProps/custom.xml');
         expect(custom?.properties).toEqual([
@@ -1204,8 +1221,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(custom?.xmlDocument().root.name).toBe('Properties');
     });
 
-    it('reads external-links-excel.xlsx (xl/externalLinks/externalLink1.xml & workbook externalReferences)', () => {
-        const wb = openWorkbook(loadFixture('external-links-excel.xlsx'));
+    it('reads external-links.xlsx (xl/externalLinks/externalLink1.xml & workbook externalReferences)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/external-links.xlsx'));
 
         expect(wb.parts.workbook.externalReferences).toEqual([{ rId: 'rId2' }]);
         const links = wb.parts.externalLinks();
@@ -1245,8 +1262,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(link?.xmlDocument().root.name).toBe('externalLink');
     });
 
-    it('reads chartsheet-excel.xlsx and workbook-sheets-excel.xlsx (Chartsheet facade & activeSheet)', () => {
-        const wb = openWorkbook(loadFixture('chartsheet-excel.xlsx'));
+    it('reads chart-sheet.xlsx and excel-native/workbook/sheets-and-chart-tabs.xlsx (Chartsheet facade & activeSheet)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-sheet.xlsx'));
         const charts = wb.chartsheets();
         expect(charts).toHaveLength(1);
 
@@ -1284,7 +1301,9 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(cs?.parts.chartsheet.drawing).toEqual({ rId: 'rId1' });
         expect(cs?.xmlDocument().root.name).toBe('chartsheet');
 
-        const baseWb = openWorkbook(loadFixture('workbook-sheets-excel.xlsx'));
+        const baseWb = openWorkbook(
+            loadFixture('excel-native/workbook/sheets-and-chart-tabs.xlsx'),
+        );
         expect(baseWb.tabs).toEqual([
             { tabIndex: 0, kind: 'worksheet', name: 'Summary', sheetId: 1, state: 'visible' },
             { tabIndex: 1, kind: 'worksheet', name: 'HiddenSheet', sheetId: 2, state: 'hidden' },
@@ -1312,8 +1331,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(baseWb.chartsheets()[0]?.parts.chartsheet.drawing).toEqual({ rId: 'rId1' });
     });
 
-    it('reads threaded-comments-excel.xlsx (xl/persons/person.xml & xl/threadedComments/threadedComment1.xml)', () => {
-        const wb = openWorkbook(loadFixture('threaded-comments-excel.xlsx'));
+    it('reads threaded-comments.xlsx (xl/persons/person.xml & xl/threadedComments/threadedComment1.xml)', () => {
+        const wb = openWorkbook(loadFixture('excel-resaved/worksheet/threaded-comments.xlsx'));
         const persons = wb.parts.persons();
         expect(persons?.path).toBe('/xl/persons/person.xml');
         expect(persons?.persons).toHaveLength(3);
@@ -1396,7 +1415,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
     });
 
     it('reads xl/theme/theme1.xml via Workbook.parts.theme() on real Excel fixture', () => {
-        const wb = openWorkbook(loadFixture('workbook-sheets-excel.xlsx'));
+        const wb = openWorkbook(loadFixture('excel-native/workbook/sheets-and-chart-tabs.xlsx'));
         const theme = wb.parts.theme();
 
         expect(theme?.path).toBe('/xl/theme/theme1.xml');
@@ -1457,8 +1476,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         }
     });
 
-    it('supports Workbook-level Facade lookups on real Excel fixtures (definedName, table, person)', () => {
-        const dnWb = openWorkbook(loadFixture('defined-names-excel.xlsx'));
+    it('supports Workbook-level Facade lookups on XLSX fixtures (definedName, table, person)', () => {
+        const dnWb = openWorkbook(loadFixture('excel-native/workbook/defined-names.xlsx'));
         expect(dnWb.definedName('salestotal')?.text).toBe('Data!$A$2:$A$3');
         expect(dnWb.definedName('localrate', { sheet: 'data', localOnly: true })?.text).toBe(
             '0.15',
@@ -1470,20 +1489,24 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             'SalesTotal',
         ]);
 
-        const tblExcelWb = openWorkbook(loadFixture('comments-table-excel.xlsx'));
+        const tblExcelWb = openWorkbook(
+            loadFixture('excel-native/tables/comments-and-totals.xlsx'),
+        );
         const tblHit = tblExcelWb.table('orderstable');
         expect(tblHit?.worksheet).toBe(tblExcelWb.worksheetAt(0));
         expect(tblHit?.table.displayName).toBe('OrdersTable');
         expect(tblExcelWb.tables()).toHaveLength(1);
 
-        const tcExcelWb = openWorkbook(loadFixture('threaded-comments-excel.xlsx'));
+        const tcExcelWb = openWorkbook(
+            loadFixture('excel-resaved/worksheet/threaded-comments.xlsx'),
+        );
         expect(tcExcelWb.person('{11111111-1111-1111-1111-111111111111}')?.displayName).toBe(
             'Alice',
         );
     });
 
-    it('reads drawing-excel.xlsx (shape with txBody, embedded chart graphicFrame, and embedded PNG pic)', () => {
-        const wb = openWorkbook(loadFixture('drawing-excel.xlsx'));
+    it('reads shapes-chart-picture.xlsx (shape with txBody, embedded chart graphicFrame, and embedded PNG pic)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
         const sheet = wb.worksheetAt(0);
         const drawing = sheet?.parts.drawing();
 
@@ -1548,8 +1571,8 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         }
     });
 
-    it('reads charts-excel.xlsx (4 real Excel charts: barChart, lineChart, pieChart, scatterChart)', () => {
-        const wb = openWorkbook(loadFixture('charts-excel.xlsx'));
+    it('reads charts.xlsx (4 real Excel charts: barChart, lineChart, pieChart, scatterChart)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/charts.xlsx'));
         const sheet = wb.worksheetAt(0);
         const charts = sheet?.parts.charts() ?? [];
 

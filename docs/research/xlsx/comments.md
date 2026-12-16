@@ -3,7 +3,7 @@
 本文档记录 `xl/comments*.xml`（`<comments>`，`CT_Comments`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **实测样张**：`comments-table-excel.xlsx`（脱敏入库；作者名已脱敏为 `fixture`）
+- **实测样张**：`excel-native/tables/comments-and-totals.xlsx`（脱敏入库；作者名已脱敏为 `fixture`）
 - **未实测范围**：Windows Excel、Excel for the Web、`comment/@guid`、`<commentPr>`、多作者以及 Office 365 线程批注（`xl/threadedComments/` 扩展 Part）。
 
 ---
@@ -26,7 +26,7 @@
 ## 2. Excel 原生写出行为
 
 ### Excel 实测（Mac Excel `16.115.3`）
-在 `comments-table-excel.xlsx` 中对 `A1` 与 `B2` 添加批注（`B2` 含换行）后，Excel 写出 `xl/comments1.xml`：
+在 `excel-native/tables/comments-and-totals.xlsx` 中对 `A1` 与 `B2` 添加批注（`B2` 含换行）后，Excel 写出 `xl/comments1.xml`：
 
 ```xml
 <comments>

@@ -3,7 +3,7 @@
 本文档记录 `xl/styles.xml` 中 `<alignment>`（`CT_CellAlignment`）、`<protection>`（`CT_CellProtection`）、`<xf>`（`CT_Xf`）、`<cellStyleXfs>`、`<cellXfs>` 与 `<cellStyles>`（`CT_CellStyle`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **实测样张**：`styles-xfs-excel.xlsx`（脱敏入库）
+- **实测样张**：`excel-native/styles/alignment-protection.xlsx`（脱敏入库）
 - **未实测范围**：Windows Excel、Excel for the Web、`quotePrefix`、`pivotButton`、`relativeIndent`、`justifyLastLine`、`readingOrder`、`cellStyle.iLevel`/`hidden`、以及 `textRotation` 在 `181`–`254` 或 `> 255` 区间时 Excel 的读取容错行为。
 
 ---
@@ -32,7 +32,7 @@
 ## 2. Excel 原生写出行为
 
 ### Excel 实测（Mac Excel `16.115.3`）
-在 `styles-xfs-excel.xlsx` 中对 `A1`–`A7` 分别设置居中顶对齐+自动换行、左对齐+缩进 2、缩小字体填充、逆时针 45°、顺时针 -30°、竖排文字、解锁+隐藏公式后，Excel 写出的 `<cellXfs>` 与 `<cellStyles>` 关键内容：
+在 `excel-native/styles/alignment-protection.xlsx` 中对 `A1`–`A7` 分别设置居中顶对齐+自动换行、左对齐+缩进 2、缩小字体填充、逆时针 45°、顺时针 -30°、竖排文字、解锁+隐藏公式后，Excel 写出的 `<cellXfs>` 与 `<cellStyles>` 关键内容：
 
 ```xml
 <cellXfs count="8">

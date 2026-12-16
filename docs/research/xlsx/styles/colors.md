@@ -23,7 +23,7 @@
 | `tint` | `xsd:double`（`[-1.0, 1.0]`，规范默认 `0.0`） | 可选 | 施加在基色上的亮度调整系数（负值变暗，正值变亮） |
 
 ### Excel 实测（Mac Excel `16.115.3`）
-在 `cells-excel.xlsx` 与 `styles-numfmts-excel.xlsx` 的 `xl/styles.xml` 中观察到：
+在 `excel-native/worksheet/cell-values.xlsx` 与 `excel-native/styles/number-formats.xlsx` 的 `xl/styles.xml` 中观察到：
 1. 纯 RGB 颜色统一写出 8 位大写 `AARRGGBB`，例如字体红色 `<color rgb="FFFF0000"/>`、实心浅蓝填充 `<fgColor rgb="FF00B0F0"/>`。
 2. 主题色与亮度微调同时写出 `theme` 与 `tint`，并常与 `<bgColor indexed="65"/>` 成对出现：
    ```xml

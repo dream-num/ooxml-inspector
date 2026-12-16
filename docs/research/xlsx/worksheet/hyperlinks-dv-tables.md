@@ -3,7 +3,7 @@
 本文档记录 `xl/worksheets/sheet*.xml` 中超链接（`<hyperlinks>`）、数据验证（`<dataValidations>`）与表格引用（`<tableParts>`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **实测样张**：`links-filter-dv-excel.xlsx`、`styles-dxfs-tables-excel.xlsx`（均已脱敏入库）
+- **实测样张**：`excel-native/worksheet/links-filters-validation.xlsx`、`excel-native/styles/conditional-table-formats.xlsx`（均已脱敏入库）
 - **未实测范围**：Windows Excel、Excel for the Web、`dataValidations.disablePrompts`/`xWindow`/`yWindow`、`dataValidation.showDropDown`（注意规范中 `showDropDown="1"` 实际隐藏下拉箭头）、`imeMode` 及非连续多区间 `sqref`。
 
 ---
@@ -25,7 +25,7 @@
 ## 2. Excel 原生写出行为
 
 ### Excel 实测（Mac Excel `16.115.3`）
-在 `links-filter-dv-excel.xlsx` 的 `xl/worksheets/sheet1.xml` 中观察到：
+在 `excel-native/worksheet/links-filters-validation.xlsx` 的 `xl/worksheets/sheet1.xml` 中观察到：
 
 ```xml
 <dataValidations count="2">
@@ -43,7 +43,7 @@
 </hyperlinks>
 ```
 
-在 `styles-dxfs-tables-excel.xlsx` 中观察到：
+在 `excel-native/styles/conditional-table-formats.xlsx` 中观察到：
 ```xml
 <tableParts count="1"><tablePart r:id="rId1"/></tableParts>
 ```

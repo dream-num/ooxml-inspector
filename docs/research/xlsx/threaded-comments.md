@@ -2,7 +2,7 @@
 
 - 对应规范：`[MS-XLSX]`（Excel Extensions to the Office Open XML SpreadsheetML File Format）Threaded Comments 扩展（命名空间 `http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments`）：`CT_PersonList`、`CT_Person`、`CT_ThreadedComments`、`CT_ThreadedComment`、`CT_ThreadedCommentMentions`、`CT_Mention`
 - 实测环境：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- 黄金样张：`packages/xlsx/tests/fixtures/threaded-comments-excel.xlsx`
+- 黄金样张：`packages/xlsx/tests/fixtures/excel-resaved/worksheet/threaded-comments.xlsx`
 
 ## 1. 规范定义摘要
 
@@ -18,7 +18,7 @@
      - 根元素：`<ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments">`（注意首字母大写）；
      - 子元素：0..n 个 `<threadedComment ref="..." dT="..." personId="{GUID}" id="{GUID}" parentId="{GUID}" done="..."/>` 与可选 `<extLst>`；内部按序包含可选 `<text>`、可选 `<mentions>`（0..n 个 `<mention mentionpersonId="{GUID}" mentionId="{GUID}" startIndex="..." length="..."/>`）与可选 `<extLst>`。
 
-## 2. 真机 Excel 实测观察（`threaded-comments-excel.xlsx`）
+## 2. 真机 Excel 实测观察（`excel-resaved/worksheet/threaded-comments.xlsx`）
 
 1. **与旧式 `comments1.xml` 的 `tc={GUID}` 配对机制**：
    - 若仅注入 `threadedComment1.xml` 而不配对带 `<author>tc={ROOT_COMMENT_GUID}</author>` 的旧式 `comments1.xml` 降级批注，Mac Excel `16.115.3` 打开后重存会丢弃未关联的线程批注并将 `person.xml` 裁剪为空 `<personList/>`。

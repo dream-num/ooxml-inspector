@@ -19,6 +19,6 @@
 
 ## 2. Excel 实测（Mac Excel `16.115.3`）
 
-在 `docprops-excel.xlsx` 中通过 Excel 原生设置内置文档属性并保存：
+在 `excel-native/workbook/document-properties.xlsx` 中通过 Excel 原生设置内置文档属性并保存：
 - `/_rels/.rels` 写出 `Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"`；
 - `docProps/core.xml` 按 `<xs:all>` 写出 `<dc:title>Quarterly Report</dc:title>`、`<dc:subject>Finance</dc:subject>`、`<dc:creator>`、`<cp:keywords>xlsx, inspector</cp:keywords>`、`<dc:description>Sample description</dc:description>`、`<cp:lastModifiedBy>`、`<dcterms:modified xsi:type="dcterms:W3CDTF">...</dcterms:modified>` 与 `<cp:category>Reports</cp:category>`。

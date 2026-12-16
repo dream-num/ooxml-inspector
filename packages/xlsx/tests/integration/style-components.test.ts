@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { openWorkbook } from '../../src/index.js';
 
 function load(name: string) {
-    const file = new URL(`../fixtures/style-components/${name}.xlsx`, import.meta.url);
+    const file = new URL(`../fixtures/${name}.xlsx`, import.meta.url);
     const wb = openWorkbook(readFileSync(file));
     const ws = wb.worksheetAt(0);
     if (!ws) throw new Error(name);
@@ -13,12 +13,12 @@ function load(name: string) {
 
 describe('单元格样式组件', () => {
     it.each([
-        ['CRX', 'FFC00000', 'FFC6EFCE', 9],
-        ['RCX', 'FFC00000', 'FFC6EFCE', 9],
-        ['CXR', 'FFC00000', 'FFFFE699', 9],
-        ['RXC', 'FF0066CC', 'FFC6EFCE', 2],
-        ['XCR', 'FF0066CC', 'FFFFE699', 2],
-        ['XRC', 'FF0066CC', 'FFFFE699', 2],
+        ['excel-native/styles/order-column-row-cell', 'FFC00000', 'FFC6EFCE', 9],
+        ['excel-native/styles/order-row-column-cell', 'FFC00000', 'FFC6EFCE', 9],
+        ['excel-native/styles/order-column-cell-row', 'FFC00000', 'FFFFE699', 9],
+        ['excel-native/styles/order-row-cell-column', 'FF0066CC', 'FFC6EFCE', 2],
+        ['excel-native/styles/order-cell-column-row', 'FF0066CC', 'FFFFE699', 2],
+        ['excel-native/styles/order-cell-row-column', 'FF0066CC', 'FFFFE699', 2],
     ] as const)('%s 交点的各项格式来自同一条 XF', (name, font, fill, numFmtId) => {
         const { ws } = load(name);
         expect(ws.cell('B4').style()).toMatchObject({
@@ -39,33 +39,43 @@ describe('单元格样式组件', () => {
     });
 
     it.each([
-        ['missing', 3],
-        ['row-off', 1],
-        ['empty', 0],
-        ['zero', 0],
+        ['synthetic/styles/missing-cell', 3],
+        ['synthetic/styles/disabled-row-style', 1],
+        ['synthetic/styles/empty-cell', 0],
+        ['synthetic/styles/empty-cell-zero-style', 0],
     ] as const)('%s 区分缺失与空记录', (name, index) => {
         expect(load(name).ws.cell('D4').style()?.index).toBe(index);
     });
 
-    it.each(['border', 'partial', 'no-font', 'no-fill'])('%s 缺省组件不从行列补齐', (name) => {
+    it.each([
+        ['synthetic/styles/border-only-explicit-zero', 0, 0],
+        ['synthetic/styles/border-only-omitted-ids', 0, 0],
+        ['synthetic/styles/omitted-font', 0, 2],
+        ['synthetic/styles/omitted-fill', 1, 0],
+    ] as const)('%s 缺省组件不从行列补齐', (name, fontId, fillId) => {
         const { wb, ws } = load(name);
         const styles = wb.parts.styles();
         if (!styles) throw new Error(name);
         const style = ws.cell('B4').style();
-        expect(style?.font).toBe(styles.fonts[name === 'no-fill' ? 1 : 0]);
-        expect(style?.fill).toBe(styles.fills[name === 'no-font' ? 2 : 0]);
+        expect(style?.font).toBe(styles.fonts[fontId]);
+        expect(style?.fill).toBe(styles.fills[fillId]);
         expect(style?.border?.bottom?.style).toBe('medium');
-        if (name === 'partial') expect(ws.cell('B4').declaredStyle()?.font).toBeUndefined();
+        if (name === 'synthetic/styles/border-only-omitted-ids')
+            expect(ws.cell('B4').declaredStyle()?.font).toBeUndefined();
     });
 
-    it.each(['paths', 'sparse-row', 'overlap'])('%s 查询不改变稀疏坐标', (name) => {
+    it.each([
+        ['synthetic/styles/cell-record-variants', 1],
+        ['synthetic/styles/omitted-row-components', 1],
+        ['synthetic/styles/overlapping-columns-with-rows', 3],
+    ] as const)('%s 查询不改变稀疏坐标', (name, colIndex) => {
         const { ws } = load(name);
         const refs = [...ws.iterCells()].map((cell) => cell.ref);
         const range = ws.usedRange()?.ref;
         expect(ws.cell('B4').declaredStyle()).toBeUndefined();
         expect(ws.cell('B4').style()?.index).toBe(3);
         expect(ws.cell('B4').style()?.numFmtId).toBe(0);
-        expect(ws.cell('B5').style()?.index).toBe(name === 'overlap' ? 3 : 1);
+        expect(ws.cell('B5').style()?.index).toBe(colIndex);
         for (const ref of ['C4', 'D4', 'E4']) expect(ws.cell(ref).style()?.index).toBe(0);
         expect([...ws.iterCells()].map((cell) => cell.ref)).toEqual(refs);
         expect(ws.usedRange()?.ref).toBe(range);
@@ -73,7 +83,7 @@ describe('单元格样式组件', () => {
     });
 
     it('报表的表头、日期、负数、百分比、合计和删除线', () => {
-        const { ws } = load('report');
+        const { ws } = load('excel-native/styles/report-formats');
         expect(ws.cell('A1').style()?.font).toMatchObject({
             b: true,
             sz: 14,

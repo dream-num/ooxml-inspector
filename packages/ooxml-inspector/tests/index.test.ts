@@ -8,7 +8,7 @@ import { FCol, FWorkbook, openWorkbook as openFromSubpath } from '../src/xlsx.js
 
 const fixturePath = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
-    '../../xlsx/tests/fixtures/cells-excel.xlsx',
+    '../../xlsx/tests/fixtures/excel-native/worksheet/cell-values.xlsx',
 );
 
 describe('ooxml-inspector aggregate entry', () => {
