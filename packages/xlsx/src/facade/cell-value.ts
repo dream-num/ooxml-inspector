@@ -2,6 +2,7 @@ import { decodeXstring } from '../common/text.js';
 import { parseUnsignedInt, parseXmlBoolean, parseXmlDouble } from '../common/xml-attr.js';
 import { XlsxError } from '../errors.js';
 import type { XlsxErrorOptions } from '../errors.js';
+import { richTextToPlainText } from '../parts/shared/rich-text.js';
 import type { Cell } from '../parts/worksheet/index.js';
 
 /**
@@ -84,7 +85,7 @@ export function resolveCellValue(
         }
         case 'inlineStr': {
             return {
-                value: cell.is ?? '',
+                value: cell.is !== undefined ? richTextToPlainText(cell.is) : '',
                 valueType: 'string',
                 hasCachedValue,
             };

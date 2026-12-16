@@ -8,6 +8,15 @@ export { Sheet } from './facade/sheet.js';
 export { Workbook, openWorkbook } from './facade/workbook.js';
 export type { OpenWorkbookOptions } from './facade/workbook.js';
 export type { CommentsPart, SheetComment } from './parts/comments/index.js';
+export { richTextToPlainText } from './parts/shared/rich-text.js';
+export type {
+    PhoneticAlignment,
+    PhoneticPr,
+    PhoneticRun,
+    PhoneticType,
+    RichText,
+    RichTextRun,
+} from './parts/shared/rich-text.js';
 export type { SharedStringsPart } from './parts/shared-strings/index.js';
 export type {
     Border,
@@ -28,6 +37,7 @@ export type {
     PatternFill,
     PatternType,
     RgbColor,
+    RunPr,
     StyleColor,
     StyleColors,
     StylesPart,

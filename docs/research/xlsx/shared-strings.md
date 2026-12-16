@@ -57,3 +57,18 @@
 ### Excel 实测（Mac Excel `16.115.3`）
 - 输入 `<si><t>line1_x000D_&#10;line2</t></si>`：Excel 读出字符串长度为 `12`（`line1` + `\r` + `\n` + `line2`），说明 Excel 将 `_x000D_` 解码为 `U+000D`。
 - 输入 `<si><t>literal_x005F_x000D_end</t></si>`：Excel 读出 `"literal_x000D_end"`，说明 Excel 将 `_x005F_` 解码为字面量 `_`，不触发二次解码。
+
+---
+
+## 4. 富文本运行段 `<r>` / `<rPr>` 与东亚注音 `<rPh>` / `<phoneticPr>`
+
+### 规范条款
+- **ECMA-376 Part 1 §18.4.4（`CT_RElt`）**：`<r>` 按序包含可选 `<rPr>`（0..1）与必填 `<t>`（1..1，`ST_Xstring`）。
+- **ECMA-376 Part 1 §18.4.7（`CT_RPrElt`）**：`<rPr>` 为无序 `<choice maxOccurs="unbounded">`，支持 15 个与 `<font>`（§18.8.22）同构的字体样式子元素，唯一标签名差异为字体名使用 `<rFont>`（而非 `<name>`）：`rFont`、`charset`、`family`、`b`、`i`、`strike`、`outline`、`shadow`、`condense`、`extend`、`color`、`sz`、`u`、`vertAlign`、`scheme`。
+- **ECMA-376 Part 1 §18.4.6（`CT_PhoneticRun`）与 §18.4.3（`CT_PhoneticPr`）**：`<rPh>` 携带必填 `sb`/`eb`（`xsd:unsignedInt`）与必填 `<t>`；`<phoneticPr>` 携带必填 `fontId`（`ST_FontId`）及可选 `type`（`ST_PhoneticType`，默认 `fullwidthKatakana`）与 `alignment`（`ST_PhoneticAlignment`，默认 `left`）。
+- **适用范围**：`CT_Rst` 同时用于 `sharedStrings.xml` 的 `<si>`、工作表 `<c t="inlineStr">` 的 `<is>` 以及 `comments*.xml` 的 `<comment>/<text>`。
+
+### Excel 实测（Mac Excel `16.115.3`）
+- **多段 `<rPr>` 往返保存**：向工作簿注入含 `<b/>`、`<i/>`、`<strike/>`、`<u val="double"/>`、`<u/>`、`<outline/>`、`<shadow/>`、`<extend val="1"/>`、`<condense val="0"/>`、`<vertAlign val="superscript"/>`、`<vertAlign val="subscript"/>`、`<sz>`、`<color rgb>`、`<color theme tint>`、`<rFont>`、`<family>`、`<charset>`、`<scheme>` 的三段富文本，Excel 无弹窗打开并读出纯文本 `"Styled 2sub"`；原位重存后保留所有非默认样式属性并省略 `<condense val="0"/>`。
+- **注音往返保存**：`<si><t>東京</t><rPh sb="0" eb="2"><t>トウキョウ</t></rPh><phoneticPr fontId="0" type="fullwidthKatakana" alignment="center"/></si>` 原位重存后保留 `<rPh>` 与 `<phoneticPr fontId="0" alignment="center"/>`（省略默认值 `type="fullwidthKatakana"`），单元格读数仍为 `"東京"`。
+- **内联富文本 `<is>`**：输入 `<c r="A3" t="inlineStr"><is><r><rPr><b/><color rgb="FF0000FF"/></rPr><t>Inline</t></r><r><t>Run</t></r></is></c>`，Excel 正常读出 `"InlineRun"` 并保留局部样式，重存时将其归一化迁移至 `xl/sharedStrings.xml`。

@@ -64,7 +64,7 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
         expect(wb.xmlDocument().root.name).toBe('workbook');
 
         const sstPart = wb.sharedStringsPart();
-        expect(sstPart?.strings).toEqual(['StrictVal']);
+        expect(sstPart?.si).toEqual([{ t: 'StrictVal', r: [], rPh: [], phoneticPr: undefined }]);
         expect(sstPart?.xmlDocument().root.name).toBe('sst');
         expect(wb.sharedStrings()).toEqual(['StrictVal']);
 

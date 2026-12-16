@@ -2,7 +2,6 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { formatCellRef, parseCellRange, parseCellRef } from '../../common/cell-ref.js';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { readRichText } from '../../common/text.js';
 import {
     parseOutlineLevel,
     parsePositiveUnsignedInt,
@@ -11,6 +10,8 @@ import {
     parseXmlDouble,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readRichText } from '../shared/rich-text.js';
+import type { RichText } from '../shared/rich-text.js';
 
 /**
  * 单元格原始 XML 类型枚举（ECMA-376 Part 1 §18.18.11 `ST_CellType`）。
@@ -62,8 +63,8 @@ export interface Cell {
     readonly ph: boolean | undefined;
     /** 原始 `<v>` 文本；省略 `<v>` 时为 `undefined`，自闭合 `<v/>` 或空 `<v></v>` 为 `''`。 */
     readonly v: string | undefined;
-    /** `<is>` 富文本提取并解码后的文本；省略 `<is>` 时为 `undefined`。 */
-    readonly is: string | undefined;
+    /** `<is>` 忠实富文本模型（省略 `<is>` 时为 `undefined`）。 */
+    readonly is: RichText | undefined;
     readonly f: CellFormula | undefined;
 }
 
@@ -278,7 +279,7 @@ function readCell(
     const ph = parseOptionalCellBool(tag.attr('ph'), 'ph', partPath, ref);
 
     let v: string | undefined;
-    let is: string | undefined;
+    let is: RichText | undefined;
     let f: CellFormula | undefined;
 
     r.readChildren((child) => {
@@ -302,7 +303,7 @@ function readCell(
                     { path: partPath, cellRef: ref },
                 );
             }
-            is = readRichText(r);
+            is = readRichText(r, partPath, 'INVALID_WORKSHEET', ref);
         } else if (child.name === 'f') {
             if (f !== undefined) {
                 throw new XlsxError(

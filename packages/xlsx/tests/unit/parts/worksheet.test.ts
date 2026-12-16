@@ -168,7 +168,15 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
             ref: 'D1',
             t: 'inlineStr',
             v: undefined,
-            is: 'Hi World\r',
+            is: {
+                t: undefined,
+                r: [
+                    { rPr: undefined, t: 'Hi ' },
+                    { rPr: { b: true }, t: 'World\r' },
+                ],
+                rPh: [{ sb: 0, eb: 2, t: 'skip' }],
+                phoneticPr: undefined,
+            },
         });
 
         // 省略 row/@r 与 c/@r 时按顺序递增；无 <v> 时 v 为 undefined

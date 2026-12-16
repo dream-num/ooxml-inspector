@@ -6,6 +6,7 @@ import { isOfficeRelType } from '../common/namespace.js';
 import { XlsxError } from '../errors.js';
 import { parseSharedStringsPart } from '../parts/shared-strings/index.js';
 import type { SharedStringsPart } from '../parts/shared-strings/index.js';
+import { richTextToPlainText } from '../parts/shared/rich-text.js';
 import { parseStylesPart } from '../parts/styles/index.js';
 import type { StylesPart } from '../parts/styles/index.js';
 import { parseWorkbookPart } from '../parts/workbook/index.js';
@@ -36,6 +37,7 @@ export class Workbook {
     private cachedSheets: readonly Sheet[] | undefined;
     private sharedStringsLoaded = false;
     private cachedSharedStrings: SharedStringsPart | undefined;
+    private cachedSharedStringsPlain: readonly string[] | undefined;
     private stylesLoaded = false;
     private cachedStyles: StylesPart | undefined;
 
@@ -180,9 +182,15 @@ export class Workbook {
         return parsed;
     }
 
-    /** 便捷返回解析后的共享字符串数组（不含 `sharedStrings.xml` 时为空数组）。 */
+    /** 便捷返回纯文本共享字符串数组（排除 `<rPh>` 东亚注音；不含 `sharedStrings.xml` 时为空数组）。 */
     sharedStrings(): readonly string[] {
-        return this.sharedStringsPart()?.strings ?? [];
+        if (this.cachedSharedStringsPlain !== undefined) {
+            return this.cachedSharedStringsPlain;
+        }
+        const sst = this.sharedStringsPart();
+        const plain = sst !== undefined ? sst.si.map(richTextToPlainText) : [];
+        this.cachedSharedStringsPlain = plain;
+        return plain;
     }
 
     /** 按需流式解析并缓存 `styles.xml`（不含 `styles` 关系时返回 `undefined`）。 */

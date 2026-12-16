@@ -38,7 +38,44 @@ describe('parts/shared-strings (parseSharedStringsPart)', () => {
         expect(parsed.path).toBe('/xl/sharedStrings.xml');
         expect(parsed.count).toBe(10);
         expect(parsed.uniqueCount).toBe(4);
-        expect(parsed.strings).toEqual(['Plain', '  padded  ', 'BoldNormal\r', '東京']);
+        expect(parsed.si).toEqual([
+            { t: 'Plain', r: [], rPh: [], phoneticPr: undefined },
+            { t: '  padded  ', r: [], rPh: [], phoneticPr: undefined },
+            {
+                t: undefined,
+                r: [
+                    { rPr: undefined, t: 'Bold' },
+                    {
+                        rPr: {
+                            rFont: undefined,
+                            charset: undefined,
+                            family: undefined,
+                            b: true,
+                            i: undefined,
+                            strike: undefined,
+                            outline: undefined,
+                            shadow: undefined,
+                            condense: undefined,
+                            extend: undefined,
+                            color: undefined,
+                            sz: undefined,
+                            u: undefined,
+                            vertAlign: undefined,
+                            scheme: undefined,
+                        },
+                        t: 'Normal\r',
+                    },
+                ],
+                rPh: [],
+                phoneticPr: undefined,
+            },
+            {
+                t: '東京',
+                r: [],
+                rPh: [{ sb: 0, eb: 2, t: 'トウキョウ' }],
+                phoneticPr: { fontId: 0, type: undefined, alignment: undefined },
+            },
+        ]);
 
         const raw = parsed.xmlDocument();
         expect(raw.root.name).toBe('sst');

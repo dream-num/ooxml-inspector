@@ -34,6 +34,12 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         const sheet = wb.sheetAt(0);
 
         expect(wb.sharedStrings()).toEqual(['Hello', '  padded  ', 'line1\nline2', 'BoldNormal']);
+        expect(wb.sharedStringsPart()?.si[3]?.r).toHaveLength(2);
+        expect(wb.sharedStringsPart()?.si[3]?.r[0]).toEqual({ rPr: undefined, t: 'Bold' });
+        expect(wb.sharedStringsPart()?.si[3]?.r[1]).toMatchObject({
+            t: 'Normal',
+            rPr: { sz: 12, color: { theme: 1 }, family: 2, charset: 134, scheme: 'minor' },
+        });
         expect(sheet?.cellValue('A1')?.value).toBe('Hello');
         expect(sheet?.cellValue('A2')?.value).toBe('Hello');
         expect(sheet?.cellValue('A3')?.value).toBe('  padded  ');
@@ -659,23 +665,100 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(sheet?.commentsPart()).toBe(comments);
         expect(comments?.path).toBe('/xl/comments1.xml');
         expect(comments?.authors).toEqual(['fixture']);
-        expect(comments?.commentList).toEqual([
+        expect(comments?.commentList).toMatchObject([
             {
                 ref: 'A1',
                 authorId: 0,
                 guid: undefined,
                 shapeId: 0,
-                text: 'Header note',
+                text: {
+                    t: undefined,
+                    r: [
+                        {
+                            t: 'Header note',
+                            rPr: {
+                                b: true,
+                                sz: 10,
+                                color: { rgb: 'FF000000' },
+                                rFont: 'Microsoft YaHei UI',
+                                charset: 134,
+                            },
+                        },
+                    ],
+                },
             },
             {
                 ref: 'B2',
                 authorId: 0,
                 guid: undefined,
                 shapeId: 0,
-                text: 'Line 1\rLine 2',
+                text: {
+                    t: undefined,
+                    r: [
+                        {
+                            t: 'Line 1\rLine 2',
+                            rPr: { b: true, sz: 10 },
+                        },
+                    ],
+                },
             },
         ]);
         expect(comments?.xmlDocument().root.name).toBe('comments');
+    });
+
+    it('reads rich-text-excel.xlsx (multi-run <rPr> styles, superscript/subscript, and <rPh>/<phoneticPr>)', () => {
+        const wb = openWorkbook(loadFixture('rich-text-excel.xlsx'));
+        const sheet = wb.sheetAt(0);
+        const sst = wb.sharedStringsPart();
+
+        expect(wb.sharedStrings()).toEqual(['Styled 2sub', '東京', 'InlineRun']);
+        expect(sheet?.cellValue('A1')?.value).toBe('Styled 2sub');
+        expect(sheet?.cellValue('A2')?.value).toBe('東京');
+        expect(sheet?.cellValue('A3')?.value).toBe('InlineRun');
+
+        expect(sst?.si[0]?.r).toHaveLength(3);
+        expect(sst?.si[0]?.r[0]).toMatchObject({
+            t: 'Styled ',
+            rPr: {
+                b: true,
+                i: true,
+                strike: true,
+                u: 'double',
+                sz: 14,
+                color: { rgb: 'FFFF0000' },
+                rFont: 'Arial',
+                family: 2,
+            },
+        });
+        expect(sst?.si[0]?.r[1]).toMatchObject({
+            t: '2',
+            rPr: {
+                vertAlign: 'superscript',
+                sz: 9,
+                color: { theme: 4 },
+                scheme: 'minor',
+            },
+        });
+        expect(sst?.si[0]?.r[2]).toMatchObject({
+            t: 'sub',
+            rPr: {
+                u: 'single',
+                vertAlign: 'subscript',
+                outline: true,
+                shadow: true,
+                extend: true,
+            },
+        });
+        expect(sst?.si[1]).toEqual({
+            t: '東京',
+            r: [],
+            rPh: [{ sb: 0, eb: 2, t: 'トウキョウ' }],
+            phoneticPr: { fontId: 0, type: undefined, alignment: 'center' },
+        });
+        expect(sst?.si[2]?.r[0]).toMatchObject({
+            t: 'Inline',
+            rPr: { b: true, color: { rgb: 'FF0000FF' } },
+        });
     });
 
     it('reads sheet-protection-hf-excel.xlsx (<bookViews>, <calcPr>, <sheetProtection>, <headerFooter>)', () => {

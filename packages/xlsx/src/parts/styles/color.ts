@@ -26,13 +26,14 @@ export function parseHexRgb(
     partPath: string,
     elementName: string,
     errorCode: XlsxErrorCode = 'INVALID_STYLES',
+    cellRef?: string,
 ): string {
     const trimmed = raw.trim();
     if (!HEX_RGB_PATTERN.test(trimmed)) {
         throw new XlsxError(
             errorCode,
             `Invalid rgb ${JSON.stringify(raw)} on <${elementName}> in ${partPath}`,
-            { path: partPath },
+            cellRef !== undefined ? { path: partPath, cellRef } : { path: partPath },
         );
     }
     return trimmed;
@@ -45,7 +46,9 @@ export function readStyleColor(
     tag: XmlStartTag,
     partPath: string,
     errorCode: XlsxErrorCode = 'INVALID_STYLES',
+    cellRef?: string,
 ): StyleColor {
+    const errOpts = cellRef !== undefined ? { path: partPath, cellRef } : { path: partPath };
     const rawAuto = tag.attr('auto');
     let auto: boolean | undefined;
     if (rawAuto !== undefined) {
@@ -54,7 +57,7 @@ export function readStyleColor(
             throw new XlsxError(
                 errorCode,
                 `Invalid auto ${JSON.stringify(rawAuto)} on <${tag.name}> in ${partPath}`,
-                { path: partPath },
+                errOpts,
             );
         }
     }
@@ -67,14 +70,16 @@ export function readStyleColor(
             throw new XlsxError(
                 errorCode,
                 `Invalid indexed ${JSON.stringify(rawIndexed)} on <${tag.name}> in ${partPath}`,
-                { path: partPath },
+                errOpts,
             );
         }
     }
 
     const rawRgb = tag.attr('rgb');
     const rgb =
-        rawRgb !== undefined ? parseHexRgb(rawRgb, partPath, tag.name, errorCode) : undefined;
+        rawRgb !== undefined
+            ? parseHexRgb(rawRgb, partPath, tag.name, errorCode, cellRef)
+            : undefined;
 
     const rawTheme = tag.attr('theme');
     let theme: number | undefined;
@@ -84,7 +89,7 @@ export function readStyleColor(
             throw new XlsxError(
                 errorCode,
                 `Invalid theme ${JSON.stringify(rawTheme)} on <${tag.name}> in ${partPath}`,
-                { path: partPath },
+                errOpts,
             );
         }
     }
@@ -97,7 +102,7 @@ export function readStyleColor(
             throw new XlsxError(
                 errorCode,
                 `Invalid tint ${JSON.stringify(rawTint)} on <${tag.name}> in ${partPath}`,
-                { path: partPath },
+                errOpts,
             );
         }
     }

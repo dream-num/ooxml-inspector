@@ -40,7 +40,7 @@ export type {
     PatternFill,
     PatternType,
 } from './fills.js';
-export type { Font, FontScheme, UnderlineValue, VerticalAlignFont } from './fonts.js';
+export type { Font, FontScheme, RunPr, UnderlineValue, VerticalAlignFont } from './fonts.js';
 export type { NumFmt } from './num-fmts.js';
 export type { CellProtection } from './protection.js';
 export type {

@@ -55,10 +55,11 @@ packages/xlsx/
 │   ├── common/
 │   │   ├── namespace.ts              # Strict/Transitional 命名空间与关系 URI 匹配
 │   │   ├── cell-ref.ts               # A1 坐标与 ST_Ref 区域解析与格式化
-│   │   ├── text.ts                   # ST_Xstring 单趟解码与基于 XmlReader 的 <si>/<is> 富文本读取
+│   │   ├── text.ts                   # ST_Xstring 单趟解码
 │   │   ├── xml-attr.ts               # 严格 xsd:unsignedInt / xsd:int / xsd:double / xsd:boolean 解析
 │   │   └── part-base.ts              # XmlPartModel 与私有字节快照懒解析 xmlDocument()
 │   ├── parts/                        # Part Model: 各 OOXML Part 的 1:1 流式忠实解析
+│   │   ├── shared/                   # 跨 Part 共享流式子模型（RichText / CT_Rst / PhoneticPr）
 │   │   ├── workbook/                 # workbook.xml (<workbookPr>, <bookViews>, <sheets>, <definedNames>, <calcPr>)
 │   │   ├── shared-strings/           # sharedStrings.xml (<sst>, <si>, 跳过 <rPh>)
 │   │   ├── styles/                   # styles.xml (<numFmts>, <fonts>, <fills>, <borders>, <cellStyleXfs>, <cellXfs>, <cellStyles>, <dxfs>, <tableStyles>, <colors>)
@@ -209,10 +210,51 @@ export interface WorkbookPart extends XmlPartModel {
 }
 
 /** @public */
+export type PhoneticType =
+    | 'halfwidthKatakana'
+    | 'fullwidthKatakana'
+    | 'Hiragana'
+    | 'noConversion';
+
+/** @public */
+export type PhoneticAlignment = 'noControl' | 'left' | 'center' | 'distributed';
+
+/** @public */
+export interface RichTextRun {
+    readonly rPr: RunPr | undefined;
+    readonly t: string;
+}
+
+/** @public */
+export interface PhoneticRun {
+    readonly sb: number;
+    readonly eb: number;
+    readonly t: string;
+}
+
+/** @public */
+export interface PhoneticPr {
+    readonly fontId: number;
+    readonly type: PhoneticType | undefined;
+    readonly alignment: PhoneticAlignment | undefined;
+}
+
+/** @public */
+export interface RichText {
+    readonly t: string | undefined;
+    readonly r: readonly RichTextRun[];
+    readonly rPh: readonly PhoneticRun[];
+    readonly phoneticPr: PhoneticPr | undefined;
+}
+
+/** @public */
+export function richTextToPlainText(rt: RichText): string;
+
+/** @public */
 export interface SharedStringsPart extends XmlPartModel {
     readonly count: number | undefined;
     readonly uniqueCount: number | undefined;
-    readonly strings: readonly string[];
+    readonly si: readonly RichText[];
 }
 
 /** @public */
@@ -283,7 +325,7 @@ export interface Cell {
     /** 原始 `<v>` 文本；省略 `<v>` 时为 `undefined`，自闭合 `<v/>` 或空 `<v></v>` 为 `''`。 */
     readonly v: string | undefined;
     /** `<is>` 富文本提取并解码后的文本；省略 `<is>` 时为 `undefined`。 */
-    readonly is: string | undefined;
+    readonly is: RichText | undefined;
     readonly f: CellFormula | undefined;
 }
 
@@ -972,7 +1014,7 @@ export interface SheetComment {
     readonly authorId: number;
     readonly guid: string | undefined;
     readonly shapeId: number | undefined;
-    readonly text: string;
+    readonly text: RichText;
 }
 
 /** @public */
