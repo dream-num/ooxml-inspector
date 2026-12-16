@@ -4,7 +4,7 @@
 
 1. **既提供高层语义，又无损保留底层细节**：面向使用方提供 **Facade · Part Model · XML Tree** 三层渐进检查视图——常规查询走 Facade，核对原始 OOXML 属性走 1:1 Part Model，检查未建模区块或扩展时按需下钻到 XML Tree（配合底层 OPC `Package`）。
 2. **流式解析直出纯只读 Part Model**：基于 `@ooxml-inspector/xml` 的零树流式 API 直接把每个 XML Part 翻译为 1:1 忠实于 OOXML 规范的强类型纯数据对象，避免大文件下中间 `XmlNode` 树常驻内存。
-3. **仅 Part 级按需构建 XML Tree**：子元素对象保持纯数据不持有 `XmlNode`；仅在 Part 级顶层对象（如 `ContentTypes`、`Workbook`、`Sheet`、`StylesPart`）按需懒解析并缓存完整 `XmlDocument`（`xmlDocument()`），平时零树开销，访问时命名空间上下文完备。
+3. **仅 Part 级按需构建 XML Tree**：子元素对象保持纯数据不持有 `XmlNode`；仅在 Part 级顶层对象（如 `ContentTypes`、`Workbook`、`Worksheet`、`Chartsheet`、`StylesPart`）按需懒解析并缓存完整 `XmlDocument`（`xmlDocument()`），平时零树开销，访问时命名空间上下文完备。
 4. **Part Model 与 Facade 职责分离**：Part Model 按规范无损翻译单个 Part；跨 Part 解引用、继承与层叠计算、内建查表与主题色推导全部作为运行在内存模型之上的 Facade 能力，不重新解析 XML，也不改变原始事实。
 
 全文使用 [CONTEXT.md](../../CONTEXT.md) 定义的规范术语。
@@ -74,11 +74,11 @@ flowchart TB
 
 ### 3.2 流式解析直出纯数据模型，仅 Part 级保留按需 `xmlDocument()`
 - **子节点不持有 `XmlNode`**：大工作簿（如数十万单元格）中先构建整棵 `XmlDocument` 再转领域对象，会让百万级 `XmlNode`/`XmlAttr` 常驻堆内存；同时子元素对象混入 `XmlNode` 引用后无法直接深度比对或序列化。因此放弃为每个子元素附带 `XmlNode` 引用的方案，改为走 `@ooxml-inspector/xml` 流式 API 直接产出纯只读数据对象。
-- **按需解析仅限于 Part 级**：仅在对应 XML 文件的 Part 级对象（`ContentTypes`、`Workbook`、`Sheet`、`SharedStrings`、`StyleSheet` 等）提供 `xmlDocument(): XmlDocument`。每个 Part 本身即完整合法的 XML 文档，无需处理孤立切片丢失祖先 `xmlns` 上下文的问题；未建模的整块特性、`<extLst>` 或私有扩展（`x14:`、`xr2:` 等）均可经所属 Part 的 `xmlDocument()` 无损读取。
-- **以 `xmlDocument()` 方法替代属性 getter**：与 `Part.bytes()`、`Part.text()`、`Workbook.sheets()` 风格一致，显式提示首次调用会触发 UTF-8 解码与完整树解析并缓存结果，避免在看似零成本的属性读取中隐藏重解析开销。
+- **按需解析仅限于 Part 级**：仅在对应 XML 文件的 Part 级对象（`ContentTypes`、`Workbook`、`Worksheet`、`Chartsheet`、`SharedStringsPart`、`StylesPart` 等）提供 `xmlDocument(): XmlDocument`。每个 Part 本身即完整合法的 XML 文档，无需处理孤立切片丢失祖先 `xmlns` 上下文的问题；未建模的整块特性、`<extLst>` 或私有扩展（`x14:`、`xr2:` 等）均可经所属 Part 的 `xmlDocument()` 无损读取。
+- **以 `xmlDocument()` 方法替代属性 getter**：与 `Part.bytes()`、`Part.text()`、`Workbook.worksheets()` 风格一致，显式提示首次调用会触发 UTF-8 解码与完整树解析并缓存结果，避免在看似零成本的属性读取中隐藏重解析开销。
 
 ### 3.3 三层检查视图分离：Facade、Part Model 与 XML Tree
-- **Facade（高层语义门面）**：面向业务读取与评测的高层语义能力（如 `Workbook` / `Sheet` 门面编排、跨 `sharedStrings` 解引用单元格值、`cellXfs` → `cellStyleXfs` 样式继承、`cell → row → col` 样式层叠、内建 `numFmtId` 映射、结合 DrawingML `theme` 计算最终颜色）均作为只读内存编排运行在 Part Model 之上，与底层 XML 解析解耦。
+- **Facade（高层语义门面）**：面向业务读取与评测的高层语义能力（如 `Workbook` / `Worksheet` / `Chartsheet` 门面编排、跨 `sharedStrings` 解引用单元格值、`cellXfs` → `cellStyleXfs` 样式继承、`cell → row → col` 样式层叠、内建 `numFmtId` 映射、结合 DrawingML `theme` 计算最终颜色）均作为只读内存编排运行在 Part Model 之上，与底层 XML 解析解耦。
 - **Part Model（Part 忠实模型）**：每个 Part 按对应 OOXML 规范做 1:1 忠实翻译，不依赖其他 Part，不补全推断默认值，不做继承合并，满足导出器校验与协议级单元测试对原始事实的要求（具体省略与容器约定见 [xlsx/README.md](./xlsx/README.md)）。
 - **XML Tree（Part 级按需 `XmlDocument`）**：仅在需要检查未建模区块、`<extLst>` 私有扩展或核对字面源码切片时，通过 `xmlDocument()` 懒解析并缓存命名空间感知的只读文档树，配合 `wb.rawPackage` 直达包内任意 OPC Part。
 
@@ -123,7 +123,7 @@ ooxml-inspector/
 1. **`@ooxml-inspector/xml`**：零树同步流式游标（`readXml` / `readXmlBytes`、`XmlReader`、`XmlStartTag`）与按需只读树（`XmlDocument` / `XmlNode`），详见 [xml.md](./xml.md)。
 2. **`@ooxml-inspector/opc`**：ZIP 安全解包、基于 `XmlReader` 的忠实 `ContentTypes`、`Relationships` 与 `CoreProperties`（`docProps/core.xml`）模型（含孤儿 `.rels` 校验与私有字节快照懒解析 `xmlDocument()`）以及关系图寻址，详见 [opc.md](./opc.md)。
 3. **`@ooxml-inspector/drawingml`**：内部共享 DrawingML 包，提供 `ThemePart`（`a:theme`）、`ChartPart`（`c:chartSpace`，覆盖全部 16 种图表类型与 4 类坐标轴）及 `a:` 颜色/几何/视觉属性/图片填充/文本框流式读取器与 `drawingTextBodyToPlainText`，详见 [drawingml.md](./drawingml.md)。
-4. **`@ooxml-inspector/xlsx`**：Part Model（`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart`、`TablePart`、`CommentsPart`、`MetadataPart`、`CalcChainPart`、`ExtendedPropertiesPart`、`CustomPropertiesPart`、`ExternalLinkPart`、`ChartsheetPart`、`ThreadedCommentsPart`、`PersonsPart`、`DrawingPart`、`ThemePart`、`ChartPart` 及跨 Part 富文本 `RichText`）、Facade（`Workbook`、`Sheet`、`resolveCellValue`、`richTextToPlainText`、`drawingTextBodyToPlainText`）与 Part 级按需 XML Tree（`xmlDocument()`），详见 [xlsx/README.md](./xlsx/README.md) 与 [xlsx/styles.md](./xlsx/styles.md)。
+4. **`@ooxml-inspector/xlsx`**：Part Model（`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart`、`TablePart`、`CommentsPart`、`MetadataPart`、`CalcChainPart`、`ExtendedPropertiesPart`、`CustomPropertiesPart`、`ExternalLinkPart`、`ChartsheetPart`、`ThreadedCommentsPart`、`PersonsPart`、`DrawingPart`、`ThemePart`、`ChartPart` 及跨 Part 富文本 `RichText`）、Facade（`Workbook`、`Worksheet`、`Chartsheet`、`Sheet` 判别联合、`resolveCellValue`、`richTextToPlainText`、`drawingTextBodyToPlainText`）与 Part 级按需 XML Tree（`xmlDocument()`），详见 [xlsx/README.md](./xlsx/README.md) 与 [xlsx/styles.md](./xlsx/styles.md)。
 5. **`ooxml-inspector`**：顶层聚合入口与 `./xlsx` 子路径重导出。
 
 后续按专题在既有分层上增量扩展：

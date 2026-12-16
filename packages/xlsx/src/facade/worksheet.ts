@@ -7,7 +7,6 @@ import { isOfficeRelType } from '../common/namespace.js';
 import { XlsxError } from '../errors.js';
 import { parseCommentsPart } from '../parts/comments/index.js';
 import type { CommentsPart } from '../parts/comments/index.js';
-import { parseDrawingPart } from '../parts/drawing/index.js';
 import type { DrawingPart } from '../parts/drawing/index.js';
 import { parseTablePart } from '../parts/table/index.js';
 import type { TablePart } from '../parts/table/index.js';
@@ -17,7 +16,6 @@ import {
 } from '../parts/threaded-comments/index.js';
 import type { ThreadedCommentsPart } from '../parts/threaded-comments/index.js';
 import type { SheetState } from '../parts/workbook/index.js';
-import { parseWorksheetPart } from '../parts/worksheet/index.js';
 import type {
     Cell,
     Col,
@@ -34,8 +32,9 @@ import type { ResolvedCellValue } from './cell-value.js';
  * 电子表格中的单张普通工作表高层门面；内部封装忠实 Part Model `WorksheetPart`。
  * @public
  */
-export class Sheet {
+export class Worksheet {
     private readonly getSharedStrings: () => readonly string[];
+    private readonly resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart;
     private readonly getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[];
     private cachedTableParts: readonly TablePart[] | undefined;
     private commentsLoaded = false;
@@ -46,6 +45,10 @@ export class Sheet {
     private cachedDrawingPart: DrawingPart | undefined;
     private cachedChartParts: readonly ChartPart[] | undefined;
 
+    /** 页签类型判别字面量（与 `Chartsheet` 构成判别联合 `Sheet`）。 */
+    readonly kind = 'worksheet' as const;
+    /** 在 `workbook.xml` `<sheets>` 中的 0-based 原始位置（与 `activeTab`、`localSheetId` 同坐标系）。 */
+    readonly tabIndex: number;
     /** 工作表标签名（`<sheet name="...">`）。 */
     readonly name: string;
     /** 工作簿内唯一数字标识（`<sheet sheetId="...">`）。 */
@@ -71,19 +74,21 @@ export class Sheet {
 
     /** @internal */
     constructor(
+        tabIndex: number,
         name: string,
         sheetId: number,
         state: SheetState,
-        rawPart: Part,
+        part: WorksheetPart,
         getSharedStrings: () => readonly string[],
+        resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart,
         getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[],
     ) {
-        const part = parseWorksheetPart(rawPart);
+        this.tabIndex = tabIndex;
         this.name = name;
         this.sheetId = sheetId;
         this.state = state;
         this.path = part.path;
-        this.rawPart = rawPart;
+        this.rawPart = part.rawPart;
         this.part = part;
         this.dimension = part.dimension;
         this.sheetFormatPr = part.sheetFormatPr;
@@ -91,6 +96,7 @@ export class Sheet {
         this.rows = part.rows;
         this.mergeCells = part.mergeCells;
         this.getSharedStrings = getSharedStrings;
+        this.resolveDrawing = resolveDrawing;
         this.getDrawingChartParts = getDrawingChartParts;
     }
 
@@ -129,32 +135,32 @@ export class Sheet {
         return tables;
     }
 
-    /** 按需流式解析并缓存当前工作表关联的 `comments*.xml`（无 `comments` 关系时返回 `undefined`）。 */
+    /** 按需流式解析并缓存当前工作表关联的传统批注 Part（不含 `comments` 关系时返回 `undefined`）。 */
     commentsPart(): CommentsPart | undefined {
         if (this.commentsLoaded) {
             return this.cachedCommentsPart;
         }
-        const commentRels = this.rawPart
+        const rels = this.rawPart
             .relationships()
             .filter((rel) => isOfficeRelType(rel.type, 'comments'));
-        const [commentRel] = commentRels;
-        if (commentRel === undefined) {
+        const [rel] = rels;
+        if (rel === undefined) {
             this.commentsLoaded = true;
             return undefined;
         }
-        if (commentRels.length > 1) {
+        if (rels.length > 1) {
             throw new XlsxError(
                 'INVALID_COMMENTS',
-                `Worksheet ${this.path} contains multiple (${commentRels.length}) comments relationships`,
+                `Worksheet ${this.path} contains multiple (${rels.length}) comments relationships`,
                 { path: this.path },
             );
         }
-        const target = this.rawPart.resolveRel(commentRel.id);
+        const target = this.rawPart.resolveRel(rel.id);
         if (target === undefined) {
-            const targetPath = this.rawPart.resolveRelTarget(commentRel.id);
+            const targetPath = this.rawPart.resolveRelTarget(rel.id);
             throw new XlsxError(
                 'INVALID_COMMENTS',
-                `Target part for comments relationship ${JSON.stringify(commentRel.id)} (${targetPath ?? commentRel.target}) is missing`,
+                `Target part for comments relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
                 { path: targetPath ?? this.path },
             );
         }
@@ -164,7 +170,7 @@ export class Sheet {
         return parsed;
     }
 
-    /** 按需流式解析并缓存当前工作表关联的 `threadedComments/threadedComment*.xml`（无 `threadedComment` 关系时返回 `undefined`）。 */
+    /** 按需流式解析并缓存当前工作表关联的线程批注 Part（`xl/threadedComments/threadedComment*.xml`；不含关系时返回 `undefined`）。 */
     threadedCommentsPart(): ThreadedCommentsPart | undefined {
         if (this.threadedCommentsLoaded) {
             return this.cachedThreadedCommentsPart;
@@ -209,24 +215,7 @@ export class Sheet {
             this.drawingLoaded = true;
             return undefined;
         }
-        const rel = this.rawPart.relationship(ref.rId);
-        if (rel === undefined || !isOfficeRelType(rel.type, 'drawing')) {
-            throw new XlsxError(
-                'INVALID_DRAWING',
-                `Drawing relationship ${JSON.stringify(ref.rId)} not found or has unexpected type in ${this.path}`,
-                { path: this.path },
-            );
-        }
-        const target = this.rawPart.resolveRel(ref.rId);
-        if (target === undefined) {
-            const targetPath = this.rawPart.resolveRelTarget(ref.rId);
-            throw new XlsxError(
-                'INVALID_DRAWING',
-                `Target part for drawing relationship ${JSON.stringify(ref.rId)} (${targetPath ?? rel.target}) is missing`,
-                { path: targetPath ?? this.path },
-            );
-        }
-        const parsed = parseDrawingPart(target);
+        const parsed = this.resolveDrawing(this.rawPart, ref.rId);
         this.cachedDrawingPart = parsed;
         this.drawingLoaded = true;
         return parsed;

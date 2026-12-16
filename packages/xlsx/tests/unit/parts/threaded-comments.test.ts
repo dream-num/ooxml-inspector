@@ -183,12 +183,12 @@ describe('parts/persons & parts/threaded-comments', () => {
                 ),
             }),
         );
-        expect(multiSheetWb.sheet('S1')?.threadedCommentsPart()?.threadedComments[0]?.text).toBe(
-            'On S1',
-        );
-        expect(multiSheetWb.sheet('S2')?.threadedCommentsPart()?.threadedComments[0]?.text).toBe(
-            'On S2',
-        );
+        expect(
+            multiSheetWb.worksheet('S1')?.threadedCommentsPart()?.threadedComments[0]?.text,
+        ).toBe('On S1');
+        expect(
+            multiSheetWb.worksheet('S2')?.threadedCommentsPart()?.threadedComments[0]?.text,
+        ).toBe('On S2');
     });
 
     it('fails fast on malformed persons, threadedComments, out-of-bounds mentions, and broken relationships', () => {
@@ -257,7 +257,7 @@ describe('parts/persons & parts/threaded-comments', () => {
             }),
         );
 
-        expect(() => wb.personsPart()).toThrow(XlsxError);
-        expect(() => wb.sheetAt(0)?.threadedCommentsPart()).toThrow(XlsxError);
+        expect(() => wb.parts.persons()).toThrow(XlsxError);
+        expect(() => wb.worksheetAt(0)?.threadedCommentsPart()).toThrow(XlsxError);
     });
 });

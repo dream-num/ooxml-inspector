@@ -25,10 +25,10 @@ import { openWorkbook } from 'ooxml-inspector';
 
 const bytes = readFileSync('report.xlsx');
 const wb = openWorkbook(bytes);
-const sheet = wb.sheet('Sheet1');
+const ws = wb.worksheet('Sheet1');
 
-if (sheet) {
-    const val = sheet.cellValue('A1');
+if (ws) {
+    const val = ws.cellValue('A1');
     console.log(val?.valueType, val?.value);
 }
 ```
@@ -39,8 +39,8 @@ if (sheet) {
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（高层语义） | 查工作表、单元格值、公式、行列、合并区域 | `Workbook`、`Sheet`、`resolveCellValue()`；稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
-| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`wb.themePart()`、`wb.metadataPart()`、`wb.calcChainPart()`、`wb.coreProperties()`、`wb.extendedPropertiesPart()`、`wb.customPropertiesPart()`、`wb.externalLinkParts()`、`wb.chartsheetParts()`、`wb.chartsheetDrawingPart(cs)`、`wb.drawingChartParts(drawing)`、`wb.personsPart()`、`sheet.tableParts()`、`sheet.commentsPart()`、`sheet.threadedCommentsPart()`、`sheet.drawingPart()`、`sheet.chartParts()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
+| **Facade**（高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、单元格值、公式、行列、合并区域 | `Workbook`、`Worksheet`、`Chartsheet`、`Sheet`、`resolveCellValue()`；大小写不敏感查找、稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.parts.workbook`、`wb.parts.styles()`、`wb.parts.sharedStrings()`、`wb.parts.theme()`、`wb.parts.metadata()`、`wb.parts.calcChain()`、`wb.parts.coreProperties()`、`wb.parts.extendedProperties()`、`wb.parts.customProperties()`、`wb.parts.externalLinks()`、`wb.parts.persons()`、`ws.part`、`cs.part`、`ws.tableParts()`、`ws.commentsPart()`、`ws.threadedCommentsPart()`、`ws.drawingPart()`、`ws.chartParts()`、`cs.drawingPart()`、`cs.chartParts()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<extLst>` 扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
 ## 常见检查示例
@@ -51,27 +51,33 @@ if (sheet) {
 import { openWorkbook } from 'ooxml-inspector';
 
 const wb = openWorkbook(bytes);
-const sheet = wb.sheet('Summary');
+const ws = wb.worksheet('Summary');
 
-if (sheet) {
+if (ws) {
     // 单元格原始 OOXML 属性（t、s、cm、vm、v、f）与跨 Part 语义值
-    const cell = sheet.cell('C2');
-    const val = sheet.cellValue('C2');
+    const cell = ws.cell('C2');
+    const val = ws.cellValue('C2');
     console.log(cell?.t, cell?.s, cell?.f?.text, cell?.f?.t);
     console.log(val?.valueType, val?.value, val?.hasCachedValue);
 
     // 工作表布局与合并单元格
-    console.log(sheet.dimension?.ref);
-    console.log(sheet.col(1)?.width, sheet.row(2)?.ht, sheet.row(2)?.customHeight);
-    console.log(sheet.mergeCells.map((m) => m.ref));
+    console.log(ws.dimension?.ref);
+    console.log(ws.col(1)?.width, ws.row(2)?.ht, ws.row(2)?.customHeight);
+    console.log(ws.mergeCells.map((m) => m.ref));
 
     // 遍历全部非空单元格
-    sheet.forEachCell((c) => {
+    ws.forEachCell((c) => {
         if (c.f) {
             console.log(c.ref, c.f.text);
         }
     });
 }
+
+// 全页签视图与工作簿级查找（大小写不敏感）
+const active = wb.activeSheet();
+console.log(active?.kind, active?.name, active?.tabIndex);
+console.log(wb.definedName('TaxRate', { sheet: 'Summary' })?.text);
+console.log(wb.table('SalesTable')?.worksheet.name);
 ```
 
 ### 2. Part Model：检查样式、工作表特性、表格与批注
@@ -83,37 +89,37 @@ import { openWorkbook } from 'ooxml-inspector';
 import { richTextToPlainText } from 'ooxml-inspector/xlsx';
 
 const wb = openWorkbook(bytes);
-const sheet = wb.sheet('Summary');
+const ws = wb.worksheet('Summary');
 
-if (sheet) {
+if (ws) {
     // 按单元格样式索引 s 读取样式表（cellXfs -> fonts / fills / borders / numFmts）
-    const styles = wb.stylesPart();
-    const cell = sheet.cell('A1');
+    const styles = wb.parts.styles();
+    const cell = ws.cell('A1');
     const xf = cell?.s !== undefined ? styles?.cellXfs[cell.s] : undefined;
     const font = xf?.fontId !== undefined ? styles?.fonts[xf.fontId] : undefined;
     console.log(xf?.numFmtId, font?.name, font?.sz, font?.b);
 
     // 工作表冻结窗格、筛选与条件格式
-    console.log(sheet.part.sheetViews[0]?.pane?.state);
-    console.log(sheet.part.autoFilter?.ref);
-    console.log(sheet.part.conditionalFormattings.length);
+    console.log(ws.part.sheetViews[0]?.pane?.state);
+    console.log(ws.part.autoFilter?.ref);
+    console.log(ws.part.conditionalFormattings.length);
 
     // 表格、旧式批注（含富文本）与线程批注（按工作表 .rels 关系按需解析）
-    for (const table of sheet.tableParts()) {
+    for (const table of ws.tableParts()) {
         console.log(table.displayName, table.ref, table.tableColumns.map((col) => col.name));
     }
-    const comments = sheet.commentsPart();
+    const comments = ws.commentsPart();
     console.log(
         comments?.authors,
         comments?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
     );
-    console.log(sheet.threadedCommentsPart()?.threadedComments.map((tc) => [tc.ref, tc.text]));
+    console.log(ws.threadedCommentsPart()?.threadedComments.map((tc) => [tc.ref, tc.text]));
 }
 
-// 工作簿级文档属性、定义名称与计算配置
-console.log(wb.coreProperties()?.title, wb.extendedPropertiesPart()?.Application);
-console.log(wb.part.definedNames.map((dn) => [dn.name, dn.text]));
-console.log(wb.part.calcPr?.calcMode);
+// 工作簿级文档属性、定义名称与计算配置（统一经 wb.parts 访问）
+console.log(wb.parts.coreProperties()?.title, wb.parts.extendedProperties()?.Application);
+console.log(wb.parts.workbook.definedNames.map((dn) => [dn.name, dn.text]));
+console.log(wb.parts.workbook.calcPr?.calcMode);
 ```
 
 ### 3. XML Tree 与 OPC：检查未建模特性、私有扩展与任意 Part
@@ -124,11 +130,11 @@ console.log(wb.part.calcPr?.calcMode);
 import { openWorkbook } from 'ooxml-inspector';
 
 const wb = openWorkbook(bytes);
-const sheet = wb.sheet('Summary');
+const ws = wb.worksheet('Summary');
 
-if (sheet) {
+if (ws) {
     // 首次调用 xmlDocument() 时按需解析并缓存当前 Part 的 XmlDocument
-    const extLst = sheet.xmlDocument().findFirst('extLst');
+    const extLst = ws.xmlDocument().findFirst('extLst');
     if (extLst) {
         console.log(extLst.rawStr());
     }
@@ -147,13 +153,13 @@ if (pivot) {
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
-import { XlsxError, type Sheet, type StylesPart } from 'ooxml-inspector/xlsx';
+import { XlsxError, type StylesPart, type Worksheet } from 'ooxml-inspector/xlsx';
 
 try {
     const wb = openWorkbook(bytes, { maxUncompressedBytes: 50 * 1024 * 1024 });
-    const sheet: Sheet | undefined = wb.sheetAt(0);
-    const styles: StylesPart | undefined = wb.stylesPart();
-    console.log(sheet?.name, styles?.cellXfs.length);
+    const ws: Worksheet | undefined = wb.worksheetAt(0);
+    const styles: StylesPart | undefined = wb.parts.styles();
+    console.log(ws?.name, styles?.cellXfs.length);
 } catch (err) {
     if (err instanceof XlsxError) {
         console.error(err.code, err.path, err.message);

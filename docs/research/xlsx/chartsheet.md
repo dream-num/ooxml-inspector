@@ -8,7 +8,7 @@
 
 1. **与普通工作表的区分**：
    - 图表工作表在 `xl/workbook.xml` 的 `<sheets>` 中与普通工作表共享 `<sheet name="..." sheetId="..." r:id="..."/>` 声明，但其在 `xl/_rels/workbook.xml.rels` 中的关系类型为 `chartsheet`（Transitional：`http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet`；Strict：`http://purl.oclc.org/ooxml/officeDocument/relationships/chartsheet`）。
-   - `Workbook.sheets()` 仅返回普通工作表；图表工作表通过 `Workbook.chartsheetParts()` 按 `<sheets>` 文档顺序按需流式读取。
+   - 在 Facade 中，`Workbook.tabs` 与 `Workbook.sheets()` / `sheet()` / `sheetAt()` / `activeSheet()` 共享 `<sheets>` 原始顺序与 `tabIndex`（即 `activeTab` / `localSheetId` 坐标系）；普通工作表与图表工作表分别通过过滤投影 `Workbook.worksheets()` 与 `Workbook.chartsheets()` 访问，图表工作表实体为 `Chartsheet`（`kind: 'chartsheet'`，底层忠实模型位于 `cs.part: ChartsheetPart`）。
 2. **`CT_Chartsheet` 必填与顺序约束**：
    - 根元素 `<chartsheet>` 必须按 XSD 顺序包含：`sheetPr?` → `sheetViews`（必填，至少 1 个 `<sheetView workbookViewId="..."/>`）→ `sheetProtection?` → `customSheetViews?` → `pageMargins?` → `pageSetup?`（`CT_CsPageSetup`）→ `headerFooter?` → `drawing`（必填，`<drawing r:id="..."/>`）→（仅 Transitional：`legacyDrawing?` → `legacyDrawingHF?`）→ `drawingHF?` → `picture?` → `webPublishItems?` → `extLst?`。
    - Strict 规范移除了 `<legacyDrawing>`、`<legacyDrawingHF>` 与 `<sheetProtection password="..."/>` 旧式属性。

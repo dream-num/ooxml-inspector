@@ -38,7 +38,7 @@ function expectCalcChainError(xml: string, code: string): void {
     }
 }
 
-describe('parts/calc-chain (parseCalcChainPart & Workbook.calcChainPart)', () => {
+describe('parts/calc-chain (parseCalcChainPart & Workbook.parts.calcChain)', () => {
     it('faithfully parses <calcChain> entries (Transitional & Strict), omitted i/flags, and xmlDocument()', () => {
         const part = makeCalcChainPart(
             `<calcChain xmlns="${SPREADSHEET_NS}">
@@ -155,7 +155,7 @@ describe('parts/calc-chain (parseCalcChainPart & Workbook.calcChainPart)', () =>
         });
         const wb = openWorkbook(archive);
         try {
-            wb.calcChainPart();
+            wb.parts.calcChain();
             expect.unreachable('expected INVALID_CALC_CHAIN');
         } catch (err) {
             expect(err).toBeInstanceOf(XlsxError);

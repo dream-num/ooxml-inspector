@@ -39,7 +39,7 @@ function expectExtLinkError(xml: string, code = 'INVALID_EXTERNAL_LINK'): void {
     }
 }
 
-describe('parts/external-links (parseExternalLinkPart & Workbook.externalLinkParts)', () => {
+describe('parts/external-links (parseExternalLinkPart & Workbook.parts.externalLinks)', () => {
     it('faithfully parses externalBook, ddeLink, oleLink (Transitional & Strict), and xmlDocument()', () => {
         const bookPart = makeExternalLinkPart(
             `<externalLink xmlns="${SPREADSHEET_NS}" xmlns:xxl21="http://schemas.microsoft.com/office/spreadsheetml/2021/extlinks2021">
@@ -144,7 +144,7 @@ describe('parts/external-links (parseExternalLinkPart & Workbook.externalLinkPar
         });
     });
 
-    it('resolves Workbook.externalLinkParts() in <externalReferences> order and fails fast on invalid input', () => {
+    it('resolves Workbook.parts.externalLinks() in <externalReferences> order and fails fast on invalid input', () => {
         expectExtLinkError(`<notExtLink xmlns="${SPREADSHEET_NS}"/>`);
         expectExtLinkError(
             `<externalLink xmlns="${SPREADSHEET_NS}"><externalBook xmlns:r="${OFFICE_REL_NS}" r:id="rId1"/><ddeLink ddeService="a" ddeTopic="b"/></externalLink>`,
@@ -196,11 +196,11 @@ describe('parts/external-links (parseExternalLinkPart & Workbook.externalLinkPar
             ),
         });
         const wb = openWorkbook(archive);
-        const links = wb.externalLinkParts();
+        const links = wb.parts.externalLinks();
         expect(links).toHaveLength(2);
         expect(links[0]).toBe(links[1]);
         expect(links[0]?.externalBook?.sheetNames).toEqual([{ val: 'Data' }]);
-        expect(wb.externalLinkParts()).toBe(links);
+        expect(wb.parts.externalLinks()).toBe(links);
 
         const brokenWb = openWorkbook(
             zipSync({
@@ -215,6 +215,6 @@ describe('parts/external-links (parseExternalLinkPart & Workbook.externalLinkPar
                 ),
             }),
         );
-        expect(() => brokenWb.externalLinkParts()).toThrow(XlsxError);
+        expect(() => brokenWb.parts.externalLinks()).toThrow(XlsxError);
     });
 });

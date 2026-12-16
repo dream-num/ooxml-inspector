@@ -41,9 +41,10 @@ flowchart TB
 ### Facade：高层语义门面（`src/facade/*`）
 所有跨 Part 关联、默认值补全、继承层叠与便捷读取一律作为建立在 Part Model 纯数据内存对象之上的**高层只读 Facade**，仅做内存编排与查询，不重复触碰 ZIP 或 XML：
 
-- **单一 `Cell` 结构体**：全库只有 Part Model 的 `Cell`，不维护平行的 `RawCell` / `ResolvedCell` 双模型；`sheet.cell(ref)` / `sheet.cellAt(row, col)` / `sheet.forEachCell(fn)` 直接零分配返回 `Cell`。
-- **按需语义计算**：`sheet.cellValue(ref)` / `sheet.cellValueAt(row, col)` 与纯函数 `resolveCellValue(cell, sharedStrings)` 基于 `Cell` 与按需加载的 `SharedStringsPart` 计算语义 `{ value, valueType, hasCachedValue }`。
-- **门面编排**：`Workbook` 按 `.rels` 懒加载并缓存各 Part（`sharedStrings`、`styles`、`worksheet` 等），过滤出普通工作表（排除 `chartsheet` 等）并补全 `Sheet.state` 默认值 `'visible'`；同时经 `wb.part` / `sheet.part` 直接暴露底层完整 Part Model，并经 `xmlDocument()` / `rawPackage` 暴露按需 XML Tree 与 OPC 容器。
+- **单一 `Cell` 结构体**：全库只有 Part Model 的 `Cell`，不维护平行的 `RawCell` / `ResolvedCell` 双模型；`ws.cell(ref)` / `ws.cellAt(row, col)` / `ws.forEachCell(fn)` 直接零分配返回 `Cell`。
+- **按需语义计算**：`ws.cellValue(ref)` / `ws.cellValueAt(row, col)` 与纯函数 `resolveCellValue(cell, sharedStrings)` 基于 `Cell` 与按需加载的 `SharedStringsPart` 计算语义 `{ value, valueType, hasCachedValue }`。
+- **全页签视图与过滤投影分离**：`Workbook` 统一建模 `Worksheet`（`kind: 'worksheet'`）与 `Chartsheet`（`kind: 'chartsheet'`），并以判别联合 `type Sheet = Worksheet | Chartsheet` 表达全 `<sheets>` 页签视图（`tabs`、`sheets()`、`sheet()`、`sheetAt()`、`activeSheet()`），其 0-based `tabIndex` 与 OOXML `activeTab` / `localSheetId` 严格同坐标系；同时提供显式过滤投影 `worksheets()` / `worksheet()` / `worksheetAt()` / `worksheetNames` 与 `chartsheets()` / `chartsheet()` / `chartsheetAt()` / `chartsheetNames`，所有按名查找统一大小写不敏感。
+- **三层入口显式隔离**：工作簿顶层聚焦 Facade 语义编排（页签路由、跨表 `definedName()` / `table()` / `person()`、`sharedStrings()`、`date1904`）；工作簿与包级 1:1 Part Model 统一收拢在 `wb.parts` 下按需懒加载缓存；XML Tree 与 OPC 容器通过 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
 
 ## 2. 目录布局
 
@@ -96,8 +97,9 @@ packages/xlsx/
 │   │   └── drawing/                  # drawings/drawing*.xml (xdr:wsDr, twoCellAnchor/oneCellAnchor/absoluteAnchor, sp/pic/cxnSp/graphicFrame/grpSp)
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
-│       ├── sheet.ts                  # Sheet 门面
-│       └── workbook.ts               # Workbook 门面与 openWorkbook()
+│       ├── chartsheet.ts             # Chartsheet 门面（kind: 'chartsheet'）
+│       ├── worksheet.ts              # Worksheet 门面（kind: 'worksheet'）
+│       └── workbook.ts               # Workbook 门面、WorkbookParts、Sheet 联合与 openWorkbook()
 └── tests/
     ├── unit/                         # 自构造最小 XML / 合成 ZIP 单测
     ├── integration/                  # 基于真 Excel 样张的集成回归测试
@@ -1657,7 +1659,55 @@ export function resolveCellValue(
 ): ResolvedCellValue;
 
 /** @public */
-export class Sheet {
+export type Sheet = Worksheet | Chartsheet;
+
+/** @public */
+export type WorkbookTabKind = 'worksheet' | 'chartsheet' | 'other';
+
+/** @public */
+export interface WorkbookTab {
+    /** 在 `workbook.xml` `<sheets>` 中的 0-based 原始位置（与 `activeTab`、`localSheetId` 同坐标系）。 */
+    readonly tabIndex: number;
+    readonly kind: WorkbookTabKind;
+    readonly name: string;
+    readonly sheetId: number;
+    readonly state: SheetState;
+}
+
+/** @public */
+export interface WorkbookDefinedNameOptions {
+    /** 目标工作表作用域（可传页签名或 `Sheet` 实例；大小写不敏感）。 */
+    readonly sheet?: string | Sheet;
+    /** 为 `true` 时仅匹配指定工作表的局部定义名称，不回退全局定义名称。 */
+    readonly localOnly?: boolean;
+}
+
+/** @public */
+export interface WorkbookTableMatch {
+    readonly worksheet: Worksheet;
+    readonly table: TablePart;
+}
+
+/** @public */
+export interface WorkbookParts {
+    readonly workbook: WorkbookPart;
+    sharedStrings(): SharedStringsPart | undefined;
+    styles(): StylesPart | undefined;
+    theme(): ThemePart | undefined;
+    metadata(): MetadataPart | undefined;
+    calcChain(): CalcChainPart | undefined;
+    coreProperties(): CoreProperties | undefined;
+    extendedProperties(): ExtendedPropertiesPart | undefined;
+    customProperties(): CustomPropertiesPart | undefined;
+    externalLinks(): readonly ExternalLinkPart[];
+    persons(): PersonsPart | undefined;
+}
+
+/** @public */
+export class Worksheet {
+    readonly kind = 'worksheet' as const;
+    /** 在 `workbook.xml` `<sheets>` 中的 0-based 原始位置（与 `activeTab`、`localSheetId` 同坐标系）。 */
+    readonly tabIndex: number;
     readonly name: string;
     readonly sheetId: number;
     /** 规范默认可见状态（`<sheet state>` 省略时为 `'visible'`）。 */
@@ -1677,6 +1727,7 @@ export class Sheet {
     commentsPart(): CommentsPart | undefined;
     threadedCommentsPart(): ThreadedCommentsPart | undefined;
     drawingPart(): DrawingPart | undefined;
+    chartParts(): readonly ChartPart[];
     col(colIndex: number): Col | undefined;
     row(rowNumber: number): Row | undefined;
     cell(ref: string): Cell | undefined;
@@ -1688,45 +1739,69 @@ export class Sheet {
 }
 
 /** @public */
+export class Chartsheet {
+    readonly kind = 'chartsheet' as const;
+    /** 在 `workbook.xml` `<sheets>` 中的 0-based 原始位置（与 `activeTab`、`localSheetId` 同坐标系）。 */
+    readonly tabIndex: number;
+    readonly name: string;
+    readonly sheetId: number;
+    /** 规范默认可见状态（`<sheet state>` 省略时为 `'visible'`）。 */
+    readonly state: SheetState;
+    readonly path: string;
+    readonly rawPart: Part;
+    /** 对应的忠实图表工作表 Part Model。 */
+    readonly part: ChartsheetPart;
+
+    xmlDocument(): XmlDocument;
+    drawingPart(): DrawingPart;
+    chartParts(): readonly ChartPart[];
+}
+
+/** @public */
 export class Workbook {
     readonly date1904: boolean;
+    /** 零解析的全页签元数据，按 `<sheets>` 原始顺序排列（`tabIndex` 与 `activeTab`、`localSheetId` 一致）。 */
+    readonly tabs: readonly WorkbookTab[];
+    /** 零解析的普通工作表名称列表（按 `<sheets>` 文档顺序）。 */
+    readonly worksheetNames: readonly string[];
+    /** 零解析的图表工作表名称列表（按 `<sheets>` 文档顺序）。 */
+    readonly chartsheetNames: readonly string[];
+    /** 工作簿及包级 1:1 OOXML Part Model 统一按需入口。 */
+    readonly parts: WorkbookParts;
     readonly rawPackage: Package;
     readonly rawPart: Part;
-    /** 对应的忠实工作簿 Part Model。 */
-    readonly part: WorkbookPart;
 
     static open(bytes: Uint8Array, options?: OpenWorkbookOptions): Workbook;
 
     xmlDocument(): XmlDocument;
-    sheets(): readonly Sheet[];
+
+    // 全页签视图（大小写不敏感按名查找；tabIndex 与 <sheets> 原始顺序一致）
+    hasSheet(name: string): boolean;
     sheet(name: string): Sheet | undefined;
-    sheetAt(index: number): Sheet | undefined;
-    /** 按需流式解析并缓存 `sharedStrings.xml`（不含 `sharedStrings` 关系时为 `undefined`）。 */
-    sharedStringsPart(): SharedStringsPart | undefined;
-    /** 便捷返回共享字符串数组（不含 `sharedStrings.xml` 时为空数组）。 */
+    sheetAt(tabIndex: number): Sheet | undefined;
+    sheets(): readonly Sheet[];
+    /** 按 `bookViews[0]?.activeTab ?? 0` 定位当前激活页签（可为 `Worksheet` 或 `Chartsheet`）。 */
+    activeSheet(): Sheet | undefined;
+
+    // 过滤投影：普通工作表
+    hasWorksheet(name: string): boolean;
+    worksheet(name: string): Worksheet | undefined;
+    worksheetAt(index: number): Worksheet | undefined;
+    worksheets(): readonly Worksheet[];
+
+    // 过滤投影：图表工作表
+    hasChartsheet(name: string): boolean;
+    chartsheet(name: string): Chartsheet | undefined;
+    chartsheetAt(index: number): Chartsheet | undefined;
+    chartsheets(): readonly Chartsheet[];
+
+    // 工作簿级跨表查找（名称/GUID 均大小写不敏感）与常用语义辅助
+    definedName(name: string, options?: WorkbookDefinedNameOptions): DefinedName | undefined;
+    definedNames(options?: WorkbookDefinedNameOptions): readonly DefinedName[];
+    table(name: string): WorkbookTableMatch | undefined;
+    tables(): readonly WorkbookTableMatch[];
+    person(id: string): Person | undefined;
     sharedStrings(): readonly string[];
-    /** 按需流式解析并缓存 `styles.xml`（不含 `styles` 关系时为 `undefined`）。 */
-    stylesPart(): StylesPart | undefined;
-    /** 按需流式解析并缓存 `metadata.xml`（不含 `sheetMetadata` 关系时为 `undefined`）。 */
-    metadataPart(): MetadataPart | undefined;
-    /** 按需流式解析并缓存包级核心属性（`docProps/core.xml`，委托 `rawPackage.coreProperties()`）。 */
-    coreProperties(): CoreProperties | undefined;
-    /** 按需流式解析并缓存包级扩展属性（`docProps/app.xml`；不含 `extended-properties` 关系时为 `undefined`）。 */
-    extendedPropertiesPart(): ExtendedPropertiesPart | undefined;
-    /** 按需流式解析并缓存包级自定义属性（`docProps/custom.xml`；不含 `custom-properties` 关系时为 `undefined`）。 */
-    customPropertiesPart(): CustomPropertiesPart | undefined;
-    /** 按 `<sheets>` 顺序按需流式解析并缓存全部图表工作表 Part（`xl/chartsheets/sheet*.xml`）。 */
-    chartsheetParts(): readonly ChartsheetPart[];
-    /** 按需流式解析并缓存图表工作表关联的绘图 Part（`xl/drawings/drawing*.xml`）。 */
-    chartsheetDrawingPart(chartsheet: ChartsheetPart): DrawingPart;
-    /** 按 `<externalReferences>` 顺序按需流式解析并缓存外部链接 Part（`xl/externalLinks/externalLink*.xml`）。 */
-    externalLinkParts(): readonly ExternalLinkPart[];
-    /** 按需流式解析并缓存人员目录（`xl/persons/person.xml`；不含 `person` 关系时为 `undefined`）。 */
-    personsPart(): PersonsPart | undefined;
-    /** 按需流式解析并缓存工作簿主题（`xl/theme/theme*.xml`；不含 `theme` 关系时为 `undefined`）。 */
-    themePart(): ThemePart | undefined;
-    /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时为 `undefined`）。 */
-    calcChainPart(): CalcChainPart | undefined;
 }
 ```
 
@@ -1734,24 +1809,24 @@ export class Workbook {
 
 | Part | 加载时机 | 缓存方式 |
 | --- | --- | --- |
-| `workbook.xml` | `openWorkbook()` 时流式解析 | `Workbook.part` 持有；`xmlDocument()` 按需懒解析缓存 |
-| `sharedStrings.xml` | 首次调用 `wb.sharedStringsPart()`、`wb.sharedStrings()` 或 `sheet.cellValue*()` 需要解引用 `t="s"` 时流式解析 | `Workbook` 内缓存；无 `sharedStrings` 关系时返回 `undefined` |
-| `styles.xml` | 首次调用 `wb.stylesPart()` 时流式解析 | `Workbook` 内缓存；无 `styles` 关系时返回 `undefined`（失败不缓存） |
-| `worksheets/sheet*.xml` | 首次通过 `wb.sheet()` / `wb.sheetAt()` / `wb.sheets()` 访问该表时一次性流式解析 | `Workbook` 内按表缓存 `Sheet`；`sheet.xmlDocument()` 按需懒解析缓存 |
-| `tables/table*.xml` | 首次调用 `sheet.tableParts()` 时按 `<tableParts>` 顺序流式解析 | `Sheet` 内缓存 |
-| `comments*.xml` | 首次调用 `sheet.commentsPart()` 时流式解析 | `Sheet` 内缓存；无 `comments` 关系时返回 `undefined` |
-| `metadata.xml` | 首次调用 `wb.metadataPart()` 时流式解析 | `Workbook` 内缓存；无 `sheetMetadata` 关系时返回 `undefined` |
-| `calcChain.xml` | 首次调用 `wb.calcChainPart()` 时流式解析 | `Workbook` 内缓存；无 `calcChain` 关系时返回 `undefined` |
-| `docProps/core.xml` | 首次调用 `wb.coreProperties()` 或 `rawPackage.coreProperties()` 时流式解析 | `Package` 内缓存；无 `core-properties` 关系时返回 `undefined` |
-| `docProps/app.xml` | 首次调用 `wb.extendedPropertiesPart()` 时流式解析 | `Workbook` 内缓存；无 `extended-properties` 关系时返回 `undefined` |
-| `docProps/custom.xml` | 首次调用 `wb.customPropertiesPart()` 时流式解析 | `Workbook` 内缓存；无 `custom-properties` 关系时返回 `undefined` |
-| `externalLinks/externalLink*.xml` | 首次调用 `wb.externalLinkParts()` 时按 `<externalReferences>` 顺序流式解析 | `Workbook` 内缓存；无外部引用时返回 `[]` |
-| `chartsheets/sheet*.xml` | 首次调用 `wb.chartsheetParts()` 时按 `<sheets>` 顺序流式解析 | `Workbook` 内缓存；无图表工作表时返回 `[]` |
-| `persons/person.xml` | 首次调用 `wb.personsPart()` 时流式解析 | `Workbook` 内缓存；无 `person` 关系时返回 `undefined` |
-| `threadedComments/threadedComment*.xml` | 首次调用 `sheet.threadedCommentsPart()` 时流式解析 | `Sheet` 内缓存；无 `threadedComment` 关系时返回 `undefined` |
-| `theme/theme*.xml` | 首次调用 `wb.themePart()` 时流式解析（由内部共享包 `@ooxml-inspector/drawingml` 提供） | `Workbook` 内缓存；无 `theme` 关系时返回 `undefined` |
-| `drawings/drawing*.xml` | 首次调用 `sheet.drawingPart()` 或 `wb.chartsheetDrawingPart(cs)` 时流式解析 | `Sheet` 内或 `Workbook` 按路径缓存；无 `<drawing>` 引用时返回 `undefined` |
-| `charts/chart*.xml` | 首次调用 `sheet.chartParts()` 或 `wb.drawingChartParts(drawing)` 时流式解析（由内部共享包 `@ooxml-inspector/drawingml` 提供） | `Workbook` 内按路径缓存、`Sheet` 内缓存列表；无绘图或无图表时返回 `[]` |
+| `workbook.xml` | `openWorkbook()` 时流式解析 | `wb.parts.workbook` 持有；`xmlDocument()` 按需懒解析缓存 |
+| `sharedStrings.xml` | 首次调用 `wb.parts.sharedStrings()`、`wb.sharedStrings()` 或 `ws.cellValue*()` 需要解引用 `t="s"` 时流式解析 | `Workbook` 内缓存；无 `sharedStrings` 关系时返回 `undefined` |
+| `styles.xml` | 首次调用 `wb.parts.styles()` 时流式解析 | `Workbook` 内缓存；无 `styles` 关系时返回 `undefined`（失败不缓存） |
+| `worksheets/sheet*.xml` | 首次通过 `wb.worksheet*()` / `wb.sheet*()` / `wb.activeSheet()` / `wb.table*()` 访问该表时一次性流式解析 | `Workbook` 内按 `tabIndex` 缓存 `Worksheet`；`ws.xmlDocument()` 按需懒解析缓存 |
+| `chartsheets/sheet*.xml` | 首次通过 `wb.chartsheet*()` / `wb.sheet*()` / `wb.activeSheet()` 访问该表时一次性流式解析 | `Workbook` 内按 `tabIndex` 缓存 `Chartsheet`；`cs.xmlDocument()` 按需懒解析缓存 |
+| `tables/table*.xml` | 首次调用 `ws.tableParts()` 或 `wb.table()` / `wb.tables()` 时按 `<tableParts>` 顺序流式解析 | `Worksheet` 与 `Workbook` 内缓存 |
+| `comments*.xml` | 首次调用 `ws.commentsPart()` 时流式解析 | `Worksheet` 内缓存；无 `comments` 关系时返回 `undefined` |
+| `metadata.xml` | 首次调用 `wb.parts.metadata()` 时流式解析 | `Workbook` 内缓存；无 `sheetMetadata` 关系时返回 `undefined` |
+| `calcChain.xml` | 首次调用 `wb.parts.calcChain()` 时流式解析 | `Workbook` 内缓存；无 `calcChain` 关系时返回 `undefined` |
+| `docProps/core.xml` | 首次调用 `wb.parts.coreProperties()` 或 `rawPackage.coreProperties()` 时流式解析 | `Package` 内缓存；无 `core-properties` 关系时返回 `undefined` |
+| `docProps/app.xml` | 首次调用 `wb.parts.extendedProperties()` 时流式解析 | `Workbook` 内缓存；无 `extended-properties` 关系时返回 `undefined` |
+| `docProps/custom.xml` | 首次调用 `wb.parts.customProperties()` 时流式解析 | `Workbook` 内缓存；无 `custom-properties` 关系时返回 `undefined` |
+| `externalLinks/externalLink*.xml` | 首次调用 `wb.parts.externalLinks()` 时按 `<externalReferences>` 顺序流式解析 | `Workbook` 内缓存；无外部引用时返回 `[]` |
+| `persons/person.xml` | 首次调用 `wb.parts.persons()` 或 `wb.person(id)` 时流式解析 | `Workbook` 内缓存；无 `person` 关系时返回 `undefined` |
+| `threadedComments/threadedComment*.xml` | 首次调用 `ws.threadedCommentsPart()` 时流式解析 | `Worksheet` 内缓存；无 `threadedComment` 关系时返回 `undefined` |
+| `theme/theme*.xml` | 首次调用 `wb.parts.theme()` 时流式解析（由内部共享包 `@ooxml-inspector/drawingml` 提供） | `Workbook` 内缓存；无 `theme` 关系时返回 `undefined` |
+| `drawings/drawing*.xml` | 首次调用 `ws.drawingPart()` 或 `cs.drawingPart()` 时流式解析 | `Worksheet` / `Chartsheet` 与 `Workbook` 按路径缓存；`Worksheet` 无 `<drawing>` 引用时返回 `undefined` |
+| `charts/chart*.xml` | 首次调用 `ws.chartParts()` 或 `cs.chartParts()` 时流式解析（由内部共享包 `@ooxml-inspector/drawingml` 提供） | `Workbook` 按路径缓存、`Worksheet` / `Chartsheet` 内缓存列表；无绘图或无图表时返回 `[]` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 
@@ -1760,7 +1835,7 @@ export class Workbook {
 | `XlsxError.code` | 触发条件 |
 | --- | --- |
 | `MISSING_WORKBOOK` | 包根关系中找不到 `officeDocument` 目标 Part |
-| `INVALID_WORKBOOK` | `workbook.xml` 根节点、`<sheet>` 必填属性或枚举值不合法 |
+| `INVALID_WORKBOOK` | `workbook.xml` 根节点、`<sheet>` 必填属性或枚举值不合法，或向 `definedName()`/`definedNames()` 传入不属于当前工作簿的 `Sheet` 实例 |
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的 worksheet Part 不存在 |
 | `INVALID_SHARED_STRINGS` | `sharedStrings` 关系存在但目标 Part 缺失，或根节点不是 `<sst>` |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"` 时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |

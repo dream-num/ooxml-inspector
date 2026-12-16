@@ -1,12 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
-import {
-    DrawingMlError,
-    XlsxError,
-    drawingTextBodyToPlainText,
-    openWorkbook,
-} from '../../../src/index.js';
+import { DrawingMlError, drawingTextBodyToPlainText, openWorkbook } from '../../../src/index.js';
 
 const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -24,8 +19,8 @@ const MINIMAL_PIE_CHART = `<?xml version="1.0" encoding="UTF-8"?>
   </c:chart>
 </c:chartSpace>`;
 
-describe('Sheet.chartParts & Workbook.drawingChartParts', () => {
-    it('resolves worksheet, grouped-shape, and chartsheet charts with caching and ownership checks', () => {
+describe('Worksheet.chartParts & Chartsheet.chartParts', () => {
+    it('resolves worksheet, grouped-shape, and chartsheet charts with shared workbook caching', () => {
         const wb = openWorkbook(
             zipSync({
                 '[Content_Types].xml': strToU8(
@@ -71,47 +66,25 @@ describe('Sheet.chartParts & Workbook.drawingChartParts', () => {
             }),
         );
 
-        expect(wb.sheet('NoDraw')?.chartParts()).toEqual([]);
+        expect(wb.worksheet('NoDraw')?.chartParts()).toEqual([]);
 
-        const s1Charts = wb.sheet('S1')?.chartParts() ?? [];
+        const s1Charts = wb.worksheet('S1')?.chartParts() ?? [];
         expect(s1Charts).toHaveLength(1);
-        expect(wb.sheet('S1')?.chartParts()).toBe(s1Charts);
+        expect(wb.worksheet('S1')?.chartParts()).toBe(s1Charts);
         const titleTx = s1Charts[0]?.chart.title?.tx;
         expect(titleTx?.type).toBe('rich');
         if (titleTx?.type === 'rich') {
             expect(drawingTextBodyToPlainText(titleTx.rich)).toBe('Pie Title');
         }
 
-        const cs = wb.chartsheetParts()[0];
+        const cs = wb.chartsheet('chart1');
         expect(cs).toBeDefined();
         if (cs) {
-            const csDrawing = wb.chartsheetDrawingPart(cs);
-            const csCharts = wb.drawingChartParts(csDrawing);
+            const csCharts = cs.chartParts();
             expect(csCharts).toHaveLength(1);
+            expect(cs.chartParts()).toBe(csCharts);
             // Same underlying chart1.xml part shares workbook-level ChartPart cache
             expect(csCharts[0]).toBe(s1Charts[0]);
-
-            // Cross-workbook drawing must be rejected
-            const otherWb = openWorkbook(
-                zipSync({
-                    '[Content_Types].xml': strToU8(
-                        `<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`,
-                    ),
-                    '_rels/.rels': strToU8(
-                        `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-                    ),
-                    'xl/workbook.xml': strToU8(
-                        `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets><sheet name="S1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-                    ),
-                    'xl/_rels/workbook.xml.rels': strToU8(
-                        `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
-                    ),
-                    'xl/worksheets/sheet1.xml': strToU8(
-                        `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/></worksheet>`,
-                    ),
-                }),
-            );
-            expect(() => otherWb.drawingChartParts(csDrawing)).toThrow(XlsxError);
         }
     });
 
@@ -141,6 +114,6 @@ describe('Sheet.chartParts & Workbook.drawingChartParts', () => {
                 ),
             }),
         );
-        expect(() => brokenWb.sheet('S1')?.chartParts()).toThrow(DrawingMlError);
+        expect(() => brokenWb.worksheet('S1')?.chartParts()).toThrow(DrawingMlError);
     });
 });
