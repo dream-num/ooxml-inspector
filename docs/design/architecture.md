@@ -85,8 +85,15 @@ flowchart TB
 ### 3.4 统一 XML 底层，保持 OPC 与 XML 各自纯净
 全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`。`@ooxml-inspector/xml` 与 `@ooxml-inspector/opc` 均不混入任何 Office 业务概念；Strict/Transitional 命名空间映射与 MCE 处理留到格式层或共享子规范层。
 
-### 3.5 第一阶段快速失败（fail-fast）
-遇到损坏容器、非法路径、重复条目、畸形 XML 或违反规范类型约束的值时直接抛出类型化错误（`XmlError` / `OpcError` / `DrawingMlError` / `XlsxError`），不引入静默吞错或隐式修复分支。
+### 3.5 分层校验与快速失败（fail-fast）
+
+规范中的强制性要求按约束对象分层校验。各层在发现职责范围内的错误时立即抛出类型化错误（`XmlError` / `OpcError` / `DrawingMlError` / `XlsxError`），不静默修复。
+
+- XML 与 OPC 在读取时拒绝畸形 XML、损坏容器、非法路径和重复条目。
+- Part Model 校验声明本身，包括元素顺序与基数、属性类型与枚举、同一结构内的互斥和依赖关系。
+- Facade 在执行相应查询时检查语义约束。例如，读取共享字符串时才检查索引能否指向实际条目。即使引用的目标位于同一 Part，引用语义也由 Facade 检查。
+
+以迷你图为例，目标单元格直接声明为坐标，Part Model 可据此校验单格限制。数据源通过公式指定，判断所指区域是否为单行或单列属于 Facade 的职责。无论公式直接引用区域还是使用名称，Part Model 都保留公式文本，便于调用方检查原始声明。这项分工不要求实现公式求值。
 
 ## 4. 仓库布局
 
