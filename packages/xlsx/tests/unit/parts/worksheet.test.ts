@@ -988,6 +988,9 @@ describe('工作表 x14 迷你图', () => {
         return `<x:sparklineGroup ${attrs}>${children}</x:sparklineGroup>`;
     }
     function parse(body: string) {
+        return parseExtension(`<x:sparklineGroups>${body}</x:sparklineGroups>`);
+    }
+    function parseExtension(payload: string) {
         return parseWorksheetPart(
             makeWorksheetPart(
                 `<worksheet xmlns="${SPREADSHEET_STRICT_NS}"
@@ -995,7 +998,7 @@ describe('工作表 x14 迷你图', () => {
                xmlns:m="http://schemas.microsoft.com/office/excel/2006/main"
                xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2015/revision2">
                <sheetData/><extLst>
-                 <ext uri="${uri}"><x:sparklineGroups>${body}</x:sparklineGroups></ext>
+                 <ext uri="${uri}">${payload}</ext>
                  <ext uri="other"><x:sparklineGroups/></ext>
                </extLst></worksheet>`,
             ),
@@ -1022,20 +1025,80 @@ describe('工作表 x14 迷你图', () => {
                         displayEmptyCellsAs: 'zero',
                         colorSeries: undefined,
                         uid: undefined,
-                        sparklines: [{ f: undefined, sqref: 'D1' }],
+                        sparklines: [
+                            {
+                                f: undefined,
+                                sqref: {
+                                    text: 'D1',
+                                    edited: undefined,
+                                    split: undefined,
+                                    adjusted: undefined,
+                                    adjust: undefined,
+                                },
+                            },
+                        ],
                     },
                     {
                         type: undefined,
                         markers: undefined,
                         lineWeight: 1584,
                         colorLow: { indexed: 3 },
-                        sparklines: [{ f: undefined, sqref: 'e1:e1' }],
+                        sparklines: [{ f: undefined, sqref: { text: 'e1:e1' } }],
                     },
                 ],
             },
             { type: 'unknown', uri: 'other' },
         ]);
     });
+    it.each([
+        '',
+        `<x:sparklineGroups>${group()}</x:sparklineGroups>`.repeat(2),
+        group(),
+        '<m:sparklineGroups/>',
+    ])('拒绝已知 URI 下缺失、重复或错误的扩展载荷 %#', (payload) => {
+        expect(() => parseExtension(payload)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+    it('保留单格目标的原文和四个显式属性', () => {
+        const ref = '<m:sqref edited="1" split="0" adjusted="true" adjust="true"> e1:e1 </m:sqref>';
+        const ext = parse(group('', list(ref))).extLst[0];
+        if (ext?.type !== 'sparklineGroups') throw new Error('missing sparkline groups');
+        expect(ext.sparklineGroups[0]?.sparklines[0]?.sqref).toStrictEqual({
+            text: ' e1:e1 ',
+            edited: true,
+            split: false,
+            adjusted: true,
+            adjust: true,
+        });
+    });
+    it.each([
+        'edited="yes"',
+        'split="2"',
+        'adjusted="x"',
+        'adjust="no"',
+        'adjusted="1"',
+        'adjusted="true" adjust="0"',
+    ])('拒绝非法目标属性 %s', (attrs) => {
+        expect(() => parse(group('', list(`<m:sqref ${attrs}>E1</m:sqref>`)))).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+    it.each(['Trend!A1:B2', 'SeriesName'])(
+        '保留日期轴和数据源公式 %s，引用语义留给 Facade',
+        (f) => {
+            const formula = `<m:f>${f}</m:f>`;
+            const ext = parse(group('', formula + list(formula + target))).extLst[0];
+            if (ext?.type !== 'sparklineGroups') throw new Error('missing sparkline groups');
+            expect(ext.sparklineGroups[0]).toMatchObject({ f, sparklines: [{ f }] });
+        },
+    );
     it.each([
         '',
         '<m:sparklineGroup/>',

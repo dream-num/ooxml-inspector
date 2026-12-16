@@ -54,7 +54,10 @@ DEFAULTS = {
 
 
 def generate_edge(source, path, field):
-    if field == 'missing-source':
+    if field == 'target-flags':
+        old = b'<xm:sqref>E1</xm:sqref>'
+        new = b'<xm:sqref edited="1" split="0" adjusted="1" adjust="1">E1</xm:sqref>'
+    elif field == 'missing-source':
         old, new = b'<xm:f>Trend!A2:D2</xm:f>', b''
     else:
         old = b'displayEmptyCellsAs="gap"'
@@ -98,6 +101,13 @@ def verify(path, mode):
         uids = {nodes[0][1].pop('{' + NS['r'] + '}uid') for nodes in after.values()}
         if len(uids) != 3:
             raise ValueError('Expected three distinct group IDs')
+    elif mode == 'target-flags':
+        nodes = before[('E1', 'E2')]
+        attrs, = [attrs for tag, attrs, text in nodes
+                  if tag == '{' + NS['m'] + '}sqref' and text == 'E1']
+        if attrs != {'edited': '1', 'split': '0', 'adjusted': '1', 'adjust': '1'}:
+            raise ValueError('Unexpected E1 target attributes')
+        attrs.clear()  # Excel 重存后省略这四个属性，目标文本仍参与下方比较。
     elif mode in DEFAULTS:
         attrs = before[('E1', 'E2')][0][1]
         if attrs.pop(mode) != DEFAULTS[mode]:
@@ -112,7 +122,7 @@ if __name__ == '__main__':
     native = FIXTURES / 'excel-native/worksheet/sparkline-lines.xlsx'
     generate_groups(scratch / 'groups.xlsx')
     verify(native, 'native')
-    for field in [*DEFAULTS, 'missing-source']:
+    for field in [*DEFAULTS, 'missing-source', 'target-flags']:
         path = scratch / f'{field}.xlsx'
         generate_edge(native, path, field)
         verify(path, field)

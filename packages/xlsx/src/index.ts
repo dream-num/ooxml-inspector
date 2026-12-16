@@ -342,8 +342,9 @@ export type {
     Top10Filter,
     WorksheetExtension,
     WorksheetPart,
+    WorksheetRelRef,
     X14Sparkline,
     X14SparklineGroup,
     X14SparklineGroupsExtension,
-    WorksheetRelRef,
+    XmSqref,
 } from './parts/worksheet/index.js';

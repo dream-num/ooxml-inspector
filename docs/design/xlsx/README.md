@@ -124,7 +124,9 @@ export interface DynamicArrayPropertiesExtension {
 export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownExtension;
 ```
 
-`WorksheetPart.extLst` 返回 `WorksheetExtension` 数组。未识别的 URI 仍保留为 `UnknownExtension`。`type: 'sparklineGroups'` 分支通过 `X14SparklineGroupsExtension.sparklineGroups` 保留文件内的组顺序。`X14SparklineGroup.f` 表示日期轴，`X14Sparkline.f` 表示单条的数据源，两者均可省略。单条的 `sqref` 保留原文并校验为单格。同一集合内的组可以全部省略 `xr2:uid`。若任一组声明了 `xr2:uid`，则所有组都必须声明，且值互不相同。颜色复用 `StyleColor`，不解析主题色或填充默认值。[迷你图实测](../../research/xlsx/worksheet/x14-sparklines.md) 记录了重存时的顺序变化。
+`WorksheetPart.extLst` 返回 `WorksheetExtension` 数组。未识别的 URI 保留为 `UnknownExtension`。当 `type` 为 `sparklineGroups` 时，`X14SparklineGroupsExtension.sparklineGroups` 按文件顺序返回各组。同一集合内的 `xr2:uid` 可全部省略，否则必须齐全且互异。组内颜色复用 `StyleColor`，不解析主题色或补默认值。
+
+`X14Sparkline.sqref` 使用 `XmSqref` 保留单格目标的 `text` 和四个可选布尔属性。Excel 重存可能删除这些属性，省略与显式的 `false` 需要区分。组级 `X14SparklineGroup.f` 是日期轴公式，单条 `X14Sparkline.f` 是数据源公式，两者均可省略。Part Model 保留公式文本，公式所指区域的维度属于 Facade 的语义校验范围。
 
 ### 3.2 Part Model 总览与按需加载策略
 
@@ -164,8 +166,8 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的 worksheet Part 不存在 |
 | `INVALID_SHARED_STRINGS` | `sharedStrings` 关系存在但目标 Part 缺失，或根节点不是 `<sst>` |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"`（`value`/`valueType`/`richText`）时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |
-| `INVALID_WORKSHEET` | 工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
-| `INVALID_CELL_REF` | `<row r>`、`<c r>`、`<dimension ref>`、`<mergeCell ref>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
+| `INVALID_WORKSHEET` | 迷你图扩展结构或属性非法（含缺少 `xm:sqref`），或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
+| `INVALID_CELL_REF` | 迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<mergeCell ref>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，样式记录缺失必填项或格式非法，或[坐标样式](./styles.md#6-单元格坐标样式)与[直接引用查询失败](./styles.md#52-查询边界与错误时机) |
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序或属性非法 |
@@ -202,6 +204,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；
 17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`；
 18. [worksheet/extra-blocks.md](../../research/xlsx/worksheet/extra-blocks.md)：`<protectedRanges>`、顶层 `<sortState>`、`<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>`、`<ignoredErrors>` 及 `<drawing>`/`<legacyDrawing>`/`<legacyDrawingHF>`/`<picture>`；
+    [worksheet/x14-sparklines.md](../../research/xlsx/worksheet/x14-sparklines.md) 记录迷你图目标属性和组顺序在重存前后的变化。
 19. [metadata.md](../../research/xlsx/metadata.md)：`xl/metadata.xml`（`XLDAPR` 动态数组元数据、`metadataTypes`、`metadataStrings`、`futureMetadata`、`cellMetadata` 与 `valueMetadata`）；
 20. [calc-chain.md](../../research/xlsx/calc-chain.md)：`xl/calcChain.xml`（`<calcChain>` 与 `<c>` 标志位）；
 21. [doc-props.md](../../research/xlsx/doc-props.md)：`docProps/app.xml`（`ExtendedPropertiesPart`）与 `docProps/custom.xml`（`CustomPropertiesPart` / `vt:*`）；

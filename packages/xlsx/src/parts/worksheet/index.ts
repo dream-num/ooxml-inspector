@@ -102,6 +102,7 @@ export type {
     X14Sparkline,
     X14SparklineGroup,
     X14SparklineGroupsExtension,
+    XmSqref,
 } from './x14-sparklines.js';
 export type { SheetDimension } from './dimension.js';
 export type { HeaderFooter } from './header-footer.js';
