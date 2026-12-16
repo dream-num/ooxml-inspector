@@ -4,7 +4,7 @@
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
 - **实测样张**：`excel-native/styles/fonts.xlsx`（脱敏入库）
-- **未实测范围**：Windows Excel、Excel for the Web、`outline` / `shadow` / `condense` / `extend`、`u val="none"`、`vertAlign val="baseline"`、`scheme val="none"`、以及 `family` 越界（`> 14`）或 `sz <= 0` 时 Excel 的读取容错行为。
+- **未实测范围**：Windows Excel、Excel for the Web、`outline` / `shadow` / `condense` / `extend`、`u val="none"`、`vertAlign val="baseline"`、以及 `family` 越界（`> 14`）或 `sz <= 0` 时 Excel 的读取容错行为。
 
 ---
 
@@ -65,3 +65,5 @@
 2. 加粗、斜体、删除线开启时均写为无属性自闭合标签 `<b/>`、`<i/>`、`<strike/>`；单下划线写为无属性自闭合 `<u/>`，其他下划线样式显式写 `val="double"` / `"singleAccounting"` / `"doubleAccounting"`。
 3. 使用非主题字体（`Arial`）时，Excel 省略 `<scheme>` 与 `<charset>`；使用中文主题字体（`等线` / `等线 Light`）时写出 `<charset val="134"/>` 与 `<scheme val="minor"/>` / `<scheme val="major"/>`。
 4. 字体可省略 `<color>`（如 `fonts[18]` 仅含 `sz`/`name`/`family`/`charset`/`scheme`）。
+
+默认主题版本、字体方案与颜色取值的交叉实测见[工作簿默认主题、字体与颜色](./theme-resolution.md)。
