@@ -888,5 +888,21 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         ]);
         expect(meta?.cellMetadata).toEqual([{ rc: [{ t: 1, v: 0 }] }]);
         expect(meta?.xmlDocument().root.name).toBe('metadata');
+
+        const calcChain = wb.calcChainPart();
+        expect(calcChain?.path).toBe('/xl/calcChain.xml');
+        expect(calcChain?.c).toEqual([
+            { r: 'C1', ref: undefined, i: 1, s: undefined, l: true, t: undefined, a: true },
+        ]);
+        expect(calcChain?.xmlDocument().root.name).toBe('calcChain');
+
+        const formulasWb = openWorkbook(loadFixture('formulas-excel.xlsx'));
+        expect(formulasWb.calcChainPart()?.c).toHaveLength(11);
+        expect(formulasWb.calcChainPart()?.c[0]).toMatchObject({
+            r: 'D1',
+            i: 1,
+            l: true,
+            a: true,
+        });
     });
 });

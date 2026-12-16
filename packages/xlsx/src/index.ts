@@ -7,6 +7,7 @@ export type { CellValue, CellValueType, ResolvedCellValue } from './facade/cell-
 export { Sheet } from './facade/sheet.js';
 export { Workbook, openWorkbook } from './facade/workbook.js';
 export type { OpenWorkbookOptions } from './facade/workbook.js';
+export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type { CommentsPart, SheetComment } from './parts/comments/index.js';
 export type {
     FutureMetadata,

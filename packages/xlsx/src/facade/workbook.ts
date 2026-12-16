@@ -4,6 +4,8 @@ import type { XmlDocument } from '@ooxml-inspector/xml';
 
 import { isOfficeRelType } from '../common/namespace.js';
 import { XlsxError } from '../errors.js';
+import { parseCalcChainPart } from '../parts/calc-chain/index.js';
+import type { CalcChainPart } from '../parts/calc-chain/index.js';
 import { parseMetadataPart } from '../parts/metadata/index.js';
 import type { MetadataPart } from '../parts/metadata/index.js';
 import { parseSharedStringsPart } from '../parts/shared-strings/index.js';
@@ -44,6 +46,8 @@ export class Workbook {
     private cachedStyles: StylesPart | undefined;
     private metadataLoaded = false;
     private cachedMetadata: MetadataPart | undefined;
+    private calcChainLoaded = false;
+    private cachedCalcChain: CalcChainPart | undefined;
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -264,6 +268,41 @@ export class Workbook {
         const parsed = parseMetadataPart(part);
         this.cachedMetadata = parsed;
         this.metadataLoaded = true;
+        return parsed;
+    }
+
+    /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时返回 `undefined`）。 */
+    calcChainPart(): CalcChainPart | undefined {
+        if (this.calcChainLoaded) {
+            return this.cachedCalcChain;
+        }
+        const ccRels = this.rawPart
+            .relationships()
+            .filter((rel) => isOfficeRelType(rel.type, 'calcChain'));
+        const [ccRel] = ccRels;
+        if (ccRel === undefined) {
+            this.calcChainLoaded = true;
+            return undefined;
+        }
+        if (ccRels.length > 1) {
+            throw new XlsxError(
+                'INVALID_CALC_CHAIN',
+                `Workbook contains multiple (${ccRels.length}) calcChain relationships`,
+                { path: this.rawPart.path },
+            );
+        }
+        const part = this.rawPart.resolveRel(ccRel.id);
+        if (part === undefined) {
+            const targetPath = this.rawPart.resolveRelTarget(ccRel.id);
+            throw new XlsxError(
+                'INVALID_CALC_CHAIN',
+                `Target part for calcChain relationship ${JSON.stringify(ccRel.id)} (${targetPath ?? ccRel.target}) is missing`,
+                { path: targetPath ?? this.rawPart.path },
+            );
+        }
+        const parsed = parseCalcChainPart(part);
+        this.cachedCalcChain = parsed;
+        this.calcChainLoaded = true;
         return parsed;
     }
 

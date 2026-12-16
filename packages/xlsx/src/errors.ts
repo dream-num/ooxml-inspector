@@ -14,7 +14,8 @@ export type XlsxErrorCode =
     | 'INVALID_STYLES'
     | 'INVALID_TABLE'
     | 'INVALID_COMMENTS'
-    | 'INVALID_METADATA';
+    | 'INVALID_METADATA'
+    | 'INVALID_CALC_CHAIN';
 
 /**
  * {@link XlsxError} 构造选项。

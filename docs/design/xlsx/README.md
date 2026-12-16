@@ -86,7 +86,8 @@ packages/xlsx/
 │   │   │   └── table-parts.ts        # <tableParts> / <tablePart>
 │   │   ├── table/                    # tables/table*.xml (<table>, <tableColumns>, <tableStyleInfo>)
 │   │   ├── comments/                 # comments*.xml (<authors>, <commentList>, <comment>)
-│   │   └── metadata/                 # metadata.xml (<metadataTypes>, <metadataStrings>, <futureMetadata>, <cellMetadata>, <valueMetadata>)
+│   │   ├── metadata/                 # metadata.xml (<metadataTypes>, <metadataStrings>, <futureMetadata>, <cellMetadata>, <valueMetadata>)
+│   │   └── calc-chain/               # calcChain.xml (<calcChain>, <c>)
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 │       ├── sheet.ts                  # Sheet 门面
@@ -1164,6 +1165,22 @@ export interface MetadataPart extends XmlPartModel {
     readonly cellMetadata: readonly MetadataBlock[];
     readonly valueMetadata: readonly MetadataBlock[];
 }
+
+/** @public */
+export interface CalcCell {
+    readonly r: string | undefined;
+    readonly ref: string | undefined;
+    readonly i: number | undefined;
+    readonly s: boolean | undefined;
+    readonly l: boolean | undefined;
+    readonly t: boolean | undefined;
+    readonly a: boolean | undefined;
+}
+
+/** @public */
+export interface CalcChainPart extends XmlPartModel {
+    readonly c: readonly CalcCell[];
+}
 ```
 
 ### 3.3 Facade：`facade/` 高层只读门面
@@ -1247,6 +1264,8 @@ export class Workbook {
     stylesPart(): StylesPart | undefined;
     /** 按需流式解析并缓存 `metadata.xml`（不含 `sheetMetadata` 关系时为 `undefined`）。 */
     metadataPart(): MetadataPart | undefined;
+    /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时为 `undefined`）。 */
+    calcChainPart(): CalcChainPart | undefined;
 }
 ```
 
@@ -1261,6 +1280,7 @@ export class Workbook {
 | `tables/table*.xml` | 首次调用 `sheet.tableParts()` 时按 `<tableParts>` 顺序流式解析 | `Sheet` 内缓存 |
 | `comments*.xml` | 首次调用 `sheet.commentsPart()` 时流式解析 | `Sheet` 内缓存；无 `comments` 关系时返回 `undefined` |
 | `metadata.xml` | 首次调用 `wb.metadataPart()` 时流式解析 | `Workbook` 内缓存；无 `sheetMetadata` 关系时返回 `undefined` |
+| `calcChain.xml` | 首次调用 `wb.calcChainPart()` 时流式解析 | `Workbook` 内缓存；无 `calcChain` 关系时返回 `undefined` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 
@@ -1280,6 +1300,7 @@ export class Workbook {
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序或属性非法 |
 | `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，或缺少 `<authors>`/`<commentList>`/`<text>` 或属性非法 |
 | `INVALID_METADATA` | `sheetMetadata` 关系多于一个、目标 Part 缺失、`metadata.xml` 根节点不是 `<metadata>`，或子区块乱序、缺失必填项或属性非法 |
+| `INVALID_CALC_CHAIN` | `calcChain` 关系多于一个、目标 Part 缺失、`calcChain.xml` 根节点不是 `<calcChain>`，或为空、子元素乱序或属性非法 |
 
 ## 5. 解析规则实测依据索引
 
@@ -1303,7 +1324,8 @@ export class Workbook {
 16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；
 17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`；
 18. [worksheet/extra-blocks.md](../../research/xlsx/worksheet/extra-blocks.md)：`<protectedRanges>`、顶层 `<sortState>`、`<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>`、`<ignoredErrors>` 及 `<drawing>`/`<legacyDrawing>`/`<legacyDrawingHF>`/`<picture>`；
-19. [metadata.md](../../research/xlsx/metadata.md)：`xl/metadata.xml`（`XLDAPR` 动态数组元数据、`metadataTypes`、`metadataStrings`、`futureMetadata`、`cellMetadata` 与 `valueMetadata`）。
+19. [metadata.md](../../research/xlsx/metadata.md)：`xl/metadata.xml`（`XLDAPR` 动态数组元数据、`metadataTypes`、`metadataStrings`、`futureMetadata`、`cellMetadata` 与 `valueMetadata`）；
+20. [calc-chain.md](../../research/xlsx/calc-chain.md)：`xl/calcChain.xml`（`<calcChain>` 与 `<c>` 标志位）。
 
 ## 6. 增量扩展约定
 
