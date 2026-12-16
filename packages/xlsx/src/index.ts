@@ -22,6 +22,22 @@ export type {
     ExtendedPropertiesPart,
 } from './parts/doc-props/index.js';
 export type {
+    DdeItem,
+    DdeLink,
+    DdeValue,
+    DdeValueType,
+    DdeValues,
+    ExternalBook,
+    ExternalCell,
+    ExternalDefinedName,
+    ExternalLinkPart,
+    ExternalRow,
+    ExternalSheetData,
+    ExternalSheetName,
+    OleItem,
+    OleLink,
+} from './parts/external-links/index.js';
+export type {
     FutureMetadata,
     FutureMetadataBlock,
     MetadataBlock,

@@ -997,4 +997,45 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         ]);
         expect(custom?.xmlDocument().root.name).toBe('Properties');
     });
+
+    it('reads external-links-excel.xlsx (xl/externalLinks/externalLink1.xml & workbook externalReferences)', () => {
+        const wb = openWorkbook(loadFixture('external-links-excel.xlsx'));
+
+        expect(wb.part.externalReferences).toEqual([{ rId: 'rId2' }]);
+        const links = wb.externalLinkParts();
+        expect(links).toHaveLength(1);
+
+        const link = links[0];
+        expect(link?.path).toBe('/xl/externalLinks/externalLink1.xml');
+        expect(link?.ddeLink).toBeUndefined();
+        expect(link?.oleLink).toBeUndefined();
+        expect(link?.externalBook).toEqual({
+            rId: 'rId1',
+            sheetNames: [{ val: 'Sheet1' }],
+            definedNames: [
+                { name: 'ExternalRate', refersTo: "='Sheet1'!$A$1", sheetId: undefined },
+            ],
+            sheetDataSet: [
+                {
+                    sheetId: 0,
+                    refreshError: undefined,
+                    rows: [
+                        {
+                            r: 1,
+                            cells: [
+                                { r: 'A1', t: undefined, vm: undefined, v: '123.5' },
+                                { r: 'B1', t: 'str', vm: undefined, v: 'SourceText' },
+                                { r: 'C1', t: 'b', vm: undefined, v: '1' },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        });
+        expect(link?.rawPart.relationship('rId1')).toMatchObject({
+            target: 'extsource.xlsx',
+            targetMode: 'External',
+        });
+        expect(link?.xmlDocument().root.name).toBe('externalLink');
+    });
 });

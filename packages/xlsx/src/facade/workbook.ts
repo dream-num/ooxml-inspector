@@ -20,6 +20,8 @@ import {
     parseExtendedPropertiesPart,
 } from '../parts/doc-props/index.js';
 import type { CustomPropertiesPart, ExtendedPropertiesPart } from '../parts/doc-props/index.js';
+import { parseExternalLinkPart } from '../parts/external-links/index.js';
+import type { ExternalLinkPart } from '../parts/external-links/index.js';
 import { parseMetadataPart } from '../parts/metadata/index.js';
 import type { MetadataPart } from '../parts/metadata/index.js';
 import { parseSharedStringsPart } from '../parts/shared-strings/index.js';
@@ -66,6 +68,7 @@ export class Workbook {
     private cachedExtendedProperties: ExtendedPropertiesPart | undefined;
     private customPropertiesLoaded = false;
     private cachedCustomProperties: CustomPropertiesPart | undefined;
+    private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -360,6 +363,49 @@ export class Workbook {
         this.cachedCustomProperties = parsed;
         this.customPropertiesLoaded = true;
         return parsed;
+    }
+
+    /** 按 `<externalReferences>` 顺序按需流式解析并缓存全部外部链接 Part（`xl/externalLinks/externalLink*.xml`）。 */
+    externalLinkParts(): readonly ExternalLinkPart[] {
+        if (this.cachedExternalLinks !== undefined) {
+            return this.cachedExternalLinks;
+        }
+        const parts: ExternalLinkPart[] = [];
+        const byPath = new Map<string, ExternalLinkPart>();
+        for (const ref of this.part.externalReferences) {
+            const rel = this.rawPart.relationship(ref.rId);
+            if (rel === undefined) {
+                throw new XlsxError(
+                    'INVALID_EXTERNAL_LINK',
+                    `Relationship ${JSON.stringify(ref.rId)} for externalReference not found`,
+                    { path: this.rawPart.path },
+                );
+            }
+            if (!isOfficeRelType(rel.type, 'externalLink')) {
+                throw new XlsxError(
+                    'INVALID_EXTERNAL_LINK',
+                    `Relationship ${JSON.stringify(ref.rId)} has unexpected type ${JSON.stringify(rel.type)} (expected externalLink)`,
+                    { path: this.rawPart.path },
+                );
+            }
+            const extPart = this.rawPart.resolveRel(ref.rId);
+            if (extPart === undefined) {
+                const targetPath = this.rawPart.resolveRelTarget(ref.rId);
+                throw new XlsxError(
+                    'INVALID_EXTERNAL_LINK',
+                    `Target part for externalLink relationship ${JSON.stringify(ref.rId)} (${targetPath ?? rel.target}) is missing`,
+                    { path: targetPath ?? this.rawPart.path },
+                );
+            }
+            let parsed = byPath.get(extPart.path);
+            if (parsed === undefined) {
+                parsed = parseExternalLinkPart(extPart);
+                byPath.set(extPart.path, parsed);
+            }
+            parts.push(parsed);
+        }
+        this.cachedExternalLinks = parts;
+        return parts;
     }
 
     /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时返回 `undefined`）。 */

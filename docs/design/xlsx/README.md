@@ -88,7 +88,8 @@ packages/xlsx/
 │   │   ├── comments/                 # comments*.xml (<authors>, <commentList>, <comment>)
 │   │   ├── metadata/                 # metadata.xml (<metadataTypes>, <metadataStrings>, <futureMetadata>, <cellMetadata>, <valueMetadata>)
 │   │   ├── calc-chain/               # calcChain.xml (<calcChain>, <c>)
-│   │   └── doc-props/                # docProps/app.xml & docProps/custom.xml (ExtendedPropertiesPart, CustomPropertiesPart, vt:*)
+│   │   ├── doc-props/                # docProps/app.xml & docProps/custom.xml (ExtendedPropertiesPart, CustomPropertiesPart, vt:*)
+│   │   └── external-links/           # externalLinks/externalLink*.xml (<externalBook>, <ddeLink>, <oleLink>)
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 │       ├── sheet.ts                  # Sheet 门面
@@ -1312,6 +1313,101 @@ export interface CustomProperty {
 export interface CustomPropertiesPart extends XmlPartModel {
     readonly properties: readonly CustomProperty[];
 }
+
+/** @public */
+export interface ExternalSheetName {
+    readonly val: string | undefined;
+}
+
+/** @public */
+export interface ExternalDefinedName {
+    readonly name: string;
+    readonly refersTo: string | undefined;
+    readonly sheetId: number | undefined;
+}
+
+/** @public */
+export interface ExternalCell {
+    readonly r: string | undefined;
+    readonly t: CellType | undefined;
+    readonly vm: number | undefined;
+    readonly v: string | undefined;
+}
+
+/** @public */
+export interface ExternalRow {
+    readonly r: number;
+    readonly cells: readonly ExternalCell[];
+}
+
+/** @public */
+export interface ExternalSheetData {
+    readonly sheetId: number;
+    readonly refreshError: boolean | undefined;
+    readonly rows: readonly ExternalRow[];
+}
+
+/** @public */
+export interface ExternalBook {
+    readonly rId: string;
+    readonly sheetNames: readonly ExternalSheetName[];
+    readonly definedNames: readonly ExternalDefinedName[];
+    readonly sheetDataSet: readonly ExternalSheetData[];
+}
+
+/** @public */
+export type DdeValueType = 'nil' | 'b' | 'n' | 'e' | 'str';
+
+/** @public */
+export interface DdeValue {
+    readonly t: DdeValueType | undefined;
+    readonly val: string;
+}
+
+/** @public */
+export interface DdeValues {
+    readonly rows: number | undefined;
+    readonly cols: number | undefined;
+    readonly values: readonly DdeValue[];
+}
+
+/** @public */
+export interface DdeItem {
+    readonly name: string | undefined;
+    readonly ole: boolean | undefined;
+    readonly advise: boolean | undefined;
+    readonly preferPic: boolean | undefined;
+    readonly values: DdeValues | undefined;
+}
+
+/** @public */
+export interface DdeLink {
+    readonly ddeService: string;
+    readonly ddeTopic: string;
+    readonly ddeItems: readonly DdeItem[];
+}
+
+/** @public */
+export interface OleItem {
+    readonly name: string;
+    readonly icon: boolean | undefined;
+    readonly advise: boolean | undefined;
+    readonly preferPic: boolean | undefined;
+}
+
+/** @public */
+export interface OleLink {
+    readonly rId: string;
+    readonly progId: string;
+    readonly oleItems: readonly OleItem[];
+}
+
+/** @public */
+export interface ExternalLinkPart extends XmlPartModel {
+    readonly externalBook: ExternalBook | undefined;
+    readonly ddeLink: DdeLink | undefined;
+    readonly oleLink: OleLink | undefined;
+}
 ```
 
 ### 3.3 Facade：`facade/` 高层只读门面
@@ -1401,6 +1497,8 @@ export class Workbook {
     extendedPropertiesPart(): ExtendedPropertiesPart | undefined;
     /** 按需流式解析并缓存包级自定义属性（`docProps/custom.xml`；不含 `custom-properties` 关系时为 `undefined`）。 */
     customPropertiesPart(): CustomPropertiesPart | undefined;
+    /** 按 `<externalReferences>` 顺序按需流式解析并缓存外部链接 Part（`xl/externalLinks/externalLink*.xml`）。 */
+    externalLinkParts(): readonly ExternalLinkPart[];
     /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时为 `undefined`）。 */
     calcChainPart(): CalcChainPart | undefined;
 }
@@ -1421,6 +1519,7 @@ export class Workbook {
 | `docProps/core.xml` | 首次调用 `wb.coreProperties()` 或 `rawPackage.coreProperties()` 时流式解析 | `Package` 内缓存；无 `core-properties` 关系时返回 `undefined` |
 | `docProps/app.xml` | 首次调用 `wb.extendedPropertiesPart()` 时流式解析 | `Workbook` 内缓存；无 `extended-properties` 关系时返回 `undefined` |
 | `docProps/custom.xml` | 首次调用 `wb.customPropertiesPart()` 时流式解析 | `Workbook` 内缓存；无 `custom-properties` 关系时返回 `undefined` |
+| `externalLinks/externalLink*.xml` | 首次调用 `wb.externalLinkParts()` 时按 `<externalReferences>` 顺序流式解析 | `Workbook` 内缓存；无外部引用时返回 `[]` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 
@@ -1443,6 +1542,7 @@ export class Workbook {
 | `INVALID_CALC_CHAIN` | `calcChain` 关系多于一个、目标 Part 缺失、`calcChain.xml` 根节点不是 `<calcChain>`，或为空、子元素乱序或属性非法 |
 | `INVALID_EXTENDED_PROPERTIES` | `extended-properties` 关系多于一个、目标 Part 缺失、`docProps/app.xml` 根节点不是 `<Properties>`，或重复/未知子元素、变体向量或标量值非法 |
 | `INVALID_CUSTOM_PROPERTIES` | `custom-properties` 关系多于一个、目标 Part 缺失、`docProps/custom.xml` 根节点不是 `<Properties>`，或 `<property>` 缺失 `fmtid`/`pid`/子变体、`pid < 2`、重复 `(fmtid, pid)` 或变体值非法 |
+| `INVALID_EXTERNAL_LINK` | `<externalReference r:id>` 关系/目标 Part 缺失或类型不是 `externalLink`、`externalLink*.xml` 根节点不是 `<externalLink>`，或子区块冲突/乱序、必填属性缺失或属性非法 |
 
 ## 5. 解析规则实测依据索引
 
@@ -1468,7 +1568,8 @@ export class Workbook {
 18. [worksheet/extra-blocks.md](../../research/xlsx/worksheet/extra-blocks.md)：`<protectedRanges>`、顶层 `<sortState>`、`<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>`、`<ignoredErrors>` 及 `<drawing>`/`<legacyDrawing>`/`<legacyDrawingHF>`/`<picture>`；
 19. [metadata.md](../../research/xlsx/metadata.md)：`xl/metadata.xml`（`XLDAPR` 动态数组元数据、`metadataTypes`、`metadataStrings`、`futureMetadata`、`cellMetadata` 与 `valueMetadata`）；
 20. [calc-chain.md](../../research/xlsx/calc-chain.md)：`xl/calcChain.xml`（`<calcChain>` 与 `<c>` 标志位）；
-21. [doc-props.md](../../research/xlsx/doc-props.md)：`docProps/app.xml`（`ExtendedPropertiesPart`）与 `docProps/custom.xml`（`CustomPropertiesPart` / `vt:*`）。
+21. [doc-props.md](../../research/xlsx/doc-props.md)：`docProps/app.xml`（`ExtendedPropertiesPart`）与 `docProps/custom.xml`（`CustomPropertiesPart` / `vt:*`）；
+22. [external-links.md](../../research/xlsx/external-links.md)：`xl/externalLinks/externalLink*.xml`（`<externalBook>`、`<ddeLink>`、`<oleLink>` 及 Excel 365 `xxl21:alternateUrls`）。
 
 ## 6. 增量扩展约定
 
