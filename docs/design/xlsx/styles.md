@@ -304,7 +304,7 @@ probe?.xf.applyFill;                        // false
 ### 8.3 引用与错误边界
 
 - 按声明保留独立对象。[共享引用样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/shared-style-xf.xlsx)中 Twin 和 Probe 均引用 XF 1，两个名称均可查询。两个名称共享同一 XF 时，单数反查的处理见第 9 节。
-- 枚举和读取名称无需解析目标 XF。索引越界时，访问 `xf` 或依赖它的属性才抛出 `INVALID_STYLES`。组件越界或数字格式编号重复时，按第 5.2 节在读取相应组件时报错。必填 `xfId` 缺失或语法非法仍按第 4 节在解析时报告。
+- 加载样式表时已解析全部 XF。枚举和读取名称无需按 `xfId` 查找目标记录。索引越界时，访问 `xf` 或依赖它的属性才抛出 `INVALID_STYLES`。组件越界或数字格式编号重复时，按第 5.2 节在读取相应组件时报错。必填 `xfId` 缺失或语法非法仍按第 4 节在解析时报告。
 - 复用已有 Part Model。首次查询命名样式时按声明建立工作簿内的名称和 XF 索引。枚举、单项查找和反查复用同一声明的对象。查询命名样式不修改 `cell.style()`、`declaredStyle()` 和 `defaultStyle()` 的选择规则。
 
 ## 9. 从样式反查命名样式
