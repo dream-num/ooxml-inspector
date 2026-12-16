@@ -1,5 +1,7 @@
 # SpreadsheetML `<cellStyleXfs>` / `<cellXfs>` / `<cellStyles>` 规范与 Excel 实测记录
 
+两类 XF 的引用关系、组件选择与更新规则见[命名样式与 apply 标记](./xf-application.md)。
+
 本文档记录 `xl/styles.xml` 中 `<alignment>`（`CT_CellAlignment`）、`<protection>`（`CT_CellProtection`）、`<xf>`（`CT_Xf`）、`<cellStyleXfs>`、`<cellXfs>` 与 `<cellStyles>`（`CT_CellStyle`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）

@@ -28,3 +28,9 @@ Strict 和 Transitional 的架构均将三个索引的默认值设为 0，`custo
 行列交点可以有独立的 XF，同时包含字体、填充、边框、数字格式、对齐和保护。读取时只选一条 XF。省略字体、填充或边框索引时，实测结果与对应集合的第 0 项一致，未从行列逐项补齐。省略数字格式索引时取 0。
 
 这些规则只描述基础格式。单条 XF 的继承、条件格式、表格样式和屏幕渲染不在此范围内。
+
+## 默认单元格格式与 Normal
+
+默认单元格格式取 `cellXfs[0]`。内建命名样式 Normal 由 `cellStyle@builtinId="0"` 标识，按其 `xfId` 引用 `cellStyleXfs`。名称会本地化，声明顺序与格式索引相互独立，见 [命名样式与 XF](./xfs.md)。
+
+两条记录的数字格式可以不同。[默认格式样张](../../../../packages/xlsx/tests/fixtures/synthetic/styles/default-cell-number-format.xlsx)中，Normal 为 General，默认单元格格式为 `0.00`。Excel for Mac 16.115.3 读取的 A1 和 C1 均为 `0.00`。

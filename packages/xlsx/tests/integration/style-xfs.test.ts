@@ -1,0 +1,180 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+import { openWorkbook } from '../../src/index.js';
+
+function load(name: string) {
+    const path = new URL(`../fixtures/${name}.xlsx`, import.meta.url);
+    const wb = openWorkbook(readFileSync(path));
+    const ws = wb.worksheet('Style');
+    const styles = wb.parts.styles();
+    const probe = styles?.cellStyles.find((s) => s.name === 'Probe');
+    if (!ws || !styles || !probe) throw new Error(name);
+    const parent = styles.cellStyleXfs[probe.xfId];
+    if (!parent) throw new Error(name);
+    return { wb, ws, probe, parent };
+}
+
+describe('命名样式与单元格 XF', () => {
+    it('同一命名样式允许单元格分别覆盖字体和数字格式', () => {
+        const { ws, probe, parent } = load('excel-native/styles/named-style-local-overrides');
+        expect(probe.builtinId).toBeUndefined();
+        expect(parent).toMatchObject({ fontId: 1, numFmtId: 2, fillId: 2 });
+        for (const ref of ['A1', 'B1', 'C1']) {
+            expect(ws.cell(ref).style()?.partModel.xfId).toBe(probe.xfId);
+        }
+        expect(ws.cell('A1').style()?.partModel.applyFont).toBeUndefined();
+        expect(ws.cell('B1').style()).toMatchObject({
+            font: { b: true, i: true },
+            partModel: { applyFont: true },
+        });
+        expect(ws.cell('C1').style()).toMatchObject({
+            numFmtId: 9,
+            partModel: { applyNumberFormat: true },
+        });
+    });
+
+    it('修改命名样式后，局部斜体保留原字体颜色，百分比保留数字格式', () => {
+        const { ws } = load('excel-native/styles/named-style-edited');
+        for (const ref of ['A1', 'B1', 'C1']) {
+            const style = ws.cell(ref).style();
+            expect(style?.alignment?.horizontal).toBe('right');
+            expect(style?.fill?.patternFill?.fgColor?.rgb).toBe('FFC6EFCE');
+            expect(style?.font?.color?.rgb).toBe(ref === 'B1' ? undefined : 'FF0066CC');
+        }
+        expect(ws.cell('B1').style()?.font).toMatchObject({ i: true, color: { theme: 1 } });
+        expect(ws.cell('B1').style()?.numFmt?.formatCode).toBe('0.000');
+        expect(ws.cell('C1').style()?.numFmtId).toBe(9);
+    });
+
+    it('单元格 XF 的 apply 标记不代替组件引用，重存可改写标记', () => {
+        const input = load('synthetic/styles/apply-flags-conflict');
+        const saved = load('excel-resaved/styles/apply-flags-conflict');
+        expect(
+            [1, 2, 3, 4, 5].map((r) => input.ws.cell(r, 2).style()?.partModel.applyFont),
+        ).toEqual([undefined, false, true, true, false]);
+        for (const { ws } of [input, saved]) {
+            for (let row = 1; row <= 5; row++) {
+                expect(ws.cell(row, 1).style()?.font?.b).toBe(true);
+                for (const col of [2, 3]) {
+                    const style = ws.cell(row, col).style();
+                    expect(style?.font?.b ?? false).toBe(false);
+                    expect(style?.fill?.patternFill?.patternType).toBe('none');
+                    expect(style?.border?.bottom?.style).toBeUndefined();
+                    expect(style?.numFmtId).toBe(0);
+                    expect(style?.alignment?.horizontal).not.toBe('center');
+                    expect(style?.protection?.locked ?? true).toBe(true);
+                }
+                expect(ws.cell(row, 4).style()).toMatchObject({ font: { i: true }, numFmtId: 9 });
+            }
+        }
+        expect(saved.ws.cell('B2').style()?.partModel).toMatchObject({
+            applyFont: true,
+            applyFill: true,
+            applyBorder: true,
+            applyNumberFormat: true,
+            applyAlignment: true,
+            applyProtection: true,
+        });
+        expect(saved.ws.cell('A3').style()?.partModel.applyFont).toBeUndefined();
+        expect(saved.ws.cell('D2').style()?.partModel.applyFill).toBeUndefined();
+    });
+
+    it('标记与实际组件差异不一致时，Excel 更新后保留局部差异', () => {
+        const { ws } = load('excel-resaved/styles/apply-flags-conflict-style-edited');
+        const same = ws.cell('A3').style();
+        expect(same?.font?.color?.rgb).toBe('FF0066CC');
+        expect(same?.numFmt?.formatCode).toBe('0.000');
+        const different = ws.cell('B2').style();
+        expect(different?.font?.color?.theme).toBe(1);
+        expect(different?.alignment?.horizontal).toBe('left');
+        expect(different?.numFmtId).toBe(0);
+        const mixed = ws.cell('D2').style();
+        expect(mixed?.font?.i).toBe(true);
+        expect(mixed?.numFmtId).toBe(9);
+        expect(mixed?.alignment?.horizontal).toBe('right');
+    });
+
+    it('命名样式仅应用已启用的组件，未启用的数字格式沿用目标值', () => {
+        const { ws, parent } = load('excel-resaved/styles/named-style-selected-components');
+        expect(parent).toMatchObject({
+            applyFill: false,
+            applyNumberFormat: false,
+            applyProtection: false,
+        });
+        const style = ws.cell('G1').style();
+        expect(style?.font?.b).toBe(true);
+        expect(style?.border?.bottom?.style).toBe('medium');
+        expect(style?.alignment?.horizontal).toBe('center');
+        expect(style?.numFmtId).toBe(0);
+        expect(style?.fill?.patternFill?.patternType).toBe('none');
+        expect(style?.protection?.locked).toBeUndefined();
+        expect(ws.cell('D1').style()?.numFmtId).toBe(9);
+    });
+
+    it('修改常规样式后，显式引用字体 0 的其他命名样式单元格也可变色', () => {
+        const { wb, ws, probe } = load('excel-resaved/styles/apply-flags-conflict-normal-edited');
+        const styles = wb.parts.styles();
+        const defaultXf = styles?.cellXfs[0];
+        expect(styles?.numFmts.find((f) => f.numFmtId === defaultXf?.numFmtId)?.formatCode).toBe(
+            '0.000',
+        );
+        const local = ws.cell('B1').style();
+        expect(local?.partModel.xfId).toBe(probe.xfId);
+        expect(local?.partModel.fontId).toBe(0);
+        expect(local?.font).toBe(styles?.fonts[0]);
+        expect(local?.font?.color?.rgb).toBe('FF0066CC');
+        expect(local?.numFmtId).toBe(0);
+    });
+});
+
+describe('命名样式的生命周期', () => {
+    it('删除 Probe 回到 Normal，保留局部字体组和数字格式', () => {
+        const wb = openWorkbook(
+            readFileSync(
+                new URL(
+                    '../fixtures/excel-native/styles/named-style-deleted.xlsx',
+                    import.meta.url,
+                ),
+            ),
+        );
+        const ws = wb.worksheet('Style');
+        const styles = wb.parts.styles();
+        expect(styles?.cellStyles.map((s) => s.builtinId)).toEqual([0]);
+        for (const ref of ['A1', 'B1', 'C1']) {
+            expect(ws?.cell(ref).style()?.partModel).toMatchObject({ xfId: 0, fillId: 0 });
+        }
+        expect(ws?.cell('A1').style()?.partModel.fontId).toBe(0);
+        expect(ws?.cell('B1').style()?.font).toMatchObject({ b: true, i: true });
+        expect(ws?.cell('C1').style()?.numFmtId).toBe(9);
+    });
+    it('重新应用 Probe 清除局部斜体和百分比', () => {
+        const { ws, probe } = load('excel-native/styles/named-style-reapplied');
+        const a = ws.cell('A1').style();
+        expect(a?.partModel.xfId).toBe(probe.xfId);
+        expect(a?.font?.i).toBeUndefined();
+        expect(a?.numFmtId).toBe(2);
+        expect(ws.cell('B1').style()).toBe(a);
+        expect(ws.cell('C1').style()).toBe(a);
+    });
+    it('共享 XF 的两个名称保留独立声明，修改 Twin 后 C1 仍为百分比', () => {
+        for (const name of [
+            'synthetic/styles/shared-style-xf',
+            'excel-resaved/styles/shared-style-xf-edited',
+        ]) {
+            const { wb, ws, probe } = load(name);
+            const names = wb.parts
+                .styles()
+                ?.cellStyles.filter((s) => s.xfId === probe.xfId)
+                .map((s) => s.name);
+            expect(names?.sort()).toEqual(['Probe', 'Twin']);
+            for (const ref of ['A1', 'B1']) {
+                const style = ws.cell(ref).style();
+                expect(style?.partModel.xfId).toBe(probe.xfId);
+                if (name.startsWith('synthetic/')) expect(style?.numFmtId).toBe(2);
+                else expect(style?.numFmt?.formatCode).toBe('0.0000');
+            }
+            expect(ws.cell('C1').style()?.numFmtId).toBe(9);
+        }
+    });
+});

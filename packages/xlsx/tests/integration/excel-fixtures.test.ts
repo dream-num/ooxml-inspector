@@ -292,6 +292,21 @@ describe('integration: XLSX fixtures', () => {
         expect(ws?.cell('E4').exists).toBe(false);
     });
 
+    it('默认单元格格式可以与 Normal 的数字格式不同', () => {
+        const wb = openWorkbook(loadFixture('synthetic/styles/default-cell-number-format.xlsx'));
+        const styles = wb.parts.styles();
+        const normal = styles?.cellStyles.find((s) => s.builtinId === 0);
+        if (!styles || !normal) throw new Error('缺少 Normal');
+        const ws = wb.worksheet('Axes');
+        const base = ws?.cell('A1').style();
+        expect(styles.cellStyleXfs[normal.xfId]?.numFmtId).toBe(0);
+        expect(base?.partModel).toBe(styles.cellXfs[0]);
+        expect(base?.numFmtId).toBe(2);
+        expect(base?.index).toBe(0);
+        expect(ws?.cell('C1').style()).toBe(base);
+        expect(ws?.cell('G1').style()?.index).toBe(1);
+    });
+
     it('逐项区分交叉样张中缺失、空白、省略索引、显式零与独立 XF', () => {
         const ws = openWorkbook(
             loadFixture('synthetic/styles/row-column-intersection.xlsx'),

@@ -3,7 +3,7 @@
 本文档记录 `xl/styles.xml` 中通用颜色节点（`CT_Color`）与自定义调色板容器 `<colors>`（`<indexedColors>` / `<mruColors>`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **未实测范围**：Windows Excel、Excel for the Web、`<indexedColors>` 自定义 64 色调色板写出、`<mruColors>` 最近颜色写出、`auto="1"`、以及非标准 6 位 `rgb` 在 Excel 中的容错行为。
+- **未实测范围**：Windows Excel、Excel for the Web、`<mruColors>` 最近颜色写出、以及非标准 6 位 `rgb` 在 Excel 中的容错行为。
 
 ---
 
@@ -43,3 +43,5 @@
   - `<styleSheet>` 的可选直接子元素，包含两个可选子容器：
     - `<indexedColors>`（§18.8.27，`CT_IndexedColors`）：包含若干 `<rgbColor>`（§18.8.34，`CT_RgbColor`），用于覆写传统 0–63 索引调色板；`<rgbColor>` 含单个可选属性 `rgb`（`ST_UnsignedIntHex`）。
     - `<mruColors>`（§18.8.28，`CT_MRUColors`）：包含若干 `<color>`（`CT_Color`），记录工作簿最近使用颜色列表。
+
+默认主题版本、字体方案与颜色取值的交叉实测见[工作簿默认主题、字体与颜色](./theme-resolution.md)。
