@@ -73,8 +73,8 @@ export interface DrawingTileInfo {
     readonly ty: DrawingCoordinate | undefined;
     readonly sx: number | undefined;
     readonly sy: number | undefined;
-    readonly flip: (typeof TILE_FLIPS)[number] | undefined;
-    readonly algn: (typeof RECT_ALIGNMENTS)[number] | undefined;
+    readonly flip: 'none' | 'x' | 'y' | 'xy' | undefined;
+    readonly algn: 'tl' | 't' | 'tr' | 'l' | 'ctr' | 'r' | 'bl' | 'b' | 'br' | undefined;
 }
 
 /**
