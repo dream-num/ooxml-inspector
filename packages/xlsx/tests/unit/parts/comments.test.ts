@@ -39,7 +39,7 @@ function expectCommentsError(xml: string, code: string): void {
 }
 
 describe('parts/comments (parseCommentsPart & Sheet.commentsPart)', () => {
-    it('faithfully parses <comments>, ST_Xstring authors, rich-text <text>, guid, shapeId, and rawXml()', () => {
+    it('faithfully parses <comments>, ST_Xstring authors, rich-text <text>, guid, shapeId, and xmlDocument()', () => {
         const part = makeCommentsPart(
             `<comments xmlns="${SPREADSHEET_STRICT_NS}">
                 <authors>
@@ -78,9 +78,9 @@ describe('parts/comments (parseCommentsPart & Sheet.commentsPart)', () => {
             },
         ]);
 
-        const raw = parsed.rawXml();
+        const raw = parsed.xmlDocument();
         expect(raw.root.name).toBe('comments');
-        expect(parsed.rawXml()).toBe(raw);
+        expect(parsed.xmlDocument()).toBe(raw);
     });
 
     it('rejects malformed <comments> XML, missing targets, and multiple comments relationships', () => {

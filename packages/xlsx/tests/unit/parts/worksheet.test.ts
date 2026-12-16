@@ -27,7 +27,7 @@ function makeWorksheetPart(xml: string) {
 }
 
 describe('parts/worksheet (parseWorksheetPart)', () => {
-    it('faithfully streams dimension, sheetFormatPr, multi-<cols>, rows, cells, formulas, merges, and lazy rawXml()', () => {
+    it('faithfully streams dimension, sheetFormatPr, multi-<cols>, rows, cells, formulas, merges, and lazy xmlDocument()', () => {
         const part = makeWorksheetPart(
             `<worksheet xmlns="${SPREADSHEET_STRICT_NS}">
                 <dimension ref="a1:d5"/>
@@ -191,9 +191,9 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
             { ref: 'C3:D4', startRow: 3, startCol: 3, endRow: 4, endCol: 4 },
         ]);
 
-        const raw = ws.rawXml();
+        const raw = ws.xmlDocument();
         expect(raw.root.name).toBe('worksheet');
-        expect(ws.rawXml()).toBe(raw);
+        expect(ws.xmlDocument()).toBe(raw);
     });
 
     it('faithfully parses <sheetPr>, <sheetViews>, <pageMargins>, and <pageSetup>', () => {

@@ -39,7 +39,7 @@ function expectTableError(xml: string, code: string): void {
 }
 
 describe('parts/table (parseTablePart & Sheet.tableParts)', () => {
-    it('faithfully parses <table> with autoFilter, sortState, tableColumns formulas, tableStyleInfo, and rawXml()', () => {
+    it('faithfully parses <table> with autoFilter, sortState, tableColumns formulas, tableStyleInfo, and xmlDocument()', () => {
         const part = makeTablePart(
             `<table xmlns="${SPREADSHEET_STRICT_NS}" id="1" name="Sales_x0020_Tbl" displayName="SalesTbl" comment="Note" ref="a1:c5" tableType="worksheet" headerRowCount="1" totalsRowCount="1" totalsRowShown="1" headerRowDxfId="0" dataDxfId="1" totalsRowDxfId="2">
                 <autoFilter ref="A1:C4"/>
@@ -90,9 +90,9 @@ describe('parts/table (parseTablePart & Sheet.tableParts)', () => {
             showRowStripes: true,
             showColumnStripes: false,
         });
-        const raw = tbl.rawXml();
+        const raw = tbl.xmlDocument();
         expect(raw.root.name).toBe('table');
-        expect(tbl.rawXml()).toBe(raw);
+        expect(tbl.xmlDocument()).toBe(raw);
     });
 
     it('rejects malformed <table> XML and missing Sheet table targets', () => {

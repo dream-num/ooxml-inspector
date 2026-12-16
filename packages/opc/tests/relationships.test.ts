@@ -7,7 +7,7 @@ import { parseRelationships } from '../src/relationships.js';
 const REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
 describe('parseRelationships', () => {
-    it('faithfully preserves raw Relationship attributes (including omitted TargetMode) and lazy rawXml()', () => {
+    it('faithfully preserves raw Relationship attributes (including omitted TargetMode) and lazy xmlDocument()', () => {
         const xml = `<Relationships xmlns="${REL_NS}">
     <Relationship Id="rId1" Type="urn:example:main" Target="xl/workbook.xml"/>
     <Relationship Id="rId2" Type="urn:example:props" Target="/docProps/core.xml" TargetMode="Internal"/>
@@ -42,9 +42,9 @@ describe('parseRelationships', () => {
         expect(part.relationship('rId2')).toEqual(part.relationships[1]);
         expect(part.relationship('missing')).toBeUndefined();
 
-        const raw = part.rawXml();
+        const raw = part.xmlDocument();
         expect(raw.root.name).toBe('Relationships');
-        expect(part.rawXml()).toBe(raw);
+        expect(part.xmlDocument()).toBe(raw);
     });
 
     it('rejects duplicate Id with DUPLICATE_RELATIONSHIP_ID', () => {

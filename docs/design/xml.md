@@ -9,7 +9,7 @@
 ### 负责范围（纯 W3C XML 1.0 + Namespaces）
 - **严格解码与语法校验**：基于 `saxes`（`xmlns: true`、`position: true`、`defaultXMLVersion: '1.0'`、`forceXMLVersion: true`）解析 UTF-8 字符串或 `Uint8Array`（自动剥离前导 UTF-8 BOM），拦截非法 UTF-8、空文档、XML 1.1 声明与控制字符、未闭合标签、重复属性与未绑定前缀；语法报错时在 `XmlError.pos` 上提供 1-based `{ line, col }` 位置（换行后立即 EOF 时列号归一化为 `1`）。
 - **零树同步流式游标（主路径）**：提供 `readXml` / `readXmlBytes` 与 `XmlReader`（StAX 风格拉取游标），通过分块向 `saxes` 喂入源码避免构建整棵 `XmlNode` 树与全量事件数组；上层直接用普通函数调用传递 `XmlReader` 完成子模块委托解析。
-- **按需只读文档树（逃生舱）**：提供 `XmlDocument` 与 `XmlNode`，保留每个元素的本地名、命名空间 URI、原始前缀、非 `xmlns` 属性、直系文本、子节点顺序与精确字符区间（`range` / `rawStr()`），供 Part 级按需 `rawXml()` 与独立 XML 检查使用。
+- **按需只读文档树（逃生舱）**：提供 `XmlDocument` 与 `XmlNode`，保留每个元素的本地名、命名空间 URI、原始前缀、非 `xmlns` 属性、直系文本、子节点顺序与精确字符区间（`range` / `rawStr()`），供 Part 级按需 `xmlDocument()` 与独立 XML 检查使用。
 
 ### 明确不做
 - 不含任何 Office / OOXML 专用概念（无 Strict/Transitional 命名空间映射表、无 `mc:AlternateContent`、无 `extLst`）。

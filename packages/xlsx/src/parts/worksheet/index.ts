@@ -2,7 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { createLazyRawXml } from '../../common/part-base.js';
+import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { readAutoFilter } from './auto-filter.js';
@@ -320,7 +320,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     return {
         path: partPath,
         rawPart: part,
-        rawXml: createLazyRawXml(bytes),
+        xmlDocument: createLazyXmlDocument(bytes),
         sheetPr,
         dimension,
         sheetViews: sheetViews ?? [],

@@ -9,7 +9,7 @@
 _Avoid_: SAX 包装、事件流、Delegate 栈
 
 **XmlDocument**：
-单个 XML 文件按需解析出的只读 W3C XML 1.0 + 命名空间文档树，保留原始字符串、精确源码切片与完整命名空间上下文，用于 Part 级 XML Tree（`rawXml()`）或独立 XML 检查场景。
+单个 XML 文件按需解析出的只读 W3C XML 1.0 + 命名空间文档树，保留原始字符串、精确源码切片与完整命名空间上下文，用于 Part 级 XML Tree（`xmlDocument()`）或独立 XML 检查场景。
 _Avoid_: XmlView、DOM、原始 XML、ElementTree
 
 **XmlNode**：
@@ -35,15 +35,15 @@ _Avoid_: 链接、引用、边
 _Avoid_: Layer 2、QueryLayer、Resolver、ViewModel、业务层
 
 **Part Model（Part 忠实模型）**：
-按 OOXML 标准对单个 XML Part（如 `workbook.xml`、`sharedStrings.xml`、`styles.xml`、`worksheets/sheet1.xml`）流式解析产出的 1:1 忠实只读内存数据模型，保留原始标签/属性名与省略状态（`undefined`），同时通过 `rawPart` 与按需 `rawXml()` 保留向 XML Tree 下钻的能力。
+按 OOXML 标准对单个 XML Part（如 `workbook.xml`、`sharedStrings.xml`、`styles.xml`、`worksheets/sheet1.xml`）流式解析产出的 1:1 忠实只读内存数据模型，保留原始标签/属性名与省略状态（`undefined`），同时通过 `rawPart` 与按需 `xmlDocument()` 保留向 XML Tree 下钻的能力。
 _Avoid_: Layer 1、RawModel、AST、DTO
 
 **XML Tree（XML 树）**：
-Part 级按需懒解析并缓存的命名空间感知只读树（经 `rawXml()` 返回 `XmlDocument` / `XmlNode`，配合 `rawPackage` 访问底层 OPC `Package`），平时零树开销，用于检查未建模区块、`<extLst>` 私有扩展或包内任意自定义 Part。
-_Avoid_: Layer 0、Layer 3、Raw XML、rawXMLNode、DOM
+Part 级按需懒解析并缓存的命名空间感知只读树（经 `xmlDocument()` 返回 `XmlDocument` / `XmlNode`，配合 `rawPackage` 访问底层 OPC `Package`），平时零树开销，用于检查未建模区块、`<extLst>` 私有扩展或包内任意自定义 Part。
+_Avoid_: Layer 0、Layer 3、Raw XML、rawXml、rawXMLNode、DOM
 
 **Extension**：
-嵌套在 `<extLst>/<ext uri="...">` 内的应用扩展 XML 子树（如 Excel 的 `x14`、`x15`、`xr2` 扩展），按扩展 URI 唯一标识，通过所属 Part 的 XML Tree（`rawXml()`）无损读取。
+嵌套在 `<extLst>/<ext uri="...">` 内的应用扩展 XML 子树（如 Excel 的 `x14`、`x15`、`xr2` 扩展），按扩展 URI 唯一标识，通过所属 Part 的 XML Tree（`xmlDocument()`）无损读取。
 _Avoid_: 自定义 XML、扩展块
 
 **Cell**：

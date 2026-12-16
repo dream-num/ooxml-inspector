@@ -9,7 +9,7 @@ Read-only OOXML inspection library in pure TypeScript that delivers both high-le
 - **High-level semantics without losing low-level fidelity (Facade · Part Model · XML Tree)**: Inspect any file at the exact level of detail your task needs:
   - **Facade**: High-level semantic views for everyday queries (worksheets, sparse cell lookup, cross-part value resolution).
   - **Part Model**: Streamed 1:1 faithful OOXML plain-data models preserving exact tag/attribute names and omitted (`undefined`) states without folding details or inventing defaults.
-  - **XML Tree**: Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` (`rawXml()`) plus `wb.rawPackage` for arbitrary OPC parts, keeping unmodeled blocks and `<extLst>` extensions directly inspectable with zero tree cost when unused.
+  - **XML Tree**: Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` (`xmlDocument()`) plus `wb.rawPackage` for arbitrary OPC parts, keeping unmodeled blocks and `<extLst>` extensions directly inspectable with zero tree cost when unused.
 - **Read-only by design**: Focuses on accurate reading and inspection. It does not write or repack files, evaluate formulas, or render layouts, keeping models lightweight and side-effect free.
 - **Pure TypeScript, zero native bindings**: Depends only on lightweight pure-JS libraries (`saxes` and `fflate`), running in Node.js 20+, Bun, and modern browsers without .NET or native toolchains.
 - **Standards-strict layering**: Each package owns a single ECMA-376 or W3C specification boundary (`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/xlsx`), verified against ECMA-376 clauses and real Microsoft Excel fixtures.
@@ -28,7 +28,7 @@ pnpm add ooxml-inspector
 | --- | --- | --- |
 | **Facade** (Semantics) | Look up worksheets, cell values, formulas, rows, columns, and merged ranges | `Workbook`, `Sheet`, `resolveCellValue()`; sparse coordinate lookup and cross-part semantic value resolution |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, frozen panes, filters, conditional formatting, tables, comments, defined names, etc.) | `wb.part`, `sheet.part`, `wb.stylesPart()`, `sheet.tableParts()`, `sheet.commentsPart()`; 1:1 OOXML names with omitted attributes kept as `undefined` |
-| **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level `XmlDocument` / `XmlNode` via `rawXml()`, plus direct OPC access via `wb.rawPackage` |
+| **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access via `wb.rawPackage` |
 
 ### 1. Facade: Inspect Cells, Formulas, and Layout
 
@@ -85,7 +85,7 @@ try {
     const sheet = wb.sheet('Summary');
 
     // Lazy Part-level XmlDocument
-    console.log(sheet?.rawXml().findFirst('extLst')?.rawStr());
+    console.log(sheet?.xmlDocument().findFirst('extLst')?.rawStr());
 
     // Direct access to any OPC part in the archive
     console.log(wb.rawPackage.part('/xl/metadata.xml')?.contentType);
@@ -102,7 +102,7 @@ See [`ooxml-inspector`](./packages/ooxml-inspector/README.md) and [`@ooxml-inspe
 
 - **vs. general read/write spreadsheet libraries (`openpyxl`, `SheetJS`, `exceljs`, `calamine`, etc.)**:
   - Read/write libraries optimize for business data access and editing, often discarding or folding low-level XML facts such as cell `cm`/`vm` attributes, `<f t>` / `@ref`, cached empty formula strings (`t="str"` + `<v/>`) vs. uncached formulas, `row/@customHeight`, `x14` extensions, or `<mc:AlternateContent>` branches.
-  - Features that the library has not yet implemented (such as dynamic array `xl/metadata.xml`, sparklines, or custom extension blocks) cannot be inspected through its API, forcing tests to fall back to ad-hoc ZIP + XML scripts. `ooxml-inspector` keeps a direct inspection path open through **Part Model**, lazy **XML Tree (`rawXml()`)**, and `wb.rawPackage`.
+  - Features that the library has not yet implemented (such as dynamic array `xl/metadata.xml`, sparklines, or custom extension blocks) cannot be inspected through its API, forcing tests to fall back to ad-hoc ZIP + XML scripts. `ooxml-inspector` keeps a direct inspection path open through **Part Model**, lazy **XML Tree (`xmlDocument()`)**, and `wb.rawPackage`.
 - **vs. ad-hoc ZIP extraction + regex / raw XML scripts**: Hand-written scripts are brittle against attribute ordering, namespace prefixes, Transitional vs. Strict OOXML namespaces, and relative `.rels` target resolution.
 - **vs. `.NET OpenXmlValidator`**: Tightly coupled to the .NET runtime and inconvenient to embed directly in TypeScript/Node test suites and evaluation runners.
 
@@ -114,7 +114,7 @@ Install the top-level entry `ooxml-inspector` or `@ooxml-inspector/xlsx` directl
 | --- | --- | --- | --- |
 | Aggregate | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (currently supports `.xlsx`; `.docx` and `.pptx` not yet supported) | `0.1.0` |
 | Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Single-entry `.xlsx` / `.xlsm` / `.xltx` inspector (`openWorkbook`) with Facade, streamed Part Model, and lazy Part-level XML Tree | `0.1.0` |
-| Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container: ZIP unpacking, Part paths, faithful `[Content_Types].xml` & `*.rels` models with lazy `rawXml()` | `0.1.0` |
+| Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container: ZIP unpacking, Part paths, faithful `[Content_Types].xml` & `*.rels` models with lazy `xmlDocument()` | `0.1.0` |
 | Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`readXml` / `XmlReader`) and on-demand tree (`XmlDocument`, `XmlNode`) | `0.1.0` |
 
 ## Development

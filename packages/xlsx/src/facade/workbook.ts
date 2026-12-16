@@ -121,8 +121,8 @@ export class Workbook {
     }
 
     /** 首次调用时按需解析并缓存 `workbook.xml` 底层 `XmlDocument`。 */
-    rawXml(): XmlDocument {
-        return this.part.rawXml();
+    xmlDocument(): XmlDocument {
+        return this.part.xmlDocument();
     }
 
     /** 按 `<sheets>` 文档顺序返回全部普通工作表。 */

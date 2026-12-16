@@ -11,13 +11,13 @@ export interface XmlPartModel {
     /** 底层 OPC `Part`。 */
     readonly rawPart: Part;
     /** 首次调用时按需解析并缓存该 Part 完整的 `XmlDocument`；后续调用返回同一实例，解析失败不缓存。 */
-    rawXml(): XmlDocument;
+    xmlDocument(): XmlDocument;
 }
 
 /**
- * 基于私有字节快照创建 Part 级按需 `rawXml()` 懒解析器。
+ * 基于私有字节快照创建 Part 级按需 `xmlDocument()` 懒解析器。
  */
-export function createLazyRawXml(bytes: Uint8Array): () => XmlDocument {
+export function createLazyXmlDocument(bytes: Uint8Array): () => XmlDocument {
     const snapshot = bytes.slice();
     let cached: XmlDocument | undefined;
     return () => {

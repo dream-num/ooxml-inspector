@@ -9,13 +9,13 @@
 ### 负责范围（纯 ECMA-376 Part 2）
 - **ZIP 解包与安全检查**：打开时通过 `fflate.unzipSync` 同步解包入内存，在解压前拦截路径穿越、重复条目、不支持的压缩算法与体积超限。
 - **OPC Part 寻址与路径规范化**：统一前导 `/` 的 POSIX 路径、消解 `.` 与 `..`、按 ASCII 大小写不敏感匹配。
-- **`[Content_Types].xml` 忠实解析**：通过 `@ooxml-inspector/xml` 的 `readXmlBytes` 忠实保留全部 `<Default>` 与 `<Override>` 的原始属性值与文档顺序，提供按 Override 优先于 Default 的 `resolve(partPath)` 查询与按需懒解析的 `rawXml(): XmlDocument`。
-- **`.rels` 忠实解析**：通过 `readXmlBytes` 解析归档内的全部 `.rels` 文件（含包级根关系 `/_rels/.rels`、各业务 Part 关系与孤儿 `.rels`），每份 `.rels` 对应一个 `Relationships` 对象（提供按需 `rawXml(): XmlDocument`）；单条 `Relationship` 1:1 保留 XML 4 个原始属性（省略 `TargetMode` 时为 `undefined`），目标路径解析由 `Package` / `Part` 的寻址方法完成。
+- **`[Content_Types].xml` 忠实解析**：通过 `@ooxml-inspector/xml` 的 `readXmlBytes` 忠实保留全部 `<Default>` 与 `<Override>` 的原始属性值与文档顺序，提供按 Override 优先于 Default 的 `resolve(partPath)` 查询与按需懒解析的 `xmlDocument(): XmlDocument`。
+- **`.rels` 忠实解析**：通过 `readXmlBytes` 解析归档内的全部 `.rels` 文件（含包级根关系 `/_rels/.rels`、各业务 Part 关系与孤儿 `.rels`），每份 `.rels` 对应一个 `Relationships` 对象（提供按需 `xmlDocument(): XmlDocument`）；单条 `Relationship` 1:1 保留 XML 4 个原始属性（省略 `TargetMode` 时为 `undefined`），目标路径解析由 `Package` / `Part` 的寻址方法完成。
 - **原始内容读取**：提供 `Part.bytes()` 与 `Part.text()`，以及面向底层 ZIP 条目的 `Package.entries()` / `Package.entry(path)`。
 
 ### 明确不做（交由 `@ooxml-inspector/xml` 或上层格式包）
 - 不重复封装底层 XML 解析器：全包统一通过 `@ooxml-inspector/xml` 的 `readXmlBytes` 读取 `[Content_Types].xml` 与 `*.rels`，不在打开容器时构建任何 `XmlDocument` 树，也不在单条 `Relationship` 上持有 `XmlNode`。
-- 不在 `Part` 上绑定 XML 解析语义（OPC `Part` 可能是二进制图片或嵌入对象）；XML 业务 Part 的 `rawXml()` 由上层格式包负责。
+- 不在 `Part` 上绑定 XML 解析语义（OPC `Part` 可能是二进制图片或嵌入对象）；XML 业务 Part 的 `xmlDocument()` 由上层格式包负责。
 - 不含任何 Office 概念：无 SpreadsheetML/WordprocessingML/PresentationML/`x14` 命名空间、无 `mc:AlternateContent`（Part 3 MCE）、无 `extLst`、无 `officeDocument()` 入口假设、无 Strict/Transitional 关系 URI 归一化（`Relationship.type` 保留 `.rels` 中的原始 URI）。
 - 不识别或解密加密 OLE 复合文档（非 ZIP 容器统一归为 `NOT_A_ZIP`）。
 
@@ -25,8 +25,8 @@ OPC 规范将 ZIP 内的文件分为三类角色：`[Content_Types].xml`（类�
 
 - **`Package.entries()` / `Package.entry(path)`**：访问 ZIP 内的全部原始条目（包含 `[Content_Types].xml` 与 `*.rels`）。
 - **`Package.parts()` / `Package.part(path)`**：仅返回业务 `Part`（排除 `[Content_Types].xml` 与 `*.rels`）。
-- **`Package.contentTypes()`**：返回 `[Content_Types].xml` 忠实模型（`defaults`、`overrides`、`resolve(partPath)`、按需 `rawXml()`）。
-- **`Package.relationshipsParts()` / `Package.relationshipsPart(path?)` / `Part.relationshipsPart()`**：访问任意 `.rels` 文件的忠实 `Relationships` 模型（含按需 `rawXml()`）。
+- **`Package.contentTypes()`**：返回 `[Content_Types].xml` 忠实模型（`defaults`、`overrides`、`resolve(partPath)`、按需 `xmlDocument()`）。
+- **`Package.relationshipsParts()` / `Package.relationshipsPart(path?)` / `Part.relationshipsPart()`**：访问任意 `.rels` 文件的忠实 `Relationships` 模型（含按需 `xmlDocument()`）。
 - **`Package` / `Part` 关系导航方法**：`relationships()`、`relationship(id)`、`resolveRelTarget(id)`、`resolveRel(id)`、`relatedParts(type?)`。
 
 ```mermaid
@@ -47,8 +47,8 @@ flowchart LR
 | `src/errors.ts` | `OpcError` 及错误码定义 | 无 |
 | `src/path.ts` | OPC Part 路径规范化、合法性检查、`.rels` 路径推导、相对/绝对 `Target` 解析 | 无 |
 | `src/zip.ts` | 通过 `fflate.unzipSync` 及其 `filter` 回调同步解包入内存，跳过目录占位项并拦截重复条目、路径穿越、非法压缩方式与体积超限 | `fflate` |
-| `src/content-types.ts` | 通过 `readXmlBytes` 忠实解析 `[Content_Types].xml` 的 `<Default>` 与 `<Override>`，并按需懒解析 `rawXml()` | `@ooxml-inspector/xml` |
-| `src/relationships.ts` | 通过 `readXmlBytes` 忠实解析单份 `.rels` 为 `Relationships`（含按需 `rawXml()`） | `@ooxml-inspector/xml` |
+| `src/content-types.ts` | 通过 `readXmlBytes` 忠实解析 `[Content_Types].xml` 的 `<Default>` 与 `<Override>`，并按需懒解析 `xmlDocument()` | `@ooxml-inspector/xml` |
+| `src/relationships.ts` | 通过 `readXmlBytes` 忠实解析单份 `.rels` 为 `Relationships`（含按需 `xmlDocument()`） | `@ooxml-inspector/xml` |
 | `src/package.ts` | 装配 `Package`、`Part`、全部 `.rels` 校验与关系图导航，提供入口 `openPackage` | 内部模块 |
 
 ## 4. 核心机制
@@ -72,7 +72,7 @@ flowchart LR
   - `Relationship` 仅保留 XML 中的 4 个规范属性：`id`、`type`、`target`、`targetMode`（省略 `TargetMode` 属性时为 `undefined`，不自动填充 `'Internal'`）。
   - `Package.open` 打开归档时解析并校验全部 `.rels` 条目（含无对应业务 Part 的孤儿 `.rels`）；对每条非 `'External'` 关系按所属源端目录校验 `Target` 不会越过包根 `/`，非法路径立即抛出 `OpcError('INVALID_RELS')`。
   - 调用 `resolveRelTarget(id)` 返回内部关系的规范化 OPC 路径（外链返回 `undefined`）；调用 `resolveRel(id)` 进一步查找目标 `Part`。
-- **按需 `rawXml()` 的只读快照**：`ContentTypes.rawXml()` 与 `Relationships.rawXml()` 内部持有原始字节的私有快照，首次调用时解析并缓存 `XmlDocument`，不受外部修改缓冲区影响。
+- **按需 `xmlDocument()` 的只读快照**：`ContentTypes.xmlDocument()` 与 `Relationships.xmlDocument()` 内部持有原始字节的私有快照，首次调用时解析并缓存 `XmlDocument`，不受外部修改缓冲区影响。
 
 ## 5. 公开 API 契约
 
@@ -107,7 +107,7 @@ export interface ContentTypes {
     readonly overrides: readonly ContentTypeOverride[];
     resolve(partPath: string): string | undefined;
     /** 首次调用时按需解析并缓存 `[Content_Types].xml` 的底层 `XmlDocument`。 */
-    rawXml(): XmlDocument;
+    xmlDocument(): XmlDocument;
 }
 
 /** @public */
@@ -128,7 +128,7 @@ export interface Relationships {
     readonly relationships: readonly Relationship[];
     relationship(id: string): Relationship | undefined;
     /** 首次调用时按需解析并缓存该 `.rels` 文件的底层 `XmlDocument`。 */
-    rawXml(): XmlDocument;
+    xmlDocument(): XmlDocument;
 }
 
 /** @public */

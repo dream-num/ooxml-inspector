@@ -262,7 +262,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             { numFmtId: 177, formatCode: 'yyyy\\-mm\\-dd' },
             { numFmtId: 178, formatCode: '0.00"元"' },
         ]);
-        expect(styles?.rawXml().root.name).toBe('styleSheet');
+        expect(styles?.xmlDocument().root.name).toBe('styleSheet');
     });
 
     it('reads styles-fonts-excel.xlsx (<fonts> bold/italic/strike/underlines/vertAlign/theme fonts)', () => {
@@ -652,7 +652,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             { id: 1, name: 'Product', totalsRowLabel: 'Total', totalsRowFunction: undefined },
             { id: 2, name: 'Price', totalsRowFunction: 'sum', totalsRowLabel: undefined },
         ]);
-        expect(tables[0]?.rawXml().root.name).toBe('table');
+        expect(tables[0]?.xmlDocument().root.name).toBe('table');
 
         const comments = sheet?.commentsPart();
         expect(comments).toBeDefined();
@@ -675,7 +675,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
                 text: 'Line 1\rLine 2',
             },
         ]);
-        expect(comments?.rawXml().root.name).toBe('comments');
+        expect(comments?.xmlDocument().root.name).toBe('comments');
     });
 
     it('reads sheet-protection-hf-excel.xlsx (<bookViews>, <calcPr>, <sheetProtection>, <headerFooter>)', () => {

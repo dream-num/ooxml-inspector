@@ -35,7 +35,7 @@ if (sheet) {
     console.log(frozenPane?.state, xf?.numFmtId);
 
     // 3. XML Tree & OPC: unmodeled blocks, <extLst> extensions, or arbitrary parts
-    console.log(sheet.rawXml().findFirst('extLst')?.rawStr());
+    console.log(sheet.xmlDocument().findFirst('extLst')?.rawStr());
     console.log(wb.rawPackage.part('/xl/metadata.xml')?.path);
 }
 ```
@@ -48,7 +48,7 @@ Start at the highest level that answers your question and drop down only when yo
 | --- | --- | --- |
 | **Facade** (Semantics) | Look up worksheets, cell values, rows, columns, and merged ranges | `Workbook`, `Sheet`, `resolveCellValue()`; sparse coordinate lookup and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, frozen panes, filters, conditional formatting, data validation, tables, comments, defined names, etc.) | `wb.part`, `sheet.part`, `wb.stylesPart()`, `wb.sharedStringsPart()`, `sheet.tableParts()`, `sheet.commentsPart()`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` |
-| **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `rawXml()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
+| **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
 ## API Overview
 
@@ -61,17 +61,17 @@ Start at the highest level that answers your question and drop down only when yo
 - **`Workbook`**
   - Worksheet access: `sheets()`, `sheet(name)`, `sheetAt(index)` in `<sheets>` document order (filters out non-worksheet tabs such as chartsheets; `wb.part.sheets` preserves all declared entries).
   - Convenience accessors: `date1904`, `sharedStrings()` (decoded shared string table with single-pass `ST_Xstring` unescaping and `<rPh>` phonetic runs excluded).
-  - Drill-down: `part` (`WorkbookPart`), `sharedStringsPart()`, `stylesPart()`, `rawXml()`, `rawPart`, `rawPackage`.
+  - Drill-down: `part` (`WorkbookPart`), `sharedStringsPart()`, `stylesPart()`, `xmlDocument()`, `rawPart`, `rawPackage`.
 - **`Sheet`**
   - Metadata and common views: `name`, `sheetId`, `state`, `path`, `dimension`, `sheetFormatPr`, `cols`, `rows`, `mergeCells`.
   - Sparse lookup: `col(colIndex)`, `row(rowNumber)`, `cell(ref)`, `cellAt(row, col)`, `forEachCell(fn)`.
   - Semantic values: `cellValue(ref)`, `cellValueAt(row, col)` returning `ResolvedCellValue` (`value`, `valueType`, `hasCachedValue`).
-  - Drill-down: `part` (`WorksheetPart`), `tableParts()`, `commentsPart()`, `rawXml()`, `rawPart`.
+  - Drill-down: `part` (`WorksheetPart`), `tableParts()`, `commentsPart()`, `xmlDocument()`, `rawPart`.
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**: Standalone semantic value resolver for any `Cell`.
 
 ### Part Model (1:1 OOXML Models)
 
-Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `rawXml()`). Related parts are streamed on demand only when requested:
+Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xmlDocument()`). Related parts are streamed on demand only when requested:
 
 | OOXML Part | Accessor | Model Type |
 | --- | --- | --- |

@@ -16,7 +16,7 @@
 - **按标准与领域严格划界**：每个包只承担对应标准或子规范的单一职责，保持严格单向依赖（`@ooxml-inspector/xml` 纯 W3C XML → `@ooxml-inspector/opc` 纯 ECMA-376 Part 2 → 上层共享规范如 DrawingML/MCE 与格式层 `xlsx` 等 → 顶层聚合）；格式包对外提供单入口封装。
 - **统一 XML 底层**：全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`，其余所有包一律通过 `@ooxml-inspector/xml` 读取 XML。
 - **纯只读与轻依赖**：仅提供只读检查能力，采用纯 TypeScript 实现，底层只引入轻量纯 JS 库（如 `fflate`、`saxes`），避免原生编译依赖与写入/求值/渲染职责。
-- **流式解析直出纯数据 Part Model，仅 Part 级按需构建 XML Tree（`rawXml()`）**：所有 OPC 与格式解析器通过 `@ooxml-inspector/xml` 流式游标 API（`readXml` / `readXmlBytes`）直接构建纯只读数据对象，子元素对象一律不持有 `XmlNode`；仅在 Part 级对象（如 `ContentTypes`、`Workbook`、`Sheet`、`SharedStringsPart`、`StylesPart`）按需懒解析并缓存 `rawXml(): XmlDocument`。
+- **流式解析直出纯数据 Part Model，仅 Part 级按需构建 XML Tree（`xmlDocument()`）**：所有 OPC 与格式解析器通过 `@ooxml-inspector/xml` 流式游标 API（`readXml` / `readXmlBytes`）直接构建纯只读数据对象，子元素对象一律不持有 `XmlNode`；仅在 Part 级对象（如 `ContentTypes`、`Workbook`、`Sheet`、`SharedStringsPart`、`StylesPart`）按需懒解析并缓存 `xmlDocument(): XmlDocument`。
 - **Part Model 与 Facade 分离**：每个 XML Part 先按 OOXML 规范做 1:1 忠实只读翻译（保留缺失/显式声明差异，不做跨 Part 推断或继承覆盖）；跨 Part 解引用、样式继承层叠、主题色计算等高层语义能力作为 Facade 建立在 Part Model 内存对象之上。
 - **命名贴近 OOXML**：内部类型、变量与属性命名直接遵循 OOXML 规范术语；公开 API（`@public`）优先贴近 OOXML，并在新增或修改公开命名前交由维护者 review。
 - **最小公开导出面**：每个包的根入口 `src/index.ts` 只导出对应设计文档中约定的公开 API，且所有公开导出的类型、类与函数均显式标注 `@public` JSDoc 标签；内部实现与辅助函数保持包内私有，测试文件直接从对应内部模块路径导入。

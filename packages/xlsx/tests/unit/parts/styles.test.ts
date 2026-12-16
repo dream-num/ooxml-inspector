@@ -33,7 +33,7 @@ function expectInvalidStyles(xml: string): void {
 }
 
 describe('parts/styles (parseStylesPart)', () => {
-    it('parses minimal <styleSheet> (Transitional & Strict), empty containers, and lazy rawXml()', () => {
+    it('parses minimal <styleSheet> (Transitional & Strict), empty containers, and lazy xmlDocument()', () => {
         const minimal = parseStylesPart(makeStylesPart(`<styleSheet xmlns="${SPREADSHEET_NS}"/>`));
         expect(minimal.path).toBe('/xl/styles.xml');
         expect(minimal.numFmts).toEqual([]);
@@ -47,9 +47,9 @@ describe('parts/styles (parseStylesPart)', () => {
         expect(minimal.tableStyles).toBeUndefined();
         expect(minimal.colors).toBeUndefined();
 
-        const raw = minimal.rawXml();
+        const raw = minimal.xmlDocument();
         expect(raw.root.name).toBe('styleSheet');
-        expect(minimal.rawXml()).toBe(raw);
+        expect(minimal.xmlDocument()).toBe(raw);
 
         const strictEmpty = parseStylesPart(
             makeStylesPart(

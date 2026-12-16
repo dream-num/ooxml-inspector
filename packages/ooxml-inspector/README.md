@@ -41,7 +41,7 @@ Start at the highest level that answers your question and drop down only when yo
 | --- | --- | --- |
 | **Facade** (Semantics) | Look up worksheets, cell values, formulas, rows, columns, and merged ranges | `Workbook`, `Sheet`, `resolveCellValue()`; sparse coordinate lookup and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, frozen panes, filters, conditional formatting, data validation, tables, comments, defined names, etc.) | `wb.part`, `sheet.part`, `wb.stylesPart()`, `wb.sharedStringsPart()`, `sheet.tableParts()`, `sheet.commentsPart()`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` |
-| **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `rawXml()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
+| **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
 ## Common Inspection Tasks
 
@@ -112,7 +112,7 @@ console.log(wb.part.calcPr?.calcMode);
 
 ### 3. XML Tree & OPC: Inspect Unmodeled Features, Extensions, and Raw Parts
 
-When inspecting extension blocks (`<extLst>`, `<mc:AlternateContent>`) or parts that do not yet have a typed model (such as `xl/metadata.xml`), drop down to the Part's XML Tree (`rawXml()`) or `wb.rawPackage`:
+When inspecting extension blocks (`<extLst>`, `<mc:AlternateContent>`) or parts that do not yet have a typed model (such as `xl/metadata.xml`), drop down to the Part's XML Tree (`xmlDocument()`) or `wb.rawPackage`:
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -122,7 +122,7 @@ const sheet = wb.sheet('Summary');
 
 if (sheet) {
     // Lazily parses and caches the Part's XmlDocument on first call
-    const extLst = sheet.rawXml().findFirst('extLst');
+    const extLst = sheet.xmlDocument().findFirst('extLst');
     if (extLst) {
         console.log(extLst.rawStr());
     }

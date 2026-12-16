@@ -18,7 +18,7 @@ describe('parseContentTypes', () => {
 
         const bytes = strToU8(xml);
         const ct = parseContentTypes(bytes);
-        // 即使调用方在首次 rawXml() 前改写外部缓冲区，延迟解析仍保持只读一致性
+        // 即使调用方在首次 xmlDocument() 前改写外部缓冲区，延迟解析仍保持只读一致性
         bytes.fill(0);
 
         expect(ct.path).toBe('/[Content_Types].xml');
@@ -49,9 +49,9 @@ describe('parseContentTypes', () => {
         expect(ct.resolve('/xl/media/IMAGE1.PNG')).toBe('image/png');
         expect(ct.resolve('/xl/embeddings/unknown.bin')).toBeUndefined();
 
-        const raw = ct.rawXml();
+        const raw = ct.xmlDocument();
         expect(raw.root.name).toBe('Types');
-        expect(ct.rawXml()).toBe(raw);
+        expect(ct.xmlDocument()).toBe(raw);
     });
 
     it('rejects wrong namespace, malformed XML, missing attrs, duplicates, and nested elements', () => {

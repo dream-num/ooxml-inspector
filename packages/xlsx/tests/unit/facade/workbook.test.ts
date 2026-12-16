@@ -21,7 +21,7 @@ function zipFiles(files: Record<string, string>): Uint8Array {
 }
 
 describe('facade/workbook & sheet (synthetic unit tests)', () => {
-    it('opens Strict OOXML workbooks, lazily loads sheets & sharedStrings, and exposes Part-level rawXml()', () => {
+    it('opens Strict OOXML workbooks, lazily loads sheets & sharedStrings, and exposes Part-level xmlDocument()', () => {
         const archive = zipFiles({
             '[Content_Types].xml': `<Types xmlns="${CT_NS}">
                 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -61,11 +61,11 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
         // WorkbookPart 忠实保留全部 3 条 <sheet>（含 ChartTab）
         expect(wb.part.sheets).toHaveLength(3);
         expect(wb.part.sheets[0]?.state).toBeUndefined();
-        expect(wb.rawXml().root.name).toBe('workbook');
+        expect(wb.xmlDocument().root.name).toBe('workbook');
 
         const sstPart = wb.sharedStringsPart();
         expect(sstPart?.strings).toEqual(['StrictVal']);
-        expect(sstPart?.rawXml().root.name).toBe('sst');
+        expect(sstPart?.xmlDocument().root.name).toBe('sst');
         expect(wb.sharedStrings()).toEqual(['StrictVal']);
 
         // chartsheet 被 Facade 过滤；访问 First 时流式解析并缓存 Sheet
@@ -86,7 +86,7 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
         });
         expect(first?.cellValueAt(1, 1)?.value).toBe('StrictVal');
         expect(first?.cellAt(0, 1)).toBeUndefined();
-        expect(first?.rawXml().root.name).toBe('worksheet');
+        expect(first?.xmlDocument().root.name).toBe('worksheet');
 
         const visitedRefs: string[] = [];
         first?.forEachCell((c) => {
@@ -155,7 +155,7 @@ describe('facade/workbook & sheet (synthetic unit tests)', () => {
         expect(styles?.path).toBe('/xl/styles.xml');
         expect(styles?.numFmts).toEqual([{ numFmtId: 164, formatCode: '0.00' }]);
         expect(wb.stylesPart()).toBe(styles);
-        expect(styles?.rawXml().root.name).toBe('styleSheet');
+        expect(styles?.xmlDocument().root.name).toBe('styleSheet');
 
         const missingStyles = zipFiles({
             '[Content_Types].xml': `<Types xmlns="${CT_NS}">

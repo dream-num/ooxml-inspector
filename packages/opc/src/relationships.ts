@@ -38,7 +38,7 @@ export interface Relationships {
     /** 按关系 ID 查找单条 `<Relationship>`。 */
     relationship(id: string): Relationship | undefined;
     /** 首次调用时按需解析并缓存该 `.rels` 文件的底层 `XmlDocument`。 */
-    rawXml(): XmlDocument;
+    xmlDocument(): XmlDocument;
 }
 
 /**
@@ -91,7 +91,7 @@ export function parseRelationships(bytes: Uint8Array, relsPath: string): Relatio
     }
 
     const snapshot = bytes.slice();
-    let cachedRawXml: XmlDocument | undefined;
+    let cachedXmlDocument: XmlDocument | undefined;
 
     return {
         path: relsPath,
@@ -99,11 +99,11 @@ export function parseRelationships(bytes: Uint8Array, relsPath: string): Relatio
         relationship(id: string): Relationship | undefined {
             return byId.get(id);
         },
-        rawXml(): XmlDocument {
-            if (cachedRawXml === undefined) {
-                cachedRawXml = XmlDocument.parseBytes(snapshot);
+        xmlDocument(): XmlDocument {
+            if (cachedXmlDocument === undefined) {
+                cachedXmlDocument = XmlDocument.parseBytes(snapshot);
             }
-            return cachedRawXml;
+            return cachedXmlDocument;
         },
     };
 }

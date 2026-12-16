@@ -16,7 +16,7 @@ import {
     isOfficeRelType,
     isSpreadsheetTag,
 } from '../../src/common/namespace.js';
-import { createLazyRawXml } from '../../src/common/part-base.js';
+import { createLazyXmlDocument } from '../../src/common/part-base.js';
 import { decodeXstring, readRichText } from '../../src/common/text.js';
 import {
     parseOutlineLevel,
@@ -160,14 +160,14 @@ describe('common/xml-attr & part-base', () => {
         expect(parseXmlDouble('Infinity')).toBeUndefined();
     });
 
-    it('isolates createLazyRawXml snapshot from external byte mutation and caches parsed document', () => {
+    it('isolates createLazyXmlDocument snapshot from external byte mutation and caches parsed document', () => {
         const bytes = new TextEncoder().encode('<root a="1"/>');
-        const rawXml = createLazyRawXml(bytes);
+        const getXmlDoc = createLazyXmlDocument(bytes);
         bytes.fill(0);
 
-        const doc = rawXml();
+        const doc = getXmlDoc();
         expect(doc.root.name).toBe('root');
         expect(doc.root.attr('a')).toBe('1');
-        expect(rawXml()).toBe(doc);
+        expect(getXmlDoc()).toBe(doc);
     });
 });

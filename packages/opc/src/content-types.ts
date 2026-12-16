@@ -48,7 +48,7 @@ export interface ContentTypes {
     /** 按 OPC 规则推导目标路径的 MIME 类型：`<Override>` 优先于 `<Default>`（ASCII 大小写不敏感）。 */
     resolve(partPath: string): string | undefined;
     /** 首次调用时按需解析并缓存 `[Content_Types].xml` 的底层 `XmlDocument`。 */
-    rawXml(): XmlDocument;
+    xmlDocument(): XmlDocument;
 }
 
 /**
@@ -127,17 +127,17 @@ export function parseContentTypes(
     }
 
     const snapshot = bytes.slice();
-    let cachedRawXml: XmlDocument | undefined;
+    let cachedXmlDocument: XmlDocument | undefined;
 
     return {
         path: entryPath,
         defaults,
         overrides,
-        rawXml(): XmlDocument {
-            if (cachedRawXml === undefined) {
-                cachedRawXml = XmlDocument.parseBytes(snapshot);
+        xmlDocument(): XmlDocument {
+            if (cachedXmlDocument === undefined) {
+                cachedXmlDocument = XmlDocument.parseBytes(snapshot);
             }
-            return cachedRawXml;
+            return cachedXmlDocument;
         },
         resolve(partPath: string): string | undefined {
             const normalized = normalizeOpcPath(partPath);

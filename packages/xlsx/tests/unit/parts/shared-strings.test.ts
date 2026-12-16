@@ -23,7 +23,7 @@ function makePart(path: string, xml: string) {
 }
 
 describe('parts/shared-strings (parseSharedStringsPart)', () => {
-    it('streams plain/rich <si> items, excludes <rPh>, decodes ST_Xstring, and caches lazy rawXml()', () => {
+    it('streams plain/rich <si> items, excludes <rPh>, decodes ST_Xstring, and caches lazy xmlDocument()', () => {
         const part = makePart(
             '/xl/sharedStrings.xml',
             `<sst xmlns="${SPREADSHEET_STRICT_NS}" count="10" uniqueCount="4">
@@ -40,9 +40,9 @@ describe('parts/shared-strings (parseSharedStringsPart)', () => {
         expect(parsed.uniqueCount).toBe(4);
         expect(parsed.strings).toEqual(['Plain', '  padded  ', 'BoldNormal\r', '東京']);
 
-        const raw = parsed.rawXml();
+        const raw = parsed.xmlDocument();
         expect(raw.root.name).toBe('sst');
-        expect(parsed.rawXml()).toBe(raw);
+        expect(parsed.xmlDocument()).toBe(raw);
     });
 
     it('rejects non-<sst> root and malformed count/uniqueCount attributes', () => {

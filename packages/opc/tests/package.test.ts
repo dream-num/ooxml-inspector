@@ -88,9 +88,9 @@ describe('Package & Part', () => {
         expect(sheet1?.resolveRelTarget('rId2')).toBeUndefined();
         expect(sheet1?.resolveRel('rId2')).toBeUndefined();
 
-        // Part 与 Package 的 Relationships Part 均支持按需 rawXml()
+        // Part 与 Package 的 Relationships Part 均支持按需 xmlDocument()
         expect(pkg.relationshipsPart()?.path).toBe('/_rels/.rels');
-        expect(pkg.relationshipsPart()?.rawXml().root.name).toBe('Relationships');
+        expect(pkg.relationshipsPart()?.xmlDocument().root.name).toBe('Relationships');
         expect(pkg.relationshipsParts().map((r) => r.path)).toEqual([
             '/_rels/.rels',
             '/xl/_rels/workbook.xml.rels',
@@ -98,7 +98,7 @@ describe('Package & Part', () => {
             '/xl/drawings/_rels/drawing1.xml.rels',
         ]);
         expect(sheet1?.relationshipsPart()?.path).toBe('/xl/worksheets/_rels/sheet1.xml.rels');
-        expect(sheet1?.relationshipsPart()?.rawXml().root.name).toBe('Relationships');
+        expect(sheet1?.relationshipsPart()?.xmlDocument().root.name).toBe('Relationships');
 
         const drawing1 = sheet1?.resolveRel('rId1');
         expect(drawing1?.contentType).toBe('application/xml');

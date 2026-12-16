@@ -79,8 +79,8 @@ export class Sheet {
     }
 
     /** 首次调用时按需解析并缓存工作表底层 `XmlDocument`。 */
-    rawXml(): XmlDocument {
-        return this.part.rawXml();
+    xmlDocument(): XmlDocument {
+        return this.part.xmlDocument();
     }
 
     /** 按 `<tableParts>` 顺序按需流式解析并缓存当前工作表关联的全部 `TablePart`。 */

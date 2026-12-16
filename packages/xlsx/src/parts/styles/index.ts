@@ -3,7 +3,7 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { createLazyRawXml } from '../../common/part-base.js';
+import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
@@ -217,7 +217,7 @@ export function parseStylesPart(part: Part): StylesPart {
     return {
         path: partPath,
         rawPart: part,
-        rawXml: createLazyRawXml(bytes),
+        xmlDocument: createLazyXmlDocument(bytes),
         numFmts: numFmts ?? [],
         fonts: fonts ?? [],
         fills: fills ?? [],

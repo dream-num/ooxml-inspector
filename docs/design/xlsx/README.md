@@ -1,6 +1,6 @@
 # `@ooxml-inspector/xlsx` 模块总体设计
 
-`@ooxml-inspector/xlsx` 是面向程序化读取、单元测试、评测系统与导出检查的 Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口包。包内部组合 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml`，以流式解析直出纯数据模型、Part 级按需 `rawXml()` 以及忠实 Part 模型与 Facade 分离为组织架构。
+`@ooxml-inspector/xlsx` 是面向程序化读取、单元测试、评测系统与导出检查的 Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口包。包内部组合 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml`，以流式解析直出纯数据模型、Part 级按需 `xmlDocument()` 以及忠实 Part 模型与 Facade 分离为组织架构。
 
 - 整体架构：[../architecture.md](../architecture.md)
 - XML 底座设计：[../xml.md](../xml.md)
@@ -35,7 +35,7 @@ flowchart TB
    - 仅 XSD `use="required"` 的必填项为非可选类型；
    - 集合容器元素（如 `<cols>`、`<mergeCells>`、`<numFmts>`、`<fonts>`、`<cellXfs>` 等）在 XML 省略或为空时统一返回空数组 `[]`（不对空集合容器抛错）。
 3. **无子节点 XML Tree 引用**：`Col`、`Row`、`Cell`、`CellFormula` 等子元素对象均为纯只读数据，不持有 `XmlNode` 引用，可直接深度比对与序列化。
-4. **统一 Part 级按需 XML Tree（`rawXml()`）**：每个 Part 级顶层对象（`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart`、`TablePart`、`CommentsPart` 等）实现 `XmlPartModel`，持有 `path`、`rawPart`，内部保存私有字节快照；首次调用 `rawXml()` 时按需解析完整 `XmlDocument` 并缓存，解析失败不缓存。
+4. **统一 Part 级按需 XML Tree（`xmlDocument()`）**：每个 Part 级顶层对象（`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart`、`TablePart`、`CommentsPart` 等）实现 `XmlPartModel`，持有 `path`、`rawPart`，内部保存私有字节快照；首次调用 `xmlDocument()` 时按需解析完整 `XmlDocument` 并缓存，解析失败不缓存。
 5. **命名贴近 OOXML**：Part Model 子对象字段直接采用 OOXML 原名（如 `<c>` 的 `t`/`s`/`cm`/`vm`/`ph`/`v`/`is`/`f`，`<row>` 的 `ht`/`s`/`spans`，`<col>` 的 `style`），不人为重命名。
 
 ### Facade：高层语义门面（`src/facade/*`）
@@ -43,7 +43,7 @@ flowchart TB
 
 - **单一 `Cell` 结构体**：全库只有 Part Model 的 `Cell`，不维护平行的 `RawCell` / `ResolvedCell` 双模型；`sheet.cell(ref)` / `sheet.cellAt(row, col)` / `sheet.forEachCell(fn)` 直接零分配返回 `Cell`。
 - **按需语义计算**：`sheet.cellValue(ref)` / `sheet.cellValueAt(row, col)` 与纯函数 `resolveCellValue(cell, sharedStrings)` 基于 `Cell` 与按需加载的 `SharedStringsPart` 计算语义 `{ value, valueType, hasCachedValue }`。
-- **门面编排**：`Workbook` 按 `.rels` 懒加载并缓存各 Part（`sharedStrings`、`styles`、`worksheet` 等），过滤出普通工作表（排除 `chartsheet` 等）并补全 `Sheet.state` 默认值 `'visible'`；同时经 `wb.part` / `sheet.part` 直接暴露底层完整 Part Model，并经 `rawXml()` / `rawPackage` 暴露按需 XML Tree 与 OPC 容器。
+- **门面编排**：`Workbook` 按 `.rels` 懒加载并缓存各 Part（`sharedStrings`、`styles`、`worksheet` 等），过滤出普通工作表（排除 `chartsheet` 等）并补全 `Sheet.state` 默认值 `'visible'`；同时经 `wb.part` / `sheet.part` 直接暴露底层完整 Part Model，并经 `xmlDocument()` / `rawPackage` 暴露按需 XML Tree 与 OPC 容器。
 
 ## 2. 目录布局
 
@@ -57,7 +57,7 @@ packages/xlsx/
 │   │   ├── cell-ref.ts               # A1 坐标与 ST_Ref 区域解析与格式化
 │   │   ├── text.ts                   # ST_Xstring 单趟解码与基于 XmlReader 的 <si>/<is> 富文本读取
 │   │   ├── xml-attr.ts               # 严格 xsd:unsignedInt / xsd:int / xsd:double / xsd:boolean 解析
-│   │   └── part-base.ts              # XmlPartModel 与私有字节快照懒解析 rawXml()
+│   │   └── part-base.ts              # XmlPartModel 与私有字节快照懒解析 xmlDocument()
 │   ├── parts/                        # Part Model: 各 OOXML Part 的 1:1 流式忠实解析
 │   │   ├── workbook/                 # workbook.xml (<workbookPr>, <bookViews>, <sheets>, <definedNames>, <calcPr>)
 │   │   ├── shared-strings/           # sharedStrings.xml (<sst>, <si>, 跳过 <rPh>)
@@ -101,7 +101,7 @@ export interface XmlPartModel {
     readonly path: string;
     readonly rawPart: Part;
     /** 首次调用时按需解析并缓存该 Part 完整的 `XmlDocument`；后续调用返回同一实例，解析失败不缓存。 */
-    rawXml(): XmlDocument;
+    xmlDocument(): XmlDocument;
 }
 
 /** @public */
@@ -1028,7 +1028,7 @@ export class Sheet {
     readonly rows: ReadonlyMap<number, Row>;
     readonly mergeCells: readonly MergeCell[];
 
-    rawXml(): XmlDocument;
+    xmlDocument(): XmlDocument;
     tableParts(): readonly TablePart[];
     commentsPart(): CommentsPart | undefined;
     col(colIndex: number): Col | undefined;
@@ -1051,7 +1051,7 @@ export class Workbook {
 
     static open(bytes: Uint8Array, options?: OpenWorkbookOptions): Workbook;
 
-    rawXml(): XmlDocument;
+    xmlDocument(): XmlDocument;
     sheets(): readonly Sheet[];
     sheet(name: string): Sheet | undefined;
     sheetAt(index: number): Sheet | undefined;
@@ -1068,10 +1068,10 @@ export class Workbook {
 
 | Part | 加载时机 | 缓存方式 |
 | --- | --- | --- |
-| `workbook.xml` | `openWorkbook()` 时流式解析 | `Workbook.part` 持有；`rawXml()` 按需懒解析缓存 |
+| `workbook.xml` | `openWorkbook()` 时流式解析 | `Workbook.part` 持有；`xmlDocument()` 按需懒解析缓存 |
 | `sharedStrings.xml` | 首次调用 `wb.sharedStringsPart()`、`wb.sharedStrings()` 或 `sheet.cellValue*()` 需要解引用 `t="s"` 时流式解析 | `Workbook` 内缓存；无 `sharedStrings` 关系时返回 `undefined` |
 | `styles.xml` | 首次调用 `wb.stylesPart()` 时流式解析 | `Workbook` 内缓存；无 `styles` 关系时返回 `undefined`（失败不缓存） |
-| `worksheets/sheet*.xml` | 首次通过 `wb.sheet()` / `wb.sheetAt()` / `wb.sheets()` 访问该表时一次性流式解析 | `Workbook` 内按表缓存 `Sheet`；`sheet.rawXml()` 按需懒解析缓存 |
+| `worksheets/sheet*.xml` | 首次通过 `wb.sheet()` / `wb.sheetAt()` / `wb.sheets()` 访问该表时一次性流式解析 | `Workbook` 内按表缓存 `Sheet`；`sheet.xmlDocument()` 按需懒解析缓存 |
 | `tables/table*.xml` | 首次调用 `sheet.tableParts()` 时按 `<tableParts>` 顺序流式解析 | `Sheet` 内缓存 |
 | `comments*.xml` | 首次调用 `sheet.commentsPart()` 时流式解析 | `Sheet` 内缓存；无 `comments` 关系时返回 `undefined` |
 

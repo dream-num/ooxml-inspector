@@ -28,7 +28,7 @@ function makePart(path: string, xml: string) {
 }
 
 describe('parts/workbook (parseWorkbookPart)', () => {
-    it('faithfully parses workbookPr, all <sheet> refs (incl. omitted state), and lazy rawXml()', () => {
+    it('faithfully parses workbookPr, all <sheet> refs (incl. omitted state), and lazy xmlDocument()', () => {
         const part = makePart(
             '/xl/workbook.xml',
             `<workbook xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}">
@@ -133,9 +133,9 @@ describe('parts/workbook (parseWorkbookPart)', () => {
             },
         ]);
 
-        const raw = parsed.rawXml();
+        const raw = parsed.xmlDocument();
         expect(raw.root.name).toBe('workbook');
-        expect(parsed.rawXml()).toBe(raw);
+        expect(parsed.xmlDocument()).toBe(raw);
     });
 
     it('handles omitted workbookPr/sheets and rejects invalid root or attributes', () => {

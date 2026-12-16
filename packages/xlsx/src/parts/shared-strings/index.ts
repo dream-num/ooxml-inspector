@@ -2,7 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetTag } from '../../common/namespace.js';
-import { createLazyRawXml } from '../../common/part-base.js';
+import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { readRichText } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
@@ -76,7 +76,7 @@ export function parseSharedStringsPart(part: Part): SharedStringsPart {
     return {
         path: partPath,
         rawPart: part,
-        rawXml: createLazyRawXml(bytes),
+        xmlDocument: createLazyXmlDocument(bytes),
         count,
         uniqueCount,
         strings,

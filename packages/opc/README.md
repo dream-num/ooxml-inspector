@@ -45,8 +45,8 @@ if (mainDoc) {
 - `Package`:
   - `entries()` / `entry(path)`: Access raw ZIP entries (including `[Content_Types].xml` and `*.rels`).
   - `parts()` / `part(path)`: Access business parts with ASCII case-insensitive lookup (leading `/` optional).
-  - `contentTypes()`: Faithful `ContentTypes` (`path`, raw `defaults`, raw `overrides`, `resolve(partPath)`, lazy cached `rawXml()`).
-  - `relationshipsParts()` / `relationshipsPart(relsPath?)`: Faithful `Relationships` parts across the archive (including orphan `.rels`, each with lazy cached `rawXml()`).
+  - `contentTypes()`: Faithful `ContentTypes` (`path`, raw `defaults`, raw `overrides`, `resolve(partPath)`, lazy cached `xmlDocument()`).
+  - `relationshipsParts()` / `relationshipsPart(relsPath?)`: Faithful `Relationships` parts across the archive (including orphan `.rels`, each with lazy cached `xmlDocument()`).
   - `relationships()` / `relationship(id)` / `resolveRelTarget(id)` / `resolveRel(id)` / `relatedParts(type?)`: Package root relationships from `/_rels/.rels`.
 - `Part`:
   - `path`, `rawEntryName`, `contentType`

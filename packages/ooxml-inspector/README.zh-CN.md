@@ -41,7 +41,7 @@ if (sheet) {
 | --- | --- | --- |
 | **Facade**（高层语义） | 查工作表、单元格值、公式、行列、合并区域 | `Workbook`、`Sheet`、`resolveCellValue()`；稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
 | **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、数据验证、表格、批注、定义名称等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`sheet.tableParts()`、`sheet.commentsPart()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
-| **XML Tree**（按需只读树） | 检查未建模特性、`<extLst>` 扩展或包内其他 Part | `rawXml()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
+| **XML Tree**（按需只读树） | 检查未建模特性、`<extLst>` 扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
 ## 常见检查示例
 
@@ -121,8 +121,8 @@ const wb = openWorkbook(bytes);
 const sheet = wb.sheet('Summary');
 
 if (sheet) {
-    // 首次调用 rawXml() 时按需解析并缓存当前 Part 的 XmlDocument
-    const extLst = sheet.rawXml().findFirst('extLst');
+    // 首次调用 xmlDocument() 时按需解析并缓存当前 Part 的 XmlDocument
+    const extLst = sheet.xmlDocument().findFirst('extLst');
     if (extLst) {
         console.log(extLst.rawStr());
     }
