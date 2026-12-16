@@ -1,5 +1,5 @@
-import { DrawingMlError, parseThemePart } from '@ooxml-inspector/drawingml';
-import type { ThemePart } from '@ooxml-inspector/drawingml';
+import { DrawingMlError, parseChartPart, parseThemePart } from '@ooxml-inspector/drawingml';
+import type { ChartPart, ThemePart } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
 import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
@@ -25,7 +25,7 @@ import {
 } from '../parts/doc-props/index.js';
 import type { CustomPropertiesPart, ExtendedPropertiesPart } from '../parts/doc-props/index.js';
 import { parseDrawingPart } from '../parts/drawing/index.js';
-import type { DrawingPart } from '../parts/drawing/index.js';
+import type { DrawingObject, DrawingPart } from '../parts/drawing/index.js';
 import { parseExternalLinkPart } from '../parts/external-links/index.js';
 import type { ExternalLinkPart } from '../parts/external-links/index.js';
 import { parseMetadataPart } from '../parts/metadata/index.js';
@@ -83,6 +83,7 @@ export class Workbook {
     private themeLoaded = false;
     private cachedTheme: ThemePart | undefined;
     private readonly drawingCacheByPath = new Map<string, DrawingPart>();
+    private readonly chartCacheByPath = new Map<string, ChartPart>();
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -446,6 +447,50 @@ export class Workbook {
         return parsed;
     }
 
+    /** 按绘图锚点文档顺序（含组合形状内嵌套图表）按需流式解析并缓存关联的全部图表 Part（`xl/charts/chart*.xml`）。 */
+    drawingChartParts(drawing: DrawingPart): readonly ChartPart[] {
+        if (this.rawPackage.part(drawing.rawPart.path) !== drawing.rawPart) {
+            throw new XlsxError(
+                'INVALID_DRAWING',
+                `Drawing part ${drawing.path} does not belong to this workbook`,
+                { path: drawing.path },
+            );
+        }
+        const chartRIds: string[] = [];
+        for (const anchor of drawing.anchors) {
+            if (anchor.object !== undefined) {
+                collectChartRIds(anchor.object, chartRIds);
+            }
+        }
+        const charts: ChartPart[] = [];
+        for (const rId of chartRIds) {
+            const rel = drawing.rawPart.relationship(rId);
+            if (rel === undefined || !isOfficeRelType(rel.type, 'chart')) {
+                throw new DrawingMlError(
+                    'INVALID_CHART',
+                    `Chart relationship ${JSON.stringify(rId)} not found or has unexpected type in ${drawing.path}`,
+                    { path: drawing.path },
+                );
+            }
+            const target = drawing.rawPart.resolveRel(rId);
+            if (target === undefined) {
+                const targetPath = drawing.rawPart.resolveRelTarget(rId);
+                throw new DrawingMlError(
+                    'INVALID_CHART',
+                    `Target part for chart relationship ${JSON.stringify(rId)} (${targetPath ?? rel.target}) is missing`,
+                    { path: targetPath ?? drawing.path },
+                );
+            }
+            let parsed = this.chartCacheByPath.get(target.path);
+            if (parsed === undefined) {
+                parsed = parseChartPart(target);
+                this.chartCacheByPath.set(target.path, parsed);
+            }
+            charts.push(parsed);
+        }
+        return charts;
+    }
+
     /** 按 `<externalReferences>` 顺序按需流式解析并缓存全部外部链接 Part（`xl/externalLinks/externalLink*.xml`）。 */
     externalLinkParts(): readonly ExternalLinkPart[] {
         if (this.cachedExternalLinks !== undefined) {
@@ -601,11 +646,26 @@ export class Workbook {
         if (meta === undefined) {
             return undefined;
         }
-        const sheet = new Sheet(meta.name, meta.sheetId, meta.state, meta.part, () =>
-            this.sharedStrings(),
+        const sheet = new Sheet(
+            meta.name,
+            meta.sheetId,
+            meta.state,
+            meta.part,
+            () => this.sharedStrings(),
+            (drawing) => this.drawingChartParts(drawing),
         );
         this.sheetCache[index] = sheet;
         return sheet;
+    }
+}
+
+function collectChartRIds(obj: DrawingObject, out: string[]): void {
+    if (obj.type === 'graphicFrame' && obj.graphic.chartRId !== undefined) {
+        out.push(obj.graphic.chartRId);
+    } else if (obj.type === 'grpSp') {
+        for (const child of obj.children) {
+            collectChartRIds(child, out);
+        }
     }
 }
 

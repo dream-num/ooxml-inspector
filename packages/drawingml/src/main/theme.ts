@@ -817,7 +817,7 @@ function readExtraClrSchemeLst(
             }
             if (sub.name === 'clrMap' && stage === 1) {
                 stage = 2;
-                clrMap = readColorMapping(sub, partPath);
+                clrMap = readColorMapping(sub, 'INVALID_THEME', '<a:clrMap>', partPath);
                 return;
             }
             throw new DrawingMlError(
@@ -838,21 +838,27 @@ function readExtraClrSchemeLst(
     return out;
 }
 
-function readColorMapping(tag: XmlStartTag, partPath: string): ColorMapping {
+/** 读取 `a:CT_ColorMapping` 的 12 个必填色彩映射槽位（供 `<a:clrMap>` 与 `<c:clrMapOvr>` 复用）。 */
+export function readColorMapping(
+    tag: XmlStartTag,
+    errorCode: 'INVALID_THEME' | 'INVALID_CHART',
+    elementName: string,
+    partPath: string,
+): ColorMapping {
     const readSlot = (attrName: string): ColorSchemeIndex => {
         const raw = tag.attr(attrName);
         if (raw === undefined) {
             throw new DrawingMlError(
-                'INVALID_THEME',
-                `Missing required ${attrName} attribute on <a:clrMap> in ${partPath}`,
+                errorCode,
+                `Missing required ${attrName} attribute on ${elementName} in ${partPath}`,
                 { path: partPath },
             );
         }
         const trimmed = trimXmlWs(raw);
         if (!COLOR_SCHEME_INDEX_SET.has(trimmed)) {
             throw new DrawingMlError(
-                'INVALID_THEME',
-                `Invalid ColorSchemeIndex ${JSON.stringify(raw)} on <a:clrMap ${attrName}> in ${partPath}`,
+                errorCode,
+                `Invalid ColorSchemeIndex ${JSON.stringify(raw)} on ${elementName} ${attrName} in ${partPath}`,
                 { path: partPath },
             );
         }

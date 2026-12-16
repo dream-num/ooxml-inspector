@@ -1,3 +1,4 @@
+import type { ChartPart } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 
@@ -35,6 +36,7 @@ import type { ResolvedCellValue } from './cell-value.js';
  */
 export class Sheet {
     private readonly getSharedStrings: () => readonly string[];
+    private readonly getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[];
     private cachedTableParts: readonly TablePart[] | undefined;
     private commentsLoaded = false;
     private cachedCommentsPart: CommentsPart | undefined;
@@ -42,6 +44,7 @@ export class Sheet {
     private cachedThreadedCommentsPart: ThreadedCommentsPart | undefined;
     private drawingLoaded = false;
     private cachedDrawingPart: DrawingPart | undefined;
+    private cachedChartParts: readonly ChartPart[] | undefined;
 
     /** 工作表标签名（`<sheet name="...">`）。 */
     readonly name: string;
@@ -73,6 +76,7 @@ export class Sheet {
         state: SheetState,
         rawPart: Part,
         getSharedStrings: () => readonly string[],
+        getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[],
     ) {
         const part = parseWorksheetPart(rawPart);
         this.name = name;
@@ -87,6 +91,7 @@ export class Sheet {
         this.rows = part.rows;
         this.mergeCells = part.mergeCells;
         this.getSharedStrings = getSharedStrings;
+        this.getDrawingChartParts = getDrawingChartParts;
     }
 
     /** 首次调用时按需解析并缓存工作表底层 `XmlDocument`。 */
@@ -225,6 +230,17 @@ export class Sheet {
         this.cachedDrawingPart = parsed;
         this.drawingLoaded = true;
         return parsed;
+    }
+
+    /** 按锚点顺序按需流式解析并缓存当前工作表绘图内引用的全部图表 Part（`xl/charts/chart*.xml`；无绘图或无图表时返回空数组）。 */
+    chartParts(): readonly ChartPart[] {
+        if (this.cachedChartParts !== undefined) {
+            return this.cachedChartParts;
+        }
+        const drawing = this.drawingPart();
+        const charts = drawing !== undefined ? this.getDrawingChartParts(drawing) : [];
+        this.cachedChartParts = charts;
+        return charts;
     }
 
     /** 按 1-based 列号查找首个覆盖该列的 `<col>` 定义。 */

@@ -1751,6 +1751,7 @@ export class Workbook {
 | `threadedComments/threadedComment*.xml` | 首次调用 `sheet.threadedCommentsPart()` 时流式解析 | `Sheet` 内缓存；无 `threadedComment` 关系时返回 `undefined` |
 | `theme/theme*.xml` | 首次调用 `wb.themePart()` 时流式解析（由内部共享包 `@ooxml-inspector/drawingml` 提供） | `Workbook` 内缓存；无 `theme` 关系时返回 `undefined` |
 | `drawings/drawing*.xml` | 首次调用 `sheet.drawingPart()` 或 `wb.chartsheetDrawingPart(cs)` 时流式解析 | `Sheet` 内或 `Workbook` 按路径缓存；无 `<drawing>` 引用时返回 `undefined` |
+| `charts/chart*.xml` | 首次调用 `sheet.chartParts()` 或 `wb.drawingChartParts(drawing)` 时流式解析（由内部共享包 `@ooxml-inspector/drawingml` 提供） | `Workbook` 内按路径缓存、`Sheet` 内缓存列表；无绘图或无图表时返回 `[]` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 
@@ -1807,7 +1808,8 @@ export class Workbook {
 22. [external-links.md](../../research/xlsx/external-links.md)：`xl/externalLinks/externalLink*.xml`（`<externalBook>`、`<ddeLink>`、`<oleLink>` 及 Excel 365 `xxl21:alternateUrls`）；
 23. [chartsheet.md](../../research/xlsx/chartsheet.md)：`xl/chartsheets/sheet*.xml`（`ChartsheetPart`、`<sheetViews>`、`<sheetProtection>`、`<pageSetup>` 与 `<drawing>`）；
 24. [threaded-comments.md](../../research/xlsx/threaded-comments.md)：`[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 与 `xl/persons/person.xml`（含真 Excel `tc={GUID}` 配对与 `PeoplePicker` 提及人员机制）；
-25. [drawing.md](../../research/xlsx/drawing.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）。
+25. [drawing.md](../../research/xlsx/drawing.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）；
+26. [theme.md](../../research/drawingml/theme.md) 与 [chart.md](../../research/drawingml/chart.md)：DrawingML `xl/theme/theme*.xml`（`a:theme`）与 `xl/charts/chart*.xml`（`c:chartSpace`）。
 
 ## 6. 增量扩展约定
 

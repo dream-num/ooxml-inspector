@@ -1204,6 +1204,12 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
                     graphic: { chartRId: 'rId1' },
                 },
             });
+            const csCharts = wb.drawingChartParts(csDrawing);
+            expect(csCharts).toHaveLength(1);
+            expect(csCharts[0]?.path).toBe('/xl/charts/chart1.xml');
+            expect(csCharts[0]?.chart.plotArea.charts[0]?.type).toBe('barChart');
+            expect(csCharts[0]?.chart.plotArea.axes).toHaveLength(2);
+            expect(csCharts[0]?.xmlDocument().root.name).toBe('chartSpace');
         }
     });
 
@@ -1248,5 +1254,143 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             expect(imgPart?.contentType).toBe('image/png');
         }
         expect(drawing?.xmlDocument().root.name).toBe('wsDr');
+
+        const charts = sheet?.chartParts() ?? [];
+        expect(charts).toHaveLength(1);
+        expect(charts[0]?.path).toBe('/xl/charts/chart1.xml');
+        const bar = charts[0]?.chart.plotArea.charts[0];
+        expect(bar?.type).toBe('barChart');
+        if (bar?.type === 'barChart') {
+            expect(bar.barDir).toBe('col');
+            expect(bar.grouping).toBe('clustered');
+            expect(bar.ser[0]?.cat).toMatchObject({
+                type: 'strRef',
+                strRef: {
+                    f: 'Sheet1!$A$1:$A$2',
+                    strCache: {
+                        ptCount: 2,
+                        pts: [
+                            { idx: 0, v: 'Q1' },
+                            { idx: 1, v: 'Q2' },
+                        ],
+                    },
+                },
+            });
+        }
+    });
+
+    it('reads charts-excel.xlsx (4 real Excel charts: barChart, lineChart, pieChart, scatterChart)', () => {
+        const wb = openWorkbook(loadFixture('charts-excel.xlsx'));
+        const sheet = wb.sheetAt(0);
+        const charts = sheet?.chartParts() ?? [];
+
+        expect(charts).toHaveLength(4);
+        expect(sheet?.chartParts()).toBe(charts);
+
+        // Chart 1: Clustered Column with title, bottom legend, and series data labels
+        const c1 = charts[0];
+        expect(c1?.path).toBe('/xl/charts/chart1.xml');
+        expect(c1?.date1904).toBe(false);
+        expect(c1?.roundedCorners).toBe(false);
+        // Excel wraps <c:style> inside <mc:AlternateContent><mc:Fallback>
+        expect(c1?.style).toBeUndefined();
+        if (c1?.chart.title?.tx?.type === 'rich') {
+            expect(drawingTextBodyToPlainText(c1.chart.title.tx.rich)).toBe('Quarterly Sales');
+        } else {
+            expect.unreachable('Expected rich title on chart1');
+        }
+        expect(c1.chart.legend?.legendPos).toBe('b');
+        const plot1 = c1.chart.plotArea.charts[0];
+        expect(plot1?.type).toBe('barChart');
+        if (plot1?.type === 'barChart') {
+            expect(plot1.barDir).toBe('col');
+            expect(plot1.grouping).toBe('clustered');
+            expect(plot1.gapWidth).toBe(150);
+            expect(plot1.ser).toHaveLength(2);
+            expect(plot1.ser[0]?.tx).toMatchObject({
+                type: 'strRef',
+                strRef: { f: 'Sheet1!$B$1', strCache: { pts: [{ idx: 0, v: 'Revenue' }] } },
+            });
+            expect(plot1.ser[0]?.dLbls?.showVal).toBe(true);
+            expect(plot1.ser[1]?.tx).toMatchObject({
+                type: 'strRef',
+                strRef: { f: 'Sheet1!$C$1', strCache: { pts: [{ idx: 0, v: 'Cost' }] } },
+            });
+            expect(plot1.ser[1]?.val).toMatchObject({
+                type: 'numRef',
+                numRef: {
+                    f: 'Sheet1!$C$2:$C$5',
+                    numCache: {
+                        ptCount: 4,
+                        pts: [
+                            { idx: 0, v: '80' },
+                            { idx: 1, v: '95' },
+                            { idx: 2, v: '90' },
+                            { idx: 3, v: '110' },
+                        ],
+                    },
+                },
+            });
+        }
+        expect(c1.chart.plotArea.axes.map((a) => a.type)).toEqual(['catAx', 'valAx']);
+
+        // Chart 2: Line with markers
+        const c2 = charts[1];
+        expect(c2?.path).toBe('/xl/charts/chart2.xml');
+        if (c2?.chart.title?.tx?.type === 'rich') {
+            expect(drawingTextBodyToPlainText(c2.chart.title.tx.rich)).toBe('Trend');
+        } else {
+            expect.unreachable('Expected rich title on chart2');
+        }
+        const plot2 = c2.chart.plotArea.charts[0];
+        expect(plot2?.type).toBe('lineChart');
+        if (plot2?.type === 'lineChart') {
+            expect(plot2.grouping).toBe('standard');
+            expect(plot2.marker).toBe(true);
+            expect(plot2.ser).toHaveLength(2);
+        }
+
+        // Chart 3: Pie chart
+        const c3 = charts[2];
+        expect(c3?.path).toBe('/xl/charts/chart3.xml');
+        if (c3?.chart.title?.tx?.type === 'rich') {
+            expect(drawingTextBodyToPlainText(c3.chart.title.tx.rich)).toBe('Revenue Share');
+        } else {
+            expect.unreachable('Expected rich title on chart3');
+        }
+        const plot3 = c3.chart.plotArea.charts[0];
+        expect(plot3?.type).toBe('pieChart');
+        if (plot3?.type === 'pieChart') {
+            expect(plot3.varyColors).toBe(true);
+            expect(plot3.firstSliceAng).toBe(0);
+            expect(plot3.ser).toHaveLength(1);
+            expect(plot3.ser[0]?.dLbls?.showVal).toBe(true);
+        }
+        expect(c3.chart.plotArea.axes).toEqual([]);
+
+        // Chart 4: XY Scatter
+        const c4 = charts[3];
+        expect(c4?.path).toBe('/xl/charts/chart4.xml');
+        if (c4?.chart.title?.tx?.type === 'rich') {
+            expect(drawingTextBodyToPlainText(c4.chart.title.tx.rich)).toBe('Correlation');
+        } else {
+            expect.unreachable('Expected rich title on chart4');
+        }
+        const plot4 = c4.chart.plotArea.charts[0];
+        expect(plot4?.type).toBe('scatterChart');
+        if (plot4?.type === 'scatterChart') {
+            expect(plot4.scatterStyle).toBe('lineMarker');
+            expect(plot4.ser).toHaveLength(1);
+            expect(plot4.ser[0]?.xVal).toMatchObject({
+                type: 'numRef',
+                numRef: { f: 'Sheet1!$D$2:$D$5', numCache: { ptCount: 4 } },
+            });
+            expect(plot4.ser[0]?.yVal).toMatchObject({
+                type: 'numRef',
+                numRef: { f: 'Sheet1!$E$2:$E$5', numCache: { ptCount: 4 } },
+            });
+        }
+        expect(c4.chart.plotArea.axes.map((a) => a.type)).toEqual(['valAx', 'valAx']);
+        expect(c4.xmlDocument().root.name).toBe('chartSpace');
     });
 });
