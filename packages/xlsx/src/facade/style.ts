@@ -27,9 +27,38 @@ export interface FDeclaredStyle {
     readonly protection: CellProtection | undefined;
 }
 
+/**
+ * 单元格坐标选中的基础样式。组件索引省略时查询第 0 项，保留 XF 原始声明。
+ * @public
+ */
+export interface FStyle {
+    /** cellXfs 中的零基索引。 */
+    readonly index: number;
+    readonly partModel: Xf;
+    readonly font: Font | undefined;
+    readonly fill: Fill | undefined;
+    readonly border: Border | undefined;
+    /** 数字格式 ID，省略时为 0。 */
+    readonly numFmtId: number;
+    /** 仅返回文件中的显式定义，不补内建格式串。 */
+    readonly numFmt: NumFmt | undefined;
+    readonly alignment: CellAlignment | undefined;
+    readonly protection: CellProtection | undefined;
+}
+
+export interface StyleLookup {
+    declared(index: number | undefined, path: string): FDeclaredStyle | undefined;
+    selected(index: number | undefined, path: string): FStyle | undefined;
+}
+
 /** 每个工作簿共享一个按需查询入口。 */
-export function createDeclaredStyleLookup(load: () => StylesPart | undefined) {
-    const cache = new Map<number, FDeclaredStyle>();
+export function createStyleLookup(load: () => StylesPart | undefined): StyleLookup {
+    interface Entry {
+        styles: StylesPart;
+        direct: FDeclaredStyle;
+        selected?: FStyle;
+    }
+    const cache = new Map<number, Entry>();
     let formats: Map<number, NumFmt | null> | undefined;
     function findFormat(styles: StylesPart, id: number | undefined): NumFmt | undefined {
         if (id === undefined) return undefined;
@@ -49,20 +78,20 @@ export function createDeclaredStyleLookup(load: () => StylesPart | undefined) {
         return fmt;
     }
 
-    return (index: number | undefined, path: string): FDeclaredStyle | undefined => {
-        if (index === undefined) return undefined;
+    function resolve(index: number, path: string, implicit: boolean): Entry | undefined {
         const cached = cache.get(index);
         if (cached) return cached;
         const styles = load();
         const xf = styles?.cellXfs[index];
         if (!styles || !xf) {
+            if (implicit) return undefined;
             throw new XlsxError(
                 'INVALID_STYLES',
                 `Missing cellXfs[${index}] referenced by ${path}`,
                 { path },
             );
         }
-        const style: FDeclaredStyle = {
+        const direct: FDeclaredStyle = {
             index,
             partModel: xf,
             alignment: xf.alignment,
@@ -80,8 +109,44 @@ export function createDeclaredStyleLookup(load: () => StylesPart | undefined) {
                 return component(styles.borders, xf.borderId, 'borderId', index, styles.path);
             },
         };
-        cache.set(index, style);
-        return style;
+        const entry = { styles, direct };
+        cache.set(index, entry);
+        return entry;
+    }
+
+    return {
+        declared(index, path) {
+            return index === undefined ? undefined : resolve(index, path, false)?.direct;
+        },
+        selected(id, path) {
+            const index = id ?? 0;
+            const entry = resolve(index, path, id === undefined);
+            if (!entry) return undefined;
+            if (entry.selected) return entry.selected;
+            const { styles, direct } = entry;
+            const numFmtId = direct.partModel.numFmtId ?? 0;
+            const style: FStyle = {
+                index,
+                partModel: direct.partModel,
+                alignment: direct.alignment,
+                protection: direct.protection,
+                numFmtId,
+                get numFmt() {
+                    return findFormat(styles, numFmtId);
+                },
+                get font() {
+                    return direct.font ?? styles.fonts[0];
+                },
+                get fill() {
+                    return direct.fill ?? styles.fills[0];
+                },
+                get border() {
+                    return direct.border ?? styles.borders[0];
+                },
+            };
+            entry.selected = style;
+            return style;
+        },
     };
 }
 

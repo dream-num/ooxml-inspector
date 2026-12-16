@@ -2,7 +2,8 @@ import { strToU8, zipSync } from 'fflate';
 import { assert, describe, expect, it } from 'vitest';
 
 import { OFFICE_REL_NS, SPREADSHEET_NS } from '../../../src/common/namespace.js';
-import type { FDeclaredStyle } from '../../../src/index.js';
+import { selectCellStyleIndex } from '../../../src/facade/worksheet/cell-style.js';
+import type { FDeclaredStyle, FStyle } from '../../../src/index.js';
 import { openWorkbook } from '../../../src/index.js';
 
 function required<T>(value: T | undefined): T {
@@ -50,6 +51,18 @@ function workbook(styles?: string) {
         }),
     );
 }
+
+describe('坐标样式索引', () => {
+    it('省略索引和显式零保持可区分，选择索引无需样式表', () => {
+        const ws = required(workbook().worksheetAt(0));
+        expect(selectCellStyleIndex(ws.cell('A1'))).toBe(0);
+        expect(selectCellStyleIndex(ws.cell('B1'))).toBeUndefined();
+        expect(selectCellStyleIndex(ws.cell('A2'))).toBe(1);
+        expect(selectCellStyleIndex(ws.cell('B2'))).toBe(0);
+        expect(selectCellStyleIndex(ws.cell('C1'))).toBeUndefined();
+        expect(selectCellStyleIndex(ws.cell('D3'))).toBeUndefined();
+    });
+});
 
 describe('直接声明的样式', () => {
     it('显式索引 0 在同一工作簿内共享，省略时不回退到行列样式', () => {
@@ -134,5 +147,80 @@ describe('直接声明的样式', () => {
         );
         const short = required(workbook('<cellXfs><xf/></cellXfs>').worksheetAt(0));
         expect(() => short.cell('A2').declaredStyle()).toThrowError('cellXfs[1]');
+    });
+});
+
+describe('单元格坐标样式', () => {
+    it('同一工作簿按 XF 共享坐标样式，直接查询仍保留缺失状态', () => {
+        const xml = `<fonts><font><b/></font></fonts>
+            <fills><fill><patternFill patternType="solid"/></fill></fills>
+            <borders><border><bottom style="thin"/></border></borders>
+            <cellXfs><xf/><xf numFmtId="2"/></cellXfs>`;
+        const wb = workbook(xml);
+        const ws = required(wb.worksheetAt(0));
+        const style: FStyle = required(ws.cell('B1').style());
+        expect(style.index).toBe(0);
+        expect(style.partModel).toBe(wb.parts.styles()?.cellXfs[0]);
+        expect(style.partModel.fontId).toBeUndefined();
+        expect(style.font?.b).toBe(true);
+        expect(style.fill?.patternFill?.patternType).toBe('solid');
+        expect(style.border?.bottom?.style).toBe('thin');
+        expect(style.numFmtId).toBe(0);
+        expect(style.numFmt).toBeUndefined();
+        expect(style.alignment).toBeUndefined();
+        expect(style.protection).toBeUndefined();
+        expect(ws.cell('A1').declaredStyle()?.font).toBeUndefined();
+        expect(ws.cell('A1').style()).toBe(style);
+        expect(wb.worksheetAt(1)?.cell('D3').style()).toBe(style);
+        expect(workbook(xml).worksheetAt(0)?.cell('A1').style()).not.toBe(style);
+        expect(ws.cell('A2').style()?.numFmtId).toBe(2);
+        expect(ws.cell('A2').style()?.numFmt).toBeUndefined();
+    });
+
+    it.each([undefined, '<cellXfs/>'])(
+        '缺失隐式默认时返回 undefined，显式引用断开时报告工作表路径 (%s)',
+        (xml) => {
+            const ws = required(workbook(xml).worksheetAt(0));
+            expect(ws.cell('B1').style()).toBeUndefined();
+            expect(ws.cell('D3').style()).toBeUndefined();
+            for (const ref of ['A1', 'B2', 'A2']) {
+                expect(() => ws.cell(ref).style()).toThrowError(
+                    expect.objectContaining({ code: 'INVALID_STYLES', path: '/xl/one.xml' }),
+                );
+            }
+        },
+    );
+
+    it('缺失组件集合时只对显式引用报错，访问其他属性不触发错误', () => {
+        const ws = required(
+            workbook(
+                '<cellXfs><xf/><xf fontId="0" borderId="1" fillId="2"/></cellXfs>',
+            ).worksheetAt(0),
+        );
+        const base = required(ws.cell('A1').style());
+        expect(base.font).toBeUndefined();
+        expect(base.border).toBeUndefined();
+        expect(base.fill).toBeUndefined();
+        const broken = required(ws.cell('A2').style());
+        expect(broken.numFmtId).toBe(0);
+        for (const field of ['font', 'fill', 'border'] as const) {
+            expect(() => broken[field]).toThrowError(
+                expect.objectContaining({ code: 'INVALID_STYLES', path: '/xl/styles.xml' }),
+            );
+        }
+    });
+
+    it('按选中的 ID 延迟检查数字格式，保留原始标记', () => {
+        const wb = workbook(`<numFmts><numFmt numFmtId="174" formatCode="0.0"/>
+            <numFmt numFmtId="175" formatCode="0.0"/><numFmt numFmtId="175" formatCode="0.00"/></numFmts>
+            <fonts><font><i/></font></fonts><cellXfs><xf numFmtId="174"/>
+            <xf numFmtId="175" fontId="0" applyFont="0"><protection locked="0"/></xf></cellXfs>`);
+        const ws = required(wb.worksheetAt(0));
+        expect(ws.cell('D3').style()?.numFmt).toBe(wb.parts.styles()?.numFmts[0]);
+        const style = required(ws.cell('A2').style());
+        expect(style.protection?.locked).toBe(false);
+        expect(style.font?.i).toBe(true);
+        expect(style.numFmtId).toBe(175);
+        expect(() => style.numFmt).toThrowError(/numFmtId=175/);
     });
 });
