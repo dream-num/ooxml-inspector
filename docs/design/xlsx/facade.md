@@ -15,7 +15,7 @@ Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、�
 2. **全页签视图与过滤投影分离**
    - `FWorkbook.tabs` 与 `sheets()` / `sheet()` / `sheetAt()` / `activeSheet()` 以判别联合 `type FSheet = FWorksheet | FChartsheet` 表达 `workbook.xml` `<sheets>` 的完整页签视图，其 0-based `tabIndex` 与 OOXML `activeTab`、`localSheetId` 严格同坐标系。
    - `worksheets()` / `worksheet()` / `worksheetAt()` / `worksheetNames` 与 `chartsheets()` / `chartsheet()` / `chartsheetAt()` / `chartsheetNames` 明确作为按类型的过滤投影。
-   - 所有按名查找（页签、定义名称、表格）与人员 GUID 查找均大小写不敏感。
+   - 所有按名查找（页签、定义名称、命名样式、表格）与人员 GUID 查找均大小写不敏感。
 
 3. **按需轻量句柄与缺失格语义**
    - 底层流式解析只产出纯数据 `Cell`（保存在 `WorksheetPart.rows`）。`FCell` 与 `FRange` 仅在调用时轻量创建，不预先为整表分配句柄。

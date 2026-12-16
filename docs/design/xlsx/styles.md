@@ -220,7 +220,7 @@ ws.cell('B5').style()?.numFmtId;                 // 2
 defaultStyle(): FStyle | undefined;
 ```
 
-`defaultStyle()` 读取 `cellXfs[0]`。XF 是一条格式记录。这个入口与 `cell.style()` 选中索引 0 时读取同一条记录，复用第 6.3 节的组件查询和按需报错规则。工作簿缺少样式表或第 0 条记录时返回 `undefined`。显式引用不存在的 XF 仍由 `cell.style()` 报错。
+`defaultStyle()` 读取 `cellXfs[0]`。这个入口与 `cell.style()` 选中索引 0 时读取同一条记录，复用第 6.3 节的组件查询和按需报错规则。工作簿缺少样式表或第 0 条记录时返回 `undefined`。显式引用不存在的单元格 XF 时，`cell.style()` 和 `declaredStyle()` 仍会报错。
 
 Normal（常规）是内建命名样式，通过 `cellStyles` 中 `builtinId=0` 的声明引用 `cellStyleXfs`。两个集合的第 0 条记录可以不同，查询默认单元格格式时不从 Normal 补值。详见[默认单元格格式与 Normal](../../research/xlsx/styles/coordinate-spec.md#默认单元格格式与-normal)。
 
@@ -304,7 +304,7 @@ probe?.xf.applyFill;                        // false
 ### 8.3 引用与错误边界
 
 - 按声明保留独立对象。[共享引用样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/shared-style-xf.xlsx)中 Twin 和 Probe 均引用 XF 1，两个名称均可查询。两个名称共享同一 XF 时，单数反查的处理见第 9 节。
-- 加载样式表时已解析全部 XF。枚举和读取名称无需按 `xfId` 查找目标记录。索引越界时，访问 `xf` 或依赖它的属性才抛出 `INVALID_STYLES`。组件越界或数字格式编号重复时，按第 5.2 节在读取相应组件时报错。必填 `xfId` 缺失或语法非法仍按第 4 节在解析时报告。
+- 加载样式表时已解析全部 XF。枚举、按名查找和 `normalStyle()` 均无需按 `xfId` 查找目标记录。索引越界时，访问 `xf` 或依赖它的属性才抛出 `INVALID_STYLES`。组件越界或数字格式编号重复时，按第 5.2 节在读取相应组件时报错。必填 `xfId` 缺失或语法非法仍按第 4 节在解析时报告。
 - 复用已有 Part Model。首次查询命名样式时按声明建立工作簿内的名称和 XF 索引。枚举、单项查找和反查复用同一声明的对象。查询命名样式不修改 `cell.style()`、`declaredStyle()` 和 `defaultStyle()` 的选择规则。
 
 ## 9. 从样式反查命名样式

@@ -64,8 +64,8 @@ if (ws) {
   - 过滤投影 — 普通工作表（大小写不敏感）：`worksheetNames`、`hasWorksheet(name)`、`worksheet(name)`、`worksheetAt(index)`、`worksheets()`。
   - 过滤投影 — 图表工作表（大小写不敏感）：`chartsheetNames`、`hasChartsheet(name)`、`chartsheet(name)`、`chartsheetAt(index)`、`chartsheets()`。
   - 工作簿级跨表查找与语义辅助：`definedName(name, options?)`、`definedNames(options?)`（表局部名称遮蔽同名全局名称）、`table(name)`、`tables()`、`person(id)`、`sharedStrings()`（解码后的共享字符串数组，单趟 `ST_Xstring` 解码并排除 `<rPh>` 拼音节点）、`date1904`。
-  - `defaultStyle()` 查询默认单元格格式（`cellXfs[0]`）。`normalStyle()` 按内建 ID 0 查询常规命名样式。两者的格式可以不同，缺少对应记录时各自返回 `undefined`。
-  - `namedStyles()` 按文件顺序列出所有声明，包括隐藏和未命名项。`namedStyle(name)` 按文件中的名称查找，忽略大小写。`namedStyle(name)` 和 `normalStyle()` 均在查无匹配时返回 `undefined`，匹配多条时抛出 `INVALID_STYLES`。
+  - `defaultStyle()` 查询默认单元格格式（`cellXfs[0]`）。缺少样式表或该记录时返回 `undefined`。默认格式可以与常规命名样式不同。
+  - `namedStyles()` 按文件顺序列出所有声明，包括隐藏和未命名项。`namedStyle(name)` 按文件中的名称查找，忽略大小写。`normalStyle()` 按内建 ID 0 查找常规声明。`namedStyle(name)` 和 `normalStyle()` 均在查无匹配时返回 `undefined`，匹配多条时抛出 `INVALID_STYLES`。
   - Part Model 与 XML/OPC 下钻入口：`parts`（`WorkbookParts`：`workbook`、`sharedStrings()`、`styles()`、`theme()`、`metadata()`、`calcChain()`、`coreProperties()`、`extendedProperties()`、`customProperties()`、`externalLinks()`、`persons()`）、`xmlDocument()`、`rawPart`、`rawPackage`。
 - **`FWorksheet`**（`kind: 'worksheet'`、`tabIndex`）
   - 基本信息与范围：`name`、`sheetId`、`state`、`path`、`dimension()`、`usedRange()`、`mergedRanges()`。
@@ -76,16 +76,16 @@ if (ws) {
   - 合法坐标总能取得句柄。用 `exists` 判断是否有行或列声明，用 `partModel` 读取原始记录。
   - `ws.row(2).height`、`ws.col('B').width` 和两者的 `hidden` 均保留省略状态（`undefined`）。
 - **`FStyle`**
-  - `cell.style()` 查询坐标的基础样式。已有单元格记录时使用其 XF，即使记录为空。没有记录时先看启用 `customFormat` 的行，再看最后一条覆盖该列的声明。选中记录省略索引或没有适用记录时取 XF 0。
-  - `index`、`partModel` 提供原始 XF 索引与记录。字体、填充和边框省略 ID 时读取集合首项，集合为空时返回 `undefined`。`numFmtId` 默认 0，`numFmt` 只返回显式定义。对齐和保护保留省略状态。
+  - `wb.defaultStyle()` 查询工作簿默认格式。`cell.style()` 查询坐标的基础样式。已有单元格记录时使用其 XF，即使记录为空。没有记录时先看启用 `customFormat` 的行，再看最后一条覆盖该列的声明。选中记录省略索引或没有适用记录时取 XF 0。
+  - `index`、`partModel` 提供原始 XF 索引与记录。`namedStyle` 反查关联的命名样式。字体、填充和边框省略 ID 时读取集合首项，集合为空时返回 `undefined`。`numFmtId` 默认 0，`numFmt` 只返回显式定义。对齐和保护保留省略状态。
   - 隐式默认没有对应 XF 时返回 `undefined`。显式引用损坏时仍抛出 `INVALID_STYLES`。不展开 XF 继承、条件格式或表格样式。
 - **`FDeclaredStyle`**
   - `cell.declaredStyle()`、`ws.row(2).declaredStyle()`、`ws.col('B').declaredStyle()` 仅查各自显式引用的 XF。索引省略时返回 `undefined`，显式 0 读取首项。
-  - `index` 和 `partModel` 分别提供索引和原始 XF。`font`、`fill`、`border`、`alignment`、`protection`、`numFmt` 只返回直接声明的组件，不计算继承或内建格式串。
+  - `index` 和 `partModel` 分别提供索引和原始 XF。`namedStyle` 按显式引用反查命名样式。`font`、`fill`、`border`、`alignment`、`protection`、`numFmt` 只返回直接声明的组件，不计算继承或内建格式串。
   - XF 缺失、组件索引越界或数字格式 ID 重复时，访问对应记录或组件会抛出 `INVALID_STYLES`。
 - **`FNamedStyle`**
   - `partModel` 保留名称声明，`xf` 指向 `cellStyleXfs[xfId]`。字体、填充、边框、数字格式、对齐和保护按该定义直接读取，保留省略状态。局部修改可能使 `cell.style()?.numFmtId` 与 `cell.style()?.namedStyle?.numFmtId` 不同。
-  - 声明的 `xfId` 越界时，枚举和按名称查询仍能返回该声明。访问 `xf` 或依赖它的组件时才抛出 `INVALID_STYLES`。
+  - 声明的 `xfId` 越界时，`namedStyles()`、`namedStyle(name)` 和 `normalStyle()`仍能返回该声明。访问 `xf` 或依赖它的属性时才抛出 `INVALID_STYLES`。
   - 单元格、行和列的 `declaredStyle()?.namedStyle` 只按显式 `xfId` 反查。`FStyle.namedStyle` 在 `xfId` 省略时按索引 0 反查，该索引可能对应自定义样式。没有匹配声明时返回 `undefined`。显式引用越界或多条声明共享同一索引时，反查抛出 `INVALID_STYLES`。
 - **`FRange`**
   - 边界：`worksheet`、`ref`、`startRow`、`startCol`、`endRow`、`endCol`、`rowCount`、`colCount`。
