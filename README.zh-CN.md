@@ -116,13 +116,13 @@ try {
 
 可直接安装总入口 `ooxml-inspector` 或单独安装 `@ooxml-inspector/xlsx`；底层基础包也独立发布，支持直接检查 OPC 容器或 XML。
 
-| 层级 | 包名 | 职责 | 版本 |
-| --- | --- | --- | --- |
-| 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层统一入口包（当前支持 `.xlsx`，`.docx` 与 `.pptx` 尚未支持） | `0.1.0` |
-| 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree | `0.1.0` |
-| 共享层（内部） | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.zh-CN.md) | 供格式包复用的 DrawingML（`a:` 主题/颜色/形状/文本框 + `c:` 图表）流式解析内部共享包 | `0.1.0` |
-| 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器：ZIP 解包、Part 路径、忠实 `[Content_Types].xml`、`*.rels` 与 `docProps/core.xml` 模型及按需 `xmlDocument()` | `0.1.0` |
-| 基础层 | [`@ooxml-inspector/xml`](./packages/xml/README.zh-CN.md) | 纯 W3C XML 1.0 + 命名空间流式游标（`readXml` / `XmlReader`）与按需文档树（`XmlDocument`、`XmlNode`） | `0.1.0` |
+| 层级 | 包名 | 职责 |
+| --- | --- | --- |
+| 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层统一入口包（当前支持 `.xlsx`，`.docx` 与 `.pptx` 尚未支持） |
+| 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree |
+| 共享层（内部） | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.zh-CN.md) | 供格式包复用的 DrawingML（`a:` 主题/颜色/形状/文本框 + `c:` 图表）流式解析内部共享包 |
+| 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器：ZIP 解包、Part 路径、忠实 `[Content_Types].xml`、`*.rels` 与 `docProps/core.xml` 模型及按需 `xmlDocument()` |
+| 基础层 | [`@ooxml-inspector/xml`](./packages/xml/README.zh-CN.md) | 纯 W3C XML 1.0 + 命名空间流式游标（`readXml` / `XmlReader`）与按需文档树（`XmlDocument`、`XmlNode`） |
 
 ## 本地开发与验证
 

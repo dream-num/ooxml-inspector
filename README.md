@@ -116,13 +116,13 @@ See [`ooxml-inspector`](./packages/ooxml-inspector/README.md) and [`@ooxml-inspe
 
 Install the top-level entry `ooxml-inspector` or `@ooxml-inspector/xlsx` directly. Lower-level packages are also published independently for direct OPC or XML inspection.
 
-| Layer | Package | Responsibility | Version |
-| --- | --- | --- | --- |
-| Aggregate | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (currently supports `.xlsx`; `.docx` and `.pptx` not yet supported) | `0.1.0` |
-| Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Single-entry `.xlsx` / `.xlsm` / `.xltx` inspector (`openWorkbook`) with Facade, streamed Part Model, and lazy Part-level XML Tree | `0.1.0` |
-| Shared (Internal) | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.md) | Internal shared DrawingML (`a:` theme/color/shape/text + `c:` chart) streaming parser for format packages | `0.1.0` |
-| Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container: ZIP unpacking, Part paths, faithful `[Content_Types].xml`, `*.rels`, and `docProps/core.xml` models with lazy `xmlDocument()` | `0.1.0` |
-| Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`readXml` / `XmlReader`) and on-demand tree (`XmlDocument`, `XmlNode`) | `0.1.0` |
+| Layer | Package | Responsibility |
+| --- | --- | --- |
+| Aggregate | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (currently supports `.xlsx`; `.docx` and `.pptx` not yet supported) |
+| Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Single-entry `.xlsx` / `.xlsm` / `.xltx` inspector (`openWorkbook`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
+| Shared (Internal) | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.md) | Internal shared DrawingML (`a:` theme/color/shape/text + `c:` chart) streaming parser for format packages |
+| Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container: ZIP unpacking, Part paths, faithful `[Content_Types].xml`, `*.rels`, and `docProps/core.xml` models with lazy `xmlDocument()` |
+| Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`readXml` / `XmlReader`) and on-demand tree (`XmlDocument`, `XmlNode`) |
 
 ## Development
 
