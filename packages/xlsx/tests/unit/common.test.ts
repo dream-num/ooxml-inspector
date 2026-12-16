@@ -17,7 +17,7 @@ import {
     isSpreadsheetTag,
 } from '../../src/common/namespace.js';
 import { createLazyXmlDocument } from '../../src/common/part-base.js';
-import { decodeXstring, readRichText } from '../../src/common/text.js';
+import { decodeXstring } from '../../src/common/text.js';
 import {
     parseOutlineLevel,
     parsePositiveUnsignedInt,
@@ -25,6 +25,8 @@ import {
     parseUnsignedInt,
     parseXmlDouble,
 } from '../../src/common/xml-attr.js';
+import { XlsxError } from '../../src/errors.js';
+import { readRichText, richTextToPlainText } from '../../src/parts/shared/rich-text.js';
 
 describe('common/cell-ref', () => {
     it('parses and formats 1-based A1 cell references', () => {
@@ -115,15 +117,97 @@ describe('common/text', () => {
         expect(decodeXstring('literal_x005F_x000D_end')).toBe('literal_x000D_end');
     });
 
-    it('streams plain and rich text while excluding <rPh> phonetic runs', () => {
+    it('streams faithful RichText runs, <rPr>, <rPh>, <phoneticPr>, and converts to plain text excluding <rPh>', () => {
         const streamed = readXml(
-            `<si xmlns="${SPREADSHEET_NS}"><t>東京</t><rPh sb="0" eb="2"><t>トウキョウ</t></rPh><phoneticPr fontId="0"/><r><t>_x0020_OK</t></r></si>`,
+            `<si xmlns="${SPREADSHEET_NS}"><r><rPr><b/><i val="0"/><strike/><outline/><shadow/><condense/><extend val="0"/><u val="double"/><vertAlign val="superscript"/><sz val="11.5"/><color rgb="FFFF0000"/><rFont val="Arial_x0020_MT"/><family val="2"/><charset val="0"/><scheme val="minor"/></rPr><t>東京</t></r><r><t>_x0020_OK</t></r><rPh sb="0" eb="2"><t>トウキョウ</t></rPh><phoneticPr fontId="0" type="fullwidthKatakana" alignment="center"/></si>`,
             (r) => {
                 r.readRoot();
-                return readRichText(r);
+                return readRichText(r, '/xl/sharedStrings.xml', 'INVALID_SHARED_STRINGS');
             },
         );
-        expect(streamed).toBe('東京 OK');
+        expect(streamed).toEqual({
+            t: undefined,
+            r: [
+                {
+                    rPr: {
+                        rFont: 'Arial MT',
+                        charset: 0,
+                        family: 2,
+                        b: true,
+                        i: false,
+                        strike: true,
+                        outline: true,
+                        shadow: true,
+                        condense: true,
+                        extend: false,
+                        color: {
+                            auto: undefined,
+                            indexed: undefined,
+                            rgb: 'FFFF0000',
+                            theme: undefined,
+                            tint: undefined,
+                        },
+                        sz: 11.5,
+                        u: 'double',
+                        vertAlign: 'superscript',
+                        scheme: 'minor',
+                    },
+                    t: '東京',
+                },
+                {
+                    rPr: undefined,
+                    t: ' OK',
+                },
+            ],
+            rPh: [{ sb: 0, eb: 2, t: 'トウキョウ' }],
+            phoneticPr: {
+                fontId: 0,
+                type: 'fullwidthKatakana',
+                alignment: 'center',
+            },
+        });
+        expect(richTextToPlainText(streamed)).toBe('東京 OK');
+    });
+
+    it('rejects malformed RichText structures (missing <r>/<t>, invalid order, bad <rPr> or <phoneticPr>)', () => {
+        const badCases = [
+            `<si xmlns="${SPREADSHEET_NS}"><r><rPr><b/></rPr></r></si>`,
+            `<si xmlns="${SPREADSHEET_NS}"><r><t>a</t><rPr><b/></rPr></r></si>`,
+            `<si xmlns="${SPREADSHEET_NS}"><r><rPr><sz val="bad"/></rPr><t>a</t></r></si>`,
+            `<si xmlns="${SPREADSHEET_NS}"><t>a</t><t>b</t></si>`,
+            `<si xmlns="${SPREADSHEET_NS}"><rPh sb="0"><t>x</t></rPh></si>`,
+            `<si xmlns="${SPREADSHEET_NS}"><t>ab</t><rPh sb="0" eb="1"/></si>`,
+            `<si xmlns="${SPREADSHEET_NS}"><t>東京</t><rPh sb="2" eb="1"><t>x</t></rPh></si>`,
+            `<si xmlns="${SPREADSHEET_NS}"><t>東京</t><rPh sb="0" eb="3"><t>x</t></rPh></si>`,
+            `<si xmlns="${SPREADSHEET_NS}"><t>x</t><phoneticPr fontId="0" type="bad"/></si>`,
+            `<si xmlns="${SPREADSHEET_NS}"><r><t>a</t></r><t>late</t></si>`,
+        ];
+        for (const xml of badCases) {
+            try {
+                readXml(xml, (r) => {
+                    r.readRoot();
+                    return readRichText(r, '/xl/sharedStrings.xml', 'INVALID_SHARED_STRINGS');
+                });
+                expect.unreachable(`expected INVALID_SHARED_STRINGS for ${xml}`);
+            } catch (err) {
+                expect(err).toBeInstanceOf(XlsxError);
+                expect((err as XlsxError).code).toBe('INVALID_SHARED_STRINGS');
+            }
+        }
+        try {
+            readXml(
+                `<is xmlns="${SPREADSHEET_NS}"><r><rPr><color rgb="bad"/></rPr><t>x</t></r></is>`,
+                (r) => {
+                    r.readRoot();
+                    return readRichText(r, '/xl/worksheets/sheet1.xml', 'INVALID_WORKSHEET', 'B3');
+                },
+            );
+            expect.unreachable('expected INVALID_WORKSHEET with cellRef');
+        } catch (err) {
+            expect(err).toBeInstanceOf(XlsxError);
+            expect((err as XlsxError).code).toBe('INVALID_WORKSHEET');
+            expect((err as XlsxError).cellRef).toBe('B3');
+        }
     });
 });
 

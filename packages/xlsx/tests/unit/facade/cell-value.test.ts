@@ -38,7 +38,22 @@ describe('facade/cell-value (resolveCellValue)', () => {
             valueType: 'string',
             hasCachedValue: true,
         });
-        expect(resolveCellValue(makeCell({ t: 'inlineStr', is: 'Inline' }))).toEqual({
+        expect(
+            resolveCellValue(
+                makeCell({
+                    t: 'inlineStr',
+                    is: {
+                        t: undefined,
+                        r: [
+                            { rPr: undefined, t: 'In' },
+                            { rPr: undefined, t: 'line' },
+                        ],
+                        rPh: [{ sb: 0, eb: 2, t: 'skip' }],
+                        phoneticPr: undefined,
+                    },
+                }),
+            ),
+        ).toEqual({
             value: 'Inline',
             valueType: 'string',
             hasCachedValue: false,

@@ -67,14 +67,41 @@ describe('parts/comments (parseCommentsPart & Sheet.commentsPart)', () => {
                 authorId: 0,
                 guid: '{12345678-ABCD-1234-ABCD-1234567890AB}',
                 shapeId: 0,
-                text: 'Plain\rnote',
+                text: { t: 'Plain\rnote', r: [], rPh: [], phoneticPr: undefined },
             },
             {
                 ref: 'B2',
                 authorId: 1,
                 guid: undefined,
                 shapeId: undefined,
-                text: 'Bold text',
+                text: {
+                    t: undefined,
+                    r: [
+                        {
+                            rPr: {
+                                rFont: undefined,
+                                charset: undefined,
+                                family: undefined,
+                                b: true,
+                                i: undefined,
+                                strike: undefined,
+                                outline: undefined,
+                                shadow: undefined,
+                                condense: undefined,
+                                extend: undefined,
+                                color: undefined,
+                                sz: undefined,
+                                u: undefined,
+                                vertAlign: undefined,
+                                scheme: undefined,
+                            },
+                            t: 'Bold ',
+                        },
+                        { rPr: undefined, t: 'text' },
+                    ],
+                    rPh: [{ sb: 0, eb: 1, t: 'skip' }],
+                    phoneticPr: undefined,
+                },
             },
         ]);
 

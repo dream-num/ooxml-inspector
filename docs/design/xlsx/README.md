@@ -55,11 +55,12 @@ packages/xlsx/
 │   ├── common/
 │   │   ├── namespace.ts              # Strict/Transitional 命名空间与关系 URI 匹配
 │   │   ├── cell-ref.ts               # A1 坐标与 ST_Ref 区域解析与格式化
-│   │   ├── text.ts                   # ST_Xstring 单趟解码与基于 XmlReader 的 <si>/<is> 富文本读取
+│   │   ├── text.ts                   # ST_Xstring 单趟解码
 │   │   ├── xml-attr.ts               # 严格 xsd:unsignedInt / xsd:int / xsd:double / xsd:boolean 解析
 │   │   └── part-base.ts              # XmlPartModel 与私有字节快照懒解析 xmlDocument()
 │   ├── parts/                        # Part Model: 各 OOXML Part 的 1:1 流式忠实解析
-│   │   ├── workbook/                 # workbook.xml (<workbookPr>, <bookViews>, <sheets>, <definedNames>, <calcPr>)
+│   │   ├── shared/                   # 跨 Part 共享流式子模型（RichText / CT_Rst / PhoneticPr）
+│   │   ├── workbook/                 # workbook.xml (<fileVersion>, <workbookPr>, <workbookProtection>, <bookViews>, <sheets>, <externalReferences>, <definedNames>, <calcPr>)
 │   │   ├── shared-strings/           # sharedStrings.xml (<sst>, <si>, 跳过 <rPh>)
 │   │   ├── styles/                   # styles.xml (<numFmts>, <fonts>, <fills>, <borders>, <cellStyleXfs>, <cellXfs>, <cellStyles>, <dxfs>, <tableStyles>, <colors>)
 │   │   ├── worksheet/                # worksheets/sheet*.xml (1:1 子模块委托解析)
@@ -71,16 +72,27 @@ packages/xlsx/
 │   │   │   ├── cols.ts               # <cols> / <col>
 │   │   │   ├── sheet-data.ts         # <sheetData> / <row> / <c> / <f> / <v> / <is>
 │   │   │   ├── sheet-protection.ts   # <sheetProtection>
+│   │   │   ├── protected-ranges.ts   # <protectedRanges> / <protectedRange>
 │   │   │   ├── auto-filter.ts        # <autoFilter> / <filterColumn> / <sortState>
 │   │   │   ├── merge-cells.ts        # <mergeCells> / <mergeCell>
 │   │   │   ├── conditional-formatting.ts # <conditionalFormatting> / <cfRule>
 │   │   │   ├── data-validations.ts   # <dataValidations> / <dataValidation>
 │   │   │   ├── hyperlinks.ts         # <hyperlinks> / <hyperlink>
+│   │   │   ├── print-options.ts      # <printOptions>
 │   │   │   ├── page-setup.ts         # <pageMargins> / <pageSetup>
 │   │   │   ├── header-footer.ts      # <headerFooter>
+│   │   │   ├── page-breaks.ts        # <rowBreaks> / <colBreaks> / <brk>
+│   │   │   ├── ignored-errors.ts     # <ignoredErrors> / <ignoredError>
 │   │   │   └── table-parts.ts        # <tableParts> / <tablePart>
 │   │   ├── table/                    # tables/table*.xml (<table>, <tableColumns>, <tableStyleInfo>)
-│   │   └── comments/                 # comments*.xml (<authors>, <commentList>, <comment>)
+│   │   ├── comments/                 # comments*.xml (<authors>, <commentList>, <comment>)
+│   │   ├── metadata/                 # metadata.xml (<metadataTypes>, <metadataStrings>, <futureMetadata>, <cellMetadata>, <valueMetadata>)
+│   │   ├── calc-chain/               # calcChain.xml (<calcChain>, <c>)
+│   │   ├── doc-props/                # docProps/app.xml & docProps/custom.xml (ExtendedPropertiesPart, CustomPropertiesPart, vt:*)
+│   │   ├── external-links/           # externalLinks/externalLink*.xml (<externalBook>, <ddeLink>, <oleLink>)
+│   │   ├── chartsheet/               # chartsheets/sheet*.xml (<chartsheet>, <sheetPr>, <sheetViews>, <sheetProtection>, <pageSetup>, <drawing>)
+│   │   ├── persons/                  # persons/person.xml ([MS-XLSX] <personList>, <person>)
+│   │   └── threaded-comments/        # threadedComments/threadedComment*.xml ([MS-XLSX] <ThreadedComments>, <threadedComment>, <mentions>)
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 │       ├── sheet.ts                  # Sheet 门面
@@ -121,10 +133,64 @@ export interface CellRange {
 export type SheetState = 'visible' | 'hidden' | 'veryHidden';
 
 /** @public */
+export type WorkbookObjects = 'all' | 'placeholders' | 'none';
+
+/** @public */
+export type UpdateLinks = 'userSet' | 'never' | 'always';
+
+/** @public */
+export interface FileVersion {
+    readonly appName: string | undefined;
+    readonly lastEdited: string | undefined;
+    readonly lowestEdited: string | undefined;
+    readonly rupBuild: string | undefined;
+    readonly codeName: string | undefined;
+}
+
+/** @public */
 export interface WorkbookPr {
     readonly date1904: boolean | undefined;
+    readonly showObjects: WorkbookObjects | undefined;
+    readonly showBorderUnselectedTables: boolean | undefined;
+    readonly filterPrivacy: boolean | undefined;
+    readonly promptedSolutions: boolean | undefined;
+    readonly showInkAnnotation: boolean | undefined;
+    readonly backupFile: boolean | undefined;
+    readonly saveExternalLinkValues: boolean | undefined;
+    readonly updateLinks: UpdateLinks | undefined;
     readonly codeName: string | undefined;
+    readonly hidePivotFieldList: boolean | undefined;
+    readonly showPivotChartFilter: boolean | undefined;
+    readonly allowRefreshQuery: boolean | undefined;
+    readonly publishItems: boolean | undefined;
+    readonly checkCompatibility: boolean | undefined;
+    readonly autoCompressPictures: boolean | undefined;
+    readonly refreshAllConnections: boolean | undefined;
     readonly defaultThemeVersion: number | undefined;
+}
+
+/** @public */
+export interface WorkbookProtection {
+    readonly workbookPassword: string | undefined;
+    readonly workbookPasswordCharacterSet: string | undefined;
+    readonly revisionsPassword: string | undefined;
+    readonly revisionsPasswordCharacterSet: string | undefined;
+    readonly lockStructure: boolean | undefined;
+    readonly lockWindows: boolean | undefined;
+    readonly lockRevision: boolean | undefined;
+    readonly revisionsAlgorithmName: string | undefined;
+    readonly revisionsHashValue: string | undefined;
+    readonly revisionsSaltValue: string | undefined;
+    readonly revisionsSpinCount: number | undefined;
+    readonly workbookAlgorithmName: string | undefined;
+    readonly workbookHashValue: string | undefined;
+    readonly workbookSaltValue: string | undefined;
+    readonly workbookSpinCount: number | undefined;
+}
+
+/** @public */
+export interface ExternalReferenceRef {
+    readonly rId: string;
 }
 
 /** @public */
@@ -200,19 +266,63 @@ export interface CalcPr {
 
 /** @public */
 export interface WorkbookPart extends XmlPartModel {
+    readonly fileVersion: FileVersion | undefined;
     readonly workbookPr: WorkbookPr | undefined;
+    readonly workbookProtection: WorkbookProtection | undefined;
     readonly bookViews: readonly WorkbookView[];
     /** 忠实保留 `<sheets>` 中声明的全部 `<sheet>`（含 chartsheet / dialogsheet）。 */
     readonly sheets: readonly WorkbookSheetRef[];
+    readonly externalReferences: readonly ExternalReferenceRef[];
     readonly definedNames: readonly DefinedName[];
     readonly calcPr: CalcPr | undefined;
 }
 
 /** @public */
+export type PhoneticType =
+    | 'halfwidthKatakana'
+    | 'fullwidthKatakana'
+    | 'Hiragana'
+    | 'noConversion';
+
+/** @public */
+export type PhoneticAlignment = 'noControl' | 'left' | 'center' | 'distributed';
+
+/** @public */
+export interface RichTextRun {
+    readonly rPr: RunPr | undefined;
+    readonly t: string;
+}
+
+/** @public */
+export interface PhoneticRun {
+    readonly sb: number;
+    readonly eb: number;
+    readonly t: string;
+}
+
+/** @public */
+export interface PhoneticPr {
+    readonly fontId: number;
+    readonly type: PhoneticType | undefined;
+    readonly alignment: PhoneticAlignment | undefined;
+}
+
+/** @public */
+export interface RichText {
+    readonly t: string | undefined;
+    readonly r: readonly RichTextRun[];
+    readonly rPh: readonly PhoneticRun[];
+    readonly phoneticPr: PhoneticPr | undefined;
+}
+
+/** @public */
+export function richTextToPlainText(rt: RichText): string;
+
+/** @public */
 export interface SharedStringsPart extends XmlPartModel {
     readonly count: number | undefined;
     readonly uniqueCount: number | undefined;
-    readonly strings: readonly string[];
+    readonly si: readonly RichText[];
 }
 
 /** @public */
@@ -283,7 +393,7 @@ export interface Cell {
     /** 原始 `<v>` 文本；省略 `<v>` 时为 `undefined`，自闭合 `<v/>` 或空 `<v></v>` 为 `''`。 */
     readonly v: string | undefined;
     /** `<is>` 富文本提取并解码后的文本；省略 `<is>` 时为 `undefined`。 */
-    readonly is: string | undefined;
+    readonly is: RichText | undefined;
     readonly f: CellFormula | undefined;
 }
 
@@ -859,6 +969,11 @@ export interface HeaderFooter {
 }
 
 /** @public */
+export interface WorksheetRelRef {
+    readonly rId: string;
+}
+
+/** @public */
 export interface WorksheetPart extends XmlPartModel {
     readonly sheetPr: SheetPr | undefined;
     readonly dimension: SheetDimension | undefined;
@@ -867,14 +982,25 @@ export interface WorksheetPart extends XmlPartModel {
     readonly cols: readonly Col[];
     readonly rows: ReadonlyMap<number, Row>;
     readonly sheetProtection: SheetProtection | undefined;
+    readonly protectedRanges: readonly ProtectedRange[];
     readonly autoFilter: AutoFilter | undefined;
+    readonly sortState: SortState | undefined;
     readonly mergeCells: readonly MergeCell[];
+    readonly phoneticPr: PhoneticPr | undefined;
     readonly conditionalFormattings: readonly ConditionalFormatting[];
     readonly dataValidations: DataValidations | undefined;
     readonly hyperlinks: readonly Hyperlink[];
+    readonly printOptions: PrintOptions | undefined;
     readonly pageMargins: PageMargins | undefined;
     readonly pageSetup: PageSetup | undefined;
     readonly headerFooter: HeaderFooter | undefined;
+    readonly rowBreaks: PageBreaks | undefined;
+    readonly colBreaks: PageBreaks | undefined;
+    readonly ignoredErrors: readonly IgnoredError[];
+    readonly drawing: WorksheetRelRef | undefined;
+    readonly legacyDrawing: WorksheetRelRef | undefined;
+    readonly legacyDrawingHF: WorksheetRelRef | undefined;
+    readonly picture: WorksheetRelRef | undefined;
     readonly tableParts: readonly TablePartRef[];
 }
 
@@ -972,13 +1098,413 @@ export interface SheetComment {
     readonly authorId: number;
     readonly guid: string | undefined;
     readonly shapeId: number | undefined;
-    readonly text: string;
+    readonly text: RichText;
 }
 
 /** @public */
 export interface CommentsPart extends XmlPartModel {
     readonly authors: readonly string[];
     readonly commentList: readonly SheetComment[];
+}
+
+/** @public */
+export interface MetadataType {
+    readonly name: string;
+    readonly minSupportedVersion: number;
+    readonly ghostRow: boolean | undefined;
+    readonly ghostCol: boolean | undefined;
+    readonly edit: boolean | undefined;
+    readonly delete: boolean | undefined;
+    readonly copy: boolean | undefined;
+    readonly pasteAll: boolean | undefined;
+    readonly pasteFormulas: boolean | undefined;
+    readonly pasteValues: boolean | undefined;
+    readonly pasteFormats: boolean | undefined;
+    readonly pasteComments: boolean | undefined;
+    readonly pasteDataValidation: boolean | undefined;
+    readonly pasteBorders: boolean | undefined;
+    readonly pasteColWidths: boolean | undefined;
+    readonly pasteNumberFormats: boolean | undefined;
+    readonly merge: boolean | undefined;
+    readonly splitFirst: boolean | undefined;
+    readonly splitAll: boolean | undefined;
+    readonly rowColShift: boolean | undefined;
+    readonly clearAll: boolean | undefined;
+    readonly clearFormats: boolean | undefined;
+    readonly clearContents: boolean | undefined;
+    readonly clearComments: boolean | undefined;
+    readonly assign: boolean | undefined;
+    readonly coerce: boolean | undefined;
+    readonly adjust: boolean | undefined;
+    readonly cellMeta: boolean | undefined;
+}
+
+/** @public */
+export interface MetadataRecord {
+    readonly t: number;
+    readonly v: number;
+}
+
+/** @public */
+export interface MetadataBlock {
+    readonly rc: readonly MetadataRecord[];
+}
+
+/** @public */
+export interface FutureMetadataBlock {
+    readonly extUris: readonly string[];
+}
+
+/** @public */
+export interface FutureMetadata {
+    readonly name: string;
+    readonly count: number | undefined;
+    readonly bk: readonly FutureMetadataBlock[];
+}
+
+/** @public */
+export interface MetadataPart extends XmlPartModel {
+    readonly metadataTypes: readonly MetadataType[];
+    readonly metadataStrings: readonly string[];
+    readonly futureMetadata: readonly FutureMetadata[];
+    readonly cellMetadata: readonly MetadataBlock[];
+    readonly valueMetadata: readonly MetadataBlock[];
+}
+
+/** @public */
+export interface CalcCell {
+    readonly r: string | undefined;
+    readonly ref: string | undefined;
+    readonly i: number | undefined;
+    readonly s: boolean | undefined;
+    readonly l: boolean | undefined;
+    readonly t: boolean | undefined;
+    readonly a: boolean | undefined;
+}
+
+/** @public */
+export interface CalcChainPart extends XmlPartModel {
+    readonly c: readonly CalcCell[];
+}
+
+/** @public */
+export type DocPropVectorBaseType =
+    | 'variant'
+    | 'i1'
+    | 'i2'
+    | 'i4'
+    | 'i8'
+    | 'ui1'
+    | 'ui2'
+    | 'ui4'
+    | 'ui8'
+    | 'r4'
+    | 'r8'
+    | 'lpstr'
+    | 'lpwstr'
+    | 'bstr'
+    | 'date'
+    | 'filetime'
+    | 'bool'
+    | 'cy'
+    | 'error'
+    | 'clsid';
+
+/** @public */
+export type DocPropArrayBaseType =
+    | 'variant'
+    | 'i1'
+    | 'i2'
+    | 'i4'
+    | 'int'
+    | 'ui1'
+    | 'ui2'
+    | 'ui4'
+    | 'uint'
+    | 'r4'
+    | 'r8'
+    | 'decimal'
+    | 'bstr'
+    | 'date'
+    | 'bool'
+    | 'cy'
+    | 'error';
+
+/** @public */
+export interface DocPropVector {
+    readonly type: 'vector';
+    readonly baseType: DocPropVectorBaseType;
+    readonly size: number;
+    readonly items: readonly DocPropVariant[];
+}
+
+/** @public */
+export interface DocPropArray {
+    readonly type: 'array';
+    readonly baseType: DocPropArrayBaseType;
+    readonly lBounds: number;
+    readonly uBounds: number;
+    readonly items: readonly DocPropVariant[];
+}
+
+/** @public */
+export interface DocPropVstream {
+    readonly type: 'vstream';
+    readonly version: string | undefined;
+    readonly value: string;
+}
+
+/** @public */
+export type DocPropVariant =
+    | { readonly type: 'empty' }
+    | { readonly type: 'null' }
+    | { readonly type: 'i1' | 'i2' | 'i4' | 'int' | 'ui1' | 'ui2' | 'ui4' | 'uint'; readonly value: number }
+    | { readonly type: 'i8' | 'ui8'; readonly value: string }
+    | { readonly type: 'r4' | 'r8'; readonly value: number }
+    | { readonly type: 'decimal'; readonly value: string }
+    | { readonly type: 'lpstr' | 'lpwstr' | 'bstr'; readonly value: string }
+    | { readonly type: 'date' | 'filetime'; readonly value: string }
+    | { readonly type: 'bool'; readonly value: boolean }
+    | { readonly type: 'cy' | 'error' | 'clsid'; readonly value: string }
+    | { readonly type: 'blob' | 'oblob' | 'stream' | 'ostream' | 'storage' | 'ostorage'; readonly value: string }
+    | DocPropVstream
+    | { readonly type: 'variant'; readonly value: DocPropVariant }
+    | DocPropVector
+    | DocPropArray;
+
+/** @public */
+export interface ExtendedPropertiesPart extends XmlPartModel {
+    readonly Template: string | undefined;
+    readonly Manager: string | undefined;
+    readonly Company: string | undefined;
+    readonly Pages: number | undefined;
+    readonly Words: number | undefined;
+    readonly Characters: number | undefined;
+    readonly PresentationFormat: string | undefined;
+    readonly Lines: number | undefined;
+    readonly Paragraphs: number | undefined;
+    readonly Slides: number | undefined;
+    readonly Notes: number | undefined;
+    readonly TotalTime: number | undefined;
+    readonly HiddenSlides: number | undefined;
+    readonly MMClips: number | undefined;
+    readonly ScaleCrop: boolean | undefined;
+    readonly HeadingPairs: DocPropVector | undefined;
+    readonly TitlesOfParts: DocPropVector | undefined;
+    readonly LinksUpToDate: boolean | undefined;
+    readonly CharactersWithSpaces: number | undefined;
+    readonly SharedDoc: boolean | undefined;
+    readonly HyperlinkBase: string | undefined;
+    readonly HLinks: DocPropVector | undefined;
+    readonly HyperlinksChanged: boolean | undefined;
+    readonly DigSig: string | undefined;
+    readonly Application: string | undefined;
+    readonly AppVersion: string | undefined;
+    readonly DocSecurity: number | undefined;
+}
+
+/** @public */
+export interface CustomProperty {
+    readonly fmtid: string;
+    readonly pid: number;
+    readonly name: string | undefined;
+    readonly linkTarget: string | undefined;
+    readonly value: DocPropVariant;
+}
+
+/** @public */
+export interface CustomPropertiesPart extends XmlPartModel {
+    readonly properties: readonly CustomProperty[];
+}
+
+/** @public */
+export interface ExternalSheetName {
+    readonly val: string | undefined;
+}
+
+/** @public */
+export interface ExternalDefinedName {
+    readonly name: string;
+    readonly refersTo: string | undefined;
+    readonly sheetId: number | undefined;
+}
+
+/** @public */
+export interface ExternalCell {
+    readonly r: string | undefined;
+    readonly t: CellType | undefined;
+    readonly vm: number | undefined;
+    readonly v: string | undefined;
+}
+
+/** @public */
+export interface ExternalRow {
+    readonly r: number;
+    readonly cells: readonly ExternalCell[];
+}
+
+/** @public */
+export interface ExternalSheetData {
+    readonly sheetId: number;
+    readonly refreshError: boolean | undefined;
+    readonly rows: readonly ExternalRow[];
+}
+
+/** @public */
+export interface ExternalBook {
+    readonly rId: string;
+    readonly sheetNames: readonly ExternalSheetName[];
+    readonly definedNames: readonly ExternalDefinedName[];
+    readonly sheetDataSet: readonly ExternalSheetData[];
+}
+
+/** @public */
+export type DdeValueType = 'nil' | 'b' | 'n' | 'e' | 'str';
+
+/** @public */
+export interface DdeValue {
+    readonly t: DdeValueType | undefined;
+    readonly val: string;
+}
+
+/** @public */
+export interface DdeValues {
+    readonly rows: number | undefined;
+    readonly cols: number | undefined;
+    readonly values: readonly DdeValue[];
+}
+
+/** @public */
+export interface DdeItem {
+    readonly name: string | undefined;
+    readonly ole: boolean | undefined;
+    readonly advise: boolean | undefined;
+    readonly preferPic: boolean | undefined;
+    readonly values: DdeValues | undefined;
+}
+
+/** @public */
+export interface DdeLink {
+    readonly ddeService: string;
+    readonly ddeTopic: string;
+    readonly ddeItems: readonly DdeItem[];
+}
+
+/** @public */
+export interface OleItem {
+    readonly name: string;
+    readonly icon: boolean | undefined;
+    readonly advise: boolean | undefined;
+    readonly preferPic: boolean | undefined;
+}
+
+/** @public */
+export interface OleLink {
+    readonly rId: string;
+    readonly progId: string;
+    readonly oleItems: readonly OleItem[];
+}
+
+/** @public */
+export interface ExternalLinkPart extends XmlPartModel {
+    readonly externalBook: ExternalBook | undefined;
+    readonly ddeLink: DdeLink | undefined;
+    readonly oleLink: OleLink | undefined;
+}
+
+/** @public */
+export interface ChartsheetPr {
+    readonly published: boolean | undefined;
+    readonly codeName: string | undefined;
+    readonly tabColor: StyleColor | undefined;
+}
+
+/** @public */
+export interface ChartsheetView {
+    readonly tabSelected: boolean | undefined;
+    readonly zoomScale: number | undefined;
+    readonly workbookViewId: number;
+    readonly zoomToFit: boolean | undefined;
+}
+
+/** @public */
+export interface ChartsheetProtection {
+    readonly password: string | undefined;
+    readonly algorithmName: string | undefined;
+    readonly hashValue: string | undefined;
+    readonly saltValue: string | undefined;
+    readonly spinCount: number | undefined;
+    readonly content: boolean | undefined;
+    readonly objects: boolean | undefined;
+}
+
+/** @public */
+export interface ChartsheetPageSetup {
+    readonly paperSize: number | undefined;
+    readonly paperHeight: string | undefined;
+    readonly paperWidth: string | undefined;
+    readonly firstPageNumber: number | undefined;
+    readonly orientation: PageOrientation | undefined;
+    readonly usePrinterDefaults: boolean | undefined;
+    readonly blackAndWhite: boolean | undefined;
+    readonly draft: boolean | undefined;
+    readonly useFirstPageNumber: boolean | undefined;
+    readonly horizontalDpi: number | undefined;
+    readonly verticalDpi: number | undefined;
+    readonly copies: number | undefined;
+    readonly rId: string | undefined;
+}
+
+/** @public */
+export interface ChartsheetPart extends XmlPartModel {
+    readonly sheetPr: ChartsheetPr | undefined;
+    readonly sheetViews: readonly ChartsheetView[];
+    readonly sheetProtection: ChartsheetProtection | undefined;
+    readonly pageMargins: PageMargins | undefined;
+    readonly pageSetup: ChartsheetPageSetup | undefined;
+    readonly headerFooter: HeaderFooter | undefined;
+    readonly drawing: WorksheetRelRef;
+    readonly legacyDrawing: WorksheetRelRef | undefined;
+    readonly legacyDrawingHF: WorksheetRelRef | undefined;
+    readonly picture: WorksheetRelRef | undefined;
+}
+
+/** @public */
+export interface Person {
+    readonly displayName: string;
+    readonly id: string;
+    readonly userId: string | undefined;
+    readonly providerId: string | undefined;
+}
+
+/** @public */
+export interface PersonsPart extends XmlPartModel {
+    readonly persons: readonly Person[];
+}
+
+/** @public */
+export interface ThreadedCommentMention {
+    readonly mentionpersonId: string;
+    readonly mentionId: string;
+    readonly startIndex: number;
+    readonly length: number;
+}
+
+/** @public */
+export interface ThreadedComment {
+    readonly ref: string | undefined;
+    readonly dT: string | undefined;
+    readonly personId: string | undefined;
+    readonly id: string | undefined;
+    readonly parentId: string | undefined;
+    readonly done: boolean | undefined;
+    readonly text: string | undefined;
+    readonly mentions: readonly ThreadedCommentMention[];
+}
+
+/** @public */
+export interface ThreadedCommentsPart extends XmlPartModel {
+    readonly threadedComments: readonly ThreadedComment[];
 }
 ```
 
@@ -1031,6 +1557,7 @@ export class Sheet {
     xmlDocument(): XmlDocument;
     tableParts(): readonly TablePart[];
     commentsPart(): CommentsPart | undefined;
+    threadedCommentsPart(): ThreadedCommentsPart | undefined;
     col(colIndex: number): Col | undefined;
     row(rowNumber: number): Row | undefined;
     cell(ref: string): Cell | undefined;
@@ -1061,6 +1588,22 @@ export class Workbook {
     sharedStrings(): readonly string[];
     /** 按需流式解析并缓存 `styles.xml`（不含 `styles` 关系时为 `undefined`）。 */
     stylesPart(): StylesPart | undefined;
+    /** 按需流式解析并缓存 `metadata.xml`（不含 `sheetMetadata` 关系时为 `undefined`）。 */
+    metadataPart(): MetadataPart | undefined;
+    /** 按需流式解析并缓存包级核心属性（`docProps/core.xml`，委托 `rawPackage.coreProperties()`）。 */
+    coreProperties(): CoreProperties | undefined;
+    /** 按需流式解析并缓存包级扩展属性（`docProps/app.xml`；不含 `extended-properties` 关系时为 `undefined`）。 */
+    extendedPropertiesPart(): ExtendedPropertiesPart | undefined;
+    /** 按需流式解析并缓存包级自定义属性（`docProps/custom.xml`；不含 `custom-properties` 关系时为 `undefined`）。 */
+    customPropertiesPart(): CustomPropertiesPart | undefined;
+    /** 按 `<sheets>` 顺序按需流式解析并缓存全部图表工作表 Part（`xl/chartsheets/sheet*.xml`）。 */
+    chartsheetParts(): readonly ChartsheetPart[];
+    /** 按 `<externalReferences>` 顺序按需流式解析并缓存外部链接 Part（`xl/externalLinks/externalLink*.xml`）。 */
+    externalLinkParts(): readonly ExternalLinkPart[];
+    /** 按需流式解析并缓存人员目录（`xl/persons/person.xml`；不含 `person` 关系时为 `undefined`）。 */
+    personsPart(): PersonsPart | undefined;
+    /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时为 `undefined`）。 */
+    calcChainPart(): CalcChainPart | undefined;
 }
 ```
 
@@ -1074,6 +1617,15 @@ export class Workbook {
 | `worksheets/sheet*.xml` | 首次通过 `wb.sheet()` / `wb.sheetAt()` / `wb.sheets()` 访问该表时一次性流式解析 | `Workbook` 内按表缓存 `Sheet`；`sheet.xmlDocument()` 按需懒解析缓存 |
 | `tables/table*.xml` | 首次调用 `sheet.tableParts()` 时按 `<tableParts>` 顺序流式解析 | `Sheet` 内缓存 |
 | `comments*.xml` | 首次调用 `sheet.commentsPart()` 时流式解析 | `Sheet` 内缓存；无 `comments` 关系时返回 `undefined` |
+| `metadata.xml` | 首次调用 `wb.metadataPart()` 时流式解析 | `Workbook` 内缓存；无 `sheetMetadata` 关系时返回 `undefined` |
+| `calcChain.xml` | 首次调用 `wb.calcChainPart()` 时流式解析 | `Workbook` 内缓存；无 `calcChain` 关系时返回 `undefined` |
+| `docProps/core.xml` | 首次调用 `wb.coreProperties()` 或 `rawPackage.coreProperties()` 时流式解析 | `Package` 内缓存；无 `core-properties` 关系时返回 `undefined` |
+| `docProps/app.xml` | 首次调用 `wb.extendedPropertiesPart()` 时流式解析 | `Workbook` 内缓存；无 `extended-properties` 关系时返回 `undefined` |
+| `docProps/custom.xml` | 首次调用 `wb.customPropertiesPart()` 时流式解析 | `Workbook` 内缓存；无 `custom-properties` 关系时返回 `undefined` |
+| `externalLinks/externalLink*.xml` | 首次调用 `wb.externalLinkParts()` 时按 `<externalReferences>` 顺序流式解析 | `Workbook` 内缓存；无外部引用时返回 `[]` |
+| `chartsheets/sheet*.xml` | 首次调用 `wb.chartsheetParts()` 时按 `<sheets>` 顺序流式解析 | `Workbook` 内缓存；无图表工作表时返回 `[]` |
+| `persons/person.xml` | 首次调用 `wb.personsPart()` 时流式解析 | `Workbook` 内缓存；无 `person` 关系时返回 `undefined` |
+| `threadedComments/threadedComment*.xml` | 首次调用 `sheet.threadedCommentsPart()` 时流式解析 | `Sheet` 内缓存；无 `threadedComment` 关系时返回 `undefined` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 
@@ -1092,6 +1644,14 @@ export class Workbook {
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，或样式记录节点缺失必填属性/单个必填子元素或格式非法 |
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序或属性非法 |
 | `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，或缺少 `<authors>`/`<commentList>`/`<text>` 或属性非法 |
+| `INVALID_METADATA` | `sheetMetadata` 关系多于一个、目标 Part 缺失、`metadata.xml` 根节点不是 `<metadata>`，或子区块乱序、缺失必填项或属性非法 |
+| `INVALID_CALC_CHAIN` | `calcChain` 关系多于一个、目标 Part 缺失、`calcChain.xml` 根节点不是 `<calcChain>`，或为空、子元素乱序或属性非法 |
+| `INVALID_EXTENDED_PROPERTIES` | `extended-properties` 关系多于一个、目标 Part 缺失、`docProps/app.xml` 根节点不是 `<Properties>`，或重复/未知子元素、变体向量或标量值非法 |
+| `INVALID_CUSTOM_PROPERTIES` | `custom-properties` 关系多于一个、目标 Part 缺失、`docProps/custom.xml` 根节点不是 `<Properties>`，或 `<property>` 缺失 `fmtid`/`pid`/子变体、`pid < 2`、重复 `(fmtid, pid)` 或变体值非法 |
+| `INVALID_EXTERNAL_LINK` | `<externalReference r:id>` 关系/目标 Part 缺失或类型不是 `externalLink`、`externalLink*.xml` 根节点不是 `<externalLink>`，或子区块冲突/乱序、必填属性缺失或属性非法 |
+| `INVALID_CHARTSHEET` | `<sheet r:id>` 对应的 `chartsheet` 目标 Part 缺失、`chartsheets/sheet*.xml` 根节点不是 `<chartsheet>`，或缺少 `<sheetViews>`/`<drawing>`、子元素乱序、Strict 含旧式元素/属性或属性非法 |
+| `INVALID_THREADED_COMMENTS` | `threadedComment` 关系多于一个、目标 Part 缺失、`threadedComment*.xml` 根节点不是 `<ThreadedComments>`，或子元素乱序、GUID/时间/布尔非法或 mention 范围越界 |
+| `INVALID_PERSONS` | `person` 关系多于一个、目标 Part 缺失、`person.xml` 根节点不是 `<personList>`，或缺失 `displayName`/`id`、重复 `id` 或 GUID 非法 |
 
 ## 5. 解析规则实测依据索引
 
@@ -1113,7 +1673,14 @@ export class Workbook {
 14. [worksheet/auto-filter-cf.md](../../research/xlsx/worksheet/auto-filter-cf.md)：`<autoFilter>`（列筛选与 `<sortState>`）与 `<conditionalFormatting>`（`<cfRule>`、色阶、数据条与图标集）；
 15. [table.md](../../research/xlsx/table.md)：`xl/tables/table*.xml`（`<table>`、`<tableColumns>` 与 `<tableStyleInfo>`）；
 16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；
-17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`。
+17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`；
+18. [worksheet/extra-blocks.md](../../research/xlsx/worksheet/extra-blocks.md)：`<protectedRanges>`、顶层 `<sortState>`、`<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>`、`<ignoredErrors>` 及 `<drawing>`/`<legacyDrawing>`/`<legacyDrawingHF>`/`<picture>`；
+19. [metadata.md](../../research/xlsx/metadata.md)：`xl/metadata.xml`（`XLDAPR` 动态数组元数据、`metadataTypes`、`metadataStrings`、`futureMetadata`、`cellMetadata` 与 `valueMetadata`）；
+20. [calc-chain.md](../../research/xlsx/calc-chain.md)：`xl/calcChain.xml`（`<calcChain>` 与 `<c>` 标志位）；
+21. [doc-props.md](../../research/xlsx/doc-props.md)：`docProps/app.xml`（`ExtendedPropertiesPart`）与 `docProps/custom.xml`（`CustomPropertiesPart` / `vt:*`）；
+22. [external-links.md](../../research/xlsx/external-links.md)：`xl/externalLinks/externalLink*.xml`（`<externalBook>`、`<ddeLink>`、`<oleLink>` 及 Excel 365 `xxl21:alternateUrls`）；
+23. [chartsheet.md](../../research/xlsx/chartsheet.md)：`xl/chartsheets/sheet*.xml`（`ChartsheetPart`、`<sheetViews>`、`<sheetProtection>`、`<pageSetup>` 与 `<drawing>`）；
+24. [threaded-comments.md](../../research/xlsx/threaded-comments.md)：`[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 与 `xl/persons/person.xml`（含真 Excel `tc={GUID}` 配对与 `PeoplePicker` 提及人员机制）。
 
 ## 6. 增量扩展约定
 

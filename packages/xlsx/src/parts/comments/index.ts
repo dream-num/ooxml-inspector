@@ -6,9 +6,11 @@ import { parseCellRef } from '../../common/cell-ref.js';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
-import { decodeXstring, readRichText } from '../../common/text.js';
+import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readRichText } from '../shared/rich-text.js';
+import type { RichText } from '../shared/rich-text.js';
 
 /**
  * 单条工作表单元格批注（对应 `<comment>`，ECMA-376 Part 1 §18.7.3）。
@@ -21,8 +23,8 @@ export interface SheetComment {
     readonly authorId: number;
     readonly guid: string | undefined;
     readonly shapeId: number | undefined;
-    /** 从 `<text>`（`CT_Rst`）提取并经 `ST_Xstring` 解码后的批注正文。 */
-    readonly text: string;
+    /** `<text>`（`CT_Rst`）忠实富文本批注正文。 */
+    readonly text: RichText;
 }
 
 /**
@@ -207,7 +209,7 @@ function readComment(
         }
     }
 
-    let text: string | undefined;
+    let text: RichText | undefined;
     let sawCommentPr = false;
 
     r.readChildren((child) => {
@@ -229,7 +231,7 @@ function readComment(
                     { path: partPath },
                 );
             }
-            text = readRichText(r);
+            text = readRichText(r, partPath, 'INVALID_COMMENTS', cellRef.ref);
         } else if (child.name === 'commentPr') {
             if (sawCommentPr) {
                 throw new XlsxError(

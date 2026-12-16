@@ -1,0 +1,536 @@
+import type { Part } from '@ooxml-inspector/opc';
+import { readXmlBytes } from '@ooxml-inspector/xml';
+import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+
+import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import { createLazyXmlDocument } from '../../common/part-base.js';
+import type { XmlPartModel } from '../../common/part-base.js';
+import { decodeXstring } from '../../common/text.js';
+import {
+    parsePositiveUnsignedInt,
+    parseUnsignedInt,
+    parseXmlBoolean,
+} from '../../common/xml-attr.js';
+import { XlsxError } from '../../errors.js';
+
+/**
+ * 元数据类型声明（对应 `<metadataType>`，ECMA-376 Part 1 §18.9.10）。
+ * @public
+ */
+export interface MetadataType {
+    readonly name: string;
+    readonly minSupportedVersion: number;
+    readonly ghostRow: boolean | undefined;
+    readonly ghostCol: boolean | undefined;
+    readonly edit: boolean | undefined;
+    readonly delete: boolean | undefined;
+    readonly copy: boolean | undefined;
+    readonly pasteAll: boolean | undefined;
+    readonly pasteFormulas: boolean | undefined;
+    readonly pasteValues: boolean | undefined;
+    readonly pasteFormats: boolean | undefined;
+    readonly pasteComments: boolean | undefined;
+    readonly pasteDataValidation: boolean | undefined;
+    readonly pasteBorders: boolean | undefined;
+    readonly pasteColWidths: boolean | undefined;
+    readonly pasteNumberFormats: boolean | undefined;
+    readonly merge: boolean | undefined;
+    readonly splitFirst: boolean | undefined;
+    readonly splitAll: boolean | undefined;
+    readonly rowColShift: boolean | undefined;
+    readonly clearAll: boolean | undefined;
+    readonly clearFormats: boolean | undefined;
+    readonly clearContents: boolean | undefined;
+    readonly clearComments: boolean | undefined;
+    readonly assign: boolean | undefined;
+    readonly coerce: boolean | undefined;
+    readonly adjust: boolean | undefined;
+    readonly cellMeta: boolean | undefined;
+}
+
+/**
+ * 单个元数据记录（对应 `<rc>` / `CT_MetadataRecord`，ECMA-376 Part 1 §18.9.14）。
+ * @public
+ */
+export interface MetadataRecord {
+    /** 指向 `<metadataTypes>` 的 1-based 类型索引。 */
+    readonly t: number;
+    /** 指向对应元数据存储区的 0-based 值索引。 */
+    readonly v: number;
+}
+
+/**
+ * 单个单元格/值元数据块（对应 `<bk>` / `CT_MetadataBlock`，ECMA-376 Part 1 §18.9.1）。
+ * @public
+ */
+export interface MetadataBlock {
+    readonly rc: readonly MetadataRecord[];
+}
+
+/**
+ * 单个扩展未来元数据块（对应 `<futureMetadata>/<bk>`，ECMA-376 Part 1 §18.9.2）。
+ * @public
+ */
+export interface FutureMetadataBlock {
+    /** `<extLst>/<ext uri="...">` 中声明的扩展 URI 列表（按文档顺序；详细扩展内容经 `xmlDocument()` 检查）。 */
+    readonly extUris: readonly string[];
+}
+
+/**
+ * 扩展未来元数据容器（对应 `<futureMetadata>`，ECMA-376 Part 1 §18.9.4）。
+ * @public
+ */
+export interface FutureMetadata {
+    readonly name: string;
+    readonly count: number | undefined;
+    readonly bk: readonly FutureMetadataBlock[];
+}
+
+/**
+ * `xl/metadata.xml` 的 1:1 忠实只读模型（ECMA-376 Part 1 §18.9.8 `<metadata>`）。
+ * @public
+ */
+export interface MetadataPart extends XmlPartModel {
+    readonly metadataTypes: readonly MetadataType[];
+    readonly metadataStrings: readonly string[];
+    readonly futureMetadata: readonly FutureMetadata[];
+    readonly cellMetadata: readonly MetadataBlock[];
+    readonly valueMetadata: readonly MetadataBlock[];
+}
+
+const METADATA_CHILD_ORDER = new Map<string, number>([
+    ['metadataTypes', 0],
+    ['metadataStrings', 1],
+    ['mdxMetadata', 2],
+    ['futureMetadata', 3],
+    ['cellMetadata', 4],
+    ['valueMetadata', 5],
+    ['extLst', 6],
+]);
+
+/**
+ * 通过 `XmlReader` 单遍流式解析 `xl/metadata.xml` 为忠实的 `MetadataPart`。
+ */
+export function parseMetadataPart(part: Part): MetadataPart {
+    const bytes = part.bytes();
+    const partPath = part.path;
+
+    let metadataTypes: readonly MetadataType[] | undefined;
+    let metadataStrings: readonly string[] | undefined;
+    const futureMetadata: FutureMetadata[] = [];
+    let cellMetadata: readonly MetadataBlock[] | undefined;
+    let valueMetadata: readonly MetadataBlock[] | undefined;
+    let sawMdxMetadata = false;
+    let sawExtLst = false;
+    let lastOrder = -1;
+
+    readXmlBytes(bytes, (r) => {
+        const root = r.readRoot();
+        if (!isSpreadsheetTag(root, 'metadata')) {
+            throw new XlsxError(
+                'INVALID_METADATA',
+                `Expected root element <metadata> in ${partPath}, got <${root.name}>`,
+                { path: partPath },
+            );
+        }
+
+        r.readChildren((child) => {
+            if (!isSpreadsheetNs(child.namespace)) {
+                return;
+            }
+            const order = METADATA_CHILD_ORDER.get(child.name);
+            if (order !== undefined) {
+                if (order < lastOrder) {
+                    throw new XlsxError(
+                        'INVALID_METADATA',
+                        `Invalid element order: <${child.name}> appears out of sequence in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                lastOrder = order;
+            }
+
+            switch (child.name) {
+                case 'metadataTypes':
+                    if (metadataTypes !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_METADATA',
+                            `Duplicate <metadataTypes> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    metadataTypes = readMetadataTypes(r, child, partPath);
+                    break;
+                case 'metadataStrings':
+                    if (metadataStrings !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_METADATA',
+                            `Duplicate <metadataStrings> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    metadataStrings = readMetadataStrings(r, child, partPath);
+                    break;
+                case 'mdxMetadata':
+                    if (sawMdxMetadata) {
+                        throw new XlsxError(
+                            'INVALID_METADATA',
+                            `Duplicate <mdxMetadata> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    validateMdxMetadata(r, child, partPath);
+                    sawMdxMetadata = true;
+                    break;
+                case 'futureMetadata':
+                    futureMetadata.push(readFutureMetadata(r, child, partPath));
+                    break;
+                case 'cellMetadata':
+                    if (cellMetadata !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_METADATA',
+                            `Duplicate <cellMetadata> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    cellMetadata = readMetadataBlocks(r, child, 'cellMetadata', partPath);
+                    break;
+                case 'valueMetadata':
+                    if (valueMetadata !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_METADATA',
+                            `Duplicate <valueMetadata> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    valueMetadata = readMetadataBlocks(r, child, 'valueMetadata', partPath);
+                    break;
+                case 'extLst':
+                    if (sawExtLst) {
+                        throw new XlsxError(
+                            'INVALID_METADATA',
+                            `Duplicate <extLst> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    sawExtLst = true;
+                    break;
+            }
+        });
+    });
+
+    return {
+        path: partPath,
+        rawPart: part,
+        xmlDocument: createLazyXmlDocument(bytes),
+        metadataTypes: metadataTypes ?? [],
+        metadataStrings: metadataStrings ?? [],
+        futureMetadata,
+        cellMetadata: cellMetadata ?? [],
+        valueMetadata: valueMetadata ?? [],
+    };
+}
+
+function readMetadataTypes(
+    r: XmlReader,
+    tag: XmlStartTag,
+    partPath: string,
+): readonly MetadataType[] {
+    validateOptionalCount(tag.attr('count'), 'metadataTypes', partPath);
+    const out: MetadataType[] = [];
+    r.readChildren((child) => {
+        if (!isSpreadsheetTag(child, 'metadataType')) {
+            return;
+        }
+        out.push(readMetadataType(child, partPath));
+    });
+    if (out.length === 0) {
+        throw new XlsxError(
+            'INVALID_METADATA',
+            `<metadataTypes> requires at least one <metadataType> child in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return out;
+}
+
+function readMetadataType(tag: XmlStartTag, partPath: string): MetadataType {
+    const rawName = tag.attr('name');
+    if (rawName === undefined) {
+        throw new XlsxError(
+            'INVALID_METADATA',
+            `Missing required name on <metadataType> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    const rawMinVer = tag.attr('minSupportedVersion');
+    const minSupportedVersion = rawMinVer !== undefined ? parseUnsignedInt(rawMinVer) : undefined;
+    if (minSupportedVersion === undefined) {
+        throw new XlsxError(
+            'INVALID_METADATA',
+            `Invalid or missing minSupportedVersion ${JSON.stringify(rawMinVer)} on <metadataType> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+
+    return {
+        name: decodeXstring(rawName),
+        minSupportedVersion,
+        ghostRow: parseOptionalBool(tag.attr('ghostRow'), 'ghostRow', partPath),
+        ghostCol: parseOptionalBool(tag.attr('ghostCol'), 'ghostCol', partPath),
+        edit: parseOptionalBool(tag.attr('edit'), 'edit', partPath),
+        delete: parseOptionalBool(tag.attr('delete'), 'delete', partPath),
+        copy: parseOptionalBool(tag.attr('copy'), 'copy', partPath),
+        pasteAll: parseOptionalBool(tag.attr('pasteAll'), 'pasteAll', partPath),
+        pasteFormulas: parseOptionalBool(tag.attr('pasteFormulas'), 'pasteFormulas', partPath),
+        pasteValues: parseOptionalBool(tag.attr('pasteValues'), 'pasteValues', partPath),
+        pasteFormats: parseOptionalBool(tag.attr('pasteFormats'), 'pasteFormats', partPath),
+        pasteComments: parseOptionalBool(tag.attr('pasteComments'), 'pasteComments', partPath),
+        pasteDataValidation: parseOptionalBool(
+            tag.attr('pasteDataValidation'),
+            'pasteDataValidation',
+            partPath,
+        ),
+        pasteBorders: parseOptionalBool(tag.attr('pasteBorders'), 'pasteBorders', partPath),
+        pasteColWidths: parseOptionalBool(tag.attr('pasteColWidths'), 'pasteColWidths', partPath),
+        pasteNumberFormats: parseOptionalBool(
+            tag.attr('pasteNumberFormats'),
+            'pasteNumberFormats',
+            partPath,
+        ),
+        merge: parseOptionalBool(tag.attr('merge'), 'merge', partPath),
+        splitFirst: parseOptionalBool(tag.attr('splitFirst'), 'splitFirst', partPath),
+        splitAll: parseOptionalBool(tag.attr('splitAll'), 'splitAll', partPath),
+        rowColShift: parseOptionalBool(tag.attr('rowColShift'), 'rowColShift', partPath),
+        clearAll: parseOptionalBool(tag.attr('clearAll'), 'clearAll', partPath),
+        clearFormats: parseOptionalBool(tag.attr('clearFormats'), 'clearFormats', partPath),
+        clearContents: parseOptionalBool(tag.attr('clearContents'), 'clearContents', partPath),
+        clearComments: parseOptionalBool(tag.attr('clearComments'), 'clearComments', partPath),
+        assign: parseOptionalBool(tag.attr('assign'), 'assign', partPath),
+        coerce: parseOptionalBool(tag.attr('coerce'), 'coerce', partPath),
+        adjust: parseOptionalBool(tag.attr('adjust'), 'adjust', partPath),
+        cellMeta: parseOptionalBool(tag.attr('cellMeta'), 'cellMeta', partPath),
+    };
+}
+
+function readMetadataStrings(r: XmlReader, tag: XmlStartTag, partPath: string): readonly string[] {
+    validateOptionalCount(tag.attr('count'), 'metadataStrings', partPath);
+    const out: string[] = [];
+    r.readChildren((child) => {
+        if (!isSpreadsheetTag(child, 's')) {
+            return;
+        }
+        const rawV = child.attr('v');
+        if (rawV === undefined) {
+            throw new XlsxError(
+                'INVALID_METADATA',
+                `Missing required v attribute on <metadataStrings>/<s> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        out.push(decodeXstring(rawV));
+    });
+    if (out.length === 0) {
+        throw new XlsxError(
+            'INVALID_METADATA',
+            `<metadataStrings> requires at least one <s> child in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return out;
+}
+
+function readFutureMetadata(r: XmlReader, tag: XmlStartTag, partPath: string): FutureMetadata {
+    const rawName = tag.attr('name');
+    if (rawName === undefined) {
+        throw new XlsxError(
+            'INVALID_METADATA',
+            `Missing required name on <futureMetadata> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    const count = validateOptionalCount(tag.attr('count'), 'futureMetadata', partPath);
+
+    const bk: FutureMetadataBlock[] = [];
+    let sawExtLst = false;
+
+    r.readChildren((child) => {
+        if (!isSpreadsheetNs(child.namespace)) {
+            return;
+        }
+        if (child.name === 'bk') {
+            if (sawExtLst) {
+                throw new XlsxError(
+                    'INVALID_METADATA',
+                    `Invalid element order: <bk> must precede <extLst> in <futureMetadata> of ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            bk.push(readFutureMetadataBlock(r, partPath));
+        } else if (child.name === 'extLst') {
+            if (sawExtLst) {
+                throw new XlsxError(
+                    'INVALID_METADATA',
+                    `Duplicate <extLst> inside <futureMetadata> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            sawExtLst = true;
+        }
+    });
+
+    return {
+        name: decodeXstring(rawName),
+        count,
+        bk,
+    };
+}
+
+function readFutureMetadataBlock(r: XmlReader, partPath: string): FutureMetadataBlock {
+    const extUris: string[] = [];
+    let sawExtLst = false;
+
+    r.readChildren((child) => {
+        if (!isSpreadsheetTag(child, 'extLst')) {
+            return;
+        }
+        if (sawExtLst) {
+            throw new XlsxError(
+                'INVALID_METADATA',
+                `Duplicate <extLst> inside <futureMetadata>/<bk> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        sawExtLst = true;
+        r.readChildren((extChild) => {
+            if (!isSpreadsheetTag(extChild, 'ext')) {
+                return;
+            }
+            const uri = extChild.attr('uri');
+            if (uri !== undefined) {
+                extUris.push(uri);
+            }
+        });
+    });
+
+    return { extUris };
+}
+
+function readMetadataBlocks(
+    r: XmlReader,
+    tag: XmlStartTag,
+    containerName: 'cellMetadata' | 'valueMetadata',
+    partPath: string,
+): readonly MetadataBlock[] {
+    validateOptionalCount(tag.attr('count'), containerName, partPath);
+    const out: MetadataBlock[] = [];
+    r.readChildren((child) => {
+        if (!isSpreadsheetTag(child, 'bk')) {
+            return;
+        }
+        out.push(readMetadataBlock(r, containerName, partPath));
+    });
+    if (out.length === 0) {
+        throw new XlsxError(
+            'INVALID_METADATA',
+            `<${containerName}> requires at least one <bk> child in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return out;
+}
+
+function readMetadataBlock(
+    r: XmlReader,
+    containerName: 'cellMetadata' | 'valueMetadata',
+    partPath: string,
+): MetadataBlock {
+    const rc: MetadataRecord[] = [];
+    r.readChildren((child) => {
+        if (!isSpreadsheetTag(child, 'rc')) {
+            return;
+        }
+        const rawT = child.attr('t');
+        const t = rawT !== undefined ? parsePositiveUnsignedInt(rawT) : undefined;
+        if (t === undefined) {
+            throw new XlsxError(
+                'INVALID_METADATA',
+                `Invalid or missing 1-based t ${JSON.stringify(rawT)} on <${containerName}>/<bk>/<rc> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        const rawV = child.attr('v');
+        const v = rawV !== undefined ? parseUnsignedInt(rawV) : undefined;
+        if (v === undefined) {
+            throw new XlsxError(
+                'INVALID_METADATA',
+                `Invalid or missing v ${JSON.stringify(rawV)} on <${containerName}>/<bk>/<rc> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        rc.push({ t, v });
+    });
+    if (rc.length === 0) {
+        throw new XlsxError(
+            'INVALID_METADATA',
+            `<${containerName}>/<bk> requires at least one <rc> child in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return { rc };
+}
+
+function validateMdxMetadata(r: XmlReader, tag: XmlStartTag, partPath: string): void {
+    validateOptionalCount(tag.attr('count'), 'mdxMetadata', partPath);
+    let hasMdx = false;
+    r.readChildren((child) => {
+        if (isSpreadsheetTag(child, 'mdx')) {
+            hasMdx = true;
+        }
+    });
+    if (!hasMdx) {
+        throw new XlsxError(
+            'INVALID_METADATA',
+            `<mdxMetadata> requires at least one <mdx> child in ${partPath}`,
+            { path: partPath },
+        );
+    }
+}
+
+function validateOptionalCount(
+    raw: string | undefined,
+    elemName: string,
+    partPath: string,
+): number | undefined {
+    if (raw === undefined) {
+        return undefined;
+    }
+    const parsed = parseUnsignedInt(raw);
+    if (parsed === undefined) {
+        throw new XlsxError(
+            'INVALID_METADATA',
+            `Invalid count ${JSON.stringify(raw)} on <${elemName}> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return parsed;
+}
+
+function parseOptionalBool(
+    raw: string | undefined,
+    attrName: string,
+    partPath: string,
+): boolean | undefined {
+    if (raw === undefined) {
+        return undefined;
+    }
+    const parsed = parseXmlBoolean(raw);
+    if (parsed === undefined) {
+        throw new XlsxError(
+            'INVALID_METADATA',
+            `Invalid ${attrName} ${JSON.stringify(raw)} on <metadataType> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return parsed;
+}

@@ -34,6 +34,12 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         const sheet = wb.sheetAt(0);
 
         expect(wb.sharedStrings()).toEqual(['Hello', '  padded  ', 'line1\nline2', 'BoldNormal']);
+        expect(wb.sharedStringsPart()?.si[3]?.r).toHaveLength(2);
+        expect(wb.sharedStringsPart()?.si[3]?.r[0]).toEqual({ rPr: undefined, t: 'Bold' });
+        expect(wb.sharedStringsPart()?.si[3]?.r[1]).toMatchObject({
+            t: 'Normal',
+            rPr: { sz: 12, color: { theme: 1 }, family: 2, charset: 134, scheme: 'minor' },
+        });
         expect(sheet?.cellValue('A1')?.value).toBe('Hello');
         expect(sheet?.cellValue('A2')?.value).toBe('Hello');
         expect(sheet?.cellValue('A3')?.value).toBe('  padded  ');
@@ -659,23 +665,100 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(sheet?.commentsPart()).toBe(comments);
         expect(comments?.path).toBe('/xl/comments1.xml');
         expect(comments?.authors).toEqual(['fixture']);
-        expect(comments?.commentList).toEqual([
+        expect(comments?.commentList).toMatchObject([
             {
                 ref: 'A1',
                 authorId: 0,
                 guid: undefined,
                 shapeId: 0,
-                text: 'Header note',
+                text: {
+                    t: undefined,
+                    r: [
+                        {
+                            t: 'Header note',
+                            rPr: {
+                                b: true,
+                                sz: 10,
+                                color: { rgb: 'FF000000' },
+                                rFont: 'Microsoft YaHei UI',
+                                charset: 134,
+                            },
+                        },
+                    ],
+                },
             },
             {
                 ref: 'B2',
                 authorId: 0,
                 guid: undefined,
                 shapeId: 0,
-                text: 'Line 1\rLine 2',
+                text: {
+                    t: undefined,
+                    r: [
+                        {
+                            t: 'Line 1\rLine 2',
+                            rPr: { b: true, sz: 10 },
+                        },
+                    ],
+                },
             },
         ]);
         expect(comments?.xmlDocument().root.name).toBe('comments');
+    });
+
+    it('reads rich-text-excel.xlsx (multi-run <rPr> styles, superscript/subscript, and <rPh>/<phoneticPr>)', () => {
+        const wb = openWorkbook(loadFixture('rich-text-excel.xlsx'));
+        const sheet = wb.sheetAt(0);
+        const sst = wb.sharedStringsPart();
+
+        expect(wb.sharedStrings()).toEqual(['Styled 2sub', '東京', 'InlineRun']);
+        expect(sheet?.cellValue('A1')?.value).toBe('Styled 2sub');
+        expect(sheet?.cellValue('A2')?.value).toBe('東京');
+        expect(sheet?.cellValue('A3')?.value).toBe('InlineRun');
+
+        expect(sst?.si[0]?.r).toHaveLength(3);
+        expect(sst?.si[0]?.r[0]).toMatchObject({
+            t: 'Styled ',
+            rPr: {
+                b: true,
+                i: true,
+                strike: true,
+                u: 'double',
+                sz: 14,
+                color: { rgb: 'FFFF0000' },
+                rFont: 'Arial',
+                family: 2,
+            },
+        });
+        expect(sst?.si[0]?.r[1]).toMatchObject({
+            t: '2',
+            rPr: {
+                vertAlign: 'superscript',
+                sz: 9,
+                color: { theme: 4 },
+                scheme: 'minor',
+            },
+        });
+        expect(sst?.si[0]?.r[2]).toMatchObject({
+            t: 'sub',
+            rPr: {
+                u: 'single',
+                vertAlign: 'subscript',
+                outline: true,
+                shadow: true,
+                extend: true,
+            },
+        });
+        expect(sst?.si[1]).toEqual({
+            t: '東京',
+            r: [],
+            rPh: [{ sb: 0, eb: 2, t: 'トウキョウ' }],
+            phoneticPr: { fontId: 0, type: undefined, alignment: 'center' },
+        });
+        expect(sst?.si[2]?.r[0]).toMatchObject({
+            t: 'Inline',
+            rPr: { b: true, color: { rgb: 'FF0000FF' } },
+        });
     });
 
     it('reads sheet-protection-hf-excel.xlsx (<bookViews>, <calcPr>, <sheetProtection>, <headerFooter>)', () => {
@@ -709,5 +792,362 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             firstHeader: undefined,
             firstFooter: undefined,
         });
+    });
+
+    it('reads sheet-extra-excel.xlsx and legacyDrawing on comments-table-excel.xlsx', () => {
+        const wb = openWorkbook(loadFixture('sheet-extra-excel.xlsx'));
+        const ws = wb.sheetAt(0)?.part;
+
+        expect(ws?.protectedRanges).toMatchObject([
+            { sqref: 'A1:B4', name: 'EditableArea', securityDescriptors: [] },
+        ]);
+        expect(ws?.sortState).toMatchObject({
+            ref: 'A2:A4',
+            sortConditions: [{ ref: 'A2:A4', descending: true }],
+        });
+        expect(ws?.phoneticPr).toEqual({
+            fontId: 18,
+            type: 'noConversion',
+            alignment: undefined,
+        });
+        expect(ws?.printOptions).toEqual({
+            horizontalCentered: true,
+            verticalCentered: true,
+            headings: true,
+            gridLines: true,
+            gridLinesSet: undefined,
+        });
+        expect(ws?.rowBreaks).toEqual({
+            count: 1,
+            manualBreakCount: 1,
+            brk: [{ id: 2, min: undefined, max: 16383, man: true, pt: undefined }],
+        });
+        expect(ws?.colBreaks).toEqual({
+            count: 1,
+            manualBreakCount: 1,
+            brk: [{ id: 1, min: undefined, max: 1048575, man: true, pt: undefined }],
+        });
+        expect(ws?.ignoredErrors).toMatchObject([
+            { sqref: 'A2', numberStoredAsText: true, evalError: undefined },
+        ]);
+
+        const commentsWb = openWorkbook(loadFixture('comments-table-excel.xlsx'));
+        expect(commentsWb.sheetAt(0)?.part.legacyDrawing).toEqual({ rId: 'rId1' });
+    });
+
+    it('reads workbook-protection-excel.xlsx (<fileVersion> and SHA-512 <workbookProtection>)', () => {
+        const wb = openWorkbook(loadFixture('workbook-protection-excel.xlsx'));
+
+        expect(wb.part.fileVersion).toEqual({
+            appName: 'xl',
+            lastEdited: '7',
+            lowestEdited: '7',
+            rupBuild: '11129',
+            codeName: undefined,
+        });
+        expect(wb.part.workbookProtection).toMatchObject({
+            workbookPassword: undefined,
+            workbookAlgorithmName: 'SHA-512',
+            workbookSpinCount: 100000,
+            lockStructure: true,
+            lockWindows: undefined,
+        });
+        expect(wb.part.workbookProtection?.workbookHashValue).toBeTruthy();
+        expect(wb.part.workbookProtection?.workbookSaltValue).toBeTruthy();
+    });
+
+    it('reads metadata-dynarray-excel.xlsx (xl/metadata.xml XLDAPR dynamic array & cell cm)', () => {
+        const wb = openWorkbook(loadFixture('metadata-dynarray-excel.xlsx'));
+        const sheet = wb.sheetAt(0);
+        const meta = wb.metadataPart();
+
+        expect(sheet?.cell('C1')).toMatchObject({
+            cm: 1,
+            f: { t: 'array', ref: 'C1:C3', text: '_xlfn.SEQUENCE(3,1)' },
+        });
+        expect(sheet?.cellValue('C1')?.value).toBe(1);
+        expect(sheet?.cellValue('C2')?.value).toBe(2);
+        expect(sheet?.cellValue('C3')?.value).toBe(3);
+
+        expect(meta?.path).toBe('/xl/metadata.xml');
+        expect(meta?.metadataTypes).toMatchObject([
+            {
+                name: 'XLDAPR',
+                minSupportedVersion: 120000,
+                copy: true,
+                pasteAll: true,
+                cellMeta: true,
+            },
+        ]);
+        expect(meta?.futureMetadata).toEqual([
+            {
+                name: 'XLDAPR',
+                count: 1,
+                bk: [{ extUris: ['{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}'] }],
+            },
+        ]);
+        expect(meta?.cellMetadata).toEqual([{ rc: [{ t: 1, v: 0 }] }]);
+        expect(meta?.xmlDocument().root.name).toBe('metadata');
+
+        const calcChain = wb.calcChainPart();
+        expect(calcChain?.path).toBe('/xl/calcChain.xml');
+        expect(calcChain?.c).toEqual([
+            { r: 'C1', ref: undefined, i: 1, s: undefined, l: true, t: undefined, a: true },
+        ]);
+        expect(calcChain?.xmlDocument().root.name).toBe('calcChain');
+
+        const formulasWb = openWorkbook(loadFixture('formulas-excel.xlsx'));
+        expect(formulasWb.calcChainPart()?.c).toHaveLength(11);
+        expect(formulasWb.calcChainPart()?.c[0]).toMatchObject({
+            r: 'D1',
+            i: 1,
+            l: true,
+            a: true,
+        });
+    });
+
+    it('reads docprops-excel.xlsx (core.xml & app.xml) and docprops-custom-excel.xlsx (custom.xml)', () => {
+        const wb = openWorkbook(loadFixture('docprops-excel.xlsx'));
+        const core = wb.coreProperties();
+
+        expect(core?.path).toBe('/docProps/core.xml');
+        expect(core).toMatchObject({
+            title: 'Quarterly Report',
+            subject: 'Finance',
+            creator: 'fixture',
+            keywords: 'xlsx, inspector',
+            description: 'Sample description',
+            lastModifiedBy: 'fixture',
+            category: 'Reports',
+        });
+        expect(core?.modified).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+        expect(core?.xmlDocument().root.name).toBe('coreProperties');
+
+        const app = wb.extendedPropertiesPart();
+        expect(app?.path).toBe('/docProps/app.xml');
+        expect(app).toMatchObject({
+            Application: 'Microsoft Macintosh Excel',
+            AppVersion: '16.0300',
+            DocSecurity: 0,
+            ScaleCrop: false,
+            Manager: 'Alice',
+            Company: 'Acme Corp',
+            LinksUpToDate: false,
+            SharedDoc: false,
+            HyperlinksChanged: false,
+            Template: undefined,
+            HeadingPairs: {
+                type: 'vector',
+                baseType: 'variant',
+                size: 2,
+                items: [
+                    { type: 'variant', value: { type: 'lpstr', value: '工作表' } },
+                    { type: 'variant', value: { type: 'i4', value: 1 } },
+                ],
+            },
+            TitlesOfParts: {
+                type: 'vector',
+                baseType: 'lpstr',
+                size: 1,
+                items: [{ type: 'lpstr', value: 'Sheet1' }],
+            },
+        });
+        expect(app?.xmlDocument().root.name).toBe('Properties');
+        expect(wb.customPropertiesPart()).toBeUndefined();
+
+        const customWb = openWorkbook(loadFixture('docprops-custom-excel.xlsx'));
+        const custom = customWb.customPropertiesPart();
+        expect(custom?.path).toBe('/docProps/custom.xml');
+        expect(custom?.properties).toEqual([
+            {
+                fmtid: '{D5CDD505-2E9C-101B-9397-08002B2CF9AE}',
+                pid: 2,
+                name: 'Department',
+                linkTarget: undefined,
+                value: { type: 'lpwstr', value: 'Engineering' },
+            },
+            {
+                fmtid: '{D5CDD505-2E9C-101B-9397-08002B2CF9AE}',
+                pid: 3,
+                name: 'BuildNumber',
+                linkTarget: undefined,
+                value: { type: 'i4', value: 42 },
+            },
+            {
+                fmtid: '{D5CDD505-2E9C-101B-9397-08002B2CF9AE}',
+                pid: 4,
+                name: 'Score',
+                linkTarget: undefined,
+                value: { type: 'r8', value: 98.5 },
+            },
+            {
+                fmtid: '{D5CDD505-2E9C-101B-9397-08002B2CF9AE}',
+                pid: 5,
+                name: 'Reviewed',
+                linkTarget: undefined,
+                value: { type: 'bool', value: true },
+            },
+            {
+                fmtid: '{D5CDD505-2E9C-101B-9397-08002B2CF9AE}',
+                pid: 6,
+                name: 'ReviewDate',
+                linkTarget: undefined,
+                value: { type: 'filetime', value: '2026-06-15T12:00:00Z' },
+            },
+        ]);
+        expect(custom?.xmlDocument().root.name).toBe('Properties');
+    });
+
+    it('reads external-links-excel.xlsx (xl/externalLinks/externalLink1.xml & workbook externalReferences)', () => {
+        const wb = openWorkbook(loadFixture('external-links-excel.xlsx'));
+
+        expect(wb.part.externalReferences).toEqual([{ rId: 'rId2' }]);
+        const links = wb.externalLinkParts();
+        expect(links).toHaveLength(1);
+
+        const link = links[0];
+        expect(link?.path).toBe('/xl/externalLinks/externalLink1.xml');
+        expect(link?.ddeLink).toBeUndefined();
+        expect(link?.oleLink).toBeUndefined();
+        expect(link?.externalBook).toEqual({
+            rId: 'rId1',
+            sheetNames: [{ val: 'Sheet1' }],
+            definedNames: [
+                { name: 'ExternalRate', refersTo: "='Sheet1'!$A$1", sheetId: undefined },
+            ],
+            sheetDataSet: [
+                {
+                    sheetId: 0,
+                    refreshError: undefined,
+                    rows: [
+                        {
+                            r: 1,
+                            cells: [
+                                { r: 'A1', t: undefined, vm: undefined, v: '123.5' },
+                                { r: 'B1', t: 'str', vm: undefined, v: 'SourceText' },
+                                { r: 'C1', t: 'b', vm: undefined, v: '1' },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        });
+        expect(link?.rawPart.relationship('rId1')).toMatchObject({
+            target: 'extsource.xlsx',
+            targetMode: 'External',
+        });
+        expect(link?.xmlDocument().root.name).toBe('externalLink');
+    });
+
+    it('reads chartsheet-excel.xlsx and workbook-sheets-excel.xlsx (xl/chartsheets/sheet1.xml)', () => {
+        const wb = openWorkbook(loadFixture('chartsheet-excel.xlsx'));
+        const charts = wb.chartsheetParts();
+        expect(charts).toHaveLength(1);
+
+        const cs = charts[0];
+        expect(cs?.path).toBe('/xl/chartsheets/sheet1.xml');
+        expect(cs?.sheetPr).toEqual({
+            published: undefined,
+            codeName: undefined,
+            tabColor: undefined,
+        });
+        expect(cs?.sheetViews).toEqual([
+            { tabSelected: true, zoomScale: 137, workbookViewId: 0, zoomToFit: true },
+        ]);
+        expect(cs?.pageMargins).toEqual({
+            left: 0.7,
+            right: 0.7,
+            top: 0.75,
+            bottom: 0.75,
+            header: 0.3,
+            footer: 0.3,
+        });
+        expect(cs?.pageSetup).toMatchObject({
+            paperSize: 9,
+            orientation: 'landscape',
+            blackAndWhite: true,
+            draft: true,
+            horizontalDpi: 0,
+            verticalDpi: 0,
+        });
+        expect(cs?.headerFooter).toMatchObject({
+            oddHeader: '&CChart Header',
+            oddFooter: undefined,
+        });
+        expect(cs?.drawing).toEqual({ rId: 'rId1' });
+        expect(cs?.xmlDocument().root.name).toBe('chartsheet');
+
+        const baseWb = openWorkbook(loadFixture('workbook-sheets-excel.xlsx'));
+        expect(baseWb.chartsheetParts()).toHaveLength(1);
+        expect(baseWb.chartsheetParts()[0]?.drawing).toEqual({ rId: 'rId1' });
+    });
+
+    it('reads threaded-comments-excel.xlsx (xl/persons/person.xml & xl/threadedComments/threadedComment1.xml)', () => {
+        const wb = openWorkbook(loadFixture('threaded-comments-excel.xlsx'));
+        const persons = wb.personsPart();
+        expect(persons?.path).toBe('/xl/persons/person.xml');
+        expect(persons?.persons).toHaveLength(3);
+        expect(persons?.persons).toEqual(
+            expect.arrayContaining([
+                {
+                    displayName: 'Alice',
+                    id: '{11111111-1111-1111-1111-111111111111}',
+                    userId: 'alice@example.com',
+                    providerId: 'None',
+                },
+                {
+                    displayName: 'Bob',
+                    id: '{22222222-2222-2222-2222-222222222222}',
+                    userId: 'bob@example.com',
+                    providerId: 'None',
+                },
+            ]),
+        );
+        const peoplePickerBob = persons?.persons.find((p) => p.providerId === 'PeoplePicker');
+        expect(peoplePickerBob?.displayName).toBe('Bob');
+        expect(persons?.xmlDocument().root.name).toBe('personList');
+
+        const tc = wb.sheetAt(0)?.threadedCommentsPart();
+        expect(tc?.path).toBe('/xl/threadedComments/threadedComment1.xml');
+        expect(tc?.threadedComments).toEqual([
+            {
+                ref: 'A1',
+                dT: '2026-06-15T10:00:00.00',
+                personId: '{11111111-1111-1111-1111-111111111111}',
+                id: '{AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA}',
+                parentId: undefined,
+                done: undefined,
+                text: 'Please check @Bob',
+                mentions: [
+                    {
+                        mentionpersonId: peoplePickerBob?.id ?? '',
+                        mentionId: '{CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC}',
+                        startIndex: 13,
+                        length: 4,
+                    },
+                ],
+            },
+            {
+                ref: 'A1',
+                dT: '2026-06-15T10:05:00.00',
+                personId: '{22222222-2222-2222-2222-222222222222}',
+                id: '{BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB}',
+                parentId: '{AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA}',
+                done: undefined,
+                text: 'Looks good!',
+                mentions: [],
+            },
+            {
+                ref: 'B2',
+                dT: '2026-06-15T11:00:00.00',
+                personId: '{11111111-1111-1111-1111-111111111111}',
+                id: '{DDDDDDDD-DDDD-DDDD-DDDD-DDDDDDDDDDDD}',
+                parentId: undefined,
+                done: true,
+                text: 'Resolved thread',
+                mentions: [],
+            },
+        ]);
+        expect(tc?.xmlDocument().root.name).toBe('ThreadedComments');
     });
 });

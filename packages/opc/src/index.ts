@@ -3,6 +3,7 @@ export type {
     ContentTypeOverride,
     ContentTypes,
 } from './content-types.js';
+export type { CoreProperties } from './core-properties.js';
 export { OpcError } from './errors.js';
 export type { OpcErrorCode, OpcErrorOptions } from './errors.js';
 export { Package, Part, openPackage } from './package.js';

@@ -13,6 +13,7 @@ export type OpcErrorCode =
     | 'INVALID_CONTENT_TYPES'
     | 'INVALID_RELS'
     | 'DUPLICATE_RELATIONSHIP_ID'
+    | 'INVALID_CORE_PROPERTIES'
     | 'INVALID_UTF8';
 
 /**

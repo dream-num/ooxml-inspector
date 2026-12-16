@@ -40,7 +40,7 @@ if (sheet) {
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
 | **Facade**（高层语义） | 查工作表、单元格值、公式、行列、合并区域 | `Workbook`、`Sheet`、`resolveCellValue()`；稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
-| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、数据验证、表格、批注、定义名称等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`sheet.tableParts()`、`sheet.commentsPart()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`wb.metadataPart()`、`wb.calcChainPart()`、`wb.coreProperties()`、`wb.extendedPropertiesPart()`、`wb.customPropertiesPart()`、`wb.externalLinkParts()`、`wb.chartsheetParts()`、`wb.personsPart()`、`sheet.tableParts()`、`sheet.commentsPart()`、`sheet.threadedCommentsPart()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<extLst>` 扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
 ## 常见检查示例
@@ -80,6 +80,7 @@ Facade 未直接封装的特性或需要核对原始 OOXML 字段时，直接访
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
+import { richTextToPlainText } from 'ooxml-inspector/xlsx';
 
 const wb = openWorkbook(bytes);
 const sheet = wb.sheet('Summary');
@@ -97,22 +98,27 @@ if (sheet) {
     console.log(sheet.part.autoFilter?.ref);
     console.log(sheet.part.conditionalFormattings.length);
 
-    // 表格与批注（按工作表 .rels 关系按需解析）
+    // 表格、旧式批注（含富文本）与线程批注（按工作表 .rels 关系按需解析）
     for (const table of sheet.tableParts()) {
         console.log(table.displayName, table.ref, table.tableColumns.map((col) => col.name));
     }
     const comments = sheet.commentsPart();
-    console.log(comments?.authors, comments?.commentList.map((c) => [c.ref, c.text]));
+    console.log(
+        comments?.authors,
+        comments?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
+    );
+    console.log(sheet.threadedCommentsPart()?.threadedComments.map((tc) => [tc.ref, tc.text]));
 }
 
-// 工作簿级定义名称与计算配置
+// 工作簿级文档属性、定义名称与计算配置
+console.log(wb.coreProperties()?.title, wb.extendedPropertiesPart()?.Application);
 console.log(wb.part.definedNames.map((dn) => [dn.name, dn.text]));
 console.log(wb.part.calcPr?.calcMode);
 ```
 
 ### 3. XML Tree 与 OPC：检查未建模特性、私有扩展与任意 Part
 
-遇到规范扩展区块（如 `<extLst>`、`<mc:AlternateContent>`）或尚未建模的 Part（如 `xl/metadata.xml`）时，无需退回手写 ZIP 解包，直接按需获取该 Part 的 XML Tree 或底层 OPC `Part`：
+遇到规范扩展区块（如 `<extLst>`、`<mc:AlternateContent>`）或尚未建模的 Part（如 `xl/theme/theme1.xml`）时，无需退回手写 ZIP 解包，直接按需获取该 Part 的 XML Tree 或底层 OPC `Part`：
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -129,9 +135,9 @@ if (sheet) {
 }
 
 // 直接访问底层 OPC Package 中的任意 Part 与关系
-const metadata = wb.rawPackage.part('/xl/metadata.xml');
-if (metadata) {
-    console.log(metadata.contentType, metadata.text());
+const theme = wb.rawPackage.part('/xl/theme/theme1.xml');
+if (theme) {
+    console.log(theme.contentType, theme.text());
 }
 ```
 

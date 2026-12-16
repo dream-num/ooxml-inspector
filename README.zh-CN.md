@@ -27,7 +27,7 @@ pnpm add ooxml-inspector
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
 | **Facade**（高层语义） | 查工作表、单元格值、公式、行列、合并区域 | `Workbook`、`Sheet`、`resolveCellValue()`；稀疏坐标查找与跨 Part 语义值解析 |
-| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、表格、批注、定义名称等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`sheet.tableParts()`、`sheet.commentsPart()`；1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、富文本 runs、冻结窗格、筛选、条件格式、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.metadataPart()`、`wb.coreProperties()`、`sheet.tableParts()`、`sheet.commentsPart()`、`sheet.threadedCommentsPart()` 等；1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
 | **XML Tree**（按需只读树） | 检查未建模区块、`<extLst>` 私有扩展或包内任意 Part | `xmlDocument()` 按需返回缓存的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直达底层 OPC 容器 |
 
 ### 1. Facade：检查单元格、公式与布局
@@ -53,6 +53,7 @@ if (sheet) {
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
+import { richTextToPlainText } from 'ooxml-inspector/xlsx';
 
 const wb = openWorkbook(exportedBytes);
 const sheet = wb.sheet('Summary');
@@ -65,10 +66,12 @@ if (sheet) {
     const font = xf?.fontId !== undefined ? styles?.fonts[xf.fontId] : undefined;
     console.log(xf?.numFmtId, font?.name, font?.sz, font?.b);
 
-    // 冻结窗格、自动筛选、表格与批注
+    // 冻结窗格、自动筛选、表格与批注（保留富文本 runs）
     console.log(sheet.part.sheetViews[0]?.pane?.state, sheet.part.autoFilter?.ref);
     console.log(sheet.tableParts().map((t) => [t.displayName, t.ref]));
-    console.log(sheet.commentsPart()?.commentList.map((c) => [c.ref, c.text]));
+    console.log(
+        sheet.commentsPart()?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
+    );
 }
 
 console.log(wb.part.definedNames.map((dn) => [dn.name, dn.text]));
@@ -88,7 +91,7 @@ try {
     console.log(sheet?.xmlDocument().findFirst('extLst')?.rawStr());
 
     // 整包任意 Part 直达
-    console.log(wb.rawPackage.part('/xl/metadata.xml')?.contentType);
+    console.log(wb.rawPackage.part('/xl/theme/theme1.xml')?.contentType);
 } catch (err) {
     if (err instanceof XlsxError) {
         console.error(err.code, err.path, err.message);
@@ -102,7 +105,7 @@ try {
 
 - **对比常规读写库（`openpyxl`、`SheetJS`、`exceljs`、`calamine` 等）**：
   - 这类库面向业务取数与编辑，通常会丢弃或折叠底层 XML 细节（如单元格 `cm`/`vm`、`f/@t` 与 `f/@ref`、缓存空字符串 `<v/>` 与未缓存公式的区分、`row/@customHeight`、`x14` 扩展、`<mc:AlternateContent>` 分支）。
-  - 对于读写库**尚未支持的特性或扩展**（如动态数组 `xl/metadata.xml`、迷你图、自定义 `extLst`），其 API 无法检查，测试脚本往往只能退回手写 ZIP + XML 解析。`ooxml-inspector` 通过 **Part Model** 配合按需 **XML Tree（`xmlDocument()`）** 与 `wb.rawPackage`，在同一套体系内保留完整的底层检查路径。
+  - 对于读写库**尚未支持的特性或扩展**（如数据透视表、迷你图、自定义 `extLst`），其 API 无法检查，测试脚本往往只能退回手写 ZIP + XML 解析。`ooxml-inspector` 通过 **Part Model** 配合按需 **XML Tree（`xmlDocument()`）** 与 `wb.rawPackage`，在同一套体系内保留完整的底层检查路径。
 - **对比手写 ZIP 解包加正则或通用 XML 解析**：容易受属性顺序、命名空间前缀、Strict/Transitional 变体和相对 `.rels` 路径影响，维护成本高。
 - **对比 `.NET OpenXmlValidator`**：强绑定 .NET 生态，难以直接嵌入 TypeScript/Node 的单测与评测流程。
 
@@ -114,7 +117,7 @@ try {
 | --- | --- | --- | --- |
 | 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层统一入口包（当前支持 `.xlsx`，`.docx` 与 `.pptx` 尚未支持） | `0.1.0` |
 | 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree | `0.1.0` |
-| 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器：ZIP 解包、Part 路径、忠实 `[Content_Types].xml` 与 `*.rels` 模型及按需 `xmlDocument()` | `0.1.0` |
+| 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器：ZIP 解包、Part 路径、忠实 `[Content_Types].xml`、`*.rels` 与 `docProps/core.xml` 模型及按需 `xmlDocument()` | `0.1.0` |
 | 基础层 | [`@ooxml-inspector/xml`](./packages/xml/README.zh-CN.md) | 纯 W3C XML 1.0 + 命名空间流式游标（`readXml` / `XmlReader`）与按需文档树（`XmlDocument`、`XmlNode`） | `0.1.0` |
 
 ## 本地开发与验证

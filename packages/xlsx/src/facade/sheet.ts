@@ -8,6 +8,11 @@ import { parseCommentsPart } from '../parts/comments/index.js';
 import type { CommentsPart } from '../parts/comments/index.js';
 import { parseTablePart } from '../parts/table/index.js';
 import type { TablePart } from '../parts/table/index.js';
+import {
+    THREADED_COMMENT_REL_TYPE,
+    parseThreadedCommentsPart,
+} from '../parts/threaded-comments/index.js';
+import type { ThreadedCommentsPart } from '../parts/threaded-comments/index.js';
 import type { SheetState } from '../parts/workbook/index.js';
 import { parseWorksheetPart } from '../parts/worksheet/index.js';
 import type {
@@ -31,6 +36,8 @@ export class Sheet {
     private cachedTableParts: readonly TablePart[] | undefined;
     private commentsLoaded = false;
     private cachedCommentsPart: CommentsPart | undefined;
+    private threadedCommentsLoaded = false;
+    private cachedThreadedCommentsPart: ThreadedCommentsPart | undefined;
 
     /** 工作表标签名（`<sheet name="...">`）。 */
     readonly name: string;
@@ -145,6 +152,41 @@ export class Sheet {
         const parsed = parseCommentsPart(target);
         this.cachedCommentsPart = parsed;
         this.commentsLoaded = true;
+        return parsed;
+    }
+
+    /** 按需流式解析并缓存当前工作表关联的 `threadedComments/threadedComment*.xml`（无 `threadedComment` 关系时返回 `undefined`）。 */
+    threadedCommentsPart(): ThreadedCommentsPart | undefined {
+        if (this.threadedCommentsLoaded) {
+            return this.cachedThreadedCommentsPart;
+        }
+        const rels = this.rawPart
+            .relationships()
+            .filter((rel) => rel.type === THREADED_COMMENT_REL_TYPE);
+        const [rel] = rels;
+        if (rel === undefined) {
+            this.threadedCommentsLoaded = true;
+            return undefined;
+        }
+        if (rels.length > 1) {
+            throw new XlsxError(
+                'INVALID_THREADED_COMMENTS',
+                `Worksheet ${this.path} contains multiple (${rels.length}) threadedComment relationships`,
+                { path: this.path },
+            );
+        }
+        const target = this.rawPart.resolveRel(rel.id);
+        if (target === undefined) {
+            const targetPath = this.rawPart.resolveRelTarget(rel.id);
+            throw new XlsxError(
+                'INVALID_THREADED_COMMENTS',
+                `Target part for threadedComment relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
+                { path: targetPath ?? this.path },
+            );
+        }
+        const parsed = parseThreadedCommentsPart(target);
+        this.cachedThreadedCommentsPart = parsed;
+        this.threadedCommentsLoaded = true;
         return parsed;
     }
 

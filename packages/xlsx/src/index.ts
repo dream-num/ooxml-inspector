@@ -1,3 +1,4 @@
+export type { CoreProperties } from '@ooxml-inspector/opc';
 export type { CellRange } from './common/cell-ref.js';
 export type { XmlPartModel } from './common/part-base.js';
 export { XlsxError } from './errors.js';
@@ -7,7 +8,60 @@ export type { CellValue, CellValueType, ResolvedCellValue } from './facade/cell-
 export { Sheet } from './facade/sheet.js';
 export { Workbook, openWorkbook } from './facade/workbook.js';
 export type { OpenWorkbookOptions } from './facade/workbook.js';
+export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
+export type {
+    ChartsheetPageSetup,
+    ChartsheetPart,
+    ChartsheetPr,
+    ChartsheetProtection,
+    ChartsheetView,
+} from './parts/chartsheet/index.js';
 export type { CommentsPart, SheetComment } from './parts/comments/index.js';
+export type {
+    CustomPropertiesPart,
+    CustomProperty,
+    DocPropArray,
+    DocPropArrayBaseType,
+    DocPropVariant,
+    DocPropVector,
+    DocPropVectorBaseType,
+    DocPropVstream,
+    ExtendedPropertiesPart,
+} from './parts/doc-props/index.js';
+export type {
+    DdeItem,
+    DdeLink,
+    DdeValue,
+    DdeValueType,
+    DdeValues,
+    ExternalBook,
+    ExternalCell,
+    ExternalDefinedName,
+    ExternalLinkPart,
+    ExternalRow,
+    ExternalSheetData,
+    ExternalSheetName,
+    OleItem,
+    OleLink,
+} from './parts/external-links/index.js';
+export type {
+    FutureMetadata,
+    FutureMetadataBlock,
+    MetadataBlock,
+    MetadataPart,
+    MetadataRecord,
+    MetadataType,
+} from './parts/metadata/index.js';
+export type { Person, PersonsPart } from './parts/persons/index.js';
+export { richTextToPlainText } from './parts/shared/rich-text.js';
+export type {
+    PhoneticAlignment,
+    PhoneticPr,
+    PhoneticRun,
+    PhoneticType,
+    RichText,
+    RichTextRun,
+} from './parts/shared/rich-text.js';
 export type { SharedStringsPart } from './parts/shared-strings/index.js';
 export type {
     Border,
@@ -28,6 +82,7 @@ export type {
     PatternFill,
     PatternType,
     RgbColor,
+    RunPr,
     StyleColor,
     StyleColors,
     StylesPart,
@@ -50,13 +105,23 @@ export type {
     XmlColumnPr,
 } from './parts/table/index.js';
 export type {
+    ThreadedComment,
+    ThreadedCommentMention,
+    ThreadedCommentsPart,
+} from './parts/threaded-comments/index.js';
+export type {
     CalcMode,
     CalcPr,
     DefinedName,
+    ExternalReferenceRef,
+    FileVersion,
     RefMode,
     SheetState,
+    UpdateLinks,
+    WorkbookObjects,
     WorkbookPart,
     WorkbookPr,
+    WorkbookProtection,
     WorkbookSheetRef,
     WorkbookView,
     WorkbookVisibility,
@@ -100,8 +165,11 @@ export type {
     IconFilter,
     IconSet,
     IconSetType,
+    IgnoredError,
     MergeCell,
     OutlinePr,
+    PageBreak,
+    PageBreaks,
     PageMargins,
     PageOrder,
     PageOrientation,
@@ -111,6 +179,8 @@ export type {
     PanePosition,
     PaneState,
     PrintError,
+    PrintOptions,
+    ProtectedRange,
     Row,
     Selection,
     SheetDimension,
@@ -127,4 +197,5 @@ export type {
     TimePeriod,
     Top10Filter,
     WorksheetPart,
+    WorksheetRelRef,
 } from './parts/worksheet/index.js';

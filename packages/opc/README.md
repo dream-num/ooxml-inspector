@@ -46,6 +46,7 @@ if (mainDoc) {
   - `entries()` / `entry(path)`: Access raw ZIP entries (including `[Content_Types].xml` and `*.rels`).
   - `parts()` / `part(path)`: Access business parts with ASCII case-insensitive lookup (leading `/` optional).
   - `contentTypes()`: Faithful `ContentTypes` (`path`, raw `defaults`, raw `overrides`, `resolve(partPath)`, lazy cached `xmlDocument()`).
+  - `coreProperties()`: Lazily streamed ECMA-376 Part 2 §11 `CoreProperties` (`docProps/core.xml` with lazy cached `xmlDocument()`, or `undefined` when absent).
   - `relationshipsParts()` / `relationshipsPart(relsPath?)`: Faithful `Relationships` parts across the archive (including orphan `.rels`, each with lazy cached `xmlDocument()`).
   - `relationships()` / `relationship(id)` / `resolveRelTarget(id)` / `resolveRel(id)` / `relatedParts(type?)`: Package root relationships from `/_rels/.rels`.
 - `Part`:

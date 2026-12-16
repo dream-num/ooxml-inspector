@@ -1,11 +1,36 @@
 import { openPackage } from '@ooxml-inspector/opc';
-import type { OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
+import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 
-import { isOfficeRelType } from '../common/namespace.js';
+import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS, isOfficeRelType } from '../common/namespace.js';
+
+const EXTENDED_PROPS_REL_TYPES = new Set([
+    `${OFFICE_REL_NS}/extended-properties`,
+    `${OFFICE_REL_STRICT_NS}/extendedProperties`,
+]);
+const CUSTOM_PROPS_REL_TYPES = new Set([
+    `${OFFICE_REL_NS}/custom-properties`,
+    `${OFFICE_REL_STRICT_NS}/customProperties`,
+]);
 import { XlsxError } from '../errors.js';
+import { parseCalcChainPart } from '../parts/calc-chain/index.js';
+import type { CalcChainPart } from '../parts/calc-chain/index.js';
+import { parseChartsheetPart } from '../parts/chartsheet/index.js';
+import type { ChartsheetPart } from '../parts/chartsheet/index.js';
+import {
+    parseCustomPropertiesPart,
+    parseExtendedPropertiesPart,
+} from '../parts/doc-props/index.js';
+import type { CustomPropertiesPart, ExtendedPropertiesPart } from '../parts/doc-props/index.js';
+import { parseExternalLinkPart } from '../parts/external-links/index.js';
+import type { ExternalLinkPart } from '../parts/external-links/index.js';
+import { parseMetadataPart } from '../parts/metadata/index.js';
+import type { MetadataPart } from '../parts/metadata/index.js';
+import { PERSON_REL_TYPE, parsePersonsPart } from '../parts/persons/index.js';
+import type { PersonsPart } from '../parts/persons/index.js';
 import { parseSharedStringsPart } from '../parts/shared-strings/index.js';
 import type { SharedStringsPart } from '../parts/shared-strings/index.js';
+import { richTextToPlainText } from '../parts/shared/rich-text.js';
 import { parseStylesPart } from '../parts/styles/index.js';
 import type { StylesPart } from '../parts/styles/index.js';
 import { parseWorkbookPart } from '../parts/workbook/index.js';
@@ -36,8 +61,21 @@ export class Workbook {
     private cachedSheets: readonly Sheet[] | undefined;
     private sharedStringsLoaded = false;
     private cachedSharedStrings: SharedStringsPart | undefined;
+    private cachedSharedStringsPlain: readonly string[] | undefined;
     private stylesLoaded = false;
     private cachedStyles: StylesPart | undefined;
+    private metadataLoaded = false;
+    private cachedMetadata: MetadataPart | undefined;
+    private calcChainLoaded = false;
+    private cachedCalcChain: CalcChainPart | undefined;
+    private extendedPropertiesLoaded = false;
+    private cachedExtendedProperties: ExtendedPropertiesPart | undefined;
+    private customPropertiesLoaded = false;
+    private cachedCustomProperties: CustomPropertiesPart | undefined;
+    private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
+    private cachedChartsheets: readonly ChartsheetPart[] | undefined;
+    private personsLoaded = false;
+    private cachedPersons: PersonsPart | undefined;
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -180,9 +218,15 @@ export class Workbook {
         return parsed;
     }
 
-    /** 便捷返回解析后的共享字符串数组（不含 `sharedStrings.xml` 时为空数组）。 */
+    /** 便捷返回纯文本共享字符串数组（排除 `<rPh>` 东亚注音；不含 `sharedStrings.xml` 时为空数组）。 */
     sharedStrings(): readonly string[] {
-        return this.sharedStringsPart()?.strings ?? [];
+        if (this.cachedSharedStringsPlain !== undefined) {
+            return this.cachedSharedStringsPlain;
+        }
+        const sst = this.sharedStringsPart();
+        const plain = sst !== undefined ? sst.si.map(richTextToPlainText) : [];
+        this.cachedSharedStringsPlain = plain;
+        return plain;
     }
 
     /** 按需流式解析并缓存 `styles.xml`（不含 `styles` 关系时返回 `undefined`）。 */
@@ -217,6 +261,257 @@ export class Workbook {
         const parsed = parseStylesPart(part);
         this.cachedStyles = parsed;
         this.stylesLoaded = true;
+        return parsed;
+    }
+
+    /** 按需流式解析并缓存 `metadata.xml`（不含 `sheetMetadata` 关系时返回 `undefined`）。 */
+    metadataPart(): MetadataPart | undefined {
+        if (this.metadataLoaded) {
+            return this.cachedMetadata;
+        }
+        const metaRels = this.rawPart
+            .relationships()
+            .filter((rel) => isOfficeRelType(rel.type, 'sheetMetadata'));
+        const [metaRel] = metaRels;
+        if (metaRel === undefined) {
+            this.metadataLoaded = true;
+            return undefined;
+        }
+        if (metaRels.length > 1) {
+            throw new XlsxError(
+                'INVALID_METADATA',
+                `Workbook contains multiple (${metaRels.length}) sheetMetadata relationships`,
+                { path: this.rawPart.path },
+            );
+        }
+        const part = this.rawPart.resolveRel(metaRel.id);
+        if (part === undefined) {
+            const targetPath = this.rawPart.resolveRelTarget(metaRel.id);
+            throw new XlsxError(
+                'INVALID_METADATA',
+                `Target part for sheetMetadata relationship ${JSON.stringify(metaRel.id)} (${targetPath ?? metaRel.target}) is missing`,
+                { path: targetPath ?? this.rawPart.path },
+            );
+        }
+        const parsed = parseMetadataPart(part);
+        this.cachedMetadata = parsed;
+        this.metadataLoaded = true;
+        return parsed;
+    }
+
+    /** 按需流式解析并缓存包级核心属性（`docProps/core.xml`；不含 `core-properties` 关系时返回 `undefined`）。 */
+    coreProperties(): CoreProperties | undefined {
+        return this.rawPackage.coreProperties();
+    }
+
+    /** 按需流式解析并缓存包级扩展属性（`docProps/app.xml`；不含 `extended-properties` 关系时返回 `undefined`）。 */
+    extendedPropertiesPart(): ExtendedPropertiesPart | undefined {
+        if (this.extendedPropertiesLoaded) {
+            return this.cachedExtendedProperties;
+        }
+        const rels = this.rawPackage
+            .relationships()
+            .filter((rel) => EXTENDED_PROPS_REL_TYPES.has(rel.type));
+        const [rel] = rels;
+        if (rel === undefined) {
+            this.extendedPropertiesLoaded = true;
+            return undefined;
+        }
+        if (rels.length > 1) {
+            throw new XlsxError(
+                'INVALID_EXTENDED_PROPERTIES',
+                `Package contains multiple (${rels.length}) extended-properties relationships`,
+            );
+        }
+        const part = this.rawPackage.resolveRel(rel.id);
+        if (part === undefined) {
+            const targetPath = this.rawPackage.resolveRelTarget(rel.id);
+            throw new XlsxError(
+                'INVALID_EXTENDED_PROPERTIES',
+                `Target part for extended-properties relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
+                targetPath !== undefined ? { path: targetPath } : undefined,
+            );
+        }
+        const parsed = parseExtendedPropertiesPart(part);
+        this.cachedExtendedProperties = parsed;
+        this.extendedPropertiesLoaded = true;
+        return parsed;
+    }
+
+    /** 按需流式解析并缓存包级自定义属性（`docProps/custom.xml`；不含 `custom-properties` 关系时返回 `undefined`）。 */
+    customPropertiesPart(): CustomPropertiesPart | undefined {
+        if (this.customPropertiesLoaded) {
+            return this.cachedCustomProperties;
+        }
+        const rels = this.rawPackage
+            .relationships()
+            .filter((rel) => CUSTOM_PROPS_REL_TYPES.has(rel.type));
+        const [rel] = rels;
+        if (rel === undefined) {
+            this.customPropertiesLoaded = true;
+            return undefined;
+        }
+        if (rels.length > 1) {
+            throw new XlsxError(
+                'INVALID_CUSTOM_PROPERTIES',
+                `Package contains multiple (${rels.length}) custom-properties relationships`,
+            );
+        }
+        const part = this.rawPackage.resolveRel(rel.id);
+        if (part === undefined) {
+            const targetPath = this.rawPackage.resolveRelTarget(rel.id);
+            throw new XlsxError(
+                'INVALID_CUSTOM_PROPERTIES',
+                `Target part for custom-properties relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
+                targetPath !== undefined ? { path: targetPath } : undefined,
+            );
+        }
+        const parsed = parseCustomPropertiesPart(part);
+        this.cachedCustomProperties = parsed;
+        this.customPropertiesLoaded = true;
+        return parsed;
+    }
+
+    /** 按 `<sheets>` 顺序按需流式解析并缓存全部图表工作表 Part（`xl/chartsheets/sheet*.xml`）。 */
+    chartsheetParts(): readonly ChartsheetPart[] {
+        if (this.cachedChartsheets !== undefined) {
+            return this.cachedChartsheets;
+        }
+        const parts: ChartsheetPart[] = [];
+        const byPath = new Map<string, ChartsheetPart>();
+        for (const ref of this.part.sheets) {
+            const rel = this.rawPart.relationship(ref.rId);
+            if (rel === undefined || !isOfficeRelType(rel.type, 'chartsheet')) {
+                continue;
+            }
+            const csPart = this.rawPart.resolveRel(ref.rId);
+            if (csPart === undefined) {
+                const targetPath = this.rawPart.resolveRelTarget(ref.rId);
+                throw new XlsxError(
+                    'INVALID_CHARTSHEET',
+                    `Target part for chartsheet ${JSON.stringify(ref.name)} (${targetPath ?? rel.target}) is missing`,
+                    { path: targetPath ?? this.rawPart.path },
+                );
+            }
+            let parsed = byPath.get(csPart.path);
+            if (parsed === undefined) {
+                parsed = parseChartsheetPart(csPart);
+                byPath.set(csPart.path, parsed);
+            }
+            parts.push(parsed);
+        }
+        this.cachedChartsheets = parts;
+        return parts;
+    }
+
+    /** 按 `<externalReferences>` 顺序按需流式解析并缓存全部外部链接 Part（`xl/externalLinks/externalLink*.xml`）。 */
+    externalLinkParts(): readonly ExternalLinkPart[] {
+        if (this.cachedExternalLinks !== undefined) {
+            return this.cachedExternalLinks;
+        }
+        const parts: ExternalLinkPart[] = [];
+        const byPath = new Map<string, ExternalLinkPart>();
+        for (const ref of this.part.externalReferences) {
+            const rel = this.rawPart.relationship(ref.rId);
+            if (rel === undefined) {
+                throw new XlsxError(
+                    'INVALID_EXTERNAL_LINK',
+                    `Relationship ${JSON.stringify(ref.rId)} for externalReference not found`,
+                    { path: this.rawPart.path },
+                );
+            }
+            if (!isOfficeRelType(rel.type, 'externalLink')) {
+                throw new XlsxError(
+                    'INVALID_EXTERNAL_LINK',
+                    `Relationship ${JSON.stringify(ref.rId)} has unexpected type ${JSON.stringify(rel.type)} (expected externalLink)`,
+                    { path: this.rawPart.path },
+                );
+            }
+            const extPart = this.rawPart.resolveRel(ref.rId);
+            if (extPart === undefined) {
+                const targetPath = this.rawPart.resolveRelTarget(ref.rId);
+                throw new XlsxError(
+                    'INVALID_EXTERNAL_LINK',
+                    `Target part for externalLink relationship ${JSON.stringify(ref.rId)} (${targetPath ?? rel.target}) is missing`,
+                    { path: targetPath ?? this.rawPart.path },
+                );
+            }
+            let parsed = byPath.get(extPart.path);
+            if (parsed === undefined) {
+                parsed = parseExternalLinkPart(extPart);
+                byPath.set(extPart.path, parsed);
+            }
+            parts.push(parsed);
+        }
+        this.cachedExternalLinks = parts;
+        return parts;
+    }
+
+    /** 按需流式解析并缓存人员目录（`xl/persons/person.xml`；不含 `person` 关系时返回 `undefined`）。 */
+    personsPart(): PersonsPart | undefined {
+        if (this.personsLoaded) {
+            return this.cachedPersons;
+        }
+        const rels = this.rawPart.relationships().filter((rel) => rel.type === PERSON_REL_TYPE);
+        const [rel] = rels;
+        if (rel === undefined) {
+            this.personsLoaded = true;
+            return undefined;
+        }
+        if (rels.length > 1) {
+            throw new XlsxError(
+                'INVALID_PERSONS',
+                `Workbook contains multiple (${rels.length}) person relationships`,
+                { path: this.rawPart.path },
+            );
+        }
+        const part = this.rawPart.resolveRel(rel.id);
+        if (part === undefined) {
+            const targetPath = this.rawPart.resolveRelTarget(rel.id);
+            throw new XlsxError(
+                'INVALID_PERSONS',
+                `Target part for person relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
+                { path: targetPath ?? this.rawPart.path },
+            );
+        }
+        const parsed = parsePersonsPart(part);
+        this.cachedPersons = parsed;
+        this.personsLoaded = true;
+        return parsed;
+    }
+
+    /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时返回 `undefined`）。 */
+    calcChainPart(): CalcChainPart | undefined {
+        if (this.calcChainLoaded) {
+            return this.cachedCalcChain;
+        }
+        const ccRels = this.rawPart
+            .relationships()
+            .filter((rel) => isOfficeRelType(rel.type, 'calcChain'));
+        const [ccRel] = ccRels;
+        if (ccRel === undefined) {
+            this.calcChainLoaded = true;
+            return undefined;
+        }
+        if (ccRels.length > 1) {
+            throw new XlsxError(
+                'INVALID_CALC_CHAIN',
+                `Workbook contains multiple (${ccRels.length}) calcChain relationships`,
+                { path: this.rawPart.path },
+            );
+        }
+        const part = this.rawPart.resolveRel(ccRel.id);
+        if (part === undefined) {
+            const targetPath = this.rawPart.resolveRelTarget(ccRel.id);
+            throw new XlsxError(
+                'INVALID_CALC_CHAIN',
+                `Target part for calcChain relationship ${JSON.stringify(ccRel.id)} (${targetPath ?? ccRel.target}) is missing`,
+                { path: targetPath ?? this.rawPart.path },
+            );
+        }
+        const parsed = parseCalcChainPart(part);
+        this.cachedCalcChain = parsed;
+        this.calcChainLoaded = true;
         return parsed;
     }
 

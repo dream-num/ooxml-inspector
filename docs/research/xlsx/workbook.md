@@ -83,3 +83,19 @@
 | Excel 原生设置 `date 1904 = true` 保存 | `true` | `<workbookPr date1904="1" defaultThemeVersion="202300"/>` |
 
 结论：Excel 读取时同时接受 `xsd:boolean` 的文字形式（`true`/`false`）与数字形式（`1`/`0`）以及省略情形；写出时为 `false` 省略属性，为 `true` 统一写 `date1904="1"`。
+
+---
+
+## 4. `<fileVersion>`、`<workbookProtection>`、`<externalReferences>` 与 `<workbookPr>` 其余属性
+
+### 规范条款
+- **ECMA-376 Part 1 §18.2.10（`CT_FileVersion`）**：全部属性可选（`appName`、`lastEdited`、`lowestEdited`、`rupBuild`、`codeName`），其中 `codeName` 为 `ST_Guid`（大写 32 位连字符大括号格式）。
+- **ECMA-376 Part 1 §18.2.28（`CT_WorkbookPr`）**：除 `date1904`/`codeName`/`defaultThemeVersion` 外，还包含 `showObjects`（`ST_Objects`：`all`/`placeholders`/`none`）、`updateLinks`（`ST_UpdateLinks`：`userSet`/`never`/`always`）及 13 个可选布尔标志（`showBorderUnselectedTables`、`filterPrivacy`、`promptedSolutions`、`showInkAnnotation`、`backupFile`、`saveExternalLinkValues`、`hidePivotFieldList`、`showPivotChartFilter`、`allowRefreshQuery`、`publishItems`、`checkCompatibility`、`autoCompressPictures`、`refreshAllConnections`）。
+- **ECMA-376 Part 1 §18.2.29（`CT_WorkbookProtection`）**：Transitional 含旧式密码属性（`workbookPassword`/`workbookPasswordCharacterSet`/`revisionsPassword`/`revisionsPasswordCharacterSet`），Strict 仅保留 `lockStructure`/`lockWindows`/`lockRevision` 与强哈希属性（`workbookAlgorithmName`/`workbookHashValue`/`workbookSaltValue`/`workbookSpinCount` 及 `revisions*` 对应项）。
+- **ECMA-376 Part 1 §18.2.9 / §18.2.8（`CT_ExternalReferences` / `CT_ExternalReference`）**：容器至少包含 1 条 `<externalReference r:id="..."/>`。
+
+### Excel 实测（Mac Excel `16.115.3`）
+- **`workbook-sheets-excel.xlsx`**：Excel 原生写出 `<fileVersion appName="xl" lastEdited="7" lowestEdited="7" rupBuild="11129"/>` 与 `<workbookPr defaultThemeVersion="202300"/>`。
+- **`workbook-protection-excel.xlsx`**：通过 Excel 原生设置密码保护工作簿结构并保存后，写出 `<workbookProtection workbookAlgorithmName="SHA-512" workbookHashValue="..." workbookSaltValue="..." workbookSpinCount="100000" lockStructure="1"/>`（省略旧式 `workbookPassword`）。
+- **`external-links-excel.xlsx`**：通过 Excel 原生建立外部工作簿引用公式并保存后，在 `xl/workbook.xml` 中写出 `<externalReferences><externalReference r:id="rId2"/></externalReferences>`（详见 [external-links.md](./external-links.md)）。
+- **未实测范围**：旧式 `workbookPassword` / `revisionsPassword` 属性、Strict `<workbookProtection>` 拒绝分支、`<workbookPr>` 除 `date1904`/`defaultThemeVersion` 外的其余 16 个可选属性在本机 Mac Excel 中的往返行为未实测。

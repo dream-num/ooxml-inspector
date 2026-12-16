@@ -1,12 +1,20 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
+import type { XmlStartTag } from '@ooxml-inspector/xml';
 
-import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import {
+    SPREADSHEET_STRICT_NS,
+    getRelTagAttr,
+    isSpreadsheetNs,
+    isSpreadsheetTag,
+} from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
-import { readAutoFilter } from './auto-filter.js';
-import type { AutoFilter } from './auto-filter.js';
+import { readPhoneticPr } from '../shared/rich-text.js';
+import type { PhoneticPr } from '../shared/rich-text.js';
+import { readAutoFilter, readSortState } from './auto-filter.js';
+import type { AutoFilter, SortState } from './auto-filter.js';
 import { readCols } from './cols.js';
 import type { Col } from './cols.js';
 import { readConditionalFormatting } from './conditional-formatting.js';
@@ -19,10 +27,18 @@ import { readHeaderFooter } from './header-footer.js';
 import type { HeaderFooter } from './header-footer.js';
 import { readHyperlinks } from './hyperlinks.js';
 import type { Hyperlink } from './hyperlinks.js';
+import { readIgnoredErrors } from './ignored-errors.js';
+import type { IgnoredError } from './ignored-errors.js';
 import { readMergeCells } from './merge-cells.js';
 import type { MergeCell } from './merge-cells.js';
+import { readPageBreaks } from './page-breaks.js';
+import type { PageBreaks } from './page-breaks.js';
 import { readPageMargins, readPageSetup } from './page-setup.js';
 import type { PageMargins, PageSetup } from './page-setup.js';
+import { readPrintOptions } from './print-options.js';
+import type { PrintOptions } from './print-options.js';
+import { readProtectedRanges } from './protected-ranges.js';
+import type { ProtectedRange } from './protected-ranges.js';
 import { readSheetData } from './sheet-data.js';
 import type { Row } from './sheet-data.js';
 import { readSheetFormatPr } from './sheet-format-pr.js';
@@ -82,7 +98,9 @@ export type {
 export type { SheetDimension } from './dimension.js';
 export type { HeaderFooter } from './header-footer.js';
 export type { Hyperlink } from './hyperlinks.js';
+export type { IgnoredError } from './ignored-errors.js';
 export type { MergeCell } from './merge-cells.js';
+export type { PageBreak, PageBreaks } from './page-breaks.js';
 export type {
     CellCommentsPrint,
     PageMargins,
@@ -91,6 +109,8 @@ export type {
     PageSetup,
     PrintError,
 } from './page-setup.js';
+export type { PrintOptions } from './print-options.js';
+export type { ProtectedRange } from './protected-ranges.js';
 export type { Cell, CellFormula, CellType, FormulaType, Row } from './sheet-data.js';
 export type { SheetFormatPr } from './sheet-format-pr.js';
 export type { OutlinePr, PageSetUpPr, SheetPr } from './sheet-pr.js';
@@ -106,6 +126,14 @@ export type {
 export type { TablePartRef } from './table-parts.js';
 
 /**
+ * 工作表关联 Part 关系指针（对应 `<drawing>`、`<legacyDrawing>`、`<legacyDrawingHF>`、`<picture>`）。
+ * @public
+ */
+export interface WorksheetRelRef {
+    readonly rId: string;
+}
+
+/**
  * `xl/worksheets/sheet*.xml` 的 1:1 忠实只读模型（ECMA-376 Part 1 §18.3.1.99 `<worksheet>`）。
  * @public
  */
@@ -117,14 +145,25 @@ export interface WorksheetPart extends XmlPartModel {
     readonly cols: readonly Col[];
     readonly rows: ReadonlyMap<number, Row>;
     readonly sheetProtection: SheetProtection | undefined;
+    readonly protectedRanges: readonly ProtectedRange[];
     readonly autoFilter: AutoFilter | undefined;
+    readonly sortState: SortState | undefined;
     readonly mergeCells: readonly MergeCell[];
+    readonly phoneticPr: PhoneticPr | undefined;
     readonly conditionalFormattings: readonly ConditionalFormatting[];
     readonly dataValidations: DataValidations | undefined;
     readonly hyperlinks: readonly Hyperlink[];
+    readonly printOptions: PrintOptions | undefined;
     readonly pageMargins: PageMargins | undefined;
     readonly pageSetup: PageSetup | undefined;
     readonly headerFooter: HeaderFooter | undefined;
+    readonly rowBreaks: PageBreaks | undefined;
+    readonly colBreaks: PageBreaks | undefined;
+    readonly ignoredErrors: readonly IgnoredError[];
+    readonly drawing: WorksheetRelRef | undefined;
+    readonly legacyDrawing: WorksheetRelRef | undefined;
+    readonly legacyDrawingHF: WorksheetRelRef | undefined;
+    readonly picture: WorksheetRelRef | undefined;
     readonly tableParts: readonly TablePartRef[];
 }
 
@@ -142,14 +181,25 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     const cols: Col[] = [];
     let rows: ReadonlyMap<number, Row> | undefined;
     let sheetProtection: SheetProtection | undefined;
+    let protectedRanges: readonly ProtectedRange[] | undefined;
     let autoFilter: AutoFilter | undefined;
+    let sortState: SortState | undefined;
     let mergeCells: readonly MergeCell[] | undefined;
+    let phoneticPr: PhoneticPr | undefined;
     const conditionalFormattings: ConditionalFormatting[] = [];
     let dataValidations: DataValidations | undefined;
     let hyperlinks: readonly Hyperlink[] | undefined;
+    let printOptions: PrintOptions | undefined;
     let pageMargins: PageMargins | undefined;
     let pageSetup: PageSetup | undefined;
     let headerFooter: HeaderFooter | undefined;
+    let rowBreaks: PageBreaks | undefined;
+    let colBreaks: PageBreaks | undefined;
+    let ignoredErrors: readonly IgnoredError[] | undefined;
+    let drawing: WorksheetRelRef | undefined;
+    let legacyDrawing: WorksheetRelRef | undefined;
+    let legacyDrawingHF: WorksheetRelRef | undefined;
+    let picture: WorksheetRelRef | undefined;
     let tableParts: readonly TablePartRef[] | undefined;
 
     readXmlBytes(bytes, (r) => {
@@ -230,6 +280,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     sheetProtection = readSheetProtection(child, partPath);
                     break;
+                case 'protectedRanges':
+                    if (protectedRanges !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <protectedRanges> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    protectedRanges = readProtectedRanges(r, partPath);
+                    break;
                 case 'autoFilter':
                     if (autoFilter !== undefined) {
                         throw new XlsxError(
@@ -240,6 +300,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     autoFilter = readAutoFilter(r, child, partPath);
                     break;
+                case 'sortState':
+                    if (sortState !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <sortState> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    sortState = readSortState(r, child, partPath);
+                    break;
                 case 'mergeCells':
                     if (mergeCells !== undefined) {
                         throw new XlsxError(
@@ -249,6 +319,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         );
                     }
                     mergeCells = readMergeCells(r, partPath);
+                    break;
+                case 'phoneticPr':
+                    if (phoneticPr !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <phoneticPr> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    phoneticPr = readPhoneticPr(child, partPath, 'INVALID_WORKSHEET');
                     break;
                 case 'conditionalFormatting':
                     conditionalFormattings.push(readConditionalFormatting(r, child, partPath));
@@ -272,6 +352,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         );
                     }
                     hyperlinks = readHyperlinks(r, partPath);
+                    break;
+                case 'printOptions':
+                    if (printOptions !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <printOptions> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    printOptions = readPrintOptions(child, partPath);
                     break;
                 case 'pageMargins':
                     if (pageMargins !== undefined) {
@@ -303,6 +393,76 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     headerFooter = readHeaderFooter(r, child, partPath);
                     break;
+                case 'rowBreaks':
+                    if (rowBreaks !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <rowBreaks> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    rowBreaks = readPageBreaks(r, child, partPath, 'rowBreaks');
+                    break;
+                case 'colBreaks':
+                    if (colBreaks !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <colBreaks> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    colBreaks = readPageBreaks(r, child, partPath, 'colBreaks');
+                    break;
+                case 'ignoredErrors':
+                    if (ignoredErrors !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <ignoredErrors> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    ignoredErrors = readIgnoredErrors(r, partPath);
+                    break;
+                case 'drawing':
+                    if (drawing !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <drawing> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    drawing = readWorksheetRelRef(child, partPath, false);
+                    break;
+                case 'legacyDrawing':
+                    if (legacyDrawing !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <legacyDrawing> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    legacyDrawing = readWorksheetRelRef(child, partPath, true);
+                    break;
+                case 'legacyDrawingHF':
+                    if (legacyDrawingHF !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <legacyDrawingHF> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    legacyDrawingHF = readWorksheetRelRef(child, partPath, true);
+                    break;
+                case 'picture':
+                    if (picture !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <picture> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    picture = readWorksheetRelRef(child, partPath, false);
+                    break;
                 case 'tableParts':
                     if (tableParts !== undefined) {
                         throw new XlsxError(
@@ -328,14 +488,48 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         cols,
         rows: rows ?? new Map<number, Row>(),
         sheetProtection,
+        protectedRanges: protectedRanges ?? [],
         autoFilter,
+        sortState,
         mergeCells: mergeCells ?? [],
+        phoneticPr,
         conditionalFormattings,
         dataValidations,
         hyperlinks: hyperlinks ?? [],
+        printOptions,
         pageMargins,
         pageSetup,
         headerFooter,
+        rowBreaks,
+        colBreaks,
+        ignoredErrors: ignoredErrors ?? [],
+        drawing,
+        legacyDrawing,
+        legacyDrawingHF,
+        picture,
         tableParts: tableParts ?? [],
     };
+}
+
+function readWorksheetRelRef(
+    tag: XmlStartTag,
+    partPath: string,
+    transitionalOnly: boolean,
+): WorksheetRelRef {
+    if (transitionalOnly && tag.namespace === SPREADSHEET_STRICT_NS) {
+        throw new XlsxError(
+            'INVALID_WORKSHEET',
+            `Legacy <${tag.name}> element is not allowed in Strict worksheet ${partPath}`,
+            { path: partPath },
+        );
+    }
+    const rId = getRelTagAttr(tag, 'id');
+    if (rId === undefined || rId.length === 0) {
+        throw new XlsxError(
+            'INVALID_WORKSHEET',
+            `Missing required r:id on <${tag.name}> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return { rId };
 }
