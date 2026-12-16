@@ -65,7 +65,7 @@ Start at the highest level that answers your question and drop down only when yo
   - Filtered chartsheet projection (case-insensitive): `chartsheetNames`, `hasChartsheet(name)`, `chartsheet(name)`, `chartsheetAt(index)`, `chartsheets()`.
   - Workbook-level lookups & semantics: `definedName(name, options?)`, `definedNames(options?)` (sheet-local shadows global), `table(name)`, `tables()`, `person(id)`, `sharedStrings()` (decoded shared string table with single-pass `ST_Xstring` unescaping and `<rPh>` excluded), `date1904`.
   - `defaultStyle()` reads the default cell format (`cellXfs[0]`). `normalStyle()` looks up the Normal named style by built-in ID 0. These formats can differ. Each method returns `undefined` if its record is absent.
-  - `namedStyles()` lists declarations in file order, including hidden and unnamed entries. `namedStyle(name)` matches the stored name case-insensitively. A lookup with no match returns `undefined`. Multiple matches raise `INVALID_STYLES`.
+  - `namedStyles()` lists declarations in file order, including hidden and unnamed entries. `namedStyle(name)` matches the stored name case-insensitively. Both `namedStyle(name)` and `normalStyle()` return `undefined` for no match and raise `INVALID_STYLES` for multiple matches.
   - Part Model & XML/OPC drill-down: `parts` (`WorkbookParts`: `workbook`, `sharedStrings()`, `styles()`, `theme()`, `metadata()`, `calcChain()`, `coreProperties()`, `extendedProperties()`, `customProperties()`, `externalLinks()`, `persons()`), `xmlDocument()`, `rawPart`, `rawPackage`.
 - **`FWorksheet`** (`kind: 'worksheet'`, `tabIndex`)
   - Metadata and bounds: `name`, `sheetId`, `state`, `path`, `dimension()`, `usedRange()`, `mergedRanges()`.

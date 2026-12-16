@@ -65,7 +65,7 @@ if (ws) {
   - 过滤投影 — 图表工作表（大小写不敏感）：`chartsheetNames`、`hasChartsheet(name)`、`chartsheet(name)`、`chartsheetAt(index)`、`chartsheets()`。
   - 工作簿级跨表查找与语义辅助：`definedName(name, options?)`、`definedNames(options?)`（表局部名称遮蔽同名全局名称）、`table(name)`、`tables()`、`person(id)`、`sharedStrings()`（解码后的共享字符串数组，单趟 `ST_Xstring` 解码并排除 `<rPh>` 拼音节点）、`date1904`。
   - `defaultStyle()` 查询默认单元格格式（`cellXfs[0]`）。`normalStyle()` 按内建 ID 0 查询常规命名样式。两者的格式可以不同，缺少对应记录时各自返回 `undefined`。
-  - `namedStyles()` 按文件顺序列出所有声明，包括隐藏和未命名项。`namedStyle(name)` 按文件中的名称查找，忽略大小写。查无匹配时返回 `undefined`，匹配多条时抛出 `INVALID_STYLES`。
+  - `namedStyles()` 按文件顺序列出所有声明，包括隐藏和未命名项。`namedStyle(name)` 按文件中的名称查找，忽略大小写。`namedStyle(name)` 和 `normalStyle()` 均在查无匹配时返回 `undefined`，匹配多条时抛出 `INVALID_STYLES`。
   - Part Model 与 XML/OPC 下钻入口：`parts`（`WorkbookParts`：`workbook`、`sharedStrings()`、`styles()`、`theme()`、`metadata()`、`calcChain()`、`coreProperties()`、`extendedProperties()`、`customProperties()`、`externalLinks()`、`persons()`）、`xmlDocument()`、`rawPart`、`rawPackage`。
 - **`FWorksheet`**（`kind: 'worksheet'`、`tabIndex`）
   - 基本信息与范围：`name`、`sheetId`、`state`、`path`、`dimension()`、`usedRange()`、`mergedRanges()`。
