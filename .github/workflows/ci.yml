@@ -48,4 +48,6 @@ jobs:
         run: pnpm test
 
       - name: Verify release readiness and packed tarballs
-        run: node scripts/check-release-readiness.mjs
+        uses: dream-num/release-actions/pack-npm-workspace@v1
+        with:
+          mode: check

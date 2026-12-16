@@ -25,10 +25,9 @@
    - 自测通过后，在 `main` 上手动触发 `Promote Public NPM`（`.github/workflows/promote-public.yml`），填入目标版本号（如 `0.1.0`）。
    - CI 会校验回执与原始 `.tgz` 的 SHA-512 摘要一致，通过公开 Runner + npm OIDC Trusted Publisher（带 `--provenance`）推送到公网，并在发布成功后自动在对应 commit 上创建不可变 Tag `v<version>`。
 
-## PR 阶段发布体检（`scripts/check-release-readiness.mjs`）
+## PR 阶段发布体检（`dream-num/release-actions/pack-npm-workspace@v1`）
 
 每次 PR CI 都会自动验证以下约束：
 - 基于 `pnpm-workspace.yaml` 发现的所有非 `private` 包保持统一的固定版本号；
-- 每个公开包具备完整的 `repository`（匹配本仓库以支持 `--provenance`）、`publishConfig.access: "public"`、`sideEffects`、`license`、`description`，且无硬编码 `publishConfig.registry`；
-- 构建产物完整（所有 `exports` 目标文件存在）且 `pnpm pack` 产出的 tarball 不含未解析的 `workspace:*` 依赖、测试文件、文档或图片；
-- 公开文档不泄露内部源或私有仓库链接。
+- 每个公开包具备完整的 `repository`（匹配本仓库以支持 `--provenance`）、`publishConfig.access: "public"`、`files` 白名单，且无硬编码 `publishConfig.registry`；
+- `pnpm pack` 产出的 tarball 包含全部 `exports` 目标文件，且不含未解析的 `workspace:*` 依赖。

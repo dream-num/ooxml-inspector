@@ -49,27 +49,27 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Install, check, build, typecheck, test, and verify release readiness
+      - name: Install, check, build, typecheck, and test
         run: |
           pnpm install --frozen-lockfile
           pnpm check
           pnpm build
           pnpm typecheck
           pnpm test
-          node scripts/check-release-readiness.mjs
 
       - id: pack
-        name: Pack workspace tarballs
-        env:
-          BASE_BRANCH: ${{ github.event.repository.default_branch }}
-          RELEASE_CHANNEL: ${{ inputs.channel }}
-          RELEASE_VERSION_OVERRIDE: ${{ inputs.version_override }}
-        run: node scripts/pack-release.mjs
+        name: Verify and pack workspace tarballs
+        uses: dream-num/release-actions/pack-npm-workspace@v1
+        with:
+          mode: pack
+          channel: ${{ inputs.channel }}
+          version-override: ${{ inputs.version_override }}
+          tarballs-dir: .release/tarballs
 
       - name: Publish tarballs to Insider NPM via OIDC and upload receipt
         uses: dream-num/release-actions/publish-npm-insider@v1
         with:
-          tarballs-dir: .release/tarballs
+          tarballs-dir: ${{ steps.pack.outputs.tarballs-dir }}
           channel: ${{ inputs.channel }}
           version: ${{ steps.pack.outputs.version }}
 
