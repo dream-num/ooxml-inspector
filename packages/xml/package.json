@@ -4,6 +4,15 @@
     "description": "Read-only W3C XML 1.0 and Namespaces tree reader built on saxes",
     "type": "module",
     "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/dream-num/ooxml-inspector.git",
+        "directory": "packages/xml"
+    },
+    "homepage": "https://github.com/dream-num/ooxml-inspector#readme",
+    "bugs": {
+        "url": "https://github.com/dream-num/ooxml-inspector/issues"
+    },
     "sideEffects": false,
     "engines": {
         "node": ">=20"

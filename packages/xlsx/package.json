@@ -4,6 +4,15 @@
     "description": "Read-only SpreadsheetML (.xlsx) inspector built on @ooxml-inspector/opc and @ooxml-inspector/xml",
     "type": "module",
     "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/dream-num/ooxml-inspector.git",
+        "directory": "packages/xlsx"
+    },
+    "homepage": "https://github.com/dream-num/ooxml-inspector#readme",
+    "bugs": {
+        "url": "https://github.com/dream-num/ooxml-inspector/issues"
+    },
     "sideEffects": false,
     "engines": {
         "node": ">=20"
