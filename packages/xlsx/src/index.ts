@@ -8,6 +8,14 @@ export { Sheet } from './facade/sheet.js';
 export { Workbook, openWorkbook } from './facade/workbook.js';
 export type { OpenWorkbookOptions } from './facade/workbook.js';
 export type { CommentsPart, SheetComment } from './parts/comments/index.js';
+export type {
+    FutureMetadata,
+    FutureMetadataBlock,
+    MetadataBlock,
+    MetadataPart,
+    MetadataRecord,
+    MetadataType,
+} from './parts/metadata/index.js';
 export { richTextToPlainText } from './parts/shared/rich-text.js';
 export type {
     PhoneticAlignment,

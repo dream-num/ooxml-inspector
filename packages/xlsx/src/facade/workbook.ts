@@ -4,6 +4,8 @@ import type { XmlDocument } from '@ooxml-inspector/xml';
 
 import { isOfficeRelType } from '../common/namespace.js';
 import { XlsxError } from '../errors.js';
+import { parseMetadataPart } from '../parts/metadata/index.js';
+import type { MetadataPart } from '../parts/metadata/index.js';
 import { parseSharedStringsPart } from '../parts/shared-strings/index.js';
 import type { SharedStringsPart } from '../parts/shared-strings/index.js';
 import { richTextToPlainText } from '../parts/shared/rich-text.js';
@@ -40,6 +42,8 @@ export class Workbook {
     private cachedSharedStringsPlain: readonly string[] | undefined;
     private stylesLoaded = false;
     private cachedStyles: StylesPart | undefined;
+    private metadataLoaded = false;
+    private cachedMetadata: MetadataPart | undefined;
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -225,6 +229,41 @@ export class Workbook {
         const parsed = parseStylesPart(part);
         this.cachedStyles = parsed;
         this.stylesLoaded = true;
+        return parsed;
+    }
+
+    /** 按需流式解析并缓存 `metadata.xml`（不含 `sheetMetadata` 关系时返回 `undefined`）。 */
+    metadataPart(): MetadataPart | undefined {
+        if (this.metadataLoaded) {
+            return this.cachedMetadata;
+        }
+        const metaRels = this.rawPart
+            .relationships()
+            .filter((rel) => isOfficeRelType(rel.type, 'sheetMetadata'));
+        const [metaRel] = metaRels;
+        if (metaRel === undefined) {
+            this.metadataLoaded = true;
+            return undefined;
+        }
+        if (metaRels.length > 1) {
+            throw new XlsxError(
+                'INVALID_METADATA',
+                `Workbook contains multiple (${metaRels.length}) sheetMetadata relationships`,
+                { path: this.rawPart.path },
+            );
+        }
+        const part = this.rawPart.resolveRel(metaRel.id);
+        if (part === undefined) {
+            const targetPath = this.rawPart.resolveRelTarget(metaRel.id);
+            throw new XlsxError(
+                'INVALID_METADATA',
+                `Target part for sheetMetadata relationship ${JSON.stringify(metaRel.id)} (${targetPath ?? metaRel.target}) is missing`,
+                { path: targetPath ?? this.rawPart.path },
+            );
+        }
+        const parsed = parseMetadataPart(part);
+        this.cachedMetadata = parsed;
+        this.metadataLoaded = true;
         return parsed;
     }
 

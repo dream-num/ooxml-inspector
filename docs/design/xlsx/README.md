@@ -85,7 +85,8 @@ packages/xlsx/
 │   │   │   ├── ignored-errors.ts     # <ignoredErrors> / <ignoredError>
 │   │   │   └── table-parts.ts        # <tableParts> / <tablePart>
 │   │   ├── table/                    # tables/table*.xml (<table>, <tableColumns>, <tableStyleInfo>)
-│   │   └── comments/                 # comments*.xml (<authors>, <commentList>, <comment>)
+│   │   ├── comments/                 # comments*.xml (<authors>, <commentList>, <comment>)
+│   │   └── metadata/                 # metadata.xml (<metadataTypes>, <metadataStrings>, <futureMetadata>, <cellMetadata>, <valueMetadata>)
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 │       ├── sheet.ts                  # Sheet 门面
@@ -1099,6 +1100,70 @@ export interface CommentsPart extends XmlPartModel {
     readonly authors: readonly string[];
     readonly commentList: readonly SheetComment[];
 }
+
+/** @public */
+export interface MetadataType {
+    readonly name: string;
+    readonly minSupportedVersion: number;
+    readonly ghostRow: boolean | undefined;
+    readonly ghostCol: boolean | undefined;
+    readonly edit: boolean | undefined;
+    readonly delete: boolean | undefined;
+    readonly copy: boolean | undefined;
+    readonly pasteAll: boolean | undefined;
+    readonly pasteFormulas: boolean | undefined;
+    readonly pasteValues: boolean | undefined;
+    readonly pasteFormats: boolean | undefined;
+    readonly pasteComments: boolean | undefined;
+    readonly pasteDataValidation: boolean | undefined;
+    readonly pasteBorders: boolean | undefined;
+    readonly pasteColWidths: boolean | undefined;
+    readonly pasteNumberFormats: boolean | undefined;
+    readonly merge: boolean | undefined;
+    readonly splitFirst: boolean | undefined;
+    readonly splitAll: boolean | undefined;
+    readonly rowColShift: boolean | undefined;
+    readonly clearAll: boolean | undefined;
+    readonly clearFormats: boolean | undefined;
+    readonly clearContents: boolean | undefined;
+    readonly clearComments: boolean | undefined;
+    readonly assign: boolean | undefined;
+    readonly coerce: boolean | undefined;
+    readonly adjust: boolean | undefined;
+    readonly cellMeta: boolean | undefined;
+}
+
+/** @public */
+export interface MetadataRecord {
+    readonly t: number;
+    readonly v: number;
+}
+
+/** @public */
+export interface MetadataBlock {
+    readonly rc: readonly MetadataRecord[];
+}
+
+/** @public */
+export interface FutureMetadataBlock {
+    readonly extUris: readonly string[];
+}
+
+/** @public */
+export interface FutureMetadata {
+    readonly name: string;
+    readonly count: number | undefined;
+    readonly bk: readonly FutureMetadataBlock[];
+}
+
+/** @public */
+export interface MetadataPart extends XmlPartModel {
+    readonly metadataTypes: readonly MetadataType[];
+    readonly metadataStrings: readonly string[];
+    readonly futureMetadata: readonly FutureMetadata[];
+    readonly cellMetadata: readonly MetadataBlock[];
+    readonly valueMetadata: readonly MetadataBlock[];
+}
 ```
 
 ### 3.3 Facade：`facade/` 高层只读门面
@@ -1180,6 +1245,8 @@ export class Workbook {
     sharedStrings(): readonly string[];
     /** 按需流式解析并缓存 `styles.xml`（不含 `styles` 关系时为 `undefined`）。 */
     stylesPart(): StylesPart | undefined;
+    /** 按需流式解析并缓存 `metadata.xml`（不含 `sheetMetadata` 关系时为 `undefined`）。 */
+    metadataPart(): MetadataPart | undefined;
 }
 ```
 
@@ -1193,6 +1260,7 @@ export class Workbook {
 | `worksheets/sheet*.xml` | 首次通过 `wb.sheet()` / `wb.sheetAt()` / `wb.sheets()` 访问该表时一次性流式解析 | `Workbook` 内按表缓存 `Sheet`；`sheet.xmlDocument()` 按需懒解析缓存 |
 | `tables/table*.xml` | 首次调用 `sheet.tableParts()` 时按 `<tableParts>` 顺序流式解析 | `Sheet` 内缓存 |
 | `comments*.xml` | 首次调用 `sheet.commentsPart()` 时流式解析 | `Sheet` 内缓存；无 `comments` 关系时返回 `undefined` |
+| `metadata.xml` | 首次调用 `wb.metadataPart()` 时流式解析 | `Workbook` 内缓存；无 `sheetMetadata` 关系时返回 `undefined` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 
@@ -1211,6 +1279,7 @@ export class Workbook {
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，或样式记录节点缺失必填属性/单个必填子元素或格式非法 |
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序或属性非法 |
 | `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，或缺少 `<authors>`/`<commentList>`/`<text>` 或属性非法 |
+| `INVALID_METADATA` | `sheetMetadata` 关系多于一个、目标 Part 缺失、`metadata.xml` 根节点不是 `<metadata>`，或子区块乱序、缺失必填项或属性非法 |
 
 ## 5. 解析规则实测依据索引
 
@@ -1233,7 +1302,8 @@ export class Workbook {
 15. [table.md](../../research/xlsx/table.md)：`xl/tables/table*.xml`（`<table>`、`<tableColumns>` 与 `<tableStyleInfo>`）；
 16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；
 17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`；
-18. [worksheet/extra-blocks.md](../../research/xlsx/worksheet/extra-blocks.md)：`<protectedRanges>`、顶层 `<sortState>`、`<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>`、`<ignoredErrors>` 及 `<drawing>`/`<legacyDrawing>`/`<legacyDrawingHF>`/`<picture>`。
+18. [worksheet/extra-blocks.md](../../research/xlsx/worksheet/extra-blocks.md)：`<protectedRanges>`、顶层 `<sortState>`、`<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>`、`<ignoredErrors>` 及 `<drawing>`/`<legacyDrawing>`/`<legacyDrawingHF>`/`<picture>`；
+19. [metadata.md](../../research/xlsx/metadata.md)：`xl/metadata.xml`（`XLDAPR` 动态数组元数据、`metadataTypes`、`metadataStrings`、`futureMetadata`、`cellMetadata` 与 `valueMetadata`）。
 
 ## 6. 增量扩展约定
 

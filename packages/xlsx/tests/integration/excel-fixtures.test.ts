@@ -855,4 +855,38 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(wb.part.workbookProtection?.workbookHashValue).toBeTruthy();
         expect(wb.part.workbookProtection?.workbookSaltValue).toBeTruthy();
     });
+
+    it('reads metadata-dynarray-excel.xlsx (xl/metadata.xml XLDAPR dynamic array & cell cm)', () => {
+        const wb = openWorkbook(loadFixture('metadata-dynarray-excel.xlsx'));
+        const sheet = wb.sheetAt(0);
+        const meta = wb.metadataPart();
+
+        expect(sheet?.cell('C1')).toMatchObject({
+            cm: 1,
+            f: { t: 'array', ref: 'C1:C3', text: '_xlfn.SEQUENCE(3,1)' },
+        });
+        expect(sheet?.cellValue('C1')?.value).toBe(1);
+        expect(sheet?.cellValue('C2')?.value).toBe(2);
+        expect(sheet?.cellValue('C3')?.value).toBe(3);
+
+        expect(meta?.path).toBe('/xl/metadata.xml');
+        expect(meta?.metadataTypes).toMatchObject([
+            {
+                name: 'XLDAPR',
+                minSupportedVersion: 120000,
+                copy: true,
+                pasteAll: true,
+                cellMeta: true,
+            },
+        ]);
+        expect(meta?.futureMetadata).toEqual([
+            {
+                name: 'XLDAPR',
+                count: 1,
+                bk: [{ extUris: ['{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}'] }],
+            },
+        ]);
+        expect(meta?.cellMetadata).toEqual([{ rc: [{ t: 1, v: 0 }] }]);
+        expect(meta?.xmlDocument().root.name).toBe('metadata');
+    });
 });

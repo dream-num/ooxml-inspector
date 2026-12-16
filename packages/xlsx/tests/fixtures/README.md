@@ -27,3 +27,4 @@
 | `rich-text-excel.xlsx` | 含多段富文本 `<rPr>`（粗斜体、删除线、单/双下划线、上/下标、outline/shadow/extend、RGB 与主题色 `tint`）及东亚注音 `<rPh>` / `<phoneticPr>` | [shared-strings.md](../../../../docs/research/xlsx/shared-strings.md) |
 | `sheet-extra-excel.xlsx` | 含 `<protectedRanges>`、顶层 `<sortState>`、顶层 `<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>` 与 `<ignoredErrors>` | [worksheet/extra-blocks.md](../../../../docs/research/xlsx/worksheet/extra-blocks.md) |
 | `workbook-protection-excel.xlsx` | 含 Excel 原生 SHA-512 `<workbookProtection>`（`lockStructure="1"`、`workbookAlgorithmName`/`workbookHashValue`/`workbookSaltValue`/`workbookSpinCount`）与 `<fileVersion>` | [workbook.md](../../../../docs/research/xlsx/workbook.md) |
+| `metadata-dynarray-excel.xlsx` | 含 Excel 原生动态数组公式 `=SEQUENCE(3,1)` 产出的 `xl/metadata.xml`（`XLDAPR`、`futureMetadata`、`cellMetadata`、`cm="1"`）与 `xl/calcChain.xml` | [metadata.md](../../../../docs/research/xlsx/metadata.md) |
