@@ -33,6 +33,7 @@ import type { WorksheetPart } from '../../parts/worksheet/index.js';
 import { FChartsheet } from '../chartsheet.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 import { normalizeName } from '../shared/name-match.js';
+import { createDeclaredStyleLookup } from '../style.js';
 import { FWorksheet } from '../worksheet/index.js';
 import { WorkbookRelLoader } from './rel-loader.js';
 
@@ -156,6 +157,7 @@ export class FWorkbook {
     private cachedTableByLowerName: ReadonlyMap<string, WorkbookTableMatch> | undefined;
     private readonly worksheetPartCacheByPath = new Map<string, WorksheetPart>();
     private readonly chartsheetPartCacheByPath = new Map<string, ChartsheetPart>();
+    private readonly lookupDeclaredStyle = createDeclaredStyleLookup(() => this.parts.styles());
     private readonly relLoader = new WorkbookRelLoader();
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
@@ -693,6 +695,7 @@ export class FWorkbook {
                 entry.tab.sheetId,
                 entry.tab.state,
                 parsed,
+                this.lookupDeclaredStyle,
                 () => this.sharedStrings(),
                 () => this.parts.sharedStrings(),
                 (id) => this.person(id),

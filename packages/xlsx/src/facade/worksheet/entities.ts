@@ -17,6 +17,7 @@ import type {
     Hyperlink,
     WorksheetPart,
 } from '../../parts/worksheet/index.js';
+import type { FDeclaredStyle } from '../style.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import type { FCell } from './cell.js';
 import type { FWorksheet } from './index.js';
@@ -98,7 +99,7 @@ export interface FThreadedComment {
 }
 
 /**
- * 供 `FCell` / `FRange` 内部委托回调 `FWorksheet` 的宿主契约，不对外暴露。
+ * 工作表只读句柄通过此内部契约调用 `FWorksheet`。
  * @internal
  */
 export interface WorksheetFacadeHost {
@@ -106,6 +107,7 @@ export interface WorksheetFacadeHost {
     readonly path: string;
     readonly rawWorksheet: WorksheetPart;
     createCell(row: number, col: number, ref?: string): FCell;
+    resolveDeclaredStyle(index: number | undefined): FDeclaredStyle | undefined;
     resolveCellValue(cell: Cell): ResolvedCellValue;
     resolveCellRichText(cell: Cell): RichText | undefined;
     findMergedRange(row: number, col: number): FRange | undefined;

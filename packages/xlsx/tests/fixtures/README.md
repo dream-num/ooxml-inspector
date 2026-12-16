@@ -2,7 +2,7 @@
 
 本目录收录由真实 **Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）** 生成并保存的最小公开 `.xlsx` 样张，用于回归验证 `@ooxml-inspector/xlsx` 对真实 Excel 产物的解析结果。
 
-入库脱敏说明：仅将 `docProps/core.xml` 中的 `lastModifiedBy` 替换为 `fixture` 并移除 `xl/workbook.xml` 中的本机路径节点 `<x15ac:absPath>`；其余所有工作表、共享字符串、样式与关系 Part 均与 Excel 原始保存字节完全一致。
+入库脱敏说明：将 `docProps/core.xml` 中的 `lastModifiedBy` 替换为 `fixture`（`styles-direct-excel.xlsx` 同时替换 `creator`） 并移除 `xl/workbook.xml` 中的本机路径节点 `<x15ac:absPath>`；其余所有工作表、共享字符串、样式与关系 Part 均与 Excel 原始保存字节完全一致。
 
 | 文件名 | 实测内容与覆盖规则 | 对应研究档案 |
 | --- | --- | --- |
@@ -13,6 +13,7 @@
 | `dimension-excel.xlsx` | 含空表（`A1`）、单格非 `A1`（`C4`）、稀疏多格（`B2:E7`）及合并与纯样式空单元格共同决定范围（`B2:F5`） | [worksheet/dimension.md](../../../../docs/research/xlsx/worksheet/dimension.md) |
 | `merge-cells-excel.xlsx` | 含无合并工作表（省略 `<mergeCells>`）与横向（`A1:C1`）、纵向（`A3:A5`）、二维块（`C3:E5`）合并区域 | [worksheet/merge-cells.md](../../../../docs/research/xlsx/worksheet/merge-cells.md) |
 | `cols-rows-excel.xlsx` | 含默认空白工作表与自定义列宽、合并相邻列（`B:C`）、隐藏列、AutoFit、列/行分组、整列/整行样式、自定义行高、隐藏行及不含单元格的空 `<row>` | [worksheet/sheet-format-pr.md](../../../../docs/research/xlsx/worksheet/sheet-format-pr.md)、[worksheet/cols.md](../../../../docs/research/xlsx/worksheet/cols.md)、[worksheet/rows.md](../../../../docs/research/xlsx/worksheet/rows.md) |
+| `styles-direct-excel.xlsx` | 同一张表中的 B:C 列、第 4 行与 D1 共享 XF 1，B4 引用粗斜体 XF 2，E1 省略样式，F1 引用自定义数字格式。显式零索引副本由测试构造 | [styles/direct.md](../../../../docs/research/xlsx/styles/direct.md) |
 | `styles-numfmts-excel.xlsx` | 含内建数字格式 `#,##0.00`（`numFmtId="4"`，省略于 `<numFmts>`）与 3 条自定义数字格式（`numFmtId` 176/177/178），验证 `<numFmts>` 解析与 `ST_Xstring` 格式串 | [styles/num-fmts.md](../../../../docs/research/xlsx/styles/num-fmts.md) |
 | `styles-fonts-excel.xlsx` | 含 Arial 14pt 粗斜体红字、删除线、单/双/单双会计下划线、上标与下标及主题字体，验证 `<fonts>` 全属性与非固定子元素顺序 | [styles/fonts.md](../../../../docs/research/xlsx/styles/fonts.md) |
 | `styles-fills-excel.xlsx` | 含保留项 `none`/`gray125`、主题色 + `tint` 填充、RGB 纯色填充、前景/背景双色 `gray125` 与 `lightTrellis` 图案填充 | [styles/fills.md](../../../../docs/research/xlsx/styles/fills.md) |

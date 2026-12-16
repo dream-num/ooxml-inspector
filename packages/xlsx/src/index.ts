@@ -121,7 +121,9 @@ export type {
     CellValueType,
     ResolvedCellValue,
 } from './facade/worksheet/cell-value.js';
+export type { FDeclaredStyle } from './facade/style.js';
 export { FCell } from './facade/worksheet/cell.js';
+export { FCol } from './facade/worksheet/col.js';
 export type {
     FComment,
     FHyperlink,
@@ -131,6 +133,7 @@ export type {
 } from './facade/worksheet/entities.js';
 export { FWorksheet } from './facade/worksheet/index.js';
 export { FRange } from './facade/worksheet/range.js';
+export { FRow } from './facade/worksheet/row.js';
 export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type {
     ChartsheetPageSetup,

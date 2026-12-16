@@ -1,0 +1,138 @@
+import { strToU8, zipSync } from 'fflate';
+import { assert, describe, expect, it } from 'vitest';
+
+import { OFFICE_REL_NS, SPREADSHEET_NS } from '../../../src/common/namespace.js';
+import type { FDeclaredStyle } from '../../../src/index.js';
+import { openWorkbook } from '../../../src/index.js';
+
+function required<T>(value: T | undefined): T {
+    assert.isDefined(value);
+    return value;
+}
+
+function workbook(styles?: string) {
+    const relNs = 'http://schemas.openxmlformats.org/package/2006/relationships';
+    const sheet = strToU8(`<worksheet xmlns="${SPREADSHEET_NS}">
+        <cols><col min="1" max="2" style="0"/><col min="3" max="3"/></cols>
+        <sheetData>
+            <row r="1" s="0" customFormat="0"><c r="A1" s="0"/><c r="B1"><v>7</v></c></row>
+            <row r="2"><c r="A2" s="1"/></row>
+        </sheetData>
+    </worksheet>`);
+    return openWorkbook(
+        zipSync({
+            '[Content_Types].xml':
+                strToU8(`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+            <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+            <Default Extension="xml" ContentType="application/xml"/>
+        </Types>`),
+            '_rels/.rels': strToU8(`<Relationships xmlns="${relNs}">
+            <Relationship Id="w" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/>
+        </Relationships>`),
+            'xl/workbook.xml':
+                strToU8(`<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+            <sheets><sheet name="One" sheetId="1" r:id="s1"/><sheet name="Two" sheetId="2" r:id="s2"/></sheets>
+        </workbook>`),
+            'xl/_rels/workbook.xml.rels': strToU8(`<Relationships xmlns="${relNs}">
+            <Relationship Id="s1" Type="${OFFICE_REL_NS}/worksheet" Target="one.xml"/>
+            <Relationship Id="s2" Type="${OFFICE_REL_NS}/worksheet" Target="two.xml"/>
+            ${styles === undefined ? '' : `<Relationship Id="st" Type="${OFFICE_REL_NS}/styles" Target="styles.xml"/>`}
+        </Relationships>`),
+            'xl/one.xml': sheet,
+            'xl/two.xml': sheet,
+            ...(styles === undefined
+                ? {}
+                : {
+                      'xl/styles.xml': strToU8(
+                          `<styleSheet xmlns="${SPREADSHEET_NS}">${styles}</styleSheet>`,
+                      ),
+                  }),
+        }),
+    );
+}
+
+describe('直接声明的样式', () => {
+    it('显式索引 0 在同一工作簿内共享，省略时不回退到行列样式', () => {
+        const xml = '<cellXfs><xf/></cellXfs>';
+        const wb = workbook(xml);
+        const ws = required(wb.worksheetAt(0));
+        const other = required(wb.worksheetAt(1));
+        const style: FDeclaredStyle | undefined = ws.cell('A1').declaredStyle();
+        expect(style?.index).toBe(0);
+        expect(style?.partModel).toBe(wb.parts.styles()?.cellXfs[0]);
+        expect(ws.row(1).declaredStyle()).toBe(style);
+        expect(ws.col('B').declaredStyle()).toBe(style);
+        expect(other.col(1).declaredStyle()).toBe(style);
+        expect(workbook(xml).worksheetAt(0)?.row(1).declaredStyle()).not.toBe(style);
+        expect(ws.cell('B1').declaredStyle()).toBeUndefined();
+        expect(ws.row(2).declaredStyle()).toBeUndefined();
+        expect(ws.col('C').declaredStyle()).toBeUndefined();
+    });
+
+    it('按显式 ID 读取组件，保留零值、apply 标记和内嵌对象', () => {
+        const wb = workbook(`<fonts><font><b/></font></fonts>
+            <fills><fill><patternFill patternType="solid"/></fill></fills>
+            <borders><border><bottom style="thin"/></border></borders>
+            <cellXfs><xf/><xf fontId="0" fillId="0" borderId="0" applyFont="0">
+                <alignment horizontal="center"/><protection locked="0"/>
+            </xf></cellXfs>`);
+        const ws = required(wb.worksheetAt(0));
+        const styles = required(wb.parts.styles());
+        const style = required(ws.cell('A2').declaredStyle());
+        expect(style.index).toBe(1);
+        expect(style.partModel.applyFont).toBe(false);
+        expect(style.font).toBe(styles.fonts[0]);
+        expect(style.fill).toBe(styles.fills[0]);
+        expect(style.border).toBe(styles.borders[0]);
+        expect(style.alignment?.horizontal).toBe('center');
+        expect(style.protection?.locked).toBe(false);
+        const empty = required(ws.row(1).declaredStyle());
+        expect(empty.font).toBeUndefined();
+        expect(empty.fill).toBeUndefined();
+        expect(empty.border).toBeUndefined();
+    });
+
+    it('损坏的组件仅在读取对应属性时抛错', () => {
+        const wb = workbook(
+            '<fonts><font><b/></font></fonts><cellXfs><xf fontId="0" fillId="4" borderId="1"/></cellXfs>',
+        );
+        const ws = required(wb.worksheetAt(0));
+        const style = required(ws.col(1).declaredStyle());
+        expect(() => style.fill).toThrowError(
+            expect.objectContaining({ code: 'INVALID_STYLES', path: '/xl/styles.xml' }),
+        );
+        expect(() => style.border).toThrowError(/borderId/);
+        expect(style.font?.b).toBe(true);
+    });
+
+    it('按 numFmtId 查找显式定义，同 ID 多条记录只影响该 ID 的查询', () => {
+        const wb = workbook(`<numFmts>
+            <numFmt numFmtId="203" formatCode="0.0"/>
+            <numFmt numFmtId="176" formatCode="0%"/>
+            <numFmt numFmtId="203" formatCode="0.00"/>
+        </numFmts><cellXfs><xf numFmtId="176"/><xf numFmtId="203"/></cellXfs>`);
+        const ws = required(wb.worksheetAt(0));
+        expect(ws.row(1).declaredStyle()?.numFmt).toBe(wb.parts.styles()?.numFmts[1]);
+        const ambiguous = required(ws.cell('A2').declaredStyle());
+        expect(ambiguous.partModel.numFmtId).toBe(203);
+        expect(() => ambiguous.numFmt).toThrowError(/numFmtId=203/);
+        expect(wb.parts.styles()?.numFmts).toHaveLength(3);
+    });
+
+    it('无声明时不加载损坏的样式表，显式引用缺少目标时按需报错', () => {
+        const ws = required(workbook('<cellXfs/><cellXfs/>').worksheetAt(0));
+        expect(ws.cell('B1').value).toBe(7);
+        expect(ws.cell('B1').declaredStyle()).toBeUndefined();
+        expect(ws.cell('D5').declaredStyle()).toBeUndefined();
+        expect(ws.row(5).declaredStyle()).toBeUndefined();
+        expect(ws.col(5).declaredStyle()).toBeUndefined();
+        expect(() => ws.row(1).declaredStyle()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_STYLES' }),
+        );
+        expect(() => workbook().worksheetAt(0)?.col(1).declaredStyle()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_STYLES', path: '/xl/one.xml' }),
+        );
+        const short = required(workbook('<cellXfs><xf/></cellXfs>').worksheetAt(0));
+        expect(() => short.cell('A2').declaredStyle()).toThrowError('cellXfs[1]');
+    });
+});

@@ -19,11 +19,13 @@ import {
 } from '../../parts/threaded-comments/index.js';
 import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import type { SheetState } from '../../parts/workbook/index.js';
-import type { Cell, Col, Row, WorksheetPart } from '../../parts/worksheet/index.js';
+import type { Cell, WorksheetPart } from '../../parts/worksheet/index.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
+import type { FDeclaredStyle } from '../style.js';
 import { resolveCellValue } from './cell-value.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import { FCell } from './cell.js';
+import { FCol } from './col.js';
 import type {
     FComment,
     FHyperlink,
@@ -33,6 +35,7 @@ import type {
 } from './entities.js';
 import { WorksheetEntityIndex } from './indexes.js';
 import { FRange } from './range.js';
+import { FRow } from './row.js';
 
 /**
  * 电子表格中的单张普通工作表高层门面；通过 `ws.parts` 统一暴露 1:1 OOXML Part Model，
@@ -83,6 +86,10 @@ export class FWorksheet {
         sheetId: number,
         state: SheetState,
         part: WorksheetPart,
+        lookupDeclaredStyle: (
+            index: number | undefined,
+            path: string,
+        ) => FDeclaredStyle | undefined,
         getSharedStrings: () => readonly string[],
         getSharedStringsPart: () => SharedStringsPart | undefined,
         getPerson: (id: string) => Person | undefined,
@@ -123,6 +130,7 @@ export class FWorksheet {
             path: this.path,
             rawWorksheet: this.rawWorksheet,
             createCell: (row, col, ref) => this.buildCellHandle(row, col, ref),
+            resolveDeclaredStyle: (index) => lookupDeclaredStyle(index, this.path),
             resolveCellValue: (cell) => this.resolveCell(cell),
             resolveCellRichText: (cell) => this.resolveRichText(cell),
             findMergedRange: (row, col) => this.findMergedRangeAt(row, col),
@@ -303,8 +311,8 @@ export class FWorksheet {
         }
     }
 
-    /** 按 1-based 行号查找 `<row>` 元数据（非法行号抛 `XlsxError('INVALID_CELL_REF')`；稀疏缺失返回 `undefined`）。 */
-    row(rowNumber: number): Row | undefined {
+    /** 按 1-based 行号获取只读行句柄。 */
+    row(rowNumber: number): FRow {
         if (!Number.isSafeInteger(rowNumber) || rowNumber < 1) {
             throw new XlsxError(
                 'INVALID_CELL_REF',
@@ -312,11 +320,11 @@ export class FWorksheet {
                 { path: this.path },
             );
         }
-        return this.rawWorksheet.rows.get(rowNumber);
+        return new FRow(this.host, rowNumber, this.rawWorksheet.rows.get(rowNumber));
     }
 
-    /** 按 1-based 列号或 ASCII 列字母（如 `1` / `'A'` / `'aa'`）查找首个覆盖该列的 `<col>` 定义；非法参数抛 `XlsxError('INVALID_CELL_REF')`。 */
-    col(col: number | string): Col | undefined {
+    /** 按 1-based 列号或 ASCII 列字母获取只读列句柄。 */
+    col(col: number | string): FCol {
         let colIndex: number;
         if (typeof col === 'string') {
             const parsed = parseColRef(col);
@@ -338,7 +346,8 @@ export class FWorksheet {
             }
             colIndex = col;
         }
-        return this.rawWorksheet.cols.find((c) => c.min <= colIndex && colIndex <= c.max);
+        const model = this.rawWorksheet.cols.find((c) => c.min <= colIndex && colIndex <= c.max);
+        return new FCol(this.host, colIndex, model);
     }
 
     // ------------------------------------------------------------------
