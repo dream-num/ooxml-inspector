@@ -40,7 +40,7 @@ if (sheet) {
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
 | **Facade**（高层语义） | 查工作表、单元格值、公式、行列、合并区域 | `Workbook`、`Sheet`、`resolveCellValue()`；稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
-| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`wb.metadataPart()`、`wb.calcChainPart()`、`wb.coreProperties()`、`wb.extendedPropertiesPart()`、`wb.customPropertiesPart()`、`wb.externalLinkParts()`、`wb.chartsheetParts()`、`wb.personsPart()`、`sheet.tableParts()`、`sheet.commentsPart()`、`sheet.threadedCommentsPart()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`wb.themePart()`、`wb.metadataPart()`、`wb.calcChainPart()`、`wb.coreProperties()`、`wb.extendedPropertiesPart()`、`wb.customPropertiesPart()`、`wb.externalLinkParts()`、`wb.chartsheetParts()`、`wb.chartsheetDrawingPart(cs)`、`wb.drawingChartParts(drawing)`、`wb.personsPart()`、`sheet.tableParts()`、`sheet.commentsPart()`、`sheet.threadedCommentsPart()`、`sheet.drawingPart()`、`sheet.chartParts()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<extLst>` 扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
 ## 常见检查示例
@@ -118,7 +118,7 @@ console.log(wb.part.calcPr?.calcMode);
 
 ### 3. XML Tree 与 OPC：检查未建模特性、私有扩展与任意 Part
 
-遇到规范扩展区块（如 `<extLst>`、`<mc:AlternateContent>`）或尚未建模的 Part（如 `xl/theme/theme1.xml`）时，无需退回手写 ZIP 解包，直接按需获取该 Part 的 XML Tree 或底层 OPC `Part`：
+遇到规范扩展区块（如 `<extLst>`、`<mc:AlternateContent>`）或尚未建模的 Part（如 `xl/pivotTables/pivotTable1.xml`）时，无需退回手写 ZIP 解包，直接按需获取该 Part 的 XML Tree 或底层 OPC `Part`：
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -135,9 +135,9 @@ if (sheet) {
 }
 
 // 直接访问底层 OPC Package 中的任意 Part 与关系
-const theme = wb.rawPackage.part('/xl/theme/theme1.xml');
-if (theme) {
-    console.log(theme.contentType, theme.text());
+const pivot = wb.rawPackage.part('/xl/pivotTables/pivotTable1.xml');
+if (pivot) {
+    console.log(pivot.contentType, pivot.text());
 }
 ```
 
@@ -164,7 +164,7 @@ try {
 ## 公开导出与子包
 
 - **根入口（`ooxml-inspector`）**：导出 `openWorkbook`、`OpenWorkbookOptions` 与 `xlsx`（`@ooxml-inspector/xlsx` 命名空间）。
-- **子路径（`ooxml-inspector/xlsx`）**：完整重导出 `@ooxml-inspector/xlsx` 的全部公开符号（Facade、Part Model、辅助函数与 `XlsxError`；具体字段定义以 `.d.ts` 与 IDE 补全为准）。
+- **子路径（`ooxml-inspector/xlsx`）**：完整重导出 `@ooxml-inspector/xlsx` 的全部公开符号（Facade、Part Model、辅助函数、`XlsxError` 与 `DrawingMlError`；具体字段定义以 `.d.ts` 与 IDE 补全为准）。
 - **独立底层包**：仅需检查纯 OPC 容器或纯 XML 文档时，可单独安装 `@ooxml-inspector/opc` 或 `@ooxml-inspector/xml`；仅需 SpreadsheetML 时也可直接安装 `@ooxml-inspector/xlsx`。
 
 ## 支持格式

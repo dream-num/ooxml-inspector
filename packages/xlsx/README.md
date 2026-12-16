@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Read-only SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`) inspector in pure TypeScript that delivers both high-level semantics and lossless low-level OOXML fidelity. Composes `@ooxml-inspector/opc` and `@ooxml-inspector/xml` behind a single `openWorkbook` entry point.
+Read-only SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`) inspector in pure TypeScript that delivers both high-level semantics and lossless low-level OOXML fidelity. Composes `@ooxml-inspector/opc`, `@ooxml-inspector/xml`, and `@ooxml-inspector/drawingml` behind a single `openWorkbook` entry point.
 
 ## Runtime & Dependencies
 
@@ -36,7 +36,7 @@ if (sheet) {
 
     // 3. XML Tree & OPC: unmodeled blocks, <extLst> extensions, or arbitrary parts
     console.log(sheet.xmlDocument().findFirst('extLst')?.rawStr());
-    console.log(wb.rawPackage.part('/xl/theme/theme1.xml')?.path);
+    console.log(wb.rawPackage.part('/xl/pivotTables/pivotTable1.xml')?.path);
 }
 ```
 
@@ -47,7 +47,7 @@ Start at the highest level that answers your question and drop down only when yo
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
 | **Facade** (Semantics) | Look up worksheets, cell values, rows, columns, and merged ranges | `Workbook`, `Sheet`, `resolveCellValue()`; sparse coordinate lookup and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
-| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.) | `wb.part`, `sheet.part`, `wb.stylesPart()`, `wb.sharedStringsPart()`, `wb.metadataPart()`, `wb.calcChainPart()`, `wb.coreProperties()`, `wb.extendedPropertiesPart()`, `wb.customPropertiesPart()`, `wb.externalLinkParts()`, `wb.chartsheetParts()`, `wb.personsPart()`, `sheet.tableParts()`, `sheet.commentsPart()`, `sheet.threadedCommentsPart()`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` |
+| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.) | `wb.part`, `sheet.part`, `wb.stylesPart()`, `wb.sharedStringsPart()`, `wb.themePart()`, `wb.metadataPart()`, `wb.calcChainPart()`, `wb.coreProperties()`, `wb.extendedPropertiesPart()`, `wb.customPropertiesPart()`, `wb.externalLinkParts()`, `wb.chartsheetParts()`, `wb.chartsheetDrawingPart(cs)`, `wb.drawingChartParts(drawing)`, `wb.personsPart()`, `sheet.tableParts()`, `sheet.commentsPart()`, `sheet.threadedCommentsPart()`, `sheet.drawingPart()`, `sheet.chartParts()`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
 ## API Overview
@@ -61,14 +61,15 @@ Start at the highest level that answers your question and drop down only when yo
 - **`Workbook`**
   - Worksheet access: `sheets()`, `sheet(name)`, `sheetAt(index)` in `<sheets>` document order (filters out non-worksheet tabs such as chartsheets; `wb.part.sheets` preserves all declared entries).
   - Convenience accessors: `date1904`, `sharedStrings()` (decoded shared string table with single-pass `ST_Xstring` unescaping and `<rPh>` phonetic runs excluded).
-  - Drill-down: `part` (`WorkbookPart`), `sharedStringsPart()`, `stylesPart()`, `metadataPart()`, `calcChainPart()`, `coreProperties()`, `extendedPropertiesPart()`, `customPropertiesPart()`, `externalLinkParts()`, `chartsheetParts()`, `personsPart()`, `xmlDocument()`, `rawPart`, `rawPackage`.
+  - Drill-down: `part` (`WorkbookPart`), `sharedStringsPart()`, `stylesPart()`, `themePart()`, `metadataPart()`, `calcChainPart()`, `coreProperties()`, `extendedPropertiesPart()`, `customPropertiesPart()`, `externalLinkParts()`, `chartsheetParts()`, `chartsheetDrawingPart(cs)`, `drawingChartParts(drawing)`, `personsPart()`, `xmlDocument()`, `rawPart`, `rawPackage`.
 - **`Sheet`**
   - Metadata and common views: `name`, `sheetId`, `state`, `path`, `dimension`, `sheetFormatPr`, `cols`, `rows`, `mergeCells`.
   - Sparse lookup: `col(colIndex)`, `row(rowNumber)`, `cell(ref)`, `cellAt(row, col)`, `forEachCell(fn)`.
   - Semantic values: `cellValue(ref)`, `cellValueAt(row, col)` returning `ResolvedCellValue` (`value`, `valueType`, `hasCachedValue`).
-  - Drill-down: `part` (`WorksheetPart`), `tableParts()`, `commentsPart()`, `threadedCommentsPart()`, `xmlDocument()`, `rawPart`.
+  - Drill-down: `part` (`WorksheetPart`), `tableParts()`, `commentsPart()`, `threadedCommentsPart()`, `drawingPart()`, `chartParts()`, `xmlDocument()`, `rawPart`.
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**: Standalone semantic value resolver for any `Cell`.
 - **`richTextToPlainText(richText)`**: Extracts plain text from a `RichText` value (`sharedStringsPart().si[index]`, `cell.is`, or `commentsPart().commentList[index].text`), excluding `<rPh>` phonetic runs.
+- **`drawingTextBodyToPlainText(textBody)`**: Extracts plain text from a DrawingML `DrawingTextBody` (`sp.txBody` in `DrawingPart`, or `tx.rich` after narrowing `ChartTitle.tx?.type === 'rich'` in `ChartPart`).
 
 ### Part Model (1:1 OOXML Models)
 
@@ -91,12 +92,16 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 | `xl/chartsheets/sheet*.xml` | `wb.chartsheetParts()` | `ChartsheetPart` |
 | `xl/threadedComments/threadedComment*.xml` | `sheet.threadedCommentsPart()` | `ThreadedCommentsPart` |
 | `xl/persons/person.xml` | `wb.personsPart()` | `PersonsPart` |
+| `xl/theme/theme*.xml` | `wb.themePart()` | `ThemePart` |
+| `xl/drawings/drawing*.xml` | `sheet.drawingPart()`, `wb.chartsheetDrawingPart(cs)` | `DrawingPart` |
+| `xl/charts/chart*.xml` | `sheet.chartParts()`, `wb.drawingChartParts(drawing)` | `ChartPart` |
 
 Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments/persons) element and attribute names and are exported from this package. Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
 
 ### Error Handling
 
-- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook, worksheet, chartsheet, shared strings, styles, table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, cell reference, or cell value structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`.)
+- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook, worksheet, chartsheet, drawing (including DrawingML shape/text/fill validation errors inside `sheet.drawingPart()` / `wb.chartsheetDrawingPart(cs)`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, cell reference, or cell value structures.
+- `DrawingMlError` (re-exported from `@ooxml-inspector/drawingml`, with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`): Thrown directly by `wb.themePart()` (`INVALID_THEME`) and `sheet.chartParts()` / `wb.drawingChartParts(drawing)` (`INVALID_CHART`) on malformed theme or chart structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`; syntactically malformed XML throws `XmlError` from `@ooxml-inspector/xml`.)
 
 ## License
 

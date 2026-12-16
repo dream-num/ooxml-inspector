@@ -1,0 +1,57 @@
+# @ooxml-inspector/drawingml
+
+English | [中文](./README.zh-CN.md)
+
+Internal shared DrawingML (ECMA-376 Part 1 §20.1 `a:` Main and §21.2 `c:` Chart) streaming parser in pure TypeScript, built for format packages such as `@ooxml-inspector/xlsx` (and future `docx`/`pptx` packages).
+
+End users inspecting Office documents should install `ooxml-inspector` or `@ooxml-inspector/xlsx` rather than depending on this package directly.
+
+## Runtime & Dependencies
+
+- **Runtimes**: Node.js 20+, Bun, and modern browsers (ESM, pure TypeScript/JavaScript, no native bindings).
+- **Peer dependencies**: None.
+- **Dependencies**: `@ooxml-inspector/xml`, `@ooxml-inspector/opc`.
+
+## Scope
+
+- **Standalone DrawingML Parts**:
+  - `parseThemePart(part)` → `ThemePart` (`a:theme`, Transitional & Strict) with lazy cached `xmlDocument()`.
+  - `parseChartPart(part)` → `ChartPart` (`c:chartSpace`, Transitional & Strict) covering all 16 ECMA-376 chart plot types, 4 axis types, series caches/formulas, titles, legends, data labels, trendlines, error bars, and print settings, with lazy cached `xmlDocument()`.
+- **Host-agnostic `a:` subtree streaming readers**:
+  - Colors: `readDrawingColor`, `readDrawingColorElement`, `isDrawingColorTag`.
+  - Geometry & transforms: `parseDrawingCoordinate`, `parsePositiveCoordinate`, `readDrawingPoint2D`, `readDrawingSize2D`, `readDrawingTransform2D`, `readDrawingGroupTransform2D`, `readDrawingRelativeRect`.
+  - Shape & picture properties: `readNonVisualDrawingProps`, `isDrawingFillTag`, `readDrawingFill`, `readDrawingBlipFill`, `readDrawingLineProperties`, `readDrawingShapeProperties`, `readDrawingGroupShapeProperties`.
+  - Text bodies: `readDrawingTextBody`, `drawingTextBodyToPlainText`.
+- **Out of scope**: Format-specific anchors and hosts (`xdr:` SpreadsheetML Drawing, `wp:` WordprocessingML Drawing, `p:` PresentationML shapes) and format-specific theme index mapping remain in each format package.
+
+## Usage (Format Packages)
+
+```ts
+import { openPackage } from '@ooxml-inspector/opc';
+import { drawingTextBodyToPlainText, parseChartPart, parseThemePart } from '@ooxml-inspector/drawingml';
+
+const pkg = openPackage(bytes);
+const themePart = pkg.part('/xl/theme/theme1.xml');
+if (themePart) {
+    const theme = parseThemePart(themePart);
+    console.log(theme.name, theme.themeElements.clrScheme.name);
+}
+
+const chartPart = pkg.part('/xl/charts/chart1.xml');
+if (chartPart) {
+    const chart = parseChartPart(chartPart);
+    const tx = chart.chart.title?.tx;
+    if (tx?.type === 'rich') {
+        console.log(drawingTextBodyToPlainText(tx.rich));
+    }
+}
+```
+
+## Error Handling
+
+- `DrawingMlError` (with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'` and optional `path`): Thrown on DrawingML structure/schema validation errors, missing required elements/attributes, sequence or mutually exclusive choice violations, or out-of-range values. (`parseThemePart` also wraps malformed XML `XmlError` into `DrawingMlError('INVALID_THEME', ..., { cause })`.)
+- `XmlError` (from `@ooxml-inspector/xml`): Propagated directly when `parseChartPart` or shared `a:` readers encounter syntactically malformed XML or invalid UTF-8.
+
+## License
+
+MIT

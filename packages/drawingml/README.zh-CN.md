@@ -1,0 +1,57 @@
+# @ooxml-inspector/drawingml
+
+[English](./README.md) | 中文
+
+面向格式包（如 `@ooxml-inspector/xlsx` 及后续 `docx`/`pptx`）复用的纯 TypeScript DrawingML 内部共享解析包，覆盖 ECMA-376 Part 1 §20.1（`a:` DrawingML Main）与 §21.2（`c:` DrawingML Chart）的流式只读解析。
+
+检查 Office 文档的终端用户请直接安装 `ooxml-inspector` 或 `@ooxml-inspector/xlsx`，无需直接依赖本包。
+
+## 运行环境与依赖
+
+- **运行环境**：Node.js 20+、Bun 与现代浏览器（ESM，纯 TypeScript/JavaScript，无原生绑定）。
+- **Peer Dependencies**：无。
+- **内部依赖**：`@ooxml-inspector/xml`、`@ooxml-inspector/opc`。
+
+## 职责边界
+
+- **独立 DrawingML Part 解析**：
+  - `parseThemePart(part)` → `ThemePart`（`a:theme`，兼容 Transitional 与 Strict），附带懒解析缓存的 `xmlDocument()`。
+  - `parseChartPart(part)` → `ChartPart`（`c:chartSpace`，兼容 Transitional 与 Strict），覆盖 ECMA-376 全部 16 种图表类型、4 类坐标轴、系列公式与缓存、标题、图例、数据标签、趋势线、误差线与打印设置，附带懒解析缓存的 `xmlDocument()`。
+- **宿主无关的 `a:` 子树流式读取器**：
+  - 颜色基元：`readDrawingColor`、`readDrawingColorElement`、`isDrawingColorTag`。
+  - 几何与变换：`parseDrawingCoordinate`、`parsePositiveCoordinate`、`readDrawingPoint2D`、`readDrawingSize2D`、`readDrawingTransform2D`、`readDrawingGroupTransform2D`、`readDrawingRelativeRect`。
+  - 形状与图片属性：`readNonVisualDrawingProps`、`isDrawingFillTag`、`readDrawingFill`、`readDrawingBlipFill`、`readDrawingLineProperties`、`readDrawingShapeProperties`、`readDrawingGroupShapeProperties`。
+  - 文本框：`readDrawingTextBody`、`drawingTextBodyToPlainText`。
+- **边界外职责**：各格式专属锚点与宿主容器（Excel `xdr:`、Word `wp:`、PPT `p:`）以及格式专属主题色索引映射留在对应格式包内。
+
+## 使用示例（面向格式包）
+
+```ts
+import { openPackage } from '@ooxml-inspector/opc';
+import { drawingTextBodyToPlainText, parseChartPart, parseThemePart } from '@ooxml-inspector/drawingml';
+
+const pkg = openPackage(bytes);
+const themePart = pkg.part('/xl/theme/theme1.xml');
+if (themePart) {
+    const theme = parseThemePart(themePart);
+    console.log(theme.name, theme.themeElements.clrScheme.name);
+}
+
+const chartPart = pkg.part('/xl/charts/chart1.xml');
+if (chartPart) {
+    const chart = parseChartPart(chartPart);
+    const tx = chart.chart.title?.tx;
+    if (tx?.type === 'rich') {
+        console.log(drawingTextBodyToPlainText(tx.rich));
+    }
+}
+```
+
+## 错误处理
+
+- `DrawingMlError`（附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'` 与可选 `path`）：遇到非法 DrawingML 结构、缺失必填元素/属性、子元素顺序或互斥选择冲突、数值越界时快速失败抛出（其中 `parseThemePart` 也会将 XML 语法错误包装为 `DrawingMlError('INVALID_THEME', ..., { cause })`）。
+- `XmlError`（来自 `@ooxml-inspector/xml`）：`parseChartPart` 与共享 `a:` 读取器遇到畸形 XML 或非法 UTF-8 时原样透出。
+
+## 许可
+
+MIT
