@@ -1,4 +1,6 @@
 import type { Row } from '../../parts/worksheet/index.js';
+import type { FStyle } from '../style.js';
+import type { WorksheetFacadeHost } from './entities.js';
 import type { FWorksheet } from './index.js';
 
 /**
@@ -6,6 +8,7 @@ import type { FWorksheet } from './index.js';
  * @public
  */
 export class FRow {
+    private readonly host: WorksheetFacadeHost;
     readonly worksheet: FWorksheet;
     readonly row: number;
     readonly partModel: Row | undefined;
@@ -14,12 +17,18 @@ export class FRow {
     readonly hidden: boolean | undefined;
 
     /** @internal */
-    constructor(worksheet: FWorksheet, row: number, partModel: Row | undefined) {
-        this.worksheet = worksheet;
+    constructor(host: WorksheetFacadeHost, row: number, partModel: Row | undefined) {
+        this.host = host;
+        this.worksheet = host.worksheet;
         this.row = row;
         this.partModel = partModel;
         this.exists = partModel !== undefined;
         this.height = partModel?.ht;
         this.hidden = partModel?.hidden;
+    }
+
+    /** 查询自身显式引用的样式，省略索引时返回 undefined。 */
+    style(): FStyle | undefined {
+        return this.host.resolveStyle(this.partModel?.s);
     }
 }

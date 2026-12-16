@@ -10,7 +10,7 @@
 
 `src/parts/styles/` 严格属于 **Part Model（Part 忠实模型）**，仅将 `xl/styles.xml` 字节流按 ECMA-376 Part 1 翻译为不可变只读内存对象：
 
-- **只做 1:1 翻译**：不做 `cellXfs` / `cellStyleXfs` 层叠继承、不补全内建 `numFmtId`（0–163）格式串、不跨 Part 查 `theme1.xml` 计算最终 RGB 颜色、不执行 `tint` 亮度换算、不校验跨表索引（如 `fontId`、`fillId`、`borderId`、`xfId`、`dxfId` 是否越界）。上述跨表/跨 Part 语义查询归属后续 Style Facade。
+- **只做 1:1 翻译**：不做 `cellXfs` / `cellStyleXfs` 层叠继承、不补全内建 `numFmtId`（0–163）格式串、不跨 Part 查 `theme1.xml` 计算最终 RGB 颜色、不执行 `tint` 亮度换算、不校验跨表索引（如 `fontId`、`fillId`、`borderId`、`xfId`、`dxfId` 是否越界）。直接引用由第 5 节的 Style Facade 按需解析。
 - **100% 对齐 OOXML 原始标签与属性名**：子元素与属性字段名严格沿用 ECMA-376 原名（如 `<font>` 使用 `b` / `i` / `sz` / `u` / `vertAlign` / `name`，不重命名为 `bold` / `italic` / `size` / `underline`）。
 - **常规子对象不持有 `XmlNode`，仅顶层未知扩展回退**：顶层 `StylesPart` 实现 `XmlPartModel` 并提供私有字节快照懒解析 `xmlDocument(): XmlDocument`；`<numFmt>`、`<font>`、`<fill>`、`<border>`、`<xf>`、`<dxf>` 等已建模样式子对象均为纯只读数据；仅顶层 `<extLst>` 中的未建模扩展条目以 `UnknownExtension`（含独立且可 `JSON.stringify` 的 `XmlNode`）无损保留。
 - **无损省略语义**：
@@ -93,7 +93,7 @@ export interface StylesPart extends XmlPartModel {
 
 ## 5. 直接声明的样式查询
 
-**已定设计，尚未实现。** [行列句柄与样式查询](./facade.md#4-行列句柄与样式查询)中的三个 `style()` 入口都返回 `FStyle | undefined`。检查导出结果时，调用方需要区分某个位置省略了样式和显式引用第 0 条记录。这三个入口各自只读取自身声明。
+[行列句柄与样式查询](./facade.md#4-行列句柄与样式查询)中的三个 `style()` 入口都返回 `FStyle | undefined`。检查导出结果时，调用方需要区分某个位置省略了样式和显式引用第 0 条记录。这三个入口各自只读取自身声明。
 
 | 入口 | 索引来源 |
 | --- | --- |
@@ -105,7 +105,7 @@ export interface StylesPart extends XmlPartModel {
 
 ### 5.1 FStyle 代表一条 cellXfs 记录
 
-同一工作簿内，多个位置可以引用同一条 XF。门面只保存解析该记录所需的信息，不持有行、列或单元格句柄，也不提供 `source`。实现可在工作簿内按索引复用成功解析的对象。
+同一工作簿内，多个位置可以引用同一条 XF。门面只保存解析该记录所需的信息，不持有行、列或单元格句柄，也不提供 `source`。同一工作簿内按索引复用成功解析的对象。
 
 ```ts
 export interface FStyle {
@@ -138,4 +138,12 @@ const formatCode = style?.numFmt?.formatCode;
 
 即使 `applyFont="0"`，`font` 仍返回 `fontId` 直接引用的字体。调用方可用 `style.partModel.applyFont` 单独检查标记。有效样式计算留给独立设计，包括行列优先级、默认回退、XF 继承、`apply*` 判定、内建格式串和颜色推导。直接查询也不叠加条件格式或表格样式。
 
-显式索引缺少样式表或指向不存在的 XF 时，调用 `style()` 抛出 `XlsxError`。组件索引越界时，在读取对应属性时抛错，允许单独检查其他组件。样式表自身的解析错误沿用第 4 节。跨表引用的具体错误码与重复 `numFmtId` 的消歧策略仍待确认。
+样式表自身的解析错误沿用第 4 节。以下引用错误统一抛出 `XlsxError('INVALID_STYLES')`。
+
+| 条件 | 触发点 | 错误路径 |
+| --- | --- | --- |
+| 显式引用缺少样式表或 XF 越界 | 调用 `style()` | 引用所在的工作表 |
+| 字体、填充或边框索引越界 | 读取相应属性 | 样式表 |
+| 同一 `numFmtId` 有多条定义 | 读取引用该 ID 的 `numFmt` | 样式表 |
+
+首次查询显式数字格式 ID 时，工作簿按 ID 建立索引。重复的 ID 无法唯一确定记录，查询时保留歧义并报告错误。其他 ID 仍可查询，原始定义均可通过 `wb.parts.styles()?.numFmts` 检查。

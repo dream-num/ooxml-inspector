@@ -265,6 +265,29 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(nonEmptyRefs).toEqual(['A1', 'E1', 'A2', 'A3']);
     });
 
+    it('从 Excel 样张读取行列共享的 XF 和单元格直接引用的组件', () => {
+        const sheet = (name: string) => openWorkbook(loadFixture(name)).worksheetAt(0);
+        const ws = openWorkbook(loadFixture('cols-rows-excel.xlsx')).worksheet('ColsAndRows');
+        const rowStyle = ws?.row(4).style();
+        expect(rowStyle?.index).toBe(1);
+        expect(ws?.col('H').style()).toBe(rowStyle);
+        expect(sheet('styles-fonts-excel.xlsx')?.cell('A1').style()?.font?.b).toBe(true);
+        expect(
+            sheet('styles-fills-excel.xlsx')?.cell('A3').style()?.fill?.patternFill?.patternType,
+        ).toBe('lightTrellis');
+        expect(sheet('styles-borders-excel.xlsx')?.cell('B2').style()?.border?.bottom?.style).toBe(
+            'double',
+        );
+        const xfs = sheet('styles-xfs-excel.xlsx');
+        expect(xfs?.cell('A4').style()?.alignment?.textRotation).toBe(45);
+        expect(xfs?.cell('A7').style()?.protection?.locked).toBe(false);
+        const formats = sheet('styles-numfmts-excel.xlsx');
+        const builtIn = formats?.cell('A1').style();
+        expect(builtIn?.partModel.numFmtId).toBe(4);
+        expect(builtIn?.numFmt).toBeUndefined();
+        expect(formats?.cell('A4').style()?.numFmt?.formatCode).toBe('0.00"元"');
+    });
+
     it('reads styles-numfmts-excel.xlsx (<numFmts> custom formats vs omitted built-in format)', () => {
         const wb = openWorkbook(loadFixture('styles-numfmts-excel.xlsx'));
         const styles = wb.parts.styles();

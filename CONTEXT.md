@@ -31,7 +31,7 @@ _Avoid_: 链接、引用、边
 ## 三层检查视图（Facade / Part Model / XML Tree）
 
 **Facade（门面层）**：
-建立在 Part Model 之上的高层只读语义视图（统一采用 `F*` 前缀命名，如 `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FHyperlink`、`FComment`、`FThreadedComment`，以及单元格值解引用、样式继承与层叠计算、内建数字格式映射、主题色推导），仅对内存模型做编排与查询，不重新解析 XML，不污染底层忠实数据；Part 级下钻统一经 `.parts`，元素级下钻统一经 `.partModel`。
+建立在 Part Model 之上的高层只读语义视图（统一采用 `F*` 前缀命名，如 `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FStyle`、`FHyperlink`、`FComment`、`FThreadedComment`，以及单元格值解引用、样式继承与层叠计算、内建数字格式映射、主题色推导），仅对内存模型做编排与查询，不重新解析 XML，不污染底层忠实数据；Part 级下钻统一经 `.parts`，元素级下钻统一经 `.partModel`。
 _Avoid_: Layer 2、QueryLayer、Resolver、ViewModel、业务层
 
 **Part Model（Part 忠实模型）**：
@@ -47,5 +47,5 @@ _Avoid_: Layer 0、Layer 3、Raw XML、rawXml、rawXMLNode、DOM
 _Avoid_: 自定义 XML、扩展块
 
 **Cell**：
-工作表 `<sheetData>` 中单个 `<c>` 元素的忠实只读数据对象（坐标、原始类型 `t`、样式索引 `s`、值 `<v>`、公式 `<f>`、内联串 `<is>` 与元数据索引等）；语义化标量值与最终样式通过 Facade 按需获取。
+工作表 `<sheetData>` 中单个 `<c>` 元素的忠实只读数据对象（坐标、原始类型 `t`、样式索引 `s`、值 `<v>`、公式 `<f>`、内联串 `<is>` 与元数据索引等）；语义化标量值与直接声明的样式通过 Facade 按需获取。
 _Avoid_: RawCell、ResolvedCell、CellData
