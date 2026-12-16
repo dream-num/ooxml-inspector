@@ -2,9 +2,9 @@
 
 [English](./README.md) | 中文
 
-纯 TypeScript 实现的只读 OOXML 检查总入口包。
+纯 TypeScript 实现的只读 OOXML 检查库推荐入口包，面向程序化读取、单元测试、评测系统与导出检查。
 
-当前支持 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`，由 `@ooxml-inspector/xlsx` 提供）；WordprocessingML（`.docx`）与 PresentationML（`.pptx`）尚未支持。
+当前支持 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`，底层由 `@ooxml-inspector/xlsx` 提供）；WordprocessingML（`.docx`）与 PresentationML（`.pptx`）尚未支持。
 
 ## 运行环境与依赖
 
@@ -20,26 +20,146 @@ pnpm add ooxml-inspector
 ## 快速开始
 
 ```ts
+import { readFileSync } from 'node:fs';
 import { openWorkbook } from 'ooxml-inspector';
 
+const bytes = readFileSync('report.xlsx');
 const wb = openWorkbook(bytes);
 const sheet = wb.sheet('Sheet1');
 
 if (sheet) {
-    // 常规检查用 Facade，原始属性下钻 Part，未建模扩展下钻 rawXml() / rawPackage
-    console.log(sheet.cellValue('A1')?.value);
-    console.log(sheet.part.autoFilter?.ref);
-    console.log(sheet.rawXml().root.name);
+    const val = sheet.cellValue('A1');
+    console.log(val?.valueType, val?.value);
 }
 ```
 
-## 公开导出
+## 按需逐层检查
 
-- 根入口（`ooxml-inspector`）：
-  - `openWorkbook(bytes, options?)` 与 `OpenWorkbookOptions`：`.xlsx` / `.xlsm` / `.xltx` 便捷入口。
-  - `xlsx`：`@ooxml-inspector/xlsx` 命名空间重导出。
-- 子路径（`ooxml-inspector/xlsx`）：
-  - 完整重导出 `@ooxml-inspector/xlsx` 的全部公开符号（Facade、忠实 Part 模型与错误类型；用法见 `@ooxml-inspector/xlsx`）。
+按当前检查任务的粒度选择入口：常见查询直接用 Facade，需要核对原始 OOXML 属性或检查未建模特性时再逐层下钻。
+
+| 场景 | 使用入口 | 特点 |
+| --- | --- | --- |
+| 查工作表、单元格值、公式、行列、合并区域 | **Facade**：`Workbook`、`Sheet`、`resolveCellValue()` | 稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
+| Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、数据验证、表格、批注、定义名称等） | **Part 忠实模型**：`wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`sheet.tableParts()`、`sheet.commentsPart()` | 流式直出纯数据对象，1:1 对齐 OOXML 标签与属性名，省略的可选属性保持 `undefined` |
+| 检查未建模特性、`<extLst>` 扩展或包内其他 Part | **`rawXml()` 与 `wb.rawPackage`** | 每个 Part（及 `Workbook`/`Sheet`）按需懒解析并缓存 `XmlDocument`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
+
+## 常见检查示例
+
+### 1. 检查单元格、公式与布局（Facade）
+
+```ts
+import { openWorkbook } from 'ooxml-inspector';
+
+const wb = openWorkbook(bytes);
+const sheet = wb.sheet('Summary');
+
+if (sheet) {
+    // 单元格原始 OOXML 属性（t、s、cm、vm、v、f）与跨 Part 语义值
+    const cell = sheet.cell('C2');
+    const val = sheet.cellValue('C2');
+    console.log(cell?.t, cell?.s, cell?.f?.text, cell?.f?.t);
+    console.log(val?.valueType, val?.value, val?.hasCachedValue);
+
+    // 工作表布局与合并单元格
+    console.log(sheet.dimension?.ref);
+    console.log(sheet.col(1)?.width, sheet.row(2)?.ht, sheet.row(2)?.customHeight);
+    console.log(sheet.mergeCells.map((m) => m.ref));
+
+    // 遍历全部非空单元格
+    sheet.forEachCell((c) => {
+        if (c.f) {
+            console.log(c.ref, c.f.text);
+        }
+    });
+}
+```
+
+### 2. 检查样式、工作表特性、表格与批注（Part 忠实模型）
+
+Facade 未直接封装的特性或需要核对原始 OOXML 字段时，直接访问 Part 忠实模型。关联 Part（样式表、表格、批注等）只在首次调用对应方法时按需流式解析并缓存。
+
+```ts
+import { openWorkbook } from 'ooxml-inspector';
+
+const wb = openWorkbook(bytes);
+const sheet = wb.sheet('Summary');
+
+if (sheet) {
+    // 按单元格样式索引 s 读取样式表（cellXfs -> fonts / fills / borders / numFmts）
+    const styles = wb.stylesPart();
+    const cell = sheet.cell('A1');
+    const xf = cell?.s !== undefined ? styles?.cellXfs[cell.s] : undefined;
+    const font = xf?.fontId !== undefined ? styles?.fonts[xf.fontId] : undefined;
+    console.log(xf?.numFmtId, font?.name, font?.sz, font?.b);
+
+    // 工作表冻结窗格、筛选与条件格式
+    console.log(sheet.part.sheetViews[0]?.pane?.state);
+    console.log(sheet.part.autoFilter?.ref);
+    console.log(sheet.part.conditionalFormattings.length);
+
+    // 表格与批注（按工作表 .rels 关系按需解析）
+    for (const table of sheet.tableParts()) {
+        console.log(table.displayName, table.ref, table.tableColumns.map((col) => col.name));
+    }
+    const comments = sheet.commentsPart();
+    console.log(comments?.authors, comments?.commentList.map((c) => [c.ref, c.text]));
+}
+
+// 工作簿级定义名称与计算配置
+console.log(wb.part.definedNames.map((dn) => [dn.name, dn.text]));
+console.log(wb.part.calcPr?.calcMode);
+```
+
+### 3. 检查未建模特性、私有扩展与底层 OPC 包（`rawXml()` / `rawPackage`）
+
+遇到规范扩展区块（如 `<extLst>`、`<mc:AlternateContent>`）或尚未建模的 Part（如 `xl/metadata.xml`）时，无需退回手写 ZIP 解包：
+
+```ts
+import { openWorkbook } from 'ooxml-inspector';
+
+const wb = openWorkbook(bytes);
+const sheet = wb.sheet('Summary');
+
+if (sheet) {
+    // 首次调用 rawXml() 时按需解析并缓存当前 Part 的 XmlDocument
+    const extLst = sheet.rawXml().findFirst('extLst');
+    if (extLst) {
+        console.log(extLst.rawStr());
+    }
+}
+
+// 直接访问底层 OPC Package 中的任意 Part 与关系
+const metadata = wb.rawPackage.part('/xl/metadata.xml');
+if (metadata) {
+    console.log(metadata.contentType, metadata.text());
+}
+```
+
+### 4. 配置选项与错误处理
+
+`openWorkbook(bytes, options?)` 默认限制解压总字节数为 200 MiB（`maxUncompressedBytes`）。需要导入完整类型或捕获类型化错误时，从 `ooxml-inspector/xlsx` 子路径导入：
+
+```ts
+import { openWorkbook } from 'ooxml-inspector';
+import { XlsxError, type Sheet, type StylesPart } from 'ooxml-inspector/xlsx';
+
+try {
+    const wb = openWorkbook(bytes, { maxUncompressedBytes: 50 * 1024 * 1024 });
+    const sheet: Sheet | undefined = wb.sheetAt(0);
+    const styles: StylesPart | undefined = wb.stylesPart();
+    console.log(sheet?.name, styles?.cellXfs.length);
+} catch (err) {
+    if (err instanceof XlsxError) {
+        console.error(err.code, err.path, err.message);
+    }
+}
+```
+
+## 公开导出与子包
+
+- **根入口（`ooxml-inspector`）**：导出 `openWorkbook`、`OpenWorkbookOptions` 与 `xlsx`（`@ooxml-inspector/xlsx` 命名空间）。
+- **子路径（`ooxml-inspector/xlsx`）**：完整重导出 `@ooxml-inspector/xlsx` 的全部公开符号（Facade、忠实 Part 模型、辅助函数与 `XlsxError`；具体字段定义以 `.d.ts` 与 IDE 补全为准）。
+- **独立底层包**：仅需检查纯 OPC 容器或纯 XML 文档时，可单独安装 `@ooxml-inspector/opc` 或 `@ooxml-inspector/xml`；仅需 SpreadsheetML 时也可直接安装 `@ooxml-inspector/xlsx`。
 
 ## 支持格式
 

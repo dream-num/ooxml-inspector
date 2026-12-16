@@ -11,6 +11,90 @@ Read-only OOXML inspection library in pure TypeScript, built for programmatic re
 - **Pure TypeScript, zero native bindings**: Depends only on lightweight pure-JS libraries (`saxes` and `fflate`), running in Node.js 20+, Bun, and modern browsers without .NET or native toolchains.
 - **Standards-strict layering**: Each package owns a single ECMA-376 or W3C specification boundary (`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/xlsx`), verified against ECMA-376 clauses and real Microsoft Excel fixtures.
 
+## Quick Start
+
+Install the recommended top-level package `ooxml-inspector` without manually wiring OPC or XML layers:
+
+```bash
+pnpm add ooxml-inspector
+```
+
+### Choosing the Right Layer
+
+| Task | Entry Point | Guarantees |
+| --- | --- | --- |
+| Look up worksheets, cell values, formulas, rows, columns, and merged ranges | **Facade**: `Workbook`, `Sheet`, `resolveCellValue()` | Sparse coordinate lookup and cross-part semantic value resolution |
+| Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, frozen panes, filters, conditional formatting, tables, comments, defined names, etc.) | **Faithful Part models**: `wb.part`, `sheet.part`, `wb.stylesPart()`, `sheet.tableParts()`, `sheet.commentsPart()` | 1:1 OOXML tag and attribute names; omitted optional attributes remain `undefined` |
+| Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | **`rawXml()` and `wb.rawPackage`** | Lazy cached Part-level `XmlDocument` and direct OPC access to any package part |
+
+### 1. Inspect Cells, Formulas, and Layout (Facade)
+
+```ts
+import { openWorkbook } from 'ooxml-inspector';
+
+const wb = openWorkbook(exportedBytes);
+const sheet = wb.sheet('Summary');
+
+if (sheet) {
+    const cell = sheet.cell('C2');
+    const val = sheet.cellValue('C2');
+    console.log(cell?.t, cell?.s, cell?.f?.text, val?.valueType, val?.value, val?.hasCachedValue);
+
+    console.log(sheet.dimension?.ref);
+    console.log(sheet.col(1)?.width, sheet.row(2)?.ht, sheet.row(2)?.customHeight);
+    console.log(sheet.mergeCells.map((m) => m.ref));
+}
+```
+
+### 2. Inspect Styles, Sheet Features, Tables, and Comments (Faithful Part Models)
+
+```ts
+import { openWorkbook } from 'ooxml-inspector';
+
+const wb = openWorkbook(exportedBytes);
+const sheet = wb.sheet('Summary');
+
+if (sheet) {
+    // Styles are loaded on demand: resolve cell.s through cellXfs and fonts
+    const styles = wb.stylesPart();
+    const cell = sheet.cell('A1');
+    const xf = cell?.s !== undefined ? styles?.cellXfs[cell.s] : undefined;
+    const font = xf?.fontId !== undefined ? styles?.fonts[xf.fontId] : undefined;
+    console.log(xf?.numFmtId, font?.name, font?.sz, font?.b);
+
+    // Frozen panes, auto-filters, tables, and comments
+    console.log(sheet.part.sheetViews[0]?.pane?.state, sheet.part.autoFilter?.ref);
+    console.log(sheet.tableParts().map((t) => [t.displayName, t.ref]));
+    console.log(sheet.commentsPart()?.commentList.map((c) => [c.ref, c.text]));
+}
+
+console.log(wb.part.definedNames.map((dn) => [dn.name, dn.text]));
+```
+
+### 3. Inspect Unmodeled Blocks, Extensions, and Raw OPC (`rawXml()` / `rawPackage`)
+
+```ts
+import { openWorkbook } from 'ooxml-inspector';
+import { XlsxError } from 'ooxml-inspector/xlsx';
+
+try {
+    const wb = openWorkbook(exportedBytes);
+    const sheet = wb.sheet('Summary');
+
+    // Lazy Part-level XmlDocument
+    console.log(sheet?.rawXml().findFirst('extLst')?.rawStr());
+
+    // Direct access to any OPC part in the archive
+    console.log(wb.rawPackage.part('/xl/metadata.xml')?.contentType);
+} catch (err) {
+    if (err instanceof XlsxError) {
+        console.error(err.code, err.path, err.message);
+    }
+}
+```
+
+See [`ooxml-inspector`](./packages/ooxml-inspector/README.md) and [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) for full export and API overviews.
+
 ## Comparison with Existing Tools
 
 - **vs. general read/write spreadsheet libraries (`openpyxl`, `SheetJS`, `exceljs`, `calamine`, etc.)**:
@@ -21,44 +105,14 @@ Read-only OOXML inspection library in pure TypeScript, built for programmatic re
 
 ## Packages
 
-Format packages provide a single entry point and compose the lower-level packages internally. Lower-level packages are also published independently for direct OPC or XML inspection.
+Install the recommended top-level package `ooxml-inspector` for everyday usage. Lower-level packages are also published independently for direct OPC or XML inspection.
 
 | Layer | Package | Responsibility | Version |
 | --- | --- | --- | --- |
-| Aggregate | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (currently exports `.xlsx` via `@ooxml-inspector/xlsx`; `.docx` and `.pptx` not yet supported) | `0.1.0` |
+| Recommended Entry | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (currently supports `.xlsx`; `.docx` and `.pptx` not yet supported) | `0.1.0` |
 | Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Single-entry `.xlsx` / `.xlsm` / `.xltx` inspector (`openWorkbook`) with Facade, streamed faithful Part models, and lazy Part-level `rawXml()` | `0.1.0` |
 | Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container: ZIP unpacking, Part paths, faithful `[Content_Types].xml` & `*.rels` models with lazy `rawXml()` | `0.1.0` |
 | Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`readXml` / `XmlReader`) and on-demand tree (`XmlDocument`, `XmlNode`) | `0.1.0` |
-
-## Quick Start
-
-Install `ooxml-inspector` (or `@ooxml-inspector/xlsx` directly) to inspect `.xlsx` files without manually wiring OPC or XML layers:
-
-```bash
-pnpm add ooxml-inspector
-```
-
-```ts
-import { openWorkbook } from 'ooxml-inspector';
-
-const wb = openWorkbook(exportedBytes);
-const sheet = wb.sheet('Summary');
-
-if (sheet) {
-    // 1. Common tasks: inspect cells, resolved values, and layout via Facade
-    const cell = sheet.cell('C1');
-    const val = sheet.cellValue('C1');
-    console.log(sheet.dimension?.ref, cell?.cm, cell?.f, val?.valueType, val?.value);
-
-    // 2. Unwrapped features or exact OOXML attributes: read faithful Part models
-    console.log(sheet.part.autoFilter?.ref);
-    console.log(wb.stylesPart()?.cellXfs[cell?.s ?? 0]?.numFmtId);
-
-    // 3. Unmodeled blocks, extensions, or custom parts: access rawXml() / rawPackage
-    console.log('root:', sheet.rawXml().root.name);
-    console.log('has metadata:', wb.rawPackage.part('/xl/metadata.xml') !== undefined);
-}
-```
 
 ## Development
 

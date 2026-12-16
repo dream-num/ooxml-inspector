@@ -11,6 +11,90 @@
 - **纯 TypeScript，无原生依赖**：仅依赖纯 JS 底层库（`saxes`、`fflate`），不依赖 .NET 或本地编译工具链，运行于 Node.js 20+、Bun 与现代浏览器。
 - **按标准严格分层**：每个包对应单一规范边界（`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/xlsx`），解析行为结合 ECMA-376 规范与真实 Microsoft Excel 样张双重验证。
 
+## 快速开始
+
+推荐直接安装总入口包 `ooxml-inspector`，无需手动组合底层 OPC 或 XML 包：
+
+```bash
+pnpm add ooxml-inspector
+```
+
+### 按需逐层检查
+
+| 场景 | 使用入口 | 特点 |
+| --- | --- | --- |
+| 查工作表、单元格值、公式、行列、合并区域 | **Facade**：`Workbook`、`Sheet`、`resolveCellValue()` | 稀疏坐标查找与跨 Part 语义值解析 |
+| Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、表格、批注、定义名称等） | **Part 忠实模型**：`wb.part`、`sheet.part`、`wb.stylesPart()`、`sheet.tableParts()`、`sheet.commentsPart()` | 1:1 对齐 OOXML 标签与属性名，省略属性保持 `undefined` |
+| 检查未建模特性、`<extLst>` 私有扩展或包内任意 Part | **`rawXml()` 与 `wb.rawPackage`** | Part 级按需懒解析缓存 `XmlDocument`，底层 OPC 整包直达 |
+
+### 1. 检查单元格、公式与布局（Facade）
+
+```ts
+import { openWorkbook } from 'ooxml-inspector';
+
+const wb = openWorkbook(exportedBytes);
+const sheet = wb.sheet('Summary');
+
+if (sheet) {
+    const cell = sheet.cell('C2');
+    const val = sheet.cellValue('C2');
+    console.log(cell?.t, cell?.s, cell?.f?.text, val?.valueType, val?.value, val?.hasCachedValue);
+
+    console.log(sheet.dimension?.ref);
+    console.log(sheet.col(1)?.width, sheet.row(2)?.ht, sheet.row(2)?.customHeight);
+    console.log(sheet.mergeCells.map((m) => m.ref));
+}
+```
+
+### 2. 检查样式、工作表特性、表格与批注（Part 忠实模型）
+
+```ts
+import { openWorkbook } from 'ooxml-inspector';
+
+const wb = openWorkbook(exportedBytes);
+const sheet = wb.sheet('Summary');
+
+if (sheet) {
+    // 样式表按需加载：通过 cell.s 定位 cellXfs 与字体
+    const styles = wb.stylesPart();
+    const cell = sheet.cell('A1');
+    const xf = cell?.s !== undefined ? styles?.cellXfs[cell.s] : undefined;
+    const font = xf?.fontId !== undefined ? styles?.fonts[xf.fontId] : undefined;
+    console.log(xf?.numFmtId, font?.name, font?.sz, font?.b);
+
+    // 冻结窗格、自动筛选、表格与批注
+    console.log(sheet.part.sheetViews[0]?.pane?.state, sheet.part.autoFilter?.ref);
+    console.log(sheet.tableParts().map((t) => [t.displayName, t.ref]));
+    console.log(sheet.commentsPart()?.commentList.map((c) => [c.ref, c.text]));
+}
+
+console.log(wb.part.definedNames.map((dn) => [dn.name, dn.text]));
+```
+
+### 3. 检查未建模区块、私有扩展与底层 OPC（`rawXml()` / `rawPackage`）
+
+```ts
+import { openWorkbook } from 'ooxml-inspector';
+import { XlsxError } from 'ooxml-inspector/xlsx';
+
+try {
+    const wb = openWorkbook(exportedBytes);
+    const sheet = wb.sheet('Summary');
+
+    // Part 级按需解析 XmlDocument
+    console.log(sheet?.rawXml().findFirst('extLst')?.rawStr());
+
+    // 整包任意 Part 直达
+    console.log(wb.rawPackage.part('/xl/metadata.xml')?.contentType);
+} catch (err) {
+    if (err instanceof XlsxError) {
+        console.error(err.code, err.path, err.message);
+    }
+}
+```
+
+完整导出说明与 API 概览见 [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) 与 [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md)。
+
 ## 与现有方案的差异
 
 - **对比常规读写库（`openpyxl`、`SheetJS`、`exceljs`、`calamine` 等）**：
@@ -21,44 +105,14 @@
 
 ## 包结构
 
-格式包提供单入口并在内部组合底层包；底层基础包也独立发布，支持直接检查 OPC 容器或 XML。
+日常使用直接安装推荐总入口 `ooxml-inspector`；底层基础包也独立发布，支持直接检查 OPC 容器或 XML。
 
 | 层级 | 包名 | 职责 | 版本 |
 | --- | --- | --- | --- |
-| 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层统一入口包（当前仅导出 `.xlsx`，`.docx` 与 `.pptx` 尚未支持） | `0.1.0` |
+| 推荐总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层统一入口包（当前支持 `.xlsx`，`.docx` 与 `.pptx` 尚未支持） | `0.1.0` |
 | 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`），提供 Facade、流式忠实 Part 模型与 Part 级按需 `rawXml()` | `0.1.0` |
 | 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器：ZIP 解包、Part 路径、忠实 `[Content_Types].xml` 与 `*.rels` 模型及按需 `rawXml()` | `0.1.0` |
 | 基础层 | [`@ooxml-inspector/xml`](./packages/xml/README.zh-CN.md) | 纯 W3C XML 1.0 + 命名空间流式游标（`readXml` / `XmlReader`）与按需文档树（`XmlDocument`、`XmlNode`） | `0.1.0` |
-
-## 快速开始
-
-在单元测试、评测脚本或导出检查中，直接安装 `ooxml-inspector`（或单独安装 `@ooxml-inspector/xlsx`），无需手动组合底层 OPC 或 XML：
-
-```bash
-pnpm add ooxml-inspector
-```
-
-```ts
-import { openWorkbook } from 'ooxml-inspector';
-
-const wb = openWorkbook(exportedBytes);
-const sheet = wb.sheet('Summary');
-
-if (sheet) {
-    // 1. 常规检查：用 Facade 读取单元格、语义值与布局
-    const cell = sheet.cell('C1');
-    const val = sheet.cellValue('C1');
-    console.log(sheet.dimension?.ref, cell?.cm, cell?.f, val?.valueType, val?.value);
-
-    // 2. Facade 未覆盖或核对原始属性：读取 Part 忠实模型
-    console.log(sheet.part.autoFilter?.ref);
-    console.log(wb.stylesPart()?.cellXfs[cell?.s ?? 0]?.numFmtId);
-
-    // 3. 未建模区块、私有扩展或自定义 Part：按需访问 rawXml() / rawPackage
-    console.log('root:', sheet.rawXml().root.name);
-    console.log('has metadata:', wb.rawPackage.part('/xl/metadata.xml') !== undefined);
-}
-```
 
 ## 本地开发与验证
 
