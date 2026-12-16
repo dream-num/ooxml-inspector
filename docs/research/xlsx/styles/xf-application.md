@@ -45,7 +45,7 @@ Office 说明还要求单元格与基础样式的某组格式不同时，对应�
 
 ### Normal 的 xfId 不为 0 时
 
-ECMA-376 第四版 Part 1 §18.8.45、附录 A.2 中，单元格 XF 的 `xfId` 可省略，XSD 没有给出默认值。下面的索引 0 行为来自 Excel 实测。
+ECMA-376 第四版 Part 1 §18.8.45、附录 A.2 中，单元格 XF 的 `xfId` 可省略，XSD 没有给出默认值。下面用 Excel 对照省略、显式引用 0 和显式引用常规三种情况。
 
 [人工输入](../../../../packages/xlsx/tests/fixtures/synthetic/styles/normal-nonzero-xf.xlsx) 以 Excel 原生 Probe 工作簿为母本，交换两条 `cellStyleXfs` 记录并同步修改命名样式声明。Probe 指向 0，常规（builtinId 0）指向 1。A1:C1 分别用三条单元格 XF，除 `xfId` 外内容相同，均为粗体、黄底、百分比。D1 未写 `s`，使用默认单元格 XF。
 
@@ -56,11 +56,13 @@ ECMA-376 第四版 Part 1 §18.8.45、附录 A.2 中，单元格 XF 的 `xfId` �
 | C1 | 1 | Normal | 0% | 0 |
 | D1 | 1 | Normal | General | 0 |
 
-重存后常规移到 0，Probe 移到 1，A1 和 B1 共用一条单元格 XF。只交换名称声明顺序，结果不变。在索引 1 插入百分比命名样式、常规及其引用移到 2 后，A1、B1 仍为 Probe，C1 仍为 Normal。重存后的 Probe、常规分别指向 2、0。
+直接重存后，A1 和 B1 共用一条单元格 XF，仍关联 Probe。
 
-**默认格式重合的对照。** 仅将 `cellXfs[0]` 替换为 C1 的 XF，A1:C1 的原始声明保持不变。此时四格均读作 Normal、百分比。[重存件](../../../../packages/xlsx/tests/fixtures/excel-resaved/styles/normal-nonzero-xf-matching-default.xlsx)中 A1、B1 的 `s` 被省略，默认 XF 引用常规。仅将默认 XF 的数字格式改为百分比、保留其他组件时，A1、B1 仍读作 Probe。
+**默认格式重合的对照。** 仅将 `cellXfs[0]` 替换为 C1 的 XF，A1:C1 的原始声明保持不变。此时四格均读作 Normal、百分比。[重存件](../../../../packages/xlsx/tests/fixtures/excel-resaved/styles/normal-nonzero-xf-matching-default.xlsx)中 A1、B1 的 `s` 被省略，默认 XF 引用常规。
 
-在改变常规位置、声明顺序、组件、应用标记或默认 XF 的 27 组对照中，A1 省略和 B1 显式 0 的样式名及重存后关联索引逐组相同。省略时直接认定为 Normal 会误判首个样张。按原件索引 0 查找可以描述引用关系，但无法保证复现 Excel 对重合格式的处理。
+两份重存件中，常规都移到索引 0，Probe 移到索引 1。常规对应的 `cellStyleXfs` 记录也发生了变化，`numFmtId` 和 `fillId` 均从 0 变为 2。比较重存前后的命名样式时，还需核对格式定义。
+
+两组对照中，省略 `xfId` 的 A1 与显式引用 0 的 B1 打开时样式名相同，重存后关联的索引也相同。若一律将省略值解释为 Normal，会误判第一组的 A1。按原件索引 0 反查可以描述引用关系，但无法保证复现 Excel 对重合格式的处理。
 
 ### 应用命名样式
 
