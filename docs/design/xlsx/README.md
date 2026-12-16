@@ -87,7 +87,8 @@ packages/xlsx/
 │   │   ├── table/                    # tables/table*.xml (<table>, <tableColumns>, <tableStyleInfo>)
 │   │   ├── comments/                 # comments*.xml (<authors>, <commentList>, <comment>)
 │   │   ├── metadata/                 # metadata.xml (<metadataTypes>, <metadataStrings>, <futureMetadata>, <cellMetadata>, <valueMetadata>)
-│   │   └── calc-chain/               # calcChain.xml (<calcChain>, <c>)
+│   │   ├── calc-chain/               # calcChain.xml (<calcChain>, <c>)
+│   │   └── doc-props/                # docProps/app.xml & docProps/custom.xml (ExtendedPropertiesPart, CustomPropertiesPart, vt:*)
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 │       ├── sheet.ts                  # Sheet 门面
@@ -1181,6 +1182,136 @@ export interface CalcCell {
 export interface CalcChainPart extends XmlPartModel {
     readonly c: readonly CalcCell[];
 }
+
+/** @public */
+export type DocPropVectorBaseType =
+    | 'variant'
+    | 'i1'
+    | 'i2'
+    | 'i4'
+    | 'i8'
+    | 'ui1'
+    | 'ui2'
+    | 'ui4'
+    | 'ui8'
+    | 'r4'
+    | 'r8'
+    | 'lpstr'
+    | 'lpwstr'
+    | 'bstr'
+    | 'date'
+    | 'filetime'
+    | 'bool'
+    | 'cy'
+    | 'error'
+    | 'clsid';
+
+/** @public */
+export type DocPropArrayBaseType =
+    | 'variant'
+    | 'i1'
+    | 'i2'
+    | 'i4'
+    | 'int'
+    | 'ui1'
+    | 'ui2'
+    | 'ui4'
+    | 'uint'
+    | 'r4'
+    | 'r8'
+    | 'decimal'
+    | 'bstr'
+    | 'date'
+    | 'bool'
+    | 'cy'
+    | 'error';
+
+/** @public */
+export interface DocPropVector {
+    readonly type: 'vector';
+    readonly baseType: DocPropVectorBaseType;
+    readonly size: number;
+    readonly items: readonly DocPropVariant[];
+}
+
+/** @public */
+export interface DocPropArray {
+    readonly type: 'array';
+    readonly baseType: DocPropArrayBaseType;
+    readonly lBounds: number;
+    readonly uBounds: number;
+    readonly items: readonly DocPropVariant[];
+}
+
+/** @public */
+export interface DocPropVstream {
+    readonly type: 'vstream';
+    readonly version: string | undefined;
+    readonly value: string;
+}
+
+/** @public */
+export type DocPropVariant =
+    | { readonly type: 'empty' }
+    | { readonly type: 'null' }
+    | { readonly type: 'i1' | 'i2' | 'i4' | 'int' | 'ui1' | 'ui2' | 'ui4' | 'uint'; readonly value: number }
+    | { readonly type: 'i8' | 'ui8'; readonly value: string }
+    | { readonly type: 'r4' | 'r8'; readonly value: number }
+    | { readonly type: 'decimal'; readonly value: string }
+    | { readonly type: 'lpstr' | 'lpwstr' | 'bstr'; readonly value: string }
+    | { readonly type: 'date' | 'filetime'; readonly value: string }
+    | { readonly type: 'bool'; readonly value: boolean }
+    | { readonly type: 'cy' | 'error' | 'clsid'; readonly value: string }
+    | { readonly type: 'blob' | 'oblob' | 'stream' | 'ostream' | 'storage' | 'ostorage'; readonly value: string }
+    | DocPropVstream
+    | { readonly type: 'variant'; readonly value: DocPropVariant }
+    | DocPropVector
+    | DocPropArray;
+
+/** @public */
+export interface ExtendedPropertiesPart extends XmlPartModel {
+    readonly Template: string | undefined;
+    readonly Manager: string | undefined;
+    readonly Company: string | undefined;
+    readonly Pages: number | undefined;
+    readonly Words: number | undefined;
+    readonly Characters: number | undefined;
+    readonly PresentationFormat: string | undefined;
+    readonly Lines: number | undefined;
+    readonly Paragraphs: number | undefined;
+    readonly Slides: number | undefined;
+    readonly Notes: number | undefined;
+    readonly TotalTime: number | undefined;
+    readonly HiddenSlides: number | undefined;
+    readonly MMClips: number | undefined;
+    readonly ScaleCrop: boolean | undefined;
+    readonly HeadingPairs: DocPropVector | undefined;
+    readonly TitlesOfParts: DocPropVector | undefined;
+    readonly LinksUpToDate: boolean | undefined;
+    readonly CharactersWithSpaces: number | undefined;
+    readonly SharedDoc: boolean | undefined;
+    readonly HyperlinkBase: string | undefined;
+    readonly HLinks: DocPropVector | undefined;
+    readonly HyperlinksChanged: boolean | undefined;
+    readonly DigSig: string | undefined;
+    readonly Application: string | undefined;
+    readonly AppVersion: string | undefined;
+    readonly DocSecurity: number | undefined;
+}
+
+/** @public */
+export interface CustomProperty {
+    readonly fmtid: string;
+    readonly pid: number;
+    readonly name: string | undefined;
+    readonly linkTarget: string | undefined;
+    readonly value: DocPropVariant;
+}
+
+/** @public */
+export interface CustomPropertiesPart extends XmlPartModel {
+    readonly properties: readonly CustomProperty[];
+}
 ```
 
 ### 3.3 Facade：`facade/` 高层只读门面
@@ -1266,6 +1397,10 @@ export class Workbook {
     metadataPart(): MetadataPart | undefined;
     /** 按需流式解析并缓存包级核心属性（`docProps/core.xml`，委托 `rawPackage.coreProperties()`）。 */
     coreProperties(): CoreProperties | undefined;
+    /** 按需流式解析并缓存包级扩展属性（`docProps/app.xml`；不含 `extended-properties` 关系时为 `undefined`）。 */
+    extendedPropertiesPart(): ExtendedPropertiesPart | undefined;
+    /** 按需流式解析并缓存包级自定义属性（`docProps/custom.xml`；不含 `custom-properties` 关系时为 `undefined`）。 */
+    customPropertiesPart(): CustomPropertiesPart | undefined;
     /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时为 `undefined`）。 */
     calcChainPart(): CalcChainPart | undefined;
 }
@@ -1284,6 +1419,8 @@ export class Workbook {
 | `metadata.xml` | 首次调用 `wb.metadataPart()` 时流式解析 | `Workbook` 内缓存；无 `sheetMetadata` 关系时返回 `undefined` |
 | `calcChain.xml` | 首次调用 `wb.calcChainPart()` 时流式解析 | `Workbook` 内缓存；无 `calcChain` 关系时返回 `undefined` |
 | `docProps/core.xml` | 首次调用 `wb.coreProperties()` 或 `rawPackage.coreProperties()` 时流式解析 | `Package` 内缓存；无 `core-properties` 关系时返回 `undefined` |
+| `docProps/app.xml` | 首次调用 `wb.extendedPropertiesPart()` 时流式解析 | `Workbook` 内缓存；无 `extended-properties` 关系时返回 `undefined` |
+| `docProps/custom.xml` | 首次调用 `wb.customPropertiesPart()` 时流式解析 | `Workbook` 内缓存；无 `custom-properties` 关系时返回 `undefined` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 
@@ -1304,6 +1441,8 @@ export class Workbook {
 | `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，或缺少 `<authors>`/`<commentList>`/`<text>` 或属性非法 |
 | `INVALID_METADATA` | `sheetMetadata` 关系多于一个、目标 Part 缺失、`metadata.xml` 根节点不是 `<metadata>`，或子区块乱序、缺失必填项或属性非法 |
 | `INVALID_CALC_CHAIN` | `calcChain` 关系多于一个、目标 Part 缺失、`calcChain.xml` 根节点不是 `<calcChain>`，或为空、子元素乱序或属性非法 |
+| `INVALID_EXTENDED_PROPERTIES` | `extended-properties` 关系多于一个、目标 Part 缺失、`docProps/app.xml` 根节点不是 `<Properties>`，或重复/未知子元素、变体向量或标量值非法 |
+| `INVALID_CUSTOM_PROPERTIES` | `custom-properties` 关系多于一个、目标 Part 缺失、`docProps/custom.xml` 根节点不是 `<Properties>`，或 `<property>` 缺失 `fmtid`/`pid`/子变体、`pid < 2`、重复 `(fmtid, pid)` 或变体值非法 |
 
 ## 5. 解析规则实测依据索引
 
@@ -1328,7 +1467,8 @@ export class Workbook {
 17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`；
 18. [worksheet/extra-blocks.md](../../research/xlsx/worksheet/extra-blocks.md)：`<protectedRanges>`、顶层 `<sortState>`、`<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>`、`<ignoredErrors>` 及 `<drawing>`/`<legacyDrawing>`/`<legacyDrawingHF>`/`<picture>`；
 19. [metadata.md](../../research/xlsx/metadata.md)：`xl/metadata.xml`（`XLDAPR` 动态数组元数据、`metadataTypes`、`metadataStrings`、`futureMetadata`、`cellMetadata` 与 `valueMetadata`）；
-20. [calc-chain.md](../../research/xlsx/calc-chain.md)：`xl/calcChain.xml`（`<calcChain>` 与 `<c>` 标志位）。
+20. [calc-chain.md](../../research/xlsx/calc-chain.md)：`xl/calcChain.xml`（`<calcChain>` 与 `<c>` 标志位）；
+21. [doc-props.md](../../research/xlsx/doc-props.md)：`docProps/app.xml`（`ExtendedPropertiesPart`）与 `docProps/custom.xml`（`CustomPropertiesPart` / `vt:*`）。
 
 ## 6. 增量扩展约定
 

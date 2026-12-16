@@ -11,6 +11,17 @@ export type { OpenWorkbookOptions } from './facade/workbook.js';
 export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type { CommentsPart, SheetComment } from './parts/comments/index.js';
 export type {
+    CustomPropertiesPart,
+    CustomProperty,
+    DocPropArray,
+    DocPropArrayBaseType,
+    DocPropVariant,
+    DocPropVector,
+    DocPropVectorBaseType,
+    DocPropVstream,
+    ExtendedPropertiesPart,
+} from './parts/doc-props/index.js';
+export type {
     FutureMetadata,
     FutureMetadataBlock,
     MetadataBlock,

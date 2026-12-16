@@ -2,10 +2,24 @@ import { openPackage } from '@ooxml-inspector/opc';
 import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 
-import { isOfficeRelType } from '../common/namespace.js';
+import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS, isOfficeRelType } from '../common/namespace.js';
+
+const EXTENDED_PROPS_REL_TYPES = new Set([
+    `${OFFICE_REL_NS}/extended-properties`,
+    `${OFFICE_REL_STRICT_NS}/extendedProperties`,
+]);
+const CUSTOM_PROPS_REL_TYPES = new Set([
+    `${OFFICE_REL_NS}/custom-properties`,
+    `${OFFICE_REL_STRICT_NS}/customProperties`,
+]);
 import { XlsxError } from '../errors.js';
 import { parseCalcChainPart } from '../parts/calc-chain/index.js';
 import type { CalcChainPart } from '../parts/calc-chain/index.js';
+import {
+    parseCustomPropertiesPart,
+    parseExtendedPropertiesPart,
+} from '../parts/doc-props/index.js';
+import type { CustomPropertiesPart, ExtendedPropertiesPart } from '../parts/doc-props/index.js';
 import { parseMetadataPart } from '../parts/metadata/index.js';
 import type { MetadataPart } from '../parts/metadata/index.js';
 import { parseSharedStringsPart } from '../parts/shared-strings/index.js';
@@ -48,6 +62,10 @@ export class Workbook {
     private cachedMetadata: MetadataPart | undefined;
     private calcChainLoaded = false;
     private cachedCalcChain: CalcChainPart | undefined;
+    private extendedPropertiesLoaded = false;
+    private cachedExtendedProperties: ExtendedPropertiesPart | undefined;
+    private customPropertiesLoaded = false;
+    private cachedCustomProperties: CustomPropertiesPart | undefined;
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -274,6 +292,74 @@ export class Workbook {
     /** 按需流式解析并缓存包级核心属性（`docProps/core.xml`；不含 `core-properties` 关系时返回 `undefined`）。 */
     coreProperties(): CoreProperties | undefined {
         return this.rawPackage.coreProperties();
+    }
+
+    /** 按需流式解析并缓存包级扩展属性（`docProps/app.xml`；不含 `extended-properties` 关系时返回 `undefined`）。 */
+    extendedPropertiesPart(): ExtendedPropertiesPart | undefined {
+        if (this.extendedPropertiesLoaded) {
+            return this.cachedExtendedProperties;
+        }
+        const rels = this.rawPackage
+            .relationships()
+            .filter((rel) => EXTENDED_PROPS_REL_TYPES.has(rel.type));
+        const [rel] = rels;
+        if (rel === undefined) {
+            this.extendedPropertiesLoaded = true;
+            return undefined;
+        }
+        if (rels.length > 1) {
+            throw new XlsxError(
+                'INVALID_EXTENDED_PROPERTIES',
+                `Package contains multiple (${rels.length}) extended-properties relationships`,
+            );
+        }
+        const part = this.rawPackage.resolveRel(rel.id);
+        if (part === undefined) {
+            const targetPath = this.rawPackage.resolveRelTarget(rel.id);
+            throw new XlsxError(
+                'INVALID_EXTENDED_PROPERTIES',
+                `Target part for extended-properties relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
+                targetPath !== undefined ? { path: targetPath } : undefined,
+            );
+        }
+        const parsed = parseExtendedPropertiesPart(part);
+        this.cachedExtendedProperties = parsed;
+        this.extendedPropertiesLoaded = true;
+        return parsed;
+    }
+
+    /** 按需流式解析并缓存包级自定义属性（`docProps/custom.xml`；不含 `custom-properties` 关系时返回 `undefined`）。 */
+    customPropertiesPart(): CustomPropertiesPart | undefined {
+        if (this.customPropertiesLoaded) {
+            return this.cachedCustomProperties;
+        }
+        const rels = this.rawPackage
+            .relationships()
+            .filter((rel) => CUSTOM_PROPS_REL_TYPES.has(rel.type));
+        const [rel] = rels;
+        if (rel === undefined) {
+            this.customPropertiesLoaded = true;
+            return undefined;
+        }
+        if (rels.length > 1) {
+            throw new XlsxError(
+                'INVALID_CUSTOM_PROPERTIES',
+                `Package contains multiple (${rels.length}) custom-properties relationships`,
+            );
+        }
+        const part = this.rawPackage.resolveRel(rel.id);
+        if (part === undefined) {
+            const targetPath = this.rawPackage.resolveRelTarget(rel.id);
+            throw new XlsxError(
+                'INVALID_CUSTOM_PROPERTIES',
+                `Target part for custom-properties relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
+                targetPath !== undefined ? { path: targetPath } : undefined,
+            );
+        }
+        const parsed = parseCustomPropertiesPart(part);
+        this.cachedCustomProperties = parsed;
+        this.customPropertiesLoaded = true;
+        return parsed;
     }
 
     /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时返回 `undefined`）。 */

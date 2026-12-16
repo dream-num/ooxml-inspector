@@ -906,7 +906,7 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
     });
 
-    it('reads docprops-excel.xlsx (OPC docProps/core.xml via Workbook.coreProperties)', () => {
+    it('reads docprops-excel.xlsx (core.xml & app.xml) and docprops-custom-excel.xlsx (custom.xml)', () => {
         const wb = openWorkbook(loadFixture('docprops-excel.xlsx'));
         const core = wb.coreProperties();
 
@@ -922,5 +922,79 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
         expect(core?.modified).toMatch(/^\d{4}-\d{2}-\d{2}T/);
         expect(core?.xmlDocument().root.name).toBe('coreProperties');
+
+        const app = wb.extendedPropertiesPart();
+        expect(app?.path).toBe('/docProps/app.xml');
+        expect(app).toMatchObject({
+            Application: 'Microsoft Macintosh Excel',
+            AppVersion: '16.0300',
+            DocSecurity: 0,
+            ScaleCrop: false,
+            Manager: 'Alice',
+            Company: 'Acme Corp',
+            LinksUpToDate: false,
+            SharedDoc: false,
+            HyperlinksChanged: false,
+            Template: undefined,
+            HeadingPairs: {
+                type: 'vector',
+                baseType: 'variant',
+                size: 2,
+                items: [
+                    { type: 'variant', value: { type: 'lpstr', value: '工作表' } },
+                    { type: 'variant', value: { type: 'i4', value: 1 } },
+                ],
+            },
+            TitlesOfParts: {
+                type: 'vector',
+                baseType: 'lpstr',
+                size: 1,
+                items: [{ type: 'lpstr', value: 'Sheet1' }],
+            },
+        });
+        expect(app?.xmlDocument().root.name).toBe('Properties');
+        expect(wb.customPropertiesPart()).toBeUndefined();
+
+        const customWb = openWorkbook(loadFixture('docprops-custom-excel.xlsx'));
+        const custom = customWb.customPropertiesPart();
+        expect(custom?.path).toBe('/docProps/custom.xml');
+        expect(custom?.properties).toEqual([
+            {
+                fmtid: '{D5CDD505-2E9C-101B-9397-08002B2CF9AE}',
+                pid: 2,
+                name: 'Department',
+                linkTarget: undefined,
+                value: { type: 'lpwstr', value: 'Engineering' },
+            },
+            {
+                fmtid: '{D5CDD505-2E9C-101B-9397-08002B2CF9AE}',
+                pid: 3,
+                name: 'BuildNumber',
+                linkTarget: undefined,
+                value: { type: 'i4', value: 42 },
+            },
+            {
+                fmtid: '{D5CDD505-2E9C-101B-9397-08002B2CF9AE}',
+                pid: 4,
+                name: 'Score',
+                linkTarget: undefined,
+                value: { type: 'r8', value: 98.5 },
+            },
+            {
+                fmtid: '{D5CDD505-2E9C-101B-9397-08002B2CF9AE}',
+                pid: 5,
+                name: 'Reviewed',
+                linkTarget: undefined,
+                value: { type: 'bool', value: true },
+            },
+            {
+                fmtid: '{D5CDD505-2E9C-101B-9397-08002B2CF9AE}',
+                pid: 6,
+                name: 'ReviewDate',
+                linkTarget: undefined,
+                value: { type: 'filetime', value: '2026-06-15T12:00:00Z' },
+            },
+        ]);
+        expect(custom?.xmlDocument().root.name).toBe('Properties');
     });
 });
