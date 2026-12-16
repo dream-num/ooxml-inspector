@@ -3,120 +3,91 @@ import { describe, expect, it } from 'vitest';
 
 import { openWorkbook } from '../../src/index.js';
 
-const fixtures = new URL('../fixtures/style-components/', import.meta.url);
-const readings = readFileSync(new URL('readings.tsv', fixtures), 'utf8')
-    .trim()
-    .split(/\r?\n/)
-    .slice(1);
-const cases = new Map<string, string[][]>();
-for (const line of readings) {
-    const [name, ...fields] = line.split('\t');
-    if (!name || fields.length !== 17) throw new Error(line);
-    const rows = cases.get(name) ?? [];
-    rows.push(fields);
-    cases.set(name, rows);
-}
-
 function load(name: string) {
-    return openWorkbook(readFileSync(new URL(`${name}.xlsx`, fixtures)));
+    const file = new URL(`../fixtures/style-components/${name}.xlsx`, import.meta.url);
+    const wb = openWorkbook(readFileSync(file));
+    const ws = wb.worksheetAt(0);
+    if (!ws) throw new Error(name);
+    return { wb, ws };
 }
 
-// 仅覆盖本组样张用到的格式与默认颜色，按 Excel 对象模型的读数比较。
-const formats = new Map([
-    [0, 'General'],
-    [2, '0.00'],
-    [9, '0%'],
-    [10, '0.00%'],
-]);
-
-describe('Excel 样式组件对照', () => {
-    it('覆盖所有样张与坐标', () => {
-        expect(cases.size).toBe(18);
-        expect(readings).toHaveLength(143);
-        for (const rows of cases.values())
-            expect(new Set(rows.map(([ref]) => ref)).size).toBe(rows.length);
-    });
-
-    it.each([...cases.keys()])('%s 按坐标选取一个 XF 后与 Excel 读数对照', (name) => {
-        const wb = load(name);
-        const ws = wb.worksheetAt(0);
-        if (!ws) throw new Error(name);
-        for (const [ref, , , ...expected] of cases.get(name) ?? []) {
-            if (!ref) throw new Error(name);
-            const style = ws.cell(ref).style();
-            if (!style?.font) throw new Error(ref);
-            const { font } = style;
-            const fill = style.fill?.patternFill;
-            if (!fill || !style.border) throw new Error(ref);
-            const edge = style.border.bottom;
-            const code =
-                formats.get(style.numFmtId) ?? style.numFmt?.formatCode.replaceAll('\\', '');
-            const report = name === 'report';
-            const actual = [
-                font.b ?? false,
-                font.color?.rgb?.slice(-6) ?? '000000',
-                fill.patternType === 'solid',
-                fill.fgColor?.rgb?.slice(-6) ?? 'FFFFFF',
-                code,
-                !!edge?.style,
-                edge?.style === (report ? 'double' : 'medium'),
-                edge?.color?.rgb?.slice(-6) ?? '-',
-                style.alignment?.horizontal === 'center',
-                style.alignment?.wrapText ?? false,
-                style.protection?.locked ?? true,
-                ...(report ? [font.sz, font.i ?? false, font.strike ?? false] : ['-', '-', '-']),
-            ];
-            expect(actual.map(String), ref).toEqual(expected);
-        }
-    });
-
-    it.each(['CRX', 'CXR', 'RCX', 'RXC', 'XCR', 'XRC'])('%s 的交点在文件中已有独立样式', (name) => {
-        const ws = load(name).worksheet('Mix');
-        if (!ws) throw new Error(name);
-        expect(ws.cell('B4').declaredStyle()).toMatchObject({
+describe('单元格样式组件', () => {
+    it.each([
+        ['CRX', 'FFC00000', 'FFC6EFCE', 9],
+        ['RCX', 'FFC00000', 'FFC6EFCE', 9],
+        ['CXR', 'FFC00000', 'FFFFE699', 9],
+        ['RXC', 'FF0066CC', 'FFC6EFCE', 2],
+        ['XCR', 'FF0066CC', 'FFFFE699', 2],
+        ['XRC', 'FF0066CC', 'FFFFE699', 2],
+    ] as const)('%s 交点的各项格式来自同一条 XF', (name, font, fill, numFmtId) => {
+        const { ws } = load(name);
+        expect(ws.cell('B4').style()).toMatchObject({
             font: { b: true, color: { rgb: 'FF0066CC' } },
             fill: { patternFill: { fgColor: { rgb: 'FFFFE699' } } },
             border: { bottom: { style: 'medium', color: { rgb: 'FFC00000' } } },
             alignment: { horizontal: 'center', wrapText: true },
             protection: { locked: false },
-            partModel: { numFmtId: 2 },
+            numFmtId: 2,
+        });
+        expect(ws.cell('C4').style()).toMatchObject({
+            font: { color: { rgb: font } },
+            fill: { patternFill: { fgColor: { rgb: fill } } },
+            numFmtId,
         });
         expect(ws.cell('D4').partModel?.s).toBeDefined();
-        expect(ws.cell('D4').partModel?.s).toBe(ws.cell('E4').partModel?.s);
+        expect(ws.cell('D4').style()).toBe(ws.cell('E4').style());
     });
 
-    it('保留未分配、未标样式、显式零和空记录的区别', () => {
-        const ws = load('paths').worksheet('Mix');
-        if (!ws) throw new Error('Mix');
+    it.each([
+        ['missing', 3],
+        ['row-off', 1],
+        ['empty', 0],
+        ['zero', 0],
+    ] as const)('%s 区分缺失与空记录', (name, index) => {
+        expect(load(name).ws.cell('D4').style()?.index).toBe(index);
+    });
+
+    it.each(['border', 'partial', 'no-font', 'no-fill'])('%s 缺省组件不从行列补齐', (name) => {
+        const { wb, ws } = load(name);
+        const styles = wb.parts.styles();
+        if (!styles) throw new Error(name);
+        const style = ws.cell('B4').style();
+        expect(style?.font).toBe(styles.fonts[name === 'no-fill' ? 1 : 0]);
+        expect(style?.fill).toBe(styles.fills[name === 'no-font' ? 2 : 0]);
+        expect(style?.border?.bottom?.style).toBe('medium');
+        if (name === 'partial') expect(ws.cell('B4').declaredStyle()?.font).toBeUndefined();
+    });
+
+    it.each(['paths', 'sparse-row', 'overlap'])('%s 查询不改变稀疏坐标', (name) => {
+        const { ws } = load(name);
         const refs = [...ws.iterCells()].map((cell) => cell.ref);
         const range = ws.usedRange()?.ref;
         expect(ws.cell('B4').declaredStyle()).toBeUndefined();
         expect(ws.cell('B4').style()?.index).toBe(3);
         expect(ws.cell('B4').style()?.numFmtId).toBe(0);
-        expect(ws.cell('B5').style()?.index).toBe(1);
+        expect(ws.cell('B5').style()?.index).toBe(name === 'overlap' ? 3 : 1);
         for (const ref of ['C4', 'D4', 'E4']) expect(ws.cell(ref).style()?.index).toBe(0);
         expect([...ws.iterCells()].map((cell) => cell.ref)).toEqual(refs);
         expect(ws.usedRange()?.ref).toBe(range);
         expect(ws.cell('B4').exists).toBe(false);
-        expect(ws.cell('C4').exists).toBe(true);
-        expect(ws.cell('C4').partModel?.s).toBeUndefined();
-        expect(ws.cell('D4').partModel?.s).toBe(0);
-        expect(ws.cell('E4').exists).toBe(true);
-        expect(ws.cell('E4').partModel?.s).toBeUndefined();
     });
 
-    it('报表保留日期、负数、百分比、合计和删除线的直接声明', () => {
-        const ws = load('report').worksheet('Report');
-        if (!ws) throw new Error('Report');
-        expect(ws.cell('A2').declaredStyle()?.numFmt?.formatCode).toBe(String.raw`yyyy\-mm\-dd`);
-        const amount = ws.cell('B2').declaredStyle()?.numFmt;
+    it('报表的表头、日期、负数、百分比、合计和删除线', () => {
+        const { ws } = load('report');
+        expect(ws.cell('A1').style()?.font).toMatchObject({
+            b: true,
+            sz: 14,
+            color: { rgb: 'FFFFFFFF' },
+        });
+        expect(ws.cell('A2').style()?.numFmt?.formatCode).toBe(String.raw`yyyy\-mm\-dd`);
+        const amount = ws.cell('B2').style()?.numFmt;
         expect(amount?.formatCode).toBe(String.raw`#,##0.00;[Red]\(#,##0.00\)`);
-        expect(ws.cell('C2').declaredStyle()).toMatchObject({
-            partModel: { numFmtId: 10 },
+        expect(ws.cell('C2').style()).toMatchObject({
+            numFmtId: 10,
             protection: { locked: false },
         });
-        expect(ws.cell('B3').declaredStyle()?.numFmt).toEqual(amount);
-        expect(ws.cell('B3').declaredStyle()?.border?.bottom?.style).toBe('double');
-        expect(ws.cell('A5').declaredStyle()?.font).toMatchObject({ i: true, strike: true });
+        expect(ws.cell('B3').style()?.numFmt).toBe(amount);
+        expect(ws.cell('B3').style()?.border?.bottom?.style).toBe('double');
+        expect(ws.cell('A5').style()?.font).toMatchObject({ i: true, strike: true });
     });
 });

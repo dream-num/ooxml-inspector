@@ -301,6 +301,9 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(ws?.row(6).declaredStyle()).toBeUndefined();
         expect(ws?.col('G').declaredStyle()?.index).toBe(1);
         expect(ws?.col('M').declaredStyle()?.index).toBe(0);
+        expect([1, 2, 3, 4, 5, 6, 7].map((r) => ws?.cell(r, 7).style()?.index)).toEqual([
+            1, 2, 1, 1, 0, 0, 1,
+        ]);
         for (const r of [1, 2, 3, 4, 5, 6]) {
             for (const start of [1, 7, 13]) {
                 const cells = Array.from({ length: 6 }, (_, i) => ws?.cell(r, start + i));

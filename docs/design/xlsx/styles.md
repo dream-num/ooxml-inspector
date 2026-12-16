@@ -136,7 +136,7 @@ const formatCode = style?.numFmt?.formatCode;
 
 ### 5.2 查询边界与错误时机
 
-即使 `applyFont="0"`，`font` 仍返回 `fontId` 直接引用的字体。调用方可用 `style.partModel.applyFont` 单独检查标记。坐标选择的证据见[规范条款](../../research/xlsx/styles/coordinate-spec.md)与[Excel 交叉实验](../../research/xlsx/styles/coordinate-excel.md)。行列优先级和默认回退见第 6 节。直接查询不展开 XF 继承，不解释 `apply*`，不推导内建格式串和颜色。直接查询也不叠加条件格式或表格样式。
+即使 `applyFont="0"`，`font` 仍返回 `fontId` 直接引用的字体。调用方可用 `style.partModel.applyFont` 单独检查标记。行列优先级和默认回退见第 6 节。直接查询不展开 XF 继承，不解释 `apply*`，不推导内建格式串和颜色。直接查询也不叠加条件格式或表格样式。
 
 样式表自身的解析错误沿用第 4 节。以下引用错误统一抛出 `XlsxError('INVALID_STYLES')`。
 
@@ -168,7 +168,7 @@ export interface FStyle {
 
 ### 6.1 如何选取 XF
 
-按表中顺序匹配，命中即停止。所选属性省略时使用隐式索引 0，不再查下一行。
+依据[坐标样式规则](../../research/xlsx/styles/coordinate-spec.md)，按表中顺序匹配，命中即停止。所选属性省略时使用隐式索引 0，不再查下一行。
 
 | 条件 | 取值 |
 | --- | --- |
@@ -177,11 +177,11 @@ export interface FStyle {
 | 前两项未命中，存在覆盖该列的列记录 | 按文档顺序取最后一条覆盖记录的 `Col.style` |
 | 均未命中 | 隐式索引 0 |
 
-合并区域逐坐标查询。交叠列的选择与 `ws.col()` 检查首条声明的语义不同。例如[交叠列样张](../../../../packages/xlsx/tests/fixtures/style-selection/omit.xlsx)的 C1，最后一条列记录没有 style，坐标查询选 XF 0，列句柄仍能查到第一条上的 1。读样式不补写单元格，不影响遍历与使用范围。
+合并区域逐坐标查询。交叠列的选择与 `ws.col()` 检查首条声明的语义不同。例如[交叠列样张](../../../packages/xlsx/tests/fixtures/style-selection/omit.xlsx)的 C1，最后一条列记录没有 style，坐标查询选 XF 0，列句柄仍能查到第一条上的 1。读样式不补写单元格，不影响遍历与使用范围。
 
 ### 6.2 调用示例
 
-打开 [paths.xlsx](../../../../packages/xlsx/tests/fixtures/style-components/paths.xlsx) 的 Mix 工作表。第 4 行为黄底，B:E 列为蓝色粗体、两位小数。
+打开 [paths.xlsx](../../../packages/xlsx/tests/fixtures/style-components/paths.xlsx) 的 Mix 工作表。第 4 行为黄底，B:E 列为蓝色粗体、两位小数。
 
 ```ts
 const b4 = ws.cell('B4');
@@ -201,12 +201,10 @@ ws.cell('B5').style()?.numFmtId;                 // 2
 ### 6.3 组件与缺失记录
 
 - `index` 和 `partModel` 指向选中的原始 XF。保留原始 ID 的省略状态。共享同一 XF 的坐标可按工作簿和索引复用查询结果。
-- `font`、`fill`、`border` 省略 ID 时读取对应集合的第 0 项。若集合也为空，返回 `undefined`。例如 [partial.xlsx](../../../../packages/xlsx/tests/fixtures/style-components/partial.xlsx) 的 B4 只声明了边框，`declaredStyle()?.font` 为 `undefined`，`style()?.font` 读取字体 0。不会从列补入蓝色粗体。
+- `font`、`fill`、`border` 省略 ID 时读取对应集合的第 0 项。若集合也为空，返回 `undefined`。例如 [partial.xlsx](../../../packages/xlsx/tests/fixtures/style-components/partial.xlsx) 的 B4 只声明了边框，`declaredStyle()?.font` 为 `undefined`，`style()?.font` 读取字体 0。不会从列补入蓝色粗体。
 - `numFmtId` 为 `partModel.numFmtId ?? 0`。即使文件没有写出内建格式定义，也可直接断言 ID。`numFmt` 只查询该 ID 的显式定义。自定义格式可读 `style()?.numFmt?.formatCode`。
 - `alignment` 和 `protection` 保留 XF 的子对象。未声明时返回 `undefined`，例如不能将缺少 protection 解释为已解锁。
 - 隐式索引 0 且文件没有样式表或 XF 0 时，`style()` 返回 `undefined`。Excel 重存时可能补写默认记录，检查原件时不构造这条记录。
 - 选中显式索引（包括 0）却找不到 XF 时，调用 `style()` 抛出 `INVALID_STYLES`。显式组件越界和数字格式重复沿用第 5.2 节的按需错误。未选中的引用不参与解引用。样式表本身的解析错误仍按第 4 节处理。
 
 范围限于基础格式。没有 `source` 字段，不展开 XF 继承、不解释 `apply*`，也不计算条件格式、表格样式、主题色或本地化的内建格式字符串。
-
-依据见[坐标对照](../../research/xlsx/styles/coordinate-excel.md)、[交叠列与缺失记录](../../research/xlsx/styles/coordinate-boundaries.md)和[组件组合实验](../../research/xlsx/styles/component-combinations.md)。缺失记录的返回值和损坏引用的错误处理属于检查库的设计选择。

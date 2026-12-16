@@ -3,7 +3,7 @@
 本文档记录工作表列定义（`<cols>` / `<col>`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **未实测范围**：Windows Excel、Excel for the Web、`phonetic="1"` 与列分组折叠态 `collapsed="1"` 的原生写出。两个 `<col>` 区间交叠时的样式读数见[交叠列对照](../styles/coordinate-boundaries.md)。
+- **未实测范围**：Windows Excel、Excel for the Web、`phonetic="1"` 与列分组折叠态 `collapsed="1"` 的原生写出。两个 `<col>` 区间交叠时的样式选择见[坐标样式规则](../styles/coordinate-spec.md)。
 
 ---
 

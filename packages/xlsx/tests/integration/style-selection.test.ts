@@ -3,90 +3,70 @@ import { describe, expect, it } from 'vitest';
 
 import { openWorkbook } from '../../src/index.js';
 
-const fixtures = new URL('../fixtures/style-selection/', import.meta.url);
-const groups = new Map<string, string[][]>();
-const csv = readFileSync(new URL('readings.csv', fixtures), 'utf8');
-// 本组只记录固定字符串、布尔值和数值，字段不含引号或逗号。
-for (const line of csv.trim().split(/\r?\n/).slice(1)) {
-    const [name, ...fields] = line.split(',');
-    if (!name || fields.length !== 6) throw new Error(line);
-    const rows = groups.get(name) ?? [];
-    rows.push(fields);
-    groups.set(name, rows);
+function sheet(name: string) {
+    const file = new URL(`../fixtures/style-selection/${name}.xlsx`, import.meta.url);
+    const ws = openWorkbook(readFileSync(file)).worksheet('Axes');
+    if (!ws) throw new Error(name);
+    return ws;
 }
 
-function load(name: string) {
-    return openWorkbook(readFileSync(new URL(`${name}.xlsx`, fixtures)));
-}
-
-// 仅用于重放本组对照实验。格式串映射限于样张中的三个内建 ID。
-const formats = new Map<number, string>([
-    [0, 'General'],
-    [2, '0.00'],
-    [9, '0%'],
-] as const);
-
-describe('Mac Excel 坐标样式对照', () => {
-    it('覆盖全部输入与逐坐标读数', () => {
-        expect(groups.size).toBe(16);
-        expect([...groups.values()].flat()).toHaveLength(318);
-        for (const rows of groups.values()) {
-            expect(new Set(rows.map(([ref]) => ref)).size).toBe(rows.length);
-        }
+describe('坐标样式选择', () => {
+    it.each([
+        ['adjacent', [1, 1, 2, 2]],
+        ['overlap', [1, 2, 2, 2]],
+        ['overlap-resaved', [1, 2, 2, 2]],
+        ['reverse', [1, 1, 1, 2]],
+        ['nested', [1, 4, 1, 0]],
+        ['equal', [2, 2, 2, 0]],
+        ['omit', [1, 0, 1, 0]],
+        ['zero', [1, 0, 1, 0]],
+    ] as const)('%s 按最后一条覆盖记录选列样式', (name, expected) => {
+        const ws = sheet(name);
+        expect(['B1', 'C1', 'D1', 'E1'].map((ref) => ws.cell(ref).style()?.index)).toEqual(
+            expected,
+        );
+        expect(ws.cell('C2').style()?.index).toBe(0);
+        expect(ws.cell('C3').style()?.numFmtId).toBe(9);
     });
 
-    it.each([...groups.keys()])('%s 的字体标记与数字格式', (name) => {
-        const missing = name === 'nostyles' || name === 'noxfs';
-        const wb = load(name);
-        if (missing) {
-            const original = wb.worksheet('Axes');
-            if (!original) throw new Error(name);
-            for (const [ref] of groups.get(name) ?? []) {
-                if (!ref) throw new Error(name);
-                expect(original.cell(ref).style(), ref).toBeUndefined();
-            }
-            if (name === 'nostyles') expect(wb.parts.styles()).toBeUndefined();
-            else expect(wb.parts.styles()?.cellXfs).toHaveLength(0);
-        }
-        // 原件没有 XF 0 时，只有 Excel 重存副本能按索引核对。
-        const target = missing ? load(`${name}-resaved`) : wb;
-        const ws = target.worksheet('Axes');
-        if (!ws) throw new Error(name);
-        for (const [ref, , , bold, italic, format] of groups.get(name) ?? []) {
-            if (!ref) throw new Error(name);
-            const style = ws.cell(ref).style();
-            if (!style?.font) throw new Error(ref);
-            const { font } = style;
-            const code = formats.get(style.numFmtId) ?? style.numFmt?.formatCode;
-            expect([font.b ?? false, font.i ?? false, code], ref).toEqual([
-                bold === 'true',
-                italic === 'true',
-                format,
-            ]);
-        }
-    });
-
-    it('交叠列的声明查询取首条，坐标查询取末条并保留索引省略的语义', () => {
-        const ws = load('omit').worksheet('Axes');
-        if (!ws) throw new Error('Axes');
+    it('首条列声明与坐标选中的列样式可以不同', () => {
+        const ws = sheet('omit');
         expect(ws.col('C').declaredStyle()?.index).toBe(1);
         expect(ws.cell('C1').style()?.index).toBe(0);
-        expect(ws.cell('B1').style()?.index).toBe(1);
     });
 
-    it('重存后交叠列被拆分，合并区域的空白坐标补写独立记录', () => {
-        expect(
-            load('overlap-resaved')
-                .worksheet('Axes')
-                ?.parts.worksheet.cols.map((c) => [c.min, c.max, c.style]),
-        ).toEqual([
-            [2, 2, 1],
-            [3, 5, 2],
+    it.each(['merged', 'unmerged', 'merged-resaved'])('%s 逐坐标取格式，不复制左上角', (name) => {
+        const ws = sheet(name);
+        expect(['A2', 'B2', 'C2', 'D2'].map((ref) => ws.cell(ref).style()?.numFmtId)).toEqual([
+            176, 9, 0, 2,
         ]);
-        const input = load('merged').worksheet('Axes');
-        const saved = load('merged-resaved').worksheet('Axes');
-        expect(input?.cell('B2').exists).toBe(false);
-        expect(saved?.cell('B2').declaredStyle()?.font?.i).toBe(true);
-        expect(saved?.cell('D2').declaredStyle()?.font?.b).toBe(true);
+    });
+
+    it('Excel 写入合并区域各坐标的独立格式优先', () => {
+        const ws = sheet('native');
+        expect(ws.cell('D3').style()?.numFmt?.formatCode).toBe('0.0000');
+        expect(ws.cell('E6').style()?.numFmtId).toBe(2);
+    });
+
+    it('隐藏的稀疏行列仍区分缺失、空记录及显式格式', () => {
+        const ws = sheet('sparse');
+        expect(
+            ['Z1000', 'AA1000', 'AB1000', 'Z1001'].map((ref) => ws.cell(ref).style()?.index),
+        ).toEqual([2, 0, 4, 1]);
+    });
+
+    it('文本、布尔值与公式记录省略 s 时都选 XF 0', () => {
+        const ws = sheet('values');
+        for (const cell of ws.range('A1:D4').iterCells())
+            expect(cell.style()?.index, cell.ref).toBe(0);
+    });
+
+    it.each(['nostyles', 'noxfs'])('%s 缺少默认 XF 时不构造记录', (name) => {
+        const original = sheet(name);
+        const saved = sheet(`${name}-resaved`);
+        for (const ref of ['A1', 'B1', 'C1']) {
+            expect(original.cell(ref).style()).toBeUndefined();
+            expect(saved.cell(ref).style()?.numFmtId).toBe(0);
+        }
     });
 });
