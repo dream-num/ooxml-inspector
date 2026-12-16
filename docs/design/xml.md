@@ -29,7 +29,7 @@
    - `readText()`：拼接当前元素的全部直系文本与 CDATA（跳过任意嵌套子元素，与 `XmlNode.text()` 语义一致），消费至当前元素闭标签并返回字符串。
    - `collectText()`：按文档顺序拼接当前元素的全部后代文本与 CDATA（与 `XmlNode.collectText()` 语义一致），消费至当前元素闭标签并返回字符串。
    - `skipElement()`：跳过当前元素的全部内容与后代，消费至当前元素闭标签。
-   - `readNode()`：将当前已打开元素及其全部后代流式构建为独立的只读 `XmlNode` 子树（`parent` 为 `undefined`，保留继承的命名空间绑定，内部仅切片持有该子树的源码子串，不锁定整篇大文档字符串；`range` 为相对于该子树源码切片的 `[0, length)`，`rawStr()` 返回精确原始 XML），并消费至其闭标签。
+   - `readNode()`：将当前已打开元素及其全部后代流式构建为独立的只读 `XmlNode` 子树，消费至其闭标签。返回节点 `parent` 为 `undefined`，保留继承的命名空间绑定，`range` 归一化为 `[0, length)`，`rawStr()` 返回精确原始 XML。为避免 V8 等引擎的 `SlicedString` 把整篇大 XML 文档留在堆中，子树源码切片与节点内字符串（名称、命名空间、前缀、属性、文本）均做独立拷贝脱离，而非直接持有父串 `.slice()`。
 
 ### 调用示例
 
@@ -141,7 +141,7 @@ export interface XmlReader {
     collectText(): string;
     /** 跳过当前元素的全部内容与后代，消费至其闭标签。 */
     skipElement(): void;
-    /** 将当前元素及其全部后代流式构建为独立 `XmlNode` 子树（仅持有该子树源码切片），并消费至其闭标签。 */
+    /** 将当前元素及其全部后代流式构建为独立 `XmlNode` 子树（独立拷贝源码切片与节点字符串，脱离大文档引用），并消费至其闭标签。 */
     readNode(): XmlNode;
 }
 

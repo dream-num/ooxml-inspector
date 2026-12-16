@@ -9,7 +9,7 @@
 - **既提供高层语义，又无损保留底层细节（Facade · Part Model · XML Tree）**：按当前任务逐层下钻，兼顾易用性与协议级精度：
   - **Facade**：面向常见检查的高层语义视图（工作表、稀疏单元格查找、跨 Part 语义值解引用）。
   - **Part Model**：流式直出的 1:1 OOXML 忠实纯数据模型（原样保留规范标签/属性名与 `undefined` 省略状态，不折叠细节、不补全默认值）。
-  - **XML Tree**：Part 级按需懒解析并缓存的命名空间感知只读 `XmlDocument` / `XmlNode`（`xmlDocument()`），配合 `wb.rawPackage` 直达包内任意 OPC Part，覆盖未建模区块与 `<extLst>` 私有扩展，平时零树开销。
+  - **XML Tree**：Part 级按需懒解析并缓存的命名空间感知只读 `XmlDocument` / `XmlNode`（`xmlDocument()`），配合 `wb.rawPackage` 直达包内任意 OPC Part，覆盖未建模区块、`<mc:AlternateContent>` 与子元素级扩展，平时零树开销。
 - **纯只读，不做写入**：专注于准确读取与检查，不承担文件写入、公式求值或排版渲染，模型轻量且无副作用。
 - **纯 TypeScript，无原生依赖**：仅依赖纯 JS 底层库（`saxes`、`fflate`），不依赖 .NET 或本地编译工具链，运行于 Node.js 20+、Bun 与现代浏览器。
 - **按标准严格分层**：每个包对应单一规范边界（`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/drawingml` → `@ooxml-inspector/xlsx`），解析行为结合 ECMA-376 规范与真实 Microsoft Excel 样张双重验证。
@@ -27,8 +27,8 @@ pnpm add ooxml-inspector
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
 | **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、单元格值、公式、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`resolveCellValue()`；大小写不敏感查找、稀疏坐标查找与跨 Part 语义值解析 |
-| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.parts.workbook`、`wb.parts.styles()`、`wb.parts.theme()`、`wb.parts.metadata()`、`wb.parts.coreProperties()`、`ws.part`、`cs.part`、`ws.tableParts()`、`ws.commentsPart()`、`ws.threadedCommentsPart()`、`ws.drawingPart()`、`ws.chartParts()` 等；1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
-| **XML Tree**（按需只读树） | 检查未建模区块、`<extLst>` 私有扩展或包内任意 Part | `xmlDocument()` 按需返回缓存的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直达底层 OPC 容器 |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.workbook`、`wb.parts.styles()`、`wb.parts.theme()`、`wb.parts.metadata()`、`wb.parts.coreProperties()`、`ws.part`、`cs.part`、`ws.tableParts()`、`ws.commentsPart()`、`ws.threadedCommentsPart()`、`ws.drawingPart()`、`ws.chartParts()` 等；1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
+| **XML Tree**（按需只读树） | 检查未建模区块、`<mc:AlternateContent>`、子元素级扩展或包内任意 Part | `xmlDocument()` 按需返回缓存的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直达底层 OPC 容器 |
 
 ### 1. Facade：检查单元格、公式与布局
 

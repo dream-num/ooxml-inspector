@@ -73,14 +73,14 @@ flowchart TB
 核心逻辑用纯 TypeScript 编写，无原生二进制编译依赖，单次 `npm publish` 即可覆盖 macOS、Linux、Windows、Node、Bun 与浏览器。结合流式 XML 解析后，纯 TS 在常规到数十 MB 级工作簿上即可保持低内存与高吞吐；若未来遇到超大规模工作簿或跨语言需求，可在保持对外 TS API 不变的前提下以 Rust（`napi-rs` 或 WASM）替换底层。
 
 ### 3.2 流式解析直出纯数据模型，仅 Part 级保留按需 `xmlDocument()`
-- **子节点不持有 `XmlNode`**：大工作簿（如数十万单元格）中先构建整棵 `XmlDocument` 再转领域对象，会让百万级 `XmlNode`/`XmlAttr` 常驻堆内存；同时子元素对象混入 `XmlNode` 引用后无法直接深度比对或序列化。因此放弃为每个子元素附带 `XmlNode` 引用的方案，改为走 `@ooxml-inspector/xml` 流式 API 直接产出纯只读数据对象。
-- **按需解析仅限于 Part 级**：仅在对应 XML 文件的 Part 级对象（`ContentTypes`、`FWorkbook`、`FWorksheet`、`FChartsheet`、`SharedStringsPart`、`StylesPart` 等）提供 `xmlDocument(): XmlDocument`。每个 Part 本身即完整合法的 XML 文档，无需处理孤立切片丢失祖先 `xmlns` 上下文的问题；未建模的整块特性、`<extLst>` 或私有扩展（`x14:`、`xr2:` 等）均可经所属 Part 的 `xmlDocument()` 无损读取。
+- **常规子节点不持有 `XmlNode`，仅未知扩展按需回退**：大工作簿（如数十万单元格）中先构建整棵 `XmlDocument` 再转领域对象，会让百万级 `XmlNode`/`XmlAttr` 常驻堆内存。因此常规已建模子元素全部走 `@ooxml-inspector/xml` 流式 API 直接产出纯只读数据对象；仅 Part 级 `<extLst>` 中的未知扩展条目通过 `XmlReader.readNode()` 按需截取独立、拷贝脱离且可 `JSON.stringify`（通过 `XmlNode.toJSON()` 省略 `_parent` 回指）的 `XmlNode` 子树，已建模扩展直接返回强类型分支。
+- **整文档按需树限于 Part 级**：仅在对应 XML 文件的 Part 级对象（`ContentTypes`、`FWorkbook`、`FWorksheet`、`FChartsheet`、`SharedStringsPart`、`StylesPart` 等）提供 `xmlDocument(): XmlDocument`。每个 Part 本身即完整合法的 XML 文档，未建模的整块特性、`<mc:AlternateContent>`、子元素级扩展或上下文源码切片均可经所属 Part 的 `xmlDocument()` 无损读取。
 - **以 `xmlDocument()` 方法替代属性 getter**：与 `Part.bytes()`、`Part.text()`、`FWorkbook.worksheets()` 风格一致，显式提示首次调用会触发 UTF-8 解码与完整树解析并缓存结果，避免在看似零成本的属性读取中隐藏重解析开销。
 
 ### 3.3 三层检查视图分离：Facade、Part Model 与 XML Tree
 - **Facade（高层语义门面）**：面向业务读取与评测的高层语义能力（统一使用 `F*` 前缀，如 `FWorkbook` / `FWorksheet` / `FChartsheet` 门面编排、跨 `sharedStrings` 解引用单元格值、`cellXfs` → `cellStyleXfs` 样式继承、`cell → row → col` 样式层叠、内建 `numFmtId` 映射、结合 DrawingML `theme` 计算最终颜色）均作为只读内存编排运行在 Part Model 之上，与底层 XML 解析解耦。
 - **Part Model（Part 忠实模型）**：每个 Part 按对应 OOXML 规范做 1:1 忠实翻译，不依赖其他 Part，不补全推断默认值，不做继承合并，满足导出器校验与协议级单元测试对原始事实的要求（具体省略与容器约定见 [xlsx/README.md](./xlsx/README.md)）。
-- **XML Tree（Part 级按需 `XmlDocument`）**：仅在需要检查未建模区块、`<extLst>` 私有扩展或核对字面源码切片时，通过 `xmlDocument()` 懒解析并缓存命名空间感知的只读文档树，配合 `wb.rawPackage` 直达包内任意 OPC Part。
+- **XML Tree（Part 级按需 `XmlDocument`）**：仅在需要检查未建模区块、`<mc:AlternateContent>`、子元素级扩展或核对字面源码切片时，通过 `xmlDocument()` 懒解析并缓存命名空间感知的只读文档树，配合 `wb.rawPackage` 直达包内任意 OPC Part。
 
 ### 3.4 统一 XML 底层，保持 OPC 与 XML 各自纯净
 全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`。`@ooxml-inspector/xml` 与 `@ooxml-inspector/opc` 均不混入任何 Office 业务概念；Strict/Transitional 命名空间映射与 MCE 处理留到格式层或共享子规范层。
