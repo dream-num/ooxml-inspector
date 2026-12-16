@@ -69,7 +69,6 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(sheet?.cellValue('B1')).toEqual({
             value: 100,
             valueType: 'number',
-            hasCachedValue: true,
         });
         expect(sheet?.cell('B1')?.f).toMatchObject({
             t: undefined,
@@ -79,17 +78,14 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(sheet?.cellValue('B2')).toEqual({
             value: 'OK',
             valueType: 'string',
-            hasCachedValue: true,
         });
         expect(sheet?.cellValue('B3')).toEqual({
             value: '',
             valueType: 'string',
-            hasCachedValue: true,
         });
         expect(sheet?.cellValue('B4')).toEqual({
             value: true,
             valueType: 'boolean',
-            hasCachedValue: true,
         });
 
         expect(sheet?.cell('C1')?.f).toMatchObject({
@@ -883,9 +879,22 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             {
                 name: 'XLDAPR',
                 count: 1,
-                bk: [{ extUris: ['{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}'] }],
+                bk: [
+                    {
+                        extLst: [
+                            {
+                                type: 'dynamicArrayProperties',
+                                uri: '{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}',
+                                fDynamic: true,
+                                fCollapsed: false,
+                            },
+                        ],
+                    },
+                ],
+                extLst: [],
             },
         ]);
+        expect(meta?.extLst).toEqual([]);
         expect(meta?.cellMetadata).toEqual([{ rc: [{ t: 1, v: 0 }] }]);
         expect(meta?.xmlDocument().root.name).toBe('metadata');
 

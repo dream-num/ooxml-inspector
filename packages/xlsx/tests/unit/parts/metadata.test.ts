@@ -41,7 +41,7 @@ function expectMetadataError(xml: string): void {
 describe('parts/metadata (parseMetadataPart & FWorkbook.parts.metadata)', () => {
     it('faithfully parses metadataTypes, metadataStrings, futureMetadata, cellMetadata, valueMetadata, and xmlDocument()', () => {
         const part = makeMetadataPart(
-            `<metadata xmlns="${SPREADSHEET_STRICT_NS}">
+            `<metadata xmlns="${SPREADSHEET_STRICT_NS}" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray" xmlns:ex="urn:example:ext">
                 <metadataTypes count="1">
                     <metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" cellMeta="1" assign="0"/>
                 </metadataTypes>
@@ -49,7 +49,17 @@ describe('parts/metadata (parseMetadataPart & FWorkbook.parts.metadata)', () => 
                     <s v="Label_x0020_1"/>
                 </metadataStrings>
                 <futureMetadata name="XLDAPR" count="1">
-                    <bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><x/></ext></extLst></bk>
+                    <bk>
+                        <extLst>
+                            <ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}">
+                                <xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/>
+                            </ext>
+                            <ext uri="{00000000-0000-0000-0000-000000000000}">
+                                <ex:payload flag="yes"/>
+                            </ext>
+                        </extLst>
+                    </bk>
+                    <extLst><ext uri="{11111111-1111-1111-1111-111111111111}"><ex:fm/></ext></extLst>
                 </futureMetadata>
                 <cellMetadata count="1">
                     <bk><rc t="1" v="0"/></bk>
@@ -57,6 +67,7 @@ describe('parts/metadata (parseMetadataPart & FWorkbook.parts.metadata)', () => 
                 <valueMetadata count="1">
                     <bk><rc t="1" v="0"/></bk>
                 </valueMetadata>
+                <extLst><ext uri="{22222222-2222-2222-2222-222222222222}"><ex:root/></ext></extLst>
             </metadata>`,
         );
 
@@ -96,13 +107,30 @@ describe('parts/metadata (parseMetadataPart & FWorkbook.parts.metadata)', () => 
             },
         ]);
         expect(parsed.metadataStrings).toEqual(['Label 1']);
-        expect(parsed.futureMetadata).toEqual([
-            {
-                name: 'XLDAPR',
-                count: 1,
-                bk: [{ extUris: ['{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}'] }],
-            },
-        ]);
+        expect(parsed.futureMetadata).toHaveLength(1);
+        const fm = parsed.futureMetadata[0];
+        expect(fm?.name).toBe('XLDAPR');
+        expect(fm?.count).toBe(1);
+        expect(fm?.bk).toHaveLength(1);
+        expect(fm?.bk[0]?.extLst).toHaveLength(2);
+        expect(fm?.bk[0]?.extLst[0]).toEqual({
+            type: 'dynamicArrayProperties',
+            uri: '{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}',
+            fDynamic: true,
+            fCollapsed: false,
+        });
+        const unknownBkExt = fm?.bk[0]?.extLst[1];
+        expect(unknownBkExt?.type).toBe('unknown');
+        if (unknownBkExt?.type === 'unknown') {
+            expect(unknownBkExt.uri).toBe('{00000000-0000-0000-0000-000000000000}');
+            expect(unknownBkExt.node.child('payload', 'urn:example:ext')?.attr('flag')).toBe('yes');
+        }
+        expect(fm?.extLst).toHaveLength(1);
+        expect(fm?.extLst[0]?.uri).toBe('{11111111-1111-1111-1111-111111111111}');
+        expect(fm?.extLst[0]?.node.child('fm', 'urn:example:ext')).toBeDefined();
+        expect(parsed.extLst).toHaveLength(1);
+        expect(parsed.extLst[0]?.uri).toBe('{22222222-2222-2222-2222-222222222222}');
+        expect(parsed.extLst[0]?.node.child('root', 'urn:example:ext')).toBeDefined();
         expect(parsed.cellMetadata).toEqual([{ rc: [{ t: 1, v: 0 }] }]);
         expect(parsed.valueMetadata).toEqual([{ rc: [{ t: 1, v: 0 }] }]);
 
@@ -138,6 +166,23 @@ describe('parts/metadata (parseMetadataPart & FWorkbook.parts.metadata)', () => 
         expectMetadataError(
             `<metadata xmlns="${SPREADSHEET_NS}"><valueMetadata><bk><rc t="1" v="0"/></bk></valueMetadata><cellMetadata><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>`,
         );
+        // Invalid dynamicArrayProperties extension payloads
+        expectMetadataError(
+            `<metadata xmlns="${SPREADSHEET_NS}"><futureMetadata name="XLDAPR"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><x/></ext></extLst></bk></futureMetadata></metadata>`,
+        );
+        expectMetadataError(
+            `<metadata xmlns="${SPREADSHEET_NS}"><futureMetadata name="XLDAPR"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"/></extLst></bk></futureMetadata></metadata>`,
+        );
+        expectMetadataError(
+            `<metadata xmlns="${SPREADSHEET_NS}" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray"><futureMetadata name="XLDAPR"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="maybe"/></ext></extLst></bk></futureMetadata></metadata>`,
+        );
+        expectMetadataError(
+            `<metadata xmlns="${SPREADSHEET_NS}" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray"><futureMetadata name="XLDAPR"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1"/><xda:dynamicArrayProperties fDynamic="0"/></ext></extLst></bk></futureMetadata></metadata>`,
+        );
+        expectMetadataError(
+            `<metadata xmlns="${SPREADSHEET_NS}"><extLst><bad/></extLst></metadata>`,
+        );
+        expectMetadataError(`<metadata xmlns="${SPREADSHEET_NS}"><extLst/><extLst/></metadata>`);
 
         const archive = zipSync({
             '[Content_Types].xml': strToU8(

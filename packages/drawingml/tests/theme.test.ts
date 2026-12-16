@@ -210,5 +210,26 @@ describe('drawingml/theme (parseThemePart & color primitives)', () => {
         expectThemeError(
             `<a:theme xmlns:a="${DRAWINGML_MAIN_NS}"><a:themeElements><a:clrScheme name="O">${makeColorSlots(false)}</a:clrScheme>${MINIMAL_FONT_SCHEME}<a:fmtScheme><a:fillStyleLst><a:noFill/><a:noFill/></a:fillStyleLst><a:lnStyleLst><a:ln/><a:ln/><a:ln/></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:noFill/><a:noFill/><a:noFill/></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`,
         );
+        // <a:ext> requires uri per CT_OfficeArtExtension
+        expectThemeError(
+            `<a:theme xmlns:a="${DRAWINGML_MAIN_NS}"><a:themeElements><a:clrScheme name="O">${makeColorSlots(false)}</a:clrScheme>${MINIMAL_FONT_SCHEME}${MINIMAL_FMT_SCHEME}</a:themeElements><a:extLst><a:ext><custom/></a:ext></a:extLst></a:theme>`,
+        );
+    });
+
+    it('preserves <a:extLst> entries as unknown XmlNode extensions with inherited namespaces and allows explicit empty uri', () => {
+        const parsed = parseThemePart(
+            makeThemePart(
+                `<a:theme xmlns:a="${DRAWINGML_MAIN_NS}" xmlns:x14="urn:example:x14"><a:themeElements><a:clrScheme name="O">${makeColorSlots(false)}</a:clrScheme>${MINIMAL_FONT_SCHEME}${MINIMAL_FMT_SCHEME}</a:themeElements><a:extLst><a:ext uri="{1234}"><x14:flag v="1"/></a:ext><a:ext uri=""/><a:ext uri="  "/></a:extLst></a:theme>`,
+            ),
+        );
+        expect(parsed.extLst).toHaveLength(3);
+        expect(parsed.extLst[0]?.type).toBe('unknown');
+        expect(parsed.extLst[0]?.uri).toBe('{1234}');
+        expect(parsed.extLst[0]?.node.child('flag', 'urn:example:x14')?.attr('v')).toBe('1');
+        expect(parsed.extLst[0]?.node.rawStr()).toBe(
+            '<a:ext uri="{1234}"><x14:flag v="1"/></a:ext>',
+        );
+        expect(parsed.extLst[1]?.uri).toBe('');
+        expect(parsed.extLst[2]?.uri).toBe('');
     });
 });

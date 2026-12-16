@@ -34,7 +34,7 @@ flowchart TB
    - 所有 ECMA-376 XSD `use="optional"` 的标量属性与单个可选子元素，在 XML 省略时一律保留为 `undefined`（无损区分“未声明”与“显式写入 `0`/`false`/`none`”）；
    - 仅 XSD `use="required"` 的必填项为非可选类型；
    - 集合容器元素（如 `<cols>`、`<mergeCells>`、`<numFmts>`、`<fonts>`、`<cellXfs>` 等）在 XML 省略或为空时统一返回空数组 `[]`（不对空集合容器抛错）。
-3. **无子节点 XML Tree 引用**：`Col`、`Row`、`Cell`、`CellFormula` 等子元素对象均为纯只读数据，不持有 `XmlNode` 引用，可直接深度比对与序列化。
+3. **子节点保持纯数据，仅未建模扩展回退 `XmlNode`**：`Col`、`Row`、`Cell`、`CellFormula` 等已建模子元素对象均为纯只读数据，不持有 `XmlNode` 引用，可直接深度比对与序列化；对于 Part 级 `<extLst>`（及 `FutureMetadata` / `FutureMetadataBlock`），已建模扩展以强类型判别联合分支返回并严格校验载荷（如 `DynamicArrayPropertiesExtension`），未建模扩展通过 `XmlReader.readNode()` 无损保留为 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`，经 `XmlNode.toJSON()` 保证 `JSON.stringify` 无循环引用）。尽管 `sml.xsd` `CT_Extension` 默认 `<xsd:any>` 基数为 `1..1`，真实 Excel 会在同类扩展容器中写出零子元素的自闭合 `<ext uri="..."/>`，因此刻意不对未知 `<ext>` 强校验子元素个数，避免拒收真实工作簿。
 4. **统一 Part 级按需 XML Tree（`xmlDocument()`）**：每个 Part 级顶层对象（`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart`、`TablePart`、`CommentsPart` 等）实现 `XmlPartModel`，持有 `path`、`rawPart`，内部保存私有字节快照；首次调用 `xmlDocument()` 时按需解析完整 `XmlDocument` 并缓存，解析失败不缓存。
 5. **命名贴近 OOXML**：Part Model 子对象字段直接采用 OOXML 原名（如 `<c>` 的 `t`/`s`/`cm`/`vm`/`ph`/`v`/`is`/`f`，`<row>` 的 `ht`/`s`/`spans`，`<col>` 的 `style`），不人为重命名。
 
@@ -42,7 +42,7 @@ flowchart TB
 所有跨 Part 关联、默认值补全、继承层叠与便捷读取一律作为建立在 Part Model 纯数据内存对象之上的**高层只读 Facade**，仅做内存编排与查询，不重复触碰 ZIP 或 XML：
 
 - **单一 `Cell` 结构体**：全库只有 Part Model 的 `Cell`，不维护平行的 `RawCell` / `ResolvedCell` 双模型；`ws.cell(ref)` / `ws.cellAt(row, col)` / `ws.forEachCell(fn)` 直接零分配返回 `Cell`。
-- **按需语义计算**：`ws.cellValue(ref)` / `ws.cellValueAt(row, col)` 与纯函数 `resolveCellValue(cell, sharedStrings)` 基于 `Cell` 与按需加载的 `SharedStringsPart` 计算语义 `{ value, valueType, hasCachedValue }`。
+- **按需语义计算**：`ws.cellValue(ref)` / `ws.cellValueAt(row, col)` 与纯函数 `resolveCellValue(cell, sharedStrings)` 基于 `Cell` 与按需加载的 `SharedStringsPart` 计算语义 `{ value, valueType }`（未缓存公式为 `{ value: null, valueType: 'empty' }`，缓存空字符串 `t="str"` + `<v/>` 为 `{ value: '', valueType: 'string' }`；若需区分 `<v>` 是否存在，直接检查 `cell.v !== undefined`）。
 - **全页签视图与过滤投影分离**：Facade 实体统一采用 `F*` 前缀命名（与 1:1 OOXML Part Model 清晰区分）。`FWorkbook` 统一建模 `FWorksheet`（`kind: 'worksheet'`）与 `FChartsheet`（`kind: 'chartsheet'`），并以判别联合 `type FSheet = FWorksheet | FChartsheet` 表达全 `<sheets>` 页签视图（`tabs`、`sheets()`、`sheet()`、`sheetAt()`、`activeSheet()`），其 0-based `tabIndex` 与 OOXML `activeTab` / `localSheetId` 严格同坐标系；同时提供显式过滤投影 `worksheets()` / `worksheet()` / `worksheetAt()` / `worksheetNames` 与 `chartsheets()` / `chartsheet()` / `chartsheetAt()` / `chartsheetNames`，所有按名查找统一大小写不敏感。
 - **三层入口显式隔离**：工作簿顶层聚焦 Facade 语义编排（页签路由、跨表 `definedName()` / `table()` / `person()`、`sharedStrings()`、`date1904`）；工作簿与包级 1:1 Part Model 统一收拢在 `wb.parts` 下按需懒加载缓存；XML Tree 与 OPC 容器通过 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
 
@@ -60,7 +60,7 @@ packages/xlsx/
 │   │   ├── xml-attr.ts               # 严格 xsd:unsignedInt / xsd:int / xsd:double / xsd:boolean 解析
 │   │   └── part-base.ts              # XmlPartModel 与私有字节快照懒解析 xmlDocument()
 │   ├── parts/                        # Part Model: 各 OOXML Part 的 1:1 流式忠实解析
-│   │   ├── shared/                   # 跨 Part 共享流式子模型（RichText / CT_Rst / PhoneticPr）
+│   │   ├── shared/                   # 跨 Part 共享流式子模型（RichText / CT_Rst / PhoneticPr / UnknownExtension & readExtLst）
 │   │   ├── workbook/                 # workbook.xml (<fileVersion>, <workbookPr>, <workbookProtection>, <bookViews>, <sheets>, <externalReferences>, <definedNames>, <calcPr>)
 │   │   ├── shared-strings/           # sharedStrings.xml (<sst>, <si>, 跳过 <rPh>)
 │   │   ├── styles/                   # styles.xml (<numFmts>, <fonts>, <fills>, <borders>, <cellStyleXfs>, <cellXfs>, <cellStyles>, <dxfs>, <tableStyles>, <colors>)
@@ -269,6 +269,13 @@ export interface CalcPr {
 }
 
 /** @public */
+export interface UnknownExtension {
+    readonly type: 'unknown';
+    readonly uri: string | undefined;
+    readonly node: XmlNode;
+}
+
+/** @public */
 export interface WorkbookPart extends XmlPartModel {
     readonly fileVersion: FileVersion | undefined;
     readonly workbookPr: WorkbookPr | undefined;
@@ -279,6 +286,7 @@ export interface WorkbookPart extends XmlPartModel {
     readonly externalReferences: readonly ExternalReferenceRef[];
     readonly definedNames: readonly DefinedName[];
     readonly calcPr: CalcPr | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -327,6 +335,7 @@ export interface SharedStringsPart extends XmlPartModel {
     readonly count: number | undefined;
     readonly uniqueCount: number | undefined;
     readonly si: readonly RichText[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -1006,6 +1015,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly legacyDrawingHF: WorksheetRelRef | undefined;
     readonly picture: WorksheetRelRef | undefined;
     readonly tableParts: readonly TablePartRef[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -1094,6 +1104,7 @@ export interface TablePart extends XmlPartModel {
     readonly sortState: SortState | undefined;
     readonly tableColumns: readonly TableColumn[];
     readonly tableStyleInfo: TableStyleInfo | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -1109,6 +1120,7 @@ export interface SheetComment {
 export interface CommentsPart extends XmlPartModel {
     readonly authors: readonly string[];
     readonly commentList: readonly SheetComment[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -1155,8 +1167,19 @@ export interface MetadataBlock {
 }
 
 /** @public */
+export interface DynamicArrayPropertiesExtension {
+    readonly type: 'dynamicArrayProperties';
+    readonly uri: string;
+    readonly fDynamic: boolean | undefined;
+    readonly fCollapsed: boolean | undefined;
+}
+
+/** @public */
+export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownExtension;
+
+/** @public */
 export interface FutureMetadataBlock {
-    readonly extUris: readonly string[];
+    readonly extLst: readonly FutureMetadataExtension[];
 }
 
 /** @public */
@@ -1164,6 +1187,7 @@ export interface FutureMetadata {
     readonly name: string;
     readonly count: number | undefined;
     readonly bk: readonly FutureMetadataBlock[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -1173,6 +1197,7 @@ export interface MetadataPart extends XmlPartModel {
     readonly futureMetadata: readonly FutureMetadata[];
     readonly cellMetadata: readonly MetadataBlock[];
     readonly valueMetadata: readonly MetadataBlock[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -1189,6 +1214,7 @@ export interface CalcCell {
 /** @public */
 export interface CalcChainPart extends XmlPartModel {
     readonly c: readonly CalcCell[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -1414,6 +1440,7 @@ export interface ExternalLinkPart extends XmlPartModel {
     readonly externalBook: ExternalBook | undefined;
     readonly ddeLink: DdeLink | undefined;
     readonly oleLink: OleLink | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -1471,6 +1498,7 @@ export interface ChartsheetPart extends XmlPartModel {
     readonly legacyDrawing: WorksheetRelRef | undefined;
     readonly legacyDrawingHF: WorksheetRelRef | undefined;
     readonly picture: WorksheetRelRef | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -1484,6 +1512,7 @@ export interface Person {
 /** @public */
 export interface PersonsPart extends XmlPartModel {
     readonly persons: readonly Person[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -1509,6 +1538,7 @@ export interface ThreadedComment {
 /** @public */
 export interface ThreadedCommentsPart extends XmlPartModel {
     readonly threadedComments: readonly ThreadedComment[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -1648,8 +1678,6 @@ export type CellValue = number | string | boolean | null;
 export interface ResolvedCellValue {
     readonly value: CellValue;
     readonly valueType: CellValueType;
-    /** 区分未缓存公式与缓存空字符串（`t="str"` + `<v/>`）。 */
-    readonly hasCachedValue: boolean;
 }
 
 /** @public */

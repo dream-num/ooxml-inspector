@@ -64,12 +64,12 @@ console.log(rel?.range);           // { start: ..., end: ... }
 ## Public API
 
 - `readXml(rawSource, fn)` / `readXmlBytes(bytes, fn)`: Streaming pull cursor entry points (strip leading UTF-8 BOM and verify full well-formedness on completion).
-- `XmlReader`: Pull cursor exposing `readRoot()`, `readChildren(fn)`, `readText()`, `collectText()`, and `skipElement()`.
-- `XmlStartTag`: Start-tag view exposing `name`, `namespace`, `prefix`, `isSelfClosing`, `attr(localName, namespaceUri?)`, and `attrs()`.
+- `XmlReader`: Pull cursor exposing `readRoot()`, `readChildren(fn)`, `readText()`, `collectText()`, `skipElement()`, and `readNode()` (captures the current subtree as a standalone `XmlNode`).
+- `XmlStartTag`: Start-tag view exposing `name`, `namespace`, `prefix`, `isSelfClosing`, `attr()`, and `attrs()`.
 - `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)`: Strict UTF-8 and XML 1.0 + Namespaces tree parser.
-- `XmlDocument`: Exposes `source`, `root`, `descendants(localName?, namespaceUri?)`, and `findFirst(localName, namespaceUri?)`.
-- `XmlNode`: Exposes `name`, `namespace`, `prefix`, `range`, `parent`, `rawStr()`, `attrs()`, `attr(localName, namespaceUri?)`, `text()`, `collectText()`, `children()`, `forEachChild(fn)`, `child(localName, namespaceUri?)`, `childrenNamed(localName, namespaceUri?)`, `descendants(...)`, and `findFirst(...)`.
-- `XmlAttr`, `CharRange`, `TextPos`, `XmlErrorCode`, `XmlError`: Typed attribute, source character range, error position (`XmlError.pos`), and error definitions.
+- `XmlDocument`: Exposes `source`, `root`, `descendants()`, and `findFirst()`.
+- `XmlNode`: Exposes node metadata (`name`, `namespace`, `prefix`, `range`, `parent`), attributes and text (`attr()`, `attrs()`, `text()`, `collectText()`), tree traversal and lookup (`children()`, `forEachChild()`, `child()`, `childrenNamed()`, `descendants()`, `findFirst()`), plus `rawStr()` and `toJSON()`.
+- `XmlAttr`, `CharRange`, `TextPos`, `XmlErrorCode`, `XmlError`: Attribute, character range, error position, and error type definitions.
 
 ## License
 

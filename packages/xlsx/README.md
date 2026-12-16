@@ -47,8 +47,8 @@ Start at the highest level that answers your question and drop down only when yo
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
 | **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, cell values, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `resolveCellValue()`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic value resolution (shared strings, numeric/bool, cached empty strings) |
-| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, or verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.) | `wb.parts.*` (`workbook`, `styles()`, `sharedStrings()`, `theme()`, `metadata()`, `calcChain()`, `coreProperties()`, `extendedProperties()`, `customProperties()`, `externalLinks()`, `persons()`), `ws.part`, `cs.part`, `ws.tableParts()`, `ws.commentsPart()`, `ws.threadedCommentsPart()`, `ws.drawingPart()`, `ws.chartParts()`, `cs.drawingPart()`, `cs.chartParts()`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` |
-| **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<extLst>` extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
+| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*` (`workbook`, `styles()`, `sharedStrings()`, `theme()`, `metadata()`, `calcChain()`, `coreProperties()`, `extendedProperties()`, `customProperties()`, `externalLinks()`, `persons()`), `ws.part`, `cs.part`, `ws.tableParts()`, `ws.commentsPart()`, `ws.threadedCommentsPart()`, `ws.drawingPart()`, `ws.chartParts()`, `cs.drawingPart()`, `cs.chartParts()`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and Part-level `extLst` exposed as typed branches or `XmlNode` fallbacks |
+| **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
 ## API Overview
 
@@ -67,7 +67,7 @@ Start at the highest level that answers your question and drop down only when yo
 - **`FWorksheet`** (`kind: 'worksheet'`, `tabIndex`)
   - Metadata and common views: `name`, `sheetId`, `state`, `path`, `dimension`, `sheetFormatPr`, `cols`, `rows`, `mergeCells`.
   - Sparse lookup: `col(colIndex)`, `row(rowNumber)`, `cell(ref)`, `cellAt(row, col)`, `forEachCell(fn)`.
-  - Semantic values: `cellValue(ref)`, `cellValueAt(row, col)` returning `ResolvedCellValue` (`value`, `valueType`, `hasCachedValue`).
+  - Semantic values: `cellValue(ref)`, `cellValueAt(row, col)` returning `ResolvedCellValue` (`value`, `valueType`).
   - Drill-down: `part` (`WorksheetPart`), `tableParts()`, `commentsPart()`, `threadedCommentsPart()`, `drawingPart()`, `chartParts()`, `xmlDocument()`, `rawPart`.
 - **`FChartsheet`** (`kind: 'chartsheet'`, `tabIndex`)
   - Metadata and drill-down: `name`, `sheetId`, `state`, `path`, `part` (`ChartsheetPart`), `drawingPart()`, `chartParts()`, `xmlDocument()`, `rawPart`.
@@ -101,7 +101,7 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 | `xl/drawings/drawing*.xml` | `ws.drawingPart()`, `cs.drawingPart()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.chartParts()`, `cs.chartParts()` | `ChartPart` |
 
-Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments/persons) element and attribute names and are exported from this package. Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
+Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments/persons/dynamic arrays) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
 
 ### Error Handling
 

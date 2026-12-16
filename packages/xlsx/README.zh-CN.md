@@ -47,8 +47,8 @@ if (ws) {
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
 | **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、单元格值、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`resolveCellValue()`；大小写不敏感查找、稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
-| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.parts.*`（`workbook`、`styles()`、`sharedStrings()`、`theme()`、`metadata()`、`calcChain()`、`coreProperties()`、`extendedProperties()`、`customProperties()`、`externalLinks()`、`persons()`）、`ws.part`、`cs.part`、`ws.tableParts()`、`ws.commentsPart()`、`ws.threadedCommentsPart()`、`ws.drawingPart()`、`ws.chartParts()`、`cs.drawingPart()`、`cs.chartParts()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
-| **XML Tree**（按需只读树） | 检查未建模特性、`<extLst>` 扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.*`（`workbook`、`styles()`、`sharedStrings()`、`theme()`、`metadata()`、`calcChain()`、`coreProperties()`、`extendedProperties()`、`customProperties()`、`externalLinks()`、`persons()`）、`ws.part`、`cs.part`、`ws.tableParts()`、`ws.commentsPart()`、`ws.threadedCommentsPart()`、`ws.drawingPart()`、`ws.chartParts()`、`cs.drawingPart()`、`cs.chartParts()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
+| **XML Tree**（按需只读树） | 检查未建模特性、`<mc:AlternateContent>`、子元素级扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
 ## API 概览
 
@@ -67,7 +67,7 @@ if (ws) {
 - **`FWorksheet`**（`kind: 'worksheet'`、`tabIndex`）
   - 基本信息与高频只读视图：`name`、`sheetId`、`state`、`path`、`dimension`、`sheetFormatPr`、`cols`、`rows`、`mergeCells`。
   - 单元格与行列查询：`col(colIndex)`、`row(rowNumber)`、`cell(ref)`、`cellAt(row, col)`、`forEachCell(fn)`。
-  - 语义值读取：`cellValue(ref)`、`cellValueAt(row, col)`，返回 `ResolvedCellValue`（`value`、`valueType`、`hasCachedValue`）。
+  - 语义值读取：`cellValue(ref)`、`cellValueAt(row, col)`，返回 `ResolvedCellValue`（`value`、`valueType`）。
   - 下钻入口：`part`（`WorksheetPart`）、`tableParts()`、`commentsPart()`、`threadedCommentsPart()`、`drawingPart()`、`chartParts()`、`xmlDocument()`、`rawPart`。
 - **`FChartsheet`**（`kind: 'chartsheet'`、`tabIndex`）
   - 基本信息与下钻入口：`name`、`sheetId`、`state`、`path`、`part`（`ChartsheetPart`）、`drawingPart()`、`chartParts()`、`xmlDocument()`、`rawPart`。
@@ -101,7 +101,7 @@ if (ws) {
 | `xl/drawings/drawing*.xml` | `ws.drawingPart()`、`cs.drawingPart()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.chartParts()`、`cs.chartParts()` | `ChartPart` |
 
-各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注与人员目录按 `[MS-XLSX]`）原始标签/属性命名并从本包导出，具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
+各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录与动态数组扩展按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
 
 ### 错误处理
 

@@ -2,11 +2,38 @@ import { SaxesParser } from 'saxes';
 import type { SaxesAttributeNS, SaxesTagNS } from 'saxes';
 
 import { decodeXmlBytes, normalizeXmlSource } from './decode.js';
+import { XmlNode } from './document.js';
 import type { XmlAttr } from './document.js';
 import { XmlError } from './errors.js';
 
 const XMLNS_URI = 'http://www.w3.org/2000/xmlns/';
 const DEFAULT_CHUNK_SIZE = 16384;
+const EMPTY_ATTRS: readonly XmlAttr[] = [];
+const TEXT_ENCODER = new TextEncoder();
+const TEXT_DECODER = new TextDecoder();
+
+/**
+ * 复制字符串使其脱离 V8 等引擎的 `SlicedString` 父串引用，防止保留小型子树时把整篇大 XML 文档留在堆中。
+ */
+function detachString(value: string): string {
+    return value.length === 0 ? '' : TEXT_DECODER.decode(TEXT_ENCODER.encode(value));
+}
+
+function detachOptionalString(value: string | undefined): string | undefined {
+    return value === undefined ? undefined : detachString(value);
+}
+
+function detachAttrs(attrs: readonly XmlAttr[]): readonly XmlAttr[] {
+    if (attrs.length === 0) {
+        return EMPTY_ATTRS;
+    }
+    return attrs.map((a) => ({
+        name: detachString(a.name),
+        namespace: detachOptionalString(a.namespace),
+        prefix: detachOptionalString(a.prefix),
+        value: detachString(a.value),
+    }));
+}
 
 const EVENT_OPEN = 0;
 const EVENT_TEXT = 1;
@@ -50,6 +77,12 @@ export interface XmlReader {
     readText(): string;
     /** 按文档顺序读取当前元素的全部后代文本与 CDATA，并消费至其闭标签。 */
     collectText(): string;
+    /**
+     * 将当前元素及其完整子树构建为独立只读 `XmlNode`，并消费至其闭标签。
+     * - 完整保留从祖先继承并解析后的命名空间 URI；
+     * - 底层仅切片保留当前元素这一段源码（支持精确 `rawStr()`，不持有整篇文档源码）。
+     */
+    readNode(): XmlNode;
     /** 跳过当前元素的全部内容与后代，消费至其闭标签。 */
     skipElement(): void;
 }
@@ -61,6 +94,7 @@ interface TextEvent {
 
 interface CloseEvent {
     readonly kind: typeof EVENT_CLOSE;
+    readonly endOffset: number;
 }
 
 class StartTagView implements XmlStartTag {
@@ -69,6 +103,7 @@ class StartTagView implements XmlStartTag {
     readonly namespace: string | undefined;
     readonly prefix: string | undefined;
     readonly isSelfClosing: boolean;
+    readonly startOffset: number;
     private readonly rawAttrs: Record<string, SaxesAttributeNS>;
 
     constructor(
@@ -76,12 +111,14 @@ class StartTagView implements XmlStartTag {
         namespace: string | undefined,
         prefix: string | undefined,
         isSelfClosing: boolean,
+        startOffset: number,
         rawAttrs: Record<string, SaxesAttributeNS>,
     ) {
         this.name = name;
         this.namespace = namespace;
         this.prefix = prefix;
         this.isSelfClosing = isSelfClosing;
+        this.startOffset = startOffset;
         this.rawAttrs = rawAttrs;
     }
 
@@ -138,6 +175,7 @@ class ChunkedXmlReader implements XmlReader {
     private readonly chunkSize: number;
     private readonly parser: SaxesParser<{ xmlns: true; position: true }>;
     private readonly events: StreamEvent[] = [];
+    private readonly startOffsetStack: number[] = [];
     private head = 0;
     private cursor = 0;
     private closed = false;
@@ -147,6 +185,7 @@ class ChunkedXmlReader implements XmlReader {
     private finished = false;
     private depth = 0;
     private minDepth = 0;
+    private activeTag: StartTagView | undefined;
 
     constructor(source: string, chunkSize: number) {
         this.source = source;
@@ -180,17 +219,27 @@ class ChunkedXmlReader implements XmlReader {
             }
         });
 
+        this.parser.on('opentagstart', () => {
+            if (this.parseError !== undefined) {
+                return;
+            }
+            const openIdx = this.source.lastIndexOf('<', this.parser.position - 1);
+            this.startOffsetStack.push(openIdx >= 0 ? openIdx : 0);
+        });
+
         this.parser.on('opentag', (tag: SaxesTagNS) => {
             if (this.parseError !== undefined) {
                 return;
             }
             this.sawRoot = true;
+            const startOffset = this.startOffsetStack.pop() ?? 0;
             this.events.push(
                 new StartTagView(
                     tag.local,
                     tag.uri !== '' ? tag.uri : undefined,
                     tag.prefix !== '' ? tag.prefix : undefined,
                     tag.isSelfClosing,
+                    startOffset,
                     tag.attributes as Record<string, SaxesAttributeNS>,
                 ),
             );
@@ -214,7 +263,7 @@ class ChunkedXmlReader implements XmlReader {
             if (this.parseError !== undefined) {
                 return;
             }
-            this.events.push({ kind: EVENT_CLOSE });
+            this.events.push({ kind: EVENT_CLOSE, endOffset: this.parser.position });
         });
     }
 
@@ -234,6 +283,7 @@ class ChunkedXmlReader implements XmlReader {
             }
             if (ev.kind === EVENT_OPEN) {
                 this.depth = 1;
+                this.activeTag = ev;
                 return ev;
             }
         }
@@ -241,6 +291,7 @@ class ChunkedXmlReader implements XmlReader {
 
     readChildren(fn: (tag: XmlStartTag) => void): void {
         this.assertActiveElement('readChildren');
+        this.activeTag = undefined;
         const parentDepth = this.depth;
         const childDepth = parentDepth + 1;
         const targetDepth = parentDepth - 1;
@@ -261,10 +312,12 @@ class ChunkedXmlReader implements XmlReader {
                 this.depth += 1;
                 const prevMinDepth = this.minDepth;
                 this.minDepth = parentDepth;
+                this.activeTag = ev;
                 try {
                     fn(ev);
                 } finally {
                     this.minDepth = prevMinDepth;
+                    this.activeTag = undefined;
                 }
                 if (this.depth >= childDepth) {
                     this.skipToDepth(parentDepth);
@@ -275,6 +328,7 @@ class ChunkedXmlReader implements XmlReader {
 
     readText(): string {
         this.assertActiveElement('readText');
+        this.activeTag = undefined;
         const elementDepth = this.depth;
         const targetDepth = elementDepth - 1;
         let out = '';
@@ -301,6 +355,7 @@ class ChunkedXmlReader implements XmlReader {
 
     collectText(): string {
         this.assertActiveElement('collectText');
+        this.activeTag = undefined;
         const targetDepth = this.depth - 1;
         let out = '';
 
@@ -322,8 +377,66 @@ class ChunkedXmlReader implements XmlReader {
         }
     }
 
+    readNode(): XmlNode {
+        this.assertActiveElement('readNode');
+        const rootTag = this.activeTag;
+        if (rootTag === undefined) {
+            throw new Error('readNode() requires an active unconsumed open element');
+        }
+        this.activeTag = undefined;
+
+        const targetDepth = this.depth - 1;
+        const baseOffset = rootTag.startOffset;
+        const subtreeHolder = { source: '' };
+        const rootNode = new XmlNode(
+            subtreeHolder,
+            undefined,
+            detachString(rootTag.name),
+            detachOptionalString(rootTag.namespace),
+            detachOptionalString(rootTag.prefix),
+            detachAttrs(rootTag.attrs()),
+            0,
+        );
+        const nodeStack: XmlNode[] = [rootNode];
+
+        while (true) {
+            const ev = this.nextEvent();
+            if (ev === undefined) {
+                throw new XmlError('MALFORMED_XML', 'Unexpected end of XML document');
+            }
+            if (ev.kind === EVENT_TEXT) {
+                nodeStack[nodeStack.length - 1]?._appendText(detachString(ev.text));
+            } else if (ev.kind === EVENT_OPEN) {
+                this.depth += 1;
+                const parent = nodeStack[nodeStack.length - 1];
+                const child = new XmlNode(
+                    subtreeHolder,
+                    parent,
+                    detachString(ev.name),
+                    detachOptionalString(ev.namespace),
+                    detachOptionalString(ev.prefix),
+                    detachAttrs(ev.attrs()),
+                    ev.startOffset - baseOffset,
+                );
+                parent?._appendChildElement(child);
+                nodeStack.push(child);
+            } else {
+                this.depth -= 1;
+                const closed = nodeStack.pop();
+                closed?._setEndOffset(ev.endOffset - baseOffset);
+                if (this.depth === targetDepth) {
+                    subtreeHolder.source = detachString(
+                        this.source.slice(baseOffset, ev.endOffset),
+                    );
+                    return rootNode;
+                }
+            }
+        }
+    }
+
     skipElement(): void {
         this.assertActiveElement('skipElement');
+        this.activeTag = undefined;
         this.skipToDepth(this.depth - 1);
     }
 

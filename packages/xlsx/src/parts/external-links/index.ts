@@ -13,6 +13,8 @@ import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 import type { CellType } from '../worksheet/sheet-data.js';
 
 /**
@@ -150,6 +152,7 @@ export interface ExternalLinkPart extends XmlPartModel {
     readonly externalBook: ExternalBook | undefined;
     readonly ddeLink: DdeLink | undefined;
     readonly oleLink: OleLink | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 const VALID_CELL_TYPES = new Set<string>(['b', 'd', 'e', 'inlineStr', 'n', 's', 'str']);
@@ -167,6 +170,7 @@ export function parseExternalLinkPart(part: Part): ExternalLinkPart {
     let externalBook: ExternalBook | undefined;
     let ddeLink: DdeLink | undefined;
     let oleLink: OleLink | undefined;
+    let extLst: readonly UnknownExtension[] = [];
 
     try {
         readXmlBytes(bytes, (r) => {
@@ -235,6 +239,12 @@ export function parseExternalLinkPart(part: Part): ExternalLinkPart {
                             );
                         }
                         sawExtLst = true;
+                        extLst = readExtLst(
+                            r,
+                            (ns) => ns === rootNs,
+                            'INVALID_EXTERNAL_LINK',
+                            partPath,
+                        );
                         return;
                     default:
                         throw new XlsxError(
@@ -262,6 +272,7 @@ export function parseExternalLinkPart(part: Part): ExternalLinkPart {
         externalBook,
         ddeLink,
         oleLink,
+        extLst,
         xmlDocument: createLazyXmlDocument(bytes),
     };
 }

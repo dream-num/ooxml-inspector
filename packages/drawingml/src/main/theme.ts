@@ -2,6 +2,8 @@ import type { Part } from '@ooxml-inspector/opc';
 import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
+import { readDrawingExtLst } from '../common/ext-lst.js';
+import type { DrawingExtension } from '../common/ext-lst.js';
 import { createLazyXmlDocument, isDrawingMlMainNs } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
 import { parsePanose, parseSignedInt, trimXmlWs } from '../common/values.js';
@@ -153,6 +155,7 @@ export interface ThemePart extends DrawingMlPartModel {
     readonly themeElements: ThemeElements;
     readonly extraClrSchemeLst: readonly ExtraColorScheme[];
     readonly custClrLst: readonly CustomColor[];
+    readonly extLst: readonly DrawingExtension[];
 }
 
 const COLOR_SCHEME_SLOTS: readonly ColorSchemeIndex[] = [
@@ -204,6 +207,7 @@ export function parseThemePart(part: Part): ThemePart {
     let themeElements: ThemeElements | undefined;
     let extraClrSchemeLst: readonly ExtraColorScheme[] = [];
     let custClrLst: readonly CustomColor[] = [];
+    let extLst: readonly DrawingExtension[] = [];
 
     try {
         readXmlBytes(bytes, (r) => {
@@ -252,7 +256,9 @@ export function parseThemePart(part: Part): ThemePart {
                         themeElements = readThemeElements(r, dmlNs, partPath);
                         return;
                     case 'objectDefaults':
+                        return;
                     case 'extLst':
+                        extLst = readDrawingExtLst(r, dmlNs, true, 'INVALID_THEME', partPath);
                         return;
                     case 'extraClrSchemeLst':
                         extraClrSchemeLst = readExtraClrSchemeLst(r, dmlNs, partPath);
@@ -288,6 +294,7 @@ export function parseThemePart(part: Part): ThemePart {
         themeElements,
         extraClrSchemeLst,
         custClrLst,
+        extLst,
         xmlDocument: createLazyXmlDocument(bytes),
     };
 }

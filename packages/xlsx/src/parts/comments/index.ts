@@ -9,6 +9,8 @@ import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readRichText } from '../shared/rich-text.js';
 import type { RichText } from '../shared/rich-text.js';
 
@@ -34,6 +36,7 @@ export interface SheetComment {
 export interface CommentsPart extends XmlPartModel {
     readonly authors: readonly string[];
     readonly commentList: readonly SheetComment[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 const GUID_PATTERN = /^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$/;
@@ -52,6 +55,7 @@ export function parseCommentsPart(part: Part): CommentsPart {
 
     let authors: readonly string[] | undefined;
     let commentList: readonly SheetComment[] | undefined;
+    let extLst: readonly UnknownExtension[] = [];
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -91,6 +95,8 @@ export function parseCommentsPart(part: Part): CommentsPart {
                 authors = readAuthors(r, partPath);
             } else if (child.name === 'commentList') {
                 commentList = readCommentList(r, partPath, authors?.length ?? 0);
+            } else if (child.name === 'extLst') {
+                extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_COMMENTS', partPath);
             }
         });
     });
@@ -112,6 +118,7 @@ export function parseCommentsPart(part: Part): CommentsPart {
         xmlDocument: createLazyXmlDocument(bytes),
         authors,
         commentList,
+        extLst,
     };
 }
 

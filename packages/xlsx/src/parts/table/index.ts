@@ -13,6 +13,8 @@ import {
     parseXmlBoolean,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readAutoFilter, readSortState } from '../worksheet/auto-filter.js';
 import type { AutoFilter, SortState } from '../worksheet/auto-filter.js';
 
@@ -123,6 +125,7 @@ export interface TablePart extends XmlPartModel {
     readonly sortState: SortState | undefined;
     readonly tableColumns: readonly TableColumn[];
     readonly tableStyleInfo: TableStyleInfo | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 const TABLE_TYPES = new Set<string>(['worksheet', 'xml', 'queryTable']);
@@ -185,6 +188,7 @@ export function parseTablePart(part: Part): TablePart {
     let sortState: SortState | undefined;
     let tableColumns: readonly TableColumn[] | undefined;
     let tableStyleInfo: TableStyleInfo | undefined;
+    let extLst: readonly UnknownExtension[] = [];
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -351,6 +355,9 @@ export function parseTablePart(part: Part): TablePart {
                 case 'tableStyleInfo':
                     tableStyleInfo = readTableStyleInfo(child, partPath);
                     break;
+                case 'extLst':
+                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_TABLE', partPath);
+                    break;
             }
         });
     });
@@ -391,6 +398,7 @@ export function parseTablePart(part: Part): TablePart {
         sortState,
         tableColumns,
         tableStyleInfo,
+        extLst,
     };
 }
 

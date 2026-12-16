@@ -11,6 +11,8 @@ import {
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readPhoneticPr } from '../shared/rich-text.js';
 import type { PhoneticPr } from '../shared/rich-text.js';
 import { readAutoFilter, readSortState } from './auto-filter.js';
@@ -165,6 +167,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly legacyDrawingHF: WorksheetRelRef | undefined;
     readonly picture: WorksheetRelRef | undefined;
     readonly tableParts: readonly TablePartRef[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -201,6 +204,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let legacyDrawingHF: WorksheetRelRef | undefined;
     let picture: WorksheetRelRef | undefined;
     let tableParts: readonly TablePartRef[] | undefined;
+    let extLst: readonly UnknownExtension[] | undefined;
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -473,6 +477,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     tableParts = readTableParts(r, child, partPath);
                     break;
+                case 'extLst':
+                    if (extLst !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <extLst> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_WORKSHEET', partPath);
+                    break;
             }
         });
     });
@@ -508,6 +522,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         legacyDrawingHF,
         picture,
         tableParts: tableParts ?? [],
+        extLst: extLst ?? [],
     };
 }
 

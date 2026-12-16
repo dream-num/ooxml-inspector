@@ -1,3 +1,5 @@
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 import { XmlError, readXml, readXmlBytes } from '../src/index.js';
@@ -246,6 +248,119 @@ describe('readXml / readXmlBytes (XmlReader)', () => {
             leaked = r;
         });
         expect(() => leaked?.skipElement()).toThrow();
+    });
+
+    it('reads a detached XmlNode subtree via readNode() with inherited namespaces and exact rawStr() across chunks', () => {
+        const extXml = `<ext uri="{1111}" xmlns:xda="urn:example:xda">
+            <xda:props fDynamic="1" b:tag="ok">hello<![CDATA[ & ]]>world</xda:props>
+            <selfClosed/>
+        </ext>`;
+        const xml = `<root xmlns="${NS_A}" xmlns:b="${NS_B}"><before>1</before>${extXml}<after>2</after></root>`;
+
+        for (const chunkSize of [3, 7, 16384]) {
+            const result = readXmlWithChunkSize(
+                xml,
+                (r) => {
+                    r.readRoot();
+                    let before = '';
+                    let extNode: ReturnType<XmlReader['readNode']> | undefined;
+                    let after = '';
+                    r.readChildren((tag) => {
+                        if (tag.name === 'before') {
+                            before = r.readText();
+                        } else if (tag.name === 'ext') {
+                            extNode = r.readNode();
+                        } else if (tag.name === 'after') {
+                            after = r.readText();
+                        }
+                    });
+                    return { before, extNode, after };
+                },
+                chunkSize,
+            );
+
+            expect(result.before).toBe('1');
+            expect(result.after).toBe('2');
+            const node = result.extNode;
+            expect(node).toBeDefined();
+            expect(node?.name).toBe('ext');
+            expect(node?.namespace).toBe(NS_A);
+            expect(node?.parent).toBeUndefined();
+            expect(node?.attr('uri')).toBe('{1111}');
+            expect(node?.rawStr()).toBe(extXml);
+            expect(node?.range).toEqual({ start: 0, end: extXml.length });
+
+            const props = node?.child('props', 'urn:example:xda');
+            expect(props?.prefix).toBe('xda');
+            expect(props?.parent).toBe(node);
+            expect(props?.attr('fDynamic')).toBe('1');
+            expect(props?.attr('tag', NS_B)).toBe('ok');
+            expect(props?.text()).toBe('hello & world');
+            expect(props?.rawStr()).toBe(
+                '<xda:props fDynamic="1" b:tag="ok">hello<![CDATA[ & ]]>world</xda:props>',
+            );
+
+            const selfClosed = node?.child('selfClosed', NS_A);
+            expect(selfClosed?.rawStr()).toBe('<selfClosed/>');
+
+            // XmlNode 支持无循环引用的 JSON.stringify 序列化
+            const serialized = JSON.parse(JSON.stringify(node)) as {
+                name: string;
+                raw: string;
+                children: Array<{ name: string; text: string }>;
+            };
+            expect(serialized.name).toBe('ext');
+            expect(serialized.raw).toBe(extXml);
+            expect(serialized.children[0]?.name).toBe('props');
+            expect(serialized.children[0]?.text).toBe('hello & world');
+        }
+
+        // readNode() 消费完毕后不可重复消费
+        expect(() =>
+            readXml('<root><a/></root>', (r) => {
+                r.readRoot();
+                r.readChildren(() => {
+                    r.readNode();
+                    r.skipElement();
+                });
+            }),
+        ).toThrow();
+    });
+
+    it('detaches readNode() strings from large backing XML documents so GC can reclaim the full source', () => {
+        v8.setFlagsFromString('--expose_gc');
+        const gc = vm.runInNewContext('gc') as () => void;
+
+        gc();
+        gc();
+        const baselineHeap = process.memoryUsage().heapUsed;
+
+        function extractSmallNodeFromLargeDoc() {
+            const payload = 'x'.repeat(24 * 1024 * 1024);
+            const xml = `<root xmlns:ex="urn:very-long-namespace-uri-over-13-chars"><pad>${payload}</pad><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><ex:child>long-text-content-over-13-chars</ex:child></ext></root>`;
+            return readXml(xml, (r) => {
+                r.readRoot();
+                let node: ReturnType<XmlReader['readNode']> | undefined;
+                r.readChildren((tag) => {
+                    if (tag.name === 'ext') {
+                        node = r.readNode();
+                    }
+                });
+                return node;
+            });
+        }
+
+        const retained = extractSmallNodeFromLargeDoc();
+        gc();
+        gc();
+        const deltaBytes = process.memoryUsage().heapUsed - baselineHeap;
+
+        expect(retained?.attr('uri')).toBe('{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}');
+        expect(retained?.child('child', 'urn:very-long-namespace-uri-over-13-chars')?.text()).toBe(
+            'long-text-content-over-13-chars',
+        );
+        // 若残留 V8 SlicedString 引用，24 MiB 源串会被整块锁在堆中
+        expect(deltaBytes).toBeLessThan(12 * 1024 * 1024);
     });
 });
 

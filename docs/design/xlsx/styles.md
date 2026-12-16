@@ -11,12 +11,12 @@
 
 - **只做 1:1 翻译**：不做 `cellXfs` / `cellStyleXfs` 层叠继承、不补全内建 `numFmtId`（0–163）格式串、不跨 Part 查 `theme1.xml` 计算最终 RGB 颜色、不执行 `tint` 亮度换算、不校验跨表索引（如 `fontId`、`fillId`、`borderId`、`xfId`、`dxfId` 是否越界）。上述跨表/跨 Part 语义查询留待后续 `facade/` 建立在 `StylesPart` 之上。
 - **100% 对齐 OOXML 原始标签与属性名**：子元素与属性字段名严格沿用 ECMA-376 原名（如 `<font>` 使用 `b` / `i` / `sz` / `u` / `vertAlign` / `name`，而不是语义重命名为 `bold` / `italic` / `size` / `underline`）。
-- **无子节点 XML Tree 引用**：仅顶层 `StylesPart` 实现 `XmlPartModel` 并提供私有字节快照懒解析 `xmlDocument(): XmlDocument`；`<numFmt>`、`<font>`、`<fill>`、`<border>`、`<xf>`、`<dxf>` 等子对象均为纯只读数据。
+- **常规子对象不持有 `XmlNode`，仅顶层未知扩展回退**：顶层 `StylesPart` 实现 `XmlPartModel` 并提供私有字节快照懒解析 `xmlDocument(): XmlDocument`；`<numFmt>`、`<font>`、`<fill>`、`<border>`、`<xf>`、`<dxf>` 等已建模样式子对象均为纯只读数据；仅顶层 `<extLst>` 中的未建模扩展条目以 `UnknownExtension`（含独立且可 `JSON.stringify` 的 `XmlNode`）无损保留。
 - **无损省略语义**：
   - XSD `use="optional"` 的标量属性与单个可选子元素在 XML 省略时均为 `undefined`；
   - 布尔子元素（如 `<b/>`）与下划线子元素（`<u/>`）的 `val` 在 ECMA-376 `CT_BooleanProperty` / `CT_UnderlineProperty` 中是“元素出现即声明属性”的包装写法（XSD `default="true"` / `default="single"`）：本层将其展平为 `boolean | undefined` / `UnderlineValue | undefined`（元素缺失为 `undefined`，`<b/>` 为 `true`，`<b val="0"/>` 为 `false`，`<u/>` 为 `'single'`）；若需核对 XML 字面写法是 `<b/>` 还是 `<b val="1"/>`，直接查 `stylesPart.xmlDocument()`；
   - `<border>` 中显式出现的空侧边元素（如 `<left/>`）忠实产出 `{ style: undefined, color: undefined }`，与完全省略 `<left>` 时的 `undefined` 区分开；
-  - 纯列表容器（`<numFmts>`、`<fonts>`、`<fills>`、`<borders>`、`<cellStyleXfs>`、`<cellXfs>`、`<cellStyles>`、`<dxfs>`）直接平铺为 `StylesPart` 上的 `readonly T[]`（容器省略或为空时返回 `[]`，不额外包裹冗余 `count`）；带附加属性的 `<tableStyles>` 单独建模为 `TableStyles | undefined`；如需检查原始 `count` 属性或 `<extLst>`，直接读取 `stylesPart.xmlDocument()`。
+  - 纯列表容器（`<numFmts>`、`<fonts>`、`<fills>`、`<borders>`、`<cellStyleXfs>`、`<cellXfs>`、`<cellStyles>`、`<dxfs>`、`<extLst>`）直接平铺为 `StylesPart` 上的 `readonly T[]`（容器省略或为空时返回 `[]`，不额外包裹冗余 `count`）；带附加属性的 `<tableStyles>` 单独建模为 `TableStyles | undefined`；如需检查原始 `count` 属性，直接读取 `stylesPart.xmlDocument()`。
 
 ## 2. 目录结构与流式解析组织
 
@@ -37,7 +37,7 @@ packages/xlsx/src/parts/styles/
 └── table-styles.ts   # <tableStyles> / <tableStyle> / <tableStyleElement>
 ```
 
-解析遵循统一的 `XmlReader` Pull Cursor 约定：`parseStylesPart(part)` 调用 `readXmlBytes`，校验根节点为 SpreadsheetML 命名空间的 `<styleSheet>`，在顶层 `r.readChildren(...)` 按子元素本地名委托给对应子模块读取函数；忽略 `<extLst>` 及非 SpreadsheetML 命名空间扩展元素；对 `<styleSheet>` 内重复出现的单例容器（如重复 `<fonts>`、`<cellXfs>` 等）立即抛出 `XlsxError('INVALID_STYLES')`。
+解析遵循统一的 `XmlReader` Pull Cursor 约定：`parseStylesPart(part)` 调用 `readXmlBytes`，校验根节点为 SpreadsheetML 命名空间的 `<styleSheet>`，在顶层 `r.readChildren(...)` 按子元素本地名委托给对应子模块读取函数（其中 `<extLst>` 通过公共 `readExtLst` 保留为 `UnknownExtension[]`）；忽略非 SpreadsheetML 命名空间扩展元素；对 `<styleSheet>` 内重复出现的单例容器（如重复 `<fonts>`、`<cellXfs>`、`<extLst>` 等）立即抛出 `XlsxError('INVALID_STYLES')`。
 
 ## 3. 完整目标数据模型
 
@@ -68,6 +68,7 @@ export interface StylesPart extends XmlPartModel {
     readonly dxfs: readonly Dxf[];
     readonly tableStyles: TableStyles | undefined;
     readonly colors: StyleColors | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 ```
 
@@ -387,4 +388,4 @@ export interface TableStyles {
 4. **允许省略与宽松项**：
    - 空集合容器（如 `<numFmts/>`、`<dxfs count="0"/>`）正常返回空数组 `[]`；
    - `count` 属性仅作规范提示，不校验与实际子项数是否一致；
-   - `<extLst>` 与非 SpreadsheetML 命名空间元素静默跳过。
+   - 非 SpreadsheetML 命名空间元素静默跳过；`<extLst>` 内未知扩展条目以 `UnknownExtension`（`type: 'unknown'`、`uri`、`node: XmlNode`）无损保留。

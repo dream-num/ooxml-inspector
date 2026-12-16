@@ -1,0 +1,57 @@
+import type { XmlNode, XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+
+import { trimXmlWs } from '../../common/xml-attr.js';
+import { XlsxError } from '../../errors.js';
+import type { XlsxErrorCode } from '../../errors.js';
+
+/**
+ * 尚未强类型建模的通用 OOXML 扩展条目（`<ext uri="...">`），保留原始 `uri` 与命名空间完备的 `XmlNode`。
+ * @public
+ */
+export interface UnknownExtension {
+    readonly type: 'unknown';
+    readonly uri: string | undefined;
+    readonly node: XmlNode;
+}
+
+/**
+ * 流式读取 `<extLst>` 内的 `<ext>` 列表：
+ * - 若提供 `parseKnown` 且其识别该 `<ext>`（消费游标并返回强类型对象），则直接收录强类型结果；
+ * - 否则回退调用 `r.readNode()` 构建独立 `XmlNode`，以 {@link UnknownExtension} 无损保留。
+ */
+export function readExtLst<T = never>(
+    r: XmlReader,
+    matchExtNs: (ns: string | undefined) => boolean,
+    errorCode: XlsxErrorCode,
+    partPath: string,
+    parseKnown?: (r: XmlReader, tag: XmlStartTag, uri: string | undefined) => T | undefined,
+): readonly (T | UnknownExtension)[] {
+    const list: Array<T | UnknownExtension> = [];
+    r.readChildren((child) => {
+        if (!matchExtNs(child.namespace)) {
+            return;
+        }
+        if (child.name !== 'ext') {
+            throw new XlsxError(
+                errorCode,
+                `Unexpected element <${child.name}> inside <extLst> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        const rawUri = child.attr('uri');
+        const uri = rawUri !== undefined ? trimXmlWs(rawUri) : undefined;
+        if (parseKnown !== undefined) {
+            const known = parseKnown(r, child, uri);
+            if (known !== undefined) {
+                list.push(known);
+                return;
+            }
+        }
+        list.push({
+            type: 'unknown',
+            uri,
+            node: r.readNode(),
+        });
+    });
+    return list;
+}

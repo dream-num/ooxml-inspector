@@ -288,6 +288,21 @@ describe('parseChartPart', () => {
             expect(dateAx.lblOffset).toBe(100);
             expect(dateAx.baseTimeUnit).toBe('months');
         }
+        expect(strictChart.extLst).toEqual([]);
+
+        const withExt =
+            parseChartXml(`<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:c14="urn:example:c14">
+            <c:chart><c:plotArea><c:pieChart/></c:plotArea></c:chart>
+            <c:extLst>
+                <c:ext uri="{ABCD}"><c14:style val="102"/></c:ext>
+                <c:ext><c14:noUri/></c:ext>
+            </c:extLst>
+        </c:chartSpace>`);
+        expect(withExt.extLst).toHaveLength(2);
+        expect(withExt.extLst[0]?.uri).toBe('{ABCD}');
+        expect(withExt.extLst[0]?.node.child('style', 'urn:example:c14')?.attr('val')).toBe('102');
+        expect(withExt.extLst[1]?.uri).toBeUndefined();
+        expect(withExt.extLst[1]?.node.child('noUri', 'urn:example:c14')).toBeDefined();
     });
 
     it('fails fast on malformed ChartML, Strict bare percentages, schema violations, and wrong cardinality', () => {

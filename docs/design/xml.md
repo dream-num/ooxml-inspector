@@ -22,13 +22,14 @@
 1. **分块驱动与有界事件队列**：`XmlReader` 内部按固定大小切片（避开 UTF-16 代理对边界）按需向 `saxes` 喂入源码，仅缓冲当前切片产生的事件，消费完再喂下一片，避免整棵文档树或全量事件数组驻留内存。需要注意：单块喂入约束的是待消费事件队列的条数上限，而非绝对常数内存——连续超长文本/CDATA 节点仍会由 `saxes` 聚合为单次 `text` 事件，且解析器自身维护与元素嵌套深度成正比的命名空间与标签栈。
 2. **`readRoot()`**：定位并返回文档根元素的 `XmlStartTag`。
 3. **`readChildren(fn)`**：遍历当前已打开元素的全部直接子元素，对每个子元素调用 `fn(childTag)`：
-   - 若 `fn` 内部调用了 `readChildren`、`readText`、`collectText`、`skipElement` 或把 `reader` 传给子模块函数消费完该子元素，循环继续读取下一个兄弟元素；
+   - 若 `fn` 内部调用了 `readChildren`、`readText`、`collectText`、`skipElement`、`readNode` 或把 `reader` 传给子模块函数消费完该子元素，循环继续读取下一个兄弟元素；
    - 若 `fn` 未消费该子元素（如只读取属性后返回，或 `switch` 未命中该标签），`readChildren` 自动跳过该子元素的全部剩余内容直至其闭标签；
    - 若当前元素为自闭合标签（如 `<book id="2"/>`），`readChildren` 0 次迭代直接消费完该元素并返回。
-4. **`readText()` / `collectText()` / `skipElement()`**：
+4. **`readText()` / `collectText()` / `skipElement()` / `readNode()`**：
    - `readText()`：拼接当前元素的全部直系文本与 CDATA（跳过任意嵌套子元素，与 `XmlNode.text()` 语义一致），消费至当前元素闭标签并返回字符串。
    - `collectText()`：按文档顺序拼接当前元素的全部后代文本与 CDATA（与 `XmlNode.collectText()` 语义一致），消费至当前元素闭标签并返回字符串。
    - `skipElement()`：跳过当前元素的全部内容与后代，消费至当前元素闭标签。
+   - `readNode()`：将当前已打开元素及其全部后代流式构建为独立的只读 `XmlNode` 子树，消费至其闭标签。返回节点 `parent` 为 `undefined`，保留继承的命名空间绑定，`range` 归一化为 `[0, length)`，`rawStr()` 返回精确原始 XML。为避免 V8 等引擎的 `SlicedString` 把整篇大 XML 文档留在堆中，子树源码切片与节点内字符串（名称、命名空间、前缀、属性、文本）均做独立拷贝脱离，而非直接持有父串 `.slice()`。
 
 ### 调用示例
 
@@ -71,7 +72,7 @@ readXml(xml, (r) => {
 ```
 
 ### 硬不变量与边界约束
-- **调用顺序与重入约束**：`readRoot()` 仅可在 `readXml` 回调起始处调用一次；`readChildren` / `readText` / `collectText` / `skipElement` 仅在处于已打开且未消费元素上有效，同一子元素消费完毕后重复调用会立即抛出 `Error`（避免越界消费父元素）。
+- **调用顺序与重入约束**：`readRoot()` 仅可在 `readXml` 回调起始处调用一次；`readChildren` / `readText` / `collectText` / `skipElement` / `readNode` 仅在处于已打开且未消费元素上有效，同一子元素消费完毕后重复调用会立即抛出 `Error`（避免越界消费父元素）。
 - **事件顺序与尾部完整校验**：同一分块内先于语法错误产生的合法标签会按顺序先交付给调用方，仅在待消费事件排空后才抛出该语法错误，确保业务校验与语法错误的优先级不随分块大小变化。当 `readXml` / `readXmlBytes` 回调正常返回时，底层自动排空剩余文档并调用 `saxes.close()`，确保未读取或被跳过区域的语法错误仍抛出 `XmlError('MALFORMED_XML')`。
 - **业务异常透出**：回调函数内抛出的业务错误（如 `OpcError` / `XlsxError`）立即中断解析并原样透出，不包装为 `XmlError`。
 - **标签视图稳定性**：每次开始标签事件生成独立的只读 `XmlStartTag` 实例，嵌套调用 `readChildren()` 返回后外层 `tag` 仍保持自身属性与字段不变。
@@ -140,6 +141,8 @@ export interface XmlReader {
     collectText(): string;
     /** 跳过当前元素的全部内容与后代，消费至其闭标签。 */
     skipElement(): void;
+    /** 将当前元素及其全部后代流式构建为独立 `XmlNode` 子树（独立拷贝源码切片与节点字符串，脱离大文档引用），并消费至其闭标签。 */
+    readNode(): XmlNode;
 }
 
 /** 同步流式读取 XML 字符串（自动剥离前导 UTF-8 BOM）。 @public */
@@ -169,6 +172,17 @@ export class XmlNode {
 
     /** 原始 XML 源码切片（零重新序列化）。 */
     rawStr(): string;
+    /** 无循环引用的纯数据 JSON 视图（省略 `parent` 回指，安全支持 `JSON.stringify`）。 */
+    toJSON(): {
+        readonly name: string;
+        readonly namespace: string | undefined;
+        readonly prefix: string | undefined;
+        readonly range: CharRange;
+        readonly attrs: readonly XmlAttr[];
+        readonly text: string;
+        readonly children: readonly XmlNode[];
+        readonly raw: string;
+    };
     /** 全部非 `xmlns` / `xmlns:*` 声明属性。 */
     attrs(): readonly XmlAttr[];
     /** 按本地名及可选命名空间读取属性值。 */
