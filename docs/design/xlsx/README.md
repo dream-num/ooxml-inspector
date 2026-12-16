@@ -98,6 +98,7 @@ packages/xlsx/
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 │       ├── chartsheet.ts             # Chartsheet 门面（kind: 'chartsheet'）
+│       ├── lazy-rel-part.ts          # 单关系可选 Part 通用懒加载缓存辅助
 │       ├── worksheet.ts              # Worksheet 门面（kind: 'worksheet'）
 │       └── workbook.ts               # Workbook 门面、WorkbookParts、Sheet 联合与 openWorkbook()
 └── tests/

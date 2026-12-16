@@ -34,6 +34,7 @@ import type { DefinedName, SheetState, WorkbookPart } from '../parts/workbook/in
 import { parseWorksheetPart } from '../parts/worksheet/index.js';
 import type { WorksheetPart } from '../parts/worksheet/index.js';
 import { Chartsheet } from './chartsheet.js';
+import { createLazySingleRelPart } from './lazy-rel-part.js';
 import { Worksheet } from './worksheet.js';
 
 const EXTENDED_PROPS_REL_TYPES = new Set([
@@ -150,25 +151,9 @@ export class Workbook {
     private cachedWorksheets: readonly Worksheet[] | undefined;
     private cachedChartsheets: readonly Chartsheet[] | undefined;
 
-    private sharedStringsLoaded = false;
-    private cachedSharedStrings: SharedStringsPart | undefined;
     private cachedSharedStringsPlain: readonly string[] | undefined;
-    private stylesLoaded = false;
-    private cachedStyles: StylesPart | undefined;
-    private metadataLoaded = false;
-    private cachedMetadata: MetadataPart | undefined;
-    private calcChainLoaded = false;
-    private cachedCalcChain: CalcChainPart | undefined;
-    private extendedPropertiesLoaded = false;
-    private cachedExtendedProperties: ExtendedPropertiesPart | undefined;
-    private customPropertiesLoaded = false;
-    private cachedCustomProperties: CustomPropertiesPart | undefined;
     private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
-    private personsLoaded = false;
-    private cachedPersons: PersonsPart | undefined;
     private cachedPersonsByUpperId: ReadonlyMap<string, Person> | undefined;
-    private themeLoaded = false;
-    private cachedTheme: ThemePart | undefined;
     private cachedTables: readonly WorkbookTableMatch[] | undefined;
     private cachedTableByLowerName: ReadonlyMap<string, WorkbookTableMatch> | undefined;
     private readonly worksheetPartCacheByPath = new Map<string, WorksheetPart>();
@@ -250,16 +235,77 @@ export class Workbook {
 
         this.parts = {
             workbook: part,
-            sharedStrings: () => this.loadSharedStringsPart(),
-            styles: () => this.loadStylesPart(),
-            theme: () => this.loadThemePart(),
-            metadata: () => this.loadMetadataPart(),
-            calcChain: () => this.loadCalcChainPart(),
+            sharedStrings: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'sharedStrings',
+                match: (rel) => isOfficeRelType(rel.type, 'sharedStrings'),
+                parse: parseSharedStringsPart,
+                errorCode: 'INVALID_SHARED_STRINGS',
+            }),
+            styles: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'styles',
+                match: (rel) => isOfficeRelType(rel.type, 'styles'),
+                parse: parseStylesPart,
+                errorCode: 'INVALID_STYLES',
+            }),
+            theme: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'theme',
+                match: (rel) => isOfficeRelType(rel.type, 'theme'),
+                parse: parseThemePart,
+                createError: (message, path) =>
+                    new DrawingMlError(
+                        'INVALID_THEME',
+                        message,
+                        path !== undefined ? { path } : undefined,
+                    ),
+            }),
+            metadata: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'sheetMetadata',
+                match: (rel) => isOfficeRelType(rel.type, 'sheetMetadata'),
+                parse: parseMetadataPart,
+                errorCode: 'INVALID_METADATA',
+            }),
+            calcChain: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'calcChain',
+                match: (rel) => isOfficeRelType(rel.type, 'calcChain'),
+                parse: parseCalcChainPart,
+                errorCode: 'INVALID_CALC_CHAIN',
+            }),
             coreProperties: () => this.rawPackage.coreProperties(),
-            extendedProperties: () => this.loadExtendedPropertiesPart(),
-            customProperties: () => this.loadCustomPropertiesPart(),
+            extendedProperties: createLazySingleRelPart({
+                source: this.rawPackage,
+                ownerLabel: 'Package',
+                relLabel: 'extended-properties',
+                match: (rel) => EXTENDED_PROPS_REL_TYPES.has(rel.type),
+                parse: parseExtendedPropertiesPart,
+                errorCode: 'INVALID_EXTENDED_PROPERTIES',
+            }),
+            customProperties: createLazySingleRelPart({
+                source: this.rawPackage,
+                ownerLabel: 'Package',
+                relLabel: 'custom-properties',
+                match: (rel) => CUSTOM_PROPS_REL_TYPES.has(rel.type),
+                parse: parseCustomPropertiesPart,
+                errorCode: 'INVALID_CUSTOM_PROPERTIES',
+            }),
             externalLinks: () => this.loadExternalLinkParts(),
-            persons: () => this.loadPersonsPart(),
+            persons: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'person',
+                match: (rel) => rel.type === PERSON_REL_TYPE,
+                parse: parsePersonsPart,
+                errorCode: 'INVALID_PERSONS',
+            }),
         };
     }
 
@@ -552,7 +598,7 @@ export class Workbook {
     /** 按人员 GUID（大小写不敏感）查找 `xl/persons/person.xml` 中的人员条目。 */
     person(id: string): Person | undefined {
         if (this.cachedPersonsByUpperId === undefined) {
-            const part = this.loadPersonsPart();
+            const part = this.parts.persons();
             const map = new Map<string, Person>();
             if (part !== undefined) {
                 for (const p of part.persons) {
@@ -572,7 +618,7 @@ export class Workbook {
         if (this.cachedSharedStringsPlain !== undefined) {
             return this.cachedSharedStringsPlain;
         }
-        const sst = this.loadSharedStringsPart();
+        const sst = this.parts.sharedStrings();
         const plain = sst !== undefined ? sst.si.map(richTextToPlainText) : [];
         this.cachedSharedStringsPlain = plain;
         return plain;
@@ -741,166 +787,6 @@ export class Workbook {
         return charts;
     }
 
-    private loadSharedStringsPart(): SharedStringsPart | undefined {
-        if (this.sharedStringsLoaded) {
-            return this.cachedSharedStrings;
-        }
-        const sstRel = this.rawPart
-            .relationships()
-            .find((rel) => isOfficeRelType(rel.type, 'sharedStrings'));
-        if (sstRel === undefined) {
-            this.sharedStringsLoaded = true;
-            return undefined;
-        }
-        const sstPart = this.rawPart.resolveRel(sstRel.id);
-        if (sstPart === undefined) {
-            const targetPath = this.rawPart.resolveRelTarget(sstRel.id);
-            throw new XlsxError(
-                'INVALID_SHARED_STRINGS',
-                `Target part for sharedStrings relationship ${JSON.stringify(sstRel.id)} (${targetPath ?? sstRel.target}) is missing`,
-                { path: targetPath ?? this.rawPart.path },
-            );
-        }
-        const parsed = parseSharedStringsPart(sstPart);
-        this.cachedSharedStrings = parsed;
-        this.sharedStringsLoaded = true;
-        return parsed;
-    }
-
-    private loadStylesPart(): StylesPart | undefined {
-        if (this.stylesLoaded) {
-            return this.cachedStyles;
-        }
-        const stylesRels = this.rawPart
-            .relationships()
-            .filter((rel) => isOfficeRelType(rel.type, 'styles'));
-        const [stylesRel] = stylesRels;
-        if (stylesRel === undefined) {
-            this.stylesLoaded = true;
-            return undefined;
-        }
-        if (stylesRels.length > 1) {
-            throw new XlsxError(
-                'INVALID_STYLES',
-                `Workbook contains multiple (${stylesRels.length}) styles relationships`,
-                { path: this.rawPart.path },
-            );
-        }
-        const part = this.rawPart.resolveRel(stylesRel.id);
-        if (part === undefined) {
-            const targetPath = this.rawPart.resolveRelTarget(stylesRel.id);
-            throw new XlsxError(
-                'INVALID_STYLES',
-                `Target part for styles relationship ${JSON.stringify(stylesRel.id)} (${targetPath ?? stylesRel.target}) is missing`,
-                { path: targetPath ?? this.rawPart.path },
-            );
-        }
-        const parsed = parseStylesPart(part);
-        this.cachedStyles = parsed;
-        this.stylesLoaded = true;
-        return parsed;
-    }
-
-    private loadMetadataPart(): MetadataPart | undefined {
-        if (this.metadataLoaded) {
-            return this.cachedMetadata;
-        }
-        const metaRels = this.rawPart
-            .relationships()
-            .filter((rel) => isOfficeRelType(rel.type, 'sheetMetadata'));
-        const [metaRel] = metaRels;
-        if (metaRel === undefined) {
-            this.metadataLoaded = true;
-            return undefined;
-        }
-        if (metaRels.length > 1) {
-            throw new XlsxError(
-                'INVALID_METADATA',
-                `Workbook contains multiple (${metaRels.length}) sheetMetadata relationships`,
-                { path: this.rawPart.path },
-            );
-        }
-        const part = this.rawPart.resolveRel(metaRel.id);
-        if (part === undefined) {
-            const targetPath = this.rawPart.resolveRelTarget(metaRel.id);
-            throw new XlsxError(
-                'INVALID_METADATA',
-                `Target part for sheetMetadata relationship ${JSON.stringify(metaRel.id)} (${targetPath ?? metaRel.target}) is missing`,
-                { path: targetPath ?? this.rawPart.path },
-            );
-        }
-        const parsed = parseMetadataPart(part);
-        this.cachedMetadata = parsed;
-        this.metadataLoaded = true;
-        return parsed;
-    }
-
-    private loadExtendedPropertiesPart(): ExtendedPropertiesPart | undefined {
-        if (this.extendedPropertiesLoaded) {
-            return this.cachedExtendedProperties;
-        }
-        const rels = this.rawPackage
-            .relationships()
-            .filter((rel) => EXTENDED_PROPS_REL_TYPES.has(rel.type));
-        const [rel] = rels;
-        if (rel === undefined) {
-            this.extendedPropertiesLoaded = true;
-            return undefined;
-        }
-        if (rels.length > 1) {
-            throw new XlsxError(
-                'INVALID_EXTENDED_PROPERTIES',
-                `Package contains multiple (${rels.length}) extended-properties relationships`,
-            );
-        }
-        const part = this.rawPackage.resolveRel(rel.id);
-        if (part === undefined) {
-            const targetPath = this.rawPackage.resolveRelTarget(rel.id);
-            throw new XlsxError(
-                'INVALID_EXTENDED_PROPERTIES',
-                `Target part for extended-properties relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
-                targetPath !== undefined ? { path: targetPath } : undefined,
-            );
-        }
-        const parsed = parseExtendedPropertiesPart(part);
-        this.cachedExtendedProperties = parsed;
-        this.extendedPropertiesLoaded = true;
-        return parsed;
-    }
-
-    private loadCustomPropertiesPart(): CustomPropertiesPart | undefined {
-        if (this.customPropertiesLoaded) {
-            return this.cachedCustomProperties;
-        }
-        const rels = this.rawPackage
-            .relationships()
-            .filter((rel) => CUSTOM_PROPS_REL_TYPES.has(rel.type));
-        const [rel] = rels;
-        if (rel === undefined) {
-            this.customPropertiesLoaded = true;
-            return undefined;
-        }
-        if (rels.length > 1) {
-            throw new XlsxError(
-                'INVALID_CUSTOM_PROPERTIES',
-                `Package contains multiple (${rels.length}) custom-properties relationships`,
-            );
-        }
-        const part = this.rawPackage.resolveRel(rel.id);
-        if (part === undefined) {
-            const targetPath = this.rawPackage.resolveRelTarget(rel.id);
-            throw new XlsxError(
-                'INVALID_CUSTOM_PROPERTIES',
-                `Target part for custom-properties relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
-                targetPath !== undefined ? { path: targetPath } : undefined,
-            );
-        }
-        const parsed = parseCustomPropertiesPart(part);
-        this.cachedCustomProperties = parsed;
-        this.customPropertiesLoaded = true;
-        return parsed;
-    }
-
     private loadExternalLinkParts(): readonly ExternalLinkPart[] {
         if (this.cachedExternalLinks !== undefined) {
             return this.cachedExternalLinks;
@@ -941,106 +827,6 @@ export class Workbook {
         }
         this.cachedExternalLinks = parts;
         return parts;
-    }
-
-    private loadThemePart(): ThemePart | undefined {
-        if (this.themeLoaded) {
-            return this.cachedTheme;
-        }
-        const rels = this.rawPart
-            .relationships()
-            .filter((rel) => isOfficeRelType(rel.type, 'theme'));
-        const [rel] = rels;
-        if (rel === undefined) {
-            this.themeLoaded = true;
-            return undefined;
-        }
-        if (rels.length > 1) {
-            throw new DrawingMlError(
-                'INVALID_THEME',
-                `Workbook contains multiple (${rels.length}) theme relationships`,
-                { path: this.rawPart.path },
-            );
-        }
-        const part = this.rawPart.resolveRel(rel.id);
-        if (part === undefined) {
-            const targetPath = this.rawPart.resolveRelTarget(rel.id);
-            throw new DrawingMlError(
-                'INVALID_THEME',
-                `Target part for theme relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
-                { path: targetPath ?? this.rawPart.path },
-            );
-        }
-        const parsed = parseThemePart(part);
-        this.cachedTheme = parsed;
-        this.themeLoaded = true;
-        return parsed;
-    }
-
-    private loadPersonsPart(): PersonsPart | undefined {
-        if (this.personsLoaded) {
-            return this.cachedPersons;
-        }
-        const rels = this.rawPart.relationships().filter((rel) => rel.type === PERSON_REL_TYPE);
-        const [rel] = rels;
-        if (rel === undefined) {
-            this.personsLoaded = true;
-            return undefined;
-        }
-        if (rels.length > 1) {
-            throw new XlsxError(
-                'INVALID_PERSONS',
-                `Workbook contains multiple (${rels.length}) person relationships`,
-                { path: this.rawPart.path },
-            );
-        }
-        const part = this.rawPart.resolveRel(rel.id);
-        if (part === undefined) {
-            const targetPath = this.rawPart.resolveRelTarget(rel.id);
-            throw new XlsxError(
-                'INVALID_PERSONS',
-                `Target part for person relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
-                { path: targetPath ?? this.rawPart.path },
-            );
-        }
-        const parsed = parsePersonsPart(part);
-        this.cachedPersons = parsed;
-        this.personsLoaded = true;
-        return parsed;
-    }
-
-    private loadCalcChainPart(): CalcChainPart | undefined {
-        if (this.calcChainLoaded) {
-            return this.cachedCalcChain;
-        }
-        const ccRels = this.rawPart
-            .relationships()
-            .filter((rel) => isOfficeRelType(rel.type, 'calcChain'));
-        const [ccRel] = ccRels;
-        if (ccRel === undefined) {
-            this.calcChainLoaded = true;
-            return undefined;
-        }
-        if (ccRels.length > 1) {
-            throw new XlsxError(
-                'INVALID_CALC_CHAIN',
-                `Workbook contains multiple (${ccRels.length}) calcChain relationships`,
-                { path: this.rawPart.path },
-            );
-        }
-        const part = this.rawPart.resolveRel(ccRel.id);
-        if (part === undefined) {
-            const targetPath = this.rawPart.resolveRelTarget(ccRel.id);
-            throw new XlsxError(
-                'INVALID_CALC_CHAIN',
-                `Target part for calcChain relationship ${JSON.stringify(ccRel.id)} (${targetPath ?? ccRel.target}) is missing`,
-                { path: targetPath ?? this.rawPart.path },
-            );
-        }
-        const parsed = parseCalcChainPart(part);
-        this.cachedCalcChain = parsed;
-        this.calcChainLoaded = true;
-        return parsed;
     }
 }
 

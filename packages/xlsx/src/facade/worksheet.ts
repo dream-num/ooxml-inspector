@@ -27,6 +27,7 @@ import type {
 } from '../parts/worksheet/index.js';
 import { resolveCellValue } from './cell-value.js';
 import type { ResolvedCellValue } from './cell-value.js';
+import { createLazySingleRelPart } from './lazy-rel-part.js';
 
 /**
  * 电子表格中的单张普通工作表高层门面；内部封装忠实 Part Model `WorksheetPart`。
@@ -36,11 +37,9 @@ export class Worksheet {
     private readonly getSharedStrings: () => readonly string[];
     private readonly resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart;
     private readonly getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[];
+    private readonly loadComments: () => CommentsPart | undefined;
+    private readonly loadThreadedComments: () => ThreadedCommentsPart | undefined;
     private cachedTableParts: readonly TablePart[] | undefined;
-    private commentsLoaded = false;
-    private cachedCommentsPart: CommentsPart | undefined;
-    private threadedCommentsLoaded = false;
-    private cachedThreadedCommentsPart: ThreadedCommentsPart | undefined;
     private drawingLoaded = false;
     private cachedDrawingPart: DrawingPart | undefined;
     private cachedChartParts: readonly ChartPart[] | undefined;
@@ -98,6 +97,22 @@ export class Worksheet {
         this.getSharedStrings = getSharedStrings;
         this.resolveDrawing = resolveDrawing;
         this.getDrawingChartParts = getDrawingChartParts;
+        this.loadComments = createLazySingleRelPart({
+            source: part.rawPart,
+            ownerLabel: `Worksheet ${part.path}`,
+            relLabel: 'comments',
+            match: (rel) => isOfficeRelType(rel.type, 'comments'),
+            parse: parseCommentsPart,
+            errorCode: 'INVALID_COMMENTS',
+        });
+        this.loadThreadedComments = createLazySingleRelPart({
+            source: part.rawPart,
+            ownerLabel: `Worksheet ${part.path}`,
+            relLabel: 'threadedComment',
+            match: (rel) => rel.type === THREADED_COMMENT_REL_TYPE,
+            parse: parseThreadedCommentsPart,
+            errorCode: 'INVALID_THREADED_COMMENTS',
+        });
     }
 
     /** 首次调用时按需解析并缓存工作表底层 `XmlDocument`。 */
@@ -137,72 +152,12 @@ export class Worksheet {
 
     /** 按需流式解析并缓存当前工作表关联的传统批注 Part（不含 `comments` 关系时返回 `undefined`）。 */
     commentsPart(): CommentsPart | undefined {
-        if (this.commentsLoaded) {
-            return this.cachedCommentsPart;
-        }
-        const rels = this.rawPart
-            .relationships()
-            .filter((rel) => isOfficeRelType(rel.type, 'comments'));
-        const [rel] = rels;
-        if (rel === undefined) {
-            this.commentsLoaded = true;
-            return undefined;
-        }
-        if (rels.length > 1) {
-            throw new XlsxError(
-                'INVALID_COMMENTS',
-                `Worksheet ${this.path} contains multiple (${rels.length}) comments relationships`,
-                { path: this.path },
-            );
-        }
-        const target = this.rawPart.resolveRel(rel.id);
-        if (target === undefined) {
-            const targetPath = this.rawPart.resolveRelTarget(rel.id);
-            throw new XlsxError(
-                'INVALID_COMMENTS',
-                `Target part for comments relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
-                { path: targetPath ?? this.path },
-            );
-        }
-        const parsed = parseCommentsPart(target);
-        this.cachedCommentsPart = parsed;
-        this.commentsLoaded = true;
-        return parsed;
+        return this.loadComments();
     }
 
     /** 按需流式解析并缓存当前工作表关联的线程批注 Part（`xl/threadedComments/threadedComment*.xml`；不含关系时返回 `undefined`）。 */
     threadedCommentsPart(): ThreadedCommentsPart | undefined {
-        if (this.threadedCommentsLoaded) {
-            return this.cachedThreadedCommentsPart;
-        }
-        const rels = this.rawPart
-            .relationships()
-            .filter((rel) => rel.type === THREADED_COMMENT_REL_TYPE);
-        const [rel] = rels;
-        if (rel === undefined) {
-            this.threadedCommentsLoaded = true;
-            return undefined;
-        }
-        if (rels.length > 1) {
-            throw new XlsxError(
-                'INVALID_THREADED_COMMENTS',
-                `Worksheet ${this.path} contains multiple (${rels.length}) threadedComment relationships`,
-                { path: this.path },
-            );
-        }
-        const target = this.rawPart.resolveRel(rel.id);
-        if (target === undefined) {
-            const targetPath = this.rawPart.resolveRelTarget(rel.id);
-            throw new XlsxError(
-                'INVALID_THREADED_COMMENTS',
-                `Target part for threadedComment relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
-                { path: targetPath ?? this.path },
-            );
-        }
-        const parsed = parseThreadedCommentsPart(target);
-        this.cachedThreadedCommentsPart = parsed;
-        this.threadedCommentsLoaded = true;
-        return parsed;
+        return this.loadThreadedComments();
     }
 
     /** 按需流式解析并缓存当前工作表关联的绘图 Part（`xl/drawings/drawing*.xml`；无 `<drawing>` 引用时返回 `undefined`）。 */

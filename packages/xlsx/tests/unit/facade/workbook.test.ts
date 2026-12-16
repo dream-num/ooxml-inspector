@@ -272,6 +272,25 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         expectErrorCode(() => wb.parts.sharedStrings(), 'INVALID_SHARED_STRINGS');
         expect(wb.parts.styles()).toBeUndefined();
         expect(wb.parts.styles()).toBeUndefined();
+
+        const multipleSst = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets/></workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/sharedStrings" Target="sst1.xml"/>
+                <Relationship Id="rId2" Type="${OFFICE_REL_NS}/sharedStrings" Target="sst2.xml"/>
+            </Relationships>`,
+            'xl/sst1.xml': `<sst xmlns="${SPREADSHEET_NS}"/>`,
+            'xl/sst2.xml': `<sst xmlns="${SPREADSHEET_NS}"/>`,
+        });
+        expectErrorCode(
+            () => openWorkbook(multipleSst).parts.sharedStrings(),
+            'INVALID_SHARED_STRINGS',
+        );
     });
 
     it('lazily loads styles.xml, caches result, and throws INVALID_STYLES when styles target is missing', () => {
