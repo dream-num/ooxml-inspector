@@ -85,6 +85,7 @@ Start at the highest level that answers your question and drop down only when yo
   - Missing XFs, invalid component indices, and duplicate number format IDs raise `INVALID_STYLES` when the affected record or component is accessed.
 - **`FNamedStyle`**
   - `partModel` holds the declaration. `xf` refers to `cellStyleXfs[xfId]`. Font, fill, border, number format, alignment, and protection preserve omissions in that definition. Local overrides can make `cell.style()?.numFmtId` differ from `cell.style()?.namedStyle?.numFmtId`.
+  - If a declaration points outside `cellStyleXfs`, enumeration and name lookup still return it. Reading `xf` or a component that depends on it raises `INVALID_STYLES`.
   - On cells, rows, and columns, `declaredStyle()?.namedStyle` follows only an explicit `xfId`. For an omitted `xfId`, `FStyle.namedStyle` uses index 0, which can refer to a custom style. No matching declaration returns `undefined`. An invalid explicit index or multiple declarations for the same index raise `INVALID_STYLES` on lookup.
 - **`FRange`**
   - Bounds: `worksheet`, `ref`, `startRow`, `startCol`, `endRow`, `endCol`, `rowCount`, `colCount`.

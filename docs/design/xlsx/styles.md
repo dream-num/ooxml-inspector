@@ -335,9 +335,14 @@ ws.cell('A1').style()?.namedStyle?.name;           // 'Probe'
 ws.cell('B1').declaredStyle()?.namedStyle?.name;   // 'Probe'，显式 0
 ws.cell('C1').style()?.namedStyle?.builtinId;      // 0，常规
 wb.defaultStyle()?.namedStyle?.builtinId;          // 0，默认 XF 显式引用 1
+```
 
-ws.row(2).declaredStyle()?.namedStyle;
-ws.col('B').declaredStyle()?.namedStyle;
+在[先设置列再设置行的样张](../../../packages/xlsx/tests/fixtures/excel-native/styles/column-before-row.xlsx)中，第 4 行和 B 列分别声明了样式，都关联常规。
+
+```ts
+const axes = wb.worksheet('Axes')!;
+axes.row(4).declaredStyle()?.namedStyle?.name;     // '常规'
+axes.col('B').declaredStyle()?.namedStyle?.name;   // '常规'
 ```
 
 [实测对照](../../research/xlsx/styles/xf-application.md#normal-的-xfid-不为-0-时)表明，隐式索引 0 可能关联自定义样式。反查只解释原文件的关联，不调用 `wb.normalStyle()` 补值，不模拟 Excel 打开或重存时合并格式。命名样式的组件也不覆盖单元格自己的组件。

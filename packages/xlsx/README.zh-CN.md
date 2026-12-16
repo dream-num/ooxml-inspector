@@ -85,6 +85,7 @@ if (ws) {
   - XF 缺失、组件索引越界或数字格式 ID 重复时，访问对应记录或组件会抛出 `INVALID_STYLES`。
 - **`FNamedStyle`**
   - `partModel` 保留名称声明，`xf` 指向 `cellStyleXfs[xfId]`。字体、填充、边框、数字格式、对齐和保护按该定义直接读取，保留省略状态。局部修改可能使 `cell.style()?.numFmtId` 与 `cell.style()?.namedStyle?.numFmtId` 不同。
+  - 声明的 `xfId` 越界时，枚举和按名称查询仍能返回该声明。访问 `xf` 或依赖它的组件时才抛出 `INVALID_STYLES`。
   - 单元格、行和列的 `declaredStyle()?.namedStyle` 只按显式 `xfId` 反查。`FStyle.namedStyle` 在 `xfId` 省略时按索引 0 反查，该索引可能对应自定义样式。没有匹配声明时返回 `undefined`。显式引用越界或多条声明共享同一索引时，反查抛出 `INVALID_STYLES`。
 - **`FRange`**
   - 边界：`worksheet`、`ref`、`startRow`、`startCol`、`endRow`、`endCol`、`rowCount`、`colCount`。
