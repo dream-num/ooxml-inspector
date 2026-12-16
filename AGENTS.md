@@ -5,6 +5,7 @@
 ## 上下文指针（按触发分支读取）
 
 - **术语与命名**：新增或修改公开类型、字段、文档前，读取 [CONTEXT.md](./CONTEXT.md) 并统一使用其中的规范词汇。
+- **工程文档**：编写或自查 README、设计文档及开发者文档时使用 `writing-engineering-docs`。按完整章节和同级条目判断信息取舍。修改技能或 agent 指引时使用 `writing-for-agents`。
 - **架构与包边界**：调整包划分、新增工作区包或推进下一阶段前，读取 [docs/design/architecture.md](./docs/design/architecture.md)。
 - **XML 实现**：实现或修改 `@ooxml-inspector/xml`（`readXml` / `readXmlBytes`、`XmlReader`、`XmlDocument`、`XmlNode`、`XmlError`）前，读取 [docs/design/xml.md](./docs/design/xml.md)。
 - **OPC 实现**：实现或修改 `@ooxml-inspector/opc`（ZIP 解包、OPC 路径、`[Content_Types].xml`、`.rels`、错误码）前，读取 [docs/design/opc.md](./docs/design/opc.md)。
@@ -28,3 +29,10 @@
 ## 推进与完成标准
 
 - 按设计文档中的层级与子模块顺序自底向上逐块实现（`xml` → `opc` → `xlsx`）；每完成一个小模块、补齐自构造单元测试且 `check`、`typecheck`、`test` 与 `build` 全部通过后，立即停下交由维护者 review，确认后再进入下一块。
+
+## PR 独立审查
+
+1. **作者自查**。对照最新目标分支确认本次改动、适用规范与验证结果。PR 说明中写清范围、设计取舍、证据和未验证项。
+2. **独立审查**。代码变更交给独立代码审查会话。凡涉及面向读者的工程文档，包括随代码修改的说明、研究记录和样张清单，另开会话使用 `review-engineering-docs` 审查文档，分别报告内容取舍与事实依据。仅改文档也执行该环节。技能不可用时，由独立审查者按仓库规范核对这两项并说明替代方式。
+3. **隔离上下文**。由未参与实现的审查者从空白会话开始，各会话互不继承历史。工作流或技能预先选定，外部 PR 审查只传 PR 链接。作者自查、继承上下文的复核和 CI 均不能替代独立审查。
+4. **交维护者确认**。作者逐条核实意见，修正后复核受影响的变更。列出审查版本、代码与文档各自的结论、未采纳原因和未完成项。未执行的审查明确标为未执行，合入前由维护者确认。
