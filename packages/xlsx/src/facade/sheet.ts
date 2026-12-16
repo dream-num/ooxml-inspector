@@ -6,6 +6,8 @@ import { isOfficeRelType } from '../common/namespace.js';
 import { XlsxError } from '../errors.js';
 import { parseCommentsPart } from '../parts/comments/index.js';
 import type { CommentsPart } from '../parts/comments/index.js';
+import { parseDrawingPart } from '../parts/drawing/index.js';
+import type { DrawingPart } from '../parts/drawing/index.js';
 import { parseTablePart } from '../parts/table/index.js';
 import type { TablePart } from '../parts/table/index.js';
 import {
@@ -38,6 +40,8 @@ export class Sheet {
     private cachedCommentsPart: CommentsPart | undefined;
     private threadedCommentsLoaded = false;
     private cachedThreadedCommentsPart: ThreadedCommentsPart | undefined;
+    private drawingLoaded = false;
+    private cachedDrawingPart: DrawingPart | undefined;
 
     /** 工作表标签名（`<sheet name="...">`）。 */
     readonly name: string;
@@ -187,6 +191,39 @@ export class Sheet {
         const parsed = parseThreadedCommentsPart(target);
         this.cachedThreadedCommentsPart = parsed;
         this.threadedCommentsLoaded = true;
+        return parsed;
+    }
+
+    /** 按需流式解析并缓存当前工作表关联的绘图 Part（`xl/drawings/drawing*.xml`；无 `<drawing>` 引用时返回 `undefined`）。 */
+    drawingPart(): DrawingPart | undefined {
+        if (this.drawingLoaded) {
+            return this.cachedDrawingPart;
+        }
+        const ref = this.part.drawing;
+        if (ref === undefined) {
+            this.drawingLoaded = true;
+            return undefined;
+        }
+        const rel = this.rawPart.relationship(ref.rId);
+        if (rel === undefined || !isOfficeRelType(rel.type, 'drawing')) {
+            throw new XlsxError(
+                'INVALID_DRAWING',
+                `Drawing relationship ${JSON.stringify(ref.rId)} not found or has unexpected type in ${this.path}`,
+                { path: this.path },
+            );
+        }
+        const target = this.rawPart.resolveRel(ref.rId);
+        if (target === undefined) {
+            const targetPath = this.rawPart.resolveRelTarget(ref.rId);
+            throw new XlsxError(
+                'INVALID_DRAWING',
+                `Target part for drawing relationship ${JSON.stringify(ref.rId)} (${targetPath ?? rel.target}) is missing`,
+                { path: targetPath ?? this.path },
+            );
+        }
+        const parsed = parseDrawingPart(target);
+        this.cachedDrawingPart = parsed;
+        this.drawingLoaded = true;
         return parsed;
     }
 

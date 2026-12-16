@@ -437,7 +437,34 @@ export function isDrawingColorTag(tag: XmlStartTag, dmlNs: string): boolean {
 }
 
 /**
- * 流式读取 `CT_Color` 容器（恰好包含 1 个 `EG_ColorChoice` 子元素，如 `<a:dk1>`、`<a:solidFill>`）。
+ * 在当前父元素下流式读取 0 或 1 个 `EG_ColorChoice` 子元素（供 `<a:solidFill/>` 等允许省略颜色的容器复用）。
+ */
+export function readOptionalDrawingColor(
+    r: XmlReader,
+    dmlNs: string,
+    parentName: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingColor | undefined {
+    let color: DrawingColor | undefined;
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) {
+            return;
+        }
+        if (color !== undefined) {
+            throw new DrawingMlError(
+                errorCode,
+                `<${parentName}> must contain at most one color element in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        color = readDrawingColorElement(r, child, dmlNs, errorCode, partPath);
+    });
+    return color;
+}
+
+/**
+ * 流式读取 `CT_Color` 容器（恰好包含 1 个 `EG_ColorChoice` 子元素，如 `<a:dk1>`、`<a:gs>`）。
  * @public
  */
 export function readDrawingColor(
@@ -447,20 +474,7 @@ export function readDrawingColor(
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingColor {
-    let color: DrawingColor | undefined;
-    r.readChildren((child) => {
-        if (child.namespace !== dmlNs) {
-            return;
-        }
-        if (color !== undefined) {
-            throw new DrawingMlError(
-                errorCode,
-                `<${parentName}> must contain exactly one color element in ${partPath}`,
-                { path: partPath },
-            );
-        }
-        color = readDrawingColorElement(r, child, dmlNs, errorCode, partPath);
-    });
+    const color = readOptionalDrawingColor(r, dmlNs, parentName, errorCode, partPath);
     if (color === undefined) {
         throw new DrawingMlError(
             errorCode,

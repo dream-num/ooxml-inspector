@@ -24,6 +24,8 @@ import {
     parseExtendedPropertiesPart,
 } from '../parts/doc-props/index.js';
 import type { CustomPropertiesPart, ExtendedPropertiesPart } from '../parts/doc-props/index.js';
+import { parseDrawingPart } from '../parts/drawing/index.js';
+import type { DrawingPart } from '../parts/drawing/index.js';
 import { parseExternalLinkPart } from '../parts/external-links/index.js';
 import type { ExternalLinkPart } from '../parts/external-links/index.js';
 import { parseMetadataPart } from '../parts/metadata/index.js';
@@ -80,6 +82,7 @@ export class Workbook {
     private cachedPersons: PersonsPart | undefined;
     private themeLoaded = false;
     private cachedTheme: ThemePart | undefined;
+    private readonly drawingCacheByPath = new Map<string, DrawingPart>();
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -406,6 +409,41 @@ export class Workbook {
         }
         this.cachedChartsheets = parts;
         return parts;
+    }
+
+    /** 按需流式解析并缓存图表工作表关联的绘图 Part（`xl/drawings/drawing*.xml`）。 */
+    chartsheetDrawingPart(chartsheet: ChartsheetPart): DrawingPart {
+        if (this.rawPackage.part(chartsheet.rawPart.path) !== chartsheet.rawPart) {
+            throw new XlsxError(
+                'INVALID_DRAWING',
+                `Chartsheet part ${chartsheet.path} does not belong to this workbook`,
+                { path: chartsheet.path },
+            );
+        }
+        const ref = chartsheet.drawing;
+        const rel = chartsheet.rawPart.relationship(ref.rId);
+        if (rel === undefined || !isOfficeRelType(rel.type, 'drawing')) {
+            throw new XlsxError(
+                'INVALID_DRAWING',
+                `Drawing relationship ${JSON.stringify(ref.rId)} not found or has unexpected type in ${chartsheet.path}`,
+                { path: chartsheet.path },
+            );
+        }
+        const target = chartsheet.rawPart.resolveRel(ref.rId);
+        if (target === undefined) {
+            const targetPath = chartsheet.rawPart.resolveRelTarget(ref.rId);
+            throw new XlsxError(
+                'INVALID_DRAWING',
+                `Target part for drawing relationship ${JSON.stringify(ref.rId)} (${targetPath ?? rel.target}) is missing`,
+                { path: targetPath ?? chartsheet.path },
+            );
+        }
+        let parsed = this.drawingCacheByPath.get(target.path);
+        if (parsed === undefined) {
+            parsed = parseDrawingPart(target);
+            this.drawingCacheByPath.set(target.path, parsed);
+        }
+        return parsed;
     }
 
     /** 按 `<externalReferences>` 顺序按需流式解析并缓存全部外部链接 Part（`xl/externalLinks/externalLink*.xml`）。 */

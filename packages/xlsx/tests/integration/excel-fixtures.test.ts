@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { openWorkbook } from '../../src/index.js';
+import { drawingTextBodyToPlainText, openWorkbook } from '../../src/index.js';
 
 const fixturesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures');
 
@@ -1188,5 +1188,65 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(theme?.themeElements.fmtScheme).toEqual({ name: 'Office' });
         expect(theme?.xmlDocument().root.name).toBe('theme');
         expect(wb.themePart()).toBe(theme);
+
+        const cs = wb.chartsheetParts()[0];
+        expect(cs).toBeDefined();
+        if (cs) {
+            const csDrawing = wb.chartsheetDrawingPart(cs);
+            expect(csDrawing.path).toBe('/xl/drawings/drawing1.xml');
+            expect(csDrawing.anchors).toHaveLength(1);
+            expect(csDrawing.anchors[0]).toMatchObject({
+                type: 'absoluteAnchor',
+                pos: { x: 0, y: 0 },
+                object: {
+                    type: 'graphicFrame',
+                    cNvPr: { id: 2 },
+                    graphic: { chartRId: 'rId1' },
+                },
+            });
+        }
+    });
+
+    it('reads drawing-excel.xlsx (shape with txBody, embedded chart graphicFrame, and embedded PNG pic)', () => {
+        const wb = openWorkbook(loadFixture('drawing-excel.xlsx'));
+        const sheet = wb.sheetAt(0);
+        const drawing = sheet?.drawingPart();
+
+        expect(drawing?.path).toBe('/xl/drawings/drawing1.xml');
+        expect(drawing?.anchors).toHaveLength(3);
+
+        const shapeAnchor = drawing?.anchors[0];
+        expect(shapeAnchor?.type).toBe('twoCellAnchor');
+        if (shapeAnchor?.type === 'twoCellAnchor' && shapeAnchor.object.type === 'sp') {
+            expect(shapeAnchor.object.cNvPr).toMatchObject({ id: 2, name: 'Shape_1' });
+            expect(shapeAnchor.object.spPr.prstGeom).toEqual({ prst: 'rect' });
+            expect(shapeAnchor.object.txBody).toBeDefined();
+            if (shapeAnchor.object.txBody) {
+                expect(drawingTextBodyToPlainText(shapeAnchor.object.txBody)).toBe('Hello Drawing');
+            }
+        }
+
+        const chartAnchor = drawing?.anchors[1];
+        expect(chartAnchor?.type).toBe('twoCellAnchor');
+        if (chartAnchor?.type === 'twoCellAnchor' && chartAnchor.object.type === 'graphicFrame') {
+            expect(chartAnchor.object.graphic.chartRId).toBe('rId1');
+            expect(drawing?.rawPart.resolveRel('rId1')?.path).toBe('/xl/charts/chart1.xml');
+        }
+
+        const picAnchor = drawing?.anchors[2];
+        expect(picAnchor?.type).toBe('twoCellAnchor');
+        if (picAnchor?.type === 'twoCellAnchor' && picAnchor.object.type === 'pic') {
+            expect(picAnchor.editAs).toBe('oneCell');
+            expect(picAnchor.object.cNvPr).toMatchObject({
+                id: 4,
+                name: 'Logo',
+                descr: 'Red Pixel',
+            });
+            expect(picAnchor.object.blipFill.blip?.embed).toBe('rId2');
+            const imgPart = drawing?.rawPart.resolveRel('rId2');
+            expect(imgPart?.path).toBe('/xl/media/image1.png');
+            expect(imgPart?.contentType).toBe('image/png');
+        }
+        expect(drawing?.xmlDocument().root.name).toBe('wsDr');
     });
 });

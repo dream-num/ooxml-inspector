@@ -21,7 +21,8 @@ export type XlsxErrorCode =
     | 'INVALID_EXTERNAL_LINK'
     | 'INVALID_CHARTSHEET'
     | 'INVALID_THREADED_COMMENTS'
-    | 'INVALID_PERSONS';
+    | 'INVALID_PERSONS'
+    | 'INVALID_DRAWING';
 
 /**
  * {@link XlsxError} 构造选项。

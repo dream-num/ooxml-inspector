@@ -92,7 +92,8 @@ packages/xlsx/
 │   │   ├── external-links/           # externalLinks/externalLink*.xml (<externalBook>, <ddeLink>, <oleLink>)
 │   │   ├── chartsheet/               # chartsheets/sheet*.xml (<chartsheet>, <sheetPr>, <sheetViews>, <sheetProtection>, <pageSetup>, <drawing>)
 │   │   ├── persons/                  # persons/person.xml ([MS-XLSX] <personList>, <person>)
-│   │   └── threaded-comments/        # threadedComments/threadedComment*.xml ([MS-XLSX] <ThreadedComments>, <threadedComment>, <mentions>)
+│   │   ├── threaded-comments/        # threadedComments/threadedComment*.xml ([MS-XLSX] <ThreadedComments>, <threadedComment>, <mentions>)
+│   │   └── drawing/                  # drawings/drawing*.xml (xdr:wsDr, twoCellAnchor/oneCellAnchor/absoluteAnchor, sp/pic/cxnSp/graphicFrame/grpSp)
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 │       ├── sheet.ts                  # Sheet 门面
@@ -1506,6 +1507,123 @@ export interface ThreadedComment {
 export interface ThreadedCommentsPart extends XmlPartModel {
     readonly threadedComments: readonly ThreadedComment[];
 }
+
+/** @public */
+export interface DrawingMarker {
+    readonly col: number;
+    readonly colOff: DrawingCoordinate;
+    readonly row: number;
+    readonly rowOff: DrawingCoordinate;
+}
+
+/** @public */
+export type DrawingEditAs = 'twoCell' | 'oneCell' | 'absolute';
+
+/** @public */
+export interface DrawingClientData {
+    readonly fLocksWithSheet: boolean | undefined;
+    readonly fPrintsWithSheet: boolean | undefined;
+}
+
+/** @public */
+export interface DrawingGraphic {
+    readonly uri: string;
+    readonly chartRId: string | undefined;
+}
+
+/** @public */
+export interface DrawingShapeObject {
+    readonly type: 'sp';
+    readonly macro: string | undefined;
+    readonly textlink: string | undefined;
+    readonly fLocksText: boolean | undefined;
+    readonly fPublished: boolean | undefined;
+    readonly cNvPr: DrawingNonVisualProps;
+    readonly spPr: DrawingShapeProperties;
+    readonly txBody: DrawingTextBody | undefined;
+}
+
+/** @public */
+export interface DrawingPictureObject {
+    readonly type: 'pic';
+    readonly macro: string | undefined;
+    readonly fPublished: boolean | undefined;
+    readonly cNvPr: DrawingNonVisualProps;
+    readonly blipFill: DrawingBlipFill;
+    readonly spPr: DrawingShapeProperties;
+}
+
+/** @public */
+export interface DrawingConnectorObject {
+    readonly type: 'cxnSp';
+    readonly macro: string | undefined;
+    readonly fPublished: boolean | undefined;
+    readonly cNvPr: DrawingNonVisualProps;
+    readonly spPr: DrawingShapeProperties;
+}
+
+/** @public */
+export interface DrawingGraphicFrameObject {
+    readonly type: 'graphicFrame';
+    readonly macro: string | undefined;
+    readonly fPublished: boolean | undefined;
+    readonly cNvPr: DrawingNonVisualProps;
+    readonly xfrm: DrawingTransform2D;
+    readonly graphic: DrawingGraphic;
+}
+
+/** @public */
+export interface DrawingGroupShapeObject {
+    readonly type: 'grpSp';
+    readonly cNvPr: DrawingNonVisualProps;
+    readonly grpSpPr: DrawingGroupShapeProperties;
+    readonly children: readonly DrawingObject[];
+}
+
+/** @public */
+export interface DrawingContentPartObject {
+    readonly type: 'contentPart';
+    readonly rId: string;
+}
+
+/** @public */
+export type DrawingObject =
+    | DrawingShapeObject
+    | DrawingPictureObject
+    | DrawingConnectorObject
+    | DrawingGraphicFrameObject
+    | DrawingGroupShapeObject
+    | DrawingContentPartObject;
+
+/** @public */
+export type DrawingAnchor =
+    | {
+          readonly type: 'twoCellAnchor';
+          readonly editAs: DrawingEditAs | undefined;
+          readonly from: DrawingMarker;
+          readonly to: DrawingMarker;
+          readonly object: DrawingObject;
+          readonly clientData: DrawingClientData;
+      }
+    | {
+          readonly type: 'oneCellAnchor';
+          readonly from: DrawingMarker;
+          readonly ext: DrawingSize2D;
+          readonly object: DrawingObject;
+          readonly clientData: DrawingClientData;
+      }
+    | {
+          readonly type: 'absoluteAnchor';
+          readonly pos: DrawingPoint2D;
+          readonly ext: DrawingSize2D;
+          readonly object: DrawingObject;
+          readonly clientData: DrawingClientData;
+      };
+
+/** @public */
+export interface DrawingPart extends XmlPartModel {
+    readonly anchors: readonly DrawingAnchor[];
+}
 ```
 
 ### 3.3 Facade：`facade/` 高层只读门面
@@ -1558,6 +1676,7 @@ export class Sheet {
     tableParts(): readonly TablePart[];
     commentsPart(): CommentsPart | undefined;
     threadedCommentsPart(): ThreadedCommentsPart | undefined;
+    drawingPart(): DrawingPart | undefined;
     col(colIndex: number): Col | undefined;
     row(rowNumber: number): Row | undefined;
     cell(ref: string): Cell | undefined;
@@ -1598,6 +1717,8 @@ export class Workbook {
     customPropertiesPart(): CustomPropertiesPart | undefined;
     /** 按 `<sheets>` 顺序按需流式解析并缓存全部图表工作表 Part（`xl/chartsheets/sheet*.xml`）。 */
     chartsheetParts(): readonly ChartsheetPart[];
+    /** 按需流式解析并缓存图表工作表关联的绘图 Part（`xl/drawings/drawing*.xml`）。 */
+    chartsheetDrawingPart(chartsheet: ChartsheetPart): DrawingPart;
     /** 按 `<externalReferences>` 顺序按需流式解析并缓存外部链接 Part（`xl/externalLinks/externalLink*.xml`）。 */
     externalLinkParts(): readonly ExternalLinkPart[];
     /** 按需流式解析并缓存人员目录（`xl/persons/person.xml`；不含 `person` 关系时为 `undefined`）。 */
@@ -1629,6 +1750,7 @@ export class Workbook {
 | `persons/person.xml` | 首次调用 `wb.personsPart()` 时流式解析 | `Workbook` 内缓存；无 `person` 关系时返回 `undefined` |
 | `threadedComments/threadedComment*.xml` | 首次调用 `sheet.threadedCommentsPart()` 时流式解析 | `Sheet` 内缓存；无 `threadedComment` 关系时返回 `undefined` |
 | `theme/theme*.xml` | 首次调用 `wb.themePart()` 时流式解析（由内部共享包 `@ooxml-inspector/drawingml` 提供） | `Workbook` 内缓存；无 `theme` 关系时返回 `undefined` |
+| `drawings/drawing*.xml` | 首次调用 `sheet.drawingPart()` 或 `wb.chartsheetDrawingPart(cs)` 时流式解析 | `Sheet` 内或 `Workbook` 按路径缓存；无 `<drawing>` 引用时返回 `undefined` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 
@@ -1655,6 +1777,7 @@ export class Workbook {
 | `INVALID_CHARTSHEET` | `<sheet r:id>` 对应的 `chartsheet` 目标 Part 缺失、`chartsheets/sheet*.xml` 根节点不是 `<chartsheet>`，或缺少 `<sheetViews>`/`<drawing>`、子元素乱序、Strict 含旧式元素/属性或属性非法 |
 | `INVALID_THREADED_COMMENTS` | `threadedComment` 关系多于一个、目标 Part 缺失、`threadedComment*.xml` 根节点不是 `<ThreadedComments>`，或子元素乱序、GUID/时间/布尔非法或 mention 范围越界 |
 | `INVALID_PERSONS` | `person` 关系多于一个、目标 Part 缺失、`person.xml` 根节点不是 `<personList>`，或缺失 `displayName`/`id`、重复 `id` 或 GUID 非法 |
+| `INVALID_DRAWING` | `<drawing r:id>` 关系/目标 Part 缺失或类型不是 `drawing`、`drawing*.xml` 根节点不是 `<xdr:wsDr>`，或锚点/对象缺失必填子元素、乱序或属性非法 |
 
 ## 5. 解析规则实测依据索引
 
@@ -1683,7 +1806,8 @@ export class Workbook {
 21. [doc-props.md](../../research/xlsx/doc-props.md)：`docProps/app.xml`（`ExtendedPropertiesPart`）与 `docProps/custom.xml`（`CustomPropertiesPart` / `vt:*`）；
 22. [external-links.md](../../research/xlsx/external-links.md)：`xl/externalLinks/externalLink*.xml`（`<externalBook>`、`<ddeLink>`、`<oleLink>` 及 Excel 365 `xxl21:alternateUrls`）；
 23. [chartsheet.md](../../research/xlsx/chartsheet.md)：`xl/chartsheets/sheet*.xml`（`ChartsheetPart`、`<sheetViews>`、`<sheetProtection>`、`<pageSetup>` 与 `<drawing>`）；
-24. [threaded-comments.md](../../research/xlsx/threaded-comments.md)：`[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 与 `xl/persons/person.xml`（含真 Excel `tc={GUID}` 配对与 `PeoplePicker` 提及人员机制）。
+24. [threaded-comments.md](../../research/xlsx/threaded-comments.md)：`[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 与 `xl/persons/person.xml`（含真 Excel `tc={GUID}` 配对与 `PeoplePicker` 提及人员机制）；
+25. [drawing.md](../../research/xlsx/drawing.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）。
 
 ## 6. 增量扩展约定
 
