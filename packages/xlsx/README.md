@@ -122,8 +122,6 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 
 Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments/persons/dynamic arrays/x14 sparklines) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
 
-Check `ext.type` for each entry in `ws.parts.worksheet.extLst`. Only the `unknown` branch exposes `ext.node`. For `ext.type === 'sparklineGroups'`, iterate over `ext.sparklineGroups` in document order. Each group’s optional `f` describes the date axis. Each entry in `group.sparklines` has a single-cell target (`sqref`) and an optional source formula (`f`). Excel can reorder groups when saving a workbook.
-
 ### Error Handling
 
 - `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, drawing (including DrawingML shape/text/fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, cell reference, or cell value structures.
