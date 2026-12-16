@@ -72,13 +72,17 @@ packages/xlsx/
 │   │   │   ├── cols.ts               # <cols> / <col>
 │   │   │   ├── sheet-data.ts         # <sheetData> / <row> / <c> / <f> / <v> / <is>
 │   │   │   ├── sheet-protection.ts   # <sheetProtection>
+│   │   │   ├── protected-ranges.ts   # <protectedRanges> / <protectedRange>
 │   │   │   ├── auto-filter.ts        # <autoFilter> / <filterColumn> / <sortState>
 │   │   │   ├── merge-cells.ts        # <mergeCells> / <mergeCell>
 │   │   │   ├── conditional-formatting.ts # <conditionalFormatting> / <cfRule>
 │   │   │   ├── data-validations.ts   # <dataValidations> / <dataValidation>
 │   │   │   ├── hyperlinks.ts         # <hyperlinks> / <hyperlink>
+│   │   │   ├── print-options.ts      # <printOptions>
 │   │   │   ├── page-setup.ts         # <pageMargins> / <pageSetup>
 │   │   │   ├── header-footer.ts      # <headerFooter>
+│   │   │   ├── page-breaks.ts        # <rowBreaks> / <colBreaks> / <brk>
+│   │   │   ├── ignored-errors.ts     # <ignoredErrors> / <ignoredError>
 │   │   │   └── table-parts.ts        # <tableParts> / <tablePart>
 │   │   ├── table/                    # tables/table*.xml (<table>, <tableColumns>, <tableStyleInfo>)
 │   │   └── comments/                 # comments*.xml (<authors>, <commentList>, <comment>)
@@ -901,6 +905,11 @@ export interface HeaderFooter {
 }
 
 /** @public */
+export interface WorksheetRelRef {
+    readonly rId: string;
+}
+
+/** @public */
 export interface WorksheetPart extends XmlPartModel {
     readonly sheetPr: SheetPr | undefined;
     readonly dimension: SheetDimension | undefined;
@@ -909,14 +918,25 @@ export interface WorksheetPart extends XmlPartModel {
     readonly cols: readonly Col[];
     readonly rows: ReadonlyMap<number, Row>;
     readonly sheetProtection: SheetProtection | undefined;
+    readonly protectedRanges: readonly ProtectedRange[];
     readonly autoFilter: AutoFilter | undefined;
+    readonly sortState: SortState | undefined;
     readonly mergeCells: readonly MergeCell[];
+    readonly phoneticPr: PhoneticPr | undefined;
     readonly conditionalFormattings: readonly ConditionalFormatting[];
     readonly dataValidations: DataValidations | undefined;
     readonly hyperlinks: readonly Hyperlink[];
+    readonly printOptions: PrintOptions | undefined;
     readonly pageMargins: PageMargins | undefined;
     readonly pageSetup: PageSetup | undefined;
     readonly headerFooter: HeaderFooter | undefined;
+    readonly rowBreaks: PageBreaks | undefined;
+    readonly colBreaks: PageBreaks | undefined;
+    readonly ignoredErrors: readonly IgnoredError[];
+    readonly drawing: WorksheetRelRef | undefined;
+    readonly legacyDrawing: WorksheetRelRef | undefined;
+    readonly legacyDrawingHF: WorksheetRelRef | undefined;
+    readonly picture: WorksheetRelRef | undefined;
     readonly tableParts: readonly TablePartRef[];
 }
 
@@ -1155,7 +1175,8 @@ export class Workbook {
 14. [worksheet/auto-filter-cf.md](../../research/xlsx/worksheet/auto-filter-cf.md)：`<autoFilter>`（列筛选与 `<sortState>`）与 `<conditionalFormatting>`（`<cfRule>`、色阶、数据条与图标集）；
 15. [table.md](../../research/xlsx/table.md)：`xl/tables/table*.xml`（`<table>`、`<tableColumns>` 与 `<tableStyleInfo>`）；
 16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；
-17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`。
+17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`；
+18. [worksheet/extra-blocks.md](../../research/xlsx/worksheet/extra-blocks.md)：`<protectedRanges>`、顶层 `<sortState>`、`<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>`、`<ignoredErrors>` 及 `<drawing>`/`<legacyDrawing>`/`<legacyDrawingHF>`/`<picture>`。
 
 ## 6. 增量扩展约定
 

@@ -3,6 +3,7 @@ import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import {
+    OFFICE_REL_NS,
     OFFICE_REL_STRICT_NS,
     SPREADSHEET_NS,
     SPREADSHEET_STRICT_NS,
@@ -821,6 +822,148 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
             `<worksheet xmlns="${SPREADSHEET_NS}"><headerFooter><oddFooter>F</oddFooter><oddHeader>H</oddHeader></headerFooter></worksheet>`,
             'INVALID_WORKSHEET',
         );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><protectedRanges/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_STRICT_NS}"><protectedRanges><protectedRange sqref="A1" name="R" password="ABCD"/></protectedRanges></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_STRICT_NS}"><protectedRanges><protectedRange sqref="A1" name="R" securityDescriptor="S"/></protectedRanges></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><protectedRanges><protectedRange sqref="bad" name="R"/></protectedRanges></worksheet>`,
+            'INVALID_CELL_REF',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><protectedRanges><protectedRange sqref="A1" name="R" hashValue="AA&#xA0;AA"/></protectedRanges></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><ignoredErrors/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><ignoredErrors><ignoredError sqref="bad"/></ignoredErrors></worksheet>`,
+            'INVALID_CELL_REF',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><printOptions gridLines="yes"/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}"><rowBreaks count="-1"/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><drawing/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}"><legacyDrawing r:id="rId1"/></worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+    });
+
+    it('faithfully parses protectedRanges, top-level sortState, phoneticPr, printOptions, page breaks, ignoredErrors, and rel refs', () => {
+        const ws = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                    <sheetData/>
+                    <protectedRanges>
+                        <protectedRange sqref="A1:B2 C3" name="Edit_x0020_Zone" password="12AB" securityDescriptor="D:(A;;GA;;;WD)" algorithmName="SHA-512" hashValue="AAAA" saltValue="" spinCount="1000">
+                            <securityDescriptor>extra-sd</securityDescriptor>
+                        </protectedRange>
+                    </protectedRanges>
+                    <sortState ref="A1:B10" caseSensitive="1"><sortCondition ref="A1:A10" descending="1"/></sortState>
+                    <phoneticPr fontId="2" type="Hiragana" alignment="distributed"/>
+                    <printOptions horizontalCentered="1" verticalCentered="0" headings="1" gridLines="1" gridLinesSet="0"/>
+                    <rowBreaks count="1" manualBreakCount="1"><brk id="5" min="0" max="16383" man="1" pt="0"/></rowBreaks>
+                    <colBreaks count="1"><brk id="2" man="1"/></colBreaks>
+                    <ignoredErrors>
+                        <ignoredError sqref="A1 A3:A5" evalError="1" numberStoredAsText="1" formulaRange="0"/>
+                    </ignoredErrors>
+                    <drawing r:id="rId1"/>
+                    <legacyDrawing r:id="rId2"/>
+                    <legacyDrawingHF r:id="rId3"/>
+                    <picture r:id="rId4"/>
+                </worksheet>`,
+            ),
+        );
+
+        expect(ws.protectedRanges).toEqual([
+            {
+                sqref: 'A1:B2 C3',
+                name: 'Edit Zone',
+                password: '12AB',
+                securityDescriptor: 'D:(A;;GA;;;WD)',
+                securityDescriptors: ['extra-sd'],
+                algorithmName: 'SHA-512',
+                hashValue: 'AAAA',
+                saltValue: '',
+                spinCount: 1000,
+            },
+        ]);
+        expect(ws.sortState).toEqual({
+            ref: 'A1:B10',
+            columnSort: undefined,
+            caseSensitive: true,
+            sortMethod: undefined,
+            sortConditions: [
+                {
+                    ref: 'A1:A10',
+                    descending: true,
+                    sortBy: undefined,
+                    customList: undefined,
+                    dxfId: undefined,
+                    iconSet: undefined,
+                    iconId: undefined,
+                },
+            ],
+        });
+        expect(ws.phoneticPr).toEqual({
+            fontId: 2,
+            type: 'Hiragana',
+            alignment: 'distributed',
+        });
+        expect(ws.printOptions).toEqual({
+            horizontalCentered: true,
+            verticalCentered: false,
+            headings: true,
+            gridLines: true,
+            gridLinesSet: false,
+        });
+        expect(ws.rowBreaks).toEqual({
+            count: 1,
+            manualBreakCount: 1,
+            brk: [{ id: 5, min: 0, max: 16383, man: true, pt: false }],
+        });
+        expect(ws.colBreaks).toEqual({
+            count: 1,
+            manualBreakCount: undefined,
+            brk: [{ id: 2, min: undefined, max: undefined, man: true, pt: undefined }],
+        });
+        expect(ws.ignoredErrors).toEqual([
+            {
+                sqref: 'A1 A3:A5',
+                evalError: true,
+                twoDigitTextYear: undefined,
+                numberStoredAsText: true,
+                formula: undefined,
+                formulaRange: false,
+                unlockedFormula: undefined,
+                emptyCellReference: undefined,
+                listDataValidation: undefined,
+                calculatedColumn: undefined,
+            },
+        ]);
+        expect(ws.drawing).toEqual({ rId: 'rId1' });
+        expect(ws.legacyDrawing).toEqual({ rId: 'rId2' });
+        expect(ws.legacyDrawingHF).toEqual({ rId: 'rId3' });
+        expect(ws.picture).toEqual({ rId: 'rId4' });
     });
 });
 

@@ -793,4 +793,45 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             firstFooter: undefined,
         });
     });
+
+    it('reads sheet-extra-excel.xlsx and legacyDrawing on comments-table-excel.xlsx', () => {
+        const wb = openWorkbook(loadFixture('sheet-extra-excel.xlsx'));
+        const ws = wb.sheetAt(0)?.part;
+
+        expect(ws?.protectedRanges).toMatchObject([
+            { sqref: 'A1:B4', name: 'EditableArea', securityDescriptors: [] },
+        ]);
+        expect(ws?.sortState).toMatchObject({
+            ref: 'A2:A4',
+            sortConditions: [{ ref: 'A2:A4', descending: true }],
+        });
+        expect(ws?.phoneticPr).toEqual({
+            fontId: 18,
+            type: 'noConversion',
+            alignment: undefined,
+        });
+        expect(ws?.printOptions).toEqual({
+            horizontalCentered: true,
+            verticalCentered: true,
+            headings: true,
+            gridLines: true,
+            gridLinesSet: undefined,
+        });
+        expect(ws?.rowBreaks).toEqual({
+            count: 1,
+            manualBreakCount: 1,
+            brk: [{ id: 2, min: undefined, max: 16383, man: true, pt: undefined }],
+        });
+        expect(ws?.colBreaks).toEqual({
+            count: 1,
+            manualBreakCount: 1,
+            brk: [{ id: 1, min: undefined, max: 1048575, man: true, pt: undefined }],
+        });
+        expect(ws?.ignoredErrors).toMatchObject([
+            { sqref: 'A2', numberStoredAsText: true, evalError: undefined },
+        ]);
+
+        const commentsWb = openWorkbook(loadFixture('comments-table-excel.xlsx'));
+        expect(commentsWb.sheetAt(0)?.part.legacyDrawing).toEqual({ rId: 'rId1' });
+    });
 });
