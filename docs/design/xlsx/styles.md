@@ -1,6 +1,6 @@
 # `@ooxml-inspector/xlsx` 样式专项设计（`styles.xml`）
 
-本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实模型、解析复用与错误边界；后续 Style Facade（层叠继承、内建 `numFmtId` 映射、主题色与 `tint` 推导）亦在本篇演进。
+本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实模型、解析复用与错误边界。第 5 节单独定义 [Style Facade](#5-直接声明的样式查询) 的查询契约。
 
 - 所属模块总览：[README.md](./README.md)
 - Facade 专项设计：[facade.md](./facade.md)
@@ -90,3 +90,52 @@ export interface StylesPart extends XmlPartModel {
    - 空集合容器（如 `<numFmts/>`、`<dxfs count="0"/>`）正常返回空数组 `[]`；
    - `count` 属性仅作规范提示，不校验与实际子项数是否一致；
    - 非 SpreadsheetML 命名空间元素静默跳过；`<extLst>` 内未知扩展条目以 `UnknownExtension` 无损保留。
+
+## 5. 直接声明的样式查询
+
+**已定设计，尚未实现。** [行列句柄与样式查询](./facade.md#4-行列句柄与样式查询)中的三个 `style()` 入口都返回 `FStyle | undefined`。检查导出结果时，调用方需要区分某个位置省略了样式和显式引用第 0 条记录。这三个入口各自只读取自身声明。
+
+| 入口 | 索引来源 |
+| --- | --- |
+| `ws.cell('B2').style()` | `Cell.s` |
+| `ws.row(2).style()` | `Row.s`，可另从 `row.partModel?.customFormat` 检查原始标记 |
+| `ws.col('B').style()` | `Col.style` |
+
+若底层对象或索引缺失，直接返回 `undefined`，无需加载样式表。显式索引 0 与其他索引一样，按需通过 `wb.parts.styles()` 查找 `cellXfs[index]`。例如 B 列声明了样式 3，B2 省略了 `s`，则列查询可返回索引 3，单元格查询仍返回 `undefined`。
+
+### 5.1 FStyle 代表一条 cellXfs 记录
+
+同一工作簿内，多个位置可以引用同一条 XF。门面只保存解析该记录所需的信息，不持有行、列或单元格句柄，也不提供 `source`。实现可在工作簿内按索引复用成功解析的对象。
+
+```ts
+export interface FStyle {
+    readonly index: number;
+    readonly partModel: Xf;
+    readonly font: Font | undefined;
+    readonly fill: Fill | undefined;
+    readonly border: Border | undefined;
+    readonly alignment: CellAlignment | undefined;
+    readonly protection: CellProtection | undefined;
+    readonly numFmt: NumFmt | undefined;
+}
+```
+
+`index` 为零基索引，`partModel` 指向原始 XF。各属性直接返回已有的只读 Part Model 对象。
+
+- `font`、`fill`、`border` 分别按 `fontId`、`fillId`、`borderId` 读取对应数组。省略 ID 时返回 `undefined`，显式 0 读取首项。
+- `alignment`、`protection` 读取 XF 的同名子对象，保留省略状态。
+- `numFmt` 按 `numFmtId` 匹配 `numFmts` 中的显式定义。ID 并非数组下标。省略 ID 或没有匹配记录时返回 `undefined`，仍可从 `partModel.numFmtId` 检查原始 ID。
+
+```ts
+const style = ws.cell('B2').style();
+const fontName = style?.font?.name;
+const fillColor = style?.fill?.patternFill?.fgColor;
+const bottomBorder = style?.border?.bottom?.style;
+const formatCode = style?.numFmt?.formatCode;
+```
+
+### 5.2 查询边界与错误时机
+
+即使 `applyFont="0"`，`font` 仍返回 `fontId` 直接引用的字体。调用方可用 `style.partModel.applyFont` 单独检查标记。有效样式计算留给独立设计，包括行列优先级、默认回退、XF 继承、`apply*` 判定、内建格式串和颜色推导。直接查询也不叠加条件格式或表格样式。
+
+显式索引缺少样式表或指向不存在的 XF 时，调用 `style()` 抛出 `XlsxError`。组件索引越界时，在读取对应属性时抛错，允许单独检查其他组件。样式表自身的解析错误沿用第 4 节。跨表引用的具体错误码与重复 `numFmtId` 的消歧策略仍待确认。

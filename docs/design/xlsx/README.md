@@ -8,6 +8,7 @@
 - DrawingML 共享层设计：[../drawingml.md](../drawingml.md)
 - Facade 专项设计：[facade.md](./facade.md)
 - 样式专项设计：[styles.md](./styles.md)
+- 已定设计（尚未实现）包括[行列句柄](./facade.md#4-行列句柄与样式查询)和[直接声明的样式查询](./styles.md#5-直接声明的样式查询)。
 - 规范术语：[CONTEXT.md](../../../CONTEXT.md)
 - 规范考证与真 Excel 实测档案：`docs/research/xlsx/`（客观事实与代码设计解耦）
 

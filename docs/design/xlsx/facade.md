@@ -169,8 +169,9 @@ export class FWorksheet {
     range(ref: string): FRange;
     range(startRow: number, startCol: number, endRow: number, endCol: number): FRange;
     iterCells(): IterableIterator<FCell>;
-    row(rowNumber: number): Row | undefined;
-    col(col: number | string): Col | undefined;
+    // 行列句柄的设计见第 4 节，尚未实现
+    row(rowNumber: number): FRow;
+    col(col: number | string): FCol;
     tables(): readonly TablePart[];
     table(name: string): TablePart | undefined;
     hyperlinks(): readonly FHyperlink[];
@@ -227,10 +228,34 @@ export class FCell {
 
 ## 3. 硬不变量与性能边界
 
-1. **坐标校验 fail-fast**：`ws.cell()`、`ws.range()`、`ws.row()`、`ws.col()` 与 `range.contains()` 收到非正整数、非法 A1/列字母字符串或起止倒置范围时，立即抛出 `XlsxError('INVALID_CELL_REF')`；合法但稀疏缺失的行列返回 `undefined`。
+1. **坐标校验 fail-fast**：`ws.cell()`、`ws.range()`、`ws.row()`、`ws.col()` 与 `range.contains()` 收到非正整数、非法 A1/列字母字符串或起止倒置范围时，立即抛出 `XlsxError('INVALID_CELL_REF')`。合法坐标的行列句柄语义见[第 4 节](#4-行列句柄与样式查询)。
 2. **共享字符串按需触发与一致报错**：仅在访问 `t="s"` 且含非空 `<v>` 单元格的 `FCell.value` / `FCell.valueType` / `FCell.richText` 时才懒加载 `sharedStrings.xml`；索引非法、缺少 `sharedStrings.xml` 或索引越界统一抛出 `XlsxError('INVALID_SHARED_STRING_INDEX')`。
 3. **稀疏安全遍历**：`ws.iterCells()` 与 `range.iterCells()` 直接遍历 `WorksheetPart.rows` 中真实存在的 `<c>`，不按矩形网格展开，对 `A1:XFD1048576` 等整表范围保持 O(实际单元格数) 与常数额外内存；`values()` / `cells()` / `iterRows()` / `iterCols()` 面向已知有界区域的稠密读取。
 4. **O(1) 单格批注反查索引**：`WorksheetEntityIndex` 为单格传统批注与单格线程批注建立坐标键 `Map`（首次命中优先），避免遍历 `ws.iterCells()` 时对每格线性扫描批注数组导致 O(N×M) 退化；遇到罕见多格范围线程批注时自动回退范围扫描以保持文档顺序。
 5. **线程批注无 `ref` 回复归属**：`[MS-XLSX]` 允许线程回复省略 `ref`、仅通过 `parentId` 挂在父批注下。索引构建时沿 `parentId` 链（带 `visited` 集合防环路）解析有效目标单元格，使其正确命中 `cell.threadedComments()`，同时不篡改 `reply.ref` 与 `partModel.ref`（保持 `undefined`）。
 6. **跨工作簿隔离校验**：向 `wb.definedName()` / `wb.definedNames()` 传入不属于当前 `FWorkbook` 的 `FSheet` 实例时抛出 `XlsxError('INVALID_WORKBOOK')`。
 7. **关系目标复用缓存**：当不同页签共享同一底层工作表、图表工作表、绘图或图表 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
+
+## 4. 行列句柄与样式查询
+
+**已定设计，尚未实现。** `FCell`、`FRow`、`FCol` 统一提供[直接声明的样式查询](./styles.md#5-直接声明的样式查询)。
+
+行号和列号都从 1 开始。合法坐标始终返回只读句柄，非法坐标抛出 `INVALID_CELL_REF`。调用方可以用同一种方式检查空白位置和已有数据的位置。
+
+```ts
+// FCell、FRow、FCol 各自提供
+style(): FStyle | undefined;
+```
+
+| 属性 | `FRow` | `FCol` |
+| --- | --- | --- |
+| 所属工作表 | `readonly worksheet: FWorksheet` | `readonly worksheet: FWorksheet` |
+| 查询坐标 | `readonly row: number` | `readonly col: number` |
+| 底层声明 | `readonly partModel: Row \| undefined` | `readonly partModel: Col \| undefined` |
+| 声明存在 | `readonly exists: boolean` | `readonly exists: boolean` |
+| 尺寸 | `readonly height: number \| undefined`，取自 `Row.ht` | `readonly width: number \| undefined`，取自 `Col.width` |
+| 隐藏标记 | `readonly hidden: boolean \| undefined` | `readonly hidden: boolean \| undefined` |
+
+`exists` 等价于 `partModel !== undefined`。行按行号查找 `WorksheetPart.rows`，列按文档顺序选取首个覆盖该列的 `Col`。即使 B2 存在，B 列也可能没有对应的 `<col>` 声明。尺寸与隐藏标记保留省略状态，不补工作表默认值。
+
+例如一个 `<col min="2" max="5" width="20" style="3"/>` 覆盖 B 至 E 列。`ws.col('B').col` 为 2，`ws.col('C').col` 为 3，两者共享同一个 `partModel`。句柄按需创建，查询时不展开列范围、不新增行或单元格，`usedRange()` 和 `iterCells()` 的结果保持不变。
