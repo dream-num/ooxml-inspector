@@ -12,6 +12,84 @@ function loadFixture(name: string): Uint8Array {
     return fs.readFileSync(path.join(fixturesDir, name));
 }
 
+it('读取 Excel 原生折线迷你图，保留默认属性的省略与组内顺序', () => {
+    const sheet = openWorkbook(
+        loadFixture('excel-native/worksheet/sparkline-lines.xlsx'),
+    ).worksheet('Trend')?.parts.worksheet;
+    expect(sheet?.extLst).toMatchObject([
+        {
+            type: 'sparklineGroups',
+            uri: '{05C60535-1F16-4fd2-B633-F4F36F0B64E0}',
+            sparklineGroups: [
+                {
+                    uid: '{5D866A57-FA2C-AD42-BD0B-E95386F68E13}',
+                    type: undefined,
+                    lineWeight: undefined,
+                    displayEmptyCellsAs: 'gap',
+                    markers: undefined,
+                    colorSeries: { rgb: 'FF376092' },
+                    colorNegative: { rgb: 'FFD00000' },
+                    colorAxis: { rgb: 'FF000000' },
+                    f: undefined,
+                    sparklines: [
+                        { f: 'Trend!A1:D1', sqref: 'E1' },
+                        { f: 'Trend!A2:D2', sqref: 'E2' },
+                    ],
+                },
+            ],
+        },
+    ]);
+});
+
+it('区分迷你图的组级日期轴、跨表数据源和本表目标', () => {
+    const sheet = openWorkbook(
+        loadFixture('excel-resaved/worksheet/sparkline-groups.xlsx'),
+    ).worksheet('Report')?.parts.worksheet;
+    const ext = sheet?.extLst[0];
+    if (ext?.type !== 'sparklineGroups') throw new Error('missing sparkline groups');
+    expect(ext.sparklineGroups).toMatchObject([
+        {
+            type: undefined,
+            lineWeight: 1.5,
+            dateAxis: true,
+            displayEmptyCellsAs: 'span',
+            markers: true,
+            displayHidden: true,
+            colorSeries: { rgb: 'FF224466' },
+            f: "'Source Data'!A1:D1",
+            sparklines: [
+                { f: "'Source Data'!A2:D2", sqref: 'E1' },
+                { f: "'Source Data'!A3:D3", sqref: 'E2' },
+            ],
+        },
+        {
+            type: 'column',
+            minAxisType: 'custom',
+            maxAxisType: 'custom',
+            manualMin: -5,
+            manualMax: 10,
+            displayEmptyCellsAs: undefined,
+            negative: true,
+            displayXAxis: true,
+            rightToLeft: true,
+            colorSeries: { theme: 4, tint: -0.499984740745262 },
+            sparklines: [{ f: 'Report!A1:D1', sqref: 'F1' }],
+        },
+        {
+            type: 'stacked',
+            minAxisType: 'group',
+            maxAxisType: 'group',
+            high: true,
+            low: true,
+            first: true,
+            last: true,
+            displayEmptyCellsAs: 'gap',
+            sparklines: [{ f: 'Report!A2:D2', sqref: 'G1' }],
+        },
+    ]);
+    expect(new Set(ext.sparklineGroups.map((group) => group.uid)).size).toBe(3);
+});
+
 describe('integration: XLSX fixtures', () => {
     it('reads sheets-and-chart-tabs.xlsx (sheet states, order, and chartsheet filtering)', () => {
         const wb = openWorkbook(loadFixture('excel-native/workbook/sheets-and-chart-tabs.xlsx'));

@@ -120,7 +120,9 @@ if (ws) {
 | `xl/drawings/drawing*.xml` | `ws.parts.drawing()`、`cs.parts.drawing()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.parts.charts()`、`cs.parts.charts()` | `ChartPart` |
 
-各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录与动态数组扩展按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
+各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组与 x14 迷你图扩展按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
+
+遍历 `ws.parts.worksheet.extLst` 时，先按 `ext.type` 区分扩展。仅 `unknown` 分支提供 `ext.node`。当 `ext.type === 'sparklineGroups'` 时，按文档顺序遍历 `ext.sparklineGroups`。组的 `f` 是可选的日期轴公式。`group.sparklines` 中每条迷你图的 `sqref` 指向当前表的单个目标单元格，`f` 是可选的数据源公式。Excel 重存时可能改变组顺序。
 
 ### 错误处理
 

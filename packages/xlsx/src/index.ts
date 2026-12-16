@@ -340,6 +340,10 @@ export type {
     TablePartRef,
     TimePeriod,
     Top10Filter,
+    WorksheetExtension,
     WorksheetPart,
+    X14Sparkline,
+    X14SparklineGroup,
+    X14SparklineGroupsExtension,
     WorksheetRelRef,
 } from './parts/worksheet/index.js';

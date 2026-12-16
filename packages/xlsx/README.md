@@ -120,7 +120,9 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 | `xl/drawings/drawing*.xml` | `ws.parts.drawing()`, `cs.parts.drawing()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.parts.charts()`, `cs.parts.charts()` | `ChartPart` |
 
-Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments/persons/dynamic arrays) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
+Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments/persons/dynamic arrays/x14 sparklines) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
+
+Check `ext.type` for each entry in `ws.parts.worksheet.extLst`. Only the `unknown` branch exposes `ext.node`. For `ext.type === 'sparklineGroups'`, iterate over `ext.sparklineGroups` in document order. Each group’s optional `f` describes the date axis. Each entry in `group.sparklines` has a single-cell target (`sqref`) and an optional source formula (`f`). Excel can reorder groups when saving a workbook.
 
 ### Error Handling
 

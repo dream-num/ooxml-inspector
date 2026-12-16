@@ -11,8 +11,6 @@ import {
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
-import { readExtLst } from '../shared/ext-lst.js';
-import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readPhoneticPr } from '../shared/rich-text.js';
 import type { PhoneticPr } from '../shared/rich-text.js';
 import { readAutoFilter, readSortState } from './auto-filter.js';
@@ -25,6 +23,8 @@ import { readDataValidations } from './data-validations.js';
 import type { DataValidations } from './data-validations.js';
 import { readDimension } from './dimension.js';
 import type { SheetDimension } from './dimension.js';
+import { readWorksheetExtensions } from './extensions.js';
+import type { WorksheetExtension } from './extensions.js';
 import { readHeaderFooter } from './header-footer.js';
 import type { HeaderFooter } from './header-footer.js';
 import { readHyperlinks } from './hyperlinks.js';
@@ -97,6 +97,12 @@ export type {
     DataValidations,
     DataValidationType,
 } from './data-validations.js';
+export type { WorksheetExtension } from './extensions.js';
+export type {
+    X14Sparkline,
+    X14SparklineGroup,
+    X14SparklineGroupsExtension,
+} from './x14-sparklines.js';
 export type { SheetDimension } from './dimension.js';
 export type { HeaderFooter } from './header-footer.js';
 export type { Hyperlink } from './hyperlinks.js';
@@ -167,7 +173,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly legacyDrawingHF: WorksheetRelRef | undefined;
     readonly picture: WorksheetRelRef | undefined;
     readonly tableParts: readonly TablePartRef[];
-    readonly extLst: readonly UnknownExtension[];
+    readonly extLst: readonly WorksheetExtension[];
 }
 
 /**
@@ -204,7 +210,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let legacyDrawingHF: WorksheetRelRef | undefined;
     let picture: WorksheetRelRef | undefined;
     let tableParts: readonly TablePartRef[] | undefined;
-    let extLst: readonly UnknownExtension[] | undefined;
+    let extLst: readonly WorksheetExtension[] | undefined;
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -485,7 +491,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_WORKSHEET', partPath);
+                    extLst = readWorksheetExtensions(r, partPath);
                     break;
             }
         });

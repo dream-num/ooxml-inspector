@@ -976,3 +976,111 @@ function expectError(xml: string, code: string): void {
         expect((err as XlsxError).code).toBe(code);
     }
 }
+
+describe('工作表 x14 迷你图', () => {
+    const uri = '{05c60535-1f16-4fd2-b633-f4f36f0b64e0}';
+    const uid = 'r:uid="{A1111111-2222-3333-4444-555555555555}"';
+    const target = '<m:sqref>D1</m:sqref>';
+    function list(body = target) {
+        return `<x:sparklines><x:sparkline>${body}</x:sparkline></x:sparklines>`;
+    }
+    function group(attrs = '', children = list()) {
+        return `<x:sparklineGroup ${attrs}>${children}</x:sparklineGroup>`;
+    }
+    function parse(body: string) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_STRICT_NS}"
+               xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+               xmlns:m="http://schemas.microsoft.com/office/excel/2006/main"
+               xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2015/revision2">
+               <sheetData/><extLst>
+                 <ext uri="${uri}"><x:sparklineGroups>${body}</x:sparklineGroups></ext>
+                 <ext uri="other"><x:sparklineGroups/></ext>
+               </extLst></worksheet>`,
+            ),
+        );
+    }
+    it('按 URI 和命名空间识别，保留显式默认值、单格区域和无源公式的目标', () => {
+        const a = group(
+            'type="line" markers="0" lineWeight="0.75" displayEmptyCellsAs="zero" minAxisType="individual"',
+        );
+        const b = group(
+            'lineWeight="1584"',
+            `<x:colorLow indexed="3"/>${list('<m:sqref>e1:e1</m:sqref>')}`,
+        );
+        expect(parse(a + b).extLst).toMatchObject([
+            {
+                type: 'sparklineGroups',
+                uri,
+                sparklineGroups: [
+                    {
+                        type: 'line',
+                        markers: false,
+                        lineWeight: 0.75,
+                        minAxisType: 'individual',
+                        displayEmptyCellsAs: 'zero',
+                        colorSeries: undefined,
+                        uid: undefined,
+                        sparklines: [{ f: undefined, sqref: 'D1' }],
+                    },
+                    {
+                        type: undefined,
+                        markers: undefined,
+                        lineWeight: 1584,
+                        colorLow: { indexed: 3 },
+                        sparklines: [{ f: undefined, sqref: 'e1:e1' }],
+                    },
+                ],
+            },
+            { type: 'unknown', uri: 'other' },
+        ]);
+    });
+    it.each([
+        '',
+        '<m:sparklineGroup/>',
+        group('', ''),
+        group('', '<x:sparklines/>'),
+        group('', '<x:sparklines><m:sparkline/></x:sparklines>'),
+        group('', list('')),
+        group('', list('<x:sqref>D1</x:sqref>')),
+        group('', list(`${target}<m:f>A1</m:f>`)),
+        group('', list(target.repeat(2))),
+        group('', list('<m:f>A1</m:f>'.repeat(2) + target)),
+        group('', list().repeat(2)),
+        group('', `<x:colorSeries auto="0"/>${list()}`),
+        group('', `<x:colorLow rgb="12"/>${list()}`),
+        group('', `<x:colorLast/><x:colorFirst/>${list()}`),
+        group('', `<x:colorLow/><x:colorLow/>${list()}`),
+        group('', `<m:f>A1</m:f><x:colorAxis/>${list()}`),
+        group('type="bar"'),
+        group('markers="yes"'),
+        group('lineWeight="-1"'),
+        group('lineWeight="1584.1"'),
+        group('lineWeight="NaN"'),
+        group('maxAxisType="all"'),
+        group('displayEmptyCellsAs="connect"'),
+        group('manualMax="1"'),
+        group('manualMin="0" minAxisType="group"'),
+        group('r:uid="bad"'),
+        group(uid) + group(),
+        group() + group(uid),
+        group(uid).repeat(2),
+    ])('拒绝不合法的组、属性或子元素 %#', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+    it.each(['', 'A1:B1', 'A1:A2', 'A1 B1', 'B0'])('拒绝非单格目标 %s', (cellRef) => {
+        expect(() => parse(group('', list(`<m:sqref>${cellRef}</m:sqref>`)))).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_CELL_REF',
+                path: '/xl/worksheets/sheet1.xml',
+                cellRef,
+            }),
+        );
+    });
+});
