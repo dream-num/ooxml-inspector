@@ -79,6 +79,7 @@ export type {
     DrawingShapeProperties,
     DrawingSize2D,
     DrawingStretchInfo,
+    DrawingTileInfo,
     DrawingTextBody,
     DrawingTextBodyPr,
     DrawingTextParagraph,

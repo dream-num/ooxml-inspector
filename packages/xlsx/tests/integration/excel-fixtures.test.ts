@@ -1686,3 +1686,60 @@ describe('integration: XLSX fixtures', () => {
         expect(c4.xmlDocument().root.name).toBe('chartSpace');
     });
 });
+
+describe('Excel 图片平铺', () => {
+    it('在形状、图片和图表背景中保留各自的平铺参数，按所属 Part 解析图片关系', () => {
+        const sheet = openWorkbook(
+            loadFixture('excel-resaved/drawing/picture-tiling.xlsx'),
+        ).worksheetAt(0);
+        const drawing = sheet?.parts.drawing();
+        const chart = sheet?.parts.charts()[0];
+        const shape = drawing?.anchors[0]?.object;
+        const picture = drawing?.anchors[2]?.object;
+        if (
+            shape?.type !== 'sp' ||
+            shape.spPr.fill?.type !== 'blipFill' ||
+            picture?.type !== 'pic' ||
+            chart?.spPr?.fill?.type !== 'blipFill'
+        ) {
+            throw new Error('missing tiled fills');
+        }
+        const shapeFill = shape.spPr.fill.blipFill;
+        const pictureFill = picture.blipFill;
+        const chartFill = chart.spPr.fill.blipFill;
+        expect(shapeFill.tile).toStrictEqual({
+            tx: 44450,
+            ty: -25400,
+            sx: 62500,
+            sy: 125000,
+            flip: 'xy',
+            algn: 'br',
+        });
+        expect(pictureFill.tile).toStrictEqual({
+            tx: 12700,
+            ty: -25400,
+            sx: 80000,
+            sy: 150000,
+            flip: 'x',
+            algn: 'tr',
+        });
+        expect(chartFill.tile).toStrictEqual({
+            tx: -12700,
+            ty: 0,
+            sx: 50000,
+            sy: 200000,
+            flip: 'y',
+            algn: 'ctr',
+        });
+        for (const [owner, fill] of [
+            [drawing, shapeFill],
+            [drawing, pictureFill],
+            [chart, chartFill],
+        ] as const) {
+            expect(fill.stretch).toBeUndefined();
+            const id = fill.blip?.embed;
+            if (!id) throw new Error('missing embedded image');
+            expect(owner?.rawPart.resolveRel(id)?.path).toBe('/xl/media/image1.png');
+        }
+    });
+});

@@ -101,6 +101,7 @@
 
 | 文件 | 母本与处理 | 覆盖规则 | 研究档案 |
 | --- | --- | --- | --- |
+| [`excel-resaved/drawing/picture-tiling.xlsx`](./excel-resaved/drawing/picture-tiling.xlsx) | 复用[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)的 PNG，人工设置图片和图表背景平铺，Excel 设置形状纹理并重存 | 形状、图片和图表背景中的平铺偏移、缩放、翻转和对齐 | [tile.md](../../../../docs/research/drawingml/tile.md) |
 | [`excel-resaved/styles/merged-cell-coordinates.xlsx`](./excel-resaved/styles/merged-cell-coordinates.xlsx) | [`synthetic/styles/merged-cell-coordinates.xlsx`](./synthetic/styles/merged-cell-coordinates.xlsx)，Excel 直接重存 | 合并区域逐格查询的重存结果 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |
 | [`excel-resaved/styles/missing-cell-xfs.xlsx`](./excel-resaved/styles/missing-cell-xfs.xlsx) | [`synthetic/styles/missing-cell-xfs.xlsx`](./synthetic/styles/missing-cell-xfs.xlsx)，Excel 直接重存 | 缺少默认 XF 的重存结果 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |
 | [`excel-resaved/styles/missing-styles-part.xlsx`](./excel-resaved/styles/missing-styles-part.xlsx) | [`synthetic/styles/missing-styles-part.xlsx`](./synthetic/styles/missing-styles-part.xlsx)，Excel 直接重存 | 缺少样式表的重存结果 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |

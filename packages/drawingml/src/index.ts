@@ -118,6 +118,7 @@ export type {
     DrawingPresetGeometry,
     DrawingShapeProperties,
     DrawingStretchInfo,
+    DrawingTileInfo,
 } from './main/shape-props.js';
 export { drawingTextBodyToPlainText, readDrawingTextBody } from './main/text-body.js';
 export type {

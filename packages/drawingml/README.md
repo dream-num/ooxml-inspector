@@ -21,6 +21,7 @@ End users inspecting Office documents should install `ooxml-inspector` or `@ooxm
   - Colors: `readDrawingColor`, `readDrawingColorElement`, `isDrawingColorTag`.
   - Geometry & transforms: `parseDrawingCoordinate`, `parsePositiveCoordinate`, `readDrawingPoint2D`, `readDrawingSize2D`, `readDrawingTransform2D`, `readDrawingGroupTransform2D`, `readDrawingRelativeRect`.
   - Shape & picture properties: `readNonVisualDrawingProps`, `isDrawingFillTag`, `readDrawingFill`, `readDrawingBlipFill`, `readDrawingLineProperties`, `readDrawingShapeProperties`, `readDrawingGroupShapeProperties`.
+  - `DrawingBlipFill.tile` exposes offsets, scales, flip and alignment through `DrawingTileInfo`. An empty `a:tile` remains distinct from an omitted fill mode. See `stretch` for stretched images.
   - Text bodies: `readDrawingTextBody`, `drawingTextBodyToPlainText`.
 - **Out of scope**: Format-specific anchors and hosts (`xdr:` SpreadsheetML Drawing, `wp:` WordprocessingML Drawing, `p:` PresentationML shapes) and format-specific theme index mapping remain in each format package.
 

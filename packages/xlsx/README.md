@@ -122,6 +122,8 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 
 Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments/persons/dynamic arrays) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
 
+Read `picture.blipFill.tile` for a picture. For a shape or chart, check `spPr?.fill` and use `fill.blipFill.tile` when `fill.type === 'blipFill'`. Offsets `tx` and `ty` are EMU integers or strings with units. Scales `sx` and `sy` use 100000 for 100%. Omitted attributes remain `undefined`.
+
 ### Error Handling
 
 - `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, drawing (including DrawingML shape/text/fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, cell reference, or cell value structures.

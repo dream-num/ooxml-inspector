@@ -208,6 +208,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 24. [threaded-comments.md](../../research/xlsx/threaded-comments.md)：`[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 与 `xl/persons/person.xml`（含真 Excel `tc={GUID}` 配对与 `PeoplePicker` 提及人员机制）；
 25. [drawing.md](../../research/xlsx/drawing.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）；
 26. [theme.md](../../research/drawingml/theme.md) 与 [chart.md](../../research/drawingml/chart.md)：DrawingML `xl/theme/theme*.xml`（`a:theme`）与 `xl/charts/chart*.xml`（`c:chartSpace`）。
+27. [图片平铺](../../research/drawingml/tile.md) 覆盖形状、图片与图表背景。XLSX 入口重导出 `DrawingTileInfo`，各宿主复用 `DrawingBlipFill.tile`。
 
 ## 6. 增量扩展约定
 
