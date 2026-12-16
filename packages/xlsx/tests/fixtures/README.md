@@ -113,6 +113,7 @@
 | [`synthetic/styles/automatic-component-colors.xlsx`](./synthetic/styles/automatic-component-colors.xlsx) | [`excel-native/styles/named-style-local-overrides.xlsx`](./excel-native/styles/named-style-local-overrides.xlsx)，重建字体、填充、底边框与 A1:A10 的 XF，三处给定相同颜色 | 自动颜色与索引颜色 | [主题与颜色](../../../../docs/research/xlsx/styles/theme-resolution.md) |
 | [`synthetic/styles/theme-font-scripts.xlsx`](./synthetic/styles/theme-font-scripts.xlsx) | [`excel-native/styles/named-style-local-overrides.xlsx`](./excel-native/styles/named-style-local-overrides.xlsx)，去掉默认版本属性，改写主题字体与 60 个字体 XF，写入四种文字 | 字符集与字体方案 | [主题与颜色](../../../../docs/research/xlsx/styles/theme-resolution.md) |
 | [`synthetic/styles/font-color-priority.xlsx`](./synthetic/styles/font-color-priority.xlsx) | [`excel-native/styles/named-style-local-overrides.xlsx`](./excel-native/styles/named-style-local-overrides.xlsx)，以 A1:A26 的独立字体 XF 组合四种颜色来源并颠倒属性顺序 | 同一颜色节点多种来源 | [主题与颜色](../../../../docs/research/xlsx/styles/theme-resolution.md) |
+| [`synthetic/styles/normal-nonzero-xf.xlsx`](./synthetic/styles/normal-nonzero-xf.xlsx) | [`excel-native/styles/named-style-local-overrides.xlsx`](./excel-native/styles/named-style-local-overrides.xlsx)，交换两条命名样式 XF 并同步引用，默认 XF 关联常规，A1:C1 统一设为粗体黄底百分比，xfId 依次省略、0、1 | 常规在索引 1 时反查命名样式 | [命名样式](../../../../docs/research/xlsx/styles/xf-application.md) |
 
 ## Excel 重存（`excel-resaved`）
 
@@ -142,6 +143,8 @@
 | [`excel-resaved/styles/shared-style-xf-edited.xlsx`](./excel-resaved/styles/shared-style-xf-edited.xlsx) | [`synthetic/styles/shared-style-xf.xlsx`](./synthetic/styles/shared-style-xf.xlsx)，Excel 将 Twin 数字格式改为四位小数后保存 | 共享修改与局部百分比 | [命名样式](../../../../docs/research/xlsx/styles/xf-application.md) |
 | [`excel-resaved/styles/high-number-format-ids.xlsx`](./excel-resaved/styles/high-number-format-ids.xlsx) | [`synthetic/styles/high-number-format-ids.xlsx`](./synthetic/styles/high-number-format-ids.xlsx)，Excel 直接重存 | 格式归并和编号变化 | [数字格式](../../../../docs/research/xlsx/styles/num-fmts.md) |
 | [`excel-resaved/styles/duplicate-number-format.xlsx`](./excel-resaved/styles/duplicate-number-format.xlsx) | [`synthetic/styles/duplicate-number-format.xlsx`](./synthetic/styles/duplicate-number-format.xlsx)，Excel 直接重存 | 格式归并和编号变化 | [数字格式](../../../../docs/research/xlsx/styles/num-fmts.md) |
+| [`excel-resaved/styles/normal-nonzero-xf.xlsx`](./excel-resaved/styles/normal-nonzero-xf.xlsx) | [`synthetic/styles/normal-nonzero-xf.xlsx`](./synthetic/styles/normal-nonzero-xf.xlsx)，Excel 直接重存 | 命名样式与单元格引用同步重编号 | [命名样式](../../../../docs/research/xlsx/styles/xf-application.md) |
+| [`excel-resaved/styles/normal-nonzero-xf-matching-default.xlsx`](./excel-resaved/styles/normal-nonzero-xf-matching-default.xlsx) | [`synthetic/styles/normal-nonzero-xf.xlsx`](./synthetic/styles/normal-nonzero-xf.xlsx)，把 cellXfs[0] 替换为 C1 的 XF 后由 Excel 重存 | 默认格式相同时 A1、B1 省略 s | [命名样式](../../../../docs/research/xlsx/styles/xf-application.md) |
 
 ## 第三方生成（`third-party`）
 

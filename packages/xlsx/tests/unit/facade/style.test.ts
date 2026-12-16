@@ -224,3 +224,116 @@ describe('单元格坐标样式', () => {
         expect(() => style.numFmt).toThrowError(/numFmtId=175/);
     });
 });
+
+describe('工作簿默认与命名样式', () => {
+    const invalid = expect.objectContaining({ code: 'INVALID_STYLES', path: '/xl/styles.xml' });
+    it.each([undefined, '<cellXfs/>'])('缺少格式表或默认 XF 时不构造记录 (%s)', (xml) => {
+        const wb = workbook(xml);
+        expect(wb.defaultStyle()).toBeUndefined();
+        expect(wb.namedStyles()).toEqual([]);
+        expect(wb.namedStyle('Normal')).toBeUndefined();
+        expect(wb.normalStyle()).toBeUndefined();
+        expect(() => wb.worksheetAt(0)?.cell('A1').style()).toThrow(/cellXfs\[0\]/);
+    });
+    it('命名样式独立于默认单元格记录，保留文件顺序、隐藏项和原始名称', () => {
+        const wb = workbook(`<cellStyleXfs><xf/><xf/><xf/></cellStyleXfs>
+            <cellStyles><cellStyle name=" Probe " xfId="1" hidden="1"/>
+            <cellStyle xfId="2"/><cellStyle name="常规" xfId="0" builtinId="0"/></cellStyles>`);
+        const list = wb.namedStyles();
+        expect(wb.defaultStyle()).toBeUndefined();
+        expect(list.map((item) => item.name)).toEqual([' Probe ', undefined, '常规']);
+        expect(list[0]?.partModel).toBe(wb.parts.styles()?.cellStyles[0]);
+        expect(list[0]?.partModel.hidden).toBe(true);
+        expect(wb.namedStyle(' pRoBe ')).toBe(list[0]);
+        expect(wb.namedStyle('Probe')).toBeUndefined();
+        expect(wb.namedStyle('')).toBeUndefined();
+        expect(wb.namedStyle('Normal')).toBeUndefined();
+        expect(wb.normalStyle()).toBe(list[2]);
+    });
+    it('跨表共享查询结果，按坐标选中的列和显式行列样式均可反查', () => {
+        const xml = `<cellStyleXfs><xf/><xf/></cellStyleXfs><cellXfs><xf xfId="1"/><xf xfId="0"/></cellXfs>
+        <cellStyles><cellStyle name="Normal" xfId="1"/><cellStyle xfId="0" hidden="1"/></cellStyles>`;
+        const wb = workbook(xml);
+        const ws = required(wb.worksheet('One'));
+        const named = required(wb.namedStyle('normal'));
+        expect(wb.normalStyle()).toBeUndefined();
+        expect(wb.defaultStyle()).toBe(ws.cell('A1').style());
+        expect(wb.defaultStyle()).toBe(wb.worksheet('Two')?.cell('B1').style());
+        expect(ws.row(1).declaredStyle()?.namedStyle).toBe(named);
+        expect(ws.col('B').declaredStyle()?.namedStyle).toBe(named);
+        expect(ws.cell('B2').declaredStyle()).toBeUndefined();
+        expect(ws.cell('B2').style()?.namedStyle).toBe(named);
+        expect(ws.cell('A2').style()?.namedStyle).toBe(wb.namedStyles()[1]);
+        expect(workbook(xml).namedStyle('Normal')).not.toBe(named);
+    });
+    it('命名样式只读取显式组件，保留开关与省略的 ID', () => {
+        const wb = workbook(`<numFmts><numFmt numFmtId="180" formatCode="0.000"/></numFmts>
+        <fonts><font><b/></font></fonts><fills><fill><patternFill patternType="solid"/></fill></fills>
+        <borders><border><bottom style="thin"/></border></borders>
+        <cellStyleXfs><xf/><xf fontId="0" fillId="0" borderId="0" numFmtId="180" applyFill="0">
+        <alignment horizontal="center"/><protection locked="0"/></xf></cellStyleXfs>
+        <cellStyles><cellStyle name="Empty" xfId="0"/><cellStyle name="Full" xfId="1"/></cellStyles>`);
+        const empty = required(wb.namedStyle('Empty'));
+        for (const key of [
+            'font',
+            'fill',
+            'border',
+            'alignment',
+            'protection',
+            'numFmtId',
+            'numFmt',
+        ] as const)
+            expect(empty[key]).toBeUndefined();
+        const full = required(wb.namedStyle('Full'));
+        const styles = required(wb.parts.styles());
+        expect(full.xf).toBe(styles.cellStyleXfs[1]);
+        expect(full.xf.applyFill).toBe(false);
+        expect(full.font).toBe(styles.fonts[0]);
+        expect(full.fill).toBe(styles.fills[0]);
+        expect(full.border).toBe(styles.borders[0]);
+        expect(full.numFmtId).toBe(180);
+        expect(full.numFmt).toBe(styles.numFmts[0]);
+        expect(full.alignment?.horizontal).toBe('center');
+        expect(full.protection?.locked).toBe(false);
+    });
+    it('名称、内建编号和 XF 的歧义按查询维度隔离', () => {
+        const wb =
+            workbook(`<cellStyleXfs><xf/><xf/><xf/></cellStyleXfs><cellXfs><xf/><xf xfId="1"/></cellXfs>
+        <cellStyles><cellStyle name="Test" xfId="0" builtinId="0"/><cellStyle name="TEST" xfId="1"/>
+        <cellStyle name="Other" xfId="2" builtinId="0"/></cellStyles>`);
+        expect(() => wb.namedStyle('test')).toThrowError(invalid);
+        expect(() => wb.normalStyle()).toThrowError(invalid);
+        expect(wb.namedStyles()).toHaveLength(3);
+        expect(wb.defaultStyle()?.namedStyle?.name).toBe('Test');
+        expect(wb.worksheetAt(0)?.cell('A2').declaredStyle()?.namedStyle?.name).toBe('TEST');
+        expect(wb.namedStyle('Other')?.xfId).toBe(2);
+    });
+    it('省略 xfId 不强制存在索引 0，显式引用越界只在反查时失败', () => {
+        const wb = workbook('<cellXfs><xf/><xf xfId="0"/></cellXfs>');
+        expect(wb.defaultStyle()?.namedStyle).toBeUndefined();
+        const cell = required(wb.worksheetAt(0)).cell('A2');
+        expect(cell.style()?.numFmtId).toBe(0);
+        expect(() => cell.style()?.namedStyle).toThrowError(invalid);
+        expect(() => cell.declaredStyle()?.namedStyle).toThrowError(invalid);
+        const orphan = workbook(
+            '<cellStyleXfs><xf/></cellStyleXfs><cellXfs><xf xfId="0"/></cellXfs>',
+        );
+        expect(orphan.defaultStyle()?.namedStyle).toBeUndefined();
+    });
+    it('越界命名引用可枚举，损坏组件与重复数字格式按属性报错', () => {
+        const wb =
+            workbook(`<numFmts><numFmt numFmtId="170" formatCode="0"/><numFmt numFmtId="170" formatCode="0.0"/></numFmts>
+        <cellStyleXfs><xf fontId="2" fillId="3" borderId="4" numFmtId="170"/></cellStyleXfs><cellXfs><xf/></cellXfs>
+        <cellStyles><cellStyle name="Broken" xfId="9"/><cellStyle name="Test" xfId="0"/></cellStyles>`);
+        const broken = required(wb.namedStyle('Broken'));
+        expect(broken).toBe(wb.namedStyles()[0]);
+        expect(broken.xfId).toBe(9);
+        expect(() => broken.xf).toThrowError(invalid);
+        expect(() => broken.font).toThrow(/cellStyleXfs\[9\]/);
+        const named = required(wb.defaultStyle()?.namedStyle);
+        expect(named.numFmtId).toBe(170);
+        for (const key of ['font', 'fill', 'border', 'numFmt'] as const)
+            expect(() => named[key]).toThrowError(invalid);
+        expect(() => named.fill).toThrow(/cellStyleXfs\[0\].fillId=3/);
+    });
+});

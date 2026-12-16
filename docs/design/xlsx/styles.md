@@ -1,6 +1,6 @@
 # `@ooxml-inspector/xlsx` 样式专项设计（`styles.xml`）
 
-本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实模型、解析复用与错误边界。第 5 节定义[直接声明](#5-直接声明的样式查询)，第 6 节定义[单元格坐标样式](#6-单元格坐标样式)。
+本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实模型、解析复用与错误边界。第 5 节定义[直接声明](#5-直接声明的样式查询)，第 6 节定义[单元格坐标样式](#6-单元格坐标样式)。第 7–9 节说明[默认格式](#7-工作簿默认单元格格式)、[命名样式](#8-命名样式查询)及[反查](#9-从样式反查命名样式)。
 
 - 所属模块总览：[README.md](./README.md)
 - Facade 专项设计：[facade.md](./facade.md)
@@ -111,6 +111,7 @@ export interface StylesPart extends XmlPartModel {
 export interface FDeclaredStyle {
     readonly index: number;
     readonly partModel: Xf;
+    readonly namedStyle: FNamedStyle | undefined;
     readonly font: Font | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
@@ -120,7 +121,7 @@ export interface FDeclaredStyle {
 }
 ```
 
-`index` 为零基索引，`partModel` 指向原始 XF。各属性直接返回已有的只读 Part Model 对象。
+`index` 为零基索引，`partModel` 指向原始 XF。组件属性直接返回已有的只读 Part Model 对象。`namedStyle` 返回关联的命名样式门面，见第 9 节。
 
 - `font`、`fill`、`border` 分别按 `fontId`、`fillId`、`borderId` 读取对应数组。省略 ID 时返回 `undefined`，显式 0 读取首项。
 - `alignment`、`protection` 读取 XF 的同名子对象，保留省略状态。
@@ -156,6 +157,7 @@ const formatCode = style?.numFmt?.formatCode;
 export interface FStyle {
     readonly index: number;
     readonly partModel: Xf;
+    readonly namedStyle: FNamedStyle | undefined;
     readonly font: Font | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
@@ -208,3 +210,145 @@ ws.cell('B5').style()?.numFmtId;                 // 2
 - 选中显式索引（包括 0）却找不到 XF 时，调用 `style()` 抛出 `INVALID_STYLES`。显式组件越界和数字格式重复沿用第 5.2 节的按需错误。未选中的引用不参与解引用。样式表本身的解析错误仍按第 4 节处理。
 
 范围限于基础格式。没有 `source` 字段，不展开 XF 继承、不解释 `apply*`，也不计算条件格式、表格样式、主题色或本地化的内建格式字符串。
+
+## 7. 工作簿默认单元格格式
+
+检查工作簿的默认字体或数字格式时，调用方无需选择工作表，也无需寻找没有设置样式的空白格。空白坐标仍可能命中行或列格式。
+
+```ts
+// FWorkbook
+defaultStyle(): FStyle | undefined;
+```
+
+`defaultStyle()` 读取 `cellXfs[0]`。这个入口与 `cell.style()` 选中索引 0 时读取同一条记录，复用第 6.3 节的组件查询和按需报错规则。工作簿缺少样式表或第 0 条记录时返回 `undefined`。显式引用不存在的单元格 XF 时，`cell.style()` 和 `declaredStyle()` 仍会报错。
+
+Normal（常规）是内建命名样式，通过 `cellStyles` 中 `builtinId=0` 的声明引用 `cellStyleXfs`。两个集合的第 0 条记录可以不同，查询默认单元格格式时不从 Normal 补值。详见[默认单元格格式与 Normal](../../research/xlsx/styles/coordinate-spec.md#默认单元格格式与-normal)。
+
+以[默认格式样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/default-cell-number-format.xlsx)为例，Normal 使用通用格式。A1 和 G1 的数字格式都为两位小数，但引用不同的单元格格式记录。
+
+```ts
+const base = wb.defaultStyle();
+base?.index;                           // 0
+base?.numFmtId;                        // 2，对应 0.00
+const ws = wb.worksheet('Axes');
+ws?.cell('A1').style()?.index;         // 0
+ws?.cell('G1').style()?.index;         // 1
+```
+
+要判断某坐标是否选中了默认记录，检查 `cell.style()?.index === 0`。仅比较数字格式无法区分这两个坐标。若要区分显式引用 0 和未声明样式，另查 `cell.declaredStyle()`。
+
+## 8. 命名样式查询
+
+一个命名样式包含名称声明和格式定义。名称声明是 `cellStyles` 中的 `CellStyle`，它的 `xfId` 指向 `cellStyleXfs` 中的格式记录。单元格可以关联这条记录，同时在自己的 `cellXfs` 记录中保存局部修改。详见[命名样式与单元格 XF](../../research/xlsx/styles/xf-application.md)。
+
+### 8.1 从工作簿查询
+
+```ts
+// FWorkbook
+namedStyles(): readonly FNamedStyle[];
+namedStyle(name: string): FNamedStyle | undefined;
+normalStyle(): FNamedStyle | undefined;
+```
+
+以 [Excel 原生样张](../../../packages/xlsx/tests/fixtures/excel-native/styles/named-style-local-overrides.xlsx) 为例，工作表 Style 的 A1、B1、C1 都关联 Probe。B1 增加斜体，C1 改用百分比。
+
+```ts
+wb.namedStyles().map(s => s.name);           // ['Probe', '常规']
+wb.normalStyle()?.name;                      // '常规'
+wb.namedStyle('Normal');                     // undefined
+
+const probe = wb.namedStyle('probe');
+probe?.name;                                 // 'Probe'
+probe?.font?.b;                              // true
+probe?.numFmtId;                             // 2，两位小数
+
+const c1 = wb.worksheet('Style')?.cell('C1').style();
+c1?.partModel.xfId;                          // 1，与 probe?.xfId 相同
+c1?.numFmtId;                                // 9，百分比
+```
+
+- `namedStyles()` 按文件顺序返回每条声明，包括隐藏、无名称和未被单元格使用的声明。缺少样式表或声明集合时返回空数组。
+- `namedStyle(name)` 按文件中的名称匹配，沿用工作簿的大小写归一化规则。保留原名，不翻译、不去除首尾空格，缺少名称的声明不参与匹配。
+- `normalStyle()` 按 `builtinId === 0` 查找，适用于不同显示语言。它与第 7 节的 `defaultStyle()` 相互独立。
+- 单项查找无匹配时返回 `undefined`，多条匹配时抛出 `INVALID_STYLES`。名称冲突只影响该名称的查询，内建 ID 0 冲突只影响 Normal 查询，枚举仍保留每条声明。
+
+### 8.2 返回值
+
+```ts
+export interface FNamedStyle {
+    readonly name: string | undefined;
+    readonly builtinId: number | undefined;
+    readonly xfId: number;
+    readonly partModel: CellStyle;
+    readonly xf: Xf;
+    readonly font: Font | undefined;
+    readonly fill: Fill | undefined;
+    readonly border: Border | undefined;
+    readonly numFmtId: number | undefined;
+    readonly numFmt: NumFmt | undefined;
+    readonly alignment: CellAlignment | undefined;
+    readonly protection: CellProtection | undefined;
+}
+```
+
+`partModel` 保留声明，可读取 `hidden`、`customBuiltin` 和 `iLevel`。`xf` 指向 `cellStyleXfs[xfId]`，可检查六组 `apply*` 标记。`FStyle.index` 属于另一个集合，不能用来关联命名样式。
+
+组件按该 XF 的直接声明读取。省略索引或子节点时，对应属性返回 `undefined`，包括省略的 `numFmtId`。`numFmt` 只返回文件中显式定义的格式。即使应用某组的开关已关闭，仍可检查该组保存的值。例如[部分组件启用样张](../../../packages/xlsx/tests/fixtures/excel-resaved/styles/named-style-selected-components.xlsx)中的 Probe 保存了黄色填充，应用时跳过填充。
+
+```ts
+const probe = wb.namedStyle('Probe');
+probe?.fill?.patternFill?.fgColor?.rgb;      // 'FFFFE699'
+probe?.xf.applyFill;                        // false
+```
+
+### 8.3 引用与错误边界
+
+- 按声明保留独立对象。[共享引用样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/shared-style-xf.xlsx)中 Twin 和 Probe 均引用 XF 1，两个名称均可查询。两个名称共享同一 XF 时，单数反查的处理见第 9 节。
+- 加载样式表时已解析全部 XF。枚举、按名查找和 `normalStyle()` 均无需按 `xfId` 查找目标记录。索引越界时，访问 `xf` 或依赖它的属性才抛出 `INVALID_STYLES`。组件越界或数字格式编号重复时，按第 5.2 节在读取相应组件时报错。必填 `xfId` 缺失或语法非法仍按第 4 节在解析时报告。
+- 复用已有 Part Model。首次查询命名样式时按声明建立工作簿内的名称和 XF 索引。枚举、单项查找和反查复用同一声明的对象。查询命名样式不修改 `cell.style()`、`declaredStyle()` 和 `defaultStyle()` 的选择规则。
+
+## 9. 从样式反查命名样式
+
+`FStyle` 和 `FDeclaredStyle` 均增加同一个只读属性。工作簿、单元格、行和列沿用已有的样式入口。
+
+```ts
+readonly namedStyle: FNamedStyle | undefined;
+```
+
+输入是当前单元格 XF 的 `partModel.xfId`。它指向 `cellStyleXfs`，与第 8 节的命名样式声明通过同一索引关联。反查不使用 `FStyle.index`、名称或格式组件相似度。
+
+| 单元格 XF 上的 xfId | FDeclaredStyle.namedStyle | FStyle.namedStyle |
+| --- | --- | --- |
+| 显式索引，含 0 | 按该索引查询 | 按该索引查询 |
+| 省略 | `undefined` | 按隐式索引 0 查询 |
+
+坐标本身没有显式引用时，`cell.declaredStyle()` 已经返回 `undefined`。`cell.style()` 先按第 6 节选择单元格、行、列或默认 XF，再按表中规则处理。省略 `s` 与选中的 XF 省略 `xfId` 是两件事。
+
+### 9.1 调用示例
+
+[非零 Normal 样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/normal-nonzero-xf.xlsx) 中，Probe 引用 0，常规引用 1。A1 有显式单元格样式，其 XF 省略了 `xfId`。
+
+```ts
+const ws = wb.worksheet('Style')!;
+ws.cell('A1').declaredStyle()?.namedStyle;         // undefined
+ws.cell('A1').style()?.namedStyle?.name;           // 'Probe'
+ws.cell('B1').declaredStyle()?.namedStyle?.name;   // 'Probe'，显式 0
+ws.cell('C1').style()?.namedStyle?.builtinId;      // 0，常规
+wb.defaultStyle()?.namedStyle?.builtinId;          // 0，默认 XF 显式引用 1
+```
+
+在[先设置列再设置行的样张](../../../packages/xlsx/tests/fixtures/excel-native/styles/column-before-row.xlsx)中，第 4 行和 B 列分别声明了样式，都关联常规。
+
+```ts
+const axes = wb.worksheet('Axes')!;
+axes.row(4).declaredStyle()?.namedStyle?.name;     // '常规'
+axes.col('B').declaredStyle()?.namedStyle?.name;   // '常规'
+```
+
+[实测对照](../../research/xlsx/styles/xf-application.md#normal-的-xfid-不为-0-时)表明，隐式索引 0 可能关联自定义样式。反查只解释原文件的关联，不调用 `wb.normalStyle()` 补值，不模拟 Excel 打开或重存时合并格式。命名样式的组件也不覆盖单元格自己的组件。
+
+### 9.2 缺失和歧义
+
+- 隐式 0 缺少目标 XF，或目标 XF 存在但没有对应声明，返回 `undefined`。隐藏和无名称声明仍按索引参与匹配。
+- 显式索引越界或同一索引命中多个声明，访问 `namedStyle` 时抛出 `INVALID_STYLES`。其他属性仍可查询，`wb.namedStyles()` 仍可枚举全部声明。
+- 唯一匹配时返回第 8 节的 `FNamedStyle`。反查无需读取组件。名称相同但索引不同的声明可以分别反查，名称查找的歧义按第 8.1 节处理。
