@@ -1,6 +1,6 @@
 ---
 name: verify-ooxml-rule
-description: 结合 OOXML 规范与真实 Microsoft Excel 样张验证解析规则。在设计、新增或修改任何 OOXML、OPC、SpreadsheetML/WordprocessingML/PresentationML/DrawingML 解析规则、属性映射或边界行为前加载。
+description: 核对 OOXML 规范、制作真实 Excel 样张或验证 Excel 读写兼容性时使用。在设计、新增或修改任何 OOXML、OPC、SpreadsheetML/WordprocessingML/PresentationML/DrawingML 解析规则、属性映射或边界行为前加载。
 ---
 
 # OOXML 规则双源验证流程
@@ -33,8 +33,9 @@ description: 结合 OOXML 规范与真实 Microsoft Excel 样张验证解析规�
 
 **完成标准**：`docs/research/` 中每条规则均附清晰证据标注且不含项目代码耦合；`docs/design/` 链接准确；每条已验证分支均有对应测试并全部通过。
 
-## 本机实测注意事项（macOS Excel）
+## Excel 实测优先用命令行和对象模型
 
-- **沙盒打开授权**：打开工作簿前先通过 `open -g -a "Microsoft Excel" <path>` 经 LaunchServices 授权，再用 `osascript` 读取对象模型，避免 AppleScript 直接 `open workbook` 阻塞。
-- **原件与重存副本隔离**：测试重存 XML 差异时，先复制一份独立副本并仅对副本执行原位 `save`，保留原始输入件用于逐项 diff。
-- **异常样张单独运行**：可能触发修复弹窗的异常 XML 放在独立工作簿中单独执行并设明确超时，避免弹窗卡住后续正常样张。
+- **制样与读数**。先用脚本批量生成最小样张并输出对象模型的值、类型与地址。macOS 优先用 `osascript` 调用 Excel 对象模型，Windows 可用 PowerShell COM。脚本接口缺少所需成员时，用可审阅的自编 VBA，在独立测试工作簿中执行，保持宏安全设置不变。涉及原生写出行为时，用 Excel 保存，再用 ZIP/XML 工具检查目标 Part。
+- **重存**。macOS 上对自己构造、已检查且无外部连接的可信样张，运行 `bash .agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh <样张.xlsx>`。脚本输出独立目录，用 LaunchServices 打开副本，核对完整路径后保存并关闭。按命名空间比较 `before.xlsx` 与 `after.xlsx` 的目标节点及属性。需要读数时在临时脚本的 `save targetBook` 前加入查询，显式 `get` 属性值，避免日志仅打印对象引用。脚本退出成功仍需核对实际 XML。
+- **权限、修复与界面**。同一 Excel 实例串行运行，异常样张单独执行。超时或保存失败时，先核对测试副本的路径、只读状态和模态窗口。仅当遇到授权、修复提示、视觉表现或对象模型无法验证的状态时操作界面。记录弹窗内容与选择，随后返回脚本。仅处理本次测试副本，保留失败现场，避免重复打开、关闭用户工作簿或全局关闭提示。
+- **证据**。确认原件未改动，保存最小复现脚本或样张、对象读数和目标 XML 差异。入库前检查作者、最后修改人、绝对路径及外部关系，脱敏后重新验证。未观察到的界面状态标为未实测。
