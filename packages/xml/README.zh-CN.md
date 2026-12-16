@@ -64,7 +64,7 @@ console.log(rel?.range);           // { start: ..., end: ... }
 ## 公开 API
 
 - `readXml(rawSource, fn)` / `readXmlBytes(bytes, fn)`：同步流式拉取游标入口（自动剥离前导 UTF-8 BOM，回调结束时校验全文档良构性）。
-- `XmlReader`：拉取游标接口，提供 `readRoot()`、`readChildren(fn)`、`readText()`、`collectText()` 与 `skipElement()`。
+- `XmlReader`：拉取游标接口，提供 `readRoot()`、`readChildren(fn)`、`readText()`、`collectText()`、`skipElement()` 与 `readNode()`（流式截取当前元素子树为带继承命名空间与独立源码切片的 `XmlNode`）。
 - `XmlStartTag`：开始标签视图，提供 `name`、`namespace`、`prefix`、`isSelfClosing`、`attr(localName, namespaceUri?)` 与 `attrs()`。
 - `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)`：按严格 UTF-8 与 XML 1.0 + 命名空间解析文档树。
 - `XmlDocument`：提供 `source`、`root`、`descendants(localName?, namespaceUri?)`、`findFirst(localName, namespaceUri?)`。

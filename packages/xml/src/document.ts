@@ -21,12 +21,17 @@ export interface XmlAttr {
 
 type NodeContent = undefined | string | XmlNode | Array<XmlNode | string>;
 
+/** @internal */
+export interface XmlSourceHolder {
+    readonly source: string;
+}
+
 /**
  * 只读 XML 元素节点，保留命名空间、属性、子节点与原始源码切片。
  * @public
  */
 export class XmlNode {
-    private readonly doc: XmlDocument;
+    private readonly sourceHolder: XmlSourceHolder;
     private readonly _parent: XmlNode | undefined;
     private readonly _attrs: readonly XmlAttr[];
     private _content: NodeContent;
@@ -42,7 +47,7 @@ export class XmlNode {
 
     /** @internal */
     constructor(
-        doc: XmlDocument,
+        sourceHolder: XmlSourceHolder,
         parent: XmlNode | undefined,
         name: string,
         namespace: string | undefined,
@@ -50,7 +55,7 @@ export class XmlNode {
         attrs: readonly XmlAttr[],
         startOffset: number,
     ) {
-        this.doc = doc;
+        this.sourceHolder = sourceHolder;
         this._parent = parent;
         this.name = name;
         this.namespace = namespace;
@@ -113,7 +118,30 @@ export class XmlNode {
 
     /** 返回该元素在原始 XML 中的精确切片（不经重新序列化）。 */
     rawStr(): string {
-        return this.doc.source.slice(this._startOffset, this._endOffset);
+        return this.sourceHolder.source.slice(this._startOffset, this._endOffset);
+    }
+
+    /** 返回无循环引用的纯数据 JSON 视图（省略 `parent` 回指，确保 `JSON.stringify` 安全）。 */
+    toJSON(): {
+        readonly name: string;
+        readonly namespace: string | undefined;
+        readonly prefix: string | undefined;
+        readonly range: CharRange;
+        readonly attrs: readonly XmlAttr[];
+        readonly text: string;
+        readonly children: readonly XmlNode[];
+        readonly raw: string;
+    } {
+        return {
+            name: this.name,
+            namespace: this.namespace,
+            prefix: this.prefix,
+            range: this.range,
+            attrs: this._attrs,
+            text: this.text(),
+            children: this.children(),
+            raw: this.rawStr(),
+        };
     }
 
     /** 返回全部非 `xmlns` / `xmlns:*` 声明属性。 */

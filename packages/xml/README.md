@@ -64,7 +64,7 @@ console.log(rel?.range);           // { start: ..., end: ... }
 ## Public API
 
 - `readXml(rawSource, fn)` / `readXmlBytes(bytes, fn)`: Streaming pull cursor entry points (strip leading UTF-8 BOM and verify full well-formedness on completion).
-- `XmlReader`: Pull cursor exposing `readRoot()`, `readChildren(fn)`, `readText()`, `collectText()`, and `skipElement()`.
+- `XmlReader`: Pull cursor exposing `readRoot()`, `readChildren(fn)`, `readText()`, `collectText()`, `skipElement()`, and `readNode()` (captures the current element subtree as a standalone `XmlNode` with inherited namespaces and a sliced backing source string).
 - `XmlStartTag`: Start-tag view exposing `name`, `namespace`, `prefix`, `isSelfClosing`, `attr(localName, namespaceUri?)`, and `attrs()`.
 - `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)`: Strict UTF-8 and XML 1.0 + Namespaces tree parser.
 - `XmlDocument`: Exposes `source`, `root`, `descendants(localName?, namespaceUri?)`, and `findFirst(localName, namespaceUri?)`.
