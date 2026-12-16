@@ -122,7 +122,7 @@ if (ws) {
 
 各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录与动态数组扩展按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
 
-图片对象可直接读取 `picture.blipFill.tile`。形状和图表的 `spPr.fill` 若为 `blipFill` 类型，可从 `fill.blipFill.tile` 读取同一类型的平铺信息。偏移 `tx`、`ty` 为 EMU 整数或带单位的字符串。缩放 `sx`、`sy` 中 100000 表示 100%。缺失的属性保留为 `undefined`。
+图片对象可直接读取 `picture.blipFill.tile`。对于形状或图表，用 `const fill = obj.spPr?.fill` 获取填充。若 `fill?.type === 'blipFill'`，可读取 `fill.blipFill.tile`。偏移 `tx`、`ty` 为 EMU 整数或带单位的字符串。缩放 `sx`、`sy` 中 100000 表示 100%。缺失的属性保留为 `undefined`。
 
 ### 错误处理
 
