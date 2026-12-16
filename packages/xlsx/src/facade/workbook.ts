@@ -26,6 +26,8 @@ import { parseExternalLinkPart } from '../parts/external-links/index.js';
 import type { ExternalLinkPart } from '../parts/external-links/index.js';
 import { parseMetadataPart } from '../parts/metadata/index.js';
 import type { MetadataPart } from '../parts/metadata/index.js';
+import { PERSON_REL_TYPE, parsePersonsPart } from '../parts/persons/index.js';
+import type { PersonsPart } from '../parts/persons/index.js';
 import { parseSharedStringsPart } from '../parts/shared-strings/index.js';
 import type { SharedStringsPart } from '../parts/shared-strings/index.js';
 import { richTextToPlainText } from '../parts/shared/rich-text.js';
@@ -72,6 +74,8 @@ export class Workbook {
     private cachedCustomProperties: CustomPropertiesPart | undefined;
     private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
     private cachedChartsheets: readonly ChartsheetPart[] | undefined;
+    private personsLoaded = false;
+    private cachedPersons: PersonsPart | undefined;
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -441,6 +445,39 @@ export class Workbook {
         }
         this.cachedExternalLinks = parts;
         return parts;
+    }
+
+    /** 按需流式解析并缓存人员目录（`xl/persons/person.xml`；不含 `person` 关系时返回 `undefined`）。 */
+    personsPart(): PersonsPart | undefined {
+        if (this.personsLoaded) {
+            return this.cachedPersons;
+        }
+        const rels = this.rawPart.relationships().filter((rel) => rel.type === PERSON_REL_TYPE);
+        const [rel] = rels;
+        if (rel === undefined) {
+            this.personsLoaded = true;
+            return undefined;
+        }
+        if (rels.length > 1) {
+            throw new XlsxError(
+                'INVALID_PERSONS',
+                `Workbook contains multiple (${rels.length}) person relationships`,
+                { path: this.rawPart.path },
+            );
+        }
+        const part = this.rawPart.resolveRel(rel.id);
+        if (part === undefined) {
+            const targetPath = this.rawPart.resolveRelTarget(rel.id);
+            throw new XlsxError(
+                'INVALID_PERSONS',
+                `Target part for person relationship ${JSON.stringify(rel.id)} (${targetPath ?? rel.target}) is missing`,
+                { path: targetPath ?? this.rawPart.path },
+            );
+        }
+        const parsed = parsePersonsPart(part);
+        this.cachedPersons = parsed;
+        this.personsLoaded = true;
+        return parsed;
     }
 
     /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时返回 `undefined`）。 */

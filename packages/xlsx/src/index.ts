@@ -52,6 +52,7 @@ export type {
     MetadataRecord,
     MetadataType,
 } from './parts/metadata/index.js';
+export type { Person, PersonsPart } from './parts/persons/index.js';
 export { richTextToPlainText } from './parts/shared/rich-text.js';
 export type {
     PhoneticAlignment,
@@ -103,6 +104,11 @@ export type {
     TotalsRowFunction,
     XmlColumnPr,
 } from './parts/table/index.js';
+export type {
+    ThreadedComment,
+    ThreadedCommentMention,
+    ThreadedCommentsPart,
+} from './parts/threaded-comments/index.js';
 export type {
     CalcMode,
     CalcPr,

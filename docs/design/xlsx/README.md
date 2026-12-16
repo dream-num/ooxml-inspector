@@ -90,7 +90,9 @@ packages/xlsx/
 │   │   ├── calc-chain/               # calcChain.xml (<calcChain>, <c>)
 │   │   ├── doc-props/                # docProps/app.xml & docProps/custom.xml (ExtendedPropertiesPart, CustomPropertiesPart, vt:*)
 │   │   ├── external-links/           # externalLinks/externalLink*.xml (<externalBook>, <ddeLink>, <oleLink>)
-│   │   └── chartsheet/               # chartsheets/sheet*.xml (<chartsheet>, <sheetPr>, <sheetViews>, <sheetProtection>, <pageSetup>, <drawing>)
+│   │   ├── chartsheet/               # chartsheets/sheet*.xml (<chartsheet>, <sheetPr>, <sheetViews>, <sheetProtection>, <pageSetup>, <drawing>)
+│   │   ├── persons/                  # persons/person.xml ([MS-XLSX] <personList>, <person>)
+│   │   └── threaded-comments/        # threadedComments/threadedComment*.xml ([MS-XLSX] <ThreadedComments>, <threadedComment>, <mentions>)
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 │       ├── sheet.ts                  # Sheet 门面
@@ -1466,6 +1468,44 @@ export interface ChartsheetPart extends XmlPartModel {
     readonly legacyDrawingHF: WorksheetRelRef | undefined;
     readonly picture: WorksheetRelRef | undefined;
 }
+
+/** @public */
+export interface Person {
+    readonly displayName: string;
+    readonly id: string;
+    readonly userId: string | undefined;
+    readonly providerId: string | undefined;
+}
+
+/** @public */
+export interface PersonsPart extends XmlPartModel {
+    readonly persons: readonly Person[];
+}
+
+/** @public */
+export interface ThreadedCommentMention {
+    readonly mentionpersonId: string;
+    readonly mentionId: string;
+    readonly startIndex: number;
+    readonly length: number;
+}
+
+/** @public */
+export interface ThreadedComment {
+    readonly ref: string | undefined;
+    readonly dT: string | undefined;
+    readonly personId: string | undefined;
+    readonly id: string | undefined;
+    readonly parentId: string | undefined;
+    readonly done: boolean | undefined;
+    readonly text: string | undefined;
+    readonly mentions: readonly ThreadedCommentMention[];
+}
+
+/** @public */
+export interface ThreadedCommentsPart extends XmlPartModel {
+    readonly threadedComments: readonly ThreadedComment[];
+}
 ```
 
 ### 3.3 Facade：`facade/` 高层只读门面
@@ -1517,6 +1557,7 @@ export class Sheet {
     xmlDocument(): XmlDocument;
     tableParts(): readonly TablePart[];
     commentsPart(): CommentsPart | undefined;
+    threadedCommentsPart(): ThreadedCommentsPart | undefined;
     col(colIndex: number): Col | undefined;
     row(rowNumber: number): Row | undefined;
     cell(ref: string): Cell | undefined;
@@ -1559,6 +1600,8 @@ export class Workbook {
     chartsheetParts(): readonly ChartsheetPart[];
     /** 按 `<externalReferences>` 顺序按需流式解析并缓存外部链接 Part（`xl/externalLinks/externalLink*.xml`）。 */
     externalLinkParts(): readonly ExternalLinkPart[];
+    /** 按需流式解析并缓存人员目录（`xl/persons/person.xml`；不含 `person` 关系时为 `undefined`）。 */
+    personsPart(): PersonsPart | undefined;
     /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时为 `undefined`）。 */
     calcChainPart(): CalcChainPart | undefined;
 }
@@ -1581,6 +1624,8 @@ export class Workbook {
 | `docProps/custom.xml` | 首次调用 `wb.customPropertiesPart()` 时流式解析 | `Workbook` 内缓存；无 `custom-properties` 关系时返回 `undefined` |
 | `externalLinks/externalLink*.xml` | 首次调用 `wb.externalLinkParts()` 时按 `<externalReferences>` 顺序流式解析 | `Workbook` 内缓存；无外部引用时返回 `[]` |
 | `chartsheets/sheet*.xml` | 首次调用 `wb.chartsheetParts()` 时按 `<sheets>` 顺序流式解析 | `Workbook` 内缓存；无图表工作表时返回 `[]` |
+| `persons/person.xml` | 首次调用 `wb.personsPart()` 时流式解析 | `Workbook` 内缓存；无 `person` 关系时返回 `undefined` |
+| `threadedComments/threadedComment*.xml` | 首次调用 `sheet.threadedCommentsPart()` 时流式解析 | `Sheet` 内缓存；无 `threadedComment` 关系时返回 `undefined` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 
@@ -1605,6 +1650,8 @@ export class Workbook {
 | `INVALID_CUSTOM_PROPERTIES` | `custom-properties` 关系多于一个、目标 Part 缺失、`docProps/custom.xml` 根节点不是 `<Properties>`，或 `<property>` 缺失 `fmtid`/`pid`/子变体、`pid < 2`、重复 `(fmtid, pid)` 或变体值非法 |
 | `INVALID_EXTERNAL_LINK` | `<externalReference r:id>` 关系/目标 Part 缺失或类型不是 `externalLink`、`externalLink*.xml` 根节点不是 `<externalLink>`，或子区块冲突/乱序、必填属性缺失或属性非法 |
 | `INVALID_CHARTSHEET` | `<sheet r:id>` 对应的 `chartsheet` 目标 Part 缺失、`chartsheets/sheet*.xml` 根节点不是 `<chartsheet>`，或缺少 `<sheetViews>`/`<drawing>`、子元素乱序、Strict 含旧式元素/属性或属性非法 |
+| `INVALID_THREADED_COMMENTS` | `threadedComment` 关系多于一个、目标 Part 缺失、`threadedComment*.xml` 根节点不是 `<ThreadedComments>`，或子元素乱序、GUID/时间/布尔非法或 mention 范围越界 |
+| `INVALID_PERSONS` | `person` 关系多于一个、目标 Part 缺失、`person.xml` 根节点不是 `<personList>`，或缺失 `displayName`/`id`、重复 `id` 或 GUID 非法 |
 
 ## 5. 解析规则实测依据索引
 
@@ -1632,7 +1679,8 @@ export class Workbook {
 20. [calc-chain.md](../../research/xlsx/calc-chain.md)：`xl/calcChain.xml`（`<calcChain>` 与 `<c>` 标志位）；
 21. [doc-props.md](../../research/xlsx/doc-props.md)：`docProps/app.xml`（`ExtendedPropertiesPart`）与 `docProps/custom.xml`（`CustomPropertiesPart` / `vt:*`）；
 22. [external-links.md](../../research/xlsx/external-links.md)：`xl/externalLinks/externalLink*.xml`（`<externalBook>`、`<ddeLink>`、`<oleLink>` 及 Excel 365 `xxl21:alternateUrls`）；
-23. [chartsheet.md](../../research/xlsx/chartsheet.md)：`xl/chartsheets/sheet*.xml`（`ChartsheetPart`、`<sheetViews>`、`<sheetProtection>`、`<pageSetup>` 与 `<drawing>`）。
+23. [chartsheet.md](../../research/xlsx/chartsheet.md)：`xl/chartsheets/sheet*.xml`（`ChartsheetPart`、`<sheetViews>`、`<sheetProtection>`、`<pageSetup>` 与 `<drawing>`）；
+24. [threaded-comments.md](../../research/xlsx/threaded-comments.md)：`[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 与 `xl/persons/person.xml`（含真 Excel `tc={GUID}` 配对与 `PeoplePicker` 提及人员机制）。
 
 ## 6. 增量扩展约定
 

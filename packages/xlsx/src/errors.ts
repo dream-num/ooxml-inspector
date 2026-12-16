@@ -19,7 +19,9 @@ export type XlsxErrorCode =
     | 'INVALID_EXTENDED_PROPERTIES'
     | 'INVALID_CUSTOM_PROPERTIES'
     | 'INVALID_EXTERNAL_LINK'
-    | 'INVALID_CHARTSHEET';
+    | 'INVALID_CHARTSHEET'
+    | 'INVALID_THREADED_COMMENTS'
+    | 'INVALID_PERSONS';
 
 /**
  * {@link XlsxError} 构造选项。

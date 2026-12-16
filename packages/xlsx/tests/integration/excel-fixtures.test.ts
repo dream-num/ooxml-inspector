@@ -1081,4 +1081,73 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         expect(baseWb.chartsheetParts()).toHaveLength(1);
         expect(baseWb.chartsheetParts()[0]?.drawing).toEqual({ rId: 'rId1' });
     });
+
+    it('reads threaded-comments-excel.xlsx (xl/persons/person.xml & xl/threadedComments/threadedComment1.xml)', () => {
+        const wb = openWorkbook(loadFixture('threaded-comments-excel.xlsx'));
+        const persons = wb.personsPart();
+        expect(persons?.path).toBe('/xl/persons/person.xml');
+        expect(persons?.persons).toHaveLength(3);
+        expect(persons?.persons).toEqual(
+            expect.arrayContaining([
+                {
+                    displayName: 'Alice',
+                    id: '{11111111-1111-1111-1111-111111111111}',
+                    userId: 'alice@example.com',
+                    providerId: 'None',
+                },
+                {
+                    displayName: 'Bob',
+                    id: '{22222222-2222-2222-2222-222222222222}',
+                    userId: 'bob@example.com',
+                    providerId: 'None',
+                },
+            ]),
+        );
+        const peoplePickerBob = persons?.persons.find((p) => p.providerId === 'PeoplePicker');
+        expect(peoplePickerBob?.displayName).toBe('Bob');
+        expect(persons?.xmlDocument().root.name).toBe('personList');
+
+        const tc = wb.sheetAt(0)?.threadedCommentsPart();
+        expect(tc?.path).toBe('/xl/threadedComments/threadedComment1.xml');
+        expect(tc?.threadedComments).toEqual([
+            {
+                ref: 'A1',
+                dT: '2026-06-15T10:00:00.00',
+                personId: '{11111111-1111-1111-1111-111111111111}',
+                id: '{AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA}',
+                parentId: undefined,
+                done: undefined,
+                text: 'Please check @Bob',
+                mentions: [
+                    {
+                        mentionpersonId: peoplePickerBob?.id ?? '',
+                        mentionId: '{CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC}',
+                        startIndex: 13,
+                        length: 4,
+                    },
+                ],
+            },
+            {
+                ref: 'A1',
+                dT: '2026-06-15T10:05:00.00',
+                personId: '{22222222-2222-2222-2222-222222222222}',
+                id: '{BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB}',
+                parentId: '{AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA}',
+                done: undefined,
+                text: 'Looks good!',
+                mentions: [],
+            },
+            {
+                ref: 'B2',
+                dT: '2026-06-15T11:00:00.00',
+                personId: '{11111111-1111-1111-1111-111111111111}',
+                id: '{DDDDDDDD-DDDD-DDDD-DDDD-DDDDDDDDDDDD}',
+                parentId: undefined,
+                done: true,
+                text: 'Resolved thread',
+                mentions: [],
+            },
+        ]);
+        expect(tc?.xmlDocument().root.name).toBe('ThreadedComments');
+    });
 });
