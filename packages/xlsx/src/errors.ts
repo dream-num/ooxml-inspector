@@ -18,7 +18,8 @@ export type XlsxErrorCode =
     | 'INVALID_CALC_CHAIN'
     | 'INVALID_EXTENDED_PROPERTIES'
     | 'INVALID_CUSTOM_PROPERTIES'
-    | 'INVALID_EXTERNAL_LINK';
+    | 'INVALID_EXTERNAL_LINK'
+    | 'INVALID_CHARTSHEET';
 
 /**
  * {@link XlsxError} 构造选项。

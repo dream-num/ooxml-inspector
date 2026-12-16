@@ -15,6 +15,8 @@ const CUSTOM_PROPS_REL_TYPES = new Set([
 import { XlsxError } from '../errors.js';
 import { parseCalcChainPart } from '../parts/calc-chain/index.js';
 import type { CalcChainPart } from '../parts/calc-chain/index.js';
+import { parseChartsheetPart } from '../parts/chartsheet/index.js';
+import type { ChartsheetPart } from '../parts/chartsheet/index.js';
 import {
     parseCustomPropertiesPart,
     parseExtendedPropertiesPart,
@@ -69,6 +71,7 @@ export class Workbook {
     private customPropertiesLoaded = false;
     private cachedCustomProperties: CustomPropertiesPart | undefined;
     private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
+    private cachedChartsheets: readonly ChartsheetPart[] | undefined;
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -363,6 +366,38 @@ export class Workbook {
         this.cachedCustomProperties = parsed;
         this.customPropertiesLoaded = true;
         return parsed;
+    }
+
+    /** 按 `<sheets>` 顺序按需流式解析并缓存全部图表工作表 Part（`xl/chartsheets/sheet*.xml`）。 */
+    chartsheetParts(): readonly ChartsheetPart[] {
+        if (this.cachedChartsheets !== undefined) {
+            return this.cachedChartsheets;
+        }
+        const parts: ChartsheetPart[] = [];
+        const byPath = new Map<string, ChartsheetPart>();
+        for (const ref of this.part.sheets) {
+            const rel = this.rawPart.relationship(ref.rId);
+            if (rel === undefined || !isOfficeRelType(rel.type, 'chartsheet')) {
+                continue;
+            }
+            const csPart = this.rawPart.resolveRel(ref.rId);
+            if (csPart === undefined) {
+                const targetPath = this.rawPart.resolveRelTarget(ref.rId);
+                throw new XlsxError(
+                    'INVALID_CHARTSHEET',
+                    `Target part for chartsheet ${JSON.stringify(ref.name)} (${targetPath ?? rel.target}) is missing`,
+                    { path: targetPath ?? this.rawPart.path },
+                );
+            }
+            let parsed = byPath.get(csPart.path);
+            if (parsed === undefined) {
+                parsed = parseChartsheetPart(csPart);
+                byPath.set(csPart.path, parsed);
+            }
+            parts.push(parsed);
+        }
+        this.cachedChartsheets = parts;
+        return parts;
     }
 
     /** 按 `<externalReferences>` 顺序按需流式解析并缓存全部外部链接 Part（`xl/externalLinks/externalLink*.xml`）。 */

@@ -89,7 +89,8 @@ packages/xlsx/
 │   │   ├── metadata/                 # metadata.xml (<metadataTypes>, <metadataStrings>, <futureMetadata>, <cellMetadata>, <valueMetadata>)
 │   │   ├── calc-chain/               # calcChain.xml (<calcChain>, <c>)
 │   │   ├── doc-props/                # docProps/app.xml & docProps/custom.xml (ExtendedPropertiesPart, CustomPropertiesPart, vt:*)
-│   │   └── external-links/           # externalLinks/externalLink*.xml (<externalBook>, <ddeLink>, <oleLink>)
+│   │   ├── external-links/           # externalLinks/externalLink*.xml (<externalBook>, <ddeLink>, <oleLink>)
+│   │   └── chartsheet/               # chartsheets/sheet*.xml (<chartsheet>, <sheetPr>, <sheetViews>, <sheetProtection>, <pageSetup>, <drawing>)
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
 │       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
 │       ├── sheet.ts                  # Sheet 门面
@@ -1408,6 +1409,63 @@ export interface ExternalLinkPart extends XmlPartModel {
     readonly ddeLink: DdeLink | undefined;
     readonly oleLink: OleLink | undefined;
 }
+
+/** @public */
+export interface ChartsheetPr {
+    readonly published: boolean | undefined;
+    readonly codeName: string | undefined;
+    readonly tabColor: StyleColor | undefined;
+}
+
+/** @public */
+export interface ChartsheetView {
+    readonly tabSelected: boolean | undefined;
+    readonly zoomScale: number | undefined;
+    readonly workbookViewId: number;
+    readonly zoomToFit: boolean | undefined;
+}
+
+/** @public */
+export interface ChartsheetProtection {
+    readonly password: string | undefined;
+    readonly algorithmName: string | undefined;
+    readonly hashValue: string | undefined;
+    readonly saltValue: string | undefined;
+    readonly spinCount: number | undefined;
+    readonly content: boolean | undefined;
+    readonly objects: boolean | undefined;
+}
+
+/** @public */
+export interface ChartsheetPageSetup {
+    readonly paperSize: number | undefined;
+    readonly paperHeight: string | undefined;
+    readonly paperWidth: string | undefined;
+    readonly firstPageNumber: number | undefined;
+    readonly orientation: PageOrientation | undefined;
+    readonly usePrinterDefaults: boolean | undefined;
+    readonly blackAndWhite: boolean | undefined;
+    readonly draft: boolean | undefined;
+    readonly useFirstPageNumber: boolean | undefined;
+    readonly horizontalDpi: number | undefined;
+    readonly verticalDpi: number | undefined;
+    readonly copies: number | undefined;
+    readonly rId: string | undefined;
+}
+
+/** @public */
+export interface ChartsheetPart extends XmlPartModel {
+    readonly sheetPr: ChartsheetPr | undefined;
+    readonly sheetViews: readonly ChartsheetView[];
+    readonly sheetProtection: ChartsheetProtection | undefined;
+    readonly pageMargins: PageMargins | undefined;
+    readonly pageSetup: ChartsheetPageSetup | undefined;
+    readonly headerFooter: HeaderFooter | undefined;
+    readonly drawing: WorksheetRelRef;
+    readonly legacyDrawing: WorksheetRelRef | undefined;
+    readonly legacyDrawingHF: WorksheetRelRef | undefined;
+    readonly picture: WorksheetRelRef | undefined;
+}
 ```
 
 ### 3.3 Facade：`facade/` 高层只读门面
@@ -1497,6 +1555,8 @@ export class Workbook {
     extendedPropertiesPart(): ExtendedPropertiesPart | undefined;
     /** 按需流式解析并缓存包级自定义属性（`docProps/custom.xml`；不含 `custom-properties` 关系时为 `undefined`）。 */
     customPropertiesPart(): CustomPropertiesPart | undefined;
+    /** 按 `<sheets>` 顺序按需流式解析并缓存全部图表工作表 Part（`xl/chartsheets/sheet*.xml`）。 */
+    chartsheetParts(): readonly ChartsheetPart[];
     /** 按 `<externalReferences>` 顺序按需流式解析并缓存外部链接 Part（`xl/externalLinks/externalLink*.xml`）。 */
     externalLinkParts(): readonly ExternalLinkPart[];
     /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时为 `undefined`）。 */
@@ -1520,6 +1580,7 @@ export class Workbook {
 | `docProps/app.xml` | 首次调用 `wb.extendedPropertiesPart()` 时流式解析 | `Workbook` 内缓存；无 `extended-properties` 关系时返回 `undefined` |
 | `docProps/custom.xml` | 首次调用 `wb.customPropertiesPart()` 时流式解析 | `Workbook` 内缓存；无 `custom-properties` 关系时返回 `undefined` |
 | `externalLinks/externalLink*.xml` | 首次调用 `wb.externalLinkParts()` 时按 `<externalReferences>` 顺序流式解析 | `Workbook` 内缓存；无外部引用时返回 `[]` |
+| `chartsheets/sheet*.xml` | 首次调用 `wb.chartsheetParts()` 时按 `<sheets>` 顺序流式解析 | `Workbook` 内缓存；无图表工作表时返回 `[]` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 
@@ -1543,6 +1604,7 @@ export class Workbook {
 | `INVALID_EXTENDED_PROPERTIES` | `extended-properties` 关系多于一个、目标 Part 缺失、`docProps/app.xml` 根节点不是 `<Properties>`，或重复/未知子元素、变体向量或标量值非法 |
 | `INVALID_CUSTOM_PROPERTIES` | `custom-properties` 关系多于一个、目标 Part 缺失、`docProps/custom.xml` 根节点不是 `<Properties>`，或 `<property>` 缺失 `fmtid`/`pid`/子变体、`pid < 2`、重复 `(fmtid, pid)` 或变体值非法 |
 | `INVALID_EXTERNAL_LINK` | `<externalReference r:id>` 关系/目标 Part 缺失或类型不是 `externalLink`、`externalLink*.xml` 根节点不是 `<externalLink>`，或子区块冲突/乱序、必填属性缺失或属性非法 |
+| `INVALID_CHARTSHEET` | `<sheet r:id>` 对应的 `chartsheet` 目标 Part 缺失、`chartsheets/sheet*.xml` 根节点不是 `<chartsheet>`，或缺少 `<sheetViews>`/`<drawing>`、子元素乱序、Strict 含旧式元素/属性或属性非法 |
 
 ## 5. 解析规则实测依据索引
 
@@ -1569,7 +1631,8 @@ export class Workbook {
 19. [metadata.md](../../research/xlsx/metadata.md)：`xl/metadata.xml`（`XLDAPR` 动态数组元数据、`metadataTypes`、`metadataStrings`、`futureMetadata`、`cellMetadata` 与 `valueMetadata`）；
 20. [calc-chain.md](../../research/xlsx/calc-chain.md)：`xl/calcChain.xml`（`<calcChain>` 与 `<c>` 标志位）；
 21. [doc-props.md](../../research/xlsx/doc-props.md)：`docProps/app.xml`（`ExtendedPropertiesPart`）与 `docProps/custom.xml`（`CustomPropertiesPart` / `vt:*`）；
-22. [external-links.md](../../research/xlsx/external-links.md)：`xl/externalLinks/externalLink*.xml`（`<externalBook>`、`<ddeLink>`、`<oleLink>` 及 Excel 365 `xxl21:alternateUrls`）。
+22. [external-links.md](../../research/xlsx/external-links.md)：`xl/externalLinks/externalLink*.xml`（`<externalBook>`、`<ddeLink>`、`<oleLink>` 及 Excel 365 `xxl21:alternateUrls`）；
+23. [chartsheet.md](../../research/xlsx/chartsheet.md)：`xl/chartsheets/sheet*.xml`（`ChartsheetPart`、`<sheetViews>`、`<sheetProtection>`、`<pageSetup>` 与 `<drawing>`）。
 
 ## 6. 增量扩展约定
 

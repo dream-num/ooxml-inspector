@@ -1038,4 +1038,47 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
         });
         expect(link?.xmlDocument().root.name).toBe('externalLink');
     });
+
+    it('reads chartsheet-excel.xlsx and workbook-sheets-excel.xlsx (xl/chartsheets/sheet1.xml)', () => {
+        const wb = openWorkbook(loadFixture('chartsheet-excel.xlsx'));
+        const charts = wb.chartsheetParts();
+        expect(charts).toHaveLength(1);
+
+        const cs = charts[0];
+        expect(cs?.path).toBe('/xl/chartsheets/sheet1.xml');
+        expect(cs?.sheetPr).toEqual({
+            published: undefined,
+            codeName: undefined,
+            tabColor: undefined,
+        });
+        expect(cs?.sheetViews).toEqual([
+            { tabSelected: true, zoomScale: 137, workbookViewId: 0, zoomToFit: true },
+        ]);
+        expect(cs?.pageMargins).toEqual({
+            left: 0.7,
+            right: 0.7,
+            top: 0.75,
+            bottom: 0.75,
+            header: 0.3,
+            footer: 0.3,
+        });
+        expect(cs?.pageSetup).toMatchObject({
+            paperSize: 9,
+            orientation: 'landscape',
+            blackAndWhite: true,
+            draft: true,
+            horizontalDpi: 0,
+            verticalDpi: 0,
+        });
+        expect(cs?.headerFooter).toMatchObject({
+            oddHeader: '&CChart Header',
+            oddFooter: undefined,
+        });
+        expect(cs?.drawing).toEqual({ rId: 'rId1' });
+        expect(cs?.xmlDocument().root.name).toBe('chartsheet');
+
+        const baseWb = openWorkbook(loadFixture('workbook-sheets-excel.xlsx'));
+        expect(baseWb.chartsheetParts()).toHaveLength(1);
+        expect(baseWb.chartsheetParts()[0]?.drawing).toEqual({ rId: 'rId1' });
+    });
 });
