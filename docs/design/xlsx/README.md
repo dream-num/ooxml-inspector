@@ -96,14 +96,20 @@ packages/xlsx/
 │   │   ├── threaded-comments/        # threadedComments/threadedComment*.xml ([MS-XLSX] <ThreadedComments>, <threadedComment>, <mentions>)
 │   │   └── drawing/                  # drawings/drawing*.xml (xdr:wsDr, twoCellAnchor/oneCellAnchor/absoluteAnchor, sp/pic/cxnSp/graphicFrame/grpSp)
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面
-│       ├── cell-value.ts             # 基于 Cell + SharedStrings 计算语义 value / valueType
-│       ├── cell.ts                   # FCell 轻量只读句柄
-│       ├── range.ts                  # FRange 矩形区域句柄（稠密矩阵与稀疏遍历）
-│       ├── sheet-entities.ts         # WorksheetParts 与 FHyperlink / FComment / FThreadedComment
-│       ├── chartsheet.ts             # FChartsheet 门面与 ChartsheetParts
-│       ├── lazy-rel-part.ts          # 单关系可选 Part 通用懒加载缓存辅助
-│       ├── worksheet.ts              # FWorksheet 门面（kind: 'worksheet'）
-│       └── workbook.ts               # FWorkbook 门面、WorkbookParts、FSheet 联合与 openWorkbook()
+│       ├── shared/
+│       │   ├── lazy-rel-part.ts      # 单关系可选 Part 通用懒加载缓存辅助
+│       │   └── name-match.ts         # 大小写不敏感名称归一化
+│       ├── workbook/
+│       │   ├── index.ts              # FWorkbook 门面、WorkbookParts、FSheet 联合与 openWorkbook()
+│       │   └── rel-loader.ts         # 工作簿级绘图/图表/外部链接关系解析与路径缓存
+│       ├── worksheet/
+│       │   ├── index.ts              # FWorksheet 门面（kind: 'worksheet'）与 WorksheetParts
+│       │   ├── cell.ts               # FCell 轻量只读句柄
+│       │   ├── cell-value.ts         # 基于 Cell + SharedStrings 计算语义 value / valueType
+│       │   ├── range.ts              # FRange 矩形区域句柄（稠密矩阵与稀疏遍历）
+│       │   ├── entities.ts           # WorksheetParts、FHyperlink / FComment / FThreadedComment 与宿主契约
+│       │   └── indexes.ts            # 表内实体按需加载与坐标反查索引
+│       └── chartsheet.ts             # FChartsheet 门面（kind: 'chartsheet'）与 ChartsheetParts
 └── tests/
     ├── unit/                         # 自构造最小 XML / 合成 ZIP 单测
     ├── integration/                  # 基于真 Excel 样张的集成回归测试

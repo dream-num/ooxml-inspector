@@ -1,15 +1,10 @@
-import type { RichText } from '../parts/shared/rich-text.js';
-import type { TablePart } from '../parts/table/index.js';
-import type { Cell, ConditionalFormatting, DataValidation } from '../parts/worksheet/index.js';
+import type { RichText } from '../../parts/shared/rich-text.js';
+import type { TablePart } from '../../parts/table/index.js';
+import type { Cell, ConditionalFormatting, DataValidation } from '../../parts/worksheet/index.js';
 import type { CellValue, CellValueType, ResolvedCellValue } from './cell-value.js';
+import type { FComment, FHyperlink, FThreadedComment, WorksheetFacadeHost } from './entities.js';
+import type { FWorksheet } from './index.js';
 import type { FRange } from './range.js';
-import type {
-    FComment,
-    FHyperlink,
-    FThreadedComment,
-    WorksheetFacadeHost,
-} from './sheet-entities.js';
-import type { FWorksheet } from './worksheet.js';
 
 const EMPTY_RESOLVED: ResolvedCellValue = { value: null, valueType: 'empty' };
 

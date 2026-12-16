@@ -1,7 +1,7 @@
 import type { Part, Relationship } from '@ooxml-inspector/opc';
 
-import { XlsxError } from '../errors.js';
-import type { XlsxErrorCode } from '../errors.js';
+import { XlsxError } from '../../errors.js';
+import type { XlsxErrorCode } from '../../errors.js';
 
 /** 支持出向关系查找与目标解析的 OPC 宿主（`Package` 或 `Part`）。 */
 export interface RelSource {

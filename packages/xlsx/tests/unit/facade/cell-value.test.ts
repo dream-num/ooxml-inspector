@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { XlsxError } from '../../../src/errors.js';
-import { resolveCellValue } from '../../../src/facade/cell-value.js';
+import { resolveCellValue } from '../../../src/facade/worksheet/cell-value.js';
 import type { Cell } from '../../../src/parts/worksheet/index.js';
 
 function makeCell(overrides: Partial<Cell>): Cell {

@@ -103,20 +103,9 @@ export type { CellRange } from './common/cell-ref.js';
 export type { XmlPartModel } from './common/part-base.js';
 export { XlsxError } from './errors.js';
 export type { XlsxErrorCode, XlsxErrorOptions } from './errors.js';
-export { resolveCellValue } from './facade/cell-value.js';
-export type { CellValue, CellValueType, ResolvedCellValue } from './facade/cell-value.js';
-export { FCell } from './facade/cell.js';
 export { FChartsheet } from './facade/chartsheet.js';
 export type { ChartsheetParts } from './facade/chartsheet.js';
-export { FRange } from './facade/range.js';
-export type {
-    FComment,
-    FHyperlink,
-    FThreadedComment,
-    FThreadedCommentMention,
-    WorksheetParts,
-} from './facade/sheet-entities.js';
-export { FWorkbook, openWorkbook } from './facade/workbook.js';
+export { FWorkbook, openWorkbook } from './facade/workbook/index.js';
 export type {
     FSheet,
     OpenWorkbookOptions,
@@ -125,8 +114,23 @@ export type {
     WorkbookTab,
     WorkbookTabKind,
     WorkbookTableMatch,
-} from './facade/workbook.js';
-export { FWorksheet } from './facade/worksheet.js';
+} from './facade/workbook/index.js';
+export { resolveCellValue } from './facade/worksheet/cell-value.js';
+export type {
+    CellValue,
+    CellValueType,
+    ResolvedCellValue,
+} from './facade/worksheet/cell-value.js';
+export { FCell } from './facade/worksheet/cell.js';
+export type {
+    FComment,
+    FHyperlink,
+    FThreadedComment,
+    FThreadedCommentMention,
+    WorksheetParts,
+} from './facade/worksheet/entities.js';
+export { FWorksheet } from './facade/worksheet/index.js';
+export { FRange } from './facade/worksheet/range.js';
 export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type {
     ChartsheetPageSetup,

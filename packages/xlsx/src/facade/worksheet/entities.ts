@@ -1,26 +1,26 @@
 import type { ChartPart } from '@ooxml-inspector/drawingml';
 
-import type { CommentsPart, SheetComment } from '../parts/comments/index.js';
-import type { DrawingPart } from '../parts/drawing/index.js';
-import type { Person } from '../parts/persons/index.js';
-import type { RichText } from '../parts/shared/rich-text.js';
-import type { TablePart } from '../parts/table/index.js';
+import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
+import type { DrawingPart } from '../../parts/drawing/index.js';
+import type { Person } from '../../parts/persons/index.js';
+import type { RichText } from '../../parts/shared/rich-text.js';
+import type { TablePart } from '../../parts/table/index.js';
 import type {
     ThreadedComment,
     ThreadedCommentMention,
     ThreadedCommentsPart,
-} from '../parts/threaded-comments/index.js';
+} from '../../parts/threaded-comments/index.js';
 import type {
     Cell,
     ConditionalFormatting,
     DataValidation,
     Hyperlink,
     WorksheetPart,
-} from '../parts/worksheet/index.js';
+} from '../../parts/worksheet/index.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import type { FCell } from './cell.js';
+import type { FWorksheet } from './index.js';
 import type { FRange } from './range.js';
-import type { FWorksheet } from './worksheet.js';
 
 /**
  * 工作表及关联子 Part 的 1:1 OOXML Part Model 统一按需访问入口（挂载在 `ws.parts`）。

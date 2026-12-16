@@ -1,9 +1,9 @@
-import { formatCellRange, parseCellRef } from '../common/cell-ref.js';
-import { XlsxError } from '../errors.js';
+import { formatCellRange, parseCellRef } from '../../common/cell-ref.js';
+import { XlsxError } from '../../errors.js';
 import type { CellValue } from './cell-value.js';
 import type { FCell } from './cell.js';
-import type { WorksheetFacadeHost } from './sheet-entities.js';
-import type { FWorksheet } from './worksheet.js';
+import type { WorksheetFacadeHost } from './entities.js';
+import type { FWorksheet } from './index.js';
 
 /**
  * 工作表内只读矩形区域句柄（1-based 闭区间），支持稠密矩阵读取与稀疏安全遍历。
