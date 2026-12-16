@@ -1,5 +1,5 @@
 import { openPackage } from '@ooxml-inspector/opc';
-import type { OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
+import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 
 import { isOfficeRelType } from '../common/namespace.js';
@@ -269,6 +269,11 @@ export class Workbook {
         this.cachedMetadata = parsed;
         this.metadataLoaded = true;
         return parsed;
+    }
+
+    /** 按需流式解析并缓存包级核心属性（`docProps/core.xml`；不含 `core-properties` 关系时返回 `undefined`）。 */
+    coreProperties(): CoreProperties | undefined {
+        return this.rawPackage.coreProperties();
     }
 
     /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时返回 `undefined`）。 */

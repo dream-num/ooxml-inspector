@@ -1,5 +1,7 @@
 import { parseContentTypes } from './content-types.js';
 import type { ContentTypes } from './content-types.js';
+import { CORE_PROPERTIES_REL_TYPE, parseCoreProperties } from './core-properties.js';
+import type { CoreProperties } from './core-properties.js';
 import { OpcError } from './errors.js';
 import {
     CONTENT_TYPES_PATH,
@@ -132,6 +134,8 @@ export class Package {
     private readonly _relationshipsParts: readonly Relationships[];
     private readonly relsPartsByKey: ReadonlyMap<string, Relationships>;
     private readonly _rootRelationshipsPart: Relationships | undefined;
+    private corePropertiesLoaded = false;
+    private cachedCoreProperties: CoreProperties | undefined;
 
     private constructor(
         entries: readonly ZipEntry[],
@@ -241,6 +245,48 @@ export class Package {
     /** 返回解析后的 `[Content_Types].xml` 类型清单。 */
     contentTypes(): ContentTypes {
         return this._contentTypes;
+    }
+
+    /** 按需流式解析并缓存包级核心属性 Part（`docProps/core.xml`；不含 `core-properties` 关系时返回 `undefined`）。 */
+    coreProperties(): CoreProperties | undefined {
+        if (this.corePropertiesLoaded) {
+            return this.cachedCoreProperties;
+        }
+        const coreRels = this.relationships().filter(
+            (rel) => rel.type === CORE_PROPERTIES_REL_TYPE,
+        );
+        const [coreRel] = coreRels;
+        if (coreRel === undefined) {
+            this.corePropertiesLoaded = true;
+            return undefined;
+        }
+        if (coreRels.length > 1) {
+            throw new OpcError(
+                'INVALID_CORE_PROPERTIES',
+                `Package contains multiple (${coreRels.length}) core-properties relationships`,
+                { path: PACKAGE_RELS_PATH },
+            );
+        }
+        if (coreRel.targetMode === 'External') {
+            throw new OpcError(
+                'INVALID_CORE_PROPERTIES',
+                `Core properties relationship ${JSON.stringify(coreRel.id)} cannot be External`,
+                { path: PACKAGE_RELS_PATH },
+            );
+        }
+        const target = this.resolveRel(coreRel.id);
+        if (target === undefined) {
+            const targetPath = this.resolveRelTarget(coreRel.id);
+            throw new OpcError(
+                'INVALID_CORE_PROPERTIES',
+                `Target part for core-properties relationship ${JSON.stringify(coreRel.id)} (${targetPath ?? coreRel.target}) is missing`,
+                { path: targetPath ?? PACKAGE_RELS_PATH },
+            );
+        }
+        const parsed = parseCoreProperties(target);
+        this.cachedCoreProperties = parsed;
+        this.corePropertiesLoaded = true;
+        return parsed;
     }
 
     /** 返回归档内全部 `.rels` 文件的忠实模型（按归档顺序，含孤儿 `.rels`）。 */

@@ -1264,6 +1264,8 @@ export class Workbook {
     stylesPart(): StylesPart | undefined;
     /** 按需流式解析并缓存 `metadata.xml`（不含 `sheetMetadata` 关系时为 `undefined`）。 */
     metadataPart(): MetadataPart | undefined;
+    /** 按需流式解析并缓存包级核心属性（`docProps/core.xml`，委托 `rawPackage.coreProperties()`）。 */
+    coreProperties(): CoreProperties | undefined;
     /** 按需流式解析并缓存 `calcChain.xml`（不含 `calcChain` 关系时为 `undefined`）。 */
     calcChainPart(): CalcChainPart | undefined;
 }
@@ -1281,6 +1283,7 @@ export class Workbook {
 | `comments*.xml` | 首次调用 `sheet.commentsPart()` 时流式解析 | `Sheet` 内缓存；无 `comments` 关系时返回 `undefined` |
 | `metadata.xml` | 首次调用 `wb.metadataPart()` 时流式解析 | `Workbook` 内缓存；无 `sheetMetadata` 关系时返回 `undefined` |
 | `calcChain.xml` | 首次调用 `wb.calcChainPart()` 时流式解析 | `Workbook` 内缓存；无 `calcChain` 关系时返回 `undefined` |
+| `docProps/core.xml` | 首次调用 `wb.coreProperties()` 或 `rawPackage.coreProperties()` 时流式解析 | `Package` 内缓存；无 `core-properties` 关系时返回 `undefined` |
 
 ## 4. 错误边界（`XlsxError` / `XlsxErrorCode` / `XlsxErrorOptions`）
 

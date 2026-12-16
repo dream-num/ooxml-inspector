@@ -46,6 +46,7 @@ if (mainDoc) {
   - `entries()` / `entry(path)`：访问全部原始 ZIP 条目（含 `[Content_Types].xml` 与 `*.rels`）。
   - `parts()` / `part(path)`：访问业务 `Part`，支持 ASCII 大小写不敏感查找（前导 `/` 可选）。
   - `contentTypes()`：忠实 `ContentTypes` 模型（`path`、原始 `defaults`、`overrides`、`resolve(partPath)` 与按需懒解析缓存的 `xmlDocument()`）。
+  - `coreProperties()`：按需流式解析并缓存 ECMA-376 Part 2 §11 核心属性 `CoreProperties`（`docProps/core.xml`，含按需 `xmlDocument()`；无关系时为 `undefined`）。
   - `relationshipsParts()` / `relationshipsPart(relsPath?)`：访问归档内全部 `.rels` 的忠实 `Relationships` 模型（含孤儿 `.rels`，各自提供按需 `xmlDocument()`）。
   - `relationships()` / `relationship(id)` / `resolveRelTarget(id)` / `resolveRel(id)` / `relatedParts(type?)`：访问 `/_rels/.rels` 包级根关系与目标解析。
 - `Part`：

@@ -905,4 +905,22 @@ describe('integration: real Mac Excel 16.115.3 fixtures', () => {
             a: true,
         });
     });
+
+    it('reads docprops-excel.xlsx (OPC docProps/core.xml via Workbook.coreProperties)', () => {
+        const wb = openWorkbook(loadFixture('docprops-excel.xlsx'));
+        const core = wb.coreProperties();
+
+        expect(core?.path).toBe('/docProps/core.xml');
+        expect(core).toMatchObject({
+            title: 'Quarterly Report',
+            subject: 'Finance',
+            creator: 'fixture',
+            keywords: 'xlsx, inspector',
+            description: 'Sample description',
+            lastModifiedBy: 'fixture',
+            category: 'Reports',
+        });
+        expect(core?.modified).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+        expect(core?.xmlDocument().root.name).toBe('coreProperties');
+    });
 });

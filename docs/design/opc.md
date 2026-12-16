@@ -11,6 +11,7 @@
 - **OPC Part 寻址与路径规范化**：统一前导 `/` 的 POSIX 路径、消解 `.` 与 `..`、按 ASCII 大小写不敏感匹配。
 - **`[Content_Types].xml` 忠实解析**：通过 `@ooxml-inspector/xml` 的 `readXmlBytes` 忠实保留全部 `<Default>` 与 `<Override>` 的原始属性值与文档顺序，提供按 Override 优先于 Default 的 `resolve(partPath)` 查询与按需懒解析的 `xmlDocument(): XmlDocument`。
 - **`.rels` 忠实解析**：通过 `readXmlBytes` 解析归档内的全部 `.rels` 文件（含包级根关系 `/_rels/.rels`、各业务 Part 关系与孤儿 `.rels`），每份 `.rels` 对应一个 `Relationships` 对象（提供按需 `xmlDocument(): XmlDocument`）；单条 `Relationship` 1:1 保留 XML 4 个原始属性（省略 `TargetMode` 时为 `undefined`），目标路径解析由 `Package` / `Part` 的寻址方法完成。
+- **核心属性 Part（`docProps/core.xml`）忠实解析**：按 ECMA-376 Part 2 §11 通过 `Package.coreProperties()` 按需流式解析 15 个核心属性（`cp:*`、`dc:*`、`dcterms:*`）并提供按需 `xmlDocument(): XmlDocument`（`<cp:keywords>` 聚合文本提供便捷读取；如需检查罕见的多语种混合 `<cp:value xml:lang="...">` 边界，直接访问 `xmlDocument()`）。
 - **原始内容读取**：提供 `Part.bytes()` 与 `Part.text()`，以及面向底层 ZIP 条目的 `Package.entries()` / `Package.entry(path)`。
 
 ### 明确不做（交由 `@ooxml-inspector/xml` 或上层格式包）
@@ -49,6 +50,7 @@ flowchart LR
 | `src/zip.ts` | 通过 `fflate.unzipSync` 及其 `filter` 回调同步解包入内存，跳过目录占位项并拦截重复条目、路径穿越、非法压缩方式与体积超限 | `fflate` |
 | `src/content-types.ts` | 通过 `readXmlBytes` 忠实解析 `[Content_Types].xml` 的 `<Default>` 与 `<Override>`，并按需懒解析 `xmlDocument()` | `@ooxml-inspector/xml` |
 | `src/relationships.ts` | 通过 `readXmlBytes` 忠实解析单份 `.rels` 为 `Relationships`（含按需 `xmlDocument()`） | `@ooxml-inspector/xml` |
+| `src/core-properties.ts` | 通过 `readXmlBytes` 按需忠实解析 ECMA-376 Part 2 §11 核心属性（`docProps/core.xml`，含按需 `xmlDocument()`） | `@ooxml-inspector/xml` |
 | `src/package.ts` | 装配 `Package`、`Part`、全部 `.rels` 校验与关系图导航，提供入口 `openPackage` | 内部模块 |
 
 ## 4. 核心机制
@@ -132,6 +134,28 @@ export interface Relationships {
 }
 
 /** @public */
+export interface CoreProperties {
+    readonly path: string;
+    readonly rawPart: Part;
+    readonly category: string | undefined;
+    readonly contentStatus: string | undefined;
+    readonly created: string | undefined;
+    readonly creator: string | undefined;
+    readonly description: string | undefined;
+    readonly identifier: string | undefined;
+    readonly keywords: string | undefined;
+    readonly language: string | undefined;
+    readonly lastModifiedBy: string | undefined;
+    readonly lastPrinted: string | undefined;
+    readonly modified: string | undefined;
+    readonly revision: string | undefined;
+    readonly subject: string | undefined;
+    readonly title: string | undefined;
+    readonly version: string | undefined;
+    xmlDocument(): XmlDocument;
+}
+
+/** @public */
 export class Package {
     static open(bytes: Uint8Array, options?: OpenPackageOptions): Package;
 
@@ -147,6 +171,8 @@ export class Package {
 
     /** 解析后的 `[Content_Types].xml`。 */
     contentTypes(): ContentTypes;
+    /** 按需流式解析并缓存包级核心属性（`docProps/core.xml`；无 `core-properties` 关系时返回 `undefined`）。 */
+    coreProperties(): CoreProperties | undefined;
 
     /** 返回归档内全部 `.rels` 文件的忠实模型（按归档顺序，含孤儿 `.rels`）。 */
     relationshipsParts(): readonly Relationships[];
@@ -212,6 +238,7 @@ export interface ZipEntry {
 | `INVALID_CONTENT_TYPES` | `[Content_Types].xml` 非法 UTF-8、XML 畸形或根节点/属性/嵌套不合法 |
 | `INVALID_RELS` | `.rels` 文件非法 UTF-8、XML 畸形、根节点/属性/嵌套不合法，或内部关系目标越过包根 `/` |
 | `DUPLICATE_RELATIONSHIP_ID` | 同一 `.rels` 内出现重复 `Id` |
+| `INVALID_CORE_PROPERTIES` | `core-properties` 根关系多于一个、为 `External`、目标 Part 缺失，或 `core.xml` 畸形、出现重复/未知元素或非法日期 |
 | `INVALID_UTF8` | 调用 `part.text()` 时内容不是合法 UTF-8 |
 
 当 `.rels` 中的内部目标路径合法但指向不存在的 Part 时，打开 `Package` 不抛错：`relationship(id)` 返回该 `Relationship`，`resolveRelTarget(id)` 返回规范化路径，`resolveRel(id)` 返回 `undefined`，便于测试直接断言悬空引用。

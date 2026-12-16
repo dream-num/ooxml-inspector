@@ -1,3 +1,4 @@
+export type { CoreProperties } from '@ooxml-inspector/opc';
 export type { CellRange } from './common/cell-ref.js';
 export type { XmlPartModel } from './common/part-base.js';
 export { XlsxError } from './errors.js';
