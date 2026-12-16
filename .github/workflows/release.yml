@@ -1,0 +1,85 @@
+name: Release to Insider NPM
+run-name: Release (${{ inputs.channel }})${{ inputs.version_override && format(' {0}', inputs.version_override) || '' }}
+
+# Unified release entrypoint driven by pnpm-workspace.yaml:
+# - Discovers all non-private workspace packages automatically (fixed versioning).
+# - Builds, tests, verifies release readiness, packs tarballs, and publishes to Insider NPM via OIDC.
+# - Never creates a Git tag; immutable tags are created only after Promote Public NPM succeeds.
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel (candidate: from package.json, promotable | insiders: main | dev: feature branch)"
+        required: true
+        type: choice
+        default: candidate
+        options:
+          - candidate
+          - insiders
+          - dev
+      version_override:
+        description: "Optional version override (insiders/dev only; leave empty to auto-derive; rejected in candidate)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release-insider-${{ inputs.channel }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install, check, build, typecheck, and test
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm check
+          pnpm build
+          pnpm typecheck
+          pnpm test
+
+      - id: pack
+        name: Verify and pack workspace tarballs
+        uses: dream-num/release-actions/pack-npm-workspace@v1
+        with:
+          mode: pack
+          channel: ${{ inputs.channel }}
+          version-override: ${{ inputs.version_override }}
+          tarballs-dir: .release/tarballs
+
+      - name: Publish tarballs to Insider NPM via OIDC and upload receipt
+        uses: dream-num/release-actions/publish-npm-insider@v1
+        with:
+          tarballs-dir: ${{ steps.pack.outputs.tarballs-dir }}
+          channel: ${{ inputs.channel }}
+          version: ${{ steps.pack.outputs.version }}
+
+      - name: Notify Insider NPM release channel
+        if: always()
+        continue-on-error: true
+        uses: dream-num/release-actions/notify-release@v1
+        with:
+          event: insider-publish
+          status: ${{ job.status }}
+          product: ooxml-inspector
+          version: ${{ steps.pack.outputs.version }}
+          channel: ${{ inputs.channel }}
