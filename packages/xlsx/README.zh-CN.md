@@ -36,7 +36,7 @@ if (sheet) {
 
     // 3. XML Tree 与 OPC：检查未建模区块、<extLst> 私有扩展或任意 Part
     console.log(sheet.xmlDocument().findFirst('extLst')?.rawStr());
-    console.log(wb.rawPackage.part('/xl/metadata.xml')?.path);
+    console.log(wb.rawPackage.part('/xl/theme/theme1.xml')?.path);
 }
 ```
 
@@ -47,7 +47,7 @@ if (sheet) {
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
 | **Facade**（高层语义） | 查工作表、单元格值、行列、合并区域 | `Workbook`、`Sheet`、`resolveCellValue()`；稀疏坐标查找与跨 Part 语义值解析（共享字符串解引用、数值/布尔、缓存空串区分） |
-| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、冻结窗格、筛选、条件格式、数据验证、表格、批注、定义名称等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`sheet.tableParts()`、`sheet.commentsPart()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装，或需核对原始 OOXML 属性（样式、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等） | `wb.part`、`sheet.part`、`wb.stylesPart()`、`wb.sharedStringsPart()`、`wb.metadataPart()`、`wb.calcChainPart()`、`wb.coreProperties()`、`wb.extendedPropertiesPart()`、`wb.customPropertiesPart()`、`wb.externalLinkParts()`、`wb.chartsheetParts()`、`wb.personsPart()`、`sheet.tableParts()`、`sheet.commentsPart()`、`sheet.threadedCommentsPart()`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined` |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<extLst>` 扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
 ## API 概览
@@ -61,13 +61,14 @@ if (sheet) {
 - **`Workbook`**
   - 工作表访问：`sheets()`、`sheet(name)`、`sheetAt(index)`。按 `<sheets>` 文档顺序返回普通工作表（过滤 chartsheet 等非普通表；`wb.part.sheets` 保留全部原始声明）。
   - 常用属性与跨 Part 辅助：`date1904`、`sharedStrings()`（解码后的共享字符串数组，单趟 `ST_Xstring` 解码并排除 `<rPh>` 拼音节点）。
-  - 下钻入口：`part`（`WorkbookPart`）、`sharedStringsPart()`、`stylesPart()`、`xmlDocument()`、`rawPart`、`rawPackage`。
+  - 下钻入口：`part`（`WorkbookPart`）、`sharedStringsPart()`、`stylesPart()`、`metadataPart()`、`calcChainPart()`、`coreProperties()`、`extendedPropertiesPart()`、`customPropertiesPart()`、`externalLinkParts()`、`chartsheetParts()`、`personsPart()`、`xmlDocument()`、`rawPart`、`rawPackage`。
 - **`Sheet`**
   - 基本信息与高频只读视图：`name`、`sheetId`、`state`、`path`、`dimension`、`sheetFormatPr`、`cols`、`rows`、`mergeCells`。
   - 单元格与行列查询：`col(colIndex)`、`row(rowNumber)`、`cell(ref)`、`cellAt(row, col)`、`forEachCell(fn)`。
   - 语义值读取：`cellValue(ref)`、`cellValueAt(row, col)`，返回 `ResolvedCellValue`（`value`、`valueType`、`hasCachedValue`）。
-  - 下钻入口：`part`（`WorksheetPart`）、`tableParts()`、`commentsPart()`、`xmlDocument()`、`rawPart`。
+  - 下钻入口：`part`（`WorksheetPart`）、`tableParts()`、`commentsPart()`、`threadedCommentsPart()`、`xmlDocument()`、`rawPart`。
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**：脱离 `Sheet` 单独解析任意 `Cell` 的语义值。
+- **`richTextToPlainText(richText)`**：从单个 `RichText`（`sharedStringsPart().si[index]`、`cell.is` 或 `commentsPart().commentList[index].text`）提取纯文本（排除 `<rPh>` 东亚注音）。
 
 ### Part Model（OOXML 忠实模型）
 
@@ -81,12 +82,21 @@ if (sheet) {
 | `xl/worksheets/sheet*.xml` | `sheet.part` | `WorksheetPart` |
 | `xl/tables/table*.xml` | `sheet.tableParts()` | `TablePart` |
 | `xl/comments*.xml` | `sheet.commentsPart()` | `CommentsPart` |
+| `xl/metadata.xml` | `wb.metadataPart()` | `MetadataPart` |
+| `xl/calcChain.xml` | `wb.calcChainPart()` | `CalcChainPart` |
+| `docProps/core.xml` | `wb.coreProperties()` | `CoreProperties` |
+| `docProps/app.xml` | `wb.extendedPropertiesPart()` | `ExtendedPropertiesPart` |
+| `docProps/custom.xml` | `wb.customPropertiesPart()` | `CustomPropertiesPart` |
+| `xl/externalLinks/externalLink*.xml` | `wb.externalLinkParts()` | `ExternalLinkPart` |
+| `xl/chartsheets/sheet*.xml` | `wb.chartsheetParts()` | `ChartsheetPart` |
+| `xl/threadedComments/threadedComment*.xml` | `sheet.threadedCommentsPart()` | `ThreadedCommentsPart` |
+| `xl/persons/person.xml` | `wb.personsPart()` | `PersonsPart` |
 
-各 Part 内部的子元素结构与枚举类型均按 ECMA-376 原始标签/属性命名并从本包导出，具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
+各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注与人员目录按 `[MS-XLSX]`）原始标签/属性命名并从本包导出，具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
 
 ### 错误处理
 
-- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`）：遇到缺失或非法的工作簿、工作表、共享字符串、样式、表格、批注或单元格结构时抛出。
+- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿、工作表、图表工作表、共享字符串、样式、表格、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接或单元格结构时抛出（`docProps/core.xml` 错误由 `@ooxml-inspector/opc` 抛出 `OpcError`）。
 
 ## 许可
 
