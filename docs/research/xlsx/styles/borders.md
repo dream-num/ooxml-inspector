@@ -3,7 +3,7 @@
 本文档记录 `xl/styles.xml` 中边框集合 `<borders>` 与单条边框 `<border>`（`CT_Border` / `CT_BorderPr`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **实测样张**：`styles-borders-excel.xlsx`（脱敏入库）
+- **实测样张**：`excel-native/styles/borders.xlsx`（脱敏入库）
 - **未实测范围**：Windows Excel、Excel for the Web、Strict OOXML 的 `<start>`/`<end>` 写出、`<vertical>`/`<horizontal>` 内部边框写出、`outline="0"`、以及除 `thin`/`medium`/`thick`/`double`/`dotted`/`mediumDashed` 外的其余 8 种 `ST_BorderStyle` 枚举写出。
 
 ---
@@ -28,7 +28,7 @@
 ## 2. Excel 原生写出行为
 
 ### Excel 实测（Mac Excel `16.115.3`）
-在 `styles-borders-excel.xlsx` 中对单元格设置四边混合线型（上细、下双线、左中虚线、右红色粗线）以及上对角、下对角与双对角线后，Excel 写出的典型 `<border>` 记录：
+在 `excel-native/styles/borders.xlsx` 中对单元格设置四边混合线型（上细、下双线、左中虚线、右红色粗线）以及上对角、下对角与双对角线后，Excel 写出的典型 `<border>` 记录：
 
 ```xml
 <border><left/><right/><top/><bottom/><diagonal/></border>

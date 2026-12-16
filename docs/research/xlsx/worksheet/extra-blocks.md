@@ -23,8 +23,8 @@
 
 ## 2. Excel 实测（Mac Excel `16.115.3`）
 
-1. **`sheet-extra-excel.xlsx` 往返保存**：
+1. **`excel-resaved/worksheet/print-breaks-and-ranges.xlsx` 往返保存**：
    - 输入含 `<protectedRanges>`（`sqref="A1:B4" name="EditableArea"`）、顶层 `<sortState ref="A2:A4"><sortCondition ref="A2:A4" descending="1"/></sortState>`、`<printOptions horizontalCentered="1" verticalCentered="1" headings="1" gridLines="1"/>`、`<rowBreaks count="1" manualBreakCount="1"><brk id="2" max="16383" man="1"/></rowBreaks>`、`<colBreaks count="1" manualBreakCount="1"><brk id="1" max="1048575" man="1"/></colBreaks>` 与 `<ignoredErrors><ignoredError sqref="A2" numberStoredAsText="1"/></ignoredErrors>` 的工作簿。
    - Excel 无修复弹窗打开，正常读出 `A2 = "00123"`，原位保存后完整保留全部 6 个区块及顶层 `<phoneticPr fontId="18" type="noConversion"/>`。
-2. **传统批注的 `<legacyDrawing>`（`comments-table-excel.xlsx`）**：
+2. **传统批注的 `<legacyDrawing>`（`excel-native/tables/comments-and-totals.xlsx`）**：
    - Excel 为含传统批注的工作表写出 `<legacyDrawing r:id="rId1"/>`（指向 `../drawings/vmlDrawing1.vml`），位于 `<pageMargins>` 之后、`<tableParts>` 之前。

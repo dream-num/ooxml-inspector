@@ -3,7 +3,7 @@
 本文档记录 `xl/styles.xml` 中字体集合 `<fonts>` 与字体记录 `<font>`（`CT_Font`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **实测样张**：`styles-fonts-excel.xlsx`（脱敏入库）
+- **实测样张**：`excel-native/styles/fonts.xlsx`（脱敏入库）
 - **未实测范围**：Windows Excel、Excel for the Web、`outline` / `shadow` / `condense` / `extend`、`u val="none"`、`vertAlign val="baseline"`、`scheme val="none"`、以及 `family` 越界（`> 14`）或 `sz <= 0` 时 Excel 的读取容错行为。
 
 ---
@@ -34,7 +34,7 @@
 ## 2. Excel 原生写出行为
 
 ### Excel 实测（Mac Excel `16.115.3`）
-在 `styles-fonts-excel.xlsx` 中对单元格分别设置 Arial 14pt 粗斜体红字、删除线 + 单下划线、双下划线、单/双会计下划线、上标、下标后，Excel 写出的典型 `<font>` 记录：
+在 `excel-native/styles/fonts.xlsx` 中对单元格分别设置 Arial 14pt 粗斜体红字、删除线 + 单下划线、双下划线、单/双会计下划线、上标、下标后，Excel 写出的典型 `<font>` 记录：
 
 ```xml
 <font>

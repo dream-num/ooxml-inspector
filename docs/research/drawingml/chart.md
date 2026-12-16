@@ -3,9 +3,9 @@
 - **规范依据**：ECMA-376 Part 1 §21.2（DrawingML - Charts，`dml-chart.xsd`）与 Part 4（Transitional）
 - **实测软件**：Microsoft Excel for Mac `16.115.3`（构建 `16.115.26112915`）
 - **实测样张**：
-  - `packages/xlsx/tests/fixtures/charts-excel.xlsx`（同表 4 个嵌入式图表：`barChart`、`lineChart`、`pieChart`、`scatterChart`）
-  - `packages/xlsx/tests/fixtures/drawing-excel.xlsx`（嵌入式柱形图 `chart1.xml`）
-  - `packages/xlsx/tests/fixtures/workbook-sheets-excel.xlsx`（独立图表工作表 `chartsheet` → `drawing1.xml` → `chart1.xml`）
+  - `packages/xlsx/tests/fixtures/excel-native/drawing/charts.xlsx`（同表 4 个嵌入式图表：`barChart`、`lineChart`、`pieChart`、`scatterChart`）
+  - `packages/xlsx/tests/fixtures/excel-native/drawing/shapes-chart-picture.xlsx`（嵌入式柱形图 `chart1.xml`）
+  - `packages/xlsx/tests/fixtures/excel-native/workbook/sheets-and-chart-tabs.xlsx`（独立图表工作表 `chartsheet` → `drawing1.xml` → `chart1.xml`）
 
 ## 1. 规范结构与 Strict / Transitional 差异
 

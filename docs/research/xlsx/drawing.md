@@ -2,7 +2,7 @@
 
 - 对应规范：ECMA-376 Part 1 §12.3.8 / §20.5（SpreadsheetML Drawing `xdr:wsDr`：`CT_TwoCellAnchor`、`CT_OneCellAnchor`、`CT_AbsoluteAnchor`、`CT_Shape`、`CT_Picture`、`CT_Connector`、`CT_GraphicalObjectFrame`、`CT_GroupShape`）与 §20.1（DrawingML Main `a:xfrm`、`a:spPr`、`a:blipFill`、`a:txBody`）
 - 实测环境：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- 黄金样张：`packages/xlsx/tests/fixtures/drawing-excel.xlsx`、`packages/xlsx/tests/fixtures/workbook-sheets-excel.xlsx`
+- 黄金样张：`packages/xlsx/tests/fixtures/excel-native/drawing/shapes-chart-picture.xlsx`、`packages/xlsx/tests/fixtures/excel-native/workbook/sheets-and-chart-tabs.xlsx`
 
 ## 1. 规范定义摘要
 
@@ -17,13 +17,13 @@
 
 ## 2. 真机 Excel 实测观察
 
-1. **`drawing-excel.xlsx`（普通工作表绘图）**：
+1. **`excel-native/drawing/shapes-chart-picture.xlsx`（普通工作表绘图）**：
    - Excel 原生写出 3 个 `<xdr:twoCellAnchor>`：
      - 矩形形状 `<xdr:sp>`（`id="2"`、`name="Shape_1"`、`a:prstGeom prst="rect"`）及 `<xdr:txBody>` 富文本段落（`<a:pPr algn="ctr"/>`、`<a:rPr lang="en-US" sz="1200" b="1">` + `<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>` + `<a:t>Hello Drawing</a:t>`）；
      - 嵌入式图表 `<xdr:graphicFrame>`（`a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"` 内含 `<c:chart r:id="rId1"/>` → `../charts/chart1.xml`）；
      - 图片 `<xdr:twoCellAnchor editAs="oneCell"><xdr:pic>`（`id="4"`、`name="Logo"`、`descr="Red Pixel"`，`<a:blip r:embed="rId2"/>` → `../media/image1.png`）。
    - Excel 在 `<xdr:cNvPr>` 内附加 `<a:extLst>/<a:ext>/<a16:creationId>` 扩展，解析器安全跳过并可通过 `xmlDocument()` 无损读取。
-2. **`workbook-sheets-excel.xlsx`（图表工作表绘图）**：
+2. **`excel-native/workbook/sheets-and-chart-tabs.xlsx`（图表工作表绘图）**：
    - 图表工作表 `xl/chartsheets/sheet1.xml` 指向的 `xl/drawings/drawing1.xml` 采用 `<xdr:absoluteAnchor>`（`pos x="0" y="0"`、`ext cx="9307413" cy="6065804"`）承载 `<xdr:graphicFrame>` 与 `<c:chart r:id="rId1"/>`。
 
 ## 3. 未实测项

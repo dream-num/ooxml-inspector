@@ -2,7 +2,7 @@
 
 - 对应规范：ECMA-376 Part 1 §14.2.7（Theme Part）、§20.1.6.9（`CT_OfficeStyleSheet`）、§20.1.6.10（`CT_BaseStyles`）、§20.1.6.2（`CT_ColorScheme`）、§20.1.4.1.18（`CT_FontScheme`）、§20.1.4.1.14（`CT_StyleMatrix`）、§20.1.2.3（`EG_ColorChoice` / `EG_ColorTransform`）
 - 实测环境：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- 黄金样张：`packages/xlsx/tests/fixtures/workbook-sheets-excel.xlsx`（内置真实 Excel 保存的 `xl/theme/theme1.xml`）
+- 黄金样张：`packages/xlsx/tests/fixtures/excel-native/workbook/sheets-and-chart-tabs.xlsx`（内置真实 Excel 保存的 `xl/theme/theme1.xml`）
 
 ## 1. 规范定义摘要
 
@@ -19,7 +19,7 @@
    - Transitional `ST_*Percentage` 为 `ST_*PercentageDecimal`（1/1000 百分点整数，如 `50000`）与 `s:ST_*Percentage`（带 `%` 字符串，如 `"50%"`）的联合；
    - Strict `ST_*Percentage` 移除整数形式，仅允许带 `%` 字符串。
 
-## 2. 真机 Excel 实测观察（`workbook-sheets-excel.xlsx`）
+## 2. 真机 Excel 实测观察（`excel-native/workbook/sheets-and-chart-tabs.xlsx`）
 
 Mac Excel `16.115.3` 默认写出的 `xl/theme/theme1.xml`：
 1. 根元素 `<a:theme name="Office 主题​​">`（随系统语言本地化），`clrScheme name="Office"` 中 `dk1`/`lt1` 采用 `<a:sysClr val="windowText" lastClr="000000"/>` / `<a:sysClr val="window" lastClr="FFFFFF"/>`，其余 10 个槽位采用 `<a:srgbClr val="RRGGBB"/>`（Office 2023+ 新默认配色：`accent1="156082"` 等）。

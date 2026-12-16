@@ -3,7 +3,7 @@
 本文档记录 `xl/styles.xml` 中填充集合 `<fills>`、图案填充 `<patternFill>` 与渐变填充 `<gradientFill>` 相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **实测样张**：`styles-fills-excel.xlsx`（脱敏入库）
+- **实测样张**：`excel-native/styles/fills.xlsx`（脱敏入库）
 - **未实测范围**：Windows Excel、Excel for the Web、`<gradientFill>` 的真实 Excel 写出与 `position`/`left`/`right`/`top`/`bottom` 越界行为、以及除 `none`/`solid`/`gray125`/`lightTrellis` 外的其余 15 种 `ST_PatternType` 枚举写出。
 
 ---
@@ -28,7 +28,7 @@
 ## 2. Excel 原生写出行为
 
 ### Excel 实测（Mac Excel `16.115.3`）
-在 `styles-fills-excel.xlsx` 的 `<fills>` 中观察到：
+在 `excel-native/styles/fills.xlsx` 的 `<fills>` 中观察到：
 
 ```xml
 <fill><patternFill patternType="none"/></fill>

@@ -28,7 +28,7 @@
 ## 2. Excel 原生写出行为
 
 ### Excel 实测（Mac Excel `16.115.3`）
-构造工作簿并分别对 `A1`–`A4` 设置 4 个数字格式：`#,##0.00`、`"¥"#,##0.00;[Red]-"¥"#,##0.00`、`yyyy-mm-dd`、`0.00"元"`，Excel 实际写出的 `<numFmts>`（见 `styles-numfmts-excel.xlsx`）：
+构造工作簿并分别对 `A1`–`A4` 设置 4 个数字格式：`#,##0.00`、`"¥"#,##0.00;[Red]-"¥"#,##0.00`、`yyyy-mm-dd`、`0.00"元"`，Excel 实际写出的 `<numFmts>`（见 `excel-native/styles/number-formats.xlsx`）：
 
 ```xml
 <numFmts count="3">
@@ -42,4 +42,4 @@
 1. `#,##0.00` 命中内建格式 `numFmtId="4"`，Excel **不会**将其写入 `<numFmts>`，仅在 `<cellXfs>` 中引用 `numFmtId="4"`。
 2. 自定义格式 ID 在中文 locale 下从 `176` 开始分配（跳过了区域保留槽位），并非必然从 `164` 连续起始。
 3. `formatCode` 中的双引号以 `&quot;` 实体转义，连字符 `-` 被规范化转义为 `\-`，中文字符以 UTF-8 原样写出。
-4. 不含任何自定义数字格式的工作簿（如 `cells-excel.xlsx`）直接省略整个 `<numFmts>` 容器。
+4. 不含任何自定义数字格式的工作簿（如 `excel-native/worksheet/cell-values.xlsx`）直接省略整个 `<numFmts>` 容器。

@@ -3,7 +3,7 @@
 本文档记录 `xl/styles.xml` 中差量格式表 `<dxfs>`（`CT_Dxf`）与表样式集合 `<tableStyles>`（`CT_TableStyles` / `CT_TableStyle` / `CT_TableStyleElement`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **实测样张**：`styles-dxfs-tables-excel.xlsx`（脱敏入库）
+- **实测样张**：`excel-native/styles/conditional-table-formats.xlsx`（脱敏入库）
 - **未实测范围**：Windows Excel、Excel for the Web、自定义 `<tableStyle>` 及其 `<tableStyleElement>` 的真实 Excel 写出、`<dxf>` 中的 `<numFmt>`/`<alignment>`/`<border>`/`<protection>` 写出。
 
 ---
@@ -25,7 +25,7 @@
 ## 2. Excel 原生写出行为
 
 ### Excel 实测（Mac Excel `16.115.3`）
-在 `styles-dxfs-tables-excel.xlsx` 中对 `A1:B3` 创建内建样式 `TableStyleMedium9` 的表格，并对 `B2:B3` 添加条件格式（`> 10` 时深红加粗字 + 浅红底色）后，Excel 写出的 `<dxfs>` 与 `<tableStyles>`：
+在 `excel-native/styles/conditional-table-formats.xlsx` 中对 `A1:B3` 创建内建样式 `TableStyleMedium9` 的表格，并对 `B2:B3` 添加条件格式（`> 10` 时深红加粗字 + 浅红底色）后，Excel 写出的 `<dxfs>` 与 `<tableStyles>`：
 
 ```xml
 <dxfs count="1">

@@ -2,7 +2,7 @@
 
 - 对应规范：ECMA-376 Part 1 §15.2.12.3（Extended File Properties Part）、§15.2.12.2（Custom File Properties Part）、§22.2（`CT_Properties`）、§22.3（`CT_Properties` / `CT_Property`）与 §22.4（Variant Types `vt:*`）
 - 实测环境：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- 黄金样张：`packages/xlsx/tests/fixtures/docprops-excel.xlsx`、`packages/xlsx/tests/fixtures/docprops-custom-excel.xlsx`
+- 黄金样张：`packages/xlsx/tests/fixtures/excel-native/workbook/document-properties.xlsx`、`packages/xlsx/tests/fixtures/excel-resaved/workbook/custom-properties.xlsx`
 
 ## 1. 规范定义摘要
 
@@ -23,10 +23,10 @@
 
 ## 2. 真机 Excel 实测观察
 
-1. **`docProps/app.xml`（`docprops-excel.xlsx`）**：
+1. **`docProps/app.xml`（`excel-native/workbook/document-properties.xlsx`）**：
    - Excel 原生保存产出 `<Application>Microsoft Macintosh Excel</Application>`、`<DocSecurity>0</DocSecurity>`、`<ScaleCrop>false</ScaleCrop>`、`<HeadingPairs>`（`<vt:vector size="2" baseType="variant">` 包含本地化组名 `<vt:lpstr>工作表</vt:lpstr>` 与 `<vt:i4>1</vt:i4>`）、`<TitlesOfParts>`（`<vt:vector size="1" baseType="lpstr">` 包含工作表名）、`<Manager>`、`<Company>`、`<LinksUpToDate>false</LinksUpToDate>`、`<SharedDoc>false</SharedDoc>`、`<HyperlinksChanged>false</HyperlinksChanged>`、`<AppVersion>16.0300</AppVersion>`。
    - 未设置的属性（如 `Template`、`HyperlinkBase`、`DigSig`、`Pages` 等 Word/PPT 专属统计字段）完全省略。
-2. **`docProps/custom.xml`（`docprops-custom-excel.xlsx`）**：
+2. **`docProps/custom.xml`（`excel-resaved/workbook/custom-properties.xlsx`）**：
    - 构造包含 `vt:lpwstr`（`Department="Engineering"`）、`vt:i4`（`BuildNumber=42`）、`vt:r8`（`Score=98.5`）、`vt:bool`（`Reviewed=true`）、`vt:filetime`（`ReviewDate=2026-06-15T12:00:00Z`）的干净 `.xlsx` 并交由 Mac Excel `16.115.3` 打开、通过 AppleScript 读回全部 5 项属性值并重新保存：
      - Excel 无任何修复提示，准确识别 5 项自定义属性（`ReviewDate` 在 UTC+8 本地时区读回 `2026年6月15日 星期一 20:00:00`）；
      - 重存后 Excel 完整保留全部 5 个 `<property>` 元素、`fmtid`、`pid="2".."6"` 与对应 `vt:*` 类型，并在 `_rels/.rels` 中写出标准 `custom-properties` 关系、`[Content_Types].xml` 中写出 `application/vnd.openxmlformats-officedocument.custom-properties+xml`。

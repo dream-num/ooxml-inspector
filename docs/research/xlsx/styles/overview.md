@@ -3,7 +3,7 @@
 本文档记录 `xl/styles.xml`（`<styleSheet>`）整体定位、顶层结构与通用解析边界相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。各子区块的细项实测记录在同目录对应专题文档中逐步补充。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **当前实测来源**：既有真 Excel 黄金样张（`cells-excel.xlsx`、`workbook-sheets-excel.xlsx` 等）与最小无 `styles.xml` 合成探测工作簿
+- **当前实测来源**：既有真 Excel 黄金样张（`excel-native/worksheet/cell-values.xlsx`、`excel-native/workbook/sheets-and-chart-tabs.xlsx` 等）与最小无 `styles.xml` 合成探测工作簿
 - **未实测范围**：Windows Excel、Excel for the Web、Strict OOXML 原生保存（含 `<border>` 的 `<start>`/`<end>`）、`<colors>`、`<gradientFill>`、自定义 `<tableStyle>` 等（将在各子专题中逐一实测补充或保留标注）。
 
 ---
@@ -21,7 +21,7 @@
   - 全部 11 个顶层子元素均在 XSD 中声明为 `minOccurs="0" maxOccurs="1"`，标准顺序为：`numFmts`、`fonts`、`fills`、`borders`、`cellStyleXfs`、`cellXfs`、`cellStyles`、`dxfs`、`tableStyles`、`colors`、`extLst`。
 
 ### Excel 实测（Mac Excel `16.115.3`）
-- 观察 `cells-excel.xlsx` 与 `workbook-sheets-excel.xlsx`：
+- 观察 `excel-native/worksheet/cell-values.xlsx` 与 `excel-native/workbook/sheets-and-chart-tabs.xlsx`：
   - `xl/_rels/workbook.xml.rels` 通过 Transitional `.../relationships/styles` 指向 `styles.xml`。
   - 当工作簿未使用自定义数字格式与自定义调色板时，Excel 直接省略 `<numFmts>` 与 `<colors>`；空差量表和空表样式容器则写出自闭合 `<dxfs count="0"/>` 与 `<tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>`。
   - 根节点末尾可附带 `<extLst>`（例如 `x14:slicerStyles` 与 `x15:timelineStyles`），且根节点带有 `mc:Ignorable="x14ac x16r2 xr"` 等扩展命名空间属性。
@@ -39,11 +39,11 @@
 - **ECMA-376 Part 1 §18.8.14（`dxf`，`CT_Dxf`）**：`<dxf>` 复用 `CT_Font`、`CT_NumFmt`、`CT_Fill`、`CT_CellAlignment`、`CT_Border`、`CT_CellProtection`，语义为差量覆盖，未出现的子元素/属性表示不修改原单元格对应项。
 
 #### Excel 实测（Mac Excel `16.115.3`）
-- `cells-excel.xlsx` 的 `<fonts>` 中：
+- `excel-native/worksheet/cell-values.xlsx` 的 `<fonts>` 中：
   - 加粗与斜体均写作无属性自闭合标签 `<b/>`、`<i/>`；
   - 字体颜色可省略（如 `fonts[19]` 无 `<color>` 子元素），或写作 `<color theme="1"/>`、`<color rgb="FF006100"/>`。
-- `cells-excel.xlsx` 的 `<cellStyleXfs>` 中，多条 `<xf>` 同时省略部分 `apply*` 并显式写出 `applyNumberFormat="0" applyBorder="0" applyAlignment="0" applyProtection="0"`。
-- `cells-excel.xlsx` 的 `<fills>` 中，前两项固定为 `<patternFill patternType="none"/>` 与 `<patternFill patternType="gray125"/>`；主题色填充同时写出 `theme` 与 `tint`（如 `<fgColor theme="4" tint="0.79998168889431442"/><bgColor indexed="65"/>`）。
+- `excel-native/worksheet/cell-values.xlsx` 的 `<cellStyleXfs>` 中，多条 `<xf>` 同时省略部分 `apply*` 并显式写出 `applyNumberFormat="0" applyBorder="0" applyAlignment="0" applyProtection="0"`。
+- `excel-native/worksheet/cell-values.xlsx` 的 `<fills>` 中，前两项固定为 `<patternFill patternType="none"/>` 与 `<patternFill patternType="gray125"/>`；主题色填充同时写出 `theme` 与 `tint`（如 `<fgColor theme="4" tint="0.79998168889431442"/><bgColor indexed="65"/>`）。
 
 ### 2.2 必填子元素与 Strict 变体
 #### 规范条款

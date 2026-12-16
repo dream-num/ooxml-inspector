@@ -3,7 +3,7 @@
 本文档记录 `xl/tables/table*.xml`（`<table>`，`CT_Table`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **实测样张**：`comments-table-excel.xlsx`、`styles-dxfs-tables-excel.xlsx`（均已脱敏入库）
+- **实测样张**：`excel-native/tables/comments-and-totals.xlsx`、`excel-native/styles/conditional-table-formats.xlsx`（均已脱敏入库）
 - **未实测范围**：Windows Excel、Excel for the Web、`<calculatedColumnFormula>` / `<totalsRowFormula>` / `<sortState>` / `tableType="xml"|"queryTable"` 与表级 `dxfId` 属性写出。
 
 ---
@@ -26,7 +26,7 @@
 ## 2. Excel 原生写出行为
 
 ### Excel 实测（Mac Excel `16.115.3`）
-在 `comments-table-excel.xlsx` 中对 `A1:B3` 创建名为 `OrdersTable`、启用汇总行并应用 `TableStyleMedium9` 的表格后，Excel 写出 `xl/tables/table1.xml`：
+在 `excel-native/tables/comments-and-totals.xlsx` 中对 `A1:B3` 创建名为 `OrdersTable`、启用汇总行并应用 `TableStyleMedium9` 的表格后，Excel 写出 `xl/tables/table1.xml`：
 
 ```xml
 <table id="1" name="OrdersTable" displayName="OrdersTable" ref="A1:B4" totalsRowCount="1">

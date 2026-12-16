@@ -3,7 +3,7 @@
 本文档记录 `xl/worksheets/sheet*.xml` 中工作表属性（`<sheetPr>`）、工作表视图与冻结/拆分窗格（`<sheetViews>` / `<sheetView>` / `<pane>` / `<selection>`）、页边距（`<pageMargins>`）与页面设置（`<pageSetup>`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **实测样张**：`sheet-views-page-excel.xlsx`（脱敏入库）
+- **实测样张**：`excel-native/worksheet/views-and-page-setup.xlsx`（脱敏入库）
 - **未实测范围**：Windows Excel、Excel for the Web、`rightToLeft="1"`、`pageBreakPreview`/`pageLayout` 视图、`<outlinePr>` 显式覆写、`<pageSetup r:id>` 打印机二进制设置与 `paperHeight`/`paperWidth`。
 
 ---
@@ -28,7 +28,7 @@
 ## 2. Excel 原生写出行为
 
 ### Excel 实测（Mac Excel `16.115.3`）
-在 `sheet-views-page-excel.xlsx` 中设置红色标签页颜色、冻结第 1 行与第 1 列、隐藏网格线、125% 缩放、横向打印、按 1 页宽 × 2 页高缩放与自定义页边距后，Excel 写出：
+在 `excel-native/worksheet/views-and-page-setup.xlsx` 中设置红色标签页颜色、冻结第 1 行与第 1 列、隐藏网格线、125% 缩放、横向打印、按 1 页宽 × 2 页高缩放与自定义页边距后，Excel 写出：
 
 ```xml
 <sheetPr><tabColor rgb="FFFF0000"/><pageSetUpPr fitToPage="1"/></sheetPr>

@@ -16,7 +16,7 @@
 
 2026-12-16 使用 Microsoft Excel for Mac 16.115.3（build 16.115.26112915），通过 AppleScript 新建工作簿，将第一张表命名为 `Direct`。依次将 B:C 两列、第 4 行设为粗体，向 D1 写入 41 并加粗，向 E1 写入 42，向 B4 写入 43 并设为斜体，向 F1 写入 44 并设数字格式 `0.0000`。保存为 Transitional XLSX。
 
-[原生样张](../../../../packages/xlsx/tests/fixtures/styles-direct-excel.xlsx)已替换作者和最后修改者并移除本机路径。解包后核对工作表与样式表字节均未改变。分别用 Excel 打开脱敏样张和两个变体的独立副本，读取值、粗体、斜体和数字格式，再原位保存并关闭。
+[原生样张](../../../../packages/xlsx/tests/fixtures/excel-native/styles/direct-references.xlsx)已替换作者和最后修改者并移除本机路径。解包后核对工作表与样式表字节均未改变。分别用 Excel 打开脱敏样张和两个变体的独立副本，读取值、粗体、斜体和数字格式，再原位保存并关闭。
 
 | 位置 | 原生 XML | 脱敏副本打开后的对象模型读数 |
 | --- | --- | --- |
