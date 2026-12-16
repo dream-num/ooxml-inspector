@@ -79,6 +79,8 @@ packages/xlsx/
 │       ├── shared/                   # lazy-rel-part.ts、name-match.ts
 │       ├── workbook/                 # index.ts (FWorkbook)、rel-loader.ts
 │       ├── worksheet/                # index.ts (FWorksheet)、cell.ts、cell-value.ts、row.ts、col.ts、range.ts、entities.ts、indexes.ts
+│       ├── style.ts                  # FStyle、FDeclaredStyle、FNamedStyle
+│       ├── number-format.ts          # FNumberFormat 与通用内建格式表
 │       └── chartsheet.ts             # FChartsheet 与 ChartsheetParts
 └── tests/
     ├── unit/                         # 自构造最小 XML / 合成 ZIP 单测

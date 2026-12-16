@@ -389,9 +389,9 @@ export interface FNumberFormat {
 | 无，编号在表外 | `undefined` | `undefined` |
 | 多条 | 抛出 `INVALID_STYLES` | 抛出 `INVALID_STYLES` |
 
-通用内建表取自 ECMA-376 第四版 Part 1 §18.8.30 的 All Languages 表，覆盖 0–4、9–22、37–40、45–49。结果不随运行环境变化。编号 14 在没有声明时得到 `mm-dd-yy`，在[显式覆盖样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/explicit-date-id-override.xlsx)中得到 `0.00000`。编号 27 和未定义的高编号均可读取 `id`，无需猜测格式串。标准写法与 Excel 对象模型读数的区别见[数字格式研究记录](../../research/xlsx/styles/num-fmts.md)。
+通用内建表取自 ECMA-376 第四版 Part 1 §18.8.30 的 All Languages 表，覆盖 0–4、9–22、37–40、45–49。查询只返回格式定义，不生成显示文本，结果不随运行环境变化。编号 14 在没有声明时得到 `mm-dd-yy`，在[显式覆盖样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/explicit-date-id-override.xlsx)中得到 `0.00000`。编号 27 和未定义的高编号均可读取 `id`，无需猜测格式串。标准写法与 Excel 对象模型读数的区别见[数字格式研究记录](../../research/xlsx/styles/num-fmts.md)。
 
 ### 10.2 TODO：地区相关能力
 
 - 验证地区专属编号的映射与回退，以及短日期、时间、货币和会计格式受地区偏好的影响。
-- 区分地区格式选择、格式代码本地化与最终显示文本。当前查询只读格式定义，不执行数值格式化。
+- 核对不同语言下的格式代码本地化规则，包括颜色关键字与分隔符。
