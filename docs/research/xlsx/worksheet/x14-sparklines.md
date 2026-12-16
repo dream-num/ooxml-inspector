@@ -39,7 +39,7 @@
 
 ## 复验方法和范围
 
-在装有 Excel 的 macOS 上，使用 Python 3.9 以上和 XlsxWriter 3.2.9，从仓库根目录运行 [比对脚本](probe-sparklines.py)。脚本用 [重存工具](../../../../.agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh) 依次打开九份独立副本，打印临时目录及组顺序。按目标列表比较前后文件，忽略属性排列和上述已知差异。每个临时目录都保留 `before.xlsx` 与 `after.xlsx`。
+在装有 Excel 的 macOS 上，使用 Python 3.9 以上和 XlsxWriter 3.2.9，从仓库根目录运行 [比对脚本](probe-sparklines.py)。脚本先打印制样目录，在其中生成多组迷你图和边界样张。随后用[重存工具](../../../../.agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh) 依次打开九份独立副本。每轮打印该次重存的目录和重存前后的组顺序。重存目录中保留 `before.xlsx` 和 `after.xlsx`。脚本按目标列表比较前后文件，忽略属性排列和上述已知差异。
 
 ```sh
 python3 docs/research/xlsx/worksheet/probe-sparklines.py

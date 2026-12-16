@@ -124,7 +124,7 @@ export interface DynamicArrayPropertiesExtension {
 export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownExtension;
 ```
 
-`WorksheetPart.extLst` 返回 `WorksheetExtension` 数组。未识别的 URI 仍保留为 `UnknownExtension`。`type: 'sparklineGroups'` 分支通过 `X14SparklineGroupsExtension.sparklineGroups` 保留文件内的组顺序。`X14SparklineGroup.f` 表示日期轴，`X14Sparkline.f` 表示单条的数据源，两者均可省略。单条的 `sqref` 保留原文并校验为单格。组标识在该集合内检查完整性与唯一性。颜色复用 `StyleColor`，不解析主题色或填充默认值。[迷你图实测](../../research/xlsx/worksheet/x14-sparklines.md) 记录了重存时的顺序变化。
+`WorksheetPart.extLst` 返回 `WorksheetExtension` 数组。未识别的 URI 仍保留为 `UnknownExtension`。`type: 'sparklineGroups'` 分支通过 `X14SparklineGroupsExtension.sparklineGroups` 保留文件内的组顺序。`X14SparklineGroup.f` 表示日期轴，`X14Sparkline.f` 表示单条的数据源，两者均可省略。单条的 `sqref` 保留原文并校验为单格。同一集合内的组可以全部省略 `xr2:uid`。若任一组声明了 `xr2:uid`，则所有组都必须声明，且值互不相同。颜色复用 `StyleColor`，不解析主题色或填充默认值。[迷你图实测](../../research/xlsx/worksheet/x14-sparklines.md) 记录了重存时的顺序变化。
 
 ### 3.2 Part Model 总览与按需加载策略
 
