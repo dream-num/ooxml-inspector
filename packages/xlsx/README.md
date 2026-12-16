@@ -35,7 +35,7 @@ if (ws) {
     console.log(frozenPane?.state, xf?.numFmtId);
 
     // 3. XML Tree & OPC: unmodeled blocks, <mc:AlternateContent>, or arbitrary parts
-    console.log(ws.xmlDocument().findFirst('extLst')?.rawStr());
+    console.log(ws.xmlDocument().findFirst('AlternateContent')?.rawStr());
     console.log(wb.rawPackage.part('/xl/pivotTables/pivotTable1.xml')?.path);
 }
 ```
