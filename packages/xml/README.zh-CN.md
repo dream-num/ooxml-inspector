@@ -63,13 +63,13 @@ console.log(rel?.range);           // { start: ..., end: ... }
 
 ## 公开 API
 
-- `readXml(rawSource, fn)` / `readXmlBytes(bytes, fn)`：同步流式拉取游标入口（自动剥离前导 UTF-8 BOM，回调结束时校验全文档良构性）。
-- `XmlReader`：拉取游标接口，提供 `readRoot()`、`readChildren(fn)`、`readText()`、`collectText()`、`skipElement()` 与 `readNode()`（流式截取当前元素子树为带继承命名空间的独立 `XmlNode`，拷贝脱离源码切片与节点字符串，不锁定外层大文档堆内存）。
-- `XmlStartTag`：开始标签视图，提供 `name`、`namespace`、`prefix`、`isSelfClosing`、`attr(localName, namespaceUri?)` 与 `attrs()`。
-- `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)`：按严格 UTF-8 与 XML 1.0 + 命名空间解析文档树。
-- `XmlDocument`：提供 `source`、`root`、`descendants(localName?, namespaceUri?)`、`findFirst(localName, namespaceUri?)`。
-- `XmlNode`：提供 `name`、`namespace`、`prefix`、`range`、`parent`、`rawStr()`、`toJSON()`（省略 `parent` 回指的无循环引用纯数据视图，安全支持 `JSON.stringify`）、`attrs()`、`attr(localName, namespaceUri?)`、`text()`、`collectText()`、`children()`、`forEachChild(fn)`、`child(localName, namespaceUri?)`、`childrenNamed(localName, namespaceUri?)`、`descendants(...)`、`findFirst(...)`。
-- `XmlAttr`、`CharRange`、`TextPos`、`XmlErrorCode`、`XmlError`：属性、源码字符区间、错误行列位置（`XmlError.pos`）与错误类型定义。
+- `readXml(rawSource, fn)` / `readXmlBytes(bytes, fn)`：同步流式拉取游标入口，自动剥离前导 UTF-8 BOM 并在结束时校验全文档良构性。
+- `XmlReader`：拉取游标，提供 `readRoot()`、`readChildren(fn)`、`readText()`、`collectText()`、`skipElement()`、`readNode()`（截取当前子树为独立 `XmlNode`）。
+- `XmlStartTag`：开始标签视图，提供 `name`、`namespace`、`prefix`、`isSelfClosing`、`attr()`、`attrs()`。
+- `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)`：按严格 UTF-8 与 XML 1.0 + 命名空间解析只读文档树。
+- `XmlDocument`：提供 `source`、`root`、`descendants()`、`findFirst()`。
+- `XmlNode`：提供节点元数据（`name`、`namespace`、`prefix`、`range`、`parent`）、属性与文本（`attr()`、`attrs()`、`text()`、`collectText()`）、树遍历与查询（`children()`、`forEachChild()`、`child()`、`childrenNamed()`、`descendants()`、`findFirst()`）以及 `rawStr()` / `toJSON()`。
+- `XmlAttr`、`CharRange`、`TextPos`、`XmlErrorCode`、`XmlError`：属性、字符区间、行列位置与错误类型定义。
 
 ## 许可
 

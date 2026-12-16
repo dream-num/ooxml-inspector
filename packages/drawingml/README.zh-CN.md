@@ -15,8 +15,8 @@
 ## 职责边界
 
 - **独立 DrawingML Part 解析**：
-  - `parseThemePart(part)` → `ThemePart`（`a:theme`，兼容 Transitional 与 Strict，含 `extLst: readonly DrawingExtension[]`），附带懒解析缓存的 `xmlDocument()`。
-  - `parseChartPart(part)` → `ChartPart`（`c:chartSpace`，兼容 Transitional 与 Strict，含 `extLst: readonly DrawingExtension[]`），覆盖 ECMA-376 全部 16 种图表类型、4 类坐标轴、系列公式与缓存、标题、图例、数据标签、趋势线、误差线与打印设置，附带懒解析缓存的 `xmlDocument()`。
+  - `parseThemePart(part)` → `ThemePart`（`a:theme`，兼容 Transitional 与 Strict），含 `extLst` 与懒解析缓存的 `xmlDocument()`。
+  - `parseChartPart(part)` → `ChartPart`（`c:chartSpace`，兼容 Transitional 与 Strict），覆盖 ECMA-376 全部 16 种图表类型、4 类坐标轴、系列公式与缓存、标题、图例、数据标签、趋势线、误差线、打印设置与 `extLst`，附带懒解析缓存的 `xmlDocument()`。
 - **宿主无关的 `a:` 子树流式读取器**：
   - 颜色基元：`readDrawingColor`、`readDrawingColorElement`、`isDrawingColorTag`。
   - 几何与变换：`parseDrawingCoordinate`、`parsePositiveCoordinate`、`readDrawingPoint2D`、`readDrawingSize2D`、`readDrawingTransform2D`、`readDrawingGroupTransform2D`、`readDrawingRelativeRect`。
