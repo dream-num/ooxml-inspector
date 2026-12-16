@@ -1,9 +1,0 @@
-{
-    "ooxml_inspector": [
-        "packages/xml",
-        "packages/opc",
-        "packages/drawingml",
-        "packages/xlsx",
-        "packages/ooxml-inspector"
-    ]
-}

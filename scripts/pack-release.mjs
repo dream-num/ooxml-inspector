@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 
 const STABLE_OR_PRERELEASE_RE =
     /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.[0-9A-Za-z.-]+)?$/u;
@@ -14,6 +14,19 @@ function fail(message) {
 
 function readJson(filePath) {
     return JSON.parse(readFileSync(filePath, 'utf8'));
+}
+
+function discoverPublicWorkspaceDirs() {
+    const workspacePkgs = JSON.parse(
+        execFileSync('pnpm', ['m', 'ls', '--json', '--depth', '-1'], { encoding: 'utf8' }),
+    );
+    const dirs = workspacePkgs
+        .filter((pkg) => pkg.private !== true)
+        .map((pkg) => relative(process.cwd(), pkg.path).replace(/\\/gu, '/') || '.');
+    if (dirs.length === 0) {
+        fail('No non-private workspace packages discovered from pnpm-workspace.yaml.');
+    }
+    return dirs;
 }
 
 function sanitizeSegment(raw) {
@@ -41,7 +54,7 @@ function deriveVersion(baseVersion, channel, refName, sha) {
     return `${core}-dev.${branchSlug}-${shortSha}`;
 }
 
-function resolveTargetVersion(unitKey, dirs, channel, override, refName, sha) {
+function resolveTargetVersion(dirs, channel, override, refName, sha) {
     const versions = dirs.map((dir) => {
         const pkg = readJson(resolve(dir, 'package.json'));
         if (typeof pkg.version !== 'string' || !pkg.version) {
@@ -51,21 +64,17 @@ function resolveTargetVersion(unitKey, dirs, channel, override, refName, sha) {
     });
     const unique = new Set(versions);
     if (unique.size !== 1) {
-        fail(
-            `Release unit "${unitKey}" has mismatched package versions: ${[...unique].join(', ')}.`,
-        );
+        fail(`Workspace packages have mismatched versions: ${[...unique].join(', ')}.`);
     }
     const currentVersion = versions[0];
     const trimmedOverride = (override || '').trim();
 
     if (channel === 'candidate') {
         if (trimmedOverride) {
-            fail(`Version override for "${unitKey}" is not allowed in candidate channel.`);
+            fail('version_override is not allowed in candidate channel.');
         }
         if (!STABLE_OR_PRERELEASE_RE.test(currentVersion)) {
-            fail(
-                `Release unit "${unitKey}" version "${currentVersion}" is not a promotable candidate SemVer.`,
-            );
+            fail(`Workspace version "${currentVersion}" is not a promotable candidate SemVer.`);
         }
         return currentVersion;
     }
@@ -73,9 +82,7 @@ function resolveTargetVersion(unitKey, dirs, channel, override, refName, sha) {
     if (channel === 'insiders') {
         const target = trimmedOverride || deriveVersion(currentVersion, 'insiders', refName, sha);
         if (!INSIDERS_RE.test(target)) {
-            fail(
-                `Insiders version for "${unitKey}" must match X.Y.Z-insiders.<suffix>, got "${target}".`,
-            );
+            fail(`Insiders version must match X.Y.Z-insiders.<suffix>, got "${target}".`);
         }
         return target;
     }
@@ -83,7 +90,7 @@ function resolveTargetVersion(unitKey, dirs, channel, override, refName, sha) {
     if (channel === 'dev') {
         const target = trimmedOverride || deriveVersion(currentVersion, 'dev', refName, sha);
         if (!DEV_RE.test(target)) {
-            fail(`Dev version for "${unitKey}" must match X.Y.Z-dev.<suffix>, got "${target}".`);
+            fail(`Dev version must match X.Y.Z-dev.<suffix>, got "${target}".`);
         }
         return target;
     }
@@ -92,9 +99,8 @@ function resolveTargetVersion(unitKey, dirs, channel, override, refName, sha) {
 }
 
 function main() {
-    const configPath = process.env.RELEASE_UNITS_CONFIG || '.github/release-units.json';
-    const inputs = JSON.parse(process.env.RELEASE_INPUTS || '{}');
-    const channel = String(inputs.channel || '').trim();
+    const channel = String(process.env.RELEASE_CHANNEL || '').trim();
+    const override = String(process.env.RELEASE_VERSION_OVERRIDE || '').trim();
     const baseBranch = process.env.BASE_BRANCH || 'main';
     const refName = process.env.GITHUB_REF_NAME || '';
     const sha = process.env.GITHUB_SHA || '';
@@ -115,59 +121,40 @@ function main() {
         }
     }
 
-    const units = readJson(resolve(configPath));
-    const selectedUnits = Object.entries(units).filter(([key]) => Boolean(inputs[key]));
-    if (selectedUnits.length === 0) {
-        fail('Select at least one release unit to publish.');
-    }
+    const dirs = discoverPublicWorkspaceDirs();
+    const targetVersion = resolveTargetVersion(dirs, channel, override, refName, sha);
 
-    const releaseRoot = resolve('.release');
-    rmSync(releaseRoot, { recursive: true, force: true });
-    mkdirSync(releaseRoot, { recursive: true });
+    const outDir = resolve('.release/tarballs');
+    rmSync(outDir, { recursive: true, force: true });
+    mkdirSync(outDir, { recursive: true });
 
-    const outputs = {};
-    for (const key of Object.keys(units)) {
-        outputs[`${key}_version`] = '';
-    }
-
-    for (const [unitKey, dirs] of selectedUnits) {
-        const unitSlug = unitKey.replace(/_/gu, '-');
-        const override = inputs[`${unitKey}_override`];
-        const targetVersion = resolveTargetVersion(unitKey, dirs, channel, override, refName, sha);
-        const outDir = join(releaseRoot, unitSlug);
-        mkdirSync(outDir, { recursive: true });
-
-        const originals = new Map();
-        try {
-            if (channel !== 'candidate') {
-                for (const dir of dirs) {
-                    const pkgPath = resolve(dir, 'package.json');
-                    const raw = readFileSync(pkgPath, 'utf8');
-                    originals.set(pkgPath, raw);
-                    const pkg = JSON.parse(raw);
-                    pkg.version = targetVersion;
-                    writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 4)}\n`, 'utf8');
-                }
-            }
-
+    const originals = new Map();
+    try {
+        if (channel !== 'candidate') {
             for (const dir of dirs) {
-                execFileSync('pnpm', ['pack', '--pack-destination', outDir], {
-                    cwd: resolve(dir),
-                    stdio: 'inherit',
-                });
-            }
-        } finally {
-            for (const [pkgPath, raw] of originals.entries()) {
-                writeFileSync(pkgPath, raw, 'utf8');
+                const pkgPath = resolve(dir, 'package.json');
+                const raw = readFileSync(pkgPath, 'utf8');
+                originals.set(pkgPath, raw);
+                const pkg = JSON.parse(raw);
+                pkg.version = targetVersion;
+                writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 4)}\n`, 'utf8');
             }
         }
 
-        outputs[`${unitKey}_version`] = targetVersion;
+        for (const dir of dirs) {
+            execFileSync('pnpm', ['pack', '--pack-destination', outDir], {
+                cwd: resolve(dir),
+                stdio: 'inherit',
+            });
+        }
+    } finally {
+        for (const [pkgPath, raw] of originals.entries()) {
+            writeFileSync(pkgPath, raw, 'utf8');
+        }
     }
 
     if (outputFile) {
-        const lines = Object.entries(outputs).map(([k, v]) => `${k}=${v}`);
-        appendFileSync(outputFile, `${lines.join('\n')}\n`, 'utf8');
+        appendFileSync(outputFile, `version=${targetVersion}\n`, 'utf8');
     }
 }
 

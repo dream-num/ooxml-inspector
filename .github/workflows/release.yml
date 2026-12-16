@@ -1,11 +1,10 @@
 name: Release to Insider NPM
-run-name: Release (${{ inputs.channel }})${{ inputs.ooxml_inspector_override && format(' {0}', inputs.ooxml_inspector_override) || '' }}
+run-name: Release (${{ inputs.channel }})${{ inputs.version_override && format(' {0}', inputs.version_override) || '' }}
 
-# Unified release entrypoint:
-# 1. Release channel at top (candidate / insiders / dev).
-# 2. Release unit checkbox (mapped via .github/release-units.json).
-# 3. Optional version override at bottom (insiders/dev only; rejected in candidate mode).
-# Never creates a Git tag; immutable tags are created only after Promote Public NPM succeeds.
+# Unified release entrypoint driven by pnpm-workspace.yaml:
+# - Discovers all non-private workspace packages automatically (fixed versioning).
+# - Builds, tests, verifies release readiness, packs tarballs, and publishes to Insider NPM via OIDC.
+# - Never creates a Git tag; immutable tags are created only after Promote Public NPM succeeds.
 
 on:
   workflow_dispatch:
@@ -19,13 +18,8 @@ on:
           - candidate
           - insiders
           - dev
-      ooxml_inspector:
-        description: "Publish ooxml-inspector (5-package fixed group)"
-        required: true
-        type: boolean
-        default: true
-      ooxml_inspector_override:
-        description: "Version override (insiders/dev only; leave empty to auto-derive)"
+      version_override:
+        description: "Optional version override (insiders/dev only; leave empty to auto-derive; rejected in candidate)"
         required: false
         type: string
         default: ""
@@ -65,20 +59,19 @@ jobs:
           node scripts/check-release-readiness.mjs
 
       - id: pack
-        name: Pack release tarballs
+        name: Pack workspace tarballs
         env:
           BASE_BRANCH: ${{ github.event.repository.default_branch }}
-          RELEASE_UNITS_CONFIG: .github/release-units.json
-          RELEASE_INPUTS: ${{ toJSON(inputs) }}
-        run: node scripts/pack-release-units.mjs
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+          RELEASE_VERSION_OVERRIDE: ${{ inputs.version_override }}
+        run: node scripts/pack-release.mjs
 
       - name: Publish tarballs to Insider NPM via OIDC and upload receipt
-        if: steps.pack.outputs.ooxml_inspector_version != ''
         uses: dream-num/release-actions/publish-npm-insider@v1
         with:
-          tarballs-dir: .release/ooxml-inspector
+          tarballs-dir: .release/tarballs
           channel: ${{ inputs.channel }}
-          version: ${{ steps.pack.outputs.ooxml_inspector_version }}
+          version: ${{ steps.pack.outputs.version }}
 
       - name: Notify Insider NPM release channel
         if: always()
@@ -88,5 +81,5 @@ jobs:
           event: insider-publish
           status: ${{ job.status }}
           product: ooxml-inspector
-          version: ${{ steps.pack.outputs.ooxml_inspector_version }}
+          version: ${{ steps.pack.outputs.version }}
           channel: ${{ inputs.channel }}

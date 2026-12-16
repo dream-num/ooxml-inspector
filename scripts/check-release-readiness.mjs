@@ -159,41 +159,24 @@ function checkPackageMetadataAndTarball(dir, tmpRoot) {
 }
 
 function main() {
-    const units = readJson(resolve('.github/release-units.json'));
-    const assigned = new Set(Object.values(units).flat());
-
     const workspacePkgs = JSON.parse(
         execFileSync('pnpm', ['m', 'ls', '--json', '--depth', '-1'], { encoding: 'utf8' }),
     );
     const publicDirs = workspacePkgs
         .filter((pkg) => pkg.private !== true)
         .map((pkg) => relative(process.cwd(), pkg.path).replace(/\\/gu, '/') || '.');
-    const publicDirSet = new Set(publicDirs);
 
-    const missingFromUnits = publicDirs.filter((dir) => !assigned.has(dir));
-    if (missingFromUnits.length > 0) {
-        recordError(
-            `Unassigned public package(s) missing from .github/release-units.json: ${missingFromUnits.join(', ')}`,
-        );
+    if (publicDirs.length === 0) {
+        recordError('No non-private workspace packages discovered from pnpm-workspace.yaml.');
     }
 
-    for (const [unitKey, dirs] of Object.entries(units)) {
-        const versions = new Set();
-        for (const dir of dirs) {
-            if (!publicDirSet.has(dir)) {
-                recordError(
-                    `Release unit "${unitKey}" lists "${dir}", which is not a public workspace package.`,
-                );
-                continue;
-            }
-            const pkg = readJson(resolve(dir, 'package.json'));
-            versions.add(pkg.version);
-        }
-        if (versions.size > 1) {
-            recordError(
-                `Release unit "${unitKey}" has mismatched package versions: ${[...versions].join(', ')}.`,
-            );
-        }
+    const versions = new Set(
+        publicDirs.map((dir) => readJson(resolve(dir, 'package.json')).version),
+    );
+    if (versions.size > 1) {
+        recordError(
+            `Public workspace packages have mismatched versions: ${[...versions].join(', ')}.`,
+        );
     }
 
     checkPublicDocs(['README.md', 'README.zh-CN.md', 'docs/release.md']);
