@@ -138,7 +138,7 @@ pnpm test        # 单元测试与真机 Excel 样张集成测试
 
 - 领域术语表：[CONTEXT.md](./CONTEXT.md)
 - 整体架构与分层原则：[docs/design/architecture.md](./docs/design/architecture.md)
-- 模块设计：[xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md)
+- 模块设计：[xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md)
 - OOXML 规范调研与 Excel 实测档案：`docs/research/`
 - 开发与协作指引：[AGENTS.md](./AGENTS.md)
 

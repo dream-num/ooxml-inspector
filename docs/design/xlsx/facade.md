@@ -1,0 +1,236 @@
+# `@ooxml-inspector/xlsx` Facade 专项设计
+
+本文档定义 `@ooxml-inspector/xlsx` 的 **Facade（高层只读语义门面，`src/facade/*`）** 的设计取舍、核心契约与反查不变量。模块总览与 Part Model 见 [README.md](./README.md)，规范术语见 [CONTEXT.md](../../../CONTEXT.md)。
+
+## 1. 职责边界与核心取舍
+
+Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、跨 Part 解引用与便捷查询，不重复触碰 ZIP 或重新解析 XML，也不向 Part Model 回写任何派生状态。
+
+1. **`F*` 前缀与三层入口显式对称**
+   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FHyperlink`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`Hyperlink` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
+   - **Part 级下钻统一经 `.parts`**：`wb.parts`、`ws.parts`、`cs.parts` 收拢各层级的 1:1 OOXML Part Model 按需懒加载入口。
+   - **元素级下钻统一经 `.partModel`**：`cell.partModel`、`link.partModel`、`comment.partModel`、`tc.partModel` 直达底层忠实对象。
+   - **XML Tree 与 OPC 容器**：统一经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
+
+2. **全页签视图与过滤投影分离**
+   - `FWorkbook.tabs` 与 `sheets()` / `sheet()` / `sheetAt()` / `activeSheet()` 以判别联合 `type FSheet = FWorksheet | FChartsheet` 表达 `workbook.xml` `<sheets>` 的完整页签视图，其 0-based `tabIndex` 与 OOXML `activeTab`、`localSheetId` 严格同坐标系。
+   - `worksheets()` / `worksheet()` / `worksheetAt()` / `worksheetNames` 与 `chartsheets()` / `chartsheet()` / `chartsheetAt()` / `chartsheetNames` 明确作为按类型的过滤投影。
+   - 所有按名查找（页签、定义名称、表格）与人员 GUID 查找均大小写不敏感。
+
+3. **按需轻量句柄与缺失格语义**
+   - 底层流式解析只产出纯数据 `Cell`（保存在 `WorksheetPart.rows`）。`FCell` 与 `FRange` 仅在调用时轻量创建，不预先为整表分配句柄。
+   - 即使 XML `<sheetData>` 中不存在对应 `<c>`（`cell.exists === false`、`cell.partModel === undefined`），`ws.cell('C2')` 仍返回合法只读 `FCell` 句柄：`value` 为 `null`、`valueType` 为 `'empty'`，且合并区域、超链接、批注、线程批注、表格、数据验证与条件格式反查照常生效，绝不修改或污染 `ws.usedRange()` 与 `ws.iterCells()`。
+
+4. **`dimension()` 与 `usedRange()` 对称共存**
+   - `ws.dimension()` 包装 XML `<dimension ref="..."/>` 声明范围（省略时为 `undefined`）；
+   - `ws.usedRange()` 按 `<sheetData>` 中实际存在的 `<c>` 计算最小外接矩形（空表时为 `undefined`），与 `ws.iterCells()` 覆盖范围一致；
+   - 两者均返回 `FRange | undefined`，方便在导出检查中直接对照声明边界与真实数据边界（例如 Excel 在空表写出 `<dimension ref="A1"/>` 时，`dimension()?.ref === 'A1'` 而 `usedRange() === undefined`）。
+
+## 2. 核心 API 契约
+
+### 2.1 工作簿与页签（`src/facade/workbook/`、`chartsheet.ts`）
+
+```ts
+export type OpenWorkbookOptions = OpenPackageOptions;
+export function openWorkbook(bytes: Uint8Array, options?: OpenWorkbookOptions): FWorkbook;
+
+export type FSheet = FWorksheet | FChartsheet;
+export type WorkbookTabKind = 'worksheet' | 'chartsheet' | 'other';
+
+export interface WorkbookTab {
+    readonly tabIndex: number;
+    readonly kind: WorkbookTabKind;
+    readonly name: string;
+    readonly sheetId: number;
+    readonly state: SheetState;
+}
+
+export interface WorkbookDefinedNameOptions {
+    /** 目标工作表作用域（页签名或同工作簿 `FSheet` 实例；大小写不敏感）。 */
+    readonly sheet?: string | FSheet;
+    /** 为 `true` 时仅匹配指定表的局部定义名称，不回退全局。 */
+    readonly localOnly?: boolean;
+}
+
+export interface WorkbookTableMatch {
+    readonly worksheet: FWorksheet;
+    readonly table: TablePart;
+}
+
+export interface WorkbookParts {
+    readonly workbook: WorkbookPart;
+    sharedStrings(): SharedStringsPart | undefined;
+    styles(): StylesPart | undefined;
+    theme(): ThemePart | undefined;
+    metadata(): MetadataPart | undefined;
+    calcChain(): CalcChainPart | undefined;
+    coreProperties(): CoreProperties | undefined;
+    extendedProperties(): ExtendedPropertiesPart | undefined;
+    customProperties(): CustomPropertiesPart | undefined;
+    externalLinks(): readonly ExternalLinkPart[];
+    persons(): PersonsPart | undefined;
+}
+
+export interface ChartsheetParts {
+    readonly chartsheet: ChartsheetPart;
+    drawing(): DrawingPart;
+    charts(): readonly ChartPart[];
+}
+
+export class FWorkbook {
+    readonly date1904: boolean;
+    readonly tabs: readonly WorkbookTab[];
+    readonly worksheetNames: readonly string[];
+    readonly chartsheetNames: readonly string[];
+    readonly parts: WorkbookParts;
+    readonly rawPackage: Package;
+    readonly rawPart: Part;
+
+    static open(bytes: Uint8Array, options?: OpenWorkbookOptions): FWorkbook;
+    xmlDocument(): XmlDocument;
+
+    hasSheet(name: string): boolean;
+    sheet(name: string): FSheet | undefined;
+    sheetAt(tabIndex: number): FSheet | undefined;
+    sheets(): readonly FSheet[];
+    activeSheet(): FSheet | undefined;
+
+    hasWorksheet(name: string): boolean;
+    worksheet(name: string): FWorksheet | undefined;
+    worksheetAt(index: number): FWorksheet | undefined;
+    worksheets(): readonly FWorksheet[];
+
+    hasChartsheet(name: string): boolean;
+    chartsheet(name: string): FChartsheet | undefined;
+    chartsheetAt(index: number): FChartsheet | undefined;
+    chartsheets(): readonly FChartsheet[];
+
+    definedName(name: string, options?: WorkbookDefinedNameOptions): DefinedName | undefined;
+    definedNames(options?: WorkbookDefinedNameOptions): readonly DefinedName[];
+    table(name: string): WorkbookTableMatch | undefined;
+    tables(): readonly WorkbookTableMatch[];
+    person(id: string): Person | undefined;
+    sharedStrings(): readonly string[];
+}
+
+export class FChartsheet {
+    readonly kind = 'chartsheet' as const;
+    readonly tabIndex: number;
+    readonly name: string;
+    readonly sheetId: number;
+    readonly state: SheetState;
+    readonly path: string;
+    readonly rawPart: Part;
+    readonly parts: ChartsheetParts;
+
+    xmlDocument(): XmlDocument;
+}
+```
+
+### 2.2 工作表、区域与单元格（`src/facade/worksheet/`）
+
+```ts
+export type CellValueType = 'empty' | 'number' | 'string' | 'boolean' | 'error';
+export type CellValue = number | string | boolean | null;
+export interface ResolvedCellValue {
+    readonly value: CellValue;
+    readonly valueType: CellValueType;
+}
+export function resolveCellValue(
+    cell: Cell,
+    sharedStrings?: readonly string[],
+    partPath?: string,
+): ResolvedCellValue;
+
+export interface WorksheetParts {
+    readonly worksheet: WorksheetPart;
+    tables(): readonly TablePart[];
+    comments(): CommentsPart | undefined;
+    threadedComments(): ThreadedCommentsPart | undefined;
+    drawing(): DrawingPart | undefined;
+    charts(): readonly ChartPart[];
+}
+
+export class FWorksheet {
+    readonly kind = 'worksheet' as const;
+    readonly tabIndex: number;
+    readonly name: string;
+    readonly sheetId: number;
+    readonly state: SheetState;
+    readonly path: string;
+    readonly rawPart: Part;
+    readonly parts: WorksheetParts;
+
+    dimension(): FRange | undefined;
+    usedRange(): FRange | undefined;
+    mergedRanges(): readonly FRange[];
+    cell(ref: string): FCell;
+    cell(row: number, col: number): FCell;
+    range(ref: string): FRange;
+    range(startRow: number, startCol: number, endRow: number, endCol: number): FRange;
+    iterCells(): IterableIterator<FCell>;
+    row(rowNumber: number): Row | undefined;
+    col(col: number | string): Col | undefined;
+    tables(): readonly TablePart[];
+    table(name: string): TablePart | undefined;
+    hyperlinks(): readonly FHyperlink[];
+    comments(): readonly FComment[];
+    threadedComments(): readonly FThreadedComment[];
+    xmlDocument(): XmlDocument;
+}
+
+export class FRange {
+    readonly worksheet: FWorksheet;
+    readonly ref: string;
+    readonly startRow: number;
+    readonly startCol: number;
+    readonly endRow: number;
+    readonly endCol: number;
+    readonly rowCount: number;
+    readonly colCount: number;
+
+    values(): CellValue[][];
+    cells(): FCell[][];
+    iterCells(): IterableIterator<FCell>;
+    iterRows(): IterableIterator<FCell[]>;
+    iterCols(): IterableIterator<FCell[]>;
+    contains(ref: string): boolean;
+    contains(row: number, col: number): boolean;
+}
+
+export class FCell {
+    readonly worksheet: FWorksheet;
+    readonly ref: string;
+    readonly row: number;
+    readonly col: number;
+    readonly exists: boolean;
+    readonly partModel: Cell | undefined;
+    readonly value: CellValue;
+    readonly valueType: CellValueType;
+    readonly formula: string | undefined;
+    readonly richText: RichText | undefined;
+
+    mergedRange(): FRange | undefined;
+    hyperlink(): FHyperlink | undefined;
+    comment(): FComment | undefined;
+    threadedComments(): readonly FThreadedComment[];
+    table(): TablePart | undefined;
+    dataValidations(): readonly DataValidation[];
+    conditionalFormattings(): readonly ConditionalFormatting[];
+}
+```
+
+表内跨 Part 语义实体接口（具体字段见 `dist/facade/worksheet/entities.d.ts`）：
+- `FHyperlink`：自动经工作表 `.rels` 解引用外链 URL 或内部目标（`target`），保留 `range`、`location`、`tooltip`、`display`、`partModel`。
+- `FComment`：自动经 `CommentsPart.authors[authorId]` 解引用 `author` 并经 `richTextToPlainText()` 计算 `text`，保留 `richText` 与 `partModel`。
+- `FThreadedComment` / `FThreadedCommentMention`：自动经 `wb.person()` 解引用 `author` 与 `@mention` 的 `person`，保留 `createdAt`（`dT`）、`done`、`partModel`。
+
+## 3. 硬不变量与性能边界
+
+1. **坐标校验 fail-fast**：`ws.cell()`、`ws.range()`、`ws.row()`、`ws.col()` 与 `range.contains()` 收到非正整数、非法 A1/列字母字符串或起止倒置范围时，立即抛出 `XlsxError('INVALID_CELL_REF')`；合法但稀疏缺失的行列返回 `undefined`。
+2. **共享字符串按需触发与一致报错**：仅在访问 `t="s"` 且含非空 `<v>` 单元格的 `FCell.value` / `FCell.valueType` / `FCell.richText` 时才懒加载 `sharedStrings.xml`；索引非法、缺少 `sharedStrings.xml` 或索引越界统一抛出 `XlsxError('INVALID_SHARED_STRING_INDEX')`。
+3. **稀疏安全遍历**：`ws.iterCells()` 与 `range.iterCells()` 直接遍历 `WorksheetPart.rows` 中真实存在的 `<c>`，不按矩形网格展开，对 `A1:XFD1048576` 等整表范围保持 O(实际单元格数) 与常数额外内存；`values()` / `cells()` / `iterRows()` / `iterCols()` 面向已知有界区域的稠密读取。
+4. **O(1) 单格批注反查索引**：`WorksheetEntityIndex` 为单格传统批注与单格线程批注建立坐标键 `Map`（首次命中优先），避免遍历 `ws.iterCells()` 时对每格线性扫描批注数组导致 O(N×M) 退化；遇到罕见多格范围线程批注时自动回退范围扫描以保持文档顺序。
+5. **线程批注无 `ref` 回复归属**：`[MS-XLSX]` 允许线程回复省略 `ref`、仅通过 `parentId` 挂在父批注下。索引构建时沿 `parentId` 链（带 `visited` 集合防环路）解析有效目标单元格，使其正确命中 `cell.threadedComments()`，同时不篡改 `reply.ref` 与 `partModel.ref`（保持 `undefined`）。
+6. **跨工作簿隔离校验**：向 `wb.definedName()` / `wb.definedNames()` 传入不属于当前 `FWorkbook` 的 `FSheet` 实例时抛出 `XlsxError('INVALID_WORKBOOK')`。
+7. **关系目标复用缓存**：当不同页签共享同一底层工作表、图表工作表、绘图或图表 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。

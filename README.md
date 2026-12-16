@@ -138,7 +138,7 @@ pnpm test        # Unit tests + real Excel fixture integration tests
 
 - Domain glossary: [CONTEXT.md](./CONTEXT.md)
 - Architecture overview: [docs/design/architecture.md](./docs/design/architecture.md)
-- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md)
+- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md)
 - ECMA-376 & real Excel empirical notes: `docs/research/`
 - Contributor & agent guidelines: [AGENTS.md](./AGENTS.md)
 
