@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { selectCellStyleIndex } from '../../src/facade/worksheet/cell-style.js';
 import { openWorkbook } from '../../src/index.js';
 
 const fixtures = new URL('../fixtures/style-components/', import.meta.url);
@@ -45,11 +46,7 @@ describe('Excel 样式组件对照', () => {
         for (const [ref, , , ...expected] of cases.get(name) ?? []) {
             if (!ref) throw new Error(name);
             const cell = ws.cell(ref);
-            const row = ws.row(cell.row).partModel;
-            const col = ws.parts.worksheet.cols.findLast(
-                (c) => c.min <= cell.col && cell.col <= c.max,
-            );
-            const index = cell.exists ? cell.partModel?.s : row?.customFormat ? row.s : col?.style;
+            const index = selectCellStyleIndex(cell);
             const xf = styles.cellXfs[index ?? 0];
             if (!xf) throw new Error(ref);
             const font = styles.fonts[xf.fontId ?? 0];

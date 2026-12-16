@@ -254,3 +254,5 @@ export class FCell {
 例如一个 `<col min="2" max="5" width="20" style="3"/>` 覆盖 B 至 E 列。`ws.col('B').col` 为 2，`ws.col('C').col` 为 3，两者共享同一个 `partModel`。句柄按需创建，查询时不展开列范围、不新增行或单元格，`usedRange()` 和 `iterCells()` 的结果保持不变。
 
 `FCell`、`FRow`、`FCol` 统一通过 `declaredStyle(): FDeclaredStyle | undefined` 查询[直接声明的样式](./styles.md#5-直接声明的样式查询)。
+
+[单元格坐标样式草案](./styles.md#6-单元格坐标样式草案)另为 `FCell` 提议 `style(): FStyle | undefined`，用于查询该坐标选中的基础格式。

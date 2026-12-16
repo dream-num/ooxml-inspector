@@ -2,6 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { assert, describe, expect, it } from 'vitest';
 
 import { OFFICE_REL_NS, SPREADSHEET_NS } from '../../../src/common/namespace.js';
+import { selectCellStyleIndex } from '../../../src/facade/worksheet/cell-style.js';
 import type { FDeclaredStyle } from '../../../src/index.js';
 import { openWorkbook } from '../../../src/index.js';
 
@@ -50,6 +51,18 @@ function workbook(styles?: string) {
         }),
     );
 }
+
+describe('坐标样式索引', () => {
+    it('省略索引和显式零保持可区分，选择索引无需样式表', () => {
+        const ws = required(workbook().worksheetAt(0));
+        expect(selectCellStyleIndex(ws.cell('A1'))).toBe(0);
+        expect(selectCellStyleIndex(ws.cell('B1'))).toBeUndefined();
+        expect(selectCellStyleIndex(ws.cell('A2'))).toBe(1);
+        expect(selectCellStyleIndex(ws.cell('B2'))).toBe(0);
+        expect(selectCellStyleIndex(ws.cell('C1'))).toBeUndefined();
+        expect(selectCellStyleIndex(ws.cell('D3'))).toBeUndefined();
+    });
+});
 
 describe('直接声明的样式', () => {
     it('显式索引 0 在同一工作簿内共享，省略时不回退到行列样式', () => {
