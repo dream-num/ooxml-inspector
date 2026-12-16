@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { openWorkbook, xlsx } from '../src/index.js';
+import type { FNamedStyle } from '../src/xlsx.js';
 import { FCol, FWorkbook, openWorkbook as openFromSubpath } from '../src/xlsx.js';
 
 const fixturePath = path.resolve(
@@ -29,5 +30,19 @@ describe('ooxml-inspector aggregate entry', () => {
         const f1 = wb3.worksheetAt(0)?.cell('F1');
         expect(f1?.value).toBe('#DIV/0!');
         expect(f1?.valueType).toBe('error');
+    });
+
+    it('通过根入口、xlsx 命名空间和子路径查询工作簿样式', () => {
+        const bytes = fs.readFileSync(
+            new URL(
+                '../../xlsx/tests/fixtures/excel-native/styles/named-style-local-overrides.xlsx',
+                import.meta.url,
+            ),
+        );
+        const named: xlsx.FNamedStyle | undefined = openWorkbook(bytes).namedStyle('Probe');
+        const normal: FNamedStyle | undefined = openFromSubpath(bytes).normalStyle();
+        expect(named?.font?.b).toBe(true);
+        expect(normal?.builtinId).toBe(0);
+        expect(xlsx.openWorkbook(bytes).defaultStyle()?.namedStyle?.name).toBe(normal?.name);
     });
 });

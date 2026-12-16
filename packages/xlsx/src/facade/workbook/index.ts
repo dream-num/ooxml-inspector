@@ -33,6 +33,7 @@ import type { WorksheetPart } from '../../parts/worksheet/index.js';
 import { FChartsheet } from '../chartsheet.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 import { normalizeName } from '../shared/name-match.js';
+import type { FNamedStyle, FStyle } from '../style.js';
 import { createStyleLookup } from '../style.js';
 import { FWorksheet } from '../worksheet/index.js';
 import { WorkbookRelLoader } from './rel-loader.js';
@@ -521,6 +522,26 @@ export class FWorkbook {
     // ------------------------------------------------------------------
     // 工作簿级跨表查找与常用语义辅助
     // ------------------------------------------------------------------
+
+    /** 查询默认单元格格式 cellXfs[0]，缺少该记录时返回 undefined。 */
+    defaultStyle(): FStyle | undefined {
+        return this.styleLookup.selected(undefined, this.parts.workbook.path);
+    }
+
+    /** 按文件顺序枚举全部命名样式声明，包括隐藏和未命名项。 */
+    namedStyles(): readonly FNamedStyle[] {
+        return this.styleLookup.namedStyles();
+    }
+
+    /** 按文件中的名称查找，忽略大小写。 */
+    namedStyle(name: string): FNamedStyle | undefined {
+        return this.styleLookup.namedStyle(name);
+    }
+
+    /** 按内建 ID 0 查找 Normal，名称可随文件语言变化。 */
+    normalStyle(): FNamedStyle | undefined {
+        return this.styleLookup.normalStyle();
+    }
 
     /**
      * 按名称查找定义名称（大小写不敏感）。

@@ -47,7 +47,7 @@ Start at the highest level that answers your question and drop down only when yo
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and Part-level `extLst` exposed as typed branches or `XmlNode` fallbacks |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
@@ -64,6 +64,8 @@ Start at the highest level that answers your question and drop down only when yo
   - Filtered worksheet projection (case-insensitive): `worksheetNames`, `hasWorksheet(name)`, `worksheet(name)`, `worksheetAt(index)`, `worksheets()`.
   - Filtered chartsheet projection (case-insensitive): `chartsheetNames`, `hasChartsheet(name)`, `chartsheet(name)`, `chartsheetAt(index)`, `chartsheets()`.
   - Workbook-level lookups & semantics: `definedName(name, options?)`, `definedNames(options?)` (sheet-local shadows global), `table(name)`, `tables()`, `person(id)`, `sharedStrings()` (decoded shared string table with single-pass `ST_Xstring` unescaping and `<rPh>` excluded), `date1904`.
+  - `defaultStyle()` reads the default cell format (`cellXfs[0]`). `normalStyle()` looks up the Normal named style by built-in ID 0. These formats can differ. Each method returns `undefined` if its record is absent.
+  - `namedStyles()` lists declarations in file order, including hidden and unnamed entries. `namedStyle(name)` matches the stored name case-insensitively. A lookup with no match returns `undefined`. Multiple matches raise `INVALID_STYLES`.
   - Part Model & XML/OPC drill-down: `parts` (`WorkbookParts`: `workbook`, `sharedStrings()`, `styles()`, `theme()`, `metadata()`, `calcChain()`, `coreProperties()`, `extendedProperties()`, `customProperties()`, `externalLinks()`, `persons()`), `xmlDocument()`, `rawPart`, `rawPackage`.
 - **`FWorksheet`** (`kind: 'worksheet'`, `tabIndex`)
   - Metadata and bounds: `name`, `sheetId`, `state`, `path`, `dimension()`, `usedRange()`, `mergedRanges()`.
@@ -81,6 +83,9 @@ Start at the highest level that answers your question and drop down only when yo
   - `cell.declaredStyle()`, `ws.row(2).declaredStyle()`, and `ws.col('B').declaredStyle()` follow only the explicit XF reference on that cell, row, or column. An omitted index returns `undefined`. An explicit zero selects the first record.
   - `index` and `partModel` expose the index and raw XF. Read `font`, `fill`, `border`, `alignment`, `protection`, and `numFmt` directly, without inheritance or built-in format expansion.
   - Missing XFs, invalid component indices, and duplicate number format IDs raise `INVALID_STYLES` when the affected record or component is accessed.
+- **`FNamedStyle`**
+  - `partModel` holds the declaration. `xf` refers to `cellStyleXfs[xfId]`. Font, fill, border, number format, alignment, and protection preserve omissions in that definition. Local overrides can make `cell.style()?.numFmtId` differ from `cell.style()?.namedStyle?.numFmtId`.
+  - On cells, rows, and columns, `declaredStyle()?.namedStyle` follows only an explicit `xfId`. For an omitted `xfId`, `FStyle.namedStyle` uses index 0, which can refer to a custom style. No matching declaration returns `undefined`. An invalid explicit index or multiple declarations for the same index raise `INVALID_STYLES` on lookup.
 - **`FRange`**
   - Bounds: `worksheet`, `ref`, `startRow`, `startCol`, `endRow`, `endCol`, `rowCount`, `colCount`.
   - Reads and iteration: `values()`, `cells()`, `iterCells()` (sparse), `iterRows()`, `iterCols()`, `contains(ref | row, col)`.

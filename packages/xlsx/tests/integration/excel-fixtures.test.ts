@@ -298,7 +298,9 @@ describe('integration: XLSX fixtures', () => {
         const normal = styles?.cellStyles.find((s) => s.builtinId === 0);
         if (!styles || !normal) throw new Error('缺少 Normal');
         const ws = wb.worksheet('Axes');
-        const base = ws?.cell('A1').style();
+        const base = wb.defaultStyle();
+        expect(ws?.cell('A1').style()).toBe(base);
+        expect(wb.normalStyle()?.numFmtId).toBe(0);
         expect(styles.cellStyleXfs[normal.xfId]?.numFmtId).toBe(0);
         expect(base?.partModel).toBe(styles.cellXfs[0]);
         expect(base?.numFmtId).toBe(2);

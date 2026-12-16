@@ -1,6 +1,6 @@
 # `@ooxml-inspector/xlsx` 样式专项设计（`styles.xml`）
 
-本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实模型、解析复用与错误边界。第 5 节定义[直接声明](#5-直接声明的样式查询)，第 6 节定义[单元格坐标样式](#6-单元格坐标样式)。
+本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实模型、解析复用与错误边界。第 5 节定义[直接声明](#5-直接声明的样式查询)，第 6 节定义[单元格坐标样式](#6-单元格坐标样式)。第 7–9 节说明[默认格式](#7-工作簿默认单元格格式)、[命名样式](#8-命名样式查询)及[反查](#9-从样式反查命名样式)。
 
 - 所属模块总览：[README.md](./README.md)
 - Facade 专项设计：[facade.md](./facade.md)
@@ -111,6 +111,7 @@ export interface StylesPart extends XmlPartModel {
 export interface FDeclaredStyle {
     readonly index: number;
     readonly partModel: Xf;
+    readonly namedStyle: FNamedStyle | undefined;
     readonly font: Font | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
@@ -120,7 +121,7 @@ export interface FDeclaredStyle {
 }
 ```
 
-`index` 为零基索引，`partModel` 指向原始 XF。各属性直接返回已有的只读 Part Model 对象。
+`index` 为零基索引，`partModel` 指向原始 XF。组件属性直接返回已有的只读 Part Model 对象。`namedStyle` 返回关联的命名样式门面，见第 9 节。
 
 - `font`、`fill`、`border` 分别按 `fontId`、`fillId`、`borderId` 读取对应数组。省略 ID 时返回 `undefined`，显式 0 读取首项。
 - `alignment`、`protection` 读取 XF 的同名子对象，保留省略状态。
@@ -156,6 +157,7 @@ const formatCode = style?.numFmt?.formatCode;
 export interface FStyle {
     readonly index: number;
     readonly partModel: Xf;
+    readonly namedStyle: FNamedStyle | undefined;
     readonly font: Font | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
@@ -273,7 +275,7 @@ c1?.numFmtId;                                // 9，百分比
 ### 8.2 返回值
 
 ```ts
-interface FNamedStyle {
+export interface FNamedStyle {
     readonly name: string | undefined;
     readonly builtinId: number | undefined;
     readonly xfId: number;
@@ -303,7 +305,7 @@ probe?.xf.applyFill;                        // false
 
 - 按声明保留独立对象。[共享引用样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/shared-style-xf.xlsx)中 Twin 和 Probe 均引用 XF 1，两个名称均可查询。两个名称共享同一 XF 时，单数反查的处理见第 9 节。
 - 枚举和读取名称无需解析目标 XF。索引越界时，访问 `xf` 或依赖它的属性才抛出 `INVALID_STYLES`。组件越界或数字格式编号重复时，按第 5.2 节在读取相应组件时报错。必填 `xfId` 缺失或语法非法仍按第 4 节在解析时报告。
-- 复用已有 Part Model。工作簿内可按声明位置缓存查询结果。查询命名样式不修改 `cell.style()`、`declaredStyle()` 和 `defaultStyle()` 的选择规则。
+- 复用已有 Part Model。首次查询命名样式时按声明建立工作簿内的名称和 XF 索引。枚举、单项查找和反查复用同一声明的对象。查询命名样式不修改 `cell.style()`、`declaredStyle()` 和 `defaultStyle()` 的选择规则。
 
 ## 9. 从样式反查命名样式
 

@@ -47,7 +47,7 @@ if (ws) {
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
 | **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<mc:AlternateContent>`、子元素级扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
@@ -64,6 +64,8 @@ if (ws) {
   - 过滤投影 — 普通工作表（大小写不敏感）：`worksheetNames`、`hasWorksheet(name)`、`worksheet(name)`、`worksheetAt(index)`、`worksheets()`。
   - 过滤投影 — 图表工作表（大小写不敏感）：`chartsheetNames`、`hasChartsheet(name)`、`chartsheet(name)`、`chartsheetAt(index)`、`chartsheets()`。
   - 工作簿级跨表查找与语义辅助：`definedName(name, options?)`、`definedNames(options?)`（表局部名称遮蔽同名全局名称）、`table(name)`、`tables()`、`person(id)`、`sharedStrings()`（解码后的共享字符串数组，单趟 `ST_Xstring` 解码并排除 `<rPh>` 拼音节点）、`date1904`。
+  - `defaultStyle()` 查询默认单元格格式（`cellXfs[0]`）。`normalStyle()` 按内建 ID 0 查询常规命名样式。两者的格式可以不同，缺少对应记录时各自返回 `undefined`。
+  - `namedStyles()` 按文件顺序列出所有声明，包括隐藏和未命名项。`namedStyle(name)` 按文件中的名称查找，忽略大小写。查无匹配时返回 `undefined`，匹配多条时抛出 `INVALID_STYLES`。
   - Part Model 与 XML/OPC 下钻入口：`parts`（`WorkbookParts`：`workbook`、`sharedStrings()`、`styles()`、`theme()`、`metadata()`、`calcChain()`、`coreProperties()`、`extendedProperties()`、`customProperties()`、`externalLinks()`、`persons()`）、`xmlDocument()`、`rawPart`、`rawPackage`。
 - **`FWorksheet`**（`kind: 'worksheet'`、`tabIndex`）
   - 基本信息与范围：`name`、`sheetId`、`state`、`path`、`dimension()`、`usedRange()`、`mergedRanges()`。
@@ -81,6 +83,9 @@ if (ws) {
   - `cell.declaredStyle()`、`ws.row(2).declaredStyle()`、`ws.col('B').declaredStyle()` 仅查各自显式引用的 XF。索引省略时返回 `undefined`，显式 0 读取首项。
   - `index` 和 `partModel` 分别提供索引和原始 XF。`font`、`fill`、`border`、`alignment`、`protection`、`numFmt` 只返回直接声明的组件，不计算继承或内建格式串。
   - XF 缺失、组件索引越界或数字格式 ID 重复时，访问对应记录或组件会抛出 `INVALID_STYLES`。
+- **`FNamedStyle`**
+  - `partModel` 保留名称声明，`xf` 指向 `cellStyleXfs[xfId]`。字体、填充、边框、数字格式、对齐和保护按该定义直接读取，保留省略状态。局部修改可能使 `cell.style()?.numFmtId` 与 `cell.style()?.namedStyle?.numFmtId` 不同。
+  - 单元格、行和列的 `declaredStyle()?.namedStyle` 只按显式 `xfId` 反查。`FStyle.namedStyle` 在 `xfId` 省略时按索引 0 反查，该索引可能对应自定义样式。没有匹配声明时返回 `undefined`。显式引用越界或多条声明共享同一索引时，反查抛出 `INVALID_STYLES`。
 - **`FRange`**
   - 边界：`worksheet`、`ref`、`startRow`、`startCol`、`endRow`、`endCol`、`rowCount`、`colCount`。
   - 读取与遍历：`values()`、`cells()`、`iterCells()`（稀疏）、`iterRows()`、`iterCols()`、`contains(ref | row, col)`。

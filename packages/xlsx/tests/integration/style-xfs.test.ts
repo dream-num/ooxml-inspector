@@ -17,7 +17,16 @@ function load(name: string) {
 
 describe('命名样式与单元格 XF', () => {
     it('同一命名样式允许单元格分别覆盖字体和数字格式', () => {
-        const { ws, probe, parent } = load('excel-native/styles/named-style-local-overrides');
+        const { wb, ws, probe, parent } = load('excel-native/styles/named-style-local-overrides');
+        expect(wb.namedStyles().map((s) => s.name)).toEqual(['Probe', '常规']);
+        expect(wb.namedStyle('Normal')).toBeUndefined();
+        expect(wb.normalStyle()).toBe(wb.namedStyle('常规'));
+        const named = wb.namedStyle('probe');
+        expect(named?.partModel).toBe(probe);
+        expect(named?.xf).toBe(parent);
+        expect(named?.font?.b).toBe(true);
+        expect(named?.numFmtId).toBe(2);
+        expect(ws.cell('C1').style()?.namedStyle).toBe(named);
         expect(probe.builtinId).toBeUndefined();
         expect(parent).toMatchObject({ fontId: 1, numFmtId: 2, fillId: 2 });
         for (const ref of ['A1', 'B1', 'C1']) {
@@ -96,7 +105,10 @@ describe('命名样式与单元格 XF', () => {
     });
 
     it('命名样式仅应用已启用的组件，未启用的数字格式沿用目标值', () => {
-        const { ws, parent } = load('excel-resaved/styles/named-style-selected-components');
+        const { wb, ws, parent } = load('excel-resaved/styles/named-style-selected-components');
+        const named = wb.namedStyle('Probe');
+        expect(named?.xf.applyFill).toBe(false);
+        expect(named?.fill?.patternFill?.fgColor?.rgb).toBe('FFFFE699');
         expect(parent).toMatchObject({
             applyFill: false,
             applyNumberFormat: false,
@@ -168,6 +180,10 @@ describe('命名样式的生命周期', () => {
                 ?.cellStyles.filter((s) => s.xfId === probe.xfId)
                 .map((s) => s.name);
             expect(names?.sort()).toEqual(['Probe', 'Twin']);
+            expect(wb.namedStyle('Twin')).not.toBe(wb.namedStyle('Probe'));
+            expect(wb.namedStyle('Twin')?.xf).toBe(wb.namedStyle('Probe')?.xf);
+            expect(() => ws.cell('A1').style()?.namedStyle).toThrow(/xfId=1/);
+            expect(() => ws.cell('B1').declaredStyle()?.namedStyle).toThrow(/xfId=1/);
             for (const ref of ['A1', 'B1']) {
                 const style = ws.cell(ref).style();
                 expect(style?.partModel.xfId).toBe(probe.xfId);
@@ -185,6 +201,14 @@ describe('Normal 位于非零索引时的单元格 XF', () => {
         const normal = wb.parts.styles()?.cellStyles.find((s) => s.builtinId === 0);
         expect(probe.xfId).toBe(0);
         expect(normal?.xfId).toBe(1);
+        const named = wb.namedStyle('Probe');
+        expect(named?.partModel).toBe(probe);
+        expect(wb.normalStyle()?.partModel).toBe(normal);
+        expect(ws.cell('A1').declaredStyle()?.namedStyle).toBeUndefined();
+        expect(ws.cell('A1').style()?.namedStyle).toBe(named);
+        expect(ws.cell('B1').declaredStyle()?.namedStyle).toBe(named);
+        expect(ws.cell('C1').style()?.namedStyle).toBe(wb.normalStyle());
+        expect(wb.defaultStyle()?.namedStyle).toBe(wb.normalStyle());
         const cells = ['A1', 'B1', 'C1'].map((ref) => ws.cell(ref).declaredStyle());
         expect(cells.map((s) => s?.partModel.xfId)).toEqual([undefined, 0, 1]);
         expect(cells.map((s) => s?.partModel.numFmtId)).toEqual([9, 9, 9]);
@@ -198,6 +222,8 @@ describe('Normal 位于非零索引时的单元格 XF', () => {
             1, 1, 0,
         ]);
         expect(ws.cell('A1').style()?.numFmtId).toBe(9);
+        expect(ws.cell('A1').style()?.namedStyle?.name).toBe('Probe');
+        expect(ws.cell('C1').style()?.namedStyle?.builtinId).toBe(0);
     });
     it('默认格式改为与 C1 相同后，Excel 重存时省略 A1 和 B1 的样式索引', () => {
         const { ws, probe } = load('excel-resaved/styles/normal-nonzero-xf-matching-default');
