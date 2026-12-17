@@ -2351,7 +2351,7 @@ it('区分标准交通灯、x14 星级和五格方框', () => {
         },
     ]);
     const ext = sheet?.extLst[0];
-    if (ext?.type !== 'conditionalFormattings') throw new Error('missing icon sets');
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少 x14 图标集');
     expect(ext.conditionalFormattings).toMatchObject([
         {
             sqref: { text: 'B1:B5' },
@@ -2397,7 +2397,7 @@ it('读取 Excel 重存的混合图标与严格大于阈值', () => {
         loadFixture('excel-resaved/worksheet/x14-custom-icons.xlsx'),
     ).worksheet('Icons')?.parts.worksheet;
     const ext = sheet?.extLst[0];
-    if (ext?.type !== 'conditionalFormattings') throw new Error('missing custom icons');
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少自定义图标');
     expect(ext.conditionalFormattings[0]?.cfRules[0]?.iconSet).toMatchObject({
         iconSet: '3Triangles',
         custom: true,

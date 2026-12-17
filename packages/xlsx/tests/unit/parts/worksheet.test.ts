@@ -1555,7 +1555,7 @@ describe('工作表 x14 条件格式与数据条', () => {
         it('保留省略的类型、忽略的属性和自定义图标声明顺序', () => {
             const body = `${three}${noIcon}<x:cfIcon iconSet="4Rating" iconId="3"/><x:cfIcon iconSet="5Boxes" iconId="4"/>`;
             const ext = parse(iconRule(body, 'custom="1" percent="0" reverse="1"')).extLst[0];
-            if (ext?.type !== 'conditionalFormattings') throw new Error('missing extension');
+            if (ext?.type !== 'conditionalFormattings') throw new Error('缺少 x14 条件格式');
             const icons = ext.conditionalFormattings[0]?.cfRules[0]?.iconSet;
             expect(icons).toMatchObject({
                 iconSet: undefined,
@@ -1614,7 +1614,7 @@ describe('工作表 x14 条件格式与数据条', () => {
         });
     });
 
-    it('混合规则可同时读取色阶、图标集和原始 XML', () => {
+    it('混合规则可同时读取色阶、图标集和 XML Tree 中的源码片段', () => {
         const sheet = parse(
             `<x:cfRule type="colorScale" priority="1"><x:colorScale><x:cfvo type="min"/><x:cfvo type="max"/><x:color rgb="FFFF0000"/><x:color rgb="FF00FF00"/></x:colorScale></x:cfRule>
             <x:cfRule type="iconSet" priority="2"><x:iconSet iconSet="3Triangles"><x:cfvo type="percent"><m:f>0</m:f></x:cfvo><x:cfvo type="percent"><m:f>33</m:f></x:cfvo><x:cfvo type="percent"><m:f>67</m:f></x:cfvo></x:iconSet></x:cfRule>
