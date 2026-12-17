@@ -7,7 +7,6 @@ import { XlsxError } from '../../errors.js';
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { Person } from '../../parts/persons/index.js';
 import { richTextToPlainText } from '../../parts/shared/rich-text.js';
-import { parseTablePart } from '../../parts/table/index.js';
 import type { TablePart } from '../../parts/table/index.js';
 import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import type {
@@ -37,6 +36,7 @@ export class WorksheetEntityIndex {
     private readonly rawPart: Part;
     private readonly rawWorksheet: WorksheetPart;
     private readonly host: WorksheetFacadeHost;
+    private readonly resolveTableParts: () => readonly TablePart[];
     private readonly loadCommentsPart: () => CommentsPart | undefined;
     private readonly loadThreadedCommentsPart: () => ThreadedCommentsPart | undefined;
     private readonly getPerson: (id: string) => Person | undefined;
@@ -65,6 +65,7 @@ export class WorksheetEntityIndex {
         rawPart: Part,
         rawWorksheet: WorksheetPart,
         host: WorksheetFacadeHost,
+        resolveTableParts: () => readonly TablePart[],
         loadCommentsPart: () => CommentsPart | undefined,
         loadThreadedCommentsPart: () => ThreadedCommentsPart | undefined,
         getPerson: (id: string) => Person | undefined,
@@ -72,6 +73,7 @@ export class WorksheetEntityIndex {
         this.rawPart = rawPart;
         this.rawWorksheet = rawWorksheet;
         this.host = host;
+        this.resolveTableParts = resolveTableParts;
         this.loadCommentsPart = loadCommentsPart;
         this.loadThreadedCommentsPart = loadThreadedCommentsPart;
         this.getPerson = getPerson;
@@ -201,29 +203,10 @@ export class WorksheetEntityIndex {
         if (this.cachedTableParts !== undefined) {
             return this.cachedTableParts;
         }
-        const tables: TablePart[] = [];
+        const tables = this.resolveTableParts();
         const byLowerName = new Map<string, TablePart>();
         const indexed: IndexedRange<TablePart>[] = [];
-        for (const ref of this.rawWorksheet.tableParts) {
-            const rel = this.rawPart.relationship(ref.rId);
-            if (rel === undefined || !isOfficeRelType(rel.type, 'table')) {
-                throw new XlsxError(
-                    'INVALID_TABLE',
-                    `Table relationship ${JSON.stringify(ref.rId)} not found or has unexpected type in ${this.rawWorksheet.path}`,
-                    { path: this.rawWorksheet.path },
-                );
-            }
-            const target = this.rawPart.resolveRel(ref.rId);
-            if (target === undefined) {
-                const targetPath = this.rawPart.resolveRelTarget(ref.rId);
-                throw new XlsxError(
-                    'INVALID_TABLE',
-                    `Target part for table relationship ${JSON.stringify(ref.rId)} (${targetPath ?? rel.target}) is missing`,
-                    { path: targetPath ?? this.rawWorksheet.path },
-                );
-            }
-            const parsed = parseTablePart(target);
-            tables.push(parsed);
+        for (const parsed of tables) {
             const displayKey = normalizeName(parsed.displayName);
             if (!byLowerName.has(displayKey)) {
                 byLowerName.set(displayKey, parsed);
