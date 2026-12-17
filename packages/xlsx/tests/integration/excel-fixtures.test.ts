@@ -13,6 +13,27 @@ function loadFixture(name: string): Uint8Array {
 }
 
 describe('integration: XLSX fixtures', () => {
+    it('沿工作簿关系定位 Excel 三张透视表使用的两份缓存定义', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/pivot-cache-references.xlsx'));
+        const book = wb.parts.workbook;
+        expect(book.pivotCaches).toEqual([
+            { cacheId: 0, rId: 'rId2' },
+            { cacheId: 4, rId: 'rId3' },
+        ]);
+        const paths = book.pivotCaches.map((ref) => book.rawPart.resolveRel(ref.rId)?.path);
+        expect(paths).toEqual([
+            '/xl/pivotCache/pivotCacheDefinition1.xml',
+            '/xl/pivotCache/pivotCacheDefinition2.xml',
+        ]);
+        const sales = wb.worksheet('Sales');
+        const tableTargets = ['rId1', 'rId2', 'rId3'].map(
+            (id) => sales?.parts.worksheet.rawPart.resolveRel(id)?.resolveRel('rId1')?.path,
+        );
+        expect(tableTargets).toEqual([paths[1], paths[0], paths[0]]);
+        expect(sales?.cell('B13').value).toBe(26);
+        expect(sales?.cell('J12').value).toBe(11);
+    });
+
     it('标准数据验证和 x14 跨表数据验证分别保留', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
         const ws = wb.worksheet('Entry');

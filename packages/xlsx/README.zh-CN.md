@@ -35,9 +35,14 @@ if (ws) {
     const xf = cell.declaredStyle()?.partModel;
     console.log(frozenPane?.state, xf?.numFmtId);
 
-    // 3. XML Tree 与 OPC：检查未建模区块、<mc:AlternateContent> 或任意 Part
+    // 3. XML Tree：检查 <mc:AlternateContent>
     console.log(ws.xmlDocument().findFirst('AlternateContent')?.rawStr());
-    console.log(wb.rawPackage.part('/xl/pivotTables/pivotTable1.xml')?.path);
+}
+
+// 4. OPC：沿工作簿关系定位透视缓存定义
+const book = wb.parts.workbook;
+for (const { cacheId, rId } of book.pivotCaches) {
+    console.log(cacheId, book.rawPart.resolveRel(rId)?.path);
 }
 ```
 

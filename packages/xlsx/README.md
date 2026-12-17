@@ -35,9 +35,14 @@ if (ws) {
     const xf = cell.declaredStyle()?.partModel;
     console.log(frozenPane?.state, xf?.numFmtId);
 
-    // 3. XML Tree & OPC: unmodeled blocks, <mc:AlternateContent>, or arbitrary parts
+    // 3. XML Tree: inspect <mc:AlternateContent>
     console.log(ws.xmlDocument().findFirst('AlternateContent')?.rawStr());
-    console.log(wb.rawPackage.part('/xl/pivotTables/pivotTable1.xml')?.path);
+}
+
+// 4. OPC: follow workbook relationships to pivot cache definitions
+const book = wb.parts.workbook;
+for (const { cacheId, rId } of book.pivotCaches) {
+    console.log(cacheId, book.rawPart.resolveRel(rId)?.path);
 }
 ```
 

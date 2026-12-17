@@ -261,6 +261,7 @@ export type {
     DefinedName,
     ExternalReferenceRef,
     FileVersion,
+    PivotCacheRef,
     RefMode,
     SheetState,
     UpdateLinks,
