@@ -158,7 +158,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 
 | OOXML Part | 顶层类型 | 访问入口 | 加载时机与缓存 | 关键范围与边界 |
 | --- | --- | --- | --- | --- |
-| `xl/workbook.xml` | `WorkbookPart` | `wb.parts.workbook` | `openWorkbook()` 时流式解析；`xmlDocument()` 懒缓存 | 全部 `<sheets>`（含 chartsheet/dialogsheet）、`fileVersion`、`workbookPr`、`workbookProtection`、`bookViews`、`externalReferences`、`definedNames`、`calcPr`、`pivotCaches`、`extLst` |
+| `xl/workbook.xml` | `WorkbookPart` | `wb.parts.workbook` | `openWorkbook()` 时流式解析；`xmlDocument()` 懒缓存 | 全部 `<sheets>`（含 chartsheet/dialogsheet）、`fileVersion`、`fileSharing`、`workbookPr`、`workbookProtection`、`bookViews`、`externalReferences`、`definedNames`、`calcPr`、`pivotCaches`、`extLst` |
 | `xl/sharedStrings.xml` | `SharedStringsPart` | `wb.parts.sharedStrings()` | 首次调 `wb.parts.sharedStrings()`、`wb.sharedStrings()` 或 `t="s"` 格访问 `value`/`valueType`/`richText`；`FWorkbook` 缓存 | 忠实保留 `si: RichText[]`（`<r>/<rPr>` 与 `<rPh>/<phoneticPr>`）、`extLst` |
 | `xl/styles.xml` | `StylesPart` | `wb.parts.styles()` | 首次调用 `wb.parts.styles()`、工作簿样式查询、`cell.style()` 或通过 `declaredStyle()` 查询显式索引时加载，`FWorkbook` 缓存（失败不缓存） | 全部 10 样式区块 + `extLst`（详设见 [styles.md](./styles.md)） |
 | `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、视图/筛选/条件格式/验证/超链接/打印/分页/忽略错误/关系引用）+ `extLst` |
@@ -183,6 +183,8 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 
 `WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。重复引用保留位置，同路径复用同一实例。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和筛选等区块可通过 `xmlDocument()` 查看。
 
+工作簿的[文件共享设置](../../research/xlsx/file-sharing.md)由 `WorkbookPart.fileSharing` 保留。省略元素返回 `undefined`，空元素返回各属性均为 `undefined` 的 `FileSharing`。只读建议、用户名和修改密码验证属性分别读取。旧式 `reservationPassword` 仅限 Transitional，保留十六进制大小写。`hashValue` 和 `saltValue` 与工作簿保护沿用相同的 Base64 词法校验，移除 XML 空白。读取时不要求成组出现，不验证密码，也不推断实际打开模式或编辑权限。
+
 `WorkbookPart.pivotCaches` 按声明顺序返回 `PivotCacheRef` 数组。省略容器时返回空数组，显式容器至少要有一项。`cacheId` 在工作簿内按数值唯一，可为零。Excel 重存时可能重新分配 ID。定位缓存定义需使用该文件中声明的关系 ID（`rId`）。读取工作簿时只解析引用，不加载缓存定义或记录。
 
 `WorkbookParts.pivotCacheDefinition(cacheId)` 只加载命中的定义，未声明该 ID 时返回 `undefined`。`pivotCacheDefinitions()` 按引用顺序返回全部定义，保留重复路径的位置。两个入口按 Part 路径复用成功结果，批量数组在全部成功后缓存。定义的 `rId` 属于定义自己的关系表，两个入口都不读取缓存记录。
@@ -206,7 +208,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `XlsxError.code` | 触发条件 |
 | --- | --- |
 | `MISSING_WORKBOOK` | 包根关系中找不到 `officeDocument` 目标 Part |
-| `INVALID_WORKBOOK` | `workbook.xml` 根节点、`<sheet>` 必填属性或枚举值不合法，`pivotCaches` 为空或重复、子元素结构非法、`cacheId` 缺失、非法或重复、`r:id` 缺失或为空，切片器缓存引用、工作簿属性或兼容版本扩展非法，或向 `definedName()`/`definedNames()` 传入不属于当前工作簿的 `FSheet` 实例 |
+| `INVALID_WORKBOOK` | `fileSharing` 重复、位置或结构非法、属性词法错误或 Strict 声明旧式验证值，`workbook.xml` 根节点、`<sheet>` 必填属性或枚举值不合法，`pivotCaches` 为空或重复、子元素结构非法、`cacheId` 缺失、非法或重复、`r:id` 缺失或为空，切片器缓存引用、工作簿属性或兼容版本扩展非法，或向 `definedName()`/`definedNames()` 传入不属于当前工作簿的 `FSheet` 实例 |
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的 worksheet Part 不存在 |
 | `INVALID_SHARED_STRINGS` | `sharedStrings` 关系存在但目标 Part 缺失，或根节点不是 `<sst>` |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"`（`value`/`valueType`/`richText`）时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |
@@ -235,6 +237,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 每条 OOXML / Excel 行为规则的规范条款与真实 Microsoft Excel 实测结论独立沉淀在 `docs/research/xlsx/`（与代码设计解耦）：
 
 1. [workbook.md](../../research/xlsx/workbook.md)：工作簿定位、Strict/Transitional 命名空间与关系 URI、`<sheets>` 顺序与 `chartsheet` 过滤、`state` 枚举、`date1904`；
+    [文件共享设置](../../research/xlsx/file-sharing.md) 记录只读建议和修改密码在两种保存方式下的写出与重存结果。
     [工作簿属性扩展](../../research/xlsx/workbook-properties.md) 记录两种同名属性扩展和兼容版本的重存结果。
     [pivot-caches.md](../../research/xlsx/pivot-caches.md) 记录工作簿与透视表如何引用共享缓存，以及 Excel 重存时缓存 ID 的变化。
     [透视缓存定义、字段和共享项](../../research/xlsx/pivot-cache-definition.md) 记录未保存源记录时的声明计数及共享项的取值边界。

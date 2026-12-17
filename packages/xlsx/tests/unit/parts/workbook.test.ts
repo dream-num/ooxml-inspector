@@ -404,3 +404,92 @@ describe('工作簿属性和兼容版本扩展', () => {
         );
     });
 });
+
+describe('工作簿文件共享设置', () => {
+    const path = '/xl/workbook.xml';
+    function read(body: string, ns: string = SPREADSHEET_NS) {
+        return parseWorkbookPart(
+            makePart(
+                path,
+                `<workbook xmlns="${ns}" xmlns:f="urn:foreign">${body}<sheets/></workbook>`,
+            ),
+        ).fileSharing;
+    }
+
+    it('区分省略、空元素和显式假值，忽略外部命名空间的同名声明', () => {
+        expect(read('<f:fileSharing/>')).toBeUndefined();
+        expect(read('<fileSharing f:userName="x"><f:extra/></fileSharing>')).toStrictEqual({
+            readOnlyRecommended: undefined,
+            userName: undefined,
+            reservationPassword: undefined,
+            algorithmName: undefined,
+            hashValue: undefined,
+            saltValue: undefined,
+            spinCount: undefined,
+        });
+        expect(read('<fileSharing readOnlyRecommended="0" userName=""/>')).toMatchObject({
+            readOnlyRecommended: false,
+            userName: '',
+        });
+    });
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+        '按属性类型解码并保留声明，不检查保护效果 (%s)',
+        (ns) => {
+            const info = read(
+                `<fileVersion appName="xl"/><fileSharing readOnlyRecommended=" true " userName=" A_x000D_B "
+            algorithmName="A_x005F_x0041_" hashValue="AQ&#10;I=" saltValue=" /w== " spinCount=" +04294967295 "/><workbookPr/>`,
+                ns,
+            );
+            expect(info).toStrictEqual({
+                readOnlyRecommended: true,
+                userName: ' A\rB ',
+                reservationPassword: undefined,
+                algorithmName: 'A_x0041_',
+                hashValue: 'AQI=',
+                saltValue: '/w==',
+                spinCount: 4294967295,
+            });
+            expect(
+                read('<fileSharing hashValue="" saltValue="" spinCount="0"/>', ns),
+            ).toMatchObject({ hashValue: '', saltValue: '', spinCount: 0 });
+        },
+    );
+
+    it('Transitional 旧式值保留前导零和大小写，不强制搭配用户名或排除其他声明', () => {
+        expect(read('<fileSharing reservationPassword=" 0aB9 " hashValue="AAAA"/>')).toMatchObject({
+            reservationPassword: '0aB9',
+            hashValue: 'AAAA',
+            userName: undefined,
+        });
+    });
+
+    it('Strict 拒绝旧式属性', () => {
+        expect(() =>
+            read('<fileSharing reservationPassword="0000"/>', SPREADSHEET_STRICT_NS),
+        ).toThrow(expect.objectContaining({ code: 'INVALID_WORKBOOK', path }));
+    });
+
+    it.each([
+        '<fileSharing/><fileSharing/>',
+        '<workbookPr/><fileSharing/>',
+        '<fileSharing/><fileVersion/>',
+        '<fileSharing><other/></fileSharing>',
+        '<fileSharing readOnlyRecommended="yes"/>',
+        '<fileSharing readOnlyRecommended="true&#160;"/>',
+        '<fileSharing reservationPassword="ABC"/>',
+        '<fileSharing reservationPassword="ZZZZ"/>',
+        '<fileSharing reservationPassword="&#160;FFFF"/>',
+        '<fileSharing hashValue="AB=="/>',
+        '<fileSharing hashValue="AAA"/>',
+        '<fileSharing saltValue="AAB="/>',
+        '<fileSharing saltValue="AA&#160;AA"/>',
+        '<fileSharing spinCount="-1"/>',
+        '<fileSharing spinCount="4294967296"/>',
+        '<fileSharing spinCount="&#160;0"/>',
+    ])('拒绝非法结构或词法 %s', (xml) => {
+        expect(() => read(xml)).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path }),
+        );
+    });
+});

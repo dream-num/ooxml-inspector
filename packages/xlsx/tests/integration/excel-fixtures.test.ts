@@ -2364,3 +2364,50 @@ it('区分工作簿的空 x14 属性、x15 图表跟踪与兼容版本', () => {
     expect(saved.extLst.find((e) => e.type === 'x15WorkbookPr')?.chartTrackingRefBase).toBe(true);
     expect(saved.extLst.find((e) => e.type === 'workbookCompatibilityVersion')?.setVersion).toBe(2);
 });
+
+describe('Excel 文件共享设置', () => {
+    function workbook(kind: string) {
+        return openWorkbook(loadFixture(`excel-native/workbook/file-sharing-${kind}.xlsx`)).parts
+            .workbook;
+    }
+    it('单独读取只读建议与用户名，省略的验证属性保持缺失', () => {
+        expect(workbook('recommended').fileSharing).toMatchObject({
+            readOnlyRecommended: true,
+            userName: undefined,
+            hashValue: undefined,
+        });
+        expect(workbook('user').fileSharing).toMatchObject({
+            readOnlyRecommended: undefined,
+            userName: 'fixture',
+            reservationPassword: undefined,
+            hashValue: undefined,
+        });
+    });
+    it('修改密码的验证属性与工作簿结构保护分开读取', () => {
+        const part = workbook('reserved');
+        expect(part.fileSharing).toMatchObject({
+            userName: 'fixture',
+            algorithmName: 'SHA-512',
+            spinCount: 100000,
+            hashValue: expect.stringMatching(/^[A-Za-z0-9+/]{86}==$/),
+            saltValue: expect.stringMatching(/^[A-Za-z0-9+/]{22}==$/),
+            readOnlyRecommended: undefined,
+            reservationPassword: undefined,
+        });
+        expect(part.workbookProtection).toBeUndefined();
+    });
+    it('打开工作簿时即报告非法共享属性', () => {
+        const entries = unzipSync(
+            loadFixture('excel-native/workbook/file-sharing-recommended.xlsx'),
+        );
+        const path = 'xl/workbook.xml';
+        const original = entries[path];
+        if (!original) throw new Error('Missing workbook.xml');
+        entries[path] = strToU8(
+            strFromU8(original).replace('readOnlyRecommended="1"', 'readOnlyRecommended="2"'),
+        );
+        expect(() => openWorkbook(zipSync(entries))).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: `/${path}` }),
+        );
+    });
+});
