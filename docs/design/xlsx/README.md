@@ -156,7 +156,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | --- | --- | --- | --- | --- |
 | `xl/workbook.xml` | `WorkbookPart` | `wb.parts.workbook` | `openWorkbook()` 时流式解析；`xmlDocument()` 懒缓存 | 全部 `<sheets>`（含 chartsheet/dialogsheet）、`fileVersion`、`workbookPr`、`workbookProtection`、`bookViews`、`externalReferences`、`definedNames`、`calcPr`、`pivotCaches`、`extLst` |
 | `xl/sharedStrings.xml` | `SharedStringsPart` | `wb.parts.sharedStrings()` | 首次调 `wb.parts.sharedStrings()`、`wb.sharedStrings()` 或 `t="s"` 格访问 `value`/`valueType`/`richText`；`FWorkbook` 缓存 | 忠实保留 `si: RichText[]`（`<r>/<rPr>` 与 `<rPh>/<phoneticPr>`）、`extLst` |
-| `xl/styles.xml` | `StylesPart` | `wb.parts.styles()` | 首次调用 `wb.parts.styles()`、工作簿样式查询、`cell.style()` 或通过 `declaredStyle()` 查询显式索引时加载，`FWorkbook` 缓存（失败不缓存） | 全部 10 样式区块 + `extLst`（详设见 [styles.md](./styles.md)） |
+| `xl/styles.xml` | `StylesPart` | `wb.parts.styles()` | 首次调用 `wb.parts.styles()`、工作簿样式查询、`cell.style()` 或通过 `declaredStyle()` 查询显式索引时加载，`FWorkbook` 缓存（失败不缓存） | 10 个样式区块及 `extLst` 中的切片器和时间线样式（详设见 [styles.md](./styles.md)） |
 | `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、视图/筛选/条件格式/验证/超链接/打印/分页/忽略错误/关系引用）+ `extLst` |
 | `xl/tables/table*.xml` | `TablePart` | `ws.parts.tables()` | 首次调 `ws.parts.tables()`、`ws.table*()`、`FCell.table()` 或 `wb.table*()`；表/工作簿内缓存 | 表格属性、`autoFilter`、`sortState`、`tableColumns`、`tableStyleInfo`、`extLst` |
 | `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时解析，按工作表缓存 | 名称、缓存 ID、数据标题、`location`、`extLst` |
@@ -244,7 +244,8 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 7. [worksheet/sheet-format-pr.md](../../research/xlsx/worksheet/sheet-format-pr.md)：`<sheetFormatPr>` 默认行高/列宽、`zeroHeight` 与大纲最大层级；
 8. [worksheet/cols.md](../../research/xlsx/worksheet/cols.md)：多 `<cols>` 块、`<col min/max>` 区间、列宽与列级属性；
 9. [worksheet/rows.md](../../research/xlsx/worksheet/rows.md)：`<row>` 行高与 `customHeight` 交互、隐藏、整行样式与无单元格空行；
-10. [styles/overview.md](../../research/xlsx/styles/overview.md)、[num-fmts.md](../../research/xlsx/styles/num-fmts.md)、[colors.md](../../research/xlsx/styles/colors.md)、[fonts.md](../../research/xlsx/styles/fonts.md)、[fills.md](../../research/xlsx/styles/fills.md)、[borders.md](../../research/xlsx/styles/borders.md)、[xfs.md](../../research/xlsx/styles/xfs.md)、[dxfs-table-styles.md](../../research/xlsx/styles/dxfs-table-styles.md)：`styles.xml`（`<styleSheet>`）全部 10 个子区块规范条款与真 Excel 实测记录；
+10. [styles/overview.md](../../research/xlsx/styles/overview.md)、[num-fmts.md](../../research/xlsx/styles/num-fmts.md)、[colors.md](../../research/xlsx/styles/colors.md)、[fonts.md](../../research/xlsx/styles/fonts.md)、[fills.md](../../research/xlsx/styles/fills.md)、[borders.md](../../research/xlsx/styles/borders.md)、[xfs.md](../../research/xlsx/styles/xfs.md)、[dxfs-table-styles.md](../../research/xlsx/styles/dxfs-table-styles.md)：`styles.xml`（`<styleSheet>`）10 个样式区块的规范条款与 Excel 实测记录。
+    [切片器与时间线样式](../../research/xlsx/styles/slicer-timeline-styles.md) 记录样式表根级扩展、默认样式名与视图样式的区别。
 11. [defined-names.md](../../research/xlsx/defined-names.md)：`<definedNames>` / `<definedName>` 工作簿级与表级局部命名定义；
 12. [worksheet/views-and-page.md](../../research/xlsx/worksheet/views-and-page.md)：`<sheetPr>`、`<sheetViews>`（冻结/拆分窗格与选区）、`<pageMargins>` 与 `<pageSetup>`；
 13. [worksheet/hyperlinks-dv-tables.md](../../research/xlsx/worksheet/hyperlinks-dv-tables.md)：`<hyperlinks>`、`<dataValidations>` 与 `<tableParts>`；

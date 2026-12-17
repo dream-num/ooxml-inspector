@@ -7,8 +7,6 @@ import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
-import { readExtLst } from '../shared/ext-lst.js';
-import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readBorders } from './borders.js';
 import type { Border } from './borders.js';
 import { readCellStyles } from './cell-styles.js';
@@ -17,6 +15,8 @@ import { readStyleColors } from './colors.js';
 import type { StyleColors } from './colors.js';
 import { readDxfs } from './dxfs.js';
 import type { Dxf } from './dxfs.js';
+import { readStylesExtensions } from './extensions.js';
+import type { StylesExtension } from './extensions.js';
 import { readFills } from './fills.js';
 import type { Fill } from './fills.js';
 import { readFonts } from './fonts.js';
@@ -34,6 +34,15 @@ export type { CellStyle } from './cell-styles.js';
 export type { StyleColor } from './color.js';
 export type { RgbColor, StyleColors } from './colors.js';
 export type { Dxf } from './dxfs.js';
+export type {
+    SlicerStyle,
+    SlicerStyleElement,
+    SlicerStylesExtension,
+    StylesExtension,
+    TimelineStyle,
+    TimelineStyleElement,
+    TimelineStylesExtension,
+} from './extensions.js';
 export type {
     Fill,
     GradientFill,
@@ -68,7 +77,7 @@ export interface StylesPart extends XmlPartModel {
     readonly dxfs: readonly Dxf[];
     readonly tableStyles: TableStyles | undefined;
     readonly colors: StyleColors | undefined;
-    readonly extLst: readonly UnknownExtension[];
+    readonly extLst: readonly StylesExtension[];
 }
 
 /**
@@ -88,7 +97,7 @@ export function parseStylesPart(part: Part): StylesPart {
     let dxfs: readonly Dxf[] | undefined;
     let tableStyles: TableStyles | undefined;
     let colors: StyleColors | undefined;
-    let extLst: readonly UnknownExtension[] | undefined;
+    let extLst: readonly StylesExtension[] | undefined;
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -222,7 +231,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_STYLES', partPath);
+                    extLst = readStylesExtensions(r, partPath);
                     break;
             }
         });
