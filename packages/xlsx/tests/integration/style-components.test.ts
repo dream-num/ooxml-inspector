@@ -23,15 +23,15 @@ describe('单元格样式组件', () => {
         const { ws } = load(name);
         expect(ws.cell('B4').style()).toMatchObject({
             font: { bold: true, color: { rgb: '0066CC' } },
-            fill: { patternFill: { fgColor: { rgb: 'FFFFE699' } } },
-            border: { bottom: { style: 'medium', color: { rgb: 'FFC00000' } } },
+            fill: { fgColor: { rgb: 'FFE699' } },
+            border: { bottom: { style: 'medium', color: { rgb: 'C00000' } } },
             alignment: { horizontal: 'center', wrapText: true },
             protection: { locked: false },
             numFmt: { id: 2 },
         });
         expect(ws.cell('C4').style()).toMatchObject({
             font: { color: { rgb: font.slice(2) } },
-            fill: { patternFill: { fgColor: { rgb: fill } } },
+            fill: { fgColor: { rgb: fill.slice(2) } },
             numFmt: { id: numFmtId },
         });
         expect(ws.cell('D4').partModel?.s).toBeDefined();
@@ -58,7 +58,7 @@ describe('单元格样式组件', () => {
         if (!styles) throw new Error(name);
         const style = ws.cell('B4').style();
         expect(style?.font?.partModel).toBe(styles.fonts[fontId]);
-        expect(style?.fill).toBe(styles.fills[fillId]);
+        expect(style?.fill?.partModel).toBe(styles.fills[fillId]);
         expect(style?.border?.bottom?.style).toBe('medium');
         if (name === 'synthetic/styles/border-only-omitted-ids')
             expect(ws.cell('B4').declaredStyle()?.font).toBeUndefined();

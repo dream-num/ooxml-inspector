@@ -122,6 +122,8 @@ export type {
     CellValueType,
     ResolvedCellValue,
 } from './facade/worksheet/cell-value.js';
+export type { FBorder, FBorderSide } from './facade/border.js';
+export type { FFill, FGradientFill, FGradientStop } from './facade/fill.js';
 export type { FStyleColor } from './facade/color.js';
 export type { FFont } from './facade/font.js';
 export type { FNumberFormat } from './facade/number-format.js';

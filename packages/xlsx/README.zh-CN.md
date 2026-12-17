@@ -29,6 +29,8 @@ if (ws) {
     console.log(cell.ref, cell.formula, cell.valueType, cell.value);
     const style = cell.style();
     console.log(style?.font?.name, style?.font?.bold, style?.font?.color?.rgb);
+    console.log(style?.fill?.patternType, style?.fill?.fgColor?.rgb);
+    console.log(style?.border?.bottom?.hasLine, style?.border?.bottom?.color?.rgb);
     console.log(style?.numFmt.id, style?.numFmt.formatCode);
 
     // 2. Part Model：经 ws.parts 与 .partModel 下钻原始 OOXML 属性
@@ -53,7 +55,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
 | **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<mc:AlternateContent>`、子元素级扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
@@ -96,7 +98,11 @@ for (const { cacheId, rId } of book.pivotCaches) {
 - **`FFont` / `FStyleColor`**
   - `style.font` 提供 `name`、`size`（磅）、`bold`、`italic`、`underline`、`strike`、`vertAlign`、`scheme` 和 `color`，保留省略状态。`partModel` 指向原始 `Font`。
   - `font.color?.rgb` 返回应用 `tint` 后的六位大写 RGB，例如 `FF0000`。基色取自 ARGB 的颜色通道、文件内主题或索引调色板。用 `font.color?.partModel` 检查原始 `StyleColor`，包括八位 ARGB 和主题引用。
-  - 自动色、系统索引 64/65、来源冲突或缺少可用基色时，`rgb` 返回 `undefined`。主题槽位或调色板索引越界时，读取 `rgb` 抛出 `INVALID_STYLES`。填充与边框仍返回原始颜色声明。
+  - 自动色、系统索引 64/65、来源冲突或缺少可用基色时，`rgb` 返回 `undefined`。主题槽位或调色板索引越界时，读取 `rgb` 抛出 `INVALID_STYLES`。填充和边框中的颜色同样使用 `FStyleColor`。
+- **`FFill`**
+  - 图案填充可直接读取 `patternType`、`fgColor` 和 `bgColor`。纯色取 `fill.fgColor?.rgb`。渐变通过 `fill.gradient`（`FGradientFill`）查询，`stops` 按文件顺序提供各个 `FGradientStop` 的 `position` 和 `color`。
+- **`FBorder`**
+  - 每条已声明的边返回 `FBorderSide`，例如 `border.bottom`。只有声明了 `none` 以外的线型时，`hasLine` 才为 `true`。空节点的 `hasLine` 为 `false`，省略的侧边为 `undefined`。通过 `style` 和 `color` 分别查询线型和颜色。
 - **`FNumberFormat`**
   - `id` 是数字格式编号。`partModel` 返回文件中匹配的 `NumFmt`，没有显式定义时返回 `undefined`。
   - `formatCode` 优先读取显式定义，否则按 OOXML 通用内建表查询。例如编号 2 得到 `0.00`，编号 14 得到 `mm-dd-yy`。表外编号（如 27）没有显式定义时返回 `undefined`。查询不使用本机地区设置，也不生成显示文本。

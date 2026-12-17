@@ -95,8 +95,8 @@ describe('直接声明的样式', () => {
         expect(style.index).toBe(1);
         expect(style.partModel.applyFont).toBe(false);
         expect(style.font?.partModel).toBe(styles.fonts[0]);
-        expect(style.fill).toBe(styles.fills[0]);
-        expect(style.border).toBe(styles.borders[0]);
+        expect(style.fill?.partModel).toBe(styles.fills[0]);
+        expect(style.border?.partModel).toBe(styles.borders[0]);
         expect(style.alignment?.horizontal).toBe('center');
         expect(style.protection?.locked).toBe(false);
         const empty = required(ws.row(1).declaredStyle());
@@ -163,7 +163,7 @@ describe('单元格坐标样式', () => {
         expect(style.partModel).toBe(wb.parts.styles()?.cellXfs[0]);
         expect(style.partModel.fontId).toBeUndefined();
         expect(style.font?.bold).toBe(true);
-        expect(style.fill?.patternFill?.patternType).toBe('solid');
+        expect(style.fill?.patternType).toBe('solid');
         expect(style.border?.bottom?.style).toBe('thin');
         expect(style.numFmt.id).toBe(0);
         expect(style.numFmt.formatCode).toBe('General');
@@ -283,8 +283,8 @@ describe('工作簿默认与命名样式', () => {
         expect(full.xf).toBe(styles.cellStyleXfs[1]);
         expect(full.xf.applyFill).toBe(false);
         expect(full.font?.partModel).toBe(styles.fonts[0]);
-        expect(full.fill).toBe(styles.fills[0]);
-        expect(full.border).toBe(styles.borders[0]);
+        expect(full.fill?.partModel).toBe(styles.fills[0]);
+        expect(full.border?.partModel).toBe(styles.borders[0]);
         expect(full.numFmt?.id).toBe(180);
         expect(full.numFmt?.partModel).toBe(styles.numFmts[0]);
         expect(full.alignment?.horizontal).toBe('center');
@@ -467,5 +467,98 @@ describe('工作簿内的字体与颜色', () => {
                 }),
             );
         }
+    });
+});
+
+describe('填充和边框门面', () => {
+    it('同一条记录在单元格、行列、默认和命名样式间复用，省略引用的直接样式保持为空', () => {
+        const wb = workbook(`
+          <fills><fill><patternFill patternType="solid"><fgColor indexed="10"/></patternFill></fill></fills>
+          <borders><border><left style="thin"><color rgb="FF0000FF"/></left></border></borders>
+          <cellStyleXfs><xf fillId="0" borderId="0"/></cellStyleXfs>
+          <cellXfs><xf fillId="0" borderId="0"/><xf/></cellXfs>
+          <cellStyles><cellStyle name="Probe" xfId="0"/></cellStyles>`);
+        const ws = required(wb.worksheetAt(0));
+        const base = required(wb.defaultStyle());
+        expect(base.fill?.fgColor?.rgb).toBe('FF0000');
+        expect(base.border?.left?.color?.rgb).toBe('0000FF');
+        for (const s of [
+            ws.row(1).declaredStyle(),
+            ws.col('A').declaredStyle(),
+            ws.cell('A1').declaredStyle(),
+            ws.cell('A2').style(),
+            wb.namedStyle('Probe'),
+        ]) {
+            expect(s?.fill).toBe(base.fill);
+            expect(s?.border).toBe(base.border);
+        }
+        const direct = required(ws.cell('A2').declaredStyle());
+        expect(direct.fill).toBeUndefined();
+        expect(direct.border).toBeUndefined();
+    });
+
+    it('路径渐变保留四边、色标顺序和声明，仅查询 rgb 时检查颜色引用', () => {
+        const wb = workbook(`
+          <fills><fill><gradientFill type="path" left="0.2" right="0.4" top="0.1" bottom="0.3">
+            <stop position="0"><color rgb="FFFF0000" tint="0.5"/></stop>
+            <stop position="0.6"><color indexed="12"/></stop>
+            <stop position="1"><color theme="12"/></stop>
+          </gradientFill></fill></fills><cellXfs><xf fillId="0"/></cellXfs>`);
+        const fill = required(wb.defaultStyle()?.fill);
+        expect(fill.patternType).toBeUndefined();
+        expect(fill.fgColor).toBeUndefined();
+        expect(fill.bgColor).toBeUndefined();
+        const gradient = required(fill.gradient);
+        expect(gradient.partModel).toBe(fill.partModel.gradientFill);
+        expect(gradient).toMatchObject({
+            type: 'path',
+            left: 0.2,
+            right: 0.4,
+            top: 0.1,
+            bottom: 0.3,
+            degree: undefined,
+        });
+        expect(gradient.stops.map((s) => s.position)).toEqual([0, 0.6, 1]);
+        expect(gradient.stops[0]?.partModel).toBe(gradient.partModel.stops[0]);
+        expect(gradient.stops[0]?.color.partModel).toBe(gradient.partModel.stops[0]?.color);
+        expect(gradient.stops[0]?.color.rgb).toBe('FF8080');
+        expect(gradient.stops[1]?.color.rgb).toBe('0000FF');
+        expect(() => gradient.stops[2]?.color.rgb).toThrow(/theme=12/);
+    });
+
+    it('保留空填充与省略的渐变类型', () => {
+        const wb = workbook(`<fills><fill/><fill><gradientFill degree="45">
+            <stop position="0"><color auto="1"/></stop><stop position="1"><color theme="4"/></stop>
+          </gradientFill></fill></fills><cellXfs><xf fillId="0"/><xf fillId="1"/></cellXfs>`);
+        expect(wb.defaultStyle()?.fill).toMatchObject({
+            patternType: undefined,
+            gradient: undefined,
+        });
+        const gradient = required(wb.worksheetAt(0)?.cell('A2').style()?.fill?.gradient);
+        expect(gradient.type).toBeUndefined();
+        expect(gradient.degree).toBe(45);
+        expect(gradient.stops.map((stop) => stop.color.rgb)).toEqual([undefined, undefined]);
+    });
+
+    it('区分缺少侧边、空侧边、显式 none 和仅有颜色，保留逻辑边和内部线', () => {
+        const wb = workbook(`<borders><border outline="0" diagonalUp="0" diagonalDown="1">
+          <start style="hair"/><end style="double"/><top/><bottom style="none"/>
+          <diagonal><color rgb="FF123456"/></diagonal>
+          <vertical style="dotted"><color indexed="66"/></vertical><horizontal style="thin"/>
+        </border></borders><cellXfs><xf borderId="0"/></cellXfs>`);
+        const b = required(wb.defaultStyle()?.border);
+        expect(b.left).toBeUndefined();
+        expect(b.right).toBeUndefined();
+        expect(b.start?.partModel).toBe(b.partModel.start);
+        expect(b.start).toMatchObject({ style: 'hair', hasLine: true });
+        expect(b.end).toMatchObject({ style: 'double', hasLine: true });
+        expect(b.top).toMatchObject({ style: undefined, hasLine: false });
+        expect(b.bottom).toMatchObject({ style: 'none', hasLine: false });
+        expect(b.diagonal?.hasLine).toBe(false);
+        expect(b.diagonal?.color?.rgb).toBe('123456');
+        expect([b.outline, b.diagonalUp, b.diagonalDown]).toEqual([false, false, true]);
+        expect(b.horizontal?.style).toBe('thin');
+        expect(b.vertical?.hasLine).toBe(true);
+        expect(() => b.vertical?.color?.rgb).toThrow(/indexed=66/);
     });
 });

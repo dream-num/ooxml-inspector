@@ -113,15 +113,15 @@ export interface FDeclaredStyle {
     readonly partModel: Xf;
     readonly namedStyle: FNamedStyle | undefined;
     readonly font: FFont | undefined;
-    readonly fill: Fill | undefined;
-    readonly border: Border | undefined;
+    readonly fill: FFill | undefined;
+    readonly border: FBorder | undefined;
     readonly alignment: CellAlignment | undefined;
     readonly protection: CellProtection | undefined;
     readonly numFmt: FNumberFormat | undefined;
 }
 ```
 
-`index` 为零基索引，`partModel` 指向原始 XF。`font` 返回第 11 节的 `FFont`。填充、边框、对齐和保护直接返回已有的只读 Part Model 对象。`namedStyle` 返回关联的命名样式门面，见第 9 节。
+`index` 为零基索引，`partModel` 指向原始 XF。`font` 返回第 11 节的 `FFont`。填充与边框返回第 12 节的 `FFill` 和 `FBorder`。对齐和保护直接返回只读 Part Model 对象。`namedStyle` 返回关联的命名样式门面，见第 9 节。
 
 - `font`、`fill`、`border` 分别按 `fontId`、`fillId`、`borderId` 读取对应数组。省略 ID 时返回 `undefined`，显式 0 读取首项。
 - `alignment`、`protection` 读取 XF 的同名子对象，保留省略状态。
@@ -130,7 +130,7 @@ export interface FDeclaredStyle {
 ```ts
 const style = ws.cell('B2').declaredStyle();
 const fontName = style?.font?.name;
-const fillColor = style?.fill?.patternFill?.fgColor;
+const fillColor = style?.fill?.fgColor;
 const bottomBorder = style?.border?.bottom?.style;
 const formatCode = style?.numFmt?.formatCode;
 ```
@@ -145,7 +145,7 @@ const formatCode = style?.numFmt?.formatCode;
 | --- | --- | --- |
 | 显式引用缺少样式表或 XF 越界 | 调用 `declaredStyle()` | 引用所在的工作表 |
 | 字体、填充或边框索引越界 | 读取相应属性 | 样式表 |
-| 字体颜色的主题槽位或调色板索引越界 | 读取 `FStyleColor.rgb` | 样式表 |
+| 样式颜色的主题槽位或调色板索引越界 | 读取 `FStyleColor.rgb` | 样式表 |
 | 同一 `numFmtId` 有多条定义 | 读取该 ID 的 `numFmt.partModel` 或 `numFmt.formatCode` | 样式表 |
 
 重复定义只影响该编号的查询。原始记录均可通过 `wb.parts.styles()?.numFmts` 检查。
@@ -160,8 +160,8 @@ export interface FStyle {
     readonly partModel: Xf;
     readonly namedStyle: FNamedStyle | undefined;
     readonly font: FFont | undefined;
-    readonly fill: Fill | undefined;
-    readonly border: Border | undefined;
+    readonly fill: FFill | undefined;
+    readonly border: FBorder | undefined;
     readonly alignment: CellAlignment | undefined;
     readonly protection: CellProtection | undefined;
     readonly numFmt: FNumberFormat;
@@ -189,7 +189,7 @@ export interface FStyle {
 const b4 = ws.cell('B4');
 b4.exists;                                      // false
 b4.declaredStyle();                             // undefined
-b4.style()?.fill?.patternFill?.fgColor?.rgb;    // 'FFFFE699'
+b4.style()?.fill?.fgColor?.rgb;    // 'FFE699'
 b4.style()?.numFmt.id;                           // 0
 
 ws.cell('C4').declaredStyle();                   // undefined，有值但省略 s
@@ -282,8 +282,8 @@ export interface FNamedStyle {
     readonly partModel: CellStyle;
     readonly xf: Xf;
     readonly font: FFont | undefined;
-    readonly fill: Fill | undefined;
-    readonly border: Border | undefined;
+    readonly fill: FFill | undefined;
+    readonly border: FBorder | undefined;
     readonly numFmt: FNumberFormat | undefined;
     readonly alignment: CellAlignment | undefined;
     readonly protection: CellProtection | undefined;
@@ -296,7 +296,7 @@ export interface FNamedStyle {
 
 ```ts
 const probe = wb.namedStyle('Probe');
-probe?.fill?.patternFill?.fgColor?.rgb;      // 'FFFFE699'
+probe?.fill?.fgColor?.rgb;      // 'FFE699'
 probe?.xf.applyFill;                        // false
 ```
 
@@ -414,7 +414,7 @@ font?.color?.partModel.rgb;   // 'FFFF0000'
 
 ### 11.1 基色与亮度
 
-`FFont.color` 返回 `FStyleColor | undefined`。没有颜色节点时返回 `undefined`。有节点时，`FStyleColor.partModel` 保留原始 `StyleColor`，`FStyleColor.rgb` 按需解析为六位大写 `RRGGBB`。填充、边框和富文本仍提供原始颜色声明。
+`FFont.color` 返回 `FStyleColor | undefined`。没有颜色节点时返回 `undefined`。有节点时，`FStyleColor.partModel` 保留原始 `StyleColor`，`FStyleColor.rgb` 按需解析为六位大写 `RRGGBB`。图案前景与背景、渐变色标和边框各侧复用同一套颜色规则。富文本保留原始颜色声明。
 
 | 唯一颜色来源 | 基色规则 |
 | --- | --- |
@@ -435,3 +435,43 @@ font?.color?.partModel.rgb;   // 'FFFF0000'
 
 - 按 Excel 版本选择或补入默认主题，处理多来源声明的优先级和不同组件的自动颜色。
 - 验证 Excel 的 tint 系数量化和整数 HLS 取整在不同平台和组件上的适用范围。
+
+## 12. 填充与边框
+
+`FDeclaredStyle`、`FStyle` 和 `FNamedStyle` 沿用各自的 XF 选择与缺省规则。同一工作簿内，相同的填充或边框记录复用同一个门面。各级 `partModel` 指向原始记录。读取 `FStyleColor.rgb` 时才按第 11 节解析颜色。
+
+### 12.1 填充
+
+`FFill` 直接提供 `patternType`、`fgColor` 和 `bgColor`。纯色读前景色，双色图案分别读前景色和背景色。[原生填充样张](../../../packages/xlsx/tests/fixtures/excel-native/styles/fills.xlsx)中的 A1 为纯色，A2 为双色图案。
+
+```ts
+const solid = ws.cell('A1').style()?.fill;
+solid?.fgColor?.rgb;              // 'FFFF00'
+solid?.bgColor?.partModel.indexed; // 64
+solid?.bgColor?.rgb;              // undefined
+
+const pattern = ws.cell('A2').style()?.fill;
+pattern?.patternType;             // 'gray125'
+pattern?.fgColor?.rgb;            // '0000FF'
+pattern?.bgColor?.rgb;            // 'FFFFC8'
+```
+
+渐变填充只设置 `gradient`（`FGradientFill`），图案属性均为 `undefined`。空 `<fill/>` 的两组属性均为 `undefined`。
+
+- `type`、`degree` 和 `left`、`right`、`top`、`bottom` 保留文件中的声明。即使存在角度，省略的 `type` 仍返回 `undefined`，见[渐变重存记录](../../research/xlsx/styles/fills.md#渐变重存)。
+- `stops` 按文件顺序返回只读的 `FGradientStop` 数组。每个色标提供 `position` 和 `color`（`FStyleColor`）。查询保留各色标，不对中间位置插值。
+
+### 12.2 边框
+
+`FBorder` 分别提供物理边 `left`、`right`、`top`、`bottom`，逻辑边 `start`、`end`，内部线 `vertical`、`horizontal` 和对角线 `diagonal`。逻辑边与物理边独立查询。两条对角线共享线型和颜色，方向由 `diagonalUp`、`diagonalDown` 表示。方向和 `outline` 均区分显式关闭与省略。
+
+以 [原生边框样张](../../../packages/xlsx/tests/fixtures/excel-native/styles/borders.xlsx) 的 B2 为例，`border.bottom?.style` 为 `'double'`，`hasLine` 为 `true`，但系统索引色 64 的 `color?.rgb` 为 `undefined`。
+
+| 侧边声明 | `border.left` | `border.left?.style` | `border.left?.hasLine` |
+| --- | --- | --- | --- |
+| 省略 | `undefined` | `undefined` | `undefined` |
+| 空节点或只声明颜色 | `FBorderSide` | `undefined` | `false` |
+| `style="none"` | `FBorderSide` | `'none'` | `false` |
+| `style="thin"` | `FBorderSide` | `'thin'` | `true` |
+
+`hasLine` 只判断该侧是否声明了 `none` 以外的线型。它不检查对角线方向，也不处理相邻单元格的边框冲突。

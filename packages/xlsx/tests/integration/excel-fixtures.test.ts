@@ -568,8 +568,7 @@ describe('integration: XLSX fixtures', () => {
             sheet('excel-native/styles/fonts.xlsx')?.cell('A1').declaredStyle()?.font?.bold,
         ).toBe(true);
         expect(
-            sheet('excel-native/styles/fills.xlsx')?.cell('A3').declaredStyle()?.fill?.patternFill
-                ?.patternType,
+            sheet('excel-native/styles/fills.xlsx')?.cell('A3').declaredStyle()?.fill?.patternType,
         ).toBe('lightTrellis');
         expect(
             sheet('excel-native/styles/borders.xlsx')?.cell('B2').declaredStyle()?.border?.bottom
