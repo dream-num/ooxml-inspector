@@ -1808,6 +1808,30 @@ describe('integration: XLSX fixtures', () => {
         }
     });
 
+    it('保留 Excel 饼图扇区和对应单点标签共用的标识', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-identifiers.xlsx'));
+        const pie = wb.worksheetAt(0)?.parts.charts()[2]?.chart.plotArea.charts[0];
+        if (pie?.type !== 'pieChart') expect.unreachable();
+        const ser = pie.ser[0];
+        const point = ser?.dPts[0];
+        const labels = ser?.dLbls?.dLbls;
+        expect(point?.explosion).toBe(25);
+        const uri = '{C3380CC4-5D6E-409C-BE32-E72D297353CC}';
+        const shared = { type: 'uniqueId', uri, val: '{00000000-4561-1A4E-A0C3-EBEE3E8DE59C}' };
+        expect(ser?.extLst).toStrictEqual([
+            { type: 'uniqueId', uri, val: '{00000004-64B3-ED41-8B0D-3648044EE592}' },
+        ]);
+        expect(point?.extLst).toStrictEqual([shared]);
+        expect(labels?.[0]?.extLst).toMatchObject([
+            { type: 'unknown', uri: '{CE6537A1-D6FC-4f65-9D91-7224C49458BB}' },
+            shared,
+        ]);
+        expect(labels?.[1]?.extLst[1]).toStrictEqual({
+            ...shared,
+            val: '{00000001-4561-1A4E-A0C3-EBEE3E8DE59C}',
+        });
+    });
+
     it('reads charts.xlsx (4 real Excel charts: barChart, lineChart, pieChart, scatterChart)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/charts.xlsx'));
         const sheet = wb.worksheetAt(0);

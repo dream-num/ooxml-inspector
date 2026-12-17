@@ -58,6 +58,7 @@ export type {
     ChartSeriesBase,
     ChartSurfaceSeries,
 } from './chart/series.js';
+export type { ChartSeriesExtension, ChartUniqueIdExtension } from './chart/series-extensions.js';
 export type {
     ChartLayout,
     ChartLines,

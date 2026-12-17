@@ -70,4 +70,6 @@
   - `chart: Chart`：`title`（`ChartTx` 支持 `strRef` 与 `rich` 复用 `DrawingTextBody`）、`autoTitleDeleted`、`view3D`、`plotArea`、`legend`、`plotVisOnly`、`dispBlanksAs`、`showDLblsOverMax`。
   - `plotArea: ChartPlotArea`：`layout`、`charts: readonly ChartPlot[]`（覆盖 ECMA-376 全部 16 种图表元素及组合图顺序）、`axes: readonly ChartAxis[]`（`catAx`/`valAx`/`dateAx`/`serAx`）、`dTable`、`spPr`。
   - 数据源与系列细节：`ChartNumDataSource`、`ChartAxDataSource`（含 `multiLvlStrRef`）、`ChartSerTx`、`ChartDataLabels`/`ChartDataLabel`、`ChartDataPoint`、`ChartMarker`、`ChartTrendline`、`ChartErrorBars`。
+  - `ChartSeriesBase`、`ChartDataPoint` 与 `ChartDataLabel` 的 `extLst` 各自按顺序返回 `readonly ChartSeriesExtension[]`。按[实测 URI](../research/drawingml/chart-identifiers.md) 忽略大小写识别 `uniqueId`，保留 URI 大小写和 `val` 字符串。已知条目应当有且只有一个 `c16:uniqueId` 子元素，且必须声明 `val`，否则抛出 `INVALID_CHART`。其他条目（含省略 URI 的条目）保留原始节点。
+    - `CT_ChartUniqueID` 的 `val` 使用字符串类型。上述挂载位置依据样张识别，不另加 GUID 格式限制。缺少标识时不生成新值，不要求不同对象的标识互异，也不依据标识关联数据点和标签。
   - 严格区分 ChartML 整百分比词法（Strict 必须带 `%`，Transitional 接受裸整数或 `%`）与 Strict 禁止 `<c:legacyDrawingHF>` 的约束。

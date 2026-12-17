@@ -380,3 +380,79 @@ describe('parseChartPart', () => {
         );
     });
 });
+
+describe('系列、数据点与单个标签的标识扩展', () => {
+    const uri = '{C3380CC4-5D6E-409C-BE32-E72D297353CC}';
+    const ns = 'http://schemas.microsoft.com/office/drawing/2014/chart';
+    const val = '{00000004-bc34-c541-97f8-6527781ababe}';
+    const id = `<x:uniqueId val="${val}"/>`;
+    const ext = (body: string) => `<c:ext uri="${uri}">${body}</c:ext>`;
+    const list = (body: string) => `<c:extLst>${body}</c:extLst>`;
+    const wrap = (body: string, plot = 'pieChart', pre = '', chartNs = DRAWINGML_CHART_NS) =>
+        `<c:chartSpace xmlns:c="${chartNs}" xmlns:x="${ns}"><c:chart><c:plotArea>
+         <c:${plot}>${pre}<c:ser><c:idx val="0"/><c:order val="0"/>${body}</c:ser>
+         ${plot === 'pieChart' ? '' : '<c:axId val="1"/><c:axId val="2"/>'}
+         </c:${plot}></c:plotArea></c:chart></c:chartSpace>`;
+
+    it.each([
+        ['barChart', '<c:barDir val="col"/>'],
+        ['lineChart', '<c:grouping val="standard"/>'],
+        ['areaChart', ''],
+        ['pieChart', ''],
+        ['radarChart', '<c:radarStyle val="marker"/>'],
+        ['scatterChart', '<c:scatterStyle val="marker"/>'],
+        ['bubbleChart', ''],
+        ['surfaceChart', ''],
+    ])('读取 %s 的系列标识并保留大小写', (plot, pre) => {
+        const xml = wrap(
+            list(ext(id).replace(uri, uri.toLowerCase())),
+            plot,
+            pre,
+            DRAWINGML_CHART_STRICT_NS,
+        );
+        const ser = parseChartXml(xml).chart.plotArea.charts[0]?.ser[0];
+        expect(ser?.extLst).toStrictEqual([{ type: 'uniqueId', uri: uri.toLowerCase(), val }]);
+    });
+
+    it('仅按字符串读取 val，同一 URI 在图表根仍保留原节点', () => {
+        const raw = list(ext('<x:uniqueId val="custom"/>'));
+        const result = parseChartXml(wrap(raw).replace('</c:chartSpace>', `${raw}</c:chartSpace>`));
+        expect(result.chart.plotArea.charts[0]?.ser[0]?.extLst).toStrictEqual([
+            { type: 'uniqueId', uri, val: 'custom' },
+        ]);
+        expect(result.extLst[0]?.node.child('uniqueId', ns)?.attr('val')).toBe('custom');
+    });
+
+    it('保留未识别扩展、无 URI 条目及不同对象上相同的标识', () => {
+        const mixed = list(`<c:ext><x:uniqueId/></c:ext>${ext(id)}<c:ext uri="other"/>`);
+        const plot = parseChartXml(
+            wrap(`
+          <c:dPt><c:idx val="0"/>${mixed}</c:dPt>
+          <c:dLbls><c:dLbl><c:idx val="0"/><c:delete val="1"/>${list(ext(id))}</c:dLbl></c:dLbls>
+        `),
+        ).chart.plotArea.charts[0];
+        if (plot?.type !== 'pieChart') expect.unreachable();
+        const ser = plot.ser[0];
+        expect(ser?.extLst).toEqual([]);
+        const extensions = ser?.dPts[0]?.extLst;
+        expect(extensions?.map((e) => e.type)).toEqual(['unknown', 'uniqueId', 'unknown']);
+        const first = extensions?.[0];
+        if (first?.type !== 'unknown') expect.unreachable();
+        expect(first.uri).toBeUndefined();
+        expect(first.node.child('uniqueId', ns)).toBeDefined();
+        expect(extensions?.[1]).toStrictEqual({ type: 'uniqueId', uri, val });
+        expect(ser?.dLbls?.dLbls[0]?.extLst).toEqual([extensions?.[1]]);
+    });
+
+    it.each([
+        list('<c:unexpected/>'),
+        list(ext('')),
+        list(ext('<x:uniqueId/>')),
+        list(ext('<c:uniqueId val="other"/>')),
+        list(ext('<x:uniqueID val="other"/>')),
+        list(ext(id + id)),
+        list(ext(`<x:uniqueId val="${val}"><c:idx/></x:uniqueId>`)),
+        `<c:dPt><c:idx val="0"/>${list(ext(''))}</c:dPt>`,
+        `<c:dLbls><c:dLbl><c:idx val="0"/>${list(ext(''))}</c:dLbl></c:dLbls>`,
+    ])('拒绝已识别扩展的非法结构 %#', (body) => expectChartError(wrap(body)));
+});

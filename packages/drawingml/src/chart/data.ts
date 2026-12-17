@@ -6,6 +6,8 @@ import { readDrawingShapeProperties } from '../main/shape-props.js';
 import type { DrawingShapeProperties } from '../main/shape-props.js';
 import { readDrawingTextBody } from '../main/text-body.js';
 import type { DrawingTextBody } from '../main/text-body.js';
+import { readSeriesExtLst } from './series-extensions.js';
+import type { ChartSeriesExtension } from './series-extensions.js';
 import {
     readChartBoolean,
     readChartDouble,
@@ -177,6 +179,7 @@ export interface ChartDataPoint {
     readonly bubble3D: boolean | undefined;
     readonly explosion: number | undefined;
     readonly spPr: DrawingShapeProperties | undefined;
+    readonly extLst: readonly ChartSeriesExtension[];
 }
 
 /**
@@ -214,6 +217,7 @@ export interface ChartDataLabel {
     readonly showPercent: boolean | undefined;
     readonly showBubbleSize: boolean | undefined;
     readonly separator: string | undefined;
+    readonly extLst: readonly ChartSeriesExtension[];
 }
 
 /**
@@ -991,6 +995,7 @@ export function readChartDataPoint(
     dmlNs: string,
     partPath: string,
 ): ChartDataPoint {
+    let extLst: readonly ChartSeriesExtension[] = [];
     let idx: number | undefined;
     let invertIfNegative: boolean | undefined;
     let marker: ChartMarker | undefined;
@@ -1043,6 +1048,7 @@ export function readChartDataPoint(
                 return;
             case 'extLst':
                 advance(8);
+                extLst = readSeriesExtLst(r, cNs, partPath);
                 return;
         }
     });
@@ -1054,7 +1060,7 @@ export function readChartDataPoint(
             { path: partPath },
         );
     }
-    return { idx, invertIfNegative, marker, bubble3D, explosion, spPr };
+    return { idx, invertIfNegative, marker, bubble3D, explosion, spPr, extLst };
 }
 
 function readChartDataLabel(
@@ -1063,6 +1069,7 @@ function readChartDataLabel(
     dmlNs: string,
     partPath: string,
 ): ChartDataLabel {
+    let extLst: readonly ChartSeriesExtension[] = [];
     let idx: number | undefined;
     let deleted: boolean | undefined;
     let layout: ChartLayout | undefined;
@@ -1118,6 +1125,7 @@ function readChartDataLabel(
                 );
             }
             stage = 16;
+            extLst = readSeriesExtLst(r, cNs, partPath);
             return;
         }
         if (deleted !== undefined) {
@@ -1223,6 +1231,7 @@ function readChartDataLabel(
         showPercent,
         showBubbleSize,
         separator,
+        extLst,
     };
 }
 
