@@ -82,7 +82,7 @@ describe('drawingml/main shared readers (spPr, blipFill, txBody)', () => {
         expect(blipFill).toEqual({
             dpi: 300,
             rotWithShape: false,
-            blip: { embed: 'rId2', link: undefined, cstate: 'print', extLst: [] },
+            blip: { embed: 'rId2', link: undefined, cstate: 'print', effects: [], extLst: [] },
             srcRect: { l: 5000, t: 10000, r: undefined, b: undefined },
             stretch: { fillRect: { l: undefined, t: undefined, r: undefined, b: undefined } },
         });

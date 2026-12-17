@@ -10,30 +10,13 @@ import {
 import { parseXmlBoolean, trimXmlWs } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
+import { readBlipEffect } from './blip-effects.js';
+import type { DrawingBlipEffect } from './blip-effects.js';
+import type { readDrawingFill } from './shape-props.js';
 
 const A14_NS = 'http://schemas.microsoft.com/office/drawing/2010/main';
 const USE_LOCAL_DPI_ID = '28A0092B-C50C-407E-A947-70E740481C1C';
 const BLIP_CSTATES = new Set<string>(['email', 'screen', 'print', 'hqprint', 'none']);
-// CT_Blip 的图片效果可重复出现，均位于可选的 extLst 之前。
-const BLIP_EFFECTS = new Set([
-    'alphaBiLevel',
-    'alphaCeiling',
-    'alphaFloor',
-    'alphaInv',
-    'alphaMod',
-    'alphaModFix',
-    'alphaRepl',
-    'biLevel',
-    'blur',
-    'clrChange',
-    'clrRepl',
-    'duotone',
-    'fillOverlay',
-    'grayscl',
-    'hsl',
-    'lum',
-    'tint',
-]);
 
 /**
  * 图片的压缩设置是否覆盖文档默认值（[MS-ODRAWXML] §2.3.3.42）。
@@ -60,6 +43,7 @@ export interface DrawingBlip {
     readonly embed: string | undefined;
     readonly link: string | undefined;
     readonly cstate: 'email' | 'screen' | 'print' | 'hqprint' | 'none' | undefined;
+    readonly effects: readonly DrawingBlipEffect[];
     readonly extLst: readonly DrawingBlipExtension[];
 }
 
@@ -69,6 +53,7 @@ export function readBlip(
     dmlNs: string,
     errorCode: DrawingMlErrorCode,
     partPath: string,
+    readFill: typeof readDrawingFill,
 ): DrawingBlip {
     const relNs = dmlNs === DRAWINGML_MAIN_STRICT_NS ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
     const embed = tag.attr('embed', relNs);
@@ -86,16 +71,20 @@ export function readBlip(
         }
         cstate = t as DrawingBlip['cstate'];
     }
+    const effects: DrawingBlipEffect[] = [];
     let extLst: readonly DrawingBlipExtension[] | undefined;
     r.readChildren((child) => {
         if (child.namespace !== dmlNs) return;
-        if (extLst === undefined && BLIP_EFFECTS.has(child.name)) return;
-        if (extLst !== undefined || child.name !== 'extLst') {
+        if (extLst !== undefined) {
             throw new DrawingMlError(
                 errorCode,
                 `Unexpected or out-of-order <a:${child.name}> in <a:blip> in ${partPath}`,
                 { path: partPath },
             );
+        }
+        if (child.name !== 'extLst') {
+            effects.push(readBlipEffect(r, child, dmlNs, errorCode, partPath, readFill));
+            return;
         }
         extLst = readDrawingExtLst<DrawingUseLocalDpiExtension>(
             r,
@@ -111,7 +100,7 @@ export function readBlip(
             },
         );
     });
-    return { embed, link, cstate, extLst: extLst ?? [] };
+    return { embed, link, cstate, effects, extLst: extLst ?? [] };
 }
 
 function readUseLocalDpi(

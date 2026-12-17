@@ -49,7 +49,7 @@
   - `extLst: readonly DrawingExtension[]`（对应 `<a:extLst>` / `CT_OfficeArtExtensionList`，按 `dml-main.xsd` 要求 `<a:ext>` 必须声明 `uri` 属性，缺失时抛出 `INVALID_THEME`，显式空串 `uri=""` 按 `xsd:token` 合法保留为 `""`；未建模扩展保留可 `JSON.stringify` 的独立 `XmlNode`）
 - 严格校验 `CT_OfficeStyleSheet`、`CT_BaseStyles`、`CT_ColorScheme`（12 色槽位顺序必填）、`CT_FontScheme`、`CT_FontCollection`（`latin`/`ea`/`cs` 必填与 `font*`）及 `CT_StyleMatrix`（4 类样式列表各至少 3 项）。
 
-### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`blip.ts`、`shape-props.ts`、`text-body.ts`）
+### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`blip.ts`、`blip-effects.ts`、`shape-props.ts`、`text-body.ts`）
 
 - 几何与变换：`DrawingCoordinate`、`DrawingPoint2D`、`DrawingSize2D`、`DrawingTransform2D`、`DrawingGroupTransform2D`、`DrawingRelativeRect` 及 `parseDrawingCoordinate` / `parsePositiveCoordinate` / `readDrawingPoint2D` / `readDrawingSize2D` / `readDrawingTransform2D` / `readDrawingGroupTransform2D` / `readDrawingRelativeRect`。
 - 自定义几何：`DrawingCustomGeometry`、`DrawingGeomGuide`、`DrawingAdjustHandle`、`DrawingConnectionSite`、`DrawingAdjPoint2D`、`DrawingPath2D`、`DrawingPathCommand`。
@@ -60,7 +60,9 @@
 
 可调整坐标和角度的联合类型允许导向值名称。范围内的整数读为数字，带单位的坐标、`3cd4` 等引用及超出整数范围的 token 保留为字符串。`path.w` 与 `path.h` 只接受范围内的非负整数。公式 `fmla` 保留 XML 属性文本，不解析引用或求值。见[形状几何与调整值](../research/drawingml/main/custom-geometry.md)。
 
-`DrawingBlip.extLst` 按声明顺序保留 `DrawingBlipExtension`，没有条目时为 `[]`。图片效果允许重复，必须出现在唯一可选的 `extLst` 之前，效果内容仍通过 Part 的 XML Tree 查看。
+`DrawingBlip.effects` 按文件顺序保留可重复的[图片效果](../research/drawingml/main/blip-effects.md)。`DrawingBlipEffect` 以元素名为 `type`，省略的属性为 `undefined`。颜色和叠加填充复用 `DrawingColor` 与 `DrawingFill`，双色效果保留两个颜色的顺序。`alphaMod.cont` 仅读取容器的 `type` 和 `name`，内部效果从 Part 的 XML Tree 查看。读取器不合并效果或计算像素值。
+
+所有图片效果必须出现在可选的单个 `extLst` 之前。`DrawingBlip.extLst` 按声明顺序保留 `DrawingBlipExtension`。两份列表没有条目时均为 `[]`。
 
 按[图片压缩设置的规范与实测](../research/drawingml/main/blip-compression.md)识别 `useLocalDpi` 的 GUID，接受带或不带花括号的写法，忽略大小写匹配并保留原大小写。该 URI 下必须恰有一个 `a14:useLocalDpi`，其他 URI（含多种扩展共用的命名空间地址）保留为 `UnknownDrawingExtension`。省略 `val` 时保留 `DrawingUseLocalDpiExtension.val` 为 `undefined`，不代入默认值。压缩状态 `cstate`、填充的 `dpi` 和这个开关独立读取，不推算实际分辨率。
 

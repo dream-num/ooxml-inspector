@@ -430,7 +430,7 @@ export function readDrawingBlipFill(
                     );
                 }
                 stage = 1;
-                blip = readBlip(r, child, dmlNs, errorCode, partPath);
+                blip = readBlip(r, child, dmlNs, errorCode, partPath, readDrawingFill);
                 return;
             }
             case 'srcRect':

@@ -80,6 +80,7 @@ export type {
     DrawingBlipExtension,
     DrawingUseLocalDpiExtension,
 } from './main/blip.js';
+export type { DrawingBlipEffect } from './main/blip-effects.js';
 export type {
     DrawingColor,
     DrawingColorTransform,

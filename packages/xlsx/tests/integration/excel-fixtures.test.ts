@@ -1742,6 +1742,46 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('按图片分别保留灰度、亮度调整、透明色替换和黑白阈值', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/picture-effects.xlsx'));
+        const anchors = wb.worksheetAt(0)?.parts.drawing()?.anchors;
+        const pictures = anchors?.flatMap(({ object }) =>
+            object.type === 'pic' ? [[object.cNvPr.name, object.blipFill.blip]] : [],
+        );
+        expect(pictures).toMatchObject([
+            ['Logo', { effects: [] }],
+            [
+                'DpiGrid',
+                {
+                    effects: [
+                        { type: 'grayscl' },
+                        { type: 'lum', bright: 40000, contrast: -30000 },
+                    ],
+                    extLst: [{ type: 'useLocalDpi', val: undefined }],
+                },
+            ],
+            [
+                'PrintGrid',
+                {
+                    effects: [
+                        {
+                            type: 'clrChange',
+                            useA: undefined,
+                            clrFrom: { type: 'srgbClr', val: '1E2D91', transforms: [] },
+                            clrTo: {
+                                type: 'srgbClr',
+                                val: '1E2D91',
+                                transforms: [{ type: 'alpha', val: 0 }],
+                            },
+                        },
+                        { type: 'biLevel', thresh: 50000 },
+                    ],
+                    extLst: [{ type: 'useLocalDpi', val: false }],
+                },
+            ],
+        ]);
+    });
+
     it('分别保留原图、压缩图和重新插入图片的压缩声明', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/picture-compression.xlsx'));
         const anchors = wb.worksheetAt(0)?.parts.drawing()?.anchors;

@@ -62,6 +62,7 @@ export type {
     DrawingAdjPoint2D,
     DrawingAdjustHandle,
     DrawingBlip,
+    DrawingBlipEffect,
     DrawingBlipExtension,
     DrawingBlipFill,
     DrawingColor,
