@@ -13,6 +13,21 @@
 - 系列与标题的 tx 可以是富文本或 txData。txData 允许 f、v 或依次出现的 f 和 v。标题和图例默认分别靠上和靠右，两者默认居中且不覆盖绘图区。
 - 分类轴的 gapWidth 允许 auto 或非负数。数值轴的 majorUnit 和 minorUnit 允许 auto 或正数。标题与图例的 offset 一旦出现，须同时提供 top 和 left。扩展列表中的 cx:ext 可省略 uri。
 
+### 坐标轴的标题、单位与刻度
+
+[MS-ODRAWXML §2.24.3.5](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/f2235d6d-370d-49b9-8a74-2232ffc8ab76) 与 [§5.22 XSD](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/e2723b0a-9120-42a5-bd11-c252ccb13c1e) 规定，`axis` 的缩放声明之后可依次出现下表中的元素。每个元素最多一次，最后可有一个 `extLst`。
+
+| 元素 | 内容与约束 |
+| --- | --- |
+| [`title`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/c062d934-bee7-4372-b002-2dd9d6eb54ca) | 依次可含 `tx`、`spPr`、`txPr`、[`offset`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/4890cc23-2985-4d5a-a285-f0c106d358b0)、`extLst`。`offset` 必须同时声明双精度数 `top` 与 `left`，单位为英寸，正方向分别向下和向右 |
+| `units` | §2.24.3.7 允许省略 `unit`，依次可含 [`unitsLabel`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/f7d4edc2-4251-4150-a197-6b87b548e1fd) 与 `extLst`。单位标签可含 `tx`、`spPr`、`txPr` 与 `extLst`，没有标题的 `offset` |
+| `majorGridlines`、`minorGridlines` | §2.24.3.63 允许每组网格线依次声明 `spPr` 与 `extLst` |
+| `majorTickMarks`、`minorTickMarks` | §2.24.3.94 和 §2.24.4.24 允许省略 `type` 或取 `in`、`out`、`cross`、`none`。可含 `extLst` |
+| [`tickLabels`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/7eb496b2-19d1-4d1b-9fb0-2b822e01888a) | 只允许一个可选的 `extLst` |
+| `numFmt`、`spPr`、`txPr` | 数字格式与[数据标签](#数据标签)共用 §2.24.3.67 的声明。形状属性和文本主体分别使用 DrawingML 的 `CT_ShapeProperties` 和 `CT_TextBody` |
+
+§2.24.4.3 列出十种 `unit` 值，分别为 `hundreds`、`thousands`、`tenThousands`、`hundredThousands`、`millions`、`tenMillions`、`hundredMillions`、`billions`、`trillions`、`percentage`。XSD 未给显示单位或刻度线类型指定默认值。
+
 ### 系列布局
 
 [MS-ODRAWXML 的 CT_SeriesLayoutProperties](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/1ff5c9ad-828a-4d0c-be72-07754eba3588) 和 [§5.22 XSD](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/e2723b0a-9120-42a5-bd11-c252ccb13c1e) 规定 `layoutPr` 的子元素均可省略，依次为父标签布局、区域标签布局、显示选项、聚合或分箱、地理信息、统计方法、小计及扩展。同一项至多出现一次。
@@ -61,6 +76,26 @@
 | B1:C8 | 漏斗图 | funnel | funnel |
 
 排列图声明轴 0、1、2。柱形系列中写出 `<cx:axisId val="1"/>`，折线系列中写出 `<cx:axisId val="2"/>`。两项均没有元素文本，与 §5.22 的 XSD 不同。重存副本时部分公式引用的隐藏名称重新编号，两个轴引用的属性写法和值均未变。
+
+### 原生坐标轴设置
+
+[混合图表](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-mixed.xlsx)、[五图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-series.xlsx)和[瀑布图](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-waterfall.xlsx)中的十根 ChartEx 坐标轴都写出了空的 `tickLabels`，其中四根有 `majorGridlines`。排列图的轴 2 声明 `<cx:units unit="percentage"/>`，没有单位标签。五图样张重存后，漏斗图分类轴的 `id` 从 1 变为 0，`gapWidth` 仍为 `0.0599999987`。
+
+用 AppleScript 在瀑布图的独立副本上分别设置数值轴的以下属性，再将同样的操作应用到一个副本，得到[坐标轴样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-axis-settings.xlsx)。各项单独写出与组合写出时的目标声明一致。
+
+| 设置 | AppleScript 读数 | 数值轴 XML |
+| --- | --- | --- |
+| 标题为 Sales | `Sales` | `title/tx/txData/v` 文本为 `Sales` |
+| 显示单位为千 | `thousands` | `units` 的 `unit="thousands"`，含一个空的 `unitsLabel` |
+| 主刻度线朝外，次刻度线交叉 | `tick mark outside`、`tick mark cross` | `majorTickMarks` 的 `type="out"`，`minorTickMarks` 的 `type="cross"` |
+| 打开次网格线 | 主次网格线均为真 | `majorGridlines` 与 `minorGridlines` 均为空元素 |
+| 轴线宽度设为 2.25 磅 | `-2.147483648E+9` | `spPr/a:ln` 的 `w="28575"` |
+
+脱敏后用[重存脚本](../../../.agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh)重开组合样张的副本，以上读数保持不变，保存后的 `chartEx1.xml` 与脱敏前逐字节相同。
+
+**待维护者确认的异常**涉及线宽读数和写出位置。设置轴线宽度后，对象模型返回的负值与设定值不一致。另一次通过主网格线的线条格式设置 1.5 磅时，对象模型同样返回该负值，文件在轴的 `spPr/a:ln` 写入 `w="19050"`，`majorGridlines` 仍为空元素。两次均未核对视觉效果。
+
+用 AppleScript 设置刻度标签数字格式和字体粗体、标题粗体或自定义单位标签文字时均返回 `-10006`。用 openpyxl 3.1.3 另存坐标轴样张后未找到 `xl/charts/chartEx*.xml`。
 
 ### 原生系列布局
 
@@ -127,4 +162,4 @@
 
 ## 未实测范围
 
-未实测 Windows、网页版、原生 Strict、仪表板、外部数据源、工作表以外的宿主、地图系列、文本形式的轴引用重存、分箱错误恢复后的内容、其他统计方法、单点标签格式的 Excel 写出、重复标签索引的重存或视觉效果。
+未实测 Windows、网页版、原生 Strict、仪表板、外部数据源、工作表以外的宿主、地图系列、文本形式的轴引用重存、分箱错误恢复后的内容、其他统计方法、单点标签格式的 Excel 写出、重复标签索引的重存、轴标题偏移、轴数字和文本格式、自定义单位标签文字、网格线格式的 Excel 写出或视觉效果。

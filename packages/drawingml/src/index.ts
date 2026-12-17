@@ -160,8 +160,6 @@ export type {
     ChartExChart,
     ChartExSeries,
     ChartExPosition,
-    ChartExScaling,
-    ChartExAxis,
     ChartExAxisId,
 } from './chart-ex/index.js';
 export type {
@@ -182,3 +180,12 @@ export type {
     ChartExDataLabel,
     ChartExDataLabels,
 } from './chart-ex/data-labels.js';
+export type {
+    ChartExAxis,
+    ChartExScaling,
+    ChartExAxisText,
+    ChartExAxisTitle,
+    ChartExAxisUnits,
+    ChartExGridlines,
+    ChartExTickMarks,
+} from './chart-ex/axis.js';

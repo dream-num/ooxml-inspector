@@ -1,15 +1,17 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
-import { parseChartDoubleValue } from '../chart/values.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
 import { createLazyXmlDocument } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
 import { parseUnsignedInt } from '../common/values.js';
+import { readAxis } from './axis.js';
+import type { ChartExAxis } from './axis.js';
 import { readDataLabels } from './data-labels.js';
 import type { ChartExDataLabels } from './data-labels.js';
 import { readChartData, readDashboard, readText } from './data.js';
 import type { ChartExChartData, ChartExDashboard, ChartExText } from './data.js';
+import { readOffset } from './formatting.js';
 import { readLayoutProperties } from './layout.js';
 import type { ChartExLayoutProperties } from './layout.js';
 import { ChartExReader, DRAWINGML_CHART_EX_NS } from './reader.js';
@@ -45,25 +47,6 @@ export interface ChartExSeries {
     readonly extLst: readonly DrawingExtension[];
     readonly axisIds: readonly ChartExAxisId[];
 }
-
-/** ChartEx 坐标轴声明与缩放参数。 @public */
-export type ChartExAxis = {
-    readonly id: number;
-    readonly hidden: boolean | undefined;
-    readonly extLst: readonly DrawingExtension[];
-} & ChartExScaling;
-
-/** ChartEx 分类轴或数值轴的缩放声明。 @public */
-export type ChartExScaling =
-    | { readonly catScaling: { readonly gapWidth: number | 'auto' | undefined } }
-    | {
-          readonly valScaling: {
-              readonly min: number | 'auto' | undefined;
-              readonly max: number | 'auto' | undefined;
-              readonly majorUnit: number | 'auto' | undefined;
-              readonly minorUnit: number | 'auto' | undefined;
-          };
-      };
 
 /** ChartEx 标题或图例的位置声明和扩展。 @public */
 export interface ChartExPosition {
@@ -145,53 +128,6 @@ function readSeries(r: ChartExReader, tag: XmlStartTag): ChartExSeries {
     return { ...attrs, tx, dataLabels, dataId, layoutPr, axisIds, extLst };
 }
 
-function readAxis(r: ChartExReader, tag: XmlStartTag): ChartExAxis {
-    const id = r.uint(tag, 'id');
-    const hidden = r.bool(tag, 'hidden');
-    let scaling: ChartExScaling | undefined;
-    const extLst = r.children(
-        [
-            ['catScaling', 'valScaling'],
-            'title',
-            'units',
-            'majorGridlines',
-            'minorGridlines',
-            'majorTickMarks',
-            'minorTickMarks',
-            'tickLabels',
-            'numFmt',
-            'spPr',
-            'txPr',
-            'extLst',
-        ],
-        (child) => {
-            function value(
-                key: string,
-                limits?: { minInclusive: number } | { minExclusive: number },
-            ) {
-                const raw = child.attr(key);
-                return raw === undefined || raw === 'auto'
-                    ? raw
-                    : parseChartDoubleValue(raw, key, r.path, limits);
-            }
-            if (child.name === 'catScaling')
-                scaling = {
-                    catScaling: { gapWidth: value('gapWidth', { minInclusive: 0 }) },
-                };
-            if (child.name === 'valScaling')
-                scaling = {
-                    valScaling: {
-                        min: value('min'),
-                        max: value('max'),
-                        majorUnit: value('majorUnit', { minExclusive: 0 }),
-                        minorUnit: value('minorUnit', { minExclusive: 0 }),
-                    },
-                };
-        },
-    );
-    return { id, hidden, extLst, ...(scaling ?? r.fail('Missing scaling in <cx:axis>')) };
-}
-
 function position(
     r: ChartExReader,
     tag: XmlStartTag,
@@ -202,11 +138,7 @@ function position(
     if (onText) order.unshift('tx');
     const extLst = r.children(order, (child) => {
         if (child.name === 'tx') onText?.(readText(r));
-        if (child.name === 'offset')
-            offset = {
-                top: parseChartDoubleValue(r.required(child, 'top'), 'top', r.path),
-                left: parseChartDoubleValue(r.required(child, 'left'), 'left', r.path),
-            };
+        if (child.name === 'offset') offset = readOffset(r, child);
     });
     return {
         pos: r.optionalEnum(tag, 'pos', ['l', 'r', 't', 'b']),
