@@ -10,7 +10,7 @@
 - **OPC 实现**：实现或修改 `@ooxml-inspector/opc`（ZIP 解包、OPC 路径、`[Content_Types].xml`、`.rels`、错误码）前，读取 [docs/design/opc.md](./docs/design/opc.md)。
 - **XLSX 实现**：实现或修改 `@ooxml-inspector/xlsx`（Part Model、Facade、XML Tree、错误码与实现顺序）前，读取 [docs/design/xlsx/README.md](./docs/design/xlsx/README.md)。
 - **XLSX 样张**：新增、替换或移动样张前，先读[来源分类与命名规则](./packages/xlsx/tests/fixtures/README.md)。逐文件登记来源，人工修改或第三方生成的输入经 Excel 重存后仍须注明母本。提交前核对清单与文件一一对应，更新测试路径和文档链接。
-- **规范调研与规则验证**：核对或新增 OOXML / Excel 行为规则前，查阅 `docs/research/` 并加载 [.agents/skills/verify-ooxml-rule/SKILL.md](./.agents/skills/verify-ooxml-rule/SKILL.md) 完成规范核对与真实 Excel 样张验证；客观规范与实测事实统一记录在 `docs/research/`，与 `docs/design/` 代码设计解耦。
+- **规范调研与规则验证**：核对、新增或修改 OOXML / Excel 行为规则，或在拆分 PR、迁移基线、重构时处理已有解析规则，均须查阅 `docs/research/` 并加载 [verify-ooxml-rule](./.agents/skills/verify-ooxml-rule/SKILL.md)，判断哪些证据可复用、哪些场景需补测。客观规范与实测事实记录在 `docs/research/`，与 `docs/design/` 的代码设计解耦。
 
 ## 硬约束
 

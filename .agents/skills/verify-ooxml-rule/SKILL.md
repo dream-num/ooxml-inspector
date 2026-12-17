@@ -1,6 +1,6 @@
 ---
 name: verify-ooxml-rule
-description: 核对 OOXML 规范、制作真实 Excel 样张或验证 Excel 读写兼容性时使用。在设计、新增或修改任何 OOXML、OPC、SpreadsheetML/WordprocessingML/PresentationML/DrawingML 解析规则、属性映射或边界行为前加载。
+description: 核对 OOXML 规范、制作真实 Excel 样张或验证 Excel 读写兼容性时使用。设计、新增或修改解析规则、属性映射或边界行为前加载。拆分 PR、迁移基线或重构涉及已有解析规则时，加载以判断证据复用和样张回归范围。
 ---
 
 # OOXML 规则双源验证流程
