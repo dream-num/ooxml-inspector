@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { openWorkbook, xlsx } from '../src/index.js';
-import type { FColor, FFont, FNamedStyle, FNumberFormat } from '../src/xlsx.js';
+import type { FFont, FNamedStyle, FNumberFormat, FStyleColor } from '../src/xlsx.js';
 import { FCol, FWorkbook, openWorkbook as openFromSubpath } from '../src/xlsx.js';
 
 const fixturePath = path.resolve(
@@ -46,7 +46,9 @@ describe('ooxml-inspector aggregate entry', () => {
         expect(format?.formatCode).toBe('0.00');
         expect(base?.id).toBe(0);
         const font: FFont | undefined = named?.font;
-        const color: FColor | undefined = font?.color;
+        const color = font?.color;
+        expectTypeOf(color).toEqualTypeOf<FStyleColor | undefined>();
+        expectTypeOf<FStyleColor>().toEqualTypeOf<xlsx.FStyleColor>();
         expect(font?.bold).toBe(true);
         expect(color?.partModel.theme).toBe(1);
         expect(color?.rgb).toBe('000000');

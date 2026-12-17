@@ -48,7 +48,7 @@ if (ws) {
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
 | **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<mc:AlternateContent>`、子元素级扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
@@ -88,7 +88,7 @@ if (ws) {
   - `partModel` 保留名称声明，`xf` 指向 `cellStyleXfs[xfId]`。字体、填充、边框、数字格式、对齐和保护按该定义直接读取，保留省略状态。局部修改可能使 `cell.style()?.numFmt.id` 与 `cell.style()?.namedStyle?.numFmt?.id` 不同。
   - 声明的 `xfId` 越界时，`namedStyles()`、`namedStyle(name)` 和 `normalStyle()` 仍能返回该声明。访问 `xf` 或依赖它的属性时才抛出 `INVALID_STYLES`。
   - 单元格、行和列的 `declaredStyle()?.namedStyle` 只按显式 `xfId` 反查。`FStyle.namedStyle` 在 `xfId` 省略时按索引 0 反查，该索引可能对应自定义样式。没有匹配声明时返回 `undefined`。显式引用越界或多条声明共享同一索引时，反查抛出 `INVALID_STYLES`。
-- **`FFont` / `FColor`**
+- **`FFont` / `FStyleColor`**
   - `style.font` 提供 `name`、`size`（磅）、`bold`、`italic`、`underline`、`strike`、`vertAlign`、`scheme` 和 `color`，保留省略状态。`partModel` 指向原始 `Font`。
   - `font.color?.rgb` 返回应用 `tint` 后的六位大写 RGB，例如 `FF0000`。基色取自 ARGB 的颜色通道、文件内主题或索引调色板。用 `font.color?.partModel` 检查原始 `StyleColor`，包括八位 ARGB 和主题引用。
   - 自动色、系统索引 64/65、来源冲突或缺少可用基色时，`rgb` 返回 `undefined`。主题槽位或调色板索引越界时，读取 `rgb` 抛出 `INVALID_STYLES`。填充与边框仍返回原始颜色声明。
@@ -140,7 +140,7 @@ if (ws) {
 ### 错误处理
 
 - `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿（含向 `definedName()`/`definedNames()` 传入跨工作簿 `FSheet` 实例）、工作表、图表工作表、绘图（含 `ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到的形状/文本/填充校验错误，包装为 `INVALID_DRAWING` 并通过 `cause` 保留原始 `DrawingMlError`）、共享字符串、样式、表格、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接或单元格坐标/值结构时抛出。
-- `DrawingMlError`（重导出自 `@ooxml-inspector/drawingml`，附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`）：由 `wb.parts.theme()`（包括 `FColor.rgb` 触发的主题查询，`INVALID_THEME`）及 `ws.parts.charts()` / `cs.parts.charts()`（`INVALID_CHART`）在遇到非法主题或图表结构时直接抛出（`docProps/core.xml` 错误由 `@ooxml-inspector/opc` 抛出 `OpcError`；XML 语法错误由 `@ooxml-inspector/xml` 抛出 `XmlError`）。
+- `DrawingMlError`（重导出自 `@ooxml-inspector/drawingml`，附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`）：由 `wb.parts.theme()`（包括 `FStyleColor.rgb` 触发的主题查询，`INVALID_THEME`）及 `ws.parts.charts()` / `cs.parts.charts()`（`INVALID_CHART`）在遇到非法主题或图表结构时直接抛出（`docProps/core.xml` 错误由 `@ooxml-inspector/opc` 抛出 `OpcError`；XML 语法错误由 `@ooxml-inspector/xml` 抛出 `XmlError`）。
 
 ## 许可
 

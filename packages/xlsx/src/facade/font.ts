@@ -6,8 +6,8 @@ import type {
     UnderlineValue,
     VerticalAlignFont,
 } from '../parts/styles/index.js';
-import type { FColor } from './color.js';
-import { createColor } from './color.js';
+import type { FStyleColor } from './color.js';
+import { createStyleColor } from './color.js';
 
 /**
  * 样式表中的字体。保留省略的属性和原始字体名称。
@@ -22,7 +22,7 @@ export interface FFont {
     readonly italic: boolean | undefined;
     readonly underline: UnderlineValue | undefined;
     readonly strike: boolean | undefined;
-    readonly color: FColor | undefined;
+    readonly color: FStyleColor | undefined;
     readonly vertAlign: VerticalAlignFont | undefined;
     readonly scheme: FontScheme | undefined;
 }
@@ -41,7 +41,7 @@ export function createFontLookup(loadTheme: () => ThemePart | undefined) {
             italic: font.i,
             underline: font.u,
             strike: font.strike,
-            color: font.color && createColor(font.color, styles, loadTheme),
+            color: font.color && createStyleColor(font.color, styles, loadTheme),
             vertAlign: font.vertAlign,
             scheme: font.scheme,
         };

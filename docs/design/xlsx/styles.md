@@ -145,7 +145,7 @@ const formatCode = style?.numFmt?.formatCode;
 | --- | --- | --- |
 | 显式引用缺少样式表或 XF 越界 | 调用 `declaredStyle()` | 引用所在的工作表 |
 | 字体、填充或边框索引越界 | 读取相应属性 | 样式表 |
-| 字体颜色的主题槽位或调色板索引越界 | 读取 `FColor.rgb` | 样式表 |
+| 字体颜色的主题槽位或调色板索引越界 | 读取 `FStyleColor.rgb` | 样式表 |
 | 同一 `numFmtId` 有多条定义 | 读取该 ID 的 `numFmt.partModel` 或 `numFmt.formatCode` | 样式表 |
 
 重复定义只影响该编号的查询。原始记录均可通过 `wb.parts.styles()?.numFmts` 检查。
@@ -414,7 +414,7 @@ font?.color?.partModel.rgb;   // 'FFFF0000'
 
 ### 11.1 基色与亮度
 
-没有颜色节点时，`font.color` 为 `undefined`。有节点时，`FColor.partModel` 保留原始 `StyleColor`，`FColor.rgb` 按需解析为六位大写 `RRGGBB`。填充、边框和富文本仍提供原始颜色声明。
+`FFont.color` 返回 `FStyleColor | undefined`。没有颜色节点时返回 `undefined`。有节点时，`FStyleColor.partModel` 保留原始 `StyleColor`，`FStyleColor.rgb` 按需解析为六位大写 `RRGGBB`。填充、边框和富文本仍提供原始颜色声明。
 
 | 唯一颜色来源 | 基色规则 |
 | --- | --- |

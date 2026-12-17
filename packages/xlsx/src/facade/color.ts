@@ -3,10 +3,10 @@ import { XlsxError } from '../errors.js';
 import type { StyleColor, StylesPart } from '../parts/styles/index.js';
 
 /**
- * 样式颜色声明及其按工作簿内容解析的颜色。
+ * SpreadsheetML 样式颜色声明及其按工作簿内容解析的颜色。
  * @public
  */
-export interface FColor {
+export interface FStyleColor {
     readonly partModel: StyleColor;
     /** 应用 tint 后的六位大写 RRGGBB。无法确定时返回 undefined。 */
     readonly rgb: string | undefined;
@@ -153,11 +153,11 @@ function applyTint(rgb: string, tint: number): string {
         .toUpperCase();
 }
 
-export function createColor(
+export function createStyleColor(
     partModel: StyleColor,
     styles: StylesPart,
     loadTheme: () => ThemePart | undefined,
-): FColor {
+): FStyleColor {
     return {
         partModel,
         get rgb() {
