@@ -1742,6 +1742,31 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('读取文本框的内边距、分栏和三种自动调整模式', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/text-body-layout.xlsx'));
+        const props = wb.worksheets().map((sheet) => {
+            const obj = sheet.parts.drawing()?.anchors[0]?.object;
+            if (obj?.type !== 'sp') expect.unreachable();
+            return obj.txBody?.bodyPr;
+        });
+        expect(props).toMatchObject([
+            {
+                vertOverflow: 'clip',
+                horzOverflow: 'clip',
+                wrap: 'none',
+                lIns: 152400,
+                tIns: 57150,
+                rIns: 0,
+                bIns: 76200,
+                numCol: 2,
+                spcCol: 114300,
+                autofit: { type: 'spAutoFit' },
+            },
+            { lIns: undefined, numCol: undefined, autofit: { type: 'noAutofit' } },
+            { autofit: { type: 'normAutofit', fontScale: undefined, lnSpcReduction: undefined } },
+        ]);
+    });
+
     it('reads shapes-chart-picture.xlsx (shape with txBody, embedded chart graphicFrame, and embedded PNG pic)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
         const sheet = wb.worksheetAt(0);
