@@ -317,6 +317,7 @@ export type {
     CellCommentsPrint,
     CellFormula,
     CellType,
+    CellWatch,
     CfRule,
     CfRuleExtension,
     CfType,

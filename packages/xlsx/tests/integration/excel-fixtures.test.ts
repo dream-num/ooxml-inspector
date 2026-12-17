@@ -313,6 +313,36 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('读取监视窗口中的公式格与使用范围外的空白格，保持稀疏单元格不变', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/cell-watches.xlsx'));
+        const ws = wb.worksheetAt(0);
+        expect(ws?.parts.worksheet.cellWatches).toEqual([{ r: 'D1' }, { r: 'B1' }, { r: 'E7' }]);
+        expect(ws?.cell('D1').value).toBe(11);
+        expect(ws?.cell('B1').value).toBe(100);
+        expect(ws?.cell('E7').exists).toBe(false);
+        expect(ws?.parts.worksheet.dimension?.ref).toBe('A1:D4');
+        expect(ws?.parts.worksheet.rows.has(7)).toBe(false);
+    });
+
+    it('首次访问工作表时才拒绝监视项的区域引用', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/cell-watches.xlsx'));
+        const path = 'xl/worksheets/sheet1.xml';
+        const bytes = files[path];
+        if (!bytes) {
+            throw new Error(`Missing fixture part ${path}`);
+        }
+        const xml = strFromU8(bytes).replace('<cellWatch r="D1"', '<cellWatch r="D1:D2"');
+        files[path] = strToU8(xml);
+        const wb = openWorkbook(zipSync(files));
+        expect(() => wb.worksheetAt(0)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_CELL_REF',
+                path: `/${path}`,
+                cellRef: 'D1:D2',
+            }),
+        );
+    });
+
     it('reads formulas.xlsx (normal, string/empty-string/bool caches, shared, and array formulas)', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/formulas.xlsx'));
         const sheet = wb.worksheetAt(0);
