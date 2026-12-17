@@ -286,6 +286,7 @@ export type {
     TotalsRowFunction,
     XmlColumnPr,
 } from './parts/table/index.js';
+export type { PivotFilter, PivotFilters, PivotFilterType } from './parts/pivot-table/filters.js';
 export type { PivotLocation, PivotTablePart } from './parts/pivot-table/index.js';
 export type {
     ThreadedComment,
