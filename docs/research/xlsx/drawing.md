@@ -26,7 +26,7 @@
 2. **`excel-native/workbook/sheets-and-chart-tabs.xlsx`（图表工作表绘图）**：
    - 图表工作表 `xl/chartsheets/sheet1.xml` 指向的 `xl/drawings/drawing1.xml` 采用 `<xdr:absoluteAnchor>`（`pos x="0" y="0"`、`ext cx="9307413" cy="6065804"`）承载 `<xdr:graphicFrame>` 与 `<c:chart r:id="rId1"/>`。
 
-3. [形状、图片和图表背景的平铺验证](../drawingml/tile.md)覆盖原生写出、手工变体及第三方重存。
+3. [形状、图片和图表背景的平铺验证](../drawingml/main/tile.md)覆盖原生写出、边界输入及第三方重存。
 
 ## 3. 未实测项
 

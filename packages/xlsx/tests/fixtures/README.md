@@ -7,7 +7,7 @@
 | 来源目录 | 判定条件 |
 | --- | --- |
 | `excel-native` | 由 Excel 创建并写出目标内容，包括通过 Excel 对象模型制样。后续只用 Excel 编辑仍归原生 |
-| `excel-resaved` | 人工或第三方输入经 Excel 实际保存后的输出。保留原输入来源、母本和编辑动作 |
+| `excel-resaved` | 合成或第三方输入经 Excel 实际保存后的输出。保留原输入来源、母本和编辑动作 |
 | `synthetic` | 直接构造 OOXML 或编辑任何母本的 XML、关系、包结构。重存后再次手改也归此类 |
 | `third-party` | 由其他库或软件直接生成。注明生成工具及版本，外部取得的文件另记上游出处和复用许可 |
 
@@ -24,7 +24,7 @@
 
 每个文件在对应来源表中占一行，首列链接到样张。记录生成工具与版本、母本与主要改动、覆盖规则。同组共用信息可在表前说明。库内母本使用相对链接，未入库的母本说明构造方式。测试核对首列路径与实际文件一一对应。
 
-以下 Excel 制样与重存使用 Microsoft Excel for Mac 16.115.3（build 16.115.26112915）。人工输入由脚本直接修改 OOXML。脱敏范围包括作者、最后修改人及本机路径，外部链接和批注中的替换见对应条目。
+以下 Excel 制样与重存使用 Microsoft Excel for Mac 16.115.3（build 16.115.26112915）。合成输入由脚本直接修改 OOXML。脱敏范围包括作者、最后修改人及本机路径，外部链接和批注中的替换见对应条目。
 
 ## Excel 原生（`excel-native`）
 
@@ -75,7 +75,7 @@
 | [`excel-native/styles/named-style-deleted.xlsx`](./excel-native/styles/named-style-deleted.xlsx) | [`excel-native/styles/named-style-local-overrides.xlsx`](./excel-native/styles/named-style-local-overrides.xlsx)，在 Excel 中删除 Probe，验证局部格式保留 | [命名样式](../../../../docs/research/xlsx/styles/xf-application.md) |
 | [`excel-native/styles/named-style-reapplied.xlsx`](./excel-native/styles/named-style-reapplied.xlsx) | [`excel-native/styles/named-style-local-overrides.xlsx`](./excel-native/styles/named-style-local-overrides.xlsx)，在 Excel 中对 A1:C1 重新应用 Probe，验证局部格式重置 | [命名样式](../../../../docs/research/xlsx/styles/xf-application.md) |
 
-## 人工输入（`synthetic`）
+## 合成输入（`synthetic`）
 
 | 文件 | 母本与处理 | 覆盖规则 | 研究档案 |
 | --- | --- | --- | --- |
@@ -123,19 +123,19 @@
 
 | 文件 | 母本与处理 | 覆盖规则 | 研究档案 |
 | --- | --- | --- | --- |
-| [`excel-resaved/drawing/picture-tiling.xlsx`](./excel-resaved/drawing/picture-tiling.xlsx) | 复用[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)的 PNG，人工设置图片和图表背景平铺，Excel 设置形状纹理并重存 | 形状、图片和图表背景中的平铺偏移、缩放、翻转和对齐 | [tile.md](../../../../docs/research/drawingml/tile.md) |
+| [`excel-resaved/drawing/picture-tiling.xlsx`](./excel-resaved/drawing/picture-tiling.xlsx) | 复用[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)的 PNG，直接写入图片和图表背景平铺，Excel 设置形状纹理并重存 | 形状、图片和图表背景中的平铺偏移、缩放、翻转和对齐 | [tile.md](../../../../docs/research/drawingml/main/tile.md) |
 | [`excel-resaved/styles/merged-cell-coordinates.xlsx`](./excel-resaved/styles/merged-cell-coordinates.xlsx) | [`synthetic/styles/merged-cell-coordinates.xlsx`](./synthetic/styles/merged-cell-coordinates.xlsx)，Excel 直接重存 | 合并区域逐格查询的重存结果 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |
 | [`excel-resaved/styles/missing-cell-xfs.xlsx`](./excel-resaved/styles/missing-cell-xfs.xlsx) | [`synthetic/styles/missing-cell-xfs.xlsx`](./synthetic/styles/missing-cell-xfs.xlsx)，Excel 直接重存 | 缺少默认 XF 的重存结果 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |
 | [`excel-resaved/styles/missing-styles-part.xlsx`](./excel-resaved/styles/missing-styles-part.xlsx) | [`synthetic/styles/missing-styles-part.xlsx`](./synthetic/styles/missing-styles-part.xlsx)，Excel 直接重存 | 缺少样式表的重存结果 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |
 | [`excel-resaved/styles/overlapping-columns.xlsx`](./excel-resaved/styles/overlapping-columns.xlsx) | [`synthetic/styles/overlapping-columns.xlsx`](./synthetic/styles/overlapping-columns.xlsx)，Excel 直接重存 | 交叠列的覆盖顺序的重存结果 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |
 | [`excel-resaved/styles/row-column-intersection.xlsx`](./excel-resaved/styles/row-column-intersection.xlsx) | [`synthetic/styles/row-column-intersection.xlsx`](./synthetic/styles/row-column-intersection.xlsx)，Excel 直接重存 | 空记录与 XF 重编号 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |
-| [`excel-resaved/workbook/custom-properties.xlsx`](./excel-resaved/workbook/custom-properties.xlsx) | 人工构造 5 种类型的自定义文档属性后重存 | 含 Excel 打开并重存的 `docProps/custom.xml`（覆盖 `vt:lpwstr`/`vt:i4`/`vt:r8`/`vt:bool`/`vt:filetime` 与 `fmtid`/`pid`） | [doc-props.md](../../../../docs/research/xlsx/doc-props.md) |
+| [`excel-resaved/workbook/custom-properties.xlsx`](./excel-resaved/workbook/custom-properties.xlsx) | 构造 5 种类型的自定义文档属性后重存 | 含 Excel 打开并重存的 `docProps/custom.xml`（覆盖 `vt:lpwstr`/`vt:i4`/`vt:r8`/`vt:bool`/`vt:filetime` 与 `fmtid`/`pid`） | [doc-props.md](../../../../docs/research/xlsx/doc-props.md) |
 | [`excel-resaved/workbook/pivot-cache-dates.xlsx`](./excel-resaved/workbook/pivot-cache-dates.xlsx) | [原生制样](../../../../docs/research/xlsx/pivot-caches.md#原生制样)第 1 步的单表原件，手改 A2:A5 为日期并让 Excel 刷新后重存 | 日期共享项和声明的日期上界 | [透视缓存定义、字段和共享项](../../../../docs/research/xlsx/pivot-cache-definition.md) |
 | [`excel-resaved/workbook/pivot-cache-mixed.xlsx`](./excel-resaved/workbook/pivot-cache-mixed.xlsx) | [原生制样](../../../../docs/research/xlsx/pivot-caches.md#原生制样)第 1 步的单表原件，手改 A2:A5 为混合值并让 Excel 刷新后重存 | 布尔、数字、错误和空值的共享项顺序 | [透视缓存定义、字段和共享项](../../../../docs/research/xlsx/pivot-cache-definition.md) |
 | [`excel-resaved/worksheet/print-breaks-and-ranges.xlsx`](./excel-resaved/worksheet/print-breaks-and-ranges.xlsx) | 原始来源待核实，已确认含保护区域、排序和分页等声明的输入经 Excel 重存 | 含 `<protectedRanges>`、顶层 `<sortState>`、顶层 `<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>` 与 `<ignoredErrors>` | [worksheet/extra-blocks.md](../../../../docs/research/xlsx/worksheet/extra-blocks.md) |
-| [`excel-resaved/worksheet/rich-text.xlsx`](./excel-resaved/worksheet/rich-text.xlsx) | 人工注入富文本、注音及内联字符串后重存 | 含多段富文本 `<rPr>`（粗斜体、删除线、单/双下划线、上/下标、outline/shadow/extend、RGB 与主题色 `tint`）及东亚注音 `<rPh>` / `<phoneticPr>` | [shared-strings.md](../../../../docs/research/xlsx/shared-strings.md) |
+| [`excel-resaved/worksheet/rich-text.xlsx`](./excel-resaved/worksheet/rich-text.xlsx) | 注入富文本、注音及内联字符串后重存 | 含多段富文本 `<rPr>`（粗斜体、删除线、单/双下划线、上/下标、outline/shadow/extend、RGB 与主题色 `tint`）及东亚注音 `<rPh>` / `<phoneticPr>` | [shared-strings.md](../../../../docs/research/xlsx/shared-strings.md) |
 | [`excel-resaved/worksheet/sparkline-groups.xlsx`](./excel-resaved/worksheet/sparkline-groups.xlsx) | [制样脚本](../../../../docs/research/xlsx/worksheet/probe-sparklines.py) 用 XlsxWriter 3.2.9 生成三组迷你图，经 Excel 重存 | 跨表日期轴、柱形与盈亏迷你图、组顺序与标识 | [worksheet/x14-sparklines.md](../../../../docs/research/xlsx/worksheet/x14-sparklines.md) |
-| [`excel-resaved/worksheet/threaded-comments.xlsx`](./excel-resaved/worksheet/threaded-comments.xlsx) | 人工注入线程批注并配对传统批注后重存 | 含 Excel 识别并重存的 `xl/threadedComments/threadedComment1.xml`（主线程、回复、`@Bob` `<mentions>`、`done="1"`）与 `xl/persons/person.xml`（含 Excel 自动生成的 `PeoplePicker` 提及人员条目）及配对 `tc={GUID}` `xl/comments1.xml` | [threaded-comments.md](../../../../docs/research/xlsx/threaded-comments.md) |
+| [`excel-resaved/worksheet/threaded-comments.xlsx`](./excel-resaved/worksheet/threaded-comments.xlsx) | 注入线程批注并配对传统批注后重存 | 含 Excel 识别并重存的 `xl/threadedComments/threadedComment1.xml`（主线程、回复、`@Bob` `<mentions>`、`done="1"`）与 `xl/persons/person.xml`（含 Excel 自动生成的 `PeoplePicker` 提及人员条目）及配对 `tc={GUID}` `xl/comments1.xml` | [threaded-comments.md](../../../../docs/research/xlsx/threaded-comments.md) |
 | [`excel-resaved/styles/apply-flags-conflict.xlsx`](./excel-resaved/styles/apply-flags-conflict.xlsx) | [`synthetic/styles/apply-flags-conflict.xlsx`](./synthetic/styles/apply-flags-conflict.xlsx)，Excel 直接重存 | 组件值与标记重写 | [命名样式](../../../../docs/research/xlsx/styles/xf-application.md) |
 | [`excel-resaved/styles/apply-flags-conflict-style-edited.xlsx`](./excel-resaved/styles/apply-flags-conflict-style-edited.xlsx) | [`synthetic/styles/apply-flags-conflict.xlsx`](./synthetic/styles/apply-flags-conflict.xlsx)，Excel 修改 Probe 后重存 | 同值与局部覆盖的更新 | [命名样式](../../../../docs/research/xlsx/styles/xf-application.md) |
 | [`excel-resaved/styles/apply-flags-conflict-normal-edited.xlsx`](./excel-resaved/styles/apply-flags-conflict-normal-edited.xlsx) | [`synthetic/styles/apply-flags-conflict.xlsx`](./synthetic/styles/apply-flags-conflict.xlsx)，Excel 修改 Normal 后重存 | 共享字体与数字格式 | [命名样式](../../../../docs/research/xlsx/styles/xf-application.md) |

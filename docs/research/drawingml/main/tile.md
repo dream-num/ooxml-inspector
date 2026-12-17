@@ -21,7 +21,7 @@ Excel 对象模型可能对空的 `a:tile` 和省略填充模式给出相同的�
 
 ### 脚本设置和读数
 
-使用[绘图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/shapes-chart-picture.xlsx)的独立副本。对形状 Shape_1 的填充执行 `preset textured fmt preset texture texture canvas`，保存后的平铺属性为 `tx="0" ty="0" sx="100000" sy="100000" flip="none" algn="tl"`。重新打开，执行以下 AppleScript 片段。
+使用[绘图样张](../../../../packages/xlsx/tests/fixtures/excel-native/drawing/shapes-chart-picture.xlsx)的独立副本。对形状 Shape_1 的填充执行 `preset textured fmt preset texture texture canvas`，保存后的平铺属性为 `tx="0" ty="0" sx="100000" sy="100000" flip="none" algn="tl"`。重新打开，执行以下 AppleScript 片段。
 
 ```applescript
 tell application "Microsoft Excel"
@@ -43,7 +43,7 @@ end tell
 
 ### 形状、图片和图表共用同一图片
 
-[组合样张](../../../packages/xlsx/tests/fixtures/excel-resaved/drawing/picture-tiling.xlsx)只使用原绘图样张中的 1×1 PNG。先给形状的 `xdr:spPr` 加入引用该图片的 `a:blipFill` 与 `a:stretch`。另在图片及图表背景中人工写入以下平铺参数，并从图表 Part 单独建立图片关系。用 Excel 打开，对形状执行上面的脚本，保存并脱敏，再次打开重存。三个位置的平铺属性均保留。
+[组合样张](../../../../packages/xlsx/tests/fixtures/excel-resaved/drawing/picture-tiling.xlsx)只使用原绘图样张中的 1×1 PNG。先给形状的 `xdr:spPr` 加入引用该图片的 `a:blipFill` 与 `a:stretch`。另在图片及图表背景中直接写入以下平铺参数，并从图表 Part 单独建立图片关系。用 Excel 打开，对形状执行上面的脚本，保存并脱敏，再次打开重存。三个位置的平铺属性均保留。
 
 | 位置 | tx、ty | sx、sy | flip、algn |
 | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ end tell
 
 直接对图片 Logo 设置平铺时报错 −10006，读取其填充对象的平铺参数返回 missing value。用 `user textured` 加载独立 PNG 时返回 −50。上述两个失败的副本均未保存。图片和图表的验证依据是重存后的 XML，未核实界面显示效果。
 
-### 人工变体与重存
+### 边界输入读取与重存
 
 各组独立替换形状的平铺节点，用 AppleScript 读取属性并在 Excel 中保存。
 
@@ -69,5 +69,7 @@ end tell
 ### 第三方重存
 
 用 openpyxl 3.1.3 的 `load_workbook` 和 `save` 重存组合样张。输出中形状消失，图表背景的平铺丢失。图片的 `tile` 处于 SpreadsheetDrawing 命名空间，同级另有 DrawingML Main 的 `stretch`。Excel 再打开时对象列表只有图表和 Logo，保存后图片只保留 `a:stretch`。
+
+## 未实测范围
 
 Windows、Web、原生 Strict 输出、视觉翻转方向、缩放为零或负数时的渲染和损坏文件修复均未实测。
