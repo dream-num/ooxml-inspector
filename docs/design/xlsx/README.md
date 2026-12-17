@@ -241,6 +241,6 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 新增工作簿/工作表特性（如数据透视表、新 `[MS-XLSX]` `<extLst>` 强类型扩展或 Style Facade）时，遵循以下单向扩展路径：
 
-1. **先双源调研**：按 `verify-ooxml-rule` 核对 ECMA-376 / `[MS-XLSX]` 条款并用真实 Excel 样张实测，客观事实独立落盘到 `docs/research/xlsx/`。
-2. **公开命名先 review**：按 OOXML 原名拟定 Part Model 类型或按 `F*` 体系拟定 Facade 契约，经维护者确认后再编码。
-3. **1:1 流式落地与回归**：在 `src/parts/` 通过 `XmlReader` 逐块实现 Part Model，在 `src/facade/` 按需叠加跨 Part 语义能力，补齐单测、脱敏真 Excel 集成测试与中英双语 README。
+1. **双源验证**。按 [verify-ooxml-rule](../../../.agents/skills/verify-ooxml-rule/SKILL.md) 核对规范与真实 Excel 实测证据，复用已覆盖当前场景的结论，针对变化或证据缺口补测。客观事实记录在 `docs/research/xlsx/`。
+2. **公开契约**。Part Model 的类型和字段贴近 OOXML 原名，Facade 类型使用 `F*` 前缀。公开命名与设计决策的审阅时机遵循仓库的[推进与完成标准](../../../AGENTS.md#推进与完成标准)。
+3. **实现与回归**。在 `src/parts/` 通过 `XmlReader` 流式读取单个 Part 的声明，在 `src/facade/` 按需处理引用和跨 Part 语义。补齐单元测试、使用脱敏 Excel 样张的集成测试及中英双语 README。
