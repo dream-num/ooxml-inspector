@@ -11,12 +11,14 @@ import type { DrawingMlErrorCode } from '../errors.js';
 import { readDrawingColor, readOptionalDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
 import {
+    parseDrawingCoordinate,
     parseLineWidth,
     readDrawingGroupTransform2D,
     readDrawingRelativeRect,
     readDrawingTransform2D,
 } from './geometry.js';
 import type {
+    DrawingCoordinate,
     DrawingGroupTransform2D,
     DrawingRelativeRect,
     DrawingTransform2D,
@@ -62,6 +64,20 @@ export interface DrawingStretchInfo {
 }
 
 /**
+ * 平铺填充属性（`<a:tile>`，`CT_TileInfoProperties`，ECMA-376 Part 1 §20.1.8.58）。
+ * tx、ty 为 EMU 整数或带单位的坐标。sx、sy 按千分之一百分点表示。
+ * @public
+ */
+export interface DrawingTileInfo {
+    readonly tx: DrawingCoordinate | undefined;
+    readonly ty: DrawingCoordinate | undefined;
+    readonly sx: number | undefined;
+    readonly sy: number | undefined;
+    readonly flip: 'none' | 'x' | 'y' | 'xy' | undefined;
+    readonly algn: 'tl' | 't' | 'tr' | 'l' | 'ctr' | 'r' | 'bl' | 'b' | 'br' | undefined;
+}
+
+/**
  * 图片填充属性（`CT_BlipFillProperties`，ECMA-376 Part 1 §20.1.8.14）。
  * @public
  */
@@ -70,6 +86,7 @@ export interface DrawingBlipFill {
     readonly rotWithShape: boolean | undefined;
     readonly blip: DrawingBlip | undefined;
     readonly srcRect: DrawingRelativeRect | undefined;
+    readonly tile: DrawingTileInfo | undefined;
     readonly stretch: DrawingStretchInfo | undefined;
 }
 
@@ -83,7 +100,7 @@ export type DrawingFill =
     | {
           readonly type: 'gradFill';
           readonly stops: readonly DrawingGradientStop[];
-          readonly flip: 'none' | 'x' | 'y' | 'xy' | undefined;
+          readonly flip: DrawingTileInfo['flip'];
           readonly rotWithShape: boolean | undefined;
       }
     | { readonly type: 'blipFill'; readonly blipFill: DrawingBlipFill }
@@ -147,7 +164,8 @@ const FILL_NAMES = new Set<string>([
     'grpFill',
 ]);
 const BLIP_CSTATES = new Set<string>(['email', 'screen', 'print', 'hqprint', 'none']);
-const TILE_FLIPS = new Set<string>(['none', 'x', 'y', 'xy']);
+const TILE_FLIPS = ['none', 'x', 'y', 'xy'] as const;
+const RECT_ALIGNMENTS = ['tl', 't', 'tr', 'l', 'ctr', 'r', 'bl', 'b', 'br'] as const;
 const LINE_CAPS = new Set<string>(['rnd', 'sq', 'flat']);
 const LINE_CMPDS = new Set<string>(['sng', 'dbl', 'thickThin', 'thinThick', 'tri']);
 const LINE_ALGNS = new Set<string>(['ctr', 'in']);
@@ -216,19 +234,7 @@ export function readDrawingFill(
                 color: readOptionalDrawingColor(r, dmlNs, 'a:solidFill', errorCode, partPath),
             };
         case 'gradFill': {
-            const rawFlip = tag.attr('flip');
-            let flip: 'none' | 'x' | 'y' | 'xy' | undefined;
-            if (rawFlip !== undefined) {
-                const t = trimXmlWs(rawFlip);
-                if (!TILE_FLIPS.has(t)) {
-                    throw new DrawingMlError(
-                        errorCode,
-                        `Invalid flip ${JSON.stringify(rawFlip)} on <a:gradFill> in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                flip = t as 'none' | 'x' | 'y' | 'xy';
-            }
+            const flip = readToken(tag, 'flip', TILE_FLIPS, errorCode, partPath);
             const rawRot = tag.attr('rotWithShape');
             const rotWithShape =
                 rawRot !== undefined
@@ -329,6 +335,73 @@ export function readDrawingFill(
     }
 }
 
+function readToken<T extends string>(
+    tag: XmlStartTag,
+    name: string,
+    values: readonly T[],
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): T | undefined {
+    const raw = tag.attr(name);
+    if (raw === undefined) return undefined;
+    const token = trimXmlWs(raw);
+    const value = values.find((v) => v === token);
+    if (value === undefined) {
+        throw new DrawingMlError(
+            errorCode,
+            `Invalid ${name} ${JSON.stringify(raw)} on <a:${tag.name}> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return value;
+}
+
+function readTileInfo(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingTileInfo {
+    function coordinate(name: 'tx' | 'ty') {
+        const raw = tag.attr(name);
+        return raw === undefined
+            ? undefined
+            : parseDrawingCoordinate(raw, `<a:tile ${name}>`, errorCode, partPath);
+    }
+    function scale(name: 'sx' | 'sy') {
+        const raw = tag.attr(name);
+        return raw === undefined
+            ? undefined
+            : parsePercentage(
+                  raw,
+                  dmlNs === DRAWINGML_MAIN_STRICT_NS,
+                  'percentage',
+                  `<a:tile ${name}>`,
+                  errorCode,
+                  partPath,
+              );
+    }
+    const tile = {
+        tx: coordinate('tx'),
+        ty: coordinate('ty'),
+        sx: scale('sx'),
+        sy: scale('sy'),
+        flip: readToken(tag, 'flip', TILE_FLIPS, errorCode, partPath),
+        algn: readToken(tag, 'algn', RECT_ALIGNMENTS, errorCode, partPath),
+    };
+    r.readChildren((child) => {
+        if (child.namespace === dmlNs) {
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected <a:${child.name}> in <a:tile> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+    });
+    return tile;
+}
+
 /**
  * 流式读取 `CT_BlipFillProperties` 元素（支持 `a:blipFill` 与 `xdr:blipFill`）。
  * @public
@@ -356,6 +429,7 @@ export function readDrawingBlipFill(
 
     let blip: DrawingBlip | undefined;
     let srcRect: DrawingRelativeRect | undefined;
+    let tile: DrawingTileInfo | undefined;
     let stretch: DrawingStretchInfo | undefined;
     // CT_BlipFillProperties 顺序：1=blip, 2=srcRect, 3=(tile|stretch)
     let stage = 0;
@@ -443,11 +517,12 @@ export function readDrawingBlipFill(
                     );
                 }
                 stage = 3;
+                tile = readTileInfo(r, child, dmlNs, errorCode, partPath);
                 return;
         }
     });
 
-    return { dpi, rotWithShape, blip, srcRect, stretch };
+    return { dpi, rotWithShape, blip, srcRect, tile, stretch };
 }
 
 /**

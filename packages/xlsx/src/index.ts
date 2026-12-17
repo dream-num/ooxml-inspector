@@ -85,6 +85,7 @@ export type {
     DrawingTextParagraphPr,
     DrawingTextRun,
     DrawingTextRunPr,
+    DrawingTileInfo,
     DrawingTransform2D,
     ExtraColorScheme,
     FontCollection,
