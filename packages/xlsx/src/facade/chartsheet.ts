@@ -29,8 +29,10 @@ export interface ChartsheetParts {
 export class FChartsheet {
     private readonly resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart;
     private readonly getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[];
+    private readonly getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[];
     private cachedDrawingPart: DrawingPart | undefined;
     private cachedChartParts: readonly ChartPart[] | undefined;
+    private cachedChartExParts: readonly ChartExPart[] | undefined;
 
     /** 页签类型判别字面量（与 `FWorksheet` 构成判别联合 `FSheet`）。 */
     readonly kind = 'chartsheet' as const;
@@ -68,18 +70,12 @@ export class FChartsheet {
         this.rawPart = part.rawPart;
         this.resolveDrawing = resolveDrawing;
         this.getDrawingChartParts = getDrawingChartParts;
-        let chartExParts: readonly ChartExPart[] | undefined;
+        this.getChartExParts = getChartExParts;
         this.parts = {
             chartsheet: part,
             drawing: () => this.loadDrawingPart(),
             charts: () => this.loadChartParts(),
-            chartEx: () => {
-                if (!chartExParts) {
-                    const drawing = this.loadDrawingPart();
-                    chartExParts = getChartExParts(drawing);
-                }
-                return chartExParts;
-            },
+            chartEx: () => this.loadChartExParts(),
         };
     }
 
@@ -103,6 +99,15 @@ export class FChartsheet {
         }
         const charts = this.getDrawingChartParts(this.loadDrawingPart());
         this.cachedChartParts = charts;
+        return charts;
+    }
+
+    private loadChartExParts(): readonly ChartExPart[] {
+        if (this.cachedChartExParts !== undefined) {
+            return this.cachedChartExParts;
+        }
+        const charts = this.getChartExParts(this.loadDrawingPart());
+        this.cachedChartExParts = charts;
         return charts;
     }
 }

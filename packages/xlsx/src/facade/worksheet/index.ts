@@ -50,12 +50,14 @@ export class FWorksheet {
     private readonly getSharedStringsPart: () => SharedStringsPart | undefined;
     private readonly resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart;
     private readonly getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[];
+    private readonly getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[];
     private readonly loadComments: () => CommentsPart | undefined;
     private readonly loadThreadedComments: () => ThreadedCommentsPart | undefined;
 
     private drawingLoaded = false;
     private cachedDrawingPart: DrawingPart | undefined;
     private cachedChartParts: readonly ChartPart[] | undefined;
+    private cachedChartExParts: readonly ChartExPart[] | undefined;
     private dimensionLoaded = false;
     private cachedDimension: FRange | undefined;
     private usedRangeLoaded = false;
@@ -105,6 +107,7 @@ export class FWorksheet {
         this.getSharedStringsPart = getSharedStringsPart;
         this.resolveDrawing = resolveDrawing;
         this.getDrawingChartParts = getDrawingChartParts;
+        this.getChartExParts = getChartExParts;
 
         this.loadComments = createLazySingleRelPart({
             source: part.rawPart,
@@ -151,7 +154,6 @@ export class FWorksheet {
             getPerson,
         );
 
-        let chartExParts: readonly ChartExPart[] | undefined;
         this.parts = {
             worksheet: part,
             tables: () => this.entities.tables(),
@@ -159,13 +161,7 @@ export class FWorksheet {
             threadedComments: () => this.loadThreadedComments(),
             drawing: () => this.loadDrawingPart(),
             charts: () => this.loadChartParts(),
-            chartEx: () => {
-                if (!chartExParts) {
-                    const drawing = this.loadDrawingPart();
-                    chartExParts = drawing ? getChartExParts(drawing) : [];
-                }
-                return chartExParts;
-            },
+            chartEx: () => this.loadChartExParts(),
         };
     }
 
@@ -462,6 +458,16 @@ export class FWorksheet {
         const drawing = this.loadDrawingPart();
         const charts = drawing !== undefined ? this.getDrawingChartParts(drawing) : [];
         this.cachedChartParts = charts;
+        return charts;
+    }
+
+    private loadChartExParts(): readonly ChartExPart[] {
+        if (this.cachedChartExParts !== undefined) {
+            return this.cachedChartExParts;
+        }
+        const drawing = this.loadDrawingPart();
+        const charts = drawing !== undefined ? this.getChartExParts(drawing) : [];
+        this.cachedChartExParts = charts;
         return charts;
     }
 

@@ -17,7 +17,7 @@
 
 ### 瀑布图与直方图
 
-[瀑布图](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-waterfall.xlsx)的 data 和系列 dataId 都是 0。分类、系列名和数值分别引用 `_xlchart.v1.0`、`_xlchart.v1.1`、`_xlchart.v1.2`。这些是工作簿中的隐藏名称，分别指向 Sales Data 的 A2:A8、B1、B2:B8。系列名还缓存了 Amount。数值维度没有 lvl，源区域包含空单元格。把 B3 改为 −17.25 后保存，维度仍只引用名称。另以人工副本显式设置 dir 为 col、系列 hidden 为 0、formatIdx 为 2，Excel 重存时省略了前两项，保留了 formatIdx。
+[瀑布图](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-waterfall.xlsx)的 data 和系列 dataId 都是 0。分类、系列名和数值分别引用 `_xlchart.v1.0`、`_xlchart.v1.1`、`_xlchart.v1.2`。这些是工作簿中的隐藏名称，分别指向 Sales Data 的 A2:A8、B1、B2:B8。系列名还缓存了 Amount。数值维度没有 lvl，源区域包含空单元格。把 B3 改为 −17.25 后保存，维度仍只引用名称。另取一份副本，改写 XML 显式设置 dir 为 col、系列 hidden 为 0、formatIdx 为 2，Excel 重存时省略了前两项，保留了 formatIdx。
 
 [混合图表](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-mixed.xlsx)的第一幅图是 A1:B8 的普通折线图，通过 AppleScript 设置源区域和图表类型。第二幅图在 Excel 插入菜单中选择统计图中的直方图，区域为 C1:C8，首行为 Scores，其后为 5、5、8、9、13、27、35。重开后 Excel 分别返回 line chart 和 histogram。直方图的 layoutId 为 clusteredColumn，layoutPr 包含 binning。系列名和数值分别引用 `_xlchart.v1.0`、`_xlchart.v1.1`，只有一个数值维度。两幅图分别使用绘图关系 rId1 和 rId2。脱敏副本重开重存时仍返回相同的两种图表类型。
 
@@ -29,7 +29,7 @@
 
 ### 只提供数据点与同时提供公式的对照
 
-在瀑布图的人工副本中，将两条维度公式分别替换为以下层级，并在 subtotals 中加入索引 3。
+在瀑布图的合成输入中，将两条维度公式分别替换为以下层级，并在 subtotals 中加入索引 3。
 
 ```xml
 <cx:lvl ptCount="4" name="Period"><cx:pt idx="0"> Q1 </cx:pt><cx:pt idx="2">Q3</cx:pt><cx:pt idx="3">Q4</cx:pt></cx:lvl>

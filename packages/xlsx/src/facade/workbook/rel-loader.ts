@@ -77,7 +77,6 @@ export class WorkbookRelLoader {
             const rel = drawing.rawPart.relationship(rId);
             if (
                 !rel ||
-                rel.targetMode === 'External' ||
                 (key === 'chartRId'
                     ? !isOfficeRelType(rel.type, 'chart')
                     : rel.type !== 'http://schemas.microsoft.com/office/2014/relationships/chartEx')
