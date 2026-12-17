@@ -110,6 +110,15 @@ describe('parts/comments (parseCommentsPart & FWorksheet.commentsPart)', () => {
         expect(parsed.xmlDocument()).toBe(raw);
     });
 
+    it('保留无法指向作者的合法无符号索引', () => {
+        const part = parseCommentsPart(
+            makeCommentsPart(
+                `<comments xmlns="${SPREADSHEET_NS}"><authors/><commentList><comment ref="A1" authorId="0"><text><t>x</t></text></comment></commentList></comments>`,
+            ),
+        );
+        expect(part.commentList[0]?.authorId).toBe(0);
+    });
+
     it('rejects malformed <comments> XML, missing targets, and multiple comments relationships', () => {
         expectCommentsError(`<notComments xmlns="${SPREADSHEET_NS}"/>`, 'INVALID_COMMENTS');
         expectCommentsError(
@@ -137,7 +146,7 @@ describe('parts/comments (parseCommentsPart & FWorksheet.commentsPart)', () => {
             'INVALID_COMMENTS',
         );
         expectCommentsError(
-            `<comments xmlns="${SPREADSHEET_NS}"><authors><author>A</author></authors><commentList><comment ref="A1" authorId="1"><text><t>x</t></text></comment></commentList></comments>`,
+            `<comments xmlns="${SPREADSHEET_NS}"><authors><author>A</author></authors><commentList><comment ref="A1" authorId="-1"><text><t>x</t></text></comment></commentList></comments>`,
             'INVALID_COMMENTS',
         );
         expectCommentsError(

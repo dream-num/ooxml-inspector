@@ -980,6 +980,27 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('仅在查询涉及越界作者的批注时报告错误', () => {
+        const files = unzipSync(loadFixture('excel-native/tables/comments-and-totals.xlsx'));
+        const path = 'xl/comments1.xml';
+        const xml = strFromU8(files[path] ?? new Uint8Array());
+        files[path] = strToU8(xml.replace('authorId="0"', 'authorId="1"'));
+        const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
+        if (!sheet) throw new Error('缺少工作表');
+        const part = sheet.parts.comments();
+        expect(part?.commentList[0]?.authorId).toBe(1);
+        const error = expect.objectContaining({
+            code: 'INVALID_COMMENTS',
+            path: '/xl/comments1.xml',
+            cellRef: 'A1',
+        });
+        expect(() => sheet.comments()).toThrow(error);
+        expect(sheet.cell('B2').comment()?.author).toBe('fixture');
+        expect(sheet.cell('C3').comment()).toBeUndefined();
+        expect(() => sheet.cell('A1').comment()).toThrow(error);
+        expect(sheet.parts.comments()).toBe(part);
+    });
+
     it('reads comments-and-totals.xlsx (TablePart & CommentsPart via ws.parts and FWorksheet facade)', () => {
         const wb = openWorkbook(loadFixture('excel-native/tables/comments-and-totals.xlsx'));
         const sheet = wb.worksheetAt(0);
