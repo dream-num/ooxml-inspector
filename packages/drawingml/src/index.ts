@@ -81,6 +81,7 @@ export type {
     SchemeColorVal,
     SystemColorVal,
 } from './main/color.js';
+export type { DrawingEffectList, DrawingOuterShadow } from './main/effects.js';
 export {
     parseDrawingCoordinate,
     parsePositiveCoordinate,

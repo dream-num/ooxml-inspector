@@ -2339,3 +2339,42 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
         { name: 'Product' },
     ]);
 });
+
+describe('Excel 绘图外阴影', () => {
+    it('保留颜色变换、显式旋转开关与省略的属性', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/outer-shadow.xlsx'));
+        const lists = wb.worksheets().map((sheet) => {
+            const obj = sheet.parts.drawing()?.anchors[0]?.object;
+            if (obj?.type !== 'sp') throw new Error('missing shape');
+            return obj.spPr.effectLst;
+        });
+        expect(lists[0]?.outerShdw).toMatchObject({
+            blurRad: 57150,
+            dist: 63500,
+            dir: 3187822,
+            rotWithShape: false,
+            color: { type: 'srgbClr', val: '0C2238', transforms: [{ type: 'alpha', val: 75000 }] },
+        });
+        expect(lists[1]?.outerShdw).toMatchObject({
+            dist: 76200,
+            dir: 10800000,
+            sx: 1200,
+            sy: 1200,
+            color: { type: 'scrgbClr', r: 0, g: 0, b: 0 },
+        });
+        expect(lists[1]?.outerShdw?.blurRad).toBeUndefined();
+        expect(lists[1]?.outerShdw?.rotWithShape).toBeUndefined();
+        expect(lists[2]).toBeUndefined();
+    });
+    it('图表背景缺少阴影颜色时按需报告图表路径', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
+        const part = 'xl/charts/chart1.xml';
+        const xml = strFromU8(files[part] ?? new Uint8Array());
+        const shadow = '<c:spPr><a:effectLst><a:outerShdw/></a:effectLst></c:spPr>';
+        files[part] = strToU8(xml.replace('</c:chart>', `</c:chart>${shadow}`));
+        const wb = openWorkbook(zipSync(files));
+        expect(() => wb.worksheetAt(0)?.parts.charts()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/xl/charts/chart1.xml' }),
+        );
+    });
+});
