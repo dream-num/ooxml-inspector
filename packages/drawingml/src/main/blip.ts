@@ -1,0 +1,141 @@
+import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+
+import { readDrawingExtLst } from '../common/ext-lst.js';
+import type { UnknownDrawingExtension } from '../common/ext-lst.js';
+import {
+    DRAWINGML_MAIN_STRICT_NS,
+    OFFICE_REL_NS,
+    OFFICE_REL_STRICT_NS,
+} from '../common/namespace.js';
+import { parseXmlBoolean, trimXmlWs } from '../common/values.js';
+import { DrawingMlError } from '../errors.js';
+import type { DrawingMlErrorCode } from '../errors.js';
+
+const A14_NS = 'http://schemas.microsoft.com/office/drawing/2010/main';
+const USE_LOCAL_DPI_ID = '28A0092B-C50C-407E-A947-70E740481C1C';
+const BLIP_CSTATES = new Set<string>(['email', 'screen', 'print', 'hqprint', 'none']);
+// CT_Blip 的图片效果可重复出现，均位于可选的 extLst 之前。
+const BLIP_EFFECTS = new Set([
+    'alphaBiLevel',
+    'alphaCeiling',
+    'alphaFloor',
+    'alphaInv',
+    'alphaMod',
+    'alphaModFix',
+    'alphaRepl',
+    'biLevel',
+    'blur',
+    'clrChange',
+    'clrRepl',
+    'duotone',
+    'fillOverlay',
+    'grayscl',
+    'hsl',
+    'lum',
+    'tint',
+]);
+
+/**
+ * 图片的压缩设置是否覆盖文档默认值（[MS-ODRAWXML] §2.3.3.42）。
+ * @public
+ */
+export interface DrawingUseLocalDpiExtension {
+    readonly type: 'useLocalDpi';
+    readonly uri: string;
+    /** 省略 val 时保留 undefined，不代入 Schema 默认值 true。 */
+    readonly val: boolean | undefined;
+}
+
+/**
+ * `a:blip` 下的扩展条目。
+ * @public
+ */
+export type DrawingBlipExtension = DrawingUseLocalDpiExtension | UnknownDrawingExtension;
+
+/**
+ * 图片引用（`<a:blip>`，ECMA-376 Part 1 §20.1.8.13 `CT_Blip`）。
+ * @public
+ */
+export interface DrawingBlip {
+    readonly embed: string | undefined;
+    readonly link: string | undefined;
+    readonly cstate: 'email' | 'screen' | 'print' | 'hqprint' | 'none' | undefined;
+    readonly extLst: readonly DrawingBlipExtension[];
+}
+
+export function readBlip(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingBlip {
+    const relNs = dmlNs === DRAWINGML_MAIN_STRICT_NS ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+    const embed = tag.attr('embed', relNs);
+    const link = tag.attr('link', relNs);
+    const rawCstate = tag.attr('cstate');
+    let cstate: DrawingBlip['cstate'];
+    if (rawCstate !== undefined) {
+        const t = trimXmlWs(rawCstate);
+        if (!BLIP_CSTATES.has(t)) {
+            throw new DrawingMlError(
+                errorCode,
+                `Invalid cstate ${JSON.stringify(rawCstate)} on <a:blip> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        cstate = t as DrawingBlip['cstate'];
+    }
+    let extLst: readonly DrawingBlipExtension[] | undefined;
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) return;
+        if (extLst === undefined && BLIP_EFFECTS.has(child.name)) return;
+        if (extLst !== undefined || child.name !== 'extLst') {
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected or out-of-order <a:${child.name}> in <a:blip> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        extLst = readDrawingExtLst<DrawingUseLocalDpiExtension>(
+            r,
+            dmlNs,
+            true,
+            errorCode,
+            partPath,
+            (uri) => {
+                // [MS-ODRAWXML] §2.3.1.13 带花括号，§3.3 示例未带。
+                const key = uri.toUpperCase();
+                if (key !== USE_LOCAL_DPI_ID && key !== `{${USE_LOCAL_DPI_ID}}`) return undefined;
+                return readUseLocalDpi(r, uri, errorCode, partPath);
+            },
+        );
+    });
+    return { embed, link, cstate, extLst: extLst ?? [] };
+}
+
+function readUseLocalDpi(
+    r: XmlReader,
+    uri: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingUseLocalDpiExtension {
+    function invalid(reason: string): never {
+        throw new DrawingMlError(errorCode, `${reason} in ${partPath}`, { path: partPath });
+    }
+    let result: DrawingUseLocalDpiExtension | undefined;
+    r.readChildren((child) => {
+        if (result !== undefined || child.namespace !== A14_NS || child.name !== 'useLocalDpi') {
+            invalid('Expected a single <a14:useLocalDpi> in <a:ext>');
+        }
+        const raw = child.attr('val');
+        const val =
+            raw === undefined
+                ? undefined
+                : parseXmlBoolean(raw, '<a14:useLocalDpi val>', errorCode, partPath);
+        r.readChildren(() => invalid('Unexpected child of <a14:useLocalDpi>'));
+        result = { type: 'useLocalDpi', uri, val };
+    });
+    if (result === undefined) invalid('Missing <a14:useLocalDpi> in <a:ext>');
+    return result;
+}

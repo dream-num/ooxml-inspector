@@ -25,7 +25,7 @@
   - 写出 3 个 `<xdr:twoCellAnchor>`：
     - 矩形形状 `<xdr:sp>`（`id="2"`、`name="Shape_1"`、`a:prstGeom prst="rect"`）及 `<xdr:txBody>` 富文本段落（`<a:pPr algn="ctr"/>`、`<a:rPr lang="en-US" sz="1200" b="1">` + `<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>` + `<a:t>Hello Drawing</a:t>`）；
     - 嵌入式图表 `<xdr:graphicFrame>`（`a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"` 内含 `<c:chart r:id="rId1"/>` → `../charts/chart1.xml`）；
-    - 图片 `<xdr:twoCellAnchor editAs="oneCell"><xdr:pic>`（`id="4"`、`name="Logo"`、`descr="Red Pixel"`，`<a:blip r:embed="rId2"/>` → `../media/image1.png`）。
+    - 图片 `<xdr:twoCellAnchor editAs="oneCell"><xdr:pic>`（`id="4"`、`name="Logo"`、`descr="Red Pixel"`，`<a:blip r:embed="rId2"/>` → `../media/image1.png`）。插入图片及压缩前后的对照见[图片压缩设置](../drawingml/main/blip-compression.md)。
   - 在 `<xdr:cNvPr>` 内附加 `<a:extLst>/<a:ext>/<a16:creationId>` 扩展。
 - **[工作表与图表工作表样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/sheets-and-chart-tabs.xlsx)（图表工作表绘图）**：
   - 图表工作表 `xl/chartsheets/sheet1.xml` 指向的 `xl/drawings/drawing1.xml` 采用 `<xdr:absoluteAnchor>`（`pos x="0" y="0"`、`ext cx="9307413" cy="6065804"`）承载 `<xdr:graphicFrame>` 与 `<c:chart r:id="rId1"/>`。
