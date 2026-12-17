@@ -29,10 +29,13 @@ import {
     relationshipId,
     requiredText,
 } from '../shared/pivot-cache-attributes.js';
+import { readFieldGroup } from './field-group.js';
+import type { PivotFieldGroup } from './field-group.js';
 import { readSharedItems } from './shared-items.js';
 import type { PivotSharedItems } from './shared-items.js';
 
 export type { PivotSharedItem, PivotSharedItemFormatting } from '../shared/pivot-item.js';
+export type { PivotFieldGroup, PivotRangePr } from './field-group.js';
 export type { PivotSharedItems } from './shared-items.js';
 
 /**
@@ -118,6 +121,7 @@ export interface PivotCacheField {
     readonly mappingCount: number | undefined;
     readonly memberPropertyField: boolean | undefined;
     readonly sharedItems: PivotSharedItems | undefined;
+    readonly fieldGroup: PivotFieldGroup | undefined;
     readonly mpMap: readonly { readonly v: number | undefined }[];
     readonly extLst: readonly UnknownExtension[];
 }
@@ -303,15 +307,15 @@ function readField(r: XmlReader, tag: XmlStartTag, path: string): PivotCacheFiel
     const name = requiredText(tag, 'name', path);
     let sharedItems: PivotSharedItems | undefined;
     let extLst: readonly UnknownExtension[] | undefined;
-    let seenGroup = false;
+    let fieldGroup: PivotFieldGroup | undefined;
     const mpMap: { v: number | undefined }[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetNs(child.namespace)) return;
         if (extLst) throw invalid(path, 'Unexpected element after <extLst> in <cacheField>');
-        if (child.name === 'sharedItems' && !sharedItems && !seenGroup && !mpMap.length) {
+        if (child.name === 'sharedItems' && !sharedItems && !fieldGroup && !mpMap.length) {
             sharedItems = readSharedItems(r, child, path);
-        } else if (child.name === 'fieldGroup' && !seenGroup && !mpMap.length) {
-            seenGroup = true;
+        } else if (child.name === 'fieldGroup' && !fieldGroup && !mpMap.length) {
+            fieldGroup = readFieldGroup(r, child, path);
         } else if (child.name === 'mpMap') {
             mpMap.push({ v: optionalAttr(child, path)('v', parseSignedInt) });
             readLeaf(r, child, path);
@@ -334,6 +338,7 @@ function readField(r: XmlReader, tag: XmlStartTag, path: string): PivotCacheFiel
         mappingCount: attr('mappingCount', parseUnsignedInt),
         memberPropertyField: attr('memberPropertyField', parseXmlBoolean),
         sharedItems,
+        fieldGroup,
         mpMap,
         extLst: extLst ?? [],
     };

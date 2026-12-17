@@ -322,3 +322,140 @@ it.each([
         }),
     );
 });
+
+describe('透视缓存字段分组', () => {
+    const parts = (body: string) =>
+        workbook(
+            definition(
+                `${source}<cacheFields><cacheField name="F">${body}</cacheField></cacheFields>`,
+            ),
+        ).parts;
+    const field = (body: string) => parts(body).pivotCacheDefinition(42)?.cacheFields.fields[0];
+    const group = (body: string) => field(`<fieldGroup>${body}</fieldGroup>`)?.fieldGroup;
+    it('区分省略、空分组与只有引用的声明，不解引用字段或重算计数', () => {
+        expect(field('')?.fieldGroup).toBeUndefined();
+        expect(group('')).toStrictEqual({
+            par: undefined,
+            base: undefined,
+            rangePr: undefined,
+            discretePr: undefined,
+            groupItems: undefined,
+        });
+        expect(
+            field('<sharedItems/><fieldGroup par="4294967295" base="0"/><mpMap v="-1"/><extLst/>'),
+        ).toMatchObject({
+            fieldGroup: { par: 4294967295, base: 0 },
+            mpMap: [{ v: -1 }],
+        });
+        expect(
+            group(
+                '<discretePr count="0"><x v="5"/><x v="0"/></discretePr><groupItems><s v="G"/></groupItems>',
+            )?.discretePr,
+        ).toEqual({
+            count: 0,
+            x: [{ v: 5 }, { v: 0 }],
+        });
+    });
+    it('保留显式默认值和小数，忽略外来命名空间中的同名项', () => {
+        const data =
+            group(`<rangePr groupBy="range" autoStart="1" autoEnd="true" groupInterval="1" startNum="-2.5" endNum="1E1"/>
+            <groupItems count="1" xmlns:f="urn:other"><f:s v="other"/><s v="A_x0020_B"/><b v="0"/><m/>
+            <n v="2.5"/><e v="#DIV/0!"/><d v="2024-01-01T00:00:00"/></groupItems>`);
+        expect(data?.rangePr).toMatchObject({
+            groupBy: 'range',
+            autoStart: true,
+            autoEnd: true,
+            groupInterval: 1,
+            startNum: -2.5,
+            endNum: 10,
+        });
+        expect(data?.groupItems).toMatchObject({
+            count: 1,
+            items: [
+                { type: 's', v: 'A B' },
+                { type: 'b', v: false },
+                { type: 'm' },
+                { type: 'n', v: 2.5 },
+                { type: 'e', v: '#DIV/0!' },
+                { type: 'd', v: '2024-01-01T00:00:00' },
+            ],
+        });
+    });
+    it.each([
+        'groupInterval="0.5"',
+        'groupBy="days" endDate="2024-01-01T00:00:00" groupInterval="32767"',
+        'startDate="2024-01-01T00:00:00.0001" endDate="2024-01-01T00:00:00.0002"',
+        'startDate="2024-01-01T02:00:00+03:00" endDate="2024-01-01T00:00:00Z"',
+        'startDate="2024-01-01T00:00:00" endDate="2024-01-01T00:00:00Z"',
+    ])('保留范围声明 %s', (attrs) => {
+        expect(group(`<rangePr ${attrs}/><groupItems><m/></groupItems>`)?.rangePr).toBeDefined();
+    });
+    it.each(['seconds', 'minutes', 'hours', 'days', 'months', 'quarters', 'years'])(
+        '读取 %s 分组',
+        (unit) => {
+            expect(
+                group(
+                    `<rangePr groupBy="${unit}" startDate="2024-01-01T00:00:00"/><groupItems><m/></groupItems>`,
+                )?.rangePr,
+            ).toMatchObject({ groupBy: unit, groupInterval: undefined });
+        },
+    );
+    it.each([
+        '<fieldGroup par="1"><rangePr/><groupItems><m/></groupItems></fieldGroup>',
+        '<fieldGroup par="1"><rangePr groupBy="range"/><groupItems><m/></groupItems></fieldGroup>',
+        '<fieldGroup/><fieldGroup/>',
+        '<fieldGroup/><sharedItems/>',
+        '<mpMap/><fieldGroup/>',
+        '<fieldGroup par="-1"/>',
+        '<fieldGroup base="4294967296"/>',
+        ...[
+            '<rangePr/>',
+            '<discretePr><x v="1"/></discretePr>',
+            '<rangePr/><discretePr><x v="0"/></discretePr><groupItems><m/></groupItems>',
+            '<groupItems><m/></groupItems><rangePr/>',
+            ...[
+                'startDate="2024-01-02T00:00:00" endDate="2024-01-01T00:00:00"',
+                'startDate="2024-01-01T00:00:00.5Z" endDate="2024-01-01T02:00:00.50+02:00"',
+                'startDate="2024-01-01T24:00:00" endDate="2024-01-02T00:00:00"',
+                'groupBy="days"',
+                'groupInterval="0"',
+                'groupInterval="-1"',
+                'groupBy="days" startDate="2024-01-01T00:00:00" groupInterval="1.5"',
+                'groupBy="days" startDate="2024-01-01T00:00:00" groupInterval="32768"',
+                'startNum="2" endNum="1"',
+                'startNum="0" endNum="0"',
+                'startNum="1" endDate="2024-01-01T00:00:00"',
+            ].map((a) => `<rangePr ${a}/><groupItems><m/></groupItems>`),
+            '<bad/>',
+            ...[
+                '<rangePr/><rangePr/>',
+                '<rangePr><x/></rangePr>',
+                '<rangePr groupBy="month"/>',
+                '<rangePr autoEnd="on"/>',
+                '<rangePr groupInterval="abc"/>',
+                '<rangePr startDate="2023-13-01T00:00:00"/>',
+                '<rangePr endDate="2025"/>',
+                '<discretePr/>',
+                '<discretePr><x/></discretePr>',
+                '<discretePr><x v="-1"/></discretePr>',
+                '<discretePr><x v="0"><s/></x></discretePr>',
+                '<discretePr><n v="0"/></discretePr>',
+                '<discretePr><x v="0"/></discretePr><rangePr/>',
+            ].map((child) => `${child}<groupItems><m/></groupItems>`),
+            '<groupItems/>',
+            '<groupItems count="-1"><m/></groupItems>',
+            '<groupItems><x v="1"/></groupItems>',
+            '<groupItems><n/></groupItems>',
+            '<groupItems><s v="A"/></groupItems><groupItems><m/></groupItems>',
+            '<groupItems><m/></groupItems><discretePr><x v="0"/></discretePr>',
+        ].map((x) => `<fieldGroup>${x}</fieldGroup>`),
+    ])('按需读取时拒绝非法分组 %#', (body) => {
+        const model = parts(body);
+        expect(() => model.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PIVOT_CACHE_DEFINITION',
+                path: '/custom/cache.xml',
+            }),
+        );
+    });
+});

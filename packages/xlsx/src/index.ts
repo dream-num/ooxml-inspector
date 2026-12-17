@@ -220,6 +220,8 @@ export type {
     X14PivotCacheDefinitionExtension,
     PivotCacheField,
     PivotCacheSource,
+    PivotFieldGroup,
+    PivotRangePr,
     PivotSharedItem,
     PivotSharedItemFormatting,
     PivotSharedItems,
