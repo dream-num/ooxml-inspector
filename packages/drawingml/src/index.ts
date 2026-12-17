@@ -123,6 +123,7 @@ export type {
     DrawingFill,
     DrawingGradientStop,
     DrawingGroupShapeProperties,
+    DrawingLineEndProperties,
     DrawingLineProperties,
     DrawingNonVisualProps,
     DrawingShapeProperties,

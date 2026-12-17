@@ -74,6 +74,7 @@ export type {
     DrawingGradientStop,
     DrawingGroupShapeProperties,
     DrawingGroupTransform2D,
+    DrawingLineEndProperties,
     DrawingLineProperties,
     DrawingMlErrorCode,
     DrawingMlErrorOptions,
