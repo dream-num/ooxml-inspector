@@ -8,6 +8,8 @@ import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readStyleColor } from '../styles/color.js';
 import type { StyleColor } from '../styles/color.js';
+import { ICON_SET_TYPES } from './auto-filter.js';
+import type { IconSetType } from './auto-filter.js';
 import {
     CFVO_TYPES,
     parseOptionalBool,
@@ -54,18 +56,59 @@ export interface X14CfRule
     readonly priority: number | undefined;
     readonly activePresent: boolean | undefined;
     readonly f: readonly string[];
+    readonly colorScale: X14ColorScale | undefined;
     readonly dataBar: X14DataBar | undefined;
+    readonly iconSet: X14IconSet | undefined;
     readonly extLst: readonly UnknownExtension[];
 }
 
 /**
- * x14 数据条阈值。公式来自 xm:f（[MS-XLSX] §2.6.26）。
+ * x14 条件格式阈值。公式来自 xm:f（[MS-XLSX] §2.6.26）。
  * @public
  */
 export interface X14Cfvo {
     readonly type: CfvoType | 'autoMin' | 'autoMax';
     readonly f: string | undefined;
+    readonly gte: boolean | undefined;
     readonly extLst: readonly UnknownExtension[];
+}
+
+/**
+ * x14 色阶（[MS-XLSX] §2.6.29）。按文档顺序将每个阈值与同一位置的颜色对应。
+ * @public
+ */
+export interface X14ColorScale {
+    readonly cfvos: readonly X14Cfvo[];
+    readonly colors: readonly StyleColor[];
+}
+
+/**
+ * 扩展图标集枚举（[MS-XLSX] §2.7.10）。
+ * @public
+ */
+export type X14IconSetType = IconSetType | '3Stars' | '3Triangles' | '5Boxes' | 'NoIcons';
+
+/**
+ * 自定义图标，iconId 为该组内从零开始的索引（[MS-XLSX] §2.6.36）。
+ * @public
+ */
+export interface X14CfIcon {
+    readonly iconSet: X14IconSetType;
+    readonly iconId: number;
+}
+
+/**
+ * x14 图标集，按文档顺序保留所有阈值和自定义图标（[MS-XLSX] §2.6.28）。
+ * @public
+ */
+export interface X14IconSet {
+    readonly iconSet: X14IconSetType | undefined;
+    readonly showValue: boolean | undefined;
+    readonly percent: boolean | undefined;
+    readonly reverse: boolean | undefined;
+    readonly custom: boolean | undefined;
+    readonly cfvos: readonly X14Cfvo[];
+    readonly cfIcons: readonly X14CfIcon[];
 }
 
 /**
@@ -90,6 +133,7 @@ export interface X14DataBar {
     readonly axisColor: StyleColor | undefined;
 }
 
+const ICONS = new Set([...ICON_SET_TYPES, '3Stars', '3Triangles', '5Boxes', 'NoIcons']);
 const DIRECTIONS = new Set(['context', 'leftToRight', 'rightToLeft']);
 const AXES = new Set(['automatic', 'middle', 'none']);
 const THRESHOLDS = new Set([...CFVO_TYPES, 'autoMin', 'autoMax']);
@@ -161,7 +205,9 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14CfRule {
         path,
     );
     const f: string[] = [];
+    let colorScale: X14ColorScale | undefined;
     let dataBar: X14DataBar | undefined;
+    let iconSet: X14IconSet | undefined;
     let extLst: readonly UnknownExtension[] = [];
     let stage = 0;
     r.readChildren((child) => {
@@ -175,17 +221,63 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14CfRule {
         if (child.namespace !== X14 || next <= stage)
             throw invalid(path, `Unexpected <${child.name}> in x14:cfRule`);
         stage = next;
-        if (child.name === 'dataBar') {
+        if (child.name === 'colorScale') {
+            if (attrs.type !== 'colorScale')
+                throw invalid(path, 'Unexpected x14:colorScale in x14:cfRule');
+            colorScale = readColorScale(r, path);
+        } else if (child.name === 'dataBar') {
             if (attrs.type !== 'dataBar')
                 throw invalid(path, 'Unexpected x14:dataBar in x14:cfRule');
             dataBar = readDataBar(r, child, path, priority !== undefined);
+        } else if (child.name === 'iconSet') {
+            if (attrs.type !== 'iconSet')
+                throw invalid(path, 'Unexpected x14:iconSet in x14:cfRule');
+            iconSet = readIconSet(r, child, path);
         } else if (child.name === 'extLst')
             extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_WORKSHEET', path);
     });
     if ((attrs.type === 'dataBar' || priority === undefined) && !dataBar) {
         throw invalid(path, 'Missing x14:dataBar in x14:cfRule');
     }
-    return { ...attrs, id, priority, activePresent, f, dataBar, extLst };
+    if (attrs.type === 'iconSet' && !iconSet)
+        throw invalid(path, 'Missing x14:iconSet in x14:cfRule');
+    if (attrs.type === 'colorScale' && !colorScale)
+        throw invalid(path, 'Missing x14:colorScale in x14:cfRule');
+    return { ...attrs, id, priority, activePresent, f, colorScale, dataBar, iconSet, extLst };
+}
+
+function readColorScale(r: XmlReader, path: string): X14ColorScale {
+    const cfvos: X14Cfvo[] = [];
+    const colors: StyleColor[] = [];
+    r.readChildren((child) => {
+        if (child.namespace !== X14) throw invalid(path, 'Unexpected namespace in x14:colorScale');
+        if (child.name === 'cfvo' && colors.length === 0 && cfvos.length < 3) {
+            cfvos.push(readThreshold(r, child, path, 'scale'));
+        } else if (child.name === 'color' && colors.length < cfvos.length) {
+            colors.push(readStyleColor(child, path, 'INVALID_WORKSHEET'));
+            r.readChildren(() => {
+                throw invalid(path, 'Unexpected child in x14:color');
+            });
+        } else {
+            throw invalid(path, `Unexpected <${child.name}> in x14:colorScale`);
+        }
+    });
+    if (cfvos.length < 2 || colors.length !== cfvos.length) {
+        throw invalid(
+            path,
+            'Expected two or three matching thresholds and colors in x14:colorScale',
+        );
+    }
+    // 读完所有阈值后才能区分第二项是中点还是终点。
+    for (const [index, threshold] of cfvos.entries()) {
+        if (
+            (threshold.type === 'min' && index !== 0) ||
+            (threshold.type === 'max' && index !== cfvos.length - 1)
+        ) {
+            throw invalid(path, 'Invalid position for min or max in x14:colorScale');
+        }
+    }
+    return { cfvos, colors };
 }
 
 function readDataBar(
@@ -207,7 +299,7 @@ function readDataBar(
         if (child.namespace !== X14) throw invalid(path, 'Unexpected namespace in x14:dataBar');
         if (child.name === 'cfvo') {
             if (cfvos.length === 2) throw invalid(path, 'Too many x14:cfvo elements');
-            cfvos.push(readThreshold(r, child, path, cfvos.length));
+            cfvos.push(readThreshold(r, child, path, cfvos.length === 0 ? 'lower' : 'upper'));
             return;
         }
         const index = COLORS.findIndex((name) => name === child.name);
@@ -268,7 +360,12 @@ function readDataBar(
     };
 }
 
-function readThreshold(r: XmlReader, tag: XmlStartTag, path: string, index: number): X14Cfvo {
+function readThreshold(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    role: 'lower' | 'upper' | 'icon' | 'scale',
+): X14Cfvo {
     const type = parseOptionalEnum<X14Cfvo['type']>(
         tag.attr('type'),
         THRESHOLDS,
@@ -278,8 +375,16 @@ function readThreshold(r: XmlReader, tag: XmlStartTag, path: string, index: numb
     );
     const min = type === 'min' || type === 'autoMin';
     const max = type === 'max' || type === 'autoMax';
-    if (!type || (index === 0 ? max : min) || tag.attr('gte') !== undefined) {
-        throw invalid(path, 'Invalid x14:dataBar threshold');
+    const gte = parseOptionalBool(tag.attr('gte'), tag.name, 'gte', path);
+    if (
+        !type ||
+        (role === 'lower' && max) ||
+        (role === 'upper' && min) ||
+        (role === 'scale' && (type === 'autoMin' || type === 'autoMax')) ||
+        (role === 'icon' && (min || max)) ||
+        (role !== 'icon' && gte !== undefined)
+    ) {
+        throw invalid(path, `Invalid x14:cfvo for ${role}`);
     }
     let f: string | undefined;
     let extLst: readonly UnknownExtension[] | undefined;
@@ -299,5 +404,61 @@ function readThreshold(r: XmlReader, tag: XmlStartTag, path: string, index: numb
             throw invalid(path, 'Unexpected child in x14:cfvo');
         }
     });
-    return { type, f, extLst: extLst ?? [] };
+    return { type, f, gte, extLst: extLst ?? [] };
+}
+
+function readIconSet(r: XmlReader, tag: XmlStartTag, path: string): X14IconSet {
+    const bool = (name: string) => parseOptionalBool(tag.attr(name), tag.name, name, path);
+    const iconSet = parseOptionalEnum<X14IconSetType>(
+        tag.attr('iconSet'),
+        ICONS,
+        tag.name,
+        'iconSet',
+        path,
+    );
+    const custom = bool('custom');
+    const cfvos: X14Cfvo[] = [];
+    const cfIcons: X14CfIcon[] = [];
+    r.readChildren((child) => {
+        if (child.namespace !== X14) throw invalid(path, 'Unexpected namespace in x14:iconSet');
+        if (child.name === 'cfvo' && cfIcons.length === 0 && cfvos.length < 5) {
+            cfvos.push(readThreshold(r, child, path, 'icon'));
+        } else if (child.name === 'cfIcon' && custom && cfIcons.length < cfvos.length) {
+            cfIcons.push(readIcon(child, path));
+            r.readChildren((nested) => {
+                throw invalid(path, `Unexpected <${nested.name}> in x14:cfIcon`);
+            });
+        } else {
+            throw invalid(path, `Unexpected <${child.name}> in x14:iconSet`);
+        }
+    });
+    if (cfvos.length < 3 || (custom && cfIcons.length !== cfvos.length)) {
+        throw invalid(path, 'Invalid threshold or custom icon count in x14:iconSet');
+    }
+    return {
+        iconSet,
+        showValue: bool('showValue'),
+        percent: bool('percent'),
+        reverse: bool('reverse'),
+        custom,
+        cfvos,
+        cfIcons,
+    };
+}
+
+function readIcon(tag: XmlStartTag, path: string): X14CfIcon {
+    const iconSet = parseOptionalEnum<X14IconSetType>(
+        tag.attr('iconSet'),
+        ICONS,
+        tag.name,
+        'iconSet',
+        path,
+    );
+    const iconId = parseOptionalUint(tag.attr('iconId'), tag.name, 'iconId', path);
+    if (iconSet === undefined || iconId === undefined)
+        throw invalid(path, 'Missing iconSet or iconId in x14:cfIcon');
+    // NoIcons 只接受 0，其他枚举的首位数字给出组内图标数。
+    const size = iconSet === 'NoIcons' ? 1 : Number(iconSet[0]);
+    if (iconId >= size) throw invalid(path, `Invalid iconId ${iconId} for ${iconSet}`);
+    return { iconSet, iconId };
 }
