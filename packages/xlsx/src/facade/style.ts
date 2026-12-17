@@ -6,10 +6,11 @@ import type {
     CellStyle,
     Fill,
     Font,
-    NumFmt,
     StylesPart,
     Xf,
 } from '../parts/styles/index.js';
+import type { FNumberFormat } from './number-format.js';
+import { createNumberFormatLookup } from './number-format.js';
 import { normalizeName } from './shared/name-match.js';
 
 /**
@@ -25,8 +26,7 @@ export interface FDeclaredStyle {
     readonly font: Font | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
-    /** 仅返回文件中匹配的显式定义，不补内建格式串。 */
-    readonly numFmt: NumFmt | undefined;
+    readonly numFmt: FNumberFormat | undefined;
     readonly alignment: CellAlignment | undefined;
     readonly protection: CellProtection | undefined;
 }
@@ -44,10 +44,7 @@ export interface FStyle {
     readonly font: Font | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
-    /** 数字格式 ID，省略时为 0。 */
-    readonly numFmtId: number;
-    /** 仅返回文件中的显式定义，不补内建格式串。 */
-    readonly numFmt: NumFmt | undefined;
+    readonly numFmt: FNumberFormat;
     readonly alignment: CellAlignment | undefined;
     readonly protection: CellProtection | undefined;
 }
@@ -66,9 +63,7 @@ export interface FNamedStyle {
     readonly font: Font | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
-    readonly numFmtId: number | undefined;
-    /** 只读取显式定义的数字格式。 */
-    readonly numFmt: NumFmt | undefined;
+    readonly numFmt: FNumberFormat | undefined;
     readonly alignment: CellAlignment | undefined;
     readonly protection: CellProtection | undefined;
 }
@@ -89,25 +84,7 @@ export function createStyleLookup(load: () => StylesPart | undefined): StyleLook
         selected?: FStyle;
     }
     const cache = new Map<number, Entry>();
-    let formats: Map<number, NumFmt | null> | undefined;
-    function findFormat(styles: StylesPart, id: number | undefined): NumFmt | undefined {
-        if (id === undefined) return undefined;
-        if (!formats) {
-            formats = new Map();
-            for (const fmt of styles.numFmts) {
-                // null 标记歧义，只在访问该 ID 时报告。
-                formats.set(fmt.numFmtId, formats.has(fmt.numFmtId) ? null : fmt);
-            }
-        }
-        const fmt = formats.get(id);
-        if (fmt === null) {
-            throw new XlsxError('INVALID_STYLES', `Duplicate numFmtId=${id} in ${styles.path}`, {
-                path: styles.path,
-            });
-        }
-        return fmt;
-    }
-
+    const findFormat = createNumberFormatLookup();
     let names: ReturnType<typeof indexNamedStyles> | undefined;
     function named(styles: StylesPart) {
         names ??= indexNamedStyles(styles, findFormat);
@@ -144,7 +121,7 @@ export function createStyleLookup(load: () => StylesPart | undefined): StyleLook
             alignment: xf.alignment,
             protection: xf.protection,
             get numFmt() {
-                return findFormat(styles, xf.numFmtId);
+                return xf.numFmtId === undefined ? undefined : findFormat(styles, xf.numFmtId);
             },
             get font() {
                 return component(styles.fonts, xf.fontId, 'fontId', record, styles.path);
@@ -192,7 +169,6 @@ export function createStyleLookup(load: () => StylesPart | undefined): StyleLook
                 },
                 alignment: direct.alignment,
                 protection: direct.protection,
-                numFmtId,
                 get numFmt() {
                     return findFormat(styles, numFmtId);
                 },
@@ -242,7 +218,7 @@ function requireStyleXf(styles: StylesPart, id: number): Xf {
 // 保留每条声明，只在单项查询命中歧义键时抛错。
 function indexNamedStyles(
     styles: StylesPart,
-    findFormat: (styles: StylesPart, id: number | undefined) => NumFmt | undefined,
+    findFormat: ReturnType<typeof createNumberFormatLookup>,
 ) {
     const names = new Map<string, FNamedStyle | null>();
     const ids = new Map<number, FNamedStyle | null>();
@@ -267,11 +243,9 @@ function indexNamedStyles(
             get border() {
                 return component(styles.borders, this.xf.borderId, 'borderId', record, styles.path);
             },
-            get numFmtId() {
-                return this.xf.numFmtId;
-            },
             get numFmt() {
-                return findFormat(styles, this.numFmtId);
+                const id = this.xf.numFmtId;
+                return id === undefined ? undefined : findFormat(styles, id);
             },
             get alignment() {
                 return this.xf.alignment;

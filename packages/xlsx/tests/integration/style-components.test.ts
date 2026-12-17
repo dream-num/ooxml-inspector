@@ -27,12 +27,12 @@ describe('单元格样式组件', () => {
             border: { bottom: { style: 'medium', color: { rgb: 'FFC00000' } } },
             alignment: { horizontal: 'center', wrapText: true },
             protection: { locked: false },
-            numFmtId: 2,
+            numFmt: { id: 2 },
         });
         expect(ws.cell('C4').style()).toMatchObject({
             font: { color: { rgb: font } },
             fill: { patternFill: { fgColor: { rgb: fill } } },
-            numFmtId,
+            numFmt: { id: numFmtId },
         });
         expect(ws.cell('D4').partModel?.s).toBeDefined();
         expect(ws.cell('D4').style()).toBe(ws.cell('E4').style());
@@ -74,7 +74,7 @@ describe('单元格样式组件', () => {
         const range = ws.usedRange()?.ref;
         expect(ws.cell('B4').declaredStyle()).toBeUndefined();
         expect(ws.cell('B4').style()?.index).toBe(3);
-        expect(ws.cell('B4').style()?.numFmtId).toBe(0);
+        expect(ws.cell('B4').style()?.numFmt.id).toBe(0);
         expect(ws.cell('B5').style()?.index).toBe(colIndex);
         for (const ref of ['C4', 'D4', 'E4']) expect(ws.cell(ref).style()?.index).toBe(0);
         expect([...ws.iterCells()].map((cell) => cell.ref)).toEqual(refs);
@@ -89,11 +89,11 @@ describe('单元格样式组件', () => {
             sz: 14,
             color: { rgb: 'FFFFFFFF' },
         });
-        expect(ws.cell('A2').style()?.numFmt?.formatCode).toBe(String.raw`yyyy\-mm\-dd`);
+        expect(ws.cell('A2').style()?.numFmt.formatCode).toBe(String.raw`yyyy\-mm\-dd`);
         const amount = ws.cell('B2').style()?.numFmt;
         expect(amount?.formatCode).toBe(String.raw`#,##0.00;[Red]\(#,##0.00\)`);
         expect(ws.cell('C2').style()).toMatchObject({
-            numFmtId: 10,
+            numFmt: { id: 10 },
             protection: { locked: false },
         });
         expect(ws.cell('B3').style()?.numFmt).toBe(amount);

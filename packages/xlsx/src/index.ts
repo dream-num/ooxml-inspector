@@ -121,6 +121,7 @@ export type {
     CellValueType,
     ResolvedCellValue,
 } from './facade/worksheet/cell-value.js';
+export type { FNumberFormat } from './facade/number-format.js';
 export type { FDeclaredStyle, FNamedStyle, FStyle } from './facade/style.js';
 export { FCell } from './facade/worksheet/cell.js';
 export { FCol } from './facade/worksheet/col.js';

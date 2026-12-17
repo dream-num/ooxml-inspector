@@ -300,10 +300,10 @@ describe('integration: XLSX fixtures', () => {
         const ws = wb.worksheet('Axes');
         const base = wb.defaultStyle();
         expect(ws?.cell('A1').style()).toBe(base);
-        expect(wb.normalStyle()?.numFmtId).toBe(0);
+        expect(wb.normalStyle()?.numFmt?.id).toBe(0);
         expect(styles.cellStyleXfs[normal.xfId]?.numFmtId).toBe(0);
         expect(base?.partModel).toBe(styles.cellXfs[0]);
-        expect(base?.numFmtId).toBe(2);
+        expect(base?.numFmt.id).toBe(2);
         expect(base?.index).toBe(0);
         expect(ws?.cell('C1').style()).toBe(base);
         expect(ws?.cell('G1').style()?.index).toBe(1);
@@ -381,7 +381,7 @@ describe('integration: XLSX fixtures', () => {
         expect(ws?.cell('E4').declaredStyle()).toBeUndefined();
         expect(ws?.cell('C4').declaredStyle()).toBeUndefined();
         expect(ws?.cell('F1').declaredStyle()?.numFmt).toMatchObject({
-            numFmtId: 176,
+            id: 176,
             formatCode: '0.0000',
         });
         expect(Array.from(ws?.iterCells() ?? [], (cell) => cell.ref)).toEqual([
@@ -443,7 +443,8 @@ describe('integration: XLSX fixtures', () => {
         const formats = sheet('excel-native/styles/number-formats.xlsx');
         const builtIn = formats?.cell('A1').declaredStyle();
         expect(builtIn?.partModel.numFmtId).toBe(4);
-        expect(builtIn?.numFmt).toBeUndefined();
+        expect(builtIn?.numFmt?.formatCode).toBe('#,##0.00');
+        expect(builtIn?.numFmt?.partModel).toBeUndefined();
         expect(formats?.cell('A4').declaredStyle()?.numFmt?.formatCode).toBe('0.00"元"');
     });
 

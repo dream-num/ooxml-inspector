@@ -26,7 +26,7 @@ describe('坐标样式选择', () => {
             expected,
         );
         expect(ws.cell('C2').style()?.index).toBe(0);
-        expect(ws.cell('C3').style()?.numFmtId).toBe(9);
+        expect(ws.cell('C3').style()?.numFmt.id).toBe(9);
     });
 
     it('首条列声明与坐标选中的列样式可以不同', () => {
@@ -41,15 +41,15 @@ describe('坐标样式选择', () => {
         'excel-resaved/styles/merged-cell-coordinates',
     ])('%s 逐坐标取格式，不复制左上角', (name) => {
         const ws = sheet(name);
-        expect(['A2', 'B2', 'C2', 'D2'].map((ref) => ws.cell(ref).style()?.numFmtId)).toEqual([
+        expect(['A2', 'B2', 'C2', 'D2'].map((ref) => ws.cell(ref).style()?.numFmt.id)).toEqual([
             176, 9, 0, 2,
         ]);
     });
 
     it('Excel 写入合并区域各坐标的独立格式优先', () => {
         const ws = sheet('excel-native/styles/merged-cell-formats');
-        expect(ws.cell('D3').style()?.numFmt?.formatCode).toBe('0.0000');
-        expect(ws.cell('E6').style()?.numFmtId).toBe(2);
+        expect(ws.cell('D3').style()?.numFmt.formatCode).toBe('0.0000');
+        expect(ws.cell('E6').style()?.numFmt.id).toBe(2);
     });
 
     it('隐藏的稀疏行列仍区分缺失、空记录及显式格式', () => {
@@ -70,7 +70,7 @@ describe('坐标样式选择', () => {
         const saved = sheet(`excel-resaved/styles/${name}`);
         for (const ref of ['A1', 'B1', 'C1']) {
             expect(original.cell(ref).style()).toBeUndefined();
-            expect(saved.cell(ref).style()?.numFmtId).toBe(0);
+            expect(saved.cell(ref).style()?.numFmt.id).toBe(0);
         }
     });
 });

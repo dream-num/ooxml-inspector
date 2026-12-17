@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { openWorkbook, xlsx } from '../src/index.js';
-import type { FNamedStyle } from '../src/xlsx.js';
+import type { FNamedStyle, FNumberFormat } from '../src/xlsx.js';
 import { FCol, FWorkbook, openWorkbook as openFromSubpath } from '../src/xlsx.js';
 
 const fixturePath = path.resolve(
@@ -41,6 +41,10 @@ describe('ooxml-inspector aggregate entry', () => {
         );
         const named: xlsx.FNamedStyle | undefined = openWorkbook(bytes).namedStyle('Probe');
         const normal: FNamedStyle | undefined = openFromSubpath(bytes).normalStyle();
+        const format: FNumberFormat | undefined = named?.numFmt;
+        const base: xlsx.FNumberFormat | undefined = normal?.numFmt;
+        expect(format?.formatCode).toBe('0.00');
+        expect(base?.id).toBe(0);
         expect(named?.font?.b).toBe(true);
         expect(normal?.builtinId).toBe(0);
         expect(xlsx.openWorkbook(bytes).defaultStyle()?.namedStyle?.name).toBe(normal?.name);
