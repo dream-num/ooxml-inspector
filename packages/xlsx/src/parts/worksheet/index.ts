@@ -43,6 +43,8 @@ import { readPrintOptions } from './print-options.js';
 import type { PrintOptions } from './print-options.js';
 import { readProtectedRanges } from './protected-ranges.js';
 import type { ProtectedRange } from './protected-ranges.js';
+import { readScenarios } from './scenarios.js';
+import type { Scenarios } from './scenarios.js';
 import { readSheetData } from './sheet-data.js';
 import type { Row } from './sheet-data.js';
 import { readSheetFormatPr } from './sheet-format-pr.js';
@@ -138,6 +140,7 @@ export type {
 } from './page-setup.js';
 export type { PrintOptions } from './print-options.js';
 export type { ProtectedRange } from './protected-ranges.js';
+export type { Scenario, ScenarioInputCell, Scenarios } from './scenarios.js';
 export type { Cell, CellFormula, CellType, FormulaType, Row } from './sheet-data.js';
 export type { SheetFormatPr } from './sheet-format-pr.js';
 export type { OutlinePr, PageSetUpPr, SheetPr } from './sheet-pr.js';
@@ -173,6 +176,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly rows: ReadonlyMap<number, Row>;
     readonly sheetProtection: SheetProtection | undefined;
     readonly protectedRanges: readonly ProtectedRange[];
+    readonly scenarios: Scenarios | undefined;
     readonly autoFilter: AutoFilter | undefined;
     readonly sortState: SortState | undefined;
     readonly dataConsolidate: DataConsolidate | undefined;
@@ -212,6 +216,19 @@ const beforeConsolidation = new Set([
     'sortState',
 ]);
 
+// CT_Worksheet 中排在 scenarios 之前的元素。仅检查方案集合的位置。
+const beforeScenarios = new Set([
+    'sheetPr',
+    'dimension',
+    'sheetViews',
+    'sheetFormatPr',
+    'cols',
+    'sheetData',
+    'sheetCalcPr',
+    'sheetProtection',
+    'protectedRanges',
+]);
+
 /**
  * 通过 `XmlReader` 单遍流式解析工作表 Part 为忠实的 `WorksheetPart`。
  */
@@ -227,6 +244,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let rows: ReadonlyMap<number, Row> | undefined;
     let sheetProtection: SheetProtection | undefined;
     let protectedRanges: readonly ProtectedRange[] | undefined;
+    let scenarios: Scenarios | undefined;
     let autoFilter: AutoFilter | undefined;
     let sortState: SortState | undefined;
     let dataConsolidate: DataConsolidate | undefined;
@@ -260,6 +278,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         }
 
         let pastConsolidation = false;
+        let pastScenarios = false;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
@@ -274,6 +293,17 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                 }
             } else if (child.name !== 'dataConsolidate') {
                 pastConsolidation = true;
+            }
+            if (beforeScenarios.has(child.name)) {
+                if (scenarios !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Unexpected <${child.name}> after <scenarios> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+            } else if (child.name !== 'scenarios') {
+                pastScenarios = true;
             }
             switch (child.name) {
                 case 'sheetPr':
@@ -348,6 +378,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         );
                     }
                     protectedRanges = readProtectedRanges(r, partPath);
+                    break;
+                case 'scenarios':
+                    if (scenarios !== undefined || pastScenarios) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate or out-of-order <scenarios> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    scenarios = readScenarios(r, child, partPath);
                     break;
                 case 'autoFilter':
                     if (autoFilter !== undefined) {
@@ -568,6 +608,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         rows: rows ?? new Map<number, Row>(),
         sheetProtection,
         protectedRanges: protectedRanges ?? [],
+        scenarios,
         autoFilter,
         sortState,
         dataConsolidate,

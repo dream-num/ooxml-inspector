@@ -1653,3 +1653,136 @@ describe('工作表合并计算', () => {
         );
     });
 });
+
+describe('工作表模拟分析方案', () => {
+    const input = '<inputCells r="a2" val=""/>';
+    const scenario = `<scenario name="A">${input}</scenario>`;
+    const scenarios = `<scenarios>${scenario}</scenarios>`;
+    function read(body: string, ns: string = SPREADSHEET_NS) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:f="urn:foreign"><sheetData/>${body}</worksheet>`,
+            ),
+        ).scenarios;
+    }
+
+    it('区分省略、空值与显式声明，忽略外部命名空间的同名元素', () => {
+        expect(read('<f:scenarios/>')).toBeUndefined();
+        expect(read(`<scenarios sqref="">${scenario}</scenarios>`)?.sqref).toBe('');
+        expect(read(`<scenarios sqref=" ">${scenario}</scenarios>`)?.sqref).toBe(' ');
+        expect(read(`<scenarios><f:scenario/>${scenario}</scenarios>`)).toStrictEqual({
+            current: undefined,
+            show: undefined,
+            sqref: undefined,
+            items: [
+                {
+                    name: 'A',
+                    count: undefined,
+                    locked: undefined,
+                    hidden: undefined,
+                    user: undefined,
+                    comment: undefined,
+                    inputCells: [
+                        {
+                            r: 'a2',
+                            val: '',
+                            deleted: undefined,
+                            undone: undefined,
+                            numFmtId: undefined,
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+        '保留顺序、声明数与索引，不解析引用或执行方案 (%s)',
+        (ns) => {
+            const result = read(
+                `<scenarios current=" +01 " show="0" sqref="a2 B3:C4">
+            <scenario name="A_x000A_B" count="3" locked="false" hidden=" 1 " user="U_x000D_" comment=" _x005F_x0041_ ">
+                <f:inputCells/><inputCells r="a2" val=" 0012_x000A_" deleted="true" undone="0" numFmtId="4294967295"/>${input}
+            </scenario>${scenario}</scenarios>`,
+                ns,
+            );
+            expect(result).toMatchObject({
+                current: 1,
+                show: 0,
+                sqref: 'a2 B3:C4',
+                items: [
+                    {
+                        name: 'A\nB',
+                        count: 3,
+                        locked: false,
+                        hidden: true,
+                        user: 'U\r',
+                        comment: ' _x0041_ ',
+                        inputCells: [
+                            {
+                                r: 'a2',
+                                val: ' 0012\n',
+                                deleted: true,
+                                undone: false,
+                                numFmtId: 4294967295,
+                            },
+                            { r: 'a2', val: '' },
+                        ],
+                    },
+                    { name: 'A' },
+                ],
+            });
+            expect(read(`<scenarios current="42">${scenario}</scenarios>`, ns)?.current).toBe(42);
+        },
+    );
+
+    it.each([
+        scenarios + scenarios,
+        `<autoFilter/>${scenarios}`,
+        `${scenarios}<sheetProtection/>`,
+        '<scenarios/>',
+        '<scenarios><f:scenario/></scenarios>',
+        '<scenarios><other/></scenarios>',
+        `<scenarios>${scenario}${scenario.replace('name="A"', 'name="_x0041_"')}</scenarios>`,
+        scenarios.replace(input, ''),
+        scenarios.replace(input, '<other/>'),
+        scenarios.replace('/>', '><other/></inputCells>'),
+        scenarios.replace('name="A"', ''),
+        scenarios.replace('r="a2"', ''),
+        scenarios.replace('val=""', ''),
+        scenarios.replace('name=', 'count="-1" name='),
+        scenarios.replace('name=', 'locked="yes" name='),
+        scenarios.replace('name=', 'hidden="2" name='),
+        scenarios.replace('val=', 'deleted="False" val='),
+        scenarios.replace('val=', 'undone="" val='),
+        scenarios.replace('val=', 'numFmtId="4294967296" val='),
+        scenarios.replace('<scenarios>', '<scenarios show="0.1">'),
+        scenarios.replace('<scenarios>', '<scenarios current="&#160;1">'),
+    ])('拒绝非法结构或属性 %s', (xml) => {
+        expect(() => read(xml)).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+
+    it.each([
+        ['r', 'A1:B2'],
+        ['r', 'A0'],
+        ['sqref', 'A1 B0'],
+        ['sqref', 'A1\u00a0B2'],
+    ])('非法 %s 引用保留错误上下文 %s', (key, value) => {
+        const xml =
+            key === 'r'
+                ? scenarios.replace('a2', value)
+                : scenarios.replace('<scenarios>', `<scenarios sqref="${value}">`);
+        expect(() => read(xml)).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_CELL_REF',
+                path: '/xl/worksheets/sheet1.xml',
+                cellRef: value,
+            }),
+        );
+    });
+});
