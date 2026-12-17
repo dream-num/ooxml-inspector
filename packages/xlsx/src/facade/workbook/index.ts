@@ -1,5 +1,10 @@
 import { DrawingMlError, parseThemePart } from '@ooxml-inspector/drawingml';
-import type { ThemePart } from '@ooxml-inspector/drawingml';
+import type {
+    ChartColorStylePart,
+    ChartExPart,
+    ChartPart,
+    ThemePart,
+} from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
 import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
@@ -112,6 +117,8 @@ export interface WorkbookParts {
     styles(): StylesPart | undefined;
     /** 按需流式解析并缓存 `xl/theme/theme*.xml`（不含 `theme` 关系时返回 `undefined`）。 */
     theme(): ThemePart | undefined;
+    /** 按本工作簿中普通图表或 ChartEx 的关系读取配色。无配色关系时返回 undefined。 */
+    chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
     /** 按需流式解析并缓存 `xl/metadata.xml`（不含 `sheetMetadata` 关系时返回 `undefined`）。 */
     metadata(): MetadataPart | undefined;
     /** 按需流式解析并缓存 `xl/calcChain.xml`（不含 `calcChain` 关系时返回 `undefined`）。 */
@@ -259,6 +266,7 @@ export class FWorkbook {
                 parse: parseStylesPart,
                 errorCode: 'INVALID_STYLES',
             }),
+            chartColorStyle: (chart) => this.relLoader.loadChartColorStyle(chart),
             theme: createLazySingleRelPart({
                 source: this.rawPart,
                 ownerLabel: 'Workbook',

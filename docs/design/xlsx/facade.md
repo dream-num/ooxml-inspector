@@ -62,6 +62,7 @@ export interface WorkbookParts {
     sharedStrings(): SharedStringsPart | undefined;
     styles(): StylesPart | undefined;
     theme(): ThemePart | undefined;
+    chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
     metadata(): MetadataPart | undefined;
     calcChain(): CalcChainPart | undefined;
     coreProperties(): CoreProperties | undefined;
@@ -243,7 +244,8 @@ export class FCell {
 6. **跨工作簿隔离校验**：向 `wb.definedName()` / `wb.definedNames()` 传入不属于当前 `FWorkbook` 的 `FSheet` 实例时抛出 `XlsxError('INVALID_WORKBOOK')`。
 7. **绘图分支**：工作表和图表工作表的 `parts.drawing()` 在锚点及组合图形的对象位置保留 [`mc:AlternateContent`](../../research/xlsx/drawing-alternatives.md)。`DrawingAlternateContentObject` 按顺序记录每个选择的 `requires` 前缀列表与可识别对象，区分缺失和空的回退分支。解析器检查分支顺序和必填属性，不推断应用支持哪些命名空间。所有分支中的已识别对象都须能解析，其他命名空间的未建模内容可查 `xmlDocument()`。组合图形与分支共用 32 层嵌套上限。
    `parts.charts()` 收集 `c:chart`，`parts.chartEx()` 收集 `cx:chart`。两者按锚点顺序递归访问每个选择和最后的回退分支，保留重复引用。各自只加载对应的关系目标，关系缺失、类型不符、目标为外部或缺失时报告 `INVALID_CHART`。只检查引用时，可从绘图的图形框架读取 `chartRId` 和 `chartExRId`。
-8. **关系目标复用缓存**：当不同页签共享同一底层工作表、图表工作表、绘图或图表 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
+   `wb.parts.chartColorStyle(chart)` 接收本工作簿上述入口返回的图表实例。读取图表时不加载配色。查找时同时识别[规范的 2012 与原生样张的 2011 关系地址](../../research/drawingml/chart-color-style.md)，无匹配返回 `undefined`。沿用可选单关系入口的约定，匹配多条、外部目标、目标缺失或传入其他工作簿的图表时报告 `INVALID_CHART`。
+8. **关系目标复用缓存**：当不同页签共享同一底层工作表、图表工作表、绘图、图表或图表配色 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
 
 ## 4. 行列句柄与样式查询
 

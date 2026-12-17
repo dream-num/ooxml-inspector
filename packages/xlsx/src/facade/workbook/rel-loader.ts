@@ -1,5 +1,10 @@
-import { DrawingMlError, parseChartExPart, parseChartPart } from '@ooxml-inspector/drawingml';
-import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
+import {
+    DrawingMlError,
+    parseChartColorStylePart,
+    parseChartExPart,
+    parseChartPart,
+} from '@ooxml-inspector/drawingml';
+import type { ChartColorStylePart, ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 
 import { isOfficeRelType } from '../../common/namespace.js';
@@ -11,13 +16,25 @@ import type { ExternalLinkPart } from '../../parts/external-links/index.js';
 import { parsePivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import type { PivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import type { ExternalReferenceRef, PivotCacheRef } from '../../parts/workbook/index.js';
+import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
+
+// MS-ODRAWXML §2.1.1 列出 2012，Excel 原生样张使用 2011。
+const CHART_COLOR_STYLE_RELS = new Set([
+    'http://schemas.microsoft.com/office/2011/relationships/chartColorStyle',
+    'http://schemas.microsoft.com/office/2012/relationships/chartColorStyle',
+]);
 
 /**
- * 封装工作簿级跨 Part 关系解析与按路径去重缓存（绘图、图表、透视缓存定义与外部链接）。
+ * 封装工作簿级跨 Part 关系解析与按路径去重缓存（绘图、图表及配色、透视缓存定义与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
     private readonly drawingCacheByPath = new Map<string, DrawingPart>();
+    private readonly colorStyleByPath = new Map<string, ChartColorStylePart>();
+    private readonly colorStyleLoaders = new Map<
+        ChartPart | ChartExPart,
+        () => ChartColorStylePart | undefined
+    >();
     private readonly chartExCacheByPath = new Map<string, ChartExPart>();
     private readonly chartCacheByPath = new Map<string, ChartPart>();
     private readonly pivotDefinitionsByPath = new Map<string, PivotCacheDefinitionPart>();
@@ -62,6 +79,38 @@ export class WorkbookRelLoader {
             this.chartExCacheByPath,
             parseChartExPart,
         );
+    }
+
+    loadChartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined {
+        if (
+            this.chartCacheByPath.get(chart.path) !== chart &&
+            this.chartExCacheByPath.get(chart.path) !== chart
+        ) {
+            throw new DrawingMlError('INVALID_CHART', 'Expected a chart from this workbook', {
+                path: chart.path,
+            });
+        }
+        let load = this.colorStyleLoaders.get(chart);
+        if (!load) {
+            load = createLazySingleRelPart({
+                source: chart.rawPart,
+                ownerLabel: `Chart ${chart.path}`,
+                relLabel: 'chartColorStyle',
+                match: (rel) => CHART_COLOR_STYLE_RELS.has(rel.type),
+                createError: (message, path) =>
+                    new DrawingMlError('INVALID_CHART', message, { path: path ?? chart.path }),
+                parse: (part) => {
+                    let style = this.colorStyleByPath.get(part.path);
+                    if (!style) {
+                        style = parseChartColorStylePart(part);
+                        this.colorStyleByPath.set(part.path, style);
+                    }
+                    return style;
+                },
+            });
+            this.colorStyleLoaders.set(chart, load);
+        }
+        return load();
     }
 
     private resolveChartParts<T>(
