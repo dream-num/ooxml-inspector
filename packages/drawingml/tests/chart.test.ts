@@ -380,3 +380,103 @@ describe('parseChartPart', () => {
         );
     });
 });
+
+describe('三维图表表面和图片选项', () => {
+    const wrap = (surfaces: string, strict = false, plot = '<c:pie3DChart/>') =>
+        `<c:chartSpace xmlns:c="${strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS}" xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}">
+        <c:chart>${surfaces}<c:plotArea>${plot}</c:plotArea></c:chart></c:chartSpace>`;
+    const floor = (v: string) => `<c:floor><c:thickness val="${v}"/></c:floor>`;
+    const options = (v: string) => `<c:pictureOptions>${v}</c:pictureOptions>`;
+    const stack = '<c:pictureFormat val="stackScale"/>';
+    const unit = (v: string) => `<c:pictureStackUnit val="${v}"/>`;
+
+    it('区分缺省、空表面、空图片选项和显式零', () => {
+        const chart = parseChartXml(
+            wrap('<c:floor/><c:sideWall><c:thickness val="0"/><c:pictureOptions/></c:sideWall>'),
+        ).chart;
+        expect(chart.floor).toStrictEqual({
+            thickness: undefined,
+            spPr: undefined,
+            pictureOptions: undefined,
+            extLst: [],
+        });
+        expect(chart.sideWall?.thickness).toBe(0);
+        expect(chart.sideWall?.pictureOptions).toStrictEqual({
+            applyToFront: undefined,
+            applyToSides: undefined,
+            applyToEnd: undefined,
+            pictureFormat: undefined,
+            pictureStackUnit: undefined,
+        });
+        expect(chart.backWall).toBeUndefined();
+    });
+
+    it.each([false, true])('保留百分数字面量和未知扩展，Strict = %s', (strict) => {
+        const chart = parseChartXml(
+            wrap(
+                `${floor('007%')}<c:backWall>
+        <c:spPr><a:noFill/></c:spPr>
+        <c:pictureOptions><c:pictureFormat val="stretch"/></c:pictureOptions>
+        <c:extLst><c:ext uri="custom"><a:x/></c:ext><c:ext/></c:extLst>
+        </c:backWall>`,
+                strict,
+            ),
+        ).chart;
+        expect(chart.floor?.thickness).toBe('007%');
+        expect(chart.backWall?.pictureOptions?.pictureFormat).toBe('stretch');
+        expect(chart.backWall?.extLst.map((x) => x.uri)).toEqual(['custom', undefined]);
+        expect(chart.backWall?.extLst[0]?.node.rawStr()).toContain('<a:x/>');
+    });
+
+    it('裸整数仅用于 Transitional，按 unsignedInt 读取', () => {
+        expect(parseChartXml(wrap(floor('4294967295'))).chart.floor?.thickness).toBe(4294967295);
+        expectChartError(wrap(floor('7'), true));
+    });
+
+    it('读取面积图系列和数据点的独立选项，忽略其他命名空间同名元素', () => {
+        const plot = `<c:areaChart><c:grouping val="standard"/><c:ser><c:idx val="0"/><c:order val="0"/>
+          <c:pictureOptions><a:applyToFront val="0"/><c:applyToFront/><c:applyToSides val="0"/><c:applyToEnd val="true"/>${stack}${unit('2.5E-1')}</c:pictureOptions>
+          <c:dPt><c:idx val="2"/><c:pictureOptions><c:pictureFormat val="stack"/></c:pictureOptions></c:dPt>
+        </c:ser><c:axId val="1"/><c:axId val="2"/></c:areaChart>`;
+        expect(parseChartXml(wrap('', false, plot)).chart.plotArea.charts[0]?.ser[0]).toMatchObject(
+            {
+                pictureOptions: {
+                    applyToFront: true,
+                    applyToSides: false,
+                    applyToEnd: true,
+                    pictureFormat: 'stackScale',
+                    pictureStackUnit: 0.25,
+                },
+                dPts: [
+                    { idx: 2, pictureOptions: { applyToFront: undefined, pictureFormat: 'stack' } },
+                ],
+            },
+        );
+    });
+
+    it.each([
+        '<c:thickness/>',
+        '<c:thickness val="0"><c:extLst/></c:thickness>',
+        ...['-1', '-0%', '4294967296', '1.2%', '%', 'x'].map((v) => `<c:thickness val="${v}"/>`),
+        '<c:spPr/><c:thickness val="1"/>',
+        '<c:pictureOptions/><c:pictureOptions/>',
+        '<c:extLst/><c:spPr/>',
+        '<c:extLst><c:bad/></c:extLst>',
+        '<c:other/>',
+        ...[
+            '<c:applyToFront val="no"/>',
+            '<c:applyToEnd/><c:applyToEnd/>',
+            '<c:applyToEnd/><c:applyToSides/>',
+            '<c:applyToFront><c:other/></c:applyToFront>',
+            '<c:pictureFormat/>',
+            '<c:pictureFormat val="tile"/>',
+            '<c:other/>',
+            unit('1'),
+            `<c:pictureFormat val="stack"/>${unit('2')}`,
+            `${stack}<c:pictureStackUnit/>`,
+            ...['-1', '0', 'NaN', 'INF', '1e400', '0x10'].map((v) => `${stack}${unit(v)}`),
+        ].map(options),
+    ])('拒绝非法表面或图片声明 %s', (content) =>
+        expectChartError(wrap(`<c:floor>${content}</c:floor>`)),
+    );
+});

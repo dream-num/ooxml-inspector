@@ -2339,3 +2339,38 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
         { name: 'Product' },
     ]);
 });
+
+it('读取 Excel 三维柱形图的底面、两面墙及系列和点的图片选项', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/chart-surfaces.xlsx'));
+    const chart = wb.worksheetAt(0)?.parts.charts()[0]?.chart;
+    expect(chart?.floor).toMatchObject({
+        thickness: 7,
+        spPr: { fill: { type: 'blipFill' } },
+        pictureOptions: { pictureFormat: 'stretch' },
+    });
+    expect(chart?.sideWall).toMatchObject({
+        thickness: 4,
+        spPr: { fill: { type: 'solidFill', color: { val: '54A2BE' } } },
+    });
+    expect(chart?.backWall).toMatchObject({
+        thickness: 12,
+        spPr: { fill: { type: 'solidFill', color: { val: 'D2E7EE' } } },
+    });
+    const plot = chart?.plotArea.charts[0];
+    expect(plot?.type).toBe('bar3DChart');
+    expect(plot?.ser[0]).toMatchObject({
+        pictureOptions: {
+            applyToFront: undefined,
+            applyToSides: false,
+            applyToEnd: undefined,
+            pictureFormat: 'stackScale',
+            pictureStackUnit: undefined,
+        },
+        dPts: [
+            {
+                idx: 1,
+                pictureOptions: { applyToSides: false, applyToEnd: false, pictureFormat: 'stack' },
+            },
+        ],
+    });
+});

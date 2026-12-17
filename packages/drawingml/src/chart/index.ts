@@ -26,6 +26,8 @@ import { readChartTitle } from './data.js';
 import type { ChartTitle } from './data.js';
 import { CHART_PLOT_TYPES, readChartPlot } from './series.js';
 import type { ChartPlot } from './series.js';
+import { readChartSurface } from './surface.js';
+import type { ChartSurface } from './surface.js';
 import {
     parseChartDoubleValue,
     readChartBoolean,
@@ -107,6 +109,9 @@ export interface Chart {
     readonly title: ChartTitle | undefined;
     readonly autoTitleDeleted: boolean | undefined;
     readonly view3D: ChartView3D | undefined;
+    readonly floor: ChartSurface | undefined;
+    readonly sideWall: ChartSurface | undefined;
+    readonly backWall: ChartSurface | undefined;
     readonly plotArea: ChartPlotArea;
     readonly legend: ChartLegend | undefined;
     readonly plotVisOnly: boolean | undefined;
@@ -392,6 +397,9 @@ function readChart(
     let title: ChartTitle | undefined;
     let autoTitleDeleted: boolean | undefined;
     let view3D: ChartView3D | undefined;
+    let floor: ChartSurface | undefined;
+    let sideWall: ChartSurface | undefined;
+    let backWall: ChartSurface | undefined;
     let plotArea: ChartPlotArea | undefined;
     let legend: ChartLegend | undefined;
     let plotVisOnly: boolean | undefined;
@@ -431,12 +439,15 @@ function readChart(
                 return;
             case 'floor':
                 advance(5);
+                floor = readChartSurface(r, cNs, dmlNs, isStrict, partPath, child.name);
                 return;
             case 'sideWall':
                 advance(6);
+                sideWall = readChartSurface(r, cNs, dmlNs, isStrict, partPath, child.name);
                 return;
             case 'backWall':
                 advance(7);
+                backWall = readChartSurface(r, cNs, dmlNs, isStrict, partPath, child.name);
                 return;
             case 'plotArea':
                 advance(8);
@@ -482,6 +493,9 @@ function readChart(
         title,
         autoTitleDeleted,
         view3D,
+        floor,
+        sideWall,
+        backWall,
         plotArea,
         legend,
         plotVisOnly,

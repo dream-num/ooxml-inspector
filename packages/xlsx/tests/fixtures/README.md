@@ -31,6 +31,7 @@
 | 文件 | 覆盖规则 | 研究档案 |
 | --- | --- | --- |
 | [`excel-native/drawing/chart-sheet.xlsx`](./excel-native/drawing/chart-sheet.xlsx) | 含 Excel 原生图表工作表 `ChartTab`（`xl/chartsheets/sheet1.xml`，含 `<sheetViews>`、`<pageMargins>`、`<pageSetup orientation="landscape" blackAndWhite="1" draft="1"/>`、`<headerFooter>` 与 `<drawing>`） | [chartsheet.md](../../../../docs/research/xlsx/chartsheet.md) |
+| [`excel-native/drawing/chart-surfaces.xlsx`](./excel-native/drawing/chart-surfaces.xlsx) | 在[图表样张](./excel-native/drawing/charts.xlsx)中将首张图改为三维簇状柱形图，设置底面与墙面的厚度和填充，并分别设置系列和第二个点的图片选项 | [图表底面、墙面与图片选项](../../../../docs/research/drawingml/chart-surfaces.md) |
 | [`excel-native/drawing/charts.xlsx`](./excel-native/drawing/charts.xlsx) | 含 4 个真 Excel 图表 Part（`chart1..4.xml`：簇状柱形图含标题/底部图例/系列数据标签、带标记折线图、饼图与 XY 散点图） | [chart.md](../../../../docs/research/drawingml/chart.md) |
 | [`excel-native/drawing/rounded-rectangle.xlsx`](./excel-native/drawing/rounded-rectangle.xlsx) | 在 Excel 中把[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)的矩形改为圆角矩形，设置调整值为 0.4 | [形状几何与调整值](../../../../docs/research/drawingml/main/custom-geometry.md) |
 | [`excel-native/drawing/shapes-chart-picture.xlsx`](./excel-native/drawing/shapes-chart-picture.xlsx) | 含 Excel 原生的工作表绘图 `xl/drawings/drawing1.xml`（矩形形状 `<xdr:sp>` 与 `<xdr:txBody>`、嵌入式图表 `<xdr:graphicFrame>`、嵌入式 PNG 图片 `<xdr:pic>` 与 `xl/media/image1.png`） | [drawing.md](../../../../docs/research/xlsx/drawing.md) |

@@ -23,6 +23,8 @@ import type {
     ChartSerTx,
     ChartTrendline,
 } from './data.js';
+import { readChartPictureOptions } from './surface.js';
+import type { ChartPictureOptions } from './surface.js';
 import {
     readChartBoolean,
     readChartDouble,
@@ -48,6 +50,7 @@ export interface ChartSeriesBase {
  */
 export interface ChartBarSeries extends ChartSeriesBase {
     readonly invertIfNegative: boolean | undefined;
+    readonly pictureOptions: ChartPictureOptions | undefined;
     readonly dPts: readonly ChartDataPoint[];
     readonly dLbls: ChartDataLabels | undefined;
     readonly trendlines: readonly ChartTrendline[];
@@ -84,6 +87,7 @@ export interface ChartLineSeries extends ChartSeriesBase {
  * @public
  */
 export interface ChartAreaSeries extends ChartSeriesBase {
+    readonly pictureOptions: ChartPictureOptions | undefined;
     readonly dPts: readonly ChartDataPoint[];
     readonly dLbls: ChartDataLabels | undefined;
     readonly trendlines: readonly ChartTrendline[];
@@ -403,6 +407,7 @@ function readBarSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
     let tx: ChartSerTx | undefined;
     let spPr: DrawingShapeProperties | undefined;
     let invertIfNegative: boolean | undefined;
+    let pictureOptions: ChartPictureOptions | undefined;
     const dPts: ChartDataPoint[] = [];
     let dLbls: ChartDataLabels | undefined;
     const trendlines: ChartTrendline[] = [];
@@ -439,6 +444,7 @@ function readBarSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
                 return;
             case 'pictureOptions':
                 seq.single(6, child.name);
+                pictureOptions = readChartPictureOptions(r, cNs, partPath);
                 return;
             case 'dPt':
                 seq.repeatable(7, child.name);
@@ -489,6 +495,7 @@ function readBarSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
         tx,
         spPr,
         invertIfNegative,
+        pictureOptions,
         dPts,
         dLbls,
         trendlines,
@@ -600,6 +607,7 @@ function readAreaSeries(
     let order: number | undefined;
     let tx: ChartSerTx | undefined;
     let spPr: DrawingShapeProperties | undefined;
+    let pictureOptions: ChartPictureOptions | undefined;
     const dPts: ChartDataPoint[] = [];
     let dLbls: ChartDataLabels | undefined;
     const trendlines: ChartTrendline[] = [];
@@ -631,6 +639,7 @@ function readAreaSeries(
                 return;
             case 'pictureOptions':
                 seq.single(5, child.name);
+                pictureOptions = readChartPictureOptions(r, cNs, partPath);
                 return;
             case 'dPt':
                 seq.repeatable(6, child.name);
@@ -678,7 +687,7 @@ function readAreaSeries(
             { path: partPath },
         );
     }
-    return { idx, order, tx, spPr, dPts, dLbls, trendlines, errBars, cat, val };
+    return { idx, order, tx, spPr, pictureOptions, dPts, dLbls, trendlines, errBars, cat, val };
 }
 
 function readPieSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: string): ChartPieSeries {

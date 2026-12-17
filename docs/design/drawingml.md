@@ -67,7 +67,11 @@
 - `parseChartPart(part: Part): ChartPart`
 - `ChartPart`（实现 `DrawingMlPartModel`，提供 `path`、`rawPart` 与懒解析缓存的 `xmlDocument()`）：
   - 顶层属性：`date1904`、`lang`、`roundedCorners`、`style`（1–48）、`clrMapOvr`、`pivotSource`、`protection`、`chart`、`spPr`、`txPr`、`externalData`、`printSettings`、`userShapesRId`、`extLst: readonly DrawingExtension[]`（按 `dml-chart.xsd` `CT_Extension`，`uri` 可选；尽管 XSD 的 `<xsd:any processContents="lax"/>` 默认 `minOccurs="1"`，真实 Excel 会写出零子元素的自闭合 `<c:ext uri="..."/>`，因此刻意不对未知 `<c:ext>` 强校验子元素个数，仅在后续为特定 URI 强类型建模时校验其载荷结构）。
-  - `chart: Chart`：`title`（`ChartTx` 支持 `strRef` 与 `rich` 复用 `DrawingTextBody`）、`autoTitleDeleted`、`view3D`、`plotArea`、`legend`、`plotVisOnly`、`dispBlanksAs`、`showDLblsOverMax`。
+  - `chart: Chart`：`title`（`ChartTx` 支持 `strRef` 与 `rich` 复用 `DrawingTextBody`）、`autoTitleDeleted`、`view3D`、`floor`、`sideWall`、`backWall`、`plotArea`、`legend`、`plotVisOnly`、`dispBlanksAs`、`showDLblsOverMax`。
   - `plotArea: ChartPlotArea`：`layout`、`charts: readonly ChartPlot[]`（覆盖 ECMA-376 全部 16 种图表元素及组合图顺序）、`axes: readonly ChartAxis[]`（`catAx`/`valAx`/`dateAx`/`serAx`）、`dTable`、`spPr`。
   - 数据源与系列细节：`ChartNumDataSource`、`ChartAxDataSource`（含 `multiLvlStrRef`）、`ChartSerTx`、`ChartDataLabels`/`ChartDataLabel`、`ChartDataPoint`、`ChartMarker`、`ChartTrendline`、`ChartErrorBars`。
   - 严格区分 ChartML 整百分比词法（Strict 必须带 `%`，Transitional 接受裸整数或 `%`）与 Strict 禁止 `<c:legacyDrawingHF>` 的约束。
+
+`Chart.floor`、`sideWall`、`backWall` 分别读取底面、侧墙和后墙。省略时为 `undefined`，显式空元素保留 `ChartSurface` 对象。厚度 `thickness` 以整百分点表示。与其他 ChartML 百分比不同，裸整数保留为数值，带百分号的写法保留为字符串。两种写法在 [Mac Excel 的打开实验](../research/drawingml/chart-surfaces.md)中结果不同。Strict 只接受后者，Transitional 两者均可。读取范围依照 XSD，不按 Office 的 100 上限或图表类型拒收表面声明。
+
+`ChartSurface`、`ChartBarSeries`、`ChartAreaSeries` 和 `ChartDataPoint` 共用 `pictureOptions: ChartPictureOptions | undefined`。三个应用面开关沿用 ChartML 布尔元素规则，元素省略为 `undefined`，显式空元素为真。堆叠单位须为有限正数，并按 MS-OI29500 §2.1.1517 要求同一容器中的 `pictureFormat` 为 `stackScale`。反过来，声明 `stackScale` 时可以省略单位。非法组合、缺少必填值、同命名空间的子元素重复或乱序均抛出 `INVALID_CHART`。选项与 `spPr` 分别读取，不推断填充效果或从系列补全点的声明。
