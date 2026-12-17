@@ -3,6 +3,7 @@ import type { ChartPart } from '@ooxml-inspector/drawingml';
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
 import type { Person } from '../../parts/persons/index.js';
+import type { PivotTablePart } from '../../parts/pivot-table/index.js';
 import type { RichText } from '../../parts/shared/rich-text.js';
 import type { SlicersPart } from '../../parts/slicers/index.js';
 import type { TablePart } from '../../parts/table/index.js';
@@ -33,6 +34,8 @@ export interface WorksheetParts {
     readonly worksheet: WorksheetPart;
     /** 按 `<tableParts>` 顺序按需流式解析并缓存工作表关联的全部 `TablePart`。 */
     tables(): readonly TablePart[];
+    /** 按工作表关系的文档顺序读取并缓存透视表定义。 */
+    pivotTables(): readonly PivotTablePart[];
     /** 按需流式解析并缓存工作表关联的传统批注 Part（无 `comments` 关系时返回 `undefined`）。 */
     comments(): CommentsPart | undefined;
     /** 按需流式解析并缓存工作表关联的线程批注 Part（无 `threadedComment` 关系时返回 `undefined`）。 */

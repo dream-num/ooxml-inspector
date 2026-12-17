@@ -286,6 +286,7 @@ export type {
     TotalsRowFunction,
     XmlColumnPr,
 } from './parts/table/index.js';
+export type { PivotLocation, PivotTablePart } from './parts/pivot-table/index.js';
 export type {
     ThreadedComment,
     ThreadedCommentMention,

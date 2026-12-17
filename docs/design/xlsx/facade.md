@@ -149,6 +149,7 @@ export function resolveCellValue(
 export interface WorksheetParts {
     readonly worksheet: WorksheetPart;
     tables(): readonly TablePart[];
+    pivotTables(): readonly PivotTablePart[];
     comments(): CommentsPart | undefined;
     threadedComments(): ThreadedCommentsPart | undefined;
     drawing(): DrawingPart | undefined;
