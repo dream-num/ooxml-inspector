@@ -49,6 +49,7 @@ export type {
 } from './chart/index.js';
 export type {
     ChartAreaSeries,
+    ChartBandFormat,
     ChartBarSeries,
     ChartBubbleSeries,
     ChartLineSeries,

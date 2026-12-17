@@ -461,3 +461,62 @@ describe('透视图格式', () => {
         '<c:view3D/><c:pivotFmts/>',
     ])('拒绝非法透视图格式 %s', (xml) => expectChartError(wrap(xml)));
 });
+
+describe('曲面图色带格式', () => {
+    function surface(content: string, strict = false) {
+        const c = strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS;
+        const a = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
+        return `<c:chartSpace xmlns:c="${c}" xmlns:a="${a}"><c:chart><c:plotArea>
+            <c:surfaceChart>${content}<c:axId val="1"/><c:axId val="2"/></c:surfaceChart>
+        </c:plotArea></c:chart></c:chartSpace>`;
+    }
+
+    it('区分省略、空集合和只有索引的色带', () => {
+        const plot = (content: string) => parseChartXml(surface(content)).chart.plotArea.charts[0];
+        expect(plot('')).toHaveProperty('bandFmts', undefined);
+        expect(plot('<c:bandFmts/>')).toMatchObject({ bandFmts: [] });
+        expect(
+            plot('<c:bandFmts><c:bandFmt><c:idx val="0"/></c:bandFmt></c:bandFmts>'),
+        ).toMatchObject({
+            bandFmts: [{ idx: 0, spPr: undefined }],
+        });
+    });
+
+    it('Strict 下按原顺序保留色带声明、重复索引与完整 unsignedInt 范围', () => {
+        const xml = surface(
+            `<c:bandFmts>
+            <c:bandFmt><c:idx val="4294967295"/><c:spPr><a:noFill/></c:spPr></c:bandFmt>
+            <c:bandFmt><c:idx val="+2"/><c:spPr/></c:bandFmt>
+            <c:bandFmt><c:idx val="2"/></c:bandFmt>
+        </c:bandFmts>`,
+            true,
+        );
+        expect(parseChartXml(xml).chart.plotArea.charts[0]).toMatchObject({
+            bandFmts: [
+                { idx: 4294967295, spPr: { fill: { type: 'noFill' } } },
+                { idx: 2, spPr: { fill: undefined } },
+                { idx: 2, spPr: undefined },
+            ],
+        });
+    });
+
+    it.each([
+        '<c:bandFmts/><c:bandFmts/>',
+        '<c:axId val="3"/><c:bandFmts/>',
+        '<c:bandFmts><c:idx val="1"/></c:bandFmts>',
+        '<c:bandFmts><c:bandFmt/></c:bandFmts>',
+        ...[
+            '<c:idx/>',
+            '<c:idx val="-1"/>',
+            '<c:idx val="4294967296"/>',
+            '<c:idx val="1.5"/>',
+            '<c:idx val="0"/><c:idx val="1"/>',
+            '<c:spPr/><c:idx val="1"/>',
+            '<c:idx val="1"/><c:spPr/><c:spPr/>',
+            '<c:idx val="1"/><c:extLst/>',
+            '<c:idx val="1"/><c:spPr><a:solidFill><a:srgbClr val="bad"/></a:solidFill></c:spPr>',
+        ].map((child) => `<c:bandFmts><c:bandFmt>${child}</c:bandFmt></c:bandFmts>`),
+    ])('拒绝非法色带声明 %s', (content) => {
+        expectChartError(surface(content));
+    });
+});

@@ -36,8 +36,10 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
   - `pieChart` 无坐标轴（`<c:plotArea>` 不含坐标轴元素）；
   - `scatterChart` 关联 2 个 `<c:valAx>`（底轴 `axPos="b"` 与左轴 `axPos="l"`），默认输出 `<c:scatterStyle val="lineMarker"/>`，并在系列 `<c:spPr><a:ln w="38100"><a:noFill/></a:ln></c:spPr>` 中隐藏连线。
 
+曲面图的色带索引、填充和空集合见[曲面图色带格式](./chart-surface-bands.md)。
+
 ## 未实测范围
 
 - Windows Excel、Excel for the Web 与 LibreOffice Calc 生成的 ChartML 差异，以及 Strict 写出与边界输入读取重存行为均未实测。
-- 3D 图表（`bar3DChart`/`line3DChart`/`surfaceChart`）、组合图、多级分类（`multiLvlStrRef`）、日期轴（`dateAx`）、误差线（`errBars`）与趋势线（`trendline`）未在 Excel 实测（相关元素类型与顺序约束依据 ECMA-376 4th Edition Strict/Transitional `dml-chart.xsd`）。
+- 3D 图表（`bar3DChart`/`line3DChart`）、组合图、多级分类（`multiLvlStrRef`）、日期轴（`dateAx`）、误差线（`errBars`）与趋势线（`trendline`）未在 Excel 实测（相关元素类型与顺序约束依据 ECMA-376 4th Edition Strict/Transitional `dml-chart.xsd`）。
 - Excel 2016+ 扩展图表命名空间（`cx:chartSpace`，如瀑布图、树状图、箱线图、漏斗图）不属于 ECMA-376 `c:chartSpace` 标准图表，未实测。

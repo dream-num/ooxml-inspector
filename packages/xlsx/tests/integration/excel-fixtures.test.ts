@@ -1808,6 +1808,32 @@ describe('integration: XLSX fixtures', () => {
         }
     });
 
+    it('读取曲面图不连续的色带索引和两张线框图的空格式集合', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-surface-bands.xlsx'));
+        const plots = wb
+            .worksheetAt(0)
+            ?.parts.charts()
+            .map((part) => part.chart.plotArea.charts[0]);
+        const band = (idx: number, val: string) => ({
+            idx,
+            spPr: { fill: { type: 'solidFill', color: { type: 'srgbClr', val } } },
+        });
+        expect(plots).toMatchObject([
+            {
+                type: 'surface3DChart',
+                wireframe: false,
+                bandFmts: [band(0, '75448C'), band(4, '305C9B')],
+            },
+            {
+                type: 'surfaceChart',
+                wireframe: false,
+                bandFmts: [band(1, '187A5E'), band(3, 'B93F33')],
+            },
+            { type: 'surface3DChart', wireframe: true, bandFmts: [] },
+            { type: 'surfaceChart', wireframe: true, bandFmts: [] },
+        ]);
+    });
+
     it('reads charts.xlsx (4 real Excel charts: barChart, lineChart, pieChart, scatterChart)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/charts.xlsx'));
         const sheet = wb.worksheetAt(0);

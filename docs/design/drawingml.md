@@ -75,3 +75,7 @@
 `Chart.pivotFmts` 按声明顺序返回 `readonly ChartPivotFormat[]`。省略容器为 `undefined`，显式空容器为 `[]`。每条格式保留必填的 `idx`，形状、文本、标记和单个标签复用对应的读取器。格式项自身的未知扩展保存在 `extLst`。格式索引与标签索引分别读取，不根据数组位置改写，也不加载透视表来核对引用。
 
 [ECMA 与 Office 对透视图格式的要求不同](../research/drawingml/pivot-chart-formats.md)。与其他图表索引一致，按 ECMA 的无符号整数读取 `idx`，不限制为 31 位或拒绝同一列表内的重复值。保留标准允许的 `pivotFmt/txPr`。缺少必填索引、格式子元素重复或乱序等结构错误抛出 `INVALID_CHART`。
+
+`ChartPlot` 的 `surfaceChart` 和 `surface3DChart` 通过 `bandFmts` 按文件顺序保留 `ChartBandFormat`。省略集合时为 `undefined`，空集合为 `[]`。每条格式用 `idx` 标识色带，`spPr` 可省略。未设格式的色带可以跳过，按索引查找时应比较 `idx`。解析器不补齐缺项，也不推导数值区间。
+
+色带索引沿用系列索引的 `unsignedInt` 校验。缺少索引、值越界或子元素违反顺序与基数时抛出 `INVALID_CHART`。共享层保留重复索引和超过 Office 上限的合法无符号整数，便于检查原始声明。参见[曲面图色带格式的规范与实测](../research/drawingml/chart-surface-bands.md)。
