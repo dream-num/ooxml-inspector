@@ -28,6 +28,12 @@ import { readFileVersion } from './file-version.js';
 import type { FileVersion } from './file-version.js';
 import { readPivotCaches } from './pivot-caches.js';
 import type { PivotCacheRef } from './pivot-caches.js';
+import { readWorkbookPropertyExtension } from './property-extensions.js';
+import type {
+    WorkbookCompatibilityVersionExtension,
+    X14WorkbookPrExtension,
+    X15WorkbookPrExtension,
+} from './property-extensions.js';
 import { readWorkbookProtection } from './workbook-protection.js';
 import type { WorkbookProtection } from './workbook-protection.js';
 
@@ -37,7 +43,22 @@ export type { DefinedName } from './defined-names.js';
 export type { ExternalReferenceRef } from './external-references.js';
 export type { FileVersion } from './file-version.js';
 export type { PivotCacheRef } from './pivot-caches.js';
+export type {
+    X14WorkbookPrExtension,
+    X15WorkbookPrExtension,
+    WorkbookCompatibilityVersionExtension,
+} from './property-extensions.js';
 export type { WorkbookProtection } from './workbook-protection.js';
+
+/** 工作簿根级扩展，按 type 区分载荷。
+ * @public
+ */
+export type WorkbookExtension =
+    | X14WorkbookPrExtension
+    | X15WorkbookPrExtension
+    | WorkbookCompatibilityVersionExtension
+    | SlicerCachesExtension
+    | UnknownExtension;
 
 /**
  * 工作表可见状态（ECMA-376 Part 1 §18.18.68 `ST_SheetState`）。
@@ -109,7 +130,7 @@ export interface WorkbookPart extends XmlPartModel {
     readonly calcPr: CalcPr | undefined;
     /** 按 pivotCaches 中的声明顺序排列，未声明时为空数组。 */
     readonly pivotCaches: readonly PivotCacheRef[];
-    readonly extLst: readonly (SlicerCachesExtension | UnknownExtension)[];
+    readonly extLst: readonly WorkbookExtension[];
 }
 
 const WORKBOOK_OBJECTS = new Set<string>(['all', 'placeholders', 'none']);
@@ -245,12 +266,14 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                             { path: partPath },
                         );
                     }
-                    extLst = readExtLst(
+                    extLst = readExtLst<WorkbookExtension>(
                         r,
                         isSpreadsheetNs,
                         'INVALID_WORKBOOK',
                         partPath,
-                        (reader, _tag, uri) => readSlicerCaches(reader, partPath, uri),
+                        (reader, _tag, uri) =>
+                            readWorkbookPropertyExtension(reader, partPath, uri) ??
+                            readSlicerCaches(reader, partPath, uri),
                     );
                     break;
             }

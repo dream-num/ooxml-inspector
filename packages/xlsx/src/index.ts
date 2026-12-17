@@ -302,6 +302,8 @@ export type {
     RefMode,
     SheetState,
     UpdateLinks,
+    WorkbookCompatibilityVersionExtension,
+    WorkbookExtension,
     WorkbookObjects,
     WorkbookPart,
     WorkbookPr,
@@ -309,6 +311,8 @@ export type {
     WorkbookSheetRef,
     WorkbookView,
     WorkbookVisibility,
+    X14WorkbookPrExtension,
+    X15WorkbookPrExtension,
 } from './parts/workbook/index.js';
 export type {
     AutoFilter,

@@ -146,6 +146,10 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md) 检查数据条的阈值、长度和颜色节点的出现条件。默认值只用于局部校验。GUID 是否匹配属于引用语义，失配时也保留两处声明。`FCell.conditionalFormattings()` 仍只返回标准规则。
 
+`WorkbookPart.extLst` 按文件顺序保留 `WorkbookExtension`。两种同名的 `workbookPr` 扩展用 `x14WorkbookPr` 和 `x15WorkbookPr` 区分，字段各不相同，均与标准 `WorkbookPart.workbookPr` 分开。空的属性元素会保留，省略的属性为 `undefined`。
+
+`workbookCompatibilityVersion` 记录文件中的兼容版本声明。两个版本号同时存在时，`setVersion` 不能小于 `warnBelowVersion`。图像分辨率按正文限定为 96、150 或 220 DPI，计算精度版本只校验无符号整数。[重存结果](../../research/xlsx/workbook-properties.md)显示 Excel 也会保留建议值 0 以外的精度版本。
+
 切片器引用按宿主和扩展 URI 分派，匹配 URI 时忽略大小写，保留原有大小写。工作簿的 `slicerCaches` 分支保留 x14 或 x15 容器的 `namespace`，工作表的 `slicerList` 分支使用 x14 容器。两者都按声明顺序保留 x14 子元素的 `rId`，包括重复项。每个容器至少有一项。引用数量只表示目标 Part 的引用次数，读取时不加载目标。
 
 `PivotCacheDefinitionPart.extLst` 的 `pivotCacheDefinition` 分支保留 `pivotCacheId` 和四个可选布尔属性。省略时为 `undefined`。切片器缓存使用的 `pivotCacheId` 与工作簿的 `cacheId` 分属不同的声明，跨 Part 的关联检查留给 Facade。
@@ -202,7 +206,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `XlsxError.code` | 触发条件 |
 | --- | --- |
 | `MISSING_WORKBOOK` | 包根关系中找不到 `officeDocument` 目标 Part |
-| `INVALID_WORKBOOK` | `workbook.xml` 根节点、`<sheet>` 必填属性或枚举值不合法，`pivotCaches` 为空或重复、子元素结构非法、`cacheId` 缺失、非法或重复、`r:id` 缺失或为空，切片器缓存引用扩展非法，或向 `definedName()`/`definedNames()` 传入不属于当前工作簿的 `FSheet` 实例 |
+| `INVALID_WORKBOOK` | `workbook.xml` 根节点、`<sheet>` 必填属性或枚举值不合法，`pivotCaches` 为空或重复、子元素结构非法、`cacheId` 缺失、非法或重复、`r:id` 缺失或为空，切片器缓存引用、工作簿属性或兼容版本扩展非法，或向 `definedName()`/`definedNames()` 传入不属于当前工作簿的 `FSheet` 实例 |
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的 worksheet Part 不存在 |
 | `INVALID_SHARED_STRINGS` | `sharedStrings` 关系存在但目标 Part 缺失，或根节点不是 `<sst>` |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"`（`value`/`valueType`/`richText`）时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |

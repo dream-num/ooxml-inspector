@@ -2339,3 +2339,28 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
         { name: 'Product' },
     ]);
 });
+
+it('区分工作簿的空 x14 属性、x15 图表跟踪与兼容版本', () => {
+    const book = openWorkbook(loadFixture('excel-native/workbook/slicers-pivot.xlsx')).parts
+        .workbook;
+    expect(book.extLst.find((e) => e.type === 'x14WorkbookPr')).toMatchObject({
+        defaultImageDpi: undefined,
+        discardImageEditData: undefined,
+        accuracyVersion: undefined,
+    });
+    expect(book.extLst.find((e) => e.type === 'x15WorkbookPr')?.chartTrackingRefBase).toBe(true);
+    expect(book.extLst.find((e) => e.type === 'workbookCompatibilityVersion')).toMatchObject({
+        setVersion: 2,
+        warnBelowVersion: undefined,
+    });
+    expect(book.extLst.find((e) => e.type === 'slicerCaches')?.slicerCaches).toHaveLength(2);
+    const saved = openWorkbook(loadFixture('excel-resaved/workbook/workbook-properties.xlsx')).parts
+        .workbook;
+    expect(saved.extLst.find((e) => e.type === 'x14WorkbookPr')).toMatchObject({
+        defaultImageDpi: 150,
+        discardImageEditData: true,
+        accuracyVersion: 1,
+    });
+    expect(saved.extLst.find((e) => e.type === 'x15WorkbookPr')?.chartTrackingRefBase).toBe(true);
+    expect(saved.extLst.find((e) => e.type === 'workbookCompatibilityVersion')?.setVersion).toBe(2);
+});

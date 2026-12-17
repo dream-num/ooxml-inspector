@@ -302,3 +302,105 @@ describe('工作簿透视缓存引用', () => {
         );
     });
 });
+
+describe('工作簿属性和兼容版本扩展', () => {
+    const x14 = '{79F54976-1DA5-4618-B147-4CDE4B953A38}';
+    const x15 = '{140A7094-0E35-4892-8432-C4D2E57EDEB5}';
+    const version = '{D14903EA-33C4-47F7-8F05-3474C54BE107}';
+    function ext(uri: string, xml: string) {
+        return `<ext uri="${uri}">${xml}</ext>`;
+    }
+    function read(xml: string) {
+        return parseWorkbookPart(
+            makePart(
+                '/custom/book.xml',
+                `<workbook xmlns="${SPREADSHEET_STRICT_NS}"
+          xmlns:a="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+          xmlns:b="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main"
+          xmlns:v="http://schemas.microsoft.com/office/spreadsheetml/2024/workbookCompatibilityVersion">
+          <workbookPr date1904="1"/><sheets/><extLst>${xml}</extLst></workbook>`,
+            ),
+        );
+    }
+    it('按 URI 与命名空间区分标准属性和两种同名扩展，保留顺序、显式值与未知载荷', () => {
+        const book = read(
+            ext(x15.toLowerCase(), '<b:workbookPr chartTrackingRefBase="0"/>') +
+                ext('other', '<a:workbookPr/>') +
+                ext(
+                    x14,
+                    '<a:workbookPr discardImageEditData="false" accuracyVersion="+0" defaultImageDpi="096"/>',
+                ) +
+                ext(version, '<v:version warnBelowVersion="1" setVersion="1"/>'),
+        );
+        expect(book.workbookPr?.date1904).toBe(true);
+        expect(book.extLst).toMatchObject([
+            { type: 'x15WorkbookPr', uri: x15.toLowerCase(), chartTrackingRefBase: false },
+            { type: 'unknown', uri: 'other' },
+            {
+                type: 'x14WorkbookPr',
+                defaultImageDpi: 96,
+                discardImageEditData: false,
+                accuracyVersion: 0,
+            },
+            { type: 'workbookCompatibilityVersion', warnBelowVersion: 1, setVersion: 1 },
+        ]);
+        const unknown = book.extLst[1];
+        if (unknown?.type !== 'unknown') throw new Error('缺少未知扩展');
+        expect(unknown.node.findFirst('workbookPr')).toBeDefined();
+        expect(book.xmlDocument().findFirst('version')?.attr('setVersion')).toBe('1');
+    });
+    it('空载荷不补默认属性，允许只声明一项版本以及无符号整数上界', () => {
+        expect(
+            read(
+                ext(x14, '<a:workbookPr/>') +
+                    ext(x15, '<b:workbookPr/>') +
+                    ext(version, '<v:version/>'),
+            ).extLst,
+        ).toStrictEqual([
+            {
+                type: 'x14WorkbookPr',
+                uri: x14,
+                defaultImageDpi: undefined,
+                discardImageEditData: undefined,
+                accuracyVersion: undefined,
+            },
+            { type: 'x15WorkbookPr', uri: x15, chartTrackingRefBase: undefined },
+            {
+                type: 'workbookCompatibilityVersion',
+                uri: version,
+                setVersion: undefined,
+                warnBelowVersion: undefined,
+            },
+        ]);
+        expect(
+            read(ext(version, '<v:version warnBelowVersion="4294967295"/>')).extLst[0],
+        ).toMatchObject({ setVersion: undefined, warnBelowVersion: 4294967295 });
+        expect(
+            read(ext(version, '<v:version setVersion="2" warnBelowVersion="0"/>')).extLst[0],
+        ).toMatchObject({ setVersion: 2, warnBelowVersion: 0 });
+        expect(read(ext(x14, '<a:workbookPr defaultImageDpi="220"/>')).extLst[0]).toMatchObject({
+            defaultImageDpi: 220,
+        });
+    });
+    it.each([
+        [x14, ''],
+        [x14, '<b:workbookPr/>'],
+        [x14, '<a:workbookPr/><a:workbookPr/>'],
+        [x14, '<a:workbookPr defaultImageDpi="200"/>'],
+        [x14, '<a:workbookPr accuracyVersion="-1"/>'],
+        [x14, '<a:workbookPr discardImageEditData="on"/>'],
+        [x14, '<a:workbookPr><a:x/></a:workbookPr>'],
+        [x15, '<a:workbookPr/>'],
+        [x15, '<b:workbookPr chartTrackingRefBase="2"/>'],
+        [x15, '<b:workbookPr><b:x/></b:workbookPr>'],
+        [version, '<version/>'],
+        [version, '<v:version setVersion="1" warnBelowVersion="2"/>'],
+        [version, '<v:version warnBelowVersion="-1"/>'],
+        [version, '<v:version setVersion="4294967296"/>'],
+        [version, '<v:version><v:x/></v:version>'],
+    ])('拒绝不符合声明的 %s %s', (uri, payload) => {
+        expect(() => read(ext(uri, payload))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/custom/book.xml' }),
+        );
+    });
+});
