@@ -36,8 +36,8 @@ flowchart TB
 1. **零跨 Part 耦合**：解析 `worksheet` 时不依赖 `sharedStrings`、`styles` 或 `theme`；每个 Part 解析器仅读取自身 XML 字节流，产出独立纯数据。
 2. **省略与容器约定**：
    - XSD 必填属性使用非可选类型。可选标量属性和单个可选子元素省略时默认保留 `undefined`，两类例外遵循 [Part Model 的省略规则](../architecture.md#part-model-的省略规则)。
-   - `WorksheetPart.rows` 和 `Row.cells` 分别以行号和列号为键。[行](../../research/xlsx/worksheet/rows.md)省略 `r` 时取前一行的行号加一，[单元格](../../research/xlsx/worksheet/cells.md)省略 `r` 时取本行前一格的下一列，首行或本行首格省略时从 1 开始。`Row.row`、`Cell.row`、`Cell.col` 和 `Cell.ref` 保存定位结果。检查 `r` 是否显式写出时使用 `WorksheetPart.xmlDocument()`。`row/@hidden`、`c/@s` 和 `c/@t` 省略时仍为 `undefined`。
-   - [字体样式](./styles.md)将粗体、下划线等标量包装元素展平。元素缺失与元素出现但省略 `val` 的结果不同。
+   - `WorksheetPart.rows` 和 `Row.cells` 以行号和列号为键。省略 `row/@r` 或 `c/@r` 时，[解析器按顺序推算坐标](../../../packages/xlsx/tests/unit/parts/worksheet.test.ts)。该输入在 Excel 中[未实测](../../research/xlsx/worksheet/cells.md#未实测范围)。检查原始 `r` 属性时使用 `WorksheetPart.xmlDocument()`。
+   - [字体样式](./styles.md)中的粗体和下划线是标量包装元素的示例。元素缺失与元素出现但省略 `val` 的结果不同。
    - 集合容器元素（如 `<cols>`、`<mergeCells>`、`<numFmts>`、`<fonts>`、`<cellXfs>` 等）省略时返回空数组 `[]`。显式空容器能否接受取决于具体元素。例如 `pivotCaches` 一旦出现就必须包含缓存引用。
 3. **子节点保持纯数据，仅未建模扩展回退 `XmlNode`**：`Col`、`Row`、`Cell`、`CellFormula` 等已建模子元素均为纯只读数据，不持有 `XmlNode` 引用，可直接深度比对与序列化；对于 Part 级 `<extLst>`（及 `FutureMetadata` / `FutureMetadataBlock`），已建模扩展以强类型判别联合分支返回并严格校验载荷（如 `DynamicArrayPropertiesExtension`），未建模扩展通过 `XmlReader.readNode()` 无损保留为 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`，经 `XmlNode.toJSON()` 保证 `JSON.stringify` 无循环引用）。尽管 `sml.xsd` `CT_Extension` 默认 `<xsd:any>` 基数为 `1..1`，真实 Excel 会在同类扩展容器中写出零子元素的自闭合 `<ext uri="..."/>`，因此刻意不对未知 `<ext>` 强校验子元素个数，避免拒收真实工作簿。
 4. **统一 Part 级按需 XML Tree（`xmlDocument()`）**：每个 Part 级顶层对象实现 `XmlPartModel`，持有 `path`、`rawPart`，内部保存私有字节快照；首次调用 `xmlDocument()` 时按需解析完整 `XmlDocument` 并缓存，解析失败不缓存。
