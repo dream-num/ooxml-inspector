@@ -121,6 +121,7 @@ export type {
     DrawingBlip,
     DrawingBlipFill,
     DrawingFill,
+    DrawingGradientShade,
     DrawingGradientStop,
     DrawingGroupShapeProperties,
     DrawingLineProperties,
