@@ -259,23 +259,20 @@ describe('Strict 图片平铺宿主', () => {
 
 describe('绘图对象的兼容性分支', () => {
     const ns = 'http://schemas.microsoft.com/office/drawing/2014/chartex';
+    const slicerNs = 'http://schemas.microsoft.com/office/drawing/2010/slicer';
     const wrap = (xml: string, strict = false) =>
         `<d:wsDr xmlns:d="${strict ? XDR_STRICT_NS : XDR_NS}" xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}"
-        xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="${ns}" xmlns:f="urn:future" xmlns:r="${OFFICE_REL_NS}">
+        xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="${ns}" xmlns:s="${slicerNs}" xmlns:f="urn:future" xmlns:r="${OFFICE_REL_NS}">
         <d:absoluteAnchor><d:pos x="0" y="0"/><d:ext cx="1" cy="1"/>${xml}<d:clientData/></d:absoluteAnchor></d:wsDr>`;
     const frame = (
         body: string,
+        uri = ns,
     ) => `<d:graphicFrame><d:nvGraphicFramePr><d:cNvPr id="1" name="C"/><d:cNvGraphicFramePr/></d:nvGraphicFramePr><d:xfrm/>
-        <a:graphic><a:graphicData uri="${ns}">${body}</a:graphicData></a:graphic></d:graphicFrame>`;
+        <a:graphic><a:graphicData uri="${uri}">${body}</a:graphicData></a:graphic></d:graphicFrame>`;
     const choice = (body: string) =>
         `<m:AlternateContent><m:Choice Requires="v">${body}</m:Choice></m:AlternateContent>`;
-    const slicerNs = 'http://schemas.microsoft.com/office/drawing/2010/slicer';
     function slicerFrame(body: string) {
-        const xml = wrap(
-            frame(body)
-                .replace(ns, slicerNs)
-                .replace('<a:graphic>', `<a:graphic xmlns:s="${slicerNs}">`),
-        );
+        const xml = wrap(frame(body, slicerNs));
         const obj = parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object;
         if (obj?.type !== 'graphicFrame') throw new Error('缺少图形框架');
         return obj.graphic;
