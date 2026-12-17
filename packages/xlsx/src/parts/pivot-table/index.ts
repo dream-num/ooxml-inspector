@@ -2,15 +2,16 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseCellRange } from '../../common/cell-ref.js';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
-import { XlsxError } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { invalid, optional, reference, required } from './attributes.js';
+import { readChartFormats, readConditionalFormats, readFormats } from './formats.js';
+import type { PivotChartFormat, PivotConditionalFormat, PivotFormat } from './formats.js';
 
 /**
  * 工作表关联的数据透视表定义（ECMA-376 Part 1 §18.10.1.73）。
@@ -22,6 +23,15 @@ export interface PivotTablePart extends XmlPartModel {
     readonly cacheId: number;
     readonly dataCaption: string;
     readonly location: PivotLocation;
+    readonly formats:
+        | { readonly count: number | undefined; readonly items: readonly PivotFormat[] }
+        | undefined;
+    readonly conditionalFormats:
+        | { readonly count: number | undefined; readonly items: readonly PivotConditionalFormat[] }
+        | undefined;
+    readonly chartFormats:
+        | { readonly count: number | undefined; readonly items: readonly PivotChartFormat[] }
+        | undefined;
     readonly extLst: readonly UnknownExtension[];
 }
 
@@ -59,38 +69,6 @@ const ORDER = [
     'extLst',
 ];
 
-function invalid(path: string, reason: string) {
-    return new XlsxError('INVALID_PIVOT_TABLE', `${reason} in ${path}`, { path });
-}
-
-function reference(raw: string) {
-    return parseCellRange(raw) ? raw : undefined;
-}
-
-function optional<T>(
-    tag: XmlStartTag,
-    path: string,
-    name: string,
-    parse: (raw: string) => T | undefined,
-): T | undefined {
-    const raw = tag.attr(name);
-    if (raw === undefined) return undefined;
-    const value = parse(raw);
-    if (value === undefined) throw invalid(path, `Invalid ${name} on <${tag.name}>`);
-    return value;
-}
-
-function required<T>(
-    tag: XmlStartTag,
-    path: string,
-    name: string,
-    parse: (raw: string) => T | undefined,
-): T {
-    const value = optional(tag, path, name, parse);
-    if (value === undefined) throw invalid(path, `Missing ${name} on <${tag.name}>`);
-    return value;
-}
-
 function readLocation(tag: XmlStartTag, path: string) {
     return {
         ref: required(tag, path, 'ref', reference),
@@ -113,6 +91,9 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
         const cacheId = required(root, path, 'cacheId', parseUnsignedInt);
         const dataCaption = required(root, path, 'dataCaption', decodeXstring);
         let location: PivotLocation | undefined;
+        let formats: PivotTablePart['formats'];
+        let conditionalFormats: PivotTablePart['conditionalFormats'];
+        let chartFormats: PivotTablePart['chartFormats'];
         let extLst: readonly UnknownExtension[] = [];
         let last = -1;
         r.readChildren((child) => {
@@ -132,6 +113,15 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
                             throw invalid(path, `Unexpected <${nested.name}> in <location>`);
                     });
                     break;
+                case 'formats':
+                    formats = readFormats(r, child, path);
+                    break;
+                case 'conditionalFormats':
+                    conditionalFormats = readConditionalFormats(r, child, path);
+                    break;
+                case 'chartFormats':
+                    chartFormats = readChartFormats(r, child, path);
+                    break;
                 case 'extLst':
                     extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_TABLE', path);
                     break;
@@ -146,6 +136,9 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
             cacheId,
             dataCaption,
             location,
+            formats,
+            conditionalFormats,
+            chartFormats,
             extLst,
         };
     });
