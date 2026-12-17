@@ -1528,7 +1528,13 @@ describe('工作表 x14 条件格式与数据条', () => {
         expect(ext.conditionalFormattings[0]?.cfRules).toMatchObject([
             { type: 'colorScale', priority: 1, dataBar: undefined },
             { type: 'iconSet', priority: 2, dataBar: undefined },
-            { type: 'expression', priority: 3, f: ['A1>0'], dataBar: undefined },
+            {
+                type: 'expression',
+                priority: 3,
+                f: ['A1>0'],
+                dataBar: undefined,
+                dxf: { fill: { patternFill: { bgColor: { rgb: 'FFFFFF00' } } } },
+            },
         ]);
         const raw = sheet.xmlDocument().root.rawStr();
         expect(raw).toContain('3Triangles');

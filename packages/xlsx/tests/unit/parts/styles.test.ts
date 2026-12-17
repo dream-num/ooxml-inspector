@@ -745,13 +745,13 @@ describe('parts/styles (parseStylesPart)', () => {
             expectInvalidStyles(xml);
         }
     });
-});
 
-it('样式表 dxf 仍跳过未建模的子项和外来命名空间', () => {
-    const xml = `<styleSheet xmlns="${SPREADSHEET_NS}" xmlns:f="urn:other">
+    it('样式表 dxf 仍跳过未建模的子项和外来命名空间', () => {
+        const xml = `<styleSheet xmlns="${SPREADSHEET_NS}" xmlns:f="urn:other">
         <dxfs><dxf><other/><f:font/><font><b/></font></dxf></dxfs>
     </styleSheet>`;
-    const part = parseStylesPart(makeStylesPart(xml));
-    expect(part.dxfs[0]?.font?.b).toBe(true);
-    expect(part.xmlDocument().findFirst('other')).toBeDefined();
+        const part = parseStylesPart(makeStylesPart(xml));
+        expect(part.dxfs[0]?.font?.b).toBe(true);
+        expect(part.xmlDocument().findFirst('other')).toBeDefined();
+    });
 });
