@@ -57,6 +57,8 @@ export type {
     ChartScatterSeries,
     ChartSeriesBase,
     ChartSurfaceSeries,
+    ChartUpDownBar,
+    ChartUpDownBars,
 } from './chart/series.js';
 export type {
     ChartLayout,

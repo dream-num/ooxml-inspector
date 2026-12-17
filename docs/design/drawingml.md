@@ -71,3 +71,7 @@
   - `plotArea: ChartPlotArea`：`layout`、`charts: readonly ChartPlot[]`（覆盖 ECMA-376 全部 16 种图表元素及组合图顺序）、`axes: readonly ChartAxis[]`（`catAx`/`valAx`/`dateAx`/`serAx`）、`dTable`、`spPr`。
   - 数据源与系列细节：`ChartNumDataSource`、`ChartAxDataSource`（含 `multiLvlStrRef`）、`ChartSerTx`、`ChartDataLabels`/`ChartDataLabel`、`ChartDataPoint`、`ChartMarker`、`ChartTrendline`、`ChartErrorBars`。
   - 严格区分 ChartML 整百分比词法（Strict 必须带 `%`，Transitional 接受裸整数或 `%`）与 Strict 禁止 `<c:legacyDrawingHF>` 的约束。
+
+`ChartPlot` 的折线图、面积图（均含三维）和股价图提供 `dropLines`。二维折线图和股价图还提供 `hiLowLines` 和 `upDownBars`。两类线条用 `ChartLines` 表示。`ChartUpDownBars` 的 `upBars` 和 `downBars` 各自保留为 `ChartUpDownBar`。空的线条或单侧柱元素保留对象，其中 `spPr` 为 `undefined`。整个元素省略才返回 `undefined`。不根据系列数、点值或默认颜色生成样式。
+
+`upDownBars.gapWidth` 沿用 ChartML 的整百分点表示，范围为 0–500。省略元素为 `undefined`，出现元素但省略 `val` 时按 `CT_GapAmount` 读取为 150。两种命名空间的取值和[Excel 实测](../research/drawingml/chart-up-down-bars.md)分开记录。`upDownBars.extLst` 保留未知扩展。间距非法、子元素重复或乱序时抛出 `INVALID_CHART`。

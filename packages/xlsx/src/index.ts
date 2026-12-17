@@ -54,6 +54,8 @@ export type {
     ChartTrendline,
     ChartTrendlineLabel,
     ChartTx,
+    ChartUpDownBar,
+    ChartUpDownBars,
     ChartView3D,
     ColorMapping,
     ColorScheme,
