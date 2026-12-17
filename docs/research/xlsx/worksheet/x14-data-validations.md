@@ -20,7 +20,7 @@
 
 §2.6.5 规定 `none` 禁止公式。对于整数、小数、日期、时间和文本长度，`between` 和 `notBetween` 要求两个公式，其他运算符只要求第一个公式。
 
-`custom` 和 `list` 不使用第二个公式。§2.6.5 正文在描述 `formula1` 时也列出 [§2.4.66 list](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/de43f3b8-5c1b-4e5c-96a7-7f18e7bcdb6c) 作为替代项，但同节 XSD 没有列出这个子元素，且正文另有一条要求 `custom` 必须有 `formula1`。下文只实测了 `type="list"` 的替代写法。
+`custom` 和 `list` 不使用第二个公式。§2.6.5 正文在描述 `formula1` 时也列出 [§2.4.66 list](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/de43f3b8-5c1b-4e5c-96a7-7f18e7bcdb6c) 作为替代项，但同节 XSD 没有列出这个子元素，且正文另有一条要求 `custom` 必须有 `formula1`。§2.4.66 明确提到 `custom` 和 `list`，限定在列表项需加引号时使用。
 
 ## Mac Excel 16.115.3（16.115.26112915）实测
 
@@ -51,12 +51,13 @@ Excel 写出的扩展 URI 包含小写 `4b89`，容器声明 `count="2"`。脱�
 | 给列表规则的 `xm:sqref` 增加 `edited="1" split="0" adjusted="1" adjust="1"` | 四个属性全部消失，保留 `B2:B4` |
 | 列表规则的 `promptTitle`、`prompt`、`errorTitle`、`error` 分别写入 32 个 T、255 个 P、32 个 E、225 个 Z | 四项均原样保留 |
 | 将列表规则的 `x14:formula1` 整个替换为下方元素 | B2:B4 移到标准 `dataValidations`，没有 `formula1`。扩展只剩 C2:C4 的整数规则 |
+| 同样用下方元素替换第一公式，并将该规则的类型改为 `custom` | B2:B4 移到标准节点，保留 `type="custom"`，没有 `formula1` 或列表文本 |
 
 ```xml
 <x12ac:list xmlns:x12ac="http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac">"Red,Blue","Gold"</x12ac:list>
 ```
 
-最后一例在保存前读取 B2 至 B4，Excel 对象模型仍报告列表验证，但 `formula1` 为空。该结果不能证明 Excel 能读取上述列表内容。
+最后两例在保存前读取 B2 至 B4，Excel 对象模型分别报告列表验证和自定义验证，但两者的 `formula1` 都为空。该结果不能证明 Excel 能读取上述列表内容。
 
 ## 未实测范围
 
