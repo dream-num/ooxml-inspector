@@ -2103,7 +2103,7 @@ describe('Excel 透视缓存定义', () => {
         });
         expect(first?.xmlDocument()).toBe(first?.xmlDocument());
         expect(first?.xmlDocument().root.name).toBe('pivotCacheDefinition');
-        expect(first?.extLst.map((ext) => ext.type)).toEqual(['unknown', 'unknown']);
+        expect(first?.extLst.map((ext) => ext.type)).toEqual(['pivotCacheDefinition', 'unknown']);
     });
 
     it('保留混合字段中布尔、数字、错误和空值的顺序', () => {
@@ -2148,4 +2148,27 @@ describe('Excel 透视缓存定义', () => {
         expect(def).toMatchObject({ saveData: false, recordCount: 4, rId: undefined });
         expect(def?.rawPart.relationships()).toHaveLength(0);
     });
+});
+
+it.each(['pivot', 'table'])('Excel 切片器引用与透视缓存扩展 %s', (kind) => {
+    const wb = openWorkbook(loadFixture(`excel-native/workbook/slicers-${kind}.xlsx`));
+    const ws = wb.worksheetAt(0)?.parts;
+    const table = kind === 'table';
+    expect(wb.parts.workbook.extLst.find((x) => x.type === 'slicerCaches')).toMatchObject({
+        namespace: table
+            ? 'http://schemas.microsoft.com/office/spreadsheetml/2010/11/main'
+            : 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main',
+        slicerCaches: table ? [{ rId: 'rId2' }] : [{ rId: 'rId3' }, { rId: 'rId4' }],
+    });
+    expect(ws?.worksheet.extLst).toContainEqual(
+        expect.objectContaining({ type: 'slicerList', slicers: [{ rId: 'rId3' }] }),
+    );
+    if (!table) {
+        expect(wb.parts.workbook.pivotCaches[0]?.cacheId).toBe(2);
+        expect(wb.parts.pivotCacheDefinitions()[0]?.extLst[0]).toMatchObject({
+            type: 'pivotCacheDefinition',
+            pivotCacheId: 1020427277,
+            slicerData: undefined,
+        });
+    }
 });

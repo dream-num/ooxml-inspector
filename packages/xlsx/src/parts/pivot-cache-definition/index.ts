@@ -5,6 +5,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { parseCellRange } from '../../common/cell-ref.js';
 import {
     SPREADSHEET_STRICT_NS,
+    X14,
     isSpreadsheetNs,
     isSpreadsheetTag,
 } from '../../common/namespace.js';
@@ -18,7 +19,7 @@ import {
     parseXmlBoolean,
     parseXmlDouble,
 } from '../../common/xml-attr.js';
-import { readExtLst } from '../shared/ext-lst.js';
+import { readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import {
     dateTime,
@@ -67,7 +68,20 @@ export interface PivotCacheDefinitionPart extends XmlPartModel {
         readonly count: number | undefined;
         readonly fields: readonly PivotCacheField[];
     };
-    readonly extLst: readonly UnknownExtension[];
+    readonly extLst: readonly (UnknownExtension | X14PivotCacheDefinitionExtension)[];
+}
+
+/** 透视缓存扩展。pivotCacheId 供切片器引用。
+ * @public
+ */
+export interface X14PivotCacheDefinitionExtension {
+    readonly type: 'pivotCacheDefinition';
+    readonly uri: string;
+    readonly pivotCacheId: number | undefined;
+    readonly slicerData: boolean | undefined;
+    readonly supportSubqueryNonVisual: boolean | undefined;
+    readonly supportSubqueryCalcMem: boolean | undefined;
+    readonly supportAddCalcMems: boolean | undefined;
 }
 
 /**
@@ -152,6 +166,44 @@ const optionalSections = [
     'extLst',
 ];
 
+function readDefinitionExtensions(r: XmlReader, path: string): PivotCacheDefinitionPart['extLst'] {
+    const code = 'INVALID_PIVOT_CACHE_DEFINITION';
+    return readExtLst<X14PivotCacheDefinitionExtension>(
+        r,
+        isSpreadsheetNs,
+        code,
+        path,
+        (reader, _tag, uri) => {
+            if (uri?.toUpperCase() !== '{725AE2AE-9491-48BE-B2B4-4EB974FC3084}') return;
+            return readExtensionChild(
+                reader,
+                X14,
+                'pivotCacheDefinition',
+                path,
+                (tag) => {
+                    const attr = optionalAttr(tag, path);
+                    reader.readChildren((child) => {
+                        throw invalid(
+                            path,
+                            `Unexpected <${child.name}> in <x14:pivotCacheDefinition>`,
+                        );
+                    });
+                    return {
+                        type: 'pivotCacheDefinition' as const,
+                        uri,
+                        pivotCacheId: attr('pivotCacheId', parseUnsignedInt),
+                        slicerData: attr('slicerData', parseXmlBoolean),
+                        supportSubqueryNonVisual: attr('supportSubqueryNonVisual', parseXmlBoolean),
+                        supportSubqueryCalcMem: attr('supportSubqueryCalcMem', parseXmlBoolean),
+                        supportAddCalcMems: attr('supportAddCalcMems', parseXmlBoolean),
+                    };
+                },
+                code,
+            );
+        },
+    );
+}
+
 export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionPart {
     const path = part.path;
     const bytes = part.bytes();
@@ -162,7 +214,7 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
         const attrs = readAttributes(root, path);
         let cacheSource: PivotCacheSource | undefined;
         let cacheFields: PivotCacheDefinitionPart['cacheFields'] | undefined;
-        let extLst: readonly UnknownExtension[] = [];
+        let extLst: PivotCacheDefinitionPart['extLst'] = [];
         let lastSection = -1;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) return;
@@ -175,8 +227,7 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
                 if (!cacheFields || section <= lastSection)
                     throw invalid(path, `Unexpected <${child.name}> in <pivotCacheDefinition>`);
                 lastSection = section;
-                if (child.name === 'extLst')
-                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_CACHE_DEFINITION', path);
+                if (child.name === 'extLst') extLst = readDefinitionExtensions(r, path);
             }
         });
         if (!cacheSource || !cacheFields)

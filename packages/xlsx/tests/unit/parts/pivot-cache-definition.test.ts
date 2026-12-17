@@ -270,3 +270,55 @@ describe('按工作簿引用读取透视缓存定义', () => {
         }
     });
 });
+
+it('透视缓存扩展保留显式布尔值，拒绝非法属性', () => {
+    const parse = (attrs: string) =>
+        workbook(
+            definition(
+                `${source}${fields}<extLst><ext uri="{725AE2AE-9491-48be-B2B4-4EB974FC3084}"><pivotCacheDefinition xmlns="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" ${attrs}/></ext></extLst>`,
+            ),
+        ).parts.pivotCacheDefinitions()[0]?.extLst[0];
+    expect(parse('slicerData="0" supportAddCalcMems="true"')).toMatchObject({
+        slicerData: false,
+        supportAddCalcMems: true,
+        pivotCacheId: undefined,
+    });
+    for (const attrs of ['pivotCacheId="-1"', 'slicerData="2"'])
+        expect(() => parse(attrs)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_CACHE_DEFINITION' }),
+        );
+});
+
+it('透视缓存扩展保留零 ID 和可选标记，区分缺失与显式 false', () => {
+    const xml = definition(
+        `${source}${fields}<extLst><ext uri="{725AE2AE-9491-48BE-B2B4-4EB974FC3084}"><pivotCacheDefinition xmlns="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" pivotCacheId="0" supportSubqueryCalcMem="1" supportSubqueryNonVisual="false"/></ext></extLst>`,
+    );
+    expect(workbook(xml).parts.pivotCacheDefinition(42)?.extLst[0]).toStrictEqual({
+        type: 'pivotCacheDefinition',
+        uri: '{725AE2AE-9491-48BE-B2B4-4EB974FC3084}',
+        pivotCacheId: 0,
+        supportSubqueryNonVisual: false,
+        supportSubqueryCalcMem: true,
+        slicerData: undefined,
+        supportAddCalcMems: undefined,
+    });
+});
+
+it.each([
+    '',
+    '<pivotCacheDefinition/>',
+    '<x:pivotCacheDefinition><x:bad/></x:pivotCacheDefinition>',
+    '<x:pivotCacheDefinition/><x:pivotCacheDefinition/>',
+])('透视缓存扩展只接受单个 x14 声明 %s', (payload) => {
+    const wb = workbook(
+        definition(
+            `${source}${fields}<extLst><ext uri="{725AE2AE-9491-48BE-B2B4-4EB974FC3084}" xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">${payload}</ext></extLst>`,
+        ),
+    );
+    expect(() => wb.parts.pivotCacheDefinition(42)).toThrowError(
+        expect.objectContaining({
+            code: 'INVALID_PIVOT_CACHE_DEFINITION',
+            path: '/custom/cache.xml',
+        }),
+    );
+});

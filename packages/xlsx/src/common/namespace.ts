@@ -32,3 +32,6 @@ export function isOfficeRelType(relType: string, shortType: string): boolean {
         relType === `${OFFICE_REL_STRICT_NS}/${shortType}`
     );
 }
+
+export const X14 = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main';
+export const X15 = 'http://schemas.microsoft.com/office/spreadsheetml/2010/11/main';

@@ -2,6 +2,8 @@ import type { XmlReader } from '@ooxml-inspector/xml';
 import { isSpreadsheetNs } from '../../common/namespace.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { readSlicerList } from '../shared/slicer-references.js';
+import type { X14SlicerListExtension } from '../shared/slicer-references.js';
 import { X14, readSingleChild } from './x14-common.js';
 import { readX14DataValidations } from './x14-data-validations.js';
 import type { X14DataValidationsExtension } from './x14-data-validations.js';
@@ -16,12 +18,13 @@ const SPARKLINE_GROUPS_URI = '{05C60535-1F16-4FD2-B633-F4F36F0B64E0}';
  * @public
  */
 export type WorksheetExtension =
+    | X14SlicerListExtension
     | X14DataValidationsExtension
     | X14SparklineGroupsExtension
     | UnknownExtension;
 
 export function readWorksheetExtensions(r: XmlReader, path: string): readonly WorksheetExtension[] {
-    return readExtLst<X14DataValidationsExtension | X14SparklineGroupsExtension>(
+    return readExtLst<WorksheetExtension>(
         r,
         isSpreadsheetNs,
         'INVALID_WORKSHEET',
@@ -38,7 +41,7 @@ export function readWorksheetExtensions(r: XmlReader, path: string): readonly Wo
                         readX14SparklineGroups(reader, uri, path),
                     );
                 default:
-                    return undefined;
+                    return readSlicerList(reader, path, uri);
             }
         },
     );

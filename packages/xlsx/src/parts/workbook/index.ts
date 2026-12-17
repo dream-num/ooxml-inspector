@@ -14,6 +14,8 @@ import {
 import { XlsxError } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { readSlicerCaches } from '../shared/slicer-references.js';
+import type { SlicerCachesExtension } from '../shared/slicer-references.js';
 import { readBookViews } from './book-views.js';
 import type { WorkbookView } from './book-views.js';
 import { readCalcPr } from './calc-pr.js';
@@ -107,7 +109,7 @@ export interface WorkbookPart extends XmlPartModel {
     readonly calcPr: CalcPr | undefined;
     /** 按 pivotCaches 中的声明顺序排列，未声明时为空数组。 */
     readonly pivotCaches: readonly PivotCacheRef[];
-    readonly extLst: readonly UnknownExtension[];
+    readonly extLst: readonly (SlicerCachesExtension | UnknownExtension)[];
 }
 
 const WORKBOOK_OBJECTS = new Set<string>(['all', 'placeholders', 'none']);
@@ -128,7 +130,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
     let definedNames: readonly DefinedName[] | undefined;
     let calcPr: CalcPr | undefined;
     let pivotCaches: readonly PivotCacheRef[] | undefined;
-    let extLst: readonly UnknownExtension[] | undefined;
+    let extLst: WorkbookPart['extLst'] | undefined;
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -243,7 +245,13 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                             { path: partPath },
                         );
                     }
-                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_WORKBOOK', partPath);
+                    extLst = readExtLst(
+                        r,
+                        isSpreadsheetNs,
+                        'INVALID_WORKBOOK',
+                        partPath,
+                        (reader, _tag, uri) => readSlicerCaches(reader, partPath, uri),
+                    );
                     break;
             }
         });
