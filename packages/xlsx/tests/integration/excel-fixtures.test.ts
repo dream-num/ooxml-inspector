@@ -1892,6 +1892,39 @@ it('Excel 瀑布图保留兼容性选择、ChartEx 关系和回退形状', () =>
     expect(parts?.charts()).toEqual([]);
 });
 
+it.each([
+    ['slicers-pivot', 'a14', 2],
+    ['slicers-table', 'sle15', 1],
+] as const)('切片器绘图 %s 保留选择与回退，不产生图表引用', (file, requires, count) => {
+    const parts = openWorkbook(loadFixture(`excel-native/workbook/${file}.xlsx`)).worksheetAt(
+        0,
+    )?.parts;
+    const anchors = parts?.drawing()?.anchors ?? [];
+    expect(anchors).toHaveLength(count);
+    for (const { object } of anchors) {
+        expect(object).toMatchObject({
+            type: 'alternateContent',
+            choices: [
+                {
+                    requires,
+                    objects: [
+                        {
+                            type: 'graphicFrame',
+                            graphic: {
+                                uri: 'http://schemas.microsoft.com/office/drawing/2010/slicer',
+                                chartRId: undefined,
+                                chartExRId: undefined,
+                            },
+                        },
+                    ],
+                },
+            ],
+            fallback: { objects: [{ type: 'sp' }] },
+        });
+    }
+    expect(parts?.charts()).toEqual([]);
+});
+
 describe('普通图表的绘图分支', () => {
     function partsWithBranches(fallbackId: string) {
         const files = unzipSync(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
