@@ -130,14 +130,23 @@ function applyTint(rgb: string, tint: number): string {
     if (tint === 0) return rgb.toUpperCase();
     const value = Number.parseInt(rgb, 16);
     const channels = [value >> 16, (value >> 8) & 255, value & 255];
-    const light = (Math.max(...channels) + Math.min(...channels)) / 2;
-    const target = tint < 0 ? light + light * tint : light + (255 - light) * tint;
-    // 保持色相和饱和度时，各通道相对亮度的偏差随 min(L, 255-L) 等比缩放。
-    const radius = Math.min(light, 255 - light);
-    const scale = radius === 0 ? 0 : Math.min(target, 255 - target) / radius;
+    // 将已解析系数的十进制表示写成分数。浮点中间值会让 5.5 等边界向下取整。
+    const [decimal = '', exponent = '0'] = tint.toString().split('e');
+    const [whole = '', fraction = ''] = decimal.split('.');
+    const numerator = BigInt(whole + fraction);
+    const denominator = 10n ** BigInt(fraction.length - Number(exponent));
+
+    // 亮度用 2L 表示，范围 0–510。目标亮度和目标半径均保留公分母。
+    const light = BigInt(Math.max(...channels) + Math.min(...channels));
+    const target = light * denominator + (tint < 0 ? light : 510n - light) * numerator;
+    const targetRadius = target <= 255n * denominator ? target : 510n * denominator - target;
+    // 保持色相和饱和度时，各通道偏差随半径等比缩放。纯黑和纯白的偏差恒为零。
+    const radius = (light <= 255n ? light : 510n - light) || 1n;
+    const half = denominator * radius;
     return channels
         .map((channel) => {
-            const result = Math.round(target + (channel - light) * scale);
+            const scaled = target * radius + (2n * BigInt(channel) - light) * targetRadius;
+            const result = (scaled + half) / (2n * half);
             return result.toString(16).padStart(2, '0');
         })
         .join('')
