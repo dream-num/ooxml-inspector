@@ -57,5 +57,5 @@ ECMA-376 定义的两套命名空间与词法变体（涵盖 SpreadsheetML、Dra
 _Avoid_: 新旧版 XML、兼容模式
 
 **Fixture（测试样张）**：
-按产出者与加工链路归类的验证用 Office 文件，分为四类来源：`excel-native`（Excel 原生写出）、`excel-resaved`（人工或第三方输入经 Excel 重存）、`synthetic`（人工构造或手改 XML/包结构）、`third-party`（第三方库或软件直接生成）；具体判定与登记规则见对应格式包的样张清单。
-_Avoid_: 无来源区分的“样例文件”或“测试表”
+按产出者与加工链路归类的验证用 Office 文件，分为四类来源：`excel-native`（Excel 原生写出）、`excel-resaved`（合成或第三方输入经 Excel 重存）、`synthetic`（直接构造或改写 XML/包结构的合成输入）、`third-party`（第三方库或软件直接生成）；具体判定与登记规则见对应格式包的样张清单。
+_Avoid_: 无来源区分的“样例文件”或“测试表”、人工、手工、手动
