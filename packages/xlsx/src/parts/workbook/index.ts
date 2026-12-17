@@ -24,6 +24,8 @@ import { readDefinedNames } from './defined-names.js';
 import type { DefinedName } from './defined-names.js';
 import { readExternalReferences } from './external-references.js';
 import type { ExternalReferenceRef } from './external-references.js';
+import { readFileSharing } from './file-sharing.js';
+import type { FileSharing } from './file-sharing.js';
 import { readFileVersion } from './file-version.js';
 import type { FileVersion } from './file-version.js';
 import { readPivotCaches } from './pivot-caches.js';
@@ -35,6 +37,7 @@ export type { WorkbookView, WorkbookVisibility } from './book-views.js';
 export type { CalcMode, CalcPr, RefMode } from './calc-pr.js';
 export type { DefinedName } from './defined-names.js';
 export type { ExternalReferenceRef } from './external-references.js';
+export type { FileSharing } from './file-sharing.js';
 export type { FileVersion } from './file-version.js';
 export type { PivotCacheRef } from './pivot-caches.js';
 export type { WorkbookProtection } from './workbook-protection.js';
@@ -99,6 +102,7 @@ export interface WorkbookSheetRef {
  */
 export interface WorkbookPart extends XmlPartModel {
     readonly fileVersion: FileVersion | undefined;
+    readonly fileSharing: FileSharing | undefined;
     readonly workbookPr: WorkbookPr | undefined;
     readonly workbookProtection: WorkbookProtection | undefined;
     readonly bookViews: readonly WorkbookView[];
@@ -122,6 +126,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
     const bytes = part.bytes();
     const partPath = part.path;
     let fileVersion: FileVersion | undefined;
+    let fileSharing: FileSharing | undefined;
     let workbookPr: WorkbookPr | undefined;
     let workbookProtection: WorkbookProtection | undefined;
     let bookViews: readonly WorkbookView[] | undefined;
@@ -142,12 +147,24 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
             );
         }
 
+        let pastFileSharing = false;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
             }
+            // CT_Workbook 中仅 fileVersion 可以排在 fileSharing 之前。
+            if (child.name !== 'fileVersion' && child.name !== 'fileSharing') {
+                pastFileSharing = true;
+            }
             switch (child.name) {
                 case 'fileVersion':
+                    if (fileSharing !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Unexpected <fileVersion> after <fileSharing> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
                     if (fileVersion !== undefined) {
                         throw new XlsxError(
                             'INVALID_WORKBOOK',
@@ -156,6 +173,16 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                         );
                     }
                     fileVersion = readFileVersion(child, partPath);
+                    break;
+                case 'fileSharing':
+                    if (fileSharing !== undefined || pastFileSharing) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate or out-of-order <fileSharing> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    fileSharing = readFileSharing(r, child, partPath);
                     break;
                 case 'workbookPr':
                     if (workbookPr !== undefined) {
@@ -262,6 +289,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
         rawPart: part,
         xmlDocument: createLazyXmlDocument(bytes),
         fileVersion,
+        fileSharing,
         workbookPr,
         workbookProtection,
         bookViews: bookViews ?? [],

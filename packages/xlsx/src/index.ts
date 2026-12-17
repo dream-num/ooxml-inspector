@@ -297,6 +297,7 @@ export type {
     CalcPr,
     DefinedName,
     ExternalReferenceRef,
+    FileSharing,
     FileVersion,
     PivotCacheRef,
     RefMode,
