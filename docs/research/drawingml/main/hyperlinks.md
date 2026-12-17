@@ -36,7 +36,7 @@ ActiveSheet.Hyperlinks.Add Anchor:=ActiveSheet.Shapes("Logo"), Address:="https:/
 
 ## 第三方生成
 
-用 XlsxWriter 3.2.9 的 `insert_image` 插入两张图片，分别将 `url` 设为 `internal:Sheet1!B2` 和表中网址，`tip` 均设为 `A & B`。两处 `a:hlinkClick` 都写出了该提示，两条关系的目标和模式与上表一致。仅检查生成文件，未用 Excel 打开。
+在 macOS 27.2.1（26B131）上使用 Python 3.9.6 和 XlsxWriter 3.2.9。从[超链接样张](../../../../packages/xlsx/tests/fixtures/excel-native/drawing/drawing-hyperlinks.xlsx)提取 `xl/media/image1.png`，用 `insert_image` 分别插入新工作簿的 `Sheet1!A1` 和 `Sheet1!D8`。依次将 `url` 设为 `internal:Sheet1!B2` 和表中网址，`tip` 均设为 `A & B`。两处 `a:hlinkClick` 都写出了该提示，两条关系的目标和模式与上表一致。仅检查生成文件，未用 Excel 打开。
 
 ## 未实测范围
 
