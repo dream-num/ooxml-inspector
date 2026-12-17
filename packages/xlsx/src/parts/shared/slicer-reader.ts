@@ -1,9 +1,11 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
-import { X14 } from '../../common/namespace.js';
+import { X14, isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import type { XlsxErrorCode } from '../../errors.js';
+
+import { readExtLst } from './ext-lst.js';
 
 const XR10 = 'http://schemas.microsoft.com/office/spreadsheetml/2016/revision10';
 const GUID = /^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$/;
@@ -43,6 +45,15 @@ export class SlicerReader {
         const value = raw === undefined ? undefined : trimXmlWs(raw);
         if (value !== undefined && !GUID.test(value)) this.invalid('Invalid xr10:uid');
         return value;
+    }
+    readExtensions<T = never>(known?: (uri: string | undefined) => T | undefined) {
+        return readExtLst<T>(
+            this.r,
+            isSpreadsheetNs,
+            this.code,
+            this.path,
+            known ? (_r, _tag, uri) => known(uri) : undefined,
+        );
     }
     leafList<T>(name: string, read: (tag: XmlStartTag) => T): readonly T[] {
         const items: T[] = [];

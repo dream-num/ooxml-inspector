@@ -1,11 +1,10 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
-import { X14, isSpreadsheetNs } from '../../common/namespace.js';
+import { X14 } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
-import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 
 import { SlicerReader } from '../shared/slicer-reader.js';
@@ -97,7 +96,7 @@ function readSlicer(reader: SlicerReader, tag: XmlStartTag): Slicer {
     r.readChildren((child) => {
         if (extLst || child.namespace !== X14 || child.name !== 'extLst')
             throw invalid(path, 'Expected a single x14:extLst');
-        extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_SLICERS', path);
+        extLst = reader.readExtensions();
     });
     return { ...attrs, extLst: extLst ?? [] };
 }

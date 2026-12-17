@@ -14,6 +14,7 @@ import { parsePivotTablePart } from '../../parts/pivot-table/index.js';
 import type { PivotTablePart } from '../../parts/pivot-table/index.js';
 import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
 import type { RichText } from '../../parts/shared/rich-text.js';
+import { parseSlicersPart } from '../../parts/slicers/index.js';
 import type { TablePart } from '../../parts/table/index.js';
 import {
     THREADED_COMMENT_REL_TYPE,
@@ -23,6 +24,7 @@ import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.j
 import type { SheetState } from '../../parts/workbook/index.js';
 import type { Cell, WorksheetPart } from '../../parts/worksheet/index.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
+import { lazySlicerParts } from '../shared/slicer-parts.js';
 import type { StyleLookup } from '../style.js';
 import { resolveCellValue } from './cell-value.js';
 import type { ResolvedCellValue } from './cell-value.js';
@@ -38,7 +40,6 @@ import type {
 import { WorksheetEntityIndex } from './indexes.js';
 import { FRange } from './range.js';
 import { FRow } from './row.js';
-import { createSlicerLoader } from './slicers.js';
 
 /**
  * 电子表格中的单张普通工作表高层门面；通过 `ws.parts` 统一暴露 1:1 OOXML Part Model，
@@ -162,7 +163,13 @@ export class FWorksheet {
             threadedComments: () => this.loadThreadedComments(),
             drawing: () => this.loadDrawingPart(),
             charts: () => this.loadChartParts(),
-            slicers: createSlicerLoader(part),
+            slicers: lazySlicerParts(
+                part.rawPart,
+                () => part.extLst.flatMap((ext) => (ext.type === 'slicerList' ? ext.slicers : [])),
+                'slicer',
+                'INVALID_SLICERS',
+                parseSlicersPart,
+            ),
         };
     }
 

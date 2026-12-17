@@ -1,6 +1,5 @@
 import type { XmlStartTag } from '@ooxml-inspector/xml';
-import { X14, isSpreadsheetNs } from '../../common/namespace.js';
-import { readExtLst } from '../shared/ext-lst.js';
+import { X14 } from '../../common/namespace.js';
 import type { SlicerReader } from '../shared/slicer-reader.js';
 import type {
     SlicerCacheCrossFilter,
@@ -16,7 +15,7 @@ function crossFilter(reader: SlicerReader, tag: XmlStartTag): SlicerCacheCrossFi
     );
 }
 
-export function sortOptions(reader: SlicerReader, tag: XmlStartTag) {
+export function readSortOptions(reader: SlicerReader, tag: XmlStartTag) {
     const sortOrder = reader.attr<'ascending' | 'descending'>(tag, 'sortOrder', (v) =>
         v === 'ascending' || v === 'descending' ? v : undefined,
     );
@@ -32,15 +31,19 @@ export function readData(reader: SlicerReader): NonNullable<SlicerCacheDefinitio
     reader.r.readChildren((tag) => {
         if (data || tag.namespace !== X14) reader.invalid('Expected one slicer cache data source');
         if (tag.name === 'tabular')
-            data = tabular(reader, tag, reader.requiredUint(tag, 'pivotCacheId'));
+            data = readTabular(reader, tag, reader.requiredUint(tag, 'pivotCacheId'));
         else if (tag.name === 'olap') data = { type: 'olap' };
         else reader.invalid('Expected tabular or olap');
     });
     return data ?? reader.invalid('Missing slicer cache data source');
 }
 
-function tabular(reader: SlicerReader, tag: XmlStartTag, pivotCacheId: number): TabularSlicerCache {
-    const sort = sortOptions(reader, tag);
+function readTabular(
+    reader: SlicerReader,
+    tag: XmlStartTag,
+    pivotCacheId: number,
+): TabularSlicerCache {
+    const sort = readSortOptions(reader, tag);
     const showMissing = reader.bool(tag, 'showMissing');
     let items: TabularSlicerCache['items'];
     let extLst: TabularSlicerCache['extLst'] | undefined;
@@ -55,8 +58,7 @@ function tabular(reader: SlicerReader, tag: XmlStartTag, pivotCacheId: number): 
                 return { x: reader.requiredUint(item, 'x'), s: reader.bool(item, 's'), nd };
             });
             items = { count, i };
-        } else if (child.name === 'extLst')
-            extLst = readExtLst(reader.r, isSpreadsheetNs, reader.code, reader.path);
+        } else if (child.name === 'extLst') extLst = reader.readExtensions();
         else reader.invalid('Unexpected tabular child');
     });
     return { type: 'tabular', pivotCacheId, ...sort, showMissing, items, extLst: extLst ?? [] };
