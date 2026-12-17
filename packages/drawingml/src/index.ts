@@ -159,6 +159,8 @@ export type {
     ChartExPart,
     ChartExChart,
     ChartExSeries,
+    ChartExDataPoint,
+    ChartExPlotSurface,
     ChartExPosition,
     ChartExAxisId,
 } from './chart-ex/index.js';

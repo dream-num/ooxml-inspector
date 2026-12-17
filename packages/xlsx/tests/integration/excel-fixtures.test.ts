@@ -2453,3 +2453,28 @@ it('排列图第三根轴独立声明百分比单位，漏斗图保留原始轴�
     });
     expect(parts?.[4]?.chart?.plotArea.axes).toMatchObject([{ id: 1, tickLabels: { extLst: [] } }]);
 });
+
+it('按原生瀑布图的声明位置读取六处线宽，区分系列与单点', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/chartex-line-settings.xlsx'));
+    const part = wb.worksheetAt(0)?.parts.chartEx()[0];
+    expect(part).toMatchObject({
+        spPr: { ln: { w: 38100 } },
+        chart: {
+            title: { spPr: { ln: { w: 25400 } } },
+            legend: { spPr: { ln: { w: 31750 } } },
+            plotArea: {
+                spPr: undefined,
+                plotAreaRegion: {
+                    plotSurface: { spPr: { ln: { w: 12700 } } },
+                    series: [
+                        {
+                            spPr: { ln: { w: 19050 } },
+                            dataPts: [{ idx: 1, spPr: { ln: { w: 28575 } } }],
+                            dataLabels: { pos: 'outEnd' },
+                        },
+                    ],
+                },
+            },
+        },
+    });
+});

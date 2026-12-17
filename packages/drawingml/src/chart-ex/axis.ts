@@ -10,6 +10,7 @@ import {
     readNumberFormat,
     readOffset,
     readShapeProperties,
+    readShapeWithExtensions,
     readTextProperties,
     rejectCxChildren,
 } from './formatting.js';
@@ -129,14 +130,6 @@ function readUnits(r: ChartExReader, tag: XmlStartTag): ChartExAxisUnits {
     return { unit, unitsLabel, extLst };
 }
 
-function readGridlines(r: ChartExReader): ChartExGridlines {
-    let spPr: DrawingShapeProperties | undefined;
-    const extLst = r.children(['spPr', 'extLst'], (child) => {
-        spPr = readShapeProperties(r, child);
-    });
-    return { spPr, extLst };
-}
-
 function readTicks(r: ChartExReader, tag: XmlStartTag): ChartExTickMarks {
     const type = r.optionalEnum(tag, 'type', tickMarkTypes);
     return { type, extLst: r.extensionsOnly() };
@@ -198,8 +191,8 @@ export function readAxis(r: ChartExReader, tag: XmlStartTag): ChartExAxis {
             }
             if (child.name === 'title') title = readTitle(r);
             if (child.name === 'units') units = readUnits(r, child);
-            if (child.name === 'majorGridlines') majorGridlines = readGridlines(r);
-            if (child.name === 'minorGridlines') minorGridlines = readGridlines(r);
+            if (child.name === 'majorGridlines') majorGridlines = readShapeWithExtensions(r);
+            if (child.name === 'minorGridlines') minorGridlines = readShapeWithExtensions(r);
             if (child.name === 'majorTickMarks') majorTickMarks = readTicks(r, child);
             if (child.name === 'minorTickMarks') minorTickMarks = readTicks(r, child);
             if (child.name === 'tickLabels') tickLabels = { extLst: r.extensionsOnly() };

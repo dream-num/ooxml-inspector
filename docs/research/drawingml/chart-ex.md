@@ -13,6 +13,17 @@
 - 系列与标题的 tx 可以是富文本或 txData。txData 允许 f、v 或依次出现的 f 和 v。标题和图例默认分别靠上和靠右，两者默认居中且不覆盖绘图区。
 - 分类轴的 gapWidth 允许 auto 或非负数。数值轴的 majorUnit 和 minorUnit 允许 auto 或正数。标题与图例的 offset 一旦出现，须同时提供 top 和 left。扩展列表中的 cx:ext 可省略 uri。
 
+### 图表与数据点格式
+
+按 [MS-ODRAWXML §5.22](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/e2723b0a-9120-42a5-bd11-c252ccb13c1e)，`spPr` 使用 DrawingML 的 `CT_ShapeProperties`，`txPr` 使用 `CT_TextBody`。下表各处的这两个元素均为可选，分别至多出现一次。
+
+| 所在位置 | 声明顺序与作用范围 |
+| --- | --- |
+| [`chartSpace`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/416e664f-c6f6-4ed9-914b-4eaaa20724dd)（§2.24.3.15） | 在 `chart` 或 `dashboard` 之后依次声明整张图的 `spPr` 和 `txPr` |
+| [标题](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/deda6fce-bc6b-4873-bf8a-2a469fd143aa)和[图例](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/9575d5ad-4801-4b29-818a-f611a304654d)（§2.24.3.16、65） | `spPr`、`txPr` 位于可选的 `offset` 之前。标题还可在它们之前给出 `tx`。正文规定应用标题或图例的 `txPr` 时忽略首段内的文本片段和后续段落 |
+| `plotArea` 和 [`plotSurface`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/dd3e2946-5650-4cbb-b917-9e2f598f388e)（§2.24.3.76–78） | 绘图区的 `spPr` 排在轴之后。[`plotAreaRegion`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/953cac64-c127-438a-bfc4-3e1b17b3f9a4) 可在系列之前声明一个 `plotSurface`，其中依次可含 `spPr` 和 `extLst` |
+| [系列](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/86df19ea-8e94-49fc-9160-377c1b40b985)和[数据点](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/d0552245-43df-497b-8dc9-a107b260b20e)（§2.24.3.82、26） | 系列的 `spPr` 排在 `tx` 之后。颜色设置之后、`dataLabels` 之前可以有任意多个 `dataPt`。每个点必须声明无符号整数 `idx`，依次可含 `spPr` 和 `extLst` |
+
 ### 坐标轴的标题、单位与刻度
 
 [MS-ODRAWXML §2.24.3.5](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/f2235d6d-370d-49b9-8a74-2232ffc8ab76) 与 [§5.22 XSD](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/e2723b0a-9120-42a5-bd11-c252ccb13c1e) 规定，`axis` 的缩放声明之后可依次出现下表中的元素。每个元素最多一次，最后可有一个 `extLst`。
@@ -76,6 +87,23 @@
 | B1:C8 | 漏斗图 | funnel | funnel |
 
 排列图声明轴 0、1、2。柱形系列中写出 `<cx:axisId val="1"/>`，折线系列中写出 `<cx:axisId val="2"/>`。两项均没有元素文本，与 §5.22 的 XSD 不同。重存副本时部分公式引用的隐藏名称重新编号，两个轴引用的属性写法和值均未变。
+
+### 原生图表与数据点线宽
+
+用 AppleScript 在[瀑布图](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-waterfall.xlsx)的六份副本中，分别将下表一个对象的 `line format` 的 `weight` 设为 2.25 磅。每份副本仅在对应位置写出 `spPr/a:ln`，其 `w` 均为 `28575`。另在一份副本中为六个对象设置不同线宽，得到[组合样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-line-settings.xlsx)。
+
+| 对象 | 组合样张的设置（磅） | `spPr` 的父元素 | `a:ln/@w` |
+| --- | ---: | --- | ---: |
+| 图表区 | 3 | `chartSpace` | 38100 |
+| 标题 | 2 | `chart/title` | 25400 |
+| 图例 | 2.5 | `chart/legend` | 31750 |
+| 绘图区 | 1 | `plotAreaRegion/plotSurface` | 12700 |
+| 第一个系列 | 1.5 | `plotAreaRegion/series` | 19050 |
+| 该系列的第二个点 | 2.25 | `series/dataPt`，`idx="1"` | 28575 |
+
+组合样张中 `plotArea` 没有直接的 `spPr`。脱敏后用 Excel 重开副本再保存，`chartEx1.xml` 与脱敏前逐字节相同。用 openpyxl 3.1.3 另存后未保留 ChartEx 部件。
+
+**待维护者确认的异常**与[坐标轴线宽](#原生坐标轴设置)相同。设置后及重开组合样张时，AppleScript 对六处线宽均返回 `-2.147483648E+9`。另用 AppleScript 将图表区或标题字体设为粗体时返回 `-10006`，对图例设置粗体后读回 `missing value`，未写出 `txPr`。
 
 ### 原生坐标轴设置
 
@@ -162,4 +190,4 @@
 
 ## 未实测范围
 
-未实测 Windows、网页版、原生 Strict、仪表板、外部数据源、工作表以外的宿主、地图系列、文本形式的轴引用重存、分箱错误恢复后的内容、其他统计方法、单点标签格式的 Excel 写出、重复标签索引的重存、轴标题偏移、轴数字和文本格式、自定义单位标签文字、网格线格式的 Excel 写出或视觉效果。
+未实测 Windows、网页版、原生 Strict、仪表板、外部数据源、工作表以外的宿主、地图系列、文本形式的轴引用重存、分箱错误恢复后的内容、其他统计方法、单点标签格式的 Excel 写出、重复标签索引的重存、轴标题偏移、轴数字和文本格式、自定义单位标签文字、网格线格式、图表区与标题及图例的文本格式、直接位于 `plotArea` 下的形状属性、重复数据点索引的 Excel 写出或视觉效果。

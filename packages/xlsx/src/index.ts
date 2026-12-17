@@ -19,6 +19,8 @@ export type {
     ChartExPart,
     ChartExChart,
     ChartExSeries,
+    ChartExDataPoint,
+    ChartExPlotSurface,
     ChartExDataLabelProperties,
     ChartExDataLabel,
     ChartExDataLabels,
