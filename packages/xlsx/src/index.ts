@@ -71,6 +71,7 @@ export type {
     DrawingExtension,
     DrawingFill,
     DrawingGeomGuide,
+    DrawingGradientShade,
     DrawingGradientStop,
     DrawingGroupShapeProperties,
     DrawingGroupTransform2D,

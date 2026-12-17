@@ -2339,3 +2339,45 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
         { name: 'Product' },
     ]);
 });
+
+describe('Excel 渐变填充', () => {
+    it('读取三个 Excel 形状的渐变方向、中心与平铺区域', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/gradient-shading.xlsx'));
+        const fills = wb.worksheets().map((sheet) => {
+            const shape = sheet.parts.drawing()?.anchors[0]?.object;
+            const fill = shape?.type === 'sp' ? shape.spPr?.fill : undefined;
+            if (fill?.type !== 'gradFill') throw new Error('missing gradient');
+            expect(fill.stops.map(({ pos }) => pos)).toEqual([0, 100000]);
+            return fill;
+        });
+        expect(fills.map((fill) => fill.shade)).toEqual([
+            { type: 'lin', ang: 2700000, scaled: true },
+            { type: 'path', path: 'rect', fillToRect: { l: 50000, t: 50000, r: 50000, b: 50000 } },
+            { type: 'path', path: 'rect', fillToRect: { t: 100000, r: 100000 } },
+        ]);
+        const empty = { l: undefined, t: undefined, r: undefined, b: undefined };
+        expect(fills.map((fill) => fill.tileRect)).toStrictEqual([
+            empty,
+            empty,
+            { l: -100000, t: undefined, r: undefined, b: -100000 },
+        ]);
+    });
+
+    it('图表背景读取渐变方向，超出角度范围时报告图表路径', () => {
+        const chart = (angle: number) => {
+            const files = unzipSync(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
+            const part = 'xl/charts/chart1.xml';
+            const xml = strFromU8(files[part] ?? new Uint8Array());
+            const fill = `<a:gradFill><a:lin ang="${angle}"/></a:gradFill>`;
+            files[part] = strToU8(xml.replace('</c:chart>', `</c:chart><c:spPr>${fill}</c:spPr>`));
+            return openWorkbook(zipSync(files)).worksheetAt(0)?.parts.charts()[0];
+        };
+        expect(chart(5400000)?.spPr?.fill).toMatchObject({
+            type: 'gradFill',
+            shade: { type: 'lin', ang: 5400000 },
+        });
+        expect(() => chart(21600000)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/xl/charts/chart1.xml' }),
+        );
+    });
+});
