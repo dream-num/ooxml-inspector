@@ -320,6 +320,18 @@ describe('ChartEx 系列布局', () => {
         expect(l?.extLst[0]?.uri).toBe('custom');
         expect(l?.extLst[0]?.node.child('binning', 'urn:vendor')).toBeDefined();
     });
+    const geography =
+        '<geography cultureLanguage="en" cultureRegion="US" attribution="fixture"><geoCache provider="fixture"><binary>AQ==</binary></geoCache></geography>';
+    it('跳过地理配置子树后继续读取同级统计、小计与扩展', () => {
+        const result = layout(
+            `${geography}<statistics quartileMethod="inclusive"/><subtotals><idx val="1"/></subtotals><extLst><ext uri="custom"><v:item xmlns:v="urn:vendor"/></ext></extLst>`,
+        );
+        expect(result).toMatchObject({
+            statistics: { quartileMethod: 'inclusive' },
+            subtotals: [1],
+            extLst: [{ type: 'unknown', uri: 'custom' }],
+        });
+    });
     it('保持空小计、缺失和显式假值的差异', () => {
         expect(layout('')?.subtotals).toBeUndefined();
         expect(layout('<subtotals/>')?.subtotals).toEqual([]);
@@ -338,6 +350,8 @@ describe('ChartEx 系列布局', () => {
         });
     });
     it.each([
+        `${geography}${geography}`,
+        `<statistics/>${geography}`,
         '<aggregation/><binning/>',
         '<binning/><binning/>',
         '<aggregation/><visibility/>',
