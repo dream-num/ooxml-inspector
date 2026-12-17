@@ -34,9 +34,9 @@ flowchart TB
 每个 SpreadsheetML XML Part 对应一个自治子目录，使用 `@ooxml-inspector/xml` 的 `readXmlBytes` / `XmlReader` 以“顶层遍历 + 子模块函数委托”单遍流式解析为 **1:1 忠实于 ECMA-376 Part 1（及 `[MS-XLSX]`）的纯只读数据对象**：
 
 1. **零跨 Part 耦合**：解析 `worksheet` 时不依赖 `sharedStrings`、`styles` 或 `theme`；每个 Part 解析器仅读取自身 XML 字节流，产出独立纯数据。
-2. **零信息丢失的省略约定**：
-   - 所有 ECMA-376 XSD `use="optional"` 的标量属性与单个可选子元素，在 XML 省略时一律保留为 `undefined`（无损区分“未声明”与“显式写入 `0`/`false`/`none`”）；
-   - 仅 XSD `use="required"` 的必填项为非可选类型；
+2. **省略与容器约定**：
+   - XSD 必填属性使用非可选类型。可选标量属性和单个可选子元素省略时默认保留 `undefined`。不同 XML 写法能否统一建模，见 [Part Model 的省略规则](../architecture.md#part-model-的省略规则)。
+   - 为建立稀疏索引，现有解析器按顺序推算省略的 `row/@r` 和 `c/@r`。该输入在 Excel 中[未实测](../../research/xlsx/worksheet/cells.md#未实测范围)，不能据此认定声明等价。原始属性可通过 `WorksheetPart.xmlDocument()` 核对。
    - 集合容器元素（如 `<cols>`、`<mergeCells>`、`<numFmts>`、`<fonts>`、`<cellXfs>` 等）省略时返回空数组 `[]`。显式空容器能否接受取决于具体元素。例如 `pivotCaches` 一旦出现就必须包含缓存引用。
 3. **子节点保持纯数据，仅未建模扩展回退 `XmlNode`**：`Col`、`Row`、`Cell`、`CellFormula` 等已建模子元素均为纯只读数据，不持有 `XmlNode` 引用，可直接深度比对与序列化；对于 Part 级 `<extLst>`（及 `FutureMetadata` / `FutureMetadataBlock`），已建模扩展以强类型判别联合分支返回并严格校验载荷（如 `DynamicArrayPropertiesExtension`），未建模扩展通过 `XmlReader.readNode()` 无损保留为 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`，经 `XmlNode.toJSON()` 保证 `JSON.stringify` 无循环引用）。尽管 `sml.xsd` `CT_Extension` 默认 `<xsd:any>` 基数为 `1..1`，真实 Excel 会在同类扩展容器中写出零子元素的自闭合 `<ext uri="..."/>`，因此刻意不对未知 `<ext>` 强校验子元素个数，避免拒收真实工作簿。
 4. **统一 Part 级按需 XML Tree（`xmlDocument()`）**：每个 Part 级顶层对象实现 `XmlPartModel`，持有 `path`、`rawPart`，内部保存私有字节快照；首次调用 `xmlDocument()` 时按需解析完整 `XmlDocument` 并缓存，解析失败不缓存。

@@ -79,8 +79,14 @@ flowchart TB
 
 ### 3.3 三层检查视图分离：Facade、Part Model 与 XML Tree
 - **Facade（高层语义门面）**：面向业务读取与评测的高层语义能力（统一使用 `F*` 前缀，如 `FWorkbook` / `FWorksheet` / `FChartsheet` 门面编排、跨 `sharedStrings` 解引用单元格值、`cellXfs` → `cellStyleXfs` 样式继承、`cell → row → col` 样式层叠、内建 `numFmtId` 映射、结合 DrawingML `theme` 计算最终颜色）均作为只读内存编排运行在 Part Model 之上，与底层 XML 解析解耦。
-- **Part Model（Part 忠实模型）**：每个 Part 按对应 OOXML 规范做 1:1 忠实翻译，不依赖其他 Part，不补全推断默认值，不做继承合并，满足导出器校验与协议级单元测试对原始事实的要求（具体省略与容器约定见 [xlsx/README.md](./xlsx/README.md)）。
+- **Part Model（Part 忠实模型）**：每个 Part 按对应 OOXML 规范做 1:1 忠实翻译，不依赖其他 Part，不补全业务默认值，不做继承合并，满足导出器校验与协议级单元测试对原始事实的要求（具体省略与容器约定见 [xlsx/README.md](./xlsx/README.md)）。
 - **XML Tree（Part 级按需 `XmlDocument`）**：仅在需要检查未建模区块、`<mc:AlternateContent>`、子元素级扩展或核对字面源码切片时，通过 `xmlDocument()` 懒解析并缓存命名空间感知的只读文档树，配合 `wb.rawPackage` 直达包内任意 OPC Part。
+
+#### Part Model 的省略规则
+
+Part Model 默认保留原始声明。可选标量属性和单个可选子元素省略时保留 `undefined`。如果差异仅在 XML 写法，规范明确两者的声明语义等价，且目标软件的实测结果与规范一致，可以统一建模。统一后的模型仍须保留所有具有独立检查价值的声明信息。
+
+仅凭最终显示或计算结果相同，不能认定声明等价。若不同写法影响继承、覆盖、引用解析或默认值选择，或证据不足、存在冲突，应保留区别。统一建模时，在模块设计中记录映射和理由，链接[调研记录](../research/README.md)，并保留通过所属 Part 的 `xmlDocument()` 核对原始写法的能力。
 
 ### 3.4 统一 XML 底层，保持 OPC 与 XML 各自纯净
 全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`。`@ooxml-inspector/xml` 与 `@ooxml-inspector/opc` 均不混入任何 Office 业务概念；Strict/Transitional 命名空间映射与 MCE 处理留到格式层或共享子规范层。
