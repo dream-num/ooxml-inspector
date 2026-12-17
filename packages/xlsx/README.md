@@ -139,6 +139,7 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 | `xl/styles.xml` | `wb.parts.styles()` | `StylesPart` |
 | `xl/worksheets/sheet*.xml` | `ws.parts.worksheet` | `WorksheetPart` |
 | `xl/tables/table*.xml` | `ws.parts.tables()` | `TablePart` |
+| `xl/queryTables/queryTable*.xml` | `ws.parts.queryTables()` | `QueryTablePart` |
 | `xl/pivotTables/pivotTable*.xml` | `ws.parts.pivotTables()` | `PivotTablePart` |
 | `xl/comments*.xml` | `ws.parts.comments()` | `CommentsPart` |
 | `xl/metadata.xml` | `wb.parts.metadata()` | `MetadataPart` |
@@ -161,7 +162,7 @@ Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for thread
 
 ### Error Handling
 
-- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, slicer views, drawing (including DrawingML shape geometry, text, and fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, pivot table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions and records, cell reference, or cell value structures.
+- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, slicer views, drawing (including DrawingML shape geometry, text, and fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, query table, pivot table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions and records, cell reference, or cell value structures.
 - `DrawingMlError` (re-exported from `@ooxml-inspector/drawingml`, with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`): Thrown directly by `wb.parts.theme()`, including theme lookups through `FStyleColor.rgb` (`INVALID_THEME`), and `ws.parts.charts()` / `cs.parts.charts()` (`INVALID_CHART`) on malformed theme or chart structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`; syntactically malformed XML throws `XmlError` from `@ooxml-inspector/xml`.)
 
 ## License

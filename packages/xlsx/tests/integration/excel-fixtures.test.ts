@@ -263,6 +263,68 @@ describe('integration: XLSX fixtures', () => {
         expect(sheet?.cell('H1')).toMatchObject({ exists: true, value: null, valueType: 'empty' });
     });
 
+    it('读取 Excel 的本地文本查询表与已保存的单元格值', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/local-text-query.xlsx'));
+        const ws = wb.worksheetAt(0);
+        expect(ws?.parts.tables()).toEqual([]);
+        expect(ws?.parts.queryTables()).toMatchObject([
+            {
+                name: 'RegionSales',
+                connectionId: 1,
+                backgroundRefresh: false,
+                refreshOnLoad: undefined,
+                autoFormatId: 0,
+                applyFontFormats: true,
+                applyNumberFormats: false,
+                queryTableRefresh: undefined,
+            },
+        ]);
+        expect(ws?.cell('H3').value).toBe(57);
+    });
+
+    it('表格引用顺序独立于关系文件中的顺序，重复引用复用同一查询表', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/local-text-query.xlsx'));
+        const sheetPath = 'xl/worksheets/sheet1.xml';
+        const queryPath = 'xl/queryTables/queryTable1.xml';
+        const data = files[sheetPath];
+        const query = files[queryPath];
+        if (!data || !query) throw new Error('Missing query table fixture parts');
+        const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+        const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+        const rels = (items: string) =>
+            strToU8(
+                `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items}</Relationships>`,
+            );
+        files[sheetPath] = strToU8(
+            strFromU8(data).replace(
+                '</worksheet>',
+                '<tableParts count="3"><tablePart r:id="b"/><tablePart r:id="a"/><tablePart r:id="b"/></tableParts></worksheet>',
+            ),
+        );
+        files['xl/worksheets/_rels/sheet1.xml.rels'] = rels(
+            `<Relationship Id="a" Type="${rel}/table" Target="../tables/a.xml"/><Relationship Id="b" Type="${rel}/table" Target="../tables/b.xml"/>`,
+        );
+        for (const [id, key, ref] of [
+            [1, 'a', 'G1:H3'],
+            [2, 'b', 'J1:K3'],
+        ] as const) {
+            files[`xl/tables/${key}.xml`] = strToU8(
+                `<table xmlns="${ns}" id="${id}" name="Table${id}" displayName="Table${id}" ref="${ref}" tableType="queryTable" connectionId="1"><tableColumns count="2"><tableColumn id="1" name="Region"/><tableColumn id="2" name="Sales"/></tableColumns></table>`,
+            );
+            files[`xl/tables/_rels/${key}.xml.rels`] = rels(
+                `<Relationship Id="q" Type="${rel}/queryTable" Target="../queryTables/queryTable${id}.xml"/>`,
+            );
+        }
+        files['xl/queryTables/queryTable2.xml'] = strToU8(
+            strFromU8(query).replace('RegionSales', 'Other'),
+        );
+        const ws = openWorkbook(zipSync(files)).worksheetAt(0);
+        const items = ws?.parts.queryTables();
+        expect(items?.map((item) => item.name)).toEqual(['Other', 'RegionSales', 'Other']);
+        expect(items?.[0]).toBe(items?.[2]);
+        expect(ws?.parts.tables().map((t) => t.name)).toEqual(['Table2', 'Table1', 'Table2']);
+    });
+
     it('reads formulas.xlsx (normal, string/empty-string/bool caches, shared, and array formulas)', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/formulas.xlsx'));
         const sheet = wb.worksheetAt(0);

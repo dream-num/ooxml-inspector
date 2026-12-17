@@ -288,6 +288,15 @@ export type {
 } from './parts/table/index.js';
 export type { PivotLocation, PivotTablePart } from './parts/pivot-table/index.js';
 export type {
+    GrowShrinkType,
+    QueryTableDeletedField,
+    QueryTableDeletedFields,
+    QueryTableField,
+    QueryTableFields,
+    QueryTablePart,
+    QueryTableRefresh,
+} from './parts/query-table/model.js';
+export type {
     ThreadedComment,
     ThreadedCommentMention,
     ThreadedCommentsPart,

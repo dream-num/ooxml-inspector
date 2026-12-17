@@ -15,6 +15,7 @@ export type XlsxErrorCode =
     | 'INVALID_SLICERS'
     | 'INVALID_TABLE'
     | 'INVALID_PIVOT_TABLE'
+    | 'INVALID_QUERY_TABLE'
     | 'INVALID_COMMENTS'
     | 'INVALID_METADATA'
     | 'INVALID_CALC_CHAIN'
