@@ -175,6 +175,8 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 `WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。同一工作表内，同路径只保留首次出现的位置。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和筛选等区块可通过 `xmlDocument()` 查看。
 
+`PivotTablePart.filters` 只表示高级筛选。省略时为 `undefined`，空容器保留空数组。外层 `filters.filters` 按文件顺序保存规则，独立保留 `count`、`evalOrder` 和省略的 `iMeasureFld`。每条规则的 `autoFilter` 复用工作表自动筛选模型。重复的规则 ID、非法规则属性或子元素顺序导致 `INVALID_PIVOT_TABLE`，内层非法区域沿用 `INVALID_CELL_REF`。字段索引的有效性留给 Facade。详见[高级筛选实测](../../research/xlsx/pivot-filters.md)。
+
 `WorkbookPart.pivotCaches` 按声明顺序返回 `PivotCacheRef` 数组。省略容器时返回空数组，显式容器至少要有一项。`cacheId` 在工作簿内按数值唯一，可为零。Excel 重存时可能重新分配 ID。定位缓存定义需使用该文件中声明的关系 ID（`rId`）。读取工作簿时只解析引用，不加载缓存定义或记录。
 
 `WorkbookParts.pivotCacheDefinition(cacheId)` 只加载命中的定义，未声明该 ID 时返回 `undefined`。`pivotCacheDefinitions()` 按引用顺序返回全部定义，保留重复路径的位置。两个入口按 Part 路径复用成功结果，批量数组在全部成功后缓存。定义的 `rId` 属于定义自己的关系表，两个入口都不读取缓存记录。

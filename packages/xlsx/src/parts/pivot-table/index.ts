@@ -8,9 +8,12 @@ import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
-import { XlsxError } from '../../errors.js';
+import { invalid, optional, required } from './attributes.js';
+
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { readPivotFilters } from './filters.js';
+import type { PivotFilters } from './filters.js';
 
 /**
  * 工作表关联的数据透视表定义（ECMA-376 Part 1 §18.10.1.73）。
@@ -22,6 +25,8 @@ export interface PivotTablePart extends XmlPartModel {
     readonly cacheId: number;
     readonly dataCaption: string;
     readonly location: PivotLocation;
+    /** 高级筛选。报表筛选区与手动隐藏的字段成员各自独立。 */
+    readonly filters: PivotFilters | undefined;
     readonly extLst: readonly UnknownExtension[];
 }
 
@@ -59,36 +64,8 @@ const ORDER = [
     'extLst',
 ];
 
-function invalid(path: string, reason: string) {
-    return new XlsxError('INVALID_PIVOT_TABLE', `${reason} in ${path}`, { path });
-}
-
 function reference(raw: string) {
     return parseCellRange(raw) ? raw : undefined;
-}
-
-function optional<T>(
-    tag: XmlStartTag,
-    path: string,
-    name: string,
-    parse: (raw: string) => T | undefined,
-): T | undefined {
-    const raw = tag.attr(name);
-    if (raw === undefined) return undefined;
-    const value = parse(raw);
-    if (value === undefined) throw invalid(path, `Invalid ${name} on <${tag.name}>`);
-    return value;
-}
-
-function required<T>(
-    tag: XmlStartTag,
-    path: string,
-    name: string,
-    parse: (raw: string) => T | undefined,
-): T {
-    const value = optional(tag, path, name, parse);
-    if (value === undefined) throw invalid(path, `Missing ${name} on <${tag.name}>`);
-    return value;
 }
 
 function readLocation(tag: XmlStartTag, path: string) {
@@ -114,6 +91,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
         const dataCaption = required(root, path, 'dataCaption', decodeXstring);
         let location: PivotLocation | undefined;
         let extLst: readonly UnknownExtension[] = [];
+        let filters: PivotFilters | undefined;
         let last = -1;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) return;
@@ -135,6 +113,9 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
                 case 'extLst':
                     extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_TABLE', path);
                     break;
+                case 'filters':
+                    filters = readPivotFilters(r, child, path);
+                    break;
             }
         });
         if (!location) throw invalid(path, 'Missing <location> in <pivotTableDefinition>');
@@ -146,6 +127,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
             cacheId,
             dataCaption,
             location,
+            filters,
             extLst,
         };
     });

@@ -126,3 +126,89 @@ describe('工作表透视表定义', () => {
         }
     });
 });
+
+describe('透视表高级筛选', () => {
+    const parse = (body: string) =>
+        worksheet(definition(location + body)).parts.pivotTables()[0]?.filters;
+    const attrs = 'fld="1" type="valueGreaterThan" id="9"';
+    const rule = (inner = '<autoFilter/>', fields = attrs) => `<filter ${fields}>${inner}</filter>`;
+    it('区分省略容器、空容器、显式零和实际条目', () => {
+        expect(parse('')).toBeUndefined();
+        expect(parse('<filters/>')).toStrictEqual({ count: undefined, filters: [] });
+        expect(parse('<filters count="0"/>')).toStrictEqual({ count: 0, filters: [] });
+        const result =
+            parse(`<filters count="7">${rule('<autoFilter/><extLst><ext uri="future"/></extLst>', `${attrs} evalOrder="-1" name="Sales_x0020_A" description="A_x000A_B" iMeasureFld="0"`)}
+ <filter fld="0" type="unknown" id="0" mpFld="5" iMeasureHier="6" stringValue1="X_x0020_Y" stringValue2="" evalOrder="0"><autoFilter/></filter></filters>`);
+        expect(result).toMatchObject({
+            count: 7,
+            filters: [
+                {
+                    fld: 1,
+                    id: 9,
+                    type: 'valueGreaterThan',
+                    evalOrder: -1,
+                    name: 'Sales A',
+                    description: 'A\nB',
+                    iMeasureFld: 0,
+                    autoFilter: { ref: undefined, filterColumns: [] },
+                    extLst: [{ type: 'unknown', uri: 'future' }],
+                },
+                {
+                    fld: 0,
+                    id: 0,
+                    type: 'unknown',
+                    mpFld: 5,
+                    iMeasureHier: 6,
+                    iMeasureFld: undefined,
+                    stringValue1: 'X Y',
+                    stringValue2: '',
+                    evalOrder: 0,
+                    extLst: [],
+                },
+            ],
+        });
+    });
+    it('同名外来元素不参与计数或替代筛选，保留动态月份', () => {
+        const result =
+            parse(`<filters xmlns:f="urn:foreign"><f:filter/><filter fld="0" type="M3" id="1">
+ <f:autoFilter/><autoFilter><filterColumn colId="0"><dynamicFilter type="M3"/></filterColumn></autoFilter></filter></filters>`);
+        expect(result?.filters).toMatchObject([
+            { type: 'M3', autoFilter: { filterColumns: [{ dynamicFilter: { type: 'M3' } }] } },
+        ]);
+    });
+    it('沿用自动筛选区域的错误码与透视表路径', () => {
+        expect(() => parse(`<filters>${rule('<autoFilter ref="A0"/>')}</filters>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CELL_REF', path: '/custom/report.xml' }),
+        );
+    });
+    it.each([
+        '<filters count="-1"/>',
+        '<filters/><filters/>',
+        '<filters><other/></filters>',
+        ...[
+            '',
+            '<autoFilter/><autoFilter/>',
+            '<extLst/><autoFilter/>',
+            '<autoFilter/><extLst/><extLst/>',
+            '<autoFilter/><other/>',
+            '<autoFilter xmlns="urn:other"/>',
+            '<autoFilter><filterColumn colId="0"><top10/></filterColumn></autoFilter>',
+        ].map((body) => `<filters>${rule(body)}</filters>`),
+        ...[
+            attrs.replace('fld', 'other'),
+            attrs.replace('type', 'other'),
+            attrs.replace('id', 'other'),
+            attrs.replace('valueGreaterThan', 'invalid'),
+            attrs.replace('1', '-1'),
+            attrs.replace('9', '4294967296'),
+            `${attrs} evalOrder="2147483648"`,
+            `${attrs} iMeasureFld="-1"`,
+        ].map((fields) => `<filters>${rule(undefined, fields)}</filters>`),
+        `<filters>${rule()}${rule()}</filters>`,
+        `<filters>${rule()}${rule(undefined, attrs.replace('9', '09'))}</filters>`,
+    ])('拒绝非法结构或属性 %#', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE', path: '/custom/report.xml' }),
+        );
+    });
+});
