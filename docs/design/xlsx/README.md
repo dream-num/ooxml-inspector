@@ -177,6 +177,8 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 `PivotTablePart.filters` 只表示高级筛选。省略时为 `undefined`，空容器保留空数组。外层 `filters.filters` 按文件顺序保存规则，独立保留 `count`、`evalOrder` 和省略的 `iMeasureFld`。每条规则的 `autoFilter` 复用工作表自动筛选模型。重复的规则 ID、非法规则属性或子元素顺序导致 `INVALID_PIVOT_TABLE`，内层非法区域沿用 `INVALID_CELL_REF`。字段索引的有效性留给 Facade。详见[高级筛选实测](../../research/xlsx/pivot-filters.md)。
 
+`PivotFilter.extLst` 按文件顺序保留 `PivotFilterExtension`。按 URI 忽略大小写识别[整日筛选扩展](../../research/xlsx/pivot-filters.md#整日筛选)，保留原大小写，其他 URI 仍返回 `UnknownExtension`。已知扩展必须恰有一个 `x15:pivotFilter`，`X15PivotFilterExtension.useWholeDay` 必填。没有扩展时不补 `false`。Part 层校验当前筛选类型能否开启该属性，不改写 `autoFilter` 的日期上界。关联时间线缓存后的约束留给 Facade。
+
 `WorkbookPart.pivotCaches` 按声明顺序返回 `PivotCacheRef` 数组。省略容器时返回空数组，显式容器至少要有一项。`cacheId` 在工作簿内按数值唯一，可为零。Excel 重存时可能重新分配 ID。定位缓存定义需使用该文件中声明的关系 ID（`rId`）。读取工作簿时只解析引用，不加载缓存定义或记录。
 
 `WorkbookParts.pivotCacheDefinition(cacheId)` 只加载命中的定义，未声明该 ID 时返回 `undefined`。`pivotCacheDefinitions()` 按引用顺序返回全部定义，保留重复路径的位置。两个入口按 Part 路径复用成功结果，批量数组在全部成功后缓存。定义的 `rId` 属于定义自己的关系表，两个入口都不读取缓存记录。

@@ -37,6 +37,15 @@ def between(low, high):
     )
 
 
+def whole_day(rule_xml, value):
+    ext = (
+        '<extLst><ext uri="{0605FD5F-26C8-4aeb-8148-2DB25E43C511}">'
+        '<x15:pivotFilter xmlns:x15="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main" '
+        f'useWholeDay="{value}"/></ext></extLst>'
+    )
+    return rule_xml.replace("</filter>", ext + "</filter>")
+
+
 def inputs():
     value = rule("valueGreaterThan", custom("5", "greaterThan"), ' iMeasureFld="0"')
     yield "caption", rule("captionBeginsWith", custom("E*"), ' stringValue1="E"')
@@ -47,7 +56,12 @@ def inputs():
     yield "between", rule("captionBetween", between("E", "P"), ' stringValue1="E" stringValue2="P"')
     yield "no-field", value.replace(' iMeasureFld="0"', "")
     yield "order", value.replace(' id="1"', ' id="12" evalOrder="-1" name="Large" description="Above five"')
-    yield "date", rule("dateBetween", between(45003, 45004))
+    date = rule("dateBetween", between(45003, 45004))
+    yield "date", date
+    yield "date-whole", whole_day(date, 1)
+    yield "date-off", whole_day(date, 0)
+    yield "date-time", date
+    yield "date-time-whole", whole_day(date, 1)
     yield "date-month", rule("M3", '<dynamicFilter type="M3"/>')
 
 
@@ -61,6 +75,11 @@ def write(dest, rules):
     with ZipFile(source) as original, ZipFile(dest, "x", ZIP_DEFLATED) as out:
         for name in original.namelist():
             content = original.read(name)
+            if dest.stem.startswith("date-time") and name == "xl/worksheets/sheet1.xml":
+                cell = b'<c r="A4" s="3"><v>45004</v></c>'
+                if content.count(cell) != 1:
+                    raise ValueError("无法定位结束日的 A4")
+                content = content.replace(cell, cell.replace(b"45004", b"45004.5"))
             if name == TABLE:
                 xml = content.decode()
                 start = xml.index("<extLst>", xml.index("<pivotTableStyleInfo"))
