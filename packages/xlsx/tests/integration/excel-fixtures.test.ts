@@ -12,65 +12,68 @@ function loadFixture(name: string): Uint8Array {
     return fs.readFileSync(path.join(fixturesDir, name));
 }
 
-it('分别读取 Excel 数据条的标准声明与同一 GUID 对应的 x14 补充信息', () => {
-    const wb = openWorkbook(loadFixture('excel-native/worksheet/x14-data-bars.xlsx'));
-    const sheet = wb.worksheet('Bars')?.parts.worksheet;
-    const ext = sheet?.extLst[0];
-    if (ext?.type !== 'conditionalFormattings') throw new Error('missing conditionalFormattings');
-    expect(ext.uri).toBe('{78C0D931-6437-407d-A8EE-F0AAD7539E65}');
-    const [a, b] = sheet?.conditionalFormattings ?? [];
-    expect(a?.cfRules[0]?.extLst.find((e) => e.type === 'cfRuleId')?.id).toBe(
-        '{88197860-81A2-B143-84EB-7D72F25B6B41}',
-    );
-    expect(b?.cfRules[0]?.extLst.find((e) => e.type === 'cfRuleId')?.id).toBe(
-        '{C81DB848-EC68-9B47-8A58-3850BE3C43C4}',
-    );
-    expect(b?.cfRules[0]).toMatchObject({
-        priority: 2,
-        dataBar: { showValue: false, color: { rgb: 'FF638EC6' } },
-    });
-    expect(ext.conditionalFormattings).toMatchObject([
-        {
-            sqref: { text: 'A1:A4' },
-            cfRules: [
-                {
-                    type: 'dataBar',
-                    priority: undefined,
-                    id: a?.cfRules[0]?.extLst.find((e) => e.type === 'cfRuleId')?.id,
-                    dataBar: {
-                        axisPosition: 'none',
-                        gradient: undefined,
-                        minLength: 0,
-                        maxLength: 100,
-                        negativeBarColorSameAsPositive: true,
-                    },
-                },
-            ],
-        },
-        {
-            sqref: { text: 'B1:B4' },
-            cfRules: [
-                {
-                    type: 'dataBar',
-                    priority: undefined,
-                    id: b?.cfRules[0]?.extLst.find((e) => e.type === 'cfRuleId')?.id,
-                    dataBar: {
-                        border: true,
-                        gradient: false,
-                        showValue: undefined,
-                        cfvos: [{ type: 'min' }, { type: 'max' }],
-                        axisPosition: 'middle',
-                        fillColor: undefined,
-                        borderColor: { rgb: 'FF000000' },
-                        axisColor: { rgb: 'FF000000' },
-                    },
-                },
-            ],
-        },
-    ]);
-});
-
 describe('integration: XLSX fixtures', () => {
+    it('分别读取 Excel 数据条的标准声明与同一 GUID 对应的 x14 补充信息', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/x14-data-bars.xlsx'));
+        const ws = wb.worksheet('Bars');
+        const sheet = ws?.parts.worksheet;
+        const ext = sheet?.extLst[0];
+        if (ext?.type !== 'conditionalFormattings')
+            throw new Error('missing conditionalFormattings');
+        expect(ext.uri).toBe('{78C0D931-6437-407d-A8EE-F0AAD7539E65}');
+        const [a, b] = sheet?.conditionalFormattings ?? [];
+        expect(a?.cfRules[0]?.extLst.find((e) => e.type === 'cfRuleId')?.id).toBe(
+            '{88197860-81A2-B143-84EB-7D72F25B6B41}',
+        );
+        expect(b?.cfRules[0]?.extLst.find((e) => e.type === 'cfRuleId')?.id).toBe(
+            '{C81DB848-EC68-9B47-8A58-3850BE3C43C4}',
+        );
+        expect(b?.cfRules[0]).toMatchObject({
+            priority: 2,
+            dataBar: { showValue: false, color: { rgb: 'FF638EC6' } },
+        });
+        expect(ws?.cell('B1').conditionalFormattings()).toHaveLength(1);
+        expect(ext.conditionalFormattings).toMatchObject([
+            {
+                sqref: { text: 'A1:A4' },
+                cfRules: [
+                    {
+                        type: 'dataBar',
+                        priority: undefined,
+                        id: a?.cfRules[0]?.extLst.find((e) => e.type === 'cfRuleId')?.id,
+                        dataBar: {
+                            axisPosition: 'none',
+                            gradient: undefined,
+                            minLength: 0,
+                            maxLength: 100,
+                            negativeBarColorSameAsPositive: true,
+                        },
+                    },
+                ],
+            },
+            {
+                sqref: { text: 'B1:B4' },
+                cfRules: [
+                    {
+                        type: 'dataBar',
+                        priority: undefined,
+                        id: b?.cfRules[0]?.extLst.find((e) => e.type === 'cfRuleId')?.id,
+                        dataBar: {
+                            border: true,
+                            gradient: false,
+                            showValue: undefined,
+                            cfvos: [{ type: 'min' }, { type: 'max' }],
+                            axisPosition: 'middle',
+                            fillColor: undefined,
+                            borderColor: { rgb: 'FF000000' },
+                            axisColor: { rgb: 'FF000000' },
+                        },
+                    },
+                ],
+            },
+        ]);
+    });
+
     it('沿工作簿关系定位 Excel 三张透视表使用的两份缓存定义', () => {
         const wb = openWorkbook(loadFixture('excel-native/workbook/pivot-cache-references.xlsx'));
         const book = wb.parts.workbook;

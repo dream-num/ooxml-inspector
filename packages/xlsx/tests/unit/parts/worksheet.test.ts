@@ -1425,6 +1425,26 @@ describe('工作表 x14 条件格式与数据条', () => {
         });
     });
 
+    it('跳过未建模的 x14 colorScale、iconSet 与 dxf 子树，并可通过 xmlDocument 查看', () => {
+        const sheet = parse(
+            `<x:cfRule type="colorScale" priority="1"><x:colorScale><x:cfvo type="min"/><x:cfvo type="max"/><x:color rgb="FFFF0000"/><x:color rgb="FF00FF00"/></x:colorScale></x:cfRule>
+            <x:cfRule type="iconSet" priority="2"><x:iconSet iconSet="3Triangles"><x:cfvo type="percent"><m:f>0</m:f></x:cfvo><x:cfvo type="percent"><m:f>33</m:f></x:cfvo><x:cfvo type="percent"><m:f>67</m:f></x:cfvo></x:iconSet></x:cfRule>
+            <x:cfRule type="expression" priority="3"><m:f>A1&gt;0</m:f><x:dxf><fill><patternFill><bgColor rgb="FFFFFF00"/></patternFill></fill></x:dxf></x:cfRule>
+            <m:sqref>A1:A5</m:sqref>`,
+        );
+        const ext = sheet.extLst[0];
+        if (ext?.type !== 'conditionalFormattings')
+            throw new Error('missing conditionalFormattings');
+        expect(ext.conditionalFormattings[0]?.cfRules).toMatchObject([
+            { type: 'colorScale', priority: 1, dataBar: undefined },
+            { type: 'iconSet', priority: 2, dataBar: undefined },
+            { type: 'expression', priority: 3, f: ['A1>0'], dataBar: undefined },
+        ]);
+        const raw = sheet.xmlDocument().root.rawStr();
+        expect(raw).toContain('3Triangles');
+        expect(raw).toContain('FFFFFF00');
+    });
+
     it('区域、规则和阈值分别保留其扩展', () => {
         const ext = '<x:extLst><ext uri="extra"><x:payload/></ext></x:extLst>';
         const part =
@@ -1482,6 +1502,7 @@ describe('工作表 x14 条件格式与数据条', () => {
         rule(`<x:dataBar direction="left">${min}${max}</x:dataBar>`),
         rule(`<x:dataBar axisPosition="midpoint">${min}${max}</x:dataBar>`),
         rule(`<x:dataBar maxLength="101">${min}${max}</x:dataBar>`),
+        rule(`<x:dataBar minLength="95">${min}${max}</x:dataBar>`),
         rule(`<x:dataBar minLength="40" maxLength="20">${min}${max}</x:dataBar>`),
         rule(`<x:dataBar>${min}${max}<x:axisColor/><x:axisColor/></x:dataBar>`),
         rule(`<x:dataBar>${min}${max}<x:axisColor/><x:fillColor/></x:dataBar>`),

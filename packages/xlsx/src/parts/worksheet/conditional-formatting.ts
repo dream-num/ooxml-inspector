@@ -123,12 +123,20 @@ export interface IconSet {
 }
 
 /**
+ * 标准条件格式规则的 x14 关联 ID 扩展（`{B025F937-C7B1-47D3-B67F-A62EFF666E3E}`，[MS-XLSX] §2.2.4.12）。
+ * @public
+ */
+export interface X14CfRuleIdExtension {
+    readonly type: 'cfRuleId';
+    readonly uri: string;
+    readonly id: string;
+}
+
+/**
  * 标准条件格式规则的扩展。cfRuleId 保留 x14:id，未识别的扩展按原序保留。
  * @public
  */
-export type CfRuleExtension =
-    | { readonly type: 'cfRuleId'; readonly uri: string; readonly id: string }
-    | UnknownExtension;
+export type CfRuleExtension = X14CfRuleIdExtension | UnknownExtension;
 
 /**
  * 单条条件格式规则（对应 `<cfRule>`，ECMA-376 Part 1 §18.3.1.10）。

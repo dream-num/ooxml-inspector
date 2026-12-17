@@ -89,6 +89,7 @@ export type {
     DataBar,
     IconSet,
     TimePeriod,
+    X14CfRuleIdExtension,
 } from './conditional-formatting.js';
 export type {
     DataValidation,

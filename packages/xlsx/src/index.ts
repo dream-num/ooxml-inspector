@@ -385,6 +385,7 @@ export type {
     WorksheetPart,
     WorksheetRelRef,
     X14CfRule,
+    X14CfRuleIdExtension,
     X14Cfvo,
     X14ConditionalFormatting,
     X14ConditionalFormattingsExtension,
