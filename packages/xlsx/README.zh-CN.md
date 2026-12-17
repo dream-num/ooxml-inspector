@@ -55,7 +55,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
 | **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<mc:AlternateContent>`、子元素级扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
@@ -103,6 +103,9 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 图案填充可直接读取 `patternType`、`fgColor` 和 `bgColor`。纯色取 `fill.fgColor?.rgb`。渐变通过 `fill.gradient`（`FGradientFill`）查询，`stops` 按文件顺序提供各个 `FGradientStop` 的 `position` 和 `color`。
 - **`FBorder`**
   - 每条已声明的边返回 `FBorderSide`，例如 `border.bottom`。只有声明了 `none` 以外的线型时，`hasLine` 才为 `true`。空节点的 `hasLine` 为 `false`，省略的侧边为 `undefined`。通过 `style` 和 `color` 分别查询线型和颜色。
+- **`FAlignment` / `FProtection`**
+  - `style.alignment` 保留 `textRotation` 和 `readingOrder` 的数字编码。`style.protection` 提供 `locked` 和 `hidden` 的声明值，不判断单元格能否编辑。
+  - 省略节点时返回 `undefined`。空节点仍有门面对象，省略的属性为 `undefined`，显式的 `0` 和 `false` 原样保留。通过 `partModel` 访问 XF 内嵌的 `CellAlignment` 或 `CellProtection`。
 - **`FNumberFormat`**
   - `id` 是数字格式编号。`partModel` 返回文件中匹配的 `NumFmt`，没有显式定义时返回 `undefined`。
   - `formatCode` 优先读取显式定义，否则按 OOXML 通用内建表查询。例如编号 2 得到 `0.00`，编号 14 得到 `mm-dd-yy`。表外编号（如 27）没有显式定义时返回 `undefined`。查询不使用本机地区设置，也不生成显示文本。

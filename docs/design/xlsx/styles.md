@@ -115,16 +115,16 @@ export interface FDeclaredStyle {
     readonly font: FFont | undefined;
     readonly fill: FFill | undefined;
     readonly border: FBorder | undefined;
-    readonly alignment: CellAlignment | undefined;
-    readonly protection: CellProtection | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
     readonly numFmt: FNumberFormat | undefined;
 }
 ```
 
-`index` 为零基索引，`partModel` 指向原始 XF。`font` 返回第 11 节的 `FFont`。填充与边框返回第 12 节的 `FFill` 和 `FBorder`。对齐和保护直接返回只读 Part Model 对象。`namedStyle` 返回关联的命名样式门面，见第 9 节。
+`index` 为零基索引，`partModel` 指向原始 XF。`font` 返回第 11 节的 `FFont`。填充与边框返回第 12 节的 `FFill` 和 `FBorder`。对齐和保护返回第 13 节的 `FAlignment` 和 `FProtection`。`namedStyle` 返回关联的命名样式门面，见第 9 节。
 
 - `font`、`fill`、`border` 分别按 `fontId`、`fillId`、`borderId` 读取对应数组。省略 ID 时返回 `undefined`，显式 0 读取首项。
-- `alignment`、`protection` 读取 XF 的同名子对象，保留省略状态。
+- `alignment`、`protection` 封装 XF 的同名子对象，保留省略状态。
 - `numFmt` 在 XF 显式声明 `numFmtId` 时返回第 10 节的 `FNumberFormat`，省略编号时返回 `undefined`。
 
 ```ts
@@ -162,8 +162,8 @@ export interface FStyle {
     readonly font: FFont | undefined;
     readonly fill: FFill | undefined;
     readonly border: FBorder | undefined;
-    readonly alignment: CellAlignment | undefined;
-    readonly protection: CellProtection | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
     readonly numFmt: FNumberFormat;
 }
 ```
@@ -205,7 +205,7 @@ ws.cell('B5').style()?.numFmt.id;                 // 2
 - `index` 和 `partModel` 指向选中的原始 XF。保留原始 ID 的省略状态。共享同一 XF 的坐标可按工作簿和索引复用查询结果。
 - `font`、`fill`、`border` 省略 ID 时读取对应集合的第 0 项。若集合也为空，返回 `undefined`。例如 [仅声明边框的样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/border-only-omitted-ids.xlsx) 的 B4 只声明了边框，`declaredStyle()?.font` 为 `undefined`，`style()?.font` 读取字体 0。不会从列补入蓝色粗体。
 - `numFmt` 始终返回第 10 节的 `FNumberFormat`，其 `id` 为 `partModel.numFmtId ?? 0`。
-- `alignment` 和 `protection` 保留 XF 的子对象。未声明时返回 `undefined`，例如不能将缺少 protection 解释为已解锁。
+- `alignment` 和 `protection` 分别返回第 13 节的 `FAlignment` 和 `FProtection`。对应节点省略时返回 `undefined`，缺少 `protection` 不能解释为已解锁。
 - 隐式索引 0 且文件没有样式表或 XF 0 时，`style()` 返回 `undefined`。Excel 重存时可能补写默认记录，检查原件时不构造这条记录。
 - 选中显式索引（包括 0）却找不到 XF 时，调用 `style()` 抛出 `INVALID_STYLES`。显式组件越界和数字格式重复沿用第 5.2 节的按需错误。未选中的引用不参与解引用。样式表本身的解析错误仍按第 4 节处理。
 
@@ -285,8 +285,8 @@ export interface FNamedStyle {
     readonly fill: FFill | undefined;
     readonly border: FBorder | undefined;
     readonly numFmt: FNumberFormat | undefined;
-    readonly alignment: CellAlignment | undefined;
-    readonly protection: CellProtection | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
 }
 ```
 
@@ -475,3 +475,26 @@ pattern?.bgColor?.rgb;            // 'FFFFC8'
 | `style="thin"` | `FBorderSide` | `'thin'` | `true` |
 
 `hasLine` 只判断该侧是否声明了 `none` 以外的线型。它不检查对角线方向，也不处理相邻单元格的边框冲突。
+
+## 13. 对齐与保护
+
+`FDeclaredStyle` 和 `FStyle` 读取所选 `cellXfs` 记录内的 `alignment` 和 `protection`。`FNamedStyle` 读取 `cellStyleXfs[xfId]` 中的对应节点。三个入口都只查询当前 XF 的声明，不根据 `applyAlignment` 或 `applyProtection` 丢弃属性，也不从其他 XF 补值。
+
+| XF 中的声明 | `style.alignment` | `style.protection` |
+| --- | --- | --- |
+| 两个节点均省略 | `undefined` | `undefined` |
+| `<alignment/><protection/>` | `FAlignment`，属性均省略 | `FProtection`，属性均省略 |
+| `<alignment readingOrder="0"/><protection locked="0"/>` | `readingOrder === 0` | `locked === false` |
+
+`FAlignment` 保留 `CellAlignment` 的九个属性，`textRotation` 和 `readingOrder` 直接返回数字编码。`FProtection` 保留 `CellProtection` 的 `locked` 和 `hidden`。查询保护声明不判断工作表保护是否生效或单元格能否编辑。两种门面都通过 `partModel` 指向原始子对象，省略的属性返回 `undefined`。
+
+[Excel 原生对齐与保护样张](../../../packages/xlsx/tests/fixtures/excel-native/styles/alignment-protection.xlsx)的第一张工作表可用于核对编码和对象引用。
+
+```ts
+ws.cell('A5').style()?.alignment?.textRotation; // 120
+ws.cell('A6').style()?.alignment?.textRotation; // 255
+const style = ws.cell('A7').declaredStyle();
+style?.protection?.locked;                     // false
+style?.protection?.hidden;                     // true
+style?.protection?.partModel === style?.partModel.protection; // true
+```

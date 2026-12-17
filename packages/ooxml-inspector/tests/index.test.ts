@@ -5,6 +5,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { openWorkbook, xlsx } from '../src/index.js';
 import type {
+    FAlignment,
     FBorder,
     FBorderSide,
     FFill,
@@ -13,6 +14,7 @@ import type {
     FGradientStop,
     FNamedStyle,
     FNumberFormat,
+    FProtection,
     FStyleColor,
 } from '../src/xlsx.js';
 import { FCol, FWorkbook, openWorkbook as openFromSubpath } from '../src/xlsx.js';
@@ -72,4 +74,27 @@ describe('ooxml-inspector aggregate entry', () => {
         expect(normal?.builtinId).toBe(0);
         expect(xlsx.openWorkbook(bytes).defaultStyle()?.namedStyle?.name).toBe(normal?.name);
     });
+});
+
+it('公开入口保留 Excel 原生样张的旋转编码和保护声明', () => {
+    const wb = openFromSubpath(
+        fs.readFileSync(
+            new URL(
+                '../../xlsx/tests/fixtures/excel-native/styles/alignment-protection.xlsx',
+                import.meta.url,
+            ),
+        ),
+    );
+    const ws = wb.worksheetAt(0);
+    expectTypeOf<xlsx.FStyle['alignment']>().toEqualTypeOf<FAlignment | undefined>();
+    expectTypeOf<xlsx.FDeclaredStyle['protection']>().toEqualTypeOf<FProtection | undefined>();
+    expectTypeOf<xlsx.FNamedStyle['alignment']>().toEqualTypeOf<xlsx.FAlignment | undefined>();
+    expectTypeOf<xlsx.FNamedStyle['protection']>().toEqualTypeOf<xlsx.FProtection | undefined>();
+    const rotations = ['A4', 'A5', 'A6'].map((ref) => ws?.cell(ref).style()?.alignment);
+    expect(rotations.map((a) => a?.textRotation)).toEqual([45, 120, 255]);
+    expect(rotations[1]?.partModel.textRotation).toBe(120);
+    const cell = ws?.cell('A7');
+    const protection = cell?.declaredStyle()?.protection;
+    expect(protection).toMatchObject({ locked: false, hidden: true });
+    expect(protection?.partModel).toBe(cell?.style()?.partModel.protection);
 });

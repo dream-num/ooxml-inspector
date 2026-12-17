@@ -18,6 +18,22 @@ import { createNumberFormatLookup } from './number-format.js';
 import { normalizeName } from './shared/name-match.js';
 
 /**
+ * XF 内嵌的对齐声明。textRotation 和 readingOrder 保留文件中的数字编码。
+ * @public
+ */
+export interface FAlignment extends CellAlignment {
+    readonly partModel: CellAlignment;
+}
+
+/**
+ * XF 内嵌的保护声明。保留省略的属性，不判断工作表保护是否生效。
+ * @public
+ */
+export interface FProtection extends CellProtection {
+    readonly partModel: CellProtection;
+}
+
+/**
  * 对应工作簿中一条显式引用的 cellXfs 记录，仅解引用直接声明的组件。
  * @public
  */
@@ -31,8 +47,8 @@ export interface FDeclaredStyle {
     readonly fill: FFill | undefined;
     readonly border: FBorder | undefined;
     readonly numFmt: FNumberFormat | undefined;
-    readonly alignment: CellAlignment | undefined;
-    readonly protection: CellProtection | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
 }
 
 /**
@@ -49,8 +65,8 @@ export interface FStyle {
     readonly fill: FFill | undefined;
     readonly border: FBorder | undefined;
     readonly numFmt: FNumberFormat;
-    readonly alignment: CellAlignment | undefined;
-    readonly protection: CellProtection | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
 }
 
 /**
@@ -68,8 +84,8 @@ export interface FNamedStyle {
     readonly fill: FFill | undefined;
     readonly border: FBorder | undefined;
     readonly numFmt: FNumberFormat | undefined;
-    readonly alignment: CellAlignment | undefined;
-    readonly protection: CellProtection | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
 }
 
 export interface StyleLookup {
@@ -126,8 +142,12 @@ export function createStyleLookup(
             get namedStyle() {
                 return xf.xfId === undefined ? undefined : reverse(styles, xf.xfId);
             },
-            alignment: xf.alignment,
-            protection: xf.protection,
+            get alignment() {
+                return components.alignment(styles, xf.alignment);
+            },
+            get protection() {
+                return components.protection(styles, xf.protection);
+            },
             get numFmt() {
                 return xf.numFmtId === undefined ? undefined : findFormat(styles, xf.numFmtId);
             },
@@ -184,8 +204,12 @@ export function createStyleLookup(
                 get namedStyle() {
                     return reverse(styles, direct.partModel.xfId);
                 },
-                alignment: direct.alignment,
-                protection: direct.protection,
+                get alignment() {
+                    return direct.alignment;
+                },
+                get protection() {
+                    return direct.protection;
+                },
                 get numFmt() {
                     return findFormat(styles, numFmtId);
                 },
@@ -220,7 +244,15 @@ function createComponents(loadTheme: () => ThemePart | undefined) {
             return value;
         };
     }
-    return { font: lookup(createFont), fill: lookup(createFill), border: lookup(createBorder) };
+    return {
+        font: lookup(createFont),
+        fill: lookup(createFill),
+        border: lookup(createBorder),
+        alignment: lookup((partModel: CellAlignment): FAlignment => ({ ...partModel, partModel })),
+        protection: lookup(
+            (partModel: CellProtection): FProtection => ({ ...partModel, partModel }),
+        ),
+    };
 }
 
 function component<T>(
@@ -293,10 +325,10 @@ function indexNamedStyles(
                 return id === undefined ? undefined : findFormat(styles, id);
             },
             get alignment() {
-                return this.xf.alignment;
+                return components.alignment(styles, this.xf.alignment);
             },
             get protection() {
-                return this.xf.protection;
+                return components.protection(styles, this.xf.protection);
             },
         };
         if (name !== undefined) {
