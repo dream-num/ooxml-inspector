@@ -2246,3 +2246,35 @@ it.each(['pivot', 'table'])('Excel 切片器引用与透视缓存扩展 %s', (ki
         });
     }
 });
+
+it('读取原生和调整后的切片器视图，保留默认属性省略', () => {
+    const views = (name: string) => openWorkbook(loadFixture(name)).worksheetAt(0)?.parts.slicers();
+    expect(views('excel-native/workbook/pivot-cache-references.xlsx')).toEqual([]);
+    const native = views('excel-native/workbook/slicers-pivot.xlsx');
+    expect(native).toHaveLength(1);
+    expect(native?.[0]?.slicers).toMatchObject([
+        {
+            name: 'Region',
+            cache: '切片器_Region',
+            rowHeight: 230716,
+            columnCount: undefined,
+            showCaption: undefined,
+        },
+        { name: 'Product', cache: '切片器_Product', caption: 'Product' },
+    ]);
+    expect(native?.[0]?.xmlDocument()).toBe(native?.[0]?.xmlDocument());
+    expect(native?.[0]?.xmlDocument().root.name).toBe('slicers');
+    expect(views('excel-resaved/workbook/slicers-display.xlsx')?.[0]?.slicers[1]).toMatchObject({
+        name: 'Product',
+        uid: '{BC48BC5C-E315-6E48-8CB3-664B4B915ACC}',
+        caption: 'Filter by item',
+        columnCount: 2,
+        style: 'SlicerStyleDark1',
+        showCaption: false,
+        lockedPosition: true,
+        startItem: undefined,
+    });
+    expect(views('excel-native/workbook/slicers-table.xlsx')?.[0]?.slicers).toMatchObject([
+        { name: 'Product' },
+    ]);
+});

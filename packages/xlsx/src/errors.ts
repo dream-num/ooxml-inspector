@@ -12,6 +12,7 @@ export type XlsxErrorCode =
     | 'INVALID_CELL_REF'
     | 'INVALID_CELL_VALUE'
     | 'INVALID_STYLES'
+    | 'INVALID_SLICERS'
     | 'INVALID_TABLE'
     | 'INVALID_COMMENTS'
     | 'INVALID_METADATA'
