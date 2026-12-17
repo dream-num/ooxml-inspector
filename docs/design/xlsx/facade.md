@@ -244,7 +244,9 @@ export class FCell {
 4. **O(1) 单格批注反查索引**：`WorksheetEntityIndex` 为单格传统批注与单格线程批注建立坐标键 `Map`（首次命中优先），避免遍历 `ws.iterCells()` 时对每格线性扫描批注数组导致 O(N×M) 退化；遇到罕见多格范围线程批注时自动回退范围扫描以保持文档顺序。
 5. **线程批注无 `ref` 回复归属**：`[MS-XLSX]` 允许线程回复省略 `ref`、仅通过 `parentId` 挂在父批注下。索引构建时沿 `parentId` 链（带 `visited` 集合防环路）解析有效目标单元格，使其正确命中 `cell.threadedComments()`，同时不篡改 `reply.ref` 与 `partModel.ref`（保持 `undefined`）。
 6. **跨工作簿隔离校验**：向 `wb.definedName()` / `wb.definedNames()` 传入不属于当前 `FWorkbook` 的 `FSheet` 实例时抛出 `XlsxError('INVALID_WORKBOOK')`。
-7. **关系目标复用缓存**：当同一工作簿内多条关系或多个页签共享同一底层工作表、图表工作表、表格、透视表、切片器视图、传统/线程批注、绘图、图表或透视缓存 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
+7. **绘图分支**：工作表和图表工作表的 `parts.drawing()` 在锚点及组合图形的对象位置保留 [`mc:AlternateContent`](../../research/xlsx/drawing-alternatives.md)。`DrawingAlternateContentObject` 按顺序记录每个选择的 `requires` 前缀列表与可识别对象，区分缺失和空的回退分支。解析器检查分支顺序和必填属性，不推断应用支持哪些命名空间。所有分支中的已识别对象都须能解析，其他命名空间的未建模内容可查 `xmlDocument()`。组合图形与分支共用 32 层嵌套上限。
+   `parts.charts()` 按锚点顺序递归收集各选择、再到回退分支中的 `c:chart`，保留重复引用。任何一处普通图表关系无效都会在调用时报告 `INVALID_CHART`。`cx:chart` 只在图形框架上提供 `chartExRId`，可用绘图的 `rawPart.resolveRel()` 定位目标。
+8. **关系目标复用缓存**：当同一工作簿内多条关系或多个页签共享同一底层工作表、图表工作表、表格、透视表、切片器视图、传统/线程批注、绘图、图表或透视缓存 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
 
 ## 4. 行列句柄与样式查询
 
