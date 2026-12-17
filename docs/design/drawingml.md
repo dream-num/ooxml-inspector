@@ -71,3 +71,7 @@
   - `plotArea: ChartPlotArea`：`layout`、`charts: readonly ChartPlot[]`（覆盖 ECMA-376 全部 16 种图表元素及组合图顺序）、`axes: readonly ChartAxis[]`（`catAx`/`valAx`/`dateAx`/`serAx`）、`dTable`、`spPr`。
   - 数据源与系列细节：`ChartNumDataSource`、`ChartAxDataSource`（含 `multiLvlStrRef`）、`ChartSerTx`、`ChartDataLabels`/`ChartDataLabel`、`ChartDataPoint`、`ChartMarker`、`ChartTrendline`、`ChartErrorBars`。
   - 严格区分 ChartML 整百分比词法（Strict 必须带 `%`，Transitional 接受裸整数或 `%`）与 Strict 禁止 `<c:legacyDrawingHF>` 的约束。
+
+`ChartPlot` 的 `surfaceChart` 和 `surface3DChart` 通过 `bandFmts` 按文件顺序保留 `ChartBandFormat`。省略集合时为 `undefined`，空集合为 `[]`。每条格式用 `idx` 标识色带，`spPr` 可省略。未设格式的色带可以跳过，按索引查找时应比较 `idx`。解析器不补齐缺项，也不推导数值区间。
+
+色带索引沿用系列索引的 `unsignedInt` 校验。缺少索引、值越界或子元素违反顺序与基数时抛出 `INVALID_CHART`。共享层保留重复索引和超过 Office 上限的合法无符号整数，便于检查原始声明。参见[曲面图色带格式的规范与实测](../research/drawingml/chart-surface-bands.md)。

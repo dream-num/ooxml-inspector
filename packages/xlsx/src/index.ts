@@ -6,6 +6,7 @@ export type {
     ChartAxis,
     ChartAxisBase,
     ChartAxisScaling,
+    ChartBandFormat,
     ChartBarSeries,
     ChartBubbleSeries,
     ChartBuiltInUnit,
