@@ -72,6 +72,7 @@ packages/xlsx/
 │   │   ├── doc-props/                # docProps/app.xml & docProps/custom.xml
 │   │   ├── external-links/           # xl/externalLinks/externalLink*.xml
 │   │   ├── pivot-cache-definition/   # xl/pivotCache/pivotCacheDefinition*.xml
+│   │   ├── pivot-cache-records/      # xl/pivotCache/pivotCacheRecords*.xml
 │   │   ├── chartsheet/               # xl/chartsheets/sheet*.xml
 │   │   ├── persons/                  # xl/persons/person.xml ([MS-XLSX])
 │   │   ├── threaded-comments/        # xl/threadedComments/threadedComment*.xml ([MS-XLSX])
@@ -160,6 +161,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 | `docProps/custom.xml` | `CustomPropertiesPart` | `wb.parts.customProperties()` | 首次调 `wb.parts.customProperties()`；`FWorkbook` 缓存 | `fmtid`/`pid`（≥ 2 且组合唯一）与全量 `vt:*` 变体（无 `<extLst>`） |
 | `xl/externalLinks/externalLink*.xml` | `ExternalLinkPart` | `wb.parts.externalLinks()` | 首次调 `wb.parts.externalLinks()`；`FWorkbook` 缓存 | `externalBook` / `ddeLink` / `oleLink` 互斥主体、`extLst` |
 | `xl/pivotCache/pivotCacheDefinition*.xml` | `PivotCacheDefinitionPart` | `wb.parts.pivotCacheDefinition(cacheId)`、`wb.parts.pivotCacheDefinitions()` | 按需解析，同路径复用 | 来源、字段、共享项及统计值、记录关系 ID、扩展 |
+| `xl/pivotCache/pivotCacheRecords*.xml` | `PivotCacheRecordsPart` | `wb.parts.pivotCacheRecords(cacheId)` | 按需解析，同路径复用 | 声明计数、记录、内联值、共享项索引、扩展 |
 | `xl/chartsheets/sheet*.xml` | `ChartsheetPart` | `cs.parts.chartsheet` | 首次经 `wb.chartsheet*()`/`sheet*()`/`activeSheet()` 访问；按路径复用 Part | `sheetViews` 与 `drawing` 必填、页面设置、Transitional 旧式引用、`extLst` |
 | `xl/persons/person.xml` | `PersonsPart` | `wb.parts.persons()` | 首次调 `wb.parts.persons()`、`wb.person()` 或解引用线程批注人员；`FWorkbook` 缓存 | `[MS-XLSX]` 人员目录（`id` 唯一）、`extLst` |
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次调 `ws.parts.threadedComments()`、`ws.threadedComments()` 或 `FCell.threadedComments()`；`FWorksheet` 缓存 | `[MS-XLSX]` 线程批注与 `mentions` 范围校验、`extLst` |
@@ -170,6 +172,10 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 `WorkbookPart.pivotCaches` 按声明顺序返回 `PivotCacheRef` 数组。省略容器时返回空数组，显式容器至少要有一项。`cacheId` 在工作簿内按数值唯一，可为零。Excel 重存时可能重新分配 ID。定位缓存定义需使用该文件中声明的关系 ID（`rId`）。读取工作簿时只解析引用，不加载缓存定义或记录。
 
 `WorkbookParts.pivotCacheDefinition(cacheId)` 只加载命中的定义，未声明该 ID 时返回 `undefined`。`pivotCacheDefinitions()` 按引用顺序返回全部定义，保留重复路径的位置。两个入口按 Part 路径复用成功结果，批量数组在全部成功后缓存。定义的 `rId` 属于定义自己的关系表，两个入口都不读取缓存记录。
+
+`WorkbookParts.pivotCacheRecords(cacheId)` 从命中的定义沿 `rId` 查找记录。未声明该缓存或定义未指定记录关系时返回 `undefined`。存在记录 Part 时一次读取全部 `records`，结果按路径缓存。零条记录时 `records` 为空数组，根节点的 `count`、定义的 `recordCount` 和实际数组长度各自保留。
+
+每条记录的 `items` 按字段顺序保留。内联值沿用共享项解析规则，日期时间去除首尾空白后保留为字符串。`r/x` 的 `v` 是必填无符号共享项索引，内联值子元素 `x` 的 `v` 是可省略的有符号成员属性索引。记录解析器不解引用共享项，也不跨 Part 检查索引范围或字段数。
 
 `PivotCacheSource` 保留来源类型及工作表引用原文。`cacheFields.fields` 按顺序存放 `PivotCacheField`。字段的 `sharedItems` 缺失时为 `undefined`，存在时由 `PivotSharedItems` 分开保存声明的统计值和 `items`。`PivotSharedItem` 按元素名区分六类值，`PivotSharedItemFormatting` 描述其中四类可携带的格式和元组。两个容器的 `count` 均取自文件。分组、合并计算来源及缓存层次等未建模的子树从 `xmlDocument()` 读取。
 
@@ -200,6 +206,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 | `INVALID_CUSTOM_PROPERTIES` | `custom-properties` 关系多于一个、目标 Part 缺失、`docProps/custom.xml` 根节点不是 `<Properties>`，或 `<property>` 缺失必填项、`pid < 2`、重复 `(fmtid, pid)` 或变体值非法 |
 | `INVALID_EXTERNAL_LINK` | `<externalReference r:id>` 关系/目标 Part 缺失或类型不是 `externalLink`、`externalLink*.xml` 根节点不是 `<externalLink>`，或子区块冲突/乱序、必填属性缺失或属性非法 |
 | `INVALID_PIVOT_CACHE_DEFINITION` | 按需读取时，定义关系缺失、类型错误、指向外部或目标不存在，或定义中的区块顺序、必填项、已解析属性值、x14 透视缓存扩展不合法 |
+| `INVALID_PIVOT_CACHE_RECORDS` | 定义声明的记录关系缺失、类型错误、指向外部或目标不存在，或记录结构、必填项、已解析属性值不合法 |
 | `INVALID_CHARTSHEET` | `<sheet r:id>` 对应的 `chartsheet` 目标 Part 缺失、`chartsheets/sheet*.xml` 根节点不是 `<chartsheet>`，或缺少 `<sheetViews>`/`<drawing>`、子元素乱序、Strict 含旧式元素/属性或属性非法 |
 | `INVALID_THREADED_COMMENTS` | `threadedComment` 关系多于一个、目标 Part 缺失、`threadedComment*.xml` 根节点不是 `<ThreadedComments>`，或子元素乱序、GUID/时间/布尔非法或 mention 范围越界 |
 | `INVALID_PERSONS` | `person` 关系多于一个、目标 Part 缺失、`person.xml` 根节点不是 `<personList>`，或缺失 `displayName`/`id`、重复 `id` 或 GUID 非法 |
@@ -212,6 +219,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 1. [workbook.md](../../research/xlsx/workbook.md)：工作簿定位、Strict/Transitional 命名空间与关系 URI、`<sheets>` 顺序与 `chartsheet` 过滤、`state` 枚举、`date1904`；
     [pivot-caches.md](../../research/xlsx/pivot-caches.md) 记录工作簿与透视表如何引用共享缓存，以及 Excel 重存时缓存 ID 的变化。
     [透视缓存定义、字段和共享项](../../research/xlsx/pivot-cache-definition.md) 记录未保存源记录时的声明计数及共享项的取值边界。
+    [透视缓存记录、共享索引与重算](../../research/xlsx/pivot-cache-records.md) 记录修改共享索引后的汇总变化和日期序列号边界。
     [切片器引用](../../research/xlsx/slicer-references.md) 记录工作簿与工作表的扩展 URI 及透视缓存标识。
 2. [shared-strings.md](../../research/xlsx/shared-strings.md)：`sharedStrings.xml` 可选性、`<t>`/`<r><t>` 拼接、`<rPh>` 排除与 `ST_Xstring`（`_xHHHH_`）解码；
 3. [worksheet/cells.md](../../research/xlsx/worksheet/cells.md)：`<sheetData>` 稀疏结构、标准单元格 `t` 类型（`n`/`s`/`inlineStr`/`str`/`b`/`e`/`d`）与样式索引 `s`；

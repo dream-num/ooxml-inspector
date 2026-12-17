@@ -225,6 +225,11 @@ export type {
     PivotSharedItems,
 } from './parts/pivot-cache-definition/index.js';
 export type {
+    PivotCacheRecord,
+    PivotCacheRecordItem,
+    PivotCacheRecordsPart,
+} from './parts/pivot-cache-records/index.js';
+export type {
     SlicerCachesExtension,
     X14SlicerListExtension,
 } from './parts/shared/slicer-references.js';

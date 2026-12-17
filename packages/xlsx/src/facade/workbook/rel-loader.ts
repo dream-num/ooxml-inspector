@@ -10,6 +10,8 @@ import { parseExternalLinkPart } from '../../parts/external-links/index.js';
 import type { ExternalLinkPart } from '../../parts/external-links/index.js';
 import { parsePivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import type { PivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
+import type { PivotCacheRecordsPart } from '../../parts/pivot-cache-records/index.js';
+import { parsePivotCacheRecordsPart } from '../../parts/pivot-cache-records/index.js';
 import type { ExternalReferenceRef, PivotCacheRef } from '../../parts/workbook/index.js';
 
 /**
@@ -20,6 +22,7 @@ export class WorkbookRelLoader {
     private readonly drawingCacheByPath = new Map<string, DrawingPart>();
     private readonly chartCacheByPath = new Map<string, ChartPart>();
     private readonly pivotDefinitionsByPath = new Map<string, PivotCacheDefinitionPart>();
+    private readonly pivotRecordsByPath = new Map<string, PivotCacheRecordsPart>();
     private cachedPivotDefinitions: readonly PivotCacheDefinitionPart[] | undefined;
     private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
 
@@ -124,6 +127,39 @@ export class WorkbookRelLoader {
             this.loadPivotCacheDefinition(workbook, rId),
         );
         return this.cachedPivotDefinitions;
+    }
+
+    loadPivotCacheRecords({
+        rawPart,
+        rId,
+    }: PivotCacheDefinitionPart): PivotCacheRecordsPart | undefined {
+        if (rId === undefined) return undefined;
+        const rel = rawPart.relationship(rId);
+        if (
+            !rel ||
+            !isOfficeRelType(rel.type, 'pivotCacheRecords') ||
+            rel.targetMode === 'External'
+        ) {
+            throw new XlsxError(
+                'INVALID_PIVOT_CACHE_RECORDS',
+                `Expected internal pivotCacheRecords relationship ${JSON.stringify(rId)} in ${rawPart.path}`,
+                { path: rawPart.path },
+            );
+        }
+        const part = rawPart.resolveRel(rId);
+        if (!part) {
+            throw new XlsxError(
+                'INVALID_PIVOT_CACHE_RECORDS',
+                `Missing pivotCacheRecords target for ${JSON.stringify(rId)} in ${rawPart.path}`,
+                { path: rawPart.resolveRelTarget(rId) ?? rawPart.path },
+            );
+        }
+        let records = this.pivotRecordsByPath.get(part.path);
+        if (!records) {
+            records = parsePivotCacheRecordsPart(part);
+            this.pivotRecordsByPath.set(part.path, records);
+        }
+        return records;
     }
 
     /** 按 `<externalReferences>` 顺序解析并缓存工作簿级全部 `xl/externalLinks/externalLink*.xml`。 */

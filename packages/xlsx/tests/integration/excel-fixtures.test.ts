@@ -2050,6 +2050,80 @@ describe('Excel 图片平铺', () => {
     });
 });
 
+describe('Excel 透视缓存记录', () => {
+    function sample(mode: string) {
+        const wb = openWorkbook(loadFixture(`excel-resaved/workbook/pivot-records-${mode}.xlsx`));
+        const [ref] = wb.parts.workbook.pivotCaches;
+        if (!ref) throw new Error('缺少透视缓存引用');
+        return { wb, cacheId: ref.cacheId };
+    }
+
+    it('保留共享字段索引、布尔、错误、空值和负数', () => {
+        const { wb, cacheId } = sample('inline');
+        const part = wb.parts.pivotCacheRecords(cacheId);
+        expect(part?.count).toBe(4);
+        expect(part?.records.map((row) => row.items)).toMatchObject([
+            [
+                { type: 'x', v: 0 },
+                { type: 'b', v: true },
+                { type: 'n', v: -1.5 },
+            ],
+            [
+                { type: 'x', v: 1 },
+                { type: 'b', v: false },
+                { type: 'n', v: 12 },
+            ],
+            [
+                { type: 'x', v: 0 },
+                { type: 'e', v: '#N/A' },
+                { type: 'n', v: 3 },
+            ],
+            [{ type: 'x', v: 2 }, { type: 'm' }, { type: 'n', v: 4 }],
+        ]);
+        expect(wb.worksheet('Sales')?.cell('B13').value).toBe(17.5);
+    });
+
+    it.each([
+        ['dates', ['2023-03-17', '2023-03-18', '2023-03-19', '2023-03-20']],
+        ['serial', ['1900-02-27', '1900-02-28', '1900-03-01', '1900-03-02']],
+    ] as const)('按记录文件的日期时间原文读取 %s', (mode, dates) => {
+        const { wb, cacheId } = sample(mode);
+        const items = wb.parts.pivotCacheRecords(cacheId)?.records.map((row) => row.items[1]);
+        expect(items).toMatchObject(dates.map((date) => ({ type: 'd', v: `${date}T06:00:00` })));
+        if (mode === 'serial') {
+            expect(wb.date1904).toBe(false);
+            expect(wb.worksheet('Sales')?.cell('B3').value).toBe(60.25);
+        }
+    });
+
+    it('用非连续的缓存 ID 区分两份记录', () => {
+        const { parts } = openWorkbook(
+            loadFixture('excel-native/workbook/pivot-cache-references.xlsx'),
+        );
+        const names = parts.pivotCacheRecords(0)?.records.map((row) => {
+            const item = row.items[1];
+            return item?.type === 's' ? item.v : undefined;
+        });
+        expect(names).toEqual(['Tea', 'Coffee', 'Tea', 'Coffee']);
+        expect(parts.pivotCacheRecords(4)?.records.map((row) => row.items[1])).toMatchObject([
+            { type: 'n', v: 5 },
+            { type: 'n', v: 4 },
+            { type: 'n', v: 2 },
+        ]);
+        expect(parts.pivotCacheRecords(1)).toBeUndefined();
+    });
+
+    it('关闭保存数据时即使 recordCount 为正也没有记录 Part', () => {
+        const { parts } = openWorkbook(
+            loadFixture('excel-native/workbook/pivot-cache-no-records.xlsx'),
+        );
+        const [ref] = parts.workbook.pivotCaches;
+        if (!ref) throw new Error('missing pivot cache');
+        expect(parts.pivotCacheDefinitions()[0]?.recordCount).toBe(4);
+        expect(parts.pivotCacheRecords(ref.cacheId)).toBeUndefined();
+    });
+});
+
 describe('Excel 透视缓存定义', () => {
     it('按工作簿顺序延迟加载并复用定义，区分空共享项和数值统计', () => {
         const { parts } = openWorkbook(
