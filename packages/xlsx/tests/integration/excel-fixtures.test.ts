@@ -2339,3 +2339,62 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
         { name: 'Product' },
     ]);
 });
+
+it('切片器成员选中状态独立于交叉筛选后是否有数据', () => {
+    const wb = openWorkbook(loadFixture('excel-resaved/workbook/slicers-sort.xlsx'));
+    const [region, product] = wb.parts.slicerCaches();
+    expect(region).toMatchObject({
+        name: '切片器_Region',
+        sourceName: 'Region',
+        pivotTables: [{ tabId: 1, name: '数据透视表1' }],
+        data: {
+            type: 'tabular',
+            pivotCacheId: 1020427277,
+            sortOrder: 'descending',
+            customListSort: false,
+            showMissing: false,
+            crossFilter: 'showItemsWithNoData',
+            items: {
+                count: 3,
+                i: [
+                    { x: 0, s: true, nd: undefined },
+                    { x: 2, s: true, nd: true },
+                    { x: 1, s: true, nd: true },
+                ],
+            },
+        },
+    });
+    expect(product).toMatchObject({
+        sourceName: 'Product',
+        data: {
+            type: 'tabular',
+            pivotCacheId: 1020427277,
+            sortOrder: undefined,
+            items: {
+                count: 2,
+                i: [
+                    { x: 1, s: undefined },
+                    { x: 0, s: true },
+                ],
+            },
+        },
+    });
+    expect(wb.worksheetAt(0)?.cell('C12').value).toBe(5);
+    expect(
+        openWorkbook(
+            loadFixture('excel-native/workbook/pivot-cache-references.xlsx'),
+        ).parts.slicerCaches(),
+    ).toEqual([]);
+});
+it('Excel 表格切片器没有透视缓存数据', () => {
+    const [cache] = openWorkbook(
+        loadFixture('excel-native/workbook/slicers-table.xlsx'),
+    ).parts.slicerCaches();
+    expect(cache).toMatchObject({
+        name: '切片器_Product',
+        sourceName: 'Product',
+        data: undefined,
+        pivotTables: [],
+        extLst: [{ type: 'tableSlicerCache', tableId: 1, column: 2, sortOrder: undefined }],
+    });
+});

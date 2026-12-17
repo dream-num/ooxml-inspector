@@ -59,6 +59,7 @@ export interface WorkbookTableMatch {
 
 export interface WorkbookParts {
     readonly workbook: WorkbookPart;
+    slicerCaches(): readonly SlicerCacheDefinitionPart[];
     sharedStrings(): SharedStringsPart | undefined;
     styles(): StylesPart | undefined;
     theme(): ThemePart | undefined;
