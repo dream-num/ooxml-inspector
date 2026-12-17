@@ -1742,6 +1742,42 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('读取图表、图例、标题的默认字符属性和形状的直接格式', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/paragraph-defaults.xlsx'));
+        const parts = wb.worksheetAt(0)?.parts;
+        const chart = parts?.charts()[0];
+        expect(chart?.txPr?.paragraphs[0]?.pPr?.defRPr).toMatchObject({
+            sz: 1400,
+            b: true,
+            latin: 'Arial',
+            ea: 'Arial',
+            cs: 'Arial',
+        });
+        expect(chart?.chart.legend?.txPr?.paragraphs[0]?.pPr?.defRPr).toMatchObject({
+            sz: 1600,
+            i: true,
+            b: undefined,
+            latin: undefined,
+        });
+        const tx = chart?.chart.title?.tx;
+        if (tx?.type !== 'rich') expect.unreachable();
+        expect(tx.rich.paragraphs[0]?.pPr?.defRPr).toMatchObject({ sz: undefined, b: undefined });
+        expect(drawingTextBodyToPlainText(tx.rich)).toBe('Revenue');
+        const obj = parts?.drawing()?.anchors[0]?.object;
+        if (obj?.type !== 'sp') expect.unreachable();
+        const paragraph = obj.txBody?.paragraphs[0];
+        expect(paragraph?.pPr?.defRPr).toBeUndefined();
+        expect(paragraph?.runs[0]?.rPr).toMatchObject({
+            sz: 1800,
+            b: true,
+            i: true,
+            latin: 'Arial',
+            kern: 1100,
+            spc: 125,
+        });
+        expect(paragraph?.endParaRPr).toMatchObject({ kern: 1100, spc: 125 });
+    });
+
     it('reads shapes-chart-picture.xlsx (shape with txBody, embedded chart graphicFrame, and embedded PNG pic)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
         const sheet = wb.worksheetAt(0);
