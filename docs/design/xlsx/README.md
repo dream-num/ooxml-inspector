@@ -44,7 +44,7 @@ flowchart TB
 
 ### Facade：高层语义门面（`src/facade/*`）
 
-所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)。
+所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)。
 
 ## 2. 目录布局
 
@@ -80,7 +80,7 @@ packages/xlsx/
 │       ├── shared/                   # lazy-rel-part.ts、name-match.ts
 │       ├── workbook/                 # index.ts (FWorkbook)、rel-loader.ts
 │       ├── worksheet/                # index.ts (FWorksheet)、cell.ts、cell-value.ts、row.ts、col.ts、range.ts、entities.ts、indexes.ts
-│       ├── style.ts                  # FStyle、FDeclaredStyle、FNamedStyle 与组件缓存
+│       ├── style.ts                  # FStyle、FDeclaredStyle、FNamedStyle、FAlignment、FProtection 与组件缓存
 │       ├── font.ts                   # FFont
 │       ├── fill.ts                   # FFill、FGradientFill、FGradientStop
 │       ├── border.ts                 # FBorder、FBorderSide

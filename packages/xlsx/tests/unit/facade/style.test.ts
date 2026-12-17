@@ -323,6 +323,8 @@ describe('工作簿默认与命名样式', () => {
         expect(broken).toBe(wb.namedStyles()[0]);
         expect(broken.xfId).toBe(9);
         expect(() => broken.xf).toThrowError(invalid);
+        expect(() => broken.alignment).toThrowError(invalid);
+        expect(() => broken.protection).toThrowError(invalid);
         expect(() => broken.font).toThrow(/cellStyleXfs\[9\]/);
         const named = required(wb.defaultStyle()?.namedStyle);
         expect(named.numFmt?.id).toBe(170);
@@ -560,5 +562,75 @@ describe('填充和边框门面', () => {
         expect(b.horizontal?.style).toBe('thin');
         expect(b.vertical?.hasLine).toBe(true);
         expect(() => b.vertical?.color?.rgb).toThrow(/indexed=66/);
+    });
+});
+
+describe('XF 内嵌的对齐与保护', () => {
+    it('区分省略节点与空节点，不从其他 XF 补全属性', () => {
+        const wb =
+            workbook(`<cellStyleXfs><xf><alignment wrapText="1"/><protection locked="1"/></xf></cellStyleXfs>
+            <cellXfs><xf xfId="0"/><xf xfId="0"><alignment/><protection/></xf></cellXfs>`);
+        const base = required(wb.defaultStyle());
+        expect(base.alignment).toBeUndefined();
+        expect(base.protection).toBeUndefined();
+        const cell = required(wb.worksheetAt(0)).cell('A2');
+        const style = required(cell.style());
+        const alignment = required(style.alignment);
+        const protection = required(style.protection);
+        expect(alignment.partModel).toBe(required(style.partModel.alignment));
+        expect(protection.partModel).toBe(required(style.partModel.protection));
+        expect(alignment.wrapText).toBeUndefined();
+        expect(alignment.readingOrder).toBeUndefined();
+        expect(protection.locked).toBeUndefined();
+        expect(protection.hidden).toBeUndefined();
+        expect(cell.declaredStyle()?.alignment).toBe(alignment);
+        expect(cell.declaredStyle()?.protection).toBe(protection);
+    });
+
+    it.each([0, 1, 2])('readingOrder=%i 保留数字编码、显式零和布尔值', (readingOrder) => {
+        const wb = workbook(`<cellXfs><xf applyAlignment="0" applyProtection="0">
+            <alignment horizontal="distributed" vertical="justify" textRotation="0" wrapText="0"
+              indent="0" relativeIndent="-2" justifyLastLine="1" shrinkToFit="0" readingOrder="${readingOrder}"/>
+            <protection locked="1" hidden="0"/>
+        </xf></cellXfs>`);
+        const ws = required(wb.worksheetAt(0));
+        const base = required(wb.defaultStyle());
+        expect(base.alignment).toMatchObject({
+            horizontal: 'distributed',
+            vertical: 'justify',
+            textRotation: 0,
+            wrapText: false,
+            indent: 0,
+            relativeIndent: -2,
+            justifyLastLine: true,
+            shrinkToFit: false,
+            readingOrder,
+        });
+        expect(base.protection).toMatchObject({ locked: true, hidden: false });
+        for (const style of [
+            ws.row(1).declaredStyle(),
+            ws.col('B').declaredStyle(),
+            ws.cell('A1').style(),
+        ]) {
+            expect(style?.alignment?.partModel).toBe(required(base.partModel.alignment));
+            expect(style?.protection?.partModel).toBe(required(base.partModel.protection));
+        }
+    });
+
+    it('命名样式按 cellStyleXfs 查询，保留与单元格不同的原始声明', () => {
+        const wb =
+            workbook(`<cellStyleXfs><xf><alignment textRotation="255"/><protection hidden="0"/></xf></cellStyleXfs>
+            <cellXfs><xf xfId="0"><alignment textRotation="120"/><protection locked="0"/></xf></cellXfs>
+            <cellStyles><cellStyle name="Probe" xfId="0"/></cellStyles>`);
+        const base = required(wb.defaultStyle());
+        const named = required(base.namedStyle);
+        expect(base.alignment?.textRotation).toBe(120);
+        expect(base.protection).toMatchObject({ locked: false, hidden: undefined });
+        expect(named.alignment?.textRotation).toBe(255);
+        expect(named.protection).toMatchObject({ locked: undefined, hidden: false });
+        expect(named.alignment?.partModel).toBe(required(named.xf.alignment));
+        expect(named.protection?.partModel).toBe(required(named.xf.protection));
+        expect(named.alignment).toBe(wb.namedStyle('Probe')?.alignment);
+        expect(named.protection).toBe(wb.namedStyle('Probe')?.protection);
     });
 });

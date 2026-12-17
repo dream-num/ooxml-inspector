@@ -115,13 +115,13 @@ export interface FDeclaredStyle {
     readonly font: FFont | undefined;
     readonly fill: FFill | undefined;
     readonly border: FBorder | undefined;
-    readonly alignment: CellAlignment | undefined;
-    readonly protection: CellProtection | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
     readonly numFmt: FNumberFormat | undefined;
 }
 ```
 
-`index` 为零基索引，`partModel` 指向原始 XF。`font` 返回第 11 节的 `FFont`。填充与边框返回第 12 节的 `FFill` 和 `FBorder`。对齐和保护直接返回只读 Part Model 对象。`namedStyle` 返回关联的命名样式门面，见第 9 节。
+`index` 为零基索引，`partModel` 指向原始 XF。`font` 返回第 11 节的 `FFont`。填充与边框返回第 12 节的 `FFill` 和 `FBorder`。对齐和保护返回第 13 节的 `FAlignment` 和 `FProtection`。`namedStyle` 返回关联的命名样式门面，见第 9 节。
 
 - `font`、`fill`、`border` 分别按 `fontId`、`fillId`、`borderId` 读取对应数组。省略 ID 时返回 `undefined`，显式 0 读取首项。
 - `alignment`、`protection` 读取 XF 的同名子对象，保留省略状态。
@@ -162,8 +162,8 @@ export interface FStyle {
     readonly font: FFont | undefined;
     readonly fill: FFill | undefined;
     readonly border: FBorder | undefined;
-    readonly alignment: CellAlignment | undefined;
-    readonly protection: CellProtection | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
     readonly numFmt: FNumberFormat;
 }
 ```
@@ -285,8 +285,8 @@ export interface FNamedStyle {
     readonly fill: FFill | undefined;
     readonly border: FBorder | undefined;
     readonly numFmt: FNumberFormat | undefined;
-    readonly alignment: CellAlignment | undefined;
-    readonly protection: CellProtection | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
 }
 ```
 
@@ -475,3 +475,26 @@ pattern?.bgColor?.rgb;            // 'FFFFC8'
 | `style="thin"` | `FBorderSide` | `'thin'` | `true` |
 
 `hasLine` 只判断该侧是否声明了 `none` 以外的线型。它不检查对角线方向，也不处理相邻单元格的边框冲突。
+
+## 13. 对齐与保护
+
+`FDeclaredStyle` 和 `FStyle` 读取所选 `cellXfs` 记录内的 `alignment` 和 `protection`。`FNamedStyle` 读取 `cellStyleXfs[xfId]` 中的对应节点。三个入口都只查询当前 XF 的声明，不根据 `applyAlignment` 或 `applyProtection` 丢弃属性，也不从其他 XF 补值。
+
+| XF 中的声明 | `style.alignment` | `style.protection` |
+| --- | --- | --- |
+| 两个节点均省略 | `undefined` | `undefined` |
+| `<alignment/><protection/>` | `FAlignment`，属性均省略 | `FProtection`，属性均省略 |
+| `<alignment readingOrder="0"/><protection locked="0"/>` | `readingOrder === 0` | `locked === false` |
+
+`FAlignment` 保留 `CellAlignment` 的九个属性，`textRotation` 和 `readingOrder` 直接返回数字编码。`FProtection` 保留 `CellProtection` 的 `locked` 和 `hidden`。查询保护声明不判断工作表保护是否生效或单元格能否编辑。两种门面都通过 `partModel` 指向原始子对象，省略的属性返回 `undefined`。
+
+[Excel 原生对齐与保护样张](../../../packages/xlsx/tests/fixtures/excel-native/styles/alignment-protection.xlsx)的第一张工作表可用于核对编码和对象引用。
+
+```ts
+ws.cell('A5').style()?.alignment?.textRotation; // 120
+ws.cell('A6').style()?.alignment?.textRotation; // 255
+const style = ws.cell('A7').declaredStyle();
+style?.protection?.locked;                     // false
+style?.protection?.hidden;                     // true
+style?.protection?.partModel === style?.partModel.protection; // true
+```
