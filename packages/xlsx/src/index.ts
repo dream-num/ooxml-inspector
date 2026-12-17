@@ -129,10 +129,18 @@ export type {
     CellValueType,
     ResolvedCellValue,
 } from './facade/worksheet/cell-value.js';
+export type { FBorder, FBorderSide } from './facade/border.js';
+export type { FFill, FGradientFill, FGradientStop } from './facade/fill.js';
 export type { FStyleColor } from './facade/color.js';
 export type { FFont } from './facade/font.js';
 export type { FNumberFormat } from './facade/number-format.js';
-export type { FDeclaredStyle, FNamedStyle, FStyle } from './facade/style.js';
+export type {
+    FAlignment,
+    FDeclaredStyle,
+    FNamedStyle,
+    FProtection,
+    FStyle,
+} from './facade/style.js';
 export { FCell } from './facade/worksheet/cell.js';
 export { FCol } from './facade/worksheet/col.js';
 export type {

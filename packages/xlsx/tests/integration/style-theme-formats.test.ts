@@ -167,8 +167,10 @@ describe('颜色来源与字体方案', () => {
             const s = style(row);
             const color = s?.font?.color?.partModel;
             expect(color).toBeDefined();
-            expect(s?.fill?.patternFill?.fgColor).toEqual(color);
-            expect(s?.border?.bottom?.color).toEqual(color);
+            expect(s?.fill?.fgColor?.partModel).toEqual(color);
+            expect(s?.border?.bottom?.color?.partModel).toEqual(color);
+            expect(s?.fill?.fgColor?.rgb).toBe(s?.font?.color?.rgb);
+            expect(s?.border?.bottom?.color?.rgb).toBe(s?.font?.color?.rgb);
         }
         expect(style(1)?.font?.color?.partModel.auto).toBe(true);
         expect(style(2)?.font?.color?.partModel.auto).toBe(false);

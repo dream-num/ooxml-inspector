@@ -1,10 +1,10 @@
 import type { Part } from '@ooxml-inspector/opc';
 
-import { parseCellRange, parseCellRef, parseSqref, rangeContains } from '../../common/cell-ref.js';
+import { formatCellRef, parseCellRange, parseSqref, rangeContains } from '../../common/cell-ref.js';
 import type { CellRange } from '../../common/cell-ref.js';
 import { isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
-import type { CommentsPart } from '../../parts/comments/index.js';
+import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { Person } from '../../parts/persons/index.js';
 import { richTextToPlainText } from '../../parts/shared/rich-text.js';
 import { parseTablePart } from '../../parts/table/index.js';
@@ -49,7 +49,8 @@ export class WorksheetEntityIndex {
     private cachedIndexedHyperlinks: readonly IndexedRange<FHyperlink>[] | undefined;
 
     private cachedComments: readonly FComment[] | undefined;
-    private cachedCommentsByCellKey: ReadonlyMap<string, FComment> | undefined;
+    private commentsByRef: ReadonlyMap<string, SheetComment> | undefined;
+    private resolvedComments: Map<SheetComment, FComment> | undefined;
 
     private cachedThreadedComments: readonly FThreadedComment[] | undefined;
     private cachedThreadedByCellKey: ReadonlyMap<string, readonly FThreadedComment[]> | undefined;
@@ -111,13 +112,27 @@ export class WorksheetEntityIndex {
     }
 
     comments(): readonly FComment[] {
-        this.ensureCommentsLoaded();
-        return this.cachedComments ?? [];
+        if (this.cachedComments === undefined) {
+            const part = this.loadCommentsPart();
+            this.cachedComments = part
+                ? part.commentList.map((comment) => this.resolveComment(part, comment))
+                : [];
+        }
+        return this.cachedComments;
     }
 
     findCommentAt(row: number, col: number): FComment | undefined {
-        this.ensureCommentsLoaded();
-        return this.cachedCommentsByCellKey?.get(cellCoordKey(row, col));
+        const part = this.loadCommentsPart();
+        if (!part) return undefined;
+        if (!this.commentsByRef) {
+            const byRef = new Map<string, SheetComment>();
+            for (const comment of part.commentList) {
+                if (!byRef.has(comment.ref)) byRef.set(comment.ref, comment);
+            }
+            this.commentsByRef = byRef;
+        }
+        const comment = this.commentsByRef.get(formatCellRef(row, col));
+        return comment && this.resolveComment(part, comment);
     }
 
     threadedComments(): readonly FThreadedComment[] {
@@ -283,38 +298,27 @@ export class WorksheetEntityIndex {
         this.cachedIndexedHyperlinks = indexed;
     }
 
-    private ensureCommentsLoaded(): void {
-        if (this.cachedComments !== undefined) {
-            return;
+    private resolveComment(part: CommentsPart, comment: SheetComment): FComment {
+        const cached = this.resolvedComments?.get(comment);
+        if (cached) return cached;
+        const author = part.authors[comment.authorId];
+        if (author === undefined) {
+            throw new XlsxError(
+                'INVALID_COMMENTS',
+                `Unknown authorId ${comment.authorId} for comment at ${comment.ref} in ${part.path}`,
+                { path: part.path, cellRef: comment.ref },
+            );
         }
-        const part = this.loadCommentsPart();
-        if (part === undefined) {
-            this.cachedComments = [];
-            this.cachedCommentsByCellKey = new Map();
-            return;
-        }
-        const list: FComment[] = [];
-        const byCellKey = new Map<string, FComment>();
-        for (const comment of part.commentList) {
-            const author = part.authors[comment.authorId] ?? '';
-            const item: FComment = {
-                ref: comment.ref,
-                author,
-                text: richTextToPlainText(comment.text),
-                richText: comment.text,
-                partModel: comment,
-            };
-            list.push(item);
-            const parsed = parseCellRef(comment.ref);
-            if (parsed !== undefined) {
-                const key = cellCoordKey(parsed.row, parsed.col);
-                if (!byCellKey.has(key)) {
-                    byCellKey.set(key, item);
-                }
-            }
-        }
-        this.cachedComments = list;
-        this.cachedCommentsByCellKey = byCellKey;
+        const item: FComment = {
+            ref: comment.ref,
+            author,
+            text: richTextToPlainText(comment.text),
+            richText: comment.text,
+            partModel: comment,
+        };
+        this.resolvedComments ??= new Map();
+        this.resolvedComments.set(comment, item);
+        return item;
     }
 
     private ensureThreadedCommentsLoaded(): void {

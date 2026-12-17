@@ -95,8 +95,8 @@ describe('直接声明的样式', () => {
         expect(style.index).toBe(1);
         expect(style.partModel.applyFont).toBe(false);
         expect(style.font?.partModel).toBe(styles.fonts[0]);
-        expect(style.fill).toBe(styles.fills[0]);
-        expect(style.border).toBe(styles.borders[0]);
+        expect(style.fill?.partModel).toBe(styles.fills[0]);
+        expect(style.border?.partModel).toBe(styles.borders[0]);
         expect(style.alignment?.horizontal).toBe('center');
         expect(style.protection?.locked).toBe(false);
         const empty = required(ws.row(1).declaredStyle());
@@ -163,7 +163,7 @@ describe('单元格坐标样式', () => {
         expect(style.partModel).toBe(wb.parts.styles()?.cellXfs[0]);
         expect(style.partModel.fontId).toBeUndefined();
         expect(style.font?.bold).toBe(true);
-        expect(style.fill?.patternFill?.patternType).toBe('solid');
+        expect(style.fill?.patternType).toBe('solid');
         expect(style.border?.bottom?.style).toBe('thin');
         expect(style.numFmt.id).toBe(0);
         expect(style.numFmt.formatCode).toBe('General');
@@ -283,8 +283,8 @@ describe('工作簿默认与命名样式', () => {
         expect(full.xf).toBe(styles.cellStyleXfs[1]);
         expect(full.xf.applyFill).toBe(false);
         expect(full.font?.partModel).toBe(styles.fonts[0]);
-        expect(full.fill).toBe(styles.fills[0]);
-        expect(full.border).toBe(styles.borders[0]);
+        expect(full.fill?.partModel).toBe(styles.fills[0]);
+        expect(full.border?.partModel).toBe(styles.borders[0]);
         expect(full.numFmt?.id).toBe(180);
         expect(full.numFmt?.partModel).toBe(styles.numFmts[0]);
         expect(full.alignment?.horizontal).toBe('center');
@@ -323,6 +323,8 @@ describe('工作簿默认与命名样式', () => {
         expect(broken).toBe(wb.namedStyles()[0]);
         expect(broken.xfId).toBe(9);
         expect(() => broken.xf).toThrowError(invalid);
+        expect(() => broken.alignment).toThrowError(invalid);
+        expect(() => broken.protection).toThrowError(invalid);
         expect(() => broken.font).toThrow(/cellStyleXfs\[9\]/);
         const named = required(wb.defaultStyle()?.namedStyle);
         expect(named.numFmt?.id).toBe(170);
@@ -467,5 +469,168 @@ describe('工作簿内的字体与颜色', () => {
                 }),
             );
         }
+    });
+});
+
+describe('填充和边框门面', () => {
+    it('同一条记录在单元格、行列、默认和命名样式间复用，省略引用的直接样式保持为空', () => {
+        const wb = workbook(`
+          <fills><fill><patternFill patternType="solid"><fgColor indexed="10"/></patternFill></fill></fills>
+          <borders><border><left style="thin"><color rgb="FF0000FF"/></left></border></borders>
+          <cellStyleXfs><xf fillId="0" borderId="0"/></cellStyleXfs>
+          <cellXfs><xf fillId="0" borderId="0"/><xf/></cellXfs>
+          <cellStyles><cellStyle name="Probe" xfId="0"/></cellStyles>`);
+        const ws = required(wb.worksheetAt(0));
+        const base = required(wb.defaultStyle());
+        expect(base.fill?.fgColor?.rgb).toBe('FF0000');
+        expect(base.border?.left?.color?.rgb).toBe('0000FF');
+        for (const s of [
+            ws.row(1).declaredStyle(),
+            ws.col('A').declaredStyle(),
+            ws.cell('A1').declaredStyle(),
+            ws.cell('A2').style(),
+            wb.namedStyle('Probe'),
+        ]) {
+            expect(s?.fill).toBe(base.fill);
+            expect(s?.border).toBe(base.border);
+        }
+        const direct = required(ws.cell('A2').declaredStyle());
+        expect(direct.fill).toBeUndefined();
+        expect(direct.border).toBeUndefined();
+    });
+
+    it('路径渐变保留四边、色标顺序和声明，仅查询 rgb 时检查颜色引用', () => {
+        const wb = workbook(`
+          <fills><fill><gradientFill type="path" left="0.2" right="0.4" top="0.1" bottom="0.3">
+            <stop position="0"><color rgb="FFFF0000" tint="0.5"/></stop>
+            <stop position="0.6"><color indexed="12"/></stop>
+            <stop position="1"><color theme="12"/></stop>
+          </gradientFill></fill></fills><cellXfs><xf fillId="0"/></cellXfs>`);
+        const fill = required(wb.defaultStyle()?.fill);
+        expect(fill.patternType).toBeUndefined();
+        expect(fill.fgColor).toBeUndefined();
+        expect(fill.bgColor).toBeUndefined();
+        const gradient = required(fill.gradient);
+        expect(gradient.partModel).toBe(fill.partModel.gradientFill);
+        expect(gradient).toMatchObject({
+            type: 'path',
+            left: 0.2,
+            right: 0.4,
+            top: 0.1,
+            bottom: 0.3,
+            degree: undefined,
+        });
+        expect(gradient.stops.map((s) => s.position)).toEqual([0, 0.6, 1]);
+        expect(gradient.stops[0]?.partModel).toBe(gradient.partModel.stops[0]);
+        expect(gradient.stops[0]?.color.partModel).toBe(gradient.partModel.stops[0]?.color);
+        expect(gradient.stops[0]?.color.rgb).toBe('FF8080');
+        expect(gradient.stops[1]?.color.rgb).toBe('0000FF');
+        expect(() => gradient.stops[2]?.color.rgb).toThrow(/theme=12/);
+    });
+
+    it('保留空填充与省略的渐变类型', () => {
+        const wb = workbook(`<fills><fill/><fill><gradientFill degree="45">
+            <stop position="0"><color auto="1"/></stop><stop position="1"><color theme="4"/></stop>
+          </gradientFill></fill></fills><cellXfs><xf fillId="0"/><xf fillId="1"/></cellXfs>`);
+        expect(wb.defaultStyle()?.fill).toMatchObject({
+            patternType: undefined,
+            gradient: undefined,
+        });
+        const gradient = required(wb.worksheetAt(0)?.cell('A2').style()?.fill?.gradient);
+        expect(gradient.type).toBeUndefined();
+        expect(gradient.degree).toBe(45);
+        expect(gradient.stops.map((stop) => stop.color.rgb)).toEqual([undefined, undefined]);
+    });
+
+    it('区分缺少侧边、空侧边、显式 none 和仅有颜色，保留逻辑边和内部线', () => {
+        const wb = workbook(`<borders><border outline="0" diagonalUp="0" diagonalDown="1">
+          <start style="hair"/><end style="double"/><top/><bottom style="none"/>
+          <diagonal><color rgb="FF123456"/></diagonal>
+          <vertical style="dotted"><color indexed="66"/></vertical><horizontal style="thin"/>
+        </border></borders><cellXfs><xf borderId="0"/></cellXfs>`);
+        const b = required(wb.defaultStyle()?.border);
+        expect(b.left).toBeUndefined();
+        expect(b.right).toBeUndefined();
+        expect(b.start?.partModel).toBe(b.partModel.start);
+        expect(b.start).toMatchObject({ style: 'hair', hasLine: true });
+        expect(b.end).toMatchObject({ style: 'double', hasLine: true });
+        expect(b.top).toMatchObject({ style: undefined, hasLine: false });
+        expect(b.bottom).toMatchObject({ style: 'none', hasLine: false });
+        expect(b.diagonal?.hasLine).toBe(false);
+        expect(b.diagonal?.color?.rgb).toBe('123456');
+        expect([b.outline, b.diagonalUp, b.diagonalDown]).toEqual([false, false, true]);
+        expect(b.horizontal?.style).toBe('thin');
+        expect(b.vertical?.hasLine).toBe(true);
+        expect(() => b.vertical?.color?.rgb).toThrow(/indexed=66/);
+    });
+});
+
+describe('XF 内嵌的对齐与保护', () => {
+    it('区分省略节点与空节点，不从其他 XF 补全属性', () => {
+        const wb =
+            workbook(`<cellStyleXfs><xf><alignment wrapText="1"/><protection locked="1"/></xf></cellStyleXfs>
+            <cellXfs><xf xfId="0"/><xf xfId="0"><alignment/><protection/></xf></cellXfs>`);
+        const base = required(wb.defaultStyle());
+        expect(base.alignment).toBeUndefined();
+        expect(base.protection).toBeUndefined();
+        const cell = required(wb.worksheetAt(0)).cell('A2');
+        const style = required(cell.style());
+        const alignment = required(style.alignment);
+        const protection = required(style.protection);
+        expect(alignment.partModel).toBe(required(style.partModel.alignment));
+        expect(protection.partModel).toBe(required(style.partModel.protection));
+        expect(alignment.wrapText).toBeUndefined();
+        expect(alignment.readingOrder).toBeUndefined();
+        expect(protection.locked).toBeUndefined();
+        expect(protection.hidden).toBeUndefined();
+        expect(cell.declaredStyle()?.alignment).toBe(alignment);
+        expect(cell.declaredStyle()?.protection).toBe(protection);
+    });
+
+    it.each([0, 1, 2])('readingOrder=%i 保留数字编码、显式零和布尔值', (readingOrder) => {
+        const wb = workbook(`<cellXfs><xf applyAlignment="0" applyProtection="0">
+            <alignment horizontal="distributed" vertical="justify" textRotation="0" wrapText="0"
+              indent="0" relativeIndent="-2" justifyLastLine="1" shrinkToFit="0" readingOrder="${readingOrder}"/>
+            <protection locked="1" hidden="0"/>
+        </xf></cellXfs>`);
+        const ws = required(wb.worksheetAt(0));
+        const base = required(wb.defaultStyle());
+        expect(base.alignment).toMatchObject({
+            horizontal: 'distributed',
+            vertical: 'justify',
+            textRotation: 0,
+            wrapText: false,
+            indent: 0,
+            relativeIndent: -2,
+            justifyLastLine: true,
+            shrinkToFit: false,
+            readingOrder,
+        });
+        expect(base.protection).toMatchObject({ locked: true, hidden: false });
+        for (const style of [
+            ws.row(1).declaredStyle(),
+            ws.col('B').declaredStyle(),
+            ws.cell('A1').style(),
+        ]) {
+            expect(style?.alignment?.partModel).toBe(required(base.partModel.alignment));
+            expect(style?.protection?.partModel).toBe(required(base.partModel.protection));
+        }
+    });
+
+    it('命名样式按 cellStyleXfs 查询，保留与单元格不同的原始声明', () => {
+        const wb =
+            workbook(`<cellStyleXfs><xf><alignment textRotation="255"/><protection hidden="0"/></xf></cellStyleXfs>
+            <cellXfs><xf xfId="0"><alignment textRotation="120"/><protection locked="0"/></xf></cellXfs>
+            <cellStyles><cellStyle name="Probe" xfId="0"/></cellStyles>`);
+        const base = required(wb.defaultStyle());
+        const named = required(base.namedStyle);
+        expect(base.alignment?.textRotation).toBe(120);
+        expect(base.protection).toMatchObject({ locked: false, hidden: undefined });
+        expect(named.alignment?.textRotation).toBe(255);
+        expect(named.protection).toMatchObject({ locked: undefined, hidden: false });
+        expect(named.alignment?.partModel).toBe(required(named.xf.alignment));
+        expect(named.protection?.partModel).toBe(required(named.xf.protection));
+        expect(named.alignment).toBe(wb.namedStyle('Probe')?.alignment);
+        expect(named.protection).toBe(wb.namedStyle('Probe')?.protection);
     });
 });

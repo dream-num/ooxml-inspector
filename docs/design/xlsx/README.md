@@ -44,7 +44,7 @@ flowchart TB
 
 ### Facade：高层语义门面（`src/facade/*`）
 
-所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)。
+所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)。
 
 ## 2. 目录布局
 
@@ -80,8 +80,10 @@ packages/xlsx/
 │       ├── shared/                   # lazy-rel-part.ts、name-match.ts
 │       ├── workbook/                 # index.ts (FWorkbook)、rel-loader.ts
 │       ├── worksheet/                # index.ts (FWorksheet)、cell.ts、cell-value.ts、row.ts、col.ts、range.ts、entities.ts、indexes.ts
-│       ├── style.ts                  # FStyle、FDeclaredStyle、FNamedStyle
-│       ├── font.ts                   # FFont 与工作簿内的字体缓存
+│       ├── style.ts                  # FStyle、FDeclaredStyle、FNamedStyle、FAlignment、FProtection 与组件缓存
+│       ├── font.ts                   # FFont
+│       ├── fill.ts                   # FFill、FGradientFill、FGradientStop
+│       ├── border.ts                 # FBorder、FBorderSide
 │       ├── color.ts                  # FStyleColor 与样式颜色解析
 │       ├── number-format.ts          # FNumberFormat 与通用内建格式表
 │       └── chartsheet.ts             # FChartsheet 与 ChartsheetParts
@@ -187,7 +189,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，样式记录缺失必填项或格式非法，或[坐标样式](./styles.md#6-单元格坐标样式)、[直接引用查询](./styles.md#52-查询边界与错误时机)、[命名样式查找与反查](./styles.md#8-命名样式查询)或[字体颜色查询](./styles.md#11-字体与颜色)出现损坏引用或歧义 |
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序或属性非法 |
-| `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，或缺少 `<authors>`/`<commentList>`/`<text>` 或属性非法 |
+| `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，缺少 `<authors>`/`<commentList>`/`<text>`、属性非法，或 [Facade 查询批注](./facade.md#22-工作表区域与单元格srcfacadeworksheet)时作者索引越界 |
 | `INVALID_METADATA` | `sheetMetadata` 关系多于一个、目标 Part 缺失、`metadata.xml` 根节点不是 `<metadata>`，或子区块乱序、缺失必填项或已知扩展载荷非法 |
 | `INVALID_CALC_CHAIN` | `calcChain` 关系多于一个、目标 Part 缺失、`calcChain.xml` 根节点不是 `<calcChain>`，或为空、子元素乱序或属性非法 |
 | `INVALID_EXTENDED_PROPERTIES` | `extended-properties` 关系多于一个、目标 Part 缺失、`docProps/app.xml` 根节点不是 `<Properties>`，或重复/未知子元素、变体向量或标量值非法 |
@@ -233,13 +235,13 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 24. [threaded-comments.md](../../research/xlsx/threaded-comments.md)：`[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 与 `xl/persons/person.xml`（含真 Excel `tc={GUID}` 配对与 `PeoplePicker` 提及人员机制）；
 25. [drawing.md](../../research/xlsx/drawing.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）；
 26. [theme.md](../../research/drawingml/theme.md) 与 [chart.md](../../research/drawingml/chart.md)：DrawingML `xl/theme/theme*.xml`（`a:theme`）与 `xl/charts/chart*.xml`（`c:chartSpace`）。
-27. [tile.md](../../research/drawingml/tile.md) 记录形状、图片与图表背景的平铺属性。
+27. [tile.md](../../research/drawingml/main/tile.md) 记录形状、图片与图表背景的平铺属性。
 28. [形状几何与调整值](../../research/drawingml/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。
 
 ## 6. 增量扩展约定
 
 新增工作簿/工作表特性（如数据透视表、新 `[MS-XLSX]` `<extLst>` 强类型扩展或 Style Facade）时，遵循以下单向扩展路径：
 
-1. **先双源调研**：按 `verify-ooxml-rule` 核对 ECMA-376 / `[MS-XLSX]` 条款并用真实 Excel 样张实测，客观事实独立落盘到 `docs/research/xlsx/`。
-2. **公开命名先 review**：按 OOXML 原名拟定 Part Model 类型或按 `F*` 体系拟定 Facade 契约，经维护者确认后再编码。
-3. **1:1 流式落地与回归**：在 `src/parts/` 通过 `XmlReader` 逐块实现 Part Model，在 `src/facade/` 按需叠加跨 Part 语义能力，补齐单测、脱敏真 Excel 集成测试与中英双语 README。
+1. **双源验证**。按 [verify-ooxml-rule](../../../.agents/skills/verify-ooxml-rule/SKILL.md) 核对规范与真实 Excel 实测证据，复用已覆盖当前场景的结论，针对变化或证据缺口补测。客观事实记录在 `docs/research/xlsx/`。
+2. **公开契约**。Part Model 的类型和字段贴近 OOXML 原名，Facade 类型使用 `F*` 前缀。公开命名与设计决策的审阅时机遵循仓库的[推进与完成标准](../../../AGENTS.md#推进与完成标准)。
+3. **实现与回归**。在 `src/parts/` 通过 `XmlReader` 流式读取单个 Part 的声明，在 `src/facade/` 按需处理引用和跨 Part 语义。补齐单元测试、使用脱敏 Excel 样张的集成测试及中英双语 README。

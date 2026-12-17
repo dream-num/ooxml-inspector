@@ -2,7 +2,7 @@
 
 Excel 可在没有记录 Part 时保留非零 `recordCount`，也可在没有共享值的字段上保存类型和数值范围。要判断文件实际存了什么，需要分别检查缓存定义、关系和记录 Part。
 
-## 规范依据
+## 规范
 
 使用 ECMA-376 第四版 Part 1 的正文与附录 A.2，以及 Part 4 的 Transitional SpreadsheetML Schema。关系与命名空间见 [工作簿透视缓存引用](pivot-caches.md)。
 
@@ -18,7 +18,7 @@ Excel 可在没有记录 Part 时保留非零 `recordCount`，也可在没有共
 
 根节点的 `saveData`、`enableRefresh` 默认真，`refreshOnLoad`、`invalid`、`optimizeMemory`、`backgroundQuery`、`upgradeOnRefresh`、`tupleCache`、`supportSubquery`、`supportAdvancedDrill` 默认假。字段的 `uniqueList`、`databaseField` 默认真。共享项的 `containsSemiMixedTypes`、`containsNonDate`、`containsString` 默认真，其余布尔统计属性默认假。
 
-## Mac Excel 16.115.3（16.115.26112915）实测
+## Excel for Mac 16.115.3（16.115.26112915）实测
 
 ### 原生工作表来源
 
@@ -34,7 +34,7 @@ Excel 可在没有记录 Part 时保留非零 `recordCount`，也可在没有共
 | [日期](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/pivot-cache-dates.xlsx) | A2:A5 改为 45002 至 45005，单元格格式 ID 为 14。设置与上行相同的刷新选项 | 读取到 2023 年 3 月 17 日至 20 日的四个日期。字段 `numFmtId="14"`，四个 `d` 为对应日期的零时。声明的 `minDate` 为 17 日零时，`maxDate` 为 **21 日零时**，晚于最后一个共享项一天 |
 | [不保存记录](../../../packages/xlsx/tests/fixtures/excel-native/workbook/pivot-cache-no-records.xlsx) | 通过 AppleScript 将 Sales 表首张透视表的 `save data` 设为 false | 重开后仍为 false，总计 26。定义有 `saveData="0"`、`recordCount="4"`，无根级 `r:id`，包内没有对应记录 Part。三个字段和共享项仍在 |
 
-首次打开混合副本时立即读数仍为原有的三个地区，保存后也保留旧共享项。再次打开同一输入的独立副本时，读到四个新项目。验证这两个四项副本时，在读取和保存之前检查 B14 的总计已变为 26。仅凭 `refreshOnLoad="1"` 无法确认刷新已完成。
+首次打开混合副本时立即读数仍为原有的三个地区，保存后也保留旧共享项。再次打开同一输入的独立副本时，读到四个新项目。验证这两个四项副本时，在读取和保存之前检查 B14 的总计已变为 26。仅凭 `refreshOnLoad="1"` 无法确认刷新已完成。日期字段声明的 `maxDate` 晚于最后一个共享项一天属于**规范未说明且为 Excel 特殊行为**，涉及日期区间语义解释时需维护者确认。
 
 ### 更改来源引用
 
@@ -47,6 +47,6 @@ Excel 可在没有记录 Part 时保留非零 `recordCount`，也可在没有共
 
 用 AppleScript 分别打开并保存三表样张、三个单表样张及两个变更来源的副本。六份文件重存后，逐份对比解包的 XML，九份缓存定义的 `cacheFields` 子树均与各自输入一致，工作簿中的 `cacheId` 均有变化。
 
-## 范围
+## 未实测范围
 
 日期边界的差异只在上述日期序列上验证，未确认其他时间精度、日期系统或分组下的行为。Windows、Web、Strict 原生文件、外部连接、合并计算、OLAP、异常修复和大缓存资源占用均未实测。共享项格式、元组与成员属性映射仅核对了 Schema。

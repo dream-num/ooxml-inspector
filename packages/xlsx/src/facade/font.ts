@@ -1,13 +1,11 @@
-import type { ThemePart } from '@ooxml-inspector/drawingml';
 import type {
     Font,
     FontScheme,
-    StylesPart,
+    StyleColor,
     UnderlineValue,
     VerticalAlignFont,
 } from '../parts/styles/index.js';
 import type { FStyleColor } from './color.js';
-import { createStyleColor } from './color.js';
 
 /**
  * 样式表中的字体。保留省略的属性和原始字体名称。
@@ -27,25 +25,17 @@ export interface FFont {
     readonly scheme: FontScheme | undefined;
 }
 
-export function createFontLookup(loadTheme: () => ThemePart | undefined) {
-    const cache = new Map<Font, FFont>();
-    return (styles: StylesPart, font: Font | undefined): FFont | undefined => {
-        if (!font) return undefined;
-        const cached = cache.get(font);
-        if (cached) return cached;
-        const result: FFont = {
-            partModel: font,
-            name: font.name,
-            size: font.sz,
-            bold: font.b,
-            italic: font.i,
-            underline: font.u,
-            strike: font.strike,
-            color: font.color && createStyleColor(font.color, styles, loadTheme),
-            vertAlign: font.vertAlign,
-            scheme: font.scheme,
-        };
-        cache.set(font, result);
-        return result;
+export function createFont(font: Font, color: (value: StyleColor) => FStyleColor): FFont {
+    return {
+        partModel: font,
+        name: font.name,
+        size: font.sz,
+        bold: font.b,
+        italic: font.i,
+        underline: font.u,
+        strike: font.strike,
+        color: font.color && color(font.color),
+        vertAlign: font.vertAlign,
+        scheme: font.scheme,
     };
 }

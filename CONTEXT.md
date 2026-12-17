@@ -31,11 +31,11 @@ _Avoid_: 链接、引用、边
 ## 三层检查视图（Facade / Part Model / XML Tree）
 
 **Facade（门面层）**：
-建立在 Part Model 之上的高层只读语义视图（统一采用 `F*` 前缀命名，如 `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`，以及单元格值解引用、样式继承与层叠计算、内建数字格式映射、主题色推导），仅对内存模型做编排与查询，不重新解析 XML，不污染底层忠实数据；Part 级下钻统一经 `.parts`，元素级下钻统一经 `.partModel`。
+建立在 Part Model 之上的高层只读语义视图，统一采用 `F*` 前缀命名（如 `FWorkbook`、`FWorksheet`、`FChartsheet`、`FCell`、`FStyle`，具体公开契约见对应格式包的设计文档），负责跨 Part 解引用、样式继承与层叠、内建数字格式映射与主题色推导等内存编排，不重新解析 XML，不污染底层忠实数据；Part 级下钻统一经 `.parts`，元素级下钻统一经 `.partModel`。
 _Avoid_: Layer 2、QueryLayer、Resolver、ViewModel、业务层
 
 **Part Model（Part 忠实模型）**：
-按 OOXML 标准对单个 XML Part（如 `workbook.xml`、`sharedStrings.xml`、`styles.xml`、`worksheets/sheet1.xml`）流式解析产出的 1:1 忠实只读内存数据模型，保留原始标签/属性名与省略状态（`undefined`），同时通过 `rawPart` 与按需 `xmlDocument()` 保留向 XML Tree 下钻的能力。
+按 OOXML 标准对单个 XML Part（如 `workbook.xml`、`styles.xml`、`worksheets/sheet1.xml`、`theme1.xml`、`chart1.xml`）流式解析产出的 1:1 忠实只读内存数据模型，保留原始标签/属性名与省略状态（`undefined`），同时通过 `rawPart` 与按需 `xmlDocument()` 保留向 XML Tree 下钻的能力。
 _Avoid_: Layer 1、RawModel、AST、DTO
 
 **XML Tree（XML 树）**：
@@ -49,3 +49,13 @@ _Avoid_: 自定义 XML、扩展块
 **Cell**：
 工作表 `<sheetData>` 中单个 `<c>` 元素的忠实只读数据对象（坐标、原始类型 `t`、样式索引 `s`、值 `<v>`、公式 `<f>`、内联串 `<is>` 与元数据索引等）；语义化标量值、直接声明的样式与坐标基础样式通过 Facade 按需获取。
 _Avoid_: RawCell、ResolvedCell、CellData
+
+## 规范变体与样张来源
+
+**Strict / Transitional**：
+ECMA-376 定义的两套命名空间与词法变体（涵盖 SpreadsheetML、DrawingML 等子规范的命名空间 URI、百分比词法及受限元素差异）；解析器按对应标准显式区分，不混用或静默抹平。
+_Avoid_: 新旧版 XML、兼容模式
+
+**Fixture（测试样张）**：
+按产出者与加工链路归类的验证用 Office 文件，分为四类来源：`excel-native`（Excel 原生写出）、`excel-resaved`（合成或第三方输入经 Excel 重存）、`synthetic`（直接构造或改写 XML/包结构的合成输入）、`third-party`（第三方库或软件直接生成）；具体判定与登记规则见对应格式包的样张清单。
+_Avoid_: 无来源区分的“样例文件”或“测试表”、人工、手工、手动

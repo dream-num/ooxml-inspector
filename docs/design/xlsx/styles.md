@@ -113,24 +113,24 @@ export interface FDeclaredStyle {
     readonly partModel: Xf;
     readonly namedStyle: FNamedStyle | undefined;
     readonly font: FFont | undefined;
-    readonly fill: Fill | undefined;
-    readonly border: Border | undefined;
-    readonly alignment: CellAlignment | undefined;
-    readonly protection: CellProtection | undefined;
+    readonly fill: FFill | undefined;
+    readonly border: FBorder | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
     readonly numFmt: FNumberFormat | undefined;
 }
 ```
 
-`index` 为零基索引，`partModel` 指向原始 XF。`font` 返回第 11 节的 `FFont`。填充、边框、对齐和保护直接返回已有的只读 Part Model 对象。`namedStyle` 返回关联的命名样式门面，见第 9 节。
+`index` 为零基索引，`partModel` 指向原始 XF。`font` 返回第 11 节的 `FFont`。填充与边框返回第 12 节的 `FFill` 和 `FBorder`。对齐和保护返回第 13 节的 `FAlignment` 和 `FProtection`。`namedStyle` 返回关联的命名样式门面，见第 9 节。
 
 - `font`、`fill`、`border` 分别按 `fontId`、`fillId`、`borderId` 读取对应数组。省略 ID 时返回 `undefined`，显式 0 读取首项。
-- `alignment`、`protection` 读取 XF 的同名子对象，保留省略状态。
+- `alignment`、`protection` 封装 XF 的同名子对象，保留省略状态。
 - `numFmt` 在 XF 显式声明 `numFmtId` 时返回第 10 节的 `FNumberFormat`，省略编号时返回 `undefined`。
 
 ```ts
 const style = ws.cell('B2').declaredStyle();
 const fontName = style?.font?.name;
-const fillColor = style?.fill?.patternFill?.fgColor;
+const fillColor = style?.fill?.fgColor;
 const bottomBorder = style?.border?.bottom?.style;
 const formatCode = style?.numFmt?.formatCode;
 ```
@@ -145,7 +145,7 @@ const formatCode = style?.numFmt?.formatCode;
 | --- | --- | --- |
 | 显式引用缺少样式表或 XF 越界 | 调用 `declaredStyle()` | 引用所在的工作表 |
 | 字体、填充或边框索引越界 | 读取相应属性 | 样式表 |
-| 字体颜色的主题槽位或调色板索引越界 | 读取 `FStyleColor.rgb` | 样式表 |
+| 样式颜色的主题槽位或调色板索引越界 | 读取 `FStyleColor.rgb` | 样式表 |
 | 同一 `numFmtId` 有多条定义 | 读取该 ID 的 `numFmt.partModel` 或 `numFmt.formatCode` | 样式表 |
 
 重复定义只影响该编号的查询。原始记录均可通过 `wb.parts.styles()?.numFmts` 检查。
@@ -160,10 +160,10 @@ export interface FStyle {
     readonly partModel: Xf;
     readonly namedStyle: FNamedStyle | undefined;
     readonly font: FFont | undefined;
-    readonly fill: Fill | undefined;
-    readonly border: Border | undefined;
-    readonly alignment: CellAlignment | undefined;
-    readonly protection: CellProtection | undefined;
+    readonly fill: FFill | undefined;
+    readonly border: FBorder | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
     readonly numFmt: FNumberFormat;
 }
 ```
@@ -189,7 +189,7 @@ export interface FStyle {
 const b4 = ws.cell('B4');
 b4.exists;                                      // false
 b4.declaredStyle();                             // undefined
-b4.style()?.fill?.patternFill?.fgColor?.rgb;    // 'FFFFE699'
+b4.style()?.fill?.fgColor?.rgb;    // 'FFE699'
 b4.style()?.numFmt.id;                           // 0
 
 ws.cell('C4').declaredStyle();                   // undefined，有值但省略 s
@@ -205,7 +205,7 @@ ws.cell('B5').style()?.numFmt.id;                 // 2
 - `index` 和 `partModel` 指向选中的原始 XF。保留原始 ID 的省略状态。共享同一 XF 的坐标可按工作簿和索引复用查询结果。
 - `font`、`fill`、`border` 省略 ID 时读取对应集合的第 0 项。若集合也为空，返回 `undefined`。例如 [仅声明边框的样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/border-only-omitted-ids.xlsx) 的 B4 只声明了边框，`declaredStyle()?.font` 为 `undefined`，`style()?.font` 读取字体 0。不会从列补入蓝色粗体。
 - `numFmt` 始终返回第 10 节的 `FNumberFormat`，其 `id` 为 `partModel.numFmtId ?? 0`。
-- `alignment` 和 `protection` 保留 XF 的子对象。未声明时返回 `undefined`，例如不能将缺少 protection 解释为已解锁。
+- `alignment` 和 `protection` 分别返回第 13 节的 `FAlignment` 和 `FProtection`。对应节点省略时返回 `undefined`，缺少 `protection` 不能解释为已解锁。
 - 隐式索引 0 且文件没有样式表或 XF 0 时，`style()` 返回 `undefined`。Excel 重存时可能补写默认记录，检查原件时不构造这条记录。
 - 选中显式索引（包括 0）却找不到 XF 时，调用 `style()` 抛出 `INVALID_STYLES`。显式组件越界和数字格式重复沿用第 5.2 节的按需错误。未选中的引用不参与解引用。样式表本身的解析错误仍按第 4 节处理。
 
@@ -282,11 +282,11 @@ export interface FNamedStyle {
     readonly partModel: CellStyle;
     readonly xf: Xf;
     readonly font: FFont | undefined;
-    readonly fill: Fill | undefined;
-    readonly border: Border | undefined;
+    readonly fill: FFill | undefined;
+    readonly border: FBorder | undefined;
     readonly numFmt: FNumberFormat | undefined;
-    readonly alignment: CellAlignment | undefined;
-    readonly protection: CellProtection | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
 }
 ```
 
@@ -296,7 +296,7 @@ export interface FNamedStyle {
 
 ```ts
 const probe = wb.namedStyle('Probe');
-probe?.fill?.patternFill?.fgColor?.rgb;      // 'FFFFE699'
+probe?.fill?.fgColor?.rgb;      // 'FFE699'
 probe?.xf.applyFill;                        // false
 ```
 
@@ -414,7 +414,7 @@ font?.color?.partModel.rgb;   // 'FFFF0000'
 
 ### 11.1 基色与亮度
 
-`FFont.color` 返回 `FStyleColor | undefined`。没有颜色节点时返回 `undefined`。有节点时，`FStyleColor.partModel` 保留原始 `StyleColor`，`FStyleColor.rgb` 按需解析为六位大写 `RRGGBB`。填充、边框和富文本仍提供原始颜色声明。
+`FFont.color` 返回 `FStyleColor | undefined`。没有颜色节点时返回 `undefined`。有节点时，`FStyleColor.partModel` 保留原始 `StyleColor`，`FStyleColor.rgb` 按需解析为六位大写 `RRGGBB`。图案前景与背景、渐变色标和边框各侧复用同一套颜色规则。富文本保留原始颜色声明。
 
 | 唯一颜色来源 | 基色规则 |
 | --- | --- |
@@ -435,3 +435,66 @@ font?.color?.partModel.rgb;   // 'FFFF0000'
 
 - 按 Excel 版本选择或补入默认主题，处理多来源声明的优先级和不同组件的自动颜色。
 - 验证 Excel 的 tint 系数量化和整数 HLS 取整在不同平台和组件上的适用范围。
+
+## 12. 填充与边框
+
+`FDeclaredStyle`、`FStyle` 和 `FNamedStyle` 沿用各自的 XF 选择与缺省规则。同一工作簿内，相同的填充或边框记录复用同一个门面。各级 `partModel` 指向原始记录。读取 `FStyleColor.rgb` 时才按第 11 节解析颜色。
+
+### 12.1 填充
+
+`FFill` 直接提供 `patternType`、`fgColor` 和 `bgColor`。纯色读前景色，双色图案分别读前景色和背景色。[原生填充样张](../../../packages/xlsx/tests/fixtures/excel-native/styles/fills.xlsx)中的 A1 为纯色，A2 为双色图案。
+
+```ts
+const solid = ws.cell('A1').style()?.fill;
+solid?.fgColor?.rgb;              // 'FFFF00'
+solid?.bgColor?.partModel.indexed; // 64
+solid?.bgColor?.rgb;              // undefined
+
+const pattern = ws.cell('A2').style()?.fill;
+pattern?.patternType;             // 'gray125'
+pattern?.fgColor?.rgb;            // '0000FF'
+pattern?.bgColor?.rgb;            // 'FFFFC8'
+```
+
+渐变填充只设置 `gradient`（`FGradientFill`），图案属性均为 `undefined`。空 `<fill/>` 的两组属性均为 `undefined`。
+
+- `type`、`degree` 和 `left`、`right`、`top`、`bottom` 保留文件中的声明。即使存在角度，省略的 `type` 仍返回 `undefined`，见[渐变重存记录](../../research/xlsx/styles/fills.md#渐变重存)。
+- `stops` 按文件顺序返回只读的 `FGradientStop` 数组。每个色标提供 `position` 和 `color`（`FStyleColor`）。查询保留各色标，不对中间位置插值。
+
+### 12.2 边框
+
+`FBorder` 分别提供物理边 `left`、`right`、`top`、`bottom`，逻辑边 `start`、`end`，内部线 `vertical`、`horizontal` 和对角线 `diagonal`。逻辑边与物理边独立查询。两条对角线共享线型和颜色，方向由 `diagonalUp`、`diagonalDown` 表示。方向和 `outline` 均区分显式关闭与省略。
+
+以 [原生边框样张](../../../packages/xlsx/tests/fixtures/excel-native/styles/borders.xlsx) 的 B2 为例，`border.bottom?.style` 为 `'double'`，`hasLine` 为 `true`，但系统索引色 64 的 `color?.rgb` 为 `undefined`。
+
+| 侧边声明 | `border.left` | `border.left?.style` | `border.left?.hasLine` |
+| --- | --- | --- | --- |
+| 省略 | `undefined` | `undefined` | `undefined` |
+| 空节点或只声明颜色 | `FBorderSide` | `undefined` | `false` |
+| `style="none"` | `FBorderSide` | `'none'` | `false` |
+| `style="thin"` | `FBorderSide` | `'thin'` | `true` |
+
+`hasLine` 只判断该侧是否声明了 `none` 以外的线型。它不检查对角线方向，也不处理相邻单元格的边框冲突。
+
+## 13. 对齐与保护
+
+`FDeclaredStyle` 和 `FStyle` 读取所选 `cellXfs` 记录内的 `alignment` 和 `protection`。`FNamedStyle` 读取 `cellStyleXfs[xfId]` 中的对应节点。三个入口都只查询当前 XF 的声明，不根据 `applyAlignment` 或 `applyProtection` 丢弃属性，也不从其他 XF 补值。
+
+| XF 中的声明 | `style.alignment` | `style.protection` |
+| --- | --- | --- |
+| 两个节点均省略 | `undefined` | `undefined` |
+| `<alignment/><protection/>` | `FAlignment`，属性均省略 | `FProtection`，属性均省略 |
+| `<alignment readingOrder="0"/><protection locked="0"/>` | `readingOrder === 0` | `locked === false` |
+
+`FAlignment` 保留 `CellAlignment` 的九个属性，`textRotation` 和 `readingOrder` 直接返回数字编码。`FProtection` 保留 `CellProtection` 的 `locked` 和 `hidden`。查询保护声明不判断工作表保护是否生效或单元格能否编辑。两种门面都通过 `partModel` 指向原始子对象，省略的属性返回 `undefined`。
+
+[Excel 原生对齐与保护样张](../../../packages/xlsx/tests/fixtures/excel-native/styles/alignment-protection.xlsx)的第一张工作表可用于核对编码和对象引用。
+
+```ts
+ws.cell('A5').style()?.alignment?.textRotation; // 120
+ws.cell('A6').style()?.alignment?.textRotation; // 255
+const style = ws.cell('A7').declaredStyle();
+style?.protection?.locked;                     // false
+style?.protection?.hidden;                     // true
+style?.protection?.partModel === style?.partModel.protection; // true
+```

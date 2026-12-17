@@ -48,7 +48,7 @@ describe('命名样式与单元格 XF', () => {
         for (const ref of ['A1', 'B1', 'C1']) {
             const style = ws.cell(ref).style();
             expect(style?.alignment?.horizontal).toBe('right');
-            expect(style?.fill?.patternFill?.fgColor?.rgb).toBe('FFC6EFCE');
+            expect(style?.fill?.fgColor?.rgb).toBe('C6EFCE');
             expect(style?.font?.color?.partModel.rgb).toBe(ref === 'B1' ? undefined : 'FF0066CC');
         }
         expect(ws.cell('B1').style()?.font).toMatchObject({
@@ -71,7 +71,7 @@ describe('命名样式与单元格 XF', () => {
                 for (const col of [2, 3]) {
                     const style = ws.cell(row, col).style();
                     expect(style?.font?.bold ?? false).toBe(false);
-                    expect(style?.fill?.patternFill?.patternType).toBe('none');
+                    expect(style?.fill?.patternType).toBe('none');
                     expect(style?.border?.bottom?.style).toBeUndefined();
                     expect(style?.numFmt.id).toBe(0);
                     expect(style?.alignment?.horizontal).not.toBe('center');
@@ -114,7 +114,7 @@ describe('命名样式与单元格 XF', () => {
         const { wb, ws, parent } = load('excel-resaved/styles/named-style-selected-components');
         const named = wb.namedStyle('Probe');
         expect(named?.xf.applyFill).toBe(false);
-        expect(named?.fill?.patternFill?.fgColor?.rgb).toBe('FFFFE699');
+        expect(named?.fill?.fgColor?.rgb).toBe('FFE699');
         expect(parent).toMatchObject({
             applyFill: false,
             applyNumberFormat: false,
@@ -125,7 +125,7 @@ describe('命名样式与单元格 XF', () => {
         expect(style?.border?.bottom?.style).toBe('medium');
         expect(style?.alignment?.horizontal).toBe('center');
         expect(style?.numFmt.id).toBe(0);
-        expect(style?.fill?.patternFill?.patternType).toBe('none');
+        expect(style?.fill?.patternType).toBe('none');
         expect(style?.protection?.locked).toBeUndefined();
         expect(ws.cell('D1').style()?.numFmt.id).toBe(9);
     });

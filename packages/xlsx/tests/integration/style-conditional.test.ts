@@ -22,7 +22,7 @@ it.each(['synthetic', 'excel-resaved'])(
             const cell = ws.cell(ref);
             expect(cell.style()).toMatchObject({
                 numFmt: { id: 2, formatCode: '0.00' },
-                fill: { patternFill: { fgColor: { rgb: 'FFC6EFCE' } } },
+                fill: { fgColor: { rgb: 'C6EFCE' } },
             });
             const rules = cell.conditionalFormattings()[0]?.cfRules;
             if (!rules) throw new Error(ref);
