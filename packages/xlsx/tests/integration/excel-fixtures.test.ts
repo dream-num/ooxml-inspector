@@ -202,6 +202,22 @@ describe('integration: XLSX fixtures', () => {
         expect(sheet?.cell('H1')).toMatchObject({ exists: true, value: null, valueType: 'empty' });
     });
 
+    it('无公式的 Excel 工作簿仍声明计算特性', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/calculation-features.xlsx'));
+        expect(wb.worksheet('Features')?.cell('A1').value).toBe(7);
+        expect(wb.worksheet('Features')?.xmlDocument().findFirst('f')).toBeUndefined();
+        const ext = wb.parts.workbook.extLst.find((x) => x.type === 'calcFeatures');
+        expect(ext?.features.map((f) => f.name)).toEqual([
+            'microsoft.com:RD',
+            'microsoft.com:Single',
+            'microsoft.com:FV',
+            'microsoft.com:CNMTM',
+            'microsoft.com:LET_WF',
+            'microsoft.com:LAMBDA_WF',
+            'microsoft.com:ARRAYTEXT_WF',
+        ]);
+    });
+
     it('reads formulas.xlsx (normal, string/empty-string/bool caches, shared, and array formulas)', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/formulas.xlsx'));
         const sheet = wb.worksheetAt(0);
