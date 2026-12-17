@@ -79,7 +79,7 @@ Start at the highest level that answers your question and drop down only when yo
   - Metadata and bounds: `name`, `sheetId`, `state`, `path`, `dimension()`, `usedRange()`, `mergedRanges()`.
   - Coordinates, ranges, and sparse iteration: `cell(ref | row, col)`, `range(ref | r1, c1, r2, c2)`, `iterCells()`, `row(n)`, `col(index | letter)` (invalid coordinates throw `XlsxError('INVALID_CELL_REF')`).
   - Sheet-level entity lookups: `tables()`, `table(name)`, `hyperlinks()`, `comments()`, `threadedComments()`.
-  - Drill-down: `parts` (`WorksheetParts`: `worksheet`, `tables()`, `comments()`, `threadedComments()`, `drawing()`, `charts()`), `xmlDocument()`, `rawPart`.
+  - Drill-down: `parts` (`WorksheetParts`: `worksheet`, `tables()`, `comments()`, `threadedComments()`, `drawing()`, `charts()`, `chartEx()`), `xmlDocument()`, `rawPart`.
 - **`FRow` / `FCol`**
   - Valid coordinates always return a handle. Check `exists` for a row or column declaration and read `partModel` for the original record.
   - `ws.row(2).height`, `ws.col('B').width`, and each handle’s `hidden` property return `undefined` when omitted.
@@ -118,7 +118,7 @@ Start at the highest level that answers your question and drop down only when yo
   - Reverse lookups: `mergedRange()`, `hyperlink()`, `comment()`, `threadedComments()`, `table()`, `dataValidations()` (standard rules only, see `ws.parts.worksheet.extLst` for x14 rules), `conditionalFormattings()`.
 - **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**: Semantic entity views with cross-part dereferencing and `.partModel` drill-down.
 - **`FChartsheet`** (`kind: 'chartsheet'`, `tabIndex`)
-  - Metadata and drill-down: `name`, `sheetId`, `state`, `path`, `parts` (`ChartsheetParts`: `chartsheet`, `drawing()`, `charts()`), `xmlDocument()`, `rawPart`.
+  - Metadata and drill-down: `name`, `sheetId`, `state`, `path`, `parts` (`ChartsheetParts`: `chartsheet`, `drawing()`, `charts()`, `chartEx()`), `xmlDocument()`, `rawPart`.
 - **`FSheet`**: Discriminated union `FWorksheet | FChartsheet` (`sheet.kind === 'worksheet' | 'chartsheet'`).
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**: Standalone semantic value resolver for any Part Model `Cell`.
 - **`richTextToPlainText(richText)`**: Extracts plain text from a `RichText` value (excluding `<rPh>` phonetic runs).
@@ -149,15 +149,16 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 | `xl/theme/theme*.xml` | `wb.parts.theme()` | `ThemePart` |
 | `xl/drawings/drawing*.xml` | `ws.parts.drawing()`, `cs.parts.drawing()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.parts.charts()`, `cs.parts.charts()` | `ChartPart` |
+| `xl/charts/chartEx*.xml` | `ws.parts.chartEx()`, `cs.parts.chartEx()` | `ChartExPart` |
 
-Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments, persons, dynamic arrays, x14 sparklines and data validations, and slicer references) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Look for `slicerCaches` in `wb.parts.workbook.extLst` and `slicerList` in `ws.parts.worksheet.extLst` to inspect slicer references. Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
+Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments, persons, dynamic arrays, x14 sparklines and data validations, and slicer references, and `[MS-ODRAWXML]` for ChartEx) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Look for `slicerCaches` in `wb.parts.workbook.extLst` and `slicerList` in `ws.parts.worksheet.extLst` to inspect slicer references. Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
 
-`parts.drawing()` preserves `mc:AlternateContent` choices and fallback objects. `parts.charts()` returns the referenced standard chart parts in anchor and branch order, including duplicates. For ChartEx, inspect `graphic.chartExRId` on the graphic frame.
+`parts.drawing()` preserves `mc:AlternateContent` choices and fallback objects. `parts.charts()` reads standard charts and `parts.chartEx()` reads extended charts. Both follow anchor and branch order and preserve duplicate references.
 
 ### Error Handling
 
 - `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, drawing (including DrawingML shape geometry, text, and fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions, cell reference, or cell value structures.
-- `DrawingMlError` (re-exported from `@ooxml-inspector/drawingml`, with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`): Thrown directly by `wb.parts.theme()`, including theme lookups through `FStyleColor.rgb` (`INVALID_THEME`), and `ws.parts.charts()` / `cs.parts.charts()` (`INVALID_CHART`) on malformed theme or chart structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`; syntactically malformed XML throws `XmlError` from `@ooxml-inspector/xml`.)
+- `DrawingMlError` (re-exported from `@ooxml-inspector/drawingml`, with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`): Thrown directly by `wb.parts.theme()`, including theme lookups through `FStyleColor.rgb` (`INVALID_THEME`), and `parts.charts()` or `parts.chartEx()` (`INVALID_CHART`) on malformed theme or chart structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`; syntactically malformed XML throws `XmlError` from `@ooxml-inspector/xml`.)
 
 ## License
 

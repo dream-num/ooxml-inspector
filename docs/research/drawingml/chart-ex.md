@@ -1,0 +1,44 @@
+# ChartEx 的数据、系列和坐标轴
+
+[工作表中的图表引用](../xlsx/drawing-alternatives.md)说明如何从绘图定位 ChartEx 部件。解包时需读取关系目标。文件名可能随重存变化。
+
+## 规范
+
+[MS-ODRAWXML §5.22](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/e2723b0a-9120-42a5-bd11-c252ccb13c1e) 给出 `http://schemas.microsoft.com/office/drawing/2014/chartex` 的完整 XSD。
+
+- `CT_ChartSpace` 先声明 `chartData`，随后从 `chart` 和 `dashboard` 二选一。省略的 version 默认为 0.0，featureList 和 fallbackImg 默认为空串。仪表板必须声明 entrypoint、bindings 和至少一个 HTML artifact。
+- [CT_ChartData](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/8a963284-245d-4c2a-935d-cc6aef448b09) 允许先声明 externalData，再列出一个或多个 data。每个 [data](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/b895f5cf-d6a5-4fc1-b566-7b594b2a4e60) 有无符号整数 id 和至少一个数值或字符串维度。[ST_DataId](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/0be78a69-1ff8-419a-bc93-320e94867198) 要求数据标识在一份图表 XML 中唯一。字符串维度可表示 cat、colorStr、entityId，数值维度可表示 val、x、y、size、colorVal。
+- 维度可以只有一个或多个 lvl。若提供 f，后面可以跟 nf 和任意数量的 lvl。公式方向 dir 为 row 或 col，省略时默认为 col。层级声明 ptCount，各点声明 idx。字符串数据直接放在 pt 文本中，数值使用 double。数值层级还可带 formatCode。
+- `CT_Chart` 必须包含 plotArea，后者必须包含 plotAreaRegion。[series](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/86df19ea-8e94-49fc-9160-377c1b40b985) 的 layoutId 必填，取值为 boxWhisker、clusteredColumn、funnel、paretoLine、regionMap、sunburst、treemap、waterfall。dataId 的编号写在 val 上。系列可声明多个 axisId。[轴](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/f2235d6d-370d-49b9-8a74-2232ffc8ab76)的 id 必填，并且须有 catScaling 或 valScaling 之一。轴和系列的 hidden 省略时默认为假。
+- 系列与标题的 tx 可以是富文本或 txData。txData 允许 f、v 或依次出现的 f 和 v。标题和图例默认分别靠上和靠右，两者默认居中且不覆盖绘图区。
+- 分类轴的 gapWidth 允许 auto 或非负数。数值轴的 majorUnit 和 minorUnit 允许 auto 或正数。标题与图例的 offset 一旦出现，须同时提供 top 和 left。扩展列表中的 cx:ext 可省略 uri。
+
+## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
+
+### 瀑布图与直方图
+
+[瀑布图](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-waterfall.xlsx)的 data 和系列 dataId 都是 0。分类、系列名和数值分别引用 `_xlchart.v1.0`、`_xlchart.v1.1`、`_xlchart.v1.2`。这些是工作簿中的隐藏名称，分别指向 Sales Data 的 A2:A8、B1、B2:B8。系列名还缓存了 Amount。数值维度没有 lvl，源区域包含空单元格。把 B3 改为 −17.25 后保存，维度仍只引用名称。另以人工副本显式设置 dir 为 col、系列 hidden 为 0、formatIdx 为 2，Excel 重存时省略了前两项，保留了 formatIdx。
+
+[混合图表](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-mixed.xlsx)的第一幅图是 A1:B8 的普通折线图，通过 AppleScript 设置源区域和图表类型。第二幅图在 Excel 插入菜单中选择统计图中的直方图，区域为 C1:C8，首行为 Scores，其后为 5、5、8、9、13、27、35。重开后 Excel 分别返回 line chart 和 histogram。直方图的 layoutId 为 clusteredColumn，layoutPr 包含 binning。系列名和数值分别引用 `_xlchart.v1.0`、`_xlchart.v1.1`，只有一个数值维度。两幅图分别使用绘图关系 rId1 和 rId2。脱敏副本重开重存时仍返回相同的两种图表类型。
+
+用[重存脚本](../../../.agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh)分别重存两份脱敏样张的独立副本。两份文件的绘图和 ChartEx XML 均逐字节相同，混合样张的折线图 XML 也未变。两份 ChartEx 部件都声明分类轴 0 和数值轴 1。
+
+### 更改关系目标文件名
+
+把混合图表样张中的 chartEx1.xml 重命名为 sales.xml，同时调整内容类型、绘图关系和关联的关系文件名。Excel 仍能读到两幅图，重存后目标又变为 chartEx1.xml。
+
+### 只提供数据点与同时提供公式的对照
+
+在瀑布图的人工副本中，将两条维度公式分别替换为以下层级，并在 subtotals 中加入索引 3。
+
+```xml
+<cx:lvl ptCount="4" name="Period"><cx:pt idx="0"> Q1 </cx:pt><cx:pt idx="2">Q3</cx:pt><cx:pt idx="3">Q4</cx:pt></cx:lvl>
+<cx:lvl ptCount="4" name="Amount" formatCode="0.00"><cx:pt idx="0">3E2</cx:pt><cx:pt idx="2">-2.5</cx:pt><cx:pt idx="3">0</cx:pt></cx:lvl>
+```
+
+- 只有层级时，Excel 初次打开能读到 waterfall。保存后只剩空的 `<cx:data id="0"/>`，不满足 XSD 对维度数量的要求。重开该输出时 Excel 提示尝试恢复，选择“否”。未验证具体触发恢复的原因。
+- 另取原生文件，在各自的公式后追加相同层级并设置同一小计索引。重存后保留公式与小计，删除层级。
+
+## 未实测范围
+
+未实测 Windows、网页版、原生 Strict、仪表板、外部数据源、工作表以外的宿主、其余六种布局或视觉效果。

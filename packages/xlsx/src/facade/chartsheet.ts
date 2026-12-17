@@ -1,4 +1,4 @@
-import type { ChartPart } from '@ooxml-inspector/drawingml';
+import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 
@@ -17,6 +17,8 @@ export interface ChartsheetParts {
     drawing(): DrawingPart;
     /** 按锚点顺序按需流式解析并缓存当前图表工作表绘图内各分支引用的普通图表 Part（`xl/charts/chart*.xml`）。 */
     charts(): readonly ChartPart[];
+    /** 按锚点和各分支声明顺序读取 ChartEx 部件，保留重复引用。 */
+    chartEx(): readonly ChartExPart[];
 }
 
 /**
@@ -56,6 +58,7 @@ export class FChartsheet {
         part: ChartsheetPart,
         resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart,
         getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[],
+        getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[],
     ) {
         this.tabIndex = tabIndex;
         this.name = name;
@@ -65,10 +68,18 @@ export class FChartsheet {
         this.rawPart = part.rawPart;
         this.resolveDrawing = resolveDrawing;
         this.getDrawingChartParts = getDrawingChartParts;
+        let chartExParts: readonly ChartExPart[] | undefined;
         this.parts = {
             chartsheet: part,
             drawing: () => this.loadDrawingPart(),
             charts: () => this.loadChartParts(),
+            chartEx: () => {
+                if (!chartExParts) {
+                    const drawing = this.loadDrawingPart();
+                    chartExParts = getChartExParts(drawing);
+                }
+                return chartExParts;
+            },
         };
     }
 

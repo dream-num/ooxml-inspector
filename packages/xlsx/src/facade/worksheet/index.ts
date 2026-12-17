@@ -1,4 +1,4 @@
-import type { ChartPart } from '@ooxml-inspector/drawingml';
+import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 
@@ -92,6 +92,7 @@ export class FWorksheet {
         getPerson: (id: string) => Person | undefined,
         resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart,
         getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[],
+        getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[],
     ) {
         this.tabIndex = tabIndex;
         this.name = name;
@@ -150,6 +151,7 @@ export class FWorksheet {
             getPerson,
         );
 
+        let chartExParts: readonly ChartExPart[] | undefined;
         this.parts = {
             worksheet: part,
             tables: () => this.entities.tables(),
@@ -157,6 +159,13 @@ export class FWorksheet {
             threadedComments: () => this.loadThreadedComments(),
             drawing: () => this.loadDrawingPart(),
             charts: () => this.loadChartParts(),
+            chartEx: () => {
+                if (!chartExParts) {
+                    const drawing = this.loadDrawingPart();
+                    chartExParts = drawing ? getChartExParts(drawing) : [];
+                }
+                return chartExParts;
+            },
         };
     }
 

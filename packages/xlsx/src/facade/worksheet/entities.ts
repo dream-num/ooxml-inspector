@@ -1,4 +1,4 @@
-import type { ChartPart } from '@ooxml-inspector/drawingml';
+import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
@@ -40,6 +40,8 @@ export interface WorksheetParts {
     drawing(): DrawingPart | undefined;
     /** 按锚点顺序按需流式解析并缓存工作表绘图内各分支引用的普通图表 Part。 */
     charts(): readonly ChartPart[];
+    /** 按锚点和各分支声明顺序读取 ChartEx 部件，保留重复引用。 */
+    chartEx(): readonly ChartExPart[];
 }
 
 /**
