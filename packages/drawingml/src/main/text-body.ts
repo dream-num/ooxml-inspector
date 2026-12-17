@@ -12,17 +12,36 @@ import {
 } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
+import { readDrawingColor } from './color.js';
+import type { DrawingColor } from './color.js';
 import { UNIVERSAL_MEASURE_PATTERN } from './geometry.js';
-import { isDrawingFillTag, readDrawingFill } from './shape-props.js';
-import type { DrawingFill } from './shape-props.js';
+import { isDrawingFillTag, readDrawingFill, readDrawingLineProperties } from './shape-props.js';
+import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
 import { readTextFontAttributes } from './text-font.js';
 import type { DrawingTextFont } from './text-font.js';
+
+/**
+ * 下划线跟随文字轮廓或单独指定线条。
+ * @public
+ */
+export type DrawingTextUnderlineLine =
+    | { readonly type: 'uLnTx' }
+    | { readonly type: 'uLn'; readonly ln: DrawingLineProperties };
+
+/**
+ * 下划线跟随文字填充或单独指定填充。
+ * @public
+ */
+export type DrawingTextUnderlineFill =
+    | { readonly type: 'uFillTx' }
+    | { readonly type: 'uFill'; readonly fill: DrawingFill };
 
 /**
  * 文本字符样式（`CT_TextCharacterProperties` / `<a:defRPr>` / `<a:rPr>` / `<a:endParaRPr>`）。
  * @public
  */
 export interface DrawingTextRunPr {
+    readonly kumimoji: boolean | undefined;
     readonly lang: string | undefined;
     readonly altLang: string | undefined;
     readonly sz: number | undefined;
@@ -51,14 +70,28 @@ export interface DrawingTextRunPr {
     readonly strike: 'noStrike' | 'sngStrike' | 'dblStrike' | undefined;
     /** 启用字距调整的最小字号，单位为百分之一磅。 */
     readonly kern: number | undefined;
+    readonly cap: 'none' | 'small' | 'all' | undefined;
     /** 字符间距，保留百分之一磅整数或带单位的度量值。 */
     readonly spc: number | string | undefined;
+    readonly normalizeH: boolean | undefined;
     readonly baseline: number | undefined;
+    readonly noProof: boolean | undefined;
+    readonly dirty: boolean | undefined;
+    readonly err: boolean | undefined;
+    readonly smtClean: boolean | undefined;
+    readonly smtId: number | undefined;
+    readonly bmk: string | undefined;
+    readonly ln: DrawingLineProperties | undefined;
     readonly fill: DrawingFill | undefined;
+    readonly highlight: DrawingColor | undefined;
+    readonly underlineLine: DrawingTextUnderlineLine | undefined;
+    readonly underlineFill: DrawingTextUnderlineFill | undefined;
     readonly latin: DrawingTextFont | undefined;
     readonly ea: DrawingTextFont | undefined;
     readonly cs: DrawingTextFont | undefined;
     readonly sym: DrawingTextFont | undefined;
+    /** 保留 <a:rtl/> 与省略整个元素的区别。 */
+    readonly rtl: { readonly val: boolean | undefined } | undefined;
     readonly extLst: readonly DrawingExtension[];
 }
 
@@ -587,28 +620,61 @@ function readFieldRun(
     return { type: 'fld', id, fieldType, rPr, pPr, t };
 }
 
-function readRunPr(
+function readUnderlineFill(
     r: XmlReader,
-    tag: XmlStartTag,
     dmlNs: string,
     errorCode: DrawingMlErrorCode,
     partPath: string,
-): DrawingTextRunPr {
-    const isStrict = dmlNs === DRAWINGML_MAIN_STRICT_NS;
+): DrawingFill {
+    let fill: DrawingFill | undefined;
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) return;
+        if (fill !== undefined || !isDrawingFillTag(child, dmlNs)) {
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected <a:${child.name}> in <a:uFill> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        fill = readDrawingFill(r, child, dmlNs, errorCode, partPath);
+    });
+    if (fill === undefined) {
+        throw new DrawingMlError(errorCode, `<a:uFill> requires a fill in ${partPath}`, {
+            path: partPath,
+        });
+    }
+    return fill;
+}
+
+function readCharacterDirection(
+    tag: XmlStartTag,
+    isStrict: boolean,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): boolean | undefined {
+    const raw = tag.attr('val');
+    if (raw === undefined) return undefined;
+    // Transitional 的 ST_OnOff 在布尔值之外还接受两个精确的字符串。
+    if (!isStrict && (raw === 'on' || raw === 'off')) return raw === 'on';
+    return parseXmlBoolean(raw, '<a:rtl val>', errorCode, partPath);
+}
+
+function readRunAttributes(
+    tag: XmlStartTag,
+    isStrict: boolean,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+) {
+    function bool(name: string): boolean | undefined {
+        const raw = tag.attr(name);
+        return raw === undefined
+            ? undefined
+            : parseXmlBoolean(raw, `<a:${tag.name} ${name}>`, errorCode, partPath);
+    }
     const rawSz = tag.attr('sz');
     const sz =
         rawSz !== undefined
             ? parseSignedInt(rawSz, `<a:${tag.name} sz>`, errorCode, partPath, 100, 400000)
-            : undefined;
-    const rawB = tag.attr('b');
-    const b =
-        rawB !== undefined
-            ? parseXmlBoolean(rawB, `<a:${tag.name} b>`, errorCode, partPath)
-            : undefined;
-    const rawI = tag.attr('i');
-    const i =
-        rawI !== undefined
-            ? parseXmlBoolean(rawI, `<a:${tag.name} i>`, errorCode, partPath)
             : undefined;
     const rawU = tag.attr('u');
     const token = rawU !== undefined ? trimXmlWs(rawU) : undefined;
@@ -659,7 +725,59 @@ function readRunPr(
               )
             : undefined;
 
+    const rawCap = tag.attr('cap');
+    const cap = rawCap === undefined ? undefined : trimXmlWs(rawCap);
+    if (cap !== undefined && cap !== 'none' && cap !== 'small' && cap !== 'all') {
+        throw new DrawingMlError(
+            errorCode,
+            `Invalid cap ${JSON.stringify(rawCap)} on <a:${tag.name}> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    const rawId = tag.attr('smtId');
+    // xsd:unsignedInt 的值域包含零，词法允许 -0。
+    const smtId =
+        rawId === undefined
+            ? undefined
+            : parseSignedInt(rawId, `<a:${tag.name} smtId>`, errorCode, partPath, 0, 4294967295);
+    return {
+        kumimoji: bool('kumimoji'),
+        lang: tag.attr('lang'),
+        altLang: tag.attr('altLang'),
+        sz,
+        b: bool('b'),
+        i: bool('i'),
+        u,
+        strike,
+        kern,
+        cap,
+        spc,
+        normalizeH: bool('normalizeH'),
+        baseline,
+        noProof: bool('noProof'),
+        dirty: bool('dirty'),
+        err: bool('err'),
+        smtClean: bool('smtClean'),
+        smtId,
+        bmk: tag.attr('bmk'),
+    } as const;
+}
+
+function readRunPr(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingTextRunPr {
+    const isStrict = dmlNs === DRAWINGML_MAIN_STRICT_NS;
+    const attrs = readRunAttributes(tag, isStrict, errorCode, partPath);
+    let ln: DrawingLineProperties | undefined;
     let fill: DrawingFill | undefined;
+    let highlight: DrawingColor | undefined;
+    let underlineLine: DrawingTextUnderlineLine | undefined;
+    let underlineFill: DrawingTextUnderlineFill | undefined;
+    let rtl: DrawingTextRunPr['rtl'];
     const fonts: Partial<Record<'latin' | 'ea' | 'cs' | 'sym', DrawingTextFont>> = {};
     let extLst: readonly DrawingExtension[] = [];
 
@@ -668,43 +786,70 @@ function readRunPr(
             fill = readDrawingFill(r, child, dmlNs, errorCode, partPath);
             return;
         }
-        if (
-            child.name === 'latin' ||
-            child.name === 'ea' ||
-            child.name === 'cs' ||
-            child.name === 'sym'
-        ) {
-            fonts[child.name] = readTextFontAttributes(child, errorCode, partPath);
-            r.readChildren((nested) => {
-                if (nested.namespace === dmlNs) {
-                    throw new DrawingMlError(
-                        errorCode,
-                        `Unexpected <a:${nested.name}> in <a:${child.name}> in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-            });
-        } else if (child.name === 'extLst') {
-            extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
+        switch (child.name) {
+            case 'ln':
+                ln = readDrawingLineProperties(r, child, dmlNs, errorCode, partPath);
+                return;
+            case 'highlight':
+                highlight = readDrawingColor(r, dmlNs, 'a:highlight', errorCode, partPath);
+                return;
+            case 'uLn':
+                underlineLine = {
+                    type: 'uLn',
+                    ln: readDrawingLineProperties(r, child, dmlNs, errorCode, partPath),
+                };
+                return;
+            case 'uFill':
+                underlineFill = {
+                    type: 'uFill',
+                    fill: readUnderlineFill(r, dmlNs, errorCode, partPath),
+                };
+                return;
+            case 'extLst':
+                extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
+                return;
+            case 'uLnTx':
+                underlineLine = { type: 'uLnTx' };
+                break;
+            case 'uFillTx':
+                underlineFill = { type: 'uFillTx' };
+                break;
+            case 'rtl':
+                rtl = { val: readCharacterDirection(child, isStrict, errorCode, partPath) };
+                break;
+            case 'latin':
+            case 'ea':
+            case 'cs':
+            case 'sym':
+                fonts[child.name] = readTextFontAttributes(child, errorCode, partPath);
+                break;
+            default:
+                return;
         }
+        // 以上未提前返回的分支均不允许 DrawingML 子元素。
+        r.readChildren((nested) => {
+            if (nested.namespace === dmlNs) {
+                throw new DrawingMlError(
+                    errorCode,
+                    `Unexpected <a:${nested.name}> in <a:${child.name}> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+        });
     });
 
     return {
-        lang: tag.attr('lang'),
-        altLang: tag.attr('altLang'),
-        sz,
-        b,
-        i,
-        u,
-        strike,
-        kern,
-        spc,
-        baseline,
+        ...attrs,
+        ln,
         fill,
+        highlight,
+        underlineLine,
+        underlineFill,
         latin: fonts.latin,
         ea: fonts.ea,
         cs: fonts.cs,
         sym: fonts.sym,
+        rtl,
         extLst,
     };
 }

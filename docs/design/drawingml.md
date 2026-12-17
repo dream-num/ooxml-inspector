@@ -54,7 +54,7 @@
 - 几何与变换：`DrawingCoordinate`、`DrawingPoint2D`、`DrawingSize2D`、`DrawingTransform2D`、`DrawingGroupTransform2D`、`DrawingRelativeRect` 及 `parseDrawingCoordinate` / `parsePositiveCoordinate` / `readDrawingPoint2D` / `readDrawingSize2D` / `readDrawingTransform2D` / `readDrawingGroupTransform2D` / `readDrawingRelativeRect`。
 - 自定义几何：`DrawingCustomGeometry`、`DrawingGeomGuide`、`DrawingAdjustHandle`、`DrawingConnectionSite`、`DrawingAdjPoint2D`、`DrawingPath2D`、`DrawingPathCommand`。
 - 非视觉属性与视觉属性：`DrawingNonVisualProps`、`DrawingFill`、`DrawingGradientStop`、`DrawingBlip`、`DrawingStretchInfo`、`DrawingTileInfo`、`DrawingBlipFill`、`DrawingLineProperties`、`DrawingPresetGeometry`、`DrawingShapeProperties`、`DrawingGroupShapeProperties` 及对应 `read*` 流式读取器。
-- 文本框：`DrawingTextBody`、`DrawingTextBodyPr`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextRun`、`DrawingTextRunPr`、`DrawingTextFont`、`readDrawingTextBody` 与纯文本提取函数 `drawingTextBodyToPlainText`。
+- 文本框：`DrawingTextBody`、`DrawingTextBodyPr`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextRun`、`DrawingTextRunPr`、`DrawingTextFont`、`DrawingTextUnderlineLine`、`DrawingTextUnderlineFill`、`readDrawingTextBody` 与纯文本提取函数 `drawingTextBodyToPlainText`。
 
 `readDrawingShapeProperties` 读取绘图和图表的 `spPr`。`prstGeom` 与 `custGeom` 互斥，可以同时省略。预设形状名称沿用字符串，两个分支都保留调整值列表 `avLst`。可选列表省略时为 `undefined`，空列表为 `[]`。自定义几何必须声明 `pathLst`。每条路径的 `commands` 保留文件顺序，按 `type` 区分。移动和直线的 `pt` 为单点，二次和三次贝塞尔曲线的 `pt` 分别为二元组和三元组，终点排在最后。
 
@@ -65,6 +65,10 @@
 段落与域各自保留 `pPr`。其中的 `defRPr`、片段的 `rPr` 和段尾的 `endParaRPr` 共用 `DrawingTextRunPr`。未声明默认字符属性时为 `undefined`，空元素保留为空声明。各处格式独立读取，不合成继承值。段落属性和字符属性的扩展分别保留在各自的 `extLst` 中。字距的单位和图表区、图例的差异见[段落默认字符格式与字距](../research/drawingml/main/paragraph-defaults.md)。
 
 字符属性的 `latin`、`ea`、`cs` 和 `sym` 分别返回 [`DrawingTextFont`](../research/drawingml/main/text-fonts.md) 或 `undefined`。字体名称从 `typeface` 读取，保留空串与主题占位名称。可选的 `panose` 保留十六进制字母大小写，`pitchFamily` 遵循 XSD 枚举，`charset` 保留有符号值。省略时不补默认值。主题中的 `ThemeFont` 与字符属性共用字体声明和属性校验。
+
+`DrawingTextRunPr` 分别保留字符轮廓 `ln`、填充 `fill` 和高亮 `highlight`。下划线样式 `u` 与线条 `underlineLine`、填充 `underlineFill` 独立。后两者用元素名作 `type`，区分跟随文字和显式指定，省略时为 `undefined`。颜色、线条和填充沿用已有读取器，不推导显示效果。`cap` 和 `normalizeH` 不改变纯文本。
+
+字符方向 `rtl` 省略时为 `undefined`，空元素为 `{ val: undefined }`。显式值按对应命名空间的 `ST_OnOff` 读取，Transitional 接受 `on` 和 `off`。校对和智能标记只保留声明，不核对标识符的全局唯一性。`rtl.val` 和 `smtClean` 均不补默认值，见[字符格式的规范分歧与重存结果](../research/drawingml/main/text-character-formatting.md)。
 
 ### 3.4 图表 Part（`src/chart/`）
 

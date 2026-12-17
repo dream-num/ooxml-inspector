@@ -1,0 +1,165 @@
+import { readXml } from '@ooxml-inspector/xml';
+import { describe, expect, it } from 'vitest';
+import {
+    DRAWINGML_MAIN_NS,
+    DRAWINGML_MAIN_STRICT_NS,
+    drawingTextBodyToPlainText,
+    readDrawingTextBody,
+} from '../src/index.js';
+
+function text(content: string, ns: string = DRAWINGML_MAIN_NS) {
+    return readXml(
+        `<x:txBody xmlns:x="urn:host" xmlns:a="${ns}"><a:bodyPr/><a:p>${content}</a:p></x:txBody>`,
+        (r) => {
+            r.readRoot();
+            return readDrawingTextBody(r, ns, 'INVALID_CHART', '/chart.xml');
+        },
+    );
+}
+
+function props(attrs = '', children = '', ns: string = DRAWINGML_MAIN_NS) {
+    return text(`<a:pPr><a:defRPr ${attrs}>${children}</a:defRPr></a:pPr>`, ns).paragraphs[0]?.pPr
+        ?.defRPr;
+}
+
+describe('绘图文本的字符格式', () => {
+    it.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])(
+        '保留段落、片段、换行、域和段尾各自的声明 %s',
+        (ns) => {
+            const body = text(
+                `<a:pPr rtl="0"><a:defRPr cap=" all " kumimoji="1" normalizeH="false" noProof="0" dirty="true" err="false" smtClean="1" smtId="0" bmk=" a ">
+          <a:ln w="12700"/><a:noFill/><a:highlight><a:schemeClr val="accent2"><a:tint val="10%"/></a:schemeClr></a:highlight>
+          <a:uLn w="9525"/><a:uFill><a:solidFill><a:srgbClr val="123456"/></a:solidFill></a:uFill>
+          <a:latin typeface="A"/><a:rtl/><a:extLst><a:ext uri="last"/></a:extLst>
+        </a:defRPr></a:pPr>
+        <a:r><a:rPr cap="small" normalizeH="1" bmk=""><a:uLnTx/><a:uFillTx/><a:rtl val="1"/></a:rPr><a:t>Hello</a:t></a:r>
+        <a:br><a:rPr cap="none"><a:rtl val="false"/></a:rPr></a:br>
+        <a:fld id="{11111111-1111-1111-1111-111111111111}"><a:rPr dirty="0" err="1" smtId="4294967295" smtClean="false"/><a:t>Q1</a:t></a:fld>
+        <a:endParaRPr noProof="true" kumimoji="0"><a:uFill><a:noFill/></a:uFill></a:endParaRPr>`,
+                ns,
+            );
+            const p = body.paragraphs[0];
+            expect(p?.pPr).toMatchObject({
+                rtl: false,
+                defRPr: {
+                    cap: 'all',
+                    kumimoji: true,
+                    normalizeH: false,
+                    noProof: false,
+                    dirty: true,
+                    err: false,
+                    smtClean: true,
+                    smtId: 0,
+                    bmk: ' a ',
+                    ln: { w: 12700 },
+                    fill: { type: 'noFill' },
+                    highlight: {
+                        type: 'schemeClr',
+                        val: 'accent2',
+                        transforms: [{ type: 'tint', val: 10000 }],
+                    },
+                    underlineLine: { type: 'uLn', ln: { w: 9525 } },
+                    underlineFill: {
+                        type: 'uFill',
+                        fill: { type: 'solidFill', color: { val: '123456' } },
+                    },
+                    latin: { typeface: 'A' },
+                    rtl: { val: undefined },
+                    extLst: [{ uri: 'last' }],
+                },
+            });
+            expect(p?.runs).toMatchObject([
+                {
+                    rPr: {
+                        cap: 'small',
+                        normalizeH: true,
+                        bmk: '',
+                        underlineLine: { type: 'uLnTx' },
+                        underlineFill: { type: 'uFillTx' },
+                        rtl: { val: true },
+                    },
+                },
+                { rPr: { cap: 'none', rtl: { val: false } } },
+                { rPr: { dirty: false, err: true, smtId: 4294967295, smtClean: false } },
+            ]);
+            expect(p?.endParaRPr).toMatchObject({
+                noProof: true,
+                kumimoji: false,
+                underlineLine: undefined,
+                underlineFill: { type: 'uFill', fill: { type: 'noFill' } },
+            });
+            expect(drawingTextBodyToPlainText(body)).toBe('Hello\nQ1');
+        },
+    );
+
+    it('省略的属性不补默认值，跳过其他命名空间的同名元素', () => {
+        expect(props('', '<x:ln/><x:highlight/><x:uLn/><x:uFill/><x:rtl/>')).toMatchObject({
+            kumimoji: undefined,
+            cap: undefined,
+            normalizeH: undefined,
+            noProof: undefined,
+            dirty: undefined,
+            err: undefined,
+            smtClean: undefined,
+            smtId: undefined,
+            bmk: undefined,
+            ln: undefined,
+            highlight: undefined,
+            underlineLine: undefined,
+            underlineFill: undefined,
+            rtl: undefined,
+        });
+    });
+    it('保留空线条、跟随文字的填充和显式零', () => {
+        expect(props('smtId="-0"', '<a:ln/><a:uLn/><a:uFillTx/>')).toMatchObject({
+            smtId: 0,
+            ln: { w: undefined },
+            underlineLine: { type: 'uLn', ln: { w: undefined } },
+            underlineFill: { type: 'uFillTx' },
+        });
+    });
+    it.each(['on', 'off'])('仅 Transitional 接受 rtl 的 %s', (val) => {
+        const child = `<a:rtl val="${val}"/>`;
+        expect(props('', child)?.rtl).toStrictEqual({ val: val === 'on' });
+        expect(() => props('', child, DRAWINGML_MAIN_STRICT_NS)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
+        );
+    });
+    it.each([
+        'cap="All"',
+        'cap=""',
+        'smtId="-1"',
+        'smtId="4294967296"',
+        'smtId="1.2"',
+        ...['kumimoji', 'normalizeH', 'noProof', 'dirty', 'err', 'smtClean'].map(
+            (k) => `${k}="on"`,
+        ),
+    ])('拒绝无效属性 %s', (attr) => {
+        expect(() => props(attr)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
+        );
+    });
+    it.each([
+        '<a:ln w="-1"/>',
+        '<a:highlight/>',
+        '<a:highlight><a:srgbClr val="123"/></a:highlight>',
+        '<a:highlight><a:srgbClr val="123456"/><a:schemeClr val="tx1"/></a:highlight>',
+        '<a:uLn w="-1"/>',
+        '<a:uLnTx><a:ln/></a:uLnTx>',
+        '<a:uFillTx><a:noFill/></a:uFillTx>',
+        '<a:uFill/>',
+        '<a:uFill><a:noFill/><a:grpFill/></a:uFill>',
+        '<a:uFill><a:ln/></a:uFill>',
+        '<a:uLnTx/><a:uLn/>',
+        '<a:uFillTx/><a:uFill/>',
+        '<a:uFillTx/><a:uLnTx/>',
+        '<a:rtl val="yes"/>',
+        '<a:rtl val=" on "/>',
+        '<a:rtl><a:ln/></a:rtl>',
+        '<a:rtl/><a:rtl/>',
+    ])('拒绝无效字符子元素 %s', (content) => {
+        expect(() => props('', content)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
+        );
+    });
+});

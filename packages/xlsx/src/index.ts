@@ -93,6 +93,8 @@ export type {
     DrawingTextParagraphPr,
     DrawingTextRun,
     DrawingTextRunPr,
+    DrawingTextUnderlineFill,
+    DrawingTextUnderlineLine,
     DrawingTileInfo,
     DrawingTransform2D,
     ExtraColorScheme,

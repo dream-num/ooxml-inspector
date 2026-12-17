@@ -137,6 +137,8 @@ export type {
     DrawingTextParagraphPr,
     DrawingTextRun,
     DrawingTextRunPr,
+    DrawingTextUnderlineFill,
+    DrawingTextUnderlineLine,
 } from './main/text-body.js';
 export type { DrawingTextFont } from './main/text-font.js';
 export { parseThemePart } from './main/theme.js';

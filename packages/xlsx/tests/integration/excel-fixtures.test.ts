@@ -1742,6 +1742,77 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('保留形状的大小写、字高和突出显示颜色，不改写文字', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/text-highlights.xlsx'));
+        const expected = [
+            { cap: 'small', normalizeH: true, highlight: { type: 'srgbClr', val: 'F1CE3D' } },
+            { cap: 'all', normalizeH: false, highlight: { type: 'schemeClr', val: 'accent3' } },
+            { cap: 'none', normalizeH: undefined, highlight: undefined },
+        ];
+        for (const [index, style] of expected.entries()) {
+            const obj = wb.worksheetAt(index)?.parts.drawing()?.anchors[0]?.object;
+            if (obj?.type !== 'sp') expect.unreachable();
+            const paragraph = obj.txBody?.paragraphs[0];
+            expect(paragraph?.runs[0]).toMatchObject({ type: 'r', t: 'Hello Drawing', rPr: style });
+            expect(paragraph?.endParaRPr).toMatchObject(style);
+        }
+    });
+
+    it('分别保留字符轮廓、文字填充和下划线颜色', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/text-underline.xlsx'));
+        const obj = wb.worksheetAt(0)?.parts.drawing()?.anchors[0]?.object;
+        if (obj?.type !== 'sp') expect.unreachable();
+        const p = obj.txBody?.paragraphs[0];
+        for (const pr of [p?.runs[0]?.rPr, p?.endParaRPr]) {
+            expect(pr).toMatchObject({
+                kumimoji: false,
+                noProof: false,
+                dirty: false,
+                ln: {
+                    w: 19050,
+                    fill: { type: 'solidFill', color: { type: 'schemeClr', val: 'tx1' } },
+                },
+                fill: { type: 'solidFill', color: { type: 'srgbClr', val: 'FFFFFF' } },
+                u: 'sng',
+                underlineLine: { type: 'uLnTx' },
+                underlineFill: {
+                    type: 'uFill',
+                    fill: { type: 'solidFill', color: { type: 'srgbClr', val: '6F23C6' } },
+                },
+            });
+        }
+    });
+
+    it('形状缺少下划线填充时按需报告绘图错误及原因', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/text-underline.xlsx'));
+        const key = 'xl/drawings/drawing1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace(/<a:uFill>.*?<\/a:uFill>/, '<a:uFill/>'));
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.drawing()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({ name: 'DrawingMlError', code: 'INVALID_DRAWING' }),
+            }),
+        );
+    });
+
+    it('图表默认字符大小写声明非法时按需报告图表错误', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/paragraph-defaults.xlsx'));
+        const key = 'xl/charts/chart1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace('<a:defRPr', '<a:defRPr cap="ALL"'));
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.charts()).toThrowError(
+            expect.objectContaining({
+                name: 'DrawingMlError',
+                code: 'INVALID_CHART',
+                path: '/xl/charts/chart1.xml',
+            }),
+        );
+    });
+
     it('保留原生形状的拉丁、东亚及符号字体声明，区分省略与显式零', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/text-fonts.xlsx'));
         const expected = [
