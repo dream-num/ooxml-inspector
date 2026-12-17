@@ -46,7 +46,9 @@
   - `themeElements: ThemeElements`（`clrScheme: ColorScheme`、`fontScheme: ThemeFontScheme`、`fmtScheme: ThemeFormatScheme`）
   - `extraClrSchemeLst: readonly ExtraColorScheme[]`
   - `custClrLst: readonly CustomColor[]`
-  - `extLst: readonly DrawingExtension[]`（对应 `<a:extLst>` / `CT_OfficeArtExtensionList`，按 `dml-main.xsd` 要求 `<a:ext>` 必须声明 `uri` 属性，缺失时抛出 `INVALID_THEME`，显式空串 `uri=""` 按 `xsd:token` 合法保留为 `""`；未建模扩展保留可 `JSON.stringify` 的独立 `XmlNode`）
+  - `extLst: readonly ThemeExtension[]` 按文件顺序返回，未声明或列表为空时返回 `[]`。每个 `a:ext` 必须声明 `uri`，显式空串合法。
+    - `themeFamily` 返回 `ThemeFamilyExtension`。按[规范和样张](../research/drawingml/theme-family.md)识别两种 URI。命名空间地址精确匹配，GUID 形式忽略大小写并保留原大小写。每个命中项要求恰有一个 `thm15:themeFamily`。缺少必填属性、`id` 或 `vid` 不符合 `ST_Guid`、子元素结构错误均抛出 `INVALID_THEME`。`name` 保留原字符串，与根名称和字体、配色方案名称独立。只在主题根识别家族，家族自身可选的 `thm15:extLst` 沿用 `readonly DrawingExtension[]`。
+    - 其他 URI 对应 `UnknownDrawingExtension`，`type` 为 `unknown`，`node` 保留完整的 `a:ext`。
 - 严格校验 `CT_OfficeStyleSheet`、`CT_BaseStyles`、`CT_ColorScheme`（12 色槽位顺序必填）、`CT_FontScheme`、`CT_FontCollection`（`latin`/`ea`/`cs` 必填与 `font*`）及 `CT_StyleMatrix`（4 类样式列表各至少 3 项）。
 
 ### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`non-visual.ts`、`shape-props.ts`、`text-body.ts`）

@@ -1651,6 +1651,27 @@ describe('integration: XLSX fixtures', () => {
         expect(tc?.xmlDocument().root.name).toBe('ThreadedComments');
     });
 
+    it('分别读取主题名称、主题家族与单独替换的字体方案', () => {
+        const load = (file: string) =>
+            openWorkbook(loadFixture(`excel-native/workbook/${file}.xlsx`)).parts.theme();
+        const office = load('sheets-and-chart-tabs');
+        expect(office?.name).toBe('Office 主题\u200b\u200b');
+        expect(office?.extLst[0]).toMatchObject({ type: 'themeFamily', name: 'Office Theme' });
+
+        const facet = load('theme-facet-arial');
+        expect(facet?.themeElements.fontScheme.name).toBe('Arial');
+        expect(facet?.extLst).toEqual([
+            {
+                type: 'themeFamily',
+                uri: '{05A4C25C-085E-4340-85A3-A5531E510DB2}',
+                name: 'Facet',
+                id: '{C0C680CD-088A-49FC-A102-D699147F32B2}',
+                vid: '{CFBC31BA-B70F-4F30-BCAA-4F3011E16C4D}',
+                extLst: [],
+            },
+        ]);
+    });
+
     it('reads xl/theme/theme1.xml via Workbook.parts.theme() on real Excel fixture', () => {
         const wb = openWorkbook(loadFixture('excel-native/workbook/sheets-and-chart-tabs.xlsx'));
         const theme = wb.parts.theme();
