@@ -139,7 +139,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 `X14DataValidation.sqref` 复用 `XmSqref`，允许多个区域。规则按 `type` 和 `operator` 检查公式个数，省略属性时只在检查中使用默认值。公式文本分别保存在 `formula1.f` 和 `formula2.f`，不解析公式所指的区域。对于 `list` 和 `custom`，按 [MS-XLSX 正文](../../research/xlsx/worksheet/x14-data-validations.md) 允许 `x12ac:list` 替代 `formula1`，将其文本单独保存在 `list`。
 
-[切片器引用](../../research/xlsx/slicer-references.md)按宿主和扩展 URI 分派，匹配 URI 时忽略大小写，保留原有大小写。工作簿的 `slicerCaches` 分支保留 x14 或 x15 容器的 `namespace`，工作表的 `slicerList` 分支使用 x14 容器。两者都按声明顺序保留 x14 子元素的 `rId`，包括重复项。每个容器至少有一项。引用数量只表示目标 Part 的引用次数，读取时不加载目标。
+切片器引用按宿主和扩展 URI 分派，匹配 URI 时忽略大小写，保留原有大小写。工作簿的 `slicerCaches` 分支保留 x14 或 x15 容器的 `namespace`，工作表的 `slicerList` 分支使用 x14 容器。两者都按声明顺序保留 x14 子元素的 `rId`，包括重复项。每个容器至少有一项。引用数量只表示目标 Part 的引用次数，读取时不加载目标。
 
 `PivotCacheDefinitionPart.extLst` 的 `pivotCacheDefinition` 分支保留 `pivotCacheId` 和四个可选布尔属性。省略时为 `undefined`。切片器缓存使用的 `pivotCacheId` 与工作簿的 `cacheId` 分属不同的声明，跨 Part 的关联检查留给 Facade。
 
@@ -212,6 +212,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 1. [workbook.md](../../research/xlsx/workbook.md)：工作簿定位、Strict/Transitional 命名空间与关系 URI、`<sheets>` 顺序与 `chartsheet` 过滤、`state` 枚举、`date1904`；
     [pivot-caches.md](../../research/xlsx/pivot-caches.md) 记录工作簿与透视表如何引用共享缓存，以及 Excel 重存时缓存 ID 的变化。
     [透视缓存定义、字段和共享项](../../research/xlsx/pivot-cache-definition.md) 记录未保存源记录时的声明计数及共享项的取值边界。
+    [切片器引用](../../research/xlsx/slicer-references.md) 记录工作簿与工作表的扩展 URI 及透视缓存标识。
 2. [shared-strings.md](../../research/xlsx/shared-strings.md)：`sharedStrings.xml` 可选性、`<t>`/`<r><t>` 拼接、`<rPh>` 排除与 `ST_Xstring`（`_xHHHH_`）解码；
 3. [worksheet/cells.md](../../research/xlsx/worksheet/cells.md)：`<sheetData>` 稀疏结构、标准单元格 `t` 类型（`n`/`s`/`inlineStr`/`str`/`b`/`e`/`d`）与样式索引 `s`；
 4. [worksheet/formulas.md](../../research/xlsx/worksheet/formulas.md)：公式 `<f>` 类型枚举、共享公式主/从格、多格数组公式及缓存 `<v>`；
