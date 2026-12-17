@@ -1742,6 +1742,77 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('原生形状分别保留固定磅值与倍数间距', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/paragraph-spacing.xlsx'));
+        const styles = [
+            {
+                lnSpc: { type: 'spcPts', val: 1825 },
+                spcBef: { type: 'spcPts', val: 675 },
+                spcAft: { type: 'spcPts', val: 350 },
+            },
+            {
+                lnSpc: { type: 'spcPct', val: 125000 },
+                spcBef: { type: 'spcPct', val: 50000 },
+                spcAft: { type: 'spcPct', val: 75000 },
+            },
+        ];
+        for (const [i, style] of styles.entries()) {
+            const obj = wb.worksheetAt(i)?.parts.drawing()?.anchors[0]?.object;
+            if (obj?.type !== 'sp') expect.unreachable();
+            expect(obj.txBody?.paragraphs[0]?.pPr).toMatchObject(style);
+        }
+    });
+
+    it('读取原生形状中的缩进与断行声明', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/paragraph-indents.xlsx'));
+        const obj = wb.worksheetAt(0)?.parts.drawing()?.anchors[0]?.object;
+        if (obj?.type !== 'sp') expect.unreachable();
+        expect(obj.txBody?.paragraphs[0]?.pPr).toMatchObject({
+            marL: 228600,
+            marR: 114300,
+            indent: -57150,
+            algn: 'ctr',
+            fontAlgn: 'ctr',
+            eaLnBrk: false,
+            latinLnBrk: undefined,
+            hangingPunct: true,
+            lnSpc: undefined,
+            tabLst: undefined,
+        });
+    });
+
+    it('在读取绘图时报告缺少间距值的元素', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/paragraph-spacing.xlsx'));
+        const key = 'xl/drawings/drawing1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace('<a:spcPts val="1825"/>', '<a:spcPts/>'));
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.drawing()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({ name: 'DrawingMlError', code: 'INVALID_DRAWING' }),
+            }),
+        );
+    });
+
+    it('在读取图表时报告标题中的非法制表位', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/paragraph-defaults.xlsx'));
+        const key = 'xl/charts/chart1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(
+            xml.replace('<a:pPr>', '<a:pPr><a:tabLst><a:tab algn="bad"/></a:tabLst>'),
+        );
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.charts()).toThrowError(
+            expect.objectContaining({
+                name: 'DrawingMlError',
+                code: 'INVALID_CHART',
+                path: '/xl/charts/chart1.xml',
+            }),
+        );
+    });
+
     it('读取图表、图例、标题的默认字符属性和形状的直接格式', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/paragraph-defaults.xlsx'));
         const parts = wb.worksheetAt(0)?.parts;

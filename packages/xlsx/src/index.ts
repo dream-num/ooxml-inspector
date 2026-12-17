@@ -92,6 +92,8 @@ export type {
     DrawingTextParagraphPr,
     DrawingTextRun,
     DrawingTextRunPr,
+    DrawingTextSpacing,
+    DrawingTextTabStop,
     DrawingTileInfo,
     DrawingTransform2D,
     ExtraColorScheme,

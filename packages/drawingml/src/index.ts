@@ -137,6 +137,8 @@ export type {
     DrawingTextParagraphPr,
     DrawingTextRun,
     DrawingTextRunPr,
+    DrawingTextSpacing,
+    DrawingTextTabStop,
 } from './main/text-body.js';
 export { parseThemePart } from './main/theme.js';
 export type {
