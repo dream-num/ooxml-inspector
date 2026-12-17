@@ -256,3 +256,111 @@ describe('Strict 图片平铺宿主', () => {
         );
     });
 });
+
+describe('绘图对象的兼容性分支', () => {
+    const ns = 'http://schemas.microsoft.com/office/drawing/2014/chartex';
+    const wrap = (xml: string, strict = false) =>
+        `<d:wsDr xmlns:d="${strict ? XDR_STRICT_NS : XDR_NS}" xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}"
+        xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="${ns}" xmlns:f="urn:future" xmlns:r="${OFFICE_REL_NS}">
+        <d:absoluteAnchor><d:pos x="0" y="0"/><d:ext cx="1" cy="1"/>${xml}<d:clientData/></d:absoluteAnchor></d:wsDr>`;
+    const frame = (
+        body: string,
+    ) => `<d:graphicFrame><d:nvGraphicFramePr><d:cNvPr id="1" name="C"/><d:cNvGraphicFramePr/></d:nvGraphicFramePr><d:xfrm/>
+        <a:graphic><a:graphicData uri="${ns}">${body}</a:graphicData></a:graphic></d:graphicFrame>`;
+    const choice = (body: string) =>
+        `<m:AlternateContent><m:Choice Requires="v">${body}</m:Choice></m:AlternateContent>`;
+    it.each([true, false])(
+        '按命名空间和声明顺序保留多项选择、空回退与未知内容，Strict 宿主 %s',
+        (strict) => {
+            const xml = wrap(
+                `<m:AlternateContent><m:Choice Requires="v  f"><f:graphicFrame/></m:Choice>
+            <m:Choice Requires="v">${frame('<v:chart r:id="abc"/>')}</m:Choice><m:Fallback/></m:AlternateContent>`,
+                strict,
+            );
+            const obj = parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object;
+            expect(obj).toMatchObject({
+                type: 'alternateContent',
+                choices: [
+                    { requires: 'v  f', objects: [] },
+                    { requires: 'v', objects: [{ graphic: { chartExRId: 'abc' } }] },
+                ],
+                fallback: { objects: [] },
+            });
+        },
+    );
+    it('单单元格锚点保留空选择并区分缺失的回退', () => {
+        const xml = wrap(choice(''))
+            .replaceAll('absoluteAnchor', 'oneCellAnchor')
+            .replace(
+                '<d:pos x="0" y="0"/>',
+                '<d:from><d:col>0</d:col><d:colOff>0</d:colOff><d:row>1</d:row><d:rowOff>0</d:rowOff></d:from>',
+            );
+        expect(parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object).toEqual({
+            type: 'alternateContent',
+            choices: [{ requires: 'v', objects: [] }],
+            fallback: undefined,
+        });
+    });
+    it('组内保留嵌套选择，外来同名元素不会伪造图表引用', () => {
+        const xml =
+            wrap(`<d:grpSp><d:nvGrpSpPr><d:cNvPr id="1" name="G"/><d:cNvGrpSpPr/></d:nvGrpSpPr><d:grpSpPr/>
+        ${choice(choice(frame('<f:chart r:id="abc"/>')))}</d:grpSp>`);
+        const obj = parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object;
+        expect(obj).toMatchObject({
+            children: [
+                {
+                    fallback: undefined,
+                    choices: [
+                        {
+                            objects: [
+                                {
+                                    choices: [
+                                        {
+                                            objects: [
+                                                {
+                                                    graphic: {
+                                                        chartRId: undefined,
+                                                        chartExRId: undefined,
+                                                    },
+                                                },
+                                            ],
+                                        },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+    it.each([
+        '',
+        '<m:Fallback/>',
+        '<m:Choice/>',
+        '<m:Choice Requires=" "/>',
+        '<m:Choice m:Requires="v"/>',
+        '<m:Choice Requires="v" xml:lang="en"/>',
+        '<m:Choice Requires="v"/><m:Fallback xml:space="preserve"/>',
+        '<m:Choice Requires="v" other="1"/>',
+        '<m:Choice Requires="v"/><m:Fallback/><m:Fallback/>',
+        '<m:Choice Requires="v"/><m:Fallback/><m:Choice Requires="v"/>',
+        '<m:AlternateContent/>',
+        '<m:Choice Requires="v"/><m:Fallback Requires="v"/>',
+    ])('拒绝非法分支 %s', (body) => {
+        expectDrawingError(wrap(`<m:AlternateContent>${body}</m:AlternateContent>`));
+    });
+    it.each([
+        '<v:chart/>',
+        '<v:chart id="1"/>',
+        '<v:chart r:id=" "/>',
+        '<v:chart r:id="1"/><v:chart r:id="2"/>',
+    ])('拒绝缺失或重复的扩展图表引用 %s', (body) => {
+        expectDrawingError(wrap(choice(frame(body))));
+    });
+    it('嵌套分支和组合图形共用深度限制', () => {
+        let body = frame('<v:chart r:id="1"/>');
+        for (let i = 0; i < 34; i++) body = choice(body);
+        expectDrawingError(wrap(body));
+    });
+});
