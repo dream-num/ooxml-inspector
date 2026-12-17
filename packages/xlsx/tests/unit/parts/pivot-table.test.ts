@@ -54,6 +54,9 @@ describe('工作表透视表定义', () => {
             cacheId: 0,
             dataCaption: '',
             location: { ref: 'A1:C4', firstHeaderRow: 0 },
+            pivotFields: undefined,
+            dataFields: undefined,
+            rowGrandTotals: undefined,
             extLst: [],
         });
     });
@@ -62,7 +65,7 @@ describe('工作表透视表定义', () => {
         expect(ws.parts.pivotTables()).toEqual([]);
         expect(ws.parts.pivotTables()).toBe(ws.parts.pivotTables());
     });
-    it('区分显式零与省略值，保留区域原文、扩展和未建模字段', () => {
+    it('区分显式零与省略值，保留区域原文、扩展和字段原文', () => {
         const area = location.replace('A1:C4', 'a1:c4').replace('/>', ' rowPageCount="0"/>');
         const xml = definition(
             `${area}<pivotFields count="1"><pivotField axis="axisRow"/></pivotFields>
@@ -78,6 +81,79 @@ describe('工作表透视表定义', () => {
         expect(pt?.extLst[0]?.node.findFirst('value')?.namespace).toBe('urn:test');
         expect(pt?.xmlDocument().findFirst('pivotField')?.attr('axis')).toBe('axisRow');
         expect(pt?.xmlDocument()).toBe(pt?.xmlDocument());
+    });
+    it('保留显式默认值、计数差异、字段扩展和未建模的 XML 区块', () => {
+        const xml = definition(
+            `${location}
+         <pivotFields count="2"><pivotField axis="axisRow" sortType="ascending" showAll="1">
+            <items count="9"><item t="stdDevP" h="0" x="0"/></items>
+            <extLst><ext uri="field"/></extLst>
+         </pivotField></pivotFields>
+         <rowFields><field x="0"/></rowFields>
+         <rowItems><i i="0"><x v="0"/></i><i><x/></i><i/><i><x v="-1"/><x/></i></rowItems>
+         <pageFields><pageField fld="0" hier="-1"><extLst><ext uri="page"/></extLst></pageField></pageFields>
+         <dataFields><dataField fld="0" subtotal="sum" showDataAs="normal" baseField="-1" baseItem="1048832">
+           <extLst><ext uri="data"/></extLst>
+         </dataField></dataFields>
+         <formats count="0"/><pivotTableStyleInfo showColStripes="0"/>
+         <extLst><ext uri="root"/></extLst>`,
+            `${attrs} dataOnRows="0" rowGrandTotals="1" indent="1"`,
+        );
+        const [pt] = worksheet(xml).parts.pivotTables();
+        expect(pt).toMatchObject({
+            dataOnRows: false,
+            rowGrandTotals: true,
+            indent: 1,
+            pivotFields: {
+                count: 2,
+                fields: [
+                    {
+                        axis: 'axisRow',
+                        sortType: 'ascending',
+                        showAll: true,
+                        items: { count: 9, items: [{ t: 'stdDevP', h: false, x: 0 }] },
+                        extLst: [{ type: 'unknown', uri: 'field' }],
+                    },
+                ],
+            },
+            rowFields: { count: undefined, fields: [{ x: 0 }] },
+            rowItems: {
+                items: [
+                    { i: 0, x: [{ v: 0 }] },
+                    { i: undefined, x: [{ v: undefined }] },
+                    { x: [] },
+                    { x: [{ v: -1 }, { v: undefined }] },
+                ],
+            },
+            pageFields: { fields: [{ fld: 0, hier: -1, extLst: [{ uri: 'page' }] }] },
+            dataFields: {
+                fields: [
+                    {
+                        fld: 0,
+                        subtotal: 'sum',
+                        showDataAs: 'normal',
+                        baseField: -1,
+                        baseItem: 1048832,
+                        extLst: [{ uri: 'data' }],
+                    },
+                ],
+            },
+            pivotTableStyleInfo: { showColStripes: false },
+            extLst: [{ uri: 'root' }],
+        });
+        expect(pt?.xmlDocument().findFirst('formats')?.attr('count')).toBe('0');
+    });
+
+    it('忽略外来元素，保留未经解引用的轴索引和字段成员', () => {
+        const [pt] = worksheet(
+            definition(`${location}
+          <pivotFields xmlns:f="urn:foreign"><f:pivotField/><pivotField>
+            <items><item x="4294967295"><f:extra/></item></items><autoSortScope/>
+          </pivotField></pivotFields>
+          <rowFields><field x="2147483647"/></rowFields>`),
+        ).parts.pivotTables();
+        expect(pt?.pivotFields?.fields).toMatchObject([{ items: { items: [{ x: 4294967295 }] } }]);
+        expect(pt?.rowFields?.fields).toEqual([{ x: 2147483647 }]);
     });
     it.each([
         [link.replace('report.xml', 'absent.xml'), '/custom/absent.xml'],
@@ -114,6 +190,41 @@ describe('工作表透视表定义', () => {
         definition(`${location}<bad/>`),
         definition(`${location}<extLst/><extLst/>`),
         definition(`${location}<extLst><bad/></extLst>`),
+        definition(location, `${attrs} rowGrandTotals="yes"`),
+        definition(location, `${attrs} updatedVersion="256"`),
+        ...[
+            '<pivotFields/>',
+            '<pivotFields><pivotField axis="bad"/></pivotFields>',
+            '<pivotFields><pivotField><items/></pivotField></pivotFields>',
+            '<pivotFields><pivotField><items><item t="average"/></items></pivotField></pivotFields>',
+            '<rowFields><field/></rowFields>',
+            '<colFields><field x="2147483648"/></colFields>',
+            '<rowItems><i r="-1"/></rowItems>',
+            '<rowItems><i><x v="bad"/></i></rowItems>',
+            '<rowItems><i><item/></i></rowItems>',
+            '<colItems><i/></colItems><rowItems><i/></rowItems>',
+            '<pageFields><pageField/></pageFields>',
+            '<dataFields count="-1"><dataField fld="0"/></dataFields>',
+            '<dataFields><dataField fld="-1"/></dataFields>',
+            '<dataFields><dataField fld="1" subtotal="avg"/></dataFields>',
+            '<dataFields><dataField fld="1" showDataAs="percentOfColumn"/></dataFields>',
+            '<dataFields><dataField fld="1"><extLst/><extLst/></dataField></dataFields>',
+            '<pivotTableStyleInfo showRowHeaders="2"/>',
+            '<rowFields><field x="0"><bad/></field></rowFields>',
+            '<rowItems><i><x><bad/></x></i></rowItems>',
+            '<pivotFields><pivotField><items><item><bad/></item></items></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope/><items><item/></items></pivotField></pivotFields>',
+            '<pivotFields><pivotField><extLst/><autoSortScope/></pivotField></pivotFields>',
+            '<pivotFields><pivotField><items><item x="-1"/></items></pivotField></pivotFields>',
+            '<pivotTableStyleInfo><bad/></pivotTableStyleInfo>',
+            '<pageFields><pageField fld="1"><bad/></pageField></pageFields>',
+            '<rowFields/>',
+            '<colFields/>',
+            '<rowItems/>',
+            '<colItems/>',
+            '<dataFields/>',
+            '<pageFields/>',
+        ].map((body) => definition(`${location}${body}`)),
     ])('延迟报告透视表结构或属性错误，失败不缓存 %#', (xml) => {
         const ws = worksheet(xml);
         for (let i = 0; i < 2; i++) {
