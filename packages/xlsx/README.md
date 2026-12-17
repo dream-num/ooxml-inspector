@@ -28,7 +28,8 @@ if (ws) {
     const cell = ws.cell('C1');
     console.log(cell.ref, cell.formula, cell.valueType, cell.value);
     const style = cell.style();
-    console.log(style?.font?.name, style?.numFmt.id, style?.numFmt.formatCode);
+    console.log(style?.font?.name, style?.font?.bold, style?.font?.color?.rgb);
+    console.log(style?.numFmt.id, style?.numFmt.formatCode);
 
     // 2. Part Model: unwrapped features or exact OOXML attributes via ws.parts / .partModel
     const frozenPane = ws.parts.worksheet.sheetViews[0]?.pane;
@@ -52,7 +53,7 @@ Start at the highest level that answers your question and drop down only when yo
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and Part-level `extLst` exposed as typed branches or `XmlNode` fallbacks |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
@@ -92,6 +93,10 @@ Start at the highest level that answers your question and drop down only when yo
   - `partModel` holds the declaration. `xf` refers to `cellStyleXfs[xfId]`. Font, fill, border, number format, alignment, and protection preserve omissions in that definition. Local overrides can make `cell.style()?.numFmt.id` differ from `cell.style()?.namedStyle?.numFmt?.id`.
   - If a declaration points outside `cellStyleXfs`, `namedStyles()`, `namedStyle(name)`, and `normalStyle()` still return it. Reading `xf` or a property that depends on it raises `INVALID_STYLES`.
   - On cells, rows, and columns, `declaredStyle()?.namedStyle` follows only an explicit `xfId`. For an omitted `xfId`, `FStyle.namedStyle` uses index 0, which can refer to a custom style. No matching declaration returns `undefined`. An invalid explicit index or multiple declarations for the same index raise `INVALID_STYLES` on lookup.
+- **`FFont` / `FStyleColor`**
+  - `style.font` exposes `name`, `size` (points), `bold`, `italic`, `underline`, `strike`, `vertAlign`, `scheme`, and `color`. Omitted properties stay `undefined`. `partModel` references the original `Font`.
+  - `font.color?.rgb` returns six uppercase RGB digits after applying `tint`, for example `FF0000`. The base color comes from the RGB channels of an ARGB value, the embedded theme, or the indexed palette. Inspect `font.color?.partModel` for the original `StyleColor`, including eight-digit ARGB and theme references.
+  - Automatic colors, system indices 64/65, conflicting sources, and unavailable base colors yield `undefined`. Reading `rgb` with an out-of-range theme or palette index raises `INVALID_STYLES`. Fills and borders still expose raw color declarations.
 - **`FNumberFormat`**
   - `id` is the number format ID. `partModel` returns the matching `NumFmt` or `undefined` if the workbook omits the definition.
   - `formatCode` uses an explicit definition first, then the OOXML built-ins common to all languages. For example, ID 2 yields `0.00` and ID 14 yields `mm-dd-yy`. IDs outside that table, such as 27, yield `undefined` without a definition. This lookup ignores host locale settings and does not render display text.
@@ -141,7 +146,7 @@ Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for thread
 ### Error Handling
 
 - `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, drawing (including DrawingML shape/text/fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions, cell reference, or cell value structures.
-- `DrawingMlError` (re-exported from `@ooxml-inspector/drawingml`, with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`): Thrown directly by `wb.parts.theme()` (`INVALID_THEME`) and `ws.parts.charts()` / `cs.parts.charts()` (`INVALID_CHART`) on malformed theme or chart structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`; syntactically malformed XML throws `XmlError` from `@ooxml-inspector/xml`.)
+- `DrawingMlError` (re-exported from `@ooxml-inspector/drawingml`, with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`): Thrown directly by `wb.parts.theme()`, including theme lookups through `FStyleColor.rgb` (`INVALID_THEME`), and `ws.parts.charts()` / `cs.parts.charts()` (`INVALID_CHART`) on malformed theme or chart structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`; syntactically malformed XML throws `XmlError` from `@ooxml-inspector/xml`.)
 
 ## License
 

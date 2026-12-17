@@ -421,7 +421,7 @@ describe('integration: XLSX fixtures', () => {
         // B4 先填值，C4 后填值，D4 从未填值。三格都写出同一条独立 XF。
         const intersection = ws?.cell('B4').declaredStyle();
         expect(intersection?.index).toBe(3);
-        expect(intersection?.font).toMatchObject({ b: true, i: true });
+        expect(intersection?.font).toMatchObject({ bold: true, italic: true });
         expect(intersection?.partModel.numFmtId).toBe(formatId);
         expect(ws?.cell('C4').declaredStyle()).toBe(intersection);
         expect(ws?.cell('D4').declaredStyle()).toBe(intersection);
@@ -502,7 +502,7 @@ describe('integration: XLSX fixtures', () => {
         const ws = wb.worksheet('Direct');
         const shared = ws?.cell('D1').declaredStyle();
         expect(shared?.index).toBe(1);
-        expect(shared?.font?.b).toBe(true);
+        expect(shared?.font?.bold).toBe(true);
         expect(shared?.partModel).toBe(wb.parts.styles()?.cellXfs[1]);
         expect(ws?.row(4).partModel?.customFormat).toBe(true);
         expect(ws?.row(4).declaredStyle()).toBe(shared);
@@ -511,7 +511,7 @@ describe('integration: XLSX fixtures', () => {
 
         const distinct = ws?.cell('B4').declaredStyle();
         expect(distinct?.index).toBe(2);
-        expect(distinct?.font).toMatchObject({ b: true, i: true });
+        expect(distinct?.font).toMatchObject({ bold: true, italic: true });
         expect(ws?.cell('E1').value).toBe(42);
         expect(ws?.cell('E1').declaredStyle()).toBeUndefined();
         expect(ws?.cell('B2').exists).toBe(false);
@@ -564,9 +564,9 @@ describe('integration: XLSX fixtures', () => {
         const rowStyle = ws?.row(4).declaredStyle();
         expect(rowStyle?.index).toBe(1);
         expect(ws?.col('H').declaredStyle()).toBe(rowStyle);
-        expect(sheet('excel-native/styles/fonts.xlsx')?.cell('A1').declaredStyle()?.font?.b).toBe(
-            true,
-        );
+        expect(
+            sheet('excel-native/styles/fonts.xlsx')?.cell('A1').declaredStyle()?.font?.bold,
+        ).toBe(true);
         expect(
             sheet('excel-native/styles/fills.xlsx')?.cell('A3').declaredStyle()?.fill?.patternFill
                 ?.patternType,

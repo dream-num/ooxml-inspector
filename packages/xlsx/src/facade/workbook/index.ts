@@ -163,7 +163,10 @@ export class FWorkbook {
     private cachedTableByLowerName: ReadonlyMap<string, WorkbookTableMatch> | undefined;
     private readonly worksheetPartCacheByPath = new Map<string, WorksheetPart>();
     private readonly chartsheetPartCacheByPath = new Map<string, ChartsheetPart>();
-    private readonly styleLookup = createStyleLookup(() => this.parts.styles());
+    private readonly styleLookup = createStyleLookup(
+        () => this.parts.styles(),
+        () => this.parts.theme(),
+    );
     private readonly relLoader = new WorkbookRelLoader();
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */

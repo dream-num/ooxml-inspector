@@ -16,14 +16,14 @@ describe('工作簿默认主题与包内主题', () => {
         const { wb, style } = load('synthetic', 'theme-version');
         expect(wb.parts.workbook.workbookPr?.defaultThemeVersion).toBe(202300);
         expect(wb.parts.theme()?.themeElements.clrScheme.accent1).toMatchObject({ val: '8030A0' });
-        for (let i = 0; i < 12; i++) expect(style(i + 1)?.font?.color?.theme).toBe(i);
-        expect(Array.from({ length: 9 }, (_, i) => style(i + 13)?.font?.color?.tint)).toEqual([
-            -1, -0.5, -0.25, 0.2, 0.4, 0.5, 0.6, 0.8, 1,
-        ]);
-        expect(style(25)?.font?.color?.auto).toBe(true);
-        expect(style(26)?.font?.color?.rgb).toBe('00123456');
-        expect(style(27)?.font?.color?.rgb).toBe('FF123456');
-        expect(style(28)?.font?.color).toMatchObject({ rgb: 'FF156082', tint: 0.4 });
+        for (let i = 0; i < 12; i++) expect(style(i + 1)?.font?.color?.partModel.theme).toBe(i);
+        expect(
+            Array.from({ length: 9 }, (_, i) => style(i + 13)?.font?.color?.partModel.tint),
+        ).toEqual([-1, -0.5, -0.25, 0.2, 0.4, 0.5, 0.6, 0.8, 1]);
+        expect(style(25)?.font?.color?.partModel.auto).toBe(true);
+        expect(style(26)?.font?.color?.partModel.rgb).toBe('00123456');
+        expect(style(27)?.font?.color?.partModel.rgb).toBe('FF123456');
+        expect(style(28)?.font?.color?.partModel).toMatchObject({ rgb: 'FF156082', tint: 0.4 });
         expect([30, 31, 32, 33].map((i) => style(i)?.font?.scheme)).toEqual([
             'major',
             'minor',
@@ -50,9 +50,12 @@ describe('工作簿默认主题与包内主题', () => {
         expect(theme?.fontScheme.minorFont.fonts.find((f) => f.script === 'Hans')?.typeface).toBe(
             minor,
         );
-        expect(style(5)?.font?.color?.theme).toBe(4);
-        expect(style(17)?.font?.color).toMatchObject({ theme: 4, tint: 0.39997558519241921 });
-        expect(style(26)?.font?.color?.rgb).toBe('FF123456');
+        expect(style(5)?.font?.color?.partModel.theme).toBe(4);
+        expect(style(17)?.font?.color?.partModel).toMatchObject({
+            theme: 4,
+            tint: 0.39997558519241921,
+        });
+        expect(style(26)?.font?.color?.partModel.rgb).toBe('FF123456');
         expect(style(30)?.font).toMatchObject({ scheme: 'major', name: major });
         expect(style(31)?.font).toMatchObject({ scheme: 'minor', name: minor });
         expect([32, 33].map((i) => style(i)?.font?.name)).toEqual(['Courier New', 'Courier New']);
@@ -64,8 +67,10 @@ describe('工作簿默认主题与包内主题', () => {
         expect(palette).toHaveLength(64);
         expect(palette?.[10]?.rgb).toBe('FF110A44');
         expect(palette?.[12]?.rgb).toBe('FF110C44');
-        expect([22, 23, 24].map((i) => style(i)?.font?.color?.indexed)).toEqual([10, 12, 64]);
-        expect(style(29)?.font?.color).toMatchObject({ indexed: 10, tint: 0.4 });
+        expect([22, 23, 24].map((i) => style(i)?.font?.color?.partModel.indexed)).toEqual([
+            10, 12, 64,
+        ]);
+        expect(style(29)?.font?.color?.partModel).toMatchObject({ indexed: 10, tint: 0.4 });
     });
 });
 
@@ -145,9 +150,11 @@ describe('颜色来源与字体方案', () => {
     it('保留同一节点上的多种颜色声明和反向书写的属性', () => {
         const { style } = load('synthetic', 'font-color-priority');
         for (let row = 5; row <= 15; row++) {
-            expect(style(row)?.font?.color).toEqual(style(row + 11)?.font?.color);
+            expect(style(row)?.font?.color?.partModel).toEqual(
+                style(row + 11)?.font?.color?.partModel,
+            );
         }
-        expect(style(15)?.font?.color).toMatchObject({
+        expect(style(15)?.font?.color?.partModel).toMatchObject({
             theme: 4,
             rgb: 'FF22CC88',
             indexed: 10,
@@ -158,13 +165,13 @@ describe('颜色来源与字体方案', () => {
         const { style } = load('synthetic', 'automatic-component-colors');
         for (let row = 1; row <= 10; row++) {
             const s = style(row);
-            const color = s?.font?.color;
+            const color = s?.font?.color?.partModel;
             expect(color).toBeDefined();
             expect(s?.fill?.patternFill?.fgColor).toEqual(color);
             expect(s?.border?.bottom?.color).toEqual(color);
         }
-        expect(style(1)?.font?.color?.auto).toBe(true);
-        expect(style(2)?.font?.color?.auto).toBe(false);
+        expect(style(1)?.font?.color?.partModel.auto).toBe(true);
+        expect(style(2)?.font?.color?.partModel.auto).toBe(false);
     });
     it('主题字体方案、字符集和显式字体名称分别保存', () => {
         const { style } = load('synthetic', 'theme-font-scripts');
@@ -172,7 +179,7 @@ describe('颜色来源与字体方案', () => {
         for (let i = 0; i < 60; i++) {
             const font = style(i + 1)?.font;
             expect(font?.name).toBe('Courier New');
-            expect(font?.charset).toBe(charsets[Math.floor(i / 12)]);
+            expect(font?.partModel.charset).toBe(charsets[Math.floor(i / 12)]);
             expect(font?.scheme).toBe(['major', 'minor', 'none'][Math.floor(i / 4) % 3]);
         }
     });

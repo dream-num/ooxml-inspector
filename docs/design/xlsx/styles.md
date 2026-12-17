@@ -1,6 +1,6 @@
 # `@ooxml-inspector/xlsx` 样式专项设计（`styles.xml`）
 
-本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实模型、解析复用与错误边界。第 5 节定义[直接声明](#5-直接声明的样式查询)，第 6 节定义[单元格坐标样式](#6-单元格坐标样式)。第 7–9 节说明[默认格式](#7-工作簿默认单元格格式)、[命名样式](#8-命名样式查询)及[反查](#9-从样式反查命名样式)。第 10 节说明[数字格式查询](#10-数字格式查询)。
+本文档定义 `xl/styles.xml`（ECMA-376 Part 1 §18.8.39 `<styleSheet>`）在 `@ooxml-inspector/xlsx` Part Model（`src/parts/styles/`）中的 1:1 忠实模型、解析复用与错误边界。第 5 节定义[直接声明](#5-直接声明的样式查询)，第 6 节定义[单元格坐标样式](#6-单元格坐标样式)。第 7–9 节说明[默认格式](#7-工作簿默认单元格格式)、[命名样式](#8-命名样式查询)及[反查](#9-从样式反查命名样式)。第 10、11 节分别说明[数字格式查询](#10-数字格式查询)和[字体与颜色](#11-字体与颜色)。
 
 - 所属模块总览：[README.md](./README.md)
 - Facade 专项设计：[facade.md](./facade.md)
@@ -112,7 +112,7 @@ export interface FDeclaredStyle {
     readonly index: number;
     readonly partModel: Xf;
     readonly namedStyle: FNamedStyle | undefined;
-    readonly font: Font | undefined;
+    readonly font: FFont | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
     readonly alignment: CellAlignment | undefined;
@@ -121,7 +121,7 @@ export interface FDeclaredStyle {
 }
 ```
 
-`index` 为零基索引，`partModel` 指向原始 XF。字体、填充、边框、对齐和保护直接返回已有的只读 Part Model 对象。`namedStyle` 返回关联的命名样式门面，见第 9 节。
+`index` 为零基索引，`partModel` 指向原始 XF。`font` 返回第 11 节的 `FFont`。填充、边框、对齐和保护直接返回已有的只读 Part Model 对象。`namedStyle` 返回关联的命名样式门面，见第 9 节。
 
 - `font`、`fill`、`border` 分别按 `fontId`、`fillId`、`borderId` 读取对应数组。省略 ID 时返回 `undefined`，显式 0 读取首项。
 - `alignment`、`protection` 读取 XF 的同名子对象，保留省略状态。
@@ -137,7 +137,7 @@ const formatCode = style?.numFmt?.formatCode;
 
 ### 5.2 查询边界与错误时机
 
-即使 `applyFont="0"`，`font` 仍返回 `fontId` 直接引用的字体。调用方可用 `style.partModel.applyFont` 单独检查标记。行列优先级和默认回退见第 6 节。直接查询不展开 XF 继承，不解释 `apply*`，不推导颜色。直接查询也不叠加条件格式或表格样式。
+即使 `applyFont="0"`，`font` 仍返回 `fontId` 直接引用的字体。调用方可用 `style.partModel.applyFont` 单独检查标记。行列优先级和默认回退见第 6 节。直接查询不展开 XF 继承，不解释 `apply*`。直接查询也不叠加条件格式或表格样式。
 
 样式表自身的解析错误沿用第 4 节。以下引用错误统一抛出 `XlsxError('INVALID_STYLES')`。
 
@@ -145,6 +145,7 @@ const formatCode = style?.numFmt?.formatCode;
 | --- | --- | --- |
 | 显式引用缺少样式表或 XF 越界 | 调用 `declaredStyle()` | 引用所在的工作表 |
 | 字体、填充或边框索引越界 | 读取相应属性 | 样式表 |
+| 字体颜色的主题槽位或调色板索引越界 | 读取 `FStyleColor.rgb` | 样式表 |
 | 同一 `numFmtId` 有多条定义 | 读取该 ID 的 `numFmt.partModel` 或 `numFmt.formatCode` | 样式表 |
 
 重复定义只影响该编号的查询。原始记录均可通过 `wb.parts.styles()?.numFmts` 检查。
@@ -158,7 +159,7 @@ export interface FStyle {
     readonly index: number;
     readonly partModel: Xf;
     readonly namedStyle: FNamedStyle | undefined;
-    readonly font: Font | undefined;
+    readonly font: FFont | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
     readonly alignment: CellAlignment | undefined;
@@ -195,7 +196,7 @@ ws.cell('C4').declaredStyle();                   // undefined，有值但省略 
 ws.cell('C4').style()?.index;                    // 0
 ws.cell('D4').declaredStyle()?.index;            // 0，显式引用
 ws.cell('D4').style()?.index;                    // 0
-ws.cell('B5').style()?.font?.b;                  // true，第 5 行未启用行样式
+ws.cell('B5').style()?.font?.bold;                  // true，第 5 行未启用行样式
 ws.cell('B5').style()?.numFmt.id;                 // 2
 ```
 
@@ -208,7 +209,7 @@ ws.cell('B5').style()?.numFmt.id;                 // 2
 - 隐式索引 0 且文件没有样式表或 XF 0 时，`style()` 返回 `undefined`。Excel 重存时可能补写默认记录，检查原件时不构造这条记录。
 - 选中显式索引（包括 0）却找不到 XF 时，调用 `style()` 抛出 `INVALID_STYLES`。显式组件越界和数字格式重复沿用第 5.2 节的按需错误。未选中的引用不参与解引用。样式表本身的解析错误仍按第 4 节处理。
 
-范围限于基础格式。没有 `source` 字段，不展开 XF 继承、不解释 `apply*`，也不计算条件格式、表格样式、主题色或本地化的内建格式字符串。
+范围限于基础格式。没有 `source` 字段，不展开 XF 继承、不解释 `apply*`，也不计算条件格式、表格样式或本地化的内建格式字符串。
 
 ## 7. 工作簿默认单元格格式
 
@@ -258,7 +259,7 @@ wb.namedStyle('Normal');                     // undefined
 
 const probe = wb.namedStyle('probe');
 probe?.name;                                 // 'Probe'
-probe?.font?.b;                              // true
+probe?.font?.bold;                              // true
 probe?.numFmt?.id;                             // 2，两位小数
 
 const c1 = wb.worksheet('Style')?.cell('C1').style();
@@ -280,7 +281,7 @@ export interface FNamedStyle {
     readonly xfId: number;
     readonly partModel: CellStyle;
     readonly xf: Xf;
-    readonly font: Font | undefined;
+    readonly font: FFont | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
     readonly numFmt: FNumberFormat | undefined;
@@ -395,3 +396,42 @@ export interface FNumberFormat {
 
 - 验证地区专属编号的映射与回退，以及短日期、时间、货币和会计格式受地区偏好的影响。
 - 核对不同语言下的格式代码本地化规则，包括颜色关键字与分隔符。
+
+## 11. 字体与颜色
+
+`FStyle`、`FDeclaredStyle` 和 `FNamedStyle` 都通过 `font` 返回 `FFont | undefined`。字体选择沿用各自的 XF 规则。同一工作簿内引用同一条字体记录时复用一个对象。[原生字体样张](../../../packages/xlsx/tests/fixtures/excel-native/styles/fonts.xlsx)中的 A1 使用红色 Arial 字体。
+
+```ts
+const font = wb.worksheetAt(0)?.cell('A1').style()?.font;
+font?.name;                   // 'Arial'
+font?.size;                   // 14，单位为磅
+font?.bold;                   // true
+font?.color?.rgb;             // 'FF0000'
+font?.color?.partModel.rgb;   // 'FFFF0000'
+```
+
+`FFont.partModel` 指向原始 `Font`。`size`、`bold`、`italic`、`underline` 分别读取 `sz`、`b`、`i`、`u`。`name`、`strike`、`vertAlign` 和 `scheme` 保留声明值。省略属性返回 `undefined`，显式关闭的布尔属性保留 `false`。查询名称不根据主题替换字体。
+
+### 11.1 基色与亮度
+
+`FFont.color` 返回 `FStyleColor | undefined`。没有颜色节点时返回 `undefined`。有节点时，`FStyleColor.partModel` 保留原始 `StyleColor`，`FStyleColor.rgb` 按需解析为六位大写 `RRGGBB`。填充、边框和富文本仍提供原始颜色声明。
+
+| 唯一颜色来源 | 基色规则 |
+| --- | --- |
+| `rgb` | 取八位 ARGB 的后三个字节，不做透明度合成 |
+| `indexed` | 0–63 按零基查询非空的 `indexedColors`，没有条目集合时用标准调色板。64、65 是系统颜色，返回 `undefined` |
+| `theme` | 按 0–11 依次读取包内主题的 lt1、dk1、lt2、dk2、accent1–6、hlink、folHlink |
+| `auto="1"` | 依赖系统环境，返回 `undefined` |
+
+`auto="0"` 不指定来源。没有来源或多个来源并存时，`rgb` 返回 `undefined`。单一来源的主题编号大于 11、索引编号大于 65，或普通索引超出非空自定义调色板时，读取 `rgb` 抛出 `INVALID_STYLES`。自定义条目存在但没有 `rgb` 时返回 `undefined`。
+
+只有解析主题基色才调用 `wb.parts.theme()`。使用不带变换的 `srgbClr.val` 或 `sysClr.lastClr`。无主题关系、缺少系统色回退值、其他 DrawingML 颜色类型或带变换时返回 `undefined`。主题关系损坏或主题解析失败时沿用原查询的错误。
+
+基色确定后，按 ECMA-376 第四版 Part 1 §18.3.1.15 在 HLS 空间保留色相和饱和度。亮度 L 的范围为 0–255。负系数 t 使用 `L × (1 + t)`，正系数使用 `L + (255 − L) × t`。只在输出 RGB 时对各通道四舍五入。未声明或为零时保留基色。默认调色板取自同一规范 §18.8.27，原始属性见[颜色声明](../../research/xlsx/styles/colors.md)。
+
+[主题对照样张](../../../packages/xlsx/tests/fixtures/synthetic/styles/theme-version.xlsx)中，A5 的 `theme="4"` 取包内 accent1，得到 `8030A0`。A17 对该基色施加 `tint="0.4"`，得到 `B974D5`。即使工作簿声明了 `defaultThemeVersion="202300"`，查询也不替换包内主题。Excel 打开和重存时的区别见[主题与颜色实测](../../research/xlsx/styles/theme-resolution.md)。
+
+### 11.2 TODO：Excel 特有行为
+
+- 按 Excel 版本选择或补入默认主题，处理多来源声明的优先级和不同组件的自动颜色。
+- 验证 Excel 的 tint 系数量化和整数 HLS 取整在不同平台和组件上的适用范围。

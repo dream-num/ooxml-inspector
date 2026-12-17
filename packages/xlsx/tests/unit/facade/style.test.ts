@@ -94,7 +94,7 @@ describe('直接声明的样式', () => {
         const style = required(ws.cell('A2').declaredStyle());
         expect(style.index).toBe(1);
         expect(style.partModel.applyFont).toBe(false);
-        expect(style.font).toBe(styles.fonts[0]);
+        expect(style.font?.partModel).toBe(styles.fonts[0]);
         expect(style.fill).toBe(styles.fills[0]);
         expect(style.border).toBe(styles.borders[0]);
         expect(style.alignment?.horizontal).toBe('center');
@@ -115,7 +115,7 @@ describe('直接声明的样式', () => {
             expect.objectContaining({ code: 'INVALID_STYLES', path: '/xl/styles.xml' }),
         );
         expect(() => style.border).toThrowError(/borderId/);
-        expect(style.font?.b).toBe(true);
+        expect(style.font?.bold).toBe(true);
     });
 
     it('按 numFmtId 查找显式定义，同 ID 多条记录只影响该 ID 的查询', () => {
@@ -162,7 +162,7 @@ describe('单元格坐标样式', () => {
         expect(style.index).toBe(0);
         expect(style.partModel).toBe(wb.parts.styles()?.cellXfs[0]);
         expect(style.partModel.fontId).toBeUndefined();
-        expect(style.font?.b).toBe(true);
+        expect(style.font?.bold).toBe(true);
         expect(style.fill?.patternFill?.patternType).toBe('solid');
         expect(style.border?.bottom?.style).toBe('thin');
         expect(style.numFmt.id).toBe(0);
@@ -221,7 +221,7 @@ describe('单元格坐标样式', () => {
         expect(ws.cell('D3').style()?.numFmt.partModel).toBe(wb.parts.styles()?.numFmts[0]);
         const style = required(ws.cell('A2').style());
         expect(style.protection?.locked).toBe(false);
-        expect(style.font?.i).toBe(true);
+        expect(style.font?.italic).toBe(true);
         expect(style.numFmt.id).toBe(175);
         expect(() => style.numFmt.formatCode).toThrowError(/numFmtId=175/);
     });
@@ -282,7 +282,7 @@ describe('工作簿默认与命名样式', () => {
         const styles = required(wb.parts.styles());
         expect(full.xf).toBe(styles.cellStyleXfs[1]);
         expect(full.xf.applyFill).toBe(false);
-        expect(full.font).toBe(styles.fonts[0]);
+        expect(full.font?.partModel).toBe(styles.fonts[0]);
         expect(full.fill).toBe(styles.fills[0]);
         expect(full.border).toBe(styles.borders[0]);
         expect(full.numFmt?.id).toBe(180);
@@ -374,5 +374,98 @@ describe('数字格式', () => {
         expect(() => fmt.formatCode).toThrow(/Duplicate numFmtId=2/);
         expect(() => fmt.partModel).toThrow(/Duplicate numFmtId=2/);
         expect(ws.cell('A2').style()?.numFmt.formatCode).toBe('yyyy');
+    });
+});
+
+describe('工作簿内的字体与颜色', () => {
+    function fontColor(attrs: string, colors = '') {
+        const wb = workbook(`<fonts><font><color ${attrs}/></font></fonts>
+            <cellXfs><xf/></cellXfs>${colors}`);
+        return required(wb.defaultStyle()?.font?.color);
+    }
+
+    it('默认、显式与命名样式复用同一个字体，保留显式 false 和省略状态', () => {
+        const xml = `<fonts><font><name val="Arial"/><b val="0"/><u val="double"/>
+            <sz val="11.5"/><color rgb="00aBcDeF"/><vertAlign val="superscript"/><scheme val="minor"/></font></fonts>
+            <cellStyleXfs><xf fontId="0"/></cellStyleXfs>
+            <cellXfs><xf/><xf fontId="0"/></cellXfs>
+            <cellStyles><cellStyle name="Demo" xfId="0"/></cellStyles>`;
+        const wb = workbook(xml);
+        const ws = required(wb.worksheetAt(0));
+        const font = required(wb.defaultStyle()?.font);
+        expect(font).toMatchObject({
+            name: 'Arial',
+            size: 11.5,
+            bold: false,
+            italic: undefined,
+            strike: undefined,
+            underline: 'double',
+            vertAlign: 'superscript',
+            scheme: 'minor',
+        });
+        expect(font.partModel).toBe(wb.parts.styles()?.fonts[0]);
+        expect(font.color?.partModel).toBe(font.partModel.color);
+        expect(font.color?.partModel.rgb).toBe('00aBcDeF');
+        expect(font.color?.rgb).toBe('ABCDEF');
+        expect(ws.cell('A1').declaredStyle()?.font).toBeUndefined();
+        expect(ws.cell('A2').declaredStyle()?.font).toBe(font);
+        expect(wb.namedStyle('Demo')?.font).toBe(font);
+        expect(workbook(xml).defaultStyle()?.font).not.toBe(font);
+    });
+
+    it.each([
+        ['rgb="FF000000" tint="0.5"', '808080'],
+        ['rgb="FFFFFFFF" tint="-0.5"', '808080'],
+        ['rgb="FF808080" tint="-0.25"', '606060'],
+        ['rgb="FFff0000" tint="0.5"', 'FF8080'],
+        ['rgb="FF0B0000" tint="0.5"', 'FF0606'],
+        ['rgb="FFF4FFFF" tint="-0.5"', '00FAFA'],
+        ['rgb="FF000000" tint="0.49999999999999994"', '7F7F7F'],
+        ['rgb="FF000000" tint="1e-7"', '000000'],
+        ['rgb="FF156082" tint="0.4"', '46B1E1'],
+        ['rgb="FF156082" tint="-0.5"', '0B3041'],
+        ['rgb="FF156082" tint="0"', '156082'],
+        ['rgb="FF123456" tint="-1"', '000000'],
+        ['rgb="FF123456" tint="1"', 'FFFFFF'],
+        ['indexed="0"', '000000'],
+        ['indexed="63"', '333333'],
+        ['indexed="10" tint="0.4"', 'FF6666'],
+        ['rgb="FF123456" auto="0"', '123456'],
+    ])('按声明和 HLS 亮度解析 %s', (attrs, expected) => {
+        expect(fontColor(attrs).rgb).toBe(expected);
+    });
+
+    it.each([
+        '',
+        'auto="1"',
+        'auto="0"',
+        'indexed="64"',
+        'indexed="65"',
+        'theme="0"',
+        'rgb="FFFF0000" theme="4"',
+        'auto="1" indexed="1"',
+        'tint="1"',
+    ])('没有唯一可确定的基色时保留声明 %s', (attrs) => {
+        const color = fontColor(attrs);
+        expect(color.partModel).toBeDefined();
+        expect(color.rgb).toBeUndefined();
+    });
+
+    it('自定义调色板按零基取色，缺少 rgb 不回退，越界只在读取 rgb 时报错', () => {
+        const colors =
+            '<colors><indexedColors><rgbColor rgb="ff1122aa"/><rgbColor/></indexedColors></colors>';
+        expect(fontColor('indexed="0"', colors).rgb).toBe('1122AA');
+        expect(fontColor('indexed="1"', colors).rgb).toBeUndefined();
+        expect(fontColor('indexed="64"', colors).rgb).toBeUndefined();
+        const short = fontColor('indexed="2"', colors);
+        expect(short.partModel.indexed).toBe(2);
+        for (const color of [short, fontColor('indexed="66"'), fontColor('theme="12"')]) {
+            expect(() => color.rgb).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_STYLES',
+                    path: '/xl/styles.xml',
+                }),
+            );
+        }
     });
 });
