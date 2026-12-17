@@ -157,7 +157,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `xl/workbook.xml` | `WorkbookPart` | `wb.parts.workbook` | `openWorkbook()` 时流式解析；`xmlDocument()` 懒缓存 | 全部 `<sheets>`（含 chartsheet/dialogsheet）、`fileVersion`、`workbookPr`、`workbookProtection`、`bookViews`、`externalReferences`、`definedNames`、`calcPr`、`pivotCaches`、`extLst` |
 | `xl/sharedStrings.xml` | `SharedStringsPart` | `wb.parts.sharedStrings()` | 首次调 `wb.parts.sharedStrings()`、`wb.sharedStrings()` 或 `t="s"` 格访问 `value`/`valueType`/`richText`；`FWorkbook` 缓存 | 忠实保留 `si: RichText[]`（`<r>/<rPr>` 与 `<rPh>/<phoneticPr>`）、`extLst` |
 | `xl/styles.xml` | `StylesPart` | `wb.parts.styles()` | 首次调用 `wb.parts.styles()`、工作簿样式查询、`cell.style()` 或通过 `declaredStyle()` 查询显式索引时加载，`FWorkbook` 缓存（失败不缓存） | 全部 10 样式区块 + `extLst`（详设见 [styles.md](./styles.md)） |
-| `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、视图/筛选/条件格式/验证/超链接/打印/分页/忽略错误/关系引用）+ `extLst` |
+| `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、`sheetCalcPr`、视图/筛选/条件格式/验证/超链接/打印/分页/忽略错误/关系引用）+ `extLst` |
 | `xl/tables/table*.xml` | `TablePart` | `ws.parts.tables()` | 首次调 `ws.parts.tables()`、`ws.table*()`、`FCell.table()` 或 `wb.table*()`；按路径复用 Part 并缓存 | 表格属性、`autoFilter`、`sortState`、`tableColumns`、`tableStyleInfo`、`extLst` |
 | `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时按关系顺序解析，按路径复用 Part 并缓存 | 名称、缓存 ID、数据标题、`location`、`extLst` |
 | `xl/comments*.xml` | `CommentsPart` | `ws.parts.comments()` | 首次调 `ws.parts.comments()`、`ws.comments()` 或 `FCell.comment()`；按路径复用 Part 并缓存 | `authors`、单格 `commentList`（含富文本 `text`）、`extLst` |
@@ -176,6 +176,8 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | `xdr:` 3 类锚点与 5 类对象，内部 `a:` 子树委托 `drawingml`（`CT_Drawing` 规范无 `<extLst>`） |
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
+
+`WorksheetPart.sheetCalcPr` 和 `WorkbookPart.calcPr` 分别保留各自的 `fullCalcOnLoad`。省略 `sheetCalcPr` 时返回 `undefined`，空元素保留为属性未声明的对象。工作表读取器只检查该元素的位置、基数、SpreadsheetML 子元素与布尔属性。读取公式值时沿用文件缓存，不合并两处标志、判定缓存是否过期或执行重算。
 
 `WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。重复引用保留位置，同路径复用同一实例。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和筛选等区块可通过 `xmlDocument()` 查看。
 
@@ -239,6 +241,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 2. [shared-strings.md](../../research/xlsx/shared-strings.md)：`sharedStrings.xml` 可选性、`<t>`/`<r><t>` 拼接、`<rPh>` 排除与 `ST_Xstring`（`_xHHHH_`）解码；
 3. [worksheet/cells.md](../../research/xlsx/worksheet/cells.md)：`<sheetData>` 稀疏结构、标准单元格 `t` 类型（`n`/`s`/`inlineStr`/`str`/`b`/`e`/`d`）与样式索引 `s`；
 4. [worksheet/formulas.md](../../research/xlsx/worksheet/formulas.md)：公式 `<f>` 类型枚举、共享公式主/从格、多格数组公式及缓存 `<v>`；
+    [工作表计算属性与旧缓存](../../research/xlsx/worksheet/sheet-calc-pr.md) 对照加载时的重算声明和重存后的公式缓存。
 5. [worksheet/dimension.md](../../research/xlsx/worksheet/dimension.md)：`<dimension ref>` 的可选性、单格与矩形范围写法、与 `<sheetData>` 失配时的保真语义；
 6. [worksheet/merge-cells.md](../../research/xlsx/worksheet/merge-cells.md)：`<mergeCells>` / `<mergeCell ref>` 顺序、省略/失配 `count` 处理；
 7. [worksheet/sheet-format-pr.md](../../research/xlsx/worksheet/sheet-format-pr.md)：`<sheetFormatPr>` 默认行高/列宽、`zeroHeight` 与大纲最大层级；

@@ -368,6 +368,7 @@ export type {
     ProtectedRange,
     Row,
     Selection,
+    SheetCalcPr,
     SheetDimension,
     SheetFormatPr,
     SheetPr,

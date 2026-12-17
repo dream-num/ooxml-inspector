@@ -119,6 +119,7 @@ Start at the highest level that answers your question and drop down only when yo
   - Reads and iteration: `values()`, `cells()`, `iterCells()` (sparse), `iterRows()`, `iterCols()`, `contains(ref | row, col)`.
 - **`FCell`**
   - Identity and values: `worksheet`, `ref`, `row`, `col`, `exists`, `partModel`, `value`, `valueType`, `formula`, `richText`.
+  - For formula cells, `value` reads the stored result without recalculating. Check `ws.parts.worksheet.sheetCalcPr` for the worksheet’s recalculation request.
   - Reverse lookups: `mergedRange()`, `hyperlink()`, `comment()`, `threadedComments()`, `table()`, `dataValidations()`, `conditionalFormattings()`. The last two return standard rules only. See `ws.parts.worksheet.extLst` for x14 rules.
 - **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**: Semantic entity views with cross-part dereferencing and `.partModel` drill-down.
 - **`FChartsheet`** (`kind: 'chartsheet'`, `tabIndex`)

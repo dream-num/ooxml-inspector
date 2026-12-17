@@ -41,6 +41,8 @@ import { readPrintOptions } from './print-options.js';
 import type { PrintOptions } from './print-options.js';
 import { readProtectedRanges } from './protected-ranges.js';
 import type { ProtectedRange } from './protected-ranges.js';
+import { readSheetCalcPr } from './sheet-calc-pr.js';
+import type { SheetCalcPr } from './sheet-calc-pr.js';
 import { readSheetData } from './sheet-data.js';
 import type { Row } from './sheet-data.js';
 import { readSheetFormatPr } from './sheet-format-pr.js';
@@ -130,6 +132,7 @@ export type {
 } from './page-setup.js';
 export type { PrintOptions } from './print-options.js';
 export type { ProtectedRange } from './protected-ranges.js';
+export type { SheetCalcPr } from './sheet-calc-pr.js';
 export type { Cell, CellFormula, CellType, FormulaType, Row } from './sheet-data.js';
 export type { SheetFormatPr } from './sheet-format-pr.js';
 export type { OutlinePr, PageSetUpPr, SheetPr } from './sheet-pr.js';
@@ -163,6 +166,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly sheetFormatPr: SheetFormatPr | undefined;
     readonly cols: readonly Col[];
     readonly rows: ReadonlyMap<number, Row>;
+    readonly sheetCalcPr: SheetCalcPr | undefined;
     readonly sheetProtection: SheetProtection | undefined;
     readonly protectedRanges: readonly ProtectedRange[];
     readonly autoFilter: AutoFilter | undefined;
@@ -200,6 +204,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let sheetFormatPr: SheetFormatPr | undefined;
     const cols: Col[] = [];
     let rows: ReadonlyMap<number, Row> | undefined;
+    let sheetCalcPr: SheetCalcPr | undefined;
     let sheetProtection: SheetProtection | undefined;
     let protectedRanges: readonly ProtectedRange[] | undefined;
     let autoFilter: AutoFilter | undefined;
@@ -233,10 +238,13 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
             );
         }
 
+        let previousElement: string | undefined;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
             }
+            const afterSheetData = previousElement === 'sheetData';
+            previousElement = child.name;
             switch (child.name) {
                 case 'sheetPr':
                     if (sheetPr !== undefined) {
@@ -290,6 +298,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         );
                     }
                     rows = readSheetData(r, partPath);
+                    break;
+                case 'sheetCalcPr':
+                    if (sheetCalcPr !== undefined || !afterSheetData) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate or out-of-order <sheetCalcPr> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    sheetCalcPr = readSheetCalcPr(r, child, partPath);
                     break;
                 case 'sheetProtection':
                     if (sheetProtection !== undefined) {
@@ -518,6 +536,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         sheetFormatPr,
         cols,
         rows: rows ?? new Map<number, Row>(),
+        sheetCalcPr,
         sheetProtection,
         protectedRanges: protectedRanges ?? [],
         autoFilter,

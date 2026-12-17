@@ -1522,3 +1522,54 @@ describe('工作表 x14 条件格式与数据条', () => {
         );
     });
 });
+
+describe.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])('工作表计算属性 %s', (ns) => {
+    function parse(children: string) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:x="urn:other">${children}</worksheet>`,
+            ),
+        ).sheetCalcPr;
+    }
+
+    it('区分省略元素、空声明和显式关闭，不读取外来同名元素或属性', () => {
+        expect(parse('<sheetData/><x:sheetCalcPr fullCalcOnLoad="1"/>')).toBeUndefined();
+        expect(parse('<sheetData/><sheetCalcPr/>')).toStrictEqual({ fullCalcOnLoad: undefined });
+        expect(
+            parse('<sheetData/><x:sheetCalcPr/><sheetCalcPr x:fullCalcOnLoad="1"/>'),
+        ).toStrictEqual({ fullCalcOnLoad: undefined });
+        expect(
+            parse('<sheetData/><sheetCalcPr fullCalcOnLoad="0"/><sheetProtection/>'),
+        ).toStrictEqual({ fullCalcOnLoad: false });
+    });
+
+    it.each([
+        ['1', true],
+        ['true', true],
+        ['false', false],
+        ['&#x9;0&#xD;&#xA; ', false],
+    ] as const)('保留布尔值 %s', (raw, expected) => {
+        expect(parse(`<sheetData/><sheetCalcPr fullCalcOnLoad="${raw}"/>`)).toStrictEqual({
+            fullCalcOnLoad: expected,
+        });
+    });
+
+    it.each([
+        '<sheetCalcPr/><sheetData/>',
+        '<sheetData/><sheetProtection/><sheetCalcPr/>',
+        '<sheetData/><sheetCalcPr/><sheetCalcPr fullCalcOnLoad="1"/>',
+        '<sheetData/><sheetCalcPr><calcPr/></sheetCalcPr>',
+        '<sheetData/><sheetCalcPr fullCalcOnLoad=""/>',
+        '<sheetData/><sheetCalcPr fullCalcOnLoad="yes"/>',
+        '<sheetData/><sheetCalcPr fullCalcOnLoad="TRUE"/>',
+        '<sheetData/><sheetCalcPr fullCalcOnLoad="&#160;true"/>',
+    ])('拒绝位置、结构或布尔值错误的声明 %s', (xml) => {
+        expect(() => parse(xml)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+                message: expect.stringContaining('sheetCalcPr'),
+            }),
+        );
+    });
+});
