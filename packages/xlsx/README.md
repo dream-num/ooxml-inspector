@@ -79,7 +79,11 @@ Start at the highest level that answers your question and drop down only when yo
   - Metadata and bounds: `name`, `sheetId`, `state`, `path`, `dimension()`, `usedRange()`, `mergedRanges()`.
   - Coordinates, ranges, and sparse iteration: `cell(ref | row, col)`, `range(ref | r1, c1, r2, c2)`, `iterCells()`, `row(n)`, `col(index | letter)` (invalid coordinates throw `XlsxError('INVALID_CELL_REF')`).
   - Sheet-level entity lookups: `tables()`, `table(name)`, `hyperlinks()`, `comments()`, `threadedComments()`.
+<<<<<<< HEAD
   - Drill-down: `parts` (`WorksheetParts`: `worksheet`, `tables()`, `comments()`, `threadedComments()`, `slicers()`, `drawing()`, `charts()`), `xmlDocument()`, `rawPart`.
+=======
+  - Drill-down: `parts` (`WorksheetParts`: `worksheet`, `tables()`, `pivotTables()`, `comments()`, `threadedComments()`, `drawing()`, `charts()`), `xmlDocument()`, `rawPart`.
+>>>>>>> b81aab8 (feat(xlsx): read worksheet pivot table definitions and locations on demand)
 - **`FRow` / `FCol`**
   - Valid coordinates always return a handle. Check `exists` for a row or column declaration and read `partModel` for the original record.
   - `ws.row(2).height`, `ws.col('B').width`, and each handle’s `hidden` property return `undefined` when omitted.
@@ -135,6 +139,7 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 | `xl/styles.xml` | `wb.parts.styles()` | `StylesPart` |
 | `xl/worksheets/sheet*.xml` | `ws.parts.worksheet` | `WorksheetPart` |
 | `xl/tables/table*.xml` | `ws.parts.tables()` | `TablePart` |
+| `xl/pivotTables/pivotTable*.xml` | `ws.parts.pivotTables()` | `PivotTablePart` |
 | `xl/comments*.xml` | `ws.parts.comments()` | `CommentsPart` |
 | `xl/metadata.xml` | `wb.parts.metadata()` | `MetadataPart` |
 | `xl/calcChain.xml` | `wb.parts.calcChain()` | `CalcChainPart` |
@@ -156,7 +161,7 @@ Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for thread
 
 ### Error Handling
 
-- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, slicer views, drawing (including DrawingML shape geometry, text, and fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions and records, cell reference, or cell value structures.
+- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, slicer views, drawing (including DrawingML shape geometry, text, and fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, pivot table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions and records, cell reference, or cell value structures.
 - `DrawingMlError` (re-exported from `@ooxml-inspector/drawingml`, with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`): Thrown directly by `wb.parts.theme()`, including theme lookups through `FStyleColor.rgb` (`INVALID_THEME`), and `ws.parts.charts()` / `cs.parts.charts()` (`INVALID_CHART`) on malformed theme or chart structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`; syntactically malformed XML throws `XmlError` from `@ooxml-inspector/xml`.)
 
 ## License

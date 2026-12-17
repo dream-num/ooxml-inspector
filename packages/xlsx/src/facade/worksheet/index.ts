@@ -10,6 +10,8 @@ import { parseCommentsPart } from '../../parts/comments/index.js';
 import type { CommentsPart } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
 import type { Person } from '../../parts/persons/index.js';
+import { parsePivotTablePart } from '../../parts/pivot-table/index.js';
+import type { PivotTablePart } from '../../parts/pivot-table/index.js';
 import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
 import type { RichText } from '../../parts/shared/rich-text.js';
 import type { TablePart } from '../../parts/table/index.js';
@@ -56,6 +58,7 @@ export class FWorksheet {
 
     private drawingLoaded = false;
     private cachedDrawingPart: DrawingPart | undefined;
+    private cachedPivotTables: readonly PivotTablePart[] | undefined;
     private cachedChartParts: readonly ChartPart[] | undefined;
     private dimensionLoaded = false;
     private cachedDimension: FRange | undefined;
@@ -154,6 +157,7 @@ export class FWorksheet {
         this.parts = {
             worksheet: part,
             tables: () => this.entities.tables(),
+            pivotTables: () => this.loadPivotTables(),
             comments: () => this.loadComments(),
             threadedComments: () => this.loadThreadedComments(),
             drawing: () => this.loadDrawingPart(),
@@ -431,6 +435,25 @@ export class FWorksheet {
             );
         }
         return sst.si[index];
+    }
+
+    private loadPivotTables(): readonly PivotTablePart[] {
+        if (this.cachedPivotTables) return this.cachedPivotTables;
+        const byPath = new Map<string, PivotTablePart>();
+        for (const rel of this.rawPart.relationships()) {
+            if (!isOfficeRelType(rel.type, 'pivotTable')) continue;
+            const part = this.rawPart.resolveRel(rel.id);
+            if (!part) {
+                throw new XlsxError(
+                    'INVALID_PIVOT_TABLE',
+                    `Missing internal pivotTable target for ${JSON.stringify(rel.id)} in ${this.path}`,
+                    { path: this.rawPart.resolveRelTarget(rel.id) ?? this.path },
+                );
+            }
+            if (!byPath.has(part.path)) byPath.set(part.path, parsePivotTablePart(part));
+        }
+        this.cachedPivotTables = [...byPath.values()];
+        return this.cachedPivotTables;
     }
 
     private loadDrawingPart(): DrawingPart | undefined {
