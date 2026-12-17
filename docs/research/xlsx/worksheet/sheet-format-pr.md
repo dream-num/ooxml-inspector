@@ -44,7 +44,7 @@
 | `<sheetFormatPr defaultColWidth="15" defaultRowHeight="24" customHeight="1"/>`（无 `styles.xml`） | 无弹窗打开 | `standard width = 14.17`、`standard height = 32.0`、第 2 行行高 `32.0` | `<sheetFormatPr baseColWidth="10" defaultColWidth="15" defaultRowHeight="32" customHeight="1"/>` |
 | `<sheetFormatPr defaultRowHeight="16" zeroHeight="1"/>`（仅第 1 行显式设置 `ht="20" customHeight="1"`） | 无弹窗打开 | 第 1 行 `hidden = false`（高 `26.75`）；未出现的第 2 行 `hidden = true`（高 `0.0`） | `<sheetFormatPr baseColWidth="10" defaultColWidth="8.83203125" defaultRowHeight="16" zeroHeight="1"/>` |
 
-- 在无 `styles.xml` 的极简工作簿中，macOS Excel 对读入的 `defaultRowHeight` 与 `<row ht>` 出现约 `4/3` 倍 DPI / 字号换算（如 `24 → 32`、`20 → 26.75`）；而在包含 Excel 原生 `styles.xml` 的工作簿中，原生设置的行高（如 `32`、`40`）与写出 XML 数值完全一致。该换算行为与默认 `baseColWidth="10"` / `defaultRowHeight="16"` 依赖运行平台字体与 DPI 环境。
+- 在无 `styles.xml` 的极简工作簿中，macOS Excel 对读入的 `defaultRowHeight` 与 `<row ht>` 出现约 `4/3` 倍 DPI / 字号换算（如 `24 → 32`、`20 → 26.75`）；而在包含 Excel 原生 `styles.xml` 的工作簿中，原生设置的行高（如 `32`、`40`）与写出 XML 数值完全一致（规则状态：该换算与默认 `baseColWidth="10"` / `defaultRowHeight="16"` **依赖运行平台字体与 DPI 环境**，涉及默认值补全或换算时需维护者确认）。
 - `defaultColWidth="15"` 在 Excel 界面 `standard width` 中显示为 `14.17`（XML 值包含约 `0.83` 字符宽度的边距补偿）。
 
 ## 未实测范围

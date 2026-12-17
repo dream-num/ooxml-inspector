@@ -34,7 +34,7 @@ Excel 可在没有记录 Part 时保留非零 `recordCount`，也可在没有共
 | [日期](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/pivot-cache-dates.xlsx) | A2:A5 改为 45002 至 45005，单元格格式 ID 为 14。设置与上行相同的刷新选项 | 读取到 2023 年 3 月 17 日至 20 日的四个日期。字段 `numFmtId="14"`，四个 `d` 为对应日期的零时。声明的 `minDate` 为 17 日零时，`maxDate` 为 **21 日零时**，晚于最后一个共享项一天 |
 | [不保存记录](../../../packages/xlsx/tests/fixtures/excel-native/workbook/pivot-cache-no-records.xlsx) | 通过 AppleScript 将 Sales 表首张透视表的 `save data` 设为 false | 重开后仍为 false，总计 26。定义有 `saveData="0"`、`recordCount="4"`，无根级 `r:id`，包内没有对应记录 Part。三个字段和共享项仍在 |
 
-首次打开混合副本时立即读数仍为原有的三个地区，保存后也保留旧共享项。再次打开同一输入的独立副本时，读到四个新项目。验证这两个四项副本时，在读取和保存之前检查 B14 的总计已变为 26。仅凭 `refreshOnLoad="1"` 无法确认刷新已完成。
+首次打开混合副本时立即读数仍为原有的三个地区，保存后也保留旧共享项。再次打开同一输入的独立副本时，读到四个新项目。验证这两个四项副本时，在读取和保存之前检查 B14 的总计已变为 26。仅凭 `refreshOnLoad="1"` 无法确认刷新已完成。日期字段声明的 `maxDate` 晚于最后一个共享项一天属于**规范未说明且为 Excel 特殊行为**，涉及日期区间语义解释时需维护者确认。
 
 ### 更改来源引用
 

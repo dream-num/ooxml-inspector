@@ -61,7 +61,7 @@ Excel 写出的扩展 URI 包含小写 `4b89`，容器声明 `count="2"`。脱�
 <x12ac:list xmlns:x12ac="http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac">"Red,Blue","Gold"</x12ac:list>
 ```
 
-最后两例在保存前读取 B2 至 B4，Excel 对象模型分别报告列表验证和自定义验证，但两者的 `formula1` 都为空。该结果不能证明 Excel 能读取上述列表内容。
+最后两例在保存前读取 B2 至 B4，Excel 对象模型分别报告列表验证和自定义验证，但两者的 `formula1` 都为空。该结果不能证明 Excel 能读取上述列表内容（规则状态：`<x12ac:list>` 存在**规范正文与 XSD 冲突且 Excel 实测未证实读取**，实现取舍需维护者确认）。
 
 ## 未实测范围
 
