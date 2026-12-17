@@ -61,7 +61,7 @@
 
 ### 分箱写法对照
 
-[混合样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-mixed.xlsx)的直方图写出 `<cx:binning intervalClosed="r"/>`。从仓库根目录运行 `python3 docs/research/drawingml/chartex-binning.py` 可[生成六份合成输入](./chartex-binning.py)。脚本只改动 `xl/charts/chartEx1.xml` 中的分箱声明，输出副本路径，不调用 Excel。
+[混合样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-mixed.xlsx)的直方图写出 `<cx:binning intervalClosed="r"/>`。脚本仅使用 Python 3 标准库。从仓库根目录运行 `python3 docs/research/drawingml/probe-chartex-binning.py` 可[生成六份合成输入](./probe-chartex-binning.py)。脚本只改动 `xl/charts/chartEx1.xml` 中的分箱声明，输出副本路径，不调用 Excel。
 
 | 相对原生直方图的改动 | Excel 打开时的观察 | 重存结果 |
 | --- | --- | --- |
