@@ -2339,3 +2339,53 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
         { name: 'Product' },
     ]);
 });
+
+describe('Excel 模拟分析方案', () => {
+    const fixture = 'excel-native/worksheet/scenarios.xlsx';
+    it('保留两个方案各自的保护标记、格式编号及带前导零的输入', () => {
+        const sheet = openWorkbook(loadFixture(fixture)).worksheet('Data')?.parts.worksheet;
+        expect(sheet?.scenarios).toMatchObject({
+            current: 1,
+            show: undefined,
+            sqref: undefined,
+            items: [
+                {
+                    name: 'Trial',
+                    locked: true,
+                    hidden: undefined,
+                    count: 2,
+                    user: 'fixture',
+                    comment: 'Plan A',
+                    inputCells: [
+                        { r: 'A2', val: '0.25', numFmtId: 10 },
+                        { r: 'A3', val: '0012' },
+                    ],
+                },
+                {
+                    name: 'Higher',
+                    locked: undefined,
+                    hidden: true,
+                    count: 2,
+                    user: 'fixture',
+                    comment: 'Plan B',
+                    inputCells: [
+                        { r: 'A2', val: '0.6', numFmtId: undefined },
+                        { r: 'A3', val: '0099' },
+                    ],
+                },
+            ],
+        });
+    });
+
+    it('首次访问工作表时才报告输入值缺失', () => {
+        const entries = unzipSync(loadFixture(fixture));
+        const path = 'xl/worksheets/sheet1.xml';
+        const original = entries[path];
+        if (!original) throw new Error('Missing sheet1.xml');
+        entries[path] = strToU8(strFromU8(original).replace('val="0012"', ''));
+        const wb = openWorkbook(zipSync(entries));
+        expect(() => wb.worksheet('Data')).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${path}` }),
+        );
+    });
+});
