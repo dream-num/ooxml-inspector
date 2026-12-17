@@ -24,6 +24,8 @@ import { readExternalReferences } from './external-references.js';
 import type { ExternalReferenceRef } from './external-references.js';
 import { readFileVersion } from './file-version.js';
 import type { FileVersion } from './file-version.js';
+import { readPivotCaches } from './pivot-caches.js';
+import type { PivotCacheRef } from './pivot-caches.js';
 import { readWorkbookProtection } from './workbook-protection.js';
 import type { WorkbookProtection } from './workbook-protection.js';
 
@@ -32,6 +34,7 @@ export type { CalcMode, CalcPr, RefMode } from './calc-pr.js';
 export type { DefinedName } from './defined-names.js';
 export type { ExternalReferenceRef } from './external-references.js';
 export type { FileVersion } from './file-version.js';
+export type { PivotCacheRef } from './pivot-caches.js';
 export type { WorkbookProtection } from './workbook-protection.js';
 
 /**
@@ -102,6 +105,8 @@ export interface WorkbookPart extends XmlPartModel {
     readonly externalReferences: readonly ExternalReferenceRef[];
     readonly definedNames: readonly DefinedName[];
     readonly calcPr: CalcPr | undefined;
+    /** 按 pivotCaches 中的声明顺序排列，未声明时为空数组。 */
+    readonly pivotCaches: readonly PivotCacheRef[];
     readonly extLst: readonly UnknownExtension[];
 }
 
@@ -122,6 +127,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
     let externalReferences: readonly ExternalReferenceRef[] | undefined;
     let definedNames: readonly DefinedName[] | undefined;
     let calcPr: CalcPr | undefined;
+    let pivotCaches: readonly PivotCacheRef[] | undefined;
     let extLst: readonly UnknownExtension[] | undefined;
 
     readXmlBytes(bytes, (r) => {
@@ -219,6 +225,16 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                     }
                     calcPr = readCalcPr(child, partPath);
                     break;
+                case 'pivotCaches':
+                    if (pivotCaches !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate <pivotCaches> element in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    pivotCaches = readPivotCaches(r, partPath);
+                    break;
                 case 'extLst':
                     if (extLst !== undefined) {
                         throw new XlsxError(
@@ -245,6 +261,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
         externalReferences: externalReferences ?? [],
         definedNames: definedNames ?? [],
         calcPr,
+        pivotCaches: pivotCaches ?? [],
         extLst: extLst ?? [],
     };
 }
