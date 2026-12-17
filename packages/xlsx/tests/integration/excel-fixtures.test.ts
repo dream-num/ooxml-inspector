@@ -2374,3 +2374,24 @@ it('读取 Excel 三维柱形图的底面、两面墙及系列和点的图片选
         ],
     });
 });
+
+it('区分股价图的空样式和折线图的显式涨跌柱与线条颜色', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/chart-up-down-bars.xlsx'));
+    const charts = wb.worksheetAt(0)?.parts.charts();
+    expect(charts?.[0]?.chart.plotArea.charts[0]).toMatchObject({
+        type: 'stockChart',
+        dropLines: undefined,
+        hiLowLines: { spPr: undefined },
+        upDownBars: { gapWidth: 150, upBars: { spPr: undefined }, downBars: { spPr: undefined } },
+    });
+    expect(charts?.[1]?.chart.plotArea.charts[0]).toMatchObject({
+        type: 'lineChart',
+        dropLines: { spPr: { ln: { fill: { type: 'solidFill', color: { val: '305C9B' } } } } },
+        hiLowLines: { spPr: { ln: { fill: { type: 'solidFill', color: { val: '75448C' } } } } },
+        upDownBars: {
+            gapWidth: 72,
+            upBars: { spPr: undefined },
+            downBars: { spPr: { fill: { type: 'solidFill', color: { val: 'B93F33' } } } },
+        },
+    });
+});

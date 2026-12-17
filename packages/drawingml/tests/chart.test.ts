@@ -480,3 +480,98 @@ describe('三维图表表面和图片选项', () => {
         expectChartError(wrap(`<c:floor>${content}</c:floor>`)),
     );
 });
+
+describe('图表垂直线、高低点连线和涨跌柱', () => {
+    function wrap(content: string, kind = 'lineChart', strict = false) {
+        const c = strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS;
+        const a = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
+        const start =
+            kind === 'stockChart'
+                ? [0, 1, 2]
+                      .map((i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/></c:ser>`)
+                      .join('')
+                : '<c:grouping val="standard"/>';
+        return `<c:chartSpace xmlns:c="${c}" xmlns:a="${a}"><c:chart><c:plotArea><c:${kind}>
+            ${start}${content}<c:axId val="1"/><c:axId val="2"/>${kind.includes('3D') ? '<c:axId val="3"/>' : ''}
+        </c:${kind}></c:plotArea></c:chart></c:chartSpace>`;
+    }
+    const bars = (inner: string) => `<c:upDownBars>${inner}</c:upDownBars>`;
+    const gap = (val: string) => `<c:gapWidth val="${val}"/>`;
+    const plot = (content: string, kind = 'lineChart', strict = false) =>
+        parseChartXml(wrap(content, kind, strict)).chart.plotArea.charts[0];
+
+    it.each(['lineChart', 'line3DChart', 'areaChart', 'area3DChart', 'stockChart'])(
+        '%s 保留空垂直线和线条属性',
+        (kind) => {
+            expect(plot('', kind)).toMatchObject({ dropLines: undefined });
+            expect(plot('<c:dropLines/>', kind)).toMatchObject({ dropLines: { spPr: undefined } });
+            expect(
+                plot('<c:dropLines><c:spPr><a:ln w="9000"/></c:spPr></c:dropLines>', kind, true),
+            ).toMatchObject({ dropLines: { spPr: { ln: { w: 9000 } } } });
+        },
+    );
+    it.each(['lineChart', 'stockChart'])('%s 保留涨跌柱两侧、线条和扩展声明', (kind) => {
+        expect(plot('', kind)).toMatchObject({ hiLowLines: undefined, upDownBars: undefined });
+        expect(plot(bars(''), kind)).toMatchObject({
+            upDownBars: { gapWidth: undefined, upBars: undefined, downBars: undefined, extLst: [] },
+        });
+        const xml = `<c:hiLowLines/><c:upDownBars>
+            <a:gapWidth val="12"/><c:gapWidth val="0"/>
+            <c:upBars><c:spPr><a:noFill/></c:spPr></c:upBars><c:downBars/>
+            <c:extLst><c:ext uri="other"><a:item/></c:ext><c:ext/></c:extLst>
+        </c:upDownBars>`;
+        const p = plot(xml, kind);
+        expect(p).toMatchObject({
+            hiLowLines: { spPr: undefined },
+            upDownBars: {
+                gapWidth: 0,
+                upBars: { spPr: { fill: { type: 'noFill' } } },
+                downBars: { spPr: undefined },
+                extLst: [
+                    { type: 'unknown', uri: 'other' },
+                    { type: 'unknown', uri: undefined },
+                ],
+            },
+        });
+        if (p?.type !== 'lineChart' && p?.type !== 'stockChart') throw new Error('missing plot');
+        expect(p.upDownBars?.extLst[0]?.node.rawStr()).toContain('<a:item/>');
+    });
+    it('允许单侧，间距元素存在时才使用缺省值', () => {
+        expect(plot(bars('<c:upBars/>'))).toMatchObject({
+            upDownBars: { gapWidth: undefined, upBars: { spPr: undefined }, downBars: undefined },
+        });
+        expect(plot(bars('<c:gapWidth/><c:downBars/>'), 'stockChart', true)).toMatchObject({
+            upDownBars: { gapWidth: 150, upBars: undefined, downBars: { spPr: undefined } },
+        });
+        expect(plot(bars(gap('+72')))).toMatchObject({ upDownBars: { gapWidth: 72 } });
+        expect(plot(bars(gap('500')))).toMatchObject({ upDownBars: { gapWidth: 500 } });
+        expect(plot(bars(gap('025%')))).toMatchObject({ upDownBars: { gapWidth: 25 } });
+        expect(plot(bars(gap('500%')), 'lineChart', true)).toMatchObject({
+            upDownBars: { gapWidth: 500 },
+        });
+        expectChartError(wrap(bars(gap('0')), 'lineChart', true));
+    });
+    it.each(['line3DChart', 'areaChart', 'area3DChart'])('%s 不允许高低点连线和涨跌柱', (kind) => {
+        expectChartError(wrap('<c:hiLowLines/>', kind));
+        expectChartError(wrap(bars(''), kind));
+    });
+    it.each([
+        '<c:dropLines><c:spPr/><c:spPr/></c:dropLines>',
+        '<c:hiLowLines><c:other/></c:hiLowLines>',
+        '<c:hiLowLines/><c:dropLines/>',
+        '<c:upDownBars/><c:upDownBars/>',
+        ...['-1', '-0%', '501', '501%', '0.5%', 'x', ''].map((v) => bars(gap(v))),
+        ...[
+            '<c:gapWidth><c:spPr/></c:gapWidth>',
+            '<c:upBars/><c:gapWidth/>',
+            '<c:downBars/><c:upBars/>',
+            '<c:gapWidth/><c:gapWidth/>',
+            '<c:upBars/><c:upBars/>',
+            '<c:downBars><c:spPr/><c:spPr/></c:downBars>',
+            '<c:upBars><c:extLst/></c:upBars>',
+            '<c:extLst/><c:downBars/>',
+            '<c:extLst><c:other/></c:extLst>',
+            '<c:other/>',
+        ].map(bars),
+    ])('拒绝无效线条或涨跌柱 %s', (content) => expectChartError(wrap(content)));
+});

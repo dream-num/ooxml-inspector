@@ -75,3 +75,7 @@
 `Chart.floor`、`sideWall`、`backWall` 分别读取底面、侧墙和后墙。省略时为 `undefined`，显式空元素保留 `ChartSurface` 对象。厚度 `thickness` 以整百分点表示。与其他 ChartML 百分比不同，裸整数保留为数值，带百分号的写法保留为字符串。两种写法在 [Mac Excel 的打开实验](../research/drawingml/chart-surfaces.md)中结果不同。Strict 只接受后者，Transitional 两者均可。读取范围依照 XSD，不按 Office 的 100 上限或图表类型拒收表面声明。
 
 `ChartSurface`、`ChartBarSeries`、`ChartAreaSeries` 和 `ChartDataPoint` 共用 `pictureOptions: ChartPictureOptions | undefined`。三个应用面开关沿用 ChartML 布尔元素规则，元素省略为 `undefined`，显式空元素为真。堆叠单位须为有限正数，并按 MS-OI29500 §2.1.1517 要求同一容器中的 `pictureFormat` 为 `stackScale`。反过来，声明 `stackScale` 时可以省略单位。非法组合、缺少必填值、同命名空间的子元素重复或乱序均抛出 `INVALID_CHART`。选项与 `spPr` 分别读取，不推断填充效果或从系列补全点的声明。
+
+`ChartPlot` 的折线图、面积图（均含三维）和股价图提供 `dropLines`。二维折线图和股价图还提供 `hiLowLines` 和 `upDownBars`。两类线条用 `ChartLines` 表示。`ChartUpDownBars` 的 `upBars` 和 `downBars` 各自保留为 `ChartUpDownBar`。空的线条或单侧柱元素保留对象，其中 `spPr` 为 `undefined`。整个元素省略才返回 `undefined`。不根据系列数、点值或默认颜色生成样式。
+
+`upDownBars.gapWidth` 沿用 ChartML 的整百分点表示，范围为 0–500。省略元素为 `undefined`，出现元素但省略 `val` 时按 `CT_GapAmount` 读取为 150。两种命名空间的取值和[Excel 实测](../research/drawingml/chart-up-down-bars.md)分开记录。`upDownBars.extLst` 保留未知扩展。间距非法、子元素重复或乱序时抛出 `INVALID_CHART`。
