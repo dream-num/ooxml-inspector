@@ -126,6 +126,7 @@ export type {
     DrawingGroupShapeProperties,
     DrawingLineDash,
     DrawingLineJoin,
+    DrawingLineEndProperties,
     DrawingLineProperties,
     DrawingNonVisualProps,
     DrawingShapeProperties,

@@ -77,6 +77,7 @@ export type {
     DrawingGroupTransform2D,
     DrawingLineDash,
     DrawingLineJoin,
+    DrawingLineEndProperties,
     DrawingLineProperties,
     DrawingMlErrorCode,
     DrawingMlErrorOptions,

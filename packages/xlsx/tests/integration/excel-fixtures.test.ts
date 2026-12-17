@@ -1812,6 +1812,28 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('区分连接线的两端、默认尺寸省略和显式中等尺寸', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/line-ends.xlsx'));
+        const anchors = wb.worksheetAt(0)?.parts.drawing()?.anchors;
+        const lines = anchors?.flatMap(({ object }) =>
+            object.type === 'cxnSp' ? [object.spPr.ln] : [],
+        );
+        expect(lines).toHaveLength(4);
+        expect(lines?.[0]).toMatchObject({
+            headEnd: { type: 'triangle', w: 'lg', len: 'sm' },
+            tailEnd: { type: 'oval', w: 'sm', len: 'lg' },
+        });
+        expect(lines?.[1]).toMatchObject({
+            headEnd: { type: 'arrow', w: undefined, len: undefined },
+            tailEnd: { type: 'stealth', w: undefined, len: undefined },
+        });
+        expect(lines?.[2]).toMatchObject({
+            headEnd: undefined,
+            tailEnd: { type: 'diamond', w: 'med', len: 'med' },
+        });
+        expect(lines?.[3]).toBeUndefined();
+    });
+
     it('reads shapes-chart-picture.xlsx (shape with txBody, embedded chart graphicFrame, and embedded PNG pic)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
         const sheet = wb.worksheetAt(0);
