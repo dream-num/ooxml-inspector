@@ -1515,7 +1515,196 @@ describe('工作表 x14 条件格式与数据条', () => {
         });
     });
 
-    it('读取内联差量格式并保留工作表的原始 XML', () => {
+    describe('x14 色阶', () => {
+        const low = '<x:cfvo type="min"/>';
+        const mid = '<x:cfvo type="percentile"><m:f>50</m:f></x:cfvo>';
+        const high = '<x:cfvo type="max"/>';
+        const color = '<x:color rgb="FF102030"/>';
+        const pair = color.repeat(2);
+        const triple = color.repeat(3);
+        const scale = (body: string) => `<x:colorScale>${body}</x:colorScale>`;
+        const scaleRule = (body: string) =>
+            `<x:cfRule type="colorScale" priority="4">${scale(body)}</x:cfRule>`;
+
+        it('分开保留规则公式和各阈值公式，按位置对应三种颜色', () => {
+            const body = `<x:cfRule type="colorScale" priority="4" activePresent="true">
+                <m:f>C1&gt;0</m:f>
+                <x:colorScale>
+                    <x:cfvo type="formula"><m:f>Bounds!$A$1</m:f><x:extLst><ext uri="value"/></x:extLst></x:cfvo>
+                    ${mid}${high}
+                    <x:color theme="4" tint="-0.25"/><x:color indexed="7"/>${color}
+                </x:colorScale><x:extLst/>
+            </x:cfRule><m:sqref>C1:C5</m:sqref>`;
+            const sheet = parse(body);
+            const ext = sheet.extLst[0];
+            if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+            expect(ext.uri).toBe('{78C0D931-6437-407D-A8EE-F0AAD7539E65}');
+            const result = ext.conditionalFormattings[0]?.cfRules[0];
+            expect(result).toMatchObject({
+                priority: 4,
+                activePresent: true,
+                f: ['C1>0'],
+                colorScale: {
+                    cfvos: [
+                        {
+                            type: 'formula',
+                            f: 'Bounds!$A$1',
+                            gte: undefined,
+                            extLst: [{ type: 'unknown', uri: 'value' }],
+                        },
+                        { type: 'percentile', f: '50' },
+                        { type: 'max', f: undefined },
+                    ],
+                    colors: [
+                        { theme: 4, tint: -0.25 },
+                        { indexed: 7, tint: undefined },
+                        { rgb: 'FF102030' },
+                    ],
+                },
+            });
+            expect(sheet.xmlDocument().root.rawStr()).toContain('Bounds!$A$1');
+        });
+
+        it('保留两端的显式数字和百分比，允许省略 xm:f', () => {
+            const ext = parse(
+                scaleRule(
+                    `<x:cfvo type="num"><m:f>0</m:f></x:cfvo><x:cfvo type="percent"/><x:color auto="0"/>${color}`,
+                ),
+            ).extLst[0];
+            if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+            expect(ext.conditionalFormattings[0]?.cfRules[0]?.colorScale).toMatchObject({
+                cfvos: [
+                    { type: 'num', f: '0' },
+                    { type: 'percent', f: undefined },
+                ],
+                colors: [{ auto: false }, { rgb: 'FF102030' }],
+            });
+        });
+
+        it('标准色阶的 formula 在 colorScale 之后会使工作表读取失败', () => {
+            const malformed = `<conditionalFormatting sqref="C1:C5"><cfRule type="colorScale" priority="1">
+                <colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFF7128"/><color rgb="FFFFEF9C"/></colorScale>
+                <formula>C1&gt;0</formula></cfRule></conditionalFormatting>`;
+            expect(() => parse(scaleRule(`${low}${high}${pair}`), malformed)).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_WORKSHEET',
+                    path: '/xl/worksheets/sheet1.xml',
+                }),
+            );
+        });
+
+        it.each([
+            '',
+            `${low}${pair}`,
+            `${low}${high}${color}`,
+            `${low}${high}${triple}`,
+            `${low}${mid}${high}${pair}`,
+            `${low}${mid}${mid}${high}${color.repeat(4)}`,
+            `${low}${color}${high}${color}`,
+            `${high}${high}${pair}`,
+            `${low}${low}${pair}`,
+            `${low}${low}${high}${triple}`,
+            `${low}${high}${high}${triple}`,
+            `${min}${high}${pair}`,
+            `${low}${max}${pair}`,
+            `<x:cfvo type="num" gte="1"/>${high}${pair}`,
+            `${low}<x:cfvo type="max"><m:f>5</m:f></x:cfvo>${pair}`,
+            `${low}<x:cfvo type="num"><x:f>2</x:f></x:cfvo>${pair}`,
+            `${low}${high}${color}<color/>`,
+            `${low}${high}${color}<x:color tint="1.1"/>`,
+            `${low}${high}${color}<x:color rgb="FFFF"/>`,
+            `${low}${high}${color}<x:color><x:color/></x:color>`,
+            `${low}${high}${pair}<x:extLst/>`,
+        ])('拒绝非法数量、顺序、阈值与颜色 %s', (body) => {
+            expect(() => parse(scaleRule(body))).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_WORKSHEET',
+                    path: '/xl/worksheets/sheet1.xml',
+                }),
+            );
+        });
+
+        it.each([
+            '<x:cfRule type="colorScale" priority="1"/>',
+            `<x:cfRule type="expression" priority="1">${scale(`${low}${high}${pair}`)}</x:cfRule>`,
+            `<x:cfRule type="colorScale" priority="1">${scale(`${low}${high}${pair}`)}<x:dataBar>${min}${max}</x:dataBar></x:cfRule>`,
+        ])('拒绝与规则类型冲突的色阶 %s', (body) => {
+            expect(() => parse(body)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+            );
+        });
+    });
+
+    describe('x14 图标集', () => {
+        const threshold = '<x:cfvo type="percent"><m:f>0</m:f></x:cfvo>';
+        const three = threshold.repeat(3);
+        const noIcon = '<x:cfIcon iconSet="NoIcons" iconId="0"/>';
+        function iconRule(children: string, attrs = '') {
+            return `<x:cfRule type="iconSet" priority="1"><x:iconSet ${attrs}>${children}</x:iconSet></x:cfRule>`;
+        }
+        it('保留省略的类型、忽略的属性和自定义图标声明顺序', () => {
+            const body = `${three}${noIcon}<x:cfIcon iconSet="4Rating" iconId="3"/><x:cfIcon iconSet="5Boxes" iconId="4"/>`;
+            const ext = parse(iconRule(body, 'custom="1" percent="0" reverse="1"')).extLst[0];
+            if (ext?.type !== 'conditionalFormattings') throw new Error('缺少 x14 条件格式');
+            const icons = ext.conditionalFormattings[0]?.cfRules[0]?.iconSet;
+            expect(icons).toMatchObject({
+                iconSet: undefined,
+                custom: true,
+                percent: false,
+                reverse: true,
+                showValue: undefined,
+                cfIcons: [
+                    { iconSet: 'NoIcons', iconId: 0 },
+                    { iconSet: '4Rating', iconId: 3 },
+                    { iconSet: '5Boxes', iconId: 4 },
+                ],
+            });
+            expect(icons?.cfvos).toHaveLength(3);
+        });
+        it.each([
+            iconRule(threshold.repeat(2)),
+            iconRule(three, 'custom="on"'),
+            iconRule(
+                `${three}${noIcon.repeat(2)}<x:cfIcon iconId="0" iconSet="3Stars"><x:bad/></x:cfIcon>`,
+                'custom="1"',
+            ),
+            iconRule(
+                `${three}${noIcon.repeat(2)}<x:cfIcon iconId="0" iconSet="3Stars"/>`,
+                'custom="0"',
+            ),
+            `<x:cfRule type="expression" priority="1"><x:iconSet>${three}</x:iconSet></x:cfRule>`,
+            iconRule(threshold.repeat(6)),
+            iconRule(three, 'iconSet="3Unknown"'),
+            iconRule(three, 'reverse="on"'),
+            iconRule(three, 'custom="true"'),
+            iconRule(`${three}${noIcon}`),
+            iconRule(`${three}${noIcon}${threshold}`, 'custom="true"'),
+            iconRule(`${three}${noIcon.repeat(2)}`, 'custom="true"'),
+            iconRule(`${three}${noIcon.repeat(4)}`, 'custom="true"'),
+            iconRule(
+                `${three}${noIcon.repeat(2)}<x:cfIcon iconSet="NoIcons" iconId="1"/>`,
+                'custom="true"',
+            ),
+            iconRule(
+                `${three}${noIcon.repeat(2)}<x:cfIcon iconSet="3Triangles" iconId="3"/>`,
+                'custom="true"',
+            ),
+            iconRule(`${three}${noIcon.repeat(2)}<x:cfIcon iconSet="3Stars"/>`, 'custom="true"'),
+            iconRule(`${three}${noIcon.repeat(2)}<x:cfIcon iconId="0"/>`, 'custom="true"'),
+            iconRule(`${min}${three}`),
+            iconRule(`${three}<x:cfvo type="max"/>`),
+            '<x:cfRule type="iconSet" priority="1"/>',
+        ])('拒绝非法图标或阈值 %s', (body) => {
+            expect(() => parse(body)).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_WORKSHEET',
+                    path: '/xl/worksheets/sheet1.xml',
+                }),
+            );
+        });
+    });
+
+    it('混合规则可同时读取色阶、图标集和 XML Tree 中的源码片段', () => {
         const sheet = parse(
             `<x:cfRule type="colorScale" priority="1"><x:colorScale><x:cfvo type="min"/><x:cfvo type="max"/><x:color rgb="FFFF0000"/><x:color rgb="FF00FF00"/></x:colorScale></x:cfRule>
             <x:cfRule type="iconSet" priority="2"><x:iconSet iconSet="3Triangles"><x:cfvo type="percent"><m:f>0</m:f></x:cfvo><x:cfvo type="percent"><m:f>33</m:f></x:cfvo><x:cfvo type="percent"><m:f>67</m:f></x:cfvo></x:iconSet></x:cfRule>
@@ -1526,8 +1715,18 @@ describe('工作表 x14 条件格式与数据条', () => {
         if (ext?.type !== 'conditionalFormattings')
             throw new Error('missing conditionalFormattings');
         expect(ext.conditionalFormattings[0]?.cfRules).toMatchObject([
-            { type: 'colorScale', priority: 1, dataBar: undefined },
-            { type: 'iconSet', priority: 2, dataBar: undefined },
+            {
+                type: 'colorScale',
+                priority: 1,
+                dataBar: undefined,
+                colorScale: { colors: [{ rgb: 'FFFF0000' }, { rgb: 'FF00FF00' }] },
+            },
+            {
+                type: 'iconSet',
+                priority: 2,
+                dataBar: undefined,
+                iconSet: { iconSet: '3Triangles' },
+            },
             {
                 type: 'expression',
                 priority: 3,

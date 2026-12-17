@@ -102,11 +102,15 @@ export type {
 export type { WorksheetExtension } from './extensions.js';
 export type { XmSqref } from './x14-common.js';
 export type {
+    X14CfIcon,
     X14CfRule,
     X14Cfvo,
+    X14ColorScale,
     X14ConditionalFormatting,
     X14ConditionalFormattingsExtension,
     X14DataBar,
+    X14IconSet,
+    X14IconSetType,
 } from './x14-conditional-formatting.js';
 export type { X14DataValidation, X14DataValidationsExtension } from './x14-data-validations.js';
 export type {
