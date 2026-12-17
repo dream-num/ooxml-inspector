@@ -12,16 +12,14 @@ import {
     parseXmlBoolean,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
-import { readExtLst } from '../shared/ext-lst.js';
-import type { UnknownExtension } from '../shared/ext-lst.js';
-import { readSlicerCaches } from '../shared/slicer-references.js';
-import type { SlicerCachesExtension } from '../shared/slicer-references.js';
 import { readBookViews } from './book-views.js';
 import type { WorkbookView } from './book-views.js';
 import { readCalcPr } from './calc-pr.js';
 import type { CalcPr } from './calc-pr.js';
 import { readDefinedNames } from './defined-names.js';
 import type { DefinedName } from './defined-names.js';
+import { readWorkbookExtensions } from './extensions.js';
+import type { WorkbookExtension } from './extensions.js';
 import { readExternalReferences } from './external-references.js';
 import type { ExternalReferenceRef } from './external-references.js';
 import { readFileVersion } from './file-version.js';
@@ -34,6 +32,7 @@ import type { WorkbookProtection } from './workbook-protection.js';
 export type { WorkbookView, WorkbookVisibility } from './book-views.js';
 export type { CalcMode, CalcPr, RefMode } from './calc-pr.js';
 export type { DefinedName } from './defined-names.js';
+export type { CalcFeaturesExtension, WorkbookExtension } from './extensions.js';
 export type { ExternalReferenceRef } from './external-references.js';
 export type { FileVersion } from './file-version.js';
 export type { PivotCacheRef } from './pivot-caches.js';
@@ -109,7 +108,7 @@ export interface WorkbookPart extends XmlPartModel {
     readonly calcPr: CalcPr | undefined;
     /** 按 pivotCaches 中的声明顺序排列，未声明时为空数组。 */
     readonly pivotCaches: readonly PivotCacheRef[];
-    readonly extLst: readonly (SlicerCachesExtension | UnknownExtension)[];
+    readonly extLst: readonly WorkbookExtension[];
 }
 
 const WORKBOOK_OBJECTS = new Set<string>(['all', 'placeholders', 'none']);
@@ -245,13 +244,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                             { path: partPath },
                         );
                     }
-                    extLst = readExtLst(
-                        r,
-                        isSpreadsheetNs,
-                        'INVALID_WORKBOOK',
-                        partPath,
-                        (reader, _tag, uri) => readSlicerCaches(reader, partPath, uri),
-                    );
+                    extLst = readWorkbookExtensions(r, partPath);
                     break;
             }
         });
