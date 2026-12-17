@@ -1,5 +1,7 @@
 # 工作表扩展中的数据验证
 
+跨表引用的数据验证由 Excel 写入工作表根级 `extLst/ext`（URI `{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}`）下的 `x14:dataValidations`。重存时会修正容器 `count`、省略默认布尔属性并清除 `xm:sqref` 的跟踪属性；以 `x12ac:list` 替代 `x14:formula1` 的规则会被移回标准 `dataValidations` 且丢失列表内容。
+
 ## 规范
 
 [MS-XLSX §2.2.4.12](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/07d607af-5618-4ca2-b683-6a78dc0d9627) 将工作表根级 `extLst/ext` 的 URI `{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}` 分配给 `x14:dataValidations`。标准节点的证据见 [工作表数据验证](hyperlinks-dv-tables.md)。
@@ -22,7 +24,9 @@
 
 `custom` 和 `list` 不使用第二个公式。§2.6.5 正文在描述 `formula1` 时也列出 [§2.4.66 list](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/de43f3b8-5c1b-4e5c-96a7-7f18e7bcdb6c) 作为替代项，但同节 XSD 没有列出这个子元素，且正文另有一条要求 `custom` 必须有 `formula1`。§2.4.66 明确提到 `custom` 和 `list`，限定在列表项需加引号时使用。
 
-## Mac Excel 16.115.3（16.115.26112915）实测
+## Excel for Mac 16.115.3（16.115.26112915）实测
+
+### 原生写出
 
 在 [样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cross-sheet-validation.xlsx) 的 `Source Data` 表 A1:A3 写入 Red、Blue、Gold，B1:B2 写入 1、10。通过 Excel 对象模型为 `Entry` 表添加三条验证，保存后检查 `xl/worksheets/sheet2.xml`。
 
@@ -57,7 +61,7 @@ Excel 写出的扩展 URI 包含小写 `4b89`，容器声明 `count="2"`。脱�
 <x12ac:list xmlns:x12ac="http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac">"Red,Blue","Gold"</x12ac:list>
 ```
 
-最后两例在保存前读取 B2 至 B4，Excel 对象模型分别报告列表验证和自定义验证，但两者的 `formula1` 都为空。该结果不能证明 Excel 能读取上述列表内容。
+最后两例在保存前读取 B2 至 B4，Excel 对象模型分别报告列表验证和自定义验证，但两者的 `formula1` 都为空。该结果不能证明 Excel 能读取上述列表内容（规则状态：`<x12ac:list>` 存在**规范正文与 XSD 冲突且 Excel 实测未证实读取**，实现取舍需维护者确认）。
 
 ## 未实测范围
 

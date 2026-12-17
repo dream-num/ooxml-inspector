@@ -2,7 +2,9 @@
 
 **读取已有格式、应用命名样式、修改命名样式是三个不同的问题。** 在下列样张中，打开文件时可从单元格 XF 读出当前基础格式。即使单元格 XF 显式写了 `applyFont="0"`，也不能据此用命名样式的字体替换当前字体。
 
-## 记录与引用
+## 规范
+
+### 记录与引用
 
 [ECMA-376 第四版](https://ecma-international.org/wp-content/uploads/ECMA-376_4th_edition_december_2012.zip) Part 1 §18.8.7–10、§18.8.45 定义了两类 [XF](./xfs.md)。[坐标规则](./coordinate-spec.md)先确定单元格使用哪条 `cellXfs` 记录。
 
@@ -14,7 +16,7 @@
 
 两个 `xfId` 指向同一个集合，均不能用作 `cellStyles` 的位置索引。Normal 的内建标识为 0。默认单元格记录是 `cellXfs[0]`，其数字格式可以与 Normal 不同。
 
-## 六组标记的含义
+### 六组标记的含义
 
 Strict 和 Transitional 的 `CT_Xf` 均允许省略六个布尔属性，架构没有为它们给出统一默认值。[MS-OI29500 §2.1.721](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/68362a4b-5589-4504-b566-e8154dce1de3) 区分所在集合。下表同时适用于 `applyFont`、`applyFill`、`applyBorder`、`applyNumberFormat`、`applyAlignment`、`applyProtection`。
 
@@ -25,7 +27,7 @@ Strict 和 Transitional 的 `CT_Xf` 均允许省略六个布尔属性，架构�
 
 Office 说明还要求单元格与基础样式的某组格式不同时，对应的单元格标记应为 1。格式冲突却写 0 或省略标记的输入不符合这一要求。Excel 如何处理此类文件要与上述约束分开看。
 
-## Excel for Mac 16.115.3（build 16.115.26112915）的行为
+## Excel for Mac 16.115.3（16.115.26112915）实测
 
 下述结论限于 [Transitional 样张](../../../../packages/xlsx/tests/fixtures/README.md) 的基础格式。
 
@@ -47,7 +49,7 @@ Office 说明还要求单元格与基础样式的某组格式不同时，对应�
 
 ECMA-376 第四版 Part 1 §18.8.45、附录 A.2 中，单元格 XF 的 `xfId` 可省略，XSD 没有给出默认值。下面用 Excel 对照省略、显式引用 0 和显式引用常规三种情况。
 
-[人工输入](../../../../packages/xlsx/tests/fixtures/synthetic/styles/normal-nonzero-xf.xlsx) 以 Excel 原生 Probe 工作簿为母本，交换两条 `cellStyleXfs` 记录并同步修改命名样式声明。Probe 指向 0，常规（builtinId 0）指向 1。A1:C1 分别用三条单元格 XF，除 `xfId` 外内容相同，均为粗体、黄底、百分比。D1 未写 `s`，使用默认单元格 XF。
+[合成输入](../../../../packages/xlsx/tests/fixtures/synthetic/styles/normal-nonzero-xf.xlsx) 以 Excel 原生 Probe 工作簿为母本，交换两条 `cellStyleXfs` 记录并同步修改命名样式声明。Probe 指向 0，常规（builtinId 0）指向 1。A1:C1 分别用三条单元格 XF，除 `xfId` 外内容相同，均为粗体、黄底、百分比。D1 未写 `s`，使用默认单元格 XF。
 
 | 坐标 | 输入单元格 XF 的 xfId | Excel 打开时的样式名 | 数字格式 | [直接重存件](../../../../packages/xlsx/tests/fixtures/excel-resaved/styles/normal-nonzero-xf.xlsx)的 xfId |
 | --- | --- | --- | --- | --- |
@@ -101,6 +103,6 @@ B1 表明这次更新以字体组为单位。在 [`synthetic/styles/apply-flags-
 - [将 Twin 的数字格式改为四位小数](../../../../packages/xlsx/tests/fixtures/excel-resaved/styles/shared-style-xf-edited.xlsx)，A1、B1 的名称仍为 Probe，格式均变为四位小数。C1 保留百分比。重存的两个名称仍引用同一 XF。在原共享输入上单独删除 Twin，重存后只剩 Normal，三格表现与删除 Probe 的单名称对照相同。
 - 在原生 Probe 母本中仅把 A1 所用的单元格 XF 的 xfId 从 1 改为 99，父级表仍为两项。A1 的样式名变为 Normal，粗体、黄底、两位小数、居中和解锁仍保留。重存把 xfId 改为 0。B1、C1 仍指向 Probe。
 
-## 适用边界
+## 未实测范围
 
 已核对六组组件的读取、应用与重存。修改命名样式后对现有单元格的传播实测了字体、填充、数字格式、对齐和保护。边框已验证启用与禁用后应用到新目标的区别，直接修改命名样式边框线型的对象模型调用失败，未验证该修改的传播。未实测 Windows、Web、Strict 文件、条件格式、表格样式或屏幕渲染。
