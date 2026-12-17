@@ -155,7 +155,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 | `xl/styles.xml` | `StylesPart` | `wb.parts.styles()` | 首次调用 `wb.parts.styles()`、工作簿样式查询、`cell.style()` 或通过 `declaredStyle()` 查询显式索引时加载，`FWorkbook` 缓存（失败不缓存） | 全部 10 样式区块 + `extLst`（详设见 [styles.md](./styles.md)） |
 | `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、视图/筛选/条件格式/验证/超链接/打印/分页/忽略错误/关系引用）+ `extLst` |
 | `xl/tables/table*.xml` | `TablePart` | `ws.parts.tables()` | 首次调 `ws.parts.tables()`、`ws.table*()`、`FCell.table()` 或 `wb.table*()`；表/工作簿内缓存 | 表格属性、`autoFilter`、`sortState`、`tableColumns`、`tableStyleInfo`、`extLst` |
-| `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时解析，按工作表缓存 | 名称、缓存 ID、数据标题、`location`、`extLst` |
+| `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时解析，按工作表缓存 | 名称、缓存 ID、数据标题、`location`、高级筛选（`filters`）、`extLst` |
 | `xl/comments*.xml` | `CommentsPart` | `ws.parts.comments()` | 首次调 `ws.parts.comments()`、`ws.comments()` 或 `FCell.comment()`；`FWorksheet` 缓存 | `authors`、单格 `commentList`（含富文本 `text`）、`extLst` |
 | `xl/metadata.xml` | `MetadataPart` | `wb.parts.metadata()` | 首次调 `wb.parts.metadata()`；`FWorkbook` 缓存 | `metadataTypes`、`metadataStrings`、`futureMetadata`（`DynamicArrayPropertiesExtension`）、`cellMetadata`、`valueMetadata`、`extLst` |
 | `xl/calcChain.xml` | `CalcChainPart` | `wb.parts.calcChain()` | 首次调 `wb.parts.calcChain()`；`FWorkbook` 缓存 | 至少 1 条 `<c>`（`i` 不做前项继承推断）、`extLst` |
@@ -173,7 +173,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 
-`WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。同一工作表内，同路径只保留首次出现的位置。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和筛选等区块可通过 `xmlDocument()` 查看。
+`WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。同一工作表内，同路径只保留首次出现的位置。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和报表筛选区（`pageFields`）等区块可通过 `xmlDocument()` 查看。
 
 `PivotTablePart.filters` 只表示高级筛选。省略时为 `undefined`，空容器保留空数组。外层 `filters.filters` 按文件顺序保存规则，独立保留 `count`、`evalOrder` 和省略的 `iMeasureFld`。每条规则的 `autoFilter` 复用工作表自动筛选模型。重复的规则 ID、非法规则属性或子元素顺序导致 `INVALID_PIVOT_TABLE`，内层非法区域沿用 `INVALID_CELL_REF`。字段索引的有效性留给 Facade。详见[高级筛选实测](../../research/xlsx/pivot-filters.md)。
 
@@ -205,11 +205,11 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 | `INVALID_SHARED_STRINGS` | `sharedStrings` 关系存在但目标 Part 缺失，或根节点不是 `<sst>` |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"`（`value`/`valueType`/`richText`）时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |
 | `INVALID_WORKSHEET` | 切片器引用、迷你图或 x14 数据验证扩展结构或属性非法（含缺少 `xm:sqref`），或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
-| `INVALID_CELL_REF` | x14 数据验证的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<mergeCell ref>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
+| `INVALID_CELL_REF` | 透视表高级筛选的内层 `autoFilter` 含非法区域，x14 数据验证的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<mergeCell ref>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，样式记录缺失必填项或格式非法，或[坐标样式](./styles.md#6-单元格坐标样式)、[直接引用查询](./styles.md#52-查询边界与错误时机)、[命名样式查找与反查](./styles.md#8-命名样式查询)或[字体颜色查询](./styles.md#11-字体与颜色)出现损坏引用或歧义 |
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序或属性非法 |
-| `INVALID_PIVOT_TABLE` | 透视表关系指向外部或缺失的目标，定义根元素、顶层子元素顺序或基数、必填属性、`location` 或扩展容器结构非法 |
+| `INVALID_PIVOT_TABLE` | 透视表关系指向外部或缺失的目标，定义根元素、顶层子元素顺序或基数、必填属性、`location` 或扩展容器结构非法，或高级筛选规则 ID 重复、属性或子元素结构非法 |
 | `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，缺少 `<authors>`/`<commentList>`/`<text>`、属性非法，或 [Facade 查询批注](./facade.md#22-工作表区域与单元格srcfacadeworksheet)时作者索引越界 |
 | `INVALID_METADATA` | `sheetMetadata` 关系多于一个、目标 Part 缺失、`metadata.xml` 根节点不是 `<metadata>`，或子区块乱序、缺失必填项或已知扩展载荷非法 |
 | `INVALID_CALC_CHAIN` | `calcChain` 关系多于一个、目标 Part 缺失、`calcChain.xml` 根节点不是 `<calcChain>`，或为空、子元素乱序或属性非法 |
