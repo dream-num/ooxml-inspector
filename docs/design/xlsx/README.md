@@ -157,7 +157,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `xl/workbook.xml` | `WorkbookPart` | `wb.parts.workbook` | `openWorkbook()` 时流式解析；`xmlDocument()` 懒缓存 | 全部 `<sheets>`（含 chartsheet/dialogsheet）、`fileVersion`、`workbookPr`、`workbookProtection`、`bookViews`、`externalReferences`、`definedNames`、`calcPr`、`pivotCaches`、`extLst` |
 | `xl/sharedStrings.xml` | `SharedStringsPart` | `wb.parts.sharedStrings()` | 首次调 `wb.parts.sharedStrings()`、`wb.sharedStrings()` 或 `t="s"` 格访问 `value`/`valueType`/`richText`；`FWorkbook` 缓存 | 忠实保留 `si: RichText[]`（`<r>/<rPr>` 与 `<rPh>/<phoneticPr>`）、`extLst` |
 | `xl/styles.xml` | `StylesPart` | `wb.parts.styles()` | 首次调用 `wb.parts.styles()`、工作簿样式查询、`cell.style()` 或通过 `declaredStyle()` 查询显式索引时加载，`FWorkbook` 缓存（失败不缓存） | 全部 10 样式区块 + `extLst`（详设见 [styles.md](./styles.md)） |
-| `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、视图/筛选/条件格式/验证/超链接/打印/分页/忽略错误/关系引用）+ `extLst` |
+| `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、视图/筛选/条件格式/验证/超链接/打印/分页/监视窗口/忽略错误/关系引用）+ `extLst` |
 | `xl/tables/table*.xml` | `TablePart` | `ws.parts.tables()` | 首次调 `ws.parts.tables()`、`ws.table*()`、`FCell.table()` 或 `wb.table*()`；按路径复用 Part 并缓存 | 表格属性、`autoFilter`、`sortState`、`tableColumns`、`tableStyleInfo`、`extLst` |
 | `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时按关系顺序解析，按路径复用 Part 并缓存 | 名称、缓存 ID、数据标题、`location`、`extLst` |
 | `xl/comments*.xml` | `CommentsPart` | `ws.parts.comments()` | 首次调 `ws.parts.comments()`、`ws.comments()` 或 `FCell.comment()`；按路径复用 Part 并缓存 | `authors`、单格 `commentList`（含富文本 `text`）、`extLst` |
@@ -176,6 +176,8 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | `xdr:` 3 类锚点与 5 类对象，内部 `a:` 子树委托 `drawingml`（`CT_Drawing` 规范无 `<extLst>`） |
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
+
+`WorksheetPart.cellWatches` 按文件顺序返回 `CellWatch` 数组，容器省略时返回空数组。显式容器至少有一项。`r` 沿用单格 A1 解析规则，保留地址原文和重复项。[Excel 重存](../../research/xlsx/worksheet/cell-watches.md)可能改变大小写、合并重复项。监视地址可以在 `dimension` 外，读取时不检查目标是否存在，也不扩展稀疏行列索引。
 
 `WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。重复引用保留位置，同路径复用同一实例。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和筛选等区块可通过 `xmlDocument()` 查看。
 
@@ -256,6 +258,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；
 17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`；
 18. [worksheet/extra-blocks.md](../../research/xlsx/worksheet/extra-blocks.md)：`<protectedRanges>`、顶层 `<sortState>`、`<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>`、`<ignoredErrors>` 及 `<drawing>`/`<legacyDrawing>`/`<legacyDrawingHF>`/`<picture>`；
+    [worksheet/cell-watches.md](../../research/xlsx/worksheet/cell-watches.md) 记录监视窗口的单格引用与重存结果。
     [worksheet/x14-sparklines.md](../../research/xlsx/worksheet/x14-sparklines.md) 记录迷你图目标属性和组顺序在重存前后的变化。
 19. [metadata.md](../../research/xlsx/metadata.md)：`xl/metadata.xml`（`XLDAPR` 动态数组元数据、`metadataTypes`、`metadataStrings`、`futureMetadata`、`cellMetadata` 与 `valueMetadata`）；
 20. [calc-chain.md](../../research/xlsx/calc-chain.md)：`xl/calcChain.xml`（`<calcChain>` 与 `<c>` 标志位）；

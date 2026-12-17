@@ -1522,3 +1522,61 @@ describe('工作表 x14 条件格式与数据条', () => {
         );
     });
 });
+
+describe('工作表监视窗口 cellWatches', () => {
+    const path = '/xl/worksheets/sheet1.xml';
+    const watches = '<cellWatches><cellWatch r="B1"/></cellWatches>';
+    function parse(body: string, ns = SPREADSHEET_NS) {
+        const part = makeWorksheetPart(
+            `<worksheet xmlns="${ns}" xmlns:x="urn:other">${body}</worksheet>`,
+        );
+        return parseWorksheetPart(part).cellWatches;
+    }
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+        '按文件顺序保留单格地址原文和重复项 %s',
+        (ns) => {
+            expect(parse('<sheetData/><x:cellWatches/>', ns)).toEqual([]);
+            const rel = ns === SPREADSHEET_NS ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS;
+            const result = parse(
+                `<sheetData/><customProperties><customPr xmlns:r="${rel}" name="p" r:id="rId1"/></customProperties>
+            <cellWatches>
+                <cellWatch r="d1"/><x:cellWatch r="A0"/>
+                <cellWatch r="XFD1048576"/><cellWatch r="d1"><x:future/></cellWatch>
+            </cellWatches><ignoredErrors><ignoredError sqref="B1"/></ignoredErrors>`,
+                ns,
+            );
+            expect(result).toEqual([{ r: 'd1' }, { r: 'XFD1048576' }, { r: 'd1' }]);
+        },
+    );
+
+    it.each([
+        '<sheetData/><cellWatch r="A1"/>',
+        '<sheetData/><cellWatches/>',
+        '<sheetData/><cellWatches><x:cellWatch r="B1"/></cellWatches>',
+        '<sheetData/><cellWatches><cellWatch/></cellWatches>',
+        '<sheetData/><cellWatches><cellWatch x:r="B1"/></cellWatches>',
+        '<sheetData/><cellWatches><cellWatch r=""/></cellWatches>',
+        '<sheetData/><cellWatches><cellWatch r="B1"/><c/></cellWatches>',
+        '<sheetData/><cellWatches><cellWatch r="B1"><c/></cellWatch></cellWatches>',
+        `<sheetData/>${watches}${watches}`,
+        `${watches}<sheetData/>`,
+        `<sheetData/><ignoredErrors><ignoredError sqref="B1"/></ignoredErrors>${watches}`,
+        `<sheetData/><smartTags/>${watches}`,
+        `<sheetData/>${watches}<customProperties/>`,
+        `<sheetData/>${watches}<printOptions/>`,
+    ])('拒绝非法结构 %s', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path }),
+        );
+    });
+
+    it.each(['B0', '2', 'A01', ' B1', 'A1:B1', 'A1 B1', 'Sheet1!A1', '$B$1'])(
+        '拒绝非单格地址 %s',
+        (cellRef) => {
+            expect(() =>
+                parse(`<sheetData/><cellWatches><cellWatch r="${cellRef}"/></cellWatches>`),
+            ).toThrowError(expect.objectContaining({ code: 'INVALID_CELL_REF', path, cellRef }));
+        },
+    );
+});

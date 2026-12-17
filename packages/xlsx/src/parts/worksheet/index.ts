@@ -15,6 +15,8 @@ import { readPhoneticPr } from '../shared/rich-text.js';
 import type { PhoneticPr } from '../shared/rich-text.js';
 import { readAutoFilter, readSortState } from './auto-filter.js';
 import type { AutoFilter, SortState } from './auto-filter.js';
+import { readCellWatches } from './cell-watches.js';
+import type { CellWatch } from './cell-watches.js';
 import { readCols } from './cols.js';
 import type { Col } from './cols.js';
 import { readConditionalFormatting } from './conditional-formatting.js';
@@ -76,6 +78,7 @@ export type {
     SortState,
     Top10Filter,
 } from './auto-filter.js';
+export type { CellWatch } from './cell-watches.js';
 export type { Col } from './cols.js';
 export type {
     CfRule,
@@ -178,6 +181,8 @@ export interface WorksheetPart extends XmlPartModel {
     readonly headerFooter: HeaderFooter | undefined;
     readonly rowBreaks: PageBreaks | undefined;
     readonly colBreaks: PageBreaks | undefined;
+    /** 按文件顺序保留监视项和重复引用，省略容器时为空数组。 */
+    readonly cellWatches: readonly CellWatch[];
     readonly ignoredErrors: readonly IgnoredError[];
     readonly drawing: WorksheetRelRef | undefined;
     readonly legacyDrawing: WorksheetRelRef | undefined;
@@ -186,6 +191,22 @@ export interface WorksheetPart extends XmlPartModel {
     readonly tableParts: readonly TablePartRef[];
     readonly extLst: readonly WorksheetExtension[];
 }
+
+// CT_Worksheet 中可排在 cellWatches 之后的元素。只检查与该容器的相对顺序。
+const AFTER_CELL_WATCHES = new Set([
+    'ignoredErrors',
+    'smartTags',
+    'drawing',
+    'legacyDrawing',
+    'legacyDrawingHF',
+    'drawingHF',
+    'picture',
+    'oleObjects',
+    'controls',
+    'webPublishItems',
+    'tableParts',
+    'extLst',
+]);
 
 /**
  * 通过 `XmlReader` 单遍流式解析工作表 Part 为忠实的 `WorksheetPart`。
@@ -215,6 +236,8 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let headerFooter: HeaderFooter | undefined;
     let rowBreaks: PageBreaks | undefined;
     let colBreaks: PageBreaks | undefined;
+    let cellWatches: readonly CellWatch[] | undefined;
+    let pastCellWatches = false;
     let ignoredErrors: readonly IgnoredError[] | undefined;
     let drawing: WorksheetRelRef | undefined;
     let legacyDrawing: WorksheetRelRef | undefined;
@@ -236,6 +259,15 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
+            }
+            if (AFTER_CELL_WATCHES.has(child.name)) {
+                pastCellWatches = true;
+            } else if (cellWatches !== undefined) {
+                throw new XlsxError(
+                    'INVALID_WORKSHEET',
+                    `Unexpected <${child.name}> after <cellWatches> in ${partPath}`,
+                    { path: partPath },
+                );
             }
             switch (child.name) {
                 case 'sheetPr':
@@ -434,6 +466,22 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     colBreaks = readPageBreaks(r, child, partPath, 'colBreaks');
                     break;
+                case 'cellWatch':
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Unexpected <cellWatch> outside <cellWatches> in ${partPath}`,
+                        { path: partPath },
+                    );
+                case 'cellWatches':
+                    if (rows === undefined || pastCellWatches) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Misplaced <cellWatches> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    cellWatches = readCellWatches(r, partPath);
+                    break;
                 case 'ignoredErrors':
                     if (ignoredErrors !== undefined) {
                         throw new XlsxError(
@@ -533,6 +581,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         headerFooter,
         rowBreaks,
         colBreaks,
+        cellWatches: cellWatches ?? [],
         ignoredErrors: ignoredErrors ?? [],
         drawing,
         legacyDrawing,
