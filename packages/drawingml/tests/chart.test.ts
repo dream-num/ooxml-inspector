@@ -588,3 +588,77 @@ describe('数据标签集合的引导线扩展', () => {
         expectChartError(chart(body));
     });
 });
+
+describe('图表样式分支', () => {
+    const chart = '<c:chart><c:plotArea><c:pieChart/></c:plotArea></c:chart>';
+    const wrap = (body: string, ns = DRAWINGML_CHART_NS) =>
+        `<c:chartSpace xmlns:c="${ns}" xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="http://schemas.microsoft.com/office/drawing/2007/8/2/chart" xmlns:u="urn:other">${body}</c:chartSpace>`;
+    const alternate = (branches: string) => `<m:AlternateContent>${branches}</m:AlternateContent>`;
+    const choice = '<m:Choice Requires="v"><v:style val="148"/></m:Choice>';
+    const fallback = '<m:Fallback><c:style val="48"/></m:Fallback>';
+    const pair = alternate(choice + fallback);
+
+    it('按命名空间识别样式，保留 Choice 顺序、Requires 原文和未知分支的位置', () => {
+        const first = '<m:Choice Requires="u"><u:style val="0"/></m:Choice>';
+        const branches = first + choice.replace('"v"', '" v  u "') + fallback;
+        const part = parseChartXml(wrap(alternate(branches) + chart, DRAWINGML_CHART_STRICT_NS));
+        expect(part.style).toBeUndefined();
+        expect(part.styleAlternatives).toStrictEqual({
+            choices: [
+                { requires: 'u', style: undefined, c14Style: undefined },
+                { requires: ' v  u ', style: undefined, c14Style: 148 },
+            ],
+            fallback: { style: 48 },
+        });
+    });
+
+    it('标准样式可以单独出现在 Choice 中，区分空 Fallback 和省略', () => {
+        const standard = '<m:Choice Requires="u"><c:style val="1"/></m:Choice>';
+        const part = parseChartXml(wrap(alternate(standard) + chart));
+        expect(part.styleAlternatives).toStrictEqual({
+            choices: [{ requires: 'u', style: 1, c14Style: undefined }],
+            fallback: undefined,
+        });
+        expect(
+            parseChartXml(wrap(alternate(`${standard}<m:Fallback/>`) + chart)).styleAlternatives
+                ?.fallback,
+        ).toStrictEqual({ style: undefined });
+    });
+
+    it('无关分支不占用样式位置，也不向下搜索同名元素', () => {
+        const other = alternate('<m:Choice Requires="u"><u:other><v:style/></u:other></m:Choice>');
+        const part = parseChartXml(wrap(`${other}<c:style val="2"/>${chart}${other}`));
+        expect(part.style).toBe(2);
+        expect(part.styleAlternatives).toBeUndefined();
+        expect(parseChartXml(wrap(chart)).styleAlternatives).toBeUndefined();
+    });
+
+    it.each([
+        pair.replace('148', '1.2'),
+        pair.replace('<v:style val="148"/>', '<v:style val="148"><c:style/></v:style>'),
+        pair.replace('<c:style val="48"/>', '<v:style val="148"/>'),
+        pair.replace('<m:Fallback>', '<m:Other/><m:Fallback>'),
+        pair.replace('148', '149'),
+        pair.replace('148', '100'),
+        pair.replace(' val="148"', ''),
+        pair.replace('"48"', '"0"'),
+        pair.replace('"48"', '"49"'),
+        pair.replace('"48"', '"47"'),
+        pair.replace('Requires="v"', 'Requires=" "'),
+        pair.replace('Requires=', 'm:Requires='),
+        pair.replace('<m:Fallback>', '<m:Fallback xml:space="preserve">'),
+        pair.replace('<m:AlternateContent>', '<m:AlternateContent invalid="1">'),
+        pair.replace('</m:Choice>', '<c:style val="48"/></m:Choice>'),
+        pair.replace('</m:Fallback>', '<c:style val="48"/></m:Fallback>'),
+        alternate(choice),
+        alternate(fallback),
+        alternate(fallback + choice),
+        alternate(choice + fallback + fallback),
+        pair + pair,
+        `${pair}<c:style val="1"/>`,
+        `<c:style val="1"/>${pair}`,
+        chart + pair,
+    ])('拒绝非法样式或分支结构 %#', (xml) => {
+        expectChartError(wrap(xml.startsWith(chart) ? xml : xml + chart));
+    });
+});
