@@ -67,7 +67,9 @@
 - `parseChartPart(part: Part): ChartPart`
 - `ChartPart`（实现 `DrawingMlPartModel`，提供 `path`、`rawPart` 与懒解析缓存的 `xmlDocument()`）：
   - 顶层属性：`date1904`、`lang`、`roundedCorners`、`style`（1–48）、`clrMapOvr`、`pivotSource`、`protection`、`chart`、`spPr`、`txPr`、`externalData`、`printSettings`、`userShapesRId`、`extLst: readonly DrawingExtension[]`（按 `dml-chart.xsd` `CT_Extension`，`uri` 可选；尽管 XSD 的 `<xsd:any processContents="lax"/>` 默认 `minOccurs="1"`，真实 Excel 会写出零子元素的自闭合 `<c:ext uri="..."/>`，因此刻意不对未知 `<c:ext>` 强校验子元素个数，仅在后续为特定 URI 强类型建模时校验其载荷结构）。
-  - `chart: Chart`：`title`（`ChartTx` 支持 `strRef` 与 `rich` 复用 `DrawingTextBody`）、`autoTitleDeleted`、`view3D`、`plotArea`、`legend`、`plotVisOnly`、`dispBlanksAs`、`showDLblsOverMax`。
+  - `chart: Chart`：`title`（`ChartTx` 支持 `strRef` 与 `rich` 复用 `DrawingTextBody`）、`autoTitleDeleted`、`view3D`、`plotArea`、`legend`、`plotVisOnly`、`dispBlanksAs`、`showDLblsOverMax`、`extLst: readonly ChartExtension[]`。
+    - `ChartPart.chart.extLst` 只读图表主体扩展，与根上的 `ChartPart.extLst` 分开。按[样张中的 URI](../research/drawingml/chart-data-display.md) 忽略大小写识别 `dataDisplayOptions16`，保留 URI 大小写和条目顺序。已知载荷结构或布尔词法非法时抛出 `INVALID_CHART`。其他条目（含未写 URI 的条目）保留为 `UnknownDrawingExtension`。
+    - 缺少 `dispNaAsBlank` 元素时该字段为 `undefined`。元素存在但省略 `val` 时读为 `false`，依据是 `CT_BooleanFalse` 的默认值和 Excel 重存结果。可通过 `xmlDocument()` 检查原始写法。该开关与 `dispBlanksAs` 分别读取，不推算图表显示效果。
   - `plotArea: ChartPlotArea`：`layout`、`charts: readonly ChartPlot[]`（覆盖 ECMA-376 全部 16 种图表元素及组合图顺序）、`axes: readonly ChartAxis[]`（`catAx`/`valAx`/`dateAx`/`serAx`）、`dTable`、`spPr`。
   - 数据源与系列细节：`ChartNumDataSource`、`ChartAxDataSource`（含 `multiLvlStrRef`）、`ChartSerTx`、`ChartDataLabels`/`ChartDataLabel`、`ChartDataPoint`、`ChartMarker`、`ChartTrendline`、`ChartErrorBars`。
   - `ChartSeriesBase`、`ChartDataPoint` 与 `ChartDataLabel` 的 `extLst` 各自按顺序返回 `readonly ChartSeriesExtension[]`。按[实测 URI](../research/drawingml/chart-identifiers.md) 忽略大小写识别 `uniqueId`，保留 URI 大小写和 `val` 字符串。已知条目应当有且只有一个 `c16:uniqueId` 子元素，且必须声明 `val`，否则抛出 `INVALID_CHART`。其他条目（含省略 URI 的条目）保留原始节点。

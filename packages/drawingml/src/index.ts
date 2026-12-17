@@ -33,6 +33,7 @@ export type {
     ChartDataLabelsExtension,
     ChartDataLabelsExtensionChild,
 } from './chart/data-labels-extensions.js';
+export type { ChartExtension, ChartDataDisplayOptions16Extension } from './chart/extensions.js';
 export { parseChartPart } from './chart/index.js';
 export type {
     Chart,
