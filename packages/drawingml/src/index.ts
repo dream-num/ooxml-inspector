@@ -158,3 +158,4 @@ export type {
     ThemeFormatScheme,
     ThemePart,
 } from './main/theme.js';
+export type { ThemeExtension, ThemeFamilyExtension } from './main/theme-extensions.js';

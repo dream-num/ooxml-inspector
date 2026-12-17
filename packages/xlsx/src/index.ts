@@ -104,6 +104,8 @@ export type {
     SupplementalFont,
     SystemColorVal,
     ThemeElements,
+    ThemeExtension,
+    ThemeFamilyExtension,
     ThemeFont,
     ThemeFontScheme,
     ThemeFormatScheme,
