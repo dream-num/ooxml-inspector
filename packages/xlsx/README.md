@@ -159,7 +159,7 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 
 Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments, persons, dynamic arrays, x14 sparklines, data validations, conditional formatting / data bars, and slicer references and views) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Look for `slicerCaches` in `wb.parts.workbook.extLst` and `slicerList` in `ws.parts.worksheet.extLst` to inspect slicer references. Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
 
-`parts.drawing()` preserves `mc:AlternateContent` choices and fallback objects. `parts.charts()` lists standard chart references from all branches, including duplicates. For ChartEx, inspect `graphic.chartExRId` on the graphic frame.
+`parts.drawing()` preserves `mc:AlternateContent` choices and fallback objects. `parts.charts()` returns the referenced standard chart parts in anchor and branch order, including duplicates. For ChartEx, inspect `graphic.chartExRId` on the graphic frame.
 
 ### Error Handling
 
