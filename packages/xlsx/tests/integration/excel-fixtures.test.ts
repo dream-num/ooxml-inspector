@@ -1834,6 +1834,38 @@ describe('integration: XLSX fixtures', () => {
         ]);
     });
 
+    it('分别读取柱形图、折线图和散点图的显示单位标签', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-display-units.xlsx'));
+        const charts = wb.worksheetAt(0)?.parts.charts();
+        function units(chart: number, pos: 'b' | 'l') {
+            const axis = charts?.[chart]?.chart.plotArea.axes.find((a) => a.axPos === pos);
+            if (axis?.type !== 'valAx') expect.unreachable();
+            return axis.dispUnits;
+        }
+        const label = units(0, 'l')?.dispUnitsLbl;
+        expect(label?.layout?.manualLayout).toMatchObject({ xMode: 'edge', yMode: 'edge' });
+        if (label?.tx?.type !== 'rich') expect.unreachable();
+        expect(drawingTextBodyToPlainText(label.tx.rich)).toBe('Sales (k)');
+        expect(label.spPr?.ln).toMatchObject({
+            w: 28575,
+            fill: { type: 'solidFill', color: { type: 'srgbClr', val: '174B91' } },
+        });
+        const automatic = units(1, 'l')?.dispUnitsLbl;
+        expect(automatic?.tx).toBeUndefined();
+        expect(automatic?.txPr?.paragraphs[0]?.endParaRPr?.lang).toBe('zh-CN');
+        expect(automatic?.spPr?.ln?.w).toBe(28575);
+        expect(units(3, 'b')).toStrictEqual({
+            builtInUnit: 'thousands',
+            custUnit: undefined,
+            dispUnitsLbl: undefined,
+        });
+        expect(units(3, 'l')).toStrictEqual({
+            builtInUnit: undefined,
+            custUnit: 2500,
+            dispUnitsLbl: { layout: undefined, tx: undefined, spPr: undefined, txPr: undefined },
+        });
+    });
+
     it('reads charts.xlsx (4 real Excel charts: barChart, lineChart, pieChart, scatterChart)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/charts.xlsx'));
         const sheet = wb.worksheetAt(0);
