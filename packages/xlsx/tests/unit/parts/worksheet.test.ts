@@ -1522,3 +1522,134 @@ describe('工作表 x14 条件格式与数据条', () => {
         );
     });
 });
+
+describe('工作表合并计算', () => {
+    function parse(body: string, strict = false) {
+        const ns = strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+        const rel = strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:r="${rel}" xmlns:e="urn:other"><sheetData/>${body}</worksheet>`,
+            ),
+        ).dataConsolidate;
+    }
+
+    it('区分省略、空声明和显式默认值', () => {
+        expect(parse('<e:dataConsolidate/>')).toBeUndefined();
+        expect(parse('<dataConsolidate/>')).toStrictEqual({
+            function: undefined,
+            startLabels: undefined,
+            leftLabels: undefined,
+            topLabels: undefined,
+            link: undefined,
+            dataRefs: undefined,
+        });
+        expect(
+            parse(
+                '<dataConsolidate function="sum" startLabels="0" leftLabels="true" topLabels="false" link="0"><dataRefs/></dataConsolidate>',
+            ),
+        ).toStrictEqual({
+            function: 'sum',
+            startLabels: false,
+            leftLabels: true,
+            topLabels: false,
+            link: false,
+            dataRefs: { count: undefined, items: [] },
+        });
+    });
+
+    it('保留 Strict 的来源顺序、重复项、计数和未解析的关系 ID', () => {
+        const value = parse(
+            `<dataConsolidate function="stdDevp" startLabels="1">
+            <dataRefs count=" +02 ">
+                <dataRef sheet="Q_x0020_1" ref="a1:b5" r:id="other"/>
+                <e:dataRef/>
+                <dataRef name="North_x005F_x0041_"/>
+                <dataRef name="North_x005F_x0041_"/>
+            </dataRefs>
+        </dataConsolidate>`,
+            true,
+        );
+        expect(value).toStrictEqual({
+            function: 'stdDevp',
+            startLabels: true,
+            leftLabels: undefined,
+            topLabels: undefined,
+            link: undefined,
+            dataRefs: {
+                count: 2,
+                items: [
+                    { ref: 'a1:b5', sheet: 'Q 1', name: undefined, rId: 'other' },
+                    { ref: undefined, sheet: undefined, name: 'North_x0041_', rId: undefined },
+                    { ref: undefined, sheet: undefined, name: 'North_x0041_', rId: undefined },
+                ],
+            },
+        });
+    });
+
+    it('接受外部名称和绝对区域，保持原文', () => {
+        expect(
+            parse(
+                '<dataConsolidate><dataRefs count="0"><dataRef name="Sales" r:id="rId2"/><dataRef sheet="S" ref="$A$1"/></dataRefs></dataConsolidate>',
+            )?.dataRefs,
+        ).toMatchObject({
+            count: 0,
+            items: [
+                { name: 'Sales', rId: 'rId2' },
+                { sheet: 'S', ref: '$A$1' },
+            ],
+        });
+    });
+
+    it('仅 Transitional 允许 leftLabels', () => {
+        expect(() => parse('<dataConsolidate leftLabels="0"/>', true)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+
+    it.each([
+        '<dataConsolidate/><dataConsolidate/>',
+        '<dataConsolidate/><sortState ref="A1"/>',
+        '<mergeCells/><dataConsolidate/>',
+        '<dataConsolidate function="SUM"/>',
+        '<dataConsolidate topLabels="yes"/>',
+        '<dataConsolidate leftLabels="&#160;1"/>',
+        '<dataConsolidate><dataRefs count="2&#160;"/></dataConsolidate>',
+        '<dataConsolidate link="2"/>',
+        '<dataConsolidate><dataRef name="n"/></dataConsolidate>',
+        '<dataConsolidate><dataRefs/><dataRefs/></dataConsolidate>',
+        '<dataConsolidate><dataRefs count="4294967296"/></dataConsolidate>',
+        ...[
+            '<bad/>',
+            '<dataRef/>',
+            '<dataRef ref="A1"/>',
+            '<dataRef sheet="S"/>',
+            '<dataRef name="n" sheet="S" ref="A1"/>',
+            '<dataRef name="n" ref="A1"/>',
+            '<dataRef name="n" sheet="S"/>',
+            '<dataRef name="n" r:id=" "/>',
+            '<dataRef name="n"><bad/></dataRef>',
+        ].map((x) => `<dataConsolidate><dataRefs>${x}</dataRefs></dataConsolidate>`),
+    ])('拒绝非法声明 %s', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+
+    it('指出来源区域的错误位置', () => {
+        expect(() =>
+            parse(
+                '<dataConsolidate><dataRefs><dataRef sheet="S" ref="B2:A1"/></dataRefs></dataConsolidate>',
+            ),
+        ).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_CELL_REF',
+                cellRef: 'B2:A1',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+});

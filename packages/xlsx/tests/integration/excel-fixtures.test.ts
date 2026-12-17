@@ -2339,3 +2339,58 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
         { name: 'Product' },
     ]);
 });
+
+describe('Excel 工作表合并计算', () => {
+    it('按需读取合并计算所在的工作表时拒绝冲突的来源', () => {
+        const parts = unzipSync(loadFixture('excel-native/worksheet/data-consolidate-links.xlsx'));
+        const path = 'xl/worksheets/sheet2.xml';
+        const xml = strFromU8(parts[path] ?? new Uint8Array());
+        parts[path] = strToU8(xml.replace('<dataRef ref=', '<dataRef name="Sales" ref='));
+        const wb = openWorkbook(zipSync(parts));
+        expect(wb.worksheet('NoMerge')?.parts.worksheet.dataConsolidate).toBeUndefined();
+        expect(() => wb.worksheet('Merges')).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${path}` }),
+        );
+    });
+
+    it('按工作表读取标签、链接选项和来源', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/data-consolidate-links.xlsx'));
+        expect(wb.worksheet('NoMerge')?.parts.worksheet.dataConsolidate).toBeUndefined();
+        expect(wb.worksheet('Merges')?.parts.worksheet.dataConsolidate).toStrictEqual({
+            function: 'average',
+            topLabels: true,
+            leftLabels: true,
+            startLabels: undefined,
+            link: true,
+            dataRefs: {
+                count: 2,
+                items: [
+                    { sheet: 'NoMerge', ref: 'D1:E3', name: undefined, rId: undefined },
+                    { sheet: 'NoMerge', ref: 'G1:H3', name: undefined, rId: undefined },
+                ],
+            },
+        });
+    });
+
+    it('分别保留指向同一区域的坐标和名称，不补默认函数', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/defined-names.xlsx'));
+        expect(wb.worksheet('Data')?.parts.worksheet.dataConsolidate).toBeUndefined();
+        const copy = openWorkbook(
+            loadFixture('excel-native/worksheet/data-consolidate-names.xlsx'),
+        );
+        expect(copy.worksheet('Data')?.parts.worksheet.dataConsolidate).toStrictEqual({
+            function: undefined,
+            topLabels: undefined,
+            leftLabels: undefined,
+            startLabels: undefined,
+            link: undefined,
+            dataRefs: {
+                count: 2,
+                items: [
+                    { sheet: 'Data', ref: 'A2:A3', name: undefined, rId: undefined },
+                    { sheet: undefined, ref: undefined, name: 'SalesTotal', rId: undefined },
+                ],
+            },
+        });
+    });
+});

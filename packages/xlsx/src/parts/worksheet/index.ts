@@ -19,6 +19,8 @@ import { readCols } from './cols.js';
 import type { Col } from './cols.js';
 import { readConditionalFormatting } from './conditional-formatting.js';
 import type { ConditionalFormatting } from './conditional-formatting.js';
+import { readDataConsolidate } from './data-consolidate.js';
+import type { DataConsolidate } from './data-consolidate.js';
 import { readDataValidations } from './data-validations.js';
 import type { DataValidations } from './data-validations.js';
 import { readDimension } from './dimension.js';
@@ -91,6 +93,12 @@ export type {
     TimePeriod,
     X14CfRuleIdExtension,
 } from './conditional-formatting.js';
+export type {
+    DataConsolidate,
+    DataConsolidateFunction,
+    DataRef,
+    DataRefs,
+} from './data-consolidate.js';
 export type {
     DataValidation,
     DataValidationErrorStyle,
@@ -167,6 +175,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly protectedRanges: readonly ProtectedRange[];
     readonly autoFilter: AutoFilter | undefined;
     readonly sortState: SortState | undefined;
+    readonly dataConsolidate: DataConsolidate | undefined;
     readonly mergeCells: readonly MergeCell[];
     readonly phoneticPr: PhoneticPr | undefined;
     readonly conditionalFormattings: readonly ConditionalFormatting[];
@@ -187,6 +196,22 @@ export interface WorksheetPart extends XmlPartModel {
     readonly extLst: readonly WorksheetExtension[];
 }
 
+// CT_Worksheet 中排在 dataConsolidate 之前的元素。仅检查合并计算的位置。
+const beforeConsolidation = new Set([
+    'sheetPr',
+    'dimension',
+    'sheetViews',
+    'sheetFormatPr',
+    'cols',
+    'sheetData',
+    'sheetCalcPr',
+    'sheetProtection',
+    'protectedRanges',
+    'scenarios',
+    'autoFilter',
+    'sortState',
+]);
+
 /**
  * 通过 `XmlReader` 单遍流式解析工作表 Part 为忠实的 `WorksheetPart`。
  */
@@ -204,6 +229,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let protectedRanges: readonly ProtectedRange[] | undefined;
     let autoFilter: AutoFilter | undefined;
     let sortState: SortState | undefined;
+    let dataConsolidate: DataConsolidate | undefined;
     let mergeCells: readonly MergeCell[] | undefined;
     let phoneticPr: PhoneticPr | undefined;
     const conditionalFormattings: ConditionalFormatting[] = [];
@@ -233,9 +259,21 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
             );
         }
 
+        let pastConsolidation = false;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
+            }
+            if (beforeConsolidation.has(child.name)) {
+                if (dataConsolidate !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Unexpected <${child.name}> after <dataConsolidate> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+            } else if (child.name !== 'dataConsolidate') {
+                pastConsolidation = true;
             }
             switch (child.name) {
                 case 'sheetPr':
@@ -330,6 +368,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         );
                     }
                     sortState = readSortState(r, child, partPath);
+                    break;
+                case 'dataConsolidate':
+                    if (dataConsolidate !== undefined || pastConsolidation) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate or out-of-order <dataConsolidate> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    dataConsolidate = readDataConsolidate(r, child, partPath);
                     break;
                 case 'mergeCells':
                     if (mergeCells !== undefined) {
@@ -522,6 +570,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         protectedRanges: protectedRanges ?? [],
         autoFilter,
         sortState,
+        dataConsolidate,
         mergeCells: mergeCells ?? [],
         phoneticPr,
         conditionalFormattings,
