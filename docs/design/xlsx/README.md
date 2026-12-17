@@ -235,6 +235,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 每条 OOXML / Excel 行为规则的规范条款与真实 Microsoft Excel 实测结论独立沉淀在 `docs/research/xlsx/`（与代码设计解耦）：
 
 1. [workbook.md](../../research/xlsx/workbook.md)：工作簿定位、Strict/Transitional 命名空间与关系 URI、`<sheets>` 顺序与 `chartsheet` 过滤、`state` 枚举、`date1904`；
+    [工作簿属性扩展](../../research/xlsx/workbook-properties.md) 记录两种同名属性扩展和兼容版本的重存结果。
     [pivot-caches.md](../../research/xlsx/pivot-caches.md) 记录工作簿与透视表如何引用共享缓存，以及 Excel 重存时缓存 ID 的变化。
     [透视缓存定义、字段和共享项](../../research/xlsx/pivot-cache-definition.md) 记录未保存源记录时的声明计数及共享项的取值边界。
     [透视缓存记录、共享索引与重算](../../research/xlsx/pivot-cache-records.md) 记录修改共享索引后的汇总变化和日期序列号边界。
