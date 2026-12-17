@@ -71,7 +71,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 工作簿级跨表查找与语义辅助：`definedName(name, options?)`、`definedNames(options?)`（表局部名称遮蔽同名全局名称）、`table(name)`、`tables()`、`person(id)`、`sharedStrings()`（解码后的共享字符串数组，单趟 `ST_Xstring` 解码并排除 `<rPh>` 拼音节点）、`date1904`。
   - `defaultStyle()` 查询默认单元格格式（`cellXfs[0]`）。缺少样式表或该记录时返回 `undefined`。默认格式可以与常规命名样式不同。
   - `namedStyles()` 按文件顺序列出所有声明，包括隐藏和未命名项。`namedStyle(name)` 按文件中的名称查找，忽略大小写。`normalStyle()` 按内建 ID 0 查找常规声明。`namedStyle(name)` 和 `normalStyle()` 均在查无匹配时返回 `undefined`，匹配多条时抛出 `INVALID_STYLES`。
-  - Part Model 与 XML/OPC 下钻入口：`parts`（`WorkbookParts`：`workbook`、`sharedStrings()`、`styles()`、`theme()`、`metadata()`、`calcChain()`、`coreProperties()`、`extendedProperties()`、`customProperties()`、`externalLinks()`、`persons()`）、`xmlDocument()`、`rawPart`、`rawPackage`。
+  - Part Model 与 XML/OPC 下钻入口：`parts`（`WorkbookParts`：`workbook`、`sharedStrings()`、`styles()`、`theme()`、`metadata()`、`calcChain()`、`coreProperties()`、`extendedProperties()`、`customProperties()`、`externalLinks()`、`pivotCacheDefinition(cacheId)`、`pivotCacheDefinitions()`、`persons()`）、`xmlDocument()`、`rawPart`、`rawPackage`。
 - **`FWorksheet`**（`kind: 'worksheet'`、`tabIndex`）
   - 基本信息与范围：`name`、`sheetId`、`state`、`path`、`dimension()`、`usedRange()`、`mergedRanges()`。
   - 坐标、区域与稀疏遍历：`cell(ref | row, col)`、`range(ref | r1, c1, r2, c2)`、`iterCells()`、`row(n)`、`col(index | letter)`（非法坐标抛 `XlsxError('INVALID_CELL_REF')`）。
@@ -128,6 +128,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 | `docProps/app.xml` | `wb.parts.extendedProperties()` | `ExtendedPropertiesPart` |
 | `docProps/custom.xml` | `wb.parts.customProperties()` | `CustomPropertiesPart` |
 | `xl/externalLinks/externalLink*.xml` | `wb.parts.externalLinks()` | `ExternalLinkPart` |
+| `xl/pivotCache/pivotCacheDefinition*.xml` | `wb.parts.pivotCacheDefinition(cacheId)` 或 `wb.parts.pivotCacheDefinitions()` | `PivotCacheDefinitionPart` |
 | `xl/chartsheets/sheet*.xml` | `cs.parts.chartsheet` | `ChartsheetPart` |
 | `xl/threadedComments/threadedComment*.xml` | `ws.parts.threadedComments()` | `ThreadedCommentsPart` |
 | `xl/persons/person.xml` | `wb.parts.persons()` | `PersonsPart` |

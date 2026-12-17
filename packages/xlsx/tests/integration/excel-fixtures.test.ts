@@ -1899,3 +1899,103 @@ describe('Excel 图片平铺', () => {
         }
     });
 });
+
+describe('Excel 透视缓存定义', () => {
+    it('按工作簿顺序延迟加载并复用定义，区分空共享项和数值统计', () => {
+        const { parts } = openWorkbook(
+            loadFixture('excel-native/workbook/pivot-cache-references.xlsx'),
+        );
+        const definitions = parts.pivotCacheDefinitions();
+        expect(parts.pivotCacheDefinitions()).toBe(definitions);
+        expect(definitions).toHaveLength(2);
+        const [first, second] = definitions;
+        expect(parts.pivotCacheDefinition(0)).toBe(first);
+        expect(parts.pivotCacheDefinition(4)).toBe(second);
+        expect(first).toMatchObject({
+            rId: 'rId1',
+            saveData: undefined,
+            refreshedBy: 'fixture',
+            recordCount: 4,
+            createdVersion: 8,
+            minRefreshableVersion: 3,
+            cacheSource: { type: 'worksheet', worksheetSource: { sheet: 'Sales', ref: 'A1:C5' } },
+            cacheFields: {
+                count: 3,
+                fields: [
+                    {
+                        name: 'Region',
+                        sharedItems: {
+                            count: 3,
+                            items: [
+                                { type: 's', v: 'East' },
+                                { type: 's', v: 'West' },
+                                { type: 's', v: 'North' },
+                            ],
+                        },
+                    },
+                    { name: 'Product', sharedItems: { count: undefined, items: [] } },
+                    {
+                        name: 'Amount',
+                        sharedItems: {
+                            containsInteger: true,
+                            containsString: false,
+                            minValue: 3,
+                            maxValue: 12,
+                            items: [],
+                        },
+                    },
+                ],
+            },
+        });
+        expect(second).toMatchObject({
+            recordCount: 3,
+            cacheSource: { worksheetSource: { ref: 'E1:F4' } },
+        });
+        expect(first?.xmlDocument()).toBe(first?.xmlDocument());
+        expect(first?.xmlDocument().root.name).toBe('pivotCacheDefinition');
+        expect(first?.extLst.map((ext) => ext.type)).toEqual(['unknown', 'unknown']);
+    });
+
+    it('保留混合字段中布尔、数字、错误和空值的顺序', () => {
+        const [def] = openWorkbook(
+            loadFixture('excel-resaved/workbook/pivot-cache-mixed.xlsx'),
+        ).parts.pivotCacheDefinitions();
+        expect(def?.refreshOnLoad).toBe(true);
+        expect(def?.missingItemsLimit).toBe(0);
+        expect(def?.cacheFields.fields[0]?.sharedItems).toMatchObject({
+            containsBlank: true,
+            containsMixedTypes: true,
+            containsNumber: true,
+            minValue: -1.5,
+            maxValue: -1.5,
+            count: 4,
+            items: [
+                { type: 'b', v: true },
+                { type: 'n', v: -1.5 },
+                { type: 'e', v: '#N/A' },
+                { type: 'm' },
+            ],
+        });
+    });
+    it('保留 Excel 声明的日期边界和最后一项的差异', () => {
+        const [def] = openWorkbook(
+            loadFixture('excel-resaved/workbook/pivot-cache-dates.xlsx'),
+        ).parts.pivotCacheDefinitions();
+        const field = def?.cacheFields.fields[0];
+        expect(field?.numFmtId).toBe(14);
+        expect(field?.sharedItems).toMatchObject({
+            containsDate: true,
+            containsNonDate: false,
+            minDate: '2023-03-17T00:00:00',
+            maxDate: '2023-03-21T00:00:00',
+        });
+        expect(field?.sharedItems?.items[3]).toMatchObject({ type: 'd', v: '2023-03-20T00:00:00' });
+    });
+    it('未保存源记录时保留非零记录数和缺失的关系 ID', () => {
+        const [def] = openWorkbook(
+            loadFixture('excel-native/workbook/pivot-cache-no-records.xlsx'),
+        ).parts.pivotCacheDefinitions();
+        expect(def).toMatchObject({ saveData: false, recordCount: 4, rId: undefined });
+        expect(def?.rawPart.relationships()).toHaveLength(0);
+    });
+});

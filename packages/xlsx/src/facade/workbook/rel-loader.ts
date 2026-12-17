@@ -8,15 +8,19 @@ import { parseDrawingPart } from '../../parts/drawing/index.js';
 import type { DrawingObject, DrawingPart } from '../../parts/drawing/index.js';
 import { parseExternalLinkPart } from '../../parts/external-links/index.js';
 import type { ExternalLinkPart } from '../../parts/external-links/index.js';
-import type { ExternalReferenceRef } from '../../parts/workbook/index.js';
+import { parsePivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
+import type { PivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
+import type { ExternalReferenceRef, PivotCacheRef } from '../../parts/workbook/index.js';
 
 /**
- * 封装工作簿级跨 Part 关系解析与按路径去重缓存（绘图、图表与外部链接）。
+ * 封装工作簿级跨 Part 关系解析与按路径去重缓存（绘图、图表、透视缓存定义与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
     private readonly drawingCacheByPath = new Map<string, DrawingPart>();
     private readonly chartCacheByPath = new Map<string, ChartPart>();
+    private readonly pivotDefinitionsByPath = new Map<string, PivotCacheDefinitionPart>();
+    private cachedPivotDefinitions: readonly PivotCacheDefinitionPart[] | undefined;
     private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
 
     /** 按关系 ID 解析并按路径缓存 `xl/drawings/drawing*.xml`。 */
@@ -81,6 +85,45 @@ export class WorkbookRelLoader {
             charts.push(parsed);
         }
         return charts;
+    }
+
+    loadPivotCacheDefinition(workbook: Part, rId: string): PivotCacheDefinitionPart {
+        const rel = workbook.relationship(rId);
+        if (
+            !rel ||
+            !isOfficeRelType(rel.type, 'pivotCacheDefinition') ||
+            rel.targetMode === 'External'
+        ) {
+            throw new XlsxError(
+                'INVALID_PIVOT_CACHE_DEFINITION',
+                `Expected internal pivotCacheDefinition relationship ${JSON.stringify(rId)} in ${workbook.path}`,
+                { path: workbook.path },
+            );
+        }
+        const part = workbook.resolveRel(rId);
+        if (!part) {
+            throw new XlsxError(
+                'INVALID_PIVOT_CACHE_DEFINITION',
+                `Missing pivotCacheDefinition target for ${JSON.stringify(rId)}`,
+                { path: workbook.resolveRelTarget(rId) ?? workbook.path },
+            );
+        }
+        let definition = this.pivotDefinitionsByPath.get(part.path);
+        if (!definition) {
+            definition = parsePivotCacheDefinitionPart(part);
+            this.pivotDefinitionsByPath.set(part.path, definition);
+        }
+        return definition;
+    }
+
+    loadPivotCacheDefinitions(
+        workbook: Part,
+        refs: readonly PivotCacheRef[],
+    ): readonly PivotCacheDefinitionPart[] {
+        this.cachedPivotDefinitions ??= refs.map(({ rId }) =>
+            this.loadPivotCacheDefinition(workbook, rId),
+        );
+        return this.cachedPivotDefinitions;
     }
 
     /** 按 `<externalReferences>` 顺序解析并缓存工作簿级全部 `xl/externalLinks/externalLink*.xml`。 */
