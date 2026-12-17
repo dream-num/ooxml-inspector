@@ -42,3 +42,38 @@ describe('Excel 透视表定义', () => {
         ]);
     });
 });
+
+it('分别读取值行、替代文字与布局默认值，保留原生文件的空布局声明', () => {
+    const original = sales('worksheet/pivot-table-page').parts.pivotTables()[0];
+    expect(original?.extLst).toMatchObject([
+        {
+            type: 'pivotTableDefinition',
+            hideValuesRow: true,
+            altText: undefined,
+            fillDownLabelsDefault: undefined,
+        },
+        {
+            type: 'pivotTableDefinition16',
+            EnabledSubtotalsDefault: undefined,
+            SubtotalsOnTopDefault: undefined,
+            InsertBlankRowDefault: undefined,
+        },
+    ]);
+    const file = new URL('../fixtures/excel-resaved/worksheet/pivot-layout.xlsx', import.meta.url);
+    const pt = openWorkbook(readFileSync(file)).worksheet('Sales')?.parts.pivotTables()[0];
+    expect(pt?.extLst).toMatchObject([
+        {
+            type: 'pivotTableDefinition',
+            hideValuesRow: true,
+            fillDownLabelsDefault: true,
+            altText: 'Sales & Tea',
+            altTextSummary: 'Regional sales',
+        },
+        {
+            type: 'pivotTableDefinition16',
+            EnabledSubtotalsDefault: undefined,
+            SubtotalsOnTopDefault: false,
+            InsertBlankRowDefault: true,
+        },
+    ]);
+});

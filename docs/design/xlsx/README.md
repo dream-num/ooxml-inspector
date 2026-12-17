@@ -150,6 +150,10 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 
 `PivotCacheDefinitionPart.extLst` 的 `pivotCacheDefinition` 分支保留 `pivotCacheId` 和四个可选布尔属性。省略时为 `undefined`。切片器缓存使用的 `pivotCacheId` 与工作簿的 `cacheId` 分属不同的声明，跨 Part 的关联检查留给 Facade。
 
+`PivotTablePart.extLst` 的 `pivotTableDefinition` 分支保留 x14 值行、标签填充、替代文字和模拟分析等属性。字符串按 `ST_Xstring` 解码后按 Unicode 码点检查长度。三个可选子区块只检查直接子元素的命名空间、顺序与基数，编辑、修改和条件格式的内容通过透视表的 `xmlDocument()` 查看。
+
+`pivotTableDefinition16` 分支按文件中的大写首字母保留布局默认值。空的布局声明与扩展缺失可区分。默认设置不能说明现有字段的实际布局，读取时不补值，也不计算显示效果。两处分派与[实测样张](../../research/xlsx/pivot-layout.md)一致，匹配 URI 忽略大小写并保留其拼写。
+
 ### 3.2 Part Model 总览与按需加载策略
 
 | OOXML Part | 顶层类型 | 访问入口 | 加载时机与缓存 | 关键范围与边界 |
@@ -211,7 +215,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，样式记录缺失必填项或格式非法，或[坐标样式](./styles.md#6-单元格坐标样式)、[直接引用查询](./styles.md#52-查询边界与错误时机)、[命名样式查找与反查](./styles.md#8-命名样式查询)或[字体颜色查询](./styles.md#11-字体与颜色)出现损坏引用或歧义 |
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序或属性非法 |
-| `INVALID_PIVOT_TABLE` | 透视表关系指向外部或缺失的目标，定义根元素、顶层子元素顺序或基数、必填属性、`location` 或扩展容器结构非法 |
+| `INVALID_PIVOT_TABLE` | 透视表关系指向外部或缺失的目标，定义根元素、顶层子元素顺序或基数、必填属性、`location`、扩展容器或已建模的定义与布局扩展非法 |
 | `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，缺少 `<authors>`/`<commentList>`/`<text>`、属性非法，或 [Facade 查询批注](./facade.md#22-工作表区域与单元格srcfacadeworksheet)时作者索引越界 |
 | `INVALID_METADATA` | `sheetMetadata` 关系多于一个、目标 Part 缺失、`metadata.xml` 根节点不是 `<metadata>`，或子区块乱序、缺失必填项或已知扩展载荷非法 |
 | `INVALID_CALC_CHAIN` | `calcChain` 关系多于一个、目标 Part 缺失、`calcChain.xml` 根节点不是 `<calcChain>`，或为空、子元素乱序或属性非法 |

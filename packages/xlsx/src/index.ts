@@ -286,7 +286,14 @@ export type {
     TotalsRowFunction,
     XmlColumnPr,
 } from './parts/table/index.js';
-export type { PivotLocation, PivotTablePart } from './parts/pivot-table/index.js';
+export type {
+    PivotAllocationMethod,
+    PivotTableDefinition16Extension,
+    PivotTableExtension,
+    X14PivotTableDefinitionExtension,
+    PivotLocation,
+    PivotTablePart,
+} from './parts/pivot-table/index.js';
 export type {
     ThreadedComment,
     ThreadedCommentMention,

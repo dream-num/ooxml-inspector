@@ -90,7 +90,9 @@ describe('工作表透视表定义', () => {
             colPageCount: undefined,
         });
         expect(pt?.extLst).toMatchObject([{ type: 'unknown', uri: 'root' }]);
-        expect(pt?.extLst[0]?.node.findFirst('value')?.namespace).toBe('urn:test');
+        const ext = pt?.extLst[0];
+        if (ext?.type !== 'unknown') throw new Error('缺少未知扩展');
+        expect(ext.node.findFirst('value')?.namespace).toBe('urn:test');
         expect(pt?.xmlDocument().findFirst('pivotField')?.attr('axis')).toBe('axisRow');
         expect(pt?.xmlDocument()).toBe(pt?.xmlDocument());
     });
@@ -139,5 +141,118 @@ describe('工作表透视表定义', () => {
                 }),
             );
         }
+    });
+});
+
+describe('透视表定义扩展', () => {
+    const x14 = '{962EF5D1-5CA2-4C93-8EF4-DBF5C05439D2}';
+    const layout = '{747A6164-185A-40DC-8AA5-F01512510D54}';
+    const ext = (uri: string, payload: string) => `<ext uri="${uri}">${payload}</ext>`;
+    const load = (content: string) =>
+        worksheet(
+            definition(`${location}<extLst xmlns:a="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+    xmlns:b="http://schemas.microsoft.com/office/spreadsheetml/2016/pivotdefaultlayout">${content}</extLst>`),
+        );
+    it('按 URI 分派，区分省略和显式关闭，解码替代文字并保留未知扩展', () => {
+        const [pt] = load(
+            ext(
+                layout,
+                '<b:pivotTableDefinition16 EnabledSubtotalsDefault="false" InsertBlankRowDefault="0"/>',
+            ) +
+                ext('other', '<a:pivotTableDefinition/>') +
+                ext(
+                    x14.toLowerCase(),
+                    '<a:pivotTableDefinition hideValuesRow="0" altText="A_x0020_B" altTextSummary="_x005F_x0041_" fillDownLabelsDefault="true"/>',
+                ),
+        ).parts.pivotTables();
+        expect(pt?.extLst).toMatchObject([
+            {
+                type: 'pivotTableDefinition16',
+                uri: layout,
+                EnabledSubtotalsDefault: false,
+                InsertBlankRowDefault: false,
+                SubtotalsOnTopDefault: undefined,
+            },
+            { type: 'unknown', uri: 'other' },
+            {
+                type: 'pivotTableDefinition',
+                uri: x14.toLowerCase(),
+                hideValuesRow: false,
+                altText: 'A B',
+                altTextSummary: '_x0041_',
+                fillDownLabelsDefault: true,
+                autoApply: undefined,
+                allocationMethod: undefined,
+            },
+        ]);
+    });
+    it.each(['equalAllocation', 'equalIncrement', 'weightedAllocation', 'weightedIncrement'])(
+        '保留 %s 及原有子树的 XML Tree 入口',
+        (method) => {
+            const [pt] = load(
+                ext(
+                    x14,
+                    `<a:pivotTableDefinition enableEdit="1" autoApply="0" visualTotalsForSets="true" calculatedMembersInFilters="false" allocationMethod="${method}" ${method.startsWith('weighted') ? 'weightExpression="A_x0020_B"' : ''}><a:pivotEdits/><a:pivotChanges/><a:conditionalFormats/></a:pivotTableDefinition>`,
+                ),
+            ).parts.pivotTables();
+            expect(pt?.extLst[0]).toMatchObject({
+                type: 'pivotTableDefinition',
+                enableEdit: true,
+                autoApply: false,
+                visualTotalsForSets: true,
+                calculatedMembersInFilters: false,
+                allocationMethod: method,
+                weightExpression: method.startsWith('weighted') ? 'A B' : undefined,
+            });
+            expect(pt?.xmlDocument().findFirst('pivotChanges')).toBeDefined();
+        },
+    );
+    it('按解码后的字符数检查替代文字和权重表达式长度', () => {
+        const [pt] = load(
+            ext(
+                x14,
+                `<a:pivotTableDefinition altText="${'_x0041_'.repeat(2000)}" allocationMethod="weightedAllocation" weightExpression="${'a'.repeat(65535)}"/>`,
+            ),
+        ).parts.pivotTables();
+        expect(pt?.extLst[0]).toMatchObject({
+            type: 'pivotTableDefinition',
+            altText: 'A'.repeat(2000),
+        });
+    });
+    it.each([
+        [x14, ''],
+        [x14, '<pivotTableDefinition/>'],
+        [x14, '<a:pivotTableDefinition/><a:pivotTableDefinition/>'],
+        [x14, '<a:pivotTableDefinition hideValuesRow="on"/>'],
+        [x14, '<a:pivotTableDefinition allocationMethod="invalid"/>'],
+        [x14, '<a:pivotTableDefinition><a:pivotChanges/><a:pivotEdits/></a:pivotTableDefinition>'],
+        [x14, '<a:pivotTableDefinition><a:pivotEdits/><a:pivotEdits/></a:pivotTableDefinition>'],
+        [x14, '<a:pivotTableDefinition><pivotChanges/></a:pivotTableDefinition>'],
+        [x14, '<a:pivotTableDefinition><a:other/></a:pivotTableDefinition>'],
+        [layout, '<a:pivotTableDefinition16/>'],
+        [layout, '<b:pivotTableDefinition16 EnabledSubtotalsDefault="yes"/>'],
+        [layout, '<b:pivotTableDefinition16 InsertBlankRowDefault="01"/>'],
+        [layout, '<b:pivotTableDefinition16 SubtotalsOnTopDefault="2"/>'],
+        [layout, '<b:pivotTableDefinition16><b:item/></b:pivotTableDefinition16>'],
+    ])('首次读取时拒绝非法扩展 %s %s', (uri, content) => {
+        const sheet = load(ext(uri, content));
+        expect(() => sheet.parts.pivotTables()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE', path: '/custom/report.xml' }),
+        );
+    });
+    it.each([
+        ['altText', 2000],
+        ['altTextSummary', 2000],
+        ['weightExpression', 65535],
+    ] as const)('拒绝超长的 %s', (name, max) => {
+        const sheet = load(
+            ext(
+                x14,
+                `<a:pivotTableDefinition allocationMethod="weightedAllocation" ${name}="${'x'.repeat(max + 1)}"/>`,
+            ),
+        );
+        expect(() => sheet.parts.pivotTables()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE' }),
+        );
     });
 });
