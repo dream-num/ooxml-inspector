@@ -82,4 +82,30 @@ describe('Excel 刷新透视表高级筛选', () => {
         });
         expect(sheet?.cell('D13').value).toBeCloseTo(22 / 3);
     });
+
+    it('保留整日开关与原始日期上界，样张结果包含结束日中午的数据', () => {
+        const file = new URL(
+            '../fixtures/excel-native/worksheet/pivot-filters-whole-day.xlsx',
+            import.meta.url,
+        );
+        const sheet = openWorkbook(readFileSync(file)).worksheetAt(0);
+        const rule = sheet?.parts.pivotTables()[0]?.filters?.filters[0];
+        expect(rule?.type).toBe('dateBetween');
+        expect(rule?.extLst).toStrictEqual([
+            {
+                type: 'pivotFilter',
+                uri: '{0605FD5F-26C8-4aeb-8148-2DB25E43C511}',
+                useWholeDay: true,
+            },
+        ]);
+        expect(rule?.autoFilter.filterColumns[0]?.customFilters).toEqual({
+            and: true,
+            customFilters: [
+                { operator: 'greaterThanOrEqual', val: '45003' },
+                { operator: 'lessThanOrEqual', val: '45004' },
+            ],
+        });
+        expect(sheet?.cell('A11').value).toBe(45004.5);
+        expect(sheet?.cell('B12').value).toBe(15);
+    });
 });

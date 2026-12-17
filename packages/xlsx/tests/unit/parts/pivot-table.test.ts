@@ -227,3 +227,84 @@ describe('透视表高级筛选', () => {
         );
     });
 });
+
+describe('x15 透视表整日筛选', () => {
+    const uri = '{0605fd5f-26c8-4aeb-8148-2db25e43c511}';
+    const x15 = 'http://schemas.microsoft.com/office/spreadsheetml/2010/11/main';
+    const ext = (body: string) => `<ext uri="${uri}">${body}</ext>`;
+    const flag = (value: string) => ext(`<q:pivotFilter useWholeDay="${value}"/>`);
+    function report(extensions: string, type = 'dateBetween') {
+        return worksheet(
+            definition(`${location}<filters><filter fld="0" id="1" type="${type}">
+            <autoFilter/><extLst xmlns:q="${x15}">${extensions}</extLst></filter></filters>`),
+        );
+    }
+    function entries(extensions: string, type?: string) {
+        return report(extensions, type).parts.pivotTables()[0]?.filters?.filters[0]?.extLst;
+    }
+
+    it.each([
+        ['0', false],
+        ['false', false],
+        ['1', true],
+        [' true ', true],
+    ] as const)('用命名空间和 URI 识别开关 %s', (raw, value) => {
+        expect(entries(flag(raw))).toStrictEqual([
+            { type: 'pivotFilter', uri, useWholeDay: value },
+        ]);
+    });
+    it('保留相邻未知扩展和原始 URI，区分省略和显式关闭', () => {
+        expect(entries('')).toEqual([]);
+        const list = entries(
+            `<ext uri="other"><q:pivotFilter useWholeDay="bad"/></ext>${flag('0')}<ext uri="future"/>`,
+        );
+        expect(list).toMatchObject([
+            { type: 'unknown', uri: 'other' },
+            { type: 'pivotFilter', uri, useWholeDay: false },
+            { type: 'unknown', uri: 'future' },
+        ]);
+        const first = list?.[0];
+        if (first?.type !== 'unknown') expect.unreachable();
+        expect(first.node.child('pivotFilter', x15)?.attr('useWholeDay')).toBe('bad');
+    });
+    it.each(['M12', 'nextYear', 'Q4', 'today', 'percent', 'sum'])(
+        '%s 在规范的整日类型清单内',
+        (type) => {
+            expect(entries(flag('1'), type)).toMatchObject([
+                { type: 'pivotFilter', useWholeDay: true },
+            ]);
+        },
+    );
+    it.each(['count', 'yesterday', 'yearToDate', 'captionEqual', 'valueGreaterThan', 'unknown'])(
+        '%s 只能显式关闭',
+        (type) => {
+            const sheet = report(flag('true'), type);
+            expect(() => sheet.parts.pivotTables()).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_PIVOT_TABLE',
+                    path: '/custom/report.xml',
+                }),
+            );
+            expect(entries(flag('false'), type)).toMatchObject([
+                { type: 'pivotFilter', useWholeDay: false },
+            ]);
+        },
+    );
+    it.each([
+        ext(''),
+        ext('<q:pivotFilter/>'),
+        flag('2'),
+        flag('True'),
+        flag(''),
+        ext('<pivotFilter useWholeDay="1"/>'),
+        ext('<q:filter useWholeDay="1"/>'),
+        ext('<q:pivotFilter q:useWholeDay="1"/>'),
+        ext('<q:pivotFilter useWholeDay="1"><q:extra/></q:pivotFilter>'),
+        ext('<q:pivotFilter useWholeDay="0"/><q:pivotFilter useWholeDay="1"/>'),
+    ])('已知扩展拒绝非法载荷 %#', (item) => {
+        const sheet = report(item);
+        expect(() => sheet.parts.pivotTables()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE', path: '/custom/report.xml' }),
+        );
+    });
+});
