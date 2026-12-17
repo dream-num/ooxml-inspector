@@ -13,6 +13,144 @@ function loadFixture(name: string): Uint8Array {
 }
 
 describe('integration: XLSX fixtures', () => {
+    it('沿工作簿关系定位 Excel 三张透视表使用的两份缓存定义', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/pivot-cache-references.xlsx'));
+        const book = wb.parts.workbook;
+        expect(book.pivotCaches).toEqual([
+            { cacheId: 0, rId: 'rId2' },
+            { cacheId: 4, rId: 'rId3' },
+        ]);
+        const paths = book.pivotCaches.map((ref) => book.rawPart.resolveRel(ref.rId)?.path);
+        expect(paths).toEqual([
+            '/xl/pivotCache/pivotCacheDefinition1.xml',
+            '/xl/pivotCache/pivotCacheDefinition2.xml',
+        ]);
+        const sales = wb.worksheet('Sales');
+        const tableTargets = ['rId1', 'rId2', 'rId3'].map(
+            (id) => sales?.parts.worksheet.rawPart.resolveRel(id)?.resolveRel('rId1')?.path,
+        );
+        expect(tableTargets).toEqual([paths[1], paths[0], paths[0]]);
+        expect(sales?.cell('B13').value).toBe(26);
+        expect(sales?.cell('J12').value).toBe(11);
+    });
+
+    it('标准数据验证和 x14 跨表数据验证分别保留', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
+        const ws = wb.worksheet('Entry');
+        const sheet = ws?.parts.worksheet;
+        expect(sheet?.dataValidations?.dataValidations).toMatchObject([
+            { type: 'list', sqref: 'A2:A4', formula1: '"Yes,No"' },
+        ]);
+        expect(sheet?.extLst).toMatchObject([
+            {
+                type: 'dataValidations',
+                uri: '{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}',
+                count: 2,
+                dataValidations: [
+                    {
+                        type: 'list',
+                        sqref: { text: 'B2:B4', edited: undefined },
+                        uid: '{461EF938-C87C-B24B-9ADE-A02A264892AA}',
+                        allowBlank: true,
+                        promptTitle: 'Choose',
+                        prompt: 'Pick a color',
+                        formula1: { f: "'Source Data'!$A$1:$A$3" },
+                        formula2: undefined,
+                    },
+                    {
+                        type: 'whole',
+                        sqref: { text: 'C2:C4', edited: undefined },
+                        operator: undefined,
+                        formula1: { f: "'Source Data'!$B$1" },
+                        formula2: { f: "'Source Data'!$B$2" },
+                    },
+                ],
+            },
+        ]);
+        expect(ws?.cell('B2').dataValidations()).toEqual([]);
+        expect(sheet?.xmlDocument().findFirst('extLst')?.rawStr()).toContain(
+            '<xm:sqref>B2:B4</xm:sqref>',
+        );
+    });
+
+    it('读取 Excel 原生折线迷你图，保留默认属性的省略与组内顺序', () => {
+        const sheet = openWorkbook(
+            loadFixture('excel-native/worksheet/sparkline-lines.xlsx'),
+        ).worksheet('Trend')?.parts.worksheet;
+        expect(sheet?.extLst).toMatchObject([
+            {
+                type: 'sparklineGroups',
+                uri: '{05C60535-1F16-4fd2-B633-F4F36F0B64E0}',
+                sparklineGroups: [
+                    {
+                        uid: '{5D866A57-FA2C-AD42-BD0B-E95386F68E13}',
+                        type: undefined,
+                        lineWeight: undefined,
+                        displayEmptyCellsAs: 'gap',
+                        markers: undefined,
+                        colorSeries: { rgb: 'FF376092' },
+                        colorNegative: { rgb: 'FFD00000' },
+                        colorAxis: { rgb: 'FF000000' },
+                        f: undefined,
+                        sparklines: [
+                            { f: 'Trend!A1:D1', sqref: { text: 'E1' } },
+                            { f: 'Trend!A2:D2', sqref: { text: 'E2' } },
+                        ],
+                    },
+                ],
+            },
+        ]);
+    });
+
+    it('区分迷你图的组级日期轴、跨表数据源和本表目标', () => {
+        const sheet = openWorkbook(
+            loadFixture('excel-resaved/worksheet/sparkline-groups.xlsx'),
+        ).worksheet('Report')?.parts.worksheet;
+        const ext = sheet?.extLst[0];
+        if (ext?.type !== 'sparklineGroups') throw new Error('missing sparkline groups');
+        expect(ext.sparklineGroups).toMatchObject([
+            {
+                type: undefined,
+                lineWeight: 1.5,
+                dateAxis: true,
+                displayEmptyCellsAs: 'span',
+                markers: true,
+                displayHidden: true,
+                colorSeries: { rgb: 'FF224466' },
+                f: "'Source Data'!A1:D1",
+                sparklines: [
+                    { f: "'Source Data'!A2:D2", sqref: { text: 'E1' } },
+                    { f: "'Source Data'!A3:D3", sqref: { text: 'E2' } },
+                ],
+            },
+            {
+                type: 'column',
+                minAxisType: 'custom',
+                maxAxisType: 'custom',
+                manualMin: -5,
+                manualMax: 10,
+                displayEmptyCellsAs: undefined,
+                negative: true,
+                displayXAxis: true,
+                rightToLeft: true,
+                colorSeries: { theme: 4, tint: -0.499984740745262 },
+                sparklines: [{ f: 'Report!A1:D1', sqref: { text: 'F1' } }],
+            },
+            {
+                type: 'stacked',
+                minAxisType: 'group',
+                maxAxisType: 'group',
+                high: true,
+                low: true,
+                first: true,
+                last: true,
+                displayEmptyCellsAs: 'gap',
+                sparklines: [{ f: 'Report!A2:D2', sqref: { text: 'G1' } }],
+            },
+        ]);
+        expect(new Set(ext.sparklineGroups.map((group) => group.uid)).size).toBe(3);
+    });
+
     it('reads sheets-and-chart-tabs.xlsx (sheet states, order, and chartsheet filtering)', () => {
         const wb = openWorkbook(loadFixture('excel-native/workbook/sheets-and-chart-tabs.xlsx'));
 
@@ -1702,5 +1840,162 @@ describe('integration: XLSX fixtures', () => {
         }
         expect(c4.chart.plotArea.axes.map((a) => a.type)).toEqual(['valAx', 'valAx']);
         expect(c4.xmlDocument().root.name).toBe('chartSpace');
+    });
+});
+
+describe('Excel 图片平铺', () => {
+    it('在形状、图片和图表背景中保留各自的平铺参数，按所属 Part 解析图片关系', () => {
+        const sheet = openWorkbook(
+            loadFixture('excel-resaved/drawing/picture-tiling.xlsx'),
+        ).worksheetAt(0);
+        const drawing = sheet?.parts.drawing();
+        const chart = sheet?.parts.charts()[0];
+        const shape = drawing?.anchors[0]?.object;
+        const picture = drawing?.anchors[2]?.object;
+        if (
+            shape?.type !== 'sp' ||
+            shape.spPr.fill?.type !== 'blipFill' ||
+            picture?.type !== 'pic' ||
+            chart?.spPr?.fill?.type !== 'blipFill'
+        ) {
+            throw new Error('missing tiled fills');
+        }
+        const shapeFill = shape.spPr.fill.blipFill;
+        const pictureFill = picture.blipFill;
+        const chartFill = chart.spPr.fill.blipFill;
+        expect(shapeFill.tile).toStrictEqual({
+            tx: 44450,
+            ty: -25400,
+            sx: 62500,
+            sy: 125000,
+            flip: 'xy',
+            algn: 'br',
+        });
+        expect(pictureFill.tile).toStrictEqual({
+            tx: 12700,
+            ty: -25400,
+            sx: 80000,
+            sy: 150000,
+            flip: 'x',
+            algn: 'tr',
+        });
+        expect(chartFill.tile).toStrictEqual({
+            tx: -12700,
+            ty: 0,
+            sx: 50000,
+            sy: 200000,
+            flip: 'y',
+            algn: 'ctr',
+        });
+        for (const [owner, fill] of [
+            [drawing, shapeFill],
+            [drawing, pictureFill],
+            [chart, chartFill],
+        ] as const) {
+            expect(fill.stretch).toBeUndefined();
+            const id = fill.blip?.embed;
+            if (!id) throw new Error('missing embedded image');
+            expect(owner?.rawPart.resolveRel(id)?.path).toBe('/xl/media/image1.png');
+        }
+    });
+});
+
+describe('Excel 透视缓存定义', () => {
+    it('按工作簿顺序延迟加载并复用定义，区分空共享项和数值统计', () => {
+        const { parts } = openWorkbook(
+            loadFixture('excel-native/workbook/pivot-cache-references.xlsx'),
+        );
+        const definitions = parts.pivotCacheDefinitions();
+        expect(parts.pivotCacheDefinitions()).toBe(definitions);
+        expect(definitions).toHaveLength(2);
+        const [first, second] = definitions;
+        expect(parts.pivotCacheDefinition(0)).toBe(first);
+        expect(parts.pivotCacheDefinition(4)).toBe(second);
+        expect(first).toMatchObject({
+            rId: 'rId1',
+            saveData: undefined,
+            refreshedBy: 'fixture',
+            recordCount: 4,
+            createdVersion: 8,
+            minRefreshableVersion: 3,
+            cacheSource: { type: 'worksheet', worksheetSource: { sheet: 'Sales', ref: 'A1:C5' } },
+            cacheFields: {
+                count: 3,
+                fields: [
+                    {
+                        name: 'Region',
+                        sharedItems: {
+                            count: 3,
+                            items: [
+                                { type: 's', v: 'East' },
+                                { type: 's', v: 'West' },
+                                { type: 's', v: 'North' },
+                            ],
+                        },
+                    },
+                    { name: 'Product', sharedItems: { count: undefined, items: [] } },
+                    {
+                        name: 'Amount',
+                        sharedItems: {
+                            containsInteger: true,
+                            containsString: false,
+                            minValue: 3,
+                            maxValue: 12,
+                            items: [],
+                        },
+                    },
+                ],
+            },
+        });
+        expect(second).toMatchObject({
+            recordCount: 3,
+            cacheSource: { worksheetSource: { ref: 'E1:F4' } },
+        });
+        expect(first?.xmlDocument()).toBe(first?.xmlDocument());
+        expect(first?.xmlDocument().root.name).toBe('pivotCacheDefinition');
+        expect(first?.extLst.map((ext) => ext.type)).toEqual(['unknown', 'unknown']);
+    });
+
+    it('保留混合字段中布尔、数字、错误和空值的顺序', () => {
+        const [def] = openWorkbook(
+            loadFixture('excel-resaved/workbook/pivot-cache-mixed.xlsx'),
+        ).parts.pivotCacheDefinitions();
+        expect(def?.refreshOnLoad).toBe(true);
+        expect(def?.missingItemsLimit).toBe(0);
+        expect(def?.cacheFields.fields[0]?.sharedItems).toMatchObject({
+            containsBlank: true,
+            containsMixedTypes: true,
+            containsNumber: true,
+            minValue: -1.5,
+            maxValue: -1.5,
+            count: 4,
+            items: [
+                { type: 'b', v: true },
+                { type: 'n', v: -1.5 },
+                { type: 'e', v: '#N/A' },
+                { type: 'm' },
+            ],
+        });
+    });
+    it('保留 Excel 声明的日期边界和最后一项的差异', () => {
+        const [def] = openWorkbook(
+            loadFixture('excel-resaved/workbook/pivot-cache-dates.xlsx'),
+        ).parts.pivotCacheDefinitions();
+        const field = def?.cacheFields.fields[0];
+        expect(field?.numFmtId).toBe(14);
+        expect(field?.sharedItems).toMatchObject({
+            containsDate: true,
+            containsNonDate: false,
+            minDate: '2023-03-17T00:00:00',
+            maxDate: '2023-03-21T00:00:00',
+        });
+        expect(field?.sharedItems?.items[3]).toMatchObject({ type: 'd', v: '2023-03-20T00:00:00' });
+    });
+    it('未保存源记录时保留非零记录数和缺失的关系 ID', () => {
+        const [def] = openWorkbook(
+            loadFixture('excel-native/workbook/pivot-cache-no-records.xlsx'),
+        ).parts.pivotCacheDefinitions();
+        expect(def).toMatchObject({ saveData: false, recordCount: 4, rId: undefined });
+        expect(def?.rawPart.relationships()).toHaveLength(0);
     });
 });

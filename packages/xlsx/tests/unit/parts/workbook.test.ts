@@ -193,6 +193,7 @@ describe('parts/workbook (parseWorkbookPart)', () => {
         expect(minimal.bookViews).toEqual([]);
         expect(minimal.sheets).toEqual([]);
         expect(minimal.externalReferences).toEqual([]);
+        expect(minimal.pivotCaches).toEqual([]);
         expect(minimal.definedNames).toEqual([]);
         expect(minimal.calcPr).toBeUndefined();
 
@@ -251,5 +252,53 @@ describe('parts/workbook (parseWorkbookPart)', () => {
                 expect((err as XlsxError).code).toBe('INVALID_WORKBOOK');
             }
         }
+    });
+});
+
+describe('工作簿透视缓存引用', () => {
+    function read(children: string) {
+        return parseWorkbookPart(
+            makePart(
+                '/xl/book.xml',
+                `<workbook xmlns="${SPREADSHEET_STRICT_NS}" xmlns:rel="${OFFICE_REL_STRICT_NS}" xmlns:other="urn:other">${children}</workbook>`,
+            ),
+        );
+    }
+
+    it('保留声明顺序、零值和无符号上界，读取时无需解析关系目标', () => {
+        const wb = read(`<pivotCaches>
+            <pivotCache cacheId="4294967295" rel:id="cacheSales"/>
+            <other:pivotCache cacheId="3" rel:id="ignored"/>
+            <pivotCache cacheId="+000" rel:id="refB"/>
+        </pivotCaches>`);
+        expect(wb.pivotCaches).toEqual([
+            { cacheId: 4294967295, rId: 'cacheSales' },
+            { cacheId: 0, rId: 'refB' },
+        ]);
+        expect(wb.rawPart.resolveRel('cacheSales')).toBeUndefined();
+    });
+
+    it.each([
+        '<pivotCaches><pivotCache cacheId="1" rel:id="a"/><sheet/></pivotCaches>',
+        '<pivotCaches><pivotCache cacheId="1" rel:id="a"><pivotCache cacheId="2" rel:id="b"/></pivotCache></pivotCaches>',
+        '<pivotCaches/>',
+        '<pivotCaches><other:pivotCache cacheId="1" rel:id="a"/></pivotCaches>',
+        '<pivotCaches><pivotCache rel:id="a"/></pivotCaches>',
+        '<pivotCaches><pivotCache cacheId="-1" rel:id="a"/></pivotCaches>',
+        '<pivotCaches><pivotCache cacheId="4294967296" rel:id="a"/></pivotCaches>',
+        '<pivotCaches><pivotCache cacheId="1.0" rel:id="a"/></pivotCaches>',
+        '<pivotCaches><pivotCache cacheId="0" id="a"/></pivotCaches>',
+        '<pivotCaches><pivotCache cacheId="1" other:id="a"/></pivotCaches>',
+        '<pivotCaches><pivotCache cacheId="1" rel:id=""/></pivotCaches>',
+        '<pivotCaches><pivotCache cacheId="1" rel:id=" "/></pivotCaches>',
+        '<pivotCaches><pivotCache cacheId="1" rel:id="a"/><pivotCache cacheId="01" rel:id="b"/></pivotCaches>',
+        '<pivotCaches><pivotCache cacheId="1" rel:id="a"/></pivotCaches>'.repeat(2),
+    ])('拒绝非法容器或缓存声明 %#', (body) => {
+        expect(() => read(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKBOOK',
+                path: '/xl/book.xml',
+            }),
+        );
     });
 });

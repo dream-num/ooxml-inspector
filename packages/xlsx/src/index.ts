@@ -85,6 +85,7 @@ export type {
     DrawingTextParagraphPr,
     DrawingTextRun,
     DrawingTextRunPr,
+    DrawingTileInfo,
     DrawingTransform2D,
     ExtraColorScheme,
     FontCollection,
@@ -199,6 +200,14 @@ export type {
     MetadataType,
 } from './parts/metadata/index.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
+export type {
+    PivotCacheDefinitionPart,
+    PivotCacheField,
+    PivotCacheSource,
+    PivotSharedItem,
+    PivotSharedItemFormatting,
+    PivotSharedItems,
+} from './parts/pivot-cache-definition/index.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export { richTextToPlainText } from './parts/shared/rich-text.js';
 export type {
@@ -262,6 +271,7 @@ export type {
     DefinedName,
     ExternalReferenceRef,
     FileVersion,
+    PivotCacheRef,
     RefMode,
     SheetState,
     UpdateLinks,
@@ -343,6 +353,13 @@ export type {
     TablePartRef,
     TimePeriod,
     Top10Filter,
+    WorksheetExtension,
     WorksheetPart,
     WorksheetRelRef,
+    X14DataValidation,
+    X14DataValidationsExtension,
+    X14Sparkline,
+    X14SparklineGroup,
+    X14SparklineGroupsExtension,
+    XmSqref,
 } from './parts/worksheet/index.js';

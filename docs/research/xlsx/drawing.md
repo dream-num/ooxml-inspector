@@ -26,9 +26,11 @@
 2. **`excel-native/workbook/sheets-and-chart-tabs.xlsx`（图表工作表绘图）**：
    - 图表工作表 `xl/chartsheets/sheet1.xml` 指向的 `xl/drawings/drawing1.xml` 采用 `<xdr:absoluteAnchor>`（`pos x="0" y="0"`、`ext cx="9307413" cy="6065804"`）承载 `<xdr:graphicFrame>` 与 `<c:chart r:id="rId1"/>`。
 
+3. [形状、图片和图表背景的平铺验证](../drawingml/tile.md)覆盖原生写出、手工变体及第三方重存。
+
 ## 3. 未实测项
 
 以下分支已按 ECMA-376 Part 1 §20.1 / §20.5 XSD 实现并通过合成单元测试覆盖，但未在真机 Mac Excel 中独立触发保存验证：
 - Strict 命名空间（`http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing`）的真机保存输出；
 - `<xdr:oneCellAnchor>`、`<xdr:cxnSp>` 连接线、`<xdr:grpSp>` 嵌套组合图形、`<xdr:contentPart>`；
-- `<a:pattFill>`、`<a:blip r:link>` 外链图片、`<a:tile>` 平铺填充、`<a:br>`/`<a:fld>` 文本框换行与域字段。
+- `<a:pattFill>`、`<a:blip r:link>` 外链图片、`<a:br>`/`<a:fld>` 文本框换行与域字段。

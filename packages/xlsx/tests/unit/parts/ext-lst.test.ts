@@ -152,13 +152,13 @@ describe('parts/* (<extLst> unknown XmlNode preservation and validation)', () =>
         for (const { label, extLst } of cases) {
             expect(extLst, label).toHaveLength(2);
             const first = extLst[0];
-            expect(first?.type, label).toBe('unknown');
+            if (first?.type !== 'unknown') throw new Error(label);
             expect(first?.uri, label).toBe('{AAAA-1111}');
             expect(first?.node.child('item', EXT_NS)?.attr('k'), label).toBe('v');
             expect(first?.node.rawStr(), label).toContain('uri="{AAAA-1111}"');
 
             const second = extLst[1];
-            expect(second?.type, label).toBe('unknown');
+            if (second?.type !== 'unknown') throw new Error(label);
             expect(second?.uri, label).toBeUndefined();
             expect(second?.node.child('noUri', EXT_NS), label).toBeDefined();
 

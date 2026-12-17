@@ -976,3 +976,343 @@ function expectError(xml: string, code: string): void {
         expect((err as XlsxError).code).toBe(code);
     }
 }
+
+describe('工作表 x14 迷你图', () => {
+    const uri = '{05c60535-1f16-4fd2-b633-f4f36f0b64e0}';
+    const uid = 'r:uid="{A1111111-2222-3333-4444-555555555555}"';
+    const target = '<m:sqref>D1</m:sqref>';
+    function list(body = target) {
+        return `<x:sparklines><x:sparkline>${body}</x:sparkline></x:sparklines>`;
+    }
+    function group(attrs = '', children = list()) {
+        return `<x:sparklineGroup ${attrs}>${children}</x:sparklineGroup>`;
+    }
+    function parse(body: string) {
+        return parseExtension(`<x:sparklineGroups>${body}</x:sparklineGroups>`);
+    }
+    function parseExtension(payload: string) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_STRICT_NS}"
+               xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+               xmlns:m="http://schemas.microsoft.com/office/excel/2006/main"
+               xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2015/revision2">
+               <sheetData/><extLst>
+                 <ext uri="${uri}">${payload}</ext>
+                 <ext uri="other"><x:sparklineGroups/></ext>
+               </extLst></worksheet>`,
+            ),
+        );
+    }
+    it('按 URI 和命名空间识别，保留显式默认值、单格区域和无源公式的目标', () => {
+        const a = group(
+            'type="line" markers="0" lineWeight="0.75" displayEmptyCellsAs="zero" minAxisType="individual"',
+        );
+        const b = group(
+            'lineWeight="1584"',
+            `<x:colorLow indexed="3"/>${list('<m:sqref>e1:e1</m:sqref>')}`,
+        );
+        expect(parse(a + b).extLst).toMatchObject([
+            {
+                type: 'sparklineGroups',
+                uri,
+                sparklineGroups: [
+                    {
+                        type: 'line',
+                        markers: false,
+                        lineWeight: 0.75,
+                        minAxisType: 'individual',
+                        displayEmptyCellsAs: 'zero',
+                        colorSeries: undefined,
+                        uid: undefined,
+                        sparklines: [
+                            {
+                                f: undefined,
+                                sqref: {
+                                    text: 'D1',
+                                    edited: undefined,
+                                    split: undefined,
+                                    adjusted: undefined,
+                                    adjust: undefined,
+                                },
+                            },
+                        ],
+                    },
+                    {
+                        type: undefined,
+                        markers: undefined,
+                        lineWeight: 1584,
+                        colorLow: { indexed: 3 },
+                        sparklines: [{ f: undefined, sqref: { text: 'e1:e1' } }],
+                    },
+                ],
+            },
+            { type: 'unknown', uri: 'other' },
+        ]);
+    });
+    it.each([
+        '',
+        `<x:sparklineGroups>${group()}</x:sparklineGroups>`.repeat(2),
+        group(),
+        '<m:sparklineGroups/>',
+    ])('拒绝已知 URI 下缺失、重复或错误的扩展载荷 %#', (payload) => {
+        expect(() => parseExtension(payload)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+    it('保留单格目标的原文和四个显式属性', () => {
+        const ref = '<m:sqref edited="1" split="0" adjusted="true" adjust="true"> e1:e1 </m:sqref>';
+        const ext = parse(group('', list(ref))).extLst[0];
+        if (ext?.type !== 'sparklineGroups') throw new Error('missing sparkline groups');
+        expect(ext.sparklineGroups[0]?.sparklines[0]?.sqref).toStrictEqual({
+            text: ' e1:e1 ',
+            edited: true,
+            split: false,
+            adjusted: true,
+            adjust: true,
+        });
+    });
+    it.each([
+        'edited="yes"',
+        'split="2"',
+        'adjusted="x"',
+        'adjust="no"',
+        'adjusted="1"',
+        'adjusted="true" adjust="0"',
+    ])('拒绝非法目标属性 %s', (attrs) => {
+        expect(() => parse(group('', list(`<m:sqref ${attrs}>E1</m:sqref>`)))).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+    it.each(['Trend!A1:B2', 'SeriesName'])(
+        '保留日期轴和数据源公式 %s，引用语义留给 Facade',
+        (f) => {
+            const formula = `<m:f>${f}</m:f>`;
+            const ext = parse(group('', formula + list(formula + target))).extLst[0];
+            if (ext?.type !== 'sparklineGroups') throw new Error('missing sparkline groups');
+            expect(ext.sparklineGroups[0]).toMatchObject({ f, sparklines: [{ f }] });
+        },
+    );
+    it.each([
+        '',
+        '<m:sparklineGroup/>',
+        group('', ''),
+        group('', '<x:sparklines/>'),
+        group('', '<x:sparklines><m:sparkline/></x:sparklines>'),
+        group('', list('')),
+        group('', list('<x:sqref>D1</x:sqref>')),
+        group('', list(`${target}<m:f>A1</m:f>`)),
+        group('', list(target.repeat(2))),
+        group('', list('<m:f>A1</m:f>'.repeat(2) + target)),
+        group('', list().repeat(2)),
+        group('', `<x:colorSeries auto="0"/>${list()}`),
+        group('', `<x:colorLow rgb="12"/>${list()}`),
+        group('', `<x:colorLast/><x:colorFirst/>${list()}`),
+        group('', `<x:colorLow/><x:colorLow/>${list()}`),
+        group('', `<m:f>A1</m:f><x:colorAxis/>${list()}`),
+        group('type="bar"'),
+        group('markers="yes"'),
+        group('lineWeight="-1"'),
+        group('lineWeight="1584.1"'),
+        group('lineWeight="NaN"'),
+        group('maxAxisType="all"'),
+        group('displayEmptyCellsAs="connect"'),
+        group('manualMax="1"'),
+        group('manualMin="0" minAxisType="group"'),
+        group('r:uid="bad"'),
+        group(uid) + group(),
+        group() + group(uid),
+        group(uid).repeat(2),
+    ])('拒绝不合法的组、属性或子元素 %#', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+    it.each(['', 'A1:B1', 'A1:A2', 'A1 B1', 'B0'])('拒绝非单格目标 %s', (cellRef) => {
+        expect(() => parse(group('', list(`<m:sqref>${cellRef}</m:sqref>`)))).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_CELL_REF',
+                path: '/xl/worksheets/sheet1.xml',
+                cellRef,
+            }),
+        );
+    });
+});
+
+describe('工作表 x14 数据验证扩展', () => {
+    const uri = '{cce6a557-97bc-4b89-adb6-d9c93caab3df}';
+    const formula = '<v:formula1><m:f>Sheet2!$A$1:$A$3</m:f></v:formula1>';
+    const refs = '<m:sqref>B2 B4</m:sqref>';
+    function extension(body: string, attributes = '', container = '') {
+        return `<v:dataValidations ${container}><v:dataValidation ${attributes}>${body}</v:dataValidation></v:dataValidations>`;
+    }
+    function parse(payload: string) {
+        return parseWorksheetPart(
+            makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_STRICT_NS}"
+            xmlns:v="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+            xmlns:m="http://schemas.microsoft.com/office/excel/2006/main"
+            xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2014/revision">
+            <sheetData/><extLst><ext uri="other"><v:dataValidations/></ext>
+            <ext uri="${uri}">${payload}</ext><ext/></extLst></worksheet>`),
+        );
+    }
+
+    it('保留顺序、原始 URI、显式值、多区域、声明计数与未知扩展', () => {
+        const part = parse(
+            extension(
+                formula + refs,
+                'type="list" allowBlank="0" showDropDown="1" prompt="A_x000D_B" uid="other"',
+                'disablePrompts="false" count="2" xWindow="0" yWindow="12"',
+            ),
+        );
+        const [before, known, after] = part.extLst;
+        if (before?.type !== 'unknown' || known?.type !== 'dataValidations')
+            throw new Error('unexpected extension');
+        expect(before.node.rawStr()).toContain('v:dataValidations');
+        expect(after?.type).toBe('unknown');
+        expect(known).toMatchObject({
+            uri,
+            disablePrompts: false,
+            count: 2,
+            xWindow: 0,
+            yWindow: 12,
+            dataValidations: [
+                {
+                    type: 'list',
+                    allowBlank: false,
+                    showDropDown: true,
+                    showInputMessage: undefined,
+                    uid: undefined,
+                    prompt: 'A\rB',
+                    sqref: { text: 'B2 B4' },
+                    formula1: { f: 'Sheet2!$A$1:$A$3' },
+                    formula2: undefined,
+                },
+            ],
+        });
+        expect(known).not.toHaveProperty('node');
+        expect(part.dataValidations).toBeUndefined();
+    });
+
+    it('保留省略状态', () => {
+        expect(parse(extension(refs)).extLst[1]).toMatchObject({
+            count: undefined,
+            disablePrompts: undefined,
+            dataValidations: [
+                {
+                    type: undefined,
+                    operator: undefined,
+                    allowBlank: undefined,
+                    formula1: undefined,
+                    formula2: undefined,
+                    sqref: { text: 'B2 B4' },
+                },
+            ],
+        });
+    });
+
+    it('保留多区域的边界属性和公式原文，不解析引用', () => {
+        const payload = `${formula.replace('Sheet2!$A$1:$A$3', 'Names_x005F_1')}<m:sqref edited="1" adjusted="true" adjust="1" split="false"> B2:B4 D5 </m:sqref>`;
+        expect(parse(extension(payload, 'type="custom"')).extLst[1]).toMatchObject({
+            dataValidations: [
+                {
+                    formula1: { f: 'Names_1' },
+                    sqref: {
+                        text: ' B2:B4 D5 ',
+                        edited: true,
+                        adjusted: true,
+                        adjust: true,
+                        split: false,
+                    },
+                },
+            ],
+        });
+    });
+    it('保留带引号的列表文本，不拼成公式', () => {
+        const list =
+            '<a:list xmlns:a="http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac">"Red,Blue","Gold"</a:list>';
+        expect(parse(extension(list + refs, 'type="list"')).extLst[1]).toMatchObject({
+            dataValidations: [
+                { list: '"Red,Blue","Gold"', formula1: undefined, formula2: undefined },
+            ],
+        });
+        expect(() => parse(extension(list + formula + refs, 'type="list"'))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+    it('按声明的运算符检查公式个数，保留省略的属性', () => {
+        const upper = '<v:formula2><m:f>Sheet2!A4</m:f></v:formula2>';
+        expect(parse(extension(formula + upper + refs, 'type="decimal"')).extLst[1]).toMatchObject({
+            dataValidations: [{ operator: undefined, formula2: { f: 'Sheet2!A4' } }],
+        });
+        expect(
+            parse(extension(formula + refs, 'type="whole" operator="equal"')).extLst[1],
+        ).toMatchObject({
+            dataValidations: [{ operator: 'equal', formula2: undefined }],
+        });
+    });
+    it.each([
+        ['errorTitle', 32],
+        ['promptTitle', 32],
+        ['error', 225],
+        ['prompt', 255],
+    ] as const)('检查 %s 的解码后字符数', (name, limit) => {
+        const value = `${'😀'.repeat(limit - 1)}_x0042_`;
+        expect(() => parse(extension(refs, `${name}="${value}"`))).not.toThrow();
+        expect(() => parse(extension(refs, `${name}="${value}C"`))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+    it.each([
+        extension('<m:sqref adjusted="1">B2</m:sqref>'),
+        extension('<m:sqref split="bad">B2</m:sqref>'),
+        extension(refs, 'type="list"'),
+        extension(formula + refs, 'type="none"'),
+        extension(formula + refs, 'type="whole"'),
+        extension(
+            `${formula}<v:formula2><m:f>2</m:f></v:formula2>${refs}`,
+            'type="date" operator="lessThan"',
+        ),
+        '',
+        '<dataValidations/>',
+        '<v:dataValidations/>',
+        extension(refs) + extension(refs),
+        extension(''),
+        extension('<sqref>B2</sqref>'),
+        extension('<m:sqref/>'),
+        extension(refs + refs),
+        extension(refs + formula),
+        extension(formula + formula + refs),
+        extension(`<v:formula2><m:f>1</m:f></v:formula2>${formula}${refs}`),
+        extension(`<v:formula1/>${refs}`),
+        extension(`<v:formula1><m:f/></v:formula1>${refs}`),
+        extension(`<v:formula1><f>1</f></v:formula1>${refs}`),
+        extension(`<v:formula1><m:f>1</m:f><m:f>2</m:f></v:formula1>${refs}`),
+        extension(refs, 'type="bad"'),
+        extension(refs, 'allowBlank="yes"'),
+        extension(refs, 'r:uid="bad"'),
+        extension(refs, '', 'count="-1"'),
+    ])('拒绝非法扩展载荷 %s', (payload) => {
+        expect(() => parse(payload)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+
+    it('报告非法区域的原始文本', () => {
+        expect(() => parse(extension('<m:sqref>B2 A0</m:sqref>'))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CELL_REF', cellRef: 'B2 A0' }),
+        );
+    });
+});

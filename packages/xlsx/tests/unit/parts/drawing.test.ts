@@ -218,3 +218,41 @@ describe('parts/drawing (parseDrawingPart, FWorksheet.drawingPart, FChartsheet.d
         expect(() => brokenWb.worksheet('S1')?.parts.drawing()).toThrow(XlsxError);
     });
 });
+
+describe('Strict 图片平铺宿主', () => {
+    function picture(sx: string) {
+        return parseDrawingPart(
+            makeDrawingPart(
+                `<xdr:wsDr xmlns:xdr="${XDR_STRICT_NS}" xmlns:a="${DRAWINGML_MAIN_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}">
+                <xdr:absoluteAnchor>
+                    <xdr:pos x="0" y="0"/><xdr:ext cx="1000" cy="2000"/>
+                    <xdr:pic>
+                        <xdr:nvPicPr><xdr:cNvPr id="1" name="Logo"/><xdr:cNvPicPr/></xdr:nvPicPr>
+                        <xdr:blipFill><a:blip r:embed="img"/><a:tile sx="${sx}" tx="1mm"/></xdr:blipFill>
+                        <xdr:spPr/>
+                    </xdr:pic>
+                    <xdr:clientData/>
+                </xdr:absoluteAnchor>
+            </xdr:wsDr>`,
+            ),
+        );
+    }
+    it('从 xdr:blipFill 读取 Strict a:tile', () => {
+        expect(picture('125%').anchors[0]?.object).toMatchObject({
+            type: 'pic',
+            blipFill: { blip: { embed: 'img' }, tile: { sx: 125000, tx: '1mm' } },
+        });
+    });
+    it('将平铺属性错误包装为带原始原因的 INVALID_DRAWING', () => {
+        expect(() => picture('125000')).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({
+                    code: 'INVALID_DRAWING',
+                    path: '/xl/drawings/drawing1.xml',
+                }),
+            }),
+        );
+    });
+});
