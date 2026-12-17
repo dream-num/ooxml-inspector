@@ -198,6 +198,14 @@ export type {
     MetadataType,
 } from './parts/metadata/index.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
+export type {
+    PivotCacheDefinitionPart,
+    PivotCacheField,
+    PivotCacheSource,
+    PivotSharedItem,
+    PivotSharedItemFormatting,
+    PivotSharedItems,
+} from './parts/pivot-cache-definition/index.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export { richTextToPlainText } from './parts/shared/rich-text.js';
 export type {

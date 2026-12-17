@@ -20,6 +20,7 @@ import { parseMetadataPart } from '../../parts/metadata/index.js';
 import type { MetadataPart } from '../../parts/metadata/index.js';
 import { PERSON_REL_TYPE, parsePersonsPart } from '../../parts/persons/index.js';
 import type { Person, PersonsPart } from '../../parts/persons/index.js';
+import type { PivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import { parseSharedStringsPart } from '../../parts/shared-strings/index.js';
 import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
 import { richTextToPlainText } from '../../parts/shared/rich-text.js';
@@ -123,6 +124,10 @@ export interface WorkbookParts {
     customProperties(): CustomPropertiesPart | undefined;
     /** 按 `<externalReferences>` 顺序按需流式解析并缓存全部 `xl/externalLinks/externalLink*.xml`。 */
     externalLinks(): readonly ExternalLinkPart[];
+    /** 仅读取给定 cacheId 的定义。工作簿未声明该 ID 时返回 undefined。 */
+    pivotCacheDefinition(cacheId: number): PivotCacheDefinitionPart | undefined;
+    /** 按 pivotCaches 声明顺序解析并缓存透视缓存定义，不读取记录。 */
+    pivotCacheDefinitions(): readonly PivotCacheDefinitionPart[];
     /** 按需流式解析并缓存 `xl/persons/person.xml`（不含 `person` 关系时返回 `undefined`）。 */
     persons(): PersonsPart | undefined;
 }
@@ -301,6 +306,17 @@ export class FWorkbook {
                 this.relLoader.loadExternalLinkParts(
                     this.rawPart,
                     this.parts.workbook.externalReferences,
+                ),
+            pivotCacheDefinition: (cacheId) => {
+                const ref = this.parts.workbook.pivotCaches.find(
+                    (entry) => entry.cacheId === cacheId,
+                );
+                return ref && this.relLoader.loadPivotCacheDefinition(this.rawPart, ref.rId);
+            },
+            pivotCacheDefinitions: () =>
+                this.relLoader.loadPivotCacheDefinitions(
+                    this.rawPart,
+                    this.parts.workbook.pivotCaches,
                 ),
             persons: createLazySingleRelPart({
                 source: this.rawPart,

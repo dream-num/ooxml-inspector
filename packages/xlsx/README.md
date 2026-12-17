@@ -71,7 +71,7 @@ Start at the highest level that answers your question and drop down only when yo
   - Workbook-level lookups & semantics: `definedName(name, options?)`, `definedNames(options?)` (sheet-local shadows global), `table(name)`, `tables()`, `person(id)`, `sharedStrings()` (decoded shared string table with single-pass `ST_Xstring` unescaping and `<rPh>` excluded), `date1904`.
   - `defaultStyle()` reads the default cell format (`cellXfs[0]`), which can differ from the Normal named style. A missing style sheet or default record returns `undefined`.
   - `namedStyles()` lists declarations in file order, including hidden and unnamed entries. `namedStyle(name)` matches the stored name case-insensitively. `normalStyle()` finds the Normal declaration by built-in ID 0. Both `namedStyle(name)` and `normalStyle()` return `undefined` for no match and raise `INVALID_STYLES` for multiple matches.
-  - Part Model & XML/OPC drill-down: `parts` (`WorkbookParts`: `workbook`, `sharedStrings()`, `styles()`, `theme()`, `metadata()`, `calcChain()`, `coreProperties()`, `extendedProperties()`, `customProperties()`, `externalLinks()`, `persons()`), `xmlDocument()`, `rawPart`, `rawPackage`.
+  - Part Model & XML/OPC drill-down: `parts` (`WorkbookParts`: `workbook`, `sharedStrings()`, `styles()`, `theme()`, `metadata()`, `calcChain()`, `coreProperties()`, `extendedProperties()`, `customProperties()`, `externalLinks()`, `pivotCacheDefinition(cacheId)`, `pivotCacheDefinitions()`, `persons()`), `xmlDocument()`, `rawPart`, `rawPackage`.
 - **`FWorksheet`** (`kind: 'worksheet'`, `tabIndex`)
   - Metadata and bounds: `name`, `sheetId`, `state`, `path`, `dimension()`, `usedRange()`, `mergedRanges()`.
   - Coordinates, ranges, and sparse iteration: `cell(ref | row, col)`, `range(ref | r1, c1, r2, c2)`, `iterCells()`, `row(n)`, `col(index | letter)` (invalid coordinates throw `XlsxError('INVALID_CELL_REF')`).
@@ -128,6 +128,7 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 | `docProps/app.xml` | `wb.parts.extendedProperties()` | `ExtendedPropertiesPart` |
 | `docProps/custom.xml` | `wb.parts.customProperties()` | `CustomPropertiesPart` |
 | `xl/externalLinks/externalLink*.xml` | `wb.parts.externalLinks()` | `ExternalLinkPart` |
+| `xl/pivotCache/pivotCacheDefinition*.xml` | `wb.parts.pivotCacheDefinition(cacheId)` or `wb.parts.pivotCacheDefinitions()` | `PivotCacheDefinitionPart` |
 | `xl/chartsheets/sheet*.xml` | `cs.parts.chartsheet` | `ChartsheetPart` |
 | `xl/threadedComments/threadedComment*.xml` | `ws.parts.threadedComments()` | `ThreadedCommentsPart` |
 | `xl/persons/person.xml` | `wb.parts.persons()` | `PersonsPart` |
@@ -139,7 +140,7 @@ Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for thread
 
 ### Error Handling
 
-- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, drawing (including DrawingML shape/text/fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, cell reference, or cell value structures.
+- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, drawing (including DrawingML shape/text/fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions, cell reference, or cell value structures.
 - `DrawingMlError` (re-exported from `@ooxml-inspector/drawingml`, with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`): Thrown directly by `wb.parts.theme()` (`INVALID_THEME`) and `ws.parts.charts()` / `cs.parts.charts()` (`INVALID_CHART`) on malformed theme or chart structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`; syntactically malformed XML throws `XmlError` from `@ooxml-inspector/xml`.)
 
 ## License
