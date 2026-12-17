@@ -117,6 +117,46 @@ export type DrawingFill =
       }
     | { readonly type: 'grpFill' };
 
+const PRESET_DASHES = [
+    'solid',
+    'dot',
+    'dash',
+    'lgDash',
+    'dashDot',
+    'lgDashDot',
+    'lgDashDotDot',
+    'sysDash',
+    'sysDot',
+    'sysDashDot',
+    'sysDashDotDot',
+] as const;
+
+/**
+ * 自定义虚线的线段与间隔（`a:ds`），以线宽的千分之一百分点表示。
+ * @public
+ */
+export interface DrawingDashStop {
+    readonly d: number;
+    readonly sp: number;
+}
+
+/**
+ * 线条的预设或自定义虚线（`EG_LineDashProperties`）。
+ * @public
+ */
+export type DrawingLineDash =
+    | { readonly type: 'prstDash'; readonly val: (typeof PRESET_DASHES)[number] | undefined }
+    | { readonly type: 'custDash'; readonly ds: readonly DrawingDashStop[] };
+
+/**
+ * 线条连接方式（`EG_LineJoinProperties`）。斜接限制 lim 以千分之一百分点表示。
+ * @public
+ */
+export type DrawingLineJoin =
+    | { readonly type: 'round' }
+    | { readonly type: 'bevel' }
+    | { readonly type: 'miter'; readonly lim: number | undefined };
+
 /**
  * DrawingML 线条属性（`<a:ln>`，`CT_LineProperties`，ECMA-376 Part 1 §20.1.2.2.24）。
  * @public
@@ -127,7 +167,8 @@ export interface DrawingLineProperties {
     readonly cmpd: 'sng' | 'dbl' | 'thickThin' | 'thinThick' | 'tri' | undefined;
     readonly algn: 'ctr' | 'in' | undefined;
     readonly fill: DrawingFill | undefined;
-    readonly prstDash: string | undefined;
+    readonly dash: DrawingLineDash | undefined;
+    readonly join: DrawingLineJoin | undefined;
 }
 
 /**
@@ -581,7 +622,8 @@ export function readDrawingLineProperties(
     }
 
     let fill: DrawingFill | undefined;
-    let prstDash: string | undefined;
+    let dash: DrawingLineDash | undefined;
+    let join: DrawingLineJoin | undefined;
     // CT_LineProperties 顺序：1=EG_LineFillProperties, 2=EG_LineDashProperties,
     // 3=EG_LineJoinProperties, 4=headEnd, 5=tailEnd, 6=extLst
     let stage = 0;
@@ -617,8 +659,13 @@ export function readDrawingLineProperties(
             }
             stage = 2;
             if (child.name === 'prstDash') {
-                const rawVal = child.attr('val');
-                prstDash = rawVal !== undefined ? trimXmlWs(rawVal) : undefined;
+                dash = {
+                    type: 'prstDash',
+                    val: readToken(child, 'val', PRESET_DASHES, errorCode, partPath),
+                };
+                readLineLeaf(r, child, dmlNs, errorCode, partPath);
+            } else {
+                dash = { type: 'custDash', ds: readDashStops(r, dmlNs, errorCode, partPath) };
             }
             return;
         }
@@ -631,6 +678,26 @@ export function readDrawingLineProperties(
                 );
             }
             stage = 3;
+            if (child.name === 'miter') {
+                const lim = child.attr('lim');
+                join = {
+                    type: 'miter',
+                    lim:
+                        lim === undefined
+                            ? undefined
+                            : parsePercentage(
+                                  lim,
+                                  dmlNs === DRAWINGML_MAIN_STRICT_NS,
+                                  'positivePercentage',
+                                  '<a:miter lim>',
+                                  errorCode,
+                                  partPath,
+                              ),
+                };
+            } else {
+                join = { type: child.name };
+            }
+            readLineLeaf(r, child, dmlNs, errorCode, partPath);
             return;
         }
         if (child.name === 'headEnd') {
@@ -667,7 +734,58 @@ export function readDrawingLineProperties(
         }
     });
 
-    return { w, cap, cmpd, algn, fill, prstDash };
+    return { w, cap, cmpd, algn, fill, dash, join };
+}
+
+function readLineLeaf(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): void {
+    r.readChildren((child) => {
+        if (child.namespace === dmlNs) {
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected <a:${child.name}> in <a:${tag.name}> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+    });
+}
+
+function readDashStops(
+    r: XmlReader,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): readonly DrawingDashStop[] {
+    const stops: DrawingDashStop[] = [];
+    const strict = dmlNs === DRAWINGML_MAIN_STRICT_NS;
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) return;
+        if (child.name !== 'ds') {
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected <a:${child.name}> in <a:custDash> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        const d = child.attr('d');
+        const sp = child.attr('sp');
+        if (d === undefined || sp === undefined) {
+            throw new DrawingMlError(errorCode, `<a:ds> requires d and sp in ${partPath}`, {
+                path: partPath,
+            });
+        }
+        stops.push({
+            d: parsePercentage(d, strict, 'positivePercentage', '<a:ds d>', errorCode, partPath),
+            sp: parsePercentage(sp, strict, 'positivePercentage', '<a:ds sp>', errorCode, partPath),
+        });
+        readLineLeaf(r, child, dmlNs, errorCode, partPath);
+    });
+    return stops;
 }
 
 /**

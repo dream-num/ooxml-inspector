@@ -120,9 +120,12 @@ export {
 export type {
     DrawingBlip,
     DrawingBlipFill,
+    DrawingDashStop,
     DrawingFill,
     DrawingGradientStop,
     DrawingGroupShapeProperties,
+    DrawingLineDash,
+    DrawingLineJoin,
     DrawingLineProperties,
     DrawingNonVisualProps,
     DrawingShapeProperties,

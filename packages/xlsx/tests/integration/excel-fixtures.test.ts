@@ -1671,12 +1671,13 @@ describe('integration: XLSX fixtures', () => {
         const wb = openWorkbook(loadFixture('excel-native/workbook/theme-crop.xlsx'));
         const fmt = wb.parts.theme()?.themeElements.fmtScheme;
         expect(fmt?.name).toBe('Crop');
+        expect(fmt?.lnStyleLst[1]?.join).toBeUndefined();
         expect(fmt?.lnStyleLst.map((line) => line.w)).toEqual([6350, 34925, 19050]);
         expect(fmt?.lnStyleLst[1]).toMatchObject({
             cap: 'flat',
             cmpd: 'sng',
             algn: 'in',
-            prstDash: 'solid',
+            dash: { type: 'prstDash', val: 'solid' },
             fill: { type: 'solidFill', color: { type: 'schemeClr', val: 'phClr' } },
         });
         expect(fmt?.fillStyleLst.map((item) => item.type)).toEqual([
@@ -1735,6 +1736,7 @@ describe('integration: XLSX fixtures', () => {
         ).toEqual({ script: 'Hans', typeface: '等线' });
         const fmt = theme?.themeElements.fmtScheme;
         expect(fmt?.name).toBe('Office');
+        expect(fmt?.lnStyleLst[1]?.join).toEqual({ type: 'miter', lim: 800000 });
         expect(fmt?.lnStyleLst.map((line) => line.w)).toEqual([12700, 19050, 25400]);
         expect(fmt?.fillStyleLst[1]).toMatchObject({
             type: 'gradFill',
@@ -2406,4 +2408,32 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     expect(views('excel-native/workbook/slicers-table.xlsx')?.[0]?.slicers).toMatchObject([
         { name: 'Product' },
     ]);
+});
+
+describe('Excel 线条虚线', () => {
+    it('按声明区分 12 条连接线，方点和圆点共享 dot', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/line-dashes.xlsx'));
+        const lines = wb
+            .worksheetAt(0)
+            ?.parts.drawing()
+            ?.anchors.flatMap(({ object }) => (object.type === 'cxnSp' ? [object.spPr.ln] : []));
+        expect(lines?.map((line) => line?.dash)).toEqual(
+            [
+                'solid',
+                'dot',
+                'dot',
+                'dash',
+                'dashDot',
+                'sysDashDotDot',
+                'lgDash',
+                'lgDashDot',
+                'lgDashDotDot',
+                'sysDash',
+                'sysDot',
+                'sysDashDot',
+            ].map((val) => ({ type: 'prstDash', val })),
+        );
+        expect(lines?.[1]?.cap).toBe('sq');
+        expect(lines?.[2]?.cap).toBe('rnd');
+    });
 });
