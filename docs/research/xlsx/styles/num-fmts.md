@@ -1,34 +1,25 @@
-# SpreadsheetML `<numFmts>` / `<numFmt>` 规范与 Excel 实测记录
+# 数字格式（`<numFmts>` / `<numFmt>`）
 
-本文档记录 `xl/styles.xml` 中自定义数字格式容器 `<numFmts>` 与格式项 `<numFmt>` 相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
+Excel 命中内建格式时不将其写入 `<numFmts>`，无自定义格式时省略整个容器，自定义 `numFmtId` 并非必然从 `164` 连续起始。省略格式表时的隐含编号映射依赖运行语言环境，且当 `<numFmts>` 为 `0`–`163` 区间提供显式格式串时，Excel 优先采用显式声明（因此不能仅凭 `numFmtId="14"` 判定日期格式）；同编号重复声明时，实测样本均采用后一条声明。
 
-- **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **未实测范围**：Windows Excel、Excel for the Web、`formatCode` 中 `_xHHHH_` 转义序列的实际写出、其他语言环境及未列出的冲突编号。
+## 规范
 
----
-
-## 1. 元素位置与属性定义
-
-### 规范条款
-- **ECMA-376 Part 1 §18.8.31（`numFmts`，`CT_NumFmts`）**：
-  - `<numFmts>` 是 `<styleSheet>` 的可选直接子元素（`minOccurs="0" maxOccurs="1"`），保存显式数字格式；不含自定义格式时可省略。
-  - 可选属性 `count`（`xsd:unsignedInt`）记录子 `<numFmt>` 数量提示。
-  - 子元素为 0 或多个 `<numFmt>`。
-- **ECMA-376 Part 1 §18.8.30（`numFmt`，`CT_NumFmt`）**：
-  - 同时用于 `<numFmts>` 子项与 `<dxf>` 差量格式中的 `<numFmt>`。
-  - XSD 属性定义：
+- **ECMA-376 Part 1 §18.8.31（`numFmts`，`CT_NumFmts`）**：`<styleSheet>` 的可选直接子元素（`minOccurs="0" maxOccurs="1"`），保存显式数字格式，不含自定义格式时可省略。含可选属性 `count`（`xsd:unsignedInt`）记录子 `<numFmt>` 数量提示，子元素为 0 或多个 `<numFmt>`。
+- **ECMA-376 Part 1 §18.8.30（`numFmt`，`CT_NumFmt`）**：同时用于 `<numFmts>` 子项与 `<dxf>` 差量格式中的 `<numFmt>`。XSD 属性定义如下：
 
 | 属性 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
 | `numFmtId` | `ST_NumFmtId`（`xsd:unsignedInt`） | 必填 | 数字格式 ID；`0`–`163` 为规范保留的内建/区域格式区间，自定义格式通常从 `164` 起分配 |
 | `formatCode` | `ST_Xstring` | 必填 | 数字格式串（支持 `_xHHHH_` 单趟转义，参见 §22.9.2.19） |
 
----
+- **隐含格式与区域差异（ECMA-376 第四版 Part 1 §18.8.30）**：将部分格式列为省略声明时可由编号推知的格式，同时列出语言差异，并明确要求 `5`–`8` 等未列入对应表的编号查看格式串。
+- **`[MS-OI29500 §2.1.712]`**（[公开文档](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/17d11129-219b-4e2c-88db-45844d21e528)）：补充了 Excel 使用的格式定义。规范中的定义、对象模型的两个格式串和实际写回的编号需要分别核对。
 
-## 2. Excel 原生写出行为
+## Excel for Mac 16.115.3（16.115.26112915，中文环境）实测
 
-### Excel 实测（Mac Excel `16.115.3`）
-构造工作簿并分别对 `A1`–`A4` 设置 4 个数字格式：`#,##0.00`、`"¥"#,##0.00;[Red]-"¥"#,##0.00`、`yyyy-mm-dd`、`0.00"元"`，Excel 实际写出的 `<numFmts>`（见 `excel-native/styles/number-formats.xlsx`）：
+### 原生写出
+
+构造工作簿并分别对 `A1`–`A4` 设置 4 个数字格式：`#,##0.00`、`"¥"#,##0.00;[Red]-"¥"#,##0.00`、`yyyy-mm-dd`、`0.00"元"`，[数字格式样张](../../../../packages/xlsx/tests/fixtures/excel-native/styles/number-formats.xlsx)实际写出的 `<numFmts>` 如下：
 
 ```xml
 <numFmts count="3">
@@ -38,23 +29,19 @@
 </numFmts>
 ```
 
-观察到的关键事实：
-1. `#,##0.00` 命中内建格式 `numFmtId="4"`，Excel **不会**将其写入 `<numFmts>`，本例仅在 `<cellXfs>` 中引用 `numFmtId="4"`。
-2. 此样张自定义格式 ID 从 `176` 开始分配，并非必然从 `164` 连续起始。
-3. `formatCode` 中的双引号以 `&quot;` 实体转义，连字符 `-` 被规范化转义为 `\-`，中文字符以 UTF-8 原样写出。
-4. 不含任何自定义数字格式的工作簿（如 `excel-native/worksheet/cell-values.xlsx`）直接省略整个 `<numFmts>` 容器。
+- `#,##0.00` 命中内建格式 `numFmtId="4"`，Excel 不会将其写入 `<numFmts>`，仅在 `<cellXfs>` 中引用 `numFmtId="4"`。
+- 该样张自定义格式 ID 从 `176` 开始分配，并非必然从 `164` 连续起始。
+- `formatCode` 中的双引号以 `&quot;` 实体转义，连字符 `-` 被规范化转义为 `\-`，中文字符以 UTF-8 原样写出。
+- 不含任何自定义数字格式的工作簿（如[单元格值样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cell-values.xlsx)）直接省略整个 `<numFmts>` 容器。
 
-## 3. 显式格式、隐含格式与本地化
+### 省略格式表时的 0–49 隐含格式与本地化
 
-ECMA-376 第四版 Part 1 §18.8.30 将部分格式列为省略声明时可由编号推知的格式，同时列出语言差异。该节明确要求 5–8 等未列入对应表的编号查看格式串。以下是 Excel for Mac 16.115.3（build 16.115.26112915，中文环境）的 Transitional 样张实测，不能用一个固定格式串代表所有环境中的显示。
+以下为中文环境下对 Transitional 样张的实测，依赖运行环境与区域文化，不能用一个固定格式串代表所有环境中的显示。
 
-- [省略格式表的输入](../../../../packages/xlsx/tests/fixtures/synthetic/styles/implicit-number-formats.xlsx) 在 A1:A50 写入 45293.5，依次引用 0–49。在 A15，14 的 NumberFormat 为 `m/d/yy`，NumberFormatLocal 为 `yyyy/m/d`。A6 的 5 分别包含美元和人民币符号。两项读数均是格式串，未测列宽影响下的最终显示文本。
-- [重存件](../../../../packages/xlsx/tests/fixtures/excel-resaved/styles/implicit-number-formats.xlsx) 将 27、36 写成 57，28、29 写成 58，34、35 分别写成 55、56。其余编号保持不变。5–8、23–26、41–44 新增显式格式声明。再次打开时 50 组格式串与输入逐格相同。
-- [显式覆盖样张](../../../../packages/xlsx/tests/fixtures/synthetic/styles/explicit-date-id-override.xlsx) 的 A1:A4 分别引用 14、165、2、0。前两项声明为 `0.00000` 和 `0.0000`，Excel 读出这两个小数格式，后两项为 `0.00` 和 `General`。[重存件](../../../../packages/xlsx/tests/fixtures/excel-resaved/styles/explicit-date-id-override.xlsx) 改用 176、177、2、0，格式串不变。因此单看编号 14 无法判定这一格采用日期格式。本例没有验证同一编号多次声明的冲突处理。
+- [省略格式表的输入](../../../../packages/xlsx/tests/fixtures/synthetic/styles/implicit-number-formats.xlsx)在 `A1:A50` 写入 `45293.5`，依次引用 `0`–`49`。在 `A15`，`14` 的 `NumberFormat` 为 `m/d/yy`，`NumberFormatLocal` 为 `yyyy/m/d`；`A6` 的 `5` 分别包含美元和人民币符号。两项读数均为格式串，未测列宽影响下的最终显示文本。
+- [重存件](../../../../packages/xlsx/tests/fixtures/excel-resaved/styles/implicit-number-formats.xlsx)将 `27`、`36` 写成 `57`，`28`、`29` 写成 `58`，`34`、`35` 分别写成 `55`、`56`，其余编号保持不变；`5`–`8`、`23`–`26`、`41`–`44` 新增显式格式声明。再次打开时 50 组格式串与输入逐格相同。
 
-### 省略格式表时的对象模型读数
-
-下表按输入编号排列。反斜线是对象模型返回的格式串内容。
+下表按输入编号排列，反斜线是对象模型返回的格式串内容：
 
 | 编号 | NumberFormat | NumberFormatLocal |
 | --- | --- | --- |
@@ -109,11 +96,13 @@ ECMA-376 第四版 Part 1 §18.8.30 将部分格式列为省略声明时可由�
 | 48 | `##0.0E+0` | `##0.0E+0` |
 | 49 | `@` | `@` |
 
-## 4. 高编号与缺失声明
+### 显式覆盖内建编号
 
-[MS-OI29500 §2.1.712](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/17d11129-219b-4e2c-88db-45844d21e528) 补充了 Excel 使用的格式定义。规范中的定义、对象模型的两个格式串和实际写回的编号需要分别核对。
+[显式覆盖样张](../../../../packages/xlsx/tests/fixtures/synthetic/styles/explicit-date-id-override.xlsx)的 `A1:A4` 分别引用 `14`、`165`、`2`、`0`。前两项声明为 `0.00000` 和 `0.0000`，Excel 读出这两个小数格式，后两项为 `0.00` 和 `General`。[重存件](../../../../packages/xlsx/tests/fixtures/excel-resaved/styles/explicit-date-id-override.xlsx)改用 `176`、`177`、`2`、`0`，格式串不变。因此单看编号 `14` 无法判定这一格采用日期格式。
 
-[高编号输入](../../../../packages/xlsx/tests/fixtures/synthetic/styles/high-number-format-ids.xlsx) 与上一组数值相同，省略 numFmts。A1:A114 依次引用 50–163，A115:A119 引用 164、165、176、190、200。中列表示在上表中可以找到相同的两种格式串读数，右列来自[重存件](../../../../packages/xlsx/tests/fixtures/excel-resaved/styles/high-number-format-ids.xlsx)。区间按位置一一对应。
+### 高编号与缺失声明（50–200）
+
+[高编号输入](../../../../packages/xlsx/tests/fixtures/synthetic/styles/high-number-format-ids.xlsx)与 0–49 组数值相同，省略 `<numFmts>`。`A1:A114` 依次引用 `50`–`163`，`A115:A119` 引用 `164`、`165`、`176`、`190`、`200`。中列表示在 0–49 表中可以找到相同的两种格式串读数，右列来自[重存件](../../../../packages/xlsx/tests/fixtures/excel-resaved/styles/high-number-format-ids.xlsx)，区间按位置一一对应：
 
 | 输入编号 | 与上表相同的读数 | 重存编号 |
 | --- | --- | --- |
@@ -128,8 +117,12 @@ ECMA-376 第四版 Part 1 §18.8.30 将部分格式列为省略声明时可由�
 | 79–81 | 45–47 | 45–47 |
 | 82–163、164、165、176、190、200 | 0 | 0 |
 
-119 格在重存后重新打开，两种格式串逐格不变。与上一节的显式 165 对照，缺少声明时该编号显示通用格式，有声明时显示相应的小数格式。以上是中文环境的结果，不能把未声明的高编号一概当作无效值，也不能由此推定所有地区具有相同映射。
+119 格在重存后重新打开，两种格式串逐格不变。与上节的显式 `165` 对照，缺少声明时该编号显示通用格式，有声明时显示相应的小数格式。以上为中文环境结果，不能把未声明的高编号一概当作无效值，也不能由此推定所有地区具有相同映射。
 
-## 5. 编号冲突
+### 编号冲突
 
-[人工输入](../../../../packages/xlsx/tests/fixtures/synthetic/styles/duplicate-number-format.xlsx) 的 numFmts 按顺序写入 164 → `0.000`、165 → `0.0000`、164 → `0.00000`、166 → `0.000`。A1:A4 引用 164、165、166、0。A1 读出五位小数，A3 读出三位。[重存件](../../../../packages/xlsx/tests/fixtures/excel-resaved/styles/duplicate-number-format.xlsx) 中前三格分别引用 178、177、176。只交换两个 164 的格式串时，A1 改为三位小数。两次实测均采用后一条声明，结论仅限这两份冲突输入。
+[合成输入](../../../../packages/xlsx/tests/fixtures/synthetic/styles/duplicate-number-format.xlsx)的 `<numFmts>` 按顺序写入 `164` → `0.000`、`165` → `0.0000`、`164` → `0.00000`、`166` → `0.000`，`A1:A4` 引用 `164`、`165`、`166`、`0`。`A1` 读出五位小数，`A3` 读出三位。[重存件](../../../../packages/xlsx/tests/fixtures/excel-resaved/styles/duplicate-number-format.xlsx)中前三格分别引用 `178`、`177`、`176`。只交换两个 `164` 的格式串时，`A1` 改为三位小数。两次实测均采用后一条声明，结论仅限这两份冲突输入。
+
+## 未实测范围
+
+Windows Excel、Excel for the Web、`formatCode` 中 `_xHHHH_` 转义序列的实际写出、其他语言环境、列宽影响下的最终显示文本，以及上述冲突样本之外的重复声明编号均未实测。

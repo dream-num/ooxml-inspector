@@ -2,7 +2,7 @@
 
 Excel 可在没有记录 Part 时保留非零 `recordCount`，也可在没有共享值的字段上保存类型和数值范围。要判断文件实际存了什么，需要分别检查缓存定义、关系和记录 Part。
 
-## 规范依据
+## 规范
 
 使用 ECMA-376 第四版 Part 1 的正文与附录 A.2，以及 Part 4 的 Transitional SpreadsheetML Schema。关系与命名空间见 [工作簿透视缓存引用](pivot-caches.md)。
 
@@ -18,7 +18,7 @@ Excel 可在没有记录 Part 时保留非零 `recordCount`，也可在没有共
 
 根节点的 `saveData`、`enableRefresh` 默认真，`refreshOnLoad`、`invalid`、`optimizeMemory`、`backgroundQuery`、`upgradeOnRefresh`、`tupleCache`、`supportSubquery`、`supportAdvancedDrill` 默认假。字段的 `uniqueList`、`databaseField` 默认真。共享项的 `containsSemiMixedTypes`、`containsNonDate`、`containsString` 默认真，其余布尔统计属性默认假。
 
-## Mac Excel 16.115.3（16.115.26112915）实测
+## Excel for Mac 16.115.3（16.115.26112915）实测
 
 ### 原生工作表来源
 
@@ -47,6 +47,6 @@ Excel 可在没有记录 Part 时保留非零 `recordCount`，也可在没有共
 
 用 AppleScript 分别打开并保存三表样张、三个单表样张及两个变更来源的副本。六份文件重存后，逐份对比解包的 XML，九份缓存定义的 `cacheFields` 子树均与各自输入一致，工作簿中的 `cacheId` 均有变化。
 
-## 范围
+## 未实测范围
 
 日期边界的差异只在上述日期序列上验证，未确认其他时间精度、日期系统或分组下的行为。Windows、Web、Strict 原生文件、外部连接、合并计算、OLAP、异常修复和大缓存资源占用均未实测。共享项格式、元组与成员属性映射仅核对了 Schema。

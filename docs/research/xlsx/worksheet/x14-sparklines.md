@@ -16,9 +16,9 @@
 
 组与单条的公式使用单表区域时，区域须在同一行或同一列。线宽范围为 0 至 1584 磅，默认 0.75。只有对应的轴界限类型为 `custom` 时才能写 `manualMin` 或 `manualMax`。按组定义，图形类型（[§2.7.5](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/9453fe6b-b081-4f99-b5bf-ce00a1b8dbf3)）默认为 `line`，空值显示方式（[§2.7.3](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/178769d7-f69f-4998-9770-2fe5ab0b65c7)）默认为 `zero`，轴界限类型（[§2.7.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/4e5a5da1-d7b3-4204-8cd6-ae51f1ec4e8d)）默认为 `individual`。
 
-## Mac Excel 16.115.3（16.115.26112915）实测
+## Excel for Mac 16.115.3（16.115.26112915）实测
 
-### 原生折线与人工边界副本
+### 原生折线与边界副本
 
 [单组样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/sparkline-lines.xlsx) 由 AppleScript 在 Trend 工作表的 A1:D2 写入两行数据 `1, 2, -1, 4` 和 `3, 1, 4, 7`。用 Excel 的“插入 → 迷你图 → 折线图”指定数据区域 A1:D2，目标 E1:E2。保存后检查 `xl/worksheets/sheet1.xml`。
 
@@ -39,12 +39,14 @@
 
 原文件的组顺序为 G、F、E，均无 `xr2:uid`。首次重存后变为 E、F、G，并为各组补写不同的标识。脱敏后再次重存变为 G、F、E，标识随组保留。按目标匹配，除首次新增的标识外，各组内的元素、属性和文本一致。
 
-## 复验方法和范围
+### 复验方法
 
 在装有 Excel 的 macOS 上，使用 Python 3.9 以上和 XlsxWriter 3.2.9，从仓库根目录运行 [比对脚本](probe-sparklines.py)。脚本先打印制样目录，在其中生成多组迷你图和边界样张。随后用[重存工具](../../../../.agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh) 依次打开十份独立副本。每轮打印该次重存的目录和重存前后的组顺序。重存目录中保留 `before.xlsx` 和 `after.xlsx`。脚本按目标列表比较前后文件，忽略属性排列和上述已知差异。
 
 ```sh
 python3 docs/research/xlsx/worksheet/probe-sparklines.py
 ```
+
+## 未实测范围
 
 以上结论限于原生创建和文件读写。Mac 版 AppleScript 字典中未找到对应的迷你图接口，未从对象模型读取属性。未逐次观察修复提示。未实测屏幕绘制、异常文件修复、Strict 原生写出、Windows 或 Web。

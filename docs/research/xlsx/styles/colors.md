@@ -1,18 +1,10 @@
-# SpreadsheetML `CT_Color` 与 `<colors>` 规范与 Excel 实测记录
+# 样式表颜色（`CT_Color` 与 `<colors>`）
 
-本文档记录 `xl/styles.xml` 中通用颜色节点（`CT_Color`）与自定义调色板容器 `<colors>`（`<indexedColors>` / `<mruColors>`）相关的 ECMA-376 规范条款与 Microsoft Excel 实测结果，内容与具体代码实现无关。
+SpreadsheetML 在字体、填充、渐变色标、边框与最近使用颜色中复用同一套 `CT_Color` 结构；Excel 原生写出纯 RGB 时统一采用 8 位大写 `AARRGGBB`，主题色配合 `tint` 亮度微调并常与 `<bgColor indexed="65"/>` 成对出现，默认不写出 `<colors>` 容器。默认主题版本、字体方案与颜色取值的交叉实测见[工作簿默认主题、字体与颜色](./theme-resolution.md)。
 
-- **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
-- **未实测范围**：Windows Excel、Excel for the Web、`<mruColors>` 最近颜色写出、以及非标准 6 位 `rgb` 在 Excel 中的容错行为。
+## 规范
 
----
-
-## 1. `CT_Color` 通用颜色节点
-
-### 规范条款
-- **ECMA-376 Part 1 §18.3.1.15（`color`，`CT_Color`）**：
-  - 被 `<font>/<color>`、`<patternFill>/<fgColor>`、`<patternFill>/<bgColor>`、`<stop>/<color>`、`<border>` 各边 `<color>` 与 `<mruColors>/<color>` 共同复用。
-  - XSD 属性定义（全部可选）：
+- **ECMA-376 Part 1 §18.3.1.15（`color`，`CT_Color`）**：被 `<font>/<color>`、`<patternFill>/<fgColor>`、`<patternFill>/<bgColor>`、`<stop>/<color>`、`<border>` 各边 `<color>` 与 `<mruColors>/<color>` 共同复用。XSD 属性定义（全部可选）：
 
 | 属性 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
@@ -22,26 +14,30 @@
 | `theme` | `xsd:unsignedInt` | 可选 | 指向工作簿主题 `clrScheme` 的 0-based 颜色槽位索引 |
 | `tint` | `xsd:double`（`[-1.0, 1.0]`，规范默认 `0.0`） | 可选 | 施加在基色上的亮度调整系数（负值变暗，正值变亮） |
 
-### Excel 实测（Mac Excel `16.115.3`）
-在 `excel-native/worksheet/cell-values.xlsx` 与 `excel-native/styles/number-formats.xlsx` 的 `xl/styles.xml` 中观察到：
-1. 纯 RGB 颜色统一写出 8 位大写 `AARRGGBB`，例如字体红色 `<color rgb="FFFF0000"/>`、实心浅蓝填充 `<fgColor rgb="FF00B0F0"/>`。
-2. 主题色与亮度微调同时写出 `theme` 与 `tint`，并常与 `<bgColor indexed="65"/>` 成对出现：
-   ```xml
-   <patternFill patternType="solid">
-     <fgColor theme="4" tint="0.79998168889431442"/>
-     <bgColor indexed="65"/>
-   </patternFill>
-   ```
-3. 默认情况下 Excel 不写出 `<colors>` 节点。
+- **ECMA-376 Part 1 §18.8.11（`colors`，`CT_Colors`）**：`<styleSheet>` 的可选直接子元素，包含两个可选子容器：
+  - `<indexedColors>`（§18.8.27，`CT_IndexedColors`）：包含若干 `<rgbColor>`（§18.8.34，`CT_RgbColor`），用于覆写传统 0–63 索引调色板；`<rgbColor>` 含单个可选属性 `rgb`（`ST_UnsignedIntHex`）。
+  - `<mruColors>`（§18.8.28，`CT_MRUColors`）：包含若干 `<color>`（`CT_Color`），记录工作簿最近使用颜色列表。
 
----
+## Excel for Mac 16.115.3（16.115.26112915）实测
 
-## 2. `<colors>` 容器
+### 原生写出
 
-### 规范条款
-- **ECMA-376 Part 1 §18.8.11（`colors`，`CT_Colors`）**：
-  - `<styleSheet>` 的可选直接子元素，包含两个可选子容器：
-    - `<indexedColors>`（§18.8.27，`CT_IndexedColors`）：包含若干 `<rgbColor>`（§18.8.34，`CT_RgbColor`），用于覆写传统 0–63 索引调色板；`<rgbColor>` 含单个可选属性 `rgb`（`ST_UnsignedIntHex`）。
-    - `<mruColors>`（§18.8.28，`CT_MRUColors`）：包含若干 `<color>`（`CT_Color`），记录工作簿最近使用颜色列表。
+在[单元格值样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cell-values.xlsx)与[数字格式样张](../../../../packages/xlsx/tests/fixtures/excel-native/styles/number-formats.xlsx)的 `xl/styles.xml` 中观察到：
 
-默认主题版本、字体方案与颜色取值的交叉实测见[工作簿默认主题、字体与颜色](./theme-resolution.md)。
+- 纯 RGB 颜色统一写出 8 位大写 `AARRGGBB`，例如字体红色 `<color rgb="FFFF0000"/>`、实心浅蓝填充 `<fgColor rgb="FF00B0F0"/>`。
+- 主题色与亮度微调同时写出 `theme` 与 `tint`，并常与 `<bgColor indexed="65"/>` 成对出现：
+
+```xml
+<patternFill patternType="solid">
+  <fgColor theme="4" tint="0.79998168889431442"/>
+  <bgColor indexed="65"/>
+</patternFill>
+```
+
+- 默认情况下 Excel 不写出 `<colors>` 节点。
+
+自定义 `<indexedColors>` 调色板、自动色与多颜色来源优先级的实测见[工作簿默认主题、字体与颜色](./theme-resolution.md)。
+
+## 未实测范围
+
+Windows Excel、Excel for the Web、`<mruColors>` 最近颜色写出，以及非标准 6 位 `rgb` 在 Excel 中的读取容错行为均未实测。

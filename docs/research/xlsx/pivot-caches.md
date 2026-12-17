@@ -10,7 +10,7 @@
 - §18.2.17、§22.8.2.1 及 `CT_PivotCache` 要求每项有 `cacheId` 和 `r:id`。前者为工作簿内唯一的 `xsd:unsignedInt`，允许 0。后者是 `ST_RelationshipId` 字符串，指向工作簿与缓存定义之间的显式关系。两项均无默认值。
 - §12.3.11 至 §12.3.13 区分透视表、缓存定义与缓存记录。工作表通过 `pivotTable` 关系指向透视表，透视表通过 `pivotCacheDefinition` 关系指向定义。工作簿的 `r:id` 也指向定义。缓存记录通过定义自己的关系查找。关系 ID 只在各自来源 Part 下解释。
 
-## Mac Excel 16.115.3（16.115.26112915）实测
+## Excel for Mac 16.115.3（16.115.26112915）实测
 
 ### 原生制样
 
@@ -67,6 +67,6 @@ end repeat
 log {get value of range "B13" of sh, get value of range "J12" of sh}
 ```
 
-### 未实测范围
+## 未实测范围
 
 未逐次观察修复提示。未实测 Windows、Web、Strict 原生写出、无效 ID 修复、外部数据源或大缓存性能。
