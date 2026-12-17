@@ -59,7 +59,7 @@
 - 自定义几何：`DrawingCustomGeometry`、`DrawingGeomGuide`、`DrawingAdjustHandle`、`DrawingConnectionSite`、`DrawingAdjPoint2D`、`DrawingPath2D`、`DrawingPathCommand`。
 - 非视觉属性与视觉属性：`DrawingNonVisualProps`、`DrawingFill`、`DrawingGradientShade`、`DrawingGradientStop`、`DrawingBlip`、`DrawingStretchInfo`、`DrawingTileInfo`、`DrawingBlipFill`、`DrawingLineProperties`、`DrawingPresetGeometry`、`DrawingShapeProperties`、`DrawingGroupShapeProperties`、`DrawingEffectList`、`DrawingGlow`、`DrawingOuterShadow`、`DrawingSoftEdge` 及对应 `read*` 流式读取器。
 - 样式引用：`DrawingShapeStyle`、`DrawingStyleMatrixReference`、`DrawingFontReference`。
-- 文本框：`DrawingTextBody`、`DrawingTextAutofit`、`DrawingTextBodyPr`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextRun`、`DrawingTextRunPr`、`DrawingTextFont`、`DrawingTextUnderlineLine`、`DrawingTextUnderlineFill`、`readDrawingTextBody` 与纯文本提取函数 `drawingTextBodyToPlainText`。
+- 文本框：`DrawingTextBody`、`DrawingTextAutofit`、`DrawingTextBodyPr`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextSpacing`、`DrawingTextTabStop`、`DrawingTextRun`、`DrawingTextRunPr`、`DrawingTextFont`、`DrawingTextUnderlineLine`、`DrawingTextUnderlineFill`、`readDrawingTextBody` 与纯文本提取函数 `drawingTextBodyToPlainText`。
 
 `DrawingTextBodyPr` 按声明保留内边距、溢出、分栏、文字方向等布局属性以及 `extLst`。可选的 `autofit` 按元素名区分 `noAutofit`、`normAutofit`、`spAutoFit`。省略自动调整声明与显式禁用分开保留。缩放和行距缩减按第 2 节的百分比规则读取，不补默认值，不推算字号或形状大小。变形文字、场景和三维效果仅校验外层顺序及基数，内容通过 XML Tree 查看。见[文本框布局声明](../research/drawingml/main/text-body-layout.md)。
 
@@ -93,7 +93,9 @@
 
 `DrawingBlipFill.tile` 和 `stretch` 互斥。两者均可为 `undefined`，空的 `a:tile` 则保留为所有属性均为 `undefined` 的 `DrawingTileInfo`。解析器不补 Office 继承值。缩放按第 2 节的百分比规则读取，允许负值，保留换算后的小数部分，避免按 Excel 重存时的精度截断。见[平铺属性实测](../research/drawingml/main/tile.md)。
 
-段落与域各自保留 `pPr`。其中的 `defRPr`、片段的 `rPr` 和段尾的 `endParaRPr` 共用 `DrawingTextRunPr`。未声明默认字符属性时为 `undefined`，空元素保留为空声明。各处格式独立读取，不合成继承值。段落属性和字符属性的扩展分别保留在各自的 `extLst` 中。字距的单位和图表区、图例的差异见[段落默认字符格式与字距](../research/drawingml/main/paragraph-defaults.md)。
+段落与域各自保留 `pPr`。`DrawingTextParagraphPr` 的行距、段前和段后间距均用 `DrawingTextSpacing` 区分 `spcPts`（百分之一磅）和 `spcPct`（千分之一百分点）。百分比沿用第 2 节的数值表示，保留换算后的小数。左右边距和首行缩进保留 EMU 整数。默认制表间距与制表位位置保留 EMU 整数或带单位的字符串。`tabLst` 省略时为 `undefined`，空列表为 `[]`，各项按文件顺序读取。两种断行属性独立保留，不推导布局或补省略值。见[段落布局的单位和重存差异](../research/drawingml/main/paragraph-layout.md)。
+
+段落属性中的 `defRPr`、片段的 `rPr` 和段尾的 `endParaRPr` 共用 `DrawingTextRunPr`。未声明默认字符属性时为 `undefined`，空元素保留为空声明。各处格式独立读取，不合成继承值。段落属性和字符属性的扩展分别保留在各自的 `extLst` 中。字距的单位和图表区、图例的差异见[段落默认字符格式与字距](../research/drawingml/main/paragraph-defaults.md)。
 
 字符属性的 `latin`、`ea`、`cs` 和 `sym` 分别返回 [`DrawingTextFont`](../research/drawingml/main/text-fonts.md) 或 `undefined`。字体名称从 `typeface` 读取，保留空串与主题占位名称。可选的 `panose` 保留十六进制字母大小写，`pitchFamily` 遵循 XSD 枚举，`charset` 保留有符号值。省略时不补默认值。主题中的 `ThemeFont` 与字符属性共用字体声明和属性校验。
 

@@ -170,6 +170,8 @@ export type {
     DrawingTextRunPr,
     DrawingTextUnderlineFill,
     DrawingTextUnderlineLine,
+    DrawingTextSpacing,
+    DrawingTextTabStop,
     DrawingTileInfo,
     DrawingTransform2D,
     DrawingUseLocalDpiExtension,

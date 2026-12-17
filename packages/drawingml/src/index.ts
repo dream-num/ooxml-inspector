@@ -208,6 +208,8 @@ export type {
     DrawingTextRunPr,
     DrawingTextUnderlineFill,
     DrawingTextUnderlineLine,
+    DrawingTextSpacing,
+    DrawingTextTabStop,
 } from './main/text-body.js';
 export type { DrawingTextFont } from './main/text-font.js';
 export { parseThemePart } from './main/theme.js';
