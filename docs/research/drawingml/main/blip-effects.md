@@ -14,7 +14,7 @@
 | 5、20 | `alphaMod` | 必须有一个 `cont`，其中允许零个或多个效果。容器的 `name` 可选，`type` 可选，取 `sib`（默认）或 `tree` |
 | 6、8 | `alphaModFix`、`alphaRepl` | 前者的乘数 `amt` 非负，默认 100%，可超过 100%。后者的 `a` 必填，范围为 0% 至 100% |
 | 15 | `blur` | `rad` 为 0 至 27273042316900 EMU，默认 0。`grow` 为布尔值，默认 true |
-| 16–19 | `clrChange` | 依次包含一个 `clrFrom` 和一个 `clrTo`，各含一个颜色。`useA` 为布尔值，默认 true |
+| 16、17、19 | `clrChange` | 依次包含一个 `clrFrom` 和一个 `clrTo`，各含一个颜色。`useA` 为布尔值，默认 true |
 | 23 | `duotone` | 依次给出两个颜色 |
 | 29 | `fillOverlay` | 恰有一个填充。`blend` 必填，取 `over`、`mult`、`screen`、`darken` 或 `lighten` |
 | 39、42、60 | `hsl`、`lum`、`tint` | `hsl` 有 `hue`、`sat`、`lum`，`lum` 有 `bright`、`contrast`，`tint` 有 `hue`、`amt`。各属性可省略，默认均为零。除色相角外，其余属性范围为 −100% 至 100% |
