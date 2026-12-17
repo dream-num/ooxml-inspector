@@ -1808,6 +1808,23 @@ describe('integration: XLSX fixtures', () => {
         }
     });
 
+    it('保留 Excel 写出的四组样式编号，不为 chartSpace 补直接样式', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-styles.xlsx'));
+        const charts = wb.worksheetAt(0)?.parts.charts();
+        expect(
+            charts?.map(({ style, styleAlternatives }) => [
+                style,
+                styleAlternatives?.choices[0]?.c14Style,
+                styleAlternatives?.fallback?.style,
+            ]),
+        ).toEqual([
+            [undefined, 101, 1],
+            [undefined, 112, 12],
+            [undefined, 135, 35],
+            [undefined, 148, 48],
+        ]);
+    });
+
     it('reads charts.xlsx (4 real Excel charts: barChart, lineChart, pieChart, scatterChart)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/charts.xlsx'));
         const sheet = wb.worksheetAt(0);
@@ -1821,8 +1838,11 @@ describe('integration: XLSX fixtures', () => {
         expect(c1?.path).toBe('/xl/charts/chart1.xml');
         expect(c1?.date1904).toBe(false);
         expect(c1?.roundedCorners).toBe(false);
-        // Excel wraps <c:style> inside <mc:AlternateContent><mc:Fallback>
         expect(c1?.style).toBeUndefined();
+        expect(c1?.styleAlternatives).toStrictEqual({
+            choices: [{ requires: 'c14', style: undefined, c14Style: 102 }],
+            fallback: { style: 2 },
+        });
         if (c1?.chart.title?.tx?.type === 'rich') {
             expect(drawingTextBodyToPlainText(c1.chart.title.tx.rich)).toBe('Quarterly Sales');
         } else {

@@ -66,7 +66,10 @@
 
 - `parseChartPart(part: Part): ChartPart`
 - `ChartPart`（实现 `DrawingMlPartModel`，提供 `path`、`rawPart` 与懒解析缓存的 `xmlDocument()`）：
-  - 顶层属性：`date1904`、`lang`、`roundedCorners`、`style`（1–48）、`clrMapOvr`、`pivotSource`、`protection`、`chart`、`spPr`、`txPr`、`externalData`、`printSettings`、`userShapesRId`、`extLst: readonly DrawingExtension[]`（按 `dml-chart.xsd` `CT_Extension`，`uri` 可选；尽管 XSD 的 `<xsd:any processContents="lax"/>` 默认 `minOccurs="1"`，真实 Excel 会写出零子元素的自闭合 `<c:ext uri="..."/>`，因此刻意不对未知 `<c:ext>` 强校验子元素个数，仅在后续为特定 URI 强类型建模时校验其载荷结构）。
+  - 顶层属性：`date1904`、`lang`、`roundedCorners`、`style`、`styleAlternatives`、`clrMapOvr`、`pivotSource`、`protection`、`chart`、`spPr`、`txPr`、`externalData`、`printSettings`、`userShapesRId`、`extLst: readonly DrawingExtension[]`（按 `dml-chart.xsd` `CT_Extension`，`uri` 可选；尽管 XSD 的 `<xsd:any processContents="lax"/>` 默认 `minOccurs="1"`，真实 Excel 会写出零子元素的自闭合 `<c:ext uri="..."/>`，因此刻意不对未知 `<c:ext>` 强校验子元素个数，仅在后续为特定 URI 强类型建模时校验其载荷结构）。
+  - [图表样式](../research/drawingml/chart-styles.md)占一个位置。直接声明读入 `style`（1–48）。含已建模样式的 `mc:AlternateContent` 读入 `styleAlternatives: ChartStyleAlternatives | undefined`，此时 `style` 仍为 `undefined`。两种写法在 Excel 中可以读到相同编号，但重存后仍有区别。
+    - `choices` 按文档顺序保留 `requires` 原文及各分支直接声明的 `style` 或 `c14Style`（101–148）。未知内容不占用样式字段，原文可查 `xmlDocument()`。省略回退分支时 `fallback` 为 `undefined`，空回退分支则保留对象。
+    - 扩展编号必须比同组 `fallback.style` 大 100。违反这项局部约束、编号越界、分支顺序或样式位置错误时抛出 `INVALID_CHART`。不解析 `Requires` 的前缀绑定，不选择生效分支，也不展开嵌套的备选内容。
   - `chart: Chart`：`title`（`ChartTx` 支持 `strRef` 与 `rich` 复用 `DrawingTextBody`）、`autoTitleDeleted`、`view3D`、`plotArea`、`legend`、`plotVisOnly`、`dispBlanksAs`、`showDLblsOverMax`。
   - `plotArea: ChartPlotArea`：`layout`、`charts: readonly ChartPlot[]`（覆盖 ECMA-376 全部 16 种图表元素及组合图顺序）、`axes: readonly ChartAxis[]`（`catAx`/`valAx`/`dateAx`/`serAx`）、`dTable`、`spPr`。
   - 数据源与系列细节：`ChartNumDataSource`、`ChartAxDataSource`（含 `multiLvlStrRef`）、`ChartSerTx`、`ChartDataLabels`/`ChartDataLabel`、`ChartDataPoint`、`ChartMarker`、`ChartTrendline`、`ChartErrorBars`。

@@ -58,6 +58,7 @@ export type {
     ChartSeriesBase,
     ChartSurfaceSeries,
 } from './chart/series.js';
+export type { ChartStyleAlternatives } from './chart/style-alternatives.js';
 export type {
     ChartLayout,
     ChartLines,

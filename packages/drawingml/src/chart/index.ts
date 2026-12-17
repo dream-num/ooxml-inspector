@@ -26,6 +26,8 @@ import { readChartTitle } from './data.js';
 import type { ChartTitle } from './data.js';
 import { CHART_PLOT_TYPES, readChartPlot } from './series.js';
 import type { ChartPlot } from './series.js';
+import { readStyleAlternatives } from './style-alternatives.js';
+import type { ChartStyleAlternatives } from './style-alternatives.js';
 import {
     parseChartDoubleValue,
     readChartBoolean,
@@ -210,7 +212,9 @@ export interface ChartPart extends DrawingMlPartModel {
     readonly date1904: boolean | undefined;
     readonly lang: string | undefined;
     readonly roundedCorners: boolean | undefined;
+    /** 仅对应 chartSpace 的直接子元素 c:style。 */
     readonly style: number | undefined;
+    readonly styleAlternatives: ChartStyleAlternatives | undefined;
     readonly clrMapOvr: ColorMapping | undefined;
     readonly pivotSource: ChartPivotSource | undefined;
     readonly protection: ChartProtection | undefined;
@@ -239,6 +243,7 @@ export function parseChartPart(part: Part): ChartPart {
     let lang: string | undefined;
     let roundedCorners: boolean | undefined;
     let style: number | undefined;
+    let styleAlternatives: ChartStyleAlternatives | undefined;
     let clrMapOvr: ColorMapping | undefined;
     let pivotSource: ChartPivotSource | undefined;
     let protection: ChartProtection | undefined;
@@ -270,19 +275,24 @@ export function parseChartPart(part: Part): ChartPart {
         let stage = 0;
 
         r.readChildren((child) => {
-            if (child.namespace !== cNs) {
-                return;
-            }
-            const advance = (next: number) => {
+            const advance = (next: number, name = `c:${child.name}`) => {
                 if (stage >= next) {
                     throw new DrawingMlError(
                         'INVALID_CHART',
-                        `Duplicate or out-of-order <c:${child.name}> in <c:chartSpace> in ${partPath}`,
+                        `Duplicate or out-of-order <${name}> in <c:chartSpace> in ${partPath}`,
                         { path: partPath },
                     );
                 }
                 stage = next;
             };
+            if (child.namespace !== cNs) {
+                const alternatives = readStyleAlternatives(r, child, cNs, partPath);
+                if (alternatives) {
+                    advance(4, 'mc:AlternateContent');
+                    styleAlternatives = alternatives;
+                }
+                return;
+            }
             switch (child.name) {
                 case 'date1904':
                     advance(1);
@@ -368,6 +378,7 @@ export function parseChartPart(part: Part): ChartPart {
         lang,
         roundedCorners,
         style,
+        styleAlternatives,
         clrMapOvr,
         pivotSource,
         protection,

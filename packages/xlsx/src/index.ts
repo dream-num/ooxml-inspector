@@ -49,6 +49,7 @@ export type {
     ChartStrData,
     ChartStrRef,
     ChartStrVal,
+    ChartStyleAlternatives,
     ChartSurfaceSeries,
     ChartTitle,
     ChartTrendline,
