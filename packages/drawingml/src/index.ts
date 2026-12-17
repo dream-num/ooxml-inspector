@@ -40,6 +40,7 @@ export type {
     ChartPageMargins,
     ChartPageSetup,
     ChartPart,
+    ChartPivotFormat,
     ChartPivotSource,
     ChartPlotArea,
     ChartPrintSettings,

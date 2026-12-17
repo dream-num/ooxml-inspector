@@ -380,3 +380,84 @@ describe('parseChartPart', () => {
         );
     });
 });
+
+describe('透视图格式', () => {
+    const wrap = (formats: string, strict = false) =>
+        `<c:chartSpace xmlns:c="${strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS}"
+                       xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}">
+            <c:chart>${formats}<c:plotArea><c:pieChart/></c:plotArea></c:chart>
+        </c:chartSpace>`;
+    const index = '<c:idx val="3"/>';
+    const list = (content: string) =>
+        `<c:pivotFmts><c:pivotFmt>${content}</c:pivotFmt></c:pivotFmts>`;
+
+    it('区分省略和空列表，跳过其他命名空间的同名元素', () => {
+        expect(parseChartXml(wrap('')).chart.pivotFmts).toBeUndefined();
+        expect(parseChartXml(wrap('<c:pivotFmts/>')).chart.pivotFmts).toEqual([]);
+        expect(
+            parseChartXml(wrap('<c:pivotFmts><a:pivotFmt/></c:pivotFmts>')).chart.pivotFmts,
+        ).toEqual([]);
+    });
+
+    it.each([false, true])('保留声明顺序、原始索引和未知扩展，Strict = %s', (strict) => {
+        const xml = wrap(
+            `<c:pivotFmts>
+            <c:pivotFmt>
+                <c:idx val="4294967295"/>
+                <c:spPr><a:noFill/></c:spPr>
+                <c:txPr><a:bodyPr/><a:p><a:r><a:t>Item</a:t></a:r></a:p></c:txPr>
+                <c:marker><c:symbol val="circle"/><c:size val="8"/></c:marker>
+                <c:dLbl><c:idx val="9"/><c:showVal val="0"/></c:dLbl>
+                <c:extLst><c:ext uri="custom"><a:payload/></c:ext><c:ext/></c:extLst>
+            </c:pivotFmt>
+            <c:pivotFmt><a:idx val="7"/>${index}</c:pivotFmt>
+            <c:pivotFmt>${index}</c:pivotFmt>
+        </c:pivotFmts>`,
+            strict,
+        );
+        const formats = parseChartXml(xml).chart.pivotFmts;
+        expect(formats?.map((f) => f.idx)).toEqual([4294967295, 3, 3]);
+        expect(formats?.[0]).toMatchObject({
+            spPr: { fill: { type: 'noFill' } },
+            marker: { symbol: 'circle', size: 8 },
+            dLbl: { idx: 9, showVal: false },
+            extLst: [
+                { type: 'unknown', uri: 'custom' },
+                { type: 'unknown', uri: undefined },
+            ],
+        });
+        const text = formats?.[0]?.txPr;
+        expect(text && drawingTextBodyToPlainText(text)).toBe('Item');
+        expect(formats?.[0]?.extLst[0]?.node.rawStr()).toContain('<a:payload/>');
+        expect(formats?.[1]).toStrictEqual({
+            idx: 3,
+            spPr: undefined,
+            txPr: undefined,
+            marker: undefined,
+            dLbl: undefined,
+            extLst: [],
+        });
+    });
+
+    it.each([
+        '<c:pivotFmts><c:idx val="1"/></c:pivotFmts>',
+        list(''),
+        list('<a:idx val="1"/>'),
+        list('<c:idx/>'),
+        list('<c:idx val="4294967296"/>'),
+        list('<c:idx val="-1"/>'),
+        list('<c:idx val="1.5"/>'),
+        list('<c:idx val="1"><c:idx val="2"/></c:idx>'),
+        list(index + index),
+        list(`<c:marker/>${index}`),
+        list(`${index}<c:marker/><c:spPr/>`),
+        list(`${index}<c:spPr/><c:spPr/>`),
+        list(`${index}<c:marker><c:size val="1"/></c:marker>`),
+        list(`${index}<c:dLbl/>`),
+        list(`${index}<c:extLst/><c:dLbl><c:idx val="0"/></c:dLbl>`),
+        list(`${index}<c:extLst><c:idx val="1"/></c:extLst>`),
+        list(`${index}<c:other/>`),
+        '<c:pivotFmts/><c:pivotFmts/>',
+        '<c:view3D/><c:pivotFmts/>',
+    ])('拒绝非法透视图格式 %s', (xml) => expectChartError(wrap(xml)));
+});

@@ -2339,3 +2339,23 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
         { name: 'Product' },
     ]);
 });
+
+it('区分 Excel 透视图中整个系列与单个数据点的格式和标签索引', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/pivot-chart-formats.xlsx'));
+    const part = wb.worksheet('Sales')?.parts.charts()[0];
+    expect(part?.pivotSource?.fmtId).toBe(0);
+    expect(part?.chart.pivotFmts).toMatchObject([
+        {
+            idx: 0,
+            spPr: { fill: { type: 'solidFill', color: { type: 'srgbClr', val: '2B7E58' } } },
+            marker: { symbol: 'none' },
+            dLbl: { idx: 0, delete: true },
+        },
+        {
+            idx: 1,
+            spPr: { fill: { type: 'solidFill', color: { type: 'srgbClr', val: 'CE4E21' } } },
+            marker: undefined,
+            dLbl: { idx: 0, showVal: true },
+        },
+    ]);
+});

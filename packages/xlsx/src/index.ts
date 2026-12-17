@@ -37,6 +37,7 @@ export type {
     ChartPageSetup,
     ChartPart,
     ChartPieSeries,
+    ChartPivotFormat,
     ChartPivotSource,
     ChartPlot,
     ChartPlotArea,
