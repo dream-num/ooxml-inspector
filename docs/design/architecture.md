@@ -79,8 +79,19 @@ flowchart TB
 
 ### 3.3 三层检查视图分离：Facade、Part Model 与 XML Tree
 - **Facade（高层语义门面）**：面向业务读取与评测的高层语义能力（统一使用 `F*` 前缀，如 `FWorkbook` / `FWorksheet` / `FChartsheet` 门面编排、跨 `sharedStrings` 解引用单元格值、`cellXfs` → `cellStyleXfs` 样式继承、`cell → row → col` 样式层叠、内建 `numFmtId` 映射、结合 DrawingML `theme` 计算最终颜色）均作为只读内存编排运行在 Part Model 之上，与底层 XML 解析解耦。
-- **Part Model（Part 忠实模型）**：每个 Part 按对应 OOXML 规范做 1:1 忠实翻译，不依赖其他 Part，不补全推断默认值，不做继承合并，满足导出器校验与协议级单元测试对原始事实的要求（具体省略与容器约定见 [xlsx/README.md](./xlsx/README.md)）。
+- **Part Model（Part 忠实模型）**：每个 Part 按对应 OOXML 规范做 1:1 忠实翻译，不依赖其他 Part，不补全业务默认值，不做继承合并，满足导出器校验与协议级单元测试对原始事实的要求（具体省略与容器约定见 [xlsx/README.md](./xlsx/README.md)）。
 - **XML Tree（Part 级按需 `XmlDocument`）**：仅在需要检查未建模区块、`<mc:AlternateContent>`、子元素级扩展或核对字面源码切片时，通过 `xmlDocument()` 懒解析并缓存命名空间感知的只读文档树，配合 `wb.rawPackage` 直达包内任意 OPC Part。
+
+#### Part Model 的省略规则
+
+可选标量属性和单个可选子元素省略时，Part Model 默认保留 `undefined`。即使规范给出了默认值，也要区分未声明与显式写入。例如 `<row/>` 的 `hidden` 为 `undefined`，`<row hidden="0"/>` 的 `hidden` 为 `false`。
+
+只有以下两类情况可以省去对属性是否出现的单独记录。
+
+- **结构定位信息**。构建模型必须确定位置，且仅凭当前 Part 的声明和文档顺序就能按格式规则唯一确定位置时，可以直接保存推导结果。例如[工作表稀疏索引](./xlsx/README.md)需要行号和列号。
+- **标量包装元素**。元素的出现本身声明一个标量，规范明确规定值属性省略时的取值，且展平后不会丢失其他有独立检查价值的属性或子元素时，可以直接保存标量。可选元素本身缺失仍为 `undefined`。例如[字体粗体](./xlsx/styles.md)的 `<b/>` 与 `<b val="1"/>` 都表示 `true`。
+
+新增或调整例外映射前，核对规范条款和目标软件的实测结果，确认两者一致且取值无歧义。在对应模块设计中说明适用字段、理由和映射，并链接[调研记录](../research/README.md)。证据不足或有冲突时保留省略状态。检查原始属性是否出现或具体写法时，使用所属 Part 的 `xmlDocument()`。
 
 ### 3.4 统一 XML 底层，保持 OPC 与 XML 各自纯净
 全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`。`@ooxml-inspector/xml` 与 `@ooxml-inspector/opc` 均不混入任何 Office 业务概念；Strict/Transitional 命名空间映射与 MCE 处理留到格式层或共享子规范层。
