@@ -2389,3 +2389,35 @@ it('五种原生图表分别保留箱形图统计、树状图标签、排列图�
         [undefined],
     ]);
 });
+
+it('ChartEx 系列的数据标签保留显式开关、省略的位置和隐藏索引', () => {
+    const labels = (name: string) =>
+        openWorkbook(loadFixture(`excel-native/drawing/chartex-${name}.xlsx`))
+            .worksheetAt(0)
+            ?.parts.chartEx()
+            .flatMap(
+                (part) => part.chart?.plotArea.plotAreaRegion.series.map((s) => s.dataLabels) ?? [],
+            );
+    const category = { seriesName: false, categoryName: true, value: false };
+    const value = { seriesName: false, categoryName: false, value: true };
+    expect(labels('series')).toMatchObject([
+        undefined,
+        { pos: 'inEnd', visibility: category },
+        { pos: 'ctr', visibility: category },
+        undefined,
+        undefined,
+        { pos: undefined, visibility: value },
+    ]);
+    expect(labels('waterfall')).toMatchObject([
+        { pos: 'outEnd', visibility: value, separator: undefined, hiddenIndices: [] },
+    ]);
+    expect(labels('data-labels')).toMatchObject([
+        {
+            pos: 'outEnd',
+            visibility: { ...value, categoryName: true },
+            separator: ' | ',
+            labels: [],
+            hiddenIndices: [1],
+        },
+    ]);
+});

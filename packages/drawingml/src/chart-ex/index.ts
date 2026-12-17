@@ -6,6 +6,8 @@ import type { DrawingExtension } from '../common/ext-lst.js';
 import { createLazyXmlDocument } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
 import { parseUnsignedInt } from '../common/values.js';
+import { readDataLabels } from './data-labels.js';
+import type { ChartExDataLabels } from './data-labels.js';
 import { readChartData, readDashboard, readText } from './data.js';
 import type { ChartExChartData, ChartExDashboard, ChartExText } from './data.js';
 import { readLayoutProperties } from './layout.js';
@@ -37,6 +39,7 @@ export interface ChartExSeries {
     readonly formatIdx: number | undefined;
     readonly uniqueId: string | undefined;
     readonly tx: ChartExText | undefined;
+    readonly dataLabels: ChartExDataLabels | undefined;
     readonly dataId: number | undefined;
     readonly layoutPr: ChartExLayoutProperties | undefined;
     readonly extLst: readonly DrawingExtension[];
@@ -107,6 +110,7 @@ function readSeries(r: ChartExReader, tag: XmlStartTag): ChartExSeries {
         uniqueId: tag.attr('uniqueId'),
     };
     let tx: ChartExText | undefined;
+    let dataLabels: ChartExDataLabels | undefined;
     let dataId: number | undefined;
     let layoutPr: ChartExLayoutProperties | undefined;
     const axisIds: ChartExAxisId[] = [];
@@ -125,6 +129,7 @@ function readSeries(r: ChartExReader, tag: XmlStartTag): ChartExSeries {
         ],
         (child) => {
             if (child.name === 'tx') tx = readText(r);
+            if (child.name === 'dataLabels') dataLabels = readDataLabels(r, child);
             if (child.name === 'dataId') dataId = r.uint(child, 'val');
             if (child.name === 'layoutPr') layoutPr = readLayoutProperties(r);
             if (child.name === 'axisId') {
@@ -137,7 +142,7 @@ function readSeries(r: ChartExReader, tag: XmlStartTag): ChartExSeries {
         },
         ['dataPt', 'axisId'],
     );
-    return { ...attrs, tx, dataId, layoutPr, axisIds, extLst };
+    return { ...attrs, tx, dataLabels, dataId, layoutPr, axisIds, extLst };
 }
 
 function readAxis(r: ChartExReader, tag: XmlStartTag): ChartExAxis {

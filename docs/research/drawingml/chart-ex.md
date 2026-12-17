@@ -22,6 +22,22 @@
 - 空元素 `aggregation` 与 [`binning`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/2e5dfc5a-d3b7-4390-bc00-188a2fefcb3a) 互斥。`intervalClosed` 可为 `l` 或 `r`，`underflow` 与 `overflow` 可为 double 或 `auto`。这些属性均可省略。分箱子元素可省略，出现时为 `binSize`（double）和 `binCount`（unsignedInt）之一。正文与 XSD 均使用简单类型，数值写在元素文本中。
 - [`subtotals`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/4fc38c3f-c55e-4453-8a06-21f92056554e) 允许零个或多个 `idx`。每项的 `val` 是必填无符号整数。
 
+### 数据标签
+
+[MS-ODRAWXML §2.24.3.24](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/ab25525c-374c-46c9-997e-cee7cc73436e) 和 [§5.22 XSD](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/e2723b0a-9120-42a5-bd11-c252ccb13c1e) 允许每个系列在 `dataPt` 之后、`dataId` 之前声明至多一个 `dataLabels`。它与[单点标签 `dataLabel`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/b35bbd84-1663-401d-addf-b1cabe61a54f) 均可声明[位置 `pos`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/a8ac0b74-aed1-4bcf-912a-2065d316d90b)，取值为 `bestFit`、`b`、`ctr`、`inBase`、`inEnd`、`l`、`outEnd`、`r` 或 `t`。
+
+两层的子元素均以以下五项开头，各可省略且至多一次。两层均允许在末尾附一个 `extLst`。
+
+| 顺序 | 元素 | 内容 |
+| --- | --- | --- |
+| 1 | [`numFmt`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/3d314305-d54a-4475-990c-7c6e81322f85) | `formatCode` 为必填字符串，`sourceLinked` 为可选布尔值 |
+| 2 | `spPr` | DrawingML 形状属性 |
+| 3 | `txPr` | DrawingML 文本主体 |
+| 4 | [`visibility`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/09f308ed-c45c-4da0-8295-2200e68604db) | `seriesName`、`categoryName`、`value` 分别为可选布尔值 |
+| 5 | `separator` | 分隔符为 `xsd:string` 元素文本 |
+
+只有系列级 `dataLabels` 可在这五项之后、扩展之前依次列出零个或多个 `dataLabel` 和零个或多个 `dataLabelHidden`。两者均须用无符号 32 位整数 `idx` 指定数据点。`dataLabelHidden` 只声明索引。§2.24.3.22–25 未规定两组索引的唯一性或互斥关系。XSD 未给 `pos`、`sourceLinked` 和三个显示开关指定默认值。
+
 ## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
 
 ### 瀑布图与直方图
@@ -59,6 +75,25 @@
 
 [瀑布图](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-waterfall.xlsx)的 `layoutPr` 中有空的 `subtotals`。该文件和上表的五图样张均未写出小计索引。
 
+### 原生数据标签
+
+[五图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-series.xlsx)、[混合图表](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-mixed.xlsx)与[瀑布图](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-waterfall.xlsx)的八个扩展图表系列中，四个写出 `dataLabels`。重存副本后，四组声明及其余系列的省略状态均未变化。
+
+| 系列 | `pos` | `seriesName` | `categoryName` | `value` |
+| --- | --- | --- | --- | --- |
+| 树状图 | `inEnd` | 0 | 1 | 0 |
+| 旭日图 | `ctr` | 0 | 1 | 0 |
+| 漏斗图 | 省略 | 0 | 0 | 1 |
+| 瀑布图 | `outEnd` | 0 | 0 | 1 |
+
+对瀑布图的三个独立副本分别执行以下 AppleScript 操作。对象模型返回系列包含 7 个点且启用数据标签。
+
+1. 将第 2 个点的 `has data label` 设为假，读回假。保存后增加 `<cx:dataLabelHidden idx="1"/>`。
+2. 向整个系列应用数据标签，显示分类名与数值，分隔符设为两端各带一个空格的竖线。保存后 `categoryName` 改为 `1`，`value` 仍为 `1`，并写出 `<cx:separator> | </cx:separator>`。
+3. 先执行第 2 项，再执行第 1 项，得到[带隐藏标签的瀑布图](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-data-labels.xlsx)。`dataLabelHidden` 排在 `separator` 之后。脱敏后用[重存脚本](../../../.agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh)重开副本，第 2 个点的 `has data label` 仍为假。重存后的 `chartEx1.xml` 与脱敏前逐字节一致。
+
+对第 1 个点调用 `apply data labels` 返回参数错误 `-50`，设置单点标签的数字格式或位置返回 `-10006`，未取得单点格式样张。用 openpyxl 3.1.3 另存五图样张和带隐藏标签的瀑布图，均未保留 `xl/charts/chartEx*.xml`。
+
 ### 分箱写法对照
 
 [混合样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-mixed.xlsx)的直方图写出 `<cx:binning intervalClosed="r"/>`。脚本仅使用 Python 3 标准库。从仓库根目录运行 `python3 docs/research/drawingml/probe-chartex-binning.py` 可[生成六份合成输入](./probe-chartex-binning.py)。脚本只改动 `xl/charts/chartEx1.xml` 中的分箱声明，输出副本路径，不调用 Excel。
@@ -92,4 +127,4 @@
 
 ## 未实测范围
 
-未实测 Windows、网页版、原生 Strict、仪表板、外部数据源、工作表以外的宿主、地图系列、文本形式的轴引用重存、分箱错误恢复后的内容、其他统计方法或视觉效果。
+未实测 Windows、网页版、原生 Strict、仪表板、外部数据源、工作表以外的宿主、地图系列、文本形式的轴引用重存、分箱错误恢复后的内容、其他统计方法、单点标签格式的 Excel 写出、重复标签索引的重存或视觉效果。

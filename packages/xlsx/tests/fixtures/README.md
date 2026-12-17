@@ -31,6 +31,7 @@
 | 文件 | 覆盖规则 | 研究档案 |
 | --- | --- | --- |
 | [`excel-native/drawing/chart-sheet.xlsx`](./excel-native/drawing/chart-sheet.xlsx) | 含 Excel 原生图表工作表 `ChartTab`（`xl/chartsheets/sheet1.xml`，含 `<sheetViews>`、`<pageMargins>`、`<pageSetup orientation="landscape" blackAndWhite="1" draft="1"/>`、`<headerFooter>` 与 `<drawing>`） | [chartsheet.md](../../../../docs/research/xlsx/chartsheet.md) |
+| [`excel-native/drawing/chartex-data-labels.xlsx`](./excel-native/drawing/chartex-data-labels.xlsx) | 在[瀑布图](./excel-native/drawing/chartex-waterfall.xlsx)中同时显示分类名与数值，设置带空格的分隔符并隐藏第二个数据标签 | [ChartEx 数据标签](../../../../docs/research/drawingml/chart-ex.md#原生数据标签) |
 | [`excel-native/drawing/chartex-mixed.xlsx`](./excel-native/drawing/chartex-mixed.xlsx) | Excel 在同一工作表中创建折线图和直方图，分别引用普通图表与 ChartEx 部件 | [ChartEx 数据与坐标轴](../../../../docs/research/drawingml/chart-ex.md) |
 | [`excel-native/drawing/chartex-series.xlsx`](./excel-native/drawing/chartex-series.xlsx) | Excel 创建箱形图、树状图、旭日图、排列图和漏斗图，排列图的两个系列通过 `axisId/@val` 引用坐标轴 | [ChartEx 数据与坐标轴](../../../../docs/research/drawingml/chart-ex.md) |
 | [`excel-native/drawing/chartex-waterfall.xlsx`](./excel-native/drawing/chartex-waterfall.xlsx) | Excel 插入瀑布图，绘图锚点同时保存 ChartEx 图形框架与回退形状 | [绘图分支](../../../../docs/research/xlsx/drawing-alternatives.md) |

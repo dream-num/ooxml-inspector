@@ -381,3 +381,130 @@ describe('ChartEx 系列布局', () => {
         );
     });
 });
+
+describe('ChartEx 数据标签', () => {
+    function series(body: string) {
+        const item = `<series layoutId="waterfall">${body}<dataId val="8"/><layoutPr><visibility connectorLines="1"/></layoutPr></series>`;
+        return parse(wrap(data + plot(item))).chart?.plotArea.plotAreaRegion.series[0];
+    }
+    it('区分省略、空集合、空显示选项与空分隔符，跳过外部同名元素', () => {
+        expect(series('<a:dataLabels/>')?.dataLabels).toBeUndefined();
+        expect(series('<dataLabels/>')?.dataLabels).toMatchObject({
+            pos: undefined,
+            numFmt: undefined,
+            visibility: undefined,
+            separator: undefined,
+            labels: [],
+            hiddenIndices: [],
+            extLst: [],
+        });
+        const labels = series(
+            '<dataLabels><a:visibility/><visibility/><separator/><a:dataLabel/></dataLabels>',
+        )?.dataLabels;
+        expect(labels?.visibility).toStrictEqual({
+            seriesName: undefined,
+            categoryName: undefined,
+            value: undefined,
+        });
+        expect(labels?.separator).toBe('');
+        expect(labels?.labels).toEqual([]);
+    });
+
+    it('分开保留系列和单点格式、扩展与隐藏索引，后续布局仍正常读取', () => {
+        const s = series(`<dataLabels pos="bestFit">
+            <numFmt formatCode="0.00" sourceLinked="0"/>
+            <spPr><a:noFill/></spPr>
+            <txPr><a:bodyPr wrap="none"/><a:p/></txPr>
+            <visibility seriesName="true" categoryName="false"/>
+            <separator> &amp; &#10;</separator>
+            <dataLabel idx="7" pos="inBase">
+                <numFmt formatCode=""/><spPr><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></spPr>
+                <txPr><a:bodyPr wrap="square"/><a:p/></txPr>
+                <visibility value="1"/><separator> / </separator>
+                <extLst><ext uri="point"><a:x/></ext></extLst>
+            </dataLabel>
+            <dataLabel idx="0"/><dataLabel idx="7"/>
+            <dataLabelHidden idx="4294967295"/><dataLabelHidden idx="7"/><dataLabelHidden idx="7"/>
+            <extLst><ext><a:y/></ext></extLst>
+        </dataLabels>`);
+        expect(s).toMatchObject({ dataId: 8, layoutPr: { visibility: { connectorLines: true } } });
+        const labels = s?.dataLabels;
+        expect(labels).toMatchObject({
+            pos: 'bestFit',
+            numFmt: { formatCode: '0.00', sourceLinked: false },
+            spPr: { fill: { type: 'noFill' } },
+            txPr: { bodyPr: { wrap: 'none' } },
+            visibility: { seriesName: true, categoryName: false, value: undefined },
+            separator: ' & \n',
+            hiddenIndices: [4294967295, 7, 7],
+            extLst: [{ type: 'unknown', uri: undefined, node: { name: 'ext' } }],
+        });
+        expect(labels?.labels).toMatchObject([
+            {
+                idx: 7,
+                pos: 'inBase',
+                numFmt: { formatCode: '', sourceLinked: undefined },
+                spPr: { fill: { type: 'solidFill' } },
+                txPr: { bodyPr: { wrap: 'square' } },
+                visibility: { seriesName: undefined, categoryName: undefined, value: true },
+                separator: ' / ',
+                extLst: [{ uri: 'point' }],
+            },
+            {
+                idx: 0,
+                pos: undefined,
+                numFmt: undefined,
+                separator: undefined,
+                visibility: undefined,
+            },
+            { idx: 7, extLst: [] },
+        ]);
+    });
+
+    it.each(['b', 'ctr', 'inBase', 'inEnd', 'l', 'outEnd', 'r', 't', 'bestFit'])(
+        '保留位置 %s',
+        (pos) => {
+            const labels = series(
+                `<dataLabels pos="${pos}"><dataLabel idx="1" pos="${pos}"/></dataLabels>`,
+            )?.dataLabels;
+            expect(labels?.pos).toBe(pos);
+            expect(labels?.labels[0]?.pos).toBe(pos);
+        },
+    );
+
+    it.each([
+        '<dataLabels/><dataLabels/>',
+        '<dataLabels pos=" ctr "/>',
+        '<dataLabels pos="inside"/>',
+        ...[
+            '<numFmt/>',
+            '<numFmt formatCode="0"><visibility/></numFmt>',
+            '<dataLabel idx="1"><numFmt/></dataLabel>',
+            '<numFmt formatCode="0" sourceLinked="yes"/>',
+            '<visibility value="2"/>',
+            '<visibility/><visibility/>',
+            '<separator/><visibility/>',
+            '<visibility><separator/></visibility>',
+            '<txPr/>',
+            '<dataLabel/>',
+            '<dataLabel idx="1.0"/>',
+            '<dataLabel idx="0" pos="bad"/>',
+            '<dataLabel idx="1"><dataLabel idx="1"/></dataLabel>',
+            '<dataLabel idx="1"><dataLabelHidden idx="1"/></dataLabel>',
+            '<dataLabel idx="1"><visibility/><numFmt formatCode="0"/></dataLabel>',
+            '<dataLabel idx="1"><visibility seriesName="bad"/></dataLabel>',
+            '<dataLabelHidden/>',
+            '<dataLabelHidden idx="-1"/>',
+            '<dataLabelHidden idx="4294967296"/>',
+            '<dataLabelHidden idx="0"><visibility/></dataLabelHidden>',
+            '<dataLabelHidden idx="1"/><dataLabel idx="0"/>',
+            '<extLst/><dataLabelHidden idx="1"/>',
+            '<extLst/><extLst/>',
+            '<other/>',
+        ].map((item) => `<dataLabels>${item}</dataLabels>`),
+    ])('拒绝非法数据标签 %#', (body) => {
+        expect(() => series(body)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/test.xml' }),
+        );
+    });
+});
