@@ -148,7 +148,14 @@ describe('drawingml/theme (parseThemePart & color primitives)', () => {
         expect(parsed.themeElements.fontScheme.majorFont.fonts).toEqual([
             { script: 'Hans', typeface: '等线 Light' },
         ]);
-        expect(parsed.themeElements.fmtScheme).toEqual({ name: 'Office' });
+        expect(parsed.themeElements.fmtScheme.name).toBe('Office');
+        expect(parsed.themeElements.fmtScheme.fillStyleLst).toEqual([
+            { type: 'noFill' },
+            { type: 'noFill' },
+            { type: 'noFill' },
+        ]);
+        expect(parsed.themeElements.fmtScheme.lnStyleLst).toHaveLength(3);
+        expect(parsed.themeElements.fmtScheme.lnStyleLst[0]?.w).toBeUndefined();
         expect(parsed.extraClrSchemeLst).toHaveLength(1);
         expect(parsed.extraClrSchemeLst[0]?.clrMap?.bg1).toBe('lt1');
         expect(parsed.custClrLst).toEqual([
@@ -231,5 +238,102 @@ describe('drawingml/theme (parseThemePart & color primitives)', () => {
         );
         expect(parsed.extLst[1]?.uri).toBe('');
         expect(parsed.extLst[2]?.uri).toBe('');
+    });
+});
+
+function themeWithStyles(styles: string, strict = false) {
+    const ns = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
+    return makeThemePart(`<a:theme xmlns:a="${ns}" xmlns:x="urn:other">
+        <a:themeElements>
+            <a:clrScheme name="Office">${makeColorSlots(strict)}</a:clrScheme>
+            ${MINIMAL_FONT_SCHEME}
+            ${styles}
+        </a:themeElements>
+    </a:theme>`);
+}
+
+describe('主题样式矩阵', () => {
+    it('保留多于三项的填充和线条、重复项、图片引用及显式零值', () => {
+        const styles = MINIMAL_FMT_SCHEME.replace(' name="Office"', '')
+            .replace(
+                '<a:fillStyleLst>',
+                `<a:fillStyleLst><x:noFill/><a:grpFill/><a:solidFill/>
+                 <a:pattFill prst="pct5"><a:fgClr><a:schemeClr val="phClr"/></a:fgClr></a:pattFill>`,
+            )
+            .replace('<a:lnStyleLst>', '<a:lnStyleLst><a:ln w="0"><a:noFill/></a:ln>')
+            .replace(
+                '<a:bgFillStyleLst>',
+                `<a:bgFillStyleLst><a:blipFill>
+                    <a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId7"/>
+                 </a:blipFill>`,
+            );
+        const fmt = parseThemePart(themeWithStyles(styles)).themeElements.fmtScheme;
+        expect(fmt.name).toBeUndefined();
+        expect(fmt.fillStyleLst).toEqual([
+            { type: 'grpFill' },
+            { type: 'solidFill', color: undefined },
+            {
+                type: 'pattFill',
+                prst: 'pct5',
+                fgClr: { type: 'schemeClr', val: 'phClr', transforms: [] },
+                bgClr: undefined,
+            },
+            { type: 'noFill' },
+            { type: 'noFill' },
+            { type: 'noFill' },
+        ]);
+        expect(fmt.lnStyleLst.map((line) => line.w)).toEqual([0, undefined, undefined, undefined]);
+        expect(fmt.lnStyleLst[0]?.fill).toEqual({ type: 'noFill' });
+        expect(fmt.bgFillStyleLst).toHaveLength(4);
+        expect(fmt.bgFillStyleLst[0]).toMatchObject({
+            type: 'blipFill',
+            blipFill: { blip: { embed: 'rId7' } },
+        });
+    });
+
+    it('按 Strict 百分比读取背景渐变和线条颜色变换', () => {
+        const styles = MINIMAL_FMT_SCHEME.replace(
+            '<a:bgFillStyleLst><a:noFill/>',
+            `<a:bgFillStyleLst><a:gradFill><a:gsLst>
+                <a:gs pos="0%"><a:schemeClr val="phClr"/></a:gs>
+                <a:gs pos="87.5%"><a:srgbClr val="112233"/></a:gs>
+            </a:gsLst></a:gradFill>`,
+        ).replace(
+            '<a:ln/>',
+            `<a:ln w="20116800"><a:solidFill><a:schemeClr val="phClr"><a:shade val="75%"/></a:schemeClr></a:solidFill></a:ln>`,
+        );
+        const fmt = parseThemePart(themeWithStyles(styles, true)).themeElements.fmtScheme;
+        expect(fmt.bgFillStyleLst[0]).toMatchObject({
+            type: 'gradFill',
+            stops: [{ pos: 0 }, { pos: 87500 }],
+        });
+        expect(fmt.lnStyleLst[0]).toMatchObject({
+            w: 20116800,
+            fill: { color: { transforms: [{ type: 'shade', val: 75000 }] } },
+        });
+    });
+
+    it.each([
+        ['<a:noFill/>', '<a:solidFill><a:srgbClr val="xyz"/></a:solidFill>'],
+        ['<a:ln/>', '<a:ln w="-1"/>'],
+        ['<a:ln/>', '<a:ln w="20116801"/>'],
+        ['<a:ln/>', '<a:ln cap="bad"/>'],
+        ['<a:ln/>', '<a:ln><a:noFill/><a:solidFill/></a:ln>'],
+        [
+            '<a:ln/>',
+            '<a:ln><a:solidFill><a:schemeClr val="phClr"><a:shade val="75000"/></a:schemeClr></a:solidFill></a:ln>',
+        ],
+        ['<a:bgFillStyleLst><a:noFill/>', '<a:bgFillStyleLst><a:gradFill><a:gsLst/></a:gradFill>'],
+        ['<a:noFill/>', '<x:noFill/>'],
+        ['<a:ln/>', '<a:solidFill/>'],
+        ['<a:effectStyle><a:effectLst/></a:effectStyle>', ''],
+        ['<a:bgFillStyleLst><a:noFill/>', '<a:bgFillStyleLst>'],
+        ['<a:lnStyleLst>', '<a:fillStyleLst/> <a:lnStyleLst>'],
+        ['<a:lnStyleLst><a:ln/><a:ln/><a:ln/></a:lnStyleLst>', ''],
+    ])('拒绝非法样式并报告主题路径（%s → %s）', (from, to) => {
+        const part = themeWithStyles(MINIMAL_FMT_SCHEME.replace(from, to), true);
+        expect(() => parseThemePart(part)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_THEME', path: '/xl/theme/theme1.xml' }),
+        );
     });
 });

@@ -49,6 +49,8 @@
   - `extLst: readonly DrawingExtension[]`（对应 `<a:extLst>` / `CT_OfficeArtExtensionList`，按 `dml-main.xsd` 要求 `<a:ext>` 必须声明 `uri` 属性，缺失时抛出 `INVALID_THEME`，显式空串 `uri=""` 按 `xsd:token` 合法保留为 `""`；未建模扩展保留可 `JSON.stringify` 的独立 `XmlNode`）
 - 严格校验 `CT_OfficeStyleSheet`、`CT_BaseStyles`、`CT_ColorScheme`（12 色槽位顺序必填）、`CT_FontScheme`、`CT_FontCollection`（`latin`/`ea`/`cs` 必填与 `font*`）及 `CT_StyleMatrix`（4 类样式列表各至少 3 项）。
 
+`ThemeFormatScheme` 按文档顺序保留 `fillStyleLst`、`lnStyleLst` 和 `bgFillStyleLst`。两组填充复用 `DrawingFill`，线条复用 `DrawingLineProperties`。首次加载主题时，这三组声明也接受相应的局部校验。效果列表只检查条目名和数量，内容通过 `ThemePart.xmlDocument()` 查看。样式索引和占位色 `phClr` 的解析留给上层。见[主题样式矩阵实测](../research/drawingml/theme.md#原生写出)。
+
 ### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`shape-props.ts`、`text-body.ts`）
 
 - 几何与变换：`DrawingCoordinate`、`DrawingPoint2D`、`DrawingSize2D`、`DrawingTransform2D`、`DrawingGroupTransform2D`、`DrawingRelativeRect` 及 `parseDrawingCoordinate` / `parsePositiveCoordinate` / `readDrawingPoint2D` / `readDrawingSize2D` / `readDrawingTransform2D` / `readDrawingGroupTransform2D` / `readDrawingRelativeRect`。

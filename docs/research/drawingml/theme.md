@@ -1,10 +1,10 @@
 # DrawingML 主题（`xl/theme/theme*.xml`）
 
-主题 Part（`xl/theme/theme*.xml`）以 `<a:theme>` 为根元素，严格按序声明配色方案、字体方案与格式方案；Transitional 百分比同时允许 1/1000 百分点整数与带 `%` 字符串，Strict 仅允许带 `%` 字符串。Excel for Mac 原生写出 Office 2023+ 默认主题（`Aptos Display`/`Aptos Narrow` 与 `156082` 等配色），主题名称随系统语言本地化，颜色变换沿用 Transitional 整数形式。
+主题 Part 依次声明配色方案、字体方案和格式方案。格式方案中的线条样式按文件顺序排列，线宽不一定递增。Excel for Mac 写出的 Crop 主题中，第二条线比第三条更宽。
 
 ## 规范
 
-依据 ECMA-376 Part 1 §14.2.7（Theme Part）、§20.1.6.9（`CT_OfficeStyleSheet`）、§20.1.6.10（`CT_BaseStyles`）、§20.1.6.2（`CT_ColorScheme`）、§20.1.4.1.18（`CT_FontScheme`）、§20.1.4.1.14（`CT_StyleMatrix`）与 §20.1.2.3（`EG_ColorChoice` / `EG_ColorTransform`）：
+依据 [ECMA-376 第四版](https://ecma-international.org/wp-content/uploads/ECMA-376_4th_edition_december_2012.zip) Part 1 §14.2.7（Theme Part）、§20.1.6.9（`CT_OfficeStyleSheet`）、§20.1.6.10（`CT_BaseStyles`）、§20.1.6.2（`CT_ColorScheme`）、§20.1.4.1.18（`CT_FontScheme`）、§20.1.4.1.14（`CT_StyleMatrix`）与 §20.1.2.3（`EG_ColorChoice` / `EG_ColorTransform`）：
 
 - **命名空间与关系**：
   - 工作簿 `xl/_rels/workbook.xml.rels` 中关系类型为 `theme`：Transitional 为 `http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme`；Strict 为 `http://purl.oclc.org/ooxml/officeDocument/relationships/theme`。
@@ -14,12 +14,13 @@
   - `themeElements` 必填，按序包含 `clrScheme` → `fontScheme` → `fmtScheme` → `extLst?`。
   - `clrScheme` 必须按序声明 12 个颜色槽位：`dk1`、`lt1`、`dk2`、`lt2`、`accent1`..`accent6`、`hlink`、`folHlink`。
   - `fontScheme` 必须包含 `majorFont` 与 `minorFont`，各自按序包含必填 `latin`、`ea`、`cs` 及 0..n 个 `<a:font script="..." typeface="..."/>`。
-  - `fmtScheme` 必须包含 `fillStyleLst`、`lnStyleLst`、`effectStyleLst`、`bgFillStyleLst`，每项列表在 XSD 中均要求至少 3 个元素（`minOccurs="3"`）。
+  - `fmtScheme` 的 `name` 可省略，四个列表 `fillStyleLst`、`lnStyleLst`、`effectStyleLst`、`bgFillStyleLst` 依次各出现一次。Part 1 §20.1.4.1.7、.12–14、.21 描述了三档样式。Part 1 和 Part 4 的 `dml-main.xsd` 对每个列表均规定 `minOccurs="3"` 和 `maxOccurs="unbounded"`。
+  - 两个填充列表均使用 `EG_FillProperties`，每项为 `noFill`、`solidFill`、`gradFill`、`blipFill`、`pattFill` 或 `grpFill`（§20.1.8、附录 A.4.1）。线条列表包含 `ln`，其可选线宽 `w` 为 0–20116800 EMU（§20.1.2.2.24、§20.1.10.35）。效果列表包含 `effectStyle`。
 - **Strict 与 Transitional 百分比差异**：
   - Transitional 中 `ST_*Percentage` 为 `ST_*PercentageDecimal`（1/1000 百分点整数，如 `50000`）与 `s:ST_*Percentage`（带 `%` 字符串，如 `"50%"`）的联合；
   - Strict 中 `ST_*Percentage` 移除整数形式，仅允许带 `%` 字符串。
 
-## Excel for Mac 16.115.3（16.115.26112915）实测
+## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
 
 ### 原生写出
 
@@ -32,9 +33,23 @@
 
 工作簿样式表对主题颜色、字体方案与默认主题版本的解析实测见[主题与颜色解析](../xlsx/styles/theme-resolution.md)。
 
+在上述母本的两个独立副本上用 AppleScript 的 `apply theme` 分别应用 Excel 附带的 Crop 和 Organic 主题。三个文件的列表均为三项。下表按文件中的顺序列出线宽和填充。
+
+| 主题 | 线宽（EMU） | 普通填充 | 背景填充 |
+| --- | --- | --- | --- |
+| Office（母本） | 12700、19050、25400 | 纯色、渐变、渐变 | 纯色、纯色、渐变 |
+| [Crop 样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/theme-crop.xlsx) | 6350、34925、19050 | 纯色、渐变、渐变 | 纯色、纯色、渐变 |
+| Organic | 9525、15875、25400 | 纯色、渐变、图片 | 纯色、渐变、图片 |
+
+Crop 三条线均声明 `algn="in"`，填充颜色为 `phClr`。第二项背景填充在 `phClr` 上依次声明 `<a:tint val="95000"/>` 和 `<a:satMod val="170000"/>`。Organic 的两处图片填充分别通过 `r:embed` 引用 `rId1` 和 `rId2`，前者平铺，后者拉伸。
+
+### 边界输入读取与重存
+
+分别用 Excel 重存母本和脱敏后的两个主题副本，三份 `xl/theme/theme1.xml` 均与各自重存前逐字节一致。
+
 ## 未实测范围
 
-以下分支仅核对 ECMA-376 Part 1 §20.1 XSD，未在 Excel for Mac 中独立触发保存验证，且未覆盖 Windows Excel、Excel for the Web 与边界输入重存：
+以下分支仅核对 ECMA-376 Part 1 §20.1 XSD，未在 Excel for Mac 中独立触发保存验证。未实测 Windows Excel、Excel for the Web 或超过三项的样式列表重存。
 
 - Strict 命名空间（`http://purl.oclc.org/ooxml/drawingml/main`）与带 `%` 后缀百分比字面量的原生保存输出；
 - `scrgbClr`、`hslClr`、`prstClr` 颜色变体及除 `tint`/`shade`/`alpha`/`lumMod`/`satMod` 外的其余颜色变换；

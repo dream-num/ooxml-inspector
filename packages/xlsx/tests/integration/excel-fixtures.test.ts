@@ -1651,6 +1651,54 @@ describe('integration: XLSX fixtures', () => {
         expect(tc?.xmlDocument().root.name).toBe('ThreadedComments');
     });
 
+    it('打开工作簿和读取原始色号时不加载主题，解析主题色时才校验线宽', () => {
+        const files = unzipSync(loadFixture('synthetic/styles/theme-version.xlsx'));
+        const key = 'xl/theme/theme1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace('<a:ln w="12700"', '<a:ln w="-1"'));
+        const wb = openWorkbook(zipSync(files));
+        const color = wb.worksheet('Style')?.cell('A5').style()?.font?.color;
+        expect(color?.partModel.theme).toBe(4);
+        const error = expect.objectContaining({
+            code: 'INVALID_THEME',
+            path: '/xl/theme/theme1.xml',
+        });
+        expect(() => color?.rgb).toThrowError(error);
+        expect(() => wb.parts.theme()).toThrowError(error);
+    });
+
+    it('按文档顺序读取 Crop 主题线宽与两组填充', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/theme-crop.xlsx'));
+        const fmt = wb.parts.theme()?.themeElements.fmtScheme;
+        expect(fmt?.name).toBe('Crop');
+        expect(fmt?.lnStyleLst.map((line) => line.w)).toEqual([6350, 34925, 19050]);
+        expect(fmt?.lnStyleLst[1]).toMatchObject({
+            cap: 'flat',
+            cmpd: 'sng',
+            algn: 'in',
+            prstDash: 'solid',
+            fill: { type: 'solidFill', color: { type: 'schemeClr', val: 'phClr' } },
+        });
+        expect(fmt?.fillStyleLst.map((item) => item.type)).toEqual([
+            'solidFill',
+            'gradFill',
+            'gradFill',
+        ]);
+        expect(fmt?.bgFillStyleLst.map((item) => item.type)).toEqual([
+            'solidFill',
+            'solidFill',
+            'gradFill',
+        ]);
+        expect(fmt?.bgFillStyleLst[1]).toMatchObject({
+            color: {
+                transforms: [
+                    { type: 'tint', val: 95000 },
+                    { type: 'satMod', val: 170000 },
+                ],
+            },
+        });
+    });
+
     it('reads xl/theme/theme1.xml via Workbook.parts.theme() on real Excel fixture', () => {
         const wb = openWorkbook(loadFixture('excel-native/workbook/sheets-and-chart-tabs.xlsx'));
         const theme = wb.parts.theme();
@@ -1685,7 +1733,27 @@ describe('integration: XLSX fixtures', () => {
         expect(
             theme?.themeElements.fontScheme.minorFont.fonts.find((f) => f.script === 'Hans'),
         ).toEqual({ script: 'Hans', typeface: '等线' });
-        expect(theme?.themeElements.fmtScheme).toEqual({ name: 'Office' });
+        const fmt = theme?.themeElements.fmtScheme;
+        expect(fmt?.name).toBe('Office');
+        expect(fmt?.lnStyleLst.map((line) => line.w)).toEqual([12700, 19050, 25400]);
+        expect(fmt?.fillStyleLst[1]).toMatchObject({
+            type: 'gradFill',
+            stops: [
+                {
+                    pos: 0,
+                    color: {
+                        val: 'phClr',
+                        transforms: [
+                            { type: 'lumMod', val: 110000 },
+                            { type: 'satMod', val: 105000 },
+                            { type: 'tint', val: 67000 },
+                        ],
+                    },
+                },
+                { pos: 50000 },
+                { pos: 100000 },
+            ],
+        });
         expect(theme?.xmlDocument().root.name).toBe('theme');
         expect(wb.parts.theme()).toBe(theme);
 

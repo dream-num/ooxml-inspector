@@ -10,6 +10,8 @@ import { parsePanose, parseSignedInt, trimXmlWs } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
+import { readDrawingFill, readDrawingLineProperties } from './shape-props.js';
+import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
 
 /**
  * 主题颜色槽位索引枚举（`ST_ColorSchemeIndex`，ECMA-376 Part 1 §20.1.10.14）。
@@ -91,12 +93,15 @@ export interface ThemeFontScheme {
 }
 
 /**
- * 主题样式矩阵摘要（`<a:fmtScheme>`，ECMA-376 Part 1 §20.1.4.1.14 `CT_StyleMatrix`）。
- * 完整填充/线条/效果列表可通过 `ThemePart.xmlDocument()` 无损读取。
+ * 主题样式矩阵（`<a:fmtScheme>`，ECMA-376 Part 1 §20.1.4.1.14 `CT_StyleMatrix`）。
+ * 列表按文档顺序保留，效果样式可通过 `ThemePart.xmlDocument()` 无损读取。
  * @public
  */
 export interface ThemeFormatScheme {
     readonly name: string | undefined;
+    readonly fillStyleLst: readonly DrawingFill[];
+    readonly lnStyleLst: readonly DrawingLineProperties[];
+    readonly bgFillStyleLst: readonly DrawingFill[];
 }
 
 /**
@@ -186,14 +191,7 @@ const THEME_CHILD_ORDER = new Map<string, number>([
     ['extLst', 4],
 ]);
 
-const FILL_ELEMENT_NAMES = new Set<string>([
-    'noFill',
-    'solidFill',
-    'gradFill',
-    'blipFill',
-    'pattFill',
-    'grpFill',
-]);
+const STYLE_LIST_ORDER = ['fillStyleLst', 'lnStyleLst', 'effectStyleLst', 'bgFillStyleLst'];
 
 /**
  * 流式解析 DrawingML 主题 Part（`theme*.xml`）为忠实的 {@link ThemePart}。
@@ -686,73 +684,49 @@ function readFmtScheme(
     partPath: string,
 ): ThemeFormatScheme {
     const name = tag.attr('name');
-    let stage = 0;
-
-    r.readChildren((child) => {
-        if (child.namespace !== dmlNs) {
-            return;
+    const fillStyleLst: DrawingFill[] = [];
+    const lnStyleLst: DrawingLineProperties[] = [];
+    const bgFillStyleLst: DrawingFill[] = [];
+    let index = 0;
+    r.readChildren((list) => {
+        if (list.namespace !== dmlNs) return;
+        if (list.name !== STYLE_LIST_ORDER[index]) {
+            throw new DrawingMlError(
+                'INVALID_THEME',
+                `Unexpected or out-of-order <a:${list.name}> in <a:fmtScheme> in ${partPath}`,
+                { path: partPath },
+            );
         }
-        switch (child.name) {
-            case 'fillStyleLst':
-                if (stage !== 0) {
-                    throw new DrawingMlError(
-                        'INVALID_THEME',
-                        `Unexpected <a:fillStyleLst> in <a:fmtScheme> in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                stage = 1;
-                assertStyleListCount(r, dmlNs, 'fillStyleLst', FILL_ELEMENT_NAMES, partPath);
-                return;
-            case 'lnStyleLst':
-                if (stage !== 1) {
-                    throw new DrawingMlError(
-                        'INVALID_THEME',
-                        `Unexpected <a:lnStyleLst> in <a:fmtScheme> in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                stage = 2;
-                assertStyleListCount(r, dmlNs, 'lnStyleLst', new Set(['ln']), partPath);
-                return;
-            case 'effectStyleLst':
-                if (stage !== 2) {
-                    throw new DrawingMlError(
-                        'INVALID_THEME',
-                        `Unexpected <a:effectStyleLst> in <a:fmtScheme> in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                stage = 3;
-                assertStyleListCount(
-                    r,
-                    dmlNs,
-                    'effectStyleLst',
-                    new Set(['effectStyle']),
-                    partPath,
+        index++;
+
+        let count = 0;
+        r.readChildren((item) => {
+            if (item.namespace !== dmlNs) return;
+            if (list.name === 'fillStyleLst' || list.name === 'bgFillStyleLst') {
+                const fills = list.name === 'fillStyleLst' ? fillStyleLst : bgFillStyleLst;
+                fills.push(readDrawingFill(r, item, dmlNs, 'INVALID_THEME', partPath));
+            } else if (list.name === 'lnStyleLst' && item.name === 'ln') {
+                lnStyleLst.push(
+                    readDrawingLineProperties(r, item, dmlNs, 'INVALID_THEME', partPath),
                 );
-                return;
-            case 'bgFillStyleLst':
-                if (stage !== 3) {
-                    throw new DrawingMlError(
-                        'INVALID_THEME',
-                        `Unexpected <a:bgFillStyleLst> in <a:fmtScheme> in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                stage = 4;
-                assertStyleListCount(r, dmlNs, 'bgFillStyleLst', FILL_ELEMENT_NAMES, partPath);
-                return;
-            default:
+            } else if (list.name !== 'effectStyleLst' || item.name !== 'effectStyle') {
                 throw new DrawingMlError(
                     'INVALID_THEME',
-                    `Unexpected element <a:${child.name}> in <a:fmtScheme> in ${partPath}`,
+                    `Unexpected element <a:${item.name}> in <a:${list.name}> in ${partPath}`,
                     { path: partPath },
                 );
+            }
+            count++;
+        });
+        if (count < 3) {
+            throw new DrawingMlError(
+                'INVALID_THEME',
+                `<a:${list.name}> requires at least 3 style items (got ${count}) in ${partPath}`,
+                { path: partPath },
+            );
         }
     });
-
-    if (stage !== 4) {
+    if (index !== STYLE_LIST_ORDER.length) {
         throw new DrawingMlError(
             'INVALID_THEME',
             `<a:fmtScheme> requires fillStyleLst, lnStyleLst, effectStyleLst, and bgFillStyleLst in ${partPath}`,
@@ -760,37 +734,7 @@ function readFmtScheme(
         );
     }
 
-    return { name };
-}
-
-function assertStyleListCount(
-    r: XmlReader,
-    dmlNs: string,
-    listName: string,
-    allowedChildren: ReadonlySet<string>,
-    partPath: string,
-): void {
-    let count = 0;
-    r.readChildren((child) => {
-        if (child.namespace !== dmlNs) {
-            return;
-        }
-        if (!allowedChildren.has(child.name)) {
-            throw new DrawingMlError(
-                'INVALID_THEME',
-                `Unexpected element <a:${child.name}> in <a:${listName}> in ${partPath}`,
-                { path: partPath },
-            );
-        }
-        count++;
-    });
-    if (count < 3) {
-        throw new DrawingMlError(
-            'INVALID_THEME',
-            `<a:${listName}> requires at least 3 style items (got ${count}) in ${partPath}`,
-            { path: partPath },
-        );
-    }
+    return { name, fillStyleLst, lnStyleLst, bgFillStyleLst };
 }
 
 function readExtraClrSchemeLst(
