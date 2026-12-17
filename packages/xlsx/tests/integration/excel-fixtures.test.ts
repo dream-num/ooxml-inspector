@@ -13,6 +13,45 @@ function loadFixture(name: string): Uint8Array {
 }
 
 describe('integration: XLSX fixtures', () => {
+    it('标准数据验证和 x14 跨表数据验证分别保留', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
+        const ws = wb.worksheet('Entry');
+        const sheet = ws?.parts.worksheet;
+        expect(sheet?.dataValidations?.dataValidations).toMatchObject([
+            { type: 'list', sqref: 'A2:A4', formula1: '"Yes,No"' },
+        ]);
+        expect(sheet?.extLst).toMatchObject([
+            {
+                type: 'dataValidations',
+                uri: '{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}',
+                count: 2,
+                dataValidations: [
+                    {
+                        type: 'list',
+                        sqref: { text: 'B2:B4', edited: undefined },
+                        uid: '{461EF938-C87C-B24B-9ADE-A02A264892AA}',
+                        allowBlank: true,
+                        promptTitle: 'Choose',
+                        prompt: 'Pick a color',
+                        formula1: { f: "'Source Data'!$A$1:$A$3" },
+                        formula2: undefined,
+                    },
+                    {
+                        type: 'whole',
+                        sqref: { text: 'C2:C4', edited: undefined },
+                        operator: undefined,
+                        formula1: { f: "'Source Data'!$B$1" },
+                        formula2: { f: "'Source Data'!$B$2" },
+                    },
+                ],
+            },
+        ]);
+        expect(ws?.cell('B2').dataValidations()).toEqual([]);
+        expect(sheet?.xmlDocument().findFirst('extLst')?.rawStr()).toContain(
+            '<xm:sqref>B2:B4</xm:sqref>',
+        );
+    });
+
     it('读取 Excel 原生折线迷你图，保留默认属性的省略与组内顺序', () => {
         const sheet = openWorkbook(
             loadFixture('excel-native/worksheet/sparkline-lines.xlsx'),
