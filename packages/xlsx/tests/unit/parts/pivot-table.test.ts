@@ -211,12 +211,13 @@ describe('透视表定义扩展', () => {
         const [pt] = load(
             ext(
                 x14,
-                `<a:pivotTableDefinition altText="${'_x0041_'.repeat(2000)}" allocationMethod="weightedAllocation" weightExpression="${'a'.repeat(65535)}"/>`,
+                `<a:pivotTableDefinition altText="${'_x0041_'.repeat(2000)}" altTextSummary="${'📊'.repeat(2000)}" allocationMethod="weightedAllocation" weightExpression="${'a'.repeat(65535)}"/>`,
             ),
         ).parts.pivotTables();
         expect(pt?.extLst[0]).toMatchObject({
             type: 'pivotTableDefinition',
             altText: 'A'.repeat(2000),
+            altTextSummary: '📊'.repeat(2000),
         });
     });
     it.each([

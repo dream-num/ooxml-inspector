@@ -23,7 +23,7 @@ Excel 在同一张透视表的两条扩展中分别保存值行可见性和布�
 
 ### 原生写出
 
-[报表筛选样张](../../../packages/xlsx/tests/fixtures/excel-native/worksheet/pivot-table-page.xlsx)在 Sales 表按 Product 筛选 Tea。解包查看 `xl/pivotTables/pivotTable1.xml`，`pivotTableStyleInfo` 后的扩展依次含 `x14:pivotTableDefinition hideValuesRow="1"` 和空的 `xpdl:pivotTableDefinition16`。第一条 URI 的 `4c93` 中使用小写 c。重存独立副本后两处声明保持一致。
+[报表筛选样张](../../../packages/xlsx/tests/fixtures/excel-native/worksheet/pivot-table-page.xlsx)在 Sales 表按 Product 筛选 Tea。解包查看 `xl/pivotTables/pivotTable1.xml`，`pivotTableStyleInfo` 后的扩展依次含 `x14:pivotTableDefinition hideValuesRow="1"` 和空的 `xpdl:pivotTableDefinition16`。第一条 URI 的 `4c93` 中使用小写 c。重存独立副本后两处声明保持一致。§2.2.4.5 所列 URI 使用大写 C，本次未实测单独改变大小写是否影响 Excel 读取。
 
 ### 边界输入读取与重存
 
@@ -37,6 +37,8 @@ Excel 在同一张透视表的两条扩展中分别保存值行可见性和布�
 | `EnabledSubtotalsDefault="0"` | 保留 0 |
 | `SubtotalsOnTopDefault="0"` | 保留 0 |
 | `InsertBlankRowDefault="1"` | 保留 1 |
+
+在 x14 定义只有值行属性的样张里，显式的 0 与规范默认值相同。省略整条扩展是本次重存观察到的写法，§2.6.32 未要求按这种方式写出。
 
 [组合重存样张](../../../packages/xlsx/tests/fixtures/excel-resaved/worksheet/pivot-layout.xlsx)同时设置标签填充、替代文字、摘要、底部分类汇总和插入空行的默认值。Excel 重存后仍省略 `EnabledSubtotalsDefault`，另两项布局属性分别为 0 和 1。脱敏后再次重存，两条扩展的属性读数不变。
 
