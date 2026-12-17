@@ -19,6 +19,13 @@ import { isDrawingFillTag, readDrawingFill, readDrawingLineProperties } from './
 import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
 import { readBodyPr } from './text-body-properties.js';
 import type { DrawingTextBodyPr } from './text-body-properties.js';
+import { readAutoNumber, readBulletBlip, readBulletPercent } from './text-bullet.js';
+import type {
+    DrawingTextBullet,
+    DrawingTextBulletColor,
+    DrawingTextBulletFont,
+    DrawingTextBulletSize,
+} from './text-bullet.js';
 import { readTextFontAttributes } from './text-font.js';
 import type { DrawingTextFont } from './text-font.js';
 export { readBodyPr };
@@ -164,6 +171,10 @@ export interface DrawingTextParagraphPr {
     readonly spcBef: DrawingTextSpacing | undefined;
     readonly spcAft: DrawingTextSpacing | undefined;
     readonly tabLst: readonly DrawingTextTabStop[] | undefined;
+    readonly bulletColor: DrawingTextBulletColor | undefined;
+    readonly bulletSize: DrawingTextBulletSize | undefined;
+    readonly bulletFont: DrawingTextBulletFont | undefined;
+    readonly bullet: DrawingTextBullet | undefined;
     readonly defRPr: DrawingTextRunPr | undefined;
     readonly extLst: readonly DrawingExtension[];
 }
@@ -455,13 +466,13 @@ function readParagraphAttributes(
         const raw = tag.attr(name);
         return raw === undefined
             ? undefined
-            : parseSignedInt(raw, `<a:pPr ${name}>`, errorCode, partPath, min, max);
+            : parseSignedInt(raw, `<a:${tag.name} ${name}>`, errorCode, partPath, min, max);
     }
     function bool(name: string) {
         const raw = tag.attr(name);
         return raw === undefined
             ? undefined
-            : parseXmlBoolean(raw, `<a:pPr ${name}>`, errorCode, partPath);
+            : parseXmlBoolean(raw, `<a:${tag.name} ${name}>`, errorCode, partPath);
     }
     return {
         marL: integer('marL', 0, 51206400),
@@ -582,18 +593,89 @@ function readParagraphPr(
     const attrs = readParagraphAttributes(tag, errorCode, partPath);
     const spacing: Partial<Record<'lnSpc' | 'spcBef' | 'spcAft', DrawingTextSpacing>> = {};
     let tabLst: readonly DrawingTextTabStop[] | undefined;
+    let bulletColor: DrawingTextBulletColor | undefined;
+    let bulletSize: DrawingTextBulletSize | undefined;
+    let bulletFont: DrawingTextBulletFont | undefined;
+    let bullet: DrawingTextBullet | undefined;
     let defRPr: DrawingTextRunPr | undefined;
     let extLst: readonly DrawingExtension[] = [];
     readPropertyChildren(r, tag, dmlNs, PARAGRAPH_CHILDREN, errorCode, partPath, (child) => {
-        if (child.name === 'lnSpc' || child.name === 'spcBef' || child.name === 'spcAft') {
-            spacing[child.name] = readTextSpacing(r, child, dmlNs, errorCode, partPath);
-        } else if (child.name === 'tabLst') {
-            tabLst = readTabStops(r, dmlNs, errorCode, partPath);
-        } else if (child.name === 'defRPr') {
-            defRPr = readRunPr(r, child, dmlNs, errorCode, partPath);
-        } else if (child.name === 'extLst') {
-            extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
+        switch (child.name) {
+            case 'buClr':
+                bulletColor = {
+                    type: 'buClr',
+                    color: readDrawingColor(r, dmlNs, 'a:buClr', errorCode, partPath),
+                };
+                return;
+            case 'buBlip':
+                bullet = { type: 'buBlip', blip: readBulletBlip(r, dmlNs, errorCode, partPath) };
+                return;
+            case 'lnSpc':
+            case 'spcBef':
+            case 'spcAft':
+                spacing[child.name] = readTextSpacing(r, child, dmlNs, errorCode, partPath);
+                return;
+            case 'tabLst':
+                tabLst = readTabStops(r, dmlNs, errorCode, partPath);
+                return;
+            case 'defRPr':
+                defRPr = readRunPr(r, child, dmlNs, errorCode, partPath);
+                return;
+            case 'extLst':
+                extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
+                return;
+            case 'buClrTx':
+                bulletColor = { type: 'buClrTx' };
+                break;
+            case 'buSzTx':
+                bulletSize = { type: 'buSzTx' };
+                break;
+            case 'buSzPct':
+            case 'buSzPts': {
+                const raw = child.attr('val');
+                if (raw === undefined)
+                    throw new DrawingMlError(
+                        errorCode,
+                        `Missing val on <a:${child.name}> in ${partPath}`,
+                        { path: partPath },
+                    );
+                const val =
+                    child.name === 'buSzPct'
+                        ? readBulletPercent(raw, dmlNs, errorCode, partPath)
+                        : parseSignedInt(raw, '<a:buSzPts val>', errorCode, partPath, 100, 400000);
+                bulletSize = { type: child.name, val };
+                break;
+            }
+            case 'buFontTx':
+                bulletFont = { type: 'buFontTx' };
+                break;
+            case 'buFont':
+                bulletFont = {
+                    type: 'buFont',
+                    font: readTextFontAttributes(child, errorCode, partPath),
+                };
+                break;
+            case 'buNone':
+                bullet = { type: 'buNone' };
+                break;
+            case 'buChar': {
+                const char = child.attr('char');
+                if (char === undefined)
+                    throw new DrawingMlError(
+                        errorCode,
+                        `Missing char on <a:buChar> in ${partPath}`,
+                        { path: partPath },
+                    );
+                bullet = { type: 'buChar', char };
+                break;
+            }
+            case 'buAutoNum':
+                bullet = readAutoNumber(child, errorCode, partPath);
+                break;
+            default:
+                return;
         }
+        assertNoDrawingChildren(r, child, dmlNs, errorCode, partPath);
     });
     return {
         ...attrs,
@@ -601,6 +683,10 @@ function readParagraphPr(
         spcBef: spacing.spcBef,
         spcAft: spacing.spcAft,
         tabLst,
+        bulletColor,
+        bulletSize,
+        bulletFont,
+        bullet,
         defRPr,
         extLst,
     };
