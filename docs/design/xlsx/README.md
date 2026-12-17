@@ -173,7 +173,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `xl/persons/person.xml` | `PersonsPart` | `wb.parts.persons()` | 首次调 `wb.parts.persons()`、`wb.person()` 或解引用线程批注人员；`FWorkbook` 缓存 | `[MS-XLSX]` 人员目录（`id` 唯一）、`extLst` |
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次调 `ws.parts.threadedComments()`、`ws.threadedComments()` 或 `FCell.threadedComments()`；按路径复用 Part 并缓存 | `[MS-XLSX]` 线程批注与 `mentions` 范围校验、`extLst` |
 | `xl/slicers/slicer*.xml` | `SlicersPart` | `ws.parts.slicers()` | 首次调用时按声明顺序读取，按路径复用 Part 并缓存 | 视图列表、缓存名称、标题、样式和布局属性 |
-| `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | `xdr:` 3 类锚点与 5 类对象，内部 `a:` 子树委托 `drawingml`（`CT_Drawing` 规范无 `<extLst>`） |
+| `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | `xdr:` 锚点与绘图对象。对象的 `cNvPr`（含创建标识）和 `a:` 子树委托 [DrawingML](../drawingml.md) 读取。根元素 `CT_Drawing` 无 `<extLst>` |
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 

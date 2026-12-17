@@ -25,14 +25,16 @@ export type DrawingExtension = UnknownDrawingExtension;
  * - `requireUri = true` 对应 `CT_OfficeArtExtensionList`（`dml-main.xsd` 要求 `uri` 必填）；
  * - `requireUri = false` 对应 `CT_ExtensionList`（`dml-chart.xsd` 中 `uri` 可选）。
  */
-export function readDrawingExtLst(
+export function readDrawingExtLst<T = never>(
     r: XmlReader,
     extNs: string,
     requireUri: boolean,
     errorCode: DrawingMlErrorCode,
     partPath: string,
-): readonly DrawingExtension[] {
-    const list: DrawingExtension[] = [];
+    // 未识别的 URI 返回 undefined 并保持游标不动，由此处保留整个 ext 节点。
+    readKnown?: (uri: string) => T | undefined,
+): readonly (DrawingExtension | T)[] {
+    const list: (DrawingExtension | T)[] = [];
     r.readChildren((child) => {
         if (child.namespace !== extNs) {
             return;
@@ -53,11 +55,14 @@ export function readDrawingExtLst(
                 { path: partPath },
             );
         }
-        list.push({
-            type: 'unknown',
-            uri,
-            node: r.readNode(),
-        });
+        const known = uri === undefined ? undefined : readKnown?.(uri);
+        list.push(
+            known ?? {
+                type: 'unknown',
+                uri,
+                node: r.readNode(),
+            },
+        );
     });
     return list;
 }

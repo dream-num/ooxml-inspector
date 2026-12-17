@@ -30,18 +30,6 @@ import {
 } from './shape-geometry.js';
 
 /**
- * 非视觉图形属性（`CT_NonVisualDrawingProps` / `cNvPr`，ECMA-376 Part 1 §20.1.2.2.8）。
- * @public
- */
-export interface DrawingNonVisualProps {
-    readonly id: number;
-    readonly name: string;
-    readonly descr: string | undefined;
-    readonly hidden: boolean | undefined;
-    readonly title: string | undefined;
-}
-
-/**
  * 渐变停靠点（`<a:gs>`，ECMA-376 Part 1 §20.1.8.36）。
  * @public
  */
@@ -167,39 +155,6 @@ const RECT_ALIGNMENTS = ['tl', 't', 'tr', 'l', 'ctr', 'r', 'bl', 'b', 'br'] as c
 const LINE_CAPS = new Set<string>(['rnd', 'sq', 'flat']);
 const LINE_CMPDS = new Set<string>(['sng', 'dbl', 'thickThin', 'thinThick', 'tri']);
 const LINE_ALGNS = new Set<string>(['ctr', 'in']);
-
-/**
- * 读取 `CT_NonVisualDrawingProps`（`cNvPr`）属性（不限定宿主元素命名空间）。
- * @public
- */
-export function readNonVisualDrawingProps(
-    tag: XmlStartTag,
-    errorCode: DrawingMlErrorCode,
-    partPath: string,
-): DrawingNonVisualProps {
-    const rawId = tag.attr('id');
-    const name = tag.attr('name');
-    if (rawId === undefined || name === undefined) {
-        throw new DrawingMlError(
-            errorCode,
-            `Missing required id/name attribute on <cNvPr> in ${partPath}`,
-            { path: partPath },
-        );
-    }
-    const id = parseUnsignedInt(rawId, '<cNvPr id>', errorCode, partPath);
-    const rawHidden = tag.attr('hidden');
-    const hidden =
-        rawHidden !== undefined
-            ? parseXmlBoolean(rawHidden, '<cNvPr hidden>', errorCode, partPath)
-            : undefined;
-    return {
-        id,
-        name,
-        descr: tag.attr('descr'),
-        hidden,
-        title: tag.attr('title'),
-    };
-}
 
 /**
  * 判断开始标签是否为 `EG_FillProperties` 填充元素之一。

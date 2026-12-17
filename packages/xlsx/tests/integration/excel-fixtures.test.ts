@@ -1742,6 +1742,34 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('读取工作表及其副本的形状、图表框架和图片创建标识', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/drawing-creation-id.xlsx'));
+        const item = (id: number, guid: string) => ({
+            object: {
+                cNvPr: {
+                    id,
+                    extLst: [
+                        {
+                            type: 'creationId',
+                            uri: '{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}',
+                            id: guid,
+                        },
+                    ],
+                },
+            },
+        });
+        expect(wb.worksheetAt(0)?.parts.drawing()?.anchors).toMatchObject([
+            item(2, '{00000000-0008-0000-0000-000002000000}'),
+            item(3, '{00000000-0008-0000-0000-000003000000}'),
+            item(4, '{00000000-0008-0000-0000-000004000000}'),
+        ]);
+        expect(wb.worksheetAt(1)?.parts.drawing()?.anchors).toMatchObject([
+            item(2, '{6E1F9DFE-B1A0-7E4F-A4E1-51467117F038}'),
+            item(3, '{DDD919D5-0FC2-D849-B83A-852DE79899FC}'),
+            item(4, '{8A6C215B-9945-3C4A-A1BE-66D7B86D1DED}'),
+        ]);
+    });
+
     it('reads shapes-chart-picture.xlsx (shape with txBody, embedded chart graphicFrame, and embedded PNG pic)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
         const sheet = wb.worksheetAt(0);
