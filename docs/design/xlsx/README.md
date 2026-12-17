@@ -268,6 +268,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 27. [tile.md](../../research/drawingml/main/tile.md) 记录形状、图片与图表背景的平铺属性。
 28. [形状几何与调整值](../../research/drawingml/main/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。
 29. [段落默认字符格式与字距](../../research/drawingml/main/paragraph-defaults.md) 对照形状文本、图表区、图例和标题的声明。
+30. [绘图文本的列表样式](../../research/drawingml/main/list-styles.md) 对照形状、图表标题、图例和图表区的重存结果。
 
 ## 6. 增量扩展约定
 

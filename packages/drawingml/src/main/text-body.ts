@@ -133,11 +133,30 @@ export interface DrawingTextBodyPr {
 }
 
 /**
- * DrawingML 文本框主体（`CT_TextBody`，支持 `xdr:txBody`、`c:txPr`、`a:txBody`）。
+ * 列表默认段落属性与各级独立声明（`a:lstStyle`，`CT_TextListStyle`）。
+ * @public
+ */
+export interface DrawingTextListStyle {
+    readonly defPPr: DrawingTextParagraphPr | undefined;
+    readonly lvl1pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl2pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl3pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl4pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl5pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl6pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl7pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl8pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl9pPr: DrawingTextParagraphPr | undefined;
+    readonly extLst: readonly DrawingExtension[];
+}
+
+/**
+ * DrawingML 文本框主体（`CT_TextBody`，支持 `xdr:txBody`、`c:rich`、`c:txPr`、`a:txBody`）。
  * @public
  */
 export interface DrawingTextBody {
     readonly bodyPr: DrawingTextBodyPr;
+    readonly lstStyle: DrawingTextListStyle | undefined;
     readonly paragraphs: readonly DrawingTextParagraph[];
 }
 
@@ -177,6 +196,7 @@ export function readDrawingTextBody(
     partPath: string,
 ): DrawingTextBody {
     let bodyPr: DrawingTextBodyPr | undefined;
+    let lstStyle: DrawingTextListStyle | undefined;
     const paragraphs: DrawingTextParagraph[] = [];
     let stage = 0;
 
@@ -197,7 +217,7 @@ export function readDrawingTextBody(
                 bodyPr = readBodyPr(child, errorCode, partPath);
                 return;
             case 'lstStyle':
-                if (stage > 1) {
+                if (stage !== 1) {
                     throw new DrawingMlError(
                         errorCode,
                         `Unexpected or duplicate <a:lstStyle> in textBody in ${partPath}`,
@@ -205,6 +225,7 @@ export function readDrawingTextBody(
                     );
                 }
                 stage = 2;
+                lstStyle = readListStyle(r, child, dmlNs, errorCode, partPath);
                 return;
             case 'p':
                 if (stage === 0) {
@@ -241,7 +262,7 @@ export function readDrawingTextBody(
         );
     }
 
-    return { bodyPr, paragraphs };
+    return { bodyPr, lstStyle, paragraphs };
 }
 
 /**
@@ -369,6 +390,19 @@ function readParagraph(
 }
 
 // 同一组内的元素互斥，每组只能出现一次。
+const LIST_STYLE_CHILDREN = [
+    ['defPPr'],
+    ['lvl1pPr'],
+    ['lvl2pPr'],
+    ['lvl3pPr'],
+    ['lvl4pPr'],
+    ['lvl5pPr'],
+    ['lvl6pPr'],
+    ['lvl7pPr'],
+    ['lvl8pPr'],
+    ['lvl9pPr'],
+    ['extLst'],
+];
 const PARAGRAPH_CHILDREN = [
     ['lnSpc'],
     ['spcBef'],
@@ -441,6 +475,37 @@ function assertNoDrawingChildren(
     });
 }
 
+function readListStyle(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingTextListStyle {
+    const properties: Record<string, DrawingTextParagraphPr> = {};
+    let extLst: readonly DrawingExtension[] = [];
+    readPropertyChildren(r, tag, dmlNs, LIST_STYLE_CHILDREN, errorCode, partPath, (child) => {
+        if (child.name === 'extLst') {
+            extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
+        } else {
+            properties[child.name] = readParagraphPr(r, child, dmlNs, errorCode, partPath);
+        }
+    });
+    return {
+        defPPr: properties.defPPr,
+        lvl1pPr: properties.lvl1pPr,
+        lvl2pPr: properties.lvl2pPr,
+        lvl3pPr: properties.lvl3pPr,
+        lvl4pPr: properties.lvl4pPr,
+        lvl5pPr: properties.lvl5pPr,
+        lvl6pPr: properties.lvl6pPr,
+        lvl7pPr: properties.lvl7pPr,
+        lvl8pPr: properties.lvl8pPr,
+        lvl9pPr: properties.lvl9pPr,
+        extLst,
+    };
+}
+
 function readParagraphPr(
     r: XmlReader,
     tag: XmlStartTag,
@@ -455,7 +520,7 @@ function readParagraphPr(
         if (!PARA_ALGNS.has(t)) {
             throw new DrawingMlError(
                 errorCode,
-                `Invalid algn ${JSON.stringify(rawAlgn)} on <a:pPr> in ${partPath}`,
+                `Invalid algn ${JSON.stringify(rawAlgn)} on <a:${tag.name}> in ${partPath}`,
                 { path: partPath },
             );
         }
@@ -464,12 +529,12 @@ function readParagraphPr(
     const rawLvl = tag.attr('lvl');
     const lvl =
         rawLvl !== undefined
-            ? parseSignedInt(rawLvl, '<a:pPr lvl>', errorCode, partPath, 0, 8)
+            ? parseSignedInt(rawLvl, `<a:${tag.name} lvl>`, errorCode, partPath, 0, 8)
             : undefined;
     const rawRtl = tag.attr('rtl');
     const rtl =
         rawRtl !== undefined
-            ? parseXmlBoolean(rawRtl, '<a:pPr rtl>', errorCode, partPath)
+            ? parseXmlBoolean(rawRtl, `<a:${tag.name} rtl>`, errorCode, partPath)
             : undefined;
     let bulletColor: DrawingTextBulletColor | undefined;
     let bulletSize: DrawingTextBulletSize | undefined;

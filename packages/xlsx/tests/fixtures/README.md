@@ -132,6 +132,7 @@
 | 文件 | 母本与处理 | 覆盖规则 | 研究档案 |
 | --- | --- | --- | --- |
 | [`excel-resaved/drawing/custom-geometry.xlsx`](./excel-resaved/drawing/custom-geometry.xlsx) | 在[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)中替换首个形状的几何 XML，交由 Excel 调整并重存 | 导向公式、两类手柄、连接点、文本矩形和六类路径命令 | [形状几何与调整值](../../../../docs/research/drawingml/main/custom-geometry.md) |
+| [`excel-resaved/drawing/list-styles.xlsx`](./excel-resaved/drawing/list-styles.xlsx) | 在[段落格式样张](./excel-native/drawing/paragraph-defaults.xlsx)中给形状、图表标题、图例和图表区写入列表样式，由 Excel 重存 | 默认段落属性、不连续的级别和空列表样式 | [文本列表样式](../../../../docs/research/drawingml/main/list-styles.md) |
 | [`excel-resaved/drawing/picture-tiling.xlsx`](./excel-resaved/drawing/picture-tiling.xlsx) | 复用[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)的 PNG，直接写入图片和图表背景平铺，Excel 设置形状纹理并重存 | 形状、图片和图表背景中的平铺偏移、缩放、翻转和对齐 | [tile.md](../../../../docs/research/drawingml/main/tile.md) |
 | [`excel-resaved/styles/merged-cell-coordinates.xlsx`](./excel-resaved/styles/merged-cell-coordinates.xlsx) | [`synthetic/styles/merged-cell-coordinates.xlsx`](./synthetic/styles/merged-cell-coordinates.xlsx)，Excel 直接重存 | 合并区域逐格查询的重存结果 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |
 | [`excel-resaved/styles/missing-cell-xfs.xlsx`](./excel-resaved/styles/missing-cell-xfs.xlsx) | [`synthetic/styles/missing-cell-xfs.xlsx`](./synthetic/styles/missing-cell-xfs.xlsx)，Excel 直接重存 | 缺少默认 XF 的重存结果 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |

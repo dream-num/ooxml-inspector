@@ -94,6 +94,7 @@ export type {
     DrawingTextBulletFont,
     DrawingTextBulletSize,
     DrawingTextFont,
+    DrawingTextListStyle,
     DrawingTextParagraph,
     DrawingTextParagraphPr,
     DrawingTextRun,

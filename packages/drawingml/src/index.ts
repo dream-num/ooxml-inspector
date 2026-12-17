@@ -133,6 +133,7 @@ export { drawingTextBodyToPlainText, readDrawingTextBody } from './main/text-bod
 export type {
     DrawingTextBody,
     DrawingTextBodyPr,
+    DrawingTextListStyle,
     DrawingTextParagraph,
     DrawingTextParagraphPr,
     DrawingTextRun,

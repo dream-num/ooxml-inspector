@@ -126,7 +126,7 @@ Start at the highest level that answers your question and drop down only when yo
 - **`FSheet`**: Discriminated union `FWorksheet | FChartsheet` (`sheet.kind === 'worksheet' | 'chartsheet'`).
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**: Standalone semantic value resolver for any Part Model `Cell`.
 - **`richTextToPlainText(richText)`**: Extracts plain text from a `RichText` value (excluding `<rPh>` phonetic runs).
-- **`drawingTextBodyToPlainText(textBody)`**: Extracts plain text from a DrawingML `DrawingTextBody`.
+- **`drawingTextBodyToPlainText(textBody)`**: Extracts plain text from a DrawingML `DrawingTextBody`. List styles are available separately on `textBody.lstStyle`.
 
 ### Part Model (1:1 OOXML Models)
 
