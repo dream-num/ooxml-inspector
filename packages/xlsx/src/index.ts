@@ -293,7 +293,14 @@ export type {
     PivotChartFormat,
 } from './parts/pivot-table/formats.js';
 export type { PivotArea, PivotAreaReference } from './parts/shared/pivot-area.js';
-export type { PivotLocation, PivotTablePart } from './parts/pivot-table/index.js';
+export type {
+    PivotAllocationMethod,
+    PivotTableDefinition16Extension,
+    PivotTableExtension,
+    X14PivotTableDefinitionExtension,
+    PivotLocation,
+    PivotTablePart,
+} from './parts/pivot-table/index.js';
 export type {
     ThreadedComment,
     ThreadedCommentMention,

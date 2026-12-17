@@ -7,8 +7,15 @@ import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
-import { readExtLst } from '../shared/ext-lst.js';
-import type { UnknownExtension } from '../shared/ext-lst.js';
+import { readPivotTableExtensions } from './extensions.js';
+import type { PivotTableExtension } from './extensions.js';
+
+export type {
+    PivotAllocationMethod,
+    PivotTableDefinition16Extension,
+    PivotTableExtension,
+    X14PivotTableDefinitionExtension,
+} from './extensions.js';
 import { invalid, optional, reference, required } from '../shared/pivot-attributes.js';
 import { readChartFormats, readConditionalFormats, readFormats } from './formats.js';
 import type { PivotChartFormat, PivotConditionalFormat, PivotFormat } from './formats.js';
@@ -32,7 +39,7 @@ export interface PivotTablePart extends XmlPartModel {
     readonly chartFormats:
         | { readonly count: number | undefined; readonly items: readonly PivotChartFormat[] }
         | undefined;
-    readonly extLst: readonly UnknownExtension[];
+    readonly extLst: readonly PivotTableExtension[];
 }
 
 /**
@@ -94,7 +101,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
         let formats: PivotTablePart['formats'];
         let conditionalFormats: PivotTablePart['conditionalFormats'];
         let chartFormats: PivotTablePart['chartFormats'];
-        let extLst: readonly UnknownExtension[] = [];
+        let extLst: readonly PivotTableExtension[] = [];
         let last = -1;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) return;
@@ -123,7 +130,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
                     chartFormats = readChartFormats(r, child, path);
                     break;
                 case 'extLst':
-                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_TABLE', path);
+                    extLst = readPivotTableExtensions(r, path);
                     break;
             }
         });
