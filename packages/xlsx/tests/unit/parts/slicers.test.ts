@@ -146,6 +146,7 @@ it.each([
         'columnCount="20001"',
         'showCaption="yes"',
         'xmlns:u="http://schemas.microsoft.com/office/spreadsheetml/2016/revision10" u:uid="x"',
+        'xmlns:u="http://schemas.microsoft.com/office/spreadsheetml/2016/revision10" u:uid="&#xA0;{BC48BC5C-E315-6E48-8CB3-664B4B915ACC}"',
     ].map((s) => view.replace('/>', ` ${s}/>`)),
 ])('延迟拒绝非法切片器 %s', (body) => {
     const parts = sheet(body);

@@ -5,7 +5,7 @@ import { X14, isSpreadsheetNs } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
-import { parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
+import { parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
@@ -81,7 +81,8 @@ function readSlicer(r: XmlReader, tag: XmlStartTag, path: string): Slicer {
     const cache = attr('cache', decodeXstring);
     const rowHeight = attr('rowHeight', parseUnsignedInt);
     const columnCount = attr('columnCount', parseUnsignedInt);
-    const uid = tag.attr('uid', XR10)?.trim();
+    const rawUid = tag.attr('uid', XR10);
+    const uid = rawUid === undefined ? undefined : trimXmlWs(rawUid);
     if (!name || Array.from(name).length > 32767 || caption === '')
         throw invalid(path, 'Invalid slicer name or caption');
     if (!cache || rowHeight === undefined)
