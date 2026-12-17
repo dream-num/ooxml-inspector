@@ -60,7 +60,7 @@ packages/xlsx/
 │   │   ├── xml-attr.ts               # 严格 xsd:* 词法解析与 XML 1.0 空白裁剪
 │   │   └── part-base.ts              # XmlPartModel 与私有字节快照懒解析 xmlDocument()
 │   ├── parts/                        # Part Model: 各 OOXML Part 的 1:1 流式忠实解析
-│   │   ├── shared/                   # RichText / CT_Rst / PhoneticPr、UnknownExtension & readExtLst
+│   │   ├── shared/                   # RichText / CT_Rst / PhoneticPr、UnknownExtension & readExtLst、修订标识
 │   │   ├── workbook/                 # xl/workbook.xml
 │   │   ├── shared-strings/           # xl/sharedStrings.xml（忠实保留 <si> 富文本与 <rPh>）
 │   │   ├── styles/                   # xl/styles.xml（详设见 styles.md）
@@ -177,6 +177,8 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 
+`WorksheetPart`、`TablePart` 和 `AutoFilter` 的 `uid` 读取各自的 `xr:uid`，`TableColumn.uid` 读取 `xr3:uid`，省略时为 `undefined`。[复制工作表后](../../research/xlsx/revision-uids.md)，自动筛选可能保留原标识而表格已更换标识。因此只校验各自的 GUID 格式，不用所属对象的标识补值，也不要求二者相等。
+
 `WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。重复引用保留位置，同路径复用同一实例。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和筛选等区块可通过 `xmlDocument()` 查看。
 
 `WorkbookPart.pivotCaches` 按声明顺序返回 `PivotCacheRef` 数组。省略容器时返回空数组，显式容器至少要有一项。`cacheId` 在工作簿内按数值唯一，可为零。Excel 重存时可能重新分配 ID。定位缓存定义需使用该文件中声明的关系 ID（`rId`）。读取工作簿时只解析引用，不加载缓存定义或记录。
@@ -252,6 +254,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 14. [worksheet/auto-filter-cf.md](../../research/xlsx/worksheet/auto-filter-cf.md)：`<autoFilter>`（列筛选与 `<sortState>`）与 `<conditionalFormatting>`（`<cfRule>`、色阶、数据条与图标集）；
     [worksheet/x14-data-bars.md](../../research/xlsx/worksheet/x14-data-bars.md) 记录数据条的两处声明及 GUID 失配时的重存结果。
 15. [table.md](../../research/xlsx/table.md)：`xl/tables/table*.xml`（`<table>`、`<tableColumns>` 与 `<tableStyleInfo>`）；
+    [工作表、表格、表列和自动筛选的标识](../../research/xlsx/revision-uids.md) 记录改名、复制和重存前后的标识变化。
     [透视表区域](../../research/xlsx/pivot-table.md) 记录透视表定义中的区域、行列偏移与报表筛选区。
 16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；
 17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`；

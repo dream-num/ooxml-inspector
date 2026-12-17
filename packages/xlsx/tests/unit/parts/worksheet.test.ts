@@ -27,6 +27,48 @@ function makeWorksheetPart(xml: string) {
     return part;
 }
 
+describe('工作表和自动筛选的标识', () => {
+    const xr = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
+    const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+
+    it('按命名空间读取，分别保留工作表和筛选的省略', () => {
+        const sheet = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${xr}" r:uid="&#x9;${uid} ">
+                <autoFilter uid="ignored"/>
+            </worksheet>`,
+            ),
+        );
+        expect(sheet.uid).toBe(uid);
+        expect(sheet.autoFilter).toHaveProperty('uid', undefined);
+
+        const filtered = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:xr="urn:other" xr:uid="other">
+                <autoFilter xmlns:x="${xr}" x:uid="${uid}"/>
+            </worksheet>`,
+            ),
+        );
+        expect(filtered.uid).toBeUndefined();
+        expect(filtered.autoFilter?.uid).toBe(uid);
+    });
+
+    it.each([
+        ['worksheet', ''],
+        ['worksheet', uid.toLowerCase()],
+        ['autoFilter', uid.slice(1, -1)],
+        ['autoFilter', `&#xA0;${uid}`],
+    ])('拒绝 %s 上不符合 ST_Guid 的 xr:uid %s', (element, value) => {
+        const attr = `xr:uid="${value}"`;
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:xr="${xr}" ${element === 'worksheet' ? attr : ''}>
+                <autoFilter ${element === 'autoFilter' ? attr : ''}/>
+            </worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+    });
+});
+
 describe('parts/worksheet (parseWorksheetPart)', () => {
     it('faithfully streams dimension, sheetFormatPr, multi-<cols>, rows, cells, formulas, merges, and lazy xmlDocument()', () => {
         const part = makeWorksheetPart(

@@ -936,6 +936,30 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('复制工作表后表格和表列使用新标识，自动筛选保留原标识', () => {
+        const wb = openWorkbook(loadFixture('excel-native/tables/copied-sheet-uids.xlsx'));
+        const original = wb.worksheetAt(0);
+        const copy = wb.worksheetAt(1);
+        const sourceTable = original?.parts.tables()[0];
+        const copiedTable = copy?.parts.tables()[0];
+        const originalUid = '{B877A7A6-96FB-BF43-B73F-CDE59FABAD19}';
+
+        expect(original?.parts.worksheet.uid).toBe('{00000000-0001-0000-0000-000000000000}');
+        expect(copy?.parts.worksheet.uid).toBe('{EF99A83A-9E2F-564B-9D78-7D7E65694F5C}');
+        expect(sourceTable?.uid).toBe(originalUid);
+        expect(copiedTable?.uid).toBe('{A60F9531-85B1-4447-AFB4-C3AF63D6733C}');
+        expect(sourceTable?.autoFilter?.uid).toBe(originalUid);
+        expect(copiedTable?.autoFilter?.uid).toBe(originalUid);
+        expect(sourceTable?.tableColumns.map((col) => col.uid)).toEqual([
+            '{22E37A7B-A7B6-2445-BED2-F75A92B21497}',
+            '{7B2C2C51-EF81-494D-AADD-E0ACE7631668}',
+        ]);
+        expect(copiedTable?.tableColumns.map((col) => col.uid)).toEqual([
+            '{D1CEC1AD-84F5-DC48-88B9-56015298ECB2}',
+            '{8FD6C630-6051-FF4F-B147-06DA7E20DAF4}',
+        ]);
+    });
+
     it('reads links-filters-validation.xlsx (<hyperlinks>, <dataValidations>, and <sheetPr filterMode>) and tableParts', () => {
         const wb = openWorkbook(
             loadFixture('excel-native/worksheet/links-filters-validation.xlsx'),
@@ -945,6 +969,7 @@ describe('integration: XLSX fixtures', () => {
 
         expect(ws?.sheetPr?.filterMode).toBe(true);
         expect(ws?.autoFilter).toEqual({
+            uid: '{00000000-0001-0000-0000-000000000000}',
             ref: 'A1:B4',
             filterColumns: [
                 {
