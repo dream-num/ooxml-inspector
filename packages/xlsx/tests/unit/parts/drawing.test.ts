@@ -258,13 +258,14 @@ describe('Strict 图片平铺宿主', () => {
 });
 
 describe('Strict 绘图的非视觉属性', () => {
-    function drawing(id: string) {
+    function drawing(id: string, link = '') {
         return parseDrawingPart(
             makeDrawingPart(
                 `<xdr:wsDr xmlns:xdr="${XDR_STRICT_NS}" xmlns:a="${DRAWINGML_MAIN_STRICT_NS}"
                 xmlns:v="http://schemas.microsoft.com/office/drawing/2014/main">
                 <xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="10" cy="10"/>
                     <xdr:sp><xdr:nvSpPr><xdr:cNvPr id="3" name="box">
+                        ${link}
                         <a:extLst><a:ext uri="{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}">
                             <v:creationId id="${id}"/>
                         </a:ext></a:extLst>
@@ -281,6 +282,17 @@ describe('Strict 绘图的非视觉属性', () => {
         expect(drawing(id).anchors[0]?.object).toMatchObject({
             cNvPr: { id: 3, extLst: [{ type: 'creationId', id }] },
         });
+    });
+
+    it('拒绝没有嵌入关系声明的链接声音并保留错误链', () => {
+        const id = '{00000000-0008-0000-0000-000002000000}';
+        expect(() => drawing(id, '<a:hlinkClick><a:snd/></a:hlinkClick>')).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({ code: 'INVALID_DRAWING', name: 'DrawingMlError' }),
+            }),
+        );
     });
 
     it('拒绝非法创建标识并保留 DrawingMlError 原因', () => {

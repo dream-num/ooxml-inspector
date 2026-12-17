@@ -5,6 +5,8 @@ import type { UnknownDrawingExtension } from '../common/ext-lst.js';
 import { parseGuid, parseUnsignedInt, parseXmlBoolean } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
+import { readDrawingHyperlink } from './hyperlink.js';
+import type { DrawingHyperlink } from './hyperlink.js';
 
 const CREATION_ID_URI = '{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}';
 const A16_NS = 'http://schemas.microsoft.com/office/drawing/2014/main';
@@ -35,6 +37,8 @@ export interface DrawingNonVisualProps {
     readonly descr: string | undefined;
     readonly hidden: boolean | undefined;
     readonly title: string | undefined;
+    readonly hlinkClick: DrawingHyperlink | undefined;
+    readonly hlinkHover: DrawingHyperlink | undefined;
     readonly extLst: readonly DrawingNonVisualExtension[];
 }
 
@@ -64,16 +68,20 @@ export function readNonVisualDrawingProps(
         rawHidden !== undefined
             ? parseXmlBoolean(rawHidden, '<cNvPr hidden>', errorCode, partPath)
             : undefined;
+    let hlinkClick: DrawingHyperlink | undefined;
+    let hlinkHover: DrawingHyperlink | undefined;
     let extLst: readonly DrawingNonVisualExtension[] = [];
     // CT_NonVisualDrawingProps：hlinkClick?、hlinkHover?、extLst?。
     let stage = 0;
     r.readChildren((child) => {
         if (child.namespace !== dmlNs) return;
         if (child.name === 'hlinkClick' && stage === 0) {
+            hlinkClick = readDrawingHyperlink(r, child, dmlNs, errorCode, partPath);
             stage = 1;
             return;
         }
         if (child.name === 'hlinkHover' && stage < 2) {
+            hlinkHover = readDrawingHyperlink(r, child, dmlNs, errorCode, partPath);
             stage = 2;
             return;
         }
@@ -104,6 +112,8 @@ export function readNonVisualDrawingProps(
         descr: tag.attr('descr'),
         hidden,
         title: tag.attr('title'),
+        hlinkClick,
+        hlinkHover,
         extLst,
     };
 }

@@ -49,14 +49,16 @@
   - `extLst: readonly DrawingExtension[]`（对应 `<a:extLst>` / `CT_OfficeArtExtensionList`，按 `dml-main.xsd` 要求 `<a:ext>` 必须声明 `uri` 属性，缺失时抛出 `INVALID_THEME`，显式空串 `uri=""` 按 `xsd:token` 合法保留为 `""`；未建模扩展保留可 `JSON.stringify` 的独立 `XmlNode`）
 - 严格校验 `CT_OfficeStyleSheet`、`CT_BaseStyles`、`CT_ColorScheme`（12 色槽位顺序必填）、`CT_FontScheme`、`CT_FontCollection`（`latin`/`ea`/`cs` 必填与 `font*`）及 `CT_StyleMatrix`（4 类样式列表各至少 3 项）。
 
-### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`non-visual.ts`、`shape-props.ts`、`text-body.ts`）
+### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`non-visual.ts`、`hyperlink.ts`、`shape-props.ts`、`text-body.ts`）
 
 - 几何与变换：`DrawingCoordinate`、`DrawingPoint2D`、`DrawingSize2D`、`DrawingTransform2D`、`DrawingGroupTransform2D`、`DrawingRelativeRect` 及 `parseDrawingCoordinate` / `parsePositiveCoordinate` / `readDrawingPoint2D` / `readDrawingSize2D` / `readDrawingTransform2D` / `readDrawingGroupTransform2D` / `readDrawingRelativeRect`。
 - 自定义几何：`DrawingCustomGeometry`、`DrawingGeomGuide`、`DrawingAdjustHandle`、`DrawingConnectionSite`、`DrawingAdjPoint2D`、`DrawingPath2D`、`DrawingPathCommand`。
 - 非视觉属性与视觉属性：`DrawingNonVisualProps`、`DrawingFill`、`DrawingGradientStop`、`DrawingBlip`、`DrawingStretchInfo`、`DrawingTileInfo`、`DrawingBlipFill`、`DrawingLineProperties`、`DrawingPresetGeometry`、`DrawingShapeProperties`、`DrawingGroupShapeProperties` 及对应 `read*` 流式读取器。
 - 文本框：`DrawingTextBody`、`DrawingTextBodyPr`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextRun`、`DrawingTextRunPr`、`readDrawingTextBody` 与纯文本提取函数 `drawingTextBodyToPlainText`。
 
-建模 `cNvPr` 时，宿主将 XML 游标、开始标签和 DrawingML Main 命名空间传给 `readNonVisualDrawingProps`。读取器消费整个子树，校验 `hlinkClick`、`hlinkHover`、`extLst` 的顺序与基数。链接内容仍从 Part 的 XML Tree 查看。
+建模 `cNvPr` 时，宿主将 XML 游标、开始标签和 DrawingML Main 命名空间传给 `readNonVisualDrawingProps`。读取器消费整个子树，校验 `hlinkClick`、`hlinkHover`、`extLst` 的顺序与基数。
+
+`DrawingNonVisualProps.hlinkClick` 和 `hlinkHover` 分别保留点击、悬停时的 `DrawingHyperlink` 声明。对于[正文和 XSD 有分歧的关系 ID](../research/drawingml/main/hyperlinks.md)，按两版 XSD 允许省略 `r:id`，使调用方能检查只有动作的声明。省略时 `rId` 为 `undefined`，显式空串保持为空串。声音声明 `snd` 必须带 `r:embed`。链接自己的 `extLst` 按通用扩展保留。关系目标由宿主 Part 的关系表提供，读取器不检查目标是否存在。
 
 `DrawingNonVisualProps.extLst` 按文件顺序保留 `DrawingNonVisualExtension`。沿用扩展列表约定，未声明或没有条目时返回 `[]`。按[Excel 样张中的 URI](../research/drawingml/main/creation-id.md)识别创建标识，匹配时忽略 URI 大小写并保留其原大小写。该 URI 下要求恰有一个 `a16:creationId`，其他 URI 保留为 `UnknownDrawingExtension`。`DrawingCreationIdExtension.id` 省略时为 `undefined`，声明时校验 `ST_Guid`。宿主数字编号和创建标识独立保留，不推断跨对象唯一性。
 

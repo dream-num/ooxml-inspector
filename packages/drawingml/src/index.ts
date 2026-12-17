@@ -108,6 +108,7 @@ export type {
     DrawingPathCommand,
     DrawingPresetGeometry,
 } from './main/shape-geometry.js';
+export type { DrawingEmbeddedWavAudioFile, DrawingHyperlink } from './main/hyperlink.js';
 export { readNonVisualDrawingProps } from './main/non-visual.js';
 export type {
     DrawingCreationIdExtension,

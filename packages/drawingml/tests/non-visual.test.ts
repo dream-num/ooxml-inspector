@@ -1,6 +1,7 @@
 import { readXml } from '@ooxml-inspector/xml';
 import { describe, expect, it } from 'vitest';
 
+import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS } from '../src/common/namespace.js';
 import {
     DRAWINGML_MAIN_NS,
     DRAWINGML_MAIN_STRICT_NS,
@@ -80,6 +81,85 @@ describe('非视觉绘图属性', () => {
                 code: 'INVALID_DRAWING',
                 path: '/drawing.xml',
             }),
+        );
+    });
+});
+
+describe('非视觉属性中的超链接', () => {
+    it.each([
+        [DRAWINGML_MAIN_NS, OFFICE_REL_NS, OFFICE_REL_STRICT_NS],
+        [DRAWINGML_MAIN_STRICT_NS, OFFICE_REL_STRICT_NS, OFFICE_REL_NS],
+    ] as const)('按关系命名空间区分点击和悬停声明 %s', (main, rel, other) => {
+        const props = parse(
+            `<a:hlinkClick xmlns:q="${rel}" q:id="rel1" invalidUrl=" old " action="go"
+                tgtFrame="_blank" tooltip="" history="0" highlightClick="true" endSnd="false">
+                <v:snd/><a:snd q:embed="rel2" name="tone"/>
+                ${ext('<v:creationId id="opaque"/>')}
+            </a:hlinkClick>
+            <a:hlinkHover xmlns:q="${other}" q:id="wrong" id="plain" history="1"/>
+            ${ext('<v:creationId/>')}`,
+            main,
+        );
+        expect(props.hlinkClick).toMatchObject({
+            rId: 'rel1',
+            invalidUrl: ' old ',
+            action: 'go',
+            tgtFrame: '_blank',
+            tooltip: '',
+            history: false,
+            highlightClick: true,
+            endSnd: false,
+            snd: { embed: 'rel2', name: 'tone' },
+            extLst: [{ type: 'unknown', uri }],
+        });
+        expect(props.hlinkClick?.extLst[0]?.node.child('creationId', ns)?.attr('id')).toBe(
+            'opaque',
+        );
+        expect(props.hlinkHover).toMatchObject({
+            rId: undefined,
+            history: true,
+            tooltip: undefined,
+            snd: undefined,
+            extLst: [],
+        });
+        expect(props.extLst[0]?.type).toBe('creationId');
+    });
+
+    it('区分省略链接、省略关系和显式空关系', () => {
+        expect(parse('<v:hlinkClick/>')).toMatchObject({
+            hlinkClick: undefined,
+            hlinkHover: undefined,
+        });
+        expect(parse('<a:hlinkClick/>').hlinkClick).toMatchObject({
+            rId: undefined,
+            history: undefined,
+            highlightClick: undefined,
+            endSnd: undefined,
+        });
+        expect(
+            parse(
+                `<a:hlinkHover xmlns:r="${OFFICE_REL_NS}" r:id=""><a:snd r:embed=""/></a:hlinkHover>`,
+            ).hlinkHover,
+        ).toMatchObject({ rId: '', snd: { embed: '', name: undefined } });
+    });
+
+    it.each([
+        '<a:hlinkClick/><a:hlinkClick/>',
+        '<a:hlinkHover/><a:hlinkHover/>',
+        '<a:hlinkClick history="yes"/>',
+        '<a:hlinkClick highlightClick="2"/>',
+        '<a:hlinkHover endSnd=""/>',
+        '<a:hlinkClick><a:other/></a:hlinkClick>',
+        '<a:hlinkClick><a:snd embed="r1"/></a:hlinkClick>',
+        `<a:hlinkClick><a:snd xmlns:r="${OFFICE_REL_STRICT_NS}" r:embed="r1"/></a:hlinkClick>`,
+        `<a:hlinkClick xmlns:r="${OFFICE_REL_NS}"><a:snd r:embed="r1"><a:other/></a:snd></a:hlinkClick>`,
+        `<a:hlinkClick xmlns:r="${OFFICE_REL_NS}"><a:snd r:embed="r1"/><a:snd r:embed="r2"/></a:hlinkClick>`,
+        `<a:hlinkClick xmlns:r="${OFFICE_REL_NS}"><a:extLst/><a:snd r:embed="r1"/></a:hlinkClick>`,
+        '<a:hlinkHover><a:extLst/><a:extLst/></a:hlinkHover>',
+        '<a:hlinkHover><a:extLst><a:ext/></a:extLst></a:hlinkHover>',
+    ])('拒绝非法链接声明 %s', (content) => {
+        expect(() => parse(content)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
         );
     });
 });

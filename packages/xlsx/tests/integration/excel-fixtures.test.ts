@@ -1742,6 +1742,34 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('形状和图片的点击链接分别引用工作簿内位置和外部网址', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/drawing-hyperlinks.xlsx'));
+        const drawing = wb.worksheetAt(0)?.parts.drawing();
+        expect(drawing?.anchors).toMatchObject([
+            {
+                object: {
+                    type: 'sp',
+                    cNvPr: { name: 'Shape_1', hlinkClick: { rId: 'rId1', tooltip: 'Check A & B' } },
+                },
+            },
+            { object: { type: 'graphicFrame', cNvPr: { hlinkClick: undefined } } },
+            {
+                object: {
+                    type: 'pic',
+                    cNvPr: { name: 'Logo', hlinkClick: { rId: 'rId3', tooltip: undefined } },
+                },
+            },
+        ]);
+        expect(drawing?.rawPart.relationship('rId1')).toMatchObject({
+            target: '#Sheet1!B2',
+            targetMode: undefined,
+        });
+        expect(drawing?.rawPart.relationship('rId3')).toMatchObject({
+            target: 'https://example.org/help?from=chart&lang=en',
+            targetMode: 'External',
+        });
+    });
+
     it('读取工作表及其副本的形状、图表框架和图片创建标识', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/drawing-creation-id.xlsx'));
         const item = (id: number, guid: string) => ({
