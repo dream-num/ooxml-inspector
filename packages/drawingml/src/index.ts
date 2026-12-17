@@ -98,6 +98,16 @@ export type {
     DrawingSize2D,
     DrawingTransform2D,
 } from './main/geometry.js';
+export type {
+    DrawingAdjPoint2D,
+    DrawingAdjustHandle,
+    DrawingConnectionSite,
+    DrawingCustomGeometry,
+    DrawingGeomGuide,
+    DrawingPath2D,
+    DrawingPathCommand,
+    DrawingPresetGeometry,
+} from './main/shape-geometry.js';
 export {
     isDrawingFillTag,
     readDrawingBlipFill,
@@ -115,7 +125,6 @@ export type {
     DrawingGroupShapeProperties,
     DrawingLineProperties,
     DrawingNonVisualProps,
-    DrawingPresetGeometry,
     DrawingShapeProperties,
     DrawingStretchInfo,
     DrawingTileInfo,

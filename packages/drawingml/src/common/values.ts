@@ -11,8 +11,8 @@ const POS_PCT_PATTERN = /^[0-9]+(?:\.[0-9]+)?%$/;
 const FIXED_PCT_PATTERN = /^-?(?:100|[0-9][0-9]?)(?:\.[0-9][0-9]?)?%$/;
 const POS_FIXED_PCT_PATTERN = /^(?:100|[0-9][0-9]?)(?:\.[0-9][0-9]?)?%$/;
 
-const MIN_SIGNED_INT = -2147483648;
-const MAX_SIGNED_INT = 2147483647;
+export const MIN_SIGNED_INT = -2147483648;
+export const MAX_SIGNED_INT = 2147483647;
 const MAX_UNSIGNED_INT = 0xffffffff;
 const MAX_POSITIVE_FIXED_ANGLE = 21600000;
 

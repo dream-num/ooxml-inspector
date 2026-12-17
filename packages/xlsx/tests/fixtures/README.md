@@ -32,6 +32,7 @@
 | --- | --- | --- |
 | [`excel-native/drawing/chart-sheet.xlsx`](./excel-native/drawing/chart-sheet.xlsx) | 含 Excel 原生图表工作表 `ChartTab`（`xl/chartsheets/sheet1.xml`，含 `<sheetViews>`、`<pageMargins>`、`<pageSetup orientation="landscape" blackAndWhite="1" draft="1"/>`、`<headerFooter>` 与 `<drawing>`） | [chartsheet.md](../../../../docs/research/xlsx/chartsheet.md) |
 | [`excel-native/drawing/charts.xlsx`](./excel-native/drawing/charts.xlsx) | 含 4 个真 Excel 图表 Part（`chart1..4.xml`：簇状柱形图含标题/底部图例/系列数据标签、带标记折线图、饼图与 XY 散点图） | [chart.md](../../../../docs/research/drawingml/chart.md) |
+| [`excel-native/drawing/rounded-rectangle.xlsx`](./excel-native/drawing/rounded-rectangle.xlsx) | 在 Excel 中把[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)的矩形改为圆角矩形，设置调整值为 0.4 | [形状几何与调整值](../../../../docs/research/drawingml/main/custom-geometry.md) |
 | [`excel-native/drawing/shapes-chart-picture.xlsx`](./excel-native/drawing/shapes-chart-picture.xlsx) | 含 Excel 原生的工作表绘图 `xl/drawings/drawing1.xml`（矩形形状 `<xdr:sp>` 与 `<xdr:txBody>`、嵌入式图表 `<xdr:graphicFrame>`、嵌入式 PNG 图片 `<xdr:pic>` 与 `xl/media/image1.png`） | [drawing.md](../../../../docs/research/xlsx/drawing.md) |
 | [`excel-native/styles/alignment-protection.xlsx`](./excel-native/styles/alignment-protection.xlsx) | 含居中顶对齐换行、缩进、缩小字体填充、45°/`-30°`（`120`）/竖排（`255`）文字旋转、解锁隐藏公式以及 42 条 `<cellStyleXfs>` 与本地化 `<cellStyles>` | [styles/xfs.md](../../../../docs/research/xlsx/styles/xfs.md) |
 | [`excel-native/styles/borders.xlsx`](./excel-native/styles/borders.xlsx) | 含默认空侧边 `<left/>`、四边混合线型与颜色（`mediumDashed`/`thick`/`thin`/`double`）、上/下/双对角线与 `indexed="64"` 系统色 | [styles/borders.md](../../../../docs/research/xlsx/styles/borders.md) |
@@ -123,6 +124,7 @@
 
 | 文件 | 母本与处理 | 覆盖规则 | 研究档案 |
 | --- | --- | --- | --- |
+| [`excel-resaved/drawing/custom-geometry.xlsx`](./excel-resaved/drawing/custom-geometry.xlsx) | 在[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)中替换首个形状的几何 XML，交由 Excel 调整并重存 | 导向公式、两类手柄、连接点、文本矩形和六类路径命令 | [形状几何与调整值](../../../../docs/research/drawingml/main/custom-geometry.md) |
 | [`excel-resaved/drawing/picture-tiling.xlsx`](./excel-resaved/drawing/picture-tiling.xlsx) | 复用[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)的 PNG，直接写入图片和图表背景平铺，Excel 设置形状纹理并重存 | 形状、图片和图表背景中的平铺偏移、缩放、翻转和对齐 | [tile.md](../../../../docs/research/drawingml/main/tile.md) |
 | [`excel-resaved/styles/merged-cell-coordinates.xlsx`](./excel-resaved/styles/merged-cell-coordinates.xlsx) | [`synthetic/styles/merged-cell-coordinates.xlsx`](./synthetic/styles/merged-cell-coordinates.xlsx)，Excel 直接重存 | 合并区域逐格查询的重存结果 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |
 | [`excel-resaved/styles/missing-cell-xfs.xlsx`](./excel-resaved/styles/missing-cell-xfs.xlsx) | [`synthetic/styles/missing-cell-xfs.xlsx`](./synthetic/styles/missing-cell-xfs.xlsx)，Excel 直接重存 | 缺少默认 XF 的重存结果 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |

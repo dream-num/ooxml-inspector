@@ -1693,7 +1693,7 @@ describe('integration: XLSX fixtures', () => {
         expect(shapeAnchor?.type).toBe('twoCellAnchor');
         if (shapeAnchor?.type === 'twoCellAnchor' && shapeAnchor.object.type === 'sp') {
             expect(shapeAnchor.object.cNvPr).toMatchObject({ id: 2, name: 'Shape_1' });
-            expect(shapeAnchor.object.spPr.prstGeom).toEqual({ prst: 'rect' });
+            expect(shapeAnchor.object.spPr.prstGeom).toEqual({ prst: 'rect', avLst: [] });
             expect(shapeAnchor.object.txBody).toBeDefined();
             if (shapeAnchor.object.txBody) {
                 expect(drawingTextBodyToPlainText(shapeAnchor.object.txBody)).toBe('Hello Drawing');
@@ -1860,6 +1860,136 @@ describe('integration: XLSX fixtures', () => {
         }
         expect(c4.chart.plotArea.axes.map((a) => a.type)).toEqual(['valAx', 'valAx']);
         expect(c4.xmlDocument().root.name).toBe('chartSpace');
+    });
+});
+
+describe('形状几何', () => {
+    it('从 Excel 重存的自定义形状读取两类手柄、连接点、文本矩形与三条有序路径', () => {
+        const wb = openWorkbook(loadFixture('excel-resaved/drawing/custom-geometry.xlsx'));
+        const object = wb.worksheetAt(0)?.parts.drawing()?.anchors[0]?.object;
+        if (object?.type !== 'sp') throw new Error('缺少自定义形状');
+        expect(object.spPr.prstGeom).toBeUndefined();
+        const geometry = object.spPr.custGeom;
+        expect(geometry?.avLst).toEqual([
+            { name: 'adjX', fmla: 'val 40000' },
+            { name: 'adjAng', fmla: 'val 5400000' },
+            { name: 'adjR', fmla: 'val 25000' },
+        ]);
+        expect(geometry?.gdLst).toHaveLength(7);
+        expect(geometry?.gdLst?.[1]).toEqual({ name: 'ax', fmla: '*/ w p 100000' });
+        expect(geometry?.ahLst).toMatchObject([
+            {
+                type: 'ahXY',
+                gdRefX: 'adjX',
+                minX: undefined,
+                maxX: 100000,
+                pos: { x: 'ax', y: 't' },
+            },
+            {
+                type: 'ahPolar',
+                gdRefR: 'adjR',
+                minR: undefined,
+                maxR: 50000,
+                gdRefAng: 'adjAng',
+                minAng: 0,
+                maxAng: 21599999,
+                pos: { x: 'px', y: 'py' },
+            },
+        ]);
+        expect(geometry?.cxnLst).toEqual([
+            { ang: '3cd4', pos: { x: 'ax', y: 't' } },
+            { ang: 0, pos: { x: 'r', y: 'vc' } },
+        ]);
+        expect(geometry?.rect).toEqual({ l: 'wd4', t: 'hd4', r: 'ax', b: 'b' });
+        expect(geometry?.pathLst).toHaveLength(3);
+        expect(geometry?.pathLst[0]).toMatchObject({
+            w: 20000,
+            h: 12000,
+            fill: undefined,
+            commands: [
+                { type: 'moveTo', pt: { x: 0, y: 6000 } },
+                { type: 'lnTo', pt: { x: 2000, y: 2000 } },
+                {
+                    type: 'quadBezTo',
+                    pt: [
+                        { x: 4000, y: 0 },
+                        { x: 6000, y: 2000 },
+                    ],
+                },
+                {
+                    type: 'cubicBezTo',
+                    pt: [
+                        { x: 8000, y: 4000 },
+                        { x: 10000, y: 0 },
+                        { x: 14000, y: 2000 },
+                    ],
+                },
+                { type: 'arcTo', wR: 4000, hR: 4000, stAng: 16200000, swAng: 5400000 },
+                { type: 'lnTo', pt: { x: 14000, y: 11000 } },
+                { type: 'close' },
+            ],
+        });
+        expect(geometry?.pathLst[1]?.commands[1]).toEqual({
+            type: 'lnTo',
+            pt: { x: 'ax', y: 't' },
+        });
+        expect(geometry?.pathLst[2]).toMatchObject({
+            fill: 'none',
+            extrusionOk: false,
+            commands: [
+                { type: 'moveTo', pt: { x: 'px', y: 'py' } },
+                { type: 'arcTo', wR: 'ry', hR: 'ry', stAng: 'adjAng', swAng: -5400000 },
+            ],
+        });
+    });
+
+    it('读取 Excel 圆角矩形的调整值', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/rounded-rectangle.xlsx'));
+        const object = wb.worksheetAt(0)?.parts.drawing()?.anchors[0]?.object;
+        if (object?.type !== 'sp') throw new Error('缺少预设形状');
+        expect(object.spPr.custGeom).toBeUndefined();
+        expect(object.spPr.prstGeom).toEqual({
+            prst: 'roundRect',
+            avLst: [{ name: 'adj', fmla: 'val 40000' }],
+        });
+    });
+
+    it('绘图中的路径无效时，按需读取才抛出带 DrawingMlError 原因的 XlsxError', () => {
+        const files = unzipSync(loadFixture('excel-resaved/drawing/custom-geometry.xlsx'));
+        const part = 'xl/drawings/drawing1.xml';
+        const xml = strFromU8(files[part] ?? new Uint8Array());
+        files[part] = strToU8(xml.replace('<a:close/>', '<a:lnTo/>'));
+        const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
+        expect(() => sheet?.parts.drawing()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({ code: 'INVALID_DRAWING', name: 'DrawingMlError' }),
+            }),
+        );
+    });
+
+    it('图表背景沿用同一几何读取器，缺少路径列表时直接报告图表错误', () => {
+        const chart = (geometry: string) => {
+            const files = unzipSync(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
+            const part = 'xl/charts/chart1.xml';
+            const xml = strFromU8(files[part] ?? new Uint8Array());
+            files[part] = strToU8(
+                xml.replace('</c:chart>', `</c:chart><c:spPr>${geometry}</c:spPr>`),
+            );
+            return openWorkbook(zipSync(files)).worksheetAt(0)?.parts.charts()[0];
+        };
+        const result = chart(
+            '<a:custGeom><a:pathLst><a:path><a:close/></a:path></a:pathLst></a:custGeom>',
+        );
+        expect(result?.spPr?.custGeom?.pathLst[0]?.commands).toEqual([{ type: 'close' }]);
+        expect(() => chart('<a:custGeom/>')).toThrowError(
+            expect.objectContaining({
+                name: 'DrawingMlError',
+                code: 'INVALID_CHART',
+                path: '/xl/charts/chart1.xml',
+            }),
+        );
     });
 });
 

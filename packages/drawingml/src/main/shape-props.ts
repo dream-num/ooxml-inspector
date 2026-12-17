@@ -23,6 +23,11 @@ import type {
     DrawingRelativeRect,
     DrawingTransform2D,
 } from './geometry.js';
+import {
+    type DrawingCustomGeometry,
+    type DrawingPresetGeometry,
+    ShapeGeometryReader,
+} from './shape-geometry.js';
 
 /**
  * 非视觉图形属性（`CT_NonVisualDrawingProps` / `cNvPr`，ECMA-376 Part 1 §20.1.2.2.8）。
@@ -126,20 +131,13 @@ export interface DrawingLineProperties {
 }
 
 /**
- * 预设几何图形（`<a:prstGeom>`，`CT_PresetGeometry2D`，ECMA-376 Part 1 §20.1.9.18）。
- * @public
- */
-export interface DrawingPresetGeometry {
-    readonly prst: string;
-}
-
-/**
  * 形状视觉属性（`CT_ShapeProperties`，ECMA-376 Part 1 §20.1.2.2.35）。
  * @public
  */
 export interface DrawingShapeProperties {
     readonly bwMode: string | undefined;
     readonly xfrm: DrawingTransform2D | undefined;
+    readonly custGeom: DrawingCustomGeometry | undefined;
     readonly prstGeom: DrawingPresetGeometry | undefined;
     readonly fill: DrawingFill | undefined;
     readonly ln: DrawingLineProperties | undefined;
@@ -687,6 +685,7 @@ export function readDrawingShapeProperties(
     const bwMode = rawBwMode !== undefined ? trimXmlWs(rawBwMode) : undefined;
 
     let xfrm: DrawingTransform2D | undefined;
+    let custGeom: DrawingCustomGeometry | undefined;
     let prstGeom: DrawingPresetGeometry | undefined;
     let fill: DrawingFill | undefined;
     let ln: DrawingLineProperties | undefined;
@@ -710,35 +709,18 @@ export function readDrawingShapeProperties(
             xfrm = readDrawingTransform2D(r, child, dmlNs, errorCode, partPath);
             return;
         }
-        if (child.name === 'prstGeom') {
+        if (child.name === 'prstGeom' || child.name === 'custGeom') {
             if (stage >= 2) {
                 throw new DrawingMlError(
                     errorCode,
-                    `Conflicting, duplicate, or out-of-order <a:prstGeom> in <spPr> in ${partPath}`,
+                    `Conflicting, duplicate, or out-of-order <a:${child.name}> in <spPr> in ${partPath}`,
                     { path: partPath },
                 );
             }
             stage = 2;
-            const rawPrst = child.attr('prst');
-            if (rawPrst === undefined) {
-                throw new DrawingMlError(
-                    errorCode,
-                    `Missing required prst attribute on <a:prstGeom> in ${partPath}`,
-                    { path: partPath },
-                );
-            }
-            prstGeom = { prst: trimXmlWs(rawPrst) };
-            return;
-        }
-        if (child.name === 'custGeom') {
-            if (stage >= 2) {
-                throw new DrawingMlError(
-                    errorCode,
-                    `Conflicting, duplicate, or out-of-order <a:custGeom> in <spPr> in ${partPath}`,
-                    { path: partPath },
-                );
-            }
-            stage = 2;
+            const geometry = new ShapeGeometryReader(r, dmlNs, errorCode, partPath);
+            if (child.name === 'prstGeom') prstGeom = geometry.readPreset(child);
+            else custGeom = geometry.readCustom();
             return;
         }
         if (isDrawingFillTag(child, dmlNs)) {
@@ -810,7 +792,7 @@ export function readDrawingShapeProperties(
         }
     });
 
-    return { bwMode, xfrm, prstGeom, fill, ln };
+    return { bwMode, xfrm, custGeom, prstGeom, fill, ln };
 }
 
 /**

@@ -41,7 +41,7 @@ describe('drawingml/main shared readers (spPr, blipFill, txBody)', () => {
                 flipH: true,
                 flipV: undefined,
             },
-            prstGeom: { prst: 'roundRect' },
+            prstGeom: { prst: 'roundRect', avLst: [] },
             fill: {
                 type: 'gradFill',
                 flip: 'xy',
