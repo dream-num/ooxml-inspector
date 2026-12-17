@@ -1,0 +1,63 @@
+# 工作表扩展中的数据验证
+
+## 规范
+
+[MS-XLSX §2.2.4.12](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/07d607af-5618-4ca2-b683-6a78dc0d9627) 将工作表根级 `extLst/ext` 的 URI `{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}` 分配给 `x14:dataValidations`。标准节点的证据见 [工作表数据验证](hyperlinks-dv-tables.md)。
+
+| 前缀示例 | 命名空间 |
+| --- | --- |
+| x14 | `http://schemas.microsoft.com/office/spreadsheetml/2009/9/main` |
+| xm | `http://schemas.microsoft.com/office/excel/2006/main` |
+| xr | `http://schemas.microsoft.com/office/spreadsheetml/2014/revision` |
+
+- [§2.6.3 CT_DataValidations](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/4ec60c5e-de69-4d16-944d-7fab3e45fdff) 要求 1 至 65,534 条规则。`count`、`xWindow`、`yWindow` 是可选无符号整数，`disablePrompts` 默认为假。
+- [§2.6.5 CT_DataValidation](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/89029dfc-1ca8-4ff9-afe0-46f9454d09c6) 的序列依次为可选的 `x14:formula1`、`x14:formula2` 和必需的 [xm:sqref](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/4d7cc415-6c51-4c71-8dbd-a2e28bdd9193)。类型和运算符决定公式的适用条件。`type`、`errorStyle`、`imeMode`、`operator` 的默认值分别为 `none`、`stop`、`noControl`、`between`。四个布尔属性默认为假。可选的 `xr:uid` 是 GUID。
+- [§2.6.4 CT_DataValidationFormula](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/20ed0abd-113f-4b8a-8de3-c68e733a300a) 要求每个公式容器有一个 [xm:f](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/8e937c5e-8b74-4f10-bdf8-1d75faf211b9)，类型为 `ST_Formula`。
+- [§2.6.147 CT_Sqref](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/cb63a590-70ec-4573-9e14-4197ffd2f991) 定义 `edited`、`split`、`adjusted`、`adjust` 四个可选布尔属性。`adjusted` 为真时要求 `adjust` 为真。
+- §2.6.5 将 `errorTitle` 和 `promptTitle` 限为各 32 个字符，`error` 和 `prompt` 分别限为 225 和 255 个字符。
+
+### 公式与列表的声明
+
+§2.6.5 规定 `none` 禁止公式。对于整数、小数、日期、时间和文本长度，`between` 和 `notBetween` 要求两个公式，其他运算符只要求第一个公式。
+
+`custom` 和 `list` 不使用第二个公式。§2.6.5 正文在描述 `formula1` 时也列出 [§2.4.66 list](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/de43f3b8-5c1b-4e5c-96a7-7f18e7bcdb6c) 作为替代项，但同节 XSD 没有列出这个子元素，且正文另有一条要求 `custom` 必须有 `formula1`。下文只实测了 `type="list"` 的替代写法。
+
+## Mac Excel 16.115.3（16.115.26112915）实测
+
+在 [样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cross-sheet-validation.xlsx) 的 `Source Data` 表 A1:A3 写入 Red、Blue、Gold，B1:B2 写入 1、10。通过 Excel 对象模型为 `Entry` 表添加三条验证，保存后检查 `xl/worksheets/sheet2.xml`。
+
+| 区域 | Excel 中的设置 | 写出结果 |
+| --- | --- | --- |
+| A2:A4 | 序列 Yes,No | 标准 `dataValidations` 中唯一的规则，`sqref` 为属性 |
+| B2:B4 | 序列取自另一表 A1:A3 | 扩展内 `type="list"`，`formula1` 下的 `xm:f` 为 `'Source Data'!$A$1:$A$3` |
+| C2:C4 | 整数介于另一表 B1 与 B2 | 扩展内 `type="whole"`，省略 `operator`。两个公式分别引用 `'Source Data'!$B$1` 和 `'Source Data'!$B$2` |
+
+Excel 写出的扩展 URI 包含小写 `4b89`，容器声明 `count="2"`。脱敏副本重存后，解析为命名空间感知的元素树，工作表 `extLst` 与重存前一致。
+
+### 非连续区域与布尔属性
+
+仅修改副本的扩展列表规则。将 `xm:sqref` 改为 `B2 B4`，将 `allowBlank` 改为 `0`，增加 `showDropDown="1"`，移除 `showInputMessage` 和 `showErrorMessage`。
+
+- B2 与 B4 的验证类型均为序列，来源为 `='Source Data'!$A$1:$A$3`，忽略空值与提供下拉箭头均为假。B3 的验证类型返回 `missing value`。
+- 重存后工作表 `extLst` 中仅省略了 `allowBlank="0"`，保留 `showDropDown="1"` 与 `B2 B4`。
+
+### 声明值与列表来源
+
+每次从同一份样张生成独立副本，只改 `sheet2.xml` 的一处规则或容器。用 Excel 打开副本，读取验证属性并保存，比较重存前后的 XML。
+
+| 对副本的改动 | 重存结果 |
+| --- | --- |
+| 把两条扩展规则的容器改为 `count="3"` | 恢复为 `count="2"` |
+| 给列表规则的 `xm:sqref` 增加 `edited="1" split="0" adjusted="1" adjust="1"` | 四个属性全部消失，保留 `B2:B4` |
+| 列表规则的 `promptTitle`、`prompt`、`errorTitle`、`error` 分别写入 32 个 T、255 个 P、32 个 E、225 个 Z | 四项均原样保留 |
+| 将列表规则的 `x14:formula1` 整个替换为下方元素 | B2:B4 移到标准 `dataValidations`，没有 `formula1`。扩展只剩 C2:C4 的整数规则 |
+
+```xml
+<x12ac:list xmlns:x12ac="http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac">"Red,Blue","Gold"</x12ac:list>
+```
+
+最后一例在保存前读取 B2 至 B4，Excel 对象模型仍报告列表验证，但 `formula1` 为空。该结果不能证明 Excel 能读取上述列表内容。
+
+## 未实测范围
+
+Windows、Web Excel、Strict 写出、Excel 的规则数量上限、超长文本处理、输入法模式和提示窗口坐标均未实测。

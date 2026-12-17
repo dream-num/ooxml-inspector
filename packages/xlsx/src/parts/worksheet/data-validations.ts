@@ -133,24 +133,7 @@ export function readDataValidations(
     tag: XmlStartTag,
     partPath: string,
 ): DataValidations {
-    const rawCount = tag.attr('count');
-    if (rawCount !== undefined && parseUnsignedInt(rawCount) === undefined) {
-        throw new XlsxError(
-            'INVALID_WORKSHEET',
-            `Invalid count ${JSON.stringify(rawCount)} on <dataValidations> in ${partPath}`,
-            { path: partPath },
-        );
-    }
-
-    const disablePrompts = parseOptionalBool(
-        tag.attr('disablePrompts'),
-        'dataValidations',
-        'disablePrompts',
-        partPath,
-    );
-    const xWindow = parseOptionalUint(tag.attr('xWindow'), 'xWindow', partPath);
-    const yWindow = parseOptionalUint(tag.attr('yWindow'), 'yWindow', partPath);
-
+    const { disablePrompts, xWindow, yWindow } = readDataValidationsAttributes(tag, partPath);
     const dataValidations: DataValidation[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'dataValidation')) {
@@ -171,21 +154,7 @@ export function readDataValidations(
 }
 
 function readDataValidation(r: XmlReader, tag: XmlStartTag, partPath: string): DataValidation {
-    const sqref = tag.attr('sqref');
-    if (sqref === undefined || sqref.trim().length === 0) {
-        throw new XlsxError(
-            'INVALID_WORKSHEET',
-            `Missing or empty sqref on <dataValidation> in ${partPath}`,
-            { path: partPath },
-        );
-    }
-    if (parseSqref(sqref) === undefined) {
-        throw new XlsxError(
-            'INVALID_CELL_REF',
-            `Invalid sqref ${JSON.stringify(sqref)} on <dataValidation> in ${partPath}`,
-            { path: partPath, cellRef: sqref },
-        );
-    }
+    const sqref = validateSqref(tag.attr('sqref'), partPath);
 
     let formula1: string | undefined;
     let formula2: string | undefined;
@@ -227,6 +196,47 @@ function readDataValidation(r: XmlReader, tag: XmlStartTag, partPath: string): D
 
     return {
         sqref,
+        ...readDataValidationAttributes(tag, partPath),
+        formula1,
+        formula2,
+    };
+}
+
+export function validateSqref(sqref: string | undefined, partPath: string): string {
+    if (sqref === undefined || sqref.trim().length === 0) {
+        throw new XlsxError(
+            'INVALID_WORKSHEET',
+            `Missing or empty sqref on <dataValidation> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    if (parseSqref(sqref) === undefined) {
+        throw new XlsxError(
+            'INVALID_CELL_REF',
+            `Invalid sqref ${JSON.stringify(sqref)} on <dataValidation> in ${partPath}`,
+            { path: partPath, cellRef: sqref },
+        );
+    }
+
+    return sqref;
+}
+
+export function readDataValidationsAttributes(tag: XmlStartTag, partPath: string) {
+    return {
+        count: parseOptionalUint(tag.attr('count'), 'count', partPath),
+        disablePrompts: parseOptionalBool(
+            tag.attr('disablePrompts'),
+            'dataValidations',
+            'disablePrompts',
+            partPath,
+        ),
+        xWindow: parseOptionalUint(tag.attr('xWindow'), 'xWindow', partPath),
+        yWindow: parseOptionalUint(tag.attr('yWindow'), 'yWindow', partPath),
+    };
+}
+
+export function readDataValidationAttributes(tag: XmlStartTag, partPath: string) {
+    return {
         type: parseOptionalEnum<DataValidationType>(tag.attr('type'), DV_TYPES, 'type', partPath),
         errorStyle: parseOptionalEnum<DataValidationErrorStyle>(
             tag.attr('errorStyle'),
@@ -274,8 +284,6 @@ function readDataValidation(r: XmlReader, tag: XmlStartTag, partPath: string): D
         error: decodeOptionalXstring(tag.attr('error')),
         promptTitle: decodeOptionalXstring(tag.attr('promptTitle')),
         prompt: decodeOptionalXstring(tag.attr('prompt')),
-        formula1,
-        formula2,
     };
 }
 

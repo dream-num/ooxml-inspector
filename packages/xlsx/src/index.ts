@@ -345,6 +345,8 @@ export type {
     WorksheetExtension,
     WorksheetPart,
     WorksheetRelRef,
+    X14DataValidation,
+    X14DataValidationsExtension,
     X14Sparkline,
     X14SparklineGroup,
     X14SparklineGroupsExtension,

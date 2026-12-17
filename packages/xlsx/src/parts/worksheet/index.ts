@@ -98,11 +98,12 @@ export type {
     DataValidationType,
 } from './data-validations.js';
 export type { WorksheetExtension } from './extensions.js';
+export type { XmSqref } from './x14-common.js';
+export type { X14DataValidation, X14DataValidationsExtension } from './x14-data-validations.js';
 export type {
     X14Sparkline,
     X14SparklineGroup,
     X14SparklineGroupsExtension,
-    XmSqref,
 } from './x14-sparklines.js';
 export type { SheetDimension } from './dimension.js';
 export type { HeaderFooter } from './header-footer.js';

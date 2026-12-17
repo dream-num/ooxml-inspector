@@ -6,7 +6,7 @@ import { parseXmlBoolean, parseXmlDouble } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readStyleColor } from '../styles/color.js';
 import type { StyleColor } from '../styles/color.js';
-import { X14, XM, invalid, parseGuid } from './x14-common.js';
+import { X14, XM, type XmSqref, invalid, parseGuid, readXmSqref } from './x14-common.js';
 
 const XR2 = 'http://schemas.microsoft.com/office/spreadsheetml/2015/revision2';
 const COLORS = [
@@ -73,18 +73,6 @@ export interface X14SparklineGroup {
 export interface X14Sparkline {
     readonly f: string | undefined;
     readonly sqref: XmSqref;
-}
-
-/**
- * `xm:sqref`（[MS-XLSX] §2.6.147 CT_Sqref）。text 保留引用原文，省略的属性为 undefined。
- * @public
- */
-export interface XmSqref {
-    readonly text: string;
-    readonly edited: boolean | undefined;
-    readonly split: boolean | undefined;
-    readonly adjusted: boolean | undefined;
-    readonly adjust: boolean | undefined;
 }
 
 export function readX14SparklineGroups(
@@ -217,20 +205,8 @@ function readSparklines(r: XmlReader, path: string) {
 }
 
 function readSparklineTarget(r: XmlReader, tag: XmlStartTag, path: string): XmSqref {
-    function flag(name: string) {
-        const raw = tag.attr(name);
-        if (raw === undefined) return undefined;
-        const value = parseXmlBoolean(raw);
-        if (value === undefined) throw invalid(path, `Invalid ${name} on xm:sqref`);
-        return value;
-    }
-    const edited = flag('edited');
-    const split = flag('split');
-    const adjusted = flag('adjusted');
-    const adjust = flag('adjust');
-    if (adjusted && !adjust) throw invalid(path, 'Adjusted xm:sqref requires adjust="true"');
-
-    const text = r.readText();
+    const target = readXmSqref(r, tag, path);
+    const { text } = target;
     const range = parseCellRange(text.trim());
     if (!range || range.startRow !== range.endRow || range.startCol !== range.endCol) {
         throw new XlsxError('INVALID_CELL_REF', `Expected single sparkline target in ${path}`, {
@@ -238,5 +214,5 @@ function readSparklineTarget(r: XmlReader, tag: XmlStartTag, path: string): XmSq
             cellRef: text,
         });
     }
-    return { text, edited, split, adjusted, adjust };
+    return target;
 }
