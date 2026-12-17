@@ -1228,6 +1228,31 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('按声明顺序读取两个窗口的视图标识和标签设置，工作表仍保留数字索引', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/two-window-views.xlsx'));
+        expect(
+            wb.parts.workbook.bookViews.map(({ uid, showSheetTabs }) => [uid, showSheetTabs]),
+        ).toEqual([
+            ['{00000000-000D-0000-FFFF-FFFF00000000}', undefined],
+            ['{E19696CD-B92D-2443-8A14-DB88B008FFA2}', false],
+        ]);
+        expect(
+            wb.worksheetAt(0)?.parts.worksheet.sheetViews.map((view) => view.workbookViewId),
+        ).toEqual([0, 1]);
+    });
+
+    it('打开工作簿时拒绝第二个窗口的非法视图标识', () => {
+        const files = unzipSync(loadFixture('excel-native/workbook/two-window-views.xlsx'));
+        const path = 'xl/workbook.xml';
+        const original = files[path];
+        if (!original) throw new Error('缺少 workbook.xml');
+        const xml = strFromU8(original);
+        files[path] = strToU8(xml.replace('{E19696CD-B92D-2443-8A14-DB88B008FFA2}', 'bad'));
+        expect(() => openWorkbook(zipSync(files))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/workbook.xml' }),
+        );
+    });
+
     it('reads protection-header-footer.xlsx (<bookViews>, <calcPr>, <sheetProtection>, <headerFooter>)', () => {
         const wb = openWorkbook(
             loadFixture('excel-native/worksheet/protection-header-footer.xlsx'),
