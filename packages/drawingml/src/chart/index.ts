@@ -24,6 +24,8 @@ import { readChartAxis } from './axes.js';
 import type { ChartAxis } from './axes.js';
 import { readChartTitle } from './data.js';
 import type { ChartTitle } from './data.js';
+import { readChartExtLst } from './extensions.js';
+import type { ChartExtension } from './extensions.js';
 import { CHART_PLOT_TYPES, readChartPlot } from './series.js';
 import type { ChartPlot } from './series.js';
 import {
@@ -112,6 +114,7 @@ export interface Chart {
     readonly plotVisOnly: boolean | undefined;
     readonly dispBlanksAs: 'span' | 'gap' | 'zero' | undefined;
     readonly showDLblsOverMax: boolean | undefined;
+    readonly extLst: readonly ChartExtension[];
 }
 
 /**
@@ -397,6 +400,7 @@ function readChart(
     let plotVisOnly: boolean | undefined;
     let dispBlanksAs: 'span' | 'gap' | 'zero' | undefined;
     let showDLblsOverMax: boolean | undefined;
+    let extLst: readonly ChartExtension[] = [];
     let stage = 0;
 
     r.readChildren((child) => {
@@ -466,6 +470,7 @@ function readChart(
                 return;
             case 'extLst':
                 advance(13);
+                extLst = readChartExtLst(r, cNs, partPath);
                 return;
         }
     });
@@ -487,6 +492,7 @@ function readChart(
         plotVisOnly,
         dispBlanksAs,
         showDLblsOverMax,
+        extLst,
     };
 }
 

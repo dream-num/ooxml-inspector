@@ -1816,6 +1816,16 @@ describe('integration: XLSX fixtures', () => {
         expect(charts).toHaveLength(4);
         expect(sheet?.parts.charts()).toBe(charts);
 
+        for (const part of charts) {
+            expect(part.chart.extLst).toStrictEqual([
+                {
+                    type: 'dataDisplayOptions16',
+                    uri: '{56B9EC1D-385E-4148-901F-78D8002777C0}',
+                    dispNaAsBlank: true,
+                },
+            ]);
+        }
+
         // Chart 1: Clustered Column with title, bottom legend, and series data labels
         const c1 = charts[0];
         expect(c1?.path).toBe('/xl/charts/chart1.xml');

@@ -289,6 +289,7 @@ describe('parseChartPart', () => {
             expect(dateAx.baseTimeUnit).toBe('months');
         }
         expect(strictChart.extLst).toEqual([]);
+        expect(strictChart.chart.extLst).toEqual([]);
 
         const withExt =
             parseChartXml(`<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:c14="urn:example:c14">
@@ -379,4 +380,52 @@ describe('parseChartPart', () => {
             `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:ofPieChart><c:ofPieType val="pie"/><c:custSplit><c:secondPiePt val="-1"/></c:custSplit></c:ofPieChart></c:plotArea></c:chart></c:chartSpace>`,
         );
     });
+});
+
+describe('图表主体扩展', () => {
+    const uri = '{56B9EC1D-385E-4148-901F-78D8002777C0}';
+    const ns = 'http://schemas.microsoft.com/office/drawing/2017/03/chart';
+    const wrap = (body: string, chartNs = DRAWINGML_CHART_NS) =>
+        `<c:chartSpace xmlns:c="${chartNs}" xmlns:v="${ns}"><c:chart><c:plotArea><c:pieChart/></c:plotArea><c:extLst>${body}</c:extLst></c:chart></c:chartSpace>`;
+    const payload = (body: string) => `<v:dataDisplayOptions16>${body}</v:dataDisplayOptions16>`;
+    const ext = (body: string) => `<c:ext uri="${uri}">${body}</c:ext>`;
+
+    it.each([
+        ['', undefined],
+        ['<v:dispNaAsBlank/>', false],
+        ['<v:dispNaAsBlank val="0"/>', false],
+        ['<v:dispNaAsBlank val="false"/>', false],
+        ['<v:dispNaAsBlank val="1"/>', true],
+        ['<v:dispNaAsBlank val=" true "/>', true],
+    ] as const)('区分省略、默认值和显式开关 %s', (xml, dispNaAsBlank) => {
+        const result = parseChartXml(wrap(ext(payload(xml))));
+        expect(result.chart.extLst).toStrictEqual([
+            { type: 'dataDisplayOptions16', uri, dispNaAsBlank },
+        ]);
+        expect(result.extLst).toEqual([]);
+    });
+
+    it('保留顺序、未知扩展、无 URI 的条目和 URI 大小写', () => {
+        const body = `<c:ext>${payload('')}</c:ext>${ext(payload('')).replace(uri, uri.toLowerCase())}<c:ext uri="other"/>`;
+        const list = parseChartXml(wrap(body, DRAWINGML_CHART_STRICT_NS)).chart.extLst;
+        expect(list).toHaveLength(3);
+        expect(list[0]?.type).toBe('unknown');
+        if (list[0]?.type === 'unknown') {
+            expect(list[0].uri).toBeUndefined();
+            expect(list[0].node.child('dataDisplayOptions16', ns)).toBeDefined();
+        }
+        expect(list[1]).toMatchObject({ type: 'dataDisplayOptions16', uri: uri.toLowerCase() });
+        expect(list[2]).toMatchObject({ type: 'unknown', uri: 'other' });
+    });
+
+    it.each([
+        '<c:other/>',
+        ext(''),
+        ext('<c:dataDisplayOptions16/>'),
+        ext(payload('') + payload('')),
+        ext(payload('<c:dispNaAsBlank/>')),
+        ext(payload('<v:dispNaAsBlank/><v:dispNaAsBlank/>')),
+        ext(payload('<v:dispNaAsBlank val="on"/>')),
+        ext(payload('<v:dispNaAsBlank><c:style/></v:dispNaAsBlank>')),
+    ])('拒绝非法图表扩展 %#', (xml) => expectChartError(wrap(xml)));
 });
