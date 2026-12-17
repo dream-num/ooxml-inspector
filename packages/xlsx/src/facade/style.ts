@@ -1,3 +1,4 @@
+import type { ThemePart } from '@ooxml-inspector/drawingml';
 import { XlsxError } from '../errors.js';
 import type {
     Border,
@@ -5,10 +6,11 @@ import type {
     CellProtection,
     CellStyle,
     Fill,
-    Font,
     StylesPart,
     Xf,
 } from '../parts/styles/index.js';
+import type { FFont } from './font.js';
+import { createFontLookup } from './font.js';
 import type { FNumberFormat } from './number-format.js';
 import { createNumberFormatLookup } from './number-format.js';
 import { normalizeName } from './shared/name-match.js';
@@ -23,7 +25,7 @@ export interface FDeclaredStyle {
     readonly partModel: Xf;
     /** 只按显式 xfId 反查命名样式。 */
     readonly namedStyle: FNamedStyle | undefined;
-    readonly font: Font | undefined;
+    readonly font: FFont | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
     readonly numFmt: FNumberFormat | undefined;
@@ -41,7 +43,7 @@ export interface FStyle {
     readonly partModel: Xf;
     /** 按 xfId 反查命名样式，省略时按索引 0 查询。 */
     readonly namedStyle: FNamedStyle | undefined;
-    readonly font: Font | undefined;
+    readonly font: FFont | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
     readonly numFmt: FNumberFormat;
@@ -60,7 +62,7 @@ export interface FNamedStyle {
     readonly xfId: number;
     readonly partModel: CellStyle;
     readonly xf: Xf;
-    readonly font: Font | undefined;
+    readonly font: FFont | undefined;
     readonly fill: Fill | undefined;
     readonly border: Border | undefined;
     readonly numFmt: FNumberFormat | undefined;
@@ -77,17 +79,21 @@ export interface StyleLookup {
 }
 
 /** 每个工作簿共享一个按需查询入口。 */
-export function createStyleLookup(load: () => StylesPart | undefined): StyleLookup {
+export function createStyleLookup(
+    load: () => StylesPart | undefined,
+    loadTheme: () => ThemePart | undefined,
+): StyleLookup {
     interface Entry {
         styles: StylesPart;
         direct: FDeclaredStyle;
         selected?: FStyle;
     }
     const cache = new Map<number, Entry>();
+    const fontFor = createFontLookup(loadTheme);
     const findFormat = createNumberFormatLookup();
     let names: ReturnType<typeof indexNamedStyles> | undefined;
     function named(styles: StylesPart) {
-        names ??= indexNamedStyles(styles, findFormat);
+        names ??= indexNamedStyles(styles, findFormat, fontFor);
         return names;
     }
 
@@ -124,7 +130,10 @@ export function createStyleLookup(load: () => StylesPart | undefined): StyleLook
                 return xf.numFmtId === undefined ? undefined : findFormat(styles, xf.numFmtId);
             },
             get font() {
-                return component(styles.fonts, xf.fontId, 'fontId', record, styles.path);
+                return fontFor(
+                    styles,
+                    component(styles.fonts, xf.fontId, 'fontId', record, styles.path),
+                );
             },
             get fill() {
                 return component(styles.fills, xf.fillId, 'fillId', record, styles.path);
@@ -173,7 +182,7 @@ export function createStyleLookup(load: () => StylesPart | undefined): StyleLook
                     return findFormat(styles, numFmtId);
                 },
                 get font() {
-                    return direct.font ?? styles.fonts[0];
+                    return direct.font ?? fontFor(styles, styles.fonts[0]);
                 },
                 get fill() {
                     return direct.fill ?? styles.fills[0];
@@ -219,6 +228,7 @@ function requireStyleXf(styles: StylesPart, id: number): Xf {
 function indexNamedStyles(
     styles: StylesPart,
     findFormat: ReturnType<typeof createNumberFormatLookup>,
+    fontFor: ReturnType<typeof createFontLookup>,
 ) {
     const names = new Map<string, FNamedStyle | null>();
     const ids = new Map<number, FNamedStyle | null>();
@@ -235,7 +245,10 @@ function indexNamedStyles(
                 return requireStyleXf(styles, xfId);
             },
             get font() {
-                return component(styles.fonts, this.xf.fontId, 'fontId', record, styles.path);
+                return fontFor(
+                    styles,
+                    component(styles.fonts, this.xf.fontId, 'fontId', record, styles.path),
+                );
             },
             get fill() {
                 return component(styles.fills, this.xf.fillId, 'fillId', record, styles.path);

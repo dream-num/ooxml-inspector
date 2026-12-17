@@ -24,7 +24,7 @@ describe('命名样式与单元格 XF', () => {
         const named = wb.namedStyle('probe');
         expect(named?.partModel).toBe(probe);
         expect(named?.xf).toBe(parent);
-        expect(named?.font?.b).toBe(true);
+        expect(named?.font?.bold).toBe(true);
         expect(named?.numFmt?.id).toBe(2);
         expect(ws.cell('C1').style()?.namedStyle).toBe(named);
         expect(probe.builtinId).toBeUndefined();
@@ -34,7 +34,7 @@ describe('命名样式与单元格 XF', () => {
         }
         expect(ws.cell('A1').style()?.partModel.applyFont).toBeUndefined();
         expect(ws.cell('B1').style()).toMatchObject({
-            font: { b: true, i: true },
+            font: { bold: true, italic: true },
             partModel: { applyFont: true },
         });
         expect(ws.cell('C1').style()).toMatchObject({
@@ -49,9 +49,12 @@ describe('命名样式与单元格 XF', () => {
             const style = ws.cell(ref).style();
             expect(style?.alignment?.horizontal).toBe('right');
             expect(style?.fill?.patternFill?.fgColor?.rgb).toBe('FFC6EFCE');
-            expect(style?.font?.color?.rgb).toBe(ref === 'B1' ? undefined : 'FF0066CC');
+            expect(style?.font?.color?.partModel.rgb).toBe(ref === 'B1' ? undefined : 'FF0066CC');
         }
-        expect(ws.cell('B1').style()?.font).toMatchObject({ i: true, color: { theme: 1 } });
+        expect(ws.cell('B1').style()?.font).toMatchObject({
+            italic: true,
+            color: { partModel: { theme: 1 } },
+        });
         expect(ws.cell('B1').style()?.numFmt.formatCode).toBe('0.000');
         expect(ws.cell('C1').style()?.numFmt.id).toBe(9);
     });
@@ -64,10 +67,10 @@ describe('命名样式与单元格 XF', () => {
         ).toEqual([undefined, false, true, true, false]);
         for (const { ws } of [input, saved]) {
             for (let row = 1; row <= 5; row++) {
-                expect(ws.cell(row, 1).style()?.font?.b).toBe(true);
+                expect(ws.cell(row, 1).style()?.font?.bold).toBe(true);
                 for (const col of [2, 3]) {
                     const style = ws.cell(row, col).style();
-                    expect(style?.font?.b ?? false).toBe(false);
+                    expect(style?.font?.bold ?? false).toBe(false);
                     expect(style?.fill?.patternFill?.patternType).toBe('none');
                     expect(style?.border?.bottom?.style).toBeUndefined();
                     expect(style?.numFmt.id).toBe(0);
@@ -75,7 +78,7 @@ describe('命名样式与单元格 XF', () => {
                     expect(style?.protection?.locked ?? true).toBe(true);
                 }
                 expect(ws.cell(row, 4).style()).toMatchObject({
-                    font: { i: true },
+                    font: { italic: true },
                     numFmt: { id: 9 },
                 });
             }
@@ -95,14 +98,14 @@ describe('命名样式与单元格 XF', () => {
     it('标记与实际组件差异不一致时，Excel 更新后保留局部差异', () => {
         const { ws } = load('excel-resaved/styles/apply-flags-conflict-style-edited');
         const same = ws.cell('A3').style();
-        expect(same?.font?.color?.rgb).toBe('FF0066CC');
+        expect(same?.font?.color?.partModel.rgb).toBe('FF0066CC');
         expect(same?.numFmt.formatCode).toBe('0.000');
         const different = ws.cell('B2').style();
-        expect(different?.font?.color?.theme).toBe(1);
+        expect(different?.font?.color?.partModel.theme).toBe(1);
         expect(different?.alignment?.horizontal).toBe('left');
         expect(different?.numFmt.id).toBe(0);
         const mixed = ws.cell('D2').style();
-        expect(mixed?.font?.i).toBe(true);
+        expect(mixed?.font?.italic).toBe(true);
         expect(mixed?.numFmt.id).toBe(9);
         expect(mixed?.alignment?.horizontal).toBe('right');
     });
@@ -118,7 +121,7 @@ describe('命名样式与单元格 XF', () => {
             applyProtection: false,
         });
         const style = ws.cell('G1').style();
-        expect(style?.font?.b).toBe(true);
+        expect(style?.font?.bold).toBe(true);
         expect(style?.border?.bottom?.style).toBe('medium');
         expect(style?.alignment?.horizontal).toBe('center');
         expect(style?.numFmt.id).toBe(0);
@@ -137,8 +140,8 @@ describe('命名样式与单元格 XF', () => {
         const local = ws.cell('B1').style();
         expect(local?.partModel.xfId).toBe(probe.xfId);
         expect(local?.partModel.fontId).toBe(0);
-        expect(local?.font).toBe(styles?.fonts[0]);
-        expect(local?.font?.color?.rgb).toBe('FF0066CC');
+        expect(local?.font?.partModel).toBe(styles?.fonts[0]);
+        expect(local?.font?.color?.partModel.rgb).toBe('FF0066CC');
         expect(local?.numFmt.id).toBe(0);
     });
 });
@@ -160,14 +163,14 @@ describe('命名样式的生命周期', () => {
             expect(ws?.cell(ref).style()?.partModel).toMatchObject({ xfId: 0, fillId: 0 });
         }
         expect(ws?.cell('A1').style()?.partModel.fontId).toBe(0);
-        expect(ws?.cell('B1').style()?.font).toMatchObject({ b: true, i: true });
+        expect(ws?.cell('B1').style()?.font).toMatchObject({ bold: true, italic: true });
         expect(ws?.cell('C1').style()?.numFmt.id).toBe(9);
     });
     it('重新应用 Probe 清除局部斜体和百分比', () => {
         const { ws, probe } = load('excel-native/styles/named-style-reapplied');
         const a = ws.cell('A1').style();
         expect(a?.partModel.xfId).toBe(probe.xfId);
-        expect(a?.font?.i).toBeUndefined();
+        expect(a?.font?.italic).toBeUndefined();
         expect(a?.numFmt.id).toBe(2);
         expect(ws.cell('B1').style()).toBe(a);
         expect(ws.cell('C1').style()).toBe(a);

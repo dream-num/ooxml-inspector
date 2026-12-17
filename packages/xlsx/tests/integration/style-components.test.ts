@@ -22,7 +22,7 @@ describe('单元格样式组件', () => {
     ] as const)('%s 交点的各项格式来自同一条 XF', (name, font, fill, numFmtId) => {
         const { ws } = load(name);
         expect(ws.cell('B4').style()).toMatchObject({
-            font: { b: true, color: { rgb: 'FF0066CC' } },
+            font: { bold: true, color: { rgb: '0066CC' } },
             fill: { patternFill: { fgColor: { rgb: 'FFFFE699' } } },
             border: { bottom: { style: 'medium', color: { rgb: 'FFC00000' } } },
             alignment: { horizontal: 'center', wrapText: true },
@@ -30,7 +30,7 @@ describe('单元格样式组件', () => {
             numFmt: { id: 2 },
         });
         expect(ws.cell('C4').style()).toMatchObject({
-            font: { color: { rgb: font } },
+            font: { color: { rgb: font.slice(2) } },
             fill: { patternFill: { fgColor: { rgb: fill } } },
             numFmt: { id: numFmtId },
         });
@@ -57,7 +57,7 @@ describe('单元格样式组件', () => {
         const styles = wb.parts.styles();
         if (!styles) throw new Error(name);
         const style = ws.cell('B4').style();
-        expect(style?.font).toBe(styles.fonts[fontId]);
+        expect(style?.font?.partModel).toBe(styles.fonts[fontId]);
         expect(style?.fill).toBe(styles.fills[fillId]);
         expect(style?.border?.bottom?.style).toBe('medium');
         if (name === 'synthetic/styles/border-only-omitted-ids')
@@ -85,9 +85,9 @@ describe('单元格样式组件', () => {
     it('报表的表头、日期、负数、百分比、合计和删除线', () => {
         const { ws } = load('excel-native/styles/report-formats');
         expect(ws.cell('A1').style()?.font).toMatchObject({
-            b: true,
-            sz: 14,
-            color: { rgb: 'FFFFFFFF' },
+            bold: true,
+            size: 14,
+            color: { rgb: 'FFFFFF' },
         });
         expect(ws.cell('A2').style()?.numFmt.formatCode).toBe(String.raw`yyyy\-mm\-dd`);
         const amount = ws.cell('B2').style()?.numFmt;
@@ -98,6 +98,6 @@ describe('单元格样式组件', () => {
         });
         expect(ws.cell('B3').style()?.numFmt).toBe(amount);
         expect(ws.cell('B3').style()?.border?.bottom?.style).toBe('double');
-        expect(ws.cell('A5').style()?.font).toMatchObject({ i: true, strike: true });
+        expect(ws.cell('A5').style()?.font).toMatchObject({ italic: true, strike: true });
     });
 });
