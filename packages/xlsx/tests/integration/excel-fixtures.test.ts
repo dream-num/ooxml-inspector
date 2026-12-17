@@ -1742,6 +1742,50 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('形状、图片和连接线分别保留各自的样式引用', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/shape-styles.xlsx'));
+        const ref = (idx: number | string, val: string) => ({
+            idx,
+            color: { type: 'schemeClr', val },
+        });
+        expect(wb.worksheetAt(0)?.parts.drawing()?.anchors).toMatchObject([
+            {
+                object: {
+                    type: 'sp',
+                    style: {
+                        lnRef: ref(1, 'accent3'),
+                        fillRef: ref(3, 'accent3'),
+                        effectRef: ref(2, 'accent3'),
+                        fontRef: ref('minor', 'lt1'),
+                    },
+                },
+            },
+            { object: { type: 'graphicFrame' } },
+            {
+                object: {
+                    type: 'pic',
+                    style: {
+                        lnRef: ref(2, 'accent4'),
+                        fillRef: ref(1, 'lt1'),
+                        effectRef: ref(0, 'accent4'),
+                        fontRef: ref('minor', 'dk1'),
+                    },
+                },
+            },
+            {
+                object: {
+                    type: 'cxnSp',
+                    style: {
+                        lnRef: ref(2, 'accent1'),
+                        fillRef: ref(0, 'accent1'),
+                        effectRef: ref(1, 'accent1'),
+                        fontRef: ref('minor', 'tx1'),
+                    },
+                },
+            },
+        ]);
+    });
+
     it('reads shapes-chart-picture.xlsx (shape with txBody, embedded chart graphicFrame, and embedded PNG pic)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
         const sheet = wb.worksheetAt(0);
@@ -1755,6 +1799,11 @@ describe('integration: XLSX fixtures', () => {
         if (shapeAnchor?.type === 'twoCellAnchor' && shapeAnchor.object.type === 'sp') {
             expect(shapeAnchor.object.cNvPr).toMatchObject({ id: 2, name: 'Shape_1' });
             expect(shapeAnchor.object.spPr.prstGeom).toEqual({ prst: 'rect', avLst: [] });
+            expect(shapeAnchor.object.style?.lnRef.color).toEqual({
+                type: 'schemeClr',
+                val: 'accent1',
+                transforms: [{ type: 'shade', val: 15000 }],
+            });
             expect(shapeAnchor.object.txBody).toBeDefined();
             if (shapeAnchor.object.txBody) {
                 expect(drawingTextBodyToPlainText(shapeAnchor.object.txBody)).toBe('Hello Drawing');

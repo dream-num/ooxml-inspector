@@ -129,6 +129,12 @@ export type {
     DrawingStretchInfo,
     DrawingTileInfo,
 } from './main/shape-props.js';
+export { readDrawingShapeStyle } from './main/shape-style.js';
+export type {
+    DrawingFontReference,
+    DrawingShapeStyle,
+    DrawingStyleMatrixReference,
+} from './main/shape-style.js';
 export { drawingTextBodyToPlainText, readDrawingTextBody } from './main/text-body.js';
 export type {
     DrawingTextBody,
