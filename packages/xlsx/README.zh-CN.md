@@ -130,7 +130,7 @@ if (ws) {
 | `xl/drawings/drawing*.xml` | `ws.parts.drawing()`、`cs.parts.drawing()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.parts.charts()`、`cs.parts.charts()` | `ChartPart` |
 
-各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录与动态数组扩展按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
+各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组与 x14 迷你图扩展按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
 
 ### 错误处理
 
