@@ -1742,6 +1742,88 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('保留原生形状的自动编号、圆点、独立格式及显式取消', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/paragraph-bullets.xlsx'));
+        const expected = [
+            { bullet: { type: 'buAutoNum', autoNumType: 'arabicPeriod', startAt: 4 } },
+            {
+                bullet: { type: 'buChar', char: '•' },
+                bulletColor: undefined,
+                bulletSize: undefined,
+                bulletFont: undefined,
+            },
+            {
+                bulletColor: { type: 'buClr', color: { type: 'srgbClr', val: '6F23C6' } },
+                bulletSize: { type: 'buSzPct', val: 125000 },
+                bulletFont: {
+                    type: 'buFont',
+                    font: {
+                        typeface: 'Arial',
+                        panose: '020B0604020202020204',
+                        pitchFamily: 34,
+                        charset: 0,
+                    },
+                },
+                bullet: { type: 'buChar', char: '•' },
+            },
+            { bullet: { type: 'buNone' } },
+        ];
+        for (const [i, style] of expected.entries()) {
+            const obj = wb.worksheetAt(i)?.parts.drawing()?.anchors[0]?.object;
+            if (obj?.type !== 'sp') expect.unreachable();
+            expect(obj.txBody?.paragraphs[0]?.pPr).toMatchObject(style);
+        }
+    });
+
+    it('图片项目符号保留所在绘图的图片关系', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/paragraph-bullets.xlsx'));
+        const key = 'xl/drawings/drawing2.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(
+            xml.replace(
+                '<a:buChar char="•"/>',
+                '<a:buBlip><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId2"/></a:buBlip>',
+            ),
+        );
+        const obj = openWorkbook(zipSync(files)).worksheetAt(1)?.parts.drawing()
+            ?.anchors[0]?.object;
+        if (obj?.type !== 'sp') expect.unreachable();
+        expect(obj.txBody?.paragraphs[0]?.pPr?.bullet).toMatchObject({
+            type: 'buBlip',
+            blip: { embed: 'rId2' },
+        });
+    });
+
+    it('读取绘图时报告项目符号的非法大小', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/paragraph-bullets.xlsx'));
+        const key = 'xl/drawings/drawing3.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace('buSzPct val="125000"', 'buSzPct val="100"'));
+        const parts = openWorkbook(zipSync(files)).worksheetAt(2)?.parts;
+        expect(() => parts?.drawing()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing3.xml',
+                cause: expect.objectContaining({ name: 'DrawingMlError', code: 'INVALID_DRAWING' }),
+            }),
+        );
+    });
+
+    it('读取图表时报告标题段落缺少编号格式', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/paragraph-defaults.xlsx'));
+        const key = 'xl/charts/chart1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace('<a:pPr>', '<a:pPr><a:buAutoNum/>'));
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.charts()).toThrowError(
+            expect.objectContaining({
+                name: 'DrawingMlError',
+                code: 'INVALID_CHART',
+                path: '/xl/charts/chart1.xml',
+            }),
+        );
+    });
+
     it('保留原生形状的拉丁、东亚及符号字体声明，区分省略与显式零', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/text-fonts.xlsx'));
         const expected = [

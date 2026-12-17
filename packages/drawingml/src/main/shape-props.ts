@@ -400,6 +400,32 @@ function readTileInfo(
     return tile;
 }
 
+/** 图片填充与图片项目符号共用的 CT_Blip 属性。 */
+export function readBlipAttributes(
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingBlip {
+    const relNs = dmlNs === DRAWINGML_MAIN_STRICT_NS ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+    const embed = tag.attr('embed', relNs);
+    const link = tag.attr('link', relNs);
+    const rawCstate = tag.attr('cstate');
+    let cstate: DrawingBlip['cstate'];
+    if (rawCstate !== undefined) {
+        const t = trimXmlWs(rawCstate);
+        if (!BLIP_CSTATES.has(t)) {
+            throw new DrawingMlError(
+                errorCode,
+                `Invalid cstate ${JSON.stringify(rawCstate)} on <a:blip> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        cstate = t as DrawingBlip['cstate'];
+    }
+    return { embed, link, cstate };
+}
+
 /**
  * 流式读取 `CT_BlipFillProperties` 元素（支持 `a:blipFill` 与 `xdr:blipFill`）。
  * @public
@@ -411,9 +437,6 @@ export function readDrawingBlipFill(
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingBlipFill {
-    const isStrict = dmlNs === DRAWINGML_MAIN_STRICT_NS;
-    const relNs = isStrict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
-
     const rawDpi = tag.attr('dpi');
     const dpi =
         rawDpi !== undefined
@@ -446,22 +469,7 @@ export function readDrawingBlipFill(
                     );
                 }
                 stage = 1;
-                const embed = child.attr('embed', relNs);
-                const link = child.attr('link', relNs);
-                const rawCstate = child.attr('cstate');
-                let cstate: DrawingBlip['cstate'];
-                if (rawCstate !== undefined) {
-                    const t = trimXmlWs(rawCstate);
-                    if (!BLIP_CSTATES.has(t)) {
-                        throw new DrawingMlError(
-                            errorCode,
-                            `Invalid cstate ${JSON.stringify(rawCstate)} on <a:blip> in ${partPath}`,
-                            { path: partPath },
-                        );
-                    }
-                    cstate = t as DrawingBlip['cstate'];
-                }
-                blip = { embed, link, cstate };
+                blip = readBlipAttributes(child, dmlNs, errorCode, partPath);
                 return;
             }
             case 'srcRect':

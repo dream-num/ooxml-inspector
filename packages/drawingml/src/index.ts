@@ -138,6 +138,13 @@ export type {
     DrawingTextRun,
     DrawingTextRunPr,
 } from './main/text-body.js';
+export type {
+    DrawingTextAutonumberScheme,
+    DrawingTextBullet,
+    DrawingTextBulletColor,
+    DrawingTextBulletFont,
+    DrawingTextBulletSize,
+} from './main/text-bullet.js';
 export type { DrawingTextFont } from './main/text-font.js';
 export { parseThemePart } from './main/theme.js';
 export type {
