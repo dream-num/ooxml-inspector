@@ -4,7 +4,17 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { openWorkbook, xlsx } from '../src/index.js';
-import type { FFont, FNamedStyle, FNumberFormat, FStyleColor } from '../src/xlsx.js';
+import type {
+    FBorder,
+    FBorderSide,
+    FFill,
+    FFont,
+    FGradientFill,
+    FGradientStop,
+    FNamedStyle,
+    FNumberFormat,
+    FStyleColor,
+} from '../src/xlsx.js';
 import { FCol, FWorkbook, openWorkbook as openFromSubpath } from '../src/xlsx.js';
 
 const fixturePath = path.resolve(
@@ -49,6 +59,13 @@ describe('ooxml-inspector aggregate entry', () => {
         const color = font?.color;
         expectTypeOf(color).toEqualTypeOf<FStyleColor | undefined>();
         expectTypeOf<FStyleColor>().toEqualTypeOf<xlsx.FStyleColor>();
+        expectTypeOf(named?.fill).toEqualTypeOf<FFill | undefined>();
+        expectTypeOf(named?.border).toEqualTypeOf<FBorder | undefined>();
+        expectTypeOf<xlsx.FFill['gradient']>().toEqualTypeOf<FGradientFill | undefined>();
+        expectTypeOf<xlsx.FGradientFill['stops']>().toEqualTypeOf<readonly FGradientStop[]>();
+        expectTypeOf<xlsx.FBorder['left']>().toEqualTypeOf<FBorderSide | undefined>();
+        expect(named?.fill?.fgColor?.rgb).toBe('FFE699');
+        expect(named?.border?.left?.hasLine).toBe(false);
         expect(font?.bold).toBe(true);
         expect(color?.partModel.theme).toBe(1);
         expect(color?.rgb).toBe('000000');

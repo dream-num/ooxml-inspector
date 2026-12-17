@@ -4,7 +4,7 @@
 
 - **实测环境**：Microsoft Excel for Mac `16.115.3`（build `16.115.26112915`）
 - **实测样张**：`excel-native/styles/fills.xlsx`（脱敏入库）
-- **未实测范围**：Windows Excel、Excel for the Web、`<gradientFill>` 的真实 Excel 写出与 `position`/`left`/`right`/`top`/`bottom` 越界行为、以及除 `none`/`solid`/`gray125`/`lightTrellis` 外的其余 15 种 `ST_PatternType` 枚举写出。
+- **未实测范围**：Windows Excel、Excel for the Web、在 Excel 中从零创建渐变与 `position`/`left`/`right`/`top`/`bottom` 越界行为、以及除 `none`/`solid`/`gray125`/`lightTrellis` 外的其余 15 种 `ST_PatternType` 枚举写出。
 
 ---
 
@@ -44,3 +44,14 @@
 2. 常规实心填充在 `<fills>` 中写为 `patternType="solid"`，将填充色放在 `<fgColor>`，有时同时附带 `<bgColor indexed="64"/>` 或 `<bgColor indexed="65"/>`。
 3. 主题色填充常同时写出 `theme` 与 `tint`（如 `theme="4" tint="0.79998168889431442"`）。
 4. 图案填充（如 `gray125`、`lightTrellis`）中 `<fgColor>` 表示前景图案色、`<bgColor>` 表示背景底色，未设底色时省略 `<bgColor>`。
+
+### 渐变重存
+
+使用上述原生样张的临时副本，人工替换 A1、A2 所引用的填充。两个渐变均包含两个色标，起点为 `rgb="FFFF0000"`，终点为 `theme="4" tint="0.4"`。Excel for Mac 16.115.3 打开后分别读到线性渐变和矩形渐变。
+
+| 单元格 | 人工输入的 `gradientFill` 属性 | Excel 重存结果 |
+| --- | --- | --- |
+| A1 | `type="linear" degree="45"` | 仅保留 `degree="45"` |
+| A2 | `type="path" left="0.2" right="0.4" top="0.1" bottom="0.3"` | 五个属性均保留 |
+
+重存后两组色标的位置仍为 0 和 1，终点色的 `tint` 均改写为 `0.39997558519241921`。

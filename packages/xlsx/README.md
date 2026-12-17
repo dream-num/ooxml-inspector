@@ -29,6 +29,8 @@ if (ws) {
     console.log(cell.ref, cell.formula, cell.valueType, cell.value);
     const style = cell.style();
     console.log(style?.font?.name, style?.font?.bold, style?.font?.color?.rgb);
+    console.log(style?.fill?.patternType, style?.fill?.fgColor?.rgb);
+    console.log(style?.border?.bottom?.hasLine, style?.border?.bottom?.color?.rgb);
     console.log(style?.numFmt.id, style?.numFmt.formatCode);
 
     // 2. Part Model: unwrapped features or exact OOXML attributes via ws.parts / .partModel
@@ -53,7 +55,7 @@ Start at the highest level that answers your question and drop down only when yo
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FFill`, `FBorder`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and Part-level `extLst` exposed as typed branches or `XmlNode` fallbacks |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
@@ -96,7 +98,11 @@ Start at the highest level that answers your question and drop down only when yo
 - **`FFont` / `FStyleColor`**
   - `style.font` exposes `name`, `size` (points), `bold`, `italic`, `underline`, `strike`, `vertAlign`, `scheme`, and `color`. Omitted properties stay `undefined`. `partModel` references the original `Font`.
   - `font.color?.rgb` returns six uppercase RGB digits after applying `tint`, for example `FF0000`. The base color comes from the RGB channels of an ARGB value, the embedded theme, or the indexed palette. Inspect `font.color?.partModel` for the original `StyleColor`, including eight-digit ARGB and theme references.
-  - Automatic colors, system indices 64/65, conflicting sources, and unavailable base colors yield `undefined`. Reading `rgb` with an out-of-range theme or palette index raises `INVALID_STYLES`. Fills and borders still expose raw color declarations.
+  - Automatic colors, system indices 64/65, conflicting sources, and unavailable base colors yield `undefined`. Reading `rgb` with an out-of-range theme or palette index raises `INVALID_STYLES`. Fill and border colors also use `FStyleColor`.
+- **`FFill`**
+  - Pattern fills expose `patternType`, `fgColor`, and `bgColor` directly. For a solid fill, read `fill.fgColor?.rgb`. For a gradient, `fill.gradient` (`FGradientFill`) lists its `stops` in file order. Each `FGradientStop` exposes `position` and `color`.
+- **`FBorder`**
+  - Each declared side, such as `border.bottom`, returns an `FBorderSide` with `style` and `color`. Its `hasLine` is `true` only for an explicit line style other than `none`. An empty side has `hasLine: false`. An omitted side is `undefined`.
 - **`FNumberFormat`**
   - `id` is the number format ID. `partModel` returns the matching `NumFmt` or `undefined` if the workbook omits the definition.
   - `formatCode` uses an explicit definition first, then the OOXML built-ins common to all languages. For example, ID 2 yields `0.00` and ID 14 yields `mm-dd-yy`. IDs outside that table, such as 27, yield `undefined` without a definition. This lookup ignores host locale settings and does not render display text.
