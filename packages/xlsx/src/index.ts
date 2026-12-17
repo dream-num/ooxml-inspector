@@ -22,6 +22,7 @@ export type {
     ChartExPosition,
     ChartExScaling,
     ChartExAxis,
+    ChartExAxisId,
     ChartExChartData,
     ChartExDashboard,
     ChartExDimension,

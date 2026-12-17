@@ -78,4 +78,5 @@
 
 - `chartData.data` 按顺序保留数据声明，拒绝重复的声明 ID 和没有维度的 `data`。维度可以只有公式，也可以只含层级，或同时提供两者。每个层级保留声明的 `ptCount` 和实际点列，按实际点数分配空间。数值限于有限的 double。
 - `chart` 与 `dashboard` 二选一。图表保留系列、标题、图例、轴与缩放声明。系列上的 `dataId`、`axisIds` 和公式都保留原始引用，不检查目标或计算数据。仪表板的 HTML 资源只作为文本读取。
+- `ChartExSeries.axisIds` 按声明顺序保留 `ChartExAxisId`。每项的 `source` 区分[排列图中的 `val` 属性](../research/drawingml/chart-ex.md#排列图的坐标轴引用)和 XSD 的元素文本（`text`），`value` 为无符号整数。两处同时给出数值时拒绝，即使数值相等。
 - 已建模节点的 `cx:extLst` 保留为 `DrawingExtension` 列表。布局参数、数据点样式、打印设置等未建模内容可查 `xmlDocument()`。结构和字段违规抛出 `DrawingMlError`（`INVALID_CHART`），XML 语法错误透出 `XmlError`。

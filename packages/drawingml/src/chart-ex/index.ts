@@ -21,6 +21,12 @@ const layouts = [
     'waterfall',
 ] as const;
 
+/** 系列的坐标轴引用，区分 val 属性与元素文本。 @public */
+export interface ChartExAxisId {
+    readonly source: 'val' | 'text';
+    readonly value: number;
+}
+
 /** ChartEx 系列，不解引用 dataId 和 axisIds。 @public */
 export interface ChartExSeries {
     readonly layoutId: (typeof layouts)[number];
@@ -31,7 +37,7 @@ export interface ChartExSeries {
     readonly tx: ChartExText | undefined;
     readonly dataId: number | undefined;
     readonly extLst: readonly DrawingExtension[];
-    readonly axisIds: readonly number[];
+    readonly axisIds: readonly ChartExAxisId[];
 }
 
 /** ChartEx 坐标轴声明与缩放参数。 @public */
@@ -99,7 +105,7 @@ function readSeries(r: ChartExReader, tag: XmlStartTag): ChartExSeries {
     };
     let tx: ChartExText | undefined;
     let dataId: number | undefined;
-    const axisIds: number[] = [];
+    const axisIds: ChartExAxisId[] = [];
     const extLst = r.children(
         [
             'tx',
@@ -116,10 +122,13 @@ function readSeries(r: ChartExReader, tag: XmlStartTag): ChartExSeries {
         (child) => {
             if (child.name === 'tx') tx = readText(r);
             if (child.name === 'dataId') dataId = r.uint(child, 'val');
-            if (child.name === 'axisId')
-                axisIds.push(
-                    parseUnsignedInt(r.xml.readText(), 'cx:axisId', 'INVALID_CHART', r.path),
-                );
+            if (child.name === 'axisId') {
+                const { source, raw } = r.valueSource(child);
+                axisIds.push({
+                    source,
+                    value: parseUnsignedInt(raw, 'cx:axisId', 'INVALID_CHART', r.path),
+                });
+            }
         },
         ['dataPt', 'axisId'],
     );

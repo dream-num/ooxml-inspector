@@ -32,6 +32,7 @@
 | --- | --- | --- |
 | [`excel-native/drawing/chart-sheet.xlsx`](./excel-native/drawing/chart-sheet.xlsx) | 含 Excel 原生图表工作表 `ChartTab`（`xl/chartsheets/sheet1.xml`，含 `<sheetViews>`、`<pageMargins>`、`<pageSetup orientation="landscape" blackAndWhite="1" draft="1"/>`、`<headerFooter>` 与 `<drawing>`） | [chartsheet.md](../../../../docs/research/xlsx/chartsheet.md) |
 | [`excel-native/drawing/chartex-mixed.xlsx`](./excel-native/drawing/chartex-mixed.xlsx) | Excel 在同一工作表中创建折线图和直方图，分别引用普通图表与 ChartEx 部件 | [ChartEx 数据与坐标轴](../../../../docs/research/drawingml/chart-ex.md) |
+| [`excel-native/drawing/chartex-series.xlsx`](./excel-native/drawing/chartex-series.xlsx) | Excel 创建箱形图、树状图、旭日图、排列图和漏斗图，排列图的两个系列通过 `axisId/@val` 引用坐标轴 | [ChartEx 数据与坐标轴](../../../../docs/research/drawingml/chart-ex.md) |
 | [`excel-native/drawing/chartex-waterfall.xlsx`](./excel-native/drawing/chartex-waterfall.xlsx) | Excel 插入瀑布图，绘图锚点同时保存 ChartEx 图形框架与回退形状 | [绘图分支](../../../../docs/research/xlsx/drawing-alternatives.md) |
 | [`excel-native/drawing/charts.xlsx`](./excel-native/drawing/charts.xlsx) | 含 4 个真 Excel 图表 Part（`chart1..4.xml`：簇状柱形图含标题/底部图例/系列数据标签、带标记折线图、饼图与 XY 散点图） | [chart.md](../../../../docs/research/drawingml/chart.md) |
 | [`excel-native/drawing/rounded-rectangle.xlsx`](./excel-native/drawing/rounded-rectangle.xlsx) | 在 Excel 中把[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)的矩形改为圆角矩形，设置调整值为 0.4 | [形状几何与调整值](../../../../docs/research/drawingml/main/custom-geometry.md) |

@@ -116,7 +116,10 @@ describe('ChartEx 部件', () => {
                         uniqueId: 'a',
                         tx: { txData: { v: '' } },
                         dataId: 8,
-                        axisIds: [2, 0],
+                        axisIds: [
+                            { source: 'text', value: 2 },
+                            { source: 'text', value: 0 },
+                        ],
                     },
                     { layoutId: 'boxWhisker', hidden: undefined, dataId: undefined, axisIds: [] },
                 ],
@@ -126,6 +129,21 @@ describe('ChartEx 部件', () => {
                 { id: 0, catScaling: { gapWidth: 'auto' } },
             ],
         });
+    });
+    it('轴引用保留属性与文本写法、顺序和重复项，不检查引用目标', () => {
+        const p = parse(
+            wrap(
+                data +
+                    plot(
+                        '<series layoutId="paretoLine"><axisId val="2"/><axisId> 2 </axisId><axisId val="0"> </axisId></series>',
+                    ),
+            ),
+        );
+        expect(p.chart?.plotArea.plotAreaRegion.series[0]?.axisIds).toEqual([
+            { source: 'val', value: 2 },
+            { source: 'text', value: 2 },
+            { source: 'val', value: 0 },
+        ]);
     });
     it('仪表板资源只保留文本', () => {
         const p = parse(
@@ -221,6 +239,10 @@ describe('ChartEx 部件', () => {
             '<series layoutId="histogram"/>',
             '<series layoutId="funnel" hidden="on"/>',
             '<series layoutId="funnel"><tx><txData/></tx></series>',
+            '<series layoutId="paretoLine"><axisId val="2">2</axisId></series>',
+            '<series layoutId="paretoLine"><axisId val="4294967296"/></series>',
+            '<series layoutId="paretoLine"><axisId val=""/></series>',
+            '<series layoutId="paretoLine"><axisId/></series>',
             '<series layoutId="treemap"><axisId>-1</axisId></series>',
             '<series layoutId="regionMap"><dataId val="1"/><dataId val="2"/></series>',
         ].map((s) => wrap(data + plot(s))),

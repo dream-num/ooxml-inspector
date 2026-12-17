@@ -162,6 +162,7 @@ export type {
     ChartExPosition,
     ChartExScaling,
     ChartExAxis,
+    ChartExAxisId,
 } from './chart-ex/index.js';
 export type {
     ChartExChartData,

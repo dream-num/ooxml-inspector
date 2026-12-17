@@ -1,7 +1,7 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { readDrawingExtLst } from '../common/ext-lst.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
-import { parseUnsignedInt, parseXmlBoolean } from '../common/values.js';
+import { parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 
 /** MS-ODRAWXML §5.22 的 ChartEx 命名空间。 @public */
@@ -52,6 +52,15 @@ export class ChartExReader {
 
     required(tag: XmlStartTag, name: string): string {
         return tag.attr(name) ?? this.fail(`Missing ${name} on <cx:${tag.name}>`);
+    }
+
+    // ChartEx 的部分简单类型在 XSD 中使用元素文本，Excel 也会写成 val 属性。
+    valueSource(tag: XmlStartTag): { source: 'val' | 'text'; raw: string } {
+        const val = tag.attr('val');
+        const text = trimXmlWs(this.xml.readText());
+        if (val === undefined) return { source: 'text', raw: text };
+        if (text) this.fail(`Both val and text on <cx:${tag.name}>`);
+        return { source: 'val', raw: val };
     }
 
     uint(tag: XmlStartTag, name: string): number {
