@@ -7,7 +7,13 @@ const sheetUri = '{A8765BA9-456A-4DAB-B4F3-ACF838C121DE}';
 const bookUri = '{BBE1A952-AA13-448E-AADC-164F8A28A991}';
 const refs = '<a:slicerList><a:slicer r:id="s"/></a:slicerList>';
 const caches = '<a:slicerCaches><a:slicerCache r:id="c"/></a:slicerCaches>';
-function book(sheet = refs, workbook = caches, uri = bookUri, files: Record<string, string> = {}) {
+function book(
+    sheet = refs,
+    workbook = caches,
+    uri = bookUri,
+    files: Record<string, string> = {},
+    bookRels = '',
+) {
     const ns = `xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}" xmlns:a="${X14}" xmlns:b="${X15}"`;
     const rel = (id: string, type: string, target: string) =>
         `<Relationship Id="${id}" Type="${OFFICE_REL_NS}/${type}" Target="${target}"/>`;
@@ -17,7 +23,7 @@ function book(sheet = refs, workbook = caches, uri = bookUri, files: Record<stri
         '[Content_Types].xml':
             '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>',
         '_rels/.rels': wrap(rel('book', 'officeDocument', 'book.xml')),
-        '_rels/book.xml.rels': wrap(rel('sheet', 'worksheet', 'sheet.xml')),
+        '_rels/book.xml.rels': wrap(rel('sheet', 'worksheet', 'sheet.xml') + bookRels),
         'book.xml': `<workbook ${ns}><sheets><sheet name="A" sheetId="1" r:id="sheet"/></sheets><extLst><ext uri="${uri}">${workbook}</ext><ext uri="other">${caches}</ext></extLst></workbook>`,
         'sheet.xml': `<worksheet ${ns}><sheetData/><extLst><ext uri="${sheetUri}">${sheet}</ext></extLst></worksheet>`,
         ...files,
@@ -201,4 +207,160 @@ it('后续引用失效时不缓存部分结果', () => {
         expect(() => parts?.slicers()).toThrowError(
             expect.objectContaining({ code: 'INVALID_SLICERS', path: '/sheet.xml' }),
         );
+});
+
+const link =
+    '<Relationship Id="c" Type="http://schemas.microsoft.com/office/2007/relationships/slicerCache" Target="custom/cache.xml"/>';
+function cache(
+    body: string,
+    rel = link,
+    list = caches,
+    attrs = 'name="Cache_x0020_Name" sourceName="Region"',
+) {
+    return book(
+        refs,
+        list,
+        bookUri,
+        {
+            'custom/cache.xml': `<slicerCacheDefinition xmlns="${X14}" xmlns:x="${SPREADSHEET_NS}" xmlns:b="${X15}" ${attrs}>${body}</slicerCacheDefinition>`,
+        },
+        rel,
+    ).parts;
+}
+const tabular =
+    '<data><tabular pivotCacheId="12"><items count="7"><i x="1" s="0" nd="0"/><i x="0"/></items></tabular></data>';
+const table =
+    '<extLst><x:ext uri="{2F2917AC-EB37-4324-AD4E-5DD8C200BD13}"><b:tableSlicerCache tableId="5" column="41" sortOrder="ascending" customListSort="false" crossFilter="none"><b:extLst><x:ext uri="more"/></b:extLst></b:tableSlicerCache></x:ext></extLst>';
+it('按引用次序复用缓存，保留声明计数、零与缺失', () => {
+    const parts = cache(
+        tabular,
+        link,
+        caches.replace('</a:slicerCaches>', '<a:slicerCache r:id="c"/></a:slicerCaches>'),
+    );
+    const result = parts.slicerCaches();
+    expect(result).toHaveLength(2);
+    expect(parts.slicerCaches()).toBe(result);
+    expect(result[0]).toBe(result[1]);
+    expect(result[0]).toMatchObject({
+        path: '/custom/cache.xml',
+        name: 'Cache Name',
+        data: {
+            type: 'tabular',
+            sortOrder: undefined,
+            items: {
+                count: 7,
+                i: [
+                    { x: 1, s: false, nd: false },
+                    { x: 0, s: undefined, nd: undefined },
+                ],
+            },
+        },
+    });
+    expect(result[0]?.xmlDocument()).toBe(result[0]?.xmlDocument());
+    expect(result[0]?.xmlDocument().root.name).toBe('slicerCacheDefinition');
+});
+it('表格列标识独立于列顺序，保留嵌套未知扩展', () => {
+    expect(cache(table).slicerCaches()[0]).toMatchObject({
+        data: undefined,
+        extLst: [
+            {
+                type: 'tableSlicerCache',
+                column: 41,
+                tableId: 5,
+                sortOrder: 'ascending',
+                customListSort: false,
+                crossFilter: 'none',
+                extLst: [{ type: 'unknown', uri: 'more' }],
+            },
+        ],
+    });
+});
+it('区分未声明数据与尚未建模的 OLAP 数据，保留未知扩展', () => {
+    const payload = '<data><olap pivotCacheId="1"><levels/><selections/></olap></data>';
+    const ext = '<extLst><x:ext uri="another"><b:more/></x:ext></extLst>';
+    const part = cache(payload + ext).slicerCaches()[0];
+    expect(part?.data).toEqual({ type: 'olap' });
+    expect(part?.xmlDocument().root.name).toBe('slicerCacheDefinition');
+    expect(part?.extLst).toMatchObject([
+        { type: 'unknown', uri: 'another', node: { name: 'ext' } },
+    ]);
+    expect(cache('').slicerCaches()[0]?.data).toBeUndefined();
+});
+it('透视表引用与扩展按原序保留，不解析引用目标', () => {
+    const body =
+        '<pivotTables><pivotTable tabId="2" name="One"/><pivotTable tabId="1" name="Two"/></pivotTables><data><tabular pivotCacheId="0"><extLst><x:ext uri="nested"/></extLst></tabular></data>';
+    expect(cache(body).slicerCaches()[0]).toMatchObject({
+        pivotTables: [
+            { tabId: 2, name: 'One' },
+            { tabId: 1, name: 'Two' },
+        ],
+        data: {
+            type: 'tabular',
+            pivotCacheId: 0,
+            items: undefined,
+            extLst: [{ type: 'unknown', uri: 'nested' }],
+        },
+    });
+});
+it('后续引用失败后不缓存部分结果', () => {
+    const list = caches.replace(
+        '</a:slicerCaches>',
+        '<a:slicerCache r:id="missing"/></a:slicerCaches>',
+    );
+    const parts = cache(tabular, link, list);
+    for (let i = 0; i < 2; i++)
+        expect(() => parts.slicerCaches()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_SLICER_CACHE', path: '/book.xml' }),
+        );
+});
+it.each([
+    'name="C"',
+    'sourceName="A"',
+    'name="C" sourceName="A" xmlns:u="http://schemas.microsoft.com/office/spreadsheetml/2016/revision10" u:uid="bad"',
+])('校验缓存定义属性 %#', (attrs) => {
+    const parts = cache('', link, caches, attrs);
+    expect(() => parts.slicerCaches()).toThrowError(
+        expect.objectContaining({ code: 'INVALID_SLICER_CACHE', path: '/custom/cache.xml' }),
+    );
+});
+it.each([
+    '<data/>',
+    '<data><other/></data>',
+    '<data><tabular pivotCacheId="1" showMissing="2"/></data>',
+    '<data><tabular pivotCacheId="1"><items><i x="1"><extra/></i></items></tabular></data>',
+    '<pivotTables><pivotTable tabId="1" name="P"><extra/></pivotTable></pivotTables>',
+    `<extLst/>${tabular}`,
+    table.replace('tableId="5"', 'tableId="-2"'),
+    table.replace('customListSort="false"', 'customListSort="maybe"'),
+    table.replace('sortOrder="ascending"', 'sortOrder="natural"'),
+    '<pivotTables/>',
+    '<pivotTables><pivotTable name="p"/></pivotTables>',
+    tabular + tabular,
+    `${tabular}<pivotTables/>`,
+    tabular.replace('</data>', '<olap pivotCacheId="1"/></data>'),
+    tabular.replace('pivotCacheId', 'other'),
+    tabular.replace('x="1"', 'x="-1"'),
+    tabular.replace('s="0"', 's="2"'),
+    tabular.replace('<tabular ', '<tabular crossFilter="none" '),
+    tabular.replace('<tabular ', '<tabular sortOrder="natural" '),
+    tabular.replace('<tabular ', '<tabular crossFilter="other" '),
+    tabular.replace(/<items.*<\/items>/, '<items/>'),
+    table.replace('column', 'other'),
+    table.replaceAll('b:tableSlicerCache', 'tableSlicerCache'),
+])('拒绝无效缓存 %#', (body) => {
+    const parts = cache(body);
+    expect(() => parts.slicerCaches()).toThrowError(
+        expect.objectContaining({ code: 'INVALID_SLICER_CACHE', path: '/custom/cache.xml' }),
+    );
+});
+it.each([
+    '',
+    link.replace('slicerCache', 'slicer'),
+    link.replace('/>', ' TargetMode="External"/>'),
+    link.replace('custom/cache.xml', 'missing.xml'),
+])('拒绝无效缓存关系 %#', (rel) => {
+    const parts = cache(tabular, rel);
+    expect(() => parts.slicerCaches()).toThrowError(
+        expect.objectContaining({ code: 'INVALID_SLICER_CACHE' }),
+    );
 });

@@ -1,17 +1,14 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
-import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import type { XmlStartTag } from '@ooxml-inspector/xml';
 import { X14, isSpreadsheetNs } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
-import { decodeXstring } from '../../common/text.js';
-import { parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 
-const XR10 = 'http://schemas.microsoft.com/office/spreadsheetml/2016/revision10';
-const GUID = /^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$/;
+import { SlicerReader } from '../shared/slicer-reader.js';
 
 /** 工作表引用的切片器视图集合（[MS-XLSX] §2.1.5）。
  * @public
@@ -49,12 +46,13 @@ export function parseSlicersPart(part: Part): SlicersPart {
         const root = r.readRoot();
         if (root.namespace !== X14 || root.name !== 'slicers')
             throw invalid(path, 'Expected x14:slicers');
+        const reader = new SlicerReader(r, path, 'INVALID_SLICERS');
         const slicers: Slicer[] = [];
         const uids = new Set<string>();
         r.readChildren((tag) => {
             if (tag.namespace !== X14 || tag.name !== 'slicer')
                 throw invalid(path, 'Expected x14:slicer');
-            const slicer = readSlicer(r, tag, path);
+            const slicer = readSlicer(reader, tag);
             if (slicer.uid !== undefined) {
                 if (uids.has(slicer.uid)) throw invalid(path, 'Duplicate xr10:uid in x14:slicers');
                 uids.add(slicer.uid);
@@ -68,26 +66,18 @@ export function parseSlicersPart(part: Part): SlicersPart {
     });
 }
 
-function readSlicer(r: XmlReader, tag: XmlStartTag, path: string): Slicer {
-    function attr<T>(key: string, parse: (value: string) => T | undefined): T | undefined {
-        const raw = tag.attr(key);
-        if (raw === undefined) return;
-        const value = parse(raw);
-        if (value === undefined) throw invalid(path, `Invalid ${key} on x14:slicer`);
-        return value;
-    }
-    const name = attr('name', decodeXstring);
-    const caption = attr('caption', decodeXstring);
-    const cache = attr('cache', decodeXstring);
-    const rowHeight = attr('rowHeight', parseUnsignedInt);
-    const columnCount = attr('columnCount', parseUnsignedInt);
-    const rawUid = tag.attr('uid', XR10);
-    const uid = rawUid === undefined ? undefined : trimXmlWs(rawUid);
+function readSlicer(reader: SlicerReader, tag: XmlStartTag): Slicer {
+    const { r, path } = reader;
+    const name = reader.text(tag, 'name');
+    const caption = reader.text(tag, 'caption');
+    const cache = reader.text(tag, 'cache');
+    const rowHeight = reader.uint(tag, 'rowHeight');
+    const columnCount = reader.uint(tag, 'columnCount');
+    const uid = reader.uid(tag);
     if (!name || Array.from(name).length > 32767 || caption === '')
         throw invalid(path, 'Invalid slicer name or caption');
     if (!cache || rowHeight === undefined)
         throw invalid(path, 'Missing cache or rowHeight on x14:slicer');
-    if (uid !== undefined && !GUID.test(uid)) throw invalid(path, 'Invalid xr10:uid');
     if (columnCount !== undefined && (columnCount < 1 || columnCount > 20000))
         throw invalid(path, 'Invalid slicer columnCount');
     const attrs = {
@@ -97,11 +87,11 @@ function readSlicer(r: XmlReader, tag: XmlStartTag, path: string): Slicer {
         cache,
         uid,
         rowHeight,
-        startItem: attr('startItem', parseUnsignedInt),
-        showCaption: attr('showCaption', parseXmlBoolean),
-        level: attr('level', parseUnsignedInt),
-        style: attr('style', decodeXstring),
-        lockedPosition: attr('lockedPosition', parseXmlBoolean),
+        startItem: reader.uint(tag, 'startItem'),
+        showCaption: reader.bool(tag, 'showCaption'),
+        level: reader.uint(tag, 'level'),
+        style: reader.text(tag, 'style'),
+        lockedPosition: reader.bool(tag, 'lockedPosition'),
     };
     let extLst: Slicer['extLst'] | undefined;
     r.readChildren((child) => {
