@@ -119,7 +119,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 读取与遍历：`values()`、`cells()`、`iterCells()`（稀疏）、`iterRows()`、`iterCols()`、`contains(ref | row, col)`。
 - **`FCell`**
   - 坐标与语义值：`worksheet`、`ref`、`row`、`col`、`exists`、`partModel`、`value`、`valueType`、`formula`、`richText`。
-  - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`（仅标准规则，x14 规则见 `ws.parts.worksheet.extLst`）、`conditionalFormattings()`。
+  - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`、`conditionalFormattings()`。后两者仅返回标准规则，x14 规则见 `ws.parts.worksheet.extLst`。
 - **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**：跨 Part 解引用后的表内实体视图，均保留 `.partModel` 下钻。
 - **`FChartsheet`**（`kind: 'chartsheet'`、`tabIndex`）
   - 基本信息与下钻入口：`name`、`sheetId`、`state`、`path`、`parts`（`ChartsheetParts`：`chartsheet`、`drawing()`、`charts()`）、`xmlDocument()`、`rawPart`。
@@ -157,7 +157,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 | `xl/drawings/drawing*.xml` | `ws.parts.drawing()`、`cs.parts.drawing()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.parts.charts()`、`cs.parts.charts()` | `ChartPart` |
 
-各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组、x14 迷你图、数据验证、切片器引用与视图按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。检查切片器引用时，在 `wb.parts.workbook.extLst` 中查找 `slicerCaches` 分支，在 `ws.parts.worksheet.extLst` 中查找 `slicerList` 分支。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
+各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组、x14 迷你图、数据验证、条件格式/数据条、切片器引用与视图按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。检查切片器引用时，在 `wb.parts.workbook.extLst` 中查找 `slicerCaches` 分支，在 `ws.parts.worksheet.extLst` 中查找 `slicerList` 分支。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
 
 ### 错误处理
 

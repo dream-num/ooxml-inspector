@@ -119,7 +119,7 @@ Start at the highest level that answers your question and drop down only when yo
   - Reads and iteration: `values()`, `cells()`, `iterCells()` (sparse), `iterRows()`, `iterCols()`, `contains(ref | row, col)`.
 - **`FCell`**
   - Identity and values: `worksheet`, `ref`, `row`, `col`, `exists`, `partModel`, `value`, `valueType`, `formula`, `richText`.
-  - Reverse lookups: `mergedRange()`, `hyperlink()`, `comment()`, `threadedComments()`, `table()`, `dataValidations()` (standard rules only, see `ws.parts.worksheet.extLst` for x14 rules), `conditionalFormattings()`.
+  - Reverse lookups: `mergedRange()`, `hyperlink()`, `comment()`, `threadedComments()`, `table()`, `dataValidations()`, `conditionalFormattings()`. The last two return standard rules only. See `ws.parts.worksheet.extLst` for x14 rules.
 - **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**: Semantic entity views with cross-part dereferencing and `.partModel` drill-down.
 - **`FChartsheet`** (`kind: 'chartsheet'`, `tabIndex`)
   - Metadata and drill-down: `name`, `sheetId`, `state`, `path`, `parts` (`ChartsheetParts`: `chartsheet`, `drawing()`, `charts()`), `xmlDocument()`, `rawPart`.
@@ -157,7 +157,7 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 | `xl/drawings/drawing*.xml` | `ws.parts.drawing()`, `cs.parts.drawing()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.parts.charts()`, `cs.parts.charts()` | `ChartPart` |
 
-Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments, persons, dynamic arrays, x14 sparklines and data validations, and slicer references and views) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Look for `slicerCaches` in `wb.parts.workbook.extLst` and `slicerList` in `ws.parts.worksheet.extLst` to inspect slicer references. Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
+Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments, persons, dynamic arrays, x14 sparklines, data validations, conditional formatting / data bars, and slicer references and views) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Look for `slicerCaches` in `wb.parts.workbook.extLst` and `slicerList` in `ws.parts.worksheet.extLst` to inspect slicer references. Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
 
 ### Error Handling
 

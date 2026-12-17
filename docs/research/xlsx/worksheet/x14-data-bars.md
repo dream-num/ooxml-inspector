@@ -1,0 +1,57 @@
+# 条件格式数据条的两处声明
+
+标准规则和工作表扩展可以分别声明同一条数据条的属性。Excel for Mac 原生样张用 GUID 关联两处声明。仅改动扩展 GUID 后，重存文件保留标准规则，移除了失配的扩展。
+
+## 规范
+
+[MS-XLSX §2.2.4.12](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/07d607af-5618-4ca2-b683-6a78dc0d9627) 定义了两处扩展。表中的 x14 对应 `http://schemas.microsoft.com/office/spreadsheetml/2009/9/main`，xm 对应 `http://schemas.microsoft.com/office/excel/2006/main`。
+
+| 位置 | ext URI | 载荷 |
+| --- | --- | --- |
+| 标准 `conditionalFormatting/cfRule/extLst` | `{B025F937-C7B1-47D3-B67F-A62EFF666E3E}` | `x14:id` 的 GUID 文本 |
+| 工作表根级 `extLst` | `{78C0D931-6437-407D-A8EE-F0AAD7539E65}` | `x14:conditionalFormattings` |
+
+[§2.6.1](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/ecd8b657-48f7-410b-b856-c4ad9c2fe127) 和 [§2.6.2](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/98f4ba7a-b8f8-4969-92a0-d671d5d8ca8a) 要求容器至少含一个区域块。[§5.4 XSD](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/0a377581-c743-4ace-bfcd-22f359e70165) 允许块内有零到多条规则，随后是可选的 `xm:sqref` 与 `extLst`。区域块的 `pivot` 默认值为假。
+
+根据 [§2.6.27 CT_CfRule](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/025ea6e4-ad42-43ea-a016-16f4e4688ac8)，有正整数 `priority` 的扩展规则独立生效。没有 `priority` 时，扩展通过自身 `id` 匹配标准规则的 `x14:id`，补充数据条信息。缺少 `id` 或找不到匹配项时应用应忽略该补充信息。
+
+[§2.6.30 CT_DataBar](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/88c5ca0a-3a34-4fad-8c91-fdb4550d3fe1) 要求先写两个阈值，再按正填充、边框、负填充、负边框、轴线顺序写适用的颜色。长度百分比上下界为 0 与 100，省略时最短、最长分别为 10、90。默认显示数值、渐变填充、无边框，方向取上下文，轴位置自动。负填充默认独立，负边框默认跟随正边框。
+
+正文规定下列颜色节点在对应条件成立时必须出现，否则必须省略。XSD 将五个节点均列为可选，无法单独表达这些条件。
+
+| 颜色节点 | 出现条件 |
+| --- | --- |
+| `fillColor` | 父规则声明 `priority` |
+| `borderColor` | `border` 为真 |
+| `negativeFillColor` | `negativeBarColorSameAsPositive` 为假 |
+| `negativeBorderColor` | 有边框且 `negativeBarBorderColorSameAsPositive` 为假 |
+| `axisColor` | `axisPosition` 不是 `none` |
+
+[§2.6.26 CT_Cfvo](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/15094f93-f587-4f4e-be74-1fbdc93da768) 的阈值可使用 `xm:f`。[阈值类型](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/df3812c6-077a-4ecd-853f-95e9c593ed38) 中 `autoMin` 与 `autoMax` 专用于数据条。四种极值类型不携带公式，数据条阈值不写 `gte`。
+
+## Excel for Mac 16.115.3（16.115.26112915）实测
+
+### 原生写出
+
+[原生样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/x14-data-bars.xlsx) 的 Bars 表两列分别填入 -10、0、15、30 和 -4、0、4、9。用 AppleScript 在两个区域分别创建 `databar format condition`，第一列保持初始设置，第二列改为实心、有边框、中轴线且隐藏数值。保存后检查 sheet1.xml。
+
+| 区域 | 标准规则 | 工作表扩展 | 重新打开后的对象读数 |
+| --- | --- | --- | --- |
+| A1:A4 | 优先级 1，颜色 `FF638EC6` | `axisPosition="none"`，省略 `gradient` | 渐变、无轴、显示数值 |
+| B1:B4 | 优先级 2，同色，`showValue="0"` | `gradient="0"`、`border="1"`、`axisPosition="middle"`，边框与轴均为黑色 | 实心、中轴、隐藏数值 |
+
+两条扩展都没有 `priority`，分别与标准规则的 GUID 相等。最短和最长为 0、100。对脱敏样张仅执行打开和重存，标准与扩展的元素、属性和文本均保持一致。
+
+### 边界输入读取与重存
+
+- **阈值与方向**。将 A 的扩展阈值改为 `autoMin`、`autoMax`。将 B 两处阈值都改为数值 -5 和 10，扩展用 `xm:f`，标准用 `val`。将 B 的扩展方向改为 `rightToLeft`。Excel 对 B 返回方向 -5004，原件为 -5002。重存保留这些声明，同时将 A 列两处范围从 A1:A4 改为 A2:A4，原因未确定。
+- **断开关联**。仅将 B 的扩展规则 `id` 首段替换为 `11111111`。B 仍为优先级 2 且隐藏数值，填充变为渐变，轴变为无。重存移除 B 的扩展块和标准规则的关联 ID。
+- **第三方生成**。XlsxWriter 3.2.9 在 A1:A3 写入 -4、0、5，启用 `data_bar_2010`、实心、从右向左、负值填充色 #880000、边框色 #333333。Excel 重存保留原有两处声明，包括自动阈值及正负边框色。
+
+### 读数方法
+
+按单元格查询 `databar format condition 1`。对照组仅重存，两组的标准和扩展 XML 一致。另一次尝试通过通用 `format condition 1` 读取专有属性时报 -1728，随后重存发现 A 的范围变为 A2:A4，原因未确定。该次输出未纳入对照结果。
+
+## 未实测范围
+
+未实测 Windows、Web、Strict 原生写出、独立优先级的数据条、畸形结构修复和渲染像素。
