@@ -139,6 +139,10 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 `X14DataValidation.sqref` 复用 `XmSqref`，允许多个区域。规则按 `type` 和 `operator` 检查公式个数，省略属性时只在检查中使用默认值。公式文本分别保存在 `formula1.f` 和 `formula2.f`，不解析公式所指的区域。对于 `list` 和 `custom`，按 [MS-XLSX 正文](../../research/xlsx/worksheet/x14-data-validations.md) 允许 `x12ac:list` 替代 `formula1`，将其文本单独保存在 `list`。
 
+[切片器引用](../../research/xlsx/slicer-references.md)按宿主和扩展 URI 分派，匹配 URI 时忽略大小写，保留原有大小写。工作簿的 `slicerCaches` 分支保留 x14 或 x15 容器的 `namespace`，工作表的 `slicerList` 分支使用 x14 容器。两者都按声明顺序保留 x14 子元素的 `rId`，包括重复项。每个容器至少有一项。引用数量只表示目标 Part 的引用次数，读取时不加载目标。
+
+`PivotCacheDefinitionPart.extLst` 的 `pivotCacheDefinition` 分支保留 `pivotCacheId` 和四个可选布尔属性。省略时为 `undefined`。切片器缓存使用的 `pivotCacheId` 与工作簿的 `cacheId` 分属不同的声明，跨 Part 的关联检查留给 Facade。
+
 ### 3.2 Part Model 总览与按需加载策略
 
 | OOXML Part | 顶层类型 | 访问入口 | 加载时机与缓存 | 关键范围与边界 |
@@ -180,11 +184,11 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 | `XlsxError.code` | 触发条件 |
 | --- | --- |
 | `MISSING_WORKBOOK` | 包根关系中找不到 `officeDocument` 目标 Part |
-| `INVALID_WORKBOOK` | `workbook.xml` 根节点、`<sheet>` 必填属性或枚举值不合法，`pivotCaches` 为空或重复、子元素结构非法、`cacheId` 缺失、非法或重复、`r:id` 缺失或为空，或向 `definedName()`/`definedNames()` 传入不属于当前工作簿的 `FSheet` 实例 |
+| `INVALID_WORKBOOK` | `workbook.xml` 根节点、`<sheet>` 必填属性或枚举值不合法，`pivotCaches` 为空或重复、子元素结构非法、`cacheId` 缺失、非法或重复、`r:id` 缺失或为空，切片器缓存引用扩展非法，或向 `definedName()`/`definedNames()` 传入不属于当前工作簿的 `FSheet` 实例 |
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的 worksheet Part 不存在 |
 | `INVALID_SHARED_STRINGS` | `sharedStrings` 关系存在但目标 Part 缺失，或根节点不是 `<sst>` |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"`（`value`/`valueType`/`richText`）时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |
-| `INVALID_WORKSHEET` | 迷你图或 x14 数据验证扩展结构或属性非法（含缺少 `xm:sqref`），或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
+| `INVALID_WORKSHEET` | 切片器引用、迷你图或 x14 数据验证扩展结构或属性非法（含缺少 `xm:sqref`），或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
 | `INVALID_CELL_REF` | x14 数据验证的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<mergeCell ref>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，样式记录缺失必填项或格式非法，或[坐标样式](./styles.md#6-单元格坐标样式)、[直接引用查询](./styles.md#52-查询边界与错误时机)、[命名样式查找与反查](./styles.md#8-命名样式查询)或[字体颜色查询](./styles.md#11-字体与颜色)出现损坏引用或歧义 |
@@ -195,7 +199,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 | `INVALID_EXTENDED_PROPERTIES` | `extended-properties` 关系多于一个、目标 Part 缺失、`docProps/app.xml` 根节点不是 `<Properties>`，或重复/未知子元素、变体向量或标量值非法 |
 | `INVALID_CUSTOM_PROPERTIES` | `custom-properties` 关系多于一个、目标 Part 缺失、`docProps/custom.xml` 根节点不是 `<Properties>`，或 `<property>` 缺失必填项、`pid < 2`、重复 `(fmtid, pid)` 或变体值非法 |
 | `INVALID_EXTERNAL_LINK` | `<externalReference r:id>` 关系/目标 Part 缺失或类型不是 `externalLink`、`externalLink*.xml` 根节点不是 `<externalLink>`，或子区块冲突/乱序、必填属性缺失或属性非法 |
-| `INVALID_PIVOT_CACHE_DEFINITION` | 按需读取时，定义关系缺失、类型错误、指向外部或目标不存在，或定义中的区块顺序、必填项、已解析属性值等不合法 |
+| `INVALID_PIVOT_CACHE_DEFINITION` | 按需读取时，定义关系缺失、类型错误、指向外部或目标不存在，或定义中的区块顺序、必填项、已解析属性值、x14 透视缓存扩展不合法 |
 | `INVALID_CHARTSHEET` | `<sheet r:id>` 对应的 `chartsheet` 目标 Part 缺失、`chartsheets/sheet*.xml` 根节点不是 `<chartsheet>`，或缺少 `<sheetViews>`/`<drawing>`、子元素乱序、Strict 含旧式元素/属性或属性非法 |
 | `INVALID_THREADED_COMMENTS` | `threadedComment` 关系多于一个、目标 Part 缺失、`threadedComment*.xml` 根节点不是 `<ThreadedComments>`，或子元素乱序、GUID/时间/布尔非法或 mention 范围越界 |
 | `INVALID_PERSONS` | `person` 关系多于一个、目标 Part 缺失、`person.xml` 根节点不是 `<personList>`，或缺失 `displayName`/`id`、重复 `id` 或 GUID 非法 |

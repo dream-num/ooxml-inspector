@@ -55,3 +55,24 @@ export function readExtLst<T = never>(
     });
     return list;
 }
+
+export function readExtensionChild<T>(
+    r: XmlReader,
+    namespace: string,
+    name: string,
+    path: string,
+    read: (child: XmlStartTag) => T,
+    code: XlsxErrorCode,
+): T {
+    const invalid = (path: string, reason: string) =>
+        new XlsxError(code, `${reason} in ${path}`, { path });
+    let result: T | undefined;
+    r.readChildren((child) => {
+        if (result !== undefined || child.namespace !== namespace || child.name !== name) {
+            throw invalid(path, `Expected exactly one <${name}> in ${namespace}`);
+        }
+        result = read(child);
+    });
+    if (result === undefined) throw invalid(path, `Missing <${name}> in ${namespace}`);
+    return result;
+}

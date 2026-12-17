@@ -210,12 +210,17 @@ export type {
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
     PivotCacheDefinitionPart,
+    X14PivotCacheDefinitionExtension,
     PivotCacheField,
     PivotCacheSource,
     PivotSharedItem,
     PivotSharedItemFormatting,
     PivotSharedItems,
 } from './parts/pivot-cache-definition/index.js';
+export type {
+    SlicerCachesExtension,
+    X14SlicerListExtension,
+} from './parts/shared/slicer-references.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export { richTextToPlainText } from './parts/shared/rich-text.js';
 export type {
