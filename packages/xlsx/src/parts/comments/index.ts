@@ -94,7 +94,7 @@ export function parseCommentsPart(part: Part): CommentsPart {
             if (child.name === 'authors') {
                 authors = readAuthors(r, partPath);
             } else if (child.name === 'commentList') {
-                commentList = readCommentList(r, partPath, authors?.length ?? 0);
+                commentList = readCommentList(r, partPath);
             } else if (child.name === 'extLst') {
                 extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_COMMENTS', partPath);
             }
@@ -143,27 +143,18 @@ function readAuthors(r: XmlReader, partPath: string): readonly string[] {
     return authors;
 }
 
-function readCommentList(
-    r: XmlReader,
-    partPath: string,
-    authorCount: number,
-): readonly SheetComment[] {
+function readCommentList(r: XmlReader, partPath: string): readonly SheetComment[] {
     const comments: SheetComment[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'comment')) {
             return;
         }
-        comments.push(readComment(r, child, partPath, authorCount));
+        comments.push(readComment(r, child, partPath));
     });
     return comments;
 }
 
-function readComment(
-    r: XmlReader,
-    tag: XmlStartTag,
-    partPath: string,
-    authorCount: number,
-): SheetComment {
+function readComment(r: XmlReader, tag: XmlStartTag, partPath: string): SheetComment {
     const rawRef = tag.attr('ref');
     if (rawRef === undefined) {
         throw new XlsxError('INVALID_COMMENTS', `Missing ref on <comment> in ${partPath}`, {
@@ -181,10 +172,10 @@ function readComment(
 
     const rawAuthorId = tag.attr('authorId');
     const authorId = rawAuthorId !== undefined ? parseUnsignedInt(rawAuthorId) : undefined;
-    if (authorId === undefined || authorId >= authorCount) {
+    if (authorId === undefined) {
         throw new XlsxError(
             'INVALID_COMMENTS',
-            `Invalid or out-of-range authorId ${JSON.stringify(rawAuthorId)} on <comment> in ${partPath}`,
+            `Invalid authorId ${JSON.stringify(rawAuthorId)} on <comment> in ${partPath}`,
             { path: partPath },
         );
     }

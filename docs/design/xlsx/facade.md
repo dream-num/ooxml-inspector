@@ -228,7 +228,7 @@ export class FCell {
 
 表内跨 Part 语义实体接口（具体字段见 `dist/facade/worksheet/entities.d.ts`）：
 - `FHyperlink`：自动经工作表 `.rels` 解引用外链 URL 或内部目标（`target`），保留 `range`、`location`、`tooltip`、`display`、`partModel`。
-- `FComment`：自动经 `CommentsPart.authors[authorId]` 解引用 `author` 并经 `richTextToPlainText()` 计算 `text`，保留 `richText` 与 `partModel`。
+- `FComment`：自动经 `CommentsPart.authors[authorId]` 解引用 `author` 并经 `richTextToPlainText()` 计算 `text`，保留 `richText` 与 `partModel`。`FCell.comment()` 只检查命中批注的作者，`ws.comments()` 检查全部批注。作者索引越界时抛出 `INVALID_COMMENTS`，原始声明仍可通过 `ws.parts.comments()` 读取。
 - `FThreadedComment` / `FThreadedCommentMention`：自动经 `wb.person()` 解引用 `author` 与 `@mention` 的 `person`，保留 `createdAt`（`dT`）、`done`、`partModel`。
 
 ## 3. 硬不变量与性能边界
