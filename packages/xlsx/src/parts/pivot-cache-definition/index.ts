@@ -28,15 +28,12 @@ import {
     readLeaf,
     relationshipId,
     requiredText,
-} from './attributes.js';
+} from '../shared/pivot-cache-attributes.js';
 import { readSharedItems } from './shared-items.js';
 import type { PivotSharedItems } from './shared-items.js';
 
-export type {
-    PivotSharedItem,
-    PivotSharedItemFormatting,
-    PivotSharedItems,
-} from './shared-items.js';
+export type { PivotSharedItem, PivotSharedItemFormatting } from '../shared/pivot-item.js';
+export type { PivotSharedItems } from './shared-items.js';
 
 /**
  * 透视缓存定义（ECMA-376 Part 1 §18.10.1.67）。记录 Part 单独存储。

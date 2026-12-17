@@ -21,6 +21,7 @@ import type { MetadataPart } from '../../parts/metadata/index.js';
 import { PERSON_REL_TYPE, parsePersonsPart } from '../../parts/persons/index.js';
 import type { Person, PersonsPart } from '../../parts/persons/index.js';
 import type { PivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
+import type { PivotCacheRecordsPart } from '../../parts/pivot-cache-records/index.js';
 import { parseSharedStringsPart } from '../../parts/shared-strings/index.js';
 import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
 import { richTextToPlainText } from '../../parts/shared/rich-text.js';
@@ -128,6 +129,8 @@ export interface WorkbookParts {
     pivotCacheDefinition(cacheId: number): PivotCacheDefinitionPart | undefined;
     /** 按 pivotCaches 声明顺序解析并缓存透视缓存定义，不读取记录。 */
     pivotCacheDefinitions(): readonly PivotCacheDefinitionPart[];
+    /** 按工作簿 cacheId 读取并缓存全部记录。未声明该缓存或定义未引用记录时返回 undefined。 */
+    pivotCacheRecords(cacheId: number): PivotCacheRecordsPart | undefined;
     /** 按需流式解析并缓存 `xl/persons/person.xml`（不含 `person` 关系时返回 `undefined`）。 */
     persons(): PersonsPart | undefined;
 }
@@ -321,6 +324,10 @@ export class FWorkbook {
                     this.rawPart,
                     this.parts.workbook.pivotCaches,
                 ),
+            pivotCacheRecords: (cacheId) => {
+                const definition = this.parts.pivotCacheDefinition(cacheId);
+                return definition && this.relLoader.loadPivotCacheRecords(definition);
+            },
             persons: createLazySingleRelPart({
                 source: this.rawPart,
                 ownerLabel: 'Workbook',
