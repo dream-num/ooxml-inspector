@@ -36,6 +36,7 @@ import type {
 import { WorksheetEntityIndex } from './indexes.js';
 import { FRange } from './range.js';
 import { FRow } from './row.js';
+import { createSlicerLoader } from './slicers.js';
 
 /**
  * 电子表格中的单张普通工作表高层门面；通过 `ws.parts` 统一暴露 1:1 OOXML Part Model，
@@ -157,6 +158,7 @@ export class FWorksheet {
             threadedComments: () => this.loadThreadedComments(),
             drawing: () => this.loadDrawingPart(),
             charts: () => this.loadChartParts(),
+            slicers: createSlicerLoader(part),
         };
     }
 

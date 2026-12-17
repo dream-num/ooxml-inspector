@@ -4,6 +4,7 @@ import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
 import type { Person } from '../../parts/persons/index.js';
 import type { RichText } from '../../parts/shared/rich-text.js';
+import type { SlicersPart } from '../../parts/slicers/index.js';
 import type { TablePart } from '../../parts/table/index.js';
 import type {
     ThreadedComment,
@@ -40,6 +41,8 @@ export interface WorksheetParts {
     drawing(): DrawingPart | undefined;
     /** 按锚点顺序按需流式解析并缓存工作表绘图内引用的全部图表 Part。 */
     charts(): readonly ChartPart[];
+    /** 按 slicerList 的引用顺序读取视图 Part。每份 Part 可包含多个切片器。 */
+    slicers(): readonly SlicersPart[];
 }
 
 /**

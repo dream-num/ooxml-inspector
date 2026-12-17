@@ -153,6 +153,7 @@ export interface WorksheetParts {
     threadedComments(): ThreadedCommentsPart | undefined;
     drawing(): DrawingPart | undefined;
     charts(): readonly ChartPart[];
+    slicers(): readonly SlicersPart[];
 }
 
 export class FWorksheet {
