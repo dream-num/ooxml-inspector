@@ -4,6 +4,7 @@ export type {
     ChartAxisScaling,
     ChartBuiltInUnit,
     ChartDisplayUnits,
+    ChartDisplayUnitsLabel,
 } from './chart/axes.js';
 export type {
     ChartAxDataSource,

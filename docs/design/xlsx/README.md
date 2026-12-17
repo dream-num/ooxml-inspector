@@ -265,6 +265,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 24. [threaded-comments.md](../../research/xlsx/threaded-comments.md)：`[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 与 `xl/persons/person.xml`（含真 Excel `tc={GUID}` 配对与 `PeoplePicker` 提及人员机制）；
 25. [drawing.md](../../research/xlsx/drawing.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）；
 26. [theme.md](../../research/drawingml/theme.md) 与 [chart.md](../../research/drawingml/chart.md)：DrawingML `xl/theme/theme*.xml`（`a:theme`）与 `xl/charts/chart*.xml`（`c:chartSpace`）。
+    [数值轴显示单位标签](../../research/drawingml/chart-display-units.md) 记录默认文字、隐藏标签和显式格式的不同写法。
 27. [tile.md](../../research/drawingml/main/tile.md) 记录形状、图片与图表背景的平铺属性。
 28. [形状几何与调整值](../../research/drawingml/main/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。
 

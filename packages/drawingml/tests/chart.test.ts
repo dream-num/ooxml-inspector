@@ -208,7 +208,11 @@ describe('parseChartPart', () => {
         if (valAx?.type === 'valAx') {
             expect(valAx.scaling).toMatchObject({ min: 0, max: 100 });
             expect(valAx.crossesAt).toBe(0);
-            expect(valAx.dispUnits).toEqual({ custUnit: undefined, builtInUnit: 'thousands' });
+            expect(valAx.dispUnits).toStrictEqual({
+                custUnit: undefined,
+                builtInUnit: 'thousands',
+                dispUnitsLbl: undefined,
+            });
         }
         expect(chartPart.chart.plotArea.dTable).toMatchObject({
             showHorzBorder: true,
@@ -378,5 +382,68 @@ describe('parseChartPart', () => {
         expectChartError(
             `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:ofPieChart><c:ofPieType val="pie"/><c:custSplit><c:secondPiePt val="-1"/></c:custSplit></c:ofPieChart></c:plotArea></c:chart></c:chartSpace>`,
         );
+    });
+});
+
+describe('数值轴显示单位标签', () => {
+    const ref = '<c:tx><c:strRef><c:f>Data!$A$1</c:f></c:strRef></c:tx>';
+    function xml(label: string) {
+        return `<c:chartSpace xmlns:c="${DRAWINGML_CHART_STRICT_NS}" xmlns:a="${DRAWINGML_MAIN_STRICT_NS}">
+            <c:chart><c:plotArea>
+            <c:lineChart><c:grouping val="standard"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>
+            <c:valAx><c:axId val="2"/><c:scaling/><c:axPos val="l"/><c:crossAx val="1"/>
+            <c:dispUnits><c:custUnit val="2500"/>${label}</c:dispUnits></c:valAx>
+            </c:plotArea></c:chart></c:chartSpace>`;
+    }
+    function units(label: string) {
+        const axis = parseChartXml(xml(label)).chart.plotArea.axes[0];
+        if (axis?.type !== 'valAx') expect.unreachable();
+        return axis.dispUnits;
+    }
+
+    it('区分省略、空标签及仅含引用的标签', () => {
+        expect(units('')).toStrictEqual({
+            custUnit: 2500,
+            builtInUnit: undefined,
+            dispUnitsLbl: undefined,
+        });
+        expect(units('<c:dispUnitsLbl/>')?.dispUnitsLbl).toStrictEqual({
+            layout: undefined,
+            tx: undefined,
+            spPr: undefined,
+            txPr: undefined,
+        });
+        expect(units(`<c:dispUnitsLbl>${ref}</c:dispUnitsLbl>`)?.dispUnitsLbl?.tx).toEqual({
+            type: 'strRef',
+            strRef: { f: 'Data!$A$1', strCache: undefined },
+        });
+    });
+
+    it('Strict 依次保留布局、引用、形状属性和文字属性', () => {
+        const label = units(`<c:dispUnitsLbl><c:layout/>${ref}
+            <c:spPr><a:noFill/></c:spPr>
+            <c:txPr><a:bodyPr/><a:p><a:endParaRPr lang="en-US"/></a:p></c:txPr>
+            </c:dispUnitsLbl><c:extLst/>`)?.dispUnitsLbl;
+        expect(label?.layout).toStrictEqual({ manualLayout: undefined });
+        expect(label?.tx?.type).toBe('strRef');
+        expect(label?.spPr?.fill?.type).toBe('noFill');
+        expect(label?.txPr?.paragraphs[0]?.endParaRPr?.lang).toBe('en-US');
+    });
+
+    it.each([
+        '<c:layout/><c:layout/>',
+        ref + ref,
+        '<c:spPr/><c:spPr/>',
+        `${ref}<c:layout/>`,
+        `<c:spPr/>${ref}`,
+        '<c:txPr><a:bodyPr/><a:p/></c:txPr>'.repeat(2),
+        '<c:txPr><a:bodyPr/><a:p/></c:txPr><c:spPr/>',
+        '<c:overlay/>',
+        '<c:extLst/>',
+        '<c:tx/>',
+        '<c:txPr/>',
+        '<c:spPr><a:ln w="-1"/></c:spPr>',
+    ])('拒绝单位标签内重复、乱序或非法的声明 %#', (content) => {
+        expectChartError(xml(`<c:dispUnitsLbl>${content}</c:dispUnitsLbl>`));
     });
 });

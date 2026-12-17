@@ -15,6 +15,7 @@ export type {
     ChartDataPoint,
     ChartDataTable,
     ChartDisplayUnits,
+    ChartDisplayUnitsLabel,
     ChartErrorBars,
     ChartExternalData,
     ChartHeaderFooter,
