@@ -202,6 +202,7 @@ export type { DrawingTextAutofit, DrawingTextBodyPr } from './main/text-body-pro
 export { drawingTextBodyToPlainText, readDrawingTextBody } from './main/text-body.js';
 export type {
     DrawingTextBody,
+    DrawingTextListStyle,
     DrawingTextParagraph,
     DrawingTextParagraphPr,
     DrawingTextRun,

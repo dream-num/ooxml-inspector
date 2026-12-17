@@ -110,13 +110,19 @@ describe('绘图段落项目符号与编号', () => {
                 )?.bullet,
             ).toStrictEqual({
                 type: 'buBlip',
-                blip: { embed: 'rId2', link: 'rId3', cstate: 'print' },
+                blip: { embed: 'rId2', link: 'rId3', cstate: 'print', effects: [], extLst: [] },
             });
             expect(
                 props('<a:buBlip><a:blip link="rId4" x:embed="rId2"/></a:buBlip>', ns)?.bullet,
             ).toStrictEqual({
                 type: 'buBlip',
-                blip: { embed: undefined, link: undefined, cstate: undefined },
+                blip: {
+                    embed: undefined,
+                    link: undefined,
+                    cstate: undefined,
+                    effects: [],
+                    extLst: [],
+                },
             });
         },
     );

@@ -2350,6 +2350,78 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('分别保留 Excel 重存的形状、图表标题、图例和图表区列表样式', () => {
+        const parts = openWorkbook(
+            loadFixture('excel-resaved/drawing/list-styles.xlsx'),
+        ).worksheetAt(0)?.parts;
+        const shape = parts?.drawing()?.anchors[0]?.object;
+        if (shape?.type !== 'sp' || !shape.txBody) expect.unreachable();
+        expect(shape.txBody.lstStyle).toMatchObject({
+            defPPr: { algn: 'r' },
+            lvl1pPr: { bullet: { type: 'buChar', char: '*' } },
+            lvl2pPr: undefined,
+            lvl3pPr: { algn: 'ctr' },
+            lvl9pPr: { defRPr: { b: true } },
+        });
+        expect(shape.txBody.paragraphs[0]?.pPr).toMatchObject({ algn: 'ctr', bullet: undefined });
+        expect(drawingTextBodyToPlainText(shape.txBody)).toBe('Hello Drawing');
+        const chart = parts?.charts()[0];
+        const tx = chart?.chart.title?.tx;
+        if (tx?.type !== 'rich') expect.unreachable();
+        expect(tx.rich.lstStyle?.lvl2pPr?.algn).toBe('l');
+        expect(chart?.chart.legend?.txPr?.lstStyle).toMatchObject({
+            lvl4pPr: undefined,
+            extLst: [],
+        });
+        expect(chart?.txPr?.lstStyle).toMatchObject({
+            defPPr: undefined,
+            lvl9pPr: undefined,
+            extLst: [],
+        });
+    });
+
+    it('图表区与图例的 txPr 保留重存前的级别声明', () => {
+        const files = unzipSync(loadFixture('excel-resaved/drawing/list-styles.xlsx'));
+        const key = 'xl/charts/chart1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(
+            xml.replaceAll('<a:lstStyle/>', '<a:lstStyle><a:lvl2pPr algn="l"/></a:lstStyle>'),
+        );
+        const chart = openWorkbook(zipSync(files)).worksheetAt(0)?.parts.charts()[0];
+        expect(chart?.txPr?.lstStyle?.lvl2pPr?.algn).toBe('l');
+        expect(chart?.chart.legend?.txPr?.lstStyle?.lvl2pPr?.algn).toBe('l');
+    });
+
+    it('按需读取绘图时拒绝重复的列表级别', () => {
+        const files = unzipSync(loadFixture('excel-resaved/drawing/list-styles.xlsx'));
+        const key = 'xl/drawings/drawing1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace('lvl3pPr', 'lvl1pPr'));
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.drawing()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: `/${key}`,
+                cause: expect.objectContaining({ name: 'DrawingMlError' }),
+            }),
+        );
+    });
+
+    it('按需读取图表时拒绝标题中的第十级列表样式', () => {
+        const files = unzipSync(loadFixture('excel-resaved/drawing/list-styles.xlsx'));
+        const key = 'xl/charts/chart1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace('lvl2pPr', 'lvl10pPr'));
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.charts()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_CHART',
+                path: `/${key}`,
+                name: 'DrawingMlError',
+            }),
+        );
+    });
+
     it('保留原生形状的自动编号、圆点、独立格式及显式取消', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/paragraph-bullets.xlsx'));
         const expected = [
