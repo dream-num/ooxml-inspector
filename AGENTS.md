@@ -20,7 +20,7 @@
 - **统一 XML 底座与纯 TS 只读**：全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`，其余包一律经 `@ooxml-inspector/xml` 读取 XML；保持纯 TypeScript 只读实现与轻量纯 JS 依赖（`fflate`、`saxes`），不引入原生编译依赖，不承担写入、求值或渲染职责。
 - **流式直出 Part Model，Part 级按需 XML Tree**：OPC、DrawingML 与格式解析器统一经 `readXml` / `readXmlBytes` 流式产出纯只读数据对象，常规子元素不持有 `XmlNode`；仅在 Part 级对象按需懒解析并缓存 `xmlDocument(): XmlDocument`，未建模 `<extLst>` 扩展以独立 `XmlNode` 无损保留。
 - **分层职责与 fail-fast**：各层在职责范围内发现违规时立即抛出类型化错误。**Part Model** 忠实保留单个 Part 的声明，只校验结构、词法类型与局部声明约束；跨 Part 解引用、引用有效性、样式继承、主题色推导等语义检查归 **Facade** 按需执行，避免因语义问题拒收可解析的 Part。
-- **Part Model 省略规则**：可选标量属性与单个可选子元素省略时默认保留 `undefined`。新增或调整结构定位推导、标量包装元素展平前，先读[两类例外的适用条件](./docs/design/architecture.md#part-model-的省略规则)，按 [verify-ooxml-rule](./.agents/skills/verify-ooxml-rule/SKILL.md) 核对证据并在模块设计中记录依据。证据不足或冲突时保留省略状态。
+- **Part Model 省略规则**：默认区分省略与显式声明。将不同 XML 写法统一建模前，先读[等价性判定条件](./docs/design/architecture.md#part-model-的省略规则)，按 [verify-ooxml-rule](./.agents/skills/verify-ooxml-rule/SKILL.md) 核对证据。
 - **命名贴近 OOXML**：内部类型、变量与属性命名直接遵循 OOXML 规范术语；公开 API（`@public`）优先贴近 OOXML，命名与契约变更按[推进与完成标准](#推进与完成标准)审阅。
 - **Facade 语义与原始表达**：Facade 的默认值补全、引用解析和派生计算以 OOXML 规范及 `docs/research/` 的实测结论为依据。依据不足时先自主调研验证。暴露已有 OOXML 属性时，优先保留规范名称、值类型、编码和计量单位。避免仅为方便调用引入自定义表达方式，如将 `textRotation` 的 `120` 转换为 `-30`。确需引入此类转换时，说明依据与必要性，经维护者明确确认后再实施。
 - **最小公开导出面**：各包 `src/index.ts` 只导出约定公开 API 并显式标注 `@public`，内部实现保持包内私有，测试直接从内部模块路径导入。
