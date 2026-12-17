@@ -142,6 +142,10 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 `X14DataValidation.sqref` 复用 `XmSqref`，允许多个区域。规则按 `type` 和 `operator` 检查公式个数，省略属性时只在检查中使用默认值。公式文本分别保存在 `formula1.f` 和 `formula2.f`，不解析公式所指的区域。对于 `list` 和 `custom`，按 [MS-XLSX 正文](../../research/xlsx/worksheet/x14-data-validations.md) 允许 `x12ac:list` 替代 `formula1`，将其文本单独保存在 `list`。
 
+同一数据条的声明可分布在两处。标准规则的 `CfRule.extLst` 按顺序保留 `cfRuleId`（`x14:id`）和未知扩展。工作表的 `conditionalFormattings` 扩展保留区域、规则属性、公式和 `X14DataBar`。其中 `sqref` 复用 `XmSqref`，`priority` 与 `id` 均可省略。色阶、图标集和差异格式的 x14 子树可通过工作表的 `xmlDocument()` 查看。
+
+Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md) 检查数据条的阈值、长度和颜色节点的出现条件。默认值只用于局部校验。GUID 是否匹配属于引用语义，失配时也保留两处声明。`FCell.conditionalFormattings()` 仍只返回标准规则。
+
 切片器引用按宿主和扩展 URI 分派，匹配 URI 时忽略大小写，保留原有大小写。工作簿的 `slicerCaches` 分支保留 x14 或 x15 容器的 `namespace`，工作表的 `slicerList` 分支使用 x14 容器。两者都按声明顺序保留 x14 子元素的 `rId`，包括重复项。每个容器至少有一项。引用数量只表示目标 Part 的引用次数，读取时不加载目标。
 
 `PivotCacheDefinitionPart.extLst` 的 `pivotCacheDefinition` 分支保留 `pivotCacheId` 和四个可选布尔属性。省略时为 `undefined`。切片器缓存使用的 `pivotCacheId` 与工作簿的 `cacheId` 分属不同的声明，跨 Part 的关联检查留给 Facade。
@@ -202,8 +206,8 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的 worksheet Part 不存在 |
 | `INVALID_SHARED_STRINGS` | `sharedStrings` 关系存在但目标 Part 缺失，或根节点不是 `<sst>` |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"`（`value`/`valueType`/`richText`）时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |
-| `INVALID_WORKSHEET` | 切片器引用、迷你图或 x14 数据验证扩展结构或属性非法（含缺少 `xm:sqref`），或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
-| `INVALID_CELL_REF` | x14 数据验证的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<mergeCell ref>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
+| `INVALID_WORKSHEET` | 切片器引用、迷你图、条件格式或 x14 数据验证扩展结构或属性非法（含数据验证缺少 `xm:sqref`），或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
+| `INVALID_CELL_REF` | x14 数据验证或条件格式的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<mergeCell ref>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，样式记录缺失必填项或格式非法，或[坐标样式](./styles.md#6-单元格坐标样式)、[直接引用查询](./styles.md#52-查询边界与错误时机)、[命名样式查找与反查](./styles.md#8-命名样式查询)或[字体颜色查询](./styles.md#11-字体与颜色)出现损坏引用或歧义 |
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序或属性非法 |
@@ -246,6 +250,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 13. [worksheet/hyperlinks-dv-tables.md](../../research/xlsx/worksheet/hyperlinks-dv-tables.md)：`<hyperlinks>`、`<dataValidations>` 与 `<tableParts>`；
     [worksheet/x14-data-validations.md](../../research/xlsx/worksheet/x14-data-validations.md) 记录跨表验证与扩展规则的重存结果。
 14. [worksheet/auto-filter-cf.md](../../research/xlsx/worksheet/auto-filter-cf.md)：`<autoFilter>`（列筛选与 `<sortState>`）与 `<conditionalFormatting>`（`<cfRule>`、色阶、数据条与图标集）；
+    [worksheet/x14-data-bars.md](../../research/xlsx/worksheet/x14-data-bars.md) 记录数据条的两处声明及 GUID 失配时的重存结果。
 15. [table.md](../../research/xlsx/table.md)：`xl/tables/table*.xml`（`<table>`、`<tableColumns>` 与 `<tableStyleInfo>`）；
     [透视表区域](../../research/xlsx/pivot-table.md) 记录透视表定义中的区域、行列偏移与报表筛选区。
 16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；

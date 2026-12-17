@@ -5,10 +5,15 @@ import { isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseSignedInt, parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readStyleColor } from '../styles/color.js';
 import type { StyleColor } from '../styles/color.js';
 import { ICON_SET_TYPES } from './auto-filter.js';
 import type { IconSetType } from './auto-filter.js';
+import { X14, invalid, parseGuid, readSingleChild } from './x14-common.js';
+
+const CF_RULE_ID_URI = '{B025F937-C7B1-47D3-B67F-A62EFF666E3E}';
 
 /**
  * 条件格式规则类型枚举（`ST_CfType`，ECMA-376 Part 1 §18.18.12）。
@@ -118,10 +123,19 @@ export interface IconSet {
 }
 
 /**
+ * 标准条件格式规则的扩展。cfRuleId 保留 x14:id，未识别的扩展按原序保留。
+ * @public
+ */
+export type CfRuleExtension =
+    | { readonly type: 'cfRuleId'; readonly uri: string; readonly id: string }
+    | UnknownExtension;
+
+/**
  * 单条条件格式规则（对应 `<cfRule>`，ECMA-376 Part 1 §18.3.1.10）。
  * @public
  */
 export interface CfRule {
+    readonly extLst: readonly CfRuleExtension[];
     readonly priority: number;
     readonly type: CfType | undefined;
     readonly dxfId: number | undefined;
@@ -197,7 +211,14 @@ const TIME_PERIODS = new Set<string>([
     'lastWeek',
     'nextWeek',
 ]);
-const CFVO_TYPES = new Set<string>(['num', 'percent', 'max', 'min', 'formula', 'percentile']);
+export const CFVO_TYPES = new Set<string>([
+    'num',
+    'percent',
+    'max',
+    'min',
+    'formula',
+    'percentile',
+]);
 
 /**
  * 流式读取单个 `<conditionalFormatting>` 节点。
@@ -252,6 +273,7 @@ function readCfRule(r: XmlReader, tag: XmlStartTag, partPath: string): CfRule {
     let colorScale: ColorScale | undefined;
     let dataBar: DataBar | undefined;
     let iconSet: IconSet | undefined;
+    let extLst: readonly CfRuleExtension[] = [];
     let stage = 0;
 
     r.readChildren((child) => {
@@ -309,9 +331,43 @@ function readCfRule(r: XmlReader, tag: XmlStartTag, partPath: string): CfRule {
                 stage = 4;
                 iconSet = readIconSet(r, child, partPath);
                 break;
+            case 'extLst': {
+                if (stage === 5) throw invalid(partPath, 'Duplicate extLst in cfRule');
+                stage = 5;
+                let hasId = false;
+                extLst = readExtLst<CfRuleExtension>(
+                    r,
+                    isSpreadsheetNs,
+                    'INVALID_WORKSHEET',
+                    partPath,
+                    (reader, _tag, uri) => {
+                        if (uri?.toUpperCase() !== CF_RULE_ID_URI) return undefined;
+                        if (hasId) throw invalid(partPath, 'Duplicate x14:id in cfRule');
+                        hasId = true;
+                        const id = readSingleChild(reader, X14, 'id', partPath, () =>
+                            parseGuid(reader.readText(), partPath, 'x14:id'),
+                        );
+                        return { type: 'cfRuleId', uri, id };
+                    },
+                );
+                break;
+            }
         }
     });
 
+    return {
+        ...readCfRuleAttributes(tag, partPath),
+        priority,
+        dxfId: parseOptionalUint(tag.attr('dxfId'), 'cfRule', 'dxfId', partPath),
+        formulas,
+        colorScale,
+        dataBar,
+        iconSet,
+        extLst,
+    };
+}
+
+export function readCfRuleAttributes(tag: XmlStartTag, partPath: string) {
     const rawStdDev = tag.attr('stdDev');
     let stdDev: number | undefined;
     if (rawStdDev !== undefined) {
@@ -326,9 +382,7 @@ function readCfRule(r: XmlReader, tag: XmlStartTag, partPath: string): CfRule {
     }
 
     return {
-        priority,
         type: parseOptionalEnum<CfType>(tag.attr('type'), CF_TYPES, 'cfRule', 'type', partPath),
-        dxfId: parseOptionalUint(tag.attr('dxfId'), 'cfRule', 'dxfId', partPath),
         stopIfTrue: parseOptionalBool(tag.attr('stopIfTrue'), 'cfRule', 'stopIfTrue', partPath),
         aboveAverage: parseOptionalBool(
             tag.attr('aboveAverage'),
@@ -361,10 +415,6 @@ function readCfRule(r: XmlReader, tag: XmlStartTag, partPath: string): CfRule {
             'equalAverage',
             partPath,
         ),
-        formulas,
-        colorScale,
-        dataBar,
-        iconSet,
     };
 }
 
@@ -488,7 +538,7 @@ function readCfvo(tag: XmlStartTag, partPath: string): Cfvo {
     };
 }
 
-function parseOptionalUint(
+export function parseOptionalUint(
     raw: string | undefined,
     elementName: string,
     attrName: string,
@@ -508,7 +558,7 @@ function parseOptionalUint(
     return parsed;
 }
 
-function parseOptionalBool(
+export function parseOptionalBool(
     raw: string | undefined,
     elementName: string,
     attrName: string,
@@ -528,7 +578,7 @@ function parseOptionalBool(
     return parsed;
 }
 
-function parseOptionalEnum<T extends string>(
+export function parseOptionalEnum<T extends string>(
     raw: string | undefined,
     allowed: ReadonlySet<string>,
     elementName: string,

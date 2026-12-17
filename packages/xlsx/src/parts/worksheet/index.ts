@@ -79,6 +79,7 @@ export type {
 export type { Col } from './cols.js';
 export type {
     CfRule,
+    CfRuleExtension,
     CfType,
     Cfvo,
     CfvoType,
@@ -99,6 +100,13 @@ export type {
 } from './data-validations.js';
 export type { WorksheetExtension } from './extensions.js';
 export type { XmSqref } from './x14-common.js';
+export type {
+    X14CfRule,
+    X14Cfvo,
+    X14ConditionalFormatting,
+    X14ConditionalFormattingsExtension,
+    X14DataBar,
+} from './x14-conditional-formatting.js';
 export type { X14DataValidation, X14DataValidationsExtension } from './x14-data-validations.js';
 export type {
     X14Sparkline,

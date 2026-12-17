@@ -1316,3 +1316,188 @@ describe('工作表 x14 数据验证扩展', () => {
         );
     });
 });
+
+describe('工作表 x14 条件格式与数据条', () => {
+    const id = '{DA7ABA51-AAAA-BBBB-0001-000000000001}';
+    const min = '<x:cfvo type="autoMin"/>';
+    const max = '<x:cfvo type="autoMax"/>';
+    const idUri = '{b025f937-c7b1-47d3-b67f-a62eff666e3e}';
+    const standard = `<conditionalFormatting sqref="B2"><cfRule type="dataBar" priority="1">
+        <dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar>
+        <extLst><ext uri="other"><x:id>ignored</x:id></ext><ext uri="${idUri}"><x:id>${id}</x:id></ext></extLst>
+        </cfRule></conditionalFormatting>`;
+    function parse(body: string, base = '') {
+        return parseWorksheetPart(
+            makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_STRICT_NS}"
+           xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+           xmlns:m="http://schemas.microsoft.com/office/excel/2006/main">
+           <sheetData/>${base}<extLst><ext uri="{78C0D931-6437-407D-A8EE-F0AAD7539E65}">
+           <x:conditionalFormattings><x:conditionalFormatting pivot="0">${body}</x:conditionalFormatting></x:conditionalFormattings>
+           </ext><ext uri="other"><x:conditionalFormattings/></ext></extLst></worksheet>`),
+        );
+    }
+    function rule(bar: string) {
+        return `<x:cfRule type="dataBar" id="${id}">${bar}</x:cfRule>`;
+    }
+
+    it('保留阈值、显式颜色、混合规则顺序和不匹配的 GUID', () => {
+        const other = '{11111111-AAAA-BBBB-0001-000000000001}';
+        const sheet = parse(
+            `${rule(`<x:dataBar border="1" gradient="false" direction="rightToLeft" negativeBarBorderColorSameAsPositive="0">
+            ${min}${max}<x:borderColor rgb="FF333333"/><x:negativeFillColor rgb="FF880000"/>
+            <x:negativeBorderColor rgb="FFFF0000"/><x:axisColor rgb="FF000000"/></x:dataBar>`)}
+            <x:cfRule type="expression" priority="2" activePresent="1"><m:f>A1&gt;0</m:f></x:cfRule>
+            <m:sqref edited="0">B2 B4</m:sqref>`,
+            standard.replace(id, other),
+        );
+        const entries = sheet.conditionalFormattings[0]?.cfRules[0]?.extLst;
+        expect(entries).toMatchObject([
+            { type: 'unknown', uri: 'other' },
+            { type: 'cfRuleId', uri: idUri, id: other },
+        ]);
+        const first = entries?.[0];
+        if (first?.type !== 'unknown') throw new Error('missing unknown extension');
+        expect(first.node.rawStr()).toContain('ignored');
+        const [ext, unknown] = sheet.extLst;
+        if (ext?.type !== 'conditionalFormattings') throw new Error('missing extension');
+        expect(ext.conditionalFormattings).toMatchObject([
+            {
+                pivot: false,
+                sqref: { text: 'B2 B4', edited: false },
+                cfRules: [
+                    {
+                        id,
+                        priority: undefined,
+                        dataBar: {
+                            cfvos: [
+                                { type: 'autoMin', f: undefined },
+                                { type: 'autoMax', f: undefined },
+                            ],
+                            gradient: false,
+                            border: true,
+                            direction: 'rightToLeft',
+                            negativeBarBorderColorSameAsPositive: false,
+                            borderColor: { rgb: 'FF333333' },
+                            negativeFillColor: { rgb: 'FF880000' },
+                            negativeBorderColor: { rgb: 'FFFF0000' },
+                            axisColor: { rgb: 'FF000000' },
+                            minLength: undefined,
+                        },
+                    },
+                    {
+                        id: undefined,
+                        type: 'expression',
+                        priority: 2,
+                        activePresent: true,
+                        f: ['A1>0'],
+                        dataBar: undefined,
+                    },
+                ],
+            },
+        ]);
+        expect(unknown?.type).toBe('unknown');
+        expect(sheet.xmlDocument().root.rawStr()).toContain('ignored');
+    });
+
+    it('独立规则保留优先级、两条 xm:f、主题色和省略的区域', () => {
+        const part =
+            parse(`<x:cfRule type="dataBar" priority="3"><x:dataBar showValue="0" negativeBarColorSameAsPositive="1" axisPosition="none">
+            <x:cfvo type="num"><m:f>-5</m:f></x:cfvo>
+            <x:cfvo type="num"><m:f>10</m:f></x:cfvo>
+            <x:fillColor theme="4" tint="-0.25"/></x:dataBar></x:cfRule>`);
+        expect(part.extLst[0]).toMatchObject({
+            conditionalFormattings: [
+                {
+                    sqref: undefined,
+                    cfRules: [
+                        {
+                            priority: 3,
+                            id: undefined,
+                            dataBar: {
+                                showValue: false,
+                                cfvos: [{ f: '-5' }, { f: '10' }],
+                                fillColor: { theme: 4, tint: -0.25 },
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+
+    it('区域、规则和阈值分别保留其扩展', () => {
+        const ext = '<x:extLst><ext uri="extra"><x:payload/></ext></x:extLst>';
+        const part =
+            parse(`<x:cfRule type="dataBar" id="${id}"><x:dataBar><x:cfvo type="min">${ext}</x:cfvo>${max}
+            <x:negativeFillColor theme="3"/><x:axisColor rgb="FF000000"/></x:dataBar>${ext}</x:cfRule>${ext}`);
+        const extLst = [{ type: 'unknown', uri: 'extra' }];
+        expect(part.extLst[0]).toMatchObject({
+            conditionalFormattings: [
+                { extLst, cfRules: [{ extLst, dataBar: { cfvos: [{ extLst }, { extLst: [] }] } }] },
+            ],
+        });
+    });
+
+    it.each([
+        standard.replace(id, 'bad'),
+        standard.replace('</extLst>', `<ext uri="${idUri}"><x:id>${id}</x:id></ext></extLst>`),
+        standard.replace('</extLst>', '</extLst><extLst/>'),
+        standard.replace(`<x:id>${id}</x:id>`, '<id/>'),
+    ])('拒绝非法的标准规则扩展 %s', (base) => {
+        expect(() => parse('', base)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+
+    const bar = `<x:dataBar negativeBarColorSameAsPositive="1" axisPosition="none">${min}${max}</x:dataBar>`;
+    it.each([
+        `<x:cfRule type="expression" priority="1">${bar.replace('</x:dataBar>', '<x:fillColor theme="2"/></x:dataBar>')}</x:cfRule>`,
+        `<x:cfRule type="dataBar" priority="1">${bar}</x:cfRule>`,
+        rule(bar.replace('</x:dataBar>', '<x:fillColor theme="2"/></x:dataBar>')),
+        rule(bar.replace('axisPosition="none"', 'axisPosition="middle"')),
+        rule(bar.replace('axisPosition="none"', 'axisPosition="none" border="1"')),
+        rule(
+            bar.replace('negativeBarColorSameAsPositive="1"', 'negativeBarColorSameAsPositive="0"'),
+        ),
+        rule(
+            bar
+                .replace(
+                    'axisPosition="none"',
+                    'axisPosition="none" border="1" negativeBarBorderColorSameAsPositive="0"',
+                )
+                .replace('</x:dataBar>', '<x:borderColor theme="3"/></x:dataBar>'),
+        ),
+        '<x:cfRule type="dataBar"/>',
+        '<x:cfRule priority="0"/>',
+        '<x:cfRule priority="1" id="bad"/>',
+        '<x:cfRule priority="1"><m:f/><m:f/><m:f/><m:f/></x:cfRule>',
+        '<m:sqref>A1</m:sqref><x:cfRule priority="1"/>',
+        '<sqref>A1</sqref>',
+        rule('<x:dataBar/>'),
+        rule(`<x:dataBar>${max}${min}</x:dataBar>`),
+        rule(`<x:dataBar>${min}${max}${max}</x:dataBar>`),
+        rule(`<x:dataBar><x:cfvo type="min"><m:f>2</m:f></x:cfvo>${max}</x:dataBar>`),
+        rule(`<x:dataBar><x:cfvo type="num" gte="0"/>${max}</x:dataBar>`),
+        rule(`<x:dataBar gradient="bad">${min}${max}</x:dataBar>`),
+        rule(`<x:dataBar direction="left">${min}${max}</x:dataBar>`),
+        rule(`<x:dataBar axisPosition="midpoint">${min}${max}</x:dataBar>`),
+        rule(`<x:dataBar maxLength="101">${min}${max}</x:dataBar>`),
+        rule(`<x:dataBar minLength="40" maxLength="20">${min}${max}</x:dataBar>`),
+        rule(`<x:dataBar>${min}${max}<x:axisColor/><x:axisColor/></x:dataBar>`),
+        rule(`<x:dataBar>${min}${max}<x:axisColor/><x:fillColor/></x:dataBar>`),
+        rule(`<x:dataBar>${min}${max}<x:fillColor rgb="red"/></x:dataBar>`),
+        rule(`<x:dataBar>${min}${max}<axisColor/></x:dataBar>`),
+    ])('拒绝非法结构 %s', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+    it('拒绝非法区域引用', () => {
+        expect(() => parse('<m:sqref>B0</m:sqref>')).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CELL_REF', cellRef: 'B0' }),
+        );
+    });
+});
