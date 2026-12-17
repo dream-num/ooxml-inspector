@@ -8,6 +8,8 @@ import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readStyleColor } from '../styles/color.js';
 import type { StyleColor } from '../styles/color.js';
+import { readDxf } from '../styles/dxfs.js';
+import type { Dxf } from '../styles/dxfs.js';
 import {
     CFVO_TYPES,
     parseOptionalBool,
@@ -55,6 +57,8 @@ export interface X14CfRule
     readonly activePresent: boolean | undefined;
     readonly f: readonly string[];
     readonly dataBar: X14DataBar | undefined;
+    /** 规则直接携带的差量格式，与标准规则的 dxfId 分开读取。 */
+    readonly dxf: Dxf | undefined;
     readonly extLst: readonly UnknownExtension[];
 }
 
@@ -162,6 +166,7 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14CfRule {
     );
     const f: string[] = [];
     let dataBar: X14DataBar | undefined;
+    let dxf: Dxf | undefined;
     let extLst: readonly UnknownExtension[] = [];
     let stage = 0;
     r.readChildren((child) => {
@@ -174,18 +179,40 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14CfRule {
         const next = ['colorScale', 'dataBar', 'iconSet', 'dxf', 'extLst'].indexOf(child.name) + 1;
         if (child.namespace !== X14 || next <= stage)
             throw invalid(path, `Unexpected <${child.name}> in x14:cfRule`);
-        stage = next;
-        if (child.name === 'dataBar') {
+        if (child.name === 'dxf') {
+            if (
+                priority === undefined ||
+                stage !== 0 ||
+                attrs.type === 'colorScale' ||
+                attrs.type === 'dataBar' ||
+                attrs.type === 'iconSet'
+            )
+                throw invalid(path, 'Unexpected x14:dxf in x14:cfRule');
+            dxf = readInlineDxf(r, path);
+        } else if (child.name === 'dataBar') {
             if (attrs.type !== 'dataBar')
                 throw invalid(path, 'Unexpected x14:dataBar in x14:cfRule');
             dataBar = readDataBar(r, child, path, priority !== undefined);
         } else if (child.name === 'extLst')
             extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_WORKSHEET', path);
+        stage = next;
     });
     if ((attrs.type === 'dataBar' || priority === undefined) && !dataBar) {
         throw invalid(path, 'Missing x14:dataBar in x14:cfRule');
     }
-    return { ...attrs, id, priority, activePresent, f, dataBar, extLst };
+    return { ...attrs, id, priority, activePresent, f, dataBar, dxf, extLst };
+}
+
+function readInlineDxf(r: XmlReader, path: string): Dxf {
+    try {
+        return readDxf(r, path, 'cfRule');
+    } catch (cause) {
+        if (!(cause instanceof XlsxError) || cause.code !== 'INVALID_STYLES') throw cause;
+        throw new XlsxError('INVALID_WORKSHEET', `Invalid x14:dxf: ${cause.message}`, {
+            path,
+            cause,
+        });
+    }
 }
 
 function readDataBar(

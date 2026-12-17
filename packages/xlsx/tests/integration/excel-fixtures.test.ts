@@ -2339,3 +2339,75 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
         { name: 'Product' },
     ]);
 });
+
+it('标准公式按 dxfId 引用样式表，跨表公式直接携带 x14:dxf', () => {
+    const wb = openWorkbook(loadFixture('excel-native/worksheet/x14-differential-formats.xlsx'));
+    const ws = wb.worksheet('Scales')?.parts.worksheet;
+    const ext = ws?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+    expect(ws?.conditionalFormattings).toMatchObject([
+        {
+            sqref: 'A1:A5',
+            cfRules: [{ type: 'expression', dxfId: 1, formulas: ['A1>0'] }],
+        },
+    ]);
+    const rule = ext.conditionalFormattings[0]?.cfRules[0];
+    expect(rule).toMatchObject({
+        type: 'expression',
+        priority: 2,
+        stopIfTrue: true,
+        f: ['B1>Bounds!$B$1'],
+        dxf: {
+            font: { b: true, i: false, color: { rgb: 'FF123456' } },
+            numFmt: { numFmtId: 176, formatCode: '0.000%' },
+            fill: { patternFill: { bgColor: { rgb: 'FFFFE080' } } },
+        },
+    });
+    expect(rule).not.toHaveProperty('dxfId');
+    const standard = wb.parts.styles()?.dxfs[1];
+    expect(rule?.dxf).toStrictEqual(standard);
+    expect(rule?.dxf).not.toBe(standard);
+});
+
+it('内联差量格式保留六个样式分量、双操作数规则和空声明', () => {
+    const ws = openWorkbook(loadFixture('excel-resaved/worksheet/x14-inline-dxfs.xlsx')).worksheet(
+        'Scales',
+    )?.parts.worksheet;
+    const ext = ws?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+    const bgColor = { theme: 5, tint: 0.39997558519241921 };
+    expect(ext.conditionalFormattings).toMatchObject([
+        {
+            sqref: { text: 'B1:B5' },
+            cfRules: [
+                {
+                    type: 'expression',
+                    priority: 2,
+                    dxf: {
+                        font: { b: true, i: true, color: { rgb: 'FF123456' } },
+                        numFmt: { numFmtId: 176, formatCode: '0.0000' },
+                        fill: { patternFill: { bgColor } },
+                        alignment: { horizontal: 'center', wrapText: true },
+                        border: { bottom: { style: 'thin', color: { rgb: 'FF00AA00' } } },
+                        protection: { locked: false, hidden: true },
+                    },
+                },
+            ],
+        },
+        {
+            sqref: { text: 'C1:C5' },
+            cfRules: [
+                {
+                    type: 'cellIs',
+                    operator: 'between',
+                    f: ['Bounds!$A$1', 'Bounds!$C$1'],
+                    dxf: { font: undefined, fill: { patternFill: { bgColor } } },
+                },
+            ],
+        },
+        {
+            sqref: { text: 'D1:D5' },
+            cfRules: [{ type: 'expression', dxf: { font: undefined, fill: undefined } }],
+        },
+    ]);
+});

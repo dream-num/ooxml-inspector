@@ -34,11 +34,13 @@ packages/xlsx/src/parts/styles/
 ├── protection.ts     # <protection>（供 <xf> 与 <dxf> 复用）
 ├── xfs.ts            # <cellStyleXfs> / <cellXfs> / <xf>
 ├── cell-styles.ts    # <cellStyles> / <cellStyle>
-├── dxfs.ts           # <dxfs> / <dxf>（复用上述 6 个子读取器）
+├── dxfs.ts           # 读取样式表 <dxf> 和工作表 <x14:dxf>，复用上述 6 个子读取器
 └── table-styles.ts   # <tableStyles> / <tableStyle> / <tableStyleElement>
 ```
 
 `parseStylesPart(part)` 通过 `readXmlBytes` 校验根节点为 SpreadsheetML 命名空间的 `<styleSheet>`，在顶层 `r.readChildren(...)` 按子元素本地名委托给对应子模块读取函数（其中 `<extLst>` 通过公共 `readExtLst` 保留为 `UnknownExtension[]`）；非 SpreadsheetML 命名空间元素静默跳过；对 `<styleSheet>` 内重复出现的单例容器（如重复 `<fonts>`、`<cellXfs>`、`<extLst>`）立即抛出 `XlsxError('INVALID_STYLES')`。
+
+`readDxf` 同时供样式表和[工作表条件格式](README.md#31-通用基元与-extlst-扩展模式)使用。两处的格式分量都采用 SpreadsheetML 主命名空间。样式表中的 `dxf` 跳过未知子元素。工作表的 `x14:dxf` 拒绝未知或命名空间错误的直接子元素，嵌套的 `extLst` 原文从工作表的 `xmlDocument()` 读取。
 
 ## 3. 顶层契约与区块映射
 

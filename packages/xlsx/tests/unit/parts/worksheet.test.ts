@@ -1425,7 +1425,97 @@ describe('工作表 x14 条件格式与数据条', () => {
         });
     });
 
-    it('跳过未建模的 x14 colorScale、iconSet 与 dxf 子树，并可通过 xmlDocument 查看', () => {
+    describe('x14 内联差量格式', () => {
+        const expression = (body: string, priority = 1) =>
+            `<x:cfRule type="expression" id="${id}" priority="${priority}"><m:f>B1&gt;0</m:f>${body}</x:cfRule>`;
+        it('区分空 dxf 与省略，保留同一标识的多条规则和子扩展原文', () => {
+            const sheet = parse(`${expression('')}${expression('<x:dxf/>', 2)}
+                ${expression('<x:dxf><font><b val="0"/></font><numFmt numFmtId="172" formatCode="0_x002E_0"/><extLst><ext uri="extra"/></extLst></x:dxf><x:extLst><ext uri="rule"/></x:extLst>', 3)}
+                <m:sqref>B1:B5</m:sqref>`);
+            const ext = sheet.extLst[0];
+            if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+            const rules = ext.conditionalFormattings[0]?.cfRules;
+            expect(rules).toHaveLength(3);
+            expect(rules?.[0]?.dxf).toBeUndefined();
+            expect(rules?.[1]?.dxf).toStrictEqual({
+                font: undefined,
+                numFmt: undefined,
+                fill: undefined,
+                alignment: undefined,
+                border: undefined,
+                protection: undefined,
+            });
+            expect(rules?.[2]).toMatchObject({
+                id,
+                priority: 3,
+                dxf: {
+                    font: { b: false, i: undefined },
+                    numFmt: { numFmtId: 172, formatCode: '0.0' },
+                },
+            });
+            expect(rules?.[2]?.extLst).toMatchObject([{ type: 'unknown', uri: 'rule' }]);
+            expect(sheet.xmlDocument().root.rawStr()).toContain('uri="extra"');
+        });
+        it('无样式表时直接读取 SpreadsheetML 子元素', () => {
+            const body = `<x:dxf>
+                <fill><patternFill patternType="solid"><fgColor theme="3"/></patternFill></fill>
+                <alignment horizontal="right" wrapText="false"/>
+                <border><left style="dotted"><color indexed="5"/></left></border>
+                <protection locked="1" hidden="0"/>
+            </x:dxf>`;
+            const ext = parse(expression(body)).extLst[0];
+            if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+            expect(ext.conditionalFormattings[0]?.cfRules[0]?.dxf).toMatchObject({
+                fill: { patternFill: { patternType: 'solid', fgColor: { theme: 3 } } },
+                alignment: { horizontal: 'right', wrapText: false },
+                border: { left: { style: 'dotted', color: { indexed: 5 } } },
+                protection: { locked: true, hidden: false },
+            });
+        });
+        it.each([
+            '<font/><font/>',
+            '<protection/><font/>',
+            '<extLst/><border/>',
+            '<x:font/>',
+            '<notAStyle/>',
+            '<font><color rgb="FFF"/></font>',
+            '<numFmt numFmtId="5"/>',
+            '<fill><patternFill patternType="bad"/></fill>',
+            '<alignment horizontal="wrong"/>',
+            '<border><bottom style="bad"/></border>',
+            '<protection hidden="no"/>',
+        ])('内联样式错误保留工作表路径与原始原因 %s', (body) => {
+            expect(() => parse(expression(`<x:dxf>${body}</x:dxf>`))).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_WORKSHEET',
+                    path: '/xl/worksheets/sheet1.xml',
+                    cause: expect.objectContaining({ code: 'INVALID_STYLES' }),
+                }),
+            );
+        });
+        it.each([
+            expression('<dxf/>'),
+            '<x:cfRule type="expression"><m:f>A1</m:f><x:dxf/></x:cfRule>',
+            '<x:cfRule type="colorScale" priority="1"><x:dxf/></x:cfRule>',
+            '<x:cfRule type="iconSet" priority="1"><x:dxf/></x:cfRule>',
+            expression('<x:colorScale/><x:dxf/>'),
+            expression('<x:iconSet/><x:dxf/>'),
+            expression('<x:dxf/><x:dxf/>'),
+            expression('<x:extLst/><x:dxf/>'),
+            rule(
+                `<x:dataBar negativeBarColorSameAsPositive="1" axisPosition="none">${min}${max}</x:dataBar><x:dxf/>`,
+            ),
+            '<x:cfRule priority="1" type="dataBar"><x:dataBar negativeBarColorSameAsPositive="1" axisPosition="none"><x:cfvo type="min"/><x:cfvo type="max"/><x:fillColor rgb="FF123456"/></x:dataBar><x:dxf/></x:cfRule>',
+            '<x:cfRule priority="1" type="colorScale"><x:colorScale><x:cfvo type="min"/><x:cfvo type="max"/><x:color/><x:color/></x:colorScale><x:dxf/></x:cfRule>',
+            `<x:cfRule priority="1" type="iconSet"><x:iconSet>${'<x:cfvo type="percent"/>'.repeat(3)}</x:iconSet><x:dxf/></x:cfRule>`,
+        ])('拒绝内联差量格式位置冲突 %s', (body) => {
+            expect(() => parse(body)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+            );
+        });
+    });
+
+    it('读取内联差量格式并保留工作表的原始 XML', () => {
         const sheet = parse(
             `<x:cfRule type="colorScale" priority="1"><x:colorScale><x:cfvo type="min"/><x:cfvo type="max"/><x:color rgb="FFFF0000"/><x:color rgb="FF00FF00"/></x:colorScale></x:cfRule>
             <x:cfRule type="iconSet" priority="2"><x:iconSet iconSet="3Triangles"><x:cfvo type="percent"><m:f>0</m:f></x:cfvo><x:cfvo type="percent"><m:f>33</m:f></x:cfvo><x:cfvo type="percent"><m:f>67</m:f></x:cfvo></x:iconSet></x:cfRule>

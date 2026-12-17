@@ -142,7 +142,9 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 `X14DataValidation.sqref` 复用 `XmSqref`，允许多个区域。规则按 `type` 和 `operator` 检查公式个数，省略属性时只在检查中使用默认值。公式文本分别保存在 `formula1.f` 和 `formula2.f`，不解析公式所指的区域。对于 `list` 和 `custom`，按 [MS-XLSX 正文](../../research/xlsx/worksheet/x14-data-validations.md) 允许 `x12ac:list` 替代 `formula1`，将其文本单独保存在 `list`。
 
-同一数据条的声明可分布在两处。标准规则的 `CfRule.extLst` 按顺序保留 `cfRuleId`（`x14:id`）和未知扩展。工作表的 `conditionalFormattings` 扩展保留区域、规则属性、公式和 `X14DataBar`。其中 `sqref` 复用 `XmSqref`，`priority` 与 `id` 均可省略。色阶、图标集和差异格式的 x14 子树可通过工作表的 `xmlDocument()` 查看。
+同一数据条的声明可分布在两处。标准规则的 `CfRule.extLst` 按顺序保留 `cfRuleId`（`x14:id`）和未知扩展。工作表的 `conditionalFormattings` 扩展保留区域、规则属性、公式和 `X14DataBar`。其中 `sqref` 复用 `XmSqref`，`priority` 与 `id` 均可省略。色阶和图标集的 x14 子树可通过工作表的 `xmlDocument()` 查看。
+
+`X14CfRule.dxf` 保存规则内联的差量格式。省略时为 `undefined`，空元素返回六个分量均为 `undefined` 的 `Dxf`。解析器复用[样式表读取器](styles.md)，不查找标准规则的 `dxfId`，也不按标识或格式内容去重。色阶、数据条、图标集及缺少 `priority` 的规则不得携带内联差量格式。非法分量在加载工作表时抛出 `INVALID_WORKSHEET`，`cause` 保留 `INVALID_STYLES`。
 
 Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md) 检查数据条的阈值、长度和颜色节点的出现条件。默认值只用于局部校验。GUID 是否匹配属于引用语义，失配时也保留两处声明。`FCell.conditionalFormattings()` 仍只返回标准规则。
 
@@ -251,6 +253,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
     [worksheet/x14-data-validations.md](../../research/xlsx/worksheet/x14-data-validations.md) 记录跨表验证与扩展规则的重存结果。
 14. [worksheet/auto-filter-cf.md](../../research/xlsx/worksheet/auto-filter-cf.md)：`<autoFilter>`（列筛选与 `<sortState>`）与 `<conditionalFormatting>`（`<cfRule>`、色阶、数据条与图标集）；
     [worksheet/x14-data-bars.md](../../research/xlsx/worksheet/x14-data-bars.md) 记录数据条的两处声明及 GUID 失配时的重存结果。
+    [跨表条件格式中的内联差量格式](../../research/xlsx/worksheet/x14-differential-formats.md) 对照标准规则的样式索引和 x14 规则直接携带的格式。
 15. [table.md](../../research/xlsx/table.md)：`xl/tables/table*.xml`（`<table>`、`<tableColumns>` 与 `<tableStyleInfo>`）；
     [透视表区域](../../research/xlsx/pivot-table.md) 记录透视表定义中的区域、行列偏移与报表筛选区。
 16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；
