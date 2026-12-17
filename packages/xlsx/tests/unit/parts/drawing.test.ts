@@ -269,6 +269,42 @@ describe('绘图对象的兼容性分支', () => {
         <a:graphic><a:graphicData uri="${ns}">${body}</a:graphicData></a:graphic></d:graphicFrame>`;
     const choice = (body: string) =>
         `<m:AlternateContent><m:Choice Requires="v">${body}</m:Choice></m:AlternateContent>`;
+    const slicerNs = 'http://schemas.microsoft.com/office/drawing/2010/slicer';
+    function slicerFrame(body: string) {
+        const xml = wrap(
+            frame(body)
+                .replace(ns, slicerNs)
+                .replace('<a:graphic>', `<a:graphic xmlns:s="${slicerNs}">`),
+        );
+        const obj = parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object;
+        if (obj?.type !== 'graphicFrame') throw new Error('缺少图形框架');
+        return obj.graphic;
+    }
+    it('按载荷命名空间读取视图名和未知扩展，保留原始空白与声明次序', () => {
+        const graphic = slicerFrame(`<f:slicer/><s:slicer name=" A "><s:extLst>
+            <a:ext uri="future"><f:payload/></a:ext>
+        </s:extLst></s:slicer><s:slicer name=""/>`);
+        expect(graphic.slicers).toMatchObject([
+            { name: ' A ', extLst: [{ type: 'unknown', uri: 'future' }] },
+            { name: '', extLst: [] },
+        ]);
+        expect(graphic.slicers[0]?.extLst[0]?.node.rawStr()).toContain('<f:payload/>');
+        expect(slicerFrame('<f:slicer name="C"/>').slicers).toEqual([]);
+    });
+    it.each([
+        '<s:slicer/>',
+        '<s:slicer f:name="A"/>',
+        '<s:slicer name="A"><s:extLst/><s:extLst/></s:slicer>',
+        '<s:slicer name="A"><s:extLst><a:ext/></s:extLst></s:slicer>',
+        '<s:slicer name="A"><s:other/></s:slicer>',
+    ])('拒绝非法绘图切片器 %s', (body) => {
+        expect(() => slicerFrame(body)).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+            }),
+        );
+    });
     it.each([true, false])(
         '按命名空间和声明顺序保留多项选择、空回退与未知内容，Strict 宿主 %s',
         (strict) => {
