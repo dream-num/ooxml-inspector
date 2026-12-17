@@ -1761,8 +1761,7 @@ describe('integration: XLSX fixtures', () => {
             headEnd: undefined,
             tailEnd: { type: 'diamond', w: 'med', len: 'med' },
         });
-        expect(lines?.[3]?.headEnd).toBeUndefined();
-        expect(lines?.[3]?.tailEnd).toBeUndefined();
+        expect(lines?.[3]).toBeUndefined();
     });
 
     it('reads shapes-chart-picture.xlsx (shape with txBody, embedded chart graphicFrame, and embedded PNG pic)', () => {

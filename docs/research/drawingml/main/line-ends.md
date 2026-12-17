@@ -27,7 +27,7 @@ Excel for Mac 对未设置尺寸和显式设置中等尺寸的箭头均返回中
 | 起点宽而短的三角形，终点窄而长的椭圆 | `type="triangle" w="lg" len="sm"` | `type="oval" w="sm" len="lg"` |
 | 起点 `open_arrowhead`，终点 `stealth arrowhead`，均未设置尺寸 | `type="arrow"` | `type="stealth"` |
 | 仅终点为菱形，显式指定中等宽度和长度 | 省略 | `type="diamond" w="med" len="med"` |
-| 未设置装饰 | 省略 | 省略 |
+| 未设置装饰，整个 `a:ln` 省略 | 省略 | 省略 |
 
 ### 边界输入读取与重存
 
