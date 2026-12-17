@@ -12,10 +12,12 @@ import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
+import { readCustomViews, readViewChildren, viewAttributes } from '../shared/custom-views.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readStyleColor } from '../styles/color.js';
 import type { StyleColor } from '../styles/color.js';
+import type { SheetState } from '../workbook/index.js';
 import { readHeaderFooter } from '../worksheet/header-footer.js';
 import type { HeaderFooter } from '../worksheet/header-footer.js';
 import type { WorksheetRelRef } from '../worksheet/index.js';
@@ -78,6 +80,20 @@ export interface ChartsheetPageSetup {
 }
 
 /**
+ * 图表工作表自定义视图（ECMA-376 Part 1 §18.3.1.24）。
+ * @public
+ */
+export interface CustomChartsheetView {
+    readonly guid: string;
+    readonly scale: number | undefined;
+    readonly state: SheetState | undefined;
+    readonly zoomToFit: boolean | undefined;
+    readonly pageMargins: PageMargins | undefined;
+    readonly pageSetup: ChartsheetPageSetup | undefined;
+    readonly headerFooter: HeaderFooter | undefined;
+}
+
+/**
  * 图表工作表 Part（`xl/chartsheets/sheet*.xml`，ECMA-376 Part 1 §18.3.1.12 `CT_Chartsheet`）的 1:1 忠实只读模型。
  * @public
  */
@@ -85,6 +101,7 @@ export interface ChartsheetPart extends XmlPartModel {
     readonly sheetPr: ChartsheetPr | undefined;
     readonly sheetViews: readonly ChartsheetView[];
     readonly sheetProtection: ChartsheetProtection | undefined;
+    readonly customSheetViews: readonly CustomChartsheetView[] | undefined;
     readonly pageMargins: PageMargins | undefined;
     readonly pageSetup: ChartsheetPageSetup | undefined;
     readonly headerFooter: HeaderFooter | undefined;
@@ -130,6 +147,7 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
     let sheetPr: ChartsheetPr | undefined;
     let sheetViews: readonly ChartsheetView[] | undefined;
     let sheetProtection: ChartsheetProtection | undefined;
+    let customSheetViews: readonly CustomChartsheetView[] | undefined;
     let pageMargins: PageMargins | undefined;
     let pageSetup: ChartsheetPageSetup | undefined;
     let headerFooter: HeaderFooter | undefined;
@@ -196,6 +214,15 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
                     case 'sheetProtection':
                         sheetProtection = readChartsheetProtection(child, isStrict, partPath);
                         return;
+                    case 'customSheetViews':
+                        customSheetViews = readCustomViews(
+                            r,
+                            child,
+                            partPath,
+                            'chartsheet',
+                            (view) => readCustomChartsheetView(r, view, relNs, partPath),
+                        );
+                        return;
                     case 'pageMargins':
                         pageMargins = readPageMargins(child, partPath);
                         return;
@@ -231,7 +258,6 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
                     case 'picture':
                         picture = readRelRef(child, relNs, '<picture>', partPath);
                         return;
-                    case 'customSheetViews':
                     case 'drawingHF':
                     case 'webPublishItems':
                         return;
@@ -283,6 +309,7 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
         sheetPr,
         sheetViews,
         sheetProtection,
+        customSheetViews,
         pageMargins,
         pageSetup,
         headerFooter,
@@ -440,6 +467,47 @@ function readChartsheetProtection(
         spinCount,
         content,
         objects,
+    };
+}
+
+function readCustomChartsheetView(
+    r: XmlReader,
+    tag: XmlStartTag,
+    relNs: string,
+    path: string,
+): CustomChartsheetView {
+    const a = viewAttributes(tag, path, 'chartsheet');
+    let pageMargins: PageMargins | undefined;
+    let pageSetup: ChartsheetPageSetup | undefined;
+    let headerFooter: HeaderFooter | undefined;
+    readViewChildren(
+        r,
+        tag,
+        path,
+        'chartsheet',
+        ['pageMargins', 'pageSetup', 'headerFooter'],
+        (child) => {
+            switch (child.name) {
+                case 'pageMargins':
+                    pageMargins = readPageMargins(child, path);
+                    break;
+                case 'pageSetup':
+                    pageSetup = readChartsheetPageSetup(child, relNs, path);
+                    break;
+                case 'headerFooter':
+                    headerFooter = readHeaderFooter(r, child, path);
+                    break;
+            }
+        },
+    );
+    return {
+        guid: a.guid,
+        scale: a.scale(),
+        state: a.state(),
+        zoomToFit: a.flag('zoomToFit'),
+        pageMargins,
+        pageSetup,
+        headerFooter,
     };
 }
 

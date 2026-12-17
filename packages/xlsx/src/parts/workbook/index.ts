@@ -12,6 +12,7 @@ import {
     parseXmlBoolean,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readCustomViews } from '../shared/custom-views.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readSlicerCaches } from '../shared/slicer-references.js';
@@ -20,6 +21,7 @@ import { readBookViews } from './book-views.js';
 import type { WorkbookView } from './book-views.js';
 import { readCalcPr } from './calc-pr.js';
 import type { CalcPr } from './calc-pr.js';
+import { type CustomWorkbookView, readCustomWorkbookView } from './custom-views.js';
 import { readDefinedNames } from './defined-names.js';
 import type { DefinedName } from './defined-names.js';
 import { readExternalReferences } from './external-references.js';
@@ -33,6 +35,7 @@ import type { WorkbookProtection } from './workbook-protection.js';
 
 export type { WorkbookView, WorkbookVisibility } from './book-views.js';
 export type { CalcMode, CalcPr, RefMode } from './calc-pr.js';
+export type { CustomWorkbookView } from './custom-views.js';
 export type { DefinedName } from './defined-names.js';
 export type { ExternalReferenceRef } from './external-references.js';
 export type { FileVersion } from './file-version.js';
@@ -107,6 +110,7 @@ export interface WorkbookPart extends XmlPartModel {
     readonly externalReferences: readonly ExternalReferenceRef[];
     readonly definedNames: readonly DefinedName[];
     readonly calcPr: CalcPr | undefined;
+    readonly customWorkbookViews: readonly CustomWorkbookView[];
     /** 按 pivotCaches 中的声明顺序排列，未声明时为空数组。 */
     readonly pivotCaches: readonly PivotCacheRef[];
     readonly extLst: readonly (SlicerCachesExtension | UnknownExtension)[];
@@ -114,6 +118,21 @@ export interface WorkbookPart extends XmlPartModel {
 
 const WORKBOOK_OBJECTS = new Set<string>(['all', 'placeholders', 'none']);
 const UPDATE_LINKS_VALUES = new Set<string>(['userSet', 'never', 'always']);
+
+// 仅在出现 customWorkbookViews 时约束它与其他区块的相对位置。
+const beforeCustomViews = new Set([
+    'fileVersion',
+    'fileSharing',
+    'workbookPr',
+    'workbookProtection',
+    'bookViews',
+    'sheets',
+    'functionGroups',
+    'externalReferences',
+    'definedNames',
+    'calcPr',
+    'oleSize',
+]);
 
 /**
  * 通过 `XmlReader` 流式解析 `workbook.xml` Part 为忠实的 `WorkbookPart`。
@@ -129,6 +148,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
     let externalReferences: readonly ExternalReferenceRef[] | undefined;
     let definedNames: readonly DefinedName[] | undefined;
     let calcPr: CalcPr | undefined;
+    let customWorkbookViews: readonly CustomWorkbookView[] | undefined;
     let pivotCaches: readonly PivotCacheRef[] | undefined;
     let extLst: WorkbookPart['extLst'] | undefined;
 
@@ -142,10 +162,19 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
             );
         }
 
+        let pastCustomViews = false;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
             }
+            if (beforeCustomViews.has(child.name)) {
+                if (customWorkbookViews !== undefined)
+                    throw new XlsxError(
+                        'INVALID_WORKBOOK',
+                        `Unexpected <${child.name}> after <customWorkbookViews> in ${partPath}`,
+                        { path: partPath },
+                    );
+            } else if (child.name !== 'customWorkbookViews') pastCustomViews = true;
             switch (child.name) {
                 case 'fileVersion':
                     if (fileVersion !== undefined) {
@@ -227,6 +256,18 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                     }
                     calcPr = readCalcPr(child, partPath);
                     break;
+                case 'customWorkbookViews':
+                    if (customWorkbookViews !== undefined || pastCustomViews) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate or out-of-order <customWorkbookViews> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    customWorkbookViews = readCustomViews(r, child, partPath, 'workbook', (view) =>
+                        readCustomWorkbookView(r, view, partPath),
+                    );
+                    break;
                 case 'pivotCaches':
                     if (pivotCaches !== undefined) {
                         throw new XlsxError(
@@ -269,6 +310,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
         externalReferences: externalReferences ?? [],
         definedNames: definedNames ?? [],
         calcPr,
+        customWorkbookViews: customWorkbookViews ?? [],
         pivotCaches: pivotCaches ?? [],
         extLst: extLst ?? [],
     };

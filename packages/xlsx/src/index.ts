@@ -160,6 +160,7 @@ export type {
     ChartsheetPr,
     ChartsheetProtection,
     ChartsheetView,
+    CustomChartsheetView,
 } from './parts/chartsheet/index.js';
 export type { CommentsPart, SheetComment } from './parts/comments/index.js';
 export type {
@@ -295,6 +296,7 @@ export type {
 export type {
     CalcMode,
     CalcPr,
+    CustomWorkbookView,
     DefinedName,
     ExternalReferenceRef,
     FileVersion,
@@ -329,6 +331,7 @@ export type {
     ConditionalFormattingOperator,
     CustomFilter,
     CustomFilters,
+    CustomSheetView,
     DataBar,
     DataValidation,
     DataValidationErrorStyle,

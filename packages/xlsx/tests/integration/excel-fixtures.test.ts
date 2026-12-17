@@ -2339,3 +2339,98 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
         { name: 'Product' },
     ]);
 });
+
+describe('Excel 自定义视图', () => {
+    it('分别读取工作簿、工作表与图表工作表的声明', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/custom-views.xlsx'));
+        const views = wb.parts.workbook.customWorkbookViews;
+        expect(views).toMatchObject([
+            { name: 'Detail', activeSheetId: 1, showSheetTabs: false, includePrintSettings: false },
+            {
+                name: 'Summary',
+                activeSheetId: 4,
+                showSheetTabs: undefined,
+                includePrintSettings: undefined,
+            },
+        ]);
+        expect(wb.worksheet('Summary')?.parts.worksheet.customSheetViews).toMatchObject([
+            {
+                guid: views[0]?.guid,
+                scale: 135,
+                hiddenRows: true,
+                showGridLines: false,
+                pane: { ySplit: 1, state: 'frozenSplit' },
+                selection: { activeCell: 'B3', sqref: 'B3:D5' },
+                pageMargins: undefined,
+            },
+            { guid: views[1]?.guid, pageMargins: { left: 0.7 } },
+        ]);
+        expect(wb.worksheet('HiddenSheet')?.parts.worksheet.customSheetViews[0]?.state).toBe(
+            'hidden',
+        );
+        expect(wb.worksheet('VeryHiddenSheet')?.parts.worksheet.customSheetViews[0]?.state).toBe(
+            'veryHidden',
+        );
+        expect(wb.chartsheet('ChartTab')?.parts.chartsheet.customSheetViews).toMatchObject([
+            { guid: views[0]?.guid, zoomToFit: true, pageSetup: undefined },
+            {
+                guid: views[1]?.guid,
+                scale: 121,
+                pageSetup: { orientation: 'landscape', draft: true },
+                headerFooter: { oddHeader: '&CChart Header' },
+            },
+        ]);
+    });
+    it('保留视图内的分页、打印和筛选设置', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/custom-view-report.xlsx'));
+        const [view] = wb.worksheet('Summary')?.parts.worksheet.customSheetViews ?? [];
+        expect(view).toMatchObject({
+            filter: true,
+            showAutoFilter: true,
+            printArea: true,
+            showPageBreaks: true,
+            rowBreaks: { brk: [{ id: 10 }] },
+            colBreaks: { brk: [{ id: 5 }] },
+            printOptions: { gridLines: true },
+            pageSetup: { orientation: 'portrait' },
+            headerFooter: { oddHeader: '&CSales' },
+            autoFilter: { ref: 'G1:H4', filterColumns: [{ colId: 0 }] },
+        });
+    });
+});
+
+describe('自定义视图的错误时机', () => {
+    function badGuid(path: string) {
+        const files = unzipSync(loadFixture('excel-native/workbook/custom-views.xlsx'));
+        const source = strFromU8(files[path] ?? new Uint8Array());
+        files[path] = strToU8(
+            source.replace(/(<custom(?:Workbook|Sheet)View [^>]*guid=")[^"]+/, '$1bad'),
+        );
+        return zipSync(files);
+    }
+
+    it('打开工作簿时校验工作簿视图', () => {
+        expect(() => openWorkbook(badGuid('xl/workbook.xml'))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/workbook.xml' }),
+        );
+    });
+
+    it('按需加载时只校验当前页签', () => {
+        const wb = openWorkbook(badGuid('xl/worksheets/sheet1.xml'));
+        expect(wb.chartsheet('ChartTab')?.parts.chartsheet.customSheetViews).toHaveLength(2);
+        expect(() => wb.worksheet('Summary')).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+        const other = openWorkbook(badGuid('xl/chartsheets/sheet1.xml'));
+        expect(other.worksheet('Summary')?.parts.worksheet.customSheetViews).toHaveLength(2);
+        expect(() => other.chartsheet('ChartTab')).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_CHARTSHEET',
+                path: '/xl/chartsheets/sheet1.xml',
+            }),
+        );
+    });
+});

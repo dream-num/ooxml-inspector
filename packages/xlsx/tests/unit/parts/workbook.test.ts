@@ -302,3 +302,97 @@ describe('工作簿透视缓存引用', () => {
         );
     });
 });
+
+describe('工作簿自定义视图', () => {
+    const guid = '{AB012345-6789-ABCD-EF01-234567890123}';
+    const attrs = `name="A_x0020_B" guid="${guid}" activeSheetId="8"`;
+    const view = `<customWorkbookView ${attrs}/>`;
+    function parse(body: string) {
+        return parseWorkbookPart(
+            makePart(
+                '/xl/workbook.xml',
+                `<workbook xmlns="${SPREADSHEET_STRICT_NS}" xmlns:x="urn:test">${body}</workbook>`,
+            ),
+        ).customWorkbookViews;
+    }
+    it('区分活动工作表 ID 和索引，保留 Office 可省略的窗口尺寸', () => {
+        expect(parse('')).toEqual([]);
+        const [v] = parse(
+            `<customWorkbookViews><x:customWorkbookView/>${view}</customWorkbookViews>`,
+        );
+        expect(v).toMatchObject({
+            name: 'A B',
+            guid,
+            activeSheetId: 8,
+            windowWidth: undefined,
+            windowHeight: undefined,
+            showComments: undefined,
+            showSheetTabs: undefined,
+            extLst: [],
+        });
+    });
+    it('保留显式标志、带符号的窗口位置和视图内的未知扩展', () => {
+        const [v] =
+            parse(`<customWorkbookViews><customWorkbookView ${attrs} autoUpdate="true" mergeInterval="0"
+            changesSavedWin="0" onlySync="0" personalView="1" includePrintSettings="1" includeHiddenRowCol="false"
+            maximized="true" minimized="0" showHorizontalScroll="1" showVerticalScroll="0" showSheetTabs="1"
+            xWindow="-9" yWindow="+23" windowWidth="0" windowHeight="200" tabRatio="600" showFormulaBar="1"
+            showStatusbar="0" showComments="commIndAndComment" showObjects="placeholders">
+            <extLst><ext uri="u"><x:item/></ext></extLst></customWorkbookView></customWorkbookViews>`);
+        expect(v).toMatchObject({
+            autoUpdate: true,
+            mergeInterval: 0,
+            changesSavedWin: false,
+            onlySync: false,
+            personalView: true,
+            includePrintSettings: true,
+            includeHiddenRowCol: false,
+            maximized: true,
+            minimized: false,
+            showHorizontalScroll: true,
+            showVerticalScroll: false,
+            showSheetTabs: true,
+            xWindow: -9,
+            yWindow: 23,
+            windowWidth: 0,
+            windowHeight: 200,
+            tabRatio: 600,
+            showFormulaBar: true,
+            showStatusbar: false,
+            showComments: 'commIndAndComment',
+            showObjects: 'placeholders',
+        });
+        expect(v?.extLst[0]?.node.child('item', 'urn:test')?.name).toBe('item');
+    });
+    it.each([
+        '',
+        '<wrong/>',
+        view + view,
+        view.replace('name=', 'other='),
+        view.replace('activeSheetId=', 'other='),
+        view.replace(guid, guid.toLowerCase()),
+        view.replace('guid=', 'other='),
+        ...[
+            'mergeInterval="-1"',
+            'windowHeight="4294967296"',
+            'xWindow="-2147483649"',
+            'minimized="yes"',
+            'tabRatio="1.1"',
+            'showObjects="other"',
+            'showComments="all"',
+        ].map((a) => `<customWorkbookView ${attrs} ${a}/>`),
+        `<customWorkbookView ${attrs}><extLst/><extLst/></customWorkbookView>`,
+        `<customWorkbookView ${attrs}><bookViews/></customWorkbookView>`,
+    ])('拒绝非法自定义视图 %s', (body) => {
+        expect(() => parse(`<customWorkbookViews>${body}</customWorkbookViews>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/workbook.xml' }),
+        );
+    });
+    it('拒绝重复或乱序的容器', () => {
+        const v = `<customWorkbookViews>${view}</customWorkbookViews>`;
+        for (const body of [v + v, `${v}<calcPr/>`, `<extLst/>${v}`])
+            expect(() => parse(body)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKBOOK' }),
+            );
+    });
+});

@@ -1522,3 +1522,87 @@ describe('工作表 x14 条件格式与数据条', () => {
         );
     });
 });
+
+describe('工作表自定义视图', () => {
+    const guid = '{12345678-1234-ABCD-ABCD-123456789ABC}';
+    function parse(body: string) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:x="urn:test"><sheetData/>${body}</worksheet>`,
+            ),
+        ).customSheetViews;
+    }
+    const view = (content: string, attrs = '') =>
+        `<customSheetView guid="${guid}" ${attrs}>${content}</customSheetView>`;
+    const group = (s: string) => `<customSheetViews>${s}</customSheetViews>`;
+    it('普通视图和自定义视图分开，允许未解引用的 GUID 与显式零缩放', () => {
+        expect(parse('')).toEqual([]);
+        const [v] = parse(
+            group(
+                view(
+                    '<pane xSplit="2"/><selection activeCell="B2"/><extLst><ext uri="v"><x:a/></ext></extLst>',
+                    'scale="0" view="pageBreakPreview" topLeftCell="b2" colorId="64" state="veryHidden" showRuler="0" showRowCol="0" zeroValues="1" fitToPage="1" showFormulas="true" hiddenColumns="1" filterUnique="1" outlineSymbols="0"',
+                ),
+            ),
+        );
+        expect(v).toMatchObject({
+            guid,
+            scale: 0,
+            view: 'pageBreakPreview',
+            topLeftCell: 'b2',
+            state: 'veryHidden',
+            colorId: 64,
+            showRuler: false,
+            showRowCol: false,
+            zeroValues: true,
+            fitToPage: true,
+            showFormulas: true,
+            hiddenColumns: true,
+            filterUnique: true,
+            outlineSymbols: false,
+            pane: { xSplit: 2 },
+            selection: { activeCell: 'B2' },
+            showGridLines: undefined,
+        });
+        expect(v?.extLst[0]?.uri).toBe('v');
+    });
+    it.each([
+        '',
+        '<bad/>',
+        '<customSheetView/>',
+        view('') + view(''),
+        view('<bad/>'),
+        view('<selection/><pane/>'),
+        view('<selection/><selection/>'),
+        view('<pageMargins/>'),
+        view('<autoFilter/><printOptions/>'),
+        view('<extLst/><rowBreaks/>'),
+        ...[
+            'scale="9"',
+            'scale="401"',
+            'colorId="red"',
+            'view="plain"',
+            'state="none"',
+            'printArea="no"',
+        ].map((a) => view('', a)),
+    ])('拒绝非法工作表视图 %s', (s) => {
+        expect(() => parse(group(s))).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+    it('拒绝重复和乱序的容器', () => {
+        const g = group(view(''));
+        for (const body of [g + g, `${g}<sortState ref="A1"/>`, `<mergeCells/>${g}`])
+            expect(() => parse(body)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+            );
+    });
+    it('左上角位置须为单个坐标', () => {
+        expect(() => parse(group(view('', 'topLeftCell="A1:B2"')))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CELL_REF', cellRef: 'A1:B2' }),
+        );
+    });
+});
