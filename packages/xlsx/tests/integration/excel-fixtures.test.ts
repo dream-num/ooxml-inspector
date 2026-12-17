@@ -1742,6 +1742,91 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('保留原生形状的拉丁、东亚及符号字体声明，区分省略与显式零', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/text-fonts.xlsx'));
+        const expected = [
+            {
+                latin: {
+                    typeface: 'Arial',
+                    panose: '020B0604020202020204',
+                    pitchFamily: 34,
+                    charset: 0,
+                },
+                ea: {
+                    typeface: 'Microsoft YaHei',
+                    panose: '020B0503020204020204',
+                    pitchFamily: 34,
+                    charset: -122,
+                },
+                sym: { typeface: 'Times New Roman', pitchFamily: 18, charset: 0 },
+            },
+            {
+                latin: {
+                    typeface: 'Times New Roman',
+                    panose: '02020603050405020304',
+                    pitchFamily: 18,
+                    charset: 0,
+                },
+                ea: { typeface: 'MS Gothic', pitchFamily: 49, charset: -128 },
+                sym: undefined,
+            },
+            {
+                latin: { typeface: 'Wingdings', panose: undefined, pitchFamily: 2, charset: 2 },
+                ea: undefined,
+                sym: { typeface: 'Wingdings', panose: undefined, pitchFamily: 2, charset: 2 },
+            },
+            {
+                latin: {
+                    typeface: 'PingFang SC',
+                    panose: undefined,
+                    pitchFamily: undefined,
+                    charset: undefined,
+                },
+                ea: undefined,
+                sym: undefined,
+            },
+        ];
+        for (const [index, fonts] of expected.entries()) {
+            const obj = wb.worksheetAt(index)?.parts.drawing()?.anchors[0]?.object;
+            if (obj?.type !== 'sp') expect.unreachable();
+            const paragraph = obj.txBody?.paragraphs[0];
+            expect(paragraph?.runs[0]?.rPr).toMatchObject(fonts);
+            expect(paragraph?.endParaRPr).toMatchObject(fonts);
+        }
+    });
+
+    it('形状字符集越界时按需报告带原因的绘图错误', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/text-fonts.xlsx'));
+        const key = 'xl/drawings/drawing1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace('charset="-122"', 'charset="134"'));
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.drawing()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({ name: 'DrawingMlError', code: 'INVALID_DRAWING' }),
+            }),
+        );
+    });
+
+    it('图表默认字体的 pitchFamily 不在枚举中时按需报告图表错误', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/paragraph-defaults.xlsx'));
+        const key = 'xl/charts/chart1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(
+            xml.replace('<a:latin typeface="Arial"', '<a:latin typeface="Arial" pitchFamily="99"'),
+        );
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.charts()).toThrowError(
+            expect.objectContaining({
+                name: 'DrawingMlError',
+                code: 'INVALID_CHART',
+                path: '/xl/charts/chart1.xml',
+            }),
+        );
+    });
+
     it('读取图表、图例、标题的默认字符属性和形状的直接格式', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/paragraph-defaults.xlsx'));
         const parts = wb.worksheetAt(0)?.parts;
@@ -1749,9 +1834,9 @@ describe('integration: XLSX fixtures', () => {
         expect(chart?.txPr?.paragraphs[0]?.pPr?.defRPr).toMatchObject({
             sz: 1400,
             b: true,
-            latin: 'Arial',
-            ea: 'Arial',
-            cs: 'Arial',
+            latin: { typeface: 'Arial' },
+            ea: { typeface: 'Arial' },
+            cs: { typeface: 'Arial' },
         });
         expect(chart?.chart.legend?.txPr?.paragraphs[0]?.pPr?.defRPr).toMatchObject({
             sz: 1600,
@@ -1771,7 +1856,7 @@ describe('integration: XLSX fixtures', () => {
             sz: 1800,
             b: true,
             i: true,
-            latin: 'Arial',
+            latin: { typeface: 'Arial' },
             kern: 1100,
             spc: 125,
         });

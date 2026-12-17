@@ -88,6 +88,7 @@ export type {
     DrawingStretchInfo,
     DrawingTextBody,
     DrawingTextBodyPr,
+    DrawingTextFont,
     DrawingTextParagraph,
     DrawingTextParagraphPr,
     DrawingTextRun,

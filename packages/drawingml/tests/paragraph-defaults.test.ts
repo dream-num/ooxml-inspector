@@ -35,7 +35,7 @@ describe('段落默认字符属性', () => {
                     spc: '-1.25pt',
                     b: true,
                     baseline: 2000,
-                    latin: 'Arial',
+                    latin: { typeface: 'Arial' },
                     fill: { type: 'solidFill', color: { val: 'accent2' } },
                 },
                 extLst: [{ type: 'unknown', uri: 'x' }],
@@ -67,7 +67,7 @@ describe('段落默认字符属性', () => {
         </a:defRPr></a:pPr>`).paragraphs[0];
         expect(para?.pPr?.defRPr).toMatchObject({
             u: 'dotDashHeavy',
-            ea: '',
+            ea: { typeface: '' },
             cs: undefined,
             extLst: [{ type: 'unknown', uri: 'custom' }],
         });

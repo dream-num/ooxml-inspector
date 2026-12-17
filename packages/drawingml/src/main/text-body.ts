@@ -15,6 +15,8 @@ import type { DrawingMlErrorCode } from '../errors.js';
 import { UNIVERSAL_MEASURE_PATTERN } from './geometry.js';
 import { isDrawingFillTag, readDrawingFill } from './shape-props.js';
 import type { DrawingFill } from './shape-props.js';
+import { readTextFontAttributes } from './text-font.js';
+import type { DrawingTextFont } from './text-font.js';
 
 /**
  * 文本字符样式（`CT_TextCharacterProperties` / `<a:defRPr>` / `<a:rPr>` / `<a:endParaRPr>`）。
@@ -53,9 +55,10 @@ export interface DrawingTextRunPr {
     readonly spc: number | string | undefined;
     readonly baseline: number | undefined;
     readonly fill: DrawingFill | undefined;
-    readonly latin: string | undefined;
-    readonly ea: string | undefined;
-    readonly cs: string | undefined;
+    readonly latin: DrawingTextFont | undefined;
+    readonly ea: DrawingTextFont | undefined;
+    readonly cs: DrawingTextFont | undefined;
+    readonly sym: DrawingTextFont | undefined;
     readonly extLst: readonly DrawingExtension[];
 }
 
@@ -657,7 +660,7 @@ function readRunPr(
             : undefined;
 
     let fill: DrawingFill | undefined;
-    const fonts: Partial<Record<'latin' | 'ea' | 'cs', string>> = {};
+    const fonts: Partial<Record<'latin' | 'ea' | 'cs' | 'sym', DrawingTextFont>> = {};
     let extLst: readonly DrawingExtension[] = [];
 
     readPropertyChildren(r, tag, dmlNs, RUN_CHILDREN, errorCode, partPath, (child) => {
@@ -665,16 +668,22 @@ function readRunPr(
             fill = readDrawingFill(r, child, dmlNs, errorCode, partPath);
             return;
         }
-        if (child.name === 'latin' || child.name === 'ea' || child.name === 'cs') {
-            const typeface = child.attr('typeface');
-            if (typeface === undefined) {
-                throw new DrawingMlError(
-                    errorCode,
-                    `Missing required typeface on <a:${child.name}> in ${partPath}`,
-                    { path: partPath },
-                );
-            }
-            fonts[child.name] = typeface;
+        if (
+            child.name === 'latin' ||
+            child.name === 'ea' ||
+            child.name === 'cs' ||
+            child.name === 'sym'
+        ) {
+            fonts[child.name] = readTextFontAttributes(child, errorCode, partPath);
+            r.readChildren((nested) => {
+                if (nested.namespace === dmlNs) {
+                    throw new DrawingMlError(
+                        errorCode,
+                        `Unexpected <a:${nested.name}> in <a:${child.name}> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+            });
         } else if (child.name === 'extLst') {
             extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
         }
@@ -695,6 +704,7 @@ function readRunPr(
         latin: fonts.latin,
         ea: fonts.ea,
         cs: fonts.cs,
+        sym: fonts.sym,
         extLst,
     };
 }

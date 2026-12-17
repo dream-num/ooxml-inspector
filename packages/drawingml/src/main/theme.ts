@@ -6,10 +6,12 @@ import { readDrawingExtLst } from '../common/ext-lst.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
 import { createLazyXmlDocument, isDrawingMlMainNs } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
-import { parsePanose, parseSignedInt, trimXmlWs } from '../common/values.js';
+import { trimXmlWs } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
+import { readTextFontAttributes } from './text-font.js';
+import type { DrawingTextFont } from './text-font.js';
 
 /**
  * 主题颜色槽位索引枚举（`ST_ColorSchemeIndex`，ECMA-376 Part 1 §20.1.10.14）。
@@ -49,16 +51,8 @@ export interface ColorScheme {
     readonly folHlink: DrawingColor;
 }
 
-/**
- * 主题字体声明（`<a:latin>` / `<a:ea>` / `<a:cs>`，ECMA-376 Part 1 §21.1.2.3.7 `CT_TextFont`）。
- * @public
- */
-export interface ThemeFont {
-    readonly typeface: string;
-    readonly panose: string | undefined;
-    readonly pitchFamily: number | undefined;
-    readonly charset: number | undefined;
-}
+/** 主题字体集合中的字体声明。 @public */
+export type ThemeFont = DrawingTextFont;
 
 /**
  * 特定书写系统的补充字体（`<a:font>`，ECMA-376 Part 1 §20.1.4.1.16 `CT_SupplementalFont`）。
@@ -174,10 +168,6 @@ const COLOR_SCHEME_SLOTS: readonly ColorSchemeIndex[] = [
 ];
 
 const COLOR_SCHEME_INDEX_SET = new Set<string>(COLOR_SCHEME_SLOTS);
-const VALID_PITCH_FAMILIES = new Set<number>([
-    0, 1, 2, 16, 17, 18, 32, 33, 34, 48, 49, 50, 64, 65, 66, 80, 81, 82,
-]);
-
 const THEME_CHILD_ORDER = new Map<string, number>([
     ['themeElements', 0],
     ['objectDefaults', 1],
@@ -557,7 +547,7 @@ function readFontCollection(
                     );
                 }
                 stage = 1;
-                latin = readThemeFont(child, '<a:latin>', partPath);
+                latin = readTextFontAttributes(child, 'INVALID_THEME', partPath);
                 return;
             case 'ea':
                 if (stage !== 1) {
@@ -568,7 +558,7 @@ function readFontCollection(
                     );
                 }
                 stage = 2;
-                ea = readThemeFont(child, '<a:ea>', partPath);
+                ea = readTextFontAttributes(child, 'INVALID_THEME', partPath);
                 return;
             case 'cs':
                 if (stage !== 2) {
@@ -579,7 +569,7 @@ function readFontCollection(
                     );
                 }
                 stage = 3;
-                cs = readThemeFont(child, '<a:cs>', partPath);
+                cs = readTextFontAttributes(child, 'INVALID_THEME', partPath);
                 return;
             case 'font':
                 if (stage !== 3) {
@@ -619,51 +609,6 @@ function readFontCollection(
     }
 
     return { latin, ea, cs, fonts };
-}
-
-function readThemeFont(tag: XmlStartTag, context: string, partPath: string): ThemeFont {
-    const typeface = tag.attr('typeface');
-    if (typeface === undefined) {
-        throw new DrawingMlError(
-            'INVALID_THEME',
-            `Missing required typeface attribute on ${context} in ${partPath}`,
-            { path: partPath },
-        );
-    }
-    const rawPanose = tag.attr('panose');
-    const panose =
-        rawPanose !== undefined
-            ? parsePanose(rawPanose, `${context} panose`, 'INVALID_THEME', partPath)
-            : undefined;
-
-    const rawPitchFamily = tag.attr('pitchFamily');
-    let pitchFamily: number | undefined;
-    if (rawPitchFamily !== undefined) {
-        const pf = parseSignedInt(
-            rawPitchFamily,
-            `${context} pitchFamily`,
-            'INVALID_THEME',
-            partPath,
-            -128,
-            127,
-        );
-        if (!VALID_PITCH_FAMILIES.has(pf)) {
-            throw new DrawingMlError(
-                'INVALID_THEME',
-                `Invalid pitchFamily ${JSON.stringify(rawPitchFamily)} on ${context} in ${partPath}`,
-                { path: partPath },
-            );
-        }
-        pitchFamily = pf;
-    }
-
-    const rawCharset = tag.attr('charset');
-    const charset =
-        rawCharset !== undefined
-            ? parseSignedInt(rawCharset, `${context} charset`, 'INVALID_THEME', partPath, -128, 127)
-            : undefined;
-
-    return { typeface, panose, pitchFamily, charset };
 }
 
 function readSupplementalFont(tag: XmlStartTag, partPath: string): SupplementalFont {
