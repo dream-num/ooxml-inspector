@@ -5,8 +5,52 @@ import { decodeXmlBytes, normalizeXmlSource } from './decode.js';
 import { XmlError } from './errors.js';
 import type { CharRange } from './errors.js';
 
+const XML_NS_URI = 'http://www.w3.org/XML/1998/namespace';
 const XMLNS_URI = 'http://www.w3.org/2000/xmlns/';
 const EMPTY_ATTRS: readonly XmlAttr[] = [];
+
+/**
+ * 不可变原型链命名空间作用域（`null` 原型，避免与 `Object.prototype` 属性冲突）。
+ * @internal
+ */
+export type XmlNsScope = Readonly<Record<string, string>>;
+
+/** @internal */
+export const ROOT_NS_SCOPE: XmlNsScope = Object.assign(
+    Object.create(null) as Record<string, string>,
+    {
+        xml: XML_NS_URI,
+        xmlns: XMLNS_URI,
+    },
+);
+
+/**
+ * 若当前元素声明了新的 `xmlns` / `xmlns:*` 绑定，则在 `parent` 上派生子作用域；否则零分配复用 `parent`。
+ * @internal
+ */
+export function extendNsScope(
+    parent: XmlNsScope,
+    ownNs: Readonly<Record<string, string>>,
+): XmlNsScope {
+    let next: Record<string, string> | undefined;
+    for (const prefix in ownNs) {
+        const uri = ownNs[prefix];
+        if (uri === undefined) {
+            continue;
+        }
+        if (next === undefined) {
+            next = Object.create(parent) as Record<string, string>;
+        }
+        next[prefix] = uri;
+    }
+    return next ?? parent;
+}
+
+/** @internal */
+export function lookupNsScope(scope: XmlNsScope, prefix: string): string | undefined {
+    const uri = scope[prefix];
+    return uri !== undefined && uri !== '' ? uri : undefined;
+}
 
 /**
  * XML 元素上单个非 `xmlns` 属性的只读视图。
@@ -34,6 +78,7 @@ export class XmlNode {
     private readonly sourceHolder: XmlSourceHolder;
     private readonly _parent: XmlNode | undefined;
     private readonly _attrs: readonly XmlAttr[];
+    private readonly _nsScope: XmlNsScope;
     private _content: NodeContent;
     private readonly _startOffset: number;
     private _endOffset: number;
@@ -54,6 +99,7 @@ export class XmlNode {
         prefix: string | undefined,
         attrs: readonly XmlAttr[],
         startOffset: number,
+        nsScope: XmlNsScope = ROOT_NS_SCOPE,
     ) {
         this.sourceHolder = sourceHolder;
         this._parent = parent;
@@ -61,6 +107,7 @@ export class XmlNode {
         this.namespace = namespace;
         this.prefix = prefix;
         this._attrs = attrs;
+        this._nsScope = nsScope;
         this._content = undefined;
         this._startOffset = startOffset;
         this._endOffset = startOffset;
@@ -147,6 +194,15 @@ export class XmlNode {
     /** 返回全部非 `xmlns` / `xmlns:*` 声明属性。 */
     attrs(): readonly XmlAttr[] {
         return this._attrs;
+    }
+
+    /**
+     * 按前缀解析当前元素作用域内的命名空间 URI（含从祖先继承与内置 `xml`/`xmlns` 前缀）：
+     * - 传入 `''` 查询当前默认命名空间（`xmlns="..."`，被 `xmlns=""` 取消绑定时返回 `undefined`）；
+     * - 前缀未绑定时返回 `undefined`。
+     */
+    resolveNamespace(prefix: string): string | undefined {
+        return lookupNsScope(this._nsScope, prefix);
     }
 
     /**
@@ -396,6 +452,7 @@ export class XmlDocument {
 
         const startOffsetStack: number[] = [];
         const nodeStack: XmlNode[] = [];
+        const nsScopeStack: XmlNsScope[] = [ROOT_NS_SCOPE];
         let rootNode: XmlNode | undefined;
 
         parser.on('error', (err) => {
@@ -452,6 +509,8 @@ export class XmlDocument {
             }
 
             const parent = nodeStack[nodeStack.length - 1];
+            const parentNsScope = nsScopeStack[nsScopeStack.length - 1] ?? ROOT_NS_SCOPE;
+            const nsScope = extendNsScope(parentNsScope, tag.ns);
             const node = new XmlNode(
                 doc,
                 parent,
@@ -460,6 +519,7 @@ export class XmlDocument {
                 tag.prefix !== '' ? tag.prefix : undefined,
                 attrs ?? EMPTY_ATTRS,
                 startOffset,
+                nsScope,
             );
 
             if (parent !== undefined) {
@@ -468,6 +528,7 @@ export class XmlDocument {
                 rootNode = node;
             }
             nodeStack.push(node);
+            nsScopeStack.push(nsScope);
         });
 
         parser.on('text', (text) => {
@@ -483,6 +544,7 @@ export class XmlDocument {
         parser.on('closetag', () => {
             if (parseError !== undefined) return;
             const closed = nodeStack.pop();
+            nsScopeStack.pop();
             closed?._setEndOffset(parser.position);
         });
 
