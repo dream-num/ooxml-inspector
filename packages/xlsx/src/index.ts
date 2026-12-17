@@ -12,6 +12,8 @@ export type {
     ChartDataLabel,
     ChartDataLabelPos,
     ChartDataLabels,
+    ChartDataLabelsExtension,
+    ChartDataLabelsExtensionChild,
     ChartDataPoint,
     ChartDataTable,
     ChartDisplayUnits,

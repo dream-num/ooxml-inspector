@@ -6,6 +6,8 @@ import { readDrawingShapeProperties } from '../main/shape-props.js';
 import type { DrawingShapeProperties } from '../main/shape-props.js';
 import { readDrawingTextBody } from '../main/text-body.js';
 import type { DrawingTextBody } from '../main/text-body.js';
+import { readDataLabelsExtLst } from './data-labels-extensions.js';
+import type { ChartDataLabelsExtension } from './data-labels-extensions.js';
 import { readSeriesExtLst } from './series-extensions.js';
 import type { ChartSeriesExtension } from './series-extensions.js';
 import {
@@ -240,6 +242,7 @@ export interface ChartDataLabels {
     readonly separator: string | undefined;
     readonly showLeaderLines: boolean | undefined;
     readonly leaderLines: ChartLines | undefined;
+    readonly extLst: readonly ChartDataLabelsExtension[];
 }
 
 /**
@@ -1256,6 +1259,7 @@ export function readChartDataLabels(
     let separator: string | undefined;
     let showLeaderLines: boolean | undefined;
     let leaderLines: ChartLines | undefined;
+    let extLst: readonly ChartDataLabelsExtension[] = [];
     let hasSharedGroup = false;
     let stage = 0;
 
@@ -1296,6 +1300,7 @@ export function readChartDataLabels(
                 );
             }
             stage = 16;
+            extLst = readDataLabelsExtLst(r, cNs, dmlNs, partPath);
             return;
         }
         if (deleted !== undefined) {
@@ -1393,6 +1398,7 @@ export function readChartDataLabels(
         separator,
         showLeaderLines,
         leaderLines,
+        extLst,
     };
 }
 

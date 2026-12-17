@@ -1832,6 +1832,47 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('读取 Excel 柱形图的引导线开关和样式，保留饼图的空扩展', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-label-leaders.xlsx'));
+        const charts = wb.worksheetAt(0)?.parts.charts();
+        const bars = charts?.[0]?.chart.plotArea.charts[0];
+        const pie = charts?.[2]?.chart.plotArea.charts[0];
+        if (bars?.type !== 'barChart' || pie?.type !== 'pieChart') expect.unreachable();
+        const uri = '{CE6537A1-D6FC-4f65-9D91-7224C49458BB}';
+        expect(bars.ser[0]?.dLbls?.extLst).toStrictEqual([
+            { type: 'dataLabels', uri, children: [{ type: 'showLeaderLines', val: false }] },
+        ]);
+        const labels = bars.ser[1]?.dLbls;
+        expect(labels?.showLeaderLines).toBe(false);
+        expect(labels?.leaderLines).toBeUndefined();
+        expect(labels?.extLst).toMatchObject([
+            {
+                type: 'dataLabels',
+                uri,
+                children: [
+                    { type: 'showLeaderLines', val: true },
+                    {
+                        type: 'leaderLines',
+                        spPr: {
+                            ln: {
+                                w: 28575,
+                                fill: {
+                                    type: 'solidFill',
+                                    color: { type: 'srgbClr', val: '174B91' },
+                                },
+                            },
+                        },
+                    },
+                ],
+            },
+        ]);
+        expect(pie.ser[0]?.dLbls?.showLeaderLines).toBe(false);
+        expect(pie.ser[0]?.dLbls?.extLst).toStrictEqual([
+            { type: 'dataLabels', uri, children: [] },
+        ]);
+        expect(pie.dLbls?.extLst).toStrictEqual([]);
+    });
+
     it('reads charts.xlsx (4 real Excel charts: barChart, lineChart, pieChart, scatterChart)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/charts.xlsx'));
         const sheet = wb.worksheetAt(0);

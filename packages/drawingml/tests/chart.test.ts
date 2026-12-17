@@ -456,3 +456,86 @@ describe('系列、数据点与单个标签的标识扩展', () => {
         `<c:dLbls><c:dLbl><c:idx val="0"/>${list(ext(''))}</c:dLbl></c:dLbls>`,
     ])('拒绝已识别扩展的非法结构 %#', (body) => expectChartError(wrap(body)));
 });
+
+describe('数据标签集合的引导线扩展', () => {
+    const uri = '{CE6537A1-D6FC-4f65-9D91-7224C49458BB}';
+    const ns = 'http://schemas.microsoft.com/office/drawing/2012/chart';
+    const ext = (body: string) => `<c:ext uri="${uri}">${body}</c:ext>`;
+    const list = (body: string) => `<c:extLst>${body}</c:extLst>`;
+    function chart(labels: string, strict = false) {
+        const c = strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS;
+        const a = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
+        return `<c:chartSpace xmlns:c="${c}" xmlns:a="${a}" xmlns:x="${ns}">
+            <c:chart><c:plotArea><c:pieChart>
+            <c:ser><c:idx val="0"/><c:order val="0"/><c:dLbls><c:showVal/></c:dLbls></c:ser>
+            <c:dLbls>${labels}</c:dLbls></c:pieChart></c:plotArea></c:chart>
+            </c:chartSpace>`;
+    }
+
+    it('分别保留标准引导线和 Strict 图表扩展，区分省略的 val 和显式布尔值', () => {
+        const extra = ext(
+            `<x:showLeaderLines/><x:leaderLines><c:spPr><a:ln w="12700"/></c:spPr></x:leaderLines>`,
+        );
+        const xml = chart(
+            `<c:showLeaderLines val="0"/><c:leaderLines/>${list(extra.replace(uri, uri.toLowerCase()))}`,
+            true,
+        );
+        const plot = parseChartXml(xml).chart.plotArea.charts[0];
+        if (plot?.type !== 'pieChart') expect.unreachable();
+        expect(plot.ser[0]?.dLbls?.extLst).toStrictEqual([]);
+        expect(plot.dLbls?.showLeaderLines).toBe(false);
+        expect(plot.dLbls?.leaderLines).toStrictEqual({ spPr: undefined });
+        const entry = plot.dLbls?.extLst[0];
+        if (entry?.type !== 'dataLabels') expect.unreachable();
+        expect(entry.uri).toBe(uri.toLowerCase());
+        expect(entry.children[0]).toStrictEqual({ type: 'showLeaderLines', val: undefined });
+        expect(entry.children[1]).toMatchObject({
+            type: 'leaderLines',
+            spPr: { ln: { w: 12700 } },
+        });
+    });
+
+    it('同一扩展中的相邻节点与重复声明保留顺序，空扩展与缺失的 URI 分开读取', () => {
+        const children = `<x:layout><c:manualLayout/></x:layout>
+            <x:showLeaderLines val="false"/><x:leaderLines/>
+            <x:showLeaderLines val="true"/><a:showLeaderLines val="other"/>`;
+        const all = `<c:ext><x:showLeaderLines val="other"/></c:ext>${ext(children)}${ext('')}<c:ext uri="other"/>`;
+        const plot = parseChartXml(chart(list(all))).chart.plotArea.charts[0];
+        if (plot?.type !== 'pieChart') expect.unreachable();
+        expect(plot.dLbls?.showLeaderLines).toBeUndefined();
+        const entries = plot.dLbls?.extLst ?? [];
+        const first = entries[0];
+        if (first?.type !== 'unknown') expect.unreachable();
+        expect(first.uri).toBeUndefined();
+        expect(first.node.child('showLeaderLines', ns)?.attr('val')).toBe('other');
+        const entry = entries[1];
+        if (entry?.type !== 'dataLabels') expect.unreachable();
+        const layout = entry.children[0];
+        if (layout?.type !== 'unknown') expect.unreachable();
+        expect(layout.node.child('manualLayout', DRAWINGML_CHART_NS)).toBeDefined();
+        expect(entry.children.slice(1, 4)).toStrictEqual([
+            { type: 'showLeaderLines', val: false },
+            { type: 'leaderLines', spPr: undefined },
+            { type: 'showLeaderLines', val: true },
+        ]);
+        expect(entry.children[4]).toMatchObject({
+            type: 'unknown',
+            node: { namespace: DRAWINGML_MAIN_NS },
+        });
+        expect(entries[2]).toStrictEqual({ type: 'dataLabels', uri, children: [] });
+        expect(entries[3]).toMatchObject({ type: 'unknown', uri: 'other' });
+        expect(() => JSON.stringify(entries)).not.toThrow();
+    });
+
+    it.each([
+        list('<c:wrong/>'),
+        list(ext('<x:showLeaderLines val="yes"/>')),
+        list(ext('<x:showLeaderLines><x:leaderLines/></x:showLeaderLines>')),
+        list(ext('<x:leaderLines><c:spPr/><c:spPr/></x:leaderLines>')),
+        list(ext('<x:leaderLines><c:spPr><a:ln w="-1"/></c:spPr></x:leaderLines>')),
+        list(ext('')) + list(ext('')),
+        `${list(ext(''))}<c:showLeaderLines/>`,
+    ])('拒绝非法的开关、线条或扩展列表结构 %s', (body) => {
+        expectChartError(chart(body));
+    });
+});

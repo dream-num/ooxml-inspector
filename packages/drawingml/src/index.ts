@@ -29,6 +29,10 @@ export type {
     ChartTrendlineLabel,
     ChartTx,
 } from './chart/data.js';
+export type {
+    ChartDataLabelsExtension,
+    ChartDataLabelsExtensionChild,
+} from './chart/data-labels-extensions.js';
 export { parseChartPart } from './chart/index.js';
 export type {
     Chart,

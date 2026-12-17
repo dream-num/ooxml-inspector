@@ -72,4 +72,6 @@
   - 数据源与系列细节：`ChartNumDataSource`、`ChartAxDataSource`（含 `multiLvlStrRef`）、`ChartSerTx`、`ChartDataLabels`/`ChartDataLabel`、`ChartDataPoint`、`ChartMarker`、`ChartTrendline`、`ChartErrorBars`。
   - `ChartSeriesBase`、`ChartDataPoint` 与 `ChartDataLabel` 的 `extLst` 各自按顺序返回 `readonly ChartSeriesExtension[]`。按[实测 URI](../research/drawingml/chart-identifiers.md) 忽略大小写识别 `uniqueId`，保留 URI 大小写和 `val` 字符串。已知条目应当有且只有一个 `c16:uniqueId` 子元素，且必须声明 `val`，否则抛出 `INVALID_CHART`。其他条目（含省略 URI 的条目）保留原始节点。
     - `CT_ChartUniqueID` 的 `val` 使用字符串类型。上述挂载位置依据样张识别，不另加 GUID 格式限制。缺少标识时不生成新值，不要求不同对象的标识互异，也不依据标识关联数据点和标签。
+  - `ChartDataLabels.extLst` 只描述标签集合，与单个标签的扩展分开。按 URI 忽略大小写识别 `dataLabels`，其余条目保留原始节点。[Excel 会写出空扩展，也会把开关和样式放进同一条扩展](../research/drawingml/chart-label-leaders.md)，因此 `children` 按顺序保留所有子元素，允许空数组。仅展开 `c15:showLeaderLines` 和 `c15:leaderLines`，后者复用 `ChartLines`，其他子元素保留为独立的 `XmlNode`。
+    - 扩展开关的 `val` 省略时为 `undefined`。原有标准字段 `showLeaderLines` 仍按图表布尔值的规则将空元素读为真。两处开关分别读取，不判断最终显示效果。
   - 严格区分 ChartML 整百分比词法（Strict 必须带 `%`，Transitional 接受裸整数或 `%`）与 Strict 禁止 `<c:legacyDrawingHF>` 的约束。
