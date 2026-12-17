@@ -129,6 +129,7 @@
 
 | 文件 | 母本与处理 | 覆盖规则 | 研究档案 |
 | --- | --- | --- | --- |
+| [`excel-resaved/drawing/chartex-bin-count.xlsx`](./excel-resaved/drawing/chartex-bin-count.xlsx) | 用[分箱脚本](../../../../docs/research/drawingml/chartex-binning.py)在[混合图表](./excel-native/drawing/chartex-mixed.xlsx)中添加 `binCount val="5"` 后由 Excel 重存 | [分箱写法对照](../../../../docs/research/drawingml/chart-ex.md#分箱写法对照) |
 | [`excel-resaved/drawing/custom-geometry.xlsx`](./excel-resaved/drawing/custom-geometry.xlsx) | 在[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)中替换首个形状的几何 XML，交由 Excel 调整并重存 | 导向公式、两类手柄、连接点、文本矩形和六类路径命令 | [形状几何与调整值](../../../../docs/research/drawingml/main/custom-geometry.md) |
 | [`excel-resaved/drawing/picture-tiling.xlsx`](./excel-resaved/drawing/picture-tiling.xlsx) | 复用[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)的 PNG，直接写入图片和图表背景平铺，Excel 设置形状纹理并重存 | 形状、图片和图表背景中的平铺偏移、缩放、翻转和对齐 | [tile.md](../../../../docs/research/drawingml/main/tile.md) |
 | [`excel-resaved/styles/merged-cell-coordinates.xlsx`](./excel-resaved/styles/merged-cell-coordinates.xlsx) | [`synthetic/styles/merged-cell-coordinates.xlsx`](./synthetic/styles/merged-cell-coordinates.xlsx)，Excel 直接重存 | 合并区域逐格查询的重存结果 | [坐标规则](../../../../docs/research/xlsx/styles/coordinate-spec.md) |

@@ -1,6 +1,6 @@
 # ChartEx 的数据、系列和坐标轴
 
-[工作表中的图表引用](../xlsx/drawing-alternatives.md)说明如何从绘图定位 ChartEx 部件。解包时需读取关系目标。文件名可能随重存变化。
+[工作表中的图表引用](../xlsx/drawing-alternatives.md)说明如何从绘图定位 ChartEx 部件。解包时需读取关系目标。文件名可能随重存变化。Mac Excel 的排列图轴引用与直方图分箱数值都观察到 `val` 属性写法，XSD 对应位置使用元素文本。
 
 ## 规范
 
@@ -12,6 +12,15 @@
 - `CT_Chart` 必须包含 plotArea，后者必须包含 plotAreaRegion。[series](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/86df19ea-8e94-49fc-9160-377c1b40b985) 的 layoutId 必填，取值为 boxWhisker、clusteredColumn、funnel、paretoLine、regionMap、sunburst、treemap、waterfall。dataId 的编号写在 val 上。系列可声明多个 `axisId`。[ST_AxisId](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/80d24e4a-c3a3-42c0-8a20-60cf964b4341) 是无符号整数，XSD 以元素文本承载数值，没有声明 `val` 属性。[轴](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/f2235d6d-370d-49b9-8a74-2232ffc8ab76)的 id 必填，并且须有 catScaling 或 valScaling 之一。轴和系列的 hidden 省略时默认为假。
 - 系列与标题的 tx 可以是富文本或 txData。txData 允许 f、v 或依次出现的 f 和 v。标题和图例默认分别靠上和靠右，两者默认居中且不覆盖绘图区。
 - 分类轴的 gapWidth 允许 auto 或非负数。数值轴的 majorUnit 和 minorUnit 允许 auto 或正数。标题与图例的 offset 一旦出现，须同时提供 top 和 left。扩展列表中的 cx:ext 可省略 uri。
+
+### 系列布局
+
+[MS-ODRAWXML 的 CT_SeriesLayoutProperties](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/1ff5c9ad-828a-4d0c-be72-07754eba3588) 和 [§5.22 XSD](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/e2723b0a-9120-42a5-bd11-c252ccb13c1e) 规定 `layoutPr` 的子元素均可省略，依次为父标签布局、区域标签布局、显示选项、聚合或分箱、地理信息、统计方法、小计及扩展。同一项至多出现一次。
+
+- `parentLabelLayout` 与 `regionLabelLayout` 的 `val` 必填。前者可取 `none`、`banner`、`overlapping`，后者可取 `none`、`bestFitOnly`、`showAll`。
+- `visibility` 的连接线、平均线、均值标记、非离群点与离群点分别由五个可选布尔属性声明。`statistics` 的 `quartileMethod` 允许 `inclusive` 和 `exclusive`。XSD 未为这些属性指定默认值。
+- 空元素 `aggregation` 与 [`binning`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/2e5dfc5a-d3b7-4390-bc00-188a2fefcb3a) 互斥。`intervalClosed` 可为 `l` 或 `r`，`underflow` 与 `overflow` 可为 double 或 `auto`。这些属性均可省略。分箱子元素可省略，出现时为 `binSize`（double）和 `binCount`（unsignedInt）之一。正文与 XSD 均使用简单类型，数值写在元素文本中。
+- [`subtotals`](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/4fc38c3f-c55e-4453-8a06-21f92056554e) 允许零个或多个 `idx`。每项的 `val` 是必填无符号整数。
 
 ## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
 
@@ -37,6 +46,34 @@
 
 排列图声明轴 0、1、2。柱形系列中写出 `<cx:axisId val="1"/>`，折线系列中写出 `<cx:axisId val="2"/>`。两项均没有元素文本，与 §5.22 的 XSD 不同。重存副本时部分公式引用的隐藏名称重新编号，两个轴引用的属性写法和值均未变。
 
+### 原生系列布局
+
+[五图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-series.xlsx)重存前后，以下布局声明均未改变。
+
+| 系列 | `layoutPr` 中的声明 |
+| --- | --- |
+| 箱形图 | `visibility` 写出 `meanLine="0"`、`meanMarker="1"`、`nonoutliers="0"`、`outliers="1"`，省略 `connectorLines`。`statistics` 写出 `quartileMethod="exclusive"` |
+| 树状图 | `parentLabelLayout val="overlapping"` |
+| 排列图柱形系列 | `binning intervalClosed="r"`，省略分箱数和宽度 |
+| 旭日图、排列图折线系列、漏斗图 | 省略 `layoutPr` |
+
+[瀑布图](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-waterfall.xlsx)的 `layoutPr` 中有空的 `subtotals`。该文件和上表的五图样张均未写出小计索引。
+
+### 分箱写法对照
+
+[混合样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-mixed.xlsx)的直方图写出 `<cx:binning intervalClosed="r"/>`。从仓库根目录运行 `python3 docs/research/drawingml/chartex-binning.py` 可[生成六份合成输入](./chartex-binning.py)。脚本只改动 `xl/charts/chartEx1.xml` 中的分箱声明，输出副本路径，不调用 Excel。
+
+| 相对原生直方图的改动 | Excel 打开时的观察 | 重存结果 |
+| --- | --- | --- |
+| 改为 `intervalClosed="l"` | 读到折线图和直方图 | 保留 `l` |
+| 添加 `underflow="3"` 与 `overflow="30"` | 读到两幅图 | 保留两个边界 |
+| 添加 `<cx:binCount>5</cx:binCount>` | 提示尝试恢复，选择“否” | 未保存 |
+| 添加 `<cx:binSize>5</cx:binSize>` | 提示尝试恢复，选择“否” | 未保存 |
+| 添加 `<cx:binCount val="5"/>` | 读到两幅图 | 保留 `val` 属性 |
+| 添加 `<cx:binSize val="5"/>` | 读到两幅图 | 保留 `val` 属性 |
+
+[分箱数重存件](../../../packages/xlsx/tests/fixtures/excel-resaved/drawing/chartex-bin-count.xlsx)来自脚本的 `binCount-attribute.xlsx`。脱敏后再次打开，AppleScript 读到 line chart 和 histogram，重存后仍有 `<cx:binCount val="5"/>`。以上观察仅描述文件声明，未核实画面中的实际箱数。
+
 ### 更改关系目标文件名
 
 把混合图表样张中的 chartEx1.xml 重命名为 sales.xml，同时调整内容类型、绘图关系和关联的关系文件名。Excel 仍能读到两幅图，重存后目标又变为 chartEx1.xml。
@@ -55,4 +92,4 @@
 
 ## 未实测范围
 
-未实测 Windows、网页版、原生 Strict、仪表板、外部数据源、工作表以外的宿主、地图系列、文本形式的轴引用重存或视觉效果。
+未实测 Windows、网页版、原生 Strict、仪表板、外部数据源、工作表以外的宿主、地图系列、文本形式的轴引用重存、分箱错误恢复后的内容、其他统计方法或视觉效果。
