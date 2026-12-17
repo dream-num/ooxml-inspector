@@ -1,6 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import { isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import {
     parseSignedInt,
@@ -169,7 +169,8 @@ function readTuples(r: XmlReader, tag: XmlStartTag, path: string) {
     const c = optionalAttr(tag, path)('c', parseUnsignedInt);
     const tpl: PivotSharedItemFormatting['tpls'][number]['tpl'][number][] = [];
     r.readChildren((child) => {
-        if (!isSpreadsheetTag(child, 'tpl')) throw invalid(path, 'Expected <tpl> in <tpls>');
+        if (!isSpreadsheetNs(child.namespace)) return;
+        if (child.name !== 'tpl') throw invalid(path, 'Expected <tpl> in <tpls>');
         const attr = optionalAttr(child, path);
         const item = attr('item', parseUnsignedInt);
         if (item === undefined) throw invalid(path, 'Missing item on <tpl>');

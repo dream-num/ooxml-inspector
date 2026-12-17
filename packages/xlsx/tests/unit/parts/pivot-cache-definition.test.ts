@@ -120,6 +120,17 @@ describe('按工作簿引用读取透视缓存定义', () => {
         expect(def?.extLst).toMatchObject([{ type: 'unknown', uri: 'root' }]);
         expect(def?.xmlDocument().findFirst('dimensions')).toBeDefined();
     });
+    it('tpls 内只解析 SpreadsheetML 的 tpl，忽略外部命名空间的同名项', () => {
+        const xml = definition(`${source}<cacheFields><cacheField name="F">
+            <sharedItems><s v="a"><tpls xmlns:other="urn:other">
+                <other:tpl item="9"/><tpl item="1"/>
+            </tpls></s></sharedItems>
+        </cacheField></cacheFields>`);
+        const def = workbook(xml).parts.pivotCacheDefinition(42);
+        expect(def?.cacheFields.fields[0]?.sharedItems?.items).toMatchObject([
+            { type: 's', tpls: [{ tpl: [{ item: 1 }] }] },
+        ]);
+    });
     it('区分声明计数和数组长度，保留映射、元组、格式与空字符串', () => {
         const { parts } = workbook(
             definition(`<cacheSource type="external" connectionId="0"/>
@@ -239,6 +250,8 @@ describe('按工作簿引用读取透视缓存定义', () => {
             '<m v="0"/>',
             '<e v="#N/A"><tpls><tpl item="0"/></tpls><tpls><tpl item="1"/></tpls></e>',
             '<s v="a"><tpls/></s>',
+            '<s v="a"><tpls><other:tpl xmlns:other="urn:other" item="1"/></tpls></s>',
+            '<s v="a"><tpls><tpl item="1"/><x/></tpls></s>',
             '<n v="0"><tpls><tpl/></tpls></n>',
         ].map((item) =>
             definition(
