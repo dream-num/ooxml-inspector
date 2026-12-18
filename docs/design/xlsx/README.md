@@ -212,7 +212,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的 worksheet Part 不存在 |
 | `INVALID_SHARED_STRINGS` | `sharedStrings` 关系存在但目标 Part 缺失，或根节点不是 `<sst>` |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"`（`value`/`valueType`/`richText`）时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |
-| `INVALID_WORKSHEET` | 切片器引用、迷你图、条件格式或 x14 数据验证扩展结构或属性非法（含数据验证缺少 `xm:sqref`），或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
+| `INVALID_WORKSHEET` | `sheetCalcPr` 或 `cellWatches` 位置、结构或属性非法，切片器引用、迷你图、条件格式或 x14 数据验证扩展结构或属性非法（含数据验证缺少 `xm:sqref`），或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
 | `INVALID_CELL_REF` | x14 数据验证或条件格式的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<mergeCell ref>`、非空的 `<cellWatch r>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，样式记录缺失必填项或格式非法，或[坐标样式](./styles.md#6-单元格坐标样式)、[直接引用查询](./styles.md#52-查询边界与错误时机)、[命名样式查找与反查](./styles.md#8-命名样式查询)或[字体颜色查询](./styles.md#11-字体与颜色)出现损坏引用或歧义 |

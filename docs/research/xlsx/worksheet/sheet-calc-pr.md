@@ -2,7 +2,7 @@
 
 工作表未声明 `sheetCalcPr` 时，公式缓存也可能已经过期。Excel for Mac 在同一份旧缓存样张上读到 `sheetCalcPr fullCalcOnLoad="1"` 后，打开时更新了普通、共享和数组公式的结果，重存时省略了这个元素。
 
-## 规范明确的结构与重算语义
+## 规范
 
 [ECMA-376 第四版](https://ecma-international.org/wp-content/uploads/ECMA-376_4th_edition_december_2012.zip) Part 1 §18.3.1.79、§18.3.1.99 与 Strict、Transitional 两版 `sml.xsd` 对工作表计算属性的结构要求相同。
 
