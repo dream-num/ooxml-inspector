@@ -49,9 +49,9 @@ import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { MC_NS, readAlternatives } from '../shared/mce.js';
 
 const SLICER_NS = 'http://schemas.microsoft.com/office/drawing/2010/slicer';
-const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
 const XDR_NS = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
 const XDR_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing';
 
@@ -681,56 +681,6 @@ function formatDrawingChildTag(tag: XmlStartTag): string {
     return `<${isAlternateContent(tag) ? 'mc' : 'xdr'}:${tag.name}>`;
 }
 
-function checkBranchAttributes(tag: XmlStartTag, path: string): void {
-    for (const attr of tag.attrs()) {
-        if (
-            (!attr.namespace && !(tag.name === 'Choice' && attr.name === 'Requires')) ||
-            (attr.namespace === MC_NS && attr.name === 'Requires') ||
-            (attr.namespace === 'http://www.w3.org/XML/1998/namespace' &&
-                (attr.name === 'lang' || attr.name === 'space'))
-        ) {
-            throw new XlsxError(
-                'INVALID_DRAWING',
-                `Invalid attribute ${attr.name} on <mc:${tag.name}> in ${path}`,
-                { path },
-            );
-        }
-    }
-}
-
-function resolveChoiceRequires(
-    branch: XmlStartTag,
-    requires: string | undefined,
-    path: string,
-): readonly string[] {
-    const trimmed = requires === undefined ? '' : trimXmlWs(requires);
-    if (!trimmed) {
-        throw new XlsxError('INVALID_DRAWING', `Missing Requires on <mc:Choice> in ${path}`, {
-            path,
-        });
-    }
-    const namespaces: string[] = [];
-    for (const prefix of trimmed.split(/[\t\n\r ]+/)) {
-        if (prefix === 'xmlns' || prefix.includes(':')) {
-            throw new XlsxError(
-                'INVALID_DRAWING',
-                `Invalid prefix ${JSON.stringify(prefix)} in <mc:Choice Requires> in ${path}`,
-                { path },
-            );
-        }
-        const uri = branch.resolveNamespace(prefix);
-        if (uri === undefined) {
-            throw new XlsxError(
-                'INVALID_DRAWING',
-                `Unbound namespace prefix ${JSON.stringify(prefix)} in <mc:Choice Requires> in ${path}`,
-                { path },
-            );
-        }
-        namespaces.push(uri);
-    }
-    return namespaces;
-}
-
 function checkContainerDepth(depth: number, path: string): void {
     if (depth >= MAX_OBJECT_DEPTH) {
         throw new XlsxError(
@@ -751,44 +701,15 @@ function readAlternateContent<T extends object>(
     readContent: () => T,
 ) {
     checkContainerDepth(depth, path);
-    checkBranchAttributes(tag, path);
-    const choices: (T & { requires: string; requiresNamespaces: readonly string[] })[] = [];
-    let fallback: T | undefined;
-    r.readChildren((branch) => {
-        if (branch.namespace === ns.xdrNs) {
-            throw new XlsxError(
-                'INVALID_DRAWING',
-                `Unexpected <xdr:${branch.name}> in <mc:AlternateContent> in ${path}`,
-                { path },
-            );
-        }
-        if (branch.namespace !== MC_NS) return;
-        checkBranchAttributes(branch, path);
-        if (branch.name === 'Choice' && !fallback) {
-            const requires = branch.attr('Requires');
-            const requiresNamespaces = resolveChoiceRequires(branch, requires, path);
-            choices.push({
-                requires: requires as string,
-                requiresNamespaces,
-                ...readContent(),
-            });
-        } else if (branch.name === 'Fallback' && choices.length && !fallback) {
-            fallback = readContent();
-        } else {
-            throw new XlsxError(
-                'INVALID_DRAWING',
-                `Unexpected <mc:${branch.name}> in <mc:AlternateContent> in ${path}`,
-                { path },
-            );
-        }
-    });
-    if (!choices.length) {
-        throw new XlsxError(
-            'INVALID_DRAWING',
-            `Missing <mc:Choice> in <mc:AlternateContent> in ${path}`,
-            { path },
-        );
-    }
+    const { choices, fallback } = readAlternatives(
+        r,
+        tag,
+        path,
+        'INVALID_DRAWING',
+        (namespace) => namespace === ns.xdrNs,
+        readContent,
+        readContent,
+    );
     return { type: 'alternateContent' as const, choices, fallback };
 }
 

@@ -164,6 +164,11 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 工作表与表格共用[筛选和排序的扩展规则](../../research/xlsx/worksheet/auto-filter-cf.md#规范)。`AutoFilter`、`FilterColumn` 和 `SortState` 各自按文档顺序保留 `extLst` 中的 `UnknownExtension`，无条目时返回空数组。校验时仍区分省略与显式空列表。即使列表为空，也必须位于自动筛选或排序状态的末尾，在筛选列中则与标准筛选条件互斥。
 
+[长文本筛选](../../research/xlsx/worksheet/long-filters.md)可替代整列条件，也可只替代一组筛选值。两处都遵循 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)，保留每个选择分支的 `requires` 原文和 `requiresNamespaces`，区分空回退与缺失回退，不选择生效条件。
+
+- `FilterColumn.alternateContent` 对应整列条件。选择分支可以声明包含 x14 值的 `filters` 或 x14 自定义条件 `customFilters`。回退可有标准 `customFilters`。列上直接声明的条件与此位置互斥。仅含图标等未建模选择的分支由 `xmlDocument()` 提供。
+- `Filters.alternateContents` 按出现顺序记录值列表中的分支。直接声明的 `filters` 与各分支的值分别保存，两者的交错位置可用 `xmlDocument()` 核对。x14 值解码后按 Unicode 码点校验正文上限 65535。Excel 在 ASCII 样张中切换写法的 255 字符边界不用于拒收声明。
+
 切片器引用按宿主和扩展 URI 分派，匹配 URI 时忽略大小写，保留原有大小写。工作簿的 `slicerCaches` 分支保留 x14 或 x15 容器的 `namespace`，工作表的 `slicerList` 分支使用 x14 容器。两者都按声明顺序保留 x14 子元素的 `rId`，包括重复项。每个容器至少有一项。引用数量只表示目标 Part 的引用次数，读取时不加载目标。
 
 `DrawingGraphic.slicers` 按声明顺序保留 `a:graphicData` 下的[切片器视图引用](../../research/xlsx/slicer-references.md#绘图中如何指定视图)。以载荷的命名空间识别，保留原始 `name` 与未知扩展。缺少名称、重复扩展列表或扩展缺少 URI 时报告 `INVALID_DRAWING`。读取绘图不加载视图文件，跨 Part 的名称匹配留给 Facade。

@@ -2483,3 +2483,161 @@ describe('cell formula ST_Xstring decoding and bx attribute', () => {
         ).toThrowError(expect.objectContaining({ code: 'INVALID_CELL_VALUE', cellRef: 'A1' }));
     });
 });
+
+describe('长文本筛选的兼容性分支', () => {
+    const open = '<m:AlternateContent>';
+    const end = '</m:AlternateContent>';
+    const choice = (body: string) => `<m:Choice Requires="v">${body}</m:Choice>`;
+    const wrap = (body: string) => open + choice(body) + end;
+    const custom = '<v:customFilters><v:customFilter val="A"/></v:customFilters>';
+    const namespace = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main';
+    const val = '<v:filter val="X"/>';
+    const fallback = '<m:Fallback/>';
+    function parse(body: string, ns = SPREADSHEET_NS) {
+        const part =
+            makeWorksheetPart(`<worksheet xmlns="${ns}" xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006"
+            xmlns:v="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:p="urn:future">
+            <sheetData/><autoFilter><filterColumn colId="0">${body}</filterColumn></autoFilter></worksheet>`);
+        return parseWorksheetPart(part).autoFilter?.filterColumns[0];
+    }
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+        '保留 Requires、各项省略值和空回退 %s',
+        (ns) => {
+            const col = parse(
+                `${open}
+            <m:Choice Requires="p v"><p:filter val="other"/></m:Choice>
+            <m:Choice Requires=" v "><filters blank="0"><v:filter/><v:filter val="_x005F_x0041_"/></filters></m:Choice>
+            ${choice('<v:customFilters and="0"><v:customFilter val="_x0041_"/></v:customFilters>')}
+            ${fallback}${end}`,
+                ns,
+            );
+            expect(col?.alternateContent?.choices).toMatchObject([
+                {
+                    requires: 'p v',
+                    requiresNamespaces: ['urn:future', namespace],
+                    filters: undefined,
+                    customFilters: undefined,
+                },
+                {
+                    requires: ' v ',
+                    filters: { blank: false, filters: [{ val: undefined }, { val: '_x0041_' }] },
+                },
+                {
+                    requires: 'v',
+                    customFilters: {
+                        and: false,
+                        customFilters: [{ operator: undefined, val: 'A' }],
+                    },
+                },
+            ]);
+            expect(col?.alternateContent?.fallback).toStrictEqual({ customFilters: undefined });
+            expect(col?.filters).toBeUndefined();
+            expect(col?.customFilters).toBeUndefined();
+        },
+    );
+
+    it('区分直接项、多个分支、空回退和缺失回退', () => {
+        const f = parse(`<filters><filter val="a"/>${wrap(val)}
+           ${open}${choice(val + val)}<m:Fallback/>${end}<filter val="b"/></filters>`)?.filters;
+        expect(f?.filters).toEqual([{ val: 'a' }, { val: 'b' }]);
+        expect(f?.alternateContents).toStrictEqual([
+            {
+                choices: [
+                    { requires: 'v', requiresNamespaces: [namespace], filters: [{ val: 'X' }] },
+                ],
+                fallback: undefined,
+            },
+            {
+                choices: [
+                    {
+                        requires: 'v',
+                        requiresNamespaces: [namespace],
+                        filters: [{ val: 'X' }, { val: 'X' }],
+                    },
+                ],
+                fallback: { filters: [] },
+            },
+        ]);
+    });
+
+    it('在 Choice 处解析前缀，不用未知的图标集条件代替文本筛选', () => {
+        const alt = parse(
+            wrap(custom).replace('Requires="v"', 'xmlns:p="urn:local" Requires="p v p"'),
+        )?.alternateContent;
+        expect(alt?.choices[0]?.requiresNamespaces).toEqual(['urn:local', namespace, 'urn:local']);
+        expect(parse(wrap('<v:iconFilter iconSet="3Flags"/>'))?.alternateContent).toBeUndefined();
+    });
+
+    it('未建模的条件不占文本条件位置，也不按文本分支校验回退和顺序', () => {
+        const icon = choice('<v:iconFilter iconSet="3Flags"/>');
+        expect(
+            parse(`${open}${icon}<m:Fallback><customFilters/></m:Fallback>${end}`)
+                ?.alternateContent,
+        ).toBeUndefined();
+        expect(
+            parse(wrap('<filters><filter val="B"/></filters>'))?.alternateContent,
+        ).toBeUndefined();
+        const future = wrap('<p:unknown/>');
+        expect(
+            parse(
+                `<filters><dateGroupItem year="2020" dateTimeGrouping="year"/>${future}</filters>`,
+            )?.filters?.alternateContents,
+        ).toEqual([]);
+    });
+
+    it('按解码后的字符数校验 x14 值，不把 255 当成读取上限', () => {
+        const value = `${'😀'.repeat(65534)}_x0041_`;
+        const col = parse(wrap(`<filters><v:filter val="${value}"/></filters>`));
+        expect(col?.alternateContent?.choices[0]?.filters?.filters[0]?.val).toBe(
+            `${'😀'.repeat(65534)}A`,
+        );
+        for (const body of [
+            `<filters><v:filter val="${value}A"/></filters>`,
+            `<v:customFilters><v:customFilter val="${'x'.repeat(65536)}"/></v:customFilters>`,
+        ]) {
+            expect(() => parse(wrap(body))).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+            );
+        }
+    });
+
+    it.each([
+        open + end,
+        wrap(custom).replace('Requires="v"', 'Requires="unbound"'),
+        wrap(custom).replace('Requires="v"', 'Requires="xmlns"'),
+        open + fallback + choice(custom) + end,
+        open + choice(custom) + fallback + fallback + end,
+        open + choice(custom) + fallback + choice(custom) + end,
+        `${open}<m:Choice/>${end}`,
+        `${open}<m:Choice Requires=" "/>${end}`,
+        `${open}<m:Choice m:Requires="v"/>${end}`,
+        `${open + choice(custom)}<m:Fallback Requires="v"/>${end}`,
+        `<m:AlternateContent xml:space="preserve">${choice(custom)}${end}`,
+        wrap(custom) + wrap(custom),
+        `<filters/>${wrap(custom)}`,
+        `${wrap(custom)}<extLst/>`,
+        wrap(custom + custom),
+        wrap(`${custom}<top10 val="1"/>`),
+        wrap(`<filters>${val}<filter val="Beta"/></filters>`),
+        `${open}${choice(custom)}<m:Fallback><customFilters><customFilter/></customFilters><top10 val="1"/></m:Fallback>${end}`,
+        `<filters><dateGroupItem year="2020" dateTimeGrouping="year"/>${wrap(val)}</filters>`,
+        `<filters>${wrap(`${val}<filter val="Beta"/>`)}</filters>`,
+        wrap(`<filters>${val}</filters>${custom}`),
+        wrap('<v:customFilters/>'),
+        wrap('<v:customFilters><v:customFilter/><v:filter/></v:customFilters>'),
+        wrap('<v:customFilters><v:customFilter><v:filter/></v:customFilter></v:customFilters>'),
+        wrap('<filters><v:filter><v:filter/></v:filter></filters>'),
+        `<filters>${wrap('<v:filter><v:filter/></v:filter>')}</filters>`,
+        wrap('<v:customFilters><v:customFilter operator="other"/></v:customFilters>'),
+        wrap(`<v:customFilters>${'<v:customFilter/>'.repeat(3)}</v:customFilters>`),
+        `<filters>${open}${choice(val)}${fallback}${fallback}${end}</filters>`,
+    ])('拒绝非法声明 %s', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+});
