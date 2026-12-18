@@ -25,7 +25,7 @@
 - **分层职责与 fail-fast**：各层在职责范围内发现违规时立即抛出类型化错误。**Part Model** 忠实保留单个 Part 的声明，只校验结构、词法类型与局部声明约束；跨 Part 解引用、引用有效性、样式继承、主题色推导等语义检查归 **Facade** 按需执行，避免因语义问题拒收可解析的 Part。
 - **Part Model 省略规则**：默认区分省略与显式声明。将不同 XML 写法统一建模前，先读[等价性判定条件](./docs/design/architecture.md#part-model-的省略规则)，按 [verify-ooxml-rule](./.agents/skills/verify-ooxml-rule/SKILL.md) 核对证据。
 - **命名贴近 OOXML**：内部类型、变量与属性命名直接遵循 OOXML 规范术语；公开 API（`@public`）优先贴近 OOXML，命名与契约变更按[推进与完成标准](#推进与完成标准)审阅。
-- **Facade 语义与原始表达**：Facade 的默认值补全、引用解析和派生计算以 OOXML 规范及 `docs/research/` 的实测结论为依据。依据不足时先自主调研验证。暴露已有 OOXML 属性时，优先保留规范名称、值类型、编码和计量单位。避免仅为方便调用引入自定义表达方式，如将 `textRotation` 的 `120` 转换为 `-30`。确需引入此类转换时，说明依据与必要性，经维护者明确确认后再实施。
+- **Facade 语义与原始表达**：设计或调整 Facade 公开 API 与 MCE 视图前，先读[Facade 设计通用规范](./docs/design/architecture.md#facade-设计通用规范)与[MCE 建模约定](./docs/design/architecture.md#mcemcalternatecontent建模约定)。Facade 的默认值补全、引用解析和派生计算以 OOXML 规范及 `docs/research/` 的实测结论为依据；依据不足时先自主调研验证。暴露已有 OOXML 属性时，优先保留规范名称、值类型、编码和计量单位，确需转换表达方式（如将 `textRotation` 的 `120` 转为 `-30`）时须说明依据并经维护者确认。
 - **最小公开导出面**：各包 `src/index.ts` 只导出约定公开 API 并显式标注 `@public`，内部实现保持包内私有，测试直接从内部模块路径导入。
 - **公开仓库卫生与语言规范**：
   - 内部设计文档、调研档案、源码注释与测试说明使用中文；每个公开包维护中英双语 `README.md`（英文）与 `README.zh-CN.md`（中文）。
