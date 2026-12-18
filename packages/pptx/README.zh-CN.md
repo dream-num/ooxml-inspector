@@ -66,6 +66,8 @@ try {
 
 `slide.slideNumber` 从 `firstSlideNum` 开始，隐藏页仍占号。`objects()` 按声明顺序展开 `<mc:AlternateContent>`，选取首个所有 `Requires` 命名空间均属于当前页 Transitional / Strict 核心 PresentationML、DrawingML、Chart 与关系命名空间的 `Choice`，否则落回 `Fallback`；全部原始分支仍保留在 `slide.parts.slide.cSld.spTree`。组合通过 `children()` 逐层读取。`shapes()` 和 `pictures()` 仅返回顶层对象。`shape.text()` 在没有文本体时返回 `undefined`，空段落返回空串。其他文本体可用 `drawingTextBodyToPlainText` 转换。
 
+用 `shape.isTextBox` 判断是否为文本框；若要区分省略与显式 `false`，读取 `shape.partModel.cNvSpPr.txBox`。五类画布对象的锁定（及连接线端点）保留在各自的 `partModel.cNv*Pr`，形状、图片和连接线的可选样式引用保留在 `partModel.style`。
+
 `imagePart()` 读取内嵌图片，`imageLink()` 返回外链原始目标或内链规范路径，`targetPart()` 读取内容部件。无效引用在调用时抛出 `INVALID_SLIDE`。`graphicFrame.chart()` 只读取当前框架的标准图表并与 `slide.parts.charts()` 共享缓存，无效图表引用抛出 `DrawingMlError('INVALID_CHART')`，表格与 ChartEx 框架返回 `undefined`。
 
 `pres.parts.slideMasters()` 和 `slideLayouts()` 按母版及其版式引用的文档顺序返回模型，保留重复引用。`pres.parts.theme()` 读取主 Part 直接关联的主题。`slide.parts.theme()` 经本页版式和母版读取主题，不回退到主 Part 的主题，也不合并 `themeOverride`。单条关系缺失时返回 `undefined`。同一演示文稿内的入口按规范路径共享实例。版式和母版错误分别抛出 `INVALID_SLIDE_LAYOUT` 和 `INVALID_SLIDE_MASTER`，主题错误抛出 `DrawingMlError('INVALID_THEME')`。

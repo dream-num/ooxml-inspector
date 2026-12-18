@@ -40,9 +40,20 @@ function readAppProps(ctx: SlideContext, tag: XmlStartTag): NonVisualAppProps {
     return { isPhoto, userDrawn, ph, extLst };
 }
 
-export function readNonVisual(ctx: SlideContext, tag: XmlStartTag, second: string) {
+export interface NonVisual<T> {
+    cNvPr: DrawingNonVisualProps;
+    props: T;
+    nvPr: NonVisualAppProps;
+}
+
+export function readNonVisual<T>(
+    ctx: SlideContext,
+    tag: XmlStartTag,
+    second: string,
+    readProps: (...args: Parameters<typeof readNonVisualDrawingProps>) => T,
+): NonVisual<T> {
     let cNvPr: DrawingNonVisualProps | undefined;
-    let txBox: boolean | undefined;
+    let props: T | undefined;
     let nvPr: NonVisualAppProps | undefined;
     const order = ['cNvPr', second, 'nvPr'];
     ctx.sequence(
@@ -57,11 +68,15 @@ export function readNonVisual(ctx: SlideContext, tag: XmlStartTag, second: strin
                     'INVALID_DRAWING',
                     ctx.path,
                 );
-            else if (key === second) {
-                if (second === 'cNvSpPr') txBox = ctx.bool(child, 'txBox');
-            } else nvPr = readAppProps(ctx, child);
+            else if (key === second)
+                props = readProps(ctx.r, child, ctx.dmlNs, 'INVALID_DRAWING', ctx.path);
+            else nvPr = readAppProps(ctx, child);
         },
         { required: order },
     );
-    return { cNvPr: ctx.required(cNvPr, '<cNvPr>'), nvPr: ctx.required(nvPr, '<nvPr>'), txBox };
+    return {
+        cNvPr: ctx.required(cNvPr, '<cNvPr>'),
+        props: ctx.required(props, `<${second}>`),
+        nvPr: ctx.required(nvPr, '<nvPr>'),
+    };
 }

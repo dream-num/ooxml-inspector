@@ -121,7 +121,9 @@ export class FPresentation {
 - **模型结构与省略语义**：
   - `CommonSlideData` 区分省略的 `name`（`undefined`）与显式空串 `""`，保留可选背景 `bg`、必填形状树 `spTree` 和扩展列表 `extLst`。
   - `SlideBackground` 以 `type` 区分直接背景 `bgPr`（必填 `fill`、可选 `shadeToTitle` 和 `extLst`）与主题引用 `bgRef`（必填 `idx` 与可选 `color`），保留 `bwMode` 省略态，不解析主题样式矩阵。
-  - 根 `<p:spTree>` 与嵌套 `<p:grpSp>` 统一读为 `GroupShapeObject`，`children` 按文档顺序保留六类对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame`、`contentPart`）及对象位 `<mc:AlternateContent>`。`Placeholder` 保留 `type`、`orient`、`sz`、`idx` 与 `hasCustomPrompt` 省略态；形状的 `txBox` 取自 `<p:cNvSpPr/@txBox>`；`SlideGraphic` 保留 `graphicData/@uri` 及直接图表引用 `chartRId`、`chartExRId`。
+  - 根 `<p:spTree>` 与嵌套 `<p:grpSp>` 统一读为 `GroupShapeObject`，`children` 按文档顺序保留六类对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame`、`contentPart`）及对象位 `<mc:AlternateContent>`。`Placeholder` 保留 `type`、`orient`、`sz`、`idx` 与 `hasCustomPrompt` 省略态。`SlideGraphic` 保留 `graphicData/@uri` 及直接图表引用 `chartRId`、`chartExRId`。
+  - 在 `cNvPr` 与 `nvPr` 之间，形状、图片、连接线、图形框架和组合分别保留必填的 `cNvSpPr`、`cNvPicPr`、`cNvCxnSpPr`、`cNvGraphicFramePr` 和 `cNvGrpSpPr`。这些字段保留各自的锁定声明和扩展。省略的 `cNvSpPr.txBox`、`cNvPicPr.preferRelativeResize` 和锁定属性均为 `undefined`。连接线的 `cNvCxnSpPr.stCxn` 和 `endCxn` 只记录目标 `id` 与连接点 `idx`，不校验目标是否存在。
+  - `sp`、`pic` 和 `cxnSp` 的 `style`（`DrawingShapeStyle`）保留线条、填充、效果和字体引用的索引、可选颜色及颜色变换，不解析主题。省略 `<p:style>` 时返回 `undefined`。
   - 各层未知 `<p:ext>` 沿用 `UnknownExtension` 保留独立 `XmlNode`；所有带 `CT_ExtensionListModify` 的对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame` 与 `ph`）均暴露 `extLstMod: boolean | undefined`，区分省略与显式布尔值。
 - **命名空间、未知命名空间与错误包装**：
   - 按宿主传入的 PresentationML 命名空间自动切换对应的 Strict / Transitional DrawingML、Chart 与 Relationship 命名空间；唯一例外是 `[MS-ODRAWXML]` 扩展图表 `<cx:chart>`（`http://schemas.microsoft.com/office/drawing/2014/chartex`），其 `r:id` 始终按 Transitional `OFFICE_REL_NS` 读取（与 XLSX 绘图保持一致）。
@@ -133,7 +135,6 @@ export class FPresentation {
   - `<p:cSld>` 内的 `custDataLst` 与 `controls`；
   - `<p:bgPr>` 填充后的效果组（`a:effectLst` / `a:effectDag`）；
   - `<p:nvPr>` 内的 `a:EG_Media` 与 `custDataLst`；
-  - `<p:sp>` / `<p:pic>` / `<p:cxnSp>` 内的 `<p:style>`；
   - `<p:graphicFrame>` 中除 `<c:chart>` / `<cx:chart>` 外的载荷（如 `<a:tbl>`）。
 
 ### 3.4 `SlidePart`（`p:sld`）
@@ -187,7 +188,7 @@ export class FPresentation {
 ## 5. 解析规则实测依据索引
 
 1. [presentation.md](../../research/pptx/presentation.md)：主 Part 定位、Strict/Transitional 命名空间、0 页幻灯片合法性、`<p:sldIdLst>` 文档顺序决定页序、`sldSz` 宽屏与 4:3 的 `type` 写出差异及 `firstSlideNum`。
-2. [common-slide.md](../../research/pptx/common-slide.md)：公共画布、背景、形状树、非视觉属性、占位符与原生扩展。
+2. [common-slide.md](../../research/pptx/common-slide.md)：公共画布、背景、形状树、非视觉属性与锁定、样式引用、占位符与原生扩展。
 3. [slide.md](../../research/pptx/slide.md)：单页关系、根级声明、颜色映射、隐藏幻灯片与页码编号。
 4. [slide-layout.md](../../research/pptx/slide-layout.md)：版式类型、画布名称、页眉页脚与母版关系。
 5. [slide-master.md](../../research/pptx/slide-master.md)：母版颜色映射、版式引用与主题关系。
