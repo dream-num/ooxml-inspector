@@ -117,6 +117,8 @@ export interface XmlReader {
     readChildren(fn: (tag: XmlStartTag) => void): void;
     /** 读取当前元素的直系文本与 CDATA（跳过嵌套子元素），并消费至其闭标签。 */
     readText(): string;
+    /** 消费至当前元素闭标签。含子元素时返回 `undefined`，否则返回文本与 CDATA，空内容返回空串。 */
+    readSimpleText(): string | undefined;
     /** 按文档顺序读取当前元素的全部后代文本与 CDATA，并消费至其闭标签。 */
     collectText(): string;
     /**
@@ -386,37 +388,24 @@ class ChunkedXmlReader implements XmlReader {
     }
 
     readText(): string {
-        this.assertActiveElement('readText');
-        this.activeTag = undefined;
-        const elementDepth = this.depth;
-        const targetDepth = elementDepth - 1;
-        let out = '';
+        return this.consumeText('readText');
+    }
 
-        while (true) {
-            const ev = this.nextEvent();
-            if (ev === undefined) {
-                throw new XmlError('MALFORMED_XML', 'Unexpected end of XML document');
-            }
-            if (ev.kind === EVENT_TEXT) {
-                if (this.depth === elementDepth) {
-                    out += ev.text;
-                }
-            } else if (ev.kind === EVENT_OPEN) {
-                this.depth += 1;
-            } else {
-                this.depth -= 1;
-                if (this.depth === targetDepth) {
-                    return out;
-                }
-            }
-        }
+    readSimpleText(): string | undefined {
+        return this.consumeText('readSimpleText');
     }
 
     collectText(): string {
-        this.assertActiveElement('collectText');
+        return this.consumeText('collectText');
+    }
+
+    private consumeText(method: 'readText' | 'collectText'): string;
+    private consumeText(method: 'readSimpleText'): string | undefined;
+    private consumeText(method: 'readText' | 'readSimpleText' | 'collectText'): string | undefined {
+        this.assertActiveElement(method);
         this.activeTag = undefined;
-        const targetDepth = this.depth - 1;
-        let out = '';
+        const elementDepth = this.depth;
+        let out: string | undefined = '';
 
         while (true) {
             const ev = this.nextEvent();
@@ -424,14 +413,19 @@ class ChunkedXmlReader implements XmlReader {
                 throw new XmlError('MALFORMED_XML', 'Unexpected end of XML document');
             }
             if (ev.kind === EVENT_TEXT) {
-                out += ev.text;
+                if (
+                    out !== undefined &&
+                    (this.depth === elementDepth || method === 'collectText')
+                ) {
+                    out += ev.text;
+                }
             } else if (ev.kind === EVENT_OPEN) {
+                // 简单内容已不成立，仍须消费到闭标签，让调用方能继续读取兄弟元素。
+                if (method === 'readSimpleText') out = undefined;
                 this.depth += 1;
             } else {
                 this.depth -= 1;
-                if (this.depth === targetDepth) {
-                    return out;
-                }
+                if (this.depth < elementDepth) return out;
             }
         }
     }

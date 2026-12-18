@@ -12,7 +12,7 @@ import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
 
 const EMU_COORD_PATTERN = /^[+-]?\d+$/;
-const UNIVERSAL_MEASURE_PATTERN = /^-?[0-9]+(?:\.[0-9]+)?(?:mm|cm|in|pt|pc|pi)$/;
+export const UNIVERSAL_MEASURE_PATTERN = /^-?[0-9]+(?:\.[0-9]+)?(?:mm|cm|in|pt|pc|pi)$/;
 export const MIN_COORD_EMU = -27273042329600;
 export const MAX_COORD_EMU = 27273042316900;
 

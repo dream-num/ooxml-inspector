@@ -4,7 +4,7 @@ English | [中文](./README.zh-CN.md)
 
 Top-level entry package for read-only OOXML inspection in pure TypeScript, delivering both high-level semantics and lossless low-level OOXML fidelity for programmatic reading, unit tests, evaluation pipelines, and verifying exported Office files.
 
-Currently supports SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`, powered by `@ooxml-inspector/xlsx`) and PresentationML presentation-root inspection (`.pptx` / `.pptm` / `.potx`, powered by `@ooxml-inspector/pptx`). WordprocessingML (`.docx`) is not yet supported.
+Currently supports SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`, powered by `@ooxml-inspector/xlsx`) and PresentationML presentation, slide, notes slide, layout, master, theme, and chart inspection (`.pptx` / `.pptm` / `.potx`, powered by `@ooxml-inspector/pptx`). WordprocessingML (`.docx`) is not yet supported.
 
 ## Runtime & Dependencies
 
@@ -39,7 +39,7 @@ Start at the highest level that answers your question and drop down only when yo
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FFill`, `FBorder`, `FAlignment`, `FProtection`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FFormula`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FFill`, `FBorder`, `FAlignment`, `FProtection`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and Part-level `extLst` exposed as typed branches or `XmlNode` fallbacks |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
@@ -56,7 +56,7 @@ const ws = wb.worksheet('Summary');
 if (ws) {
     // Cell semantic value, formula, cross-part lookups, and raw OOXML attributes via .partModel
     const cell = ws.cell('C2');
-    console.log(cell.valueType, cell.value, cell.formula);
+    console.log(cell.valueType, cell.value, cell.formula()?.text);
     console.log(cell.hyperlink()?.target, cell.comment()?.author, cell.comment()?.text);
     console.log(cell.partModel?.t, cell.partModel?.s);
 
@@ -75,8 +75,9 @@ if (ws) {
 
     // Sparse iteration over all populated cells
     for (const c of ws.iterCells()) {
-        if (c.formula) {
-            console.log(c.ref, c.formula, c.value);
+        const formula = c.formula();
+        if (formula) {
+            console.log(c.ref, formula.type, formula.text, c.value);
         }
     }
 }
@@ -177,6 +178,20 @@ try {
 
 ## Public Exports & Related Packages
 
+Open a presentation from the root entry to inspect its masters, layouts, theme, and each slide’s notes slide, layout, master, theme, shape tree, and standard charts in document order.
+
+```ts
+import { openPresentation } from 'ooxml-inspector';
+
+const pres = openPresentation(bytes);
+console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
+for (const slide of pres.slides()) {
+    console.log(slide.parts.notesSlide()?.cSld.spTree.children);
+    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
+    console.log(slide.slideId, slide.parts.slide.cSld.spTree.children, slide.parts.charts());
+}
+```
+
 - **Root entry (`ooxml-inspector`)**: Exports `openWorkbook`, `OpenWorkbookOptions`, `xlsx` (`@ooxml-inspector/xlsx`), `openPresentation`, `OpenPresentationOptions`, and `pptx` (`@ooxml-inspector/pptx`).
 - **Subpaths (`ooxml-inspector/xlsx`, `ooxml-inspector/pptx`)**: Re-export all public symbols from `@ooxml-inspector/xlsx` and `@ooxml-inspector/pptx` respectively (refer to `.d.ts` and IDE autocomplete for exact OOXML fields).
 - **Standalone lower-level packages**: Install `@ooxml-inspector/opc` or `@ooxml-inspector/xml` directly when you only need OPC container or XML inspection, or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` directly for a single format.
@@ -186,7 +201,7 @@ try {
 | Format | Status | Underlying Package |
 | --- | --- | --- |
 | `.xlsx` / `.xlsm` / `.xltx` | Supported | `@ooxml-inspector/xlsx` |
-| `.pptx` / `.pptm` / `.potx` | Initial (`presentation.xml` + `FPresentation`) | `@ooxml-inspector/pptx` |
+| `.pptx` / `.pptm` / `.potx` | `FPresentation`, `FSlide`, `NotesSlidePart`, `SlideLayoutPart`, `SlideMasterPart`, `ThemePart`, and `slide.parts.charts()` | `@ooxml-inspector/pptx` |
 | `.docx` | Not yet supported | — |
 
 ## License

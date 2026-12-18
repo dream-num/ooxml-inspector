@@ -37,7 +37,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: [],
-            shorthandThisRow: false,
             startColumn: 'Amount',
             endColumn: undefined,
         });
@@ -45,7 +44,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: [],
-            shorthandThisRow: false,
             startColumn: 'Unit Price',
             endColumn: undefined,
         });
@@ -53,7 +51,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: [],
-            shorthandThisRow: false,
             startColumn: undefined,
             endColumn: undefined,
         });
@@ -61,7 +58,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: undefined,
             items: [],
-            shorthandThisRow: false,
             startColumn: undefined,
             endColumn: undefined,
         });
@@ -69,7 +65,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: undefined,
             items: [],
-            shorthandThisRow: false,
             startColumn: 'Amount',
             endColumn: undefined,
         });
@@ -77,7 +72,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: [],
-            shorthandThisRow: false,
             startColumn: 'Amount',
             endColumn: undefined,
         });
@@ -85,7 +79,6 @@ describe('lexer/structured-ref', () => {
             workbook: '1',
             table: 'Sales',
             items: [],
-            shorthandThisRow: false,
             startColumn: 'Amount',
             endColumn: undefined,
         });
@@ -93,7 +86,6 @@ describe('lexer/structured-ref', () => {
             workbook: '1',
             table: 'Sales',
             items: ['Headers', 'Data'],
-            shorthandThisRow: false,
             startColumn: 'Col1',
             endColumn: 'Col2',
         });
@@ -101,7 +93,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: '销售表',
             items: [],
-            shorthandThisRow: false,
             startColumn: '金额',
             endColumn: undefined,
         });
@@ -112,7 +103,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: ['All'],
-            shorthandThisRow: false,
             startColumn: undefined,
             endColumn: undefined,
         });
@@ -120,7 +110,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: ['Data'],
-            shorthandThisRow: false,
             startColumn: undefined,
             endColumn: undefined,
         });
@@ -128,7 +117,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: undefined,
             items: ['Headers'],
-            shorthandThisRow: false,
             startColumn: undefined,
             endColumn: undefined,
         });
@@ -136,7 +124,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: undefined,
             items: ['Totals'],
-            shorthandThisRow: false,
             startColumn: undefined,
             endColumn: undefined,
         });
@@ -144,7 +131,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: ['This Row'],
-            shorthandThisRow: false,
             startColumn: undefined,
             endColumn: undefined,
         });
@@ -152,7 +138,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: ['Data'],
-            shorthandThisRow: false,
             startColumn: undefined,
             endColumn: undefined,
         });
@@ -160,7 +145,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: ['Headers', 'Data'],
-            shorthandThisRow: false,
             startColumn: undefined,
             endColumn: undefined,
         });
@@ -168,7 +152,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: ['Data', 'Totals'],
-            shorthandThisRow: false,
             startColumn: undefined,
             endColumn: undefined,
         });
@@ -176,7 +159,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: [],
-            shorthandThisRow: false,
             startColumn: 'Col1',
             endColumn: 'Col2',
         });
@@ -184,7 +166,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: ['This Row'],
-            shorthandThisRow: false,
             startColumn: 'Amount',
             endColumn: undefined,
         });
@@ -192,7 +173,6 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: ['Headers', 'Data'],
-            shorthandThisRow: false,
             startColumn: 'Col1',
             endColumn: 'Col2',
         });
@@ -201,69 +181,16 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: [],
-            shorthandThisRow: false,
             startColumn: 'Ratio 1:2',
             endColumn: undefined,
         });
     });
 
-    it('parses "@" shorthand for bare this-row, single column, and column range', () => {
-        expect(parseStructuredRef('[@]')).toEqual({
-            workbook: undefined,
-            table: undefined,
-            items: ['This Row'],
-            shorthandThisRow: true,
-            startColumn: undefined,
-            endColumn: undefined,
-        });
-        expect(parseStructuredRef('Table1[@]')).toEqual({
-            workbook: undefined,
-            table: 'Table1',
-            items: ['This Row'],
-            shorthandThisRow: true,
-            startColumn: undefined,
-            endColumn: undefined,
-        });
-        expect(parseStructuredRef('[@Amount]')).toEqual({
-            workbook: undefined,
-            table: undefined,
-            items: ['This Row'],
-            shorthandThisRow: true,
-            startColumn: 'Amount',
-            endColumn: undefined,
-        });
-        expect(parseStructuredRef('Table1[@[Unit Price]]')).toEqual({
-            workbook: undefined,
-            table: 'Table1',
-            items: ['This Row'],
-            shorthandThisRow: true,
-            startColumn: 'Unit Price',
-            endColumn: undefined,
-        });
-        expect(parseStructuredRef('Table1[@[Col1]:[Col2]]')).toEqual({
-            workbook: undefined,
-            table: 'Table1',
-            items: ['This Row'],
-            shorthandThisRow: true,
-            startColumn: 'Col1',
-            endColumn: 'Col2',
-        });
-        expect(parseStructuredRef('[@[Col1]:[Col2]]')).toEqual({
-            workbook: undefined,
-            table: undefined,
-            items: ['This Row'],
-            shorthandThisRow: true,
-            startColumn: 'Col1',
-            endColumn: 'Col2',
-        });
-    });
-
-    it('decodes all single-quote escapes in column names', () => {
+    it('treats "@" as a literal column character in OOXML XML and decodes single-quote escapes', () => {
         expect(parseStructuredRef("Table1[Price '[USD']]")).toEqual({
             workbook: undefined,
             table: 'Table1',
             items: [],
-            shorthandThisRow: false,
             startColumn: 'Price [USD]',
             endColumn: undefined,
         });
@@ -271,37 +198,111 @@ describe('lexer/structured-ref', () => {
             workbook: undefined,
             table: 'Table1',
             items: [],
-            shorthandThisRow: false,
             startColumn: '#Count',
             endColumn: undefined,
         });
-        expect(parseStructuredRef("Table1['@Rate]")).toEqual({
+        expect(parseStructuredRef("Table1[Item '#1]")).toEqual({
             workbook: undefined,
             table: 'Table1',
             items: [],
-            shorthandThisRow: false,
-            startColumn: '@Rate',
+            startColumn: 'Item #1',
             endColumn: undefined,
         });
         expect(parseStructuredRef("Table1[Q1''s]")).toEqual({
             workbook: undefined,
             table: 'Table1',
             items: [],
-            shorthandThisRow: false,
             startColumn: "Q1's",
             endColumn: undefined,
         });
-        expect(parseStructuredRef("Table1[@['#A]:['@B]]")).toEqual({
+        // Excel 16.115.3 XML 存储态中 `@` 为普通列名字符（且打开期兼容 `'@` 并写出为 `@`）
+        expect(parseStructuredRef('Table1[@Rate]')).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: [],
+            startColumn: '@Rate',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef("Table1['@Rate]")).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: [],
+            startColumn: '@Rate',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef('Table1[@]')).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: [],
+            startColumn: '@',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef("Table1['@]")).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: [],
+            startColumn: '@',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef('[@Rate]')).toEqual({
+            workbook: undefined,
+            table: undefined,
+            items: [],
+            startColumn: '@Rate',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef('[@]')).toEqual({
+            workbook: undefined,
+            table: undefined,
+            items: [],
+            startColumn: '@',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef('Table1[[@Rate]:[@]]')).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: [],
+            startColumn: '@Rate',
+            endColumn: '@',
+        });
+        expect(parseStructuredRef('Table1[[#This Row],[@Rate]]')).toEqual({
             workbook: undefined,
             table: 'Table1',
             items: ['This Row'],
-            shorthandThisRow: true,
+            startColumn: '@Rate',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef('Table1[Amount(+@)]')).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: [],
+            startColumn: 'Amount(+@)',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef("Table1[A']@B]")).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: [],
+            startColumn: 'A]@B',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef('Table1[[#Data],[Amount(+@)]]')).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: ['Data'],
+            startColumn: 'Amount(+@)',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef("Table1[[#This Row],['#A]:['@B]]")).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: ['This Row'],
             startColumn: '#A',
             endColumn: '@B',
         });
     });
 
-    it('rejects invalid item combinations, malformed brackets, bad escapes, and unclosed refs', () => {
+    it('rejects invalid item combinations, malformed brackets, UI-only "@[...]", bad escapes, and unclosed refs', () => {
         expectStructuredRefError('Table1[#Unknown]', 'INVALID_STRUCTURED_REF', 5);
         expectStructuredRefError('Table1[[#Data],[#Headers]]');
         expectStructuredRefError('Table1[[#All],[#Data]]');
@@ -314,12 +315,15 @@ describe('lexer/structured-ref', () => {
         expectStructuredRefError('Table1[[#Headers],]');
         expectStructuredRefError('Table1[[]]');
         expectStructuredRefError('Table1[   ]');
-        expectStructuredRefError('Table1[@   ]');
+        // UI 态 `@[Unit Price]` 含未转义 `[`，经 Excel 16.115.3 实测触发修复弹窗，非合法 OOXML XML 结构化引用
+        expectStructuredRefError('Table1[@[Unit Price]]');
+        expectStructuredRefError('[@[Unit Price]]');
+        expectStructuredRefError('Table1[@[Amount]]');
+        expectStructuredRefError('Table1[@[Col1]:[Col2]]');
         expectStructuredRefError('Table1[@[#Data]]');
-        expectStructuredRefError('Table1[@[Col1],[Col2]]');
         expectStructuredRefError("Table1[Bad'Escape]");
         expectStructuredRefError('Table1[Bad#Char]');
-        expectStructuredRefError('Table1[Bad@Char]');
+        expectStructuredRefError('Table1[Item #1]');
         expectStructuredRefError('[]Sales[Amount]');
         expectStructuredRefError('[1]123[Amount]');
         expectStructuredRefError('Table1[Col]extra');

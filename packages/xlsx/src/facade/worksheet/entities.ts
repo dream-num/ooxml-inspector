@@ -1,4 +1,4 @@
-import type { ChartPart } from '@ooxml-inspector/drawingml';
+import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
@@ -23,6 +23,7 @@ import type {
 import type { FDeclaredStyle, FStyle } from '../style.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import type { FCell } from './cell.js';
+import type { FFormula } from './formula.js';
 import type { FWorksheet } from './index.js';
 import type { FRange } from './range.js';
 
@@ -49,6 +50,8 @@ export interface WorksheetParts {
     charts(): readonly ChartPart[];
     /** 按 slicerList 的引用顺序读取视图 Part。每份 Part 可包含多个切片器。 */
     slicers(): readonly SlicersPart[];
+    /** 按锚点和各分支声明顺序读取 ChartEx 部件，保留重复引用。 */
+    chartEx(): readonly ChartExPart[];
 }
 
 /**
@@ -120,6 +123,7 @@ export interface WorksheetFacadeHost {
     resolveDeclaredStyle(index: number | undefined): FDeclaredStyle | undefined;
     resolveCellValue(cell: Cell): ResolvedCellValue;
     resolveCellRichText(cell: Cell): RichText | undefined;
+    resolveCellFormula(row: number, col: number, cell: Cell | undefined): FFormula | undefined;
     findMergedRange(row: number, col: number): FRange | undefined;
     findHyperlink(row: number, col: number): FHyperlink | undefined;
     findComment(row: number, col: number): FComment | undefined;

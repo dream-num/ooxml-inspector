@@ -233,6 +233,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
                 si: 0,
                 aca: undefined,
                 ca: true,
+                bx: undefined,
                 dt2D: undefined,
                 dtr: undefined,
                 del1: undefined,
@@ -1928,6 +1929,94 @@ describe('工作表 x14 条件格式与数据条', () => {
     });
 });
 
+describe('工作表自定义视图', () => {
+    const guid = '{12345678-1234-ABCD-ABCD-123456789ABC}';
+    function parse(body: string) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:x="urn:test"><sheetData/>${body}</worksheet>`,
+            ),
+        ).customSheetViews;
+    }
+    const view = (content: string, attrs = '') =>
+        `<customSheetView guid="${guid}" ${attrs}>${content}</customSheetView>`;
+    const group = (s: string) => `<customSheetViews>${s}</customSheetViews>`;
+    it.each([9, 10, 400, 401, 4294967295])('保留工作表缩放声明 %i', (scale) => {
+        expect(parse(group(view('', `scale="${scale}"`)))[0]?.scale).toBe(scale);
+    });
+    it('普通视图和自定义视图分开，允许未解引用的 GUID 与显式零缩放', () => {
+        expect(parse('')).toEqual([]);
+        const [v] = parse(
+            group(
+                view(
+                    '<pane xSplit="2"/><selection activeCell="B2"/><extLst><ext uri="v"><x:a/></ext></extLst>',
+                    'scale="0" view="pageBreakPreview" topLeftCell="b2" colorId="64" state="veryHidden" showRuler="0" showRowCol="0" zeroValues="1" fitToPage="1" showFormulas="true" hiddenColumns="1" filterUnique="1" outlineSymbols="0"',
+                ),
+            ),
+        );
+        expect(v).toMatchObject({
+            guid,
+            scale: 0,
+            view: 'pageBreakPreview',
+            topLeftCell: 'b2',
+            state: 'veryHidden',
+            colorId: 64,
+            showRuler: false,
+            showRowCol: false,
+            zeroValues: true,
+            fitToPage: true,
+            showFormulas: true,
+            hiddenColumns: true,
+            filterUnique: true,
+            outlineSymbols: false,
+            pane: { xSplit: 2 },
+            selection: { activeCell: 'B2' },
+            showGridLines: undefined,
+        });
+        expect(v?.extLst[0]?.uri).toBe('v');
+    });
+    it.each([
+        '',
+        '<bad/>',
+        '<customSheetView/>',
+        view('') + view(''),
+        view('<bad/>'),
+        view('<selection/><pane/>'),
+        view('<selection/><selection/>'),
+        view('<pageMargins/>'),
+        view('<autoFilter/><printOptions/>'),
+        view('<extLst/><rowBreaks/>'),
+        ...[
+            'scale="-1"',
+            'scale="1.5"',
+            'scale="4294967296"',
+            'colorId="red"',
+            'view="plain"',
+            'state="none"',
+            'printArea="no"',
+        ].map((a) => view('', a)),
+    ])('拒绝非法工作表视图 %s', (s) => {
+        expect(() => parse(group(s))).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+    it('拒绝重复和乱序的容器', () => {
+        const g = group(view(''));
+        for (const body of [g + g, `${g}<sortState ref="A1"/>`, `<mergeCells/>${g}`])
+            expect(() => parse(body)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+            );
+    });
+    it('左上角位置须为单个坐标', () => {
+        expect(() => parse(group(view('', 'topLeftCell="A1:B2"')))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CELL_REF', cellRef: 'A1:B2' }),
+        );
+    });
+});
+
 describe('筛选和排序的扩展列表', () => {
     function parse(body: string, ns = SPREADSHEET_NS) {
         return parseWorksheetPart(
@@ -2368,4 +2457,29 @@ describe('工作表监视窗口 cellWatches', () => {
             ).toThrowError(expect.objectContaining({ code: 'INVALID_CELL_REF', path, cellRef }));
         },
     );
+});
+
+describe('cell formula ST_Xstring decoding and bx attribute', () => {
+    it('decodes ST_Xstring escapes in <f> and preserves optional bx boolean', () => {
+        const ws = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData><row r="1"><c r="A1"><f bx="1">"A_x0041__x000A_B"</f></c><c r="B1"><f bx="0">1+1</f></c></row></sheetData></worksheet>`,
+            ),
+        );
+        expect(ws.rows.get(1)?.cells.get(1)?.f).toMatchObject({
+            bx: true,
+            text: '"AA\nB"',
+        });
+        expect(ws.rows.get(1)?.cells.get(2)?.f).toMatchObject({
+            bx: false,
+            text: '1+1',
+        });
+        expect(() =>
+            parseWorksheetPart(
+                makeWorksheetPart(
+                    `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData><row r="1"><c r="A1"><f bx="maybe">1+1</f></c></row></sheetData></worksheet>`,
+                ),
+            ),
+        ).toThrowError(expect.objectContaining({ code: 'INVALID_CELL_VALUE', cellRef: 'A1' }));
+    });
 });

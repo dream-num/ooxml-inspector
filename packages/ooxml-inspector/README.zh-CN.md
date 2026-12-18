@@ -4,7 +4,7 @@
 
 纯 TypeScript 实现的只读 OOXML 检查总入口包，既提供高层语义查询，又无损保留底层 OOXML 细节，面向程序化读取、单元测试、评测系统与导出检查。
 
-当前支持 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`，底层由 `@ooxml-inspector/xlsx` 提供）与 PresentationML 演示文稿入口检查（`.pptx` / `.pptm` / `.potx`，底层由 `@ooxml-inspector/pptx` 提供）；WordprocessingML（`.docx`）尚未支持。
+当前支持 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`，底层由 `@ooxml-inspector/xlsx` 提供）与 PresentationML 演示文稿、幻灯片、备注页、版式、母版、主题与图表检查（`.pptx` / `.pptm` / `.potx`，底层由 `@ooxml-inspector/pptx` 提供）；WordprocessingML（`.docx`）尚未支持。
 
 ## 运行环境与依赖
 
@@ -39,7 +39,7 @@ if (ws) {
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
 | **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<mc:AlternateContent>`、子元素级扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
@@ -56,7 +56,7 @@ const ws = wb.worksheet('Summary');
 if (ws) {
     // 单元格语义值、公式、跨 Part 反查，以及经 .partModel 下钻原始 OOXML 属性
     const cell = ws.cell('C2');
-    console.log(cell.valueType, cell.value, cell.formula);
+    console.log(cell.valueType, cell.value, cell.formula()?.text);
     console.log(cell.hyperlink()?.target, cell.comment()?.author, cell.comment()?.text);
     console.log(cell.partModel?.t, cell.partModel?.s);
 
@@ -75,8 +75,9 @@ if (ws) {
 
     // 稀疏遍历全部真实存在的单元格
     for (const c of ws.iterCells()) {
-        if (c.formula) {
-            console.log(c.ref, c.formula, c.value);
+        const formula = c.formula();
+        if (formula) {
+            console.log(c.ref, formula.type, formula.text, c.value);
         }
     }
 }
@@ -177,6 +178,20 @@ try {
 
 ## 公开导出与子包
 
+通过根入口打开演示文稿，按文档顺序检查母版、版式、主题，以及每页关联的备注页、版式、母版、主题、形状树与普通图表。
+
+```ts
+import { openPresentation } from 'ooxml-inspector';
+
+const pres = openPresentation(bytes);
+console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
+for (const slide of pres.slides()) {
+    console.log(slide.parts.notesSlide()?.cSld.spTree.children);
+    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
+    console.log(slide.slideId, slide.parts.slide.cSld.spTree.children, slide.parts.charts());
+}
+```
+
 - **根入口（`ooxml-inspector`）**：导出 `openWorkbook`、`OpenWorkbookOptions`、`xlsx`（`@ooxml-inspector/xlsx`）、`openPresentation`、`OpenPresentationOptions` 与 `pptx`（`@ooxml-inspector/pptx`）。
 - **子路径（`ooxml-inspector/xlsx`、`ooxml-inspector/pptx`）**：分别完整重导出 `@ooxml-inspector/xlsx` 与 `@ooxml-inspector/pptx` 的全部公开符号（具体字段定义以 `.d.ts` 与 IDE 补全为准）。
 - **独立底层包**：仅需检查纯 OPC 容器或纯 XML 文档时，可单独安装 `@ooxml-inspector/opc` 或 `@ooxml-inspector/xml`；仅需单一格式时也可直接安装 `@ooxml-inspector/xlsx` 或 `@ooxml-inspector/pptx`。
@@ -186,7 +201,7 @@ try {
 | 格式 | 状态 | 对应子包 |
 | --- | --- | --- |
 | `.xlsx` / `.xlsm` / `.xltx` | 已支持 | `@ooxml-inspector/xlsx` |
-| `.pptx` / `.pptm` / `.potx` | 起步支持（`presentation.xml` 与 `FPresentation`） | `@ooxml-inspector/pptx` |
+| `.pptx` / `.pptm` / `.potx` | `FPresentation`、`FSlide`、`NotesSlidePart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart` 与 `slide.parts.charts()` | `@ooxml-inspector/pptx` |
 | `.docx` | 尚未支持 | — |
 
 ## 许可
