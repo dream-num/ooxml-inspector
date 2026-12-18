@@ -26,7 +26,7 @@ pnpm add ooxml-inspector
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FFill`, `FBorder`, `FAlignment`, `FProtection`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FFormula`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FFill`, `FBorder`, `FAlignment`, `FProtection`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; 1:1 OOXML names with omitted attributes kept as `undefined`, plus typed / `XmlNode` Part-level `extLst` |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access via `wb.rawPackage` |
 
@@ -40,7 +40,7 @@ const ws = wb.worksheet('Summary');
 
 if (ws) {
     const cell = ws.cell('C2');
-    console.log(cell.valueType, cell.value, cell.formula, cell.hyperlink()?.target, cell.comment()?.text);
+    console.log(cell.valueType, cell.value, cell.formula()?.text, cell.hyperlink()?.target, cell.comment()?.text);
 
     console.log(
         cell.style()?.font?.name,
@@ -148,7 +148,7 @@ pnpm test        # Unit tests + real Excel fixture integration tests
 
 - Domain glossary: [CONTEXT.md](./CONTEXT.md)
 - Architecture overview: [docs/design/architecture.md](./docs/design/architecture.md)
-- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [formula.md](./docs/design/formula.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md) · [pptx/README.md](./docs/design/pptx/README.md)
+- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [formula.md](./docs/design/formula.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/formulas.md](./docs/design/xlsx/formulas.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md) · [pptx/README.md](./docs/design/pptx/README.md)
 - ECMA-376 & real Excel empirical notes: `docs/research/`
 - Contributor & agent guidelines: [AGENTS.md](./AGENTS.md)
 

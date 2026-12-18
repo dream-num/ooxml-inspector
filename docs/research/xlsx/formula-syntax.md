@@ -88,7 +88,7 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 
 ### 3. 引用偏移与越界退化
 
-通过 Excel 原生 `copy range` 将源单元格公式复制到目标单元格，观察到的写入回读与偏移回读如下（其中整行/整列满跨度引用 `A1:XFD1`、`A1:A1048576` 在写入源格时即被 Excel 归一化为 `1:1`、`A:A`；倒置区间 `A2:B1` 在写入源格时即被归一化为 `A1:B2`）：
+通过 Excel 原生 `copy range` 将源单元格公式复制到目标单元格，观察到的写入回读与偏移回读如下（其中整行/整列满跨度引用 `A1:XFD1`、`A1:A1048576` 在写入源格时即被 Excel 归一化为 `1:1`、`A:A`；倒置区间 `A2:B1` 在写入源格时即被归一化为 `A1:B2`）。注：此节反映 Excel 复制单元格公式时的 `#REF!` 坍缩行为；直接从 `.xlsx` XML 加载 `<f t="shared" si="..."/>` 时，Excel 对偏移越界采用按 `1048576 × 16384` 网格取模回绕，详见 [worksheet/formulas.md](./worksheet/formulas.md#1-合法边界输入无修复弹窗)。
 
 | 源公式（源格 → 目标格） | 偏移 `(Δr, Δc)` | 目标格回读公式 | 规则归纳 |
 | --- | --- | --- | --- |
@@ -166,5 +166,5 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 
 - **平台与文件写出**：Windows Excel、Excel for the Web、Strict 命名空间写出未实测；[probe-formula-syntax.py](./probe-formula-syntax.py) 采用 Excel 对象模型内存工作簿完成读数验证，未对 §1–§3 用例逐一执行 `.xlsx` 写盘字节比对（结构化引用及外部表前缀已由 [probe-structured-ref.py](./probe-structured-ref.py) 与 [probe-external-structured-ref.py](./probe-external-structured-ref.py) 完成真实 `.xlsx` 打开重存验证，基础 `<f>` 写出已由 [worksheet/formulas.md](./worksheet/formulas.md) 覆盖）。
 - **外部工作簿引用**：`[1]Sheet1!XFD1`、`[1]!Name` 的偏移越界与带本地绝对路径的外部前缀（如 `'C:\...\[Book.xlsx]Sheet'!`）未在本机 Excel 实测。
-- **共享公式畸形 XML 输入**：主格省略 `ref`、从属格在主格上方/左侧（负偏移）或落在 `ref` 之外的直接合成 XML 输入能否无修复弹窗打开，未实测。
+- **共享公式畸形 XML 输入**：同表主格 `ref` 重叠尚未实测（主格省略 `ref`、主格非左上角负列偏移、从属格先于主格或落在 `ref` 之外、孤儿/重复 `si` 及偏移越界回绕已在 [worksheet/formulas.md](./worksheet/formulas.md#边界输入读取与重存) 完成真实 `.xlsx` 打开重存验证）。
 - **新错误字面量 XML 直读与其余 6 种经典错误**：`<f>` 中直接写入 `#SPILL!` 等 6 种新错误的表现未实测；经典错误字面量中除 `#GETTING_DATA` 与 `#N/A` 外的其余 6 项未逐一实测。

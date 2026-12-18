@@ -1,12 +1,14 @@
 # `@ooxml-inspector/xlsx` 模块总体设计
 
-`@ooxml-inspector/xlsx` 是面向程序化读取、单元测试、评测系统与导出检查的 Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口包。包内部组合 `@ooxml-inspector/opc`、`@ooxml-inspector/xml` 与 `@ooxml-inspector/drawingml`，以流式解析直出纯数据模型、Part 级按需 `xmlDocument()` 以及忠实 Part Model 与 Facade 分离为组织架构。
+`@ooxml-inspector/xlsx` 是面向程序化读取、单元测试、评测系统与导出检查的 Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口包。包内部组合 `@ooxml-inspector/opc`、`@ooxml-inspector/xml`、`@ooxml-inspector/formula` 与 `@ooxml-inspector/drawingml`，以流式解析直出纯数据模型、Part 级按需 `xmlDocument()` 以及忠实 Part Model 与 Facade 分离为组织架构。
 
 - 整体架构：[../architecture.md](../architecture.md)
 - XML 底座设计：[../xml.md](../xml.md)
 - OPC 容器设计：[../opc.md](../opc.md)
+- 公式基础包设计：[../formula.md](../formula.md)
 - DrawingML 共享层设计：[../drawingml.md](../drawingml.md)
 - Facade 专项设计：[facade.md](./facade.md)
+- 公式 Facade 专项设计：[formulas.md](./formulas.md)
 - 样式专项设计：[styles.md](./styles.md)
 - [行列句柄](./facade.md#4-行列句柄与样式查询)与[直接声明的样式查询](./styles.md#5-直接声明的样式查询)。
 - 规范术语：[CONTEXT.md](../../../CONTEXT.md)
@@ -44,7 +46,7 @@ flowchart TB
 
 ### Facade：高层语义门面（`src/facade/*`）
 
-所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)。
+所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)，公式专项见 [formulas.md](./formulas.md)。
 
 ## 2. 目录布局
 
@@ -84,7 +86,7 @@ packages/xlsx/
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面（详设见 facade.md）
 │       ├── shared/                   # lazy-rel-part.ts、name-match.ts
 │       ├── workbook/                 # index.ts (FWorkbook)、rel-loader.ts
-│       ├── worksheet/                # index.ts (FWorksheet)、cell.ts、cell-value.ts、row.ts、col.ts、range.ts、entities.ts、indexes.ts
+│       ├── worksheet/                # index.ts (FWorksheet)、cell.ts、cell-value.ts、formula.ts、row.ts、col.ts、range.ts、entities.ts、indexes.ts
 │       ├── style.ts                  # FStyle、FDeclaredStyle、FNamedStyle、FAlignment、FProtection 与组件缓存
 │       ├── font.ts                   # FFont
 │       ├── fill.ts                   # FFill、FGradientFill、FGradientStop
@@ -180,7 +182,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/queryTables/queryTable*.xml` | `QueryTablePart` | `ws.parts.queryTables()` | 首次调用时解析，按路径复用 | 连接 ID、刷新选项、字段、删除记录、排序与扩展 |
 | `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时按关系顺序解析，按路径复用 Part 并缓存 | 名称、缓存 ID、数据标题、区域、字段、行列轴、值字段汇总、高级筛选（`filters`）、样式与扩展 |
 | `xl/comments*.xml` | `CommentsPart` | `ws.parts.comments()` | 首次调 `ws.parts.comments()`、`ws.comments()` 或 `FCell.comment()`；按路径复用 Part 并缓存 | `authors`、单格 `commentList`（含富文本 `text`）、`extLst` |
-| `xl/metadata.xml` | `MetadataPart` | `wb.parts.metadata()` | 首次调 `wb.parts.metadata()`；`FWorkbook` 缓存 | `metadataTypes`、`metadataStrings`、`futureMetadata`（`DynamicArrayPropertiesExtension`）、`cellMetadata`、`valueMetadata`、`extLst` |
+| `xl/metadata.xml` | `MetadataPart` | `wb.parts.metadata()` | 首次调 `wb.parts.metadata()` 或经 `FCell.formula()` 查询携带 `cm > 0` 的数组公式；`FWorkbook` 缓存 | `metadataTypes`、`metadataStrings`、`futureMetadata`（`DynamicArrayPropertiesExtension`）、`cellMetadata`、`valueMetadata`、`extLst` |
 | `xl/calcChain.xml` | `CalcChainPart` | `wb.parts.calcChain()` | 首次调 `wb.parts.calcChain()`；`FWorkbook` 缓存 | 至少 1 条 `<c>`（`i` 不做前项继承推断）、`extLst` |
 | `docProps/core.xml` | `CoreProperties` | `wb.parts.coreProperties()` | 首次调 `wb.parts.coreProperties()` 或 `rawPackage.coreProperties()`；`Package` 缓存 | 由 `@ooxml-inspector/opc` 解析（ECMA-376 Part 2 §11，无 `<extLst>`） |
 | `docProps/app.xml` | `ExtendedPropertiesPart` | `wb.parts.extendedProperties()` | 首次调 `wb.parts.extendedProperties()`；`FWorkbook` 缓存 | 标量属性、`HeadingPairs`、`TitlesOfParts`（无 `<extLst>`） |
@@ -282,12 +284,13 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `INVALID_WORKSHEET` | 工作表自定义视图非法，`sheetCalcPr` 或 `cellWatches` 位置、结构或属性非法，合并计算结构或属性非法、模拟分析方案结构、属性非法或名称重复，切片器引用、迷你图、条件格式或 x14 数据验证扩展结构或属性非法（含数据验证缺少 `xm:sqref`），工作表、自动筛选、超链接或数据验证的 `xr:uid` 非法，或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
 | `INVALID_CELL_REF` | 自定义视图的 `topLeftCell` 不是单个坐标，透视表高级筛选的内层 `autoFilter` 含非法区域，模拟分析方案的 `sqref` 或 `inputCells@r` 引用格式非法，x14 数据验证或条件格式的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<dataRef ref>`、`<mergeCell ref>`、非空的 `<cellWatch r>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
+| `INVALID_FORMULA` | [Facade 查询共享公式](./formulas.md#32-共享公式shared与-si-偏移展开)时遇到缺 `si`、孤儿 `si`、重复 `si` 主格、主格缺正文、主格或从属格越界、从属格先于主格，或展开阶段主格公式语法触发 `FormulaError`（保留于 `cause`） |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，样式记录缺失必填项或格式非法，或[坐标样式](./styles.md#6-单元格坐标样式)、[直接引用查询](./styles.md#52-查询边界与错误时机)、[命名样式查找与反查](./styles.md#8-命名样式查询)或[字体颜色查询](./styles.md#11-字体与颜色)出现损坏引用或歧义 |
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序、修订标识（`xr:uid` / `xr3:uid`）或属性非法 |
 | `INVALID_QUERY_TABLE` | 查询表目标缺失、指向外部、同一表格关联不同查询表，或查询表声明结构、字段唯一性、修订标识（`xr16:uid`）、属性类型或开关组合非法。表格目标损坏沿用 `INVALID_TABLE`，排序地址非法沿用 `INVALID_CELL_REF` |
 | `INVALID_PIVOT_TABLE` | 透视表关系指向外部或缺失的目标，定义根元素、顶层子元素顺序或基数、必填属性、`location`、字段、轴项目、样式、高级筛选规则或扩展容器声明非法 |
 | `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，缺少 `<authors>`/`<commentList>`/`<text>`、属性非法，或 [Facade 查询批注](./facade.md#22-工作表区域与单元格srcfacadeworksheet)时作者索引越界 |
-| `INVALID_METADATA` | `sheetMetadata` 关系多于一个、目标 Part 缺失、`metadata.xml` 根节点不是 `<metadata>`，或子区块乱序、缺失必填项或已知扩展载荷非法 |
+| `INVALID_METADATA` | `sheetMetadata` 关系多于一个、目标 Part 缺失、`metadata.xml` 根节点不是 `<metadata>`，或子区块乱序、缺失必填项、已知扩展载荷非法，或经 `FCell.formula()` 解引用数组公式 `cm` 时缺失 `xl/metadata.xml` 或索引越界 |
 | `INVALID_CALC_CHAIN` | `calcChain` 关系多于一个、目标 Part 缺失、`calcChain.xml` 根节点不是 `<calcChain>`，或为空、子元素乱序或属性非法 |
 | `INVALID_EXTENDED_PROPERTIES` | `extended-properties` 关系多于一个、目标 Part 缺失、`docProps/app.xml` 根节点不是 `<Properties>`，或重复/未知子元素、变体向量或标量值非法 |
 | `INVALID_CUSTOM_PROPERTIES` | `custom-properties` 关系多于一个、目标 Part 缺失、`docProps/custom.xml` 根节点不是 `<Properties>`，或 `<property>` 缺失必填项、`pid < 2`、重复 `(fmtid, pid)` 或变体值非法 |

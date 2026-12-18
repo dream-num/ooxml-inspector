@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-纯 TypeScript 实现的只读 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`）检查库，既提供高层语义查询，又无损保留底层 OOXML 细节；内部组合 `@ooxml-inspector/opc`、`@ooxml-inspector/xml` 与 `@ooxml-inspector/drawingml`，提供单入口 `openWorkbook`。
+纯 TypeScript 实现的只读 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`）检查库，既提供高层语义查询，又无损保留底层 OOXML 细节；内部组合 `@ooxml-inspector/opc`、`@ooxml-inspector/xml`、`@ooxml-inspector/formula` 与 `@ooxml-inspector/drawingml`，提供单入口 `openWorkbook`。
 
 ## 运行环境与依赖
 
@@ -24,9 +24,9 @@ const wb = openWorkbook(bytes);
 const ws = wb.worksheet('Sheet1');
 
 if (ws) {
-    // 1. Facade：查单元格、语义值、区域与跨 Part 超链接/批注
+    // 1. Facade：查单元格、语义值、公式、区域与跨 Part 超链接/批注
     const cell = ws.cell('C1');
-    console.log(cell.ref, cell.formula, cell.valueType, cell.value);
+    console.log(cell.ref, cell.formula()?.text, cell.valueType, cell.value);
     const style = cell.style();
     console.log(style?.font?.name, style?.font?.bold, style?.font?.color?.rgb);
     console.log(style?.fill?.patternType, style?.fill?.fgColor?.rgb);
@@ -55,7 +55,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
 | **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、自定义视图、冻结窗格、模拟分析方案、筛选、合并计算、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、文件共享设置、外部链接、图表页签等），或读取 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，`extLst` 提供强类型分支与 `XmlNode` 无损回退 |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<mc:AlternateContent>`、子元素级扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
@@ -114,7 +114,8 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 边界：`worksheet`、`ref`、`startRow`、`startCol`、`endRow`、`endCol`、`rowCount`、`colCount`。
   - 读取与遍历：`values()`、`cells()`、`iterCells()`（稀疏）、`iterRows()`、`iterCols()`、`contains(ref | row, col)`。
 - **`FCell`**
-  - 坐标与语义值：`worksheet`、`ref`、`row`、`col`、`exists`、`partModel`、`value`、`valueType`、`formula`、`richText`。
+  - 坐标与语义值：`worksheet`、`ref`、`row`、`col`、`exists`、`partModel`、`value`、`valueType`、`richText`。
+  - 公式查询：`formula()` 返回 `FFormula | undefined`（含 `type`、`text`、`range`、`isMaster`、`masterRef`、`si`、`isDynamic`、`partModel`、`masterPartModel`）。共享公式（`si`）从属格按主格自动偏移展开（越界对齐 Excel XML 加载回绕行为）；数组与模拟运算表非首格（含 `ref` 内缺失 `<c>` 的坐标）自动反查所属主格；动态数组按需经 `cm` 与 `xl/metadata.xml` 解引用 `XLDAPR`。损坏的共享组或展开共享公式时的语法错误抛出 `INVALID_FORMULA`（将 `FormulaError` 保留于 `cause`），悬空 `cm` 元数据引用抛出 `INVALID_METADATA`。
   - 公式格的 `value` 读取文件中的缓存结果，不执行重算。可从 `ws.parts.worksheet.sheetCalcPr` 查看工作表的重算请求。
   - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`、`conditionalFormattings()`。后两者仅返回标准规则，x14 规则见 `ws.parts.worksheet.extLst`。两处的数据验证规则都保留文件声明的修订标识。
 - **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**：跨 Part 解引用后的表内实体视图，均保留 `.partModel` 下钻。超链接的 `partModel` 分别保留修订标识和关系编号。
@@ -165,7 +166,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 
 ### 错误处理
 
-- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿（含向 `definedName()`/`definedNames()` 传入跨工作簿 `FSheet` 实例）、工作表、图表工作表、切片器视图与缓存、绘图（含 `ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到的对象锁定、连接线端点、形状几何、文本、填充和效果校验错误，包装为 `INVALID_DRAWING` 并通过 `cause` 保留原始 `DrawingMlError`）、共享字符串、样式、表格、查询表、透视表、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接、透视缓存定义、透视缓存记录或单元格坐标/值结构时抛出。
+- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿（含向 `definedName()`/`definedNames()` 传入跨工作簿 `FSheet` 实例）、工作表、图表工作表、切片器视图与缓存、绘图（含 `ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到的对象锁定、连接线端点、形状几何、文本、填充和效果校验错误，包装为 `INVALID_DRAWING` 并通过 `cause` 保留原始 `DrawingMlError`）、公式（损坏的共享公式组，或展开共享公式时将原始 `FormulaError` 保留于 `cause` 的语法错误，均抛出 `INVALID_FORMULA`）、共享字符串、样式、表格、查询表、透视表、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接、透视缓存定义、透视缓存记录或单元格坐标/值结构时抛出。
 - `DrawingMlError`（重导出自 `@ooxml-inspector/drawingml`，附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`）：由 `wb.parts.theme()`（包括 `FStyleColor.rgb` 触发的主题查询，`INVALID_THEME`）及 `parts.charts()`、`parts.chartEx()`、`wb.parts.chartStyle(chart)` 或 `wb.parts.chartColorStyle(chart)`（`INVALID_CHART`）在遇到非法主题或图表结构时直接抛出（`docProps/core.xml` 错误由 `@ooxml-inspector/opc` 抛出 `OpcError`；XML 语法错误由 `@ooxml-inspector/xml` 抛出 `XmlError`）。
 
 ## 许可

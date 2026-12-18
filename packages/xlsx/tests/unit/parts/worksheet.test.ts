@@ -233,6 +233,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
                 si: 0,
                 aca: undefined,
                 ca: true,
+                bx: undefined,
                 dt2D: undefined,
                 dtr: undefined,
                 del1: undefined,
@@ -2456,4 +2457,29 @@ describe('工作表监视窗口 cellWatches', () => {
             ).toThrowError(expect.objectContaining({ code: 'INVALID_CELL_REF', path, cellRef }));
         },
     );
+});
+
+describe('cell formula ST_Xstring decoding and bx attribute', () => {
+    it('decodes ST_Xstring escapes in <f> and preserves optional bx boolean', () => {
+        const ws = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData><row r="1"><c r="A1"><f bx="1">"A_x0041__x000A_B"</f></c><c r="B1"><f bx="0">1+1</f></c></row></sheetData></worksheet>`,
+            ),
+        );
+        expect(ws.rows.get(1)?.cells.get(1)?.f).toMatchObject({
+            bx: true,
+            text: '"AA\nB"',
+        });
+        expect(ws.rows.get(1)?.cells.get(2)?.f).toMatchObject({
+            bx: false,
+            text: '1+1',
+        });
+        expect(() =>
+            parseWorksheetPart(
+                makeWorksheetPart(
+                    `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData><row r="1"><c r="A1"><f bx="maybe">1+1</f></c></row></sheetData></worksheet>`,
+                ),
+            ),
+        ).toThrowError(expect.objectContaining({ code: 'INVALID_CELL_VALUE', cellRef: 'A1' }));
+    });
 });

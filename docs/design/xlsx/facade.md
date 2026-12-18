@@ -7,7 +7,7 @@
 Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、跨 Part 解引用与便捷查询，不重复触碰 ZIP 或重新解析 XML，也不向 Part Model 回写任何派生状态。
 
 1. **`F*` 前缀与三层入口显式对称**
-   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`Hyperlink` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
+   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`CellFormula`、`Hyperlink` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
    - **Part 级下钻统一经 `.parts`**：`wb.parts`、`ws.parts`、`cs.parts` 收拢各层级的 1:1 OOXML Part Model 按需懒加载入口。
    - **元素级下钻统一经 `.partModel`**：`cell.partModel`、`link.partModel`、`comment.partModel`、`tc.partModel` 直达底层忠实对象。
    - **XML Tree 与 OPC 容器**：统一经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
@@ -19,7 +19,7 @@ Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、�
 
 3. **按需轻量句柄与缺失格语义**
    - 底层流式解析只产出纯数据 `Cell`（保存在 `WorksheetPart.rows`）。`FCell` 与 `FRange` 仅在调用时轻量创建，不预先为整表分配句柄。
-   - 即使 XML `<sheetData>` 中不存在对应 `<c>`（`cell.exists === false`、`cell.partModel === undefined`），`ws.cell('C2')` 仍返回合法只读 `FCell` 句柄：`value` 为 `null`、`valueType` 为 `'empty'`，且合并区域、超链接、批注、线程批注、表格、数据验证与条件格式反查照常生效，绝不修改或污染 `ws.usedRange()` 与 `ws.iterCells()`。
+   - 即使 XML `<sheetData>` 中不存在对应 `<c>`（`cell.exists === false`、`cell.partModel === undefined`），`ws.cell('C2')` 仍返回合法只读 `FCell` 句柄：`value` 为 `null`、`valueType` 为 `'empty'`，且公式（多格数组与模拟运算表）、合并区域、超链接、批注、线程批注、表格、数据验证与条件格式反查照常生效，绝不修改或污染 `ws.usedRange()` 与 `ws.iterCells()`。
 
 4. **`dimension()` 与 `usedRange()` 对称共存**
    - `ws.dimension()` 包装 XML `<dimension ref="..."/>` 声明范围（省略时为 `undefined`）；
@@ -222,9 +222,9 @@ export class FCell {
     readonly partModel: Cell | undefined;
     readonly value: CellValue;
     readonly valueType: CellValueType;
-    readonly formula: string | undefined;
     readonly richText: RichText | undefined;
 
+    formula(): FFormula | undefined;
     declaredStyle(): FDeclaredStyle | undefined;
     style(): FStyle | undefined;
     mergedRange(): FRange | undefined;
@@ -237,7 +237,8 @@ export class FCell {
 }
 ```
 
-表内跨 Part 语义实体接口（具体字段见 `dist/facade/worksheet/entities.d.ts`）：
+表内跨 Part 语义实体接口（具体字段见 `dist/facade/worksheet/entities.d.ts` 与 [公式 Facade 专项设计](./formulas.md)）：
+- `FFormula`：经 `cell.formula()` 返回单元格公式语义视图，自动按 `si` 展开共享公式（越界对齐 Excel XML 回绕）、反查数组/模拟运算表范围归属，并按主格 `cm` 懒加载 `xl/metadata.xml` 判定动态数组，同时保留 `partModel` 与 `masterPartModel`。
 - `FHyperlink`：自动经工作表 `.rels` 解引用外链 URL 或内部目标（`target`），保留 `range`、`location`、`tooltip`、`display`、`partModel`。
 - `FComment`：自动经 `CommentsPart.authors[authorId]` 解引用 `author` 并经 `richTextToPlainText()` 计算 `text`，保留 `richText` 与 `partModel`。`FCell.comment()` 只检查命中批注的作者，`ws.comments()` 检查全部批注。作者索引越界时抛出 `INVALID_COMMENTS`，原始声明仍可通过 `ws.parts.comments()` 读取。
 - `FThreadedComment` / `FThreadedCommentMention`：自动经 `wb.person()` 解引用 `author` 与 `@mention` 的 `person`，保留 `createdAt`（`dT`）、`done`、`partModel`。

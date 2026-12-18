@@ -45,6 +45,7 @@
     },
     "dependencies": {
         "@ooxml-inspector/drawingml": "workspace:*",
+        "@ooxml-inspector/formula": "workspace:*",
         "@ooxml-inspector/opc": "workspace:*",
         "@ooxml-inspector/xml": "workspace:*"
     },

@@ -400,7 +400,7 @@ describe('integration: XLSX fixtures', () => {
         const ws = wb.worksheetAt(0);
         expect(wb.parts.workbook.calcPr?.fullCalcOnLoad).toBeUndefined();
         expect(ws?.parts.worksheet.sheetCalcPr?.fullCalcOnLoad).toBe(true);
-        expect(ws?.cell('B1').formula).toBe('SUM(A1:A4)');
+        expect(ws?.cell('B1').formula()?.text).toBe('SUM(A1:A4)');
         expect(ws?.cell('B1').partModel?.v).toBe('100');
         expect(['B1', 'C1', 'D1'].map((ref) => ws?.cell(ref).value)).toEqual([100, 20, 11]);
     });
@@ -486,7 +486,15 @@ describe('integration: XLSX fixtures', () => {
         expect(sheet?.cell('B1')).toMatchObject({
             value: 100,
             valueType: 'number',
-            formula: 'SUM(A1:A4)',
+        });
+        expect(sheet?.cell('B1').formula()).toMatchObject({
+            type: 'normal',
+            text: 'SUM(A1:A4)',
+            isMaster: true,
+            masterRef: 'B1',
+            si: undefined,
+            range: undefined,
+            isDynamic: false,
         });
         expect(sheet?.cell('B1').partModel?.f).toMatchObject({
             t: undefined,
@@ -503,12 +511,30 @@ describe('integration: XLSX fixtures', () => {
             ref: 'C1:C4',
             si: 0,
         });
+        expect(sheet?.cell('C1').formula()).toMatchObject({
+            type: 'shared',
+            text: 'A1*2',
+            isMaster: true,
+            masterRef: 'C1',
+            si: 0,
+            isDynamic: false,
+        });
+        expect(sheet?.cell('C1').formula()?.range?.ref).toBe('C1:C4');
         expect(sheet?.cell('C2').partModel?.f).toMatchObject({
             t: 'shared',
             text: undefined,
             si: 0,
         });
-        expect(sheet?.cell('C2').formula).toBeUndefined();
+        expect(sheet?.cell('C2').formula()).toMatchObject({
+            type: 'shared',
+            text: 'A2*2',
+            isMaster: false,
+            masterRef: 'C1',
+            si: 0,
+            isDynamic: false,
+        });
+        expect(sheet?.cell('C2').formula()?.range?.ref).toBe('C1:C4');
+        expect(sheet?.cell('C4').formula()?.text).toBe('A4*2');
         expect(sheet?.cell('C2').value).toBe(40);
         expect(sheet?.cell('C4').value).toBe(80);
 
@@ -517,9 +543,135 @@ describe('integration: XLSX fixtures', () => {
             text: 'A1:A2+1',
             ref: 'D1:D2',
         });
+        expect(sheet?.cell('D1').formula()).toMatchObject({
+            type: 'array',
+            text: 'A1:A2+1',
+            isMaster: true,
+            masterRef: 'D1',
+            isDynamic: false,
+        });
+        expect(sheet?.cell('D1').formula()?.range?.ref).toBe('D1:D2');
         expect(sheet?.cell('D1').value).toBe(11);
         expect(sheet?.cell('D2').partModel?.f).toBeUndefined();
+        expect(sheet?.cell('D2').formula()).toMatchObject({
+            type: 'array',
+            text: 'A1:A2+1',
+            isMaster: false,
+            masterRef: 'D1',
+            isDynamic: false,
+            partModel: undefined,
+        });
+        expect(sheet?.cell('D2').formula()?.range?.ref).toBe('D1:D2');
         expect(sheet?.cell('D2').value).toBe(21);
+    });
+
+    it('reads arrays-and-data-tables.xlsx (CSE arrays, dynamic arrays, #SPILL!, and 1D/2D data tables)', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/arrays-and-data-tables.xlsx'));
+        const arraysSheet = wb.worksheetAt(0);
+        const dtSheet = wb.worksheetAt(1);
+
+        // 多格与单格 CSE 数组
+        expect(arraysSheet?.cell('D1').formula()).toMatchObject({
+            type: 'array',
+            text: 'A1:A3*10',
+            isMaster: true,
+            masterRef: 'D1',
+            isDynamic: false,
+        });
+        expect(arraysSheet?.cell('D3').formula()).toMatchObject({
+            type: 'array',
+            text: 'A1:A3*10',
+            isMaster: false,
+            masterRef: 'D1',
+            isDynamic: false,
+            partModel: undefined,
+        });
+        expect(arraysSheet?.cell('D3').formula()?.range?.ref).toBe('D1:D3');
+        expect(arraysSheet?.cell('E1').formula()).toMatchObject({
+            type: 'array',
+            text: 'SUM(A1:A3*2)',
+            isMaster: true,
+            isDynamic: false,
+        });
+
+        // 多格、单格与阻塞 #SPILL! 动态数组
+        expect(arraysSheet?.cell('F1').formula()).toMatchObject({
+            type: 'array',
+            text: '_xlfn.SEQUENCE(3,1)',
+            isMaster: true,
+            masterRef: 'F1',
+            isDynamic: true,
+        });
+        expect(arraysSheet?.cell('F3').formula()).toMatchObject({
+            type: 'array',
+            text: '_xlfn.SEQUENCE(3,1)',
+            isMaster: false,
+            masterRef: 'F1',
+            isDynamic: true,
+            partModel: undefined,
+        });
+        expect(arraysSheet?.cell('F3').formula()?.range?.ref).toBe('F1:F3');
+        expect(arraysSheet?.cell('G1').formula()).toMatchObject({
+            type: 'array',
+            text: '_xlfn.SEQUENCE(1,1)',
+            isMaster: true,
+            isDynamic: true,
+        });
+        expect(arraysSheet?.cell('I1').formula()).toMatchObject({
+            type: 'array',
+            text: '_xlfn.UNIQUE(A1:A1)',
+            isMaster: true,
+            isDynamic: true,
+        });
+        expect(arraysSheet?.cell('H1').formula()).toMatchObject({
+            type: 'array',
+            text: '_xlfn.SEQUENCE(3,1)',
+            isMaster: true,
+            isDynamic: true,
+        });
+        expect(arraysSheet?.cell('H1').valueType).toBe('error');
+
+        // 1D 列、1D 行与 2D 模拟运算表
+        expect(dtSheet?.cell('D3').formula()).toMatchObject({
+            type: 'dataTable',
+            text: undefined,
+            isMaster: true,
+            masterRef: 'D3',
+            isDynamic: false,
+            masterPartModel: { t: 'dataTable', ref: 'D3:D5', dt2D: false, dtr: false, r1: 'A1' },
+        });
+        expect(dtSheet?.cell('D5').formula()).toMatchObject({
+            type: 'dataTable',
+            text: undefined,
+            isMaster: false,
+            masterRef: 'D3',
+            partModel: undefined,
+            masterPartModel: { t: 'dataTable', ref: 'D3:D5', dt2D: false, dtr: false, r1: 'A1' },
+        });
+        expect(dtSheet?.cell('H3').formula()).toMatchObject({
+            type: 'dataTable',
+            text: undefined,
+            isMaster: false,
+            masterRef: 'G3',
+            partModel: undefined,
+            masterPartModel: { t: 'dataTable', ref: 'G3:I3', dt2D: false, dtr: true, r1: 'A1' },
+        });
+        expect(dtSheet?.cell('E10').formula()).toMatchObject({
+            type: 'dataTable',
+            text: undefined,
+            isMaster: false,
+            masterRef: 'D9',
+            partModel: undefined,
+            masterPartModel: {
+                t: 'dataTable',
+                ref: 'D9:E10',
+                dt2D: true,
+                dtr: true,
+                r1: 'A1',
+                r2: 'A2',
+            },
+        });
+        expect(dtSheet?.cell('E10').formula()?.range?.ref).toBe('D9:E10');
     });
 
     it('reads used-range.xlsx (empty, single non-A1 cell, sparse, and styled/merged bounds)', () => {
@@ -1666,7 +1818,21 @@ describe('integration: XLSX fixtures', () => {
             cm: 1,
             f: { t: 'array', ref: 'C1:C3', text: '_xlfn.SEQUENCE(3,1)' },
         });
-        expect(sheet?.cell('C1').formula).toBe('_xlfn.SEQUENCE(3,1)');
+        expect(sheet?.cell('C1').formula()).toMatchObject({
+            type: 'array',
+            text: '_xlfn.SEQUENCE(3,1)',
+            isMaster: true,
+            masterRef: 'C1',
+            isDynamic: true,
+        });
+        expect(sheet?.cell('C2').formula()).toMatchObject({
+            type: 'array',
+            text: '_xlfn.SEQUENCE(3,1)',
+            isMaster: false,
+            masterRef: 'C1',
+            isDynamic: true,
+            partModel: undefined,
+        });
         expect(sheet?.range('C1:C3').values()).toEqual([[1], [2], [3]]);
 
         expect(meta?.path).toBe('/xl/metadata.xml');

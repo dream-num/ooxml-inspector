@@ -204,12 +204,46 @@ describe('transforms/shiftFormula', () => {
         expect(shifted.endsWith('+B2000+B2001')).toBe(true);
     });
 
+    it('wraps out-of-bounds references modulo grid bounds when overflow is "wrap" (Excel shared-formula XML mode)', () => {
+        const wrap = { overflow: 'wrap' as const };
+
+        // Excel 16.115.3 实测共享公式越界回绕：单格、静态区域（端点不重排）、整行、整列与负偏移
+        expect(shiftFormula('A1048576', 1, 0, wrap)).toBe('A1');
+        expect(shiftFormula('SUM(A1048575:A1048576)', 1, 0, wrap)).toBe('SUM(A1048576:A1)');
+        expect(shiftFormula('XFD1', 0, 1, wrap)).toBe('A1');
+        expect(shiftFormula('SUM(XFC1:XFD1)', 0, 1, wrap)).toBe('SUM(XFD1:A1)');
+        expect(shiftFormula('SUM(1048576:1048576)', 1, 0, wrap)).toBe('SUM(1:1)');
+        expect(shiftFormula('SUM(XFD:XFD)', 0, 1, wrap)).toBe('SUM(A:A)');
+        expect(shiftFormula('A1+1', 1, -1, wrap)).toBe('XFD2+1');
+        expect(shiftFormula('A1+1', -1, 0, wrap)).toBe('A1048576+1');
+        expect(shiftFormula('SUM(1:2)', -1, 0, wrap)).toBe('SUM(1048576:1)');
+        expect(shiftFormula('SUM(A:B)', 0, -1, wrap)).toBe('SUM(XFD:A)');
+
+        // 锁定维不受回绕影响，跨表前缀与满周期无变动引用保留原文
+        expect(shiftFormula('Sheet2!$A1+a$1048576+a1', 1, -1, wrap)).toBe(
+            'Sheet2!$A2+XFD$1048576+XFD2',
+        );
+        expect(shiftFormula('a1+b2', 1048576, 16384, wrap)).toBe('a1+b2');
+
+        // 极大/极小安全整数偏移不溢出
+        expect(shiftFormula('A1', Number.MAX_SAFE_INTEGER, 0, wrap)).toBe('A1048576');
+        expect(shiftFormula('A1', Number.MIN_SAFE_INTEGER, 0, wrap)).toBe('A2');
+
+        // 自定义小网格回绕
+        expect(shiftFormula('B3:C4', 2, 2, { maxRow: 4, maxCol: 4, overflow: 'wrap' })).toBe(
+            'D1:A2',
+        );
+    });
+
     it('validates offset integers and formula syntax strictly', () => {
         expect(() => shiftFormula('A1', Number.NaN, 0)).toThrow(RangeError);
         expect(() => shiftFormula('A1', 0, Number.POSITIVE_INFINITY)).toThrow(RangeError);
         expect(() => shiftFormula('A1', 1.5, 0)).toThrow(RangeError);
         expect(() => shiftFormula('A1', 0, Number.MAX_SAFE_INTEGER + 1)).toThrow(RangeError);
         expect(() => shiftFormula('A1', 0, 0, { maxRow: 0 })).toThrow(RangeError);
+        expect(() => shiftFormula('A1', 1, 0, { overflow: 'invalid' as 'ref' })).toThrow(
+            RangeError,
+        );
 
         // 即使偏移量为 (0, 0)，仍须校验公式合法性
         expect(() => shiftFormula('=A1', 0, 0)).toThrow(FormulaError);
