@@ -1,5 +1,7 @@
 import type { XmlReader } from '@ooxml-inspector/xml';
 
+import { readDrawingExtLst } from '../common/ext-lst.js';
+import type { DrawingExtension } from '../common/ext-lst.js';
 import { DrawingMlError } from '../errors.js';
 import { readDrawingShapeProperties } from '../main/shape-props.js';
 import type { DrawingShapeProperties } from '../main/shape-props.js';
@@ -23,6 +25,8 @@ import type {
     ChartSerTx,
     ChartTrendline,
 } from './data.js';
+import { readChartPictureOptions } from './surface.js';
+import type { ChartPictureOptions } from './surface.js';
 import {
     readChartBoolean,
     readChartDouble,
@@ -30,6 +34,7 @@ import {
     readChartPercent,
     readChartUnsignedInt,
 } from './values.js';
+import type { ChartLines } from './values.js';
 
 /**
  * 图表系列公共基座（`EG_SerShared`，ECMA-376 Part 1 §21.2.2）。
@@ -48,6 +53,7 @@ export interface ChartSeriesBase {
  */
 export interface ChartBarSeries extends ChartSeriesBase {
     readonly invertIfNegative: boolean | undefined;
+    readonly pictureOptions: ChartPictureOptions | undefined;
     readonly dPts: readonly ChartDataPoint[];
     readonly dLbls: ChartDataLabels | undefined;
     readonly trendlines: readonly ChartTrendline[];
@@ -84,6 +90,7 @@ export interface ChartLineSeries extends ChartSeriesBase {
  * @public
  */
 export interface ChartAreaSeries extends ChartSeriesBase {
+    readonly pictureOptions: ChartPictureOptions | undefined;
     readonly dPts: readonly ChartDataPoint[];
     readonly dLbls: ChartDataLabels | undefined;
     readonly trendlines: readonly ChartTrendline[];
@@ -166,6 +173,26 @@ export interface ChartBandFormat {
 }
 
 /**
+ * 涨柱或跌柱的样式声明（ECMA-376 Part 1 §21.2.2.217、§21.2.2.51）。
+ * @public
+ */
+export interface ChartUpDownBar {
+    readonly spPr: DrawingShapeProperties | undefined;
+}
+
+/**
+ * 折线图或股价图的涨跌柱（`<c:upDownBars>`，§21.2.2.218）。
+ * @public
+ */
+export interface ChartUpDownBars {
+    /** 整百分点。省略元素为 undefined，元素存在而省略 val 为 150。 */
+    readonly gapWidth: number | undefined;
+    readonly upBars: ChartUpDownBar | undefined;
+    readonly downBars: ChartUpDownBar | undefined;
+    readonly extLst: readonly DrawingExtension[];
+}
+
+/**
  * 绘图区内的单个图表类型定义（覆盖 ECMA-376 `CT_PlotArea` 全部 16 种图表元素）。
  * @public
  */
@@ -206,6 +233,9 @@ export type ChartPlot =
           readonly varyColors: boolean | undefined;
           readonly ser: readonly ChartLineSeries[];
           readonly dLbls: ChartDataLabels | undefined;
+          readonly dropLines: ChartLines | undefined;
+          readonly hiLowLines: ChartLines | undefined;
+          readonly upDownBars: ChartUpDownBars | undefined;
           readonly marker: boolean | undefined;
           readonly smooth: boolean | undefined;
           readonly axIds: readonly number[];
@@ -216,6 +246,7 @@ export type ChartPlot =
           readonly varyColors: boolean | undefined;
           readonly ser: readonly ChartLineSeries[];
           readonly dLbls: ChartDataLabels | undefined;
+          readonly dropLines: ChartLines | undefined;
           readonly gapDepth: number | undefined;
           readonly axIds: readonly number[];
       }
@@ -223,6 +254,9 @@ export type ChartPlot =
           readonly type: 'stockChart';
           readonly ser: readonly ChartLineSeries[];
           readonly dLbls: ChartDataLabels | undefined;
+          readonly dropLines: ChartLines | undefined;
+          readonly hiLowLines: ChartLines | undefined;
+          readonly upDownBars: ChartUpDownBars | undefined;
           readonly axIds: readonly number[];
       }
     | {
@@ -231,6 +265,7 @@ export type ChartPlot =
           readonly varyColors: boolean | undefined;
           readonly ser: readonly ChartAreaSeries[];
           readonly dLbls: ChartDataLabels | undefined;
+          readonly dropLines: ChartLines | undefined;
           readonly axIds: readonly number[];
       }
     | {
@@ -239,6 +274,7 @@ export type ChartPlot =
           readonly varyColors: boolean | undefined;
           readonly ser: readonly ChartAreaSeries[];
           readonly dLbls: ChartDataLabels | undefined;
+          readonly dropLines: ChartLines | undefined;
           readonly gapDepth: number | undefined;
           readonly axIds: readonly number[];
       }
@@ -414,6 +450,7 @@ function readBarSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
     let tx: ChartSerTx | undefined;
     let spPr: DrawingShapeProperties | undefined;
     let invertIfNegative: boolean | undefined;
+    let pictureOptions: ChartPictureOptions | undefined;
     const dPts: ChartDataPoint[] = [];
     let dLbls: ChartDataLabels | undefined;
     const trendlines: ChartTrendline[] = [];
@@ -450,6 +487,7 @@ function readBarSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
                 return;
             case 'pictureOptions':
                 seq.single(6, child.name);
+                pictureOptions = readChartPictureOptions(r, cNs, partPath);
                 return;
             case 'dPt':
                 seq.repeatable(7, child.name);
@@ -500,6 +538,7 @@ function readBarSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
         tx,
         spPr,
         invertIfNegative,
+        pictureOptions,
         dPts,
         dLbls,
         trendlines,
@@ -611,6 +650,7 @@ function readAreaSeries(
     let order: number | undefined;
     let tx: ChartSerTx | undefined;
     let spPr: DrawingShapeProperties | undefined;
+    let pictureOptions: ChartPictureOptions | undefined;
     const dPts: ChartDataPoint[] = [];
     let dLbls: ChartDataLabels | undefined;
     const trendlines: ChartTrendline[] = [];
@@ -642,6 +682,7 @@ function readAreaSeries(
                 return;
             case 'pictureOptions':
                 seq.single(5, child.name);
+                pictureOptions = readChartPictureOptions(r, cNs, partPath);
                 return;
             case 'dPt':
                 seq.repeatable(6, child.name);
@@ -689,7 +730,7 @@ function readAreaSeries(
             { path: partPath },
         );
     }
-    return { idx, order, tx, spPr, dPts, dLbls, trendlines, errBars, cat, val };
+    return { idx, order, tx, spPr, pictureOptions, dPts, dLbls, trendlines, errBars, cat, val };
 }
 
 function readPieSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: string): ChartPieSeries {
@@ -1165,6 +1206,83 @@ function readBandFormats(
     return bands;
 }
 
+// CT_ChartLines 与 CT_UpDownBar 都只允许一个可省略的 spPr。
+function readChartLineOrBarStyle(
+    r: XmlReader,
+    cNs: string,
+    dmlNs: string,
+    partPath: string,
+    parent: string,
+) {
+    let spPr: DrawingShapeProperties | undefined;
+    const seq = makeSequencer(parent, partPath);
+    r.readChildren((child) => {
+        if (child.namespace !== cNs) return;
+        if (child.name !== 'spPr') seq.unexpected(child.name);
+        seq.single(1, child.name);
+        spPr = readDrawingShapeProperties(r, child, dmlNs, 'INVALID_CHART', partPath);
+    });
+    return { spPr };
+}
+
+function readUpDownBars(
+    r: XmlReader,
+    cNs: string,
+    dmlNs: string,
+    isStrict: boolean,
+    partPath: string,
+): ChartUpDownBars {
+    let gapWidth: number | undefined;
+    let upBars: ChartUpDownBar | undefined;
+    let downBars: ChartUpDownBar | undefined;
+    let extLst: readonly DrawingExtension[] = [];
+    const seq = makeSequencer('upDownBars', partPath);
+    r.readChildren((child) => {
+        if (child.namespace !== cNs) return;
+        switch (child.name) {
+            case 'gapWidth': {
+                seq.single(1, child.name);
+                const raw = child.attr('val');
+                if (raw === undefined) gapWidth = 150;
+                else if (!isStrict && !raw.includes('%'))
+                    gapWidth = readChartUnsignedInt(child, '<c:gapWidth>', partPath, 0, 500);
+                else if (/^[0-9]+%$/.test(raw))
+                    gapWidth = readChartPercent(child, isStrict, '<c:gapWidth>', partPath, 0, 500);
+                else
+                    throw new DrawingMlError(
+                        'INVALID_CHART',
+                        `Expected percentage on <c:gapWidth> in ${partPath}`,
+                        { path: partPath },
+                    );
+                r.readChildren((nested) => {
+                    if (nested.namespace === cNs)
+                        throw new DrawingMlError(
+                            'INVALID_CHART',
+                            `Unexpected <c:${nested.name}> in <c:gapWidth> in ${partPath}`,
+                            { path: partPath },
+                        );
+                });
+                return;
+            }
+            case 'upBars':
+                seq.single(2, child.name);
+                upBars = readChartLineOrBarStyle(r, cNs, dmlNs, partPath, child.name);
+                return;
+            case 'downBars':
+                seq.single(3, child.name);
+                downBars = readChartLineOrBarStyle(r, cNs, dmlNs, partPath, child.name);
+                return;
+            case 'extLst':
+                seq.single(4, child.name);
+                extLst = readDrawingExtLst(r, cNs, false, 'INVALID_CHART', partPath);
+                return;
+            default:
+                seq.unexpected(child.name);
+        }
+    });
+    return { gapWidth, upBars, downBars, extLst };
+}
+
 export function readChartPlot(
     r: XmlReader,
     chartType: ChartPlot['type'],
@@ -1329,6 +1447,9 @@ export function readChartPlot(
             let varyColors: boolean | undefined;
             const ser: ChartLineSeries[] = [];
             let dLbls: ChartDataLabels | undefined;
+            let dropLines: ChartLines | undefined;
+            let hiLowLines: ChartLines | undefined;
+            let upDownBars: ChartUpDownBars | undefined;
             let marker: boolean | undefined;
             let smooth: boolean | undefined;
             let gapDepth: number | undefined;
@@ -1363,18 +1484,21 @@ export function readChartPlot(
                         return;
                     case 'dropLines':
                         seq.single(5, child.name);
+                        dropLines = readChartLineOrBarStyle(r, cNs, dmlNs, partPath, child.name);
                         return;
                     case 'hiLowLines':
                         if (chartType !== 'lineChart') {
                             seq.unexpected(child.name);
                         }
                         seq.single(6, child.name);
+                        hiLowLines = readChartLineOrBarStyle(r, cNs, dmlNs, partPath, child.name);
                         return;
                     case 'upDownBars':
                         if (chartType !== 'lineChart') {
                             seq.unexpected(child.name);
                         }
                         seq.single(7, child.name);
+                        upDownBars = readUpDownBars(r, cNs, dmlNs, isStrict, partPath);
                         return;
                     case 'marker':
                         if (chartType !== 'lineChart') {
@@ -1432,6 +1556,9 @@ export function readChartPlot(
                     varyColors,
                     ser,
                     dLbls,
+                    dropLines,
+                    hiLowLines,
+                    upDownBars,
                     marker,
                     smooth,
                     axIds,
@@ -1444,6 +1571,7 @@ export function readChartPlot(
                 varyColors,
                 ser,
                 dLbls,
+                dropLines,
                 gapDepth,
                 axIds,
             };
@@ -1452,6 +1580,9 @@ export function readChartPlot(
         case 'stockChart': {
             const ser: ChartLineSeries[] = [];
             let dLbls: ChartDataLabels | undefined;
+            let dropLines: ChartLines | undefined;
+            let hiLowLines: ChartLines | undefined;
+            let upDownBars: ChartUpDownBars | undefined;
             const axIds: number[] = [];
 
             r.readChildren((child) => {
@@ -1469,12 +1600,15 @@ export function readChartPlot(
                         return;
                     case 'dropLines':
                         seq.single(3, child.name);
+                        dropLines = readChartLineOrBarStyle(r, cNs, dmlNs, partPath, child.name);
                         return;
                     case 'hiLowLines':
                         seq.single(4, child.name);
+                        hiLowLines = readChartLineOrBarStyle(r, cNs, dmlNs, partPath, child.name);
                         return;
                     case 'upDownBars':
                         seq.single(5, child.name);
+                        upDownBars = readUpDownBars(r, cNs, dmlNs, isStrict, partPath);
                         return;
                     case 'axId':
                         seq.repeatable(6, child.name);
@@ -1496,7 +1630,7 @@ export function readChartPlot(
                 );
             }
             assertAxIdCount(chartType, axIds, 2, 2, partPath);
-            return { type: 'stockChart', ser, dLbls, axIds };
+            return { type: 'stockChart', ser, dLbls, dropLines, hiLowLines, upDownBars, axIds };
         }
 
         case 'areaChart':
@@ -1505,6 +1639,7 @@ export function readChartPlot(
             let varyColors: boolean | undefined;
             const ser: ChartAreaSeries[] = [];
             let dLbls: ChartDataLabels | undefined;
+            let dropLines: ChartLines | undefined;
             let gapDepth: number | undefined;
             const axIds: number[] = [];
 
@@ -1537,6 +1672,7 @@ export function readChartPlot(
                         return;
                     case 'dropLines':
                         seq.single(5, child.name);
+                        dropLines = readChartLineOrBarStyle(r, cNs, dmlNs, partPath, child.name);
                         return;
                     case 'gapDepth':
                         if (chartType !== 'area3DChart') {
@@ -1567,10 +1703,19 @@ export function readChartPlot(
 
             if (chartType === 'areaChart') {
                 assertAxIdCount(chartType, axIds, 2, 2, partPath);
-                return { type: 'areaChart', grouping, varyColors, ser, dLbls, axIds };
+                return { type: 'areaChart', grouping, varyColors, ser, dLbls, dropLines, axIds };
             }
             assertAxIdCount(chartType, axIds, 2, 3, partPath);
-            return { type: 'area3DChart', grouping, varyColors, ser, dLbls, gapDepth, axIds };
+            return {
+                type: 'area3DChart',
+                grouping,
+                varyColors,
+                ser,
+                dLbls,
+                dropLines,
+                gapDepth,
+                axIds,
+            };
         }
 
         case 'pieChart':

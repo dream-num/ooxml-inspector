@@ -2849,6 +2849,41 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     ]);
 });
 
+it('读取 Excel 三维柱形图的底面、两面墙及系列和点的图片选项', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/chart-surfaces.xlsx'));
+    const chart = wb.worksheetAt(0)?.parts.charts()[0]?.chart;
+    expect(chart?.floor).toMatchObject({
+        thickness: 7,
+        spPr: { fill: { type: 'blipFill' } },
+        pictureOptions: { pictureFormat: 'stretch' },
+    });
+    expect(chart?.sideWall).toMatchObject({
+        thickness: 4,
+        spPr: { fill: { type: 'solidFill', color: { val: '54A2BE' } } },
+    });
+    expect(chart?.backWall).toMatchObject({
+        thickness: 12,
+        spPr: { fill: { type: 'solidFill', color: { val: 'D2E7EE' } } },
+    });
+    const plot = chart?.plotArea.charts[0];
+    expect(plot?.type).toBe('bar3DChart');
+    expect(plot?.ser[0]).toMatchObject({
+        pictureOptions: {
+            applyToFront: undefined,
+            applyToSides: false,
+            applyToEnd: undefined,
+            pictureFormat: 'stackScale',
+            pictureStackUnit: undefined,
+        },
+        dPts: [
+            {
+                idx: 1,
+                pictureOptions: { applyToSides: false, applyToEnd: false, pictureFormat: 'stack' },
+            },
+        ],
+    });
+});
+
 it('区分 Excel 透视图中整个系列与单个数据点的格式和标签索引', () => {
     const wb = openWorkbook(loadFixture('excel-native/drawing/pivot-chart-formats.xlsx'));
     const part = wb.worksheet('Sales')?.parts.charts()[0];
@@ -3246,6 +3281,27 @@ it('读取 Excel 重存的混合图标与严格大于阈值', () => {
             { iconSet: '3Triangles', iconId: 1 },
             { iconSet: '3Stars', iconId: 2 },
         ],
+    });
+});
+
+it('区分股价图的空样式和折线图的显式涨跌柱与线条颜色', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/chart-up-down-bars.xlsx'));
+    const charts = wb.worksheetAt(0)?.parts.charts();
+    expect(charts?.[0]?.chart.plotArea.charts[0]).toMatchObject({
+        type: 'stockChart',
+        dropLines: undefined,
+        hiLowLines: { spPr: undefined },
+        upDownBars: { gapWidth: 150, upBars: { spPr: undefined }, downBars: { spPr: undefined } },
+    });
+    expect(charts?.[1]?.chart.plotArea.charts[0]).toMatchObject({
+        type: 'lineChart',
+        dropLines: { spPr: { ln: { fill: { type: 'solidFill', color: { val: '305C9B' } } } } },
+        hiLowLines: { spPr: { ln: { fill: { type: 'solidFill', color: { val: '75448C' } } } } },
+        upDownBars: {
+            gapWidth: 72,
+            upBars: { spPr: undefined },
+            downBars: { spPr: { fill: { type: 'solidFill', color: { val: 'B93F33' } } } },
+        },
     });
 });
 
