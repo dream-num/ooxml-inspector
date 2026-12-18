@@ -146,6 +146,8 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md) 检查数据条的阈值、长度和颜色节点的出现条件。默认值只用于局部校验。GUID 是否匹配属于引用语义，失配时也保留两处声明。`FCell.conditionalFormattings()` 仍只返回标准规则。
 
+工作表与表格共用[筛选和排序的扩展规则](../../research/xlsx/worksheet/auto-filter-cf.md#规范)。`AutoFilter`、`FilterColumn` 和 `SortState` 各自按文档顺序保留 `extLst` 中的 `UnknownExtension`，无条目时返回空数组。校验时仍区分省略与显式空列表。即使列表为空，也必须位于自动筛选或排序状态的末尾，在筛选列中则与标准筛选条件互斥。
+
 切片器引用按宿主和扩展 URI 分派，匹配 URI 时忽略大小写，保留原有大小写。工作簿的 `slicerCaches` 分支保留 x14 或 x15 容器的 `namespace`，工作表的 `slicerList` 分支使用 x14 容器。两者都按声明顺序保留 x14 子元素的 `rId`，包括重复项。每个容器至少有一项。引用数量只表示目标 Part 的引用次数，读取时不加载目标。
 
 `PivotCacheDefinitionPart.extLst` 的 `pivotCacheDefinition` 分支保留 `pivotCacheId` 和四个可选布尔属性。省略时为 `undefined`。切片器缓存使用的 `pivotCacheId` 与工作簿的 `cacheId` 分属不同的声明，跨 Part 的关联检查留给 Facade。

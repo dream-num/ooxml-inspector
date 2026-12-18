@@ -11,6 +11,8 @@ import {
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import type { XlsxErrorCode } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 
 /**
  * 图标集样式枚举（`ST_IconSetType`，ECMA-376 Part 1 §18.18.42）。
@@ -205,6 +207,7 @@ export interface FilterColumn {
     readonly dynamicFilter: DynamicFilter | undefined;
     readonly colorFilter: ColorFilter | undefined;
     readonly iconFilter: IconFilter | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** @public */
@@ -228,6 +231,7 @@ export interface SortState {
     readonly caseSensitive: boolean | undefined;
     readonly sortMethod: SortMethod | undefined;
     readonly sortConditions: readonly SortCondition[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -238,6 +242,7 @@ export interface AutoFilter {
     readonly ref: string | undefined;
     readonly filterColumns: readonly FilterColumn[];
     readonly sortState: SortState | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 export const ICON_SET_TYPES = new Set<string>([
@@ -350,10 +355,18 @@ export function readAutoFilter(
 
     const filterColumns: FilterColumn[] = [];
     let sortState: SortState | undefined;
+    let extLst: readonly UnknownExtension[] | undefined;
 
     r.readChildren((child) => {
         if (!isSpreadsheetNs(child.namespace)) {
             return;
+        }
+        if (extLst !== undefined) {
+            throw new XlsxError(
+                errorCode,
+                `Unexpected <${child.name}> after <extLst> inside <autoFilter> in ${partPath}`,
+                { path: partPath },
+            );
         }
         switch (child.name) {
             case 'filterColumn':
@@ -376,10 +389,13 @@ export function readAutoFilter(
                 }
                 sortState = readSortState(r, child, partPath, errorCode);
                 break;
+            case 'extLst':
+                extLst = readExtLst(r, isSpreadsheetNs, errorCode, partPath);
+                break;
         }
     });
 
-    return { ref, filterColumns, sortState };
+    return { ref, filterColumns, sortState, extLst: extLst ?? [] };
 }
 
 /**
@@ -407,8 +423,23 @@ export function readSortState(
     }
 
     const sortConditions: SortCondition[] = [];
+    let extLst: readonly UnknownExtension[] | undefined;
     r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace) || child.name !== 'sortCondition') {
+        if (!isSpreadsheetNs(child.namespace)) {
+            return;
+        }
+        if (extLst !== undefined) {
+            throw new XlsxError(
+                errorCode,
+                `Unexpected <${child.name}> after <extLst> inside <sortState> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        if (child.name === 'extLst') {
+            extLst = readExtLst(r, isSpreadsheetNs, errorCode, partPath);
+            return;
+        }
+        if (child.name !== 'sortCondition') {
             return;
         }
         if (sortConditions.length >= 64) {
@@ -446,6 +477,7 @@ export function readSortState(
             errorCode,
         ),
         sortConditions,
+        extLst: extLst ?? [],
     };
 }
 
@@ -528,6 +560,7 @@ function readFilterColumn(
     let dynamicFilter: DynamicFilter | undefined;
     let colorFilter: ColorFilter | undefined;
     let iconFilter: IconFilter | undefined;
+    let extLst: readonly UnknownExtension[] = [];
     let hasRule = false;
 
     const claimRule = (): void => {
@@ -570,6 +603,11 @@ function readFilterColumn(
                 claimRule();
                 iconFilter = readIconFilter(child, partPath, errorCode);
                 break;
+            case 'extLst':
+                // CT_FilterColumn 将扩展列表与标准筛选条件放在同一个 choice 中。
+                claimRule();
+                extLst = readExtLst(r, isSpreadsheetNs, errorCode, partPath);
+                break;
         }
     });
 
@@ -595,6 +633,7 @@ function readFilterColumn(
         dynamicFilter,
         colorFilter,
         iconFilter,
+        extLst,
     };
 }
 

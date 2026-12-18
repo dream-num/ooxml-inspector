@@ -908,6 +908,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
             },
         ]);
         expect(ws.sortState).toEqual({
+            extLst: [],
             ref: 'A1:B10',
             columnSort: undefined,
             caseSensitive: true,
@@ -1519,6 +1520,75 @@ describe('工作表 x14 条件格式与数据条', () => {
     it('拒绝非法区域引用', () => {
         expect(() => parse('<m:sqref>B0</m:sqref>')).toThrowError(
             expect.objectContaining({ code: 'INVALID_CELL_REF', cellRef: 'B0' }),
+        );
+    });
+});
+
+describe('筛选和排序的扩展列表', () => {
+    function parse(body: string, ns = SPREADSHEET_NS) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:p="urn:probe"><sheetData/>${body}</worksheet>`,
+            ),
+        );
+    }
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])('按所属元素和顺序保留扩展 (%s)', (ns) => {
+        const sheet = parse(
+            `<autoFilter ref="A1:B8">
+            <filterColumn colId="0"><extLst><ext uri=" col "><p:key p:id="7"/></ext></extLst></filterColumn>
+            <filterColumn colId="1"><p:extLst/><filters><filter val="x"/></filters></filterColumn>
+            <sortState ref="A2:B8"><sortCondition ref="A2:A8"/><extLst><ext uri="nested"><p:key/></ext></extLst></sortState>
+            <extLst><ext uri="a"><p:first/></ext><ext uri="a"><p:second/></ext><ext><p:third/></ext></extLst>
+        </autoFilter>
+        <sortState ref="D1:D4"><extLst><ext uri="sheet"><p:key/></ext></extLst></sortState>`,
+            ns,
+        );
+        const filter = sheet.autoFilter;
+        const col = filter?.filterColumns[0]?.extLst[0];
+        expect(col).toMatchObject({ type: 'unknown', uri: 'col' });
+        expect(col?.node.child('key', 'urn:probe')?.attr('id', 'urn:probe')).toBe('7');
+        expect(filter?.filterColumns[1]?.extLst).toEqual([]);
+        expect(filter?.sortState?.extLst[0]?.uri).toBe('nested');
+        expect(sheet.sortState?.extLst[0]?.uri).toBe('sheet');
+        expect(filter?.extLst.map((e) => [e.uri, e.node.children()[0]?.name])).toEqual([
+            ['a', 'first'],
+            ['a', 'second'],
+            [undefined, 'third'],
+        ]);
+        expect(sheet.extLst).toEqual([]);
+    });
+
+    it('空扩展列表也参与结构校验，且不占用排序键名额', () => {
+        const keys = '<sortCondition ref="A2:A8"/>'.repeat(64);
+        const sheet = parse(`<autoFilter><filterColumn colId="0"><extLst/></filterColumn>
+            <sortState ref="A2:A8">${keys}<extLst/><p:extra/></sortState><extLst/><p:extra/></autoFilter>`);
+        expect(sheet.autoFilter?.extLst).toEqual([]);
+        expect(sheet.autoFilter?.filterColumns[0]?.extLst).toEqual([]);
+        expect(sheet.autoFilter?.sortState?.extLst).toEqual([]);
+        expect(sheet.autoFilter?.sortState?.sortConditions).toHaveLength(64);
+    });
+
+    it.each([
+        '<autoFilter><extLst/><unknown/></autoFilter>',
+        '<sortState ref="A1:A4"><extLst/><unknown/></sortState>',
+        '<autoFilter><extLst/><extLst/></autoFilter>',
+        '<autoFilter><extLst/><filterColumn colId="0"/></autoFilter>',
+        '<autoFilter><extLst/><sortState ref="A1:A4"/></autoFilter>',
+        '<autoFilter><filterColumn colId="0"><extLst/><extLst/></filterColumn></autoFilter>',
+        '<autoFilter><filterColumn colId="0"><filters/><extLst/></filterColumn></autoFilter>',
+        '<autoFilter><filterColumn colId="0"><extLst/><top10 val="3"/></filterColumn></autoFilter>',
+        '<sortState ref="A1:A4"><extLst/><extLst/></sortState>',
+        '<sortState ref="A1:A4"><extLst/><sortCondition ref="A1:A4"/></sortState>',
+        '<sortState ref="A1:A4"><extLst><bad/></extLst></sortState>',
+        '<autoFilter><extLst><bad/></extLst></autoFilter>',
+        '<autoFilter><filterColumn colId="1"><extLst><bad/></extLst></filterColumn></autoFilter>',
+    ])('拒绝重复、错序、互斥或子元素错误的声明 %s', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
         );
     });
 });
