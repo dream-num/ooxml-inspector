@@ -7,7 +7,7 @@
 Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、跨 Part 解引用与便捷查询，不重复触碰 ZIP 或重新解析 XML，也不向 Part Model 回写任何派生状态。
 
 1. **`F*` 前缀与三层入口显式对称**
-   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`Hyperlink` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
+   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`CellFormula`、`Hyperlink` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
    - **Part 级下钻统一经 `.parts`**：`wb.parts`、`ws.parts`、`cs.parts` 收拢各层级的 1:1 OOXML Part Model 按需懒加载入口。
    - **元素级下钻统一经 `.partModel`**：`cell.partModel`、`link.partModel`、`comment.partModel`、`tc.partModel` 直达底层忠实对象。
    - **XML Tree 与 OPC 容器**：统一经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
@@ -19,7 +19,7 @@ Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、�
 
 3. **按需轻量句柄与缺失格语义**
    - 底层流式解析只产出纯数据 `Cell`（保存在 `WorksheetPart.rows`）。`FCell` 与 `FRange` 仅在调用时轻量创建，不预先为整表分配句柄。
-   - 即使 XML `<sheetData>` 中不存在对应 `<c>`（`cell.exists === false`、`cell.partModel === undefined`），`ws.cell('C2')` 仍返回合法只读 `FCell` 句柄：`value` 为 `null`、`valueType` 为 `'empty'`，且合并区域、超链接、批注、线程批注、表格、数据验证与条件格式反查照常生效，绝不修改或污染 `ws.usedRange()` 与 `ws.iterCells()`。
+   - 即使 XML `<sheetData>` 中不存在对应 `<c>`（`cell.exists === false`、`cell.partModel === undefined`），`ws.cell('C2')` 仍返回合法只读 `FCell` 句柄：`value` 为 `null`、`valueType` 为 `'empty'`，且公式（多格数组与模拟运算表）、合并区域、超链接、批注、线程批注、表格、数据验证与条件格式反查照常生效，绝不修改或污染 `ws.usedRange()` 与 `ws.iterCells()`。
 
 4. **`dimension()` 与 `usedRange()` 对称共存**
    - `ws.dimension()` 包装 XML `<dimension ref="..."/>` 声明范围（省略时为 `undefined`）；
@@ -59,9 +59,12 @@ export interface WorkbookTableMatch {
 
 export interface WorkbookParts {
     readonly workbook: WorkbookPart;
+    slicerCaches(): readonly SlicerCacheDefinitionPart[];
     sharedStrings(): SharedStringsPart | undefined;
     styles(): StylesPart | undefined;
     theme(): ThemePart | undefined;
+    chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
+    chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
     metadata(): MetadataPart | undefined;
     calcChain(): CalcChainPart | undefined;
     coreProperties(): CoreProperties | undefined;
@@ -78,6 +81,7 @@ export interface ChartsheetParts {
     readonly chartsheet: ChartsheetPart;
     drawing(): DrawingPart;
     charts(): readonly ChartPart[];
+    chartEx(): readonly ChartExPart[];
 }
 
 export class FWorkbook {
@@ -153,6 +157,7 @@ export interface WorksheetParts {
     readonly worksheet: WorksheetPart;
     tables(): readonly TablePart[];
     pivotTables(): readonly PivotTablePart[];
+    queryTables(): readonly QueryTablePart[];
     comments(): CommentsPart | undefined;
     threadedComments(): ThreadedCommentsPart | undefined;
     drawing(): DrawingPart | undefined;
@@ -160,6 +165,7 @@ export interface WorksheetParts {
     formControlProperties(): readonly FormControlPropertiesPart[];
     formControlProperties(rId: string): FormControlPropertiesPart | undefined;
     slicers(): readonly SlicersPart[];
+    chartEx(): readonly ChartExPart[];
 }
 
 export class FWorksheet {
@@ -218,9 +224,9 @@ export class FCell {
     readonly partModel: Cell | undefined;
     readonly value: CellValue;
     readonly valueType: CellValueType;
-    readonly formula: string | undefined;
     readonly richText: RichText | undefined;
 
+    formula(): FFormula | undefined;
     declaredStyle(): FDeclaredStyle | undefined;
     style(): FStyle | undefined;
     mergedRange(): FRange | undefined;
@@ -233,7 +239,8 @@ export class FCell {
 }
 ```
 
-表内跨 Part 语义实体接口（具体字段见 `dist/facade/worksheet/entities.d.ts`）：
+表内跨 Part 语义实体接口（具体字段见 `dist/facade/worksheet/entities.d.ts` 与 [公式 Facade 专项设计](./formulas.md)）：
+- `FFormula`：经 `cell.formula()` 返回单元格公式语义视图，自动按 `si` 展开共享公式（越界对齐 Excel XML 回绕）、反查数组/模拟运算表范围归属，并按主格 `cm` 懒加载 `xl/metadata.xml` 判定动态数组，同时保留 `partModel` 与 `masterPartModel`。
 - `FHyperlink`：自动经工作表 `.rels` 解引用外链 URL 或内部目标（`target`），保留 `range`、`location`、`tooltip`、`display`、`partModel`。
 - `FComment`：自动经 `CommentsPart.authors[authorId]` 解引用 `author` 并经 `richTextToPlainText()` 计算 `text`，保留 `richText` 与 `partModel`。`FCell.comment()` 只检查命中批注的作者，`ws.comments()` 检查全部批注。作者索引越界时抛出 `INVALID_COMMENTS`，原始声明仍可通过 `ws.parts.comments()` 读取。
 - `FThreadedComment` / `FThreadedCommentMention`：自动经 `wb.person()` 解引用 `author` 与 `@mention` 的 `person`，保留 `createdAt`（`dT`）、`done`、`partModel`。
@@ -246,8 +253,10 @@ export class FCell {
 4. **O(1) 单格批注反查索引**：`WorksheetEntityIndex` 为单格传统批注与单格线程批注建立坐标键 `Map`（首次命中优先），避免遍历 `ws.iterCells()` 时对每格线性扫描批注数组导致 O(N×M) 退化；遇到罕见多格范围线程批注时自动回退范围扫描以保持文档顺序。
 5. **线程批注无 `ref` 回复归属**：`[MS-XLSX]` 允许线程回复省略 `ref`、仅通过 `parentId` 挂在父批注下。索引构建时沿 `parentId` 链（带 `visited` 集合防环路）解析有效目标单元格，使其正确命中 `cell.threadedComments()`，同时不篡改 `reply.ref` 与 `partModel.ref`（保持 `undefined`）。
 6. **跨工作簿隔离校验**：向 `wb.definedName()` / `wb.definedNames()` 传入不属于当前 `FWorkbook` 的 `FSheet` 实例时抛出 `XlsxError('INVALID_WORKBOOK')`。
-7. **绘图分支图表聚合**：`ws.parts.charts()` 与 `cs.parts.charts()` 按锚点顺序递归遍历绘图对象及 `mc:AlternateContent` 的各 `choices` 与 `fallback`（Part Model 规则见 [xlsx/README.md](./README.md#32-part-model-总览与按需加载策略)），按声明顺序收集全部普通 `c:chart` 并保留重复引用；任一分支中普通图表关系无效都在调用时立即抛出 `INVALID_CHART`。`cx:chart` 不纳入 `charts()`，通过 `DrawingGraphic.chartExRId` 自行定位。
-8. **关系目标复用缓存**：当同一工作簿内多条关系或多个页签共享同一底层工作表、图表工作表、表格、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表或透视缓存 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
+7. **绘图分支**：工作表和图表工作表的 `parts.drawing()` 在锚点及组合图形的对象位置保留 [`mc:AlternateContent`](../../research/xlsx/drawing-alternatives.md)。`DrawingAlternateContentObject` 按顺序记录每个选择的 `requires` 前缀原文、`requiresNamespaces` 命名空间 URI 与可识别对象，区分缺失和空的回退分支。解析器检查分支顺序和必填属性，不推断应用支持哪些命名空间。所有分支中的已识别对象都须能解析，其他命名空间的未建模内容可查 `xmlDocument()`。组合图形与分支共用 32 层嵌套上限。
+   `parts.charts()` 收集 `c:chart`，`parts.chartEx()` 收集 `cx:chart`。两者按锚点顺序递归访问每个选择和最后的回退分支，保留重复引用。各自只加载对应的关系目标，关系缺失、类型不符、目标为外部或缺失时报告 `INVALID_CHART`。只检查引用时，可从绘图的图形框架读取 `chartRId` 和 `chartExRId`。
+   `wb.parts.chartStyle(chart)` 和 `wb.parts.chartColorStyle(chart)` 接收本工作簿上述入口返回的图表实例，分别按需读取[样式](../../research/drawingml/chart-style.md)与[配色](../../research/drawingml/chart-color-style.md)。两者独立匹配规范的 2012 和原生样张的 2011 关系地址，无匹配返回 `undefined`。沿用可选单关系入口的约定，匹配多条、外部目标、目标缺失或传入其他工作簿的图表时报告 `INVALID_CHART`。
+8. **关系目标复用缓存**：当同一工作簿内多条关系或多个页签共享同一底层工作表、图表工作表、表格、查询表、透视表、表单控件属性、切片器视图、切片器缓存、传统/线程批注、绘图、图表、图表样式、图表配色或透视缓存 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
 
 ## 4. 行列句柄与样式查询
 

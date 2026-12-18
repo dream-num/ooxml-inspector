@@ -2,7 +2,11 @@ import { openPackage } from '@ooxml-inspector/opc';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
-import { OFFICE_REL_NS, SPREADSHEET_NS } from '../../../src/common/namespace.js';
+import {
+    OFFICE_REL_NS,
+    SPREADSHEET_NS,
+    SPREADSHEET_STRICT_NS,
+} from '../../../src/common/namespace.js';
 import { XlsxError } from '../../../src/errors.js';
 import { parseCalcChainPart } from '../../../src/parts/calc-chain/index.js';
 import { parseChartsheetPart } from '../../../src/parts/chartsheet/index.js';
@@ -203,5 +207,65 @@ describe('parts/* (<extLst> unknown XmlNode preservation and validation)', () =>
                 ),
             ),
         ).toThrow(XlsxError);
+    });
+});
+
+describe('工作簿计算特性扩展', () => {
+    const uri = '{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}';
+    const ns = 'http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures';
+    const feature = '<c:feature name="microsoft.com:LET_WF"/>';
+    const payload = (body: string) => `<c:calcFeatures>${body}</c:calcFeatures>`;
+    function parse(body: string, id = uri) {
+        return parseWorkbookPart(
+            makePart(
+                '/book.xml',
+                `<workbook xmlns="${SPREADSHEET_STRICT_NS}" xmlns:c="${ns}"><sheets/><extLst>
+                <ext uri="${id}">${body}</ext>
+                <ext uri="future">${payload(feature)}</ext>
+            </extLst></workbook>`,
+            ),
+        );
+    }
+    it('按 URI 识别 Strict 工作簿扩展，保留名称原文和重复项', () => {
+        const part = parse(
+            payload(
+                `${feature}<c:feature name="Microsoft.com:LET_WF"/><c:feature name=" _x0041_ "/><c:feature name=""/>${feature}`,
+            ),
+            uri.toLowerCase(),
+        );
+        const [known, unknown] = part.extLst;
+        expect(known).toEqual({
+            type: 'calcFeatures',
+            uri: uri.toLowerCase(),
+            features: [
+                { name: 'microsoft.com:LET_WF' },
+                { name: 'Microsoft.com:LET_WF' },
+                { name: ' _x0041_ ' },
+                { name: '' },
+                { name: 'microsoft.com:LET_WF' },
+            ],
+        });
+        expect(unknown?.type).toBe('unknown');
+        if (unknown?.type === 'unknown') {
+            expect(unknown.node.findFirst('feature')?.attr('name')).toBe('microsoft.com:LET_WF');
+        }
+        expect(part.xmlDocument().findFirst('calcFeatures')?.namespace).toBe(ns);
+    });
+    it.each([
+        '',
+        payload(''),
+        payload(feature).repeat(2),
+        `${payload(feature)}<other/>`,
+        `<calcFeatures>${feature}</calcFeatures>`,
+        '<c:other/>',
+        payload('<feature name="A"/>'),
+        payload('<c:feature/>'),
+        payload('<c:feature c:name="A"/>'),
+        payload('<c:feature name="A"><c:extra/></c:feature>'),
+        payload(`${feature}<c:other/>`),
+    ])('拒绝计算特性载荷的非法结构 %#', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/book.xml' }),
+        );
     });
 });

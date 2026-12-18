@@ -2,6 +2,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { formatCellRef, parseCellRange, parseCellRef } from '../../common/cell-ref.js';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import { decodeXstring } from '../../common/text.js';
 import {
     parseOutlineLevel,
     parsePositiveUnsignedInt,
@@ -35,6 +36,7 @@ export interface CellFormula {
     readonly si: number | undefined;
     readonly aca: boolean | undefined;
     readonly ca: boolean | undefined;
+    readonly bx: boolean | undefined;
     readonly dt2D: boolean | undefined;
     readonly dtr: boolean | undefined;
     readonly del1: boolean | undefined;
@@ -351,6 +353,7 @@ function readFormula(
     );
     const aca = parseOptionalCellBool(tag.attr('aca'), 'aca', partPath, cellRef);
     const ca = parseOptionalCellBool(tag.attr('ca'), 'ca', partPath, cellRef);
+    const bx = parseOptionalCellBool(tag.attr('bx'), 'bx', partPath, cellRef);
     const dt2D = parseOptionalCellBool(tag.attr('dt2D'), 'dt2D', partPath, cellRef);
     const dtr = parseOptionalCellBool(tag.attr('dtr'), 'dtr', partPath, cellRef);
     const del1 = parseOptionalCellBool(tag.attr('del1'), 'del1', partPath, cellRef);
@@ -390,13 +393,14 @@ function readFormula(
         si,
         aca,
         ca,
+        bx,
         dt2D,
         dtr,
         del1,
         del2,
         r1,
         r2,
-        text: rawText.length > 0 ? rawText : undefined,
+        text: rawText.length > 0 ? decodeXstring(rawText) : undefined,
     };
 }
 

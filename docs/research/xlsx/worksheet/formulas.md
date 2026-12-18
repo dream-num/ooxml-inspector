@@ -1,18 +1,28 @@
 # 工作表公式与缓存值（`<f>` / `<v>`）
 
-公式文本存储在 `<f>` 中且不含前导 `=`，缓存值类型由 `<c>` 的 `t` 属性标明：字符串结果走 `t="str"` 而非共享字符串，空字符串结果写自闭合 `<v/>`（区别于未缓存公式的无 `<v>`）。共享公式的从属格仅写 `<f t="shared" si="..."/>`，多格数组公式的非首格不含 `<f>`；不含 `<v>` 的未缓存共享公式可被 Excel 正常打开并求值。
+公式文本存储在 `<f>` 中且不含前导 `=`，基础类型为 `ST_Xstring`（实测 Excel 打开时对 `<f>` 执行 `_xXXXX_` 解码）；缓存值类型由 `<c>` 的 `t` 属性标明：字符串结果走 `t="str"` 而非共享字符串，空字符串结果写自闭合 `<v/>`（区别于未缓存公式的无 `<v>`）。共享公式按单元格显式声明 `t="shared"` 与 `si` 归属（而非按主格 `ref` 几何覆盖），从属格省略正文或携带的正文均被主格覆盖，且 Excel 打开 XML 展开共享公式偏移越界时按 `1048576 × 16384` 网格取模回绕（不同于界面/对象模型复制公式时的 `#REF!` 坍缩）。多格数组公式、动态数组与模拟运算表的非首格均不含 `<f>`；动态数组须同时具备 `cm` 指向 `XLDAPR` 与 `fDynamic="1"`。
 
 ## 规范
 
-- **ECMA-376 Part 1 §18.3.1.40（`f`）**：单元格公式存储在 `<c>` 的 `<f>` 子元素中，文本内容不含前导 `=`。常用属性：
-  - `t`：公式类型，遵循 **§18.18.6 `ST_CellFormulaType`**，枚举为 `normal`（省略时默认值）、`shared`、`array`、`dataTable`；
-  - `ref`：数组公式或共享公式主单元格覆盖的单元格区域（如 `C1:C4`）；
-  - `si`：共享公式组索引（0-based 非负整数）。
+- **ECMA-376 Part 1 §18.3.1.40（`f`）、Strict / Transitional `sml.xsd`（`CT_CellFormula`）**：
+  - 两个版本的 `sml.xsd` 定义完全一致：`<f>` 的文本内容类型为 `ST_Formula`（限制自 `ST_Xstring`），不含前导 `=`；
+  - 属性：`t`（`ST_CellFormulaType`，§18.18.6，枚举 `normal` / `shared` / `array` / `dataTable`，默认 `normal`）、`ref`（`ST_Ref`，XSD 中 `use="optional"`，但 §18.3.1.40 正文要求对 `shared`、`array`、`dataTable` 主格必填）、`si`（`xsd:unsignedInt`，共享公式组索引）、`aca` / `ca` / `dt2D` / `dtr` / `del1` / `del2` / `bx`（`xsd:boolean`，默认 `false`）、`r1` / `r2`（`ST_CellRef`，模拟运算表输入单元格）。
+- **共享公式归属与边界（ECMA-376 Part 1 §18.3.1.40 `si`）**：
+  - 仅当单元格同时使用 `t="shared"` 与 `si` 时才属于共享公式组；
+  - 若从属格携带公式正文，正文**必须被忽略**，由主格公式覆盖；
+  - 若主格 `ref` 范围内的某个单元格未声明 `t="shared"` 与 `si`（例如纯值格或独立普通公式格），该单元格覆盖主格，前后其余从属格继续共享主格公式；
+  - 落在主格 `ref` 之外但声明了 `t="shared"` 与 `si` 的单元格，其加载与处理为 **implementation-defined**；
+  - 同表多个主格的 `ref` 不应重叠。
+- **数组公式与动态数组（ECMA-376 Part 1 §18.17.2.7、`[MS-XLSX]` `CT_DynamicArrayProperties`）**：
+  - 数组公式（`t="array"`）通过首格 `ref` 声明覆盖区域，区域内其余单元格不写 `<f>`；
+  - 动态数组由单元格 1-based 属性 `cm` 经 `xl/metadata.xml` 指向 `XLDAPR` 与 `<xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/>`（详见 [metadata.md](../metadata.md)）；`[MS-XLSX]` 要求读取方忽略 `fCollapsed`、写入方固定置 `0`。
 - **缓存值 `<v>`**：公式单元格的 `<v>` 存储上次求值后的缓存结果；`<c>` 的 `t` 属性描述该缓存值的类型（数值省略 `t`、字符串用 `t="str"`、布尔用 `t="b"`、错误用 `t="e"`）。`<v>` 可省略（表示未缓存）。
 
-## Excel for Mac 16.115.3（16.115.26112915）实测
+## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
 
 ### 原生写出
+
+#### 1. 普通公式、缓存值、共享公式与多格数组公式
 
 [公式样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/formulas.xlsx)在 `A1:A4` 写入 `10, 20, 30, 40`，并在 `B1:B4`、`C1:C4`、`D1:D2` 写入普通公式、共享公式与数组公式，原位保存后的 `sheet1.xml` 片段：
 
@@ -49,17 +59,60 @@
 - 共享公式主/从分工：主格 `C1` 携带 `t="shared" ref="C1:C4" si="0"` 与公式文本 `A1*2`；从属格 `C2:C4` 仅写自闭合 `<f t="shared" si="0"/>`（无公式文本），每格各自携带对应的缓存 `<v>`。
 - 多格数组公式的非首格无 `<f>`：`D1` 写出 `<f t="array" ref="D1:D2">A1:A2+1</f><v>11</v>`，区域内其余格 `D2` 仅写出 `<c r="D2"><v>21</v></c>`，不含 `<f>` 元素。
 
+#### 2. 多格/单格数组、动态数组、阻塞 `#SPILL!` 与模拟运算表（`t="dataTable"`）
+
+[数组与模拟运算表样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/arrays-and-data-tables.xlsx)在 `Empty` 表写入多种数组/动态数组，在 `SingleCell` 表写入 1D 列、1D 行与 2D 模拟运算表，对象模型回读与写出 XML 对照如下：
+
+| 位置与场景 | 写出 XML 片段 | 对象模型回读（`formula` / `has array` / `current array`） |
+| --- | --- | --- |
+| 多格 CSE 数组 `D1:D3` | `D1`: `<f t="array" ref="D1:D3">A1:A3*10</f>`；`D2`/`D3` 无 `<f>` | `D1:D3` 均为 `=A1:A3*10`、`has array = true`、`current array = $D$1:$D$3` |
+| 单格 CSE 数组 `E1` | `<f t="array" ref="E1">SUM(A1:A3*2)</f>` | `=SUM(A1:A3*2)`、`has array = true`、`current array = $E$1` |
+| 多格动态数组 `F1:F3` | `F1`: `cm="1"` + `<f t="array" ref="F1:F3">_xlfn.SEQUENCE(3,1)</f>`；`F2`/`F3` 无 `<f>` | `F1`: `=SEQUENCE(3,1)`、`has array = false`；`F2`/`F3`: `formula` 为空、`has array = false` |
+| 单格动态数组 `G1` / `I1` | `G1`: `cm="1"` + `<f t="array" ref="G1">_xlfn.SEQUENCE(1,1)</f>`；`I1`: `cm="1"` + `<f t="array" ref="I1">_xlfn.UNIQUE(A1:A1)</f>` | 均 `has array = false`，`xl/metadata.xml` 为 `fDynamic="1" fCollapsed="0"` |
+| `#SPILL!` 阻塞动态数组 `H1`（`H2="BLOCK"`） | `<c r="H1" t="e" cm="1" vm="1"><f t="array" aca="1" ref="H1" ca="1">_xlfn.SEQUENCE(3,1)</f><v>#VALUE!</v></c>` | `=SEQUENCE(3,1)`、`has array = false`；`vm="1"` 指向 `XLRICHVALUE` |
+| 1D 列模拟运算表 `D3:D5` | `D3`: `<f t="dataTable" ref="D3:D5" dt2D="0" dtr="0" r1="A1" ca="1"/>`；`D4`/`D5` 无 `<f>` | `D3:D5` 均为 `=TABLE(,A1)`、`has array = true` |
+| 1D 行模拟运算表 `G3:I3` | `G3`: `<f t="dataTable" ref="G3:I3" dt2D="0" dtr="1" r1="A1"/>`；`H3`/`I3` 无 `<f>` | `G3:I3` 均为 `=TABLE(A1,)`、`has array = true` |
+| 2D 模拟运算表 `D9:E10` | `D9`: `<f t="dataTable" ref="D9:E10" dt2D="1" dtr="1" r1="A1" r2="A2" ca="1"/>`；其余格无 `<f>` | `D9:E10` 均为 `=TABLE(A1,A2)`、`has array = true` |
+
+#### 3. 原生 5 行填充何时生成 `t="shared"`
+
+在真实 Excel 中向 5 行区域原生批量写入相同模式公式并保存：
+- 同表单元格引用（`=A1*2`）与常量定义名称（`=A1*LocalRate`）写出 `<f t="shared" ref="..." si="0">...</f>`；
+- 跨表引用（`='Sheet 2'!A1`、`='S3'!A1`）、3D 引用（`=SUM('Sheet 2:S3'!A1)`）、表格结构化引用（`=SUM(OrdersTable[Price])+B2`、`=OrdersTable[@Price]+B2`）与指向区域的定义名称（`=A1+SalesTotal`）均逐格写出独立普通 `<f>`，不生成 `t="shared"`。
+
 ### 边界输入读取与重存
 
-直接构造不含 `<v>` 缓存的共享公式输入：
+以下均基于上述原生样张做单变量 XML 构造（移除 `calcChain.xml` 及其关系与内容类型），在 Excel 16.115.3 中打开、读取对象模型并（除表中标注外）重存验证：
 
-```xml
-<row r="1"><c r="A1"><v>7</v></c><c r="B1"><f t="shared" ref="B1:B2" si="0">A1*3</f></c></row>
-<row r="2"><c r="A2"><v>8</v></c><c r="B2"><f t="shared" si="0"/></c></row>
-```
+#### 1. 合法边界输入（无修复弹窗）
 
-Excel 无修复弹窗打开，对象模型读出 `B1 = 21`（`=A1*3`）、`B2 = 24`（`=A2*3`），确认无 `<v>` 的公式单元格与无文本的共享公式从属格均为合法写法（仅验证打开与对象模型读数，未验证重存输出）。
+| 场景 | 合成 XML 输入 | Excel 对象模型读数与重存表现 |
+| --- | --- | --- |
+| 无 `<v>` 未缓存共享公式 | `B1`: `<f t="shared" ref="B1:B2" si="0">A1*3</f>`；`B2`: `<f t="shared" si="0"/>`（均无 `<v>`） | 无弹窗打开，求值 `B1 = 21`（`=A1*3`）、`B2 = 24`（`=A2*3`）（仅验证打开与对象模型读数，未验证重存输出） |
+| 2D 混合绝对/相对与整行/整列偏移 | `B2` (`ref="B2:C3"`): `A1+$A1+A$1+$A$1`；`D2` (`ref="D2:D3"`): `SUM(A1:A2)+SUM(Z:Z)+SUM($Z:AA)+SUM(10:10)+SUM($10:11)`；`E2` (`ref="E2:F2"`): `SUM(Z:AA)+SUM(10:11)` | `C2=B1+$A1+B$1+$A$1`、`B3=A2+$A2+A$1+$A$1`、`C3=B2+$A2+B$1+$A$1`；行偏移仅移整行相对端，列偏移仅移整列相对端 |
+| 字符串转义与含数字函数名 | `LEN("A1""B2")`、`LOG10(100)+ATAN2(1,1)` 共享下移 | 原样保留，不误移字符串内容与函数名 |
+| `<f>` 的 `ST_Xstring` 解码 | `<f>"A_x0041_B"</f>`、`<f>"A_x000A_B"</f>` | 读出 `="AAB"` 与含真实换行符的 `="A\nB"`，证实 Excel 对 `<f>` 执行 `ST_Xstring` 解码 |
+| `ref` 内的纯值洞与普通公式覆盖 | `H2:H4` (`si="4"`，`A1*10`) 中 `H3` 写 `<v>999</v>`；`I2:I4` (`si="5"`，`A1*10`) 中 `I3` 写 `<f>123+4</f>` | `H3 = 999`、`I3 = =123+4`（不继承主格），`H4`/`I4` 继续展开为 `=A3*10` |
+| 从属格携带非空正文 | `J2` (`ref="J2:J3" si="0"`): `A1*10`；`J3`: `<f t="shared" si="0">99999</f>` | 忽略 `99999`，读出 `J3 = =A2*10`；重存后 `J3` 写回自闭合 `<f t="shared" si="0"/>` |
+| 主格非 `ref` 左上角但先于从属格 | `ref="B2:C3"`，主格在右上角 `C2`（`B1*2`），从属格在 `B3` / `C3` | 无弹窗打开，`B3` 按负列偏移 `(Δr=+1, Δc=-1)` 展开为 `=A2*2`，`C3` 为 `=B2*2` |
+| **共享公式偏移越界（正/负方向）** | `A1:A2` `A1048576`；`B1:B2` `SUM(A1048575:A1048576)`；`C1:D1` `XFD1`；`E1:F1` `SUM(XFC1:XFD1)`；`G1:G2` `SUM(1048576:1048576)`；`H1:I1` `SUM(XFD:XFD)`；`C2` (`ref="B2:C3"`) `A1+1` 移至 `B3` | **不坍缩为 `#REF!`，全部按 `1048576 × 16384` 取模回绕**：分别读出 `A1`、`SUM(A1048576:A1)`（端点不重排）、`A1`、`SUM(XFD1:A1)`、`SUM(1:1)`、`SUM(A:A)`、`XFD2+1`（注：此为 Excel XML 加载共享公式特有行为，区别于 [formula-syntax.md](../formula-syntax.md#3-引用偏移与越界退化) 中 `copy range` 的 `#REF!` 坍缩） |
+| 数组区域内省略中间 `<c>` | `D1`: `<f t="array" ref="D1:D3">A1:A3+1</f><v>11</v>`；`<sheetData>` 省略 `D2`；`D3`: `<v>31</v>` | 无弹窗打开，`D2` 仍归属 `$D$1:$D$3`（`has array = true`、`formula = =A1:A3+1`），重存后补写 `<c r="D2"><v>0</v></c>` |
+| 非动态 `cm` 元数据 | `C1` (`cm="1"` 指向自定义 `CUSTOMMETA`)、`D1` (`cm="2"` 指向 `XLDAPR` 但 `fDynamic="0"`) 均为 `t="array"` | 无弹窗打开，两者均按传统 CSE 数组处理（`has array = true`、`current array` 为对应 `ref`），重存原样保留 |
+
+#### 2. 触发修复弹窗的异常输入
+
+以下单变量输入在 Excel 16.115.3 打开时均弹出工作簿修复提示（“发现……中的部分内容有问题。是否让我们尽量尝试恢复？”）：
+
+| 异常输入 | 选择“是”修复后的观测结果 |
+| --- | --- |
+| 共享从属格落在主格 `ref` 之外（`C2` `ref="C2:C3"`，`C4` 带 `si="0"`） | `C2:C3` 保留，`C4` 被替换为 `=#N/A` |
+| 共享主格省略 `ref`（`C1` `<f t="shared" si="0">A1*2</f>`，`C2` `<f t="shared" si="0"/>`） | `C1` 与 `C2` 公式均被清除 |
+| 共享从属格在 XML 中先于主格出现（`C1` 带 `si="0"`，`C2` 带 `ref="C1:C3" si="0"`） | `C1` 被清除，`C2:C3` 保留 |
+| 孤儿 `si`（`C2` 带 `t="shared" si="9"`，表内无对应主格） | `C2` 公式被清除 |
+| 重复 `si` 主格（`C1` `ref="C1:C2" si="0"` 与 `D1` `ref="D1:D2" si="0"`） | 仅保留首个主格组 `C1:C2`；`D1` 被清除，`D2` 变为 `=#N/A` |
+| 跨表 / 3D / 表格结构化引用强制写 `t="shared"`（`'Sheet 2'!A1`、`SUM('Sheet 2:S3'!A1)`、`OrdersTable[[#This Row],[Price]]+B2`、`SUM(OrdersTable[Price])+B2`） | 跨表与 3D 公式被清除，表格结构化引用变为 `=#N/A` |
+| `cm="1"` 存在但包内缺失 `xl/metadata.xml` | 修复后移除 `cm` 关联并降级为传统 CSE 数组（`has array = true`） |
 
 ## 未实测范围
 
-Windows Excel、Excel for the Web、Strict 写出、未缓存共享公式的重存输出以及 `t="dataTable"` 模拟运算表公式均未实测。动态数组 `cm` 与 `xl/metadata.xml`（`XLDAPR`）扩展另见 [metadata.md](../metadata.md)。
+Windows Excel、Excel for the Web、Strict 命名空间写出、未缓存共享公式的重存输出、`bx="1"`、`del1` / `del2`（模拟运算表输入格被删除）、外部链接 `[1]Sheet1!A1` 强行写成 `t="shared"` 以及同表两个主格 `ref` 重叠均未实测。动态数组 `xl/metadata.xml` 区块结构另见 [metadata.md](../metadata.md)，公式表达式文法与 `copy range` 偏移规则见 [formula-syntax.md](../formula-syntax.md)。

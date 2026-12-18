@@ -1,10 +1,11 @@
-import type { ChartPart } from '@ooxml-inspector/drawingml';
+import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
 import type { FormControlPropertiesPart } from '../../parts/form-control-properties/index.js';
 import type { Person } from '../../parts/persons/index.js';
 import type { PivotTablePart } from '../../parts/pivot-table/index.js';
+import type { QueryTablePart } from '../../parts/query-table/model.js';
 import type { RichText } from '../../parts/shared/rich-text.js';
 import type { SlicersPart } from '../../parts/slicers/index.js';
 import type { TablePart } from '../../parts/table/index.js';
@@ -23,6 +24,7 @@ import type {
 import type { FDeclaredStyle, FStyle } from '../style.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import type { FCell } from './cell.js';
+import type { FFormula } from './formula.js';
 import type { FWorksheet } from './index.js';
 import type { FRange } from './range.js';
 
@@ -37,6 +39,8 @@ export interface WorksheetParts {
     tables(): readonly TablePart[];
     /** 按工作表关系的文档顺序读取并缓存透视表定义。 */
     pivotTables(): readonly PivotTablePart[];
+    /** 先按工作表关系顺序，再按 tableParts 引用顺序读取查询表，保留重复位置。 */
+    queryTables(): readonly QueryTablePart[];
     /** 按需流式解析并缓存工作表关联的传统批注 Part（无 `comments` 关系时返回 `undefined`）。 */
     comments(): CommentsPart | undefined;
     /** 按需流式解析并缓存工作表关联的线程批注 Part（无 `threadedComment` 关系时返回 `undefined`）。 */
@@ -51,6 +55,8 @@ export interface WorksheetParts {
     formControlProperties(): readonly FormControlPropertiesPart[];
     /** 只读取指定 control.rId 的表单属性。未声明或指向嵌入控件持久化关系时返回 undefined。 */
     formControlProperties(rId: string): FormControlPropertiesPart | undefined;
+    /** 按锚点和各分支声明顺序读取 ChartEx 部件，保留重复引用。 */
+    chartEx(): readonly ChartExPart[];
 }
 
 /**
@@ -122,6 +128,7 @@ export interface WorksheetFacadeHost {
     resolveDeclaredStyle(index: number | undefined): FDeclaredStyle | undefined;
     resolveCellValue(cell: Cell): ResolvedCellValue;
     resolveCellRichText(cell: Cell): RichText | undefined;
+    resolveCellFormula(row: number, col: number, cell: Cell | undefined): FFormula | undefined;
     findMergedRange(row: number, col: number): FRange | undefined;
     findHyperlink(row: number, col: number): FHyperlink | undefined;
     findComment(row: number, col: number): FComment | undefined;

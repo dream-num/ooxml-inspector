@@ -3,6 +3,8 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { isSpreadsheetTag } from '../../common/namespace.js';
 import { parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readRevisionUid } from '../shared/revision-uid.js';
+import { readOptionalCount } from './count.js';
 
 /**
  * 表格样式元素区域类型枚举（`ST_TableStyleType`，ECMA-376 Part 1 §18.18.77）。
@@ -54,6 +56,10 @@ export interface TableStyleElement {
  */
 export interface TableStyle {
     readonly name: string;
+    /** 表样式自身的修订标识（xr9:uid）。 */
+    readonly uid: string | undefined;
+    /** 声明的区域规则数，实际条数见 tableStyleElements.length。 */
+    readonly count: number | undefined;
     readonly pivot: boolean | undefined;
     readonly table: boolean | undefined;
     readonly tableStyleElements: readonly TableStyleElement[];
@@ -64,6 +70,8 @@ export interface TableStyle {
  * @public
  */
 export interface TableStyles {
+    /** 声明的样式数，实际条数见 tableStyles.length。 */
+    readonly count: number | undefined;
     readonly defaultTableStyle: string | undefined;
     readonly defaultPivotStyle: string | undefined;
     readonly tableStyles: readonly TableStyle[];
@@ -104,6 +112,7 @@ const TABLE_STYLE_TYPES = new Set<string>([
  * 流式读取 `<tableStyles>` 容器节点。
  */
 export function readTableStyles(r: XmlReader, tag: XmlStartTag, partPath: string): TableStyles {
+    const count = readOptionalCount(tag, partPath);
     const defaultTableStyle = tag.attr('defaultTableStyle');
     const defaultPivotStyle = tag.attr('defaultPivotStyle');
 
@@ -116,6 +125,7 @@ export function readTableStyles(r: XmlReader, tag: XmlStartTag, partPath: string
     });
 
     return {
+        count,
         defaultTableStyle,
         defaultPivotStyle,
         tableStyles,
@@ -130,15 +140,8 @@ function readTableStyle(r: XmlReader, tag: XmlStartTag, partPath: string): Table
         });
     }
 
-    const rawCount = tag.attr('count');
-    if (rawCount !== undefined && parseUnsignedInt(rawCount) === undefined) {
-        throw new XlsxError(
-            'INVALID_STYLES',
-            `Invalid count ${JSON.stringify(rawCount)} on <tableStyle> in ${partPath}`,
-            { path: partPath },
-        );
-    }
-
+    const count = readOptionalCount(tag, partPath);
+    const uid = readRevisionUid(tag, partPath, 'INVALID_STYLES');
     const pivot = parseOptionalBool(tag.attr('pivot'), 'pivot', partPath);
     const table = parseOptionalBool(tag.attr('table'), 'table', partPath);
 
@@ -150,7 +153,7 @@ function readTableStyle(r: XmlReader, tag: XmlStartTag, partPath: string): Table
         tableStyleElements.push(readTableStyleElement(child, partPath));
     });
 
-    return { name, pivot, table, tableStyleElements };
+    return { name, uid, count, pivot, table, tableStyleElements };
 }
 
 function readTableStyleElement(tag: XmlStartTag, partPath: string): TableStyleElement {

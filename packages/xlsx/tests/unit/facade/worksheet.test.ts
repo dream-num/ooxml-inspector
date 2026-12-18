@@ -142,7 +142,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(a1.exists).toBe(true);
         expect(a1.value).toBe('Title 1');
         expect(a1.valueType).toBe('string');
-        expect(a1.formula).toBeUndefined();
+        expect(a1.formula()).toBeUndefined();
         expect(a1.richText?.r).toHaveLength(2);
         expect(a1.partModel?.t).toBe('s');
 
@@ -153,7 +153,13 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         const b2 = ws.cell('B2');
         expect(b2.value).toBe(30);
         expect(b2.valueType).toBe('number');
-        expect(b2.formula).toBe('10+20');
+        expect(b2.formula()).toMatchObject({
+            type: 'normal',
+            text: '10+20',
+            isMaster: true,
+            masterRef: 'B2',
+            isDynamic: false,
+        });
         expect(b2.richText).toBeUndefined();
         expect(b2.table()?.displayName).toBe('SalesTable');
         expect(b2.dataValidations()).toHaveLength(1);
@@ -165,7 +171,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(c2.partModel).toBeUndefined();
         expect(c2.value).toBeNull();
         expect(c2.valueType).toBe('empty');
-        expect(c2.formula).toBeUndefined();
+        expect(c2.formula()).toBeUndefined();
         expect(c2.richText).toBeUndefined();
         expect(c2.mergedRange()?.ref).toBe('C1:D2');
         expect(c2.hyperlink()).toMatchObject({
