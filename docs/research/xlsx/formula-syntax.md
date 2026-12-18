@@ -112,9 +112,11 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 | `=SUM(A1:B1:C1)`（`O12→O11`） | `(-1, 0)` | `=SUM(#REF!:#REF!)` | 链式 `:` 左结合：`(A1:B1)` 整体坍缩为 `#REF!`，右端 `C1` 变为 `#REF!`，外层 `:` 保留 |
 | `=SUM(A2:B1:C2)`（`P12→P11`，写入源格后归一化回读为 `=SUM(A1:B2:C2)`） | `(-1, 0)` | `=SUM(#REF!:C1)` | 左静态区 `(A1:B2)` 坍缩为 `#REF!`，右端 `C2→C1` 保留 |
 | `=SUM(Sheet2!A1:Sheet2!B2)`（`Q12→Q11`） | `(-1, 0)` | `=SUM(Sheet2!#REF!:Sheet2!B1)` | 两端均带前缀时按两个独立引用处理，各自偏移并保留 `:` |
-| `=SUM(A1 B2)` / `=SUM(B2 A1)` / `=SUM(A1:B2 A2:C3)`（`F10→F9`） | `(-1, 0)` | `=SUM(#REF! B1)` / `=SUM(B1 #REF!)` / `=SUM(#REF! A1:C2)` | 空格交集单端越界仅替换为 `#REF!`；另测 XML 直读接受 `#REF! B1` / `B1 #REF!` / `#REF! #REF!`，拒绝 `#DIV/0! B1`（修复弹窗） |
-| `=SUM(1:2:4:5)` / `=SUM(Sheet2!1:2:4:5)`（`F10→F9`） | `(-1, 0)` | `=SUM(#REF!:3:4)` / `=SUM(Sheet2!#REF!:3:4)` | 成对整行范围相连时左侧坍缩为 `#REF!`、右侧独立偏移；3 端点 `1:3:5` / `1:3:$5` / `#REF!:4` 在 XML 直读中均触发修复弹窗 |
-| `=SUM(A:B:D:E)` / `=SUM(Sheet2!A:B:D:E)`（`F10→E10`） | `(0, -1)` | `=SUM(#REF!:C:D)` / `=SUM(Sheet2!#REF!:C:D)` | 成对整列范围相连时左侧坍缩为 `#REF!`、右侧独立偏移；`A:B:$C` 触发修复弹窗，`SUM(A:B:D)` 接受但将 `D` 按未定义名称求值为 `#NAME?` |
+| `=SUM(A1 B2)` / `=SUM(B2 A1)` / `=SUM(A1:B2 A2:C3)`（`F16→F15` / `G16→G15` / `H16→H15`） | `(-1, 0)` | `=SUM(#REF! B1)` / `=SUM(B1 #REF!)` / `=SUM(#REF! A1:C2)` | 空格交集单端越界仅替换为 `#REF!`；另测 XML 直读仅接受 `#REF!` 参与交集，拒绝 `#DIV/0!` |
+| `=SUM(1:2:4:5)` / `=SUM(Sheet2!1:2:4:5)`（`I16→I15` / `J16→J15`） | `(-1, 0)` | `=SUM(#REF!:3:4)` / `=SUM(Sheet2!#REF!:3:4)` | 成对整行范围相连时左侧坍缩为 `#REF!`、右侧独立偏移；3 端点整行范围在 XML 直读中触发修复弹窗 |
+| `=SUM(A:B:D:E)` / `=SUM(Sheet2!A:B:D:E)`（`L16→K16` / `N16→M16`） | `(0, -1)` | `=SUM(#REF!:C:D)` / `=SUM(Sheet2!#REF!:C:D)` | 成对整列范围相连时左侧坍缩为 `#REF!`、右侧独立偏移；3 端点带 `$` 列触发修复弹窗，无 `$` 孤立列按名称解析 |
+
+注：上表「另测 XML 直读」结论未收入内存工作簿脚本 [probe-formula-syntax.py](./probe-formula-syntax.py)，均通过独立合成最小 `.xlsx`（含 `Sheet1`、`Sheet2`，公式写入 `Sheet1!F10`）在 Excel 16.115.3 中打开重存验证——接受并原样保留 `SUM(#REF! B1)`、`SUM(B1 #REF!)`、`SUM(#REF! #REF!)`、`SUM(1:2:4:5)`、`SUM(A:B:D:E)`、`SUM(Sheet2!1:2:4:5)`、`SUM(#REF!:4:4)`、`SUM(#REF!:B:B)`、`SUM(A:B:D)`（求值 `#NAME?`，右端 `D` 按未定义名称解析）；触发工作簿修复对话框拒绝 `SUM(#DIV/0! B1)`、`SUM(1:3:5)`、`SUM(1:3:$5)`、`SUM(Sheet2!1:3:5)`、`SUM(A:B:C)`、`SUM(A:B:$C)`、`SUM(Sheet2!A:B:C)`、`SUM(#REF!:4)`、`SUM(4:#REF!)`。
 
 ### 4. 结构化引用特殊字符转义与 XML 存储形态
 

@@ -95,6 +95,14 @@ function isCallableExpr(node: FormulaExpr): boolean {
     return node.type === 'ScopedRef' && node.target.type === 'NameRef';
 }
 
+function isNumericLiteralOrSpill(node: FormulaExpr): boolean {
+    let cur: FormulaExpr = node;
+    while (cur.type === 'PostfixExpr' && cur.op === '#') {
+        cur = cur.operand;
+    }
+    return cur.type === 'NumberLiteral';
+}
+
 function getBinaryPrecedence(
     tok: FormulaToken,
     allowUnion: boolean,
@@ -370,10 +378,10 @@ class FormulaParser {
         colonTok: FormulaToken,
         allowUnion: boolean,
     ): FormulaExpr {
-        if (left.type === 'NumberLiteral') {
+        if (isNumericLiteralOrSpill(left)) {
             throw new FormulaError(
                 'INVALID_REFERENCE',
-                `Invalid left operand "${left.raw}" for ":" range operator`,
+                'Invalid numeric left operand for ":" range operator',
                 left.range,
             );
         }
@@ -389,10 +397,10 @@ class FormulaParser {
         }
 
         const right = this.parseExpr(BP.RANGE + 1, allowUnion);
-        if (right.type === 'NumberLiteral') {
+        if (isNumericLiteralOrSpill(right)) {
             throw new FormulaError(
                 'INVALID_REFERENCE',
-                `Invalid right operand "${right.raw}" for ":" range operator`,
+                'Invalid numeric right operand for ":" range operator',
                 right.range,
             );
         }

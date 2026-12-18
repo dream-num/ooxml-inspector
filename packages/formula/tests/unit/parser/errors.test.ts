@@ -76,7 +76,10 @@ describe('parser/errors', () => {
         expectParseError('1:3#', 'INVALID_REFERENCE');
         expectParseError('$1:$3#', 'INVALID_REFERENCE');
         expectParseError('Sheet2!1:3#', 'INVALID_REFERENCE');
+        expectParseError('1:3:5#', 'INVALID_REFERENCE');
         expectParseError('1:2:4:5#', 'INVALID_REFERENCE');
+        expectParseError('A1:5#', 'INVALID_REFERENCE');
+        expectParseError('5#:A1', 'INVALID_REFERENCE');
         expectParseError('$A:$B#', 'INVALID_REFERENCE');
         expectParseError('$A:B#', 'INVALID_REFERENCE');
         expectParseError('A:$B#', 'INVALID_REFERENCE');

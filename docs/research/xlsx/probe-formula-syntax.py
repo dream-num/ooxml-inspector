@@ -135,7 +135,14 @@ tell application "Microsoft Excel"
         {"N12", "N11", "=SUM(A1:INDEX(B:B,1))"}, ¬
         {"O12", "O11", "=SUM(A1:B1:C1)"}, ¬
         {"P12", "P11", "=SUM(A2:B1:C2)"}, ¬
-        {"Q12", "Q11", "=SUM(Sheet2!A1:Sheet2!B2)"} ¬
+        {"Q12", "Q11", "=SUM(Sheet2!A1:Sheet2!B2)"}, ¬
+        {"F16", "F15", "=SUM(A1 B2)"}, ¬
+        {"G16", "G15", "=SUM(B2 A1)"}, ¬
+        {"H16", "H15", "=SUM(A1:B2 A2:C3)"}, ¬
+        {"I16", "I15", "=SUM(1:2:4:5)"}, ¬
+        {"J16", "J15", "=SUM(Sheet2!1:2:4:5)"}, ¬
+        {"L16", "K16", "=SUM(A:B:D:E)"}, ¬
+        {"N16", "M16", "=SUM(Sheet2!A:B:D:E)"} ¬
     }
     repeat with sPair in shifts
         set end of results to my probeShift(s1, item 1 of sPair, item 2 of sPair, item 3 of sPair)
