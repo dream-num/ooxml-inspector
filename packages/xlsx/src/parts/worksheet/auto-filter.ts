@@ -13,6 +13,7 @@ import { XlsxError } from '../../errors.js';
 import type { XlsxErrorCode } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { readRevisionUid } from '../shared/revision-uid.js';
 
 /**
  * 图标集样式枚举（`ST_IconSetType`，ECMA-376 Part 1 §18.18.42）。
@@ -239,6 +240,8 @@ export interface SortState {
  * @public
  */
 export interface AutoFilter {
+    /** `xr:uid`，独立于所属工作表或表格的标识。 */
+    readonly uid: string | undefined;
     readonly ref: string | undefined;
     readonly filterColumns: readonly FilterColumn[];
     readonly sortState: SortState | undefined;
@@ -339,6 +342,7 @@ export function readAutoFilter(
     partPath: string,
     errorCode: XlsxErrorCode = 'INVALID_WORKSHEET',
 ): AutoFilter {
+    const uid = readRevisionUid(tag, partPath, errorCode);
     const rawRef = tag.attr('ref');
     let ref: string | undefined;
     if (rawRef !== undefined) {
@@ -395,7 +399,7 @@ export function readAutoFilter(
         }
     });
 
-    return { ref, filterColumns, sortState, extLst: extLst ?? [] };
+    return { uid, ref, filterColumns, sortState, extLst: extLst ?? [] };
 }
 
 /**

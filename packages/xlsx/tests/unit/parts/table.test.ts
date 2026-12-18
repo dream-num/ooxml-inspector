@@ -38,6 +38,48 @@ function expectTableError(xml: string, code: string): void {
     }
 }
 
+describe('表格、自动筛选与表列的标识', () => {
+    const xr = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
+    const xr3 = 'http://schemas.microsoft.com/office/spreadsheetml/2016/revision3';
+    const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+
+    function table(attrs: string, filter: string, column: string): string {
+        return `<table xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${xr}" xmlns:c="${xr3}"
+                   id="1" displayName="Orders" ref="A1:A2" ${attrs}>
+            <autoFilter ${filter}/>
+            <tableColumns><tableColumn id="1" name="Item" ${column}/></tableColumns>
+        </table>`;
+    }
+
+    it('仅表列使用 revision3，忽略同名的其他属性', () => {
+        const part = parseTablePart(
+            makeTablePart(
+                table('c:uid="other"', `r:uid="${uid}"`, `r:uid="other" c:uid=" ${uid}&#xD;"`),
+            ),
+        );
+        expect(part.uid).toBeUndefined();
+        expect(part.autoFilter?.uid).toBe(uid);
+        expect(part.tableColumns[0]?.uid).toBe(uid);
+    });
+
+    it('表格 uid 不替代省略的筛选和表列 uid', () => {
+        const part = parseTablePart(
+            makeTablePart(table(`r:uid="${uid}"`, 'uid="other"', 'r:uid="other"')),
+        );
+        expect(part.uid).toBe(uid);
+        expect(part.autoFilter).toHaveProperty('uid', undefined);
+        expect(part.tableColumns[0]).toHaveProperty('uid', undefined);
+    });
+
+    it.each([
+        ['r:uid=""', '', ''],
+        ['', 'r:uid="bad"', ''],
+        ['', '', `c:uid="${uid.toLowerCase()}"`],
+    ])('非法标识按表格错误上报 %s %s %s', (attrs, filter, column) => {
+        expectTableError(table(attrs, filter, column), 'INVALID_TABLE');
+    });
+});
+
 describe('parts/table (parseTablePart & FWorksheet.tableParts)', () => {
     it('faithfully parses <table> with autoFilter, sortState, tableColumns formulas, tableStyleInfo, and xmlDocument()', () => {
         const part = makeTablePart(

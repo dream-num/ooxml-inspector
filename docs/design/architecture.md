@@ -73,20 +73,28 @@ flowchart TB
 核心逻辑用纯 TypeScript 编写，无原生二进制编译依赖，单次 `npm publish` 即可覆盖 macOS、Linux、Windows、Node、Bun 与浏览器。结合流式 XML 解析后，纯 TS 在常规到数十 MB 级工作簿上即可保持低内存与高吞吐；若未来遇到超大规模工作簿或跨语言需求，可在保持对外 TS API 不变的前提下以 Rust（`napi-rs` 或 WASM）替换底层。
 
 ### 3.2 流式解析直出纯数据模型，仅 Part 级保留按需 `xmlDocument()`
-- **常规子节点不持有 `XmlNode`，仅未知扩展按需回退**：大工作簿（如数十万单元格）中先构建整棵 `XmlDocument` 再转领域对象，会让百万级 `XmlNode`/`XmlAttr` 常驻堆内存。因此常规已建模子元素全部走 `@ooxml-inspector/xml` 流式 API 直接产出纯只读数据对象；仅 Part 级 `<extLst>` 中的未知扩展条目通过 `XmlReader.readNode()` 按需截取独立、拷贝脱离且可 `JSON.stringify`（通过 `XmlNode.toJSON()` 省略 `_parent` 回指）的 `XmlNode` 子树，已建模扩展直接返回强类型分支。
-- **整文档按需树限于 Part 级**：仅在对应 XML 文件的 Part 级对象（`ContentTypes`、`FWorkbook`、`FWorksheet`、`FChartsheet`、`SharedStringsPart`、`StylesPart` 等）提供 `xmlDocument(): XmlDocument`。每个 Part 本身即完整合法的 XML 文档，未建模的整块特性、`<mc:AlternateContent>`、子元素级扩展或上下文源码切片均可经所属 Part 的 `xmlDocument()` 无损读取。
+- **常规子节点不持有 `XmlNode`，仅未知扩展按需回退**：大工作簿（如数十万单元格）中先构建整棵 `XmlDocument` 再转领域对象，会让百万级 `XmlNode`/`XmlAttr` 常驻堆内存。因此常规已建模子元素全部走 `@ooxml-inspector/xml` 流式 API 直接产出纯只读数据对象；仅 `<extLst>` 中的未知扩展条目通过 `XmlReader.readNode()` 按需截取独立、拷贝脱离且可 `JSON.stringify`（通过 `XmlNode.toJSON()` 省略 `_parent` 回指）的 `XmlNode` 子树，已建模扩展直接返回强类型分支。
+- **整文档按需树限于 Part 级**：仅在对应 XML 文件的 Part 级对象（`ContentTypes`、`FWorkbook`、`FWorksheet`、`FChartsheet`、`SharedStringsPart`、`StylesPart` 等）提供 `xmlDocument(): XmlDocument`。每个 Part 本身即完整合法的 XML 文档，未建模的整块特性、`<mc:AlternateContent>`、未建模的子元素级扩展或上下文源码切片均可经所属 Part 的 `xmlDocument()` 无损读取。
 - **以 `xmlDocument()` 方法替代属性 getter**：与 `Part.bytes()`、`Part.text()`、`FWorkbook.worksheets()` 风格一致，显式提示首次调用会触发 UTF-8 解码与完整树解析并缓存结果，避免在看似零成本的属性读取中隐藏重解析开销。
 
 ### 3.3 三层检查视图分离：Facade、Part Model 与 XML Tree
 - **Facade（高层语义门面）**：面向业务读取与评测的高层语义能力（统一使用 `F*` 前缀，如 `FWorkbook` / `FWorksheet` / `FChartsheet` 门面编排、跨 `sharedStrings` 解引用单元格值、`cellXfs` → `cellStyleXfs` 样式继承、`cell → row → col` 样式层叠、内建 `numFmtId` 映射、结合 DrawingML `theme` 计算最终颜色）均作为只读内存编排运行在 Part Model 之上，与底层 XML 解析解耦。
 - **Part Model（Part 忠实模型）**：每个 Part 按对应 OOXML 规范做 1:1 忠实翻译，不依赖其他 Part，不补全业务默认值，不做继承合并，满足导出器校验与协议级单元测试对原始事实的要求（具体省略与容器约定见 [xlsx/README.md](./xlsx/README.md)）。
-- **XML Tree（Part 级按需 `XmlDocument`）**：仅在需要检查未建模区块、`<mc:AlternateContent>`、子元素级扩展或核对字面源码切片时，通过 `xmlDocument()` 懒解析并缓存命名空间感知的只读文档树，配合 `wb.rawPackage` 直达包内任意 OPC Part。
+- **XML Tree（Part 级按需 `XmlDocument`）**：仅在需要检查未建模区块、`<mc:AlternateContent>`、未建模的子元素级扩展或核对字面源码切片时，通过 `xmlDocument()` 懒解析并缓存命名空间感知的只读文档树，配合 `wb.rawPackage` 直达包内任意 OPC Part。
 
 #### Part Model 的省略规则
 
 Part Model 默认保留原始声明。可选标量属性和单个可选子元素省略时保留 `undefined`。如果差异仅在 XML 写法，规范明确两者的声明语义等价，且目标软件的实测结果与规范一致，可以统一建模。统一后的模型仍须保留所有具有独立检查价值的声明信息。
 
 仅凭最终显示或计算结果相同，不能认定声明等价。若不同写法影响继承、覆盖、引用解析或默认值选择，或证据不足、存在冲突，应保留区别。统一建模时，在模块设计中记录映射和理由，链接[调研记录](../research/README.md)，并保留通过所属 Part 的 `xmlDocument()` 核对原始写法的能力。
+
+#### MCE（`mc:AlternateContent`）建模约定
+
+按三层检查视图分工处理 ECMA-376 Part 3 兼容性分支，不替调用方按特定客户端能力折叠丢弃分支：
+
+- **核心多态对象位**（如绘图锚点与组合图形中的 `EG_ObjectChoices`）：在 Part Model 中显式保留全部 `choices`（同时记录原始 `requires` 前缀列表与经 `@ooxml-inspector/xml` `resolveNamespace()` 解析出的 `requiresNamespaces` URI 列表，并校验前缀已绑定）及可选 `fallback`（区分缺失 `undefined` 与空回退），对已识别分支全部做结构校验。
+- **局部标量替代位与未建模块**（如 `workbook.xml` 的 `x15ac:absPath` 或零星标量属性的新旧写法）：不向常规标量字段机械扩散 `AlternateContent` 联合；未建模或非常规位置的 `mc:AlternateContent` 跳过，由所属 Part 的 `xmlDocument()` 无损兜底。
+- **`.parts.*` 与 Facade 投影**：`.parts.*` 汇总入口（如 `ws.parts.charts()`）代表文件级忠实下钻，按声明与分支顺序收集全部引用并保留重复项、任一分支关系无效即 fail-fast；未来若需按客户端能力筛选生效分支，在高层 `F*` 视图上基于 `requiresNamespaces` 投影。
 
 ### 3.4 统一 XML 底层，保持 OPC 与 XML 各自纯净
 全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`。`@ooxml-inspector/xml` 与 `@ooxml-inspector/opc` 均不混入任何 Office 业务概念；Strict/Transitional 命名空间映射与 MCE 处理留到格式层或共享子规范层。
