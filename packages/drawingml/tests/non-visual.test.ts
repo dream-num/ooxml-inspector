@@ -1,121 +1,165 @@
 import { readXml } from '@ooxml-inspector/xml';
 import { describe, expect, it } from 'vitest';
+
+import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS } from '../src/common/namespace.js';
 import {
     DRAWINGML_MAIN_NS,
     DRAWINGML_MAIN_STRICT_NS,
     DrawingMlError,
-    readDrawingNonVisualConnectorProps,
-    readDrawingNonVisualGraphicFrameProps,
-    readDrawingNonVisualGroupShapeProps,
-    readDrawingNonVisualPictureProps,
-    readDrawingNonVisualShapeProps,
+    readNonVisualDrawingProps,
 } from '../src/index.js';
 
-const readers = {
-    cNvCxnSpPr: readDrawingNonVisualConnectorProps,
-    cNvGraphicFramePr: readDrawingNonVisualGraphicFrameProps,
-    cNvGrpSpPr: readDrawingNonVisualGroupShapeProps,
-    cNvPicPr: readDrawingNonVisualPictureProps,
-    cNvSpPr: readDrawingNonVisualShapeProps,
-};
+const uri = '{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}';
+const ns = 'http://schemas.microsoft.com/office/drawing/2014/main';
+const guid = '{6E1F9DFE-B1A0-7E4F-A4E1-51467117F038}';
 
-describe.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])('对象非视觉属性 %s', (ns) => {
-    function read(name: keyof typeof readers, body: string, attrs = '') {
-        return readXml(
-            `<${name} xmlns:a="${ns}" xmlns:f="urn:foreign" ${attrs}>${body}</${name}>`,
-            (r) => readers[name](r, r.readRoot(), ns, 'INVALID_DRAWING', '/drawing.xml'),
-        );
-    }
+function parse(content: string, main = DRAWINGML_MAIN_NS) {
+    return readXml(
+        `<x:cNvPr xmlns:x="urn:host" xmlns:a="${main}" xmlns:v="${ns}" id="7" name="Box">${content}</x:cNvPr>`,
+        (r) => readNonVisualDrawingProps(r, r.readRoot(), main, 'INVALID_DRAWING', '/drawing.xml'),
+    );
+}
 
-    it('分别保留空锁定元素、未声明和显式布尔值', () => {
-        expect(read('cNvPicPr', '')).toStrictEqual({
-            preferRelativeResize: undefined,
-            picLocks: undefined,
-            extLst: [],
-        });
-        expect(read('cNvPicPr', '<a:picLocks/>')).toMatchObject({
-            picLocks: { noCrop: undefined, noChangeAspect: undefined, extLst: [] },
-        });
-        expect(
-            read(
-                'cNvPicPr',
-                '<a:picLocks noCrop="1" noResize="0"/>',
-                'preferRelativeResize="false"',
-            ),
-        ).toMatchObject({
-            preferRelativeResize: false,
-            picLocks: { noCrop: true, noResize: false },
-        });
-        expect(
-            read('cNvGraphicFramePr', '<a:graphicFrameLocks noDrilldown="true" noSelect="1"/>'),
-        ).toMatchObject({ graphicFrameLocks: { noDrilldown: true, noSelect: true } });
-        expect(
-            read('cNvGrpSpPr', '<a:grpSpLocks noUngrp="1" noGrp="0" noRot=" true "/>'),
-        ).toMatchObject({ grpSpLocks: { noUngrp: true, noGrp: false, noRot: true } });
-    });
+function ext(content: string) {
+    return `<a:extLst><a:ext uri="${uri}">${content}</a:ext></a:extLst>`;
+}
 
-    it('按层保留扩展，忽略外来命名空间的同名元素与属性', () => {
-        const ext = (uri: string) => `<a:extLst><a:ext uri="${uri}"><f:tag/></a:ext></a:extLst>`;
-        expect(
-            read(
-                'cNvSpPr',
-                `<f:spLocks/><a:spLocks noTextEdit="0" f:noRot="1" noMove="1">${ext('lock')}</a:spLocks>${ext('props')}`,
-                'txBox="true"',
-            ),
-        ).toMatchObject({
-            txBox: true,
-            spLocks: {
-                noTextEdit: false,
-                noRot: undefined,
-                noMove: true,
-                extLst: [{ type: 'unknown', uri: 'lock', node: { name: 'ext' } }],
-            },
-            extLst: [{ type: 'unknown', uri: 'props' }],
-        });
-    });
+describe('非视觉绘图属性', () => {
+    it.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])(
+        '按命名空间读取创建标识和相邻扩展 %s',
+        (main) => {
+            const props = parse(
+                `<a:hlinkClick/><a:hlinkHover/><a:extLst>
+                    <a:ext uri="other"><v:creationId id="unrelated"/></a:ext>
+                    <a:ext uri=" ${uri.toLowerCase()} "><v:creationId id=" ${guid} "/></a:ext>
+                    <a:ext uri=""/>
+                    <a:ext uri="${uri}"><v:creationId/></a:ext>
+                </a:extLst>`,
+                main,
+            );
+            expect(props).toMatchObject({
+                id: 7,
+                name: 'Box',
+                extLst: [
+                    { type: 'unknown', uri: 'other' },
+                    { type: 'creationId', uri: uri.toLowerCase(), id: guid },
+                    { type: 'unknown', uri: '' },
+                    { type: 'creationId', uri, id: undefined },
+                ],
+            });
+            const first = props.extLst[0];
+            if (first?.type !== 'unknown') expect.unreachable();
+            expect(first.node.child('creationId', ns)?.attr('id')).toBe('unrelated');
+            expect(() => JSON.stringify(props)).not.toThrow();
+        },
+    );
 
-    it('保留端点原值，允许仅声明终点', () => {
-        expect(
-            read(
-                'cNvCxnSpPr',
-                '<a:cxnSpLocks noEditPoints="1" noAdjustHandles="0" noChangeShapeType="1" noChangeArrowheads="false"/><a:stCxn id="+02" idx="-0"/><a:endCxn id="4294967295" idx="4294967295"/><a:extLst/>',
-            ),
-        ).toMatchObject({
-            cxnSpLocks: {
-                noEditPoints: true,
-                noAdjustHandles: false,
-                noChangeShapeType: true,
-                noChangeArrowheads: false,
-            },
-            stCxn: { id: 2, idx: 0 },
-            endCxn: { id: 4294967295, idx: 4294967295 },
-        });
-        expect(read('cNvCxnSpPr', '<a:endCxn id="7" idx="8"/>')).toMatchObject({
-            stCxn: undefined,
-            endCxn: { id: 7, idx: 8 },
-        });
+    it('省略扩展列表或列表为空时没有扩展条目', () => {
+        expect(parse('').extLst).toEqual([]);
+        expect(parse('<a:extLst/>').extLst).toEqual([]);
     });
 
     it.each([
-        ['cNvSpPr', '', 'txBox="yes"'],
-        ['cNvPicPr', '', 'preferRelativeResize="2"'],
-        ['cNvPicPr', '<a:picLocks noCrop="FALSE"/>'],
-        ['cNvGrpSpPr', '<a:spLocks/>'],
-        ['cNvGraphicFramePr', '<a:graphicFrameLocks/><a:graphicFrameLocks/>'],
-        ['cNvPicPr', '<a:extLst/><a:picLocks/>'],
-        ['cNvSpPr', '<a:extLst/><a:extLst/>'],
-        ['cNvSpPr', '<a:spLocks><a:extLst/><a:extLst/></a:spLocks>'],
-        ['cNvSpPr', '<a:spLocks><a:extLst><a:ext/></a:extLst></a:spLocks>'],
-        ['cNvCxnSpPr', '<a:stCxn id="1"/>'],
-        ['cNvCxnSpPr', '<a:endCxn idx="0"/>'],
-        ['cNvCxnSpPr', '<a:stCxn id="-1" idx="0"/>'],
-        ['cNvCxnSpPr', '<a:endCxn id="1" idx="4294967296"/>'],
-        ['cNvCxnSpPr', '<a:stCxn id="1" idx="0.5"/>'],
-        ['cNvCxnSpPr', '<a:stCxn id="1" idx="2"><a:extLst/></a:stCxn>'],
-        ['cNvCxnSpPr', '<a:endCxn id="1" idx="0"/><a:stCxn id="1" idx="1"/>'],
-        ['cNvCxnSpPr', '<a:stCxn id="1" idx="0"/><a:stCxn id="2" idx="0"/>'],
-        ['cNvCxnSpPr', '<a:endCxn id="1" idx="0"/><a:cxnSpLocks/>'],
-    ] as const)('拒绝非法声明 %s %s %s', (name, body, attrs?: string) => {
-        expect(() => read(name, body, attrs)).toThrowError(DrawingMlError);
+        '<a:extLst/><a:extLst/>',
+        '<a:hlinkHover/><a:hlinkClick/>',
+        '<a:extLst/><a:hlinkHover/>',
+        '<a:other/>',
+        '<a:extLst><a:ext/></a:extLst>',
+        '<a:extLst><a:other/></a:extLst>',
+        ext(''),
+        ext('<a:creationId/>'),
+        ext('<v:other/>'),
+        ext('<v:creationId/><v:creationId/>'),
+        ext('<v:creationId><v:child/></v:creationId>'),
+        ext('<v:creationId id=""/>'),
+        ext(`<v:creationId id="${guid.toLowerCase()}"/>`),
+        ext(`<v:creationId id="${guid.slice(1, -1)}"/>`),
+    ])('拒绝非法非视觉属性子树 %s', (content) => {
+        expect(() => parse(content)).toThrow(DrawingMlError);
+        expect(() => parse(content)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/drawing.xml',
+            }),
+        );
+    });
+});
+
+describe('非视觉属性中的超链接', () => {
+    it.each([
+        [DRAWINGML_MAIN_NS, OFFICE_REL_NS, OFFICE_REL_STRICT_NS],
+        [DRAWINGML_MAIN_STRICT_NS, OFFICE_REL_STRICT_NS, OFFICE_REL_NS],
+    ] as const)('按关系命名空间区分点击和悬停声明 %s', (main, rel, other) => {
+        const props = parse(
+            `<a:hlinkClick xmlns:q="${rel}" q:id="rel1" invalidUrl=" old " action="go"
+                tgtFrame="_blank" tooltip="" history="0" highlightClick="true" endSnd="false">
+                <v:snd/><a:snd q:embed="rel2" name="tone"/>
+                ${ext('<v:creationId id="opaque"/>')}
+            </a:hlinkClick>
+            <a:hlinkHover xmlns:q="${other}" q:id="wrong" id="plain" history="1"/>
+            ${ext('<v:creationId/>')}`,
+            main,
+        );
+        expect(props.hlinkClick).toMatchObject({
+            rId: 'rel1',
+            invalidUrl: ' old ',
+            action: 'go',
+            tgtFrame: '_blank',
+            tooltip: '',
+            history: false,
+            highlightClick: true,
+            endSnd: false,
+            snd: { embed: 'rel2', name: 'tone' },
+            extLst: [{ type: 'unknown', uri }],
+        });
+        expect(props.hlinkClick?.extLst[0]?.node.child('creationId', ns)?.attr('id')).toBe(
+            'opaque',
+        );
+        expect(props.hlinkHover).toMatchObject({
+            rId: undefined,
+            history: true,
+            tooltip: undefined,
+            snd: undefined,
+            extLst: [],
+        });
+        expect(props.extLst[0]?.type).toBe('creationId');
+    });
+
+    it('区分省略链接、省略关系和显式空关系', () => {
+        expect(parse('<v:hlinkClick/>')).toMatchObject({
+            hlinkClick: undefined,
+            hlinkHover: undefined,
+        });
+        expect(parse('<a:hlinkClick/>').hlinkClick).toMatchObject({
+            rId: undefined,
+            history: undefined,
+            highlightClick: undefined,
+            endSnd: undefined,
+        });
+        expect(
+            parse(
+                `<a:hlinkHover xmlns:r="${OFFICE_REL_NS}" r:id=""><a:snd r:embed=""/></a:hlinkHover>`,
+            ).hlinkHover,
+        ).toMatchObject({ rId: '', snd: { embed: '', name: undefined } });
+    });
+
+    it.each([
+        '<a:hlinkClick/><a:hlinkClick/>',
+        '<a:hlinkHover/><a:hlinkHover/>',
+        '<a:hlinkClick history="yes"/>',
+        '<a:hlinkClick highlightClick="2"/>',
+        '<a:hlinkHover endSnd=""/>',
+        '<a:hlinkClick><a:other/></a:hlinkClick>',
+        '<a:hlinkClick><a:snd embed="r1"/></a:hlinkClick>',
+        `<a:hlinkClick><a:snd xmlns:r="${OFFICE_REL_STRICT_NS}" r:embed="r1"/></a:hlinkClick>`,
+        `<a:hlinkClick xmlns:r="${OFFICE_REL_NS}"><a:snd r:embed="r1"><a:other/></a:snd></a:hlinkClick>`,
+        `<a:hlinkClick xmlns:r="${OFFICE_REL_NS}"><a:snd r:embed="r1"/><a:snd r:embed="r2"/></a:hlinkClick>`,
+        `<a:hlinkClick xmlns:r="${OFFICE_REL_NS}"><a:extLst/><a:snd r:embed="r1"/></a:hlinkClick>`,
+        '<a:hlinkHover><a:extLst/><a:extLst/></a:hlinkHover>',
+        '<a:hlinkHover><a:extLst><a:ext/></a:extLst></a:hlinkHover>',
+    ])('拒绝非法链接声明 %s', (content) => {
+        expect(() => parse(content)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
+        );
     });
 });

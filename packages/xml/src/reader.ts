@@ -2,8 +2,8 @@ import { SaxesParser } from 'saxes';
 import type { SaxesAttributeNS, SaxesTagNS } from 'saxes';
 
 import { decodeXmlBytes, normalizeXmlSource } from './decode.js';
-import { XmlNode } from './document.js';
-import type { XmlAttr } from './document.js';
+import { ROOT_NS_SCOPE, XmlNode, extendNsScope, lookupNsScope } from './document.js';
+import type { XmlAttr, XmlNsScope } from './document.js';
 import { XmlError } from './errors.js';
 
 const XMLNS_URI = 'http://www.w3.org/2000/xmlns/';
@@ -35,6 +35,42 @@ function detachAttrs(attrs: readonly XmlAttr[]): readonly XmlAttr[] {
     }));
 }
 
+function detachNsScopeRoot(scope: XmlNsScope): XmlNsScope {
+    let detached: Record<string, string> | undefined;
+    for (const prefix in scope) {
+        if (prefix === 'xml' || prefix === 'xmlns') {
+            continue;
+        }
+        const uri = scope[prefix];
+        if (uri === undefined || uri === '') {
+            continue;
+        }
+        if (detached === undefined) {
+            detached = Object.create(ROOT_NS_SCOPE) as Record<string, string>;
+        }
+        detached[detachString(prefix)] = detachString(uri);
+    }
+    return detached ?? ROOT_NS_SCOPE;
+}
+
+function extendDetachedNsScope(
+    parent: XmlNsScope,
+    ownNs: Readonly<Record<string, string>>,
+): XmlNsScope {
+    let next: Record<string, string> | undefined;
+    for (const prefix in ownNs) {
+        const uri = ownNs[prefix];
+        if (uri === undefined) {
+            continue;
+        }
+        if (next === undefined) {
+            next = Object.create(parent) as Record<string, string>;
+        }
+        next[detachString(prefix)] = detachString(uri);
+    }
+    return next ?? parent;
+}
+
 const EVENT_OPEN = 0;
 const EVENT_TEXT = 1;
 const EVENT_CLOSE = 2;
@@ -62,6 +98,12 @@ export interface XmlStartTag {
     attr(localName: string, namespaceUri?: string): string | undefined;
     /** 按需构造并返回全部非 `xmlns` / `xmlns:*` 声明属性。 */
     attrs(): readonly XmlAttr[];
+    /**
+     * 按前缀解析当前元素作用域内的命名空间 URI（含从祖先继承与内置 `xml`/`xmlns` 前缀）：
+     * - 传入 `''` 查询当前默认命名空间（`xmlns="..."`，被 `xmlns=""` 取消绑定时返回 `undefined`）；
+     * - 前缀未绑定时返回 `undefined`。
+     */
+    resolveNamespace(prefix: string): string | undefined;
 }
 
 /**
@@ -75,6 +117,8 @@ export interface XmlReader {
     readChildren(fn: (tag: XmlStartTag) => void): void;
     /** 读取当前元素的直系文本与 CDATA（跳过嵌套子元素），并消费至其闭标签。 */
     readText(): string;
+    /** 消费至当前元素闭标签。含子元素时返回 `undefined`，否则返回文本与 CDATA，空内容返回空串。 */
+    readSimpleText(): string | undefined;
     /** 按文档顺序读取当前元素的全部后代文本与 CDATA，并消费至其闭标签。 */
     collectText(): string;
     /**
@@ -104,6 +148,8 @@ class StartTagView implements XmlStartTag {
     readonly prefix: string | undefined;
     readonly isSelfClosing: boolean;
     readonly startOffset: number;
+    readonly nsScope: XmlNsScope;
+    readonly ownNs: Readonly<Record<string, string>>;
     private readonly rawAttrs: Record<string, SaxesAttributeNS>;
 
     constructor(
@@ -113,6 +159,8 @@ class StartTagView implements XmlStartTag {
         isSelfClosing: boolean,
         startOffset: number,
         rawAttrs: Record<string, SaxesAttributeNS>,
+        nsScope: XmlNsScope,
+        ownNs: Readonly<Record<string, string>>,
     ) {
         this.name = name;
         this.namespace = namespace;
@@ -120,6 +168,8 @@ class StartTagView implements XmlStartTag {
         this.isSelfClosing = isSelfClosing;
         this.startOffset = startOffset;
         this.rawAttrs = rawAttrs;
+        this.nsScope = nsScope;
+        this.ownNs = ownNs;
     }
 
     attr(localName: string, namespaceUri?: string): string | undefined {
@@ -168,6 +218,10 @@ class StartTagView implements XmlStartTag {
         }
         return out;
     }
+
+    resolveNamespace(prefix: string): string | undefined {
+        return lookupNsScope(this.nsScope, prefix);
+    }
 }
 
 class ChunkedXmlReader implements XmlReader {
@@ -176,6 +230,7 @@ class ChunkedXmlReader implements XmlReader {
     private readonly parser: SaxesParser<{ xmlns: true; position: true }>;
     private readonly events: StreamEvent[] = [];
     private readonly startOffsetStack: number[] = [];
+    private readonly nsScopeStack: XmlNsScope[] = [ROOT_NS_SCOPE];
     private head = 0;
     private cursor = 0;
     private closed = false;
@@ -233,6 +288,9 @@ class ChunkedXmlReader implements XmlReader {
             }
             this.sawRoot = true;
             const startOffset = this.startOffsetStack.pop() ?? 0;
+            const parentNsScope = this.nsScopeStack[this.nsScopeStack.length - 1] ?? ROOT_NS_SCOPE;
+            const nsScope = extendNsScope(parentNsScope, tag.ns);
+            this.nsScopeStack.push(nsScope);
             this.events.push(
                 new StartTagView(
                     tag.local,
@@ -241,6 +299,8 @@ class ChunkedXmlReader implements XmlReader {
                     tag.isSelfClosing,
                     startOffset,
                     tag.attributes as Record<string, SaxesAttributeNS>,
+                    nsScope,
+                    tag.ns,
                 ),
             );
         });
@@ -263,6 +323,7 @@ class ChunkedXmlReader implements XmlReader {
             if (this.parseError !== undefined) {
                 return;
             }
+            this.nsScopeStack.pop();
             this.events.push({ kind: EVENT_CLOSE, endOffset: this.parser.position });
         });
     }
@@ -327,37 +388,24 @@ class ChunkedXmlReader implements XmlReader {
     }
 
     readText(): string {
-        this.assertActiveElement('readText');
-        this.activeTag = undefined;
-        const elementDepth = this.depth;
-        const targetDepth = elementDepth - 1;
-        let out = '';
+        return this.consumeText('readText');
+    }
 
-        while (true) {
-            const ev = this.nextEvent();
-            if (ev === undefined) {
-                throw new XmlError('MALFORMED_XML', 'Unexpected end of XML document');
-            }
-            if (ev.kind === EVENT_TEXT) {
-                if (this.depth === elementDepth) {
-                    out += ev.text;
-                }
-            } else if (ev.kind === EVENT_OPEN) {
-                this.depth += 1;
-            } else {
-                this.depth -= 1;
-                if (this.depth === targetDepth) {
-                    return out;
-                }
-            }
-        }
+    readSimpleText(): string | undefined {
+        return this.consumeText('readSimpleText');
     }
 
     collectText(): string {
-        this.assertActiveElement('collectText');
+        return this.consumeText('collectText');
+    }
+
+    private consumeText(method: 'readText' | 'collectText'): string;
+    private consumeText(method: 'readSimpleText'): string | undefined;
+    private consumeText(method: 'readText' | 'readSimpleText' | 'collectText'): string | undefined {
+        this.assertActiveElement(method);
         this.activeTag = undefined;
-        const targetDepth = this.depth - 1;
-        let out = '';
+        const elementDepth = this.depth;
+        let out: string | undefined = '';
 
         while (true) {
             const ev = this.nextEvent();
@@ -365,14 +413,19 @@ class ChunkedXmlReader implements XmlReader {
                 throw new XmlError('MALFORMED_XML', 'Unexpected end of XML document');
             }
             if (ev.kind === EVENT_TEXT) {
-                out += ev.text;
+                if (
+                    out !== undefined &&
+                    (this.depth === elementDepth || method === 'collectText')
+                ) {
+                    out += ev.text;
+                }
             } else if (ev.kind === EVENT_OPEN) {
+                // 简单内容已不成立，仍须消费到闭标签，让调用方能继续读取兄弟元素。
+                if (method === 'readSimpleText') out = undefined;
                 this.depth += 1;
             } else {
                 this.depth -= 1;
-                if (this.depth === targetDepth) {
-                    return out;
-                }
+                if (this.depth < elementDepth) return out;
             }
         }
     }
@@ -388,6 +441,7 @@ class ChunkedXmlReader implements XmlReader {
         const targetDepth = this.depth - 1;
         const baseOffset = rootTag.startOffset;
         const subtreeHolder = { source: '' };
+        const rootNsScope = detachNsScopeRoot(rootTag.nsScope);
         const rootNode = new XmlNode(
             subtreeHolder,
             undefined,
@@ -396,8 +450,10 @@ class ChunkedXmlReader implements XmlReader {
             detachOptionalString(rootTag.prefix),
             detachAttrs(rootTag.attrs()),
             0,
+            rootNsScope,
         );
         const nodeStack: XmlNode[] = [rootNode];
+        const detachedNsStack: XmlNsScope[] = [rootNsScope];
 
         while (true) {
             const ev = this.nextEvent();
@@ -409,6 +465,8 @@ class ChunkedXmlReader implements XmlReader {
             } else if (ev.kind === EVENT_OPEN) {
                 this.depth += 1;
                 const parent = nodeStack[nodeStack.length - 1];
+                const parentNsScope = detachedNsStack[detachedNsStack.length - 1] ?? ROOT_NS_SCOPE;
+                const childNsScope = extendDetachedNsScope(parentNsScope, ev.ownNs);
                 const child = new XmlNode(
                     subtreeHolder,
                     parent,
@@ -417,12 +475,15 @@ class ChunkedXmlReader implements XmlReader {
                     detachOptionalString(ev.prefix),
                     detachAttrs(ev.attrs()),
                     ev.startOffset - baseOffset,
+                    childNsScope,
                 );
                 parent?._appendChildElement(child);
                 nodeStack.push(child);
+                detachedNsStack.push(childNsScope);
             } else {
                 this.depth -= 1;
                 const closed = nodeStack.pop();
+                detachedNsStack.pop();
                 closed?._setEndOffset(ev.endOffset - baseOffset);
                 if (this.depth === targetDepth) {
                     subtreeHolder.source = detachString(

@@ -1,4 +1,4 @@
-import type { ChartPart } from '@ooxml-inspector/drawingml';
+import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 
@@ -10,6 +10,7 @@ import type { CommentsPart } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
 import type { Person } from '../../parts/persons/index.js';
 import type { PivotTablePart } from '../../parts/pivot-table/index.js';
+import type { QueryTablePart } from '../../parts/query-table/model.js';
 import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
 import type { RichText } from '../../parts/shared/rich-text.js';
 import type { SlicersPart } from '../../parts/slicers/index.js';
@@ -48,14 +49,17 @@ export class FWorksheet {
     private readonly getSharedStrings: () => readonly string[];
     private readonly getSharedStringsPart: () => SharedStringsPart | undefined;
     private readonly relLoader: WorkbookRelLoader;
+    private readonly getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[];
     private readonly loadComments: () => CommentsPart | undefined;
     private readonly loadThreadedComments: () => ThreadedCommentsPart | undefined;
 
     private drawingLoaded = false;
     private cachedDrawingPart: DrawingPart | undefined;
     private cachedPivotTables: readonly PivotTablePart[] | undefined;
+    private cachedQueryTables: readonly QueryTablePart[] | undefined;
     private cachedSlicers: readonly SlicersPart[] | undefined;
     private cachedChartParts: readonly ChartPart[] | undefined;
+    private cachedChartExParts: readonly ChartExPart[] | undefined;
     private dimensionLoaded = false;
     private cachedDimension: FRange | undefined;
     private usedRangeLoaded = false;
@@ -91,6 +95,7 @@ export class FWorksheet {
         getSharedStringsPart: () => SharedStringsPart | undefined,
         getPerson: (id: string) => Person | undefined,
         relLoader: WorkbookRelLoader,
+        getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[],
     ) {
         this.tabIndex = tabIndex;
         this.name = name;
@@ -102,6 +107,7 @@ export class FWorksheet {
         this.getSharedStrings = getSharedStrings;
         this.getSharedStringsPart = getSharedStringsPart;
         this.relLoader = relLoader;
+        this.getChartExParts = getChartExParts;
 
         this.loadComments = createLazySingleRelPart({
             source: part.rawPart,
@@ -153,11 +159,13 @@ export class FWorksheet {
             worksheet: part,
             tables: () => this.entities.tables(),
             pivotTables: () => this.loadPivotTables(),
+            queryTables: () => this.loadQueryTables(),
             comments: () => this.loadComments(),
             threadedComments: () => this.loadThreadedComments(),
             drawing: () => this.loadDrawingPart(),
             charts: () => this.loadChartParts(),
             slicers: () => this.loadSlicers(),
+            chartEx: () => this.loadChartExParts(),
         };
     }
 
@@ -432,6 +440,11 @@ export class FWorksheet {
         return sst.si[index];
     }
 
+    private loadQueryTables(): readonly QueryTablePart[] {
+        this.cachedQueryTables ??= this.relLoader.resolveQueryTablesForWorksheet(this.rawWorksheet);
+        return this.cachedQueryTables;
+    }
+
     private loadPivotTables(): readonly PivotTablePart[] {
         this.cachedPivotTables ??= this.relLoader.resolvePivotTablesForPart(this.rawPart);
         return this.cachedPivotTables;
@@ -464,6 +477,16 @@ export class FWorksheet {
         const drawing = this.loadDrawingPart();
         const charts = drawing !== undefined ? this.relLoader.resolveChartsForDrawing(drawing) : [];
         this.cachedChartParts = charts;
+        return charts;
+    }
+
+    private loadChartExParts(): readonly ChartExPart[] {
+        if (this.cachedChartExParts !== undefined) {
+            return this.cachedChartExParts;
+        }
+        const drawing = this.loadDrawingPart();
+        const charts = drawing !== undefined ? this.getChartExParts(drawing) : [];
+        this.cachedChartExParts = charts;
         return charts;
     }
 

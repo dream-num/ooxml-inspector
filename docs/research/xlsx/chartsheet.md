@@ -25,6 +25,8 @@
     - `<pageSetup paperSize="9" orientation="landscape" blackAndWhite="1" draft="1" horizontalDpi="0" verticalDpi="0"/>`（实测 `horizontalDpi`/`verticalDpi` 可为 `0`）；
     - `<headerFooter><oddHeader>&amp;CChart Header</oddHeader></headerFooter>`。
 
+自定义视图中的页面设置与页眉见[自定义视图实测](custom-views.md)。
+
 ## 未实测范围
 
 以下分支仅核对 ECMA-376 Part 1 §18.3.1 XSD，未在 Excel for Mac 触发保存验证，且未覆盖 Windows Excel、Excel for the Web 与边界输入重存：
@@ -32,4 +34,4 @@
 - Strict 命名空间（`http://purl.oclc.org/ooxml/spreadsheetml/main`）图表工作表保存输出；
 - `<sheetPr published="0" codeName="..."><tabColor .../></sheetPr>`；
 - `<sheetProtection>`（`algorithmName`/`hashValue`/`saltValue`/`spinCount`/`content`/`objects` 及 Transitional 旧式 `password`）；
-- `<legacyDrawing>`、`<legacyDrawingHF>`、`<picture>`、`<customSheetViews>`、`<drawingHF>` 与 `<webPublishItems>`。
+- `<legacyDrawing>`、`<legacyDrawingHF>`、`<picture>`、`<drawingHF>` 与 `<webPublishItems>`。

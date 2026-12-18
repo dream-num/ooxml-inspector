@@ -263,3 +263,224 @@ describe('Strict 图片平铺宿主', () => {
         );
     });
 });
+
+describe('绘图对象的兼容性分支', () => {
+    const ns = 'http://schemas.microsoft.com/office/drawing/2014/chartex';
+    const slicerNs = 'http://schemas.microsoft.com/office/drawing/2010/slicer';
+    const wrap = (xml: string, strict = false) =>
+        `<d:wsDr xmlns:d="${strict ? XDR_STRICT_NS : XDR_NS}" xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}"
+        xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="${ns}" xmlns:s="${slicerNs}" xmlns:f="urn:future" xmlns:r="${OFFICE_REL_NS}">
+        <d:absoluteAnchor><d:pos x="0" y="0"/><d:ext cx="1" cy="1"/>${xml}<d:clientData/></d:absoluteAnchor></d:wsDr>`;
+    const frame = (
+        body: string,
+        uri = ns,
+    ) => `<d:graphicFrame><d:nvGraphicFramePr><d:cNvPr id="1" name="C"/><d:cNvGraphicFramePr/></d:nvGraphicFramePr><d:xfrm/>
+        <a:graphic><a:graphicData uri="${uri}">${body}</a:graphicData></a:graphic></d:graphicFrame>`;
+    const choice = (body: string) =>
+        `<m:AlternateContent><m:Choice Requires="v">${body}</m:Choice></m:AlternateContent>`;
+    function slicerFrame(body: string) {
+        const xml = wrap(frame(body, slicerNs));
+        const obj = parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object;
+        if (obj?.type !== 'graphicFrame') throw new Error('缺少图形框架');
+        return obj.graphic;
+    }
+    it('按载荷命名空间读取视图名和未知扩展，保留原始空白与声明次序', () => {
+        const graphic = slicerFrame(`<f:slicer/><s:slicer name=" A "><s:extLst>
+            <a:ext uri="future"><f:payload/></a:ext>
+        </s:extLst></s:slicer><s:slicer name=""/>`);
+        expect(graphic.slicers).toMatchObject([
+            { name: ' A ', extLst: [{ type: 'unknown', uri: 'future' }] },
+            { name: '', extLst: [] },
+        ]);
+        expect(graphic.slicers[0]?.extLst[0]?.node.rawStr()).toContain('<f:payload/>');
+        expect(slicerFrame('<f:slicer name="C"/>').slicers).toEqual([]);
+    });
+    it.each([
+        '<s:slicer/>',
+        '<s:slicer f:name="A"/>',
+        '<s:slicer name="A"><s:extLst/><s:extLst/></s:slicer>',
+        '<s:slicer name="A"><s:extLst><a:ext/></s:extLst></s:slicer>',
+        '<s:slicer name="A"><s:other/></s:slicer>',
+    ])('拒绝非法绘图切片器 %s', (body) => {
+        expect(() => slicerFrame(body)).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+            }),
+        );
+    });
+    it.each([true, false])(
+        '按命名空间和声明顺序保留多项选择、空回退与未知内容，Strict 宿主 %s',
+        (strict) => {
+            const xml = wrap(
+                `<m:AlternateContent><m:Choice Requires="v  f"><f:graphicFrame/></m:Choice>
+            <m:Choice Requires="v">${frame('<v:chart r:id="abc"/>')}</m:Choice><m:Fallback/></m:AlternateContent>`,
+                strict,
+            );
+            const obj = parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object;
+            expect(obj).toMatchObject({
+                type: 'alternateContent',
+                choices: [
+                    { requires: 'v  f', requiresNamespaces: [ns, 'urn:future'], objects: [] },
+                    {
+                        requires: 'v',
+                        requiresNamespaces: [ns],
+                        objects: [{ graphic: { chartExRId: 'abc' } }],
+                    },
+                ],
+                fallback: { objects: [] },
+            });
+        },
+    );
+    it('单单元格锚点保留空选择并区分缺失的回退', () => {
+        const xml = wrap(choice(''))
+            .replaceAll('absoluteAnchor', 'oneCellAnchor')
+            .replace(
+                '<d:pos x="0" y="0"/>',
+                '<d:from><d:col>0</d:col><d:colOff>0</d:colOff><d:row>1</d:row><d:rowOff>0</d:rowOff></d:from>',
+            );
+        expect(parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object).toEqual({
+            type: 'alternateContent',
+            choices: [{ requires: 'v', requiresNamespaces: [ns], objects: [] }],
+            fallback: undefined,
+        });
+    });
+    it('组内保留嵌套选择，外来同名元素不会伪造图表引用', () => {
+        const xml =
+            wrap(`<d:grpSp><d:nvGrpSpPr><d:cNvPr id="1" name="G"/><d:cNvGrpSpPr/></d:nvGrpSpPr><d:grpSpPr/>
+        ${choice(choice(frame('<f:chart r:id="abc"/>')))}</d:grpSp>`);
+        const obj = parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object;
+        expect(obj).toMatchObject({
+            children: [
+                {
+                    fallback: undefined,
+                    choices: [
+                        {
+                            requiresNamespaces: [ns],
+                            objects: [
+                                {
+                                    choices: [
+                                        {
+                                            requiresNamespaces: [ns],
+                                            objects: [
+                                                {
+                                                    graphic: {
+                                                        chartRId: undefined,
+                                                        chartExRId: undefined,
+                                                    },
+                                                },
+                                            ],
+                                        },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+    it.each([
+        '',
+        '<m:Fallback/>',
+        '<m:Choice/>',
+        '<m:Choice Requires=" "/>',
+        '<m:Choice Requires="ghost"/>',
+        '<m:Choice Requires="v ghost"/>',
+        '<m:Choice Requires="xmlns"/>',
+        '<m:Choice Requires="v:bad"/>',
+        '<m:Choice m:Requires="v"/>',
+        '<m:Choice Requires="v" xml:lang="en"/>',
+        '<m:Choice Requires="v"/><m:Fallback xml:space="preserve"/>',
+        '<m:Choice Requires="v" other="1"/>',
+        '<m:Choice Requires="v"/><m:Fallback/><m:Fallback/>',
+        '<m:Choice Requires="v"/><m:Fallback/><m:Choice Requires="v"/>',
+        '<m:AlternateContent/>',
+        '<m:Choice Requires="v"/><m:Fallback Requires="v"/>',
+        '<d:sp/><m:Choice Requires="v"/>',
+    ])('拒绝非法分支 %s', (body) => {
+        expectDrawingError(wrap(`<m:AlternateContent>${body}</m:AlternateContent>`));
+    });
+    it('拒绝 AlternateContent 自身上的非法属性、组内分支包裹 contentPart 及乱序分支', () => {
+        expectDrawingError(
+            wrap('<m:AlternateContent xml:lang="en"><m:Choice Requires="v"/></m:AlternateContent>'),
+        );
+        expectDrawingError(
+            wrap(
+                `<d:grpSp><d:nvGrpSpPr><d:cNvPr id="1" name="G"/><d:cNvGrpSpPr/></d:nvGrpSpPr><d:grpSpPr/>
+                ${choice('<d:contentPart r:id="rId1"/>')}</d:grpSp>`,
+            ),
+        );
+        expect(() =>
+            parseDrawingPart(
+                makeDrawingPart(
+                    `<d:wsDr xmlns:d="${XDR_NS}" xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="${ns}">
+                    <d:absoluteAnchor>${choice('')}<d:pos x="0" y="0"/><d:ext cx="1" cy="1"/><d:clientData/></d:absoluteAnchor></d:wsDr>`,
+                ),
+            ),
+        ).toThrowError(/<mc:AlternateContent>/);
+    });
+    it.each([
+        '<v:chart/>',
+        '<v:chart id="1"/>',
+        '<v:chart r:id=" "/>',
+        '<v:chart r:id="1"/><v:chart r:id="2"/>',
+        '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="1"/><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="2"/>',
+    ])('拒绝缺失或重复的图表引用 %s', (body) => {
+        expectDrawingError(wrap(choice(frame(body))));
+    });
+    it('嵌套分支和组合图形共用深度限制', () => {
+        let body = frame('<v:chart r:id="1"/>');
+        for (let i = 0; i < 34; i++) body = choice(body);
+        expectDrawingError(wrap(body));
+    });
+});
+
+describe('Strict 绘图的非视觉属性', () => {
+    function drawing(id: string, link = '') {
+        return parseDrawingPart(
+            makeDrawingPart(
+                `<xdr:wsDr xmlns:xdr="${XDR_STRICT_NS}" xmlns:a="${DRAWINGML_MAIN_STRICT_NS}"
+                xmlns:v="http://schemas.microsoft.com/office/drawing/2014/main">
+                <xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="10" cy="10"/>
+                    <xdr:sp><xdr:nvSpPr><xdr:cNvPr id="3" name="box">
+                        ${link}
+                        <a:extLst><a:ext uri="{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}">
+                            <v:creationId id="${id}"/>
+                        </a:ext></a:extLst>
+                    </xdr:cNvPr><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/></xdr:sp>
+                    <xdr:clientData/>
+                </xdr:absoluteAnchor>
+            </xdr:wsDr>`,
+            ),
+        );
+    }
+
+    it('区分宿主数字编号和扩展 GUID', () => {
+        const id = '{00000000-0008-0000-0000-000002000000}';
+        expect(drawing(id).anchors[0]?.object).toMatchObject({
+            cNvPr: { id: 3, extLst: [{ type: 'creationId', id }] },
+        });
+    });
+
+    it('拒绝没有嵌入关系声明的链接声音并保留错误链', () => {
+        const id = '{00000000-0008-0000-0000-000002000000}';
+        expect(() => drawing(id, '<a:hlinkClick><a:snd/></a:hlinkClick>')).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({ code: 'INVALID_DRAWING', name: 'DrawingMlError' }),
+            }),
+        );
+    });
+
+    it('拒绝非法创建标识并保留 DrawingMlError 原因', () => {
+        expect(() => drawing('bad')).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({ code: 'INVALID_DRAWING', name: 'DrawingMlError' }),
+            }),
+        );
+    });
+});

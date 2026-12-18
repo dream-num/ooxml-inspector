@@ -1,356 +1,143 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+
 import { readDrawingExtLst } from '../common/ext-lst.js';
-import type { DrawingExtension } from '../common/ext-lst.js';
-import { parseSignedInt, parseXmlBoolean } from '../common/values.js';
+import type { UnknownDrawingExtension } from '../common/ext-lst.js';
+import { parseGuid, parseUnsignedInt, parseXmlBoolean } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
+import { readDrawingHyperlink } from './hyperlink.js';
+import type { DrawingHyperlink } from './hyperlink.js';
+
+const CREATION_ID_URI = '{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}';
+const A16_NS = 'http://schemas.microsoft.com/office/drawing/2014/main';
 
 /**
- * 连接线端点（`CT_Connection`）声明的目标图形 ID 和连接点索引。
+ * `a16:creationId` 的标识属性可省略（[MS-ODRAWXML] §2.25.3.2）。
  * @public
  */
-export interface DrawingConnection {
+export interface DrawingCreationIdExtension {
+    readonly type: 'creationId';
+    readonly uri: string;
+    readonly id: string | undefined;
+}
+
+/**
+ * `cNvPr` 非视觉属性中的扩展条目。
+ * @public
+ */
+export type DrawingNonVisualExtension = DrawingCreationIdExtension | UnknownDrawingExtension;
+
+/**
+ * 非视觉图形属性（`CT_NonVisualDrawingProps` / `cNvPr`，ECMA-376 Part 1 §20.1.2.2.8）。
+ * @public
+ */
+export interface DrawingNonVisualProps {
     readonly id: number;
-    readonly idx: number;
+    readonly name: string;
+    readonly descr: string | undefined;
+    readonly hidden: boolean | undefined;
+    readonly title: string | undefined;
+    readonly hlinkClick: DrawingHyperlink | undefined;
+    readonly hlinkHover: DrawingHyperlink | undefined;
+    readonly extLst: readonly DrawingNonVisualExtension[];
 }
 
 /**
- * 形状锁定声明（`a:spLocks`）。
+ * 从当前 `cNvPr` 开始标签读取非视觉属性并消费子树。子元素按 `dmlNs` 匹配。
  * @public
  */
-export interface DrawingShapeLocks {
-    readonly noGrp: boolean | undefined;
-    readonly noSelect: boolean | undefined;
-    readonly noChangeAspect: boolean | undefined;
-    readonly noMove: boolean | undefined;
-    readonly noResize: boolean | undefined;
-    readonly noRot: boolean | undefined;
-    readonly noEditPoints: boolean | undefined;
-    readonly noAdjustHandles: boolean | undefined;
-    readonly noChangeArrowheads: boolean | undefined;
-    readonly noChangeShapeType: boolean | undefined;
-    readonly noTextEdit: boolean | undefined;
-    readonly extLst: readonly DrawingExtension[];
-}
-
-/**
- * 形状专属非视觉属性（`cNvSpPr`）。
- * @public
- */
-export interface DrawingNonVisualShapeProps {
-    readonly txBox: boolean | undefined;
-    readonly spLocks: DrawingShapeLocks | undefined;
-    readonly extLst: readonly DrawingExtension[];
-}
-
-/**
- * 图片锁定声明（`a:picLocks`）。
- * @public
- */
-export interface DrawingPictureLocks {
-    readonly noGrp: boolean | undefined;
-    readonly noSelect: boolean | undefined;
-    readonly noChangeAspect: boolean | undefined;
-    readonly noMove: boolean | undefined;
-    readonly noResize: boolean | undefined;
-    readonly noRot: boolean | undefined;
-    readonly noEditPoints: boolean | undefined;
-    readonly noAdjustHandles: boolean | undefined;
-    readonly noChangeArrowheads: boolean | undefined;
-    readonly noChangeShapeType: boolean | undefined;
-    readonly noCrop: boolean | undefined;
-    readonly extLst: readonly DrawingExtension[];
-}
-
-/**
- * 图片专属非视觉属性（`cNvPicPr`）。
- * @public
- */
-export interface DrawingNonVisualPictureProps {
-    readonly preferRelativeResize: boolean | undefined;
-    readonly picLocks: DrawingPictureLocks | undefined;
-    readonly extLst: readonly DrawingExtension[];
-}
-
-/**
- * 连接线锁定声明（`a:cxnSpLocks`）。
- * @public
- */
-export interface DrawingConnectorLocks {
-    readonly noGrp: boolean | undefined;
-    readonly noSelect: boolean | undefined;
-    readonly noChangeAspect: boolean | undefined;
-    readonly noMove: boolean | undefined;
-    readonly noResize: boolean | undefined;
-    readonly noRot: boolean | undefined;
-    readonly noEditPoints: boolean | undefined;
-    readonly noAdjustHandles: boolean | undefined;
-    readonly noChangeArrowheads: boolean | undefined;
-    readonly noChangeShapeType: boolean | undefined;
-    readonly extLst: readonly DrawingExtension[];
-}
-
-/**
- * 连接线专属非视觉属性（`cNvCxnSpPr`）。
- * @public
- */
-export interface DrawingNonVisualConnectorProps {
-    readonly cxnSpLocks: DrawingConnectorLocks | undefined;
-    readonly stCxn: DrawingConnection | undefined;
-    readonly endCxn: DrawingConnection | undefined;
-    readonly extLst: readonly DrawingExtension[];
-}
-
-/**
- * 图形框架锁定声明（`a:graphicFrameLocks`）。
- * @public
- */
-export interface DrawingGraphicFrameLocks {
-    readonly noGrp: boolean | undefined;
-    readonly noSelect: boolean | undefined;
-    readonly noChangeAspect: boolean | undefined;
-    readonly noMove: boolean | undefined;
-    readonly noResize: boolean | undefined;
-    readonly noDrilldown: boolean | undefined;
-    readonly extLst: readonly DrawingExtension[];
-}
-
-/**
- * 图形框架专属非视觉属性（`cNvGraphicFramePr`）。
- * @public
- */
-export interface DrawingNonVisualGraphicFrameProps {
-    readonly graphicFrameLocks: DrawingGraphicFrameLocks | undefined;
-    readonly extLst: readonly DrawingExtension[];
-}
-
-/**
- * 组合图形锁定声明（`a:grpSpLocks`）。
- * @public
- */
-export interface DrawingGroupShapeLocks {
-    readonly noGrp: boolean | undefined;
-    readonly noSelect: boolean | undefined;
-    readonly noChangeAspect: boolean | undefined;
-    readonly noMove: boolean | undefined;
-    readonly noResize: boolean | undefined;
-    readonly noRot: boolean | undefined;
-    readonly noUngrp: boolean | undefined;
-    readonly extLst: readonly DrawingExtension[];
-}
-
-/**
- * 组合图形专属非视觉属性（`cNvGrpSpPr`）。
- * @public
- */
-export interface DrawingNonVisualGroupShapeProps {
-    readonly grpSpLocks: DrawingGroupShapeLocks | undefined;
-    readonly extLst: readonly DrawingExtension[];
-}
-
-interface Context {
-    readonly dmlNs: string;
-    readonly errorCode: DrawingMlErrorCode;
-    readonly partPath: string;
-}
-
-function flag(tag: XmlStartTag, name: string, ctx: Context): boolean | undefined {
-    const raw = tag.attr(name);
-    return raw === undefined
-        ? undefined
-        : parseXmlBoolean(raw, `<${tag.name} ${name}>`, ctx.errorCode, ctx.partPath);
-}
-
-function unexpected(child: XmlStartTag, parent: XmlStartTag, ctx: Context): never {
-    throw new DrawingMlError(
-        ctx.errorCode,
-        `Unexpected or out-of-order <a:${child.name}> in <${parent.name}> in ${ctx.partPath}`,
-        { path: ctx.partPath },
-    );
-}
-
-function readCommonLocks(r: XmlReader, tag: XmlStartTag, ctx: Context) {
-    let extLst: readonly DrawingExtension[] | undefined;
-    r.readChildren((child) => {
-        if (child.namespace !== ctx.dmlNs) return;
-        if (child.name !== 'extLst' || extLst !== undefined) unexpected(child, tag, ctx);
-        extLst = readDrawingExtLst(r, ctx.dmlNs, true, ctx.errorCode, ctx.partPath);
-    });
-    return {
-        noGrp: flag(tag, 'noGrp', ctx),
-        noSelect: flag(tag, 'noSelect', ctx),
-        noChangeAspect: flag(tag, 'noChangeAspect', ctx),
-        noMove: flag(tag, 'noMove', ctx),
-        noResize: flag(tag, 'noResize', ctx),
-        extLst: extLst ?? [],
-    };
-}
-
-/** 形状、图片和连接线共用 AG_Locking。 */
-function readLocking(r: XmlReader, tag: XmlStartTag, ctx: Context): DrawingConnectorLocks {
-    return {
-        ...readCommonLocks(r, tag, ctx),
-        noRot: flag(tag, 'noRot', ctx),
-        noEditPoints: flag(tag, 'noEditPoints', ctx),
-        noAdjustHandles: flag(tag, 'noAdjustHandles', ctx),
-        noChangeArrowheads: flag(tag, 'noChangeArrowheads', ctx),
-        noChangeShapeType: flag(tag, 'noChangeShapeType', ctx),
-    };
-}
-
-function readConnection(r: XmlReader, tag: XmlStartTag, ctx: Context): DrawingConnection {
-    const { errorCode, partPath } = ctx;
-    const id = tag.attr('id');
-    const idx = tag.attr('idx');
-    if (id === undefined || idx === undefined) {
+export function readNonVisualDrawingProps(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingNonVisualProps {
+    const rawId = tag.attr('id');
+    const name = tag.attr('name');
+    if (rawId === undefined || name === undefined) {
         throw new DrawingMlError(
             errorCode,
-            `Missing required id/idx on <a:${tag.name}> in ${partPath}`,
+            `Missing required id/name attribute on <cNvPr> in ${partPath}`,
             { path: partPath },
         );
     }
-    r.readChildren((child) => {
-        if (child.namespace === ctx.dmlNs) unexpected(child, tag, ctx);
-    });
-    // unsignedInt 的值域含 0，词法允许 -0。
-    return {
-        id: parseSignedInt(id, `<a:${tag.name} id>`, errorCode, partPath, 0, 0xffffffff),
-        idx: parseSignedInt(idx, `<a:${tag.name} idx>`, errorCode, partPath, 0, 0xffffffff),
-    };
-}
-
-function readNonVisualChildren<T>(
-    r: XmlReader,
-    tag: XmlStartTag,
-    ctx: Context,
-    lockName: string,
-    readLocks: (child: XmlStartTag) => T,
-) {
-    let locks: T | undefined;
-    let stCxn: DrawingConnection | undefined;
-    let endCxn: DrawingConnection | undefined;
-    let extLst: readonly DrawingExtension[] | undefined;
+    const id = parseUnsignedInt(rawId, '<cNvPr id>', errorCode, partPath);
+    const rawHidden = tag.attr('hidden');
+    const hidden =
+        rawHidden !== undefined
+            ? parseXmlBoolean(rawHidden, '<cNvPr hidden>', errorCode, partPath)
+            : undefined;
+    let hlinkClick: DrawingHyperlink | undefined;
+    let hlinkHover: DrawingHyperlink | undefined;
+    let extLst: readonly DrawingNonVisualExtension[] = [];
+    // CT_NonVisualDrawingProps：hlinkClick?、hlinkHover?、extLst?。
     let stage = 0;
     r.readChildren((child) => {
-        if (child.namespace !== ctx.dmlNs) return;
-        if (child.name === lockName && stage === 0) {
+        if (child.namespace !== dmlNs) return;
+        if (child.name === 'hlinkClick' && stage === 0) {
+            hlinkClick = readDrawingHyperlink(r, child, dmlNs, errorCode, partPath);
             stage = 1;
-            locks = readLocks(child);
-        } else if (lockName === 'cxnSpLocks' && child.name === 'stCxn' && stage < 2) {
-            stage = 2;
-            stCxn = readConnection(r, child, ctx);
-        } else if (lockName === 'cxnSpLocks' && child.name === 'endCxn' && stage < 3) {
-            stage = 3;
-            endCxn = readConnection(r, child, ctx);
-        } else if (child.name === 'extLst' && stage < 4) {
-            stage = 4;
-            extLst = readDrawingExtLst(r, ctx.dmlNs, true, ctx.errorCode, ctx.partPath);
-        } else {
-            unexpected(child, tag, ctx);
+            return;
         }
+        if (child.name === 'hlinkHover' && stage < 2) {
+            hlinkHover = readDrawingHyperlink(r, child, dmlNs, errorCode, partPath);
+            stage = 2;
+            return;
+        }
+        if (child.name === 'extLst' && stage < 3) {
+            stage = 3;
+            extLst = readDrawingExtLst<DrawingCreationIdExtension>(
+                r,
+                dmlNs,
+                true,
+                errorCode,
+                partPath,
+                (uri) =>
+                    uri.toUpperCase() === CREATION_ID_URI
+                        ? readCreationId(r, uri, errorCode, partPath)
+                        : undefined,
+            );
+            return;
+        }
+        throw new DrawingMlError(
+            errorCode,
+            `Unexpected or out-of-order <a:${child.name}> in <cNvPr> in ${partPath}`,
+            { path: partPath },
+        );
     });
-    return { locks, stCxn, endCxn, extLst: extLst ?? [] };
-}
-
-/**
- * 读取形状的 `cNvSpPr`，由宿主提供 DrawingML Main 命名空间。
- * @public
- */
-export function readDrawingNonVisualShapeProps(
-    r: XmlReader,
-    tag: XmlStartTag,
-    dmlNs: string,
-    errorCode: DrawingMlErrorCode,
-    partPath: string,
-): DrawingNonVisualShapeProps {
-    const ctx = { dmlNs, errorCode, partPath };
-    const { locks, extLst } = readNonVisualChildren(r, tag, ctx, 'spLocks', (child) => ({
-        ...readLocking(r, child, ctx),
-        noTextEdit: flag(child, 'noTextEdit', ctx),
-    }));
-    return { txBox: flag(tag, 'txBox', ctx), spLocks: locks, extLst };
-}
-
-/**
- * 读取图片的 `cNvPicPr`，由宿主提供 DrawingML Main 命名空间。
- * @public
- */
-export function readDrawingNonVisualPictureProps(
-    r: XmlReader,
-    tag: XmlStartTag,
-    dmlNs: string,
-    errorCode: DrawingMlErrorCode,
-    partPath: string,
-): DrawingNonVisualPictureProps {
-    const ctx = { dmlNs, errorCode, partPath };
-    const { locks, extLst } = readNonVisualChildren(r, tag, ctx, 'picLocks', (child) => ({
-        ...readLocking(r, child, ctx),
-        noCrop: flag(child, 'noCrop', ctx),
-    }));
     return {
-        preferRelativeResize: flag(tag, 'preferRelativeResize', ctx),
-        picLocks: locks,
+        id,
+        name,
+        descr: tag.attr('descr'),
+        hidden,
+        title: tag.attr('title'),
+        hlinkClick,
+        hlinkHover,
         extLst,
     };
 }
 
-/**
- * 读取连接线的 `cNvCxnSpPr`，由宿主提供 DrawingML Main 命名空间。
- * @public
- */
-export function readDrawingNonVisualConnectorProps(
+function readCreationId(
     r: XmlReader,
-    tag: XmlStartTag,
-    dmlNs: string,
+    uri: string,
     errorCode: DrawingMlErrorCode,
     partPath: string,
-): DrawingNonVisualConnectorProps {
-    const ctx = { dmlNs, errorCode, partPath };
-    const { locks, stCxn, endCxn, extLst } = readNonVisualChildren(
-        r,
-        tag,
-        ctx,
-        'cxnSpLocks',
-        (child) => readLocking(r, child, ctx),
-    );
-    return { cxnSpLocks: locks, stCxn, endCxn, extLst };
-}
-
-/**
- * 读取图形框架的 `cNvGraphicFramePr`，由宿主提供 DrawingML Main 命名空间。
- * @public
- */
-export function readDrawingNonVisualGraphicFrameProps(
-    r: XmlReader,
-    tag: XmlStartTag,
-    dmlNs: string,
-    errorCode: DrawingMlErrorCode,
-    partPath: string,
-): DrawingNonVisualGraphicFrameProps {
-    const ctx = { dmlNs, errorCode, partPath };
-    const { locks, extLst } = readNonVisualChildren(r, tag, ctx, 'graphicFrameLocks', (child) => ({
-        ...readCommonLocks(r, child, ctx),
-        noDrilldown: flag(child, 'noDrilldown', ctx),
-    }));
-    return { graphicFrameLocks: locks, extLst };
-}
-
-/**
- * 读取组合图形的 `cNvGrpSpPr`，由宿主提供 DrawingML Main 命名空间。
- * @public
- */
-export function readDrawingNonVisualGroupShapeProps(
-    r: XmlReader,
-    tag: XmlStartTag,
-    dmlNs: string,
-    errorCode: DrawingMlErrorCode,
-    partPath: string,
-): DrawingNonVisualGroupShapeProps {
-    const ctx = { dmlNs, errorCode, partPath };
-    const { locks, extLst } = readNonVisualChildren(r, tag, ctx, 'grpSpLocks', (child) => ({
-        ...readCommonLocks(r, child, ctx),
-        noRot: flag(child, 'noRot', ctx),
-        noUngrp: flag(child, 'noUngrp', ctx),
-    }));
-    return { grpSpLocks: locks, extLst };
+): DrawingCreationIdExtension {
+    function invalid(reason: string): never {
+        throw new DrawingMlError(errorCode, `${reason} in ${partPath}`, { path: partPath });
+    }
+    let result: DrawingCreationIdExtension | undefined;
+    r.readChildren((child) => {
+        if (result !== undefined || child.namespace !== A16_NS || child.name !== 'creationId') {
+            invalid('Expected a single <a16:creationId> in <a:ext>');
+        }
+        const raw = child.attr('id');
+        const id =
+            raw === undefined ? undefined : parseGuid(raw, '<a16:creationId>', errorCode, partPath);
+        r.readChildren(() => invalid('Unexpected child of <a16:creationId>'));
+        result = { type: 'creationId', uri, id };
+    });
+    if (result === undefined) invalid('Missing <a16:creationId> in <a:ext>');
+    return result;
 }
