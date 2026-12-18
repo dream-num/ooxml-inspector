@@ -31,6 +31,8 @@ Excel for Mac 修改源单元格后，保存时去掉了对应缓存的 `dataSou
 
 对两组修改后未刷新的文件，分别从 Excel 原生输出和脱敏副本重开再保存，均复现标记恢复、记录未更新的结果。对照件和全部刷新件重存后，标记、首条记录和合计均保持不变。
 
+在重开修改件的独立副本中，只改 `xl/pivotCache/pivotCacheDefinition1.xml` 中的 `xlpdsc:dataSourceClean`。对照值 `1`、显式的 `0`、`false` 和空元素均能直接打开，重存后都写成 `1`。Excel 接受了正文未允许的输入，重存结果无法区分原声明。
+
 ## 未实测范围
 
-Windows 版 Excel、Excel 网页版、Strict 原生写出、外部数据源以及 Excel 对空元素、显式假值和其他非法输入的处理均未实测。
+Windows 版 Excel、Excel 网页版、Strict 原生写出、外部数据源以及 Excel 对非布尔文本或含子元素的输入的处理均未实测。

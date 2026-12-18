@@ -616,7 +616,19 @@ describe('透视缓存的 dataSourceClean 扩展', () => {
         ).parts;
     }
 
-    it('长空白只允许在真值两端出现', () => {
+    it.each([
+        ['<p:dataSourceClean>0</p:dataSourceClean>', false],
+        ['<p:dataSourceClean> false </p:dataSourceClean>', false],
+        ['<p:dataSourceClean/>', undefined],
+    ])('区分显式假、空声明和省略 %s', (body, value) => {
+        const extensions = (inner: string) => partsFor(inner).pivotCacheDefinition(42)?.extLst;
+        expect(extensions('')).toEqual([]);
+        expect(extensions(`<ext uri="${uri}">${body}</ext>`)).toStrictEqual([
+            { type: 'dataSourceClean', uri, value },
+        ]);
+    });
+
+    it('长空白只允许在布尔值两端出现', () => {
         const blank = ' '.repeat(32000);
         const read = (text: string) =>
             partsFor(
@@ -657,9 +669,8 @@ describe('透视缓存的 dataSourceClean 扩展', () => {
         '',
         '<dataSourceClean>1</dataSourceClean>',
         '<p:other>1</p:other>',
-        '<p:dataSourceClean/>',
         '<p:dataSourceClean>1</p:dataSourceClean>'.repeat(2),
-        ...['0', 'false', 'TRUE', '2', ' ', '\u00a01', '<p:child>1</p:child>', '1<p:child/>'].map(
+        ...['TRUE', '2', ' ', '\u00a01', '<p:child>1</p:child>', '1<p:child/>'].map(
             (text) => `<p:dataSourceClean>${text}</p:dataSourceClean>`,
         ),
     ])('在加载对应缓存定义时拒绝非法声明 %#', (body) => {

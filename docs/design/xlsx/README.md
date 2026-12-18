@@ -170,7 +170,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 `PivotCacheDefinitionPart.extLst` 的 `pivotCacheDefinition` 分支保留 `pivotCacheId` 和四个可选布尔属性。省略时为 `undefined`。切片器缓存使用的 `pivotCacheId` 与工作簿的 `cacheId` 分属不同的声明，跨 Part 的关联检查留给 Facade。
 
-同一列表中的 [`dataSourceClean`](../../research/xlsx/pivot-cache-data-source-clean.md) 分支保留扩展 URI 和 `value: true`。省略时没有对应条目。已知 URI 下须恰有一个指定命名空间的 `dataSourceClean` 元素，内容去除首尾 XML 空白后须为 `1` 或 `true`，不能含子元素。加载缓存定义时拒绝非法声明。重开工作簿再保存可以恢复标记而保留旧记录，因此不据此判断数据是否同步。
+同一列表中的 [`dataSourceClean`](../../research/xlsx/pivot-cache-data-source-clean.md) 分支保留扩展 URI 和布尔声明。Excel 能打开显式假值和空元素，重存时均写为真。为区分输入，省略扩展时没有条目，空元素保留条目且 `value` 为 `undefined`，显式 `0` 或 `false` 为 `false`。已知 URI 下须恰有一个指定命名空间的元素。加载缓存定义时拒绝子元素及不符合布尔词法的非空文本。重开工作簿再保存可以恢复标记而保留旧记录，因此不据此判断数据是否同步。
 
 ### 3.2 Part Model 总览与按需加载策略
 

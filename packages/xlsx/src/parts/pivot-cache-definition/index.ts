@@ -88,7 +88,8 @@ export interface PivotCacheDefinitionPart extends XmlPartModel {
 export interface DataSourceCleanExtension {
     readonly type: 'dataSourceClean';
     readonly uri: string;
-    readonly value: true;
+    /** 空元素保留为 undefined。 */
+    readonly value: boolean | undefined;
 }
 
 /** 透视缓存扩展。pivotCacheId 供切片器引用。
@@ -185,10 +186,15 @@ function readDefinitionExtensions(r: XmlReader, path: string): PivotCacheDefinit
                     path,
                     () => {
                         const raw = reader.readSimpleText();
-                        if (raw === undefined || !/^[ \t\r\n]*(?:1|true)[ \t\r\n]*$/.test(raw)) {
-                            throw invalid(path, 'Expected true or 1 in <dataSourceClean>');
-                        }
-                        return { type: 'dataSourceClean', uri, value: true };
+                        if (raw === '') return { type: 'dataSourceClean', uri, value: undefined };
+                        // 只接受 XML 空白。空元素与显式假值分别保留。
+                        const token = raw?.match(/^[ \t\r\n]*(1|true|0|false)[ \t\r\n]*$/)?.[1];
+                        if (!token) throw invalid(path, 'Expected a boolean in <dataSourceClean>');
+                        return {
+                            type: 'dataSourceClean',
+                            uri,
+                            value: token === '1' || token === 'true',
+                        };
                     },
                     code,
                 );
