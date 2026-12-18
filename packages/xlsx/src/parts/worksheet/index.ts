@@ -11,6 +11,7 @@ import {
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
+import { readCustomViews } from '../shared/custom-views.js';
 import { readRevisionUid } from '../shared/revision-uid.js';
 import { readPhoneticPr } from '../shared/rich-text.js';
 import type { PhoneticPr } from '../shared/rich-text.js';
@@ -22,6 +23,7 @@ import { readCols } from './cols.js';
 import type { Col } from './cols.js';
 import { readConditionalFormatting } from './conditional-formatting.js';
 import type { ConditionalFormatting } from './conditional-formatting.js';
+import { type CustomSheetView, readCustomSheetView } from './custom-views.js';
 import { readDataConsolidate } from './data-consolidate.js';
 import type { DataConsolidate } from './data-consolidate.js';
 import { readDataValidations } from './data-validations.js';
@@ -101,6 +103,7 @@ export type {
     TimePeriod,
     X14CfRuleIdExtension,
 } from './conditional-formatting.js';
+export type { CustomSheetView } from './custom-views.js';
 export type {
     DataConsolidate,
     DataConsolidateFunction,
@@ -194,6 +197,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly autoFilter: AutoFilter | undefined;
     readonly sortState: SortState | undefined;
     readonly dataConsolidate: DataConsolidate | undefined;
+    readonly customSheetViews: readonly CustomSheetView[];
     readonly mergeCells: readonly MergeCell[];
     readonly phoneticPr: PhoneticPr | undefined;
     readonly conditionalFormattings: readonly ConditionalFormatting[];
@@ -230,6 +234,23 @@ const AFTER_CELL_WATCHES = new Set([
     'webPublishItems',
     'tableParts',
     'extLst',
+]);
+
+// 仅在出现 customSheetViews 时约束它与其他区块的相对位置。
+const beforeCustomViews = new Set([
+    'sheetPr',
+    'dimension',
+    'sheetViews',
+    'sheetFormatPr',
+    'cols',
+    'sheetData',
+    'sheetCalcPr',
+    'sheetProtection',
+    'protectedRanges',
+    'scenarios',
+    'autoFilter',
+    'sortState',
+    'dataConsolidate',
 ]);
 
 // CT_Worksheet 中排在 dataConsolidate 之前的元素。仅检查合并计算的位置。
@@ -282,6 +303,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let autoFilter: AutoFilter | undefined;
     let sortState: SortState | undefined;
     let dataConsolidate: DataConsolidate | undefined;
+    let customSheetViews: readonly CustomSheetView[] | undefined;
     let mergeCells: readonly MergeCell[] | undefined;
     let phoneticPr: PhoneticPr | undefined;
     const conditionalFormattings: ConditionalFormatting[] = [];
@@ -317,6 +339,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         let previousElement: string | undefined;
         let pastConsolidation = false;
         let pastScenarios = false;
+        let pastCustomViews = false;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
@@ -332,6 +355,14 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
             }
             const afterSheetData = previousElement === 'sheetData';
             previousElement = child.name;
+            if (beforeCustomViews.has(child.name)) {
+                if (customSheetViews !== undefined)
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Unexpected <${child.name}> after <customSheetViews> in ${partPath}`,
+                        { path: partPath },
+                    );
+            } else if (child.name !== 'customSheetViews') pastCustomViews = true;
             if (beforeConsolidation.has(child.name)) {
                 if (dataConsolidate !== undefined) {
                     throw new XlsxError(
@@ -477,6 +508,18 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         );
                     }
                     dataConsolidate = readDataConsolidate(r, child, partPath);
+                    break;
+                case 'customSheetViews':
+                    if (customSheetViews !== undefined || pastCustomViews) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate or out-of-order <customSheetViews> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    customSheetViews = readCustomViews(r, child, partPath, 'worksheet', (view) =>
+                        readCustomSheetView(r, view, partPath),
+                    );
                     break;
                 case 'mergeCells':
                     if (mergeCells !== undefined) {
@@ -689,6 +732,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         autoFilter,
         sortState,
         dataConsolidate,
+        customSheetViews: customSheetViews ?? [],
         mergeCells: mergeCells ?? [],
         phoneticPr,
         conditionalFormattings,
