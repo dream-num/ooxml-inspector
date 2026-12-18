@@ -13,6 +13,7 @@ export type XlsxErrorCode =
     | 'INVALID_CELL_VALUE'
     | 'INVALID_STYLES'
     | 'INVALID_SLICERS'
+    | 'INVALID_SLICER_CACHE'
     | 'INVALID_TABLE'
     | 'INVALID_PIVOT_TABLE'
     | 'INVALID_QUERY_TABLE'

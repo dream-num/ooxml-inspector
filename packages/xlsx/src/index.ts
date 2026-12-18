@@ -236,6 +236,15 @@ export type {
     SlicerCachesExtension,
     X14SlicerListExtension,
 } from './parts/shared/slicer-references.js';
+export type {
+    SlicerCacheDefinitionPart,
+    SlicerCachePivotTable,
+    SlicerCacheCrossFilter,
+    SlicerCacheSortOptions,
+    TabularSlicerCache,
+    TableSlicerCacheExtension,
+    SlicerCacheExtension,
+} from './parts/slicer-cache/model.js';
 export type { SlicersPart, Slicer } from './parts/slicers/index.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export { richTextToPlainText } from './parts/shared/rich-text.js';
