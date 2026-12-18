@@ -2791,6 +2791,40 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     ]);
 });
 
+it.each([
+    'excel-native/styles/fonts.xlsx',
+    'excel-native/workbook/slicers-table.xlsx',
+    'excel-resaved/workbook/slicers-display.xlsx',
+])('读取 %s 的默认样式声明，不根据视图补出自定义样式', (file) => {
+    const styles = openWorkbook(loadFixture(file)).parts.styles();
+    expect(styles?.extLst).toEqual([
+        {
+            type: 'slicerStyles',
+            uri: '{EB79DEF2-80B8-43e5-95BD-54CBDDF9020C}',
+            defaultSlicerStyle: 'SlicerStyleLight1',
+            slicerStyles: [],
+        },
+        {
+            type: 'timelineStyles',
+            uri: '{9260A510-F301-46a8-8635-F512D64BE5F5}',
+            defaultTimelineStyle: 'TimeSlicerStyleLight1',
+            timelineStyles: [],
+        },
+    ]);
+});
+it('按需读取样式表时报告已知扩展缺少默认名称', () => {
+    const parts = unzipSync(loadFixture('excel-native/styles/fonts.xlsx'));
+    const styles = parts['xl/styles.xml'];
+    if (!styles) throw new Error('缺少样式表');
+    parts['xl/styles.xml'] = strToU8(
+        strFromU8(styles).replace('defaultTimelineStyle="TimeSlicerStyleLight1"', ''),
+    );
+    const wb = openWorkbook(zipSync(parts));
+    expect(() => wb.parts.styles()).toThrowError(
+        expect.objectContaining({ code: 'INVALID_STYLES', path: '/xl/styles.xml' }),
+    );
+});
+
 it('区分工作簿的空 x14 属性、x15 图表跟踪与兼容版本', () => {
     const book = openWorkbook(loadFixture('excel-native/workbook/slicers-pivot.xlsx')).parts
         .workbook;
