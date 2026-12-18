@@ -7,17 +7,8 @@ import {
     readDataValidationsAttributes,
     validateSqref,
 } from './data-validations.js';
-import {
-    X14,
-    XM,
-    type XmSqref,
-    invalid,
-    parseGuid,
-    readSingleChild,
-    readXmSqref,
-} from './x14-common.js';
+import { X14, XM, type XmSqref, invalid, readSingleChild, readXmSqref } from './x14-common.js';
 
-const XR = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
 const X12AC = 'http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac';
 
 /**
@@ -40,7 +31,6 @@ export interface X14DataValidationsExtension {
  * @public
  */
 export interface X14DataValidation extends Omit<DataValidation, 'sqref' | 'formula1' | 'formula2'> {
-    readonly uid: string | undefined;
     readonly sqref: XmSqref;
     readonly list: string | undefined;
     readonly formula1: { readonly f: string } | undefined;
@@ -85,8 +75,6 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14DataValidati
                 throw invalid(path, `Too many characters in ${key} on x14:dataValidation`);
         }
     }
-    const rawUid = tag.attr('uid', XR);
-    const uid = rawUid === undefined ? undefined : parseGuid(rawUid, path, 'xr:uid');
     let formula1: X14DataValidation['formula1'];
     let formula2: X14DataValidation['formula2'];
     let list: string | undefined;
@@ -132,7 +120,7 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14DataValidati
         throw invalid(path, 'Unexpected x12ac:list on x14:dataValidation');
     if (hasFirst !== needsFirst || (formula2 !== undefined) !== needsSecond)
         throw invalid(path, 'Invalid formula count on x14:dataValidation');
-    return { ...attrs, uid, sqref, formula1, formula2, list };
+    return { ...attrs, sqref, formula1, formula2, list };
 }
 
 function readFormula(r: XmlReader, path: string) {

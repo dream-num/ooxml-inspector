@@ -1,9 +1,10 @@
-import type { ChartPart } from '@ooxml-inspector/drawingml';
+import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
 import type { Person } from '../../parts/persons/index.js';
 import type { PivotTablePart } from '../../parts/pivot-table/index.js';
+import type { QueryTablePart } from '../../parts/query-table/model.js';
 import type { RichText } from '../../parts/shared/rich-text.js';
 import type { SlicersPart } from '../../parts/slicers/index.js';
 import type { TablePart } from '../../parts/table/index.js';
@@ -36,6 +37,8 @@ export interface WorksheetParts {
     tables(): readonly TablePart[];
     /** 按工作表关系的文档顺序读取并缓存透视表定义。 */
     pivotTables(): readonly PivotTablePart[];
+    /** 先按工作表关系顺序，再按 tableParts 引用顺序读取查询表，保留重复位置。 */
+    queryTables(): readonly QueryTablePart[];
     /** 按需流式解析并缓存工作表关联的传统批注 Part（无 `comments` 关系时返回 `undefined`）。 */
     comments(): CommentsPart | undefined;
     /** 按需流式解析并缓存工作表关联的线程批注 Part（无 `threadedComment` 关系时返回 `undefined`）。 */
@@ -46,6 +49,8 @@ export interface WorksheetParts {
     charts(): readonly ChartPart[];
     /** 按 slicerList 的引用顺序读取视图 Part。每份 Part 可包含多个切片器。 */
     slicers(): readonly SlicersPart[];
+    /** 按锚点和各分支声明顺序读取 ChartEx 部件，保留重复引用。 */
+    chartEx(): readonly ChartExPart[];
 }
 
 /**

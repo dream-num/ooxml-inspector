@@ -1,13 +1,11 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import {
-    DRAWINGML_MAIN_STRICT_NS,
-    OFFICE_REL_NS,
-    OFFICE_REL_STRICT_NS,
-} from '../common/namespace.js';
+import { DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
 import { parsePercentage, parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
+import { readBlip } from './blip.js';
+import type { DrawingBlip } from './blip.js';
 import { readDrawingColor, readOptionalDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
 import {
@@ -36,16 +34,6 @@ import {
 export interface DrawingGradientStop {
     readonly pos: number;
     readonly color: DrawingColor;
-}
-
-/**
- * 图片引用（`<a:blip>`，ECMA-376 Part 1 §20.1.8.13 `CT_Blip`）。
- * @public
- */
-export interface DrawingBlip {
-    readonly embed: string | undefined;
-    readonly link: string | undefined;
-    readonly cstate: 'email' | 'screen' | 'print' | 'hqprint' | 'none' | undefined;
 }
 
 /**
@@ -149,7 +137,6 @@ const FILL_NAMES = new Set<string>([
     'pattFill',
     'grpFill',
 ]);
-const BLIP_CSTATES = new Set<string>(['email', 'screen', 'print', 'hqprint', 'none']);
 const TILE_FLIPS = ['none', 'x', 'y', 'xy'] as const;
 const RECT_ALIGNMENTS = ['tl', 't', 'tr', 'l', 'ctr', 'r', 'bl', 'b', 'br'] as const;
 const LINE_CAPS = new Set<string>(['rnd', 'sq', 'flat']);
@@ -366,9 +353,6 @@ export function readDrawingBlipFill(
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingBlipFill {
-    const isStrict = dmlNs === DRAWINGML_MAIN_STRICT_NS;
-    const relNs = isStrict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
-
     const rawDpi = tag.attr('dpi');
     const dpi =
         rawDpi !== undefined
@@ -401,22 +385,7 @@ export function readDrawingBlipFill(
                     );
                 }
                 stage = 1;
-                const embed = child.attr('embed', relNs);
-                const link = child.attr('link', relNs);
-                const rawCstate = child.attr('cstate');
-                let cstate: DrawingBlip['cstate'];
-                if (rawCstate !== undefined) {
-                    const t = trimXmlWs(rawCstate);
-                    if (!BLIP_CSTATES.has(t)) {
-                        throw new DrawingMlError(
-                            errorCode,
-                            `Invalid cstate ${JSON.stringify(rawCstate)} on <a:blip> in ${partPath}`,
-                            { path: partPath },
-                        );
-                    }
-                    cstate = t as DrawingBlip['cstate'];
-                }
-                blip = { embed, link, cstate };
+                blip = readBlip(r, child, dmlNs, errorCode, partPath, readDrawingFill);
                 return;
             }
             case 'srcRect':

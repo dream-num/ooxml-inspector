@@ -245,7 +245,7 @@ function readSheetView(r: XmlReader, tag: XmlStartTag, partPath: string): SheetV
     };
 }
 
-function readPane(tag: XmlStartTag, partPath: string): Pane {
+export function readPane(tag: XmlStartTag, partPath: string): Pane {
     const rawActivePane = tag.attr('activePane');
     let activePane: PanePosition | undefined;
     if (rawActivePane !== undefined) {
@@ -281,7 +281,7 @@ function readPane(tag: XmlStartTag, partPath: string): Pane {
     };
 }
 
-function readSelection(tag: XmlStartTag, partPath: string): Selection {
+export function readSelection(tag: XmlStartTag, partPath: string): Selection {
     const rawPane = tag.attr('pane');
     let pane: PanePosition | undefined;
     if (rawPane !== undefined) {

@@ -33,10 +33,18 @@ export function readDrawingExtLst<T = never>(
     partPath: string,
     // 未识别的 URI 返回 undefined 并保持游标不动，由此处保留整个 ext 节点。
     readKnown?: (uri: string) => T | undefined,
+    containerNs = extNs,
 ): readonly (DrawingExtension | T)[] {
     const list: (DrawingExtension | T)[] = [];
     r.readChildren((child) => {
         if (child.namespace !== extNs) {
+            if (child.namespace === containerNs) {
+                throw new DrawingMlError(
+                    errorCode,
+                    `Unexpected <${child.name}> in extLst in ${partPath}`,
+                    { path: partPath },
+                );
+            }
             return;
         }
         if (child.name !== 'ext') {

@@ -1,0 +1,202 @@
+import {
+    DRAWINGML_MAIN_NS,
+    DRAWINGML_MAIN_STRICT_NS,
+    DrawingMlError,
+} from '@ooxml-inspector/drawingml';
+import { strToU8, zipSync } from 'fflate';
+import { describe, expect, it, vi } from 'vitest';
+import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS } from '../../../src/common/namespace.js';
+import { PptxError, openPresentation } from '../../../src/index.js';
+import { canvas, contentTypes, requiredMaster, xml } from '../layout-master.js';
+
+function theme(strict: boolean) {
+    const colors = 'dk1 lt1 dk2 lt2 accent1 accent2 accent3 accent4 accent5 accent6 hlink folHlink'
+        .split(' ')
+        .map((k) => `<a:${k}><a:srgbClr val="000000"/></a:${k}>`)
+        .join('');
+    const font = '<a:latin typeface="A"/><a:ea typeface=""/><a:cs typeface=""/>';
+    const styles = Object.entries({
+        fillStyleLst: '<a:noFill/>',
+        lnStyleLst: '<a:ln/>',
+        effectStyleLst: '<a:effectStyle><a:effectLst/></a:effectStyle>',
+        bgFillStyleLst: '<a:noFill/>',
+    })
+        .map(([k, v]) => `<a:${k}>${v.repeat(3)}</a:${k}>`)
+        .join('');
+    return `<a:theme xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}"><a:themeElements><a:clrScheme name="A">${colors}</a:clrScheme><a:fontScheme name="A"><a:majorFont>${font}</a:majorFont><a:minorFont>${font}</a:minorFont></a:fontScheme><a:fmtScheme name="A">${styles}</a:fmtScheme></a:themeElements></a:theme>`;
+}
+
+function rel(id: string, kind: string, target: string, external = false) {
+    return `<Relationship Id="${id}" Type="${OFFICE_REL_NS}/${kind}" Target="${target}"${external ? ' TargetMode="External"' : ''}/>`;
+}
+function deck(changes: Record<string, string> = {}, strict = false) {
+    const doc = (root: string, body: string) => xml(root, body, '', strict);
+    const layout = doc('sldLayout', canvas);
+    const master = doc(
+        'sldMaster',
+        `${requiredMaster}<p:sldLayoutIdLst><p:sldLayoutId r:id="l"/></p:sldLayoutIdLst>`,
+    );
+    const files = {
+        deck: doc(
+            'presentation',
+            '<p:sldMasterIdLst><p:sldMasterId r:id="b"/><p:sldMasterId r:id="a"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="s"/><p:sldId id="257" r:id="t"/></p:sldIdLst><p:notesSz cx="1" cy="1"/>',
+        ),
+        s: doc('sld', canvas),
+        t: doc('sld', canvas),
+        ma: master,
+        mb: doc(
+            'sldMaster',
+            `${requiredMaster}<p:sldLayoutIdLst><p:sldLayoutId r:id="l"/><p:sldLayoutId r:id="z"/><p:sldLayoutId r:id="l"/></p:sldLayoutIdLst>`,
+        ),
+        la: layout,
+        lb: layout,
+        lz: layout,
+        ta: theme(strict),
+        tb: theme(strict),
+    };
+    const relations = {
+        deck:
+            rel('s', 'slide', 's.xml') +
+            rel('t', 'slide', 't.xml') +
+            (changes.masterRefs ??
+                rel('a', 'slideMaster', 'ma.xml') + rel('b', 'slideMaster', 'mb.xml')) +
+            (changes.presentationTheme ?? rel('p', 'theme', 'ta.xml')),
+        s: changes.slideLayout ?? rel('l', 'slideLayout', 'LA.XML'),
+        t: rel('l', 'slideLayout', 'lb.xml'),
+        la:
+            (changes.slideMaster ?? rel('m', 'slideMaster', 'MA.XML')) +
+            rel('o', 'themeOverride', 'absent.xml'),
+        lb: rel('m', 'slideMaster', 'mb.xml'),
+        ma:
+            (changes.layoutRefs ?? rel('l', 'slideLayout', 'la.xml')) +
+            (changes.masterTheme ?? rel('t', 'theme', 'TA.XML')),
+        mb:
+            rel('z', 'slideLayout', 'lz.xml') +
+            rel('l', 'slideLayout', 'lb.xml') +
+            rel('t', 'theme', 'tb.xml'),
+    };
+    function rels(body: string) {
+        return strToU8(
+            `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${strict ? body.replaceAll(OFFICE_REL_NS, OFFICE_REL_STRICT_NS) : body}</Relationships>`,
+        );
+    }
+    const zip: Record<string, Uint8Array> = {
+        '[Content_Types].xml': contentTypes,
+        '_rels/.rels': rels(rel('root', 'officeDocument', 'deck.xml')),
+    };
+    for (const [k, v] of Object.entries(files)) zip[`${k}.xml`] = strToU8(changes[k] ?? v);
+    for (const [k, v] of Object.entries(relations)) zip[`_rels/${k}.xml.rels`] = rels(v);
+    const pres = openPresentation(zipSync(zip));
+    const [first, second] = pres.slides();
+    if (!first || !second) expect.fail('缺少幻灯片');
+    return { pres: pres.parts, slide: first.parts, second: second.parts };
+}
+function retry(load: () => unknown, code: string) {
+    const error = code === 'INVALID_THEME' ? DrawingMlError : PptxError;
+    const run = vi.fn(load);
+    for (let i = 0; i < 2; i++)
+        expect(run).toThrow(expect.objectContaining({ name: error.name, code }));
+    expect(run.mock.results[0]?.value).toBeInstanceOf(error);
+    expect(run.mock.results[1]?.value).not.toBe(run.mock.results[0]?.value);
+}
+
+describe('版式、母版与主题关系', () => {
+    it.each([true, false])(
+        '按引用顺序保留重复项，跨入口按规范路径共享实例，Strict=%s',
+        (strict) => {
+            const { pres, slide, second } = deck({}, strict);
+            const themeA = slide.theme();
+            const masters = pres.slideMasters();
+            const layouts = pres.slideLayouts();
+            expect(masters.map((p) => p.path)).toEqual(['/mb.xml', '/ma.xml']);
+            expect(layouts.map((p) => p.path)).toEqual([
+                '/lb.xml',
+                '/lz.xml',
+                '/lb.xml',
+                '/la.xml',
+            ]);
+            expect(layouts[0]).toBe(layouts[2]);
+            expect(pres.slideMasters()).toBe(masters);
+            expect(pres.slideLayouts()).toBe(layouts);
+            expect(slide.slideLayout()).toBe(layouts[3]);
+            expect(slide.slideMaster()).toBe(masters[1]);
+            expect(slide.theme()).toBe(themeA);
+            expect(themeA?.path).toBe('/ta.xml');
+            expect(pres.theme()).toBe(themeA);
+            expect(second.slideLayout()).toBe(layouts[0]);
+            expect(second.slideMaster()).toBe(masters[0]);
+            expect(second.theme()?.path).toBe('/tb.xml');
+            expect(second.theme()).not.toBe(themeA);
+        },
+    );
+    it.each(['slideLayout', 'slideMaster', 'masterTheme', 'presentationTheme'])(
+        '缺少 %s 时缓存省略态，不回退到其他主题',
+        (key) => {
+            const { pres, slide } = deck({ [key]: '' });
+            const owner =
+                key === 'slideLayout'
+                    ? slide.slide.rawPart
+                    : key === 'slideMaster'
+                      ? slide.slideLayout()?.rawPart
+                      : key === 'masterTheme'
+                        ? slide.slideMaster()?.rawPart
+                        : pres.presentation.rawPart;
+            if (!owner) expect.fail('缺少关系来源');
+            const spy = vi.spyOn(owner, 'relationships');
+            const load = key === 'presentationTheme' ? pres.theme : slide.theme;
+            expect(load()).toBeUndefined();
+            expect(load()).toBeUndefined();
+            if (key === 'slideLayout') expect(slide.slideLayout()).toBeUndefined();
+            if (key === 'slideLayout' || key === 'slideMaster')
+                expect(slide.slideMaster()).toBeUndefined();
+            expect(spy).toHaveBeenCalledTimes(1);
+            spy.mockRestore();
+        },
+    );
+    for (const [key, kind, code] of [
+        ['slideLayout', 'slideLayout', 'INVALID_SLIDE_LAYOUT'],
+        ['slideMaster', 'slideMaster', 'INVALID_SLIDE_MASTER'],
+        ['masterTheme', 'theme', 'INVALID_THEME'],
+        ['presentationTheme', 'theme', 'INVALID_THEME'],
+    ] as const) {
+        it.each([
+            rel('x', kind, 'absent.xml'),
+            rel('x', kind, 'https://example.org', true),
+            rel('x', kind, 'la.xml') + rel('y', kind, 'la.xml'),
+        ])(`${key} 目标缺失、外部或多条时可重试 #%#`, (body) => {
+            const { pres, slide } = deck({ [key]: body });
+            retry(key === 'presentationTheme' ? pres.theme : slide.theme, code);
+            if (key === 'slideLayout') retry(slide.slideLayout, code);
+            if (key === 'slideMaster' || key === 'slideLayout') retry(slide.slideMaster, code);
+        });
+    }
+    for (const [key, id, kind, code] of [
+        ['masterRefs', 'a', 'slideMaster', 'INVALID_SLIDE_MASTER'],
+        ['layoutRefs', 'l', 'slideLayout', 'INVALID_SLIDE_LAYOUT'],
+    ] as const) {
+        it.each([
+            '',
+            rel(id, kind, 'absent.xml'),
+            rel(id, kind, 'https://example.org', true),
+            rel(id, 'image', 'la.xml'),
+        ])(`${key} 引用缺失或无效时不缓存部分结果 #%#`, (body) => {
+            const { pres } = deck({
+                [key]: key === 'masterRefs' ? rel('b', kind, 'mb.xml') + body : body,
+            });
+            retry(pres.slideLayouts, code);
+            if (key === 'masterRefs') retry(pres.slideMasters, code);
+        });
+    }
+    it.each([
+        ['la', 'INVALID_SLIDE_LAYOUT'],
+        ['ma', 'INVALID_SLIDE_MASTER'],
+        ['ta', 'INVALID_THEME'],
+    ] as const)('目标 %s 解析失败时跨入口重试', (key, code) => {
+        const { pres, slide } = deck({ [key]: '<bad>' });
+        retry(slide.theme, code);
+        retry(
+            key === 'ta' ? pres.theme : key === 'ma' ? pres.slideMasters : pres.slideLayouts,
+            code,
+        );
+    });
+});
