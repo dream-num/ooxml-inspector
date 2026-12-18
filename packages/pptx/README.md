@@ -48,9 +48,9 @@ try {
         console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
         console.log(slide.slideId, slide.path, slide.parts.slide.cSld.spTree.children);
         console.log(slide.parts.slide.clrMapOvr, slide.parts.charts(), slide.parts.chartExs());
-        for (const graphicFrame of slide.objects()) {
-            if (graphicFrame.kind === 'graphicFrame') {
-                console.log(graphicFrame.chart()?.path, graphicFrame.chartEx()?.path);
+        for (const object of slide.objects()) {
+            if (object.kind === 'graphicFrame') {
+                console.log(object.chart()?.path, object.chartEx()?.path);
             }
         }
         console.log(slide.xmlDocument().findFirst('transition')?.rawStr());
@@ -71,7 +71,7 @@ try {
 
 `slideEntries` reads metadata only. Look up a slide by zero-based position with `slideAt(index)` or by slide ID with `slideById(id)`. Both return `undefined` for a missing entry. Call `slides()` to load all slides in document order. Invalid slide relationships raise `MISSING_SLIDE_PART` and invalid slide declarations raise `INVALID_SLIDE`.
 
-`slide.slideNumber` starts at `firstSlideNum` and counts hidden slides. `objects()` expands `<mc:AlternateContent>` by selecting the first `Choice` whose `Requires` namespaces are all supported, then using `Fallback` if none match. Core PresentationML, DrawingML, Chart, and Relationships namespaces must match the slide’s Transitional or Strict variant. Both variants support the ChartEx payload namespace (`cx`) and the namespace Office uses for compatibility choices (`cx1`). All original branches remain available through `slide.parts.slide.cSld.spTree`. Use `children()` to explore each group. `shapes()` and `pictures()` select only top-level objects. `shape.text()` returns `undefined` for an absent text body and an empty string for an empty paragraph. Use `drawingTextBodyToPlainText` for other text bodies.
+`slide.slideNumber` starts at `firstSlideNum` and counts hidden slides. `objects()` expands `<mc:AlternateContent>` in declaration order, picking the first `Choice` whose `Requires` namespaces are all supported, or falling back to `Fallback`. Core PresentationML, DrawingML, Chart, and Relationships namespaces must match the slide’s Transitional or Strict variant. Both variants also support `http://schemas.microsoft.com/office/drawing/2014/chartex` (`cx`) and `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex` (`cx1`); other versioned ChartEx choices (such as `cx2`) still use `Fallback`, while `slide.parts.chartExs()` collects every branch. All original branches remain available through `slide.parts.slide.cSld.spTree`. Use `children()` to explore each group. `shapes()` and `pictures()` select only top-level objects. `shape.text()` returns `undefined` for an absent text body and an empty string for an empty paragraph. Use `drawingTextBodyToPlainText` for other text bodies.
 
 Use `shape.isTextBox` for a boolean or `shape.partModel.cNvSpPr.txBox` to distinguish omission from explicit `false`. Canvas object locks (and connector endpoints) live on each object's `partModel.cNv*Pr`, and shapes, pictures, and connectors expose optional style references on `partModel.style`.
 

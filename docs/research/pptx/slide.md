@@ -8,7 +8,7 @@
 
 - **Part 定位与关系（ECMA-376 Part 1 §13.3.8）**：
   - 由演示文稿主 Part 的出向关系 `.../relationships/slide`（Transitional / Strict）定位，规范不要求路径固定为 `ppt/slides/slide*.xml`。
-  - 幻灯片自身出向关系可包含 `slideLayout`（页面版式）、`notesSlide`（演讲者备注）、`chart`（嵌入式标准图表）、`comments`（批注）、`image` / `hyperlink` 等。
+  - 幻灯片自身出向关系可包含 `slideLayout`（页面版式）、`notesSlide`（演讲者备注）、`chart`（嵌入式标准图表）、`chartEx`（扩展图表，`http://schemas.microsoft.com/office/2014/relationships/chartEx`，[MS-ODRAWXML §2.1.5](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/5d0d453e-adac-43be-a797-59b9916593dd)，详见[Excel 绘图分支调研](../xlsx/drawing-alternatives.md)）、`comments`（批注）、`image` / `hyperlink` 等。
 - **`CT_Slide` 根元素与属性（`<p:sld>`，ECMA-376 Part 1 §19.3.1.38）**：
   - 属性（均为可选 `xsd:boolean`）：
     - `showMasterSp`（来自 `AG_ChildSlide`，默认 `true`）：是否显示母版上的非占位符图形；
@@ -24,12 +24,6 @@
   - 必填二选一（`choice 1..1`）：
     - `<a:masterClrMapping/>`（`a:CT_EmptyElement`，§20.1.6.6）：沿用所属母版的颜色映射；
     - `<a:overrideClrMapping>`（`a:CT_ColorMapping`，§20.1.6.8）：覆写 12 个必填主题色槽位映射属性（`bg1`、`tx1`、`bg2`、`tx2`、`accent1`–`accent6`、`hlink`、`folHlink`，取值均为 `a:ST_ColorSchemeIndex` 12 个枚举：`dk1`、`lt1`、`dk2`、`lt2`、`accent1`–`accent6`、`hlink`、`folHlink`），内可含可选 `<a:extLst>`。
-
-### 扩展图表关系与兼容分支
-
-[MS-ODRAWXML §2.1.5](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/5d0d453e-adac-43be-a797-59b9916593dd) 规定扩展图表的关系类型为 `http://schemas.microsoft.com/office/2014/relationships/chartEx`。[§5.22 XSD](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/e2723b0a-9120-42a5-bd11-c252ccb13c1e) 的目标命名空间为 `http://schemas.microsoft.com/office/drawing/2014/chartex`，`cx:chart` 必填的 `r:id` 使用 2006 年的 OfficeDocument 关系命名空间。
-
-[Excel 绘图分支调研](../xlsx/drawing-alternatives.md)记录了 Excel for Mac 16.115.3（16.115.26112915，中文）原生瀑布图的 `mc:Choice Requires="cx1"`。其中 `cx1` 绑定到 `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex`，分支内的 `cx:chart` 仍使用 2014 年的命名空间。
 
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
@@ -50,6 +44,6 @@ ECMA-376 Part 1 §19.2.1.26（`firstSlideNum`）与 §19.3.1.38（`show`）未�
 
 ## 未实测范围
 
-PowerPoint 原生创建与重存 ChartEx 图表的行为未实测。扩展图表的依据限于 MS-ODRAWXML 和上述 Excel 16.115.3 的兼容分支实测。
+PowerPoint 原生创建与重存 ChartEx 图表的行为未实测。当前扩展图表依据限于 MS-ODRAWXML 规范以及[Excel 绘图分支调研](../xlsx/drawing-alternatives.md)中 Excel for Mac 16.115.3 原生瀑布图实测（`mc:Choice Requires="cx1"` 绑定到 `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex`，分支内 `cx:chart` 使用 `http://schemas.microsoft.com/office/drawing/2014/chartex`）。
 
 Windows PowerPoint、PowerPoint for the Web、PowerPoint 对隐藏母版图形（`showMasterSp="0"`）、`showMasterPhAnim="0"`、覆写颜色映射（`<a:overrideClrMapping>`）、`<p:transition>` / `<p:timing>`、幻灯片根级 `<p:extLst>`、嵌入式标准图表（`c:chart`）与 Strict OOXML 幻灯片的原生写出及重存行为均未实测。

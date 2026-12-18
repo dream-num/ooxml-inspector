@@ -193,7 +193,7 @@ export class FPresentation {
 
 1. [presentation.md](../../research/pptx/presentation.md)：主 Part 定位、Strict/Transitional 命名空间、0 页幻灯片合法性、`<p:sldIdLst>` 文档顺序决定页序、`sldSz` 宽屏与 4:3 的 `type` 写出差异、`firstSlideNum` 及默认文本样式。
 2. [common-slide.md](../../research/pptx/common-slide.md)：公共画布、背景、形状树、非视觉属性与锁定、样式引用、占位符与原生扩展。
-3. [slide.md](../../research/pptx/slide.md)：单页关系、根级声明、颜色映射、隐藏幻灯片与页码编号。
+3. [slide.md](../../research/pptx/slide.md)：单页关系（含标准图表与扩展图表）、根级声明、颜色映射、隐藏幻灯片与页码编号。
 4. [slide-layout.md](../../research/pptx/slide-layout.md)：版式类型、画布名称、页眉页脚与母版关系。
 5. [slide-master.md](../../research/pptx/slide-master.md)：母版颜色映射、版式引用、文本样式（`txStyles`）与主题关系。
 6. [notes-slide.md](../../research/pptx/notes-slide.md)：备注页关系、根级声明与演讲者备注占位符。

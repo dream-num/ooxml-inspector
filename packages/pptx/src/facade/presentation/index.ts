@@ -292,7 +292,7 @@ export class FPresentation {
                 parseCached(resolvePart(part, chartId, 'chart'), this.chartParts, parseChartPart),
             (chartId) =>
                 parseCached(
-                    resolvePart(slide.rawPart, chartId, 'chartEx'),
+                    resolvePart(part, chartId, 'chartEx'),
                     this.chartExParts,
                     parseChartExPart,
                 ),
