@@ -105,8 +105,7 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 - **Part Model（核心多态对象位）**：在绘图锚点、幻灯片形状树与组合图形等多态对象位显式保留全部 `choices`（记录原始 `requires` 前缀列表与经 `@ooxml-inspector/xml` `resolveNamespace()` 解析出的 `requiresNamespaces` URI 列表，并校验前缀已绑定）及可选 `fallback`（区分缺失 `undefined` 与空回退），对已识别分支全部做结构校验，不按特定客户端能力丢弃分支。
 - **Part Model（局部标量替代位与未建模块）**：不向常规标量字段机械扩散 `AlternateContent` 联合。未建模或非常规位置的 `mc:AlternateContent` 跳过，由所属 Part 的 `xmlDocument()` 无损兜底。
 - **`.parts` 下钻入口**：文件级忠实下钻（如 `ws.parts.charts()`、`slide.parts.charts()`）按声明与分支顺序遍历全部分支收集目标 Part，保留重复引用，任一分支关系无效即 fail-fast。
-- **Facade（`F*` 视图）**：暴露多态对象位的 `F*` 视图（当前 XLSX 与 PPTX 尚未落地此类视图）按 ECMA-376 Part 3 §10.2.1–3 折叠对象位 `<mc:AlternateContent>`。按文档顺序选取首个所有 `requiresNamespaces` 均属于当前格式包**声明可理解的命名空间集合**的 `Choice`（供 `Requires` 匹配，含仅用于能力声明的命名空间；集合中的宿主标准命名空间 URI 按当前 Part 的 Transitional 或 Strict 变体对应匹配，扩展命名空间与变体无关）；无匹配时落入 `Fallback`（省略 `Fallback` 则展开为空），并递归折叠选定分支内的嵌套 MCE。
-  - **取舍与版本语义**：相比在 `F*` 层暴露全部兼容分支或要求调用方自传客户端能力集，以当前格式包声明可理解的命名空间集合作为默认判准可让常规查询直接获得单一可解释的对象视图，同时避免命中库尚未建模的扩展分支。随着后续版本新增扩展支持，同一文件在 `F*` 视图中折叠命中的 `Choice` 可能随之变化；需跨版本核对原始分支或未命中分支时，经 `.parts` 或 `xmlDocument()` 读取。各格式包须在首个折叠视图落地前（或同步）于自身设计文档列出该集合，并随扩展支持变化同步更新。
+- **Facade（`F*` 视图）**：按 ECMA-376 Part 3 §10.2.1–3 自动展开对象位 `<mc:AlternateContent>`，只返回当前包能解析的生效分支（按顺序选第一个所有 `Requires` 命名空间都在当前包支持清单内的 `Choice`，否则用 `Fallback`，无 `Fallback` 则为空；嵌套 MCE 递归展开）。当前 XLSX 与 PPTX 尚未落地此类对象视图，各格式包须在首个展开视图落地时于自身设计文档列出支持的 `Requires` 命名空间清单（宿主标准命名空间按 Transitional / Strict 分别匹配），并随扩展支持同步更新。后续版本新增支持后，同一文件在 `F*` 视图命中的 `Choice` 可能随之变化；需要核对原始分支时，经 `.parts` 或 `xmlDocument()` 读取。
 
 ### 3.4 统一 XML 底层，保持 OPC 与 XML 各自纯净
 全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`。`@ooxml-inspector/xml` 与 `@ooxml-inspector/opc` 均不混入任何 Office 业务概念；Strict/Transitional 命名空间映射与 MCE 处理留到格式层或共享子规范层。
