@@ -307,6 +307,14 @@ export type {
 } from './parts/table/index.js';
 export type { PivotLocation, PivotTablePart } from './parts/pivot-table/index.js';
 export type {
+    PivotAxisItem,
+    PivotDataField,
+    PivotField,
+    PivotFieldItem,
+    PivotPageField,
+    PivotTableStyleInfo,
+} from './parts/pivot-table/fields.js';
+export type {
     GrowShrinkType,
     QueryTableDeletedField,
     QueryTableDeletedFields,
