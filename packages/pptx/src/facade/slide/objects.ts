@@ -83,7 +83,7 @@ export class FShape extends VisualObject<ShapeObject> {
     /** @internal */
     constructor(partModel: ShapeObject) {
         super(partModel);
-        this.isTextBox = partModel.txBox === true;
+        this.isTextBox = partModel.cNvSpPr.txBox === true;
         this.transform = partModel.spPr.xfrm;
     }
 

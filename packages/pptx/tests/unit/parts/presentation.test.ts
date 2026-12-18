@@ -1,4 +1,10 @@
+import {
+    DRAWINGML_MAIN_NS,
+    DRAWINGML_MAIN_STRICT_NS,
+    DrawingMlError,
+} from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
+import { XmlError } from '@ooxml-inspector/xml';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
@@ -45,6 +51,7 @@ describe('parsePresentationPart', () => {
         expect(model.sldIds).toEqual([]);
         expect(model.sldSz).toBeUndefined();
         expect(model.notesSz).toEqual({ cx: 6858000, cy: 9144000 });
+        expect(model.defaultTextStyle).toBeUndefined();
         expect(model.serverZoom).toBeUndefined();
         expect(model.firstSlideNum).toBeUndefined();
         expect(model.showSpecialPlsOnTitleSld).toBeUndefined();
@@ -63,6 +70,45 @@ describe('parsePresentationPart', () => {
         const doc2 = model.xmlDocument();
         expect(doc1).toBe(doc2);
         expect(doc1.root.name).toBe('presentation');
+    });
+
+    function readStyle(children: string, strict = false) {
+        const part = makePresentationPart(
+            `<p:presentation xmlns:p="${strict ? PRESENTATION_STRICT_NS : PRESENTATION_NS}" xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}">
+                <p:notesSz cx="6858000" cy="9144000"/>
+                <p:defaultTextStyle>${children}</p:defaultTextStyle>
+            </p:presentation>`,
+        );
+        return parsePresentationPart(part).defaultTextStyle;
+    }
+
+    it.each([true, false])('读取默认段落、九级文本样式与扩展，Strict=%s', (strict) => {
+        const levels = Array.from({ length: 9 }, (_, i) => `<a:lvl${i + 1}pPr marL="${i}"/>`);
+        const style = readStyle(
+            `<a:defPPr algn="l"/>${levels.join('')}<a:extLst><a:ext uri="list"><p:x/></a:ext></a:extLst>`,
+            strict,
+        );
+        expect(style).toMatchObject({
+            defPPr: { algn: 'l' },
+            ...Object.fromEntries(levels.map((_, i) => [`lvl${i + 1}pPr`, { marL: i }])),
+            extLst: [{ uri: 'list', node: { name: 'ext' } }],
+        });
+    });
+
+    it('保留空的默认文本样式', () => {
+        expect(readStyle('')).toMatchObject({ defPPr: undefined, lvl1pPr: undefined, extLst: [] });
+    });
+
+    it('默认文本样式保留 DrawingML 错误原因并透出 XML 语法错误', () => {
+        expect(() => readStyle('<a:lvl1pPr/><a:defPPr/>')).toThrow(
+            expect.objectContaining({
+                name: 'PptxError',
+                code: 'INVALID_PRESENTATION',
+                path: '/ppt/presentation.xml',
+                cause: expect.any(DrawingMlError),
+            }),
+        );
+        expect(() => readStyle('<a:defPPr>')).toThrow(XmlError);
     });
 
     it('parses full Transitional presentation, preserves sldId document order, and retains unknown extensions', () => {

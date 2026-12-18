@@ -3,8 +3,14 @@ import type {
     DrawingColor,
     DrawingFill,
     DrawingGroupShapeProperties,
+    DrawingNonVisualConnectorProps,
+    DrawingNonVisualGraphicFrameProps,
+    DrawingNonVisualGroupShapeProps,
+    DrawingNonVisualPictureProps,
     DrawingNonVisualProps,
+    DrawingNonVisualShapeProps,
     DrawingShapeProperties,
+    DrawingShapeStyle,
     DrawingTextBody,
     DrawingTransform2D,
 } from '@ooxml-inspector/drawingml';
@@ -109,28 +115,34 @@ interface ShapeBase extends ModifiedExtensions {
 /** @public */
 export interface ShapeObject extends ShapeBase {
     readonly type: 'sp';
+    readonly cNvSpPr: DrawingNonVisualShapeProps;
     readonly useBgFill: boolean | undefined;
-    readonly txBox: boolean | undefined;
     readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
     readonly txBody: DrawingTextBody | undefined;
 }
 
 /** @public */
 export interface PictureObject extends ShapeBase {
     readonly type: 'pic';
+    readonly cNvPicPr: DrawingNonVisualPictureProps;
     readonly blipFill: DrawingBlipFill;
     readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
 }
 
 /** @public */
 export interface ConnectorObject extends ShapeBase {
     readonly type: 'cxnSp';
+    readonly cNvCxnSpPr: DrawingNonVisualConnectorProps;
     readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
 }
 
 /** @public */
 export interface GroupShapeObject extends ShapeBase {
     readonly type: 'grpSp';
+    readonly cNvGrpSpPr: DrawingNonVisualGroupShapeProps;
     readonly grpSpPr: DrawingGroupShapeProperties;
     readonly children: readonly ShapeTreeObject[];
 }
@@ -145,6 +157,7 @@ export interface SlideGraphic {
 /** @public */
 export interface GraphicFrameObject extends ShapeBase {
     readonly type: 'graphicFrame';
+    readonly cNvGraphicFramePr: DrawingNonVisualGraphicFrameProps;
     readonly bwMode: BlackWhiteMode | undefined;
     readonly xfrm: DrawingTransform2D;
     readonly graphic: SlideGraphic;

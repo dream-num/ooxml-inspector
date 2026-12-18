@@ -79,7 +79,22 @@ export interface PivotCacheDefinitionPart extends XmlPartModel {
     readonly calculatedItems:
         | { readonly count: number | undefined; readonly items: readonly PivotCalculatedItem[] }
         | undefined;
-    readonly extLst: readonly (UnknownExtension | X14PivotCacheDefinitionExtension)[];
+    readonly extLst: readonly (
+        | UnknownExtension
+        | X14PivotCacheDefinitionExtension
+        | DataSourceCleanExtension
+    )[];
+}
+
+/**
+ * 保存时的透视缓存同步声明。源数据与缓存记录仍可能不同。
+ * @public
+ */
+export interface DataSourceCleanExtension {
+    readonly type: 'dataSourceClean';
+    readonly uri: string;
+    /** 空元素保留为 undefined。 */
+    readonly value: boolean | undefined;
 }
 
 /** 透视缓存扩展。pivotCacheId 供切片器引用。
@@ -162,12 +177,33 @@ const optionalSections = [
 
 function readDefinitionExtensions(r: XmlReader, path: string): PivotCacheDefinitionPart['extLst'] {
     const code = 'INVALID_PIVOT_CACHE_DEFINITION';
-    return readExtLst<X14PivotCacheDefinitionExtension>(
+    return readExtLst<X14PivotCacheDefinitionExtension | DataSourceCleanExtension>(
         r,
         isSpreadsheetNs,
         code,
         path,
         (reader, _tag, uri) => {
+            if (uri?.toUpperCase() === '{F4336242-56EE-4DD3-A5F7-E900642BF6E9}') {
+                return readExtensionChild<DataSourceCleanExtension>(
+                    reader,
+                    'http://schemas.microsoft.com/office/spreadsheetml/2026/pivotDataSourceClean',
+                    'dataSourceClean',
+                    path,
+                    () => {
+                        const raw = reader.readSimpleText();
+                        if (raw === '') return { type: 'dataSourceClean', uri, value: undefined };
+                        // 只接受 XML 空白。空元素与显式假值分别保留。
+                        const token = raw?.match(/^[ \t\r\n]*(1|true|0|false)[ \t\r\n]*$/)?.[1];
+                        if (!token) throw invalid(path, 'Expected a boolean in <dataSourceClean>');
+                        return {
+                            type: 'dataSourceClean',
+                            uri,
+                            value: token === '1' || token === 'true',
+                        };
+                    },
+                    code,
+                );
+            }
             if (uri?.toUpperCase() !== '{725AE2AE-9491-48BE-B2B4-4EB974FC3084}') return;
             return readExtensionChild(
                 reader,

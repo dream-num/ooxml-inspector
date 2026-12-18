@@ -33,6 +33,8 @@ try {
 
     // 2. Part Model: 1:1 faithful presentation.xml, masters, layouts, theme & OPC core properties
     console.log(pres.parts.presentation.sldMasterIds);
+    console.log(pres.parts.presentation.defaultTextStyle?.lvl1pPr?.defRPr?.sz);
+    console.log(pres.parts.slideMasters()[0]?.txStyles?.bodyStyle?.lvl1pPr?.bullet);
     console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
     console.log(pres.parts.presentation.firstSlideNum); // undefined when omitted in XML
     console.log(pres.parts.coreProperties()?.title);
@@ -50,8 +52,8 @@ try {
     }
 
     // 4. XML Tree & OPC: on-demand Part-level XmlDocument and raw OPC package
-    console.log(pres.xmlDocument().findFirst('defaultTextStyle')?.rawStr());
-    console.log(pres.parts.slideMasters()[0]?.xmlDocument().findFirst('txStyles')?.rawStr());
+    console.log(pres.xmlDocument().findFirst('modifyVerifier')?.rawStr());
+    console.log(pres.parts.slideMasters()[0]?.xmlDocument().findFirst('timing')?.rawStr());
     console.log(pres.rawPackage.part('/ppt/notesMasters/notesMaster1.xml')?.text());
 } catch (err) {
     if (err instanceof PptxError || err instanceof DrawingMlError) {
@@ -66,6 +68,8 @@ try {
 
 `slide.slideNumber` starts at `firstSlideNum` and counts hidden slides. `objects()` expands `<mc:AlternateContent>` in declaration order, picking the first `Choice` whose `Requires` namespaces are all core PresentationML, DrawingML, Chart, or Relationships namespaces (matching the slide's Transitional or Strict variant), or falling back to `Fallback`; all original branches remain available through `slide.parts.slide.cSld.spTree`. Use `children()` to explore each group. `shapes()` and `pictures()` select only top-level objects. `shape.text()` returns `undefined` for an absent text body and an empty string for an empty paragraph. Use `drawingTextBodyToPlainText` for other text bodies.
 
+Use `shape.isTextBox` for a boolean or `shape.partModel.cNvSpPr.txBox` to distinguish omission from explicit `false`. Canvas object locks (and connector endpoints) live on each object's `partModel.cNv*Pr`, and shapes, pictures, and connectors expose optional style references on `partModel.style`.
+
 `imagePart()` reads the embedded image, `imageLink()` returns the original external target or canonical internal path, and `targetPart()` reads a content part. Invalid references raise `INVALID_SLIDE` on access. `graphicFrame.chart()` reads only the frame’s standard chart and shares its cache with `slide.parts.charts()`; invalid chart references raise `DrawingMlError('INVALID_CHART')`, while table and ChartEx frames return `undefined`.
 
 `pres.parts.slideMasters()` and `slideLayouts()` follow master and layout references in document order, preserving duplicates. `pres.parts.theme()` reads the presentation's direct theme. `slide.parts.theme()` follows the slide's layout and master without falling back to the presentation theme or merging `themeOverride`. Missing optional relationships return `undefined`. All accessors in one presentation share instances by canonical path. Layout and master errors raise `INVALID_SLIDE_LAYOUT` and `INVALID_SLIDE_MASTER` respectively. Theme errors raise `DrawingMlError('INVALID_THEME')`.
@@ -79,7 +83,7 @@ try {
 - **Entry & Facade**: `openPresentation`, `FPresentation`, `OpenPresentationOptions`, `PresentationParts`, `PresentationSlideEntry`, `FSlide`, `SlideParts`
 - **Canvas objects and text**: `FSlideObject`, `FShape`, `FPicture`, `FConnector`, `FGroupShape`, `FGraphicFrame`, `FContentPart`, `drawingTextBodyToPlainText`
 - **Part Model**: `PresentationPart`, `SlidePart`, `SlideExtension`, `NotesSlidePart`, `NotesSlideExtension`, `ColorMappingOverride`, `ColorMapping`, `CommonSlideData`, `ShapeTreeObject`, `SlideGraphic`, `ChartPart`, `SlideMasterIdEntry`, `NotesMasterIdEntry`, `HandoutMasterIdEntry`, `SlideIdEntry`, `SlideSize`, `SlideSizeType`, `NotesSize`, `PresentationConformance`, `PresentationExtension`, `UnknownExtension`, `XmlPartModel`, plus related canvas and DrawingML data types (see `.d.ts`)
-- **Layouts and masters**: `SlideLayoutPart`, `SlideLayoutType`, `SlideLayoutExtension`, `SlideMasterPart`, `SlideMasterExtension`, `SlideLayoutIdEntry`, `SlideHeaderFooter`, `HeaderFooterExtension`
+- **Layouts and masters**: `SlideLayoutPart`, `SlideLayoutType`, `SlideLayoutExtension`, `SlideMasterPart`, `SlideMasterTextStyles`, `SlideMasterExtension`, `SlideLayoutIdEntry`, `SlideHeaderFooter`, `HeaderFooterExtension`
 - **Themes**: `ThemePart`, `ThemeElements`, `ThemeFont`, `ThemeFontScheme`, `ThemeFormatScheme`, `FontCollection`, `SupplementalFont`, `ColorScheme`, `CustomColor`, `ExtraColorScheme`
 - **Errors**: `PptxError`, `PptxErrorCode`, `PptxErrorOptions`, `DrawingMlError`, `DrawingMlErrorCode`, `DrawingMlErrorOptions`
 

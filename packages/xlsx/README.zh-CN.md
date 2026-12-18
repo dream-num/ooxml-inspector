@@ -74,7 +74,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 工作簿级跨表查找与语义辅助：`definedName(name, options?)`、`definedNames(options?)`（表局部名称遮蔽同名全局名称）、`table(name)`、`tables()`、`person(id)`、`sharedStrings()`（解码后的共享字符串数组，单趟 `ST_Xstring` 解码并排除 `<rPh>` 拼音节点）、`date1904`。
   - `defaultStyle()` 查询默认单元格格式（`cellXfs[0]`）。缺少样式表或该记录时返回 `undefined`。默认格式可以与常规命名样式不同。
   - `namedStyles()` 按文件顺序列出所有声明，包括隐藏和未命名项。`namedStyle(name)` 按文件中的名称查找，忽略大小写。`normalStyle()` 按内建 ID 0 查找常规声明。`namedStyle(name)` 和 `normalStyle()` 均在查无匹配时返回 `undefined`，匹配多条时抛出 `INVALID_STYLES`。
-  - Part Model 与 XML/OPC 下钻入口：`parts`（`WorkbookParts`：`workbook`、`sharedStrings()`、`styles()`、`theme()`、`chartStyle(chart)`、`chartColorStyle(chart)`、`metadata()`、`calcChain()`、`coreProperties()`、`extendedProperties()`、`customProperties()`、`externalLinks()`、`pivotCacheDefinition(cacheId)`、`pivotCacheDefinitions()`、`pivotCacheRecords(cacheId)`、`slicerCaches()`、`persons()`）、`xmlDocument()`、`rawPart`、`rawPackage`。
+  - Part Model 与 XML/OPC 下钻入口：`parts`（`WorkbookParts`：`workbook`、`connections()`、`sharedStrings()`、`styles()`、`theme()`、`chartStyle(chart)`、`chartColorStyle(chart)`、`metadata()`、`calcChain()`、`coreProperties()`、`extendedProperties()`、`customProperties()`、`externalLinks()`、`pivotCacheDefinition(cacheId)`、`pivotCacheDefinitions()`、`pivotCacheRecords(cacheId)`、`slicerCaches()`、`persons()`）、`xmlDocument()`、`rawPart`、`rawPackage`。
 - **`FWorksheet`**（`kind: 'worksheet'`、`tabIndex`）
   - 基本信息与范围：`name`、`sheetId`、`state`、`path`、`dimension()`、`usedRange()`、`mergedRanges()`。
   - 坐标、区域与稀疏遍历：`cell(ref | row, col)`、`range(ref | r1, c1, r2, c2)`、`iterCells()`、`row(n)`、`col(index | letter)`（非法坐标抛 `XlsxError('INVALID_CELL_REF')`）。
@@ -142,6 +142,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 | `xl/comments*.xml` | `ws.parts.comments()` | `CommentsPart` |
 | `xl/metadata.xml` | `wb.parts.metadata()` | `MetadataPart` |
 | `xl/calcChain.xml` | `wb.parts.calcChain()` | `CalcChainPart` |
+| `xl/connections.xml` | `wb.parts.connections()` | `ConnectionsPart` |
 | `docProps/core.xml` | `wb.parts.coreProperties()` | `CoreProperties` |
 | `docProps/app.xml` | `wb.parts.extendedProperties()` | `ExtendedPropertiesPart` |
 | `docProps/custom.xml` | `wb.parts.customProperties()` | `CustomPropertiesPart` |
@@ -162,11 +163,13 @@ for (const { cacheId, rId } of book.pivotCaches) {
 
 各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组、透视表定义扩展、计算特性、工作簿属性与兼容版本扩展、x14 迷你图、数据验证、条件格式（数据条、色阶、图标集与内联差量格式）、切片器引用、视图与缓存、切片器与时间线样式按 `[MS-XLSX]`，ChartEx、图表样式与配色按 `[MS-ODRAWXML]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。检查切片器引用时，在 `wb.parts.workbook.extLst` 中查找 `slicerCaches` 分支，在 `ws.parts.worksheet.extLst` 中查找 `slicerList` 分支。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
 
+`PivotCacheDefinitionPart.extLst` 中的 `[MS-XLSX]` 扩展 `dataSourceClean` 记录保存时的同步声明。即使标记为真，缓存记录也可能仍是旧值。
+
 `parts.drawing()?.anchors` 按文件顺序返回直接锚点与顶层 `mc:AlternateContent` 分支，保留各选择（同时提供原始 `requires` 前缀与解析后的 `requiresNamespaces` URI）和回退条目。条目的 `type` 为 `alternateContent` 时，可读取各分支的 `anchors`；直接锚点则提供 `object`，锚点内部对象也可包含分支。`parts.charts()` 读取普通图表，`parts.chartEx()` 读取扩展图表，两者均按锚点和分支顺序返回结果并保留重复引用。图形框架的 `graphic.slicers` 按文档顺序列出切片器视图引用。将任一图表传给 `wb.parts.chartStyle(chart)` 读取样式，或传给 `wb.parts.chartColorStyle(chart)` 读取配色，缺少对应关系时返回 `undefined`。
 
 ### 错误处理
 
-- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿（含向 `definedName()`/`definedNames()` 传入跨工作簿 `FSheet` 实例）、工作表、图表工作表、切片器视图与缓存、绘图（含 `ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到的对象锁定、连接线端点、形状几何、文本、填充和效果校验错误，包装为 `INVALID_DRAWING` 并通过 `cause` 保留原始 `DrawingMlError`）、公式（损坏的共享公式组，或展开共享公式时将原始 `FormulaError` 保留于 `cause` 的语法错误，均抛出 `INVALID_FORMULA`）、共享字符串、样式、表格、查询表、透视表、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接、透视缓存定义、透视缓存记录或单元格坐标/值结构时抛出。
+- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿（含向 `definedName()`/`definedNames()` 传入跨工作簿 `FSheet` 实例）、工作表、图表工作表、切片器视图与缓存、绘图（含 `ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到的对象锁定、连接线端点、形状几何、文本、填充和效果校验错误，包装为 `INVALID_DRAWING` 并通过 `cause` 保留原始 `DrawingMlError`）、公式（损坏的共享公式组，或展开共享公式时将原始 `FormulaError` 保留于 `cause` 的语法错误，均抛出 `INVALID_FORMULA`）、共享字符串、样式、表格、连接、查询表、透视表、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接、透视缓存定义、透视缓存记录或单元格坐标/值结构时抛出。
 - `DrawingMlError`（重导出自 `@ooxml-inspector/drawingml`，附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`）：由 `wb.parts.theme()`（包括 `FStyleColor.rgb` 触发的主题查询，`INVALID_THEME`）及 `parts.charts()`、`parts.chartEx()`、`wb.parts.chartStyle(chart)` 或 `wb.parts.chartColorStyle(chart)`（`INVALID_CHART`）在遇到非法主题或图表结构时直接抛出（`docProps/core.xml` 错误由 `@ooxml-inspector/opc` 抛出 `OpcError`；XML 语法错误由 `@ooxml-inspector/xml` 抛出 `XmlError`）。
 
 ## 许可
