@@ -211,7 +211,15 @@ function readReference(r: XmlReader, tag: XmlStartTag, path: string) {
 }
 
 function readExtensions(r: XmlReader, path: string) {
-    return readDrawingExtLst(r, DRAWINGML_MAIN_NS, true, 'INVALID_CHART', path, CHART_STYLE_NS);
+    return readDrawingExtLst(
+        r,
+        DRAWINGML_MAIN_NS,
+        true,
+        'INVALID_CHART',
+        path,
+        undefined,
+        CHART_STYLE_NS,
+    );
 }
 
 function readEntry(r: XmlReader, tag: XmlStartTag, path: string): ChartStyleEntry {

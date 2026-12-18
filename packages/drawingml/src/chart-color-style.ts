@@ -80,6 +80,7 @@ export function parseChartColorStylePart(part: Part): ChartColorStylePart {
                     true,
                     'INVALID_CHART',
                     path,
+                    undefined,
                     CHART_STYLE_NS,
                 );
             } else {

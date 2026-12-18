@@ -2095,6 +2095,94 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('按图片分别保留灰度、亮度调整、透明色替换和黑白阈值', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/picture-effects.xlsx'));
+        const anchors = wb.worksheetAt(0)?.parts.drawing()?.anchors;
+        const pictures = anchors?.flatMap(({ object }) =>
+            object.type === 'pic' ? [[object.cNvPr.name, object.blipFill.blip]] : [],
+        );
+        expect(pictures).toMatchObject([
+            ['Logo', { effects: [] }],
+            [
+                'DpiGrid',
+                {
+                    effects: [
+                        { type: 'grayscl' },
+                        { type: 'lum', bright: 40000, contrast: -30000 },
+                    ],
+                    extLst: [{ type: 'useLocalDpi', val: undefined }],
+                },
+            ],
+            [
+                'PrintGrid',
+                {
+                    effects: [
+                        {
+                            type: 'clrChange',
+                            useA: undefined,
+                            clrFrom: { type: 'srgbClr', val: '1E2D91', transforms: [] },
+                            clrTo: {
+                                type: 'srgbClr',
+                                val: '1E2D91',
+                                transforms: [{ type: 'alpha', val: 0 }],
+                            },
+                        },
+                        { type: 'biLevel', thresh: 50000 },
+                    ],
+                    extLst: [{ type: 'useLocalDpi', val: false }],
+                },
+            ],
+        ]);
+    });
+
+    it('分别保留原图、压缩图和重新插入图片的压缩声明', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/picture-compression.xlsx'));
+        const anchors = wb.worksheetAt(0)?.parts.drawing()?.anchors;
+        const uri = '{28A0092B-C50C-407E-A947-70E740481C1C}';
+        const pictures = anchors?.flatMap(({ object }) =>
+            object.type === 'pic' ? [[object.cNvPr.name, object.blipFill.blip]] : [],
+        );
+        expect(pictures).toMatchObject([
+            ['Logo', { embed: 'rId2', cstate: undefined, extLst: [] }],
+            [
+                'DpiGrid',
+                {
+                    embed: 'rId3',
+                    cstate: 'email',
+                    extLst: [{ type: 'useLocalDpi', uri, val: undefined }],
+                },
+            ],
+            [
+                'PrintGrid',
+                {
+                    embed: 'rId4',
+                    cstate: 'print',
+                    extLst: [{ type: 'useLocalDpi', uri, val: false }],
+                },
+            ],
+        ]);
+    });
+
+    it('按需加载绘图或枚举图表时才报告非法图片压缩开关', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/picture-compression.xlsx'));
+        const part = 'xl/drawings/drawing1.xml';
+        const xml = strFromU8(files[part] ?? new Uint8Array());
+        files[part] = strToU8(xml.replace(/(<a14:useLocalDpi[^>]*val=")0"/, '$1invalid"'));
+        for (const method of ['drawing', 'charts'] as const) {
+            const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
+            expect(() => sheet?.parts[method]()).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_DRAWING',
+                    path: '/xl/drawings/drawing1.xml',
+                    cause: expect.objectContaining({
+                        code: 'INVALID_DRAWING',
+                        name: 'DrawingMlError',
+                    }),
+                }),
+            );
+        }
+    });
+
     it('reads shapes-chart-picture.xlsx (shape with txBody, embedded chart graphicFrame, and embedded PNG pic)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
         const sheet = wb.worksheetAt(0);

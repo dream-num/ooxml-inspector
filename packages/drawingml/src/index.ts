@@ -92,6 +92,12 @@ export { DrawingMlError } from './errors.js';
 export type { DrawingMlErrorCode, DrawingMlErrorOptions } from './errors.js';
 export { isDrawingColorTag, readDrawingColor, readDrawingColorElement } from './main/color.js';
 export type {
+    DrawingBlip,
+    DrawingBlipExtension,
+    DrawingUseLocalDpiExtension,
+} from './main/blip.js';
+export type { DrawingBlipEffect } from './main/blip-effects.js';
+export type {
     DrawingColor,
     DrawingColorTransform,
     SchemeColorVal,
@@ -134,7 +140,6 @@ export {
     readNonVisualDrawingProps,
 } from './main/shape-props.js';
 export type {
-    DrawingBlip,
     DrawingBlipFill,
     DrawingFill,
     DrawingGradientStop,
