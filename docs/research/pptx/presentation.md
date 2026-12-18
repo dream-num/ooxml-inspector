@@ -22,6 +22,7 @@
     6. `notesSz`（**`1..1` 必填**，`a:CT_PositiveSize2D`）：`cx`、`cy` 必填，类型为 `a:ST_PositiveCoordinate`（非负整数，`0 <= v <= 27273042316900`）。
     7. `smartTags`（`0..1`）、`embeddedFontLst`（`0..1`）、`custShowLst`（`0..1`）、`photoAlbum`（`0..1`）、`custDataLst`（`0..1`）、`kinsoku`（`0..1`）、`defaultTextStyle`（`0..1`）、`modifyVerifier`（`0..1`）。
     8. `extLst`（`0..1`，`CT_ExtensionList`）：含 `0..*` 个 `<ext uri="...">`（`CT_Extension`：`uri` 为必填 `xsd:token`，子元素基数为 `0..*`）。
+- **默认文本样式（[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §19.2.1.8）**。Strict 与 Transitional 的 `pml.xsd` 均将 `p:defaultTextStyle` 定义为 `a:CT_TextListStyle`。两者的 `dml-main.xsd` 均规定子元素依次为 `a:defPPr`、`a:lvl1pPr` 至 `a:lvl9pPr`、`a:extLst`，各为 `0..1`，允许空元素和不连续的级别。
 - **`CT_Presentation` 可选属性（`pml.xsd`）**：
   - `serverZoom`（`a:ST_Percentage`，XSD 默认 `50%`；Transitional 接受 1/1000 百分点整数或带 `%` 字面量，Strict 仅接受带 `%` 的 `s:ST_Percentage` 字面量）；
   - `firstSlideNum`（`xsd:int`，默认 `1`）；
@@ -41,6 +42,7 @@
 ### 原生写出
 
 - **空白 0 页宽屏演示文稿**：在[空白宽屏样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/empty-widescreen.pptx)中，PowerPoint 写出 0 页幻灯片：包内不存在 `ppt/slides/` 目录，`<p:presentation>` 省略 `<p:sldIdLst>`，仅写出 `<p:sldMasterIdLst>`（`id="2147483648"`）、`<p:sldSz cx="12192000" cy="6858000"/>`（13.333 × 7.5 英寸宽屏，省略 `type` 属性）、`<p:notesSz cx="6858000" cy="9144000"/>` 与 `<p:defaultTextStyle>`，顶层属性仅显式写出 `saveSubsetFonts="1"` 与 `autoCompressPictures="0"`（`firstSlideNum="1"` 省略）。
+- 同一空白宽屏样张的 `<p:defaultTextStyle>` 先写出 `<a:defPPr><a:defRPr lang="zh-CN"/></a:defPPr>`，再写出全部九级段落。各级 `a:defRPr/@sz` 均为 `1800`（18 磅），`a:latin/@typeface` 均为 `+mn-lt`。`marL` 从第一级的 `0` 开始，逐级增加 `457200` EMU，第九级为 `3657600`。
 - **多页 4:3 与起始页码**：在[多页与画布尺寸样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx)中，添加两页幻灯片、将画布设为 4:3 标准屏幕并将起始页码设为 `3` 后，写出：
 
 ```xml
@@ -73,4 +75,4 @@
 
 ## 未实测范围
 
-Windows PowerPoint、PowerPoint for the Web、省略必填 `<p:notesSz>` 时的修复行为、`handoutMasterIdLst`、`smartTags` / `embeddedFontLst` / `custShowLst` / `photoAlbum` / `custDataLst` / `kinsoku` / `modifyVerifier`、`serverZoom` 百分比往返，以及其余 `ST_SlideSizeType` 枚举和布尔属性在 PowerPoint 中的重存行为均未实测。
+默认文本样式的 Strict 原生写出与继承效果、Windows PowerPoint、PowerPoint for the Web、省略必填 `<p:notesSz>` 时的修复行为、`handoutMasterIdLst`、`smartTags` / `embeddedFontLst` / `custShowLst` / `photoAlbum` / `custDataLst` / `kinsoku` / `modifyVerifier`、`serverZoom` 百分比往返，以及其余 `ST_SlideSizeType` 枚举和布尔属性在 PowerPoint 中的重存行为均未实测。

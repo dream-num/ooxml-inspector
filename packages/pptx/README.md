@@ -33,6 +33,8 @@ try {
 
     // 2. Part Model: 1:1 faithful presentation.xml, masters, layouts, theme & OPC core properties
     console.log(pres.parts.presentation.sldMasterIds);
+    console.log(pres.parts.presentation.defaultTextStyle?.lvl1pPr?.defRPr?.sz);
+    console.log(pres.parts.slideMasters()[0]?.txStyles?.bodyStyle?.lvl1pPr?.bullet);
     console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
     console.log(pres.parts.presentation.firstSlideNum); // undefined when omitted in XML
     console.log(pres.parts.coreProperties()?.title);

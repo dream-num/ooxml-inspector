@@ -26,8 +26,9 @@ flowchart TB
 ```
 
 - **Part Model（`src/parts/*`）**：单遍流式读取单个 PresentationML Part，1:1 忠实保留声明与省略态（`undefined`）；常规子元素保持纯只读数据不持有 `XmlNode`，未建模 `<p:extLst>` 条目以独立 `XmlNode`（`UnknownExtension`）无损保留；每个 Part 级模型实现 `XmlPartModel`，提供懒解析缓存的 `xmlDocument()`。
+- 演示文稿的 `defaultTextStyle` 与母版 `txStyles` 中的各类样式共用 `DrawingTextListStyle`，分别保留各级段落声明，不计算继承。
 - **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`。画布对象门面按幻灯片根的 Strict / Transitional 变体展开兼容分支，保留组合层级，提供形状文本和按需关系解引用。通过 `.parts` 下钻所属 Part、备注页、版式、母版、主题与关联图表。
-- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如 `defaultTextStyle`、`transition`、`timing`、`txStyles` 与对象位之外的 `<mc:AlternateContent>`）。
+- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如 `transition`、`timing` 与对象位之外的 `<mc:AlternateContent>`）。
 
 ## 2. 目录布局
 
@@ -67,9 +68,10 @@ packages/pptx/
 
 - 列表与引用：`sldMasterIds`（`id: number | undefined`、`rId: string`、`extLst`）、`notesMasterId`（`rId`、`extLst`）、`handoutMasterId`（`rId`、`extLst`）、`sldIds`（`id: number`、`rId: string`、`extLst`，保持文档顺序）；
 - 尺寸：`sldSz`（元素可选；出现时 `cx`/`cy` EMU 必填，`type: SlideSizeType | undefined` 可选）、`notesSz`（必填，`cx`/`cy` EMU 必填）；
+- `defaultTextStyle` 省略时为 `undefined`，显式空元素保留为 `DrawingTextListStyle`。默认段落属性 `defPPr`、九级段落属性和 `extLst` 分别读取。
 - 顶层属性：`serverZoom`（折算为千分之一百分点，Strict 须带 `%`，Transitional 兼容整数与 `%`）、`firstSlideNum`、`showSpecialPlsOnTitleSld`、`rtl`、`removePersonalInfoOnSave`、`compatMode`、`strictFirstAndLastChars`、`embedTrueTypeFonts`、`saveSubsetFonts`、`autoCompressPictures`、`bookmarkIdSeed`、`conformance`；
 - 扩展：`extLst: readonly PresentationExtension[]`（未建模扩展保留为 `UnknownExtension`）；
-- 未建模可选区块（`smartTags`、`embeddedFontLst`、`custShowLst`、`photoAlbum`、`custDataLst`、`kinsoku`、`defaultTextStyle`、`modifyVerifier`）：解析时校验顺序与单次出现约束后跳过，调用方可通过 `xmlDocument()` 无损读取（`defaultTextStyle` 待 `@ooxml-inspector/drawingml` 暴露 `CT_TextListStyle` 读取器后直接接入）。
+- 未建模可选区块（`smartTags`、`embeddedFontLst`、`custShowLst`、`photoAlbum`、`custDataLst`、`kinsoku`、`modifyVerifier`）：解析时校验顺序与单次出现约束后跳过，调用方可通过 `xmlDocument()` 无损读取。
 
 ### 3.2 `FPresentation` 与 `openPresentation`
 
@@ -157,10 +159,11 @@ export class FPresentation {
 
 ### 3.6 `SlideLayoutPart`、`SlideMasterPart` 与 `SlideHeaderFooter`
 
-两类 Part 均按 Strict / Transitional 宿主命名空间严格检查根及其直接 PML 子元素的顺序和基数，非宿主子元素（含包裹切换动画的 MCE）跳过。`transition`、`timing` 及母版 `txStyles`（待 `@ooxml-inspector/drawingml` 导出 `CT_TextListStyle` 读取器后直接接入）仅校验位置和单次出现约束，内容可经 `xmlDocument()` 检查。可选标量不补默认值，画布共用 `CommonSlideData`。不计算占位符继承或主题颜色。
+两类 Part 均按 Strict / Transitional 宿主命名空间严格检查根及其直接 PML 子元素的顺序和基数，非宿主子元素（含包裹切换动画的 MCE）跳过。`transition`、`timing` 仅校验位置和单次出现约束，内容可经 `xmlDocument()` 检查。可选标量不补默认值，画布共用 `CommonSlideData`。不计算占位符继承或主题颜色。
 
 - `SlideLayoutPart`（`p:sldLayout`）依次读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`hf`、`extLst`。`matchingName` 原样保留空串和首尾空白，`type` 仅裁剪 XML 空白并校验 `SlideLayoutType` 的 36 个枚举值。`showMasterSp`、`showMasterPhAnim`、`preserve`、`userDrawn` 按 XML 布尔值读取。
 - `SlideMasterPart`（`p:sldMaster`）保留可选布尔属性 `preserve`，依次读取必填 `cSld`、`clrMap`（`ColorMapping` 的 12 个槽位）和可选 `sldLayoutIdLst`、`transition`、`timing`、`hf`、`txStyles`、`extLst`。`sldLayoutIds` 仅记录版式引用，容器省略或为空时均没有引用，返回 `[]`。每个 `SlideLayoutIdEntry` 的可选 `id` 在 2147483648–4294967295 内且同列表不得重复，必填 `r:id` 按宿主关系命名空间读取，裁剪 XML 空白后不得为空。条目的 `extLst` 为 `CT_ExtensionList`，不接受 `mod`。
+- `SlideMasterPart.txStyles` 省略时为 `undefined`。出现时按序读取 `titleStyle`、`bodyStyle`、`otherStyle` 和 `extLst`，各至多一次。空的 `<p:txStyles/>` 保留为 `SlideMasterTextStyles` 对象，三项 `DrawingTextListStyle` 均为 `undefined`，扩展列表为 `[]`。这里的 `p:extLst` 不接受 `mod`。
 - `SlideHeaderFooter`（`p:hf`）保留 `sldNum`、`hdr`、`ftr`、`dt` 四个可选布尔值。页眉页脚和两个 Part 根节点的 `extLst` 均为 `CT_ExtensionListModify`，保留 `extLstMod` 省略态。`HeaderFooterExtension`、`SlideLayoutExtension`、`SlideMasterExtension` 均以 `UnknownExtension` 保留扩展节点。
 
 ### 3.7 `NotesSlidePart`（`p:notes`）

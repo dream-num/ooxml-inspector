@@ -21,8 +21,10 @@
     4. `transition`（`0..1`，`CT_SlideTransition`）；
     5. `timing`（`0..1`，`CT_SlideTiming`）；
     6. `hf`（`0..1`，`CT_HeaderFooter`，§19.3.1.25，详见[幻灯片版式](./slide-layout.md)）；
-    7. `txStyles`（`0..1`，`CT_SlideMasterTextStyles`，§19.3.1.52，依次含可选 `titleStyle`、`bodyStyle`、`otherStyle`、`extLst`）；
+    7. `txStyles`（`0..1`，`CT_SlideMasterTextStyles`，[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §19.3.1.52）；
     8. `extLst`（`0..1`，`CT_ExtensionListModify`，含可选布尔属性 `mod`，默认 `false`）。
+
+`CT_SlideMasterTextStyles` 依次允许 `p:titleStyle`、`p:bodyStyle`、`p:otherStyle` 和 `p:extLst`，各为 `0..1`，因此 `<p:txStyles/>` 合法。前三项均为 [`a:CT_TextListStyle`](./presentation.md)，内部扩展为 `a:extLst`。末项 `p:extLst` 的类型为 `CT_ExtensionList`，未定义根级扩展列表的 `mod` 属性。
 
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
@@ -35,6 +37,12 @@
 - `<p:sldLayoutIdLst>` 中共列出 11 条（空宽屏与形状背景样张，`id` 为 `2147483649`–`2147483659`）或 12 条（多页与画布尺寸样张，`id` 为 `2147483649`–`2147483660`）`<p:sldLayoutId>`，均带 `id` 与 `r:id` 且无子 `<p:extLst>`；
 - `slideMaster1.xml.rels` 均通过 `slideLayout` 关系指向对应全部 `../slideLayouts/slideLayout*.xml`，并通过 `theme` 关系指向 `../theme/theme1.xml`；同时 `presentation.xml.rels` 也以 `theme` 关系指向同一 `theme/theme1.xml`。
 
+[空宽屏样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/empty-widescreen.pptx)的 `slideMaster1.xml` 在 `p:txStyles` 中按序写出三类样式，省略 `p:extLst`。
+
+- `p:titleStyle` 仅含 `a:lvl1pPr`，写出 `a:buNone`、`a:defRPr/@sz="4400"`（44 磅）和 `a:latin/@typeface="+mj-lt"`。
+- `p:bodyStyle` 含九级段落。第一级写出 `marL="228600"`、`indent="-228600"`、`<a:buChar char="•"/>` 和 `a:defRPr/@sz="2800"`（28 磅）。
+- `p:otherStyle` 的 `a:defPPr/a:defRPr` 声明 `lang="zh-CN"`，九级段落的 `a:defRPr/@sz` 均为 `1800`。
+
 ## 未实测范围
 
-Windows PowerPoint、PowerPoint for the Web、多母版演示文稿（多个 `slideMaster*.xml` 分别关联不同 `theme*.xml`）、母版 `preserve="1"`、母版 `<p:hf>`、`<p:sldLayoutId>` 省略 `id` 或带子 `<p:extLst>`、母版 `<p:transition>` / `<p:timing>` / 根级 `<p:extLst>`、`presentation.xml.rels` 缺少 `theme` 关系而仅母版携带 `theme` 关系，以及 Strict OOXML 母版的原生写出及重存行为均未实测。
+空 `p:txStyles` 的重存行为、文本样式继承效果、Windows PowerPoint、PowerPoint for the Web、多母版演示文稿（多个 `slideMaster*.xml` 分别关联不同 `theme*.xml`）、母版 `preserve="1"`、母版 `<p:hf>`、`<p:sldLayoutId>` 省略 `id` 或带子 `<p:extLst>`、母版 `<p:transition>` / `<p:timing>` / 根级 `<p:extLst>`、`presentation.xml.rels` 缺少 `theme` 关系而仅母版携带 `theme` 关系，以及 Strict OOXML 母版的原生写出及重存行为均未实测。

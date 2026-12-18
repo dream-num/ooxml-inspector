@@ -33,11 +33,68 @@ describe('幻灯片母版', () => {
             clrMap: { bg1: 'lt1', tx2: 'dk2' },
             sldLayoutIds: [],
             hf: undefined,
+            txStyles: undefined,
             preserve: undefined,
             extLst: [],
             extLstMod: undefined,
         });
         expect(parse(requiredMaster + list('')).sldLayoutIds).toEqual([]);
+    });
+    it('保留空的母版文本样式', () => {
+        expect(parse(`${requiredMaster}<p:txStyles/>`).txStyles).toStrictEqual({
+            titleStyle: undefined,
+            bodyStyle: undefined,
+            otherStyle: undefined,
+            extLst: [],
+        });
+    });
+    it.each([true, false])('按宿主命名空间读取三类文本样式与扩展，Strict=%s', (strict) => {
+        const model = parse(
+            `${requiredMaster}<p:txStyles>
+            <a:titleStyle/>
+            <p:titleStyle><a:lvl1pPr><a:defRPr sz="4400"/></a:lvl1pPr></p:titleStyle>
+            <p:bodyStyle><a:lvl2pPr><a:buChar char="•"/></a:lvl2pPr></p:bodyStyle>
+            <p:otherStyle><a:defPPr algn="r"/></p:otherStyle>
+            <p:extLst><p:ext uri="styles"><a:x/></p:ext></p:extLst>
+        </p:txStyles>`,
+            '',
+            strict,
+        );
+        expect(model.txStyles).toMatchObject({
+            titleStyle: { lvl1pPr: { defRPr: { sz: 4400 } } },
+            bodyStyle: { lvl2pPr: { bullet: { type: 'buChar', char: '•' } } },
+            otherStyle: { defPPr: { algn: 'r' } },
+            extLst: [{ uri: 'styles', node: { name: 'ext' } }],
+        });
+    });
+    it.each([
+        ...invalidSequences([
+            '<p:titleStyle/>',
+            '<p:bodyStyle/>',
+            '<p:otherStyle/>',
+            '<p:extLst/>',
+        ]),
+        '<p:extLst mod="1"/>',
+        '<p:bad/>',
+    ])('拒绝非法母版文本样式结构 #%#', (children) => {
+        expect(() => parse(`${requiredMaster}<p:txStyles>${children}</p:txStyles>`)).toThrow(
+            invalid,
+        );
+    });
+    it('标题样式保留 DrawingML 错误原因并透出 XML 语法错误', () => {
+        const read = (content: string) =>
+            parse(
+                `${requiredMaster}<p:txStyles><p:titleStyle>${content}</p:titleStyle></p:txStyles>`,
+            );
+        expect(() => read('<a:lvl1pPr/><a:defPPr/>')).toThrow(
+            expect.objectContaining({
+                name: 'PptxError',
+                code: 'INVALID_SLIDE_MASTER',
+                path: '/test.xml',
+                cause: expect.any(DrawingMlError),
+            }),
+        );
+        expect(() => read('<a:defPPr>')).toThrow(XmlError);
     });
     it.each([true, false])('读取版式列表、页眉页脚与扩展，Strict=%s', (strict) => {
         const ids = list(

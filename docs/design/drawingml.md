@@ -59,7 +59,7 @@
 - 自定义几何：`DrawingCustomGeometry`、`DrawingGeomGuide`、`DrawingAdjustHandle`、`DrawingConnectionSite`、`DrawingAdjPoint2D`、`DrawingPath2D`、`DrawingPathCommand`。
 - 非视觉属性与视觉属性：`DrawingNonVisualProps`、`DrawingFill`、`DrawingGradientShade`、`DrawingGradientStop`、`DrawingBlip`、`DrawingStretchInfo`、`DrawingTileInfo`、`DrawingBlipFill`、`DrawingLineProperties`、`DrawingLineDash`、`DrawingDashStop`、`DrawingLineJoin`、`DrawingLineEndProperties`、`DrawingPresetGeometry`、`DrawingShapeProperties`、`DrawingGroupShapeProperties`、`DrawingEffectList`、`DrawingGlow`、`DrawingOuterShadow`、`DrawingSoftEdge` 及对应 `read*` 流式读取器。
 - 样式引用：`DrawingShapeStyle`、`DrawingStyleMatrixReference`、`DrawingFontReference`。
-- 文本框：`DrawingTextBody`、`DrawingTextAutofit`、`DrawingTextBodyPr`、`DrawingTextListStyle`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextSpacing`、`DrawingTextTabStop`、`DrawingTextRun`、`DrawingTextRunPr`、`DrawingTextFont`、`DrawingTextUnderlineLine`、`DrawingTextUnderlineFill`、`readDrawingTextBody` 与纯文本提取函数 `drawingTextBodyToPlainText`。
+- 文本框：`DrawingTextBody`、`DrawingTextAutofit`、`DrawingTextBodyPr`、`DrawingTextListStyle`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextSpacing`、`DrawingTextTabStop`、`DrawingTextRun`、`DrawingTextRunPr`、`DrawingTextFont`、`DrawingTextUnderlineLine`、`DrawingTextUnderlineFill`、`readDrawingTextBody`、`readDrawingTextListStyle` 与纯文本提取函数 `drawingTextBodyToPlainText`。
 - 项目符号与编号：`DrawingTextBullet`、`DrawingTextAutonumberScheme`、`DrawingTextBulletColor`、`DrawingTextBulletSize`、`DrawingTextBulletFont`。
 
 `DrawingTextBodyPr` 按声明保留内边距、溢出、分栏、文字方向等布局属性以及 `extLst`。可选的 `autofit` 按元素名区分 `noAutofit`、`normAutofit`、`spAutoFit`。省略自动调整声明与显式禁用分开保留。缩放和行距缩减按第 2 节的百分比规则读取，不补默认值，不推算字号或形状大小。变形文字、场景和三维效果仅校验外层顺序及基数，内容通过 XML Tree 查看。见[文本框布局声明](../research/drawingml/main/text-body-layout.md)。
@@ -98,7 +98,7 @@
 
 `DrawingBlipFill.tile` 和 `stretch` 互斥。两者均可为 `undefined`，空的 `a:tile` 则保留为所有属性均为 `undefined` 的 `DrawingTileInfo`。解析器不补 Office 继承值。缩放按第 2 节的百分比规则读取，允许负值，保留换算后的小数部分，避免按 Excel 重存时的精度截断。见[平铺属性实测](../research/drawingml/main/tile.md)。
 
-`DrawingTextBody.lstStyle` 区分省略和空列表。默认段落属性 `defPPr` 和 `lvl1pPr` 至 `lvl9pPr` 各自使用 `DrawingTextParagraphPr`。按元素名保留不连续的级别，避免把第三层误读为第二层。列表本身的 `extLst` 独立保留。即使 Excel 重存时清空某些[列表样式](../research/drawingml/main/list-styles.md)，读取时仍保留文件中的声明，不合并到段落或生成编号。
+`readDrawingTextListStyle` 读取宿主元素内的 `a:CT_TextListStyle` 声明，供文本框、演示文稿和幻灯片母版共用。`DrawingTextBody.lstStyle` 区分省略和空列表。默认段落属性 `defPPr` 和 `lvl1pPr` 至 `lvl9pPr` 各自使用 `DrawingTextParagraphPr`。按元素名保留不连续的级别，避免把第三层误读为第二层。列表本身的 `extLst` 独立保留。即使 Excel 重存时清空某些[列表样式](../research/drawingml/main/list-styles.md)，读取时仍保留文件中的声明，不合并到段落或生成编号。
 
 段落与域各自保留 `pPr`。`DrawingTextParagraphPr` 的行距、段前和段后间距均用 `DrawingTextSpacing` 区分 `spcPts`（百分之一磅）和 `spcPct`（千分之一百分点）。百分比沿用第 2 节的数值表示，保留换算后的小数。左右边距和首行缩进保留 EMU 整数。默认制表间距与制表位位置保留 EMU 整数或带单位的字符串。`tabLst` 省略时为 `undefined`，空列表为 `[]`，各项按文件顺序读取。两种断行属性独立保留，不推导布局或补省略值。见[段落布局的单位和重存差异](../research/drawingml/main/paragraph-layout.md)。
 

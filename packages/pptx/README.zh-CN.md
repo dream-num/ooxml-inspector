@@ -33,6 +33,8 @@ try {
 
     // 2. Part Model：1:1 忠实的 presentation.xml、母版、版式、主题与 OPC 核心属性
     console.log(pres.parts.presentation.sldMasterIds);
+    console.log(pres.parts.presentation.defaultTextStyle?.lvl1pPr?.defRPr?.sz);
+    console.log(pres.parts.slideMasters()[0]?.txStyles?.bodyStyle?.lvl1pPr?.bullet);
     console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
     console.log(pres.parts.presentation.firstSlideNum); // XML 省略时保持 undefined
     console.log(pres.parts.coreProperties()?.title);

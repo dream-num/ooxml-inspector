@@ -281,7 +281,7 @@ export function readDrawingTextBody(
                     );
                 }
                 stage = 2;
-                lstStyle = readListStyle(r, child, dmlNs, errorCode, partPath);
+                lstStyle = readDrawingTextListStyle(r, child, dmlNs, errorCode, partPath);
                 return;
             case 'p':
                 if (stage === 0) {
@@ -617,7 +617,11 @@ function readTabStops(
     return stops;
 }
 
-function readListStyle(
+/**
+ * 按 `a:CT_TextListStyle` 读取任意宿主元素下的 `a:defPPr`、`a:lvl1pPr` 至 `a:lvl9pPr` 和 `a:extLst`。
+ * @public
+ */
+export function readDrawingTextListStyle(
     r: XmlReader,
     tag: XmlStartTag,
     dmlNs: string,
