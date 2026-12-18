@@ -204,7 +204,7 @@ try {
 | 格式 | 状态 | 对应子包 |
 | --- | --- | --- |
 | `.xlsx` / `.xlsm` / `.xltx` | 已支持 | `@ooxml-inspector/xlsx` |
-| `.pptx` / `.pptm` / `.potx` | `FPresentation`、`FSlide`、`FSlideObject`（`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame`、`FContentPart`）、`NotesSlidePart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart`、`slide.parts.charts()` 与 `slide.parts.chartExs()` | `@ooxml-inspector/pptx` |
+| `.pptx` / `.pptm` / `.potx` | `FPresentation`、`FSlide`、`FSlideObject`（`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame`、`FContentPart`）、`NotesSlidePart`、`NotesMasterPart`、`HandoutMasterPart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart`、`slide.parts.charts()` 与 `slide.parts.chartExs()` | `@ooxml-inspector/pptx` |
 | `.docx` | 尚未支持 | — |
 
 ## 许可

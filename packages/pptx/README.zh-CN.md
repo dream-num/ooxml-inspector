@@ -81,7 +81,7 @@ try {
 
 `pres.parts.slideMasters()` 和 `slideLayouts()` 按母版及其版式引用的文档顺序返回模型，保留重复引用。`pres.parts.theme()` 读取主 Part 直接关联的主题。`slide.parts.theme()` 经本页版式和母版读取主题，不回退到主 Part 的主题，也不合并 `themeOverride`。单条关系缺失时返回 `undefined`。同一演示文稿内的入口按规范路径共享实例。版式和母版错误分别抛出 `INVALID_SLIDE_LAYOUT` 和 `INVALID_SLIDE_MASTER`，主题错误抛出 `DrawingMlError('INVALID_THEME')`。
 
-`pres.parts.notesMaster()` 和 `pres.parts.handoutMaster()` 按主 Part 的引用读取备注母版与讲义母版。引用省略时返回 `undefined`。`slide.parts.notesMaster()` 仅沿本页的备注页关系查找母版，缺少备注页或其母版关系时返回 `undefined`。相同路径的备注母版共享实例。无效的母版引用或声明分别触发 `INVALID_NOTES_MASTER` 或 `INVALID_HANDOUT_MASTER`。
+`pres.parts.notesMaster()` 和 `pres.parts.handoutMaster()` 按主 Part 的引用读取备注母版与讲义母版。引用省略时返回 `undefined`。`slide.parts.notesMaster()` 仅沿本页的备注页关系查找母版，缺少备注页或其母版关系时返回 `undefined`。无效的母版引用或声明分别触发 `INVALID_NOTES_MASTER` 或 `INVALID_HANDOUT_MASTER`。
 
 `slide.parts.notesSlide()` 返回关联的 `NotesSlidePart`，没有备注关系时返回 `undefined`。通过 `cSld.spTree.children` 中的形状检查占位符声明与文本。单页备注关系多条、目标为外部或缺失、备注页声明非法时抛出 `INVALID_NOTES_SLIDE`。
 
