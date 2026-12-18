@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Internal shared DrawingML (ECMA-376 Part 1 §20.1 `a:` Main and §21.2 `c:` Chart) streaming parser in pure TypeScript, built for format packages such as `@ooxml-inspector/xlsx` (and future `docx`/`pptx` packages).
+Internal shared DrawingML (ECMA-376 Part 1 §20.1 `a:` Main, §21.2 `c:` Chart and MS-ODRAWXML §5.15 `cs:` chart styles and colors and §5.22 `cx:` ChartEx) streaming parser in pure TypeScript, built for format packages such as `@ooxml-inspector/xlsx` (and future `docx`/`pptx` packages).
 
 End users inspecting Office documents should install `ooxml-inspector` or `@ooxml-inspector/xlsx` rather than depending on this package directly.
 
@@ -15,13 +15,17 @@ End users inspecting Office documents should install `ooxml-inspector` or `@ooxm
 ## Scope
 
 - **Standalone DrawingML Parts**:
-  - `parseThemePart(part)` → `ThemePart` (`a:theme`, Transitional & Strict) with `extLst` and lazy cached `xmlDocument()`.
-  - `parseChartPart(part)` → `ChartPart` (`c:chartSpace`, Transitional & Strict) covering all 16 ECMA-376 chart plot types, 4 axis types, series caches/formulas, titles, legends, data labels, trendlines, error bars, print settings, and `extLst`, with lazy cached `xmlDocument()`.
+  - `parseThemePart(part)` → `ThemePart` (`a:theme`, Transitional & Strict) with color and font schemes, fill, line, effect, and background fill styles, and a lazy, cached `xmlDocument()`. In the root `extLst`, `themeFamily` provides the theme name, theme ID, and variant ID. Unknown extensions retain their XML nodes.
+  - `parseChartPart(part)` → `ChartPart` (`c:chartSpace`, Transitional & Strict) covering all 16 ECMA-376 chart plot types, 4 axis types, display unit labels, series caches/formulas, titles, legends, 3D walls and floors, picture options, data labels, PivotChart formats, drop lines, high-low lines, up/down bars, trendlines, error bars, surface chart band formats, print settings, and `extLst`, with lazy cached `xmlDocument()`.
+  - `parseChartExPart(part)` → `ChartExPart` (`cx:chartSpace`) with data dimensions, series layout, data labels, axis scaling, chart and data point formatting, and dashboard declarations.
+  - `parseChartStylePart(part)` → `ChartStylePart` (`cs:chartStyle`) with style references, formatting properties and marker layout for chart elements.
+  - `parseChartColorStylePart(part)` → `ChartColorStylePart` (`cs:colorStyle`) with the mapping method, colors, variations and extensions.
 - **Host-agnostic `a:` subtree streaming readers**:
   - Colors: `readDrawingColor`, `readDrawingColorElement`, `isDrawingColorTag`.
   - Geometry & transforms: `parseDrawingCoordinate`, `parsePositiveCoordinate`, `readDrawingPoint2D`, `readDrawingSize2D`, `readDrawingTransform2D`, `readDrawingGroupTransform2D`, `readDrawingRelativeRect`.
-  - Shape & picture properties: `readNonVisualDrawingProps`, `isDrawingFillTag`, `readDrawingFill`, `readDrawingBlipFill` (tile and stretch), `readDrawingLineProperties`, `readDrawingShapeProperties` (preset adjustments and custom geometry), `readDrawingGroupShapeProperties`.
-  - Text bodies: `readDrawingTextBody`, `drawingTextBodyToPlainText`.
+  - Non-visual properties: shared metadata (`readNonVisualDrawingProps`, including hyperlinks and creation IDs), object locks and connector endpoints (`readDrawingNonVisual*Props`).
+  - Shape & picture properties: `isDrawingFillTag`, `readDrawingFill` (including linear and path gradients), `readDrawingBlipFill` (tile, stretch, picture effects, and compression settings), `readDrawingLineProperties` (dashes, joins, and line ends), `readDrawingShapeProperties` (preset adjustments, custom geometry, and 3D shape properties), `readDrawingShapeStyle`, `readDrawingGroupShapeProperties`. Both shape readers expose glow, outer shadow, soft edges, and 3D scene properties.
+  - Text bodies: `readDrawingTextBody` (including insets, overflow, columns, autofit, list styles, paragraph layout, default character properties, bullets and numbering, fonts, spacing, highlights, and underlines), `drawingTextBodyToPlainText`.
 - **Out of scope**: Format-specific anchors and hosts (`xdr:` SpreadsheetML Drawing, `wp:` WordprocessingML Drawing, `p:` PresentationML shapes) and format-specific theme index mapping remain in each format package.
 
 ## Usage (Format Packages)
@@ -50,7 +54,7 @@ if (chartPart) {
 ## Error Handling
 
 - `DrawingMlError` (with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'` and optional `path`): Thrown on DrawingML structure/schema validation errors, missing required elements/attributes, sequence or mutually exclusive choice violations, or out-of-range values. (`parseThemePart` also wraps malformed XML `XmlError` into `DrawingMlError('INVALID_THEME', ..., { cause })`.)
-- `XmlError` (from `@ooxml-inspector/xml`): Propagated directly when `parseChartPart` or shared `a:` readers encounter syntactically malformed XML or invalid UTF-8.
+- `XmlError` (from `@ooxml-inspector/xml`): Propagated directly when `parseChartPart`, `parseChartExPart`, `parseChartStylePart`, `parseChartColorStylePart` or shared `a:` readers encounter syntactically malformed XML or invalid UTF-8.
 
 ## License
 

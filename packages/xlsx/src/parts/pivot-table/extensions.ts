@@ -2,9 +2,9 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { X14, isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseXmlBoolean } from '../../common/xml-attr.js';
-import { XlsxError } from '../../errors.js';
 import { readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { invalid, optional } from '../shared/pivot-attributes.js';
 
 const LAYOUT_NS = 'http://schemas.microsoft.com/office/spreadsheetml/2016/pivotdefaultlayout';
 const METHODS = [
@@ -57,16 +57,8 @@ export type PivotTableExtension =
     | PivotTableDefinition16Extension
     | UnknownExtension;
 
-function invalid(path: string, reason: string) {
-    return new XlsxError('INVALID_PIVOT_TABLE', `${reason} in ${path}`, { path });
-}
-
 function flag(tag: XmlStartTag, path: string, name: string) {
-    const raw = tag.attr(name);
-    if (raw === undefined) return;
-    const value = parseXmlBoolean(raw);
-    if (value === undefined) throw invalid(path, `Invalid ${name} on <${tag.name}>`);
-    return value;
+    return optional(tag, path, name, parseXmlBoolean);
 }
 
 function readDefinition(

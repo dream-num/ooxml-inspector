@@ -2,7 +2,6 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseCellRange } from '../../common/cell-ref.js';
 import {
     SPREADSHEET_STRICT_NS,
     X14,
@@ -30,12 +29,22 @@ import {
     requiredText,
 } from '../shared/pivot-cache-attributes.js';
 import { type PivotCalculatedItem, readCalculatedItems } from './calculated-items.js';
+import { readFieldGroup } from './field-group.js';
+import type { PivotFieldGroup } from './field-group.js';
 import { readSharedItems } from './shared-items.js';
 import type { PivotSharedItems } from './shared-items.js';
+import { type PivotCacheSource, readSource } from './source.js';
 
 export type { PivotSharedItem, PivotSharedItemFormatting } from '../shared/pivot-item.js';
 export type { PivotCalculatedItem } from './calculated-items.js';
+export type { PivotFieldGroup, PivotRangePr } from './field-group.js';
 export type { PivotSharedItems } from './shared-items.js';
+export type {
+    PivotCacheSource,
+    PivotConsolidation,
+    PivotConsolidationPage,
+    PivotRangeSet,
+} from './source.js';
 
 /**
  * 透视缓存定义（ECMA-376 Part 1 §18.10.1.67）。记录 Part 单独存储。
@@ -87,24 +96,6 @@ export interface X14PivotCacheDefinitionExtension {
 }
 
 /**
- * 透视缓存来源（ECMA-376 Part 1 §18.10.1.7、§18.10.1.95）。
- * @public
- */
-export interface PivotCacheSource {
-    readonly type: 'worksheet' | 'external' | 'consolidation' | 'scenario';
-    readonly connectionId: number | undefined;
-    readonly worksheetSource:
-        | {
-              readonly ref: string | undefined;
-              readonly name: string | undefined;
-              readonly sheet: string | undefined;
-              readonly rId: string | undefined;
-          }
-        | undefined;
-    readonly extLst: readonly UnknownExtension[];
-}
-
-/**
  * 透视缓存字段（ECMA-376 Part 1 §18.10.1.3）。
  * @public
  */
@@ -123,6 +114,7 @@ export interface PivotCacheField {
     readonly mappingCount: number | undefined;
     readonly memberPropertyField: boolean | undefined;
     readonly sharedItems: PivotSharedItems | undefined;
+    readonly fieldGroup: PivotFieldGroup | undefined;
     readonly mpMap: readonly { readonly v: number | undefined }[];
     readonly extLst: readonly UnknownExtension[];
 }
@@ -250,52 +242,6 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
     });
 }
 
-// Excel 重存时会去掉 A1 引用中的绝对标记。校验副本，模型仍保留原文。
-function validSourceRef(ref: string): boolean {
-    if (!ref.includes('$')) return parseCellRange(ref) !== undefined;
-    const relative = ref.replace(/(^|:)\$?([a-zA-Z]+)\$?(\d+)(?=:|$)/g, '$1$2$3');
-    return parseCellRange(relative) !== undefined;
-}
-
-function readSource(r: XmlReader, tag: XmlStartTag, path: string): PivotCacheSource {
-    const type = tag.attr('type');
-    if (
-        type !== 'worksheet' &&
-        type !== 'external' &&
-        type !== 'consolidation' &&
-        type !== 'scenario'
-    ) {
-        throw invalid(path, 'Missing or invalid type on <cacheSource>');
-    }
-    const connectionId = optionalAttr(tag, path)('connectionId', parseUnsignedInt);
-    let worksheetSource: PivotCacheSource['worksheetSource'];
-    let extLst: readonly UnknownExtension[] = [];
-    let seen = false;
-    r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace)) return;
-        if (seen) throw invalid(path, 'Multiple children in <cacheSource>');
-        seen = true;
-        if (child.name === 'worksheetSource') {
-            const attr = optionalAttr(child, path);
-            const ref = child.attr('ref');
-            if (ref !== undefined && !validSourceRef(ref))
-                throw invalid(path, 'Invalid ref on <worksheetSource>');
-            worksheetSource = {
-                ref,
-                name: attr('name', decodeXstring),
-                sheet: attr('sheet', decodeXstring),
-                rId: relationshipId(child, path),
-            };
-            readLeaf(r, child, path);
-        } else if (child.name === 'extLst') {
-            extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_CACHE_DEFINITION', path);
-        } else if (child.name !== 'consolidation') {
-            throw invalid(path, `Unexpected <${child.name}> in <cacheSource>`);
-        }
-    });
-    return { type, connectionId, worksheetSource, extLst };
-}
-
 function readFields(r: XmlReader, tag: XmlStartTag, path: string) {
     const count = optionalAttr(tag, path)('count', parseUnsignedInt);
     const fields: PivotCacheField[] = [];
@@ -312,15 +258,15 @@ function readField(r: XmlReader, tag: XmlStartTag, path: string): PivotCacheFiel
     const name = requiredText(tag, 'name', path);
     let sharedItems: PivotSharedItems | undefined;
     let extLst: readonly UnknownExtension[] | undefined;
-    let seenGroup = false;
+    let fieldGroup: PivotFieldGroup | undefined;
     const mpMap: { v: number | undefined }[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetNs(child.namespace)) return;
         if (extLst) throw invalid(path, 'Unexpected element after <extLst> in <cacheField>');
-        if (child.name === 'sharedItems' && !sharedItems && !seenGroup && !mpMap.length) {
+        if (child.name === 'sharedItems' && !sharedItems && !fieldGroup && !mpMap.length) {
             sharedItems = readSharedItems(r, child, path);
-        } else if (child.name === 'fieldGroup' && !seenGroup && !mpMap.length) {
-            seenGroup = true;
+        } else if (child.name === 'fieldGroup' && !fieldGroup && !mpMap.length) {
+            fieldGroup = readFieldGroup(r, child, path);
         } else if (child.name === 'mpMap') {
             mpMap.push({ v: optionalAttr(child, path)('v', parseSignedInt) });
             readLeaf(r, child, path);
@@ -343,6 +289,7 @@ function readField(r: XmlReader, tag: XmlStartTag, path: string): PivotCacheFiel
         mappingCount: attr('mappingCount', parseUnsignedInt),
         memberPropertyField: attr('memberPropertyField', parseXmlBoolean),
         sharedItems,
+        fieldGroup,
         mpMap,
         extLst: extLst ?? [],
     };

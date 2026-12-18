@@ -323,6 +323,290 @@ it.each([
     );
 });
 
+describe('透视缓存字段分组', () => {
+    const parts = (body: string) =>
+        workbook(
+            definition(
+                `${source}<cacheFields><cacheField name="F">${body}</cacheField></cacheFields>`,
+            ),
+        ).parts;
+    const field = (body: string) => parts(body).pivotCacheDefinition(42)?.cacheFields.fields[0];
+    const group = (body: string) => field(`<fieldGroup>${body}</fieldGroup>`)?.fieldGroup;
+    it('区分省略、空分组与只有引用的声明，不解引用字段或重算计数', () => {
+        expect(field('')?.fieldGroup).toBeUndefined();
+        expect(group('')).toStrictEqual({
+            par: undefined,
+            base: undefined,
+            rangePr: undefined,
+            discretePr: undefined,
+            groupItems: undefined,
+        });
+        expect(
+            field('<sharedItems/><fieldGroup par="4294967295" base="0"/><mpMap v="-1"/><extLst/>'),
+        ).toMatchObject({
+            fieldGroup: { par: 4294967295, base: 0 },
+            mpMap: [{ v: -1 }],
+        });
+        expect(
+            group(
+                '<discretePr count="0"><x v="5"/><x v="0"/></discretePr><groupItems><s v="G"/></groupItems>',
+            )?.discretePr,
+        ).toEqual({
+            count: 0,
+            x: [{ v: 5 }, { v: 0 }],
+        });
+    });
+    it('保留显式默认值和小数，忽略外来命名空间中的同名项', () => {
+        const data =
+            group(`<rangePr groupBy="range" autoStart="1" autoEnd="true" groupInterval="1" startNum="-2.5" endNum="1E1"/>
+            <groupItems count="1" xmlns:f="urn:other"><f:s v="other"/><s v="A_x0020_B"/><b v="0"/><m/>
+            <n v="2.5"/><e v="#DIV/0!"/><d v="2024-01-01T00:00:00"/></groupItems>`);
+        expect(data?.rangePr).toMatchObject({
+            groupBy: 'range',
+            autoStart: true,
+            autoEnd: true,
+            groupInterval: 1,
+            startNum: -2.5,
+            endNum: 10,
+        });
+        expect(data?.groupItems).toMatchObject({
+            count: 1,
+            items: [
+                { type: 's', v: 'A B' },
+                { type: 'b', v: false },
+                { type: 'm' },
+                { type: 'n', v: 2.5 },
+                { type: 'e', v: '#DIV/0!' },
+                { type: 'd', v: '2024-01-01T00:00:00' },
+            ],
+        });
+    });
+    it.each([
+        'groupInterval="0.5"',
+        'groupBy="days" endDate="2024-01-01T00:00:00" groupInterval="32767"',
+        'startDate="2024-01-01T00:00:00.0001" endDate="2024-01-01T00:00:00.0002"',
+        'startDate="2024-01-01T02:00:00+03:00" endDate="2024-01-01T00:00:00Z"',
+        'startDate="2024-01-01T00:00:00" endDate="2024-01-01T00:00:00Z"',
+    ])('保留范围声明 %s', (attrs) => {
+        expect(group(`<rangePr ${attrs}/><groupItems><m/></groupItems>`)?.rangePr).toBeDefined();
+    });
+    it.each([
+        ['days', 32768],
+        ['months', 32768],
+        ['months', 32769],
+    ] as const)('保留 %s 分组步长 %i', (unit, interval) => {
+        const range = `<rangePr groupBy="${unit}" startDate="2024-01-01T00:00:00" groupInterval="${interval}"/>`;
+        expect(group(`${range}<groupItems><m/></groupItems>`)?.rangePr?.groupInterval).toBe(
+            interval,
+        );
+    });
+    it.each(['seconds', 'minutes', 'hours', 'days', 'months', 'quarters', 'years'])(
+        '读取 %s 分组',
+        (unit) => {
+            expect(
+                group(
+                    `<rangePr groupBy="${unit}" startDate="2024-01-01T00:00:00"/><groupItems><m/></groupItems>`,
+                )?.rangePr,
+            ).toMatchObject({ groupBy: unit, groupInterval: undefined });
+        },
+    );
+    it.each([
+        '<fieldGroup par="1"><rangePr/><groupItems><m/></groupItems></fieldGroup>',
+        '<fieldGroup par="1"><rangePr groupBy="range"/><groupItems><m/></groupItems></fieldGroup>',
+        '<fieldGroup/><fieldGroup/>',
+        '<fieldGroup/><sharedItems/>',
+        '<mpMap/><fieldGroup/>',
+        '<fieldGroup par="-1"/>',
+        '<fieldGroup base="4294967296"/>',
+        ...[
+            '<rangePr/>',
+            '<discretePr><x v="1"/></discretePr>',
+            '<rangePr/><discretePr><x v="0"/></discretePr><groupItems><m/></groupItems>',
+            '<groupItems><m/></groupItems><rangePr/>',
+            ...[
+                'startDate="2024-01-02T00:00:00" endDate="2024-01-01T00:00:00"',
+                'startDate="2024-01-01T00:00:00.5Z" endDate="2024-01-01T02:00:00.50+02:00"',
+                'startDate="2024-01-01T24:00:00" endDate="2024-01-02T00:00:00"',
+                'groupBy="days"',
+                'groupInterval="0"',
+                'groupInterval="-1"',
+                'groupBy="days" startDate="2024-01-01T00:00:00" groupInterval="1.5"',
+                'startNum="2" endNum="1"',
+                'startNum="0" endNum="0"',
+                'startNum="1" endDate="2024-01-01T00:00:00"',
+            ].map((a) => `<rangePr ${a}/><groupItems><m/></groupItems>`),
+            '<bad/>',
+            ...[
+                '<rangePr/><rangePr/>',
+                '<rangePr><x/></rangePr>',
+                '<rangePr groupBy="month"/>',
+                '<rangePr autoEnd="on"/>',
+                '<rangePr groupInterval="abc"/>',
+                '<rangePr startDate="2023-13-01T00:00:00"/>',
+                '<rangePr endDate="2025"/>',
+                '<discretePr/>',
+                '<discretePr><x/></discretePr>',
+                '<discretePr><x v="-1"/></discretePr>',
+                '<discretePr><x v="0"><s/></x></discretePr>',
+                '<discretePr><n v="0"/></discretePr>',
+                '<discretePr><x v="0"/></discretePr><rangePr/>',
+            ].map((child) => `${child}<groupItems><m/></groupItems>`),
+            '<groupItems/>',
+            '<groupItems count="-1"><m/></groupItems>',
+            '<groupItems><x v="1"/></groupItems>',
+            '<groupItems><n/></groupItems>',
+            '<groupItems><s v="A"/></groupItems><groupItems><m/></groupItems>',
+            '<groupItems><m/></groupItems><discretePr><x v="0"/></discretePr>',
+        ].map((x) => `<fieldGroup>${x}</fieldGroup>`),
+    ])('按需读取时拒绝非法分组 %#', (body) => {
+        const model = parts(body);
+        expect(() => model.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PIVOT_CACHE_DEFINITION',
+                path: '/custom/cache.xml',
+            }),
+        );
+    });
+});
+
+describe('透视缓存的合并计算来源', () => {
+    function part(body: string, attrs = '') {
+        return workbook(
+            definition(
+                `<cacheSource type="consolidation"><consolidation ${attrs}>${body}</consolidation></cacheSource>${fields}`,
+            ),
+        ).parts;
+    }
+    const ranges = '<rangeSets><rangeSet ref="G1:I3" sheet="Sheet1"/></rangeSets>';
+    const pages = '<pages><page/></pages>';
+
+    it('保留原始区域、命名区域、重复位置和未解析的关系与页项索引', () => {
+        const xml = `<rangeSets xmlns:x="urn:other" count="20">
+            <rangeSet sheet="Sheet_x0020_A" ref="$g$1:$I3" rel:id="elsewhere" i1="+0" i4="4294967295"/>
+            <x:rangeSet/><rangeSet name="First_x0020_Sales"/><rangeSet name="First_x0020_Sales"/>
+        </rangeSets>`;
+        const p = part(xml, 'autoPage="true"');
+        const def = p.pivotCacheDefinition(42);
+        expect(def).toBe(p.pivotCacheDefinitions()[0]);
+        expect(def?.cacheSource).toMatchObject({
+            type: 'consolidation',
+            worksheetSource: undefined,
+            consolidation: {
+                autoPage: true,
+                pages: undefined,
+                rangeSets: {
+                    count: 20,
+                    ranges: [
+                        {
+                            ref: '$g$1:$I3',
+                            sheet: 'Sheet A',
+                            rId: 'elsewhere',
+                            i1: 0,
+                            i2: undefined,
+                            i4: 4294967295,
+                        },
+                        { ref: undefined, name: 'First Sales', rId: undefined },
+                        { name: 'First Sales' },
+                    ],
+                },
+            },
+        });
+    });
+
+    it('支持四个页字段、空页与空名称，不按声明计数截断', () => {
+        const xml = `<pages count="0" xmlns:x="urn:other">
+            <x:page/><page count="2"><x:pageItem/></page>
+            <page><pageItem name=""/><pageItem name="Q_x0031_"/></page>
+            <page/><page/>
+        </pages><rangeSets><rangeSet i1="0" i2="1" i3="2" i4="3"/></rangeSets>`;
+        expect(part(xml).pivotCacheDefinition(42)?.cacheSource.consolidation).toMatchObject({
+            autoPage: undefined,
+            pages: {
+                count: 0,
+                fields: [
+                    { count: 2, items: [] },
+                    { count: undefined, items: [{ name: '' }, { name: 'Q1' }] },
+                    { items: [] },
+                    { items: [] },
+                ],
+            },
+            rangeSets: { count: undefined, ranges: [{ i1: 0, i2: 1, i3: 2, i4: 3 }] },
+        });
+    });
+
+    it('合并计算来源要求对应子元素，不改变普通工作表来源的省略规则', () => {
+        const missing = workbook(definition(`<cacheSource type="consolidation"/>${fields}`));
+        expect(() => missing.parts.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_CACHE_DEFINITION' }),
+        );
+        expect(
+            workbook(
+                definition(`<cacheSource type="worksheet"/>${fields}`),
+            ).parts.pivotCacheDefinition(42)?.cacheSource.consolidation,
+        ).toBeUndefined();
+    });
+
+    it.each([
+        ...['worksheet', 'external', 'scenario'].map(
+            (type) =>
+                `<cacheSource type="${type}"><consolidation>${ranges}</consolidation></cacheSource>`,
+        ),
+        '<cacheSource type="consolidation"><worksheetSource/></cacheSource>',
+        `<cacheSource type="consolidation"><consolidation>${ranges}</consolidation><extLst/></cacheSource>`,
+    ])('拒绝与来源类型冲突的子元素或多个来源区块 %#', (sourceXml) => {
+        const wb = workbook(definition(sourceXml + fields));
+        expect(() => wb.parts.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_CACHE_DEFINITION' }),
+        );
+    });
+
+    it.each([
+        ['', ''],
+        [ranges, 'autoPage="yes"'],
+        [ranges, 'autoPage="&#160;1"'],
+        ...[
+            pages,
+            ranges + pages,
+            ranges + ranges,
+            pages + pages + ranges,
+            `<unexpected/>${ranges}`,
+            '<rangeSets/>',
+            '<rangeSets count="-1"><rangeSet/></rangeSets>',
+            '<rangeSets><x/></rangeSets>',
+            ...[
+                '<pages/>',
+                '<pages count="-1"><page/></pages>',
+                '<pages><page/><page/><page/><page/><page/></pages>',
+                '<pages><other/></pages>',
+                '<pages><page count="1.1"/></pages>',
+                '<pages><page><pageItem/></page></pages>',
+                '<pages><page><other/></page></pages>',
+                '<pages><page><pageItem name="A"><other/></pageItem></page></pages>',
+            ].map((p) => p + ranges),
+            '<rangeSets><rangeSet><x/></rangeSet></rangeSets>',
+            ...[
+                'ref="A0"',
+                'ref="B4:A1"',
+                'ref="G1:I3" name="Sales"',
+                'rel:id="  "',
+                'i1="-1"',
+                'i2="1.2"',
+                'i3="&#160;2"',
+                'i4="4294967296"',
+            ].map((a) => `<rangeSets><rangeSet ${a}/></rangeSets>`),
+        ].map((b) => [b, '']),
+    ])('按需拒绝非法合并来源 %#', (body, attrs) => {
+        const p = part(body, attrs);
+        expect(p.workbook.pivotCaches).toHaveLength(1);
+        expect(() => p.pivotCacheDefinitions()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PIVOT_CACHE_DEFINITION',
+                path: '/custom/cache.xml',
+            }),
+        );
+    });
+});
+
 describe('透视缓存计算项', () => {
     const extension = '<extLst><ext uri="u"><v:detail xmlns:v="urn:test"/></ext></extLst>';
     const item = (body: string, attrs = '') => `<calculatedItem ${attrs}>${body}</calculatedItem>`;

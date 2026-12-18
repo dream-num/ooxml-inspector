@@ -192,3 +192,62 @@ describe('parts/chartsheet (parseChartsheetPart & FWorkbook.chartsheets)', () =>
         expect(() => brokenWb.chartsheets()).toThrow(XlsxError);
     });
 });
+
+describe('图表工作表自定义视图', () => {
+    const guid = '{12345678-1234-ABCD-ABCD-123456789ABC}';
+    function parse(body: string) {
+        const part = makeChartsheetPart(
+            `<chartsheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}"><sheetViews><sheetView workbookViewId="0"/></sheetViews>${body}<drawing r:id="chart"/></chartsheet>`,
+        );
+        return parseChartsheetPart(part).customSheetViews;
+    }
+    it('区分省略与空容器，使用图表工作表页面设置', () => {
+        expect(parse('')).toBeUndefined();
+        expect(parse('<customSheetViews/>')).toEqual([]);
+        expect(
+            parse(
+                `<customSheetViews><customSheetView guid="${guid}" state="hidden" zoomToFit="0" scale="400"><pageSetup orientation="portrait" r:id="rId5"/></customSheetView></customSheetViews>`,
+            ),
+        ).toMatchObject([
+            {
+                guid,
+                zoomToFit: false,
+                scale: 400,
+                state: 'hidden',
+                pageSetup: { orientation: 'portrait', rId: 'rId5' },
+            },
+        ]);
+    });
+    it.each([
+        '<extLst/>',
+        '<pane/>',
+        '<headerFooter/><pageSetup/>',
+        '<pageSetup/><pageSetup/>',
+        '<pageMargins/>',
+        '<pageSetup orientation="bad"/>',
+    ])('拒绝非法图表工作表内容 %s', (body) => {
+        expect(() =>
+            parse(
+                `<customSheetViews><customSheetView guid="${guid}">${body}</customSheetView></customSheetViews>`,
+            ),
+        ).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_CHARTSHEET',
+                path: '/xl/chartsheets/sheet1.xml',
+            }),
+        );
+    });
+    it.each([0, 9, 401, 4294967295])('保留图表工作表缩放声明 %i', (scale) => {
+        const views = parse(
+            `<customSheetViews><customSheetView guid="${guid}" scale="${scale}"/></customSheetViews>`,
+        );
+        expect(views?.[0]?.scale).toBe(scale);
+    });
+    it('拒绝图表工作表的负缩放值', () => {
+        expect(() =>
+            parse(
+                `<customSheetViews><customSheetView guid="${guid}" scale="-1"/></customSheetViews>`,
+            ),
+        ).toThrowError(expect.objectContaining({ code: 'INVALID_CHARTSHEET' }));
+    });
+});

@@ -15,6 +15,7 @@ import {
 import { XlsxError } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { readRevisionUid } from '../shared/revision-uid.js';
 import { readAutoFilter, readSortState } from '../worksheet/auto-filter.js';
 import type { AutoFilter, SortState } from '../worksheet/auto-filter.js';
 
@@ -66,6 +67,8 @@ export interface XmlColumnPr {
  */
 export interface TableColumn {
     readonly id: number;
+    /** `xr3:uid`，省略时为 `undefined`。 */
+    readonly uid: string | undefined;
     readonly uniqueName: string | undefined;
     readonly name: string;
     readonly totalsRowFunction: TotalsRowFunction | undefined;
@@ -100,6 +103,8 @@ export interface TableStyleInfo {
  */
 export interface TablePart extends XmlPartModel {
     readonly id: number;
+    /** `xr:uid`，省略时为 `undefined`。 */
+    readonly uid: string | undefined;
     readonly name: string | undefined;
     readonly displayName: string;
     readonly comment: string | undefined;
@@ -163,6 +168,7 @@ export function parseTablePart(part: Part): TablePart {
     const partPath = part.path;
 
     let id = 0;
+    let uid: string | undefined;
     let name: string | undefined;
     let displayName = '';
     let comment: string | undefined;
@@ -200,6 +206,7 @@ export function parseTablePart(part: Part): TablePart {
             );
         }
 
+        uid = readRevisionUid(root, partPath, 'INVALID_TABLE');
         const rawId = root.attr('id');
         const parsedId = rawId !== undefined ? parsePositiveUnsignedInt(rawId) : undefined;
         if (parsedId === undefined) {
@@ -373,6 +380,7 @@ export function parseTablePart(part: Part): TablePart {
         rawPart: part,
         xmlDocument: createLazyXmlDocument(bytes),
         id,
+        uid,
         name,
         displayName,
         comment,
@@ -454,6 +462,7 @@ function readTableColumns(
 }
 
 function readTableColumn(r: XmlReader, tag: XmlStartTag, partPath: string): TableColumn {
+    const uid = readRevisionUid(tag, partPath, 'INVALID_TABLE');
     const rawId = tag.attr('id');
     const id = rawId !== undefined ? parseUnsignedInt(rawId) : undefined;
     if (id === undefined) {
@@ -510,6 +519,7 @@ function readTableColumn(r: XmlReader, tag: XmlStartTag, partPath: string): Tabl
 
     return {
         id,
+        uid,
         uniqueName: decodeOptionalXstring(tag.attr('uniqueName')),
         name: decodeXstring(rawName),
         totalsRowFunction: parseOptionalEnum<TotalsRowFunction>(
