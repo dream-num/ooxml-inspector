@@ -14,6 +14,8 @@ import { readBlip } from './blip.js';
 import type { DrawingBlip } from './blip.js';
 import { readDrawingColor, readOptionalDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
+import { readDrawingEffectList } from './effects.js';
+import type { DrawingEffectList } from './effects.js';
 import {
     parseDrawingCoordinate,
     parseLineWidth,
@@ -32,6 +34,7 @@ import {
     type DrawingPresetGeometry,
     ShapeGeometryReader,
 } from './shape-geometry.js';
+import { RECT_ALIGNMENTS, readToken } from './tokens.js';
 
 /**
  * 渐变停靠点（`<a:gs>`，ECMA-376 Part 1 §20.1.8.36）。
@@ -78,7 +81,7 @@ export interface DrawingTileInfo {
     readonly sx: number | undefined;
     readonly sy: number | undefined;
     readonly flip: 'none' | 'x' | 'y' | 'xy' | undefined;
-    readonly algn: 'tl' | 't' | 'tr' | 'l' | 'ctr' | 'r' | 'bl' | 'b' | 'br' | undefined;
+    readonly algn: (typeof RECT_ALIGNMENTS)[number] | undefined;
 }
 
 /**
@@ -142,6 +145,7 @@ export interface DrawingShapeProperties {
     readonly prstGeom: DrawingPresetGeometry | undefined;
     readonly fill: DrawingFill | undefined;
     readonly ln: DrawingLineProperties | undefined;
+    readonly effectLst: DrawingEffectList | undefined;
 }
 
 /**
@@ -152,6 +156,7 @@ export interface DrawingGroupShapeProperties {
     readonly bwMode: string | undefined;
     readonly xfrm: DrawingGroupTransform2D | undefined;
     readonly fill: DrawingFill | undefined;
+    readonly effectLst: DrawingEffectList | undefined;
 }
 
 const FILL_NAMES = new Set<string>([
@@ -163,7 +168,6 @@ const FILL_NAMES = new Set<string>([
     'grpFill',
 ]);
 const TILE_FLIPS = ['none', 'x', 'y', 'xy'] as const;
-const RECT_ALIGNMENTS = ['tl', 't', 'tr', 'l', 'ctr', 'r', 'bl', 'b', 'br'] as const;
 const LINE_CAPS = new Set<string>(['rnd', 'sq', 'flat']);
 const LINE_CMPDS = new Set<string>(['sng', 'dbl', 'thickThin', 'thinThick', 'tri']);
 const LINE_ALGNS = new Set<string>(['ctr', 'in']);
@@ -364,28 +368,6 @@ function readGradientFill(
     });
     return { type: 'gradFill', stops, flip, rotWithShape, shade, tileRect };
 }
-
-function readToken<T extends string>(
-    tag: XmlStartTag,
-    name: string,
-    values: readonly T[],
-    errorCode: DrawingMlErrorCode,
-    partPath: string,
-): T | undefined {
-    const raw = tag.attr(name);
-    if (raw === undefined) return undefined;
-    const token = trimXmlWs(raw);
-    const value = values.find((v) => v === token);
-    if (value === undefined) {
-        throw new DrawingMlError(
-            errorCode,
-            `Invalid ${name} ${JSON.stringify(raw)} on <a:${tag.name}> in ${partPath}`,
-            { path: partPath },
-        );
-    }
-    return value;
-}
-
 function readTileInfo(
     r: XmlReader,
     tag: XmlStartTag,
@@ -703,6 +685,7 @@ export function readDrawingShapeProperties(
     let prstGeom: DrawingPresetGeometry | undefined;
     let fill: DrawingFill | undefined;
     let ln: DrawingLineProperties | undefined;
+    let effectLst: DrawingEffectList | undefined;
     // CT_ShapeProperties 顺序：1=xfrm, 2=(custGeom|prstGeom), 3=EG_FillProperties,
     // 4=ln, 5=(effectLst|effectDag), 6=scene3d, 7=sp3d, 8=extLst
     let stage = 0;
@@ -770,6 +753,9 @@ export function readDrawingShapeProperties(
                 );
             }
             stage = 5;
+            if (child.name === 'effectLst') {
+                effectLst = readDrawingEffectList(r, dmlNs, errorCode, partPath);
+            }
             return;
         }
         if (child.name === 'scene3d') {
@@ -806,7 +792,7 @@ export function readDrawingShapeProperties(
         }
     });
 
-    return { bwMode, xfrm, custGeom, prstGeom, fill, ln };
+    return { bwMode, xfrm, custGeom, prstGeom, fill, ln, effectLst };
 }
 
 /**
@@ -825,6 +811,7 @@ export function readDrawingGroupShapeProperties(
 
     let xfrm: DrawingGroupTransform2D | undefined;
     let fill: DrawingFill | undefined;
+    let effectLst: DrawingEffectList | undefined;
     // CT_GroupShapeProperties 顺序：1=xfrm, 2=EG_FillProperties, 3=(effectLst|effectDag), 4=scene3d, 5=extLst
     let stage = 0;
 
@@ -865,6 +852,9 @@ export function readDrawingGroupShapeProperties(
                 );
             }
             stage = 3;
+            if (child.name === 'effectLst') {
+                effectLst = readDrawingEffectList(r, dmlNs, errorCode, partPath);
+            }
             return;
         }
         if (child.name === 'scene3d') {
@@ -890,5 +880,5 @@ export function readDrawingGroupShapeProperties(
         }
     });
 
-    return { bwMode, xfrm, fill };
+    return { bwMode, xfrm, fill, effectLst };
 }

@@ -194,7 +194,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次调 `ws.parts.threadedComments()`、`ws.threadedComments()` 或 `FCell.threadedComments()`；按路径复用 Part 并缓存 | `[MS-XLSX]` 线程批注与 `mentions` 范围校验、`extLst` |
 | `xl/slicers/slicer*.xml` | `SlicersPart` | `ws.parts.slicers()` | 首次调用时按声明顺序读取，按路径复用 Part 并缓存 | 视图列表、缓存名称、标题、样式和布局属性 |
 | `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | `xdr:` 三类锚点、五类图形对象（并列保留含超链接与创建标识的 `cNvPr` 和[专属非视觉属性](../drawingml.md)）、`contentPart` 引用及 [`mc:AlternateContent` 分支](../../research/xlsx/drawing-alternatives.md)，内部 `a:` 子树委托 `drawingml`。根元素 `CT_Drawing` 无 `<extLst>` |
-| `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
+| `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含配色方案、字体方案、效果样式和 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 按锚点顺序收集各分支的普通图表，由 [`drawingml`](../drawingml.md) 解析 |
 | `xl/charts/chartEx*.xml` | `ChartExPart` | `ws.parts.chartEx()` / `cs.parts.chartEx()` | 首次调 `parts.chartEx()`，按路径缓存 | 按锚点顺序收集各分支的[扩展图表](../../research/drawingml/chart-ex.md)，由 [`drawingml`](../drawingml.md) 解析 |
 | `xl/charts/style*.xml` | `ChartStylePart` | `wb.parts.chartStyle(chart)` | 首次请求该图表的样式，按目标路径缓存 | 沿普通图表或 ChartEx 的关系读取[样式声明](../../research/drawingml/chart-style.md) |
@@ -367,6 +367,8 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 31. [对象锁定与连接线端点](../../research/drawingml/main/object-locks.md) 对照对象锁定与工作表保护标志，记录端点的重存结果。
 32. [绘图样式引用](../../research/drawingml/main/shape-style.md) 记录形状、图片和连接线的四项引用及颜色声明。
 33. [渐变方向与区域](../../research/drawingml/main/gradient-shading.md) 记录线性和路径渐变的角度、相对矩形与重存结果。
+34. [绘图效果列表与外阴影](../../research/drawingml/main/outer-shadow.md) 记录形状外阴影的位置、颜色、缩放与省略属性。
+35. [发光与柔化边缘](../../research/drawingml/main/glow-soft-edge.md) 对照形状的两种半径和发光颜色。
 
 ## 6. 增量扩展约定
 

@@ -103,6 +103,12 @@ export type {
     SchemeColorVal,
     SystemColorVal,
 } from './main/color.js';
+export type {
+    DrawingEffectList,
+    DrawingGlow,
+    DrawingOuterShadow,
+    DrawingSoftEdge,
+} from './main/effects.js';
 export {
     parseDrawingCoordinate,
     parsePositiveCoordinate,
@@ -200,6 +206,7 @@ export type {
     ExtraColorScheme,
     FontCollection,
     SupplementalFont,
+    ThemeEffectStyle,
     ThemeElements,
     ThemeFont,
     ThemeFontScheme,

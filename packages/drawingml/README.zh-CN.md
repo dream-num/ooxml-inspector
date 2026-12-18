@@ -15,7 +15,7 @@
 ## 职责边界
 
 - **独立 DrawingML Part 解析**：
-  - `parseThemePart(part)` → `ThemePart`（`a:theme`，兼容 Transitional 与 Strict），提供懒解析并缓存的 `xmlDocument()`。根级 `extLst` 的 `themeFamily` 分支提供主题名称、主题 ID 和变体 ID，未知扩展保留为 XML 节点。
+  - `parseThemePart(part)` → `ThemePart`（`a:theme`，兼容 Transitional 与 Strict），含配色方案、字体方案、效果样式与懒解析并缓存的 `xmlDocument()`。根级 `extLst` 的 `themeFamily` 分支提供主题名称、主题 ID 和变体 ID，未知扩展保留为 XML 节点。
   - `parseChartPart(part)` → `ChartPart`（`c:chartSpace`，兼容 Transitional 与 Strict），覆盖 ECMA-376 全部 16 种图表类型、4 类坐标轴、显示单位标签、系列公式与缓存、标题、图例、三维墙面与底面、图片选项、数据标签、透视图格式、垂直线、高低点连线、涨跌柱、趋势线、误差线、曲面图色带格式、打印设置与 `extLst`，附带懒解析缓存的 `xmlDocument()`。
   - `parseChartExPart(part)` → `ChartExPart`（`cx:chartSpace`），读取数据维度、系列布局、数据标签、坐标轴缩放、图表与数据点格式、仪表板声明。
   - `parseChartStylePart(part)` → `ChartStylePart`（`cs:chartStyle`），读取各图表元素的样式引用、格式属性和标记布局。
@@ -24,7 +24,7 @@
   - 颜色基元：`readDrawingColor`、`readDrawingColorElement`、`isDrawingColorTag`。
   - 几何与变换：`parseDrawingCoordinate`、`parsePositiveCoordinate`、`readDrawingPoint2D`、`readDrawingSize2D`、`readDrawingTransform2D`、`readDrawingGroupTransform2D`、`readDrawingRelativeRect`。
   - 非视觉属性：通用属性（`readNonVisualDrawingProps`，含超链接和创建标识）、对象锁定与连接线端点（`readDrawingNonVisual*Props`）。
-  - 形状与图片属性：`isDrawingFillTag`、`readDrawingFill`（含线性与路径渐变）、`readDrawingBlipFill`（平铺、拉伸、图片效果和压缩设置）、`readDrawingLineProperties`、`readDrawingShapeProperties`（预设形状调整值与自定义几何）、`readDrawingShapeStyle`、`readDrawingGroupShapeProperties`。
+  - 形状与图片属性：`isDrawingFillTag`、`readDrawingFill`（含线性与路径渐变）、`readDrawingBlipFill`（平铺、拉伸、图片效果和压缩设置）、`readDrawingLineProperties`、`readDrawingShapeProperties`（预设形状调整值与自定义几何）、`readDrawingShapeStyle`、`readDrawingGroupShapeProperties`。形状与组合形状入口均可读取发光、外阴影和柔化边缘。
   - 文本框：`readDrawingTextBody`（含内边距、溢出、分栏与自动调整）、`drawingTextBodyToPlainText`。
 - **边界外职责**：各格式专属锚点与宿主容器（Excel `xdr:`、Word `wp:`、PPT `p:`）以及格式专属主题色索引映射留在对应格式包内。
 

@@ -8,6 +8,7 @@ import { parsePanose, parseSignedInt, trimXmlWs } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
+import { type DrawingEffectList, readDrawingEffectList } from './effects.js';
 import { readThemeExtLst } from './theme-extensions.js';
 import type { ThemeExtension } from './theme-extensions.js';
 
@@ -91,12 +92,21 @@ export interface ThemeFontScheme {
 }
 
 /**
- * 主题样式矩阵摘要（`<a:fmtScheme>`，ECMA-376 Part 1 §20.1.4.1.14 `CT_StyleMatrix`）。
- * 完整填充/线条/效果列表可通过 `ThemePart.xmlDocument()` 无损读取。
+ * 主题效果样式（ECMA-376 Part 1 §20.1.4.1.11）。效果图内容和三维属性可通过 `ThemePart.xmlDocument()` 查看。
+ * @public
+ */
+export type ThemeEffectStyle =
+    | { readonly type: 'effectLst'; readonly effectLst: DrawingEffectList }
+    | { readonly type: 'effectDag' };
+
+/**
+ * 主题样式矩阵（`<a:fmtScheme>`，ECMA-376 Part 1 §20.1.4.1.14）。
  * @public
  */
 export interface ThemeFormatScheme {
     readonly name: string | undefined;
+    /** 按文件顺序保留所有效果样式，包括空效果列表。 */
+    readonly effectStyleLst: readonly ThemeEffectStyle[];
 }
 
 /**
@@ -686,6 +696,7 @@ function readFmtScheme(
     partPath: string,
 ): ThemeFormatScheme {
     const name = tag.attr('name');
+    const effectStyleLst: ThemeEffectStyle[] = [];
     let stage = 0;
 
     r.readChildren((child) => {
@@ -702,7 +713,7 @@ function readFmtScheme(
                     );
                 }
                 stage = 1;
-                assertStyleListCount(r, dmlNs, 'fillStyleLst', FILL_ELEMENT_NAMES, partPath);
+                readStyleList(r, dmlNs, 'fillStyleLst', FILL_ELEMENT_NAMES, partPath);
                 return;
             case 'lnStyleLst':
                 if (stage !== 1) {
@@ -713,7 +724,7 @@ function readFmtScheme(
                     );
                 }
                 stage = 2;
-                assertStyleListCount(r, dmlNs, 'lnStyleLst', new Set(['ln']), partPath);
+                readStyleList(r, dmlNs, 'lnStyleLst', new Set(['ln']), partPath);
                 return;
             case 'effectStyleLst':
                 if (stage !== 2) {
@@ -724,12 +735,8 @@ function readFmtScheme(
                     );
                 }
                 stage = 3;
-                assertStyleListCount(
-                    r,
-                    dmlNs,
-                    'effectStyleLst',
-                    new Set(['effectStyle']),
-                    partPath,
+                readStyleList(r, dmlNs, 'effectStyleLst', new Set(['effectStyle']), partPath, () =>
+                    effectStyleLst.push(readEffectStyle(r, dmlNs, partPath)),
                 );
                 return;
             case 'bgFillStyleLst':
@@ -741,7 +748,7 @@ function readFmtScheme(
                     );
                 }
                 stage = 4;
-                assertStyleListCount(r, dmlNs, 'bgFillStyleLst', FILL_ELEMENT_NAMES, partPath);
+                readStyleList(r, dmlNs, 'bgFillStyleLst', FILL_ELEMENT_NAMES, partPath);
                 return;
             default:
                 throw new DrawingMlError(
@@ -760,15 +767,16 @@ function readFmtScheme(
         );
     }
 
-    return { name };
+    return { name, effectStyleLst };
 }
 
-function assertStyleListCount(
+function readStyleList(
     r: XmlReader,
     dmlNs: string,
     listName: string,
     allowedChildren: ReadonlySet<string>,
     partPath: string,
+    readItem?: () => void,
 ): void {
     let count = 0;
     r.readChildren((child) => {
@@ -782,6 +790,7 @@ function assertStyleListCount(
                 { path: partPath },
             );
         }
+        readItem?.();
         count++;
     });
     if (count < 3) {
@@ -791,6 +800,41 @@ function assertStyleListCount(
             { path: partPath },
         );
     }
+}
+
+function readEffectStyle(r: XmlReader, dmlNs: string, partPath: string): ThemeEffectStyle {
+    let style: ThemeEffectStyle | undefined;
+    let scene3d = false;
+    let sp3d = false;
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) return;
+        if (!style && child.name === 'effectLst') {
+            style = {
+                type: 'effectLst',
+                effectLst: readDrawingEffectList(r, dmlNs, 'INVALID_THEME', partPath),
+            };
+        } else if (!style && child.name === 'effectDag') {
+            style = { type: 'effectDag' };
+        } else if (style && child.name === 'scene3d' && !scene3d && !sp3d) {
+            scene3d = true;
+        } else if (style && child.name === 'sp3d' && !sp3d) {
+            sp3d = true;
+        } else {
+            throw new DrawingMlError(
+                'INVALID_THEME',
+                `Unexpected <a:${child.name}> in <a:effectStyle> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+    });
+    if (!style) {
+        throw new DrawingMlError(
+            'INVALID_THEME',
+            `<a:effectStyle> requires <a:effectLst> or <a:effectDag> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return style;
 }
 
 function readExtraClrSchemeLst(

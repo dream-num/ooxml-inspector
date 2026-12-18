@@ -4,7 +4,7 @@
 
 ## 规范
 
-依据 ECMA-376 Part 1 §14.2.7（Theme Part）、§20.1.6.9（`CT_OfficeStyleSheet`）、§20.1.6.10（`CT_BaseStyles`）、§20.1.6.2（`CT_ColorScheme`）、§20.1.4.1.18（`CT_FontScheme`）、§20.1.4.1.14（`CT_StyleMatrix`）与 §20.1.2.3（`EG_ColorChoice` / `EG_ColorTransform`）：
+依据 [ECMA-376 第四版](https://ecma-international.org/wp-content/uploads/ECMA-376_4th_edition_december_2012.zip) Part 1 §14.2.7（Theme Part）、§20.1.6.9（`CT_OfficeStyleSheet`）、§20.1.6.10（`CT_BaseStyles`）、§20.1.6.2（`CT_ColorScheme`）、§20.1.4.1.18（`CT_FontScheme`）、§20.1.4.1.14（`CT_StyleMatrix`）与 §20.1.2.3（`EG_ColorChoice` / `EG_ColorTransform`）：
 
 - **命名空间与关系**：
   - 工作簿 `xl/_rels/workbook.xml.rels` 中关系类型为 `theme`：Transitional 为 `http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme`；Strict 为 `http://purl.oclc.org/ooxml/officeDocument/relationships/theme`。
@@ -15,11 +15,13 @@
   - `clrScheme` 必须按序声明 12 个颜色槽位：`dk1`、`lt1`、`dk2`、`lt2`、`accent1`..`accent6`、`hlink`、`folHlink`。
   - `fontScheme` 必须包含 `majorFont` 与 `minorFont`，各自按序包含必填 `latin`、`ea`、`cs` 及 0..n 个 `<a:font script="..." typeface="..."/>`。
   - `fmtScheme` 必须包含 `fillStyleLst`、`lnStyleLst`、`effectStyleLst`、`bgFillStyleLst`，每项列表在 XSD 中均要求至少 3 个元素（`minOccurs="3"`）。
+  - Part 1 §20.1.4.1.11–12 描述由弱到强的三档效果样式。Part 1 和 Part 4 的 `dml-main.xsd` 均规定 `effectStyleLst` 至少包含三个 `effectStyle`，没有数量上限。
+  - 每个 `effectStyle` 必须先声明一个 `effectLst` 或 `effectDag`，随后依次允许一个 `scene3d` 和一个 `sp3d`，两者均可省略。效果图和效果列表见 Part 1 §20.1.8.25–26。
 - **Strict 与 Transitional 百分比差异**：
   - Transitional 中 `ST_*Percentage` 为 `ST_*PercentageDecimal`（1/1000 百分点整数，如 `50000`）与 `s:ST_*Percentage`（带 `%` 字符串，如 `"50%"`）的联合；
   - Strict 中 `ST_*Percentage` 移除整数形式，仅允许带 `%` 字符串。
 
-## Excel for Mac 16.115.3（16.115.26112915）实测
+## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
 
 ### 原生写出
 
@@ -32,9 +34,25 @@
 
 工作簿样式表对主题颜色、字体方案与默认主题版本的解析实测见[主题与颜色解析](../xlsx/styles/theme-resolution.md)。
 
+### 边界输入读取与重存
+
+在[绘图母本](../../../packages/xlsx/tests/fixtures/excel-native/drawing/shapes-chart-picture.xlsx)中，前两项效果样式都是空的 `effectLst`，第三项包含黑色外阴影，`dist="19050"`，颜色变换为 `alpha val="63000"`。通过 AppleScript 在独立副本上分别应用 Depth 和 Office 2013 - 2022 Theme，主题名称改变，三项效果样式与母本相同。脱敏重存后，两份 `xl/theme/theme1.xml` 各自逐字节不变。
+
+对母本分别做下表中的单项修改。每组再复制一份，仅移除工作簿的 `workbookPr@defaultThemeVersion`。保留原值 `202300` 时，三组重存结果都恢复为母本的效果列表。省略版本时，重存结果如下。
+
+| 合成输入 | 省略默认主题版本后的重存结果 |
+| --- | --- |
+| 在末尾追加一项空效果列表 | 保留第四项 |
+| 把首项的空列表换成 `<a:effectDag/>` | 保留效果图，写出 `name=""` 与子元素 `<a:effect ref="fillLine"/>` |
+| 在首项中加入发光和柔化边缘 | 保留 `glow rad="57150"`、颜色 `srgbClr val="0C2238"` 和 `softEdge rad="31750"` |
+
+[四项效果样张](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/theme-effects.xlsx)合并了这些输入。移除默认主题版本后，首项设置发光和柔化边缘，第二项改为空效果图，第三项保留外阴影，第四项使用空列表。Excel 补写效果图的名称和引用。脱敏后再次重存，主题 XML 逐字节不变。
+
+[默认主题版本 124226 的重存件](../../../packages/xlsx/tests/fixtures/excel-resaved/styles/theme-version-124226.xlsx)三项都含外阴影，`dist` 依次为 20000、23000、23000。第三项还在效果列表后依次声明 `scene3d` 和 `sp3d`。再次重存，主题 XML 逐字节不变。
+
 ## 未实测范围
 
-以下分支仅核对 ECMA-376 Part 1 §20.1 XSD，未在 Excel for Mac 中独立触发保存验证，且未覆盖 Windows Excel、Excel for the Web 与边界输入重存：
+未在 Windows Excel 或 Excel for the Web 实测。效果样式的重存仅覆盖上表所述变体、组合样张与列出的主题。以下分支仅核对 ECMA-376 Part 1 §20.1 XSD，未在 Excel for Mac 中独立触发保存验证。
 
 - Strict 命名空间（`http://purl.oclc.org/ooxml/drawingml/main`）与带 `%` 后缀百分比字面量的原生保存输出；
 - `scrgbClr`、`hslClr`、`prstClr` 颜色变体及除 `tint`/`shade`/`alpha`/`lumMod`/`satMod` 外的其余颜色变换；

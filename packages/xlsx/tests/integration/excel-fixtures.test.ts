@@ -2004,6 +2004,71 @@ describe('integration: XLSX fixtures', () => {
         expect(tc?.xmlDocument().root.name).toBe('ThreadedComments');
     });
 
+    it('Excel 重存保留四项主题效果样式，效果图占用独立位置', () => {
+        const wb = openWorkbook(loadFixture('excel-resaved/workbook/theme-effects.xlsx'));
+        const theme = wb.parts.theme();
+        const styles = theme?.themeElements.fmtScheme.effectStyleLst;
+        expect(styles).toMatchObject([
+            {
+                type: 'effectLst',
+                effectLst: {
+                    glow: { rad: 57150, color: { type: 'srgbClr', val: '0C2238' } },
+                    softEdge: { rad: 31750 },
+                },
+            },
+            { type: 'effectDag' },
+            {
+                type: 'effectLst',
+                effectLst: {
+                    outerShdw: {
+                        blurRad: 57150,
+                        dist: 19050,
+                        color: { transforms: [{ type: 'alpha', val: 63000 }] },
+                    },
+                },
+            },
+            {
+                type: 'effectLst',
+                effectLst: { glow: undefined, outerShdw: undefined, softEdge: undefined },
+            },
+        ]);
+        const graph = theme
+            ?.xmlDocument()
+            .root.child('themeElements')
+            ?.child('fmtScheme')
+            ?.child('effectStyleLst')
+            ?.children()[1]
+            ?.child('effectDag');
+        expect(graph?.child('effect')?.attr('ref')).toBe('fillLine');
+        expect(wb.parts.theme()).toBe(theme);
+    });
+
+    it('含三维属性的主题样式保留外阴影与重复位置', () => {
+        const wb = openWorkbook(loadFixture('excel-resaved/styles/theme-version-124226.xlsx'));
+        const styles = wb.parts.theme()?.themeElements.fmtScheme.effectStyleLst;
+        expect(
+            styles?.map((s) => (s.type === 'effectLst' ? s.effectLst.outerShdw?.dist : undefined)),
+        ).toEqual([20000, 23000, 23000]);
+    });
+
+    it('首次读取主题或解析主题色才拒绝无效果声明的样式', () => {
+        const files = unzipSync(loadFixture('excel-resaved/styles/theme-version-124226.xlsx'));
+        const part = 'xl/theme/theme1.xml';
+        const xml = strFromU8(files[part] ?? new Uint8Array());
+        files[part] = strToU8(
+            xml.replace(/<a:effectStyle>.*?<\/a:effectStyle>/s, '<a:effectStyle/>'),
+        );
+        const wb = openWorkbook(zipSync(files));
+        const color = wb.worksheet('Style')?.cell('A5').style()?.font?.color;
+        expect(color?.partModel.theme).toBe(4);
+        const error = expect.objectContaining({
+            code: 'INVALID_THEME',
+            path: '/xl/theme/theme1.xml',
+        });
+        expect(() => color?.rgb).toThrowError(error);
+        expect(() => wb.parts.theme()).toThrowError(error);
+    });
+
     it('分别读取主题名称、主题家族与单独替换的字体方案', () => {
         const load = (file: string) =>
             openWorkbook(loadFixture(`excel-native/workbook/${file}.xlsx`)).parts.theme();
@@ -2059,7 +2124,12 @@ describe('integration: XLSX fixtures', () => {
         expect(
             theme?.themeElements.fontScheme.minorFont.fonts.find((f) => f.script === 'Hans'),
         ).toEqual({ script: 'Hans', typeface: '等线' });
-        expect(theme?.themeElements.fmtScheme).toEqual({ name: 'Office' });
+        expect(theme?.themeElements.fmtScheme.name).toBe('Office');
+        expect(theme?.themeElements.fmtScheme.effectStyleLst).toMatchObject([
+            { type: 'effectLst', effectLst: { outerShdw: undefined } },
+            { type: 'effectLst', effectLst: { outerShdw: undefined } },
+            { type: 'effectLst', effectLst: { outerShdw: { dist: 19050 } } },
+        ]);
         expect(theme?.xmlDocument().root.name).toBe('theme');
         expect(wb.parts.theme()).toBe(theme);
 
@@ -3184,6 +3254,96 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     expect(views('excel-native/workbook/slicers-table.xlsx')?.[0]?.slicers).toMatchObject([
         { name: 'Product' },
     ]);
+});
+
+describe('Excel 绘图效果列表', () => {
+    function effects(bytes: Uint8Array) {
+        const wb = openWorkbook(bytes);
+        return wb.worksheets().map((sheet) => {
+            const obj = sheet.parts.drawing()?.anchors[0]?.object;
+            if (obj?.type !== 'sp') throw new Error('missing shape');
+            return obj.spPr.effectLst;
+        });
+    }
+
+    it('保留颜色变换、显式旋转开关与省略的属性', () => {
+        const lists = effects(loadFixture('excel-native/drawing/outer-shadow.xlsx'));
+        expect(lists[0]?.outerShdw).toMatchObject({
+            blurRad: 57150,
+            dist: 63500,
+            dir: 3187822,
+            rotWithShape: false,
+            color: { type: 'srgbClr', val: '0C2238', transforms: [{ type: 'alpha', val: 75000 }] },
+        });
+        expect(lists[1]?.outerShdw).toMatchObject({
+            dist: 76200,
+            dir: 10800000,
+            sx: 1200,
+            sy: 1200,
+            color: { type: 'scrgbClr', r: 0, g: 0, b: 0 },
+        });
+        expect(lists[1]?.outerShdw?.blurRad).toBeUndefined();
+        expect(lists[1]?.outerShdw?.rotWithShape).toBeUndefined();
+        expect(lists[2]).toBeUndefined();
+    });
+    function chartWithEffects(effect: string) {
+        const files = unzipSync(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
+        const part = 'xl/charts/chart1.xml';
+        const xml = strFromU8(files[part] ?? new Uint8Array());
+        const props = `<c:spPr><a:effectLst>${effect}</a:effectLst></c:spPr>`;
+        files[part] = strToU8(xml.replace('</c:chart>', `</c:chart>${props}`));
+        return openWorkbook(zipSync(files)).worksheetAt(0);
+    }
+    it('图表背景沿用绘图效果的省略规则和颜色模型', () => {
+        const ws = chartWithEffects(
+            '<a:glow><a:schemeClr val="accent3"/></a:glow><a:softEdge rad="0"/>',
+        );
+        expect(ws?.parts.charts()[0]?.spPr?.effectLst).toMatchObject({
+            glow: { rad: undefined, color: { type: 'schemeClr', val: 'accent3' } },
+            softEdge: { rad: 0 },
+        });
+    });
+    it.each(['<a:outerShdw/>', '<a:glow/>', '<a:softEdge rad="-1"/>'])(
+        '图表背景效果 %s 非法时按需报告图表路径',
+        (effect) => {
+            const ws = chartWithEffects(effect);
+            expect(() => ws?.parts.charts()).toThrowError(
+                expect.objectContaining({ code: 'INVALID_CHART', path: '/xl/charts/chart1.xml' }),
+            );
+        },
+    );
+
+    it('区分两种效果并存、仅发光和仅柔化边缘', () => {
+        const lists = effects(loadFixture('excel-native/drawing/glow-soft-edge.xlsx'));
+        expect(lists).toMatchObject([
+            {
+                glow: { rad: 57150, color: { type: 'srgbClr', val: '0C2238', transforms: [] } },
+                softEdge: { rad: 31750 },
+            },
+            {
+                glow: { rad: 114300, color: { type: 'schemeClr', val: 'accent2', transforms: [] } },
+                softEdge: undefined,
+            },
+            { glow: undefined, softEdge: { rad: 317500 } },
+        ]);
+    });
+    it('绘图柔化边缘缺少半径时按需保留错误链', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/glow-soft-edge.xlsx'));
+        const part = 'xl/drawings/drawing1.xml';
+        const xml = strFromU8(files[part] ?? new Uint8Array());
+        files[part] = strToU8(xml.replace('<a:softEdge rad="31750"/>', '<a:softEdge/>'));
+        const ws = openWorkbook(zipSync(files)).worksheetAt(0);
+        expect(() => ws?.parts.drawing()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({
+                    code: 'INVALID_DRAWING',
+                    path: '/xl/drawings/drawing1.xml',
+                }),
+            }),
+        );
+    });
 });
 
 describe('Excel 渐变填充', () => {
