@@ -15,7 +15,7 @@ export interface ChartsheetParts {
     readonly chartsheet: ChartsheetPart;
     /** 按需流式解析并缓存图表工作表关联的绘图 Part（`xl/drawings/drawing*.xml`）。 */
     drawing(): DrawingPart;
-    /** 按锚点顺序按需流式解析并缓存当前图表工作表绘图内引用的全部图表 Part（`xl/charts/chart*.xml`）。 */
+    /** 按锚点顺序按需流式解析并缓存当前图表工作表绘图内各分支引用的普通图表 Part（`xl/charts/chart*.xml`）。 */
     charts(): readonly ChartPart[];
 }
 

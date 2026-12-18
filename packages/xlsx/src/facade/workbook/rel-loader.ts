@@ -4,6 +4,8 @@ import type { Part } from '@ooxml-inspector/opc';
 
 import { isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
+import { parseCommentsPart } from '../../parts/comments/index.js';
+import type { CommentsPart } from '../../parts/comments/index.js';
 import { parseDrawingPart } from '../../parts/drawing/index.js';
 import type { DrawingObject, DrawingPart } from '../../parts/drawing/index.js';
 import { parseExternalLinkPart } from '../../parts/external-links/index.js';
@@ -12,19 +14,127 @@ import { parsePivotCacheDefinitionPart } from '../../parts/pivot-cache-definitio
 import type { PivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import type { PivotCacheRecordsPart } from '../../parts/pivot-cache-records/index.js';
 import { parsePivotCacheRecordsPart } from '../../parts/pivot-cache-records/index.js';
+import { parsePivotTablePart } from '../../parts/pivot-table/index.js';
+import type { PivotTablePart } from '../../parts/pivot-table/index.js';
+import { parseSlicersPart } from '../../parts/slicers/index.js';
+import type { SlicersPart } from '../../parts/slicers/index.js';
+import { parseTablePart } from '../../parts/table/index.js';
+import type { TablePart } from '../../parts/table/index.js';
+import { parseThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
+import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import type { ExternalReferenceRef, PivotCacheRef } from '../../parts/workbook/index.js';
+import type { WorksheetPart } from '../../parts/worksheet/index.js';
+
+const SLICER_REL = 'http://schemas.microsoft.com/office/2007/relationships/slicer';
 
 /**
- * 封装工作簿级跨 Part 关系解析与按路径去重缓存（绘图、图表、透视缓存定义与外部链接）。
+ * 封装工作簿级跨 Part 关系解析与按路径复用缓存
+ *（表格、透视表、切片器视图、传统/线程批注、绘图、图表、透视缓存定义/记录与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
+    private readonly tableCacheByPath = new Map<string, TablePart>();
+    private readonly pivotTablesByPath = new Map<string, PivotTablePart>();
+    private readonly slicersByPath = new Map<string, SlicersPart>();
+    private readonly commentsByPath = new Map<string, CommentsPart>();
+    private readonly threadedCommentsByPath = new Map<string, ThreadedCommentsPart>();
     private readonly drawingCacheByPath = new Map<string, DrawingPart>();
     private readonly chartCacheByPath = new Map<string, ChartPart>();
     private readonly pivotDefinitionsByPath = new Map<string, PivotCacheDefinitionPart>();
     private readonly pivotRecordsByPath = new Map<string, PivotCacheRecordsPart>();
     private cachedPivotDefinitions: readonly PivotCacheDefinitionPart[] | undefined;
     private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
+
+    private getOrParse<T>(cache: Map<string, T>, part: Part, parse: (part: Part) => T): T {
+        let parsed = cache.get(part.path);
+        if (parsed === undefined) {
+            parsed = parse(part);
+            cache.set(part.path, parsed);
+        }
+        return parsed;
+    }
+
+    /** 按 `<tableParts>` 顺序解析并按路径复用工作表关联的全部 `xl/tables/table*.xml`。 */
+    resolveTablePartsForWorksheet(worksheet: WorksheetPart): readonly TablePart[] {
+        const source = worksheet.rawPart;
+        const tables: TablePart[] = [];
+        for (const ref of worksheet.tableParts) {
+            const rel = source.relationship(ref.rId);
+            if (rel === undefined || !isOfficeRelType(rel.type, 'table')) {
+                throw new XlsxError(
+                    'INVALID_TABLE',
+                    `Table relationship ${JSON.stringify(ref.rId)} not found or has unexpected type in ${worksheet.path}`,
+                    { path: worksheet.path },
+                );
+            }
+            const target = source.resolveRel(ref.rId);
+            if (target === undefined) {
+                const targetPath = source.resolveRelTarget(ref.rId);
+                throw new XlsxError(
+                    'INVALID_TABLE',
+                    `Target part for table relationship ${JSON.stringify(ref.rId)} (${targetPath ?? rel.target}) is missing`,
+                    { path: targetPath ?? worksheet.path },
+                );
+            }
+            tables.push(this.getOrParse(this.tableCacheByPath, target, parseTablePart));
+        }
+        return tables;
+    }
+
+    /** 按工作表关系顺序解析并按路径复用全部 `xl/pivotTables/pivotTable*.xml`，保留重复位置。 */
+    resolvePivotTablesForPart(ownerRawPart: Part): readonly PivotTablePart[] {
+        const parts: PivotTablePart[] = [];
+        for (const rel of ownerRawPart.relationships()) {
+            if (!isOfficeRelType(rel.type, 'pivotTable')) continue;
+            const part = ownerRawPart.resolveRel(rel.id);
+            if (part === undefined) {
+                throw new XlsxError(
+                    'INVALID_PIVOT_TABLE',
+                    `Missing internal pivotTable target for ${JSON.stringify(rel.id)} in ${ownerRawPart.path}`,
+                    { path: ownerRawPart.resolveRelTarget(rel.id) ?? ownerRawPart.path },
+                );
+            }
+            parts.push(this.getOrParse(this.pivotTablesByPath, part, parsePivotTablePart));
+        }
+        return parts;
+    }
+
+    /** 按工作表 `slicerList` 引用顺序解析并按路径复用全部 `xl/slicers/slicer*.xml`，保留重复位置。 */
+    resolveSlicersForWorksheet(worksheet: WorksheetPart): readonly SlicersPart[] {
+        const source = worksheet.rawPart;
+        const refs = worksheet.extLst.flatMap((ext) =>
+            ext.type === 'slicerList' ? ext.slicers : [],
+        );
+        return refs.map(({ rId }) => {
+            const rel = source.relationship(rId);
+            if (rel?.type !== SLICER_REL || rel.targetMode === 'External') {
+                throw new XlsxError(
+                    'INVALID_SLICERS',
+                    `Expected internal slicer relationship ${JSON.stringify(rId)} in ${source.path}`,
+                    { path: source.path },
+                );
+            }
+            const target = source.resolveRel(rId);
+            if (target === undefined) {
+                throw new XlsxError(
+                    'INVALID_SLICERS',
+                    `Missing slicer target for ${JSON.stringify(rId)} in ${source.path}`,
+                    { path: source.resolveRelTarget(rId) ?? source.path },
+                );
+            }
+            return this.getOrParse(this.slicersByPath, target, parseSlicersPart);
+        });
+    }
+
+    /** 按路径复用 `xl/comments*.xml` 解析结果。 */
+    parseCommentsPartCached(part: Part): CommentsPart {
+        return this.getOrParse(this.commentsByPath, part, parseCommentsPart);
+    }
+
+    /** 按路径复用 `xl/threadedComments/threadedComment*.xml` 解析结果。 */
+    parseThreadedCommentsPartCached(part: Part): ThreadedCommentsPart {
+        return this.getOrParse(this.threadedCommentsByPath, part, parseThreadedCommentsPart);
+    }
 
     /** 按关系 ID 解析并按路径缓存 `xl/drawings/drawing*.xml`。 */
     resolveDrawingForPart(ownerRawPart: Part, rId: string): DrawingPart {
@@ -45,12 +155,7 @@ export class WorkbookRelLoader {
                 { path: targetPath ?? ownerRawPart.path },
             );
         }
-        let parsed = this.drawingCacheByPath.get(target.path);
-        if (parsed === undefined) {
-            parsed = parseDrawingPart(target);
-            this.drawingCacheByPath.set(target.path, parsed);
-        }
-        return parsed;
+        return this.getOrParse(this.drawingCacheByPath, target, parseDrawingPart);
     }
 
     /** 按绘图锚点顺序解析并按路径缓存其引用的全部 `xl/charts/chart*.xml`。 */
@@ -80,12 +185,7 @@ export class WorkbookRelLoader {
                     { path: targetPath ?? drawing.path },
                 );
             }
-            let parsed = this.chartCacheByPath.get(target.path);
-            if (parsed === undefined) {
-                parsed = parseChartPart(target);
-                this.chartCacheByPath.set(target.path, parsed);
-            }
-            charts.push(parsed);
+            charts.push(this.getOrParse(this.chartCacheByPath, target, parseChartPart));
         }
         return charts;
     }
@@ -111,12 +211,7 @@ export class WorkbookRelLoader {
                 { path: workbook.resolveRelTarget(rId) ?? workbook.path },
             );
         }
-        let definition = this.pivotDefinitionsByPath.get(part.path);
-        if (!definition) {
-            definition = parsePivotCacheDefinitionPart(part);
-            this.pivotDefinitionsByPath.set(part.path, definition);
-        }
-        return definition;
+        return this.getOrParse(this.pivotDefinitionsByPath, part, parsePivotCacheDefinitionPart);
     }
 
     loadPivotCacheDefinitions(
@@ -154,12 +249,7 @@ export class WorkbookRelLoader {
                 { path: rawPart.resolveRelTarget(rId) ?? rawPart.path },
             );
         }
-        let records = this.pivotRecordsByPath.get(part.path);
-        if (!records) {
-            records = parsePivotCacheRecordsPart(part);
-            this.pivotRecordsByPath.set(part.path, records);
-        }
-        return records;
+        return this.getOrParse(this.pivotRecordsByPath, part, parsePivotCacheRecordsPart);
     }
 
     /** 按 `<externalReferences>` 顺序解析并缓存工作簿级全部 `xl/externalLinks/externalLink*.xml`。 */
@@ -216,5 +306,10 @@ function collectChartRIds(obj: DrawingObject, out: string[]): void {
         for (const child of obj.children) {
             collectChartRIds(child, out);
         }
+    } else if (obj.type === 'alternateContent') {
+        for (const choice of obj.choices) {
+            for (const child of choice.objects) collectChartRIds(child, out);
+        }
+        for (const child of obj.fallback?.objects ?? []) collectChartRIds(child, out);
     }
 }
