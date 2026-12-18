@@ -25,6 +25,7 @@ import type {
     DrawingRelativeRect,
     DrawingTransform2D,
 } from './geometry.js';
+import { type DrawingScene3D, readDrawingScene3D } from './scene3d.js';
 import {
     type DrawingCustomGeometry,
     type DrawingPresetGeometry,
@@ -145,6 +146,7 @@ export interface DrawingShapeProperties {
     readonly fill: DrawingFill | undefined;
     readonly ln: DrawingLineProperties | undefined;
     readonly effectLst: DrawingEffectList | undefined;
+    readonly scene3d: DrawingScene3D | undefined;
 }
 
 /**
@@ -156,6 +158,7 @@ export interface DrawingGroupShapeProperties {
     readonly xfrm: DrawingGroupTransform2D | undefined;
     readonly fill: DrawingFill | undefined;
     readonly effectLst: DrawingEffectList | undefined;
+    readonly scene3d: DrawingScene3D | undefined;
 }
 
 const FILL_NAMES = new Set<string>([
@@ -673,6 +676,7 @@ export function readDrawingShapeProperties(
     let fill: DrawingFill | undefined;
     let ln: DrawingLineProperties | undefined;
     let effectLst: DrawingEffectList | undefined;
+    let scene3d: DrawingScene3D | undefined;
     // CT_ShapeProperties 顺序：1=xfrm, 2=(custGeom|prstGeom), 3=EG_FillProperties,
     // 4=ln, 5=(effectLst|effectDag), 6=scene3d, 7=sp3d, 8=extLst
     let stage = 0;
@@ -754,6 +758,7 @@ export function readDrawingShapeProperties(
                 );
             }
             stage = 6;
+            scene3d = readDrawingScene3D(r, dmlNs, errorCode, partPath);
             return;
         }
         if (child.name === 'sp3d') {
@@ -779,7 +784,7 @@ export function readDrawingShapeProperties(
         }
     });
 
-    return { bwMode, xfrm, custGeom, prstGeom, fill, ln, effectLst };
+    return { bwMode, xfrm, custGeom, prstGeom, fill, ln, effectLst, scene3d };
 }
 
 /**
@@ -799,6 +804,7 @@ export function readDrawingGroupShapeProperties(
     let xfrm: DrawingGroupTransform2D | undefined;
     let fill: DrawingFill | undefined;
     let effectLst: DrawingEffectList | undefined;
+    let scene3d: DrawingScene3D | undefined;
     // CT_GroupShapeProperties 顺序：1=xfrm, 2=EG_FillProperties, 3=(effectLst|effectDag), 4=scene3d, 5=extLst
     let stage = 0;
 
@@ -853,6 +859,7 @@ export function readDrawingGroupShapeProperties(
                 );
             }
             stage = 4;
+            scene3d = readDrawingScene3D(r, dmlNs, errorCode, partPath);
             return;
         }
         if (child.name === 'extLst') {
@@ -867,5 +874,5 @@ export function readDrawingGroupShapeProperties(
         }
     });
 
-    return { bwMode, xfrm, fill, effectLst };
+    return { bwMode, xfrm, fill, effectLst, scene3d };
 }

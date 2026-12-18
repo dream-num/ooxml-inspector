@@ -20,7 +20,7 @@ End users inspecting Office documents should install `ooxml-inspector` or `@ooxm
 - **Host-agnostic `a:` subtree streaming readers**:
   - Colors: `readDrawingColor`, `readDrawingColorElement`, `isDrawingColorTag`.
   - Geometry & transforms: `parseDrawingCoordinate`, `parsePositiveCoordinate`, `readDrawingPoint2D`, `readDrawingSize2D`, `readDrawingTransform2D`, `readDrawingGroupTransform2D`, `readDrawingRelativeRect`.
-  - Shape & picture properties: `readNonVisualDrawingProps`, `isDrawingFillTag`, `readDrawingFill`, `readDrawingBlipFill` (tile and stretch), `readDrawingLineProperties`, `readDrawingShapeProperties` (preset adjustments and custom geometry), `readDrawingGroupShapeProperties`. Both shape readers expose glow, outer shadow, and soft edge effects.
+  - Shape & picture properties: `readNonVisualDrawingProps`, `isDrawingFillTag`, `readDrawingFill`, `readDrawingBlipFill` (tile and stretch), `readDrawingLineProperties`, `readDrawingShapeProperties` (preset adjustments and custom geometry), `readDrawingGroupShapeProperties`. Both shape readers expose glow, outer shadow, soft edges, and 3D scene properties.
   - Text bodies: `readDrawingTextBody`, `drawingTextBodyToPlainText`.
 - **Out of scope**: Format-specific anchors and hosts (`xdr:` SpreadsheetML Drawing, `wp:` WordprocessingML Drawing, `p:` PresentationML shapes) and format-specific theme index mapping remain in each format package.
 

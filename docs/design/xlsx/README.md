@@ -269,6 +269,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 28. [形状几何与调整值](../../research/drawingml/main/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。
 29. [绘图效果列表与外阴影](../../research/drawingml/main/outer-shadow.md) 记录形状外阴影的位置、颜色、缩放与省略属性。
 30. [发光与柔化边缘](../../research/drawingml/main/glow-soft-edge.md) 对照形状的两种半径和发光颜色。
+31. [三维场景](../../research/drawingml/main/scene3d.md) 记录相机视野、缩放、光照旋转与背景平面。
 
 ## 6. 增量扩展约定
 
