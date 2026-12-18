@@ -7,8 +7,11 @@ import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
+import { invalid, optional, reference, required } from '../shared/pivot-attributes.js';
 import { readPivotTableExtensions } from './extensions.js';
 import type { PivotTableExtension } from './extensions.js';
+import { readChartFormats, readConditionalFormats, readFormats } from './formats.js';
+import type { PivotChartFormat, PivotConditionalFormat, PivotFormat } from './formats.js';
 
 export type {
     PivotAllocationMethod,
@@ -16,9 +19,6 @@ export type {
     PivotTableExtension,
     X14PivotTableDefinitionExtension,
 } from './extensions.js';
-import { invalid, optional, reference, required } from '../shared/pivot-attributes.js';
-import { readChartFormats, readConditionalFormats, readFormats } from './formats.js';
-import type { PivotChartFormat, PivotConditionalFormat, PivotFormat } from './formats.js';
 
 /**
  * 工作表关联的数据透视表定义（ECMA-376 Part 1 §18.10.1.73）。
