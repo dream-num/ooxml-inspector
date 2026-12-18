@@ -201,6 +201,52 @@ describe('parser/references', () => {
                 right: { type: 'ColRef', col: 3, abs: true },
             },
         });
+        // 带工作表前缀的链式整行与整列范围保持坐标分类
+        expect(parseFormula('Sheet2!1:3:$5')).toMatchObject({
+            type: 'BinaryExpr',
+            op: ':',
+            left: {
+                type: 'ScopedRef',
+                prefix: { sheet: 'Sheet2' },
+                target: {
+                    type: 'BinaryExpr',
+                    op: ':',
+                    left: { type: 'RowRef', row: 1, abs: false },
+                    right: { type: 'RowRef', row: 3, abs: false },
+                },
+            },
+            right: { type: 'RowRef', row: 5, abs: true },
+        });
+        expect(parseFormula('Sheet2!A:B:C')).toMatchObject({
+            type: 'BinaryExpr',
+            op: ':',
+            left: {
+                type: 'ScopedRef',
+                prefix: { sheet: 'Sheet2' },
+                target: {
+                    type: 'BinaryExpr',
+                    op: ':',
+                    left: { type: 'ColRef', col: 1 },
+                    right: { type: 'ColRef', col: 2 },
+                },
+            },
+            right: { type: 'ColRef', col: 3, abs: false },
+        });
+        expect(parseFormula('Sheet2!A:B:$C')).toMatchObject({
+            type: 'BinaryExpr',
+            op: ':',
+            left: {
+                type: 'ScopedRef',
+                prefix: { sheet: 'Sheet2' },
+                target: {
+                    type: 'BinaryExpr',
+                    op: ':',
+                    left: { type: 'ColRef', col: 1 },
+                    right: { type: 'ColRef', col: 2 },
+                },
+            },
+            right: { type: 'ColRef', col: 3, abs: true },
+        });
         expect(parseFormula('Sheet2!#REF!')).toMatchObject({
             type: 'ScopedRef',
             prefix: { sheet: 'Sheet2' },

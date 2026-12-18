@@ -6,7 +6,7 @@
 
 `@ooxml-inspector/formula` 对齐 ECMA-376 Part 1 §18.17 与 `[MS-XLSX]` §2.2.2（运算符优先级结合 Excel 实测校准），提供两项核心能力：
 - **无损 A1 词法扫描（`tokenizeFormula`）**：单遍扫描保留全部空白与首尾连续 UTF-16 `TextRange`，并在词法阶段校验工作表 / 3D / 外部工作簿前缀与表格结构化引用。
-- **只读 AST 解析（`parseFormula`）**：递归下降 + Pratt 优先级解析，产出可安全 `JSON.stringify` 的无循环父指针 AST（`FormulaExpr`），完成空白交集、`LOG10(...)` 与单元格消歧、网格上限、矩形数组常量、溢出 `#`、隐式交集 `@` 与高阶调用解析。
+- **只读 AST 解析（`parseFormula`）**：递归下降 + Pratt 优先级解析，产出可安全 `JSON.stringify` 的无循环父指针 AST（`FormulaExpr`），支持空白交集与 `LOG10(...)`/单元格消歧、网格上限与矩形数组常量校验，以及溢出 `#`、隐式交集 `@` 与高阶调用。
 
 ## 运行环境与依赖
 

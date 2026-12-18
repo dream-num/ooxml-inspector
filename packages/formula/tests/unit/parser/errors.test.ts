@@ -66,6 +66,15 @@ describe('parser/errors', () => {
         expectParseError('[1]!TRUE', 'INVALID_REFERENCE');
         expectParseError('B$2', 'INVALID_REFERENCE', { maxCol: 1 });
         expectParseError('A$10', 'INVALID_REFERENCE', { maxRow: 9 });
+        expectParseError('1:3#', 'INVALID_REFERENCE');
+        expectParseError('$1:$3#', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!1:3#', 'INVALID_REFERENCE');
+        expectParseError('1:3:5#', 'INVALID_REFERENCE');
+        expectParseError('$A:$B#', 'INVALID_REFERENCE');
+        expectParseError('$A:B#', 'INVALID_REFERENCE');
+        expectParseError('A:$B#', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!1:3:1048577', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!A:B:$XFE', 'INVALID_REFERENCE');
     });
 
     it('rejects malformed, ragged, nested, or non-constant array literals', () => {

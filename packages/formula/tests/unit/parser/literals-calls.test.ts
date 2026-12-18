@@ -12,6 +12,24 @@ describe('parser/literals-calls', () => {
         });
         expect(parseFormula('.5')).toMatchObject({ type: 'NumberLiteral', value: 0.5, raw: '.5' });
         expect(parseFormula('5.')).toMatchObject({ type: 'NumberLiteral', value: 5, raw: '5.' });
+        // 超出 IEEE 754 有限范围的数字字面量保留 raw 原文，不抛错，且安全支持 JSON.stringify
+        const huge = parseFormula('1e309');
+        expect(huge).toEqual({
+            type: 'NumberLiteral',
+            value: Number.POSITIVE_INFINITY,
+            raw: '1e309',
+            range: { start: 0, end: 5 },
+        });
+        expect(JSON.parse(JSON.stringify(huge))).toMatchObject({
+            type: 'NumberLiteral',
+            value: null,
+            raw: '1e309',
+        });
+        const hugeArr = parseFormula('{1e309}');
+        expect(JSON.parse(JSON.stringify(hugeArr))).toMatchObject({
+            type: 'ArrayLiteral',
+            rows: [[{ type: 'NumberLiteral', value: null, raw: '1e309' }]],
+        });
         expect(parseFormula('"a""b"')).toEqual({
             type: 'StringLiteral',
             value: 'a"b',

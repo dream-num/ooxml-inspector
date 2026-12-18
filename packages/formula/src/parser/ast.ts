@@ -38,6 +38,7 @@ export type PostfixOperator = '%' | '#';
 /** @public */
 export interface NumberLiteral {
     readonly type: 'NumberLiteral';
+    /** IEEE 754 双精度数值；超范围字面量（如 `1e309`）按 `Number(raw)` 保留 `Infinity`，原文见 `raw`。 */
     readonly value: number;
     readonly raw: string;
     readonly range: TextRange;

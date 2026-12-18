@@ -111,6 +111,11 @@ describe('parser/precedence', () => {
     it('ranks "#" spill and tight call above ":" and separates spaced "(...)" as intersection', () => {
         expect(sexp(parseFormula('C5#:D5'))).toBe('(: (cell(C5) #) cell(D5))');
         expect(sexp(parseFormula('A1:B2#'))).toBe('(: cell(A1) (cell(B2) #))');
+        expect(sexp(parseFormula('A:B#'))).toBe('(: name(A) (name(B) #))');
+        expect(sexp(parseFormula('Sheet2!A:B#'))).toBe('(: scoped(|Sheet2|:name(A)) (name(B) #))');
+        expect(sexp(parseFormula('A:B:C#'))).toBe('(: (: col(A) col(B)) (name(C) #))');
+        // `%` 低于 `:`，因此 `A:B%` 仍为 `(A:B)%`
+        expect(sexp(parseFormula('A:B%'))).toBe('((: col(A) col(B)) %)');
         expect(sexp(parseFormula('LAMBDA(x,x+1)(5)'))).toBe(
             'call(call(name(LAMBDA)(name(x), (+ name(x) num(1))))(num(5)))',
         );

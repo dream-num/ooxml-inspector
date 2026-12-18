@@ -94,11 +94,13 @@ function isCallableExpr(node: FormulaExpr): boolean {
 }
 
 function isRowRangeExpr(node: FormulaExpr): boolean {
-    return node.type === 'BinaryExpr' && node.op === ':' && node.right.type === 'RowRef';
+    const inner = node.type === 'ScopedRef' ? node.target : node;
+    return inner.type === 'BinaryExpr' && inner.op === ':' && inner.right.type === 'RowRef';
 }
 
 function isColRangeExpr(node: FormulaExpr): boolean {
-    return node.type === 'BinaryExpr' && node.op === ':' && node.right.type === 'ColRef';
+    const inner = node.type === 'ScopedRef' ? node.target : node;
+    return inner.type === 'BinaryExpr' && inner.op === ':' && inner.right.type === 'ColRef';
 }
 
 function getBinaryPrecedence(
@@ -200,6 +202,11 @@ class FormulaParser {
 
     private isTightLParenAfter(index: number): boolean {
         return this.tokens[index + 1]?.type === 'lparen';
+    }
+
+    private hasSpillAfter(index: number): boolean {
+        const afterTok = this.tokens[this.peekNonWsIndex(index + 1)];
+        return afterTok?.type === 'operator' && afterTok.raw === '#';
     }
 
     private canStartReferenceAt(index: number): boolean {
@@ -387,10 +394,17 @@ class FormulaParser {
             );
         }
 
-        // 链式整行范围 `1:3:5` / `1:3:$5`
+        // 链式整行范围 `1:3:5` / `1:3:$5` / `Sheet2!1:3:$5`
         if (isRowRangeExpr(left) && (nextTok.type === 'number' || nextTok.type === 'dollarAtom')) {
             const parsedRow = parseRowAtom(nextTok.raw, this.maxRow);
             if (parsedRow !== undefined) {
+                if (this.hasSpillAfter(nextIdx)) {
+                    throw new FormulaError(
+                        'INVALID_REFERENCE',
+                        `Row reference "${nextTok.raw}" cannot be followed by "#" spill operator`,
+                        nextTok.range,
+                    );
+                }
                 this.pos = nextIdx + 1;
                 const rowRef: RowRef = {
                     type: 'RowRef',
@@ -403,9 +417,10 @@ class FormulaParser {
             }
         }
 
-        // 链式整列范围 `A:B:C` / `A:B:$C`
+        // 链式整列范围 `A:B:C` / `A:B:$C` / `Sheet2!A:B:C`（右端紧跟 `#` 时不提升为 ColRef）
         if (
             isColRangeExpr(left) &&
+            !this.hasSpillAfter(nextIdx) &&
             ((nextTok.type === 'ident' && !this.isTightLParenAfter(nextIdx)) ||
                 nextTok.type === 'dollarAtom')
         ) {
@@ -564,6 +579,13 @@ class FormulaParser {
                     rightTok.range,
                 );
             }
+            if (this.hasSpillAfter(rightIdx)) {
+                throw new FormulaError(
+                    'INVALID_REFERENCE',
+                    `Row reference "${rightTok.raw}" cannot be followed by "#" spill operator`,
+                    rightTok.range,
+                );
+            }
             this.pos = rightIdx + 1;
             const leftNode: RowRef = {
                 type: 'RowRef',
@@ -647,6 +669,13 @@ class FormulaParser {
                     rightTok.range,
                 );
             }
+            if (this.hasSpillAfter(rightIdx)) {
+                throw new FormulaError(
+                    'INVALID_REFERENCE',
+                    `Row reference "${rightTok.raw}" cannot be followed by "#" spill operator`,
+                    rightTok.range,
+                );
+            }
             this.pos = rightIdx + 1;
             return {
                 type: 'BinaryExpr',
@@ -704,6 +733,13 @@ class FormulaParser {
                 throw new FormulaError(
                     'INVALID_REFERENCE',
                     `Invalid column reference "${rightTok.raw}"`,
+                    rightTok.range,
+                );
+            }
+            if (this.hasSpillAfter(rightIdx)) {
+                throw new FormulaError(
+                    'INVALID_REFERENCE',
+                    `Column reference "${rightTok.raw}" cannot be followed by "#" spill operator`,
                     rightTok.range,
                 );
             }
@@ -775,7 +811,7 @@ class FormulaParser {
             };
         }
 
-        // `A:C` / `A:$C` 整列范围提升
+        // `A:C` / `A:$C` 整列范围提升（右端紧跟 `#` 溢出后缀时不提升为静态整列范围）
         const col1 = parseColAtom(tok.raw, this.maxCol);
         if (col1 !== undefined) {
             const afterIdx = this.peekNonWsIndex(tokIdx + 1);
@@ -785,6 +821,7 @@ class FormulaParser {
                 const rightTok = this.tokens[rightIdx];
                 if (
                     rightTok !== undefined &&
+                    !this.hasSpillAfter(rightIdx) &&
                     ((rightTok.type === 'ident' && !this.isTightLParenAfter(rightIdx)) ||
                         rightTok.type === 'dollarAtom')
                 ) {
@@ -985,6 +1022,13 @@ class FormulaParser {
                 t2.range,
             );
         }
+        if (this.hasSpillAfter(t2Idx)) {
+            throw new FormulaError(
+                'INVALID_REFERENCE',
+                `Row reference "${t2.raw}" cannot be followed by "#" spill operator`,
+                t2.range,
+            );
+        }
         this.pos = t2Idx + 1;
         return {
             type: 'BinaryExpr',
@@ -1026,8 +1070,7 @@ class FormulaParser {
             return leftCell;
         }
         // 右端紧跟 `#` 溢出后缀时（如 `Sheet2!A1:B2#`）属于动态端点，不并入静态 ScopedRef
-        const afterT2 = this.tokens[this.peekNonWsIndex(t2Idx + 1)];
-        if (afterT2?.type === 'operator' && afterT2.raw === '#') {
+        if (this.hasSpillAfter(t2Idx)) {
             return leftCell;
         }
         this.pos = t2Idx + 1;
@@ -1112,6 +1155,7 @@ class FormulaParser {
                 const t2 = this.tokens[t2Idx];
                 if (
                     t2 !== undefined &&
+                    !this.hasSpillAfter(t2Idx) &&
                     ((t2.type === 'ident' && !this.isTightLParenAfter(t2Idx)) ||
                         t2.type === 'dollarAtom')
                 ) {

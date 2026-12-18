@@ -259,13 +259,13 @@ export type UnaryOperator = '+' | '-' | '@';
 export type PostfixOperator = '%' | '#';
 
 /** @public */
-export type NumberLiteral = { readonly type: 'NumberLiteral'; readonly value: number; readonly raw: string; readonly range: TextRange };
+export interface NumberLiteral { readonly type: 'NumberLiteral'; readonly value: number; readonly raw: string; readonly range: TextRange; }
 /** @public */
-export type StringLiteral = { readonly type: 'StringLiteral'; readonly value: string; readonly raw: string; readonly range: TextRange };
+export interface StringLiteral { readonly type: 'StringLiteral'; readonly value: string; readonly raw: string; readonly range: TextRange; }
 /** @public */
-export type BooleanLiteral = { readonly type: 'BooleanLiteral'; readonly value: boolean; readonly raw: string; readonly range: TextRange };
+export interface BooleanLiteral { readonly type: 'BooleanLiteral'; readonly value: boolean; readonly raw: string; readonly range: TextRange; }
 /** @public */
-export type ErrorLiteral = { readonly type: 'ErrorLiteral'; readonly value: string; readonly range: TextRange };
+export interface ErrorLiteral { readonly type: 'ErrorLiteral'; readonly value: string; readonly range: TextRange; }
 
 /** 数组常量内允许的元素节点（ECMA-376 §18.17.2.1）。 @public */
 export type ArrayItemExpr =
@@ -296,7 +296,10 @@ export interface ParseFormulaOptions {
     readonly maxDepth?: number; // 默认 256
 }
 
-/** @public */
+/**
+ * 解析不含前导 `=` 的 A1 公式为只读 AST；`maxRow` / `maxCol` / `maxDepth` 为非正安全整数时抛 `RangeError`。
+ * @public
+ */
 export function parseFormula(source: string, options?: ParseFormulaOptions): FormulaExpr;
 ```
 
