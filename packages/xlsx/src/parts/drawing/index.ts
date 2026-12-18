@@ -195,6 +195,26 @@ export type DrawingObject =
     | DrawingAlternateContentObject;
 
 /**
+ * 绘图顶层按文件顺序出现的锚点或兼容性分支。
+ * @public
+ */
+export type DrawingAnchorEntry = DrawingAnchor | DrawingAnchorAlternateContent;
+
+/**
+ * 包裹完整锚点的兼容性分支。每个分支可以包含零到多个锚点条目。
+ * @public
+ */
+export interface DrawingAnchorAlternateContent {
+    readonly type: 'alternateContent';
+    readonly choices: readonly {
+        readonly requires: string;
+        readonly requiresNamespaces: readonly string[];
+        readonly anchors: readonly DrawingAnchorEntry[];
+    }[];
+    readonly fallback: { readonly anchors: readonly DrawingAnchorEntry[] } | undefined;
+}
+
+/**
  * 工作表绘图锚点联合类型（`EG_Anchor`：`twoCellAnchor` / `oneCellAnchor` / `absoluteAnchor`）。
  * @public
  */
@@ -227,7 +247,7 @@ export type DrawingAnchor =
  * @public
  */
 export interface DrawingPart extends XmlPartModel {
-    readonly anchors: readonly DrawingAnchor[];
+    readonly anchors: readonly DrawingAnchorEntry[];
 }
 
 interface DrawingNsContext {
@@ -256,7 +276,7 @@ const MAX_OBJECT_DEPTH = 32;
 export function parseDrawingPart(part: Part): DrawingPart {
     const bytes = part.bytes();
     const partPath = part.path;
-    const anchors: DrawingAnchor[] = [];
+    let anchors: DrawingAnchorEntry[] = [];
 
     try {
         readXmlBytes(bytes, (r) => {
@@ -279,28 +299,7 @@ export function parseDrawingPart(part: Part): DrawingPart {
                 relNs: isStrict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS,
             };
 
-            r.readChildren((child) => {
-                if (child.namespace !== ns.xdrNs) {
-                    return;
-                }
-                switch (child.name) {
-                    case 'twoCellAnchor':
-                        anchors.push(readTwoCellAnchor(r, child, ns, partPath));
-                        return;
-                    case 'oneCellAnchor':
-                        anchors.push(readOneCellAnchor(r, ns, partPath));
-                        return;
-                    case 'absoluteAnchor':
-                        anchors.push(readAbsoluteAnchor(r, ns, partPath));
-                        return;
-                    default:
-                        throw new XlsxError(
-                            'INVALID_DRAWING',
-                            `Unexpected element <xdr:${child.name}> in <xdr:wsDr> in ${partPath}`,
-                            { path: partPath },
-                        );
-                }
-            });
+            anchors = readAnchorEntries(r, ns, partPath, 0);
         });
     } catch (err) {
         if (err instanceof XmlError || err instanceof DrawingMlError) {
@@ -320,11 +319,50 @@ export function parseDrawingPart(part: Part): DrawingPart {
     };
 }
 
+function readAnchorEntries(
+    r: XmlReader,
+    ns: DrawingNsContext,
+    path: string,
+    depth: number,
+): DrawingAnchorEntry[] {
+    const entries: DrawingAnchorEntry[] = [];
+    r.readChildren((child) => {
+        if (isAlternateContent(child)) {
+            entries.push(
+                readAlternateContent(r, child, ns, path, depth, () => ({
+                    anchors: readAnchorEntries(r, ns, path, depth + 1),
+                })),
+            );
+            return;
+        }
+        if (child.namespace !== ns.xdrNs) return;
+        switch (child.name) {
+            case 'twoCellAnchor':
+                entries.push(readTwoCellAnchor(r, child, ns, path, depth));
+                return;
+            case 'oneCellAnchor':
+                entries.push(readOneCellAnchor(r, ns, path, depth));
+                return;
+            case 'absoluteAnchor':
+                entries.push(readAbsoluteAnchor(r, ns, path, depth));
+                return;
+            default:
+                throw new XlsxError(
+                    'INVALID_DRAWING',
+                    `Unexpected <xdr:${child.name}> at anchor position in ${path}`,
+                    { path },
+                );
+        }
+    });
+    return entries;
+}
+
 function readTwoCellAnchor(
     r: XmlReader,
     tag: XmlStartTag,
     ns: DrawingNsContext,
     partPath: string,
+    depth: number,
 ): DrawingAnchor {
     const rawEditAs = tag.attr('editAs');
     let editAs: DrawingEditAs | undefined;
@@ -362,7 +400,7 @@ function readTwoCellAnchor(
         }
         if ((OBJECT_NAMES.has(child.name) || isAlternateContent(child)) && stage === 2) {
             stage = 3;
-            object = readDrawingObject(r, child, ns, partPath, 0, true);
+            object = readDrawingObject(r, child, ns, partPath, depth, true);
             return;
         }
         if (child.name === 'clientData' && stage === 3) {
@@ -393,7 +431,12 @@ function readTwoCellAnchor(
     return { type: 'twoCellAnchor', editAs, from, to, object, clientData };
 }
 
-function readOneCellAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string): DrawingAnchor {
+function readOneCellAnchor(
+    r: XmlReader,
+    ns: DrawingNsContext,
+    partPath: string,
+    depth: number,
+): DrawingAnchor {
     let from: DrawingMarker | undefined;
     let ext: DrawingSize2D | undefined;
     let object: DrawingObject | undefined;
@@ -416,7 +459,7 @@ function readOneCellAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string)
         }
         if ((OBJECT_NAMES.has(child.name) || isAlternateContent(child)) && stage === 2) {
             stage = 3;
-            object = readDrawingObject(r, child, ns, partPath, 0, true);
+            object = readDrawingObject(r, child, ns, partPath, depth, true);
             return;
         }
         if (child.name === 'clientData' && stage === 3) {
@@ -447,7 +490,12 @@ function readOneCellAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string)
     return { type: 'oneCellAnchor', from, ext, object, clientData };
 }
 
-function readAbsoluteAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string): DrawingAnchor {
+function readAbsoluteAnchor(
+    r: XmlReader,
+    ns: DrawingNsContext,
+    partPath: string,
+    depth: number,
+): DrawingAnchor {
     let pos: DrawingPoint2D | undefined;
     let ext: DrawingSize2D | undefined;
     let object: DrawingObject | undefined;
@@ -470,7 +518,7 @@ function readAbsoluteAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string
         }
         if ((OBJECT_NAMES.has(child.name) || isAlternateContent(child)) && stage === 2) {
             stage = 3;
-            object = readDrawingObject(r, child, ns, partPath, 0, true);
+            object = readDrawingObject(r, child, ns, partPath, depth, true);
             return;
         }
         if (child.name === 'clientData' && stage === 3) {
@@ -637,27 +685,29 @@ function resolveChoiceRequires(
     return namespaces;
 }
 
-// 只记录绘图对象位置的显式分支，不按当前应用的能力选择分支。
-function readAlternateContent(
+function checkContainerDepth(depth: number, path: string): void {
+    if (depth >= MAX_OBJECT_DEPTH) {
+        throw new XlsxError(
+            'INVALID_DRAWING',
+            `Drawing nesting depth exceeded limit (${MAX_OBJECT_DEPTH}) in ${path}`,
+            { path },
+        );
+    }
+}
+
+// 锚点与绘图对象共享分支语法，各自按宿主位置读取分支内容。
+function readAlternateContent<T extends object>(
     r: XmlReader,
     tag: XmlStartTag,
     ns: DrawingNsContext,
     path: string,
     depth: number,
-    allowContentPart: boolean,
-): DrawingAlternateContentObject {
+    readContent: () => T,
+) {
+    checkContainerDepth(depth, path);
     checkBranchAttributes(tag, path);
-    const choices: DrawingAlternateContentChoice[] = [];
-    let fallback: DrawingAlternateContentFallback | undefined;
-    function readObjects(): DrawingObject[] {
-        const objects: DrawingObject[] = [];
-        r.readChildren((child) => {
-            if (child.namespace === ns.xdrNs || isAlternateContent(child)) {
-                objects.push(readDrawingObject(r, child, ns, path, depth, allowContentPart));
-            }
-        });
-        return objects;
-    }
+    const choices: (T & { requires: string; requiresNamespaces: readonly string[] })[] = [];
+    let fallback: T | undefined;
     r.readChildren((branch) => {
         if (branch.namespace === ns.xdrNs) {
             throw new XlsxError(
@@ -674,10 +724,10 @@ function readAlternateContent(
             choices.push({
                 requires: requires as string,
                 requiresNamespaces,
-                objects: readObjects(),
+                ...readContent(),
             });
         } else if (branch.name === 'Fallback' && choices.length && !fallback) {
-            fallback = { objects: readObjects() };
+            fallback = readContent();
         } else {
             throw new XlsxError(
                 'INVALID_DRAWING',
@@ -693,7 +743,7 @@ function readAlternateContent(
             { path },
         );
     }
-    return { type: 'alternateContent', choices, fallback };
+    return { type: 'alternateContent' as const, choices, fallback };
 }
 
 function readDrawingObject(
@@ -704,15 +754,18 @@ function readDrawingObject(
     depth: number,
     allowContentPart: boolean,
 ): DrawingObject {
-    if (depth > MAX_OBJECT_DEPTH) {
-        throw new XlsxError(
-            'INVALID_DRAWING',
-            `Drawing object nesting depth exceeded limit (${MAX_OBJECT_DEPTH}) in ${partPath}`,
-            { path: partPath },
-        );
-    }
     if (isAlternateContent(tag)) {
-        return readAlternateContent(r, tag, ns, partPath, depth + 1, allowContentPart);
+        return readAlternateContent(r, tag, ns, partPath, depth, () => {
+            const objects: DrawingObject[] = [];
+            r.readChildren((child) => {
+                if (child.namespace === ns.xdrNs || isAlternateContent(child)) {
+                    objects.push(
+                        readDrawingObject(r, child, ns, partPath, depth + 1, allowContentPart),
+                    );
+                }
+            });
+            return { objects };
+        });
     }
     switch (tag.name) {
         case 'sp':
@@ -724,6 +777,7 @@ function readDrawingObject(
         case 'graphicFrame':
             return readGraphicFrame(r, tag, ns, partPath);
         case 'grpSp':
+            checkContainerDepth(depth, partPath);
             return readGroupShape(r, ns, partPath, depth + 1);
         case 'contentPart': {
             if (!allowContentPart) {

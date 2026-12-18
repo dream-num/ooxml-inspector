@@ -178,6 +178,8 @@ export type {
     DrawingAlternateContentFallback,
     DrawingAlternateContentObject,
     DrawingAnchor,
+    DrawingAnchorAlternateContent,
+    DrawingAnchorEntry,
     DrawingClientData,
     DrawingConnectorObject,
     DrawingContentPartObject,

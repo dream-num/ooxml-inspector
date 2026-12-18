@@ -157,7 +157,7 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 
 Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments, persons, dynamic arrays, calculation features, workbook property and compatibility version extensions, x14 sparklines, data validations, conditional formatting (data bars, color scales, icon sets, and inline differential formats), and slicer references and views) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Look for `slicerCaches` in `wb.parts.workbook.extLst` and `slicerList` in `ws.parts.worksheet.extLst` to inspect slicer references. Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
 
-`parts.drawing()` preserves `mc:AlternateContent` choices (both raw `requires` prefixes and resolved `requiresNamespaces` URIs) and fallback objects. `parts.charts()` returns the referenced standard chart parts in anchor and branch order, including duplicates. For ChartEx, inspect `graphic.chartExRId` on the graphic frame.
+`parts.drawing()?.anchors` lists direct anchors and `mc:AlternateContent` entries in file order. Check `entry.type` before reading a direct anchor’s `object` or each branch’s `anchors`. Objects inside an anchor can also have branches. `parts.charts()` returns the referenced standard chart parts in anchor and branch order, including duplicates. For ChartEx, inspect `graphic.chartExRId` on the graphic frame.
 
 ### Error Handling
 

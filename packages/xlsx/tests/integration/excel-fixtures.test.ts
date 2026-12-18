@@ -5,6 +5,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import { drawingTextBodyToPlainText, openWorkbook } from '../../src/index.js';
+import { directAnchor } from '../drawing-anchor.js';
 
 const fixturesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures');
 
@@ -2282,7 +2283,7 @@ it('Excel 瀑布图保留兼容性选择、ChartEx 关系和回退形状', () =>
         loadFixture('excel-native/drawing/chartex-waterfall.xlsx'),
     ).worksheetAt(0)?.parts;
     const drawing = parts?.drawing();
-    const obj = drawing?.anchors[0]?.object;
+    const obj = directAnchor(drawing?.anchors[0]).object;
     if (!drawing || obj?.type !== 'alternateContent') throw new Error('缺少绘图兼容性分支');
     expect(obj.choices).toMatchObject([
         {
@@ -2316,7 +2317,8 @@ it.each([
     )?.parts;
     const anchors = parts?.drawing()?.anchors ?? [];
     expect(anchors).toHaveLength(count);
-    for (const { object } of anchors) {
+    for (const entry of anchors) {
+        const { object } = directAnchor(entry);
         expect(object).toMatchObject({
             type: 'alternateContent',
             choices: [
@@ -2341,19 +2343,63 @@ it.each([
     expect(parts?.charts()).toEqual([]);
 });
 
+it('Excel 的三个复选框各有一个包裹完整锚点的选择分支和一个空回退', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/checkbox-anchors.xlsx'));
+    const drawing = wb.worksheetAt(0)?.parts.drawing();
+    expect(drawing?.anchors).toMatchObject(
+        ['Flag', 'Second', 'Third'].map((name) => ({
+            type: 'alternateContent',
+            choices: [
+                {
+                    requires: 'a14',
+                    requiresNamespaces: ['http://schemas.microsoft.com/office/drawing/2010/main'],
+                    anchors: [{ type: 'twoCellAnchor', object: { type: 'sp', cNvPr: { name } } }],
+                },
+            ],
+            fallback: { anchors: [] },
+        })),
+    );
+    expect(drawing?.anchors[0]).toMatchObject({
+        choices: [{ anchors: [{ from: { col: 1, row: 2, colOff: 88900, rowOff: 0 } }] }],
+    });
+});
+
 describe('普通图表的绘图分支', () => {
-    function partsWithBranches(fallbackId: string) {
+    it('按锚点、选择和回退顺序读取不同图表', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/charts.xlsx'));
+        const file = 'xl/drawings/drawing1.xml';
+        const original = files[file];
+        if (!original) throw new Error('缺少绘图');
+        const xml = strFromU8(original);
+        const anchors = xml.match(/<xdr:twoCellAnchor>.*?<\/xdr:twoCellAnchor>/gs);
+        if (anchors?.length !== 4) throw new Error('需要四个锚点');
+        const branches = `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+            <mc:Choice Requires="xdr">${anchors[2]}${anchors[0]}</mc:Choice>
+            <mc:Choice Requires="a">${anchors[3]}</mc:Choice>
+            <mc:Fallback>${anchors[1]}</mc:Fallback></mc:AlternateContent>`;
+        files[file] = strToU8(
+            xml.replace(anchors.join(''), `${anchors[1]}${branches}${anchors[0]}`),
+        );
+        const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
+        expect(sheet?.parts.charts().map((chart) => chart.path)).toEqual(
+            [2, 3, 1, 4, 2, 1].map((id) => `/xl/charts/chart${id}.xml`),
+        );
+    });
+
+    function partsWithBranches(fallbackId: string, position: 'anchor' | 'object') {
         const files = unzipSync(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
         const file = 'xl/drawings/drawing1.xml';
         const original = files[file];
         if (!original) throw new Error('缺少绘图');
         files[file] = strToU8(
             strFromU8(original).replace(
-                /<xdr:graphicFrame\b.*?<\/xdr:graphicFrame>/s,
-                (frame) =>
+                position === 'anchor'
+                    ? /<xdr:twoCellAnchor\b[^>]*>(?:(?!<\/xdr:twoCellAnchor>).)*?<xdr:graphicFrame\b.*?<\/xdr:twoCellAnchor>/s
+                    : /<xdr:graphicFrame\b.*?<\/xdr:graphicFrame>/s,
+                (fragment) =>
                     `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
-                <mc:Choice Requires="xdr">${frame}</mc:Choice>
-                <mc:Fallback>${frame.replace('r:id="rId1"', `r:id="${fallbackId}"`)}</mc:Fallback>
+                <mc:Choice Requires="xdr">${fragment}</mc:Choice>
+                <mc:Fallback>${fragment.replace('r:id="rId1"', `r:id="${fallbackId}"`)}</mc:Fallback>
             </mc:AlternateContent>`,
             ),
         );
@@ -2362,23 +2408,31 @@ describe('普通图表的绘图分支', () => {
         return sheet.parts;
     }
 
-    it('保留选择与回退分支的重复引用并复用同一图表', () => {
-        const charts = partsWithBranches('rId1').charts();
-        expect(charts).toHaveLength(2);
-        expect(charts[0]).toBe(charts[1]);
-    });
+    it.each(['object', 'anchor'] as const)(
+        '保留选择与回退分支的重复引用并复用同一图表，%s',
+        (position) => {
+            const charts = partsWithBranches('rId1', position).charts();
+            expect(charts).toHaveLength(2);
+            expect(charts[0]).toBe(charts[1]);
+        },
+    );
 
-    it('读取普通图表时才报告回退分支的悬空关系', () => {
-        const parts = partsWithBranches('missing');
-        expect(parts.drawing()).toBeDefined();
-        expect(() => parts.charts()).toThrow(expect.objectContaining({ code: 'INVALID_CHART' }));
-    });
+    it.each(['object', 'anchor'] as const)(
+        '读取普通图表时才报告回退分支的悬空关系，%s',
+        (position) => {
+            const parts = partsWithBranches('missing', position);
+            expect(parts.drawing()).toBeDefined();
+            expect(() => parts.charts()).toThrow(
+                expect.objectContaining({ code: 'INVALID_CHART' }),
+            );
+        },
+    );
 });
 
 describe('形状几何', () => {
     it('从 Excel 重存的自定义形状读取两类手柄、连接点、文本矩形与三条有序路径', () => {
         const wb = openWorkbook(loadFixture('excel-resaved/drawing/custom-geometry.xlsx'));
-        const object = wb.worksheetAt(0)?.parts.drawing()?.anchors[0]?.object;
+        const object = directAnchor(wb.worksheetAt(0)?.parts.drawing()?.anchors[0]).object;
         if (object?.type !== 'sp') throw new Error('缺少自定义形状');
         expect(object.spPr.prstGeom).toBeUndefined();
         const geometry = object.spPr.custGeom;
@@ -2457,7 +2511,7 @@ describe('形状几何', () => {
 
     it('读取 Excel 圆角矩形的调整值', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/rounded-rectangle.xlsx'));
-        const object = wb.worksheetAt(0)?.parts.drawing()?.anchors[0]?.object;
+        const object = directAnchor(wb.worksheetAt(0)?.parts.drawing()?.anchors[0]).object;
         if (object?.type !== 'sp') throw new Error('缺少预设形状');
         expect(object.spPr.custGeom).toBeUndefined();
         expect(object.spPr.prstGeom).toEqual({
@@ -2512,8 +2566,8 @@ describe('Excel 图片平铺', () => {
         ).worksheetAt(0);
         const drawing = sheet?.parts.drawing();
         const chart = sheet?.parts.charts()[0];
-        const shape = drawing?.anchors[0]?.object;
-        const picture = drawing?.anchors[2]?.object;
+        const shape = directAnchor(drawing?.anchors[0]).object;
+        const picture = directAnchor(drawing?.anchors[2]).object;
         if (
             shape?.type !== 'sp' ||
             shape.spPr.fill?.type !== 'blipFill' ||

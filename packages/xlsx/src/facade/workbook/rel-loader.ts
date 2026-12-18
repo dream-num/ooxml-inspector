@@ -7,7 +7,7 @@ import { XlsxError } from '../../errors.js';
 import { parseCommentsPart } from '../../parts/comments/index.js';
 import type { CommentsPart } from '../../parts/comments/index.js';
 import { parseDrawingPart } from '../../parts/drawing/index.js';
-import type { DrawingObject, DrawingPart } from '../../parts/drawing/index.js';
+import type { DrawingAnchorEntry, DrawingObject, DrawingPart } from '../../parts/drawing/index.js';
 import { parseExternalLinkPart } from '../../parts/external-links/index.js';
 import type { ExternalLinkPart } from '../../parts/external-links/index.js';
 import { parsePivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
@@ -198,11 +198,7 @@ export class WorkbookRelLoader {
     /** 按绘图锚点顺序解析并按路径缓存其引用的全部 `xl/charts/chart*.xml`。 */
     resolveChartsForDrawing(drawing: DrawingPart): readonly ChartPart[] {
         const chartRIds: string[] = [];
-        for (const anchor of drawing.anchors) {
-            if (anchor.object !== undefined) {
-                collectChartRIds(anchor.object, chartRIds);
-            }
-        }
+        collectAnchorChartRIds(drawing.anchors, chartRIds);
         const charts: ChartPart[] = [];
         for (const rId of chartRIds) {
             const rel = drawing.rawPart.relationship(rId);
@@ -333,6 +329,17 @@ export class WorkbookRelLoader {
         }
         this.cachedExternalLinks = parts;
         return parts;
+    }
+}
+
+function collectAnchorChartRIds(entries: readonly DrawingAnchorEntry[], out: string[]): void {
+    for (const entry of entries) {
+        if (entry.type === 'alternateContent') {
+            for (const choice of entry.choices) collectAnchorChartRIds(choice.anchors, out);
+            if (entry.fallback) collectAnchorChartRIds(entry.fallback.anchors, out);
+        } else {
+            collectChartRIds(entry.object, out);
+        }
     }
 }
 

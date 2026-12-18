@@ -17,6 +17,7 @@ import {
 import { XlsxError } from '../../../src/errors.js';
 import { drawingTextBodyToPlainText, openWorkbook } from '../../../src/index.js';
 import { parseDrawingPart } from '../../../src/parts/drawing/index.js';
+import { directAnchor } from '../../drawing-anchor.js';
 
 const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -238,7 +239,7 @@ describe('Strict 图片平铺宿主', () => {
         );
     }
     it('从 xdr:blipFill 读取 Strict a:tile', () => {
-        expect(picture('125%').anchors[0]?.object).toMatchObject({
+        expect(directAnchor(picture('125%').anchors[0]).object).toMatchObject({
             type: 'pic',
             blipFill: { blip: { embed: 'img' }, tile: { sx: 125000, tx: '1mm' } },
         });
@@ -259,16 +260,88 @@ describe('Strict 图片平铺宿主', () => {
 
 describe('绘图对象的兼容性分支', () => {
     const ns = 'http://schemas.microsoft.com/office/drawing/2014/chartex';
-    const wrap = (xml: string, strict = false) =>
-        `<d:wsDr xmlns:d="${strict ? XDR_STRICT_NS : XDR_NS}" xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}"
-        xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="${ns}" xmlns:f="urn:future" xmlns:r="${OFFICE_REL_NS}">
-        <d:absoluteAnchor><d:pos x="0" y="0"/><d:ext cx="1" cy="1"/>${xml}<d:clientData/></d:absoluteAnchor></d:wsDr>`;
     const frame = (
         body: string,
     ) => `<d:graphicFrame><d:nvGraphicFramePr><d:cNvPr id="1" name="C"/><d:cNvGraphicFramePr/></d:nvGraphicFramePr><d:xfrm/>
         <a:graphic><a:graphicData uri="${ns}">${body}</a:graphicData></a:graphic></d:graphicFrame>`;
     const choice = (body: string) =>
         `<m:AlternateContent><m:Choice Requires="v">${body}</m:Choice></m:AlternateContent>`;
+    const host = (xml: string, strict = false) =>
+        `<d:wsDr xmlns:d="${strict ? XDR_STRICT_NS : XDR_NS}" xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}"
+        xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="${ns}" xmlns:f="urn:future" xmlns:r="${OFFICE_REL_NS}">${xml}</d:wsDr>`;
+    const anchor = (body: string) =>
+        `<d:absoluteAnchor><d:pos x="0" y="0"/><d:ext cx="1" cy="1"/>${body}<d:clientData/></d:absoluteAnchor>`;
+    const wrap = (xml: string, strict = false) => host(anchor(xml), strict);
+    const direct = anchor(frame('<v:chart r:id="rId1"/>'));
+
+    it.each([true, false])('保留顶层与对象分支、嵌套作用域和锚点顺序，Strict 宿主 %s', (strict) => {
+        const content = `<m:AlternateContent>
+          <m:Choice xmlns:v="urn:local" Requires="v  f v">${direct}${choice(anchor(choice(frame('<f:future/>'))))}</m:Choice>
+          <m:Choice Requires="v"><f:other/></m:Choice><m:Fallback/>
+        </m:AlternateContent>`;
+        const xml = host(direct + content + direct, strict);
+        const { anchors } = parseDrawingPart(makeDrawingPart(xml));
+        expect(anchors).toMatchObject([
+            { type: 'absoluteAnchor' },
+            {
+                type: 'alternateContent',
+                choices: [
+                    {
+                        requires: 'v  f v',
+                        requiresNamespaces: ['urn:local', 'urn:future', 'urn:local'],
+                        anchors: [
+                            { type: 'absoluteAnchor' },
+                            {
+                                type: 'alternateContent',
+                                choices: [
+                                    {
+                                        requiresNamespaces: ['urn:local'],
+                                        anchors: [
+                                            {
+                                                type: 'absoluteAnchor',
+                                                object: {
+                                                    type: 'alternateContent',
+                                                    choices: [
+                                                        { requiresNamespaces: ['urn:local'] },
+                                                    ],
+                                                },
+                                            },
+                                        ],
+                                    },
+                                ],
+                                fallback: undefined,
+                            },
+                        ],
+                    },
+                    { requires: 'v', requiresNamespaces: [ns], anchors: [] },
+                ],
+                fallback: { anchors: [] },
+            },
+            { type: 'absoluteAnchor' },
+        ]);
+    });
+    it.each([
+        '<m:Choice Requires="unbound"/>',
+        '<m:Choice Requires="v"><d:sp/></m:Choice>',
+        '<m:Choice Requires="v"/><m:Fallback><d:oneCellAnchor/></m:Fallback>',
+        '<m:Choice Requires="v"/><m:Fallback/><m:Choice Requires="v"/>',
+        `${direct}<m:Choice Requires="v"/>`,
+        '<m:Fallback/>',
+    ])('拒绝顶层锚点分支的结构错误 %s', (body) => {
+        expectDrawingError(host(`<m:AlternateContent>${body}</m:AlternateContent>`));
+    });
+    it('顶层和锚点内的分支共用 32 层上限', () => {
+        const nest = (xml: string, length = 32) =>
+            Array.from({ length }).reduce<string>((body) => choice(body), xml);
+        expect(parseDrawingPart(makeDrawingPart(host(nest(direct)))).anchors).toHaveLength(1);
+        expectDrawingError(host(nest(anchor(choice(frame('<f:future/>'))))));
+        expectDrawingError(host(nest(choice(''))));
+        const group = anchor(
+            '<d:grpSp><d:nvGrpSpPr><d:cNvPr id="1" name="G"/><d:cNvGrpSpPr/></d:nvGrpSpPr><d:grpSpPr/></d:grpSp>',
+        );
+        expect(parseDrawingPart(makeDrawingPart(host(nest(group, 31)))).anchors).toHaveLength(1);
+        expectDrawingError(host(nest(group)));
+    });
     it.each([true, false])(
         '按命名空间和声明顺序保留多项选择、空回退与未知内容，Strict 宿主 %s',
         (strict) => {
@@ -277,7 +350,7 @@ describe('绘图对象的兼容性分支', () => {
             <m:Choice Requires="v">${frame('<v:chart r:id="abc"/>')}</m:Choice><m:Fallback/></m:AlternateContent>`,
                 strict,
             );
-            const obj = parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object;
+            const obj = directAnchor(parseDrawingPart(makeDrawingPart(xml)).anchors[0]).object;
             expect(obj).toMatchObject({
                 type: 'alternateContent',
                 choices: [
@@ -299,7 +372,7 @@ describe('绘图对象的兼容性分支', () => {
                 '<d:pos x="0" y="0"/>',
                 '<d:from><d:col>0</d:col><d:colOff>0</d:colOff><d:row>1</d:row><d:rowOff>0</d:rowOff></d:from>',
             );
-        expect(parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object).toEqual({
+        expect(directAnchor(parseDrawingPart(makeDrawingPart(xml)).anchors[0]).object).toEqual({
             type: 'alternateContent',
             choices: [{ requires: 'v', requiresNamespaces: [ns], objects: [] }],
             fallback: undefined,
@@ -309,7 +382,7 @@ describe('绘图对象的兼容性分支', () => {
         const xml =
             wrap(`<d:grpSp><d:nvGrpSpPr><d:cNvPr id="1" name="G"/><d:cNvGrpSpPr/></d:nvGrpSpPr><d:grpSpPr/>
         ${choice(choice(frame('<f:chart r:id="abc"/>')))}</d:grpSp>`);
-        const obj = parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object;
+        const obj = directAnchor(parseDrawingPart(makeDrawingPart(xml)).anchors[0]).object;
         expect(obj).toMatchObject({
             children: [
                 {

@@ -229,7 +229,11 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 `ws.parts.slicers()` 沿工作表的 `slicerList` 读取视图文件，未声明时返回空数组。重复引用保留位置，全部解析成功后缓存数组。每份 `SlicersPart.slicers` 至少包含一个视图。同一文件内的 `xr10:uid` 要么全部省略，要么齐全且互异。可选属性按声明保留，省略时为 `undefined`。工作簿范围的名称和 UID 唯一性、缓存与样式引用、OLAP 层级有效性属于跨 Part 语义检查。
 
-`DrawingPart` 在锚点及组合图形的 `EG_ObjectChoices` 位置按 [MCE 建模约定](../architecture.md#mce-mcalternatecontent-建模约定) 保留 [`mc:AlternateContent`](../../research/xlsx/drawing-alternatives.md)。`DrawingAlternateContentObject` 按顺序记录每个 `DrawingAlternateContentChoice` 的原始 `requires`、经当前作用域解析出的 `requiresNamespaces` 与已识别对象，并用 `fallback: DrawingAlternateContentFallback | undefined` 区分缺失与空回退；校验分支顺序、属性与前缀绑定，拒绝在 `<mc:AlternateContent>` 下直接放置宿主 `xdr:*` 子元素，且组合图形内即使经分支包裹仍禁止 `contentPart`；组合图形与分支共用 32 层嵌套上限。`<a:graphicData>` 中的 `cx:chart` 在 `DrawingGraphic.chartExRId` 上保留关系 ID（可经 `drawing.rawPart.resolveRel()` 定位目标），`c:chart` 与 `cx:chart` 均拒绝重复声明。
+`DrawingPart.anchors` 按文件顺序保留 `DrawingAnchorEntry`。直接锚点沿用 `DrawingAnchor` 的三种类型。`type` 为 `alternateContent` 时，`DrawingAnchorAlternateContent` 的各个 `choices` 和可选 `fallback` 分别持有自己的 `anchors`，可以为空或继续嵌套。锚点和组合图形内部的 `DrawingAlternateContentObject` 则在每个分支的 `objects` 中保留绘图对象。
+
+两种位置遵循 [MCE 建模约定](../architecture.md#mce-mcalternatecontent-建模约定)。读取器在每个 `Choice` 上保留 `requires` 原文及按当前作用域解析的 `requiresNamespaces`，区分缺失与空回退，校验所有已识别分支。宿主 `xdr:*` 元素不能直接放在 `mc:AlternateContent` 下。组合图形内经分支包裹的 `contentPart` 仍然非法。顶层分支、对象分支及组合图形共用 32 层嵌套上限。
+
+`<a:graphicData>` 中的 `cx:chart` 在 `DrawingGraphic.chartExRId` 上保留关系 ID（可经 `drawing.rawPart.resolveRel()` 定位目标），`c:chart` 与 `cx:chart` 均拒绝重复声明。
 
 纯函数辅助：`richTextToPlainText(rt)`、`drawingTextBodyToPlainText(textBody)`、`resolveCellValue(cell, sharedStrings?, partPath?)`。
 
