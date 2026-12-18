@@ -18,7 +18,7 @@ import { XlsxError } from '../../errors.js';
 import { parseCommentsPart } from '../../parts/comments/index.js';
 import type { CommentsPart } from '../../parts/comments/index.js';
 import { parseDrawingPart } from '../../parts/drawing/index.js';
-import type { DrawingObject, DrawingPart } from '../../parts/drawing/index.js';
+import type { DrawingAnchorEntry, DrawingObject, DrawingPart } from '../../parts/drawing/index.js';
 import { parseExternalLinkPart } from '../../parts/external-links/index.js';
 import type { ExternalLinkPart } from '../../parts/external-links/index.js';
 import { parsePivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
@@ -278,7 +278,7 @@ export class WorkbookRelLoader {
         parse: (part: Part) => T,
     ): readonly T[] {
         const chartRIds: string[] = [];
-        for (const anchor of drawing.anchors) collectChartRIds(anchor.object, key, chartRIds);
+        collectAnchorChartRIds(drawing.anchors, key, chartRIds);
         const charts: T[] = [];
         for (const rId of chartRIds) {
             const rel = drawing.rawPart.relationship(rId);
@@ -414,6 +414,21 @@ export class WorkbookRelLoader {
         }
         this.cachedExternalLinks = parts;
         return parts;
+    }
+}
+
+function collectAnchorChartRIds(
+    entries: readonly DrawingAnchorEntry[],
+    key: 'chartRId' | 'chartExRId',
+    out: string[],
+): void {
+    for (const entry of entries) {
+        if (entry.type === 'alternateContent') {
+            for (const choice of entry.choices) collectAnchorChartRIds(choice.anchors, key, out);
+            if (entry.fallback) collectAnchorChartRIds(entry.fallback.anchors, key, out);
+        } else {
+            collectChartRIds(entry.object, key, out);
+        }
     }
 }
 

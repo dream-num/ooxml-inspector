@@ -5,6 +5,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import { drawingTextBodyToPlainText, openWorkbook } from '../../src/index.js';
+import { directAnchor } from '../drawing-anchor.js';
 
 const fixturesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures');
 
@@ -2430,9 +2431,10 @@ describe('integration: XLSX fixtures', () => {
     it('区分连接线的两端、默认尺寸省略和显式中等尺寸', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/line-ends.xlsx'));
         const anchors = wb.worksheetAt(0)?.parts.drawing()?.anchors;
-        const lines = anchors?.flatMap(({ object }) =>
-            object.type === 'cxnSp' ? [object.spPr.ln] : [],
-        );
+        const lines = anchors?.flatMap((entry) => {
+            const { object } = directAnchor(entry);
+            return object.type === 'cxnSp' ? [object.spPr.ln] : [];
+        });
         expect(lines).toHaveLength(4);
         expect(lines?.[0]).toMatchObject({
             headEnd: { type: 'triangle', w: 'lg', len: 'sm' },
@@ -2457,8 +2459,8 @@ describe('integration: XLSX fixtures', () => {
             { cap: 'none', normalizeH: undefined, highlight: undefined },
         ];
         for (const [index, style] of expected.entries()) {
-            const obj = wb.worksheetAt(index)?.parts.drawing()?.anchors[0]?.object;
-            if (obj?.type !== 'sp') expect.unreachable();
+            const obj = directAnchor(wb.worksheetAt(index)?.parts.drawing()?.anchors[0]).object;
+            if (obj.type !== 'sp') expect.unreachable();
             const paragraph = obj.txBody?.paragraphs[0];
             expect(paragraph?.runs[0]).toMatchObject({ type: 'r', t: 'Hello Drawing', rPr: style });
             expect(paragraph?.endParaRPr).toMatchObject(style);
@@ -2467,8 +2469,8 @@ describe('integration: XLSX fixtures', () => {
 
     it('分别保留字符轮廓、文字填充和下划线颜色', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/text-underline.xlsx'));
-        const obj = wb.worksheetAt(0)?.parts.drawing()?.anchors[0]?.object;
-        if (obj?.type !== 'sp') expect.unreachable();
+        const obj = directAnchor(wb.worksheetAt(0)?.parts.drawing()?.anchors[0]).object;
+        if (obj.type !== 'sp') expect.unreachable();
         const p = obj.txBody?.paragraphs[0];
         for (const pr of [p?.runs[0]?.rPr, p?.endParaRPr]) {
             expect(pr).toMatchObject({
@@ -2552,7 +2554,7 @@ describe('integration: XLSX fixtures', () => {
     it('读取 Excel 设置的宽高比锁定，保留取消锁定后的空 picLocks', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/object-locks.xlsx'));
         const drawing = wb.worksheetAt(0)?.parts.drawing();
-        expect(drawing?.anchors.map((anchor) => anchor.object)).toMatchObject([
+        expect(drawing?.anchors.map((anchor) => directAnchor(anchor).object)).toMatchObject([
             { type: 'sp', cNvSpPr: { spLocks: { noChangeAspect: true } } },
             {
                 type: 'graphicFrame',
@@ -2568,12 +2570,9 @@ describe('integration: XLSX fixtures', () => {
                 },
             },
         ]);
-        expect(drawing?.anchors.map((anchor) => anchor.clientData.fLocksWithSheet)).toEqual([
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        ]);
+        expect(
+            drawing?.anchors.map((anchor) => directAnchor(anchor).clientData.fLocksWithSheet),
+        ).toEqual([undefined, undefined, undefined, undefined]);
     });
 
     it('按需读取缺少连接点索引的端点时，保留绘图路径和错误原因', () => {
@@ -2612,8 +2611,8 @@ describe('integration: XLSX fixtures', () => {
         const parts = openWorkbook(
             loadFixture('excel-resaved/drawing/list-styles.xlsx'),
         ).worksheetAt(0)?.parts;
-        const shape = parts?.drawing()?.anchors[0]?.object;
-        if (shape?.type !== 'sp' || !shape.txBody) expect.unreachable();
+        const shape = directAnchor(parts?.drawing()?.anchors[0]).object;
+        if (shape.type !== 'sp' || !shape.txBody) expect.unreachable();
         expect(shape.txBody.lstStyle).toMatchObject({
             defPPr: { algn: 'r' },
             lvl1pPr: { bullet: { type: 'buChar', char: '*' } },
@@ -2707,8 +2706,8 @@ describe('integration: XLSX fixtures', () => {
             { bullet: { type: 'buNone' } },
         ];
         for (const [i, style] of expected.entries()) {
-            const obj = wb.worksheetAt(i)?.parts.drawing()?.anchors[0]?.object;
-            if (obj?.type !== 'sp') expect.unreachable();
+            const obj = directAnchor(wb.worksheetAt(i)?.parts.drawing()?.anchors[0]).object;
+            if (obj.type !== 'sp') expect.unreachable();
             expect(obj.txBody?.paragraphs[0]?.pPr).toMatchObject(style);
         }
     });
@@ -2723,9 +2722,10 @@ describe('integration: XLSX fixtures', () => {
                 '<a:buBlip><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId2"/></a:buBlip>',
             ),
         );
-        const obj = openWorkbook(zipSync(files)).worksheetAt(1)?.parts.drawing()
-            ?.anchors[0]?.object;
-        if (obj?.type !== 'sp') expect.unreachable();
+        const obj = directAnchor(
+            openWorkbook(zipSync(files)).worksheetAt(1)?.parts.drawing()?.anchors[0],
+        ).object;
+        if (obj.type !== 'sp') expect.unreachable();
         expect(obj.txBody?.paragraphs[0]?.pPr?.bullet).toMatchObject({
             type: 'buBlip',
             blip: { embed: 'rId2' },
@@ -2807,8 +2807,8 @@ describe('integration: XLSX fixtures', () => {
             },
         ];
         for (const [index, fonts] of expected.entries()) {
-            const obj = wb.worksheetAt(index)?.parts.drawing()?.anchors[0]?.object;
-            if (obj?.type !== 'sp') expect.unreachable();
+            const obj = directAnchor(wb.worksheetAt(index)?.parts.drawing()?.anchors[0]).object;
+            if (obj.type !== 'sp') expect.unreachable();
             const paragraph = obj.txBody?.paragraphs[0];
             expect(paragraph?.runs[0]?.rPr).toMatchObject(fonts);
             expect(paragraph?.endParaRPr).toMatchObject(fonts);
@@ -2862,16 +2862,16 @@ describe('integration: XLSX fixtures', () => {
             },
         ];
         for (const [i, style] of styles.entries()) {
-            const obj = wb.worksheetAt(i)?.parts.drawing()?.anchors[0]?.object;
-            if (obj?.type !== 'sp') expect.unreachable();
+            const obj = directAnchor(wb.worksheetAt(i)?.parts.drawing()?.anchors[0]).object;
+            if (obj.type !== 'sp') expect.unreachable();
             expect(obj.txBody?.paragraphs[0]?.pPr).toMatchObject(style);
         }
     });
 
     it('读取原生形状中的缩进与断行声明', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/paragraph-indents.xlsx'));
-        const obj = wb.worksheetAt(0)?.parts.drawing()?.anchors[0]?.object;
-        if (obj?.type !== 'sp') expect.unreachable();
+        const obj = directAnchor(wb.worksheetAt(0)?.parts.drawing()?.anchors[0]).object;
+        if (obj.type !== 'sp') expect.unreachable();
         expect(obj.txBody?.paragraphs[0]?.pPr).toMatchObject({
             marL: 228600,
             marR: 114300,
@@ -2939,8 +2939,8 @@ describe('integration: XLSX fixtures', () => {
         if (tx?.type !== 'rich') expect.unreachable();
         expect(tx.rich.paragraphs[0]?.pPr?.defRPr).toMatchObject({ sz: undefined, b: undefined });
         expect(drawingTextBodyToPlainText(tx.rich)).toBe('Revenue');
-        const obj = parts?.drawing()?.anchors[0]?.object;
-        if (obj?.type !== 'sp') expect.unreachable();
+        const obj = directAnchor(parts?.drawing()?.anchors[0]).object;
+        if (obj.type !== 'sp') expect.unreachable();
         const paragraph = obj.txBody?.paragraphs[0];
         expect(paragraph?.pPr?.defRPr).toBeUndefined();
         expect(paragraph?.runs[0]?.rPr).toMatchObject({
@@ -3013,8 +3013,8 @@ describe('integration: XLSX fixtures', () => {
     it('读取文本框的内边距、分栏和三种自动调整模式', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/text-body-layout.xlsx'));
         const props = wb.worksheets().map((sheet) => {
-            const obj = sheet.parts.drawing()?.anchors[0]?.object;
-            if (obj?.type !== 'sp') expect.unreachable();
+            const obj = directAnchor(sheet.parts.drawing()?.anchors[0]).object;
+            if (obj.type !== 'sp') expect.unreachable();
             return obj.txBody?.bodyPr;
         });
         expect(props).toMatchObject([
@@ -3038,9 +3038,10 @@ describe('integration: XLSX fixtures', () => {
     it('按图片分别保留灰度、亮度调整、透明色替换和黑白阈值', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/picture-effects.xlsx'));
         const anchors = wb.worksheetAt(0)?.parts.drawing()?.anchors;
-        const pictures = anchors?.flatMap(({ object }) =>
-            object.type === 'pic' ? [[object.cNvPr.name, object.blipFill.blip]] : [],
-        );
+        const pictures = anchors?.flatMap((entry) => {
+            const { object } = directAnchor(entry);
+            return object.type === 'pic' ? [[object.cNvPr.name, object.blipFill.blip]] : [];
+        });
         expect(pictures).toMatchObject([
             ['Logo', { effects: [] }],
             [
@@ -3079,9 +3080,10 @@ describe('integration: XLSX fixtures', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/picture-compression.xlsx'));
         const anchors = wb.worksheetAt(0)?.parts.drawing()?.anchors;
         const uri = '{28A0092B-C50C-407E-A947-70E740481C1C}';
-        const pictures = anchors?.flatMap(({ object }) =>
-            object.type === 'pic' ? [[object.cNvPr.name, object.blipFill.blip]] : [],
-        );
+        const pictures = anchors?.flatMap((entry) => {
+            const { object } = directAnchor(entry);
+            return object.type === 'pic' ? [[object.cNvPr.name, object.blipFill.blip]] : [];
+        });
         expect(pictures).toMatchObject([
             ['Logo', { embed: 'rId2', cstate: undefined, extLst: [] }],
             [
@@ -3373,7 +3375,7 @@ it('Excel 瀑布图保留兼容性选择、ChartEx 关系和回退形状', () =>
         loadFixture('excel-native/drawing/chartex-waterfall.xlsx'),
     ).worksheetAt(0)?.parts;
     const drawing = parts?.drawing();
-    const obj = drawing?.anchors[0]?.object;
+    const obj = directAnchor(drawing?.anchors[0]).object;
     if (!drawing || obj?.type !== 'alternateContent') throw new Error('缺少绘图兼容性分支');
     expect(obj.choices).toMatchObject([
         {
@@ -3417,7 +3419,8 @@ it.each([
     )?.parts;
     const anchors = parts?.drawing()?.anchors ?? [];
     expect(anchors).toHaveLength(names.length);
-    for (const [i, { object }] of anchors.entries()) {
+    for (const [i, entry] of anchors.entries()) {
+        const { object } = directAnchor(entry);
         expect(object).toMatchObject({
             type: 'alternateContent',
             choices: [
@@ -3443,19 +3446,68 @@ it.each([
     expect(parts?.charts()).toEqual([]);
 });
 
+it('Excel 的三个复选框各有一个包裹完整锚点的选择分支和一个空回退', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/checkbox-anchors.xlsx'));
+    const drawing = wb.worksheetAt(0)?.parts.drawing();
+    expect(drawing?.anchors).toMatchObject(
+        ['Flag', 'Second', 'Third'].map((name) => ({
+            type: 'alternateContent',
+            choices: [
+                {
+                    requires: 'a14',
+                    requiresNamespaces: ['http://schemas.microsoft.com/office/drawing/2010/main'],
+                    anchors: [{ type: 'twoCellAnchor', object: { type: 'sp', cNvPr: { name } } }],
+                },
+            ],
+            fallback: { anchors: [] },
+        })),
+    );
+    expect(drawing?.anchors[0]).toMatchObject({
+        choices: [{ anchors: [{ from: { col: 1, row: 2, colOff: 88900, rowOff: 0 } }] }],
+    });
+});
+
 describe('普通图表的绘图分支', () => {
-    function partsWithBranches(fallbackId: string) {
+    it('按锚点、选择和回退顺序读取不同图表', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/charts.xlsx'));
+        const file = 'xl/drawings/drawing1.xml';
+        const original = files[file];
+        if (!original) throw new Error('缺少绘图');
+        const xml = strFromU8(original);
+        const anchors = xml.match(/<xdr:twoCellAnchor>.*?<\/xdr:twoCellAnchor>/gs);
+        if (anchors?.length !== 4) throw new Error('需要四个锚点');
+        const branches = `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+            <mc:Choice Requires="xdr">${anchors[2]}${anchors[0]}</mc:Choice>
+            <mc:Choice Requires="a">
+                <mc:AlternateContent>
+                    <mc:Choice Requires="xdr">${anchors[3]}</mc:Choice>
+                    <mc:Fallback>${anchors[0]}</mc:Fallback>
+                </mc:AlternateContent>
+            </mc:Choice>
+            <mc:Fallback>${anchors[1]}</mc:Fallback></mc:AlternateContent>`;
+        files[file] = strToU8(
+            xml.replace(anchors.join(''), `${anchors[1]}${branches}${anchors[0]}`),
+        );
+        const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
+        expect(sheet?.parts.charts().map((chart) => chart.path)).toEqual(
+            [2, 3, 1, 4, 1, 2, 1].map((id) => `/xl/charts/chart${id}.xml`),
+        );
+    });
+
+    function partsWithBranches(fallbackId: string, position: 'anchor' | 'object') {
         const files = unzipSync(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
         const file = 'xl/drawings/drawing1.xml';
         const original = files[file];
         if (!original) throw new Error('缺少绘图');
         files[file] = strToU8(
             strFromU8(original).replace(
-                /<xdr:graphicFrame\b.*?<\/xdr:graphicFrame>/s,
-                (frame) =>
+                position === 'anchor'
+                    ? /<xdr:twoCellAnchor\b[^>]*>(?:(?!<\/xdr:twoCellAnchor>).)*?<xdr:graphicFrame\b.*?<\/xdr:twoCellAnchor>/s
+                    : /<xdr:graphicFrame\b.*?<\/xdr:graphicFrame>/s,
+                (fragment) =>
                     `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
-                <mc:Choice Requires="xdr">${frame}</mc:Choice>
-                <mc:Fallback>${frame.replace('r:id="rId1"', `r:id="${fallbackId}"`)}</mc:Fallback>
+                <mc:Choice Requires="xdr">${fragment}</mc:Choice>
+                <mc:Fallback>${fragment.replace('r:id="rId1"', `r:id="${fallbackId}"`)}</mc:Fallback>
             </mc:AlternateContent>`,
             ),
         );
@@ -3464,23 +3516,31 @@ describe('普通图表的绘图分支', () => {
         return sheet.parts;
     }
 
-    it('保留选择与回退分支的重复引用并复用同一图表', () => {
-        const charts = partsWithBranches('rId1').charts();
-        expect(charts).toHaveLength(2);
-        expect(charts[0]).toBe(charts[1]);
-    });
+    it.each(['object', 'anchor'] as const)(
+        '保留选择与回退分支的重复引用并复用同一图表，%s',
+        (position) => {
+            const charts = partsWithBranches('rId1', position).charts();
+            expect(charts).toHaveLength(2);
+            expect(charts[0]).toBe(charts[1]);
+        },
+    );
 
-    it('读取普通图表时才报告回退分支的悬空关系', () => {
-        const parts = partsWithBranches('missing');
-        expect(parts.drawing()).toBeDefined();
-        expect(() => parts.charts()).toThrow(expect.objectContaining({ code: 'INVALID_CHART' }));
-    });
+    it.each(['object', 'anchor'] as const)(
+        '读取普通图表时才报告回退分支的悬空关系，%s',
+        (position) => {
+            const parts = partsWithBranches('missing', position);
+            expect(parts.drawing()).toBeDefined();
+            expect(() => parts.charts()).toThrow(
+                expect.objectContaining({ code: 'INVALID_CHART' }),
+            );
+        },
+    );
 });
 
 describe('形状几何', () => {
     it('从 Excel 重存的自定义形状读取两类手柄、连接点、文本矩形与三条有序路径', () => {
         const wb = openWorkbook(loadFixture('excel-resaved/drawing/custom-geometry.xlsx'));
-        const object = wb.worksheetAt(0)?.parts.drawing()?.anchors[0]?.object;
+        const object = directAnchor(wb.worksheetAt(0)?.parts.drawing()?.anchors[0]).object;
         if (object?.type !== 'sp') throw new Error('缺少自定义形状');
         expect(object.spPr.prstGeom).toBeUndefined();
         const geometry = object.spPr.custGeom;
@@ -3559,7 +3619,7 @@ describe('形状几何', () => {
 
     it('读取 Excel 圆角矩形的调整值', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/rounded-rectangle.xlsx'));
-        const object = wb.worksheetAt(0)?.parts.drawing()?.anchors[0]?.object;
+        const object = directAnchor(wb.worksheetAt(0)?.parts.drawing()?.anchors[0]).object;
         if (object?.type !== 'sp') throw new Error('缺少预设形状');
         expect(object.spPr.custGeom).toBeUndefined();
         expect(object.spPr.prstGeom).toEqual({
@@ -3614,8 +3674,8 @@ describe('Excel 图片平铺', () => {
         ).worksheetAt(0);
         const drawing = sheet?.parts.drawing();
         const chart = sheet?.parts.charts()[0];
-        const shape = drawing?.anchors[0]?.object;
-        const picture = drawing?.anchors[2]?.object;
+        const shape = directAnchor(drawing?.anchors[0]).object;
+        const picture = directAnchor(drawing?.anchors[2]).object;
         if (
             shape?.type !== 'sp' ||
             shape.spPr.fill?.type !== 'blipFill' ||
@@ -3942,7 +4002,10 @@ describe('Excel 线条虚线', () => {
         const lines = wb
             .worksheetAt(0)
             ?.parts.drawing()
-            ?.anchors.flatMap(({ object }) => (object.type === 'cxnSp' ? [object.spPr.ln] : []));
+            ?.anchors.flatMap((entry) => {
+                const { object } = directAnchor(entry);
+                return object.type === 'cxnSp' ? [object.spPr.ln] : [];
+            });
         expect(lines?.map((line) => line?.dash)).toEqual(
             [
                 'solid',
@@ -3968,8 +4031,8 @@ describe('Excel 绘图效果列表', () => {
     function effects(bytes: Uint8Array) {
         const wb = openWorkbook(bytes);
         return wb.worksheets().map((sheet) => {
-            const obj = sheet.parts.drawing()?.anchors[0]?.object;
-            if (obj?.type !== 'sp') throw new Error('missing shape');
+            const obj = directAnchor(sheet.parts.drawing()?.anchors[0]).object;
+            if (obj.type !== 'sp') throw new Error('missing shape');
             return obj.spPr.effectLst;
         });
     }
@@ -4058,8 +4121,8 @@ describe('Excel 渐变填充', () => {
     it('读取三个 Excel 形状的渐变方向、中心与平铺区域', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/gradient-shading.xlsx'));
         const fills = wb.worksheets().map((sheet) => {
-            const shape = sheet.parts.drawing()?.anchors[0]?.object;
-            const fill = shape?.type === 'sp' ? shape.spPr?.fill : undefined;
+            const shape = directAnchor(sheet.parts.drawing()?.anchors[0]).object;
+            const fill = shape.type === 'sp' ? shape.spPr?.fill : undefined;
             if (fill?.type !== 'gradFill') throw new Error('missing gradient');
             expect(fill.stops.map(({ pos }) => pos)).toEqual([0, 100000]);
             return fill;
@@ -5165,8 +5228,8 @@ describe('Excel 绘图三维场景', () => {
         const scenes = openWorkbook(loadFixture(file))
             .worksheets()
             .map((sheet) => {
-                const obj = sheet.parts.drawing()?.anchors[0]?.object;
-                if (obj?.type !== 'sp') throw new Error('missing shape');
+                const obj = directAnchor(sheet.parts.drawing()?.anchors[0]).object;
+                if (obj.type !== 'sp') throw new Error('missing shape');
                 return obj.spPr.scene3d;
             });
         expect(scenes).toMatchObject([
@@ -5226,8 +5289,8 @@ describe('Excel 形状的斜面与材质', () => {
         const shapes = openWorkbook(loadFixture(file))
             .worksheets()
             .map((sheet) => {
-                const obj = sheet.parts.drawing()?.anchors[0]?.object;
-                if (obj?.type !== 'sp') throw new Error('missing shape');
+                const obj = directAnchor(sheet.parts.drawing()?.anchors[0]).object;
+                if (obj.type !== 'sp') throw new Error('missing shape');
                 return obj.spPr.sp3d;
             });
         expect(shapes).toMatchObject([

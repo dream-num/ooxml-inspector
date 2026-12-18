@@ -162,7 +162,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 
 各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组、计算特性、工作簿属性与兼容版本扩展、x14 迷你图、数据验证、条件格式（数据条、色阶、图标集与内联差量格式）、切片器引用、视图与缓存、切片器与时间线样式按 `[MS-XLSX]`，ChartEx、图表样式与配色按 `[MS-ODRAWXML]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。检查切片器引用时，在 `wb.parts.workbook.extLst` 中查找 `slicerCaches` 分支，在 `ws.parts.worksheet.extLst` 中查找 `slicerList` 分支。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
 
-`parts.drawing()` 保留 `mc:AlternateContent` 的选择（同时提供原始 `requires` 前缀与解析后的 `requiresNamespaces` URI）与回退分支。`parts.charts()` 读取普通图表，`parts.chartEx()` 读取扩展图表。两者都按锚点和分支顺序返回结果，保留重复引用。图形框架的 `graphic.slicers` 按文档顺序列出切片器视图引用。将任一图表传给 `wb.parts.chartStyle(chart)` 读取样式，或传给 `wb.parts.chartColorStyle(chart)` 读取配色。缺少对应关系时返回 `undefined`。
+`parts.drawing()?.anchors` 按文件顺序返回直接锚点与顶层 `mc:AlternateContent` 分支，保留各选择（同时提供原始 `requires` 前缀与解析后的 `requiresNamespaces` URI）和回退条目。条目的 `type` 为 `alternateContent` 时，可读取各分支的 `anchors`；直接锚点则提供 `object`，锚点内部对象也可包含分支。`parts.charts()` 读取普通图表，`parts.chartEx()` 读取扩展图表，两者均按锚点和分支顺序返回结果并保留重复引用。图形框架的 `graphic.slicers` 按文档顺序列出切片器视图引用。将任一图表传给 `wb.parts.chartStyle(chart)` 读取样式，或传给 `wb.parts.chartColorStyle(chart)` 读取配色，缺少对应关系时返回 `undefined`。
 
 ### 错误处理
 

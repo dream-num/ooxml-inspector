@@ -260,7 +260,11 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 `ws.parts.slicers()` 沿工作表的 `slicerList` 读取视图文件，未声明时返回空数组。重复引用保留位置，全部解析成功后缓存数组。每份 `SlicersPart.slicers` 至少包含一个视图。同一文件内的 `xr10:uid` 要么全部省略，要么齐全且互异。可选属性按声明保留，省略时为 `undefined`。工作簿范围的名称和 UID 唯一性、缓存与样式引用、OLAP 层级有效性属于跨 Part 语义检查。
 
-`DrawingPart` 在锚点及组合图形的 `EG_ObjectChoices` 位置按 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定) 保留 [`mc:AlternateContent`](../../research/xlsx/drawing-alternatives.md)。`DrawingAlternateContentObject` 按顺序记录每个 `DrawingAlternateContentChoice` 的原始 `requires`、经当前作用域解析出的 `requiresNamespaces` 与已识别对象，并用 `fallback: DrawingAlternateContentFallback | undefined` 区分缺失与空回退；校验分支顺序、属性与前缀绑定，拒绝在 `<mc:AlternateContent>` 下直接放置宿主 `xdr:*` 子元素，且组合图形内即使经分支包裹仍禁止 `contentPart`；组合图形与分支共用 32 层嵌套上限。`<a:graphicData>` 中的 `cx:chart` 在 `DrawingGraphic.chartExRId` 上保留关系 ID（可经 `drawing.rawPart.resolveRel()` 定位目标），`c:chart` 与 `cx:chart` 均拒绝重复声明。
+`DrawingPart.anchors` 按文件顺序保留 `DrawingAnchorEntry`。直接锚点沿用 `DrawingAnchor` 的三种类型。`type` 为 `alternateContent` 时，`DrawingAnchorAlternateContent` 的各个 `choices`（`DrawingAnchorAlternateContentChoice`）和可选 `fallback`（`DrawingAnchorAlternateContentFallback`）分别持有自己的 `anchors`，可以为空或继续嵌套。锚点和组合图形内部的 `DrawingAlternateContentObject` 则在每个分支的 `objects` 中保留绘图对象。
+
+两种位置遵循 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)。读取器在每个 `Choice` 上保留 `requires` 原文及按当前作用域解析的 `requiresNamespaces`，区分缺失与空回退，校验所有已识别分支。宿主 `xdr:*` 元素不能直接放在 `mc:AlternateContent` 下。组合图形内经分支包裹的 `contentPart` 仍然非法。顶层分支、对象分支及组合图形共用 32 层嵌套上限。`parts.charts()` 与 `parts.chartEx()` 依次遍历每个锚点条目及其对象，遇到分支时先按顺序遍历全部选择，再遍历回退，保留重复引用。
+
+`<a:graphicData>` 中的 `cx:chart` 在 `DrawingGraphic.chartExRId` 上保留关系 ID（可经 `drawing.rawPart.resolveRel()` 定位目标），`c:chart` 与 `cx:chart` 均拒绝重复声明。
 
 `wb.parts.slicerCaches()` 仅读取工作簿扩展列出的缓存。未声明返回空数组，重复引用保留位置，全部成功后缓存数组。读取缓存与读取工作表视图相互独立。
 
@@ -360,7 +364,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 23. [chartsheet.md](../../research/xlsx/chartsheet.md)：`xl/chartsheets/sheet*.xml`（`ChartsheetPart`、`<sheetViews>`、`<sheetProtection>`、`<pageSetup>` 与 `<drawing>`）；
 24. [threaded-comments.md](../../research/xlsx/threaded-comments.md)：`[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 与 `xl/persons/person.xml`（含真 Excel `tc={GUID}` 配对与 `PeoplePicker` 提及人员机制）；
 25. [drawing.md](../../research/xlsx/drawing.md)、[文本框布局声明](../../research/drawingml/main/text-body-layout.md)与[线端装饰](../../research/drawingml/main/line-ends.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）；
-    [drawing-alternatives.md](../../research/xlsx/drawing-alternatives.md) 记录绘图锚点 `mc:AlternateContent` 分支与 ChartEx 引用。
+    [drawing-alternatives.md](../../research/xlsx/drawing-alternatives.md) 记录锚点和绘图对象位置的 `mc:AlternateContent` 分支与 ChartEx 引用。
 26. DrawingML [主题](../../research/drawingml/theme.md)、[主题家族与变体](../../research/drawingml/theme-family.md)（`xl/theme/theme*.xml`）及[图表](../../research/drawingml/chart.md)（`xl/charts/chart*.xml`）。
     [数值轴显示单位标签](../../research/drawingml/chart-display-units.md)、[透视图格式](../../research/drawingml/pivot-chart-formats.md)、[曲面图色带格式](../../research/drawingml/chart-surface-bands.md)、[图表底面、墙面与图片选项](../../research/drawingml/chart-surfaces.md)与[垂直线、高低点连线与涨跌柱](../../research/drawingml/chart-up-down-bars.md)记录单位标签、透视格式索引、曲面色带、三维表面图片选项与辅助线/涨跌柱的写出差异。
 27. [tile.md](../../research/drawingml/main/tile.md) 记录形状、图片与图表背景的平铺属性。
