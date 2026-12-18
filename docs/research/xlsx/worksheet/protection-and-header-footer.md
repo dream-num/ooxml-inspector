@@ -13,7 +13,7 @@ Excel 原生写出工作簿级 `<bookViews>` 与 `<calcPr calcId="..."/>`；工�
 
 ### 原生写出
 
-在[命名区域样张](../../../../packages/xlsx/tests/fixtures/excel-native/workbook/defined-names.xlsx)等原生样张的 `xl/workbook.xml` 中均观察到：
+在[命名区域样张](../../../../packages/xlsx/tests/fixtures/excel-native/workbook/defined-names.xlsx)的 `xl/workbook.xml` 中，工作簿视图带有[视图标识](../workbook-view-uid.md)。以下节选只列出窗口位置、大小和计算属性。
 
 ```xml
 <bookViews><workbookView xWindow="4420" yWindow="660" windowWidth="24980" windowHeight="18460"/></bookViews>

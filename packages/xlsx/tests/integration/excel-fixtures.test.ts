@@ -99,8 +99,14 @@ describe('integration: XLSX fixtures', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
         const ws = wb.worksheet('Entry');
         const sheet = ws?.parts.worksheet;
+        expect(sheet?.dataValidations?.count).toBe(1);
         expect(sheet?.dataValidations?.dataValidations).toMatchObject([
-            { type: 'list', sqref: 'A2:A4', formula1: '"Yes,No"' },
+            {
+                type: 'list',
+                sqref: 'A2:A4',
+                formula1: '"Yes,No"',
+                uid: '{0F3CD741-B0D6-F042-B977-F4A440753BCF}',
+            },
         ]);
         expect(sheet?.extLst).toMatchObject([
             {
@@ -131,6 +137,58 @@ describe('integration: XLSX fixtures', () => {
         expect(ws?.cell('B2').dataValidations()).toEqual([]);
         expect(sheet?.xmlDocument().findFirst('extLst')?.rawStr()).toContain(
             '<xm:sqref>B2:B4</xm:sqref>',
+        );
+    });
+
+    it('编辑 A3 的提示后，A2 和 A4 仍命中同一条标准数据验证', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/split-validation.xlsx'));
+        const ws = wb.worksheet('Entry');
+        const group = ws?.parts.worksheet.dataValidations;
+        expect(group).toMatchObject({
+            count: 2,
+            dataValidations: [
+                {
+                    sqref: 'A2 A4',
+                    uid: '{0F3CD741-B0D6-F042-B977-F4A440753BCF}',
+                    promptTitle: undefined,
+                },
+                {
+                    sqref: 'A3',
+                    uid: '{21520FE8-F782-A44B-B91C-AAD5536A0FC7}',
+                    promptTitle: 'Choice',
+                },
+            ],
+        });
+        expect(ws?.cell('A2').dataValidations()).toEqual([group?.dataValidations[0]]);
+        expect(ws?.cell('A4').dataValidations()).toEqual([group?.dataValidations[0]]);
+        expect(ws?.cell('A3').dataValidations()).toEqual([group?.dataValidations[1]]);
+    });
+
+    it('跨表列表改为固定列表后，标准规则保留标识，x14 仅剩整数规则', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/validation-local-list.xlsx'));
+        const ws = wb.worksheet('Entry');
+        expect(ws?.parts.worksheet.dataValidations?.count).toBe(2);
+        expect(ws?.cell('B2').dataValidations()).toMatchObject([
+            { uid: '{461EF938-C87C-B24B-9ADE-A02A264892AA}', sqref: 'B2:B4', formula1: '"Yes,No"' },
+        ]);
+        expect(ws?.parts.worksheet.extLst).toMatchObject([
+            { type: 'dataValidations', count: 1, dataValidations: [{ sqref: { text: 'C2:C4' } }] },
+        ]);
+        expect(ws?.cell('C2').dataValidations()).toEqual([]);
+    });
+
+    it('首次读取含非法数据验证标识的工作表时报错', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
+        const part = 'xl/worksheets/sheet2.xml';
+        const xml = files[part];
+        if (!xml) throw new Error(part);
+        files[part] = strToU8(
+            strFromU8(xml).replace('{0F3CD741-B0D6-F042-B977-F4A440753BCF}', 'bad'),
+        );
+        const wb = openWorkbook(zipSync(files));
+        expect(wb.worksheet('Source Data')).toBeDefined();
+        expect(() => wb.worksheet('Entry')).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${part}` }),
         );
     });
 
@@ -261,6 +319,102 @@ describe('integration: XLSX fixtures', () => {
         expect(sheet?.cell('G1')).toMatchObject({ value: '#N/A', valueType: 'error' });
         expect(sheet?.cell('H1').partModel).toMatchObject({ s: 2, v: undefined });
         expect(sheet?.cell('H1')).toMatchObject({ exists: true, value: null, valueType: 'empty' });
+    });
+
+    it('工作表声明加载时重算，读取时仍保留原生样张的旧缓存', () => {
+        const bytes = loadFixture('excel-native/worksheet/stale-formula-cache.xlsx');
+        const original = openWorkbook(bytes).worksheetAt(0);
+        expect(original?.parts.worksheet.sheetCalcPr).toBeUndefined();
+        expect(original?.cell('A1').value).toBe(11);
+        expect(original?.cell('B1').value).toBe(100);
+
+        const files = unzipSync(bytes);
+        const key = 'xl/worksheets/sheet1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(
+            xml.replace('</sheetData>', '</sheetData><sheetCalcPr fullCalcOnLoad="1"/>'),
+        );
+        const wb = openWorkbook(zipSync(files));
+        const ws = wb.worksheetAt(0);
+        expect(wb.parts.workbook.calcPr?.fullCalcOnLoad).toBeUndefined();
+        expect(ws?.parts.worksheet.sheetCalcPr?.fullCalcOnLoad).toBe(true);
+        expect(ws?.cell('B1').formula).toBe('SUM(A1:A4)');
+        expect(ws?.cell('B1').partModel?.v).toBe('100');
+        expect(['B1', 'C1', 'D1'].map((ref) => ws?.cell(ref).value)).toEqual([100, 20, 11]);
+    });
+
+    it('分别保留工作簿与工作表的重算声明，工作表错误延迟到访问该表时报告', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/formulas.xlsx'));
+        const book = 'xl/workbook.xml';
+        const sheet = 'xl/worksheets/sheet1.xml';
+        const workbook = strFromU8(files[book] ?? new Uint8Array());
+        const worksheet = strFromU8(files[sheet] ?? new Uint8Array());
+        files[book] = strToU8(workbook.replace('<calcPr ', '<calcPr fullCalcOnLoad="1" '));
+        function read(value: string) {
+            files[sheet] = strToU8(
+                worksheet.replace(
+                    '</sheetData>',
+                    `</sheetData><sheetCalcPr fullCalcOnLoad="${value}"/>`,
+                ),
+            );
+            return openWorkbook(zipSync(files));
+        }
+        const wb = read('false');
+        expect(wb.parts.workbook.calcPr?.fullCalcOnLoad).toBe(true);
+        expect(wb.worksheetAt(0)?.parts.worksheet.sheetCalcPr?.fullCalcOnLoad).toBe(false);
+        const invalid = read('on');
+        expect(() => invalid.worksheetAt(0)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+
+    it('读取监视窗口中的公式格与使用范围外的空白格，保持稀疏单元格不变', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/cell-watches.xlsx'));
+        const ws = wb.worksheetAt(0);
+        expect(ws?.parts.worksheet.cellWatches).toEqual([{ r: 'D1' }, { r: 'B1' }, { r: 'E7' }]);
+        expect(ws?.cell('D1').value).toBe(11);
+        expect(ws?.cell('B1').value).toBe(100);
+        expect(ws?.cell('E7').exists).toBe(false);
+        expect(ws?.parts.worksheet.dimension?.ref).toBe('A1:D4');
+        expect(ws?.parts.worksheet.rows.has(7)).toBe(false);
+    });
+
+    it('首次访问工作表时才拒绝监视项的区域引用', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/cell-watches.xlsx'));
+        const path = 'xl/worksheets/sheet1.xml';
+        const bytes = files[path];
+        if (!bytes) {
+            throw new Error(`Missing fixture part ${path}`);
+        }
+        const xml = strFromU8(bytes).replace('<cellWatch r="D1"', '<cellWatch r="D1:D2"');
+        files[path] = strToU8(xml);
+        const wb = openWorkbook(zipSync(files));
+        expect(() => wb.worksheetAt(0)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_CELL_REF',
+                path: `/${path}`,
+                cellRef: 'D1:D2',
+            }),
+        );
+    });
+
+    it('无公式的 Excel 工作簿仍声明计算特性', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/calculation-features.xlsx'));
+        expect(wb.worksheet('Features')?.cell('A1').value).toBe(7);
+        expect(wb.worksheet('Features')?.xmlDocument().findFirst('f')).toBeUndefined();
+        const ext = wb.parts.workbook.extLst.find((x) => x.type === 'calcFeatures');
+        expect(ext?.features.map((f) => f.name)).toEqual([
+            'microsoft.com:RD',
+            'microsoft.com:Single',
+            'microsoft.com:FV',
+            'microsoft.com:CNMTM',
+            'microsoft.com:LET_WF',
+            'microsoft.com:LAMBDA_WF',
+            'microsoft.com:ARRAYTEXT_WF',
+        ]);
     });
 
     it('reads formulas.xlsx (normal, string/empty-string/bool caches, shared, and array formulas)', () => {
@@ -830,6 +984,8 @@ describe('integration: XLSX fixtures', () => {
             iLevel: undefined,
             hidden: undefined,
             customBuiltin: undefined,
+            uid: undefined,
+            extLst: [],
         });
     });
 
@@ -858,6 +1014,7 @@ describe('integration: XLSX fixtures', () => {
             protection: undefined,
         });
         expect(styles?.tableStyles).toEqual({
+            count: 0,
             defaultTableStyle: 'TableStyleMedium2',
             defaultPivotStyle: 'PivotStyleLight16',
             tableStyles: [],
@@ -936,6 +1093,110 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('分别读取同一工作表上的区域筛选、排序和表格筛选', () => {
+        const ws = openWorkbook(
+            loadFixture('excel-native/worksheet/filter-and-sort.xlsx'),
+        ).worksheet('Sheet1');
+        const sheet = ws?.parts.worksheet;
+        expect(sheet?.autoFilter).toMatchObject({
+            ref: 'D1:E4',
+            extLst: [],
+            filterColumns: [{ colId: 0, extLst: [], filters: { filters: [{ val: 'A' }] } }],
+        });
+        expect(sheet?.autoFilter?.sortState).toBeUndefined();
+        expect(sheet?.sortState).toMatchObject({
+            ref: 'D2:E4',
+            extLst: [],
+            sortConditions: [{ ref: 'E2', descending: true }],
+        });
+        expect(ws?.parts.tables()[0]?.autoFilter).toMatchObject({
+            ref: 'A1:B3',
+            extLst: [],
+            filterColumns: [
+                {
+                    colId: 1,
+                    extLst: [],
+                    customFilters: {
+                        customFilters: [{ operator: 'greaterThan', val: '10' }],
+                    },
+                },
+            ],
+        });
+    });
+
+    it('复制工作表后表格和表列使用新标识，自动筛选保留原标识', () => {
+        const wb = openWorkbook(loadFixture('excel-native/tables/copied-sheet-uids.xlsx'));
+        const original = wb.worksheetAt(0);
+        const copy = wb.worksheetAt(1);
+        const sourceTable = original?.parts.tables()[0];
+        const copiedTable = copy?.parts.tables()[0];
+        const originalUid = '{B877A7A6-96FB-BF43-B73F-CDE59FABAD19}';
+
+        expect(original?.parts.worksheet.uid).toBe('{00000000-0001-0000-0000-000000000000}');
+        expect(copy?.parts.worksheet.uid).toBe('{EF99A83A-9E2F-564B-9D78-7D7E65694F5C}');
+        expect(sourceTable?.uid).toBe(originalUid);
+        expect(copiedTable?.uid).toBe('{A60F9531-85B1-4447-AFB4-C3AF63D6733C}');
+        expect(sourceTable?.autoFilter?.uid).toBe(originalUid);
+        expect(copiedTable?.autoFilter?.uid).toBe(originalUid);
+        expect(sourceTable?.tableColumns.map((col) => col.uid)).toEqual([
+            '{22E37A7B-A7B6-2445-BED2-F75A92B21497}',
+            '{7B2C2C51-EF81-494D-AADD-E0ACE7631668}',
+        ]);
+        expect(copiedTable?.tableColumns.map((col) => col.uid)).toEqual([
+            '{D1CEC1AD-84F5-DC48-88B9-56015298ECB2}',
+            '{8FD6C630-6051-FF4F-B147-06DA7E20DAF4}',
+        ]);
+    });
+
+    it('复制后链接各自保留标识，删除原外链后副本的关系编号改变', () => {
+        const copied = openWorkbook(
+            loadFixture('excel-native/worksheet/copied-hyperlinks.xlsx'),
+        ).worksheet('Main');
+        const remaining = openWorkbook(
+            loadFixture('excel-native/worksheet/hyperlink-renumbered.xlsx'),
+        ).worksheet('Main');
+        const uid = '{0C1D4858-2B7B-3643-A149-24436083EB8C}';
+        const target = 'https://example.com/docs';
+        expect(copied?.hyperlinks().map((h) => [h.ref, h.partModel.uid])).toEqual([
+            ['D1', '{9B291191-3D88-9C49-BAAA-F71A10B45071}'],
+            ['D2', '{A636C51A-ACE3-6B42-800E-C0C7D0049B4B}'],
+            ['H1', uid],
+            ['H2', '{134ACE0C-E645-8547-8FB1-E8F486396F8F}'],
+        ]);
+        expect(copied?.cell('H1').hyperlink()).toMatchObject({
+            target,
+            partModel: { rId: 'rId2', uid },
+        });
+        expect(remaining?.cell('D1').hyperlink()).toBeUndefined();
+        expect(remaining?.cell('H1').hyperlink()).toMatchObject({
+            target,
+            partModel: { rId: 'rId1', uid },
+        });
+        expect(remaining?.cell('H2').hyperlink()).toMatchObject({
+            location: 'Main!A1',
+            partModel: { rId: undefined, uid: '{134ACE0C-E645-8547-8FB1-E8F486396F8F}' },
+        });
+    });
+
+    it('工作表加载时校验超链接标识，关系仍在查询链接时解析', () => {
+        const files = unzipSync(
+            loadFixture('excel-native/worksheet/links-filters-validation.xlsx'),
+        );
+        const part = 'xl/worksheets/sheet1.xml';
+        const xml = files[part];
+        if (!xml) throw new Error(part);
+        const broken = strFromU8(xml).replace('r:id="rId1"', 'r:id="missing"');
+        files[part] = strToU8(broken);
+        const sheet = openWorkbook(zipSync(files)).worksheet('Main');
+        expect(sheet?.parts.worksheet.hyperlinks[0]?.rId).toBe('missing');
+        expect(() => sheet?.hyperlinks()).toThrow(/Hyperlink relationship/);
+
+        files[part] = strToU8(broken.replace('{9B291191-3D88-9C49-BAAA-F71A10B45071}', 'bad'));
+        const wb = openWorkbook(zipSync(files));
+        expect(() => wb.worksheet('Main')).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${part}` }),
+        );
+    });
     it('reads links-filters-validation.xlsx (<hyperlinks>, <dataValidations>, and <sheetPr filterMode>) and tableParts', () => {
         const wb = openWorkbook(
             loadFixture('excel-native/worksheet/links-filters-validation.xlsx'),
@@ -945,10 +1206,13 @@ describe('integration: XLSX fixtures', () => {
 
         expect(ws?.sheetPr?.filterMode).toBe(true);
         expect(ws?.autoFilter).toEqual({
+            uid: '{00000000-0001-0000-0000-000000000000}',
+            extLst: [],
             ref: 'A1:B4',
             filterColumns: [
                 {
                     colId: 0,
+                    extLst: [],
                     hiddenButton: undefined,
                     showButton: undefined,
                     filters: {
@@ -969,6 +1233,7 @@ describe('integration: XLSX fixtures', () => {
         expect(ws?.hyperlinks).toEqual([
             {
                 ref: 'D1',
+                uid: '{9B291191-3D88-9C49-BAAA-F71A10B45071}',
                 rId: 'rId1',
                 location: undefined,
                 tooltip: 'Open Docs',
@@ -976,6 +1241,7 @@ describe('integration: XLSX fixtures', () => {
             },
             {
                 ref: 'D2',
+                uid: '{A636C51A-ACE3-6B42-800E-C0C7D0049B4B}',
                 rId: undefined,
                 location: 'Main!A1',
                 tooltip: undefined,
@@ -1201,6 +1467,31 @@ describe('integration: XLSX fixtures', () => {
             t: 'Inline',
             rPr: { b: true, color: { rgb: 'FF0000FF' } },
         });
+    });
+
+    it('按声明顺序读取两个窗口的视图标识和标签设置，工作表仍保留数字索引', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/two-window-views.xlsx'));
+        expect(
+            wb.parts.workbook.bookViews.map(({ uid, showSheetTabs }) => [uid, showSheetTabs]),
+        ).toEqual([
+            ['{00000000-000D-0000-FFFF-FFFF00000000}', undefined],
+            ['{E19696CD-B92D-2443-8A14-DB88B008FFA2}', false],
+        ]);
+        expect(
+            wb.worksheetAt(0)?.parts.worksheet.sheetViews.map((view) => view.workbookViewId),
+        ).toEqual([0, 1]);
+    });
+
+    it('打开工作簿时拒绝第二个窗口的非法视图标识', () => {
+        const files = unzipSync(loadFixture('excel-native/workbook/two-window-views.xlsx'));
+        const path = 'xl/workbook.xml';
+        const original = files[path];
+        if (!original) throw new Error('缺少 workbook.xml');
+        const xml = strFromU8(original);
+        files[path] = strToU8(xml.replace('{E19696CD-B92D-2443-8A14-DB88B008FFA2}', 'bad'));
+        expect(() => openWorkbook(zipSync(files))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/workbook.xml' }),
+        );
     });
 
     it('reads protection-header-footer.xlsx (<bookViews>, <calcPr>, <sheetProtection>, <headerFooter>)', () => {
@@ -1924,6 +2215,104 @@ describe('integration: XLSX fixtures', () => {
     });
 });
 
+it('Excel 瀑布图保留兼容性选择、ChartEx 关系和回退形状', () => {
+    const parts = openWorkbook(
+        loadFixture('excel-native/drawing/chartex-waterfall.xlsx'),
+    ).worksheetAt(0)?.parts;
+    const drawing = parts?.drawing();
+    const obj = drawing?.anchors[0]?.object;
+    if (!drawing || obj?.type !== 'alternateContent') throw new Error('缺少绘图兼容性分支');
+    expect(obj.choices).toMatchObject([
+        {
+            requires: 'cx1',
+            requiresNamespaces: ['http://schemas.microsoft.com/office/drawing/2015/9/8/chartex'],
+            objects: [
+                {
+                    type: 'graphicFrame',
+                    graphic: {
+                        uri: 'http://schemas.microsoft.com/office/drawing/2014/chartex',
+                        chartExRId: 'rId1',
+                        chartRId: undefined,
+                    },
+                },
+            ],
+        },
+    ]);
+    expect(drawing.rawPart.resolveRel('rId1')?.path).toBe('/xl/charts/chartEx1.xml');
+    const shape = obj.fallback?.objects[0];
+    if (shape?.type !== 'sp' || !shape.txBody) throw new Error('缺少回退形状');
+    expect(drawingTextBodyToPlainText(shape.txBody)).toContain('此图表在您的 Excel 版本中不可用');
+    expect(parts?.charts()).toEqual([]);
+});
+
+it.each([
+    ['slicers-pivot', 'a14', 'http://schemas.microsoft.com/office/drawing/2010/main', 2],
+    ['slicers-table', 'sle15', 'http://schemas.microsoft.com/office/drawing/2012/slicer', 1],
+] as const)('切片器绘图 %s 保留选择与回退，不产生图表引用', (file, requires, namespace, count) => {
+    const parts = openWorkbook(loadFixture(`excel-native/workbook/${file}.xlsx`)).worksheetAt(
+        0,
+    )?.parts;
+    const anchors = parts?.drawing()?.anchors ?? [];
+    expect(anchors).toHaveLength(count);
+    for (const { object } of anchors) {
+        expect(object).toMatchObject({
+            type: 'alternateContent',
+            choices: [
+                {
+                    requires,
+                    requiresNamespaces: [namespace],
+                    objects: [
+                        {
+                            type: 'graphicFrame',
+                            graphic: {
+                                uri: 'http://schemas.microsoft.com/office/drawing/2010/slicer',
+                                chartRId: undefined,
+                                chartExRId: undefined,
+                            },
+                        },
+                    ],
+                },
+            ],
+            fallback: { objects: [{ type: 'sp' }] },
+        });
+    }
+    expect(parts?.charts()).toEqual([]);
+});
+
+describe('普通图表的绘图分支', () => {
+    function partsWithBranches(fallbackId: string) {
+        const files = unzipSync(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
+        const file = 'xl/drawings/drawing1.xml';
+        const original = files[file];
+        if (!original) throw new Error('缺少绘图');
+        files[file] = strToU8(
+            strFromU8(original).replace(
+                /<xdr:graphicFrame\b.*?<\/xdr:graphicFrame>/s,
+                (frame) =>
+                    `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+                <mc:Choice Requires="xdr">${frame}</mc:Choice>
+                <mc:Fallback>${frame.replace('r:id="rId1"', `r:id="${fallbackId}"`)}</mc:Fallback>
+            </mc:AlternateContent>`,
+            ),
+        );
+        const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
+        if (!sheet) throw new Error('缺少工作表');
+        return sheet.parts;
+    }
+
+    it('保留选择与回退分支的重复引用并复用同一图表', () => {
+        const charts = partsWithBranches('rId1').charts();
+        expect(charts).toHaveLength(2);
+        expect(charts[0]).toBe(charts[1]);
+    });
+
+    it('读取普通图表时才报告回退分支的悬空关系', () => {
+        const parts = partsWithBranches('missing');
+        expect(parts.drawing()).toBeDefined();
+        expect(() => parts.charts()).toThrow(expect.objectContaining({ code: 'INVALID_CHART' }));
+    });
+});
+
 describe('形状几何', () => {
     it('从 Excel 重存的自定义形状读取两类手柄、连接点、文本矩形与三条有序路径', () => {
         const wb = openWorkbook(loadFixture('excel-resaved/drawing/custom-geometry.xlsx'));
@@ -2414,6 +2803,347 @@ describe('Excel 文件共享设置', () => {
         );
         expect(() => openWorkbook(zipSync(entries))).toThrow(
             expect.objectContaining({ code: 'INVALID_WORKBOOK', path: `/${path}` }),
+        );
+    });
+});
+
+it('标准公式按 dxfId 引用样式表，跨表公式直接携带 x14:dxf', () => {
+    const wb = openWorkbook(loadFixture('excel-native/worksheet/x14-differential-formats.xlsx'));
+    const ws = wb.worksheet('Scales')?.parts.worksheet;
+    const ext = ws?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+    expect(ws?.conditionalFormattings).toMatchObject([
+        {
+            sqref: 'A1:A5',
+            cfRules: [{ type: 'expression', dxfId: 1, formulas: ['A1>0'] }],
+        },
+    ]);
+    const rule = ext.conditionalFormattings[0]?.cfRules[0];
+    expect(rule).toMatchObject({
+        type: 'expression',
+        priority: 2,
+        stopIfTrue: true,
+        f: ['B1>Bounds!$B$1'],
+        dxf: {
+            font: { b: true, i: false, color: { rgb: 'FF123456' } },
+            numFmt: { numFmtId: 176, formatCode: '0.000%' },
+            fill: { patternFill: { bgColor: { rgb: 'FFFFE080' } } },
+        },
+    });
+    expect(rule).not.toHaveProperty('dxfId');
+    const standard = wb.parts.styles()?.dxfs[1];
+    expect(rule?.dxf).toStrictEqual(standard);
+    expect(rule?.dxf).not.toBe(standard);
+});
+
+it('内联差量格式保留六个样式分量、双操作数规则和空声明', () => {
+    const ws = openWorkbook(loadFixture('excel-resaved/worksheet/x14-inline-dxfs.xlsx')).worksheet(
+        'Scales',
+    )?.parts.worksheet;
+    const ext = ws?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+    const bgColor = { theme: 5, tint: 0.39997558519241921 };
+    expect(ext.conditionalFormattings).toMatchObject([
+        {
+            sqref: { text: 'B1:B5' },
+            cfRules: [
+                {
+                    type: 'expression',
+                    priority: 2,
+                    dxf: {
+                        font: { b: true, i: true, color: { rgb: 'FF123456' } },
+                        numFmt: { numFmtId: 176, formatCode: '0.0000' },
+                        fill: { patternFill: { bgColor } },
+                        alignment: { horizontal: 'center', wrapText: true },
+                        border: { bottom: { style: 'thin', color: { rgb: 'FF00AA00' } } },
+                        protection: { locked: false, hidden: true },
+                    },
+                },
+            ],
+        },
+        {
+            sqref: { text: 'C1:C5' },
+            cfRules: [
+                {
+                    type: 'cellIs',
+                    operator: 'between',
+                    f: ['Bounds!$A$1', 'Bounds!$C$1'],
+                    dxf: { font: undefined, fill: { patternFill: { bgColor } } },
+                },
+            ],
+        },
+        {
+            sqref: { text: 'D1:D5' },
+            cfRules: [{ type: 'expression', dxf: { font: undefined, fill: undefined } }],
+        },
+    ]);
+});
+
+it('区分标准交通灯、x14 星级和五格方框', () => {
+    const sheet = openWorkbook(loadFixture('excel-native/worksheet/x14-icon-sets.xlsx')).worksheet(
+        'Icons',
+    )?.parts.worksheet;
+    expect(sheet?.conditionalFormattings).toMatchObject([
+        {
+            sqref: 'A1:A5',
+            cfRules: [{ priority: 1, type: 'iconSet', iconSet: { iconSet: undefined } }],
+        },
+    ]);
+    const ext = sheet?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少 x14 图标集');
+    expect(ext.conditionalFormattings).toMatchObject([
+        {
+            sqref: { text: 'B1:B5' },
+            cfRules: [
+                {
+                    priority: 2,
+                    type: 'iconSet',
+                    iconSet: {
+                        iconSet: '3Stars',
+                        reverse: true,
+                        showValue: false,
+                        custom: undefined,
+                        cfIcons: [],
+                        cfvos: [
+                            { type: 'percent', f: '0' },
+                            { type: 'percent', f: '33' },
+                            { type: 'percent', f: '67' },
+                        ],
+                    },
+                },
+            ],
+        },
+        {
+            sqref: { text: 'C1:C5' },
+            cfRules: [
+                {
+                    priority: 3,
+                    type: 'iconSet',
+                    iconSet: {
+                        iconSet: '5Boxes',
+                        reverse: undefined,
+                        showValue: undefined,
+                        cfvos: [{ f: '0' }, { f: '20' }, { f: '40' }, { f: '60' }, { f: '80' }],
+                    },
+                },
+            ],
+        },
+    ]);
+});
+
+it('读取 Excel 重存的混合图标与严格大于阈值', () => {
+    const sheet = openWorkbook(
+        loadFixture('excel-resaved/worksheet/x14-custom-icons.xlsx'),
+    ).worksheet('Icons')?.parts.worksheet;
+    const ext = sheet?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少自定义图标');
+    expect(ext.conditionalFormattings[0]?.cfRules[0]?.iconSet).toMatchObject({
+        iconSet: '3Triangles',
+        custom: true,
+        showValue: false,
+        cfvos: [{ gte: undefined }, { gte: false, f: '33' }, { gte: undefined }],
+        cfIcons: [
+            { iconSet: 'NoIcons', iconId: 0 },
+            { iconSet: '3Triangles', iconId: 1 },
+            { iconSet: '3Stars', iconId: 2 },
+        ],
+    });
+});
+
+it('同表和跨表的色阶规则分别进入标准节点和 x14 扩展', () => {
+    const sheet = openWorkbook(
+        loadFixture('excel-native/worksheet/x14-color-scales.xlsx'),
+    ).worksheet('Scales')?.parts.worksheet;
+    expect(sheet?.conditionalFormattings).toMatchObject([
+        {
+            sqref: 'A1:A5',
+            cfRules: [{ priority: 1, colorScale: { cfvos: [{ type: 'min' }, { type: 'max' }] } }],
+        },
+        {
+            sqref: 'B1:B5',
+            cfRules: [
+                {
+                    priority: 2,
+                    colorScale: {
+                        cfvos: [
+                            { type: 'min' },
+                            { type: 'percentile', val: '50' },
+                            { type: 'max' },
+                        ],
+                    },
+                },
+            ],
+        },
+        { sqref: 'C1:C5', cfRules: [{ priority: 3, formulas: ['C1>0'] }] },
+    ]);
+    const ext = sheet?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少 x14 条件格式');
+    expect(ext.uri).toBe('{78C0D931-6437-407d-A8EE-F0AAD7539E65}');
+    expect(ext.conditionalFormattings).toMatchObject([
+        {
+            sqref: { text: 'D1:D5' },
+            cfRules: [
+                {
+                    type: 'colorScale',
+                    priority: 4,
+                    activePresent: true,
+                    f: ['D1>Bounds!$A$1'],
+                    colorScale: {
+                        cfvos: [
+                            { type: 'min', f: undefined },
+                            { type: 'percentile', f: '50' },
+                            { type: 'max', f: undefined },
+                        ],
+                        colors: [{ rgb: 'FFF8696B' }, { rgb: 'FFFFEB84' }, { rgb: 'FF63BE7B' }],
+                    },
+                },
+            ],
+        },
+    ]);
+});
+
+it('x14 两色色阶的数值和百分比与三色色阶的跨表阈值保留原文和颜色顺序', () => {
+    const sheet = openWorkbook(
+        loadFixture('excel-resaved/worksheet/x14-scale-thresholds.xlsx'),
+    ).worksheet('Scales')?.parts.worksheet;
+    const ext = sheet?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少 x14 条件格式');
+    const theme = { theme: 4, tint: -0.249977111117893 };
+    expect(ext.conditionalFormattings).toMatchObject([
+        {
+            sqref: { text: 'C1:C5' },
+            cfRules: [
+                {
+                    f: ['C1>Bounds!$A$1'],
+                    colorScale: {
+                        cfvos: [
+                            { type: 'num', f: '-10' },
+                            { type: 'percent', f: '95' },
+                        ],
+                        colors: [theme, { rgb: 'FF63BE7B' }],
+                    },
+                },
+            ],
+        },
+        {
+            sqref: { text: 'D1:D5' },
+            cfRules: [
+                {
+                    f: ['D1>Bounds!$A$1'],
+                    colorScale: {
+                        cfvos: ['A', 'B', 'C'].map((col) => ({
+                            type: 'formula',
+                            f: `Bounds!$${col}$1`,
+                        })),
+                        colors: [{ rgb: 'FFF8696B' }, { rgb: 'FFFFEB84' }, theme],
+                    },
+                },
+            ],
+        },
+    ]);
+});
+
+describe('Excel 工作表合并计算', () => {
+    it('按需读取合并计算所在的工作表时拒绝冲突的来源', () => {
+        const parts = unzipSync(loadFixture('excel-native/worksheet/data-consolidate-links.xlsx'));
+        const path = 'xl/worksheets/sheet2.xml';
+        const xml = strFromU8(parts[path] ?? new Uint8Array());
+        parts[path] = strToU8(xml.replace('<dataRef ref=', '<dataRef name="Sales" ref='));
+        const wb = openWorkbook(zipSync(parts));
+        expect(wb.worksheet('NoMerge')?.parts.worksheet.dataConsolidate).toBeUndefined();
+        expect(() => wb.worksheet('Merges')).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${path}` }),
+        );
+    });
+
+    it('按工作表读取标签、链接选项和来源', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/data-consolidate-links.xlsx'));
+        expect(wb.worksheet('NoMerge')?.parts.worksheet.dataConsolidate).toBeUndefined();
+        expect(wb.worksheet('Merges')?.parts.worksheet.dataConsolidate).toStrictEqual({
+            function: 'average',
+            topLabels: true,
+            leftLabels: true,
+            startLabels: undefined,
+            link: true,
+            dataRefs: {
+                count: 2,
+                items: [
+                    { sheet: 'NoMerge', ref: 'D1:E3', name: undefined, rId: undefined },
+                    { sheet: 'NoMerge', ref: 'G1:H3', name: undefined, rId: undefined },
+                ],
+            },
+        });
+    });
+
+    it('分别保留指向同一区域的坐标和名称，不补默认函数', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/defined-names.xlsx'));
+        expect(wb.worksheet('Data')?.parts.worksheet.dataConsolidate).toBeUndefined();
+        const copy = openWorkbook(
+            loadFixture('excel-native/worksheet/data-consolidate-names.xlsx'),
+        );
+        expect(copy.worksheet('Data')?.parts.worksheet.dataConsolidate).toStrictEqual({
+            function: undefined,
+            topLabels: undefined,
+            leftLabels: undefined,
+            startLabels: undefined,
+            link: undefined,
+            dataRefs: {
+                count: 2,
+                items: [
+                    { sheet: 'Data', ref: 'A2:A3', name: undefined, rId: undefined },
+                    { sheet: undefined, ref: undefined, name: 'SalesTotal', rId: undefined },
+                ],
+            },
+        });
+    });
+});
+
+describe('Excel 模拟分析方案', () => {
+    const fixture = 'excel-native/worksheet/scenarios.xlsx';
+    it('保留两个方案各自的保护标记、格式编号及带前导零的输入', () => {
+        const sheet = openWorkbook(loadFixture(fixture)).worksheet('Data')?.parts.worksheet;
+        expect(sheet?.scenarios).toMatchObject({
+            current: 1,
+            show: undefined,
+            sqref: undefined,
+            items: [
+                {
+                    name: 'Trial',
+                    locked: true,
+                    hidden: undefined,
+                    count: 2,
+                    user: 'fixture',
+                    comment: 'Plan A',
+                    inputCells: [
+                        { r: 'A2', val: '0.25', numFmtId: 10 },
+                        { r: 'A3', val: '0012' },
+                    ],
+                },
+                {
+                    name: 'Higher',
+                    locked: undefined,
+                    hidden: true,
+                    count: 2,
+                    user: 'fixture',
+                    comment: 'Plan B',
+                    inputCells: [
+                        { r: 'A2', val: '0.6', numFmtId: undefined },
+                        { r: 'A3', val: '0099' },
+                    ],
+                },
+            ],
+        });
+    });
+
+    it('首次访问工作表时才报告输入值缺失', () => {
+        const entries = unzipSync(loadFixture(fixture));
+        const path = 'xl/worksheets/sheet1.xml';
+        const original = entries[path];
+        if (!original) throw new Error('Missing sheet1.xml');
+        entries[path] = strToU8(strFromU8(original).replace('val="0012"', ''));
+        const wb = openWorkbook(zipSync(entries));
+        expect(() => wb.worksheet('Data')).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${path}` }),
         );
     });
 });

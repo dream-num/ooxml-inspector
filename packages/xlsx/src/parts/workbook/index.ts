@@ -12,16 +12,14 @@ import {
     parseXmlBoolean,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
-import { readExtLst } from '../shared/ext-lst.js';
-import type { UnknownExtension } from '../shared/ext-lst.js';
-import { readSlicerCaches } from '../shared/slicer-references.js';
-import type { SlicerCachesExtension } from '../shared/slicer-references.js';
 import { readBookViews } from './book-views.js';
 import type { WorkbookView } from './book-views.js';
 import { readCalcPr } from './calc-pr.js';
 import type { CalcPr } from './calc-pr.js';
 import { readDefinedNames } from './defined-names.js';
 import type { DefinedName } from './defined-names.js';
+import { readWorkbookExtensions } from './extensions.js';
+import type { WorkbookExtension } from './extensions.js';
 import { readExternalReferences } from './external-references.js';
 import type { ExternalReferenceRef } from './external-references.js';
 import { readFileSharing } from './file-sharing.js';
@@ -30,18 +28,13 @@ import { readFileVersion } from './file-version.js';
 import type { FileVersion } from './file-version.js';
 import { readPivotCaches } from './pivot-caches.js';
 import type { PivotCacheRef } from './pivot-caches.js';
-import { readWorkbookPropertyExtension } from './property-extensions.js';
-import type {
-    WorkbookCompatibilityVersionExtension,
-    X14WorkbookPrExtension,
-    X15WorkbookPrExtension,
-} from './property-extensions.js';
 import { readWorkbookProtection } from './workbook-protection.js';
 import type { WorkbookProtection } from './workbook-protection.js';
 
 export type { WorkbookView, WorkbookVisibility } from './book-views.js';
 export type { CalcMode, CalcPr, RefMode } from './calc-pr.js';
 export type { DefinedName } from './defined-names.js';
+export type { CalcFeaturesExtension, WorkbookExtension } from './extensions.js';
 export type { ExternalReferenceRef } from './external-references.js';
 export type { FileSharing } from './file-sharing.js';
 export type { FileVersion } from './file-version.js';
@@ -52,16 +45,6 @@ export type {
     WorkbookCompatibilityVersionExtension,
 } from './property-extensions.js';
 export type { WorkbookProtection } from './workbook-protection.js';
-
-/** 工作簿根级扩展，按 type 区分载荷。
- * @public
- */
-export type WorkbookExtension =
-    | X14WorkbookPrExtension
-    | X15WorkbookPrExtension
-    | WorkbookCompatibilityVersionExtension
-    | SlicerCachesExtension
-    | UnknownExtension;
 
 /**
  * 工作表可见状态（ECMA-376 Part 1 §18.18.68 `ST_SheetState`）。
@@ -293,15 +276,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                             { path: partPath },
                         );
                     }
-                    extLst = readExtLst<WorkbookExtension>(
-                        r,
-                        isSpreadsheetNs,
-                        'INVALID_WORKBOOK',
-                        partPath,
-                        (reader, _tag, uri) =>
-                            readWorkbookPropertyExtension(reader, partPath, uri) ??
-                            readSlicerCaches(reader, partPath, uri),
-                    );
+                    extLst = readWorkbookExtensions(r, partPath);
                     break;
             }
         });
