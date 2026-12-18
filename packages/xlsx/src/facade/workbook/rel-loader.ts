@@ -1,5 +1,5 @@
-import { DrawingMlError, parseChartPart } from '@ooxml-inspector/drawingml';
-import type { ChartPart } from '@ooxml-inspector/drawingml';
+import { DrawingMlError, parseChartExPart, parseChartPart } from '@ooxml-inspector/drawingml';
+import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 
 import { isOfficeRelType } from '../../common/namespace.js';
@@ -39,6 +39,7 @@ export class WorkbookRelLoader {
     private readonly commentsByPath = new Map<string, CommentsPart>();
     private readonly threadedCommentsByPath = new Map<string, ThreadedCommentsPart>();
     private readonly drawingCacheByPath = new Map<string, DrawingPart>();
+    private readonly chartExCacheByPath = new Map<string, ChartExPart>();
     private readonly chartCacheByPath = new Map<string, ChartPart>();
     private readonly pivotDefinitionsByPath = new Map<string, PivotCacheDefinitionPart>();
     private readonly pivotRecordsByPath = new Map<string, PivotCacheRecordsPart>();
@@ -158,18 +159,36 @@ export class WorkbookRelLoader {
         return this.getOrParse(this.drawingCacheByPath, target, parseDrawingPart);
     }
 
-    /** 按绘图锚点顺序解析并按路径缓存其引用的全部 `xl/charts/chart*.xml`。 */
     resolveChartsForDrawing(drawing: DrawingPart): readonly ChartPart[] {
+        return this.resolveChartParts(drawing, 'chartRId', this.chartCacheByPath, parseChartPart);
+    }
+
+    resolveChartExParts(drawing: DrawingPart): readonly ChartExPart[] {
+        return this.resolveChartParts(
+            drawing,
+            'chartExRId',
+            this.chartExCacheByPath,
+            parseChartExPart,
+        );
+    }
+
+    private resolveChartParts<T>(
+        drawing: DrawingPart,
+        key: 'chartRId' | 'chartExRId',
+        cache: Map<string, T>,
+        parse: (part: Part) => T,
+    ): readonly T[] {
         const chartRIds: string[] = [];
-        for (const anchor of drawing.anchors) {
-            if (anchor.object !== undefined) {
-                collectChartRIds(anchor.object, chartRIds);
-            }
-        }
-        const charts: ChartPart[] = [];
+        for (const anchor of drawing.anchors) collectChartRIds(anchor.object, key, chartRIds);
+        const charts: T[] = [];
         for (const rId of chartRIds) {
             const rel = drawing.rawPart.relationship(rId);
-            if (rel === undefined || !isOfficeRelType(rel.type, 'chart')) {
+            if (
+                !rel ||
+                (key === 'chartRId'
+                    ? !isOfficeRelType(rel.type, 'chart')
+                    : rel.type !== 'http://schemas.microsoft.com/office/2014/relationships/chartEx')
+            ) {
                 throw new DrawingMlError(
                     'INVALID_CHART',
                     `Chart relationship ${JSON.stringify(rId)} not found or has unexpected type in ${drawing.path}`,
@@ -185,7 +204,7 @@ export class WorkbookRelLoader {
                     { path: targetPath ?? drawing.path },
                 );
             }
-            charts.push(this.getOrParse(this.chartCacheByPath, target, parseChartPart));
+            charts.push(this.getOrParse(cache, target, parse));
         }
         return charts;
     }
@@ -299,17 +318,18 @@ export class WorkbookRelLoader {
     }
 }
 
-function collectChartRIds(obj: DrawingObject, out: string[]): void {
-    if (obj.type === 'graphicFrame' && obj.graphic.chartRId !== undefined) {
-        out.push(obj.graphic.chartRId);
+function collectChartRIds(obj: DrawingObject, key: 'chartRId' | 'chartExRId', out: string[]): void {
+    if (obj.type === 'graphicFrame') {
+        const id = obj.graphic[key];
+        if (id !== undefined) out.push(id);
     } else if (obj.type === 'grpSp') {
         for (const child of obj.children) {
-            collectChartRIds(child, out);
+            collectChartRIds(child, key, out);
         }
     } else if (obj.type === 'alternateContent') {
         for (const choice of obj.choices) {
-            for (const child of choice.objects) collectChartRIds(child, out);
+            for (const child of choice.objects) collectChartRIds(child, key, out);
         }
-        for (const child of obj.fallback?.objects ?? []) collectChartRIds(child, out);
+        for (const child of obj.fallback?.objects ?? []) collectChartRIds(child, key, out);
     }
 }

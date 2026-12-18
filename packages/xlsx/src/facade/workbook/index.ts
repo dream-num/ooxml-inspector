@@ -747,6 +747,7 @@ export class FWorkbook {
                 () => this.parts.sharedStrings(),
                 (id) => this.person(id),
                 this.relLoader,
+                (drawing) => this.relLoader.resolveChartExParts(drawing),
             );
             this.tabCache[tabIndex] = ws;
             return ws;
@@ -772,6 +773,7 @@ export class FWorkbook {
             parsed,
             (ownerRawPart, rId) => this.relLoader.resolveDrawingForPart(ownerRawPart, rId),
             (drawing) => this.relLoader.resolveChartsForDrawing(drawing),
+            (drawing) => this.relLoader.resolveChartExParts(drawing),
         );
         this.tabCache[tabIndex] = cs;
         return cs;

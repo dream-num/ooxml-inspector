@@ -1,4 +1,4 @@
-import type { ChartPart } from '@ooxml-inspector/drawingml';
+import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 
@@ -48,6 +48,7 @@ export class FWorksheet {
     private readonly getSharedStrings: () => readonly string[];
     private readonly getSharedStringsPart: () => SharedStringsPart | undefined;
     private readonly relLoader: WorkbookRelLoader;
+    private readonly getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[];
     private readonly loadComments: () => CommentsPart | undefined;
     private readonly loadThreadedComments: () => ThreadedCommentsPart | undefined;
 
@@ -56,6 +57,7 @@ export class FWorksheet {
     private cachedPivotTables: readonly PivotTablePart[] | undefined;
     private cachedSlicers: readonly SlicersPart[] | undefined;
     private cachedChartParts: readonly ChartPart[] | undefined;
+    private cachedChartExParts: readonly ChartExPart[] | undefined;
     private dimensionLoaded = false;
     private cachedDimension: FRange | undefined;
     private usedRangeLoaded = false;
@@ -91,6 +93,7 @@ export class FWorksheet {
         getSharedStringsPart: () => SharedStringsPart | undefined,
         getPerson: (id: string) => Person | undefined,
         relLoader: WorkbookRelLoader,
+        getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[],
     ) {
         this.tabIndex = tabIndex;
         this.name = name;
@@ -102,6 +105,7 @@ export class FWorksheet {
         this.getSharedStrings = getSharedStrings;
         this.getSharedStringsPart = getSharedStringsPart;
         this.relLoader = relLoader;
+        this.getChartExParts = getChartExParts;
 
         this.loadComments = createLazySingleRelPart({
             source: part.rawPart,
@@ -158,6 +162,7 @@ export class FWorksheet {
             drawing: () => this.loadDrawingPart(),
             charts: () => this.loadChartParts(),
             slicers: () => this.loadSlicers(),
+            chartEx: () => this.loadChartExParts(),
         };
     }
 
@@ -464,6 +469,16 @@ export class FWorksheet {
         const drawing = this.loadDrawingPart();
         const charts = drawing !== undefined ? this.relLoader.resolveChartsForDrawing(drawing) : [];
         this.cachedChartParts = charts;
+        return charts;
+    }
+
+    private loadChartExParts(): readonly ChartExPart[] {
+        if (this.cachedChartExParts !== undefined) {
+            return this.cachedChartExParts;
+        }
+        const drawing = this.loadDrawingPart();
+        const charts = drawing !== undefined ? this.getChartExParts(drawing) : [];
+        this.cachedChartExParts = charts;
         return charts;
     }
 
