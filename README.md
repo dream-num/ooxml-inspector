@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Read-only OOXML inspection library in pure TypeScript that delivers both high-level semantics and lossless low-level OOXML fidelity, built for programmatic reading, unit tests, evaluation pipelines, and verifying exported Office files (supports `.xlsx` and initial `.pptx` presentation-root inspection).
+Read-only OOXML inspection library in pure TypeScript that delivers both high-level semantics and lossless low-level OOXML fidelity, built for programmatic reading, unit tests, evaluation pipelines, and verifying exported Office files (supports `.xlsx` workbooks and `.pptx` presentations, slides, and charts).
 
 ## Core Characteristics
 
@@ -126,9 +126,9 @@ Install the top-level entry `ooxml-inspector`, or `@ooxml-inspector/xlsx` / `@oo
 
 | Layer | Package | Responsibility |
 | --- | --- | --- |
-| Aggregate | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (supports `.xlsx` and initial `.pptx`; `.docx` not yet supported) |
+| Aggregate | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (supports `.xlsx` and `.pptx`; `.docx` not yet supported) |
 | Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Single-entry `.xlsx` / `.xlsm` / `.xltx` inspector (`openWorkbook`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
-| Format | [`@ooxml-inspector/pptx`](./packages/pptx/README.md) | Single-entry `.pptx` / `.pptm` / `.potx` inspector (`openPresentation`, initial `presentation.xml` + `FPresentation`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
+| Format | [`@ooxml-inspector/pptx`](./packages/pptx/README.md) | Single-entry `.pptx` / `.pptm` / `.potx` inspector (`openPresentation`, `FPresentation`, `FSlide`, and `slide.parts.charts()`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
 | Shared (Internal) | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.md) | Internal shared DrawingML (`a:` theme/color/shape/text + `c:` chart) streaming parser for format packages |
 | Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container: ZIP unpacking, Part paths, faithful `[Content_Types].xml`, `*.rels`, and `docProps/core.xml` models with lazy `xmlDocument()` |
 | Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`readXml` / `XmlReader`) and on-demand tree (`XmlDocument`, `XmlNode`) |

@@ -4,7 +4,7 @@
 
 纯 TypeScript 实现的 PresentationML（`.pptx` / `.pptm` / `.potx`）只读检查包，提供 **Facade · Part Model · XML Tree** 三层渐进检查视图。
 
-当前起步范围覆盖演示文稿主 Part（`ppt/presentation.xml`）、`FPresentation` 门面、OPC 核心属性（`docProps/core.xml`）及 Part 级按需 `xmlDocument()` / `rawPackage` 下钻；单页幻灯片（`slide*.xml`）、版式、母版与备注尚未建立 Part Model，可通过 `pres.rawPackage` 直接检查。
+按需检查演示文稿、幻灯片、形状树、普通图表与 OPC 核心属性。版式、母版和备注可通过 `pres.rawPackage` 检查。
 
 ## 运行环境与依赖
 
@@ -22,12 +22,12 @@ pnpm add @ooxml-inspector/pptx
 ## 快速上手
 
 ```ts
-import { openPresentation, PptxError } from '@ooxml-inspector/pptx';
+import { DrawingMlError, openPresentation, PptxError } from '@ooxml-inspector/pptx';
 
 try {
     const pres = openPresentation(bytes);
 
-    // 1. Facade：画布尺寸、备注尺寸、起始页码与按播放顺序排列的幻灯片条目
+    // 1. Facade：画布尺寸、备注尺寸、起始页码与按文档顺序排列的幻灯片条目
     console.log(pres.slideSize, pres.notesSize, pres.firstSlideNum, pres.slideCount);
     console.log(pres.slideEntries);
 
@@ -36,21 +36,35 @@ try {
     console.log(pres.parts.presentation.firstSlideNum); // XML 省略时保持 undefined
     console.log(pres.parts.coreProperties()?.title);
 
-    // 3. XML Tree 与 OPC：Part 级按需 XmlDocument 与底层 OPC 包
+    // 3. 幻灯片与图表：按需加载 FSlide、SlidePart 与标准图表
+    const slide = pres.slideAt(0);
+    if (slide) {
+        console.log(slide.slideId, slide.path, slide.parts.slide.cSld.spTree.children);
+        console.log(slide.parts.slide.clrMapOvr, slide.parts.charts());
+        console.log(slide.xmlDocument().findFirst('transition')?.rawStr());
+    }
+
+    // 4. XML Tree 与 OPC：Part 级按需 XmlDocument 与底层 OPC 包
     console.log(pres.xmlDocument().findFirst('defaultTextStyle')?.rawStr());
-    console.log(pres.rawPackage.part('/ppt/slides/slide1.xml')?.contentType);
+    console.log(pres.rawPackage.part('/ppt/slideLayouts/slideLayout1.xml')?.text());
 } catch (err) {
-    if (err instanceof PptxError) {
+    if (err instanceof PptxError || err instanceof DrawingMlError) {
         console.error(err.code, err.path, err.message);
+    } else {
+        throw err;
     }
 }
 ```
 
+`slideEntries` 仅读取条目元信息。`slideAt(index)` 从 0 开始计数，`slideById(id)` 按幻灯片 ID 查找，未命中时均返回 `undefined`。`slides()` 按文档顺序加载所有页面。无效关系抛出 `MISSING_SLIDE_PART`，幻灯片声明非法抛出 `INVALID_SLIDE`。
+
+`slide.parts.charts()` 遍历组合图形及全部兼容分支，按声明顺序返回普通图表，保留重复引用。扩展图表引用见 `SlideGraphic.chartExRId`。普通图表关系无效时抛出 `DrawingMlError('INVALID_CHART')`。
+
 ## 公开导出
 
-- **入口与 Facade**：`openPresentation`、`FPresentation`、`OpenPresentationOptions`、`PresentationParts`、`PresentationSlideEntry`
-- **Part Model**：`PresentationPart`、`SlideMasterIdEntry`、`NotesMasterIdEntry`、`HandoutMasterIdEntry`、`SlideIdEntry`、`SlideSize`、`SlideSizeType`、`NotesSize`、`PresentationConformance`、`PresentationExtension`、`UnknownExtension`、`XmlPartModel`
-- **错误类型**：`PptxError`、`PptxErrorCode`、`PptxErrorOptions`
+- **入口与 Facade**：`openPresentation`、`FPresentation`、`OpenPresentationOptions`、`PresentationParts`、`PresentationSlideEntry`、`FSlide`、`SlideParts`
+- **Part Model**：`PresentationPart`、`SlidePart`、`SlideExtension`、`ColorMappingOverride`、`ColorMapping`、`CommonSlideData`、`ShapeTreeObject`、`SlideGraphic`、`ChartPart`、`SlideMasterIdEntry`、`NotesMasterIdEntry`、`HandoutMasterIdEntry`、`SlideIdEntry`、`SlideSize`、`SlideSizeType`、`NotesSize`、`PresentationConformance`、`PresentationExtension`、`UnknownExtension`、`XmlPartModel`，以及相关画布与 DrawingML 数据类型（见 `.d.ts`）
+- **错误类型**：`PptxError`、`PptxErrorCode`、`PptxErrorOptions`、`DrawingMlError`、`DrawingMlErrorCode`、`DrawingMlErrorOptions`
 
 ## 许可证
 

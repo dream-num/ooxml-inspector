@@ -1,6 +1,6 @@
 # `@ooxml-inspector/pptx` 模块总体设计
 
-`@ooxml-inspector/pptx` 是面向程序化读取、单元测试、评测系统与导出检查的 PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口包。当前依托 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml` 实现 `ppt/presentation.xml` 的流式忠实解析与 `FPresentation` 门面，并在公共画布读取器中复用 `@ooxml-inspector/drawingml` 的图形、填充和文本模型，整体沿用与 `@ooxml-inspector/xlsx` 一致的三层架构。
+`@ooxml-inspector/pptx` 是面向程序化读取、单元测试、评测系统与导出检查的 PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口包。当前依托 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml` 流式解析演示文稿与幻灯片，提供 `FPresentation` 和 `FSlide` 门面，并在公共画布读取器中复用 `@ooxml-inspector/drawingml` 的图形、填充和文本模型，整体沿用与 `@ooxml-inspector/xlsx` 一致的三层架构。
 
 - 整体架构：[../architecture.md](../architecture.md)
 - XML 底座设计：[../xml.md](../xml.md)
@@ -25,8 +25,8 @@ flowchart TB
 ```
 
 - **Part Model（`src/parts/*`）**：单遍流式读取单个 PresentationML Part，1:1 忠实保留声明与省略态（`undefined`）；常规子元素保持纯只读数据不持有 `XmlNode`，未建模 `<p:extLst>` 条目以独立 `XmlNode`（`UnknownExtension`）无损保留；每个 Part 级模型实现 `XmlPartModel`，提供懒解析缓存的 `xmlDocument()`。
-- **Facade（`src/facade/*`）**：统一使用 `F*` 前缀（当前落地 `FPresentation`），负责经 `officeDocument` 关系定位入口、补全 `firstSlideNum` 规范默认值、投影幻灯片条目元信息，并通过 `.parts` 暴露已解析的 `presentation` 与按需读取的 `coreProperties()`；当前尚未加载 `slide*.xml` 等下级 Part，也不校验 `slideEntries[].rId` 是否指向有效目标（留待后续落地 `SlidePart` / `FSlide` 时按需校验）。
-- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如 `defaultTextStyle`、后续待建模的 `slide*.xml`、`slideLayouts`、`slideMasters` 与 `<mc:AlternateContent>`）。
+- **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`，通过 `.parts` 下钻所属 Part 与关联图表。
+- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如 `defaultTextStyle`、`transition`、`timing`、`slideLayouts`、`slideMasters` 与对象位之外的 `<mc:AlternateContent>`）。
 
 ## 2. 目录布局
 
@@ -40,10 +40,12 @@ packages/pptx/
 │   │   ├── xml-attr.ts               # 严格 xsd:* 与 ST_Percentage 词法解析
 │   │   └── part-base.ts              # XmlPartModel 与私有字节快照懒解析 xmlDocument()
 │   ├── parts/
-│   │   ├── shared/                   # UnknownExtension & readExtLst
+│   │   ├── shared/                   # 扩展列表与颜色映射读取器
 │   │   ├── common-slide/             # 共享 p:cSld 子树读取器与只读类型
+│   │   ├── slide/                    # SlidePart
 │   │   └── presentation/             # ppt/presentation.xml (PresentationPart)
 │   └── facade/
+│       ├── slide/                    # FSlide 与 SlideParts
 │       └── presentation/             # openPresentation 与 FPresentation
 └── tests/
     ├── unit/                         # 自构造最小 XML / 合成 ZIP 单测
@@ -91,12 +93,15 @@ export class FPresentation {
     readonly rawPart: Part;
 
     static open(bytes: Uint8Array, options?: OpenPresentationOptions): FPresentation;
+    slides(): readonly FSlide[];
+    slideAt(index: number): FSlide | undefined;
+    slideById(id: number): FSlide | undefined;
     xmlDocument(): XmlDocument;
 }
 ```
 
 - `FPresentation.firstSlideNum` 在 XML 省略 `firstSlideNum` 时补全规范默认值 `1`；原始声明可通过 `pres.parts.presentation.firstSlideNum` 检查（省略时为 `undefined`）。
-- `slideEntries` 按 `sldIdLst` 文档顺序暴露 0-based `index`、`id` 与 `rId`，不触发幻灯片 Part 读取；待后续阶段落地 `SlidePart` / `FSlide` 后再补充 `slides()`、`slideAt(index)`、`slideById(id)` 等按需加载入口。
+- `slideEntries` 按 `sldIdLst` 文档顺序暴露 0-based `index`、`id` 与 `rId`，不触发幻灯片 Part 读取。`slideAt(index)` 对非整数或越界位置返回 `undefined`，`slideById(id)` 未命中时同样返回 `undefined`。`slides()` 按文档顺序加载全部条目并缓存成功结果。
 
 ### 3.3 公共画布 `CommonSlideData`（`p:cSld`）
 
@@ -120,17 +125,34 @@ export class FPresentation {
   - `<p:sp>` / `<p:pic>` / `<p:cxnSp>` 内的 `<p:style>`；
   - `<p:graphicFrame>` 中除 `<c:chart>` / `<cx:chart>` 外的载荷（如 `<a:tbl>`）。
 
-## 4. 错误边界（`PptxError`）
+### 3.4 `SlidePart`（`p:sld`）
+
+按 Strict / Transitional 根命名空间选择对应的 DrawingML 命名空间。保留 `showMasterSp`、`showMasterPhAnim`、`show` 的省略态。根下按序读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`extLst`，各至多一次，只校验当前 PresentationML 命名空间的子元素。切换与时间线校验位置后跳过，可通过 `xmlDocument()` 检查。根级扩展保留 `extLst: readonly SlideExtension[]` 和可选布尔值 `extLstMod`。
+
+`clrMapOvr` 省略时为 `undefined`。出现时 `ColorMappingOverride` 区分 `{ type: 'master' }` 与 `{ type: 'override', mapping: ColorMapping }`，对应唯一的 `a:masterClrMapping` 或 `a:overrideClrMapping`。前者必须没有 DrawingML 子元素，后者校验全部 12 个必填槽位的 `ColorSchemeIndex`，允许一个可选 `a:extLst`，其内容留给 XML Tree。不推导母版颜色。因 `@ooxml-inspector/drawingml` 尚未公开导出 `a:CT_ColorMapping` 读取器且本阶段保持 `drawingml` 稳定，PPTX 在 `src/parts/shared/color-map.ts` 复用 `ColorMapping` 类型并维护独立读取器（同时供后续母版 `p:clrMap` 复用）。
+
+### 3.5 `FSlide` 与 `SlideParts`
+
+`FSlide` 提供从 0 开始的 `index`、`slideId`（`sldId/@id`）、`path`、`rawPart`、`parts: SlideParts` 与 `xmlDocument()`。后者复用 `parts.slide` 的按需 XML 树。
+
+- `parts.slide: SlidePart` 经主 Part 的内部 `slide` 关系定位。每个位置独立缓存门面，同一演示文稿内按 OPC 返回的规范路径分别复用幻灯片与图表模型。
+- `parts.charts(): readonly ChartPart[]` 按声明顺序递归遍历形状树、组合和全部 MCE Choice 与 Fallback（遵循 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定) 中 `.parts.*` 收集规则，与 XLSX `ws.parts.charts()` 一致）。每个 `chartRId` 经本页内部 `chart` 关系定位，保留重复引用，排除 `chartExRId`。仅在全部成功后缓存数组，任何失败均可重试。
+
+## 4. 错误边界
 
 - 底层 ZIP/OPC 错误（`OpcError`）与 XML 语法/UTF-8 错误（`XmlError`）原样透出。
+- 画布内的 `DrawingMlError` 包装为 `INVALID_SLIDE` 并保留 `cause`。独立图表解析错误原样透出，任一分支的普通图表关系缺失、外部、类型不符或目标缺失时，`charts()` 抛出 `DrawingMlError('INVALID_CHART')`。
 - PresentationML 领域错误抛出 `PptxError`：
 
 | `PptxError.code` | 触发条件 |
 | --- | --- |
 | `MISSING_PRESENTATION` | 包根关系中找不到 `officeDocument` 目标 Part，或该关系指向外部/缺失目标 |
 | `INVALID_PRESENTATION` | `presentation.xml` 根节点不是 `<presentation>`，子元素乱序或重复，缺少必填 `<notesSz>`，必填属性缺失，同列表内 `sldId/@id` 或 `sldMasterId/@id` 重复，或枚举/数值/百分比/扩展结构非法 |
+| `MISSING_SLIDE_PART` | 访问幻灯片时关系缺失、指向外部、类型不符或目标 Part 缺失 |
+| `INVALID_SLIDE` | 幻灯片根、子元素顺序或基数、布尔值、画布、颜色映射或扩展结构非法 |
 
 ## 5. 解析规则实测依据索引
 
 1. [presentation.md](../../research/pptx/presentation.md)：主 Part 定位、Strict/Transitional 命名空间、0 页幻灯片合法性、`<p:sldIdLst>` 文档顺序决定页序、`sldSz` 宽屏与 4:3 的 `type` 写出差异及 `firstSlideNum`。
 2. [common-slide.md](../../research/pptx/common-slide.md)：公共画布、背景、形状树、非视觉属性、占位符与原生扩展。
+3. [slide.md](../../research/pptx/slide.md)：单页关系、根级声明与颜色映射。

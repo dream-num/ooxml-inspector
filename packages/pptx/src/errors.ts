@@ -2,7 +2,11 @@
  * PresentationML 解析错误码。
  * @public
  */
-export type PptxErrorCode = 'MISSING_PRESENTATION' | 'INVALID_PRESENTATION';
+export type PptxErrorCode =
+    | 'MISSING_PRESENTATION'
+    | 'INVALID_PRESENTATION'
+    | 'MISSING_SLIDE_PART'
+    | 'INVALID_SLIDE';
 
 /**
  * {@link PptxError} 构造选项。
