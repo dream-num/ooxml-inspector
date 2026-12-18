@@ -6,6 +6,10 @@ import { readDrawingShapeProperties } from '../main/shape-props.js';
 import type { DrawingShapeProperties } from '../main/shape-props.js';
 import { readDrawingTextBody } from '../main/text-body.js';
 import type { DrawingTextBody } from '../main/text-body.js';
+import { readDataLabelsExtLst } from './data-labels-extensions.js';
+import type { ChartDataLabelsExtension } from './data-labels-extensions.js';
+import { readSeriesExtLst } from './series-extensions.js';
+import type { ChartSeriesExtension } from './series-extensions.js';
 import { readChartPictureOptions } from './surface.js';
 import type { ChartPictureOptions } from './surface.js';
 import {
@@ -179,6 +183,7 @@ export interface ChartDataPoint {
     readonly bubble3D: boolean | undefined;
     readonly explosion: number | undefined;
     readonly spPr: DrawingShapeProperties | undefined;
+    readonly extLst: readonly ChartSeriesExtension[];
     readonly pictureOptions: ChartPictureOptions | undefined;
 }
 
@@ -217,6 +222,7 @@ export interface ChartDataLabel {
     readonly showPercent: boolean | undefined;
     readonly showBubbleSize: boolean | undefined;
     readonly separator: string | undefined;
+    readonly extLst: readonly ChartSeriesExtension[];
 }
 
 /**
@@ -239,6 +245,7 @@ export interface ChartDataLabels {
     readonly separator: string | undefined;
     readonly showLeaderLines: boolean | undefined;
     readonly leaderLines: ChartLines | undefined;
+    readonly extLst: readonly ChartDataLabelsExtension[];
 }
 
 /**
@@ -994,6 +1001,7 @@ export function readChartDataPoint(
     dmlNs: string,
     partPath: string,
 ): ChartDataPoint {
+    let extLst: readonly ChartSeriesExtension[] = [];
     let idx: number | undefined;
     let invertIfNegative: boolean | undefined;
     let marker: ChartMarker | undefined;
@@ -1048,6 +1056,7 @@ export function readChartDataPoint(
                 return;
             case 'extLst':
                 advance(8);
+                extLst = readSeriesExtLst(r, cNs, partPath);
                 return;
         }
     });
@@ -1059,7 +1068,7 @@ export function readChartDataPoint(
             { path: partPath },
         );
     }
-    return { idx, invertIfNegative, marker, bubble3D, explosion, spPr, pictureOptions };
+    return { idx, invertIfNegative, marker, bubble3D, explosion, spPr, pictureOptions, extLst };
 }
 
 export function readChartDataLabel(
@@ -1068,6 +1077,7 @@ export function readChartDataLabel(
     dmlNs: string,
     partPath: string,
 ): ChartDataLabel {
+    let extLst: readonly ChartSeriesExtension[] = [];
     let idx: number | undefined;
     let deleted: boolean | undefined;
     let layout: ChartLayout | undefined;
@@ -1123,6 +1133,7 @@ export function readChartDataLabel(
                 );
             }
             stage = 16;
+            extLst = readSeriesExtLst(r, cNs, partPath);
             return;
         }
         if (deleted !== undefined) {
@@ -1228,6 +1239,7 @@ export function readChartDataLabel(
         showPercent,
         showBubbleSize,
         separator,
+        extLst,
     };
 }
 
@@ -1252,6 +1264,7 @@ export function readChartDataLabels(
     let separator: string | undefined;
     let showLeaderLines: boolean | undefined;
     let leaderLines: ChartLines | undefined;
+    let extLst: readonly ChartDataLabelsExtension[] = [];
     let hasSharedGroup = false;
     let stage = 0;
 
@@ -1292,6 +1305,7 @@ export function readChartDataLabels(
                 );
             }
             stage = 16;
+            extLst = readDataLabelsExtLst(r, cNs, dmlNs, partPath);
             return;
         }
         if (deleted !== undefined) {
@@ -1389,6 +1403,7 @@ export function readChartDataLabels(
         separator,
         showLeaderLines,
         leaderLines,
+        extLst,
     };
 }
 

@@ -1,7 +1,11 @@
 import { readXml } from '@ooxml-inspector/xml';
 import { describe, expect, it } from 'vitest';
 import { DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS } from '../src/common/namespace.js';
-import { drawingTextBodyToPlainText, readDrawingTextBody } from '../src/main/text-body.js';
+import {
+    drawingTextBodyToPlainText,
+    readDrawingTextBody,
+    readDrawingTextListStyle,
+} from '../src/main/text-body.js';
 
 describe.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])('文本列表样式 %s', (ns) => {
     function read(children: string) {
@@ -13,6 +17,38 @@ describe.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])('文本列表样式
             },
         );
     }
+
+    function readStyle(children: string) {
+        return readXml(
+            `<p:defaultTextStyle xmlns:p="urn:host" xmlns:a="${ns}">${children}</p:defaultTextStyle>`,
+            (r) =>
+                readDrawingTextListStyle(
+                    r,
+                    r.readRoot(),
+                    ns,
+                    'INVALID_DRAWING',
+                    '/presentation.xml',
+                ),
+        );
+    }
+
+    it('直接读取宿主元素中的默认段落、级别与扩展', () => {
+        expect(
+            readStyle(
+                '<a:defPPr algn="l"/><a:lvl9pPr marL="100"/><a:extLst><a:ext uri="x"><p:v/></a:ext></a:extLst>',
+            ),
+        ).toMatchObject({
+            defPPr: { algn: 'l' },
+            lvl9pPr: { marL: 100 },
+            extLst: [{ uri: 'x' }],
+        });
+    });
+
+    it('拒绝宿主元素中逆序的段落级别', () => {
+        expect(() => readStyle('<a:lvl2pPr/><a:lvl1pPr/>')).toThrow(
+            expect.objectContaining({ code: 'INVALID_DRAWING', path: '/presentation.xml' }),
+        );
+    });
 
     it('区分省略、空列表样式与空的级别声明', () => {
         expect(read('<a:bodyPr/><a:p/>').lstStyle).toBeUndefined();

@@ -5,7 +5,7 @@ import {
     DRAWINGML_MAIN_STRICT_NS,
     DrawingMlError,
 } from '@ooxml-inspector/drawingml';
-import { readXml } from '@ooxml-inspector/xml';
+import { XmlError, readXml } from '@ooxml-inspector/xml';
 import { describe, expect, it } from 'vitest';
 import {
     OFFICE_REL_NS,
@@ -27,8 +27,8 @@ function parse(body: string, attrs = '', strict = false) {
         readCommonSlideData(r, r.readRoot(), ns, 'INVALID_PRESENTATION', path),
     );
 }
-function nv(kind: string, app = '<p:nvPr/>', attrs = '') {
-    return `<p:nv${kind}Pr><p:cNvPr id="1" name="对象"/><p:cNv${kind}Pr${attrs}/>${app}</p:nv${kind}Pr>`;
+function nv(kind: string, app = '<p:nvPr/>', attrs = '', body = '') {
+    return `<p:nv${kind}Pr><p:cNvPr id="1" name="对象"/><p:cNv${kind}Pr${attrs}>${body}</p:cNv${kind}Pr>${app}</p:nv${kind}Pr>`;
 }
 const groupProps = `${nv('GrpSp')}<p:grpSpPr/>`;
 function tree(objects = '') {
@@ -37,12 +37,17 @@ function tree(objects = '') {
 const content = '<p:contentPart r:id="rel1"/>';
 const mod = '<p:extLst mod="1"/>';
 const ext = '<p:ext uri="x"><cx:item val="7"/></p:ext>';
+const style = `<p:style>
+    <a:lnRef idx="2"><a:schemeClr val="accent1"><a:shade val="15%"/></a:schemeClr></a:lnRef>
+    <a:fillRef idx="0"/><a:effectRef idx="1"/>
+    <a:fontRef idx="major"><a:srgbClr val="123456"/></a:fontRef>
+</p:style>`;
 const tx = '<p:txBody><a:bodyPr/><a:p><a:r><a:t>文本</a:t></a:r></a:p></p:txBody>';
 function shape(app = '<p:nvPr/>', tail = '') {
     return `<p:sp useBgFill="0">${nv('Sp', app, ' txBox="true"')}<p:spPr/>${tail}</p:sp>`;
 }
-function frame(payload: string) {
-    return `<p:graphicFrame bwMode="gray">${nv('GraphicFrame')}<p:xfrm/><a:graphic><a:graphicData uri=" data ">${payload}</a:graphicData></a:graphic>${mod}</p:graphicFrame>`;
+function frame(payload: string, locks = '') {
+    return `<p:graphicFrame bwMode="gray">${nv('GraphicFrame', undefined, '', locks)}<p:xfrm/><a:graphic><a:graphicData uri=" data ">${payload}</a:graphicData></a:graphic>${mod}</p:graphicFrame>`;
 }
 function alternate(branches: string) {
     return `<mc:AlternateContent>${branches}</mc:AlternateContent>`;
@@ -90,11 +95,11 @@ describe('公共幻灯片画布', () => {
     it('读取文本框、占位符、应用属性与各层扩展', () => {
         const app = `<p:nvPr isPhoto="false" userDrawn="1"><p:ph type="body" orient="vert" sz="half" idx="0" hasCustomPrompt="0"><p:extLst mod="false">${ext}</p:extLst></p:ph><a:videoFile/><p:custDataLst/><p:extLst>${ext}</p:extLst></p:nvPr>`;
         const slide = parse(
-            tree(`${shape(app, `<p:style/>${tx}${mod}`)}<p:extLst mod="1">${ext}</p:extLst>`),
+            tree(`${shape(app, `${style}${tx}${mod}`)}<p:extLst mod="1">${ext}</p:extLst>`),
         );
         expect(slide.spTree.children[0]).toMatchObject({
             type: 'sp',
-            txBox: true,
+            cNvSpPr: { txBox: true },
             useBgFill: false,
             extLstMod: true,
             nvPr: {
@@ -122,9 +127,96 @@ describe('公共幻灯片画布', () => {
         expect(node?.rawStr()).toBe(ext);
         expect(JSON.stringify(slide)).toContain('item');
     });
+    it.each([false, true])('读取三类对象的样式、五类锁定及连接端点（Strict=%s）', (strict) => {
+        const sp = nv(
+            'Sp',
+            undefined,
+            ' txBox="0"',
+            '<a:spLocks noGrp="1" noTextEdit="0"/><a:extLst><a:ext uri="x"><cx:item/></a:ext></a:extLst>',
+        );
+        const pic = nv(
+            'Pic',
+            undefined,
+            ' preferRelativeResize="false"',
+            '<a:picLocks noCrop="1" noChangeAspect="0"/>',
+        );
+        const line = nv(
+            'CxnSp',
+            undefined,
+            '',
+            '<a:cxnSpLocks noMove="1"/><a:stCxn id="9" idx="0"/><a:endCxn id="4" idx="3"/>',
+        );
+        const root = nv('GrpSp', undefined, '', '<a:grpSpLocks noUngrp="1" noRot="0"/>');
+        const group = nv('GrpSp', undefined, '', '<a:grpSpLocks noUngrp="0" noRot="1"/>');
+        const xml = `<p:spTree>${root}<p:grpSpPr/>
+            <p:sp>${sp}<p:spPr/>${style}</p:sp>
+            <p:pic>${pic}<p:blipFill/><p:spPr/>${style}</p:pic>
+            <p:cxnSp>${line}<p:spPr/>${style}</p:cxnSp>
+            ${frame('', '<a:graphicFrameLocks noGrp="0" noDrilldown="1"/>')}
+            <p:grpSp>${group}<p:grpSpPr/></p:grpSp>
+        </p:spTree>`;
+        const { spTree } = parse(xml, '', strict);
+        expect(spTree.cNvGrpSpPr.grpSpLocks).toMatchObject({ noUngrp: true, noRot: false });
+        expect(spTree.children).toMatchObject([
+            {
+                type: 'sp',
+                cNvSpPr: {
+                    txBox: false,
+                    spLocks: { noGrp: true, noTextEdit: false },
+                    extLst: [{ uri: 'x' }],
+                },
+            },
+            {
+                type: 'pic',
+                cNvPicPr: {
+                    preferRelativeResize: false,
+                    picLocks: { noCrop: true, noChangeAspect: false },
+                },
+            },
+            {
+                type: 'cxnSp',
+                cNvCxnSpPr: {
+                    cxnSpLocks: { noMove: true },
+                    stCxn: { id: 9, idx: 0 },
+                    endCxn: { id: 4, idx: 3 },
+                },
+            },
+            {
+                type: 'graphicFrame',
+                cNvGraphicFramePr: { graphicFrameLocks: { noGrp: false, noDrilldown: true } },
+            },
+            { type: 'grpSp', cNvGrpSpPr: { grpSpLocks: { noUngrp: false, noRot: true } } },
+        ]);
+        for (const object of spTree.children.slice(0, 3)) {
+            expect(object).toHaveProperty('style', {
+                lnRef: {
+                    idx: 2,
+                    color: {
+                        type: 'schemeClr',
+                        val: 'accent1',
+                        transforms: [{ type: 'shade', val: 15000 }],
+                    },
+                },
+                fillRef: { idx: 0, color: undefined },
+                effectRef: { idx: 1, color: undefined },
+                fontRef: {
+                    idx: 'major',
+                    color: { type: 'srgbClr', val: '123456', transforms: [] },
+                },
+            });
+        }
+    });
+    it('三类对象省略样式时不补全引用', () => {
+        const objects = `${shape()}<p:pic>${nv('Pic')}<p:blipFill/><p:spPr/></p:pic><p:cxnSp>${nv('CxnSp')}<p:spPr/></p:cxnSp>`;
+        expect(parse(tree(objects)).spTree.children).toMatchObject([
+            { type: 'sp', style: undefined },
+            { type: 'pic', style: undefined },
+            { type: 'cxnSp', style: undefined },
+        ]);
+    });
     it('组合内按顺序保留图片、连接线与内容引用', () => {
-        const pic = `<p:pic>${nv('Pic')}<p:blipFill><a:blip r:embed="pic1"/></p:blipFill><p:spPr/><p:style/>${mod}</p:pic>`;
-        const line = `<p:cxnSp>${nv('CxnSp')}<p:spPr/><p:style/>${mod}</p:cxnSp>`;
+        const pic = `<p:pic>${nv('Pic')}<p:blipFill><a:blip r:embed="pic1"/></p:blipFill><p:spPr/>${style}${mod}</p:pic>`;
+        const line = `<p:cxnSp>${nv('CxnSp')}<p:spPr/>${style}${mod}</p:cxnSp>`;
         expect(
             parse(tree(`<p:grpSp>${groupProps}${pic}${line}${content}${mod}</p:grpSp>`)).spTree
                 .children,
@@ -146,7 +238,7 @@ describe('公共幻灯片画布', () => {
             '<c:chart r:id="c1"/>',
             '<cx:chart r:id="cx1"/>',
         ]
-            .map(frame)
+            .map((payload) => frame(payload))
             .join('');
         expect(parse(tree(items)).spTree.children).toMatchObject([
             {
@@ -254,10 +346,10 @@ describe('公共幻灯片画布', () => {
     it.each([
         '<p:sp><p:spPr/></p:sp>',
         shape().replace('<p:nvPr/>', ''),
-        shape().replace('<p:cNvSpPr txBox="true"/>', ''),
+        shape().replace('<p:cNvSpPr txBox="true"></p:cNvSpPr>', ''),
         shape().replace('<p:spPr/>', ''),
-        shape(undefined, `${tx}<p:style/>`),
-        shape(undefined, '<p:style/><p:style/>'),
+        shape(undefined, `${tx}${style}`),
+        shape(undefined, `${style}${style}`),
         `<p:pic>${nv('Pic')}<p:spPr/></p:pic>`,
         `<p:cxnSp>${nv('CxnSp')}</p:cxnSp>`,
         frame('').replace('<p:xfrm/>', ''),
@@ -269,9 +361,19 @@ describe('公共幻灯片画布', () => {
         '<p:contentPart/>',
         '<p:contentPart r:id=" "/>',
     ])('拒绝形状必填项缺失、重复和乱序 #%#', (item) => invalid(tree(item)));
-    it('按宿主错误码包装 DrawingML 错误并保留原始原因', () => {
+    it('样式内的 XML 语法错误原样透出', () => {
+        expect(() => parse(tree(shape(undefined, '<p:style><a:lnRef idx="1"></p:style>')))).toThrow(
+            XmlError,
+        );
+    });
+    it.each([
+        tree().replace('id="1"', 'id="-1"'),
+        tree(shape(undefined, style.replace(/<a:fontRef.*<\/a:fontRef>/, ''))),
+        tree(`<p:sp>${nv('Sp', undefined, '', '<a:spLocks noGrp="bad"/>')}<p:spPr/></p:sp>`),
+        tree(`<p:cxnSp>${nv('CxnSp', undefined, '', '<a:stCxn id="1"/>')}<p:spPr/></p:cxnSp>`),
+    ])('按宿主错误码包装 DrawingML 错误并保留原始原因 #%#', (xml) => {
         try {
-            parse(tree().replace('id="1"', 'id="-1"'));
+            parse(xml);
         } catch (err) {
             expect(err).toBeInstanceOf(PptxError);
             expect(err).toMatchObject({
@@ -281,7 +383,7 @@ describe('公共幻灯片画布', () => {
             });
             return;
         }
-        expect.fail('应拒绝非法图形编号');
+        expect.fail('应拒绝非法 DrawingML 声明');
     });
     it('缺少非视觉属性时优先报告结构错误，跳过后续非法图形属性的解析', () => {
         expect(() => parse(tree('<p:sp><p:spPr><a:xfrm rot="bad"/></p:spPr></p:sp>'))).toThrow(

@@ -72,6 +72,7 @@ packages/xlsx/
 │   │   ├── query-table/              # xl/queryTables/queryTable*.xml
 │   │   ├── comments/                 # xl/comments*.xml
 │   │   ├── metadata/                 # xl/metadata.xml（含强类型 DynamicArrayPropertiesExtension）
+│   │   ├── connections/              # xl/connections.xml
 │   │   ├── calc-chain/               # xl/calcChain.xml
 │   │   ├── doc-props/                # docProps/app.xml & docProps/custom.xml
 │   │   ├── external-links/           # xl/externalLinks/externalLink*.xml
@@ -171,6 +172,12 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 `PivotCacheDefinitionPart.extLst` 的 `pivotCacheDefinition` 分支保留 `pivotCacheId` 和四个可选布尔属性。省略时为 `undefined`。切片器缓存使用的 `pivotCacheId` 与工作簿的 `cacheId` 分属不同的声明，跨 Part 的关联检查留给 Facade。
 
+同一列表中的 [`dataSourceClean`](../../research/xlsx/pivot-cache-data-source-clean.md) 分支保留扩展 URI 和布尔声明。Excel 能打开显式假值和空元素，重存时均写为真。为区分输入，省略扩展时没有条目，空元素保留条目且 `value` 为 `undefined`，显式 `0` 或 `false` 为 `false`。已知 URI 下须恰有一个指定命名空间的元素。加载缓存定义时拒绝子元素及不符合布尔词法的非空文本。重开工作簿再保存可以恢复标记而保留旧记录，因此不据此判断数据是否同步。
+
+`PivotTablePart.extLst` 的 `pivotTableDefinition` 分支保留 x14 值行、标签填充、替代文字和模拟分析等属性。字符串按 `ST_Xstring` 解码后按 Unicode 码点检查长度。三个可选子区块只检查直接子元素的命名空间、顺序与基数，编辑、修改和条件格式的内容通过透视表的 `xmlDocument()` 查看。
+
+`pivotTableDefinition16` 分支按文件中的大写首字母保留布局默认值。空的布局声明与扩展缺失可区分。默认设置不能说明现有字段的实际布局，读取时不补值，也不计算显示效果。两处分派与[实测样张](../../research/xlsx/pivot-layout.md)一致，匹配 URI 忽略大小写并保留其拼写。
+
 ### 3.2 Part Model 总览与按需加载策略
 
 | OOXML Part | 顶层类型 | 访问入口 | 加载时机与缓存 | 关键范围与边界 |
@@ -181,15 +188,16 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、`sheetCalcPr`、视图/自定义视图/模拟分析方案/筛选/合并计算/条件格式/验证/超链接/控件/打印/分页/监视窗口/忽略错误/关系引用）+ `extLst` |
 | `xl/tables/table*.xml` | `TablePart` | `ws.parts.tables()` | 首次调 `ws.parts.tables()`、`ws.table*()`、`FCell.table()` 或 `wb.table*()`；按路径复用 Part 并缓存 | 表格属性、`autoFilter`、`sortState`、`tableColumns`、`tableStyleInfo`、`extLst` |
 | `xl/queryTables/queryTable*.xml` | `QueryTablePart` | `ws.parts.queryTables()` | 首次调用时解析，按路径复用 | 连接 ID、刷新选项、字段、删除记录、排序与扩展 |
-| `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时按关系顺序解析，按路径复用 Part 并缓存 | 名称、缓存 ID、数据标题、区域、字段、行列轴、值字段汇总、高级筛选（`filters`）、样式与扩展 |
+| `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时按关系顺序解析，按路径复用 Part 并缓存 | 名称、缓存 ID、数据标题、区域、字段、行列轴、值字段汇总、高级筛选（`filters`）、格式区域、样式与扩展 |
 | `xl/comments*.xml` | `CommentsPart` | `ws.parts.comments()` | 首次调 `ws.parts.comments()`、`ws.comments()` 或 `FCell.comment()`；按路径复用 Part 并缓存 | `authors`、单格 `commentList`（含富文本 `text`）、`extLst` |
 | `xl/metadata.xml` | `MetadataPart` | `wb.parts.metadata()` | 首次调 `wb.parts.metadata()` 或经 `FCell.formula()` 查询携带 `cm > 0` 的数组公式；`FWorkbook` 缓存 | `metadataTypes`、`metadataStrings`、`futureMetadata`（`DynamicArrayPropertiesExtension`）、`cellMetadata`、`valueMetadata`、`extLst` |
+| `xl/connections.xml` | `ConnectionsPart` | `wb.parts.connections()` | 首次调用后由 `FWorkbook` 缓存 | 连接列表、文本导入设置与字段、连接的 `extLst` |
 | `xl/calcChain.xml` | `CalcChainPart` | `wb.parts.calcChain()` | 首次调 `wb.parts.calcChain()`；`FWorkbook` 缓存 | 至少 1 条 `<c>`（`i` 不做前项继承推断）、`extLst` |
 | `docProps/core.xml` | `CoreProperties` | `wb.parts.coreProperties()` | 首次调 `wb.parts.coreProperties()` 或 `rawPackage.coreProperties()`；`Package` 缓存 | 由 `@ooxml-inspector/opc` 解析（ECMA-376 Part 2 §11，无 `<extLst>`） |
 | `docProps/app.xml` | `ExtendedPropertiesPart` | `wb.parts.extendedProperties()` | 首次调 `wb.parts.extendedProperties()`；`FWorkbook` 缓存 | 标量属性、`HeadingPairs`、`TitlesOfParts`（无 `<extLst>`） |
 | `docProps/custom.xml` | `CustomPropertiesPart` | `wb.parts.customProperties()` | 首次调 `wb.parts.customProperties()`；`FWorkbook` 缓存 | `fmtid`/`pid`（≥ 2 且组合唯一）与全量 `vt:*` 变体（无 `<extLst>`） |
 | `xl/externalLinks/externalLink*.xml` | `ExternalLinkPart` | `wb.parts.externalLinks()` | 首次调 `wb.parts.externalLinks()`；`FWorkbook` 缓存 | `externalBook` / `ddeLink` / `oleLink` 互斥主体、`extLst` |
-| `xl/pivotCache/pivotCacheDefinition*.xml` | `PivotCacheDefinitionPart` | `wb.parts.pivotCacheDefinition(cacheId)`、`wb.parts.pivotCacheDefinitions()` | 按需解析，同路径复用 | 工作表与合并计算来源、字段与分组、共享项及统计值、记录关系 ID、扩展 |
+| `xl/pivotCache/pivotCacheDefinition*.xml` | `PivotCacheDefinitionPart` | `wb.parts.pivotCacheDefinition(cacheId)`、`wb.parts.pivotCacheDefinitions()` | 按需解析，同路径复用 | 工作表与合并计算来源、字段与分组、共享项及统计值、计算项、记录关系 ID、扩展 |
 | `xl/pivotCache/pivotCacheRecords*.xml` | `PivotCacheRecordsPart` | `wb.parts.pivotCacheRecords(cacheId)` | 按需解析，同路径复用 | 声明计数、记录、内联值、共享项索引、扩展 |
 | `xl/slicerCaches/slicerCache*.xml` | `SlicerCacheDefinitionPart` | `wb.parts.slicerCaches()` | 首次调用时按引用顺序读取，同路径复用 | 透视表引用、普通透视表的成员状态与普通表格来源 |
 | `xl/chartsheets/sheet*.xml` | `ChartsheetPart` | `cs.parts.chartsheet` | 首次经 `wb.chartsheet*()`/`sheet*()`/`activeSheet()` 访问；按路径复用 Part | `sheetViews` 与 `drawing` 必填、`customSheetViews`、页面设置、Transitional 旧式引用、`extLst` |
@@ -203,6 +211,13 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/charts/chartEx*.xml` | `ChartExPart` | `ws.parts.chartEx()` / `cs.parts.chartEx()` | 首次调 `parts.chartEx()`，按路径缓存 | 按锚点顺序收集各分支的[扩展图表](../../research/drawingml/chart-ex.md)，由 [`drawingml`](../drawingml.md) 解析 |
 | `xl/charts/style*.xml` | `ChartStylePart` | `wb.parts.chartStyle(chart)` | 首次请求该图表的样式，按目标路径缓存 | 沿普通图表或 ChartEx 的关系读取[样式声明](../../research/drawingml/chart-style.md) |
 | `xl/charts/colors*.xml` | `ChartColorStylePart` | `wb.parts.chartColorStyle(chart)` | 首次请求该图表的配色，按目标路径缓存 | 沿普通图表或 ChartEx 的关系读取[配色和变体](../../research/drawingml/chart-color-style.md) |
+
+`WorkbookParts.connections()` 沿工作簿的单条内部关系加载连接，缺少关系时返回 `undefined`。`ConnectionsPart.connections` 按文档顺序保留各项声明。读取时不访问数据源，不刷新查询，也不核对其他 Part 的 `connectionId`。
+
+- `Connection` 按两版 XSD 要求 `id` 和 `refreshedVersion`，包括标记为删除的条目。`xr16:uid` 与查询表共用 `ST_Guid` 校验。ID 按数值判重，已声明的名称按解码后的字符串区分大小写判重。`type` 按无符号整数保留，以覆盖数据模型扩展使用的类型码。名称、类型、刷新间隔等沿用 XSD 的可选性和范围。
+- `reconnectionMethod` 按 XSD 的 `unsignedInt` 读取，省略时不补 1。正文列出 1 至 3，[Excel 重存文件](../../research/xlsx/connections.md#边界输入读取与重存)还出现过 4。显式 0 也保留为声明值，读取连接不判断 Excel 能否用该设置重连。
+- `textPr` 保留导入模式和全部分隔符声明。分隔符按解码后的单个 Unicode 码点校验。`fileType` 与 `characterSet` 互斥。Transitional 允许 `codePage` 与其中任一项并存。虽然正文要求在文件类型和代码页之间择一，Excel 重存时会保留两者。Strict 禁止 `codePage`。读取器不选择编码，不查询字符集注册表。`textFields.count` 与实际字段数分别保留，省略的起始位置保持 `undefined`。
+- 连接下的 `dbPr`、`olapPr`、`webPr` 与 `parameters` 仅校验出现位置与次数，内容可通过 `xmlDocument()` 查看。`extLst` 中的扩展按 `UnknownExtension` 保留。
 
 `WorksheetPart.controls` 按文档顺序保留 `WorksheetControlEntry`，缺失时为空数组。`type` 为 `control` 时读取控件自身的 `shapeId`、`rId`、名称和可选 `controlPr`。`controlPr.rId` 单独保存。锚点沿用 `DrawingMarker` 坐标，另保留端点的 `namespace`，便于区分 Excel 与 Schema 的写法。工作表解析不加载控件属性文件，不执行宏或解析链接单元格。
 
@@ -252,6 +267,12 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 工作簿的[文件共享设置](../../research/xlsx/file-sharing.md)由 `WorkbookPart.fileSharing` 保留。省略元素返回 `undefined`，空元素返回各属性均为 `undefined` 的 `FileSharing`。只读建议、用户名和修改密码验证属性分别读取。旧式 `reservationPassword` 仅限 Transitional，保留十六进制大小写。`hashValue` 和 `saltValue` 与工作簿保护沿用相同的 Base64 词法校验，移除 XML 空白。读取时不要求成组出现，不验证密码，也不推断实际打开模式或编辑权限。
 
+`PivotTablePart` 的 `formats`、`conditionalFormats`、`chartFormats` 依次保存普通格式、条件格式和透视图格式。三者和区域内的 `references` 省略时为 `undefined`，出现时至少有一项。`PivotFormat` 和 `PivotChartFormat` 各有一个 `pivotArea`。`PivotConditionalFormat` 必须带 `pivotAreas`，其中可以没有区域。上述列表均用 `{ count, items }` 分别保留声明计数和有序条目，省略的计数不由条目数补齐。
+
+`PivotArea.field` 保留有符号值（最小为 -2），`PivotAreaReference.field` 保留无符号值（含 4294967294）。引用中的 `x` 按顺序保存 `{ v }`，没有子项时为空数组。解析器不核对字段、差量格式、工作表条件格式或图表中的引用目标。`PivotChartFormat.format` 只保留文件中的索引。
+
+省略的属性保留为 `undefined`。仅在校验局部约束时考虑默认值。`dataOnly`（默认真）与 `labelOnly` 不能同时为真。`cacheIndex` 为真时，显式 `fieldPosition` 必须小于 256。条件格式的 `scope` 为 `selection`（默认）或 `data` 时，显式 `type` 只允许 `all` 或 `none`。区域类型 `topEnd` 和 Transitional 特有的 `topRight` 保留原写法。普通格式的 `action` 接受标准允许的 `drill` 和 `formula`，不执行动作。
+
 `WorkbookPart.pivotCaches` 按声明顺序返回 `PivotCacheRef` 数组。省略容器时返回空数组，显式容器至少要有一项。`cacheId` 在工作簿内按数值唯一，可为零。Excel 重存时可能重新分配 ID。定位缓存定义需使用该文件中声明的关系 ID（`rId`）。读取工作簿时只解析引用，不加载缓存定义或记录。
 
 `WorkbookParts.pivotCacheDefinition(cacheId)` 只加载命中的定义，未声明该 ID 时返回 `undefined`。`pivotCacheDefinitions()` 按引用顺序返回全部定义，保留重复路径的位置。两个入口按 Part 路径复用成功结果，批量数组在全部成功后缓存。定义的 `rId` 属于定义自己的关系表，两个入口都不读取缓存记录。
@@ -269,6 +290,8 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 `PivotCacheField.fieldGroup` 缺失时为 `undefined`。`PivotFieldGroup` 保留父字段索引 `par` 和基字段索引 `base`，允许只声明父字段。`rangePr` 用 `PivotRangePr` 保存原有单位、步长、边界和自动取值标志，不填默认值。`discretePr.x` 按文件顺序保留分组项索引，`groupItems.items` 复用六类 `PivotSharedItem`。两处 `count` 与实际长度分开保存。
 
 按[Office 对字段分组的约束](../../research/xlsx/pivot-field-groups.md#规范)，范围与离散分组互斥，出现任一种就要求非空分组项。省略 `groupBy` 时按 `range` 校验，不允许同时声明 `par`。解析器检查步长、边界类型与顺序。数值步长须为正数，日期步长须为正整数。[Excel 重存的月份步长](../../research/xlsx/pivot-field-groups.md#边界输入读取与重存)可达 32768 和 32769，因此按 XSD 的 `double` 读取，不要求日期步长小于 MS-OI29500 指定的 32768。日期顺序仅比较两端均为四位公元年份、且同时带或同时省略时区的声明，保留原始日期时间文本。字段引用、映射长度、索引有效性和省略边界的推算留给 Facade。
+
+`PivotCacheDefinitionPart.calculatedItems` 省略时为 `undefined`，出现时用 `{ count, items }` 分开保留声明计数和至少一个 `PivotCalculatedItem`。每项与透视表格式共用 `PivotArea`，区域错误按所在 Part 报告。Excel 可单独写出区域引用的字段，因此计算项自身的 `field` 省略时不从引用补齐。`formula` 按 `ST_Xstring` 解码，保留公式写法，不校验公式语法、解析索引或求值。
 
 `ws.parts.slicers()` 沿工作表的 `slicerList` 读取视图文件，未声明时返回空数组。重复引用保留位置，全部解析成功后缓存数组。每份 `SlicersPart.slicers` 至少包含一个视图。同一文件内的 `xr10:uid` 要么全部省略，要么齐全且互异。可选属性按声明保留，省略时为 `undefined`。工作簿范围的名称和 UID 唯一性、缓存与样式引用、OLAP 层级有效性属于跨 Part 语义检查。
 
@@ -304,14 +327,15 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，样式记录缺失必填项或格式非法，或[坐标样式](./styles.md#6-单元格坐标样式)、[直接引用查询](./styles.md#52-查询边界与错误时机)、[命名样式查找与反查](./styles.md#8-命名样式查询)或[字体颜色查询](./styles.md#11-字体与颜色)出现损坏引用或歧义 |
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序、修订标识（`xr:uid` / `xr3:uid`）或属性非法 |
 | `INVALID_QUERY_TABLE` | 查询表目标缺失、指向外部、同一表格关联不同查询表，或查询表声明结构、字段唯一性、修订标识（`xr16:uid`）、属性类型或开关组合非法。表格目标损坏沿用 `INVALID_TABLE`，排序地址非法沿用 `INVALID_CELL_REF` |
-| `INVALID_PIVOT_TABLE` | 透视表关系指向外部或缺失的目标，定义根元素、顶层子元素顺序或基数、必填属性、`location`、字段、轴项目、样式、高级筛选规则或扩展容器声明非法 |
+| `INVALID_PIVOT_TABLE` | 透视表关系指向外部或缺失的目标，定义根元素、顶层子元素顺序或基数、必填属性、`location`、字段、轴项目、样式、高级筛选规则、格式区域或定义扩展声明非法 |
 | `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，缺少 `<authors>`/`<commentList>`/`<text>`、属性非法，或 [Facade 查询批注](./facade.md#22-工作表区域与单元格srcfacadeworksheet)时作者索引越界 |
 | `INVALID_METADATA` | `sheetMetadata` 关系多于一个、目标 Part 缺失、`metadata.xml` 根节点不是 `<metadata>`，或子区块乱序、缺失必填项、已知扩展载荷非法，或经 `FCell.formula()` 解引用数组公式 `cm` 时缺失 `xl/metadata.xml` 或索引越界 |
+| `INVALID_CONNECTIONS` | 工作簿的 `connections` 关系重复、目标在包外或缺失，连接集合为空，连接 ID 或已声明名称重复，已建模的属性、子元素顺序或基数非法 |
 | `INVALID_CALC_CHAIN` | `calcChain` 关系多于一个、目标 Part 缺失、`calcChain.xml` 根节点不是 `<calcChain>`，或为空、子元素乱序或属性非法 |
 | `INVALID_EXTENDED_PROPERTIES` | `extended-properties` 关系多于一个、目标 Part 缺失、`docProps/app.xml` 根节点不是 `<Properties>`，或重复/未知子元素、变体向量或标量值非法 |
 | `INVALID_CUSTOM_PROPERTIES` | `custom-properties` 关系多于一个、目标 Part 缺失、`docProps/custom.xml` 根节点不是 `<Properties>`，或 `<property>` 缺失必填项、`pid < 2`、重复 `(fmtid, pid)` 或变体值非法 |
 | `INVALID_EXTERNAL_LINK` | `<externalReference r:id>` 关系/目标 Part 缺失或类型不是 `externalLink`、`externalLink*.xml` 根节点不是 `<externalLink>`，或子区块冲突/乱序、必填属性缺失或属性非法 |
-| `INVALID_PIVOT_CACHE_DEFINITION` | 按需读取时，定义关系缺失、类型错误、指向外部或目标不存在，或定义中的区块顺序、必填项、已解析属性值、字段分组或 x14 透视缓存扩展不合法 |
+| `INVALID_PIVOT_CACHE_DEFINITION` | 按需读取时，定义关系缺失、类型错误、指向外部或目标不存在，或定义中的区块顺序、必填项、已解析属性值、字段分组或 已知透视缓存扩展不合法 |
 | `INVALID_PIVOT_CACHE_RECORDS` | 定义声明的记录关系缺失、类型错误、指向外部或目标不存在，或记录结构、必填项、已解析属性值不合法 |
 | `INVALID_CHARTSHEET` | 图表工作表自定义视图非法，或 `<sheet r:id>` 对应的 `chartsheet` 目标 Part 缺失、`chartsheets/sheet*.xml` 根节点不是 `<chartsheet>`，或缺少 `<sheetViews>`/`<drawing>`、子元素乱序、Strict 含旧式元素/属性或属性非法 |
 | `INVALID_THREADED_COMMENTS` | `threadedComment` 关系多于一个、目标 Part 缺失、`threadedComment*.xml` 根节点不是 `<ThreadedComments>`，或子元素乱序、GUID/时间/布尔非法或 mention 范围越界 |
@@ -333,6 +357,8 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
     [透视缓存定义、字段和共享项](../../research/xlsx/pivot-cache-definition.md) 记录未保存源记录时的声明计数及共享项的取值边界。
     [透视缓存字段分组](../../research/xlsx/pivot-field-groups.md) 记录离散映射、日期与数值边界，以及缺失分组项时的打开结果。
     [合并计算来源](../../research/xlsx/pivot-consolidation.md) 记录来源区域、页项索引和同名标签。
+    [透视缓存计算项](../../research/xlsx/pivot-calculated-items.md) 对照计算项与区域引用的字段声明，以及重存前后的公式写法。
+    [透视缓存同步声明](../../research/xlsx/pivot-cache-data-source-clean.md) 对比修改、重开和刷新后的标记与缓存记录。
     [透视缓存记录、共享索引与重算](../../research/xlsx/pivot-cache-records.md) 记录修改共享索引后的汇总变化和日期序列号边界。
     [切片器引用](../../research/xlsx/slicer-references.md) 记录工作簿与工作表的扩展 URI 及透视缓存标识。
     [切片器视图](../../research/xlsx/slicers.md) 记录同一文件内的多个视图与显示属性重存结果。
@@ -362,6 +388,8 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
     [查询表](../../research/xlsx/query-table.md) 记录文本导入、两条关系路径及刷新字段的重存结果。
     [透视表区域、字段与汇总](../../research/xlsx/pivot-table.md) 记录筛选区位置、轴项目和多值字段的写法。
     [透视表高级筛选](../../research/xlsx/pivot-filters.md) 记录高级筛选规则、内层自动筛选重写及整日筛选扩展。
+    [透视表格式](../../research/xlsx/pivot-formats.md) 对照三类格式的作用区域、字段引用与索引。
+    [透视表定义扩展](../../research/xlsx/pivot-layout.md) 记录值行、替代文字与布局默认值的重存结果。
 16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；
 17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`；
     [工作簿视图的标识](../../research/xlsx/workbook-view-uid.md) 记录同一工作簿新建窗口前后的 GUID 与视图索引。
@@ -382,6 +410,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
     [drawing-alternatives.md](../../research/xlsx/drawing-alternatives.md) 记录锚点和绘图对象位置的 `mc:AlternateContent` 分支与 ChartEx 引用。
 26. DrawingML [主题](../../research/drawingml/theme.md)、[主题家族与变体](../../research/drawingml/theme-family.md)（`xl/theme/theme*.xml`）及[图表](../../research/drawingml/chart.md)（`xl/charts/chart*.xml`）。
     [数值轴显示单位标签](../../research/drawingml/chart-display-units.md)、[透视图格式](../../research/drawingml/pivot-chart-formats.md)、[曲面图色带格式](../../research/drawingml/chart-surface-bands.md)、[图表底面、墙面与图片选项](../../research/drawingml/chart-surfaces.md)与[垂直线、高低点连线与涨跌柱](../../research/drawingml/chart-up-down-bars.md)记录单位标签、透视格式索引、曲面色带、三维表面图片选项与辅助线/涨跌柱的写出差异。
+    [图表样式分支](../../research/drawingml/chart-styles.md)、[错误值显示](../../research/drawingml/chart-data-display.md)、[系列与标签标识](../../research/drawingml/chart-identifiers.md)和[标签引导线](../../research/drawingml/chart-label-leaders.md)分别记录图表和标签扩展。
 27. [tile.md](../../research/drawingml/main/tile.md) 记录形状、图片与图表背景的平铺属性。
 28. [形状几何与调整值](../../research/drawingml/main/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。
 29. [图表配色](../../research/drawingml/chart-color-style.md) 记录关系地址、颜色和变体的顺序。
@@ -396,6 +425,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 38. [段落默认字符格式与字距](../../research/drawingml/main/paragraph-defaults.md) 对照形状文本、图表区、图例和标题的声明。
 39. [绘图文本的列表样式](../../research/drawingml/main/list-styles.md) 对照形状、图表标题、图例和图表区的重存结果。
 40. [虚线与线条连接方式](../../research/drawingml/main/line-dashes.md) 记录连接线的预设虚线与线帽，以及主题中的斜接限制。
+41. [工作簿连接与文本导入](../../research/xlsx/connections.md) 记录分隔符、定宽字段和编码的重存差异。
 
 ## 6. 增量扩展约定
 

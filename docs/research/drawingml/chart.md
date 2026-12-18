@@ -1,6 +1,6 @@
 # DrawingML Chart（`xl/charts/chart*.xml` / `c:chartSpace`）
 
-DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `drawing` 关系与 `<xdr:graphicFrame>` 内的 `<c:chart r:id="..."/>` 间接挂载；其整百分比类型以整百分点编码（不同于 `a:` 的千分之一百分点），Strict 模式下禁用裸整数。Excel for Mac 原生保存时会把 `<c:style>` 包裹在 `<mc:AlternateContent>` 中，并在系列、数据标签与图表节点末尾附加 `c15:`/`c16:`/`c16r3:` 扩展块。
+DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `drawing` 关系与 `<xdr:graphicFrame>` 内的 `<c:chart r:id="..."/>` 间接挂载；其整百分比类型以整百分点编码（不同于 `a:` 的千分之一百分点），Strict 模式下禁用裸整数。本篇样张中，Excel for Mac 原生保存时会把 `<c:style>` 包裹在 `<mc:AlternateContent>` 中，并在系列、数据标签与图表节点末尾附加 `c15:`/`c16:`/`c16r3:` 扩展块。
 
 ## 规范
 
@@ -23,7 +23,7 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
 
 核对 3 份原生样张中的 `xl/charts/chart*.xml`：[四类嵌入式图表样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/charts.xlsx)（同表 4 个嵌入式图表 `chart1..4.xml`：簇状柱形图 `barChart`、带标记折线图 `lineChart`、饼图 `pieChart`、XY 散点图 `scatterChart`）、[工作表绘图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/shapes-chart-picture.xlsx)（嵌入式柱形图 `chart1.xml`）与[工作表与图表工作表样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/sheets-and-chart-tabs.xlsx)（独立图表工作表 `chartsheet` → `drawing1.xml` → `chart1.xml`）：
 
-- **`<c:style>` 被 `<mc:AlternateContent>` 包裹**：Excel 不在 `<c:chartSpace>` 直接写出 `<c:style val="2"/>`，而是输出：
+- **`<c:style>` 被 `<mc:AlternateContent>` 包裹**：本组原生样张未在 `<c:chartSpace>` 直接写出 `<c:style val="2"/>`，而是输出：
   ```xml
   <mc:AlternateContent><mc:Choice Requires="c14"><c14:style val="102"/></mc:Choice><mc:Fallback><c:style val="2"/></mc:Fallback></mc:AlternateContent>
   ```
@@ -41,7 +41,7 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
 
 ## 未实测范围
 
-- Windows Excel、Excel for the Web 与 LibreOffice Calc 生成的 ChartML 差异，以及 Strict 写出与边界输入读取重存行为均未实测。
+- Windows Excel、Excel for the Web 与 LibreOffice Calc 生成的 ChartML 差异，以及 Strict 写出均未实测。样式分支的重存结果见[图表样式](./chart-styles.md)。
 - 三维柱形图和三维面积图的底面、墙面、系列与点的图片选项见[专项实测](./chart-surfaces.md)。
 - 组合图、多级分类（`multiLvlStrRef`）、日期轴的刻度与单位设置、误差线（`errBars`）与趋势线（`trendline`）未在 Excel 实测（相关元素类型与顺序约束依据 ECMA-376 4th Edition Strict/Transitional `dml-chart.xsd`）。
 - 扩展图表使用独立的 `cx:chartSpace`。瀑布图与直方图的实测见 [ChartEx](./chart-ex.md)。

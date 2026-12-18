@@ -14,6 +14,55 @@ function loadFixture(name: string): Uint8Array {
 }
 
 describe('integration: XLSX fixtures', () => {
+    it('读取 Excel 重存的重连方式 4', () => {
+        const wb = openWorkbook(loadFixture('excel-resaved/workbook/connection-reconnect.xlsx'));
+        expect(wb.parts.connections()?.connections[0]?.reconnectionMethod).toBe(4);
+    });
+
+    it('读取 Excel 文本连接，保留定宽模式下同时声明的逗号开关', () => {
+        const read = (kind: string) =>
+            openWorkbook(
+                loadFixture(`excel-native/workbook/connection-${kind}.xlsx`),
+            ).parts.connections()?.connections;
+        expect(read('delimited')).toMatchObject([
+            {
+                id: 1,
+                name: 'regions',
+                type: 6,
+                refreshedVersion: 8,
+                saveData: true,
+                uid: '{9677CD70-53F0-5F4E-8304-4FBA84B93A77}',
+                textPr: {
+                    sourceFile: '/fixture/regions.txt',
+                    firstRow: 2,
+                    prompt: false,
+                    tab: false,
+                    semicolon: true,
+                    consecutive: true,
+                    delimited: undefined,
+                    textFields: { count: 2, fields: [{ type: 'text' }, { type: undefined }] },
+                },
+            },
+        ]);
+        expect(read('fixed-width')).toMatchObject([
+            {
+                textPr: {
+                    delimited: false,
+                    comma: true,
+                    firstRow: undefined,
+                    textFields: {
+                        count: 3,
+                        fields: [
+                            { type: 'text', position: undefined },
+                            { type: 'skip', position: 4 },
+                            { type: undefined, position: 7 },
+                        ],
+                    },
+                },
+            },
+        ]);
+    });
+
     it('分别读取 Excel 数据条的标准声明与同一 GUID 对应的 x14 补充信息', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/x14-data-bars.xlsx'));
         const ws = wb.worksheet('Bars');
@@ -3196,6 +3245,88 @@ describe('integration: XLSX fixtures', () => {
         }
     });
 
+    it('保留 Excel 饼图扇区和对应单点标签共用的标识', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-identifiers.xlsx'));
+        const pie = wb.worksheetAt(0)?.parts.charts()[2]?.chart.plotArea.charts[0];
+        if (pie?.type !== 'pieChart') expect.unreachable();
+        const ser = pie.ser[0];
+        const point = ser?.dPts[0];
+        const labels = ser?.dLbls?.dLbls;
+        expect(point?.explosion).toBe(25);
+        const uri = '{C3380CC4-5D6E-409C-BE32-E72D297353CC}';
+        const shared = { type: 'uniqueId', uri, val: '{00000000-4561-1A4E-A0C3-EBEE3E8DE59C}' };
+        expect(ser?.extLst).toStrictEqual([
+            { type: 'uniqueId', uri, val: '{00000004-64B3-ED41-8B0D-3648044EE592}' },
+        ]);
+        expect(point?.extLst).toStrictEqual([shared]);
+        expect(labels?.[0]?.extLst).toMatchObject([
+            { type: 'unknown', uri: '{CE6537A1-D6FC-4f65-9D91-7224C49458BB}' },
+            shared,
+        ]);
+        expect(labels?.[1]?.extLst[1]).toStrictEqual({
+            ...shared,
+            val: '{00000001-4561-1A4E-A0C3-EBEE3E8DE59C}',
+        });
+    });
+
+    it('读取 Excel 柱形图的引导线开关和样式，保留饼图的空扩展', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-label-leaders.xlsx'));
+        const charts = wb.worksheetAt(0)?.parts.charts();
+        const bars = charts?.[0]?.chart.plotArea.charts[0];
+        const pie = charts?.[2]?.chart.plotArea.charts[0];
+        if (bars?.type !== 'barChart' || pie?.type !== 'pieChart') expect.unreachable();
+        const uri = '{CE6537A1-D6FC-4f65-9D91-7224C49458BB}';
+        expect(bars.ser[0]?.dLbls?.extLst).toStrictEqual([
+            { type: 'dataLabels', uri, children: [{ type: 'showLeaderLines', val: false }] },
+        ]);
+        const labels = bars.ser[1]?.dLbls;
+        expect(labels?.showLeaderLines).toBe(false);
+        expect(labels?.leaderLines).toBeUndefined();
+        expect(labels?.extLst).toMatchObject([
+            {
+                type: 'dataLabels',
+                uri,
+                children: [
+                    { type: 'showLeaderLines', val: true },
+                    {
+                        type: 'leaderLines',
+                        spPr: {
+                            ln: {
+                                w: 28575,
+                                fill: {
+                                    type: 'solidFill',
+                                    color: { type: 'srgbClr', val: '174B91' },
+                                },
+                            },
+                        },
+                    },
+                ],
+            },
+        ]);
+        expect(pie.ser[0]?.dLbls?.showLeaderLines).toBe(false);
+        expect(pie.ser[0]?.dLbls?.extLst).toStrictEqual([
+            { type: 'dataLabels', uri, children: [] },
+        ]);
+        expect(pie.dLbls?.extLst).toStrictEqual([]);
+    });
+
+    it('保留 Excel 写出的四组样式编号，不为 chartSpace 补直接样式', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-styles.xlsx'));
+        const charts = wb.worksheetAt(0)?.parts.charts();
+        expect(
+            charts?.map(({ style, styleAlternatives }) => [
+                style,
+                styleAlternatives?.choices[0]?.c14Style,
+                styleAlternatives?.fallback?.style,
+            ]),
+        ).toEqual([
+            [undefined, 101, 1],
+            [undefined, 112, 12],
+            [undefined, 135, 35],
+            [undefined, 148, 48],
+        ]);
+    });
+
     it('读取曲面图不连续的色带索引和两张线框图的空格式集合', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/chart-surface-bands.xlsx'));
         const plots = wb
@@ -3262,13 +3393,35 @@ describe('integration: XLSX fixtures', () => {
         expect(charts).toHaveLength(4);
         expect(sheet?.parts.charts()).toBe(charts);
 
+        for (const part of charts) {
+            expect(part.chart.extLst).toStrictEqual([
+                {
+                    type: 'dataDisplayOptions16',
+                    uri: '{56B9EC1D-385E-4148-901F-78D8002777C0}',
+                    dispNaAsBlank: true,
+                },
+            ]);
+        }
+
         // Chart 1: Clustered Column with title, bottom legend, and series data labels
         const c1 = charts[0];
         expect(c1?.path).toBe('/xl/charts/chart1.xml');
         expect(c1?.date1904).toBe(false);
         expect(c1?.roundedCorners).toBe(false);
-        // Excel wraps <c:style> inside <mc:AlternateContent><mc:Fallback>
         expect(c1?.style).toBeUndefined();
+        expect(c1?.styleAlternatives).toStrictEqual({
+            choices: [
+                {
+                    requires: 'c14',
+                    requiresNamespaces: [
+                        'http://schemas.microsoft.com/office/drawing/2007/8/2/chart',
+                    ],
+                    style: undefined,
+                    c14Style: 102,
+                },
+            ],
+            fallback: { style: 2 },
+        });
         if (c1?.chart.title?.tx?.type === 'rich') {
             expect(drawingTextBodyToPlainText(c1.chart.title.tx.rich)).toBe('Quarterly Sales');
         } else {
@@ -3799,6 +3952,28 @@ describe('Excel 透视缓存记录', () => {
 });
 
 describe('Excel 透视缓存定义', () => {
+    it('Excel 计算项的公式与作用区域分别保留，不从引用补写 field', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/pivot-calculated-items.xlsx'));
+        const [cache] = wb.parts.pivotCacheDefinitions();
+        expect(cache?.cacheFields.fields[0]?.sharedItems?.items.slice(3)).toMatchObject([
+            { type: 's', v: 'Coast', f: true },
+            { type: 's', v: 'Gap', f: true },
+        ]);
+        const target = (v: number) => ({
+            cacheIndex: true,
+            outline: false,
+            fieldPosition: 0,
+            references: { count: 1, items: [{ field: 0, count: 1, x: [{ v }] }] },
+        });
+        expect(cache?.calculatedItems).toMatchObject({
+            count: 2,
+            items: [
+                { field: undefined, formula: 'Region[East]+Region[West]', pivotArea: target(3) },
+                { field: undefined, formula: 'Region[West]-Region[East]', pivotArea: target(4) },
+            ],
+        });
+        expect(wb.worksheet('Sales')?.cell('B13').value).toBe(22);
+    });
     it('保留手工分页中重复的 Q1 标签和各自的索引', () => {
         const wb = openWorkbook(
             loadFixture('excel-native/workbook/pivot-consolidation-labels.xlsx'),
@@ -3894,7 +4069,45 @@ describe('Excel 透视缓存定义', () => {
         });
         expect(first?.xmlDocument()).toBe(first?.xmlDocument());
         expect(first?.xmlDocument().root.name).toBe('pivotCacheDefinition');
-        expect(first?.extLst.map((ext) => ext.type)).toEqual(['pivotCacheDefinition', 'unknown']);
+        expect(first?.extLst.map((ext) => ext.type)).toEqual([
+            'pivotCacheDefinition',
+            'dataSourceClean',
+        ]);
+    });
+
+    it.each([
+        ['edited', undefined, 7, 26],
+        ['reopened', true, 7, 26],
+        ['refreshed', true, 77, 96],
+    ] as const)('按源区域区分两份缓存的同步声明与实际记录 %s', (file, flag, amount, total) => {
+        const wb = openWorkbook(loadFixture(`excel-native/workbook/pivot-cache-${file}.xlsx`));
+        const sales = wb.worksheet('Sales');
+        expect(sales?.cell('C2').value).toBe(77);
+        expect(sales?.cell('B13').value).toBe(total);
+        const caches = wb.parts.workbook.pivotCaches.map(({ cacheId }) => {
+            const def = wb.parts.pivotCacheDefinition(cacheId);
+            const marker = def?.extLst.find((entry) => entry.type === 'dataSourceClean');
+            return {
+                ref: def?.cacheSource.worksheetSource?.ref,
+                marker,
+                item: wb.parts.pivotCacheRecords(cacheId)?.records[0]?.items.at(-1),
+            };
+        });
+        expect(caches).toHaveLength(2);
+        expect(caches).toContainEqual(
+            expect.objectContaining({
+                ref: 'A1:C5',
+                marker: flag === undefined ? undefined : expect.objectContaining({ value: flag }),
+                item: expect.objectContaining({ type: 'n', v: amount }),
+            }),
+        );
+        expect(caches).toContainEqual(
+            expect.objectContaining({
+                ref: 'E1:F4',
+                marker: expect.objectContaining({ value: true }),
+                item: expect.objectContaining({ type: 'n', v: 5 }),
+            }),
+        );
     });
 
     it('保留混合字段中布尔、数字、错误和空值的顺序', () => {

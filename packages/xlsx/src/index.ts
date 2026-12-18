@@ -10,14 +10,18 @@ export type {
     ChartBarSeries,
     ChartBubbleSeries,
     ChartBuiltInUnit,
+    ChartDataDisplayOptions16Extension,
     ChartDataLabel,
     ChartDataLabelPos,
     ChartDataLabels,
+    ChartDataLabelsExtension,
+    ChartDataLabelsExtensionChild,
     ChartDataPoint,
     ChartDataTable,
     ChartDisplayUnits,
     ChartDisplayUnitsLabel,
     ChartErrorBars,
+    ChartExtension,
     ChartStyleColor,
     ChartStyleEntry,
     ChartStyleMarkerLayout,
@@ -83,15 +87,20 @@ export type {
     ChartScatterSeries,
     ChartSerTx,
     ChartSeriesBase,
+    ChartSeriesExtension,
     ChartStrData,
     ChartStrRef,
     ChartStrVal,
+    ChartStyleAlternativeChoice,
+    ChartStyleAlternativeFallback,
+    ChartStyleAlternatives,
     ChartSurface,
     ChartSurfaceSeries,
     ChartTitle,
     ChartTrendline,
     ChartTrendlineLabel,
     ChartTx,
+    ChartUniqueIdExtension,
     ChartUpDownBar,
     ChartUpDownBars,
     ChartView3D,
@@ -250,6 +259,13 @@ export { FRange } from './facade/worksheet/range.js';
 export { FRow } from './facade/worksheet/row.js';
 export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type {
+    Connection,
+    ConnectionsPart,
+    ConnectionTextPr,
+    ConnectionTextFields,
+    ConnectionTextField,
+} from './parts/connections/model.js';
+export type {
     ChartsheetPageSetup,
     ChartsheetPart,
     ChartsheetPr,
@@ -320,10 +336,12 @@ export type {
 } from './parts/metadata/index.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
+    DataSourceCleanExtension,
     PivotCacheDefinitionPart,
     X14PivotCacheDefinitionExtension,
     PivotCacheField,
     PivotCacheSource,
+    PivotCalculatedItem,
     PivotFieldGroup,
     PivotRangePr,
     PivotConsolidation,
@@ -419,7 +437,20 @@ export type {
     PivotFilterType,
     X15PivotFilterExtension,
 } from './parts/pivot-table/filters.js';
-export type { PivotLocation, PivotTablePart } from './parts/pivot-table/index.js';
+export type {
+    PivotFormat,
+    PivotConditionalFormat,
+    PivotChartFormat,
+} from './parts/pivot-table/formats.js';
+export type { PivotArea, PivotAreaReference } from './parts/shared/pivot-area.js';
+export type {
+    PivotAllocationMethod,
+    PivotTableDefinition16Extension,
+    PivotTableExtension,
+    X14PivotTableDefinitionExtension,
+    PivotLocation,
+    PivotTablePart,
+} from './parts/pivot-table/index.js';
 export type {
     PivotAxisItem,
     PivotDataField,

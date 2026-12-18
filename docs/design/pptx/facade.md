@@ -80,7 +80,7 @@ export class FShape {
     readonly id: number;
     readonly name: string;
     readonly hidden: boolean;            // cNvPr.hidden === true
-    readonly isTextBox: boolean;         // partModel.txBox === true
+    readonly isTextBox: boolean;         // partModel.cNvSpPr.txBox === true
     readonly placeholder: Placeholder | undefined;
     readonly transform: DrawingTransform2D | undefined;
     readonly partModel: ShapeObject;

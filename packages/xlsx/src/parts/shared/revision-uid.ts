@@ -23,7 +23,7 @@ export function readRevisionUid(
     if (tag.name === 'workbookView') prefix = 'xr2';
     if (tag.name === 'tableColumn') prefix = 'xr3';
     if (tag.name === 'tableStyle') prefix = 'xr9';
-    if (tag.name === 'queryTable') prefix = 'xr16';
+    if (tag.name === 'queryTable' || tag.name === 'connection') prefix = 'xr16';
     const raw = tag.attr('uid', UID_NAMESPACES[prefix]);
     if (raw === undefined) return undefined;
     const uid = trimXmlWs(raw);

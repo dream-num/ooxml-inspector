@@ -1,6 +1,6 @@
 # `@ooxml-inspector/drawingml` 模块设计
 
-`@ooxml-inspector/drawingml` 是供格式层（`@ooxml-inspector/xlsx` 及后续 `docx` / `pptx`）复用的内部共享包，按命名空间分别处理 **DrawingML Main（`a:`，§20.1）**、**DrawingML Chart（`c:`，§21.2）**、**图表样式与配色（`cs:`，MS-ODRAWXML §5.15）** 与 **ChartEx（`cx:`，MS-ODRAWXML §5.22）**。终端用户通过格式包或 `ooxml-inspector` 访问，不直接依赖本包。
+`@ooxml-inspector/drawingml` 是供格式层（`@ooxml-inspector/xlsx`、`@ooxml-inspector/pptx` 及后续 `docx`）复用的内部共享包，按命名空间分别处理 **DrawingML Main（`a:`，§20.1）**、**DrawingML Chart（`c:`，§21.2）**、**图表样式与配色（`cs:`，MS-ODRAWXML §5.15）** 与 **ChartEx（`cx:`，MS-ODRAWXML §5.22）**。终端用户通过格式包或 `ooxml-inspector` 访问，不直接依赖本包。
 
 - 整体架构与分层边界：[architecture.md](./architecture.md)
 - 规范术语：[CONTEXT.md](../../CONTEXT.md)
@@ -59,7 +59,7 @@
 - 自定义几何：`DrawingCustomGeometry`、`DrawingGeomGuide`、`DrawingAdjustHandle`、`DrawingConnectionSite`、`DrawingAdjPoint2D`、`DrawingPath2D`、`DrawingPathCommand`。
 - 非视觉属性与视觉属性：`DrawingNonVisualProps`、`DrawingFill`、`DrawingGradientShade`、`DrawingGradientStop`、`DrawingBlip`、`DrawingStretchInfo`、`DrawingTileInfo`、`DrawingBlipFill`、`DrawingLineProperties`、`DrawingLineDash`、`DrawingDashStop`、`DrawingLineJoin`、`DrawingLineEndProperties`、`DrawingPresetGeometry`、`DrawingShapeProperties`、`DrawingGroupShapeProperties`、`DrawingEffectList`、`DrawingGlow`、`DrawingOuterShadow`、`DrawingSoftEdge` 及对应 `read*` 流式读取器。
 - 样式引用：`DrawingShapeStyle`、`DrawingStyleMatrixReference`、`DrawingFontReference`。
-- 文本框：`DrawingTextBody`、`DrawingTextAutofit`、`DrawingTextBodyPr`、`DrawingTextListStyle`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextSpacing`、`DrawingTextTabStop`、`DrawingTextRun`、`DrawingTextRunPr`、`DrawingTextFont`、`DrawingTextUnderlineLine`、`DrawingTextUnderlineFill`、`readDrawingTextBody` 与纯文本提取函数 `drawingTextBodyToPlainText`。
+- 文本框：`DrawingTextBody`、`DrawingTextAutofit`、`DrawingTextBodyPr`、`DrawingTextListStyle`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextSpacing`、`DrawingTextTabStop`、`DrawingTextRun`、`DrawingTextRunPr`、`DrawingTextFont`、`DrawingTextUnderlineLine`、`DrawingTextUnderlineFill`、`readDrawingTextBody`、`readDrawingTextListStyle` 与纯文本提取函数 `drawingTextBodyToPlainText`。
 - 项目符号与编号：`DrawingTextBullet`、`DrawingTextAutonumberScheme`、`DrawingTextBulletColor`、`DrawingTextBulletSize`、`DrawingTextBulletFont`。
 
 `DrawingTextBodyPr` 按声明保留内边距、溢出、分栏、文字方向等布局属性以及 `extLst`。可选的 `autofit` 按元素名区分 `noAutofit`、`normAutofit`、`spAutoFit`。省略自动调整声明与显式禁用分开保留。缩放和行距缩减按第 2 节的百分比规则读取，不补默认值，不推算字号或形状大小。变形文字、场景和三维效果仅校验外层顺序及基数，内容通过 XML Tree 查看。见[文本框布局声明](../research/drawingml/main/text-body-layout.md)。
@@ -98,7 +98,7 @@
 
 `DrawingBlipFill.tile` 和 `stretch` 互斥。两者均可为 `undefined`，空的 `a:tile` 则保留为所有属性均为 `undefined` 的 `DrawingTileInfo`。解析器不补 Office 继承值。缩放按第 2 节的百分比规则读取，允许负值，保留换算后的小数部分，避免按 Excel 重存时的精度截断。见[平铺属性实测](../research/drawingml/main/tile.md)。
 
-`DrawingTextBody.lstStyle` 区分省略和空列表。默认段落属性 `defPPr` 和 `lvl1pPr` 至 `lvl9pPr` 各自使用 `DrawingTextParagraphPr`。按元素名保留不连续的级别，避免把第三层误读为第二层。列表本身的 `extLst` 独立保留。即使 Excel 重存时清空某些[列表样式](../research/drawingml/main/list-styles.md)，读取时仍保留文件中的声明，不合并到段落或生成编号。
+`readDrawingTextListStyle` 读取宿主元素内的 `a:CT_TextListStyle` 声明，供文本框、演示文稿和幻灯片母版共用。`DrawingTextBody.lstStyle` 区分省略和空列表。默认段落属性 `defPPr` 和 `lvl1pPr` 至 `lvl9pPr` 各自使用 `DrawingTextParagraphPr`。按元素名保留不连续的级别，避免把第三层误读为第二层。列表本身的 `extLst` 独立保留。即使 Excel 重存时清空某些[列表样式](../research/drawingml/main/list-styles.md)，读取时仍保留文件中的声明，不合并到段落或生成编号。
 
 段落与域各自保留 `pPr`。`DrawingTextParagraphPr` 的行距、段前和段后间距均用 `DrawingTextSpacing` 区分 `spcPts`（百分之一磅）和 `spcPct`（千分之一百分点）。百分比沿用第 2 节的数值表示，保留换算后的小数。左右边距和首行缩进保留 EMU 整数。默认制表间距与制表位位置保留 EMU 整数或带单位的字符串。`tabLst` 省略时为 `undefined`，空列表为 `[]`，各项按文件顺序读取。两种断行属性独立保留，不推导布局或补省略值。见[段落布局的单位和重存差异](../research/drawingml/main/paragraph-layout.md)。
 
@@ -118,11 +118,20 @@
 
 - `parseChartPart(part: Part): ChartPart`
 - `ChartPart`（实现 `DrawingMlPartModel`，提供 `path`、`rawPart` 与懒解析缓存的 `xmlDocument()`）：
-  - 顶层属性：`date1904`、`lang`、`roundedCorners`、`style`（1–48）、`clrMapOvr`、`pivotSource`、`protection`、`chart`、`spPr`、`txPr`、`externalData`、`printSettings`、`userShapesRId`、`extLst: readonly DrawingExtension[]`（按 `dml-chart.xsd` `CT_Extension`，`uri` 可选；尽管 XSD 的 `<xsd:any processContents="lax"/>` 默认 `minOccurs="1"`，真实 Excel 会写出零子元素的自闭合 `<c:ext uri="..."/>`，因此刻意不对未知 `<c:ext>` 强校验子元素个数，仅在后续为特定 URI 强类型建模时校验其载荷结构）。
-  - `chart: Chart`：`title`（`ChartTx` 支持 `strRef` 与 `rich` 复用 `DrawingTextBody`）、`autoTitleDeleted`、`pivotFmts`、`view3D`、`floor`、`sideWall`、`backWall`、`plotArea`、`legend`、`plotVisOnly`、`dispBlanksAs`、`showDLblsOverMax`。
+  - 顶层属性：`date1904`、`lang`、`roundedCorners`、`style`、`styleAlternatives`、`clrMapOvr`、`pivotSource`、`protection`、`chart`、`spPr`、`txPr`、`externalData`、`printSettings`、`userShapesRId`、`extLst: readonly DrawingExtension[]`（按 `dml-chart.xsd` `CT_Extension`，`uri` 可选；尽管 XSD 的 `<xsd:any processContents="lax"/>` 默认 `minOccurs="1"`，真实 Excel 会写出零子元素的自闭合 `<c:ext uri="..."/>`，因此刻意不对未知 `<c:ext>` 强校验子元素个数，仅在后续为特定 URI 强类型建模时校验其载荷结构）。
+  - [图表样式](../research/drawingml/chart-styles.md)占一个位置。直接声明读入 `style`（1–48）。含已建模样式的 `mc:AlternateContent` 读入 `styleAlternatives: ChartStyleAlternatives | undefined`，此时 `style` 仍为 `undefined`。两种写法在 Excel 中可以读到相同编号，但重存后仍有区别。
+    - `choices` 按文档顺序保留 `requires` 原文及各分支直接声明的 `style` 或 `c14Style`（101–148）。未知内容不占用样式字段，原文可查 `xmlDocument()`。`requiresNamespaces` 按 `Choice` 处的前缀绑定列出 URI，顺序与 `requires` 中的前缀一致，重复项保留。省略回退分支时 `fallback` 为 `undefined`，空回退分支则保留对象。
+    - 正文要求扩展编号比回退编号大 100。Excel 会补写或改写回退编号。为保留重存前的差异，两个分支各自校验编号范围，允许缺少回退或配对不一致。编号越界、前缀未绑定、分支顺序或样式位置错误时抛出 `INVALID_CHART`。读取器不选择生效分支，也不展开嵌套的备选内容。
+  - `chart: Chart`：`title`（`ChartTx` 支持 `strRef` 与 `rich` 复用 `DrawingTextBody`）、`autoTitleDeleted`、`pivotFmts`、`view3D`、`floor`、`sideWall`、`backWall`、`plotArea`、`legend`、`plotVisOnly`、`dispBlanksAs`、`showDLblsOverMax`、`extLst: readonly ChartExtension[]`。
+    - `ChartPart.chart.extLst` 只读图表主体扩展，与根上的 `ChartPart.extLst` 分开。按[样张中的 URI](../research/drawingml/chart-data-display.md) 忽略大小写识别 `dataDisplayOptions16`，保留 URI 大小写和条目顺序。已知载荷结构或布尔词法非法时抛出 `INVALID_CHART`。其他条目（含未写 URI 的条目）保留为 `UnknownDrawingExtension`。
+    - 缺少 `dispNaAsBlank` 元素时该字段为 `undefined`。元素存在但省略 `val` 时读为 `false`，依据是 `CT_BooleanFalse` 的默认值和 Excel 重存结果。可通过 `xmlDocument()` 检查原始写法。该开关与 `dispBlanksAs` 分别读取，不推算图表显示效果。
   - `plotArea: ChartPlotArea`：`layout`、`charts: readonly ChartPlot[]`（覆盖 ECMA-376 全部 16 种图表元素及组合图顺序）、`axes: readonly ChartAxis[]`（`catAx`/`valAx`/`dateAx`/`serAx`）、`dTable`、`spPr`。
   - 数值轴的 `dispUnits.dispUnitsLbl` 对应[显示单位标签](../research/drawingml/chart-display-units.md)。省略时为 `undefined`，空元素返回四个字段均为 `undefined` 的 `ChartDisplayUnitsLabel`。按序读取 `layout`、`tx`、`spPr`、`txPr`。文本沿用 `ChartTx`，保留富文本或字符串引用，不补默认单位文字。
   - 数据源与系列细节：`ChartNumDataSource`、`ChartAxDataSource`（含 `multiLvlStrRef`）、`ChartSerTx`、`ChartDataLabels`/`ChartDataLabel`、`ChartDataPoint`、`ChartMarker`、`ChartTrendline`、`ChartErrorBars`。
+  - `ChartSeriesBase`、`ChartDataPoint` 与 `ChartDataLabel` 的 `extLst` 各自按顺序返回 `readonly ChartSeriesExtension[]`。按[实测 URI](../research/drawingml/chart-identifiers.md) 忽略大小写识别 `uniqueId`，保留 URI 大小写和 `val` 字符串。已知条目应当有且只有一个 `c16:uniqueId` 子元素，且必须声明 `val`，否则抛出 `INVALID_CHART`。其他条目（含省略 URI 的条目）保留原始节点。
+    - `CT_ChartUniqueID` 的 `val` 使用字符串类型。上述挂载位置依据样张识别，不另加 GUID 格式限制。缺少标识时不生成新值，不要求不同对象的标识互异，也不依据标识关联数据点和标签。
+  - `ChartDataLabels.extLst` 只描述标签集合，与单个标签的扩展分开。按 URI 忽略大小写识别 `dataLabels`，其余条目保留原始节点。[Excel 会写出空扩展，也会把开关和样式放进同一条扩展](../research/drawingml/chart-label-leaders.md)，因此 `children` 按顺序保留所有子元素，允许空数组。仅展开 `c15:showLeaderLines` 和 `c15:leaderLines`，后者复用 `ChartLines`，其他子元素保留为独立的 `XmlNode`。
+    - 扩展开关的 `val` 省略时为 `undefined`。原有标准字段 `showLeaderLines` 仍按图表布尔值的规则将空元素读为真。两处开关分别读取，不判断最终显示效果。
   - 严格区分 ChartML 整百分比词法（Strict 必须带 `%`，Transitional 接受裸整数或 `%`）与 Strict 禁止 `<c:legacyDrawingHF>` 的约束。
 
 `Chart.pivotFmts` 按声明顺序返回 `readonly ChartPivotFormat[]`。省略容器为 `undefined`，显式空容器为 `[]`。每条格式保留必填的 `idx`，形状、文本、标记和单个标签复用对应的读取器。格式项自身的未知扩展保存在 `extLst`。格式索引与标签索引分别读取，不根据数组位置改写，也不加载透视表来核对引用。

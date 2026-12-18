@@ -12,7 +12,7 @@ Read-only OOXML inspection library in pure TypeScript that delivers both high-le
   - **XML Tree**: Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` (`xmlDocument()`) plus `wb.rawPackage` for arbitrary OPC parts, keeping unmodeled blocks, `<mc:AlternateContent>`, and sub-element extensions directly inspectable with zero tree cost when unused.
 - **Read-only by design**: Focuses on accurate reading and inspection. It does not write or repack files, evaluate formulas, or render layouts, keeping models lightweight and side-effect free.
 - **Pure TypeScript, zero native bindings**: Depends only on lightweight pure-JS libraries (`saxes` and `fflate`), running in Node.js 20+, Bun, and modern browsers without .NET or native toolchains.
-- **Standards-strict layering**: Each package owns a single ECMA-376 or W3C specification boundary (`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/drawingml` → `@ooxml-inspector/xlsx`), verified against ECMA-376 clauses and real Microsoft Excel fixtures.
+- **Standards-strict layering**: Each package owns a single ECMA-376 or W3C specification boundary (`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/drawingml` → `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx`), verified against ECMA-376 clauses and real Microsoft Excel / PowerPoint fixtures.
 
 ## Quick Start
 
@@ -102,7 +102,7 @@ try {
     console.log(ws?.xmlDocument().findFirst('extLst')?.rawStr());
 
     // Direct access to any OPC part in the archive
-    console.log(wb.rawPackage.part('/xl/pivotTables/pivotTable1.xml')?.contentType);
+    console.log(wb.rawPackage.part('/customXml/item1.xml')?.contentType);
 } catch (err) {
     if (err instanceof XlsxError) {
         console.error(err.code, err.path, err.message);
@@ -128,8 +128,8 @@ Install the top-level entry `ooxml-inspector`, or `@ooxml-inspector/xlsx` / `@oo
 | --- | --- | --- |
 | Aggregate | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (supports `.xlsx` and `.pptx`; `.docx` not yet supported) |
 | Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Single-entry `.xlsx` / `.xlsm` / `.xltx` inspector (`openWorkbook`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
-| Format | [`@ooxml-inspector/pptx`](./packages/pptx/README.md) | Single-entry `.pptx` / `.pptm` / `.potx` inspector (`openPresentation`, `FPresentation`, `FSlide`, `NotesSlidePart`, `SlideLayoutPart`, `SlideMasterPart`, `ThemePart`, and `slide.parts.charts()`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
-| Shared (Internal) | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.md) | Internal shared DrawingML (`a:` theme/color/shape/text + `c:` chart) streaming parser for format packages |
+| Format | [`@ooxml-inspector/pptx`](./packages/pptx/README.md) | Single-entry `.pptx` / `.pptm` / `.potx` inspector (`openPresentation`, `FPresentation`, `FSlide`, `FSlideObject`, `NotesSlidePart`, `SlideLayoutPart`, `SlideMasterPart`, `ThemePart`, and `slide.parts.charts()`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
+| Shared (Internal) | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.md) | Internal shared DrawingML (`a:` theme/color/shape/text + `c:` chart + `cs:` chart style/color + `cx:` ChartEx) streaming parser for format packages |
 | Foundation | [`@ooxml-inspector/formula`](./packages/formula/README.md) | Zero-dependency SpreadsheetML formula package: lossless A1 lexer (`tokenizeFormula`), read-only AST parser (`parseFormula`), and lossless reference shifter (`shiftFormula`) |
 | Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container: ZIP unpacking, Part paths, faithful `[Content_Types].xml`, `*.rels`, and `docProps/core.xml` models with lazy `xmlDocument()` |
 | Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`readXml` / `XmlReader`) and on-demand tree (`XmlDocument`, `XmlNode`) |
@@ -141,14 +141,14 @@ pnpm install
 pnpm check       # Biome lint & format check
 pnpm build       # Build all workspace packages
 pnpm typecheck   # TypeScript type checking
-pnpm test        # Unit tests + real Excel fixture integration tests
+pnpm test        # Unit tests + real Excel / PowerPoint fixture integration tests
 ```
 
 ## Documentation
 
 - Domain glossary: [CONTEXT.md](./CONTEXT.md)
 - Architecture overview: [docs/design/architecture.md](./docs/design/architecture.md)
-- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [formula.md](./docs/design/formula.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/formulas.md](./docs/design/xlsx/formulas.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md) · [pptx/README.md](./docs/design/pptx/README.md)
+- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [formula.md](./docs/design/formula.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/formulas.md](./docs/design/xlsx/formulas.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md) · [pptx/README.md](./docs/design/pptx/README.md) · [pptx/facade.md](./docs/design/pptx/facade.md)
 - ECMA-376 & real Excel empirical notes: `docs/research/`
 - Contributor & agent guidelines: [AGENTS.md](./AGENTS.md)
 

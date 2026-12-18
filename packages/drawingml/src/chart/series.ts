@@ -25,6 +25,8 @@ import type {
     ChartSerTx,
     ChartTrendline,
 } from './data.js';
+import { readSeriesExtLst } from './series-extensions.js';
+import type { ChartSeriesExtension } from './series-extensions.js';
 import { readChartPictureOptions } from './surface.js';
 import type { ChartPictureOptions } from './surface.js';
 import {
@@ -45,6 +47,7 @@ export interface ChartSeriesBase {
     readonly order: number;
     readonly tx: ChartSerTx | undefined;
     readonly spPr: DrawingShapeProperties | undefined;
+    readonly extLst: readonly ChartSeriesExtension[];
 }
 
 /**
@@ -458,6 +461,7 @@ function readBarSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
     let cat: ChartAxDataSource | undefined;
     let val: ChartNumDataSource | undefined;
     let shape: ChartBarSeries['shape'];
+    let extLst: readonly ChartSeriesExtension[] = [];
     const seq = makeSequencer('ser', partPath);
 
     r.readChildren((child) => {
@@ -519,6 +523,7 @@ function readBarSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
                 return;
             case 'extLst':
                 seq.single(14, child.name);
+                extLst = readSeriesExtLst(r, cNs, partPath);
                 return;
             default:
                 seq.unexpected(child.name);
@@ -546,6 +551,7 @@ function readBarSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
         cat,
         val,
         shape,
+        extLst,
     };
 }
 
@@ -567,6 +573,7 @@ function readLineSeries(
     let cat: ChartAxDataSource | undefined;
     let val: ChartNumDataSource | undefined;
     let smooth: boolean | undefined;
+    let extLst: readonly ChartSeriesExtension[] = [];
     const seq = makeSequencer('ser', partPath);
 
     r.readChildren((child) => {
@@ -624,6 +631,7 @@ function readLineSeries(
                 return;
             case 'extLst':
                 seq.single(13, child.name);
+                extLst = readSeriesExtLst(r, cNs, partPath);
                 return;
             default:
                 seq.unexpected(child.name);
@@ -637,7 +645,21 @@ function readLineSeries(
             { path: partPath },
         );
     }
-    return { idx, order, tx, spPr, marker, dPts, dLbls, trendlines, errBars, cat, val, smooth };
+    return {
+        idx,
+        order,
+        tx,
+        spPr,
+        marker,
+        dPts,
+        dLbls,
+        trendlines,
+        errBars,
+        cat,
+        val,
+        smooth,
+        extLst,
+    };
 }
 
 function readAreaSeries(
@@ -657,6 +679,7 @@ function readAreaSeries(
     const errBars: ChartErrorBars[] = [];
     let cat: ChartAxDataSource | undefined;
     let val: ChartNumDataSource | undefined;
+    let extLst: readonly ChartSeriesExtension[] = [];
     const seq = makeSequencer('ser', partPath);
 
     r.readChildren((child) => {
@@ -717,6 +740,7 @@ function readAreaSeries(
                 return;
             case 'extLst':
                 seq.single(12, child.name);
+                extLst = readSeriesExtLst(r, cNs, partPath);
                 return;
             default:
                 seq.unexpected(child.name);
@@ -730,7 +754,20 @@ function readAreaSeries(
             { path: partPath },
         );
     }
-    return { idx, order, tx, spPr, pictureOptions, dPts, dLbls, trendlines, errBars, cat, val };
+    return {
+        idx,
+        order,
+        tx,
+        spPr,
+        pictureOptions,
+        dPts,
+        dLbls,
+        trendlines,
+        errBars,
+        cat,
+        val,
+        extLst,
+    };
 }
 
 function readPieSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: string): ChartPieSeries {
@@ -743,6 +780,7 @@ function readPieSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
     let dLbls: ChartDataLabels | undefined;
     let cat: ChartAxDataSource | undefined;
     let val: ChartNumDataSource | undefined;
+    let extLst: readonly ChartSeriesExtension[] = [];
     const seq = makeSequencer('ser', partPath);
 
     r.readChildren((child) => {
@@ -788,6 +826,7 @@ function readPieSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
                 return;
             case 'extLst':
                 seq.single(10, child.name);
+                extLst = readSeriesExtLst(r, cNs, partPath);
                 return;
             default:
                 seq.unexpected(child.name);
@@ -801,7 +840,7 @@ function readPieSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
             { path: partPath },
         );
     }
-    return { idx, order, tx, spPr, explosion, dPts, dLbls, cat, val };
+    return { idx, order, tx, spPr, explosion, dPts, dLbls, cat, val, extLst };
 }
 
 function readScatterSeries(
@@ -822,6 +861,7 @@ function readScatterSeries(
     let xVal: ChartAxDataSource | undefined;
     let yVal: ChartNumDataSource | undefined;
     let smooth: boolean | undefined;
+    let extLst: readonly ChartSeriesExtension[] = [];
     const seq = makeSequencer('ser', partPath);
 
     r.readChildren((child) => {
@@ -886,6 +926,7 @@ function readScatterSeries(
                 return;
             case 'extLst':
                 seq.single(13, child.name);
+                extLst = readSeriesExtLst(r, cNs, partPath);
                 return;
             default:
                 seq.unexpected(child.name);
@@ -899,7 +940,21 @@ function readScatterSeries(
             { path: partPath },
         );
     }
-    return { idx, order, tx, spPr, marker, dPts, dLbls, trendlines, errBars, xVal, yVal, smooth };
+    return {
+        idx,
+        order,
+        tx,
+        spPr,
+        marker,
+        dPts,
+        dLbls,
+        trendlines,
+        errBars,
+        xVal,
+        yVal,
+        smooth,
+        extLst,
+    };
 }
 
 function readRadarSeries(
@@ -917,6 +972,7 @@ function readRadarSeries(
     let dLbls: ChartDataLabels | undefined;
     let cat: ChartAxDataSource | undefined;
     let val: ChartNumDataSource | undefined;
+    let extLst: readonly ChartSeriesExtension[] = [];
     const seq = makeSequencer('ser', partPath);
 
     r.readChildren((child) => {
@@ -962,6 +1018,7 @@ function readRadarSeries(
                 return;
             case 'extLst':
                 seq.single(10, child.name);
+                extLst = readSeriesExtLst(r, cNs, partPath);
                 return;
             default:
                 seq.unexpected(child.name);
@@ -975,7 +1032,7 @@ function readRadarSeries(
             { path: partPath },
         );
     }
-    return { idx, order, tx, spPr, marker, dPts, dLbls, cat, val };
+    return { idx, order, tx, spPr, marker, dPts, dLbls, cat, val, extLst };
 }
 
 function readBubbleSeries(
@@ -997,6 +1054,7 @@ function readBubbleSeries(
     let yVal: ChartNumDataSource | undefined;
     let bubbleSize: ChartNumDataSource | undefined;
     let bubble3D: boolean | undefined;
+    let extLst: readonly ChartSeriesExtension[] = [];
     const seq = makeSequencer('ser', partPath);
 
     r.readChildren((child) => {
@@ -1065,6 +1123,7 @@ function readBubbleSeries(
                 return;
             case 'extLst':
                 seq.single(14, child.name);
+                extLst = readSeriesExtLst(r, cNs, partPath);
                 return;
             default:
                 seq.unexpected(child.name);
@@ -1092,6 +1151,7 @@ function readBubbleSeries(
         yVal,
         bubbleSize,
         bubble3D,
+        extLst,
     };
 }
 
@@ -1107,6 +1167,7 @@ function readSurfaceSeries(
     let spPr: DrawingShapeProperties | undefined;
     let cat: ChartAxDataSource | undefined;
     let val: ChartNumDataSource | undefined;
+    let extLst: readonly ChartSeriesExtension[] = [];
     const seq = makeSequencer('ser', partPath);
 
     r.readChildren((child) => {
@@ -1140,6 +1201,7 @@ function readSurfaceSeries(
                 return;
             case 'extLst':
                 seq.single(7, child.name);
+                extLst = readSeriesExtLst(r, cNs, partPath);
                 return;
             default:
                 seq.unexpected(child.name);
@@ -1153,7 +1215,7 @@ function readSurfaceSeries(
             { path: partPath },
         );
     }
-    return { idx, order, tx, spPr, cat, val };
+    return { idx, order, tx, spPr, cat, val, extLst };
 }
 
 function readBandFormats(
