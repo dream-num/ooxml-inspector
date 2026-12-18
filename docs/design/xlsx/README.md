@@ -175,9 +175,9 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次调 `ws.parts.threadedComments()`、`ws.threadedComments()` 或 `FCell.threadedComments()`；按路径复用 Part 并缓存 | `[MS-XLSX]` 线程批注与 `mentions` 范围校验、`extLst` |
 | `xl/ctrlProps/ctrlProp*.xml` | `FormControlPropertiesPart` | `ws.parts.formControlProperties(rId)` 或 `ws.parts.formControlProperties()` | 按需沿控件关系加载，按路径复用 Part | 状态、链接公式、列表项和扩展 |
 | `xl/slicers/slicer*.xml` | `SlicersPart` | `ws.parts.slicers()` | 首次调用时按声明顺序读取，按路径复用 Part 并缓存 | 视图列表、缓存名称、标题、样式和布局属性 |
-| `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | `xdr:` 3 类锚点与 5 类对象，内部 `a:` 子树委托 `drawingml`（`CT_Drawing` 规范无 `<extLst>`） |
+| `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | 3 类锚点、绘图对象及 [`mc:AlternateContent` 分支](../../research/xlsx/drawing-alternatives.md)，内部 `a:` 子树委托 `drawingml` |
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
-| `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
+| `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 按锚点顺序收集各分支的普通图表，由 [`drawingml`](../drawingml.md) 解析 |
 
 `WorksheetPart.controls` 按文档顺序保留 `WorksheetControlEntry`，缺失时为空数组。`type` 为 `control` 时读取控件自身的 `shapeId`、`rId`、名称和可选 `controlPr`。`controlPr.rId` 单独保存。锚点沿用 `DrawingMarker` 坐标，另保留端点的 `namespace`，便于区分 Excel 与 Schema 的写法。工作表解析不加载控件属性文件，不执行宏或解析链接单元格。
 
@@ -200,6 +200,8 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 `PivotCacheSource` 保留来源类型及工作表引用原文。`cacheFields.fields` 按顺序存放 `PivotCacheField`。字段的 `sharedItems` 缺失时为 `undefined`，存在时由 `PivotSharedItems` 分开保存声明的统计值和 `items`。`PivotSharedItem` 按元素名区分六类值，`PivotSharedItemFormatting` 描述其中四类可携带的格式和元组。两个容器的 `count` 均取自文件。分组、合并计算来源及缓存层次等未建模的子树从 `xmlDocument()` 读取。
 
 `ws.parts.slicers()` 沿工作表的 `slicerList` 读取视图文件，未声明时返回空数组。重复引用保留位置，全部解析成功后缓存数组。每份 `SlicersPart.slicers` 至少包含一个视图。同一文件内的 `xr10:uid` 要么全部省略，要么齐全且互异。可选属性按声明保留，省略时为 `undefined`。工作簿范围的名称和 UID 唯一性、缓存与样式引用、OLAP 层级有效性属于跨 Part 语义检查。
+
+`DrawingPart` 在锚点及组合图形的 `EG_ObjectChoices` 位置按 [MCE 建模约定](../architecture.md#mce-mcalternatecontent-建模约定) 保留 [`mc:AlternateContent`](../../research/xlsx/drawing-alternatives.md)。`DrawingAlternateContentObject` 按顺序记录每个 `DrawingAlternateContentChoice` 的原始 `requires`、经当前作用域解析出的 `requiresNamespaces` 与已识别对象，并用 `fallback: DrawingAlternateContentFallback | undefined` 区分缺失与空回退；校验分支顺序、属性与前缀绑定，拒绝在 `<mc:AlternateContent>` 下直接放置宿主 `xdr:*` 子元素，且组合图形内即使经分支包裹仍禁止 `contentPart`；组合图形与分支共用 32 层嵌套上限。`<a:graphicData>` 中的 `cx:chart` 在 `DrawingGraphic.chartExRId` 上保留关系 ID（可经 `drawing.rawPart.resolveRel()` 定位目标），`c:chart` 与 `cx:chart` 均拒绝重复声明。
 
 纯函数辅助：`richTextToPlainText(rt)`、`drawingTextBodyToPlainText(textBody)`、`resolveCellValue(cell, sharedStrings?, partPath?)`。
 
@@ -277,6 +279,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 23. [chartsheet.md](../../research/xlsx/chartsheet.md)：`xl/chartsheets/sheet*.xml`（`ChartsheetPart`、`<sheetViews>`、`<sheetProtection>`、`<pageSetup>` 与 `<drawing>`）；
 24. [threaded-comments.md](../../research/xlsx/threaded-comments.md)：`[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 与 `xl/persons/person.xml`（含真 Excel `tc={GUID}` 配对与 `PeoplePicker` 提及人员机制）；
 25. [drawing.md](../../research/xlsx/drawing.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）；
+    [drawing-alternatives.md](../../research/xlsx/drawing-alternatives.md) 记录绘图锚点 `mc:AlternateContent` 分支与 ChartEx 引用。
 26. [theme.md](../../research/drawingml/theme.md) 与 [chart.md](../../research/drawingml/chart.md)：DrawingML `xl/theme/theme*.xml`（`a:theme`）与 `xl/charts/chart*.xml`（`c:chartSpace`）。
 27. [tile.md](../../research/drawingml/main/tile.md) 记录形状、图片与图表背景的平铺属性。
 28. [形状几何与调整值](../../research/drawingml/main/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。

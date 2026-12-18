@@ -43,7 +43,7 @@ export interface WorksheetParts {
     threadedComments(): ThreadedCommentsPart | undefined;
     /** 按需流式解析并缓存工作表关联的绘图 Part（无 `<drawing>` 引用时返回 `undefined`）。 */
     drawing(): DrawingPart | undefined;
-    /** 按锚点顺序按需流式解析并缓存工作表绘图内引用的全部图表 Part。 */
+    /** 按锚点顺序按需流式解析并缓存工作表绘图内各分支引用的普通图表 Part。 */
     charts(): readonly ChartPart[];
     /** 按 slicerList 的引用顺序读取视图 Part。每份 Part 可包含多个切片器。 */
     slicers(): readonly SlicersPart[];
