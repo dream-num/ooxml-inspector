@@ -4,9 +4,9 @@ import { isSpreadsheetNs } from '../../common/namespace.js';
 import { parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
-import { invalid, oneOf, optional, required } from './attributes.js';
-import { readList, readPivotArea } from './pivot-area.js';
-import type { PivotArea } from './pivot-area.js';
+import { readList, readPivotArea } from '../shared/pivot-area.js';
+import type { PivotArea } from '../shared/pivot-area.js';
+import { invalid, oneOf, optional, required } from '../shared/pivot-attributes.js';
 
 /**
  * 透视表格式及作用区域（ECMA-376 Part 1 §18.10.1.35）。

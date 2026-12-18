@@ -220,6 +220,7 @@ export type {
     X14PivotCacheDefinitionExtension,
     PivotCacheField,
     PivotCacheSource,
+    PivotCalculatedItem,
     PivotSharedItem,
     PivotSharedItemFormatting,
     PivotSharedItems,
@@ -291,7 +292,7 @@ export type {
     PivotConditionalFormat,
     PivotChartFormat,
 } from './parts/pivot-table/formats.js';
-export type { PivotArea, PivotAreaReference } from './parts/pivot-table/pivot-area.js';
+export type { PivotArea, PivotAreaReference } from './parts/shared/pivot-area.js';
 export type { PivotLocation, PivotTablePart } from './parts/pivot-table/index.js';
 export type {
     ThreadedComment,

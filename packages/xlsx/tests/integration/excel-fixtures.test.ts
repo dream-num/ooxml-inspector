@@ -2186,6 +2186,28 @@ describe('Excel 透视缓存记录', () => {
 });
 
 describe('Excel 透视缓存定义', () => {
+    it('Excel 计算项的公式与作用区域分别保留，不从引用补写 field', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/pivot-calculated-items.xlsx'));
+        const [cache] = wb.parts.pivotCacheDefinitions();
+        expect(cache?.cacheFields.fields[0]?.sharedItems?.items.slice(3)).toMatchObject([
+            { type: 's', v: 'Coast', f: true },
+            { type: 's', v: 'Gap', f: true },
+        ]);
+        const target = (v: number) => ({
+            cacheIndex: true,
+            outline: false,
+            fieldPosition: 0,
+            references: { count: 1, items: [{ field: 0, count: 1, x: [{ v }] }] },
+        });
+        expect(cache?.calculatedItems).toMatchObject({
+            count: 2,
+            items: [
+                { field: undefined, formula: 'Region[East]+Region[West]', pivotArea: target(3) },
+                { field: undefined, formula: 'Region[West]-Region[East]', pivotArea: target(4) },
+            ],
+        });
+        expect(wb.worksheet('Sales')?.cell('B13').value).toBe(22);
+    });
     it('按工作簿顺序延迟加载并复用定义，区分空共享项和数值统计', () => {
         const { parts } = openWorkbook(
             loadFixture('excel-native/workbook/pivot-cache-references.xlsx'),

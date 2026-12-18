@@ -9,7 +9,7 @@ import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
-import { invalid, optional, reference, required } from './attributes.js';
+import { invalid, optional, reference, required } from '../shared/pivot-attributes.js';
 import { readChartFormats, readConditionalFormats, readFormats } from './formats.js';
 import type { PivotChartFormat, PivotConditionalFormat, PivotFormat } from './formats.js';
 
