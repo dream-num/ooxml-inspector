@@ -830,6 +830,8 @@ describe('integration: XLSX fixtures', () => {
             iLevel: undefined,
             hidden: undefined,
             customBuiltin: undefined,
+            uid: undefined,
+            extLst: [],
         });
     });
 

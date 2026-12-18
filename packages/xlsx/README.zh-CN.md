@@ -96,7 +96,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - `index` 和 `partModel` 分别提供索引和原始 XF。`namedStyle` 按显式引用反查命名样式。省略的组件引用保留为 `undefined`，包括 XF 省略 `numFmtId` 时的 `numFmt`。
   - XF 缺失或组件索引越界时，访问对应记录或组件会抛出 `INVALID_STYLES`。
 - **`FNamedStyle`**
-  - `partModel` 保留名称声明，`xf` 指向 `cellStyleXfs[xfId]`。字体、填充、边框、数字格式、对齐和保护按该定义直接读取，保留省略状态。局部修改可能使 `cell.style()?.numFmt.id` 与 `cell.style()?.namedStyle?.numFmt?.id` 不同。
+  - `partModel` 保留名称声明及其修订标识和扩展，`xf` 指向 `cellStyleXfs[xfId]`。字体、填充、边框、数字格式、对齐和保护按该定义直接读取，保留省略状态。局部修改可能使 `cell.style()?.numFmt.id` 与 `cell.style()?.namedStyle?.numFmt?.id` 不同。
   - 声明的 `xfId` 越界时，`namedStyles()`、`namedStyle(name)` 和 `normalStyle()` 仍能返回该声明。访问 `xf` 或依赖它的属性时才抛出 `INVALID_STYLES`。
   - 单元格、行和列的 `declaredStyle()?.namedStyle` 只按显式 `xfId` 反查。`FStyle.namedStyle` 在 `xfId` 省略时按索引 0 反查，该索引可能对应自定义样式。没有匹配声明时返回 `undefined`。显式引用越界或多条声明共享同一索引时，反查抛出 `INVALID_STYLES`。
 - **`FFont` / `FStyleColor`**
