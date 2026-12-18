@@ -390,8 +390,12 @@ describe('透视缓存字段分组', () => {
     ])('保留范围声明 %s', (attrs) => {
         expect(group(`<rangePr ${attrs}/><groupItems><m/></groupItems>`)?.rangePr).toBeDefined();
     });
-    it.each([32768, 32769])('保留月份分组步长 %i', (interval) => {
-        const range = `<rangePr groupBy="months" startDate="2024-01-01T00:00:00" groupInterval="${interval}"/>`;
+    it.each([
+        ['days', 32768],
+        ['months', 32768],
+        ['months', 32769],
+    ] as const)('保留 %s 分组步长 %i', (unit, interval) => {
+        const range = `<rangePr groupBy="${unit}" startDate="2024-01-01T00:00:00" groupInterval="${interval}"/>`;
         expect(group(`${range}<groupItems><m/></groupItems>`)?.rangePr?.groupInterval).toBe(
             interval,
         );
