@@ -56,7 +56,7 @@ Start at the highest level that answers your question and drop down only when yo
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
 | **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FFill`, `FBorder`, `FAlignment`, `FProtection`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
-| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and Part-level `extLst` exposed as typed branches or `XmlNode` fallbacks |
+| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and `extLst` exposed as typed branches or `XmlNode` fallbacks |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
 ## API Overview
@@ -79,11 +79,7 @@ Start at the highest level that answers your question and drop down only when yo
   - Metadata and bounds: `name`, `sheetId`, `state`, `path`, `dimension()`, `usedRange()`, `mergedRanges()`.
   - Coordinates, ranges, and sparse iteration: `cell(ref | row, col)`, `range(ref | r1, c1, r2, c2)`, `iterCells()`, `row(n)`, `col(index | letter)` (invalid coordinates throw `XlsxError('INVALID_CELL_REF')`).
   - Sheet-level entity lookups: `tables()`, `table(name)`, `hyperlinks()`, `comments()`, `threadedComments()`.
-<<<<<<< HEAD
-  - Drill-down: `parts` (`WorksheetParts`: `worksheet`, `tables()`, `comments()`, `threadedComments()`, `slicers()`, `drawing()`, `charts()`), `xmlDocument()`, `rawPart`.
-=======
-  - Drill-down: `parts` (`WorksheetParts`: `worksheet`, `tables()`, `pivotTables()`, `comments()`, `threadedComments()`, `drawing()`, `charts()`), `xmlDocument()`, `rawPart`.
->>>>>>> b81aab8 (feat(xlsx): read worksheet pivot table definitions and locations on demand)
+  - Drill-down: `parts` (`WorksheetParts`: `worksheet`, `tables()`, `pivotTables()`, `comments()`, `threadedComments()`, `slicers()`, `drawing()`, `charts()`), `xmlDocument()`, `rawPart`.
 - **`FRow` / `FCol`**
   - Valid coordinates always return a handle. Check `exists` for a row or column declaration and read `partModel` for the original record.
   - `ws.row(2).height`, `ws.col('B').width`, and each handle’s `hidden` property return `undefined` when omitted.
