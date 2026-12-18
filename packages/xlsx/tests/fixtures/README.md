@@ -31,6 +31,7 @@
 | 文件 | 覆盖规则 | 研究档案 |
 | --- | --- | --- |
 | [`excel-native/drawing/chart-sheet.xlsx`](./excel-native/drawing/chart-sheet.xlsx) | 含 Excel 原生图表工作表 `ChartTab`（`xl/chartsheets/sheet1.xml`，含 `<sheetViews>`、`<pageMargins>`、`<pageSetup orientation="landscape" blackAndWhite="1" draft="1"/>`、`<headerFooter>` 与 `<drawing>`） | [chartsheet.md](../../../../docs/research/xlsx/chartsheet.md) |
+| [`excel-native/drawing/chartex-waterfall.xlsx`](./excel-native/drawing/chartex-waterfall.xlsx) | Excel 插入瀑布图，绘图锚点同时保存 ChartEx 图形框架与回退形状 | [绘图分支](../../../../docs/research/xlsx/drawing-alternatives.md) |
 | [`excel-native/drawing/charts.xlsx`](./excel-native/drawing/charts.xlsx) | 含 4 个真 Excel 图表 Part（`chart1..4.xml`：簇状柱形图含标题/底部图例/系列数据标签、带标记折线图、饼图与 XY 散点图） | [chart.md](../../../../docs/research/drawingml/chart.md) |
 | [`excel-native/drawing/glow-soft-edge.xlsx`](./excel-native/drawing/glow-soft-edge.xlsx) | 复制[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)的工作表，用 Excel 分别设置发光与柔化边缘、仅发光、仅柔化边缘 | [发光与柔化边缘](../../../../docs/research/drawingml/main/glow-soft-edge.md) |
 | [`excel-native/drawing/outer-shadow.xlsx`](./excel-native/drawing/outer-shadow.xlsx) | 复制[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)的工作表，用 Excel 设置两种外阴影并在第三张表关闭阴影 | [绘图外阴影](../../../../docs/research/drawingml/main/outer-shadow.md) |
