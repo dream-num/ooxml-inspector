@@ -2340,14 +2340,18 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     ]);
 });
 
-describe('Excel 绘图外阴影', () => {
-    it('保留颜色变换、显式旋转开关与省略的属性', () => {
-        const wb = openWorkbook(loadFixture('excel-native/drawing/outer-shadow.xlsx'));
-        const lists = wb.worksheets().map((sheet) => {
+describe('Excel 绘图效果列表', () => {
+    function effects(bytes: Uint8Array) {
+        const wb = openWorkbook(bytes);
+        return wb.worksheets().map((sheet) => {
             const obj = sheet.parts.drawing()?.anchors[0]?.object;
             if (obj?.type !== 'sp') throw new Error('missing shape');
             return obj.spPr.effectLst;
         });
+    }
+
+    it('保留颜色变换、显式旋转开关与省略的属性', () => {
+        const lists = effects(loadFixture('excel-native/drawing/outer-shadow.xlsx'));
         expect(lists[0]?.outerShdw).toMatchObject({
             blurRad: 57150,
             dist: 63500,
@@ -2366,15 +2370,62 @@ describe('Excel 绘图外阴影', () => {
         expect(lists[1]?.outerShdw?.rotWithShape).toBeUndefined();
         expect(lists[2]).toBeUndefined();
     });
-    it('图表背景缺少阴影颜色时按需报告图表路径', () => {
+    function chartWithEffects(effect: string) {
         const files = unzipSync(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
         const part = 'xl/charts/chart1.xml';
         const xml = strFromU8(files[part] ?? new Uint8Array());
-        const shadow = '<c:spPr><a:effectLst><a:outerShdw/></a:effectLst></c:spPr>';
-        files[part] = strToU8(xml.replace('</c:chart>', `</c:chart>${shadow}`));
-        const wb = openWorkbook(zipSync(files));
-        expect(() => wb.worksheetAt(0)?.parts.charts()).toThrowError(
-            expect.objectContaining({ code: 'INVALID_CHART', path: '/xl/charts/chart1.xml' }),
+        const props = `<c:spPr><a:effectLst>${effect}</a:effectLst></c:spPr>`;
+        files[part] = strToU8(xml.replace('</c:chart>', `</c:chart>${props}`));
+        return openWorkbook(zipSync(files)).worksheetAt(0);
+    }
+    it('图表背景沿用绘图效果的省略规则和颜色模型', () => {
+        const ws = chartWithEffects(
+            '<a:glow><a:schemeClr val="accent3"/></a:glow><a:softEdge rad="0"/>',
+        );
+        expect(ws?.parts.charts()[0]?.spPr?.effectLst).toMatchObject({
+            glow: { rad: undefined, color: { type: 'schemeClr', val: 'accent3' } },
+            softEdge: { rad: 0 },
+        });
+    });
+    it.each(['<a:outerShdw/>', '<a:glow/>', '<a:softEdge rad="-1"/>'])(
+        '图表背景效果 %s 非法时按需报告图表路径',
+        (effect) => {
+            const ws = chartWithEffects(effect);
+            expect(() => ws?.parts.charts()).toThrowError(
+                expect.objectContaining({ code: 'INVALID_CHART', path: '/xl/charts/chart1.xml' }),
+            );
+        },
+    );
+
+    it('区分两种效果并存、仅发光和仅柔化边缘', () => {
+        const lists = effects(loadFixture('excel-native/drawing/glow-soft-edge.xlsx'));
+        expect(lists).toMatchObject([
+            {
+                glow: { rad: 57150, color: { type: 'srgbClr', val: '0C2238', transforms: [] } },
+                softEdge: { rad: 31750 },
+            },
+            {
+                glow: { rad: 114300, color: { type: 'schemeClr', val: 'accent2', transforms: [] } },
+                softEdge: undefined,
+            },
+            { glow: undefined, softEdge: { rad: 317500 } },
+        ]);
+    });
+    it('绘图柔化边缘缺少半径时按需保留错误链', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/glow-soft-edge.xlsx'));
+        const part = 'xl/drawings/drawing1.xml';
+        const xml = strFromU8(files[part] ?? new Uint8Array());
+        files[part] = strToU8(xml.replace('<a:softEdge rad="31750"/>', '<a:softEdge/>'));
+        const ws = openWorkbook(zipSync(files)).worksheetAt(0);
+        expect(() => ws?.parts.drawing()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({
+                    code: 'INVALID_DRAWING',
+                    path: '/xl/drawings/drawing1.xml',
+                }),
+            }),
         );
     });
 });

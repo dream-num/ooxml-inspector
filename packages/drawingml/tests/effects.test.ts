@@ -22,10 +22,14 @@ function outer(attrs: string) {
 }
 
 describe('绘图效果列表与外阴影', () => {
-    it('区分省略、空列表、其他效果与显式零值', () => {
+    it('区分省略、空列表、没有外阴影与显式零值', () => {
         expect(properties('').effectLst).toBeUndefined();
         expect(properties('<a:effectDag/>').effectLst).toBeUndefined();
-        expect(properties('<a:effectLst/>').effectLst).toStrictEqual({ outerShdw: undefined });
+        expect(properties('<a:effectLst/>').effectLst).toStrictEqual({
+            glow: undefined,
+            outerShdw: undefined,
+            softEdge: undefined,
+        });
         expect(
             properties('<a:effectLst><a:softEdge rad="0"/></a:effectLst>').effectLst?.outerShdw,
         ).toBeUndefined();
@@ -114,6 +118,49 @@ describe('绘图效果列表与外阴影', () => {
     ])('校验形状的外层顺序与互斥关系 %s', (xml) => {
         expect(() => properties(xml)).toThrowError(
             expect.objectContaining({ code: 'INVALID_DRAWING' }),
+        );
+    });
+});
+
+describe('绘图发光与柔化边缘', () => {
+    it('发光半径可省略，保留明确声明的零半径与颜色变换', () => {
+        const xml = `<a:effectLst><a:glow>${color}</a:glow><a:softEdge rad="0"/></a:effectLst>`;
+        const effects = properties(xml).effectLst;
+        expect(effects?.glow).toStrictEqual({
+            rad: undefined,
+            color: { type: 'schemeClr', val: 'phClr', transforms: [{ type: 'alpha', val: 50000 }] },
+        });
+        expect(effects?.softEdge).toStrictEqual({ rad: 0 });
+        const zero = xml.replace('<a:glow>', '<a:glow rad="0">');
+        expect(properties(zero).effectLst?.glow?.rad).toBe(0);
+    });
+    it('Strict 组合形状按顺序保留发光、外阴影和柔化边缘，忽略其他命名空间', () => {
+        const xml = `<a:effectLst><x:glow/><a:glow rad=" +27273042316900 ">${color}</a:glow>
+            <a:outerShdw dist="22">${color}</a:outerShdw><x:softEdge/>
+            <a:softEdge rad="27273042316900"/></a:effectLst>`;
+        expect(properties(xml, true, true).effectLst).toMatchObject({
+            glow: { rad: 27273042316900, color: { val: 'phClr' } },
+            outerShdw: { dist: 22 },
+            softEdge: { rad: 27273042316900 },
+        });
+    });
+    it.each([
+        '<a:glow/>',
+        '<a:glow><x:srgbClr val="112233"/></a:glow>',
+        '<a:glow><a:srgbClr val="GGGGGG"/></a:glow>',
+        `<a:glow>${color}${color}</a:glow>`,
+        `<a:glow>${color}</a:glow><a:glow>${color}</a:glow>`,
+        '<a:softEdge/>',
+        '<a:softEdge rad="1"><a:blur/></a:softEdge>',
+        '<a:softEdge rad="1"/><a:softEdge rad="1"/>',
+        `<a:softEdge rad="1"/><a:glow>${color}</a:glow>`,
+        ...['-1', '27273042316901', '1.5', '1pt', '', '&#160;1'].flatMap((rad) => [
+            `<a:glow rad="${rad}">${color}</a:glow>`,
+            `<a:softEdge rad="${rad}"/>`,
+        ]),
+    ])('拒绝非法的发光或柔化边缘声明 %#', (body) => {
+        expect(() => properties(`<a:effectLst>${body}</a:effectLst>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
         );
     });
 });

@@ -33,11 +33,30 @@ export interface DrawingOuterShadow {
 }
 
 /**
- * 绘图效果列表（`a:effectLst`）。仅展开外阴影，其他效果内容可从所属 Part 的 XML Tree 查看。
+ * 发光（`a:glow`，ECMA-376 Part 1 §20.1.8.32）。半径以 EMU 表示，省略时保留 undefined。
+ * @public
+ */
+export interface DrawingGlow {
+    readonly rad: number | undefined;
+    readonly color: DrawingColor;
+}
+
+/**
+ * 柔化边缘（`a:softEdge`，ECMA-376 Part 1 §20.1.8.53）。半径必填，以 EMU 表示。
+ * @public
+ */
+export interface DrawingSoftEdge {
+    readonly rad: number;
+}
+
+/**
+ * 绘图效果列表（`a:effectLst`）。其他效果内容可从所属 Part 的 XML Tree 查看。
  * @public
  */
 export interface DrawingEffectList {
+    readonly glow: DrawingGlow | undefined;
     readonly outerShdw: DrawingOuterShadow | undefined;
+    readonly softEdge: DrawingSoftEdge | undefined;
 }
 
 const EFFECT_ORDER = [
@@ -58,7 +77,9 @@ export function readDrawingEffectList(
     partPath: string,
 ): DrawingEffectList {
     let previous = -1;
+    let glow: DrawingGlow | undefined;
     let outerShdw: DrawingOuterShadow | undefined;
+    let softEdge: DrawingSoftEdge | undefined;
     r.readChildren((child) => {
         if (child.namespace !== dmlNs) return;
         const index = EFFECT_ORDER.indexOf(child.name);
@@ -70,10 +91,37 @@ export function readDrawingEffectList(
             );
         }
         previous = index;
-        if (child.name === 'outerShdw')
+        if (child.name === 'glow') {
+            const raw = child.attr('rad');
+            glow = {
+                rad:
+                    raw === undefined
+                        ? undefined
+                        : parsePositiveCoordinate(raw, '<a:glow rad>', errorCode, partPath),
+                color: readDrawingColor(r, dmlNs, 'a:glow', errorCode, partPath),
+            };
+        } else if (child.name === 'outerShdw') {
             outerShdw = readOuterShadow(r, child, dmlNs, errorCode, partPath);
+        } else if (child.name === 'softEdge') {
+            const raw = child.attr('rad');
+            if (raw === undefined)
+                throw new DrawingMlError(errorCode, `Missing rad on <a:softEdge> in ${partPath}`, {
+                    path: partPath,
+                });
+            softEdge = {
+                rad: parsePositiveCoordinate(raw, '<a:softEdge rad>', errorCode, partPath),
+            };
+            r.readChildren((sub) => {
+                if (sub.namespace === dmlNs)
+                    throw new DrawingMlError(
+                        errorCode,
+                        `Unexpected <a:${sub.name}> in <a:softEdge> in ${partPath}`,
+                        { path: partPath },
+                    );
+            });
+        }
     });
-    return { outerShdw };
+    return { glow, outerShdw, softEdge };
 }
 
 function readOuterShadow(
