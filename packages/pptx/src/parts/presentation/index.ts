@@ -1,0 +1,663 @@
+import type { Part } from '@ooxml-inspector/opc';
+import { readXmlBytes } from '@ooxml-inspector/xml';
+import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+
+import { PRESENTATION_STRICT_NS, getRelTagAttr, isPresentationNs } from '../../common/namespace.js';
+import { createLazyXmlDocument } from '../../common/part-base.js';
+import type { XmlPartModel } from '../../common/part-base.js';
+import {
+    parsePercentage,
+    parsePositiveCoordinate,
+    parseSignedInt,
+    parseUnsignedInt,
+    parseXmlBoolean,
+    trimXmlWs,
+} from '../../common/xml-attr.js';
+import { PptxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
+
+const SLIDE_SIZE_MIN = 914400;
+const SLIDE_SIZE_MAX = 51206400;
+const SLIDE_ID_MIN = 256;
+const SLIDE_ID_MAX = 2147483647;
+const SLIDE_MASTER_ID_MIN = 2147483648;
+const BOOKMARK_ID_SEED_MIN = 1;
+const BOOKMARK_ID_SEED_MAX = 2147483647;
+
+/**
+ * 幻灯片预设尺寸类型（`ST_SlideSizeType`，ECMA-376 Part 1 §19.7.16）。
+ * @public
+ */
+export type SlideSizeType =
+    | 'screen4x3'
+    | 'letter'
+    | 'A4'
+    | '35mm'
+    | 'overhead'
+    | 'banner'
+    | 'custom'
+    | 'ledger'
+    | 'A3'
+    | 'B4ISO'
+    | 'B5ISO'
+    | 'B4JIS'
+    | 'B5JIS'
+    | 'hagakiCard'
+    | 'screen16x9'
+    | 'screen16x10';
+
+const SLIDE_SIZE_TYPES = new Set<string>([
+    'screen4x3',
+    'letter',
+    'A4',
+    '35mm',
+    'overhead',
+    'banner',
+    'custom',
+    'ledger',
+    'A3',
+    'B4ISO',
+    'B5ISO',
+    'B4JIS',
+    'B5JIS',
+    'hagakiCard',
+    'screen16x9',
+    'screen16x10',
+]);
+
+/**
+ * OOXML 一致性类声明（`s:ST_ConformanceClass`，ECMA-376 Part 1 §22.9.2.2）。
+ * @public
+ */
+export type PresentationConformance = 'strict' | 'transitional';
+
+/**
+ * 演示文稿顶层或列表项 `<p:extLst>` 的扩展条目联合类型。
+ * @public
+ */
+export type PresentationExtension = UnknownExtension;
+
+/**
+ * 幻灯片母版引用条目（`<p:sldMasterId>`，ECMA-376 Part 1 §19.2.1.36 `CT_SlideMasterIdListEntry`）。
+ * @public
+ */
+export interface SlideMasterIdEntry {
+    readonly id: number | undefined;
+    readonly rId: string;
+    readonly extLst: readonly PresentationExtension[];
+}
+
+/**
+ * 备注母版引用条目（`<p:notesMasterId>`，ECMA-376 Part 1 §19.2.1.20 `CT_NotesMasterIdListEntry`）。
+ * @public
+ */
+export interface NotesMasterIdEntry {
+    readonly rId: string;
+    readonly extLst: readonly PresentationExtension[];
+}
+
+/**
+ * 讲义母版引用条目（`<p:handoutMasterId>`，ECMA-376 Part 1 §19.2.1.14 `CT_HandoutMasterIdListEntry`）。
+ * @public
+ */
+export interface HandoutMasterIdEntry {
+    readonly rId: string;
+    readonly extLst: readonly PresentationExtension[];
+}
+
+/**
+ * 幻灯片引用条目（`<p:sldId>`，ECMA-376 Part 1 §19.2.1.33 `CT_SlideIdListEntry`）。
+ * @public
+ */
+export interface SlideIdEntry {
+    readonly id: number;
+    readonly rId: string;
+    readonly extLst: readonly PresentationExtension[];
+}
+
+/**
+ * 幻灯片画布尺寸（`<p:sldSz>`，ECMA-376 Part 1 §19.2.1.39 `CT_SlideSize`，单位 EMU）。
+ * @public
+ */
+export interface SlideSize {
+    readonly cx: number;
+    readonly cy: number;
+    readonly type: SlideSizeType | undefined;
+}
+
+/**
+ * 备注页尺寸（`<p:notesSz>`，ECMA-376 Part 1 §19.2.1.22 `a:CT_PositiveSize2D`，单位 EMU）。
+ * @public
+ */
+export interface NotesSize {
+    readonly cx: number;
+    readonly cy: number;
+}
+
+/**
+ * `ppt/presentation.xml`（`<p:presentation>`）的 1:1 忠实 Part Model。
+ * @public
+ */
+export interface PresentationPart extends XmlPartModel {
+    readonly sldMasterIds: readonly SlideMasterIdEntry[];
+    readonly notesMasterId: NotesMasterIdEntry | undefined;
+    readonly handoutMasterId: HandoutMasterIdEntry | undefined;
+    readonly sldIds: readonly SlideIdEntry[];
+    readonly sldSz: SlideSize | undefined;
+    readonly notesSz: NotesSize;
+    /** 折算为千分之一百分点（`100000 === 100%`）。 */
+    readonly serverZoom: number | undefined;
+    readonly firstSlideNum: number | undefined;
+    readonly showSpecialPlsOnTitleSld: boolean | undefined;
+    readonly rtl: boolean | undefined;
+    readonly removePersonalInfoOnSave: boolean | undefined;
+    readonly compatMode: boolean | undefined;
+    readonly strictFirstAndLastChars: boolean | undefined;
+    readonly embedTrueTypeFonts: boolean | undefined;
+    readonly saveSubsetFonts: boolean | undefined;
+    readonly autoCompressPictures: boolean | undefined;
+    readonly bookmarkIdSeed: number | undefined;
+    readonly conformance: PresentationConformance | undefined;
+    readonly extLst: readonly PresentationExtension[];
+}
+
+const CHILD_STAGE = new Map<string, number>([
+    ['sldMasterIdLst', 1],
+    ['notesMasterIdLst', 2],
+    ['handoutMasterIdLst', 3],
+    ['sldIdLst', 4],
+    ['sldSz', 5],
+    ['notesSz', 6],
+    ['smartTags', 7],
+    ['embeddedFontLst', 8],
+    ['custShowLst', 9],
+    ['photoAlbum', 10],
+    ['custDataLst', 11],
+    ['kinsoku', 12],
+    ['defaultTextStyle', 13],
+    ['modifyVerifier', 14],
+    ['extLst', 15],
+]);
+
+function readOptionalBoolAttr(
+    tag: XmlStartTag,
+    attrName: string,
+    partPath: string,
+): boolean | undefined {
+    const raw = tag.attr(attrName);
+    if (raw === undefined) {
+        return undefined;
+    }
+    const parsed = parseXmlBoolean(raw);
+    if (parsed === undefined) {
+        throw new PptxError(
+            'INVALID_PRESENTATION',
+            `Invalid boolean ${JSON.stringify(raw)} on <presentation>/@${attrName} in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return parsed;
+}
+
+function readRequiredRId(tag: XmlStartTag, elementName: string, partPath: string): string {
+    const raw = getRelTagAttr(tag, 'id');
+    const trimmed = raw !== undefined ? trimXmlWs(raw) : '';
+    if (trimmed.length === 0) {
+        throw new PptxError(
+            'INVALID_PRESENTATION',
+            `Missing required r:id on <${elementName}> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return trimmed;
+}
+
+function readEntryExtLst(
+    r: XmlReader,
+    expectedNs: string,
+    parentName: string,
+    partPath: string,
+): readonly PresentationExtension[] {
+    let extLst: readonly PresentationExtension[] | undefined;
+    r.readChildren((child) => {
+        if (child.namespace !== expectedNs) {
+            return;
+        }
+        if (child.name !== 'extLst' || extLst !== undefined) {
+            throw new PptxError(
+                'INVALID_PRESENTATION',
+                `Unexpected element <${child.name}> inside <${parentName}> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        extLst = readExtLst(r, expectedNs, 'INVALID_PRESENTATION', partPath);
+    });
+    return extLst ?? [];
+}
+
+function assertNoPmlChildren(
+    r: XmlReader,
+    expectedNs: string,
+    parentName: string,
+    partPath: string,
+): void {
+    r.readChildren((child) => {
+        if (child.namespace !== expectedNs) {
+            return;
+        }
+        throw new PptxError(
+            'INVALID_PRESENTATION',
+            `Unexpected element <${child.name}> inside <${parentName}> in ${partPath}`,
+            { path: partPath },
+        );
+    });
+}
+
+function readSlideMasterIdLst(
+    r: XmlReader,
+    expectedNs: string,
+    partPath: string,
+): readonly SlideMasterIdEntry[] {
+    const entries: SlideMasterIdEntry[] = [];
+    const seenIds = new Set<number>();
+    r.readChildren((child) => {
+        if (child.namespace !== expectedNs) {
+            return;
+        }
+        if (child.name !== 'sldMasterId') {
+            throw new PptxError(
+                'INVALID_PRESENTATION',
+                `Unexpected element <${child.name}> inside <sldMasterIdLst> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        const rawId = child.attr('id');
+        let id: number | undefined;
+        if (rawId !== undefined) {
+            const parsed = parseUnsignedInt(rawId);
+            if (parsed === undefined || parsed < SLIDE_MASTER_ID_MIN) {
+                throw new PptxError(
+                    'INVALID_PRESENTATION',
+                    `Invalid sldMasterId/@id ${JSON.stringify(rawId)} in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            if (seenIds.has(parsed)) {
+                throw new PptxError(
+                    'INVALID_PRESENTATION',
+                    `Duplicate sldMasterId/@id ${parsed} in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            seenIds.add(parsed);
+            id = parsed;
+        }
+        const rId = readRequiredRId(child, 'sldMasterId', partPath);
+        const extLst = readEntryExtLst(r, expectedNs, 'sldMasterId', partPath);
+        entries.push({ id, rId, extLst });
+    });
+    return entries;
+}
+
+function readSingleMasterIdLst(
+    r: XmlReader,
+    expectedNs: string,
+    listName: 'notesMasterIdLst' | 'handoutMasterIdLst',
+    entryName: 'notesMasterId' | 'handoutMasterId',
+    partPath: string,
+): NotesMasterIdEntry | undefined {
+    let entry: NotesMasterIdEntry | undefined;
+    r.readChildren((child) => {
+        if (child.namespace !== expectedNs) {
+            return;
+        }
+        if (child.name !== entryName) {
+            throw new PptxError(
+                'INVALID_PRESENTATION',
+                `Unexpected element <${child.name}> inside <${listName}> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        if (entry !== undefined) {
+            throw new PptxError(
+                'INVALID_PRESENTATION',
+                `Duplicate <${entryName}> inside <${listName}> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        const rId = readRequiredRId(child, entryName, partPath);
+        const extLst = readEntryExtLst(r, expectedNs, entryName, partPath);
+        entry = { rId, extLst };
+    });
+    return entry;
+}
+
+function readSlideIdLst(
+    r: XmlReader,
+    expectedNs: string,
+    partPath: string,
+): readonly SlideIdEntry[] {
+    const entries: SlideIdEntry[] = [];
+    const seenIds = new Set<number>();
+    r.readChildren((child) => {
+        if (child.namespace !== expectedNs) {
+            return;
+        }
+        if (child.name !== 'sldId') {
+            throw new PptxError(
+                'INVALID_PRESENTATION',
+                `Unexpected element <${child.name}> inside <sldIdLst> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        const rawId = child.attr('id');
+        if (rawId === undefined) {
+            throw new PptxError(
+                'INVALID_PRESENTATION',
+                `Missing required attribute "id" on <sldId> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        const id = parseUnsignedInt(rawId);
+        if (id === undefined || id < SLIDE_ID_MIN || id > SLIDE_ID_MAX) {
+            throw new PptxError(
+                'INVALID_PRESENTATION',
+                `Invalid sldId/@id ${JSON.stringify(rawId)} in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        if (seenIds.has(id)) {
+            throw new PptxError(
+                'INVALID_PRESENTATION',
+                `Duplicate sldId/@id ${id} in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        seenIds.add(id);
+        const rId = readRequiredRId(child, 'sldId', partPath);
+        const extLst = readEntryExtLst(r, expectedNs, 'sldId', partPath);
+        entries.push({ id, rId, extLst });
+    });
+    return entries;
+}
+
+function readSlideSize(
+    r: XmlReader,
+    tag: XmlStartTag,
+    expectedNs: string,
+    partPath: string,
+): SlideSize {
+    const rawCx = tag.attr('cx');
+    const rawCy = tag.attr('cy');
+    if (rawCx === undefined || rawCy === undefined) {
+        throw new PptxError(
+            'INVALID_PRESENTATION',
+            `Missing required cx/cy attribute on <sldSz> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    const cx = parseSignedInt(rawCx);
+    const cy = parseSignedInt(rawCy);
+    if (
+        cx === undefined ||
+        cx < SLIDE_SIZE_MIN ||
+        cx > SLIDE_SIZE_MAX ||
+        cy === undefined ||
+        cy < SLIDE_SIZE_MIN ||
+        cy > SLIDE_SIZE_MAX
+    ) {
+        throw new PptxError(
+            'INVALID_PRESENTATION',
+            `Invalid <sldSz> coordinates cx=${JSON.stringify(rawCx)} cy=${JSON.stringify(rawCy)} in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    const rawType = tag.attr('type');
+    let type: SlideSizeType | undefined;
+    if (rawType !== undefined) {
+        const trimmed = trimXmlWs(rawType);
+        if (!SLIDE_SIZE_TYPES.has(trimmed)) {
+            throw new PptxError(
+                'INVALID_PRESENTATION',
+                `Invalid sldSz/@type ${JSON.stringify(rawType)} in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        type = trimmed as SlideSizeType;
+    }
+    assertNoPmlChildren(r, expectedNs, 'sldSz', partPath);
+    return { cx, cy, type };
+}
+
+function readNotesSize(
+    r: XmlReader,
+    tag: XmlStartTag,
+    expectedNs: string,
+    partPath: string,
+): NotesSize {
+    const rawCx = tag.attr('cx');
+    const rawCy = tag.attr('cy');
+    if (rawCx === undefined || rawCy === undefined) {
+        throw new PptxError(
+            'INVALID_PRESENTATION',
+            `Missing required cx/cy attribute on <notesSz> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    const cx = parsePositiveCoordinate(rawCx);
+    const cy = parsePositiveCoordinate(rawCy);
+    if (cx === undefined || cy === undefined) {
+        throw new PptxError(
+            'INVALID_PRESENTATION',
+            `Invalid <notesSz> coordinates cx=${JSON.stringify(rawCx)} cy=${JSON.stringify(rawCy)} in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    assertNoPmlChildren(r, expectedNs, 'notesSz', partPath);
+    return { cx, cy };
+}
+
+/**
+ * 流式解析 `ppt/presentation.xml` Part，产出 1:1 忠实的 {@link PresentationPart}。
+ */
+export function parsePresentationPart(part: Part): PresentationPart {
+    const partPath = part.path;
+    const bytes = part.bytes();
+    const xmlDocument = createLazyXmlDocument(bytes);
+
+    let sldMasterIds: readonly SlideMasterIdEntry[] = [];
+    let notesMasterId: NotesMasterIdEntry | undefined;
+    let handoutMasterId: HandoutMasterIdEntry | undefined;
+    let sldIds: readonly SlideIdEntry[] = [];
+    let sldSz: SlideSize | undefined;
+    let notesSz: NotesSize | undefined;
+    let extLst: readonly PresentationExtension[] = [];
+
+    let serverZoom: number | undefined;
+    let firstSlideNum: number | undefined;
+    let showSpecialPlsOnTitleSld: boolean | undefined;
+    let rtl: boolean | undefined;
+    let removePersonalInfoOnSave: boolean | undefined;
+    let compatMode: boolean | undefined;
+    let strictFirstAndLastChars: boolean | undefined;
+    let embedTrueTypeFonts: boolean | undefined;
+    let saveSubsetFonts: boolean | undefined;
+    let autoCompressPictures: boolean | undefined;
+    let bookmarkIdSeed: number | undefined;
+    let conformance: PresentationConformance | undefined;
+
+    readXmlBytes(bytes, (r) => {
+        const root = r.readRoot();
+        if (root.name !== 'presentation' || !isPresentationNs(root.namespace)) {
+            throw new PptxError(
+                'INVALID_PRESENTATION',
+                `Expected root <presentation> in PresentationML namespace in ${partPath}, got <${root.name}> (${root.namespace ?? 'no namespace'})`,
+                { path: partPath },
+            );
+        }
+
+        const expectedNs = root.namespace;
+        const isStrict = expectedNs === PRESENTATION_STRICT_NS;
+
+        const rawServerZoom = root.attr('serverZoom');
+        if (rawServerZoom !== undefined) {
+            const parsed = parsePercentage(rawServerZoom, isStrict);
+            if (parsed === undefined) {
+                throw new PptxError(
+                    'INVALID_PRESENTATION',
+                    `Invalid serverZoom ${JSON.stringify(rawServerZoom)} on <presentation> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            serverZoom = parsed;
+        }
+
+        const rawFirstSlideNum = root.attr('firstSlideNum');
+        if (rawFirstSlideNum !== undefined) {
+            const parsed = parseSignedInt(rawFirstSlideNum);
+            if (parsed === undefined) {
+                throw new PptxError(
+                    'INVALID_PRESENTATION',
+                    `Invalid firstSlideNum ${JSON.stringify(rawFirstSlideNum)} on <presentation> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            firstSlideNum = parsed;
+        }
+
+        showSpecialPlsOnTitleSld = readOptionalBoolAttr(root, 'showSpecialPlsOnTitleSld', partPath);
+        rtl = readOptionalBoolAttr(root, 'rtl', partPath);
+        removePersonalInfoOnSave = readOptionalBoolAttr(root, 'removePersonalInfoOnSave', partPath);
+        compatMode = readOptionalBoolAttr(root, 'compatMode', partPath);
+        strictFirstAndLastChars = readOptionalBoolAttr(root, 'strictFirstAndLastChars', partPath);
+        embedTrueTypeFonts = readOptionalBoolAttr(root, 'embedTrueTypeFonts', partPath);
+        saveSubsetFonts = readOptionalBoolAttr(root, 'saveSubsetFonts', partPath);
+        autoCompressPictures = readOptionalBoolAttr(root, 'autoCompressPictures', partPath);
+
+        const rawBookmarkIdSeed = root.attr('bookmarkIdSeed');
+        if (rawBookmarkIdSeed !== undefined) {
+            const parsed = parseUnsignedInt(rawBookmarkIdSeed);
+            if (
+                parsed === undefined ||
+                parsed < BOOKMARK_ID_SEED_MIN ||
+                parsed > BOOKMARK_ID_SEED_MAX
+            ) {
+                throw new PptxError(
+                    'INVALID_PRESENTATION',
+                    `Invalid bookmarkIdSeed ${JSON.stringify(rawBookmarkIdSeed)} on <presentation> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            bookmarkIdSeed = parsed;
+        }
+
+        const rawConformance = root.attr('conformance');
+        if (rawConformance !== undefined) {
+            if (rawConformance !== 'strict' && rawConformance !== 'transitional') {
+                throw new PptxError(
+                    'INVALID_PRESENTATION',
+                    `Invalid conformance ${JSON.stringify(rawConformance)} on <presentation> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            conformance = rawConformance;
+        }
+
+        let lastStage = 0;
+        r.readChildren((child) => {
+            if (child.namespace !== expectedNs) {
+                return;
+            }
+            const stage = CHILD_STAGE.get(child.name);
+            if (stage === undefined) {
+                throw new PptxError(
+                    'INVALID_PRESENTATION',
+                    `Unexpected element <${child.name}> inside <presentation> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            if (stage <= lastStage) {
+                throw new PptxError(
+                    'INVALID_PRESENTATION',
+                    `Out-of-order or duplicate <${child.name}> inside <presentation> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            lastStage = stage;
+
+            switch (child.name) {
+                case 'sldMasterIdLst':
+                    sldMasterIds = readSlideMasterIdLst(r, expectedNs, partPath);
+                    break;
+                case 'notesMasterIdLst':
+                    notesMasterId = readSingleMasterIdLst(
+                        r,
+                        expectedNs,
+                        'notesMasterIdLst',
+                        'notesMasterId',
+                        partPath,
+                    );
+                    break;
+                case 'handoutMasterIdLst':
+                    handoutMasterId = readSingleMasterIdLst(
+                        r,
+                        expectedNs,
+                        'handoutMasterIdLst',
+                        'handoutMasterId',
+                        partPath,
+                    );
+                    break;
+                case 'sldIdLst':
+                    sldIds = readSlideIdLst(r, expectedNs, partPath);
+                    break;
+                case 'sldSz':
+                    sldSz = readSlideSize(r, child, expectedNs, partPath);
+                    break;
+                case 'notesSz':
+                    notesSz = readNotesSize(r, child, expectedNs, partPath);
+                    break;
+                case 'extLst':
+                    extLst = readExtLst(r, expectedNs, 'INVALID_PRESENTATION', partPath);
+                    break;
+                default:
+                    // 未建模的可选 PresentationML 区块保留单次/顺序校验并跳过，可经 xmlDocument() 读取。
+                    r.skipElement();
+                    break;
+            }
+        });
+    });
+
+    if (notesSz === undefined) {
+        throw new PptxError(
+            'INVALID_PRESENTATION',
+            `Missing required <notesSz> element in ${partPath}`,
+            { path: partPath },
+        );
+    }
+
+    return {
+        path: partPath,
+        rawPart: part,
+        xmlDocument,
+        sldMasterIds,
+        notesMasterId,
+        handoutMasterId,
+        sldIds,
+        sldSz,
+        notesSz,
+        serverZoom,
+        firstSlideNum,
+        showSpecialPlsOnTitleSld,
+        rtl,
+        removePersonalInfoOnSave,
+        compatMode,
+        strictFirstAndLastChars,
+        embedTrueTypeFonts,
+        saveSubsetFonts,
+        autoCompressPictures,
+        bookmarkIdSeed,
+        conformance,
+        extLst,
+    };
+}

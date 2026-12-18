@@ -13,10 +13,6 @@ import {
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readCustomViews } from '../shared/custom-views.js';
-import { readExtLst } from '../shared/ext-lst.js';
-import type { UnknownExtension } from '../shared/ext-lst.js';
-import { readSlicerCaches } from '../shared/slicer-references.js';
-import type { SlicerCachesExtension } from '../shared/slicer-references.js';
 import { readBookViews } from './book-views.js';
 import type { WorkbookView } from './book-views.js';
 import { readCalcPr } from './calc-pr.js';
@@ -24,8 +20,12 @@ import type { CalcPr } from './calc-pr.js';
 import { type CustomWorkbookView, readCustomWorkbookView } from './custom-views.js';
 import { readDefinedNames } from './defined-names.js';
 import type { DefinedName } from './defined-names.js';
+import { readWorkbookExtensions } from './extensions.js';
+import type { WorkbookExtension } from './extensions.js';
 import { readExternalReferences } from './external-references.js';
 import type { ExternalReferenceRef } from './external-references.js';
+import { readFileSharing } from './file-sharing.js';
+import type { FileSharing } from './file-sharing.js';
 import { readFileVersion } from './file-version.js';
 import type { FileVersion } from './file-version.js';
 import { readPivotCaches } from './pivot-caches.js';
@@ -37,9 +37,16 @@ export type { WorkbookView, WorkbookVisibility } from './book-views.js';
 export type { CalcMode, CalcPr, RefMode } from './calc-pr.js';
 export type { CustomWorkbookView } from './custom-views.js';
 export type { DefinedName } from './defined-names.js';
+export type { CalcFeaturesExtension, WorkbookExtension } from './extensions.js';
 export type { ExternalReferenceRef } from './external-references.js';
+export type { FileSharing } from './file-sharing.js';
 export type { FileVersion } from './file-version.js';
 export type { PivotCacheRef } from './pivot-caches.js';
+export type {
+    X14WorkbookPrExtension,
+    X15WorkbookPrExtension,
+    WorkbookCompatibilityVersionExtension,
+} from './property-extensions.js';
 export type { WorkbookProtection } from './workbook-protection.js';
 
 /**
@@ -102,6 +109,7 @@ export interface WorkbookSheetRef {
  */
 export interface WorkbookPart extends XmlPartModel {
     readonly fileVersion: FileVersion | undefined;
+    readonly fileSharing: FileSharing | undefined;
     readonly workbookPr: WorkbookPr | undefined;
     readonly workbookProtection: WorkbookProtection | undefined;
     readonly bookViews: readonly WorkbookView[];
@@ -113,7 +121,7 @@ export interface WorkbookPart extends XmlPartModel {
     readonly customWorkbookViews: readonly CustomWorkbookView[];
     /** 按 pivotCaches 中的声明顺序排列，未声明时为空数组。 */
     readonly pivotCaches: readonly PivotCacheRef[];
-    readonly extLst: readonly (SlicerCachesExtension | UnknownExtension)[];
+    readonly extLst: readonly WorkbookExtension[];
 }
 
 const WORKBOOK_OBJECTS = new Set<string>(['all', 'placeholders', 'none']);
@@ -141,6 +149,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
     const bytes = part.bytes();
     const partPath = part.path;
     let fileVersion: FileVersion | undefined;
+    let fileSharing: FileSharing | undefined;
     let workbookPr: WorkbookPr | undefined;
     let workbookProtection: WorkbookProtection | undefined;
     let bookViews: readonly WorkbookView[] | undefined;
@@ -162,10 +171,15 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
             );
         }
 
+        let pastFileSharing = false;
         let pastCustomViews = false;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
+            }
+            // CT_Workbook 中仅 fileVersion 可以排在 fileSharing 之前。
+            if (child.name !== 'fileVersion' && child.name !== 'fileSharing') {
+                pastFileSharing = true;
             }
             if (beforeCustomViews.has(child.name)) {
                 if (customWorkbookViews !== undefined)
@@ -177,6 +191,13 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
             } else if (child.name !== 'customWorkbookViews') pastCustomViews = true;
             switch (child.name) {
                 case 'fileVersion':
+                    if (fileSharing !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Unexpected <fileVersion> after <fileSharing> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
                     if (fileVersion !== undefined) {
                         throw new XlsxError(
                             'INVALID_WORKBOOK',
@@ -185,6 +206,16 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                         );
                     }
                     fileVersion = readFileVersion(child, partPath);
+                    break;
+                case 'fileSharing':
+                    if (fileSharing !== undefined || pastFileSharing) {
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate or out-of-order <fileSharing> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    fileSharing = readFileSharing(r, child, partPath);
                     break;
                 case 'workbookPr':
                     if (workbookPr !== undefined) {
@@ -286,13 +317,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                             { path: partPath },
                         );
                     }
-                    extLst = readExtLst(
-                        r,
-                        isSpreadsheetNs,
-                        'INVALID_WORKBOOK',
-                        partPath,
-                        (reader, _tag, uri) => readSlicerCaches(reader, partPath, uri),
-                    );
+                    extLst = readWorkbookExtensions(r, partPath);
                     break;
             }
         });
@@ -303,6 +328,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
         rawPart: part,
         xmlDocument: createLazyXmlDocument(bytes),
         fileVersion,
+        fileSharing,
         workbookPr,
         workbookProtection,
         bookViews: bookViews ?? [],

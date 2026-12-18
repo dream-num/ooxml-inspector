@@ -1,0 +1,61 @@
+import { readNonVisualDrawingProps } from '@ooxml-inspector/drawingml';
+import type { DrawingNonVisualProps } from '@ooxml-inspector/drawingml';
+import type { XmlStartTag } from '@ooxml-inspector/xml';
+import type { SlideContext } from './context.js';
+import { PLACEHOLDER_TYPES } from './types.js';
+import type { CommonSlideExtension, NonVisualAppProps, Placeholder } from './types.js';
+
+const MEDIA = new Set(['audioCd', 'wavAudioFile', 'audioFile', 'videoFile', 'quickTimeFile']);
+
+function readPlaceholder(ctx: SlideContext, tag: XmlStartTag): Placeholder {
+    const type = ctx.enumAttr(tag, 'type', PLACEHOLDER_TYPES);
+    const orient = ctx.enumAttr(tag, 'orient', ['horz', 'vert']);
+    const sz = ctx.enumAttr(tag, 'sz', ['full', 'half', 'quarter']);
+    const idx = ctx.idx(tag);
+    const hasCustomPrompt = ctx.bool(tag, 'hasCustomPrompt');
+    let extensions = ctx.modifiedExtensions();
+    ctx.sequence(tag, ['extLst'], (child) => {
+        extensions = ctx.modifiedExtensions(child);
+    });
+    return { type, orient, sz, idx, hasCustomPrompt, ...extensions };
+}
+
+function readAppProps(ctx: SlideContext, tag: XmlStartTag): NonVisualAppProps {
+    const isPhoto = ctx.bool(tag, 'isPhoto');
+    const userDrawn = ctx.bool(tag, 'userDrawn');
+    let ph: Placeholder | undefined;
+    let extLst: readonly CommonSlideExtension[] = [];
+    ctx.sequence(
+        tag,
+        ['ph', '#media', 'custDataLst', 'extLst'],
+        (child, key) => {
+            if (key === 'ph') ph = readPlaceholder(ctx, child);
+            else if (key === 'extLst') extLst = ctx.extensions();
+        },
+        {
+            classify: (child) =>
+                child.namespace === ctx.dmlNs && MEDIA.has(child.name) ? '#media' : undefined,
+        },
+    );
+    return { isPhoto, userDrawn, ph, extLst };
+}
+
+export function readNonVisual(ctx: SlideContext, tag: XmlStartTag, second: string) {
+    let cNvPr: DrawingNonVisualProps | undefined;
+    let txBox: boolean | undefined;
+    let nvPr: NonVisualAppProps | undefined;
+    const order = ['cNvPr', second, 'nvPr'];
+    ctx.sequence(
+        tag,
+        order,
+        (child, key) => {
+            if (key === 'cNvPr')
+                cNvPr = readNonVisualDrawingProps(child, 'INVALID_DRAWING', ctx.path);
+            else if (key === second) {
+                if (second === 'cNvSpPr') txBox = ctx.bool(child, 'txBox');
+            } else nvPr = readAppProps(ctx, child);
+        },
+        { required: order },
+    );
+    return { cNvPr: ctx.required(cNvPr, '<cNvPr>'), nvPr: ctx.required(nvPr, '<nvPr>'), txBox };
+}
