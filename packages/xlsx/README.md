@@ -96,7 +96,7 @@ Start at the highest level that answers your question and drop down only when yo
   - `index` and `partModel` expose the index and raw XF. `namedStyle` follows an explicit named style reference. Omitted component references stay `undefined`, including `numFmt` when the XF omits `numFmtId`.
   - Missing XFs and invalid component indices raise `INVALID_STYLES` when the affected record or component is accessed.
 - **`FNamedStyle`**
-  - `partModel` holds the declaration. `xf` refers to `cellStyleXfs[xfId]`. Font, fill, border, number format, alignment, and protection preserve omissions in that definition. Local overrides can make `cell.style()?.numFmt.id` differ from `cell.style()?.namedStyle?.numFmt?.id`.
+  - `partModel` holds the declaration, including its revision UID and extensions. `xf` refers to `cellStyleXfs[xfId]`. Font, fill, border, number format, alignment, and protection preserve omissions in that definition. Local overrides can make `cell.style()?.numFmt.id` differ from `cell.style()?.namedStyle?.numFmt?.id`.
   - If a declaration points outside `cellStyleXfs`, `namedStyles()`, `namedStyle(name)`, and `normalStyle()` still return it. Reading `xf` or a property that depends on it raises `INVALID_STYLES`.
   - On cells, rows, and columns, `declaredStyle()?.namedStyle` follows only an explicit `xfId`. For an omitted `xfId`, `FStyle.namedStyle` uses index 0, which can refer to a custom style. No matching declaration returns `undefined`. An invalid explicit index or multiple declarations for the same index raise `INVALID_STYLES` on lookup.
 - **`FFont` / `FStyleColor`**

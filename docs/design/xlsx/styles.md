@@ -12,7 +12,7 @@
 
 - **只做 1:1 翻译**：不做 `cellXfs` / `cellStyleXfs` 层叠继承、不补全内建 `numFmtId`（0–163）格式串、不跨 Part 查 `theme1.xml` 计算最终 RGB 颜色、不执行 `tint` 亮度换算、不校验跨表索引（如 `fontId`、`fillId`、`borderId`、`xfId`、`dxfId` 是否越界）。直接引用由第 5 节的 Style Facade 按需解析。
 - **100% 对齐 OOXML 原始标签与属性名**：子元素与属性字段名严格沿用 ECMA-376 原名（如 `<font>` 使用 `b` / `i` / `sz` / `u` / `vertAlign` / `name`，不重命名为 `bold` / `italic` / `size` / `underline`）。
-- **常规子对象不持有 `XmlNode`，仅顶层未知扩展回退**：顶层 `StylesPart` 实现 `XmlPartModel` 并提供私有字节快照懒解析 `xmlDocument(): XmlDocument`；`<numFmt>`、`<font>`、`<fill>`、`<border>`、`<xf>`、`<dxf>` 等已建模样式子对象均为纯只读数据；仅顶层 `<extLst>` 中的未建模扩展条目以 `UnknownExtension`（含独立且可 `JSON.stringify` 的 `XmlNode`）无损保留。
+- **未知扩展**。`StylesPart` 保留私有字节快照，按需解析并缓存 `xmlDocument()`。样式表和命名样式各自的 `extLst` 按声明顺序保留未知扩展。只有 `UnknownExtension` 持有可单独序列化的 `XmlNode`。
 - **无损省略语义**：
   - XSD `use="optional"` 的标量属性与单个可选子元素在 XML 省略时均为 `undefined`；
   - 布尔子元素（如 `<b/>`）与下划线子元素（`<u/>`）的 `val` 在 ECMA-376 `CT_BooleanProperty` / `CT_UnderlineProperty` 中属于“元素出现即声明属性”的[包装写法](../architecture.md#part-model-的省略规则)（XSD `default="true"` / `default="single"`）：本层展平为 `boolean | undefined` / `UnderlineValue | undefined`（元素缺失为 `undefined`，`<b/>` 为 `true`，`<b val="0"/>` 为 `false`，`<u/>` 为 `'single'`）；需核对字面写法时读取 `stylesPart.xmlDocument()`；
@@ -70,7 +70,7 @@ export interface StylesPart extends XmlPartModel {
 | `<fills>` | `Fill[]`：`<patternFill>` 与 `<gradientFill>` 互斥（按 XSD 校验） |
 | `<borders>` | `Border[]`：同时保留 Transitional `left`/`right` 与 Strict `start`/`end`，加 `top`/`bottom`/`diagonal`/`vertical`/`horizontal` 与对角线/外框标志 |
 | `<cellStyleXfs>` / `<cellXfs>` | `Xf[]`：原样保留 13 个属性与 `<alignment>`、`<protection>`，不做继承展开 |
-| `<cellStyles>` | `CellStyle[]`：`name`、`xfId`、`builtinId`、`iLevel`、`hidden`、`customBuiltin` |
+| `<cellStyles>` | `CellStyle[]`：`name`、`uid`、`xfId`、`builtinId`、`iLevel`、`hidden`、`customBuiltin`、`extLst` |
 | `<dxfs>` | `Dxf[]`：复用 `font`/`numFmt`/`fill`/`alignment`/`border`/`protection` 6 个子读取器 |
 | `<tableStyles>` | `TableStyles \| undefined`：保留 `defaultTableStyle`/`defaultPivotStyle` 与 `tableStyles` |
 | `<colors>` | `StyleColors \| undefined`：保留自定义 `<indexedColors>` 与 `<mruColors>` |
@@ -86,6 +86,7 @@ export interface StylesPart extends XmlPartModel {
    - 必填属性缺失：`<numFmt>` 的 `numFmtId` / `formatCode`；`<stop>` 的 `position`；`<cellStyle>` 的 `xfId`；`<tableStyle>` 的 `name`；`<tableStyleElement>` 的 `type`；`<font>` 下带必填 `val` 的子元素（`name`、`charset`、`family`、`sz`、`vertAlign`、`scheme`）。
    - 必填子元素缺失：`<stop>` 缺失必填的 `<color>` 子元素（或包含多个 `<color>`）。
    - 数值/布尔/十六进制/枚举非法：所有 `xsd:unsignedInt`、`xsd:int`、`xsd:double`、`xsd:boolean` 走 `common/xml-attr.ts` 严格词法校验；`rgb` 校验 8 位十六进制（`ST_UnsignedIntHex`）；所有 XSD 枚举属性严格白名单匹配。不对未实测的细粒度超 XSD 范围预先做硬拒绝。
+   - 命名样式的 `xr:uid` 须符合 `ST_Guid`。`cellStyle` 内仅允许一个可选的 SpreadsheetML `extLst`，其中只接受 SpreadsheetML 的 `ext` 作为扩展条目。未知扩展的载荷不做额外校验。
 4. **允许省略与宽松项**：
    - 空集合容器（如 `<numFmts/>`、`<dxfs count="0"/>`）正常返回空数组 `[]`；
    - `count` 属性仅作规范提示，不校验与实际子项数是否一致；
@@ -240,6 +241,8 @@ ws?.cell('G1').style()?.index;         // 1
 ## 8. 命名样式查询
 
 一个命名样式包含名称声明和格式定义。名称声明是 `cellStyles` 中的 `CellStyle`，它的 `xfId` 指向 `cellStyleXfs` 中的格式记录。单元格可以关联这条记录，同时在自己的 `cellXfs` 记录中保存局部修改。详见[命名样式与单元格 XF](../../research/xlsx/styles/xf-application.md)。
+
+`CellStyle.uid` 读取 `xr:uid`，省略时为 `undefined`。[删除后同名重建](../../research/xlsx/styles/named-style-identifiers.md#原生写出)可以保留 `xfId` 而改变标识，因此不按名称或索引推导标识。`CellStyle.extLst` 只包含该声明上的扩展，列表为空或省略时返回 `[]`。
 
 ### 8.1 从工作簿查询
 

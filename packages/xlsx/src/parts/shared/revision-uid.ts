@@ -8,7 +8,7 @@ const XR = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
 const XR3 = 'http://schemas.microsoft.com/office/spreadsheetml/2016/revision3';
 const GUID = /^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$/;
 
-/** 工作表、表格和自动筛选使用 xr，表列使用 xr3（[MS-XLSX] §5.15、§5.17）。 */
+/** 工作表、表格、自动筛选和命名样式使用 xr，表列使用 xr3（[MS-XLSX] §5.15、§5.17）。 */
 export function readRevisionUid(
     tag: XmlStartTag,
     partPath: string,

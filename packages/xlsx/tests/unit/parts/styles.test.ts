@@ -574,6 +574,8 @@ describe('parts/styles (parseStylesPart)', () => {
                 iLevel: 1,
                 hidden: false,
                 customBuiltin: true,
+                uid: undefined,
+                extLst: [],
             },
             {
                 name: undefined,
@@ -582,6 +584,8 @@ describe('parts/styles (parseStylesPart)', () => {
                 iLevel: undefined,
                 hidden: undefined,
                 customBuiltin: undefined,
+                uid: undefined,
+                extLst: [],
             },
         ]);
     });
@@ -744,5 +748,56 @@ describe('parts/styles (parseStylesPart)', () => {
         for (const xml of badCases) {
             expectInvalidStyles(xml);
         }
+    });
+});
+
+describe('命名样式的标识与扩展', () => {
+    const revision = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
+    const uid = '{67521E75-2041-BE45-BBEE-E33ADD7478FB}';
+    function parse(styles: string, ns = SPREADSHEET_NS) {
+        return parseStylesPart(
+            makeStylesPart(`<styleSheet xmlns="${ns}" xmlns:rev="${revision}" xmlns:x="urn:other">
+   <cellStyles>${styles}</cellStyles>
+   <extLst><ext uri="urn:root"><x:root/></ext></extLst>
+  </styleSheet>`),
+        );
+    }
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+        '按命名空间和读取位置区分样式与顶层扩展 %s',
+        (ns) => {
+            const part = parse(
+                `<cellStyle xfId="0" rev:uid=" ${uid} "><x:extLst/><extLst>
+     <ext uri="urn:first"><x:flag v="1"/></ext>
+     <ext><x:second/></ext>
+   </extLst></cellStyle>
+   <cellStyle xfId="1" uid="bad" x:uid="bad"><extLst/></cellStyle>
+   <cellStyle xfId="1" rev:uid="${uid}"/>`,
+                ns,
+            );
+            expect(part.cellStyles.map((s) => s.uid)).toEqual([uid, undefined, uid]);
+            const extensions = part.cellStyles[0]?.extLst;
+            expect(extensions).toMatchObject([
+                { type: 'unknown', uri: 'urn:first' },
+                { type: 'unknown', uri: undefined },
+            ]);
+            expect(extensions?.[0]?.node.child('flag', 'urn:other')?.attr('v')).toBe('1');
+            expect(extensions?.[1]?.node.child('second', 'urn:other')).toBeDefined();
+            expect(() => JSON.stringify(part.cellStyles)).not.toThrow();
+            expect(part.cellStyles[1]?.extLst).toEqual([]);
+            expect(part.cellStyles[2]?.extLst).toEqual([]);
+            expect(part.extLst.map((e) => e.uri)).toEqual(['urn:root']);
+        },
+    );
+    it.each([
+        '<cellStyle xfId="0" rev:uid=""/>',
+        `<cellStyle xfId="0" rev:uid="${uid.toLowerCase()}"/>`,
+        `<cellStyle xfId="0" rev:uid="${uid.slice(1, -1)}"/>`,
+        '<cellStyle xfId="0"><extLst/><extLst/></cellStyle>',
+        '<cellStyle xfId="0"><extLst><bad/></extLst></cellStyle>',
+        '<cellStyle xfId="0"><unexpected/></cellStyle>',
+    ])('按样式表路径报告非法声明 %#', (style) => {
+        expect(() => parse(style)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_STYLES', path: '/xl/styles.xml' }),
+        );
     });
 });

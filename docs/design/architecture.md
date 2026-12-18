@@ -73,7 +73,7 @@ flowchart TB
 核心逻辑用纯 TypeScript 编写，无原生二进制编译依赖，单次 `npm publish` 即可覆盖 macOS、Linux、Windows、Node、Bun 与浏览器。结合流式 XML 解析后，纯 TS 在常规到数十 MB 级工作簿上即可保持低内存与高吞吐；若未来遇到超大规模工作簿或跨语言需求，可在保持对外 TS API 不变的前提下以 Rust（`napi-rs` 或 WASM）替换底层。
 
 ### 3.2 流式解析直出纯数据模型，仅 Part 级保留按需 `xmlDocument()`
-- **常规子节点不持有 `XmlNode`，仅未知扩展按需回退**：大工作簿（如数十万单元格）中先构建整棵 `XmlDocument` 再转领域对象，会让百万级 `XmlNode`/`XmlAttr` 常驻堆内存。因此常规已建模子元素全部走 `@ooxml-inspector/xml` 流式 API 直接产出纯只读数据对象；仅 Part 级 `<extLst>` 中的未知扩展条目通过 `XmlReader.readNode()` 按需截取独立、拷贝脱离且可 `JSON.stringify`（通过 `XmlNode.toJSON()` 省略 `_parent` 回指）的 `XmlNode` 子树，已建模扩展直接返回强类型分支。
+- **常规子节点不持有 `XmlNode`，仅未知扩展按需回退**：大工作簿（如数十万单元格）中先构建整棵 `XmlDocument` 再转领域对象，会让百万级 `XmlNode`/`XmlAttr` 常驻堆内存。因此常规已建模子元素全部走 `@ooxml-inspector/xml` 流式 API 直接产出纯只读数据对象；仅 `<extLst>` 中的未知扩展条目通过 `XmlReader.readNode()` 按需截取独立、拷贝脱离且可 `JSON.stringify`（通过 `XmlNode.toJSON()` 省略 `_parent` 回指）的 `XmlNode` 子树，已建模扩展直接返回强类型分支。
 - **整文档按需树限于 Part 级**：仅在对应 XML 文件的 Part 级对象（`ContentTypes`、`FWorkbook`、`FWorksheet`、`FChartsheet`、`SharedStringsPart`、`StylesPart` 等）提供 `xmlDocument(): XmlDocument`。每个 Part 本身即完整合法的 XML 文档，未建模的整块特性、`<mc:AlternateContent>`、子元素级扩展或上下文源码切片均可经所属 Part 的 `xmlDocument()` 无损读取。
 - **以 `xmlDocument()` 方法替代属性 getter**：与 `Part.bytes()`、`Part.text()`、`FWorkbook.worksheets()` 风格一致，显式提示首次调用会触发 UTF-8 解码与完整树解析并缓存结果，避免在看似零成本的属性读取中隐藏重解析开销。
 
