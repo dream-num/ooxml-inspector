@@ -4,7 +4,7 @@ import { readDrawingExtLst } from '../common/ext-lst.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
 import { DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
 import {
-    parseAngle,
+    parseGuid,
     parsePercentage,
     parseSignedInt,
     parseXmlBoolean,
@@ -17,8 +17,12 @@ import type { DrawingColor } from './color.js';
 import { UNIVERSAL_MEASURE_PATTERN } from './geometry.js';
 import { isDrawingFillTag, readDrawingFill, readDrawingLineProperties } from './shape-props.js';
 import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
+import { readBodyPr } from './text-body-properties.js';
+import type { DrawingTextBodyPr } from './text-body-properties.js';
 import { readTextFontAttributes } from './text-font.js';
 import type { DrawingTextFont } from './text-font.js';
+export { readBodyPr };
+export type { DrawingTextBodyPr };
 
 /**
  * 下划线跟随文字轮廓或单独指定线条。
@@ -141,19 +145,6 @@ export interface DrawingTextParagraph {
 }
 
 /**
- * 文本框整体属性（`<a:bodyPr>`，`CT_TextBodyProperties`）。
- * @public
- */
-export interface DrawingTextBodyPr {
-    readonly rot: number | undefined;
-    readonly vert: string | undefined;
-    readonly wrap: 'none' | 'square' | undefined;
-    readonly anchor: 't' | 'ctr' | 'b' | 'just' | 'dist' | undefined;
-    readonly anchorCtr: boolean | undefined;
-    readonly rtlCol: boolean | undefined;
-}
-
-/**
  * DrawingML 文本框主体（`CT_TextBody`，支持 `xdr:txBody`、`c:txPr`、`a:txBody`）。
  * @public
  */
@@ -184,9 +175,6 @@ const UNDERLINE_TYPES = [
     'wavyDbl',
 ] as const;
 const STRIKE_TYPES = new Set<string>(['noStrike', 'sngStrike', 'dblStrike']);
-const WRAP_TYPES = new Set<string>(['none', 'square']);
-const ANCHOR_TYPES = new Set<string>(['t', 'ctr', 'b', 'just', 'dist']);
-
 /**
  * 流式读取 `CT_TextBody` 元素（不限定宿主元素名）。
  * @public
@@ -215,7 +203,7 @@ export function readDrawingTextBody(
                     );
                 }
                 stage = 1;
-                bodyPr = readBodyPr(child, errorCode, partPath);
+                bodyPr = readBodyPr(r, child, dmlNs, errorCode, partPath);
                 return;
             case 'lstStyle':
                 if (stage > 1) {
@@ -280,61 +268,6 @@ export function drawingTextBodyToPlainText(body: DrawingTextBody): string {
                 .join(''),
         )
         .join('\n');
-}
-
-function readBodyPr(
-    tag: XmlStartTag,
-    errorCode: DrawingMlErrorCode,
-    partPath: string,
-): DrawingTextBodyPr {
-    const rawRot = tag.attr('rot');
-    const rot =
-        rawRot !== undefined
-            ? parseAngle(rawRot, '<a:bodyPr rot>', errorCode, partPath)
-            : undefined;
-    const rawVert = tag.attr('vert');
-    const vert = rawVert !== undefined ? trimXmlWs(rawVert) : undefined;
-
-    const rawWrap = tag.attr('wrap');
-    let wrap: DrawingTextBodyPr['wrap'];
-    if (rawWrap !== undefined) {
-        const t = trimXmlWs(rawWrap);
-        if (!WRAP_TYPES.has(t)) {
-            throw new DrawingMlError(
-                errorCode,
-                `Invalid wrap ${JSON.stringify(rawWrap)} on <a:bodyPr> in ${partPath}`,
-                { path: partPath },
-            );
-        }
-        wrap = t as DrawingTextBodyPr['wrap'];
-    }
-
-    const rawAnchor = tag.attr('anchor');
-    let anchor: DrawingTextBodyPr['anchor'];
-    if (rawAnchor !== undefined) {
-        const t = trimXmlWs(rawAnchor);
-        if (!ANCHOR_TYPES.has(t)) {
-            throw new DrawingMlError(
-                errorCode,
-                `Invalid anchor ${JSON.stringify(rawAnchor)} on <a:bodyPr> in ${partPath}`,
-                { path: partPath },
-            );
-        }
-        anchor = t as DrawingTextBodyPr['anchor'];
-    }
-
-    const rawAnchorCtr = tag.attr('anchorCtr');
-    const anchorCtr =
-        rawAnchorCtr !== undefined
-            ? parseXmlBoolean(rawAnchorCtr, '<a:bodyPr anchorCtr>', errorCode, partPath)
-            : undefined;
-    const rawRtlCol = tag.attr('rtlCol');
-    const rtlCol =
-        rawRtlCol !== undefined
-            ? parseXmlBoolean(rawRtlCol, '<a:bodyPr rtlCol>', errorCode, partPath)
-            : undefined;
-
-    return { rot, vert, wrap, anchor, anchorCtr, rtlCol };
 }
 
 function readParagraph(
@@ -484,8 +417,6 @@ function readParagraphPr(
     return { algn, lvl, rtl, defRPr, extLst };
 }
 
-const GUID_PATTERN = /^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$/;
-
 function readRegularRun(
     r: XmlReader,
     dmlNs: string,
@@ -569,14 +500,7 @@ function readFieldRun(
             { path: partPath },
         );
     }
-    const id = trimXmlWs(rawId);
-    if (!GUID_PATTERN.test(id)) {
-        throw new DrawingMlError(
-            errorCode,
-            `Invalid GUID id ${JSON.stringify(rawId)} on <a:fld> in ${partPath}`,
-            { path: partPath },
-        );
-    }
+    const id = parseGuid(rawId, '<a:fld>', errorCode, partPath);
     const fieldType = tag.attr('type');
     let pPr: DrawingTextParagraphPr | undefined;
     let rPr: DrawingTextRunPr | undefined;
@@ -763,7 +687,7 @@ function readRunAttributes(
     } as const;
 }
 
-function readRunPr(
+export function readRunPr(
     r: XmlReader,
     tag: XmlStartTag,
     dmlNs: string,

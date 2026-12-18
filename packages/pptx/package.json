@@ -1,0 +1,54 @@
+{
+    "name": "@ooxml-inspector/pptx",
+    "version": "0.2.0",
+    "description": "Read-only PresentationML (.pptx) inspector built on @ooxml-inspector/opc, @ooxml-inspector/xml, and @ooxml-inspector/drawingml",
+    "type": "module",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/dream-num/ooxml-inspector.git",
+        "directory": "packages/pptx"
+    },
+    "homepage": "https://github.com/dream-num/ooxml-inspector#readme",
+    "bugs": {
+        "url": "https://github.com/dream-num/ooxml-inspector/issues"
+    },
+    "sideEffects": false,
+    "engines": {
+        "node": ">=20"
+    },
+    "keywords": [
+        "pptx",
+        "powerpoint",
+        "ooxml",
+        "presentationml",
+        "ecma-376",
+        "readonly",
+        "inspector",
+        "testing"
+    ],
+    "files": ["dist", "README.md", "README.zh-CN.md"],
+    "publishConfig": {
+        "access": "public"
+    },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        }
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "typecheck": "tsc -p tsconfig.json --noEmit",
+        "test": "vitest run",
+        "prepublishOnly": "pnpm build"
+    },
+    "dependencies": {
+        "@ooxml-inspector/drawingml": "workspace:*",
+        "@ooxml-inspector/opc": "workspace:*",
+        "@ooxml-inspector/xml": "workspace:*"
+    },
+    "devDependencies": {
+        "fflate": "^0.8.2"
+    }
+}

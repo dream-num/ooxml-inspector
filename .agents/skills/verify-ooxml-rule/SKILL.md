@@ -1,6 +1,6 @@
 ---
 name: verify-ooxml-rule
-description: 收集 OOXML 规范、实测真实 Excel 样张并落盘 docs/research/ 与样张清单时使用；设计、新增或修改解析规则、属性映射或边界行为前加载。拆分 PR、迁移基线或重构涉及已有解析规则时，加载以判断证据复用范围。
+description: 收集 OOXML 规范、实测真实 Office（Excel / PowerPoint）样张并落盘 docs/research/ 与样张清单时使用；设计、新增或修改解析规则、属性映射或边界行为前加载。拆分 PR、迁移基线或重构涉及已有解析规则时，加载以判断证据复用范围。
 ---
 
 # OOXML 规则验证与取证流程
@@ -20,12 +20,12 @@ description: 收集 OOXML 规范、实测真实 Excel 样张并落盘 docs/resea
 ## 执行步骤
 
 ### 1. 收集规范一手条款（正文 + XSD）
-定位所选层级在公开标准中的对应章节与 Schema（ECMA-376 Part 1/2/3/4、`[MS-XLSX]`、`[MS-OI29500]`；工作区具备本地离线标准归档时可优先核对原文，落盘文档只写公开条款号与公开 URL），记录该层所需的全部约束、默认值、Strict / Transitional 差异与规范留白。若规范正文与 XSD 不一致，并列记录两方条款。
+定位所选层级在公开标准中的对应章节与 Schema（ECMA-376 Part 1/2/3/4、`[MS-XLSX]`、`[MS-OI29500]`；工作区具备本地离线标准归档时可优先核对原文，落盘文档只写公开条款号与公开 URL），记录该层所需的全部约束、默认值、Strict / Transitional 差异与规范留白。若规范正文与 XSD 不一致，并列记录两方条款。涉及枚举、数值档位或产品界面选项时，同步查阅 Microsoft Support 官方文档（含界面选项与配图），识别规范正文可能已随新版 Office 过时的取值约束。
 
-**完成标准**：每条待定规则均具备规范正文与 XSD 出处，列出规范冲突点与待实测边界清单。
+**完成标准**：每条待定规则均具备规范正文与 XSD 出处，列出规范冲突点、疑似过时的正文取值约束与待实测边界清单。
 
 ### 2. 实测真实 Excel 原生基线
-在 macOS / Windows 上操作真机 Excel 制样、读数、重存、处理弹窗/异步刷新或核查脱敏时，先读取 [`references/excel-probing.md`](references/excel-probing.md)。
+在 macOS / Windows 上操作真机 Excel 制样、读数、重存、处理弹窗/异步刷新或核查脱敏时，先读取 [`references/excel-probing.md`](references/excel-probing.md)。针对 `.pptx` 样张在 macOS PowerPoint 上进行只读探测或重存对比时，使用配套脚本 `scripts/powerpoint-roundtrip.sh`（支持 `--no-save`、`--timeout <seconds>` 或 `POWERPOINT_ROUNDTRIP_TIMEOUT`，拒绝含宏 `.pptm`/`.potm`/`.ppsm`，经 LaunchServices 与 AppleScript 串行操作独立副本并在重存前将 `saved` 置为 `false` 强制落盘）。
 
 - 用真实 Excel（界面或对象模型）构造覆盖正常路径与常见组合的原生样张：单 Part 声明层核对**实际写出的 XML**（标签、属性、命名空间、URI 大小写、子元素顺序、自闭合/空容器与默认值省略）；上层语义层同步记录 **Excel 对象模型观测值与原始 XML 的对照**。
 - 原生写出与原生行为权重最高，代码实现必须无损兼容。
@@ -34,16 +34,16 @@ description: 收集 OOXML 规范、实测真实 Excel 样张并落盘 docs/resea
 **完成标准**：所选层级下的原生场景具备可复核的最小样张（或确定性脚本）、XML / 对象模型观察结果及被测 Excel 平台、版本号与构建号；环境受限时已显式标注 `未实测`。
 
 ### 3. 探索并实测分歧与缺失规则（条件步骤）
-- **何时进入**：仅当步骤 1–2 暴露出**规范缺失/未说明**、**规范与 Excel 不一致**、**多属性/跨 Part 语义歧义**、**第三方常见非原生写法**、**导出灰色边界（fail-fast vs 忠实保留）**或 **Strict / Transitional 差异**时进入本步。明确必 fail-fast 的底层词法/结构畸形（畸形 XML、损坏 ZIP、路径穿越、非法数字/枚举）与脱离真实导出场景的极端组合跳过本步，直接引用步骤 1 规范留给下游单元测试内联构造（仅在专门核实 Excel 是否弹窗修复时才进入本步）。
+- **何时进入**：仅当步骤 1–2 暴露出**规范缺失/未说明**、**规范与 Excel 不一致**、**正文约束疑似随新版 Office 过时**、**多属性/跨 Part 语义歧义**、**第三方常见非原生写法**、**导出灰色边界（fail-fast vs 忠实保留）**或 **Strict / Transitional 差异**时进入本步。明确必 fail-fast 的底层词法/结构畸形（畸形 XML、损坏 ZIP、路径穿越、非法数字/枚举）与脱离真实导出场景的极端组合跳过本步，直接引用步骤 1 规范留给下游单元测试内联构造（仅在专门核实 Excel 是否弹窗修复时才进入本步）。
 - **先核查被参考软件许可再提假设**：需要推导未明示的规则或算法时，可参考公开开源实现（如 Apache POI、openpyxl、LibreOffice 等）提出假设。参考前先核查被参考软件的许可证（优先宽松许可 MIT / BSD / Apache-2.0；对 MPL / LGPL / GPL / AGPL 等 copyleft 项目严格守住洁净室边界），仅提取规则假设，不复制或转译外部源码与受限数据表。
-- **真实 Excel 为唯一验证金标准**：基于正常母本或第三方最小生成件做单变量改动，用真实 Microsoft Excel 验证打开弹窗、对象模型读数与独立副本重存前后的 XML 差异；其他软件仅用于提供假设线索，不作为验证依据。
+- **真实 Excel 为唯一验证金标准**：基于正常母本或第三方最小生成件做单变量改动，用真实 Microsoft Excel 验证打开弹窗、对象模型读数与独立副本重存前后的 XML 差异；对正文枚举或取值范围比 XSD 更窄、且可能随新版 Office 过时的属性，单变量改动须覆盖边界内极端值与边界外候选值；其他软件仅用于提供假设线索，不作为验证依据。
 - **结论分流**：假设经真实 Excel 验证成立且行为合理清晰时，记清样本口径与边界后自主推进；若实测出现 **Excel 特殊或不合理行为**，或规则依赖**运行环境 / 区域文化（locale / culture）与难以精确确定**，在档案中显式标记，推进受影响实现前交维护者确认。
 
 **完成标准**：每项待定分歧均具备单变量输入（或确定性脚本）、真机 Excel 验证结果与明确归类（自主推进或标记交维护者确认）；未覆盖维度（含 Strict 写出、其他平台等）均显式标为未实测。
 
 ### 4. 落盘产出与开发交接
 - **客观研究档案入 `docs/research/`**：按[研究档案规范](../../../docs/research/README.md)落盘并完成其落盘检查标准；三源冲突并列记录，规范允许但 Excel 未写的形态作为合法边界参考。
-- **样张脱敏、归档与清单校验**：原生样张优先入库，分歧实测仅留存具独立证据价值或复用的输入与重存件；按[样张来源与命名规则](../../../packages/xlsx/tests/fixtures/README.md)归档并登记母本与改动（经 Excel 宿主验证的 DrawingML / OPC 样张当前一并归档于此，其他格式待对应格式包建立后沿用相同结构）；按 [`references/excel-probing.md`](references/excel-probing.md) 脱敏清单清理后重新验证，运行样张清单一致性测试确认路径一一对应。
+- **样张脱敏、归档与清单校验**：原生样张优先入库，分歧实测仅留存具独立证据价值或复用的输入与重存件；按对应格式包的样张规则归档并登记母本与改动（[XLSX 样张规则](../../../packages/xlsx/tests/fixtures/README.md)、[PPTX 样张规则](../../../packages/pptx/tests/fixtures/README.md)；经 Excel 宿主验证的 DrawingML / OPC 样张当前归档在 XLSX 目录，其他格式待对应格式包建立后沿用相同结构）；按 [`references/excel-probing.md`](references/excel-probing.md) 脱敏清单清理后重新验证，运行样张清单一致性测试确认路径一一对应。
 - **交接下游开发（本技能收口）**：输出可直接指导设计与编码的证据摘要（所选层级的规范与实测结论、冲突点、需维护者确认项、可复用与新增样张路径、未实测范围）。后续 `docs/design/` 编写、高风险与自定义表达确认、代码实现、单元测试/集成测试、全仓验证（`pnpm check` → `pnpm build` → `pnpm typecheck` → `pnpm test`）及 PR 证据声明，交回 [AGENTS.md](../../../AGENTS.md) 流程执行。
 
 **完成标准**：`docs/research/` 通过研究档案落盘检查标准且覆盖所选层级的全部待证目标；所有入库样张已脱敏、登记准确并通过清单一致性测试；面向开发的证据摘要、需确认项与未实测范围明确交付。
