@@ -99,8 +99,14 @@ describe('integration: XLSX fixtures', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
         const ws = wb.worksheet('Entry');
         const sheet = ws?.parts.worksheet;
+        expect(sheet?.dataValidations?.count).toBe(1);
         expect(sheet?.dataValidations?.dataValidations).toMatchObject([
-            { type: 'list', sqref: 'A2:A4', formula1: '"Yes,No"' },
+            {
+                type: 'list',
+                sqref: 'A2:A4',
+                formula1: '"Yes,No"',
+                uid: '{0F3CD741-B0D6-F042-B977-F4A440753BCF}',
+            },
         ]);
         expect(sheet?.extLst).toMatchObject([
             {
@@ -131,6 +137,58 @@ describe('integration: XLSX fixtures', () => {
         expect(ws?.cell('B2').dataValidations()).toEqual([]);
         expect(sheet?.xmlDocument().findFirst('extLst')?.rawStr()).toContain(
             '<xm:sqref>B2:B4</xm:sqref>',
+        );
+    });
+
+    it('编辑 A3 的提示后，A2 和 A4 仍命中同一条标准数据验证', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/split-validation.xlsx'));
+        const ws = wb.worksheet('Entry');
+        const group = ws?.parts.worksheet.dataValidations;
+        expect(group).toMatchObject({
+            count: 2,
+            dataValidations: [
+                {
+                    sqref: 'A2 A4',
+                    uid: '{0F3CD741-B0D6-F042-B977-F4A440753BCF}',
+                    promptTitle: undefined,
+                },
+                {
+                    sqref: 'A3',
+                    uid: '{21520FE8-F782-A44B-B91C-AAD5536A0FC7}',
+                    promptTitle: 'Choice',
+                },
+            ],
+        });
+        expect(ws?.cell('A2').dataValidations()).toEqual([group?.dataValidations[0]]);
+        expect(ws?.cell('A4').dataValidations()).toEqual([group?.dataValidations[0]]);
+        expect(ws?.cell('A3').dataValidations()).toEqual([group?.dataValidations[1]]);
+    });
+
+    it('跨表列表改为固定列表后，标准规则保留标识，x14 仅剩整数规则', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/validation-local-list.xlsx'));
+        const ws = wb.worksheet('Entry');
+        expect(ws?.parts.worksheet.dataValidations?.count).toBe(2);
+        expect(ws?.cell('B2').dataValidations()).toMatchObject([
+            { uid: '{461EF938-C87C-B24B-9ADE-A02A264892AA}', sqref: 'B2:B4', formula1: '"Yes,No"' },
+        ]);
+        expect(ws?.parts.worksheet.extLst).toMatchObject([
+            { type: 'dataValidations', count: 1, dataValidations: [{ sqref: { text: 'C2:C4' } }] },
+        ]);
+        expect(ws?.cell('C2').dataValidations()).toEqual([]);
+    });
+
+    it('首次读取含非法数据验证标识的工作表时报错', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
+        const part = 'xl/worksheets/sheet2.xml';
+        const xml = files[part];
+        if (!xml) throw new Error(part);
+        files[part] = strToU8(
+            strFromU8(xml).replace('{0F3CD741-B0D6-F042-B977-F4A440753BCF}', 'bad'),
+        );
+        const wb = openWorkbook(zipSync(files));
+        expect(wb.worksheet('Source Data')).toBeDefined();
+        expect(() => wb.worksheet('Entry')).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${part}` }),
         );
     });
 
@@ -830,6 +888,8 @@ describe('integration: XLSX fixtures', () => {
             iLevel: undefined,
             hidden: undefined,
             customBuiltin: undefined,
+            uid: undefined,
+            extLst: [],
         });
     });
 
@@ -858,6 +918,7 @@ describe('integration: XLSX fixtures', () => {
             protection: undefined,
         });
         expect(styles?.tableStyles).toEqual({
+            count: 0,
             defaultTableStyle: 'TableStyleMedium2',
             defaultPivotStyle: 'PivotStyleLight16',
             tableStyles: [],
@@ -936,6 +997,80 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('复制工作表后表格和表列使用新标识，自动筛选保留原标识', () => {
+        const wb = openWorkbook(loadFixture('excel-native/tables/copied-sheet-uids.xlsx'));
+        const original = wb.worksheetAt(0);
+        const copy = wb.worksheetAt(1);
+        const sourceTable = original?.parts.tables()[0];
+        const copiedTable = copy?.parts.tables()[0];
+        const originalUid = '{B877A7A6-96FB-BF43-B73F-CDE59FABAD19}';
+
+        expect(original?.parts.worksheet.uid).toBe('{00000000-0001-0000-0000-000000000000}');
+        expect(copy?.parts.worksheet.uid).toBe('{EF99A83A-9E2F-564B-9D78-7D7E65694F5C}');
+        expect(sourceTable?.uid).toBe(originalUid);
+        expect(copiedTable?.uid).toBe('{A60F9531-85B1-4447-AFB4-C3AF63D6733C}');
+        expect(sourceTable?.autoFilter?.uid).toBe(originalUid);
+        expect(copiedTable?.autoFilter?.uid).toBe(originalUid);
+        expect(sourceTable?.tableColumns.map((col) => col.uid)).toEqual([
+            '{22E37A7B-A7B6-2445-BED2-F75A92B21497}',
+            '{7B2C2C51-EF81-494D-AADD-E0ACE7631668}',
+        ]);
+        expect(copiedTable?.tableColumns.map((col) => col.uid)).toEqual([
+            '{D1CEC1AD-84F5-DC48-88B9-56015298ECB2}',
+            '{8FD6C630-6051-FF4F-B147-06DA7E20DAF4}',
+        ]);
+    });
+
+    it('复制后链接各自保留标识，删除原外链后副本的关系编号改变', () => {
+        const copied = openWorkbook(
+            loadFixture('excel-native/worksheet/copied-hyperlinks.xlsx'),
+        ).worksheet('Main');
+        const remaining = openWorkbook(
+            loadFixture('excel-native/worksheet/hyperlink-renumbered.xlsx'),
+        ).worksheet('Main');
+        const uid = '{0C1D4858-2B7B-3643-A149-24436083EB8C}';
+        const target = 'https://example.com/docs';
+        expect(copied?.hyperlinks().map((h) => [h.ref, h.partModel.uid])).toEqual([
+            ['D1', '{9B291191-3D88-9C49-BAAA-F71A10B45071}'],
+            ['D2', '{A636C51A-ACE3-6B42-800E-C0C7D0049B4B}'],
+            ['H1', uid],
+            ['H2', '{134ACE0C-E645-8547-8FB1-E8F486396F8F}'],
+        ]);
+        expect(copied?.cell('H1').hyperlink()).toMatchObject({
+            target,
+            partModel: { rId: 'rId2', uid },
+        });
+        expect(remaining?.cell('D1').hyperlink()).toBeUndefined();
+        expect(remaining?.cell('H1').hyperlink()).toMatchObject({
+            target,
+            partModel: { rId: 'rId1', uid },
+        });
+        expect(remaining?.cell('H2').hyperlink()).toMatchObject({
+            location: 'Main!A1',
+            partModel: { rId: undefined, uid: '{134ACE0C-E645-8547-8FB1-E8F486396F8F}' },
+        });
+    });
+
+    it('工作表加载时校验超链接标识，关系仍在查询链接时解析', () => {
+        const files = unzipSync(
+            loadFixture('excel-native/worksheet/links-filters-validation.xlsx'),
+        );
+        const part = 'xl/worksheets/sheet1.xml';
+        const xml = files[part];
+        if (!xml) throw new Error(part);
+        const broken = strFromU8(xml).replace('r:id="rId1"', 'r:id="missing"');
+        files[part] = strToU8(broken);
+        const sheet = openWorkbook(zipSync(files)).worksheet('Main');
+        expect(sheet?.parts.worksheet.hyperlinks[0]?.rId).toBe('missing');
+        expect(() => sheet?.hyperlinks()).toThrow(/Hyperlink relationship/);
+
+        files[part] = strToU8(broken.replace('{9B291191-3D88-9C49-BAAA-F71A10B45071}', 'bad'));
+        const wb = openWorkbook(zipSync(files));
+        expect(() => wb.worksheet('Main')).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${part}` }),
+        );
+    });
+
     it('reads links-filters-validation.xlsx (<hyperlinks>, <dataValidations>, and <sheetPr filterMode>) and tableParts', () => {
         const wb = openWorkbook(
             loadFixture('excel-native/worksheet/links-filters-validation.xlsx'),
@@ -945,6 +1080,7 @@ describe('integration: XLSX fixtures', () => {
 
         expect(ws?.sheetPr?.filterMode).toBe(true);
         expect(ws?.autoFilter).toEqual({
+            uid: '{00000000-0001-0000-0000-000000000000}',
             ref: 'A1:B4',
             filterColumns: [
                 {
@@ -969,6 +1105,7 @@ describe('integration: XLSX fixtures', () => {
         expect(ws?.hyperlinks).toEqual([
             {
                 ref: 'D1',
+                uid: '{9B291191-3D88-9C49-BAAA-F71A10B45071}',
                 rId: 'rId1',
                 location: undefined,
                 tooltip: 'Open Docs',
@@ -976,6 +1113,7 @@ describe('integration: XLSX fixtures', () => {
             },
             {
                 ref: 'D2',
+                uid: '{A636C51A-ACE3-6B42-800E-C0C7D0049B4B}',
                 rId: undefined,
                 location: 'Main!A1',
                 tooltip: undefined,
@@ -1201,6 +1339,31 @@ describe('integration: XLSX fixtures', () => {
             t: 'Inline',
             rPr: { b: true, color: { rgb: 'FF0000FF' } },
         });
+    });
+
+    it('按声明顺序读取两个窗口的视图标识和标签设置，工作表仍保留数字索引', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/two-window-views.xlsx'));
+        expect(
+            wb.parts.workbook.bookViews.map(({ uid, showSheetTabs }) => [uid, showSheetTabs]),
+        ).toEqual([
+            ['{00000000-000D-0000-FFFF-FFFF00000000}', undefined],
+            ['{E19696CD-B92D-2443-8A14-DB88B008FFA2}', false],
+        ]);
+        expect(
+            wb.worksheetAt(0)?.parts.worksheet.sheetViews.map((view) => view.workbookViewId),
+        ).toEqual([0, 1]);
+    });
+
+    it('打开工作簿时拒绝第二个窗口的非法视图标识', () => {
+        const files = unzipSync(loadFixture('excel-native/workbook/two-window-views.xlsx'));
+        const path = 'xl/workbook.xml';
+        const original = files[path];
+        if (!original) throw new Error('缺少 workbook.xml');
+        const xml = strFromU8(original);
+        files[path] = strToU8(xml.replace('{E19696CD-B92D-2443-8A14-DB88B008FFA2}', 'bad'));
+        expect(() => openWorkbook(zipSync(files))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/workbook.xml' }),
+        );
     });
 
     it('reads protection-header-footer.xlsx (<bookViews>, <calcPr>, <sheetProtection>, <headerFooter>)', () => {

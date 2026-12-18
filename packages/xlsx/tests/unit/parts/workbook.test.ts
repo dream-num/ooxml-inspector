@@ -104,6 +104,7 @@ describe('parts/workbook (parseWorkbookPart)', () => {
         expect(parsed.externalReferences).toEqual([{ rId: 'rId10' }]);
         expect(parsed.bookViews).toEqual([
             {
+                uid: undefined,
                 visibility: 'visible',
                 minimized: undefined,
                 showHorizontalScroll: undefined,
@@ -301,4 +302,39 @@ describe('工作簿透视缓存引用', () => {
             }),
         );
     });
+});
+
+describe('工作簿视图标识', () => {
+    const uid = '{0A6D88FC-E633-424A-A09C-62F5877BF90D}';
+    function read(views: string) {
+        return parseWorkbookPart(
+            makePart(
+                '/xl/book.xml',
+                `<workbook xmlns="${SPREADSHEET_STRICT_NS}"
+                    xmlns:v="http://schemas.microsoft.com/office/spreadsheetml/2015/revision2"
+                    xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
+                    xmlns:xr3="http://schemas.microsoft.com/office/spreadsheetml/2016/revision3">
+                    <bookViews>${views}</bookViews>
+                </workbook>`,
+            ),
+        ).bookViews;
+    }
+
+    it('仅按 xr2 命名空间读取，逐项保留声明和省略', () => {
+        const views = read(`
+            <workbookView v:uid="&#x9;${uid} " xr:uid="other"/>
+            <workbookView uid="other" xr:uid="other" xr3:uid="other"/>
+            <workbookView/>
+            <workbookView v:uid="${uid}"/>`);
+        expect(views.map((view) => view.uid)).toEqual([uid, undefined, undefined, uid]);
+    });
+
+    it.each(['', uid.toLowerCase(), uid.slice(1, -1), `\u00a0${uid}`])(
+        '拒绝后续视图中的非法标识 %#',
+        (invalid) => {
+            expect(() => read(`<workbookView/><workbookView v:uid="${invalid}"/>`)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/book.xml' }),
+            );
+        },
+    );
 });
