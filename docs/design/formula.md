@@ -1,6 +1,6 @@
 # `@ooxml-inspector/formula` 模块设计
 
-本文档定义独立基础包 `@ooxml-inspector/formula`（`packages/formula/`）的架构定位、四层内部结构、词法与文法规格、公开 API 契约及边缘不变量。当前已落地**基础原语层**与**词法层**（`tokenizeFormula` 及配套类型），**语法树层**与**变换与分析层**为规划规格。该包提供纯 TypeScript、零第三方依赖的 SpreadsheetML 公式词法分析、只读 AST 解析、无损引用偏移与静态引用提取能力。
+本文档定义独立基础包 `@ooxml-inspector/formula`（`packages/formula/`）的架构定位、四层内部结构、词法与文法规格、公开 API 契约及边缘不变量。当前已落地**基础原语层**、**词法层**与**语法树层**（`tokenizeFormula`、`parseFormula` 及配套类型），**变换与分析层**为规划规格。该包提供纯 TypeScript、零第三方依赖的 SpreadsheetML 公式词法分析、只读 AST 解析、无损引用偏移与静态引用提取能力。
 
 - 整体架构与分层原则：[architecture.md](./architecture.md)
 - 规范术语表：[CONTEXT.md](../../CONTEXT.md)
@@ -177,7 +177,7 @@ bracketed_col   = "[" col_name_chars "]" ;
 
 1. **函数调用与空白交集的边界**：无论常规调用（`LOG10(100)`、`TRUE()`）还是高阶调用（`LAMBDA(x,x+1)(5)`），仅在 `callee` 紧邻 `(`（中间**零空白**）时触发优先级 12 的后缀 `CallExpr`；一旦 `callee` 与 `(` 之间存在空白（如 `INDEX(A1:C3,0,1) (B1:B3)`），该空白按下方交集规则处理，右侧 `(...)` 解析为 `GroupExpr`。
 2. **空白交集判定**：词法层保留全部 `whitespace` token。语法树层仅在「左侧节点属于可求值引用表达式（`CellRef`、`RowRef`、`ColRef`、`NameRef`、`ScopedRef`、`StructuredRef`、`CallExpr`、`GroupExpr`、`BinaryExpr(':' | ' ' | ',')`、`UnaryExpr('@')`、`PostfixExpr('#')`），且跳过空白后的下一个 token 能开启引用表达式（非二元运算符、`)`、`}`、`,`、`;`、`EOF`）」时，将该段连续空白提升为交集运算符 `' '`；其余位置（如 `SUM( A1 : B1 )`、`A1 + B1`）静默跳过。
-3. **逗号角色判定**：解析 `call_args` 时，语法树层以高于逗号联合的最小结合力调用 `parseExpr`；括号内部 `((A1,B1))` 正常允许 `,` 作为联合运算符。空括号 `F()` 产出 `args: []`；含 `,` 时的空槽位均产出 `MissingArg`（`F(,)` → 2 项，`F(1,)` → `[1, MissingArg]`）。
+3. **逗号角色判定**：解析 `call_args` 时，语法树层关闭逗号联合（`allowUnion = false`，其余算术、比较与引用运算符仍按正常优先级生效）；括号内部 `((A1,B1))` 恢复开启 `,` 作为联合运算符。空括号 `F()` 产出 `args: []`；含 `,` 时的空槽位均产出 `MissingArg`（`F(,)` → 2 项，`F(1,)` → `[1, MissingArg]`）。
 4. **纯词法 `ident` / `dollarAtom` / `number` 在语法树层的分类（§18.17.5.1）**：
    - `ident` 紧邻 `(` 时产出 `NameRef` 作为 `CallExpr.callee`（含 `LOG10(...)`、`TRUE()`）；
    - 非调用位置的 `ident`：匹配 `TRUE`/`FALSE`（大小写不敏感）为 `BooleanLiteral`；否则若符合 A1 形态且落在 `1..maxCol` × `1..maxRow` 内为 `CellRef`；超出网格上限（如 `XFE1`）或非坐标形态为 `NameRef`；
@@ -244,7 +244,7 @@ export interface FormulaToken {
 export function tokenizeFormula(source: string): readonly FormulaToken[];
 ```
 
-### 5.2 只读 AST 与解析入口（规划中）
+### 5.2 只读 AST 与解析入口
 
 所有 AST 节点均为无循环父指针的纯只读对象（安全支持 `JSON.stringify`），统一携带 `readonly type` 与 `readonly range: TextRange`：
 
@@ -259,13 +259,13 @@ export type UnaryOperator = '+' | '-' | '@';
 export type PostfixOperator = '%' | '#';
 
 /** @public */
-export type NumberLiteral = { readonly type: 'NumberLiteral'; readonly value: number; readonly raw: string; readonly range: TextRange };
+export interface NumberLiteral { readonly type: 'NumberLiteral'; readonly value: number; readonly raw: string; readonly range: TextRange; }
 /** @public */
-export type StringLiteral = { readonly type: 'StringLiteral'; readonly value: string; readonly raw: string; readonly range: TextRange };
+export interface StringLiteral { readonly type: 'StringLiteral'; readonly value: string; readonly raw: string; readonly range: TextRange; }
 /** @public */
-export type BooleanLiteral = { readonly type: 'BooleanLiteral'; readonly value: boolean; readonly raw: string; readonly range: TextRange };
+export interface BooleanLiteral { readonly type: 'BooleanLiteral'; readonly value: boolean; readonly raw: string; readonly range: TextRange; }
 /** @public */
-export type ErrorLiteral = { readonly type: 'ErrorLiteral'; readonly value: string; readonly range: TextRange };
+export interface ErrorLiteral { readonly type: 'ErrorLiteral'; readonly value: string; readonly range: TextRange; }
 
 /** 数组常量内允许的元素节点（ECMA-376 §18.17.2.1）。 @public */
 export type ArrayItemExpr =
@@ -296,7 +296,10 @@ export interface ParseFormulaOptions {
     readonly maxDepth?: number; // 默认 256
 }
 
-/** @public */
+/**
+ * 解析不含前导 `=` 的 A1 公式为只读 AST；`maxRow` / `maxCol` / `maxDepth` 为非正安全整数时抛 `RangeError`。
+ * @public
+ */
 export function parseFormula(source: string, options?: ParseFormulaOptions): FormulaExpr;
 ```
 
@@ -376,7 +379,7 @@ packages/formula/
 │   │   ├── structured-ref.ts       # 结构化引用微观解析（含外部 [book] 与单引号转义）
 │   │   ├── tokenizer.ts            # 无损线性词法扫描器（tokenizeFormula）
 │   │   └── index.ts
-│   ├── parser/                     # 语法树层（规划中；仅依赖 primitives、lexer）
+│   ├── parser/                     # 语法树层（仅依赖 primitives、lexer）
 │   │   ├── ast.ts                  # FormulaExpr、ArrayItemExpr 只读 AST 类型定义
 │   │   ├── parser.ts               # 递归下降 + Pratt 解析器与上下文消歧（parseFormula）
 │   │   └── index.ts
@@ -389,7 +392,7 @@ packages/formula/
     ├── unit/
     │   ├── primitives/             # ref-atoms.test.ts、constants.test.ts
     │   ├── lexer/                  # sheet-prefix.test.ts、structured-ref.test.ts、tokenizer.test.ts
-    │   ├── parser/                 # 规划中：precedence.test.ts、references.test.ts、literals-calls.test.ts、errors.test.ts
+    │   ├── parser/                 # precedence.test.ts、references.test.ts、literals-calls.test.ts、errors.test.ts
     │   └── transforms/             # 规划中：shift.test.ts、analyze.test.ts
     └── integration/
         └── public-api.test.ts      # 规划中：公开入口端到端回归
