@@ -43,7 +43,7 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
 
-通过 [probe-formula-syntax.py](./probe-formula-syntax.py)（纯 Python 标准库调用 `osascript`）在内存工作簿（`Sheet1`、`Sheet2`、`Q1's Data`）中写入公式并回读 `formula` 与 `value`，通过原生 `copy range` 执行行列偏移测试，结束后以 `saving no` 关闭，不落盘外部样张。
+在安装 Microsoft Excel 的 macOS 环境下运行 `python3 docs/research/xlsx/probe-formula-syntax.py`（[probe-formula-syntax.py](./probe-formula-syntax.py)，纯 Python 标准库调用 `osascript`），在内存工作簿（`Sheet1`、`Sheet2`、`Q1's Data`）中写入公式并回读 `formula` 与 `value`，通过原生 `copy range` 执行行列偏移测试，结束后以 `saving no` 关闭，不落盘外部样张。
 
 ### 1. 运算符优先级与一元/后缀运算符
 

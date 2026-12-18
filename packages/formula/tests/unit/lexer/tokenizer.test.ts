@@ -205,13 +205,55 @@ describe('lexer/tokenizer', () => {
             ['rparen', ')'],
         ]);
 
-        // 链式冒号不误判为 3D 表前缀
+        // 链式冒号与双前缀范围不误判为 3D 表前缀
         expect(typesAndRaws(assertLossless('A1:B1:C1'))).toEqual([
             ['ident', 'A1'],
             ['operator', ':'],
             ['ident', 'B1'],
             ['operator', ':'],
             ['ident', 'C1'],
+        ]);
+        expect(typesAndRaws(assertLossless('Sheet2!A1:Sheet2!B2'))).toEqual([
+            ['sheetPrefix', 'Sheet2!'],
+            ['ident', 'A1'],
+            ['operator', ':'],
+            ['sheetPrefix', 'Sheet2!'],
+            ['ident', 'B2'],
+        ]);
+        expect(typesAndRaws(assertLossless("SUM('Q1''s Data'!A1:Sheet2!B2)"))).toEqual([
+            ['ident', 'SUM'],
+            ['lparen', '('],
+            ['sheetPrefix', "'Q1''s Data'!"],
+            ['ident', 'A1'],
+            ['operator', ':'],
+            ['sheetPrefix', 'Sheet2!'],
+            ['ident', 'B2'],
+            ['rparen', ')'],
+        ]);
+        expect(typesAndRaws(assertLossless('[1]Sheet2!A1:[1]Sheet2!B2'))).toEqual([
+            ['sheetPrefix', '[1]Sheet2!'],
+            ['ident', 'A1'],
+            ['operator', ':'],
+            ['sheetPrefix', '[1]Sheet2!'],
+            ['ident', 'B2'],
+        ]);
+        expect(typesAndRaws(assertLossless('Sheet2!A1:B2:Sheet2!C2'))).toEqual([
+            ['sheetPrefix', 'Sheet2!'],
+            ['ident', 'A1'],
+            ['operator', ':'],
+            ['ident', 'B2'],
+            ['operator', ':'],
+            ['sheetPrefix', 'Sheet2!'],
+            ['ident', 'C2'],
+        ]);
+        expect(typesAndRaws(assertLossless('SUM(Sheet1:Sheet3!A1:B2)'))).toEqual([
+            ['ident', 'SUM'],
+            ['lparen', '('],
+            ['sheetPrefix', 'Sheet1:Sheet3!'],
+            ['ident', 'A1'],
+            ['operator', ':'],
+            ['ident', 'B2'],
+            ['rparen', ')'],
         ]);
 
         // `\` 开头标识符与外部工作簿 `\` 开头表名

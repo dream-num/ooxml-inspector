@@ -1,7 +1,7 @@
 {
     "name": "@ooxml-inspector/formula",
     "version": "0.2.0",
-    "description": "Zero-dependency SpreadsheetML formula tokenizer, read-only AST parser, lossless reference shifter, and static analyzer",
+    "description": "Zero-dependency SpreadsheetML formula tokenizer in pure TypeScript",
     "type": "module",
     "license": "MIT",
     "repository": {
@@ -23,8 +23,7 @@
         "ooxml",
         "spreadsheetml",
         "tokenizer",
-        "ast",
-        "parser",
+        "lexer",
         "readonly",
         "inspector"
     ],

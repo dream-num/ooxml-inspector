@@ -107,12 +107,15 @@ export function matchErrorLiteral(source: string, start: number): number {
         if (source.slice(start, start + len).toUpperCase() !== literal) {
             continue;
         }
-        // 以字母结尾的错误字面量（如 #N/A、#GETTING_DATA）需确认后继不是名称字符
+        // 以字母结尾的错误字面量（如 #N/A、#GETTING_DATA）需确认后继不是名称字符（按完整 Unicode 码点判定）
         const lastChar = literal.charCodeAt(len - 1);
         const endsWithAlpha = lastChar >= 65 && lastChar <= 90;
         if (endsWithAlpha && start + len < source.length) {
-            const nextCh = source[start + len];
-            if (nextCh !== undefined && isNamePartChar(nextCh)) {
+            const nextCodePoint = source.codePointAt(start + len);
+            if (
+                nextCodePoint !== undefined &&
+                isNamePartChar(String.fromCodePoint(nextCodePoint))
+            ) {
                 continue;
             }
         }

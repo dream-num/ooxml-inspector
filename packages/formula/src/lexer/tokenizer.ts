@@ -206,13 +206,18 @@ export function tokenizeFormula(source: string): readonly FormulaToken[] {
     const tokens: FormulaToken[] = [];
     const len = source.length;
     let pos = 0;
+    let lastSignificantType: FormulaTokenType | 'colon' | undefined;
 
     const push = (type: FormulaTokenType, start: number, end: number): void => {
+        const raw = source.slice(start, end);
         tokens.push({
             type,
-            raw: source.slice(start, end),
+            raw,
             range: { start, end },
         });
+        if (type !== 'whitespace') {
+            lastSignificantType = type === 'operator' && raw === ':' ? 'colon' : type;
+        }
     };
 
     while (pos < len) {
@@ -468,8 +473,10 @@ export function tokenizeFormula(source: string): readonly FormulaToken[] {
                 continue;
             }
 
-            // 10d. 非引号 3D 表前缀 `Sheet1:Sheet3!`（仅在紧邻 `:` + 标识符 + `!` 时成立）
+            // 10d. 非引号 3D 表前缀 `Sheet1:Sheet3!`（不紧接已有表前缀或冒号，避免吞掉 `Sheet2!A1:Sheet2!B2` 与 `Sheet2!A1:B2:Sheet2!C2`）
             if (
+                lastSignificantType !== 'sheetPrefix' &&
+                lastSignificantType !== 'colon' &&
                 identEnd + 1 < len &&
                 source.charCodeAt(identEnd) === 58 &&
                 isNameStartChar(readCodePointString(source, identEnd + 1))

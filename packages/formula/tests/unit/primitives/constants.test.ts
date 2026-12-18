@@ -23,11 +23,13 @@ describe('primitives/constants and errors', () => {
             expect(matchErrorLiteral(`SUM(${lit})`, 4)).toBe(4 + lit.length);
         }
 
-        // #N/A 与 #GETTING_DATA 后接名称字符时不应误匹配
+        // #N/A 与 #GETTING_DATA 后接名称字符（含非 BMP Unicode 字母）时不应误匹配
         expect(matchErrorLiteral('#N/Afoo', 0)).toBe(-1);
         expect(matchErrorLiteral('#N/A_1', 0)).toBe(-1);
         expect(matchErrorLiteral('#N/A.x', 0)).toBe(-1);
+        expect(matchErrorLiteral('#N/A𐐀', 0)).toBe(-1);
         expect(matchErrorLiteral('#GETTING_DATA1', 0)).toBe(-1);
+        expect(matchErrorLiteral('#GETTING_DATA𐐀', 0)).toBe(-1);
         expect(matchErrorLiteral('#GETTING_DATA)', 0)).toBe(13);
 
         // 后接运算符或分隔符时应精确匹配

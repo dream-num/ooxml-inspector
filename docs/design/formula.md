@@ -1,6 +1,6 @@
 # `@ooxml-inspector/formula` 模块设计
 
-本文档定义独立基础包 `@ooxml-inspector/formula`（`packages/formula/`，规划中）的架构定位、四层内部结构、词法与文法规格、公开 API 契约及边缘不变量。该包提供纯 TypeScript、零第三方依赖的 SpreadsheetML 公式词法分析、只读 AST 解析、无损引用偏移与静态引用提取能力。
+本文档定义独立基础包 `@ooxml-inspector/formula`（`packages/formula/`）的架构定位、四层内部结构、词法与文法规格、公开 API 契约及边缘不变量。当前已落地**基础原语层**与**词法层**（`tokenizeFormula` 及配套类型），**语法树层**与**变换与分析层**为规划规格。该包提供纯 TypeScript、零第三方依赖的 SpreadsheetML 公式词法分析、只读 AST 解析、无损引用偏移与静态引用提取能力。
 
 - 整体架构与分层原则：[architecture.md](./architecture.md)
 - 规范术语表：[CONTEXT.md](../../CONTEXT.md)
@@ -33,7 +33,7 @@ flowchart TB
 | A1 形式公式的无损词法扫描（`tokenizeFormula`）与只读 AST 解析（`parseFormula`） | 公式求值、重算或类型推导 |
 | 完整解析工作表/3D/外部工作簿前缀与表格结构化引用（含转义解码） | 读取工作簿、校验表名/定义名称/外部链接是否存在 |
 | 动态数组溢出后缀 `#`、隐式交集前缀 `@` 与 `LAMBDA` 高阶调用 | R1C1 引用语法（XML 存储固定为 A1，见 §18.17.6.1） |
-| 基于 AST 与源码区间的无损引用偏移（`shiftFormula`）及越界 `#REF!` 退化 | 数据类型点号字段访问（如 `A1.Population`，首期暂不纳入） |
+| 基于 AST 与源码区间的无损引用偏移（`shiftFormula`）及越界 `#REF!` 退化 | 数据类型点号字段访问（如 `A1.Population`，当前不纳入） |
 | 静态区域识别、引用收集与只读 AST 遍历 | 格式化美化（pretty-print）或公式文本规范化改写 |
 
 ## 2. 核心设计取舍
@@ -43,7 +43,7 @@ flowchart TB
 - **放弃 ANTLR4 / Chevrotain / Lezer**：ANTLR4 运行时体积与预测机开销高且依赖构建期 codegen；Chevrotain 与 Lezer 引入外部运行时依赖，且无法声明式表达 Excel 的空白交集、坐标/名称上下文消歧与结构化引用嵌套转义。
 - **放弃 Peggy**：PEG 不支持左递归，表达后缀 `#`/`%`、高阶调用与空白交集需改写产生式并额外维护 codegen 与 TS 类型桥接。
 - **放弃第三方 npm 公式包**：JS/TS 生态中 MIT 许可、纯解析不绑求值且支持现代 Excel 语法的独立包普遍低 star 或停更多年，不适合作为基础依赖。
-- **手写可控性**：Excel 公式表达式文法不足 20 条规则，零依赖纯 TS 实现约 800–1200 行，错误区间精确到 UTF-16 偏移，风格与 [xml.md](./xml.md) 一致。
+- **手写可控性**：Excel 公式表达式文法不足 20 条规则，零运行时依赖的纯 TS 手写实现可将错误区间精确到 UTF-16 偏移并按需裁剪特性，风格与 [xml.md](./xml.md) 一致。
 
 ### 2.2 AST 消歧与 Span 切片无损重写分离
 
@@ -164,13 +164,13 @@ intra_table_ref = "[" inner_ref "]"
 inner_ref       = item_list
                 | col_range
                 | item_list "," col_range
-                | "@" [ col_range ] ;
+                | "@" [ col_range | simple_col_name ] ;
 item_list       = item_keyword
                 | "[#Headers]" "," "[#Data]"
                 | "[#Data]" "," "[#Totals]" ;
 item_keyword    = "[#All]" | "[#Data]" | "[#Headers]" | "[#Totals]" | "[#This Row]" ;
-col_range       = col_spec [ ":" col_spec ] ;
-col_spec        = "[" col_name_chars "]" | simple_col_name ;
+col_range       = bracketed_col [ ":" bracketed_col ] ;
+bracketed_col   = "[" col_name_chars "]" ;
 ```
 
 ### 4.3 关键消歧规则
@@ -244,7 +244,7 @@ export interface FormulaToken {
 export function tokenizeFormula(source: string): readonly FormulaToken[];
 ```
 
-### 5.2 只读 AST 与解析入口
+### 5.2 只读 AST 与解析入口（规划中）
 
 所有 AST 节点均为无循环父指针的纯只读对象（安全支持 `JSON.stringify`），统一携带 `readonly type` 与 `readonly range: TextRange`：
 
@@ -300,7 +300,7 @@ export interface ParseFormulaOptions {
 export function parseFormula(source: string, options?: ParseFormulaOptions): FormulaExpr;
 ```
 
-### 5.3 无损偏移与静态分析
+### 5.3 无损偏移与静态分析（规划中）
 
 ```ts
 /** @public */
@@ -357,7 +357,7 @@ export function walkFormula(node: FormulaExpr, visitor: (node: FormulaExpr) => v
 3. **数组常量约束**：禁止嵌套 `{...}`、引用/调用元素与不等行宽，违规抛 `FormulaError('INVALID_ARRAY_LITERAL')`。
 4. **错误字面量识别边界**：经典 8 种（`#DIV/0!`、`#N/A`、`#NAME?`、`#NULL!`、`#NUM!`、`#REF!`、`#VALUE!`、`#GETTING_DATA`）与 6 种现代错误（`#SPILL!`、`#CALC!`、`#FIELD!`、`#CONNECT!`、`#BLOCKED!`、`#UNKNOWN!`）在词法层均按大小写不敏感匹配为 `error` token 并保留原文。
 5. **嵌套深度与线性扫描**：`parseFormula` 超过 `maxDepth`（默认 `256`）抛出 `MAX_DEPTH_EXCEEDED`；词法层全程单遍无回溯扫描，避免正则 ReDoS。
-6. **空公式与尾随 token**：空串或纯空白抛出 `EMPTY_FORMULA`；顶层表达式解析结束后未抵达 `EOF` 抛出 `UNEXPECTED_TOKEN`。
+6. **空公式与尾随 token**：`parseFormula` 对空串或纯空白抛出 `EMPTY_FORMULA`（`tokenizeFormula` 对空串返回空数组，对纯空白返回单个 `whitespace` token）；顶层表达式解析结束后未抵达 `EOF` 抛出 `UNEXPECTED_TOKEN`。
 
 ## 7. 内部模块与单测目录划分
 
@@ -376,11 +376,11 @@ packages/formula/
 │   │   ├── structured-ref.ts       # 结构化引用微观解析（含外部 [book] 与单引号转义）
 │   │   ├── tokenizer.ts            # 无损线性词法扫描器（tokenizeFormula）
 │   │   └── index.ts
-│   ├── parser/                     # 语法树层（仅依赖 primitives、lexer）
+│   ├── parser/                     # 语法树层（规划中；仅依赖 primitives、lexer）
 │   │   ├── ast.ts                  # FormulaExpr、ArrayItemExpr 只读 AST 类型定义
 │   │   ├── parser.ts               # 递归下降 + Pratt 解析器与上下文消歧（parseFormula）
 │   │   └── index.ts
-│   ├── transforms/                 # 变换与分析层（仅依赖 primitives、parser）
+│   ├── transforms/                 # 变换与分析层（规划中；仅依赖 primitives、parser）
 │   │   ├── shift.ts                # 基于 AST + Span Patching 的无损偏移（shiftFormula）
 │   │   ├── analyze.ts              # extractStaticRange、collectReferences、walkFormula
 │   │   └── index.ts
@@ -389,10 +389,10 @@ packages/formula/
     ├── unit/
     │   ├── primitives/             # ref-atoms.test.ts、constants.test.ts
     │   ├── lexer/                  # sheet-prefix.test.ts、structured-ref.test.ts、tokenizer.test.ts
-    │   ├── parser/                 # precedence.test.ts、references.test.ts、literals-calls.test.ts、errors.test.ts
-    │   └── transforms/             # shift.test.ts、analyze.test.ts
+    │   ├── parser/                 # 规划中：precedence.test.ts、references.test.ts、literals-calls.test.ts、errors.test.ts
+    │   └── transforms/             # 规划中：shift.test.ts、analyze.test.ts
     └── integration/
-        └── public-api.test.ts      # 公开入口端到端回归
+        └── public-api.test.ts      # 规划中：公开入口端到端回归
 ```
 
 ## 8. 关联索引

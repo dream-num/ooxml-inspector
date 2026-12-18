@@ -9,7 +9,7 @@
 ## 运行环境与依赖
 
 - **运行环境**：Node.js 20+、Bun 与现代浏览器（纯 ESM，纯 TypeScript/JavaScript，零运行时依赖）。
-- **Peer 依赖**：无。
+- **Peer Dependencies**：无。
 
 ## 安装
 
