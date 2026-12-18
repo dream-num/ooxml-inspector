@@ -4047,7 +4047,45 @@ describe('Excel 透视缓存定义', () => {
         });
         expect(first?.xmlDocument()).toBe(first?.xmlDocument());
         expect(first?.xmlDocument().root.name).toBe('pivotCacheDefinition');
-        expect(first?.extLst.map((ext) => ext.type)).toEqual(['pivotCacheDefinition', 'unknown']);
+        expect(first?.extLst.map((ext) => ext.type)).toEqual([
+            'pivotCacheDefinition',
+            'dataSourceClean',
+        ]);
+    });
+
+    it.each([
+        ['edited', undefined, 7, 26],
+        ['reopened', true, 7, 26],
+        ['refreshed', true, 77, 96],
+    ] as const)('按源区域区分两份缓存的同步声明与实际记录 %s', (file, flag, amount, total) => {
+        const wb = openWorkbook(loadFixture(`excel-native/workbook/pivot-cache-${file}.xlsx`));
+        const sales = wb.worksheet('Sales');
+        expect(sales?.cell('C2').value).toBe(77);
+        expect(sales?.cell('B13').value).toBe(total);
+        const caches = wb.parts.workbook.pivotCaches.map(({ cacheId }) => {
+            const def = wb.parts.pivotCacheDefinition(cacheId);
+            const marker = def?.extLst.find((entry) => entry.type === 'dataSourceClean');
+            return {
+                ref: def?.cacheSource.worksheetSource?.ref,
+                marker,
+                item: wb.parts.pivotCacheRecords(cacheId)?.records[0]?.items.at(-1),
+            };
+        });
+        expect(caches).toHaveLength(2);
+        expect(caches).toContainEqual(
+            expect.objectContaining({
+                ref: 'A1:C5',
+                marker: flag === undefined ? undefined : expect.objectContaining({ value: flag }),
+                item: expect.objectContaining({ type: 'n', v: amount }),
+            }),
+        );
+        expect(caches).toContainEqual(
+            expect.objectContaining({
+                ref: 'E1:F4',
+                marker: expect.objectContaining({ value: true }),
+                item: expect.objectContaining({ type: 'n', v: 5 }),
+            }),
+        );
     });
 
     it('保留混合字段中布尔、数字、错误和空值的顺序', () => {

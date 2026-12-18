@@ -171,6 +171,8 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 `PivotCacheDefinitionPart.extLst` 的 `pivotCacheDefinition` 分支保留 `pivotCacheId` 和四个可选布尔属性。省略时为 `undefined`。切片器缓存使用的 `pivotCacheId` 与工作簿的 `cacheId` 分属不同的声明，跨 Part 的关联检查留给 Facade。
 
+同一列表中的 [`dataSourceClean`](../../research/xlsx/pivot-cache-data-source-clean.md) 分支保留扩展 URI 和布尔声明。Excel 能打开显式假值和空元素，重存时均写为真。为区分输入，省略扩展时没有条目，空元素保留条目且 `value` 为 `undefined`，显式 `0` 或 `false` 为 `false`。已知 URI 下须恰有一个指定命名空间的元素。加载缓存定义时拒绝子元素及不符合布尔词法的非空文本。重开工作簿再保存可以恢复标记而保留旧记录，因此不据此判断数据是否同步。
+
 ### 3.2 Part Model 总览与按需加载策略
 
 | OOXML Part | 顶层类型 | 访问入口 | 加载时机与缓存 | 关键范围与边界 |
@@ -309,7 +311,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `INVALID_EXTENDED_PROPERTIES` | `extended-properties` 关系多于一个、目标 Part 缺失、`docProps/app.xml` 根节点不是 `<Properties>`，或重复/未知子元素、变体向量或标量值非法 |
 | `INVALID_CUSTOM_PROPERTIES` | `custom-properties` 关系多于一个、目标 Part 缺失、`docProps/custom.xml` 根节点不是 `<Properties>`，或 `<property>` 缺失必填项、`pid < 2`、重复 `(fmtid, pid)` 或变体值非法 |
 | `INVALID_EXTERNAL_LINK` | `<externalReference r:id>` 关系/目标 Part 缺失或类型不是 `externalLink`、`externalLink*.xml` 根节点不是 `<externalLink>`，或子区块冲突/乱序、必填属性缺失或属性非法 |
-| `INVALID_PIVOT_CACHE_DEFINITION` | 按需读取时，定义关系缺失、类型错误、指向外部或目标不存在，或定义中的区块顺序、必填项、已解析属性值、字段分组或 x14 透视缓存扩展不合法 |
+| `INVALID_PIVOT_CACHE_DEFINITION` | 按需读取时，定义关系缺失、类型错误、指向外部或目标不存在，或定义中的区块顺序、必填项、已解析属性值、字段分组或 已知透视缓存扩展不合法 |
 | `INVALID_PIVOT_CACHE_RECORDS` | 定义声明的记录关系缺失、类型错误、指向外部或目标不存在，或记录结构、必填项、已解析属性值不合法 |
 | `INVALID_CHARTSHEET` | 图表工作表自定义视图非法，或 `<sheet r:id>` 对应的 `chartsheet` 目标 Part 缺失、`chartsheets/sheet*.xml` 根节点不是 `<chartsheet>`，或缺少 `<sheetViews>`/`<drawing>`、子元素乱序、Strict 含旧式元素/属性或属性非法 |
 | `INVALID_THREADED_COMMENTS` | `threadedComment` 关系多于一个、目标 Part 缺失、`threadedComment*.xml` 根节点不是 `<ThreadedComments>`，或子元素乱序、GUID/时间/布尔非法或 mention 范围越界 |
@@ -330,6 +332,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
     [透视缓存定义、字段和共享项](../../research/xlsx/pivot-cache-definition.md) 记录未保存源记录时的声明计数及共享项的取值边界。
     [透视缓存字段分组](../../research/xlsx/pivot-field-groups.md) 记录离散映射、日期与数值边界，以及缺失分组项时的打开结果。
     [合并计算来源](../../research/xlsx/pivot-consolidation.md) 记录来源区域、页项索引和同名标签。
+    [透视缓存同步声明](../../research/xlsx/pivot-cache-data-source-clean.md) 对比修改、重开和刷新后的标记与缓存记录。
     [透视缓存记录、共享索引与重算](../../research/xlsx/pivot-cache-records.md) 记录修改共享索引后的汇总变化和日期序列号边界。
     [切片器引用](../../research/xlsx/slicer-references.md) 记录工作簿与工作表的扩展 URI 及透视缓存标识。
     [切片器视图](../../research/xlsx/slicers.md) 记录同一文件内的多个视图与显示属性重存结果。
