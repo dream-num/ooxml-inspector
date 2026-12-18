@@ -77,6 +77,7 @@ packages/xlsx/
 │   │   ├── chartsheet/               # xl/chartsheets/sheet*.xml
 │   │   ├── persons/                  # xl/persons/person.xml ([MS-XLSX])
 │   │   ├── threaded-comments/        # xl/threadedComments/threadedComment*.xml ([MS-XLSX])
+│   │   ├── form-control-properties/  # xl/ctrlProps/ctrlProp*.xml
 │   │   ├── slicers/                  # xl/slicers/slicer*.xml
 │   │   └── drawing/                  # xl/drawings/drawing*.xml（xdr: 宿主，复用 drawingml）
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面（详设见 facade.md）
@@ -172,6 +173,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `xl/chartsheets/sheet*.xml` | `ChartsheetPart` | `cs.parts.chartsheet` | 首次经 `wb.chartsheet*()`/`sheet*()`/`activeSheet()` 访问；按路径复用 Part | `sheetViews` 与 `drawing` 必填、页面设置、Transitional 旧式引用、`extLst` |
 | `xl/persons/person.xml` | `PersonsPart` | `wb.parts.persons()` | 首次调 `wb.parts.persons()`、`wb.person()` 或解引用线程批注人员；`FWorkbook` 缓存 | `[MS-XLSX]` 人员目录（`id` 唯一）、`extLst` |
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次调 `ws.parts.threadedComments()`、`ws.threadedComments()` 或 `FCell.threadedComments()`；按路径复用 Part 并缓存 | `[MS-XLSX]` 线程批注与 `mentions` 范围校验、`extLst` |
+| `xl/ctrlProps/ctrlProp*.xml` | `FormControlPropertiesPart` | `ws.parts.formControlProperties(rId)` 或 `ws.parts.formControlProperties()` | 按需沿控件关系加载，按路径复用 Part | 状态、链接公式、列表项和扩展 |
 | `xl/slicers/slicer*.xml` | `SlicersPart` | `ws.parts.slicers()` | 首次调用时按声明顺序读取，按路径复用 Part 并缓存 | 视图列表、缓存名称、标题、样式和布局属性 |
 | `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | `xdr:` 3 类锚点与 5 类对象，内部 `a:` 子树委托 `drawingml`（`CT_Drawing` 规范无 `<extLst>`） |
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
@@ -180,6 +182,10 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 `WorksheetPart.controls` 按文档顺序保留 `WorksheetControlEntry`，缺失时为空数组。`type` 为 `control` 时读取控件自身的 `shapeId`、`rId`、名称和可选 `controlPr`。`controlPr.rId` 单独保存。锚点沿用 `DrawingMarker` 坐标，另保留端点的 `namespace`，便于区分 Excel 与 Schema 的写法。工作表解析不加载控件属性文件，不执行宏或解析链接单元格。
 
 `type` 为 `alternateContent` 时，`scope` 区分包裹列表的 `controls` 和包裹条目的 `control`。各个 `choices` 及可选 `fallback` 都有自己的 `controls`，只保留相关声明。读取器保留 `requires` 原文，不选择分支。名称判重与 65535 项上限只检查同级直接声明。工作表根部和控件列表的兼容性分支最多下钻 32 层。
+
+`ws.parts.formControlProperties(rId)` 只沿当前工作表声明的 `control.rId` 加载指定的 `ctrlProp`。未声明或指向嵌入控件持久化文件时返回 `undefined`。无参调用按声明顺序遍历所有选择和回退分支，跳过嵌入控件持久化关系，保留重复引用的位置。没有表单属性时返回空数组。全部成功后才缓存数组，一个坏目标不会妨碍单独读取其他控件。
+
+`FormControlPropertiesPart` 保留显式属性、可选的 `itemLst` 和两级扩展。公式与内联项可以并存，读取时不选择数据来源，也不核对索引与来源区域的大小。按 [Excel 实测](../../research/xlsx/form-control-properties.md)，`multi` 和 `extended` 都允许 `multiSel`，保留原文并区分空串与省略。`sel` 和 `multiSel` 可同时出现，分别保留。
 
 `WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。重复引用保留位置，同路径复用同一实例。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和筛选等区块可通过 `xmlDocument()` 查看。
 
@@ -227,6 +233,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `INVALID_CHARTSHEET` | `<sheet r:id>` 对应的 `chartsheet` 目标 Part 缺失、`chartsheets/sheet*.xml` 根节点不是 `<chartsheet>`，或缺少 `<sheetViews>`/`<drawing>`、子元素乱序、Strict 含旧式元素/属性或属性非法 |
 | `INVALID_THREADED_COMMENTS` | `threadedComment` 关系多于一个、目标 Part 缺失、`threadedComment*.xml` 根节点不是 `<ThreadedComments>`，或子元素乱序、GUID/时间/布尔非法或 mention 范围越界 |
 | `INVALID_PERSONS` | `person` 关系多于一个、目标 Part 缺失、`person.xml` 根节点不是 `<personList>`，或缺失 `displayName`/`id`、重复 `id` 或 GUID 非法 |
+| `INVALID_FORM_CONTROL_PROPERTIES` | 控件关系缺失或类型不符、`ctrlProp` 指向外部或目标不存在，属性文件根元素、子元素或属性非法 |
 | `INVALID_SLICERS` | 工作表的视图关系缺失、类型不符、指向外部或目标不存在，视图集合或属性非法 |
 | `INVALID_DRAWING` | `<drawing r:id>` 关系/目标 Part 缺失或类型不是 `drawing`、`drawing*.xml` 根节点不是 `<xdr:wsDr>`，或锚点/对象结构与内嵌 DrawingML 校验失败 |
 
@@ -260,6 +267,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；
 17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`；
 18. [worksheet/extra-blocks.md](../../research/xlsx/worksheet/extra-blocks.md)：`<protectedRanges>`、顶层 `<sortState>`、`<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>`、`<ignoredErrors>` 及 `<drawing>`/`<legacyDrawing>`/`<legacyDrawingHF>`/`<picture>`；
+    [表单控件属性](../../research/xlsx/form-control-properties.md) 对照扩展多选和内联列表的写出与重存结果。
     [工作表控件](../../research/xlsx/worksheet/controls.md) 对照锚点命名空间、两层兼容性分支和属性文件。
     [worksheet/x14-sparklines.md](../../research/xlsx/worksheet/x14-sparklines.md) 记录迷你图目标属性和组顺序在重存前后的变化。
 19. [metadata.md](../../research/xlsx/metadata.md)：`xl/metadata.xml`（`XLDAPR` 动态数组元数据、`metadataTypes`、`metadataStrings`、`futureMetadata`、`cellMetadata` 与 `valueMetadata`）；

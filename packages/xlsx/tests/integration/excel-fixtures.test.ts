@@ -2390,3 +2390,61 @@ it('Excel 在工作表控件列表和每个控件外各写一层 x14 选择分�
     ]);
     expect(wb.worksheet('SingleCell')?.parts.worksheet.controls).toEqual([]);
 });
+
+it('按控件声明顺序读取 Excel 表单属性，分别保留选择状态、来源公式与内联项', () => {
+    const first = openWorkbook(loadFixture('excel-native/worksheet/form-controls.xlsx')).worksheet(
+        'Empty',
+    )?.parts;
+    if (!first) throw new Error('Missing worksheet Empty');
+    expect(first.formControlProperties()).toMatchObject([
+        {
+            objectType: 'CheckBox',
+            checked: 'Checked',
+            fmlaLink: '$A$2',
+            lockText: true,
+            noThreeD: true,
+        },
+        { objectType: 'CheckBox', checked: 'Mixed' },
+        { objectType: 'CheckBox', checked: undefined },
+        {
+            objectType: 'Drop',
+            fmlaRange: '$F$1:$F$3',
+            sel: 2,
+            dropStyle: 'comboedit',
+            itemLst: undefined,
+        },
+        { objectType: 'Spin', min: 3, max: 70, inc: 2, page: 10, val: 15 },
+    ]);
+    const second = openWorkbook(
+        loadFixture('excel-native/worksheet/form-control-properties.xlsx'),
+    ).worksheet('Empty')?.parts;
+    if (!second) throw new Error('Missing worksheet Empty');
+    const menu = second.formControlProperties('rId10');
+    const all = second.formControlProperties();
+    expect(all).toMatchObject([
+        { objectType: 'List', seltype: 'extended', multiSel: '3', sel: 2, fmlaRange: '$G$1:$G$3' },
+        {
+            objectType: 'Scroll',
+            horiz: true,
+            min: 5,
+            max: 30000,
+            page: 31,
+            val: 14,
+            fmlaLink: '$A$4',
+        },
+        { objectType: 'Radio', firstButton: true, fmlaLink: '$A$6', checked: undefined },
+        { objectType: 'Radio', checked: 'Checked', firstButton: undefined, fmlaLink: undefined },
+        { objectType: 'Label', lockText: true },
+        { objectType: 'GBox', noThreeD: true },
+        { objectType: 'Button', lockText: true },
+        {
+            objectType: 'Drop',
+            fmlaRange: undefined,
+            sel: 2,
+            itemLst: {
+                items: [{ val: 'Tea & Coffee' }, { val: 'L_x0041_' }, { val: 'Tea & Coffee' }],
+            },
+        },
+    ]);
+    expect(menu).toBe(all[7]);
+});
