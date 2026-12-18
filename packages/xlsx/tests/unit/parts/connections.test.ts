@@ -68,6 +68,7 @@ describe('工作簿连接', () => {
                 name: 'R\nS',
                 uid: undefined,
                 refreshedVersion: 255,
+                reconnectionMethod: undefined,
                 textPr: undefined,
                 keepAlive: undefined,
                 extLst: [{ uri: 'urn:test', type: 'unknown' }],

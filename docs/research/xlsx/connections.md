@@ -39,8 +39,7 @@ Part 1 §18.13.10–12 与两版 `sml.xsd` 的 `CT_TextPr`、`CT_TextFields`、`
 
 ### 边界输入读取与重存
 
-**重连方式与正文不一致**。在分隔符样张的副本上只改 `connection.reconnectionMethod`，不刷新数据。输入 1 时重存省略该属性，3 和 4 均保留。[输入 04 的样张](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/connection-reconnect.xlsx)重存后写为 4。将输入 4 的输出再次保存，数值仍为 4。输入 0 时 Excel 提示恢复，选择“否”，没有重存文件。
-
+**重连方式与正文不一致**。在分隔符样张的副本上只改 `connection.reconnectionMethod`，不刷新数据。输入 1 时重存省略该属性，3 和 4 均保留。输入 `04` 后，[重存样张](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/connection-reconnect.xlsx)写为 4。将输入 4 的输出再次保存，数值仍为 4。输入 0 时 Excel 提示恢复，选择“否”，没有重存文件。
 
 只改变分隔符样张的 `textPr` 编码声明。每组用独立副本打开，读取查询表的 `text file platform` 后保存，均未刷新。
 
