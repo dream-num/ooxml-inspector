@@ -660,8 +660,13 @@ function readFilterValue(r: XmlReader, tag: XmlStartTag, path: string, code: Xls
     const raw = tag.attr('val');
     if (raw === undefined) return undefined;
     const value = decodeXstring(raw);
-    if (tag.namespace === X14 && value.length > 65535 && Array.from(value).length > 65535)
-        throw new XlsxError(code, `Too long x14:${tag.name} value in ${path}`, { path });
+    if (tag.namespace === X14 && value.length > 65535) {
+        let length = 0;
+        for (const _ of value) {
+            if (++length > 65535)
+                throw new XlsxError(code, `Too long x14:${tag.name} value in ${path}`, { path });
+        }
+    }
     return value;
 }
 
@@ -810,16 +815,22 @@ function readFilters(
             return;
         }
         if (!extended && child.namespace === MC_NS && child.name === 'AlternateContent') {
+            let recognized = false;
             const alt = readAlternatives(
                 r,
                 child,
                 partPath,
                 errorCode,
                 isFilterNamespace,
-                () => readFilterValues(r, true, partPath, errorCode),
-                () => readFilterValues(r, false, partPath, errorCode),
+                () => {
+                    const values = readFilterValues(r, true, partPath, errorCode);
+                    if (values.filters.length) recognized = true;
+                    return values;
+                },
+                () =>
+                    recognized ? readFilterValues(r, false, partPath, errorCode) : { filters: [] },
             );
-            if (!alt.choices.some((c) => c.filters.length)) return;
+            if (!recognized) return;
             alternateContents.push(alt);
         } else if (child.name === 'filter' && (extended ? child.namespace === X14 : standard)) {
             filters.push({ val: readFilterValue(r, child, partPath, errorCode) });

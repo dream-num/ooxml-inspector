@@ -2586,6 +2586,17 @@ describe('长文本筛选的兼容性分支', () => {
         ).toEqual([]);
     });
 
+    it('仅在识别出 x14 文本值时按值列表规则校验回退', () => {
+        const future = '<m:Choice Requires="p"><p:futureDateGroup/></m:Choice>';
+        const date =
+            '<m:Fallback><dateGroupItem year="2020" dateTimeGrouping="year"/></m:Fallback>';
+        const list = (branches: string) => `<filters>${open}${branches}${date}${end}</filters>`;
+        expect(parse(list(future))?.filters?.alternateContents).toEqual([]);
+        expect(() => parse(list(choice(val) + future))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+
     it('按解码后的字符数校验 x14 值，不把 255 当成读取上限', () => {
         const value = `${'😀'.repeat(65534)}_x0041_`;
         const col = parse(wrap(`<filters><v:filter val="${value}"/></filters>`));
