@@ -13,14 +13,16 @@ docs/research/
 │   ├── theme.md          # 独立 Part（a:theme）
 │   ├── chart.md          # 独立 Part（c:chartSpace）；子题增多时拆为 chart/
 │   └── main/             # DrawingML Main（a:）跨宿主共享元素（如 tile.md、几何/填充/文本）
-└── xlsx/                 # SpreadsheetML（未来 docx/、pptx/ 按相同层级平铺）
-    ├── <part>.md         # 独立且单一的 Part（workbook.md、table.md、comments.md、pivot-*.md 等）
-    ├── worksheet/        # 工作表子区块与扩展（cells.md、merge-cells.md、x14-*.md 等）
-    └── styles/           # 样式表总览（overview.md）、单区块与跨区块语义专题
+├── xlsx/                 # SpreadsheetML
+│   ├── <part>.md         # 独立且单一的 Part（workbook.md、table.md、comments.md、pivot-*.md 等）
+│   ├── worksheet/        # 工作表子区块与扩展（cells.md、merge-cells.md、x14-*.md 等）
+│   └── styles/           # 样式表总览（overview.md）、单区块与跨区块语义专题
+└── pptx/                 # PresentationML（未来 docx/ 按相同层级平铺）
+    └── presentation.md   # 演示文稿主 Part（后续按单 Part 或子主题平铺）
 ```
 
 - **单篇粒度**：每篇聚焦一个可独立查阅和引用的规则单元；文件名用小写英文与连字符。复杂 Part 在对应子目录按**子区块/元素**或**独立语义专题**拆篇，并可设 `overview.md` 放 Part 级定位与公共规则；相关的小区块可适当合并（如 `views-and-page.md`）。
-- **测试样张**：归档到对应包的样张目录（如 [XLSX 样张清单](../../packages/xlsx/tests/fixtures/README.md)），研究文档以相对链接引用。
+- **测试样张**：归档到对应包的样张目录（如 [XLSX 样张清单](../../packages/xlsx/tests/fixtures/README.md)、[PPTX 样张清单](../../packages/pptx/tests/fixtures/README.md)），研究文档以相对链接引用。
 - **调研脚本与实测数据**：样张构造复杂或需重复比对验证时，将确定性脚本（`probe-*.py`）或数据表（如 `font-tint.csv`）放在对应主题目录，并在文中写明运行命令、前提与第三方依赖版本（优先使用 Python 标准库）。
 
 ## 证据与写作规范

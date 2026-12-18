@@ -5,6 +5,7 @@ import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readRevisionUid } from '../shared/revision-uid.js';
 
 /**
  * 数据验证类型枚举（`ST_DataValidationType`，ECMA-376 Part 1 §18.18.21）。
@@ -62,6 +63,8 @@ export type DataValidationImeMode =
  * @public
  */
 export interface DataValidation {
+    /** 当前规则的修订标识（xr:uid）。 */
+    readonly uid: string | undefined;
     readonly sqref: string;
     readonly type: DataValidationType | undefined;
     readonly errorStyle: DataValidationErrorStyle | undefined;
@@ -84,6 +87,8 @@ export interface DataValidation {
  * @public
  */
 export interface DataValidations {
+    /** 声明的标准规则条数，实际条数见 dataValidations.length。 */
+    readonly count: number | undefined;
     readonly disablePrompts: boolean | undefined;
     readonly xWindow: number | undefined;
     readonly yWindow: number | undefined;
@@ -133,7 +138,7 @@ export function readDataValidations(
     tag: XmlStartTag,
     partPath: string,
 ): DataValidations {
-    const { disablePrompts, xWindow, yWindow } = readDataValidationsAttributes(tag, partPath);
+    const attrs = readDataValidationsAttributes(tag, partPath);
     const dataValidations: DataValidation[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'dataValidation')) {
@@ -150,7 +155,7 @@ export function readDataValidations(
         );
     }
 
-    return { disablePrompts, xWindow, yWindow, dataValidations };
+    return { ...attrs, dataValidations };
 }
 
 function readDataValidation(r: XmlReader, tag: XmlStartTag, partPath: string): DataValidation {
@@ -237,6 +242,7 @@ export function readDataValidationsAttributes(tag: XmlStartTag, partPath: string
 
 export function readDataValidationAttributes(tag: XmlStartTag, partPath: string) {
     return {
+        uid: readRevisionUid(tag, partPath, 'INVALID_WORKSHEET'),
         type: parseOptionalEnum<DataValidationType>(tag.attr('type'), DV_TYPES, 'type', partPath),
         errorStyle: parseOptionalEnum<DataValidationErrorStyle>(
             tag.attr('errorStyle'),

@@ -14,8 +14,9 @@
   - `themeElements` 必填，按序包含 `clrScheme` → `fontScheme` → `fmtScheme` → `extLst?`。
   - `clrScheme` 必须按序声明 12 个颜色槽位：`dk1`、`lt1`、`dk2`、`lt2`、`accent1`..`accent6`、`hlink`、`folHlink`。
   - `fontScheme` 必须包含 `majorFont` 与 `minorFont`，各自按序包含必填 `latin`、`ea`、`cs` 及 0..n 个 `<a:font script="..." typeface="..."/>`。
-  - `fmtScheme` 的 `name` 可省略，四个列表 `fillStyleLst`、`lnStyleLst`、`effectStyleLst`、`bgFillStyleLst` 依次各出现一次。Part 1 §20.1.4.1.7、.12–14、.21 描述了三档样式。Part 1 和 Part 4 的 `dml-main.xsd` 对每个列表均规定 `minOccurs="3"` 和 `maxOccurs="unbounded"`。
+  - `fmtScheme` 的 `name` 可省略，四个列表 `fillStyleLst`、`lnStyleLst`、`effectStyleLst`、`bgFillStyleLst` 依次各出现一次。Part 1 §20.1.4.1.7、.11–14、.21 描述了三档样式；Part 1 和 Part 4 的 `dml-main.xsd` 对每个列表均规定 `minOccurs="3"` 和 `maxOccurs="unbounded"`。
   - 两个填充列表均使用 `EG_FillProperties`，每项为 `noFill`、`solidFill`、`gradFill`、`blipFill`、`pattFill` 或 `grpFill`（§20.1.8、附录 A.4.1）。线条列表包含 `ln`，其可选线宽 `w` 为 0–20116800 EMU（§20.1.2.2.24、§20.1.10.35）。效果列表包含 `effectStyle`。
+  - 每个 `effectStyle` 必须先声明一个 `effectLst` 或 `effectDag`，随后依次允许一个 `scene3d` 和一个 `sp3d`，两者均可省略。效果图和效果列表见 Part 1 §20.1.8.25–26。
 - **Strict 与 Transitional 百分比差异**：
   - Transitional 中 `ST_*Percentage` 为 `ST_*PercentageDecimal`（1/1000 百分点整数，如 `50000`）与 `s:ST_*Percentage`（带 `%` 字符串，如 `"50%"`）的联合；
   - Strict 中 `ST_*Percentage` 移除整数形式，仅允许带 `%` 字符串。
@@ -45,13 +46,27 @@ Crop 三条线均声明 `algn="in"`，填充颜色为 `phClr`。第二项背景�
 
 ### 边界输入读取与重存
 
-分别用 Excel 重存母本和脱敏后的两个主题副本，三份 `xl/theme/theme1.xml` 均与各自重存前逐字节一致。
+分别用 Excel 重存母本和脱敏后的 Crop、Organic 主题副本，三份 `xl/theme/theme1.xml` 均与各自重存前逐字节一致。
+
+在[绘图母本](../../../packages/xlsx/tests/fixtures/excel-native/drawing/shapes-chart-picture.xlsx)中，前两项效果样式都是空的 `effectLst`，第三项包含黑色外阴影，`dist="19050"`，颜色变换为 `alpha val="63000"`。通过 AppleScript 在独立副本上分别应用 Depth 和 Office 2013 - 2022 Theme，主题名称改变，三项效果样式与母本相同。脱敏重存后，两份 `xl/theme/theme1.xml` 各自逐字节不变。
+
+对母本分别做下表中的单项修改。每组再复制一份，仅移除工作簿的 `workbookPr@defaultThemeVersion`。保留原值 `202300` 时，三组重存结果都恢复为母本的效果列表。省略版本时，重存结果如下。
+
+| 合成输入 | 省略默认主题版本后的重存结果 |
+| --- | --- |
+| 在末尾追加一项空效果列表 | 保留第四项 |
+| 把首项的空列表换成 `<a:effectDag/>` | 保留效果图，写出 `name=""` 与子元素 `<a:effect ref="fillLine"/>` |
+| 在首项中加入发光和柔化边缘 | 保留 `glow rad="57150"`、颜色 `srgbClr val="0C2238"` 和 `softEdge rad="31750"` |
+
+[四项效果样张](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/theme-effects.xlsx)合并了这些输入。移除默认主题版本后，首项设置发光和柔化边缘，第二项改为空效果图，第三项保留外阴影，第四项使用空列表。Excel 补写效果图的名称和引用。脱敏后再次重存，主题 XML 逐字节不变。
+
+[默认主题版本 124226 的重存件](../../../packages/xlsx/tests/fixtures/excel-resaved/styles/theme-version-124226.xlsx)三项都含外阴影，`dist` 依次为 20000、23000、23000。第三项还在效果列表后依次声明 `scene3d` 和 `sp3d`。再次重存，主题 XML 逐字节不变。
 
 ## 未实测范围
 
-以下分支仅核对 ECMA-376 Part 1 §20.1 XSD，未在 Excel for Mac 中独立触发保存验证。未实测 Windows Excel、Excel for the Web 或超过三项的样式列表重存。
+未在 Windows Excel 或 Excel for the Web 实测，也未实测超过三项的填充/线条/背景填充样式列表重存。效果样式的重存仅覆盖上表所述变体、组合样张与列出的主题。以下分支仅核对 ECMA-376 Part 1 §20.1 XSD，未在 Excel for Mac 中独立触发保存验证。
 
 - Strict 命名空间（`http://purl.oclc.org/ooxml/drawingml/main`）与带 `%` 后缀百分比字面量的原生保存输出；
 - `scrgbClr`、`hslClr`、`prstClr` 颜色变体及除 `tint`/`shade`/`alpha`/`lumMod`/`satMod` 外的其余颜色变换；
 - 非空 `<a:extraClrSchemeLst>`（含 `<a:clrMap>`）与 `<a:custClrLst>`；
-- `CT_TextFont` 的 `pitchFamily` 与 `charset` 显式属性。
+- 主题字体的 `pitchFamily` 与 `charset` 显式属性。形状中的同类属性见[绘图文本的字体声明](main/text-fonts.md)。

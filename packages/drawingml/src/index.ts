@@ -4,6 +4,7 @@ export type {
     ChartAxisScaling,
     ChartBuiltInUnit,
     ChartDisplayUnits,
+    ChartDisplayUnitsLabel,
 } from './chart/axes.js';
 export type {
     ChartAxDataSource,
@@ -29,6 +30,16 @@ export type {
     ChartTrendlineLabel,
     ChartTx,
 } from './chart/data.js';
+export { parseChartStylePart } from './chart-style.js';
+export type {
+    ChartStyleColor,
+    ChartStyleEntry,
+    ChartStyleMarkerLayout,
+    ChartStylePart,
+    ChartStyleReference,
+} from './chart-style.js';
+export { parseChartColorStylePart } from './chart-color-style.js';
+export type { ChartColorStylePart, ChartColorStyleVariation } from './chart-color-style.js';
 export { parseChartPart } from './chart/index.js';
 export type {
     Chart,
@@ -40,6 +51,7 @@ export type {
     ChartPageMargins,
     ChartPageSetup,
     ChartPart,
+    ChartPivotFormat,
     ChartPivotSource,
     ChartPlotArea,
     ChartPrintSettings,
@@ -48,6 +60,7 @@ export type {
 } from './chart/index.js';
 export type {
     ChartAreaSeries,
+    ChartBandFormat,
     ChartBarSeries,
     ChartBubbleSeries,
     ChartLineSeries,
@@ -57,7 +70,10 @@ export type {
     ChartScatterSeries,
     ChartSeriesBase,
     ChartSurfaceSeries,
+    ChartUpDownBar,
+    ChartUpDownBars,
 } from './chart/series.js';
+export type { ChartPictureOptions, ChartSurface } from './chart/surface.js';
 export type {
     ChartLayout,
     ChartLines,
@@ -76,11 +92,23 @@ export { DrawingMlError } from './errors.js';
 export type { DrawingMlErrorCode, DrawingMlErrorOptions } from './errors.js';
 export { isDrawingColorTag, readDrawingColor, readDrawingColorElement } from './main/color.js';
 export type {
+    DrawingBlip,
+    DrawingBlipExtension,
+    DrawingUseLocalDpiExtension,
+} from './main/blip.js';
+export type { DrawingBlipEffect } from './main/blip-effects.js';
+export type {
     DrawingColor,
     DrawingColorTransform,
     SchemeColorVal,
     SystemColorVal,
 } from './main/color.js';
+export type {
+    DrawingEffectList,
+    DrawingGlow,
+    DrawingOuterShadow,
+    DrawingSoftEdge,
+} from './main/effects.js';
 export {
     parseDrawingCoordinate,
     parsePositiveCoordinate,
@@ -98,6 +126,36 @@ export type {
     DrawingSize2D,
     DrawingTransform2D,
 } from './main/geometry.js';
+export {
+    readDrawingNonVisualShapeProps,
+    readDrawingNonVisualPictureProps,
+    readDrawingNonVisualConnectorProps,
+    readDrawingNonVisualGraphicFrameProps,
+    readDrawingNonVisualGroupShapeProps,
+} from './main/non-visual-locks.js';
+export type {
+    DrawingConnection,
+    DrawingNonVisualShapeProps,
+    DrawingShapeLocks,
+    DrawingNonVisualPictureProps,
+    DrawingPictureLocks,
+    DrawingNonVisualConnectorProps,
+    DrawingConnectorLocks,
+    DrawingNonVisualGraphicFrameProps,
+    DrawingGraphicFrameLocks,
+    DrawingNonVisualGroupShapeProps,
+    DrawingGroupShapeLocks,
+} from './main/non-visual-locks.js';
+export type {
+    DrawingBackdrop,
+    DrawingCamera,
+    DrawingLightRig,
+    DrawingPoint3D,
+    DrawingScene3D,
+    DrawingSphereCoords,
+    DrawingVector3D,
+} from './main/scene3d.js';
+export type { DrawingBevel, DrawingShape3D } from './main/shape3d.js';
 export type {
     DrawingAdjPoint2D,
     DrawingAdjustHandle,
@@ -108,6 +166,13 @@ export type {
     DrawingPathCommand,
     DrawingPresetGeometry,
 } from './main/shape-geometry.js';
+export type { DrawingEmbeddedWavAudioFile, DrawingHyperlink } from './main/hyperlink.js';
+export { readNonVisualDrawingProps } from './main/non-visual.js';
+export type {
+    DrawingCreationIdExtension,
+    DrawingNonVisualExtension,
+    DrawingNonVisualProps,
+} from './main/non-visual.js';
 export {
     isDrawingFillTag,
     readDrawingBlipFill,
@@ -115,33 +180,50 @@ export {
     readDrawingGroupShapeProperties,
     readDrawingLineProperties,
     readDrawingShapeProperties,
-    readNonVisualDrawingProps,
 } from './main/shape-props.js';
 export type {
-    DrawingBlip,
     DrawingBlipFill,
     DrawingDashStop,
     DrawingFill,
+    DrawingGradientShade,
     DrawingGradientStop,
     DrawingGroupShapeProperties,
     DrawingLineDash,
     DrawingLineJoin,
     DrawingLineEndProperties,
     DrawingLineProperties,
-    DrawingNonVisualProps,
     DrawingShapeProperties,
     DrawingStretchInfo,
     DrawingTileInfo,
 } from './main/shape-props.js';
+export { readDrawingShapeStyle } from './main/shape-style.js';
+export type {
+    DrawingFontReference,
+    DrawingShapeStyle,
+    DrawingStyleMatrixReference,
+} from './main/shape-style.js';
+export type { DrawingTextAutofit, DrawingTextBodyPr } from './main/text-body-properties.js';
 export { drawingTextBodyToPlainText, readDrawingTextBody } from './main/text-body.js';
 export type {
     DrawingTextBody,
-    DrawingTextBodyPr,
+    DrawingTextListStyle,
     DrawingTextParagraph,
     DrawingTextParagraphPr,
     DrawingTextRun,
     DrawingTextRunPr,
+    DrawingTextUnderlineFill,
+    DrawingTextUnderlineLine,
+    DrawingTextSpacing,
+    DrawingTextTabStop,
 } from './main/text-body.js';
+export type {
+    DrawingTextAutonumberScheme,
+    DrawingTextBullet,
+    DrawingTextBulletColor,
+    DrawingTextBulletFont,
+    DrawingTextBulletSize,
+} from './main/text-bullet.js';
+export type { DrawingTextFont } from './main/text-font.js';
 export { parseThemePart } from './main/theme.js';
 export type {
     ColorMapping,
@@ -151,9 +233,49 @@ export type {
     ExtraColorScheme,
     FontCollection,
     SupplementalFont,
+    ThemeEffectStyle,
     ThemeElements,
     ThemeFont,
     ThemeFontScheme,
     ThemeFormatScheme,
     ThemePart,
 } from './main/theme.js';
+export type { ThemeExtension, ThemeFamilyExtension } from './main/theme-extensions.js';
+export { DRAWINGML_CHART_EX_NS } from './chart-ex/reader.js';
+export { parseChartExPart } from './chart-ex/index.js';
+export type {
+    ChartExPart,
+    ChartExChart,
+    ChartExSeries,
+    ChartExDataPoint,
+    ChartExPlotSurface,
+    ChartExPosition,
+    ChartExAxisId,
+} from './chart-ex/index.js';
+export type {
+    ChartExChartData,
+    ChartExDashboard,
+    ChartExDimension,
+    ChartExFormula,
+    ChartExLevel,
+    ChartExText,
+} from './chart-ex/data.js';
+export type {
+    ChartExLayoutProperties,
+    ChartExBinning,
+    ChartExBinValue,
+} from './chart-ex/layout.js';
+export type {
+    ChartExDataLabelProperties,
+    ChartExDataLabel,
+    ChartExDataLabels,
+} from './chart-ex/data-labels.js';
+export type {
+    ChartExAxis,
+    ChartExScaling,
+    ChartExAxisText,
+    ChartExAxisTitle,
+    ChartExAxisUnits,
+    ChartExGridlines,
+    ChartExTickMarks,
+} from './chart-ex/axis.js';

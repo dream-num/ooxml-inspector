@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-面向格式包（如 `@ooxml-inspector/xlsx` 及后续 `docx`/`pptx`）复用的纯 TypeScript DrawingML 内部共享解析包，覆盖 ECMA-376 Part 1 §20.1（`a:` DrawingML Main）与 §21.2（`c:` DrawingML Chart）的流式只读解析。
+面向格式包（如 `@ooxml-inspector/xlsx` 及后续 `docx`/`pptx`）复用的纯 TypeScript DrawingML 内部共享解析包，覆盖 ECMA-376 Part 1 §20.1（`a:` DrawingML Main）、§21.2（`c:` DrawingML Chart）与 MS-ODRAWXML §5.15（`cs:` 图表样式与配色）和 §5.22（`cx:` ChartEx）的流式只读解析。
 
 检查 Office 文档的终端用户请直接安装 `ooxml-inspector` 或 `@ooxml-inspector/xlsx`，无需直接依赖本包。
 
@@ -15,13 +15,17 @@
 ## 职责边界
 
 - **独立 DrawingML Part 解析**：
-  - `parseThemePart(part)` → `ThemePart`（`a:theme`，兼容 Transitional 与 Strict），含配色方案、字体方案、填充样式、线条样式、背景填充样式、`extLst` 与懒解析缓存的 `xmlDocument()`。
-  - `parseChartPart(part)` → `ChartPart`（`c:chartSpace`，兼容 Transitional 与 Strict），覆盖 ECMA-376 全部 16 种图表类型、4 类坐标轴、系列公式与缓存、标题、图例、数据标签、趋势线、误差线、打印设置与 `extLst`，附带懒解析缓存的 `xmlDocument()`。
+  - `parseThemePart(part)` → `ThemePart`（`a:theme`，兼容 Transitional 与 Strict），含配色方案、字体方案、填充、线条、效果和背景填充样式与懒解析并缓存的 `xmlDocument()`。根级 `extLst` 的 `themeFamily` 分支提供主题名称、主题 ID 和变体 ID，未知扩展保留为 XML 节点。
+  - `parseChartPart(part)` → `ChartPart`（`c:chartSpace`，兼容 Transitional 与 Strict），覆盖 ECMA-376 全部 16 种图表类型、4 类坐标轴、显示单位标签、系列公式与缓存、标题、图例、三维墙面与底面、图片选项、数据标签、透视图格式、垂直线、高低点连线、涨跌柱、趋势线、误差线、曲面图色带格式、打印设置与 `extLst`，附带懒解析缓存的 `xmlDocument()`。
+  - `parseChartExPart(part)` → `ChartExPart`（`cx:chartSpace`），读取数据维度、系列布局、数据标签、坐标轴缩放、图表与数据点格式、仪表板声明。
+  - `parseChartStylePart(part)` → `ChartStylePart`（`cs:chartStyle`），读取各图表元素的样式引用、格式属性和标记布局。
+  - `parseChartColorStylePart(part)` → `ChartColorStylePart`（`cs:colorStyle`），读取配色方法、颜色、变体和扩展。
 - **宿主无关的 `a:` 子树流式读取器**：
   - 颜色基元：`readDrawingColor`、`readDrawingColorElement`、`isDrawingColorTag`。
   - 几何与变换：`parseDrawingCoordinate`、`parsePositiveCoordinate`、`readDrawingPoint2D`、`readDrawingSize2D`、`readDrawingTransform2D`、`readDrawingGroupTransform2D`、`readDrawingRelativeRect`。
-  - 形状与图片属性：`readNonVisualDrawingProps`、`isDrawingFillTag`、`readDrawingFill`、`readDrawingBlipFill`（平铺与拉伸）、`readDrawingLineProperties`（虚线、连接方式与线端装饰）、`readDrawingShapeProperties`（预设形状调整值与自定义几何）、`readDrawingGroupShapeProperties`。
-  - 文本框：`readDrawingTextBody`、`drawingTextBodyToPlainText`。
+  - 非视觉属性：通用属性（`readNonVisualDrawingProps`，含超链接和创建标识）、对象锁定与连接线端点（`readDrawingNonVisual*Props`）。
+  - 形状与图片属性：`isDrawingFillTag`、`readDrawingFill`（含线性与路径渐变）、`readDrawingBlipFill`（平铺、拉伸、图片效果和压缩设置）、`readDrawingLineProperties`（虚线、连接方式与线端装饰）、`readDrawingShapeProperties`（预设形状调整值、自定义几何和三维形状属性）、`readDrawingShapeStyle`、`readDrawingGroupShapeProperties`。形状与组合形状入口均可读取发光、外阴影、柔化边缘和三维场景属性。
+  - 文本框：`readDrawingTextBody`（含内边距、溢出、分栏、自动调整、列表样式、段落布局、项目符号与编号、默认字符格式、字体、字距、高亮和下划线）、`drawingTextBodyToPlainText`。
 - **边界外职责**：各格式专属锚点与宿主容器（Excel `xdr:`、Word `wp:`、PPT `p:`）以及格式专属主题色索引映射留在对应格式包内。
 
 ## 使用示例（面向格式包）
@@ -50,7 +54,7 @@ if (chartPart) {
 ## 错误处理
 
 - `DrawingMlError`（附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'` 与可选 `path`）：遇到非法 DrawingML 结构、缺失必填元素/属性、子元素顺序或互斥选择冲突、数值越界时快速失败抛出（其中 `parseThemePart` 也会将 XML 语法错误包装为 `DrawingMlError('INVALID_THEME', ..., { cause })`）。
-- `XmlError`（来自 `@ooxml-inspector/xml`）：`parseChartPart` 与共享 `a:` 读取器遇到畸形 XML 或非法 UTF-8 时原样透出。
+- `XmlError`（来自 `@ooxml-inspector/xml`）：`parseChartPart`、`parseChartExPart`、`parseChartStylePart`、`parseChartColorStylePart` 与共享 `a:` 读取器遇到畸形 XML 或非法 UTF-8 时原样透出。
 
 ## 许可
 
