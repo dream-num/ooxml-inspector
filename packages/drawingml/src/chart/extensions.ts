@@ -1,7 +1,7 @@
 import type { XmlReader } from '@ooxml-inspector/xml';
 
-import type { UnknownDrawingExtension } from '../common/ext-lst.js';
-import { parseXmlBoolean, trimXmlWs } from '../common/values.js';
+import { type UnknownDrawingExtension, readDrawingExtLst } from '../common/ext-lst.js';
+import { parseXmlBoolean } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 
 const DATA_DISPLAY_URI = '{56B9EC1D-385E-4148-901F-78D8002777C0}';
@@ -69,17 +69,7 @@ export function readChartExtLst(
     cNs: string,
     path: string,
 ): readonly ChartExtension[] {
-    const list: ChartExtension[] = [];
-    r.readChildren((child) => {
-        if (child.namespace !== cNs) return;
-        if (child.name !== 'ext') invalid(`Unexpected <c:${child.name}> in <c:extLst>`, path);
-        const raw = child.attr('uri');
-        const uri = raw === undefined ? undefined : trimXmlWs(raw);
-        if (uri !== undefined && uri.toUpperCase() === DATA_DISPLAY_URI) {
-            list.push(readDataDisplayOptions(r, uri, path));
-        } else {
-            list.push({ type: 'unknown', uri, node: r.readNode() });
-        }
-    });
-    return list;
+    return readDrawingExtLst(r, cNs, false, 'INVALID_CHART', path, (uri) =>
+        uri.toUpperCase() === DATA_DISPLAY_URI ? readDataDisplayOptions(r, uri, path) : undefined,
+    );
 }

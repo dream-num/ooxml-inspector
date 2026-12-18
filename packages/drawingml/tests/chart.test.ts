@@ -1052,6 +1052,17 @@ describe('图表样式分支', () => {
         ).toStrictEqual({ style: undefined });
     });
 
+    it('扩展样式不补回退，也不覆盖原有的回退编号', () => {
+        const read = (body: string) =>
+            parseChartXml(wrap(alternate(body) + chart)).styleAlternatives;
+        expect(read(choice)?.choices[0]?.c14Style).toBe(148);
+        expect(read(choice)?.fallback).toBeUndefined();
+        expect(read(choice + fallback.replace('48', '47'))).toMatchObject({
+            choices: [{ c14Style: 148 }],
+            fallback: { style: 47 },
+        });
+    });
+
     it('无关分支不占用样式位置，也不向下搜索同名元素', () => {
         const other = alternate('<m:Choice Requires="u"><u:other><v:style/></u:other></m:Choice>');
         expect(
@@ -1074,7 +1085,6 @@ describe('图表样式分支', () => {
         pair.replace(' val="148"', ''),
         pair.replace('"48"', '"0"'),
         pair.replace('"48"', '"49"'),
-        pair.replace('"48"', '"47"'),
         ...['missing', 'v missing', '123', 'v:u', 'xmlns'].map((p) =>
             pair.replace('Requires="v"', `Requires="${p}"`),
         ),
@@ -1089,7 +1099,6 @@ describe('图表样式分支', () => {
         pair.replace('<m:AlternateContent>', '<m:AlternateContent invalid="1">'),
         pair.replace('</m:Choice>', '<c:style val="48"/></m:Choice>'),
         pair.replace('</m:Fallback>', '<c:style val="48"/></m:Fallback>'),
-        alternate(choice),
         alternate(fallback),
         alternate(fallback + choice),
         alternate(choice + fallback + fallback),

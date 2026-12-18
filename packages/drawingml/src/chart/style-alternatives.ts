@@ -12,14 +12,22 @@ const C14_NS = 'http://schemas.microsoft.com/office/drawing/2007/8/2/chart';
  * @public
  */
 export interface ChartStyleAlternatives {
-    readonly choices: readonly {
-        readonly requires: string;
-        /** 按 Requires 中的前缀顺序保留各自绑定的命名空间 URI。 */
-        readonly requiresNamespaces: readonly string[];
-        readonly style: number | undefined;
-        readonly c14Style: number | undefined;
-    }[];
-    readonly fallback: { readonly style: number | undefined } | undefined;
+    readonly choices: readonly ChartStyleAlternativeChoice[];
+    readonly fallback: ChartStyleAlternativeFallback | undefined;
+}
+
+/** @public */
+export interface ChartStyleAlternativeChoice {
+    readonly requires: string;
+    /** 按 Requires 中的前缀顺序保留各自绑定的命名空间 URI。 */
+    readonly requiresNamespaces: readonly string[];
+    readonly style: number | undefined;
+    readonly c14Style: number | undefined;
+}
+
+/** @public */
+export interface ChartStyleAlternativeFallback {
+    readonly style: number | undefined;
 }
 
 function invalidAttribute(tag: XmlStartTag): string | undefined {
@@ -54,8 +62,8 @@ export function readStyleAlternatives(
     // chartSpace 中还可能有其他用途的 AlternateContent。确认含样式后才报告容器错误。
     let issue = invalidAttribute(tag);
     let hasStyle = false;
-    const choices: ChartStyleAlternatives['choices'][number][] = [];
-    let fallback: ChartStyleAlternatives['fallback'];
+    const choices: ChartStyleAlternativeChoice[] = [];
+    let fallback: ChartStyleAlternativeFallback | undefined;
     r.readChildren((branch) => {
         if (isStyle(branch)) invalid('Unexpected style directly in <mc:AlternateContent>');
         if (branch.namespace !== MC_NS) {
@@ -110,11 +118,5 @@ export function readStyleAlternatives(
     });
     if (!hasStyle) return undefined;
     if (issue) invalid(issue);
-    // [MS-ODRAWXML] §2.2.1、§2.7.3.5 要求扩展样式与标准样式配对。
-    for (const { c14Style } of choices) {
-        if (c14Style !== undefined && fallback?.style !== c14Style - 100) {
-            invalid('Missing or mismatched <c:style> fallback for <c14:style>');
-        }
-    }
     return { choices, fallback };
 }

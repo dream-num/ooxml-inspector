@@ -91,6 +91,8 @@ export type {
     ChartStrData,
     ChartStrRef,
     ChartStrVal,
+    ChartStyleAlternativeChoice,
+    ChartStyleAlternativeFallback,
     ChartStyleAlternatives,
     ChartSurface,
     ChartSurfaceSeries,

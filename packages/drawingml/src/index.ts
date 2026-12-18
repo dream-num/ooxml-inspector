@@ -79,7 +79,11 @@ export type {
     ChartUpDownBars,
 } from './chart/series.js';
 export type { ChartSeriesExtension, ChartUniqueIdExtension } from './chart/series-extensions.js';
-export type { ChartStyleAlternatives } from './chart/style-alternatives.js';
+export type {
+    ChartStyleAlternativeChoice,
+    ChartStyleAlternativeFallback,
+    ChartStyleAlternatives,
+} from './chart/style-alternatives.js';
 export type { ChartPictureOptions, ChartSurface } from './chart/surface.js';
 export type {
     ChartLayout,
