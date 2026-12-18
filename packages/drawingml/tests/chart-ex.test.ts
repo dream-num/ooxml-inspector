@@ -629,3 +629,152 @@ describe('ChartEx 坐标轴', () => {
         );
     });
 });
+
+describe('ChartEx 图表与单点格式', () => {
+    const line = (w: number) => `<spPr><a:ln w="${w}"/></spPr>`;
+    const item = (body: string) => `<series layoutId="waterfall">${body}</series>`;
+    const text = '<txPr><a:bodyPr wrap="square"/><a:p><a:r><a:t>x</a:t></a:r></a:p><a:p/></txPr>';
+    const badLine = line(-1);
+
+    it('分别读取图表区、标题及图例的格式，保留文本属性中的原始段落', () => {
+        const p = parse(
+            wrap(`${data}<chart>
+            <title><tx><txData><v>Q1</v></txData></tx>${line(1)}${text}<offset top="0" left="2"/></title>
+            <plotArea><plotAreaRegion/></plotArea>
+            <legend>${line(2)}<txPr><a:bodyPr wrap="none"/><a:p/></txPr></legend>
+          </chart>${line(3)}${text}`),
+        );
+        expect(p.spPr?.ln?.w).toBe(3);
+        expect(p.txPr?.paragraphs).toHaveLength(2);
+        expect(p.chart?.title).toMatchObject({
+            tx: { txData: { v: 'Q1' } },
+            spPr: { ln: { w: 1 } },
+            offset: { top: 0, left: 2 },
+            txPr: {
+                bodyPr: { wrap: 'square' },
+                paragraphs: [{ runs: [{ type: 'r', t: 'x' }] }, { runs: [] }],
+            },
+        });
+        expect(p.chart?.legend).toMatchObject({
+            spPr: { ln: { w: 2 } },
+            txPr: { bodyPr: { wrap: 'none' } },
+        });
+    });
+
+    it('仪表板分支同样保留 chartSpace 的形状和文本属性', () => {
+        const p = parse(
+            wrap(
+                `${data}<dashboard entrypoint="home"><bindings><binding id="0" name="v" type="val"/></bindings><artifacts><artifact type="html" name="home"/></artifacts></dashboard>${line(4)}${text}`,
+            ),
+        );
+        expect(p.chart).toBeUndefined();
+        expect(p.spPr?.ln?.w).toBe(4);
+        expect(p.txPr?.bodyPr.wrap).toBe('square');
+    });
+
+    it('区分绘图区和绘图表面，分别保留扩展', () => {
+        const ext = (uri: string) => `<extLst><ext uri="${uri}"><a:x/></ext></extLst>`;
+        const area = parse(
+            wrap(
+                data +
+                    plot(
+                        `<plotSurface>${line(1)}${ext('surface')}</plotSurface>${item('')}${ext('region')}`,
+                        `<axis id="0"><valScaling/></axis>${line(2)}${ext('area')}`,
+                    ),
+            ),
+        ).chart?.plotArea;
+        expect(area).toMatchObject({
+            spPr: { ln: { w: 2 } },
+            extLst: [{ uri: 'area' }],
+            axes: [{ id: 0 }],
+            plotAreaRegion: {
+                plotSurface: { spPr: { ln: { w: 1 } }, extLst: [{ uri: 'surface' }] },
+                extLst: [{ uri: 'region' }],
+                series: [{ dataPts: [] }],
+            },
+        });
+    });
+
+    it('数据点按文件顺序保留重复与稀疏索引，系列、数据点和标签的格式独立', () => {
+        const region = parse(
+            wrap(
+                data +
+                    plot(
+                        item(`${line(1)}
+            <dataPt idx="4294967295">${line(2)}<extLst><ext><a:x/></ext></extLst></dataPt>
+            <dataPt idx="0"/><dataPt idx="0"><spPr><a:noFill/></spPr></dataPt>
+            <dataLabels><dataLabel idx="0">${line(3)}</dataLabel></dataLabels><dataId val="1"/>`) +
+                            item(''),
+                    ),
+            ),
+        ).chart?.plotArea.plotAreaRegion;
+        expect(region?.series).toMatchObject([
+            {
+                spPr: { ln: { w: 1 } },
+                dataPts: [
+                    { idx: 4294967295, spPr: { ln: { w: 2 } }, extLst: [{ uri: undefined }] },
+                    { idx: 0, spPr: undefined, extLst: [] },
+                    { idx: 0, spPr: { fill: { type: 'noFill' } } },
+                ],
+                dataLabels: { labels: [{ idx: 0, spPr: { ln: { w: 3 } } }] },
+                dataId: 1,
+            },
+            { spPr: undefined, dataPts: [] },
+        ]);
+        expect(
+            region?.series[0]?.dataPts[0]?.extLst[0]?.node.child('x', DRAWINGML_MAIN_NS),
+        ).toBeDefined();
+    });
+
+    it('区分省略与空声明，跳过外部命名空间的同名元素', () => {
+        const p = parse(
+            wrap(`${data + plot(`<a:plotSurface/>${item('<a:spPr/><a:dataPt/>')}`)}<a:txPr/>`),
+        );
+        expect(p).toMatchObject({
+            spPr: undefined,
+            txPr: undefined,
+            chart: {
+                plotArea: {
+                    spPr: undefined,
+                    plotAreaRegion: {
+                        plotSurface: undefined,
+                        series: [{ spPr: undefined, dataPts: [] }],
+                    },
+                },
+            },
+        });
+        const region = parse(
+            wrap(data + plot(`<plotSurface/>${item('<dataPt idx="7"><spPr/></dataPt>')}`)),
+        ).chart?.plotArea.plotAreaRegion;
+        expect(region?.plotSurface).toStrictEqual({ spPr: undefined, extLst: [] });
+        expect(region?.series[0]?.dataPts[0]?.spPr).toBeDefined();
+    });
+
+    it.each([
+        plot() + badLine,
+        `${plot()}<txPr/>`,
+        `<chart><title>${badLine}</title><plotArea><plotAreaRegion/></plotArea></chart>`,
+        '<chart><title><txPr/></title><plotArea><plotAreaRegion/></plotArea></chart>',
+        `<chart><plotArea><plotAreaRegion/></plotArea><legend>${badLine}</legend></chart>`,
+        '<chart><plotArea><plotAreaRegion/></plotArea><legend><txPr/></legend></chart>',
+        plot('', badLine),
+        plot(`<plotSurface>${badLine}</plotSurface>`),
+        plot('<plotSurface><spPr/><spPr/></plotSurface>'),
+        plot('<plotSurface><extLst/><spPr/></plotSurface>'),
+        plot('<plotSurface><txPr/></plotSurface>'),
+        plot(item(badLine)),
+        ...[
+            '<dataPt/>',
+            '<dataPt idx="-1"/>',
+            '<dataPt idx="1.5"/>',
+            '<dataPt idx="4294967296"/>',
+            ...[badLine, '<txPr/>', '<spPr/><spPr/>', '<extLst/><extLst/>', '<extLst/><spPr/>'].map(
+                (x) => `<dataPt idx="1">${x}</dataPt>`,
+            ),
+        ].map((x) => plot(item(x))),
+    ])('拒绝非法格式声明 %#', (body) => {
+        expect(() => parse(wrap(data + body))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/test.xml' }),
+        );
+    });
+});
