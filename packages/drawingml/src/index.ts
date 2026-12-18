@@ -183,3 +183,8 @@ export type {
     ChartExBinning,
     ChartExBinValue,
 } from './chart-ex/layout.js';
+export type {
+    ChartExDataLabelProperties,
+    ChartExDataLabel,
+    ChartExDataLabels,
+} from './chart-ex/data-labels.js';
