@@ -2339,3 +2339,54 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
         { name: 'Product' },
     ]);
 });
+
+it('Excel 在工作表控件列表和每个控件外各写一层 x14 选择分支', () => {
+    const wb = openWorkbook(loadFixture('excel-native/worksheet/form-controls.xlsx'));
+    const sheet = wb.worksheet('Empty')?.parts.worksheet;
+    const item = (shapeId: number, rId: string, name: string, controlPr: object) => ({
+        type: 'alternateContent',
+        scope: 'control',
+        choices: [
+            { requires: 'x14', controls: [{ type: 'control', shapeId, rId, name, controlPr }] },
+        ],
+        fallback: undefined,
+    });
+    const namespace = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    expect(sheet?.controls).toMatchObject([
+        {
+            type: 'alternateContent',
+            scope: 'controls',
+            choices: [
+                {
+                    requires: 'x14',
+                    controls: [
+                        item(1025, 'rId3', 'Flag', {
+                            print: false,
+                            linkedCell: undefined,
+                            anchor: {
+                                moveWithCells: true,
+                                sizeWithCells: undefined,
+                                from: { namespace, col: 1, colOff: 88900, row: 2, rowOff: 0 },
+                                to: { namespace, col: 2, colOff: 711200, row: 3, rowOff: 50800 },
+                            },
+                        }),
+                        item(1026, 'rId4', 'Second', {
+                            locked: false,
+                            anchor: { moveWithCells: undefined, sizeWithCells: undefined },
+                        }),
+                        item(1027, 'rId5', 'Third', { print: undefined }),
+                        item(1028, 'rId6', 'Choose', {
+                            autoLine: undefined,
+                            listFillRange: undefined,
+                        }),
+                        item(1029, 'rId7', 'Steps', {
+                            anchor: { moveWithCells: true, sizeWithCells: true },
+                        }),
+                    ],
+                },
+            ],
+            fallback: undefined,
+        },
+    ]);
+    expect(wb.worksheet('SingleCell')?.parts.worksheet.controls).toEqual([]);
+});
