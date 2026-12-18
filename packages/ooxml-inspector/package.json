@@ -1,7 +1,7 @@
 {
     "name": "ooxml-inspector",
     "version": "0.2.0",
-    "description": "Read-only OOXML inspection library in pure TypeScript (currently supports .xlsx)",
+    "description": "Read-only OOXML inspection library in pure TypeScript (supports .xlsx and .pptx)",
     "type": "module",
     "license": "MIT",
     "repository": {
@@ -22,6 +22,9 @@
         "xlsx",
         "excel",
         "spreadsheetml",
+        "pptx",
+        "powerpoint",
+        "presentationml",
         "office",
         "ecma-376",
         "readonly",
@@ -40,6 +43,10 @@
         "./xlsx": {
             "types": "./dist/xlsx.d.ts",
             "import": "./dist/xlsx.js"
+        },
+        "./pptx": {
+            "types": "./dist/pptx.d.ts",
+            "import": "./dist/pptx.js"
         }
     },
     "scripts": {
@@ -49,6 +56,7 @@
         "prepublishOnly": "pnpm build"
     },
     "dependencies": {
+        "@ooxml-inspector/pptx": "workspace:*",
         "@ooxml-inspector/xlsx": "workspace:*"
     }
 }
