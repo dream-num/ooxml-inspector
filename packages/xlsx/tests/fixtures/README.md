@@ -31,6 +31,7 @@
 | 文件 | 覆盖规则 | 研究档案 |
 | --- | --- | --- |
 | [`excel-native/drawing/chart-sheet.xlsx`](./excel-native/drawing/chart-sheet.xlsx) | 含 Excel 原生图表工作表 `ChartTab`（`xl/chartsheets/sheet1.xml`，含 `<sheetViews>`、`<pageMargins>`、`<pageSetup orientation="landscape" blackAndWhite="1" draft="1"/>`、`<headerFooter>` 与 `<drawing>`） | [chartsheet.md](../../../../docs/research/xlsx/chartsheet.md) |
+| [`excel-native/drawing/chartex-waterfall.xlsx`](./excel-native/drawing/chartex-waterfall.xlsx) | Excel 插入瀑布图，绘图锚点同时保存 ChartEx 图形框架与回退形状 | [绘图分支](../../../../docs/research/xlsx/drawing-alternatives.md) |
 | [`excel-native/drawing/chart-surfaces.xlsx`](./excel-native/drawing/chart-surfaces.xlsx) | 在[图表样张](./excel-native/drawing/charts.xlsx)中将首张图改为三维簇状柱形图，设置底面与墙面的厚度和填充，并分别设置系列和第二个点的图片选项 | [图表底面、墙面与图片选项](../../../../docs/research/drawingml/chart-surfaces.md) |
 | [`excel-native/drawing/chart-up-down-bars.xlsx`](./excel-native/drawing/chart-up-down-bars.xlsx) | 将[图表样张](./excel-native/drawing/charts.xlsx)的首张图改为四系列股价图，在第二张折线图上设置垂直线、高低点连线、涨跌柱间距和跌柱填充色 | [图表线条与涨跌柱](../../../../docs/research/drawingml/chart-up-down-bars.md) |
 | [`excel-native/drawing/charts.xlsx`](./excel-native/drawing/charts.xlsx) | 含 4 个真 Excel 图表 Part（`chart1..4.xml`：簇状柱形图含标题/底部图例/系列数据标签、带标记折线图、饼图与 XY 散点图） | [chart.md](../../../../docs/research/drawingml/chart.md) |

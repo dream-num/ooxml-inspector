@@ -65,10 +65,10 @@ console.log(rel?.range);           // { start: ..., end: ... }
 
 - `readXml(rawSource, fn)` / `readXmlBytes(bytes, fn)`: Streaming pull cursor entry points (strip leading UTF-8 BOM and verify full well-formedness on completion).
 - `XmlReader`: Pull cursor exposing `readRoot()`, `readChildren(fn)`, `readText()`, `collectText()`, `skipElement()`, and `readNode()` (captures the current subtree as a standalone `XmlNode`).
-- `XmlStartTag`: Start-tag view exposing `name`, `namespace`, `prefix`, `isSelfClosing`, `attr()`, and `attrs()`.
+- `XmlStartTag`: Start-tag view exposing `name`, `namespace`, `prefix`, `isSelfClosing`, `attr()`, `attrs()`, and `resolveNamespace(prefix)`.
 - `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)`: Strict UTF-8 and XML 1.0 + Namespaces tree parser.
 - `XmlDocument`: Exposes `source`, `root`, `descendants()`, and `findFirst()`.
-- `XmlNode`: Exposes node metadata (`name`, `namespace`, `prefix`, `range`, `parent`), attributes and text (`attr()`, `attrs()`, `text()`, `collectText()`), tree traversal and lookup (`children()`, `forEachChild()`, `child()`, `childrenNamed()`, `descendants()`, `findFirst()`), plus `rawStr()` and `toJSON()`.
+- `XmlNode`: Exposes node metadata (`name`, `namespace`, `prefix`, `range`, `parent`), attributes, namespace lookup, and text (`attr()`, `attrs()`, `resolveNamespace(prefix)`, `text()`, `collectText()`), tree traversal and lookup (`children()`, `forEachChild()`, `child()`, `childrenNamed()`, `descendants()`, `findFirst()`), plus `rawStr()` and `toJSON()`.
 - `XmlAttr`, `CharRange`, `TextPos`, `XmlErrorCode`, `XmlError`: Attribute, character range, error position, and error type definitions.
 
 ## License
