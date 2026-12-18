@@ -4,7 +4,7 @@
 
 ## 规范
 
-以下条款核对自 ECMA-376 Part 1（Strict `pml.xsd` / `dml-main.xsd`）与 Part 4（Transitional `pml.xsd`）；`CT_CommonSlideData`、`CT_GroupShape`、`CT_Shape`、`CT_Placeholder` 与 `EG_Background` 的元素顺序与属性定义在 Strict 与 Transitional 下完全一致，差异仅在命名空间 URI（PresentationML / DrawingML / Relationships）与 DrawingML 百分比词法。
+以下条款核对自 [ECMA-376 第四版](https://ecma-international.org/wp-content/uploads/ECMA-376_4th_edition_december_2012.zip) Part 1（Strict）与 Part 4（Transitional）的 `pml.xsd`、`dml-main.xsd`；`CT_CommonSlideData`、`CT_GroupShape`、`CT_Shape`、`CT_Placeholder` 与 `EG_Background` 的元素顺序与属性定义在 Strict 与 Transitional 下完全一致，差异仅在命名空间 URI（PresentationML / DrawingML / Relationships）与 DrawingML 百分比词法。
 
 - **`CT_CommonSlideData`（`<p:cSld>`，ECMA-376 Part 1 §19.3.1.16）**：
   - 属性：`name`（可选 `xsd:string`，XSD 默认 `""`）。
@@ -26,6 +26,22 @@
 - **应用级非视觉属性与占位符（`CT_ApplicationNonVisualDrawingProps` / `<p:nvPr>`，§19.3.1.33；`CT_Placeholder` / `<p:ph>`，§19.3.1.36）**：
   - `<p:nvPr>` 可选布尔属性 `isPhoto`（默认 `false`）、`userDrawn`（默认 `false`）；子元素顺序为 `ph`（`0..1`）、`a:EG_Media`（`0..1`）、`custDataLst`（`0..1`）、`extLst`（`0..1`，`CT_ExtensionList`）。
   - `<p:ph>` 可选属性：`type`（`ST_PlaceholderType`，16 个枚举值：`title`、`body`、`ctrTitle`、`subTitle`、`dt`、`sldNum`、`ftr`、`hdr`、`obj`、`chart`、`tbl`、`clipArt`、`dgm`、`media`、`sldImg`、`pic`，XSD 默认 `obj`）、`orient`（`ST_Direction`：`horz` | `vert`，默认 `horz`）、`sz`（`ST_PlaceholderSize`：`full` | `half` | `quarter`，默认 `full`）、`idx`（`xsd:unsignedInt`，默认 `0`）、`hasCustomPrompt`（`xsd:boolean`，默认 `false`）；可选子元素 `extLst`（`CT_ExtensionListModify`）。
+
+### 对象专属非视觉属性与样式
+
+Part 1 §19.3.1.8–11、§19.3.1.13 与两版 XSD 明确规定，`p:cNvPr` 和 `p:nvPr` 之间必须出现一次对象专属元素。下表按声明顺序列出可选子元素，每项至多一次，末尾还可有一个 `a:extLst`。
+
+| 专属元素 | DrawingML 类型 | 可选子元素 |
+| --- | --- | --- |
+| `p:cNvSpPr` | `a:CT_NonVisualDrawingShapeProps` | `a:spLocks` |
+| `p:cNvPicPr` | `a:CT_NonVisualPictureProperties` | `a:picLocks` |
+| `p:cNvCxnSpPr` | `a:CT_NonVisualConnectorProperties` | `a:cxnSpLocks`、`a:stCxn`、`a:endCxn` |
+| `p:cNvGraphicFramePr` | `a:CT_NonVisualGraphicFrameProperties` | `a:graphicFrameLocks` |
+| `p:cNvGrpSpPr` | `a:CT_NonVisualGroupDrawingShapeProps` | `a:grpSpLocks` |
+
+`txBox`、`preferRelativeResize` 和各锁定属性均为可选布尔值。图片的 `preferRelativeResize` 默认 `true`，其余默认 `false`。连接线的起点和终点各自要求目标对象编号 `id` 与连接点索引 `idx`，两者均为无符号 32 位整数（§20.1.2.2.13、§20.1.2.2.36）。各类锁定属性及 `noUngrp` 的正文歧义见[绘图对象锁定与连接线端点](../drawingml/main/object-locks.md#规范)。
+
+按 §19.3.1.46 和两版 XSD，形状、图片和连接线在 `p:spPr` 后可声明一个 `p:style`（`a:CT_ShapeStyle`）。声明时必须依次包含 `a:lnRef`、`a:fillRef`、`a:effectRef`、`a:fontRef` 各一次。各项必填 `idx`，前三项为无符号 32 位整数，字体为 `major`、`minor` 或 `none`。每项可带一个颜色子元素，颜色可带变换。引用类型与条款见[形状、图片与连接线的样式引用](../drawingml/main/shape-style.md#规范)。
 
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
@@ -60,6 +76,22 @@
   - 第 1 页直线连接符写出 `<p:cxnSp>`，含 `<p:nvCxnSpPr>`、`<p:spPr>`（`a:xfrm flipH="1" flipV="1"`、`prst="straightConnector1"`）与 `<p:style>`。
   - 第 2 页 2×2 表格写出 `<p:graphicFrame>`，`<p:nvGraphicFramePr>/<p:nvPr>` 内携带 `<p:extLst>`（`p14:modId`），主体为 `<p:xfrm>` + `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>...</a:tbl></a:graphicData></a:graphic>`。
 
+第 1 页标题和副标题占位符均写出 `<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>`。第 2 页表格框架“表格 2”写出 `<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr>`。
+
+第 1 页圆角矩形 `Shape_0` 的线条颜色带有 `shade` 变换。
+
+```xml
+<p:style><a:lnRef idx="2"><a:schemeClr val="accent1"><a:shade val="15000"/></a:schemeClr></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style>
+```
+
+同页的“直线箭头连接符 6”写出空的 `<p:cNvCxnSpPr/>`。填充引用索引为零，仍带有颜色。
+
+```xml
+<p:style><a:lnRef idx="2"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="0"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="1"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="tx1"/></a:fontRef></p:style>
+```
+
 ## 未实测范围
+
+原生 PowerPoint 的 `a:picLocks`、`p:cNvPicPr/@preferRelativeResize`、`a:cxnSpLocks`、`a:stCxn`、`a:endCxn` 与 `a:grpSpLocks` 写出均未实测。
 
 Windows PowerPoint、PowerPoint for the Web、PowerPoint 对 Strict OOXML 公共画布的读取与写出、通过界面交互（非对象模型脚本）制样的写出差异、原生 `<p:pic>` 图片插入（本机沙盒授权限制下脚本插入图片超时，未实测）、原生 `<p:grpSp>` 组合形状、`<p:contentPart>`、嵌入式图表 `<p:graphicFrame>`（含 `c:chart` 与 `cx:chart` `<mc:AlternateContent>` 分支）、`p:bg/@bwMode`、`p:bgPr/@shadeToTitle`、`p:sp/@useBgFill`、`p:nvPr/@isPhoto` / `userDrawn` / `a:EG_Media`、`<p:ph>` 除 `type`/`idx` 外的属性及 `CT_ExtensionListModify/@mod` 的重存行为均未实测。

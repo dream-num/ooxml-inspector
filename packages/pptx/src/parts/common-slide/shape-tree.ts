@@ -1,13 +1,19 @@
 import {
     readDrawingBlipFill,
     readDrawingGroupShapeProperties,
+    readDrawingNonVisualConnectorProps,
+    readDrawingNonVisualGroupShapeProps,
+    readDrawingNonVisualPictureProps,
+    readDrawingNonVisualShapeProps,
     readDrawingShapeProperties,
+    readDrawingShapeStyle,
     readDrawingTextBody,
 } from '@ooxml-inspector/drawingml';
 import type {
     DrawingBlipFill,
     DrawingGroupShapeProperties,
     DrawingShapeProperties,
+    DrawingShapeStyle,
     DrawingTextBody,
 } from '@ooxml-inspector/drawingml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
@@ -15,6 +21,7 @@ import { trimXmlWs } from '../../common/xml-attr.js';
 import type { SlideContext } from './context.js';
 import { readGraphicFrame } from './graphic.js';
 import { readNonVisual } from './non-visual.js';
+import type { NonVisual } from './non-visual.js';
 import type {
     AlternateContentChoice,
     AlternateContentFallback,
@@ -42,7 +49,10 @@ function readShape(
     const { r, dmlNs, path } = ctx;
     const useBgFill = type === 'sp' ? ctx.bool(tag, 'useBgFill') : undefined;
     const order = SHAPE_ORDER[type];
-    let nv: ReturnType<typeof readNonVisual> | undefined;
+    let nvSpPr: NonVisual<ShapeObject['cNvSpPr']> | undefined;
+    let nvPicPr: NonVisual<PictureObject['cNvPicPr']> | undefined;
+    let nvCxnSpPr: NonVisual<ConnectorObject['cNvCxnSpPr']> | undefined;
+    let style: DrawingShapeStyle | undefined;
     let blipFill: DrawingBlipFill | undefined;
     let spPr: DrawingShapeProperties | undefined;
     let txBody: DrawingTextBody | undefined;
@@ -53,13 +63,23 @@ function readShape(
         (child, key) => {
             switch (key) {
                 case 'nvSpPr':
-                    nv = readNonVisual(ctx, child, 'cNvSpPr');
+                    nvSpPr = readNonVisual(ctx, child, 'cNvSpPr', readDrawingNonVisualShapeProps);
                     break;
                 case 'nvPicPr':
-                    nv = readNonVisual(ctx, child, 'cNvPicPr');
+                    nvPicPr = readNonVisual(
+                        ctx,
+                        child,
+                        'cNvPicPr',
+                        readDrawingNonVisualPictureProps,
+                    );
                     break;
                 case 'nvCxnSpPr':
-                    nv = readNonVisual(ctx, child, 'cNvCxnSpPr');
+                    nvCxnSpPr = readNonVisual(
+                        ctx,
+                        child,
+                        'cNvCxnSpPr',
+                        readDrawingNonVisualConnectorProps,
+                    );
                     break;
                 case 'blipFill':
                     blipFill = readDrawingBlipFill(r, child, dmlNs, 'INVALID_DRAWING', path);
@@ -71,7 +91,7 @@ function readShape(
                     txBody = readDrawingTextBody(r, dmlNs, 'INVALID_DRAWING', path);
                     break;
                 case 'style':
-                    r.skipElement();
+                    style = readDrawingShapeStyle(r, dmlNs, 'INVALID_DRAWING', path);
                     break;
                 case 'extLst':
                     extensions = ctx.modifiedExtensions(child);
@@ -80,15 +100,27 @@ function readShape(
         },
         { required: type === 'pic' ? ['nvPicPr', 'blipFill', 'spPr'] : [order[0], 'spPr'] },
     );
-    const { cNvPr, nvPr, txBox } = ctx.required(nv, `<${order[0]}>`);
-    const base = { cNvPr, nvPr, spPr: ctx.required(spPr, '<spPr>'), ...extensions };
+    const base = { spPr: ctx.required(spPr, '<spPr>'), style, ...extensions };
     switch (type) {
-        case 'sp':
-            return { type, ...base, useBgFill, txBox, txBody };
-        case 'pic':
-            return { type, ...base, blipFill: ctx.required(blipFill, '<blipFill>') };
-        case 'cxnSp':
-            return { type, ...base };
+        case 'sp': {
+            const { cNvPr, props: cNvSpPr, nvPr } = ctx.required(nvSpPr, '<nvSpPr>');
+            return { type, ...base, cNvPr, cNvSpPr, nvPr, useBgFill, txBody };
+        }
+        case 'pic': {
+            const { cNvPr, props: cNvPicPr, nvPr } = ctx.required(nvPicPr, '<nvPicPr>');
+            return {
+                type,
+                ...base,
+                cNvPr,
+                cNvPicPr,
+                nvPr,
+                blipFill: ctx.required(blipFill, '<blipFill>'),
+            };
+        }
+        case 'cxnSp': {
+            const { cNvPr, props: cNvCxnSpPr, nvPr } = ctx.required(nvCxnSpPr, '<nvCxnSpPr>');
+            return { type, ...base, cNvPr, cNvCxnSpPr, nvPr };
+        }
     }
 }
 
@@ -171,7 +203,7 @@ function readObject(ctx: SlideContext, tag: XmlStartTag, depth: number): ShapeTr
 
 /** 根形状树和嵌套组合共用 CT_GroupShape。 */
 export function readGroup(ctx: SlideContext, tag: XmlStartTag, depth = 0): GroupShapeObject {
-    let nv: ReturnType<typeof readNonVisual> | undefined;
+    let nv: NonVisual<GroupShapeObject['cNvGrpSpPr']> | undefined;
     let grpSpPr: DrawingGroupShapeProperties | undefined;
     const children: ShapeTreeObject[] = [];
     let extensions: GroupShapeObject['extLst'] | undefined;
@@ -179,7 +211,7 @@ export function readGroup(ctx: SlideContext, tag: XmlStartTag, depth = 0): Group
     ctx.r.readChildren((child) => {
         if (child.namespace !== ctx.pmlNs && !isAlternate(child)) return;
         if (!nv && child.name === 'nvGrpSpPr') {
-            nv = readNonVisual(ctx, child, 'cNvGrpSpPr');
+            nv = readNonVisual(ctx, child, 'cNvGrpSpPr', readDrawingNonVisualGroupShapeProps);
         } else if (nv && !grpSpPr && child.name === 'grpSpPr') {
             grpSpPr = readDrawingGroupShapeProperties(
                 ctx.r,
@@ -194,10 +226,11 @@ export function readGroup(ctx: SlideContext, tag: XmlStartTag, depth = 0): Group
             ({ extLst: extensions, extLstMod } = ctx.modifiedExtensions(child));
         } else children.push(readObject(ctx, child, depth));
     });
-    const { cNvPr, nvPr } = ctx.required(nv, '<nvGrpSpPr>');
+    const { cNvPr, props: cNvGrpSpPr, nvPr } = ctx.required(nv, '<nvGrpSpPr>');
     return {
         type: 'grpSp',
         cNvPr,
+        cNvGrpSpPr,
         nvPr,
         grpSpPr: ctx.required(grpSpPr, '<grpSpPr>'),
         children,

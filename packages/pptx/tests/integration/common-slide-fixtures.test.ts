@@ -37,12 +37,44 @@ describe('PowerPoint 原生画布', () => {
     it('第一页保留标题、副标题、自选形状、连接线和创建标识', () => {
         const slide = canvas('/ppt/slides/slide1.xml');
         expect(slide.spTree.children).toMatchObject([
-            { type: 'sp', nvPr: { ph: { type: 'ctrTitle', idx: undefined } } },
-            { type: 'sp', nvPr: { ph: { type: 'subTitle', idx: 1 } } },
-            { type: 'sp', txBox: undefined, spPr: { prstGeom: { prst: 'roundRect' } } },
-            { type: 'cxnSp', spPr: { prstGeom: { prst: 'straightConnector1' } } },
+            {
+                type: 'sp',
+                cNvSpPr: { spLocks: { noGrp: true } },
+                nvPr: { ph: { type: 'ctrTitle', idx: undefined } },
+            },
+            {
+                type: 'sp',
+                cNvSpPr: { spLocks: { noGrp: true } },
+                nvPr: { ph: { type: 'subTitle', idx: 1 } },
+            },
+            {
+                type: 'sp',
+                cNvPr: { name: 'Shape_0' },
+                cNvSpPr: { txBox: undefined },
+                spPr: { prstGeom: { prst: 'roundRect' } },
+            },
+            {
+                type: 'cxnSp',
+                cNvPr: { name: '直线箭头连接符 6' },
+                spPr: { prstGeom: { prst: 'straightConnector1' } },
+            },
         ]);
-        expect(text(slide.spTree.children[2])).toBe('AutoShape');
+        const [, , rect, line] = slide.spTree.children;
+        if (rect?.type !== 'sp' || line?.type !== 'cxnSp') expect.fail('缺少圆角矩形或连接符');
+        const accent = { type: 'schemeClr', val: 'accent1', transforms: [] };
+        expect(rect.style).toStrictEqual({
+            lnRef: { idx: 2, color: { ...accent, transforms: [{ type: 'shade', val: 15000 }] } },
+            fillRef: { idx: 1, color: accent },
+            effectRef: { idx: 0, color: accent },
+            fontRef: { idx: 'minor', color: { type: 'schemeClr', val: 'lt1', transforms: [] } },
+        });
+        expect(line.style).toStrictEqual({
+            lnRef: { idx: 2, color: accent },
+            fillRef: { idx: 0, color: accent },
+            effectRef: { idx: 1, color: accent },
+            fontRef: { idx: 'minor', color: { type: 'schemeClr', val: 'tx1', transforms: [] } },
+        });
+        expect(text(rect)).toBe('AutoShape');
         expect(slide.extLst[0]?.uri).toBe('{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}');
         expect(slide.extLst[0]?.node.children()[0]?.name).toBe('creationId');
     });
@@ -55,10 +87,16 @@ describe('PowerPoint 原生画布', () => {
             fill: { type: 'solidFill', color: { type: 'srgbClr', val: 'F0F8FF' } },
         });
         const [box, frame] = slide.spTree.children;
-        expect(box).toMatchObject({ type: 'sp', txBox: true });
+        expect(box).toMatchObject({
+            type: 'sp',
+            cNvPr: { name: '文本框 1' },
+            cNvSpPr: { txBox: true },
+        });
         expect(text(box)).toBe('Standalone TextBox');
         expect(frame).toMatchObject({
             type: 'graphicFrame',
+            cNvPr: { name: '表格 2' },
+            cNvGraphicFramePr: { graphicFrameLocks: { noGrp: true } },
             graphic: {
                 uri: 'http://schemas.openxmlformats.org/drawingml/2006/table',
                 chartRId: undefined,
