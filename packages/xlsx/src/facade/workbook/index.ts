@@ -5,7 +5,7 @@ import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-i
 import type { XmlDocument } from '@ooxml-inspector/xml';
 import { parseSlicerCachePart } from '../../parts/slicer-cache/index.js';
 import type { SlicerCacheDefinitionPart } from '../../parts/slicer-cache/model.js';
-import { lazySlicerParts } from '../shared/slicer-parts.js';
+import { lazySlicerCaches } from '../shared/slicer-parts.js';
 
 import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS, isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
@@ -251,14 +251,12 @@ export class FWorkbook {
 
         this.parts = {
             workbook: part,
-            slicerCaches: lazySlicerParts(
+            slicerCaches: lazySlicerCaches(
                 this.rawPart,
                 () =>
                     part.extLst.flatMap((ext) =>
                         ext.type === 'slicerCaches' ? ext.slicerCaches : [],
                     ),
-                'slicerCache',
-                'INVALID_SLICER_CACHE',
                 parseSlicerCachePart,
             ),
             sharedStrings: createLazySingleRelPart({
