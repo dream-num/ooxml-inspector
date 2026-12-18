@@ -290,6 +290,9 @@ describe('lexer/tokenizer', () => {
         expectLexError('[#Data', 'UNTERMINATED_STRUCTURED_REF', 0, 6);
         expectLexError('Table1[#Unknown]', 'INVALID_STRUCTURED_REF', 0, 16);
         expectLexError('Table1[[#Data],[#Headers]]', 'INVALID_STRUCTURED_REF', 0, 26);
+        expectLexError('SUM(Table1[@[Unit Price]])', 'INVALID_STRUCTURED_REF', 4, 25);
+        expectLexError('SUM([@[Unit Price]])', 'INVALID_STRUCTURED_REF', 4, 19);
+        expectLexError('SUM(Table1[Item #1])', 'INVALID_STRUCTURED_REF', 4, 19);
         expectLexError('A1+~B1', 'UNEXPECTED_CHAR', 3, 4);
         expectLexError('A1+$', 'UNEXPECTED_CHAR', 3, 4);
         expectLexError('A1+.B1', 'UNEXPECTED_CHAR', 3, 4);

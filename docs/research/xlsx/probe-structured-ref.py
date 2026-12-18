@@ -1,4 +1,4 @@
-"""在 macOS Microsoft Excel 中通过脱敏最小工作簿 roundtrip 实测结构化引用列名转义与 XML 存储形态。
+"""在 macOS Microsoft Excel 中通过最小合成工作簿 roundtrip 实测结构化引用列名转义与 XML 存储形态。
 
 仅依赖 Python 标准库与本机 Microsoft Excel（open + osascript）；所有临时工作簿创建于系统
 临时目录，重存完成后以 saving no 关闭，不修改仓库文件。运行方式：

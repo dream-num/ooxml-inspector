@@ -115,11 +115,12 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 
 ### 4. 结构化引用特殊字符转义与 XML 存储形态
 
-在安装 Microsoft Excel 的 macOS 环境下运行 `python3 docs/research/xlsx/probe-structured-ref.py`（[probe-structured-ref.py](./probe-structured-ref.py)，构造含 `Table1` 表头 `Amount`、`Amount(+@)`、`A]@B`、`@Rate`、`@`、`#Count`、`Item #1`、`Price [USD]`、`Q1's` 的脱敏最小 `.xlsx`，经 Excel 打开、计算并重存，无修复弹窗）：
+在安装 Microsoft Excel 的 macOS 环境下运行 `python3 docs/research/xlsx/probe-structured-ref.py`（[probe-structured-ref.py](./probe-structured-ref.py)，构造含 `Table1` 表头 `Amount`、`Amount(+@)`、`A]@B`、`@Rate`、`@`、`#Count`、`Item #1`、`Price [USD]`、`Q1's` 的合成最小 `.xlsx`，经 Excel 打开、计算并重存，无修复弹窗）：
 
 | 输入通道与原文 | 重存后 XML `<f>` | 求值结果 | 验证结论 |
 | --- | --- | --- | --- |
-| XML `SUM(Table1[Amount(+@)])` | `SUM(Table1[Amount(+@)])` | `22` | 列名内部 `@` 不转义 |
+| XML `SUM(Table1[Amount])` | `SUM(Table1[Amount])` | `11` | 常规列名基线对照 |
+| XML `SUM(Table1[Amount(+@)])` / `SUM(Table1[[#Data],[Amount(+@)]])` | 原样保留 | `22` / `22` | 列名内部 `@` 在单列与嵌套引用中均不转义 |
 | XML `SUM(Table1[A']@B])` | `SUM(Table1[A']@B])` | `33` | `]` 须转义为 `']`，`@` 不转义 |
 | XML `SUM(Table1['#Count])` / `SUM(Table1[Item '#1])` | 原样保留 | `55` / `66` | `#` 无论开头或内部均须转义为 `'#`（另测未转义 `SUM(Table1[Item #1])` 在打开时触发修复弹窗） |
 | XML `SUM(Table1[Price '[USD']])` / `SUM(Table1[Q1''s])` | 原样保留 | `77` / `88` | `[`、`]`、`'` 均须转义为 `'[`、`']`、`''` |
@@ -128,8 +129,10 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 | XML `SUM(Table1[])` | `SUM(Table1[])` | `504` | 空括号引用整个表格数据区 |
 | XML `Table1[@Rate]` / `Table1[@]`（与表数据第 2 行同行） | `Table1[[#This Row],[@Rate]]` / `Table1[[#This Row],[@]]` | `40` / `99` | XML 中的 `@Rate` / `@` 解析为字面列名而非 `@` 当前行简写 |
 | XML `Table1[@Amount]`（仅存在列 `Amount`，无 `@Amount` 列） | `#REF!` | `#REF!` | XML `<f>` 不将 `@` 识别为当前行简写；列不存在时退化为 `#REF!` |
-| XML `Table1[@[Unit Price]]` / `[@[Unit Price]]` / `SUM(Table1[@[Amount]:[Unit Price]])` / `Table1[@[Amount]]` | 拒绝（触发修复弹窗） | — | 另行构造最小 `.xlsx` 实测：XML `<f>` 不识别 `@[...]` 简写，打开时均弹出工作簿修复对话框 |
-| UI `=Table1[@Amount]*2` / `=SUM(Table1[@[Amount]:[Item '#1]])` / `=SUM(Table1[@])` | `Table1[[#This Row],[Amount]]*2` / `SUM(Table1[[#This Row],[Amount]:[Item '#1]])` / `SUM(Table1[#This Row])` | `20` / `309` / `459` | 界面公式栏的 `@` 当前行简写在写盘 XML 时固定展开为 `[#This Row]` |
+| XML `Table1[@[Unit Price]]` / `[@[Unit Price]]` / `SUM(Table1[@[Amount]:[Unit Price]])` / `Table1[@[Amount]]` | 拒绝（触发修复弹窗） | — | XML `<f>` 不识别 `@[...]` 简写，打开时均弹出工作簿修复对话框 |
+| 对象模型 `formula` `=Table1[@Amount]*2` / `=SUM(Table1[@[Amount]:[Item '#1]])` / `=SUM(Table1[@])` | `Table1[[#This Row],[Amount]]*2` / `SUM(Table1[[#This Row],[Amount]:[Item '#1]])` / `SUM(Table1[#This Row])` | `20` / `309` / `459` | 经对象模型 `formula`（界面语法）写入的 `@` 当前行简写在写盘 XML 时固定展开为 `[#This Row]` |
+
+注：上表会触发 Excel 修复对话框的 5 个失败用例（未包含在无弹窗脚本 [probe-structured-ref.py](./probe-structured-ref.py) 中）均以独立合成最小 `.xlsx` 验证——`SUM(Table1[Item #1])` 复用上述 `Table1` 表头置于表外行 5；4 组 `@[...]` 用例构造 `Table1`（`A1:C3`，表头 `Amount`、`Unit Price`、`Calc`），`[@[Unit Price]]` 置于表内 `C2`，其余 3 组置于表外同行 `D2`。
 
 ## 未实测范围
 
