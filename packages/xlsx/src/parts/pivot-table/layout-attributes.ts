@@ -8,7 +8,7 @@ import {
     parseXmlBoolean,
 } from '../../common/xml-attr.js';
 
-import { optional, required } from './attributes.js';
+import { optional, required } from '../shared/pivot-attributes.js';
 function oneOf<const T extends string>(...values: T[]) {
     return (raw: string) => values.find((value) => value === raw);
 }

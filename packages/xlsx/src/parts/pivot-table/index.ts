@@ -22,18 +22,27 @@ import {
     readTableAttributes,
 } from './layout-attributes.js';
 
-import { parseCellRange } from '../../common/cell-ref.js';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
-import { invalid, optional, required } from './attributes.js';
-
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { invalid, optional, reference, required } from '../shared/pivot-attributes.js';
+import { readPivotTableExtensions } from './extensions.js';
+import type { PivotTableExtension } from './extensions.js';
 import { readPivotFilters } from './filters.js';
 import type { PivotFilters } from './filters.js';
+import { readChartFormats, readConditionalFormats, readFormats } from './formats.js';
+import type { PivotChartFormat, PivotConditionalFormat, PivotFormat } from './formats.js';
+
+export type {
+    PivotAllocationMethod,
+    PivotTableDefinition16Extension,
+    PivotTableExtension,
+    X14PivotTableDefinitionExtension,
+} from './extensions.js';
 
 /**
  * 工作表关联的数据透视表定义（ECMA-376 Part 1 §18.10.1.73）。
@@ -134,7 +143,16 @@ export interface PivotTablePart extends XmlPartModel {
     readonly location: PivotLocation;
     /** 高级筛选。报表筛选区与手动隐藏的字段成员各自独立。 */
     readonly filters: PivotFilters | undefined;
-    readonly extLst: readonly UnknownExtension[];
+    readonly formats:
+        | { readonly count: number | undefined; readonly items: readonly PivotFormat[] }
+        | undefined;
+    readonly conditionalFormats:
+        | { readonly count: number | undefined; readonly items: readonly PivotConditionalFormat[] }
+        | undefined;
+    readonly chartFormats:
+        | { readonly count: number | undefined; readonly items: readonly PivotChartFormat[] }
+        | undefined;
+    readonly extLst: readonly PivotTableExtension[];
 }
 
 /**
@@ -171,10 +189,6 @@ const ORDER = [
     'extLst',
 ];
 
-function reference(raw: string) {
-    return parseCellRange(raw) ? raw : undefined;
-}
-
 function readLocation(tag: XmlStartTag, path: string) {
     return {
         ref: required(tag, path, 'ref', reference),
@@ -206,7 +220,10 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
         let dataFields: PivotTablePart['dataFields'];
         let pivotTableStyleInfo: PivotTablePart['pivotTableStyleInfo'];
         let location: PivotLocation | undefined;
-        let extLst: readonly UnknownExtension[] = [];
+        let formats: PivotTablePart['formats'];
+        let conditionalFormats: PivotTablePart['conditionalFormats'];
+        let chartFormats: PivotTablePart['chartFormats'];
+        let extLst: readonly PivotTableExtension[] = [];
         let filters: PivotFilters | undefined;
         let last = -1;
         r.readChildren((child) => {
@@ -256,8 +273,17 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
                     pivotTableStyleInfo = readStyle(child, path);
                     checkLeaf(r, child, path);
                     break;
+                case 'formats':
+                    formats = readFormats(r, child, path);
+                    break;
+                case 'conditionalFormats':
+                    conditionalFormats = readConditionalFormats(r, child, path);
+                    break;
+                case 'chartFormats':
+                    chartFormats = readChartFormats(r, child, path);
+                    break;
                 case 'extLst':
-                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_TABLE', path);
+                    extLst = readPivotTableExtensions(r, path);
                     break;
                 case 'filters':
                     filters = readPivotFilters(r, child, path);
@@ -282,6 +308,9 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
             dataFields,
             pivotTableStyleInfo,
             location,
+            formats,
+            conditionalFormats,
+            chartFormats,
             filters,
             extLst,
         };

@@ -1,5 +1,6 @@
-import type { ColorMapping } from '@ooxml-inspector/drawingml';
+import type { ColorMapping, DrawingTextListStyle } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
+import type { XmlStartTag } from '@ooxml-inspector/xml';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { parseUnsignedInt, trimXmlWs } from '../../common/xml-attr.js';
 import type { SlideContext } from '../common-slide/context.js';
@@ -10,8 +11,9 @@ import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
 import { readSlideRoot } from '../shared/slide-root.js';
+import { readTextListStyle } from '../shared/text-list-style.js';
 
-/** 母版根级与版式引用的扩展条目。 @public */
+/** 母版根级、文本样式与版式引用的扩展条目。 @public */
 export type SlideMasterExtension = UnknownExtension;
 
 /** 母版中的版式引用（CT_SlideLayoutIdListEntry）。 @public */
@@ -21,12 +23,21 @@ export interface SlideLayoutIdEntry {
     readonly extLst: readonly SlideMasterExtension[];
 }
 
+/** 母版的标题、正文和其他文本样式（CT_SlideMasterTextStyles）。 @public */
+export interface SlideMasterTextStyles {
+    readonly titleStyle: DrawingTextListStyle | undefined;
+    readonly bodyStyle: DrawingTextListStyle | undefined;
+    readonly otherStyle: DrawingTextListStyle | undefined;
+    readonly extLst: readonly SlideMasterExtension[];
+}
+
 /** 幻灯片母版（CT_SlideMaster）的原始声明。 @public */
 export interface SlideMasterPart extends XmlPartModel {
     readonly cSld: CommonSlideData;
     readonly clrMap: ColorMapping;
     readonly sldLayoutIds: readonly SlideLayoutIdEntry[];
     readonly hf: SlideHeaderFooter | undefined;
+    readonly txStyles: SlideMasterTextStyles | undefined;
     readonly preserve: boolean | undefined;
     readonly extLst: readonly SlideMasterExtension[];
     readonly extLstMod: boolean | undefined;
@@ -65,6 +76,30 @@ function readLayoutIds(ctx: SlideContext): readonly SlideLayoutIdEntry[] {
     return entries;
 }
 
+function readTextStyles(ctx: SlideContext, tag: XmlStartTag): SlideMasterTextStyles {
+    let titleStyle: DrawingTextListStyle | undefined;
+    let bodyStyle: DrawingTextListStyle | undefined;
+    let otherStyle: DrawingTextListStyle | undefined;
+    let extLst: readonly SlideMasterExtension[] = [];
+    ctx.sequence(
+        tag,
+        ['titleStyle', 'bodyStyle', 'otherStyle', 'extLst'],
+        (child) => {
+            if (child.name === 'extLst') {
+                if (child.attr('mod') !== undefined) ctx.fail('Unexpected mod on txStyles/extLst');
+                extLst = ctx.extensions();
+                return;
+            }
+            const style = readTextListStyle(ctx.r, child, ctx.dmlNs, ctx.code, ctx.path);
+            if (child.name === 'titleStyle') titleStyle = style;
+            else if (child.name === 'bodyStyle') bodyStyle = style;
+            else otherStyle = style;
+        },
+        { pmlOnly: true },
+    );
+    return { titleStyle, bodyStyle, otherStyle, extLst };
+}
+
 const order = [
     'cSld',
     'clrMap',
@@ -84,6 +119,7 @@ export function parseSlideMasterPart(part: Part): SlideMasterPart {
         let clrMap: ColorMapping | undefined;
         let sldLayoutIds: readonly SlideLayoutIdEntry[] = [];
         let hf: SlideHeaderFooter | undefined;
+        let txStyles: SlideMasterTextStyles | undefined;
         let extensions = ctx.modifiedExtensions();
         ctx.sequence(
             root,
@@ -102,6 +138,9 @@ export function parseSlideMasterPart(part: Part): SlideMasterPart {
                     case 'hf':
                         hf = readHeaderFooter(ctx, child);
                         break;
+                    case 'txStyles':
+                        txStyles = readTextStyles(ctx, child);
+                        break;
                     case 'extLst':
                         extensions = ctx.modifiedExtensions(child);
                         break;
@@ -116,6 +155,7 @@ export function parseSlideMasterPart(part: Part): SlideMasterPart {
             clrMap: ctx.required(clrMap, '<clrMap>'),
             sldLayoutIds,
             hf,
+            txStyles,
             preserve,
             ...extensions,
         };

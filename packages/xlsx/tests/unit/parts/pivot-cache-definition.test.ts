@@ -606,3 +606,181 @@ describe('透视缓存的合并计算来源', () => {
         );
     });
 });
+
+describe('透视缓存计算项', () => {
+    const extension = '<extLst><ext uri="u"><v:detail xmlns:v="urn:test"/></ext></extLst>';
+    const item = (body: string, attrs = '') => `<calculatedItem ${attrs}>${body}</calculatedItem>`;
+    const list = (body: string, attrs = '') =>
+        `<calculatedItems ${attrs}>${body}</calculatedItems>`;
+    const area = (body: string) => `<pivotArea>${body}</pivotArea>`;
+    const refs = (body: string) => area(`<references>${body}</references>`);
+    const read = (body: string) => workbook(definition(source + fields + body)).parts;
+
+    it('保留公式、声明计数和各级扩展，字段和项索引独立且不解引用', () => {
+        const target = area(
+            `<references><reference field="8"><x v="25"/>${extension}</reference></references>${extension}`,
+        );
+        const body =
+            item(target + extension, 'field=" +000 " formula=" A_x0020_B&amp;C "') +
+            item('<pivotArea/>', 'field="4294967295" formula=""');
+        const parts = read(list(body, 'count="42"'));
+        const single = parts.pivotCacheDefinition(42);
+        expect(parts.pivotCacheDefinitions()[0]).toBe(single);
+        expect(single?.calculatedItems).toMatchObject({
+            count: 42,
+            items: [
+                {
+                    field: 0,
+                    formula: ' A B&C ',
+                    pivotArea: { references: { items: [{ field: 8, x: [{ v: 25 }] }] } },
+                },
+                { field: 4294967295, formula: '', pivotArea: { field: undefined }, extLst: [] },
+            ],
+        });
+        const first = single?.calculatedItems?.items[0];
+        for (const node of [first, first?.pivotArea, first?.pivotArea.references?.items[0]]) {
+            expect(node?.extLst[0]?.uri).toBe('u');
+            expect(node?.extLst[0]?.node.child('detail')?.namespace).toBe('urn:test');
+        }
+    });
+
+    it('允许省略列表或属性，忽略外部命名空间同名元素', () => {
+        const body =
+            '<v:calculatedItem/><calculatedItem><v:pivotArea/><pivotArea/><v:extLst/></calculatedItem>';
+        const definition = read(list(body, 'xmlns:v="urn:test"')).pivotCacheDefinition(42);
+        expect(definition?.calculatedItems).toMatchObject({
+            count: undefined,
+            items: [
+                {
+                    field: undefined,
+                    formula: undefined,
+                    pivotArea: { references: undefined },
+                    extLst: [],
+                },
+            ],
+        });
+        expect(read('').pivotCacheDefinition(42)?.calculatedItems).toBeUndefined();
+    });
+
+    const simple = list(item('<pivotArea/>'));
+    it.each([
+        list(''),
+        list('<other/>'),
+        list(item('<pivotArea/>'), 'count="-1"'),
+        list(item('<pivotArea/>'), 'count="&#160;1"'),
+        simple + simple,
+        `${simple}<tupleCache/>`,
+        `<calculatedMembers/>${simple}`,
+        ...['field="-1"', 'field="4294967296"', 'field="&#160;1"'].map((a) =>
+            list(item('<pivotArea/>', a)),
+        ),
+        ...[
+            '',
+            '<other/>',
+            '<pivotArea/><pivotArea/>',
+            '<extLst/><pivotArea/>',
+            '<pivotArea/><extLst/><extLst/>',
+            '<pivotArea/><extLst><bad/></extLst>',
+            '<pivotArea field="-3"/>',
+            '<pivotArea type="topRight"/>',
+            '<pivotArea labelOnly="true"/>',
+            '<pivotArea cacheIndex="1" fieldPosition="256"/>',
+            '<pivotArea field="abc"/>',
+            area('<references/>'),
+            area('<references count="-1"><reference/></references>'),
+            area('<extLst><bad/></extLst>'),
+            refs('<reference selected="oops"/>'),
+            refs('<reference><x/></reference>'),
+            refs('<reference><x v="-1"/></reference>'),
+            refs('<reference><x v="1"><bad/></x></reference>'),
+            refs('<reference><extLst><bad/></extLst></reference>'),
+        ].map((b) => list(item(b))),
+    ])('错误定位到缓存定义并按需抛出 %#', (body) => {
+        const parts = read(body);
+        expect(parts.workbook.pivotCaches).toHaveLength(1);
+        expect(() => parts.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PIVOT_CACHE_DEFINITION',
+                path: '/custom/cache.xml',
+            }),
+        );
+    });
+});
+
+describe('透视缓存的 dataSourceClean 扩展', () => {
+    const uri = '{F4336242-56EE-4DD3-A5F7-E900642BF6E9}';
+    const cleanNs = 'http://schemas.microsoft.com/office/spreadsheetml/2026/pivotDataSourceClean';
+    function partsFor(body: string) {
+        return workbook(
+            definition(`${source}${fields}<extLst xmlns:p="${cleanNs}">${body}</extLst>`),
+        ).parts;
+    }
+
+    it.each([
+        ['<p:dataSourceClean>0</p:dataSourceClean>', false],
+        ['<p:dataSourceClean> false </p:dataSourceClean>', false],
+        ['<p:dataSourceClean/>', undefined],
+    ])('区分显式假、空声明和省略 %s', (body, value) => {
+        const extensions = (inner: string) => partsFor(inner).pivotCacheDefinition(42)?.extLst;
+        expect(extensions('')).toEqual([]);
+        expect(extensions(`<ext uri="${uri}">${body}</ext>`)).toStrictEqual([
+            { type: 'dataSourceClean', uri, value },
+        ]);
+    });
+
+    it('长空白只允许在布尔值两端出现', () => {
+        const blank = ' '.repeat(32000);
+        const read = (text: string) =>
+            partsFor(
+                `<ext uri="${uri}"><p:dataSourceClean>${text}</p:dataSourceClean></ext>`,
+            ).pivotCacheDefinition(42);
+        expect(read(`${blank}true${blank}`)?.extLst[0]).toMatchObject({
+            type: 'dataSourceClean',
+            value: true,
+        });
+        expect(() => read(`1${blank}1`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_CACHE_DEFINITION' }),
+        );
+    });
+
+    it('Strict 中只解析已知 URI，保留顺序、URI 大小写及未知节点', () => {
+        const lower = uri.toLowerCase();
+        const unknown = '<ext uri="other"><p:dataSourceClean>0</p:dataSourceClean></ext>';
+        const parts = partsFor(`
+            ${unknown}
+            <ext uri=" ${lower} "><p:dataSourceClean>&#x9;true </p:dataSourceClean></ext>
+            <ext><p:dataSourceClean/></ext>
+            <ext uri="${uri}"><p:dataSourceClean><![CDATA[1]]></p:dataSourceClean></ext>`);
+        const ext = parts.pivotCacheDefinition(42)?.extLst;
+        expect(ext?.map((item) => item.type)).toEqual([
+            'unknown',
+            'dataSourceClean',
+            'unknown',
+            'dataSourceClean',
+        ]);
+        if (ext?.[0]?.type !== 'unknown') expect.unreachable();
+        expect(ext[0].node.rawStr()).toBe(unknown);
+        expect(ext[0].node.child('dataSourceClean', cleanNs)?.text()).toBe('0');
+        expect(ext[1]).toStrictEqual({ type: 'dataSourceClean', uri: lower, value: true });
+        expect(ext[3]).toStrictEqual({ type: 'dataSourceClean', uri, value: true });
+    });
+
+    it.each([
+        '',
+        '<dataSourceClean>1</dataSourceClean>',
+        '<p:other>1</p:other>',
+        '<p:dataSourceClean>1</p:dataSourceClean>'.repeat(2),
+        ...['TRUE', '2', ' ', '\u00a01', '<p:child>1</p:child>', '1<p:child/>'].map(
+            (text) => `<p:dataSourceClean>${text}</p:dataSourceClean>`,
+        ),
+    ])('在加载对应缓存定义时拒绝非法声明 %#', (body) => {
+        const parts = partsFor(`<ext uri="${uri}">${body}</ext>`);
+        expect(parts.pivotCacheDefinition(999)).toBeUndefined();
+        expect(() => parts.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PIVOT_CACHE_DEFINITION',
+                path: '/custom/cache.xml',
+            }),
+        );
+    });
+});
