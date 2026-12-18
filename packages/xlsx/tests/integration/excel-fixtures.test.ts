@@ -3914,7 +3914,7 @@ describe('Excel 透视缓存定义', () => {
             const marker = def?.extLst.find((entry) => entry.type === 'dataSourceClean');
             return {
                 ref: def?.cacheSource.worksheetSource?.ref,
-                flag: marker?.value,
+                marker,
                 item: wb.parts.pivotCacheRecords(cacheId)?.records[0]?.items.at(-1),
             };
         });
@@ -3922,14 +3922,14 @@ describe('Excel 透视缓存定义', () => {
         expect(caches).toContainEqual(
             expect.objectContaining({
                 ref: 'A1:C5',
-                flag,
+                marker: flag === undefined ? undefined : expect.objectContaining({ value: flag }),
                 item: expect.objectContaining({ type: 'n', v: amount }),
             }),
         );
         expect(caches).toContainEqual(
             expect.objectContaining({
                 ref: 'E1:F4',
-                flag: true,
+                marker: expect.objectContaining({ value: true }),
                 item: expect.objectContaining({ type: 'n', v: 5 }),
             }),
         );
