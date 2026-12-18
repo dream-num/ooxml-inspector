@@ -1,0 +1,37 @@
+# 透视表与切片器 Part Model 专题设计
+
+本文档记录 `pivotCaches`、`PivotCacheDefinitionPart`、`PivotCacheRecordsPart`、`PivotTablePart`、`SlicersPart` 与 `SlicerCacheDefinitionPart` 中**超出通用约定**的加载语义、刻意偏离与局部不变量。常规省略、容器与扩展通则见 [../README.md](../README.md#1-三层检查视图与统一通则)，逐字段定义见 `dist/*.d.ts`。
+
+## 1. 透视缓存（引用 · 定义 · 记录）
+
+### 加载粒度与错误隔离
+- **工作簿引用（`WorkbookPart.pivotCaches`）**：省略容器返回 `[]`，显式容器至少一项；`cacheId` 接受 `0` 并在工作簿内按数值唯一（Excel 重存可能重分配 ID，定位定义须用 `rId`）；读取工作簿不加载缓存定义或记录。
+- **按需加载定义**：`wb.parts.pivotCacheDefinition(cacheId)` 仅加载命中定义（未声明返回 `undefined`），单份定义损坏不阻断读取其他定义；`wb.parts.pivotCacheDefinitions()` 按声明顺序返回全部定义，保留重复位置，全部成功后才缓存数组；两入口按路径复用且均不读取记录。
+- **按需加载记录**：`wb.parts.pivotCacheRecords(cacheId)` 沿命中定义自身 `.rels` 定位记录 Part，未声明缓存或记录关系返回 `undefined`。零条记录返回 `records: []`，根节点 `count`、定义 `recordCount` 与实际数组长度各自独立保留。每条记录中 `r/x/@v` 为必填无符号共享项索引，内联值子元素 `x/@v` 为可省略的有符号成员属性索引。
+
+### 合并计算来源、字段分组、计算项与缓存扩展
+- **合并计算来源（`PivotCacheSource.consolidation`）**：来源类型为 `consolidation` 时按 Office 要求必须携带同名子元素且仅允许在该类型下出现（普通工作表来源仍允许省略子元素）。`pages.fields` 中每字段 `items` 保留重复名称（页项索引对应来源列表，不可用共享项替代）；`rangeSet` 的名称与区域互斥，区域走 A1 校验保留原文，名称/表名按 XSD 读取不套用 Office 长度与字符限制。
+- **共享项与字段分组（`cacheFields.fields`）**：`PivotSharedItem` 按元素名区分六类值，`PivotSharedItemFormatting` 描述其中四类可带格式/元组。`PivotFieldGroup` 允许仅声明父字段 `par`；按[Office 约束](../../../research/xlsx/pivot-field-groups.md#规范)，范围与离散分组互斥且出现任一种时要求非空 `groupItems`，省略 `groupBy` 按 `range` 校验且禁止同时声明 `par`。
+  - **日期步长刻意从宽**：数值步长须为正数、日期步长须为正整数；因[Excel 重存月份步长](../../../research/xlsx/pivot-field-groups.md#边界输入读取与重存)可达 `32768`/`32769`，按 XSD `double` 读取，不套用 MS-OI29500 的 `< 32768` 上限。日期顺序仅比较两端均为四位公元年份且同时带或同时省略时区的声明。
+- **计算项（`calculatedItems`）**：省略为 `undefined`，出现时用 `{ count, items }` 保留至少一项，与透视表格式共用 `PivotArea`（区域错误按所在 Part 报告）。因 Excel 可仅在区域引用中写字段，计算项自身 `field` 省略时不从引用补齐；`formula` 经 `ST_Xstring` 解码保留原文，不做语法校验或求值。
+- **透视缓存扩展（`PivotCacheDefinitionPart.extLst`）**：
+  - `pivotCacheDefinition` 保留切片器缓存关联的 `pivotCacheId` 与四个可选布尔属性（与工作簿 `cacheId` 独立）。
+  - [`dataSourceClean`](../../../research/xlsx/pivot-cache-data-source-clean.md) 保留 URI 与布尔声明：因 Excel 重存会将显式假值与空元素均改写为真，读取器区分缺失扩展（无条目）、空元素（保留条目且 `value: undefined`）与显式 `0`/`false`（`false`）；已知 URI 下须恰有一个目标元素，拒绝子元素与非布尔非空文本。该标记不能用来证明缓存记录已同步。
+
+## 2. 透视表定义（`PivotTablePart`）
+
+- **按需加载与基础结构**：`ws.parts.pivotTables()` 按工作表关系顺序加载内部目标，保留重复引用、同路径复用、全部成功后缓存数组。`PivotLocation.ref` 保留原文不随报表筛选项扩大；未建模的排序范围与层次结构经 `xmlDocument()` 查看。字段与项目集合省略为 `undefined`、显式容器至少一项；轴项目 `x` 用数组区分无 `x`、空 `<x/>` 与显式 `<x v="0"/>`；允许多个值字段引用同一 `fld`。
+- **高级筛选与整日筛选扩展（`filters`）**：仅表示高级筛选（省略为 `undefined`，空容器为 `[]`），每条规则 `autoFilter` 复用工作表自动筛选模型（内层非法区域沿用 `INVALID_CELL_REF`）。`PivotFilter.extLst` 按 URI 忽略大小写识别[整日筛选](../../../research/xlsx/pivot-filters.md#整日筛选)（恰一个 `x15:pivotFilter`，`useWholeDay` 必填），Part 层校验当前筛选类型能否开启该属性，不改写日期上界。
+- **格式区域（`formats`、`conditionalFormats`、`chartFormats`）**：三者与区域内 `references` 省略为 `undefined`、出现时至少一项；`PivotConditionalFormat` 必带 `pivotAreas`（其中可无区域）。`PivotArea.field` 保留有符号值（最小 `-2`），`PivotAreaReference.field` 保留无符号值（含 `4294967294`）。局部校验仅用默认值判定约束：`dataOnly`（默认真）与 `labelOnly` 互斥；`cacheIndex` 为真时显式 `fieldPosition < 256`；条件格式 `scope` 为 `selection`（默认）或 `data` 时，显式 `type` 仅允许 `all` 或 `none`。保留 `topEnd` 与 Transitional 特有 `topRight` 原写法；普通格式 `action` 接受 `drill` 与 `formula`。
+- **透视表定义与布局扩展（`PivotTablePart.extLst`）**：`pivotTableDefinition`（x14）字符串经 `ST_Xstring` 解码后按 Unicode 码点检长，三个可选子区块仅检直接子元素命名空间/顺序/基数（内容经 `xmlDocument()` 查看）；`pivotTableDefinition16`（x16）按文件大写首字母保留布局默认值，区分空声明与扩展缺失，不回填到现有字段（[布局扩展实测](../../../research/xlsx/pivot-layout.md)）。
+
+## 3. 切片器（引用 · 视图 · 缓存）
+
+- **宿主引用**：按宿主与 URI 忽略大小写分派并保留原文。工作簿 `slicerCaches` 保留 x14 或 x15 容器 `namespace`，工作表 `slicerList` 使用 x14 容器，两者均按序保留至少一项 `rId`（含重复项），不加载目标。绘图中的切片器视图引用见 [./drawing-and-controls.md](./drawing-and-controls.md#1-绘图drawingpart与图表按需加载)。
+- **切片器视图（`ws.parts.slicers()` → `SlicersPart`）**：沿工作表 `slicerList` 读取，保留重复位置，全部成功后缓存。每份视图至少一项；同一文件内 `xr10:uid` 要么全省略，要么齐全且互异。工作簿范围的名称/UID 唯一性与缓存/样式引用留给 Facade。
+- **切片器缓存（`wb.parts.slicerCaches()` → `SlicerCacheDefinitionPart`）**：仅读取工作簿扩展列出的缓存（独立于工作表视图）。`data` 省略为 `undefined`：普通透视表 `tabular` 分支保留声明计数、成员顺序、索引 `x` 与 `s`/`nd` 标记；普通表格来源位于 `extLst` 的 `tableSlicerCache` 分支；`olap` 仅标记来源类型，层级与成员经 `xmlDocument()` 查看。
+
+## 4. 实测档案索引
+
+- 透视缓存与透视表：[pivot-caches.md](../../../research/xlsx/pivot-caches.md) · [pivot-cache-definition.md](../../../research/xlsx/pivot-cache-definition.md) · [pivot-cache-records.md](../../../research/xlsx/pivot-cache-records.md) · [pivot-field-groups.md](../../../research/xlsx/pivot-field-groups.md) · [pivot-consolidation.md](../../../research/xlsx/pivot-consolidation.md) · [pivot-calculated-items.md](../../../research/xlsx/pivot-calculated-items.md) · [pivot-cache-data-source-clean.md](../../../research/xlsx/pivot-cache-data-source-clean.md) · [pivot-table.md](../../../research/xlsx/pivot-table.md) · [pivot-filters.md](../../../research/xlsx/pivot-filters.md) · [pivot-formats.md](../../../research/xlsx/pivot-formats.md) · [pivot-layout.md](../../../research/xlsx/pivot-layout.md)
+- 切片器：[slicer-references.md](../../../research/xlsx/slicer-references.md) · [slicers.md](../../../research/xlsx/slicers.md) · [slicer-cache.md](../../../research/xlsx/slicer-cache.md)

@@ -2,10 +2,10 @@
 
 本文档定义 `@ooxml-inspector/xlsx` 中工作表与图表工作表绘图对象的高层只读门面（`FDrawingObject` 与 `FDrawingAnchor`）的公开契约、MCE（`mc:AlternateContent`）支持的 `Requires` 命名空间清单、锚点默认值补全与按需关系解引用边界。
 
-- 模块总览：[README.md](./README.md)
-- Facade 总纲：[facade.md](./facade.md)
-- 跨格式 Facade 与 MCE 约定：[../architecture.md](../architecture.md#facade-设计通用规范)
-- 规范与真 Excel 实测档案：[drawing.md](../../research/xlsx/drawing.md)、[drawing-alternatives.md](../../research/xlsx/drawing-alternatives.md)、[slicer-references.md](../../research/xlsx/slicer-references.md)
+- 模块总览：[README.md](../README.md)
+- Facade 总纲：[facade.md](./README.md)
+- 跨格式 Facade 与 MCE 约定：[../architecture.md](../../architecture.md#facade-设计通用规范)
+- 规范与真 Excel 实测档案：[drawing.md](../../../research/xlsx/drawing.md)、[drawing-alternatives.md](../../../research/xlsx/drawing-alternatives.md)、[slicer-references.md](../../../research/xlsx/slicer-references.md)
 
 ## 1. 职责边界与核心取舍
 
@@ -17,7 +17,7 @@
 
 ## 2. MCE（`mc:AlternateContent`）支持的 `Requires` 命名空间清单
 
-遵循[跨格式 MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)，`drawingObjects()` 与 `FDrawingGroupShape.children()` 在顶层锚点位与对象位遇到 `<mc:AlternateContent>` 时，按文档顺序选择首个所有 `requiresNamespaces` 均在下方支持清单内的 `Choice`，无匹配则落回 `Fallback`（省略 `Fallback` 则展开为空；嵌套 MCE 递归展开）。
+遵循[跨格式 MCE 建模约定](../../architecture.md#mcemcalternatecontent建模约定)，`drawingObjects()` 与 `FDrawingGroupShape.children()` 在顶层锚点位与对象位遇到 `<mc:AlternateContent>` 时，按文档顺序选择首个所有 `requiresNamespaces` 均在下方支持清单内的 `Choice`，无匹配则落回 `Fallback`（省略 `Fallback` 则展开为空；嵌套 MCE 递归展开）。
 
 `@ooxml-inspector/xlsx` 的支持清单由「按当前 `DrawingPart` 根 `<xdr:wsDr>` 匹配的宿主标准命名空间」与「已建模 Microsoft 扩展命名空间」共同构成：
 
