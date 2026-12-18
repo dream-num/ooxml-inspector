@@ -4,7 +4,7 @@ English | [中文](./README.zh-CN.md)
 
 Read-only PresentationML (`.pptx` / `.pptm` / `.potx`) inspector in pure TypeScript with three progressive inspection levels: **Facade · Part Model · XML Tree**.
 
-Inspect presentations, slides, layouts, masters, themes, shape trees, standard charts, and OPC core properties on demand. Use `pres.rawPackage` to inspect notes.
+Inspect presentations, slides, notes slides, layouts, masters, themes, shape trees, standard charts, and OPC core properties on demand. Use `pres.rawPackage` to inspect notes masters, handout masters, and comments.
 
 ## Runtime & Dependencies
 
@@ -37,9 +37,10 @@ try {
     console.log(pres.parts.presentation.firstSlideNum); // undefined when omitted in XML
     console.log(pres.parts.coreProperties()?.title);
 
-    // 3. Slides, Layouts, Masters & Charts: lazy FSlide and related Parts
+    // 3. Load the first slide and inspect its notes slide, layout, master, theme, and charts
     const slide = pres.slideAt(0);
     if (slide) {
+        console.log(slide.parts.notesSlide()?.cSld.spTree.children);
         console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
         console.log(slide.slideId, slide.path, slide.parts.slide.cSld.spTree.children);
         console.log(slide.parts.slide.clrMapOvr, slide.parts.charts());
@@ -49,7 +50,7 @@ try {
     // 4. XML Tree & OPC: on-demand Part-level XmlDocument and raw OPC package
     console.log(pres.xmlDocument().findFirst('defaultTextStyle')?.rawStr());
     console.log(pres.parts.slideMasters()[0]?.xmlDocument().findFirst('txStyles')?.rawStr());
-    console.log(pres.rawPackage.part('/ppt/notesSlides/notesSlide1.xml')?.text());
+    console.log(pres.rawPackage.part('/ppt/notesMasters/notesMaster1.xml')?.text());
 } catch (err) {
     if (err instanceof PptxError || err instanceof DrawingMlError) {
         console.error(err.code, err.path, err.message);
@@ -63,12 +64,14 @@ try {
 
 `pres.parts.slideMasters()` and `slideLayouts()` follow master and layout references in document order, preserving duplicates. `pres.parts.theme()` reads the presentation's direct theme. `slide.parts.theme()` follows the slide's layout and master without falling back to the presentation theme or merging `themeOverride`. Missing optional relationships return `undefined`. All accessors in one presentation share instances by canonical path. Layout and master errors raise `INVALID_SLIDE_LAYOUT` and `INVALID_SLIDE_MASTER` respectively. Theme errors raise `DrawingMlError('INVALID_THEME')`.
 
+`slide.parts.notesSlide()` returns the associated `NotesSlidePart` or `undefined` if the slide has no notes relationship. Inspect the shapes in `cSld.spTree.children` for placeholder declarations and text. Multiple notes relationships, external or missing targets, and invalid notes slide declarations raise `INVALID_NOTES_SLIDE`. Underlying `OpcError` and `XmlError` propagate unchanged.
+
 `slide.parts.charts()` traverses groups and all compatibility branches, preserving declaration order and duplicate standard chart references. Inspect extended chart references separately through `SlideGraphic.chartExRId`. Invalid standard chart relationships raise `DrawingMlError('INVALID_CHART')`.
 
 ## Public API
 
 - **Entry & Facade**: `openPresentation`, `FPresentation`, `OpenPresentationOptions`, `PresentationParts`, `PresentationSlideEntry`, `FSlide`, `SlideParts`
-- **Part Model**: `PresentationPart`, `SlidePart`, `SlideExtension`, `ColorMappingOverride`, `ColorMapping`, `CommonSlideData`, `ShapeTreeObject`, `SlideGraphic`, `ChartPart`, `SlideMasterIdEntry`, `NotesMasterIdEntry`, `HandoutMasterIdEntry`, `SlideIdEntry`, `SlideSize`, `SlideSizeType`, `NotesSize`, `PresentationConformance`, `PresentationExtension`, `UnknownExtension`, `XmlPartModel`, plus related canvas and DrawingML data types (see `.d.ts`)
+- **Part Model**: `PresentationPart`, `SlidePart`, `SlideExtension`, `NotesSlidePart`, `NotesSlideExtension`, `ColorMappingOverride`, `ColorMapping`, `CommonSlideData`, `ShapeTreeObject`, `SlideGraphic`, `ChartPart`, `SlideMasterIdEntry`, `NotesMasterIdEntry`, `HandoutMasterIdEntry`, `SlideIdEntry`, `SlideSize`, `SlideSizeType`, `NotesSize`, `PresentationConformance`, `PresentationExtension`, `UnknownExtension`, `XmlPartModel`, plus related canvas and DrawingML data types (see `.d.ts`)
 - **Layouts and masters**: `SlideLayoutPart`, `SlideLayoutType`, `SlideLayoutExtension`, `SlideMasterPart`, `SlideMasterExtension`, `SlideLayoutIdEntry`, `SlideHeaderFooter`, `HeaderFooterExtension`
 - **Themes**: `ThemePart`, `ThemeElements`, `ThemeFont`, `ThemeFontScheme`, `ThemeFormatScheme`, `FontCollection`, `SupplementalFont`, `ColorScheme`, `CustomColor`, `ExtraColorScheme`
 - **Errors**: `PptxError`, `PptxErrorCode`, `PptxErrorOptions`, `DrawingMlError`, `DrawingMlErrorCode`, `DrawingMlErrorOptions`

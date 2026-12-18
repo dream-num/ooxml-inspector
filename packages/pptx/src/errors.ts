@@ -8,7 +8,8 @@ export type PptxErrorCode =
     | 'MISSING_SLIDE_PART'
     | 'INVALID_SLIDE'
     | 'INVALID_SLIDE_LAYOUT'
-    | 'INVALID_SLIDE_MASTER';
+    | 'INVALID_SLIDE_MASTER'
+    | 'INVALID_NOTES_SLIDE';
 
 /**
  * {@link PptxError} 构造选项。

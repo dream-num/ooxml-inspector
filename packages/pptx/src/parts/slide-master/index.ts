@@ -9,7 +9,7 @@ import { readColorMapping } from '../shared/color-map.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
-import { readLayoutOrMaster } from '../shared/layout-master.js';
+import { readSlideRoot } from '../shared/slide-root.js';
 
 /** 母版根级与版式引用的扩展条目。 @public */
 export type SlideMasterExtension = UnknownExtension;
@@ -77,7 +77,7 @@ const order = [
 ];
 
 export function parseSlideMasterPart(part: Part): SlideMasterPart {
-    return readLayoutOrMaster(part, 'sldMaster', (ctx, root) => {
+    return readSlideRoot(part, 'sldMaster', (ctx, root) => {
         const { r, pmlNs, code, path } = ctx;
         const preserve = ctx.bool(root, 'preserve');
         let cSld: CommonSlideData | undefined;
