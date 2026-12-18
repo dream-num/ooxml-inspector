@@ -214,3 +214,34 @@ describe('parts/table (parseTablePart & FWorksheet.tableParts)', () => {
         }
     });
 });
+
+describe('表格的筛选和排序扩展', () => {
+    const table = (
+        body: string,
+    ) => `<table xmlns="${SPREADSHEET_STRICT_NS}" id="1" displayName="T" ref="A1:A3">
+        ${body}<tableColumns><tableColumn id="1" name="Name"/></tableColumns>
+    </table>`;
+
+    it('表格、筛选、筛选列和排序分别保留各自的扩展', () => {
+        const part = parseTablePart(
+            makeTablePart(
+                table(`<autoFilter ref="A1:A3">
+            <filterColumn colId="0"><extLst><ext uri="col"/></extLst></filterColumn>
+            <extLst><ext uri="filter"/></extLst></autoFilter>
+            <sortState ref="A2:A3"><extLst><ext uri="sort"/></extLst></sortState>`),
+            ),
+        );
+        expect(part.autoFilter?.filterColumns[0]?.extLst[0]?.uri).toBe('col');
+        expect(part.autoFilter?.extLst[0]?.uri).toBe('filter');
+        expect(part.sortState?.extLst[0]?.uri).toBe('sort');
+        expect(part.extLst).toEqual([]);
+    });
+
+    it.each([
+        '<autoFilter><extLst/><extLst/></autoFilter>',
+        '<autoFilter><filterColumn colId="0"><extLst><bad/></extLst></filterColumn></autoFilter>',
+        '<sortState ref="A2:A3"><extLst/><sortCondition ref="A2:A3"/></sortState>',
+    ])('沿用表格错误码 %s', (body) => {
+        expectTableError(table(body), 'INVALID_TABLE');
+    });
+});

@@ -997,6 +997,37 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('分别读取同一工作表上的区域筛选、排序和表格筛选', () => {
+        const ws = openWorkbook(
+            loadFixture('excel-native/worksheet/filter-and-sort.xlsx'),
+        ).worksheet('Sheet1');
+        const sheet = ws?.parts.worksheet;
+        expect(sheet?.autoFilter).toMatchObject({
+            ref: 'D1:E4',
+            extLst: [],
+            filterColumns: [{ colId: 0, extLst: [], filters: { filters: [{ val: 'A' }] } }],
+        });
+        expect(sheet?.autoFilter?.sortState).toBeUndefined();
+        expect(sheet?.sortState).toMatchObject({
+            ref: 'D2:E4',
+            extLst: [],
+            sortConditions: [{ ref: 'E2', descending: true }],
+        });
+        expect(ws?.parts.tables()[0]?.autoFilter).toMatchObject({
+            ref: 'A1:B3',
+            extLst: [],
+            filterColumns: [
+                {
+                    colId: 1,
+                    extLst: [],
+                    customFilters: {
+                        customFilters: [{ operator: 'greaterThan', val: '10' }],
+                    },
+                },
+            ],
+        });
+    });
+
     it('复制工作表后表格和表列使用新标识，自动筛选保留原标识', () => {
         const wb = openWorkbook(loadFixture('excel-native/tables/copied-sheet-uids.xlsx'));
         const original = wb.worksheetAt(0);
@@ -1070,7 +1101,6 @@ describe('integration: XLSX fixtures', () => {
             expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${part}` }),
         );
     });
-
     it('reads links-filters-validation.xlsx (<hyperlinks>, <dataValidations>, and <sheetPr filterMode>) and tableParts', () => {
         const wb = openWorkbook(
             loadFixture('excel-native/worksheet/links-filters-validation.xlsx'),
@@ -1081,10 +1111,12 @@ describe('integration: XLSX fixtures', () => {
         expect(ws?.sheetPr?.filterMode).toBe(true);
         expect(ws?.autoFilter).toEqual({
             uid: '{00000000-0001-0000-0000-000000000000}',
+            extLst: [],
             ref: 'A1:B4',
             filterColumns: [
                 {
                     colId: 0,
+                    extLst: [],
                     hiddenButton: undefined,
                     showButton: undefined,
                     filters: {
