@@ -9,6 +9,8 @@ import { DrawingMlError } from '../errors.js';
 import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
 import { type DrawingEffectList, readDrawingEffectList } from './effects.js';
+import { type DrawingScene3D, readDrawingScene3D } from './scene3d.js';
+import { type DrawingShape3D, readDrawingShape3D } from './shape3d.js';
 import { readThemeExtLst } from './theme-extensions.js';
 import type { ThemeExtension } from './theme-extensions.js';
 
@@ -92,12 +94,16 @@ export interface ThemeFontScheme {
 }
 
 /**
- * 主题效果样式（ECMA-376 Part 1 §20.1.4.1.11）。效果图内容和三维属性可通过 `ThemePart.xmlDocument()` 查看。
+ * 主题效果样式（ECMA-376 Part 1 §20.1.4.1.11）。效果图内容可通过 `ThemePart.xmlDocument()` 查看。
  * @public
  */
-export type ThemeEffectStyle =
+export type ThemeEffectStyle = {
+    readonly scene3d: DrawingScene3D | undefined;
+    readonly sp3d: DrawingShape3D | undefined;
+} & (
     | { readonly type: 'effectLst'; readonly effectLst: DrawingEffectList }
-    | { readonly type: 'effectDag' };
+    | { readonly type: 'effectDag' }
+);
 
 /**
  * 主题样式矩阵（`<a:fmtScheme>`，ECMA-376 Part 1 §20.1.4.1.14）。
@@ -804,21 +810,24 @@ function readStyleList(
 
 function readEffectStyle(r: XmlReader, dmlNs: string, partPath: string): ThemeEffectStyle {
     let style: ThemeEffectStyle | undefined;
-    let scene3d = false;
-    let sp3d = false;
     r.readChildren((child) => {
         if (child.namespace !== dmlNs) return;
         if (!style && child.name === 'effectLst') {
             style = {
                 type: 'effectLst',
+                scene3d: undefined,
+                sp3d: undefined,
                 effectLst: readDrawingEffectList(r, dmlNs, 'INVALID_THEME', partPath),
             };
         } else if (!style && child.name === 'effectDag') {
-            style = { type: 'effectDag' };
-        } else if (style && child.name === 'scene3d' && !scene3d && !sp3d) {
-            scene3d = true;
-        } else if (style && child.name === 'sp3d' && !sp3d) {
-            sp3d = true;
+            style = { type: 'effectDag', scene3d: undefined, sp3d: undefined };
+        } else if (style && child.name === 'scene3d' && !style.scene3d && !style.sp3d) {
+            style = { ...style, scene3d: readDrawingScene3D(r, dmlNs, 'INVALID_THEME', partPath) };
+        } else if (style && child.name === 'sp3d' && !style.sp3d) {
+            style = {
+                ...style,
+                sp3d: readDrawingShape3D(r, child, dmlNs, 'INVALID_THEME', partPath),
+            };
         } else {
             throw new DrawingMlError(
                 'INVALID_THEME',

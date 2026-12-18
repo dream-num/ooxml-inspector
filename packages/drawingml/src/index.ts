@@ -147,6 +147,16 @@ export type {
     DrawingGroupShapeLocks,
 } from './main/non-visual-locks.js';
 export type {
+    DrawingBackdrop,
+    DrawingCamera,
+    DrawingLightRig,
+    DrawingPoint3D,
+    DrawingScene3D,
+    DrawingSphereCoords,
+    DrawingVector3D,
+} from './main/scene3d.js';
+export type { DrawingBevel, DrawingShape3D } from './main/shape3d.js';
+export type {
     DrawingAdjPoint2D,
     DrawingAdjustHandle,
     DrawingConnectionSite,
