@@ -281,8 +281,12 @@ describe('绘图对象的兼容性分支', () => {
             expect(obj).toMatchObject({
                 type: 'alternateContent',
                 choices: [
-                    { requires: 'v  f', objects: [] },
-                    { requires: 'v', objects: [{ graphic: { chartExRId: 'abc' } }] },
+                    { requires: 'v  f', requiresNamespaces: [ns, 'urn:future'], objects: [] },
+                    {
+                        requires: 'v',
+                        requiresNamespaces: [ns],
+                        objects: [{ graphic: { chartExRId: 'abc' } }],
+                    },
                 ],
                 fallback: { objects: [] },
             });
@@ -297,7 +301,7 @@ describe('绘图对象的兼容性分支', () => {
             );
         expect(parseDrawingPart(makeDrawingPart(xml)).anchors[0]?.object).toEqual({
             type: 'alternateContent',
-            choices: [{ requires: 'v', objects: [] }],
+            choices: [{ requires: 'v', requiresNamespaces: [ns], objects: [] }],
             fallback: undefined,
         });
     });
@@ -312,10 +316,12 @@ describe('绘图对象的兼容性分支', () => {
                     fallback: undefined,
                     choices: [
                         {
+                            requiresNamespaces: [ns],
                             objects: [
                                 {
                                     choices: [
                                         {
+                                            requiresNamespaces: [ns],
                                             objects: [
                                                 {
                                                     graphic: {
@@ -339,6 +345,10 @@ describe('绘图对象的兼容性分支', () => {
         '<m:Fallback/>',
         '<m:Choice/>',
         '<m:Choice Requires=" "/>',
+        '<m:Choice Requires="ghost"/>',
+        '<m:Choice Requires="v ghost"/>',
+        '<m:Choice Requires="xmlns"/>',
+        '<m:Choice Requires="v:bad"/>',
         '<m:Choice m:Requires="v"/>',
         '<m:Choice Requires="v" xml:lang="en"/>',
         '<m:Choice Requires="v"/><m:Fallback xml:space="preserve"/>',
@@ -347,15 +357,36 @@ describe('绘图对象的兼容性分支', () => {
         '<m:Choice Requires="v"/><m:Fallback/><m:Choice Requires="v"/>',
         '<m:AlternateContent/>',
         '<m:Choice Requires="v"/><m:Fallback Requires="v"/>',
+        '<d:sp/><m:Choice Requires="v"/>',
     ])('拒绝非法分支 %s', (body) => {
         expectDrawingError(wrap(`<m:AlternateContent>${body}</m:AlternateContent>`));
+    });
+    it('拒绝 AlternateContent 自身上的非法属性、组内分支包裹 contentPart 及乱序分支', () => {
+        expectDrawingError(
+            wrap('<m:AlternateContent xml:lang="en"><m:Choice Requires="v"/></m:AlternateContent>'),
+        );
+        expectDrawingError(
+            wrap(
+                `<d:grpSp><d:nvGrpSpPr><d:cNvPr id="1" name="G"/><d:cNvGrpSpPr/></d:nvGrpSpPr><d:grpSpPr/>
+                ${choice('<d:contentPart r:id="rId1"/>')}</d:grpSp>`,
+            ),
+        );
+        expect(() =>
+            parseDrawingPart(
+                makeDrawingPart(
+                    `<d:wsDr xmlns:d="${XDR_NS}" xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="${ns}">
+                    <d:absoluteAnchor>${choice('')}<d:pos x="0" y="0"/><d:ext cx="1" cy="1"/><d:clientData/></d:absoluteAnchor></d:wsDr>`,
+                ),
+            ),
+        ).toThrowError(/<mc:AlternateContent>/);
     });
     it.each([
         '<v:chart/>',
         '<v:chart id="1"/>',
         '<v:chart r:id=" "/>',
         '<v:chart r:id="1"/><v:chart r:id="2"/>',
-    ])('拒绝缺失或重复的扩展图表引用 %s', (body) => {
+        '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="1"/><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="2"/>',
+    ])('拒绝缺失或重复的图表引用 %s', (body) => {
         expectDrawingError(wrap(choice(frame(body))));
     });
     it('嵌套分支和组合图形共用深度限制', () => {

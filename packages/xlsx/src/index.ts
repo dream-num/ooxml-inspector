@@ -174,6 +174,8 @@ export type {
     ExtendedPropertiesPart,
 } from './parts/doc-props/index.js';
 export type {
+    DrawingAlternateContentChoice,
+    DrawingAlternateContentFallback,
     DrawingAlternateContentObject,
     DrawingAnchor,
     DrawingClientData,

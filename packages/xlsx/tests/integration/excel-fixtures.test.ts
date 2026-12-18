@@ -1934,6 +1934,7 @@ it('Excel 瀑布图保留兼容性选择、ChartEx 关系和回退形状', () =>
     expect(obj.choices).toMatchObject([
         {
             requires: 'cx1',
+            requiresNamespaces: ['http://schemas.microsoft.com/office/drawing/2015/9/8/chartex'],
             objects: [
                 {
                     type: 'graphicFrame',
@@ -1954,9 +1955,9 @@ it('Excel 瀑布图保留兼容性选择、ChartEx 关系和回退形状', () =>
 });
 
 it.each([
-    ['slicers-pivot', 'a14', 2],
-    ['slicers-table', 'sle15', 1],
-] as const)('切片器绘图 %s 保留选择与回退，不产生图表引用', (file, requires, count) => {
+    ['slicers-pivot', 'a14', 'http://schemas.microsoft.com/office/drawing/2010/main', 2],
+    ['slicers-table', 'sle15', 'http://schemas.microsoft.com/office/drawing/2012/slicer', 1],
+] as const)('切片器绘图 %s 保留选择与回退，不产生图表引用', (file, requires, namespace, count) => {
     const parts = openWorkbook(loadFixture(`excel-native/workbook/${file}.xlsx`)).worksheetAt(
         0,
     )?.parts;
@@ -1968,6 +1969,7 @@ it.each([
             choices: [
                 {
                     requires,
+                    requiresNamespaces: [namespace],
                     objects: [
                         {
                             type: 'graphicFrame',
