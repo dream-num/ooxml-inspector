@@ -1,6 +1,6 @@
 # `@ooxml-inspector/drawingml` 模块设计
 
-`@ooxml-inspector/drawingml` 是供格式层（`@ooxml-inspector/xlsx` 及后续 `docx` / `pptx`）复用的内部共享包，严格按 ECMA-376 命名空间承接 **DrawingML Main（`a:`，§20.1）** 与 **DrawingML Chart（`c:`，§21.2）** 的流式忠实解析。终端用户通过格式包或 `ooxml-inspector` 访问，不直接依赖本包。
+`@ooxml-inspector/drawingml` 是供格式层（`@ooxml-inspector/xlsx` 及后续 `docx` / `pptx`）复用的内部共享包，按命名空间分别处理 **DrawingML Main（`a:`，§20.1）**、**DrawingML Chart（`c:`，§21.2）** 与 **ChartEx（`cx:`，MS-ODRAWXML §5.22）**。终端用户通过格式包或 `ooxml-inspector` 访问，不直接依赖本包。
 
 - 整体架构与分层边界：[architecture.md](./architecture.md)
 - 规范术语：[CONTEXT.md](../../CONTEXT.md)
@@ -10,7 +10,7 @@
 
 | 归属 `@ooxml-inspector/drawingml` | 留在对应格式包（如 `@ooxml-inspector/xlsx`） |
 | --- | --- |
-| 独立 DrawingML Part 解析：`parseThemePart()`（`a:theme`）、`parseChartPart()`（`c:chartSpace`） | 各格式专属宿主与锚点：`xdr:wsDr`（Excel）、`wp:`（Word）、`p:`（PPT） |
+| 独立 DrawingML Part 解析：`parseThemePart()`（`a:theme`）、`parseChartPart()`（`c:chartSpace`）、`parseChartExPart()`（`cx:chartSpace`） | 各格式专属宿主与锚点：`xdr:wsDr`（Excel）、`wp:`（Word）、`p:`（PPT） |
 | 宿主无关的 `a:` 子树流式读取器：`readDrawingColor`、`xfrm`、`spPr`、`blipFill`、`txBody` 等 | 格式专属映射与 Facade：Excel `StyleColor.theme` 0–11 映射、主题色计算 |
 | 错误类型 `DrawingMlError`（`INVALID_THEME` / `INVALID_DRAWING` / `INVALID_CHART`） | 格式包按需重导出返回值涉及的纯数据类型与 `DrawingMlError` |
 
@@ -88,3 +88,12 @@
 `ChartPlot` 的折线图、面积图（均含三维）和股价图提供 `dropLines`。二维折线图和股价图还提供 `hiLowLines` 和 `upDownBars`。两类线条用 `ChartLines` 表示。`ChartUpDownBars` 的 `upBars` 和 `downBars` 各自保留为 `ChartUpDownBar`。空的线条或单侧柱元素保留对象，其中 `spPr` 为 `undefined`。整个元素省略才返回 `undefined`。不根据系列数、点值或默认颜色生成样式。
 
 `upDownBars.gapWidth` 沿用 ChartML 的整百分点表示，范围为 0–500。省略元素为 `undefined`，出现元素但省略 `val` 时按 `CT_GapAmount` 读取为 150。两种命名空间的取值和[Excel 实测](../research/drawingml/chart-up-down-bars.md)分开记录。`upDownBars.extLst` 保留未知扩展。间距非法、子元素重复或乱序时抛出 `INVALID_CHART`。
+
+### 3.5 ChartEx Part（`src/chart-ex/`）
+
+`parseChartExPart(part)` 流式读取 [`cx:chartSpace`](../research/drawingml/chart-ex.md)，返回 `ChartExPart`。它与普通图表共用数值、富文本、未知扩展和按需 XML Tree 读取器。两种图表有各自的数据组织方式，分别建模。
+
+- `chartData.data` 按顺序保留数据声明，拒绝重复的声明 ID 和没有维度的 `data`。维度可以只有公式，也可以只含层级，或同时提供两者。每个层级保留声明的 `ptCount` 和实际点列，按实际点数分配空间。数值限于有限的 double。
+- `chart` 与 `dashboard` 二选一。图表保留系列、标题、图例、轴与缩放声明。系列上的 `dataId`、`axisIds` 和公式都保留原始引用，不检查目标或计算数据。仪表板的 HTML 资源只作为文本读取。
+- `ChartExSeries.axisIds` 按声明顺序保留 `ChartExAxisId`。每项的 `source` 区分[排列图中的 `val` 属性](../research/drawingml/chart-ex.md#排列图的坐标轴引用)和 XSD 的元素文本（`text`），`value` 为无符号整数。两处同时给出数值时拒绝，即使数值相等。
+- 已建模节点的 `cx:extLst` 保留为 `DrawingExtension` 列表。布局参数、数据点样式、打印设置等未建模内容可查 `xmlDocument()`。结构和字段违规抛出 `DrawingMlError`（`INVALID_CHART`），XML 语法错误透出 `XmlError`。

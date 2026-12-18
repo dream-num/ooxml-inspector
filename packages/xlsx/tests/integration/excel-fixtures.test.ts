@@ -2903,6 +2903,84 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     ]);
 });
 
+it('瀑布图的分类、数值和系列标题分别保留工作簿隐藏名称', () => {
+    const parts = openWorkbook(
+        loadFixture('excel-native/drawing/chartex-waterfall.xlsx'),
+    ).worksheetAt(0)?.parts;
+    const ex = parts?.chartEx()[0];
+    expect(parts?.chartEx()).toBe(parts?.chartEx());
+    expect(ex?.chartData.data).toMatchObject([
+        {
+            id: 0,
+            dimensions: [
+                {
+                    kind: 'strDim',
+                    type: 'cat',
+                    f: { text: '_xlchart.v1.0', dir: undefined },
+                    levels: [],
+                },
+                { kind: 'numDim', type: 'val', f: { text: '_xlchart.v1.2' }, levels: [] },
+            ],
+        },
+    ]);
+    expect(ex?.chart?.plotArea.plotAreaRegion.series).toMatchObject([
+        {
+            layoutId: 'waterfall',
+            dataId: 0,
+            tx: { txData: { f: { text: '_xlchart.v1.1' }, v: 'Amount' } },
+        },
+    ]);
+    expect(ex?.chart?.plotArea.axes).toMatchObject([
+        { id: 0, catScaling: { gapWidth: 0.5 } },
+        { id: 1, valScaling: {} },
+    ]);
+    expect(ex?.chart?.legend).toMatchObject({ pos: 't', align: 'ctr', overlay: false });
+});
+it('同一张表内的折线图和直方图从各自的关系读取', () => {
+    const parts = openWorkbook(loadFixture('excel-native/drawing/chartex-mixed.xlsx')).worksheetAt(
+        0,
+    )?.parts;
+    expect(parts?.charts().map((p) => p.path)).toEqual(['/xl/charts/chart1.xml']);
+    expect(parts?.chartEx()).toMatchObject([
+        {
+            path: '/xl/charts/chartEx1.xml',
+            chartData: {
+                data: [{ id: 0, dimensions: [{ type: 'val', f: { text: '_xlchart.v1.1' } }] }],
+            },
+            chart: {
+                plotArea: {
+                    plotAreaRegion: {
+                        series: [{ layoutId: 'clusteredColumn', tx: { txData: { v: 'Scores' } } }],
+                    },
+                },
+            },
+        },
+    ]);
+    expect(
+        openWorkbook(loadFixture('excel-native/workbook/sheets-and-chart-tabs.xlsx'))
+            .worksheetAt(0)
+            ?.parts.chartEx(),
+    ).toEqual([]);
+});
+
+it('排列图的柱形与折线系列分别按 val 引用坐标轴，同表其他图表仍可读取', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx'));
+    const parts = wb.worksheetAt(0)?.parts.chartEx() ?? [];
+    const series = parts.map((part) => part.chart?.plotArea.plotAreaRegion.series);
+    expect(series.map((group) => group?.map((item) => item.layoutId))).toEqual([
+        ['boxWhisker'],
+        ['treemap'],
+        ['sunburst'],
+        ['clusteredColumn', 'paretoLine'],
+        ['funnel'],
+    ]);
+    expect(series[3]?.map((item) => item.axisIds)).toEqual([
+        [{ source: 'val', value: 1 }],
+        [{ source: 'val', value: 2 }],
+    ]);
+    expect(parts[3]?.chart?.plotArea.axes.map((axis) => axis.id)).toEqual([0, 1, 2]);
+});
+
 it('读取 Excel 三维柱形图的底面、两面墙及系列和点的图片选项', () => {
     const wb = openWorkbook(loadFixture('excel-native/drawing/chart-surfaces.xlsx'));
     const chart = wb.worksheetAt(0)?.parts.charts()[0]?.chart;

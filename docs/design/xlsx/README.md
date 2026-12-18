@@ -196,6 +196,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | 3 类锚点、绘图对象及 [`mc:AlternateContent` 分支](../../research/xlsx/drawing-alternatives.md)，内部 `a:` 子树委托 `drawingml` |
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 按锚点顺序收集各分支的普通图表，由 [`drawingml`](../drawingml.md) 解析 |
+| `xl/charts/chartEx*.xml` | `ChartExPart` | `ws.parts.chartEx()` / `cs.parts.chartEx()` | 首次调 `parts.chartEx()`，按路径缓存 | 按锚点顺序收集各分支的[扩展图表](../../research/drawingml/chart-ex.md)，由 `drawingml` 解析 |
 
 [自定义视图](../../research/xlsx/custom-views.md)与当前窗口和页签的视图分开读取。同一集合内的 GUID 必须唯一。各 Part 按文件顺序返回视图，跨 Part 的 GUID 对应关系和 `activeSheetId` 指向的页签留给 Facade 检查。
 
