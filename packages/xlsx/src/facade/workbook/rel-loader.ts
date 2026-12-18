@@ -3,8 +3,14 @@ import {
     parseChartColorStylePart,
     parseChartExPart,
     parseChartPart,
+    parseChartStylePart,
 } from '@ooxml-inspector/drawingml';
-import type { ChartColorStylePart, ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
+import type {
+    ChartColorStylePart,
+    ChartExPart,
+    ChartPart,
+    ChartStylePart,
+} from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 
 import { isOfficeRelType } from '../../common/namespace.js';
@@ -35,15 +41,9 @@ import type { WorksheetPart } from '../../parts/worksheet/index.js';
 const SLICER_REL = 'http://schemas.microsoft.com/office/2007/relationships/slicer';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 
-// MS-ODRAWXML §2.1.1 列出 2012，Excel 原生样张使用 2011。
-const CHART_COLOR_STYLE_RELS = new Set([
-    'http://schemas.microsoft.com/office/2011/relationships/chartColorStyle',
-    'http://schemas.microsoft.com/office/2012/relationships/chartColorStyle',
-]);
-
 /**
  * 封装工作簿级跨 Part 关系解析与按路径复用缓存
- *（表格、查询表、透视表、切片器视图、传统/线程批注、绘图、图表及配色、透视缓存定义/记录与外部链接）。
+ *（表格、查询表、透视表、切片器视图、传统/线程批注、绘图、图表及其样式与配色、透视缓存定义/记录与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
@@ -54,11 +54,6 @@ export class WorkbookRelLoader {
     private readonly commentsByPath = new Map<string, CommentsPart>();
     private readonly threadedCommentsByPath = new Map<string, ThreadedCommentsPart>();
     private readonly drawingCacheByPath = new Map<string, DrawingPart>();
-    private readonly colorStyleByPath = new Map<string, ChartColorStylePart>();
-    private readonly colorStyleLoaders = new Map<
-        ChartPart | ChartExPart,
-        () => ChartColorStylePart | undefined
-    >();
     private readonly chartExCacheByPath = new Map<string, ChartExPart>();
     private readonly chartCacheByPath = new Map<string, ChartPart>();
     private readonly pivotDefinitionsByPath = new Map<string, PivotCacheDefinitionPart>();
@@ -226,36 +221,54 @@ export class WorkbookRelLoader {
         );
     }
 
-    loadChartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined {
-        if (
-            this.chartCacheByPath.get(chart.path) !== chart &&
-            this.chartExCacheByPath.get(chart.path) !== chart
-        ) {
-            throw new DrawingMlError('INVALID_CHART', 'Expected a chart from this workbook', {
-                path: chart.path,
-            });
-        }
-        let load = this.colorStyleLoaders.get(chart);
-        if (!load) {
-            load = createLazySingleRelPart({
-                source: chart.rawPart,
-                ownerLabel: `Chart ${chart.path}`,
-                relLabel: 'chartColorStyle',
-                match: (rel) => CHART_COLOR_STYLE_RELS.has(rel.type),
-                createError: (message, path) =>
-                    new DrawingMlError('INVALID_CHART', message, { path: path ?? chart.path }),
-                parse: (part) => {
-                    let style = this.colorStyleByPath.get(part.path);
-                    if (!style) {
-                        style = parseChartColorStylePart(part);
-                        this.colorStyleByPath.set(part.path, style);
-                    }
-                    return style;
-                },
-            });
-            this.colorStyleLoaders.set(chart, load);
-        }
-        return load();
+    readonly loadChartStyle = this.createChartStyleLoader('chartStyle', parseChartStylePart);
+    readonly loadChartColorStyle = this.createChartStyleLoader(
+        'chartColorStyle',
+        parseChartColorStylePart,
+    );
+
+    private createChartStyleLoader<T>(
+        relLabel: 'chartStyle' | 'chartColorStyle',
+        parse: (part: Part) => T,
+    ) {
+        // MS-ODRAWXML §2.1.1、§2.1.2 列出 2012，Excel 原生样张使用 2011。
+        const types = new Set([
+            `http://schemas.microsoft.com/office/2011/relationships/${relLabel}`,
+            `http://schemas.microsoft.com/office/2012/relationships/${relLabel}`,
+        ]);
+        const byPath = new Map<string, T>();
+        const loaders = new Map<ChartPart | ChartExPart, () => T | undefined>();
+        return (chart: ChartPart | ChartExPart): T | undefined => {
+            if (
+                this.chartCacheByPath.get(chart.path) !== chart &&
+                this.chartExCacheByPath.get(chart.path) !== chart
+            ) {
+                throw new DrawingMlError('INVALID_CHART', 'Expected a chart from this workbook', {
+                    path: chart.path,
+                });
+            }
+            let load = loaders.get(chart);
+            if (!load) {
+                load = createLazySingleRelPart({
+                    source: chart.rawPart,
+                    ownerLabel: `Chart ${chart.path}`,
+                    relLabel,
+                    match: (rel) => types.has(rel.type),
+                    createError: (message, path) =>
+                        new DrawingMlError('INVALID_CHART', message, { path: path ?? chart.path }),
+                    parse: (part) => {
+                        let style = byPath.get(part.path);
+                        if (!style) {
+                            style = parse(part);
+                            byPath.set(part.path, style);
+                        }
+                        return style;
+                    },
+                });
+                loaders.set(chart, load);
+            }
+            return load();
+        };
     }
 
     private resolveChartParts<T>(

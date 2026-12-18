@@ -3,14 +3,12 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 
 import { readDrawingExtLst } from './common/ext-lst.js';
 import type { DrawingExtension } from './common/ext-lst.js';
-import { DRAWINGML_MAIN_NS, createLazyXmlDocument } from './common/namespace.js';
+import { CHART_STYLE_NS, DRAWINGML_MAIN_NS, createLazyXmlDocument } from './common/namespace.js';
 import type { DrawingMlPartModel } from './common/namespace.js';
 import { parseUnsignedInt } from './common/values.js';
 import { DrawingMlError } from './errors.js';
 import { isDrawingColorTag, readColorTransforms, readDrawingColorElement } from './main/color.js';
 import type { DrawingColor, DrawingColorTransform } from './main/color.js';
-
-const CHART_STYLE_NS = 'http://schemas.microsoft.com/office/drawing/2012/chartStyle';
 
 /** 一次配色变换，空的 variation 也占一个位置。 @public */
 export interface ChartColorStyleVariation {
