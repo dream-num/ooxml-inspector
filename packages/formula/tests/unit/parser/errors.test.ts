@@ -34,6 +34,10 @@ describe('parser/errors', () => {
         expect(expectParseError('1 2', 'UNEXPECTED_TOKEN').range).toEqual({ start: 2, end: 3 });
         expect(expectParseError('1(2)', 'UNEXPECTED_TOKEN').range).toEqual({ start: 1, end: 2 });
         expect(expectParseError('$A$1(2)', 'UNEXPECTED_TOKEN').range).toEqual({ start: 4, end: 5 });
+        expect(expectParseError('[1]!Table1[Amount](1)', 'UNEXPECTED_TOKEN').range).toEqual({
+            start: 18,
+            end: 19,
+        });
         expect(expectParseError('A1+', 'UNEXPECTED_TOKEN').range).toEqual({ start: 3, end: 3 });
         expect(expectParseError('Sheet1! A1', 'UNEXPECTED_TOKEN').range).toEqual({
             start: 7,
@@ -75,6 +79,13 @@ describe('parser/errors', () => {
         expectParseError('A:$B#', 'INVALID_REFERENCE');
         expectParseError('Sheet2!1:3:1048577', 'INVALID_REFERENCE');
         expectParseError('Sheet2!A:B:$XFE', 'INVALID_REFERENCE');
+        expectParseError('Sheet1:Sheet2!Table1[Amount]', 'INVALID_REFERENCE');
+        expectParseError('[1]Sheet1:Sheet2!Table1[Amount]', 'INVALID_REFERENCE');
+        expectParseError('[1]![#Data]', 'INVALID_REFERENCE');
+        expectParseError('[1]Sheet1![#Data]', 'INVALID_REFERENCE');
+        expectParseError('[1]![]', 'INVALID_REFERENCE');
+        expectParseError('[1]![1]Table1[Amount]', 'INVALID_REFERENCE');
+        expectParseError('Sheet1![1]Table1[Amount]', 'INVALID_REFERENCE');
     });
 
     it('rejects malformed, ragged, nested, or non-constant array literals', () => {

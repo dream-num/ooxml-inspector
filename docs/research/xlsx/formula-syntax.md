@@ -35,7 +35,7 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 ### 4. 结构化引用（`[MS-XLSX]` §2.2.2）
 
 - **规范归属**：结构化引用不在 ECMA-376 §18.17.2 中定义，由 `[MS-XLSX]` §2.2.2 的 ABNF 文法定义：
-  - `structure-reference = [table-identifier] intra-table-reference`，其中 `table-identifier = [book-prefix] table-name`（表内公式可省略表名；外部工作簿引用如 `[1]Sales[Amount]` 中间不含 `!`）。
+  - `structure-reference = [table-identifier] intra-table-reference`，其中 `table-identifier = [book-prefix] table-name`（表内公式可省略表名；ABNF 定义的外部工作簿引用 `[1]Sales[Amount]` 中间不含 `!`，但实测 Excel 16.115.3 写盘外部表引用固定带 `!`，形如 `[1]!Table1[Amount]`）。
   - 特殊项说明符（item specifier）：`[#All]`、`[#Data]`、`[#Headers]`、`[#Totals]`、`[#This Row]`。允许组合列表：`[#Headers],[#Data]` 与 `[#Data],[#Totals]`。Excel 界面公式栏中的 `@` 当前行简写仅存在于界面层，XML 存储固定序列化为 `[#This Row]`。
   - 列与列范围：单列 `[Col]`、列范围 `[ColA]:[ColC]` 或空括号 `[]`，可与特殊项说明符组合为 `Table1[[#Headers],[#Data],[ColA]:[ColC]]`。
   - 列名特殊字符转义：`[MS-XLSX]` §2.2.2 定义 `escape-column-character = tick / "[" / "]" / "#"`（其中 `tick = %x27`，通过前导单引号转义为 `''`、`'[`、`']`、`'#`）；`@` 不在 `escape-column-character` 集合中，在 OOXML XML 中属于普通字面列名字符。
@@ -134,9 +134,32 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 
 注：上表会触发 Excel 修复对话框的 5 个失败用例（未包含在无弹窗脚本 [probe-structured-ref.py](./probe-structured-ref.py) 中）均以独立合成最小 `.xlsx` 验证——`SUM(Table1[Item #1])` 复用上述 `Table1` 表头置于表外行 5；4 组 `@[...]` 用例构造 `Table1`（`A1:C3`，表头 `Amount`、`Unit Price`、`Calc`），`[@[Unit Price]]` 置于表内 `C2`，其余 3 组置于表外同行 `D2`。
 
+### 5. 外部工作簿与工作表前缀结构化引用
+
+在安装 Microsoft Excel 的 macOS 环境下运行 `python3 docs/research/xlsx/probe-external-structured-ref.py`（[probe-external-structured-ref.py](./probe-external-structured-ref.py)，全程无弹窗），分为两组合成实验：
+- **双工作簿外部测试**：源工作簿（`Sheet1` 含 `Table1` 数据 `A1:B3`，`Amount = [10, 5]`、`Unit Price = [25, 15]`，另含空表 `Sheet2`）保持打开状态，在目标工作簿 `B2:B4` 通过对象模型原生写入外部表公式并保存，随后基于该目标工作簿（保留有效 `externalLink1`）替换 `B2` 执行 XML 直读重存；
+- **独立单工作簿本地测试**：`Sheet1` 含 3 列 `Table1`（`A1:C3`，表头 `Amount`、`Unit Price`、`Calc`），另含空表 `Sheet2`；将工作表/3D 前缀显式表名用例置于表外 `D2`，将省略表名对照用例置于表内 `C2`（隔离表外位置干扰）。
+
+| 输入通道与原文（单元格位置） | 重存后 XML `<f>` | 求值结果 | 验证结论 |
+| --- | --- | --- | --- |
+| 对象模型 `formula` `=SUM(<src>!Table1[Amount])`（目标 `B2`） | `SUM([1]!Table1[Amount])` | `15` | 真实 Excel 写盘外部工作簿结构化引用固定带 `!` |
+| 对象模型 `formula` `=SUM(<src>!Table1[[#Data],[Amount]])`（目标 `B3`） | `SUM([1]!Table1[[#Data],[Amount]])` | `15` | 复合结构化引用外部写盘同样带 `!` |
+| 对象模型 `formula` `=SUM(<src>!Table1[[#Headers],[#Data],[Amount]:[Unit Price]])`（目标 `B4`） | `SUM([1]!Table1[[#Headers],[#Data],[Amount]:[Unit Price]])` | `55` | 含列范围与多特殊项说明符的外部表写盘同样带 `!` |
+| XML `SUM([1]!Table1[Amount])`（目标 `B2`） | `SUM([1]!Table1[Amount])` | `15` | XML 直读原样保留并正确求值 |
+| XML `SUM([1]Table1[Amount])`（目标 `B2`，`[MS-XLSX]` 无 `!` 形态） | `SUM(#REF!)` | `#REF!` | 即使源工作簿已打开且外部链接有效，Excel 16.115.3 仍退化为 `#REF!`（无修复弹窗） |
+| XML `SUM('[1]'!Table1[Amount])`（目标 `B2`） | `SUM([1]!Table1[Amount])` | `15` | 打开期接受单引号包裹 `[1]`，重存剥离引号 |
+| XML `SUM([1]Sheet1!Table1[Amount])`（目标 `B2`） | `SUM([1]!Table1[Amount])` | `15` | 打开期接受 `[1]Sheet1!` 前缀，重存规范化为 `[1]!` |
+| XML `SUM([1]!Table1[Amount]:[1]!Table1[Unit Price])`（目标 `B2`） | `SUM([1]!Table1[Amount]:[1]!Table1[Unit Price])` | `55` | 外部表结构化引用可作为 `:` 范围运算符两端 |
+| XML `SUM(Sheet1!Table1[Amount])` / `SUM(Sheet2!Table1[Amount])`（单工作簿表外 `D2`） | `SUM(Table1[Amount])` | `15` | 表格为工作簿级命名，打开期接受本地单工作表前缀并规范化去除 |
+| XML `SUM(Sheet1:Sheet2!Table1[Amount])`（单工作簿表外 `D2`，3D 前缀） | `SUM(Sheet1:Table1[Amount])` | `#NAME?` | 不被识别为 3D 表前缀，被拆分为 `Sheet1` 与 `Table1[Amount]` 的 `:` 范围 |
+| XML `SUM([Amount])` / `SUM(Sheet1![Amount])`（单工作簿表内 `C2` 对照） | `SUM(Table1[Amount])` | `15` | 表内单元格允许本地单工作表前缀后省略表名，重存补全表名并剥离表前缀 |
+| XML `COUNTA([#Headers])` / `COUNTA(Sheet1![#Headers])`（单工作簿表内 `C2` 对照） | `COUNTA(Table1[#Headers])` | `3` | 表内单元格允许本地单工作表前缀后接 `[#Headers]`，重存补全表名并剥离表前缀 |
+
+注：另基于指向源工作簿的独立合成目标工作簿（未收入上述无弹窗脚本）验证：在外部链接更新提示弹窗选择“不更新”后，`SUM([1]![#Data])` 与 `SUM([1]![1]Table1[Amount])` 无修复弹窗打开，重存分别保持原 XML `<f>` 且求值为 `#REF!`；`SUM([1]Sheet1:Sheet2!Table1[Amount])` 打开时触发 1 次外部链接提示弹窗，重存被拆坏为 `SUM('/var/fold':[1]!Table1[Amount])`（含截断临时目录路径）且求值为 `#NAME?`。
+
 ## 未实测范围
 
-- **平台与文件写出**：Windows Excel、Excel for the Web、Strict 命名空间写出未实测；[probe-formula-syntax.py](./probe-formula-syntax.py) 采用 Excel 对象模型内存工作簿完成读数验证，未对 §1–§3 用例逐一执行 `.xlsx` 写盘字节比对（结构化引用已由 [probe-structured-ref.py](./probe-structured-ref.py) 完成真实 `.xlsx` 打开重存验证，基础 `<f>` 写出已由 [worksheet/formulas.md](./worksheet/formulas.md) 覆盖）。
-- **外部工作簿引用**：`[1]Sheet1!XFD1`、`[1]!Name`、`[1]Sales[Amount]`、`[1]!Table1[Col]` 的偏移越界与本机 Excel 写盘重存未实测。
+- **平台与文件写出**：Windows Excel、Excel for the Web、Strict 命名空间写出未实测；[probe-formula-syntax.py](./probe-formula-syntax.py) 采用 Excel 对象模型内存工作簿完成读数验证，未对 §1–§3 用例逐一执行 `.xlsx` 写盘字节比对（结构化引用及外部表前缀已由 [probe-structured-ref.py](./probe-structured-ref.py) 与 [probe-external-structured-ref.py](./probe-external-structured-ref.py) 完成真实 `.xlsx` 打开重存验证，基础 `<f>` 写出已由 [worksheet/formulas.md](./worksheet/formulas.md) 覆盖）。
+- **外部工作簿引用**：`[1]Sheet1!XFD1`、`[1]!Name` 的偏移越界与带本地绝对路径的外部前缀（如 `'C:\...\[Book.xlsx]Sheet'!`）未在本机 Excel 实测。
 - **共享公式畸形 XML 输入**：主格省略 `ref`、从属格在主格上方/左侧（负偏移）或落在 `ref` 之外的直接合成 XML 输入能否无修复弹窗打开，未实测。
 - **新错误字面量 XML 直读与其余 6 种经典错误**：`<f>` 中直接写入 `#SPILL!` 等 6 种新错误的表现未实测；经典错误字面量中除 `#GETTING_DATA` 与 `#N/A` 外的其余 6 项未逐一实测。

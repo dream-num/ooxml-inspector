@@ -13,7 +13,7 @@ export type StructuredRefItem = 'All' | 'Data' | 'Headers' | 'Totals' | 'This Ro
  * @public
  */
 export interface StructuredRefSpec {
-    /** 外部工作簿标识（如 `[1]Sales[Amount]` 中的 `'1'`），本地表为 `undefined`。 */
+    /** 无 `!` 形态外部工作簿标识（如 `[1]Sales[Amount]` 中的 `'1'`）；本地表及带 `!` 前缀的 `ScopedRef`（工作簿位于外层 `ScopedRef.prefix.workbook`）此处为 `undefined`。 */
     readonly workbook: string | undefined;
     /** 表格名称，表内公式省略表名时为 `undefined`。 */
     readonly table: string | undefined;
