@@ -30,7 +30,7 @@ flowchart TB
     end
 
     subgraph foundation["底层基础层 (按标准分层，内部依赖，高级场景可单独使用)"]
-        formula["@ooxml-inspector/formula (零依赖 SpreadsheetML 公式: 词法 / AST / 偏移 / 分析)"]
+        formula["@ooxml-inspector/formula (零依赖 SpreadsheetML 公式: 词法 / AST / 偏移)"]
         opc["@ooxml-inspector/opc (纯 ECMA-376 Part 2 OPC 容器)"]
         xml["@ooxml-inspector/xml (纯 W3C XML 1.0: 流式解析 + 按需只读树)"]
         opc --> xml
@@ -52,7 +52,7 @@ flowchart TB
 - **底层基础层**：
   - `@ooxml-inspector/xml`：全仓库唯一的 XML 读取底座，基于 `saxes` 提供**零树同步流式游标（`readXml` / `readXmlBytes`、`XmlReader`）**作为主路径，同时提供按需构建的只读树 `XmlDocument` / `XmlNode` 给 Part 级 `xmlDocument()` 与独立 XML 检查使用，详见 [xml.md](./xml.md)。
   - `@ooxml-inspector/opc`：严格遵循 ECMA-376 Part 2 的纯 OPC 容器包，使用 `@ooxml-inspector/xml` 流式解析 `[Content_Types].xml` 与 `.rels`，格式中立，详见 [opc.md](./opc.md)。
-  - `@ooxml-inspector/formula`：零运行时依赖的纯 TypeScript SpreadsheetML 公式基础包，提供无损 A1 词法扫描、只读 AST 解析、无损引用偏移与静态引用提取，详见 [formula.md](./formula.md)。
+  - `@ooxml-inspector/formula`：零运行时依赖的纯 TypeScript SpreadsheetML 公式基础包，提供无损 A1 词法扫描、只读 AST 解析与无损引用偏移，详见 [formula.md](./formula.md)。
 - **跨格式内部共享层**：
   - 跨文档共享的 Office 子规范（如 DrawingML 与 Part 3 MCE）按标准拆为内部共享包，避免混入基础层或单个格式包；终端用户只通过格式包或 `ooxml-inspector` 访问，不直接依赖共享层。
   - `@ooxml-inspector/drawingml` 严格按 ECMA-376 命名空间负责 **DrawingML Main（`a:`，§20.1）** 与 **DrawingML Chart（`c:`，§21.2）**，向格式包提供两类流式 API：独立 Part 解析器（`parseThemePart`、`parseChartPart`）与不限定外层宿主容器标签的子树流式读取器（`readDrawingColor`、`readDrawingShapeProperties`、`readDrawingBlipFill`、`readDrawingTextBody` 等），详见 [drawingml.md](./drawingml.md)。各格式专属锚点与外壳（Excel `xdr:` SpreadsheetML Drawing、Word `wp:`、PPT `p:`）及格式专属映射（如 Excel `StyleColor.theme` 0–11 索引映射）留在对应格式包内，格式包仅按需重导出返回值涉及的纯数据类型与 `DrawingMlError`。
@@ -140,7 +140,7 @@ ooxml-inspector/
 └── packages/
     ├── xml/                  # 底层纯 W3C XML（流式解析 + 按需只读树，唯一封装 saxes）
     ├── opc/                  # 底层纯 OPC 包（依赖 fflate + xml）
-    ├── formula/              # 底层零依赖 SpreadsheetML 公式包（词法 / AST / 偏移 / 静态分析）
+    ├── formula/              # 底层零依赖 SpreadsheetML 公式包（词法 / AST / 无损偏移）
     ├── drawingml/            # 内部共享 DrawingML 包（a: 主题/通用图形与文本 + c: 图表）
     ├── xlsx/                 # Excel 只读检查包（Facade + Part Model + 按需 XML Tree）
     ├── pptx/                 # PowerPoint 只读检查包（Facade + Part Model + 按需 XML Tree）
@@ -153,7 +153,7 @@ ooxml-inspector/
 
 1. **`@ooxml-inspector/xml`**：零树同步流式游标（`readXml` / `readXmlBytes`、`XmlReader`、`XmlStartTag`）与按需只读树（`XmlDocument` / `XmlNode`），详见 [xml.md](./xml.md)。
 2. **`@ooxml-inspector/opc`**：ZIP 安全解包、基于 `XmlReader` 的忠实 `ContentTypes`、`Relationships` 与 `CoreProperties`（`docProps/core.xml`）模型（含孤儿 `.rels` 校验与私有字节快照懒解析 `xmlDocument()`）以及关系图寻址，详见 [opc.md](./opc.md)。
-3. **`@ooxml-inspector/formula`**：零运行时依赖的 SpreadsheetML 公式基础包，提供无损 A1 词法扫描（`tokenizeFormula`）、只读 AST 解析（`parseFormula`）、基于 Span Patching 的无损引用偏移（`shiftFormula`）及静态分析工具（`extractStaticRange`、`collectReferences`、`walkFormula`），详见 [formula.md](./formula.md)。
+3. **`@ooxml-inspector/formula`**：零运行时依赖的 SpreadsheetML 公式基础包，提供无损 A1 词法扫描（`tokenizeFormula`）、只读 AST 解析（`parseFormula`）与基于 Span Patching 的无损引用偏移（`shiftFormula`），详见 [formula.md](./formula.md)。
 4. **`@ooxml-inspector/drawingml`**：内部共享 DrawingML 包，提供 `ThemePart`（`a:theme`）、`ChartPart`（`c:chartSpace`，覆盖全部 16 种图表类型与 4 类坐标轴）及 `a:` 颜色/几何/视觉属性/图片填充/文本框流式读取器与 `drawingTextBodyToPlainText`，详见 [drawingml.md](./drawingml.md)。
 5. **`@ooxml-inspector/xlsx`**：Part Model（`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart`、`TablePart`、`CommentsPart`、`MetadataPart`、`CalcChainPart`、`ExtendedPropertiesPart`、`CustomPropertiesPart`、`ExternalLinkPart`、`ChartsheetPart`、`ThreadedCommentsPart`、`PersonsPart`、`DrawingPart`、`ThemePart`、`ChartPart` 及跨 Part 富文本 `RichText`）、Facade（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet` 判别联合、`resolveCellValue`、`richTextToPlainText`、`drawingTextBodyToPlainText`）与 Part 级按需 XML Tree（`xmlDocument()`），详见 [xlsx/README.md](./xlsx/README.md) 与 [xlsx/styles.md](./xlsx/styles.md)。
 6. **`@ooxml-inspector/pptx`**：`PresentationPart`（`ppt/presentation.xml`）忠实 Part Model、`SlidePart`（公共画布与颜色映射）、`openPresentation` 与 `FPresentation` / `FSlide` 门面、按需读取的 `NotesSlidePart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart` 和 `ChartPart` 与 Part 级按需 XML Tree（`xmlDocument()`），详见 [pptx/README.md](./pptx/README.md)。

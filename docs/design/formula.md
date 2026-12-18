@@ -1,6 +1,6 @@
 # `@ooxml-inspector/formula` 模块设计
 
-本文档定义独立基础包 `@ooxml-inspector/formula`（`packages/formula/`）的架构定位、四层内部结构、词法与文法规格、公开 API 契约及边缘不变量。该包提供零第三方依赖的纯 TypeScript SpreadsheetML 公式词法扫描（`tokenizeFormula`）、只读 AST 解析（`parseFormula`）、无损引用偏移（`shiftFormula`）与静态引用分析（`extractStaticRange`、`collectReferences`、`walkFormula`）能力。
+本文档定义独立基础包 `@ooxml-inspector/formula`（`packages/formula/`）的架构定位、四层内部结构、词法与文法规格、公开 API 契约及边缘不变量。该包提供零第三方依赖的纯 TypeScript SpreadsheetML 公式词法扫描（`tokenizeFormula`）、只读 AST 解析（`parseFormula`）与无损引用偏移（`shiftFormula`）能力。
 
 - 整体架构与分层原则：[architecture.md](./architecture.md)
 - 规范术语表：[CONTEXT.md](../../CONTEXT.md)
@@ -14,7 +14,7 @@ SpreadsheetML 公式分布在工作表 `<f>`、定义名称 `<definedName>`、�
 flowchart TB
     xlsx["@ooxml-inspector/xlsx"]
     drawingml["@ooxml-inspector/drawingml"]
-    formula["@ooxml-inspector/formula (零依赖: Lexer / AST / Shift / Analyze)"]
+    formula["@ooxml-inspector/formula (零依赖: Lexer / AST / Shift)"]
     opc["@ooxml-inspector/opc"]
     xml["@ooxml-inspector/xml"]
 
@@ -34,7 +34,7 @@ flowchart TB
 | 完整解析工作表/3D/外部工作簿前缀与表格结构化引用（含转义解码） | 读取工作簿、校验表名/定义名称/外部链接是否存在 |
 | 动态数组溢出后缀 `#`、隐式交集前缀 `@` 与 `LAMBDA` 高阶调用 | R1C1 引用语法（XML 存储固定为 A1，见 §18.17.6.1） |
 | 基于 AST 与源码区间的无损引用偏移（`shiftFormula`）及越界 `#REF!` 退化 | 数据类型点号字段访问（如 `A1.Population`，当前不纳入） |
-| 静态区域识别、引用收集与只读 AST 遍历 | 格式化美化（pretty-print）或公式文本规范化改写 |
+| 面向后续静态分析扩展的纯只读、带区间 AST 表达 | 格式化美化（pretty-print）或公式文本规范化改写 |
 
 ## 2. 核心设计取舍
 
@@ -54,7 +54,7 @@ flowchart TB
 
 ### 2.3 范围统一为 `BinaryExpr(':')` 并用 `ScopedRef` 包裹前缀
 
-- `:` 在 AST 中统一表示为 `BinaryExpr { op: ':', left, right }`，不折叠出独立的 `RangeRef` 节点，避免静态区域（`A1:B2`）与动态区域（`A1:INDEX(B:B,1)`）、链式区域（`A1:B1:C1`）并存两套表示。静态矩形坐标由变换与分析层的 `extractStaticRange()` 判定。
+- `:` 在 AST 中统一表示为 `BinaryExpr { op: ':', left, right }`，不折叠出独立的 `RangeRef` 节点，避免静态区域（`A1:B2`）与动态区域（`A1:INDEX(B:B,1)`）、链式区域（`A1:B1:C1`）并存两套表示。静态矩形区域在变换层由 `BinaryExpr(':')` 两侧原子类型直接判定。
 - 工作表/3D/外部工作簿前缀通过 `ScopedRef { prefix, target }` 包裹其作用域：
   - `Sheet2!A1` → `ScopedRef(Sheet2, CellRef(A1))`
   - `Sheet2!A1:B2` → `ScopedRef(Sheet2, BinaryExpr(':', CellRef(A1), CellRef(B2)))`
@@ -83,7 +83,7 @@ flowchart BT
     Primitives["基础原语层 (A1 坐标原语 / 网格上限 / 常量表 / FormulaError)"]
     Lexer["词法层 (无损词法流 / 工作表前缀 / 结构化引用)"]
     Parser["语法树层 (递归下降 + Pratt / 上下文消歧 / 只读 AST)"]
-    Transforms["变换与分析层 (shiftFormula / extractStaticRange / collectReferences)"]
+    Transforms["变换层 (shiftFormula / 按需扩展静态分析)"]
 
     Lexer --> Primitives
     Parser --> Lexer
@@ -95,7 +95,7 @@ flowchart BT
 | **基础原语层** | `FormulaError`、`TextRange`；A1 单格/列/行解析、格式化、`$` 拆分与偏移越界计算；错误字面量表、合法名称字符判定 | 无状态纯函数，不扫描完整公式 |
 | **词法层** | 单遍线性扫描产出 `FormulaToken[]`（保留 `whitespace` 保证无损拼接）；将**表/3D/外部工作簿前缀**与**结构化引用**拆为独立子解析器 | 纯词法切分，不依赖 `maxRow`/`maxCol`，不做上下文消歧（不产出语义级 `cellRef`/`rowRef`/`colRef`） |
 | **语法树层** | 递归下降 + Pratt 优先级解析，产出纯只读、无循环父指针、全节点带 `TextRange` 的 AST；集中完成全部上下文消歧、网格边界与数组矩形校验 | 不改写文本，不依赖工作簿上下文 |
-| **变换与分析层** | 纯函数消费只读 AST：基于 Span Patching 的 `shiftFormula`、`extractStaticRange`、`collectReferences` 与 `walkFormula` | 零侵入下层；新分析能力仅在本层增量扩展 |
+| **变换层** | 纯函数消费只读 AST：基于 Span Patching 的无损引用偏移（`shiftFormula`） | 零侵入下层；静态引用提取等分析能力按需在本层增量扩展 |
 
 ## 4. 词法与文法规格
 
@@ -304,10 +304,10 @@ export interface ParseFormulaOptions {
 export function parseFormula(source: string, options?: ParseFormulaOptions): FormulaExpr;
 ```
 
-### 5.3 无损偏移与静态分析
+### 5.3 无损引用偏移
 
 ```ts
-/** @public */
+/** `shiftFormula` 可选配置项（独立扩展点，继承 `ParseFormulaOptions`）。 @public */
 export interface ShiftFormulaOptions extends ParseFormulaOptions {}
 
 /**
@@ -321,31 +321,6 @@ export function shiftFormula(
     colOffset: number,
     options?: ShiftFormulaOptions,
 ): string;
-
-/** 规范化静态矩形区域（单格、矩形区域、整行或整列；倒置端点如 `B2:A1` 按 `min/max` 规范化）。 @public */
-export interface StaticRange {
-    readonly prefix: SheetPrefix | undefined;
-    readonly startRow: number | undefined;
-    readonly endRow: number | undefined;
-    readonly startCol: number | undefined;
-    readonly endCol: number | undefined;
-    readonly range: TextRange;
-}
-
-/** 若节点为静态单格、区域、整行或整列引用（含可选 `ScopedRef`），返回规范化 `StaticRange`；否则返回 `undefined`。 @public */
-export function extractStaticRange(node: FormulaExpr): StaticRange | undefined;
-
-/** @public */
-export type FormulaReference =
-    | { readonly type: 'staticRange'; readonly ref: StaticRange }
-    | { readonly type: 'name'; readonly prefix: SheetPrefix | undefined; readonly name: string; readonly range: TextRange }
-    | { readonly type: 'structured'; readonly prefix: SheetPrefix | undefined; readonly spec: StructuredRefSpec; readonly range: TextRange };
-
-/** 按源码顺序收集公式中的全部静态引用、名称引用与结构化引用（跳过常规无前缀函数调用名）。 @public */
-export function collectReferences(node: FormulaExpr): readonly FormulaReference[];
-
-/** 前序遍历 AST 全部节点（迭代显式栈实现）。 @public */
-export function walkFormula(node: FormulaExpr, visitor: (node: FormulaExpr) => void): void;
 ```
 
 ## 6. 硬不变量与边缘边界
@@ -384,9 +359,8 @@ packages/formula/
 │   │   ├── ast.ts                  # FormulaExpr、ArrayItemExpr 只读 AST 类型定义
 │   │   ├── parser.ts               # 递归下降 + Pratt 解析器与上下文消歧（parseFormula）
 │   │   └── index.ts
-│   ├── transforms/                 # 变换与分析层（仅依赖 primitives、parser 与 lexer 纯类型）
+│   ├── transforms/                 # 变换层（仅依赖 primitives、parser）
 │   │   ├── shift.ts                # 基于 AST + Span Patching 的无损偏移（shiftFormula）
-│   │   ├── analyze.ts              # extractStaticRange、collectReferences、walkFormula
 │   │   └── index.ts
 │   └── index.ts                    # 最小公开导出面（全部标注 @public）
 └── tests/
@@ -394,7 +368,7 @@ packages/formula/
     │   ├── primitives/             # ref-atoms.test.ts、constants.test.ts
     │   ├── lexer/                  # sheet-prefix.test.ts、structured-ref.test.ts、tokenizer.test.ts
     │   ├── parser/                 # precedence.test.ts、references.test.ts、literals-calls.test.ts、errors.test.ts
-    │   └── transforms/             # shift.test.ts、analyze.test.ts
+    │   └── transforms/             # shift.test.ts
     └── integration/
         └── public-api.test.ts      # 公开入口端到端回归
 ```

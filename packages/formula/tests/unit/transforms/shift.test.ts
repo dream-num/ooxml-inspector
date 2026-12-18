@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { parseFormula } from '../../../src/parser/index.js';
 import { FormulaError } from '../../../src/primitives/index.js';
-import { collectReferences, shiftFormula } from '../../../src/transforms/index.js';
+import { shiftFormula } from '../../../src/transforms/index.js';
 
 function expectShiftRoundtrip(
     source: string,
@@ -83,35 +83,21 @@ describe('transforms/shiftFormula', () => {
         expectShiftRoundtrip('SUM(Sheet1:Sheet2!A1)', -1, 0, 'SUM(Sheet1:Sheet2!#REF!)');
         expectShiftRoundtrip('SUM(Sheet2!A1:B2)', 1, 2, 'SUM(Sheet2!C2:D3)');
 
-        // 空格交集单端/双端越界后保留 `#REF!` 并可无损再解析与提取剩余引用
+        // 空格交集单端/双端越界后保留 `#REF!` 并可无损再解析为交集 AST
         const interLeft = expectShiftRoundtrip('A1 B2', -1, 0, '#REF! B1');
-        expect(collectReferences(parseFormula(interLeft))).toEqual([
-            {
-                type: 'staticRange',
-                ref: {
-                    prefix: undefined,
-                    startRow: 1,
-                    endRow: 1,
-                    startCol: 2,
-                    endCol: 2,
-                    range: { start: 6, end: 8 },
-                },
-            },
-        ]);
+        expect(parseFormula(interLeft)).toMatchObject({
+            type: 'BinaryExpr',
+            op: ' ',
+            left: { type: 'ErrorLiteral', value: '#REF!' },
+            right: { type: 'CellRef', col: 2, row: 1, range: { start: 6, end: 8 } },
+        });
         const interRight = expectShiftRoundtrip('B2 A1', -1, 0, 'B1 #REF!');
-        expect(collectReferences(parseFormula(interRight))).toEqual([
-            {
-                type: 'staticRange',
-                ref: {
-                    prefix: undefined,
-                    startRow: 1,
-                    endRow: 1,
-                    startCol: 2,
-                    endCol: 2,
-                    range: { start: 0, end: 2 },
-                },
-            },
-        ]);
+        expect(parseFormula(interRight)).toMatchObject({
+            type: 'BinaryExpr',
+            op: ' ',
+            left: { type: 'CellRef', col: 2, row: 1, range: { start: 0, end: 2 } },
+            right: { type: 'ErrorLiteral', value: '#REF!' },
+        });
         expectShiftRoundtrip('SUM(A1:B2 A2:C3)', -1, 0, 'SUM(#REF! A1:C2)');
         expectShiftRoundtrip('SUM(A2:C3 A1:B2)', -1, 0, 'SUM(A1:C2 #REF!)');
 
@@ -129,44 +115,53 @@ describe('transforms/shiftFormula', () => {
         expectShiftRoundtrip('SUM(Sheet2!A1:B1#)', -1, 0, 'SUM(Sheet2!#REF!:#REF!#)');
 
         const rowPaired = expectShiftRoundtrip('SUM(1:2:4:$5)', -1, 0, 'SUM(#REF!:3:$5)');
-        expect(collectReferences(parseFormula(rowPaired))).toEqual([
-            {
-                type: 'staticRange',
-                ref: {
-                    prefix: undefined,
-                    startRow: 3,
-                    endRow: 5,
-                    startCol: undefined,
-                    endCol: undefined,
-                    range: { start: 10, end: 14 },
+        expect(parseFormula(rowPaired)).toMatchObject({
+            type: 'CallExpr',
+            args: [
+                {
+                    type: 'BinaryExpr',
+                    op: ':',
+                    left: { type: 'ErrorLiteral', value: '#REF!' },
+                    right: {
+                        type: 'BinaryExpr',
+                        op: ':',
+                        left: { type: 'RowRef', row: 3, abs: false },
+                        right: { type: 'RowRef', row: 5, abs: true },
+                    },
                 },
-            },
-        ]);
+            ],
+        });
         const colPaired = expectShiftRoundtrip('SUM(A:B:D:$E)', 0, -1, 'SUM(#REF!:C:$E)');
-        expect(collectReferences(parseFormula(colPaired))).toEqual([
-            {
-                type: 'staticRange',
-                ref: {
-                    prefix: undefined,
-                    startRow: undefined,
-                    endRow: undefined,
-                    startCol: 3,
-                    endCol: 5,
-                    range: { start: 10, end: 14 },
+        expect(parseFormula(colPaired)).toMatchObject({
+            type: 'CallExpr',
+            args: [
+                {
+                    type: 'BinaryExpr',
+                    op: ':',
+                    left: { type: 'ErrorLiteral', value: '#REF!' },
+                    right: {
+                        type: 'BinaryExpr',
+                        op: ':',
+                        left: { type: 'ColRef', col: 3, abs: false },
+                        right: { type: 'ColRef', col: 5, abs: true },
+                    },
                 },
-            },
-        ]);
+            ],
+        });
         expectShiftRoundtrip('SUM(Sheet2!1:2:4:5)', -1, 0, 'SUM(Sheet2!#REF!:3:4)');
         expectShiftRoundtrip('SUM(Sheet2!A:B:D:E)', 0, -1, 'SUM(Sheet2!#REF!:C:D)');
         const colWithName = expectShiftRoundtrip('SUM(A:B:D)', 0, -1, 'SUM(#REF!:D)');
-        expect(collectReferences(parseFormula(colWithName))).toEqual([
-            {
-                type: 'name',
-                prefix: undefined,
-                name: 'D',
-                range: { start: 10, end: 11 },
-            },
-        ]);
+        expect(parseFormula(colWithName)).toMatchObject({
+            type: 'CallExpr',
+            args: [
+                {
+                    type: 'BinaryExpr',
+                    op: ':',
+                    left: { type: 'ErrorLiteral', value: '#REF!' },
+                    right: { type: 'NameRef', name: 'D' },
+                },
+            ],
+        });
     });
 
     it('supports custom grid bounds, extreme safe-integer offsets, and wide chains without stack overflow', () => {
