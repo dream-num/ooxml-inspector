@@ -9,7 +9,7 @@ Excel 可在没有记录 Part 时保留非零 `recordCount`，也可在没有共
 | 元素 | 条款与约束 |
 | --- | --- |
 | `pivotCacheDefinition` | §12.3.12、§18.10.1.67。依次要求 `cacheSource` 和 `cacheFields`。可通过 `r:id` 引用记录 Part。版本属性为无符号字节，`recordCount` 与 `missingItemsLimit` 为无符号整数。两套 Schema 都有 `refreshedDateIso`，只有 Transitional 有数值型 `refreshedDate` |
-| `cacheSource` | §18.10.1.7。必填 `type` 为 worksheet、external、consolidation 或 scenario，`connectionId` 默认为 0。子元素可选，`worksheetSource`、`consolidation`、`extLst` 三选一 |
+| `cacheSource` | §18.10.1.7。必填 `type` 为 worksheet、external、consolidation 或 scenario，`connectionId` 默认为 0。XSD 允许省略子元素，或从 `worksheetSource`、`consolidation`、`extLst` 中选一个。Office 的附加要求见[合并计算来源](pivot-consolidation.md) |
 | `worksheetSource` | §18.10.1.95、§18.18.62。可提供 `sheet`、`ref`、`name` 和关系 ID。来源可以由名称指定 |
 | `cacheFields`、`cacheField` | §18.10.1.4、§18.10.1.3。容器的 `count` 可省略。每个字段要求 `name`，可有共享项、分组、属性映射和扩展 |
 | `sharedItems` | §18.10.1.90。即使没有子项也可声明字段类型与取值边界。字符串、错误、数值、布尔、日期和空值分别见 §18.10.1.85、.27、.60、.2、.21、.50。空值写作 `m`，其余类型需要 `v`。日期为 XML 日期时间 |
@@ -49,4 +49,4 @@ Excel 可在没有记录 Part 时保留非零 `recordCount`，也可在没有共
 
 ## 未实测范围
 
-日期边界的差异只在上述日期序列上验证，未确认其他时间精度、日期系统或分组下的行为。Windows、Web、Strict 原生文件、外部连接、合并计算、OLAP、异常修复和大缓存资源占用均未实测。共享项格式、元组与成员属性映射仅核对了 Schema。
+日期边界的差异只在上述日期序列上验证，未确认其他时间精度、日期系统或分组下的行为。Windows、Web、Strict 原生文件、外部连接、OLAP、异常修复和大缓存资源占用均未实测。共享项格式、元组与成员属性映射仅核对了 Schema。
