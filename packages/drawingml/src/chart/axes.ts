@@ -5,18 +5,19 @@ import { readDrawingShapeProperties } from '../main/shape-props.js';
 import type { DrawingShapeProperties } from '../main/shape-props.js';
 import { readDrawingTextBody } from '../main/text-body.js';
 import type { DrawingTextBody } from '../main/text-body.js';
-import { readChartTitle } from './data.js';
-import type { ChartTitle } from './data.js';
+import { readChartTitle, readChartTx } from './data.js';
+import type { ChartTitle, ChartTx } from './data.js';
 import {
     readChartBoolean,
     readChartDouble,
     readChartEnum,
+    readChartLayout,
     readChartLines,
     readChartNumFmt,
     readChartPercent,
     readChartUnsignedInt,
 } from './values.js';
-import type { ChartLines, ChartNumFmt } from './values.js';
+import type { ChartLayout, ChartLines, ChartNumFmt } from './values.js';
 
 /**
  * 坐标轴缩放设置（`<c:scaling>`，`CT_Scaling`，ECMA-376 Part 1 §21.2.2.164）。
@@ -45,12 +46,24 @@ export type ChartBuiltInUnit =
     | 'trillions';
 
 /**
- * 数值轴显示单位（`<c:dispUnits>`，`CT_DispUnits`，ECMA-376 Part 1 §21.2.2.48）。
+ * 数值轴显示单位（`<c:dispUnits>`，`CT_DispUnits`，ECMA-376 Part 1 §21.2.2.45）。
  * @public
  */
 export interface ChartDisplayUnits {
     readonly custUnit: number | undefined;
     readonly builtInUnit: ChartBuiltInUnit | undefined;
+    readonly dispUnitsLbl: ChartDisplayUnitsLabel | undefined;
+}
+
+/**
+ * 数值轴显示单位标签（`CT_DispUnitsLbl`，ECMA-376 第四版 Part 1 §21.2.2.46）。
+ * @public
+ */
+export interface ChartDisplayUnitsLabel {
+    readonly layout: ChartLayout | undefined;
+    readonly tx: ChartTx | undefined;
+    readonly spPr: DrawingShapeProperties | undefined;
+    readonly txPr: DrawingTextBody | undefined;
 }
 
 /**
@@ -189,9 +202,15 @@ function readScaling(r: XmlReader, cNs: string, partPath: string): ChartAxisScal
     return { logBase, orientation, max, min };
 }
 
-function readDispUnits(r: XmlReader, cNs: string, partPath: string): ChartDisplayUnits {
+function readDispUnits(
+    r: XmlReader,
+    cNs: string,
+    dmlNs: string,
+    partPath: string,
+): ChartDisplayUnits {
     let custUnit: number | undefined;
     let builtInUnit: ChartBuiltInUnit | undefined;
+    let dispUnitsLbl: ChartDisplayUnitsLabel | undefined;
     let stage = 0;
 
     r.readChildren((child) => {
@@ -236,6 +255,7 @@ function readDispUnits(r: XmlReader, cNs: string, partPath: string): ChartDispla
                     { path: partPath },
                 );
             }
+            dispUnitsLbl = readDispUnitsLabel(r, cNs, dmlNs, partPath);
             stage = 2;
             return;
         }
@@ -258,7 +278,43 @@ function readDispUnits(r: XmlReader, cNs: string, partPath: string): ChartDispla
             { path: partPath },
         );
     }
-    return { custUnit, builtInUnit };
+    return { custUnit, builtInUnit, dispUnitsLbl };
+}
+
+function readDispUnitsLabel(
+    r: XmlReader,
+    cNs: string,
+    dmlNs: string,
+    partPath: string,
+): ChartDisplayUnitsLabel {
+    let layout: ChartLayout | undefined;
+    let tx: ChartTx | undefined;
+    let spPr: DrawingShapeProperties | undefined;
+    let txPr: DrawingTextBody | undefined;
+    let stage = 0;
+    r.readChildren((child) => {
+        if (child.namespace !== cNs) return;
+        if (child.name === 'layout' && stage < 1) {
+            layout = readChartLayout(r, cNs, partPath);
+            stage = 1;
+        } else if (child.name === 'tx' && stage < 2) {
+            tx = readChartTx(r, cNs, dmlNs, partPath);
+            stage = 2;
+        } else if (child.name === 'spPr' && stage < 3) {
+            spPr = readDrawingShapeProperties(r, child, dmlNs, 'INVALID_CHART', partPath);
+            stage = 3;
+        } else if (child.name === 'txPr' && stage < 4) {
+            txPr = readDrawingTextBody(r, dmlNs, 'INVALID_CHART', partPath);
+            stage = 4;
+        } else {
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Unexpected or out-of-order <c:${child.name}> in <c:dispUnitsLbl> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+    });
+    return { layout, tx, spPr, txPr };
 }
 
 export function readChartAxis(
@@ -485,7 +541,7 @@ export function readChartAxis(
                     return;
                 case 'dispUnits':
                     advance(23);
-                    dispUnits = readDispUnits(r, cNs, partPath);
+                    dispUnits = readDispUnits(r, cNs, dmlNs, partPath);
                     return;
                 default:
                     throw new DrawingMlError(

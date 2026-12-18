@@ -11,14 +11,21 @@ import {
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
+import { readCustomViews } from '../shared/custom-views.js';
+import { readRevisionUid } from '../shared/revision-uid.js';
 import { readPhoneticPr } from '../shared/rich-text.js';
 import type { PhoneticPr } from '../shared/rich-text.js';
 import { readAutoFilter, readSortState } from './auto-filter.js';
 import type { AutoFilter, SortState } from './auto-filter.js';
+import { readCellWatches } from './cell-watches.js';
+import type { CellWatch } from './cell-watches.js';
 import { readCols } from './cols.js';
 import type { Col } from './cols.js';
 import { readConditionalFormatting } from './conditional-formatting.js';
 import type { ConditionalFormatting } from './conditional-formatting.js';
+import { type CustomSheetView, readCustomSheetView } from './custom-views.js';
+import { readDataConsolidate } from './data-consolidate.js';
+import type { DataConsolidate } from './data-consolidate.js';
 import { readDataValidations } from './data-validations.js';
 import type { DataValidations } from './data-validations.js';
 import { readDimension } from './dimension.js';
@@ -41,6 +48,10 @@ import { readPrintOptions } from './print-options.js';
 import type { PrintOptions } from './print-options.js';
 import { readProtectedRanges } from './protected-ranges.js';
 import type { ProtectedRange } from './protected-ranges.js';
+import { readScenarios } from './scenarios.js';
+import type { Scenarios } from './scenarios.js';
+import { readSheetCalcPr } from './sheet-calc-pr.js';
+import type { SheetCalcPr } from './sheet-calc-pr.js';
 import { readSheetData } from './sheet-data.js';
 import type { Row } from './sheet-data.js';
 import { readSheetFormatPr } from './sheet-format-pr.js';
@@ -76,6 +87,7 @@ export type {
     SortState,
     Top10Filter,
 } from './auto-filter.js';
+export type { CellWatch } from './cell-watches.js';
 export type { Col } from './cols.js';
 export type {
     CfRule,
@@ -91,6 +103,13 @@ export type {
     TimePeriod,
     X14CfRuleIdExtension,
 } from './conditional-formatting.js';
+export type { CustomSheetView } from './custom-views.js';
+export type {
+    DataConsolidate,
+    DataConsolidateFunction,
+    DataRef,
+    DataRefs,
+} from './data-consolidate.js';
 export type {
     DataValidation,
     DataValidationErrorStyle,
@@ -102,11 +121,15 @@ export type {
 export type { WorksheetExtension } from './extensions.js';
 export type { XmSqref } from './x14-common.js';
 export type {
+    X14CfIcon,
     X14CfRule,
     X14Cfvo,
+    X14ColorScale,
     X14ConditionalFormatting,
     X14ConditionalFormattingsExtension,
     X14DataBar,
+    X14IconSet,
+    X14IconSetType,
 } from './x14-conditional-formatting.js';
 export type { X14DataValidation, X14DataValidationsExtension } from './x14-data-validations.js';
 export type {
@@ -130,6 +153,8 @@ export type {
 } from './page-setup.js';
 export type { PrintOptions } from './print-options.js';
 export type { ProtectedRange } from './protected-ranges.js';
+export type { Scenario, ScenarioInputCell, Scenarios } from './scenarios.js';
+export type { SheetCalcPr } from './sheet-calc-pr.js';
 export type { Cell, CellFormula, CellType, FormulaType, Row } from './sheet-data.js';
 export type { SheetFormatPr } from './sheet-format-pr.js';
 export type { OutlinePr, PageSetUpPr, SheetPr } from './sheet-pr.js';
@@ -157,16 +182,22 @@ export interface WorksheetRelRef {
  * @public
  */
 export interface WorksheetPart extends XmlPartModel {
+    /** `xr:uid`，省略时为 `undefined`。 */
+    readonly uid: string | undefined;
     readonly sheetPr: SheetPr | undefined;
     readonly dimension: SheetDimension | undefined;
     readonly sheetViews: readonly SheetView[];
     readonly sheetFormatPr: SheetFormatPr | undefined;
     readonly cols: readonly Col[];
     readonly rows: ReadonlyMap<number, Row>;
+    readonly sheetCalcPr: SheetCalcPr | undefined;
     readonly sheetProtection: SheetProtection | undefined;
     readonly protectedRanges: readonly ProtectedRange[];
+    readonly scenarios: Scenarios | undefined;
     readonly autoFilter: AutoFilter | undefined;
     readonly sortState: SortState | undefined;
+    readonly dataConsolidate: DataConsolidate | undefined;
+    readonly customSheetViews: readonly CustomSheetView[];
     readonly mergeCells: readonly MergeCell[];
     readonly phoneticPr: PhoneticPr | undefined;
     readonly conditionalFormattings: readonly ConditionalFormatting[];
@@ -178,6 +209,8 @@ export interface WorksheetPart extends XmlPartModel {
     readonly headerFooter: HeaderFooter | undefined;
     readonly rowBreaks: PageBreaks | undefined;
     readonly colBreaks: PageBreaks | undefined;
+    /** 按文件顺序保留监视项和重复引用，省略容器时为空数组。 */
+    readonly cellWatches: readonly CellWatch[];
     readonly ignoredErrors: readonly IgnoredError[];
     readonly drawing: WorksheetRelRef | undefined;
     readonly legacyDrawing: WorksheetRelRef | undefined;
@@ -187,6 +220,68 @@ export interface WorksheetPart extends XmlPartModel {
     readonly extLst: readonly WorksheetExtension[];
 }
 
+// CT_Worksheet 中可排在 cellWatches 之后的元素。只检查与该容器的相对顺序。
+const AFTER_CELL_WATCHES = new Set([
+    'ignoredErrors',
+    'smartTags',
+    'drawing',
+    'legacyDrawing',
+    'legacyDrawingHF',
+    'drawingHF',
+    'picture',
+    'oleObjects',
+    'controls',
+    'webPublishItems',
+    'tableParts',
+    'extLst',
+]);
+
+// 仅在出现 customSheetViews 时约束它与其他区块的相对位置。
+const beforeCustomViews = new Set([
+    'sheetPr',
+    'dimension',
+    'sheetViews',
+    'sheetFormatPr',
+    'cols',
+    'sheetData',
+    'sheetCalcPr',
+    'sheetProtection',
+    'protectedRanges',
+    'scenarios',
+    'autoFilter',
+    'sortState',
+    'dataConsolidate',
+]);
+
+// CT_Worksheet 中排在 dataConsolidate 之前的元素。仅检查合并计算的位置。
+const beforeConsolidation = new Set([
+    'sheetPr',
+    'dimension',
+    'sheetViews',
+    'sheetFormatPr',
+    'cols',
+    'sheetData',
+    'sheetCalcPr',
+    'sheetProtection',
+    'protectedRanges',
+    'scenarios',
+    'autoFilter',
+    'sortState',
+]);
+
+// CT_Worksheet 中排在 scenarios 之前的元素。仅检查方案集合的位置。
+const beforeScenarios = new Set([
+    'sheetPr',
+    'dimension',
+    'sheetViews',
+    'sheetFormatPr',
+    'cols',
+    'sheetData',
+    'sheetCalcPr',
+    'sheetProtection',
+    'protectedRanges',
+]);
+
 /**
  * 通过 `XmlReader` 单遍流式解析工作表 Part 为忠实的 `WorksheetPart`。
  */
@@ -194,16 +289,21 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     const bytes = part.bytes();
     const partPath = part.path;
 
+    let uid: string | undefined;
     let sheetPr: SheetPr | undefined;
     let dimension: SheetDimension | undefined;
     let sheetViews: readonly SheetView[] | undefined;
     let sheetFormatPr: SheetFormatPr | undefined;
     const cols: Col[] = [];
     let rows: ReadonlyMap<number, Row> | undefined;
+    let sheetCalcPr: SheetCalcPr | undefined;
     let sheetProtection: SheetProtection | undefined;
     let protectedRanges: readonly ProtectedRange[] | undefined;
+    let scenarios: Scenarios | undefined;
     let autoFilter: AutoFilter | undefined;
     let sortState: SortState | undefined;
+    let dataConsolidate: DataConsolidate | undefined;
+    let customSheetViews: readonly CustomSheetView[] | undefined;
     let mergeCells: readonly MergeCell[] | undefined;
     let phoneticPr: PhoneticPr | undefined;
     const conditionalFormattings: ConditionalFormatting[] = [];
@@ -215,6 +315,8 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let headerFooter: HeaderFooter | undefined;
     let rowBreaks: PageBreaks | undefined;
     let colBreaks: PageBreaks | undefined;
+    let cellWatches: readonly CellWatch[] | undefined;
+    let pastCellWatches = false;
     let ignoredErrors: readonly IgnoredError[] | undefined;
     let drawing: WorksheetRelRef | undefined;
     let legacyDrawing: WorksheetRelRef | undefined;
@@ -233,9 +335,55 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
             );
         }
 
+        uid = readRevisionUid(root, partPath, 'INVALID_WORKSHEET');
+        let previousElement: string | undefined;
+        let pastConsolidation = false;
+        let pastScenarios = false;
+        let pastCustomViews = false;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
+            }
+            if (AFTER_CELL_WATCHES.has(child.name)) {
+                pastCellWatches = true;
+            } else if (cellWatches !== undefined) {
+                throw new XlsxError(
+                    'INVALID_WORKSHEET',
+                    `Unexpected <${child.name}> after <cellWatches> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            const afterSheetData = previousElement === 'sheetData';
+            previousElement = child.name;
+            if (beforeCustomViews.has(child.name)) {
+                if (customSheetViews !== undefined)
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Unexpected <${child.name}> after <customSheetViews> in ${partPath}`,
+                        { path: partPath },
+                    );
+            } else if (child.name !== 'customSheetViews') pastCustomViews = true;
+            if (beforeConsolidation.has(child.name)) {
+                if (dataConsolidate !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Unexpected <${child.name}> after <dataConsolidate> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+            } else if (child.name !== 'dataConsolidate') {
+                pastConsolidation = true;
+            }
+            if (beforeScenarios.has(child.name)) {
+                if (scenarios !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Unexpected <${child.name}> after <scenarios> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+            } else if (child.name !== 'scenarios') {
+                pastScenarios = true;
             }
             switch (child.name) {
                 case 'sheetPr':
@@ -291,6 +439,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     rows = readSheetData(r, partPath);
                     break;
+                case 'sheetCalcPr':
+                    if (sheetCalcPr !== undefined || !afterSheetData) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate or out-of-order <sheetCalcPr> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    sheetCalcPr = readSheetCalcPr(r, child, partPath);
+                    break;
                 case 'sheetProtection':
                     if (sheetProtection !== undefined) {
                         throw new XlsxError(
@@ -311,6 +469,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     protectedRanges = readProtectedRanges(r, partPath);
                     break;
+                case 'scenarios':
+                    if (scenarios !== undefined || pastScenarios) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate or out-of-order <scenarios> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    scenarios = readScenarios(r, child, partPath);
+                    break;
                 case 'autoFilter':
                     if (autoFilter !== undefined) {
                         throw new XlsxError(
@@ -330,6 +498,28 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         );
                     }
                     sortState = readSortState(r, child, partPath);
+                    break;
+                case 'dataConsolidate':
+                    if (dataConsolidate !== undefined || pastConsolidation) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate or out-of-order <dataConsolidate> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    dataConsolidate = readDataConsolidate(r, child, partPath);
+                    break;
+                case 'customSheetViews':
+                    if (customSheetViews !== undefined || pastCustomViews) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate or out-of-order <customSheetViews> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    customSheetViews = readCustomViews(r, child, partPath, 'worksheet', (view) =>
+                        readCustomSheetView(r, view, partPath),
+                    );
                     break;
                 case 'mergeCells':
                     if (mergeCells !== undefined) {
@@ -434,6 +624,22 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     colBreaks = readPageBreaks(r, child, partPath, 'colBreaks');
                     break;
+                case 'cellWatch':
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Unexpected <cellWatch> outside <cellWatches> in ${partPath}`,
+                        { path: partPath },
+                    );
+                case 'cellWatches':
+                    if (rows === undefined || pastCellWatches) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Misplaced <cellWatches> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    cellWatches = readCellWatches(r, partPath);
+                    break;
                 case 'ignoredErrors':
                     if (ignoredErrors !== undefined) {
                         throw new XlsxError(
@@ -512,16 +718,21 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         path: partPath,
         rawPart: part,
         xmlDocument: createLazyXmlDocument(bytes),
+        uid,
         sheetPr,
         dimension,
         sheetViews: sheetViews ?? [],
         sheetFormatPr,
         cols,
         rows: rows ?? new Map<number, Row>(),
+        sheetCalcPr,
         sheetProtection,
         protectedRanges: protectedRanges ?? [],
+        scenarios,
         autoFilter,
         sortState,
+        dataConsolidate,
+        customSheetViews: customSheetViews ?? [],
         mergeCells: mergeCells ?? [],
         phoneticPr,
         conditionalFormattings,
@@ -533,6 +744,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         headerFooter,
         rowBreaks,
         colBreaks,
+        cellWatches: cellWatches ?? [],
         ignoredErrors: ignoredErrors ?? [],
         drawing,
         legacyDrawing,

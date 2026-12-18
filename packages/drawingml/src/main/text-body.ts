@@ -196,7 +196,7 @@ export function drawingTextBodyToPlainText(body: DrawingTextBody): string {
         .join('\n');
 }
 
-function readBodyPr(
+export function readBodyPr(
     tag: XmlStartTag,
     errorCode: DrawingMlErrorCode,
     partPath: string,
@@ -452,7 +452,7 @@ function readFieldRun(
     return { type: 'fld', id, fieldType, rPr, t };
 }
 
-function readRunPr(
+export function readRunPr(
     r: XmlReader,
     tag: XmlStartTag,
     dmlNs: string,
