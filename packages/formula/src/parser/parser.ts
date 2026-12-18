@@ -75,6 +75,8 @@ function isReferenceExpr(node: FormulaExpr): boolean {
         case 'CallExpr':
         case 'GroupExpr':
             return true;
+        case 'ErrorLiteral':
+            return node.value.toUpperCase() === '#REF!';
         case 'BinaryExpr':
             return node.op === ':' || node.op === ' ' || node.op === ',';
         case 'UnaryExpr':
@@ -91,16 +93,6 @@ function isCallableExpr(node: FormulaExpr): boolean {
         return true;
     }
     return node.type === 'ScopedRef' && node.target.type === 'NameRef';
-}
-
-function isRowRangeExpr(node: FormulaExpr): boolean {
-    const inner = node.type === 'ScopedRef' ? node.target : node;
-    return inner.type === 'BinaryExpr' && inner.op === ':' && inner.right.type === 'RowRef';
-}
-
-function isColRangeExpr(node: FormulaExpr): boolean {
-    const inner = node.type === 'ScopedRef' ? node.target : node;
-    return inner.type === 'BinaryExpr' && inner.op === ':' && inner.right.type === 'ColRef';
 }
 
 function getBinaryPrecedence(
@@ -225,6 +217,8 @@ class FormulaParser {
                     return true;
                 }
                 return !isBooleanIdent(tok.raw);
+            case 'error':
+                return tok.raw.toUpperCase() === '#REF!';
             case 'operator':
                 return tok.raw === '@';
             case 'number': {
@@ -392,50 +386,6 @@ class FormulaParser {
                 'Expected right operand after ":"',
                 colonTok.range,
             );
-        }
-
-        // 链式整行范围 `1:3:5` / `1:3:$5` / `Sheet2!1:3:$5`
-        if (isRowRangeExpr(left) && (nextTok.type === 'number' || nextTok.type === 'dollarAtom')) {
-            const parsedRow = parseRowAtom(nextTok.raw, this.maxRow);
-            if (parsedRow !== undefined) {
-                if (this.hasSpillAfter(nextIdx)) {
-                    throw new FormulaError(
-                        'INVALID_REFERENCE',
-                        `Row reference "${nextTok.raw}" cannot be followed by "#" spill operator`,
-                        nextTok.range,
-                    );
-                }
-                this.pos = nextIdx + 1;
-                const rowRef: RowRef = {
-                    type: 'RowRef',
-                    row: parsedRow.row,
-                    abs: parsedRow.abs,
-                    raw: nextTok.raw,
-                    range: nextTok.range,
-                };
-                return rowRef;
-            }
-        }
-
-        // 链式整列范围 `A:B:C` / `A:B:$C` / `Sheet2!A:B:C`（右端紧跟 `#` 时不提升为 ColRef）
-        if (
-            isColRangeExpr(left) &&
-            !this.hasSpillAfter(nextIdx) &&
-            ((nextTok.type === 'ident' && !this.isTightLParenAfter(nextIdx)) ||
-                nextTok.type === 'dollarAtom')
-        ) {
-            const parsedCol = parseColAtom(nextTok.raw, this.maxCol);
-            if (parsedCol !== undefined) {
-                this.pos = nextIdx + 1;
-                const colRef: ColRef = {
-                    type: 'ColRef',
-                    col: parsedCol.col,
-                    abs: parsedCol.abs,
-                    raw: nextTok.raw,
-                    range: nextTok.range,
-                };
-                return colRef;
-            }
         }
 
         const right = this.parseExpr(BP.RANGE + 1, allowUnion);

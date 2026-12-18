@@ -32,6 +32,9 @@ describe('parser/errors', () => {
         expect(expectParseError('(A1', 'UNEXPECTED_TOKEN').range).toEqual({ start: 3, end: 3 });
         expect(expectParseError('SUM(A1', 'UNEXPECTED_TOKEN').range).toEqual({ start: 6, end: 6 });
         expect(expectParseError('1 2', 'UNEXPECTED_TOKEN').range).toEqual({ start: 2, end: 3 });
+        // 仅 `#REF!` 可参与空白交集，其余错误字面量如 `#DIV/0!` 不可
+        expectParseError('#DIV/0! B1', 'UNEXPECTED_TOKEN');
+        expectParseError('B1 #DIV/0!', 'UNEXPECTED_TOKEN');
         expect(expectParseError('1(2)', 'UNEXPECTED_TOKEN').range).toEqual({ start: 1, end: 2 });
         expect(expectParseError('$A$1(2)', 'UNEXPECTED_TOKEN').range).toEqual({ start: 4, end: 5 });
         expect(expectParseError('[1]!Table1[Amount](1)', 'UNEXPECTED_TOKEN').range).toEqual({
@@ -73,12 +76,20 @@ describe('parser/errors', () => {
         expectParseError('1:3#', 'INVALID_REFERENCE');
         expectParseError('$1:$3#', 'INVALID_REFERENCE');
         expectParseError('Sheet2!1:3#', 'INVALID_REFERENCE');
-        expectParseError('1:3:5#', 'INVALID_REFERENCE');
+        expectParseError('1:2:4:5#', 'INVALID_REFERENCE');
         expectParseError('$A:$B#', 'INVALID_REFERENCE');
         expectParseError('$A:B#', 'INVALID_REFERENCE');
         expectParseError('A:$B#', 'INVALID_REFERENCE');
-        expectParseError('Sheet2!1:3:1048577', 'INVALID_REFERENCE');
-        expectParseError('Sheet2!A:B:$XFE', 'INVALID_REFERENCE');
+        // 非成对链式行/列端点与 `#REF!:4` 均在 Excel XML 中触发修复弹窗，拒绝
+        expectParseError('1:3:5', 'INVALID_REFERENCE');
+        expectParseError('1:3:$5', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!1:3:5', 'INVALID_REFERENCE');
+        expectParseError('A:B:$C', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!A:B:$C', 'INVALID_REFERENCE');
+        expectParseError('#REF!:4', 'INVALID_REFERENCE');
+        expectParseError('4:#REF!', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!1:2:4:1048577', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!A:B:D:$XFE', 'INVALID_REFERENCE');
         expectParseError('Sheet1:Sheet2!Table1[Amount]', 'INVALID_REFERENCE');
         expectParseError('[1]Sheet1:Sheet2!Table1[Amount]', 'INVALID_REFERENCE');
         expectParseError('[1]![#Data]', 'INVALID_REFERENCE');

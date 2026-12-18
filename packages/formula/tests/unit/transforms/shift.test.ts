@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
+import { parseFormula } from '../../../src/parser/index.js';
 import { FormulaError } from '../../../src/primitives/index.js';
-import { shiftFormula } from '../../../src/transforms/index.js';
+import { collectReferences, shiftFormula } from '../../../src/transforms/index.js';
+
+function expectShiftRoundtrip(
+    source: string,
+    rowOffset: number,
+    colOffset: number,
+    expected: string,
+): string {
+    const shifted = shiftFormula(source, rowOffset, colOffset);
+    expect(shifted).toBe(expected);
+    // 偏移后的公式必须可被同包解析器无错读回
+    expect(() => parseFormula(shifted)).not.toThrow();
+    return shifted;
+}
 
 describe('transforms/shiftFormula', () => {
     it('shifts relative coordinates losslessly while preserving locked refs, trivia, and non-shiftable items', () => {
@@ -42,45 +56,117 @@ describe('transforms/shiftFormula', () => {
 
     it('collapses out-of-bounds single refs and static areas to #REF! matching Excel rules', () => {
         // 单格行/列上溢与下溢
-        expect(shiftFormula('SUM(XFD1048576)', 1, 0)).toBe('SUM(#REF!)');
-        expect(shiftFormula('SUM(XFD1)', 0, 1)).toBe('SUM(#REF!)');
-        expect(shiftFormula('A1', -1, 0)).toBe('#REF!');
-        expect(shiftFormula('A1', 0, -1)).toBe('#REF!');
+        expectShiftRoundtrip('SUM(XFD1048576)', 1, 0, 'SUM(#REF!)');
+        expectShiftRoundtrip('SUM(XFD1)', 0, 1, 'SUM(#REF!)');
+        expectShiftRoundtrip('A1', -1, 0, '#REF!');
+        expectShiftRoundtrip('A1', 0, -1, '#REF!');
 
         // 静态区域单端上溢 / 下溢 -> 整个区域坍缩为单个 #REF!
-        expect(shiftFormula('SUM($A$1:XFD1)', 0, 1)).toBe('SUM(#REF!)');
-        expect(shiftFormula('SUM(A1:$C$1)', -1, 0)).toBe('SUM(#REF!)');
-        expect(shiftFormula('SUM(A1:$C$1)', 0, -1)).toBe('SUM(#REF!)');
-        expect(shiftFormula('SUM(A1 : $C$1)', -1, 0)).toBe('SUM(#REF!)');
+        expectShiftRoundtrip('SUM($A$1:XFD1)', 0, 1, 'SUM(#REF!)');
+        expectShiftRoundtrip('SUM(A1:$C$1)', -1, 0, 'SUM(#REF!)');
+        expectShiftRoundtrip('SUM(A1:$C$1)', 0, -1, 'SUM(#REF!)');
+        expectShiftRoundtrip('SUM(A1 : $C$1)', -1, 0, 'SUM(#REF!)');
 
         // 整行 / 整列范围单端越界 -> 整个范围坍缩为单个 #REF!
-        expect(shiftFormula('SUM(1048575:1048576)', 1, 0)).toBe('SUM(#REF!)');
-        expect(shiftFormula('SUM(1:$5)', -1, 0)).toBe('SUM(#REF!)');
-        expect(shiftFormula('SUM(XFC:XFD)', 0, 1)).toBe('SUM(#REF!)');
-        expect(shiftFormula('SUM(A:$C)', 0, -1)).toBe('SUM(#REF!)');
+        expectShiftRoundtrip('SUM(1048575:1048576)', 1, 0, 'SUM(#REF!)');
+        expectShiftRoundtrip('SUM(1:$5)', -1, 0, 'SUM(#REF!)');
+        expectShiftRoundtrip('SUM(XFC:XFD)', 0, 1, 'SUM(#REF!)');
+        expectShiftRoundtrip('SUM(A:$C)', 0, -1, 'SUM(#REF!)');
     });
 
-    it('preserves sheet/3D prefixes, spill #, and ":" for dynamic, chained, and dual-prefixed ranges', () => {
+    it('preserves sheet/3D prefixes, spill #, intersection, and ":" for dynamic, paired, and dual-prefixed ranges', () => {
         // 跨表 / 引号表名 / 跨表静态区域 / 跨表整行 / 3D 引用越界 -> 保留表前缀
-        expect(shiftFormula('SUM(Sheet2!XFD1048576)', 1, 0)).toBe('SUM(Sheet2!#REF!)');
-        expect(shiftFormula('SUM(Sheet2!A1:B2)', -1, 0)).toBe('SUM(Sheet2!#REF!)');
-        expect(shiftFormula("SUM('Q1''s Data'!XFD1)", 0, 1)).toBe("SUM('Q1''s Data'!#REF!)");
-        expect(shiftFormula('SUM(Sheet2!1048576:1048576)', 1, 0)).toBe('SUM(Sheet2!#REF!)');
-        expect(shiftFormula('SUM(Sheet1:Sheet2!A1)', -1, 0)).toBe('SUM(Sheet1:Sheet2!#REF!)');
-        expect(shiftFormula('SUM(Sheet2!A1:B2)', 1, 2)).toBe('SUM(Sheet2!C2:D3)');
+        expectShiftRoundtrip('SUM(Sheet2!XFD1048576)', 1, 0, 'SUM(Sheet2!#REF!)');
+        expectShiftRoundtrip('SUM(Sheet2!A1:B2)', -1, 0, 'SUM(Sheet2!#REF!)');
+        expectShiftRoundtrip("SUM('Q1''s Data'!XFD1)", 0, 1, "SUM('Q1''s Data'!#REF!)");
+        expectShiftRoundtrip('SUM(Sheet2!1048576:1048576)', 1, 0, 'SUM(Sheet2!#REF!)');
+        expectShiftRoundtrip('SUM(Sheet1:Sheet2!A1)', -1, 0, 'SUM(Sheet1:Sheet2!#REF!)');
+        expectShiftRoundtrip('SUM(Sheet2!A1:B2)', 1, 2, 'SUM(Sheet2!C2:D3)');
+
+        // 空格交集单端/双端越界后保留 `#REF!` 并可无损再解析与提取剩余引用
+        const interLeft = expectShiftRoundtrip('A1 B2', -1, 0, '#REF! B1');
+        expect(collectReferences(parseFormula(interLeft))).toEqual([
+            {
+                type: 'staticRange',
+                ref: {
+                    prefix: undefined,
+                    startRow: 1,
+                    endRow: 1,
+                    startCol: 2,
+                    endCol: 2,
+                    range: { start: 6, end: 8 },
+                },
+            },
+        ]);
+        const interRight = expectShiftRoundtrip('B2 A1', -1, 0, 'B1 #REF!');
+        expect(collectReferences(parseFormula(interRight))).toEqual([
+            {
+                type: 'staticRange',
+                ref: {
+                    prefix: undefined,
+                    startRow: 1,
+                    endRow: 1,
+                    startCol: 2,
+                    endCol: 2,
+                    range: { start: 0, end: 2 },
+                },
+            },
+        ]);
+        expectShiftRoundtrip('SUM(A1:B2 A2:C3)', -1, 0, 'SUM(#REF! A1:C2)');
+        expectShiftRoundtrip('SUM(A2:C3 A1:B2)', -1, 0, 'SUM(A1:C2 #REF!)');
 
         // 溢出后缀 `#` 保留
-        expect(shiftFormula('SUM(A1#)', 1, 0)).toBe('SUM(A2#)');
-        expect(shiftFormula('SUM(A1#)', -1, 0)).toBe('SUM(#REF!#)');
-        expect(shiftFormula('SUM(C5#:D5)', -5, 0)).toBe('SUM(#REF!#:#REF!)');
+        expectShiftRoundtrip('SUM(A1#)', 1, 0, 'SUM(A2#)');
+        expectShiftRoundtrip('SUM(A1#)', -1, 0, 'SUM(#REF!#)');
+        expectShiftRoundtrip('SUM(C5#:D5)', -5, 0, 'SUM(#REF!#:#REF!)');
 
-        // 动态范围、链式 `:` 与双前缀范围各自独立处理并保留 `:`
-        expect(shiftFormula('SUM(A1:INDEX(B:B,1))', -1, 0)).toBe('SUM(#REF!:INDEX(B:B,1))');
-        expect(shiftFormula('SUM(A1:B1:C1)', -1, 0)).toBe('SUM(#REF!:#REF!)');
-        expect(shiftFormula('SUM(A1:B2:C2)', -1, 0)).toBe('SUM(#REF!:C1)');
-        expect(shiftFormula('SUM(Sheet2!A1:Sheet2!B2)', -1, 0)).toBe('SUM(Sheet2!#REF!:Sheet2!B1)');
-        expect(shiftFormula('SUM(Sheet2!A1:B2#)', -1, 0)).toBe('SUM(Sheet2!#REF!:B1#)');
-        expect(shiftFormula('SUM(Sheet2!A1:B1#)', -1, 0)).toBe('SUM(Sheet2!#REF!:#REF!#)');
+        // 动态范围、链式单格、双前缀范围与成对整行/整列范围各自独立处理并保留 `:`
+        expectShiftRoundtrip('SUM(A1:INDEX(B:B,1))', -1, 0, 'SUM(#REF!:INDEX(B:B,1))');
+        expectShiftRoundtrip('SUM(A1:B1:C1)', -1, 0, 'SUM(#REF!:#REF!)');
+        expectShiftRoundtrip('SUM(A1:B2:C2)', -1, 0, 'SUM(#REF!:C1)');
+        expectShiftRoundtrip('SUM(Sheet2!A1:Sheet2!B2)', -1, 0, 'SUM(Sheet2!#REF!:Sheet2!B1)');
+        expectShiftRoundtrip('SUM(Sheet2!A1:B2#)', -1, 0, 'SUM(Sheet2!#REF!:B1#)');
+        expectShiftRoundtrip('SUM(Sheet2!A1:B1#)', -1, 0, 'SUM(Sheet2!#REF!:#REF!#)');
+
+        const rowPaired = expectShiftRoundtrip('SUM(1:2:4:$5)', -1, 0, 'SUM(#REF!:3:$5)');
+        expect(collectReferences(parseFormula(rowPaired))).toEqual([
+            {
+                type: 'staticRange',
+                ref: {
+                    prefix: undefined,
+                    startRow: 3,
+                    endRow: 5,
+                    startCol: undefined,
+                    endCol: undefined,
+                    range: { start: 10, end: 14 },
+                },
+            },
+        ]);
+        const colPaired = expectShiftRoundtrip('SUM(A:B:D:$E)', 0, -1, 'SUM(#REF!:C:$E)');
+        expect(collectReferences(parseFormula(colPaired))).toEqual([
+            {
+                type: 'staticRange',
+                ref: {
+                    prefix: undefined,
+                    startRow: undefined,
+                    endRow: undefined,
+                    startCol: 3,
+                    endCol: 5,
+                    range: { start: 10, end: 14 },
+                },
+            },
+        ]);
+        expectShiftRoundtrip('SUM(Sheet2!1:2:4:5)', -1, 0, 'SUM(Sheet2!#REF!:3:4)');
+        expectShiftRoundtrip('SUM(Sheet2!A:B:D:E)', 0, -1, 'SUM(Sheet2!#REF!:C:D)');
+        const colWithName = expectShiftRoundtrip('SUM(A:B:D)', 0, -1, 'SUM(#REF!:D)');
+        expect(collectReferences(parseFormula(colWithName))).toEqual([
+            {
+                type: 'name',
+                prefix: undefined,
+                name: 'D',
+                range: { start: 10, end: 11 },
+            },
+        ]);
     });
 
     it('supports custom grid bounds, extreme safe-integer offsets, and wide chains without stack overflow', () => {

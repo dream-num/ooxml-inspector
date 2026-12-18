@@ -6,9 +6,9 @@ Zero-dependency SpreadsheetML formula tokenizer, read-only AST parser, lossless 
 
 `@ooxml-inspector/formula` aligns with ECMA-376 Part 1 §18.17 and `[MS-XLSX]` §2.2.2 (with operator precedence, structured-reference XML rules, and shift out-of-bounds semantics verified against Excel), providing:
 - **Lossless A1 lexer (`tokenizeFormula`)**: Single-pass tokenization preserving whitespace and contiguous UTF-16 `TextRange` spans, with up-front validation of sheet / 3D / external workbook prefixes and table structured references.
-- **Read-only AST parser (`parseFormula`)**: Recursive-descent + Pratt parser producing parent-free AST nodes (`FormulaExpr`) safe for `JSON.stringify` (note: out-of-range numeric literals such as `1e309` store `Infinity` in `value`, which serializes as `null` in JSON while preserving the original text in `raw`), with context disambiguation (space intersection vs whitespace, `LOG10(...)` vs `LOG10`, grid bounds, rectangular array constants, `#` spill, `@` implicit intersection, and higher-order calls).
+- **Read-only AST parser (`parseFormula`)**: Recursive-descent + Pratt parser producing JSON-serializable, parent-free AST nodes (`FormulaExpr`) with context disambiguation (space intersection vs whitespace, `LOG10(...)` vs `LOG10`, grid bounds, rectangular array constants, `#` spill, `@` implicit intersection, and higher-order calls).
 - **Lossless reference shifter (`shiftFormula`)**: AST-guided span patching that shifts relative A1 cell, row, and column references while preserving untouched whitespace, parentheses, casing, and non-shiftable items verbatim, matching Excel `#REF!` collapse rules on out-of-bounds shifts.
-- **Static reference analysis (`extractStaticRange`, `collectReferences`, `walkFormula`)**: Iterative, stack-safe helpers for normalized rectangular range extraction, source-ordered reference collection, and preorder AST traversal.
+- **Static reference analysis (`extractStaticRange`, `collectReferences`, `walkFormula`)**: Helpers for normalized rectangular range extraction, plus stack-safe source-ordered reference collection and preorder AST traversal.
 
 ## Runtime & Dependencies
 

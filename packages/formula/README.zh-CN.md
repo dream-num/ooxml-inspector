@@ -6,9 +6,9 @@
 
 `@ooxml-inspector/formula` 对齐 ECMA-376 Part 1 §18.17 与 `[MS-XLSX]` §2.2.2（运算符优先级、结构化引用 XML 规则与引用偏移越界行为均结合真实 Excel 实测校准），提供四项核心能力：
 - **无损 A1 词法扫描（`tokenizeFormula`）**：单遍扫描保留全部空白与首尾连续 UTF-16 `TextRange`，并在词法阶段校验工作表 / 3D / 外部工作簿前缀与表格结构化引用。
-- **只读 AST 解析（`parseFormula`）**：递归下降 + Pratt 优先级解析，产出可安全 `JSON.stringify` 的无循环父指针 AST（`FormulaExpr`；注：超范围数字字面量如 `1e309` 的 `value` 为 `Infinity`，JSON 序列化会转为 `null`，原文仍完整保存在 `raw`），支持空白交集与 `LOG10(...)`/单元格消歧、网格上限与矩形数组常量校验，以及溢出 `#`、隐式交集 `@` 与高阶调用。
+- **只读 AST 解析（`parseFormula`）**：递归下降 + Pratt 优先级解析，产出可安全 `JSON.stringify` 的无循环父指针 AST（`FormulaExpr`），支持空白交集与 `LOG10(...)`/单元格消歧、网格上限与矩形数组常量校验，以及溢出 `#`、隐式交集 `@` 与高阶调用。
 - **无损引用偏移（`shiftFormula`）**：基于 AST 语义定位与原串 Span Patching，仅替换坐标变动或越界退化的区间，原样保留空白、括号、函数名大小写及不可偏移项，越界 `#REF!` 坍缩规则与真实 Excel 对齐。
-- **静态分析与遍历（`extractStaticRange`、`collectReferences`、`walkFormula`）**：基于迭代显式栈实现，支持规范化静态区域识别、按源码顺序收集引用以及无爆栈风险的前序 AST 遍历。
+- **静态分析与遍历（`extractStaticRange`、`collectReferences`、`walkFormula`）**：支持规范化静态区域识别，以及无爆栈风险的按源码顺序引用收集与前序 AST 遍历。
 
 ## 运行环境与依赖
 
