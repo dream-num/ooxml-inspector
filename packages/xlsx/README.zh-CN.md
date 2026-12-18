@@ -55,7 +55,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、绘图对象、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject`（`FDrawingShape`、`FDrawingPicture`、`FDrawingConnector`、`FDrawingGroupShape`、`FDrawingGraphicFrame`、`FDrawingContentPart`）、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位、MCE 分支展开与跨 Part 语义解引用 |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、数据验证（标准与 x14）、批注、绘图对象、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject`（`FDrawingShape`、`FDrawingPicture`、`FDrawingConnector`、`FDrawingGroupShape`、`FDrawingGraphicFrame`、`FDrawingContentPart`）、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FDataValidation`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位、MCE 分支展开与跨 Part 语义解引用 |
 | **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、自定义视图、冻结窗格、模拟分析方案、筛选、合并计算、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、文件共享设置、外部链接、图表页签等），或读取 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，`extLst` 提供强类型分支与 `XmlNode` 无损回退 |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<mc:AlternateContent>`、子元素级扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
@@ -78,7 +78,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 - **`FWorksheet`**（`kind: 'worksheet'`、`tabIndex`）
   - 基本信息与范围：`name`、`sheetId`、`state`、`path`、`dimension()`、`usedRange()`、`mergedRanges()`。
   - 坐标、区域与稀疏遍历：`cell(ref | row, col)`、`range(ref | r1, c1, r2, c2)`、`iterCells()`、`row(n)`、`col(index | letter)`（非法坐标抛 `XlsxError('INVALID_CELL_REF')`）。
-  - 表级实体查询：`tables()`、`table(name)`、`hyperlinks()`、`comments()`、`threadedComments()`、`drawingObjects()`、`shapes()`、`pictures()`。
+  - 表级实体查询：`tables()`、`table(name)`、`hyperlinks()`、`dataValidations()`、`comments()`、`threadedComments()`、`drawingObjects()`、`shapes()`、`pictures()`。
   - 下钻入口：`parts`（`WorksheetParts`：`worksheet`、`tables()`、`queryTables()`、`formControlProperties(rId?)`、`pivotTables()`、`comments()`、`threadedComments()`、`slicers()`、`drawing()`、`charts()`、`chartEx()`）、`xmlDocument()`、`rawPart`。
 - **`FRow` / `FCol`**
   - 合法坐标总能取得句柄。用 `exists` 判断是否有行或列声明，用 `partModel` 读取原始记录。
@@ -117,8 +117,9 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 坐标与语义值：`worksheet`、`ref`、`row`、`col`、`exists`、`partModel`、`value`、`valueType`、`richText`。
   - 公式查询：`formula()` 返回 `FFormula | undefined`（含 `type`、`text`、`range`、`isMaster`、`masterRef`、`si`、`isDynamic`、`partModel`、`masterPartModel`）。共享公式（`si`）从属格按主格自动偏移展开（越界对齐 Excel XML 加载回绕行为）；数组与模拟运算表非首格（含 `ref` 内缺失 `<c>` 的坐标）自动反查所属主格；动态数组按需经 `cm` 与 `xl/metadata.xml` 解引用 `XLDAPR`。损坏的共享组或展开共享公式时的语法错误抛出 `INVALID_FORMULA`（将 `FormulaError` 保留于 `cause`），悬空 `cm` 元数据引用抛出 `INVALID_METADATA`。
   - 公式格的 `value` 读取文件中的缓存结果，不执行重算。可从 `ws.parts.worksheet.sheetCalcPr` 查看工作表的重算请求。
-  - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`、`conditionalFormattings()`。后两者仅返回标准规则，x14 规则见 `ws.parts.worksheet.extLst`。两处的数据验证规则都保留文件声明的修订标识。
+  - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`、`conditionalFormattings()`。`dataValidations()` 返回 `ws.dataValidations()` 中命中该坐标的对象，缺失单元格也可查询。`conditionalFormattings()` 仅返回标准规则，x14 条件格式见 `ws.parts.worksheet.extLst`。
 - **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**：跨 Part 解引用后的表内实体视图，均保留 `.partModel` 下钻。超链接的 `partModel` 分别保留修订标识和关系编号。
+- **`FDataValidation`**：由 `ws.dataValidations()` 按文档顺序返回（先标准规则，再各根级 x14 扩展规则），`cell.dataValidations()` 复用其中命中该坐标的同一对象。保留 `sqref`、`uid`、`formula1`、`formula2` 和 `list` 文本，提供解析后的 `ranges`（`FRange[]`），按 ECMA-376 / MS-XLSX 补全默认值（`showDropDown` 不取反），并通过 `source: 'standard' | 'x14'` 区分 `partModel` 的原始类型（`DataValidation` / `X14DataValidation`）。
 - **`FDrawingObject`**（`FDrawingShape` / `FDrawingPicture` / `FDrawingConnector` / `FDrawingGroupShape` / `FDrawingGraphicFrame` / `FDrawingContentPart`）：由 `ws.drawingObjects()` 与 `cs.drawingObjects()` 按文档顺序展开锚点位和对象位 `<mc:AlternateContent>`（含 ChartEx `cx1`/`cx2`、切片器与 `a14`）后返回，保留组合层级（`FDrawingGroupShape.children()`）。顶层对象携带 `anchor: FDrawingAnchor`（保留原始 0-based 坐标，补全 `editAs` 与 `clientData` 规范默认值），组合子对象 `anchor` 为 `undefined`。形状提供 `text()` 与 `isTextBox`，图片按需解引用 `imagePart()` / `imageLink()`，图形框架按需解引用 `chart()` / `chartEx()`（复用工作簿图表缓存），内容部件按需解引用 `targetPart()`。`shapes()` 与 `pictures()` 返回直接顶层子集，不拍平组合。
 - **`FChartsheet`**（`kind: 'chartsheet'`、`tabIndex`）
   - 基本信息、绘图对象与下钻入口：`name`、`sheetId`、`state`、`path`、`drawingObjects()`、`shapes()`、`pictures()`、`parts`（`ChartsheetParts`：`chartsheet`、`drawing()`、`charts()`、`chartEx()`）、`xmlDocument()`、`rawPart`。

@@ -162,7 +162,10 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         });
         expect(b2.richText).toBeUndefined();
         expect(b2.table()?.displayName).toBe('SalesTable');
-        expect(b2.dataValidations()).toHaveLength(1);
+        expect(b2.dataValidations()).toMatchObject([{ source: 'standard', operator: 'between' }]);
+        expect(b2.dataValidations()[0]?.partModel).toBe(
+            ws.parts.worksheet.dataValidations?.dataValidations[0],
+        );
         expect(b2.conditionalFormattings()).toHaveLength(1);
 
         // FCell on missing XML cell (C2 does NOT exist in <sheetData>, yet reverse lookups all work and do NOT pollute usedRange/iterCells!)
@@ -197,7 +200,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         // Reply without explicit ref still resolves via parentId while keeping ref === undefined faithfully
         expect(c2.threadedComments()[1]?.ref).toBeUndefined();
         expect(c2.threadedComments()[1]?.partModel.ref).toBeUndefined();
-        expect(c2.dataValidations()).toHaveLength(1);
+        expect(c2.dataValidations()[0]).toBe(ws.dataValidations()[0]);
         expect(c2.conditionalFormattings()).toHaveLength(1);
         expect(ws.usedRange()?.ref).toBe('A1:B2');
 

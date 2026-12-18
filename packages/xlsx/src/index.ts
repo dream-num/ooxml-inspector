@@ -255,6 +255,7 @@ export type {
 } from './facade/style.js';
 export { FCell } from './facade/worksheet/cell.js';
 export { FCol } from './facade/worksheet/col.js';
+export type { FDataValidation, FDataValidationBase } from './facade/worksheet/data-validation.js';
 export type {
     FComment,
     FHyperlink,

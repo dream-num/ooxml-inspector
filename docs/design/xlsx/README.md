@@ -47,7 +47,7 @@ flowchart TB
 
 ### Facade：高层语义门面（`src/facade/*`）
 
-所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject` 及六类绘图对象门面、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)，公式专项见 [formulas.md](./formulas.md)，绘图对象专项见 [drawing.md](./drawing.md)。
+所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject` 及六类绘图对象门面、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FDataValidation`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)，公式专项见 [formulas.md](./formulas.md)，绘图对象专项见 [drawing.md](./drawing.md)。
 
 ## 2. 目录布局
 
@@ -89,7 +89,7 @@ packages/xlsx/
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面（详设见 facade.md）
 │       ├── shared/                   # lazy-rel-part.ts、name-match.ts
 │       ├── workbook/                 # index.ts (FWorkbook)、rel-loader.ts
-│       ├── worksheet/                # index.ts (FWorksheet)、cell.ts、cell-value.ts、formula.ts、row.ts、col.ts、range.ts、entities.ts、indexes.ts
+│       ├── worksheet/                # index.ts (FWorksheet)、cell.ts、cell-value.ts、formula.ts、row.ts、col.ts、range.ts、data-validation.ts、entities.ts、indexes.ts
 │       ├── style.ts                  # FStyle、FDeclaredStyle、FNamedStyle、FAlignment、FProtection 与组件缓存
 │       ├── font.ts                   # FFont
 │       ├── fill.ts                   # FFill、FGradientFill、FGradientStop
@@ -150,7 +150,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 `X14Sparkline.sqref` 使用 `XmSqref` 保留单格目标的 `text` 和四个可选布尔属性。Excel 重存可能删除这些属性，省略与显式的 `false` 需要区分。组级 `X14SparklineGroup.f` 是日期轴公式，单条 `X14Sparkline.f` 是数据源公式，两者均可省略。Part Model 保留公式文本，公式所指区域的维度属于 Facade 的语义校验范围。
 
-标准数据验证通过 `WorksheetPart.dataValidations` 读取，x14 规则通过 `WorksheetPart.extLst` 中 `type` 为 `dataValidations` 的扩展读取。两个容器的 `count` 各自保留声明值，省略时为 `undefined`。即使声明值与 `dataValidations.length` 不同，也按文件顺序保留全部规则。`FCell.dataValidations()` 仅返回命中该单元格的标准规则。
+标准数据验证通过 `WorksheetPart.dataValidations` 读取，x14 规则通过 `WorksheetPart.extLst` 中 `type` 为 `dataValidations` 的扩展读取。两个容器的 `count` 各自保留声明值，省略时为 `undefined`。即使声明值与 `dataValidations.length` 不同，也按文件顺序保留全部规则。`FWorksheet.dataValidations()` 先返回标准规则，再返回各 x14 扩展的规则。`FCell.dataValidations()` 复用其中命中该坐标的 `FDataValidation` 对象。
 
 `DataValidation.uid` 和 `X14DataValidation.uid` 读取规则自身的 `xr:uid`。[一条规则可覆盖多个区域，改动列表来源还可能让规则在两处之间移动](../../research/xlsx/worksheet/hyperlinks-dv-tables.md#数据验证的标识与计数)。因此不按区域拆分或按标识合并规则。标识省略时为 `undefined`，存在时按 `ST_Guid` 校验，首尾仅去除 XML 空白。非法标识在首次读取该工作表时触发 `INVALID_WORKSHEET`。
 
