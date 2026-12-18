@@ -2186,6 +2186,49 @@ describe('Excel 透视缓存记录', () => {
 });
 
 describe('Excel 透视缓存定义', () => {
+    it('保留手工分页中重复的 Q1 标签和各自的索引', () => {
+        const wb = openWorkbook(
+            loadFixture('excel-native/workbook/pivot-consolidation-labels.xlsx'),
+        );
+        const [def] = wb.parts.pivotCacheDefinitions();
+        expect(def?.cacheSource).toMatchObject({
+            type: 'consolidation',
+            consolidation: {
+                autoPage: false,
+                pages: {
+                    count: 2,
+                    fields: [
+                        { count: 2, items: [{ name: 'Jan' }, { name: 'Feb' }] },
+                        { count: 2, items: [{ name: 'Q1' }, { name: 'Q1' }] },
+                    ],
+                },
+                rangeSets: {
+                    count: 2,
+                    ranges: [
+                        { i1: 0, i2: 0, ref: 'G1:I3', sheet: 'Sheet1' },
+                        { i1: 1, i2: 1, ref: 'G6:I8', sheet: 'Sheet1' },
+                    ],
+                },
+            },
+        });
+        expect(def?.cacheFields.fields[4]?.sharedItems?.items).toMatchObject([
+            { type: 's', v: 'Q1' },
+        ]);
+    });
+    it('自动分页时保留省略的 autoPage 和 Excel 写出的项目名称', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/pivot-consolidation-auto.xlsx'));
+        const [def] = wb.parts.pivotCacheDefinitions();
+        expect(def?.cacheSource.consolidation).toMatchObject({
+            autoPage: undefined,
+            pages: { count: 1, fields: [{ items: [{ name: '项1' }, { name: '项2' }] }] },
+            rangeSets: {
+                ranges: [
+                    { i1: 0, i2: undefined },
+                    { i1: 1, i2: undefined },
+                ],
+            },
+        });
+    });
     it('按工作簿顺序延迟加载并复用定义，区分空共享项和数值统计', () => {
         const { parts } = openWorkbook(
             loadFixture('excel-native/workbook/pivot-cache-references.xlsx'),

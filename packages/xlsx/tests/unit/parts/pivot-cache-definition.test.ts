@@ -322,3 +322,141 @@ it.each([
         }),
     );
 });
+
+describe('透视缓存的合并计算来源', () => {
+    function part(body: string, attrs = '') {
+        return workbook(
+            definition(
+                `<cacheSource type="consolidation"><consolidation ${attrs}>${body}</consolidation></cacheSource>${fields}`,
+            ),
+        ).parts;
+    }
+    const ranges = '<rangeSets><rangeSet ref="G1:I3" sheet="Sheet1"/></rangeSets>';
+    const pages = '<pages><page/></pages>';
+
+    it('保留原始区域、命名区域、重复位置和未解析的关系与页项索引', () => {
+        const xml = `<rangeSets xmlns:x="urn:other" count="20">
+            <rangeSet sheet="Sheet_x0020_A" ref="$g$1:$I3" rel:id="elsewhere" i1="+0" i4="4294967295"/>
+            <x:rangeSet/><rangeSet name="First_x0020_Sales"/><rangeSet name="First_x0020_Sales"/>
+        </rangeSets>`;
+        const p = part(xml, 'autoPage="true"');
+        const def = p.pivotCacheDefinition(42);
+        expect(def).toBe(p.pivotCacheDefinitions()[0]);
+        expect(def?.cacheSource).toMatchObject({
+            type: 'consolidation',
+            worksheetSource: undefined,
+            consolidation: {
+                autoPage: true,
+                pages: undefined,
+                rangeSets: {
+                    count: 20,
+                    ranges: [
+                        {
+                            ref: '$g$1:$I3',
+                            sheet: 'Sheet A',
+                            rId: 'elsewhere',
+                            i1: 0,
+                            i2: undefined,
+                            i4: 4294967295,
+                        },
+                        { ref: undefined, name: 'First Sales', rId: undefined },
+                        { name: 'First Sales' },
+                    ],
+                },
+            },
+        });
+    });
+
+    it('支持四个页字段、空页与空名称，不按声明计数截断', () => {
+        const xml = `<pages count="0" xmlns:x="urn:other">
+            <x:page/><page count="2"><x:pageItem/></page>
+            <page><pageItem name=""/><pageItem name="Q_x0031_"/></page>
+            <page/><page/>
+        </pages><rangeSets><rangeSet i1="0" i2="1" i3="2" i4="3"/></rangeSets>`;
+        expect(part(xml).pivotCacheDefinition(42)?.cacheSource.consolidation).toMatchObject({
+            autoPage: undefined,
+            pages: {
+                count: 0,
+                fields: [
+                    { count: 2, items: [] },
+                    { count: undefined, items: [{ name: '' }, { name: 'Q1' }] },
+                    { items: [] },
+                    { items: [] },
+                ],
+            },
+            rangeSets: { count: undefined, ranges: [{ i1: 0, i2: 1, i3: 2, i4: 3 }] },
+        });
+    });
+
+    it('合并计算来源要求对应子元素，不改变普通工作表来源的省略规则', () => {
+        const missing = workbook(definition(`<cacheSource type="consolidation"/>${fields}`));
+        expect(() => missing.parts.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_CACHE_DEFINITION' }),
+        );
+        expect(
+            workbook(
+                definition(`<cacheSource type="worksheet"/>${fields}`),
+            ).parts.pivotCacheDefinition(42)?.cacheSource.consolidation,
+        ).toBeUndefined();
+    });
+
+    it.each([
+        ...['worksheet', 'external', 'scenario'].map(
+            (type) =>
+                `<cacheSource type="${type}"><consolidation>${ranges}</consolidation></cacheSource>`,
+        ),
+        '<cacheSource type="consolidation"><worksheetSource/></cacheSource>',
+        `<cacheSource type="consolidation"><consolidation>${ranges}</consolidation><extLst/></cacheSource>`,
+    ])('拒绝与来源类型冲突的子元素或多个来源区块 %#', (sourceXml) => {
+        const wb = workbook(definition(sourceXml + fields));
+        expect(() => wb.parts.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_CACHE_DEFINITION' }),
+        );
+    });
+
+    it.each([
+        ['', ''],
+        [ranges, 'autoPage="yes"'],
+        [ranges, 'autoPage="&#160;1"'],
+        ...[
+            pages,
+            ranges + pages,
+            ranges + ranges,
+            pages + pages + ranges,
+            `<unexpected/>${ranges}`,
+            '<rangeSets/>',
+            '<rangeSets count="-1"><rangeSet/></rangeSets>',
+            '<rangeSets><x/></rangeSets>',
+            ...[
+                '<pages/>',
+                '<pages count="-1"><page/></pages>',
+                '<pages><page/><page/><page/><page/><page/></pages>',
+                '<pages><other/></pages>',
+                '<pages><page count="1.1"/></pages>',
+                '<pages><page><pageItem/></page></pages>',
+                '<pages><page><other/></page></pages>',
+                '<pages><page><pageItem name="A"><other/></pageItem></page></pages>',
+            ].map((p) => p + ranges),
+            '<rangeSets><rangeSet><x/></rangeSet></rangeSets>',
+            ...[
+                'ref="A0"',
+                'ref="B4:A1"',
+                'ref="G1:I3" name="Sales"',
+                'rel:id="  "',
+                'i1="-1"',
+                'i2="1.2"',
+                'i3="&#160;2"',
+                'i4="4294967296"',
+            ].map((a) => `<rangeSets><rangeSet ${a}/></rangeSets>`),
+        ].map((b) => [b, '']),
+    ])('按需拒绝非法合并来源 %#', (body, attrs) => {
+        const p = part(body, attrs);
+        expect(p.workbook.pivotCaches).toHaveLength(1);
+        expect(() => p.pivotCacheDefinitions()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PIVOT_CACHE_DEFINITION',
+                path: '/custom/cache.xml',
+            }),
+        );
+    });
+});
