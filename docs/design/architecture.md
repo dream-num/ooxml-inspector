@@ -100,7 +100,7 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 
 #### MCE（`mc:AlternateContent`）建模约定
 
-各格式包（XLSX / PPTX / DOCX）按三层检查视图分工处理 ECMA-376 Part 3 §10.2.1–3（调研见 [drawing-alternatives.md](../research/xlsx/drawing-alternatives.md)）兼容性分支：
+各格式包（XLSX / PPTX / DOCX）按三层检查视图分工处理 ECMA-376 Part 3 §10.2.1–3 兼容性分支：
 
 - **Part Model（核心多态对象位）**：在绘图锚点、幻灯片形状树与组合图形等多态对象位显式保留全部 `choices`（记录原始 `requires` 前缀列表与经 `@ooxml-inspector/xml` `resolveNamespace()` 解析出的 `requiresNamespaces` URI 列表，并校验前缀已绑定）及可选 `fallback`（区分缺失 `undefined` 与空回退），对已识别分支全部做结构校验，不按特定客户端能力丢弃分支。
 - **Part Model（局部标量替代位与未建模块）**：不向常规标量字段机械扩散 `AlternateContent` 联合。未建模或非常规位置的 `mc:AlternateContent` 跳过，由所属 Part 的 `xmlDocument()` 无损兜底。
