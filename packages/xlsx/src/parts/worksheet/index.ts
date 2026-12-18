@@ -11,6 +11,7 @@ import {
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
+import { readRevisionUid } from '../shared/revision-uid.js';
 import { readPhoneticPr } from '../shared/rich-text.js';
 import type { PhoneticPr } from '../shared/rich-text.js';
 import { readAutoFilter, readSortState } from './auto-filter.js';
@@ -21,6 +22,8 @@ import { readCols } from './cols.js';
 import type { Col } from './cols.js';
 import { readConditionalFormatting } from './conditional-formatting.js';
 import type { ConditionalFormatting } from './conditional-formatting.js';
+import { readDataConsolidate } from './data-consolidate.js';
+import type { DataConsolidate } from './data-consolidate.js';
 import { readDataValidations } from './data-validations.js';
 import type { DataValidations } from './data-validations.js';
 import { readDimension } from './dimension.js';
@@ -43,6 +46,8 @@ import { readPrintOptions } from './print-options.js';
 import type { PrintOptions } from './print-options.js';
 import { readProtectedRanges } from './protected-ranges.js';
 import type { ProtectedRange } from './protected-ranges.js';
+import { readScenarios } from './scenarios.js';
+import type { Scenarios } from './scenarios.js';
 import { readSheetCalcPr } from './sheet-calc-pr.js';
 import type { SheetCalcPr } from './sheet-calc-pr.js';
 import { readSheetData } from './sheet-data.js';
@@ -97,6 +102,12 @@ export type {
     X14CfRuleIdExtension,
 } from './conditional-formatting.js';
 export type {
+    DataConsolidate,
+    DataConsolidateFunction,
+    DataRef,
+    DataRefs,
+} from './data-consolidate.js';
+export type {
     DataValidation,
     DataValidationErrorStyle,
     DataValidationImeMode,
@@ -135,6 +146,7 @@ export type {
 } from './page-setup.js';
 export type { PrintOptions } from './print-options.js';
 export type { ProtectedRange } from './protected-ranges.js';
+export type { Scenario, ScenarioInputCell, Scenarios } from './scenarios.js';
 export type { SheetCalcPr } from './sheet-calc-pr.js';
 export type { Cell, CellFormula, CellType, FormulaType, Row } from './sheet-data.js';
 export type { SheetFormatPr } from './sheet-format-pr.js';
@@ -163,6 +175,8 @@ export interface WorksheetRelRef {
  * @public
  */
 export interface WorksheetPart extends XmlPartModel {
+    /** `xr:uid`，省略时为 `undefined`。 */
+    readonly uid: string | undefined;
     readonly sheetPr: SheetPr | undefined;
     readonly dimension: SheetDimension | undefined;
     readonly sheetViews: readonly SheetView[];
@@ -172,8 +186,10 @@ export interface WorksheetPart extends XmlPartModel {
     readonly sheetCalcPr: SheetCalcPr | undefined;
     readonly sheetProtection: SheetProtection | undefined;
     readonly protectedRanges: readonly ProtectedRange[];
+    readonly scenarios: Scenarios | undefined;
     readonly autoFilter: AutoFilter | undefined;
     readonly sortState: SortState | undefined;
+    readonly dataConsolidate: DataConsolidate | undefined;
     readonly mergeCells: readonly MergeCell[];
     readonly phoneticPr: PhoneticPr | undefined;
     readonly conditionalFormattings: readonly ConditionalFormatting[];
@@ -212,6 +228,35 @@ const AFTER_CELL_WATCHES = new Set([
     'extLst',
 ]);
 
+// CT_Worksheet 中排在 dataConsolidate 之前的元素。仅检查合并计算的位置。
+const beforeConsolidation = new Set([
+    'sheetPr',
+    'dimension',
+    'sheetViews',
+    'sheetFormatPr',
+    'cols',
+    'sheetData',
+    'sheetCalcPr',
+    'sheetProtection',
+    'protectedRanges',
+    'scenarios',
+    'autoFilter',
+    'sortState',
+]);
+
+// CT_Worksheet 中排在 scenarios 之前的元素。仅检查方案集合的位置。
+const beforeScenarios = new Set([
+    'sheetPr',
+    'dimension',
+    'sheetViews',
+    'sheetFormatPr',
+    'cols',
+    'sheetData',
+    'sheetCalcPr',
+    'sheetProtection',
+    'protectedRanges',
+]);
+
 /**
  * 通过 `XmlReader` 单遍流式解析工作表 Part 为忠实的 `WorksheetPart`。
  */
@@ -219,6 +264,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     const bytes = part.bytes();
     const partPath = part.path;
 
+    let uid: string | undefined;
     let sheetPr: SheetPr | undefined;
     let dimension: SheetDimension | undefined;
     let sheetViews: readonly SheetView[] | undefined;
@@ -228,8 +274,10 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let sheetCalcPr: SheetCalcPr | undefined;
     let sheetProtection: SheetProtection | undefined;
     let protectedRanges: readonly ProtectedRange[] | undefined;
+    let scenarios: Scenarios | undefined;
     let autoFilter: AutoFilter | undefined;
     let sortState: SortState | undefined;
+    let dataConsolidate: DataConsolidate | undefined;
     let mergeCells: readonly MergeCell[] | undefined;
     let phoneticPr: PhoneticPr | undefined;
     const conditionalFormattings: ConditionalFormatting[] = [];
@@ -261,7 +309,10 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
             );
         }
 
+        uid = readRevisionUid(root, partPath, 'INVALID_WORKSHEET');
         let previousElement: string | undefined;
+        let pastConsolidation = false;
+        let pastScenarios = false;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
@@ -277,6 +328,28 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
             }
             const afterSheetData = previousElement === 'sheetData';
             previousElement = child.name;
+            if (beforeConsolidation.has(child.name)) {
+                if (dataConsolidate !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Unexpected <${child.name}> after <dataConsolidate> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+            } else if (child.name !== 'dataConsolidate') {
+                pastConsolidation = true;
+            }
+            if (beforeScenarios.has(child.name)) {
+                if (scenarios !== undefined) {
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Unexpected <${child.name}> after <scenarios> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+            } else if (child.name !== 'scenarios') {
+                pastScenarios = true;
+            }
             switch (child.name) {
                 case 'sheetPr':
                     if (sheetPr !== undefined) {
@@ -361,6 +434,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     protectedRanges = readProtectedRanges(r, partPath);
                     break;
+                case 'scenarios':
+                    if (scenarios !== undefined || pastScenarios) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate or out-of-order <scenarios> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    scenarios = readScenarios(r, child, partPath);
+                    break;
                 case 'autoFilter':
                     if (autoFilter !== undefined) {
                         throw new XlsxError(
@@ -380,6 +463,16 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         );
                     }
                     sortState = readSortState(r, child, partPath);
+                    break;
+                case 'dataConsolidate':
+                    if (dataConsolidate !== undefined || pastConsolidation) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate or out-of-order <dataConsolidate> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    dataConsolidate = readDataConsolidate(r, child, partPath);
                     break;
                 case 'mergeCells':
                     if (mergeCells !== undefined) {
@@ -578,6 +671,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         path: partPath,
         rawPart: part,
         xmlDocument: createLazyXmlDocument(bytes),
+        uid,
         sheetPr,
         dimension,
         sheetViews: sheetViews ?? [],
@@ -587,8 +681,10 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         sheetCalcPr,
         sheetProtection,
         protectedRanges: protectedRanges ?? [],
+        scenarios,
         autoFilter,
         sortState,
+        dataConsolidate,
         mergeCells: mergeCells ?? [],
         phoneticPr,
         conditionalFormattings,
