@@ -25,6 +25,29 @@ it('三份 PowerPoint 原生样张的母版、34 个版式与主题共享同路�
         expect(master?.sldLayoutIds.map((e) => e.id)).toEqual(
             Array.from({ length: count }, (_, i) => 2147483649 + i),
         );
+        if (file === 'presentation/empty-widescreen') {
+            expect(master?.txStyles).toMatchObject({
+                titleStyle: {
+                    lvl1pPr: {
+                        bullet: { type: 'buNone' },
+                        defRPr: { sz: 4400, latin: { typeface: '+mj-lt' } },
+                    },
+                },
+                bodyStyle: {
+                    lvl1pPr: {
+                        marL: 228600,
+                        indent: -228600,
+                        bullet: { type: 'buChar', char: '•' },
+                        defRPr: { sz: 2800 },
+                    },
+                },
+                otherStyle: {
+                    defPPr: { defRPr: { lang: 'zh-CN' } },
+                    lvl9pPr: { defRPr: { sz: 1800 } },
+                },
+                extLst: [],
+            });
+        }
         expect(master?.xmlDocument().findFirst('txStyles')).toBeDefined();
         const theme = pres.parts.theme();
         expect(theme?.path).toBe('/ppt/theme/theme1.xml');
