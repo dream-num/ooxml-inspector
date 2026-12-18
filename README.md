@@ -122,7 +122,7 @@ See [`ooxml-inspector`](./packages/ooxml-inspector/README.md), [`@ooxml-inspecto
 
 ## Packages
 
-Install the top-level entry `ooxml-inspector`, or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` directly. Lower-level packages are also published independently for direct OPC or XML inspection.
+Install the top-level entry `ooxml-inspector`, or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` directly. Lower-level packages are also published independently for direct OPC, XML, or SpreadsheetML formula inspection.
 
 | Layer | Package | Responsibility |
 | --- | --- | --- |
@@ -130,6 +130,7 @@ Install the top-level entry `ooxml-inspector`, or `@ooxml-inspector/xlsx` / `@oo
 | Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Single-entry `.xlsx` / `.xlsm` / `.xltx` inspector (`openWorkbook`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
 | Format | [`@ooxml-inspector/pptx`](./packages/pptx/README.md) | Single-entry `.pptx` / `.pptm` / `.potx` inspector (`openPresentation`, `FPresentation`, `FSlide`, `NotesSlidePart`, `SlideLayoutPart`, `SlideMasterPart`, `ThemePart`, and `slide.parts.charts()`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
 | Shared (Internal) | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.md) | Internal shared DrawingML (`a:` theme/color/shape/text + `c:` chart) streaming parser for format packages |
+| Foundation | [`@ooxml-inspector/formula`](./packages/formula/README.md) | Zero-dependency SpreadsheetML formula package: lossless A1 lexer (`tokenizeFormula`), read-only AST parser (`parseFormula`), and lossless reference shifter (`shiftFormula`) |
 | Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container: ZIP unpacking, Part paths, faithful `[Content_Types].xml`, `*.rels`, and `docProps/core.xml` models with lazy `xmlDocument()` |
 | Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`readXml` / `XmlReader`) and on-demand tree (`XmlDocument`, `XmlNode`) |
 
@@ -147,7 +148,7 @@ pnpm test        # Unit tests + real Excel fixture integration tests
 
 - Domain glossary: [CONTEXT.md](./CONTEXT.md)
 - Architecture overview: [docs/design/architecture.md](./docs/design/architecture.md)
-- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md) · [pptx/README.md](./docs/design/pptx/README.md)
+- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [formula.md](./docs/design/formula.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md) · [pptx/README.md](./docs/design/pptx/README.md)
 - ECMA-376 & real Excel empirical notes: `docs/research/`
 - Contributor & agent guidelines: [AGENTS.md](./AGENTS.md)
 

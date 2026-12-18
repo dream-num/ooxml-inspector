@@ -8,6 +8,7 @@
 - **架构与包边界**：调整包划分、新增工作区包、界定分层职责或校验边界前，读取 [docs/design/architecture.md](./docs/design/architecture.md)。
 - **XML 实现**：修改 `@ooxml-inspector/xml` 前，读取 [docs/design/xml.md](./docs/design/xml.md)。
 - **OPC 实现**：修改 `@ooxml-inspector/opc` 前，读取 [docs/design/opc.md](./docs/design/opc.md)。
+- **公式实现**：修改 `@ooxml-inspector/formula` 前，读取 [docs/design/formula.md](./docs/design/formula.md)。
 - **DrawingML 实现**：修改 `@ooxml-inspector/drawingml` 前，读取 [docs/design/drawingml.md](./docs/design/drawingml.md)。
 - **XLSX 实现**：修改 `@ooxml-inspector/xlsx` 前，读取 [docs/design/xlsx/README.md](./docs/design/xlsx/README.md)（Facade 专项见 [facade.md](./docs/design/xlsx/facade.md)，样式专项见 [styles.md](./docs/design/xlsx/styles.md)）。
 - **XLSX 样张**：新增、替换或移动测试样张前，读取 [样张来源与命名规则](./packages/xlsx/tests/fixtures/README.md)；提交前须通过清单一致性测试并同步相关测试与文档链接。

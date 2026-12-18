@@ -122,7 +122,7 @@ try {
 
 ## 包结构
 
-可直接安装总入口 `ooxml-inspector`，或单独安装 `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx`；底层基础包也独立发布，支持直接检查 OPC 容器或 XML。
+可直接安装总入口 `ooxml-inspector`，或单独安装 `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx`；底层基础包也独立发布，支持直接检查 OPC 容器、XML 或 SpreadsheetML 公式。
 
 | 层级 | 包名 | 职责 |
 | --- | --- | --- |
@@ -130,6 +130,7 @@ try {
 | 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree |
 | 格式层 | [`@ooxml-inspector/pptx`](./packages/pptx/README.zh-CN.md) | PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口（`openPresentation`，`FPresentation`、`FSlide`、`NotesSlidePart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart` 与 `slide.parts.charts()`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree |
 | 共享层（内部） | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.zh-CN.md) | 供格式包复用的 DrawingML（`a:` 主题/颜色/形状/文本框 + `c:` 图表）流式解析内部共享包 |
+| 基础层 | [`@ooxml-inspector/formula`](./packages/formula/README.zh-CN.md) | 零运行时依赖的 SpreadsheetML 公式包：无损 A1 词法扫描（`tokenizeFormula`）、只读 AST 解析（`parseFormula`）与无损引用偏移（`shiftFormula`） |
 | 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器：ZIP 解包、Part 路径、忠实 `[Content_Types].xml`、`*.rels` 与 `docProps/core.xml` 模型及按需 `xmlDocument()` |
 | 基础层 | [`@ooxml-inspector/xml`](./packages/xml/README.zh-CN.md) | 纯 W3C XML 1.0 + 命名空间流式游标（`readXml` / `XmlReader`）与按需文档树（`XmlDocument`、`XmlNode`） |
 
@@ -147,7 +148,7 @@ pnpm test        # 单元测试与真机 Excel 样张集成测试
 
 - 领域术语表：[CONTEXT.md](./CONTEXT.md)
 - 整体架构与分层原则：[docs/design/architecture.md](./docs/design/architecture.md)
-- 模块设计：[xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md) · [pptx/README.md](./docs/design/pptx/README.md)
+- 模块设计：[xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [formula.md](./docs/design/formula.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md) · [pptx/README.md](./docs/design/pptx/README.md)
 - OOXML 规范调研与 Excel 实测档案：`docs/research/`
 - 开发与协作指引：[AGENTS.md](./AGENTS.md)
 
