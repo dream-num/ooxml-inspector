@@ -53,6 +53,40 @@ describe('PowerPoint 原生备注页', () => {
             },
         ]);
     });
+    it('演示文稿与第 1 页共用备注母版，第 2 页无备注母版', () => {
+        const pres = openNative('notes-slide/speaker-notes.pptx');
+        const master = pres.parts.notesMaster();
+        if (!master) expect.fail('缺少备注母版');
+        expect(pres.slideAt(0)?.parts.notesMaster()).toBe(master);
+        expect(pres.slideAt(1)?.parts.notesMaster()).toBeUndefined();
+        expect(pres.parts.handoutMaster()).toBeUndefined();
+        expect(master.path).toBe('/ppt/notesMasters/notesMaster1.xml');
+        expect(master.xmlDocument().root.name).toBe('notesMaster');
+        expect(master.cSld.bg).toMatchObject({ type: 'bgRef', idx: 1001 });
+        expect(master.cSld.spTree.children).toMatchObject(
+            ['hdr', 'dt', 'sldImg', 'body', 'ftr', 'sldNum'].map((type) => ({
+                type: 'sp',
+                nvPr: { ph: { type } },
+            })),
+        );
+        expect(master.clrMap).toMatchObject({
+            bg1: 'lt1',
+            tx1: 'dk1',
+            bg2: 'lt2',
+            tx2: 'dk2',
+            accent1: 'accent1',
+            accent2: 'accent2',
+            accent3: 'accent3',
+            accent4: 'accent4',
+            accent5: 'accent5',
+            accent6: 'accent6',
+            hlink: 'hlink',
+            folHlink: 'folHlink',
+        });
+        expect(master.notesStyle?.lvl1pPr?.defRPr?.sz).toBe(1200);
+        expect(master.notesStyle?.lvl9pPr?.marL).toBe(3657600);
+        expect(master.hf).toBeUndefined();
+    });
     it.each([
         'common-slide/shapes-and-background.pptx',
         'presentation/empty-widescreen.pptx',

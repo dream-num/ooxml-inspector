@@ -10,6 +10,8 @@ import { SlideContext } from '../common-slide/context.js';
 const errorCodes = {
     sldLayout: 'INVALID_SLIDE_LAYOUT',
     sldMaster: 'INVALID_SLIDE_MASTER',
+    handoutMaster: 'INVALID_HANDOUT_MASTER',
+    notesMaster: 'INVALID_NOTES_MASTER',
     notes: 'INVALID_NOTES_SLIDE',
 } as const;
 

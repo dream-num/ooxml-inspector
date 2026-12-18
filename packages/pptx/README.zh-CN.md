@@ -4,7 +4,7 @@
 
 纯 TypeScript 实现的 PresentationML（`.pptx` / `.pptm` / `.potx`）只读检查包，提供 **Facade · Part Model · XML Tree** 三层渐进检查视图。
 
-按需检查演示文稿、幻灯片、备注页、版式、母版、主题、形状树、标准图表、扩展图表与 OPC 核心属性。备注母版、讲义母版和批注可通过 `pres.rawPackage` 检查。
+按需检查演示文稿、幻灯片、备注页、版式、幻灯片/备注/讲义母版、主题、形状树、标准图表、扩展图表与 OPC 核心属性。批注、演示属性与视图属性可通过 `pres.rawPackage` 检查。
 
 ## 运行环境与依赖
 
@@ -33,6 +33,7 @@ try {
 
     // 2. Part Model：1:1 忠实的 presentation.xml、母版、版式、主题与 OPC 核心属性
     console.log(pres.parts.presentation.sldMasterIds);
+    console.log(pres.parts.notesMaster()?.notesStyle, pres.parts.handoutMaster()?.clrMap);
     console.log(pres.parts.presentation.defaultTextStyle?.lvl1pPr?.defRPr?.sz);
     console.log(pres.parts.slideMasters()[0]?.txStyles?.bodyStyle?.lvl1pPr?.bullet);
     console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
@@ -45,6 +46,7 @@ try {
         console.log(slide.slideNumber, slide.hidden, slide.objects().map(o => o.kind));
         for (const shape of slide.shapes()) console.log(shape.name, shape.text());
         console.log(slide.parts.notesSlide()?.cSld.spTree.children);
+        console.log(slide.parts.notesMaster()?.cSld.bg);
         console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
         console.log(slide.slideId, slide.path, slide.parts.slide.cSld.spTree.children);
         console.log(slide.parts.slide.clrMapOvr, slide.parts.charts(), slide.parts.chartExs());
@@ -59,7 +61,7 @@ try {
     // 4. XML Tree 与 OPC：Part 级按需 XmlDocument 与底层 OPC 包
     console.log(pres.xmlDocument().findFirst('modifyVerifier')?.rawStr());
     console.log(pres.parts.slideMasters()[0]?.xmlDocument().findFirst('timing')?.rawStr());
-    console.log(pres.rawPackage.part('/ppt/notesMasters/notesMaster1.xml')?.text());
+    console.log(pres.rawPackage.part('/ppt/presProps.xml')?.text());
 } catch (err) {
     if (err instanceof PptxError || err instanceof DrawingMlError) {
         console.error(err.code, err.path, err.message);
@@ -79,6 +81,8 @@ try {
 
 `pres.parts.slideMasters()` 和 `slideLayouts()` 按母版及其版式引用的文档顺序返回模型，保留重复引用。`pres.parts.theme()` 读取主 Part 直接关联的主题。`slide.parts.theme()` 经本页版式和母版读取主题，不回退到主 Part 的主题，也不合并 `themeOverride`。单条关系缺失时返回 `undefined`。同一演示文稿内的入口按规范路径共享实例。版式和母版错误分别抛出 `INVALID_SLIDE_LAYOUT` 和 `INVALID_SLIDE_MASTER`，主题错误抛出 `DrawingMlError('INVALID_THEME')`。
 
+`pres.parts.notesMaster()` 和 `pres.parts.handoutMaster()` 按主 Part 的引用读取备注母版与讲义母版。引用省略时返回 `undefined`。`slide.parts.notesMaster()` 仅沿本页的备注页关系查找母版，缺少备注页或其母版关系时返回 `undefined`。相同路径的备注母版共享实例。无效的母版引用或声明分别触发 `INVALID_NOTES_MASTER` 或 `INVALID_HANDOUT_MASTER`。
+
 `slide.parts.notesSlide()` 返回关联的 `NotesSlidePart`，没有备注关系时返回 `undefined`。通过 `cSld.spTree.children` 中的形状检查占位符声明与文本。单页备注关系多条、目标为外部或缺失、备注页声明非法时抛出 `INVALID_NOTES_SLIDE`。
 
 `slide.parts.charts()` 和 `slide.parts.chartExs()` 分别收集标准图表（`ChartPart`）与扩展图表（`ChartExPart`）。两者按声明顺序遍历组合及全部兼容分支，保留重复引用，与框架方法按规范路径共享实例。若关系或目标图表结构无效，查询对应图表时抛出 `DrawingMlError('INVALID_CHART')`。底层 `OpcError` 与 `XmlError` 原样透出。
@@ -88,7 +92,7 @@ try {
 - **入口与 Facade**：`openPresentation`、`FPresentation`、`OpenPresentationOptions`、`PresentationParts`、`PresentationSlideEntry`、`FSlide`、`SlideParts`
 - **画布对象与文本**：`FSlideObject`、`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame`、`FContentPart`、`drawingTextBodyToPlainText`
 - **Part Model**：`PresentationPart`、`SlidePart`、`SlideExtension`、`NotesSlidePart`、`NotesSlideExtension`、`ColorMappingOverride`、`ColorMapping`、`CommonSlideData`、`ShapeTreeObject`、`SlideGraphic`、`ChartPart`、`ChartExPart`、`SlideMasterIdEntry`、`NotesMasterIdEntry`、`HandoutMasterIdEntry`、`SlideIdEntry`、`SlideSize`、`SlideSizeType`、`NotesSize`、`PresentationConformance`、`PresentationExtension`、`UnknownExtension`、`XmlPartModel`，以及相关画布与 DrawingML 数据类型（见 `.d.ts`）
-- **版式与母版**：`SlideLayoutPart`、`SlideLayoutType`、`SlideLayoutExtension`、`SlideMasterPart`、`SlideMasterTextStyles`、`SlideMasterExtension`、`SlideLayoutIdEntry`、`SlideHeaderFooter`、`HeaderFooterExtension`
+- **版式与母版**：`SlideLayoutPart`、`SlideLayoutType`、`SlideLayoutExtension`、`SlideMasterPart`、`SlideMasterTextStyles`、`SlideMasterExtension`、`SlideLayoutIdEntry`、`SlideHeaderFooter`、`HeaderFooterExtension`、`NotesMasterPart`、`NotesMasterExtension`、`HandoutMasterPart`、`HandoutMasterExtension`
 - **主题**：`ThemePart`、`ThemeElements`、`ThemeFont`、`ThemeFontScheme`、`ThemeFormatScheme`、`FontCollection`、`SupplementalFont`、`ColorScheme`、`CustomColor`、`ExtraColorScheme`
 - **错误类型**：`PptxError`、`PptxErrorCode`、`PptxErrorOptions`、`DrawingMlError`、`DrawingMlErrorCode`、`DrawingMlErrorOptions`
 

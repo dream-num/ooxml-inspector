@@ -45,6 +45,8 @@ packages/pptx/
 │   │   ├── common-slide/             # 共享 p:cSld 子树读取器与只读类型
 │   │   ├── slide/                    # SlidePart
 │   │   ├── notes-slide/              # NotesSlidePart
+│   │   ├── notes-master/             # NotesMasterPart
+│   │   ├── handout-master/           # HandoutMasterPart
 │   │   ├── slide-layout/             # SlideLayoutPart
 │   │   ├── slide-master/             # SlideMasterPart
 │   │   └── presentation/             # ppt/presentation.xml (PresentationPart)
@@ -88,6 +90,8 @@ export interface PresentationParts {
     readonly presentation: PresentationPart;
     slideMasters(): readonly SlideMasterPart[];
     slideLayouts(): readonly SlideLayoutPart[];
+    notesMaster(): NotesMasterPart | undefined;
+    handoutMaster(): HandoutMasterPart | undefined;
     theme(): ThemePart | undefined;
     coreProperties(): CoreProperties | undefined;
 }
@@ -113,6 +117,7 @@ export class FPresentation {
 - `FPresentation.firstSlideNum` 在 XML 省略 `firstSlideNum` 时补全规范默认值 `1`；原始声明可通过 `pres.parts.presentation.firstSlideNum` 检查（省略时为 `undefined`）。
 - `slideEntries` 按 `sldIdLst` 文档顺序暴露 0-based `index`、`id` 与 `rId`，不触发幻灯片 Part 读取。`slideAt(index)` 对非整数或越界位置返回 `undefined`，`slideById(id)` 未命中时同样返回 `undefined`。`slides()` 按文档顺序加载全部条目并缓存成功结果。
 - `pres.parts.slideMasters()` 按 `sldMasterIds` 文档顺序，经主 Part 的 `r:id` 查找内部 `slideMaster` 关系。`slideLayouts()` 再按各母版的 `sldLayoutIds` 文档顺序查找内部 `slideLayout` 关系。两者均保留重复引用，没有声明时返回空数组，全部成功后缓存数组。
+- `pres.parts.notesMaster()` 和 `pres.parts.handoutMaster()` 分别按 `notesMasterId` 和 `handoutMasterId` 的 `rId` 查找同名母版类型的内部关系。引用省略时缓存并返回 `undefined`，不扫描未引用的关系。成功时按类型与规范路径缓存，失败可重试。
 - `pres.parts.theme()` 仅读取主 Part 直接关联的 `theme`，委托 DrawingML 的 `parseThemePart` 解析。主 Part 与各母版可以分别关联不同主题。
 
 ### 3.3 公共画布 `CommonSlideData`（`p:cSld`）
@@ -154,6 +159,7 @@ export class FPresentation {
 - `parts.charts(): readonly ChartPart[]` 按声明顺序递归遍历形状树、组合和全部 MCE Choice 与 Fallback（遵循 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定) 中 `.parts.*` 收集规则，与 XLSX `ws.parts.charts()` 一致）。每个 `chartRId` 经本页内部 `chart` 关系定位，保留重复引用，排除 `chartExRId`。仅在全部成功后缓存数组，任何失败均可重试。
 - `slide.parts.chartExs(): readonly ChartExPart[]` 按同样的顺序只收集 `chartExRId`，保留重复引用。Strict 与 Transitional 均按 `http://schemas.microsoft.com/office/2014/relationships/chartEx` 匹配内部关系。与 `FGraphicFrame.chartEx()` 跨页共享规范路径相同的实例，全部成功后才缓存数组，失败可重试。
 - `slide.parts.notesSlide(): NotesSlidePart | undefined` 经当前幻灯片的 `notesSlide` 关系按需读取备注页，不依赖主 Part 的 `notesMasterId`，也不按页序推断路径。
+- `slide.parts.notesMaster(): NotesMasterPart | undefined` 从 `notesSlide()` 查找唯一内部 `notesMaster` 关系。缺少备注页或该关系时返回 `undefined`，不回退到主 Part 的引用。
 - `slide.parts.slideLayout(): SlideLayoutPart | undefined` 从当前幻灯片查找 `slideLayout` 关系。`slideMaster(): SlideMasterPart | undefined` 从该版式查找 `slideMaster` 关系。`theme(): ThemePart | undefined` 从该母版查找 `theme` 关系，不回退到主 Part 的主题，不合并 `themeOverride`。
 - 单条关系按 Strict / Transitional 类型匹配。缺少匹配关系或前置 Part 时缓存并返回 `undefined`，多条匹配或外部目标报错。演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例。前置加载、关系解析或目标解析失败均不缓存失败结果。
 
@@ -172,6 +178,12 @@ export class FPresentation {
 
 根级 `extLst` 省略时返回空数组，`NotesSlideExtension` 以 `UnknownExtension` 保留扩展节点，`extLstMod` 保留布尔值或省略态。备注正文与页码字段保留在各自形状的 `txBody` 中，不合并文本或计算备注母版继承。
 
+### 3.8 `NotesMasterPart` 与 `HandoutMasterPart`
+
+两类母版按 Strict / Transitional 宿主命名空间依次读取必填的 `cSld`（`CommonSlideData`）、`clrMap`（`ColorMapping`）与可选的 `hf`（`SlideHeaderFooter`）。仅备注母版在此后允许可选的 `notesStyle`（`DrawingTextListStyle`）。省略的页眉页脚与备注样式保留 `undefined`，显式空样式保留对象，不计算继承。
+
+末尾可选的 `extLst` 保留 `extLstMod` 布尔值或省略态，省略列表返回 `[]`。`NotesMasterExtension` 与 `HandoutMasterExtension` 均为 `UnknownExtension`。各子元素至多一次，跳过非宿主子元素，拒绝 `transition`、`timing` 等非法 PML 子元素。
+
 ## 4. 错误边界
 
 - 底层 ZIP/OPC 错误（`OpcError`）与 XML 语法/UTF-8 错误（`XmlError`）原样透出。
@@ -188,6 +200,8 @@ export class FPresentation {
 | `INVALID_SLIDE_LAYOUT` | 版式根、子元素顺序或基数、属性、画布、颜色映射、页眉页脚或扩展结构非法，或版式关系缺失、类型不符、多条、外部目标或目标 Part 缺失 |
 | `INVALID_SLIDE_MASTER` | 母版根、子元素顺序或基数、属性、画布、颜色映射、版式引用列表、页眉页脚、文本样式（`txStyles`）或扩展结构非法，或母版关系缺失、类型不符、多条、外部目标或目标 Part 缺失 |
 | `INVALID_NOTES_SLIDE` | 备注页根、子元素顺序或基数、属性、画布、颜色映射或扩展结构非法，或单页备注关系多条、指向外部或目标 Part 缺失 |
+| `INVALID_NOTES_MASTER` | 备注母版根、子元素顺序或基数、画布、颜色映射、页眉页脚、备注样式或扩展非法，主 Part 引用缺失对应关系或类型不符，备注页有多条母版关系，或目标为外部或缺失 |
+| `INVALID_HANDOUT_MASTER` | 讲义母版根、子元素顺序或基数、画布、颜色映射、页眉页脚或扩展非法，主 Part 引用缺失对应关系、类型不符、目标为外部或缺失 |
 
 ## 5. 解析规则实测依据索引
 
@@ -197,3 +211,4 @@ export class FPresentation {
 4. [slide-layout.md](../../research/pptx/slide-layout.md)：版式类型、画布名称、页眉页脚与母版关系。
 5. [slide-master.md](../../research/pptx/slide-master.md)：母版颜色映射、版式引用、文本样式（`txStyles`）与主题关系。
 6. [notes-slide.md](../../research/pptx/notes-slide.md)：备注页关系、根级声明与演讲者备注占位符。
+7. [notes-handout-master.md](../../research/pptx/notes-handout-master.md)：备注与讲义母版的关系、画布、颜色映射与备注文本样式。
