@@ -56,7 +56,9 @@ export type {
     ChartTx,
     ChartView3D,
     ColorMapping,
+    ColorScheme,
     ColorSchemeIndex,
+    CustomColor,
     DrawingAdjPoint2D,
     DrawingAdjustHandle,
     DrawingBlip,
@@ -92,8 +94,16 @@ export type {
     DrawingTextRunPr,
     DrawingTileInfo,
     DrawingTransform2D,
+    ExtraColorScheme,
+    FontCollection,
     SchemeColorVal,
+    SupplementalFont,
     SystemColorVal,
+    ThemeElements,
+    ThemeFont,
+    ThemeFontScheme,
+    ThemeFormatScheme,
+    ThemePart,
     UnknownDrawingExtension,
 } from '@ooxml-inspector/drawingml';
 export { PptxError } from './errors.js';
@@ -142,6 +152,18 @@ export type {
     SlideSize,
     SlideSizeType,
 } from './parts/presentation/index.js';
+export type { NotesSlideExtension, NotesSlidePart } from './parts/notes-slide/index.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export type { ColorMappingOverride } from './parts/shared/color-map.js';
 export type { SlideExtension, SlidePart } from './parts/slide/index.js';
+export type { HeaderFooterExtension, SlideHeaderFooter } from './parts/shared/header-footer.js';
+export type {
+    SlideLayoutExtension,
+    SlideLayoutPart,
+    SlideLayoutType,
+} from './parts/slide-layout/index.js';
+export type {
+    SlideLayoutIdEntry,
+    SlideMasterExtension,
+    SlideMasterPart,
+} from './parts/slide-master/index.js';

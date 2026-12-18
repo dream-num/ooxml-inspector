@@ -164,6 +164,8 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 切片器引用按宿主和扩展 URI 分派，匹配 URI 时忽略大小写，保留原有大小写。工作簿的 `slicerCaches` 分支保留 x14 或 x15 容器的 `namespace`，工作表的 `slicerList` 分支使用 x14 容器。两者都按声明顺序保留 x14 子元素的 `rId`，包括重复项。每个容器至少有一项。引用数量只表示目标 Part 的引用次数，读取时不加载目标。
 
+`DrawingGraphic.slicers` 按声明顺序保留 `a:graphicData` 下的[切片器视图引用](../../research/xlsx/slicer-references.md#绘图中如何指定视图)。以载荷的命名空间识别，保留原始 `name` 与未知扩展。缺少名称、重复扩展列表或扩展缺少 URI 时报告 `INVALID_DRAWING`。读取绘图不加载视图文件，跨 Part 的名称匹配留给 Facade。
+
 `PivotCacheDefinitionPart.extLst` 的 `pivotCacheDefinition` 分支保留 `pivotCacheId` 和四个可选布尔属性。省略时为 `undefined`。切片器缓存使用的 `pivotCacheId` 与工作簿的 `cacheId` 分属不同的声明，跨 Part 的关联检查留给 Facade。
 
 ### 3.2 Part Model 总览与按需加载策略
@@ -344,7 +346,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 25. [drawing.md](../../research/xlsx/drawing.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）；
     [drawing-alternatives.md](../../research/xlsx/drawing-alternatives.md) 记录绘图锚点 `mc:AlternateContent` 分支与 ChartEx 引用。
 26. [theme.md](../../research/drawingml/theme.md) 与 [chart.md](../../research/drawingml/chart.md)：DrawingML `xl/theme/theme*.xml`（`a:theme`）与 `xl/charts/chart*.xml`（`c:chartSpace`）。
-    [数值轴显示单位标签](../../research/drawingml/chart-display-units.md)、[透视图格式](../../research/drawingml/pivot-chart-formats.md)与[曲面图色带格式](../../research/drawingml/chart-surface-bands.md)记录单位标签、透视格式索引和曲面色带的写出差异。
+    [数值轴显示单位标签](../../research/drawingml/chart-display-units.md)、[透视图格式](../../research/drawingml/pivot-chart-formats.md)、[曲面图色带格式](../../research/drawingml/chart-surface-bands.md)、[图表底面、墙面与图片选项](../../research/drawingml/chart-surfaces.md)与[垂直线、高低点连线与涨跌柱](../../research/drawingml/chart-up-down-bars.md)记录单位标签、透视格式索引、曲面色带、三维表面图片选项与辅助线/涨跌柱的写出差异。
 27. [tile.md](../../research/drawingml/main/tile.md) 记录形状、图片与图表背景的平铺属性。
 28. [形状几何与调整值](../../research/drawingml/main/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。
 

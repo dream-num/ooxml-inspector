@@ -61,6 +61,7 @@
 观察结果：
 - 4:3 标准画布显式写出 `type="screen4x3"`，而默认 16:9 宽屏（13.333 × 7.5 英寸）省略 `type`（规格上 10 × 5.625 英寸才对应 `screen16x9`）。
 - 增删幻灯片时，`ppt/_rels/presentation.xml.rels` 中既有关系的 `rId` 会重新编号（例如 `presProps` 在[空白宽屏样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/empty-widescreen.pptx)中为 `rId2`，在 2 页的[多页与画布尺寸样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx)中变为 `rId4`），不能假定 `rId` 与目标路径固定对应。
+- 为演示文稿添加演讲者备注后（见[演讲者备注样张](../../../packages/pptx/tests/fixtures/powerpoint-native/notes-slide/speaker-notes.pptx)），`ppt/presentation.xml` 在 `<p:sldMasterIdLst>` 与 `<p:sldIdLst>` 之间补写 `<p:notesMasterIdLst><p:notesMasterId r:id="rId4"/></p:notesMasterIdLst>`，并经 `presentation.xml.rels` 的 `notesMaster` 关系指向 `notesMasters/notesMaster1.xml`。
 
 ### 边界输入读取与重存
 
@@ -72,4 +73,4 @@
 
 ## 未实测范围
 
-Windows PowerPoint、PowerPoint for the Web、省略必填 `<p:notesSz>` 时的修复行为、`notesMasterIdLst` / `handoutMasterIdLst`、`smartTags` / `embeddedFontLst` / `custShowLst` / `photoAlbum` / `custDataLst` / `kinsoku` / `modifyVerifier`、`serverZoom` 百分比往返，以及其余 `ST_SlideSizeType` 枚举和布尔属性在 PowerPoint 中的重存行为均未实测。
+Windows PowerPoint、PowerPoint for the Web、省略必填 `<p:notesSz>` 时的修复行为、`handoutMasterIdLst`、`smartTags` / `embeddedFontLst` / `custShowLst` / `photoAlbum` / `custDataLst` / `kinsoku` / `modifyVerifier`、`serverZoom` 百分比往返，以及其余 `ST_SlideSizeType` 枚举和布尔属性在 PowerPoint 中的重存行为均未实测。
