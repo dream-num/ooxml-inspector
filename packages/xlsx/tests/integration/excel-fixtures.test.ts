@@ -1955,15 +1955,25 @@ it('Excel 瀑布图保留兼容性选择、ChartEx 关系和回退形状', () =>
 });
 
 it.each([
-    ['slicers-pivot', 'a14', 'http://schemas.microsoft.com/office/drawing/2010/main', 2],
-    ['slicers-table', 'sle15', 'http://schemas.microsoft.com/office/drawing/2012/slicer', 1],
-] as const)('切片器绘图 %s 保留选择与回退，不产生图表引用', (file, requires, namespace, count) => {
+    [
+        'slicers-pivot',
+        'a14',
+        'http://schemas.microsoft.com/office/drawing/2010/main',
+        ['Region', 'Product'],
+    ],
+    [
+        'slicers-table',
+        'sle15',
+        'http://schemas.microsoft.com/office/drawing/2012/slicer',
+        ['Product'],
+    ],
+] as const)('切片器绘图 %s 保留选择与回退，不产生图表引用', (file, requires, namespace, names) => {
     const parts = openWorkbook(loadFixture(`excel-native/workbook/${file}.xlsx`)).worksheetAt(
         0,
     )?.parts;
     const anchors = parts?.drawing()?.anchors ?? [];
-    expect(anchors).toHaveLength(count);
-    for (const { object } of anchors) {
+    expect(anchors).toHaveLength(names.length);
+    for (const [i, { object }] of anchors.entries()) {
         expect(object).toMatchObject({
             type: 'alternateContent',
             choices: [
@@ -1977,6 +1987,7 @@ it.each([
                                 uri: 'http://schemas.microsoft.com/office/drawing/2010/slicer',
                                 chartRId: undefined,
                                 chartExRId: undefined,
+                                slicers: [{ name: names[i], extLst: [] }],
                             },
                         },
                     ],

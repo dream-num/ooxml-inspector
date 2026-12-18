@@ -148,6 +148,8 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 
 切片器引用按宿主和扩展 URI 分派，匹配 URI 时忽略大小写，保留原有大小写。工作簿的 `slicerCaches` 分支保留 x14 或 x15 容器的 `namespace`，工作表的 `slicerList` 分支使用 x14 容器。两者都按声明顺序保留 x14 子元素的 `rId`，包括重复项。每个容器至少有一项。引用数量只表示目标 Part 的引用次数，读取时不加载目标。
 
+`DrawingGraphic.slicers` 按声明顺序保留 `a:graphicData` 下的[切片器视图引用](../../research/xlsx/slicer-references.md#绘图中如何指定视图)。以载荷的命名空间识别，保留原始 `name` 与未知扩展。缺少名称、重复扩展列表或扩展缺少 URI 时报告 `INVALID_DRAWING`。读取绘图不加载视图文件，跨 Part 的名称匹配留给 Facade。
+
 `PivotCacheDefinitionPart.extLst` 的 `pivotCacheDefinition` 分支保留 `pivotCacheId` 和四个可选布尔属性。省略时为 `undefined`。切片器缓存使用的 `pivotCacheId` 与工作簿的 `cacheId` 分属不同的声明，跨 Part 的关联检查留给 Facade。
 
 ### 3.2 Part Model 总览与按需加载策略
