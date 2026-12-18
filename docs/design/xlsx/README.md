@@ -206,9 +206,9 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 `WorkbookParts.connections()` 沿工作簿的单条内部关系加载连接，缺少关系时返回 `undefined`。`ConnectionsPart.connections` 按文档顺序保留各项声明。读取时不访问数据源，不刷新查询，也不核对其他 Part 的 `connectionId`。
 
-- `Connection` 按两版 XSD 要求 `id` 和 `refreshedVersion`，包括标记为删除的条目。ID 按数值判重，已声明的名称按解码后的字符串区分大小写判重。`type` 按无符号整数保留，以覆盖数据模型扩展使用的类型码。名称、类型、刷新间隔等沿用 XSD 的可选性和范围。
+- `Connection` 按两版 XSD 要求 `id` 和 `refreshedVersion`，包括标记为删除的条目。`xr16:uid` 与查询表共用 `ST_Guid` 校验。ID 按数值判重，已声明的名称按解码后的字符串区分大小写判重。`type` 按无符号整数保留，以覆盖数据模型扩展使用的类型码。名称、类型、刷新间隔等沿用 XSD 的可选性和范围。
 - `reconnectionMethod` 按 XSD 的 `unsignedInt` 读取，省略时不补 1。正文列出 1 至 3，[Excel 重存文件](../../research/xlsx/connections.md#边界输入读取与重存)还出现过 4。显式 0 也保留为声明值，读取连接不判断 Excel 能否用该设置重连。
-- `textPr` 保留导入模式和全部分隔符声明。分隔符按解码后的单个 Unicode 码点校验。`fileType` 与 `characterSet` 或 `codePage` 互斥。Transitional 允许后两者同时声明，Strict 禁止 `codePage`。读取器不选择编码，不查询字符集注册表。`textFields.count` 与实际字段数分别保留，省略的起始位置保持 `undefined`。
+- `textPr` 保留导入模式和全部分隔符声明。分隔符按解码后的单个 Unicode 码点校验。`fileType` 与 `characterSet` 互斥。Transitional 允许 `codePage` 与其中任一项并存。虽然正文要求在文件类型和代码页之间择一，Excel 重存时会保留两者。Strict 禁止 `codePage`。读取器不选择编码，不查询字符集注册表。`textFields.count` 与实际字段数分别保留，省略的起始位置保持 `undefined`。
 - 连接下的 `dbPr`、`olapPr`、`webPr` 与 `parameters` 仅校验出现位置与次数，内容可通过 `xmlDocument()` 查看。`extLst` 中的扩展按 `UnknownExtension` 保留。
 
 [自定义视图](../../research/xlsx/custom-views.md)与当前窗口和页签的视图分开读取。同一集合内的 GUID 必须唯一。各 Part 按文件顺序返回视图，跨 Part 的 GUID 对应关系和 `activeSheetId` 指向的页签留给 Facade 检查。

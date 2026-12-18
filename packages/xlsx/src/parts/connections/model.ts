@@ -83,7 +83,7 @@ export interface Connection {
     readonly saveData: boolean | undefined;
     readonly credentials: 'integrated' | 'none' | 'stored' | 'prompt' | undefined;
     readonly singleSignOnId: string | undefined;
-    /** xr16:uid 的原文。 */
+    /** 去除首尾 XML 空白的 xr16:uid。 */
     readonly uid: string | undefined;
     readonly textPr: ConnectionTextPr | undefined;
     readonly extLst: readonly UnknownExtension[];

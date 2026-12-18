@@ -53,7 +53,7 @@ describe('工作簿连接', () => {
         const wb = book(
             `<x:connection/><connection id=" +002 " refreshedVersion="255" x:uid="u" name="R_x000A_S">
  <dbPr connection="local"/><x:textPr/><extLst><ext uri="urn:test"><x:a/></ext></extLst></connection>
- <connection id="0" refreshedVersion="0" new="0" savePassword="false" keepAlive="1" interval="0" credentials="integrated" rev:uid="u" reconnectionMethod="1"><textPr/></connection>`,
+ <connection id="0" refreshedVersion="0" new="0" savePassword="false" keepAlive="1" interval="0" credentials="integrated" rev:uid=" {9677CD70-53F0-5F4E-8304-4FBA84B93A77} " reconnectionMethod="1"><textPr/></connection>`,
             true,
         );
         const part = wb.parts.connections();
@@ -76,7 +76,7 @@ describe('工作簿连接', () => {
             {
                 id: 0,
                 name: undefined,
-                uid: 'u',
+                uid: '{9677CD70-53F0-5F4E-8304-4FBA84B93A77}',
                 refreshedVersion: 0,
                 new: false,
                 savePassword: false,
@@ -96,7 +96,7 @@ describe('工作簿连接', () => {
             book(`<connection ${attrs} sourceFile="a_x0020_b" type="6" name="Regions" minRefreshableVersion="0">
  <textPr codePage="65001" characterSet="UTF-8" delimiter="_x0009_" qualifier="none" decimal="." thousands=" " firstRow="4294967295">
  <textFields count="5"><textField/><textField type="general" position="0"/><textField type="YMD" position="8"/></textFields></textPr></connection>
- <connection id="4" refreshedVersion="2"><textPr fileType="mac"><textFields><textField type="EMD"/></textFields></textPr></connection>`);
+ <connection id="4" refreshedVersion="2"><textPr fileType="mac" codePage="65001"><textFields><textField type="EMD"/></textFields></textPr></connection>`);
         expect(wb.parts.connections()?.connections).toMatchObject([
             {
                 sourceFile: 'a b',
@@ -124,6 +124,7 @@ describe('工作簿连接', () => {
             {
                 textPr: {
                     fileType: 'mac',
+                    codePage: 65001,
                     textFields: { count: undefined, fields: [{ type: 'EMD' }] },
                 },
             },
@@ -174,6 +175,9 @@ describe('工作簿连接', () => {
         `<connection ${attrs} name="A"/><connection id="2" name="_x0041_" refreshedVersion="0"/>`,
         ...[
             'credentials=" stored "',
+            'rev:uid="u"',
+            'rev:uid="{9677cd70-53f0-5f4e-8304-4fba84b93a77}"',
+            'rev:uid="&#160;{9677CD70-53F0-5F4E-8304-4FBA84B93A77}"',
             'background="yes"',
             'interval="&#160;1"',
             'minRefreshableVersion="-1"',
@@ -189,7 +193,6 @@ describe('工作簿连接', () => {
             '<textPr/><textPr/>',
             '<extLst><bad/></extLst>',
             '<textPr codePage="-1"/>',
-            '<textPr fileType="mac" codePage="1252"/>',
             '<textPr fileType="win" characterSet="UTF-8"/>',
             '<textPr qualifier="double"/>',
             '<textPr fileType="linux"/>',

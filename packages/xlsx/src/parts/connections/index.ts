@@ -15,6 +15,7 @@ import {
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { type UnknownExtension, readExtLst } from '../shared/ext-lst.js';
+import { readRevisionUid } from '../shared/revision-uid.js';
 import type {
     Connection,
     ConnectionTextField,
@@ -23,7 +24,6 @@ import type {
     ConnectionsPart,
 } from './model.js';
 
-const XR16 = 'http://schemas.microsoft.com/office/spreadsheetml/2017/revision16';
 const SECTIONS = ['dbPr', 'olapPr', 'webPr', 'textPr', 'parameters', 'extLst'];
 
 function invalid(path: string, reason: string) {
@@ -121,9 +121,9 @@ function readTextPr(r: XmlReader, tag: XmlStartTag, path: string): ConnectionTex
     const characterSet = tag.attr('characterSet');
     if (codePage !== undefined && tag.namespace === SPREADSHEET_STRICT_NS)
         throw invalid(path, 'codePage is Transitional only');
-    // Part 4 §15.6.1 允许 characterSet 和 codePage 并存，保留两项声明。
-    if (fileType !== undefined && (characterSet !== undefined || codePage !== undefined))
-        throw invalid(path, 'fileType conflicts with characterSet or codePage');
+    // Excel 会同时写出 fileType 和 codePage。
+    if (fileType !== undefined && characterSet !== undefined)
+        throw invalid(path, 'fileType conflicts with characterSet');
     let textFields: ConnectionTextFields | undefined;
     r.readChildren((child) => {
         if (!isSpreadsheetNs(child.namespace)) return;
@@ -192,7 +192,7 @@ function readConnection(r: XmlReader, tag: XmlStartTag, path: string): Connectio
         saveData: bool(tag, path, 'saveData'),
         credentials: choice(tag, path, 'credentials', ['integrated', 'none', 'stored', 'prompt']),
         singleSignOnId: xstring(tag, 'singleSignOnId'),
-        uid: tag.attr('uid', XR16),
+        uid: readRevisionUid(tag, path, 'INVALID_CONNECTIONS'),
         textPr,
         extLst,
     };

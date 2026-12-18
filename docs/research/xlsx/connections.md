@@ -46,12 +46,17 @@ Part 1 §18.13.10–12 与两版 `sml.xsd` 的 `CT_TextPr`、`CT_TextFields`、`
 | 合成输入增加的属性 | 对象模型读数 | 重存保留的编码属性 |
 | --- | --- | --- |
 | `fileType="mac"` | 1 | `fileType="mac"` |
+| `fileType="mac" codePage="65001"` | 40 | `fileType="mac" codePage="65001"` |
 | `characterSet="UTF-8"` | 2 | 无 |
 | `codePage="65001"` | 40 | `codePage="65001"` |
 | `characterSet="UTF-8" codePage="65001"` | 40 | `codePage="65001"` |
 
 以上结果仅说明属性读数与重存差异。另用 openpyxl 3.1.3 分别另存两份原生样张，输出包中均未找到上述连接与查询表文件。
 
+**删除连接与查询表**。在分隔符样张的独立副本中，AppleScript 直接删除工作簿连接返回错误 `-50`。改为删除唯一的查询表后，该表的查询表数量降为 0，保存文件中不再有 `xl/connections.xml` 和查询表文件。
+
+另取三份副本，分别将原连接替换为 `<connection name="Old" deleted="1"/>`、在原连接之后追加同一条目、追加时再补上 `id="2" refreshedVersion="8"`。三份文件打开时均提示恢复，选择“否”，没有重存件。补齐两项属性也触发提示，无法仅凭这组实验确定原因。
+
 ## 未实测范围
 
-未实测 Windows、Web、Strict 原生写出、已删除连接、数据库与网络数据源、数据模型扩展、其他区域设置及更改导入设置后的实际刷新和字符解码结果。
+未实测 Windows、Web、Strict 原生写出、直接删除连接后保留删除标记的原生写出、数据库与网络数据源、数据模型扩展、其他区域设置及更改导入设置后的实际刷新和字符解码结果。
