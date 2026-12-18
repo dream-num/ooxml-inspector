@@ -27,6 +27,83 @@ function makeWorksheetPart(xml: string) {
     return part;
 }
 
+describe('工作表和自动筛选的标识', () => {
+    const xr = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
+    const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+
+    it('按命名空间读取，分别保留工作表和筛选的省略', () => {
+        const sheet = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${xr}" r:uid="&#x9;${uid} ">
+                <autoFilter uid="ignored"/>
+            </worksheet>`,
+            ),
+        );
+        expect(sheet.uid).toBe(uid);
+        expect(sheet.autoFilter).toHaveProperty('uid', undefined);
+
+        const filtered = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:xr="urn:other" xr:uid="other">
+                <autoFilter xmlns:x="${xr}" x:uid="${uid}"/>
+            </worksheet>`,
+            ),
+        );
+        expect(filtered.uid).toBeUndefined();
+        expect(filtered.autoFilter?.uid).toBe(uid);
+    });
+
+    it.each([
+        ['worksheet', ''],
+        ['worksheet', uid.toLowerCase()],
+        ['autoFilter', uid.slice(1, -1)],
+        ['autoFilter', `&#xA0;${uid}`],
+    ])('拒绝 %s 上不符合 ST_Guid 的 xr:uid %s', (element, value) => {
+        const attr = `xr:uid="${value}"`;
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:xr="${xr}" ${element === 'worksheet' ? attr : ''}>
+                <autoFilter ${element === 'autoFilter' ? attr : ''}/>
+            </worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+    });
+});
+
+describe('工作表超链接的修订标识', () => {
+    const xr = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
+    const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+
+    it('区分标识、关系和工作表，按命名空间读取并保留多格引用', () => {
+        const sheet = parseWorksheetPart(
+            makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}"
+                xmlns:rev="${xr}" xmlns:xr="urn:other" rev:uid="${uid}">
+                <sheetData/><hyperlinks>
+                    <hyperlink ref="a1:b1" r:id="rId1" rev:uid="&#x9;${uid}&#xD;"/>
+                    <hyperlink ref="C1" r:id="rId1" uid="ignored" xr:uid="ignored"/>
+                    <hyperlink ref="D1" location="Main!E1" rev:uid="${uid}"/>
+                </hyperlinks>
+            </worksheet>`),
+        );
+        expect(sheet.hyperlinks).toMatchObject([
+            { ref: 'A1:B1', rId: 'rId1', uid },
+            { ref: 'C1', rId: 'rId1', uid: undefined },
+            { ref: 'D1', rId: undefined, uid },
+        ]);
+    });
+
+    it.each(['', uid.toLowerCase(), uid.slice(1, -1), `&#xA0;${uid}`])(
+        '拒绝不符合 ST_Guid 的标识 %s',
+        (value) => {
+            expectError(
+                `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:xr="${xr}"><sheetData/>
+                    <hyperlinks><hyperlink ref="A1" location="Main!B1" xr:uid="${value}"/></hyperlinks>
+                </worksheet>`,
+                'INVALID_WORKSHEET',
+            );
+        },
+    );
+});
+
 describe('parts/worksheet (parseWorksheetPart)', () => {
     it('faithfully streams dimension, sheetFormatPr, multi-<cols>, rows, cells, formulas, merges, and lazy xmlDocument()', () => {
         const part = makeWorksheetPart(
@@ -349,6 +426,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         );
 
         expect(ws.dataValidations).toEqual({
+            count: 2,
             disablePrompts: true,
             xWindow: 10,
             yWindow: 20,
@@ -908,6 +986,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
             },
         ]);
         expect(ws.sortState).toEqual({
+            extLst: [],
             ref: 'A1:B10',
             columnSort: undefined,
             caseSensitive: true,
@@ -1148,6 +1227,36 @@ describe('工作表 x14 迷你图', () => {
     });
 });
 
+describe('标准数据验证的计数与标识', () => {
+    const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+    function xml(count: string, id: string) {
+        return `<worksheet xmlns="${SPREADSHEET_STRICT_NS}"
+            xmlns:rev="http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
+            xmlns:xr="urn:other" rev:uid="${uid}">
+            <sheetData/>
+            <dataValidations ${count}>
+                <dataValidation sqref="A1 A3" rev:uid="${id}"/>
+                <dataValidation sqref="B1" uid="ignored" xr:uid="ignored"/>
+            </dataValidations>
+        </worksheet>`;
+    }
+
+    it.each([undefined, 0, 3, 4294967295])('独立保留 count=%s 和每条规则的标识', (count) => {
+        const attr = count === undefined ? '' : `count="${count}"`;
+        const sheet = parseWorksheetPart(makeWorksheetPart(xml(attr, `&#x9;${uid}&#xD;`)));
+        expect(sheet.dataValidations).toHaveProperty('count', count);
+        expect(sheet.dataValidations?.dataValidations).toMatchObject([
+            { sqref: 'A1 A3', uid },
+            { sqref: 'B1', uid: undefined },
+        ]);
+    });
+
+    it.each(['', uid.toLowerCase(), uid.slice(1, -1), `&#xA0;${uid}`])(
+        '拒绝不符合 ST_Guid 的标识 %s',
+        (id) => expectError(xml('', id), 'INVALID_WORKSHEET'),
+    );
+});
+
 describe('工作表 x14 数据验证扩展', () => {
     const uri = '{cce6a557-97bc-4b89-adb6-d9c93caab3df}';
     const formula = '<v:formula1><m:f>Sheet2!$A$1:$A$3</m:f></v:formula1>';
@@ -1300,6 +1409,7 @@ describe('工作表 x14 数据验证扩展', () => {
         extension(refs, 'type="bad"'),
         extension(refs, 'allowBlank="yes"'),
         extension(refs, 'r:uid="bad"'),
+        extension(refs, 'r:uid="&#xA0;{ABCDEF01-2345-6789-ABCD-0123456789AB}"'),
         extension(refs, '', 'count="-1"'),
     ])('拒绝非法扩展载荷 %s', (payload) => {
         expect(() => parse(payload)).toThrowError(
@@ -1519,6 +1629,75 @@ describe('工作表 x14 条件格式与数据条', () => {
     it('拒绝非法区域引用', () => {
         expect(() => parse('<m:sqref>B0</m:sqref>')).toThrowError(
             expect.objectContaining({ code: 'INVALID_CELL_REF', cellRef: 'B0' }),
+        );
+    });
+});
+
+describe('筛选和排序的扩展列表', () => {
+    function parse(body: string, ns = SPREADSHEET_NS) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:p="urn:probe"><sheetData/>${body}</worksheet>`,
+            ),
+        );
+    }
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])('按所属元素和顺序保留扩展 (%s)', (ns) => {
+        const sheet = parse(
+            `<autoFilter ref="A1:B8">
+            <filterColumn colId="0"><extLst><ext uri=" col "><p:key p:id="7"/></ext></extLst></filterColumn>
+            <filterColumn colId="1"><p:extLst/><filters><filter val="x"/></filters></filterColumn>
+            <sortState ref="A2:B8"><sortCondition ref="A2:A8"/><extLst><ext uri="nested"><p:key/></ext></extLst></sortState>
+            <extLst><ext uri="a"><p:first/></ext><ext uri="a"><p:second/></ext><ext><p:third/></ext></extLst>
+        </autoFilter>
+        <sortState ref="D1:D4"><extLst><ext uri="sheet"><p:key/></ext></extLst></sortState>`,
+            ns,
+        );
+        const filter = sheet.autoFilter;
+        const col = filter?.filterColumns[0]?.extLst[0];
+        expect(col).toMatchObject({ type: 'unknown', uri: 'col' });
+        expect(col?.node.child('key', 'urn:probe')?.attr('id', 'urn:probe')).toBe('7');
+        expect(filter?.filterColumns[1]?.extLst).toEqual([]);
+        expect(filter?.sortState?.extLst[0]?.uri).toBe('nested');
+        expect(sheet.sortState?.extLst[0]?.uri).toBe('sheet');
+        expect(filter?.extLst.map((e) => [e.uri, e.node.children()[0]?.name])).toEqual([
+            ['a', 'first'],
+            ['a', 'second'],
+            [undefined, 'third'],
+        ]);
+        expect(sheet.extLst).toEqual([]);
+    });
+
+    it('空扩展列表也参与结构校验，且不占用排序键名额', () => {
+        const keys = '<sortCondition ref="A2:A8"/>'.repeat(64);
+        const sheet = parse(`<autoFilter><filterColumn colId="0"><extLst/></filterColumn>
+            <sortState ref="A2:A8">${keys}<extLst/><p:extra/></sortState><extLst/><p:extra/></autoFilter>`);
+        expect(sheet.autoFilter?.extLst).toEqual([]);
+        expect(sheet.autoFilter?.filterColumns[0]?.extLst).toEqual([]);
+        expect(sheet.autoFilter?.sortState?.extLst).toEqual([]);
+        expect(sheet.autoFilter?.sortState?.sortConditions).toHaveLength(64);
+    });
+
+    it.each([
+        '<autoFilter><extLst/><unknown/></autoFilter>',
+        '<sortState ref="A1:A4"><extLst/><unknown/></sortState>',
+        '<autoFilter><extLst/><extLst/></autoFilter>',
+        '<autoFilter><extLst/><filterColumn colId="0"/></autoFilter>',
+        '<autoFilter><extLst/><sortState ref="A1:A4"/></autoFilter>',
+        '<autoFilter><filterColumn colId="0"><extLst/><extLst/></filterColumn></autoFilter>',
+        '<autoFilter><filterColumn colId="0"><filters/><extLst/></filterColumn></autoFilter>',
+        '<autoFilter><filterColumn colId="0"><extLst/><top10 val="3"/></filterColumn></autoFilter>',
+        '<sortState ref="A1:A4"><extLst/><extLst/></sortState>',
+        '<sortState ref="A1:A4"><extLst/><sortCondition ref="A1:A4"/></sortState>',
+        '<sortState ref="A1:A4"><extLst><bad/></extLst></sortState>',
+        '<autoFilter><extLst><bad/></extLst></autoFilter>',
+        '<autoFilter><filterColumn colId="1"><extLst><bad/></extLst></filterColumn></autoFilter>',
+    ])('拒绝重复、错序、互斥或子元素错误的声明 %s', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
         );
     });
 });

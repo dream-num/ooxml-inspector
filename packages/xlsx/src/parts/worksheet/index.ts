@@ -11,6 +11,7 @@ import {
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
+import { readRevisionUid } from '../shared/revision-uid.js';
 import { readPhoneticPr } from '../shared/rich-text.js';
 import type { PhoneticPr } from '../shared/rich-text.js';
 import { readAutoFilter, readSortState } from './auto-filter.js';
@@ -168,6 +169,8 @@ export interface WorksheetRelRef {
  * @public
  */
 export interface WorksheetPart extends XmlPartModel {
+    /** `xr:uid`，省略时为 `undefined`。 */
+    readonly uid: string | undefined;
     readonly sheetPr: SheetPr | undefined;
     readonly dimension: SheetDimension | undefined;
     readonly sheetViews: readonly SheetView[];
@@ -236,6 +239,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     const bytes = part.bytes();
     const partPath = part.path;
 
+    let uid: string | undefined;
     let sheetPr: SheetPr | undefined;
     let dimension: SheetDimension | undefined;
     let sheetViews: readonly SheetView[] | undefined;
@@ -277,6 +281,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
             );
         }
 
+        uid = readRevisionUid(root, partPath, 'INVALID_WORKSHEET');
         let pastConsolidation = false;
         let pastScenarios = false;
         r.readChildren((child) => {
@@ -600,6 +605,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         path: partPath,
         rawPart: part,
         xmlDocument: createLazyXmlDocument(bytes),
+        uid,
         sheetPr,
         dimension,
         sheetViews: sheetViews ?? [],
