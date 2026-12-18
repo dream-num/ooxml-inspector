@@ -344,6 +344,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 25. [drawing.md](../../research/xlsx/drawing.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）；
     [drawing-alternatives.md](../../research/xlsx/drawing-alternatives.md) 记录绘图锚点 `mc:AlternateContent` 分支与 ChartEx 引用。
 26. [theme.md](../../research/drawingml/theme.md) 与 [chart.md](../../research/drawingml/chart.md)：DrawingML `xl/theme/theme*.xml`（`a:theme`）与 `xl/charts/chart*.xml`（`c:chartSpace`）。
+    [数值轴显示单位标签](../../research/drawingml/chart-display-units.md)、[透视图格式](../../research/drawingml/pivot-chart-formats.md)与[曲面图色带格式](../../research/drawingml/chart-surface-bands.md)记录单位标签、透视格式索引和曲面色带的写出差异。
 27. [tile.md](../../research/drawingml/main/tile.md) 记录形状、图片与图表背景的平铺属性。
 28. [形状几何与调整值](../../research/drawingml/main/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。
 

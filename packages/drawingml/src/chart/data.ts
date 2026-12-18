@@ -1057,7 +1057,7 @@ export function readChartDataPoint(
     return { idx, invertIfNegative, marker, bubble3D, explosion, spPr };
 }
 
-function readChartDataLabel(
+export function readChartDataLabel(
     r: XmlReader,
     cNs: string,
     dmlNs: string,

@@ -2161,6 +2161,64 @@ describe('integration: XLSX fixtures', () => {
         }
     });
 
+    it('读取曲面图不连续的色带索引和两张线框图的空格式集合', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-surface-bands.xlsx'));
+        const plots = wb
+            .worksheetAt(0)
+            ?.parts.charts()
+            .map((part) => part.chart.plotArea.charts[0]);
+        const band = (idx: number, val: string) => ({
+            idx,
+            spPr: { fill: { type: 'solidFill', color: { type: 'srgbClr', val } } },
+        });
+        expect(plots).toMatchObject([
+            {
+                type: 'surface3DChart',
+                wireframe: false,
+                bandFmts: [band(0, '75448C'), band(4, '305C9B')],
+            },
+            {
+                type: 'surfaceChart',
+                wireframe: false,
+                bandFmts: [band(1, '187A5E'), band(3, 'B93F33')],
+            },
+            { type: 'surface3DChart', wireframe: true, bandFmts: [] },
+            { type: 'surfaceChart', wireframe: true, bandFmts: [] },
+        ]);
+    });
+
+    it('分别读取柱形图、折线图和散点图的显示单位标签', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-display-units.xlsx'));
+        const charts = wb.worksheetAt(0)?.parts.charts();
+        function units(chart: number, pos: 'b' | 'l') {
+            const axis = charts?.[chart]?.chart.plotArea.axes.find((a) => a.axPos === pos);
+            if (axis?.type !== 'valAx') expect.unreachable();
+            return axis.dispUnits;
+        }
+        const label = units(0, 'l')?.dispUnitsLbl;
+        expect(label?.layout?.manualLayout).toMatchObject({ xMode: 'edge', yMode: 'edge' });
+        if (label?.tx?.type !== 'rich') expect.unreachable();
+        expect(drawingTextBodyToPlainText(label.tx.rich)).toBe('Sales (k)');
+        expect(label.spPr?.ln).toMatchObject({
+            w: 28575,
+            fill: { type: 'solidFill', color: { type: 'srgbClr', val: '174B91' } },
+        });
+        const automatic = units(1, 'l')?.dispUnitsLbl;
+        expect(automatic?.tx).toBeUndefined();
+        expect(automatic?.txPr?.paragraphs[0]?.endParaRPr?.lang).toBe('zh-CN');
+        expect(automatic?.spPr?.ln?.w).toBe(28575);
+        expect(units(3, 'b')).toStrictEqual({
+            builtInUnit: 'thousands',
+            custUnit: undefined,
+            dispUnitsLbl: undefined,
+        });
+        expect(units(3, 'l')).toStrictEqual({
+            builtInUnit: undefined,
+            custUnit: 2500,
+            dispUnitsLbl: { layout: undefined, tx: undefined, spPr: undefined, txPr: undefined },
+        });
+    });
+
     it('reads charts.xlsx (4 real Excel charts: barChart, lineChart, pieChart, scatterChart)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/charts.xlsx'));
         const sheet = wb.worksheetAt(0);
@@ -2788,6 +2846,26 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     });
     expect(views('excel-native/workbook/slicers-table.xlsx')?.[0]?.slicers).toMatchObject([
         { name: 'Product' },
+    ]);
+});
+
+it('区分 Excel 透视图中整个系列与单个数据点的格式和标签索引', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/pivot-chart-formats.xlsx'));
+    const part = wb.worksheet('Sales')?.parts.charts()[0];
+    expect(part?.pivotSource?.fmtId).toBe(0);
+    expect(part?.chart.pivotFmts).toMatchObject([
+        {
+            idx: 0,
+            spPr: { fill: { type: 'solidFill', color: { type: 'srgbClr', val: '2B7E58' } } },
+            marker: { symbol: 'none' },
+            dLbl: { idx: 0, delete: true },
+        },
+        {
+            idx: 1,
+            spPr: { fill: { type: 'solidFill', color: { type: 'srgbClr', val: 'CE4E21' } } },
+            marker: undefined,
+            dLbl: { idx: 0, showVal: true },
+        },
     ]);
 });
 

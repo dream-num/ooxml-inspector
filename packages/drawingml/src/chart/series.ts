@@ -157,6 +157,15 @@ export interface ChartSurfaceSeries extends ChartSeriesBase {
 }
 
 /**
+ * 曲面图色带格式（`CT_BandFmt`）。未单独设置格式的色带可省略，idx 与数组下标可能不同。
+ * @public
+ */
+export interface ChartBandFormat {
+    readonly idx: number;
+    readonly spPr: DrawingShapeProperties | undefined;
+}
+
+/**
  * 绘图区内的单个图表类型定义（覆盖 ECMA-376 `CT_PlotArea` 全部 16 种图表元素）。
  * @public
  */
@@ -303,12 +312,14 @@ export type ChartPlot =
           readonly type: 'surfaceChart';
           readonly wireframe: boolean | undefined;
           readonly ser: readonly ChartSurfaceSeries[];
+          readonly bandFmts: readonly ChartBandFormat[] | undefined;
           readonly axIds: readonly number[];
       }
     | {
           readonly type: 'surface3DChart';
           readonly wireframe: boolean | undefined;
           readonly ser: readonly ChartSurfaceSeries[];
+          readonly bandFmts: readonly ChartBandFormat[] | undefined;
           readonly axIds: readonly number[];
       };
 
@@ -1102,6 +1113,56 @@ function readSurfaceSeries(
         );
     }
     return { idx, order, tx, spPr, cat, val };
+}
+
+function readBandFormats(
+    r: XmlReader,
+    cNs: string,
+    dmlNs: string,
+    partPath: string,
+): ChartBandFormat[] {
+    const bands: ChartBandFormat[] = [];
+    r.readChildren((band) => {
+        if (band.namespace !== cNs) {
+            return;
+        }
+        if (band.name !== 'bandFmt') {
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Unexpected element <c:${band.name}> in <c:bandFmts> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        let idx: number | undefined;
+        let spPr: DrawingShapeProperties | undefined;
+        const seq = makeSequencer('bandFmt', partPath);
+        r.readChildren((child) => {
+            if (child.namespace !== cNs) {
+                return;
+            }
+            switch (child.name) {
+                case 'idx':
+                    seq.single(1, child.name);
+                    idx = readChartUnsignedInt(child, '<c:idx>', partPath);
+                    return;
+                case 'spPr':
+                    seq.single(2, child.name);
+                    spPr = readDrawingShapeProperties(r, child, dmlNs, 'INVALID_CHART', partPath);
+                    return;
+                default:
+                    seq.unexpected(child.name);
+            }
+        });
+        if (idx === undefined) {
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Missing <c:idx> in <c:bandFmt> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        bands.push({ idx, spPr });
+    });
+    return bands;
 }
 
 export function readChartPlot(
@@ -1911,6 +1972,7 @@ export function readChartPlot(
         case 'surface3DChart': {
             let wireframe: boolean | undefined;
             const ser: ChartSurfaceSeries[] = [];
+            let bandFmts: ChartBandFormat[] | undefined;
             const axIds: number[] = [];
 
             r.readChildren((child) => {
@@ -1928,6 +1990,7 @@ export function readChartPlot(
                         return;
                     case 'bandFmts':
                         seq.single(3, child.name);
+                        bandFmts = readBandFormats(r, cNs, dmlNs, partPath);
                         return;
                     case 'axId':
                         seq.repeatable(4, child.name);
@@ -1943,10 +2006,10 @@ export function readChartPlot(
 
             if (chartType === 'surfaceChart') {
                 assertAxIdCount(chartType, axIds, 2, 3, partPath);
-                return { type: 'surfaceChart', wireframe, ser, axIds };
+                return { type: 'surfaceChart', wireframe, ser, bandFmts, axIds };
             }
             assertAxIdCount(chartType, axIds, 3, 3, partPath);
-            return { type: 'surface3DChart', wireframe, ser, axIds };
+            return { type: 'surface3DChart', wireframe, ser, bandFmts, axIds };
         }
     }
 }

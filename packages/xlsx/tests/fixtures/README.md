@@ -30,9 +30,12 @@
 
 | 文件 | 覆盖规则 | 研究档案 |
 | --- | --- | --- |
+| [`excel-native/drawing/chart-display-units.xlsx`](./excel-native/drawing/chart-display-units.xlsx) | 在 [charts.xlsx](./excel-native/drawing/charts.xlsx) 的柱形图和折线图上设置单位标签的文字或格式，散点图两轴分别隐藏标签和显示自定义单位 | [数值轴显示单位标签](../../../../docs/research/drawingml/chart-display-units.md) |
 | [`excel-native/drawing/chart-sheet.xlsx`](./excel-native/drawing/chart-sheet.xlsx) | 含 Excel 原生图表工作表 `ChartTab`（`xl/chartsheets/sheet1.xml`，含 `<sheetViews>`、`<pageMargins>`、`<pageSetup orientation="landscape" blackAndWhite="1" draft="1"/>`、`<headerFooter>` 与 `<drawing>`） | [chartsheet.md](../../../../docs/research/xlsx/chartsheet.md) |
+| [`excel-native/drawing/chart-surface-bands.xlsx`](./excel-native/drawing/chart-surface-bands.xlsx) | 将[图表样张](./excel-native/drawing/charts.xlsx)改为三维和俯视曲面图及对应的线框图，通过 VBA 为不相邻的色带设色 | [曲面图色带格式](../../../../docs/research/drawingml/chart-surface-bands.md) |
 | [`excel-native/drawing/chartex-waterfall.xlsx`](./excel-native/drawing/chartex-waterfall.xlsx) | Excel 插入瀑布图，绘图锚点同时保存 ChartEx 图形框架与回退形状 | [绘图分支](../../../../docs/research/xlsx/drawing-alternatives.md) |
 | [`excel-native/drawing/charts.xlsx`](./excel-native/drawing/charts.xlsx) | 含 4 个真 Excel 图表 Part（`chart1..4.xml`：簇状柱形图含标题/底部图例/系列数据标签、带标记折线图、饼图与 XY 散点图） | [chart.md](../../../../docs/research/drawingml/chart.md) |
+| [`excel-native/drawing/pivot-chart-formats.xlsx`](./excel-native/drawing/pivot-chart-formats.xlsx) | 在[透视缓存样张](./excel-native/workbook/pivot-cache-references.xlsx)的 Sales 表插入透视图，分别设置系列和第二个数据点的填充色，并显示该点的标签 | [透视图格式](../../../../docs/research/drawingml/pivot-chart-formats.md) |
 | [`excel-native/drawing/rounded-rectangle.xlsx`](./excel-native/drawing/rounded-rectangle.xlsx) | 在 Excel 中把[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)的矩形改为圆角矩形，设置调整值为 0.4 | [形状几何与调整值](../../../../docs/research/drawingml/main/custom-geometry.md) |
 | [`excel-native/drawing/shapes-chart-picture.xlsx`](./excel-native/drawing/shapes-chart-picture.xlsx) | 含 Excel 原生的工作表绘图 `xl/drawings/drawing1.xml`（矩形形状 `<xdr:sp>` 与 `<xdr:txBody>`、嵌入式图表 `<xdr:graphicFrame>`、嵌入式 PNG 图片 `<xdr:pic>` 与 `xl/media/image1.png`） | [drawing.md](../../../../docs/research/xlsx/drawing.md) |
 | [`excel-native/styles/alignment-protection.xlsx`](./excel-native/styles/alignment-protection.xlsx) | 含居中顶对齐换行、缩进、缩小字体填充、45°/`-30°`（`120`）/竖排（`255`）文字旋转、解锁隐藏公式以及 42 条 `<cellStyleXfs>` 与本地化 `<cellStyles>` | [styles/xfs.md](../../../../docs/research/xlsx/styles/xfs.md) |
