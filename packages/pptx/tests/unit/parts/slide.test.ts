@@ -102,6 +102,17 @@ describe('单页幻灯片', () => {
         expect(slide.extLstMod).toBe(true);
         expect(slide.show).toBe(true);
     });
+    it('跳过包裹切换动画的根级 mc:AlternateContent 并保留后续根级扩展', () => {
+        const mce =
+            '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><mc:Choice Requires="p14"><p:transition spd="med"><p14:vortex/></p:transition></mc:Choice><mc:Fallback><p:transition spd="med"><p:fade/></p:transition></mc:Fallback></mc:AlternateContent>';
+        const ext =
+            '<p:extLst><p:ext uri="{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}"><p14:creationId xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" val="12345"/></p:ext></p:extLst>';
+        const slide = parse(xml(`${canvas}${override(master)}${mce}${ext}`));
+        expect(slide.clrMapOvr).toEqual({ type: 'master' });
+        expect(slide.extLst).toHaveLength(1);
+        expect(slide.extLst[0]?.uri).toBe('{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}');
+        expect(slide.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+    });
 
     const invalid = expect.objectContaining({ name: 'PptxError', code: 'INVALID_SLIDE', path });
     it.each([

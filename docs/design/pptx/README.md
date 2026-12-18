@@ -26,7 +26,7 @@ flowchart TB
 
 - **Part Model（`src/parts/*`）**：单遍流式读取单个 PresentationML Part，1:1 忠实保留声明与省略态（`undefined`）；常规子元素保持纯只读数据不持有 `XmlNode`，未建模 `<p:extLst>` 条目以独立 `XmlNode`（`UnknownExtension`）无损保留；每个 Part 级模型实现 `XmlPartModel`，提供懒解析缓存的 `xmlDocument()`。
 - **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`，通过 `.parts` 下钻所属 Part 与关联图表。
-- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如 `defaultTextStyle`、`transition`、`timing`、`slideLayouts`、`slideMasters` 与 `<mc:AlternateContent>`）。
+- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如 `defaultTextStyle`、`transition`、`timing`、`slideLayouts`、`slideMasters` 与对象位之外的 `<mc:AlternateContent>`）。
 
 ## 2. 目录布局
 
@@ -129,14 +129,14 @@ export class FPresentation {
 
 按 Strict / Transitional 根命名空间选择对应的 DrawingML 命名空间。保留 `showMasterSp`、`showMasterPhAnim`、`show` 的省略态。根下按序读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`extLst`，各至多一次，只校验当前 PresentationML 命名空间的子元素。切换与时间线校验位置后跳过，可通过 `xmlDocument()` 检查。根级扩展保留 `extLst: readonly SlideExtension[]` 和可选布尔值 `extLstMod`。
 
-`clrMapOvr` 省略时为 `undefined`。出现时 `ColorMappingOverride` 区分 `{ type: 'master' }` 与 `{ type: 'override', mapping: ColorMapping }`，对应唯一的 `a:masterClrMapping` 或 `a:overrideClrMapping`。前者必须没有 DrawingML 子元素，后者校验全部 12 个必填槽位的 `ColorSchemeIndex`，允许一个可选 `a:extLst`，其内容留给 XML Tree。不推导母版颜色。
+`clrMapOvr` 省略时为 `undefined`。出现时 `ColorMappingOverride` 区分 `{ type: 'master' }` 与 `{ type: 'override', mapping: ColorMapping }`，对应唯一的 `a:masterClrMapping` 或 `a:overrideClrMapping`。前者必须没有 DrawingML 子元素，后者校验全部 12 个必填槽位的 `ColorSchemeIndex`，允许一个可选 `a:extLst`，其内容留给 XML Tree。不推导母版颜色。因 `@ooxml-inspector/drawingml` 尚未公开导出 `a:CT_ColorMapping` 读取器且本阶段保持 `drawingml` 稳定，PPTX 在 `src/parts/shared/color-map.ts` 复用 `ColorMapping` 类型并维护独立读取器（同时供后续母版 `p:clrMap` 复用）。
 
 ### 3.5 `FSlide` 与 `SlideParts`
 
 `FSlide` 提供从 0 开始的 `index`、`slideId`（`sldId/@id`）、`path`、`rawPart`、`parts: SlideParts` 与 `xmlDocument()`。后者复用 `parts.slide` 的按需 XML 树。
 
 - `parts.slide: SlidePart` 经主 Part 的内部 `slide` 关系定位。每个位置独立缓存门面，同一演示文稿内按 OPC 返回的规范路径分别复用幻灯片与图表模型。
-- `parts.charts(): readonly ChartPart[]` 按声明顺序递归遍历形状树、组合和全部 MCE Choice 与 Fallback。每个 `chartRId` 经本页内部 `chart` 关系定位，保留重复引用，排除 `chartExRId`。仅在全部成功后缓存数组，任何失败均可重试。
+- `parts.charts(): readonly ChartPart[]` 按声明顺序递归遍历形状树、组合和全部 MCE Choice 与 Fallback（遵循 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定) 中 `.parts.*` 收集规则，与 XLSX `ws.parts.charts()` 一致）。每个 `chartRId` 经本页内部 `chart` 关系定位，保留重复引用，排除 `chartExRId`。仅在全部成功后缓存数组，任何失败均可重试。
 
 ## 4. 错误边界
 

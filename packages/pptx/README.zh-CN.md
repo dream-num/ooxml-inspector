@@ -36,15 +36,17 @@ try {
     console.log(pres.parts.presentation.firstSlideNum); // XML 省略时保持 undefined
     console.log(pres.parts.coreProperties()?.title);
 
-    // 3. XML Tree 与 OPC：Part 级按需 XmlDocument 与底层 OPC 包
-    console.log(pres.xmlDocument().findFirst('defaultTextStyle')?.rawStr());
-
+    // 3. 幻灯片与图表：按需加载 FSlide、SlidePart 与标准图表
     const slide = pres.slideAt(0);
     if (slide) {
         console.log(slide.slideId, slide.path, slide.parts.slide.cSld.spTree.children);
         console.log(slide.parts.slide.clrMapOvr, slide.parts.charts());
         console.log(slide.xmlDocument().findFirst('transition')?.rawStr());
     }
+
+    // 4. XML Tree 与 OPC：Part 级按需 XmlDocument 与底层 OPC 包
+    console.log(pres.xmlDocument().findFirst('defaultTextStyle')?.rawStr());
+    console.log(pres.rawPackage.part('/ppt/slideLayouts/slideLayout1.xml')?.text());
 } catch (err) {
     if (err instanceof PptxError || err instanceof DrawingMlError) {
         console.error(err.code, err.path, err.message);
@@ -61,7 +63,7 @@ try {
 ## 公开导出
 
 - **入口与 Facade**：`openPresentation`、`FPresentation`、`OpenPresentationOptions`、`PresentationParts`、`PresentationSlideEntry`、`FSlide`、`SlideParts`
-- **Part Model**：`PresentationPart`、`SlidePart`、`SlideExtension`、`ColorMappingOverride`、`ColorMapping`、`CommonSlideData`、`ShapeTreeObject`、`SlideGraphic`、`ChartPart`、`SlideMasterIdEntry`、`NotesMasterIdEntry`、`HandoutMasterIdEntry`、`SlideIdEntry`、`SlideSize`、`SlideSizeType`、`NotesSize`、`PresentationConformance`、`PresentationExtension`、`UnknownExtension`、`XmlPartModel`
+- **Part Model**：`PresentationPart`、`SlidePart`、`SlideExtension`、`ColorMappingOverride`、`ColorMapping`、`CommonSlideData`、`ShapeTreeObject`、`SlideGraphic`、`ChartPart`、`SlideMasterIdEntry`、`NotesMasterIdEntry`、`HandoutMasterIdEntry`、`SlideIdEntry`、`SlideSize`、`SlideSizeType`、`NotesSize`、`PresentationConformance`、`PresentationExtension`、`UnknownExtension`、`XmlPartModel`，以及相关画布与 DrawingML 数据类型（见 `.d.ts`）
 - **错误类型**：`PptxError`、`PptxErrorCode`、`PptxErrorOptions`、`DrawingMlError`、`DrawingMlErrorCode`、`DrawingMlErrorOptions`
 
 ## 许可证

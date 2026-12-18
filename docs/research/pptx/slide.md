@@ -20,10 +20,10 @@
     3. `transition`（`0..1`，`CT_SlideTransition`）；
     4. `timing`（`0..1`，`CT_SlideTiming`）；
     5. `extLst`（`0..1`，`CT_ExtensionListModify`，含可选布尔属性 `mod`，默认 `false`）。
-- **`a:CT_ColorMappingOverride`（`<p:clrMapOvr>`，ECMA-376 Part 1 §20.1.6.3）**：
+- **`<p:clrMapOvr>`（`a:CT_ColorMappingOverride`，ECMA-376 Part 1 §19.3.1.7）**：
   - 必填二选一（`choice 1..1`）：
-    - `<a:masterClrMapping/>`（`a:CT_EmptyElement`）：沿用所属母版的颜色映射；
-    - `<a:overrideClrMapping>`（`a:CT_ColorMapping`）：覆写 12 个必填主题色槽位映射属性（`bg1`、`tx1`、`bg2`、`tx2`、`accent1`–`accent6`、`hlink`、`folHlink`，取值均为 `a:ST_ColorSchemeIndex` 12 个枚举：`dk1`、`lt1`、`dk2`、`lt2`、`accent1`–`accent6`、`hlink`、`folHlink`），内可含可选 `<a:extLst>`。
+    - `<a:masterClrMapping/>`（`a:CT_EmptyElement`，§20.1.6.6）：沿用所属母版的颜色映射；
+    - `<a:overrideClrMapping>`（`a:CT_ColorMapping`，§20.1.6.8）：覆写 12 个必填主题色槽位映射属性（`bg1`、`tx1`、`bg2`、`tx2`、`accent1`–`accent6`、`hlink`、`folHlink`，取值均为 `a:ST_ColorSchemeIndex` 12 个枚举：`dk1`、`lt1`、`dk2`、`lt2`、`accent1`–`accent6`、`hlink`、`folHlink`），内可含可选 `<a:extLst>`。
 
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
@@ -33,7 +33,7 @@
 
 - 4 个幻灯片根节点均为 `<p:sld>`，省略全部三个可选布尔属性（`show`、`showMasterSp`、`showMasterPhAnim`）；
 - 4 个幻灯片均按顺序写出 `<p:cSld>` 与 `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`，未设置切换动画与时间线时省略 `<p:transition>`、`<p:timing>` 与根级 `<p:extLst>`；
-- 对应 `slide*.xml.rels` 中 `rId1` 指向 `slideLayout` 目标（如 `../slideLayouts/slideLayout1.xml`、`../slideLayouts/slideLayout7.xml`、`../slideLayouts/slideLayout12.xml`，编号不要求连续）。
+- 对应 `slide*.xml.rels` 中 `rId1` 指向所用版式 Part（两份样张中 4 页分别指向 `../slideLayouts/slideLayout1.xml`、`../slideLayouts/slideLayout7.xml` 与 `../slideLayouts/slideLayout12.xml`）。
 
 ## 未实测范围
 

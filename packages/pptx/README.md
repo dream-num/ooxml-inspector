@@ -36,15 +36,17 @@ try {
     console.log(pres.parts.presentation.firstSlideNum); // undefined when omitted in XML
     console.log(pres.parts.coreProperties()?.title);
 
-    // 3. XML Tree & OPC: on-demand Part-level XmlDocument and raw OPC package
-    console.log(pres.xmlDocument().findFirst('defaultTextStyle')?.rawStr());
-
+    // 3. Slides & Charts: lazy FSlide, SlidePart, and standard charts
     const slide = pres.slideAt(0);
     if (slide) {
         console.log(slide.slideId, slide.path, slide.parts.slide.cSld.spTree.children);
         console.log(slide.parts.slide.clrMapOvr, slide.parts.charts());
         console.log(slide.xmlDocument().findFirst('transition')?.rawStr());
     }
+
+    // 4. XML Tree & OPC: on-demand Part-level XmlDocument and raw OPC package
+    console.log(pres.xmlDocument().findFirst('defaultTextStyle')?.rawStr());
+    console.log(pres.rawPackage.part('/ppt/slideLayouts/slideLayout1.xml')?.text());
 } catch (err) {
     if (err instanceof PptxError || err instanceof DrawingMlError) {
         console.error(err.code, err.path, err.message);
@@ -61,7 +63,7 @@ try {
 ## Public API
 
 - **Entry & Facade**: `openPresentation`, `FPresentation`, `OpenPresentationOptions`, `PresentationParts`, `PresentationSlideEntry`, `FSlide`, `SlideParts`
-- **Part Model**: `PresentationPart`, `SlidePart`, `SlideExtension`, `ColorMappingOverride`, `ColorMapping`, `CommonSlideData`, `ShapeTreeObject`, `SlideGraphic`, `ChartPart`, `SlideMasterIdEntry`, `NotesMasterIdEntry`, `HandoutMasterIdEntry`, `SlideIdEntry`, `SlideSize`, `SlideSizeType`, `NotesSize`, `PresentationConformance`, `PresentationExtension`, `UnknownExtension`, `XmlPartModel`
+- **Part Model**: `PresentationPart`, `SlidePart`, `SlideExtension`, `ColorMappingOverride`, `ColorMapping`, `CommonSlideData`, `ShapeTreeObject`, `SlideGraphic`, `ChartPart`, `SlideMasterIdEntry`, `NotesMasterIdEntry`, `HandoutMasterIdEntry`, `SlideIdEntry`, `SlideSize`, `SlideSizeType`, `NotesSize`, `PresentationConformance`, `PresentationExtension`, `UnknownExtension`, `XmlPartModel`, plus related canvas and DrawingML data types (see `.d.ts`)
 - **Errors**: `PptxError`, `PptxErrorCode`, `PptxErrorOptions`, `DrawingMlError`, `DrawingMlErrorCode`, `DrawingMlErrorOptions`
 
 ## License
