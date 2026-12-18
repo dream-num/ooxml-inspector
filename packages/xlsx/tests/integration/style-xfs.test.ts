@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import { openWorkbook } from '../../src/index.js';
@@ -243,5 +244,37 @@ describe('Normal 位于非零索引时的单元格 XF', () => {
                 partModel: { xfId: 0 },
             });
         }
+    });
+});
+
+describe('Excel 命名样式声明', () => {
+    it('同名重建后样式索引未变，标识已变', () => {
+        const before = load('excel-native/styles/named-style-local-overrides').probe;
+        const { wb, probe } = load('excel-native/styles/named-style-recreated');
+        expect(probe.xfId).toBe(before.xfId);
+        expect(before.uid).toBe('{67521E75-2041-BE45-BBEE-E33ADD7478FB}');
+        expect(probe.uid).toBe('{CE264D3C-655A-5E45-8553-458E7678BAD7}');
+        expect(wb.namedStyle('Probe')?.partModel).toBe(probe);
+        expect(wb.normalStyle()?.partModel.uid).toBeUndefined();
+    });
+    it('重存后的未知扩展只归属于声明它的命名样式', () => {
+        const { wb, probe } = load('excel-resaved/styles/named-style-extension');
+        expect(probe.extLst).toMatchObject([{ type: 'unknown', uri: 'urn:fixture:style' }]);
+        expect(probe.extLst[0]?.node.child('flag', 'urn:fixture:style')?.attr('v')).toBe('1');
+        expect(wb.normalStyle()?.partModel.extLst).toEqual([]);
+    });
+    it('无效标识在首次加载样式表时报告，不阻止打开工作簿', () => {
+        const url = new URL(
+            '../fixtures/excel-native/styles/named-style-local-overrides.xlsx',
+            import.meta.url,
+        );
+        const files = unzipSync(readFileSync(url));
+        const key = 'xl/styles.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace(/xr:uid="[^"]+"/, 'xr:uid="bad"'));
+        const wb = openWorkbook(zipSync(files));
+        const error = expect.objectContaining({ code: 'INVALID_STYLES', path: '/xl/styles.xml' });
+        expect(() => wb.namedStyle('Probe')).toThrowError(error);
+        expect(() => wb.parts.styles()).toThrowError(error);
     });
 });

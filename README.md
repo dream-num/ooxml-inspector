@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Read-only OOXML inspection library in pure TypeScript that delivers both high-level semantics and lossless low-level OOXML fidelity, built for programmatic reading, unit tests, evaluation pipelines, and verifying exported Office files (currently supporting `.xlsx`).
+Read-only OOXML inspection library in pure TypeScript that delivers both high-level semantics and lossless low-level OOXML fidelity, built for programmatic reading, unit tests, evaluation pipelines, and verifying exported Office files (supports `.xlsx` workbooks and `.pptx` presentations, slides, notes slides, layouts, masters, themes, and charts).
 
 ## Core Characteristics
 
@@ -26,7 +26,7 @@ pnpm add ooxml-inspector
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FFill`, `FBorder`, `FAlignment`, `FProtection`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FFormula`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FFill`, `FBorder`, `FAlignment`, `FProtection`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; 1:1 OOXML names with omitted attributes kept as `undefined`, plus typed / `XmlNode` Part-level `extLst` |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access via `wb.rawPackage` |
 
@@ -40,7 +40,7 @@ const ws = wb.worksheet('Summary');
 
 if (ws) {
     const cell = ws.cell('C2');
-    console.log(cell.valueType, cell.value, cell.formula, cell.hyperlink()?.target, cell.comment()?.text);
+    console.log(cell.valueType, cell.value, cell.formula()?.text, cell.hyperlink()?.target, cell.comment()?.text);
 
     console.log(
         cell.style()?.font?.name,
@@ -110,7 +110,7 @@ try {
 }
 ```
 
-See [`ooxml-inspector`](./packages/ooxml-inspector/README.md) and [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) for full export and API overviews.
+See [`ooxml-inspector`](./packages/ooxml-inspector/README.md), [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md), and [`@ooxml-inspector/pptx`](./packages/pptx/README.md) for full export and API overviews.
 
 ## Comparison with Existing Tools
 
@@ -122,13 +122,15 @@ See [`ooxml-inspector`](./packages/ooxml-inspector/README.md) and [`@ooxml-inspe
 
 ## Packages
 
-Install the top-level entry `ooxml-inspector` or `@ooxml-inspector/xlsx` directly. Lower-level packages are also published independently for direct OPC or XML inspection.
+Install the top-level entry `ooxml-inspector`, or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` directly. Lower-level packages are also published independently for direct OPC, XML, or SpreadsheetML formula inspection.
 
 | Layer | Package | Responsibility |
 | --- | --- | --- |
-| Aggregate | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (currently supports `.xlsx`; `.docx` and `.pptx` not yet supported) |
+| Aggregate | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (supports `.xlsx` and `.pptx`; `.docx` not yet supported) |
 | Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Single-entry `.xlsx` / `.xlsm` / `.xltx` inspector (`openWorkbook`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
+| Format | [`@ooxml-inspector/pptx`](./packages/pptx/README.md) | Single-entry `.pptx` / `.pptm` / `.potx` inspector (`openPresentation`, `FPresentation`, `FSlide`, `NotesSlidePart`, `SlideLayoutPart`, `SlideMasterPart`, `ThemePart`, and `slide.parts.charts()`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
 | Shared (Internal) | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.md) | Internal shared DrawingML (`a:` theme/color/shape/text + `c:` chart) streaming parser for format packages |
+| Foundation | [`@ooxml-inspector/formula`](./packages/formula/README.md) | Zero-dependency SpreadsheetML formula package: lossless A1 lexer (`tokenizeFormula`), read-only AST parser (`parseFormula`), and lossless reference shifter (`shiftFormula`) |
 | Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container: ZIP unpacking, Part paths, faithful `[Content_Types].xml`, `*.rels`, and `docProps/core.xml` models with lazy `xmlDocument()` |
 | Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`readXml` / `XmlReader`) and on-demand tree (`XmlDocument`, `XmlNode`) |
 
@@ -146,7 +148,7 @@ pnpm test        # Unit tests + real Excel fixture integration tests
 
 - Domain glossary: [CONTEXT.md](./CONTEXT.md)
 - Architecture overview: [docs/design/architecture.md](./docs/design/architecture.md)
-- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md)
+- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [formula.md](./docs/design/formula.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/formulas.md](./docs/design/xlsx/formulas.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md) · [pptx/README.md](./docs/design/pptx/README.md)
 - ECMA-376 & real Excel empirical notes: `docs/research/`
 - Contributor & agent guidelines: [AGENTS.md](./AGENTS.md)
 
