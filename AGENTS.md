@@ -25,7 +25,7 @@
 - **分层职责与 fail-fast**：各层在职责范围内发现违规时立即抛出类型化错误。**Part Model** 忠实保留单个 Part 的声明，只校验结构、词法类型与局部声明约束；跨 Part 解引用、引用有效性、样式继承、主题色推导等语义检查归 **Facade** 按需执行，避免因语义问题拒收可解析的 Part。
 - **Part Model 省略规则**：默认区分省略与显式声明。将不同 XML 写法统一建模前，先读[等价性判定条件](./docs/design/architecture.md#part-model-的省略规则)，按 [verify-ooxml-rule](./.agents/skills/verify-ooxml-rule/SKILL.md) 核对证据。
 - **命名贴近 OOXML**：内部类型、变量与属性命名直接遵循 OOXML 规范术语；公开 API（`@public`）优先贴近 OOXML，命名与契约变更按[推进与完成标准](#推进与完成标准)审阅。
-- **Facade 语义与原始表达**：设计或调整 Facade 公开 API 与 MCE 视图前，先读[Facade 设计通用规范](./docs/design/architecture.md#facade-设计通用规范)与[MCE 建模约定](./docs/design/architecture.md#mcemcalternatecontent建模约定)。Facade 的默认值补全、引用解析和派生计算以 OOXML 规范及 `docs/research/` 的实测结论为依据；依据不足时先自主调研验证。暴露已有 OOXML 属性时，优先保留规范名称、值类型、编码和计量单位，确需转换表达方式（如将 `textRotation` 的 `120` 转为 `-30`）时须说明依据并经维护者确认。
+- **Facade 语义与原始表达**：设计或调整 Facade 公开 API，或处理 `mc:AlternateContent` 前，先读[Facade 设计通用规范](./docs/design/architecture.md#facade-设计通用规范)与[MCE 建模约定](./docs/design/architecture.md#mcemcalternatecontent建模约定)。Facade 的默认值补全、引用解析和派生计算以 OOXML 规范及 `docs/research/` 的实测结论为依据；依据不足时先自主调研验证。暴露已有 OOXML 属性时，优先保留规范名称、值类型、编码和计量单位，确需转换表达方式（如将 `textRotation` 的 `120` 转为 `-30`）时须说明依据并经维护者确认。
 - **最小公开导出面**：各包 `src/index.ts` 只导出约定公开 API 并显式标注 `@public`，内部实现保持包内私有，测试直接从内部模块路径导入。
 - **公开仓库卫生与语言规范**：
   - 内部设计文档、调研档案、源码注释与测试说明使用中文；每个公开包维护中英双语 `README.md`（英文）与 `README.zh-CN.md`（中文）。
@@ -36,6 +36,7 @@
 
 - 按设计文档中的层级和模块依赖关系自底向上实现，优先推进重要且依赖已满足的模块。
 - 改变架构边界、引入或调整公共抽象、改变核心语义，或涉及难以逆转的设计决策时，先提交方案，待维护者确认后再实现受影响部分。
+- 新增或扩展 Facade 公开 API 前，先提交最小契约草案与错误边界经维护者确认；依赖启发式规则、存在多策略取舍或未完成边界实测的便捷接口不写入默认契约，作为候选建议单列供维护者决定。
 - 其余沿用既有设计或仅涉及局部、可逆取舍的变更可自主实现；常规公开命名随 PR 审阅，并在 PR 中说明关键取舍及依据。
 - 每完成一个可独立审阅的模块，核对相对目标分支的完整差异，补齐自构造单元测试及适用的集成测试和文档（公开 API 变更同步检查 `packages/ooxml-inspector` 聚合导出、对应包双语 README 与 `docs/design/`），按 `pnpm check` → `pnpm build` → `pnpm typecheck` → `pnpm test` 顺序跑通全量验证（包间导出指向 `dist/`，须先 `build` 再 `typecheck` 与 `test`）后提 PR。
 - 等待审阅期间可继续推进其他独立模块。每个 PR 均须经维护者单独确认后才能合入。
