@@ -11,6 +11,9 @@ import type {
     FAlignment,
     FBorder,
     FBorderSide,
+    FDrawingAnchor,
+    FDrawingClientData,
+    FDrawingObject,
     FFill,
     FFont,
     FGradientFill,
@@ -20,6 +23,7 @@ import type {
     FProtection,
     FStyleColor,
 } from '../src/xlsx.js';
+import * as xlsxSubpath from '../src/xlsx.js';
 import { FCol, FWorkbook, openWorkbook as openFromSubpath } from '../src/xlsx.js';
 
 const fixturePath = path.resolve(
@@ -145,4 +149,35 @@ it('公开入口保留 Excel 原生样张的旋转编码和保护声明', () => 
     const protection = cell?.declaredStyle()?.protection;
     expect(protection).toMatchObject({ locked: false, hidden: true });
     expect(protection?.partModel).toBe(cell?.style()?.partModel.protection);
+});
+
+it('公开入口重导出 XLSX 绘图对象门面并支持真机样张查询', () => {
+    const wb = openFromSubpath(
+        fs.readFileSync(
+            new URL(
+                '../../xlsx/tests/fixtures/excel-native/drawing/shapes-chart-picture.xlsx',
+                import.meta.url,
+            ),
+        ),
+    );
+    const ws = wb.worksheetAt(0);
+    expectTypeOf<FDrawingObject>().toEqualTypeOf<xlsx.FDrawingObject>();
+    expectTypeOf<FDrawingAnchor>().toEqualTypeOf<xlsx.FDrawingAnchor>();
+    expectTypeOf<FDrawingClientData>().toEqualTypeOf<xlsx.FDrawingClientData>();
+    expectTypeOf(ws?.drawingObjects()).toEqualTypeOf<readonly FDrawingObject[] | undefined>();
+    for (const key of [
+        'FDrawingShape',
+        'FDrawingPicture',
+        'FDrawingConnector',
+        'FDrawingGroupShape',
+        'FDrawingGraphicFrame',
+        'FDrawingContentPart',
+    ] as const) {
+        expect(xlsxSubpath[key]).toBeTypeOf('function');
+        expect(xlsx[key]).toBe(xlsxSubpath[key]);
+    }
+    const shape = ws?.shapes()[0];
+    expect(shape).toBeInstanceOf(xlsxSubpath.FDrawingShape);
+    expect(shape?.text()).toBe('Hello Drawing');
+    expect(ws?.pictures()[0]).toBeInstanceOf(xlsxSubpath.FDrawingPicture);
 });

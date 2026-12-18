@@ -9,6 +9,7 @@
 - DrawingML 共享层设计：[../drawingml.md](../drawingml.md)
 - Facade 专项设计：[facade.md](./facade.md)
 - 公式 Facade 专项设计：[formulas.md](./formulas.md)
+- 绘图对象 Facade 专项设计：[drawing.md](./drawing.md)
 - 样式专项设计：[styles.md](./styles.md)
 - [行列句柄](./facade.md#4-行列句柄与样式查询)与[直接声明的样式查询](./styles.md#5-直接声明的样式查询)。
 - 规范术语：[CONTEXT.md](../../../CONTEXT.md)
@@ -46,7 +47,7 @@ flowchart TB
 
 ### Facade：高层语义门面（`src/facade/*`）
 
-所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)，公式专项见 [formulas.md](./formulas.md)。
+所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject` 及六类绘图对象门面、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)，公式专项见 [formulas.md](./formulas.md)，绘图对象专项见 [drawing.md](./drawing.md)。
 
 ## 2. 目录布局
 
@@ -93,6 +94,7 @@ packages/xlsx/
 │       ├── border.ts                 # FBorder、FBorderSide
 │       ├── color.ts                  # FStyleColor 与样式颜色解析
 │       ├── number-format.ts          # FNumberFormat 与通用内建格式表
+│       ├── drawing.ts                # FDrawingAnchor、FDrawingObject 与六类绘图对象门面（详设见 drawing.md）
 │       └── chartsheet.ts             # FChartsheet 与 ChartsheetParts
 └── tests/
     ├── unit/                         # 自构造最小 XML / 合成 ZIP 单测

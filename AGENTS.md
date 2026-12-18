@@ -10,7 +10,7 @@
 - **OPC 实现**：修改 `@ooxml-inspector/opc` 前，读取 [docs/design/opc.md](./docs/design/opc.md)。
 - **公式实现**：修改 `@ooxml-inspector/formula` 前，读取 [docs/design/formula.md](./docs/design/formula.md)。
 - **DrawingML 实现**：修改 `@ooxml-inspector/drawingml` 前，读取 [docs/design/drawingml.md](./docs/design/drawingml.md)。
-- **XLSX 实现**：修改 `@ooxml-inspector/xlsx` 前，读取 [docs/design/xlsx/README.md](./docs/design/xlsx/README.md)（Facade 专项见 [facade.md](./docs/design/xlsx/facade.md)，样式专项见 [styles.md](./docs/design/xlsx/styles.md)）。
+- **XLSX 实现**：修改 `@ooxml-inspector/xlsx` 前，读取 [docs/design/xlsx/README.md](./docs/design/xlsx/README.md)（Facade 专项见 [facade.md](./docs/design/xlsx/facade.md)，公式专项见 [formulas.md](./docs/design/xlsx/formulas.md)，绘图门面专项见 [drawing.md](./docs/design/xlsx/drawing.md)，样式专项见 [styles.md](./docs/design/xlsx/styles.md)）。
 - **XLSX 样张**：新增、替换或移动测试样张前，读取 [样张来源与命名规则](./packages/xlsx/tests/fixtures/README.md)；提交前须通过清单一致性测试并同步相关测试与文档链接。
 - **PPTX 实现**：修改 `@ooxml-inspector/pptx` 前，读取 [docs/design/pptx/README.md](./docs/design/pptx/README.md)（Facade 专项见 [facade.md](./docs/design/pptx/facade.md)）。
 - **PPTX 样张**：新增、替换或移动 PPTX 测试样张前，读取 [PPTX 样张来源与命名规则](./packages/pptx/tests/fixtures/README.md)；提交前须通过清单一致性测试并同步相关测试与文档链接。

@@ -17,7 +17,7 @@ import { isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
 import { parseCommentsPart } from '../../parts/comments/index.js';
 import type { CommentsPart } from '../../parts/comments/index.js';
-import { parseDrawingPart } from '../../parts/drawing/index.js';
+import { parseDrawingPartWithVariant } from '../../parts/drawing/index.js';
 import type { DrawingAnchorEntry, DrawingObject, DrawingPart } from '../../parts/drawing/index.js';
 import { parseExternalLinkPart } from '../../parts/external-links/index.js';
 import type { ExternalLinkPart } from '../../parts/external-links/index.js';
@@ -53,7 +53,10 @@ export class WorkbookRelLoader {
     private readonly slicersByPath = new Map<string, SlicersPart>();
     private readonly commentsByPath = new Map<string, CommentsPart>();
     private readonly threadedCommentsByPath = new Map<string, ThreadedCommentsPart>();
-    private readonly drawingCacheByPath = new Map<string, DrawingPart>();
+    private readonly drawingCacheByPath = new Map<
+        string,
+        { readonly drawing: DrawingPart; readonly strict: boolean }
+    >();
     private readonly chartExCacheByPath = new Map<string, ChartExPart>();
     private readonly chartCacheByPath = new Map<string, ChartPart>();
     private readonly pivotDefinitionsByPath = new Map<string, PivotCacheDefinitionPart>();
@@ -188,6 +191,14 @@ export class WorkbookRelLoader {
 
     /** 按关系 ID 解析并按路径缓存 `xl/drawings/drawing*.xml`。 */
     resolveDrawingForPart(ownerRawPart: Part, rId: string): DrawingPart {
+        return this.resolveDrawingWithVariantForPart(ownerRawPart, rId).drawing;
+    }
+
+    /** 按关系 ID 解析并按路径缓存 `xl/drawings/drawing*.xml` 及其 Strict/Transitional 变体标记。 */
+    resolveDrawingWithVariantForPart(
+        ownerRawPart: Part,
+        rId: string,
+    ): { readonly drawing: DrawingPart; readonly strict: boolean } {
         const rel = ownerRawPart.relationship(rId);
         if (rel === undefined || !isOfficeRelType(rel.type, 'drawing')) {
             throw new XlsxError(
@@ -205,7 +216,7 @@ export class WorkbookRelLoader {
                 { path: targetPath ?? ownerRawPart.path },
             );
         }
-        return this.getOrParse(this.drawingCacheByPath, target, parseDrawingPart);
+        return this.getOrParse(this.drawingCacheByPath, target, parseDrawingPartWithVariant);
     }
 
     resolveChartsForDrawing(drawing: DrawingPart): readonly ChartPart[] {
@@ -215,6 +226,26 @@ export class WorkbookRelLoader {
     resolveChartExParts(drawing: DrawingPart): readonly ChartExPart[] {
         return this.resolveChartParts(
             drawing,
+            'chartExRId',
+            this.chartExCacheByPath,
+            parseChartExPart,
+        );
+    }
+
+    resolveSingleChart(drawing: DrawingPart, rId: string): ChartPart {
+        return this.resolveChartTarget(
+            drawing,
+            rId,
+            'chartRId',
+            this.chartCacheByPath,
+            parseChartPart,
+        );
+    }
+
+    resolveSingleChartEx(drawing: DrawingPart, rId: string): ChartExPart {
+        return this.resolveChartTarget(
+            drawing,
+            rId,
             'chartExRId',
             this.chartExCacheByPath,
             parseChartExPart,
@@ -279,33 +310,39 @@ export class WorkbookRelLoader {
     ): readonly T[] {
         const chartRIds: string[] = [];
         collectAnchorChartRIds(drawing.anchors, key, chartRIds);
-        const charts: T[] = [];
-        for (const rId of chartRIds) {
-            const rel = drawing.rawPart.relationship(rId);
-            if (
-                !rel ||
-                (key === 'chartRId'
-                    ? !isOfficeRelType(rel.type, 'chart')
-                    : rel.type !== 'http://schemas.microsoft.com/office/2014/relationships/chartEx')
-            ) {
-                throw new DrawingMlError(
-                    'INVALID_CHART',
-                    `Chart relationship ${JSON.stringify(rId)} not found or has unexpected type in ${drawing.path}`,
-                    { path: drawing.path },
-                );
-            }
-            const target = drawing.rawPart.resolveRel(rId);
-            if (target === undefined) {
-                const targetPath = drawing.rawPart.resolveRelTarget(rId);
-                throw new DrawingMlError(
-                    'INVALID_CHART',
-                    `Target part for chart relationship ${JSON.stringify(rId)} (${targetPath ?? rel.target}) is missing`,
-                    { path: targetPath ?? drawing.path },
-                );
-            }
-            charts.push(this.getOrParse(cache, target, parse));
+        return chartRIds.map((rId) => this.resolveChartTarget(drawing, rId, key, cache, parse));
+    }
+
+    private resolveChartTarget<T>(
+        drawing: DrawingPart,
+        rId: string,
+        key: 'chartRId' | 'chartExRId',
+        cache: Map<string, T>,
+        parse: (part: Part) => T,
+    ): T {
+        const rel = drawing.rawPart.relationship(rId);
+        if (
+            !rel ||
+            (key === 'chartRId'
+                ? !isOfficeRelType(rel.type, 'chart')
+                : rel.type !== 'http://schemas.microsoft.com/office/2014/relationships/chartEx')
+        ) {
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Chart relationship ${JSON.stringify(rId)} not found or has unexpected type in ${drawing.path}`,
+                { path: drawing.path },
+            );
         }
-        return charts;
+        const target = drawing.rawPart.resolveRel(rId);
+        if (target === undefined) {
+            const targetPath = drawing.rawPart.resolveRelTarget(rId);
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Target part for chart relationship ${JSON.stringify(rId)} (${targetPath ?? rel.target}) is missing`,
+                { path: targetPath ?? drawing.path },
+            );
+        }
+        return this.getOrParse(cache, target, parse);
     }
 
     loadPivotCacheDefinition(workbook: Part, rId: string): PivotCacheDefinitionPart {
