@@ -49,7 +49,7 @@ function alternate(branches: string) {
 }
 
 describe('公共幻灯片画布', () => {
-    it('区分省略、空名称和显式空扩展列表', () => {
+    it('区分省略与空名称，省略与显式空扩展列表均返回空数组', () => {
         const slide = parse(tree());
         expect(slide.name).toBeUndefined();
         expect(slide.bg).toBeUndefined();
@@ -60,7 +60,9 @@ describe('公共幻灯片画布', () => {
             extLstMod: undefined,
             cNvPr: { id: 1, name: '对象' },
         });
-        expect(parse(`${tree()}<p:custDataLst/><p:controls/><p:extLst/>`, 'name=""').name).toBe('');
+        const explicitEmpty = parse(`${tree()}<p:custDataLst/><p:controls/><p:extLst/>`, 'name=""');
+        expect(explicitEmpty.name).toBe('');
+        expect(explicitEmpty.extLst).toEqual([]);
     });
     it('读取直接背景填充、效果后的扩展与黑白模式', () => {
         const bg = `<p:bg bwMode="grayWhite"><p:bgPr shadeToTitle="true"><a:solidFill><a:srgbClr val="F0F8FF"/></a:solidFill><a:effectLst/><p:extLst>${ext}</p:extLst></p:bgPr></p:bg>`;

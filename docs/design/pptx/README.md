@@ -100,13 +100,25 @@ export class FPresentation {
 
 ### 3.3 公共画布 `CommonSlideData`（`p:cSld`）
 
-`src/parts/common-slide/index.ts` 提供包内流式读取器 `readCommonSlideData`，供幻灯片、版式、母版和备注页共享。宿主传入 PresentationML 命名空间、错误码和 Part 路径。`context.ts` 据此选择 Strict 或 Transitional 的 DrawingML、图表和关系命名空间，并校验子元素顺序与基数。`DrawingMlError` 包装为宿主的 `PptxError`，原错误保留在 `cause` 中。
+`src/parts/common-slide/` 提供包内流式读取器 `readCommonSlideData(r, tag, expectedNs, errorCode, partPath)`，供幻灯片、版式、母版和备注页共享（内部按职责拆分为 `index.ts`、`types.ts`、`context.ts`、`background.ts`、`non-visual.ts`、`shape-tree.ts`、`graphic.ts`）。
 
-- `types.ts` 定义只读模型。`CommonSlideData` 区分省略的 `name` 与显式空串，保留可选背景、必填形状树和扩展列表。`custDataLst` 与 `controls` 校验顺序后跳过。
-- `background.ts` 以 `SlideBackground.type` 区分直接背景 `bgPr`（必填填充、可选 `shadeToTitle` 和扩展）与主题引用 `bgRef`（必填 `idx` 和可选颜色）。保留 `bwMode` 省略态，跳过填充后的效果组，不解析主题引用。
-- `shape-tree.ts` 将根 `spTree` 和嵌套 `grpSp` 都读为 `GroupShapeObject`。`children` 按文档顺序保留 `ShapeTreeObject` 的六种对象（形状、图片、连接线、组合、图形框架、内容引用）及对象位置的 `mc:AlternateContent`。按[架构约定](../architecture.md)保留每个 Choice 的原始 `requires`、按作用域解析的 `requiresNamespaces` 和对象列表，缺失 Fallback 与空 Fallback 分别为 `undefined` 和 `{ objects: [] }`。组合与兼容分支共用递归深度保护，沿用 XLSX 绘图的上限 32。
-- `non-visual.ts` 读取通用非视觉属性、文本框标志与应用属性。`Placeholder` 保留 `type`、`orient`、`sz`、`idx` 和 `hasCustomPrompt` 的省略态。各层未知扩展沿用 `UnknownExtension` 保留独立节点，形状与占位符的 `extLstMod` 区分省略与显式布尔值。
-- `graphic.ts` 读取变换及 `SlideGraphic` 的载荷 URI 和直接图表引用（`chartRId`、`chartExRId`）。形状的 `<p:style>` 和框架内的 `<a:tbl>` 等未建模载荷按子树跳过，可通过所属 Part 的 `xmlDocument()` 检查。
+- **模型结构与省略语义**：
+  - `CommonSlideData` 区分省略的 `name`（`undefined`）与显式空串 `""`，保留可选背景 `bg`、必填形状树 `spTree` 和扩展列表 `extLst`。
+  - `SlideBackground` 以 `type` 区分直接背景 `bgPr`（必填 `fill`、可选 `shadeToTitle` 和 `extLst`）与主题引用 `bgRef`（必填 `idx` 与可选 `color`），保留 `bwMode` 省略态，不解析主题样式矩阵。
+  - 根 `<p:spTree>` 与嵌套 `<p:grpSp>` 统一读为 `GroupShapeObject`，`children` 按文档顺序保留六类对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame`、`contentPart`）及对象位 `<mc:AlternateContent>`。`Placeholder` 保留 `type`、`orient`、`sz`、`idx` 与 `hasCustomPrompt` 省略态；形状的 `txBox` 取自 `<p:cNvSpPr/@txBox>`；`SlideGraphic` 保留 `graphicData/@uri` 及直接图表引用 `chartRId`、`chartExRId`。
+  - 各层未知 `<p:ext>` 沿用 `UnknownExtension` 保留独立 `XmlNode`；所有带 `CT_ExtensionListModify` 的对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame` 与 `ph`）均暴露 `extLstMod: boolean | undefined`，区分省略与显式布尔值。
+- **命名空间、未知命名空间与错误包装**：
+  - 按宿主传入的 PresentationML 命名空间自动切换对应的 Strict / Transitional DrawingML、Chart 与 Relationship 命名空间；唯一例外是 `[MS-ODRAWXML]` 扩展图表 `<cx:chart>`（`http://schemas.microsoft.com/office/drawing/2014/chartex`），其 `r:id` 始终按 Transitional `OFFICE_REL_NS` 读取（与 XLSX 绘图保持一致）。
+  - 顺序容器（如 `<p:cSld>`、`<p:sp>`、`<p:nvPr>`）内仅严格校验宿主 PML 与 DML 命名空间元素的顺序与基数，非宿主命名空间子元素静默跳过；形状树对象位与 `<mc:Choice>` / `<mc:Fallback>` 内同样只采集宿主 PML 对象与 `<mc:AlternateContent>`，其余命名空间子元素静默跳过（与 XLSX 绘图一致）。
+  - 下层抛出的 `DrawingMlError` 统一包装为宿主传入错误码的 `PptxError`，原始错误保留在 `cause` 中。
+- **MCE 与递归深度保护**：
+  - 对象位 `<mc:AlternateContent>` 遵循[MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)，保留每个 Choice 的原始 `requires`、按作用域解析的 `requiresNamespaces` 和对象列表，缺失 Fallback 与空 Fallback 分别为 `undefined` 和 `{ objects: [] }`；组合与兼容分支共用递归深度上限 32（对齐 XLSX 绘图）。
+- **已校验位置后跳过的未建模载荷**（均可通过所属 Part 的 `xmlDocument()` 无损查看）：
+  - `<p:cSld>` 内的 `custDataLst` 与 `controls`；
+  - `<p:bgPr>` 填充后的效果组（`a:effectLst` / `a:effectDag`）；
+  - `<p:nvPr>` 内的 `a:EG_Media` 与 `custDataLst`；
+  - `<p:sp>` / `<p:pic>` / `<p:cxnSp>` 内的 `<p:style>`；
+  - `<p:graphicFrame>` 中除 `<c:chart>` / `<cx:chart>` 外的载荷（如 `<a:tbl>`）。
 
 ## 4. 错误边界（`PptxError`）
 

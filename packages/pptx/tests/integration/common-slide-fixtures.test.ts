@@ -89,4 +89,40 @@ describe('PowerPoint 原生画布', () => {
             spPr: { xfrm: expect.any(Object) },
         });
     });
+    it('遍历全部原生样张的所有幻灯片、版式和母版画布均可无错解析', () => {
+        const fixtures = [
+            '../fixtures/powerpoint-native/common-slide/shapes-and-background.pptx',
+            '../fixtures/powerpoint-native/presentation/empty-widescreen.pptx',
+            '../fixtures/powerpoint-native/presentation/slides-and-size.pptx',
+        ];
+        let parsedCount = 0;
+        for (const rel of fixtures) {
+            const archive = openPackage(readFileSync(new URL(rel, import.meta.url)));
+            for (const part of archive.parts()) {
+                if (!/^\/ppt\/(slides|slideLayouts|slideMasters)\/[^/]+\.xml$/i.test(part.path)) {
+                    continue;
+                }
+                const cSld = readXmlBytes(part.bytes(), (r) => {
+                    r.readRoot();
+                    let found: CommonSlideData | undefined;
+                    r.readChildren((tag) => {
+                        if (tag.namespace === PRESENTATION_NS && tag.name === 'cSld') {
+                            found = readCommonSlideData(
+                                r,
+                                tag,
+                                PRESENTATION_NS,
+                                'INVALID_PRESENTATION',
+                                part.path,
+                            );
+                        }
+                    });
+                    return found;
+                });
+                expect(cSld, `${rel} :: ${part.path}`).toBeDefined();
+                expect(cSld?.spTree.type).toBe('grpSp');
+                parsedCount += 1;
+            }
+        }
+        expect(parsedCount).toBe(41);
+    });
 });
