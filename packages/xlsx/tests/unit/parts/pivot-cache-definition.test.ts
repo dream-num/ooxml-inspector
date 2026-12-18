@@ -322,3 +322,55 @@ it.each([
         }),
     );
 });
+
+describe('透视缓存的 dataSourceClean 扩展', () => {
+    const uri = '{F4336242-56EE-4DD3-A5F7-E900642BF6E9}';
+    const cleanNs = 'http://schemas.microsoft.com/office/spreadsheetml/2026/pivotDataSourceClean';
+    function partsFor(body: string) {
+        return workbook(
+            definition(`${source}${fields}<extLst xmlns:p="${cleanNs}">${body}</extLst>`),
+        ).parts;
+    }
+
+    it('Strict 中只解析已知 URI，保留顺序、URI 大小写及未知节点', () => {
+        const lower = uri.toLowerCase();
+        const unknown = '<ext uri="other"><p:dataSourceClean>0</p:dataSourceClean></ext>';
+        const parts = partsFor(`
+            ${unknown}
+            <ext uri=" ${lower} "><p:dataSourceClean>&#x9;true </p:dataSourceClean></ext>
+            <ext><p:dataSourceClean/></ext>
+            <ext uri="${uri}"><p:dataSourceClean><![CDATA[1]]></p:dataSourceClean></ext>`);
+        const ext = parts.pivotCacheDefinition(42)?.extLst;
+        expect(ext?.map((item) => item.type)).toEqual([
+            'unknown',
+            'dataSourceClean',
+            'unknown',
+            'dataSourceClean',
+        ]);
+        if (ext?.[0]?.type !== 'unknown') expect.unreachable();
+        expect(ext[0].node.rawStr()).toBe(unknown);
+        expect(ext[0].node.child('dataSourceClean', cleanNs)?.text()).toBe('0');
+        expect(ext[1]).toStrictEqual({ type: 'dataSourceClean', uri: lower, value: true });
+        expect(ext[3]).toStrictEqual({ type: 'dataSourceClean', uri, value: true });
+    });
+
+    it.each([
+        '',
+        '<dataSourceClean>1</dataSourceClean>',
+        '<p:other>1</p:other>',
+        '<p:dataSourceClean/>',
+        '<p:dataSourceClean>1</p:dataSourceClean>'.repeat(2),
+        ...['0', 'false', 'TRUE', '2', ' ', '\u00a01', '<p:child>1</p:child>', '1<p:child/>'].map(
+            (text) => `<p:dataSourceClean>${text}</p:dataSourceClean>`,
+        ),
+    ])('在加载对应缓存定义时拒绝非法声明 %#', (body) => {
+        const parts = partsFor(`<ext uri="${uri}">${body}</ext>`);
+        expect(parts.pivotCacheDefinition(999)).toBeUndefined();
+        expect(() => parts.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PIVOT_CACHE_DEFINITION',
+                path: '/custom/cache.xml',
+            }),
+        );
+    });
+});

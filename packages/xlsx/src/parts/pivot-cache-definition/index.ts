@@ -18,6 +18,7 @@ import {
     parseUnsignedInt,
     parseXmlBoolean,
     parseXmlDouble,
+    trimXmlWs,
 } from '../../common/xml-attr.js';
 import { readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
@@ -65,7 +66,21 @@ export interface PivotCacheDefinitionPart extends XmlPartModel {
         readonly count: number | undefined;
         readonly fields: readonly PivotCacheField[];
     };
-    readonly extLst: readonly (UnknownExtension | X14PivotCacheDefinitionExtension)[];
+    readonly extLst: readonly (
+        | UnknownExtension
+        | X14PivotCacheDefinitionExtension
+        | DataSourceCleanExtension
+    )[];
+}
+
+/**
+ * 保存时的透视缓存同步声明。源数据与缓存记录仍可能不同。
+ * @public
+ */
+export interface DataSourceCleanExtension {
+    readonly type: 'dataSourceClean';
+    readonly uri: string;
+    readonly value: true;
 }
 
 /** 透视缓存扩展。pivotCacheId 供切片器引用。
@@ -165,12 +180,29 @@ const optionalSections = [
 
 function readDefinitionExtensions(r: XmlReader, path: string): PivotCacheDefinitionPart['extLst'] {
     const code = 'INVALID_PIVOT_CACHE_DEFINITION';
-    return readExtLst<X14PivotCacheDefinitionExtension>(
+    return readExtLst<X14PivotCacheDefinitionExtension | DataSourceCleanExtension>(
         r,
         isSpreadsheetNs,
         code,
         path,
         (reader, _tag, uri) => {
+            if (uri?.toUpperCase() === '{F4336242-56EE-4DD3-A5F7-E900642BF6E9}') {
+                return readExtensionChild<DataSourceCleanExtension>(
+                    reader,
+                    'http://schemas.microsoft.com/office/spreadsheetml/2026/pivotDataSourceClean',
+                    'dataSourceClean',
+                    path,
+                    () => {
+                        const raw = reader.readSimpleText();
+                        const value = raw === undefined ? undefined : trimXmlWs(raw);
+                        if (value !== '1' && value !== 'true') {
+                            throw invalid(path, 'Expected true or 1 in <dataSourceClean>');
+                        }
+                        return { type: 'dataSourceClean', uri, value: true };
+                    },
+                    code,
+                );
+            }
             if (uri?.toUpperCase() !== '{725AE2AE-9491-48BE-B2B4-4EB974FC3084}') return;
             return readExtensionChild(
                 reader,

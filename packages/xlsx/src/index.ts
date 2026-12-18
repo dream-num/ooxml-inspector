@@ -219,6 +219,7 @@ export type {
 } from './parts/metadata/index.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
+    DataSourceCleanExtension,
     PivotCacheDefinitionPart,
     X14PivotCacheDefinitionExtension,
     PivotCacheField,
