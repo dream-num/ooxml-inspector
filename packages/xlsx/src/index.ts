@@ -249,12 +249,19 @@ export type { FNumberFormat } from './facade/number-format.js';
 export type {
     FAlignment,
     FDeclaredStyle,
+    FDifferentialStyle,
     FNamedStyle,
     FProtection,
     FStyle,
 } from './facade/style.js';
 export { FCell } from './facade/worksheet/cell.js';
 export { FCol } from './facade/worksheet/col.js';
+export type {
+    FConditionalFormatting,
+    FConditionalFormattingBase,
+    FConditionalFormattingRule,
+    FConditionalFormattingRuleBase,
+} from './facade/worksheet/conditional-formatting.js';
 export type { FDataValidation, FDataValidationBase } from './facade/worksheet/data-validation.js';
 export type {
     FComment,

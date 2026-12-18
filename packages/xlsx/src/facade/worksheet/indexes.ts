@@ -1,6 +1,6 @@
 import type { Part } from '@ooxml-inspector/opc';
 
-import { formatCellRef, parseCellRange, parseSqref, rangeContains } from '../../common/cell-ref.js';
+import { formatCellRef, parseCellRange, rangeContains } from '../../common/cell-ref.js';
 import type { CellRange } from '../../common/cell-ref.js';
 import { isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
@@ -9,19 +9,18 @@ import type { Person } from '../../parts/persons/index.js';
 import { richTextToPlainText } from '../../parts/shared/rich-text.js';
 import type { TablePart } from '../../parts/table/index.js';
 import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
-import type { ConditionalFormatting, WorksheetPart } from '../../parts/worksheet/index.js';
+import type { WorksheetPart } from '../../parts/worksheet/index.js';
 import { normalizeName } from '../shared/name-match.js';
+import {
+    type FConditionalFormatting,
+    buildConditionalFormattings,
+} from './conditional-formatting.js';
 import { type FDataValidation, buildDataValidations } from './data-validation.js';
 import type { FComment, FHyperlink, FThreadedComment, WorksheetFacadeHost } from './entities.js';
 import { FRange } from './range.js';
 
 interface IndexedRange<T> {
     readonly range: CellRange;
-    readonly item: T;
-}
-
-interface IndexedSqref<T> {
-    readonly ranges: readonly CellRange[];
     readonly item: T;
 }
 
@@ -54,9 +53,7 @@ export class WorksheetEntityIndex {
     private cachedIndexedThreadedComments: readonly IndexedRange<FThreadedComment>[] | undefined;
 
     private cachedDataValidations: readonly FDataValidation[] | undefined;
-    private cachedIndexedConditionalFormattings:
-        | readonly IndexedSqref<ConditionalFormatting>[]
-        | undefined;
+    private cachedConditionalFormattings: readonly FConditionalFormatting[] | undefined;
 
     constructor(
         rawPart: Part,
@@ -165,27 +162,15 @@ export class WorksheetEntityIndex {
         );
     }
 
-    findConditionalFormattingsAt(row: number, col: number): readonly ConditionalFormatting[] {
-        if (this.cachedIndexedConditionalFormattings === undefined) {
-            const indexed: IndexedSqref<ConditionalFormatting>[] = [];
-            for (const cf of this.rawWorksheet.conditionalFormattings) {
-                if (cf.sqref === undefined) {
-                    continue;
-                }
-                const ranges = parseSqref(cf.sqref);
-                if (ranges !== undefined) {
-                    indexed.push({ ranges, item: cf });
-                }
-            }
-            this.cachedIndexedConditionalFormattings = indexed;
-        }
-        const out: ConditionalFormatting[] = [];
-        for (const entry of this.cachedIndexedConditionalFormattings) {
-            if (entry.ranges.some((r) => rangeContains(r, row, col))) {
-                out.push(entry.item);
-            }
-        }
-        return out;
+    conditionalFormattings(): readonly FConditionalFormatting[] {
+        this.cachedConditionalFormattings ??= buildConditionalFormattings(this.host);
+        return this.cachedConditionalFormattings;
+    }
+
+    findConditionalFormattingsAt(row: number, col: number): readonly FConditionalFormatting[] {
+        return this.conditionalFormattings().filter((block) =>
+            block.ranges.some((range) => rangeContains(range, row, col)),
+        );
     }
 
     private loadTables(): readonly TablePart[] {

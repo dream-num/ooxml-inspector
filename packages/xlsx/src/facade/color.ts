@@ -96,17 +96,22 @@ const defaultPalette = [
     '333333',
 ];
 
-function baseColor(color: StyleColor, styles: StylesPart, loadTheme: () => ThemePart | undefined) {
+function baseColor(
+    color: StyleColor,
+    load: () => StylesPart | undefined,
+    loadTheme: () => ThemePart | undefined,
+    sourcePath: string,
+) {
     const { auto, indexed, rgb, theme } = color;
     // 多个来源并存时不猜测应用程序的优先级。auto=false 不指定颜色。
     if (auto || [indexed, rgb, theme].filter((v) => v !== undefined).length !== 1) return undefined;
     if (rgb !== undefined) return rgb.slice(2);
     if (indexed !== undefined) {
         if (indexed === 64 || indexed === 65) return undefined;
-        const palette = styles.colors?.indexedColors;
+        const palette = load()?.colors?.indexedColors;
         if (indexed >= defaultPalette.length || (palette?.length && indexed >= palette.length)) {
-            throw new XlsxError('INVALID_STYLES', `Invalid indexed=${indexed} in ${styles.path}`, {
-                path: styles.path,
+            throw new XlsxError('INVALID_STYLES', `Invalid indexed=${indexed} in ${sourcePath}`, {
+                path: sourcePath,
             });
         }
         return palette?.length ? palette[indexed]?.rgb?.slice(2) : defaultPalette[indexed];
@@ -114,8 +119,8 @@ function baseColor(color: StyleColor, styles: StylesPart, loadTheme: () => Theme
     if (theme === undefined) return undefined;
     const slot = themeSlots[theme];
     if (!slot) {
-        throw new XlsxError('INVALID_STYLES', `Invalid theme=${theme} in ${styles.path}`, {
-            path: styles.path,
+        throw new XlsxError('INVALID_STYLES', `Invalid theme=${theme} in ${sourcePath}`, {
+            path: sourcePath,
         });
     }
     const source = loadTheme()?.themeElements.clrScheme[slot];
@@ -155,13 +160,14 @@ function applyTint(rgb: string, tint: number): string {
 
 export function createStyleColor(
     partModel: StyleColor,
-    styles: StylesPart,
+    load: () => StylesPart | undefined,
     loadTheme: () => ThemePart | undefined,
+    sourcePath: string,
 ): FStyleColor {
     return {
         partModel,
         get rgb() {
-            const base = baseColor(partModel, styles, loadTheme);
+            const base = baseColor(partModel, load, loadTheme, sourcePath);
             return base === undefined ? undefined : applyTint(base, partModel.tint ?? 0);
         },
     };

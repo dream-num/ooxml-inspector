@@ -515,3 +515,9 @@ style?.protection?.locked;                     // false
 style?.protection?.hidden;                     // true
 style?.protection?.partModel === style?.partModel.protection; // true
 ```
+
+## 14. 差量格式
+
+`FDifferentialStyle` 按工作簿缓存，标准规则按 `styles.dxfs[dxfId]` 的索引复用，独立 x14 规则按[内联差量格式](../../research/xlsx/worksheet/x14-differential-formats.md)的对象身份复用。六个组件按需读取，省略时返回 `undefined`，不回退到基础样式。`numFmt` 直接封装内联的编号和格式串，按 `NumFmt` 对象缓存，不查询 `styles.numFmts`。
+
+没有样式表时，内联颜色仍可读取 RGB、解析主题色和使用默认调色板。有自定义调色板时按第 11 节处理。读取 `rgb` 时遇到越界索引，错误路径指向该颜色声明所在的 Part（`xl/styles.xml` 或内联所在的工作表路径）。

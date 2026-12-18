@@ -29,6 +29,7 @@ import { resolveCellValue } from './cell-value.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import { FCell } from './cell.js';
 import { FCol } from './col.js';
+import type { FConditionalFormatting } from './conditional-formatting.js';
 import type { FDataValidation } from './data-validation.js';
 import type {
     FComment,
@@ -143,6 +144,8 @@ export class FWorksheet {
             path: this.path,
             rawWorksheet: this.rawWorksheet,
             createCell: (row, col, ref) => this.buildCellHandle(row, col, ref),
+            resolveDifferentialStyle: (index) => styles.differential(index, this.path),
+            resolveInlineDifferentialStyle: (dxf) => styles.inlineDifferential(dxf, this.path),
             resolveDeclaredStyle: (index) => styles.declared(index, this.path),
             resolveCellStyle: (index) => styles.selected(index, this.path),
             resolveCellValue: (cell) => this.resolveCell(cell),
@@ -394,6 +397,11 @@ export class FWorksheet {
     /** 按文档顺序返回全部数据验证规则，先标准规则，再各根级 x14 扩展中的规则。 */
     dataValidations(): readonly FDataValidation[] {
         return this.entities.dataValidations();
+    }
+
+    /** 按文档顺序返回条件格式块，先标准块，再含独立规则的 x14 块。 */
+    conditionalFormattings(): readonly FConditionalFormatting[] {
+        return this.entities.conditionalFormattings();
     }
 
     /** 返回当前工作表的全部传统批注语义视图（自动解引用作者与纯文本）。 */
