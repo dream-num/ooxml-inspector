@@ -110,4 +110,39 @@ describe('XmlDocument & XmlNode', () => {
             expect((err as XmlError).code).toBe('EMPTY_DOCUMENT');
         }
     });
+
+    it('resolves in-scope namespace URIs across inheritance, shadowing, default undeclaration, and built-in prefixes', () => {
+        const doc = XmlDocument.parse(
+            `<root xmlns="urn:def" xmlns:a="urn:a1">
+                <child xmlns="" xmlns:a="urn:a2" xmlns:b="urn:b">
+                    <grand/>
+                </child>
+                <sibling/>
+            </root>`,
+        );
+        const root = doc.root;
+        const child = root.child('child', '');
+        const grand = child?.child('grand', '');
+        const sibling = root.child('sibling', 'urn:def');
+
+        expect(root.resolveNamespace('')).toBe('urn:def');
+        expect(root.resolveNamespace('a')).toBe('urn:a1');
+        expect(root.resolveNamespace('b')).toBeUndefined();
+        expect(root.resolveNamespace('xml')).toBe('http://www.w3.org/XML/1998/namespace');
+        expect(root.resolveNamespace('xmlns')).toBe('http://www.w3.org/2000/xmlns/');
+        expect(root.resolveNamespace('toString')).toBeUndefined();
+        expect(root.resolveNamespace('__proto__')).toBeUndefined();
+
+        expect(child?.resolveNamespace('')).toBeUndefined();
+        expect(child?.resolveNamespace('a')).toBe('urn:a2');
+        expect(child?.resolveNamespace('b')).toBe('urn:b');
+
+        expect(grand?.resolveNamespace('')).toBeUndefined();
+        expect(grand?.resolveNamespace('a')).toBe('urn:a2');
+        expect(grand?.resolveNamespace('b')).toBe('urn:b');
+
+        expect(sibling?.resolveNamespace('')).toBe('urn:def');
+        expect(sibling?.resolveNamespace('a')).toBe('urn:a1');
+        expect(sibling?.resolveNamespace('b')).toBeUndefined();
+    });
 });

@@ -12,7 +12,7 @@
 
 - **只做 1:1 翻译**：不做 `cellXfs` / `cellStyleXfs` 层叠继承、不补全内建 `numFmtId`（0–163）格式串、不跨 Part 查 `theme1.xml` 计算最终 RGB 颜色、不执行 `tint` 亮度换算、不校验跨表索引（如 `fontId`、`fillId`、`borderId`、`xfId`、`dxfId` 是否越界）。直接引用由第 5 节的 Style Facade 按需解析。
 - **100% 对齐 OOXML 原始标签与属性名**：子元素与属性字段名严格沿用 ECMA-376 原名（如 `<font>` 使用 `b` / `i` / `sz` / `u` / `vertAlign` / `name`，不重命名为 `bold` / `italic` / `size` / `underline`）。
-- **常规子对象不持有 `XmlNode`，仅顶层未知扩展回退**：顶层 `StylesPart` 实现 `XmlPartModel` 并提供私有字节快照懒解析 `xmlDocument(): XmlDocument`；`<numFmt>`、`<font>`、`<fill>`、`<border>`、`<xf>`、`<dxf>` 等已建模样式子对象均为纯只读数据；仅顶层 `<extLst>` 中的未建模扩展条目以 `UnknownExtension`（含独立且可 `JSON.stringify` 的 `XmlNode`）无损保留。
+- **未知扩展**。`StylesPart` 保留私有字节快照，按需解析并缓存 `xmlDocument()`。样式表和命名样式各自的 `extLst` 按声明顺序保留未知扩展。只有 `UnknownExtension` 持有可单独序列化的 `XmlNode`。
 - **无损省略语义**：
   - XSD `use="optional"` 的标量属性与单个可选子元素在 XML 省略时均为 `undefined`；
   - 布尔子元素（如 `<b/>`）与下划线子元素（`<u/>`）的 `val` 在 ECMA-376 `CT_BooleanProperty` / `CT_UnderlineProperty` 中属于“元素出现即声明属性”的[包装写法](../architecture.md#part-model-的省略规则)（XSD `default="true"` / `default="single"`）：本层展平为 `boolean | undefined` / `UnderlineValue | undefined`（元素缺失为 `undefined`，`<b/>` 为 `true`，`<b val="0"/>` 为 `false`，`<u/>` 为 `'single'`）；需核对字面写法时读取 `stylesPart.xmlDocument()`；
@@ -24,6 +24,7 @@
 ```text
 packages/xlsx/src/parts/styles/
 ├── index.ts          # <styleSheet> 单遍流式分发与 StylesPart 组装
+├── count.ts          # 读取样式集合声明的条数
 ├── color.ts          # CT_Color (StyleColor)
 ├── colors.ts         # <colors> (<indexedColors>, <mruColors>)
 ├── num-fmts.ts       # <numFmts> / <numFmt>（readNumFmt 供 <dxf> 复用）
@@ -34,12 +35,14 @@ packages/xlsx/src/parts/styles/
 ├── protection.ts     # <protection>（供 <xf> 与 <dxf> 复用）
 ├── xfs.ts            # <cellStyleXfs> / <cellXfs> / <xf>
 ├── cell-styles.ts    # <cellStyles> / <cellStyle>
-├── dxfs.ts           # <dxfs> / <dxf>（复用上述 6 个子读取器）
+├── dxfs.ts           # 读取样式表 <dxf> 和工作表 <x14:dxf>，复用上述 6 个子读取器
 ├── extensions.ts     # <extLst> 中的切片器与时间线样式
 └── table-styles.ts   # <tableStyles> / <tableStyle> / <tableStyleElement>
 ```
 
 `parseStylesPart(part)` 通过 `readXmlBytes` 校验根节点为 SpreadsheetML 命名空间的 `<styleSheet>`，在顶层 `r.readChildren(...)` 按子元素本地名委托给对应子模块读取函数。`<extLst>` 由 `readStylesExtensions` 调用公共 `readExtLst` 分派。根节点下其他命名空间的元素会被跳过。对 `<styleSheet>` 内重复出现的单例容器（如重复 `<fonts>`、`<cellXfs>`、`<extLst>`）立即抛出 `XlsxError('INVALID_STYLES')`。
+
+`readDxf` 同时供样式表和[工作表条件格式](README.md#31-通用基元与-extlst-扩展模式)使用。两处的格式分量都采用 SpreadsheetML 主命名空间。样式表中的 `dxf` 跳过未知子元素。工作表的 `x14:dxf` 拒绝未知或命名空间错误的直接子元素，嵌套的 `extLst` 原文从工作表的 `xmlDocument()` 读取。
 
 ## 3. 顶层契约与区块映射
 
@@ -71,15 +74,19 @@ export interface StylesPart extends XmlPartModel {
 | `<fills>` | `Fill[]`：`<patternFill>` 与 `<gradientFill>` 互斥（按 XSD 校验） |
 | `<borders>` | `Border[]`：同时保留 Transitional `left`/`right` 与 Strict `start`/`end`，加 `top`/`bottom`/`diagonal`/`vertical`/`horizontal` 与对角线/外框标志 |
 | `<cellStyleXfs>` / `<cellXfs>` | `Xf[]`：原样保留 13 个属性与 `<alignment>`、`<protection>`，不做继承展开 |
-| `<cellStyles>` | `CellStyle[]`：`name`、`xfId`、`builtinId`、`iLevel`、`hidden`、`customBuiltin` |
+| `<cellStyles>` | `CellStyle[]`：`name`、`uid`、`xfId`、`builtinId`、`iLevel`、`hidden`、`customBuiltin`、`extLst` |
 | `<dxfs>` | `Dxf[]`：复用 `font`/`numFmt`/`fill`/`alignment`/`border`/`protection` 6 个子读取器 |
-| `<tableStyles>` | `TableStyles \| undefined`：保留 `defaultTableStyle`/`defaultPivotStyle` 与 `tableStyles` |
+| `<tableStyles>` | `TableStyles \| undefined`：保留 `defaultTableStyle`、`defaultPivotStyle`、`count` 与 `tableStyles` |
 | `<colors>` | `StyleColors \| undefined`：保留自定义 `<indexedColors>` 与 `<mruColors>` |
 | `<extLst>` | `StylesExtension[]` 按声明顺序保存切片器样式、时间线样式和未知扩展 |
 
 `type` 为 `slicerStyles` 或 `timelineStyles` 时，分别读取 `SlicerStylesExtension` 和 `TimelineStylesExtension`。两者都保留默认样式名和自定义样式列表。列表可以为空。自定义样式省略元素容器时，`slicerStyleElements` 或 `timelineStyleElements` 为 `undefined`。
 
 [切片器与时间线样式](../../research/xlsx/styles/slicer-timeline-styles.md)的 `dxfId` 分别引用 x14 和 x15 扩展的差量格式。这两个 `dxfs` 扩展由 `UnknownExtension` 保留，与顶层 `StylesPart.dxfs` 分开。Part Model 不解析表样式和差量格式引用，也不将默认样式名写入视图。
+
+`TableStyles.count` 和 `TableStyle.count` 分别保留文件声明的样式数和区域规则数。两者省略时均为 `undefined`，实际条数分别取 `tableStyles.length` 和 `tableStyleElements.length`。
+
+`TableStyle.uid` 读取样式定义上的 `xr9:uid`。Excel [重存时可能补写标识并重排差量格式](../../research/xlsx/styles/dxfs-table-styles.md#边界输入读取与重存)。读取原件时保留标识的省略状态，区域规则的 `dxfId` 只记录该文件中的索引。
 
 ## 4. 校验与错误边界（`INVALID_STYLES`）
 
@@ -89,8 +96,10 @@ export interface StylesPart extends XmlPartModel {
 2. **重复单例**：`<styleSheet>` 内重复出现同一容器元素（含重复 `<extLst>`）；`<font>` 内重复出现同名属性子元素；`<fill>` 同时含多个 `<patternFill>` / `<gradientFill>` 或重复同类子元素；`<border>` 内重复出现同侧边元素；`<xf>` / `<dxf>` 内重复出现单例子元素；`<colors>` 内重复出现 `<indexedColors>` 或 `<mruColors>`。
 3. **必填项与 XSD 词法范围**：
    - 必填属性缺失：`<numFmt>` 的 `numFmtId` / `formatCode`；`<stop>` 的 `position`；`<cellStyle>` 的 `xfId`；`<tableStyle>` 的 `name`；`<tableStyleElement>` 的 `type`；`<font>` 下带必填 `val` 的子元素（`name`、`charset`、`family`、`sz`、`vertAlign`、`scheme`）。
+   - `<tableStyle>` 声明了 `xr9:uid` 时，按 [`ST_Guid`](../../research/xlsx/revision-uids.md#规范) 校验。
    - 必填子元素缺失：`<stop>` 缺失必填的 `<color>` 子元素（或包含多个 `<color>`）。
    - 数值/布尔/十六进制/枚举非法：所有 `xsd:unsignedInt`、`xsd:int`、`xsd:double`、`xsd:boolean` 走 `common/xml-attr.ts` 严格词法校验；`rgb` 校验 8 位十六进制（`ST_UnsignedIntHex`）；所有 XSD 枚举属性严格白名单匹配。不对未实测的细粒度超 XSD 范围预先做硬拒绝。
+   - 命名样式的 `xr:uid` 须符合 `ST_Guid`。`cellStyle` 内仅允许一个可选的 SpreadsheetML `extLst`，其中只接受 SpreadsheetML 的 `ext` 作为扩展条目。未知扩展的载荷不做额外校验。
 4. **已识别的样式扩展**：按 URI 忽略大小写匹配，保留原有大小写。每个扩展要求一个命名空间和名称匹配的载荷。检查默认名称与自定义名称属性是否存在，同一类的自定义名称按原文判重。样式元素容器至多出现一次，出现时至少包含一个元素，类型须属于对应枚举且不可重复。`dxfId` 可省略，显式值须为无符号整数。名称按 `xsd:string` 保留，沿用样式表的取值范围规则，不额外限制未实测的字符数边界。
 5. **允许省略与宽松项**：
    - 空集合容器（如 `<numFmts/>`、`<dxfs count="0"/>`）正常返回空数组 `[]`；
@@ -246,6 +255,8 @@ ws?.cell('G1').style()?.index;         // 1
 ## 8. 命名样式查询
 
 一个命名样式包含名称声明和格式定义。名称声明是 `cellStyles` 中的 `CellStyle`，它的 `xfId` 指向 `cellStyleXfs` 中的格式记录。单元格可以关联这条记录，同时在自己的 `cellXfs` 记录中保存局部修改。详见[命名样式与单元格 XF](../../research/xlsx/styles/xf-application.md)。
+
+`CellStyle.uid` 读取 `xr:uid`，省略时为 `undefined`。[删除后同名重建](../../research/xlsx/styles/named-style-identifiers.md#原生写出)可以保留 `xfId` 而改变标识，因此不按名称或索引推导标识。`CellStyle.extLst` 只包含该声明上的扩展，列表为空或省略时返回 `[]`。
 
 ### 8.1 从工作簿查询
 

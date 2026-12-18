@@ -345,4 +345,77 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         // Broken hyperlink r:id throws INVALID_WORKSHEET
         expectErrorCode(() => ws.hyperlinks(), 'INVALID_WORKSHEET');
     });
+
+    it('按规范化 OPC 路径在工作簿内跨页签复用表格、透视表、切片器与批注 Part 实例', () => {
+        const X14_NS = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main';
+        const SLICER_REL = 'http://schemas.microsoft.com/office/2007/relationships/slicer';
+        const sheetXml = `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}" xmlns:x14="${X14_NS}">
+            <sheetData/>
+            <tableParts count="1"><tablePart r:id="rIdTable"/></tableParts>
+            <extLst>
+                <ext uri="{A8765BA9-456A-4DAB-B4F3-ACF838C121DE}">
+                    <x14:slicerList><x14:slicer r:id="rIdSlicer"/></x14:slicerList>
+                </ext>
+            </extLst>
+        </worksheet>`;
+        const sheetRels = `<Relationships xmlns="${REL_NS}">
+            <Relationship Id="rIdTable" Type="${OFFICE_REL_NS}/table" Target="../tables/table1.xml"/>
+            <Relationship Id="rIdPivot" Type="${OFFICE_REL_NS}/pivotTable" Target="../pivotTables/pivotTable1.xml"/>
+            <Relationship Id="rIdSlicer" Type="${SLICER_REL}" Target="../slicers/slicer1.xml"/>
+            <Relationship Id="rIdComments" Type="${OFFICE_REL_NS}/comments" Target="../comments1.xml"/>
+            <Relationship Id="rIdTC" Type="${THREADED_COMMENT_REL_TYPE}" Target="../threadedComments/threadedComment1.xml"/>
+        </Relationships>`;
+        const bytes = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/>
+            </Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                <sheets>
+                    <sheet name="First" sheetId="1" r:id="rId1"/>
+                    <sheet name="Second" sheetId="2" r:id="rId2"/>
+                </sheets>
+            </workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>
+                <Relationship Id="rId2" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet2.xml"/>
+            </Relationships>`,
+            'xl/worksheets/sheet1.xml': sheetXml,
+            'xl/worksheets/sheet2.xml': sheetXml,
+            'xl/worksheets/_rels/sheet1.xml.rels': sheetRels,
+            'xl/worksheets/_rels/sheet2.xml.rels': sheetRels,
+            'xl/tables/table1.xml': `<table xmlns="${SPREADSHEET_NS}" id="1" name="T1" displayName="T1" ref="A1:A2">
+                <tableColumns count="1"><tableColumn id="1" name="Col1"/></tableColumns>
+            </table>`,
+            'xl/pivotTables/pivotTable1.xml': `<pivotTableDefinition xmlns="${SPREADSHEET_NS}" name="PT1" cacheId="0" dataCaption="Values">
+                <location ref="A1:B2" firstHeaderRow="0" firstDataRow="1" firstDataCol="1"/>
+            </pivotTableDefinition>`,
+            'xl/slicers/slicer1.xml': `<slicers xmlns="${X14_NS}">
+                <slicer name="Region" cache="Slicer_Region" rowHeight="200000"/>
+            </slicers>`,
+            'xl/comments1.xml': `<comments xmlns="${SPREADSHEET_NS}">
+                <authors><author>A</author></authors>
+                <commentList><comment ref="A1" authorId="0"><text><t>Hi</t></text></comment></commentList>
+            </comments>`,
+            'xl/threadedComments/threadedComment1.xml': `<ThreadedComments xmlns="${TC_NS}">
+                <threadedComment ref="A1" dT="2026-06-15T10:00:00Z" personId="${P1}" id="${C1}">
+                    <text>Note</text>
+                </threadedComment>
+            </ThreadedComments>`,
+        });
+
+        const wb = openWorkbook(bytes);
+        const first = wb.worksheet('First');
+        const second = wb.worksheet('Second');
+        if (!first || !second) throw new Error('missing worksheets');
+
+        expect(first.parts.tables()[0]).toBe(second.parts.tables()[0]);
+        expect(first.parts.pivotTables()[0]).toBe(second.parts.pivotTables()[0]);
+        expect(first.parts.slicers()[0]).toBe(second.parts.slicers()[0]);
+        expect(first.parts.comments()).toBe(second.parts.comments());
+        expect(first.parts.threadedComments()).toBe(second.parts.threadedComments());
+    });
 });

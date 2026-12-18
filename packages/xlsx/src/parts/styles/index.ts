@@ -1,11 +1,9 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
-import type { XmlStartTag } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
-import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readBorders } from './borders.js';
 import type { Border } from './borders.js';
@@ -13,6 +11,7 @@ import { readCellStyles } from './cell-styles.js';
 import type { CellStyle } from './cell-styles.js';
 import { readStyleColors } from './colors.js';
 import type { StyleColors } from './colors.js';
+import { readOptionalCount } from './count.js';
 import { readDxfs } from './dxfs.js';
 import type { Dxf } from './dxfs.js';
 import { readStylesExtensions } from './extensions.js';
@@ -122,7 +121,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     numFmts = readNumFmts(r, partPath);
                     break;
                 case 'fonts':
@@ -133,7 +132,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     fonts = readFonts(r, partPath);
                     break;
                 case 'fills':
@@ -144,7 +143,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     fills = readFills(r, partPath);
                     break;
                 case 'borders':
@@ -155,7 +154,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     borders = readBorders(r, partPath);
                     break;
                 case 'cellStyleXfs':
@@ -166,7 +165,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     cellStyleXfs = readXfs(r, partPath);
                     break;
                 case 'cellXfs':
@@ -177,7 +176,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     cellXfs = readXfs(r, partPath);
                     break;
                 case 'cellStyles':
@@ -188,7 +187,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     cellStyles = readCellStyles(r, partPath);
                     break;
                 case 'dxfs':
@@ -199,7 +198,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     dxfs = readDxfs(r, partPath);
                     break;
                 case 'tableStyles':
@@ -210,7 +209,6 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
                     tableStyles = readTableStyles(r, child, partPath);
                     break;
                 case 'colors':
@@ -253,15 +251,4 @@ export function parseStylesPart(part: Part): StylesPart {
         colors,
         extLst: extLst ?? [],
     };
-}
-
-function validateOptionalCount(tag: XmlStartTag, partPath: string): void {
-    const rawCount = tag.attr('count');
-    if (rawCount !== undefined && parseUnsignedInt(rawCount) === undefined) {
-        throw new XlsxError(
-            'INVALID_STYLES',
-            `Invalid count ${JSON.stringify(rawCount)} on <${tag.name}> in ${partPath}`,
-            { path: partPath },
-        );
-    }
 }

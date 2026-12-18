@@ -68,6 +68,9 @@ export interface WorkbookParts {
     extendedProperties(): ExtendedPropertiesPart | undefined;
     customProperties(): CustomPropertiesPart | undefined;
     externalLinks(): readonly ExternalLinkPart[];
+    pivotCacheDefinition(cacheId: number): PivotCacheDefinitionPart | undefined;
+    pivotCacheDefinitions(): readonly PivotCacheDefinitionPart[];
+    pivotCacheRecords(cacheId: number): PivotCacheRecordsPart | undefined;
     persons(): PersonsPart | undefined;
 }
 
@@ -150,6 +153,7 @@ export interface WorksheetParts {
     readonly worksheet: WorksheetPart;
     tables(): readonly TablePart[];
     pivotTables(): readonly PivotTablePart[];
+    queryTables(): readonly QueryTablePart[];
     comments(): CommentsPart | undefined;
     threadedComments(): ThreadedCommentsPart | undefined;
     drawing(): DrawingPart | undefined;
@@ -241,7 +245,8 @@ export class FCell {
 4. **O(1) 单格批注反查索引**：`WorksheetEntityIndex` 为单格传统批注与单格线程批注建立坐标键 `Map`（首次命中优先），避免遍历 `ws.iterCells()` 时对每格线性扫描批注数组导致 O(N×M) 退化；遇到罕见多格范围线程批注时自动回退范围扫描以保持文档顺序。
 5. **线程批注无 `ref` 回复归属**：`[MS-XLSX]` 允许线程回复省略 `ref`、仅通过 `parentId` 挂在父批注下。索引构建时沿 `parentId` 链（带 `visited` 集合防环路）解析有效目标单元格，使其正确命中 `cell.threadedComments()`，同时不篡改 `reply.ref` 与 `partModel.ref`（保持 `undefined`）。
 6. **跨工作簿隔离校验**：向 `wb.definedName()` / `wb.definedNames()` 传入不属于当前 `FWorkbook` 的 `FSheet` 实例时抛出 `XlsxError('INVALID_WORKBOOK')`。
-7. **关系目标复用缓存**：当不同页签共享同一底层工作表、图表工作表、绘图或图表 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
+7. **绘图分支图表聚合**：`ws.parts.charts()` 与 `cs.parts.charts()` 按锚点顺序递归遍历绘图对象及 `mc:AlternateContent` 的各 `choices` 与 `fallback`（Part Model 规则见 [xlsx/README.md](./README.md#32-part-model-总览与按需加载策略)），按声明顺序收集全部普通 `c:chart` 并保留重复引用；任一分支中普通图表关系无效都在调用时立即抛出 `INVALID_CHART`。`cx:chart` 不纳入 `charts()`，通过 `DrawingGraphic.chartExRId` 自行定位。
+8. **关系目标复用缓存**：当同一工作簿内多条关系或多个页签共享同一底层工作表、图表工作表、表格、查询表、透视表、切片器视图、传统/线程批注、绘图、图表或透视缓存 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
 
 ## 4. 行列句柄与样式查询
 

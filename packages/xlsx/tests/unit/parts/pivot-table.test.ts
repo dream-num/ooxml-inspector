@@ -43,10 +43,11 @@ function worksheet(xml: string, links = link) {
 }
 
 describe('工作表透视表定义', () => {
-    it('沿 Strict 隐式关系读取，按目标路径复用，不触发缓存定义解析', () => {
+    it('沿 Strict 隐式关系读取，保留重复位置并按路径复用，不触发缓存定义解析', () => {
         const ws = worksheet(definition(), `${link}${link.replace('Id="report"', 'Id="again"')}`);
         const tables = ws.parts.pivotTables();
-        expect(tables).toHaveLength(1);
+        expect(tables).toHaveLength(2);
+        expect(tables[1]).toBe(tables[0]);
         expect(ws.parts.pivotTables()).toBe(tables);
         expect(tables[0]).toMatchObject({
             path: '/custom/report.xml',
@@ -56,6 +57,20 @@ describe('工作表透视表定义', () => {
             location: { ref: 'A1:C4', firstHeaderRow: 0 },
             extLst: [],
         });
+    });
+    it('后续透视表目标缺失时不缓存部分结果', () => {
+        const ws = worksheet(
+            definition(),
+            `${link}${link.replace('Id="report"', 'Id="missing"').replace('report.xml', 'absent.xml')}`,
+        );
+        for (let i = 0; i < 2; i++) {
+            expect(() => ws.parts.pivotTables()).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_PIVOT_TABLE',
+                    path: '/custom/absent.xml',
+                }),
+            );
+        }
     });
     it('不猜测未关联的文件，忽略其他类型的关系', () => {
         const ws = worksheet('<broken', link.replace('/pivotTable"', '/other"'));

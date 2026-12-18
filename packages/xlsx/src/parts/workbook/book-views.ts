@@ -3,6 +3,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { isSpreadsheetTag } from '../../common/namespace.js';
 import { parseSignedInt, parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readRevisionUid } from '../shared/revision-uid.js';
 
 /**
  * 工作簿窗口可见状态枚举（`ST_Visibility`，ECMA-376 Part 1 §18.18.89）。
@@ -15,6 +16,8 @@ export type WorkbookVisibility = 'visible' | 'hidden' | 'veryHidden';
  * @public
  */
 export interface WorkbookView {
+    /** 当前视图声明的 `xr2:uid`。 */
+    readonly uid: string | undefined;
     readonly visibility: WorkbookVisibility | undefined;
     readonly minimized: boolean | undefined;
     readonly showHorizontalScroll: boolean | undefined;
@@ -68,6 +71,7 @@ function readWorkbookView(tag: XmlStartTag, partPath: string): WorkbookView {
     }
 
     return {
+        uid: readRevisionUid(tag, partPath, 'INVALID_WORKBOOK'),
         visibility,
         minimized: parseOptionalBool(tag.attr('minimized'), 'minimized', partPath),
         showHorizontalScroll: parseOptionalBool(

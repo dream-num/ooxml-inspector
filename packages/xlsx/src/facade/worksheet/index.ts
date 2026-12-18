@@ -6,24 +6,22 @@ import { formatCellRef, parseCellRange, parseCellRef, parseColRef } from '../../
 import { isOfficeRelType } from '../../common/namespace.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
-import { parseCommentsPart } from '../../parts/comments/index.js';
 import type { CommentsPart } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
 import type { Person } from '../../parts/persons/index.js';
-import { parsePivotTablePart } from '../../parts/pivot-table/index.js';
 import type { PivotTablePart } from '../../parts/pivot-table/index.js';
+import type { QueryTablePart } from '../../parts/query-table/model.js';
 import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
 import type { RichText } from '../../parts/shared/rich-text.js';
+import type { SlicersPart } from '../../parts/slicers/index.js';
 import type { TablePart } from '../../parts/table/index.js';
-import {
-    THREADED_COMMENT_REL_TYPE,
-    parseThreadedCommentsPart,
-} from '../../parts/threaded-comments/index.js';
+import { THREADED_COMMENT_REL_TYPE } from '../../parts/threaded-comments/index.js';
 import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import type { SheetState } from '../../parts/workbook/index.js';
 import type { Cell, WorksheetPart } from '../../parts/worksheet/index.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 import type { StyleLookup } from '../style.js';
+import type { WorkbookRelLoader } from '../workbook/rel-loader.js';
 import { resolveCellValue } from './cell-value.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import { FCell } from './cell.js';
@@ -38,7 +36,6 @@ import type {
 import { WorksheetEntityIndex } from './indexes.js';
 import { FRange } from './range.js';
 import { FRow } from './row.js';
-import { createSlicerLoader } from './slicers.js';
 
 /**
  * 电子表格中的单张普通工作表高层门面；通过 `ws.parts` 统一暴露 1:1 OOXML Part Model，
@@ -51,14 +48,15 @@ export class FWorksheet {
     private readonly entities: WorksheetEntityIndex;
     private readonly getSharedStrings: () => readonly string[];
     private readonly getSharedStringsPart: () => SharedStringsPart | undefined;
-    private readonly resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart;
-    private readonly getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[];
+    private readonly relLoader: WorkbookRelLoader;
     private readonly loadComments: () => CommentsPart | undefined;
     private readonly loadThreadedComments: () => ThreadedCommentsPart | undefined;
 
     private drawingLoaded = false;
     private cachedDrawingPart: DrawingPart | undefined;
     private cachedPivotTables: readonly PivotTablePart[] | undefined;
+    private cachedQueryTables: readonly QueryTablePart[] | undefined;
+    private cachedSlicers: readonly SlicersPart[] | undefined;
     private cachedChartParts: readonly ChartPart[] | undefined;
     private dimensionLoaded = false;
     private cachedDimension: FRange | undefined;
@@ -94,8 +92,7 @@ export class FWorksheet {
         getSharedStrings: () => readonly string[],
         getSharedStringsPart: () => SharedStringsPart | undefined,
         getPerson: (id: string) => Person | undefined,
-        resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart,
-        getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[],
+        relLoader: WorkbookRelLoader,
     ) {
         this.tabIndex = tabIndex;
         this.name = name;
@@ -106,15 +103,14 @@ export class FWorksheet {
         this.rawWorksheet = part;
         this.getSharedStrings = getSharedStrings;
         this.getSharedStringsPart = getSharedStringsPart;
-        this.resolveDrawing = resolveDrawing;
-        this.getDrawingChartParts = getDrawingChartParts;
+        this.relLoader = relLoader;
 
         this.loadComments = createLazySingleRelPart({
             source: part.rawPart,
             ownerLabel: `Worksheet ${part.path}`,
             relLabel: 'comments',
             match: (rel) => isOfficeRelType(rel.type, 'comments'),
-            parse: parseCommentsPart,
+            parse: (target) => relLoader.parseCommentsPartCached(target),
             errorCode: 'INVALID_COMMENTS',
         });
         this.loadThreadedComments = createLazySingleRelPart({
@@ -122,7 +118,7 @@ export class FWorksheet {
             ownerLabel: `Worksheet ${part.path}`,
             relLabel: 'threadedComment',
             match: (rel) => rel.type === THREADED_COMMENT_REL_TYPE,
-            parse: parseThreadedCommentsPart,
+            parse: (target) => relLoader.parseThreadedCommentsPartCached(target),
             errorCode: 'INVALID_THREADED_COMMENTS',
         });
 
@@ -149,6 +145,7 @@ export class FWorksheet {
             this.rawPart,
             this.rawWorksheet,
             this.host,
+            () => this.relLoader.resolveTablePartsForWorksheet(this.rawWorksheet),
             this.loadComments,
             this.loadThreadedComments,
             getPerson,
@@ -158,11 +155,12 @@ export class FWorksheet {
             worksheet: part,
             tables: () => this.entities.tables(),
             pivotTables: () => this.loadPivotTables(),
+            queryTables: () => this.loadQueryTables(),
             comments: () => this.loadComments(),
             threadedComments: () => this.loadThreadedComments(),
             drawing: () => this.loadDrawingPart(),
             charts: () => this.loadChartParts(),
-            slicers: createSlicerLoader(part),
+            slicers: () => this.loadSlicers(),
         };
     }
 
@@ -437,23 +435,19 @@ export class FWorksheet {
         return sst.si[index];
     }
 
+    private loadQueryTables(): readonly QueryTablePart[] {
+        this.cachedQueryTables ??= this.relLoader.resolveQueryTablesForWorksheet(this.rawWorksheet);
+        return this.cachedQueryTables;
+    }
+
     private loadPivotTables(): readonly PivotTablePart[] {
-        if (this.cachedPivotTables) return this.cachedPivotTables;
-        const byPath = new Map<string, PivotTablePart>();
-        for (const rel of this.rawPart.relationships()) {
-            if (!isOfficeRelType(rel.type, 'pivotTable')) continue;
-            const part = this.rawPart.resolveRel(rel.id);
-            if (!part) {
-                throw new XlsxError(
-                    'INVALID_PIVOT_TABLE',
-                    `Missing internal pivotTable target for ${JSON.stringify(rel.id)} in ${this.path}`,
-                    { path: this.rawPart.resolveRelTarget(rel.id) ?? this.path },
-                );
-            }
-            if (!byPath.has(part.path)) byPath.set(part.path, parsePivotTablePart(part));
-        }
-        this.cachedPivotTables = [...byPath.values()];
+        this.cachedPivotTables ??= this.relLoader.resolvePivotTablesForPart(this.rawPart);
         return this.cachedPivotTables;
+    }
+
+    private loadSlicers(): readonly SlicersPart[] {
+        this.cachedSlicers ??= this.relLoader.resolveSlicersForWorksheet(this.rawWorksheet);
+        return this.cachedSlicers;
     }
 
     private loadDrawingPart(): DrawingPart | undefined {
@@ -465,7 +459,7 @@ export class FWorksheet {
             this.drawingLoaded = true;
             return undefined;
         }
-        const parsed = this.resolveDrawing(this.rawPart, ref.rId);
+        const parsed = this.relLoader.resolveDrawingForPart(this.rawPart, ref.rId);
         this.cachedDrawingPart = parsed;
         this.drawingLoaded = true;
         return parsed;
@@ -476,7 +470,7 @@ export class FWorksheet {
             return this.cachedChartParts;
         }
         const drawing = this.loadDrawingPart();
-        const charts = drawing !== undefined ? this.getDrawingChartParts(drawing) : [];
+        const charts = drawing !== undefined ? this.relLoader.resolveChartsForDrawing(drawing) : [];
         this.cachedChartParts = charts;
         return charts;
     }

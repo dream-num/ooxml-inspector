@@ -127,6 +127,12 @@ export interface XmlStartTag {
     attr(localName: string, namespaceUri?: string): string | undefined;
     /** 按需构造并返回全部非 `xmlns` / `xmlns:*` 声明属性。 */
     attrs(): readonly XmlAttr[];
+    /**
+     * 按前缀解析当前元素作用域内的命名空间 URI（含从祖先继承与内置 `xml`/`xmlns` 前缀）：
+     * - 传入 `''` 查询当前默认命名空间（`xmlns="..."`，被 `xmlns=""` 取消绑定时返回 `undefined`）；
+     * - 前缀未绑定时返回 `undefined`。
+     */
+    resolveNamespace(prefix: string): string | undefined;
 }
 
 /** @public */
@@ -187,6 +193,8 @@ export class XmlNode {
     attrs(): readonly XmlAttr[];
     /** 按本地名及可选命名空间读取属性值。 */
     attr(localName: string, namespaceUri?: string): string | undefined;
+    /** 按前缀解析当前元素作用域内的命名空间 URI（传入 `''` 查询默认命名空间）。 */
+    resolveNamespace(prefix: string): string | undefined;
 
     /** 拼接直系文本与 CDATA 子节点（保留空白）。 */
     text(): string;
