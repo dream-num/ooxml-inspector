@@ -153,6 +153,7 @@ export type {
     ExtraColorScheme,
     FontCollection,
     SupplementalFont,
+    ThemeEffectStyle,
     ThemeElements,
     ThemeFont,
     ThemeFontScheme,

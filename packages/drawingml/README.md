@@ -15,7 +15,7 @@ End users inspecting Office documents should install `ooxml-inspector` or `@ooxm
 ## Scope
 
 - **Standalone DrawingML Parts**:
-  - `parseThemePart(part)` → `ThemePart` (`a:theme`, Transitional & Strict) with `extLst` and lazy cached `xmlDocument()`.
+  - `parseThemePart(part)` → `ThemePart` (`a:theme`, Transitional & Strict) with color and font schemes, effect styles, `extLst`, and lazy cached `xmlDocument()`.
   - `parseChartPart(part)` → `ChartPart` (`c:chartSpace`, Transitional & Strict) covering all 16 ECMA-376 chart plot types, 4 axis types, series caches/formulas, titles, legends, data labels, trendlines, error bars, print settings, and `extLst`, with lazy cached `xmlDocument()`.
 - **Host-agnostic `a:` subtree streaming readers**:
   - Colors: `readDrawingColor`, `readDrawingColorElement`, `isDrawingColorTag`.

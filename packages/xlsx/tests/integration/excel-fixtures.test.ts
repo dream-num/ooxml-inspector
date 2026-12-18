@@ -1651,6 +1651,71 @@ describe('integration: XLSX fixtures', () => {
         expect(tc?.xmlDocument().root.name).toBe('ThreadedComments');
     });
 
+    it('Excel 重存保留四项主题效果样式，效果图占用独立位置', () => {
+        const wb = openWorkbook(loadFixture('excel-resaved/workbook/theme-effects.xlsx'));
+        const theme = wb.parts.theme();
+        const styles = theme?.themeElements.fmtScheme.effectStyleLst;
+        expect(styles).toMatchObject([
+            {
+                type: 'effectLst',
+                effectLst: {
+                    glow: { rad: 57150, color: { type: 'srgbClr', val: '0C2238' } },
+                    softEdge: { rad: 31750 },
+                },
+            },
+            { type: 'effectDag' },
+            {
+                type: 'effectLst',
+                effectLst: {
+                    outerShdw: {
+                        blurRad: 57150,
+                        dist: 19050,
+                        color: { transforms: [{ type: 'alpha', val: 63000 }] },
+                    },
+                },
+            },
+            {
+                type: 'effectLst',
+                effectLst: { glow: undefined, outerShdw: undefined, softEdge: undefined },
+            },
+        ]);
+        const graph = theme
+            ?.xmlDocument()
+            .root.child('themeElements')
+            ?.child('fmtScheme')
+            ?.child('effectStyleLst')
+            ?.children()[1]
+            ?.child('effectDag');
+        expect(graph?.child('effect')?.attr('ref')).toBe('fillLine');
+        expect(wb.parts.theme()).toBe(theme);
+    });
+
+    it('含三维属性的主题样式保留外阴影与重复位置', () => {
+        const wb = openWorkbook(loadFixture('excel-resaved/styles/theme-version-124226.xlsx'));
+        const styles = wb.parts.theme()?.themeElements.fmtScheme.effectStyleLst;
+        expect(
+            styles?.map((s) => (s.type === 'effectLst' ? s.effectLst.outerShdw?.dist : undefined)),
+        ).toEqual([20000, 23000, 23000]);
+    });
+
+    it('首次读取主题或解析主题色才拒绝无效果声明的样式', () => {
+        const files = unzipSync(loadFixture('excel-resaved/styles/theme-version-124226.xlsx'));
+        const part = 'xl/theme/theme1.xml';
+        const xml = strFromU8(files[part] ?? new Uint8Array());
+        files[part] = strToU8(
+            xml.replace(/<a:effectStyle>.*?<\/a:effectStyle>/s, '<a:effectStyle/>'),
+        );
+        const wb = openWorkbook(zipSync(files));
+        const color = wb.worksheet('Style')?.cell('A5').style()?.font?.color;
+        expect(color?.partModel.theme).toBe(4);
+        const error = expect.objectContaining({
+            code: 'INVALID_THEME',
+            path: '/xl/theme/theme1.xml',
+        });
+        expect(() => color?.rgb).toThrowError(error);
+        expect(() => wb.parts.theme()).toThrowError(error);
+    });
+
     it('reads xl/theme/theme1.xml via Workbook.parts.theme() on real Excel fixture', () => {
         const wb = openWorkbook(loadFixture('excel-native/workbook/sheets-and-chart-tabs.xlsx'));
         const theme = wb.parts.theme();
@@ -1685,7 +1750,12 @@ describe('integration: XLSX fixtures', () => {
         expect(
             theme?.themeElements.fontScheme.minorFont.fonts.find((f) => f.script === 'Hans'),
         ).toEqual({ script: 'Hans', typeface: '等线' });
-        expect(theme?.themeElements.fmtScheme).toEqual({ name: 'Office' });
+        expect(theme?.themeElements.fmtScheme.name).toBe('Office');
+        expect(theme?.themeElements.fmtScheme.effectStyleLst).toMatchObject([
+            { type: 'effectLst', effectLst: { outerShdw: undefined } },
+            { type: 'effectLst', effectLst: { outerShdw: undefined } },
+            { type: 'effectLst', effectLst: { outerShdw: { dist: 19050 } } },
+        ]);
         expect(theme?.xmlDocument().root.name).toBe('theme');
         expect(wb.parts.theme()).toBe(theme);
 

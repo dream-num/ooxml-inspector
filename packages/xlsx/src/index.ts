@@ -103,6 +103,7 @@ export type {
     SchemeColorVal,
     SupplementalFont,
     SystemColorVal,
+    ThemeEffectStyle,
     ThemeElements,
     ThemeFont,
     ThemeFontScheme,
