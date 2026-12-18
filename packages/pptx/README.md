@@ -4,6 +4,13 @@ English | [中文](./README.zh-CN.md)
 
 Read-only PresentationML (`.pptx` / `.pptm` / `.potx`) inspector in pure TypeScript with three progressive inspection levels: **Facade · Part Model · XML Tree**.
 
+Current scope covers the presentation root part (`ppt/presentation.xml`), `FPresentation`, OPC core properties (`docProps/core.xml`), and Part-level lazy `xmlDocument()` / `rawPackage` access; individual slide parts (`slide*.xml`), layouts, masters, and notes are not yet modeled as Part Models and can be inspected via `pres.rawPackage`.
+
+## Runtime & Dependencies
+
+- **Runtimes**: Node.js 20+, Bun, and modern browsers (ESM, pure TypeScript/JavaScript, no native bindings).
+- **Peer dependencies**: None.
+
 ## Installation
 
 ```bash

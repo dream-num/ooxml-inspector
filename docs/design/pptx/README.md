@@ -1,6 +1,6 @@
 # `@ooxml-inspector/pptx` 模块总体设计
 
-`@ooxml-inspector/pptx` 是面向程序化读取、单元测试、评测系统与导出检查的 PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口包。包内部组合 `@ooxml-inspector/opc`、`@ooxml-inspector/xml` 与 `@ooxml-inspector/drawingml`，沿用与 `@ooxml-inspector/xlsx` 一致的三层架构：流式解析直出纯数据 Part Model、Part 级按需 `xmlDocument()` 以及忠实 Part Model 与 Facade 分离。
+`@ooxml-inspector/pptx` 是面向程序化读取、单元测试、评测系统与导出检查的 PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口包。当前依托 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml` 实现 `ppt/presentation.xml` 的流式忠实解析与 `FPresentation` 门面，并声明 `@ooxml-inspector/drawingml` 依赖供后续 `defaultTextStyle`、幻灯片图形/文本与主题复用，整体沿用与 `@ooxml-inspector/xlsx` 一致的三层架构。
 
 - 整体架构：[../architecture.md](../architecture.md)
 - XML 底座设计：[../xml.md](../xml.md)
@@ -25,7 +25,7 @@ flowchart TB
 ```
 
 - **Part Model（`src/parts/*`）**：单遍流式读取单个 PresentationML Part，1:1 忠实保留声明与省略态（`undefined`）；常规子元素保持纯只读数据不持有 `XmlNode`，未建模 `<p:extLst>` 条目以独立 `XmlNode`（`UnknownExtension`）无损保留；每个 Part 级模型实现 `XmlPartModel`，提供懒解析缓存的 `xmlDocument()`。
-- **Facade（`src/facade/*`）**：统一使用 `F*` 前缀（当前落地 `FPresentation`），负责入口定位、按需懒加载关联 Part（`.parts`）、常用语义查询（如幻灯片尺寸与页序信息）及跨 Part 引用校验。
+- **Facade（`src/facade/*`）**：统一使用 `F*` 前缀（当前落地 `FPresentation`），负责经 `officeDocument` 关系定位入口、补全 `firstSlideNum` 规范默认值、投影幻灯片条目元信息，并通过 `.parts` 暴露已解析的 `presentation` 与按需读取的 `coreProperties()`；当前尚未加载 `slide*.xml` 等下级 Part，也不校验 `slideEntries[].rId` 是否指向有效目标（留待后续落地 `SlidePart` / `FSlide` 时按需校验）。
 - **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如 `defaultTextStyle`、后续待建模的 `slide*.xml`、`slideLayouts`、`slideMasters` 与 `<mc:AlternateContent>`）。
 
 ## 2. 目录布局
@@ -56,8 +56,8 @@ packages/pptx/
 
 按 `pml.xsd` `CT_Presentation` 严格校验子元素顺序、基数、属性词法与值域，省略的可选标量保留 `undefined`，省略的列表容器（`sldMasterIdLst`、`sldIdLst`、`extLst`）返回空数组 `[]`：
 
-- 列表与引用：`sldMasterIds`（`id?: number`、`rId: string`、`extLst`）、`notesMasterId`（`rId`、`extLst`）、`handoutMasterId`（`rId`、`extLst`）、`sldIds`（`id: number`、`rId: string`、`extLst`，保持文档顺序）；
-- 尺寸：`sldSz`（可选 `cx`/`cy` EMU 与可选 `type: SlideSizeType`）、`notesSz`（必填 `cx`/`cy` EMU）；
+- 列表与引用：`sldMasterIds`（`id: number | undefined`、`rId: string`、`extLst`）、`notesMasterId`（`rId`、`extLst`）、`handoutMasterId`（`rId`、`extLst`）、`sldIds`（`id: number`、`rId: string`、`extLst`，保持文档顺序）；
+- 尺寸：`sldSz`（元素可选；出现时 `cx`/`cy` EMU 必填，`type: SlideSizeType | undefined` 可选）、`notesSz`（必填，`cx`/`cy` EMU 必填）；
 - 顶层属性：`serverZoom`（折算为千分之一百分点，Strict 须带 `%`，Transitional 兼容整数与 `%`）、`firstSlideNum`、`showSpecialPlsOnTitleSld`、`rtl`、`removePersonalInfoOnSave`、`compatMode`、`strictFirstAndLastChars`、`embedTrueTypeFonts`、`saveSubsetFonts`、`autoCompressPictures`、`bookmarkIdSeed`、`conformance`；
 - 扩展：`extLst: readonly PresentationExtension[]`（未建模扩展保留为 `UnknownExtension`）；
 - 未建模可选区块（`smartTags`、`embeddedFontLst`、`custShowLst`、`photoAlbum`、`custDataLst`、`kinsoku`、`defaultTextStyle`、`modifyVerifier`）：解析时校验顺序与单次出现约束后跳过，调用方可通过 `xmlDocument()` 无损读取（`defaultTextStyle` 待 `@ooxml-inspector/drawingml` 暴露 `CT_TextListStyle` 读取器后直接接入）。
@@ -105,7 +105,7 @@ export class FPresentation {
 | `PptxError.code` | 触发条件 |
 | --- | --- |
 | `MISSING_PRESENTATION` | 包根关系中找不到 `officeDocument` 目标 Part，或该关系指向外部/缺失目标 |
-| `INVALID_PRESENTATION` | `presentation.xml` 根节点不是 `<presentation>`，子元素乱序或重复，缺少必填 `<notesSz>`，必填属性缺失，或枚举/数值/百分比/扩展结构非法 |
+| `INVALID_PRESENTATION` | `presentation.xml` 根节点不是 `<presentation>`，子元素乱序或重复，缺少必填 `<notesSz>`，必填属性缺失，同列表内 `sldId/@id` 或 `sldMasterId/@id` 重复，或枚举/数值/百分比/扩展结构非法 |
 
 ## 5. 解析规则实测依据索引
 

@@ -60,7 +60,7 @@
 
 观察结果：
 - 4:3 标准画布显式写出 `type="screen4x3"`，而默认 16:9 宽屏（13.333 × 7.5 英寸）省略 `type`（规格上 10 × 5.625 英寸才对应 `screen16x9`）。
-- 增删幻灯片时，`ppt/_rels/presentation.xml.rels` 中既有关系的 `rId` 会重新编号（例如 `presProps` 从 `rId2` 变为 `rId3`），不能假定 `rId` 与目标路径固定对应。
+- 增删幻灯片时，`ppt/_rels/presentation.xml.rels` 中既有关系的 `rId` 会重新编号（例如 `presProps` 在[空白宽屏样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/empty-widescreen.pptx)中为 `rId2`，在 2 页的[多页与画布尺寸样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx)中变为 `rId4`），不能假定 `rId` 与目标路径固定对应。
 
 ### 边界输入读取与重存
 

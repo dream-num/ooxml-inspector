@@ -7,9 +7,21 @@ const XML_SIGNED_INT_PATTERN = /^[+-]?\d+$/;
 const XML_UNSIGNED_INT_PATTERN = /^\+?\d+$/;
 const PCT_PATTERN = /^-?[0-9]+(?:\.[0-9]+)?%$/;
 
-/** 仅裁剪 XML 1.0 空白字符（`#x20 | #x9 | #xD | #xA`）。 */
+function isXmlWsChar(code: number): boolean {
+    return code === 0x20 || code === 0x09 || code === 0x0d || code === 0x0a;
+}
+
+/** 仅裁剪 XML 1.0 空白字符（`#x20 | #x9 | #xD | #xA`），线性时间避免正则回溯。 */
 export function trimXmlWs(raw: string): string {
-    return raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+    let start = 0;
+    let end = raw.length;
+    while (start < end && isXmlWsChar(raw.charCodeAt(start))) {
+        start += 1;
+    }
+    while (end > start && isXmlWsChar(raw.charCodeAt(end - 1))) {
+        end -= 1;
+    }
+    return start === 0 && end === raw.length ? raw : raw.slice(start, end);
 }
 
 /** 解析 `xsd:int`（`-2147483648`–`2147483647`）。 */

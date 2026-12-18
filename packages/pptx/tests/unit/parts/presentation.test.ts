@@ -8,6 +8,7 @@ import {
     PRESENTATION_NS,
     PRESENTATION_STRICT_NS,
 } from '../../../src/common/namespace.js';
+import { trimXmlWs } from '../../../src/common/xml-attr.js';
 import { PptxError } from '../../../src/errors.js';
 import { parsePresentationPart } from '../../../src/parts/presentation/index.js';
 
@@ -95,10 +96,29 @@ describe('parsePresentationPart', () => {
         ]);
         expect(model.sldSz).toEqual({ cx: 9144000, cy: 6858000, type: 'screen4x3' });
         expect(model.extLst).toHaveLength(1);
-        expect(model.extLst[0]?.type).toBe('unknown');
-        expect(model.extLst[0]?.uri).toBe('{ROOT-EXT}');
-        expect(() => JSON.stringify(model.extLst[0]?.node)).not.toThrow();
+        const rootExt = model.extLst[0];
+        expect(rootExt?.type).toBe('unknown');
+        expect(rootExt?.uri).toBe('{ROOT-EXT}');
+        expect(rootExt?.node).toBeDefined();
+        expect(rootExt?.node.name).toBe('ext');
+        expect(rootExt?.node.namespace).toBe(PRESENTATION_NS);
+        expect(rootExt?.node.attr('uri')).toBe('{ROOT-EXT}');
+        expect(rootExt?.node.findFirst('sectionLst')?.namespace).toBe('urn:p14');
+        expect(rootExt?.node.rawStr()).toContain('p14:sectionLst');
+        expect(() => JSON.stringify(rootExt?.node)).not.toThrow();
         expect(model.xmlDocument().findFirst('defaultTextStyle')).toBeDefined();
+    });
+
+    it('trims XML 1.0 whitespace linearly without stripping non-XML whitespace', () => {
+        const longInternalSpaces = `a${' '.repeat(50_000)}b`;
+        expect(trimXmlWs(` \t\r\n${longInternalSpaces}\n\r\t `)).toBe(longInternalSpaces);
+        expect(trimXmlWs('\u00a0\f\vtest\u00a0')).toBe('\u00a0\f\vtest\u00a0');
+
+        const part = makePresentationPart(
+            `<p:presentation xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:notesSz cx="6858000" cy="9144000"/><p:extLst><p:ext uri="  {${' '.repeat(40_000)}}  "/></p:extLst></p:presentation>`,
+        );
+        const model = parsePresentationPart(part);
+        expect(model.extLst[0]?.uri).toBe(`{${' '.repeat(40_000)}}`);
     });
 
     it('supports Strict OOXML namespaces and percentage syntax while rejecting bare integer percentage in Strict', () => {

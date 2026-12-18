@@ -4,6 +4,13 @@
 
 纯 TypeScript 实现的 PresentationML（`.pptx` / `.pptm` / `.potx`）只读检查包，提供 **Facade · Part Model · XML Tree** 三层渐进检查视图。
 
+当前起步范围覆盖演示文稿主 Part（`ppt/presentation.xml`）、`FPresentation` 门面、OPC 核心属性（`docProps/core.xml`）及 Part 级按需 `xmlDocument()` / `rawPackage` 下钻；单页幻灯片（`slide*.xml`）、版式、母版与备注尚未建立 Part Model，可通过 `pres.rawPackage` 直接检查。
+
+## 运行环境与依赖
+
+- **运行环境**：Node.js 20+、Bun 与现代浏览器（ESM，纯 TypeScript/JavaScript，无原生绑定）。
+- **Peer Dependencies**：无。
+
 ## 安装
 
 ```bash

@@ -11,14 +11,20 @@
 | `synthetic` | 直接构造 OOXML 或编辑任何母本的 XML、关系、包结构。重存后再次手改也归此类 |
 | `third-party` | 由其他库或软件直接生成。注明生成工具及版本，外部取得的文件另记上游出处和复用许可 |
 
+只用 PowerPoint 打开、读取或截图不改变来源。仅脱敏与验证无关的信息也不改变分类。下载渠道、文件名和文档属性都不足以证明生成器。新文件先核实再入库。
+
 ### 路径和命名
 
 - 按 `来源/功能域/场景.pptx` 归档。跨域样张只存一份，其他测试复用。保留原始扩展名。
 - 场景名用小写英文和连字符，写清对象与区分条件。省去来源后缀、临时编号、日期和无说明的缩写。
+- 输入与直接重存件保持同一功能域和文件名，如 `synthetic/presentation/swapped-slide-order.pptx` 和 `powerpoint-resaved/presentation/swapped-slide-order.pptx`。同名冲突时追加编辑动作、生成器短名或其他区分条件。
+- 优先保留原生件、有独立证据价值的重存件和可复用的边界输入。单属性变化优先在测试中基于母本构造。
 
 ### 登记与核对
 
-以下 PowerPoint 制样与重存使用 Microsoft PowerPoint for Mac 16.115.3（build 16.115.26112915，zh-CN）。脱敏范围包括 `docProps/core.xml` 中的作者与最后修改人（替换为 `fixture`），其余 Part 与原始写出字节一致。测试核对首列路径与实际文件一一对应。
+每个文件在对应来源表中占一行，首列链接到样张。记录生成工具与版本、母本与主要改动、覆盖规则。同组共用信息可在表前说明。库内母本使用相对链接，未入库的母本说明构造方式。测试核对首列路径与实际文件一一对应。
+
+以下 PowerPoint 制样与重存使用 Microsoft PowerPoint for Mac 16.115.3（build 16.115.26112915，zh-CN）。脱敏范围包括 `docProps/core.xml` 中的作者与最后修改人（替换为 `fixture`），其余 Part 与原始写出字节一致。
 
 ## PowerPoint 原生（`powerpoint-native`）
 
