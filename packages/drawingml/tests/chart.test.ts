@@ -605,18 +605,43 @@ describe('图表样式分支', () => {
         expect(part.style).toBeUndefined();
         expect(part.styleAlternatives).toStrictEqual({
             choices: [
-                { requires: 'u', style: undefined, c14Style: undefined },
-                { requires: ' v  u ', style: undefined, c14Style: 148 },
+                {
+                    requires: 'u',
+                    requiresNamespaces: ['urn:other'],
+                    style: undefined,
+                    c14Style: undefined,
+                },
+                {
+                    requires: ' v  u ',
+                    requiresNamespaces: [
+                        'http://schemas.microsoft.com/office/drawing/2007/8/2/chart',
+                        'urn:other',
+                    ],
+                    style: undefined,
+                    c14Style: 148,
+                },
             ],
             fallback: { style: 48 },
         });
+    });
+
+    it('按各 Choice 的作用域解析前缀，保留重复项', () => {
+        const first = '<m:Choice xmlns:u="urn:local" Requires="u u"><c:style val="2"/></m:Choice>';
+        const next = '<m:Choice Requires="u"><c:style val="1"/></m:Choice>';
+        const part = parseChartXml(wrap(alternate(first + next) + chart));
+        expect(part.styleAlternatives?.choices.map((c) => c.requiresNamespaces)).toEqual([
+            ['urn:local', 'urn:local'],
+            ['urn:other'],
+        ]);
     });
 
     it('标准样式可以单独出现在 Choice 中，区分空 Fallback 和省略', () => {
         const standard = '<m:Choice Requires="u"><c:style val="1"/></m:Choice>';
         const part = parseChartXml(wrap(alternate(standard) + chart));
         expect(part.styleAlternatives).toStrictEqual({
-            choices: [{ requires: 'u', style: 1, c14Style: undefined }],
+            choices: [
+                { requires: 'u', requiresNamespaces: ['urn:other'], style: 1, c14Style: undefined },
+            ],
             fallback: undefined,
         });
         expect(
@@ -627,6 +652,10 @@ describe('图表样式分支', () => {
 
     it('无关分支不占用样式位置，也不向下搜索同名元素', () => {
         const other = alternate('<m:Choice Requires="u"><u:other><v:style/></u:other></m:Choice>');
+        expect(
+            parseChartXml(wrap(other.replace('Requires="u"', 'Requires="unused"') + chart))
+                .styleAlternatives,
+        ).toBeUndefined();
         const part = parseChartXml(wrap(`${other}<c:style val="2"/>${chart}${other}`));
         expect(part.style).toBe(2);
         expect(part.styleAlternatives).toBeUndefined();
@@ -644,6 +673,13 @@ describe('图表样式分支', () => {
         pair.replace('"48"', '"0"'),
         pair.replace('"48"', '"49"'),
         pair.replace('"48"', '"47"'),
+        ...['missing', 'v missing', '123', 'v:u', 'xmlns'].map((p) =>
+            pair.replace('Requires="v"', `Requires="${p}"`),
+        ),
+        alternate(`<m:Choice Requires="unknown"><u:other/></m:Choice>${choice}${fallback}`),
+        alternate(`<c:style val="1"/>${choice}${fallback}`),
+        alternate(`${choice}<v:style val="148"/>${fallback}`),
+        alternate('<c:style val="1"/>'),
         pair.replace('Requires="v"', 'Requires=" "'),
         pair.replace('Requires=', 'm:Requires='),
         pair.replace('<m:Fallback>', '<m:Fallback xml:space="preserve">'),

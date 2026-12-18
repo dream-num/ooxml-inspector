@@ -68,8 +68,8 @@
 - `ChartPart`（实现 `DrawingMlPartModel`，提供 `path`、`rawPart` 与懒解析缓存的 `xmlDocument()`）：
   - 顶层属性：`date1904`、`lang`、`roundedCorners`、`style`、`styleAlternatives`、`clrMapOvr`、`pivotSource`、`protection`、`chart`、`spPr`、`txPr`、`externalData`、`printSettings`、`userShapesRId`、`extLst: readonly DrawingExtension[]`（按 `dml-chart.xsd` `CT_Extension`，`uri` 可选；尽管 XSD 的 `<xsd:any processContents="lax"/>` 默认 `minOccurs="1"`，真实 Excel 会写出零子元素的自闭合 `<c:ext uri="..."/>`，因此刻意不对未知 `<c:ext>` 强校验子元素个数，仅在后续为特定 URI 强类型建模时校验其载荷结构）。
   - [图表样式](../research/drawingml/chart-styles.md)占一个位置。直接声明读入 `style`（1–48）。含已建模样式的 `mc:AlternateContent` 读入 `styleAlternatives: ChartStyleAlternatives | undefined`，此时 `style` 仍为 `undefined`。两种写法在 Excel 中可以读到相同编号，但重存后仍有区别。
-    - `choices` 按文档顺序保留 `requires` 原文及各分支直接声明的 `style` 或 `c14Style`（101–148）。未知内容不占用样式字段，原文可查 `xmlDocument()`。省略回退分支时 `fallback` 为 `undefined`，空回退分支则保留对象。
-    - 扩展编号必须比同组 `fallback.style` 大 100。违反这项局部约束、编号越界、分支顺序或样式位置错误时抛出 `INVALID_CHART`。不解析 `Requires` 的前缀绑定，不选择生效分支，也不展开嵌套的备选内容。
+    - `choices` 按文档顺序保留 `requires` 原文及各分支直接声明的 `style` 或 `c14Style`（101–148）。未知内容不占用样式字段，原文可查 `xmlDocument()`。`requiresNamespaces` 按 `Choice` 处的前缀绑定列出 URI，顺序与 `requires` 中的前缀一致，重复项保留。省略回退分支时 `fallback` 为 `undefined`，空回退分支则保留对象。
+    - 扩展编号必须比同组 `fallback.style` 大 100。违反这项局部约束、编号越界、前缀未绑定、分支顺序或样式位置错误时抛出 `INVALID_CHART`。读取器不选择生效分支，也不展开嵌套的备选内容。
   - `chart: Chart`：`title`（`ChartTx` 支持 `strRef` 与 `rich` 复用 `DrawingTextBody`）、`autoTitleDeleted`、`view3D`、`plotArea`、`legend`、`plotVisOnly`、`dispBlanksAs`、`showDLblsOverMax`、`extLst: readonly ChartExtension[]`。
     - `ChartPart.chart.extLst` 只读图表主体扩展，与根上的 `ChartPart.extLst` 分开。按[样张中的 URI](../research/drawingml/chart-data-display.md) 忽略大小写识别 `dataDisplayOptions16`，保留 URI 大小写和条目顺序。已知载荷结构或布尔词法非法时抛出 `INVALID_CHART`。其他条目（含未写 URI 的条目）保留为 `UnknownDrawingExtension`。
     - 缺少 `dispNaAsBlank` 元素时该字段为 `undefined`。元素存在但省略 `val` 时读为 `false`，依据是 `CT_BooleanFalse` 的默认值和 Excel 重存结果。可通过 `xmlDocument()` 检查原始写法。该开关与 `dispBlanksAs` 分别读取，不推算图表显示效果。

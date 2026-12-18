@@ -1915,7 +1915,16 @@ describe('integration: XLSX fixtures', () => {
         expect(c1?.roundedCorners).toBe(false);
         expect(c1?.style).toBeUndefined();
         expect(c1?.styleAlternatives).toStrictEqual({
-            choices: [{ requires: 'c14', style: undefined, c14Style: 102 }],
+            choices: [
+                {
+                    requires: 'c14',
+                    requiresNamespaces: [
+                        'http://schemas.microsoft.com/office/drawing/2007/8/2/chart',
+                    ],
+                    style: undefined,
+                    c14Style: 102,
+                },
+            ],
             fallback: { style: 2 },
         });
         if (c1?.chart.title?.tx?.type === 'rich') {
