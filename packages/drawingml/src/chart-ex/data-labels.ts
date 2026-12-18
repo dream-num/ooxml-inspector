@@ -2,12 +2,14 @@ import type { XmlStartTag } from '@ooxml-inspector/xml';
 import type { ChartDataLabelPos } from '../chart/data.js';
 import type { ChartNumFmt } from '../chart/values.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
-import { DRAWINGML_MAIN_NS } from '../common/namespace.js';
-import { readDrawingShapeProperties } from '../main/shape-props.js';
 import type { DrawingShapeProperties } from '../main/shape-props.js';
-import { readDrawingTextBody } from '../main/text-body.js';
 import type { DrawingTextBody } from '../main/text-body.js';
-import { DRAWINGML_CHART_EX_NS } from './reader.js';
+import {
+    readNumberFormat,
+    readShapeProperties,
+    readTextProperties,
+    rejectCxChildren,
+} from './formatting.js';
 import type { ChartExReader } from './reader.js';
 
 /** ChartEx 系列或单个数据点的标签属性，仅保留本层声明。 @public */
@@ -45,14 +47,6 @@ const properties = ['numFmt', 'spPr', 'txPr', 'visibility', 'separator'];
 const pointOrder = [...properties, 'extLst'];
 const collectionOrder = [...properties, 'dataLabel', 'dataLabelHidden', 'extLst'];
 
-function rejectCxChildren(r: ChartExReader, tag: XmlStartTag) {
-    r.xml.readChildren((child) => {
-        if (child.namespace === DRAWINGML_CHART_EX_NS) {
-            r.fail(`Unexpected <cx:${child.name}> in <cx:${tag.name}>`);
-        }
-    });
-}
-
 function readLabelProperties(
     r: ChartExReader,
     tag: XmlStartTag,
@@ -69,23 +63,13 @@ function readLabelProperties(
         (child) => {
             switch (child.name) {
                 case 'numFmt':
-                    numFmt = {
-                        formatCode: r.required(child, 'formatCode'),
-                        sourceLinked: r.bool(child, 'sourceLinked'),
-                    };
-                    rejectCxChildren(r, child);
+                    numFmt = readNumberFormat(r, child);
                     break;
                 case 'spPr':
-                    spPr = readDrawingShapeProperties(
-                        r.xml,
-                        child,
-                        DRAWINGML_MAIN_NS,
-                        'INVALID_CHART',
-                        r.path,
-                    );
+                    spPr = readShapeProperties(r, child);
                     break;
                 case 'txPr':
-                    txPr = readDrawingTextBody(r.xml, DRAWINGML_MAIN_NS, 'INVALID_CHART', r.path);
+                    txPr = readTextProperties(r);
                     break;
                 case 'visibility':
                     visibility = {

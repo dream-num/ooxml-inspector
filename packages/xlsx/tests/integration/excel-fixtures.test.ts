@@ -3745,3 +3745,35 @@ it('ChartEx 系列的数据标签保留显式开关、省略的位置和隐藏�
         },
     ]);
 });
+
+it('ChartEx 数值轴保留标题、千位单位、空单位标签、主次刻度线和轴线宽度', () => {
+    const parts = openWorkbook(
+        loadFixture('excel-native/drawing/chartex-axis-settings.xlsx'),
+    ).worksheetAt(0)?.parts;
+    expect(parts?.chartEx()[0]?.chart?.plotArea.axes).toMatchObject([
+        { id: 0, catScaling: { gapWidth: 0.5 }, title: undefined, tickLabels: { extLst: [] } },
+        {
+            id: 1,
+            title: { tx: { txData: { v: 'Sales' } } },
+            units: { unit: 'thousands', unitsLabel: { tx: undefined, extLst: [] } },
+            majorGridlines: { spPr: undefined },
+            minorGridlines: { spPr: undefined },
+            majorTickMarks: { type: 'out' },
+            minorTickMarks: { type: 'cross' },
+            tickLabels: { extLst: [] },
+            spPr: { ln: { w: 28575 } },
+        },
+    ]);
+});
+
+it('排列图第三根轴独立声明百分比单位，漏斗图保留原始轴编号', () => {
+    const parts = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx'))
+        .worksheetAt(0)
+        ?.parts.chartEx();
+    expect(parts?.[3]?.chart?.plotArea.axes[2]).toMatchObject({
+        id: 2,
+        valScaling: { min: 0, max: 1 },
+        units: { unit: 'percentage', unitsLabel: undefined },
+    });
+    expect(parts?.[4]?.chart?.plotArea.axes).toMatchObject([{ id: 1, tickLabels: { extLst: [] } }]);
+});

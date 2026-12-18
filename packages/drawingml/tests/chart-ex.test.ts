@@ -508,3 +508,124 @@ describe('ChartEx 数据标签', () => {
         );
     });
 });
+
+describe('ChartEx 坐标轴', () => {
+    function axis(body: string) {
+        const axes = `<axis id="5"><valScaling min="0"/>${body}</axis><axis id="2"><catScaling/></axis>`;
+        const result = parse(wrap(data + plot('', axes))).chart?.plotArea.axes;
+        expect(result?.[1]).toMatchObject({ id: 2, catScaling: { gapWidth: undefined } });
+        return result?.[0];
+    }
+    it('区分省略、空容器与显式关闭，忽略外部命名空间同名元素', () => {
+        expect(axis('<a:title/><a:units/><a:tickLabels/>')).toMatchObject({
+            title: undefined,
+            units: undefined,
+            majorGridlines: undefined,
+            minorGridlines: undefined,
+            majorTickMarks: undefined,
+            minorTickMarks: undefined,
+            tickLabels: undefined,
+            numFmt: undefined,
+            spPr: undefined,
+            txPr: undefined,
+        });
+        expect(
+            axis(
+                '<title/><units/><majorGridlines/><majorTickMarks/><minorTickMarks type="none"/><tickLabels/><numFmt formatCode=""/>',
+            ),
+        ).toMatchObject({
+            title: { tx: undefined, offset: undefined },
+            units: { unit: undefined, unitsLabel: undefined, extLst: [] },
+            majorGridlines: { spPr: undefined, extLst: [] },
+            majorTickMarks: { type: undefined, extLst: [] },
+            minorTickMarks: { type: 'none' },
+            tickLabels: { extLst: [] },
+            numFmt: { formatCode: '', sourceLinked: undefined },
+        });
+    });
+    it('分别保留标题偏移、单位标签、两级网格和刻度、格式及每个节点的扩展', () => {
+        const ext = (uri: string) => `<extLst><ext uri="${uri}"><a:entry/></ext></extLst>`;
+        const line = '<spPr><a:ln w="12700"/></spPr>';
+        const text = '<txPr><a:bodyPr wrap="none"/><a:p/></txPr>';
+        const x =
+            axis(`<title><tx><txData><f>AxisName</f><v>Title</v></txData></tx>${line}${text}<offset top="-1.25" left="2e-1"/>${ext('title')}</title>
+        <units unit="millions"><unitsLabel><tx><rich><a:bodyPr/><a:p><a:r><a:t>USD</a:t></a:r></a:p></rich></tx>${line}${text}${ext('label')}</unitsLabel>${ext('units')}</units>
+        <majorGridlines>${line}${ext('major')}</majorGridlines><minorGridlines>${ext('minor')}</minorGridlines>
+        <majorTickMarks type="in">${ext('in')}</majorTickMarks><minorTickMarks type="cross">${ext('cross')}</minorTickMarks>
+        <tickLabels>${ext('tick')}</tickLabels><numFmt formatCode="0.0%" sourceLinked="0"/>${line}${text}${ext('axis')}`);
+        const spPr = { ln: { w: 12700 } };
+        const txPr = { bodyPr: { wrap: 'none' } };
+        expect(x).toMatchObject({
+            id: 5,
+            valScaling: { min: 0 },
+            title: {
+                tx: { txData: { f: { text: 'AxisName' }, v: 'Title' } },
+                spPr,
+                txPr,
+                offset: { top: -1.25, left: 0.2 },
+                extLst: [{ uri: 'title' }],
+            },
+            units: {
+                unit: 'millions',
+                unitsLabel: {
+                    tx: { rich: { paragraphs: [{ runs: [{ t: 'USD' }] }] } },
+                    spPr,
+                    txPr,
+                    extLst: [{ uri: 'label' }],
+                },
+                extLst: [{ uri: 'units' }],
+            },
+            majorGridlines: { spPr, extLst: [{ uri: 'major' }] },
+            minorGridlines: { spPr: undefined, extLst: [{ uri: 'minor' }] },
+            majorTickMarks: { type: 'in', extLst: [{ uri: 'in' }] },
+            minorTickMarks: { type: 'cross', extLst: [{ uri: 'cross' }] },
+            tickLabels: { extLst: [{ uri: 'tick', node: { name: 'ext' } }] },
+            numFmt: { formatCode: '0.0%', sourceLinked: false },
+            spPr,
+            txPr,
+            extLst: [{ uri: 'axis' }],
+        });
+    });
+    it.each([
+        'hundreds',
+        'thousands',
+        'tenThousands',
+        'hundredThousands',
+        'millions',
+        'tenMillions',
+        'hundredMillions',
+        'billions',
+        'trillions',
+        'percentage',
+    ])('读取单位 %s', (unit) => {
+        expect(axis(`<units unit="${unit}"/>`)?.units?.unit).toBe(unit);
+    });
+    it.each([
+        '<title><offset top="0"/></title>',
+        '<title><offset left="0"/></title>',
+        '<title><offset top="INF" left="0"/></title>',
+        '<title><tx/></title>',
+        '<title><txPr/><spPr/></title>',
+        '<title><offset top="0" left="0"><extLst/></offset></title>',
+        '<units unit="thousand"/>',
+        '<units unit=" percentage "/>',
+        '<units><unitsLabel/><unitsLabel/></units>',
+        '<units><unitsLabel><offset top="1" left="2"/></unitsLabel></units>',
+        '<units><extLst/><unitsLabel/></units>',
+        '<majorGridlines><spPr/><spPr/></majorGridlines>',
+        '<minorGridlines><spPr><a:ln w="-1"/></spPr></minorGridlines>',
+        '<majorTickMarks type="inside"/>',
+        '<minorTickMarks type=" out "/>',
+        '<majorTickMarks><spPr/></majorTickMarks>',
+        '<tickLabels><txPr/></tickLabels>',
+        '<tickLabels><extLst/><extLst/></tickLabels>',
+        '<numFmt/>',
+        '<numFmt formatCode="0" sourceLinked="bad"/>',
+        '<numFmt formatCode="0"><tickLabels/></numFmt>',
+        '<txPr/>',
+    ])('拒绝非法轴声明 %#', (body) => {
+        expect(() => axis(body)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/test.xml' }),
+        );
+    });
+});
