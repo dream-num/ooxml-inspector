@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+
+import { parseFormula } from '../../../src/parser/index.js';
+import type { ParseFormulaOptions } from '../../../src/parser/index.js';
+import { FormulaError } from '../../../src/primitives/index.js';
+import type { FormulaErrorCode } from '../../../src/primitives/index.js';
+
+function expectParseError(
+    source: string,
+    code: FormulaErrorCode,
+    options?: ParseFormulaOptions,
+): FormulaError {
+    try {
+        parseFormula(source, options);
+        throw new Error(`Expected FormulaError(${code}) for "${source}"`);
+    } catch (err) {
+        expect(err).toBeInstanceOf(FormulaError);
+        const formulaErr = err as FormulaError;
+        expect(formulaErr.code).toBe(code);
+        return formulaErr;
+    }
+}
+
+describe('parser/errors', () => {
+    it('rejects empty formulas, leading "=", trailing tokens, and malformed parens/calls', () => {
+        expect(expectParseError('', 'EMPTY_FORMULA').range).toEqual({ start: 0, end: 0 });
+        expect(expectParseError('   \t\n', 'EMPTY_FORMULA').range).toEqual({ start: 0, end: 5 });
+
+        expect(expectParseError('=A1', 'UNEXPECTED_TOKEN').range).toEqual({ start: 0, end: 1 });
+        expect(expectParseError('A1+1)', 'UNEXPECTED_TOKEN').range).toEqual({ start: 4, end: 5 });
+        expect(expectParseError('()', 'UNEXPECTED_TOKEN').range).toEqual({ start: 0, end: 2 });
+        expect(expectParseError('(A1', 'UNEXPECTED_TOKEN').range).toEqual({ start: 3, end: 3 });
+        expect(expectParseError('SUM(A1', 'UNEXPECTED_TOKEN').range).toEqual({ start: 6, end: 6 });
+        expect(expectParseError('1 2', 'UNEXPECTED_TOKEN').range).toEqual({ start: 2, end: 3 });
+        expect(expectParseError('1(2)', 'UNEXPECTED_TOKEN').range).toEqual({ start: 1, end: 2 });
+        expect(expectParseError('$A$1(2)', 'UNEXPECTED_TOKEN').range).toEqual({ start: 4, end: 5 });
+        expect(expectParseError('A1+', 'UNEXPECTED_TOKEN').range).toEqual({ start: 3, end: 3 });
+        expect(expectParseError('Sheet1! A1', 'UNEXPECTED_TOKEN').range).toEqual({
+            start: 7,
+            end: 8,
+        });
+        expect(expectParseError('Sheet1!', 'UNEXPECTED_TOKEN').range).toEqual({
+            start: 7,
+            end: 7,
+        });
+    });
+
+    it('rejects invalid references, standalone $A/$1, out-of-bounds $ refs, and bad ":" endpoints', () => {
+        expectParseError('$XFE1', 'INVALID_REFERENCE');
+        expectParseError('A$1048577', 'INVALID_REFERENCE');
+        expectParseError('$A', 'INVALID_REFERENCE');
+        expectParseError('$1', 'INVALID_REFERENCE');
+        expectParseError('SUM($A)', 'INVALID_REFERENCE');
+        expectParseError('SUM($1)', 'INVALID_REFERENCE');
+        expectParseError('$A:B1', 'INVALID_REFERENCE');
+        expectParseError('$1:A1', 'INVALID_REFERENCE');
+        expectParseError('1:1048577', 'INVALID_REFERENCE');
+        expectParseError('0:3', 'INVALID_REFERENCE');
+        expectParseError('1.5:3', 'INVALID_REFERENCE');
+        expectParseError('1:A1', 'INVALID_REFERENCE');
+        expectParseError('A1:1', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!1', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!#DIV/0!', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!TRUE', 'INVALID_REFERENCE');
+        expectParseError('[1]!A1', 'INVALID_REFERENCE');
+        expectParseError('[1]!TRUE', 'INVALID_REFERENCE');
+        expectParseError('B$2', 'INVALID_REFERENCE', { maxCol: 1 });
+        expectParseError('A$10', 'INVALID_REFERENCE', { maxRow: 9 });
+    });
+
+    it('rejects malformed, ragged, nested, or non-constant array literals', () => {
+        expectParseError('{}', 'INVALID_ARRAY_LITERAL');
+        expectParseError('{   }', 'INVALID_ARRAY_LITERAL');
+        expectParseError('{1,}', 'INVALID_ARRAY_LITERAL');
+        expectParseError('{,1}', 'INVALID_ARRAY_LITERAL');
+        expectParseError('{1;2,3}', 'INVALID_ARRAY_LITERAL');
+        expectParseError('{1,2;3}', 'INVALID_ARRAY_LITERAL');
+        expectParseError('{{1}}', 'INVALID_ARRAY_LITERAL');
+        expectParseError('{A1}', 'INVALID_ARRAY_LITERAL');
+        expectParseError('{SUM(1)}', 'INVALID_ARRAY_LITERAL');
+        expectParseError('{1+2}', 'INVALID_ARRAY_LITERAL');
+        expectParseError('{--1}', 'INVALID_ARRAY_LITERAL');
+        expectParseError('{-TRUE}', 'INVALID_ARRAY_LITERAL');
+        expectParseError('{1,2', 'INVALID_ARRAY_LITERAL');
+    });
+
+    it('enforces maxDepth on deeply nested expressions while allowing wide left-associative chains', () => {
+        const deepParens = `${'('.repeat(10)}1${')'.repeat(10)}`;
+        expect(parseFormula(deepParens, { maxDepth: 15 }).type).toBe('GroupExpr');
+        expectParseError(deepParens, 'MAX_DEPTH_EXCEEDED', { maxDepth: 8 });
+
+        const deepUnary = `${'-'.repeat(12)}1`;
+        expectParseError(deepUnary, 'MAX_DEPTH_EXCEEDED', { maxDepth: 10 });
+
+        // 平铺左结合链仅占用常量递归深度
+        const wideChain = Array.from({ length: 400 }, () => '1').join('+');
+        expect(parseFormula(wideChain, { maxDepth: 16 }).type).toBe('BinaryExpr');
+    });
+
+    it('validates ParseFormulaOptions bounds with RangeError', () => {
+        expect(() => parseFormula('A1', { maxRow: 0 })).toThrow(RangeError);
+        expect(() => parseFormula('A1', { maxCol: -1 })).toThrow(RangeError);
+        expect(() => parseFormula('A1', { maxDepth: 1.5 })).toThrow(RangeError);
+        expect(() => parseFormula('A1', { maxDepth: Number.NaN })).toThrow(RangeError);
+    });
+});
