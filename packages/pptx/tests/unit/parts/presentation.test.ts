@@ -1,0 +1,180 @@
+import { openPackage } from '@ooxml-inspector/opc';
+import { strToU8, zipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+
+import {
+    OFFICE_REL_NS,
+    OFFICE_REL_STRICT_NS,
+    PRESENTATION_NS,
+    PRESENTATION_STRICT_NS,
+} from '../../../src/common/namespace.js';
+import { PptxError } from '../../../src/errors.js';
+import { parsePresentationPart } from '../../../src/parts/presentation/index.js';
+
+function makePresentationPart(xml: string, partPath = 'ppt/presentation.xml') {
+    const zipBytes = zipSync({
+        '[Content_Types].xml': strToU8(
+            `<?xml version="1.0" encoding="UTF-8"?>` +
+                `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+                `<Default Extension="xml" ContentType="application/xml"/>` +
+                '</Types>',
+        ),
+        [partPath]: strToU8(xml),
+    });
+    const pkg = openPackage(zipBytes);
+    const part = pkg.part(`/${partPath}`);
+    if (part === undefined) {
+        throw new Error(`Missing test part /${partPath}`);
+    }
+    return part;
+}
+
+describe('parsePresentationPart', () => {
+    it('parses minimal presentation with 0 slides and omitted optional attributes', () => {
+        const part = makePresentationPart(
+            `<p:presentation xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`,
+        );
+        const model = parsePresentationPart(part);
+
+        expect(model.path).toBe('/ppt/presentation.xml');
+        expect(model.rawPart).toBe(part);
+        expect(model.sldMasterIds).toEqual([]);
+        expect(model.notesMasterId).toBeUndefined();
+        expect(model.handoutMasterId).toBeUndefined();
+        expect(model.sldIds).toEqual([]);
+        expect(model.sldSz).toBeUndefined();
+        expect(model.notesSz).toEqual({ cx: 6858000, cy: 9144000 });
+        expect(model.serverZoom).toBeUndefined();
+        expect(model.firstSlideNum).toBeUndefined();
+        expect(model.showSpecialPlsOnTitleSld).toBeUndefined();
+        expect(model.rtl).toBeUndefined();
+        expect(model.removePersonalInfoOnSave).toBeUndefined();
+        expect(model.compatMode).toBeUndefined();
+        expect(model.strictFirstAndLastChars).toBeUndefined();
+        expect(model.embedTrueTypeFonts).toBeUndefined();
+        expect(model.saveSubsetFonts).toBeUndefined();
+        expect(model.autoCompressPictures).toBeUndefined();
+        expect(model.bookmarkIdSeed).toBeUndefined();
+        expect(model.conformance).toBeUndefined();
+        expect(model.extLst).toEqual([]);
+
+        const doc1 = model.xmlDocument();
+        const doc2 = model.xmlDocument();
+        expect(doc1).toBe(doc2);
+        expect(doc1.root.name).toBe('presentation');
+    });
+
+    it('parses full Transitional presentation, preserves sldId document order, and retains unknown extensions', () => {
+        const part = makePresentationPart(
+            `<p:presentation xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}" serverZoom="50000" firstSlideNum="3" showSpecialPlsOnTitleSld="0" rtl="true" removePersonalInfoOnSave="1" compatMode="false" strictFirstAndLastChars="0" embedTrueTypeFonts="1" saveSubsetFonts="true" autoCompressPictures="0" bookmarkIdSeed="42" conformance="transitional"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"><p:extLst><p:ext uri="{MASTER-EXT}"><x:v xmlns:x="urn:test">1</x:v></p:ext></p:extLst></p:sldMasterId><p:sldMasterId r:id="rId2"/></p:sldMasterIdLst><p:notesMasterIdLst><p:notesMasterId r:id="rId3"/></p:notesMasterIdLst><p:handoutMasterIdLst><p:handoutMasterId r:id="rId4"/></p:handoutMasterIdLst><p:sldIdLst><p:sldId id="257" r:id="rId6"/><p:sldId id="256" r:id="rId5"/></p:sldIdLst><p:sldSz cx="9144000" cy="6858000" type="screen4x3"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle><a:defPPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/></p:defaultTextStyle><p:extLst><p:ext uri="{ROOT-EXT}"><p14:sectionLst xmlns:p14="urn:p14"/></p:ext></p:extLst></p:presentation>`,
+        );
+        const model = parsePresentationPart(part);
+
+        expect(model.serverZoom).toBe(50000);
+        expect(model.firstSlideNum).toBe(3);
+        expect(model.showSpecialPlsOnTitleSld).toBe(false);
+        expect(model.rtl).toBe(true);
+        expect(model.removePersonalInfoOnSave).toBe(true);
+        expect(model.compatMode).toBe(false);
+        expect(model.strictFirstAndLastChars).toBe(false);
+        expect(model.embedTrueTypeFonts).toBe(true);
+        expect(model.saveSubsetFonts).toBe(true);
+        expect(model.autoCompressPictures).toBe(false);
+        expect(model.bookmarkIdSeed).toBe(42);
+        expect(model.conformance).toBe('transitional');
+
+        expect(model.sldMasterIds).toHaveLength(2);
+        expect(model.sldMasterIds[0]).toMatchObject({ id: 2147483648, rId: 'rId1' });
+        expect(model.sldMasterIds[0]?.extLst[0]?.uri).toBe('{MASTER-EXT}');
+        expect(model.sldMasterIds[1]).toEqual({ id: undefined, rId: 'rId2', extLst: [] });
+        expect(model.notesMasterId).toEqual({ rId: 'rId3', extLst: [] });
+        expect(model.handoutMasterId).toEqual({ rId: 'rId4', extLst: [] });
+        expect(model.sldIds).toEqual([
+            { id: 257, rId: 'rId6', extLst: [] },
+            { id: 256, rId: 'rId5', extLst: [] },
+        ]);
+        expect(model.sldSz).toEqual({ cx: 9144000, cy: 6858000, type: 'screen4x3' });
+        expect(model.extLst).toHaveLength(1);
+        expect(model.extLst[0]?.type).toBe('unknown');
+        expect(model.extLst[0]?.uri).toBe('{ROOT-EXT}');
+        expect(() => JSON.stringify(model.extLst[0]?.node)).not.toThrow();
+        expect(model.xmlDocument().findFirst('defaultTextStyle')).toBeDefined();
+    });
+
+    it('supports Strict OOXML namespaces and percentage syntax while rejecting bare integer percentage in Strict', () => {
+        const strictOk = makePresentationPart(
+            `<p:presentation xmlns:p="${PRESENTATION_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}" serverZoom="75.5%" conformance="strict"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`,
+        );
+        const model = parsePresentationPart(strictOk);
+        expect(model.serverZoom).toBe(75500);
+        expect(model.conformance).toBe('strict');
+        expect(model.sldIds).toEqual([{ id: 256, rId: 'rId1', extLst: [] }]);
+
+        const strictBadPct = makePresentationPart(
+            `<p:presentation xmlns:p="${PRESENTATION_STRICT_NS}" serverZoom="50000"><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`,
+        );
+        expect(() => parsePresentationPart(strictBadPct)).toThrowError(PptxError);
+    });
+
+    it('rejects malformed or out-of-spec presentation declarations with INVALID_PRESENTATION', () => {
+        const invalidCases: Array<[string, string]> = [
+            ['wrong root element', `<p:sld xmlns:p="${PRESENTATION_NS}"/>`],
+            ['missing required notesSz', `<p:presentation xmlns:p="${PRESENTATION_NS}"/>`],
+            [
+                'out-of-order children (notesSz before sldSz)',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}"><p:notesSz cx="1" cy="1"/><p:sldSz cx="914400" cy="914400"/></p:presentation>`,
+            ],
+            [
+                'duplicate sldIdLst',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}"><p:sldIdLst/><p:sldIdLst/><p:notesSz cx="1" cy="1"/></p:presentation>`,
+            ],
+            [
+                'sldId below 256',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:sldIdLst><p:sldId id="255" r:id="rId1"/></p:sldIdLst><p:notesSz cx="1" cy="1"/></p:presentation>`,
+            ],
+            [
+                'duplicate sldId',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:sldIdLst><p:sldId id="256" r:id="rId1"/><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:notesSz cx="1" cy="1"/></p:presentation>`,
+            ],
+            [
+                'sldMasterId below 2147483648',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:sldMasterIdLst><p:sldMasterId id="100" r:id="rId1"/></p:sldMasterIdLst><p:notesSz cx="1" cy="1"/></p:presentation>`,
+            ],
+            [
+                'duplicate notesMasterId',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:notesMasterIdLst><p:notesMasterId r:id="rId1"/><p:notesMasterId r:id="rId2"/></p:notesMasterIdLst><p:notesSz cx="1" cy="1"/></p:presentation>`,
+            ],
+            [
+                'sldSz below 914400',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}"><p:sldSz cx="914399" cy="914400"/><p:notesSz cx="1" cy="1"/></p:presentation>`,
+            ],
+            [
+                'invalid sldSz type',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}"><p:sldSz cx="914400" cy="914400" type="widescreen"/><p:notesSz cx="1" cy="1"/></p:presentation>`,
+            ],
+            [
+                'invalid bookmarkIdSeed 0',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}" bookmarkIdSeed="0"><p:notesSz cx="1" cy="1"/></p:presentation>`,
+            ],
+            [
+                'invalid conformance',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}" conformance="legacy"><p:notesSz cx="1" cy="1"/></p:presentation>`,
+            ],
+            [
+                'missing ext uri',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}"><p:notesSz cx="1" cy="1"/><p:extLst><p:ext/></p:extLst></p:presentation>`,
+            ],
+        ];
+
+        for (const [label, xml] of invalidCases) {
+            const part = makePresentationPart(xml);
+            try {
+                parsePresentationPart(part);
+                expect.fail(`Expected PptxError for: ${label}`);
+            } catch (err) {
+                expect(err, label).toBeInstanceOf(PptxError);
+                expect((err as PptxError).code, label).toBe('INVALID_PRESENTATION');
+            }
+        }
+    });
+});

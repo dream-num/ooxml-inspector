@@ -22,7 +22,7 @@ flowchart TB
     subgraph formats["格式领域层 (面向用户的直接入口)"]
         xlsx["@ooxml-inspector/xlsx (Excel: Facade + Part Model + 按需 XML Tree)"]
         docx["@ooxml-inspector/docx (后续)"]
-        pptx["@ooxml-inspector/pptx (后续)"]
+        pptx["@ooxml-inspector/pptx (PowerPoint: Facade + Part Model + 按需 XML Tree)"]
     end
 
     subgraph shared["跨格式内部共享层 (按需独立成包，不面向终端用户)"]
@@ -37,7 +37,8 @@ flowchart TB
 
     entryPkg --> xlsx
     entryPkg -.-> docx
-    entryPkg -.-> pptx
+    entryPkg --> pptx
+    pptx --> drawingml
     formats --> opc
     formats --> xml
     xlsx --> drawingml
@@ -134,6 +135,7 @@ ooxml-inspector/
     ├── opc/                  # 底层纯 OPC 包（依赖 fflate + xml）
     ├── drawingml/            # 内部共享 DrawingML 包（a: 主题/通用图形与文本 + c: 图表）
     ├── xlsx/                 # Excel 只读检查包（Facade + Part Model + 按需 XML Tree）
+    ├── pptx/                 # PowerPoint 只读检查包（Facade + Part Model + 按需 XML Tree）
     └── ooxml-inspector/      # 多格式聚合入口
 ```
 
@@ -145,7 +147,8 @@ ooxml-inspector/
 2. **`@ooxml-inspector/opc`**：ZIP 安全解包、基于 `XmlReader` 的忠实 `ContentTypes`、`Relationships` 与 `CoreProperties`（`docProps/core.xml`）模型（含孤儿 `.rels` 校验与私有字节快照懒解析 `xmlDocument()`）以及关系图寻址，详见 [opc.md](./opc.md)。
 3. **`@ooxml-inspector/drawingml`**：内部共享 DrawingML 包，提供 `ThemePart`（`a:theme`）、`ChartPart`（`c:chartSpace`，覆盖全部 16 种图表类型与 4 类坐标轴）及 `a:` 颜色/几何/视觉属性/图片填充/文本框流式读取器与 `drawingTextBodyToPlainText`，详见 [drawingml.md](./drawingml.md)。
 4. **`@ooxml-inspector/xlsx`**：Part Model（`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart`、`TablePart`、`CommentsPart`、`MetadataPart`、`CalcChainPart`、`ExtendedPropertiesPart`、`CustomPropertiesPart`、`ExternalLinkPart`、`ChartsheetPart`、`ThreadedCommentsPart`、`PersonsPart`、`DrawingPart`、`ThemePart`、`ChartPart` 及跨 Part 富文本 `RichText`）、Facade（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet` 判别联合、`resolveCellValue`、`richTextToPlainText`、`drawingTextBodyToPlainText`）与 Part 级按需 XML Tree（`xmlDocument()`），详见 [xlsx/README.md](./xlsx/README.md) 与 [xlsx/styles.md](./xlsx/styles.md)。
-5. **`ooxml-inspector`**：顶层聚合入口与 `./xlsx` 子路径重导出。
+5. **`@ooxml-inspector/pptx`**：`PresentationPart`（`ppt/presentation.xml`）忠实 Part Model、`FPresentation` / `openPresentation` 门面与 Part 级按需 XML Tree（`xmlDocument()`），详见 [pptx/README.md](./pptx/README.md)。
+6. **`ooxml-inspector`**：顶层聚合入口与 `./xlsx`、`./pptx` 子路径重导出。
 
 后续按专题在既有分层上增量扩展：
 - `@ooxml-inspector/xlsx` 补齐 Facade 高层语义能力（样式继承/层叠、内建数字格式、主题色映射等）与剩余按需 Part（如数据透视表）；

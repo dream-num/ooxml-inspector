@@ -1,0 +1,28 @@
+# PPTX 测试样张
+
+## 归档规则
+
+新增或替换文件先确认被验证的内容由谁写出，再选择目录。移动文件时同步更新清单、测试和研究文档。
+
+| 来源目录 | 判定条件 |
+| --- | --- |
+| `powerpoint-native` | 由 PowerPoint 创建并写出目标内容，包括通过 PowerPoint 对象模型制样。后续只用 PowerPoint 编辑仍归原生 |
+| `powerpoint-resaved` | 合成或第三方输入经 PowerPoint 实际保存后的输出。保留原输入来源、母本和编辑动作 |
+| `synthetic` | 直接构造 OOXML 或编辑任何母本的 XML、关系、包结构。重存后再次手改也归此类 |
+| `third-party` | 由其他库或软件直接生成。注明生成工具及版本，外部取得的文件另记上游出处和复用许可 |
+
+### 路径和命名
+
+- 按 `来源/功能域/场景.pptx` 归档。跨域样张只存一份，其他测试复用。保留原始扩展名。
+- 场景名用小写英文和连字符，写清对象与区分条件。省去来源后缀、临时编号、日期和无说明的缩写。
+
+### 登记与核对
+
+以下 PowerPoint 制样与重存使用 Microsoft PowerPoint for Mac 16.115.3（build 16.115.26112915，zh-CN）。脱敏范围包括 `docProps/core.xml` 中的作者与最后修改人（替换为 `fixture`），其余 Part 与原始写出字节一致。测试核对首列路径与实际文件一一对应。
+
+## PowerPoint 原生（`powerpoint-native`）
+
+| 文件 | 覆盖规则 | 研究档案 |
+| --- | --- | --- |
+| [`powerpoint-native/presentation/empty-widescreen.pptx`](./powerpoint-native/presentation/empty-widescreen.pptx) | PowerPoint 原生新建的 0 页宽屏演示文稿（省略 `<p:sldIdLst>`、`<p:sldSz cx="12192000" cy="6858000"/>` 省略 `type`、`saveSubsetFonts="1"`、`autoCompressPictures="0"`） | [presentation.md](../../../../docs/research/pptx/presentation.md) |
+| [`powerpoint-native/presentation/slides-and-size.pptx`](./powerpoint-native/presentation/slides-and-size.pptx) | PowerPoint 原生 2 页演示文稿、4:3 屏幕尺寸（`type="screen4x3"`）与 `firstSlideNum="3"` | [presentation.md](../../../../docs/research/pptx/presentation.md) |
