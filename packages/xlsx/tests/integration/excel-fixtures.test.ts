@@ -2706,6 +2706,49 @@ describe('Excel 透视缓存记录', () => {
 });
 
 describe('Excel 透视缓存定义', () => {
+    it('保留手工分页中重复的 Q1 标签和各自的索引', () => {
+        const wb = openWorkbook(
+            loadFixture('excel-native/workbook/pivot-consolidation-labels.xlsx'),
+        );
+        const [def] = wb.parts.pivotCacheDefinitions();
+        expect(def?.cacheSource).toMatchObject({
+            type: 'consolidation',
+            consolidation: {
+                autoPage: false,
+                pages: {
+                    count: 2,
+                    fields: [
+                        { count: 2, items: [{ name: 'Jan' }, { name: 'Feb' }] },
+                        { count: 2, items: [{ name: 'Q1' }, { name: 'Q1' }] },
+                    ],
+                },
+                rangeSets: {
+                    count: 2,
+                    ranges: [
+                        { i1: 0, i2: 0, ref: 'G1:I3', sheet: 'Sheet1' },
+                        { i1: 1, i2: 1, ref: 'G6:I8', sheet: 'Sheet1' },
+                    ],
+                },
+            },
+        });
+        expect(def?.cacheFields.fields[4]?.sharedItems?.items).toMatchObject([
+            { type: 's', v: 'Q1' },
+        ]);
+    });
+    it('自动分页时保留省略的 autoPage 和 Excel 写出的项目名称', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/pivot-consolidation-auto.xlsx'));
+        const [def] = wb.parts.pivotCacheDefinitions();
+        expect(def?.cacheSource.consolidation).toMatchObject({
+            autoPage: undefined,
+            pages: { count: 1, fields: [{ items: [{ name: '项1' }, { name: '项2' }] }] },
+            rangeSets: {
+                ranges: [
+                    { i1: 0, i2: undefined },
+                    { i1: 1, i2: undefined },
+                ],
+            },
+        });
+    });
     it('按工作簿顺序延迟加载并复用定义，区分空共享项和数值统计', () => {
         const { parts } = openWorkbook(
             loadFixture('excel-native/workbook/pivot-cache-references.xlsx'),
@@ -2858,6 +2901,84 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     expect(views('excel-native/workbook/slicers-table.xlsx')?.[0]?.slicers).toMatchObject([
         { name: 'Product' },
     ]);
+});
+
+it('瀑布图的分类、数值和系列标题分别保留工作簿隐藏名称', () => {
+    const parts = openWorkbook(
+        loadFixture('excel-native/drawing/chartex-waterfall.xlsx'),
+    ).worksheetAt(0)?.parts;
+    const ex = parts?.chartEx()[0];
+    expect(parts?.chartEx()).toBe(parts?.chartEx());
+    expect(ex?.chartData.data).toMatchObject([
+        {
+            id: 0,
+            dimensions: [
+                {
+                    kind: 'strDim',
+                    type: 'cat',
+                    f: { text: '_xlchart.v1.0', dir: undefined },
+                    levels: [],
+                },
+                { kind: 'numDim', type: 'val', f: { text: '_xlchart.v1.2' }, levels: [] },
+            ],
+        },
+    ]);
+    expect(ex?.chart?.plotArea.plotAreaRegion.series).toMatchObject([
+        {
+            layoutId: 'waterfall',
+            dataId: 0,
+            tx: { txData: { f: { text: '_xlchart.v1.1' }, v: 'Amount' } },
+        },
+    ]);
+    expect(ex?.chart?.plotArea.axes).toMatchObject([
+        { id: 0, catScaling: { gapWidth: 0.5 } },
+        { id: 1, valScaling: {} },
+    ]);
+    expect(ex?.chart?.legend).toMatchObject({ pos: 't', align: 'ctr', overlay: false });
+});
+it('同一张表内的折线图和直方图从各自的关系读取', () => {
+    const parts = openWorkbook(loadFixture('excel-native/drawing/chartex-mixed.xlsx')).worksheetAt(
+        0,
+    )?.parts;
+    expect(parts?.charts().map((p) => p.path)).toEqual(['/xl/charts/chart1.xml']);
+    expect(parts?.chartEx()).toMatchObject([
+        {
+            path: '/xl/charts/chartEx1.xml',
+            chartData: {
+                data: [{ id: 0, dimensions: [{ type: 'val', f: { text: '_xlchart.v1.1' } }] }],
+            },
+            chart: {
+                plotArea: {
+                    plotAreaRegion: {
+                        series: [{ layoutId: 'clusteredColumn', tx: { txData: { v: 'Scores' } } }],
+                    },
+                },
+            },
+        },
+    ]);
+    expect(
+        openWorkbook(loadFixture('excel-native/workbook/sheets-and-chart-tabs.xlsx'))
+            .worksheetAt(0)
+            ?.parts.chartEx(),
+    ).toEqual([]);
+});
+
+it('排列图的柱形与折线系列分别按 val 引用坐标轴，同表其他图表仍可读取', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx'));
+    const parts = wb.worksheetAt(0)?.parts.chartEx() ?? [];
+    const series = parts.map((part) => part.chart?.plotArea.plotAreaRegion.series);
+    expect(series.map((group) => group?.map((item) => item.layoutId))).toEqual([
+        ['boxWhisker'],
+        ['treemap'],
+        ['sunburst'],
+        ['clusteredColumn', 'paretoLine'],
+        ['funnel'],
+    ]);
+    expect(series[3]?.map((item) => item.axisIds)).toEqual([
+        [{ source: 'val', value: 1 }],
+        [{ source: 'val', value: 2 }],
+    ]);
+    expect(parts[3]?.chart?.plotArea.axes.map((axis) => axis.id)).toEqual([0, 1, 2]);
 });
 
 it('读取 Excel 三维柱形图的底面、两面墙及系列和点的图片选项', () => {
@@ -3547,5 +3668,137 @@ describe('Excel 模拟分析方案', () => {
         expect(() => wb.worksheet('Data')).toThrow(
             expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${path}` }),
         );
+    });
+});
+
+it('原生瀑布图保留空小计，直方图区分省略的分箱参数和重存后的分箱数', () => {
+    const layout = (name: string) =>
+        openWorkbook(loadFixture(name)).worksheetAt(0)?.parts.chartEx()[0]?.chart?.plotArea
+            .plotAreaRegion.series[0]?.layoutPr;
+    expect(layout('excel-native/drawing/chartex-waterfall.xlsx')?.subtotals).toEqual([]);
+    expect(layout('excel-native/drawing/chartex-mixed.xlsx')?.binning).toMatchObject({
+        intervalClosed: 'r',
+        binCount: undefined,
+        binSize: undefined,
+    });
+    expect(layout('excel-resaved/drawing/chartex-bin-count.xlsx')?.binning).toMatchObject({
+        intervalClosed: 'r',
+        binCount: { source: 'val', value: 5 },
+    });
+});
+
+it('五种原生图表分别保留箱形图统计、树状图标签、排列图的分箱与缺失布局', () => {
+    const parts = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx')).worksheetAt(
+        0,
+    )?.parts;
+    const layouts = parts
+        ?.chartEx()
+        .map((p) => p.chart?.plotArea.plotAreaRegion.series.map((s) => s.layoutPr));
+    expect(layouts).toMatchObject([
+        [
+            {
+                visibility: {
+                    meanLine: false,
+                    meanMarker: true,
+                    nonoutliers: false,
+                    outliers: true,
+                    connectorLines: undefined,
+                },
+                statistics: { quartileMethod: 'exclusive' },
+            },
+        ],
+        [{ parentLabelLayout: 'overlapping' }],
+        [undefined],
+        [{ binning: { intervalClosed: 'r' } }, undefined],
+        [undefined],
+    ]);
+});
+
+it('ChartEx 系列的数据标签保留显式开关、省略的位置和隐藏索引', () => {
+    const labels = (name: string) =>
+        openWorkbook(loadFixture(`excel-native/drawing/chartex-${name}.xlsx`))
+            .worksheetAt(0)
+            ?.parts.chartEx()
+            .flatMap(
+                (part) => part.chart?.plotArea.plotAreaRegion.series.map((s) => s.dataLabels) ?? [],
+            );
+    const category = { seriesName: false, categoryName: true, value: false };
+    const value = { seriesName: false, categoryName: false, value: true };
+    expect(labels('series')).toMatchObject([
+        undefined,
+        { pos: 'inEnd', visibility: category },
+        { pos: 'ctr', visibility: category },
+        undefined,
+        undefined,
+        { pos: undefined, visibility: value },
+    ]);
+    expect(labels('waterfall')).toMatchObject([
+        { pos: 'outEnd', visibility: value, separator: undefined, hiddenIndices: [] },
+    ]);
+    expect(labels('data-labels')).toMatchObject([
+        {
+            pos: 'outEnd',
+            visibility: { ...value, categoryName: true },
+            separator: ' | ',
+            labels: [],
+            hiddenIndices: [1],
+        },
+    ]);
+});
+
+it('ChartEx 数值轴保留标题、千位单位、空单位标签、主次刻度线和轴线宽度', () => {
+    const parts = openWorkbook(
+        loadFixture('excel-native/drawing/chartex-axis-settings.xlsx'),
+    ).worksheetAt(0)?.parts;
+    expect(parts?.chartEx()[0]?.chart?.plotArea.axes).toMatchObject([
+        { id: 0, catScaling: { gapWidth: 0.5 }, title: undefined, tickLabels: { extLst: [] } },
+        {
+            id: 1,
+            title: { tx: { txData: { v: 'Sales' } } },
+            units: { unit: 'thousands', unitsLabel: { tx: undefined, extLst: [] } },
+            majorGridlines: { spPr: undefined },
+            minorGridlines: { spPr: undefined },
+            majorTickMarks: { type: 'out' },
+            minorTickMarks: { type: 'cross' },
+            tickLabels: { extLst: [] },
+            spPr: { ln: { w: 28575 } },
+        },
+    ]);
+});
+
+it('排列图第三根轴独立声明百分比单位，漏斗图保留原始轴编号', () => {
+    const parts = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx'))
+        .worksheetAt(0)
+        ?.parts.chartEx();
+    expect(parts?.[3]?.chart?.plotArea.axes[2]).toMatchObject({
+        id: 2,
+        valScaling: { min: 0, max: 1 },
+        units: { unit: 'percentage', unitsLabel: undefined },
+    });
+    expect(parts?.[4]?.chart?.plotArea.axes).toMatchObject([{ id: 1, tickLabels: { extLst: [] } }]);
+});
+
+it('按原生瀑布图的声明位置读取六处线宽，区分系列与单点', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/chartex-line-settings.xlsx'));
+    const part = wb.worksheetAt(0)?.parts.chartEx()[0];
+    expect(part).toMatchObject({
+        spPr: { ln: { w: 38100 } },
+        chart: {
+            title: { spPr: { ln: { w: 25400 } } },
+            legend: { spPr: { ln: { w: 31750 } } },
+            plotArea: {
+                spPr: undefined,
+                plotAreaRegion: {
+                    plotSurface: { spPr: { ln: { w: 12700 } } },
+                    series: [
+                        {
+                            spPr: { ln: { w: 19050 } },
+                            dataPts: [{ idx: 1, spPr: { ln: { w: 28575 } } }],
+                            dataLabels: { pos: 'outEnd' },
+                        },
+                    ],
+                },
+            },
+        },
     });
 });

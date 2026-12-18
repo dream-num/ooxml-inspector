@@ -1,4 +1,5 @@
 import {
+    DRAWINGML_CHART_EX_NS,
     DRAWINGML_CHART_NS,
     DRAWINGML_CHART_STRICT_NS,
     DRAWINGML_MAIN_NS,
@@ -38,7 +39,6 @@ import type { UnknownExtension } from '../shared/ext-lst.js';
 
 const SLICER_NS = 'http://schemas.microsoft.com/office/drawing/2010/slicer';
 const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
-const CHART_EX_NS = 'http://schemas.microsoft.com/office/drawing/2014/chartex';
 const XDR_NS = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
 const XDR_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing';
 
@@ -1034,7 +1034,7 @@ function readGraphic(r: XmlReader, ns: DrawingNsContext, partPath: string): Draw
                 return;
             }
             if (sub.name !== 'chart') return;
-            const extended = sub.namespace === CHART_EX_NS;
+            const extended = sub.namespace === DRAWINGML_CHART_EX_NS;
             if (!extended && sub.namespace !== ns.chartNs) return;
             const id = sub.attr('id', extended ? OFFICE_REL_NS : ns.relNs);
             if (id === undefined || !trimXmlWs(id)) {

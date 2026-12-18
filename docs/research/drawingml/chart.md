@@ -44,4 +44,4 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
 - Windows Excel、Excel for the Web 与 LibreOffice Calc 生成的 ChartML 差异，以及 Strict 写出与边界输入读取重存行为均未实测。
 - 三维柱形图和三维面积图的底面、墙面、系列与点的图片选项见[专项实测](./chart-surfaces.md)。
 - 组合图、多级分类（`multiLvlStrRef`）、日期轴的刻度与单位设置、误差线（`errBars`）与趋势线（`trendline`）未在 Excel 实测（相关元素类型与顺序约束依据 ECMA-376 4th Edition Strict/Transitional `dml-chart.xsd`）。
-- Excel 2016+ 扩展图表命名空间（`cx:chartSpace`，如瀑布图、树状图、箱线图、漏斗图）不属于 ECMA-376 `c:chartSpace` 标准图表，未实测。
+- 扩展图表使用独立的 `cx:chartSpace`。瀑布图与直方图的实测见 [ChartEx](./chart-ex.md)。

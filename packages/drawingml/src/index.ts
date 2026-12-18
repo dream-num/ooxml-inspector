@@ -159,3 +159,41 @@ export type {
     ThemeFormatScheme,
     ThemePart,
 } from './main/theme.js';
+export { DRAWINGML_CHART_EX_NS } from './chart-ex/reader.js';
+export { parseChartExPart } from './chart-ex/index.js';
+export type {
+    ChartExPart,
+    ChartExChart,
+    ChartExSeries,
+    ChartExDataPoint,
+    ChartExPlotSurface,
+    ChartExPosition,
+    ChartExAxisId,
+} from './chart-ex/index.js';
+export type {
+    ChartExChartData,
+    ChartExDashboard,
+    ChartExDimension,
+    ChartExFormula,
+    ChartExLevel,
+    ChartExText,
+} from './chart-ex/data.js';
+export type {
+    ChartExLayoutProperties,
+    ChartExBinning,
+    ChartExBinValue,
+} from './chart-ex/layout.js';
+export type {
+    ChartExDataLabelProperties,
+    ChartExDataLabel,
+    ChartExDataLabels,
+} from './chart-ex/data-labels.js';
+export type {
+    ChartExAxis,
+    ChartExScaling,
+    ChartExAxisText,
+    ChartExAxisTitle,
+    ChartExAxisUnits,
+    ChartExGridlines,
+    ChartExTickMarks,
+} from './chart-ex/axis.js';

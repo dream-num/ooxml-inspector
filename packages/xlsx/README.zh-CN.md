@@ -79,7 +79,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 基本信息与范围：`name`、`sheetId`、`state`、`path`、`dimension()`、`usedRange()`、`mergedRanges()`。
   - 坐标、区域与稀疏遍历：`cell(ref | row, col)`、`range(ref | r1, c1, r2, c2)`、`iterCells()`、`row(n)`、`col(index | letter)`（非法坐标抛 `XlsxError('INVALID_CELL_REF')`）。
   - 表级实体查询：`tables()`、`table(name)`、`hyperlinks()`、`comments()`、`threadedComments()`。
-  - 下钻入口：`parts`（`WorksheetParts`：`worksheet`、`tables()`、`queryTables()`、`pivotTables()`、`comments()`、`threadedComments()`、`slicers()`、`drawing()`、`charts()`）、`xmlDocument()`、`rawPart`。
+  - 下钻入口：`parts`（`WorksheetParts`：`worksheet`、`tables()`、`queryTables()`、`pivotTables()`、`comments()`、`threadedComments()`、`slicers()`、`drawing()`、`charts()`、`chartEx()`）、`xmlDocument()`、`rawPart`。
 - **`FRow` / `FCol`**
   - 合法坐标总能取得句柄。用 `exists` 判断是否有行或列声明，用 `partModel` 读取原始记录。
   - `ws.row(2).height`、`ws.col('B').width` 和两者的 `hidden` 均保留省略状态（`undefined`）。
@@ -119,7 +119,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`、`conditionalFormattings()`。后两者仅返回标准规则，x14 规则见 `ws.parts.worksheet.extLst`。两处的数据验证规则都保留文件声明的修订标识。
 - **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**：跨 Part 解引用后的表内实体视图，均保留 `.partModel` 下钻。超链接的 `partModel` 分别保留修订标识和关系编号。
 - **`FChartsheet`**（`kind: 'chartsheet'`、`tabIndex`）
-  - 基本信息与下钻入口：`name`、`sheetId`、`state`、`path`、`parts`（`ChartsheetParts`：`chartsheet`、`drawing()`、`charts()`）、`xmlDocument()`、`rawPart`。
+  - 基本信息与下钻入口：`name`、`sheetId`、`state`、`path`、`parts`（`ChartsheetParts`：`chartsheet`、`drawing()`、`charts()`、`chartEx()`）、`xmlDocument()`、`rawPart`。
 - **`FSheet`**：判别联合 `FWorksheet | FChartsheet`（`sheet.kind === 'worksheet' | 'chartsheet'`）。
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**：脱离 `FWorksheet` 单独解析任意 Part Model `Cell` 的语义值。
 - **`richTextToPlainText(richText)`**：从单个 `RichText` 提取纯文本（排除 `<rPh>` 东亚注音）。
@@ -155,15 +155,16 @@ for (const { cacheId, rId } of book.pivotCaches) {
 | `xl/slicers/slicer*.xml` | `ws.parts.slicers()` | `SlicersPart` |
 | `xl/drawings/drawing*.xml` | `ws.parts.drawing()`、`cs.parts.drawing()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.parts.charts()`、`cs.parts.charts()` | `ChartPart` |
+| `xl/charts/chartEx*.xml` | `ws.parts.chartEx()`、`cs.parts.chartEx()` | `ChartExPart` |
 
-各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组、计算特性、工作簿属性与兼容版本扩展、x14 迷你图、数据验证、条件格式（数据条、色阶、图标集与内联差量格式）、切片器引用、视图与缓存、切片器与时间线样式按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。检查切片器引用时，在 `wb.parts.workbook.extLst` 中查找 `slicerCaches` 分支，在 `ws.parts.worksheet.extLst` 中查找 `slicerList` 分支。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
+各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组、计算特性、工作簿属性与兼容版本扩展、x14 迷你图、数据验证、条件格式（数据条、色阶、图标集与内联差量格式）、切片器引用、视图与缓存、切片器与时间线样式按 `[MS-XLSX]`，ChartEx 按 `[MS-ODRAWXML]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。检查切片器引用时，在 `wb.parts.workbook.extLst` 中查找 `slicerCaches` 分支，在 `ws.parts.worksheet.extLst` 中查找 `slicerList` 分支。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
 
-`parts.drawing()` 保留 `mc:AlternateContent` 的选择（同时提供原始 `requires` 前缀与解析后的 `requiresNamespaces` URI）与回退分支。`parts.charts()` 按顺序返回所有分支引用的普通图表，保留重复项。ChartEx 的关系 ID 见图形框架的 `graphic.chartExRId`。图形框架的 `graphic.slicers` 按文档顺序列出切片器视图引用。
+`parts.drawing()` 保留 `mc:AlternateContent` 的选择（同时提供原始 `requires` 前缀与解析后的 `requiresNamespaces` URI）与回退分支。`parts.charts()` 读取普通图表，`parts.chartEx()` 读取扩展图表。两者都按锚点和分支顺序返回结果，保留重复引用。图形框架的 `graphic.slicers` 按文档顺序列出切片器视图引用。
 
 ### 错误处理
 
 - `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿（含向 `definedName()`/`definedNames()` 传入跨工作簿 `FSheet` 实例）、工作表、图表工作表、切片器视图与缓存、绘图（含 `ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到的形状几何、文本和填充校验错误，包装为 `INVALID_DRAWING` 并通过 `cause` 保留原始 `DrawingMlError`）、共享字符串、样式、表格、查询表、透视表、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接、透视缓存定义、透视缓存记录或单元格坐标/值结构时抛出。
-- `DrawingMlError`（重导出自 `@ooxml-inspector/drawingml`，附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`）：由 `wb.parts.theme()`（包括 `FStyleColor.rgb` 触发的主题查询，`INVALID_THEME`）及 `ws.parts.charts()` / `cs.parts.charts()`（`INVALID_CHART`）在遇到非法主题或图表结构时直接抛出（`docProps/core.xml` 错误由 `@ooxml-inspector/opc` 抛出 `OpcError`；XML 语法错误由 `@ooxml-inspector/xml` 抛出 `XmlError`）。
+- `DrawingMlError`（重导出自 `@ooxml-inspector/drawingml`，附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`）：由 `wb.parts.theme()`（包括 `FStyleColor.rgb` 触发的主题查询，`INVALID_THEME`）及 `parts.charts()` 或 `parts.chartEx()`（`INVALID_CHART`）在遇到非法主题或图表结构时直接抛出（`docProps/core.xml` 错误由 `@ooxml-inspector/opc` 抛出 `OpcError`；XML 语法错误由 `@ooxml-inspector/xml` 抛出 `XmlError`）。
 
 ## 许可
 
