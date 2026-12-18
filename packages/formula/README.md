@@ -25,7 +25,7 @@ pnpm add @ooxml-inspector/formula
 import { parseFormula, tokenizeFormula } from '@ooxml-inspector/formula';
 
 // OOXML formulas do not include a leading "="
-const source = "SUM('Q1''s Data'!A1:B2, [1]Sales[[#This Row],[Unit Price]])";
+const source = "SUM('Q1''s Data'!A1:B2, [1]!Sales[[#This Row],[Unit Price]])";
 
 // Lossless lexing: concatenating all token.raw values equals the original input
 const tokens = tokenizeFormula(source);

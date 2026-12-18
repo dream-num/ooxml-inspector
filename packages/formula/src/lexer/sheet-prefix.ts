@@ -53,7 +53,7 @@ function validateSheetName(name: string, range: TextRange): void {
 /**
  * 解析包含尾随 `!` 的工作表 / 3D / 外部工作簿前缀。
  * 支持 `Sheet1!`、`'Q1''s Data'!`、`Sheet1:Sheet3!`、`[1]Sheet1!`、`[1]Sheet1:Sheet3!`、
- * `'[1]Sheet 1:Sheet 3'!` 与工作簿级外部名称前缀 `[1]!`。
+ * `'[1]Sheet 1:Sheet 3'!` 与工作簿级外部前缀 `[1]!` / `'[1]'!`。
  */
 export function parseSheetPrefix(raw: string, baseOffset = 0): SheetPrefix {
     const range: TextRange = { start: baseOffset, end: baseOffset + raw.length };

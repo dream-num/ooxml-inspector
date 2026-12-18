@@ -498,6 +498,47 @@ describe('parser/references', () => {
                 },
             ],
         });
+        expect(parseFormula('SUM(Sheet1![Amount])')).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'SUM' },
+            args: [
+                {
+                    type: 'ScopedRef',
+                    prefix: {
+                        workbook: undefined,
+                        sheet: 'Sheet1',
+                        endSheet: undefined,
+                        quoted: false,
+                    },
+                    target: {
+                        type: 'StructuredRef',
+                        spec: {
+                            workbook: undefined,
+                            table: undefined,
+                            items: [],
+                            startColumn: 'Amount',
+                            endColumn: undefined,
+                        },
+                    },
+                },
+            ],
+        });
+
+        expect(parseFormula('COUNTA(Sheet1![#Headers])')).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'COUNTA' },
+            args: [
+                {
+                    type: 'ScopedRef',
+                    prefix: { workbook: undefined, sheet: 'Sheet1' },
+                    target: {
+                        type: 'StructuredRef',
+                        spec: { table: undefined, items: ['Headers'], startColumn: undefined },
+                    },
+                },
+            ],
+        });
+
         expect(parseFormula('@[1]!Table1[Amount]#')).toMatchObject({
             type: 'UnaryExpr',
             op: '@',

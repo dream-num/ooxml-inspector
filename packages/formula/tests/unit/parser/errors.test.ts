@@ -82,7 +82,7 @@ describe('parser/errors', () => {
         expectParseError('Sheet1:Sheet2!Table1[Amount]', 'INVALID_REFERENCE');
         expectParseError('[1]Sheet1:Sheet2!Table1[Amount]', 'INVALID_REFERENCE');
         expectParseError('[1]![#Data]', 'INVALID_REFERENCE');
-        expectParseError('Sheet1![#Data]', 'INVALID_REFERENCE');
+        expectParseError('[1]Sheet1![#Data]', 'INVALID_REFERENCE');
         expectParseError('[1]![]', 'INVALID_REFERENCE');
         expectParseError('[1]![1]Table1[Amount]', 'INVALID_REFERENCE');
         expectParseError('Sheet1![1]Table1[Amount]', 'INVALID_REFERENCE');

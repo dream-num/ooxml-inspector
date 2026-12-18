@@ -903,8 +903,9 @@ class FormulaParser {
             };
         }
 
-        // 1.5 带 `!` 前缀的显式表名结构化引用：`[1]!Table1[Col]`、`'[1]'!Table1[Col]`、
-        //     `[1]Sheet1!Table1[Col]`、`Sheet1!Table1[Col]`（禁止 3D 前缀、省略表名与重复工作簿前缀）
+        // 1.5 带 `!` 前缀的结构化引用：`[1]!Table1[Col]`、`'[1]'!Table1[Col]`、`[1]Sheet1!Table1[Col]`、
+        //     `Sheet1!Table1[Col]` 及本地单表前缀表内省略表名 `Sheet1![Col]` / `Sheet1![#Headers]`
+        //     （禁止 3D 前缀、内嵌工作簿前缀，以及外部工作簿前缀下省略表名）
         if (t1.type === 'structuredRef') {
             if (prefix.endSheet !== undefined) {
                 throw new FormulaError(
@@ -917,14 +918,14 @@ class FormulaParser {
             if (spec.workbook !== undefined) {
                 throw new FormulaError(
                     'INVALID_REFERENCE',
-                    `Duplicate external workbook prefix in "${prefixTok.raw}${t1.raw}"`,
+                    `Structured reference "${t1.raw}" after "${prefixTok.raw}" cannot include an embedded workbook prefix`,
                     t1.range,
                 );
             }
-            if (spec.table === undefined) {
+            if (prefix.workbook !== undefined && spec.table === undefined) {
                 throw new FormulaError(
                     'INVALID_REFERENCE',
-                    `Structured reference "${t1.raw}" after "${prefixTok.raw}" must specify a table name`,
+                    `Structured reference "${t1.raw}" after external workbook prefix "${prefixTok.raw}" must specify a table name`,
                     t1.range,
                 );
             }
