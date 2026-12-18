@@ -8,8 +8,14 @@ import {
     parseDrawingCoordinate,
     readDrawingBlipFill,
     readDrawingGroupShapeProperties,
+    readDrawingNonVisualConnectorProps,
+    readDrawingNonVisualGraphicFrameProps,
+    readDrawingNonVisualGroupShapeProps,
+    readDrawingNonVisualPictureProps,
+    readDrawingNonVisualShapeProps,
     readDrawingPoint2D,
     readDrawingShapeProperties,
+    readDrawingShapeStyle,
     readDrawingSize2D,
     readDrawingTextBody,
     readDrawingTransform2D,
@@ -19,9 +25,16 @@ import type {
     DrawingBlipFill,
     DrawingCoordinate,
     DrawingGroupShapeProperties,
+    DrawingMlErrorCode,
+    DrawingNonVisualConnectorProps,
+    DrawingNonVisualGraphicFrameProps,
+    DrawingNonVisualGroupShapeProps,
+    DrawingNonVisualPictureProps,
     DrawingNonVisualProps,
+    DrawingNonVisualShapeProps,
     DrawingPoint2D,
     DrawingShapeProperties,
+    DrawingShapeStyle,
     DrawingSize2D,
     DrawingTextBody,
     DrawingTransform2D,
@@ -94,7 +107,9 @@ export interface DrawingShapeObject {
     readonly fLocksText: boolean | undefined;
     readonly fPublished: boolean | undefined;
     readonly cNvPr: DrawingNonVisualProps;
+    readonly cNvSpPr: DrawingNonVisualShapeProps;
     readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
     readonly txBody: DrawingTextBody | undefined;
 }
 
@@ -107,8 +122,10 @@ export interface DrawingPictureObject {
     readonly macro: string | undefined;
     readonly fPublished: boolean | undefined;
     readonly cNvPr: DrawingNonVisualProps;
+    readonly cNvPicPr: DrawingNonVisualPictureProps;
     readonly blipFill: DrawingBlipFill;
     readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
 }
 
 /**
@@ -120,7 +137,9 @@ export interface DrawingConnectorObject {
     readonly macro: string | undefined;
     readonly fPublished: boolean | undefined;
     readonly cNvPr: DrawingNonVisualProps;
+    readonly cNvCxnSpPr: DrawingNonVisualConnectorProps;
     readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
 }
 
 /**
@@ -132,6 +151,7 @@ export interface DrawingGraphicFrameObject {
     readonly macro: string | undefined;
     readonly fPublished: boolean | undefined;
     readonly cNvPr: DrawingNonVisualProps;
+    readonly cNvGraphicFramePr: DrawingNonVisualGraphicFrameProps;
     readonly xfrm: DrawingTransform2D;
     readonly graphic: DrawingGraphic;
 }
@@ -143,6 +163,7 @@ export interface DrawingGraphicFrameObject {
 export interface DrawingGroupShapeObject {
     readonly type: 'grpSp';
     readonly cNvPr: DrawingNonVisualProps;
+    readonly cNvGrpSpPr: DrawingNonVisualGroupShapeProps;
     readonly grpSpPr: DrawingGroupShapeProperties;
     readonly children: readonly DrawingObject[];
 }
@@ -770,8 +791,9 @@ function readShape(
     const fLocksText = parseOptionalBool(tag.attr('fLocksText'), '<xdr:sp fLocksText>', partPath);
     const fPublished = parseOptionalBool(tag.attr('fPublished'), '<xdr:sp fPublished>', partPath);
 
-    let cNvPr: DrawingNonVisualProps | undefined;
+    let nv: NvContainer<DrawingNonVisualShapeProps> | undefined;
     let spPr: DrawingShapeProperties | undefined;
+    let style: DrawingShapeStyle | undefined;
     let txBody: DrawingTextBody | undefined;
     let stage = 0;
 
@@ -781,7 +803,14 @@ function readShape(
         }
         if (child.name === 'nvSpPr' && stage === 0) {
             stage = 1;
-            cNvPr = readNvContainer(r, ns, 'nvSpPr', 'cNvSpPr', partPath);
+            nv = readNvContainer(
+                r,
+                ns,
+                'nvSpPr',
+                'cNvSpPr',
+                readDrawingNonVisualShapeProps,
+                partPath,
+            );
             return;
         }
         if (child.name === 'spPr' && stage === 1) {
@@ -790,6 +819,7 @@ function readShape(
             return;
         }
         if (child.name === 'style' && stage === 2) {
+            style = readDrawingShapeStyle(r, ns.dmlNs, 'INVALID_DRAWING', partPath);
             stage = 3;
             return;
         }
@@ -805,14 +835,25 @@ function readShape(
         );
     });
 
-    if (cNvPr === undefined || spPr === undefined) {
+    if (nv === undefined || spPr === undefined) {
         throw new XlsxError(
             'INVALID_DRAWING',
             `<xdr:sp> requires <xdr:nvSpPr> and <xdr:spPr> in ${partPath}`,
             { path: partPath },
         );
     }
-    return { type: 'sp', macro, textlink, fLocksText, fPublished, cNvPr, spPr, txBody };
+    return {
+        type: 'sp',
+        macro,
+        textlink,
+        fLocksText,
+        fPublished,
+        cNvPr: nv.cNvPr,
+        cNvSpPr: nv.props,
+        spPr,
+        style,
+        txBody,
+    };
 }
 
 function readPicture(
@@ -824,9 +865,10 @@ function readPicture(
     const macro = tag.attr('macro');
     const fPublished = parseOptionalBool(tag.attr('fPublished'), '<xdr:pic fPublished>', partPath);
 
-    let cNvPr: DrawingNonVisualProps | undefined;
+    let nv: NvContainer<DrawingNonVisualPictureProps> | undefined;
     let blipFill: DrawingBlipFill | undefined;
     let spPr: DrawingShapeProperties | undefined;
+    let style: DrawingShapeStyle | undefined;
     let stage = 0;
 
     r.readChildren((child) => {
@@ -835,7 +877,14 @@ function readPicture(
         }
         if (child.name === 'nvPicPr' && stage === 0) {
             stage = 1;
-            cNvPr = readNvContainer(r, ns, 'nvPicPr', 'cNvPicPr', partPath);
+            nv = readNvContainer(
+                r,
+                ns,
+                'nvPicPr',
+                'cNvPicPr',
+                readDrawingNonVisualPictureProps,
+                partPath,
+            );
             return;
         }
         if (child.name === 'blipFill' && stage === 1) {
@@ -849,6 +898,7 @@ function readPicture(
             return;
         }
         if (child.name === 'style' && stage === 3) {
+            style = readDrawingShapeStyle(r, ns.dmlNs, 'INVALID_DRAWING', partPath);
             stage = 4;
             return;
         }
@@ -859,14 +909,23 @@ function readPicture(
         );
     });
 
-    if (cNvPr === undefined || blipFill === undefined || spPr === undefined) {
+    if (nv === undefined || blipFill === undefined || spPr === undefined) {
         throw new XlsxError(
             'INVALID_DRAWING',
             `<xdr:pic> requires <xdr:nvPicPr>, <xdr:blipFill>, and <xdr:spPr> in ${partPath}`,
             { path: partPath },
         );
     }
-    return { type: 'pic', macro, fPublished, cNvPr, blipFill, spPr };
+    return {
+        type: 'pic',
+        macro,
+        fPublished,
+        cNvPr: nv.cNvPr,
+        cNvPicPr: nv.props,
+        blipFill,
+        spPr,
+        style,
+    };
 }
 
 function readConnector(
@@ -882,8 +941,9 @@ function readConnector(
         partPath,
     );
 
-    let cNvPr: DrawingNonVisualProps | undefined;
+    let nv: NvContainer<DrawingNonVisualConnectorProps> | undefined;
     let spPr: DrawingShapeProperties | undefined;
+    let style: DrawingShapeStyle | undefined;
     let stage = 0;
 
     r.readChildren((child) => {
@@ -892,7 +952,14 @@ function readConnector(
         }
         if (child.name === 'nvCxnSpPr' && stage === 0) {
             stage = 1;
-            cNvPr = readNvContainer(r, ns, 'nvCxnSpPr', 'cNvCxnSpPr', partPath);
+            nv = readNvContainer(
+                r,
+                ns,
+                'nvCxnSpPr',
+                'cNvCxnSpPr',
+                readDrawingNonVisualConnectorProps,
+                partPath,
+            );
             return;
         }
         if (child.name === 'spPr' && stage === 1) {
@@ -901,6 +968,7 @@ function readConnector(
             return;
         }
         if (child.name === 'style' && stage === 2) {
+            style = readDrawingShapeStyle(r, ns.dmlNs, 'INVALID_DRAWING', partPath);
             stage = 3;
             return;
         }
@@ -911,14 +979,22 @@ function readConnector(
         );
     });
 
-    if (cNvPr === undefined || spPr === undefined) {
+    if (nv === undefined || spPr === undefined) {
         throw new XlsxError(
             'INVALID_DRAWING',
             `<xdr:cxnSp> requires <xdr:nvCxnSpPr> and <xdr:spPr> in ${partPath}`,
             { path: partPath },
         );
     }
-    return { type: 'cxnSp', macro, fPublished, cNvPr, spPr };
+    return {
+        type: 'cxnSp',
+        macro,
+        fPublished,
+        cNvPr: nv.cNvPr,
+        cNvCxnSpPr: nv.props,
+        spPr,
+        style,
+    };
 }
 
 function readGraphicFrame(
@@ -934,7 +1010,7 @@ function readGraphicFrame(
         partPath,
     );
 
-    let cNvPr: DrawingNonVisualProps | undefined;
+    let nv: NvContainer<DrawingNonVisualGraphicFrameProps> | undefined;
     let xfrm: DrawingTransform2D | undefined;
     let graphic: DrawingGraphic | undefined;
     let stage = 0;
@@ -943,7 +1019,14 @@ function readGraphicFrame(
         if (child.namespace === ns.xdrNs) {
             if (child.name === 'nvGraphicFramePr' && stage === 0) {
                 stage = 1;
-                cNvPr = readNvContainer(r, ns, 'nvGraphicFramePr', 'cNvGraphicFramePr', partPath);
+                nv = readNvContainer(
+                    r,
+                    ns,
+                    'nvGraphicFramePr',
+                    'cNvGraphicFramePr',
+                    readDrawingNonVisualGraphicFrameProps,
+                    partPath,
+                );
                 return;
             }
             if (child.name === 'xfrm' && stage === 1) {
@@ -971,14 +1054,22 @@ function readGraphicFrame(
         }
     });
 
-    if (cNvPr === undefined || xfrm === undefined || graphic === undefined) {
+    if (nv === undefined || xfrm === undefined || graphic === undefined) {
         throw new XlsxError(
             'INVALID_DRAWING',
             `<xdr:graphicFrame> requires <xdr:nvGraphicFramePr>, <xdr:xfrm>, and <a:graphic> in ${partPath}`,
             { path: partPath },
         );
     }
-    return { type: 'graphicFrame', macro, fPublished, cNvPr, xfrm, graphic };
+    return {
+        type: 'graphicFrame',
+        macro,
+        fPublished,
+        cNvPr: nv.cNvPr,
+        cNvGraphicFramePr: nv.props,
+        xfrm,
+        graphic,
+    };
 }
 
 function readSlicer(r: XmlReader, tag: XmlStartTag, path: string): DrawingSlicer {
@@ -1073,7 +1164,7 @@ function readGroupShape(
     partPath: string,
     depth: number,
 ): DrawingGroupShapeObject {
-    let cNvPr: DrawingNonVisualProps | undefined;
+    let nv: NvContainer<DrawingNonVisualGroupShapeProps> | undefined;
     let grpSpPr: DrawingGroupShapeProperties | undefined;
     const children: DrawingObject[] = [];
     let stage = 0;
@@ -1084,7 +1175,14 @@ function readGroupShape(
         }
         if (child.name === 'nvGrpSpPr' && stage === 0) {
             stage = 1;
-            cNvPr = readNvContainer(r, ns, 'nvGrpSpPr', 'cNvGrpSpPr', partPath);
+            nv = readNvContainer(
+                r,
+                ns,
+                'nvGrpSpPr',
+                'cNvGrpSpPr',
+                readDrawingNonVisualGroupShapeProps,
+                partPath,
+            );
             return;
         }
         if (child.name === 'grpSpPr' && stage === 1) {
@@ -1114,36 +1212,48 @@ function readGroupShape(
         );
     });
 
-    if (cNvPr === undefined || grpSpPr === undefined) {
+    if (nv === undefined || grpSpPr === undefined) {
         throw new XlsxError(
             'INVALID_DRAWING',
             `<xdr:grpSp> requires <xdr:nvGrpSpPr> and <xdr:grpSpPr> in ${partPath}`,
             { path: partPath },
         );
     }
-    return { type: 'grpSp', cNvPr, grpSpPr, children };
+    return { type: 'grpSp', cNvPr: nv.cNvPr, cNvGrpSpPr: nv.props, grpSpPr, children };
 }
 
-function readNvContainer(
+interface NvContainer<T> {
+    readonly cNvPr: DrawingNonVisualProps;
+    readonly props: T;
+}
+
+function readNvContainer<T>(
     r: XmlReader,
     ns: DrawingNsContext,
     containerName: string,
     secondChildName: string,
+    readProps: (
+        r: XmlReader,
+        tag: XmlStartTag,
+        dmlNs: string,
+        errorCode: DrawingMlErrorCode,
+        partPath: string,
+    ) => T,
     partPath: string,
-): DrawingNonVisualProps {
+): NvContainer<T> {
     let cNvPr: DrawingNonVisualProps | undefined;
-    let sawSecond = false;
+    let props: T | undefined;
 
     r.readChildren((child) => {
         if (child.namespace !== ns.xdrNs) {
             return;
         }
-        if (child.name === 'cNvPr' && cNvPr === undefined && !sawSecond) {
+        if (child.name === 'cNvPr' && cNvPr === undefined && props === undefined) {
             cNvPr = readNonVisualDrawingProps(r, child, ns.dmlNs, 'INVALID_DRAWING', partPath);
             return;
         }
-        if (child.name === secondChildName && cNvPr !== undefined && !sawSecond) {
-            sawSecond = true;
+        if (child.name === secondChildName && cNvPr !== undefined && props === undefined) {
+            props = readProps(r, child, ns.dmlNs, 'INVALID_DRAWING', partPath);
             return;
         }
         throw new XlsxError(
@@ -1153,14 +1263,14 @@ function readNvContainer(
         );
     });
 
-    if (cNvPr === undefined || !sawSecond) {
+    if (cNvPr === undefined || props === undefined) {
         throw new XlsxError(
             'INVALID_DRAWING',
             `<xdr:${containerName}> requires <xdr:cNvPr> and <xdr:${secondChildName}> in ${partPath}`,
             { path: partPath },
         );
     }
-    return cNvPr;
+    return { cNvPr, props };
 }
 
 function trimXmlWs(raw: string): string {

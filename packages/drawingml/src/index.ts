@@ -103,6 +103,12 @@ export type {
     SchemeColorVal,
     SystemColorVal,
 } from './main/color.js';
+export type {
+    DrawingEffectList,
+    DrawingGlow,
+    DrawingOuterShadow,
+    DrawingSoftEdge,
+} from './main/effects.js';
 export {
     parseDrawingCoordinate,
     parsePositiveCoordinate,
@@ -120,6 +126,36 @@ export type {
     DrawingSize2D,
     DrawingTransform2D,
 } from './main/geometry.js';
+export {
+    readDrawingNonVisualShapeProps,
+    readDrawingNonVisualPictureProps,
+    readDrawingNonVisualConnectorProps,
+    readDrawingNonVisualGraphicFrameProps,
+    readDrawingNonVisualGroupShapeProps,
+} from './main/non-visual-locks.js';
+export type {
+    DrawingConnection,
+    DrawingNonVisualShapeProps,
+    DrawingShapeLocks,
+    DrawingNonVisualPictureProps,
+    DrawingPictureLocks,
+    DrawingNonVisualConnectorProps,
+    DrawingConnectorLocks,
+    DrawingNonVisualGraphicFrameProps,
+    DrawingGraphicFrameLocks,
+    DrawingNonVisualGroupShapeProps,
+    DrawingGroupShapeLocks,
+} from './main/non-visual-locks.js';
+export type {
+    DrawingBackdrop,
+    DrawingCamera,
+    DrawingLightRig,
+    DrawingPoint3D,
+    DrawingScene3D,
+    DrawingSphereCoords,
+    DrawingVector3D,
+} from './main/scene3d.js';
+export type { DrawingBevel, DrawingShape3D } from './main/shape3d.js';
 export type {
     DrawingAdjPoint2D,
     DrawingAdjustHandle,
@@ -148,6 +184,7 @@ export {
 export type {
     DrawingBlipFill,
     DrawingFill,
+    DrawingGradientShade,
     DrawingGradientStop,
     DrawingGroupShapeProperties,
     DrawingLineProperties,
@@ -155,15 +192,34 @@ export type {
     DrawingStretchInfo,
     DrawingTileInfo,
 } from './main/shape-props.js';
+export { readDrawingShapeStyle } from './main/shape-style.js';
+export type {
+    DrawingFontReference,
+    DrawingShapeStyle,
+    DrawingStyleMatrixReference,
+} from './main/shape-style.js';
 export type { DrawingTextAutofit, DrawingTextBodyPr } from './main/text-body-properties.js';
 export { drawingTextBodyToPlainText, readDrawingTextBody } from './main/text-body.js';
 export type {
     DrawingTextBody,
+    DrawingTextListStyle,
     DrawingTextParagraph,
     DrawingTextParagraphPr,
     DrawingTextRun,
     DrawingTextRunPr,
+    DrawingTextUnderlineFill,
+    DrawingTextUnderlineLine,
+    DrawingTextSpacing,
+    DrawingTextTabStop,
 } from './main/text-body.js';
+export type {
+    DrawingTextAutonumberScheme,
+    DrawingTextBullet,
+    DrawingTextBulletColor,
+    DrawingTextBulletFont,
+    DrawingTextBulletSize,
+} from './main/text-bullet.js';
+export type { DrawingTextFont } from './main/text-font.js';
 export { parseThemePart } from './main/theme.js';
 export type {
     ColorMapping,
@@ -173,6 +229,7 @@ export type {
     ExtraColorScheme,
     FontCollection,
     SupplementalFont,
+    ThemeEffectStyle,
     ThemeElements,
     ThemeFont,
     ThemeFontScheme,

@@ -4,10 +4,15 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { createLazyXmlDocument, isDrawingMlMainNs } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
-import { parsePanose, parseSignedInt, trimXmlWs } from '../common/values.js';
+import { trimXmlWs } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
+import { type DrawingEffectList, readDrawingEffectList } from './effects.js';
+import { type DrawingScene3D, readDrawingScene3D } from './scene3d.js';
+import { type DrawingShape3D, readDrawingShape3D } from './shape3d.js';
+import { readTextFontAttributes } from './text-font.js';
+import type { DrawingTextFont } from './text-font.js';
 import { readThemeExtLst } from './theme-extensions.js';
 import type { ThemeExtension } from './theme-extensions.js';
 
@@ -49,16 +54,8 @@ export interface ColorScheme {
     readonly folHlink: DrawingColor;
 }
 
-/**
- * 主题字体声明（`<a:latin>` / `<a:ea>` / `<a:cs>`，ECMA-376 Part 1 §21.1.2.3.7 `CT_TextFont`）。
- * @public
- */
-export interface ThemeFont {
-    readonly typeface: string;
-    readonly panose: string | undefined;
-    readonly pitchFamily: number | undefined;
-    readonly charset: number | undefined;
-}
+/** 主题字体集合中的字体声明。 @public */
+export type ThemeFont = DrawingTextFont;
 
 /**
  * 特定书写系统的补充字体（`<a:font>`，ECMA-376 Part 1 §20.1.4.1.16 `CT_SupplementalFont`）。
@@ -91,12 +88,25 @@ export interface ThemeFontScheme {
 }
 
 /**
- * 主题样式矩阵摘要（`<a:fmtScheme>`，ECMA-376 Part 1 §20.1.4.1.14 `CT_StyleMatrix`）。
- * 完整填充/线条/效果列表可通过 `ThemePart.xmlDocument()` 无损读取。
+ * 主题效果样式（ECMA-376 Part 1 §20.1.4.1.11）。效果图内容可通过 `ThemePart.xmlDocument()` 查看。
+ * @public
+ */
+export type ThemeEffectStyle = {
+    readonly scene3d: DrawingScene3D | undefined;
+    readonly sp3d: DrawingShape3D | undefined;
+} & (
+    | { readonly type: 'effectLst'; readonly effectLst: DrawingEffectList }
+    | { readonly type: 'effectDag' }
+);
+
+/**
+ * 主题样式矩阵（`<a:fmtScheme>`，ECMA-376 Part 1 §20.1.4.1.14）。
  * @public
  */
 export interface ThemeFormatScheme {
     readonly name: string | undefined;
+    /** 按文件顺序保留所有效果样式，包括空效果列表。 */
+    readonly effectStyleLst: readonly ThemeEffectStyle[];
 }
 
 /**
@@ -174,10 +184,6 @@ const COLOR_SCHEME_SLOTS: readonly ColorSchemeIndex[] = [
 ];
 
 const COLOR_SCHEME_INDEX_SET = new Set<string>(COLOR_SCHEME_SLOTS);
-const VALID_PITCH_FAMILIES = new Set<number>([
-    0, 1, 2, 16, 17, 18, 32, 33, 34, 48, 49, 50, 64, 65, 66, 80, 81, 82,
-]);
-
 const THEME_CHILD_ORDER = new Map<string, number>([
     ['themeElements', 0],
     ['objectDefaults', 1],
@@ -557,7 +563,7 @@ function readFontCollection(
                     );
                 }
                 stage = 1;
-                latin = readThemeFont(child, '<a:latin>', partPath);
+                latin = readTextFontAttributes(child, 'INVALID_THEME', partPath);
                 return;
             case 'ea':
                 if (stage !== 1) {
@@ -568,7 +574,7 @@ function readFontCollection(
                     );
                 }
                 stage = 2;
-                ea = readThemeFont(child, '<a:ea>', partPath);
+                ea = readTextFontAttributes(child, 'INVALID_THEME', partPath);
                 return;
             case 'cs':
                 if (stage !== 2) {
@@ -579,7 +585,7 @@ function readFontCollection(
                     );
                 }
                 stage = 3;
-                cs = readThemeFont(child, '<a:cs>', partPath);
+                cs = readTextFontAttributes(child, 'INVALID_THEME', partPath);
                 return;
             case 'font':
                 if (stage !== 3) {
@@ -621,51 +627,6 @@ function readFontCollection(
     return { latin, ea, cs, fonts };
 }
 
-function readThemeFont(tag: XmlStartTag, context: string, partPath: string): ThemeFont {
-    const typeface = tag.attr('typeface');
-    if (typeface === undefined) {
-        throw new DrawingMlError(
-            'INVALID_THEME',
-            `Missing required typeface attribute on ${context} in ${partPath}`,
-            { path: partPath },
-        );
-    }
-    const rawPanose = tag.attr('panose');
-    const panose =
-        rawPanose !== undefined
-            ? parsePanose(rawPanose, `${context} panose`, 'INVALID_THEME', partPath)
-            : undefined;
-
-    const rawPitchFamily = tag.attr('pitchFamily');
-    let pitchFamily: number | undefined;
-    if (rawPitchFamily !== undefined) {
-        const pf = parseSignedInt(
-            rawPitchFamily,
-            `${context} pitchFamily`,
-            'INVALID_THEME',
-            partPath,
-            -128,
-            127,
-        );
-        if (!VALID_PITCH_FAMILIES.has(pf)) {
-            throw new DrawingMlError(
-                'INVALID_THEME',
-                `Invalid pitchFamily ${JSON.stringify(rawPitchFamily)} on ${context} in ${partPath}`,
-                { path: partPath },
-            );
-        }
-        pitchFamily = pf;
-    }
-
-    const rawCharset = tag.attr('charset');
-    const charset =
-        rawCharset !== undefined
-            ? parseSignedInt(rawCharset, `${context} charset`, 'INVALID_THEME', partPath, -128, 127)
-            : undefined;
-
-    return { typeface, panose, pitchFamily, charset };
-}
-
 function readSupplementalFont(tag: XmlStartTag, partPath: string): SupplementalFont {
     const script = tag.attr('script');
     const typeface = tag.attr('typeface');
@@ -686,6 +647,7 @@ function readFmtScheme(
     partPath: string,
 ): ThemeFormatScheme {
     const name = tag.attr('name');
+    const effectStyleLst: ThemeEffectStyle[] = [];
     let stage = 0;
 
     r.readChildren((child) => {
@@ -702,7 +664,7 @@ function readFmtScheme(
                     );
                 }
                 stage = 1;
-                assertStyleListCount(r, dmlNs, 'fillStyleLst', FILL_ELEMENT_NAMES, partPath);
+                readStyleList(r, dmlNs, 'fillStyleLst', FILL_ELEMENT_NAMES, partPath);
                 return;
             case 'lnStyleLst':
                 if (stage !== 1) {
@@ -713,7 +675,7 @@ function readFmtScheme(
                     );
                 }
                 stage = 2;
-                assertStyleListCount(r, dmlNs, 'lnStyleLst', new Set(['ln']), partPath);
+                readStyleList(r, dmlNs, 'lnStyleLst', new Set(['ln']), partPath);
                 return;
             case 'effectStyleLst':
                 if (stage !== 2) {
@@ -724,12 +686,8 @@ function readFmtScheme(
                     );
                 }
                 stage = 3;
-                assertStyleListCount(
-                    r,
-                    dmlNs,
-                    'effectStyleLst',
-                    new Set(['effectStyle']),
-                    partPath,
+                readStyleList(r, dmlNs, 'effectStyleLst', new Set(['effectStyle']), partPath, () =>
+                    effectStyleLst.push(readEffectStyle(r, dmlNs, partPath)),
                 );
                 return;
             case 'bgFillStyleLst':
@@ -741,7 +699,7 @@ function readFmtScheme(
                     );
                 }
                 stage = 4;
-                assertStyleListCount(r, dmlNs, 'bgFillStyleLst', FILL_ELEMENT_NAMES, partPath);
+                readStyleList(r, dmlNs, 'bgFillStyleLst', FILL_ELEMENT_NAMES, partPath);
                 return;
             default:
                 throw new DrawingMlError(
@@ -760,15 +718,16 @@ function readFmtScheme(
         );
     }
 
-    return { name };
+    return { name, effectStyleLst };
 }
 
-function assertStyleListCount(
+function readStyleList(
     r: XmlReader,
     dmlNs: string,
     listName: string,
     allowedChildren: ReadonlySet<string>,
     partPath: string,
+    readItem?: () => void,
 ): void {
     let count = 0;
     r.readChildren((child) => {
@@ -782,6 +741,7 @@ function assertStyleListCount(
                 { path: partPath },
             );
         }
+        readItem?.();
         count++;
     });
     if (count < 3) {
@@ -791,6 +751,44 @@ function assertStyleListCount(
             { path: partPath },
         );
     }
+}
+
+function readEffectStyle(r: XmlReader, dmlNs: string, partPath: string): ThemeEffectStyle {
+    let style: ThemeEffectStyle | undefined;
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) return;
+        if (!style && child.name === 'effectLst') {
+            style = {
+                type: 'effectLst',
+                scene3d: undefined,
+                sp3d: undefined,
+                effectLst: readDrawingEffectList(r, dmlNs, 'INVALID_THEME', partPath),
+            };
+        } else if (!style && child.name === 'effectDag') {
+            style = { type: 'effectDag', scene3d: undefined, sp3d: undefined };
+        } else if (style && child.name === 'scene3d' && !style.scene3d && !style.sp3d) {
+            style = { ...style, scene3d: readDrawingScene3D(r, dmlNs, 'INVALID_THEME', partPath) };
+        } else if (style && child.name === 'sp3d' && !style.sp3d) {
+            style = {
+                ...style,
+                sp3d: readDrawingShape3D(r, child, dmlNs, 'INVALID_THEME', partPath),
+            };
+        } else {
+            throw new DrawingMlError(
+                'INVALID_THEME',
+                `Unexpected <a:${child.name}> in <a:effectStyle> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+    });
+    if (!style) {
+        throw new DrawingMlError(
+            'INVALID_THEME',
+            `<a:effectStyle> requires <a:effectLst> or <a:effectDag> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return style;
 }
 
 function readExtraClrSchemeLst(

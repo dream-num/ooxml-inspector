@@ -148,7 +148,8 @@ describe('drawingml/theme (parseThemePart & color primitives)', () => {
         expect(parsed.themeElements.fontScheme.majorFont.fonts).toEqual([
             { script: 'Hans', typeface: '等线 Light' },
         ]);
-        expect(parsed.themeElements.fmtScheme).toEqual({ name: 'Office' });
+        expect(parsed.themeElements.fmtScheme.name).toBe('Office');
+        expect(parsed.themeElements.fmtScheme.effectStyleLst).toHaveLength(3);
         expect(parsed.extraClrSchemeLst).toHaveLength(1);
         expect(parsed.extraClrSchemeLst[0]?.clrMap?.bg1).toBe('lt1');
         expect(parsed.custClrLst).toEqual([
@@ -230,6 +231,87 @@ describe('drawingml/theme (parseThemePart & color primitives)', () => {
         expect(first.node.rawStr()).toBe('<a:ext uri="{1234}"><x14:flag v="1"/></a:ext>');
         expect(parsed.extLst[1]?.uri).toBe('');
         expect(parsed.extLst[2]?.uri).toBe('');
+    });
+});
+
+describe('主题效果样式', () => {
+    const list = '<a:effectLst/>';
+    const scene =
+        '<a:scene3d><a:camera prst="orthographicFront" zoom="125%"/><a:lightRig rig="twoPt" dir="bl"/></a:scene3d>';
+    const item = (body: string) => `<a:effectStyle>${body}</a:effectStyle>`;
+    function parse(items: string, strict = false) {
+        const ns = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
+        const fmt = MINIMAL_FMT_SCHEME.replace(
+            /<a:effectStyleLst>.*?<\/a:effectStyleLst>/s,
+            `<a:effectStyleLst>${items}</a:effectStyleLst>`,
+        );
+        const xml = `<a:theme xmlns:a="${ns}" xmlns:x="urn:other"><a:themeElements>
+            <a:clrScheme name="Office">${makeColorSlots(strict)}</a:clrScheme>
+            ${MINIMAL_FONT_SCHEME}${fmt}</a:themeElements></a:theme>`;
+        return parseThemePart(makeThemePart(xml)).themeElements.fmtScheme.effectStyleLst;
+    }
+    it('Strict 保留列表、图与重复项的顺序，忽略外部命名空间', () => {
+        const glow =
+            '<a:effectLst><a:glow><a:schemeClr val="phClr"><a:alpha val="50%"/></a:schemeClr></a:glow></a:effectLst>';
+        const first = item(`<x:effectDag/>${glow}`);
+        const graph = item(`<a:effectDag name="A"/>${scene}<a:sp3d/>`);
+        const empty = item(list);
+        const values = parse(`${first}<x:effectStyle/>${graph}${empty}${first}`, true);
+        expect(values.map((s) => s.type)).toEqual([
+            'effectLst',
+            'effectDag',
+            'effectLst',
+            'effectLst',
+        ]);
+        expect(values[0]).toMatchObject({
+            effectLst: {
+                glow: {
+                    rad: undefined,
+                    color: {
+                        type: 'schemeClr',
+                        val: 'phClr',
+                        transforms: [{ type: 'alpha', val: 50000 }],
+                    },
+                },
+            },
+        });
+        expect(values[1]?.scene3d?.camera.zoom).toBe(125000);
+        expect(values[1]?.sp3d).toMatchObject({ prstMaterial: undefined, extLst: [] });
+        expect(values[2]).toStrictEqual({
+            scene3d: undefined,
+            sp3d: undefined,
+            type: 'effectLst',
+            effectLst: { glow: undefined, outerShdw: undefined, softEdge: undefined },
+        });
+        expect(values[3]).toEqual(values[0]);
+    });
+    it.each([
+        '',
+        '<x:effectStyle/>',
+        '<a:effectLst/>',
+        item(''),
+        item('<x:effectLst/>'),
+        item(list + list),
+        item('<a:effectDag/><a:effectDag/>'),
+        item(`<a:effectDag/>${list}`),
+        item(`${list}<a:effectDag/>`),
+        item(`<a:scene3d/>${list}`),
+        item(`<a:sp3d/>${list}`),
+        item(`${list}<a:scene3d/>`),
+        item(`${list}${scene}${scene}`),
+        item(`${list}<a:sp3d/><a:sp3d/>`),
+        item(`${list}<a:sp3d prstMaterial="bad"/>`),
+        item(`${list}<a:sp3d/><a:scene3d/>`),
+        item(`${list}<a:other/>`),
+        item('<a:effectLst><a:glow/></a:effectLst>'),
+        item('<a:effectLst><a:softEdge rad="-1"/></a:effectLst>'),
+        item(
+            '<a:effectLst><a:outerShdw sx="100000"><a:srgbClr val="112233"/></a:outerShdw></a:effectLst>',
+        ),
+    ])('按主题路径报告缺失、非法或乱序的样式 %#', (third) => {
+        expect(() => parse(item(list).repeat(2) + third, true)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_THEME', path: '/xl/theme/theme1.xml' }),
+        );
     });
 });
 

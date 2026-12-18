@@ -124,7 +124,7 @@ Start at the highest level that answers your question and drop down only when yo
 - **`FSheet`**: Discriminated union `FWorksheet | FChartsheet` (`sheet.kind === 'worksheet' | 'chartsheet'`).
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**: Standalone semantic value resolver for any Part Model `Cell`.
 - **`richTextToPlainText(richText)`**: Extracts plain text from a `RichText` value (excluding `<rPh>` phonetic runs).
-- **`drawingTextBodyToPlainText(textBody)`**: Extracts plain text from a DrawingML `DrawingTextBody`.
+- **`drawingTextBodyToPlainText(textBody)`**: Extracts plain text from a DrawingML `DrawingTextBody`. List styles are available separately on `textBody.lstStyle`.
 
 ### Part Model (1:1 OOXML Models)
 
@@ -166,7 +166,7 @@ Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for thread
 
 ### Error Handling
 
-- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, slicer views and caches, drawing (including DrawingML shape geometry, text, and fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), formula (invalid shared formula groups or shared-formula expansion syntax errors, wrapped as `INVALID_FORMULA` with the original `FormulaError` as `cause`), shared strings, styles, table, query table, pivot table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions and records, cell reference, or cell value structures.
+- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, slicer views and caches, drawing (including DrawingML object lock, connector endpoint, shape geometry, text, fill, and effect validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), formula (invalid shared formula groups, or shared-formula expansion syntax errors wrapped with the original `FormulaError` as `cause`, both as `INVALID_FORMULA`), shared strings, styles, table, query table, pivot table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions and records, cell reference, or cell value structures.
 - `DrawingMlError` (re-exported from `@ooxml-inspector/drawingml`, with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`): Thrown directly by `wb.parts.theme()`, including theme lookups through `FStyleColor.rgb` (`INVALID_THEME`), and `parts.charts()`, `parts.chartEx()`, `wb.parts.chartStyle(chart)` or `wb.parts.chartColorStyle(chart)` (`INVALID_CHART`) on malformed theme or chart structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`; syntactically malformed XML throws `XmlError` from `@ooxml-inspector/xml`.)
 
 ## License

@@ -124,7 +124,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 - **`FSheet`**：判别联合 `FWorksheet | FChartsheet`（`sheet.kind === 'worksheet' | 'chartsheet'`）。
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**：脱离 `FWorksheet` 单独解析任意 Part Model `Cell` 的语义值。
 - **`richTextToPlainText(richText)`**：从单个 `RichText` 提取纯文本（排除 `<rPh>` 东亚注音）。
-- **`drawingTextBodyToPlainText(textBody)`**：从 DrawingML `DrawingTextBody` 提取纯文本。
+- **`drawingTextBodyToPlainText(textBody)`**：从 DrawingML `DrawingTextBody` 提取纯文本。列表样式可从 `textBody.lstStyle` 单独读取。
 
 ### Part Model（OOXML 忠实模型）
 
@@ -166,7 +166,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 
 ### 错误处理
 
-- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿（含向 `definedName()`/`definedNames()` 传入跨工作簿 `FSheet` 实例）、工作表、图表工作表、切片器视图与缓存、绘图（含 `ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到的形状几何、文本和填充校验错误，包装为 `INVALID_DRAWING` 并通过 `cause` 保留原始 `DrawingMlError`）、公式（损坏的共享公式组或展开共享公式时的语法错误，包装为 `INVALID_FORMULA` 并通过 `cause` 保留原始 `FormulaError`）、共享字符串、样式、表格、查询表、透视表、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接、透视缓存定义、透视缓存记录或单元格坐标/值结构时抛出。
+- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿（含向 `definedName()`/`definedNames()` 传入跨工作簿 `FSheet` 实例）、工作表、图表工作表、切片器视图与缓存、绘图（含 `ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到的对象锁定、连接线端点、形状几何、文本、填充和效果校验错误，包装为 `INVALID_DRAWING` 并通过 `cause` 保留原始 `DrawingMlError`）、公式（损坏的共享公式组，或展开共享公式时将原始 `FormulaError` 保留于 `cause` 的语法错误，均抛出 `INVALID_FORMULA`）、共享字符串、样式、表格、查询表、透视表、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接、透视缓存定义、透视缓存记录或单元格坐标/值结构时抛出。
 - `DrawingMlError`（重导出自 `@ooxml-inspector/drawingml`，附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`）：由 `wb.parts.theme()`（包括 `FStyleColor.rgb` 触发的主题查询，`INVALID_THEME`）及 `parts.charts()`、`parts.chartEx()`、`wb.parts.chartStyle(chart)` 或 `wb.parts.chartColorStyle(chart)`（`INVALID_CHART`）在遇到非法主题或图表结构时直接抛出（`docProps/core.xml` 错误由 `@ooxml-inspector/opc` 抛出 `OpcError`；XML 语法错误由 `@ooxml-inspector/xml` 抛出 `XmlError`）。
 
 ## 许可

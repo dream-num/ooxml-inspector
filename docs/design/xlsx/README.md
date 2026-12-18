@@ -195,8 +195,8 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/persons/person.xml` | `PersonsPart` | `wb.parts.persons()` | 首次调 `wb.parts.persons()`、`wb.person()` 或解引用线程批注人员；`FWorkbook` 缓存 | `[MS-XLSX]` 人员目录（`id` 唯一）、`extLst` |
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次调 `ws.parts.threadedComments()`、`ws.threadedComments()` 或 `FCell.threadedComments()`；按路径复用 Part 并缓存 | `[MS-XLSX]` 线程批注与 `mentions` 范围校验、`extLst` |
 | `xl/slicers/slicer*.xml` | `SlicersPart` | `ws.parts.slicers()` | 首次调用时按声明顺序读取，按路径复用 Part 并缓存 | 视图列表、缓存名称、标题、样式和布局属性 |
-| `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | 3 类锚点、绘图对象及 [`mc:AlternateContent` 分支](../../research/xlsx/drawing-alternatives.md)。对象的 `cNvPr`（含超链接和创建标识）和 `a:` 子树委托 [DrawingML](../drawingml.md) 读取。根元素 `CT_Drawing` 无 `<extLst>` |
-| `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
+| `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | `xdr:` 三类锚点、五类图形对象（并列保留含超链接与创建标识的 `cNvPr` 和[专属非视觉属性](../drawingml.md)）、`contentPart` 引用及 [`mc:AlternateContent` 分支](../../research/xlsx/drawing-alternatives.md)，内部 `a:` 子树委托 `drawingml`。根元素 `CT_Drawing` 无 `<extLst>` |
+| `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含配色方案、字体方案、效果样式和 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 按锚点顺序收集各分支的普通图表，由 [`drawingml`](../drawingml.md) 解析 |
 | `xl/charts/chartEx*.xml` | `ChartExPart` | `ws.parts.chartEx()` / `cs.parts.chartEx()` | 首次调 `parts.chartEx()`，按路径缓存 | 按锚点顺序收集各分支的[扩展图表](../../research/drawingml/chart-ex.md)，由 [`drawingml`](../drawingml.md) 解析 |
 | `xl/charts/style*.xml` | `ChartStylePart` | `wb.parts.chartStyle(chart)` | 首次请求该图表的样式，按目标路径缓存 | 沿普通图表或 ChartEx 的关系读取[样式声明](../../research/drawingml/chart-style.md) |
@@ -260,7 +260,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 `ws.parts.slicers()` 沿工作表的 `slicerList` 读取视图文件，未声明时返回空数组。重复引用保留位置，全部解析成功后缓存数组。每份 `SlicersPart.slicers` 至少包含一个视图。同一文件内的 `xr10:uid` 要么全部省略，要么齐全且互异。可选属性按声明保留，省略时为 `undefined`。工作簿范围的名称和 UID 唯一性、缓存与样式引用、OLAP 层级有效性属于跨 Part 语义检查。
 
-`DrawingPart` 在锚点及组合图形的 `EG_ObjectChoices` 位置按 [MCE 建模约定](../architecture.md#mce-mcalternatecontent-建模约定) 保留 [`mc:AlternateContent`](../../research/xlsx/drawing-alternatives.md)。`DrawingAlternateContentObject` 按顺序记录每个 `DrawingAlternateContentChoice` 的原始 `requires`、经当前作用域解析出的 `requiresNamespaces` 与已识别对象，并用 `fallback: DrawingAlternateContentFallback | undefined` 区分缺失与空回退；校验分支顺序、属性与前缀绑定，拒绝在 `<mc:AlternateContent>` 下直接放置宿主 `xdr:*` 子元素，且组合图形内即使经分支包裹仍禁止 `contentPart`；组合图形与分支共用 32 层嵌套上限。`<a:graphicData>` 中的 `cx:chart` 在 `DrawingGraphic.chartExRId` 上保留关系 ID（可经 `drawing.rawPart.resolveRel()` 定位目标），`c:chart` 与 `cx:chart` 均拒绝重复声明。
+`DrawingPart` 在锚点及组合图形的 `EG_ObjectChoices` 位置按 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定) 保留 [`mc:AlternateContent`](../../research/xlsx/drawing-alternatives.md)。`DrawingAlternateContentObject` 按顺序记录每个 `DrawingAlternateContentChoice` 的原始 `requires`、经当前作用域解析出的 `requiresNamespaces` 与已识别对象，并用 `fallback: DrawingAlternateContentFallback | undefined` 区分缺失与空回退；校验分支顺序、属性与前缀绑定，拒绝在 `<mc:AlternateContent>` 下直接放置宿主 `xdr:*` 子元素，且组合图形内即使经分支包裹仍禁止 `contentPart`；组合图形与分支共用 32 层嵌套上限。`<a:graphicData>` 中的 `cx:chart` 在 `DrawingGraphic.chartExRId` 上保留关系 ID（可经 `drawing.rawPart.resolveRel()` 定位目标），`c:chart` 与 `cx:chart` 均拒绝重复声明。
 
 `wb.parts.slicerCaches()` 仅读取工作簿扩展列出的缓存。未声明返回空数组，重复引用保留位置，全部成功后缓存数组。读取缓存与读取工作表视图相互独立。
 
@@ -367,6 +367,15 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 28. [形状几何与调整值](../../research/drawingml/main/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。
 29. [图表配色](../../research/drawingml/chart-color-style.md) 记录关系地址、颜色和变体的顺序。
 30. [图表样式](../../research/drawingml/chart-style.md) 记录样式引用、标记布局与原生样张。
+31. [对象锁定与连接线端点](../../research/drawingml/main/object-locks.md) 对照对象锁定与工作表保护标志，记录端点的重存结果。
+32. [绘图样式引用](../../research/drawingml/main/shape-style.md) 记录形状、图片和连接线的四项引用及颜色声明。
+33. [渐变方向与区域](../../research/drawingml/main/gradient-shading.md) 记录线性和路径渐变的角度、相对矩形与重存结果。
+34. [绘图效果列表与外阴影](../../research/drawingml/main/outer-shadow.md) 记录形状外阴影的位置、颜色、缩放与省略属性。
+35. [发光与柔化边缘](../../research/drawingml/main/glow-soft-edge.md) 对照形状的两种半径和发光颜色。
+36. [三维场景](../../research/drawingml/main/scene3d.md) 记录相机视野、缩放、光照旋转与背景平面。
+37. [三维形状](../../research/drawingml/main/shape3d.md) 对照斜面、拉伸与轮廓属性的写出和省略。
+38. [段落默认字符格式与字距](../../research/drawingml/main/paragraph-defaults.md) 对照形状文本、图表区、图例和标题的声明。
+39. [绘图文本的列表样式](../../research/drawingml/main/list-styles.md) 对照形状、图表标题、图例和图表区的重存结果。
 
 ## 6. 增量扩展约定
 

@@ -92,13 +92,21 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 
 仅凭最终显示或计算结果相同，不能认定声明等价。若不同写法影响继承、覆盖、引用解析或默认值选择，或证据不足、存在冲突，应保留区别。统一建模时，在模块设计中记录映射和理由，链接[调研记录](../research/README.md)，并保留通过所属 Part 的 `xmlDocument()` 核对原始写法的能力。
 
+#### Facade 设计通用规范
+
+各格式包（XLSX / PPTX / DOCX）新增或扩展 Facade 契约时，遵循同一收敛边界（命名与三层入口约定见 [CONTEXT.md](../../CONTEXT.md)）：
+
+- **只纳入语义确定且有依据的能力**：优先覆盖规范明确定义的默认值补全、跨 Part / OPC 关系解引用、规范明确定义的单对象纯文本或标量映射（不改变原始值类型、编码与计量单位），以及按下方 MCE 规则折叠后的视图。原始声明继续经 `.parts`、`.partModel` 与 `xmlDocument()` 无损提供。
+- **保留原始结构并 fail-fast**：保留原始嵌套容器层级（如组合图形），过滤投影只做显式子集筛选，不隐式拍平层级；按需解引用遇到损坏关系或缺失目标时立即抛错，不静默忽略。
+
 #### MCE（`mc:AlternateContent`）建模约定
 
-按三层检查视图分工处理 ECMA-376 Part 3 兼容性分支，不替调用方按特定客户端能力折叠丢弃分支：
+各格式包（XLSX / PPTX / DOCX）按三层检查视图分工处理 ECMA-376 Part 3 §10.2.1–3 兼容性分支：
 
-- **核心多态对象位**（如绘图锚点与组合图形中的 `EG_ObjectChoices`）：在 Part Model 中显式保留全部 `choices`（同时记录原始 `requires` 前缀列表与经 `@ooxml-inspector/xml` `resolveNamespace()` 解析出的 `requiresNamespaces` URI 列表，并校验前缀已绑定）及可选 `fallback`（区分缺失 `undefined` 与空回退），对已识别分支全部做结构校验。
-- **局部标量替代位与未建模块**（如 `workbook.xml` 的 `x15ac:absPath` 或零星标量属性的新旧写法）：不向常规标量字段机械扩散 `AlternateContent` 联合；未建模或非常规位置的 `mc:AlternateContent` 跳过，由所属 Part 的 `xmlDocument()` 无损兜底。
-- **`.parts.*` 与 Facade 投影**：`.parts.*` 汇总入口（如 `ws.parts.charts()`）代表文件级忠实下钻，按声明与分支顺序收集全部引用并保留重复项、任一分支关系无效即 fail-fast；未来若需按客户端能力筛选生效分支，在高层 `F*` 视图上基于 `requiresNamespaces` 投影。
+- **Part Model（核心多态对象位）**：在绘图锚点、幻灯片形状树与组合图形等多态对象位显式保留全部 `choices`（记录原始 `requires` 前缀列表与经 `@ooxml-inspector/xml` `resolveNamespace()` 解析出的 `requiresNamespaces` URI 列表，并校验前缀已绑定）及可选 `fallback`（区分缺失 `undefined` 与空回退），对已识别分支全部做结构校验，不按特定客户端能力丢弃分支。
+- **Part Model（局部标量替代位与未建模块）**：不向常规标量字段机械扩散 `AlternateContent` 联合。未建模或非常规位置的 `mc:AlternateContent` 跳过，由所属 Part 的 `xmlDocument()` 无损兜底。
+- **`.parts` 下钻入口**：文件级忠实下钻（如 `ws.parts.charts()`、`slide.parts.charts()`）按声明与分支顺序遍历全部分支收集目标 Part，保留重复引用，任一分支关系无效即 fail-fast。
+- **Facade（`F*` 视图）**：按 ECMA-376 Part 3 §10.2.1–3 自动展开对象位 `<mc:AlternateContent>`，只返回当前包能解析的生效分支（按顺序选第一个所有 `Requires` 命名空间都在当前包支持清单内的 `Choice`，否则用 `Fallback`，无 `Fallback` 则为空；嵌套 MCE 递归展开）。当前 XLSX 与 PPTX 尚未落地此类对象视图，各格式包须在首个展开视图落地时于自身设计文档列出支持的 `Requires` 命名空间清单（宿主标准命名空间按 Transitional / Strict 分别匹配），并随扩展支持同步更新。后续版本新增支持后，同一文件在 `F*` 视图命中的 `Choice` 可能随之变化；需要核对原始分支时，经 `.parts` 或 `xmlDocument()` 读取。
 
 ### 3.4 统一 XML 底层，保持 OPC 与 XML 各自纯净
 全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`。`@ooxml-inspector/xml` 与 `@ooxml-inspector/opc` 均不混入任何 Office 业务概念；Strict/Transitional 命名空间映射与 MCE 处理留到格式层或共享子规范层。
