@@ -15,8 +15,9 @@
 - `WorkbookView.uid` 读取 `xr2:uid`（视图间不校验齐全或互异，[工作簿视图实测](../../../research/xlsx/workbook-view-uid.md)）；`WorksheetPart`、`TablePart`、`AutoFilter`、`CellStyle`、`Hyperlink`、`DataValidation`、`X14DataValidation` 读取 `xr:uid`；`TableColumn.uid` 读取 `xr3:uid`；`Connection.uid` 与 `QueryTablePart.uid` 读取 `xr16:uid`。
 - 所有声明的 `uid` 均在首尾仅去 XML 空白后按 `ST_Guid` 校验。[复制工作表](../../../research/xlsx/revision-uids.md)或[删除其他超链接](../../../research/xlsx/worksheet/hyperlinks-dv-tables.md#超链接的标识与关系编号)后，各对象标识可能独立变化，因此不跨对象补值或要求相等。
 
-## 3. 工作表高级区块
+## 3. 工作表数据与高级区块
 
+- **稀疏索引与省略坐标补算（`WorksheetPart.rows`）**：为建立稀疏索引，工作表解析器按顺序推算省略的 `row/@r` 和 `c/@r`（该输入在 Excel 中[未实测](../../../research/xlsx/worksheet/cells.md#未实测范围)，原始属性可经 `WorksheetPart.xmlDocument()` 核对）。
 - **合并计算（`WorksheetPart.dataConsolidate`）**：`startLabels` 与 `leftLabels` 分开保留以对照重存差异；校验 `dataRefs.items` 的名称或工作表+区域组合与坐标，保留外部 `rId`，不解析来源（[合并计算实测](../../../research/xlsx/worksheet/data-consolidate.md)）。
 - **模拟分析方案（`WorksheetPart.scenarios`）**：校验同表内解码后的方案名不完全重复，保留 `current`/`show` 零基索引、显式空 `sqref` 原文与 `inputCells`（[方案实测](../../../research/xlsx/worksheet/scenarios.md)）。
 - **重算声明（`sheetCalcPr`）与监视窗口（`cellWatches`）**：`sheetCalcPr` 与 `WorkbookPart.calcPr` 分开保留 `fullCalcOnLoad`，空元素保留对象，不合并两处标志（[重算实测](../../../research/xlsx/worksheet/sheet-calc-pr.md)）。`cellWatches` 显式容器至少一项，保留单格 A1 原文与重复项，允许落在 `dimension` 外且不扩展稀疏索引（[监视窗口实测](../../../research/xlsx/worksheet/cell-watches.md)）。
