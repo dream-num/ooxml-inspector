@@ -8,17 +8,20 @@
 - **架构与包边界**：调整包划分、新增工作区包、界定分层职责或校验边界前，读取 [docs/design/architecture.md](./docs/design/architecture.md)。
 - **XML 实现**：修改 `@ooxml-inspector/xml` 前，读取 [docs/design/xml.md](./docs/design/xml.md)。
 - **OPC 实现**：修改 `@ooxml-inspector/opc` 前，读取 [docs/design/opc.md](./docs/design/opc.md)。
+- **公式实现**：修改 `@ooxml-inspector/formula` 前，读取 [docs/design/formula.md](./docs/design/formula.md)。
 - **DrawingML 实现**：修改 `@ooxml-inspector/drawingml` 前，读取 [docs/design/drawingml.md](./docs/design/drawingml.md)。
 - **XLSX 实现**：修改 `@ooxml-inspector/xlsx` 前，读取 [docs/design/xlsx/README.md](./docs/design/xlsx/README.md)（Facade 专项见 [facade.md](./docs/design/xlsx/facade.md)，样式专项见 [styles.md](./docs/design/xlsx/styles.md)）。
 - **XLSX 样张**：新增、替换或移动测试样张前，读取 [样张来源与命名规则](./packages/xlsx/tests/fixtures/README.md)；提交前须通过清单一致性测试并同步相关测试与文档链接。
-- **规范调研与规则验证**：核对、新增或修改 OOXML / Excel 行为规则，或在拆分 PR、迁移基线、重构时处理已有解析规则前，查阅 [docs/research/README.md](./docs/research/README.md) 并加载 [verify-ooxml-rule](./.agents/skills/verify-ooxml-rule/SKILL.md)，判断哪些证据可复用、哪些场景需补测；客观事实入 `docs/research/`，代码设计入 `docs/design/`。
+- **PPTX 实现**：修改 `@ooxml-inspector/pptx` 前，读取 [docs/design/pptx/README.md](./docs/design/pptx/README.md)。
+- **PPTX 样张**：新增、替换或移动 PPTX 测试样张前，读取 [PPTX 样张来源与命名规则](./packages/pptx/tests/fixtures/README.md)；提交前须通过清单一致性测试并同步相关测试与文档链接。
+- **规范调研与规则验证**：核对、新增或修改 OOXML / Excel / PowerPoint 行为规则，或在拆分 PR、迁移基线、重构时处理已有解析规则前，查阅 [docs/research/README.md](./docs/research/README.md) 并加载 [verify-ooxml-rule](./.agents/skills/verify-ooxml-rule/SKILL.md)，判断哪些证据可复用、哪些场景需补测；客观事实入 `docs/research/`，代码设计入 `docs/design/`。
 - **发版与打包**：升级版本、发布 Insider/公网包或排查发布体检前，读取 [docs/release.md](./docs/release.md)。
 
 ## 硬约束
 
 - **按标准严格单向分层**：每个包只承担对应标准或子规范的单一职责，保持单向依赖（`xml` → `opc` → `drawingml` 等共享子规范 → `xlsx` 等格式包 → `ooxml-inspector` 总入口）；格式包对外提供单入口封装，详细边界见 [docs/design/architecture.md](./docs/design/architecture.md)。
 - **统一 XML 底座与纯 TS 只读**：全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`，其余包一律经 `@ooxml-inspector/xml` 读取 XML；保持纯 TypeScript 只读实现与轻量纯 JS 依赖（`fflate`、`saxes`），不引入原生编译依赖，不承担写入、求值或渲染职责。
-- **流式直出 Part Model，Part 级按需 XML Tree**：OPC、DrawingML 与格式解析器统一经 `readXml` / `readXmlBytes` 流式产出纯只读数据对象，常规子元素不持有 `XmlNode`；仅在 Part 级对象按需懒解析并缓存 `xmlDocument(): XmlDocument`，未建模 `<extLst>` 扩展以独立 `XmlNode` 无损保留。
+- **流式直出 Part Model，Part 级按需 XML Tree**：OPC、DrawingML 与格式解析器统一经 `readXml` / `readXmlBytes` 流式产出纯只读数据对象，常规子元素不持有 `XmlNode`；仅在 Part 级对象按需懒解析并缓存 `xmlDocument(): XmlDocument`；Part 与已建模子元素的 `<extLst>` 中，未建模扩展以独立 `XmlNode` 无损保留。
 - **分层职责与 fail-fast**：各层在职责范围内发现违规时立即抛出类型化错误。**Part Model** 忠实保留单个 Part 的声明，只校验结构、词法类型与局部声明约束；跨 Part 解引用、引用有效性、样式继承、主题色推导等语义检查归 **Facade** 按需执行，避免因语义问题拒收可解析的 Part。
 - **Part Model 省略规则**：默认区分省略与显式声明。将不同 XML 写法统一建模前，先读[等价性判定条件](./docs/design/architecture.md#part-model-的省略规则)，按 [verify-ooxml-rule](./.agents/skills/verify-ooxml-rule/SKILL.md) 核对证据。
 - **命名贴近 OOXML**：内部类型、变量与属性命名直接遵循 OOXML 规范术语；公开 API（`@public`）优先贴近 OOXML，命名与契约变更按[推进与完成标准](#推进与完成标准)审阅。

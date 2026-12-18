@@ -2,8 +2,6 @@ import type { Part } from '@ooxml-inspector/opc';
 import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { readDrawingExtLst } from '../common/ext-lst.js';
-import type { DrawingExtension } from '../common/ext-lst.js';
 import { createLazyXmlDocument, isDrawingMlMainNs } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
 import { parsePanose, parseSignedInt, trimXmlWs } from '../common/values.js';
@@ -11,6 +9,8 @@ import { DrawingMlError } from '../errors.js';
 import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
 import { type DrawingEffectList, readDrawingEffectList } from './effects.js';
+import { readThemeExtLst } from './theme-extensions.js';
+import type { ThemeExtension } from './theme-extensions.js';
 
 /**
  * 主题颜色槽位索引枚举（`ST_ColorSchemeIndex`，ECMA-376 Part 1 §20.1.10.14）。
@@ -165,7 +165,7 @@ export interface ThemePart extends DrawingMlPartModel {
     readonly themeElements: ThemeElements;
     readonly extraClrSchemeLst: readonly ExtraColorScheme[];
     readonly custClrLst: readonly CustomColor[];
-    readonly extLst: readonly DrawingExtension[];
+    readonly extLst: readonly ThemeExtension[];
 }
 
 const COLOR_SCHEME_SLOTS: readonly ColorSchemeIndex[] = [
@@ -217,7 +217,7 @@ export function parseThemePart(part: Part): ThemePart {
     let themeElements: ThemeElements | undefined;
     let extraClrSchemeLst: readonly ExtraColorScheme[] = [];
     let custClrLst: readonly CustomColor[] = [];
-    let extLst: readonly DrawingExtension[] = [];
+    let extLst: readonly ThemeExtension[] = [];
 
     try {
         readXmlBytes(bytes, (r) => {
@@ -268,7 +268,7 @@ export function parseThemePart(part: Part): ThemePart {
                     case 'objectDefaults':
                         return;
                     case 'extLst':
-                        extLst = readDrawingExtLst(r, dmlNs, true, 'INVALID_THEME', partPath);
+                        extLst = readThemeExtLst(r, dmlNs, partPath);
                         return;
                     case 'extraClrSchemeLst':
                         extraClrSchemeLst = readExtraClrSchemeLst(r, dmlNs, partPath);
