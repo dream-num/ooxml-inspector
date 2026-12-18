@@ -2729,6 +2729,84 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     ]);
 });
 
+it('区分工作簿的空 x14 属性、x15 图表跟踪与兼容版本', () => {
+    const book = openWorkbook(loadFixture('excel-native/workbook/slicers-pivot.xlsx')).parts
+        .workbook;
+    expect(book.extLst.find((e) => e.type === 'x14WorkbookPr')).toMatchObject({
+        defaultImageDpi: undefined,
+        discardImageEditData: undefined,
+        accuracyVersion: undefined,
+    });
+    expect(book.extLst.find((e) => e.type === 'x15WorkbookPr')?.chartTrackingRefBase).toBe(true);
+    expect(book.extLst.find((e) => e.type === 'workbookCompatibilityVersion')).toMatchObject({
+        setVersion: 2,
+        warnBelowVersion: undefined,
+    });
+    expect(book.extLst.find((e) => e.type === 'slicerCaches')?.slicerCaches).toHaveLength(2);
+    const saved = openWorkbook(loadFixture('excel-resaved/workbook/workbook-properties.xlsx')).parts
+        .workbook;
+    expect(saved.extLst.find((e) => e.type === 'x14WorkbookPr')).toMatchObject({
+        defaultImageDpi: 150,
+        discardImageEditData: true,
+        accuracyVersion: 1,
+    });
+    expect(saved.extLst.find((e) => e.type === 'x15WorkbookPr')?.chartTrackingRefBase).toBe(true);
+    expect(saved.extLst.find((e) => e.type === 'workbookCompatibilityVersion')?.setVersion).toBe(2);
+});
+
+it.each([330, 32767])('读取 Excel 重存的 defaultImageDpi=%i', (dpi) => {
+    const wb = openWorkbook(loadFixture(`excel-resaved/workbook/default-image-dpi-${dpi}.xlsx`));
+    const props = wb.parts.workbook.extLst.find((e) => e.type === 'x14WorkbookPr');
+    expect(props?.defaultImageDpi).toBe(dpi);
+});
+
+describe('Excel 文件共享设置', () => {
+    function workbook(kind: string) {
+        return openWorkbook(loadFixture(`excel-native/workbook/file-sharing-${kind}.xlsx`)).parts
+            .workbook;
+    }
+    it('单独读取只读建议与用户名，省略的验证属性保持缺失', () => {
+        expect(workbook('recommended').fileSharing).toMatchObject({
+            readOnlyRecommended: true,
+            userName: undefined,
+            hashValue: undefined,
+        });
+        expect(workbook('user').fileSharing).toMatchObject({
+            readOnlyRecommended: undefined,
+            userName: 'fixture',
+            reservationPassword: undefined,
+            hashValue: undefined,
+        });
+    });
+    it('修改密码的验证属性与工作簿结构保护分开读取', () => {
+        const part = workbook('reserved');
+        expect(part.fileSharing).toMatchObject({
+            userName: 'fixture',
+            algorithmName: 'SHA-512',
+            spinCount: 100000,
+            hashValue: expect.stringMatching(/^[A-Za-z0-9+/]{86}==$/),
+            saltValue: expect.stringMatching(/^[A-Za-z0-9+/]{22}==$/),
+            readOnlyRecommended: undefined,
+            reservationPassword: undefined,
+        });
+        expect(part.workbookProtection).toBeUndefined();
+    });
+    it('打开工作簿时即报告非法共享属性', () => {
+        const entries = unzipSync(
+            loadFixture('excel-native/workbook/file-sharing-recommended.xlsx'),
+        );
+        const path = 'xl/workbook.xml';
+        const original = entries[path];
+        if (!original) throw new Error('Missing workbook.xml');
+        entries[path] = strToU8(
+            strFromU8(original).replace('readOnlyRecommended="1"', 'readOnlyRecommended="2"'),
+        );
+        expect(() => openWorkbook(zipSync(entries))).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: `/${path}` }),
+        );
+    });
+});
+
 it('标准公式按 dxfId 引用样式表，跨表公式直接携带 x14:dxf', () => {
     const wb = openWorkbook(loadFixture('excel-native/worksheet/x14-differential-formats.xlsx'));
     const ws = wb.worksheet('Scales')?.parts.worksheet;

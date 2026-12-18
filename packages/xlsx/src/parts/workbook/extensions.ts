@@ -5,6 +5,12 @@ import { readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readSlicerCaches } from '../shared/slicer-references.js';
 import type { SlicerCachesExtension } from '../shared/slicer-references.js';
+import { readWorkbookPropertyExtension } from './property-extensions.js';
+import type {
+    WorkbookCompatibilityVersionExtension,
+    X14WorkbookPrExtension,
+    X15WorkbookPrExtension,
+} from './property-extensions.js';
 
 const CALC_FEATURES_URI = '{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}';
 const CALC_FEATURES_NS = 'http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures';
@@ -24,7 +30,13 @@ export interface CalcFeaturesExtension {
  * 工作簿根级扩展，按 type 区分载荷。
  * @public
  */
-export type WorkbookExtension = CalcFeaturesExtension | SlicerCachesExtension | UnknownExtension;
+export type WorkbookExtension =
+    | CalcFeaturesExtension
+    | X14WorkbookPrExtension
+    | X15WorkbookPrExtension
+    | WorkbookCompatibilityVersionExtension
+    | SlicerCachesExtension
+    | UnknownExtension;
 
 function readFeatures(r: XmlReader, path: string) {
     const features: { name: string }[] = [];
@@ -66,17 +78,21 @@ export function readWorkbookExtensions(r: XmlReader, path: string): readonly Wor
         'INVALID_WORKBOOK',
         path,
         (reader, _tag, uri) => {
-            if (uri?.toUpperCase() !== CALC_FEATURES_URI)
-                return readSlicerCaches(reader, path, uri);
-            const features = readExtensionChild(
-                reader,
-                CALC_FEATURES_NS,
-                'calcFeatures',
-                path,
-                () => readFeatures(reader, path),
-                'INVALID_WORKBOOK',
+            if (uri?.toUpperCase() === CALC_FEATURES_URI) {
+                const features = readExtensionChild(
+                    reader,
+                    CALC_FEATURES_NS,
+                    'calcFeatures',
+                    path,
+                    () => readFeatures(reader, path),
+                    'INVALID_WORKBOOK',
+                );
+                return { type: 'calcFeatures', uri, features };
+            }
+            return (
+                readWorkbookPropertyExtension(reader, path, uri) ??
+                readSlicerCaches(reader, path, uri)
             );
-            return { type: 'calcFeatures', uri, features };
         },
     );
 }

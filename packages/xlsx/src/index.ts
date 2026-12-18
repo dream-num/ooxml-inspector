@@ -301,11 +301,13 @@ export type {
     CalcPr,
     DefinedName,
     ExternalReferenceRef,
+    FileSharing,
     FileVersion,
     PivotCacheRef,
     RefMode,
     SheetState,
     UpdateLinks,
+    WorkbookCompatibilityVersionExtension,
     WorkbookExtension,
     WorkbookObjects,
     WorkbookPart,
@@ -314,6 +316,8 @@ export type {
     WorkbookSheetRef,
     WorkbookView,
     WorkbookVisibility,
+    X14WorkbookPrExtension,
+    X15WorkbookPrExtension,
 } from './parts/workbook/index.js';
 export type {
     AutoFilter,
