@@ -1,22 +1,21 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
-import type { XmlStartTag } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
-import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
-import { readExtLst } from '../shared/ext-lst.js';
-import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readBorders } from './borders.js';
 import type { Border } from './borders.js';
 import { readCellStyles } from './cell-styles.js';
 import type { CellStyle } from './cell-styles.js';
 import { readStyleColors } from './colors.js';
 import type { StyleColors } from './colors.js';
+import { readOptionalCount } from './count.js';
 import { readDxfs } from './dxfs.js';
 import type { Dxf } from './dxfs.js';
+import { readStylesExtensions } from './extensions.js';
+import type { StylesExtension } from './extensions.js';
 import { readFills } from './fills.js';
 import type { Fill } from './fills.js';
 import { readFonts } from './fonts.js';
@@ -34,6 +33,15 @@ export type { CellStyle } from './cell-styles.js';
 export type { StyleColor } from './color.js';
 export type { RgbColor, StyleColors } from './colors.js';
 export type { Dxf } from './dxfs.js';
+export type {
+    SlicerStyle,
+    SlicerStyleElement,
+    SlicerStylesExtension,
+    StylesExtension,
+    TimelineStyle,
+    TimelineStyleElement,
+    TimelineStylesExtension,
+} from './extensions.js';
 export type {
     Fill,
     GradientFill,
@@ -68,7 +76,7 @@ export interface StylesPart extends XmlPartModel {
     readonly dxfs: readonly Dxf[];
     readonly tableStyles: TableStyles | undefined;
     readonly colors: StyleColors | undefined;
-    readonly extLst: readonly UnknownExtension[];
+    readonly extLst: readonly StylesExtension[];
 }
 
 /**
@@ -88,7 +96,7 @@ export function parseStylesPart(part: Part): StylesPart {
     let dxfs: readonly Dxf[] | undefined;
     let tableStyles: TableStyles | undefined;
     let colors: StyleColors | undefined;
-    let extLst: readonly UnknownExtension[] | undefined;
+    let extLst: readonly StylesExtension[] | undefined;
 
     readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -113,7 +121,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     numFmts = readNumFmts(r, partPath);
                     break;
                 case 'fonts':
@@ -124,7 +132,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     fonts = readFonts(r, partPath);
                     break;
                 case 'fills':
@@ -135,7 +143,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     fills = readFills(r, partPath);
                     break;
                 case 'borders':
@@ -146,7 +154,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     borders = readBorders(r, partPath);
                     break;
                 case 'cellStyleXfs':
@@ -157,7 +165,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     cellStyleXfs = readXfs(r, partPath);
                     break;
                 case 'cellXfs':
@@ -168,7 +176,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     cellXfs = readXfs(r, partPath);
                     break;
                 case 'cellStyles':
@@ -179,7 +187,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     cellStyles = readCellStyles(r, partPath);
                     break;
                 case 'dxfs':
@@ -190,7 +198,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
+                    readOptionalCount(child, partPath);
                     dxfs = readDxfs(r, partPath);
                     break;
                 case 'tableStyles':
@@ -201,7 +209,6 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    validateOptionalCount(child, partPath);
                     tableStyles = readTableStyles(r, child, partPath);
                     break;
                 case 'colors':
@@ -222,7 +229,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_STYLES', partPath);
+                    extLst = readStylesExtensions(r, partPath);
                     break;
             }
         });
@@ -244,15 +251,4 @@ export function parseStylesPart(part: Part): StylesPart {
         colors,
         extLst: extLst ?? [],
     };
-}
-
-function validateOptionalCount(tag: XmlStartTag, partPath: string): void {
-    const rawCount = tag.attr('count');
-    if (rawCount !== undefined && parseUnsignedInt(rawCount) === undefined) {
-        throw new XlsxError(
-            'INVALID_STYLES',
-            `Invalid count ${JSON.stringify(rawCount)} on <${tag.name}> in ${partPath}`,
-            { path: partPath },
-        );
-    }
 }

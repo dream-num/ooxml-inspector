@@ -104,6 +104,7 @@ describe('parts/workbook (parseWorkbookPart)', () => {
         expect(parsed.externalReferences).toEqual([{ rId: 'rId10' }]);
         expect(parsed.bookViews).toEqual([
             {
+                uid: undefined,
                 visibility: 'visible',
                 minimized: undefined,
                 showHorizontalScroll: undefined,
@@ -301,4 +302,234 @@ describe('工作簿透视缓存引用', () => {
             }),
         );
     });
+});
+
+describe('工作簿属性和兼容版本扩展', () => {
+    const x14 = '{79F54976-1DA5-4618-B147-4CDE4B953A38}';
+    const x15 = '{140A7094-0E35-4892-8432-C4D2E57EDEB5}';
+    const version = '{D14903EA-33C4-47F7-8F05-3474C54BE107}';
+    function ext(uri: string, xml: string) {
+        return `<ext uri="${uri}">${xml}</ext>`;
+    }
+    function read(xml: string) {
+        return parseWorkbookPart(
+            makePart(
+                '/custom/book.xml',
+                `<workbook xmlns="${SPREADSHEET_STRICT_NS}"
+          xmlns:a="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+          xmlns:b="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main"
+          xmlns:v="http://schemas.microsoft.com/office/spreadsheetml/2024/workbookCompatibilityVersion">
+          <workbookPr date1904="1"/><sheets/><extLst>${xml}</extLst></workbook>`,
+            ),
+        );
+    }
+    it('按 URI 与命名空间区分标准属性和两种同名扩展，保留顺序、显式值与未知载荷', () => {
+        const book = read(
+            ext(x15.toLowerCase(), '<b:workbookPr chartTrackingRefBase="0"/>') +
+                ext('other', '<a:workbookPr/>') +
+                ext(
+                    x14,
+                    '<a:workbookPr discardImageEditData="false" accuracyVersion="+0" defaultImageDpi="096"/>',
+                ) +
+                ext(version, '<v:version warnBelowVersion="1" setVersion="1"/>'),
+        );
+        expect(book.workbookPr?.date1904).toBe(true);
+        expect(book.extLst).toMatchObject([
+            { type: 'x15WorkbookPr', uri: x15.toLowerCase(), chartTrackingRefBase: false },
+            { type: 'unknown', uri: 'other' },
+            {
+                type: 'x14WorkbookPr',
+                defaultImageDpi: 96,
+                discardImageEditData: false,
+                accuracyVersion: 0,
+            },
+            { type: 'workbookCompatibilityVersion', warnBelowVersion: 1, setVersion: 1 },
+        ]);
+        const unknown = book.extLst[1];
+        if (unknown?.type !== 'unknown') throw new Error('缺少未知扩展');
+        expect(unknown.node.findFirst('workbookPr')).toBeDefined();
+        expect(book.xmlDocument().findFirst('version')?.attr('setVersion')).toBe('1');
+    });
+    it('空载荷不补默认属性，允许只声明一项版本以及无符号整数上界', () => {
+        expect(
+            read(
+                ext(x14, '<a:workbookPr/>') +
+                    ext(x15, '<b:workbookPr/>') +
+                    ext(version, '<v:version/>'),
+            ).extLst,
+        ).toStrictEqual([
+            {
+                type: 'x14WorkbookPr',
+                uri: x14,
+                defaultImageDpi: undefined,
+                discardImageEditData: undefined,
+                accuracyVersion: undefined,
+            },
+            { type: 'x15WorkbookPr', uri: x15, chartTrackingRefBase: undefined },
+            {
+                type: 'workbookCompatibilityVersion',
+                uri: version,
+                setVersion: undefined,
+                warnBelowVersion: undefined,
+            },
+        ]);
+        expect(
+            read(ext(version, '<v:version warnBelowVersion="4294967295"/>')).extLst[0],
+        ).toMatchObject({ setVersion: undefined, warnBelowVersion: 4294967295 });
+        expect(
+            read(ext(version, '<v:version setVersion="2" warnBelowVersion="0"/>')).extLst[0],
+        ).toMatchObject({ setVersion: 2, warnBelowVersion: 0 });
+    });
+    it.each([0, 200, 220, 330, 32767, 4294967295])('保留显式声明的 defaultImageDpi=%i', (dpi) => {
+        const book = read(ext(x14, `<a:workbookPr defaultImageDpi="${dpi}"/>`));
+        expect(book.extLst[0]).toMatchObject({ type: 'x14WorkbookPr', defaultImageDpi: dpi });
+    });
+    it.each([
+        [x14, ''],
+        [x14, '<b:workbookPr/>'],
+        [x14, '<a:workbookPr/><a:workbookPr/>'],
+        [x14, '<a:workbookPr defaultImageDpi="-1"/>'],
+        [x14, '<a:workbookPr defaultImageDpi="1.5"/>'],
+        [x14, '<a:workbookPr defaultImageDpi="HD"/>'],
+        [x14, '<a:workbookPr defaultImageDpi="4294967296"/>'],
+        [x14, '<a:workbookPr accuracyVersion="-1"/>'],
+        [x14, '<a:workbookPr discardImageEditData="on"/>'],
+        [x14, '<a:workbookPr><a:x/></a:workbookPr>'],
+        [x15, '<a:workbookPr/>'],
+        [x15, '<b:workbookPr chartTrackingRefBase="2"/>'],
+        [x15, '<b:workbookPr><b:x/></b:workbookPr>'],
+        [version, '<version/>'],
+        [version, '<v:version setVersion="1" warnBelowVersion="2"/>'],
+        [version, '<v:version warnBelowVersion="-1"/>'],
+        [version, '<v:version setVersion="4294967296"/>'],
+        [version, '<v:version><v:x/></v:version>'],
+    ])('拒绝不符合声明的 %s %s', (uri, payload) => {
+        expect(() => read(ext(uri, payload))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/custom/book.xml' }),
+        );
+    });
+});
+
+describe('工作簿文件共享设置', () => {
+    const path = '/xl/workbook.xml';
+    function read(body: string, ns: string = SPREADSHEET_NS) {
+        return parseWorkbookPart(
+            makePart(
+                path,
+                `<workbook xmlns="${ns}" xmlns:f="urn:foreign">${body}<sheets/></workbook>`,
+            ),
+        ).fileSharing;
+    }
+
+    it('区分省略、空元素和显式假值，忽略外部命名空间的同名声明', () => {
+        expect(read('<f:fileSharing/>')).toBeUndefined();
+        expect(read('<fileSharing f:userName="x"><f:extra/></fileSharing>')).toStrictEqual({
+            readOnlyRecommended: undefined,
+            userName: undefined,
+            reservationPassword: undefined,
+            algorithmName: undefined,
+            hashValue: undefined,
+            saltValue: undefined,
+            spinCount: undefined,
+        });
+        expect(read('<fileSharing readOnlyRecommended="0" userName=""/>')).toMatchObject({
+            readOnlyRecommended: false,
+            userName: '',
+        });
+    });
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+        '按属性类型解码并保留声明，不检查保护效果 (%s)',
+        (ns) => {
+            const info = read(
+                `<fileVersion appName="xl"/><fileSharing readOnlyRecommended=" true " userName=" A_x000D_B "
+            algorithmName="A_x005F_x0041_" hashValue="AQ&#10;I=" saltValue=" /w== " spinCount=" +04294967295 "/><workbookPr/>`,
+                ns,
+            );
+            expect(info).toStrictEqual({
+                readOnlyRecommended: true,
+                userName: ' A\rB ',
+                reservationPassword: undefined,
+                algorithmName: 'A_x0041_',
+                hashValue: 'AQI=',
+                saltValue: '/w==',
+                spinCount: 4294967295,
+            });
+            expect(
+                read('<fileSharing hashValue="" saltValue="" spinCount="0"/>', ns),
+            ).toMatchObject({ hashValue: '', saltValue: '', spinCount: 0 });
+        },
+    );
+
+    it('Transitional 旧式值保留前导零和大小写，不强制搭配用户名或排除其他声明', () => {
+        expect(read('<fileSharing reservationPassword=" 0aB9 " hashValue="AAAA"/>')).toMatchObject({
+            reservationPassword: '0aB9',
+            hashValue: 'AAAA',
+            userName: undefined,
+        });
+    });
+
+    it('Strict 拒绝旧式属性', () => {
+        expect(() =>
+            read('<fileSharing reservationPassword="0000"/>', SPREADSHEET_STRICT_NS),
+        ).toThrow(expect.objectContaining({ code: 'INVALID_WORKBOOK', path }));
+    });
+
+    it.each([
+        '<fileSharing/><fileSharing/>',
+        '<workbookPr/><fileSharing/>',
+        '<fileSharing/><fileVersion/>',
+        '<fileSharing><other/></fileSharing>',
+        '<fileSharing readOnlyRecommended="yes"/>',
+        '<fileSharing readOnlyRecommended="true&#160;"/>',
+        '<fileSharing reservationPassword="ABC"/>',
+        '<fileSharing reservationPassword="ZZZZ"/>',
+        '<fileSharing reservationPassword="&#160;FFFF"/>',
+        '<fileSharing hashValue="AB=="/>',
+        '<fileSharing hashValue="AAA"/>',
+        '<fileSharing saltValue="AAB="/>',
+        '<fileSharing saltValue="AA&#160;AA"/>',
+        '<fileSharing spinCount="-1"/>',
+        '<fileSharing spinCount="4294967296"/>',
+        '<fileSharing spinCount="&#160;0"/>',
+    ])('拒绝非法结构或词法 %s', (xml) => {
+        expect(() => read(xml)).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path }),
+        );
+    });
+});
+
+describe('工作簿视图标识', () => {
+    const uid = '{0A6D88FC-E633-424A-A09C-62F5877BF90D}';
+    function read(views: string) {
+        return parseWorkbookPart(
+            makePart(
+                '/xl/book.xml',
+                `<workbook xmlns="${SPREADSHEET_STRICT_NS}"
+                    xmlns:v="http://schemas.microsoft.com/office/spreadsheetml/2015/revision2"
+                    xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
+                    xmlns:xr3="http://schemas.microsoft.com/office/spreadsheetml/2016/revision3">
+                    <bookViews>${views}</bookViews>
+                </workbook>`,
+            ),
+        ).bookViews;
+    }
+
+    it('仅按 xr2 命名空间读取，逐项保留声明和省略', () => {
+        const views = read(`
+            <workbookView v:uid="&#x9;${uid} " xr:uid="other"/>
+            <workbookView uid="other" xr:uid="other" xr3:uid="other"/>
+            <workbookView/>
+            <workbookView v:uid="${uid}"/>`);
+        expect(views.map((view) => view.uid)).toEqual([uid, undefined, undefined, uid]);
+    });
+
+    it.each(['', uid.toLowerCase(), uid.slice(1, -1), `\u00a0${uid}`])(
+        '拒绝后续视图中的非法标识 %#',
+        (invalid) => {
+            expect(() => read(`<workbookView/><workbookView v:uid="${invalid}"/>`)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/book.xml' }),
+            );
+        },
+    );
 });

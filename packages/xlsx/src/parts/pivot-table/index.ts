@@ -1,6 +1,26 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
-import type { XmlStartTag } from '@ooxml-inspector/xml';
+import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+
+import type {
+    PivotAxisItem,
+    PivotDataField,
+    PivotField,
+    PivotFieldItem,
+    PivotPageField,
+    PivotTableStyleInfo,
+} from './fields.js';
+import {
+    readAxisField,
+    readAxisIndex,
+    readAxisItemAttributes,
+    readDataAttributes,
+    readFieldAttributes,
+    readFieldItem,
+    readPageAttributes,
+    readStyle,
+    readTableAttributes,
+} from './layout-attributes.js';
 
 import { parseCellRange } from '../../common/cell-ref.js';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
@@ -24,6 +44,93 @@ export interface PivotTablePart extends XmlPartModel {
     /** 工作簿内的缓存 ID，读取透视表时不解析缓存定义。 */
     readonly cacheId: number;
     readonly dataCaption: string;
+    readonly grandTotalCaption: string | undefined;
+    readonly errorCaption: string | undefined;
+    readonly missingCaption: string | undefined;
+    readonly pageStyle: string | undefined;
+    readonly pivotTableStyle: string | undefined;
+    readonly vacatedStyle: string | undefined;
+    readonly tag: string | undefined;
+    readonly rowHeaderCaption: string | undefined;
+    readonly colHeaderCaption: string | undefined;
+    readonly dataPosition: number | undefined;
+    readonly autoFormatId: number | undefined;
+    readonly pageWrap: number | undefined;
+    readonly indent: number | undefined;
+    readonly chartFormat: number | undefined;
+    readonly updatedVersion: number | undefined;
+    readonly minRefreshableVersion: number | undefined;
+    readonly createdVersion: number | undefined;
+    readonly dataOnRows: boolean | undefined;
+    readonly applyNumberFormats: boolean | undefined;
+    readonly applyBorderFormats: boolean | undefined;
+    readonly applyFontFormats: boolean | undefined;
+    readonly applyPatternFormats: boolean | undefined;
+    readonly applyAlignmentFormats: boolean | undefined;
+    readonly applyWidthHeightFormats: boolean | undefined;
+    readonly showError: boolean | undefined;
+    readonly showMissing: boolean | undefined;
+    readonly asteriskTotals: boolean | undefined;
+    readonly showItems: boolean | undefined;
+    readonly editData: boolean | undefined;
+    readonly disableFieldList: boolean | undefined;
+    readonly showCalcMbrs: boolean | undefined;
+    readonly visualTotals: boolean | undefined;
+    readonly showMultipleLabel: boolean | undefined;
+    readonly showDataDropDown: boolean | undefined;
+    readonly showDrill: boolean | undefined;
+    readonly printDrill: boolean | undefined;
+    readonly showMemberPropertyTips: boolean | undefined;
+    readonly showDataTips: boolean | undefined;
+    readonly enableWizard: boolean | undefined;
+    readonly enableDrill: boolean | undefined;
+    readonly enableFieldProperties: boolean | undefined;
+    readonly preserveFormatting: boolean | undefined;
+    readonly useAutoFormatting: boolean | undefined;
+    readonly pageOverThenDown: boolean | undefined;
+    readonly subtotalHiddenItems: boolean | undefined;
+    readonly rowGrandTotals: boolean | undefined;
+    readonly colGrandTotals: boolean | undefined;
+    readonly fieldPrintTitles: boolean | undefined;
+    readonly itemPrintTitles: boolean | undefined;
+    readonly mergeItem: boolean | undefined;
+    readonly showDropZones: boolean | undefined;
+    readonly showEmptyRow: boolean | undefined;
+    readonly showEmptyCol: boolean | undefined;
+    readonly showHeaders: boolean | undefined;
+    readonly compact: boolean | undefined;
+    readonly outline: boolean | undefined;
+    readonly outlineData: boolean | undefined;
+    readonly compactData: boolean | undefined;
+    readonly published: boolean | undefined;
+    readonly gridDropZones: boolean | undefined;
+    readonly immersive: boolean | undefined;
+    readonly multipleFieldFilters: boolean | undefined;
+    readonly fieldListSortAscending: boolean | undefined;
+    readonly mdxSubqueries: boolean | undefined;
+    readonly customListSort: boolean | undefined;
+    readonly pivotFields:
+        | { readonly count: number | undefined; readonly fields: readonly PivotField[] }
+        | undefined;
+    readonly rowFields:
+        | { readonly count: number | undefined; readonly fields: readonly { readonly x: number }[] }
+        | undefined;
+    readonly rowItems:
+        | { readonly count: number | undefined; readonly items: readonly PivotAxisItem[] }
+        | undefined;
+    readonly colFields:
+        | { readonly count: number | undefined; readonly fields: readonly { readonly x: number }[] }
+        | undefined;
+    readonly colItems:
+        | { readonly count: number | undefined; readonly items: readonly PivotAxisItem[] }
+        | undefined;
+    readonly pageFields:
+        | { readonly count: number | undefined; readonly fields: readonly PivotPageField[] }
+        | undefined;
+    readonly dataFields:
+        | { readonly count: number | undefined; readonly fields: readonly PivotDataField[] }
+        | undefined;
+    readonly pivotTableStyleInfo: PivotTableStyleInfo | undefined;
     readonly location: PivotLocation;
     /** 高级筛选。报表筛选区与手动隐藏的字段成员各自独立。 */
     readonly filters: PivotFilters | undefined;
@@ -89,6 +196,15 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
         const name = required(root, path, 'name', decodeXstring);
         const cacheId = required(root, path, 'cacheId', parseUnsignedInt);
         const dataCaption = required(root, path, 'dataCaption', decodeXstring);
+        const attrs = readTableAttributes(root, path);
+        let pivotFields: PivotTablePart['pivotFields'];
+        let rowFields: PivotTablePart['rowFields'];
+        let colFields: PivotTablePart['colFields'];
+        let rowItems: PivotTablePart['rowItems'];
+        let colItems: PivotTablePart['colItems'];
+        let pageFields: PivotTablePart['pageFields'];
+        let dataFields: PivotTablePart['dataFields'];
+        let pivotTableStyleInfo: PivotTablePart['pivotTableStyleInfo'];
         let location: PivotLocation | undefined;
         let extLst: readonly UnknownExtension[] = [];
         let filters: PivotFilters | undefined;
@@ -105,10 +221,40 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
             switch (child.name) {
                 case 'location':
                     location = readLocation(child, path);
-                    r.readChildren((nested) => {
-                        if (isSpreadsheetNs(nested.namespace))
-                            throw invalid(path, `Unexpected <${nested.name}> in <location>`);
-                    });
+                    checkLeaf(r, child, path);
+                    break;
+                case 'pivotFields':
+                    pivotFields = readFields(r, child, path, 'pivotField', (field) =>
+                        readField(r, field, path),
+                    );
+                    break;
+                case 'rowFields':
+                    rowFields = readFields(r, child, path, 'field', readLeaf(r, readAxisField));
+                    break;
+                case 'colFields':
+                    colFields = readFields(r, child, path, 'field', readLeaf(r, readAxisField));
+                    break;
+                case 'rowItems':
+                    rowItems = readItems(r, child, path, 'i', (i) => readAxisItem(r, i, path));
+                    break;
+                case 'colItems':
+                    colItems = readItems(r, child, path, 'i', (i) => readAxisItem(r, i, path));
+                    break;
+                case 'pageFields':
+                    pageFields = readFields(r, child, path, 'pageField', (field) => ({
+                        ...readPageAttributes(field, path),
+                        extLst: readFieldExtensions(r, field, path),
+                    }));
+                    break;
+                case 'dataFields':
+                    dataFields = readFields(r, child, path, 'dataField', (field) => ({
+                        ...readDataAttributes(field, path),
+                        extLst: readFieldExtensions(r, field, path),
+                    }));
+                    break;
+                case 'pivotTableStyleInfo':
+                    pivotTableStyleInfo = readStyle(child, path);
+                    checkLeaf(r, child, path);
                     break;
                 case 'extLst':
                     extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_TABLE', path);
@@ -126,9 +272,116 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
             name,
             cacheId,
             dataCaption,
+            ...attrs,
+            pivotFields,
+            rowFields,
+            rowItems,
+            colFields,
+            colItems,
+            pageFields,
+            dataFields,
+            pivotTableStyleInfo,
             location,
             filters,
             extLst,
         };
     });
+}
+
+function checkLeaf(r: XmlReader, tag: XmlStartTag, path: string) {
+    r.readChildren((nested) => {
+        if (isSpreadsheetNs(nested.namespace))
+            throw invalid(path, `Unexpected <${nested.name}> in <${tag.name}>`);
+    });
+}
+
+function readLeaf<T>(r: XmlReader, read: (tag: XmlStartTag, path: string) => T) {
+    return (tag: XmlStartTag, path: string) => {
+        const result = read(tag, path);
+        checkLeaf(r, tag, path);
+        return result;
+    };
+}
+
+function readEntries<T>(
+    r: XmlReader,
+    path: string,
+    name: string,
+    read: (child: XmlStartTag, path: string) => T,
+) {
+    const entries: T[] = [];
+    r.readChildren((child) => {
+        if (!isSpreadsheetNs(child.namespace)) return;
+        if (child.name !== name) throw invalid(path, `Expected <${name}>, got <${child.name}>`);
+        entries.push(read(child, path));
+    });
+    if (!entries.length) throw invalid(path, `Expected at least one <${name}>`);
+    return entries;
+}
+
+function readFields<T>(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    name: string,
+    read: (child: XmlStartTag, path: string) => T,
+) {
+    return {
+        count: optional(tag, path, 'count', parseUnsignedInt),
+        fields: readEntries(r, path, name, read),
+    };
+}
+
+function readItems<T>(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    name: string,
+    read: (child: XmlStartTag, path: string) => T,
+) {
+    return {
+        count: optional(tag, path, 'count', parseUnsignedInt),
+        items: readEntries(r, path, name, read),
+    };
+}
+
+function readAxisItem(r: XmlReader, tag: XmlStartTag, path: string): PivotAxisItem {
+    const attrs = readAxisItemAttributes(tag, path);
+    const x: { v: number | undefined }[] = [];
+    r.readChildren((child) => {
+        if (!isSpreadsheetNs(child.namespace)) return;
+        if (child.name !== 'x') throw invalid(path, 'Expected <x> in <i>');
+        x.push(readAxisIndex(child, path));
+        checkLeaf(r, child, path);
+    });
+    return { ...attrs, x };
+}
+
+function readField(r: XmlReader, tag: XmlStartTag, path: string): PivotField {
+    const attrs = readFieldAttributes(tag, path);
+    let items: PivotField['items'];
+    let autoSortScope = false;
+    let extLst: readonly UnknownExtension[] | undefined;
+    r.readChildren((child) => {
+        if (!isSpreadsheetNs(child.namespace)) return;
+        if (child.name === 'items' && !items && !autoSortScope && !extLst) {
+            items = readItems(r, child, path, 'item', readLeaf(r, readFieldItem));
+        } else if (child.name === 'autoSortScope' && !autoSortScope && !extLst) {
+            autoSortScope = true;
+        } else if (child.name === 'extLst' && !extLst) {
+            extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_TABLE', path);
+        } else throw invalid(path, `Unexpected <${child.name}> in <pivotField>`);
+    });
+    return { ...attrs, items, extLst: extLst ?? [] };
+}
+
+function readFieldExtensions(r: XmlReader, tag: XmlStartTag, path: string) {
+    let extLst: readonly UnknownExtension[] | undefined;
+    r.readChildren((child) => {
+        if (!isSpreadsheetNs(child.namespace)) return;
+        if (extLst || child.name !== 'extLst')
+            throw invalid(path, `Unexpected <${child.name}> in <${tag.name}>`);
+        extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_TABLE', path);
+    });
+    return extLst ?? [];
 }
