@@ -32,6 +32,8 @@ import { invalid, optional, required } from './attributes.js';
 
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { readPivotFilters } from './filters.js';
+import type { PivotFilters } from './filters.js';
 
 /**
  * 工作表关联的数据透视表定义（ECMA-376 Part 1 §18.10.1.73）。
@@ -130,6 +132,8 @@ export interface PivotTablePart extends XmlPartModel {
         | undefined;
     readonly pivotTableStyleInfo: PivotTableStyleInfo | undefined;
     readonly location: PivotLocation;
+    /** 高级筛选。报表筛选区与手动隐藏的字段成员各自独立。 */
+    readonly filters: PivotFilters | undefined;
     readonly extLst: readonly UnknownExtension[];
 }
 
@@ -203,6 +207,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
         let pivotTableStyleInfo: PivotTablePart['pivotTableStyleInfo'];
         let location: PivotLocation | undefined;
         let extLst: readonly UnknownExtension[] = [];
+        let filters: PivotFilters | undefined;
         let last = -1;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) return;
@@ -254,6 +259,9 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
                 case 'extLst':
                     extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_TABLE', path);
                     break;
+                case 'filters':
+                    filters = readPivotFilters(r, child, path);
+                    break;
             }
         });
         if (!location) throw invalid(path, 'Missing <location> in <pivotTableDefinition>');
@@ -274,6 +282,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
             dataFields,
             pivotTableStyleInfo,
             location,
+            filters,
             extLst,
         };
     });

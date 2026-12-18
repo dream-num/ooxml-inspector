@@ -305,6 +305,13 @@ export type {
     TotalsRowFunction,
     XmlColumnPr,
 } from './parts/table/index.js';
+export type {
+    PivotFilter,
+    PivotFilterExtension,
+    PivotFilters,
+    PivotFilterType,
+    X15PivotFilterExtension,
+} from './parts/pivot-table/filters.js';
 export type { PivotLocation, PivotTablePart } from './parts/pivot-table/index.js';
 export type {
     PivotAxisItem,

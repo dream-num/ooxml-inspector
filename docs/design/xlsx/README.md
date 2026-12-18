@@ -176,7 +176,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、`sheetCalcPr`、视图/模拟分析方案/筛选/合并计算/条件格式/验证/超链接/打印/分页/监视窗口/忽略错误/关系引用）+ `extLst` |
 | `xl/tables/table*.xml` | `TablePart` | `ws.parts.tables()` | 首次调 `ws.parts.tables()`、`ws.table*()`、`FCell.table()` 或 `wb.table*()`；按路径复用 Part 并缓存 | 表格属性、`autoFilter`、`sortState`、`tableColumns`、`tableStyleInfo`、`extLst` |
 | `xl/queryTables/queryTable*.xml` | `QueryTablePart` | `ws.parts.queryTables()` | 首次调用时解析，按路径复用 | 连接 ID、刷新选项、字段、删除记录、排序与扩展 |
-| `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时按关系顺序解析，按路径复用 Part 并缓存 | 名称、缓存 ID、数据标题、区域、字段、行列轴、值字段汇总、样式与扩展 |
+| `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时按关系顺序解析，按路径复用 Part 并缓存 | 名称、缓存 ID、数据标题、区域、字段、行列轴、值字段汇总、高级筛选（`filters`）、样式与扩展 |
 | `xl/comments*.xml` | `CommentsPart` | `ws.parts.comments()` | 首次调 `ws.parts.comments()`、`ws.comments()` 或 `FCell.comment()`；按路径复用 Part 并缓存 | `authors`、单格 `commentList`（含富文本 `text`）、`extLst` |
 | `xl/metadata.xml` | `MetadataPart` | `wb.parts.metadata()` | 首次调 `wb.parts.metadata()`；`FWorkbook` 缓存 | `metadataTypes`、`metadataStrings`、`futureMetadata`（`DynamicArrayPropertiesExtension`）、`cellMetadata`、`valueMetadata`、`extLst` |
 | `xl/calcChain.xml` | `CalcChainPart` | `wb.parts.calcChain()` | 首次调 `wb.parts.calcChain()`；`FWorkbook` 缓存 | 至少 1 条 `<c>`（`i` 不做前项继承推断）、`extLst` |
@@ -219,6 +219,10 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 `PivotTablePart` 的字段集合用 `fields`、项目集合用 `items` 保存文件顺序，声明的 `count` 独立保留。集合省略时为 `undefined`，显式集合至少含一项。轴项目的 `x` 用数组区分无 `x`、空 `<x/>` 与显式 `<x v="0"/>`。多个值字段可引用同一 `fld`。解析器保留有符号的轴索引和省略的汇总方式，不展开重复项目或计算汇总值。
 
+`PivotTablePart.filters` 只表示高级筛选。省略时为 `undefined`，空容器保留空数组。外层 `filters.filters` 按文件顺序保存规则，独立保留 `count`、`evalOrder` 和省略的 `iMeasureFld`。每条规则的 `autoFilter` 复用工作表自动筛选模型。重复的规则 ID、非法规则属性或子元素顺序导致 `INVALID_PIVOT_TABLE`，内层非法区域沿用 `INVALID_CELL_REF`。字段索引的有效性留给 Facade。详见[高级筛选实测](../../research/xlsx/pivot-filters.md)。
+
+`PivotFilter.extLst` 按文件顺序保留 `PivotFilterExtension`。按 URI 忽略大小写识别[整日筛选扩展](../../research/xlsx/pivot-filters.md#整日筛选)，保留原大小写，其他 URI 仍返回 `UnknownExtension`。已知扩展必须恰有一个 `x15:pivotFilter`，`X15PivotFilterExtension.useWholeDay` 必填。没有扩展时不补 `false`。Part 层校验当前筛选类型能否开启该属性，不改写 `autoFilter` 的日期上界。关联时间线缓存后的约束留给 Facade。
+
 工作簿的[文件共享设置](../../research/xlsx/file-sharing.md)由 `WorkbookPart.fileSharing` 保留。省略元素返回 `undefined`，空元素返回各属性均为 `undefined` 的 `FileSharing`。只读建议、用户名和修改密码验证属性分别读取。旧式 `reservationPassword` 仅限 Transitional，保留十六进制大小写。`hashValue` 和 `saltValue` 与工作簿保护沿用相同的 Base64 词法校验，移除 XML 空白。读取时不要求成组出现，不验证密码，也不推断实际打开模式或编辑权限。
 
 `WorkbookPart.pivotCaches` 按声明顺序返回 `PivotCacheRef` 数组。省略容器时返回空数组，显式容器至少要有一项。`cacheId` 在工作簿内按数值唯一，可为零。Excel 重存时可能重新分配 ID。定位缓存定义需使用该文件中声明的关系 ID（`rId`）。读取工作簿时只解析引用，不加载缓存定义或记录。
@@ -255,12 +259,12 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `INVALID_SHARED_STRINGS` | `sharedStrings` 关系存在但目标 Part 缺失，或根节点不是 `<sst>` |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"`（`value`/`valueType`/`richText`）时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |
 | `INVALID_WORKSHEET` | `sheetCalcPr` 或 `cellWatches` 位置、结构或属性非法，合并计算结构或属性非法、模拟分析方案结构、属性非法或名称重复，切片器引用、迷你图、条件格式或 x14 数据验证扩展结构或属性非法（含数据验证缺少 `xm:sqref`），工作表、自动筛选、超链接或数据验证的 `xr:uid` 非法，或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
-| `INVALID_CELL_REF` | 模拟分析方案的 `sqref` 或 `inputCells@r` 引用格式非法，x14 数据验证或条件格式的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<dataRef ref>`、`<mergeCell ref>`、非空的 `<cellWatch r>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
+| `INVALID_CELL_REF` | 透视表高级筛选的内层 `autoFilter` 含非法区域，模拟分析方案的 `sqref` 或 `inputCells@r` 引用格式非法，x14 数据验证或条件格式的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<dataRef ref>`、`<mergeCell ref>`、非空的 `<cellWatch r>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，样式记录缺失必填项或格式非法，或[坐标样式](./styles.md#6-单元格坐标样式)、[直接引用查询](./styles.md#52-查询边界与错误时机)、[命名样式查找与反查](./styles.md#8-命名样式查询)或[字体颜色查询](./styles.md#11-字体与颜色)出现损坏引用或歧义 |
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序、修订标识（`xr:uid` / `xr3:uid`）或属性非法 |
 | `INVALID_QUERY_TABLE` | 查询表目标缺失、指向外部、同一表格关联不同查询表，或查询表声明结构、字段唯一性、修订标识（`xr16:uid`）、属性类型或开关组合非法。表格目标损坏沿用 `INVALID_TABLE`，排序地址非法沿用 `INVALID_CELL_REF` |
-| `INVALID_PIVOT_TABLE` | 透视表关系指向外部或缺失的目标，定义根元素、顶层子元素顺序或基数、必填属性、`location`、字段、轴项目、样式或扩展容器声明非法 |
+| `INVALID_PIVOT_TABLE` | 透视表关系指向外部或缺失的目标，定义根元素、顶层子元素顺序或基数、必填属性、`location`、字段、轴项目、样式、高级筛选规则或扩展容器声明非法 |
 | `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，缺少 `<authors>`/`<commentList>`/`<text>`、属性非法，或 [Facade 查询批注](./facade.md#22-工作表区域与单元格srcfacadeworksheet)时作者索引越界 |
 | `INVALID_METADATA` | `sheetMetadata` 关系多于一个、目标 Part 缺失、`metadata.xml` 根节点不是 `<metadata>`，或子区块乱序、缺失必填项或已知扩展载荷非法 |
 | `INVALID_CALC_CHAIN` | `calcChain` 关系多于一个、目标 Part 缺失、`calcChain.xml` 根节点不是 `<calcChain>`，或为空、子元素乱序或属性非法 |
@@ -313,6 +317,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
     [工作表、表格、表列和自动筛选的标识](../../research/xlsx/revision-uids.md) 记录改名、复制和重存前后的标识变化。
     [查询表](../../research/xlsx/query-table.md) 记录文本导入、两条关系路径及刷新字段的重存结果。
     [透视表区域、字段与汇总](../../research/xlsx/pivot-table.md) 记录筛选区位置、轴项目和多值字段的写法。
+    [透视表高级筛选](../../research/xlsx/pivot-filters.md) 记录高级筛选规则、内层自动筛选重写及整日筛选扩展。
 16. [comments.md](../../research/xlsx/comments.md)：`xl/comments*.xml`（`<authors>`、`<commentList>` 与富文本 `<text>`）；
 17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`；
     [工作簿视图的标识](../../research/xlsx/workbook-view-uid.md) 记录同一工作簿新建窗口前后的 GUID 与视图索引。
