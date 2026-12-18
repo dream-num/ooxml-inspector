@@ -51,13 +51,13 @@
     - 其他 URI 对应 `UnknownDrawingExtension`，`type` 为 `unknown`，`node` 保留完整的 `a:ext`。
 - 严格校验 `CT_OfficeStyleSheet`、`CT_BaseStyles`、`CT_ColorScheme`（12 色槽位顺序必填）、`CT_FontScheme`、`CT_FontCollection`（`latin`/`ea`/`cs` 必填与 `font*`）及 `CT_StyleMatrix`（4 类样式列表各至少 3 项）。
 
-`ThemeFormatScheme.effectStyleLst` 按声明顺序保留每个 `ThemeEffectStyle`，包括重复项和空效果列表。[Excel 重存样张](../research/drawingml/theme.md#边界输入读取与重存)中可以有第四项，因此只检查至少三项。每项的 `type` 区分 `effectLst` 与 `effectDag`。前者用第 3.3 节的 `DrawingEffectList` 读取效果，后者保留分支标识。两种分支均可带有第 3.3 节的 `scene3d` 和 `sp3d`。读取器校验各元素的顺序与次数，效果图的内容从主题的 `xmlDocument()` 查看。
+`ThemeFormatScheme` 按文档顺序保留 `fillStyleLst`、`lnStyleLst`、`effectStyleLst` 和 `bgFillStyleLst`。两组填充复用 `DrawingFill`，线条复用 `DrawingLineProperties`，首次加载主题时接受相应的局部校验；样式索引和占位色 `phClr` 的解析留给上层，见[主题样式矩阵实测](../research/drawingml/theme.md#原生写出)。`effectStyleLst` 按声明顺序保留每个 `ThemeEffectStyle`，包括重复项和空效果列表；[Excel 重存样张](../research/drawingml/theme.md#边界输入读取与重存)中可以有第四项，因此只检查至少三项。每项的 `type` 区分 `effectLst` 与 `effectDag`，前者用第 3.3 节的 `DrawingEffectList` 读取效果，后者保留分支标识，两种分支均可带有第 3.3 节的 `scene3d` 和 `sp3d`；读取器校验各元素的顺序与次数，效果图的内容从主题的 `xmlDocument()` 查看。
 
 ### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`non-visual.ts`、`non-visual-locks.ts`、`hyperlink.ts`、`blip.ts`、`blip-effects.ts`、`shape-style.ts`、`effects.ts`、`scene3d.ts`、`shape3d.ts`、`text-body-properties.ts`、`shape-props.ts`、`text-body.ts`、`text-bullet.ts`、`text-font.ts`）
 
 - 几何与变换：`DrawingCoordinate`、`DrawingPoint2D`、`DrawingSize2D`、`DrawingTransform2D`、`DrawingGroupTransform2D`、`DrawingRelativeRect` 及 `parseDrawingCoordinate` / `parsePositiveCoordinate` / `readDrawingPoint2D` / `readDrawingSize2D` / `readDrawingTransform2D` / `readDrawingGroupTransform2D` / `readDrawingRelativeRect`。
 - 自定义几何：`DrawingCustomGeometry`、`DrawingGeomGuide`、`DrawingAdjustHandle`、`DrawingConnectionSite`、`DrawingAdjPoint2D`、`DrawingPath2D`、`DrawingPathCommand`。
-- 非视觉属性与视觉属性：`DrawingNonVisualProps`、`DrawingFill`、`DrawingGradientShade`、`DrawingGradientStop`、`DrawingBlip`、`DrawingStretchInfo`、`DrawingTileInfo`、`DrawingBlipFill`、`DrawingLineProperties`、`DrawingPresetGeometry`、`DrawingShapeProperties`、`DrawingGroupShapeProperties`、`DrawingEffectList`、`DrawingGlow`、`DrawingOuterShadow`、`DrawingSoftEdge` 及对应 `read*` 流式读取器。
+- 非视觉属性与视觉属性：`DrawingNonVisualProps`、`DrawingFill`、`DrawingGradientShade`、`DrawingGradientStop`、`DrawingBlip`、`DrawingStretchInfo`、`DrawingTileInfo`、`DrawingBlipFill`、`DrawingLineProperties`、`DrawingLineDash`、`DrawingDashStop`、`DrawingLineJoin`、`DrawingLineEndProperties`、`DrawingPresetGeometry`、`DrawingShapeProperties`、`DrawingGroupShapeProperties`、`DrawingEffectList`、`DrawingGlow`、`DrawingOuterShadow`、`DrawingSoftEdge` 及对应 `read*` 流式读取器。
 - 样式引用：`DrawingShapeStyle`、`DrawingStyleMatrixReference`、`DrawingFontReference`。
 - 文本框：`DrawingTextBody`、`DrawingTextAutofit`、`DrawingTextBodyPr`、`DrawingTextListStyle`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextSpacing`、`DrawingTextTabStop`、`DrawingTextRun`、`DrawingTextRunPr`、`DrawingTextFont`、`DrawingTextUnderlineLine`、`DrawingTextUnderlineFill`、`readDrawingTextBody` 与纯文本提取函数 `drawingTextBodyToPlainText`。
 - 项目符号与编号：`DrawingTextBullet`、`DrawingTextAutonumberScheme`、`DrawingTextBulletColor`、`DrawingTextBulletSize`、`DrawingTextBulletFont`。
@@ -77,6 +77,10 @@
 `readDrawingShapeProperties` 读取绘图和图表的 `spPr`。`prstGeom` 与 `custGeom` 互斥，可以同时省略。预设形状名称沿用字符串，两个分支都保留调整值列表 `avLst`。可选列表省略时为 `undefined`，空列表为 `[]`。自定义几何必须声明 `pathLst`。每条路径的 `commands` 保留文件顺序，按 `type` 区分。移动和直线的 `pt` 为单点，二次和三次贝塞尔曲线的 `pt` 分别为二元组和三元组，终点排在最后。
 
 可调整坐标和角度的联合类型允许导向值名称。范围内的整数读为数字，带单位的坐标、`3cd4` 等引用及超出整数范围的 token 保留为字符串。`path.w` 与 `path.h` 只接受范围内的非负整数。公式 `fmla` 保留 XML 属性文本，不解析引用或求值。见[形状几何与调整值](../research/drawingml/main/custom-geometry.md)。
+
+`DrawingLineProperties` 用 `dash` 区分预设和自定义虚线，用 `join` 区分三种连接方式。省略时两者均为 `undefined`。空预设保留为 `val` 未声明的 `prstDash`，空自定义列表保留为 `ds` 为空数组的 `custDash`。线帽 `cap` 独立保留。线段、间隔和斜接限制使用千分之一百分点。见[虚线与线条连接方式](../research/drawingml/main/line-dashes.md)。
+
+`DrawingLineProperties.headEnd` 和 `tailEnd` 分别保留线条两端的[装饰声明](../research/drawingml/main/line-ends.md)。省略元素返回 `undefined`，空元素保留为三个属性均未声明的 `DrawingLineEndProperties`。`type="none"`、`w="med"` 和 `len="med"` 均保留原值。宽度和长度是相对于线宽的枚举，不换算为绝对尺寸。
 
 形状和组合形状的 `effectLst` 共用 `DrawingEffectList`，按顺序校验各效果的名称与出现次数。`glow` 和 `outerShdw` 各保留一个颜色及其变换。`glow.rad` 可省略，`softEdge.rad` 必填，半径以 EMU 表示。省略的属性保留 `undefined`。空列表和仅含未建模效果的列表可通过所属 Part 的 XML Tree 区分，`effectDag` 也从该入口查看。见[发光与柔化边缘](../research/drawingml/main/glow-soft-edge.md)和[外阴影](../research/drawingml/main/outer-shadow.md)。
 

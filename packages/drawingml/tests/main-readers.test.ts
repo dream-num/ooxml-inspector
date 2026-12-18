@@ -60,7 +60,7 @@ describe('drawingml/main shared readers (spPr, blipFill, txBody)', () => {
                     type: 'solidFill',
                     color: { type: 'srgbClr', val: '000000', transforms: [] },
                 },
-                prstDash: 'dash',
+                dash: { type: 'prstDash', val: 'dash' },
             },
         });
 

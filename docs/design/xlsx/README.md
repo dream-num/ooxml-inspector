@@ -194,7 +194,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次调 `ws.parts.threadedComments()`、`ws.threadedComments()` 或 `FCell.threadedComments()`；按路径复用 Part 并缓存 | `[MS-XLSX]` 线程批注与 `mentions` 范围校验、`extLst` |
 | `xl/slicers/slicer*.xml` | `SlicersPart` | `ws.parts.slicers()` | 首次调用时按声明顺序读取，按路径复用 Part 并缓存 | 视图列表、缓存名称、标题、样式和布局属性 |
 | `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | `xdr:` 三类锚点、五类图形对象（并列保留含超链接与创建标识的 `cNvPr` 和[专属非视觉属性](../drawingml.md)）、`contentPart` 引用及 [`mc:AlternateContent` 分支](../../research/xlsx/drawing-alternatives.md)，内部 `a:` 子树委托 `drawingml`。根元素 `CT_Drawing` 无 `<extLst>` |
-| `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含配色方案、字体方案、效果样式和 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
+| `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含配色方案、字体方案、填充/线条/效果/背景填充样式和 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 按锚点顺序收集各分支的普通图表，由 [`drawingml`](../drawingml.md) 解析 |
 | `xl/charts/chartEx*.xml` | `ChartExPart` | `ws.parts.chartEx()` / `cs.parts.chartEx()` | 首次调 `parts.chartEx()`，按路径缓存 | 按锚点顺序收集各分支的[扩展图表](../../research/drawingml/chart-ex.md)，由 [`drawingml`](../drawingml.md) 解析 |
 | `xl/charts/style*.xml` | `ChartStylePart` | `wb.parts.chartStyle(chart)` | 首次请求该图表的样式，按目标路径缓存 | 沿普通图表或 ChartEx 的关系读取[样式声明](../../research/drawingml/chart-style.md) |
@@ -356,7 +356,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 22. [external-links.md](../../research/xlsx/external-links.md)：`xl/externalLinks/externalLink*.xml`（`<externalBook>`、`<ddeLink>`、`<oleLink>` 及 Excel 365 `xxl21:alternateUrls`）；
 23. [chartsheet.md](../../research/xlsx/chartsheet.md)：`xl/chartsheets/sheet*.xml`（`ChartsheetPart`、`<sheetViews>`、`<sheetProtection>`、`<pageSetup>` 与 `<drawing>`）；
 24. [threaded-comments.md](../../research/xlsx/threaded-comments.md)：`[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 与 `xl/persons/person.xml`（含真 Excel `tc={GUID}` 配对与 `PeoplePicker` 提及人员机制）；
-25. [drawing.md](../../research/xlsx/drawing.md) 与 [文本框布局声明](../../research/drawingml/main/text-body-layout.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）；
+25. [drawing.md](../../research/xlsx/drawing.md)、[文本框布局声明](../../research/drawingml/main/text-body-layout.md)与[线端装饰](../../research/drawingml/main/line-ends.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）；
     [drawing-alternatives.md](../../research/xlsx/drawing-alternatives.md) 记录绘图锚点 `mc:AlternateContent` 分支与 ChartEx 引用。
 26. DrawingML [主题](../../research/drawingml/theme.md)、[主题家族与变体](../../research/drawingml/theme-family.md)（`xl/theme/theme*.xml`）及[图表](../../research/drawingml/chart.md)（`xl/charts/chart*.xml`）。
     [数值轴显示单位标签](../../research/drawingml/chart-display-units.md)、[透视图格式](../../research/drawingml/pivot-chart-formats.md)、[曲面图色带格式](../../research/drawingml/chart-surface-bands.md)、[图表底面、墙面与图片选项](../../research/drawingml/chart-surfaces.md)与[垂直线、高低点连线与涨跌柱](../../research/drawingml/chart-up-down-bars.md)记录单位标签、透视格式索引、曲面色带、三维表面图片选项与辅助线/涨跌柱的写出差异。
@@ -373,6 +373,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 37. [三维形状](../../research/drawingml/main/shape3d.md) 对照斜面、拉伸与轮廓属性的写出和省略。
 38. [段落默认字符格式与字距](../../research/drawingml/main/paragraph-defaults.md) 对照形状文本、图表区、图例和标题的声明。
 39. [绘图文本的列表样式](../../research/drawingml/main/list-styles.md) 对照形状、图表标题、图例和图表区的重存结果。
+40. [虚线与线条连接方式](../../research/drawingml/main/line-dashes.md) 记录连接线的预设虚线与线帽，以及主题中的斜接限制。
 
 ## 6. 增量扩展约定
 

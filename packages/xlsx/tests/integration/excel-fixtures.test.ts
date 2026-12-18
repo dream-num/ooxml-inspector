@@ -2004,6 +2004,22 @@ describe('integration: XLSX fixtures', () => {
         expect(tc?.xmlDocument().root.name).toBe('ThreadedComments');
     });
 
+    it('打开工作簿和读取原始色号时不加载主题，解析主题色时才校验线宽', () => {
+        const files = unzipSync(loadFixture('synthetic/styles/theme-version.xlsx'));
+        const key = 'xl/theme/theme1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace('<a:ln w="12700"', '<a:ln w="-1"'));
+        const wb = openWorkbook(zipSync(files));
+        const color = wb.worksheet('Style')?.cell('A5').style()?.font?.color;
+        expect(color?.partModel.theme).toBe(4);
+        const error = expect.objectContaining({
+            code: 'INVALID_THEME',
+            path: '/xl/theme/theme1.xml',
+        });
+        expect(() => color?.rgb).toThrowError(error);
+        expect(() => wb.parts.theme()).toThrowError(error);
+    });
+
     it('Excel 重存保留四项主题效果样式，效果图占用独立位置', () => {
         const wb = openWorkbook(loadFixture('excel-resaved/workbook/theme-effects.xlsx'));
         const theme = wb.parts.theme();
@@ -2074,6 +2090,39 @@ describe('integration: XLSX fixtures', () => {
         expect(() => wb.parts.theme()).toThrowError(error);
     });
 
+    it('按文档顺序读取 Crop 主题线宽与两组填充', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/theme-crop.xlsx'));
+        const fmt = wb.parts.theme()?.themeElements.fmtScheme;
+        expect(fmt?.name).toBe('Crop');
+        expect(fmt?.lnStyleLst[1]?.join).toBeUndefined();
+        expect(fmt?.lnStyleLst.map((line) => line.w)).toEqual([6350, 34925, 19050]);
+        expect(fmt?.lnStyleLst[1]).toMatchObject({
+            cap: 'flat',
+            cmpd: 'sng',
+            algn: 'in',
+            dash: { type: 'prstDash', val: 'solid' },
+            fill: { type: 'solidFill', color: { type: 'schemeClr', val: 'phClr' } },
+        });
+        expect(fmt?.fillStyleLst.map((item) => item.type)).toEqual([
+            'solidFill',
+            'gradFill',
+            'gradFill',
+        ]);
+        expect(fmt?.bgFillStyleLst.map((item) => item.type)).toEqual([
+            'solidFill',
+            'solidFill',
+            'gradFill',
+        ]);
+        expect(fmt?.bgFillStyleLst[1]).toMatchObject({
+            color: {
+                transforms: [
+                    { type: 'tint', val: 95000 },
+                    { type: 'satMod', val: 170000 },
+                ],
+            },
+        });
+    });
+
     it('分别读取主题名称、主题家族与单独替换的字体方案', () => {
         const load = (file: string) =>
             openWorkbook(loadFixture(`excel-native/workbook/${file}.xlsx`)).parts.theme();
@@ -2129,8 +2178,29 @@ describe('integration: XLSX fixtures', () => {
         expect(
             theme?.themeElements.fontScheme.minorFont.fonts.find((f) => f.script === 'Hans'),
         ).toEqual({ script: 'Hans', typeface: '等线' });
-        expect(theme?.themeElements.fmtScheme.name).toBe('Office');
-        expect(theme?.themeElements.fmtScheme.effectStyleLst).toMatchObject([
+        const fmt = theme?.themeElements.fmtScheme;
+        expect(fmt?.name).toBe('Office');
+        expect(fmt?.lnStyleLst[1]?.join).toEqual({ type: 'miter', lim: 800000 });
+        expect(fmt?.lnStyleLst.map((line) => line.w)).toEqual([12700, 19050, 25400]);
+        expect(fmt?.fillStyleLst[1]).toMatchObject({
+            type: 'gradFill',
+            stops: [
+                {
+                    pos: 0,
+                    color: {
+                        val: 'phClr',
+                        transforms: [
+                            { type: 'lumMod', val: 110000 },
+                            { type: 'satMod', val: 105000 },
+                            { type: 'tint', val: 67000 },
+                        ],
+                    },
+                },
+                { pos: 50000 },
+                { pos: 100000 },
+            ],
+        });
+        expect(fmt?.effectStyleLst).toMatchObject([
             { type: 'effectLst', effectLst: { outerShdw: undefined } },
             { type: 'effectLst', effectLst: { outerShdw: undefined } },
             { type: 'effectLst', effectLst: { outerShdw: { dist: 19050 } } },
@@ -2189,6 +2259,28 @@ describe('integration: XLSX fixtures', () => {
         expect(tcExcelWb.person('{11111111-1111-1111-1111-111111111111}')?.displayName).toBe(
             'Alice',
         );
+    });
+
+    it('区分连接线的两端、默认尺寸省略和显式中等尺寸', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/line-ends.xlsx'));
+        const anchors = wb.worksheetAt(0)?.parts.drawing()?.anchors;
+        const lines = anchors?.flatMap(({ object }) =>
+            object.type === 'cxnSp' ? [object.spPr.ln] : [],
+        );
+        expect(lines).toHaveLength(4);
+        expect(lines?.[0]).toMatchObject({
+            headEnd: { type: 'triangle', w: 'lg', len: 'sm' },
+            tailEnd: { type: 'oval', w: 'sm', len: 'lg' },
+        });
+        expect(lines?.[1]).toMatchObject({
+            headEnd: { type: 'arrow', w: undefined, len: undefined },
+            tailEnd: { type: 'stealth', w: undefined, len: undefined },
+        });
+        expect(lines?.[2]).toMatchObject({
+            headEnd: undefined,
+            tailEnd: { type: 'diamond', w: 'med', len: 'med' },
+        });
+        expect(lines?.[3]).toBeUndefined();
     });
 
     it('保留形状的大小写、字高和突出显示颜色，不改写文字', () => {
@@ -3676,6 +3768,34 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     expect(views('excel-native/workbook/slicers-table.xlsx')?.[0]?.slicers).toMatchObject([
         { name: 'Product' },
     ]);
+});
+
+describe('Excel 线条虚线', () => {
+    it('按声明区分 12 条连接线，方点和圆点共享 dot', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/line-dashes.xlsx'));
+        const lines = wb
+            .worksheetAt(0)
+            ?.parts.drawing()
+            ?.anchors.flatMap(({ object }) => (object.type === 'cxnSp' ? [object.spPr.ln] : []));
+        expect(lines?.map((line) => line?.dash)).toEqual(
+            [
+                'solid',
+                'dot',
+                'dot',
+                'dash',
+                'dashDot',
+                'sysDashDotDot',
+                'lgDash',
+                'lgDashDot',
+                'lgDashDotDot',
+                'sysDash',
+                'sysDot',
+                'sysDashDot',
+            ].map((val) => ({ type: 'prstDash', val })),
+        );
+        expect(lines?.[1]?.cap).toBe('sq');
+        expect(lines?.[2]?.cap).toBe('rnd');
+    });
 });
 
 describe('Excel 绘图效果列表', () => {

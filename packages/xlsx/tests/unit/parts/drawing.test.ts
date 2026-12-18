@@ -436,6 +436,22 @@ describe('绘图对象的兼容性分支', () => {
     });
 });
 
+it('拒绝非法线端宽度并保留绘图路径和 DrawingMlError 原因', () => {
+    const part = makeDrawingPart(`<xdr:wsDr xmlns:xdr="${XDR_NS}" xmlns:a="${DRAWINGML_MAIN_NS}">
+        <xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="10" cy="10"/>
+            <xdr:cxnSp><xdr:nvCxnSpPr><xdr:cNvPr id="1" name="Line"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr>
+            <xdr:spPr><a:ln><a:tailEnd w="bad"/></a:ln></xdr:spPr></xdr:cxnSp>
+            <xdr:clientData/>
+        </xdr:absoluteAnchor></xdr:wsDr>`);
+    expect(() => parseDrawingPart(part)).toThrowError(
+        expect.objectContaining({
+            code: 'INVALID_DRAWING',
+            path: '/xl/drawings/drawing1.xml',
+            cause: expect.objectContaining({ name: 'DrawingMlError', code: 'INVALID_DRAWING' }),
+        }),
+    );
+});
+
 describe('Strict 绘图样式', () => {
     const refs =
         '<xdr:style><a:lnRef idx="1"/><a:fillRef idx="0"/><a:effectRef idx="0"/><a:fontRef idx="minor"/></xdr:style>';

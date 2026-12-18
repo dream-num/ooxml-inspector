@@ -183,10 +183,14 @@ export {
 } from './main/shape-props.js';
 export type {
     DrawingBlipFill,
+    DrawingDashStop,
     DrawingFill,
     DrawingGradientShade,
     DrawingGradientStop,
     DrawingGroupShapeProperties,
+    DrawingLineDash,
+    DrawingLineJoin,
+    DrawingLineEndProperties,
     DrawingLineProperties,
     DrawingShapeProperties,
     DrawingStretchInfo,
