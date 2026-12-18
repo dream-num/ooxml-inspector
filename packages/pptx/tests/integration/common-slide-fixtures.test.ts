@@ -56,6 +56,12 @@ describe('PowerPoint 原生画布', () => {
             {
                 type: 'cxnSp',
                 cNvPr: { name: '直线箭头连接符 6' },
+                cNvCxnSpPr: {
+                    cxnSpLocks: undefined,
+                    stCxn: undefined,
+                    endCxn: undefined,
+                    extLst: [],
+                },
                 spPr: { prstGeom: { prst: 'straightConnector1' } },
             },
         ]);

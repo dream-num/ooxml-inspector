@@ -66,7 +66,7 @@ try {
 
 `slide.slideNumber` starts at `firstSlideNum` and counts hidden slides. `objects()` expands `<mc:AlternateContent>` in declaration order, picking the first `Choice` whose `Requires` namespaces are all core PresentationML, DrawingML, Chart, or Relationships namespaces (matching the slide's Transitional or Strict variant), or falling back to `Fallback`; all original branches remain available through `slide.parts.slide.cSld.spTree`. Use `children()` to explore each group. `shapes()` and `pictures()` select only top-level objects. `shape.text()` returns `undefined` for an absent text body and an empty string for an empty paragraph. Use `drawingTextBodyToPlainText` for other text bodies.
 
-Use `shape.isTextBox` for a boolean or `shape.partModel.cNvSpPr.txBox` to distinguish omission from explicit `false`. Shapes, pictures, and connectors expose optional style references through `partModel.style`. Inspect connector locks and endpoints through `connector.partModel.cNvCxnSpPr`.
+Use `shape.isTextBox` for a boolean or `shape.partModel.cNvSpPr.txBox` to distinguish omission from explicit `false`. Canvas object locks (and connector endpoints) live on each object's `partModel.cNv*Pr`, and shapes, pictures, and connectors expose optional style references on `partModel.style`.
 
 `imagePart()` reads the embedded image, `imageLink()` returns the original external target or canonical internal path, and `targetPart()` reads a content part. Invalid references raise `INVALID_SLIDE` on access. `graphicFrame.chart()` reads only the frame’s standard chart and shares its cache with `slide.parts.charts()`; invalid chart references raise `DrawingMlError('INVALID_CHART')`, while table and ChartEx frames return `undefined`.
 

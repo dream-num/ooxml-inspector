@@ -69,26 +69,18 @@ Part 1 §19.3.1.8–11、§19.3.1.13 与两版 XSD 明确规定，`p:cNvPr` 和 
   - `slide1.xml`、`slide2.xml` 与 `slideMaster1.xml` 均省略 `p:cSld/@name`，而 `slideLayout1.xml` 显式写出 `<p:cSld name="标题幻灯片">`。
   - `slide1.xml` 与 `slide2.xml` 均在 `<p:cSld>` 末尾写出 `<p:extLst><p:ext uri="{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}"><p14:creationId .../></p:ext></p:extLst>`。
 - **占位符形状、普通自选形状与独立文本框**：
-  - 第 1 页标题占位符写出 `<p:ph type="ctrTitle"/>`（省略 `idx`），副标题占位符写出 `<p:ph type="subTitle" idx="1"/>`，两者均写出空 `<p:spPr/>` 与 `<p:txBody>`。
-  - 第 1 页圆角矩形自选形状写出完整 `<p:spPr>`（`a:xfrm` + `a:prstGeom prst="roundRect"`）、`<p:style>`（含 `lnRef`/`fillRef`/`effectRef`/`fontRef`）与 `<p:txBody>`，`<p:cNvSpPr/>` 省略 `txBox`。
+  - 第 1 页标题占位符写出 `<p:ph type="ctrTitle"/>`（省略 `idx`），副标题占位符写出 `<p:ph type="subTitle" idx="1"/>`，两者均写出 `<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>`、空 `<p:spPr/>` 与 `<p:txBody>`。
+  - 第 1 页圆角矩形 `Shape_0` 写出完整 `<p:spPr>`（`a:xfrm` + `a:prstGeom prst="roundRect"`）、空 `<p:cNvSpPr/>`（省略 `txBox`）、`<p:txBody>` 以及带 `shade` 变换的 `<p:style>`：
+    ```xml
+    <p:style><a:lnRef idx="2"><a:schemeClr val="accent1"><a:shade val="15000"/></a:schemeClr></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style>
+    ```
   - 第 2 页独立文本框显式写出 `<p:cNvSpPr txBox="1"/>` 与 `<a:noFill/>`。
 - **连接线与表格框架**：
-  - 第 1 页直线连接符写出 `<p:cxnSp>`，含 `<p:nvCxnSpPr>`、`<p:spPr>`（`a:xfrm flipH="1" flipV="1"`、`prst="straightConnector1"`）与 `<p:style>`。
-  - 第 2 页 2×2 表格写出 `<p:graphicFrame>`，`<p:nvGraphicFramePr>/<p:nvPr>` 内携带 `<p:extLst>`（`p14:modId`），主体为 `<p:xfrm>` + `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>...</a:tbl></a:graphicData></a:graphic>`。
-
-第 1 页标题和副标题占位符均写出 `<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>`。第 2 页表格框架“表格 2”写出 `<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr>`。
-
-第 1 页圆角矩形 `Shape_0` 的线条颜色带有 `shade` 变换。
-
-```xml
-<p:style><a:lnRef idx="2"><a:schemeClr val="accent1"><a:shade val="15000"/></a:schemeClr></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style>
-```
-
-同页的“直线箭头连接符 6”写出空的 `<p:cNvCxnSpPr/>`。填充引用索引为零，仍带有颜色。
-
-```xml
-<p:style><a:lnRef idx="2"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="0"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="1"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="tx1"/></a:fontRef></p:style>
-```
+  - 第 1 页“直线箭头连接符 6”写出 `<p:cxnSp>`，含空 `<p:cNvCxnSpPr/>`、`<p:spPr>`（`a:xfrm flipH="1" flipV="1"`、`prst="straightConnector1"`）与 `<p:style>`（填充引用 `idx="0"` 仍带颜色子元素）：
+    ```xml
+    <p:style><a:lnRef idx="2"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="0"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="1"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="tx1"/></a:fontRef></p:style>
+    ```
+  - 第 2 页 2×2 表格“表格 2”写出 `<p:graphicFrame>`，含 `<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr>`，`<p:nvPr>` 内携带 `<p:extLst>`（`p14:modId`），主体为 `<p:xfrm>` + `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>...</a:tbl></a:graphicData></a:graphic>`。
 
 ## 未实测范围
 
