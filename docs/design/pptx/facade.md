@@ -10,7 +10,7 @@ Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，
 - **保留组合层级**：`FSlide.objects()` 与 `FGroupShape.children()` 按 `<p:spTree>` / `<p:grpSp>` 声明顺序返回树形结构，不隐式拍平嵌套组合（组合内部坐标位于组合自身的 `chOff` / `chExt` 坐标系下）。`FSlide.shapes()` 与 `FSlide.pictures()` 是直接顶层对象的显式子集投影。
 - **三层下钻入口**：Part 级下钻统一经 `.parts`，元素级下钻统一经 `.partModel`，XML Tree 与 OPC 容器经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
 
-图表查询分为两组。文件级入口 `SlideParts.charts(): readonly ChartPart[]` 和 `SlideParts.chartExs(): readonly ChartExPart[]` 收集所有分支，保留声明顺序和重复引用；对象级入口 `FGraphicFrame.chart(): ChartPart | undefined` 和 `FGraphicFrame.chartEx(): ChartExPart | undefined` 只读取当前框架中对应的引用。文件级扩展图表沿用与 `charts()` 一致的复数命名 `chartExs()`，以与对象级单值方法 `FGraphicFrame.chartEx()` 区分（与 XLSX 的 `ws.parts.chartEx()` 刻意区分）。
+图表查询分为两组。文件级入口 `SlideParts.charts(): readonly ChartPart[]` 和 `SlideParts.chartExs(): readonly ChartExPart[]` 收集所有分支，保留声明顺序和重复引用；对象级入口 `FGraphicFrame.chart(): ChartPart | undefined` 和 `FGraphicFrame.chartEx(): ChartExPart | undefined` 只读取当前框架中对应的引用。文件级入口统一采用复数命名（与 XLSX 的 `ws.parts.charts()` / `ws.parts.chartExs()` 对齐），以与对象级单值方法区分。
 
 ## 2. MCE（`mc:AlternateContent`）支持的 `Requires` 命名空间清单
 
@@ -33,7 +33,7 @@ Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，
   - `http://schemas.microsoft.com/office/drawing/2014/chartex`（`cx`）
   - `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex`（`cx1`）
 
-两种变体均支持 MS-ODRAWXML §5.22 的 ChartEx 载荷命名空间 `cx`，以及 Excel for Mac 16.115.3 在瀑布图 `Choice/@Requires` 中使用的 `cx1`（见[单页幻灯片调研](../../research/pptx/slide.md#未实测范围)与[Excel 绘图分支调研](../../research/xlsx/drawing-alternatives.md)）。若 `Requires` 还包含不支持的命名空间（如 `p14`、`a14`、`cx2`、`asvg`），继续检查后续分支。需要检查未命中分支时，经 `slide.parts.slide.cSld.spTree` 或 `slide.xmlDocument()` 读取；文件级全分支图表收集由 `slide.parts.charts()` 与 `slide.parts.chartExs()` 分别承担。
+两种变体均支持 MS-ODRAWXML §5.22 的 ChartEx 载荷命名空间 `cx`，以及 Excel for Mac 16.115.3 在瀑布图 `Choice/@Requires` 中使用的 `cx1`（见[Excel 绘图分支调研](../../research/xlsx/drawing-alternatives.md)）。若 `Requires` 还包含不支持的命名空间（如 `p14`、`a14`、`cx2`、`asvg`），继续检查后续分支。需要检查未命中分支时，经 `slide.parts.slide.cSld.spTree` 或 `slide.xmlDocument()` 读取；文件级全分支图表收集由 `slide.parts.charts()` 与 `slide.parts.chartExs()` 分别承担。
 
 ## 3. 核心 API 契约
 
@@ -169,8 +169,8 @@ export class FContentPart {
 | --- | --- | --- | --- |
 | `FPicture.imagePart()` | `blipFill.blip?.embed === undefined` → `undefined` | 经本页内部 `image` 关系（Transitional / Strict）解析得到的目标 `Part`（不校验图片二进制内容） | 关系缺失、指向外部、类型非 `image` 或目标 Part 缺失 → `PptxError('INVALID_SLIDE')` |
 | `FPicture.imageLink()` | `blipFill.blip?.link === undefined` → `undefined` | 外部关系（`TargetMode="External"`）返回原始 `rel.target`；内部关系返回 `rawPart.resolveRelTarget(rId) ?? rel.target` | 关系缺失或类型非 `image` → `PptxError('INVALID_SLIDE')` |
-| `FGraphicFrame.chart()` | `graphic.chartRId === undefined` → `undefined` | 经本页内部 `chart` 关系并复用演示文稿规范路径缓存返回 `ChartPart` | 关系缺失、指向外部、类型非 `chart`、目标 Part 缺失或目标图表 XML 非法 → `DrawingMlError('INVALID_CHART')` |
-| `FGraphicFrame.chartEx()` | `graphic.chartExRId === undefined` → `undefined` | 经本页内部 `chartEx` 关系（`http://schemas.microsoft.com/office/2014/relationships/chartEx`）并与 `slide.parts.chartExs()` 共享演示文稿规范路径缓存返回 `ChartExPart` | 关系缺失、指向外部、类型非 `chartEx`、目标 Part 缺失或目标 ChartEx XML 非法 → `DrawingMlError('INVALID_CHART')` |
+| `FGraphicFrame.chart()` | `graphic.chartRId === undefined` → `undefined` | 经本页内部 `chart` 关系并复用演示文稿规范路径缓存返回 `ChartPart` | 关系缺失、指向外部、类型非 `chart`、目标 Part 缺失或目标图表结构非法 → `DrawingMlError('INVALID_CHART')` |
+| `FGraphicFrame.chartEx()` | `graphic.chartExRId === undefined` → `undefined` | 经本页内部 `chartEx` 关系（`http://schemas.microsoft.com/office/2014/relationships/chartEx`）并与 `slide.parts.chartExs()` 共享演示文稿规范路径缓存返回 `ChartExPart` | 关系缺失、指向外部、类型非 `chartEx`、目标 Part 缺失或目标图表结构非法 → `DrawingMlError('INVALID_CHART')` |
 | `FContentPart.targetPart()` | `rId` 必填 | 经本页内部关系解析得到的目标 `Part`（不限定关系类型，匹配 `CT_Rel` 开放语义） | 关系缺失、指向外部或目标 Part 缺失 → `PptxError('INVALID_SLIDE')` |
 
 ## 5. 候选建议（未纳入当前契约）

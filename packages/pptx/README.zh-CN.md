@@ -71,7 +71,7 @@ try {
 
 `slideEntries` 仅读取条目元信息。`slideAt(index)` 从 0 开始计数，`slideById(id)` 按幻灯片 ID 查找，未命中时均返回 `undefined`。`slides()` 按文档顺序加载所有页面。无效关系抛出 `MISSING_SLIDE_PART`，幻灯片声明非法抛出 `INVALID_SLIDE`。
 
-`slide.slideNumber` 从 `firstSlideNum` 开始，隐藏页仍占号。`objects()` 按声明顺序展开 `<mc:AlternateContent>`，选择首个所有 `Requires` 命名空间均受支持的 `Choice`，否则使用 `Fallback`。核心 PresentationML、DrawingML、Chart 和关系命名空间按当前页的 Transitional / Strict 变体匹配。两种变体还支持 `http://schemas.microsoft.com/office/drawing/2014/chartex`（`cx`）与 `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex`（`cx1`）；其余版本化 ChartEx 分支（如 `cx2`）仍落回 `Fallback`，而 `slide.parts.chartExs()` 会收集全部分支。全部原始分支保留在 `slide.parts.slide.cSld.spTree`。组合通过 `children()` 逐层读取。`shapes()` 和 `pictures()` 仅返回顶层对象。`shape.text()` 在没有文本体时返回 `undefined`，空段落返回空串。其他文本体可用 `drawingTextBodyToPlainText` 转换。
+`slide.slideNumber` 从 `firstSlideNum` 开始，隐藏页仍占号。`objects()` 按声明顺序展开 `<mc:AlternateContent>`，选择首个所有 `Requires` 命名空间均受支持的 `Choice`，否则使用 `Fallback`。核心 PresentationML、DrawingML、Chart 和关系命名空间按当前页的 Transitional / Strict 变体匹配。两种变体还支持 `http://schemas.microsoft.com/office/drawing/2014/chartex`（`cx`）与 `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex`（`cx1`）；要求其他 ChartEx 命名空间（如 `cx2`）的 `Choice` 与其他不支持的命名空间一样被跳过，而 `slide.parts.chartExs()` 会收集全部分支。全部原始分支保留在 `slide.parts.slide.cSld.spTree`。组合通过 `children()` 逐层读取。`shapes()` 和 `pictures()` 仅返回顶层对象。`shape.text()` 在没有文本体时返回 `undefined`，空段落返回空串。其他文本体可用 `drawingTextBodyToPlainText` 转换。
 
 用 `shape.isTextBox` 判断是否为文本框；若要区分省略与显式 `false`，读取 `shape.partModel.cNvSpPr.txBox`。五类画布对象的锁定（及连接线端点）保留在各自的 `partModel.cNv*Pr`，形状、图片和连接线的可选样式引用保留在 `partModel.style`。
 
