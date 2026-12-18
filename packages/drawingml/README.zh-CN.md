@@ -2,9 +2,9 @@
 
 [English](./README.md) | 中文
 
-面向格式包（如 `@ooxml-inspector/xlsx` 及后续 `docx`/`pptx`）复用的纯 TypeScript DrawingML 内部共享解析包，覆盖 ECMA-376 Part 1 §20.1（`a:` DrawingML Main）、§21.2（`c:` DrawingML Chart）与 MS-ODRAWXML §5.15（`cs:` 图表样式与配色）和 §5.22（`cx:` ChartEx）的流式只读解析。
+面向格式包（如 `@ooxml-inspector/xlsx`、`@ooxml-inspector/pptx` 及后续 `docx`）复用的纯 TypeScript DrawingML 内部共享解析包，覆盖 ECMA-376 Part 1 §20.1（`a:` DrawingML Main）、§21.2（`c:` DrawingML Chart）与 MS-ODRAWXML §5.15（`cs:` 图表样式与配色）和 §5.22（`cx:` ChartEx）的流式只读解析。
 
-检查 Office 文档的终端用户请直接安装 `ooxml-inspector` 或 `@ooxml-inspector/xlsx`，无需直接依赖本包。
+检查 Office 文档的终端用户请直接安装 `ooxml-inspector`、`@ooxml-inspector/xlsx` 或 `@ooxml-inspector/pptx`，无需直接依赖本包。
 
 ## 运行环境与依赖
 
