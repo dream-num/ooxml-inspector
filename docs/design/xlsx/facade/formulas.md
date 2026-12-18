@@ -2,10 +2,10 @@
 
 本文档定义 `@ooxml-inspector/xlsx` 中单元格公式的高层只读门面（`FFormula` 与 `FCell.formula()`）的契约、共享公式 `si` 展开规则、区域公式归属反查、动态数组 `xl/metadata.xml` 解引用与错误边界。
 
-- 模块总览：[README.md](./README.md)
-- Facade 总纲：[facade.md](./facade.md)
-- 公式词法、AST 与无损偏移基础包：[../formula.md](../formula.md)
-- 规范与真 Excel 实测档案：[worksheet/formulas.md](../../research/xlsx/worksheet/formulas.md)、[metadata.md](../../research/xlsx/metadata.md)、[formula-syntax.md](../../research/xlsx/formula-syntax.md)
+- 模块总览：[README.md](../README.md)
+- Facade 总纲：[facade.md](./README.md)
+- 公式词法、AST 与无损偏移基础包：[../formula.md](../../formula.md)
+- 规范与真 Excel 实测档案：[worksheet/formulas.md](../../../research/xlsx/worksheet/formulas.md)、[metadata.md](../../../research/xlsx/metadata.md)、[formula-syntax.md](../../../research/xlsx/formula-syntax.md)
 
 ## 1. 职责边界与核心取舍
 
@@ -53,7 +53,7 @@ export interface FFormula {
 
 ### 3.2 共享公式（`shared`）与 `si` 偏移展开
 
-依据 ECMA-376 Part 1 §18.3.1.40 与 [worksheet/formulas.md](../../research/xlsx/worksheet/formulas.md#边界输入读取与重存) 实测：
+依据 ECMA-376 Part 1 §18.3.1.40 与 [worksheet/formulas.md](../../../research/xlsx/worksheet/formulas.md#边界输入读取与重存) 实测：
 
 1. **按单元格 opt-in 归属**：仅当单元格自身 `<f>` 声明 `t === 'shared'` 时按共享公式解析；主格 `ref` 范围内的空白格、纯值格或普通公式格**不继承**主格公式，仍按自身内容返回（`undefined` 或普通公式）。
 2. **主格与从属格判定**：

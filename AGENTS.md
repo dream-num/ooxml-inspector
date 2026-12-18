@@ -9,8 +9,8 @@
 - **XML 实现**：修改 `@ooxml-inspector/xml` 前，读取 [docs/design/xml.md](./docs/design/xml.md)。
 - **OPC 实现**：修改 `@ooxml-inspector/opc` 前，读取 [docs/design/opc.md](./docs/design/opc.md)。
 - **公式实现**：修改 `@ooxml-inspector/formula` 前，读取 [docs/design/formula.md](./docs/design/formula.md)。
-- **DrawingML 实现**：修改 `@ooxml-inspector/drawingml` 前，读取 [docs/design/drawingml.md](./docs/design/drawingml.md)。
-- **XLSX 实现**：修改 `@ooxml-inspector/xlsx` 前，读取 [docs/design/xlsx/README.md](./docs/design/xlsx/README.md)（Facade 专项见 [facade.md](./docs/design/xlsx/facade.md)，公式专项见 [formulas.md](./docs/design/xlsx/formulas.md)，绘图门面专项见 [drawing.md](./docs/design/xlsx/drawing.md)，样式专项见 [styles.md](./docs/design/xlsx/styles.md)）。
+- **DrawingML 实现**：修改 `@ooxml-inspector/drawingml` 前，读取 [docs/design/drawingml/README.md](./docs/design/drawingml/README.md)（按改动域继续读取 [main.md](./docs/design/drawingml/main.md) 或 [charts.md](./docs/design/drawingml/charts.md)）。
+- **XLSX 实现**：修改 `@ooxml-inspector/xlsx` 前，读取 [docs/design/xlsx/README.md](./docs/design/xlsx/README.md)；修改 `src/parts/` 继续读取 `docs/design/xlsx/parts/` 对应专题，修改 `src/facade/` 继续读取 [facade/README.md](./docs/design/xlsx/facade/README.md) 及对应专题（`styles.md` / `formulas.md` / `drawing.md`）。
 - **XLSX 样张**：新增、替换或移动测试样张前，读取 [样张来源与命名规则](./packages/xlsx/tests/fixtures/README.md)；提交前须通过清单一致性测试并同步相关测试与文档链接。
 - **PPTX 实现**：修改 `@ooxml-inspector/pptx` 前，读取 [docs/design/pptx/README.md](./docs/design/pptx/README.md)（Facade 专项见 [facade.md](./docs/design/pptx/facade.md)）。
 - **PPTX 样张**：新增、替换或移动 PPTX 测试样张前，读取 [PPTX 样张来源与命名规则](./packages/pptx/tests/fixtures/README.md)；提交前须通过清单一致性测试并同步相关测试与文档链接。
@@ -38,5 +38,5 @@
 - 改变架构边界、引入或调整公共抽象、改变核心语义，或涉及难以逆转的设计决策时，先提交方案，待维护者确认后再实现受影响部分。
 - 新增或扩展 Facade 公开 API 前，先提交最小契约草案与错误边界经维护者确认；依赖启发式规则、存在多策略取舍或未完成边界实测的便捷接口不写入已确认契约，作为候选建议单列（说明场景、前提与替代路径）供维护者决定。
 - 其余沿用既有设计或仅涉及局部、可逆取舍的变更可自主实现；常规公开命名随 PR 审阅，并在 PR 中说明关键取舍及依据。
-- 每完成一个可独立审阅的模块，核对相对目标分支的完整差异，补齐自构造单元测试及适用的集成测试和文档（公开 API 变更同步检查 `packages/ooxml-inspector` 聚合导出、对应包双语 README 与 `docs/design/`），按 `pnpm check` → `pnpm build` → `pnpm typecheck` → `pnpm test` 顺序跑通全量验证（包间导出指向 `dist/`，须先 `build` 再 `typecheck` 与 `test`）后提 PR。
+- 每完成一个可独立审阅的模块，核对相对目标分支的完整差异，补齐自构造单元测试及适用的集成测试与文档：同步更新源码 JSDoc、`docs/design/` 及适用的 `packages/ooxml-inspector` 聚合导出；包双语 README 仅在新增顶层入口、整份 OOXML Part、重大能力域或易误用边界时更新（字段、扩展分支与细粒度规则留在 `.d.ts` 与 `docs/design/`），根 `README*` 与 `packages/ooxml-inspector/README*` 仅在新增格式/子包或调整顶层入口时更新。按 `pnpm check` → `pnpm build` → `pnpm typecheck` → `pnpm test` 顺序跑通全量验证（包间导出指向 `dist/`，须先 `build` 再 `typecheck` 与 `test`）后提 PR。
 - 等待审阅期间可继续推进其他独立模块。每个 PR 均须经维护者单独确认后才能合入。

@@ -6,7 +6,7 @@
 - Facade 专项设计：[./facade.md](./facade.md)
 - XML 底座设计：[../xml.md](../xml.md)
 - OPC 容器设计：[../opc.md](../opc.md)
-- DrawingML 共享层设计：[../drawingml.md](../drawingml.md)
+- DrawingML 共享层设计：[../drawingml/README.md](../drawingml/README.md)
 - 规范术语：[CONTEXT.md](../../../CONTEXT.md)
 - 规范考证与真 PowerPoint 实测档案：`docs/research/pptx/`
 
@@ -147,7 +147,7 @@ export class FPresentation {
 
 按 Strict / Transitional 根命名空间选择对应的 DrawingML 命名空间。保留 `showMasterSp`、`showMasterPhAnim`、`show` 的省略态。根下按序读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`extLst`，各至多一次，只校验当前 PresentationML 命名空间的子元素。切换与时间线校验位置后跳过，可通过 `xmlDocument()` 检查。根级扩展保留 `extLst: readonly SlideExtension[]` 和可选布尔值 `extLstMod`。
 
-`clrMapOvr` 省略时为 `undefined`。出现时 `ColorMappingOverride` 区分 `{ type: 'master' }` 与 `{ type: 'override', mapping: ColorMapping }`，对应唯一的 `a:masterClrMapping` 或 `a:overrideClrMapping`。前者必须没有 DrawingML 子元素，后者校验全部 12 个必填槽位的 `ColorSchemeIndex`，允许一个可选 `a:extLst`，其内容留给 XML Tree。不推导母版颜色。因 `@ooxml-inspector/drawingml` 尚未公开导出 `a:CT_ColorMapping` 读取器且本阶段保持 `drawingml` 稳定，PPTX 在 `src/parts/shared/color-map.ts` 复用 `ColorMapping` 类型并维护独立读取器（同时供母版 `p:clrMap` 复用）。
+`clrMapOvr` 省略时为 `undefined`。出现时 `ColorMappingOverride` 区分 `{ type: 'master' }` 与 `{ type: 'override', mapping: ColorMapping }`，对应唯一的 `a:masterClrMapping` 或 `a:overrideClrMapping`。前者必须没有 DrawingML 子元素，后者校验全部 12 个必填槽位的 `ColorSchemeIndex`，允许一个可选 `a:extLst`，其内容留给 XML Tree。不推导母版颜色。因 `@ooxml-inspector/drawingml` 尚未公开导出 `a:CT_ColorMapping` 读取器，PPTX 在 `src/parts/shared/color-map.ts` 复用 `ColorMapping` 类型并维护独立读取器（同时供母版 `p:clrMap` 复用）。
 
 ### 3.5 `FSlide` 与 `SlideParts`
 

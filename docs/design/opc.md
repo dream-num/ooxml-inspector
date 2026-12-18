@@ -222,9 +222,9 @@ export interface ZipEntry {
 }
 ```
 
-## 6. 错误边界（第一阶段 fail-fast）
+## 6. 错误边界（fail-fast）
 
-第一阶段不做容错恢复，遇到无效输入统一抛出带错误码的 `OpcError`：
+遇到无效输入时不作容错恢复，统一抛出带错误码的 `OpcError`：
 
 | `OpcError.code` | 触发条件 |
 | --- | --- |

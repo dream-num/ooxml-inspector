@@ -1,6 +1,6 @@
 # `@ooxml-inspector/xlsx` Facade 专项设计
 
-本文档定义 `@ooxml-inspector/xlsx` 的 **Facade（高层只读语义门面，`src/facade/*`）** 的设计取舍、核心契约与反查不变量。模块总览与 Part Model 见 [README.md](./README.md)，规范术语见 [CONTEXT.md](../../../CONTEXT.md)。
+本文档定义 `@ooxml-inspector/xlsx` 的 **Facade（高层只读语义门面，`src/facade/*`）** 的设计取舍、核心契约与反查不变量。模块总览与 Part Model 见 [README.md](../README.md)，规范术语见 [CONTEXT.md](../../../../CONTEXT.md)。
 
 ## 1. 职责边界与核心取舍
 
@@ -257,7 +257,7 @@ export class FCell {
 
 ### 2.3 数据验证（`src/facade/worksheet/data-validation.ts`）
 
-首次通过工作表或单元格查询时，按工作表缓存规则列表，以每条规则的 `ranges` 作为范围索引。先读取[标准规则](../../research/xlsx/worksheet/hyperlinks-dv-tables.md)，再按文档顺序读取根级 `extLst` 中所有[数据验证扩展](../../research/xlsx/worksheet/x14-data-validations.md)。每条声明对应一个 `FDataValidation`，不按 `uid` 或区域合并。保留 `sqref` 原文，按声明顺序生成 `FRange[]`。单元格查询按原顺序返回覆盖该坐标的对象，同一规则命中多个区域也只返回一次。
+首次通过工作表或单元格查询时，按工作表缓存规则列表，以每条规则的 `ranges` 作为范围索引。先读取[标准规则](../../../research/xlsx/worksheet/hyperlinks-dv-tables.md)，再按文档顺序读取根级 `extLst` 中所有[数据验证扩展](../../../research/xlsx/worksheet/x14-data-validations.md)。每条声明对应一个 `FDataValidation`，不按 `uid` 或区域合并。保留 `sqref` 原文，按声明顺序生成 `FRange[]`。单元格查询按原顺序返回覆盖该坐标的对象，同一规则命中多个区域也只返回一次。
 
 `source` 为 `standard` 时，`partModel` 为 `DataValidation`。为 `x14` 时，`partModel` 为 `X14DataValidation`，可经 `partModel.sqref` 查看跟踪属性。两者均保留 `uid`、提示和错误文本，`formula1`、`formula2` 直接取标准公式或 x14 内的 `xm:f` 文本，不求值。`list` 仅取 x14 的 `x12ac:list` 文本。
 
@@ -267,11 +267,11 @@ export class FCell {
 
 `ws.conditionalFormattings()` 按工作表缓存区域块，先列标准块，再按文档顺序列根级各扩展中含独立规则的 x14 块。块与规则均以 `source` 区分来源。`ranges` 保留 `sqref` 的区域顺序，省略时为空数组。单元格只返回命中的同一块对象，重叠区域只计一次，缺失单元格也可反查。
 
-按 [MS-XLSX §2.6.27](../../research/xlsx/worksheet/x14-data-bars.md)，有 `priority` 的 x14 规则独立列出。无 `priority` 的规则按 GUID 忽略大小写与标准规则的首个 `cfRuleId` 配对，重复时取首个匹配项，结果见 `x14Extension`。纯补充块和未配对的补充规则只保留在原始工作表扩展中。
+按 [MS-XLSX §2.6.27](../../../research/xlsx/worksheet/x14-data-bars.md)，有 `priority` 的 x14 规则独立列出。无 `priority` 的规则按 GUID 忽略大小写与标准规则的首个 `cfRuleId` 配对，重复时取首个匹配项，结果见 `x14Extension`。纯补充块和未配对的补充规则只保留在原始工作表扩展中。
 
 `aboveAverage` 默认为 `true`，`pivot`、`stopIfTrue`、`percent`、`bottom`、`equalAverage` 默认为 `false`。`formulas` 取标准公式或 x14 的 `xm:f`，不求值。数据条、色阶和图标集经 `partModel` 或 `x14Extension` 查看。
 
-`style(): FDifferentialStyle | undefined` 按需解析 [差量格式](styles.md#14-差量格式)，未声明时返回 `undefined`。仅在解析标准规则的 `dxfId` 时，缺少样式表或索引越界才抛出 `INVALID_STYLES`。
+`style(): FDifferentialStyle | undefined` 按需解析 [差量格式](./styles.md#10-差量格式)，未声明时返回 `undefined`。仅在解析标准规则的 `dxfId` 时，缺少样式表或索引越界才抛出 `INVALID_STYLES`。
 
 ## 3. 硬不变量与性能边界
 
@@ -281,9 +281,9 @@ export class FCell {
 4. **O(1) 单格批注反查索引**：`WorksheetEntityIndex` 为单格传统批注与单格线程批注建立坐标键 `Map`（首次命中优先），避免遍历 `ws.iterCells()` 时对每格线性扫描批注数组导致 O(N×M) 退化；遇到罕见多格范围线程批注时自动回退范围扫描以保持文档顺序。
 5. **线程批注无 `ref` 回复归属**：`[MS-XLSX]` 允许线程回复省略 `ref`、仅通过 `parentId` 挂在父批注下。索引构建时沿 `parentId` 链（带 `visited` 集合防环路）解析有效目标单元格，使其正确命中 `cell.threadedComments()`，同时不篡改 `reply.ref` 与 `partModel.ref`（保持 `undefined`）。
 6. **跨工作簿隔离校验**：向 `wb.definedName()` / `wb.definedNames()` 传入不属于当前 `FWorkbook` 的 `FSheet` 实例时抛出 `XlsxError('INVALID_WORKBOOK')`。
-7. **绘图分支**：工作表和图表工作表的 `parts.drawing()` 在锚点及组合图形的对象位置保留 [`mc:AlternateContent`](../../research/xlsx/drawing-alternatives.md)。`DrawingAlternateContentObject` 按顺序记录每个选择的 `requires` 前缀原文、`requiresNamespaces` 命名空间 URI 与可识别对象，区分缺失和空的回退分支。解析器检查分支顺序和必填属性，不推断应用支持哪些命名空间。所有分支中的已识别对象都须能解析，其他命名空间的未建模内容可查 `xmlDocument()`。组合图形与分支共用 32 层嵌套上限。
+7. **绘图分支**：工作表和图表工作表的 `parts.drawing()` 在锚点及组合图形的对象位置保留 [`mc:AlternateContent`](../../../research/xlsx/drawing-alternatives.md)。`DrawingAlternateContentObject` 按顺序记录每个选择的 `requires` 前缀原文、`requiresNamespaces` 命名空间 URI 与可识别对象，区分缺失和空的回退分支。解析器检查分支顺序和必填属性，不推断应用支持哪些命名空间。所有分支中的已识别对象都须能解析，其他命名空间的未建模内容可查 `xmlDocument()`。组合图形与分支共用 32 层嵌套上限。
    `parts.charts()` 收集 `c:chart`，`parts.chartExs()` 收集 `cx:chart`。两者按锚点顺序递归访问每个选择和最后的回退分支，保留重复引用。各自只加载对应的关系目标，关系缺失、类型不符、目标为外部或缺失时报告 `INVALID_CHART`。只检查引用时，可从绘图的图形框架读取 `chartRId` 和 `chartExRId`。
-   `wb.parts.chartStyle(chart)` 和 `wb.parts.chartColorStyle(chart)` 接收本工作簿上述入口返回的图表实例，分别按需读取[样式](../../research/drawingml/chart-style.md)与[配色](../../research/drawingml/chart-color-style.md)。两者独立匹配规范的 2012 和原生样张的 2011 关系地址，无匹配返回 `undefined`。沿用可选单关系入口的约定，匹配多条、外部目标、目标缺失或传入其他工作簿的图表时报告 `INVALID_CHART`。
+   `wb.parts.chartStyle(chart)` 和 `wb.parts.chartColorStyle(chart)` 接收本工作簿上述入口返回的图表实例，分别按需读取[样式](../../../research/drawingml/chart-style.md)与[配色](../../../research/drawingml/chart-color-style.md)。两者独立匹配规范的 2012 和原生样张的 2011 关系地址，无匹配返回 `undefined`。沿用可选单关系入口的约定，匹配多条、外部目标、目标缺失或传入其他工作簿的图表时报告 `INVALID_CHART`。
 8. **关系目标复用缓存**：当同一工作簿内多条关系或多个页签共享同一底层工作表、图表工作表、表格、查询表、透视表、表单控件属性、切片器视图、切片器缓存、传统/线程批注、绘图、图表、图表样式、图表配色或透视缓存 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
 
 ## 4. 行列句柄与样式查询
@@ -303,8 +303,8 @@ export class FCell {
 
 例如一个 `<col min="2" max="5" width="20" style="3"/>` 覆盖 B 至 E 列。`ws.col('B').col` 为 2，`ws.col('C').col` 为 3，两者共享同一个 `partModel`。句柄按需创建，查询时不展开列范围、不新增行或单元格，`usedRange()` 和 `iterCells()` 的结果保持不变。
 
-`FCell`、`FRow`、`FCol` 统一通过 `declaredStyle(): FDeclaredStyle | undefined` 查询[直接声明的样式](./styles.md#5-直接声明的样式查询)。
+`FCell`、`FRow`、`FCol` 统一通过 `declaredStyle(): FDeclaredStyle | undefined` 查询[直接声明的样式](./styles.md#1-直接声明的样式查询)。
 
-`FCell.style(): FStyle | undefined` 查询[单元格坐标样式](./styles.md#6-单元格坐标样式)。即使没有单元格记录，也可以读取该坐标的基础格式。
+`FCell.style(): FStyle | undefined` 查询[单元格坐标样式](./styles.md#2-单元格坐标样式)。即使没有单元格记录，也可以读取该坐标的基础格式。
 
-工作簿可分别查询[默认单元格格式](./styles.md#7-工作簿默认单元格格式)与[命名样式](./styles.md#8-命名样式查询)。`FStyle` 和 `FDeclaredStyle` 均通过 [`namedStyle`](./styles.md#9-从样式反查命名样式) 反查关联的命名样式。三种样式均通过 `numFmt` 查询[数字格式](./styles.md#10-数字格式查询)，通过 `font` 查询[字体与颜色](./styles.md#11-字体与颜色)。
+工作簿可分别查询[默认单元格格式](./styles.md#3-工作簿默认单元格格式)与[命名样式](./styles.md#4-命名样式查询)。`FStyle` 和 `FDeclaredStyle` 均通过 [`namedStyle`](./styles.md#5-从样式反查命名样式) 反查关联的命名样式。三种样式均通过 `numFmt` 查询[数字格式](./styles.md#6-数字格式查询)，通过 `font` 查询[字体与颜色](./styles.md#7-字体与颜色)。
