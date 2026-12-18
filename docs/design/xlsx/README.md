@@ -186,7 +186,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `docProps/app.xml` | `ExtendedPropertiesPart` | `wb.parts.extendedProperties()` | 首次调 `wb.parts.extendedProperties()`；`FWorkbook` 缓存 | 标量属性、`HeadingPairs`、`TitlesOfParts`（无 `<extLst>`） |
 | `docProps/custom.xml` | `CustomPropertiesPart` | `wb.parts.customProperties()` | 首次调 `wb.parts.customProperties()`；`FWorkbook` 缓存 | `fmtid`/`pid`（≥ 2 且组合唯一）与全量 `vt:*` 变体（无 `<extLst>`） |
 | `xl/externalLinks/externalLink*.xml` | `ExternalLinkPart` | `wb.parts.externalLinks()` | 首次调 `wb.parts.externalLinks()`；`FWorkbook` 缓存 | `externalBook` / `ddeLink` / `oleLink` 互斥主体、`extLst` |
-| `xl/pivotCache/pivotCacheDefinition*.xml` | `PivotCacheDefinitionPart` | `wb.parts.pivotCacheDefinition(cacheId)`、`wb.parts.pivotCacheDefinitions()` | 按需解析，同路径复用 | 来源、字段、共享项及统计值、记录关系 ID、扩展 |
+| `xl/pivotCache/pivotCacheDefinition*.xml` | `PivotCacheDefinitionPart` | `wb.parts.pivotCacheDefinition(cacheId)`、`wb.parts.pivotCacheDefinitions()` | 按需解析，同路径复用 | 工作表与合并计算来源、字段与分组、共享项及统计值、记录关系 ID、扩展 |
 | `xl/pivotCache/pivotCacheRecords*.xml` | `PivotCacheRecordsPart` | `wb.parts.pivotCacheRecords(cacheId)` | 按需解析，同路径复用 | 声明计数、记录、内联值、共享项索引、扩展 |
 | `xl/slicerCaches/slicerCache*.xml` | `SlicerCacheDefinitionPart` | `wb.parts.slicerCaches()` | 首次调用时按引用顺序读取，同路径复用 | 透视表引用、普通透视表的成员状态与普通表格来源 |
 | `xl/chartsheets/sheet*.xml` | `ChartsheetPart` | `cs.parts.chartsheet` | 首次经 `wb.chartsheet*()`/`sheet*()`/`activeSheet()` 访问；按路径复用 Part | `sheetViews` 与 `drawing` 必填、`customSheetViews`、页面设置、Transitional 旧式引用、`extLst` |
@@ -243,7 +243,15 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 每条记录的 `items` 按字段顺序保留。内联值沿用共享项解析规则，日期时间去除首尾空白后保留为字符串。`r/x` 的 `v` 是必填无符号共享项索引，内联值子元素 `x` 的 `v` 是可省略的有符号成员属性索引。记录解析器不解引用共享项，也不跨 Part 检查索引范围或字段数。
 
-`PivotCacheSource` 保留来源类型及工作表引用原文。`cacheFields.fields` 按顺序存放 `PivotCacheField`。字段的 `sharedItems` 缺失时为 `undefined`，存在时由 `PivotSharedItems` 分开保存声明的统计值和 `items`。`PivotSharedItem` 按元素名区分六类值，`PivotSharedItemFormatting` 描述其中四类可携带的格式和元组。两个容器的 `count` 均取自文件。分组、合并计算来源及缓存层次等未建模的子树从 `xmlDocument()` 读取。
+`PivotCacheSource.consolidation` 保留多区域透视缓存的合并计算来源。`pages.fields` 中每个字段的 `items` 保留重复名称。页项索引对应来源列表，不能用缓存字段的共享项替代。`rangeSets.ranges` 按顺序保留来源、关系 ID 和四个可选索引。省略的 `autoPage` 和计数均为 `undefined`。
+
+来源类型为 `consolidation` 时按 Office 要求检查同名子元素。该子元素也只接受在此类型下出现，以免两种来源声明矛盾。普通工作表来源仍允许省略子元素。`rangeSet` 的名称和区域互斥，区域沿用工作表来源的 A1 校验并保留原文。名称和表名按 XSD 读取，不套用 Office 的额外长度与字符限制。页项索引、关系和名称能否解析留给 Facade。
+
+`cacheFields.fields` 按顺序存放 `PivotCacheField`。字段的 `sharedItems` 缺失时为 `undefined`，存在时由 `PivotSharedItems` 分开保存声明的统计值和 `items`。`PivotSharedItem` 按元素名区分六类值，`PivotSharedItemFormatting` 描述其中四类可携带的格式和元组。两个容器的 `count` 均取自文件。缓存层次等未建模的子树从 `xmlDocument()` 读取。
+
+`PivotCacheField.fieldGroup` 缺失时为 `undefined`。`PivotFieldGroup` 保留父字段索引 `par` 和基字段索引 `base`，允许只声明父字段。`rangePr` 用 `PivotRangePr` 保存原有单位、步长、边界和自动取值标志，不填默认值。`discretePr.x` 按文件顺序保留分组项索引，`groupItems.items` 复用六类 `PivotSharedItem`。两处 `count` 与实际长度分开保存。
+
+按[Office 对字段分组的约束](../../research/xlsx/pivot-field-groups.md#规范)，范围与离散分组互斥，出现任一种就要求非空分组项。省略 `groupBy` 时按 `range` 校验，不允许同时声明 `par`。解析器检查步长、边界类型与顺序。数值步长须为正数，日期步长须为正整数。[Excel 重存的月份步长](../../research/xlsx/pivot-field-groups.md#边界输入读取与重存)可达 32768 和 32769，因此按 XSD 的 `double` 读取，不要求日期步长小于 MS-OI29500 指定的 32768。日期顺序仅比较两端均为四位公元年份、且同时带或同时省略时区的声明，保留原始日期时间文本。字段引用、映射长度、索引有效性和省略边界的推算留给 Facade。
 
 `ws.parts.slicers()` 沿工作表的 `slicerList` 读取视图文件，未声明时返回空数组。重复引用保留位置，全部解析成功后缓存数组。每份 `SlicersPart.slicers` 至少包含一个视图。同一文件内的 `xr10:uid` 要么全部省略，要么齐全且互异。可选属性按声明保留，省略时为 `undefined`。工作簿范围的名称和 UID 唯一性、缓存与样式引用、OLAP 层级有效性属于跨 Part 语义检查。
 
@@ -281,7 +289,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `INVALID_EXTENDED_PROPERTIES` | `extended-properties` 关系多于一个、目标 Part 缺失、`docProps/app.xml` 根节点不是 `<Properties>`，或重复/未知子元素、变体向量或标量值非法 |
 | `INVALID_CUSTOM_PROPERTIES` | `custom-properties` 关系多于一个、目标 Part 缺失、`docProps/custom.xml` 根节点不是 `<Properties>`，或 `<property>` 缺失必填项、`pid < 2`、重复 `(fmtid, pid)` 或变体值非法 |
 | `INVALID_EXTERNAL_LINK` | `<externalReference r:id>` 关系/目标 Part 缺失或类型不是 `externalLink`、`externalLink*.xml` 根节点不是 `<externalLink>`，或子区块冲突/乱序、必填属性缺失或属性非法 |
-| `INVALID_PIVOT_CACHE_DEFINITION` | 按需读取时，定义关系缺失、类型错误、指向外部或目标不存在，或定义中的区块顺序、必填项、已解析属性值、x14 透视缓存扩展不合法 |
+| `INVALID_PIVOT_CACHE_DEFINITION` | 按需读取时，定义关系缺失、类型错误、指向外部或目标不存在，或定义中的区块顺序、必填项、已解析属性值、字段分组或 x14 透视缓存扩展不合法 |
 | `INVALID_PIVOT_CACHE_RECORDS` | 定义声明的记录关系缺失、类型错误、指向外部或目标不存在，或记录结构、必填项、已解析属性值不合法 |
 | `INVALID_CHARTSHEET` | 图表工作表自定义视图非法，或 `<sheet r:id>` 对应的 `chartsheet` 目标 Part 缺失、`chartsheets/sheet*.xml` 根节点不是 `<chartsheet>`，或缺少 `<sheetViews>`/`<drawing>`、子元素乱序、Strict 含旧式元素/属性或属性非法 |
 | `INVALID_THREADED_COMMENTS` | `threadedComment` 关系多于一个、目标 Part 缺失、`threadedComment*.xml` 根节点不是 `<ThreadedComments>`，或子元素乱序、GUID/时间/布尔非法或 mention 范围越界 |
@@ -300,6 +308,8 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
     [计算特性](../../research/xlsx/calculation-features.md) 记录无公式工作簿的声明及名称大小写对重存结果的影响。
     [pivot-caches.md](../../research/xlsx/pivot-caches.md) 记录工作簿与透视表如何引用共享缓存，以及 Excel 重存时缓存 ID 的变化。
     [透视缓存定义、字段和共享项](../../research/xlsx/pivot-cache-definition.md) 记录未保存源记录时的声明计数及共享项的取值边界。
+    [透视缓存字段分组](../../research/xlsx/pivot-field-groups.md) 记录离散映射、日期与数值边界，以及缺失分组项时的打开结果。
+    [合并计算来源](../../research/xlsx/pivot-consolidation.md) 记录来源区域、页项索引和同名标签。
     [透视缓存记录、共享索引与重算](../../research/xlsx/pivot-cache-records.md) 记录修改共享索引后的汇总变化和日期序列号边界。
     [切片器引用](../../research/xlsx/slicer-references.md) 记录工作簿与工作表的扩展 URI 及透视缓存标识。
     [切片器视图](../../research/xlsx/slicers.md) 记录同一文件内的多个视图与显示属性重存结果。
