@@ -183,6 +183,8 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 
 `WorksheetPart`、`TablePart`、`AutoFilter` 和 `CellStyle` 的 `uid` 读取各自的 `xr:uid`，`TableColumn.uid` 读取 `xr3:uid`，省略时为 `undefined`。[复制工作表后](../../research/xlsx/revision-uids.md)，自动筛选可能保留原标识而表格已更换标识。因此只校验各自的 GUID 格式，不用所属对象的标识补值，也不要求二者相等。
 
+`Hyperlink.uid` 读取每条工作表超链接的 `xr:uid`，省略时为 `undefined`。[删除其他链接后，关系编号可能变化而标识保持不变](../../research/xlsx/worksheet/hyperlinks-dv-tables.md#超链接的标识与关系编号)。读取器按文件顺序保留各条声明，不从 `rId`、地址或工作表标识推导 `uid`。首次加载工作表时，非法 `ST_Guid` 触发 `INVALID_WORKSHEET`。关系是否存在、类型是否正确由 Facade 在查询超链接时检查。
+
 `WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。重复引用保留位置，同路径复用同一实例。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和筛选等区块可通过 `xmlDocument()` 查看。
 
 `WorkbookPart.pivotCaches` 按声明顺序返回 `PivotCacheRef` 数组。省略容器时返回空数组，显式容器至少要有一项。`cacheId` 在工作簿内按数值唯一，可为零。Excel 重存时可能重新分配 ID。定位缓存定义需使用该文件中声明的关系 ID（`rId`）。读取工作簿时只解析引用，不加载缓存定义或记录。

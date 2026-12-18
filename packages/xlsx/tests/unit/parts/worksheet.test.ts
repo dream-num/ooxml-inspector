@@ -69,6 +69,41 @@ describe('工作表和自动筛选的标识', () => {
     });
 });
 
+describe('工作表超链接的修订标识', () => {
+    const xr = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
+    const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+
+    it('区分标识、关系和工作表，按命名空间读取并保留多格引用', () => {
+        const sheet = parseWorksheetPart(
+            makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}"
+                xmlns:rev="${xr}" xmlns:xr="urn:other" rev:uid="${uid}">
+                <sheetData/><hyperlinks>
+                    <hyperlink ref="a1:b1" r:id="rId1" rev:uid="&#x9;${uid}&#xD;"/>
+                    <hyperlink ref="C1" r:id="rId1" uid="ignored" xr:uid="ignored"/>
+                    <hyperlink ref="D1" location="Main!E1" rev:uid="${uid}"/>
+                </hyperlinks>
+            </worksheet>`),
+        );
+        expect(sheet.hyperlinks).toMatchObject([
+            { ref: 'A1:B1', rId: 'rId1', uid },
+            { ref: 'C1', rId: 'rId1', uid: undefined },
+            { ref: 'D1', rId: undefined, uid },
+        ]);
+    });
+
+    it.each(['', uid.toLowerCase(), uid.slice(1, -1), `&#xA0;${uid}`])(
+        '拒绝不符合 ST_Guid 的标识 %s',
+        (value) => {
+            expectError(
+                `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:xr="${xr}"><sheetData/>
+                    <hyperlinks><hyperlink ref="A1" location="Main!B1" xr:uid="${value}"/></hyperlinks>
+                </worksheet>`,
+                'INVALID_WORKSHEET',
+            );
+        },
+    );
+});
+
 describe('parts/worksheet (parseWorksheetPart)', () => {
     it('faithfully streams dimension, sheetFormatPr, multi-<cols>, rows, cells, formulas, merges, and lazy xmlDocument()', () => {
         const part = makeWorksheetPart(

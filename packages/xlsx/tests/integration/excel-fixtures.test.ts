@@ -1021,6 +1021,56 @@ describe('integration: XLSX fixtures', () => {
         ]);
     });
 
+    it('复制后链接各自保留标识，删除原外链后副本的关系编号改变', () => {
+        const copied = openWorkbook(
+            loadFixture('excel-native/worksheet/copied-hyperlinks.xlsx'),
+        ).worksheet('Main');
+        const remaining = openWorkbook(
+            loadFixture('excel-native/worksheet/hyperlink-renumbered.xlsx'),
+        ).worksheet('Main');
+        const uid = '{0C1D4858-2B7B-3643-A149-24436083EB8C}';
+        const target = 'https://example.com/docs';
+        expect(copied?.hyperlinks().map((h) => [h.ref, h.partModel.uid])).toEqual([
+            ['D1', '{9B291191-3D88-9C49-BAAA-F71A10B45071}'],
+            ['D2', '{A636C51A-ACE3-6B42-800E-C0C7D0049B4B}'],
+            ['H1', uid],
+            ['H2', '{134ACE0C-E645-8547-8FB1-E8F486396F8F}'],
+        ]);
+        expect(copied?.cell('H1').hyperlink()).toMatchObject({
+            target,
+            partModel: { rId: 'rId2', uid },
+        });
+        expect(remaining?.cell('D1').hyperlink()).toBeUndefined();
+        expect(remaining?.cell('H1').hyperlink()).toMatchObject({
+            target,
+            partModel: { rId: 'rId1', uid },
+        });
+        expect(remaining?.cell('H2').hyperlink()).toMatchObject({
+            location: 'Main!A1',
+            partModel: { rId: undefined, uid: '{134ACE0C-E645-8547-8FB1-E8F486396F8F}' },
+        });
+    });
+
+    it('工作表加载时校验超链接标识，关系仍在查询链接时解析', () => {
+        const files = unzipSync(
+            loadFixture('excel-native/worksheet/links-filters-validation.xlsx'),
+        );
+        const part = 'xl/worksheets/sheet1.xml';
+        const xml = files[part];
+        if (!xml) throw new Error(part);
+        const broken = strFromU8(xml).replace('r:id="rId1"', 'r:id="missing"');
+        files[part] = strToU8(broken);
+        const sheet = openWorkbook(zipSync(files)).worksheet('Main');
+        expect(sheet?.parts.worksheet.hyperlinks[0]?.rId).toBe('missing');
+        expect(() => sheet?.hyperlinks()).toThrow(/Hyperlink relationship/);
+
+        files[part] = strToU8(broken.replace('{9B291191-3D88-9C49-BAAA-F71A10B45071}', 'bad'));
+        const wb = openWorkbook(zipSync(files));
+        expect(() => wb.worksheet('Main')).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${part}` }),
+        );
+    });
+
     it('reads links-filters-validation.xlsx (<hyperlinks>, <dataValidations>, and <sheetPr filterMode>) and tableParts', () => {
         const wb = openWorkbook(
             loadFixture('excel-native/worksheet/links-filters-validation.xlsx'),
@@ -1055,6 +1105,7 @@ describe('integration: XLSX fixtures', () => {
         expect(ws?.hyperlinks).toEqual([
             {
                 ref: 'D1',
+                uid: '{9B291191-3D88-9C49-BAAA-F71A10B45071}',
                 rId: 'rId1',
                 location: undefined,
                 tooltip: 'Open Docs',
@@ -1062,6 +1113,7 @@ describe('integration: XLSX fixtures', () => {
             },
             {
                 ref: 'D2',
+                uid: '{A636C51A-ACE3-6B42-800E-C0C7D0049B4B}',
                 rId: undefined,
                 location: 'Main!A1',
                 tooltip: undefined,

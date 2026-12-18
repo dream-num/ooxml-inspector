@@ -120,7 +120,7 @@ Start at the highest level that answers your question and drop down only when yo
 - **`FCell`**
   - Identity and values: `worksheet`, `ref`, `row`, `col`, `exists`, `partModel`, `value`, `valueType`, `formula`, `richText`.
   - Reverse lookups: `mergedRange()`, `hyperlink()`, `comment()`, `threadedComments()`, `table()`, `dataValidations()`, `conditionalFormattings()`. The last two return standard rules only. See `ws.parts.worksheet.extLst` for x14 rules. Both standard and x14 data validation rules preserve revision UIDs when present.
-- **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**: Semantic entity views with cross-part dereferencing and `.partModel` drill-down.
+- **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**: Semantic entity views with cross-part dereferencing and `.partModel` drill-down. For hyperlinks, `partModel` keeps the revision UID separate from the relationship ID.
 - **`FChartsheet`** (`kind: 'chartsheet'`, `tabIndex`)
   - Metadata and drill-down: `name`, `sheetId`, `state`, `path`, `parts` (`ChartsheetParts`: `chartsheet`, `drawing()`, `charts()`), `xmlDocument()`, `rawPart`.
 - **`FSheet`**: Discriminated union `FWorksheet | FChartsheet` (`sheet.kind === 'worksheet' | 'chartsheet'`).

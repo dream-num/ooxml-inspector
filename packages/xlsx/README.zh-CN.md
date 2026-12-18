@@ -120,7 +120,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 - **`FCell`**
   - 坐标与语义值：`worksheet`、`ref`、`row`、`col`、`exists`、`partModel`、`value`、`valueType`、`formula`、`richText`。
   - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`、`conditionalFormattings()`。后两者仅返回标准规则，x14 规则见 `ws.parts.worksheet.extLst`。两处的数据验证规则都保留文件声明的修订标识。
-- **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**：跨 Part 解引用后的表内实体视图，均保留 `.partModel` 下钻。
+- **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**：跨 Part 解引用后的表内实体视图，均保留 `.partModel` 下钻。超链接的 `partModel` 分别保留修订标识和关系编号。
 - **`FChartsheet`**（`kind: 'chartsheet'`、`tabIndex`）
   - 基本信息与下钻入口：`name`、`sheetId`、`state`、`path`、`parts`（`ChartsheetParts`：`chartsheet`、`drawing()`、`charts()`）、`xmlDocument()`、`rawPart`。
 - **`FSheet`**：判别联合 `FWorksheet | FChartsheet`（`sheet.kind === 'worksheet' | 'chartsheet'`）。
