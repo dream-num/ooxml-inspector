@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-面向格式包（如 `@ooxml-inspector/xlsx` 及后续 `docx`/`pptx`）复用的纯 TypeScript DrawingML 内部共享解析包，覆盖 ECMA-376 Part 1 §20.1（`a:` DrawingML Main）、§21.2（`c:` DrawingML Chart）与 MS-ODRAWXML §5.22（`cx:` ChartEx）的流式只读解析。
+面向格式包（如 `@ooxml-inspector/xlsx` 及后续 `docx`/`pptx`）复用的纯 TypeScript DrawingML 内部共享解析包，覆盖 ECMA-376 Part 1 §20.1（`a:` DrawingML Main）、§21.2（`c:` DrawingML Chart）与 MS-ODRAWXML §5.15（`cs:` 图表配色）和 §5.22（`cx:` ChartEx）的流式只读解析。
 
 检查 Office 文档的终端用户请直接安装 `ooxml-inspector` 或 `@ooxml-inspector/xlsx`，无需直接依赖本包。
 
@@ -18,6 +18,7 @@
   - `parseThemePart(part)` → `ThemePart`（`a:theme`，兼容 Transitional 与 Strict），含 `extLst` 与懒解析缓存的 `xmlDocument()`。
   - `parseChartPart(part)` → `ChartPart`（`c:chartSpace`，兼容 Transitional 与 Strict），覆盖 ECMA-376 全部 16 种图表类型、4 类坐标轴、显示单位标签、系列公式与缓存、标题、图例、三维墙面与底面、图片选项、数据标签、透视图格式、垂直线、高低点连线、涨跌柱、趋势线、误差线、曲面图色带格式、打印设置与 `extLst`，附带懒解析缓存的 `xmlDocument()`。
   - `parseChartExPart(part)` → `ChartExPart`（`cx:chartSpace`），读取数据维度、系列布局、数据标签、坐标轴缩放、图表与数据点格式、仪表板声明。
+  - `parseChartColorStylePart(part)` → `ChartColorStylePart`（`cs:colorStyle`），读取配色方法、颜色、变体和扩展。
 - **宿主无关的 `a:` 子树流式读取器**：
   - 颜色基元：`readDrawingColor`、`readDrawingColorElement`、`isDrawingColorTag`。
   - 几何与变换：`parseDrawingCoordinate`、`parsePositiveCoordinate`、`readDrawingPoint2D`、`readDrawingSize2D`、`readDrawingTransform2D`、`readDrawingGroupTransform2D`、`readDrawingRelativeRect`。
@@ -51,7 +52,7 @@ if (chartPart) {
 ## 错误处理
 
 - `DrawingMlError`（附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'` 与可选 `path`）：遇到非法 DrawingML 结构、缺失必填元素/属性、子元素顺序或互斥选择冲突、数值越界时快速失败抛出（其中 `parseThemePart` 也会将 XML 语法错误包装为 `DrawingMlError('INVALID_THEME', ..., { cause })`）。
-- `XmlError`（来自 `@ooxml-inspector/xml`）：`parseChartPart`、`parseChartExPart` 与共享 `a:` 读取器遇到畸形 XML 或非法 UTF-8 时原样透出。
+- `XmlError`（来自 `@ooxml-inspector/xml`）：`parseChartPart`、`parseChartExPart`、`parseChartColorStylePart` 与共享 `a:` 读取器遇到畸形 XML 或非法 UTF-8 时原样透出。
 
 ## 许可
 

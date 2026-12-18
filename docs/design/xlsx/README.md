@@ -196,7 +196,8 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | 3 类锚点、绘图对象及 [`mc:AlternateContent` 分支](../../research/xlsx/drawing-alternatives.md)，内部 `a:` 子树委托 `drawingml` |
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 按锚点顺序收集各分支的普通图表，由 [`drawingml`](../drawingml.md) 解析 |
-| `xl/charts/chartEx*.xml` | `ChartExPart` | `ws.parts.chartEx()` / `cs.parts.chartEx()` | 首次调 `parts.chartEx()`，按路径缓存 | 按锚点顺序收集各分支的扩展图表，由 [`drawingml`](../drawingml.md) 解析 |
+| `xl/charts/chartEx*.xml` | `ChartExPart` | `ws.parts.chartEx()` / `cs.parts.chartEx()` | 首次调 `parts.chartEx()`，按路径缓存 | 按锚点顺序收集各分支的[扩展图表](../../research/drawingml/chart-ex.md)，由 [`drawingml`](../drawingml.md) 解析 |
+| `xl/charts/colors*.xml` | `ChartColorStylePart` | `wb.parts.chartColorStyle(chart)` | 首次请求该图表的配色，按目标路径缓存 | 沿普通图表或 ChartEx 的关系读取[配色和变体](../../research/drawingml/chart-color-style.md) |
 
 [自定义视图](../../research/xlsx/custom-views.md)与当前窗口和页签的视图分开读取。同一集合内的 GUID 必须唯一。各 Part 按文件顺序返回视图，跨 Part 的 GUID 对应关系和 `activeSheetId` 指向的页签留给 Facade 检查。
 
@@ -266,7 +267,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 ## 4. 错误边界（`XlsxError` 与下层错误透出）
 
-- 底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`）以及 `wb.parts.theme()`（`INVALID_THEME`）与 `ws.parts.charts()` / `cs.parts.charts()`（`INVALID_CHART`）触发的 `DrawingMlError` 原样透出（`DrawingMlError` 由本包重导出）。
+- 底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`）以及 `wb.parts.theme()`（`INVALID_THEME`）与 `parts.charts()`、`parts.chartEx()`、`wb.parts.chartColorStyle(chart)`（`INVALID_CHART`）触发的 `DrawingMlError` 原样透出（`DrawingMlError` 由本包重导出）。
 - `ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到 `DrawingMlError` 时，统一包装为 `XlsxError('INVALID_DRAWING', ..., { path, cause })`。
 - SpreadsheetML 领域结构与 Facade 参数错误抛出 `XlsxError`：
 
@@ -360,6 +361,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
     [数值轴显示单位标签](../../research/drawingml/chart-display-units.md)、[透视图格式](../../research/drawingml/pivot-chart-formats.md)、[曲面图色带格式](../../research/drawingml/chart-surface-bands.md)、[图表底面、墙面与图片选项](../../research/drawingml/chart-surfaces.md)与[垂直线、高低点连线与涨跌柱](../../research/drawingml/chart-up-down-bars.md)记录单位标签、透视格式索引、曲面色带、三维表面图片选项与辅助线/涨跌柱的写出差异。
 27. [tile.md](../../research/drawingml/main/tile.md) 记录形状、图片与图表背景的平铺属性。
 28. [形状几何与调整值](../../research/drawingml/main/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。
+29. [图表配色](../../research/drawingml/chart-color-style.md) 记录关系地址、颜色和变体的顺序。
 
 ## 6. 增量扩展约定
 

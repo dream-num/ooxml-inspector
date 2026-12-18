@@ -18,6 +18,8 @@ export type {
     ChartDisplayUnits,
     ChartDisplayUnitsLabel,
     ChartErrorBars,
+    ChartColorStylePart,
+    ChartColorStyleVariation,
     ChartExPart,
     ChartExChart,
     ChartExSeries,
