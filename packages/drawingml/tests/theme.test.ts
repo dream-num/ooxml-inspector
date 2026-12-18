@@ -236,6 +236,8 @@ describe('drawingml/theme (parseThemePart & color primitives)', () => {
 
 describe('主题效果样式', () => {
     const list = '<a:effectLst/>';
+    const scene =
+        '<a:scene3d><a:camera prst="orthographicFront" zoom="125%"/><a:lightRig rig="twoPt" dir="bl"/></a:scene3d>';
     const item = (body: string) => `<a:effectStyle>${body}</a:effectStyle>`;
     function parse(items: string, strict = false) {
         const ns = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
@@ -252,7 +254,7 @@ describe('主题效果样式', () => {
         const glow =
             '<a:effectLst><a:glow><a:schemeClr val="phClr"><a:alpha val="50%"/></a:schemeClr></a:glow></a:effectLst>';
         const first = item(`<x:effectDag/>${glow}`);
-        const graph = item('<a:effectDag name="A"/><a:sp3d/>');
+        const graph = item(`<a:effectDag name="A"/>${scene}<a:sp3d/>`);
         const empty = item(list);
         const values = parse(`${first}<x:effectStyle/>${graph}${empty}${first}`, true);
         expect(values.map((s) => s.type)).toEqual([
@@ -273,7 +275,9 @@ describe('主题效果样式', () => {
                 },
             },
         });
+        expect(values[1]?.scene3d?.camera.zoom).toBe(125000);
         expect(values[2]).toStrictEqual({
+            scene3d: undefined,
             type: 'effectLst',
             effectLst: { glow: undefined, outerShdw: undefined, softEdge: undefined },
         });
@@ -291,7 +295,8 @@ describe('主题效果样式', () => {
         item(`${list}<a:effectDag/>`),
         item(`<a:scene3d/>${list}`),
         item(`<a:sp3d/>${list}`),
-        item(`${list}<a:scene3d/><a:scene3d/>`),
+        item(`${list}<a:scene3d/>`),
+        item(`${list}${scene}${scene}`),
         item(`${list}<a:sp3d/><a:sp3d/>`),
         item(`${list}<a:sp3d/><a:scene3d/>`),
         item(`${list}<a:other/>`),

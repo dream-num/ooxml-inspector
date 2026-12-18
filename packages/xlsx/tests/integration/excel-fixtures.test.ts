@@ -2049,6 +2049,10 @@ describe('integration: XLSX fixtures', () => {
         expect(
             styles?.map((s) => (s.type === 'effectLst' ? s.effectLst.outerShdw?.dist : undefined)),
         ).toEqual([20000, 23000, 23000]);
+        expect(styles?.[2]?.scene3d).toMatchObject({
+            camera: { prst: 'orthographicFront', rot: { lat: 0, lon: 0, rev: 0 } },
+            lightRig: { rig: 'threePt', dir: 't', rot: { lat: 0, lon: 0, rev: 1200000 } },
+        });
     });
 
     it('首次读取主题或解析主题色才拒绝无效果声明的样式', () => {
@@ -4448,5 +4452,66 @@ describe('从普通图表和 ChartEx 按需读取样式与配色', () => {
         expect(() => wb.parts.chartStyle(histogram)).toThrow(
             expect.objectContaining({ code: 'INVALID_CHART', path: '/xl/charts/style1.xml' }),
         );
+    });
+});
+
+describe('Excel 绘图三维场景', () => {
+    const file = 'excel-native/drawing/scene-rotation.xlsx';
+    it('区分形状的相机视角与灯光方向', () => {
+        const scenes = openWorkbook(loadFixture(file))
+            .worksheets()
+            .map((sheet) => {
+                const obj = sheet.parts.drawing()?.anchors[0]?.object;
+                if (obj?.type !== 'sp') throw new Error('missing shape');
+                return obj.spPr.scene3d;
+            });
+        expect(scenes).toMatchObject([
+            {
+                camera: {
+                    prst: 'orthographicFront',
+                    fov: undefined,
+                    zoom: undefined,
+                    rot: { lat: 1800000, lon: 20100000, rev: 0 },
+                },
+                lightRig: { rig: 'threePt', dir: 't', rot: undefined },
+            },
+            {
+                camera: { rot: { lat: 0, lon: 20520000, rev: 20700000 } },
+                lightRig: { rot: { lat: 0, lon: 0, rev: 2700000 } },
+            },
+            {
+                camera: {
+                    prst: 'legacyPerspectiveFront',
+                    fov: 2100000,
+                    rot: { lat: 600000, lon: 0, rev: 0 },
+                },
+            },
+        ]);
+    });
+    it('绘图缺失相机预设时保留错误链', () => {
+        const files = unzipSync(loadFixture(file));
+        const key = 'xl/drawings/drawing1.xml';
+        files[key] = strToU8(
+            strFromU8(files[key] ?? new Uint8Array()).replace('prst="orthographicFront"', ''),
+        );
+        const ws = openWorkbook(zipSync(files)).worksheetAt(0);
+        const error = { code: 'INVALID_DRAWING', path: `/${key}` };
+        expect(() => ws?.parts.drawing()).toThrowError(
+            expect.objectContaining({ ...error, cause: expect.objectContaining(error) }),
+        );
+    });
+    it.each(['br', 'bad'])('图表按需校验场景的照明方向 %s', (dir) => {
+        const files = unzipSync(loadFixture(file));
+        const key = 'xl/charts/chart1.xml';
+        const props = `<c:spPr><a:scene3d><a:camera prst="perspectiveLeft"/><a:lightRig rig="soft" dir="${dir}"/></a:scene3d></c:spPr>`;
+        files[key] = strToU8(
+            strFromU8(files[key] ?? new Uint8Array()).replace('</c:chart>', `</c:chart>${props}`),
+        );
+        const ws = openWorkbook(zipSync(files)).worksheetAt(0);
+        if (dir === 'br') expect(ws?.parts.charts()[0]?.spPr?.scene3d?.lightRig.dir).toBe('br');
+        else
+            expect(() => ws?.parts.charts()).toThrowError(
+                expect.objectContaining({ code: 'INVALID_CHART', path: `/${key}` }),
+            );
     });
 });

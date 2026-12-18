@@ -51,9 +51,9 @@
     - 其他 URI 对应 `UnknownDrawingExtension`，`type` 为 `unknown`，`node` 保留完整的 `a:ext`。
 - 严格校验 `CT_OfficeStyleSheet`、`CT_BaseStyles`、`CT_ColorScheme`（12 色槽位顺序必填）、`CT_FontScheme`、`CT_FontCollection`（`latin`/`ea`/`cs` 必填与 `font*`）及 `CT_StyleMatrix`（4 类样式列表各至少 3 项）。
 
-`ThemeFormatScheme.effectStyleLst` 按声明顺序保留每个 `ThemeEffectStyle`，包括重复项和空效果列表。[Excel 重存样张](../research/drawingml/theme.md#边界输入读取与重存)中可以有第四项，因此只检查至少三项。每项的 `type` 区分 `effectLst` 与 `effectDag`。前者用第 3.3 节的 `DrawingEffectList` 读取效果，后者保留分支标识。效果图内容及随后可选的 `scene3d`、`sp3d` 从主题的 `xmlDocument()` 查看。读取器校验这三个元素在样式内的顺序和次数，不解析其内部结构。
+`ThemeFormatScheme.effectStyleLst` 按声明顺序保留每个 `ThemeEffectStyle`，包括重复项和空效果列表。[Excel 重存样张](../research/drawingml/theme.md#边界输入读取与重存)中可以有第四项，因此只检查至少三项。每项的 `type` 区分 `effectLst` 与 `effectDag`。前者用第 3.3 节的 `DrawingEffectList` 读取效果，后者保留分支标识。两种分支均可带有第 3.3 节的 `scene3d`。读取器校验各元素的顺序与次数，效果图及 `sp3d` 的内容从主题的 `xmlDocument()` 查看。
 
-### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`non-visual.ts`、`non-visual-locks.ts`、`hyperlink.ts`、`blip.ts`、`blip-effects.ts`、`shape-style.ts`、`effects.ts`、`text-body-properties.ts`、`shape-props.ts`、`text-body.ts`）
+### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`non-visual.ts`、`non-visual-locks.ts`、`hyperlink.ts`、`blip.ts`、`blip-effects.ts`、`shape-style.ts`、`effects.ts`、`scene3d.ts`、`text-body-properties.ts`、`shape-props.ts`、`text-body.ts`）
 
 - 几何与变换：`DrawingCoordinate`、`DrawingPoint2D`、`DrawingSize2D`、`DrawingTransform2D`、`DrawingGroupTransform2D`、`DrawingRelativeRect` 及 `parseDrawingCoordinate` / `parsePositiveCoordinate` / `readDrawingPoint2D` / `readDrawingSize2D` / `readDrawingTransform2D` / `readDrawingGroupTransform2D` / `readDrawingRelativeRect`。
 - 自定义几何：`DrawingCustomGeometry`、`DrawingGeomGuide`、`DrawingAdjustHandle`、`DrawingConnectionSite`、`DrawingAdjPoint2D`、`DrawingPath2D`、`DrawingPathCommand`。
@@ -86,6 +86,8 @@
 所有图片效果必须出现在可选的单个 `extLst` 之前。`DrawingBlip.extLst` 按声明顺序保留 `DrawingBlipExtension`。两份列表没有条目时均为 `[]`。
 
 按[图片压缩设置的规范与实测](../research/drawingml/main/blip-compression.md)识别 `useLocalDpi` 的 GUID，接受带或不带花括号的写法，忽略大小写匹配并保留原大小写。该 URI 下必须恰有一个 `a14:useLocalDpi`，其他 URI（含多种扩展共用的命名空间地址）保留为 `UnknownDrawingExtension`。省略 `val` 时保留 `DrawingUseLocalDpiExtension.val` 为 `undefined`，不代入默认值。压缩状态 `cstate`、填充的 `dpi` 和这个开关独立读取，不推算实际分辨率。
+
+绘图和图表的 `spPr`、组合形状的 `grpSpPr` 及主题的 `effectStyle` 共用 `DrawingScene3D`。`scene3d` 存在时必须声明相机和光照。两者各自保留旋转角，省略的 `fov` 和 `zoom` 保持 `undefined`。背景平面的锚点与向量沿用 `DrawingCoordinate`，场景和背景平面的扩展分别保存在各自的 `extLst` 中。见[三维场景实测](../research/drawingml/main/scene3d.md)。
 
 `DrawingBlipFill.tile` 和 `stretch` 互斥。两者均可为 `undefined`，空的 `a:tile` 则保留为所有属性均为 `undefined` 的 `DrawingTileInfo`。解析器不补 Office 继承值。缩放按第 2 节的百分比规则读取，允许负值，保留换算后的小数部分，避免按 Excel 重存时的精度截断。见[平铺属性实测](../research/drawingml/main/tile.md)。
 

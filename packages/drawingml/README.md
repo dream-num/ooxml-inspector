@@ -24,7 +24,7 @@ End users inspecting Office documents should install `ooxml-inspector` or `@ooxm
   - Colors: `readDrawingColor`, `readDrawingColorElement`, `isDrawingColorTag`.
   - Geometry & transforms: `parseDrawingCoordinate`, `parsePositiveCoordinate`, `readDrawingPoint2D`, `readDrawingSize2D`, `readDrawingTransform2D`, `readDrawingGroupTransform2D`, `readDrawingRelativeRect`.
   - Non-visual properties: shared metadata (`readNonVisualDrawingProps`, including hyperlinks and creation IDs), object locks and connector endpoints (`readDrawingNonVisual*Props`).
-  - Shape & picture properties: `isDrawingFillTag`, `readDrawingFill` (including linear and path gradients), `readDrawingBlipFill` (tile, stretch, picture effects, and compression settings), `readDrawingLineProperties`, `readDrawingShapeProperties` (preset adjustments and custom geometry), `readDrawingShapeStyle`, `readDrawingGroupShapeProperties`. Both shape readers expose glow, outer shadow, and soft edge effects.
+  - Shape & picture properties: `isDrawingFillTag`, `readDrawingFill` (including linear and path gradients), `readDrawingBlipFill` (tile, stretch, picture effects, and compression settings), `readDrawingLineProperties`, `readDrawingShapeProperties` (preset adjustments and custom geometry), `readDrawingShapeStyle`, `readDrawingGroupShapeProperties`. Both shape readers expose glow, outer shadow, soft edges, and 3D scene properties.
   - Text bodies: `readDrawingTextBody` (including insets, overflow, columns, and autofit), `drawingTextBodyToPlainText`.
 - **Out of scope**: Format-specific anchors and hosts (`xdr:` SpreadsheetML Drawing, `wp:` WordprocessingML Drawing, `p:` PresentationML shapes) and format-specific theme index mapping remain in each format package.
 
