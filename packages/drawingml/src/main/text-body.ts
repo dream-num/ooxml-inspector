@@ -8,6 +8,8 @@ import { isDrawingFillTag, readDrawingFill } from './shape-props.js';
 import type { DrawingFill } from './shape-props.js';
 import { readBodyPr } from './text-body-properties.js';
 import type { DrawingTextBodyPr } from './text-body-properties.js';
+export { readBodyPr };
+export type { DrawingTextBodyPr };
 
 /**
  * 文本字符样式（`CT_TextCharacterProperties` / `<a:rPr>` / `<a:endParaRPr>`）。
@@ -377,7 +379,7 @@ function readFieldRun(
     return { type: 'fld', id, fieldType, rPr, t };
 }
 
-function readRunPr(
+export function readRunPr(
     r: XmlReader,
     tag: XmlStartTag,
     dmlNs: string,

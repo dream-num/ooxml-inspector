@@ -574,6 +574,8 @@ describe('parts/styles (parseStylesPart)', () => {
                 iLevel: 1,
                 hidden: false,
                 customBuiltin: true,
+                uid: undefined,
+                extLst: [],
             },
             {
                 name: undefined,
@@ -582,6 +584,8 @@ describe('parts/styles (parseStylesPart)', () => {
                 iLevel: undefined,
                 hidden: undefined,
                 customBuiltin: undefined,
+                uid: undefined,
+                extLst: [],
             },
         ]);
     });
@@ -638,11 +642,14 @@ describe('parts/styles (parseStylesPart)', () => {
         });
 
         expect(parsed.tableStyles).toEqual({
+            count: 1,
             defaultTableStyle: 'TableStyleMedium2',
             defaultPivotStyle: 'PivotStyleLight16',
             tableStyles: [
                 {
                     name: 'Custom_x0020_Style',
+                    count: 2,
+                    uid: undefined,
                     pivot: false,
                     table: true,
                     tableStyleElements: [
@@ -653,6 +660,39 @@ describe('parts/styles (parseStylesPart)', () => {
             ],
         });
     });
+
+    it('Strict 表样式按命名空间读取标识，保留两层计数和各自的省略状态', () => {
+        const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+        const doc = `<styleSheet xmlns="${SPREADSHEET_STRICT_NS}"
+            xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2016/revision9"
+            xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision">
+            <tableStyles count="0">
+                <tableStyle name="A" count="4294967295" r:uid=" ${uid}&#xD;" xr:uid="other"/>
+                <tableStyle name="B" uid="other" xr:uid="other"/>
+                <tableStyle name="C" count="0"/>
+            </tableStyles>
+        </styleSheet>`;
+        const styles = parseStylesPart(makeStylesPart(doc)).tableStyles;
+        expect(styles?.count).toBe(0);
+        expect(styles?.tableStyles.map((s) => [s.name, s.count, s.uid])).toStrictEqual([
+            ['A', 4294967295, uid],
+            ['B', undefined, undefined],
+            ['C', 0, undefined],
+        ]);
+        const omitted = parseStylesPart(makeStylesPart(doc.replace(' count="0"', '')));
+        expect(omitted.tableStyles?.count).toBeUndefined();
+        expect(omitted.tableStyles?.tableStyles).toHaveLength(3);
+    });
+
+    it.each(['', '{abcdef01-2345-6789-ABCD-0123456789AB}', 'ABCDEF01-2345-6789-ABCD-0123456789AB'])(
+        '拒绝不符合 ST_Guid 的表样式修订标识 %s',
+        (uid) => {
+            expectInvalidStyles(`<styleSheet xmlns="${SPREADSHEET_NS}"
+                xmlns:xr9="http://schemas.microsoft.com/office/spreadsheetml/2016/revision9">
+                <tableStyles><tableStyle name="A" xr9:uid="${uid}"/></tableStyles>
+            </styleSheet>`);
+        },
+    );
 
     it('rejects invalid root, duplicates, missing required attributes, and out-of-range values', () => {
         const badCases = [
@@ -745,4 +785,190 @@ describe('parts/styles (parseStylesPart)', () => {
             expectInvalidStyles(xml);
         }
     });
+
+    it('样式表 dxf 仍跳过未建模的子项和外来命名空间', () => {
+        const xml = `<styleSheet xmlns="${SPREADSHEET_NS}" xmlns:f="urn:other">
+        <dxfs><dxf><other/><f:font/><font><b/></font></dxf></dxfs>
+    </styleSheet>`;
+        const part = parseStylesPart(makeStylesPart(xml));
+        expect(part.dxfs[0]?.font?.b).toBe(true);
+        expect(part.xmlDocument().findFirst('other')).toBeDefined();
+    });
+});
+
+describe('命名样式的标识与扩展', () => {
+    const revision = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
+    const uid = '{67521E75-2041-BE45-BBEE-E33ADD7478FB}';
+    function parse(styles: string, ns = SPREADSHEET_NS) {
+        return parseStylesPart(
+            makeStylesPart(`<styleSheet xmlns="${ns}" xmlns:rev="${revision}" xmlns:x="urn:other">
+   <cellStyles>${styles}</cellStyles>
+   <extLst><ext uri="urn:root"><x:root/></ext></extLst>
+  </styleSheet>`),
+        );
+    }
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+        '按命名空间和读取位置区分样式与顶层扩展 %s',
+        (ns) => {
+            const part = parse(
+                `<cellStyle xfId="0" rev:uid=" ${uid} "><x:extLst/><extLst>
+     <ext uri="urn:first"><x:flag v="1"/></ext>
+     <ext><x:second/></ext>
+   </extLst></cellStyle>
+   <cellStyle xfId="1" uid="bad" x:uid="bad"><extLst/></cellStyle>
+   <cellStyle xfId="1" rev:uid="${uid}"/>`,
+                ns,
+            );
+            expect(part.cellStyles.map((s) => s.uid)).toEqual([uid, undefined, uid]);
+            const extensions = part.cellStyles[0]?.extLst;
+            expect(extensions).toMatchObject([
+                { type: 'unknown', uri: 'urn:first' },
+                { type: 'unknown', uri: undefined },
+            ]);
+            expect(extensions?.[0]?.node.child('flag', 'urn:other')?.attr('v')).toBe('1');
+            expect(extensions?.[1]?.node.child('second', 'urn:other')).toBeDefined();
+            expect(() => JSON.stringify(part.cellStyles)).not.toThrow();
+            expect(part.cellStyles[1]?.extLst).toEqual([]);
+            expect(part.cellStyles[2]?.extLst).toEqual([]);
+            expect(part.extLst.map((e) => e.uri)).toEqual(['urn:root']);
+        },
+    );
+    it.each([
+        '<cellStyle xfId="0" rev:uid=""/>',
+        `<cellStyle xfId="0" rev:uid="${uid.toLowerCase()}"/>`,
+        `<cellStyle xfId="0" rev:uid="${uid.slice(1, -1)}"/>`,
+        '<cellStyle xfId="0"><extLst/><extLst/></cellStyle>',
+        '<cellStyle xfId="0"><extLst><bad/></extLst></cellStyle>',
+        '<cellStyle xfId="0"><unexpected/></cellStyle>',
+    ])('按样式表路径报告非法声明 %#', (style) => {
+        expect(() => parse(style)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_STYLES', path: '/xl/styles.xml' }),
+        );
+    });
+});
+
+describe('样式表中的切片器和时间线扩展', () => {
+    const slicer = '{EB79DEF2-80B8-43e5-95BD-54CBDDF9020C}';
+    const timeline = '{9260A510-F301-46A8-8635-F512D64BE5F5}';
+    const sheet = (ext: string, ns = SPREADSHEET_NS) =>
+        `<styleSheet xmlns="${ns}" xmlns:s="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+        xmlns:t="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main"><extLst>${ext}</extLst></styleSheet>`;
+    const wrap = (uri: string, body: string) => `<ext uri="${uri}">${body}</ext>`;
+    const list = (body: string) =>
+        `<s:slicerStyles defaultSlicerStyle="Light">${body}</s:slicerStyles>`;
+    const style = (body: string) => `<s:slicerStyle name="Region">${body}</s:slicerStyle>`;
+    const elements = (body: string) => `<s:slicerStyleElements>${body}</s:slicerStyleElements>`;
+    const selected = '<s:slicerStyleElement type="selectedItemWithData" dxfId="0"/>';
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+        '按 URI 和命名空间分派，保留声明顺序与省略值 %s',
+        (ns) => {
+            const states = elements(
+                `${selected}<s:slicerStyleElement type="hoveredUnselectedItemWithNoData"/>`,
+            );
+            const slicers = list(`${style(states)}<s:slicerStyle name=" _x0041_ "/>`);
+            const timelines = `<t:timelineStyles defaultTimelineStyle="TimeSlicerStyleLight1">
+                <t:timelineStyle name="Region"><t:timelineStyleElements>
+                    <t:timelineStyleElement type="selectionLabel" dxfId="4294967295"/>
+                    <t:timelineStyleElement type="selectedTimeBlockSpace"/>
+                </t:timelineStyleElements></t:timelineStyle></t:timelineStyles>`;
+            const xml = sheet(
+                wrap(slicer, slicers) + wrap('other', list('')) + wrap(timeline, timelines),
+                ns,
+            );
+            const part = parseStylesPart(makeStylesPart(xml));
+            const [a, unknown, b] = part.extLst;
+            expect(a).toStrictEqual({
+                type: 'slicerStyles',
+                uri: slicer,
+                defaultSlicerStyle: 'Light',
+                slicerStyles: [
+                    {
+                        name: 'Region',
+                        slicerStyleElements: [
+                            { type: 'selectedItemWithData', dxfId: 0 },
+                            { type: 'hoveredUnselectedItemWithNoData', dxfId: undefined },
+                        ],
+                    },
+                    { name: ' _x0041_ ', slicerStyleElements: undefined },
+                ],
+            });
+            expect(
+                unknown?.type === 'unknown' &&
+                    unknown.node.findFirst('slicerStyles')?.attr('defaultSlicerStyle'),
+            ).toBe('Light');
+            expect(b).toStrictEqual({
+                type: 'timelineStyles',
+                uri: timeline,
+                defaultTimelineStyle: 'TimeSlicerStyleLight1',
+                timelineStyles: [
+                    {
+                        name: 'Region',
+                        timelineStyleElements: [
+                            { type: 'selectionLabel', dxfId: 4294967295 },
+                            { type: 'selectedTimeBlockSpace', dxfId: undefined },
+                        ],
+                    },
+                ],
+            });
+            expect(part.dxfs).toEqual([]);
+            expect(part.xmlDocument().findFirst('slicerStyle')?.attr('name')).toBe('Region');
+        },
+    );
+
+    it.each([
+        '',
+        '<s:slicerStyles/>',
+        '<t:slicerStyles defaultSlicerStyle="A"/>',
+        list('') + list(''),
+        list('<s:slicerStyle/>'),
+        list('<s:other/>'),
+        list(style('') + style('')),
+        list(style('<s:slicerStyleElements/>')),
+        list(style(elements(selected) + elements(selected))),
+        list(style(elements(selected + selected))),
+        list(style(elements('<s:slicerStyleElement/>'))),
+        list(style(elements('<s:slicerStyleElement type="selectionLabel"/>'))),
+        list(style(elements('<s:slicerStyleElement type="selectedItemWithData" dxfId="-1"/>'))),
+        list(
+            style(
+                elements(
+                    '<s:slicerStyleElement type="selectedItemWithData"><s:bad/></s:slicerStyleElement>',
+                ),
+            ),
+        ),
+        list(style(elements('<t:slicerStyleElement type="selectedItemWithData"/>'))),
+    ])('拒绝非法切片器样式 %#', (body) => expectInvalidStyles(sheet(wrap(slicer, body))));
+    it('扩展差量格式与顶层 dxfs 分开保留', () => {
+        const ext = wrap(
+            '{46F421CA-312F-682F-3DD2-61675219B42D}',
+            '<s:dxfs count="1"><dxf/></s:dxfs>',
+        );
+        const part = parseStylesPart(
+            makeStylesPart(sheet(wrap(slicer, list(style(elements(selected)))) + ext)),
+        );
+        expect(part.dxfs).toEqual([]);
+        const formats = part.extLst[1];
+        expect(formats?.type === 'unknown' && formats.node.findFirst('dxf')?.namespace).toBe(
+            SPREADSHEET_NS,
+        );
+    });
+    it('不同扩展内同类样式名称仍需唯一', () => {
+        expectInvalidStyles(
+            sheet(wrap(slicer, list(style(''))) + wrap(slicer.toUpperCase(), list(style('')))),
+        );
+    });
+    it.each([
+        '<t:timelineStyles/>',
+        '<t:timelineStyles defaultTimelineStyle="A"><t:timelineStyle/></t:timelineStyles>',
+        ...[
+            '',
+            '<t:timelineStyleElement type="selectedItemWithData"/>',
+            '<t:timelineStyleElement type="periodLabel1" dxfId="4294967296"/>',
+            '<t:timelineStyleElement type="timeLevel"/><t:timelineStyleElement type="timeLevel"/>',
+        ].map(
+            (body) =>
+                `<t:timelineStyles defaultTimelineStyle="A"><t:timelineStyle name="B"><t:timelineStyleElements>${body}</t:timelineStyleElements></t:timelineStyle></t:timelineStyles>`,
+        ),
+    ])('拒绝非法时间线样式 %#', (body) => expectInvalidStyles(sheet(wrap(timeline, body))));
 });

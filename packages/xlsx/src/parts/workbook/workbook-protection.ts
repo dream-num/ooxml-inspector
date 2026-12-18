@@ -2,7 +2,12 @@ import type { XmlStartTag } from '@ooxml-inspector/xml';
 
 import { SPREADSHEET_STRICT_NS } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
-import { parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
+import {
+    parseBase64Binary,
+    parseUnsignedInt,
+    parseUnsignedShortHex,
+    parseXmlBoolean,
+} from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 
 /**
@@ -26,10 +31,6 @@ export interface WorkbookProtection {
     readonly workbookSaltValue: string | undefined;
     readonly workbookSpinCount: number | undefined;
 }
-
-const HEX_SHORT_PATTERN = /^[0-9A-Fa-f]{4}$/;
-const BASE64_PATTERN =
-    /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$/;
 
 /**
  * 读取 `<workbookProtection>` 元素属性。
@@ -124,8 +125,8 @@ function parseLegacyPassword(
             { path: partPath },
         );
     }
-    const trimmed = raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
-    if (!HEX_SHORT_PATTERN.test(trimmed)) {
+    const trimmed = parseUnsignedShortHex(raw);
+    if (trimmed === undefined) {
         throw new XlsxError(
             'INVALID_WORKBOOK',
             `Invalid ${attrName} ${JSON.stringify(raw)} on <workbookProtection> in ${partPath}`,
@@ -197,8 +198,8 @@ function parseOptionalBase64(
     if (raw === undefined) {
         return undefined;
     }
-    const compact = raw.replace(/[ \t\r\n]+/g, '');
-    if (!BASE64_PATTERN.test(compact)) {
+    const compact = parseBase64Binary(raw);
+    if (compact === undefined) {
         throw new XlsxError(
             'INVALID_WORKBOOK',
             `Invalid base64 ${attrName} ${JSON.stringify(raw)} on <workbookProtection> in ${partPath}`,
