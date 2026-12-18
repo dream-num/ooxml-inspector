@@ -43,9 +43,64 @@ Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，
 export { drawingTextBodyToPlainText } from '@ooxml-inspector/drawingml';
 ```
 
-### 3.2 `FSlide`
+### 3.2 `FPresentation` 与 `openPresentation`
 
 ```ts
+export type OpenPresentationOptions = OpenPackageOptions;
+export function openPresentation(bytes: Uint8Array, options?: OpenPresentationOptions): FPresentation;
+
+export interface PresentationSlideEntry {
+    readonly index: number;
+    readonly id: number;
+    readonly rId: string;
+}
+
+export interface PresentationParts {
+    readonly presentation: PresentationPart;
+    slideMasters(): readonly SlideMasterPart[];
+    slideLayouts(): readonly SlideLayoutPart[];
+    notesMaster(): NotesMasterPart | undefined;
+    handoutMaster(): HandoutMasterPart | undefined;
+    theme(): ThemePart | undefined;
+    coreProperties(): CoreProperties | undefined;
+}
+
+export class FPresentation {
+    readonly slideSize: SlideSize | undefined;
+    readonly notesSize: NotesSize;
+    readonly firstSlideNum: number;
+    readonly slideCount: number;
+    readonly slideEntries: readonly PresentationSlideEntry[];
+    readonly parts: PresentationParts;
+    readonly rawPackage: Package;
+    readonly rawPart: Part;
+
+    static open(bytes: Uint8Array, options?: OpenPresentationOptions): FPresentation;
+    slides(): readonly FSlide[];
+    slideAt(index: number): FSlide | undefined;
+    slideById(id: number): FSlide | undefined;
+    xmlDocument(): XmlDocument;
+}
+```
+
+- `FPresentation.firstSlideNum` 在 XML 省略 `firstSlideNum` 时补全规范默认值 `1`；原始声明可通过 `pres.parts.presentation.firstSlideNum` 检查（省略时为 `undefined`）。
+- `slideEntries` 按 `sldIdLst` 文档顺序暴露 0-based `index`、`id` 与 `rId`，不触发幻灯片 Part 读取。`slideAt(index)` 对非整数或越界位置返回 `undefined`，`slideById(id)` 未命中时同样返回 `undefined`。`slides()` 按文档顺序加载全部条目并缓存成功结果。
+- `pres.parts.slideMasters()` 与 `slideLayouts()` 分别按 `sldMasterIds` 和各母版 `sldLayoutIds` 文档顺序查找内部关系，保留重复引用，无声明返回 `[]`；`notesMaster()` / `handoutMaster()` 仅沿主 Part 对应 `rId` 查找，引用省略时缓存 `undefined`，不扫描未引用关系；`theme()` 仅读取主 Part 直接关联的 `theme`。
+
+### 3.3 `FSlide` 与 `SlideParts`
+
+```ts
+export interface SlideParts {
+    readonly slide: SlidePart;
+    charts(): readonly ChartPart[];
+    chartExs(): readonly ChartExPart[];
+    notesSlide(): NotesSlidePart | undefined;
+    notesMaster(): NotesMasterPart | undefined;
+    slideLayout(): SlideLayoutPart | undefined;
+    slideMaster(): SlideMasterPart | undefined;
+    theme(): ThemePart | undefined;
+}
+
 export class FSlide {
     readonly index: number;              // sldIdLst 中从 0 开始的位置
     readonly slideId: number;            // sldId/@id
@@ -68,9 +123,12 @@ export class FSlide {
 }
 ```
 
-`slideNumber` 实测依据见 [slide.md](../../research/pptx/slide.md#隐藏幻灯片与页码编号)；`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame` 上的 `placeholder` 原样透出 Part Model 的 `Placeholder` 声明（按 ECMA-376 Part 1 §19.3.1.36，省略 `type` 时规范默认语义为 `'obj'`）。
+- `slideNumber` 实测依据见 [slide.md](../../research/pptx/slide.md#隐藏幻灯片与页码编号)；`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame` 上的 `placeholder` 原样透出 Part Model 的 `Placeholder` 声明（按 ECMA-376 Part 1 §19.3.1.36，省略 `type` 时规范默认语义为 `'obj'`）。
+- `slide.parts.notesSlide()` 仅沿当前页 `notesSlide` 关系加载（不依赖主 Part `notesMasterId`，不按页序推断路径）；`notesMaster()` 从 `notesSlide()` 查找唯一内部 `notesMaster` 关系，不回退到主 Part 的引用。
+- `slide.parts.slideLayout()` → `slideMaster()` → `theme()` 沿“单页 → 版式 → 母版 → 主题”逐级关系查找，`theme()` 不回退到主 Part 的主题，也不合并 `themeOverride`。
+- `slide.parts.charts()` 与 `chartExs()` 按声明顺序递归遍历形状树、组合和全部 MCE Choice 与 Fallback（保留重复引用，仅全部成功后缓存数组；与 `FGraphicFrame.chart()` / `chartEx()` 跨页共享规范路径缓存）。
 
-### 3.3 画布对象门面 `FSlideObject`
+### 3.4 画布对象门面 `FSlideObject`
 
 ```ts
 export type FSlideObject =
