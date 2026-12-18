@@ -3,6 +3,7 @@ import type { DrawingMlErrorCode } from '../errors.js';
 
 const XML_SIGNED_INT_PATTERN = /^[+-]?\d+$/;
 const XML_UNSIGNED_INT_PATTERN = /^\+?\d+$/;
+const GUID_PATTERN = /^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$/;
 const HEX_RGB6_PATTERN = /^[0-9A-Fa-f]{6}$/;
 const HEX_PANOSE_PATTERN = /^[0-9A-Fa-f]{20}$/;
 
@@ -25,6 +26,24 @@ export type PercentageKind =
 /** 仅裁剪 XML 1.0 空白字符（`#x20 | #x9 | #xD | #xA`）。 */
 export function trimXmlWs(raw: string): string {
     return raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+}
+
+/** 读取带花括号的 `ST_Guid`（ECMA-376 Part 1 §22.9.2.4）。 */
+export function parseGuid(
+    raw: string,
+    context: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): string {
+    const id = trimXmlWs(raw);
+    if (!GUID_PATTERN.test(id)) {
+        throw new DrawingMlError(
+            errorCode,
+            `Invalid GUID id ${JSON.stringify(raw)} on ${context} in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return id;
 }
 
 /** 严格解析 `xsd:int`（可指定上下界）。 */

@@ -1,10 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import {
-    DRAWINGML_MAIN_STRICT_NS,
-    OFFICE_REL_NS,
-    OFFICE_REL_STRICT_NS,
-} from '../common/namespace.js';
+import { DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
 import {
     parsePercentage,
     parsePositiveFixedAngle,
@@ -14,6 +10,8 @@ import {
 } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
+import { readBlip } from './blip.js';
+import type { DrawingBlip } from './blip.js';
 import { readDrawingColor, readOptionalDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
 import {
@@ -34,18 +32,6 @@ import {
     type DrawingPresetGeometry,
     ShapeGeometryReader,
 } from './shape-geometry.js';
-
-/**
- * 非视觉图形属性（`CT_NonVisualDrawingProps` / `cNvPr`，ECMA-376 Part 1 §20.1.2.2.8）。
- * @public
- */
-export interface DrawingNonVisualProps {
-    readonly id: number;
-    readonly name: string;
-    readonly descr: string | undefined;
-    readonly hidden: boolean | undefined;
-    readonly title: string | undefined;
-}
 
 /**
  * 渐变停靠点（`<a:gs>`，ECMA-376 Part 1 §20.1.8.36）。
@@ -72,16 +58,6 @@ export type DrawingGradientShade =
           readonly path: 'shape' | 'circle' | 'rect' | undefined;
           readonly fillToRect: DrawingRelativeRect | undefined;
       };
-
-/**
- * 图片引用（`<a:blip>`，ECMA-376 Part 1 §20.1.8.13 `CT_Blip`）。
- * @public
- */
-export interface DrawingBlip {
-    readonly embed: string | undefined;
-    readonly link: string | undefined;
-    readonly cstate: 'email' | 'screen' | 'print' | 'hqprint' | 'none' | undefined;
-}
 
 /**
  * 拉伸填充属性（`<a:stretch>`，`CT_StretchInfoProperties`，ECMA-376 Part 1 §20.1.8.56）。
@@ -186,45 +162,11 @@ const FILL_NAMES = new Set<string>([
     'pattFill',
     'grpFill',
 ]);
-const BLIP_CSTATES = new Set<string>(['email', 'screen', 'print', 'hqprint', 'none']);
 const TILE_FLIPS = ['none', 'x', 'y', 'xy'] as const;
 const RECT_ALIGNMENTS = ['tl', 't', 'tr', 'l', 'ctr', 'r', 'bl', 'b', 'br'] as const;
 const LINE_CAPS = new Set<string>(['rnd', 'sq', 'flat']);
 const LINE_CMPDS = new Set<string>(['sng', 'dbl', 'thickThin', 'thinThick', 'tri']);
 const LINE_ALGNS = new Set<string>(['ctr', 'in']);
-
-/**
- * 读取 `CT_NonVisualDrawingProps`（`cNvPr`）属性（不限定宿主元素命名空间）。
- * @public
- */
-export function readNonVisualDrawingProps(
-    tag: XmlStartTag,
-    errorCode: DrawingMlErrorCode,
-    partPath: string,
-): DrawingNonVisualProps {
-    const rawId = tag.attr('id');
-    const name = tag.attr('name');
-    if (rawId === undefined || name === undefined) {
-        throw new DrawingMlError(
-            errorCode,
-            `Missing required id/name attribute on <cNvPr> in ${partPath}`,
-            { path: partPath },
-        );
-    }
-    const id = parseUnsignedInt(rawId, '<cNvPr id>', errorCode, partPath);
-    const rawHidden = tag.attr('hidden');
-    const hidden =
-        rawHidden !== undefined
-            ? parseXmlBoolean(rawHidden, '<cNvPr hidden>', errorCode, partPath)
-            : undefined;
-    return {
-        id,
-        name,
-        descr: tag.attr('descr'),
-        hidden,
-        title: tag.attr('title'),
-    };
-}
 
 /**
  * 判断开始标签是否为 `EG_FillProperties` 填充元素之一。
@@ -501,9 +443,6 @@ export function readDrawingBlipFill(
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingBlipFill {
-    const isStrict = dmlNs === DRAWINGML_MAIN_STRICT_NS;
-    const relNs = isStrict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
-
     const rawDpi = tag.attr('dpi');
     const dpi =
         rawDpi !== undefined
@@ -536,22 +475,7 @@ export function readDrawingBlipFill(
                     );
                 }
                 stage = 1;
-                const embed = child.attr('embed', relNs);
-                const link = child.attr('link', relNs);
-                const rawCstate = child.attr('cstate');
-                let cstate: DrawingBlip['cstate'];
-                if (rawCstate !== undefined) {
-                    const t = trimXmlWs(rawCstate);
-                    if (!BLIP_CSTATES.has(t)) {
-                        throw new DrawingMlError(
-                            errorCode,
-                            `Invalid cstate ${JSON.stringify(rawCstate)} on <a:blip> in ${partPath}`,
-                            { path: partPath },
-                        );
-                    }
-                    cstate = t as DrawingBlip['cstate'];
-                }
-                blip = { embed, link, cstate };
+                blip = readBlip(r, child, dmlNs, errorCode, partPath, readDrawingFill);
                 return;
             }
             case 'srcRect':
