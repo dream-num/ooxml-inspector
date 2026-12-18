@@ -216,6 +216,15 @@ export { XlsxError } from './errors.js';
 export type { XlsxErrorCode, XlsxErrorOptions } from './errors.js';
 export { FChartsheet } from './facade/chartsheet.js';
 export type { ChartsheetParts } from './facade/chartsheet.js';
+export {
+    FDrawingConnector,
+    FDrawingContentPart,
+    FDrawingGraphicFrame,
+    FDrawingGroupShape,
+    FDrawingPicture,
+    FDrawingShape,
+} from './facade/drawing.js';
+export type { FDrawingAnchor, FDrawingClientData, FDrawingObject } from './facade/drawing.js';
 export { FWorkbook, openWorkbook } from './facade/workbook/index.js';
 export type {
     FSheet,

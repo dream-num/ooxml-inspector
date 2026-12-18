@@ -49,8 +49,9 @@ import { type DrawingMarker, XDR_NS, XDR_STRICT_NS, readMarker } from '../shared
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 
-const SLICER_NS = 'http://schemas.microsoft.com/office/drawing/2010/slicer';
+export const SLICER_NS = 'http://schemas.microsoft.com/office/drawing/2010/slicer';
 const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+export { XDR_NS, XDR_STRICT_NS } from '../shared/drawing-marker.js';
 export type { DrawingMarker } from '../shared/drawing-marker.js';
 
 /**
@@ -304,9 +305,20 @@ const MAX_OBJECT_DEPTH = 32;
  * 流式解析 `xl/drawings/drawing*.xml` 为忠实的 {@link DrawingPart}。
  */
 export function parseDrawingPart(part: Part): DrawingPart {
+    return parseDrawingPartWithVariant(part).drawing;
+}
+
+/**
+ * 流式解析 `xl/drawings/drawing*.xml` 并返回根节点是否属于 Strict 变体。
+ */
+export function parseDrawingPartWithVariant(part: Part): {
+    readonly drawing: DrawingPart;
+    readonly strict: boolean;
+} {
     const bytes = part.bytes();
     const partPath = part.path;
     let anchors: DrawingAnchorEntry[] = [];
+    let strict = false;
 
     try {
         readXmlBytes(bytes, (r) => {
@@ -321,12 +333,12 @@ export function parseDrawingPart(part: Part): DrawingPart {
                     { path: partPath },
                 );
             }
-            const isStrict = root.namespace === XDR_STRICT_NS;
+            strict = root.namespace === XDR_STRICT_NS;
             const ns: DrawingNsContext = {
                 xdrNs: root.namespace,
-                dmlNs: isStrict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS,
-                chartNs: isStrict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS,
-                relNs: isStrict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS,
+                dmlNs: strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS,
+                chartNs: strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS,
+                relNs: strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS,
             };
 
             anchors = readAnchorEntries(r, ns, partPath, 0);
@@ -342,10 +354,13 @@ export function parseDrawingPart(part: Part): DrawingPart {
     }
 
     return {
-        path: partPath,
-        rawPart: part,
-        anchors,
-        xmlDocument: createLazyXmlDocument(bytes),
+        drawing: {
+            path: partPath,
+            rawPart: part,
+            anchors,
+            xmlDocument: createLazyXmlDocument(bytes),
+        },
+        strict,
     };
 }
 

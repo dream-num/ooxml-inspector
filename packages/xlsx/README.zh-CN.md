@@ -55,7 +55,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
+| **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、绘图对象、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject`（`FDrawingShape`、`FDrawingPicture`、`FDrawingConnector`、`FDrawingGroupShape`、`FDrawingGraphicFrame`、`FDrawingContentPart`）、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位、MCE 分支展开与跨 Part 语义解引用 |
 | **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、自定义视图、冻结窗格、模拟分析方案、筛选、合并计算、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、文件共享设置、外部链接、图表页签等），或读取 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，`extLst` 提供强类型分支与 `XmlNode` 无损回退 |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<mc:AlternateContent>`、子元素级扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
@@ -78,7 +78,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 - **`FWorksheet`**（`kind: 'worksheet'`、`tabIndex`）
   - 基本信息与范围：`name`、`sheetId`、`state`、`path`、`dimension()`、`usedRange()`、`mergedRanges()`。
   - 坐标、区域与稀疏遍历：`cell(ref | row, col)`、`range(ref | r1, c1, r2, c2)`、`iterCells()`、`row(n)`、`col(index | letter)`（非法坐标抛 `XlsxError('INVALID_CELL_REF')`）。
-  - 表级实体查询：`tables()`、`table(name)`、`hyperlinks()`、`comments()`、`threadedComments()`。
+  - 表级实体查询：`tables()`、`table(name)`、`hyperlinks()`、`comments()`、`threadedComments()`、`drawingObjects()`、`shapes()`、`pictures()`。
   - 下钻入口：`parts`（`WorksheetParts`：`worksheet`、`tables()`、`queryTables()`、`formControlProperties(rId?)`、`pivotTables()`、`comments()`、`threadedComments()`、`slicers()`、`drawing()`、`charts()`、`chartEx()`）、`xmlDocument()`、`rawPart`。
 - **`FRow` / `FCol`**
   - 合法坐标总能取得句柄。用 `exists` 判断是否有行或列声明，用 `partModel` 读取原始记录。
@@ -119,8 +119,9 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 公式格的 `value` 读取文件中的缓存结果，不执行重算。可从 `ws.parts.worksheet.sheetCalcPr` 查看工作表的重算请求。
   - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`、`conditionalFormattings()`。后两者仅返回标准规则，x14 规则见 `ws.parts.worksheet.extLst`。两处的数据验证规则都保留文件声明的修订标识。
 - **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**：跨 Part 解引用后的表内实体视图，均保留 `.partModel` 下钻。超链接的 `partModel` 分别保留修订标识和关系编号。
+- **`FDrawingObject`**（`FDrawingShape` / `FDrawingPicture` / `FDrawingConnector` / `FDrawingGroupShape` / `FDrawingGraphicFrame` / `FDrawingContentPart`）：由 `ws.drawingObjects()` 与 `cs.drawingObjects()` 按文档顺序展开锚点位和对象位 `<mc:AlternateContent>`（含 ChartEx `cx1`/`cx2`、切片器与 `a14`）后返回，保留组合层级（`FDrawingGroupShape.children()`）。顶层对象携带 `anchor: FDrawingAnchor`（保留原始 0-based 坐标，补全 `editAs` 与 `clientData` 规范默认值），组合子对象 `anchor` 为 `undefined`。形状提供 `text()` 与 `isTextBox`，图片按需解引用 `imagePart()` / `imageLink()`，图形框架按需解引用 `chart()` / `chartEx()`（复用工作簿图表缓存），内容部件按需解引用 `targetPart()`。`shapes()` 与 `pictures()` 返回直接顶层子集，不拍平组合。
 - **`FChartsheet`**（`kind: 'chartsheet'`、`tabIndex`）
-  - 基本信息与下钻入口：`name`、`sheetId`、`state`、`path`、`parts`（`ChartsheetParts`：`chartsheet`、`drawing()`、`charts()`、`chartEx()`）、`xmlDocument()`、`rawPart`。
+  - 基本信息、绘图对象与下钻入口：`name`、`sheetId`、`state`、`path`、`drawingObjects()`、`shapes()`、`pictures()`、`parts`（`ChartsheetParts`：`chartsheet`、`drawing()`、`charts()`、`chartEx()`）、`xmlDocument()`、`rawPart`。
 - **`FSheet`**：判别联合 `FWorksheet | FChartsheet`（`sheet.kind === 'worksheet' | 'chartsheet'`）。
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**：脱离 `FWorksheet` 单独解析任意 Part Model `Cell` 的语义值。
 - **`richTextToPlainText(richText)`**：从单个 `RichText` 提取纯文本（排除 `<rPh>` 东亚注音）。
@@ -170,8 +171,8 @@ for (const { cacheId, rId } of book.pivotCaches) {
 
 ### 错误处理
 
-- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿（含向 `definedName()`/`definedNames()` 传入跨工作簿 `FSheet` 实例）、工作表、图表工作表、切片器视图与缓存、绘图（含 `ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到的对象锁定、连接线端点、形状几何、文本、填充和效果校验错误，包装为 `INVALID_DRAWING` 并通过 `cause` 保留原始 `DrawingMlError`）、公式（损坏的共享公式组，或展开共享公式时将原始 `FormulaError` 保留于 `cause` 的语法错误，均抛出 `INVALID_FORMULA`）、共享字符串、样式、表格、表单控件属性、连接、查询表、透视表、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接、透视缓存定义、透视缓存记录或单元格坐标/值结构时抛出。
-- `DrawingMlError`（重导出自 `@ooxml-inspector/drawingml`，附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`）：由 `wb.parts.theme()`（包括 `FStyleColor.rgb` 触发的主题查询，`INVALID_THEME`）及 `parts.charts()`、`parts.chartEx()`、`wb.parts.chartStyle(chart)` 或 `wb.parts.chartColorStyle(chart)`（`INVALID_CHART`）在遇到非法主题或图表结构时直接抛出（`docProps/core.xml` 错误由 `@ooxml-inspector/opc` 抛出 `OpcError`；XML 语法错误由 `@ooxml-inspector/xml` 抛出 `XmlError`）。
+- `XlsxError`（附带 `code: XlsxErrorCode` 与可选 `path`/`cellRef`）：遇到缺失或非法的工作簿（含向 `definedName()`/`definedNames()` 传入跨工作簿 `FSheet` 实例）、工作表、图表工作表、切片器视图与缓存、绘图（含 `ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到的对象锁定、连接线端点、形状几何、文本、填充和效果校验错误，包装为 `INVALID_DRAWING` 并通过 `cause` 保留原始 `DrawingMlError`，以及 `FDrawingPicture.imagePart()`、`FDrawingPicture.imageLink()`、`FDrawingContentPart.targetPart()` 遇到的损坏图片或内部目标关系；省略可选 `embed` / `link` 时返回 `undefined`）、公式（损坏的共享公式组，或展开共享公式时将原始 `FormulaError` 保留于 `cause` 的语法错误，均抛出 `INVALID_FORMULA`）、共享字符串、样式、表格、表单控件属性、连接、查询表、透视表、批注、线程批注、人员目录、元数据、计算链、扩展/自定义属性、外部链接、透视缓存定义、透视缓存记录或单元格坐标/值结构时抛出。
+- `DrawingMlError`（重导出自 `@ooxml-inspector/drawingml`，附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`）：由 `wb.parts.theme()`（包括 `FStyleColor.rgb` 触发的主题查询，`INVALID_THEME`）及 `parts.charts()`、`parts.chartEx()`、`FDrawingGraphicFrame.chart()`、`FDrawingGraphicFrame.chartEx()`（省略 `chartRId` / `chartExRId` 时返回 `undefined`）、`wb.parts.chartStyle(chart)` 或 `wb.parts.chartColorStyle(chart)`（`INVALID_CHART`）在遇到非法主题/图表结构或损坏图表关系时直接抛出（`docProps/core.xml` 错误由 `@ooxml-inspector/opc` 抛出 `OpcError`；XML 语法错误由 `@ooxml-inspector/xml` 抛出 `XmlError`）。
 
 ## 许可
 
