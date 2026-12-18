@@ -25,7 +25,7 @@ pnpm add @ooxml-inspector/formula
 import { parseFormula, tokenizeFormula } from '@ooxml-inspector/formula';
 
 // OOXML 存储的公式不含前导 "="
-const source = "SUM('Q1''s Data'!A1:B2, [1]Sales[@[Unit Price]])";
+const source = "SUM('Q1''s Data'!A1:B2, [1]Sales[[#This Row],[Unit Price]])";
 
 // 无损不变量：拼接全部 token.raw 严格等于原公式文本
 const tokens = tokenizeFormula(source);
