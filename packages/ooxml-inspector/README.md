@@ -33,6 +33,23 @@ if (ws) {
 }
 ```
 
+Open a presentation from the root entry to inspect its masters, layouts, theme, and each slide’s slide number, hidden state, canvas objects, shape text, notes slide, layout, master, theme, and standard charts in document order.
+
+```ts
+import { readFileSync } from 'node:fs';
+import { openPresentation } from 'ooxml-inspector';
+
+const pres = openPresentation(readFileSync('slides.pptx'));
+console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
+for (const slide of pres.slides()) {
+    console.log(slide.slideNumber, slide.hidden, slide.objects().map(o => o.kind));
+    for (const shape of slide.shapes()) console.log(shape.name, shape.text());
+    console.log(slide.parts.notesSlide()?.cSld.spTree.children);
+    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
+    console.log(slide.slideId, slide.parts.slide.cSld.spTree.children, slide.parts.charts());
+}
+```
+
 ## Three Inspection Levels (Facade → Part Model → XML Tree)
 
 Start at the highest level that answers your question and drop down only when you need exact OOXML attributes or unmodeled parts:
@@ -177,20 +194,7 @@ try {
 
 ## Public Exports & Related Packages
 
-Open a presentation from the root entry to inspect its masters, layouts, theme, and each slide’s notes slide, layout, master, theme, shape tree, and standard charts in document order.
-
-```ts
-import { openPresentation } from 'ooxml-inspector';
-
-const pres = openPresentation(bytes);
-console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
-for (const slide of pres.slides()) {
-    console.log(slide.parts.notesSlide()?.cSld.spTree.children);
-    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
-    console.log(slide.slideId, slide.parts.slide.cSld.spTree.children, slide.parts.charts());
-}
-```
-
+- **PPTX canvas objects and text** (`pptx` namespace or `ooxml-inspector/pptx`): `FSlideObject`, `FShape`, `FPicture`, `FConnector`, `FGroupShape`, `FGraphicFrame`, `FContentPart`, `drawingTextBodyToPlainText`
 - **Root entry (`ooxml-inspector`)**: Exports `openWorkbook`, `OpenWorkbookOptions`, `xlsx` (`@ooxml-inspector/xlsx`), `openPresentation`, `OpenPresentationOptions`, and `pptx` (`@ooxml-inspector/pptx`).
 - **Subpaths (`ooxml-inspector/xlsx`, `ooxml-inspector/pptx`)**: Re-export all public symbols from `@ooxml-inspector/xlsx` and `@ooxml-inspector/pptx` respectively (refer to `.d.ts` and IDE autocomplete for exact OOXML fields).
 - **Standalone lower-level packages**: Install `@ooxml-inspector/opc` or `@ooxml-inspector/xml` directly when you only need OPC container or XML inspection, or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` directly for a single format.

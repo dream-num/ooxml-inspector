@@ -33,6 +33,23 @@ if (ws) {
 }
 ```
 
+通过根入口打开演示文稿，按文档顺序检查母版、版式、主题，以及每页的页码、隐藏状态、画布对象、形状文本、备注页、版式、母版、主题与普通图表。
+
+```ts
+import { readFileSync } from 'node:fs';
+import { openPresentation } from 'ooxml-inspector';
+
+const pres = openPresentation(readFileSync('slides.pptx'));
+console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
+for (const slide of pres.slides()) {
+    console.log(slide.slideNumber, slide.hidden, slide.objects().map(o => o.kind));
+    for (const shape of slide.shapes()) console.log(shape.name, shape.text());
+    console.log(slide.parts.notesSlide()?.cSld.spTree.children);
+    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
+    console.log(slide.slideId, slide.parts.slide.cSld.spTree.children, slide.parts.charts());
+}
+```
+
 ## 三层检查视图（Facade → Part Model → XML Tree）
 
 按当前检查任务的粒度选择视图：常见查询直接用 **Facade**，需要核对原始 OOXML 属性时下钻 **Part Model**，检查未建模特性或私有扩展时按需展开 **XML Tree**（配合底层 OPC `Package`）。
@@ -177,20 +194,7 @@ try {
 
 ## 公开导出与子包
 
-通过根入口打开演示文稿，按文档顺序检查母版、版式、主题，以及每页关联的备注页、版式、母版、主题、形状树与普通图表。
-
-```ts
-import { openPresentation } from 'ooxml-inspector';
-
-const pres = openPresentation(bytes);
-console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
-for (const slide of pres.slides()) {
-    console.log(slide.parts.notesSlide()?.cSld.spTree.children);
-    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
-    console.log(slide.slideId, slide.parts.slide.cSld.spTree.children, slide.parts.charts());
-}
-```
-
+- **PPTX 画布对象与文本**（`pptx` 命名空间或 `ooxml-inspector/pptx`）：`FSlideObject`、`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame`、`FContentPart`、`drawingTextBodyToPlainText`
 - **根入口（`ooxml-inspector`）**：导出 `openWorkbook`、`OpenWorkbookOptions`、`xlsx`（`@ooxml-inspector/xlsx`）、`openPresentation`、`OpenPresentationOptions` 与 `pptx`（`@ooxml-inspector/pptx`）。
 - **子路径（`ooxml-inspector/xlsx`、`ooxml-inspector/pptx`）**：分别完整重导出 `@ooxml-inspector/xlsx` 与 `@ooxml-inspector/pptx` 的全部公开符号（具体字段定义以 `.d.ts` 与 IDE 补全为准）。
 - **独立底层包**：仅需检查纯 OPC 容器或纯 XML 文档时，可单独安装 `@ooxml-inspector/opc` 或 `@ooxml-inspector/xml`；仅需单一格式时也可直接安装 `@ooxml-inspector/xlsx` 或 `@ooxml-inspector/pptx`。

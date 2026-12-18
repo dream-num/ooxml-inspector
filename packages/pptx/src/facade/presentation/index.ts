@@ -14,8 +14,7 @@ import { parseSlideLayoutPart } from '../../parts/slide-layout/index.js';
 import type { SlideLayoutPart } from '../../parts/slide-layout/index.js';
 import { parseSlideMasterPart } from '../../parts/slide-master/index.js';
 import type { SlideMasterPart } from '../../parts/slide-master/index.js';
-import { parseSlidePart } from '../../parts/slide/index.js';
-import type { SlidePart } from '../../parts/slide/index.js';
+import { parseSlidePartWithVariant } from '../../parts/slide/index.js';
 import { FSlide } from '../slide/index.js';
 
 /**
@@ -158,7 +157,7 @@ export class FPresentation {
 
     private readonly entriesById = new Map<number, PresentationSlideEntry>();
     private readonly slideCache: FSlide[] = [];
-    private readonly slideParts = new Map<string, SlidePart>();
+    private readonly slideParts = new Map<string, ReturnType<typeof parseSlidePartWithVariant>>();
     private readonly notesSlideParts = new Map<string, NotesSlidePart>();
     private readonly chartParts = new Map<string, ChartPart>();
     private readonly slideMasterParts = new Map<string, SlideMasterPart>();
@@ -247,7 +246,7 @@ export class FPresentation {
         const cached = this.slideCache[index];
         if (cached !== undefined) return cached;
         const part = resolvePart(this.rawPart, rId, 'slide');
-        const slide = parseCached(part, this.slideParts, parseSlidePart);
+        const { slide, strict } = parseCached(part, this.slideParts, parseSlidePartWithVariant);
         const notesSlide = lazySingleRelPart(
             () => part,
             'notesSlide',
@@ -275,7 +274,9 @@ export class FPresentation {
         const handle = new FSlide(
             index,
             id,
+            this.firstSlideNum + index,
             slide,
+            strict,
             (chartId) =>
                 parseCached(resolvePart(part, chartId, 'chart'), this.chartParts, parseChartPart),
             { notesSlide, slideLayout, slideMaster, theme },

@@ -35,6 +35,13 @@
 - 4 个幻灯片均按顺序写出 `<p:cSld>` 与 `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`，未设置切换动画与时间线时省略 `<p:transition>`、`<p:timing>` 与根级 `<p:extLst>`；
 - 对应 `slide*.xml.rels` 中 `rId1` 指向所用版式 Part（两份样张中 4 页分别指向 `../slideLayouts/slideLayout1.xml`、`../slideLayouts/slideLayout7.xml` 与 `../slideLayouts/slideLayout12.xml`）。
 
+### 隐藏幻灯片与页码编号
+
+基于[多页与画布尺寸样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx)（`firstSlideNum="3"`，共 2 页）制作副本，经 PowerPoint 对象模型将第 1 页设为隐藏（`hidden of slide show transition of slide 1 = true`）并原位重存：
+
+- 对象模型读出第 1 页 `slide number = 3`、`hidden = true`，第 2 页 `slide number = 4`、`hidden = false`。隐藏幻灯片仍按文档位置占据页码序列（`firstSlideNum + index`），后续可见页不会跳号或前移。
+- 写出 XML 中，第 1 页根节点变为 `<p:sld ... show="0">`，第 2 页仍省略 `show`。
+
 ## 未实测范围
 
-Windows PowerPoint、PowerPoint for the Web、PowerPoint 对隐藏幻灯片（`show="0"`）、隐藏母版图形（`showMasterSp="0"`）、`showMasterPhAnim="0"`、覆写颜色映射（`<a:overrideClrMapping>`）、`<p:transition>` / `<p:timing>`、幻灯片根级 `<p:extLst>`、嵌入式图表（`c:chart` / `cx:chart`）与 Strict OOXML 幻灯片的原生写出及重存行为均未实测。
+Windows PowerPoint、PowerPoint for the Web、PowerPoint 对隐藏母版图形（`showMasterSp="0"`）、`showMasterPhAnim="0"`、覆写颜色映射（`<a:overrideClrMapping>`）、`<p:transition>` / `<p:timing>`、幻灯片根级 `<p:extLst>`、嵌入式图表（`c:chart` / `cx:chart`）与 Strict OOXML 幻灯片的原生写出及重存行为均未实测。

@@ -1,4 +1,4 @@
-export { DrawingMlError } from '@ooxml-inspector/drawingml';
+export { DrawingMlError, drawingTextBodyToPlainText } from '@ooxml-inspector/drawingml';
 export type {
     Chart,
     ChartAreaSeries,
@@ -115,6 +115,15 @@ export type {
     PresentationParts,
     PresentationSlideEntry,
 } from './facade/presentation/index.js';
+export {
+    FShape,
+    FPicture,
+    FConnector,
+    FGroupShape,
+    FGraphicFrame,
+    FContentPart,
+} from './facade/slide/objects.js';
+export type { FSlideObject } from './facade/slide/objects.js';
 export { FSlide } from './facade/slide/index.js';
 export type { SlideParts } from './facade/slide/index.js';
 export type {

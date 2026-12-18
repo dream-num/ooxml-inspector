@@ -40,6 +40,8 @@ try {
     // 3. 幻灯片与关联 Part：按需加载 FSlide 及其备注页、版式、母版、主题与图表
     const slide = pres.slideAt(0);
     if (slide) {
+        console.log(slide.slideNumber, slide.hidden, slide.objects().map(o => o.kind));
+        for (const shape of slide.shapes()) console.log(shape.name, shape.text());
         console.log(slide.parts.notesSlide()?.cSld.spTree.children);
         console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
         console.log(slide.slideId, slide.path, slide.parts.slide.cSld.spTree.children);
@@ -62,6 +64,10 @@ try {
 
 `slideEntries` 仅读取条目元信息。`slideAt(index)` 从 0 开始计数，`slideById(id)` 按幻灯片 ID 查找，未命中时均返回 `undefined`。`slides()` 按文档顺序加载所有页面。无效关系抛出 `MISSING_SLIDE_PART`，幻灯片声明非法抛出 `INVALID_SLIDE`。
 
+`slide.slideNumber` 从 `firstSlideNum` 开始，隐藏页仍占号。`objects()` 按声明顺序展开生效的兼容分支，组合通过 `children()` 逐层读取。`shapes()` 和 `pictures()` 仅返回顶层对象。`shape.text()` 在没有文本体时返回 `undefined`，空段落返回空串。其他文本体可用 `drawingTextBodyToPlainText` 转换。
+
+`imagePart()` 读取内嵌图片，`imageLink()` 返回外链原始目标或内链规范路径，`targetPart()` 读取内容部件。无效引用在调用时抛出 `INVALID_SLIDE`。`graphicFrame.chart()` 只读取当前框架的标准图表，与 `slide.parts.charts()` 共享缓存。
+
 `pres.parts.slideMasters()` 和 `slideLayouts()` 按母版及其版式引用的文档顺序返回模型，保留重复引用。`pres.parts.theme()` 读取主 Part 直接关联的主题。`slide.parts.theme()` 经本页版式和母版读取主题，不回退到主 Part 的主题，也不合并 `themeOverride`。单条关系缺失时返回 `undefined`。同一演示文稿内的入口按规范路径共享实例。版式和母版错误分别抛出 `INVALID_SLIDE_LAYOUT` 和 `INVALID_SLIDE_MASTER`，主题错误抛出 `DrawingMlError('INVALID_THEME')`。
 
 `slide.parts.notesSlide()` 返回关联的 `NotesSlidePart`，没有备注关系时返回 `undefined`。通过 `cSld.spTree.children` 中的形状检查占位符声明与文本。单页备注关系多条、目标为外部或缺失、备注页声明非法时抛出 `INVALID_NOTES_SLIDE`。
@@ -71,6 +77,7 @@ try {
 ## 公开导出
 
 - **入口与 Facade**：`openPresentation`、`FPresentation`、`OpenPresentationOptions`、`PresentationParts`、`PresentationSlideEntry`、`FSlide`、`SlideParts`
+- **画布对象与文本**：`FSlideObject`、`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame`、`FContentPart`、`drawingTextBodyToPlainText`
 - **Part Model**：`PresentationPart`、`SlidePart`、`SlideExtension`、`NotesSlidePart`、`NotesSlideExtension`、`ColorMappingOverride`、`ColorMapping`、`CommonSlideData`、`ShapeTreeObject`、`SlideGraphic`、`ChartPart`、`SlideMasterIdEntry`、`NotesMasterIdEntry`、`HandoutMasterIdEntry`、`SlideIdEntry`、`SlideSize`、`SlideSizeType`、`NotesSize`、`PresentationConformance`、`PresentationExtension`、`UnknownExtension`、`XmlPartModel`，以及相关画布与 DrawingML 数据类型（见 `.d.ts`）
 - **版式与母版**：`SlideLayoutPart`、`SlideLayoutType`、`SlideLayoutExtension`、`SlideMasterPart`、`SlideMasterExtension`、`SlideLayoutIdEntry`、`SlideHeaderFooter`、`HeaderFooterExtension`
 - **主题**：`ThemePart`、`ThemeElements`、`ThemeFont`、`ThemeFontScheme`、`ThemeFormatScheme`、`FontCollection`、`SupplementalFont`、`ColorScheme`、`CustomColor`、`ExtraColorScheme`

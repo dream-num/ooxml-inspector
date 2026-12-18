@@ -1,0 +1,170 @@
+# `@ooxml-inspector/pptx` Facade 专项设计
+
+本文档定义 `@ooxml-inspector/pptx` 的 **Facade（高层只读语义门面，`src/facade/*`）** 的公开契约、MCE 展开清单与关系解引用边界。模块总览与 Part Model 见 [README.md](./README.md)，跨格式通用规则见 [Facade 设计通用规范](../architecture.md#facade-设计通用规范) 与 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)，规范术语见 [CONTEXT.md](../../../CONTEXT.md)。
+
+## 1. 职责边界
+
+Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，也不向 Part Model 回写派生状态。
+
+- **只暴露规范与实测依据明确的语义**：补全 ECMA-376 定义的默认值（`FPresentation.firstSlideNum`、`FSlide.hidden`、`FSlideObject.hidden`、`FShape.isTextBox`），提供单 `<a:txBody>` 纯文本转换（`FShape.text()` 与重导出的 `drawingTextBodyToPlainText`），并按需解引用画布对象上的图片、图表与内容部件关系。
+- **保留组合层级**：`FSlide.objects()` 与 `FGroupShape.children()` 按 `<p:spTree>` / `<p:grpSp>` 声明顺序返回树形结构，不隐式拍平嵌套组合（组合内部坐标位于组合自身的 `chOff` / `chExt` 坐标系下）。`FSlide.shapes()` 与 `FSlide.pictures()` 是直接顶层对象的显式子集投影。
+- **三层下钻入口**：Part 级下钻统一经 `.parts`，元素级下钻统一经 `.partModel`，XML Tree 与 OPC 容器经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
+
+## 2. MCE（`mc:AlternateContent`）支持的 `Requires` 命名空间清单
+
+遵循[跨格式 MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)，`FSlide.objects()` 与 `FGroupShape.children()` 按 ECMA-376 Part 3 §10.2.1–3 递归展开对象位 `<mc:AlternateContent>`。按文档顺序选第一个所有 `requiresNamespaces` 均在下方支持清单内的 `Choice`，无匹配则用 `Fallback`（省略 `Fallback` 则展开为空）。
+
+`@ooxml-inspector/pptx` 当前支持的 `Requires` 命名空间清单按当前幻灯片 Part 的根命名空间对应匹配：
+
+- **Transitional 幻灯片**：
+  - `http://schemas.openxmlformats.org/presentationml/2006/main`（PresentationML）
+  - `http://schemas.openxmlformats.org/drawingml/2006/main`（DrawingML Main）
+  - `http://schemas.openxmlformats.org/drawingml/2006/chart`（DrawingML Chart）
+  - `http://schemas.openxmlformats.org/officeDocument/2006/relationships`（Office Relationships）
+- **Strict 幻灯片**：
+  - `http://purl.oclc.org/ooxml/presentationml/main`
+  - `http://purl.oclc.org/ooxml/drawingml/main`
+  - `http://purl.oclc.org/ooxml/drawingml/chart`
+  - `http://purl.oclc.org/ooxml/officeDocument/relationships`
+
+尚未在本包接入的扩展命名空间（如 `p14`、`a14`、`cx1`、`asvg`）不在上述清单内，对应 `Choice` 自动落回 `Fallback`。需要检查未命中分支时，经 `slide.parts.slide.cSld.spTree` 或 `slide.xmlDocument()` 读取；文件级全分支图表收集仍由 `slide.parts.charts()` 承担。
+
+## 3. 核心 API 契约
+
+### 3.1 工具函数重导出
+
+```ts
+export { drawingTextBodyToPlainText } from '@ooxml-inspector/drawingml';
+```
+
+### 3.2 `FSlide`
+
+```ts
+export class FSlide {
+    readonly index: number;              // sldIdLst 中从 0 开始的位置
+    readonly slideId: number;            // sldId/@id
+    readonly slideNumber: number;        // 展示页码：pres.firstSlideNum + index（隐藏页仍占号，见 slide.md 实测）
+    readonly hidden: boolean;            // parts.slide.show === false（ECMA-376 §19.3.1.38 默认可见）
+    readonly path: string;
+    readonly rawPart: Part;
+    readonly parts: SlideParts;
+
+    /** 按 <p:spTree> 声明顺序返回顶层对象（已按第 2 节规则展开 MCE，保留组合层级）。 */
+    objects(): readonly FSlideObject[];
+
+    /** 直接顶层形状子集投影（等价于 objects().filter((o): o is FShape => o.kind === 'shape')）。 */
+    shapes(): readonly FShape[];
+
+    /** 直接顶层图片子集投影（等价于 objects().filter((o): o is FPicture => o.kind === 'picture')）。 */
+    pictures(): readonly FPicture[];
+
+    xmlDocument(): XmlDocument;
+}
+```
+
+### 3.3 画布对象门面 `FSlideObject`
+
+```ts
+export type FSlideObject =
+    | FShape
+    | FPicture
+    | FConnector
+    | FGroupShape
+    | FGraphicFrame
+    | FContentPart;
+
+export class FShape {
+    readonly kind = 'shape' as const;
+    readonly id: number;
+    readonly name: string;
+    readonly hidden: boolean;            // cNvPr.hidden === true
+    readonly isTextBox: boolean;         // partModel.txBox === true
+    readonly placeholder: Placeholder | undefined;
+    readonly transform: DrawingTransform2D | undefined;
+    readonly partModel: ShapeObject;
+
+    /** 有 txBody 时经 drawingTextBodyToPlainText 返回纯文本；无 txBody 时返回 undefined。 */
+    text(): string | undefined;
+}
+
+export class FPicture {
+    readonly kind = 'picture' as const;
+    readonly id: number;
+    readonly name: string;
+    readonly hidden: boolean;
+    readonly placeholder: Placeholder | undefined;
+    readonly transform: DrawingTransform2D | undefined;
+    readonly partModel: PictureObject;
+
+    /** 经 blipFill.blip.embed 解引用内部图片 Part；未声明 embed 时返回 undefined。 */
+    imagePart(): Part | undefined;
+
+    /** 经 blipFill.blip.link 读取关系目标（外链返回原始 target，内链返回规范路径）；未声明 link 时返回 undefined。 */
+    imageLink(): string | undefined;
+}
+
+export class FConnector {
+    readonly kind = 'connector' as const;
+    readonly id: number;
+    readonly name: string;
+    readonly hidden: boolean;
+    readonly placeholder: Placeholder | undefined;
+    readonly transform: DrawingTransform2D | undefined;
+    readonly partModel: ConnectorObject;
+}
+
+export class FGroupShape {
+    readonly kind = 'group' as const;
+    readonly id: number;
+    readonly name: string;
+    readonly hidden: boolean;
+    readonly placeholder: Placeholder | undefined;
+    readonly transform: DrawingGroupTransform2D | undefined;
+    readonly partModel: GroupShapeObject;
+
+    /** 按声明顺序返回直接子对象（同样按第 2 节规则展开 MCE，保留嵌套组合层级）。 */
+    children(): readonly FSlideObject[];
+}
+
+export class FGraphicFrame {
+    readonly kind = 'graphicFrame' as const;
+    readonly id: number;
+    readonly name: string;
+    readonly hidden: boolean;
+    readonly placeholder: Placeholder | undefined;
+    readonly transform: DrawingTransform2D;
+    readonly graphicUri: string;
+    readonly partModel: GraphicFrameObject;
+
+    /** 有 graphic.chartRId 时复用演示文稿规范路径缓存返回 ChartPart；无 chartRId 时返回 undefined。 */
+    chart(): ChartPart | undefined;
+}
+
+export class FContentPart {
+    readonly kind = 'contentPart' as const;
+    readonly rId: string;
+    readonly partModel: ContentPartObject;
+
+    /** 按 rId 解引用内部目标 Part。 */
+    targetPart(): Part;
+}
+```
+
+## 4. 关系解引用与错误边界
+
+关系解引用只在调用对应方法时按需执行，**不缓存失败结果**；`objects()` / `shapes()` / `pictures()` / `children()` 仅在内存包装对象并缓存结果数组，不触发 OPC 关系校验或 `xmlDocument()` 解析。
+
+| 方法 | 省略声明时的返回值 | 正常解析结果 | 异常时的错误 |
+| --- | --- | --- | --- |
+| `FPicture.imagePart()` | `blipFill.blip?.embed === undefined` → `undefined` | 经本页内部 `image` 关系（Transitional / Strict）解析得到的目标 `Part`（不校验图片二进制内容） | 关系缺失、指向外部、类型非 `image` 或目标 Part 缺失 → `PptxError('INVALID_SLIDE')` |
+| `FPicture.imageLink()` | `blipFill.blip?.link === undefined` → `undefined` | 外部关系（`TargetMode="External"`）返回原始 `rel.target`；内部关系返回 `rawPart.resolveRelTarget(rId) ?? rel.target` | 关系缺失或类型非 `image` → `PptxError('INVALID_SLIDE')` |
+| `FGraphicFrame.chart()` | `graphic.chartRId === undefined` → `undefined` | 经本页内部 `chart` 关系并复用演示文稿规范路径缓存返回 `ChartPart` | 关系缺失、指向外部、类型非 `chart` 或目标 Part 缺失 → `DrawingMlError('INVALID_CHART')` |
+| `FContentPart.targetPart()` | `rId` 必填 | 经本页内部关系解析得到的目标 `Part`（不限定关系类型，匹配 `CT_Rel` 开放语义） | 关系缺失、指向外部或目标 Part 缺失 → `PptxError('INVALID_SLIDE')` |
+
+## 5. 候选建议（未纳入当前契约）
+
+以下扩展能力留作候选，按后续真实使用反馈交维护者决定是否纳入：
+
+- **按占位符提取标题或备注正文**：需要约定多同类型占位符的取舍规则；当前可结合 `slide.shapes()` 的 `placeholder?.type` / `shape.text()`，或 `slide.parts.notesSlide()` 与 `drawingTextBodyToPlainText()` 显式读取。
+- **版式、母版与备注页对象门面**：当前经 `.parts` 已可直接读取对应 Part Model，待出现跨 Part 编排需求时再评估。
+- **跨层继承与主题色推导**：占位符位置/文本样式沿 Slide → Layout → Master 继承、`clrMapOvr` → `clrMap` → `Theme` 颜色槽位解析需先针对 PowerPoint 边界做专项实测后再另立设计。

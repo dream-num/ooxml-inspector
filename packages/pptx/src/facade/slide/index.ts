@@ -7,6 +7,9 @@ import type { SlideLayoutPart } from '../../parts/slide-layout/index.js';
 import type { SlideMasterPart } from '../../parts/slide-master/index.js';
 import type { SlidePart } from '../../parts/slide/index.js';
 
+import { wrapObjects } from './objects.js';
+import type { FPicture, FShape, FSlideObject } from './objects.js';
+
 /** 幻灯片及关联 Part 的模型入口。 @public */
 export interface SlideParts {
     readonly slide: SlidePart;
@@ -42,20 +45,31 @@ export class FSlide {
     /** 在 sldIdLst 中从 0 开始的位置。 */
     readonly index: number;
     readonly slideId: number;
+    /** 展示页码，隐藏页仍占号。 */
+    readonly slideNumber: number;
+    readonly hidden: boolean;
     readonly path: string;
     readonly rawPart: Part;
     readonly parts: SlideParts;
+
+    private cachedObjects: readonly FSlideObject[] | undefined;
+    private cachedShapes: readonly FShape[] | undefined;
+    private cachedPictures: readonly FPicture[] | undefined;
 
     /** @internal */
     constructor(
         index: number,
         slideId: number,
+        slideNumber: number,
         slide: SlidePart,
-        loadChart: (rId: string) => ChartPart,
+        private readonly strict: boolean,
+        private readonly loadChart: (rId: string) => ChartPart,
         related: Omit<SlideParts, 'slide' | 'charts'>,
     ) {
         this.index = index;
         this.slideId = slideId;
+        this.slideNumber = slideNumber;
+        this.hidden = slide.show === false;
         this.path = slide.path;
         this.rawPart = slide.rawPart;
         let charts: readonly ChartPart[] | undefined;
@@ -67,6 +81,28 @@ export class FSlide {
                 return charts;
             },
         };
+    }
+
+    /** 按声明顺序展开兼容分支，保留组合层级。 */
+    objects(): readonly FSlideObject[] {
+        this.cachedObjects ??= wrapObjects(this.parts.slide.cSld.spTree.children, {
+            strict: this.strict,
+            rawPart: this.rawPart,
+            loadChart: this.loadChart,
+        });
+        return this.cachedObjects;
+    }
+
+    /** 仅返回顶层形状。 */
+    shapes(): readonly FShape[] {
+        this.cachedShapes ??= this.objects().filter((object) => object.kind === 'shape');
+        return this.cachedShapes;
+    }
+
+    /** 仅返回顶层图片。 */
+    pictures(): readonly FPicture[] {
+        this.cachedPictures ??= this.objects().filter((object) => object.kind === 'picture');
+        return this.cachedPictures;
     }
 
     xmlDocument(): XmlDocument {

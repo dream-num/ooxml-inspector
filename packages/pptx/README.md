@@ -40,6 +40,8 @@ try {
     // 3. Slides & Related Parts: lazy FSlide, notes slide, layout, master, theme, and charts
     const slide = pres.slideAt(0);
     if (slide) {
+        console.log(slide.slideNumber, slide.hidden, slide.objects().map(o => o.kind));
+        for (const shape of slide.shapes()) console.log(shape.name, shape.text());
         console.log(slide.parts.notesSlide()?.cSld.spTree.children);
         console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
         console.log(slide.slideId, slide.path, slide.parts.slide.cSld.spTree.children);
@@ -62,6 +64,10 @@ try {
 
 `slideEntries` reads metadata only. Look up a slide by zero-based position with `slideAt(index)` or by slide ID with `slideById(id)`. Both return `undefined` for a missing entry. Call `slides()` to load all slides in document order. Invalid slide relationships raise `MISSING_SLIDE_PART` and invalid slide declarations raise `INVALID_SLIDE`.
 
+`slide.slideNumber` starts at `firstSlideNum` and counts hidden slides. `objects()` expands the selected compatibility branches in declaration order. Use `children()` to explore each group. `shapes()` and `pictures()` select only top-level objects. `shape.text()` returns `undefined` for an absent text body and an empty string for an empty paragraph. Use `drawingTextBodyToPlainText` for other text bodies.
+
+`imagePart()` reads the embedded image, `imageLink()` returns the original external target or canonical internal path, and `targetPart()` reads a content part. Invalid references raise `INVALID_SLIDE` on access. `graphicFrame.chart()` reads only the frame’s standard chart and shares its cache with `slide.parts.charts()`.
+
 `pres.parts.slideMasters()` and `slideLayouts()` follow master and layout references in document order, preserving duplicates. `pres.parts.theme()` reads the presentation's direct theme. `slide.parts.theme()` follows the slide's layout and master without falling back to the presentation theme or merging `themeOverride`. Missing optional relationships return `undefined`. All accessors in one presentation share instances by canonical path. Layout and master errors raise `INVALID_SLIDE_LAYOUT` and `INVALID_SLIDE_MASTER` respectively. Theme errors raise `DrawingMlError('INVALID_THEME')`.
 
 `slide.parts.notesSlide()` returns the associated `NotesSlidePart` or `undefined` if the slide has no notes relationship. Inspect the shapes in `cSld.spTree.children` for placeholder declarations and text. Multiple notes relationships, external or missing targets, and invalid notes slide declarations raise `INVALID_NOTES_SLIDE`.
@@ -71,6 +77,7 @@ try {
 ## Public API
 
 - **Entry & Facade**: `openPresentation`, `FPresentation`, `OpenPresentationOptions`, `PresentationParts`, `PresentationSlideEntry`, `FSlide`, `SlideParts`
+- **Canvas objects and text**: `FSlideObject`, `FShape`, `FPicture`, `FConnector`, `FGroupShape`, `FGraphicFrame`, `FContentPart`, `drawingTextBodyToPlainText`
 - **Part Model**: `PresentationPart`, `SlidePart`, `SlideExtension`, `NotesSlidePart`, `NotesSlideExtension`, `ColorMappingOverride`, `ColorMapping`, `CommonSlideData`, `ShapeTreeObject`, `SlideGraphic`, `ChartPart`, `SlideMasterIdEntry`, `NotesMasterIdEntry`, `HandoutMasterIdEntry`, `SlideIdEntry`, `SlideSize`, `SlideSizeType`, `NotesSize`, `PresentationConformance`, `PresentationExtension`, `UnknownExtension`, `XmlPartModel`, plus related canvas and DrawingML data types (see `.d.ts`)
 - **Layouts and masters**: `SlideLayoutPart`, `SlideLayoutType`, `SlideLayoutExtension`, `SlideMasterPart`, `SlideMasterExtension`, `SlideLayoutIdEntry`, `SlideHeaderFooter`, `HeaderFooterExtension`
 - **Themes**: `ThemePart`, `ThemeElements`, `ThemeFont`, `ThemeFontScheme`, `ThemeFormatScheme`, `FontCollection`, `SupplementalFont`, `ColorScheme`, `CustomColor`, `ExtraColorScheme`

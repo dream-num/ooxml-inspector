@@ -1,6 +1,6 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
-import { isPresentationNs } from '../../common/namespace.js';
+import { PRESENTATION_STRICT_NS, isPresentationNs } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { PptxError } from '../../errors.js';
@@ -28,6 +28,13 @@ export interface SlidePart extends XmlPartModel {
 const order = ['cSld', 'clrMapOvr', 'transition', 'timing', 'extLst'];
 
 export function parseSlidePart(part: Part): SlidePart {
+    return parseSlidePartWithVariant(part).slide;
+}
+
+export function parseSlidePartWithVariant(part: Part): {
+    readonly slide: SlidePart;
+    readonly strict: boolean;
+} {
     const path = part.path;
     const bytes = part.bytes();
     return readXmlBytes(bytes, (r) => {
@@ -67,7 +74,7 @@ export function parseSlidePart(part: Part): SlidePart {
                     r.skipElement();
             }
         });
-        return {
+        const slide = {
             path,
             rawPart: part,
             xmlDocument: createLazyXmlDocument(bytes),
@@ -78,5 +85,6 @@ export function parseSlidePart(part: Part): SlidePart {
             show,
             ...extensions,
         };
+        return { slide, strict: ns === PRESENTATION_STRICT_NS };
     });
 }

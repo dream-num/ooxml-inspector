@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { openPresentation, openWorkbook, pptx, xlsx } from '../src/index.js';
+import type { FSlideObject } from '../src/pptx.js';
+import * as pptxSubpath from '../src/pptx.js';
 import { FPresentation, FSlide, openPresentation as openPptxFromSubpath } from '../src/pptx.js';
 import type {
     FAlignment,
@@ -65,6 +67,26 @@ describe('ooxml-inspector aggregate entry', () => {
         expect(p3.slides()[0]?.parts.slide.clrMapOvr).toEqual({ type: 'master' });
         expect(p3.slideAt(0)?.parts.charts()).toEqual([]);
         expectTypeOf(p3.slides()).toEqualTypeOf<readonly pptx.FSlide[]>();
+        expectTypeOf<FSlideObject>().toEqualTypeOf<pptx.FSlideObject>();
+        expectTypeOf(p3.slides()[0]?.objects()).toEqualTypeOf<
+            readonly FSlideObject[] | undefined
+        >();
+        for (const key of [
+            'FShape',
+            'FPicture',
+            'FConnector',
+            'FGroupShape',
+            'FGraphicFrame',
+            'FContentPart',
+            'drawingTextBodyToPlainText',
+        ] as const) {
+            expect(pptxSubpath[key]).toBeTypeOf('function');
+            expect(pptx[key]).toBe(pptxSubpath[key]);
+        }
+        const shape = p1.slideAt(0)?.shapes()[0];
+        expect(shape).toBeInstanceOf(pptxSubpath.FShape);
+        if (!shape?.partModel.txBody) expect.fail('缺少标题文本');
+        expect(pptx.drawingTextBodyToPlainText(shape.partModel.txBody)).toBe(shape.text());
         expect(p1.slideCount).toBe(2);
         expect(p2.firstSlideNum).toBe(3);
         expect(p3.slideSize).toEqual({ cx: 9144000, cy: 6858000, type: 'screen4x3' });
