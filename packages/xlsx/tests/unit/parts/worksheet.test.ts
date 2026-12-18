@@ -27,6 +27,83 @@ function makeWorksheetPart(xml: string) {
     return part;
 }
 
+describe('工作表和自动筛选的标识', () => {
+    const xr = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
+    const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+
+    it('按命名空间读取，分别保留工作表和筛选的省略', () => {
+        const sheet = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${xr}" r:uid="&#x9;${uid} ">
+                <autoFilter uid="ignored"/>
+            </worksheet>`,
+            ),
+        );
+        expect(sheet.uid).toBe(uid);
+        expect(sheet.autoFilter).toHaveProperty('uid', undefined);
+
+        const filtered = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:xr="urn:other" xr:uid="other">
+                <autoFilter xmlns:x="${xr}" x:uid="${uid}"/>
+            </worksheet>`,
+            ),
+        );
+        expect(filtered.uid).toBeUndefined();
+        expect(filtered.autoFilter?.uid).toBe(uid);
+    });
+
+    it.each([
+        ['worksheet', ''],
+        ['worksheet', uid.toLowerCase()],
+        ['autoFilter', uid.slice(1, -1)],
+        ['autoFilter', `&#xA0;${uid}`],
+    ])('拒绝 %s 上不符合 ST_Guid 的 xr:uid %s', (element, value) => {
+        const attr = `xr:uid="${value}"`;
+        expectError(
+            `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:xr="${xr}" ${element === 'worksheet' ? attr : ''}>
+                <autoFilter ${element === 'autoFilter' ? attr : ''}/>
+            </worksheet>`,
+            'INVALID_WORKSHEET',
+        );
+    });
+});
+
+describe('工作表超链接的修订标识', () => {
+    const xr = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
+    const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+
+    it('区分标识、关系和工作表，按命名空间读取并保留多格引用', () => {
+        const sheet = parseWorksheetPart(
+            makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}"
+                xmlns:rev="${xr}" xmlns:xr="urn:other" rev:uid="${uid}">
+                <sheetData/><hyperlinks>
+                    <hyperlink ref="a1:b1" r:id="rId1" rev:uid="&#x9;${uid}&#xD;"/>
+                    <hyperlink ref="C1" r:id="rId1" uid="ignored" xr:uid="ignored"/>
+                    <hyperlink ref="D1" location="Main!E1" rev:uid="${uid}"/>
+                </hyperlinks>
+            </worksheet>`),
+        );
+        expect(sheet.hyperlinks).toMatchObject([
+            { ref: 'A1:B1', rId: 'rId1', uid },
+            { ref: 'C1', rId: 'rId1', uid: undefined },
+            { ref: 'D1', rId: undefined, uid },
+        ]);
+    });
+
+    it.each(['', uid.toLowerCase(), uid.slice(1, -1), `&#xA0;${uid}`])(
+        '拒绝不符合 ST_Guid 的标识 %s',
+        (value) => {
+            expectError(
+                `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:xr="${xr}"><sheetData/>
+                    <hyperlinks><hyperlink ref="A1" location="Main!B1" xr:uid="${value}"/></hyperlinks>
+                </worksheet>`,
+                'INVALID_WORKSHEET',
+            );
+        },
+    );
+});
+
 describe('parts/worksheet (parseWorksheetPart)', () => {
     it('faithfully streams dimension, sheetFormatPr, multi-<cols>, rows, cells, formulas, merges, and lazy xmlDocument()', () => {
         const part = makeWorksheetPart(
@@ -349,6 +426,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         );
 
         expect(ws.dataValidations).toEqual({
+            count: 2,
             disablePrompts: true,
             xWindow: 10,
             yWindow: 20,
@@ -908,6 +986,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
             },
         ]);
         expect(ws.sortState).toEqual({
+            extLst: [],
             ref: 'A1:B10',
             columnSort: undefined,
             caseSensitive: true,
@@ -1148,6 +1227,36 @@ describe('工作表 x14 迷你图', () => {
     });
 });
 
+describe('标准数据验证的计数与标识', () => {
+    const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+    function xml(count: string, id: string) {
+        return `<worksheet xmlns="${SPREADSHEET_STRICT_NS}"
+            xmlns:rev="http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
+            xmlns:xr="urn:other" rev:uid="${uid}">
+            <sheetData/>
+            <dataValidations ${count}>
+                <dataValidation sqref="A1 A3" rev:uid="${id}"/>
+                <dataValidation sqref="B1" uid="ignored" xr:uid="ignored"/>
+            </dataValidations>
+        </worksheet>`;
+    }
+
+    it.each([undefined, 0, 3, 4294967295])('独立保留 count=%s 和每条规则的标识', (count) => {
+        const attr = count === undefined ? '' : `count="${count}"`;
+        const sheet = parseWorksheetPart(makeWorksheetPart(xml(attr, `&#x9;${uid}&#xD;`)));
+        expect(sheet.dataValidations).toHaveProperty('count', count);
+        expect(sheet.dataValidations?.dataValidations).toMatchObject([
+            { sqref: 'A1 A3', uid },
+            { sqref: 'B1', uid: undefined },
+        ]);
+    });
+
+    it.each(['', uid.toLowerCase(), uid.slice(1, -1), `&#xA0;${uid}`])(
+        '拒绝不符合 ST_Guid 的标识 %s',
+        (id) => expectError(xml('', id), 'INVALID_WORKSHEET'),
+    );
+});
+
 describe('工作表 x14 数据验证扩展', () => {
     const uri = '{cce6a557-97bc-4b89-adb6-d9c93caab3df}';
     const formula = '<v:formula1><m:f>Sheet2!$A$1:$A$3</m:f></v:formula1>';
@@ -1300,6 +1409,7 @@ describe('工作表 x14 数据验证扩展', () => {
         extension(refs, 'type="bad"'),
         extension(refs, 'allowBlank="yes"'),
         extension(refs, 'r:uid="bad"'),
+        extension(refs, 'r:uid="&#xA0;{ABCDEF01-2345-6789-ABCD-0123456789AB}"'),
         extension(refs, '', 'count="-1"'),
     ])('拒绝非法扩展载荷 %s', (payload) => {
         expect(() => parse(payload)).toThrowError(
@@ -1425,7 +1535,286 @@ describe('工作表 x14 条件格式与数据条', () => {
         });
     });
 
-    it('跳过未建模的 x14 colorScale、iconSet 与 dxf 子树，并可通过 xmlDocument 查看', () => {
+    describe('x14 内联差量格式', () => {
+        const expression = (body: string, priority = 1) =>
+            `<x:cfRule type="expression" id="${id}" priority="${priority}"><m:f>B1&gt;0</m:f>${body}</x:cfRule>`;
+        it('区分空 dxf 与省略，保留同一标识的多条规则和子扩展原文', () => {
+            const sheet = parse(`${expression('')}${expression('<x:dxf/>', 2)}
+                ${expression('<x:dxf><font><b val="0"/></font><numFmt numFmtId="172" formatCode="0_x002E_0"/><extLst><ext uri="extra"/></extLst></x:dxf><x:extLst><ext uri="rule"/></x:extLst>', 3)}
+                <m:sqref>B1:B5</m:sqref>`);
+            const ext = sheet.extLst[0];
+            if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+            const rules = ext.conditionalFormattings[0]?.cfRules;
+            expect(rules).toHaveLength(3);
+            expect(rules?.[0]?.dxf).toBeUndefined();
+            expect(rules?.[1]?.dxf).toStrictEqual({
+                font: undefined,
+                numFmt: undefined,
+                fill: undefined,
+                alignment: undefined,
+                border: undefined,
+                protection: undefined,
+            });
+            expect(rules?.[2]).toMatchObject({
+                id,
+                priority: 3,
+                dxf: {
+                    font: { b: false, i: undefined },
+                    numFmt: { numFmtId: 172, formatCode: '0.0' },
+                },
+            });
+            expect(rules?.[2]?.extLst).toMatchObject([{ type: 'unknown', uri: 'rule' }]);
+            expect(sheet.xmlDocument().root.rawStr()).toContain('uri="extra"');
+        });
+        it('无样式表时直接读取 SpreadsheetML 子元素', () => {
+            const body = `<x:dxf>
+                <fill><patternFill patternType="solid"><fgColor theme="3"/></patternFill></fill>
+                <alignment horizontal="right" wrapText="false"/>
+                <border><left style="dotted"><color indexed="5"/></left></border>
+                <protection locked="1" hidden="0"/>
+            </x:dxf>`;
+            const ext = parse(expression(body)).extLst[0];
+            if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+            expect(ext.conditionalFormattings[0]?.cfRules[0]?.dxf).toMatchObject({
+                fill: { patternFill: { patternType: 'solid', fgColor: { theme: 3 } } },
+                alignment: { horizontal: 'right', wrapText: false },
+                border: { left: { style: 'dotted', color: { indexed: 5 } } },
+                protection: { locked: true, hidden: false },
+            });
+        });
+        it.each([
+            '<font/><font/>',
+            '<protection/><font/>',
+            '<extLst/><border/>',
+            '<x:font/>',
+            '<notAStyle/>',
+            '<font><color rgb="FFF"/></font>',
+            '<numFmt numFmtId="5"/>',
+            '<fill><patternFill patternType="bad"/></fill>',
+            '<alignment horizontal="wrong"/>',
+            '<border><bottom style="bad"/></border>',
+            '<protection hidden="no"/>',
+        ])('内联样式错误保留工作表路径与原始原因 %s', (body) => {
+            expect(() => parse(expression(`<x:dxf>${body}</x:dxf>`))).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_WORKSHEET',
+                    path: '/xl/worksheets/sheet1.xml',
+                    cause: expect.objectContaining({ code: 'INVALID_STYLES' }),
+                }),
+            );
+        });
+        it.each([
+            expression('<dxf/>'),
+            '<x:cfRule type="expression"><m:f>A1</m:f><x:dxf/></x:cfRule>',
+            '<x:cfRule type="colorScale" priority="1"><x:dxf/></x:cfRule>',
+            '<x:cfRule type="iconSet" priority="1"><x:dxf/></x:cfRule>',
+            expression('<x:colorScale/><x:dxf/>'),
+            expression('<x:iconSet/><x:dxf/>'),
+            expression('<x:dxf/><x:dxf/>'),
+            expression('<x:extLst/><x:dxf/>'),
+            rule(
+                `<x:dataBar negativeBarColorSameAsPositive="1" axisPosition="none">${min}${max}</x:dataBar><x:dxf/>`,
+            ),
+            '<x:cfRule priority="1" type="dataBar"><x:dataBar negativeBarColorSameAsPositive="1" axisPosition="none"><x:cfvo type="min"/><x:cfvo type="max"/><x:fillColor rgb="FF123456"/></x:dataBar><x:dxf/></x:cfRule>',
+            '<x:cfRule priority="1" type="colorScale"><x:colorScale><x:cfvo type="min"/><x:cfvo type="max"/><x:color/><x:color/></x:colorScale><x:dxf/></x:cfRule>',
+            `<x:cfRule priority="1" type="iconSet"><x:iconSet>${'<x:cfvo type="percent"/>'.repeat(3)}</x:iconSet><x:dxf/></x:cfRule>`,
+        ])('拒绝内联差量格式位置冲突 %s', (body) => {
+            expect(() => parse(body)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+            );
+        });
+    });
+
+    describe('x14 色阶', () => {
+        const low = '<x:cfvo type="min"/>';
+        const mid = '<x:cfvo type="percentile"><m:f>50</m:f></x:cfvo>';
+        const high = '<x:cfvo type="max"/>';
+        const color = '<x:color rgb="FF102030"/>';
+        const pair = color.repeat(2);
+        const triple = color.repeat(3);
+        const scale = (body: string) => `<x:colorScale>${body}</x:colorScale>`;
+        const scaleRule = (body: string) =>
+            `<x:cfRule type="colorScale" priority="4">${scale(body)}</x:cfRule>`;
+
+        it('分开保留规则公式和各阈值公式，按位置对应三种颜色', () => {
+            const body = `<x:cfRule type="colorScale" priority="4" activePresent="true">
+                <m:f>C1&gt;0</m:f>
+                <x:colorScale>
+                    <x:cfvo type="formula"><m:f>Bounds!$A$1</m:f><x:extLst><ext uri="value"/></x:extLst></x:cfvo>
+                    ${mid}${high}
+                    <x:color theme="4" tint="-0.25"/><x:color indexed="7"/>${color}
+                </x:colorScale><x:extLst/>
+            </x:cfRule><m:sqref>C1:C5</m:sqref>`;
+            const sheet = parse(body);
+            const ext = sheet.extLst[0];
+            if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+            expect(ext.uri).toBe('{78C0D931-6437-407D-A8EE-F0AAD7539E65}');
+            const result = ext.conditionalFormattings[0]?.cfRules[0];
+            expect(result).toMatchObject({
+                priority: 4,
+                activePresent: true,
+                f: ['C1>0'],
+                colorScale: {
+                    cfvos: [
+                        {
+                            type: 'formula',
+                            f: 'Bounds!$A$1',
+                            gte: undefined,
+                            extLst: [{ type: 'unknown', uri: 'value' }],
+                        },
+                        { type: 'percentile', f: '50' },
+                        { type: 'max', f: undefined },
+                    ],
+                    colors: [
+                        { theme: 4, tint: -0.25 },
+                        { indexed: 7, tint: undefined },
+                        { rgb: 'FF102030' },
+                    ],
+                },
+            });
+            expect(sheet.xmlDocument().root.rawStr()).toContain('Bounds!$A$1');
+        });
+
+        it('保留两端的显式数字和百分比，允许省略 xm:f', () => {
+            const ext = parse(
+                scaleRule(
+                    `<x:cfvo type="num"><m:f>0</m:f></x:cfvo><x:cfvo type="percent"/><x:color auto="0"/>${color}`,
+                ),
+            ).extLst[0];
+            if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+            expect(ext.conditionalFormattings[0]?.cfRules[0]?.colorScale).toMatchObject({
+                cfvos: [
+                    { type: 'num', f: '0' },
+                    { type: 'percent', f: undefined },
+                ],
+                colors: [{ auto: false }, { rgb: 'FF102030' }],
+            });
+        });
+
+        it('标准色阶的 formula 在 colorScale 之后会使工作表读取失败', () => {
+            const malformed = `<conditionalFormatting sqref="C1:C5"><cfRule type="colorScale" priority="1">
+                <colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFF7128"/><color rgb="FFFFEF9C"/></colorScale>
+                <formula>C1&gt;0</formula></cfRule></conditionalFormatting>`;
+            expect(() => parse(scaleRule(`${low}${high}${pair}`), malformed)).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_WORKSHEET',
+                    path: '/xl/worksheets/sheet1.xml',
+                }),
+            );
+        });
+
+        it.each([
+            '',
+            `${low}${pair}`,
+            `${low}${high}${color}`,
+            `${low}${high}${triple}`,
+            `${low}${mid}${high}${pair}`,
+            `${low}${mid}${mid}${high}${color.repeat(4)}`,
+            `${low}${color}${high}${color}`,
+            `${high}${high}${pair}`,
+            `${low}${low}${pair}`,
+            `${low}${low}${high}${triple}`,
+            `${low}${high}${high}${triple}`,
+            `${min}${high}${pair}`,
+            `${low}${max}${pair}`,
+            `<x:cfvo type="num" gte="1"/>${high}${pair}`,
+            `${low}<x:cfvo type="max"><m:f>5</m:f></x:cfvo>${pair}`,
+            `${low}<x:cfvo type="num"><x:f>2</x:f></x:cfvo>${pair}`,
+            `${low}${high}${color}<color/>`,
+            `${low}${high}${color}<x:color tint="1.1"/>`,
+            `${low}${high}${color}<x:color rgb="FFFF"/>`,
+            `${low}${high}${color}<x:color><x:color/></x:color>`,
+            `${low}${high}${pair}<x:extLst/>`,
+        ])('拒绝非法数量、顺序、阈值与颜色 %s', (body) => {
+            expect(() => parse(scaleRule(body))).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_WORKSHEET',
+                    path: '/xl/worksheets/sheet1.xml',
+                }),
+            );
+        });
+
+        it.each([
+            '<x:cfRule type="colorScale" priority="1"/>',
+            `<x:cfRule type="expression" priority="1">${scale(`${low}${high}${pair}`)}</x:cfRule>`,
+            `<x:cfRule type="colorScale" priority="1">${scale(`${low}${high}${pair}`)}<x:dataBar>${min}${max}</x:dataBar></x:cfRule>`,
+        ])('拒绝与规则类型冲突的色阶 %s', (body) => {
+            expect(() => parse(body)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+            );
+        });
+    });
+
+    describe('x14 图标集', () => {
+        const threshold = '<x:cfvo type="percent"><m:f>0</m:f></x:cfvo>';
+        const three = threshold.repeat(3);
+        const noIcon = '<x:cfIcon iconSet="NoIcons" iconId="0"/>';
+        function iconRule(children: string, attrs = '') {
+            return `<x:cfRule type="iconSet" priority="1"><x:iconSet ${attrs}>${children}</x:iconSet></x:cfRule>`;
+        }
+        it('保留省略的类型、忽略的属性和自定义图标声明顺序', () => {
+            const body = `${three}${noIcon}<x:cfIcon iconSet="4Rating" iconId="3"/><x:cfIcon iconSet="5Boxes" iconId="4"/>`;
+            const ext = parse(iconRule(body, 'custom="1" percent="0" reverse="1"')).extLst[0];
+            if (ext?.type !== 'conditionalFormattings') throw new Error('缺少 x14 条件格式');
+            const icons = ext.conditionalFormattings[0]?.cfRules[0]?.iconSet;
+            expect(icons).toMatchObject({
+                iconSet: undefined,
+                custom: true,
+                percent: false,
+                reverse: true,
+                showValue: undefined,
+                cfIcons: [
+                    { iconSet: 'NoIcons', iconId: 0 },
+                    { iconSet: '4Rating', iconId: 3 },
+                    { iconSet: '5Boxes', iconId: 4 },
+                ],
+            });
+            expect(icons?.cfvos).toHaveLength(3);
+        });
+        it.each([
+            iconRule(threshold.repeat(2)),
+            iconRule(three, 'custom="on"'),
+            iconRule(
+                `${three}${noIcon.repeat(2)}<x:cfIcon iconId="0" iconSet="3Stars"><x:bad/></x:cfIcon>`,
+                'custom="1"',
+            ),
+            iconRule(
+                `${three}${noIcon.repeat(2)}<x:cfIcon iconId="0" iconSet="3Stars"/>`,
+                'custom="0"',
+            ),
+            `<x:cfRule type="expression" priority="1"><x:iconSet>${three}</x:iconSet></x:cfRule>`,
+            iconRule(threshold.repeat(6)),
+            iconRule(three, 'iconSet="3Unknown"'),
+            iconRule(three, 'reverse="on"'),
+            iconRule(three, 'custom="true"'),
+            iconRule(`${three}${noIcon}`),
+            iconRule(`${three}${noIcon}${threshold}`, 'custom="true"'),
+            iconRule(`${three}${noIcon.repeat(2)}`, 'custom="true"'),
+            iconRule(`${three}${noIcon.repeat(4)}`, 'custom="true"'),
+            iconRule(
+                `${three}${noIcon.repeat(2)}<x:cfIcon iconSet="NoIcons" iconId="1"/>`,
+                'custom="true"',
+            ),
+            iconRule(
+                `${three}${noIcon.repeat(2)}<x:cfIcon iconSet="3Triangles" iconId="3"/>`,
+                'custom="true"',
+            ),
+            iconRule(`${three}${noIcon.repeat(2)}<x:cfIcon iconSet="3Stars"/>`, 'custom="true"'),
+            iconRule(`${three}${noIcon.repeat(2)}<x:cfIcon iconId="0"/>`, 'custom="true"'),
+            iconRule(`${min}${three}`),
+            iconRule(`${three}<x:cfvo type="max"/>`),
+            '<x:cfRule type="iconSet" priority="1"/>',
+        ])('拒绝非法图标或阈值 %s', (body) => {
+            expect(() => parse(body)).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_WORKSHEET',
+                    path: '/xl/worksheets/sheet1.xml',
+                }),
+            );
+        });
+    });
+
+    it('混合规则可同时读取色阶、图标集和 XML Tree 中的源码片段', () => {
         const sheet = parse(
             `<x:cfRule type="colorScale" priority="1"><x:colorScale><x:cfvo type="min"/><x:cfvo type="max"/><x:color rgb="FFFF0000"/><x:color rgb="FF00FF00"/></x:colorScale></x:cfRule>
             <x:cfRule type="iconSet" priority="2"><x:iconSet iconSet="3Triangles"><x:cfvo type="percent"><m:f>0</m:f></x:cfvo><x:cfvo type="percent"><m:f>33</m:f></x:cfvo><x:cfvo type="percent"><m:f>67</m:f></x:cfvo></x:iconSet></x:cfRule>
@@ -1436,9 +1825,25 @@ describe('工作表 x14 条件格式与数据条', () => {
         if (ext?.type !== 'conditionalFormattings')
             throw new Error('missing conditionalFormattings');
         expect(ext.conditionalFormattings[0]?.cfRules).toMatchObject([
-            { type: 'colorScale', priority: 1, dataBar: undefined },
-            { type: 'iconSet', priority: 2, dataBar: undefined },
-            { type: 'expression', priority: 3, f: ['A1>0'], dataBar: undefined },
+            {
+                type: 'colorScale',
+                priority: 1,
+                dataBar: undefined,
+                colorScale: { colors: [{ rgb: 'FFFF0000' }, { rgb: 'FF00FF00' }] },
+            },
+            {
+                type: 'iconSet',
+                priority: 2,
+                dataBar: undefined,
+                iconSet: { iconSet: '3Triangles' },
+            },
+            {
+                type: 'expression',
+                priority: 3,
+                f: ['A1>0'],
+                dataBar: undefined,
+                dxf: { fill: { patternFill: { bgColor: { rgb: 'FFFFFF00' } } } },
+            },
         ]);
         const raw = sheet.xmlDocument().root.rawStr();
         expect(raw).toContain('3Triangles');
@@ -1521,4 +1926,446 @@ describe('工作表 x14 条件格式与数据条', () => {
             expect.objectContaining({ code: 'INVALID_CELL_REF', cellRef: 'B0' }),
         );
     });
+});
+
+describe('筛选和排序的扩展列表', () => {
+    function parse(body: string, ns = SPREADSHEET_NS) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:p="urn:probe"><sheetData/>${body}</worksheet>`,
+            ),
+        );
+    }
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])('按所属元素和顺序保留扩展 (%s)', (ns) => {
+        const sheet = parse(
+            `<autoFilter ref="A1:B8">
+            <filterColumn colId="0"><extLst><ext uri=" col "><p:key p:id="7"/></ext></extLst></filterColumn>
+            <filterColumn colId="1"><p:extLst/><filters><filter val="x"/></filters></filterColumn>
+            <sortState ref="A2:B8"><sortCondition ref="A2:A8"/><extLst><ext uri="nested"><p:key/></ext></extLst></sortState>
+            <extLst><ext uri="a"><p:first/></ext><ext uri="a"><p:second/></ext><ext><p:third/></ext></extLst>
+        </autoFilter>
+        <sortState ref="D1:D4"><extLst><ext uri="sheet"><p:key/></ext></extLst></sortState>`,
+            ns,
+        );
+        const filter = sheet.autoFilter;
+        const col = filter?.filterColumns[0]?.extLst[0];
+        expect(col).toMatchObject({ type: 'unknown', uri: 'col' });
+        expect(col?.node.child('key', 'urn:probe')?.attr('id', 'urn:probe')).toBe('7');
+        expect(filter?.filterColumns[1]?.extLst).toEqual([]);
+        expect(filter?.sortState?.extLst[0]?.uri).toBe('nested');
+        expect(sheet.sortState?.extLst[0]?.uri).toBe('sheet');
+        expect(filter?.extLst.map((e) => [e.uri, e.node.children()[0]?.name])).toEqual([
+            ['a', 'first'],
+            ['a', 'second'],
+            [undefined, 'third'],
+        ]);
+        expect(sheet.extLst).toEqual([]);
+    });
+
+    it('空扩展列表也参与结构校验，且不占用排序键名额', () => {
+        const keys = '<sortCondition ref="A2:A8"/>'.repeat(64);
+        const sheet = parse(`<autoFilter><filterColumn colId="0"><extLst/></filterColumn>
+            <sortState ref="A2:A8">${keys}<extLst/><p:extra/></sortState><extLst/><p:extra/></autoFilter>`);
+        expect(sheet.autoFilter?.extLst).toEqual([]);
+        expect(sheet.autoFilter?.filterColumns[0]?.extLst).toEqual([]);
+        expect(sheet.autoFilter?.sortState?.extLst).toEqual([]);
+        expect(sheet.autoFilter?.sortState?.sortConditions).toHaveLength(64);
+    });
+
+    it.each([
+        '<autoFilter><extLst/><unknown/></autoFilter>',
+        '<sortState ref="A1:A4"><extLst/><unknown/></sortState>',
+        '<autoFilter><extLst/><extLst/></autoFilter>',
+        '<autoFilter><extLst/><filterColumn colId="0"/></autoFilter>',
+        '<autoFilter><extLst/><sortState ref="A1:A4"/></autoFilter>',
+        '<autoFilter><filterColumn colId="0"><extLst/><extLst/></filterColumn></autoFilter>',
+        '<autoFilter><filterColumn colId="0"><filters/><extLst/></filterColumn></autoFilter>',
+        '<autoFilter><filterColumn colId="0"><extLst/><top10 val="3"/></filterColumn></autoFilter>',
+        '<sortState ref="A1:A4"><extLst/><extLst/></sortState>',
+        '<sortState ref="A1:A4"><extLst/><sortCondition ref="A1:A4"/></sortState>',
+        '<sortState ref="A1:A4"><extLst><bad/></extLst></sortState>',
+        '<autoFilter><extLst><bad/></extLst></autoFilter>',
+        '<autoFilter><filterColumn colId="1"><extLst><bad/></extLst></filterColumn></autoFilter>',
+    ])('拒绝重复、错序、互斥或子元素错误的声明 %s', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+});
+
+describe('工作表合并计算', () => {
+    function parse(body: string, strict = false) {
+        const ns = strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+        const rel = strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:r="${rel}" xmlns:e="urn:other"><sheetData/>${body}</worksheet>`,
+            ),
+        ).dataConsolidate;
+    }
+
+    it('区分省略、空声明和显式默认值', () => {
+        expect(parse('<e:dataConsolidate/>')).toBeUndefined();
+        expect(parse('<dataConsolidate/>')).toStrictEqual({
+            function: undefined,
+            startLabels: undefined,
+            leftLabels: undefined,
+            topLabels: undefined,
+            link: undefined,
+            dataRefs: undefined,
+        });
+        expect(
+            parse(
+                '<dataConsolidate function="sum" startLabels="0" leftLabels="true" topLabels="false" link="0"><dataRefs/></dataConsolidate>',
+            ),
+        ).toStrictEqual({
+            function: 'sum',
+            startLabels: false,
+            leftLabels: true,
+            topLabels: false,
+            link: false,
+            dataRefs: { count: undefined, items: [] },
+        });
+    });
+
+    it('保留 Strict 的来源顺序、重复项、计数和未解析的关系 ID', () => {
+        const value = parse(
+            `<dataConsolidate function="stdDevp" startLabels="1">
+            <dataRefs count=" +02 ">
+                <dataRef sheet="Q_x0020_1" ref="a1:b5" r:id="other"/>
+                <e:dataRef/>
+                <dataRef name="North_x005F_x0041_"/>
+                <dataRef name="North_x005F_x0041_"/>
+            </dataRefs>
+        </dataConsolidate>`,
+            true,
+        );
+        expect(value).toStrictEqual({
+            function: 'stdDevp',
+            startLabels: true,
+            leftLabels: undefined,
+            topLabels: undefined,
+            link: undefined,
+            dataRefs: {
+                count: 2,
+                items: [
+                    { ref: 'a1:b5', sheet: 'Q 1', name: undefined, rId: 'other' },
+                    { ref: undefined, sheet: undefined, name: 'North_x0041_', rId: undefined },
+                    { ref: undefined, sheet: undefined, name: 'North_x0041_', rId: undefined },
+                ],
+            },
+        });
+    });
+
+    it('接受外部名称和绝对区域，保持原文', () => {
+        expect(
+            parse(
+                '<dataConsolidate><dataRefs count="0"><dataRef name="Sales" r:id="rId2"/><dataRef sheet="S" ref="$A$1"/></dataRefs></dataConsolidate>',
+            )?.dataRefs,
+        ).toMatchObject({
+            count: 0,
+            items: [
+                { name: 'Sales', rId: 'rId2' },
+                { sheet: 'S', ref: '$A$1' },
+            ],
+        });
+    });
+
+    it('仅 Transitional 允许 leftLabels', () => {
+        expect(() => parse('<dataConsolidate leftLabels="0"/>', true)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+
+    it.each([
+        '<dataConsolidate/><dataConsolidate/>',
+        '<dataConsolidate/><sortState ref="A1"/>',
+        '<mergeCells/><dataConsolidate/>',
+        '<dataConsolidate function="SUM"/>',
+        '<dataConsolidate topLabels="yes"/>',
+        '<dataConsolidate leftLabels="&#160;1"/>',
+        '<dataConsolidate><dataRefs count="2&#160;"/></dataConsolidate>',
+        '<dataConsolidate link="2"/>',
+        '<dataConsolidate><dataRef name="n"/></dataConsolidate>',
+        '<dataConsolidate><dataRefs/><dataRefs/></dataConsolidate>',
+        '<dataConsolidate><dataRefs count="4294967296"/></dataConsolidate>',
+        ...[
+            '<bad/>',
+            '<dataRef/>',
+            '<dataRef ref="A1"/>',
+            '<dataRef sheet="S"/>',
+            '<dataRef name="n" sheet="S" ref="A1"/>',
+            '<dataRef name="n" ref="A1"/>',
+            '<dataRef name="n" sheet="S"/>',
+            '<dataRef name="n" r:id=" "/>',
+            '<dataRef name="n"><bad/></dataRef>',
+        ].map((x) => `<dataConsolidate><dataRefs>${x}</dataRefs></dataConsolidate>`),
+    ])('拒绝非法声明 %s', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+
+    it('指出来源区域的错误位置', () => {
+        expect(() =>
+            parse(
+                '<dataConsolidate><dataRefs><dataRef sheet="S" ref="B2:A1"/></dataRefs></dataConsolidate>',
+            ),
+        ).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_CELL_REF',
+                cellRef: 'B2:A1',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+});
+
+describe('工作表模拟分析方案', () => {
+    const input = '<inputCells r="a2" val=""/>';
+    const scenario = `<scenario name="A">${input}</scenario>`;
+    const scenarios = `<scenarios>${scenario}</scenarios>`;
+    function read(body: string, ns: string = SPREADSHEET_NS) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:f="urn:foreign"><sheetData/>${body}</worksheet>`,
+            ),
+        ).scenarios;
+    }
+
+    it('区分省略、空值与显式声明，忽略外部命名空间的同名元素', () => {
+        expect(read('<f:scenarios/>')).toBeUndefined();
+        expect(read(`<scenarios sqref="">${scenario}</scenarios>`)?.sqref).toBe('');
+        expect(read(`<scenarios sqref=" ">${scenario}</scenarios>`)?.sqref).toBe(' ');
+        expect(read(`<scenarios><f:scenario/>${scenario}</scenarios>`)).toStrictEqual({
+            current: undefined,
+            show: undefined,
+            sqref: undefined,
+            items: [
+                {
+                    name: 'A',
+                    count: undefined,
+                    locked: undefined,
+                    hidden: undefined,
+                    user: undefined,
+                    comment: undefined,
+                    inputCells: [
+                        {
+                            r: 'a2',
+                            val: '',
+                            deleted: undefined,
+                            undone: undefined,
+                            numFmtId: undefined,
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+        '保留顺序、声明数与索引，不解析引用或执行方案 (%s)',
+        (ns) => {
+            const result = read(
+                `<scenarios current=" +01 " show="0" sqref="a2 B3:C4">
+            <scenario name="A_x000A_B" count="3" locked="false" hidden=" 1 " user="U_x000D_" comment=" _x005F_x0041_ ">
+                <f:inputCells/><inputCells r="a2" val=" 0012_x000A_" deleted="true" undone="0" numFmtId="4294967295"/>${input}
+            </scenario>${scenario}</scenarios>`,
+                ns,
+            );
+            expect(result).toMatchObject({
+                current: 1,
+                show: 0,
+                sqref: 'a2 B3:C4',
+                items: [
+                    {
+                        name: 'A\nB',
+                        count: 3,
+                        locked: false,
+                        hidden: true,
+                        user: 'U\r',
+                        comment: ' _x0041_ ',
+                        inputCells: [
+                            {
+                                r: 'a2',
+                                val: ' 0012\n',
+                                deleted: true,
+                                undone: false,
+                                numFmtId: 4294967295,
+                            },
+                            { r: 'a2', val: '' },
+                        ],
+                    },
+                    { name: 'A' },
+                ],
+            });
+            expect(read(`<scenarios current="42">${scenario}</scenarios>`, ns)?.current).toBe(42);
+        },
+    );
+
+    it.each([
+        scenarios + scenarios,
+        `<autoFilter/>${scenarios}`,
+        `${scenarios}<sheetProtection/>`,
+        '<scenarios/>',
+        '<scenarios><f:scenario/></scenarios>',
+        '<scenarios><other/></scenarios>',
+        `<scenarios>${scenario}${scenario.replace('name="A"', 'name="_x0041_"')}</scenarios>`,
+        scenarios.replace(input, ''),
+        scenarios.replace(input, '<other/>'),
+        scenarios.replace('/>', '><other/></inputCells>'),
+        scenarios.replace('name="A"', ''),
+        scenarios.replace('r="a2"', ''),
+        scenarios.replace('val=""', ''),
+        scenarios.replace('name=', 'count="-1" name='),
+        scenarios.replace('name=', 'locked="yes" name='),
+        scenarios.replace('name=', 'hidden="2" name='),
+        scenarios.replace('val=', 'deleted="False" val='),
+        scenarios.replace('val=', 'undone="" val='),
+        scenarios.replace('val=', 'numFmtId="4294967296" val='),
+        scenarios.replace('<scenarios>', '<scenarios show="0.1">'),
+        scenarios.replace('<scenarios>', '<scenarios current="&#160;1">'),
+    ])('拒绝非法结构或属性 %s', (xml) => {
+        expect(() => read(xml)).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+
+    it.each([
+        ['r', 'A1:B2'],
+        ['r', 'A0'],
+        ['sqref', 'A1 B0'],
+        ['sqref', 'A1\u00a0B2'],
+    ])('非法 %s 引用保留错误上下文 %s', (key, value) => {
+        const xml =
+            key === 'r'
+                ? scenarios.replace('a2', value)
+                : scenarios.replace('<scenarios>', `<scenarios sqref="${value}">`);
+        expect(() => read(xml)).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_CELL_REF',
+                path: '/xl/worksheets/sheet1.xml',
+                cellRef: value,
+            }),
+        );
+    });
+});
+
+describe.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])('工作表计算属性 %s', (ns) => {
+    function parse(children: string) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:x="urn:other">${children}</worksheet>`,
+            ),
+        ).sheetCalcPr;
+    }
+
+    it('区分省略元素、空声明和显式关闭，不读取外来同名元素或属性', () => {
+        expect(parse('<sheetData/><x:sheetCalcPr fullCalcOnLoad="1"/>')).toBeUndefined();
+        expect(parse('<sheetData/><sheetCalcPr/>')).toStrictEqual({ fullCalcOnLoad: undefined });
+        expect(
+            parse('<sheetData/><x:sheetCalcPr/><sheetCalcPr x:fullCalcOnLoad="1"/>'),
+        ).toStrictEqual({ fullCalcOnLoad: undefined });
+        expect(
+            parse('<sheetData/><sheetCalcPr fullCalcOnLoad="0"/><sheetProtection/>'),
+        ).toStrictEqual({ fullCalcOnLoad: false });
+    });
+
+    it.each([
+        ['1', true],
+        ['true', true],
+        ['false', false],
+        ['&#x9;0&#xD;&#xA; ', false],
+    ] as const)('保留布尔值 %s', (raw, expected) => {
+        expect(parse(`<sheetData/><sheetCalcPr fullCalcOnLoad="${raw}"/>`)).toStrictEqual({
+            fullCalcOnLoad: expected,
+        });
+    });
+
+    it.each([
+        '<sheetCalcPr/><sheetData/>',
+        '<sheetData/><sheetProtection/><sheetCalcPr/>',
+        '<sheetData/><sheetCalcPr/><sheetCalcPr fullCalcOnLoad="1"/>',
+        '<sheetData/><sheetCalcPr><calcPr/></sheetCalcPr>',
+        '<sheetData/><sheetCalcPr fullCalcOnLoad=""/>',
+        '<sheetData/><sheetCalcPr fullCalcOnLoad="yes"/>',
+        '<sheetData/><sheetCalcPr fullCalcOnLoad="TRUE"/>',
+        '<sheetData/><sheetCalcPr fullCalcOnLoad="&#160;true"/>',
+    ])('拒绝位置、结构或布尔值错误的声明 %s', (xml) => {
+        expect(() => parse(xml)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+                message: expect.stringContaining('sheetCalcPr'),
+            }),
+        );
+    });
+});
+
+describe('工作表监视窗口 cellWatches', () => {
+    const path = '/xl/worksheets/sheet1.xml';
+    const watches = '<cellWatches><cellWatch r="B1"/></cellWatches>';
+    function parse(body: string, ns = SPREADSHEET_NS) {
+        const part = makeWorksheetPart(
+            `<worksheet xmlns="${ns}" xmlns:x="urn:other">${body}</worksheet>`,
+        );
+        return parseWorksheetPart(part).cellWatches;
+    }
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+        '按文件顺序保留单格地址原文和重复项 %s',
+        (ns) => {
+            expect(parse('<sheetData/><x:cellWatches/>', ns)).toEqual([]);
+            const rel = ns === SPREADSHEET_NS ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS;
+            const result = parse(
+                `<sheetData/><customProperties><customPr xmlns:r="${rel}" name="p" r:id="rId1"/></customProperties>
+            <cellWatches>
+                <cellWatch r="d1"/><x:cellWatch r="A0"/>
+                <cellWatch r="XFD1048576"/><cellWatch r="d1"><x:future/></cellWatch>
+            </cellWatches><ignoredErrors><ignoredError sqref="B1"/></ignoredErrors>`,
+                ns,
+            );
+            expect(result).toEqual([{ r: 'd1' }, { r: 'XFD1048576' }, { r: 'd1' }]);
+        },
+    );
+
+    it.each([
+        '<sheetData/><cellWatch r="A1"/>',
+        '<sheetData/><cellWatches/>',
+        '<sheetData/><cellWatches><x:cellWatch r="B1"/></cellWatches>',
+        '<sheetData/><cellWatches><cellWatch/></cellWatches>',
+        '<sheetData/><cellWatches><cellWatch x:r="B1"/></cellWatches>',
+        '<sheetData/><cellWatches><cellWatch r=""/></cellWatches>',
+        '<sheetData/><cellWatches><cellWatch r="B1"/><c/></cellWatches>',
+        '<sheetData/><cellWatches><cellWatch r="B1"><c/></cellWatch></cellWatches>',
+        `<sheetData/>${watches}${watches}`,
+        `${watches}<sheetData/>`,
+        `<sheetData/><ignoredErrors><ignoredError sqref="B1"/></ignoredErrors>${watches}`,
+        `<sheetData/><smartTags/>${watches}`,
+        `<sheetData/>${watches}<customProperties/>`,
+        `<sheetData/>${watches}<printOptions/>`,
+    ])('拒绝非法结构 %s', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path }),
+        );
+    });
+
+    it.each(['B0', '2', 'A01', ' B1', 'A1:B1', 'A1 B1', 'Sheet1!A1', '$B$1'])(
+        '拒绝非单格地址 %s',
+        (cellRef) => {
+            expect(() =>
+                parse(`<sheetData/><cellWatches><cellWatch r="${cellRef}"/></cellWatches>`),
+            ).toThrowError(expect.objectContaining({ code: 'INVALID_CELL_REF', path, cellRef }));
+        },
+    );
 });

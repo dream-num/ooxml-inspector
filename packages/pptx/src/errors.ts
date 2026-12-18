@@ -1,0 +1,30 @@
+/**
+ * PresentationML 解析错误码。
+ * @public
+ */
+export type PptxErrorCode = 'MISSING_PRESENTATION' | 'INVALID_PRESENTATION';
+
+/**
+ * {@link PptxError} 构造选项。
+ * @public
+ */
+export interface PptxErrorOptions {
+    readonly path?: string;
+    readonly cause?: unknown;
+}
+
+/**
+ * PresentationML 领域解析失败时抛出的类型化错误。
+ * @public
+ */
+export class PptxError extends Error {
+    readonly code: PptxErrorCode;
+    readonly path: string | undefined;
+
+    constructor(code: PptxErrorCode, message: string, options?: PptxErrorOptions) {
+        super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
+        this.name = 'PptxError';
+        this.code = code;
+        this.path = options?.path;
+    }
+}

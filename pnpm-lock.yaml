@@ -34,8 +34,13 @@ importers:
         specifier: ^0.8.2
         version: 0.8.4
 
+  packages/formula: {}
+
   packages/ooxml-inspector:
     dependencies:
+      '@ooxml-inspector/pptx':
+        specifier: workspace:*
+        version: link:../pptx
       '@ooxml-inspector/xlsx':
         specifier: workspace:*
         version: link:../xlsx
@@ -45,6 +50,22 @@ importers:
       '@ooxml-inspector/xml':
         specifier: workspace:*
         version: link:../xml
+      fflate:
+        specifier: ^0.8.2
+        version: 0.8.4
+
+  packages/pptx:
+    dependencies:
+      '@ooxml-inspector/drawingml':
+        specifier: workspace:*
+        version: link:../drawingml
+      '@ooxml-inspector/opc':
+        specifier: workspace:*
+        version: link:../opc
+      '@ooxml-inspector/xml':
+        specifier: workspace:*
+        version: link:../xml
+    devDependencies:
       fflate:
         specifier: ^0.8.2
         version: 0.8.4
