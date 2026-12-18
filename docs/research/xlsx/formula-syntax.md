@@ -36,9 +36,9 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 
 - **规范归属**：结构化引用不在 ECMA-376 §18.17.2 中定义，由 `[MS-XLSX]` §2.2.2 的 ABNF 文法定义：
   - `structure-reference = [table-identifier] intra-table-reference`，其中 `table-identifier = [book-prefix] table-name`（表内公式可省略表名；外部工作簿引用如 `[1]Sales[Amount]` 中间不含 `!`）。
-  - 特殊项说明符（item specifier）：`[#All]`、`[#Data]`、`[#Headers]`、`[#Totals]`、`[#This Row]`（现代简写为 `@`，如 `[@[Unit Price]]`、`[@[Col1]:[Col2]]`）。允许组合列表：`[#Headers],[#Data]` 与 `[#Data],[#Totals]`。
+  - 特殊项说明符（item specifier）：`[#All]`、`[#Data]`、`[#Headers]`、`[#Totals]`、`[#This Row]`。允许组合列表：`[#Headers],[#Data]` 与 `[#Data],[#Totals]`。Excel 界面公式栏中的 `@` 当前行简写仅存在于界面层，XML 存储固定序列化为 `[#This Row]`。
   - 列与列范围：单列 `[Col]`、列范围 `[ColA]:[ColC]` 或空括号 `[]`，可与特殊项说明符组合为 `Table1[[#Headers],[#Data],[ColA]:[ColC]]`。
-  - 列名特殊字符转义：`[MS-XLSX]` §2.2.2 定义 `escape-column-character = tick / "[" / "]" / "#"`（其中 `tick = %x27`，通过前导单引号转义为 `''`、`'[`、`']`、`'#`）；`@` 不在 `escape-column-character` 集合中，仅在结构化引用括号开头与当前行简写 `@` 冲突时以 `'@` 转义。
+  - 列名特殊字符转义：`[MS-XLSX]` §2.2.2 定义 `escape-column-character = tick / "[" / "]" / "#"`（其中 `tick = %x27`，通过前导单引号转义为 `''`、`'[`、`']`、`'#`）；`@` 不在 `escape-column-character` 集合中，在 OOXML XML 中属于普通字面列名字符。
 - **规范留白**：`[MS-XLSX]` §2.2.2 的顶层表达式 ABNF 未编码运算符优先级，存在语法二义性，解析器须结合运算符优先级表消歧。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
@@ -113,10 +113,27 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 | `=SUM(A2:B1:C2)`（`P12→P11`，写入源格后归一化回读为 `=SUM(A1:B2:C2)`） | `(-1, 0)` | `=SUM(#REF!:C1)` | 左静态区 `(A1:B2)` 坍缩为 `#REF!`，右端 `C2→C1` 保留 |
 | `=SUM(Sheet2!A1:Sheet2!B2)`（`Q12→Q11`） | `(-1, 0)` | `=SUM(Sheet2!#REF!:Sheet2!B1)` | 两端均带前缀时按两个独立引用处理，各自偏移并保留 `:` |
 
+### 4. 结构化引用特殊字符转义与 XML 存储形态
+
+在安装 Microsoft Excel 的 macOS 环境下运行 `python3 docs/research/xlsx/probe-structured-ref.py`（[probe-structured-ref.py](./probe-structured-ref.py)，构造含 `Table1` 表头 `Amount`、`Amount(+@)`、`A]@B`、`@Rate`、`@`、`#Count`、`Item #1`、`Price [USD]`、`Q1's` 的脱敏最小 `.xlsx`，经 Excel 打开、计算并重存，无修复弹窗）：
+
+| 输入通道与原文 | 重存后 XML `<f>` | 求值结果 | 验证结论 |
+| --- | --- | --- | --- |
+| XML `SUM(Table1[Amount(+@)])` | `SUM(Table1[Amount(+@)])` | `22` | 列名内部 `@` 不转义 |
+| XML `SUM(Table1[A']@B])` | `SUM(Table1[A']@B])` | `33` | `]` 须转义为 `']`，`@` 不转义 |
+| XML `SUM(Table1['#Count])` / `SUM(Table1[Item '#1])` | 原样保留 | `55` / `66` | `#` 无论开头或内部均须转义为 `'#`（另测未转义 `SUM(Table1[Item #1])` 在打开时触发修复弹窗） |
+| XML `SUM(Table1[Price '[USD']])` / `SUM(Table1[Q1''s])` | 原样保留 | `77` / `88` | `[`、`]`、`'` 均须转义为 `'[`、`']`、`''` |
+| XML `SUM(Table1['@Rate])` / `SUM(Table1['@])` | `SUM(Table1[@Rate])` / `SUM(Table1[@])` | `44` / `108` | 打开期兼容 `'@`，重存时剥离 `'` 并按字面列名 `@Rate` / `@` 写出 |
+| XML `SUM(Table1[[#Data],['@Rate]])` / `SUM(Table1[[@Rate]:[@]])` | `SUM(Table1[[#Data],[@Rate]])` / 原样保留 | `44` / `152` | 内层括号中 `@` 同样按字面列名处理 |
+| XML `SUM(Table1[])` | `SUM(Table1[])` | `504` | 空括号引用整个表格数据区 |
+| XML `Table1[@Rate]` / `Table1[@]`（与表数据第 2 行同行） | `Table1[[#This Row],[@Rate]]` / `Table1[[#This Row],[@]]` | `40` / `99` | XML 中的 `@Rate` / `@` 解析为字面列名而非 `@` 当前行简写 |
+| XML `Table1[@Amount]`（仅存在列 `Amount`，无 `@Amount` 列） | `#REF!` | `#REF!` | XML `<f>` 不将 `@` 识别为当前行简写；列不存在时退化为 `#REF!` |
+| XML `Table1[@[Unit Price]]` / `[@[Unit Price]]` / `SUM(Table1[@[Amount]:[Unit Price]])` / `Table1[@[Amount]]` | 拒绝（触发修复弹窗） | — | 另行构造最小 `.xlsx` 实测：XML `<f>` 不识别 `@[...]` 简写，打开时均弹出工作簿修复对话框 |
+| UI `=Table1[@Amount]*2` / `=SUM(Table1[@[Amount]:[Item '#1]])` / `=SUM(Table1[@])` | `Table1[[#This Row],[Amount]]*2` / `SUM(Table1[[#This Row],[Amount]:[Item '#1]])` / `SUM(Table1[#This Row])` | `20` / `309` / `459` | 界面公式栏的 `@` 当前行简写在写盘 XML 时固定展开为 `[#This Row]` |
+
 ## 未实测范围
 
-- **平台与文件写出**：Windows Excel、Excel for the Web、Strict 命名空间写出未实测；本次本机自动化通道对外部磁盘路径打开存在超时限制，因而采用 Excel 对象模型内存工作簿完成读数验证，未对上述探测用例执行 `.xlsx` 文件重存逐字节比对（基础 `<f>` 写出已由 [worksheet/formulas.md](./worksheet/formulas.md) 覆盖）。
-- **结构化引用特殊字符转义**：列名中 `[`、`]`、`#`、`'` 的转义规则依据 `[MS-XLSX]` §2.2.2，开头 `@` 的 `'@` 转义源自 Excel 当前行简写约定；非开头 `@` 保持未转义的写法（如 `Table1[Amount(+@)]`、`Table1[A']@B]`）仅见于未入库的外部 Excel 保存文件（Excel 平台、版本号与构建号未记录），全部转义组合均尚未通过本机 Excel 重存或入库样张复核。
-- **外部工作簿引用越界**：`[1]Sheet1!XFD1`、`[1]!Name`、`[1]Sales[Amount]` 的偏移越界与重存未实测。
+- **平台与文件写出**：Windows Excel、Excel for the Web、Strict 命名空间写出未实测；[probe-formula-syntax.py](./probe-formula-syntax.py) 采用 Excel 对象模型内存工作簿完成读数验证，未对 §1–§3 用例逐一执行 `.xlsx` 写盘字节比对（结构化引用已由 [probe-structured-ref.py](./probe-structured-ref.py) 完成真实 `.xlsx` 打开重存验证，基础 `<f>` 写出已由 [worksheet/formulas.md](./worksheet/formulas.md) 覆盖）。
+- **外部工作簿引用**：`[1]Sheet1!XFD1`、`[1]!Name`、`[1]Sales[Amount]`、`[1]!Table1[Col]` 的偏移越界与本机 Excel 写盘重存未实测。
 - **共享公式畸形 XML 输入**：主格省略 `ref`、从属格在主格上方/左侧（负偏移）或落在 `ref` 之外的直接合成 XML 输入能否无修复弹窗打开，未实测。
 - **新错误字面量 XML 直读与其余 6 种经典错误**：`<f>` 中直接写入 `#SPILL!` 等 6 种新错误的表现未实测；经典错误字面量中除 `#GETTING_DATA` 与 `#N/A` 外的其余 6 项未逐一实测。

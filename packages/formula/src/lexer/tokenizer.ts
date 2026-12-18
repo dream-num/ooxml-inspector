@@ -292,7 +292,7 @@ export function tokenizeFormula(source: string): readonly FormulaToken[] {
         }
 
         // 6. `[` 起始：外部工作簿表前缀 `[1]!` / `[1]Sheet1!` / `[1]Sheet1:Sheet3!`、
-        //    外部表结构化引用 `[1]Sales[Col]`、或表内省略表名的结构化引用 `[#Data]` / `[@Col]` / `[]`
+        //    外部表结构化引用 `[1]Sales[Col]`、或表内省略表名的结构化引用 `[#Data]` / `[[#This Row],[Col]]` / `[]`
         if (code === 91) {
             const firstEnd = scanBalancedBrackets(source, start);
             if (firstEnd === -1) {

@@ -187,7 +187,7 @@ describe('lexer/tokenizer', () => {
         expect(
             typesAndRaws(
                 assertLossless(
-                    'SUM(Table1[[#Headers],[#Data],[Col1]:[Col2]],[1]Sales[Amount],[@[Unit Price]],[#Data],[])',
+                    'SUM(Table1[[#Headers],[#Data],[Col1]:[Col2]],[1]Sales[Amount],[[#This Row],[Unit Price]],[#Data],[])',
                 ),
             ),
         ).toEqual([
@@ -197,7 +197,7 @@ describe('lexer/tokenizer', () => {
             ['comma', ','],
             ['structuredRef', '[1]Sales[Amount]'],
             ['comma', ','],
-            ['structuredRef', '[@[Unit Price]]'],
+            ['structuredRef', '[[#This Row],[Unit Price]]'],
             ['comma', ','],
             ['structuredRef', '[#Data]'],
             ['comma', ','],

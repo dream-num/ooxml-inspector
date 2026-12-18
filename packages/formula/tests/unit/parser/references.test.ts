@@ -275,7 +275,6 @@ describe('parser/references', () => {
                 workbook: '1',
                 table: 'Sales',
                 items: ['Headers', 'Data'],
-                shorthandThisRow: false,
                 startColumn: 'Col1',
                 endColumn: 'Col2',
             },
@@ -283,7 +282,7 @@ describe('parser/references', () => {
             range: { start: 0, end: 42 },
         });
 
-        expect(parseFormula('[@[Unit Price]]*[@Qty]')).toMatchObject({
+        expect(parseFormula('[[#This Row],[Unit Price]]*[[#This Row],[Qty]]')).toMatchObject({
             type: 'BinaryExpr',
             op: '*',
             left: {
@@ -291,7 +290,6 @@ describe('parser/references', () => {
                 spec: {
                     table: undefined,
                     items: ['This Row'],
-                    shorthandThisRow: true,
                     startColumn: 'Unit Price',
                     endColumn: undefined,
                 },
@@ -301,14 +299,23 @@ describe('parser/references', () => {
                 spec: {
                     table: undefined,
                     items: ['This Row'],
-                    shorthandThisRow: true,
                     startColumn: 'Qty',
                     endColumn: undefined,
                 },
             },
         });
 
-        // 真实 Excel 样张中列名内部保留未转义 `@`（及与 `']` 组合）的完整公式
+        // Excel 16.115.3 XML 存储态：列名为 `@Rate` / `Amount(+@)` / `A]@B` 的完整公式
+        expect(parseFormula('SUM(Table1[@Rate])')).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'SUM' },
+            args: [
+                {
+                    type: 'StructuredRef',
+                    spec: { table: 'Table1', items: [], startColumn: '@Rate' },
+                },
+            ],
+        });
         expect(parseFormula('_xlfn.SINGLE(SUM(Table1[Amount(+@)]))+1')).toMatchObject({
             type: 'BinaryExpr',
             op: '+',
