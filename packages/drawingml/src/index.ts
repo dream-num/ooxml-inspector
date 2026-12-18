@@ -178,3 +178,8 @@ export type {
     ChartExLevel,
     ChartExText,
 } from './chart-ex/data.js';
+export type {
+    ChartExLayoutProperties,
+    ChartExBinning,
+    ChartExBinValue,
+} from './chart-ex/layout.js';

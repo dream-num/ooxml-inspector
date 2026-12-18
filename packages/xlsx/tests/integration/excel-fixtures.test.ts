@@ -3670,3 +3670,46 @@ describe('Excel 模拟分析方案', () => {
         );
     });
 });
+
+it('原生瀑布图保留空小计，直方图区分省略的分箱参数和重存后的分箱数', () => {
+    const layout = (name: string) =>
+        openWorkbook(loadFixture(name)).worksheetAt(0)?.parts.chartEx()[0]?.chart?.plotArea
+            .plotAreaRegion.series[0]?.layoutPr;
+    expect(layout('excel-native/drawing/chartex-waterfall.xlsx')?.subtotals).toEqual([]);
+    expect(layout('excel-native/drawing/chartex-mixed.xlsx')?.binning).toMatchObject({
+        intervalClosed: 'r',
+        binCount: undefined,
+        binSize: undefined,
+    });
+    expect(layout('excel-resaved/drawing/chartex-bin-count.xlsx')?.binning).toMatchObject({
+        intervalClosed: 'r',
+        binCount: { source: 'val', value: 5 },
+    });
+});
+
+it('五种原生图表分别保留箱形图统计、树状图标签、排列图的分箱与缺失布局', () => {
+    const parts = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx')).worksheetAt(
+        0,
+    )?.parts;
+    const layouts = parts
+        ?.chartEx()
+        .map((p) => p.chart?.plotArea.plotAreaRegion.series.map((s) => s.layoutPr));
+    expect(layouts).toMatchObject([
+        [
+            {
+                visibility: {
+                    meanLine: false,
+                    meanMarker: true,
+                    nonoutliers: false,
+                    outliers: true,
+                    connectorLines: undefined,
+                },
+                statistics: { quartileMethod: 'exclusive' },
+            },
+        ],
+        [{ parentLabelLayout: 'overlapping' }],
+        [undefined],
+        [{ binning: { intervalClosed: 'r' } }, undefined],
+        [undefined],
+    ]);
+});

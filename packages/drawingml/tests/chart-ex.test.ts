@@ -259,3 +259,125 @@ describe('ChartEx 部件', () => {
         );
     });
 });
+
+describe('ChartEx 系列布局', () => {
+    function layout(body: string) {
+        const p = parse(
+            wrap(
+                data +
+                    plot(
+                        `<series layoutId="clusteredColumn"><layoutPr>${body}</layoutPr></series>`,
+                    ),
+            ),
+        );
+        return p.chart?.plotArea.plotAreaRegion.series[0]?.layoutPr;
+    }
+    it.each([
+        ['binCount', '<binCount val="5"/>', 'val', 5],
+        ['binCount', '<binCount>5</binCount>', 'text', 5],
+        ['binSize', '<binSize val="2.5"/>', 'val', 2.5],
+        ['binSize', '<binSize> 2.5E+0 </binSize>', 'text', 2.5],
+    ] as const)('区分 %s 的 %s 声明', (key, body, source, value) => {
+        expect(
+            layout(`<binning intervalClosed="l" underflow="auto" overflow="30">${body}</binning>`)
+                ?.binning,
+        ).toMatchObject({
+            intervalClosed: 'l',
+            underflow: 'auto',
+            overflow: 30,
+            [key]: { value, source },
+        });
+    });
+    it('区分空布局、空分箱、显式零值和未声明的属性', () => {
+        expect(layout('')).toMatchObject({
+            extLst: [],
+            binning: undefined,
+            aggregation: undefined,
+        });
+        expect(layout('<binning/>')?.binning).toEqual({
+            intervalClosed: undefined,
+            underflow: undefined,
+            overflow: undefined,
+            binSize: undefined,
+            binCount: undefined,
+        });
+        expect(
+            layout(
+                '<binning underflow="0" overflow="auto"><binCount val="0"> </binCount></binning>',
+            )?.binning,
+        ).toMatchObject({ underflow: 0, overflow: 'auto', binCount: { source: 'val', value: 0 } });
+        expect(layout('<visibility/><statistics/>')).toMatchObject({
+            visibility: { meanMarker: undefined },
+            statistics: { quartileMethod: undefined },
+        });
+    });
+    it('只读当前命名空间下的布局声明，单独保留扩展', () => {
+        const l =
+            layout(`<v:aggregation xmlns:v="urn:vendor"/><binning><binSize>1.25</binSize></binning>
+           <extLst><ext uri="custom"><v:binning xmlns:v="urn:vendor"/></ext></extLst>`);
+        expect(l?.aggregation).toBeUndefined();
+        expect(l?.binning?.binSize).toEqual({ source: 'text', value: 1.25 });
+        expect(l?.extLst[0]?.uri).toBe('custom');
+        expect(l?.extLst[0]?.node.child('binning', 'urn:vendor')).toBeDefined();
+    });
+    const geography =
+        '<geography cultureLanguage="en" cultureRegion="US" attribution="fixture"><geoCache provider="fixture"><binary>AQ==</binary></geoCache></geography>';
+    it('跳过地理配置子树后继续读取同级统计、小计与扩展', () => {
+        const result = layout(
+            `${geography}<statistics quartileMethod="inclusive"/><subtotals><idx val="1"/></subtotals><extLst><ext uri="custom"><v:item xmlns:v="urn:vendor"/></ext></extLst>`,
+        );
+        expect(result).toMatchObject({
+            statistics: { quartileMethod: 'inclusive' },
+            subtotals: [1],
+            extLst: [{ type: 'unknown', uri: 'custom' }],
+        });
+    });
+    it('保持空小计、缺失和显式假值的差异', () => {
+        expect(layout('')?.subtotals).toBeUndefined();
+        expect(layout('<subtotals/>')?.subtotals).toEqual([]);
+        expect(
+            layout(
+                '<parentLabelLayout val="banner"/><regionLabelLayout val="showAll"/><visibility outliers="0" meanMarker="true"/><aggregation/><statistics quartileMethod="exclusive"/><subtotals><idx val="4"/><idx val="0"/></subtotals>',
+            ),
+        ).toMatchObject({
+            parentLabelLayout: 'banner',
+            regionLabelLayout: 'showAll',
+            visibility: { outliers: false, meanMarker: true, meanLine: undefined },
+            aggregation: true,
+            binning: undefined,
+            statistics: { quartileMethod: 'exclusive' },
+            subtotals: [4, 0],
+        });
+    });
+    it.each([
+        `${geography}${geography}`,
+        `<statistics/>${geography}`,
+        '<aggregation/><binning/>',
+        '<binning/><binning/>',
+        '<aggregation/><visibility/>',
+        '<binning><binCount val="5">5</binCount></binning>',
+        '<binning><binCount val="4294967296"/></binning>',
+        '<binning><binSize val="NaN"/></binning>',
+        '<binning><binSize val="1e500"/></binning>',
+        '<binning><binSize>3</binSize><binSize>3</binSize></binning>',
+        '<subtotals><idx val="-1"/></subtotals>',
+        '<regionLabelLayout val="banner"/>',
+        '<extLst/><extLst/>',
+        '<binning/><aggregation/>',
+        '<binning><binCount>1</binCount><binSize>2</binSize></binning>',
+        '<binning><binSize val="3">1</binSize></binning>',
+        '<binning><binCount val="-1"/></binning>',
+        '<binning><binCount>0.1</binCount></binning>',
+        '<binning><binSize/></binning>',
+        '<binning intervalClosed="left"/>',
+        '<binning overflow="bad"/>',
+        '<parentLabelLayout/>',
+        '<statistics quartileMethod="other"/>',
+        '<subtotals><idx/></subtotals>',
+        '<visibility outliers="yes"/>',
+    ])('拒绝非法布局 %s', (body) => {
+        expect(() => layout(body)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/test.xml' }),
+        );
+    });
+});

@@ -8,6 +8,8 @@ import type { DrawingMlPartModel } from '../common/namespace.js';
 import { parseUnsignedInt } from '../common/values.js';
 import { readChartData, readDashboard, readText } from './data.js';
 import type { ChartExChartData, ChartExDashboard, ChartExText } from './data.js';
+import { readLayoutProperties } from './layout.js';
+import type { ChartExLayoutProperties } from './layout.js';
 import { ChartExReader, DRAWINGML_CHART_EX_NS } from './reader.js';
 
 const layouts = [
@@ -36,6 +38,7 @@ export interface ChartExSeries {
     readonly uniqueId: string | undefined;
     readonly tx: ChartExText | undefined;
     readonly dataId: number | undefined;
+    readonly layoutPr: ChartExLayoutProperties | undefined;
     readonly extLst: readonly DrawingExtension[];
     readonly axisIds: readonly ChartExAxisId[];
 }
@@ -105,6 +108,7 @@ function readSeries(r: ChartExReader, tag: XmlStartTag): ChartExSeries {
     };
     let tx: ChartExText | undefined;
     let dataId: number | undefined;
+    let layoutPr: ChartExLayoutProperties | undefined;
     const axisIds: ChartExAxisId[] = [];
     const extLst = r.children(
         [
@@ -122,6 +126,7 @@ function readSeries(r: ChartExReader, tag: XmlStartTag): ChartExSeries {
         (child) => {
             if (child.name === 'tx') tx = readText(r);
             if (child.name === 'dataId') dataId = r.uint(child, 'val');
+            if (child.name === 'layoutPr') layoutPr = readLayoutProperties(r);
             if (child.name === 'axisId') {
                 const { source, raw } = r.valueSource(child);
                 axisIds.push({
@@ -132,7 +137,7 @@ function readSeries(r: ChartExReader, tag: XmlStartTag): ChartExSeries {
         },
         ['dataPt', 'axisId'],
     );
-    return { ...attrs, tx, dataId, axisIds, extLst };
+    return { ...attrs, tx, dataId, layoutPr, axisIds, extLst };
 }
 
 function readAxis(r: ChartExReader, tag: XmlStartTag): ChartExAxis {
