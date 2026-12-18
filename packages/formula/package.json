@@ -1,0 +1,47 @@
+{
+    "name": "@ooxml-inspector/formula",
+    "version": "0.2.0",
+    "description": "Zero-dependency SpreadsheetML formula tokenizer, read-only AST parser, lossless reference shifter, and static analyzer",
+    "type": "module",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/dream-num/ooxml-inspector.git",
+        "directory": "packages/formula"
+    },
+    "homepage": "https://github.com/dream-num/ooxml-inspector#readme",
+    "bugs": {
+        "url": "https://github.com/dream-num/ooxml-inspector/issues"
+    },
+    "sideEffects": false,
+    "engines": {
+        "node": ">=20"
+    },
+    "keywords": [
+        "excel",
+        "formula",
+        "ooxml",
+        "spreadsheetml",
+        "tokenizer",
+        "ast",
+        "parser",
+        "readonly",
+        "inspector"
+    ],
+    "files": ["dist", "README.md", "README.zh-CN.md"],
+    "publishConfig": {
+        "access": "public"
+    },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        }
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "typecheck": "tsc -p tsconfig.json --noEmit",
+        "test": "vitest run",
+        "prepublishOnly": "pnpm build"
+    }
+}
