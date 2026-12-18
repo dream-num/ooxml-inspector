@@ -67,6 +67,7 @@ export interface WorkbookParts {
     chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
     metadata(): MetadataPart | undefined;
     calcChain(): CalcChainPart | undefined;
+    connections(): ConnectionsPart | undefined;
     coreProperties(): CoreProperties | undefined;
     extendedProperties(): ExtendedPropertiesPart | undefined;
     customProperties(): CustomPropertiesPart | undefined;

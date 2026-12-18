@@ -19,6 +19,8 @@ import { parseCalcChainPart } from '../../parts/calc-chain/index.js';
 import type { CalcChainPart } from '../../parts/calc-chain/index.js';
 import { parseChartsheetPart } from '../../parts/chartsheet/index.js';
 import type { ChartsheetPart } from '../../parts/chartsheet/index.js';
+import { parseConnectionsPart } from '../../parts/connections/index.js';
+import type { ConnectionsPart } from '../../parts/connections/model.js';
 import {
     parseCustomPropertiesPart,
     parseExtendedPropertiesPart,
@@ -132,6 +134,8 @@ export interface WorkbookParts {
     metadata(): MetadataPart | undefined;
     /** 按需流式解析并缓存 `xl/calcChain.xml`（不含 `calcChain` 关系时返回 `undefined`）。 */
     calcChain(): CalcChainPart | undefined;
+    /** 按需读取并缓存工作簿连接。无关系时返回 `undefined`，不访问数据源。 */
+    connections(): ConnectionsPart | undefined;
     /** 按需流式解析并缓存 `docProps/core.xml`（不含 `core-properties` 关系时返回 `undefined`）。 */
     coreProperties(): CoreProperties | undefined;
     /** 按需流式解析并缓存 `docProps/app.xml`（不含 `extended-properties` 关系时返回 `undefined`）。 */
@@ -315,6 +319,14 @@ export class FWorkbook {
                 match: (rel) => isOfficeRelType(rel.type, 'calcChain'),
                 parse: parseCalcChainPart,
                 errorCode: 'INVALID_CALC_CHAIN',
+            }),
+            connections: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'connections',
+                match: (rel) => isOfficeRelType(rel.type, 'connections'),
+                parse: parseConnectionsPart,
+                errorCode: 'INVALID_CONNECTIONS',
             }),
             coreProperties: () => this.rawPackage.coreProperties(),
             extendedProperties: createLazySingleRelPart({

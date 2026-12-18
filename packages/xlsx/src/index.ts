@@ -259,6 +259,13 @@ export { FRange } from './facade/worksheet/range.js';
 export { FRow } from './facade/worksheet/row.js';
 export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type {
+    Connection,
+    ConnectionsPart,
+    ConnectionTextPr,
+    ConnectionTextFields,
+    ConnectionTextField,
+} from './parts/connections/model.js';
+export type {
     ChartsheetPageSetup,
     ChartsheetPart,
     ChartsheetPr,

@@ -14,6 +14,55 @@ function loadFixture(name: string): Uint8Array {
 }
 
 describe('integration: XLSX fixtures', () => {
+    it('读取 Excel 重存的重连方式 4', () => {
+        const wb = openWorkbook(loadFixture('excel-resaved/workbook/connection-reconnect.xlsx'));
+        expect(wb.parts.connections()?.connections[0]?.reconnectionMethod).toBe(4);
+    });
+
+    it('读取 Excel 文本连接，保留定宽模式下同时声明的逗号开关', () => {
+        const read = (kind: string) =>
+            openWorkbook(
+                loadFixture(`excel-native/workbook/connection-${kind}.xlsx`),
+            ).parts.connections()?.connections;
+        expect(read('delimited')).toMatchObject([
+            {
+                id: 1,
+                name: 'regions',
+                type: 6,
+                refreshedVersion: 8,
+                saveData: true,
+                uid: '{9677CD70-53F0-5F4E-8304-4FBA84B93A77}',
+                textPr: {
+                    sourceFile: '/fixture/regions.txt',
+                    firstRow: 2,
+                    prompt: false,
+                    tab: false,
+                    semicolon: true,
+                    consecutive: true,
+                    delimited: undefined,
+                    textFields: { count: 2, fields: [{ type: 'text' }, { type: undefined }] },
+                },
+            },
+        ]);
+        expect(read('fixed-width')).toMatchObject([
+            {
+                textPr: {
+                    delimited: false,
+                    comma: true,
+                    firstRow: undefined,
+                    textFields: {
+                        count: 3,
+                        fields: [
+                            { type: 'text', position: undefined },
+                            { type: 'skip', position: 4 },
+                            { type: undefined, position: 7 },
+                        ],
+                    },
+                },
+            },
+        ]);
+    });
+
     it('分别读取 Excel 数据条的标准声明与同一 GUID 对应的 x14 补充信息', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/x14-data-bars.xlsx'));
         const ws = wb.worksheet('Bars');
