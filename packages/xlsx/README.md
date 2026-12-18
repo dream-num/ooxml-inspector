@@ -90,7 +90,7 @@ Start at the highest level that answers your question and drop down only when yo
 - **`FStyle`**
   - `wb.defaultStyle()` reads the workbook default. `cell.style()` reads the base style at a coordinate. An existing cell record wins even when empty. For a missing cell, check a row with `customFormat` enabled, then the last covering column. An omitted index or no matching record selects XF 0.
   - `index` and `partModel` expose the selected XF. `namedStyle` returns its associated named style. Omitted font, fill, and border IDs select the first entry or return `undefined` for an empty collection. `numFmt` always returns an `FNumberFormat`. Its `id` defaults to 0. Alignment and protection retain omissions.
-  - A missing implicit default XF returns `undefined`. Broken explicit references raise `INVALID_STYLES` on access. XF inheritance, conditional formatting, and table styles are outside this query.
+  - A missing implicit default XF returns `undefined`. Broken explicit references raise `INVALID_STYLES` on access. XF inheritance, conditional formatting, and table styles are outside this query. Inspect custom table and PivotTable styles through `wb.parts.styles()?.tableStyles`.
 - **`FDeclaredStyle`**
   - `cell.declaredStyle()`, `ws.row(2).declaredStyle()`, and `ws.col('B').declaredStyle()` follow only the explicit XF reference on that cell, row, or column. An omitted index returns `undefined`. An explicit zero selects the first record.
   - `index` and `partModel` expose the index and raw XF. `namedStyle` follows an explicit named style reference. Omitted component references stay `undefined`, including `numFmt` when the XF omits `numFmtId`.

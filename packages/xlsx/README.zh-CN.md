@@ -90,7 +90,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 - **`FStyle`**
   - `wb.defaultStyle()` 查询工作簿默认格式。`cell.style()` 查询坐标的基础样式。已有单元格记录时使用其 XF，即使记录为空。没有记录时先看启用 `customFormat` 的行，再看最后一条覆盖该列的声明。选中记录省略索引或没有适用记录时取 XF 0。
   - `index`、`partModel` 提供原始 XF 索引与记录。`namedStyle` 反查关联的命名样式。字体、填充和边框省略 ID 时读取集合首项，集合为空时返回 `undefined`。`numFmt` 始终返回 `FNumberFormat`，其 `id` 默认 0。对齐和保护保留省略状态。
-  - 隐式默认没有对应 XF 时返回 `undefined`。显式引用损坏时仍抛出 `INVALID_STYLES`。不展开 XF 继承、条件格式或表格样式。
+  - 隐式默认没有对应 XF 时返回 `undefined`。显式引用损坏时仍抛出 `INVALID_STYLES`。不展开 XF 继承、条件格式或表格样式。自定义表格和透视表样式可从 `wb.parts.styles()?.tableStyles` 读取。
 - **`FDeclaredStyle`**
   - `cell.declaredStyle()`、`ws.row(2).declaredStyle()`、`ws.col('B').declaredStyle()` 仅查各自显式引用的 XF。索引省略时返回 `undefined`，显式 0 读取首项。
   - `index` 和 `partModel` 分别提供索引和原始 XF。`namedStyle` 按显式引用反查命名样式。省略的组件引用保留为 `undefined`，包括 XF 省略 `numFmtId` 时的 `numFmt`。

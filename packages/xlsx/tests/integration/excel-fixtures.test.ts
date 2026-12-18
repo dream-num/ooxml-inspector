@@ -860,6 +860,7 @@ describe('integration: XLSX fixtures', () => {
             protection: undefined,
         });
         expect(styles?.tableStyles).toEqual({
+            count: 0,
             defaultTableStyle: 'TableStyleMedium2',
             defaultPivotStyle: 'PivotStyleLight16',
             tableStyles: [],

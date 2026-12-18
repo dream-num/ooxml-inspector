@@ -642,11 +642,14 @@ describe('parts/styles (parseStylesPart)', () => {
         });
 
         expect(parsed.tableStyles).toEqual({
+            count: 1,
             defaultTableStyle: 'TableStyleMedium2',
             defaultPivotStyle: 'PivotStyleLight16',
             tableStyles: [
                 {
                     name: 'Custom_x0020_Style',
+                    count: 2,
+                    uid: undefined,
                     pivot: false,
                     table: true,
                     tableStyleElements: [
@@ -657,6 +660,39 @@ describe('parts/styles (parseStylesPart)', () => {
             ],
         });
     });
+
+    it('Strict 表样式按命名空间读取标识，保留两层计数和各自的省略状态', () => {
+        const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+        const doc = `<styleSheet xmlns="${SPREADSHEET_STRICT_NS}"
+            xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2016/revision9"
+            xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision">
+            <tableStyles count="0">
+                <tableStyle name="A" count="4294967295" r:uid=" ${uid}&#xD;" xr:uid="other"/>
+                <tableStyle name="B" uid="other" xr:uid="other"/>
+                <tableStyle name="C" count="0"/>
+            </tableStyles>
+        </styleSheet>`;
+        const styles = parseStylesPart(makeStylesPart(doc)).tableStyles;
+        expect(styles?.count).toBe(0);
+        expect(styles?.tableStyles.map((s) => [s.name, s.count, s.uid])).toStrictEqual([
+            ['A', 4294967295, uid],
+            ['B', undefined, undefined],
+            ['C', 0, undefined],
+        ]);
+        const omitted = parseStylesPart(makeStylesPart(doc.replace(' count="0"', '')));
+        expect(omitted.tableStyles?.count).toBeUndefined();
+        expect(omitted.tableStyles?.tableStyles).toHaveLength(3);
+    });
+
+    it.each(['', '{abcdef01-2345-6789-ABCD-0123456789AB}', 'ABCDEF01-2345-6789-ABCD-0123456789AB'])(
+        '拒绝不符合 ST_Guid 的表样式修订标识 %s',
+        (uid) => {
+            expectInvalidStyles(`<styleSheet xmlns="${SPREADSHEET_NS}"
+                xmlns:xr9="http://schemas.microsoft.com/office/spreadsheetml/2016/revision9">
+                <tableStyles><tableStyle name="A" xr9:uid="${uid}"/></tableStyles>
+            </styleSheet>`);
+        },
+    );
 
     it('rejects invalid root, duplicates, missing required attributes, and out-of-range values', () => {
         const badCases = [

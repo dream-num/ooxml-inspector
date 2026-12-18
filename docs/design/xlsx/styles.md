@@ -24,6 +24,7 @@
 ```text
 packages/xlsx/src/parts/styles/
 ├── index.ts          # <styleSheet> 单遍流式分发与 StylesPart 组装
+├── count.ts          # 读取样式集合声明的条数
 ├── color.ts          # CT_Color (StyleColor)
 ├── colors.ts         # <colors> (<indexedColors>, <mruColors>)
 ├── num-fmts.ts       # <numFmts> / <numFmt>（readNumFmt 供 <dxf> 复用）
@@ -72,9 +73,13 @@ export interface StylesPart extends XmlPartModel {
 | `<cellStyleXfs>` / `<cellXfs>` | `Xf[]`：原样保留 13 个属性与 `<alignment>`、`<protection>`，不做继承展开 |
 | `<cellStyles>` | `CellStyle[]`：`name`、`uid`、`xfId`、`builtinId`、`iLevel`、`hidden`、`customBuiltin`、`extLst` |
 | `<dxfs>` | `Dxf[]`：复用 `font`/`numFmt`/`fill`/`alignment`/`border`/`protection` 6 个子读取器 |
-| `<tableStyles>` | `TableStyles \| undefined`：保留 `defaultTableStyle`/`defaultPivotStyle` 与 `tableStyles` |
+| `<tableStyles>` | `TableStyles \| undefined`：保留 `defaultTableStyle`、`defaultPivotStyle`、`count` 与 `tableStyles` |
 | `<colors>` | `StyleColors \| undefined`：保留自定义 `<indexedColors>` 与 `<mruColors>` |
 | `<extLst>` | `UnknownExtension[]`：无损保留未知扩展的 `uri` 与 `XmlNode` |
+
+`TableStyles.count` 和 `TableStyle.count` 分别保留文件声明的样式数和区域规则数。两者省略时均为 `undefined`，实际条数分别取 `tableStyles.length` 和 `tableStyleElements.length`。
+
+`TableStyle.uid` 读取样式定义上的 `xr9:uid`。Excel [重存时可能补写标识并重排差量格式](../../research/xlsx/styles/dxfs-table-styles.md#边界输入读取与重存)。读取原件时保留标识的省略状态，区域规则的 `dxfId` 只记录该文件中的索引。
 
 ## 4. 校验与错误边界（`INVALID_STYLES`）
 
@@ -84,6 +89,7 @@ export interface StylesPart extends XmlPartModel {
 2. **重复单例**：`<styleSheet>` 内重复出现同一容器元素（含重复 `<extLst>`）；`<font>` 内重复出现同名属性子元素；`<fill>` 同时含多个 `<patternFill>` / `<gradientFill>` 或重复同类子元素；`<border>` 内重复出现同侧边元素；`<xf>` / `<dxf>` 内重复出现单例子元素；`<colors>` 内重复出现 `<indexedColors>` 或 `<mruColors>`。
 3. **必填项与 XSD 词法范围**：
    - 必填属性缺失：`<numFmt>` 的 `numFmtId` / `formatCode`；`<stop>` 的 `position`；`<cellStyle>` 的 `xfId`；`<tableStyle>` 的 `name`；`<tableStyleElement>` 的 `type`；`<font>` 下带必填 `val` 的子元素（`name`、`charset`、`family`、`sz`、`vertAlign`、`scheme`）。
+   - `<tableStyle>` 声明了 `xr9:uid` 时，按 [`ST_Guid`](../../research/xlsx/revision-uids.md#规范) 校验。
    - 必填子元素缺失：`<stop>` 缺失必填的 `<color>` 子元素（或包含多个 `<color>`）。
    - 数值/布尔/十六进制/枚举非法：所有 `xsd:unsignedInt`、`xsd:int`、`xsd:double`、`xsd:boolean` 走 `common/xml-attr.ts` 严格词法校验；`rgb` 校验 8 位十六进制（`ST_UnsignedIntHex`）；所有 XSD 枚举属性严格白名单匹配。不对未实测的细粒度超 XSD 范围预先做硬拒绝。
    - 命名样式的 `xr:uid` 须符合 `ST_Guid`。`cellStyle` 内仅允许一个可选的 SpreadsheetML `extLst`，其中只接受 SpreadsheetML 的 `ext` 作为扩展条目。未知扩展的载荷不做额外校验。
