@@ -1,6 +1,6 @@
 # `@ooxml-inspector/drawingml` 模块设计
 
-`@ooxml-inspector/drawingml` 是供格式层（`@ooxml-inspector/xlsx` 及后续 `docx` / `pptx`）复用的内部共享包，按命名空间分别处理 **DrawingML Main（`a:`，§20.1）**、**DrawingML Chart（`c:`，§21.2）** 与 **ChartEx（`cx:`，MS-ODRAWXML §5.22）**。终端用户通过格式包或 `ooxml-inspector` 访问，不直接依赖本包。
+`@ooxml-inspector/drawingml` 是供格式层（`@ooxml-inspector/xlsx` 及后续 `docx` / `pptx`）复用的内部共享包，按命名空间分别处理 **DrawingML Main（`a:`，§20.1）**、**DrawingML Chart（`c:`，§21.2）**、**图表样式与配色（`cs:`，MS-ODRAWXML §5.15）** 与 **ChartEx（`cx:`，MS-ODRAWXML §5.22）**。终端用户通过格式包或 `ooxml-inspector` 访问，不直接依赖本包。
 
 - 整体架构与分层边界：[architecture.md](./architecture.md)
 - 规范术语：[CONTEXT.md](../../CONTEXT.md)
@@ -10,7 +10,7 @@
 
 | 归属 `@ooxml-inspector/drawingml` | 留在对应格式包（如 `@ooxml-inspector/xlsx`） |
 | --- | --- |
-| 独立 DrawingML Part 解析：`parseThemePart()`（`a:theme`）、`parseChartPart()`（`c:chartSpace`）、`parseChartExPart()`（`cx:chartSpace`） | 各格式专属宿主与锚点：`xdr:wsDr`（Excel）、`wp:`（Word）、`p:`（PPT） |
+| 独立 DrawingML Part 解析：`parseThemePart()`（`a:theme`）、`parseChartPart()`（`c:chartSpace`）、`parseChartExPart()`（`cx:chartSpace`）、`parseChartStylePart()`（`cs:chartStyle`）、`parseChartColorStylePart()`（`cs:colorStyle`） | 各格式专属宿主与锚点：`xdr:wsDr`（Excel）、`wp:`（Word）、`p:`（PPT） |
 | 宿主无关的 `a:` 子树流式读取器：`readDrawingColor`、`xfrm`、`spPr`、`blipFill`、`txBody` 等 | 格式专属映射与 Facade：Excel `StyleColor.theme` 0–11 映射、主题色计算 |
 | 错误类型 `DrawingMlError`（`INVALID_THEME` / `INVALID_DRAWING` / `INVALID_CHART`） | 格式包按需重导出返回值涉及的纯数据类型与 `DrawingMlError` |
 
@@ -103,3 +103,17 @@
 - `ChartExSeries.layoutPr` 保留标签布局、显示开关、聚合或分箱、统计方法、小计及扩展。空小计保留为 `[]`，省略时为 `undefined`。索引按声明顺序保存，不检查目标点。
 - 分箱数和宽度互斥，均用 `ChartExBinValue` 保留[属性或文本来源](../research/drawingml/chart-ex.md#分箱写法对照)。两处同时给值时拒绝。两个参数都省略时不推算分箱数或宽度。
 - 已建模节点的 `cx:extLst` 保留为 `DrawingExtension` 列表。地理配置、系列颜色渐变、打印设置等未建模内容可查 `xmlDocument()`。结构和字段违规抛出 `DrawingMlError`（`INVALID_CHART`），XML 语法错误透出 `XmlError`。
+
+### 3.6 图表配色 Part（`src/chart-color-style.ts`）
+
+`parseChartColorStylePart(part)` 流式读取 [`cs:colorStyle`](../research/drawingml/chart-color-style.md)，返回 `ChartColorStylePart`。保留方法名 `meth` 原文和可选编号 `id`。`colors` 复用 `DrawingColor`，记录每种颜色自身的变换。`variations` 按顺序返回 `ChartColorStyleVariation`，空变体的 `transforms` 为空数组，不能跳过。读取器不展开变体或计算系列颜色。
+
+颜色、变换与 `cs:extLst` 内的 `a:ext` 按 §5.15 引用的 DrawingML Main 命名空间读取。未知扩展保留为 `DrawingExtension`。结构和属性非法时报告 `INVALID_CHART`，XML 语法错误透出 `XmlError`。
+
+### 3.7 图表样式 Part（`src/chart-style.ts`）
+
+`parseChartStylePart(part)` 按 [`cs:chartStyle` 的元素顺序与基数](../research/drawingml/chart-style.md)读取 `ChartStylePart`。各样式条目直接用元素名访问。可选的 `dataLabelCallout` 与 `dataPointMarkerLayout` 省略时为 `undefined`。根和条目的扩展均保留为 `DrawingExtension`。
+
+`ChartStyleEntry` 分开保存四个引用与显式格式。引用中的 `color` 和 `styleClr` 可同时存在。`styleClr.val` 保留字符串，避免把 `"001"` 归一成 `1`。`mods` 按 XML 空白分词，保留顺序和重复项。线宽倍率 `lineWidthScale` 省略时为 `undefined`，显式空元素为 `''`，非空文本沿用图表的有限双精度数校验。这样可以区分省略、空元素和显式数值 `1`。
+
+`spPr`、`defRPr`、`bodyPr` 复用 DrawingML Main 的形状、文本片段和文本框属性模型，模型未覆盖的内容可经 `xmlDocument()` 核对。读取样式不解析主题与配色引用，也不计算最终格式。
