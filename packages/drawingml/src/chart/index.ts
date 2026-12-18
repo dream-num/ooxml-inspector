@@ -22,8 +22,8 @@ import { readColorMapping } from '../main/theme.js';
 import type { ColorMapping } from '../main/theme.js';
 import { readChartAxis } from './axes.js';
 import type { ChartAxis } from './axes.js';
-import { readChartTitle } from './data.js';
-import type { ChartTitle } from './data.js';
+import { readChartDataLabel, readChartMarker, readChartTitle } from './data.js';
+import type { ChartDataLabel, ChartMarker, ChartTitle } from './data.js';
 import { CHART_PLOT_TYPES, readChartPlot } from './series.js';
 import type { ChartPlot } from './series.js';
 import { readChartSurface } from './surface.js';
@@ -108,6 +108,8 @@ export interface ChartPlotArea {
 export interface Chart {
     readonly title: ChartTitle | undefined;
     readonly autoTitleDeleted: boolean | undefined;
+    /** 按 XML 顺序保留透视图格式。省略容器为 undefined，显式空容器为 []。 */
+    readonly pivotFmts: readonly ChartPivotFormat[] | undefined;
     readonly view3D: ChartView3D | undefined;
     readonly floor: ChartSurface | undefined;
     readonly sideWall: ChartSurface | undefined;
@@ -117,6 +119,20 @@ export interface Chart {
     readonly plotVisOnly: boolean | undefined;
     readonly dispBlanksAs: 'span' | 'gap' | 'zero' | undefined;
     readonly showDLblsOverMax: boolean | undefined;
+}
+
+/**
+ * 透视图格式（`<c:pivotFmt>`，ECMA-376 Part 1 §21.2.2.142）。
+ * idx 与嵌套数据标签的 idx 各自保留。
+ * @public
+ */
+export interface ChartPivotFormat {
+    readonly idx: number;
+    readonly spPr: DrawingShapeProperties | undefined;
+    readonly txPr: DrawingTextBody | undefined;
+    readonly marker: ChartMarker | undefined;
+    readonly dLbl: ChartDataLabel | undefined;
+    readonly extLst: readonly DrawingExtension[];
 }
 
 /**
@@ -396,6 +412,7 @@ function readChart(
 ): Chart {
     let title: ChartTitle | undefined;
     let autoTitleDeleted: boolean | undefined;
+    let pivotFmts: readonly ChartPivotFormat[] | undefined;
     let view3D: ChartView3D | undefined;
     let floor: ChartSurface | undefined;
     let sideWall: ChartSurface | undefined;
@@ -432,6 +449,7 @@ function readChart(
                 return;
             case 'pivotFmts':
                 advance(3);
+                pivotFmts = readPivotFormats(r, cNs, dmlNs, partPath);
                 return;
             case 'view3D':
                 advance(4);
@@ -492,6 +510,7 @@ function readChart(
     return {
         title,
         autoTitleDeleted,
+        pivotFmts,
         view3D,
         floor,
         sideWall,
@@ -502,6 +521,93 @@ function readChart(
         dispBlanksAs,
         showDLblsOverMax,
     };
+}
+
+function readPivotFormats(
+    r: XmlReader,
+    cNs: string,
+    dmlNs: string,
+    partPath: string,
+): readonly ChartPivotFormat[] {
+    const formats: ChartPivotFormat[] = [];
+    r.readChildren((child) => {
+        if (child.namespace !== cNs) return;
+        if (child.name !== 'pivotFmt') {
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Unexpected <c:${child.name}> in <c:pivotFmts> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        formats.push(readPivotFormat(r, cNs, dmlNs, partPath));
+    });
+    return formats;
+}
+
+const PIVOT_FORMAT_ORDER = ['idx', 'spPr', 'txPr', 'marker', 'dLbl', 'extLst'];
+
+function readPivotFormat(
+    r: XmlReader,
+    cNs: string,
+    dmlNs: string,
+    partPath: string,
+): ChartPivotFormat {
+    let idx: number | undefined;
+    let spPr: DrawingShapeProperties | undefined;
+    let txPr: DrawingTextBody | undefined;
+    let marker: ChartMarker | undefined;
+    let dLbl: ChartDataLabel | undefined;
+    let extLst: readonly DrawingExtension[] = [];
+    let last = -1;
+    r.readChildren((child) => {
+        if (child.namespace !== cNs) return;
+        const next = PIVOT_FORMAT_ORDER.indexOf(child.name);
+        if (next <= last) {
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Unexpected or out-of-order <c:${child.name}> in <c:pivotFmt> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        last = next;
+        switch (child.name) {
+            case 'idx':
+                idx = readChartUnsignedInt(child, '<c:idx>', partPath);
+                r.readChildren((nested) => {
+                    if (nested.namespace === cNs) {
+                        throw new DrawingMlError(
+                            'INVALID_CHART',
+                            `Unexpected <c:${nested.name}> in <c:idx> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                });
+                return;
+            case 'spPr':
+                spPr = readDrawingShapeProperties(r, child, dmlNs, 'INVALID_CHART', partPath);
+                return;
+            case 'txPr':
+                txPr = readDrawingTextBody(r, dmlNs, 'INVALID_CHART', partPath);
+                return;
+            case 'marker':
+                marker = readChartMarker(r, cNs, dmlNs, partPath);
+                return;
+            case 'dLbl':
+                dLbl = readChartDataLabel(r, cNs, dmlNs, partPath);
+                return;
+            case 'extLst':
+                extLst = readDrawingExtLst(r, cNs, false, 'INVALID_CHART', partPath);
+                return;
+        }
+    });
+    if (idx === undefined) {
+        throw new DrawingMlError(
+            'INVALID_CHART',
+            `<c:pivotFmt> requires an <c:idx> element in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return { idx, spPr, txPr, marker, dLbl, extLst };
 }
 
 function readPlotArea(

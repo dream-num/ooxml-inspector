@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { openWorkbook, xlsx } from '../src/index.js';
+import { openPresentation, openWorkbook, pptx, xlsx } from '../src/index.js';
+import { FPresentation, FSlide, openPresentation as openPptxFromSubpath } from '../src/pptx.js';
 import type {
     FAlignment,
     FBorder,
@@ -42,6 +43,31 @@ describe('ooxml-inspector aggregate entry', () => {
         const f1 = wb3.worksheetAt(0)?.cell('F1');
         expect(f1?.value).toBe('#DIV/0!');
         expect(f1?.valueType).toBe('error');
+    });
+
+    it('re-exports pptx via root entry, pptx namespace, and ./pptx subpath', () => {
+        const bytes = fs.readFileSync(
+            new URL(
+                '../../pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx',
+                import.meta.url,
+            ),
+        );
+
+        const p1 = openPresentation(bytes);
+        const p2 = pptx.openPresentation(bytes);
+        const p3 = openPptxFromSubpath(bytes);
+
+        expect(p1).toBeInstanceOf(FPresentation);
+        expect(p2).toBeInstanceOf(pptx.FPresentation);
+        expect(p3).toBeInstanceOf(FPresentation);
+        expect(p1.slideAt(0)).toBeInstanceOf(pptx.FSlide);
+        expect(p2.slideById(257)).toBeInstanceOf(FSlide);
+        expect(p3.slides()[0]?.parts.slide.clrMapOvr).toEqual({ type: 'master' });
+        expect(p3.slideAt(0)?.parts.charts()).toEqual([]);
+        expectTypeOf(p3.slides()).toEqualTypeOf<readonly pptx.FSlide[]>();
+        expect(p1.slideCount).toBe(2);
+        expect(p2.firstSlideNum).toBe(3);
+        expect(p3.slideSize).toEqual({ cx: 9144000, cy: 6858000, type: 'screen4x3' });
     });
 
     it('通过根入口、xlsx 命名空间和子路径查询工作簿样式', () => {

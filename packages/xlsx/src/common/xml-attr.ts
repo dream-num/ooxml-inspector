@@ -106,3 +106,19 @@ export function isValidXmlDateTime(raw: string): boolean {
     }
     return true;
 }
+
+const HEX_SHORT_PATTERN = /^[0-9A-Fa-f]{4}$/;
+const BASE64_PATTERN =
+    /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$/;
+
+/** 读取 ST_UnsignedShortHex 的两个字节，保留十六进制大小写。 */
+export function parseUnsignedShortHex(raw: string): string | undefined {
+    const value = trimXmlWs(raw);
+    return HEX_SHORT_PATTERN.test(value) ? value : undefined;
+}
+
+/** 校验 xsd:base64Binary 的字符、长度与填充位，移除 XML 空白。 */
+export function parseBase64Binary(raw: string): string | undefined {
+    const compact = raw.replace(/[ \t\r\n]+/g, '');
+    return BASE64_PATTERN.test(compact) ? compact : undefined;
+}
