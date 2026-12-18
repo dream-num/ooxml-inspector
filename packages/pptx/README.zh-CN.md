@@ -52,8 +52,8 @@ try {
     }
 
     // 4. XML Tree 与 OPC：Part 级按需 XmlDocument 与底层 OPC 包
-    console.log(pres.xmlDocument().findFirst('defaultTextStyle')?.rawStr());
-    console.log(pres.parts.slideMasters()[0]?.xmlDocument().findFirst('txStyles')?.rawStr());
+    console.log(pres.xmlDocument().findFirst('modifyVerifier')?.rawStr());
+    console.log(pres.parts.slideMasters()[0]?.xmlDocument().findFirst('timing')?.rawStr());
     console.log(pres.rawPackage.part('/ppt/notesMasters/notesMaster1.xml')?.text());
 } catch (err) {
     if (err instanceof PptxError || err instanceof DrawingMlError) {
@@ -83,7 +83,7 @@ try {
 - **入口与 Facade**：`openPresentation`、`FPresentation`、`OpenPresentationOptions`、`PresentationParts`、`PresentationSlideEntry`、`FSlide`、`SlideParts`
 - **画布对象与文本**：`FSlideObject`、`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame`、`FContentPart`、`drawingTextBodyToPlainText`
 - **Part Model**：`PresentationPart`、`SlidePart`、`SlideExtension`、`NotesSlidePart`、`NotesSlideExtension`、`ColorMappingOverride`、`ColorMapping`、`CommonSlideData`、`ShapeTreeObject`、`SlideGraphic`、`ChartPart`、`SlideMasterIdEntry`、`NotesMasterIdEntry`、`HandoutMasterIdEntry`、`SlideIdEntry`、`SlideSize`、`SlideSizeType`、`NotesSize`、`PresentationConformance`、`PresentationExtension`、`UnknownExtension`、`XmlPartModel`，以及相关画布与 DrawingML 数据类型（见 `.d.ts`）
-- **版式与母版**：`SlideLayoutPart`、`SlideLayoutType`、`SlideLayoutExtension`、`SlideMasterPart`、`SlideMasterExtension`、`SlideLayoutIdEntry`、`SlideHeaderFooter`、`HeaderFooterExtension`
+- **版式与母版**：`SlideLayoutPart`、`SlideLayoutType`、`SlideLayoutExtension`、`SlideMasterPart`、`SlideMasterTextStyles`、`SlideMasterExtension`、`SlideLayoutIdEntry`、`SlideHeaderFooter`、`HeaderFooterExtension`
 - **主题**：`ThemePart`、`ThemeElements`、`ThemeFont`、`ThemeFontScheme`、`ThemeFormatScheme`、`FontCollection`、`SupplementalFont`、`ColorScheme`、`CustomColor`、`ExtraColorScheme`
 - **错误类型**：`PptxError`、`PptxErrorCode`、`PptxErrorOptions`、`DrawingMlError`、`DrawingMlErrorCode`、`DrawingMlErrorOptions`
 

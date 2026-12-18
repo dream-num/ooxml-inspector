@@ -52,8 +52,8 @@ try {
     }
 
     // 4. XML Tree & OPC: on-demand Part-level XmlDocument and raw OPC package
-    console.log(pres.xmlDocument().findFirst('defaultTextStyle')?.rawStr());
-    console.log(pres.parts.slideMasters()[0]?.xmlDocument().findFirst('txStyles')?.rawStr());
+    console.log(pres.xmlDocument().findFirst('modifyVerifier')?.rawStr());
+    console.log(pres.parts.slideMasters()[0]?.xmlDocument().findFirst('timing')?.rawStr());
     console.log(pres.rawPackage.part('/ppt/notesMasters/notesMaster1.xml')?.text());
 } catch (err) {
     if (err instanceof PptxError || err instanceof DrawingMlError) {
@@ -83,7 +83,7 @@ Use `shape.isTextBox` for a boolean or `shape.partModel.cNvSpPr.txBox` to distin
 - **Entry & Facade**: `openPresentation`, `FPresentation`, `OpenPresentationOptions`, `PresentationParts`, `PresentationSlideEntry`, `FSlide`, `SlideParts`
 - **Canvas objects and text**: `FSlideObject`, `FShape`, `FPicture`, `FConnector`, `FGroupShape`, `FGraphicFrame`, `FContentPart`, `drawingTextBodyToPlainText`
 - **Part Model**: `PresentationPart`, `SlidePart`, `SlideExtension`, `NotesSlidePart`, `NotesSlideExtension`, `ColorMappingOverride`, `ColorMapping`, `CommonSlideData`, `ShapeTreeObject`, `SlideGraphic`, `ChartPart`, `SlideMasterIdEntry`, `NotesMasterIdEntry`, `HandoutMasterIdEntry`, `SlideIdEntry`, `SlideSize`, `SlideSizeType`, `NotesSize`, `PresentationConformance`, `PresentationExtension`, `UnknownExtension`, `XmlPartModel`, plus related canvas and DrawingML data types (see `.d.ts`)
-- **Layouts and masters**: `SlideLayoutPart`, `SlideLayoutType`, `SlideLayoutExtension`, `SlideMasterPart`, `SlideMasterExtension`, `SlideLayoutIdEntry`, `SlideHeaderFooter`, `HeaderFooterExtension`
+- **Layouts and masters**: `SlideLayoutPart`, `SlideLayoutType`, `SlideLayoutExtension`, `SlideMasterPart`, `SlideMasterTextStyles`, `SlideMasterExtension`, `SlideLayoutIdEntry`, `SlideHeaderFooter`, `HeaderFooterExtension`
 - **Themes**: `ThemePart`, `ThemeElements`, `ThemeFont`, `ThemeFontScheme`, `ThemeFormatScheme`, `FontCollection`, `SupplementalFont`, `ColorScheme`, `CustomColor`, `ExtraColorScheme`
 - **Errors**: `PptxError`, `PptxErrorCode`, `PptxErrorOptions`, `DrawingMlError`, `DrawingMlErrorCode`, `DrawingMlErrorOptions`
 

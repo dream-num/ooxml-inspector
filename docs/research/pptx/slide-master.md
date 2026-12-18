@@ -24,7 +24,7 @@
     7. `txStyles`（`0..1`，`CT_SlideMasterTextStyles`，[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §19.3.1.52）；
     8. `extLst`（`0..1`，`CT_ExtensionListModify`，含可选布尔属性 `mod`，默认 `false`）。
 
-`CT_SlideMasterTextStyles` 依次允许 `p:titleStyle`、`p:bodyStyle`、`p:otherStyle` 和 `p:extLst`，各为 `0..1`，因此 `<p:txStyles/>` 合法。前三项均为 [`a:CT_TextListStyle`](./presentation.md)，内部扩展为 `a:extLst`。末项 `p:extLst` 的类型为 `CT_ExtensionList`，未定义根级扩展列表的 `mod` 属性。
+`CT_SlideMasterTextStyles` 依次允许 `p:titleStyle`、`p:bodyStyle`、`p:otherStyle` 和 `p:extLst`，各为 `0..1`，因此 `<p:txStyles/>` 合法。前三项均为 [`a:CT_TextListStyle`](../drawingml/main/list-styles.md)，内部扩展为 `a:extLst`。末项 `p:extLst` 的类型为 `CT_ExtensionList`，与根级 `CT_ExtensionListModify` 不同，不定义 `mod` 属性。
 
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 

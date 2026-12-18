@@ -22,7 +22,6 @@
     6. `notesSz`（**`1..1` 必填**，`a:CT_PositiveSize2D`）：`cx`、`cy` 必填，类型为 `a:ST_PositiveCoordinate`（非负整数，`0 <= v <= 27273042316900`）。
     7. `smartTags`（`0..1`）、`embeddedFontLst`（`0..1`）、`custShowLst`（`0..1`）、`photoAlbum`（`0..1`）、`custDataLst`（`0..1`）、`kinsoku`（`0..1`）、`defaultTextStyle`（`0..1`）、`modifyVerifier`（`0..1`）。
     8. `extLst`（`0..1`，`CT_ExtensionList`）：含 `0..*` 个 `<ext uri="...">`（`CT_Extension`：`uri` 为必填 `xsd:token`，子元素基数为 `0..*`）。
-- **默认文本样式（[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §19.2.1.8）**。Strict 与 Transitional 的 `pml.xsd` 均将 `p:defaultTextStyle` 定义为 `a:CT_TextListStyle`。两者的 `dml-main.xsd` 均规定子元素依次为 `a:defPPr`、`a:lvl1pPr` 至 `a:lvl9pPr`、`a:extLst`，各为 `0..1`，允许空元素和不连续的级别。
 - **`CT_Presentation` 可选属性（`pml.xsd`）**：
   - `serverZoom`（`a:ST_Percentage`，XSD 默认 `50%`；Transitional 接受 1/1000 百分点整数或带 `%` 字面量，Strict 仅接受带 `%` 的 `s:ST_Percentage` 字面量）；
   - `firstSlideNum`（`xsd:int`，默认 `1`）；
@@ -36,6 +35,7 @@
   - `autoCompressPictures`（`xsd:boolean`，默认 `true`）；
   - `bookmarkIdSeed`（`ST_BookmarkIdSeed`，`1 <= v < 2147483648`，默认 `1`）；
   - `conformance`（`s:ST_ConformanceClass`：`strict` 或 `transitional`）。
+- **默认文本样式（[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §19.2.1.8）**：Strict 与 Transitional 的 `pml.xsd` 均将 `p:defaultTextStyle` 定义为 `a:CT_TextListStyle`，其内部元素顺序与约束见[绘图文本列表样式](../drawingml/main/list-styles.md)。
 
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 

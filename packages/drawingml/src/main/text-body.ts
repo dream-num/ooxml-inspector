@@ -447,9 +447,10 @@ function readPropertyChildren(
         if (child.namespace !== dmlNs) return;
         const index = order.findIndex((group) => group.includes(child.name));
         if (index <= last) {
+            const parentName = tag.namespace === dmlNs ? `a:${tag.name}` : tag.name;
             throw new DrawingMlError(
                 errorCode,
-                `Unexpected or out-of-order <a:${child.name}> in <a:${tag.name}> in ${partPath}`,
+                `Unexpected or out-of-order <a:${child.name}> in <${parentName}> in ${partPath}`,
                 { path: partPath },
             );
         }
