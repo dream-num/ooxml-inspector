@@ -232,13 +232,8 @@ class FormulaParser {
                 if (!isBooleanIdent(tok.raw)) {
                     return true;
                 }
-                // 自定义超大 maxCol 下，TRUE:TRUE / FALSE:FALSE 可作为成对整列范围起始
-                if (parseColAtom(tok.raw, this.maxCol) === undefined) {
-                    return false;
-                }
-                const afterIdx = this.peekNonWsIndex(index + 1);
-                const afterTok = this.tokens[afterIdx];
-                return afterTok?.type === 'operator' && afterTok.raw === ':';
+                // 自定义超大 maxCol 下，仅当确实构成成对整列范围（如 TRUE:TRUE）才允许开启空白交集
+                return this.matchPairedColRange(index, tok) !== undefined;
             }
             case 'error':
                 return tok.raw.toUpperCase() === '#REF!';
@@ -745,7 +740,10 @@ class FormulaParser {
         );
     }
 
-    private tryParsePairedColRange(tokIdx: number, tok: FormulaToken): BinaryExpr | undefined {
+    private matchPairedColRange(
+        tokIdx: number,
+        tok: FormulaToken,
+    ): { readonly expr: BinaryExpr; readonly nextPos: number } | undefined {
         const col1 = parseColAtom(tok.raw, this.maxCol);
         if (col1 === undefined) {
             return undefined;
@@ -771,26 +769,37 @@ class FormulaParser {
         if (col2 === undefined) {
             return undefined;
         }
-        this.pos = rightIdx + 1;
         return {
-            type: 'BinaryExpr',
-            op: ':',
-            left: {
-                type: 'ColRef',
-                col: col1.col,
-                abs: col1.abs,
-                raw: tok.raw,
-                range: tok.range,
+            nextPos: rightIdx + 1,
+            expr: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: {
+                    type: 'ColRef',
+                    col: col1.col,
+                    abs: col1.abs,
+                    raw: tok.raw,
+                    range: tok.range,
+                },
+                right: {
+                    type: 'ColRef',
+                    col: col2.col,
+                    abs: col2.abs,
+                    raw: rightTok.raw,
+                    range: rightTok.range,
+                },
+                range: { start: tok.range.start, end: rightTok.range.end },
             },
-            right: {
-                type: 'ColRef',
-                col: col2.col,
-                abs: col2.abs,
-                raw: rightTok.raw,
-                range: rightTok.range,
-            },
-            range: { start: tok.range.start, end: rightTok.range.end },
         };
+    }
+
+    private tryParsePairedColRange(tokIdx: number, tok: FormulaToken): BinaryExpr | undefined {
+        const matched = this.matchPairedColRange(tokIdx, tok);
+        if (matched === undefined) {
+            return undefined;
+        }
+        this.pos = matched.nextPos;
+        return matched.expr;
     }
 
     private parseIdentOrRef(

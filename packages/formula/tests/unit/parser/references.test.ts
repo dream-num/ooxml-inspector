@@ -158,6 +158,28 @@ describe('parser/references', () => {
                 right: { type: 'ColRef', col: 2768043 },
             },
         });
+        expect(parseFormula('A1 TRUE:TRUE', { maxCol: 1_000_000 })).toMatchObject({
+            type: 'BinaryExpr',
+            op: ' ',
+            left: { type: 'CellRef', col: 1, row: 1 },
+            right: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'ColRef', col: 364239 },
+                right: { type: 'ColRef', col: 364239 },
+            },
+        });
+        expect(parseFormula('A1 FALSE:FALSE', { maxCol: 3_000_000 })).toMatchObject({
+            type: 'BinaryExpr',
+            op: ' ',
+            left: { type: 'CellRef', col: 1, row: 1 },
+            right: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'ColRef', col: 2768043 },
+                right: { type: 'ColRef', col: 2768043 },
+            },
+        });
         // `#REF!` 参与空白交集与成对整行/整列范围
         expect(parseFormula('#REF! B1')).toMatchObject({
             type: 'BinaryExpr',

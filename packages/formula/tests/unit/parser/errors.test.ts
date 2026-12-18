@@ -35,6 +35,9 @@ describe('parser/errors', () => {
         // 仅 `#REF!` 可参与空白交集，其余错误字面量如 `#DIV/0!` 不可
         expectParseError('#DIV/0! B1', 'UNEXPECTED_TOKEN');
         expectParseError('B1 #DIV/0!', 'UNEXPECTED_TOKEN');
+        // 自定义超大 maxCol 下，未配对成整列范围的 TRUE / FALSE 不得开启空白交集
+        expectParseError('A1 TRUE:B1', 'UNEXPECTED_TOKEN', { maxCol: 1_000_000 });
+        expectParseError('A1 FALSE:B1', 'UNEXPECTED_TOKEN', { maxCol: 3_000_000 });
         expect(expectParseError('1(2)', 'UNEXPECTED_TOKEN').range).toEqual({ start: 1, end: 2 });
         expect(expectParseError('$A$1(2)', 'UNEXPECTED_TOKEN').range).toEqual({ start: 4, end: 5 });
         expect(expectParseError('[1]!Table1[Amount](1)', 'UNEXPECTED_TOKEN').range).toEqual({
