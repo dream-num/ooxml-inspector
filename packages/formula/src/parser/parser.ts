@@ -903,12 +903,53 @@ class FormulaParser {
             };
         }
 
-        // `[1]!Name` 无工作表名时仅允许定义名称或 `#REF!`
+        // 1.5 带 `!` 前缀的显式表名结构化引用：`[1]!Table1[Col]`、`'[1]'!Table1[Col]`、
+        //     `[1]Sheet1!Table1[Col]`、`Sheet1!Table1[Col]`（禁止 3D 前缀、省略表名与重复工作簿前缀）
+        if (t1.type === 'structuredRef') {
+            if (prefix.endSheet !== undefined) {
+                throw new FormulaError(
+                    'INVALID_REFERENCE',
+                    `3D sheet prefix "${prefixTok.raw}" cannot precede a structured reference`,
+                    prefixTok.range,
+                );
+            }
+            const spec = parseStructuredRef(t1.raw, t1.range.start);
+            if (spec.workbook !== undefined) {
+                throw new FormulaError(
+                    'INVALID_REFERENCE',
+                    `Duplicate external workbook prefix in "${prefixTok.raw}${t1.raw}"`,
+                    t1.range,
+                );
+            }
+            if (spec.table === undefined) {
+                throw new FormulaError(
+                    'INVALID_REFERENCE',
+                    `Structured reference "${t1.raw}" after "${prefixTok.raw}" must specify a table name`,
+                    t1.range,
+                );
+            }
+            this.pos += 1;
+            const target: StructuredRef = {
+                type: 'StructuredRef',
+                spec,
+                raw: t1.raw,
+                range: t1.range,
+            };
+            return {
+                type: 'ScopedRef',
+                prefix,
+                prefixRange: prefixTok.range,
+                target,
+                range: { start: prefixTok.range.start, end: target.range.end },
+            };
+        }
+
+        // `[1]!Name` 无工作表名时仅允许定义名称、显式表名结构化引用（已在上方处理）或 `#REF!`
         if (prefix.sheet === undefined) {
             if (t1.type !== 'ident' || isBooleanIdent(t1.raw)) {
                 throw new FormulaError(
                     'INVALID_REFERENCE',
-                    `External workbook prefix "${prefixTok.raw}" requires a defined name or "#REF!"`,
+                    `External workbook prefix "${prefixTok.raw}" requires a defined name, structured reference, or "#REF!"`,
                     t1.range,
                 );
             }

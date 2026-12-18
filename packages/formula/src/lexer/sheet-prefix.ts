@@ -8,7 +8,7 @@ import type { TextRange } from '../primitives/errors.js';
 export interface SheetPrefix {
     /** 外部工作簿标识（如 `'1'` 对应 `[1]`），未指定外部工作簿时为 `undefined`。 */
     readonly workbook: string | undefined;
-    /** 起始工作表名（已解码 `''` → `'`）；仅 `[1]!Name` 类工作簿级名称引用时为 `undefined`。 */
+    /** 起始工作表名（已解码 `''` → `'`）；仅 `[1]!Name` / `[1]!Table1[Col]` 类工作簿级前缀时为 `undefined`。 */
     readonly sheet: string | undefined;
     /** 3D 工作表范围的结束表名（已解码 `''` → `'`），非 3D 引用时为 `undefined`。 */
     readonly endSheet: string | undefined;
