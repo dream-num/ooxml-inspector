@@ -166,7 +166,11 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(b2.dataValidations()[0]?.partModel).toBe(
             ws.parts.worksheet.dataValidations?.dataValidations[0],
         );
-        expect(b2.conditionalFormattings()).toHaveLength(1);
+        const block = ws.conditionalFormattings()[0];
+        expect(b2.conditionalFormattings()).toMatchObject([
+            { source: 'standard', sqref: 'B2:C3', rules: [{ type: 'cellIs', formulas: ['10'] }] },
+        ]);
+        expect(b2.conditionalFormattings()[0]).toBe(block);
 
         // FCell on missing XML cell (C2 does NOT exist in <sheetData>, yet reverse lookups all work and do NOT pollute usedRange/iterCells!)
         const c2 = ws.cell('C2');
@@ -202,6 +206,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(c2.threadedComments()[1]?.partModel.ref).toBeUndefined();
         expect(c2.dataValidations()[0]).toBe(ws.dataValidations()[0]);
         expect(c2.conditionalFormattings()).toHaveLength(1);
+        expect(c2.conditionalFormattings()[0]).toBe(block);
         expect(ws.usedRange()?.ref).toBe('A1:B2');
 
         // External hyperlink covering multi-cell range A1:B1

@@ -82,7 +82,15 @@ describe('integration: XLSX fixtures', () => {
             priority: 2,
             dataBar: { showValue: false, color: { rgb: 'FF638EC6' } },
         });
+        const blocks = ws?.conditionalFormattings();
+        expect(blocks?.map((block) => block.source)).toEqual(['standard', 'standard']);
         expect(ws?.cell('B1').conditionalFormattings()).toHaveLength(1);
+        expect(ws?.cell('B1').conditionalFormattings()[0]).toBe(blocks?.[1]);
+        const rule = blocks?.[1]?.rules[0];
+        if (rule?.source !== 'standard') throw new Error('缺少标准数据条');
+        expect(rule.partModel).toBe(b?.cfRules[0]);
+        expect(rule.x14Extension).toBe(ext.conditionalFormattings[1]?.cfRules[0]);
+        expect(rule.x14Extension?.dataBar?.gradient).toBe(false);
         expect(ext.conditionalFormattings).toMatchObject([
             {
                 sqref: { text: 'A1:A4' },
@@ -122,6 +130,29 @@ describe('integration: XLSX fixtures', () => {
                 ],
             },
         ]);
+    });
+
+    it('样张副本中带 priority 的 x14 数据条独立列出，即使 GUID 与标准规则相同', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/x14-data-bars.xlsx'));
+        const key = 'xl/worksheets/sheet1.xml';
+        const sheet = files[key];
+        if (!sheet) throw new Error('缺少数据条工作表');
+        files[key] = strToU8(
+            strFromU8(sheet)
+                .replace('<x14:cfRule ', '<x14:cfRule priority="3" ')
+                .replace('</x14:dataBar>', '<x14:fillColor rgb="FF638EC6"/></x14:dataBar>'),
+        );
+        const ws = openWorkbook(zipSync(files)).worksheet('Bars');
+        const blocks = ws?.conditionalFormattings();
+        expect(blocks?.map((b) => b.source)).toEqual(['standard', 'standard', 'x14']);
+        const hits = ws?.cell('A1').conditionalFormattings();
+        expect(hits?.[0]?.rules[0]).toMatchObject({ source: 'standard', x14Extension: undefined });
+        expect(hits?.[1]).toBe(blocks?.[2]);
+        expect(hits?.[1]?.rules[0]).toMatchObject({
+            source: 'x14',
+            priority: 3,
+            partModel: { dataBar: { fillColor: { rgb: 'FF638EC6' } } },
+        });
     });
 
     it('沿工作簿关系定位 Excel 三张透视表使用的两份缓存定义', () => {
@@ -1582,7 +1613,14 @@ describe('integration: XLSX fixtures', () => {
         const tblWs = tblSheet?.parts.worksheet;
         expect(tblWs?.tableParts).toEqual([{ rId: 'rId1' }]);
         expect(tblWs?.conditionalFormattings).toHaveLength(1);
+        const block = tblSheet?.conditionalFormattings()[0];
         expect(tblSheet?.cell('B2').conditionalFormattings()).toHaveLength(1);
+        expect(tblSheet?.cell('B2').conditionalFormattings()[0]).toBe(block);
+        const rule = block?.rules[0];
+        expect(rule).toMatchObject({ source: 'standard', dxfId: 0 });
+        expect(rule?.style()?.partModel).toBe(tblWb.parts.styles()?.dxfs[0]);
+        expect(rule?.style()?.font?.color?.rgb).toBe('9C0006');
+        expect(rule?.style()?.fill?.bgColor?.rgb).toBe('FFC7CE');
         expect(tblSheet?.cell('A1').conditionalFormattings()).toEqual([]);
         expect(mainSheet?.cell('D1').hyperlink()).toMatchObject({
             ref: 'D1',
@@ -4826,9 +4864,21 @@ it('标准公式按 dxfId 引用样式表，跨表公式直接携带 x14:dxf', (
 });
 
 it('内联差量格式保留六个样式分量、双操作数规则和空声明', () => {
-    const ws = openWorkbook(loadFixture('excel-resaved/worksheet/x14-inline-dxfs.xlsx')).worksheet(
-        'Scales',
-    )?.parts.worksheet;
+    const facade = openWorkbook(
+        loadFixture('excel-resaved/worksheet/x14-inline-dxfs.xlsx'),
+    ).worksheet('Scales');
+    const ws = facade?.parts.worksheet;
+    const style = facade?.cell('B1').conditionalFormattings()[0]?.rules[0]?.style();
+    expect(style?.numFmt).toMatchObject({ id: 176, formatCode: '0.0000' });
+    expect(style?.border?.bottom?.color?.rgb).toBe('00AA00');
+    expect(facade?.cell('C1').conditionalFormattings()[0]?.rules[0]?.formulas).toEqual([
+        'Bounds!$A$1',
+        'Bounds!$C$1',
+    ]);
+    expect(facade?.cell('D1').conditionalFormattings()[0]?.rules[0]?.style()).toMatchObject({
+        font: undefined,
+        numFmt: undefined,
+    });
     const ext = ws?.extLst[0];
     if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
     const bgColor = { theme: 5, tint: 0.39997558519241921 };
@@ -4869,9 +4919,20 @@ it('内联差量格式保留六个样式分量、双操作数规则和空声明'
 });
 
 it('区分标准交通灯、x14 星级和五格方框', () => {
-    const sheet = openWorkbook(loadFixture('excel-native/worksheet/x14-icon-sets.xlsx')).worksheet(
+    const facade = openWorkbook(loadFixture('excel-native/worksheet/x14-icon-sets.xlsx')).worksheet(
         'Icons',
-    )?.parts.worksheet;
+    );
+    const sheet = facade?.parts.worksheet;
+    expect(facade?.conditionalFormattings().map((b) => b.source)).toEqual([
+        'standard',
+        'x14',
+        'x14',
+    ]);
+    expect(facade?.cell('B1').conditionalFormattings()[0]?.rules[0]).toMatchObject({
+        source: 'x14',
+        type: 'iconSet',
+        partModel: { iconSet: { iconSet: '3Stars' } },
+    });
     expect(sheet?.conditionalFormattings).toMatchObject([
         {
             sqref: 'A1:A5',

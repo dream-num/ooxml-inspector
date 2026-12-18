@@ -2,14 +2,14 @@ import { XlsxError } from '../errors.js';
 import type { NumFmt, StylesPart } from '../parts/styles/index.js';
 
 /**
- * 工作簿内按数字格式编号查询的只读视图。
+ * 按编号解析或由差量格式内联声明的数字格式。
  * @public
  */
 export interface FNumberFormat {
     readonly id: number;
     /** 显式定义优先，否则查询 OOXML 通用内建格式。 */
     readonly formatCode: string | undefined;
-    /** 文件中按编号匹配的显式定义。 */
+    /** 按编号匹配的显式定义或差量格式的内联定义。 */
     readonly partModel: NumFmt | undefined;
 }
 

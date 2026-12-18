@@ -47,7 +47,7 @@ flowchart TB
 
 ### Facade：高层语义门面（`src/facade/*`）
 
-所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject` 及六类绘图对象门面、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FDataValidation`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)，公式专项见 [formulas.md](./formulas.md)，绘图对象专项见 [drawing.md](./drawing.md)。
+所有跨 Part 关联、默认值补全与便捷查询均建立在 Part Model 内存对象之上，统一采用 `F*` 前缀命名（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject` 及六类绘图对象门面、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FDifferentialStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FDataValidation`、`FConditionalFormatting`、`FConditionalFormattingRule`、`FComment`、`FThreadedComment`），Part 级下钻经 `.parts`，元素级下钻经 `.partModel`。完整契约、取舍与反查不变量见 [facade.md](./facade.md)，公式专项见 [formulas.md](./formulas.md)，绘图对象专项见 [drawing.md](./drawing.md)。
 
 ## 2. 目录布局
 
@@ -89,8 +89,8 @@ packages/xlsx/
 │   └── facade/                       # Facade: 基于 Part Model 内存对象的高层只读门面（详设见 facade.md）
 │       ├── shared/                   # lazy-rel-part.ts、name-match.ts
 │       ├── workbook/                 # index.ts (FWorkbook)、rel-loader.ts
-│       ├── worksheet/                # index.ts (FWorksheet)、cell.ts、cell-value.ts、formula.ts、row.ts、col.ts、range.ts、data-validation.ts、entities.ts、indexes.ts
-│       ├── style.ts                  # FStyle、FDeclaredStyle、FNamedStyle、FAlignment、FProtection 与组件缓存
+│       ├── worksheet/                # index.ts (FWorksheet)、cell.ts、cell-value.ts、formula.ts、row.ts、col.ts、range.ts、data-validation.ts、conditional-formatting.ts、entities.ts、indexes.ts
+│       ├── style.ts                  # FStyle、FDeclaredStyle、FNamedStyle、FDifferentialStyle、FAlignment、FProtection 与组件缓存
 │       ├── font.ts                   # FFont
 │       ├── fill.ts                   # FFill、FGradientFill、FGradientStop
 │       ├── border.ts                 # FBorder、FBorderSide
@@ -160,7 +160,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 `X14CfRule.dxf` 保存规则内联的差量格式。省略时为 `undefined`，空元素返回六个分量均为 `undefined` 的 `Dxf`。解析器复用[样式表读取器](styles.md)，不查找标准规则的 `dxfId`，也不按标识或格式内容去重。色阶、数据条、图标集及缺少 `priority` 的规则不得携带内联差量格式。非法分量在加载工作表时抛出 `INVALID_WORKSHEET`，`cause` 保留 `INVALID_STYLES`。
 
-Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md) 检查数据条的阈值、长度和颜色节点的出现条件。默认值只用于局部校验。GUID 是否匹配属于引用语义，失配时也保留两处声明。`FCell.conditionalFormattings()` 仍只返回标准规则。
+Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md) 检查数据条的阈值、长度和颜色节点的出现条件。默认值只用于局部校验。GUID 是否匹配属于引用语义，失配时也保留两处声明。`FWorksheet.conditionalFormattings()` 先列标准块，再列含独立规则的 x14 块，按 GUID 将补充规则关联到标准规则。`FCell.conditionalFormattings()` 复用命中的块，规则通过 `style()` 按需解析差量格式。
 
 跨表色阶和扩展图标集可独立出现在工作表扩展中。`X14CfRule.f` 保留规则公式，`X14Cfvo.f` 保留阈值文本。`colorScale` 中的 `cfvos` 和 `colors` 按位置对应。`iconSet` 保留首个阈值和自定义图标 `cfIcons` 的原始顺序。`X14Cfvo.gte` 仅用于图标集，省略与显式的 `false` 分开记录。扩展 URI 匹配时忽略大小写并保留原文，读取到规则不能证明 Excel 已应用该规则。
 

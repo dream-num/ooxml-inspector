@@ -11,7 +11,10 @@ import type {
     FAlignment,
     FBorder,
     FBorderSide,
+    FConditionalFormatting,
+    FConditionalFormattingRule,
     FDataValidation,
+    FDifferentialStyle,
     FDrawingAnchor,
     FDrawingClientData,
     FDrawingObject,
@@ -65,6 +68,28 @@ describe('ooxml-inspector aggregate entry', () => {
         expect(ws.dataValidations().map((rule) => rule.source)).toEqual(['standard', 'x14', 'x14']);
         expect(hits[0]).toBe(ws.dataValidations()[1]);
         expect(hits[0]?.formula1).toBe("'Source Data'!$A$1:$A$3");
+    });
+
+    it('通过聚合入口读取条件格式与差量格式', () => {
+        const bytes = fs.readFileSync(
+            path.join(path.dirname(fixturePath), '../styles/conditional-table-formats.xlsx'),
+        );
+        const ws = openFromSubpath(bytes).worksheetAt(0);
+        if (!ws) throw new Error('缺少工作表');
+        expectTypeOf<FConditionalFormatting>().toEqualTypeOf<xlsx.FConditionalFormatting>();
+        expectTypeOf<FConditionalFormattingRule>().toEqualTypeOf<xlsx.FConditionalFormattingRule>();
+        expectTypeOf<FDifferentialStyle>().toEqualTypeOf<xlsx.FDifferentialStyle>();
+        expectTypeOf(ws.conditionalFormattings()).toEqualTypeOf<
+            readonly FConditionalFormatting[]
+        >();
+        const block = ws.cell('B2').conditionalFormattings()[0];
+        expect(block).toBe(ws.conditionalFormattings()[0]);
+        expectTypeOf(block?.rules).toEqualTypeOf<
+            readonly FConditionalFormattingRule[] | undefined
+        >();
+        const style = block?.rules[0]?.style();
+        expectTypeOf(style).toEqualTypeOf<FDifferentialStyle | undefined>();
+        expect(style?.font?.bold).toBe(true);
     });
 
     it('re-exports pptx via root entry, pptx namespace, and ./pptx subpath', () => {

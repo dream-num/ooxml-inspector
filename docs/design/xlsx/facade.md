@@ -7,7 +7,7 @@
 Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、跨 Part 解引用与便捷查询，不重复触碰 ZIP 或重新解析 XML，也不向 Part Model 回写任何派生状态。
 
 1. **`F*` 前缀与三层入口显式对称**
-   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject` / `FDrawingShape` / `FDrawingPicture` / `FDrawingConnector` / `FDrawingGroupShape` / `FDrawingGraphicFrame` / `FDrawingContentPart`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FDataValidation`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`CellFormula`、`Hyperlink`、`DrawingPart` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
+   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject` / `FDrawingShape` / `FDrawingPicture` / `FDrawingConnector` / `FDrawingGroupShape` / `FDrawingGraphicFrame` / `FDrawingContentPart`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FDifferentialStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FDataValidation`、`FConditionalFormatting`、`FConditionalFormattingRule`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`CellFormula`、`Hyperlink`、`DrawingPart` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
    - **Part 级下钻统一经 `.parts`**：`wb.parts`、`ws.parts`、`cs.parts` 收拢各层级的 1:1 OOXML Part Model 按需懒加载入口。
    - **元素级下钻统一经 `.partModel`**：`cell.partModel`、`link.partModel`、`comment.partModel`、`tc.partModel` 直达底层忠实对象。
    - **XML Tree 与 OPC 容器**：统一经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
@@ -196,6 +196,7 @@ export class FWorksheet {
     table(name: string): TablePart | undefined;
     hyperlinks(): readonly FHyperlink[];
     dataValidations(): readonly FDataValidation[];
+    conditionalFormattings(): readonly FConditionalFormatting[];
     comments(): readonly FComment[];
     threadedComments(): readonly FThreadedComment[];
     drawingObjects(): readonly FDrawingObject[];
@@ -243,7 +244,7 @@ export class FCell {
     threadedComments(): readonly FThreadedComment[];
     table(): TablePart | undefined;
     dataValidations(): readonly FDataValidation[];
-    conditionalFormattings(): readonly ConditionalFormatting[];
+    conditionalFormattings(): readonly FConditionalFormatting[];
 }
 ```
 
@@ -261,6 +262,16 @@ export class FCell {
 `source` 为 `standard` 时，`partModel` 为 `DataValidation`。为 `x14` 时，`partModel` 为 `X14DataValidation`，可经 `partModel.sqref` 查看跟踪属性。两者均保留 `uid`、提示和错误文本，`formula1`、`formula2` 直接取标准公式或 x14 内的 `xm:f` 文本，不求值。`list` 仅取 x14 的 `x12ac:list` 文本。
 
 省略的 `type`、`operator`、`errorStyle`、`imeMode` 分别补为 `none`、`between`、`stop`、`noControl`。`allowBlank`、`showDropDown`、`showInputMessage`、`showErrorMessage` 默认为 `false`，`showDropDown` 不取反。原始省略状态保留在 `partModel`。
+
+### 2.4 条件格式（`src/facade/worksheet/conditional-formatting.ts`）
+
+`ws.conditionalFormattings()` 按工作表缓存区域块，先列标准块，再按文档顺序列根级各扩展中含独立规则的 x14 块。块与规则均以 `source` 区分来源。`ranges` 保留 `sqref` 的区域顺序，省略时为空数组。单元格只返回命中的同一块对象，重叠区域只计一次，缺失单元格也可反查。
+
+按 [MS-XLSX §2.6.27](../../research/xlsx/worksheet/x14-data-bars.md)，有 `priority` 的 x14 规则独立列出。无 `priority` 的规则按 GUID 忽略大小写与标准规则的首个 `cfRuleId` 配对，重复时取首个匹配项，结果见 `x14Extension`。纯补充块和未配对的补充规则只保留在原始工作表扩展中。
+
+`aboveAverage` 默认为 `true`，`pivot`、`stopIfTrue`、`percent`、`bottom`、`equalAverage` 默认为 `false`。`formulas` 取标准公式或 x14 的 `xm:f`，不求值。数据条、色阶和图标集经 `partModel` 或 `x14Extension` 查看。
+
+`style(): FDifferentialStyle | undefined` 按需解析 [差量格式](styles.md#14-差量格式)，未声明时返回 `undefined`。仅在解析标准规则的 `dxfId` 时，缺少样式表或索引越界才抛出 `INVALID_STYLES`。
 
 ## 3. 硬不变量与性能边界
 
