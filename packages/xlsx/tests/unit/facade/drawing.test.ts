@@ -415,7 +415,7 @@ describe('facade/drawing (FDrawingObject, FDrawingAnchor, MCE 展开与关系解
         expect(chartExFrame.chart()).toBeUndefined();
         const chartExPart = chartExFrame.chartEx();
         expect(chartExPart).toBeDefined();
-        expect(chartExPart).toBe(ws.parts.chartEx()[0]);
+        expect(chartExPart).toBe(ws.parts.chartExs()[0]);
         if (chartExPart) {
             expect(wb.parts.chartStyle(chartExPart)?.id).toBe(366);
         }
@@ -736,9 +736,9 @@ describe('facade/drawing (FDrawingObject, FDrawingAnchor, MCE 展开与关系解
         expect(stdFrame.chart()?.path).toBe('/xl/charts/chart1.xml');
         expect(exFrame.chartEx()?.path).toBe('/xl/charts/chartEx1.xml');
         expectChartError(() => ws.parts.charts());
-        expectChartError(() => ws.parts.chartEx());
+        expectChartError(() => ws.parts.chartExs());
 
-        // 反向顺序：先经 parts.charts() / parts.chartEx() 加载，再经 Facade 读取复用同一实例
+        // 反向顺序：先经 parts.charts() / parts.chartExs() 加载，再经 Facade 读取复用同一实例
         const wb2 = openWorkbook(
             buildDrawingWorkbook({
                 drawingXml: `<xdr:wsDr xmlns:xdr="${XDR_NS}" xmlns:a="${DRAWINGML_MAIN_NS}" xmlns:c="${DRAWINGML_CHART_NS}" xmlns:cx="${DRAWINGML_CHART_EX_NS}" xmlns:r="${OFFICE_REL_NS}">
@@ -774,7 +774,7 @@ describe('facade/drawing (FDrawingObject, FDrawingAnchor, MCE 展开与关系解
         const ws2 = wb2.worksheet('Main');
         if (!ws2) expect.fail('缺少 Main');
         const fromPartsStd = ws2.parts.charts()[0];
-        const fromPartsEx = ws2.parts.chartEx()[0];
+        const fromPartsEx = ws2.parts.chartExs()[0];
         const [fStd, fEx] = ws2.drawingObjects();
         if (fStd?.kind !== 'graphicFrame' || fEx?.kind !== 'graphicFrame') {
             expect.fail('expected graphicFrames');

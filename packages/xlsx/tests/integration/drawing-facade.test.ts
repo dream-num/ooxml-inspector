@@ -69,7 +69,7 @@ describe('Excel 原生样张绘图对象 Facade', () => {
         expect(waterfallObjs.map((o) => o.kind)).toEqual(['graphicFrame']);
         if (waterfallObjs[0]?.kind === 'graphicFrame') {
             const chartEx = waterfallObjs[0].chartEx();
-            expect(chartEx).toBe(waterfallWs.parts.chartEx()[0]);
+            expect(chartEx).toBe(waterfallWs.parts.chartExs()[0]);
             expect(waterfallObjs[0].chart()).toBeUndefined();
             if (chartEx) {
                 expect(waterfallWb.parts.chartStyle(chartEx)).toBeDefined();
@@ -86,7 +86,7 @@ describe('Excel 原生样张绘图对象 Facade', () => {
             expect(mixedObjs[0].chart()).toBe(mixedWs.parts.charts()[0]);
             expect(mixedObjs[0].chartEx()).toBeUndefined();
             expect(mixedObjs[1].chart()).toBeUndefined();
-            expect(mixedObjs[1].chartEx()).toBe(mixedWs.parts.chartEx()[0]);
+            expect(mixedObjs[1].chartEx()).toBe(mixedWs.parts.chartExs()[0]);
         }
     });
 
@@ -101,7 +101,7 @@ describe('Excel 原生样张绘图对象 Facade', () => {
             if (o.kind !== 'graphicFrame') expect.fail('expected graphicFrame');
             return o.chartEx();
         });
-        expect(resolved).toEqual(ws.parts.chartEx());
+        expect(resolved).toEqual(ws.parts.chartExs());
     });
 
     it('checkbox-anchors.xlsx 的顶层 a14 锚点分支展开为三个复选框形状', () => {

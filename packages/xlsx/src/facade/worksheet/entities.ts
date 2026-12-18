@@ -53,7 +53,7 @@ export interface WorksheetParts {
     /** 只读取指定 control.rId 的表单属性。未声明或指向嵌入控件持久化关系时返回 undefined。 */
     formControlProperties(rId: string): FormControlPropertiesPart | undefined;
     /** 按锚点和各分支声明顺序读取 ChartEx 部件，保留重复引用。 */
-    chartEx(): readonly ChartExPart[];
+    chartExs(): readonly ChartExPart[];
 }
 
 /**

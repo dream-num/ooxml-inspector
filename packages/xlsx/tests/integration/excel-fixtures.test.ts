@@ -4468,8 +4468,8 @@ it('瀑布图的分类、数值和系列标题分别保留工作簿隐藏名称'
     const parts = openWorkbook(
         loadFixture('excel-native/drawing/chartex-waterfall.xlsx'),
     ).worksheetAt(0)?.parts;
-    const ex = parts?.chartEx()[0];
-    expect(parts?.chartEx()).toBe(parts?.chartEx());
+    const ex = parts?.chartExs()[0];
+    expect(parts?.chartExs()).toBe(parts?.chartExs());
     expect(ex?.chartData.data).toMatchObject([
         {
             id: 0,
@@ -4502,7 +4502,7 @@ it('同一张表内的折线图和直方图从各自的关系读取', () => {
         0,
     )?.parts;
     expect(parts?.charts().map((p) => p.path)).toEqual(['/xl/charts/chart1.xml']);
-    expect(parts?.chartEx()).toMatchObject([
+    expect(parts?.chartExs()).toMatchObject([
         {
             path: '/xl/charts/chartEx1.xml',
             chartData: {
@@ -4520,13 +4520,13 @@ it('同一张表内的折线图和直方图从各自的关系读取', () => {
     expect(
         openWorkbook(loadFixture('excel-native/workbook/sheets-and-chart-tabs.xlsx'))
             .worksheetAt(0)
-            ?.parts.chartEx(),
+            ?.parts.chartExs(),
     ).toEqual([]);
 });
 
 it('排列图的柱形与折线系列分别按 val 引用坐标轴，同表其他图表仍可读取', () => {
     const wb = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx'));
-    const parts = wb.worksheetAt(0)?.parts.chartEx() ?? [];
+    const parts = wb.worksheetAt(0)?.parts.chartExs() ?? [];
     const series = parts.map((part) => part.chart?.plotArea.plotAreaRegion.series);
     expect(series.map((group) => group?.map((item) => item.layoutId))).toEqual([
         ['boxWhisker'],
@@ -5257,7 +5257,7 @@ describe('Excel 模拟分析方案', () => {
 
 it('原生瀑布图保留空小计，直方图区分省略的分箱参数和重存后的分箱数', () => {
     const layout = (name: string) =>
-        openWorkbook(loadFixture(name)).worksheetAt(0)?.parts.chartEx()[0]?.chart?.plotArea
+        openWorkbook(loadFixture(name)).worksheetAt(0)?.parts.chartExs()[0]?.chart?.plotArea
             .plotAreaRegion.series[0]?.layoutPr;
     expect(layout('excel-native/drawing/chartex-waterfall.xlsx')?.subtotals).toEqual([]);
     expect(layout('excel-native/drawing/chartex-mixed.xlsx')?.binning).toMatchObject({
@@ -5276,7 +5276,7 @@ it('五种原生图表分别保留箱形图统计、树状图标签、排列图�
         0,
     )?.parts;
     const layouts = parts
-        ?.chartEx()
+        ?.chartExs()
         .map((p) => p.chart?.plotArea.plotAreaRegion.series.map((s) => s.layoutPr));
     expect(layouts).toMatchObject([
         [
@@ -5302,7 +5302,7 @@ it('ChartEx 系列的数据标签保留显式开关、省略的位置和隐藏�
     const labels = (name: string) =>
         openWorkbook(loadFixture(`excel-native/drawing/chartex-${name}.xlsx`))
             .worksheetAt(0)
-            ?.parts.chartEx()
+            ?.parts.chartExs()
             .flatMap(
                 (part) => part.chart?.plotArea.plotAreaRegion.series.map((s) => s.dataLabels) ?? [],
             );
@@ -5334,7 +5334,7 @@ it('ChartEx 数值轴保留标题、千位单位、空单位标签、主次刻�
     const parts = openWorkbook(
         loadFixture('excel-native/drawing/chartex-axis-settings.xlsx'),
     ).worksheetAt(0)?.parts;
-    expect(parts?.chartEx()[0]?.chart?.plotArea.axes).toMatchObject([
+    expect(parts?.chartExs()[0]?.chart?.plotArea.axes).toMatchObject([
         { id: 0, catScaling: { gapWidth: 0.5 }, title: undefined, tickLabels: { extLst: [] } },
         {
             id: 1,
@@ -5353,7 +5353,7 @@ it('ChartEx 数值轴保留标题、千位单位、空单位标签、主次刻�
 it('排列图第三根轴独立声明百分比单位，漏斗图保留原始轴编号', () => {
     const parts = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx'))
         .worksheetAt(0)
-        ?.parts.chartEx();
+        ?.parts.chartExs();
     expect(parts?.[3]?.chart?.plotArea.axes[2]).toMatchObject({
         id: 2,
         valScaling: { min: 0, max: 1 },
@@ -5364,7 +5364,7 @@ it('排列图第三根轴独立声明百分比单位，漏斗图保留原始轴�
 
 it('按原生瀑布图的声明位置读取六处线宽，区分系列与单点', () => {
     const wb = openWorkbook(loadFixture('excel-native/drawing/chartex-line-settings.xlsx'));
-    const part = wb.worksheetAt(0)?.parts.chartEx()[0];
+    const part = wb.worksheetAt(0)?.parts.chartExs()[0];
     expect(part).toMatchObject({
         spPr: { ln: { w: 38100 } },
         chart: {
@@ -5397,7 +5397,7 @@ describe('从普通图表和 ChartEx 按需读取样式与配色', () => {
         const wb = openWorkbook(bytes);
         const parts = wb.worksheetAt(0)?.parts;
         const line = parts?.charts()[0];
-        const histogram = parts?.chartEx()[0];
+        const histogram = parts?.chartExs()[0];
         if (!line || !histogram) throw new Error('缺少折线图或直方图');
         return { wb, line, histogram };
     }
@@ -5461,7 +5461,7 @@ describe('从普通图表和 ChartEx 按需读取样式与配色', () => {
         const palettes =
             wb
                 .worksheetAt(0)
-                ?.parts.chartEx()
+                ?.parts.chartExs()
                 .map((chart) => wb.parts.chartColorStyle(chart)) ?? [];
         expect(new Set(palettes).size).toBe(5);
         expect(palettes.map((p) => p?.id)).toEqual([10, 10, 10, 10, 10]);
@@ -5533,7 +5533,7 @@ describe('从普通图表和 ChartEx 按需读取样式与配色', () => {
     });
     it('同表图表即使配色相同也保留各自的样式', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx'));
-        const charts = wb.worksheetAt(0)?.parts.chartEx() ?? [];
+        const charts = wb.worksheetAt(0)?.parts.chartExs() ?? [];
         expect(charts.map((chart) => wb.parts.chartStyle(chart)?.id)).toEqual([
             406, 410, 381, 366, 419,
         ]);
