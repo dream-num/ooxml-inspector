@@ -110,19 +110,7 @@ try {
 }
 ```
 
-Use the [PPTX API](./packages/pptx/README.md) to inspect a presentation and the layout, master, and theme linked to each slide.
-
-```ts
-import { openPresentation } from 'ooxml-inspector';
-
-const pres = openPresentation(bytes);
-console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
-for (const slide of pres.slides()) {
-    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
-}
-```
-
-See [`ooxml-inspector`](./packages/ooxml-inspector/README.md) and [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) for full export and API overviews.
+See [`ooxml-inspector`](./packages/ooxml-inspector/README.md), [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md), and [`@ooxml-inspector/pptx`](./packages/pptx/README.md) for full export and API overviews.
 
 ## Comparison with Existing Tools
 

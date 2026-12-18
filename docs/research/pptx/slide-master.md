@@ -33,7 +33,7 @@
 - 3 个母版根节点均为 `<p:sldMaster>`，省略可选 `preserve` 属性；
 - 3 个母版均按序写出 `<p:cSld>`（省略 `name` 属性，含 `<p:bg><p:bgRef idx="1001">` 与母版占位符）、`<p:clrMap>`（12 个槽位为 `bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1..6="accent1..6" hlink="hlink" folHlink="folHlink"`，无子元素）、`<p:sldLayoutIdLst>` 与 `<p:txStyles>`（含 `titleStyle`、`bodyStyle`、`otherStyle` 三个子元素），省略 `<p:transition>`、`<p:timing>`、`<p:hf>` 与根级 `<p:extLst>`；
 - `<p:sldLayoutIdLst>` 中共列出 11 条（空宽屏与形状背景样张，`id` 为 `2147483649`–`2147483659`）或 12 条（多页与画布尺寸样张，`id` 为 `2147483649`–`2147483660`）`<p:sldLayoutId>`，均带 `id` 与 `r:id` 且无子 `<p:extLst>`；
-- `slideMaster1.xml.rels` 均通过 `slideLayout` 关系指向对应全部 `../slideLayouts/slideLayout*.xml`，并通过 `theme` 关系指向 `../theme/theme1.xml`；同时 `presentation.xml.rels` 也以 `theme` 关系指向同一 `theme/theme1.xml`（该 `theme1.xml` 结构可由 `@ooxml-inspector/drawingml` 既有 `parseThemePart` 完整解析）。
+- `slideMaster1.xml.rels` 均通过 `slideLayout` 关系指向对应全部 `../slideLayouts/slideLayout*.xml`，并通过 `theme` 关系指向 `../theme/theme1.xml`；同时 `presentation.xml.rels` 也以 `theme` 关系指向同一 `theme/theme1.xml`。
 
 ## 未实测范围
 

@@ -177,7 +177,7 @@ try {
 
 ## Public Exports & Related Packages
 
-Open a presentation from the root entry and inspect each slide’s shape tree and standard charts in document order.
+Open a presentation from the root entry to inspect its masters, layouts, theme, and each slide’s layout, master, theme, shape tree, and standard charts in document order.
 
 ```ts
 import { openPresentation } from 'ooxml-inspector';

@@ -31,13 +31,13 @@ try {
     console.log(pres.slideSize, pres.notesSize, pres.firstSlideNum, pres.slideCount);
     console.log(pres.slideEntries);
 
-    // 2. Part Model：1:1 忠实的 ppt/presentation.xml 声明与 OPC 核心属性
+    // 2. Part Model：1:1 忠实的 presentation.xml、母版、版式、主题与 OPC 核心属性
     console.log(pres.parts.presentation.sldMasterIds);
     console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
     console.log(pres.parts.presentation.firstSlideNum); // XML 省略时保持 undefined
     console.log(pres.parts.coreProperties()?.title);
 
-    // 3. 幻灯片与图表：按需加载 FSlide、SlidePart 与标准图表
+    // 3. 幻灯片、版式、母版与图表：按需加载 FSlide 及关联 Part
     const slide = pres.slideAt(0);
     if (slide) {
         console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());

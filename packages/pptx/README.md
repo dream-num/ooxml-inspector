@@ -31,13 +31,13 @@ try {
     console.log(pres.slideSize, pres.notesSize, pres.firstSlideNum, pres.slideCount);
     console.log(pres.slideEntries);
 
-    // 2. Part Model: 1:1 faithful ppt/presentation.xml declaration & OPC core properties
+    // 2. Part Model: 1:1 faithful presentation.xml, masters, layouts, theme & OPC core properties
     console.log(pres.parts.presentation.sldMasterIds);
     console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
     console.log(pres.parts.presentation.firstSlideNum); // undefined when omitted in XML
     console.log(pres.parts.coreProperties()?.title);
 
-    // 3. Slides & Charts: lazy FSlide, SlidePart, and standard charts
+    // 3. Slides, Layouts, Masters & Charts: lazy FSlide and related Parts
     const slide = pres.slideAt(0);
     if (slide) {
         console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());

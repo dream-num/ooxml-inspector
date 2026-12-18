@@ -110,19 +110,7 @@ try {
 }
 ```
 
-通过 [PPTX 入口](./packages/pptx/README.zh-CN.md) 检查演示文稿及每页关联的版式、母版和主题。
-
-```ts
-import { openPresentation } from 'ooxml-inspector';
-
-const pres = openPresentation(bytes);
-console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
-for (const slide of pres.slides()) {
-    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
-}
-```
-
-完整导出说明与 API 概览见 [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) 与 [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md)。
+完整导出说明与 API 概览见 [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md)、[`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) 与 [`@ooxml-inspector/pptx`](./packages/pptx/README.zh-CN.md)。
 
 ## 与现有方案的差异
 

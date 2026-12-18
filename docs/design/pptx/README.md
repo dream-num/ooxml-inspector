@@ -149,7 +149,7 @@ export class FPresentation {
 
 ### 3.6 `SlideLayoutPart`、`SlideMasterPart` 与 `SlideHeaderFooter`
 
-两类 Part 均按 Strict / Transitional 宿主命名空间严格检查根及其直接 PML 子元素的顺序和基数，非宿主子元素（含包裹切换动画的 MCE）跳过。`transition`、`timing` 及母版 `txStyles` 仅校验位置和单次出现约束，内容可经 `xmlDocument()` 检查。可选标量不补默认值，画布共用 `CommonSlideData`。不计算占位符继承或主题颜色。
+两类 Part 均按 Strict / Transitional 宿主命名空间严格检查根及其直接 PML 子元素的顺序和基数，非宿主子元素（含包裹切换动画的 MCE）跳过。`transition`、`timing` 及母版 `txStyles`（待 `@ooxml-inspector/drawingml` 导出 `CT_TextListStyle` 读取器后直接接入）仅校验位置和单次出现约束，内容可经 `xmlDocument()` 检查。可选标量不补默认值，画布共用 `CommonSlideData`。不计算占位符继承或主题颜色。
 
 - `SlideLayoutPart`（`p:sldLayout`）依次读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`hf`、`extLst`。`matchingName` 原样保留空串和首尾空白，`type` 仅裁剪 XML 空白并校验 `SlideLayoutType` 的 36 个枚举值。`showMasterSp`、`showMasterPhAnim`、`preserve`、`userDrawn` 按 XML 布尔值读取。
 - `SlideMasterPart`（`p:sldMaster`）保留可选布尔属性 `preserve`，依次读取必填 `cSld`、`clrMap`（`ColorMapping` 的 12 个槽位）和可选 `sldLayoutIdLst`、`transition`、`timing`、`hf`、`txStyles`、`extLst`。`sldLayoutIds` 仅记录版式引用，容器省略或为空时均没有引用，返回 `[]`。每个 `SlideLayoutIdEntry` 的可选 `id` 在 2147483648–4294967295 内且同列表不得重复，必填 `r:id` 按宿主关系命名空间读取，裁剪 XML 空白后不得为空。条目的 `extLst` 为 `CT_ExtensionList`，不接受 `mod`。
@@ -167,8 +167,8 @@ export class FPresentation {
 | `INVALID_PRESENTATION` | `presentation.xml` 根节点不是 `<presentation>`，子元素乱序或重复，缺少必填 `<notesSz>`，必填属性缺失，同列表内 `sldId/@id` 或 `sldMasterId/@id` 重复，或枚举/数值/百分比/扩展结构非法 |
 | `MISSING_SLIDE_PART` | 访问幻灯片时关系缺失、指向外部、类型不符或目标 Part 缺失 |
 | `INVALID_SLIDE` | 幻灯片根、子元素顺序或基数、布尔值、画布、颜色映射或扩展结构非法 |
-| `INVALID_SLIDE_LAYOUT` | 版式 XML 非法、声明的版式关系缺失或类型不符、单页版式关系多条、外部目标或目标缺失 |
-| `INVALID_SLIDE_MASTER` | 母版 XML 非法、声明的母版关系缺失或类型不符、版式的母版关系多条、外部目标或目标缺失 |
+| `INVALID_SLIDE_LAYOUT` | 版式根、子元素顺序或基数、属性、画布、颜色映射、页眉页脚或扩展结构非法，或版式关系缺失、类型不符、多条、外部目标或目标 Part 缺失 |
+| `INVALID_SLIDE_MASTER` | 母版根、子元素顺序或基数、属性、画布、颜色映射、版式引用列表、页眉页脚或扩展结构非法，或母版关系缺失、类型不符、多条、外部目标或目标 Part 缺失 |
 
 ## 5. 解析规则实测依据索引
 
