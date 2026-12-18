@@ -137,7 +137,7 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 ### 5. 外部工作簿与工作表前缀结构化引用
 
 在安装 Microsoft Excel 的 macOS 环境下运行 `python3 docs/research/xlsx/probe-external-structured-ref.py`（[probe-external-structured-ref.py](./probe-external-structured-ref.py)，全程无弹窗），分为两组合成实验：
-- **双工作簿外部测试**：源工作簿（`Sheet1` 含 `Table1` 数据 `A1:B3`，`Amount = [10, 5]`、`Unit Price = [25, 15]`，另含空表 `Sheet2`）保持打开状态，在目标工作簿 `B2:B4` 通过对象模型原生写入外部表公式并保存，随后基于该目标工作簿（保留有效 `externalLink1`）替换 `B2` 执行 XML 直读重存；
+- **双工作簿外部测试**：源工作簿（记作 `<src>`，`Sheet1` 含 `Table1` 数据 `A1:B3`，`Amount = [10, 5]`、`Unit Price = [25, 15]`，另含空表 `Sheet2`）保持打开状态，在目标工作簿 `B2:B4` 通过对象模型原生写入外部表公式并保存，随后基于该目标工作簿（保留有效 `externalLink1`）替换 `B2` 执行 XML 直读重存；
 - **独立单工作簿本地测试**：`Sheet1` 含 3 列 `Table1`（`A1:C3`，表头 `Amount`、`Unit Price`、`Calc`），另含空表 `Sheet2`；将工作表/3D 前缀显式表名用例置于表外 `D2`，将省略表名对照用例置于表内 `C2`（隔离表外位置干扰）。
 
 | 输入通道与原文（单元格位置） | 重存后 XML `<f>` | 求值结果 | 验证结论 |

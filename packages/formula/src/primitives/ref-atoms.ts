@@ -185,6 +185,12 @@ export function shiftCellAtom(
     maxRow = DEFAULT_MAX_ROW,
     maxCol = DEFAULT_MAX_COL,
 ): ParsedCellAtom | undefined {
+    if (!atom.rowAbs && (rowOffset < 1 - atom.row || rowOffset > maxRow - atom.row)) {
+        return undefined;
+    }
+    if (!atom.colAbs && (colOffset < 1 - atom.col || colOffset > maxCol - atom.col)) {
+        return undefined;
+    }
     const nextRow = atom.rowAbs ? atom.row : atom.row + rowOffset;
     const nextCol = atom.colAbs ? atom.col : atom.col + colOffset;
     if (nextRow < 1 || nextRow > maxRow || nextCol < 1 || nextCol > maxCol) {
@@ -204,6 +210,9 @@ export function shiftRowAtom(
     rowOffset: number,
     maxRow = DEFAULT_MAX_ROW,
 ): ParsedRowAtom | undefined {
+    if (!atom.abs && (rowOffset < 1 - atom.row || rowOffset > maxRow - atom.row)) {
+        return undefined;
+    }
     const nextRow = atom.abs ? atom.row : atom.row + rowOffset;
     if (nextRow < 1 || nextRow > maxRow) {
         return undefined;
@@ -217,6 +226,9 @@ export function shiftColAtom(
     colOffset: number,
     maxCol = DEFAULT_MAX_COL,
 ): ParsedColAtom | undefined {
+    if (!atom.abs && (colOffset < 1 - atom.col || colOffset > maxCol - atom.col)) {
+        return undefined;
+    }
     const nextCol = atom.abs ? atom.col : atom.col + colOffset;
     if (nextCol < 1 || nextCol > maxCol) {
         return undefined;
