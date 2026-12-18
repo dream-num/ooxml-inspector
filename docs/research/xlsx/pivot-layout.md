@@ -42,6 +42,14 @@ Excel 在同一张透视表的两条扩展中分别保存值行可见性和布�
 
 [组合重存样张](../../../packages/xlsx/tests/fixtures/excel-resaved/worksheet/pivot-layout.xlsx)同时设置标签填充、替代文字、摘要、底部分类汇总和插入空行的默认值。Excel 重存后仍省略 `EnabledSubtotalsDefault`，另两项布局属性分别为 0 和 1。脱敏后再次重存，两条扩展的属性读数不变。
 
+在组合重存样张的独立副本中，每次只改 `xl/pivotTables/pivotTable1.xml` 的一项 x14 属性，使用重复的 ASCII 字母 A。三种超限输入均在打开时提示恢复，选择“否”后没有重存件。
+
+| 属性 | 原样保留的长度 | 提示恢复的长度 |
+| --- | ---: | ---: |
+| `altText` | 2000 | 2001 |
+| `altTextSummary` | 2000 | 2001 |
+| `weightExpression` | 65535 | 65536 |
+
 ## 未实测范围
 
-未实测 Windows、网页版、原生 Strict 写出、OLAP 与模拟分析、长文本上限、嵌套条件格式、添加字段后的布局和屏幕显示。
+未实测 Windows、网页版、原生 Strict 写出、OLAP 与模拟分析、非 ASCII 字符的长度边界、嵌套条件格式、添加字段后的布局和屏幕显示。

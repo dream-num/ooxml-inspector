@@ -50,6 +50,8 @@ Part 1 §18.18.58 定义区域类型，缺省类型为 `normal`。Part 4 §15.7.
 
 从只设置了四项单元格格式的 Excel 副本出发，分别将 `dxfId="1"` 的区域替换为 `<pivotArea type="topEnd"/>` 和 `<pivotArea type="topRight"/>`。两份 Transitional 输入重存后均写为 `topRight`。
 
+在三类格式样张的两个独立副本中，定位 `xl/pivotTables/pivotTable1.xml` 中首个带 `fieldPosition="0"` 的区域，设置 `cacheIndex="1"`。将 `fieldPosition` 改为 255 时可以打开，重存后该属性省略。改为 256 时出现恢复提示，选择“否”，没有重存件。
+
 ## 未实测范围
 
-未实测 Windows、网页版、原生 Strict、OLAP 作用区域、`drill` 与 `formula` 动作、异常结构重存及透视表刷新后的最终显示效果。
+未实测 Windows、网页版、原生 Strict、OLAP 作用区域、`drill` 与 `formula` 动作、其他异常结构重存及透视表刷新后的最终显示效果。
