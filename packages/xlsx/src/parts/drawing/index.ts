@@ -781,7 +781,7 @@ function readShape(
         }
         if (child.name === 'nvSpPr' && stage === 0) {
             stage = 1;
-            cNvPr = readNvContainer(r, ns.xdrNs, 'nvSpPr', 'cNvSpPr', partPath);
+            cNvPr = readNvContainer(r, ns, 'nvSpPr', 'cNvSpPr', partPath);
             return;
         }
         if (child.name === 'spPr' && stage === 1) {
@@ -835,7 +835,7 @@ function readPicture(
         }
         if (child.name === 'nvPicPr' && stage === 0) {
             stage = 1;
-            cNvPr = readNvContainer(r, ns.xdrNs, 'nvPicPr', 'cNvPicPr', partPath);
+            cNvPr = readNvContainer(r, ns, 'nvPicPr', 'cNvPicPr', partPath);
             return;
         }
         if (child.name === 'blipFill' && stage === 1) {
@@ -892,7 +892,7 @@ function readConnector(
         }
         if (child.name === 'nvCxnSpPr' && stage === 0) {
             stage = 1;
-            cNvPr = readNvContainer(r, ns.xdrNs, 'nvCxnSpPr', 'cNvCxnSpPr', partPath);
+            cNvPr = readNvContainer(r, ns, 'nvCxnSpPr', 'cNvCxnSpPr', partPath);
             return;
         }
         if (child.name === 'spPr' && stage === 1) {
@@ -943,13 +943,7 @@ function readGraphicFrame(
         if (child.namespace === ns.xdrNs) {
             if (child.name === 'nvGraphicFramePr' && stage === 0) {
                 stage = 1;
-                cNvPr = readNvContainer(
-                    r,
-                    ns.xdrNs,
-                    'nvGraphicFramePr',
-                    'cNvGraphicFramePr',
-                    partPath,
-                );
+                cNvPr = readNvContainer(r, ns, 'nvGraphicFramePr', 'cNvGraphicFramePr', partPath);
                 return;
             }
             if (child.name === 'xfrm' && stage === 1) {
@@ -1090,7 +1084,7 @@ function readGroupShape(
         }
         if (child.name === 'nvGrpSpPr' && stage === 0) {
             stage = 1;
-            cNvPr = readNvContainer(r, ns.xdrNs, 'nvGrpSpPr', 'cNvGrpSpPr', partPath);
+            cNvPr = readNvContainer(r, ns, 'nvGrpSpPr', 'cNvGrpSpPr', partPath);
             return;
         }
         if (child.name === 'grpSpPr' && stage === 1) {
@@ -1132,7 +1126,7 @@ function readGroupShape(
 
 function readNvContainer(
     r: XmlReader,
-    xdrNs: string,
+    ns: DrawingNsContext,
     containerName: string,
     secondChildName: string,
     partPath: string,
@@ -1141,11 +1135,11 @@ function readNvContainer(
     let sawSecond = false;
 
     r.readChildren((child) => {
-        if (child.namespace !== xdrNs) {
+        if (child.namespace !== ns.xdrNs) {
             return;
         }
         if (child.name === 'cNvPr' && cNvPr === undefined && !sawSecond) {
-            cNvPr = readNonVisualDrawingProps(child, 'INVALID_DRAWING', partPath);
+            cNvPr = readNonVisualDrawingProps(r, child, ns.dmlNs, 'INVALID_DRAWING', partPath);
             return;
         }
         if (child.name === secondChildName && cNvPr !== undefined && !sawSecond) {

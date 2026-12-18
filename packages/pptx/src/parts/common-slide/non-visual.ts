@@ -50,7 +50,13 @@ export function readNonVisual(ctx: SlideContext, tag: XmlStartTag, second: strin
         order,
         (child, key) => {
             if (key === 'cNvPr')
-                cNvPr = readNonVisualDrawingProps(child, 'INVALID_DRAWING', ctx.path);
+                cNvPr = readNonVisualDrawingProps(
+                    ctx.r,
+                    child,
+                    ctx.dmlNs,
+                    'INVALID_DRAWING',
+                    ctx.path,
+                );
             else if (key === second) {
                 if (second === 'cNvSpPr') txBox = ctx.bool(child, 'txBox');
             } else nvPr = readAppProps(ctx, child);

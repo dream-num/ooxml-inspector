@@ -1,7 +1,13 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
-import { parsePercentage, parseSignedInt, parseXmlBoolean, trimXmlWs } from '../common/values.js';
+import {
+    parseGuid,
+    parsePercentage,
+    parseSignedInt,
+    parseXmlBoolean,
+    trimXmlWs,
+} from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
 import { isDrawingFillTag, readDrawingFill } from './shape-props.js';
@@ -245,8 +251,6 @@ function readParagraphPr(
     return { algn, lvl, rtl };
 }
 
-const GUID_PATTERN = /^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$/;
-
 function readRegularRun(
     r: XmlReader,
     dmlNs: string,
@@ -330,14 +334,7 @@ function readFieldRun(
             { path: partPath },
         );
     }
-    const id = trimXmlWs(rawId);
-    if (!GUID_PATTERN.test(id)) {
-        throw new DrawingMlError(
-            errorCode,
-            `Invalid GUID id ${JSON.stringify(rawId)} on <a:fld> in ${partPath}`,
-            { path: partPath },
-        );
-    }
+    const id = parseGuid(rawId, '<a:fld>', errorCode, partPath);
     const fieldType = tag.attr('type');
     let rPr: DrawingTextRunPr | undefined;
     let t: string | undefined;

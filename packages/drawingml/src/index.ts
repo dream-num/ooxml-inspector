@@ -130,6 +130,13 @@ export type {
     DrawingPathCommand,
     DrawingPresetGeometry,
 } from './main/shape-geometry.js';
+export type { DrawingEmbeddedWavAudioFile, DrawingHyperlink } from './main/hyperlink.js';
+export { readNonVisualDrawingProps } from './main/non-visual.js';
+export type {
+    DrawingCreationIdExtension,
+    DrawingNonVisualExtension,
+    DrawingNonVisualProps,
+} from './main/non-visual.js';
 export {
     isDrawingFillTag,
     readDrawingBlipFill,
@@ -137,7 +144,6 @@ export {
     readDrawingGroupShapeProperties,
     readDrawingLineProperties,
     readDrawingShapeProperties,
-    readNonVisualDrawingProps,
 } from './main/shape-props.js';
 export type {
     DrawingBlipFill,
@@ -145,7 +151,6 @@ export type {
     DrawingGradientStop,
     DrawingGroupShapeProperties,
     DrawingLineProperties,
-    DrawingNonVisualProps,
     DrawingShapeProperties,
     DrawingStretchInfo,
     DrawingTileInfo,
@@ -174,6 +179,7 @@ export type {
     ThemeFormatScheme,
     ThemePart,
 } from './main/theme.js';
+export type { ThemeExtension, ThemeFamilyExtension } from './main/theme-extensions.js';
 export { DRAWINGML_CHART_EX_NS } from './chart-ex/reader.js';
 export { parseChartExPart } from './chart-ex/index.js';
 export type {

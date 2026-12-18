@@ -46,10 +46,12 @@
   - `themeElements: ThemeElements`（`clrScheme: ColorScheme`、`fontScheme: ThemeFontScheme`、`fmtScheme: ThemeFormatScheme`）
   - `extraClrSchemeLst: readonly ExtraColorScheme[]`
   - `custClrLst: readonly CustomColor[]`
-  - `extLst: readonly DrawingExtension[]`（对应 `<a:extLst>` / `CT_OfficeArtExtensionList`，按 `dml-main.xsd` 要求 `<a:ext>` 必须声明 `uri` 属性，缺失时抛出 `INVALID_THEME`，显式空串 `uri=""` 按 `xsd:token` 合法保留为 `""`；未建模扩展保留可 `JSON.stringify` 的独立 `XmlNode`）
+  - `extLst: readonly ThemeExtension[]` 按文件顺序返回，未声明或列表为空时返回 `[]`。每个 `a:ext` 必须声明 `uri`，显式空串合法。
+    - `themeFamily` 返回 `ThemeFamilyExtension`。按[规范和样张](../research/drawingml/theme-family.md)识别两种 URI。命名空间地址精确匹配，GUID 形式忽略大小写并保留原大小写。每个命中项要求恰有一个 `thm15:themeFamily`。缺少必填属性、`id` 或 `vid` 不符合 `ST_Guid`、子元素结构错误均抛出 `INVALID_THEME`。`name` 保留原字符串，与根名称和字体、配色方案名称独立。只在主题根识别家族，家族自身可选的 `thm15:extLst` 沿用 `readonly DrawingExtension[]`。
+    - 其他 URI 对应 `UnknownDrawingExtension`，`type` 为 `unknown`，`node` 保留完整的 `a:ext`。
 - 严格校验 `CT_OfficeStyleSheet`、`CT_BaseStyles`、`CT_ColorScheme`（12 色槽位顺序必填）、`CT_FontScheme`、`CT_FontCollection`（`latin`/`ea`/`cs` 必填与 `font*`）及 `CT_StyleMatrix`（4 类样式列表各至少 3 项）。
 
-### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`blip.ts`、`blip-effects.ts`、`text-body-properties.ts`、`shape-props.ts`、`text-body.ts`）
+### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`non-visual.ts`、`hyperlink.ts`、`blip.ts`、`blip-effects.ts`、`text-body-properties.ts`、`shape-props.ts`、`text-body.ts`）
 
 - 几何与变换：`DrawingCoordinate`、`DrawingPoint2D`、`DrawingSize2D`、`DrawingTransform2D`、`DrawingGroupTransform2D`、`DrawingRelativeRect` 及 `parseDrawingCoordinate` / `parsePositiveCoordinate` / `readDrawingPoint2D` / `readDrawingSize2D` / `readDrawingTransform2D` / `readDrawingGroupTransform2D` / `readDrawingRelativeRect`。
 - 自定义几何：`DrawingCustomGeometry`、`DrawingGeomGuide`、`DrawingAdjustHandle`、`DrawingConnectionSite`、`DrawingAdjPoint2D`、`DrawingPath2D`、`DrawingPathCommand`。
@@ -57,6 +59,12 @@
 - 文本框：`DrawingTextBody`、`DrawingTextAutofit`、`DrawingTextBodyPr`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextRun`、`DrawingTextRunPr`、`readDrawingTextBody` 与纯文本提取函数 `drawingTextBodyToPlainText`。
 
 `DrawingTextBodyPr` 按声明保留内边距、溢出、分栏、文字方向等布局属性以及 `extLst`。可选的 `autofit` 按元素名区分 `noAutofit`、`normAutofit`、`spAutoFit`。省略自动调整声明与显式禁用分开保留。缩放和行距缩减按第 2 节的百分比规则读取，不补默认值，不推算字号或形状大小。变形文字、场景和三维效果仅校验外层顺序及基数，内容通过 XML Tree 查看。见[文本框布局声明](../research/drawingml/main/text-body-layout.md)。
+
+建模 `cNvPr` 时，宿主将 XML 游标、开始标签和 DrawingML Main 命名空间传给 `readNonVisualDrawingProps`。读取器消费整个子树，校验 `hlinkClick`、`hlinkHover`、`extLst` 的顺序与基数。
+
+`DrawingNonVisualProps.hlinkClick` 和 `hlinkHover` 分别保留点击、悬停时的 `DrawingHyperlink` 声明。对于[正文和 XSD 有分歧的关系 ID](../research/drawingml/main/hyperlinks.md)，按两版 XSD 允许省略 `r:id`，使调用方能检查只有动作的声明。省略时 `rId` 为 `undefined`，显式空串保持为空串。声音声明 `snd` 必须带 `r:embed`。链接自己的 `extLst` 按通用扩展保留。关系目标由宿主 Part 的关系表提供，读取器不检查目标是否存在。
+
+`DrawingNonVisualProps.extLst` 按文件顺序保留 `DrawingNonVisualExtension`。沿用扩展列表约定，未声明或没有条目时返回 `[]`。按[Excel 样张中的 URI](../research/drawingml/main/creation-id.md)识别创建标识，匹配时忽略 URI 大小写并保留其原大小写。该 URI 下要求恰有一个 `a16:creationId`，其他 URI 保留为 `UnknownDrawingExtension`。`DrawingCreationIdExtension.id` 省略时为 `undefined`，声明时校验 `ST_Guid`。宿主数字编号和创建标识独立保留，不推断跨对象唯一性。
 
 `readDrawingShapeProperties` 读取绘图和图表的 `spPr`。`prstGeom` 与 `custGeom` 互斥，可以同时省略。预设形状名称沿用字符串，两个分支都保留调整值列表 `avLst`。可选列表省略时为 `undefined`，空列表为 `[]`。自定义几何必须声明 `pathLst`。每条路径的 `commands` 保留文件顺序，按 `type` 区分。移动和直线的 `pt` 为单点，二次和三次贝塞尔曲线的 `pt` 分别为二元组和三元组，终点排在最后。
 

@@ -2004,6 +2004,27 @@ describe('integration: XLSX fixtures', () => {
         expect(tc?.xmlDocument().root.name).toBe('ThreadedComments');
     });
 
+    it('分别读取主题名称、主题家族与单独替换的字体方案', () => {
+        const load = (file: string) =>
+            openWorkbook(loadFixture(`excel-native/workbook/${file}.xlsx`)).parts.theme();
+        const office = load('sheets-and-chart-tabs');
+        expect(office?.name).toBe('Office 主题\u200b\u200b');
+        expect(office?.extLst[0]).toMatchObject({ type: 'themeFamily', name: 'Office Theme' });
+
+        const facet = load('theme-facet-arial');
+        expect(facet?.themeElements.fontScheme.name).toBe('Arial');
+        expect(facet?.extLst).toEqual([
+            {
+                type: 'themeFamily',
+                uri: '{05A4C25C-085E-4340-85A3-A5531E510DB2}',
+                name: 'Facet',
+                id: '{C0C680CD-088A-49FC-A102-D699147F32B2}',
+                vid: '{CFBC31BA-B70F-4F30-BCAA-4F3011E16C4D}',
+                extLst: [],
+            },
+        ]);
+    });
+
     it('reads xl/theme/theme1.xml via Workbook.parts.theme() on real Excel fixture', () => {
         const wb = openWorkbook(loadFixture('excel-native/workbook/sheets-and-chart-tabs.xlsx'));
         const theme = wb.parts.theme();
@@ -2093,6 +2114,62 @@ describe('integration: XLSX fixtures', () => {
         expect(tcExcelWb.person('{11111111-1111-1111-1111-111111111111}')?.displayName).toBe(
             'Alice',
         );
+    });
+
+    it('形状和图片的点击链接分别引用工作簿内位置和外部网址', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/drawing-hyperlinks.xlsx'));
+        const drawing = wb.worksheetAt(0)?.parts.drawing();
+        expect(drawing?.anchors).toMatchObject([
+            {
+                object: {
+                    type: 'sp',
+                    cNvPr: { name: 'Shape_1', hlinkClick: { rId: 'rId1', tooltip: 'Check A & B' } },
+                },
+            },
+            { object: { type: 'graphicFrame', cNvPr: { hlinkClick: undefined } } },
+            {
+                object: {
+                    type: 'pic',
+                    cNvPr: { name: 'Logo', hlinkClick: { rId: 'rId3', tooltip: undefined } },
+                },
+            },
+        ]);
+        expect(drawing?.rawPart.relationship('rId1')).toMatchObject({
+            target: '#Sheet1!B2',
+            targetMode: undefined,
+        });
+        expect(drawing?.rawPart.relationship('rId3')).toMatchObject({
+            target: 'https://example.org/help?from=chart&lang=en',
+            targetMode: 'External',
+        });
+    });
+
+    it('读取工作表及其副本的形状、图表框架和图片创建标识', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/drawing-creation-id.xlsx'));
+        const item = (id: number, guid: string) => ({
+            object: {
+                cNvPr: {
+                    id,
+                    extLst: [
+                        {
+                            type: 'creationId',
+                            uri: '{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}',
+                            id: guid,
+                        },
+                    ],
+                },
+            },
+        });
+        expect(wb.worksheetAt(0)?.parts.drawing()?.anchors).toMatchObject([
+            item(2, '{00000000-0008-0000-0000-000002000000}'),
+            item(3, '{00000000-0008-0000-0000-000003000000}'),
+            item(4, '{00000000-0008-0000-0000-000004000000}'),
+        ]);
+        expect(wb.worksheetAt(1)?.parts.drawing()?.anchors).toMatchObject([
+            item(2, '{6E1F9DFE-B1A0-7E4F-A4E1-51467117F038}'),
+            item(3, '{DDD919D5-0FC2-D849-B83A-852DE79899FC}'),
+            item(4, '{8A6C215B-9945-3C4A-A1BE-66D7B86D1DED}'),
+        ]);
     });
 
     it('读取文本框的内边距、分栏和三种自动调整模式', () => {
