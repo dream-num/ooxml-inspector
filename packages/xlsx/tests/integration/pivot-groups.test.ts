@@ -31,6 +31,14 @@ it('地区的分组映射保留共享项顺序，包括重复索引', () => {
     });
     expect(sheet?.cell('B10').value).toBe(14);
 });
+it('读取 Excel 重存的月份分组步长 32768', () => {
+    const { fields } = sample('excel-resaved/workbook/pivot-group-interval');
+    expect(fields[3]?.fieldGroup?.rangePr).toMatchObject({
+        groupBy: 'months',
+        groupInterval: 32768,
+    });
+});
+
 it('日期的年、月分组分别保留范围边界和标签', () => {
     const { fields, sheet } = sample('excel-resaved/workbook/pivot-groups-calendar');
     expect(fields[0]?.fieldGroup).toMatchObject({ par: 4, rangePr: undefined });

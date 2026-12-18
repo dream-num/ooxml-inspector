@@ -191,7 +191,7 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 `PivotCacheField.fieldGroup` 缺失时为 `undefined`。`PivotFieldGroup` 保留父字段索引 `par` 和基字段索引 `base`，允许只声明父字段。`rangePr` 用 `PivotRangePr` 保存原有单位、步长、边界和自动取值标志，不填默认值。`discretePr.x` 按文件顺序保留分组项索引，`groupItems.items` 复用六类 `PivotSharedItem`。两处 `count` 与实际长度分开保存。
 
-按[Office 对字段分组的约束](../../research/xlsx/pivot-field-groups.md#规范)，范围与离散分组互斥，出现任一种就要求非空分组项。省略 `groupBy` 时按 `range` 校验，不允许同时声明 `par`。解析器检查步长、边界类型与顺序。日期顺序仅比较两端均为四位公元年份、且同时带或同时省略时区的声明，保留原始日期时间文本。字段引用、映射长度、索引有效性和省略边界的推算留给 Facade。
+按[Office 对字段分组的约束](../../research/xlsx/pivot-field-groups.md#规范)，范围与离散分组互斥，出现任一种就要求非空分组项。省略 `groupBy` 时按 `range` 校验，不允许同时声明 `par`。解析器检查步长、边界类型与顺序。数值步长须为正数，日期步长须为正整数。[Excel 重存的月份步长](../../research/xlsx/pivot-field-groups.md#边界输入读取与重存)可达 32768 和 32769，因此按 XSD 的 `double` 读取，不要求日期步长小于 MS-OI29500 指定的 32768。日期顺序仅比较两端均为四位公元年份、且同时带或同时省略时区的声明，保留原始日期时间文本。字段引用、映射长度、索引有效性和省略边界的推算留给 Facade。
 
 `ws.parts.slicers()` 沿工作表的 `slicerList` 读取视图文件，未声明时返回空数组。重复引用保留位置，全部解析成功后缓存数组。每份 `SlicersPart.slicers` 至少包含一个视图。同一文件内的 `xr10:uid` 要么全部省略，要么齐全且互异。可选属性按声明保留，省略时为 `undefined`。工作簿范围的名称和 UID 唯一性、缓存与样式引用、OLAP 层级有效性属于跨 Part 语义检查。
 

@@ -35,6 +35,10 @@ Excel 在地区分组中用三个索引把三个共享项映射到两个分组�
 
 ### 边界输入读取与重存
 
+**月份步长与 MS-OI29500 不一致**。在[日期分组样张](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/pivot-groups-calendar.xlsx)中将 `refreshOnLoad` 设为 0，重存对照件后确认月份步长仍省略。另从关闭刷新的副本出发，每次只给 `groupBy="months"` 的 `rangePr` 增加 `groupInterval`，未刷新透视表。
+
+32767、32768、32769 重存后原样保留。[输入 032768 的重存件](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/pivot-group-interval.xlsx)写为 32768。将 32768 的输出再次重存，数值不变。后两种超出 §2.1.791 上限的整数符合 XSD 的 `double` 类型。输入 0 或 1.5 时 Excel 提示恢复，均选择“否”，没有重存结果。
+
 **日期分组**。在[日期输入](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/pivot-cache-dates.xlsx)的 Sales 表对 A10 执行 `group`，只选月和年。[保存结果](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/pivot-groups-calendar.xlsx)显示 2023年、3月、总计，B10:B12 均为 26。Region 声明 `par="4"`，月、年字段都声明 `base="0"`。两者的 `rangePr` 分别写出 `months` 和 `years`，边界均为 `2023-03-17T00:00:00` 和 `2023-03-21T00:00:00`。月分组有 14 项，年分组有 3 项，均含两端的界外标签。
 
 **数值分组**。在同一份不保存源记录的工作簿副本中将 Sales!A2:A5 改为 3、7、9、13，刷新后对 A10 执行 `group range "A10" of sh start 0 end 15 by 5`，AppleScript 返回参数错误（−50）。另取副本重复改值和刷新，分别指定全部为假的 `periods` 或省略参数也返回 −50。该副本保存后，共享项中仍有带 `u="1"` 的 East、West、North。

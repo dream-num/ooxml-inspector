@@ -78,8 +78,7 @@ function readRangePr(r: XmlReader, tag: XmlStartTag, path: string): PivotRangePr
     const calendar = (groupBy ?? 'range') !== 'range';
     if (
         groupInterval !== undefined &&
-        (groupInterval <= 0 ||
-            (calendar && (!Number.isInteger(groupInterval) || groupInterval >= 32768)))
+        (groupInterval <= 0 || (calendar && !Number.isInteger(groupInterval)))
     ) {
         throw invalid(path, 'Invalid groupInterval on <rangePr>');
     }
