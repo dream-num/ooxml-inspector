@@ -182,6 +182,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 `WorkbookParts.connections()` 沿工作簿的单条内部关系加载连接，缺少关系时返回 `undefined`。`ConnectionsPart.connections` 按文档顺序保留各项声明。读取时不访问数据源，不刷新查询，也不核对其他 Part 的 `connectionId`。
 
 - `Connection` 按两版 XSD 要求 `id` 和 `refreshedVersion`，包括标记为删除的条目。ID 按数值判重，已声明的名称按解码后的字符串区分大小写判重。`type` 按无符号整数保留，以覆盖数据模型扩展使用的类型码。名称、类型、刷新间隔等沿用 XSD 的可选性和范围。
+- `reconnectionMethod` 按 XSD 的 `unsignedInt` 读取，省略时不补 1。正文列出 1 至 3，[Excel 重存文件](../../research/xlsx/connections.md#边界输入读取与重存)还出现过 4。显式 0 也保留为声明值，读取连接不判断 Excel 能否用该设置重连。
 - `textPr` 保留导入模式和全部分隔符声明。分隔符按解码后的单个 Unicode 码点校验。`fileType` 与 `characterSet` 或 `codePage` 互斥。Transitional 允许后两者同时声明，Strict 禁止 `codePage`。读取器不选择编码，不查询字符集注册表。`textFields.count` 与实际字段数分别保留，省略的起始位置保持 `undefined`。
 - 连接下的 `dbPr`、`olapPr`、`webPr` 与 `parameters` 仅校验出现位置与次数，内容可通过 `xmlDocument()` 查看。`extLst` 中的扩展按 `UnknownExtension` 保留。
 

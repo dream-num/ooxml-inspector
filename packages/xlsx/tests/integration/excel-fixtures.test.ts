@@ -13,6 +13,11 @@ function loadFixture(name: string): Uint8Array {
 }
 
 describe('integration: XLSX fixtures', () => {
+    it('读取 Excel 重存的重连方式 4', () => {
+        const wb = openWorkbook(loadFixture('excel-resaved/workbook/connection-reconnect.xlsx'));
+        expect(wb.parts.connections()?.connections[0]?.reconnectionMethod).toBe(4);
+    });
+
     it('读取 Excel 文本连接，保留定宽模式下同时声明的逗号开关', () => {
         const read = (kind: string) =>
             openWorkbook(

@@ -43,6 +43,11 @@ function book(body: string, strict = false, targets = ['dir/custom.xml']) {
     );
 }
 describe('工作簿连接', () => {
+    it.each([0, 3, 4, 4294967295])('保留重连方式 %i', (value) => {
+        const wb = book(`<connection ${attrs} reconnectionMethod="${value}"/>`);
+        expect(wb.parts.connections()?.connections[0]?.reconnectionMethod).toBe(value);
+    });
+
     it('仅按关系加载，省略、显式默认值、同名外部元素和命名空间分别处理', () => {
         expect(book('', false, []).parts.connections()).toBeUndefined();
         const wb = book(
@@ -172,7 +177,9 @@ describe('工作簿连接', () => {
             'interval="&#160;1"',
             'minRefreshableVersion="-1"',
             'type="4294967296"',
-            'reconnectionMethod="0"',
+            'reconnectionMethod="-1"',
+            'reconnectionMethod="1.5"',
+            'reconnectionMethod="4294967296"',
         ].map((a) => `<connection ${attrs} ${a}/>`),
         ...[
             '<other/>',

@@ -157,9 +157,6 @@ function readConnection(r: XmlReader, tag: XmlStartTag, path: string): Connectio
     const refreshedVersion = byte(tag, path, 'refreshedVersion');
     if (id === undefined || refreshedVersion === undefined)
         throw invalid(path, 'Missing id or refreshedVersion on <connection>');
-    const reconnectionMethod = uint(tag, path, 'reconnectionMethod');
-    if (reconnectionMethod !== undefined && (reconnectionMethod < 1 || reconnectionMethod > 3))
-        throw invalid(path, 'Invalid reconnectionMethod');
     let textPr: ConnectionTextPr | undefined;
     let extLst: readonly UnknownExtension[] = [];
     let last = -1;
@@ -183,7 +180,7 @@ function readConnection(r: XmlReader, tag: XmlStartTag, path: string): Connectio
         description: xstring(tag, 'description'),
         // MS-XLSX §2.6.91 还使用 100–103 等类型码，按 unsignedInt 保留。
         type: uint(tag, path, 'type'),
-        reconnectionMethod,
+        reconnectionMethod: uint(tag, path, 'reconnectionMethod'),
         refreshedVersion,
         minRefreshableVersion: byte(tag, path, 'minRefreshableVersion'),
         savePassword: bool(tag, path, 'savePassword'),

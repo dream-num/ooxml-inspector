@@ -12,7 +12,7 @@ Part 1 §18.13.1–2 与两版 `sml.xsd` 的 `CT_Connections`、`CT_Connection` 
 
 - 根元素 `connections` 至少包含一个 `connection`。每项依次允许 `dbPr`、`olapPr`、`webPr`、`textPr`、`parameters`、`extLst` 各一次。
 - `id` 和 `refreshedVersion` 必填，分别为 `unsignedInt` 和 `unsignedByte`。ID 和名称各自唯一，正文未说明名称大小写的比较方式。名称、说明、源文件、连接文件和单点登录标识为 `ST_Xstring`。正文描述已删除的条目仅含名称和删除标记，两版 XSD 都没有为此豁免必填属性。
-- `interval` 以分钟计，默认为 0。`reconnectionMethod` 为 1、2 或 3，默认为 1。`minRefreshableVersion` 为 `unsignedByte`，默认为 0。布尔属性均默认为假。`credentials` 可取 `integrated`（默认）、`none`、`stored` 或 `prompt`。
+- `interval` 以分钟计，默认为 0。`reconnectionMethod` 的正文列出 1、2、3，两版 XSD 均为 `unsignedInt`，默认为 1。`minRefreshableVersion` 为 `unsignedByte`，默认为 0。布尔属性均默认为假。`credentials` 可取 `integrated`（默认）、`none`、`stored` 或 `prompt`。
 - `type` 为 `unsignedInt`。正文列出 1–8，6 表示文本。[MS-OI29500 §2.1.829](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/248127ad-505d-4b14-839c-a425b8821352) 将 8 和 9 列为保留值，另要求 Excel 的名称和类型必填、刷新间隔不超过 32767。两版 XSD 中名称和类型均可选，间隔为 `unsignedInt`。[MS-XLSX §2.6.91](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/e2c29e60-0c7f-4f55-b4fd-0cad215e6bb9) 的数据模型扩展还使用 100–103。
 
 ### 文本设置
@@ -38,6 +38,9 @@ Part 1 §18.13.10–12 与两版 `sml.xsd` 的 `CT_TextPr`、`CT_TextFields`、`
 两份文件的连接均为 `id="1" name="regions" type="6" refreshedVersion="8" saveData="1"`，还带有 `http://schemas.microsoft.com/office/spreadsheetml/2017/revision16` 命名空间的 `uid`。`prompt="0"` 和源路径写在 `textPr` 上。清理作者和绝对目录后重开，查询名仍为 `RegionSales`，打开时刷新为假，起始行分别为 2 和 1，列格式与设置一致。G1:H3 保留最初导入的数据。重存前后 `xl/connections.xml` 与 `xl/queryTables/queryTable1.xml` 分别逐字节相同。
 
 ### 边界输入读取与重存
+
+**重连方式与正文不一致**。在分隔符样张的副本上只改 `connection.reconnectionMethod`，不刷新数据。输入 1 时重存省略该属性，3 和 4 均保留。[输入 04 的样张](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/connection-reconnect.xlsx)重存后写为 4。将输入 4 的输出再次保存，数值仍为 4。输入 0 时 Excel 提示恢复，选择“否”，没有重存文件。
+
 
 只改变分隔符样张的 `textPr` 编码声明。每组用独立副本打开，读取查询表的 `text file platform` 后保存，均未刷新。
 
