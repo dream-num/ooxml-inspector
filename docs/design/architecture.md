@@ -102,7 +102,7 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 
 ### 3.5 分层校验与快速失败（fail-fast）
 
-规范中的强制性要求按约束对象分层校验。各层在发现职责范围内的错误时立即抛出类型化错误（`XmlError` / `OpcError` / `DrawingMlError` / `XlsxError`），不静默修复。
+规范中的强制性要求按约束对象分层校验。各层在发现职责范围内的错误时立即抛出类型化错误（`XmlError` / `OpcError` / `DrawingMlError` / `XlsxError` / `PptxError`），不静默修复。
 
 - XML 与 OPC 在读取时拒绝畸形 XML、损坏容器、非法路径和重复条目。
 - Part Model 校验声明本身，包括元素顺序与基数、属性类型与枚举、同一结构内的互斥和依赖关系。
@@ -151,9 +151,9 @@ ooxml-inspector/
 2. **`@ooxml-inspector/opc`**：ZIP 安全解包、基于 `XmlReader` 的忠实 `ContentTypes`、`Relationships` 与 `CoreProperties`（`docProps/core.xml`）模型（含孤儿 `.rels` 校验与私有字节快照懒解析 `xmlDocument()`）以及关系图寻址，详见 [opc.md](./opc.md)。
 3. **`@ooxml-inspector/drawingml`**：内部共享 DrawingML 包，提供 `ThemePart`（`a:theme`）、`ChartPart`（`c:chartSpace`，覆盖全部 16 种图表类型与 4 类坐标轴）及 `a:` 颜色/几何/视觉属性/图片填充/文本框流式读取器与 `drawingTextBodyToPlainText`，详见 [drawingml.md](./drawingml.md)。
 4. **`@ooxml-inspector/xlsx`**：Part Model（`WorkbookPart`、`SharedStringsPart`、`StylesPart`、`WorksheetPart`、`TablePart`、`CommentsPart`、`MetadataPart`、`CalcChainPart`、`ExtendedPropertiesPart`、`CustomPropertiesPart`、`ExternalLinkPart`、`ChartsheetPart`、`ThreadedCommentsPart`、`PersonsPart`、`DrawingPart`、`ThemePart`、`ChartPart` 及跨 Part 富文本 `RichText`）、Facade（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet` 判别联合、`resolveCellValue`、`richTextToPlainText`、`drawingTextBodyToPlainText`）与 Part 级按需 XML Tree（`xmlDocument()`），详见 [xlsx/README.md](./xlsx/README.md) 与 [xlsx/styles.md](./xlsx/styles.md)。
-5. **`@ooxml-inspector/pptx`**：`PresentationPart`（`ppt/presentation.xml`）忠实 Part Model、`SlidePart`（公共画布与颜色映射）、`openPresentation` 与 `FPresentation` / `FSlide` 门面、按需汇总的 `ChartPart` 与 Part 级按需 XML Tree（`xmlDocument()`），详见 [pptx/README.md](./pptx/README.md)。
+5. **`@ooxml-inspector/pptx`**：`PresentationPart`（`ppt/presentation.xml`）忠实 Part Model、`SlidePart`（公共画布与颜色映射）、`openPresentation` 与 `FPresentation` / `FSlide` 门面、按需读取的 `SlideLayoutPart`、`SlideMasterPart`、`ThemePart` 和 `ChartPart` 与 Part 级按需 XML Tree（`xmlDocument()`），详见 [pptx/README.md](./pptx/README.md)。
 6. **`ooxml-inspector`**：顶层聚合入口与 `./xlsx`、`./pptx` 子路径重导出。
 
 后续按专题在既有分层上增量扩展：
 - `@ooxml-inspector/xlsx` 补齐 Facade 高层语义能力（样式继承/层叠、内建数字格式、主题色映射等）与剩余按需 Part（如数据透视表）；
-- `@ooxml-inspector/pptx` 增量扩展版式、母版、备注与高层 Facade，后续再横向扩展 `.docx` 格式包。
+- `@ooxml-inspector/pptx` 增量扩展备注与高层 Facade，后续再横向扩展 `.docx` 格式包。
