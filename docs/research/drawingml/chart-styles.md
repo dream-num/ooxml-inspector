@@ -6,7 +6,7 @@
 
 [ECMA-376 第四版](https://ecma-international.org/wp-content/uploads/ECMA-376_4th_edition_december_2012.zip) Part 1 §21.2.2.29、§21.2.2.202 及 Part 1、Part 4 的 `dml-chart.xsd` 规定，`chartSpace` 的 `style` 可省略，至多出现一次，位于 `roundedCorners` 之后、`clrMapOvr` 之前。`val` 必填，按 `unsignedByte` 限定为 1–48。[Strict 和 Transitional](./chart.md#规范) 的图表命名空间不同，这些约束相同。
 
-Part 3 §10.2.1–3 定义了 `mc:AlternateContent`。一个或多个 `Choice` 之后可以有一个 `Fallback`。每个 `Choice` 的无前缀属性 `Requires` 列出选择该分支必须理解的命名空间前缀，用空白分隔。前缀按当前 `Choice` 处生效的命名空间声明解析。样式应放在分支内，不能直接放在 `AlternateContent` 下。消费者按文档顺序取第一个满足条件的分支，均不满足时使用回退内容（如有）。
+Part 3 §10.2.1–3 定义了 `mc:AlternateContent`。一个或多个 `Choice` 之后可以有一个 `Fallback`。每个 `Choice` 的无前缀属性 `Requires` 列出选择该分支必须理解的命名空间前缀，用空白分隔。每个前缀都必须在当前 `Choice` 的作用域内绑定。`AlternateContent` 的直接子元素只能是 `Choice` 或 `Fallback`，图表样式须放在分支内。消费者按文档顺序取第一个满足条件的分支，均不满足时使用回退内容（如有）。
 
 [MS-ODRAWXML §2.2.1](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/1412a3ef-0c28-46f3-aa69-5d80813e059f) 在 `chartSpace` 下用这种结构扩展样式。`Choice` 包含 `c14:style`，`Fallback` 包含标准 `c:style`。按 [§5.10 的扩展架构](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/070bea84-2201-463c-aeaa-cf258492b5b5)，`c14` 对应 `http://schemas.microsoft.com/office/drawing/2007/8/2/chart`，`val` 必填，范围为 101–148。[§2.7.3.5](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/d3a2d9da-8f0b-4086-89a2-5906d2d87f96) 要求同一图表中的标准样式存在，编号等于扩展编号减 100。[§3.1.1](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/a8722d21-59e8-41f2-a856-a9db564e0a76) 给出 102 与 2 的示例。
 

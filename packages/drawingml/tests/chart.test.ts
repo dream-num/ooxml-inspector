@@ -677,6 +677,7 @@ describe('图表样式分支', () => {
             pair.replace('Requires="v"', `Requires="${p}"`),
         ),
         alternate(`<m:Choice Requires="unknown"><u:other/></m:Choice>${choice}${fallback}`),
+        alternate(`<c:lang val="en-US"/>${choice}${fallback}`),
         alternate(`<c:style val="1"/>${choice}${fallback}`),
         alternate(`${choice}<v:style val="148"/>${fallback}`),
         alternate('<c:style val="1"/>'),
