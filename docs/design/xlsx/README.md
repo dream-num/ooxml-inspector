@@ -372,6 +372,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 36. [三维场景](../../research/drawingml/main/scene3d.md) 记录相机视野、缩放、光照旋转与背景平面。
 37. [三维形状](../../research/drawingml/main/shape3d.md) 对照斜面、拉伸与轮廓属性的写出和省略。
 38. [段落默认字符格式与字距](../../research/drawingml/main/paragraph-defaults.md) 对照形状文本、图表区、图例和标题的声明。
+39. [绘图文本的列表样式](../../research/drawingml/main/list-styles.md) 对照形状、图表标题、图例和图表区的重存结果。
 
 ## 6. 增量扩展约定
 

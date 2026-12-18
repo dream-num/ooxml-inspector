@@ -19,6 +19,13 @@ import { isDrawingFillTag, readDrawingFill, readDrawingLineProperties } from './
 import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
 import { readBodyPr } from './text-body-properties.js';
 import type { DrawingTextBodyPr } from './text-body-properties.js';
+import { readAutoNumber, readBulletBlip, readBulletPercent } from './text-bullet.js';
+import type {
+    DrawingTextBullet,
+    DrawingTextBulletColor,
+    DrawingTextBulletFont,
+    DrawingTextBulletSize,
+} from './text-bullet.js';
 import { readTextFontAttributes } from './text-font.js';
 import type { DrawingTextFont } from './text-font.js';
 export { readBodyPr };
@@ -123,13 +130,51 @@ export type DrawingTextRun =
       };
 
 /**
+ * 段落间距（`CT_TextSpacing`）。spcPts 以百分之一磅计，spcPct 以千分之一百分点计。
+ * @public
+ */
+export type DrawingTextSpacing =
+    | { readonly type: 'spcPts'; readonly val: number }
+    | { readonly type: 'spcPct'; readonly val: number };
+
+/**
+ * 段落制表位（`CT_TextTabStop`）。
+ * @public
+ */
+export interface DrawingTextTabStop {
+    /** 相对左边距的位置，保留 EMU 整数或带单位的度量值。 */
+    readonly pos: number | string | undefined;
+    readonly algn: 'l' | 'ctr' | 'r' | 'dec' | undefined;
+}
+
+/**
  * 段落属性（`CT_TextParagraphProperties` / `<a:pPr>`）。
  * @public
  */
 export interface DrawingTextParagraphPr {
-    readonly algn: 'l' | 'ctr' | 'r' | 'just' | 'justLow' | 'dist' | 'thaiDist' | undefined;
+    /** 左边距，单位为 EMU。 */
+    readonly marL: number | undefined;
+    /** 右边距，单位为 EMU。 */
+    readonly marR: number | undefined;
     readonly lvl: number | undefined;
+    /** 首行缩进，单位为 EMU，可为负数。 */
+    readonly indent: number | undefined;
+    readonly algn: 'l' | 'ctr' | 'r' | 'just' | 'justLow' | 'dist' | 'thaiDist' | undefined;
+    /** 默认制表间距，保留 EMU 整数或带单位的度量值。 */
+    readonly defTabSz: number | string | undefined;
     readonly rtl: boolean | undefined;
+    readonly eaLnBrk: boolean | undefined;
+    readonly fontAlgn: 'auto' | 't' | 'ctr' | 'base' | 'b' | undefined;
+    readonly latinLnBrk: boolean | undefined;
+    readonly hangingPunct: boolean | undefined;
+    readonly lnSpc: DrawingTextSpacing | undefined;
+    readonly spcBef: DrawingTextSpacing | undefined;
+    readonly spcAft: DrawingTextSpacing | undefined;
+    readonly tabLst: readonly DrawingTextTabStop[] | undefined;
+    readonly bulletColor: DrawingTextBulletColor | undefined;
+    readonly bulletSize: DrawingTextBulletSize | undefined;
+    readonly bulletFont: DrawingTextBulletFont | undefined;
+    readonly bullet: DrawingTextBullet | undefined;
     readonly defRPr: DrawingTextRunPr | undefined;
     readonly extLst: readonly DrawingExtension[];
 }
@@ -145,15 +190,36 @@ export interface DrawingTextParagraph {
 }
 
 /**
- * DrawingML 文本框主体（`CT_TextBody`，支持 `xdr:txBody`、`c:txPr`、`a:txBody`）。
+ * 列表默认段落属性与各级独立声明（`a:lstStyle`，`CT_TextListStyle`）。
+ * @public
+ */
+export interface DrawingTextListStyle {
+    readonly defPPr: DrawingTextParagraphPr | undefined;
+    readonly lvl1pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl2pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl3pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl4pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl5pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl6pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl7pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl8pPr: DrawingTextParagraphPr | undefined;
+    readonly lvl9pPr: DrawingTextParagraphPr | undefined;
+    readonly extLst: readonly DrawingExtension[];
+}
+
+/**
+ * DrawingML 文本框主体（`CT_TextBody`，支持 `xdr:txBody`、`c:rich`、`c:txPr`、`a:txBody`）。
  * @public
  */
 export interface DrawingTextBody {
     readonly bodyPr: DrawingTextBodyPr;
+    readonly lstStyle: DrawingTextListStyle | undefined;
     readonly paragraphs: readonly DrawingTextParagraph[];
 }
 
-const PARA_ALGNS = new Set<string>(['l', 'ctr', 'r', 'just', 'justLow', 'dist', 'thaiDist']);
+const PARA_ALGNS = ['l', 'ctr', 'r', 'just', 'justLow', 'dist', 'thaiDist'] as const;
+const FONT_ALGNS = ['auto', 't', 'ctr', 'base', 'b'] as const;
+const TAB_ALGNS = ['l', 'ctr', 'r', 'dec'] as const;
 const UNDERLINE_TYPES = [
     'none',
     'words',
@@ -186,6 +252,7 @@ export function readDrawingTextBody(
     partPath: string,
 ): DrawingTextBody {
     let bodyPr: DrawingTextBodyPr | undefined;
+    let lstStyle: DrawingTextListStyle | undefined;
     const paragraphs: DrawingTextParagraph[] = [];
     let stage = 0;
 
@@ -206,7 +273,7 @@ export function readDrawingTextBody(
                 bodyPr = readBodyPr(r, child, dmlNs, errorCode, partPath);
                 return;
             case 'lstStyle':
-                if (stage > 1) {
+                if (stage !== 1) {
                     throw new DrawingMlError(
                         errorCode,
                         `Unexpected or duplicate <a:lstStyle> in textBody in ${partPath}`,
@@ -214,6 +281,7 @@ export function readDrawingTextBody(
                     );
                 }
                 stage = 2;
+                lstStyle = readListStyle(r, child, dmlNs, errorCode, partPath);
                 return;
             case 'p':
                 if (stage === 0) {
@@ -250,7 +318,7 @@ export function readDrawingTextBody(
         );
     }
 
-    return { bodyPr, paragraphs };
+    return { bodyPr, lstStyle, paragraphs };
 }
 
 /**
@@ -323,6 +391,19 @@ function readParagraph(
 }
 
 // 同一组内的元素互斥，每组只能出现一次。
+const LIST_STYLE_CHILDREN = [
+    ['defPPr'],
+    ['lvl1pPr'],
+    ['lvl2pPr'],
+    ['lvl3pPr'],
+    ['lvl4pPr'],
+    ['lvl5pPr'],
+    ['lvl6pPr'],
+    ['lvl7pPr'],
+    ['lvl8pPr'],
+    ['lvl9pPr'],
+    ['extLst'],
+];
 const PARAGRAPH_CHILDREN = [
     ['lnSpc'],
     ['spcBef'],
@@ -377,6 +458,196 @@ function readPropertyChildren(
     });
 }
 
+function readAlignment<T extends string>(
+    tag: XmlStartTag,
+    name: 'algn' | 'fontAlgn',
+    allowed: readonly T[],
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): T | undefined {
+    const raw = tag.attr(name);
+    if (raw === undefined) return undefined;
+    const token = trimXmlWs(raw);
+    const value = allowed.find((v) => v === token);
+    if (value === undefined) {
+        throw new DrawingMlError(
+            errorCode,
+            `Invalid ${name} ${JSON.stringify(raw)} on <a:${tag.name}> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    return value;
+}
+
+function readCoordinate32(
+    tag: XmlStartTag,
+    name: 'pos' | 'defTabSz',
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): number | string | undefined {
+    const raw = tag.attr(name);
+    return raw === undefined || UNIVERSAL_MEASURE_PATTERN.test(raw)
+        ? raw
+        : parseSignedInt(raw, `<a:${tag.name} ${name}>`, errorCode, partPath);
+}
+
+function readParagraphAttributes(
+    tag: XmlStartTag,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+) {
+    function integer(name: string, min: number, max: number) {
+        const raw = tag.attr(name);
+        return raw === undefined
+            ? undefined
+            : parseSignedInt(raw, `<a:${tag.name} ${name}>`, errorCode, partPath, min, max);
+    }
+    function bool(name: string) {
+        const raw = tag.attr(name);
+        return raw === undefined
+            ? undefined
+            : parseXmlBoolean(raw, `<a:${tag.name} ${name}>`, errorCode, partPath);
+    }
+    return {
+        marL: integer('marL', 0, 51206400),
+        marR: integer('marR', 0, 51206400),
+        lvl: integer('lvl', 0, 8),
+        indent: integer('indent', -51206400, 51206400),
+        algn: readAlignment(tag, 'algn', PARA_ALGNS, errorCode, partPath),
+        defTabSz: readCoordinate32(tag, 'defTabSz', errorCode, partPath),
+        rtl: bool('rtl'),
+        eaLnBrk: bool('eaLnBrk'),
+        fontAlgn: readAlignment(tag, 'fontAlgn', FONT_ALGNS, errorCode, partPath),
+        latinLnBrk: bool('latinLnBrk'),
+        hangingPunct: bool('hangingPunct'),
+    };
+}
+
+function assertNoDrawingChildren(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+) {
+    r.readChildren((child) => {
+        if (child.namespace === dmlNs)
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected <a:${child.name}> in <a:${tag.name}> in ${partPath}`,
+                { path: partPath },
+            );
+    });
+}
+
+function readTextSpacing(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingTextSpacing {
+    let spacing: DrawingTextSpacing | undefined;
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) return;
+        if (spacing !== undefined || (child.name !== 'spcPts' && child.name !== 'spcPct')) {
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected <a:${child.name}> in <a:${tag.name}> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        const raw = child.attr('val');
+        if (raw === undefined) {
+            throw new DrawingMlError(errorCode, `Missing val on <a:${child.name}> in ${partPath}`, {
+                path: partPath,
+            });
+        }
+        const context = `<a:${child.name} val>`;
+        const strict = dmlNs === DRAWINGML_MAIN_STRICT_NS;
+        // 0 至 13200000 仅限制 Transitional 的整数分支，带百分号的值使用 ST_Percentage。
+        let val: number;
+        if (child.name === 'spcPts') {
+            val = parseSignedInt(raw, context, errorCode, partPath, 0, 158400);
+        } else if (!strict && !raw.endsWith('%')) {
+            val = parseSignedInt(raw, context, errorCode, partPath, 0, 13200000);
+        } else {
+            val = parsePercentage(raw, strict, 'percentage', context, errorCode, partPath);
+        }
+        assertNoDrawingChildren(r, child, dmlNs, errorCode, partPath);
+        spacing = { type: child.name, val };
+    });
+    if (spacing === undefined) {
+        throw new DrawingMlError(errorCode, `Missing spacing in <a:${tag.name}> in ${partPath}`, {
+            path: partPath,
+        });
+    }
+    return spacing;
+}
+
+function readTabStops(
+    r: XmlReader,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): readonly DrawingTextTabStop[] {
+    const stops: DrawingTextTabStop[] = [];
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) return;
+        if (stops.length >= 32) {
+            throw new DrawingMlError(
+                errorCode,
+                `More than 32 tab stops in <a:tabLst> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        if (child.name !== 'tab') {
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected <a:${child.name}> in <a:tabLst> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        stops.push({
+            pos: readCoordinate32(child, 'pos', errorCode, partPath),
+            algn: readAlignment(child, 'algn', TAB_ALGNS, errorCode, partPath),
+        });
+        assertNoDrawingChildren(r, child, dmlNs, errorCode, partPath);
+    });
+    return stops;
+}
+
+function readListStyle(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingTextListStyle {
+    const properties: Record<string, DrawingTextParagraphPr> = {};
+    let extLst: readonly DrawingExtension[] = [];
+    readPropertyChildren(r, tag, dmlNs, LIST_STYLE_CHILDREN, errorCode, partPath, (child) => {
+        if (child.name === 'extLst') {
+            extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
+        } else {
+            properties[child.name] = readParagraphPr(r, child, dmlNs, errorCode, partPath);
+        }
+    });
+    return {
+        defPPr: properties.defPPr,
+        lvl1pPr: properties.lvl1pPr,
+        lvl2pPr: properties.lvl2pPr,
+        lvl3pPr: properties.lvl3pPr,
+        lvl4pPr: properties.lvl4pPr,
+        lvl5pPr: properties.lvl5pPr,
+        lvl6pPr: properties.lvl6pPr,
+        lvl7pPr: properties.lvl7pPr,
+        lvl8pPr: properties.lvl8pPr,
+        lvl9pPr: properties.lvl9pPr,
+        extLst,
+    };
+}
+
 function readParagraphPr(
     r: XmlReader,
     tag: XmlStartTag,
@@ -384,37 +655,106 @@ function readParagraphPr(
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingTextParagraphPr {
-    const rawAlgn = tag.attr('algn');
-    let algn: DrawingTextParagraphPr['algn'];
-    if (rawAlgn !== undefined) {
-        const t = trimXmlWs(rawAlgn);
-        if (!PARA_ALGNS.has(t)) {
-            throw new DrawingMlError(
-                errorCode,
-                `Invalid algn ${JSON.stringify(rawAlgn)} on <a:pPr> in ${partPath}`,
-                { path: partPath },
-            );
-        }
-        algn = t as DrawingTextParagraphPr['algn'];
-    }
-    const rawLvl = tag.attr('lvl');
-    const lvl =
-        rawLvl !== undefined
-            ? parseSignedInt(rawLvl, '<a:pPr lvl>', errorCode, partPath, 0, 8)
-            : undefined;
-    const rawRtl = tag.attr('rtl');
-    const rtl =
-        rawRtl !== undefined
-            ? parseXmlBoolean(rawRtl, '<a:pPr rtl>', errorCode, partPath)
-            : undefined;
+    const attrs = readParagraphAttributes(tag, errorCode, partPath);
+    const spacing: Partial<Record<'lnSpc' | 'spcBef' | 'spcAft', DrawingTextSpacing>> = {};
+    let tabLst: readonly DrawingTextTabStop[] | undefined;
+    let bulletColor: DrawingTextBulletColor | undefined;
+    let bulletSize: DrawingTextBulletSize | undefined;
+    let bulletFont: DrawingTextBulletFont | undefined;
+    let bullet: DrawingTextBullet | undefined;
     let defRPr: DrawingTextRunPr | undefined;
     let extLst: readonly DrawingExtension[] = [];
     readPropertyChildren(r, tag, dmlNs, PARAGRAPH_CHILDREN, errorCode, partPath, (child) => {
-        if (child.name === 'defRPr') defRPr = readRunPr(r, child, dmlNs, errorCode, partPath);
-        if (child.name === 'extLst')
-            extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
+        switch (child.name) {
+            case 'buClr':
+                bulletColor = {
+                    type: 'buClr',
+                    color: readDrawingColor(r, dmlNs, 'a:buClr', errorCode, partPath),
+                };
+                return;
+            case 'buBlip':
+                bullet = { type: 'buBlip', blip: readBulletBlip(r, dmlNs, errorCode, partPath) };
+                return;
+            case 'lnSpc':
+            case 'spcBef':
+            case 'spcAft':
+                spacing[child.name] = readTextSpacing(r, child, dmlNs, errorCode, partPath);
+                return;
+            case 'tabLst':
+                tabLst = readTabStops(r, dmlNs, errorCode, partPath);
+                return;
+            case 'defRPr':
+                defRPr = readRunPr(r, child, dmlNs, errorCode, partPath);
+                return;
+            case 'extLst':
+                extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
+                return;
+            case 'buClrTx':
+                bulletColor = { type: 'buClrTx' };
+                break;
+            case 'buSzTx':
+                bulletSize = { type: 'buSzTx' };
+                break;
+            case 'buSzPct':
+            case 'buSzPts': {
+                const raw = child.attr('val');
+                if (raw === undefined)
+                    throw new DrawingMlError(
+                        errorCode,
+                        `Missing val on <a:${child.name}> in ${partPath}`,
+                        { path: partPath },
+                    );
+                const val =
+                    child.name === 'buSzPct'
+                        ? readBulletPercent(raw, dmlNs, errorCode, partPath)
+                        : parseSignedInt(raw, '<a:buSzPts val>', errorCode, partPath, 100, 400000);
+                bulletSize = { type: child.name, val };
+                break;
+            }
+            case 'buFontTx':
+                bulletFont = { type: 'buFontTx' };
+                break;
+            case 'buFont':
+                bulletFont = {
+                    type: 'buFont',
+                    font: readTextFontAttributes(child, errorCode, partPath),
+                };
+                break;
+            case 'buNone':
+                bullet = { type: 'buNone' };
+                break;
+            case 'buChar': {
+                const char = child.attr('char');
+                if (char === undefined)
+                    throw new DrawingMlError(
+                        errorCode,
+                        `Missing char on <a:buChar> in ${partPath}`,
+                        { path: partPath },
+                    );
+                bullet = { type: 'buChar', char };
+                break;
+            }
+            case 'buAutoNum':
+                bullet = readAutoNumber(child, errorCode, partPath);
+                break;
+            default:
+                return;
+        }
+        assertNoDrawingChildren(r, child, dmlNs, errorCode, partPath);
     });
-    return { algn, lvl, rtl, defRPr, extLst };
+    return {
+        ...attrs,
+        lnSpc: spacing.lnSpc,
+        spcBef: spacing.spcBef,
+        spcAft: spacing.spcAft,
+        tabLst,
+        bulletColor,
+        bulletSize,
+        bulletFont,
+        bullet,
+        defRPr,
+        extLst,
+    };
 }
 
 function readRegularRun(

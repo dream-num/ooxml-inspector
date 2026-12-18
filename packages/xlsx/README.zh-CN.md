@@ -123,7 +123,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 - **`FSheet`**：判别联合 `FWorksheet | FChartsheet`（`sheet.kind === 'worksheet' | 'chartsheet'`）。
 - **`resolveCellValue(cell, sharedStrings?, partPath?)`**：脱离 `FWorksheet` 单独解析任意 Part Model `Cell` 的语义值。
 - **`richTextToPlainText(richText)`**：从单个 `RichText` 提取纯文本（排除 `<rPh>` 东亚注音）。
-- **`drawingTextBodyToPlainText(textBody)`**：从 DrawingML `DrawingTextBody` 提取纯文本。
+- **`drawingTextBodyToPlainText(textBody)`**：从 DrawingML `DrawingTextBody` 提取纯文本。列表样式可从 `textBody.lstStyle` 单独读取。
 
 ### Part Model（OOXML 忠实模型）
 
