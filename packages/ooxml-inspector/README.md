@@ -4,7 +4,7 @@ English | [中文](./README.zh-CN.md)
 
 Top-level entry package for read-only OOXML inspection in pure TypeScript, delivering both high-level semantics and lossless low-level OOXML fidelity for programmatic reading, unit tests, evaluation pipelines, and verifying exported Office files.
 
-Currently supports SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`, powered by `@ooxml-inspector/xlsx`) and PresentationML presentation-root inspection (`.pptx` / `.pptm` / `.potx`, powered by `@ooxml-inspector/pptx`). WordprocessingML (`.docx`) is not yet supported.
+Currently supports SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`, powered by `@ooxml-inspector/xlsx`) and PresentationML presentation, slide, notes slide, layout, master, theme, and chart inspection (`.pptx` / `.pptm` / `.potx`, powered by `@ooxml-inspector/pptx`). WordprocessingML (`.docx`) is not yet supported.
 
 ## Runtime & Dependencies
 
@@ -177,6 +177,20 @@ try {
 
 ## Public Exports & Related Packages
 
+Open a presentation from the root entry to inspect its masters, layouts, theme, and each slide’s notes slide, layout, master, theme, shape tree, and standard charts in document order.
+
+```ts
+import { openPresentation } from 'ooxml-inspector';
+
+const pres = openPresentation(bytes);
+console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
+for (const slide of pres.slides()) {
+    console.log(slide.parts.notesSlide()?.cSld.spTree.children);
+    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
+    console.log(slide.slideId, slide.parts.slide.cSld.spTree.children, slide.parts.charts());
+}
+```
+
 - **Root entry (`ooxml-inspector`)**: Exports `openWorkbook`, `OpenWorkbookOptions`, `xlsx` (`@ooxml-inspector/xlsx`), `openPresentation`, `OpenPresentationOptions`, and `pptx` (`@ooxml-inspector/pptx`).
 - **Subpaths (`ooxml-inspector/xlsx`, `ooxml-inspector/pptx`)**: Re-export all public symbols from `@ooxml-inspector/xlsx` and `@ooxml-inspector/pptx` respectively (refer to `.d.ts` and IDE autocomplete for exact OOXML fields).
 - **Standalone lower-level packages**: Install `@ooxml-inspector/opc` or `@ooxml-inspector/xml` directly when you only need OPC container or XML inspection, or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` directly for a single format.
@@ -186,7 +200,7 @@ try {
 | Format | Status | Underlying Package |
 | --- | --- | --- |
 | `.xlsx` / `.xlsm` / `.xltx` | Supported | `@ooxml-inspector/xlsx` |
-| `.pptx` / `.pptm` / `.potx` | Initial (`presentation.xml` + `FPresentation`) | `@ooxml-inspector/pptx` |
+| `.pptx` / `.pptm` / `.potx` | `FPresentation`, `FSlide`, `NotesSlidePart`, `SlideLayoutPart`, `SlideMasterPart`, `ThemePart`, and `slide.parts.charts()` | `@ooxml-inspector/pptx` |
 | `.docx` | Not yet supported | — |
 
 ## License

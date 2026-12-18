@@ -4,7 +4,7 @@
 
 纯 TypeScript 实现的只读 OOXML 检查总入口包，既提供高层语义查询，又无损保留底层 OOXML 细节，面向程序化读取、单元测试、评测系统与导出检查。
 
-当前支持 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`，底层由 `@ooxml-inspector/xlsx` 提供）与 PresentationML 演示文稿入口检查（`.pptx` / `.pptm` / `.potx`，底层由 `@ooxml-inspector/pptx` 提供）；WordprocessingML（`.docx`）尚未支持。
+当前支持 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`，底层由 `@ooxml-inspector/xlsx` 提供）与 PresentationML 演示文稿、幻灯片、备注页、版式、母版、主题与图表检查（`.pptx` / `.pptm` / `.potx`，底层由 `@ooxml-inspector/pptx` 提供）；WordprocessingML（`.docx`）尚未支持。
 
 ## 运行环境与依赖
 
@@ -177,6 +177,20 @@ try {
 
 ## 公开导出与子包
 
+通过根入口打开演示文稿，按文档顺序检查母版、版式、主题，以及每页关联的备注页、版式、母版、主题、形状树与普通图表。
+
+```ts
+import { openPresentation } from 'ooxml-inspector';
+
+const pres = openPresentation(bytes);
+console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
+for (const slide of pres.slides()) {
+    console.log(slide.parts.notesSlide()?.cSld.spTree.children);
+    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
+    console.log(slide.slideId, slide.parts.slide.cSld.spTree.children, slide.parts.charts());
+}
+```
+
 - **根入口（`ooxml-inspector`）**：导出 `openWorkbook`、`OpenWorkbookOptions`、`xlsx`（`@ooxml-inspector/xlsx`）、`openPresentation`、`OpenPresentationOptions` 与 `pptx`（`@ooxml-inspector/pptx`）。
 - **子路径（`ooxml-inspector/xlsx`、`ooxml-inspector/pptx`）**：分别完整重导出 `@ooxml-inspector/xlsx` 与 `@ooxml-inspector/pptx` 的全部公开符号（具体字段定义以 `.d.ts` 与 IDE 补全为准）。
 - **独立底层包**：仅需检查纯 OPC 容器或纯 XML 文档时，可单独安装 `@ooxml-inspector/opc` 或 `@ooxml-inspector/xml`；仅需单一格式时也可直接安装 `@ooxml-inspector/xlsx` 或 `@ooxml-inspector/pptx`。
@@ -186,7 +200,7 @@ try {
 | 格式 | 状态 | 对应子包 |
 | --- | --- | --- |
 | `.xlsx` / `.xlsm` / `.xltx` | 已支持 | `@ooxml-inspector/xlsx` |
-| `.pptx` / `.pptm` / `.potx` | 起步支持（`presentation.xml` 与 `FPresentation`） | `@ooxml-inspector/pptx` |
+| `.pptx` / `.pptm` / `.potx` | `FPresentation`、`FSlide`、`NotesSlidePart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart` 与 `slide.parts.charts()` | `@ooxml-inspector/pptx` |
 | `.docx` | 尚未支持 | — |
 
 ## 许可

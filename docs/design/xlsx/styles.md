@@ -8,7 +8,7 @@
 
 ## 1. 范围与忠实翻译规则
 
-`src/parts/styles/` 严格属于 **Part Model（Part 忠实模型）**，仅将 `xl/styles.xml` 字节流按 ECMA-376 Part 1 翻译为不可变只读内存对象：
+`src/parts/styles/` 严格属于 **Part Model（Part 忠实模型）**，仅将 `xl/styles.xml` 字节流按 ECMA-376 Part 1 和 `[MS-XLSX]` 翻译为只读数据对象。
 
 - **只做 1:1 翻译**：不做 `cellXfs` / `cellStyleXfs` 层叠继承、不补全内建 `numFmtId`（0–163）格式串、不跨 Part 查 `theme1.xml` 计算最终 RGB 颜色、不执行 `tint` 亮度换算、不校验跨表索引（如 `fontId`、`fillId`、`borderId`、`xfId`、`dxfId` 是否越界）。直接引用由第 5 节的 Style Facade 按需解析。
 - **100% 对齐 OOXML 原始标签与属性名**：子元素与属性字段名严格沿用 ECMA-376 原名（如 `<font>` 使用 `b` / `i` / `sz` / `u` / `vertAlign` / `name`，不重命名为 `bold` / `italic` / `size` / `underline`）。
@@ -36,10 +36,11 @@ packages/xlsx/src/parts/styles/
 ├── xfs.ts            # <cellStyleXfs> / <cellXfs> / <xf>
 ├── cell-styles.ts    # <cellStyles> / <cellStyle>
 ├── dxfs.ts           # 读取样式表 <dxf> 和工作表 <x14:dxf>，复用上述 6 个子读取器
+├── extensions.ts     # <extLst> 中的切片器与时间线样式
 └── table-styles.ts   # <tableStyles> / <tableStyle> / <tableStyleElement>
 ```
 
-`parseStylesPart(part)` 通过 `readXmlBytes` 校验根节点为 SpreadsheetML 命名空间的 `<styleSheet>`，在顶层 `r.readChildren(...)` 按子元素本地名委托给对应子模块读取函数（其中 `<extLst>` 通过公共 `readExtLst` 保留为 `UnknownExtension[]`）；非 SpreadsheetML 命名空间元素静默跳过；对 `<styleSheet>` 内重复出现的单例容器（如重复 `<fonts>`、`<cellXfs>`、`<extLst>`）立即抛出 `XlsxError('INVALID_STYLES')`。
+`parseStylesPart(part)` 通过 `readXmlBytes` 校验根节点为 SpreadsheetML 命名空间的 `<styleSheet>`，在顶层 `r.readChildren(...)` 按子元素本地名委托给对应子模块读取函数。`<extLst>` 由 `readStylesExtensions` 调用公共 `readExtLst` 分派。根节点下其他命名空间的元素会被跳过。对 `<styleSheet>` 内重复出现的单例容器（如重复 `<fonts>`、`<cellXfs>`、`<extLst>`）立即抛出 `XlsxError('INVALID_STYLES')`。
 
 `readDxf` 同时供样式表和[工作表条件格式](README.md#31-通用基元与-extlst-扩展模式)使用。两处的格式分量都采用 SpreadsheetML 主命名空间。样式表中的 `dxf` 跳过未知子元素。工作表的 `x14:dxf` 拒绝未知或命名空间错误的直接子元素，嵌套的 `extLst` 原文从工作表的 `xmlDocument()` 读取。
 
@@ -62,7 +63,7 @@ export interface StylesPart extends XmlPartModel {
     readonly dxfs: readonly Dxf[];
     readonly tableStyles: TableStyles | undefined;
     readonly colors: StyleColors | undefined;
-    readonly extLst: readonly UnknownExtension[];
+    readonly extLst: readonly StylesExtension[];
 }
 ```
 
@@ -77,7 +78,11 @@ export interface StylesPart extends XmlPartModel {
 | `<dxfs>` | `Dxf[]`：复用 `font`/`numFmt`/`fill`/`alignment`/`border`/`protection` 6 个子读取器 |
 | `<tableStyles>` | `TableStyles \| undefined`：保留 `defaultTableStyle`、`defaultPivotStyle`、`count` 与 `tableStyles` |
 | `<colors>` | `StyleColors \| undefined`：保留自定义 `<indexedColors>` 与 `<mruColors>` |
-| `<extLst>` | `UnknownExtension[]`：无损保留未知扩展的 `uri` 与 `XmlNode` |
+| `<extLst>` | `StylesExtension[]` 按声明顺序保存切片器样式、时间线样式和未知扩展 |
+
+`type` 为 `slicerStyles` 或 `timelineStyles` 时，分别读取 `SlicerStylesExtension` 和 `TimelineStylesExtension`。两者都保留默认样式名和自定义样式列表。列表可以为空。自定义样式省略元素容器时，`slicerStyleElements` 或 `timelineStyleElements` 为 `undefined`。
+
+[切片器与时间线样式](../../research/xlsx/styles/slicer-timeline-styles.md)的 `dxfId` 分别引用 x14 和 x15 扩展的差量格式。这两个 `dxfs` 扩展由 `UnknownExtension` 保留，与顶层 `StylesPart.dxfs` 分开。Part Model 不解析表样式和差量格式引用，也不将默认样式名写入视图。
 
 `TableStyles.count` 和 `TableStyle.count` 分别保留文件声明的样式数和区域规则数。两者省略时均为 `undefined`，实际条数分别取 `tableStyles.length` 和 `tableStyleElements.length`。
 
@@ -95,10 +100,11 @@ export interface StylesPart extends XmlPartModel {
    - 必填子元素缺失：`<stop>` 缺失必填的 `<color>` 子元素（或包含多个 `<color>`）。
    - 数值/布尔/十六进制/枚举非法：所有 `xsd:unsignedInt`、`xsd:int`、`xsd:double`、`xsd:boolean` 走 `common/xml-attr.ts` 严格词法校验；`rgb` 校验 8 位十六进制（`ST_UnsignedIntHex`）；所有 XSD 枚举属性严格白名单匹配。不对未实测的细粒度超 XSD 范围预先做硬拒绝。
    - 命名样式的 `xr:uid` 须符合 `ST_Guid`。`cellStyle` 内仅允许一个可选的 SpreadsheetML `extLst`，其中只接受 SpreadsheetML 的 `ext` 作为扩展条目。未知扩展的载荷不做额外校验。
-4. **允许省略与宽松项**：
+4. **已识别的样式扩展**：按 URI 忽略大小写匹配，保留原有大小写。每个扩展要求一个命名空间和名称匹配的载荷。检查默认名称与自定义名称属性是否存在，同一类的自定义名称按原文判重。样式元素容器至多出现一次，出现时至少包含一个元素，类型须属于对应枚举且不可重复。`dxfId` 可省略，显式值须为无符号整数。名称按 `xsd:string` 保留，沿用样式表的取值范围规则，不额外限制未实测的字符数边界。
+5. **允许省略与宽松项**：
    - 空集合容器（如 `<numFmts/>`、`<dxfs count="0"/>`）正常返回空数组 `[]`；
    - `count` 属性仅作规范提示，不校验与实际子项数是否一致；
-   - 非 SpreadsheetML 命名空间元素静默跳过；`<extLst>` 内未知扩展条目以 `UnknownExtension` 无损保留。
+   - 样式表根节点下非 SpreadsheetML 命名空间的元素静默跳过。`<extLst>` 内未知扩展条目以 `UnknownExtension` 无损保留。
 
 ## 5. 直接声明的样式查询
 

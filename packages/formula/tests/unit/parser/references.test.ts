@@ -275,7 +275,6 @@ describe('parser/references', () => {
                 workbook: '1',
                 table: 'Sales',
                 items: ['Headers', 'Data'],
-                shorthandThisRow: false,
                 startColumn: 'Col1',
                 endColumn: 'Col2',
             },
@@ -283,7 +282,7 @@ describe('parser/references', () => {
             range: { start: 0, end: 42 },
         });
 
-        expect(parseFormula('[@[Unit Price]]*[@Qty]')).toMatchObject({
+        expect(parseFormula('[[#This Row],[Unit Price]]*[[#This Row],[Qty]]')).toMatchObject({
             type: 'BinaryExpr',
             op: '*',
             left: {
@@ -291,7 +290,6 @@ describe('parser/references', () => {
                 spec: {
                     table: undefined,
                     items: ['This Row'],
-                    shorthandThisRow: true,
                     startColumn: 'Unit Price',
                     endColumn: undefined,
                 },
@@ -301,9 +299,259 @@ describe('parser/references', () => {
                 spec: {
                     table: undefined,
                     items: ['This Row'],
-                    shorthandThisRow: true,
                     startColumn: 'Qty',
                     endColumn: undefined,
+                },
+            },
+        });
+
+        // Excel 16.115.3 XML 存储态：列名为 `@Rate` / `Amount(+@)` / `A]@B` 的完整公式
+        expect(parseFormula('SUM(Table1[@Rate])')).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'SUM' },
+            args: [
+                {
+                    type: 'StructuredRef',
+                    spec: { table: 'Table1', items: [], startColumn: '@Rate' },
+                },
+            ],
+        });
+        expect(parseFormula('_xlfn.SINGLE(SUM(Table1[Amount(+@)]))+1')).toMatchObject({
+            type: 'BinaryExpr',
+            op: '+',
+            left: {
+                type: 'CallExpr',
+                callee: { type: 'NameRef', name: '_xlfn.SINGLE' },
+                args: [
+                    {
+                        type: 'CallExpr',
+                        callee: { type: 'NameRef', name: 'SUM' },
+                        args: [
+                            {
+                                type: 'StructuredRef',
+                                spec: { table: 'Table1', startColumn: 'Amount(+@)' },
+                            },
+                        ],
+                    },
+                ],
+            },
+            right: { type: 'NumberLiteral', value: 1 },
+        });
+        expect(parseFormula("SUM(_xlfn.SINGLE(Table1[A']@B]))")).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'SUM' },
+            args: [
+                {
+                    type: 'CallExpr',
+                    callee: { type: 'NameRef', name: '_xlfn.SINGLE' },
+                    args: [
+                        {
+                            type: 'StructuredRef',
+                            spec: { table: 'Table1', startColumn: 'A]@B' },
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+
+    it('parses workbook- and sheet-scoped structured references with "!" into ScopedRef', () => {
+        expect(parseFormula('[1]!Table1[Beans Counted]')).toEqual({
+            type: 'ScopedRef',
+            prefix: {
+                workbook: '1',
+                sheet: undefined,
+                endSheet: undefined,
+                quoted: false,
+            },
+            prefixRange: { start: 0, end: 4 },
+            target: {
+                type: 'StructuredRef',
+                spec: {
+                    workbook: undefined,
+                    table: 'Table1',
+                    items: [],
+                    startColumn: 'Beans Counted',
+                    endColumn: undefined,
+                },
+                raw: 'Table1[Beans Counted]',
+                range: { start: 4, end: 25 },
+            },
+            range: { start: 0, end: 25 },
+        });
+
+        expect(parseFormula('[9]!Table15[[#Totals],[GM%]]')).toMatchObject({
+            type: 'ScopedRef',
+            prefix: { workbook: '9', sheet: undefined, endSheet: undefined, quoted: false },
+            target: {
+                type: 'StructuredRef',
+                spec: {
+                    workbook: undefined,
+                    table: 'Table15',
+                    items: ['Totals'],
+                    startColumn: 'GM%',
+                    endColumn: undefined,
+                },
+            },
+        });
+
+        expect(parseFormula("'[1]'!Table1[Amount]")).toMatchObject({
+            type: 'ScopedRef',
+            prefix: { workbook: '1', sheet: undefined, endSheet: undefined, quoted: true },
+            target: {
+                type: 'StructuredRef',
+                spec: { table: 'Table1', startColumn: 'Amount' },
+            },
+        });
+
+        expect(parseFormula('[1]Sheet1!Table1[Amount]')).toMatchObject({
+            type: 'ScopedRef',
+            prefix: { workbook: '1', sheet: 'Sheet1', endSheet: undefined, quoted: false },
+            target: {
+                type: 'StructuredRef',
+                spec: { table: 'Table1', startColumn: 'Amount' },
+            },
+        });
+
+        expect(parseFormula("SUM('Q1''s Data'!Table1[Amount])")).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'SUM' },
+            args: [
+                {
+                    type: 'ScopedRef',
+                    prefix: {
+                        workbook: undefined,
+                        sheet: "Q1's Data",
+                        endSheet: undefined,
+                        quoted: true,
+                    },
+                    target: {
+                        type: 'StructuredRef',
+                        spec: { table: 'Table1', startColumn: 'Amount' },
+                    },
+                },
+            ],
+        });
+
+        expect(parseFormula('SUM([1]!Table1[Amount]:[1]!Table1[Unit Price])')).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'SUM' },
+            args: [
+                {
+                    type: 'BinaryExpr',
+                    op: ':',
+                    left: {
+                        type: 'ScopedRef',
+                        prefix: { workbook: '1', sheet: undefined },
+                        target: {
+                            type: 'StructuredRef',
+                            spec: { table: 'Table1', startColumn: 'Amount' },
+                        },
+                    },
+                    right: {
+                        type: 'ScopedRef',
+                        prefix: { workbook: '1', sheet: undefined },
+                        target: {
+                            type: 'StructuredRef',
+                            spec: { table: 'Table1', startColumn: 'Unit Price' },
+                        },
+                    },
+                },
+            ],
+        });
+
+        expect(
+            parseFormula(
+                'AVERAGEIFS([1]!Table1[Beans Counted],[1]!Table1[Date],"<="&[1]!Table1[[#This Row],[Date]])',
+            ),
+        ).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'AVERAGEIFS' },
+            args: [
+                {
+                    type: 'ScopedRef',
+                    prefix: { workbook: '1', sheet: undefined },
+                    target: {
+                        type: 'StructuredRef',
+                        spec: { table: 'Table1', startColumn: 'Beans Counted' },
+                    },
+                },
+                {
+                    type: 'ScopedRef',
+                    prefix: { workbook: '1', sheet: undefined },
+                    target: {
+                        type: 'StructuredRef',
+                        spec: { table: 'Table1', startColumn: 'Date' },
+                    },
+                },
+                {
+                    type: 'BinaryExpr',
+                    op: '&',
+                    right: {
+                        type: 'ScopedRef',
+                        prefix: { workbook: '1', sheet: undefined },
+                        target: {
+                            type: 'StructuredRef',
+                            spec: { table: 'Table1', items: ['This Row'], startColumn: 'Date' },
+                        },
+                    },
+                },
+            ],
+        });
+        expect(parseFormula('SUM(Sheet1![Amount])')).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'SUM' },
+            args: [
+                {
+                    type: 'ScopedRef',
+                    prefix: {
+                        workbook: undefined,
+                        sheet: 'Sheet1',
+                        endSheet: undefined,
+                        quoted: false,
+                    },
+                    target: {
+                        type: 'StructuredRef',
+                        spec: {
+                            workbook: undefined,
+                            table: undefined,
+                            items: [],
+                            startColumn: 'Amount',
+                            endColumn: undefined,
+                        },
+                    },
+                },
+            ],
+        });
+
+        expect(parseFormula('COUNTA(Sheet1![#Headers])')).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'COUNTA' },
+            args: [
+                {
+                    type: 'ScopedRef',
+                    prefix: { workbook: undefined, sheet: 'Sheet1' },
+                    target: {
+                        type: 'StructuredRef',
+                        spec: { table: undefined, items: ['Headers'], startColumn: undefined },
+                    },
+                },
+            ],
+        });
+
+        expect(parseFormula('@[1]!Table1[Amount]#')).toMatchObject({
+            type: 'UnaryExpr',
+            op: '@',
+            operand: {
+                type: 'PostfixExpr',
+                op: '#',
+                operand: {
+                    type: 'ScopedRef',
+                    prefix: { workbook: '1', sheet: undefined },
+                    target: {
+                        type: 'StructuredRef',
+                        spec: { table: 'Table1', startColumn: 'Amount' },
+                    },
                 },
             },
         });

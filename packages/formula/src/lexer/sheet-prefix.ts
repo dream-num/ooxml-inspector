@@ -8,7 +8,7 @@ import type { TextRange } from '../primitives/errors.js';
 export interface SheetPrefix {
     /** 外部工作簿标识（如 `'1'` 对应 `[1]`），未指定外部工作簿时为 `undefined`。 */
     readonly workbook: string | undefined;
-    /** 起始工作表名（已解码 `''` → `'`）；仅 `[1]!Name` 类工作簿级名称引用时为 `undefined`。 */
+    /** 起始工作表名（已解码 `''` → `'`）；仅 `[1]!Name` / `[1]!Table1[Col]` 类工作簿级前缀时为 `undefined`。 */
     readonly sheet: string | undefined;
     /** 3D 工作表范围的结束表名（已解码 `''` → `'`），非 3D 引用时为 `undefined`。 */
     readonly endSheet: string | undefined;
@@ -53,7 +53,7 @@ function validateSheetName(name: string, range: TextRange): void {
 /**
  * 解析包含尾随 `!` 的工作表 / 3D / 外部工作簿前缀。
  * 支持 `Sheet1!`、`'Q1''s Data'!`、`Sheet1:Sheet3!`、`[1]Sheet1!`、`[1]Sheet1:Sheet3!`、
- * `'[1]Sheet 1:Sheet 3'!` 与工作簿级外部名称前缀 `[1]!`。
+ * `'[1]Sheet 1:Sheet 3'!` 与工作簿级外部前缀 `[1]!` / `'[1]'!`。
  */
 export function parseSheetPrefix(raw: string, baseOffset = 0): SheetPrefix {
     const range: TextRange = { start: baseOffset, end: baseOffset + raw.length };

@@ -1,0 +1,122 @@
+import type { Part } from '@ooxml-inspector/opc';
+import type { XmlPartModel } from '../../common/part-base.js';
+import { readCommonSlideData } from '../common-slide/index.js';
+import type { CommonSlideData } from '../common-slide/index.js';
+import { readColorMappingOverride } from '../shared/color-map.js';
+import type { ColorMappingOverride } from '../shared/color-map.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
+import { readHeaderFooter } from '../shared/header-footer.js';
+import type { SlideHeaderFooter } from '../shared/header-footer.js';
+import { readSlideRoot } from '../shared/slide-root.js';
+
+const LAYOUT_TYPES = [
+    'title',
+    'tx',
+    'twoColTx',
+    'tbl',
+    'txAndChart',
+    'chartAndTx',
+    'dgm',
+    'chart',
+    'txAndClipArt',
+    'clipArtAndTx',
+    'titleOnly',
+    'blank',
+    'txAndObj',
+    'objAndTx',
+    'objOnly',
+    'obj',
+    'txAndMedia',
+    'mediaAndTx',
+    'objOverTx',
+    'txOverObj',
+    'txAndTwoObj',
+    'twoObjAndTx',
+    'twoObjOverTx',
+    'fourObj',
+    'vertTx',
+    'clipArtAndVertTx',
+    'vertTitleAndTx',
+    'vertTitleAndTxOverChart',
+    'twoObj',
+    'objAndTwoObj',
+    'twoObjAndObj',
+    'cust',
+    'secHead',
+    'twoTxTwoObj',
+    'objTx',
+    'picTx',
+] as const;
+
+/** 幻灯片版式类型（ST_SlideLayoutType）。 @public */
+export type SlideLayoutType = (typeof LAYOUT_TYPES)[number];
+/** 版式根级扩展条目。 @public */
+export type SlideLayoutExtension = UnknownExtension;
+
+/** 幻灯片版式（CT_SlideLayout）的原始声明。 @public */
+export interface SlideLayoutPart extends XmlPartModel {
+    readonly cSld: CommonSlideData;
+    readonly clrMapOvr: ColorMappingOverride | undefined;
+    readonly hf: SlideHeaderFooter | undefined;
+    readonly showMasterSp: boolean | undefined;
+    readonly showMasterPhAnim: boolean | undefined;
+    readonly matchingName: string | undefined;
+    readonly type: SlideLayoutType | undefined;
+    readonly preserve: boolean | undefined;
+    readonly userDrawn: boolean | undefined;
+    readonly extLst: readonly SlideLayoutExtension[];
+    readonly extLstMod: boolean | undefined;
+}
+
+const order = ['cSld', 'clrMapOvr', 'transition', 'timing', 'hf', 'extLst'];
+
+export function parseSlideLayoutPart(part: Part): SlideLayoutPart {
+    return readSlideRoot(part, 'sldLayout', (ctx, root) => {
+        const { r, pmlNs, code, path } = ctx;
+        const showMasterSp = ctx.bool(root, 'showMasterSp');
+        const showMasterPhAnim = ctx.bool(root, 'showMasterPhAnim');
+        const matchingName = root.attr('matchingName');
+        const type = ctx.enumAttr(root, 'type', LAYOUT_TYPES);
+        const preserve = ctx.bool(root, 'preserve');
+        const userDrawn = ctx.bool(root, 'userDrawn');
+        let cSld: CommonSlideData | undefined;
+        let clrMapOvr: ColorMappingOverride | undefined;
+        let hf: SlideHeaderFooter | undefined;
+        let extensions = ctx.modifiedExtensions();
+        ctx.sequence(
+            root,
+            order,
+            (child) => {
+                switch (child.name) {
+                    case 'cSld':
+                        cSld = readCommonSlideData(r, child, pmlNs, code, path);
+                        break;
+                    case 'clrMapOvr':
+                        clrMapOvr = readColorMappingOverride(r, child, ctx.dmlNs, code, path);
+                        break;
+                    case 'hf':
+                        hf = readHeaderFooter(ctx, child);
+                        break;
+                    case 'extLst':
+                        extensions = ctx.modifiedExtensions(child);
+                        break;
+                    default:
+                        r.skipElement();
+                }
+            },
+            { pmlOnly: true, required: ['cSld'] },
+        );
+        return {
+            cSld: ctx.required(cSld, '<cSld>'),
+            clrMapOvr,
+            hf,
+            showMasterSp,
+            showMasterPhAnim,
+            matchingName,
+            type,
+            preserve,
+            userDrawn,
+            ...extensions,
+        };
+    });
+}

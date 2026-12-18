@@ -1,5 +1,16 @@
-import { DrawingMlError, parseChartPart } from '@ooxml-inspector/drawingml';
-import type { ChartPart } from '@ooxml-inspector/drawingml';
+import {
+    DrawingMlError,
+    parseChartColorStylePart,
+    parseChartExPart,
+    parseChartPart,
+    parseChartStylePart,
+} from '@ooxml-inspector/drawingml';
+import type {
+    ChartColorStylePart,
+    ChartExPart,
+    ChartPart,
+    ChartStylePart,
+} from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 
 import { isOfficeRelType } from '../../common/namespace.js';
@@ -26,12 +37,13 @@ import { parseThreadedCommentsPart } from '../../parts/threaded-comments/index.j
 import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import type { ExternalReferenceRef, PivotCacheRef } from '../../parts/workbook/index.js';
 import type { WorksheetPart } from '../../parts/worksheet/index.js';
+import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 
 const SLICER_REL = 'http://schemas.microsoft.com/office/2007/relationships/slicer';
 
 /**
  * 封装工作簿级跨 Part 关系解析与按路径复用缓存
- *（表格、查询表、透视表、切片器视图、传统/线程批注、绘图、图表、透视缓存定义/记录与外部链接）。
+ *（表格、查询表、透视表、切片器视图、传统/线程批注、绘图、图表及其样式与配色、透视缓存定义/记录与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
@@ -42,6 +54,7 @@ export class WorkbookRelLoader {
     private readonly commentsByPath = new Map<string, CommentsPart>();
     private readonly threadedCommentsByPath = new Map<string, ThreadedCommentsPart>();
     private readonly drawingCacheByPath = new Map<string, DrawingPart>();
+    private readonly chartExCacheByPath = new Map<string, ChartExPart>();
     private readonly chartCacheByPath = new Map<string, ChartPart>();
     private readonly pivotDefinitionsByPath = new Map<string, PivotCacheDefinitionPart>();
     private readonly pivotRecordsByPath = new Map<string, PivotCacheRecordsPart>();
@@ -195,18 +208,86 @@ export class WorkbookRelLoader {
         return this.getOrParse(this.drawingCacheByPath, target, parseDrawingPart);
     }
 
-    /** 按绘图锚点顺序解析并按路径缓存其引用的全部 `xl/charts/chart*.xml`。 */
     resolveChartsForDrawing(drawing: DrawingPart): readonly ChartPart[] {
-        const chartRIds: string[] = [];
-        for (const anchor of drawing.anchors) {
-            if (anchor.object !== undefined) {
-                collectChartRIds(anchor.object, chartRIds);
+        return this.resolveChartParts(drawing, 'chartRId', this.chartCacheByPath, parseChartPart);
+    }
+
+    resolveChartExParts(drawing: DrawingPart): readonly ChartExPart[] {
+        return this.resolveChartParts(
+            drawing,
+            'chartExRId',
+            this.chartExCacheByPath,
+            parseChartExPart,
+        );
+    }
+
+    readonly loadChartStyle = this.createChartStyleLoader('chartStyle', parseChartStylePart);
+    readonly loadChartColorStyle = this.createChartStyleLoader(
+        'chartColorStyle',
+        parseChartColorStylePart,
+    );
+
+    private createChartStyleLoader<T>(
+        relLabel: 'chartStyle' | 'chartColorStyle',
+        parse: (part: Part) => T,
+    ) {
+        // MS-ODRAWXML §2.1.1、§2.1.2 列出 2012，Excel 原生样张使用 2011。
+        const types = new Set([
+            `http://schemas.microsoft.com/office/2011/relationships/${relLabel}`,
+            `http://schemas.microsoft.com/office/2012/relationships/${relLabel}`,
+        ]);
+        const byPath = new Map<string, T>();
+        const loaders = new Map<ChartPart | ChartExPart, () => T | undefined>();
+        return (chart: ChartPart | ChartExPart): T | undefined => {
+            if (
+                this.chartCacheByPath.get(chart.path) !== chart &&
+                this.chartExCacheByPath.get(chart.path) !== chart
+            ) {
+                throw new DrawingMlError('INVALID_CHART', 'Expected a chart from this workbook', {
+                    path: chart.path,
+                });
             }
-        }
-        const charts: ChartPart[] = [];
+            let load = loaders.get(chart);
+            if (!load) {
+                load = createLazySingleRelPart({
+                    source: chart.rawPart,
+                    ownerLabel: `Chart ${chart.path}`,
+                    relLabel,
+                    match: (rel) => types.has(rel.type),
+                    createError: (message, path) =>
+                        new DrawingMlError('INVALID_CHART', message, { path: path ?? chart.path }),
+                    parse: (part) => {
+                        let style = byPath.get(part.path);
+                        if (!style) {
+                            style = parse(part);
+                            byPath.set(part.path, style);
+                        }
+                        return style;
+                    },
+                });
+                loaders.set(chart, load);
+            }
+            return load();
+        };
+    }
+
+    private resolveChartParts<T>(
+        drawing: DrawingPart,
+        key: 'chartRId' | 'chartExRId',
+        cache: Map<string, T>,
+        parse: (part: Part) => T,
+    ): readonly T[] {
+        const chartRIds: string[] = [];
+        for (const anchor of drawing.anchors) collectChartRIds(anchor.object, key, chartRIds);
+        const charts: T[] = [];
         for (const rId of chartRIds) {
             const rel = drawing.rawPart.relationship(rId);
-            if (rel === undefined || !isOfficeRelType(rel.type, 'chart')) {
+            if (
+                !rel ||
+                (key === 'chartRId'
+                    ? !isOfficeRelType(rel.type, 'chart')
+                    : rel.type !== 'http://schemas.microsoft.com/office/2014/relationships/chartEx')
+            ) {
                 throw new DrawingMlError(
                     'INVALID_CHART',
                     `Chart relationship ${JSON.stringify(rId)} not found or has unexpected type in ${drawing.path}`,
@@ -222,7 +303,7 @@ export class WorkbookRelLoader {
                     { path: targetPath ?? drawing.path },
                 );
             }
-            charts.push(this.getOrParse(this.chartCacheByPath, target, parseChartPart));
+            charts.push(this.getOrParse(cache, target, parse));
         }
         return charts;
     }
@@ -336,17 +417,18 @@ export class WorkbookRelLoader {
     }
 }
 
-function collectChartRIds(obj: DrawingObject, out: string[]): void {
-    if (obj.type === 'graphicFrame' && obj.graphic.chartRId !== undefined) {
-        out.push(obj.graphic.chartRId);
+function collectChartRIds(obj: DrawingObject, key: 'chartRId' | 'chartExRId', out: string[]): void {
+    if (obj.type === 'graphicFrame') {
+        const id = obj.graphic[key];
+        if (id !== undefined) out.push(id);
     } else if (obj.type === 'grpSp') {
         for (const child of obj.children) {
-            collectChartRIds(child, out);
+            collectChartRIds(child, key, out);
         }
     } else if (obj.type === 'alternateContent') {
         for (const choice of obj.choices) {
-            for (const child of choice.objects) collectChartRIds(child, out);
+            for (const child of choice.objects) collectChartRIds(child, key, out);
         }
-        for (const child of obj.fallback?.objects ?? []) collectChartRIds(child, out);
+        for (const child of obj.fallback?.objects ?? []) collectChartRIds(child, key, out);
     }
 }

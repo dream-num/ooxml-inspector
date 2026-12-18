@@ -153,9 +153,12 @@ static_area_target
                 | row_ref  ":" row_ref
                 | col_ref  ":" col_ref ;
 single_scoped_target
-                = cell_ref | name_ref | error_ref (* #REF! *) ;
+                = cell_ref | name_ref | scoped_table_ref | error_ref (* #REF! *) ;
+scoped_table_ref
+                = [ table_name ] intra_table_ref ;
+                (* 仅限非 3D 前缀且不含内嵌 book_prefix；外部工作簿前缀须显式提供 table_name *)
 
-(* 结构化引用：[MS-XLSX] §2.2.2，外部表形如 [1]Sales[Amount]（无 '!'） *)
+(* 结构化引用：[MS-XLSX] §2.2.2 兼容无 '!' 形态 [1]Sales[Amount]；真实 Excel 写盘外部表采用 [1]!Table1[...] 走 scoped_ref *)
 structured_ref  = [ table_ident ] intra_table_ref ;
 table_ident     = [ book_prefix ] table_name ;
 intra_table_ref = "[" inner_ref "]"
@@ -163,8 +166,7 @@ intra_table_ref = "[" inner_ref "]"
                 | "[" [ simple_col_name ] "]" ;
 inner_ref       = item_list
                 | col_range
-                | item_list "," col_range
-                | "@" [ col_range | simple_col_name ] ;
+                | item_list "," col_range ;
 item_list       = item_keyword
                 | "[#Headers]" "," "[#Data]"
                 | "[#Data]" "," "[#Totals]" ;
@@ -183,7 +185,7 @@ bracketed_col   = "[" col_name_chars "]" ;
    - 非调用位置的 `ident`：匹配 `TRUE`/`FALSE`（大小写不敏感）为 `BooleanLiteral`；否则若符合 A1 形态且落在 `1..maxCol` × `1..maxRow` 内为 `CellRef`；超出网格上限（如 `XFE1`）或非坐标形态为 `NameRef`；
    - `dollarAtom`（含 `$` 的词法原子如 `$A$1`、`$A1`、`A$1`、`$A`、`$1`）：按形态解析为 `CellRef`、`ColRef` 或 `RowRef`，超界或孤立 `$A`/`$1` 未配对 `:` 时抛出 `INVALID_REFERENCE`；
    - `number` / `ident` 提升为 `RowRef` / `ColRef`：仅当 `:` 两侧同为纯正整数（或 `$<正整数>`）且 ≤ `maxRow` 时解析为 `BinaryExpr(':', RowRef, RowRef)`；同理仅当 `:` 两侧同为纯 ASCII 列字母（或 `$<列字母>`）且 ≤ `maxCol` 时解析为 `BinaryExpr(':', ColRef, ColRef)`。
-5. **表前缀与结构化引用边界**：以 `!` 结尾的 `[1]Sheet1!`、`'[1]Sheet 1:Sheet 3'!`、`[1]!` 扫为 `sheetPrefix`；无 `!` 的 `Table1[...]`、`[1]Table1[...]` 与表内省略表名的 `[#Data]` / `[@Col]` / `[[#Headers],[Col]]` / `[]` 扫为 `structuredRef`，由结构化引用子解析器校验并解码单引号转义（`'[`、`']`、`'#`、`'@`、`''`）。
+5. **表前缀与结构化引用边界**：以 `!` 结尾的 `[1]Sheet1!`、`'[1]Sheet 1:Sheet 3'!`、`[1]!` 扫为 `sheetPrefix`；无 `!` 的 `Table1[...]`、`[1]Table1[...]` 与表内省略表名的 `[#Data]` / `[[#This Row],[Col]]` / `[[#Headers],[Col]]` / `[]` 扫为 `structuredRef`，由结构化引用子解析器按 OOXML XML 存储态规则校验并解码单引号转义（`'[`、`']`、`'#`、`''` 与打开期兼容的 `'@`；XML 中 `@` 按字面列名字符处理，当前行固定以 `[#This Row]` 表示）。语法树层允许非 3D 的 `sheetPrefix` 后接不含内嵌工作簿前缀（`spec.workbook === undefined`）的 `structuredRef`，产出 `ScopedRef(prefix, StructuredRef)`；其中本地单工作表前缀允许省略表名（如 `Sheet1![Amount]`、`Sheet1![#Headers]`），外部工作簿前缀（如 `[1]!`、`[1]Sheet1!`）须显式提供表名。3D 前缀、内嵌工作簿前缀或外部工作簿前缀下省略表名（如 `Sheet1:Sheet2!Table1[Col]`、`Sheet1![1]Table1[Col]`、`[1]![1]Table1[Col]`、`[1]![#Data]`）均抛出 `INVALID_REFERENCE`。
 
 ## 5. 核心公开 API 契约
 
@@ -209,7 +211,7 @@ export class FormulaError extends Error {
 /** 工作表 / 3D / 外部工作簿前缀。 @public */
 export interface SheetPrefix {
     readonly workbook: string | undefined; // 如 '1' 对应 [1]
-    readonly sheet: string | undefined;    // 已解码 '' -> '；仅 [1]!Name 时为 undefined
+    readonly sheet: string | undefined;    // 已解码 '' -> '；仅 [1]!Name / [1]!Table1[Col] 类工作簿级前缀时为 undefined
     readonly endSheet: string | undefined; // 3D 结束表名
     readonly quoted: boolean;
 }
@@ -217,12 +219,11 @@ export interface SheetPrefix {
 /** @public */
 export type StructuredRefItem = 'All' | 'Data' | 'Headers' | 'Totals' | 'This Row';
 
-/** 解析后的结构化引用结构（`[MS-XLSX]` §2.2.2）。 @public */
+/** 解析后的结构化引用结构（`[MS-XLSX]` §2.2.2，OOXML XML 存储态）。 @public */
 export interface StructuredRefSpec {
-    readonly workbook: string | undefined; // 外部表如 [1]Sales[Col]
+    readonly workbook: string | undefined; // 仅无 '!' 形态如 [1]Sales[Col] 设值；[1]!Table1[Col] 见 ScopedRef.prefix.workbook
     readonly table: string | undefined;    // 表内省略表名时为 undefined
     readonly items: readonly StructuredRefItem[];
-    readonly shorthandThisRow: boolean;    // 是否采用 '@' 简写
     readonly startColumn: string | undefined; // 已解码转义
     readonly endColumn: string | undefined;
 }
@@ -338,7 +339,7 @@ export function extractStaticRange(node: FormulaExpr): StaticRange | undefined;
 export type FormulaReference =
     | { readonly type: 'staticRange'; readonly ref: StaticRange }
     | { readonly type: 'name'; readonly prefix: SheetPrefix | undefined; readonly name: string; readonly range: TextRange }
-    | { readonly type: 'structured'; readonly spec: StructuredRefSpec; readonly range: TextRange };
+    | { readonly type: 'structured'; readonly prefix: SheetPrefix | undefined; readonly spec: StructuredRefSpec; readonly range: TextRange };
 
 /** 按源码顺序收集公式中的全部静态引用、名称引用与结构化引用。 @public */
 export function collectReferences(node: FormulaExpr): readonly FormulaReference[];
