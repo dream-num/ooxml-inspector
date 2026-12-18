@@ -52,10 +52,14 @@
 
 双视图样张连续两次重开保存，工作簿和四个页签中的顺序先变为 Summary、Detail，再变回 Detail、Summary。按 GUID 逐一比较，视图属性、子元素和文本均未变。上述四份单视图副本各重存一次，视图保持不变。Report 重存后，自定义视图内的 `autoFilter` 改写了 `xr:uid`，筛选区域与条件不变。
 
+**缩放范围与正文不一致**。[Excel 规格与限制](https://support.microsoft.com/en-us/excel/excel-specifications-and-limits)列出的缩放范围也是 10% 至 400%。在双视图样张的独立副本中，每次只改 Detail 视图在一个页签上的 `scale`。按 GUID 核对重存结果，工作表和图表工作表都保留了 0、9、10、400 和 401。工作表另测的 32767 和 32768 也原样保留。
+
+[工作表缩放样张](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/custom-view-scale.xlsx)中，输入 `0401` 重存后写为 `401`，符合 XSD 的 `unsignedInt`。另将输入 401 的输出再次保存，数值仍为 401。未应用这些视图核对实际显示比例。
+
 ## openpyxl 3.1.3 实测
 
 对双视图与 Report 样张分别调用 `load_workbook` 和 `save`。两份输出的工作簿与普通工作表均不再包含自定义视图。图表工作表分别保留两个和一个视图，并补写 `state="visible"`。
 
 ## 未实测范围
 
-未实测 Windows、Web、原生 Strict、共享工作簿更新、视图应用后的显示与打印效果。Excel 对省略窗口宽高、零缩放、重复或缺失 GUID、跨 Part 对应缺失、乱序子元素及空容器的处理未实测。
+未实测 Windows、Web、原生 Strict、共享工作簿更新、视图应用后的显示与打印效果。Excel 对省略窗口宽高、重复或缺失 GUID、跨 Part 对应缺失、乱序子元素及空容器的处理未实测。

@@ -1535,6 +1535,9 @@ describe('工作表自定义视图', () => {
     const view = (content: string, attrs = '') =>
         `<customSheetView guid="${guid}" ${attrs}>${content}</customSheetView>`;
     const group = (s: string) => `<customSheetViews>${s}</customSheetViews>`;
+    it.each([9, 10, 400, 401, 4294967295])('保留工作表缩放声明 %i', (scale) => {
+        expect(parse(group(view('', `scale="${scale}"`)))[0]?.scale).toBe(scale);
+    });
     it('普通视图和自定义视图分开，允许未解引用的 GUID 与显式零缩放', () => {
         expect(parse('')).toEqual([]);
         const [v] = parse(
@@ -1578,8 +1581,9 @@ describe('工作表自定义视图', () => {
         view('<autoFilter/><printOptions/>'),
         view('<extLst/><rowBreaks/>'),
         ...[
-            'scale="9"',
-            'scale="401"',
+            'scale="-1"',
+            'scale="1.5"',
+            'scale="4294967296"',
             'colorId="red"',
             'view="plain"',
             'state="none"',

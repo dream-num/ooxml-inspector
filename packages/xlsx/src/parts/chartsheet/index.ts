@@ -502,7 +502,7 @@ function readCustomChartsheetView(
     );
     return {
         guid: a.guid,
-        scale: a.scale(),
+        scale: a.uint('scale'),
         state: a.state(),
         zoomToFit: a.flag('zoomToFit'),
         pageMargins,

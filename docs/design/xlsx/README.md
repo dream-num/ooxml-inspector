@@ -183,6 +183,8 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 - `WorksheetPart.customSheetViews` 保存窗格、选区、分页、打印与筛选声明。工作簿和普通工作表省略自定义视图集合时返回空数组，显式容器至少含一项。
 - `ChartsheetPart.customSheetViews` 使用图表工作表的页面设置。此处容器允许为空，空容器返回空数组，省略返回 `undefined`。
 
+两类页签的 `customSheetView.scale` 都按 XSD 的 `unsignedInt` 读取，保留显式的 0。[Excel 重存结果](../../research/xlsx/custom-views.md#边界输入读取与重存)包含 9 和 401，因此不按正文的 10 至 400 拒收视图。
+
 `WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。重复引用保留位置，同路径复用同一实例。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和筛选等区块可通过 `xmlDocument()` 查看。
 
 `WorkbookPart.pivotCaches` 按声明顺序返回 `PivotCacheRef` 数组。省略容器时返回空数组，显式容器至少要有一项。`cacheId` 在工作簿内按数值唯一，可为零。Excel 重存时可能重新分配 ID。定位缓存定义需使用该文件中声明的关系 ID（`rId`）。读取工作簿时只解析引用，不加载缓存定义或记录。

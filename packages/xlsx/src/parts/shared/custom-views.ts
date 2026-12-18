@@ -71,12 +71,6 @@ export function viewAttributes(tag: XmlStartTag, path: string, host: ViewHost) {
     function uint(name: string) {
         return optional(name, parseUnsignedInt);
     }
-    function scale() {
-        const value = uint('scale');
-        if (value === undefined || (value === 0 && host === 'worksheet')) return value;
-        if (value < 10 || value > 400) invalid('scale');
-        return value;
-    }
     const guid = trimXmlWs(tag.attr('guid') ?? '');
     if (!GUID.test(guid)) invalid('guid');
     return {
@@ -84,7 +78,6 @@ export function viewAttributes(tag: XmlStartTag, path: string, host: ViewHost) {
         invalid,
         uint,
         choice,
-        scale,
         int: (name: string) => optional(name, parseSignedInt),
         flag: (name: string) => optional(name, parseXmlBoolean),
         state: () => choice('state', ['visible', 'hidden', 'veryHidden']),

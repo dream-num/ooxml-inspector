@@ -237,10 +237,16 @@ describe('图表工作表自定义视图', () => {
             }),
         );
     });
-    it('图表工作表的缩放不允许零', () => {
+    it.each([0, 9, 401, 4294967295])('保留图表工作表缩放声明 %i', (scale) => {
+        const views = parse(
+            `<customSheetViews><customSheetView guid="${guid}" scale="${scale}"/></customSheetViews>`,
+        );
+        expect(views?.[0]?.scale).toBe(scale);
+    });
+    it('拒绝图表工作表的负缩放值', () => {
         expect(() =>
             parse(
-                `<customSheetViews><customSheetView guid="${guid}" scale="0"/></customSheetViews>`,
+                `<customSheetViews><customSheetView guid="${guid}" scale="-1"/></customSheetViews>`,
             ),
         ).toThrowError(expect.objectContaining({ code: 'INVALID_CHARTSHEET' }));
     });

@@ -2341,6 +2341,13 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
 });
 
 describe('Excel 自定义视图', () => {
+    it('读取 Excel 重存的 401% 缩放声明', () => {
+        const wb = openWorkbook(loadFixture('excel-resaved/workbook/custom-view-scale.xlsx'));
+        const guid = wb.parts.workbook.customWorkbookViews.find((v) => v.name === 'Detail')?.guid;
+        const views = wb.worksheet('Summary')?.parts.worksheet.customSheetViews;
+        expect(views?.find((v) => v.guid === guid)?.scale).toBe(401);
+    });
+
     it('分别读取工作簿、工作表与图表工作表的声明', () => {
         const wb = openWorkbook(loadFixture('excel-native/workbook/custom-views.xlsx'));
         const views = wb.parts.workbook.customWorkbookViews;

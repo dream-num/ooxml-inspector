@@ -123,7 +123,7 @@ export function readCustomSheetView(r: XmlReader, tag: XmlStartTag, path: string
     });
     return {
         guid: a.guid,
-        scale: a.scale(),
+        scale: a.uint('scale'),
         colorId: a.uint('colorId'),
         showPageBreaks: a.flag('showPageBreaks'),
         showFormulas: a.flag('showFormulas'),
