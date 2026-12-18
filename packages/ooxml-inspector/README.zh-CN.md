@@ -4,7 +4,7 @@
 
 纯 TypeScript 实现的只读 OOXML 检查总入口包，既提供高层语义查询，又无损保留底层 OOXML 细节，面向程序化读取、单元测试、评测系统与导出检查。
 
-当前支持 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`，底层由 `@ooxml-inspector/xlsx` 提供）与 PresentationML 演示文稿、幻灯片与图表检查（`.pptx` / `.pptm` / `.potx`，底层由 `@ooxml-inspector/pptx` 提供）；WordprocessingML（`.docx`）尚未支持。
+当前支持 SpreadsheetML（`.xlsx` / `.xlsm` / `.xltx`，底层由 `@ooxml-inspector/xlsx` 提供）与 PresentationML 演示文稿、幻灯片、版式、母版、主题与图表检查（`.pptx` / `.pptm` / `.potx`，底层由 `@ooxml-inspector/pptx` 提供）；WordprocessingML（`.docx`）尚未支持。
 
 ## 运行环境与依赖
 
@@ -183,7 +183,9 @@ try {
 import { openPresentation } from 'ooxml-inspector';
 
 const pres = openPresentation(bytes);
+console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
 for (const slide of pres.slides()) {
+    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
     console.log(slide.slideId, slide.parts.slide.cSld.spTree.children, slide.parts.charts());
 }
 ```
@@ -197,7 +199,7 @@ for (const slide of pres.slides()) {
 | 格式 | 状态 | 对应子包 |
 | --- | --- | --- |
 | `.xlsx` / `.xlsm` / `.xltx` | 已支持 | `@ooxml-inspector/xlsx` |
-| `.pptx` / `.pptm` / `.potx` | `FPresentation`、`FSlide` 与 `slide.parts.charts()` | `@ooxml-inspector/pptx` |
+| `.pptx` / `.pptm` / `.potx` | `FPresentation`、`FSlide`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart` 与 `slide.parts.charts()` | `@ooxml-inspector/pptx` |
 | `.docx` | 尚未支持 | — |
 
 ## 许可

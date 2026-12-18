@@ -1,14 +1,20 @@
-import type { ChartPart } from '@ooxml-inspector/drawingml';
+import type { ChartPart, ThemePart } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 import type { ShapeTreeObject } from '../../parts/common-slide/index.js';
+import type { SlideLayoutPart } from '../../parts/slide-layout/index.js';
+import type { SlideMasterPart } from '../../parts/slide-master/index.js';
 import type { SlidePart } from '../../parts/slide/index.js';
 
-/** 幻灯片及其图表的 Part Model 入口。 @public */
+/** 幻灯片及关联 Part 的模型入口。 @public */
 export interface SlideParts {
     readonly slide: SlidePart;
     /** 按声明顺序收集所有兼容分支的普通图表，保留重复引用。 */
     charts(): readonly ChartPart[];
+    slideLayout(): SlideLayoutPart | undefined;
+    slideMaster(): SlideMasterPart | undefined;
+    /** 经版式和母版读取主题，不合并 themeOverride。 */
+    theme(): ThemePart | undefined;
 }
 
 function* chartIds(objects: readonly ShapeTreeObject[]): IterableIterator<string> {
@@ -43,6 +49,7 @@ export class FSlide {
         slideId: number,
         slide: SlidePart,
         loadChart: (rId: string) => ChartPart,
+        related: Pick<SlideParts, 'slideLayout' | 'slideMaster' | 'theme'>,
     ) {
         this.index = index;
         this.slideId = slideId;
@@ -51,6 +58,7 @@ export class FSlide {
         let charts: readonly ChartPart[] | undefined;
         this.parts = {
             slide,
+            ...related,
             charts: () => {
                 charts ??= Array.from(chartIds(slide.cSld.spTree.children), loadChart);
                 return charts;

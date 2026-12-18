@@ -1,6 +1,6 @@
 # `@ooxml-inspector/pptx` 模块总体设计
 
-`@ooxml-inspector/pptx` 是面向程序化读取、单元测试、评测系统与导出检查的 PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口包。当前依托 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml` 流式解析演示文稿与幻灯片，提供 `FPresentation` 和 `FSlide` 门面，并在公共画布读取器中复用 `@ooxml-inspector/drawingml` 的图形、填充和文本模型，整体沿用与 `@ooxml-inspector/xlsx` 一致的三层架构。
+`@ooxml-inspector/pptx` 是面向程序化读取、单元测试、评测系统与导出检查的 PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口包。当前依托 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml` 流式解析演示文稿、幻灯片、版式与母版，提供 `FPresentation` 和 `FSlide` 门面，并在公共画布读取器中复用 `@ooxml-inspector/drawingml` 的图形、填充和文本模型，整体沿用与 `@ooxml-inspector/xlsx` 一致的三层架构。
 
 - 整体架构：[../architecture.md](../architecture.md)
 - XML 底座设计：[../xml.md](../xml.md)
@@ -25,8 +25,8 @@ flowchart TB
 ```
 
 - **Part Model（`src/parts/*`）**：单遍流式读取单个 PresentationML Part，1:1 忠实保留声明与省略态（`undefined`）；常规子元素保持纯只读数据不持有 `XmlNode`，未建模 `<p:extLst>` 条目以独立 `XmlNode`（`UnknownExtension`）无损保留；每个 Part 级模型实现 `XmlPartModel`，提供懒解析缓存的 `xmlDocument()`。
-- **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`，通过 `.parts` 下钻所属 Part 与关联图表。
-- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如 `defaultTextStyle`、`transition`、`timing`、`slideLayouts`、`slideMasters` 与对象位之外的 `<mc:AlternateContent>`）。
+- **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`，通过 `.parts` 下钻所属 Part、版式、母版、主题与关联图表。
+- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如 `defaultTextStyle`、`transition`、`timing`、`txStyles` 与对象位之外的 `<mc:AlternateContent>`）。
 
 ## 2. 目录布局
 
@@ -40,9 +40,11 @@ packages/pptx/
 │   │   ├── xml-attr.ts               # 严格 xsd:* 与 ST_Percentage 词法解析
 │   │   └── part-base.ts              # XmlPartModel 与私有字节快照懒解析 xmlDocument()
 │   ├── parts/
-│   │   ├── shared/                   # 扩展列表与颜色映射读取器
+│   │   ├── shared/                   # 扩展列表、颜色映射、页眉页脚与版式/母版根节点读取器
 │   │   ├── common-slide/             # 共享 p:cSld 子树读取器与只读类型
 │   │   ├── slide/                    # SlidePart
+│   │   ├── slide-layout/             # SlideLayoutPart
+│   │   ├── slide-master/             # SlideMasterPart
 │   │   └── presentation/             # ppt/presentation.xml (PresentationPart)
 │   └── facade/
 │       ├── slide/                    # FSlide 与 SlideParts
@@ -79,6 +81,9 @@ export interface PresentationSlideEntry {
 
 export interface PresentationParts {
     readonly presentation: PresentationPart;
+    slideMasters(): readonly SlideMasterPart[];
+    slideLayouts(): readonly SlideLayoutPart[];
+    theme(): ThemePart | undefined;
     coreProperties(): CoreProperties | undefined;
 }
 
@@ -102,6 +107,8 @@ export class FPresentation {
 
 - `FPresentation.firstSlideNum` 在 XML 省略 `firstSlideNum` 时补全规范默认值 `1`；原始声明可通过 `pres.parts.presentation.firstSlideNum` 检查（省略时为 `undefined`）。
 - `slideEntries` 按 `sldIdLst` 文档顺序暴露 0-based `index`、`id` 与 `rId`，不触发幻灯片 Part 读取。`slideAt(index)` 对非整数或越界位置返回 `undefined`，`slideById(id)` 未命中时同样返回 `undefined`。`slides()` 按文档顺序加载全部条目并缓存成功结果。
+- `pres.parts.slideMasters()` 按 `sldMasterIds` 文档顺序，经主 Part 的 `r:id` 查找内部 `slideMaster` 关系。`slideLayouts()` 再按各母版的 `sldLayoutIds` 文档顺序查找内部 `slideLayout` 关系。两者均保留重复引用，没有声明时返回空数组，全部成功后缓存数组。
+- `pres.parts.theme()` 仅读取主 Part 直接关联的 `theme`，委托 DrawingML 的 `parseThemePart` 解析。主 Part 与各母版可以分别关联不同主题。
 
 ### 3.3 公共画布 `CommonSlideData`（`p:cSld`）
 
@@ -129,7 +136,7 @@ export class FPresentation {
 
 按 Strict / Transitional 根命名空间选择对应的 DrawingML 命名空间。保留 `showMasterSp`、`showMasterPhAnim`、`show` 的省略态。根下按序读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`extLst`，各至多一次，只校验当前 PresentationML 命名空间的子元素。切换与时间线校验位置后跳过，可通过 `xmlDocument()` 检查。根级扩展保留 `extLst: readonly SlideExtension[]` 和可选布尔值 `extLstMod`。
 
-`clrMapOvr` 省略时为 `undefined`。出现时 `ColorMappingOverride` 区分 `{ type: 'master' }` 与 `{ type: 'override', mapping: ColorMapping }`，对应唯一的 `a:masterClrMapping` 或 `a:overrideClrMapping`。前者必须没有 DrawingML 子元素，后者校验全部 12 个必填槽位的 `ColorSchemeIndex`，允许一个可选 `a:extLst`，其内容留给 XML Tree。不推导母版颜色。因 `@ooxml-inspector/drawingml` 尚未公开导出 `a:CT_ColorMapping` 读取器且本阶段保持 `drawingml` 稳定，PPTX 在 `src/parts/shared/color-map.ts` 复用 `ColorMapping` 类型并维护独立读取器（同时供后续母版 `p:clrMap` 复用）。
+`clrMapOvr` 省略时为 `undefined`。出现时 `ColorMappingOverride` 区分 `{ type: 'master' }` 与 `{ type: 'override', mapping: ColorMapping }`，对应唯一的 `a:masterClrMapping` 或 `a:overrideClrMapping`。前者必须没有 DrawingML 子元素，后者校验全部 12 个必填槽位的 `ColorSchemeIndex`，允许一个可选 `a:extLst`，其内容留给 XML Tree。不推导母版颜色。因 `@ooxml-inspector/drawingml` 尚未公开导出 `a:CT_ColorMapping` 读取器且本阶段保持 `drawingml` 稳定，PPTX 在 `src/parts/shared/color-map.ts` 复用 `ColorMapping` 类型并维护独立读取器（同时供母版 `p:clrMap` 复用）。
 
 ### 3.5 `FSlide` 与 `SlideParts`
 
@@ -137,11 +144,21 @@ export class FPresentation {
 
 - `parts.slide: SlidePart` 经主 Part 的内部 `slide` 关系定位。每个位置独立缓存门面，同一演示文稿内按 OPC 返回的规范路径分别复用幻灯片与图表模型。
 - `parts.charts(): readonly ChartPart[]` 按声明顺序递归遍历形状树、组合和全部 MCE Choice 与 Fallback（遵循 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定) 中 `.parts.*` 收集规则，与 XLSX `ws.parts.charts()` 一致）。每个 `chartRId` 经本页内部 `chart` 关系定位，保留重复引用，排除 `chartExRId`。仅在全部成功后缓存数组，任何失败均可重试。
+- `slide.parts.slideLayout(): SlideLayoutPart | undefined` 从当前幻灯片查找 `slideLayout` 关系。`slideMaster(): SlideMasterPart | undefined` 从该版式查找 `slideMaster` 关系。`theme(): ThemePart | undefined` 从该母版查找 `theme` 关系，不回退到主 Part 的主题，不合并 `themeOverride`。
+- 单条关系按 Strict / Transitional 类型匹配。缺少匹配关系或前置 Part 时缓存并返回 `undefined`，多条匹配或外部目标报错。演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例。前置加载、关系解析或目标解析失败均不缓存失败结果。
+
+### 3.6 `SlideLayoutPart`、`SlideMasterPart` 与 `SlideHeaderFooter`
+
+两类 Part 均按 Strict / Transitional 宿主命名空间严格检查根及其直接 PML 子元素的顺序和基数，非宿主子元素（含包裹切换动画的 MCE）跳过。`transition`、`timing` 及母版 `txStyles` 仅校验位置和单次出现约束，内容可经 `xmlDocument()` 检查。可选标量不补默认值，画布共用 `CommonSlideData`。不计算占位符继承或主题颜色。
+
+- `SlideLayoutPart`（`p:sldLayout`）依次读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`hf`、`extLst`。`matchingName` 原样保留空串和首尾空白，`type` 仅裁剪 XML 空白并校验 `SlideLayoutType` 的 36 个枚举值。`showMasterSp`、`showMasterPhAnim`、`preserve`、`userDrawn` 按 XML 布尔值读取。
+- `SlideMasterPart`（`p:sldMaster`）保留可选布尔属性 `preserve`，依次读取必填 `cSld`、`clrMap`（`ColorMapping` 的 12 个槽位）和可选 `sldLayoutIdLst`、`transition`、`timing`、`hf`、`txStyles`、`extLst`。`sldLayoutIds` 仅记录版式引用，容器省略或为空时均没有引用，返回 `[]`。每个 `SlideLayoutIdEntry` 的可选 `id` 在 2147483648–4294967295 内且同列表不得重复，必填 `r:id` 按宿主关系命名空间读取，裁剪 XML 空白后不得为空。条目的 `extLst` 为 `CT_ExtensionList`，不接受 `mod`。
+- `SlideHeaderFooter`（`p:hf`）保留 `sldNum`、`hdr`、`ftr`、`dt` 四个可选布尔值。页眉页脚和两个 Part 根节点的 `extLst` 均为 `CT_ExtensionListModify`，保留 `extLstMod` 省略态。`HeaderFooterExtension`、`SlideLayoutExtension`、`SlideMasterExtension` 均以 `UnknownExtension` 保留扩展节点。
 
 ## 4. 错误边界
 
 - 底层 ZIP/OPC 错误（`OpcError`）与 XML 语法/UTF-8 错误（`XmlError`）原样透出。
-- 画布内的 `DrawingMlError` 包装为 `INVALID_SLIDE` 并保留 `cause`。独立图表解析错误原样透出，任一分支的普通图表关系缺失、外部、类型不符或目标缺失时，`charts()` 抛出 `DrawingMlError('INVALID_CHART')`。
+- 主题关系多条、外部、目标缺失或主题 XML 非法时抛出 `DrawingMlError('INVALID_THEME')`。画布内的 `DrawingMlError` 包装为宿主 Part 的 `PptxError` 并保留 `cause`。独立图表解析错误原样透出，任一分支的普通图表关系缺失、外部、类型不符或目标缺失时，`charts()` 抛出 `DrawingMlError('INVALID_CHART')`。
 - PresentationML 领域错误抛出 `PptxError`：
 
 | `PptxError.code` | 触发条件 |
@@ -150,9 +167,13 @@ export class FPresentation {
 | `INVALID_PRESENTATION` | `presentation.xml` 根节点不是 `<presentation>`，子元素乱序或重复，缺少必填 `<notesSz>`，必填属性缺失，同列表内 `sldId/@id` 或 `sldMasterId/@id` 重复，或枚举/数值/百分比/扩展结构非法 |
 | `MISSING_SLIDE_PART` | 访问幻灯片时关系缺失、指向外部、类型不符或目标 Part 缺失 |
 | `INVALID_SLIDE` | 幻灯片根、子元素顺序或基数、布尔值、画布、颜色映射或扩展结构非法 |
+| `INVALID_SLIDE_LAYOUT` | 版式 XML 非法、声明的版式关系缺失或类型不符、单页版式关系多条、外部目标或目标缺失 |
+| `INVALID_SLIDE_MASTER` | 母版 XML 非法、声明的母版关系缺失或类型不符、版式的母版关系多条、外部目标或目标缺失 |
 
 ## 5. 解析规则实测依据索引
 
 1. [presentation.md](../../research/pptx/presentation.md)：主 Part 定位、Strict/Transitional 命名空间、0 页幻灯片合法性、`<p:sldIdLst>` 文档顺序决定页序、`sldSz` 宽屏与 4:3 的 `type` 写出差异及 `firstSlideNum`。
 2. [common-slide.md](../../research/pptx/common-slide.md)：公共画布、背景、形状树、非视觉属性、占位符与原生扩展。
 3. [slide.md](../../research/pptx/slide.md)：单页关系、根级声明与颜色映射。
+4. [slide-layout.md](../../research/pptx/slide-layout.md)：版式类型、画布名称、页眉页脚与母版关系。
+5. [slide-master.md](../../research/pptx/slide-master.md)：母版颜色映射、版式引用与主题关系。
