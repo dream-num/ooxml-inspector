@@ -336,6 +336,8 @@ describe('绘图对象的兼容性分支', () => {
         expect(parseDrawingPart(makeDrawingPart(host(nest(direct)))).anchors).toHaveLength(1);
         expectDrawingError(host(nest(anchor(choice(frame('<f:future/>'))))));
         expectDrawingError(host(nest(choice(''))));
+        expect(parseDrawingPart(makeDrawingPart(wrap(nest('')))).anchors).toHaveLength(1);
+        expectDrawingError(wrap(nest(choice(''))));
         const group = anchor(
             '<d:grpSp><d:nvGrpSpPr><d:cNvPr id="1" name="G"/><d:cNvGrpSpPr/></d:nvGrpSpPr><d:grpSpPr/></d:grpSp>',
         );

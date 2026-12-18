@@ -2375,14 +2375,19 @@ describe('普通图表的绘图分支', () => {
         if (anchors?.length !== 4) throw new Error('需要四个锚点');
         const branches = `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
             <mc:Choice Requires="xdr">${anchors[2]}${anchors[0]}</mc:Choice>
-            <mc:Choice Requires="a">${anchors[3]}</mc:Choice>
+            <mc:Choice Requires="a">
+                <mc:AlternateContent>
+                    <mc:Choice Requires="xdr">${anchors[3]}</mc:Choice>
+                    <mc:Fallback>${anchors[0]}</mc:Fallback>
+                </mc:AlternateContent>
+            </mc:Choice>
             <mc:Fallback>${anchors[1]}</mc:Fallback></mc:AlternateContent>`;
         files[file] = strToU8(
             xml.replace(anchors.join(''), `${anchors[1]}${branches}${anchors[0]}`),
         );
         const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
         expect(sheet?.parts.charts().map((chart) => chart.path)).toEqual(
-            [2, 3, 1, 4, 2, 1].map((id) => `/xl/charts/chart${id}.xml`),
+            [2, 3, 1, 4, 1, 2, 1].map((id) => `/xl/charts/chart${id}.xml`),
         );
     });
 

@@ -157,7 +157,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 
 各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组、计算特性、工作簿属性与兼容版本扩展、x14 迷你图、数据验证、条件格式（数据条、色阶、图标集与内联差量格式）、切片器引用与视图按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。检查切片器引用时，在 `wb.parts.workbook.extLst` 中查找 `slicerCaches` 分支，在 `ws.parts.worksheet.extLst` 中查找 `slicerList` 分支。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
 
-`parts.drawing()?.anchors` 按顺序返回直接锚点和 `mc:AlternateContent` 分支。先检查 `entry.type`，再读取直接锚点的 `object` 或各分支的 `anchors`。锚点内部的对象也可分支。`parts.charts()` 按顺序返回所有分支引用的普通图表，保留重复项。ChartEx 的关系 ID 见图形框架的 `graphic.chartExRId`。
+`parts.drawing()?.anchors` 按顺序返回直接锚点和 `mc:AlternateContent` 分支。遍历时，若条目的 `type` 是 `alternateContent`，可读取各分支的 `anchors`。直接锚点则提供 `object`。锚点内部的对象也可分支。`parts.charts()` 按顺序返回所有分支引用的普通图表，保留重复项。ChartEx 的关系 ID 见图形框架的 `graphic.chartExRId`。
 
 ### 错误处理
 

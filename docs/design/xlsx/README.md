@@ -231,7 +231,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 `DrawingPart.anchors` 按文件顺序保留 `DrawingAnchorEntry`。直接锚点沿用 `DrawingAnchor` 的三种类型。`type` 为 `alternateContent` 时，`DrawingAnchorAlternateContent` 的各个 `choices` 和可选 `fallback` 分别持有自己的 `anchors`，可以为空或继续嵌套。锚点和组合图形内部的 `DrawingAlternateContentObject` 则在每个分支的 `objects` 中保留绘图对象。
 
-两种位置遵循 [MCE 建模约定](../architecture.md#mce-mcalternatecontent-建模约定)。读取器在每个 `Choice` 上保留 `requires` 原文及按当前作用域解析的 `requiresNamespaces`，区分缺失与空回退，校验所有已识别分支。宿主 `xdr:*` 元素不能直接放在 `mc:AlternateContent` 下。组合图形内经分支包裹的 `contentPart` 仍然非法。顶层分支、对象分支及组合图形共用 32 层嵌套上限。
+两种位置遵循 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)。读取器在每个 `Choice` 上保留 `requires` 原文及按当前作用域解析的 `requiresNamespaces`，区分缺失与空回退，校验所有已识别分支。宿主 `xdr:*` 元素不能直接放在 `mc:AlternateContent` 下。组合图形内经分支包裹的 `contentPart` 仍然非法。顶层分支、对象分支及组合图形共用 32 层嵌套上限。`parts.charts()` 依次遍历每个锚点条目及其对象，遇到分支时先按顺序遍历全部选择，再遍历回退，保留重复引用。
 
 `<a:graphicData>` 中的 `cx:chart` 在 `DrawingGraphic.chartExRId` 上保留关系 ID（可经 `drawing.rawPart.resolveRel()` 定位目标），`c:chart` 与 `cx:chart` 均拒绝重复声明。
 
@@ -321,7 +321,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 23. [chartsheet.md](../../research/xlsx/chartsheet.md)：`xl/chartsheets/sheet*.xml`（`ChartsheetPart`、`<sheetViews>`、`<sheetProtection>`、`<pageSetup>` 与 `<drawing>`）；
 24. [threaded-comments.md](../../research/xlsx/threaded-comments.md)：`[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 与 `xl/persons/person.xml`（含真 Excel `tc={GUID}` 配对与 `PeoplePicker` 提及人员机制）；
 25. [drawing.md](../../research/xlsx/drawing.md)：`xl/drawings/drawing*.xml`（`xdr:wsDr` 锚点、形状、图片、图表框架与 `a:` 视觉属性）；
-    [drawing-alternatives.md](../../research/xlsx/drawing-alternatives.md) 记录绘图锚点 `mc:AlternateContent` 分支与 ChartEx 引用。
+    [drawing-alternatives.md](../../research/xlsx/drawing-alternatives.md) 记录锚点和绘图对象位置的 `mc:AlternateContent` 分支与 ChartEx 引用。
 26. [theme.md](../../research/drawingml/theme.md) 与 [chart.md](../../research/drawingml/chart.md)：DrawingML `xl/theme/theme*.xml`（`a:theme`）与 `xl/charts/chart*.xml`（`c:chartSpace`）。
 27. [tile.md](../../research/drawingml/main/tile.md) 记录形状、图片与图表背景的平铺属性。
 28. [形状几何与调整值](../../research/drawingml/main/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。
