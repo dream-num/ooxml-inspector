@@ -2515,3 +2515,120 @@ it('排列图的柱形与折线系列分别按 val 引用坐标轴，同表其�
     ]);
     expect(parts[3]?.chart?.plotArea.axes.map((axis) => axis.id)).toEqual([0, 1, 2]);
 });
+
+describe('从普通图表和 ChartEx 按需读取配色', () => {
+    const mixed = 'excel-native/drawing/chartex-mixed.xlsx';
+    const relPath = 'xl/charts/_rels/chartEx1.xml.rels';
+    const target = 'xl/charts/colors1.xml';
+    const relType = 'http://schemas.microsoft.com/office/2011/relationships/chartColorStyle';
+
+    function getCharts(bytes = loadFixture(mixed)) {
+        const wb = openWorkbook(bytes);
+        const parts = wb.worksheetAt(0)?.parts;
+        const line = parts?.charts()[0];
+        const histogram = parts?.chartEx()[0];
+        if (!line || !histogram) throw new Error('缺少折线图或直方图');
+        return { wb, line, histogram };
+    }
+
+    function variant(edit: (entries: Record<string, Uint8Array>, rels: string) => void) {
+        const entries = unzipSync(loadFixture(mixed));
+        const rel = entries[relPath];
+        if (!rel) throw new Error('缺少 ChartEx 关系');
+        edit(entries, strFromU8(rel));
+        return getCharts(zipSync(entries));
+    }
+
+    it('按宿主查找 2011 关系，独立保留图表颜色与变体', () => {
+        const { wb, line, histogram } = getCharts();
+        expect(wb.parts.chartColorStyle(line)).toBeUndefined();
+        const palette = wb.parts.chartColorStyle(histogram);
+        expect(wb.parts.chartColorStyle(histogram)).toBe(palette);
+        expect(palette).toMatchObject({ path: `/${target}`, meth: 'cycle', id: 10 });
+        expect(palette?.colors.map((c) => c.type === 'schemeClr' && c.val)).toEqual([
+            'accent1',
+            'accent2',
+            'accent3',
+            'accent4',
+            'accent5',
+            'accent6',
+        ]);
+        expect(palette?.variations).toHaveLength(9);
+        expect(palette?.variations[0]?.transforms).toEqual([]);
+        expect(palette?.variations[2]?.transforms).toEqual([
+            { type: 'lumMod', val: 80000 },
+            { type: 'lumOff', val: 20000 },
+        ]);
+        expect(() => wb.parts.chartColorStyle(getCharts().histogram)).toThrow(
+            expect.objectContaining({ code: 'INVALID_CHART', path: histogram.path }),
+        );
+    });
+
+    it('来自不同图表的 2011 和 2012 关系共享同一目标，路径不依赖文件名', () => {
+        const { wb, line, histogram } = variant((entries, rels) => {
+            const colors = entries[target];
+            if (!colors) throw new Error('缺少配色部件');
+            entries['xl/charts/custom.xml'] = colors;
+            delete entries[target];
+            const types = entries['[Content_Types].xml'];
+            if (!types) throw new Error('缺少内容类型');
+            entries['[Content_Types].xml'] = strToU8(
+                strFromU8(types).replace('colors1.xml', 'custom.xml'),
+            );
+            entries[relPath] = strToU8(rels.replace('colors1.xml', 'custom.xml'));
+            entries['xl/charts/_rels/chart1.xml.rels'] = strToU8(
+                `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="color" Type="${relType.replace('/2011/', '/2012/')}" Target="custom.xml"/></Relationships>`,
+            );
+        });
+        const palette = wb.parts.chartColorStyle(line);
+        expect(palette?.path).toBe('/xl/charts/custom.xml');
+        expect(wb.parts.chartColorStyle(histogram)).toBe(palette);
+    });
+
+    it('同一张表内的五份配色即使同名同值也各按路径缓存', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx'));
+        const palettes =
+            wb
+                .worksheetAt(0)
+                ?.parts.chartEx()
+                .map((chart) => wb.parts.chartColorStyle(chart)) ?? [];
+        expect(new Set(palettes).size).toBe(5);
+        expect(palettes.map((p) => p?.id)).toEqual([10, 10, 10, 10, 10]);
+    });
+
+    it('不按文件名或关系地址后缀猜测配色', () => {
+        const { wb, histogram } = variant((entries, rels) => {
+            entries[relPath] = strToU8(rels.replace(relType, 'urn:other/chartColorStyle'));
+        });
+        expect(wb.parts.chartColorStyle(histogram)).toBeUndefined();
+    });
+
+    it.each(['外部', '缺失', '多条', '非法内容'])('配色%s时仅在读取配色时报错', (mode) => {
+        const { wb, line, histogram } = variant((entries, rels) => {
+            if (mode === '缺失') delete entries[target];
+            if (mode === '非法内容') entries[target] = strToU8('<other/>');
+            if (mode === '外部')
+                entries[relPath] = strToU8(
+                    rels.replace(
+                        'Target="colors1.xml"',
+                        'Target="https://example.org/colors.xml" TargetMode="External"',
+                    ),
+                );
+            if (mode === '多条')
+                entries[relPath] = strToU8(
+                    rels.replace(
+                        '</Relationships>',
+                        `<Relationship Id="extra" Type="${relType.replace('/2011/', '/2012/')}" Target="colors1.xml"/></Relationships>`,
+                    ),
+                );
+        });
+        expect(wb.parts.chartColorStyle(line)).toBeUndefined();
+        for (let i = 0; i < 2; i++)
+            expect(() => wb.parts.chartColorStyle(histogram)).toThrow(
+                expect.objectContaining({
+                    code: 'INVALID_CHART',
+                    path: mode === '外部' || mode === '多条' ? histogram.path : `/${target}`,
+                }),
+            );
+    });
+});

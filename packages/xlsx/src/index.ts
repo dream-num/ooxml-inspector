@@ -16,6 +16,8 @@ export type {
     ChartDataTable,
     ChartDisplayUnits,
     ChartErrorBars,
+    ChartColorStylePart,
+    ChartColorStyleVariation,
     ChartExPart,
     ChartExChart,
     ChartExSeries,
