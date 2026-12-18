@@ -10,6 +10,7 @@ import type { CommentsPart } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
 import type { Person } from '../../parts/persons/index.js';
 import type { PivotTablePart } from '../../parts/pivot-table/index.js';
+import type { QueryTablePart } from '../../parts/query-table/model.js';
 import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
 import type { RichText } from '../../parts/shared/rich-text.js';
 import type { SlicersPart } from '../../parts/slicers/index.js';
@@ -55,6 +56,7 @@ export class FWorksheet {
     private drawingLoaded = false;
     private cachedDrawingPart: DrawingPart | undefined;
     private cachedPivotTables: readonly PivotTablePart[] | undefined;
+    private cachedQueryTables: readonly QueryTablePart[] | undefined;
     private cachedSlicers: readonly SlicersPart[] | undefined;
     private cachedChartParts: readonly ChartPart[] | undefined;
     private cachedChartExParts: readonly ChartExPart[] | undefined;
@@ -157,6 +159,7 @@ export class FWorksheet {
             worksheet: part,
             tables: () => this.entities.tables(),
             pivotTables: () => this.loadPivotTables(),
+            queryTables: () => this.loadQueryTables(),
             comments: () => this.loadComments(),
             threadedComments: () => this.loadThreadedComments(),
             drawing: () => this.loadDrawingPart(),
@@ -435,6 +438,11 @@ export class FWorksheet {
             );
         }
         return sst.si[index];
+    }
+
+    private loadQueryTables(): readonly QueryTablePart[] {
+        this.cachedQueryTables ??= this.relLoader.resolveQueryTablesForWorksheet(this.rawWorksheet);
+        return this.cachedQueryTables;
     }
 
     private loadPivotTables(): readonly PivotTablePart[] {

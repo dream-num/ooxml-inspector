@@ -16,6 +16,8 @@ import type { PivotCacheRecordsPart } from '../../parts/pivot-cache-records/inde
 import { parsePivotCacheRecordsPart } from '../../parts/pivot-cache-records/index.js';
 import { parsePivotTablePart } from '../../parts/pivot-table/index.js';
 import type { PivotTablePart } from '../../parts/pivot-table/index.js';
+import { parseQueryTablePart } from '../../parts/query-table/index.js';
+import type { QueryTablePart } from '../../parts/query-table/model.js';
 import { parseSlicersPart } from '../../parts/slicers/index.js';
 import type { SlicersPart } from '../../parts/slicers/index.js';
 import { parseTablePart } from '../../parts/table/index.js';
@@ -29,12 +31,13 @@ const SLICER_REL = 'http://schemas.microsoft.com/office/2007/relationships/slice
 
 /**
  * 封装工作簿级跨 Part 关系解析与按路径复用缓存
- *（表格、透视表、切片器视图、传统/线程批注、绘图、图表、透视缓存定义/记录与外部链接）。
+ *（表格、查询表、透视表、切片器视图、传统/线程批注、绘图、图表、透视缓存定义/记录与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
     private readonly tableCacheByPath = new Map<string, TablePart>();
     private readonly pivotTablesByPath = new Map<string, PivotTablePart>();
+    private readonly queryTablesByPath = new Map<string, QueryTablePart>();
     private readonly slicersByPath = new Map<string, SlicersPart>();
     private readonly commentsByPath = new Map<string, CommentsPart>();
     private readonly threadedCommentsByPath = new Map<string, ThreadedCommentsPart>();
@@ -57,29 +60,63 @@ export class WorkbookRelLoader {
 
     /** 按 `<tableParts>` 顺序解析并按路径复用工作表关联的全部 `xl/tables/table*.xml`。 */
     resolveTablePartsForWorksheet(worksheet: WorksheetPart): readonly TablePart[] {
+        return worksheet.tableParts.map(({ rId }) => {
+            const target = this.resolveTableTarget(worksheet, rId);
+            return this.getOrParse(this.tableCacheByPath, target, parseTablePart);
+        });
+    }
+
+    private resolveTableTarget(worksheet: WorksheetPart, rId: string): Part {
         const source = worksheet.rawPart;
-        const tables: TablePart[] = [];
-        for (const ref of worksheet.tableParts) {
-            const rel = source.relationship(ref.rId);
-            if (rel === undefined || !isOfficeRelType(rel.type, 'table')) {
-                throw new XlsxError(
-                    'INVALID_TABLE',
-                    `Table relationship ${JSON.stringify(ref.rId)} not found or has unexpected type in ${worksheet.path}`,
-                    { path: worksheet.path },
-                );
-            }
-            const target = source.resolveRel(ref.rId);
-            if (target === undefined) {
-                const targetPath = source.resolveRelTarget(ref.rId);
-                throw new XlsxError(
-                    'INVALID_TABLE',
-                    `Target part for table relationship ${JSON.stringify(ref.rId)} (${targetPath ?? rel.target}) is missing`,
-                    { path: targetPath ?? worksheet.path },
-                );
-            }
-            tables.push(this.getOrParse(this.tableCacheByPath, target, parseTablePart));
+        const rel = source.relationship(rId);
+        if (rel === undefined || !isOfficeRelType(rel.type, 'table')) {
+            throw new XlsxError(
+                'INVALID_TABLE',
+                `Table relationship ${JSON.stringify(rId)} not found or has unexpected type in ${worksheet.path}`,
+                { path: worksheet.path },
+            );
         }
-        return tables;
+        const target = source.resolveRel(rId);
+        if (target === undefined) {
+            const targetPath = source.resolveRelTarget(rId);
+            throw new XlsxError(
+                'INVALID_TABLE',
+                `Target part for table relationship ${JSON.stringify(rId)} (${targetPath ?? rel.target}) is missing`,
+                { path: targetPath ?? worksheet.path },
+            );
+        }
+        return target;
+    }
+
+    /** 查询表可以直接关联工作表，也可以关联表格。后一条路径只需表格的关系文件。 */
+    resolveQueryTablesForWorksheet(worksheet: WorksheetPart): readonly QueryTablePart[] {
+        const parts: QueryTablePart[] = [];
+        const collect = (owner: Part, isTable: boolean) => {
+            let tableQueryPath: string | undefined;
+            for (const rel of owner.relationships()) {
+                if (!isOfficeRelType(rel.type, 'queryTable')) continue;
+                const target = owner.resolveRel(rel.id);
+                if (target === undefined)
+                    throw new XlsxError(
+                        'INVALID_QUERY_TABLE',
+                        `Missing internal queryTable target for ${JSON.stringify(rel.id)} in ${owner.path}`,
+                        { path: owner.resolveRelTarget(rel.id) ?? owner.path },
+                    );
+                if (isTable && tableQueryPath !== undefined && tableQueryPath !== target.path) {
+                    throw new XlsxError(
+                        'INVALID_QUERY_TABLE',
+                        `Multiple query tables in ${owner.path}`,
+                        { path: owner.path },
+                    );
+                }
+                tableQueryPath = target.path;
+                parts.push(this.getOrParse(this.queryTablesByPath, target, parseQueryTablePart));
+            }
+        };
+        collect(worksheet.rawPart, false);
+        for (const { rId } of worksheet.tableParts)
+            collect(this.resolveTableTarget(worksheet, rId), true);
+        return parts;
     }
 
     /** 按工作表关系顺序解析并按路径复用全部 `xl/pivotTables/pivotTable*.xml`，保留重复位置。 */

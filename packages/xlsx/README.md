@@ -56,7 +56,7 @@ Start at the highest level that answers your question and drop down only when yo
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
 | **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FFill`, `FBorder`, `FAlignment`, `FProtection`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
-| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and Part-level `extLst` exposed as typed branches or `XmlNode` fallbacks |
+| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, custom views, frozen panes, what-if scenarios, filters, data consolidation, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, file sharing settings, external links, chartsheets, etc.), or read `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and `extLst` exposed as typed branches or `XmlNode` fallbacks |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
 ## API Overview
@@ -74,29 +74,25 @@ Start at the highest level that answers your question and drop down only when yo
   - Workbook-level lookups & semantics: `definedName(name, options?)`, `definedNames(options?)` (sheet-local shadows global), `table(name)`, `tables()`, `person(id)`, `sharedStrings()` (decoded shared string table with single-pass `ST_Xstring` unescaping and `<rPh>` excluded), `date1904`.
   - `defaultStyle()` reads the default cell format (`cellXfs[0]`), which can differ from the Normal named style. A missing style sheet or default record returns `undefined`.
   - `namedStyles()` lists declarations in file order, including hidden and unnamed entries. `namedStyle(name)` matches the stored name case-insensitively. `normalStyle()` finds the Normal declaration by built-in ID 0. Both `namedStyle(name)` and `normalStyle()` return `undefined` for no match and raise `INVALID_STYLES` for multiple matches.
-  - Part Model & XML/OPC drill-down: `parts` (`WorkbookParts`: `workbook`, `sharedStrings()`, `styles()`, `theme()`, `metadata()`, `calcChain()`, `coreProperties()`, `extendedProperties()`, `customProperties()`, `externalLinks()`, `pivotCacheDefinition(cacheId)`, `pivotCacheDefinitions()`, `pivotCacheRecords(cacheId)`, `persons()`), `xmlDocument()`, `rawPart`, `rawPackage`.
+  - Part Model & XML/OPC drill-down: `parts` (`WorkbookParts`: `workbook`, `sharedStrings()`, `styles()`, `theme()`, `metadata()`, `calcChain()`, `coreProperties()`, `extendedProperties()`, `customProperties()`, `externalLinks()`, `pivotCacheDefinition(cacheId)`, `pivotCacheDefinitions()`, `pivotCacheRecords(cacheId)`, `slicerCaches()`, `persons()`), `xmlDocument()`, `rawPart`, `rawPackage`.
 - **`FWorksheet`** (`kind: 'worksheet'`, `tabIndex`)
   - Metadata and bounds: `name`, `sheetId`, `state`, `path`, `dimension()`, `usedRange()`, `mergedRanges()`.
   - Coordinates, ranges, and sparse iteration: `cell(ref | row, col)`, `range(ref | r1, c1, r2, c2)`, `iterCells()`, `row(n)`, `col(index | letter)` (invalid coordinates throw `XlsxError('INVALID_CELL_REF')`).
   - Sheet-level entity lookups: `tables()`, `table(name)`, `hyperlinks()`, `comments()`, `threadedComments()`.
-<<<<<<< HEAD
-  - Drill-down: `parts` (`WorksheetParts`: `worksheet`, `tables()`, `comments()`, `threadedComments()`, `slicers()`, `drawing()`, `charts()`, `chartEx()`), `xmlDocument()`, `rawPart`.
-=======
-  - Drill-down: `parts` (`WorksheetParts`: `worksheet`, `tables()`, `pivotTables()`, `comments()`, `threadedComments()`, `drawing()`, `charts()`), `xmlDocument()`, `rawPart`.
->>>>>>> b81aab8 (feat(xlsx): read worksheet pivot table definitions and locations on demand)
+  - Drill-down: `parts` (`WorksheetParts`: `worksheet`, `tables()`, `queryTables()`, `pivotTables()`, `comments()`, `threadedComments()`, `slicers()`, `drawing()`, `charts()`, `chartEx()`), `xmlDocument()`, `rawPart`.
 - **`FRow` / `FCol`**
   - Valid coordinates always return a handle. Check `exists` for a row or column declaration and read `partModel` for the original record.
   - `ws.row(2).height`, `ws.col('B').width`, and each handle’s `hidden` property return `undefined` when omitted.
 - **`FStyle`**
   - `wb.defaultStyle()` reads the workbook default. `cell.style()` reads the base style at a coordinate. An existing cell record wins even when empty. For a missing cell, check a row with `customFormat` enabled, then the last covering column. An omitted index or no matching record selects XF 0.
   - `index` and `partModel` expose the selected XF. `namedStyle` returns its associated named style. Omitted font, fill, and border IDs select the first entry or return `undefined` for an empty collection. `numFmt` always returns an `FNumberFormat`. Its `id` defaults to 0. Alignment and protection retain omissions.
-  - A missing implicit default XF returns `undefined`. Broken explicit references raise `INVALID_STYLES` on access. XF inheritance, conditional formatting, and table styles are outside this query.
+  - A missing implicit default XF returns `undefined`. Broken explicit references raise `INVALID_STYLES` on access. XF inheritance, conditional formatting, and table styles are outside this query. Inspect custom table and PivotTable styles through `wb.parts.styles()?.tableStyles`.
 - **`FDeclaredStyle`**
   - `cell.declaredStyle()`, `ws.row(2).declaredStyle()`, and `ws.col('B').declaredStyle()` follow only the explicit XF reference on that cell, row, or column. An omitted index returns `undefined`. An explicit zero selects the first record.
   - `index` and `partModel` expose the index and raw XF. `namedStyle` follows an explicit named style reference. Omitted component references stay `undefined`, including `numFmt` when the XF omits `numFmtId`.
   - Missing XFs and invalid component indices raise `INVALID_STYLES` when the affected record or component is accessed.
 - **`FNamedStyle`**
-  - `partModel` holds the declaration. `xf` refers to `cellStyleXfs[xfId]`. Font, fill, border, number format, alignment, and protection preserve omissions in that definition. Local overrides can make `cell.style()?.numFmt.id` differ from `cell.style()?.namedStyle?.numFmt?.id`.
+  - `partModel` holds the declaration, including its revision UID and extensions. `xf` refers to `cellStyleXfs[xfId]`. Font, fill, border, number format, alignment, and protection preserve omissions in that definition. Local overrides can make `cell.style()?.numFmt.id` differ from `cell.style()?.namedStyle?.numFmt?.id`.
   - If a declaration points outside `cellStyleXfs`, `namedStyles()`, `namedStyle(name)`, and `normalStyle()` still return it. Reading `xf` or a property that depends on it raises `INVALID_STYLES`.
   - On cells, rows, and columns, `declaredStyle()?.namedStyle` follows only an explicit `xfId`. For an omitted `xfId`, `FStyle.namedStyle` uses index 0, which can refer to a custom style. No matching declaration returns `undefined`. An invalid explicit index or multiple declarations for the same index raise `INVALID_STYLES` on lookup.
 - **`FFont` / `FStyleColor`**
@@ -119,8 +115,9 @@ Start at the highest level that answers your question and drop down only when yo
   - Reads and iteration: `values()`, `cells()`, `iterCells()` (sparse), `iterRows()`, `iterCols()`, `contains(ref | row, col)`.
 - **`FCell`**
   - Identity and values: `worksheet`, `ref`, `row`, `col`, `exists`, `partModel`, `value`, `valueType`, `formula`, `richText`.
-  - Reverse lookups: `mergedRange()`, `hyperlink()`, `comment()`, `threadedComments()`, `table()`, `dataValidations()`, `conditionalFormattings()`. The last two return standard rules only. See `ws.parts.worksheet.extLst` for x14 rules.
-- **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**: Semantic entity views with cross-part dereferencing and `.partModel` drill-down.
+  - For formula cells, `value` reads the stored result without recalculating. Check `ws.parts.worksheet.sheetCalcPr` for the worksheet’s recalculation request.
+  - Reverse lookups: `mergedRange()`, `hyperlink()`, `comment()`, `threadedComments()`, `table()`, `dataValidations()`, `conditionalFormattings()`. The last two return standard rules only. See `ws.parts.worksheet.extLst` for x14 rules. Both standard and x14 data validation rules preserve revision UIDs when present.
+- **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**: Semantic entity views with cross-part dereferencing and `.partModel` drill-down. For hyperlinks, `partModel` keeps the revision UID separate from the relationship ID.
 - **`FChartsheet`** (`kind: 'chartsheet'`, `tabIndex`)
   - Metadata and drill-down: `name`, `sheetId`, `state`, `path`, `parts` (`ChartsheetParts`: `chartsheet`, `drawing()`, `charts()`, `chartEx()`), `xmlDocument()`, `rawPart`.
 - **`FSheet`**: Discriminated union `FWorksheet | FChartsheet` (`sheet.kind === 'worksheet' | 'chartsheet'`).
@@ -139,6 +136,7 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 | `xl/styles.xml` | `wb.parts.styles()` | `StylesPart` |
 | `xl/worksheets/sheet*.xml` | `ws.parts.worksheet` | `WorksheetPart` |
 | `xl/tables/table*.xml` | `ws.parts.tables()` | `TablePart` |
+| `xl/queryTables/queryTable*.xml` | `ws.parts.queryTables()` | `QueryTablePart` |
 | `xl/pivotTables/pivotTable*.xml` | `ws.parts.pivotTables()` | `PivotTablePart` |
 | `xl/comments*.xml` | `ws.parts.comments()` | `CommentsPart` |
 | `xl/metadata.xml` | `wb.parts.metadata()` | `MetadataPart` |
@@ -149,6 +147,7 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 | `xl/externalLinks/externalLink*.xml` | `wb.parts.externalLinks()` | `ExternalLinkPart` |
 | `xl/pivotCache/pivotCacheDefinition*.xml` | `wb.parts.pivotCacheDefinition(cacheId)` or `wb.parts.pivotCacheDefinitions()` | `PivotCacheDefinitionPart` |
 | `xl/pivotCache/pivotCacheRecords*.xml` | `wb.parts.pivotCacheRecords(cacheId)` | `PivotCacheRecordsPart` |
+| `xl/slicerCaches/slicerCache*.xml` | `wb.parts.slicerCaches()` | `SlicerCacheDefinitionPart` |
 | `xl/chartsheets/sheet*.xml` | `cs.parts.chartsheet` | `ChartsheetPart` |
 | `xl/threadedComments/threadedComment*.xml` | `ws.parts.threadedComments()` | `ThreadedCommentsPart` |
 | `xl/persons/person.xml` | `wb.parts.persons()` | `PersonsPart` |
@@ -158,13 +157,13 @@ Every Part model extends `XmlPartModel` (`path`, `rawPart`, and lazy cached `xml
 | `xl/charts/chart*.xml` | `ws.parts.charts()`, `cs.parts.charts()` | `ChartPart` |
 | `xl/charts/chartEx*.xml` | `ws.parts.chartEx()`, `cs.parts.chartEx()` | `ChartExPart` |
 
-Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments, persons, dynamic arrays, x14 sparklines, data validations, conditional formatting / data bars, and slicer references and views, and `[MS-ODRAWXML]` for ChartEx) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Look for `slicerCaches` in `wb.parts.workbook.extLst` and `slicerList` in `ws.parts.worksheet.extLst` to inspect slicer references. Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
+Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for threaded comments, persons, dynamic arrays, calculation features, workbook property and compatibility version extensions, x14 sparklines, data validations, conditional formatting (data bars, color scales, icon sets, and inline differential formats), slicer references, views, and caches, and slicer and timeline styles, and `[MS-ODRAWXML]` for ChartEx) element and attribute names and are exported from this package. Part Models with `<extLst>` expose modeled extensions as strongly typed discriminated union branches (e.g., `DynamicArrayPropertiesExtension` in `MetadataPart`) and preserve unknown extensions losslessly as `UnknownExtension` (`{ type: 'unknown', uri, node: XmlNode }`). Look for `slicerCaches` in `wb.parts.workbook.extLst` and `slicerList` in `ws.parts.worksheet.extLst` to inspect slicer references. Refer to the bundled TypeScript declarations (`.d.ts`) or IDE autocomplete for exact fields.
 
-`parts.drawing()` preserves `mc:AlternateContent` choices (both raw `requires` prefixes and resolved `requiresNamespaces` URIs) and fallback objects. `parts.charts()` reads standard charts and `parts.chartEx()` reads extended charts. Both follow anchor and branch order and preserve duplicate references.
+`parts.drawing()` preserves `mc:AlternateContent` choices (both raw `requires` prefixes and resolved `requiresNamespaces` URIs) and fallback objects. `parts.charts()` reads standard charts and `parts.chartEx()` reads extended charts. Both follow anchor and branch order and preserve duplicate references. On a graphic frame, `graphic.slicers` lists slicer view references in document order.
 
 ### Error Handling
 
-- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, slicer views, drawing (including DrawingML shape geometry, text, and fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, pivot table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions and records, cell reference, or cell value structures.
+- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, slicer views and caches, drawing (including DrawingML shape geometry, text, and fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, query table, pivot table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions and records, cell reference, or cell value structures.
 - `DrawingMlError` (re-exported from `@ooxml-inspector/drawingml`, with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`): Thrown directly by `wb.parts.theme()`, including theme lookups through `FStyleColor.rgb` (`INVALID_THEME`), and `parts.charts()` or `parts.chartEx()` (`INVALID_CHART`) on malformed theme or chart structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`; syntactically malformed XML throws `XmlError` from `@ooxml-inspector/xml`.)
 
 ## License

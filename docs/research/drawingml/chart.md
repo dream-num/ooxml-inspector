@@ -36,8 +36,12 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
   - `pieChart` 无坐标轴（`<c:plotArea>` 不含坐标轴元素）；
   - `scatterChart` 关联 2 个 `<c:valAx>`（底轴 `axPos="b"` 与左轴 `axPos="l"`），默认输出 `<c:scatterStyle val="lineMarker"/>`，并在系列 `<c:spPr><a:ln w="38100"><a:noFill/></a:ln></c:spPr>` 中隐藏连线。
 
+- [股价图与折线图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chart-up-down-bars.xlsx)中的四系列股价图使用一条日期轴（`dateAx`）和一条数值轴（`valAx`）。折线图、面积图与股价图的线条和涨跌柱见[专项实测](./chart-up-down-bars.md)。
+- 曲面图的色带索引、填充和空集合见[曲面图色带格式](./chart-surface-bands.md)。
+
 ## 未实测范围
 
 - Windows Excel、Excel for the Web 与 LibreOffice Calc 生成的 ChartML 差异，以及 Strict 写出与边界输入读取重存行为均未实测。
-- 3D 图表（`bar3DChart`/`line3DChart`/`surfaceChart`）、组合图、多级分类（`multiLvlStrRef`）、日期轴（`dateAx`）、误差线（`errBars`）与趋势线（`trendline`）未在 Excel 实测（相关元素类型与顺序约束依据 ECMA-376 4th Edition Strict/Transitional `dml-chart.xsd`）。
+- 三维柱形图和三维面积图的底面、墙面、系列与点的图片选项见[专项实测](./chart-surfaces.md)。
+- 组合图、多级分类（`multiLvlStrRef`）、日期轴的刻度与单位设置、误差线（`errBars`）与趋势线（`trendline`）未在 Excel 实测（相关元素类型与顺序约束依据 ECMA-376 4th Edition Strict/Transitional `dml-chart.xsd`）。
 - 扩展图表使用独立的 `cx:chartSpace`。瀑布图与直方图的实测见 [ChartEx](./chart-ex.md)。
