@@ -161,7 +161,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `xl/workbook.xml` | `WorkbookPart` | `wb.parts.workbook` | `openWorkbook()` 时流式解析；`xmlDocument()` 懒缓存 | 全部 `<sheets>`（含 chartsheet/dialogsheet）、`fileVersion`、`workbookPr`、`workbookProtection`、`bookViews`、`externalReferences`、`definedNames`、`calcPr`、`pivotCaches`、`extLst` |
 | `xl/sharedStrings.xml` | `SharedStringsPart` | `wb.parts.sharedStrings()` | 首次调 `wb.parts.sharedStrings()`、`wb.sharedStrings()` 或 `t="s"` 格访问 `value`/`valueType`/`richText`；`FWorkbook` 缓存 | 忠实保留 `si: RichText[]`（`<r>/<rPr>` 与 `<rPh>/<phoneticPr>`）、`extLst` |
 | `xl/styles.xml` | `StylesPart` | `wb.parts.styles()` | 首次调用 `wb.parts.styles()`、工作簿样式查询、`cell.style()` 或通过 `declaredStyle()` 查询显式索引时加载，`FWorkbook` 缓存（失败不缓存） | 全部 10 样式区块 + `extLst`（详设见 [styles.md](./styles.md)） |
-| `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、视图/筛选/条件格式/验证/超链接/打印/分页/忽略错误/关系引用）+ `extLst` |
+| `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、视图/模拟分析方案/筛选/合并计算/条件格式/验证/超链接/打印/分页/忽略错误/关系引用）+ `extLst` |
 | `xl/tables/table*.xml` | `TablePart` | `ws.parts.tables()` | 首次调 `ws.parts.tables()`、`ws.table*()`、`FCell.table()` 或 `wb.table*()`；按路径复用 Part 并缓存 | 表格属性、`autoFilter`、`sortState`、`tableColumns`、`tableStyleInfo`、`extLst` |
 | `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时按关系顺序解析，按路径复用 Part 并缓存 | 名称、缓存 ID、数据标题、`location`、`extLst` |
 | `xl/comments*.xml` | `CommentsPart` | `ws.parts.comments()` | 首次调 `ws.parts.comments()`、`ws.comments()` 或 `FCell.comment()`；按路径复用 Part 并缓存 | `authors`、单格 `commentList`（含富文本 `text`）、`extLst` |
@@ -186,6 +186,10 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 `WorksheetPart`、`TablePart`、`AutoFilter` 和 `CellStyle` 的 `uid` 读取各自的 `xr:uid`，`TableColumn.uid` 读取 `xr3:uid`，省略时为 `undefined`。[复制工作表后](../../research/xlsx/revision-uids.md)，自动筛选可能保留原标识而表格已更换标识。因此只校验各自的 GUID 格式，不用所属对象的标识补值，也不要求二者相等。
 
 `Hyperlink.uid` 读取每条工作表超链接的 `xr:uid`，省略时为 `undefined`。[删除其他链接后，关系编号可能变化而标识保持不变](../../research/xlsx/worksheet/hyperlinks-dv-tables.md#超链接的标识与关系编号)。读取器按文件顺序保留各条声明，不从 `rId`、地址或工作表标识推导 `uid`。首次加载工作表时，非法 `ST_Guid` 触发 `INVALID_WORKSHEET`。关系是否存在、类型是否正确由 Facade 在查询超链接时检查。
+
+工作表的[合并计算](../../research/xlsx/worksheet/data-consolidate.md)由 `WorksheetPart.dataConsolidate` 保留。首列标签的 `startLabels` 和 `leftLabels` 分开读取，便于对照重存前后的声明。`dataRefs.count` 是声明值，`dataRefs.items` 按文件顺序保留名称或工作表与区域的组合。读取工作表时校验组合与坐标，保留外部关系 ID，不解析来源或计算汇总值。
+
+工作表的[模拟分析方案](../../research/xlsx/worksheet/scenarios.md)由 `WorksheetPart.scenarios` 保留，省略时为 `undefined`。`items` 按文件顺序列出方案，`current` 和 `show` 保留从零开始的索引。`sqref` 指向摘要结果区域，显式空列表保留原文。每个方案的 `count` 是声明值，`inputCells` 逐项保留可变单元格及其输入文本。读取时校验同表内解码后的方案名称是否完全重复，不检查索引指向、套用格式、推断保护效果或执行方案。
 
 `WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。重复引用保留位置，同路径复用同一实例。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和筛选等区块可通过 `xmlDocument()` 查看。
 
@@ -218,8 +222,8 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的 worksheet Part 不存在 |
 | `INVALID_SHARED_STRINGS` | `sharedStrings` 关系存在但目标 Part 缺失，或根节点不是 `<sst>` |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"`（`value`/`valueType`/`richText`）时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |
-| `INVALID_WORKSHEET` | 切片器引用、迷你图、条件格式或 x14 数据验证扩展结构或属性非法（含数据验证缺少 `xm:sqref`），工作表、自动筛选、超链接或数据验证的 `xr:uid` 非法，或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
-| `INVALID_CELL_REF` | x14 数据验证或条件格式的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<mergeCell ref>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
+| `INVALID_WORKSHEET` | 合并计算结构或属性非法、模拟分析方案结构、属性非法或名称重复，切片器引用、迷你图、条件格式或 x14 数据验证扩展结构或属性非法（含数据验证缺少 `xm:sqref`），工作表、自动筛选、超链接或数据验证的 `xr:uid` 非法，或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
+| `INVALID_CELL_REF` | 模拟分析方案的 `sqref` 或 `inputCells@r` 引用格式非法，x14 数据验证或条件格式的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<dataRef ref>`、`<mergeCell ref>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，样式记录缺失必填项或格式非法，或[坐标样式](./styles.md#6-单元格坐标样式)、[直接引用查询](./styles.md#52-查询边界与错误时机)、[命名样式查找与反查](./styles.md#8-命名样式查询)或[字体颜色查询](./styles.md#11-字体与颜色)出现损坏引用或歧义 |
 | `INVALID_TABLE` | `<tablePart r:id>` 关系/目标 Part 缺失、`table*.xml` 根节点不是 `<table>`，或表格定义缺失必填项、子元素乱序、修订标识（`xr:uid` / `xr3:uid`）或属性非法 |
@@ -270,7 +274,9 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 17. [worksheet/protection-and-header-footer.md](../../research/xlsx/worksheet/protection-and-header-footer.md)：`<bookViews>`、`<calcPr>`、`<sheetProtection>` 与 `<headerFooter>`；
     [工作簿视图的标识](../../research/xlsx/workbook-view-uid.md) 记录同一工作簿新建窗口前后的 GUID 与视图索引。
 18. [worksheet/extra-blocks.md](../../research/xlsx/worksheet/extra-blocks.md)：`<protectedRanges>`、顶层 `<sortState>`、`<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>`、`<ignoredErrors>` 及 `<drawing>`/`<legacyDrawing>`/`<legacyDrawingHF>`/`<picture>`；
+    [worksheet/scenarios.md](../../research/xlsx/worksheet/scenarios.md) 记录模拟分析方案的输入文本、数字格式和保护标志。
     [worksheet/x14-sparklines.md](../../research/xlsx/worksheet/x14-sparklines.md) 记录迷你图目标属性和组顺序在重存前后的变化。
+    [worksheet/data-consolidate.md](../../research/xlsx/worksheet/data-consolidate.md) 记录合并计算的两种来源和首列标签的重存差异。
 19. [metadata.md](../../research/xlsx/metadata.md)：`xl/metadata.xml`（`XLDAPR` 动态数组元数据、`metadataTypes`、`metadataStrings`、`futureMetadata`、`cellMetadata` 与 `valueMetadata`）；
 20. [calc-chain.md](../../research/xlsx/calc-chain.md)：`xl/calcChain.xml`（`<calcChain>` 与 `<c>` 标志位）；
 21. [doc-props.md](../../research/xlsx/doc-props.md)：`docProps/app.xml`（`ExtendedPropertiesPart`）与 `docProps/custom.xml`（`CustomPropertiesPart` / `vt:*`）；

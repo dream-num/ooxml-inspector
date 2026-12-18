@@ -1701,3 +1701,267 @@ describe('筛选和排序的扩展列表', () => {
         );
     });
 });
+
+describe('工作表合并计算', () => {
+    function parse(body: string, strict = false) {
+        const ns = strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+        const rel = strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:r="${rel}" xmlns:e="urn:other"><sheetData/>${body}</worksheet>`,
+            ),
+        ).dataConsolidate;
+    }
+
+    it('区分省略、空声明和显式默认值', () => {
+        expect(parse('<e:dataConsolidate/>')).toBeUndefined();
+        expect(parse('<dataConsolidate/>')).toStrictEqual({
+            function: undefined,
+            startLabels: undefined,
+            leftLabels: undefined,
+            topLabels: undefined,
+            link: undefined,
+            dataRefs: undefined,
+        });
+        expect(
+            parse(
+                '<dataConsolidate function="sum" startLabels="0" leftLabels="true" topLabels="false" link="0"><dataRefs/></dataConsolidate>',
+            ),
+        ).toStrictEqual({
+            function: 'sum',
+            startLabels: false,
+            leftLabels: true,
+            topLabels: false,
+            link: false,
+            dataRefs: { count: undefined, items: [] },
+        });
+    });
+
+    it('保留 Strict 的来源顺序、重复项、计数和未解析的关系 ID', () => {
+        const value = parse(
+            `<dataConsolidate function="stdDevp" startLabels="1">
+            <dataRefs count=" +02 ">
+                <dataRef sheet="Q_x0020_1" ref="a1:b5" r:id="other"/>
+                <e:dataRef/>
+                <dataRef name="North_x005F_x0041_"/>
+                <dataRef name="North_x005F_x0041_"/>
+            </dataRefs>
+        </dataConsolidate>`,
+            true,
+        );
+        expect(value).toStrictEqual({
+            function: 'stdDevp',
+            startLabels: true,
+            leftLabels: undefined,
+            topLabels: undefined,
+            link: undefined,
+            dataRefs: {
+                count: 2,
+                items: [
+                    { ref: 'a1:b5', sheet: 'Q 1', name: undefined, rId: 'other' },
+                    { ref: undefined, sheet: undefined, name: 'North_x0041_', rId: undefined },
+                    { ref: undefined, sheet: undefined, name: 'North_x0041_', rId: undefined },
+                ],
+            },
+        });
+    });
+
+    it('接受外部名称和绝对区域，保持原文', () => {
+        expect(
+            parse(
+                '<dataConsolidate><dataRefs count="0"><dataRef name="Sales" r:id="rId2"/><dataRef sheet="S" ref="$A$1"/></dataRefs></dataConsolidate>',
+            )?.dataRefs,
+        ).toMatchObject({
+            count: 0,
+            items: [
+                { name: 'Sales', rId: 'rId2' },
+                { sheet: 'S', ref: '$A$1' },
+            ],
+        });
+    });
+
+    it('仅 Transitional 允许 leftLabels', () => {
+        expect(() => parse('<dataConsolidate leftLabels="0"/>', true)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+
+    it.each([
+        '<dataConsolidate/><dataConsolidate/>',
+        '<dataConsolidate/><sortState ref="A1"/>',
+        '<mergeCells/><dataConsolidate/>',
+        '<dataConsolidate function="SUM"/>',
+        '<dataConsolidate topLabels="yes"/>',
+        '<dataConsolidate leftLabels="&#160;1"/>',
+        '<dataConsolidate><dataRefs count="2&#160;"/></dataConsolidate>',
+        '<dataConsolidate link="2"/>',
+        '<dataConsolidate><dataRef name="n"/></dataConsolidate>',
+        '<dataConsolidate><dataRefs/><dataRefs/></dataConsolidate>',
+        '<dataConsolidate><dataRefs count="4294967296"/></dataConsolidate>',
+        ...[
+            '<bad/>',
+            '<dataRef/>',
+            '<dataRef ref="A1"/>',
+            '<dataRef sheet="S"/>',
+            '<dataRef name="n" sheet="S" ref="A1"/>',
+            '<dataRef name="n" ref="A1"/>',
+            '<dataRef name="n" sheet="S"/>',
+            '<dataRef name="n" r:id=" "/>',
+            '<dataRef name="n"><bad/></dataRef>',
+        ].map((x) => `<dataConsolidate><dataRefs>${x}</dataRefs></dataConsolidate>`),
+    ])('拒绝非法声明 %s', (body) => {
+        expect(() => parse(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+
+    it('指出来源区域的错误位置', () => {
+        expect(() =>
+            parse(
+                '<dataConsolidate><dataRefs><dataRef sheet="S" ref="B2:A1"/></dataRefs></dataConsolidate>',
+            ),
+        ).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_CELL_REF',
+                cellRef: 'B2:A1',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+});
+
+describe('工作表模拟分析方案', () => {
+    const input = '<inputCells r="a2" val=""/>';
+    const scenario = `<scenario name="A">${input}</scenario>`;
+    const scenarios = `<scenarios>${scenario}</scenarios>`;
+    function read(body: string, ns: string = SPREADSHEET_NS) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:f="urn:foreign"><sheetData/>${body}</worksheet>`,
+            ),
+        ).scenarios;
+    }
+
+    it('区分省略、空值与显式声明，忽略外部命名空间的同名元素', () => {
+        expect(read('<f:scenarios/>')).toBeUndefined();
+        expect(read(`<scenarios sqref="">${scenario}</scenarios>`)?.sqref).toBe('');
+        expect(read(`<scenarios sqref=" ">${scenario}</scenarios>`)?.sqref).toBe(' ');
+        expect(read(`<scenarios><f:scenario/>${scenario}</scenarios>`)).toStrictEqual({
+            current: undefined,
+            show: undefined,
+            sqref: undefined,
+            items: [
+                {
+                    name: 'A',
+                    count: undefined,
+                    locked: undefined,
+                    hidden: undefined,
+                    user: undefined,
+                    comment: undefined,
+                    inputCells: [
+                        {
+                            r: 'a2',
+                            val: '',
+                            deleted: undefined,
+                            undone: undefined,
+                            numFmtId: undefined,
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+        '保留顺序、声明数与索引，不解析引用或执行方案 (%s)',
+        (ns) => {
+            const result = read(
+                `<scenarios current=" +01 " show="0" sqref="a2 B3:C4">
+            <scenario name="A_x000A_B" count="3" locked="false" hidden=" 1 " user="U_x000D_" comment=" _x005F_x0041_ ">
+                <f:inputCells/><inputCells r="a2" val=" 0012_x000A_" deleted="true" undone="0" numFmtId="4294967295"/>${input}
+            </scenario>${scenario}</scenarios>`,
+                ns,
+            );
+            expect(result).toMatchObject({
+                current: 1,
+                show: 0,
+                sqref: 'a2 B3:C4',
+                items: [
+                    {
+                        name: 'A\nB',
+                        count: 3,
+                        locked: false,
+                        hidden: true,
+                        user: 'U\r',
+                        comment: ' _x0041_ ',
+                        inputCells: [
+                            {
+                                r: 'a2',
+                                val: ' 0012\n',
+                                deleted: true,
+                                undone: false,
+                                numFmtId: 4294967295,
+                            },
+                            { r: 'a2', val: '' },
+                        ],
+                    },
+                    { name: 'A' },
+                ],
+            });
+            expect(read(`<scenarios current="42">${scenario}</scenarios>`, ns)?.current).toBe(42);
+        },
+    );
+
+    it.each([
+        scenarios + scenarios,
+        `<autoFilter/>${scenarios}`,
+        `${scenarios}<sheetProtection/>`,
+        '<scenarios/>',
+        '<scenarios><f:scenario/></scenarios>',
+        '<scenarios><other/></scenarios>',
+        `<scenarios>${scenario}${scenario.replace('name="A"', 'name="_x0041_"')}</scenarios>`,
+        scenarios.replace(input, ''),
+        scenarios.replace(input, '<other/>'),
+        scenarios.replace('/>', '><other/></inputCells>'),
+        scenarios.replace('name="A"', ''),
+        scenarios.replace('r="a2"', ''),
+        scenarios.replace('val=""', ''),
+        scenarios.replace('name=', 'count="-1" name='),
+        scenarios.replace('name=', 'locked="yes" name='),
+        scenarios.replace('name=', 'hidden="2" name='),
+        scenarios.replace('val=', 'deleted="False" val='),
+        scenarios.replace('val=', 'undone="" val='),
+        scenarios.replace('val=', 'numFmtId="4294967296" val='),
+        scenarios.replace('<scenarios>', '<scenarios show="0.1">'),
+        scenarios.replace('<scenarios>', '<scenarios current="&#160;1">'),
+    ])('拒绝非法结构或属性 %s', (xml) => {
+        expect(() => read(xml)).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+
+    it.each([
+        ['r', 'A1:B2'],
+        ['r', 'A0'],
+        ['sqref', 'A1 B0'],
+        ['sqref', 'A1\u00a0B2'],
+    ])('非法 %s 引用保留错误上下文 %s', (key, value) => {
+        const xml =
+            key === 'r'
+                ? scenarios.replace('a2', value)
+                : scenarios.replace('<scenarios>', `<scenarios sqref="${value}">`);
+        expect(() => read(xml)).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_CELL_REF',
+                path: '/xl/worksheets/sheet1.xml',
+                cellRef: value,
+            }),
+        );
+    });
+});

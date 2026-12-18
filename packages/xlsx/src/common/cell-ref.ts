@@ -209,3 +209,10 @@ export function parseSqref(raw: string): readonly CellRange[] | undefined {
     }
     return ranges;
 }
+
+/** 校验来源区域，允许绝对标记，保留调用方持有的引用原文。 */
+export function validSourceRef(ref: string): boolean {
+    if (!ref.includes('$')) return parseCellRange(ref) !== undefined;
+    const relative = ref.replace(/(^|:)\$?([a-zA-Z]+)\$?(\d+)(?=:|$)/g, '$1$2$3');
+    return parseCellRange(relative) !== undefined;
+}
