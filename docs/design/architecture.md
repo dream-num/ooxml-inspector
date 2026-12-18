@@ -43,6 +43,7 @@ flowchart TB
     formats --> opc
     formats --> xml
     xlsx --> drawingml
+    xlsx --> formula
     drawingml --> opc
     drawingml --> xml
 ```

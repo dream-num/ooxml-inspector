@@ -24,9 +24,9 @@ const wb = openWorkbook(bytes);
 const ws = wb.worksheet('Sheet1');
 
 if (ws) {
-    // 1. Facade: inspect cells, resolved values, ranges, and cross-part links/comments
+    // 1. Facade: inspect cells, resolved values, formulas, ranges, and cross-part links/comments
     const cell = ws.cell('C1');
-    console.log(cell.ref, cell.formula, cell.valueType, cell.value);
+    console.log(cell.ref, cell.formula()?.text, cell.valueType, cell.value);
     const style = cell.style();
     console.log(style?.font?.name, style?.font?.bold, style?.font?.color?.rgb);
     console.log(style?.fill?.patternType, style?.fill?.fgColor?.rgb);
@@ -55,7 +55,7 @@ Start at the highest level that answers your question and drop down only when yo
 
 | Level | When to Use | Entry Point & Guarantees |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FFill`, `FBorder`, `FAlignment`, `FProtection`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
+| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FFormula`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FFill`, `FBorder`, `FAlignment`, `FProtection`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
 | **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, custom views, frozen panes, what-if scenarios, filters, data consolidation, conditional formatting, data validation, tables, comments, threaded comments, metadata, calcChain, docProps, file sharing settings, external links, chartsheets, etc.), or read `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; streamed plain-data objects mapped 1:1 to OOXML tags and attributes, with omitted attributes kept as `undefined` and `extLst` exposed as typed branches or `XmlNode` fallbacks |
 | **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access to any entry or `.rels` via `wb.rawPackage` |
 
@@ -114,7 +114,8 @@ Start at the highest level that answers your question and drop down only when yo
   - Bounds: `worksheet`, `ref`, `startRow`, `startCol`, `endRow`, `endCol`, `rowCount`, `colCount`.
   - Reads and iteration: `values()`, `cells()`, `iterCells()` (sparse), `iterRows()`, `iterCols()`, `contains(ref | row, col)`.
 - **`FCell`**
-  - Identity and values: `worksheet`, `ref`, `row`, `col`, `exists`, `partModel`, `value`, `valueType`, `formula`, `richText`.
+  - Identity and values: `worksheet`, `ref`, `row`, `col`, `exists`, `partModel`, `value`, `valueType`, `richText`.
+  - Formula lookup: `formula()` returns `FFormula | undefined` (`type`, `text`, `range`, `isMaster`, `masterRef`, `si`, `isDynamic`, `partModel`, `masterPartModel`). Shared formula (`si`) dependent cells expand relative references automatically (using modulo grid wrap-around matching Excel XML loading); array and data table non-origin cells (including missing `<c>` records inside `ref`) resolve back to their origin declaration; dynamic arrays dereference `cm` through `xl/metadata.xml` on demand. Invalid shared groups or syntax raise `INVALID_FORMULA`, and dangling `cm` metadata references raise `INVALID_METADATA`.
   - For formula cells, `value` reads the stored result without recalculating. Check `ws.parts.worksheet.sheetCalcPr` for the worksheet’s recalculation request.
   - Reverse lookups: `mergedRange()`, `hyperlink()`, `comment()`, `threadedComments()`, `table()`, `dataValidations()`, `conditionalFormattings()`. The last two return standard rules only. See `ws.parts.worksheet.extLst` for x14 rules. Both standard and x14 data validation rules preserve revision UIDs when present.
 - **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**: Semantic entity views with cross-part dereferencing and `.partModel` drill-down. For hyperlinks, `partModel` keeps the revision UID separate from the relationship ID.

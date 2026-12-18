@@ -8,6 +8,7 @@ import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import type { CommentsPart } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
+import type { MetadataPart } from '../../parts/metadata/index.js';
 import type { Person } from '../../parts/persons/index.js';
 import type { PivotTablePart } from '../../parts/pivot-table/index.js';
 import type { QueryTablePart } from '../../parts/query-table/model.js';
@@ -33,6 +34,7 @@ import type {
     WorksheetFacadeHost,
     WorksheetParts,
 } from './entities.js';
+import { WorksheetFormulaIndex } from './formula.js';
 import { WorksheetEntityIndex } from './indexes.js';
 import { FRange } from './range.js';
 import { FRow } from './row.js';
@@ -46,6 +48,7 @@ export class FWorksheet {
     private readonly rawWorksheet: WorksheetPart;
     private readonly host: WorksheetFacadeHost;
     private readonly entities: WorksheetEntityIndex;
+    private readonly formulas: WorksheetFormulaIndex;
     private readonly getSharedStrings: () => readonly string[];
     private readonly getSharedStringsPart: () => SharedStringsPart | undefined;
     private readonly relLoader: WorkbookRelLoader;
@@ -96,6 +99,7 @@ export class FWorksheet {
         getPerson: (id: string) => Person | undefined,
         relLoader: WorkbookRelLoader,
         getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[],
+        getMetadataPart: () => MetadataPart | undefined,
     ) {
         this.tabIndex = tabIndex;
         this.name = name;
@@ -135,6 +139,7 @@ export class FWorksheet {
             resolveCellStyle: (index) => styles.selected(index, this.path),
             resolveCellValue: (cell) => this.resolveCell(cell),
             resolveCellRichText: (cell) => this.resolveRichText(cell),
+            resolveCellFormula: (row, col, cell) => this.formulas.resolveAt(row, col, cell),
             findMergedRange: (row, col) => this.findMergedRangeAt(row, col),
             findHyperlink: (row, col) => this.entities.findHyperlinkAt(row, col),
             findComment: (row, col) => this.entities.findCommentAt(row, col),
@@ -154,6 +159,7 @@ export class FWorksheet {
             this.loadThreadedComments,
             getPerson,
         );
+        this.formulas = new WorksheetFormulaIndex(this.rawWorksheet, this.host, getMetadataPart);
 
         this.parts = {
             worksheet: part,

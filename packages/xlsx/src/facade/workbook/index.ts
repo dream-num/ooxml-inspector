@@ -773,6 +773,7 @@ export class FWorkbook {
                 (id) => this.person(id),
                 this.relLoader,
                 (drawing) => this.relLoader.resolveChartExParts(drawing),
+                () => this.parts.metadata(),
             );
             this.tabCache[tabIndex] = ws;
             return ws;

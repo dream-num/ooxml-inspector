@@ -75,6 +75,9 @@ importers:
       '@ooxml-inspector/drawingml':
         specifier: workspace:*
         version: link:../drawingml
+      '@ooxml-inspector/formula':
+        specifier: workspace:*
+        version: link:../formula
       '@ooxml-inspector/opc':
         specifier: workspace:*
         version: link:../opc

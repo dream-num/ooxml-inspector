@@ -200,6 +200,7 @@ export type {
     FThreadedCommentMention,
     WorksheetParts,
 } from './facade/worksheet/entities.js';
+export type { FFormula } from './facade/worksheet/formula.js';
 export { FWorksheet } from './facade/worksheet/index.js';
 export { FRange } from './facade/worksheet/range.js';
 export { FRow } from './facade/worksheet/row.js';

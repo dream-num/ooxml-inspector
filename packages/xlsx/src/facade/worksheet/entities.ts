@@ -23,6 +23,7 @@ import type {
 import type { FDeclaredStyle, FStyle } from '../style.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import type { FCell } from './cell.js';
+import type { FFormula } from './formula.js';
 import type { FWorksheet } from './index.js';
 import type { FRange } from './range.js';
 
@@ -122,6 +123,7 @@ export interface WorksheetFacadeHost {
     resolveDeclaredStyle(index: number | undefined): FDeclaredStyle | undefined;
     resolveCellValue(cell: Cell): ResolvedCellValue;
     resolveCellRichText(cell: Cell): RichText | undefined;
+    resolveCellFormula(row: number, col: number, cell: Cell | undefined): FFormula | undefined;
     findMergedRange(row: number, col: number): FRange | undefined;
     findHyperlink(row: number, col: number): FHyperlink | undefined;
     findComment(row: number, col: number): FComment | undefined;

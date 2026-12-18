@@ -18,7 +18,7 @@ flowchart TB
     opc["@ooxml-inspector/opc"]
     xml["@ooxml-inspector/xml"]
 
-    xlsx -.->|"规划依赖"| formula
+    xlsx --> formula
     xlsx --> drawingml
     xlsx --> opc
     xlsx --> xml
@@ -307,8 +307,14 @@ export function parseFormula(source: string, options?: ParseFormulaOptions): For
 ### 5.3 无损引用偏移
 
 ```ts
+/** 偏移越界策略：`'ref'` 坍缩为 `#REF!`，`'wrap'` 按网格取模回绕。 @public */
+export type ShiftOverflowMode = 'ref' | 'wrap';
+
 /** `shiftFormula` 可选配置项（独立扩展点，继承 `ParseFormulaOptions`）。 @public */
-export interface ShiftFormulaOptions extends ParseFormulaOptions {}
+export interface ShiftFormulaOptions extends ParseFormulaOptions {
+    /** 越界处理策略：默认 `'ref'`（对齐 Excel 复制公式）；`'wrap'` 对齐 Excel XML 共享公式加载回绕行为。 */
+    readonly overflow?: ShiftOverflowMode;
+}
 
 /**
  * 按安全整数 `(rowOffset, colOffset)` 无损偏移相对引用（非安全整数抛 `RangeError`）。
@@ -326,11 +332,14 @@ export function shiftFormula(
 ## 6. 硬不变量与边缘边界
 
 1. **词法无损拼接不变量**：对任意合法词法输入 `source`，`tokenizeFormula(source).map((t) => t.raw).join('') === source`，且相邻 token 的 `range` 首尾连续覆盖 `[0, source.length)`。
-2. **`shiftFormula` 越界坍缩规则**（对齐 [formula-syntax.md](../research/xlsx/formula-syntax.md#3-引用偏移与越界退化) 实测）：
-   - **单格 / 单行 / 单列**：非 `$` 锁定维偏移后若 `< 1` 或超出 `maxRow`/`maxCol`，替换为 `#REF!`；否则若坐标发生变动则格式化为大写列字母 + 行号并保留 `$`，未变动引用原样保留。
-   - **静态区域**（`BinaryExpr(':')` 的 `left`、`right` 同为裸 `CellRef`、`RowRef` 或 `ColRef`）：任一端点越界时，将整个 `BinaryExpr(':')` 区间坍缩为单个 `#REF!`。
-   - **跨表 / 3D 前缀**（`ScopedRef`）：只替换 `target.range`，保留 `prefixRange` 原文：`Sheet2!XFD1048576` 与 `Sheet2!A1:B2` 越界均产出 `Sheet2!#REF!`，`Sheet1:Sheet2!A1` 产出 `Sheet1:Sheet2!#REF!`。
-   - **非静态区域与双前缀范围**：`A1:INDEX(B:B,1)`、`A1:B2:C2`、`Sheet2!A1:Sheet2!B2` 的外层 `:` 各自独立偏移左右子树并保留 `:`（产出 `#REF!:INDEX(B:B,1)`、`#REF!:C1`、`Sheet2!#REF!:Sheet2!B1`）。
+2. **`shiftFormula` 越界处理规则**（对齐 [formula-syntax.md](../research/xlsx/formula-syntax.md#3-引用偏移与越界退化) 与 [worksheet/formulas.md](../research/xlsx/worksheet/formulas.md#1-合法边界输入无修复弹窗) 实测）：
+   - **默认 `'ref'`（复制公式语义）**：
+     - **单格 / 单行 / 单列**：非 `$` 锁定维偏移后若 `< 1` 或超出 `maxRow`/`maxCol`，替换为 `#REF!`；否则若坐标发生变动则格式化为大写列字母 + 行号并保留 `$`，未变动引用原样保留。
+     - **静态区域**（`BinaryExpr(':')` 的 `left`、`right` 同为裸 `CellRef`、`RowRef` 或 `ColRef`）：任一端点越界时，将整个 `BinaryExpr(':')` 区间坍缩为单个 `#REF!`。
+     - **跨表 / 3D 前缀**（`ScopedRef`）：只替换 `target.range`，保留 `prefixRange` 原文：`Sheet2!XFD1048576` 与 `Sheet2!A1:B2` 越界均产出 `Sheet2!#REF!`，`Sheet1:Sheet2!A1` 产出 `Sheet1:Sheet2!#REF!`。
+     - **非静态区域与双前缀范围**：`A1:INDEX(B:B,1)`、`A1:B2:C2`、`Sheet2!A1:Sheet2!B2` 的外层 `:` 各自独立偏移左右子树并保留 `:`（产出 `#REF!:INDEX(B:B,1)`、`#REF!:C1`、`Sheet2!#REF!:Sheet2!B1`）。
+   - **可选 `'wrap'`（XML 共享公式加载语义）**：
+     - 非 `$` 锁定维按 `maxRow` / `maxCol` 取模回绕至 `1..maxRow` / `1..maxCol`，不产生 `#REF!`；静态区域两端各自独立回绕且不重排端点（如 `SUM(A1048575:A1048576)` 下移 1 行得 `SUM(A1048576:A1)`，`A1` 左移 1 列得 `XFD1`）。
    - **溢出后缀 `#`**：`PostfixExpr('#', operand)` 仅替换 `operand` 并保留 `#`（`A1#` 下移为 `A2#`，上移越界为 `#REF!#`）。
    - **不可偏移项**：`NameRef`、`StructuredRef`、`StringLiteral`、`ErrorLiteral` 与常规函数名 `CallExpr.callee`（`NameRef` 及带前缀的 `ScopedRef(NameRef)`）永不改写；高阶调用表达式 `callee`（如 `LAMBDA(x, a1+x)(b1)`）内部相对引用正常偏移。
 3. **数组常量约束**：禁止嵌套 `{...}`、引用/调用元素与不等行宽，违规抛 `FormulaError('INVALID_ARRAY_LITERAL')`。

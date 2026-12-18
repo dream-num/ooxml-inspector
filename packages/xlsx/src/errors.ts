@@ -11,6 +11,7 @@ export type XlsxErrorCode =
     | 'INVALID_WORKSHEET'
     | 'INVALID_CELL_REF'
     | 'INVALID_CELL_VALUE'
+    | 'INVALID_FORMULA'
     | 'INVALID_STYLES'
     | 'INVALID_SLICERS'
     | 'INVALID_SLICER_CACHE'
