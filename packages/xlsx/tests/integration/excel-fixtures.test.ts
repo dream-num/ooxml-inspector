@@ -3670,3 +3670,135 @@ describe('Excel 模拟分析方案', () => {
         );
     });
 });
+
+it('原生瀑布图保留空小计，直方图区分省略的分箱参数和重存后的分箱数', () => {
+    const layout = (name: string) =>
+        openWorkbook(loadFixture(name)).worksheetAt(0)?.parts.chartEx()[0]?.chart?.plotArea
+            .plotAreaRegion.series[0]?.layoutPr;
+    expect(layout('excel-native/drawing/chartex-waterfall.xlsx')?.subtotals).toEqual([]);
+    expect(layout('excel-native/drawing/chartex-mixed.xlsx')?.binning).toMatchObject({
+        intervalClosed: 'r',
+        binCount: undefined,
+        binSize: undefined,
+    });
+    expect(layout('excel-resaved/drawing/chartex-bin-count.xlsx')?.binning).toMatchObject({
+        intervalClosed: 'r',
+        binCount: { source: 'val', value: 5 },
+    });
+});
+
+it('五种原生图表分别保留箱形图统计、树状图标签、排列图的分箱与缺失布局', () => {
+    const parts = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx')).worksheetAt(
+        0,
+    )?.parts;
+    const layouts = parts
+        ?.chartEx()
+        .map((p) => p.chart?.plotArea.plotAreaRegion.series.map((s) => s.layoutPr));
+    expect(layouts).toMatchObject([
+        [
+            {
+                visibility: {
+                    meanLine: false,
+                    meanMarker: true,
+                    nonoutliers: false,
+                    outliers: true,
+                    connectorLines: undefined,
+                },
+                statistics: { quartileMethod: 'exclusive' },
+            },
+        ],
+        [{ parentLabelLayout: 'overlapping' }],
+        [undefined],
+        [{ binning: { intervalClosed: 'r' } }, undefined],
+        [undefined],
+    ]);
+});
+
+it('ChartEx 系列的数据标签保留显式开关、省略的位置和隐藏索引', () => {
+    const labels = (name: string) =>
+        openWorkbook(loadFixture(`excel-native/drawing/chartex-${name}.xlsx`))
+            .worksheetAt(0)
+            ?.parts.chartEx()
+            .flatMap(
+                (part) => part.chart?.plotArea.plotAreaRegion.series.map((s) => s.dataLabels) ?? [],
+            );
+    const category = { seriesName: false, categoryName: true, value: false };
+    const value = { seriesName: false, categoryName: false, value: true };
+    expect(labels('series')).toMatchObject([
+        undefined,
+        { pos: 'inEnd', visibility: category },
+        { pos: 'ctr', visibility: category },
+        undefined,
+        undefined,
+        { pos: undefined, visibility: value },
+    ]);
+    expect(labels('waterfall')).toMatchObject([
+        { pos: 'outEnd', visibility: value, separator: undefined, hiddenIndices: [] },
+    ]);
+    expect(labels('data-labels')).toMatchObject([
+        {
+            pos: 'outEnd',
+            visibility: { ...value, categoryName: true },
+            separator: ' | ',
+            labels: [],
+            hiddenIndices: [1],
+        },
+    ]);
+});
+
+it('ChartEx 数值轴保留标题、千位单位、空单位标签、主次刻度线和轴线宽度', () => {
+    const parts = openWorkbook(
+        loadFixture('excel-native/drawing/chartex-axis-settings.xlsx'),
+    ).worksheetAt(0)?.parts;
+    expect(parts?.chartEx()[0]?.chart?.plotArea.axes).toMatchObject([
+        { id: 0, catScaling: { gapWidth: 0.5 }, title: undefined, tickLabels: { extLst: [] } },
+        {
+            id: 1,
+            title: { tx: { txData: { v: 'Sales' } } },
+            units: { unit: 'thousands', unitsLabel: { tx: undefined, extLst: [] } },
+            majorGridlines: { spPr: undefined },
+            minorGridlines: { spPr: undefined },
+            majorTickMarks: { type: 'out' },
+            minorTickMarks: { type: 'cross' },
+            tickLabels: { extLst: [] },
+            spPr: { ln: { w: 28575 } },
+        },
+    ]);
+});
+
+it('排列图第三根轴独立声明百分比单位，漏斗图保留原始轴编号', () => {
+    const parts = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx'))
+        .worksheetAt(0)
+        ?.parts.chartEx();
+    expect(parts?.[3]?.chart?.plotArea.axes[2]).toMatchObject({
+        id: 2,
+        valScaling: { min: 0, max: 1 },
+        units: { unit: 'percentage', unitsLabel: undefined },
+    });
+    expect(parts?.[4]?.chart?.plotArea.axes).toMatchObject([{ id: 1, tickLabels: { extLst: [] } }]);
+});
+
+it('按原生瀑布图的声明位置读取六处线宽，区分系列与单点', () => {
+    const wb = openWorkbook(loadFixture('excel-native/drawing/chartex-line-settings.xlsx'));
+    const part = wb.worksheetAt(0)?.parts.chartEx()[0];
+    expect(part).toMatchObject({
+        spPr: { ln: { w: 38100 } },
+        chart: {
+            title: { spPr: { ln: { w: 25400 } } },
+            legend: { spPr: { ln: { w: 31750 } } },
+            plotArea: {
+                spPr: undefined,
+                plotAreaRegion: {
+                    plotSurface: { spPr: { ln: { w: 12700 } } },
+                    series: [
+                        {
+                            spPr: { ln: { w: 19050 } },
+                            dataPts: [{ idx: 1, spPr: { ln: { w: 28575 } } }],
+                            dataLabels: { pos: 'outEnd' },
+                        },
+                    ],
+                },
+            },
+        },
+    });
+});

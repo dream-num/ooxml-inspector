@@ -95,5 +95,11 @@
 
 - `chartData.data` 按顺序保留数据声明，拒绝重复的声明 ID 和没有维度的 `data`。维度可以只有公式，也可以只含层级，或同时提供两者。每个层级保留声明的 `ptCount` 和实际点列，按实际点数分配空间。数值限于有限的 double。
 - `chart` 与 `dashboard` 二选一。图表保留系列、标题、图例、轴与缩放声明。系列上的 `dataId`、`axisIds` 和公式都保留原始引用，不检查目标或计算数据。仪表板的 HTML 资源只作为文本读取。
+- 图表区、标题与图例各自保留 `spPr` 和 `txPr`，文本主体保留原有段落与片段。绘图区的 `spPr` 与 `plotAreaRegion.plotSurface` 的 `spPr` [分别读取](../research/drawingml/chart-ex.md#原生图表与数据点线宽)。省略的绘图表面为 `undefined`，空元素保留 `ChartExPlotSurface` 对象。
+- `ChartExSeries.dataPts` 按顺序保存 `ChartExDataPoint`，包括重复的 `idx`，无声明时为 `[]`。系列与单点各自保留形状属性和扩展，不解析索引目标或计算继承格式。
+- `ChartExAxis` 按[坐标轴原始声明](../research/drawingml/chart-ex.md#原生坐标轴设置)分别保留标题、显示单位、主次网格线、主次刻度线、刻度标签、数字格式、形状和文本属性。标题与显示单位标签共用 `ChartExAxisText`，只有标题可声明英寸偏移。省略的 `unitsLabel`、`tickLabels` 等为 `undefined`，空元素保留对象。保留文件中的轴编号和线宽，不重新编号或换算显示值。
 - `ChartExSeries.axisIds` 按声明顺序保留 `ChartExAxisId`。每项的 `source` 区分[排列图中的 `val` 属性](../research/drawingml/chart-ex.md#排列图的坐标轴引用)和 XSD 的元素文本（`text`），`value` 为无符号整数。两处同时给出数值时拒绝，即使数值相等。
-- 已建模节点的 `cx:extLst` 保留为 `DrawingExtension` 列表。布局参数、数据点样式、打印设置等未建模内容可查 `xmlDocument()`。结构和字段违规抛出 `DrawingMlError`（`INVALID_CHART`），XML 语法错误透出 `XmlError`。
+- `ChartExSeries.dataLabels` 省略时为 `undefined`。[`ChartExDataLabels`](../research/drawingml/chart-ex.md#数据标签) 与单点的 `ChartExDataLabel` 分别保留本层的格式、位置、显示开关、分隔符和扩展。`labels` 按顺序保存单点声明，`hiddenIndices` 按顺序保存 `dataLabelHidden` 的索引。两组都保留重复项，不检查目标点、不合并两层设置。分隔符保留空串和首尾空白。
+- `ChartExSeries.layoutPr` 保留标签布局、显示开关、聚合或分箱、统计方法、小计及扩展。空小计保留为 `[]`，省略时为 `undefined`。索引按声明顺序保存，不检查目标点。
+- 分箱数和宽度互斥，均用 `ChartExBinValue` 保留[属性或文本来源](../research/drawingml/chart-ex.md#分箱写法对照)。两处同时给值时拒绝。两个参数都省略时不推算分箱数或宽度。
+- 已建模节点的 `cx:extLst` 保留为 `DrawingExtension` 列表。地理配置、系列颜色渐变、打印设置等未建模内容可查 `xmlDocument()`。结构和字段违规抛出 `DrawingMlError`（`INVALID_CHART`），XML 语法错误透出 `XmlError`。

@@ -50,6 +50,12 @@ export class ChartExReader {
         return extLst;
     }
 
+    extensionsOnly(): readonly DrawingExtension[] {
+        return this.children(['extLst'], () => {
+            /* extLst 由 children 读取。 */
+        });
+    }
+
     required(tag: XmlStartTag, name: string): string {
         return tag.attr(name) ?? this.fail(`Missing ${name} on <cx:${tag.name}>`);
     }

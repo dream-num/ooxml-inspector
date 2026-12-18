@@ -165,9 +165,9 @@ export type {
     ChartExPart,
     ChartExChart,
     ChartExSeries,
+    ChartExDataPoint,
+    ChartExPlotSurface,
     ChartExPosition,
-    ChartExScaling,
-    ChartExAxis,
     ChartExAxisId,
 } from './chart-ex/index.js';
 export type {
@@ -178,3 +178,22 @@ export type {
     ChartExLevel,
     ChartExText,
 } from './chart-ex/data.js';
+export type {
+    ChartExLayoutProperties,
+    ChartExBinning,
+    ChartExBinValue,
+} from './chart-ex/layout.js';
+export type {
+    ChartExDataLabelProperties,
+    ChartExDataLabel,
+    ChartExDataLabels,
+} from './chart-ex/data-labels.js';
+export type {
+    ChartExAxis,
+    ChartExScaling,
+    ChartExAxisText,
+    ChartExAxisTitle,
+    ChartExAxisUnits,
+    ChartExGridlines,
+    ChartExTickMarks,
+} from './chart-ex/axis.js';
