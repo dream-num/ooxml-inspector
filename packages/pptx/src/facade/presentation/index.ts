@@ -1,5 +1,10 @@
-import { DrawingMlError, parseChartPart, parseThemePart } from '@ooxml-inspector/drawingml';
-import type { ChartPart, ThemePart } from '@ooxml-inspector/drawingml';
+import {
+    DrawingMlError,
+    parseChartExPart,
+    parseChartPart,
+    parseThemePart,
+} from '@ooxml-inspector/drawingml';
+import type { ChartExPart, ChartPart, ThemePart } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
 import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
@@ -75,13 +80,14 @@ function resolvePresentationPart(pkg: Package): Part {
 }
 
 type SingleRelKind = 'notesSlide' | 'slideLayout' | 'slideMaster' | 'theme';
-type RelKind = 'slide' | 'chart' | SingleRelKind;
+type RelKind = 'slide' | 'chart' | 'chartEx' | SingleRelKind;
 
 function relationshipError(kind: RelKind, message: string, path: string) {
     switch (kind) {
         case 'slide':
             return new PptxError('MISSING_SLIDE_PART', message, { path });
         case 'chart':
+        case 'chartEx':
             return new DrawingMlError('INVALID_CHART', message, { path });
         case 'notesSlide':
             return new PptxError('INVALID_NOTES_SLIDE', message, { path });
@@ -97,7 +103,11 @@ function relationshipError(kind: RelKind, message: string, path: string) {
 function resolvePart(source: Part, rId: string, kind: RelKind): Part {
     const rel = source.relationship(rId);
     const valid =
-        rel !== undefined && rel.targetMode !== 'External' && isOfficeRelType(rel.type, kind);
+        rel !== undefined &&
+        rel.targetMode !== 'External' &&
+        (kind === 'chartEx'
+            ? rel.type === 'http://schemas.microsoft.com/office/2014/relationships/chartEx'
+            : isOfficeRelType(rel.type, kind));
     const part = valid ? source.resolveRel(rId) : undefined;
     if (part !== undefined) return part;
     const path = valid ? (source.resolveRelTarget(rId) ?? source.path) : source.path;
@@ -159,6 +169,7 @@ export class FPresentation {
     private readonly slideCache: FSlide[] = [];
     private readonly slideParts = new Map<string, ReturnType<typeof parseSlidePartWithVariant>>();
     private readonly notesSlideParts = new Map<string, NotesSlidePart>();
+    private readonly chartExParts = new Map<string, ChartExPart>();
     private readonly chartParts = new Map<string, ChartPart>();
     private readonly slideMasterParts = new Map<string, SlideMasterPart>();
     private readonly slideLayoutParts = new Map<string, SlideLayoutPart>();
@@ -279,6 +290,12 @@ export class FPresentation {
             strict,
             (chartId) =>
                 parseCached(resolvePart(part, chartId, 'chart'), this.chartParts, parseChartPart),
+            (chartId) =>
+                parseCached(
+                    resolvePart(part, chartId, 'chartEx'),
+                    this.chartExParts,
+                    parseChartExPart,
+                ),
             { notesSlide, slideLayout, slideMaster, theme },
         );
         this.slideCache[index] = handle;

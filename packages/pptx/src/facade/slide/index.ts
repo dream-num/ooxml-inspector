@@ -1,4 +1,4 @@
-import type { ChartPart, ThemePart } from '@ooxml-inspector/drawingml';
+import type { ChartExPart, ChartPart, ThemePart } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 import type { ShapeTreeObject } from '../../parts/common-slide/index.js';
@@ -15,6 +15,8 @@ export interface SlideParts {
     readonly slide: SlidePart;
     /** 按声明顺序收集所有兼容分支的普通图表，保留重复引用。 */
     charts(): readonly ChartPart[];
+    /** 按声明顺序收集所有兼容分支的扩展图表，保留重复引用。 */
+    chartExs(): readonly ChartExPart[];
     /** 读取本页关联的备注页，无对应关系时返回 undefined。 */
     notesSlide(): NotesSlidePart | undefined;
     slideLayout(): SlideLayoutPart | undefined;
@@ -23,18 +25,21 @@ export interface SlideParts {
     theme(): ThemePart | undefined;
 }
 
-function* chartIds(objects: readonly ShapeTreeObject[]): IterableIterator<string> {
+function* chartIds(
+    objects: readonly ShapeTreeObject[],
+    key: 'chartRId' | 'chartExRId',
+): IterableIterator<string> {
     for (const object of objects) {
         switch (object.type) {
             case 'graphicFrame':
-                if (object.graphic.chartRId !== undefined) yield object.graphic.chartRId;
+                if (object.graphic[key] !== undefined) yield object.graphic[key];
                 break;
             case 'grpSp':
-                yield* chartIds(object.children);
+                yield* chartIds(object.children, key);
                 break;
             case 'alternateContent':
-                for (const choice of object.choices) yield* chartIds(choice.objects);
-                if (object.fallback) yield* chartIds(object.fallback.objects);
+                for (const choice of object.choices) yield* chartIds(choice.objects, key);
+                if (object.fallback) yield* chartIds(object.fallback.objects, key);
                 break;
         }
     }
@@ -64,7 +69,8 @@ export class FSlide {
         slide: SlidePart,
         private readonly strict: boolean,
         private readonly loadChart: (rId: string) => ChartPart,
-        related: Omit<SlideParts, 'slide' | 'charts'>,
+        private readonly loadChartEx: (rId: string) => ChartExPart,
+        related: Omit<SlideParts, 'slide' | 'charts' | 'chartExs'>,
     ) {
         this.index = index;
         this.slideId = slideId;
@@ -72,13 +78,21 @@ export class FSlide {
         this.hidden = slide.show === false;
         this.path = slide.path;
         this.rawPart = slide.rawPart;
+        let chartExs: readonly ChartExPart[] | undefined;
         let charts: readonly ChartPart[] | undefined;
         this.parts = {
             slide,
             ...related,
             charts: () => {
-                charts ??= Array.from(chartIds(slide.cSld.spTree.children), loadChart);
+                charts ??= Array.from(chartIds(slide.cSld.spTree.children, 'chartRId'), loadChart);
                 return charts;
+            },
+            chartExs: () => {
+                chartExs ??= Array.from(
+                    chartIds(slide.cSld.spTree.children, 'chartExRId'),
+                    loadChartEx,
+                );
+                return chartExs;
             },
         };
     }
@@ -89,6 +103,7 @@ export class FSlide {
             strict: this.strict,
             rawPart: this.rawPart,
             loadChart: this.loadChart,
+            loadChartEx: this.loadChartEx,
         });
         return this.cachedObjects;
     }

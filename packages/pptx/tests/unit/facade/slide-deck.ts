@@ -1,4 +1,5 @@
 import {
+    DRAWINGML_CHART_EX_NS,
     DRAWINGML_CHART_NS,
     DRAWINGML_CHART_STRICT_NS,
     DRAWINGML_MAIN_NS,
@@ -26,16 +27,35 @@ function nv(kind: string) {
 }
 const group = `${nv('GrpSp')}<p:grpSpPr/>`;
 function frame(id: string, prefix = 'c') {
-    return `<p:graphicFrame>${nv('GraphicFrame')}<p:xfrm/><a:graphic><a:graphicData uri="data"><${prefix}:chart r:id="${id}"/></a:graphicData></a:graphic></p:graphicFrame>`;
+    return graphicFrame(
+        prefix === 'cx'
+            ? `<cx:chart xmlns:r="${OFFICE_REL_NS}" r:id="${id}"/>`
+            : `<${prefix}:chart r:id="${id}"/>`,
+    );
+}
+function graphicFrame(payload: string) {
+    return `<p:graphicFrame>${nv('GraphicFrame')}<p:xfrm/><a:graphic><a:graphicData uri="data">${payload}</a:graphicData></a:graphic></p:graphicFrame>`;
 }
 function slide(objects = '', strict = false, attributes = '') {
     return strToU8(
-        `<p:sld ${attributes} xmlns:p="${strict ? PRESENTATION_STRICT_NS : PRESENTATION_NS}" xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}" xmlns:r="${strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS}" xmlns:c="${strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS}" xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><p:cSld><p:spTree>${group}${objects}</p:spTree></p:cSld></p:sld>`,
+        `<p:sld ${attributes} xmlns:p="${strict ? PRESENTATION_STRICT_NS : PRESENTATION_NS}" xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}" xmlns:r="${strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS}" xmlns:c="${strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS}" xmlns:cx="${DRAWINGML_CHART_EX_NS}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><p:cSld><p:spTree>${group}${objects}</p:spTree></p:cSld></p:sld>`,
     );
 }
 const chart = strToU8(
     `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart/></c:plotArea></c:chart></c:chartSpace>`,
 );
+const chartEx = strToU8(
+    `<chartSpace xmlns="${DRAWINGML_CHART_EX_NS}"><chartData><data id="1"><numDim type="val"><f>x</f></numDim></data></chartData><chart><plotArea><plotAreaRegion/></plotArea></chart></chartSpace>`,
+);
+function chartExRel(id: string, target: string, external = false) {
+    return rel(
+        id,
+        'chartEx',
+        target,
+        external,
+        'http://schemas.microsoft.com/office/2014/relationships',
+    );
+}
 function deck(
     options: {
         firstSlideNum?: number;
@@ -66,12 +86,14 @@ function deck(
                 rel('a', 'chart', '../a.xml') + (options.chartRel ?? rel('b', 'chart', '../b.xml')),
             ),
             '_rels/second.xml.rels': rels(
-                rel('other', 'chart', 'A.XML', false, OFFICE_REL_STRICT_NS),
+                rel('other', 'chart', 'A.XML', false, OFFICE_REL_STRICT_NS) +
+                    chartExRel('alias', 'EX.XML'),
             ),
+            'ex.xml': chartEx,
             'a.xml': chart,
             'b.xml': options.chartB ?? chart,
         }),
     );
 }
 
-export { deck, frame, group, nv, rel, slide };
+export { chartEx, chartExRel, deck, frame, graphicFrame, group, nv, rel, slide };

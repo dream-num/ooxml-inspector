@@ -210,7 +210,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | `xdr:` 三类锚点、五类图形对象（并列保留含超链接与创建标识的 `cNvPr` 和[专属非视觉属性](../drawingml.md)）、`contentPart` 引用及 [`mc:AlternateContent` 分支](../../research/xlsx/drawing-alternatives.md)，内部 `a:` 子树委托 `drawingml`。根元素 `CT_Drawing` 无 `<extLst>` |
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含配色方案、字体方案、填充/线条/效果/背景填充样式和 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 按锚点顺序收集各分支的普通图表，由 [`drawingml`](../drawingml.md) 解析 |
-| `xl/charts/chartEx*.xml` | `ChartExPart` | `ws.parts.chartEx()` / `cs.parts.chartEx()` | 首次调 `parts.chartEx()`，按路径缓存 | 按锚点顺序收集各分支的[扩展图表](../../research/drawingml/chart-ex.md)，由 [`drawingml`](../drawingml.md) 解析 |
+| `xl/charts/chartEx*.xml` | `ChartExPart` | `ws.parts.chartExs()` / `cs.parts.chartExs()` | 首次调 `parts.chartExs()`，按路径缓存 | 按锚点顺序收集各分支的[扩展图表](../../research/drawingml/chart-ex.md)，由 [`drawingml`](../drawingml.md) 解析 |
 | `xl/charts/style*.xml` | `ChartStylePart` | `wb.parts.chartStyle(chart)` | 首次请求该图表的样式，按目标路径缓存 | 沿普通图表或 ChartEx 的关系读取[样式声明](../../research/drawingml/chart-style.md) |
 | `xl/charts/colors*.xml` | `ChartColorStylePart` | `wb.parts.chartColorStyle(chart)` | 首次请求该图表的配色，按目标路径缓存 | 沿普通图表或 ChartEx 的关系读取[配色和变体](../../research/drawingml/chart-color-style.md) |
 
@@ -299,7 +299,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 `DrawingPart.anchors` 按文件顺序保留 `DrawingAnchorEntry`。直接锚点沿用 `DrawingAnchor` 的三种类型。`type` 为 `alternateContent` 时，`DrawingAnchorAlternateContent` 的各个 `choices`（`DrawingAnchorAlternateContentChoice`）和可选 `fallback`（`DrawingAnchorAlternateContentFallback`）分别持有自己的 `anchors`，可以为空或继续嵌套。锚点和组合图形内部的 `DrawingAlternateContentObject` 则在每个分支的 `objects` 中保留绘图对象。
 
-两种位置遵循 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)。读取器在每个 `Choice` 上保留 `requires` 原文及按当前作用域解析的 `requiresNamespaces`，区分缺失与空回退，校验所有已识别分支。宿主 `xdr:*` 元素不能直接放在 `mc:AlternateContent` 下。组合图形内经分支包裹的 `contentPart` 仍然非法。顶层分支、对象分支及组合图形共用 32 层嵌套上限。`parts.charts()` 与 `parts.chartEx()` 依次遍历每个锚点条目及其对象，遇到分支时先按顺序遍历全部选择，再遍历回退，保留重复引用。
+两种位置遵循 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)。读取器在每个 `Choice` 上保留 `requires` 原文及按当前作用域解析的 `requiresNamespaces`，区分缺失与空回退，校验所有已识别分支。宿主 `xdr:*` 元素不能直接放在 `mc:AlternateContent` 下。组合图形内经分支包裹的 `contentPart` 仍然非法。顶层分支、对象分支及组合图形共用 32 层嵌套上限。`parts.charts()` 与 `parts.chartExs()` 依次遍历每个锚点条目及其对象，遇到分支时先按顺序遍历全部选择，再遍历回退，保留重复引用。
 
 `<a:graphicData>` 中的 `cx:chart` 在 `DrawingGraphic.chartExRId` 上保留关系 ID（可经 `drawing.rawPart.resolveRel()` 定位目标），`c:chart` 与 `cx:chart` 均拒绝重复声明。
 
@@ -311,7 +311,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 ## 4. 错误边界（`XlsxError` 与下层错误透出）
 
-- 底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`）以及 `wb.parts.theme()`（`INVALID_THEME`）与 `parts.charts()`、`parts.chartEx()`、`wb.parts.chartStyle(chart)`、`wb.parts.chartColorStyle(chart)`（`INVALID_CHART`）触发的 `DrawingMlError` 原样透出（`DrawingMlError` 由本包重导出）。
+- 底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`）以及 `wb.parts.theme()`（`INVALID_THEME`）与 `parts.charts()`、`parts.chartExs()`、`wb.parts.chartStyle(chart)`、`wb.parts.chartColorStyle(chart)`（`INVALID_CHART`）触发的 `DrawingMlError` 原样透出（`DrawingMlError` 由本包重导出）。
 - `ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到 `DrawingMlError` 时，统一包装为 `XlsxError('INVALID_DRAWING', ..., { path, cause })`。
 - SpreadsheetML 领域结构与 Facade 参数错误抛出 `XlsxError`：
 

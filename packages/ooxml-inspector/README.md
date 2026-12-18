@@ -204,7 +204,7 @@ try {
 | Format | Status | Underlying Package |
 | --- | --- | --- |
 | `.xlsx` / `.xlsm` / `.xltx` | Supported | `@ooxml-inspector/xlsx` |
-| `.pptx` / `.pptm` / `.potx` | `FPresentation`, `FSlide`, `FSlideObject` (`FShape`, `FPicture`, `FConnector`, `FGroupShape`, `FGraphicFrame`, `FContentPart`), `NotesSlidePart`, `SlideLayoutPart`, `SlideMasterPart`, `ThemePart`, and `slide.parts.charts()` | `@ooxml-inspector/pptx` |
+| `.pptx` / `.pptm` / `.potx` | `FPresentation`, `FSlide`, `FSlideObject` (`FShape`, `FPicture`, `FConnector`, `FGroupShape`, `FGraphicFrame`, `FContentPart`), `NotesSlidePart`, `SlideLayoutPart`, `SlideMasterPart`, `ThemePart`, `slide.parts.charts()`, and `slide.parts.chartExs()` | `@ooxml-inspector/pptx` |
 | `.docx` | Not yet supported | — |
 
 ## License

@@ -1,4 +1,5 @@
 import {
+    DRAWINGML_CHART_EX_NS,
     readDrawingNonVisualGraphicFrameProps,
     readDrawingTransform2D,
 } from '@ooxml-inspector/drawingml';
@@ -12,8 +13,6 @@ import type { NonVisual } from './non-visual.js';
 import { BLACK_WHITE_MODES } from './types.js';
 import type { GraphicFrameObject, SlideGraphic } from './types.js';
 
-const CHART_EX_NS = 'http://schemas.microsoft.com/office/drawing/2014/chartex';
-
 function readGraphic(ctx: SlideContext, tag: XmlStartTag): SlideGraphic {
     let graphic: SlideGraphic | undefined;
     ctx.sequence(tag, ['a:graphicData'], (child) => {
@@ -26,7 +25,7 @@ function readGraphic(ctx: SlideContext, tag: XmlStartTag): SlideGraphic {
             if (item.namespace === ctx.chartNs) {
                 if (chartRId !== undefined) ctx.fail('Duplicate <c:chart>');
                 chartRId = ctx.relId(item);
-            } else if (item.namespace === CHART_EX_NS) {
+            } else if (item.namespace === DRAWINGML_CHART_EX_NS) {
                 if (chartExRId !== undefined) ctx.fail('Duplicate <cx:chart>');
                 chartExRId = ctx.relId(item, OFFICE_REL_NS);
             }

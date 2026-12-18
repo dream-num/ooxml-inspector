@@ -13,7 +13,7 @@
 
 - **锚点信息扁平挂载在顶层对象上**：`FWorksheet` 与 `FChartsheet` 对称提供 `drawingObjects()`、`shapes()`、`pictures()`。每个顶层对象携带 `anchor: FDrawingAnchor`（按 ECMA-376 Part 1 §20.5 补全 `editAs`、`fLocksWithSheet`、`fPrintsWithSheet` 默认值，原始 0-based `DrawingMarker` 与 EMU 坐标保持原样）；组合图形 `FDrawingGroupShape.children()` 内的子对象 `anchor` 为 `undefined`。
 - **展开两层 MCE 并保留组合层级**：按 ECMA-376 Part 3 §10.2.1–3 递归展开顶层锚点位（`DrawingAnchorAlternateContent`）与锚点/组合内对象位（`DrawingAlternateContentObject`）的 `<mc:AlternateContent>`。顶层 `shapes()` 与 `pictures()` 是直接顶层对象的显式子集投影，不隐式拍平 `FDrawingGroupShape`（组合内部坐标位于组合自身的 `chOff` / `chExt` 坐标系下）。
-- **三层下钻入口**：Part 级全分支下钻继续经 `ws.parts.drawing()` / `cs.parts.drawing()`、`parts.charts()`、`parts.chartEx()`；元素级下钻经 `obj.partModel` 与 `obj.anchor?.partModel`；未建模区块与原始分支经 `drawing.xmlDocument()` 查看。
+- **三层下钻入口**：Part 级全分支下钻继续经 `ws.parts.drawing()` / `cs.parts.drawing()`、`parts.charts()`、`parts.chartExs()`；元素级下钻经 `obj.partModel` 与 `obj.anchor?.partModel`；未建模区块与原始分支经 `drawing.xmlDocument()` 查看。
 
 ## 2. MCE（`mc:AlternateContent`）支持的 `Requires` 命名空间清单
 
@@ -43,7 +43,7 @@
   - **DrawingML 2010（`a14`）**：
     - `http://schemas.microsoft.com/office/drawing/2010/main`（Excel 原生复选框锚点与透视表切片器 `Requires="a14"`）。纳入该 URI 仅表示支持读取对应 `Choice` 内的 `xdr:` 锚点与已建模对象，未建模的 `a14` 私有子元素仍经所属 Part 的 `xmlDocument()` 查看。
 
-包含未列入上述清单的扩展命名空间（如 `asvg`、`a16` 等）的 `Choice` 会被跳过，解析器继续按顺序匹配后续 `Choice`；仅当全部 `Choice` 均未命中时才落回 `Fallback`（省略 `Fallback` 时展开为空）。需要检查未命中分支时，经 `parts.drawing()?.anchors` 或 `parts.drawing()?.xmlDocument()` 读取；文件级全分支图表收集仍由 `parts.charts()` 与 `parts.chartEx()` 承担。
+包含未列入上述清单的扩展命名空间（如 `asvg`、`a16` 等）的 `Choice` 会被跳过，解析器继续按顺序匹配后续 `Choice`；仅当全部 `Choice` 均未命中时才落回 `Fallback`（省略 `Fallback` 时展开为空）。需要检查未命中分支时，经 `parts.drawing()?.anchors` 或 `parts.drawing()?.xmlDocument()` 读取；文件级全分支图表收集仍由 `parts.charts()` 与 `parts.chartExs()` 承担。
 
 ## 3. 公开契约
 
@@ -206,4 +206,4 @@ export class FDrawingContentPart {
 ## 5. 候选建议（未纳入当前契约）
 
 - **切片器视图跨 Part 匹配**：`FDrawingGraphicFrame.partModel.graphic.slicers` 保留切片器视图名称声明；跨 `ws.parts.slicers()` 的名称匹配留待切片器 Facade 专题在完成大小写与重名实测后再纳入。
-- **工作表级 `charts()` 门面**：`ws.parts.charts()` / `ws.parts.chartEx()` 负责文件级全分支收集；工作表级 MCE 折叠图表快捷入口待真实消费反馈后再决定是否引入。
+- **工作表级 `charts()` 门面**：`ws.parts.charts()` / `ws.parts.chartExs()` 负责文件级全分支收集；工作表级 MCE 折叠图表快捷入口待真实消费反馈后再决定是否引入。

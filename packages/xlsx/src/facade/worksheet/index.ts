@@ -183,7 +183,7 @@ export class FWorksheet {
             charts: () => this.loadChartParts(),
             slicers: () => this.loadSlicers(),
             formControlProperties: relLoader.createFormControlPropertiesLoader(part),
-            chartEx: () => this.loadChartExParts(),
+            chartExs: () => this.loadChartExParts(),
         };
     }
 

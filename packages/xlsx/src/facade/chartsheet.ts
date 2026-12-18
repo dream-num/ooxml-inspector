@@ -21,7 +21,7 @@ export interface ChartsheetParts {
     /** 按锚点顺序按需流式解析并缓存当前图表工作表绘图内各分支引用的普通图表 Part（`xl/charts/chart*.xml`）。 */
     charts(): readonly ChartPart[];
     /** 按锚点和各分支声明顺序读取 ChartEx 部件，保留重复引用。 */
-    chartEx(): readonly ChartExPart[];
+    chartExs(): readonly ChartExPart[];
 }
 
 /**
@@ -77,7 +77,7 @@ export class FChartsheet {
             chartsheet: part,
             drawing: () => this.loadDrawingVariant().drawing,
             charts: () => this.loadChartParts(),
-            chartEx: () => this.loadChartExParts(),
+            chartExs: () => this.loadChartExParts(),
         };
     }
 

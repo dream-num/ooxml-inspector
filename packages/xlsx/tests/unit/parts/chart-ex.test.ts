@@ -61,11 +61,11 @@ it('按绘图分支顺序保留重复引用，工作表和图表工作表共享�
     const wb = workbook();
     const ws = wb.worksheetAt(0)?.parts;
     const cs = wb.chartsheetAt(0)?.parts;
-    const charts = cs?.chartEx();
+    const charts = cs?.chartExs();
     expect(charts?.map((c) => c.path)).toEqual(['/assets/a.xml', '/assets/b.xml', '/assets/a.xml']);
-    expect(cs?.chartEx()).toBe(charts);
+    expect(cs?.chartExs()).toBe(charts);
     expect(charts?.[0]).toBe(charts?.[2]);
-    expect(ws?.chartEx()[1]).toBe(charts?.[1]);
+    expect(ws?.chartExs()[1]).toBe(charts?.[1]);
     expect(cs?.charts()).toEqual([]);
 });
 it.each([
@@ -77,7 +77,7 @@ it.each([
 ])('缺失或错误关系仅在请求扩展图表时报错 %#', (relationship, path) => {
     const parts = workbook(relationship).worksheetAt(0)?.parts;
     expect(parts?.charts()).toEqual([]);
-    expect(() => parts?.chartEx()).toThrowError(
+    expect(() => parts?.chartExs()).toThrowError(
         expect.objectContaining({ code: 'INVALID_CHART', path }),
     );
 });
@@ -85,7 +85,7 @@ it('损坏的扩展图表延迟到读取时才报错，不会缓存为成功', (
     const parts = workbook(undefined, '<bad/>').chartsheetAt(0)?.parts;
     expect(parts?.charts()).toEqual([]);
     for (let i = 0; i < 2; i++)
-        expect(() => parts?.chartEx()).toThrowError(
+        expect(() => parts?.chartExs()).toThrowError(
             expect.objectContaining({ code: 'INVALID_CHART', path: '/assets/a.xml' }),
         );
 });
