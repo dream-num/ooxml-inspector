@@ -1,0 +1,124 @@
+import {
+    DRAWINGML_CHART_NS,
+    DRAWINGML_CHART_STRICT_NS,
+    DRAWINGML_MAIN_NS,
+    DRAWINGML_MAIN_STRICT_NS,
+} from '@ooxml-inspector/drawingml';
+import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import {
+    OFFICE_REL_NS,
+    OFFICE_REL_STRICT_NS,
+    PRESENTATION_STRICT_NS,
+} from '../../common/namespace.js';
+import { parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../../common/xml-attr.js';
+import { PptxError } from '../../errors.js';
+import type { PptxErrorCode } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { ModifiedExtensions } from './types.js';
+
+/** 同一画布内共享游标、命名空间及宿主 Part 的错误上下文。 */
+export class SlideContext {
+    readonly dmlNs: string;
+    readonly chartNs: string;
+    readonly relNs: string;
+    constructor(
+        readonly r: XmlReader,
+        readonly pmlNs: string,
+        readonly code: PptxErrorCode,
+        readonly path: string,
+    ) {
+        const strict = pmlNs === PRESENTATION_STRICT_NS;
+        this.dmlNs = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
+        this.chartNs = strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS;
+        this.relNs = strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+    }
+
+    fail(message: string): never {
+        throw new PptxError(this.code, `${message} in ${this.path}`, { path: this.path });
+    }
+
+    required<T>(value: T | undefined, name: string): T {
+        if (value === undefined) this.fail(`Missing required ${name}`);
+        return value;
+    }
+
+    bool(tag: XmlStartTag, name: string) {
+        const raw = tag.attr(name);
+        if (raw === undefined) return undefined;
+        return parseXmlBoolean(raw) ?? this.fail(`Invalid boolean ${tag.name}/@${name}`);
+    }
+
+    idx(tag: XmlStartTag) {
+        const raw = tag.attr('idx');
+        if (raw === undefined) return undefined;
+        return parseUnsignedInt(raw) ?? this.fail(`Invalid ${tag.name}/@idx`);
+    }
+
+    enumAttr<const T extends string>(
+        tag: XmlStartTag,
+        name: string,
+        values: readonly T[],
+    ): T | undefined {
+        const raw = tag.attr(name);
+        if (raw === undefined) return undefined;
+        const value = trimXmlWs(raw);
+        return (
+            values.find((item) => item === value) ??
+            this.fail(`Invalid ${tag.name}/@${name} ${JSON.stringify(raw)}`)
+        );
+    }
+
+    relId(tag: XmlStartTag, ns = this.relNs): string {
+        const id = tag.attr('id', ns);
+        if (id === undefined || !trimXmlWs(id)) this.fail(`Missing required r:id on <${tag.name}>`);
+        return id;
+    }
+
+    extensions() {
+        return readExtLst(this.r, this.pmlNs, this.code, this.path);
+    }
+
+    modifiedExtensions(tag?: XmlStartTag): ModifiedExtensions {
+        if (!tag) return { extLstMod: undefined, extLst: [] };
+        return { extLstMod: this.bool(tag, 'mod'), extLst: this.extensions() };
+    }
+
+    /** 单次出现的子元素按序读取。选择组可将多个标签归入同一个位置。 */
+    sequence(
+        parent: XmlStartTag,
+        order: readonly string[],
+        read: (child: XmlStartTag, key: string) => void,
+        options?: {
+            required?: readonly string[];
+            classify?: (child: XmlStartTag) => string | undefined;
+        },
+    ) {
+        let last = -1;
+        const advance = (stage: number) => {
+            // 跳过必填位置时立即报错，避免后续子树的错误掩盖首个结构错误。
+            for (let i = last + 1; i < stage; i++) {
+                const name = order[i];
+                if (name !== undefined && options?.required?.includes(name)) {
+                    this.fail(
+                        `Missing required <${name.startsWith('#') ? name.slice(1) : name}> in <${parent.name}>`,
+                    );
+                }
+            }
+            last = stage;
+        };
+        this.r.readChildren((child) => {
+            if (child.namespace !== this.pmlNs && child.namespace !== this.dmlNs) return;
+            const key =
+                options?.classify?.(child) ??
+                (child.namespace === this.pmlNs ? child.name : `a:${child.name}`);
+            const stage = order.indexOf(key);
+            if (stage <= last)
+                this.fail(
+                    `Unexpected, duplicate or out-of-order <${child.name}> in <${parent.name}>`,
+                );
+            advance(stage);
+            read(child, key);
+        });
+        advance(order.length);
+    }
+}
