@@ -30,5 +30,6 @@
 
 | 文件 | 覆盖规则 | 研究档案 |
 | --- | --- | --- |
+| [`powerpoint-native/common-slide/shapes-and-background.pptx`](./powerpoint-native/common-slide/shapes-and-background.pptx) | PowerPoint 原生 2 页演示文稿：第 1 页含居中标题/副标题占位符（`<p:ph>`）、圆角矩形自选形状（`<p:sp>` 含 `<p:style>` 与 `<p:txBody>`）及直线连接符（`<p:cxnSp>`）；第 2 页含纯色背景（`<p:bg>/<p:bgPr>`）、独立文本框（`<p:cNvSpPr txBox="1"/>`）与 2×2 表格框架（`<p:graphicFrame>`）；母版含 `<p:bg>/<p:bgRef idx="1001">` | [common-slide.md](../../../../docs/research/pptx/common-slide.md) |
 | [`powerpoint-native/presentation/empty-widescreen.pptx`](./powerpoint-native/presentation/empty-widescreen.pptx) | PowerPoint 原生新建的 0 页宽屏演示文稿（省略 `<p:sldIdLst>`、`<p:sldSz cx="12192000" cy="6858000"/>` 省略 `type`、`saveSubsetFonts="1"`、`autoCompressPictures="0"`） | [presentation.md](../../../../docs/research/pptx/presentation.md) |
 | [`powerpoint-native/presentation/slides-and-size.pptx`](./powerpoint-native/presentation/slides-and-size.pptx) | PowerPoint 原生 2 页演示文稿、4:3 屏幕尺寸（`type="screen4x3"`）与 `firstSlideNum="3"` | [presentation.md](../../../../docs/research/pptx/presentation.md) |
