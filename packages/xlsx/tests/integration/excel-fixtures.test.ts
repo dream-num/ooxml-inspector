@@ -2116,6 +2116,50 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('读取 Excel 设置的宽高比锁定，保留取消锁定后的空 picLocks', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/object-locks.xlsx'));
+        const drawing = wb.worksheetAt(0)?.parts.drawing();
+        expect(drawing?.anchors.map((anchor) => anchor.object)).toMatchObject([
+            { type: 'sp', cNvSpPr: { spLocks: { noChangeAspect: true } } },
+            {
+                type: 'graphicFrame',
+                cNvGraphicFramePr: { graphicFrameLocks: { noChangeAspect: true } },
+            },
+            { type: 'pic', cNvPicPr: { picLocks: { noChangeAspect: undefined } } },
+            {
+                type: 'cxnSp',
+                cNvCxnSpPr: {
+                    cxnSpLocks: { noChangeAspect: true },
+                    stCxn: undefined,
+                    endCxn: undefined,
+                },
+            },
+        ]);
+        expect(drawing?.anchors.map((anchor) => anchor.clientData.fLocksWithSheet)).toEqual([
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+        ]);
+    });
+
+    it('按需读取缺少连接点索引的端点时，保留绘图路径和错误原因', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/object-locks.xlsx'));
+        const part = 'xl/drawings/drawing1.xml';
+        const xml = strFromU8(files[part] ?? new Uint8Array());
+        files[part] = strToU8(
+            xml.replace('</xdr:cNvCxnSpPr>', '<a:endCxn id="2"/></xdr:cNvCxnSpPr>'),
+        );
+        const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
+        expect(() => sheet?.parts.drawing()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({ code: 'INVALID_DRAWING', name: 'DrawingMlError' }),
+            }),
+        );
+    });
+
     it('形状和图片的点击链接分别引用工作簿内位置和外部网址', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/drawing-hyperlinks.xlsx'));
         const drawing = wb.worksheetAt(0)?.parts.drawing();

@@ -55,10 +55,10 @@ describe('parts/drawing (parseDrawingPart, FWorksheet.drawingPart, FChartsheet.d
                     <xdr:from><xdr:col>0</xdr:col><xdr:colOff>10</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>20</xdr:rowOff></xdr:from>
                     <xdr:to><xdr:col>2</xdr:col><xdr:colOff>30</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>40</xdr:rowOff></xdr:to>
                     <xdr:grpSp>
-                        <xdr:nvGrpSpPr><xdr:cNvPr id="1" name="Group1"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>
+                        <xdr:nvGrpSpPr><xdr:cNvPr id="1" name="Group1"/><xdr:cNvGrpSpPr><a:grpSpLocks noUngrp="1"/></xdr:cNvGrpSpPr></xdr:nvGrpSpPr>
                         <xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/><a:chOff x="0" y="0"/><a:chExt cx="100" cy="100"/></a:xfrm></xdr:grpSpPr>
                         <xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Box"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"/></xdr:spPr><xdr:txBody><a:bodyPr/><a:p><a:r><a:t>Inside Group</a:t></a:r></a:p></xdr:txBody></xdr:sp>
-                        <xdr:cxnSp><xdr:nvCxnSpPr><xdr:cNvPr id="3" name="Line"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr><xdr:spPr><a:prstGeom prst="line"/></xdr:spPr></xdr:cxnSp>
+                        <xdr:cxnSp><xdr:nvCxnSpPr><xdr:cNvPr id="3" name="Line"/><xdr:cNvCxnSpPr><a:stCxn id="2" idx="0"/><a:endCxn id="99" idx="7"/></xdr:cNvCxnSpPr></xdr:nvCxnSpPr><xdr:spPr><a:prstGeom prst="line"/></xdr:spPr></xdr:cxnSp>
                     </xdr:grpSp>
                     <xdr:clientData fLocksWithSheet="0" fPrintsWithSheet="1"/>
                 </xdr:twoCellAnchor>
@@ -104,6 +104,10 @@ describe('parts/drawing (parseDrawingPart, FWorksheet.drawingPart, FChartsheet.d
             expect(a0.object.type).toBe('grpSp');
             if (a0.object.type === 'grpSp') {
                 expect(a0.object.children).toHaveLength(2);
+                expect(a0.object.cNvGrpSpPr.grpSpLocks?.noUngrp).toBe(true);
+                expect(a0.object.children[1]).toMatchObject({
+                    cNvCxnSpPr: { stCxn: { id: 2, idx: 0 }, endCxn: { id: 99, idx: 7 } },
+                });
                 const sp = a0.object.children[0];
                 expect(sp?.type).toBe('sp');
                 if (sp?.type === 'sp' && sp.txBody) {
@@ -169,12 +173,15 @@ describe('parts/drawing (parseDrawingPart, FWorksheet.drawingPart, FChartsheet.d
                     `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_STRICT_NS}/drawing" Target="../drawings/drawing1.xml"/></Relationships>`,
                 ),
                 'xl/drawings/drawing1.xml': strToU8(
-                    `<xdr:wsDr xmlns:xdr="${XDR_STRICT_NS}" xmlns:a="${DRAWINGML_MAIN_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}"><xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="10" cy="10"/><xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="1" name="C"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm/><a:graphic><a:graphicData uri="${DRAWINGML_CHART_STRICT_NS}"><c:chart xmlns:c="${DRAWINGML_CHART_STRICT_NS}" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`,
+                    `<xdr:wsDr xmlns:xdr="${XDR_STRICT_NS}" xmlns:a="${DRAWINGML_MAIN_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}"><xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="10" cy="10"/><xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="1" name="C"/><xdr:cNvGraphicFramePr><a:graphicFrameLocks noDrilldown="1"/></xdr:cNvGraphicFramePr></xdr:nvGraphicFramePr><xdr:xfrm/><a:graphic><a:graphicData uri="${DRAWINGML_CHART_STRICT_NS}"><c:chart xmlns:c="${DRAWINGML_CHART_STRICT_NS}" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`,
                 ),
             }),
         );
         const wsDrawing = strictWb.worksheet('S1')?.parts.drawing();
         expect(wsDrawing?.anchors).toHaveLength(1);
+        expect(wsDrawing?.anchors[0]?.object).toMatchObject({
+            cNvGraphicFramePr: { graphicFrameLocks: { noDrilldown: true } },
+        });
         const cs = strictWb.chartsheet('C1');
         expect(cs).toBeDefined();
         if (cs) {

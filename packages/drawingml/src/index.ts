@@ -120,6 +120,26 @@ export type {
     DrawingSize2D,
     DrawingTransform2D,
 } from './main/geometry.js';
+export {
+    readDrawingNonVisualShapeProps,
+    readDrawingNonVisualPictureProps,
+    readDrawingNonVisualConnectorProps,
+    readDrawingNonVisualGraphicFrameProps,
+    readDrawingNonVisualGroupShapeProps,
+} from './main/non-visual-locks.js';
+export type {
+    DrawingConnection,
+    DrawingNonVisualShapeProps,
+    DrawingShapeLocks,
+    DrawingNonVisualPictureProps,
+    DrawingPictureLocks,
+    DrawingNonVisualConnectorProps,
+    DrawingConnectorLocks,
+    DrawingNonVisualGraphicFrameProps,
+    DrawingGraphicFrameLocks,
+    DrawingNonVisualGroupShapeProps,
+    DrawingGroupShapeLocks,
+} from './main/non-visual-locks.js';
 export type {
     DrawingAdjPoint2D,
     DrawingAdjustHandle,
