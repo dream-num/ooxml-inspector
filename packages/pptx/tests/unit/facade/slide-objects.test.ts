@@ -7,7 +7,7 @@ import {
     PRESENTATION_STRICT_NS,
 } from '../../../src/common/namespace.js';
 import { PptxError } from '../../../src/errors.js';
-import { deck, frame, group, nv, rel, slide } from './slide-deck.js';
+import { chartExRel, deck, frame, graphicFrame, group, nv, rel, slide } from './slide-deck.js';
 
 function shape(paragraphs?: string) {
     const body = paragraphs === undefined ? '' : `<p:txBody><a:bodyPr/>${paragraphs}</p:txBody>`;
@@ -135,14 +135,44 @@ describe('幻灯片画布门面', () => {
         ]);
     });
 
+    it.each([
+        ['cx1', false],
+        ['cx1', true],
+        ['cx', false],
+        ['cx', true],
+    ] as const)('选择扩展图表分支 %s（strict=%s）', (requires, strict) => {
+        const page = firstPage(
+            `<mc:AlternateContent>
+                <mc:Choice xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" Requires="${requires}">${frame('ex', 'cx')}</mc:Choice>
+                <mc:Fallback>${shape()}</mc:Fallback>
+            </mc:AlternateContent>`,
+            chartExRel('ex', '../ex.xml'),
+            strict,
+        );
+        const [selected] = page.objects();
+        if (selected?.kind !== 'graphicFrame') expect.fail('缺少扩展图表');
+        expect(selected.chart()).toBeUndefined();
+        expect(selected.chartEx()?.path).toBe('/ex.xml');
+        expect(selected.chartEx()).toBe(page.parts.chartExs()[0]);
+    });
+
+    it('扩展图表分支同时要求未知命名空间时回退', () => {
+        const page = firstPage(`<mc:AlternateContent xmlns:unknown="http://example.com/unknown">
+            <mc:Choice xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" Requires="cx1 unknown">${frame('bad', 'cx')}</mc:Choice>
+            <mc:Fallback>${shape()}</mc:Fallback>
+        </mc:AlternateContent>`);
+        expect(page.objects()).toMatchObject([{ kind: 'shape' }]);
+        expectRetry(() => page.parts.chartExs(), true);
+    });
+
     it('递归展开命中和回退分支，保留组合层级与顶层投影缓存，不建树或访问关系', () => {
         const parse = vi.spyOn(XmlDocument, 'parseBytes');
         const inner = `<mc:AlternateContent xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"><mc:Choice Requires="a14">${content('skip')}</mc:Choice><mc:Fallback>${picture('r:embed="broken"')}</mc:Fallback></mc:AlternateContent>`;
         const nested = `<p:grpSp>${group}${shape()}<p:grpSp>${group}${inner}</p:grpSp></p:grpSp>`;
-        const objects = `${shape()}<mc:AlternateContent xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex">
-            <mc:Choice Requires="cx1">${content('skip')}</mc:Choice>
+        const objects = `${shape()}<mc:AlternateContent xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main">
+            <mc:Choice Requires="p14">${content('skip')}</mc:Choice>
             <mc:Fallback><mc:AlternateContent><mc:Choice Requires="a">${inner}${nested}</mc:Choice></mc:AlternateContent></mc:Fallback>
-        </mc:AlternateContent><mc:AlternateContent><mc:Choice Requires="cx">${shape()}</mc:Choice></mc:AlternateContent>${frame('bad')}${content('bad')}`;
+        </mc:AlternateContent><mc:AlternateContent><mc:Choice xmlns:u="http://example.com/unknown" Requires="u">${shape()}</mc:Choice></mc:AlternateContent>${frame('bad')}${content('bad')}`;
         const page = firstPage(objects);
         const lookup = vi.spyOn(page.rawPart, 'relationship');
         const bytes = vi.spyOn(page.rawPart, 'bytes');
@@ -175,7 +205,7 @@ describe('幻灯片画布门面', () => {
 
     it('未命中分支的损坏引用只影响全分支图表收集', () => {
         const page = firstPage(
-            `<mc:AlternateContent><mc:Choice Requires="cx">${picture('r:embed="bad"')}${frame('bad')}</mc:Choice><mc:Fallback>${frame('a')}</mc:Fallback></mc:AlternateContent>`,
+            `<mc:AlternateContent><mc:Choice xmlns:u="http://example.com/unknown" Requires="u">${picture('r:embed="bad"')}${frame('bad')}</mc:Choice><mc:Fallback>${frame('a')}</mc:Fallback></mc:AlternateContent>`,
         );
         const [selected] = page.objects();
         if (selected?.kind !== 'graphicFrame') expect.fail('缺少图表');
@@ -218,13 +248,15 @@ describe('画布关系按需解引用', () => {
         if (!pic) expect.fail('缺少图片');
         expectRetry(() => pic.imagePart());
     });
-    it('仅标准图表与文件级入口共享缓存', () => {
-        const page = firstPage(frame('a') + frame('ex', 'cx'));
-        const [standard, extended] = page.objects();
-        if (standard?.kind !== 'graphicFrame' || extended?.kind !== 'graphicFrame')
+    it('标准图表与表格不解引用扩展图表', () => {
+        const page = firstPage(frame('a') + graphicFrame('<a:tbl/>'));
+        const [standard, table] = page.objects();
+        if (standard?.kind !== 'graphicFrame' || table?.kind !== 'graphicFrame')
             expect.fail('缺少框架');
         expect(standard.chart()).toBe(page.parts.charts()[0]);
-        expect(extended.chart()).toBeUndefined();
+        expect(standard.chartEx()).toBeUndefined();
+        expect(table.chart()).toBeUndefined();
+        expect(table.chartEx()).toBeUndefined();
     });
     it.each([
         '',

@@ -10,6 +10,8 @@ Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，
 - **保留组合层级**：`FSlide.objects()` 与 `FGroupShape.children()` 按 `<p:spTree>` / `<p:grpSp>` 声明顺序返回树形结构，不隐式拍平嵌套组合（组合内部坐标位于组合自身的 `chOff` / `chExt` 坐标系下）。`FSlide.shapes()` 与 `FSlide.pictures()` 是直接顶层对象的显式子集投影。
 - **三层下钻入口**：Part 级下钻统一经 `.parts`，元素级下钻统一经 `.partModel`，XML Tree 与 OPC 容器经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
 
+图表查询分为两组。文件级入口 `SlideParts.charts(): readonly ChartPart[]` 和 `SlideParts.chartExs(): readonly ChartExPart[]` 收集所有分支，保留声明顺序和重复引用。对象级入口 `FGraphicFrame.chart(): ChartPart | undefined` 和 `FGraphicFrame.chartEx(): ChartExPart | undefined` 只读取当前框架中对应的引用。
+
 ## 2. MCE（`mc:AlternateContent`）支持的 `Requires` 命名空间清单
 
 遵循[跨格式 MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)，`FSlide.objects()` 与 `FGroupShape.children()` 按 ECMA-376 Part 3 §10.2.1–3 递归展开对象位 `<mc:AlternateContent>`。按文档顺序选第一个所有 `requiresNamespaces` 均在下方支持清单内的 `Choice`，无匹配则用 `Fallback`（省略 `Fallback` 则展开为空）。
@@ -21,13 +23,17 @@ Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，
   - `http://schemas.openxmlformats.org/drawingml/2006/main`（DrawingML Main）
   - `http://schemas.openxmlformats.org/drawingml/2006/chart`（DrawingML Chart）
   - `http://schemas.openxmlformats.org/officeDocument/2006/relationships`（Office Relationships）
+  - `http://schemas.microsoft.com/office/drawing/2014/chartex`（`cx`）
+  - `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex`（`cx1`）
 - **Strict 幻灯片**：
   - `http://purl.oclc.org/ooxml/presentationml/main`
   - `http://purl.oclc.org/ooxml/drawingml/main`
   - `http://purl.oclc.org/ooxml/drawingml/chart`
   - `http://purl.oclc.org/ooxml/officeDocument/relationships`
+  - `http://schemas.microsoft.com/office/drawing/2014/chartex`（`cx`）
+  - `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex`（`cx1`）
 
-尚未在本包接入的扩展命名空间（如 `p14`、`a14`、`cx1`、`asvg`）不在上述清单内，对应 `Choice` 自动落回 `Fallback`。需要检查未命中分支时，经 `slide.parts.slide.cSld.spTree` 或 `slide.xmlDocument()` 读取；文件级全分支图表收集仍由 `slide.parts.charts()` 承担。
+两种变体均支持 MS-ODRAWXML §5.22 的 ChartEx 载荷命名空间 `cx`，以及 Excel for Mac 16.115.3 在 `Choice/@Requires` 中使用的 `cx1`（见[扩展图表关系与兼容分支](../../research/pptx/slide.md#扩展图表关系与兼容分支)）。若 `Requires` 还包含不支持的命名空间（如 `p14`、`a14`、`cx2`、`asvg`），继续检查后续分支。需要检查未命中分支时，经 `slide.parts.slide.cSld.spTree` 或 `slide.xmlDocument()` 读取；文件级全分支图表收集由 `slide.parts.charts()` 与 `slide.parts.chartExs()` 分别承担。
 
 ## 3. 核心 API 契约
 
@@ -140,6 +146,9 @@ export class FGraphicFrame {
 
     /** 有 graphic.chartRId 时复用演示文稿规范路径缓存返回 ChartPart；无 chartRId 时返回 undefined。 */
     chart(): ChartPart | undefined;
+
+    /** 仅解引用扩展图表，标准图表与表格返回 undefined。 */
+    chartEx(): ChartExPart | undefined;
 }
 
 export class FContentPart {
@@ -152,6 +161,8 @@ export class FContentPart {
 }
 ```
 
+`FGraphicFrame.chartEx()` 与 `slide.parts.chartExs()` 按演示文稿内的规范路径共享 `ChartExPart`。关系缺失、类型不符、外部目标、目标缺失或目标 XML 的 ChartEx 结构非法时抛出 `DrawingMlError('INVALID_CHART')`。底层 `OpcError` 和 XML 语法错误 `XmlError` 原样透出。
+
 ## 4. 关系解引用与错误边界
 
 关系解引用只在调用对应方法时按需执行，**不缓存失败结果**；`objects()` / `shapes()` / `pictures()` / `children()` 仅在内存包装对象并缓存结果数组，不触发 OPC 关系校验或 `xmlDocument()` 解析。
@@ -161,6 +172,7 @@ export class FContentPart {
 | `FPicture.imagePart()` | `blipFill.blip?.embed === undefined` → `undefined` | 经本页内部 `image` 关系（Transitional / Strict）解析得到的目标 `Part`（不校验图片二进制内容） | 关系缺失、指向外部、类型非 `image` 或目标 Part 缺失 → `PptxError('INVALID_SLIDE')` |
 | `FPicture.imageLink()` | `blipFill.blip?.link === undefined` → `undefined` | 外部关系（`TargetMode="External"`）返回原始 `rel.target`；内部关系返回 `rawPart.resolveRelTarget(rId) ?? rel.target` | 关系缺失或类型非 `image` → `PptxError('INVALID_SLIDE')` |
 | `FGraphicFrame.chart()` | `graphic.chartRId === undefined` → `undefined` | 经本页内部 `chart` 关系并复用演示文稿规范路径缓存返回 `ChartPart` | 关系缺失、指向外部、类型非 `chart` 或目标 Part 缺失 → `DrawingMlError('INVALID_CHART')` |
+| `FGraphicFrame.chartEx()` | `graphic.chartExRId === undefined` → `undefined` | 经本页内部 `chartEx` 关系返回 `ChartExPart` | 关系或扩展图表声明非法 → `DrawingMlError('INVALID_CHART')` |
 | `FContentPart.targetPart()` | `rId` 必填 | 经本页内部关系解析得到的目标 `Part`（不限定关系类型，匹配 `CT_Rel` 开放语义） | 关系缺失、指向外部或目标 Part 缺失 → `PptxError('INVALID_SLIDE')` |
 
 ## 5. 候选建议（未纳入当前契约）

@@ -1,8 +1,10 @@
 import { DrawingMlError } from '@ooxml-inspector/drawingml';
+import { OpcError } from '@ooxml-inspector/opc';
+import { XmlError } from '@ooxml-inspector/xml';
 import { strToU8 } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import { FSlide } from '../../../src/facade/slide/index.js';
-import { deck, frame, group, rel } from './slide-deck.js';
+import { chartEx, chartExRel, deck, frame, graphicFrame, group, rel, slide } from './slide-deck.js';
 
 describe('幻灯片按需加载', () => {
     it('按文档顺序与 ID 复用门面，按规范路径共享底层模型', () => {
@@ -105,6 +107,119 @@ describe('幻灯片按需加载', () => {
         if (!first || !part) expect.fail('缺少幻灯片或图表');
         const spy = vi.spyOn(part, 'bytes');
         for (let i = 0; i < 2; i++) expect(() => first.parts.charts()).toThrow(DrawingMlError);
+        expect(spy).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('扩展图表按需加载', () => {
+    it('扩展图表缺少必填 r:id 时按宿主幻灯片结构错误失败且可重试', () => {
+        const pres = deck({ objects: graphicFrame('<cx:chart/>') });
+        const part = pres.rawPackage.part('/pages/one.xml');
+        if (!part) expect.fail('缺少第一页');
+        const spy = vi.spyOn(part, 'bytes');
+        for (let i = 0; i < 2; i++)
+            expect(() => pres.slideAt(0)).toThrow(
+                expect.objectContaining({
+                    name: 'PptxError',
+                    code: 'INVALID_SLIDE',
+                    path: part.path,
+                }),
+            );
+        expect(spy).toHaveBeenCalledTimes(2);
+    });
+
+    it('按声明顺序遍历组合和全部分支，保留重复引用并按规范路径跨页共享', () => {
+        const x = frame('x', 'cx');
+        const y = frame('y', 'cx');
+        const objects = `${x}${frame('a')}<p:grpSp>${group}${y}<mc:AlternateContent>
+            <mc:Choice Requires="cx">${y}${x}</mc:Choice>
+            <mc:Choice Requires="c">${x}</mc:Choice>
+            <mc:Fallback>${y}</mc:Fallback>
+        </mc:AlternateContent></p:grpSp>`;
+        const [one, two] = deck({
+            objects,
+            chartRel: chartExRel('x', '../ex.xml') + chartExRel('y', '../b.xml'),
+            chartB: chartEx,
+            second: slide(frame('alias', 'cx')),
+        }).slides();
+        if (!one || !two) expect.fail('缺少幻灯片');
+        const charts = one.parts.chartExs();
+        expect(charts.map((c) => c.path)).toEqual([
+            '/ex.xml',
+            '/b.xml',
+            '/b.xml',
+            '/ex.xml',
+            '/ex.xml',
+            '/b.xml',
+        ]);
+        expect(one.parts.chartExs()).toBe(charts);
+        expect(charts[1]).toBe(charts[2]);
+        expect(two.parts.chartExs()[0]).toBe(charts[0]);
+        const [obj] = two.objects();
+        if (obj?.kind !== 'graphicFrame') expect.fail('缺少图形框架');
+        expect(obj.chartEx()).toBe(charts[0]);
+        expect(one.parts.charts().map((c) => c.path)).toEqual(['/a.xml']);
+        expect(two.parts.charts()).toEqual([]);
+    });
+
+    it.each([
+        ['', '/pages/one.xml'],
+        [rel('bad', 'chart', '../ex.xml'), '/pages/one.xml'],
+        [rel('bad', 'chartEx', '../ex.xml'), '/pages/one.xml'],
+        [chartExRel('bad', 'https://example.com/chart', true), '/pages/one.xml'],
+        [chartExRel('bad', '../missing.xml'), '/missing.xml'],
+    ])('扩展图表 r:id 对应的关系缺失或无效时可重试 #%#', (badRel, path) => {
+        const first = deck({
+            objects: frame('ok', 'cx') + frame('bad', 'cx'),
+            chartRel: chartExRel('ok', '../ex.xml') + badRel,
+        }).slideAt(0);
+        const obj = first?.objects()[1];
+        if (!first || obj?.kind !== 'graphicFrame') expect.fail('缺少扩展图表');
+        const lookup = vi.spyOn(first.rawPart, 'relationship');
+        for (const read of [first.parts.chartExs, first.parts.chartExs, () => obj.chartEx()]) {
+            expect(read).toThrow(
+                expect.objectContaining({ name: 'DrawingMlError', code: 'INVALID_CHART', path }),
+            );
+        }
+        expect(lookup.mock.calls.filter(([id]) => id === 'bad').length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('原样透出 OPC 错误，重试成功后缓存完整数组', () => {
+        const first = deck({
+            objects: frame('ex', 'cx'),
+            chartRel: chartExRel('ex', '../ex.xml'),
+        }).slideAt(0);
+        if (!first) expect.fail('缺少第一页');
+        const failure = new OpcError('INVALID_RELS', '关系损坏');
+        vi.spyOn(first.rawPart, 'resolveRel').mockImplementationOnce(() => {
+            throw failure;
+        });
+        expect(first.parts.chartExs).toThrow(expect.toSatisfy((error) => error === failure));
+        const charts = first.parts.chartExs();
+        expect(charts.map((c) => c.path)).toEqual(['/ex.xml']);
+        expect(first.parts.chartExs()).toBe(charts);
+    });
+
+    it.each([
+        ['<bad/>', DrawingMlError],
+        ['<bad', XmlError],
+    ] as const)('透传扩展图表解析错误且不缓存失败结果 #%#', (xml, error) => {
+        const pres = deck({
+            objects: frame('ex', 'cx'),
+            chartRel: chartExRel('ex', '../b.xml'),
+            chartB: strToU8(xml),
+        });
+        const first = pres.slideAt(0);
+        const obj = first?.objects()[0];
+        const part = pres.rawPackage.part('/b.xml');
+        if (!first || obj?.kind !== 'graphicFrame' || !part) expect.fail('缺少扩展图表');
+        const spy = vi.spyOn(part, 'bytes');
+        expect(() => obj.chartEx()).toThrow(error);
+        expect(first.parts.chartExs).toThrow(
+            error === XmlError
+                ? XmlError
+                : expect.objectContaining({ code: 'INVALID_CHART', path: '/b.xml' }),
+        );
         expect(spy).toHaveBeenCalledTimes(2);
     });
 });

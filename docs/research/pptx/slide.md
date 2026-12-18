@@ -1,6 +1,6 @@
 # 单页幻灯片（`ppt/slides/slide*.xml`）
 
-单页幻灯片由 `ppt/presentation.xml` `<p:sldIdLst>` 中的 `<p:sldId id="..." r:id="..."/>` 经 `ppt/_rels/presentation.xml.rels` 的 `slide` 关系定位，根元素为 `<p:sld>`（`CT_Slide`）。PowerPoint 原生常规可见幻灯片省略 `show`、`showMasterSp`、`showMasterPhAnim` 三个可选布尔属性，仅写出 `<p:cSld>` 与 `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`；页面使用的版式由对应 `slide*.xml.rels` 的 `slideLayout` 关系指向，图表由 `chart` 关系指向。
+单页幻灯片由 `ppt/presentation.xml` `<p:sldIdLst>` 中的 `<p:sldId id="..." r:id="..."/>` 经 `ppt/_rels/presentation.xml.rels` 的 `slide` 关系定位，根元素为 `<p:sld>`（`CT_Slide`）。PowerPoint 原生常规可见幻灯片省略 `show`、`showMasterSp`、`showMasterPhAnim` 三个可选布尔属性，仅写出 `<p:cSld>` 与 `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`；页面使用的版式由对应 `slide*.xml.rels` 的 `slideLayout` 关系指向，标准图表由 `chart` 关系指向。
 
 ## 规范
 
@@ -25,6 +25,12 @@
     - `<a:masterClrMapping/>`（`a:CT_EmptyElement`，§20.1.6.6）：沿用所属母版的颜色映射；
     - `<a:overrideClrMapping>`（`a:CT_ColorMapping`，§20.1.6.8）：覆写 12 个必填主题色槽位映射属性（`bg1`、`tx1`、`bg2`、`tx2`、`accent1`–`accent6`、`hlink`、`folHlink`，取值均为 `a:ST_ColorSchemeIndex` 12 个枚举：`dk1`、`lt1`、`dk2`、`lt2`、`accent1`–`accent6`、`hlink`、`folHlink`），内可含可选 `<a:extLst>`。
 
+### 扩展图表关系与兼容分支
+
+[MS-ODRAWXML §2.1.5](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/5d0d453e-adac-43be-a797-59b9916593dd) 规定扩展图表的关系类型为 `http://schemas.microsoft.com/office/2014/relationships/chartEx`。[§5.22 XSD](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/e2723b0a-9120-42a5-bd11-c252ccb13c1e) 的目标命名空间为 `http://schemas.microsoft.com/office/drawing/2014/chartex`，`cx:chart` 必填的 `r:id` 使用 2006 年的 OfficeDocument 关系命名空间。
+
+[Excel 绘图分支调研](../xlsx/drawing-alternatives.md)记录了 Excel for Mac 16.115.3（16.115.26112915，中文）原生瀑布图的 `mc:Choice Requires="cx1"`。其中 `cx1` 绑定到 `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex`，分支内的 `cx:chart` 仍使用 2014 年的命名空间。
+
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
 ### 原生写出
@@ -44,4 +50,6 @@ ECMA-376 Part 1 §19.2.1.26（`firstSlideNum`）与 §19.3.1.38（`show`）未�
 
 ## 未实测范围
 
-Windows PowerPoint、PowerPoint for the Web、PowerPoint 对隐藏母版图形（`showMasterSp="0"`）、`showMasterPhAnim="0"`、覆写颜色映射（`<a:overrideClrMapping>`）、`<p:transition>` / `<p:timing>`、幻灯片根级 `<p:extLst>`、嵌入式图表（`c:chart` / `cx:chart`）与 Strict OOXML 幻灯片的原生写出及重存行为均未实测。
+PowerPoint 原生创建与重存 ChartEx 图表的行为未实测。扩展图表的依据限于 MS-ODRAWXML 和上述 Excel 16.115.3 的兼容分支实测。
+
+Windows PowerPoint、PowerPoint for the Web、PowerPoint 对隐藏母版图形（`showMasterSp="0"`）、`showMasterPhAnim="0"`、覆写颜色映射（`<a:overrideClrMapping>`）、`<p:transition>` / `<p:timing>`、幻灯片根级 `<p:extLst>`、嵌入式标准图表（`c:chart`）与 Strict OOXML 幻灯片的原生写出及重存行为均未实测。

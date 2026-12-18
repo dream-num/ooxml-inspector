@@ -152,6 +152,7 @@ export class FPresentation {
 
 - `parts.slide: SlidePart` 经主 Part 的内部 `slide` 关系定位。每个位置独立缓存门面，同一演示文稿内按 OPC 返回的规范路径分别复用幻灯片与图表模型。
 - `parts.charts(): readonly ChartPart[]` 按声明顺序递归遍历形状树、组合和全部 MCE Choice 与 Fallback（遵循 [MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定) 中 `.parts.*` 收集规则，与 XLSX `ws.parts.charts()` 一致）。每个 `chartRId` 经本页内部 `chart` 关系定位，保留重复引用，排除 `chartExRId`。仅在全部成功后缓存数组，任何失败均可重试。
+- `slide.parts.chartExs(): readonly ChartExPart[]` 按同样的顺序只收集 `chartExRId`，保留重复引用。Strict 与 Transitional 均按 `http://schemas.microsoft.com/office/2014/relationships/chartEx` 匹配内部关系。与 `FGraphicFrame.chartEx()` 跨页共享规范路径相同的实例，全部成功后才缓存数组，失败可重试。
 - `slide.parts.notesSlide(): NotesSlidePart | undefined` 经当前幻灯片的 `notesSlide` 关系按需读取备注页，不依赖主 Part 的 `notesMasterId`，也不按页序推断路径。
 - `slide.parts.slideLayout(): SlideLayoutPart | undefined` 从当前幻灯片查找 `slideLayout` 关系。`slideMaster(): SlideMasterPart | undefined` 从该版式查找 `slideMaster` 关系。`theme(): ThemePart | undefined` 从该母版查找 `theme` 关系，不回退到主 Part 的主题，不合并 `themeOverride`。
 - 单条关系按 Strict / Transitional 类型匹配。缺少匹配关系或前置 Part 时缓存并返回 `undefined`，多条匹配或外部目标报错。演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例。前置加载、关系解析或目标解析失败均不缓存失败结果。
@@ -174,7 +175,8 @@ export class FPresentation {
 ## 4. 错误边界
 
 - 底层 ZIP/OPC 错误（`OpcError`）与 XML 语法/UTF-8 错误（`XmlError`）原样透出。
-- 主题关系多条、外部、目标缺失或主题 XML 非法时抛出 `DrawingMlError('INVALID_THEME')`。画布与文本样式内的 `DrawingMlError` 包装为宿主 Part 的 `PptxError` 并保留 `cause`。独立图表解析错误原样透出，任一分支的普通图表关系缺失、外部、类型不符或目标缺失时，`charts()` 抛出 `DrawingMlError('INVALID_CHART')`。
+- 主题关系多条、外部、目标缺失或主题 XML 非法时抛出 `DrawingMlError('INVALID_THEME')`。画布与文本样式内的 `DrawingMlError` 包装为宿主 Part 的 `PptxError` 并保留 `cause`。
+- 标准图表（`chart`）与扩展图表（`chartEx`）的关系缺失、外部、类型不符、目标缺失或目标图表结构非法时，对应的图表查询抛出 `DrawingMlError('INVALID_CHART')`。
 - PresentationML 领域错误抛出 `PptxError`：
 
 | `PptxError.code` | 触发条件 |

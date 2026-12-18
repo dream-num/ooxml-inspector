@@ -1,4 +1,5 @@
 import {
+    DRAWINGML_CHART_EX_NS,
     DRAWINGML_CHART_NS,
     DRAWINGML_CHART_STRICT_NS,
     DRAWINGML_MAIN_NS,
@@ -6,6 +7,7 @@ import {
     drawingTextBodyToPlainText,
 } from '@ooxml-inspector/drawingml';
 import type {
+    ChartExPart,
     ChartPart,
     DrawingGroupTransform2D,
     DrawingTransform2D,
@@ -30,13 +32,19 @@ import type {
     ShapeTreeObject,
 } from '../../parts/common-slide/index.js';
 
+const chartExNamespaces = [
+    DRAWINGML_CHART_EX_NS,
+    'http://schemas.microsoft.com/office/drawing/2015/9/8/chartex',
+];
 const transitionalNamespaces = new Set([
+    ...chartExNamespaces,
     PRESENTATION_NS,
     DRAWINGML_MAIN_NS,
     DRAWINGML_CHART_NS,
     OFFICE_REL_NS,
 ]);
 const strictNamespaces = new Set([
+    ...chartExNamespaces,
     PRESENTATION_STRICT_NS,
     DRAWINGML_MAIN_STRICT_NS,
     DRAWINGML_CHART_STRICT_NS,
@@ -46,6 +54,7 @@ const strictNamespaces = new Set([
 interface ObjectContext {
     readonly strict: boolean;
     readonly rawPart: Part;
+    readonly loadChartEx: (rId: string) => ChartExPart;
     readonly loadChart: (rId: string) => ChartPart;
 }
 
@@ -194,16 +203,23 @@ export class FGraphicFrame extends VisualObject<GraphicFrameObject> {
     constructor(
         partModel: GraphicFrameObject,
         private readonly loadChart: (rId: string) => ChartPart,
+        private readonly loadChartEx: (rId: string) => ChartExPart,
     ) {
         super(partModel);
         this.transform = partModel.xfrm;
         this.graphicUri = partModel.graphic.uri;
     }
 
-    /** 仅解引用标准图表，表格与 ChartEx 返回 undefined。 */
+    /** 仅解引用标准图表，扩展图表与表格返回 undefined。 */
     chart(): ChartPart | undefined {
         const { chartRId } = this.partModel.graphic;
         return chartRId === undefined ? undefined : this.loadChart(chartRId);
+    }
+
+    /** 仅解引用扩展图表，标准图表与表格返回 undefined。 */
+    chartEx(): ChartExPart | undefined {
+        const { chartExRId } = this.partModel.graphic;
+        return chartExRId === undefined ? undefined : this.loadChartEx(chartExRId);
     }
 }
 
@@ -257,7 +273,7 @@ export function wrapObjects(
                     result.push(new FGroupShape(item, context));
                     break;
                 case 'graphicFrame':
-                    result.push(new FGraphicFrame(item, context.loadChart));
+                    result.push(new FGraphicFrame(item, context.loadChart, context.loadChartEx));
                     break;
                 case 'contentPart':
                     result.push(new FContentPart(item, context.rawPart));
