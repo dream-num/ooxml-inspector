@@ -138,7 +138,9 @@ export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownE
 
 `X14Sparkline.sqref` 使用 `XmSqref` 保留单格目标的 `text` 和四个可选布尔属性。Excel 重存可能删除这些属性，省略与显式的 `false` 需要区分。组级 `X14SparklineGroup.f` 是日期轴公式，单条 `X14Sparkline.f` 是数据源公式，两者均可省略。Part Model 保留公式文本，公式所指区域的维度属于 Facade 的语义校验范围。
 
-当 `type` 为 `dataValidations` 时，`X14DataValidationsExtension.count` 保留文件声明的条数，实际条数取 `dataValidations.length`。两者可以不同。标准规则仍通过 `WorksheetPart.dataValidations` 和 `FCell.dataValidations()` 读取，两处都不合并 x14 规则。
+标准数据验证通过 `WorksheetPart.dataValidations` 读取，x14 规则通过 `WorksheetPart.extLst` 中 `type` 为 `dataValidations` 的扩展读取。两个容器的 `count` 各自保留声明值，省略时为 `undefined`。即使声明值与 `dataValidations.length` 不同，也按文件顺序保留全部规则。`FCell.dataValidations()` 仅返回命中该单元格的标准规则。
+
+`DataValidation.uid` 和 `X14DataValidation.uid` 读取规则自身的 `xr:uid`。[一条规则可覆盖多个区域，改动列表来源还可能让规则在两处之间移动](../../research/xlsx/worksheet/hyperlinks-dv-tables.md#数据验证的标识与计数)。因此不按区域拆分或按标识合并规则。标识省略时为 `undefined`，存在时按 `ST_Guid` 校验，首尾仅去除 XML 空白。非法标识在首次读取该工作表时触发 `INVALID_WORKSHEET`。
 
 `X14DataValidation.sqref` 复用 `XmSqref`，允许多个区域。规则按 `type` 和 `operator` 检查公式个数，省略属性时只在检查中使用默认值。公式文本分别保存在 `formula1.f` 和 `formula2.f`，不解析公式所指的区域。对于 `list` 和 `custom`，按 [MS-XLSX 正文](../../research/xlsx/worksheet/x14-data-validations.md) 允许 `x12ac:list` 替代 `formula1`，将其文本单独保存在 `list`。
 

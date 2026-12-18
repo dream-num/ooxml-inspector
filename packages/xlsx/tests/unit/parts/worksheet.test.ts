@@ -391,6 +391,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         );
 
         expect(ws.dataValidations).toEqual({
+            count: 2,
             disablePrompts: true,
             xWindow: 10,
             yWindow: 20,
@@ -1190,6 +1191,36 @@ describe('工作表 x14 迷你图', () => {
     });
 });
 
+describe('标准数据验证的计数与标识', () => {
+    const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+    function xml(count: string, id: string) {
+        return `<worksheet xmlns="${SPREADSHEET_STRICT_NS}"
+            xmlns:rev="http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
+            xmlns:xr="urn:other" rev:uid="${uid}">
+            <sheetData/>
+            <dataValidations ${count}>
+                <dataValidation sqref="A1 A3" rev:uid="${id}"/>
+                <dataValidation sqref="B1" uid="ignored" xr:uid="ignored"/>
+            </dataValidations>
+        </worksheet>`;
+    }
+
+    it.each([undefined, 0, 3, 4294967295])('独立保留 count=%s 和每条规则的标识', (count) => {
+        const attr = count === undefined ? '' : `count="${count}"`;
+        const sheet = parseWorksheetPart(makeWorksheetPart(xml(attr, `&#x9;${uid}&#xD;`)));
+        expect(sheet.dataValidations).toHaveProperty('count', count);
+        expect(sheet.dataValidations?.dataValidations).toMatchObject([
+            { sqref: 'A1 A3', uid },
+            { sqref: 'B1', uid: undefined },
+        ]);
+    });
+
+    it.each(['', uid.toLowerCase(), uid.slice(1, -1), `&#xA0;${uid}`])(
+        '拒绝不符合 ST_Guid 的标识 %s',
+        (id) => expectError(xml('', id), 'INVALID_WORKSHEET'),
+    );
+});
+
 describe('工作表 x14 数据验证扩展', () => {
     const uri = '{cce6a557-97bc-4b89-adb6-d9c93caab3df}';
     const formula = '<v:formula1><m:f>Sheet2!$A$1:$A$3</m:f></v:formula1>';
@@ -1342,6 +1373,7 @@ describe('工作表 x14 数据验证扩展', () => {
         extension(refs, 'type="bad"'),
         extension(refs, 'allowBlank="yes"'),
         extension(refs, 'r:uid="bad"'),
+        extension(refs, 'r:uid="&#xA0;{ABCDEF01-2345-6789-ABCD-0123456789AB}"'),
         extension(refs, '', 'count="-1"'),
     ])('拒绝非法扩展载荷 %s', (payload) => {
         expect(() => parse(payload)).toThrowError(
