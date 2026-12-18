@@ -29,6 +29,14 @@ export type {
     ChartTrendlineLabel,
     ChartTx,
 } from './chart/data.js';
+export { parseChartStylePart } from './chart-style.js';
+export type {
+    ChartStyleColor,
+    ChartStyleEntry,
+    ChartStyleMarkerLayout,
+    ChartStylePart,
+    ChartStyleReference,
+} from './chart-style.js';
 export { parseChartColorStylePart } from './chart-color-style.js';
 export type { ChartColorStylePart, ChartColorStyleVariation } from './chart-color-style.js';
 export { parseChartPart } from './chart/index.js';

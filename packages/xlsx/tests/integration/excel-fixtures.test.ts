@@ -2516,7 +2516,7 @@ it('排列图的柱形与折线系列分别按 val 引用坐标轴，同表其�
     expect(parts[3]?.chart?.plotArea.axes.map((axis) => axis.id)).toEqual([0, 1, 2]);
 });
 
-describe('从普通图表和 ChartEx 按需读取配色', () => {
+describe('从普通图表和 ChartEx 按需读取样式与配色', () => {
     const mixed = 'excel-native/drawing/chartex-mixed.xlsx';
     const relPath = 'xl/charts/_rels/chartEx1.xml.rels';
     const target = 'xl/charts/colors1.xml';
@@ -2630,5 +2630,51 @@ describe('从普通图表和 ChartEx 按需读取配色', () => {
                     path: mode === '外部' || mode === '多条' ? histogram.path : `/${target}`,
                 }),
             );
+    });
+
+    it('样式与配色各按本工作簿的图表关系查找', () => {
+        const { wb, line, histogram } = getCharts();
+        expect(wb.parts.chartStyle(line)).toBeUndefined();
+        const style = wb.parts.chartStyle(histogram);
+        expect(style).toMatchObject({
+            path: '/xl/charts/style1.xml',
+            id: 366,
+            chartArea: { mods: ['allowNoFillOverride', 'allowNoLineOverride'] },
+            dataPoint: { fillRef: { idx: 0, styleClr: { val: 'auto' } } },
+            dataLabelCallout: { bodyPr: { anchor: 'ctr' }, defRPr: { sz: 900 } },
+            dataPointMarkerLayout: { symbol: 'circle', size: 5 },
+        });
+        expect(wb.parts.chartStyle(histogram)).toBe(style);
+        expect(wb.parts.chartColorStyle(histogram)?.id).toBe(10);
+        expect(() => wb.parts.chartStyle(getCharts().histogram)).toThrow(
+            expect.objectContaining({ code: 'INVALID_CHART', path: histogram.path }),
+        );
+    });
+    it('普通图表的 2012 关系和 ChartEx 的 2011 关系可共享同一份样式', () => {
+        const { wb, line, histogram } = variant((entries) => {
+            entries['xl/charts/_rels/chart1.xml.rels'] = strToU8(
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="style" Type="http://schemas.microsoft.com/office/2012/relationships/chartStyle" Target="style1.xml"/></Relationships>',
+            );
+        });
+        const style = wb.parts.chartStyle(line);
+        expect(style?.id).toBe(366);
+        expect(wb.parts.chartStyle(histogram)).toBe(style);
+    });
+    it('同表图表即使配色相同也保留各自的样式', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chartex-series.xlsx'));
+        const charts = wb.worksheetAt(0)?.parts.chartEx() ?? [];
+        expect(charts.map((chart) => wb.parts.chartStyle(chart)?.id)).toEqual([
+            406, 410, 381, 366, 419,
+        ]);
+    });
+
+    it('样式错误延迟至读取时报告，不影响配色', () => {
+        const { wb, histogram } = variant((entries) => {
+            Reflect.deleteProperty(entries, 'xl/charts/style1.xml');
+        });
+        expect(wb.parts.chartColorStyle(histogram)?.id).toBe(10);
+        expect(() => wb.parts.chartStyle(histogram)).toThrow(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/xl/charts/style1.xml' }),
+        );
     });
 });
