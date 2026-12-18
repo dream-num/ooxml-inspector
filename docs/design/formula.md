@@ -1,6 +1,6 @@
 # `@ooxml-inspector/formula` 模块设计
 
-本文档定义独立基础包 `@ooxml-inspector/formula`（`packages/formula/`）的架构定位、四层内部结构、词法与文法规格、公开 API 契约及边缘不变量。当前已落地**基础原语层**、**词法层**与**语法树层**（`tokenizeFormula`、`parseFormula` 及配套类型），**变换与分析层**为规划规格。该包提供纯 TypeScript、零第三方依赖的 SpreadsheetML 公式词法分析、只读 AST 解析、无损引用偏移与静态引用提取能力。
+本文档定义独立基础包 `@ooxml-inspector/formula`（`packages/formula/`）的架构定位、四层内部结构、词法与文法规格、公开 API 契约及边缘不变量。该包提供零第三方依赖的纯 TypeScript SpreadsheetML 公式词法扫描（`tokenizeFormula`）、只读 AST 解析（`parseFormula`）与无损引用偏移（`shiftFormula`）能力。
 
 - 整体架构与分层原则：[architecture.md](./architecture.md)
 - 规范术语表：[CONTEXT.md](../../CONTEXT.md)
@@ -14,7 +14,7 @@ SpreadsheetML 公式分布在工作表 `<f>`、定义名称 `<definedName>`、�
 flowchart TB
     xlsx["@ooxml-inspector/xlsx"]
     drawingml["@ooxml-inspector/drawingml"]
-    formula["@ooxml-inspector/formula (零依赖: Lexer / AST / Shift / Analyze)"]
+    formula["@ooxml-inspector/formula (零依赖: Lexer / AST / Shift)"]
     opc["@ooxml-inspector/opc"]
     xml["@ooxml-inspector/xml"]
 
@@ -34,7 +34,7 @@ flowchart TB
 | 完整解析工作表/3D/外部工作簿前缀与表格结构化引用（含转义解码） | 读取工作簿、校验表名/定义名称/外部链接是否存在 |
 | 动态数组溢出后缀 `#`、隐式交集前缀 `@` 与 `LAMBDA` 高阶调用 | R1C1 引用语法（XML 存储固定为 A1，见 §18.17.6.1） |
 | 基于 AST 与源码区间的无损引用偏移（`shiftFormula`）及越界 `#REF!` 退化 | 数据类型点号字段访问（如 `A1.Population`，当前不纳入） |
-| 静态区域识别、引用收集与只读 AST 遍历 | 格式化美化（pretty-print）或公式文本规范化改写 |
+| 面向后续静态分析扩展的纯只读、带区间 AST 表达 | 格式化美化（pretty-print）或公式文本规范化改写 |
 
 ## 2. 核心设计取舍
 
@@ -54,7 +54,7 @@ flowchart TB
 
 ### 2.3 范围统一为 `BinaryExpr(':')` 并用 `ScopedRef` 包裹前缀
 
-- `:` 在 AST 中统一表示为 `BinaryExpr { op: ':', left, right }`，不折叠出独立的 `RangeRef` 节点，避免静态区域（`A1:B2`）与动态区域（`A1:INDEX(B:B,1)`）、链式区域（`A1:B1:C1`）并存两套表示。静态矩形坐标由变换与分析层的 `extractStaticRange()` 判定。
+- `:` 在 AST 中统一表示为 `BinaryExpr { op: ':', left, right }`，不折叠出独立的 `RangeRef` 节点，避免静态区域（`A1:B2`）与动态区域（`A1:INDEX(B:B,1)`）、链式区域（`A1:B1:C1`）并存两套表示。静态矩形区域在变换层由 `BinaryExpr(':')` 两侧原子类型直接判定。
 - 工作表/3D/外部工作簿前缀通过 `ScopedRef { prefix, target }` 包裹其作用域：
   - `Sheet2!A1` → `ScopedRef(Sheet2, CellRef(A1))`
   - `Sheet2!A1:B2` → `ScopedRef(Sheet2, BinaryExpr(':', CellRef(A1), CellRef(B2)))`
@@ -83,7 +83,7 @@ flowchart BT
     Primitives["基础原语层 (A1 坐标原语 / 网格上限 / 常量表 / FormulaError)"]
     Lexer["词法层 (无损词法流 / 工作表前缀 / 结构化引用)"]
     Parser["语法树层 (递归下降 + Pratt / 上下文消歧 / 只读 AST)"]
-    Transforms["变换与分析层 (shiftFormula / extractStaticRange / collectReferences)"]
+    Transforms["变换层 (shiftFormula / 按需扩展静态分析)"]
 
     Lexer --> Primitives
     Parser --> Lexer
@@ -95,7 +95,7 @@ flowchart BT
 | **基础原语层** | `FormulaError`、`TextRange`；A1 单格/列/行解析、格式化、`$` 拆分与偏移越界计算；错误字面量表、合法名称字符判定 | 无状态纯函数，不扫描完整公式 |
 | **词法层** | 单遍线性扫描产出 `FormulaToken[]`（保留 `whitespace` 保证无损拼接）；将**表/3D/外部工作簿前缀**与**结构化引用**拆为独立子解析器 | 纯词法切分，不依赖 `maxRow`/`maxCol`，不做上下文消歧（不产出语义级 `cellRef`/`rowRef`/`colRef`） |
 | **语法树层** | 递归下降 + Pratt 优先级解析，产出纯只读、无循环父指针、全节点带 `TextRange` 的 AST；集中完成全部上下文消歧、网格边界与数组矩形校验 | 不改写文本，不依赖工作簿上下文 |
-| **变换与分析层** | 纯函数消费只读 AST：基于 Span Patching 的 `shiftFormula`、`extractStaticRange`、`collectReferences` 与 `walkFormula` | 零侵入下层；新分析能力仅在本层增量扩展 |
+| **变换层** | 纯函数消费只读 AST：基于 Span Patching 的无损引用偏移（`shiftFormula`） | 零侵入下层；静态引用提取等分析能力按需在本层增量扩展 |
 
 ## 4. 词法与文法规格
 
@@ -178,13 +178,13 @@ bracketed_col   = "[" col_name_chars "]" ;
 ### 4.3 关键消歧规则
 
 1. **函数调用与空白交集的边界**：无论常规调用（`LOG10(100)`、`TRUE()`）还是高阶调用（`LAMBDA(x,x+1)(5)`），仅在 `callee` 紧邻 `(`（中间**零空白**）时触发优先级 12 的后缀 `CallExpr`；一旦 `callee` 与 `(` 之间存在空白（如 `INDEX(A1:C3,0,1) (B1:B3)`），该空白按下方交集规则处理，右侧 `(...)` 解析为 `GroupExpr`。
-2. **空白交集判定**：词法层保留全部 `whitespace` token。语法树层仅在「左侧节点属于可求值引用表达式（`CellRef`、`RowRef`、`ColRef`、`NameRef`、`ScopedRef`、`StructuredRef`、`CallExpr`、`GroupExpr`、`BinaryExpr(':' | ' ' | ',')`、`UnaryExpr('@')`、`PostfixExpr('#')`），且跳过空白后的下一个 token 能开启引用表达式（非二元运算符、`)`、`}`、`,`、`;`、`EOF`）」时，将该段连续空白提升为交集运算符 `' '`；其余位置（如 `SUM( A1 : B1 )`、`A1 + B1`）静默跳过。
+2. **空白交集判定**：词法层保留全部 `whitespace` token。语法树层仅在「左侧节点属于可求值引用表达式（`CellRef`、`RowRef`、`ColRef`、`NameRef`、`ScopedRef`、`StructuredRef`、`ErrorLiteral('#REF!')`、`CallExpr`、`GroupExpr`、`BinaryExpr(':' | ' ' | ',')`、`UnaryExpr('@')`、`PostfixExpr('#')`），且跳过空白后的下一个 token 能开启引用表达式（非二元运算符、`)`、`}`、`,`、`;`、`EOF`，错误字面量仅接受 `#REF!`）」时，将该段连续空白提升为交集运算符 `' '`；其余位置（如 `SUM( A1 : B1 )`、`A1 + B1`）静默跳过。
 3. **逗号角色判定**：解析 `call_args` 时，语法树层关闭逗号联合（`allowUnion = false`，其余算术、比较与引用运算符仍按正常优先级生效）；括号内部 `((A1,B1))` 恢复开启 `,` 作为联合运算符。空括号 `F()` 产出 `args: []`；含 `,` 时的空槽位均产出 `MissingArg`（`F(,)` → 2 项，`F(1,)` → `[1, MissingArg]`）。
 4. **纯词法 `ident` / `dollarAtom` / `number` 在语法树层的分类（§18.17.5.1）**：
    - `ident` 紧邻 `(` 时产出 `NameRef` 作为 `CallExpr.callee`（含 `LOG10(...)`、`TRUE()`）；
-   - 非调用位置的 `ident`：匹配 `TRUE`/`FALSE`（大小写不敏感）为 `BooleanLiteral`；否则若符合 A1 形态且落在 `1..maxCol` × `1..maxRow` 内为 `CellRef`；超出网格上限（如 `XFE1`）或非坐标形态为 `NameRef`；
+   - 非调用位置的 `ident`：先尝试成对整列范围提升（`A:C` / `A:$C`；在自定义超大 `maxCol` 下允许 `TRUE:TRUE` / `FALSE:FALSE` 优先于布尔字面量），否则匹配 `TRUE`/`FALSE`（大小写不敏感）为 `BooleanLiteral`；否则若符合 A1 形态且落在 `1..maxCol` × `1..maxRow` 内为 `CellRef`；单字母受限名称 `C`/`R`（大小写不敏感，ECMA-376 §18.17.2.5）在非列范围、非调用位置抛 `INVALID_REFERENCE`；其余标识符按 `NameRef` 解析；
    - `dollarAtom`（含 `$` 的词法原子如 `$A$1`、`$A1`、`A$1`、`$A`、`$1`）：按形态解析为 `CellRef`、`ColRef` 或 `RowRef`，超界或孤立 `$A`/`$1` 未配对 `:` 时抛出 `INVALID_REFERENCE`；
-   - `number` / `ident` 提升为 `RowRef` / `ColRef`：仅当 `:` 两侧同为纯正整数（或 `$<正整数>`）且 ≤ `maxRow` 时解析为 `BinaryExpr(':', RowRef, RowRef)`；同理仅当 `:` 两侧同为纯 ASCII 列字母（或 `$<列字母>`）且 ≤ `maxCol` 时解析为 `BinaryExpr(':', ColRef, ColRef)`。
+   - `number` / `ident` 提升为 `RowRef` / `ColRef`：仅当 `:` 两侧成对同为纯正整数（或 `$<正整数>`）且 ≤ `maxRow` 时解析为 `BinaryExpr(':', RowRef, RowRef)`；同理仅当 `:` 两侧成对同为纯 ASCII 列字母（或 `$<列字母>`）且 ≤ `maxCol` 时解析为 `BinaryExpr(':', ColRef, ColRef)`。两个成对整行/整列范围可继续以 `:` 连接（如 `1:2:4:5`、`A:B:D:E`），但不会将 3 端点孤立数字/列字母提升为单行/单列引用（`1:3:5`、`A:B:$C` 及受限单字母 `A:B:C`/`A:B:R` 抛 `INVALID_REFERENCE`，合法孤立名称如 `A:B:D` 右端按 `NameRef` 解析，均与 Excel XML 实测一致）。
 5. **表前缀与结构化引用边界**：以 `!` 结尾的 `[1]Sheet1!`、`'[1]Sheet 1:Sheet 3'!`、`[1]!` 扫为 `sheetPrefix`；无 `!` 的 `Table1[...]`、`[1]Table1[...]` 与表内省略表名的 `[#Data]` / `[[#This Row],[Col]]` / `[[#Headers],[Col]]` / `[]` 扫为 `structuredRef`，由结构化引用子解析器按 OOXML XML 存储态规则校验并解码单引号转义（`'[`、`']`、`'#`、`''` 与打开期兼容的 `'@`；XML 中 `@` 按字面列名字符处理，当前行固定以 `[#This Row]` 表示）。语法树层允许非 3D 的 `sheetPrefix` 后接不含内嵌工作簿前缀（`spec.workbook === undefined`）的 `structuredRef`，产出 `ScopedRef(prefix, StructuredRef)`；其中本地单工作表前缀允许省略表名（如 `Sheet1![Amount]`、`Sheet1![#Headers]`），外部工作簿前缀（如 `[1]!`、`[1]Sheet1!`）须显式提供表名。3D 前缀、内嵌工作簿前缀或外部工作簿前缀下省略表名（如 `Sheet1:Sheet2!Table1[Col]`、`Sheet1![1]Table1[Col]`、`[1]![1]Table1[Col]`、`[1]![#Data]`）均抛出 `INVALID_REFERENCE`。
 
 ## 5. 核心公开 API 契约
@@ -247,7 +247,7 @@ export function tokenizeFormula(source: string): readonly FormulaToken[];
 
 ### 5.2 只读 AST 与解析入口
 
-所有 AST 节点均为无循环父指针的纯只读对象（安全支持 `JSON.stringify`），统一携带 `readonly type` 与 `readonly range: TextRange`：
+所有 AST 节点均为无循环父指针的纯只读对象（安全支持 `JSON.stringify`；超范围数字字面量如 `1e309` 的 `NumberLiteral.value` 为 `Infinity`，JSON 序列化为 `null` 而 `raw` 保留原文），统一携带 `readonly type` 与 `readonly range: TextRange`：
 
 ```ts
 /** @public */
@@ -304,15 +304,15 @@ export interface ParseFormulaOptions {
 export function parseFormula(source: string, options?: ParseFormulaOptions): FormulaExpr;
 ```
 
-### 5.3 无损偏移与静态分析（规划中）
+### 5.3 无损引用偏移
 
 ```ts
-/** @public */
+/** `shiftFormula` 可选配置项（独立扩展点，继承 `ParseFormulaOptions`）。 @public */
 export interface ShiftFormulaOptions extends ParseFormulaOptions {}
 
 /**
  * 按安全整数 `(rowOffset, colOffset)` 无损偏移相对引用（非安全整数抛 `RangeError`）。
- * `(0, 0)` 完成解析校验后原样返回 `source`（保留原大小写）；非零偏移对改写坐标输出大写列字母并保留 `$`。
+ * `(0, 0)` 完成解析校验后原样返回 `source`；非零偏移仅替换坐标发生变动或越界的区间（改写坐标输出大写列字母并保留 `$`，未变动引用保留原文）。
  * @public
  */
 export function shiftFormula(
@@ -321,43 +321,18 @@ export function shiftFormula(
     colOffset: number,
     options?: ShiftFormulaOptions,
 ): string;
-
-/** 规范化静态矩形区域（单格、矩形区域、整行或整列；倒置端点如 `B2:A1` 按 `min/max` 规范化）。 @public */
-export interface StaticRange {
-    readonly prefix: SheetPrefix | undefined;
-    readonly startRow: number | undefined;
-    readonly endRow: number | undefined;
-    readonly startCol: number | undefined;
-    readonly endCol: number | undefined;
-    readonly range: TextRange;
-}
-
-/** 若节点为静态单格、区域、整行或整列引用（含可选 `ScopedRef`），返回规范化 `StaticRange`；否则返回 `undefined`。 @public */
-export function extractStaticRange(node: FormulaExpr): StaticRange | undefined;
-
-/** @public */
-export type FormulaReference =
-    | { readonly type: 'staticRange'; readonly ref: StaticRange }
-    | { readonly type: 'name'; readonly prefix: SheetPrefix | undefined; readonly name: string; readonly range: TextRange }
-    | { readonly type: 'structured'; readonly prefix: SheetPrefix | undefined; readonly spec: StructuredRefSpec; readonly range: TextRange };
-
-/** 按源码顺序收集公式中的全部静态引用、名称引用与结构化引用。 @public */
-export function collectReferences(node: FormulaExpr): readonly FormulaReference[];
-
-/** 前序遍历 AST 全部节点。 @public */
-export function walkFormula(node: FormulaExpr, visitor: (node: FormulaExpr) => void): void;
 ```
 
 ## 6. 硬不变量与边缘边界
 
 1. **词法无损拼接不变量**：对任意合法词法输入 `source`，`tokenizeFormula(source).map((t) => t.raw).join('') === source`，且相邻 token 的 `range` 首尾连续覆盖 `[0, source.length)`。
 2. **`shiftFormula` 越界坍缩规则**（对齐 [formula-syntax.md](../research/xlsx/formula-syntax.md#3-引用偏移与越界退化) 实测）：
-   - **单格 / 单行 / 单列**：非 `$` 锁定维偏移后若 `< 1` 或超出 `maxRow`/`maxCol`，替换为 `#REF!`；否则格式化为大写列字母 + 行号并保留 `$`。
+   - **单格 / 单行 / 单列**：非 `$` 锁定维偏移后若 `< 1` 或超出 `maxRow`/`maxCol`，替换为 `#REF!`；否则若坐标发生变动则格式化为大写列字母 + 行号并保留 `$`，未变动引用原样保留。
    - **静态区域**（`BinaryExpr(':')` 的 `left`、`right` 同为裸 `CellRef`、`RowRef` 或 `ColRef`）：任一端点越界时，将整个 `BinaryExpr(':')` 区间坍缩为单个 `#REF!`。
    - **跨表 / 3D 前缀**（`ScopedRef`）：只替换 `target.range`，保留 `prefixRange` 原文：`Sheet2!XFD1048576` 与 `Sheet2!A1:B2` 越界均产出 `Sheet2!#REF!`，`Sheet1:Sheet2!A1` 产出 `Sheet1:Sheet2!#REF!`。
    - **非静态区域与双前缀范围**：`A1:INDEX(B:B,1)`、`A1:B2:C2`、`Sheet2!A1:Sheet2!B2` 的外层 `:` 各自独立偏移左右子树并保留 `:`（产出 `#REF!:INDEX(B:B,1)`、`#REF!:C1`、`Sheet2!#REF!:Sheet2!B1`）。
    - **溢出后缀 `#`**：`PostfixExpr('#', operand)` 仅替换 `operand` 并保留 `#`（`A1#` 下移为 `A2#`，上移越界为 `#REF!#`）。
-   - **不可偏移项**：`NameRef`、`StructuredRef`、`StringLiteral`、`ErrorLiteral` 与 `CallExpr.callee` 永不改写。
+   - **不可偏移项**：`NameRef`、`StructuredRef`、`StringLiteral`、`ErrorLiteral` 与常规函数名 `CallExpr.callee`（`NameRef` 及带前缀的 `ScopedRef(NameRef)`）永不改写；高阶调用表达式 `callee`（如 `LAMBDA(x, a1+x)(b1)`）内部相对引用正常偏移。
 3. **数组常量约束**：禁止嵌套 `{...}`、引用/调用元素与不等行宽，违规抛 `FormulaError('INVALID_ARRAY_LITERAL')`。
 4. **错误字面量识别边界**：经典 8 种（`#DIV/0!`、`#N/A`、`#NAME?`、`#NULL!`、`#NUM!`、`#REF!`、`#VALUE!`、`#GETTING_DATA`）与 6 种现代错误（`#SPILL!`、`#CALC!`、`#FIELD!`、`#CONNECT!`、`#BLOCKED!`、`#UNKNOWN!`）在词法层均按大小写不敏感匹配为 `error` token 并保留原文。
 5. **嵌套深度与线性扫描**：`parseFormula` 超过 `maxDepth`（默认 `256`）抛出 `MAX_DEPTH_EXCEEDED`；词法层全程单遍无回溯扫描，避免正则 ReDoS。
@@ -384,9 +359,8 @@ packages/formula/
 │   │   ├── ast.ts                  # FormulaExpr、ArrayItemExpr 只读 AST 类型定义
 │   │   ├── parser.ts               # 递归下降 + Pratt 解析器与上下文消歧（parseFormula）
 │   │   └── index.ts
-│   ├── transforms/                 # 变换与分析层（规划中；仅依赖 primitives、parser）
+│   ├── transforms/                 # 变换层（仅依赖 primitives、parser）
 │   │   ├── shift.ts                # 基于 AST + Span Patching 的无损偏移（shiftFormula）
-│   │   ├── analyze.ts              # extractStaticRange、collectReferences、walkFormula
 │   │   └── index.ts
 │   └── index.ts                    # 最小公开导出面（全部标注 @public）
 └── tests/
@@ -394,9 +368,9 @@ packages/formula/
     │   ├── primitives/             # ref-atoms.test.ts、constants.test.ts
     │   ├── lexer/                  # sheet-prefix.test.ts、structured-ref.test.ts、tokenizer.test.ts
     │   ├── parser/                 # precedence.test.ts、references.test.ts、literals-calls.test.ts、errors.test.ts
-    │   └── transforms/             # 规划中：shift.test.ts、analyze.test.ts
+    │   └── transforms/             # shift.test.ts
     └── integration/
-        └── public-api.test.ts      # 规划中：公开入口端到端回归
+        └── public-api.test.ts      # 公开入口端到端回归
 ```
 
 ## 8. 关联索引

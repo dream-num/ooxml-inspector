@@ -67,8 +67,9 @@ describe('parser/references', () => {
         });
 
         // 链式整行/整列范围
-        const chainedCols = parseFormula('A:B:$C');
-        expect(chainedCols).toMatchObject({
+        // 成对整列 / 整行范围相连（对齐 Excel 实测：`A:B:D:E`、`1:2:4:5`、`#REF!:3:4`、`#REF!:C:D`）
+        const pairedCols = parseFormula('A:B:D:$E');
+        expect(pairedCols).toMatchObject({
             type: 'BinaryExpr',
             op: ':',
             left: {
@@ -77,19 +78,137 @@ describe('parser/references', () => {
                 left: { type: 'ColRef', col: 1 },
                 right: { type: 'ColRef', col: 2 },
             },
-            right: { type: 'ColRef', col: 3, abs: true },
+            right: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'ColRef', col: 4, abs: false },
+                right: { type: 'ColRef', col: 5, abs: true },
+            },
         });
-        const chainedRows = parseFormula('1:3:$5');
-        expect(chainedRows).toMatchObject({
+        const pairedRows = parseFormula('1:2:4:$5');
+        expect(pairedRows).toMatchObject({
             type: 'BinaryExpr',
             op: ':',
             left: {
                 type: 'BinaryExpr',
                 op: ':',
                 left: { type: 'RowRef', row: 1 },
-                right: { type: 'RowRef', row: 3 },
+                right: { type: 'RowRef', row: 2 },
             },
-            right: { type: 'RowRef', row: 5, abs: true },
+            right: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'RowRef', row: 4, abs: false },
+                right: { type: 'RowRef', row: 5, abs: true },
+            },
+        });
+        // `A:B:D` 中孤立右端 `D` 按 NameRef 解析（对齐 Excel XML 实测 `SUM(A:B:D) -> #NAME?`）
+        expect(parseFormula('A:B:D')).toMatchObject({
+            type: 'BinaryExpr',
+            op: ':',
+            left: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'ColRef', col: 1 },
+                right: { type: 'ColRef', col: 2 },
+            },
+            right: { type: 'NameRef', name: 'D' },
+        });
+        // `C` / `R` 作为成对整列范围或函数调用仍合法
+        expect(parseFormula('C:C')).toMatchObject({
+            type: 'BinaryExpr',
+            op: ':',
+            left: { type: 'ColRef', col: 3 },
+            right: { type: 'ColRef', col: 3 },
+        });
+        expect(parseFormula('R:R')).toMatchObject({
+            type: 'BinaryExpr',
+            op: ':',
+            left: { type: 'ColRef', col: 18 },
+            right: { type: 'ColRef', col: 18 },
+        });
+        expect(parseFormula('C(1)')).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'C' },
+        });
+        // 自定义超大 maxCol 下，`TRUE:TRUE` / `FALSE:FALSE`（含表前缀）按成对整列范围解析
+        expect(parseFormula('TRUE:TRUE', { maxCol: 1_000_000 })).toMatchObject({
+            type: 'BinaryExpr',
+            op: ':',
+            left: { type: 'ColRef', col: 364239 },
+            right: { type: 'ColRef', col: 364239 },
+        });
+        expect(parseFormula('Sheet2!TRUE:TRUE', { maxCol: 1_000_000 })).toMatchObject({
+            type: 'ScopedRef',
+            prefix: { sheet: 'Sheet2' },
+            target: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'ColRef', col: 364239 },
+                right: { type: 'ColRef', col: 364239 },
+            },
+        });
+        expect(parseFormula('Sheet2!FALSE:FALSE', { maxCol: 3_000_000 })).toMatchObject({
+            type: 'ScopedRef',
+            prefix: { sheet: 'Sheet2' },
+            target: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'ColRef', col: 2768043 },
+                right: { type: 'ColRef', col: 2768043 },
+            },
+        });
+        expect(parseFormula('A1 TRUE:TRUE', { maxCol: 1_000_000 })).toMatchObject({
+            type: 'BinaryExpr',
+            op: ' ',
+            left: { type: 'CellRef', col: 1, row: 1 },
+            right: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'ColRef', col: 364239 },
+                right: { type: 'ColRef', col: 364239 },
+            },
+        });
+        expect(parseFormula('A1 FALSE:FALSE', { maxCol: 3_000_000 })).toMatchObject({
+            type: 'BinaryExpr',
+            op: ' ',
+            left: { type: 'CellRef', col: 1, row: 1 },
+            right: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'ColRef', col: 2768043 },
+                right: { type: 'ColRef', col: 2768043 },
+            },
+        });
+        // `#REF!` 参与空白交集与成对整行/整列范围
+        expect(parseFormula('#REF! B1')).toMatchObject({
+            type: 'BinaryExpr',
+            op: ' ',
+            left: { type: 'ErrorLiteral', value: '#REF!' },
+            right: { type: 'CellRef', col: 2, row: 1 },
+        });
+        expect(parseFormula('B1 #REF!')).toMatchObject({
+            type: 'BinaryExpr',
+            op: ' ',
+            left: { type: 'CellRef', col: 2, row: 1 },
+            right: { type: 'ErrorLiteral', value: '#REF!' },
+        });
+        expect(parseFormula('#REF! #REF!')).toMatchObject({
+            type: 'BinaryExpr',
+            op: ' ',
+            left: { type: 'ErrorLiteral', value: '#REF!' },
+            right: { type: 'ErrorLiteral', value: '#REF!' },
+        });
+        expect(parseFormula('#REF!:3:4')).toMatchObject({
+            type: 'BinaryExpr',
+            op: ':',
+            left: { type: 'ErrorLiteral', value: '#REF!' },
+            right: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'RowRef', row: 3 },
+                right: { type: 'RowRef', row: 4 },
+            },
         });
 
         // 超出列上限的 `XFE:XFF` 不提升为 ColRef，保持 NameRef
@@ -201,8 +320,8 @@ describe('parser/references', () => {
                 right: { type: 'ColRef', col: 3, abs: true },
             },
         });
-        // 带工作表前缀的链式整行与整列范围保持坐标分类
-        expect(parseFormula('Sheet2!1:3:$5')).toMatchObject({
+        // 带工作表前缀的成对整行与整列范围相连
+        expect(parseFormula('Sheet2!1:2:4:$5')).toMatchObject({
             type: 'BinaryExpr',
             op: ':',
             left: {
@@ -212,12 +331,17 @@ describe('parser/references', () => {
                     type: 'BinaryExpr',
                     op: ':',
                     left: { type: 'RowRef', row: 1, abs: false },
-                    right: { type: 'RowRef', row: 3, abs: false },
+                    right: { type: 'RowRef', row: 2, abs: false },
                 },
             },
-            right: { type: 'RowRef', row: 5, abs: true },
+            right: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'RowRef', row: 4, abs: false },
+                right: { type: 'RowRef', row: 5, abs: true },
+            },
         });
-        expect(parseFormula('Sheet2!A:B:C')).toMatchObject({
+        expect(parseFormula('Sheet2!A:B:D:$E')).toMatchObject({
             type: 'BinaryExpr',
             op: ':',
             left: {
@@ -230,22 +354,12 @@ describe('parser/references', () => {
                     right: { type: 'ColRef', col: 2 },
                 },
             },
-            right: { type: 'ColRef', col: 3, abs: false },
-        });
-        expect(parseFormula('Sheet2!A:B:$C')).toMatchObject({
-            type: 'BinaryExpr',
-            op: ':',
-            left: {
-                type: 'ScopedRef',
-                prefix: { sheet: 'Sheet2' },
-                target: {
-                    type: 'BinaryExpr',
-                    op: ':',
-                    left: { type: 'ColRef', col: 1 },
-                    right: { type: 'ColRef', col: 2 },
-                },
+            right: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'ColRef', col: 4, abs: false },
+                right: { type: 'ColRef', col: 5, abs: true },
             },
-            right: { type: 'ColRef', col: 3, abs: true },
         });
         expect(parseFormula('Sheet2!#REF!')).toMatchObject({
             type: 'ScopedRef',
