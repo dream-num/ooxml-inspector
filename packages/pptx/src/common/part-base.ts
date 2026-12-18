@@ -1,0 +1,29 @@
+import type { Part } from '@ooxml-inspector/opc';
+import { XmlDocument } from '@ooxml-inspector/xml';
+
+/**
+ * 所有 PresentationML XML Part 忠实模型共享的基础契约。
+ * @public
+ */
+export interface XmlPartModel {
+    /** 对应 OPC Part 的规范化路径（如 `'/ppt/presentation.xml'`）。 */
+    readonly path: string;
+    /** 底层 OPC `Part`。 */
+    readonly rawPart: Part;
+    /** 首次调用时按需解析并缓存该 Part 完整的 `XmlDocument`；后续调用返回同一实例，解析失败不缓存。 */
+    xmlDocument(): XmlDocument;
+}
+
+/**
+ * 基于私有字节快照创建 Part 级按需 `xmlDocument()` 懒解析器。
+ */
+export function createLazyXmlDocument(bytes: Uint8Array): () => XmlDocument {
+    const snapshot = bytes.slice();
+    let cached: XmlDocument | undefined;
+    return () => {
+        if (cached === undefined) {
+            cached = XmlDocument.parseBytes(snapshot);
+        }
+        return cached;
+    };
+}

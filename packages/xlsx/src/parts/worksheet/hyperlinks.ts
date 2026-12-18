@@ -4,6 +4,7 @@ import { parseCellRange } from '../../common/cell-ref.js';
 import { getRelTagAttr, isSpreadsheetTag } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
+import { readRevisionUid } from '../shared/revision-uid.js';
 
 /**
  * 工作表超链接定义（对应 `<hyperlink>`，ECMA-376 Part 1 §18.3.1.47）。
@@ -12,7 +13,9 @@ import { XlsxError } from '../../errors.js';
 export interface Hyperlink {
     /** 规范化大写区域引用（对应 `ST_Ref` 属性 `ref`）。 */
     readonly ref: string;
-    /** 指向工作表 `.rels` 中外部超链接关系的 `r:id`（站内跳转时通常省略）。 */
+    /** 超链接自身的修订标识（xr:uid），独立于关系编号。 */
+    readonly uid: string | undefined;
+    /** 指向工作表 `.rels` 中外部超链接关系的 `r:id`（工作簿内跳转时通常省略）。 */
     readonly rId: string | undefined;
     readonly location: string | undefined;
     readonly tooltip: string | undefined;
@@ -62,6 +65,7 @@ function readHyperlink(tag: XmlStartTag, partPath: string): Hyperlink {
 
     return {
         ref: range.ref,
+        uid: readRevisionUid(tag, partPath, 'INVALID_WORKSHEET'),
         rId: getRelTagAttr(tag, 'id'),
         location: rawLocation !== undefined ? decodeXstring(rawLocation) : undefined,
         tooltip: rawTooltip !== undefined ? decodeXstring(rawTooltip) : undefined,

@@ -163,6 +163,7 @@ export type {
     ChartsheetPr,
     ChartsheetProtection,
     ChartsheetView,
+    CustomChartsheetView,
 } from './parts/chartsheet/index.js';
 export type { CommentsPart, SheetComment } from './parts/comments/index.js';
 export type {
@@ -239,6 +240,15 @@ export type {
     SlicerCachesExtension,
     X14SlicerListExtension,
 } from './parts/shared/slicer-references.js';
+export type {
+    SlicerCacheDefinitionPart,
+    SlicerCachePivotTable,
+    SlicerCacheCrossFilter,
+    SlicerCacheSortOptions,
+    TabularSlicerCache,
+    TableSlicerCacheExtension,
+    SlicerCacheExtension,
+} from './parts/slicer-cache/model.js';
 export type { SlicersPart, Slicer } from './parts/slicers/index.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export { richTextToPlainText } from './parts/shared/rich-text.js';
@@ -271,13 +281,20 @@ export type {
     PatternType,
     RgbColor,
     RunPr,
+    SlicerStyle,
+    SlicerStyleElement,
+    SlicerStylesExtension,
     StyleColor,
     StyleColors,
+    StylesExtension,
     StylesPart,
     TableStyle,
     TableStyleElement,
     TableStyles,
     TableStyleType,
+    TimelineStyle,
+    TimelineStyleElement,
+    TimelineStylesExtension,
     UnderlineValue,
     VerticalAlignFont,
     VerticalAlignment,
@@ -292,22 +309,51 @@ export type {
     TotalsRowFunction,
     XmlColumnPr,
 } from './parts/table/index.js';
+export type {
+    PivotFilter,
+    PivotFilterExtension,
+    PivotFilters,
+    PivotFilterType,
+    X15PivotFilterExtension,
+} from './parts/pivot-table/filters.js';
 export type { PivotLocation, PivotTablePart } from './parts/pivot-table/index.js';
+export type {
+    PivotAxisItem,
+    PivotDataField,
+    PivotField,
+    PivotFieldItem,
+    PivotPageField,
+    PivotTableStyleInfo,
+} from './parts/pivot-table/fields.js';
+export type {
+    GrowShrinkType,
+    QueryTableDeletedField,
+    QueryTableDeletedFields,
+    QueryTableField,
+    QueryTableFields,
+    QueryTablePart,
+    QueryTableRefresh,
+} from './parts/query-table/model.js';
 export type {
     ThreadedComment,
     ThreadedCommentMention,
     ThreadedCommentsPart,
 } from './parts/threaded-comments/index.js';
 export type {
+    CalcFeaturesExtension,
     CalcMode,
     CalcPr,
+    CustomWorkbookView,
     DefinedName,
     ExternalReferenceRef,
+    FileSharing,
     FileVersion,
     PivotCacheRef,
     RefMode,
     SheetState,
     UpdateLinks,
+    WorkbookCompatibilityVersionExtension,
+    WorkbookExtension,
     WorkbookObjects,
     WorkbookPart,
     WorkbookPr,
@@ -315,6 +361,8 @@ export type {
     WorkbookSheetRef,
     WorkbookView,
     WorkbookVisibility,
+    X14WorkbookPrExtension,
+    X15WorkbookPrExtension,
 } from './parts/workbook/index.js';
 export type {
     AutoFilter,
@@ -323,6 +371,7 @@ export type {
     CellCommentsPrint,
     CellFormula,
     CellType,
+    CellWatch,
     CfRule,
     CfRuleExtension,
     CfType,
@@ -335,7 +384,12 @@ export type {
     ConditionalFormattingOperator,
     CustomFilter,
     CustomFilters,
+    CustomSheetView,
     DataBar,
+    DataConsolidate,
+    DataConsolidateFunction,
+    DataRef,
+    DataRefs,
     DataValidation,
     DataValidationErrorStyle,
     DataValidationImeMode,
@@ -373,7 +427,11 @@ export type {
     PrintOptions,
     ProtectedRange,
     Row,
+    Scenario,
+    ScenarioInputCell,
+    Scenarios,
     Selection,
+    SheetCalcPr,
     SheetDimension,
     SheetFormatPr,
     SheetPr,
@@ -390,12 +448,16 @@ export type {
     WorksheetExtension,
     WorksheetPart,
     WorksheetRelRef,
+    X14CfIcon,
     X14CfRule,
     X14CfRuleIdExtension,
     X14Cfvo,
+    X14ColorScale,
     X14ConditionalFormatting,
     X14ConditionalFormattingsExtension,
     X14DataBar,
+    X14IconSet,
+    X14IconSetType,
     X14DataValidation,
     X14DataValidationsExtension,
     X14Sparkline,
