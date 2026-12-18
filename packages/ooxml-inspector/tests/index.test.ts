@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { openPresentation, openWorkbook, pptx, xlsx } from '../src/index.js';
-import { FPresentation, openPresentation as openPptxFromSubpath } from '../src/pptx.js';
+import { FPresentation, FSlide, openPresentation as openPptxFromSubpath } from '../src/pptx.js';
 import type {
     FAlignment,
     FBorder,
@@ -60,6 +60,11 @@ describe('ooxml-inspector aggregate entry', () => {
         expect(p1).toBeInstanceOf(FPresentation);
         expect(p2).toBeInstanceOf(pptx.FPresentation);
         expect(p3).toBeInstanceOf(FPresentation);
+        expect(p1.slideAt(0)).toBeInstanceOf(pptx.FSlide);
+        expect(p2.slideById(257)).toBeInstanceOf(FSlide);
+        expect(p3.slides()[0]?.parts.slide.clrMapOvr).toEqual({ type: 'master' });
+        expect(p3.slideAt(0)?.parts.charts()).toEqual([]);
+        expectTypeOf(p3.slides()).toEqualTypeOf<readonly pptx.FSlide[]>();
         expect(p1.slideCount).toBe(2);
         expect(p2.firstSlideNum).toBe(3);
         expect(p3.slideSize).toEqual({ cx: 9144000, cy: 6858000, type: 'screen4x3' });

@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-面向程序化读取、单元测试、评测系统与导出检查的纯 TypeScript 只读 OOXML 检查库，既提供高层语义查询，又无损保留底层 OOXML 细节（支持 `.xlsx` 与起步阶段的 `.pptx` 演示文稿入口检查）。
+面向程序化读取、单元测试、评测系统与导出检查的纯 TypeScript 只读 OOXML 检查库，既提供高层语义查询，又无损保留底层 OOXML 细节（支持 `.xlsx` 与 `.pptx` 演示文稿、幻灯片与图表检查）。
 
 ## 核心特点
 
@@ -126,9 +126,9 @@ try {
 
 | 层级 | 包名 | 职责 |
 | --- | --- | --- |
-| 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层统一入口包（当前支持 `.xlsx` 与起步阶段的 `.pptx`，`.docx` 尚未支持） |
+| 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层统一入口包（当前支持 `.xlsx` 与 `.pptx`，`.docx` 尚未支持） |
 | 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree |
-| 格式层 | [`@ooxml-inspector/pptx`](./packages/pptx/README.zh-CN.md) | PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口（`openPresentation`，起步覆盖 `presentation.xml` 与 `FPresentation`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree |
+| 格式层 | [`@ooxml-inspector/pptx`](./packages/pptx/README.zh-CN.md) | PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口（`openPresentation`，`FPresentation`、`FSlide` 与 `slide.parts.charts()`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree |
 | 共享层（内部） | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.zh-CN.md) | 供格式包复用的 DrawingML（`a:` 主题/颜色/形状/文本框 + `c:` 图表）流式解析内部共享包 |
 | 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器：ZIP 解包、Part 路径、忠实 `[Content_Types].xml`、`*.rels` 与 `docProps/core.xml` 模型及按需 `xmlDocument()` |
 | 基础层 | [`@ooxml-inspector/xml`](./packages/xml/README.zh-CN.md) | 纯 W3C XML 1.0 + 命名空间流式游标（`readXml` / `XmlReader`）与按需文档树（`XmlDocument`、`XmlNode`） |
