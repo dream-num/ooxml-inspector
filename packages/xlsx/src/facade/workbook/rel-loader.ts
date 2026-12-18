@@ -35,9 +35,9 @@ import { parseThreadedCommentsPart } from '../../parts/threaded-comments/index.j
 import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import type { ExternalReferenceRef, PivotCacheRef } from '../../parts/workbook/index.js';
 import type { WorksheetPart } from '../../parts/worksheet/index.js';
+import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 
 const SLICER_REL = 'http://schemas.microsoft.com/office/2007/relationships/slicer';
-import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 
 /**
  * 封装工作簿级跨 Part 关系解析与按路径复用缓存
