@@ -2438,14 +2438,25 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     ]);
 });
 
+it('读取 Excel 重存的滚动条上限 30001', () => {
+    const wb = openWorkbook(loadFixture('excel-resaved/worksheet/scroll-maximum.xlsx'));
+    const controls = wb.worksheet('Empty')?.parts.formControlProperties();
+    expect(controls?.find((c) => c.objectType === 'Scroll')?.max).toBe(30001);
+});
+
 it('Excel 在工作表控件列表和每个控件外各写一层 x14 选择分支', () => {
+    const x14 = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main';
     const wb = openWorkbook(loadFixture('excel-native/worksheet/form-controls.xlsx'));
     const sheet = wb.worksheet('Empty')?.parts.worksheet;
     const item = (shapeId: number, rId: string, name: string, controlPr: object) => ({
         type: 'alternateContent',
         scope: 'control',
         choices: [
-            { requires: 'x14', controls: [{ type: 'control', shapeId, rId, name, controlPr }] },
+            {
+                requires: 'x14',
+                requiresNamespaces: [x14],
+                controls: [{ type: 'control', shapeId, rId, name, controlPr }],
+            },
         ],
         fallback: undefined,
     });
@@ -2457,6 +2468,7 @@ it('Excel 在工作表控件列表和每个控件外各写一层 x14 选择分�
             choices: [
                 {
                     requires: 'x14',
+                    requiresNamespaces: [x14],
                     controls: [
                         item(1025, 'rId3', 'Flag', {
                             print: false,

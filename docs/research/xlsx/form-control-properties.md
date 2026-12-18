@@ -34,6 +34,10 @@ Excel for Mac 的扩展多选列表框会同时写出 `sel="2"` 和 `multiSel="3
 
 ### 边界输入读取与重存
 
+**数值上限与正文不一致**。从八个控件的样张出发，每份副本只改一个属性。滚动条（`ctrlProp2.xml`）分别改 `inc`、`max`、`min` 和 `page`，下拉框（`ctrlProp8.xml`）改 `dropLines`。五项输入 30000 和 30001 时，Mac Excel 重存后均保留原值，输入 `030001` 均写为 `30001`，符合 XSD 的 `unsignedInt`。
+
+[滚动条重存样张](../../../packages/xlsx/tests/fixtures/excel-resaved/worksheet/scroll-maximum.xlsx)保留上限 30001。将上限为 30001 的输出再次保存，数值不变。另测上限 32767 也保留。单改 `min` 时 `max` 仍为 30000，未验证控件实际可操作的范围。
+
 分别重开并保存上表四种输入，列表框属性文件均逐字节不变。重存八个控件的脱敏样张后，工作表中的 `controls` 片段、工作表关系文件和八份控件属性文件也逐字节不变。
 
 ## openpyxl 3.1.3（macOS）实测
@@ -42,4 +46,4 @@ Excel for Mac 的扩展多选列表框会同时写出 `sel="2"` 和 `multiSel="3
 
 ## 未实测范围
 
-Windows、Web、原生 Strict、嵌入控件持久化文件、编辑框和对话框未实测。未在 Excel 中同时选中多项，也未实测 `fmlaRange` 与内联列表并存、越界数值或未知扩展。
+Windows、Web、原生 Strict、嵌入控件持久化文件、编辑框和对话框未实测。未在 Excel 中同时选中多项，也未实测 `fmlaRange` 与内联列表并存或未知扩展。

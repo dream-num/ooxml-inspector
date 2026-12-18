@@ -181,11 +181,11 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 
 `WorksheetPart.controls` 按文档顺序保留 `WorksheetControlEntry`，缺失时为空数组。`type` 为 `control` 时读取控件自身的 `shapeId`、`rId`、名称和可选 `controlPr`。`controlPr.rId` 单独保存。锚点沿用 `DrawingMarker` 坐标，另保留端点的 `namespace`，便于区分 Excel 与 Schema 的写法。工作表解析不加载控件属性文件，不执行宏或解析链接单元格。
 
-`type` 为 `alternateContent` 时，`scope` 区分包裹列表的 `controls` 和包裹条目的 `control`。各个 `choices` 及可选 `fallback` 都有自己的 `controls`，只保留相关声明。读取器保留 `requires` 原文，不选择分支。名称判重与 65535 项上限只检查同级直接声明。工作表根部和控件列表的兼容性分支最多下钻 32 层。
+`type` 为 `alternateContent` 时，`scope` 区分包裹列表的 `controls` 和包裹条目的 `control`。各个 `choices` 及可选 `fallback` 都有自己的 `controls`，只保留相关声明。`requires` 保留原文，`requiresNamespaces` 按当前 `Choice` 处的绑定列出 URI，顺序和重复项与前缀列表一致。读取器不选择生效分支。控件分支的前缀未绑定、控件或列表直接放在 `AlternateContent` 下时抛出 `INVALID_WORKSHEET`。名称判重与 65535 项上限只检查同级直接声明。工作表根部和控件列表的兼容性分支最多下钻 32 层。
 
 `ws.parts.formControlProperties(rId)` 只沿当前工作表声明的 `control.rId` 加载指定的 `ctrlProp`。未声明或指向嵌入控件持久化文件时返回 `undefined`。无参调用按声明顺序遍历所有选择和回退分支，跳过嵌入控件持久化关系，保留重复引用的位置。没有表单属性时返回空数组。全部成功后才缓存数组，一个坏目标不会妨碍单独读取其他控件。
 
-`FormControlPropertiesPart` 保留显式属性、可选的 `itemLst` 和两级扩展。公式与内联项可以并存，读取时不选择数据来源，也不核对索引与来源区域的大小。按 [Excel 实测](../../research/xlsx/form-control-properties.md)，`multi` 和 `extended` 都允许 `multiSel`，保留原文并区分空串与省略。`sel` 和 `multiSel` 可同时出现，分别保留。
+`FormControlPropertiesPart` 保留显式属性、可选的 `itemLst` 和两级扩展。`dropLines`、`inc`、`max`、`min` 和 `page` 按 XSD 的无符号整数读取。Excel 重存时可保留大于正文上限 30000 的声明。公式与内联项可以并存，读取时不选择数据来源，也不核对索引与来源区域的大小。按 [Excel 实测](../../research/xlsx/form-control-properties.md)，`multi` 和 `extended` 都允许 `multiSel`，保留原文并区分空串与省略。`sel` 和 `multiSel` 可同时出现，分别保留。
 
 `WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。重复引用保留位置，同路径复用同一实例。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和筛选等区块可通过 `xmlDocument()` 查看。
 

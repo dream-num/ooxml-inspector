@@ -15,7 +15,7 @@ Excel for Mac 在控件列表和每条控件声明外各写一层兼容性分支
 
 `controlPr` 的 `locked`、`defaultSize`、`print`、`autoFill`、`autoLine` 和 `autoPict` 默认真，`disabled`、`recalcAlways` 和 `uiObject` 默认假。Part 1 §20.5.2.15、§20.5.2.32 及 `dml-spreadsheetDrawing.xsd` 规定端点依次含 `col`、`colOff`、`row`、`rowOff`。行列是从零开始的非负 `xsd:int`，偏移用 `ST_Coordinate`。
 
-Part 3 §10.2.1–3 要求 `mc:AlternateContent` 含至少一个 `mc:Choice`，末尾可有一个 `mc:Fallback`。`Requires` 是无前缀的属性，列出选择该分支所需的命名空间前缀。
+Part 3 §10.2.1–3 要求 `mc:AlternateContent` 含至少一个 `mc:Choice`，末尾可有一个 `mc:Fallback`。`Requires` 是无前缀的属性，列出选择该分支所需的命名空间前缀。每个前缀按当前 `Choice` 处生效的命名空间声明解析。控件或列表应放在分支内，不能直接放在 `AlternateContent` 下。
 
 [MS-OI29500，2026-08-18 版](https://officeprotocoldocs-f5hpbjgea6b8gneq.b02.azurefd.net/files/MS-OI29500/%5bMS-OI29500%5d-260818.docx) §2.1.603–605 将 `shapeId` 限定为 1 至 67098623，控件名要求唯一且不超过 32 个字符，控件数上限为 65535。§2.1.588 指出 Excel 忽略 `z-order`，Office 不实现只随单元格调整大小而不移动的组合。
 
@@ -35,7 +35,7 @@ Part 3 §10.2.1–3 要求 `mc:AlternateContent` 含至少一个 `mc:Choice`，�
 | Choose | 1028 / rId6 | 列表源 `$F$1:$F$3`，索引 2，链接 `$B$3` | 1、省略 |
 | Steps | 1029 / rId7 | 值 15，范围 3 至 70，步长 2，链接 `$B$4` | 1、1 |
 
-两层 `mc:Choice` 均写出 `Requires="x14"`，都没有回退分支。`from` 和 `to` 位于 SpreadsheetML 主命名空间，内部四个坐标元素均使用绘图命名空间。Flag 的起点列、行分别为 1、2，偏移为 88900、0。工作表 `controlPr` 未写出 `linkedCell` 或 `listFillRange`，对应地址可在属性文件的 `fmlaLink`、`fmlaRange` 中找到。
+两层 `mc:Choice` 均写出 `Requires="x14"`，都没有回退分支。两处 `x14` 都引用工作表根元素声明的 `http://schemas.microsoft.com/office/spreadsheetml/2009/9/main`。`from` 和 `to` 位于 SpreadsheetML 主命名空间，内部四个坐标元素均使用绘图命名空间。Flag 的起点列、行分别为 1、2，偏移为 88900、0。工作表 `controlPr` 未写出 `linkedCell` 或 `listFillRange`，对应地址可在属性文件的 `fmlaLink`、`fmlaRange` 中找到。
 
 脱敏后重开，A2 为真，B3 和 B4 分别为 2 和 15。重存前后的 `controls` 子树、工作表关系文件和五份属性文件逐字节相同。
 
@@ -51,4 +51,4 @@ Part 3 §10.2.1–3 要求 `mc:AlternateContent` 含至少一个 `mc:Choice`，�
 
 ## 未实测范围
 
-未实测 Windows、网页版、原生 Strict、ActiveX、无兼容性分支的直接声明、回退分支、非 ASCII 名称长度边界和 65535 个控件的 Excel 写出。
+未实测 Windows、网页版、原生 Strict、ActiveX、未绑定前缀、分支外的控件、无兼容性分支的直接声明、回退分支、非 ASCII 名称长度边界和 65535 个控件的 Excel 写出。

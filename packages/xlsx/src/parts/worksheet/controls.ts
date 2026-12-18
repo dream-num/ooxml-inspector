@@ -63,7 +63,7 @@ export interface WorksheetControl {
 }
 
 /**
- * 覆盖控件列表或单个控件位置的兼容性分支。保留 Requires 原文，不选择活动分支。
+ * 覆盖控件列表或单个控件位置的兼容性分支。保留 Requires 原文及前缀绑定，不选择活动分支。
  * @public
  */
 export interface WorksheetControlAlternateContent {
@@ -71,6 +71,8 @@ export interface WorksheetControlAlternateContent {
     readonly scope: 'controls' | 'control';
     readonly choices: readonly {
         readonly requires: string;
+        /** 按 Requires 中的前缀顺序保留各自绑定的命名空间 URI。 */
+        readonly requiresNamespaces: readonly string[];
         readonly controls: readonly WorksheetControlEntry[];
     }[];
     readonly fallback: { readonly controls: readonly WorksheetControlEntry[] } | undefined;
@@ -257,23 +259,45 @@ export function readControlAlternatives(
     depth = 1,
 ): WorksheetControlAlternateContent | undefined {
     if (depth > MAX_DEPTH) throw invalid(path, 'Excessive nesting of control alternatives');
-    const choices: { requires: string; controls: readonly WorksheetControlEntry[] }[] = [];
+    const choices: WorksheetControlAlternateContent['choices'][number][] = [];
     let fallback: WorksheetControlAlternateContent['fallback'];
     let malformed = invalidAttributes(tag);
     let found = false;
     r.readChildren((branch) => {
+        if (isSpreadsheetNs(branch.namespace)) {
+            if (branch.name === 'controls' || branch.name === 'control')
+                throw invalid(
+                    path,
+                    `Unexpected <${branch.name}> directly in <mc:AlternateContent>`,
+                );
+            malformed = true;
+            return;
+        }
         if (branch.namespace !== MC) return;
         malformed ||= invalidAttributes(branch);
         if (branch.name !== 'Choice' && branch.name !== 'Fallback') {
             malformed = true;
             return;
         }
-        const requires = branch.attr('Requires');
         const controls = readEntries(r, path, scope, depth);
         found ||= controls.length > 0;
         if (branch.name === 'Choice') {
-            if (fallback || !requires || !trimXmlWs(requires)) malformed = true;
-            else choices.push({ requires, controls });
+            const requires = branch.attr('Requires') ?? '';
+            const prefixes = trimXmlWs(requires);
+            if (fallback || !prefixes) {
+                malformed = true;
+                return;
+            }
+            const requiresNamespaces: string[] = [];
+            for (const prefix of prefixes.split(/[\t\n\r ]+/)) {
+                const uri = branch.resolveNamespace(prefix);
+                if (prefix === 'xmlns' || prefix.includes(':') || !uri) {
+                    malformed = true;
+                    return;
+                }
+                requiresNamespaces.push(uri);
+            }
+            choices.push({ requires, requiresNamespaces, controls });
         } else {
             if (fallback || !choices.length) malformed = true;
             fallback = { controls };

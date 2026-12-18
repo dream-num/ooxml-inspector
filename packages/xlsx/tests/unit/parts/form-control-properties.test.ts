@@ -196,6 +196,13 @@ it('覆盖编辑框、按钮、文本对齐和控件范围声明', () => {
         parse('objectType="Scroll" inc="+30000" min="0" max="30000" page="0" val="40000" dx="10"'),
     ).toMatchObject({ inc: 30000, min: 0, max: 30000, page: 0, val: 40000, dx: 10 });
 });
+it.each(['dropLines', 'inc', 'min', 'max', 'page'])('保留 %s 的无符号整数声明', (name) => {
+    for (const value of [0, 30001, 4294967295]) {
+        expect(parts(xml(`${name}="${value}"`)).formControlProperties('a')).toMatchObject({
+            [name]: value,
+        });
+    }
+});
 it.each([
     '<formControlPr/>',
     `<formControlPr xmlns="${SPREADSHEET_NS}"/>`,
@@ -219,7 +226,9 @@ it.each([
         'seltype="multi" multiSel="0"',
         'seltype="extended" multiSel="1,,2"',
         'seltype="multi" multiSel="x"',
-        ...['dropLines', 'inc', 'min', 'max', 'page'].map((a) => `${a}="30001"`),
+        ...['dropLines', 'inc', 'min', 'max', 'page'].map((a) => `${a}="4294967296"`),
+        'max="-1"',
+        'inc="1.5"',
     ].map((s) => xml(s)),
     ...[
         '<item/>',

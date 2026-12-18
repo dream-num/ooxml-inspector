@@ -1550,6 +1550,7 @@ describe('工作表控件声明', () => {
     it('跳过无关兼容性分支与非主命名空间的同名元素', () => {
         expect(read('')).toEqual([]);
         expect(read(`<v:controls/>${alt('<drawing/><v:controls/>')}`)).toEqual([]);
+        expect(read(alt('<drawing/>').replace('Requires="v"', 'Requires="other"'))).toEqual([]);
         expect(
             read('<m:AlternateContent><m:Choice><other/></m:Choice></m:AlternateContent>'),
         ).toEqual([]);
@@ -1622,6 +1623,28 @@ describe('工作表控件声明', () => {
             ]);
         },
     );
+    it('控件列表与内层条目分别按 Choice 的作用域解析同名前缀', () => {
+        const inner = alt(control()).replace('Requires="v"', 'xmlns:v="urn:inner" Requires="v v"');
+        expect(read(alt(list(inner)))).toMatchObject([
+            {
+                choices: [
+                    {
+                        requiresNamespaces: ['urn:v'],
+                        controls: [
+                            {
+                                choices: [
+                                    {
+                                        requires: 'v v',
+                                        requiresNamespaces: ['urn:inner', 'urn:inner'],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ]);
+    });
     it('分别保留列表和条目的兼容性分支，同一名称可在互斥分支重复', () => {
         const entry = control('', 'shapeId="7" r:id="id" name="n"');
         const items = alt(
@@ -1642,7 +1665,11 @@ describe('工作表控件声明', () => {
                                 scope: 'control',
                                 choices: [
                                     { requires: 'v', controls: [expected] },
-                                    { requires: 'v  d', controls: [] },
+                                    {
+                                        requires: 'v  d',
+                                        requiresNamespaces: ['urn:v', xdr],
+                                        controls: [],
+                                    },
                                 ],
                                 fallback: { controls: [expected] },
                             },
@@ -1716,6 +1743,18 @@ describe('工作表控件声明', () => {
             props(anchor(pair)).replace('<anchor>', '<anchor moveWithCells="2">'),
             props(anchor(pair)).replace('<anchor>', '<anchor z-order="-1">'),
         ].map((b) => list(control(b))),
+        ...['missing', 'v missing', '123', 'v:x', 'xmlns'].map((p) =>
+            alt(single).replace('Requires="v"', `Requires="${p}"`),
+        ),
+        alt(list(alt(control()).replace('Requires="v"', 'Requires="missing"'))),
+        alt('<v:other/>', `<m:Fallback>${single}</m:Fallback>`).replace(
+            'Requires="v"',
+            'Requires="missing"',
+        ),
+        alt(single, control()),
+        alt(single, single),
+        list(alt(control(), control())),
+        `<m:AlternateContent>${single}</m:AlternateContent>`,
         alt(single).replace('Requires="v"', ''),
         alt(single).replace('Requires="v"', 'Requires=" "'),
         alt(single, '<m:Fallback/><m:Fallback/>'),

@@ -95,11 +95,10 @@ function readAttributes(tag: XmlStartTag, path: string) {
             const text = trimXmlWs(raw);
             return text === text.trim() ? parseXmlBoolean(text) : undefined;
         });
-    const uint = (name: string, max = 0xffffffff) =>
+    const uint = (name: string) =>
         attr(name, (raw) => {
             const text = trimXmlWs(raw);
-            const n = text === text.trim() ? parseUnsignedInt(text) : undefined;
-            return n !== undefined && n <= max ? n : undefined;
+            return text === text.trim() ? parseUnsignedInt(text) : undefined;
         });
     const objectType = token(
         'objectType',
@@ -134,7 +133,7 @@ function readAttributes(tag: XmlStartTag, path: string) {
         objectType,
         checked: token('checked', 'Unchecked', 'Checked', 'Mixed'),
         colored: bool('colored'),
-        dropLines: uint('dropLines', 30000),
+        dropLines: uint('dropLines'),
         dropStyle: token('dropStyle', 'combo', 'comboedit', 'simple'),
         dx: uint('dx'),
         firstButton: bool('firstButton'),
@@ -143,15 +142,15 @@ function readAttributes(tag: XmlStartTag, path: string) {
         fmlaRange: attr('fmlaRange', decodeXstring),
         fmlaTxbx: attr('fmlaTxbx', decodeXstring),
         horiz: bool('horiz'),
-        inc: uint('inc', 30000),
+        inc: uint('inc'),
         justLastX: bool('justLastX'),
         lockText: bool('lockText'),
-        max: uint('max', 30000),
-        min: uint('min', 30000),
+        max: uint('max'),
+        min: uint('min'),
         multiSel,
         noThreeD: bool('noThreeD'),
         noThreeD2: bool('noThreeD2'),
-        page: uint('page', 30000),
+        page: uint('page'),
         sel: uint('sel'),
         seltype,
         textHAlign: alignment('textHAlign', 'left', 'center', 'right', 'justify', 'distributed'),
