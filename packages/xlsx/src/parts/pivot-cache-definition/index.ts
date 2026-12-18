@@ -28,6 +28,7 @@ import {
     relationshipId,
     requiredText,
 } from '../shared/pivot-cache-attributes.js';
+import { type PivotCalculatedItem, readCalculatedItems } from './calculated-items.js';
 import { readFieldGroup } from './field-group.js';
 import type { PivotFieldGroup } from './field-group.js';
 import { readSharedItems } from './shared-items.js';
@@ -35,6 +36,7 @@ import type { PivotSharedItems } from './shared-items.js';
 import { type PivotCacheSource, readSource } from './source.js';
 
 export type { PivotSharedItem, PivotSharedItemFormatting } from '../shared/pivot-item.js';
+export type { PivotCalculatedItem } from './calculated-items.js';
 export type { PivotFieldGroup, PivotRangePr } from './field-group.js';
 export type { PivotSharedItems } from './shared-items.js';
 export type {
@@ -74,6 +76,9 @@ export interface PivotCacheDefinitionPart extends XmlPartModel {
         readonly count: number | undefined;
         readonly fields: readonly PivotCacheField[];
     };
+    readonly calculatedItems:
+        | { readonly count: number | undefined; readonly items: readonly PivotCalculatedItem[] }
+        | undefined;
     readonly extLst: readonly (
         | UnknownExtension
         | X14PivotCacheDefinitionExtension
@@ -239,6 +244,7 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
         const attrs = readAttributes(root, path);
         let cacheSource: PivotCacheSource | undefined;
         let cacheFields: PivotCacheDefinitionPart['cacheFields'] | undefined;
+        let calculatedItems: PivotCacheDefinitionPart['calculatedItems'];
         let extLst: PivotCacheDefinitionPart['extLst'] = [];
         let lastSection = -1;
         r.readChildren((child) => {
@@ -252,6 +258,8 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
                 if (!cacheFields || section <= lastSection)
                     throw invalid(path, `Unexpected <${child.name}> in <pivotCacheDefinition>`);
                 lastSection = section;
+                if (child.name === 'calculatedItems')
+                    calculatedItems = readCalculatedItems(r, child, path);
                 if (child.name === 'extLst') extLst = readDefinitionExtensions(r, path);
             }
         });
@@ -264,6 +272,7 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
             ...attrs,
             cacheSource,
             cacheFields,
+            calculatedItems,
             extLst,
         };
     });

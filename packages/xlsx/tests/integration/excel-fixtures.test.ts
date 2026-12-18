@@ -3952,6 +3952,28 @@ describe('Excel 透视缓存记录', () => {
 });
 
 describe('Excel 透视缓存定义', () => {
+    it('Excel 计算项的公式与作用区域分别保留，不从引用补写 field', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/pivot-calculated-items.xlsx'));
+        const [cache] = wb.parts.pivotCacheDefinitions();
+        expect(cache?.cacheFields.fields[0]?.sharedItems?.items.slice(3)).toMatchObject([
+            { type: 's', v: 'Coast', f: true },
+            { type: 's', v: 'Gap', f: true },
+        ]);
+        const target = (v: number) => ({
+            cacheIndex: true,
+            outline: false,
+            fieldPosition: 0,
+            references: { count: 1, items: [{ field: 0, count: 1, x: [{ v }] }] },
+        });
+        expect(cache?.calculatedItems).toMatchObject({
+            count: 2,
+            items: [
+                { field: undefined, formula: 'Region[East]+Region[West]', pivotArea: target(3) },
+                { field: undefined, formula: 'Region[West]-Region[East]', pivotArea: target(4) },
+            ],
+        });
+        expect(wb.worksheet('Sales')?.cell('B13').value).toBe(22);
+    });
     it('保留手工分页中重复的 Q1 标签和各自的索引', () => {
         const wb = openWorkbook(
             loadFixture('excel-native/workbook/pivot-consolidation-labels.xlsx'),

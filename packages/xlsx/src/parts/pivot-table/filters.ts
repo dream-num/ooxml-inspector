@@ -5,9 +5,9 @@ import { decodeXstring } from '../../common/text.js';
 import { parseSignedInt, parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { invalid, optional, required } from '../shared/pivot-attributes.js';
 import { readAutoFilter } from '../worksheet/auto-filter.js';
 import type { AutoFilter } from '../worksheet/auto-filter.js';
-import { invalid, optional, required } from './attributes.js';
 
 const PIVOT_FILTER_URI = '{0605FD5F-26C8-4AEB-8148-2DB25E43C511}';
 
