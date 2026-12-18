@@ -2191,6 +2191,62 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('保留形状的大小写、字高和突出显示颜色，不改写文字', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/text-highlights.xlsx'));
+        const expected = [
+            { cap: 'small', normalizeH: true, highlight: { type: 'srgbClr', val: 'F1CE3D' } },
+            { cap: 'all', normalizeH: false, highlight: { type: 'schemeClr', val: 'accent3' } },
+            { cap: 'none', normalizeH: undefined, highlight: undefined },
+        ];
+        for (const [index, style] of expected.entries()) {
+            const obj = wb.worksheetAt(index)?.parts.drawing()?.anchors[0]?.object;
+            if (obj?.type !== 'sp') expect.unreachable();
+            const paragraph = obj.txBody?.paragraphs[0];
+            expect(paragraph?.runs[0]).toMatchObject({ type: 'r', t: 'Hello Drawing', rPr: style });
+            expect(paragraph?.endParaRPr).toMatchObject(style);
+        }
+    });
+
+    it('分别保留字符轮廓、文字填充和下划线颜色', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/text-underline.xlsx'));
+        const obj = wb.worksheetAt(0)?.parts.drawing()?.anchors[0]?.object;
+        if (obj?.type !== 'sp') expect.unreachable();
+        const p = obj.txBody?.paragraphs[0];
+        for (const pr of [p?.runs[0]?.rPr, p?.endParaRPr]) {
+            expect(pr).toMatchObject({
+                kumimoji: false,
+                noProof: false,
+                dirty: false,
+                ln: {
+                    w: 19050,
+                    fill: { type: 'solidFill', color: { type: 'schemeClr', val: 'tx1' } },
+                },
+                fill: { type: 'solidFill', color: { type: 'srgbClr', val: 'FFFFFF' } },
+                u: 'sng',
+                underlineLine: { type: 'uLnTx' },
+                underlineFill: {
+                    type: 'uFill',
+                    fill: { type: 'solidFill', color: { type: 'srgbClr', val: '6F23C6' } },
+                },
+            });
+        }
+    });
+
+    it('形状缺少下划线填充时按需报告绘图错误及原因', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/text-underline.xlsx'));
+        const key = 'xl/drawings/drawing1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace(/<a:uFill>.*?<\/a:uFill>/, '<a:uFill/>'));
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.drawing()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({ name: 'DrawingMlError', code: 'INVALID_DRAWING' }),
+            }),
+        );
+    });
+
     it('形状、图片和连接线分别保留各自的样式引用', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/shape-styles.xlsx'));
         const ref = (idx: number | string, val: string) => ({
@@ -2277,6 +2333,142 @@ describe('integration: XLSX fixtures', () => {
                 cause: expect.objectContaining({ code: 'INVALID_DRAWING', name: 'DrawingMlError' }),
             }),
         );
+    });
+
+    it('图表默认字符大小写声明非法时按需报告图表错误', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/paragraph-defaults.xlsx'));
+        const key = 'xl/charts/chart1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace('<a:defRPr', '<a:defRPr cap="ALL"'));
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.charts()).toThrowError(
+            expect.objectContaining({
+                name: 'DrawingMlError',
+                code: 'INVALID_CHART',
+                path: '/xl/charts/chart1.xml',
+            }),
+        );
+    });
+
+    it('保留原生形状的拉丁、东亚及符号字体声明，区分省略与显式零', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/text-fonts.xlsx'));
+        const expected = [
+            {
+                latin: {
+                    typeface: 'Arial',
+                    panose: '020B0604020202020204',
+                    pitchFamily: 34,
+                    charset: 0,
+                },
+                ea: {
+                    typeface: 'Microsoft YaHei',
+                    panose: '020B0503020204020204',
+                    pitchFamily: 34,
+                    charset: -122,
+                },
+                sym: { typeface: 'Times New Roman', pitchFamily: 18, charset: 0 },
+            },
+            {
+                latin: {
+                    typeface: 'Times New Roman',
+                    panose: '02020603050405020304',
+                    pitchFamily: 18,
+                    charset: 0,
+                },
+                ea: { typeface: 'MS Gothic', pitchFamily: 49, charset: -128 },
+                sym: undefined,
+            },
+            {
+                latin: { typeface: 'Wingdings', panose: undefined, pitchFamily: 2, charset: 2 },
+                ea: undefined,
+                sym: { typeface: 'Wingdings', panose: undefined, pitchFamily: 2, charset: 2 },
+            },
+            {
+                latin: {
+                    typeface: 'PingFang SC',
+                    panose: undefined,
+                    pitchFamily: undefined,
+                    charset: undefined,
+                },
+                ea: undefined,
+                sym: undefined,
+            },
+        ];
+        for (const [index, fonts] of expected.entries()) {
+            const obj = wb.worksheetAt(index)?.parts.drawing()?.anchors[0]?.object;
+            if (obj?.type !== 'sp') expect.unreachable();
+            const paragraph = obj.txBody?.paragraphs[0];
+            expect(paragraph?.runs[0]?.rPr).toMatchObject(fonts);
+            expect(paragraph?.endParaRPr).toMatchObject(fonts);
+        }
+    });
+
+    it('形状字符集越界时按需报告带原因的绘图错误', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/text-fonts.xlsx'));
+        const key = 'xl/drawings/drawing1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(xml.replace('charset="-122"', 'charset="134"'));
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.drawing()).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({ name: 'DrawingMlError', code: 'INVALID_DRAWING' }),
+            }),
+        );
+    });
+
+    it('图表默认字体的 pitchFamily 不在枚举中时按需报告图表错误', () => {
+        const files = unzipSync(loadFixture('excel-native/drawing/paragraph-defaults.xlsx'));
+        const key = 'xl/charts/chart1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(
+            xml.replace('<a:latin typeface="Arial"', '<a:latin typeface="Arial" pitchFamily="99"'),
+        );
+        const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
+        expect(() => parts?.charts()).toThrowError(
+            expect.objectContaining({
+                name: 'DrawingMlError',
+                code: 'INVALID_CHART',
+                path: '/xl/charts/chart1.xml',
+            }),
+        );
+    });
+
+    it('读取图表、图例、标题的默认字符属性和形状的直接格式', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/paragraph-defaults.xlsx'));
+        const parts = wb.worksheetAt(0)?.parts;
+        const chart = parts?.charts()[0];
+        expect(chart?.txPr?.paragraphs[0]?.pPr?.defRPr).toMatchObject({
+            sz: 1400,
+            b: true,
+            latin: { typeface: 'Arial' },
+            ea: { typeface: 'Arial' },
+            cs: { typeface: 'Arial' },
+        });
+        expect(chart?.chart.legend?.txPr?.paragraphs[0]?.pPr?.defRPr).toMatchObject({
+            sz: 1600,
+            i: true,
+            b: undefined,
+            latin: undefined,
+        });
+        const tx = chart?.chart.title?.tx;
+        if (tx?.type !== 'rich') expect.unreachable();
+        expect(tx.rich.paragraphs[0]?.pPr?.defRPr).toMatchObject({ sz: undefined, b: undefined });
+        expect(drawingTextBodyToPlainText(tx.rich)).toBe('Revenue');
+        const obj = parts?.drawing()?.anchors[0]?.object;
+        if (obj?.type !== 'sp') expect.unreachable();
+        const paragraph = obj.txBody?.paragraphs[0];
+        expect(paragraph?.pPr?.defRPr).toBeUndefined();
+        expect(paragraph?.runs[0]?.rPr).toMatchObject({
+            sz: 1800,
+            b: true,
+            i: true,
+            latin: { typeface: 'Arial' },
+            kern: 1100,
+            spc: 125,
+        });
+        expect(paragraph?.endParaRPr).toMatchObject({ kern: 1100, spc: 125 });
     });
 
     it('形状和图片的点击链接分别引用工作簿内位置和外部网址', () => {

@@ -101,7 +101,7 @@ describe('图表样式', () => {
             effectRef: { styleClr: { val: '' } },
             fontRef: { idx: 'major', mods: ['ignoreCSTransforms'], styleClr: { val: 'future' } },
             spPr: { fill: { type: 'noFill' } },
-            defRPr: { b: true, latin: 'Test' },
+            defRPr: { b: true, latin: { typeface: 'Test' } },
             bodyPr: { wrap: 'none' },
         });
         for (const list of [p.extLst, p.axisTitle.extLst])

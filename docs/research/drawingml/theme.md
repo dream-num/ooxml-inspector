@@ -57,4 +57,4 @@
 - Strict 命名空间（`http://purl.oclc.org/ooxml/drawingml/main`）与带 `%` 后缀百分比字面量的原生保存输出；
 - `scrgbClr`、`hslClr`、`prstClr` 颜色变体及除 `tint`/`shade`/`alpha`/`lumMod`/`satMod` 外的其余颜色变换；
 - 非空 `<a:extraClrSchemeLst>`（含 `<a:clrMap>`）与 `<a:custClrLst>`；
-- `CT_TextFont` 的 `pitchFamily` 与 `charset` 显式属性。
+- 主题字体的 `pitchFamily` 与 `charset` 显式属性。形状中的同类属性见[绘图文本的字体声明](main/text-fonts.md)。

@@ -53,13 +53,13 @@
 
 `ThemeFormatScheme.effectStyleLst` 按声明顺序保留每个 `ThemeEffectStyle`，包括重复项和空效果列表。[Excel 重存样张](../research/drawingml/theme.md#边界输入读取与重存)中可以有第四项，因此只检查至少三项。每项的 `type` 区分 `effectLst` 与 `effectDag`。前者用第 3.3 节的 `DrawingEffectList` 读取效果，后者保留分支标识。两种分支均可带有第 3.3 节的 `scene3d` 和 `sp3d`。读取器校验各元素的顺序与次数，效果图的内容从主题的 `xmlDocument()` 查看。
 
-### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`non-visual.ts`、`non-visual-locks.ts`、`hyperlink.ts`、`blip.ts`、`blip-effects.ts`、`shape-style.ts`、`effects.ts`、`scene3d.ts`、`shape3d.ts`、`text-body-properties.ts`、`shape-props.ts`、`text-body.ts`）
+### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`non-visual.ts`、`non-visual-locks.ts`、`hyperlink.ts`、`blip.ts`、`blip-effects.ts`、`shape-style.ts`、`effects.ts`、`scene3d.ts`、`shape3d.ts`、`text-body-properties.ts`、`shape-props.ts`、`text-body.ts`、`text-font.ts`）
 
 - 几何与变换：`DrawingCoordinate`、`DrawingPoint2D`、`DrawingSize2D`、`DrawingTransform2D`、`DrawingGroupTransform2D`、`DrawingRelativeRect` 及 `parseDrawingCoordinate` / `parsePositiveCoordinate` / `readDrawingPoint2D` / `readDrawingSize2D` / `readDrawingTransform2D` / `readDrawingGroupTransform2D` / `readDrawingRelativeRect`。
 - 自定义几何：`DrawingCustomGeometry`、`DrawingGeomGuide`、`DrawingAdjustHandle`、`DrawingConnectionSite`、`DrawingAdjPoint2D`、`DrawingPath2D`、`DrawingPathCommand`。
 - 非视觉属性与视觉属性：`DrawingNonVisualProps`、`DrawingFill`、`DrawingGradientShade`、`DrawingGradientStop`、`DrawingBlip`、`DrawingStretchInfo`、`DrawingTileInfo`、`DrawingBlipFill`、`DrawingLineProperties`、`DrawingPresetGeometry`、`DrawingShapeProperties`、`DrawingGroupShapeProperties`、`DrawingEffectList`、`DrawingGlow`、`DrawingOuterShadow`、`DrawingSoftEdge` 及对应 `read*` 流式读取器。
 - 样式引用：`DrawingShapeStyle`、`DrawingStyleMatrixReference`、`DrawingFontReference`。
-- 文本框：`DrawingTextBody`、`DrawingTextAutofit`、`DrawingTextBodyPr`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextRun`、`DrawingTextRunPr`、`readDrawingTextBody` 与纯文本提取函数 `drawingTextBodyToPlainText`。
+- 文本框：`DrawingTextBody`、`DrawingTextAutofit`、`DrawingTextBodyPr`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextRun`、`DrawingTextRunPr`、`DrawingTextFont`、`DrawingTextUnderlineLine`、`DrawingTextUnderlineFill`、`readDrawingTextBody` 与纯文本提取函数 `drawingTextBodyToPlainText`。
 
 `DrawingTextBodyPr` 按声明保留内边距、溢出、分栏、文字方向等布局属性以及 `extLst`。可选的 `autofit` 按元素名区分 `noAutofit`、`normAutofit`、`spAutoFit`。省略自动调整声明与显式禁用分开保留。缩放和行距缩减按第 2 节的百分比规则读取，不补默认值，不推算字号或形状大小。变形文字、场景和三维效果仅校验外层顺序及基数，内容通过 XML Tree 查看。见[文本框布局声明](../research/drawingml/main/text-body-layout.md)。
 
@@ -92,6 +92,14 @@
 `spPr` 和主题 `effectStyle` 的 `sp3d` 共用 `DrawingShape3D`，可以独立于 `scene3d` 声明。组合形状的 `grpSpPr` 不接受 `sp3d`。[Excel 会写出空的顶端斜面](../research/drawingml/main/shape3d.md#原生写出)，因此空 `bevelT` 和 `bevelB` 保留为各属性均为 `undefined` 的 `DrawingBevel`，省略元素时才返回 `undefined`。拉伸色和轮廓色各自保留 `DrawingColor` 及其变换。
 
 `DrawingBlipFill.tile` 和 `stretch` 互斥。两者均可为 `undefined`，空的 `a:tile` 则保留为所有属性均为 `undefined` 的 `DrawingTileInfo`。解析器不补 Office 继承值。缩放按第 2 节的百分比规则读取，允许负值，保留换算后的小数部分，避免按 Excel 重存时的精度截断。见[平铺属性实测](../research/drawingml/main/tile.md)。
+
+段落与域各自保留 `pPr`。其中的 `defRPr`、片段的 `rPr` 和段尾的 `endParaRPr` 共用 `DrawingTextRunPr`。未声明默认字符属性时为 `undefined`，空元素保留为空声明。各处格式独立读取，不合成继承值。段落属性和字符属性的扩展分别保留在各自的 `extLst` 中。字距的单位和图表区、图例的差异见[段落默认字符格式与字距](../research/drawingml/main/paragraph-defaults.md)。
+
+字符属性的 `latin`、`ea`、`cs` 和 `sym` 分别返回 [`DrawingTextFont`](../research/drawingml/main/text-fonts.md) 或 `undefined`。字体名称从 `typeface` 读取，保留空串与主题占位名称。可选的 `panose` 保留十六进制字母大小写，`pitchFamily` 遵循 XSD 枚举，`charset` 保留有符号值。省略时不补默认值。主题中的 `ThemeFont` 与字符属性共用字体声明和属性校验。
+
+`DrawingTextRunPr` 分别保留字符轮廓 `ln`、填充 `fill` 和高亮 `highlight`。下划线样式 `u` 与线条 `underlineLine`、填充 `underlineFill` 独立。后两者用元素名作 `type`，区分跟随文字和显式指定，省略时为 `undefined`。颜色、线条和填充沿用已有读取器，不推导显示效果。`cap` 和 `normalizeH` 不改变纯文本。
+
+字符方向 `rtl` 省略时为 `undefined`，空元素为 `{ val: undefined }`。显式值按对应命名空间的 `ST_OnOff` 读取，Transitional 接受 `on` 和 `off`。校对和智能标记只保留声明，不核对标识符的全局唯一性。`rtl.val` 和 `smtClean` 均不补默认值，见[字符格式的规范分歧与重存结果](../research/drawingml/main/text-character-formatting.md)。
 
 ### 3.4 图表 Part（`src/chart/`）
 
