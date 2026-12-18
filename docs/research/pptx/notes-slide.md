@@ -1,6 +1,6 @@
 # 演讲者备注页（`ppt/notesSlides/notesSlide*.xml`）
 
-演讲者备注页存放单页幻灯片对应的备注画布与正文文本，由单页幻灯片 `slide*.xml.rels` 中的 `notesSlide` 关系定位，根元素为 `<p:notes>`（`CT_NotesSlide`）。在实测的 macOS PowerPoint 样张中，未填写备注的幻灯片不生成 `notesSlide` 关系与 Part；为某页写入备注后，PowerPoint 生成对应的 `ppt/notesSlides/notesSlide1.xml`（省略可选属性，包含 `sldImg`、`body`、`sldNum` 三个占位符与 `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`），同时在演示文稿主 Part 补写 `<p:notesMasterIdLst>` 与 `notesMaster1.xml`。
+演讲者备注页存放单页幻灯片对应的备注画布与正文文本，由单页幻灯片 `slide*.xml.rels` 中的 `notesSlide` 关系定位，根元素为 `<p:notes>`（`CT_NotesSlide`）。在实测的 macOS PowerPoint 样张中，未填写备注的幻灯片不生成 `notesSlide` 关系与 Part；为某页写入备注后，PowerPoint 生成对应的 `ppt/notesSlides/notesSlide1.xml`（省略可选属性，包含 `sldImg`、`body`、`sldNum` 三个占位符与 `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`），同时在演示文稿主 Part 补写 `<p:notesMasterIdLst>` 并生成独立的 `ppt/notesMasters/notesMaster1.xml` Part。
 
 ## 规范
 
@@ -17,7 +17,7 @@
     1. `cSld`（**`1..1` 必填**，`CT_CommonSlideData`，详见[公共幻灯片画布数据](./common-slide.md)）；
     2. `clrMapOvr`（`0..1`，来自 `EG_ChildSlide`，`a:CT_ColorMappingOverride`，§19.3.1.7；子元素必填二选一 `<a:masterClrMapping/>` §20.1.6.6 或 `<a:overrideClrMapping>` §20.1.6.8）；
     3. `extLst`（`0..1`，`CT_ExtensionListModify`，含可选布尔属性 `mod`，默认 `false`）。
-  - 与 `<p:sld>` 及 `<p:sldLayout>` 不同，`CT_NotesSlide` 不含 `show` 属性，也不含 `<p:transition>`、`<p:timing>` 或 `<p:hf>` 子元素。
+  - 与 `<p:sld>` 相比，`CT_NotesSlide` 不含 `show` 属性；与 `<p:sld>` 及 `<p:sldLayout>` 相比，均不含 `<p:transition>` 与 `<p:timing>`；与 `<p:sldLayout>` 相比，亦不含 `<p:hf>`。
 
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
@@ -35,7 +35,7 @@
   - `<p:cSld>` 内 `<p:spTree>` 包含 3 个形状：
     1. `id="2"`（`幻灯片图像占位符 1`）：`<p:ph type="sldImg"/>`，含空 `<p:spPr/>`，无 `<p:txBody>`；
     2. `id="3"`（`备注占位符 2`）：`<p:ph type="body" idx="1"/>`，`<p:txBody>` 含两个 `<a:p>` 段落，分别为 `Speaker note line 1` 与 `Speaker note line 2`；
-    3. `id="4"`（`灯片编号占位符 3`）：`<p:ph type="sldNum" sz="quarter" idx="5"/>`，`<p:txBody>` 含 `<a:fld type="slidenum">` 字段（文本 `3`，与 `firstSlideNum="3"` 一致）；
+    3. `id="4"`（`灯片编号占位符 3`，zh-CN PowerPoint 原文如此）：`<p:ph type="sldNum" sz="quarter" idx="5"/>`，`<p:txBody>` 含 `<a:fld type="slidenum">` 字段（文本 `3`，与 `firstSlideNum="3"` 一致）；
   - `<p:cSld>` 内带画布级 `<p:extLst>`，含 `uri="{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}"` 的 `p14:creationId` 扩展。
 
 ## 未实测范围

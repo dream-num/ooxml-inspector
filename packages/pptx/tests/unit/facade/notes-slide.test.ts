@@ -1,3 +1,4 @@
+import { DrawingMlError } from '@ooxml-inspector/drawingml';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS } from '../../../src/common/namespace.js';
@@ -65,5 +66,16 @@ describe('单页备注关系', () => {
             expect(load.mock.results[i]?.value).toBeInstanceOf(PptxError);
         }
         expect(load.mock.results[1]?.value).not.toBe(load.mock.results[0]?.value);
+    });
+    it('画布内 DrawingML 错误经门面透出为 INVALID_NOTES_SLIDE 并保留 cause', () => {
+        const { first } = deck(notesRel, canvas.replace('id="1"', 'id="-1"'));
+        expect(() => first.parts.notesSlide()).toThrow(
+            expect.objectContaining({
+                name: 'PptxError',
+                code: 'INVALID_NOTES_SLIDE',
+                path: '/custom.xml',
+                cause: expect.any(DrawingMlError),
+            }),
+        );
     });
 });

@@ -37,7 +37,7 @@ try {
     console.log(pres.parts.presentation.firstSlideNum); // XML 省略时保持 undefined
     console.log(pres.parts.coreProperties()?.title);
 
-    // 3. 加载第 1 页，检查其备注页、版式、母版、主题和图表
+    // 3. 幻灯片与关联 Part：按需加载 FSlide 及其备注页、版式、母版、主题与图表
     const slide = pres.slideAt(0);
     if (slide) {
         console.log(slide.parts.notesSlide()?.cSld.spTree.children);
@@ -64,9 +64,9 @@ try {
 
 `pres.parts.slideMasters()` 和 `slideLayouts()` 按母版及其版式引用的文档顺序返回模型，保留重复引用。`pres.parts.theme()` 读取主 Part 直接关联的主题。`slide.parts.theme()` 经本页版式和母版读取主题，不回退到主 Part 的主题，也不合并 `themeOverride`。单条关系缺失时返回 `undefined`。同一演示文稿内的入口按规范路径共享实例。版式和母版错误分别抛出 `INVALID_SLIDE_LAYOUT` 和 `INVALID_SLIDE_MASTER`，主题错误抛出 `DrawingMlError('INVALID_THEME')`。
 
-`slide.parts.notesSlide()` 返回关联的 `NotesSlidePart`，没有备注关系时返回 `undefined`。通过 `cSld.spTree.children` 中的形状检查占位符声明与文本。单页备注关系多条、目标为外部或缺失、备注页声明非法时抛出 `INVALID_NOTES_SLIDE`。底层 `OpcError` 和 `XmlError` 原样透出。
+`slide.parts.notesSlide()` 返回关联的 `NotesSlidePart`，没有备注关系时返回 `undefined`。通过 `cSld.spTree.children` 中的形状检查占位符声明与文本。单页备注关系多条、目标为外部或缺失、备注页声明非法时抛出 `INVALID_NOTES_SLIDE`。
 
-`slide.parts.charts()` 遍历组合图形及全部兼容分支，按声明顺序返回普通图表，保留重复引用。扩展图表引用见 `SlideGraphic.chartExRId`。普通图表关系无效时抛出 `DrawingMlError('INVALID_CHART')`。
+`slide.parts.charts()` 遍历组合图形及全部兼容分支，按声明顺序返回普通图表，保留重复引用。扩展图表引用见 `SlideGraphic.chartExRId`。普通图表关系无效时抛出 `DrawingMlError('INVALID_CHART')`。所有入口遇到的底层 `OpcError` 与 `XmlError` 均原样透出。
 
 ## 公开导出
 

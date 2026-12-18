@@ -37,7 +37,7 @@ try {
     console.log(pres.parts.presentation.firstSlideNum); // undefined when omitted in XML
     console.log(pres.parts.coreProperties()?.title);
 
-    // 3. Load the first slide and inspect its notes slide, layout, master, theme, and charts
+    // 3. Slides & Related Parts: lazy FSlide, notes slide, layout, master, theme, and charts
     const slide = pres.slideAt(0);
     if (slide) {
         console.log(slide.parts.notesSlide()?.cSld.spTree.children);
@@ -64,9 +64,9 @@ try {
 
 `pres.parts.slideMasters()` and `slideLayouts()` follow master and layout references in document order, preserving duplicates. `pres.parts.theme()` reads the presentation's direct theme. `slide.parts.theme()` follows the slide's layout and master without falling back to the presentation theme or merging `themeOverride`. Missing optional relationships return `undefined`. All accessors in one presentation share instances by canonical path. Layout and master errors raise `INVALID_SLIDE_LAYOUT` and `INVALID_SLIDE_MASTER` respectively. Theme errors raise `DrawingMlError('INVALID_THEME')`.
 
-`slide.parts.notesSlide()` returns the associated `NotesSlidePart` or `undefined` if the slide has no notes relationship. Inspect the shapes in `cSld.spTree.children` for placeholder declarations and text. Multiple notes relationships, external or missing targets, and invalid notes slide declarations raise `INVALID_NOTES_SLIDE`. Underlying `OpcError` and `XmlError` propagate unchanged.
+`slide.parts.notesSlide()` returns the associated `NotesSlidePart` or `undefined` if the slide has no notes relationship. Inspect the shapes in `cSld.spTree.children` for placeholder declarations and text. Multiple notes relationships, external or missing targets, and invalid notes slide declarations raise `INVALID_NOTES_SLIDE`.
 
-`slide.parts.charts()` traverses groups and all compatibility branches, preserving declaration order and duplicate standard chart references. Inspect extended chart references separately through `SlideGraphic.chartExRId`. Invalid standard chart relationships raise `DrawingMlError('INVALID_CHART')`.
+`slide.parts.charts()` traverses groups and all compatibility branches, preserving declaration order and duplicate standard chart references. Inspect extended chart references separately through `SlideGraphic.chartExRId`. Invalid standard chart relationships raise `DrawingMlError('INVALID_CHART')`. Underlying `OpcError` and `XmlError` propagate unchanged across all accessors.
 
 ## Public API
 
