@@ -144,7 +144,7 @@ export interface XmlReader {
     readChildren(fn: (tag: XmlStartTag) => void): void;
     /** 读取当前元素的直系文本与 CDATA（跳过嵌套子元素），并消费至其闭标签。 */
     readText(): string;
-    /** 消费至当前元素闭标签。含子元素时返回 undefined，否则返回文本与 CDATA，空内容返回空串。 */
+    /** 消费至当前元素闭标签。含子元素时返回 `undefined`，否则返回文本与 CDATA，空内容返回空串。 */
     readSimpleText(): string | undefined;
     /** 按文档顺序读取当前元素的全部后代文本与 CDATA，并消费至其闭标签。 */
     collectText(): string;
