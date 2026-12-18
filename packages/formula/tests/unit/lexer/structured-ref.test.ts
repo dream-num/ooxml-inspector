@@ -332,6 +332,31 @@ describe('lexer/structured-ref', () => {
             startColumn: 'Amount(+@)',
             endColumn: undefined,
         });
+        // `[MS-XLSX]` §2.2.2 不将 `@` 列入列名必转义集：内层列括号及当前行 `@` 之后的首字符 `@` 按字面列名保留
+        expect(parseStructuredRef('Table1[[@Rate]]')).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: [],
+            shorthandThisRow: false,
+            startColumn: '@Rate',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef('Table1[[#Data],[@Rate]]')).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: ['Data'],
+            shorthandThisRow: false,
+            startColumn: '@Rate',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef('Table1[@@Rate]')).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: ['This Row'],
+            shorthandThisRow: true,
+            startColumn: '@Rate',
+            endColumn: undefined,
+        });
     });
 
     it('rejects invalid item combinations, malformed brackets, bad escapes, and unclosed refs', () => {
