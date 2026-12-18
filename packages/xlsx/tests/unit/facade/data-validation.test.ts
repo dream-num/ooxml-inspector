@@ -1,0 +1,160 @@
+import { strToU8, zipSync } from 'fflate';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+
+import { OFFICE_REL_NS, SPREADSHEET_NS, X14 } from '../../../src/common/namespace.js';
+import {
+    type DataValidation,
+    FRange,
+    type X14DataValidation,
+    openWorkbook,
+} from '../../../src/index.js';
+
+const uid = '{11111111-2222-3333-4444-555555555555}';
+
+function worksheet(content = '') {
+    const rel = 'http://schemas.openxmlformats.org/package/2006/relationships';
+    const bytes = zipSync({
+        '[Content_Types].xml':
+            strToU8(`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+            <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+            <Default Extension="xml" ContentType="application/xml"/>
+        </Types>`),
+        '_rels/.rels': strToU8(
+            `<Relationships xmlns="${rel}"><Relationship Id="r1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+        ),
+        'xl/workbook.xml': strToU8(`<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+            <sheets><sheet name="Entry" sheetId="1" r:id="r1"/></sheets>
+        </workbook>`),
+        'xl/_rels/workbook.xml.rels': strToU8(
+            `<Relationships xmlns="${rel}"><Relationship Id="r1" Type="${OFFICE_REL_NS}/worksheet" Target="sheet.xml"/></Relationships>`,
+        ),
+        'xl/sheet.xml': strToU8(`<worksheet xmlns="${SPREADSHEET_NS}" xmlns:x14="${X14}"
+            xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"
+            xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
+            xmlns:x12ac="http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac">
+            <sheetData/>${content}</worksheet>`),
+    });
+    const ws = openWorkbook(bytes).worksheetAt(0);
+    if (!ws) throw new Error('缺少工作表');
+    return ws;
+}
+
+function extension(rules: string) {
+    return `<ext uri="{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}"><x14:dataValidations>${rules}</x14:dataValidations></ext>`;
+}
+
+describe('数据验证门面', () => {
+    it('无规则时缓存空列表', () => {
+        const ws = worksheet();
+        expect(ws.dataValidations()).toEqual([]);
+        expect(ws.dataValidations()).toBe(ws.dataValidations());
+        expect(ws.cell('A1').dataValidations()).toEqual([]);
+    });
+
+    it('先标准后各 x14 扩展，保留同标识规则，重叠区域只命中本条一次', () => {
+        const ws =
+            worksheet(`<dataValidations><dataValidation sqref="B2:C3 B2" xr:uid="${uid}"/></dataValidations>
+            <extLst>
+                ${extension(`<x14:dataValidation xr:uid="${uid}"><xm:sqref>B2</xm:sqref></x14:dataValidation>`)}
+                <ext uri="other"/>
+                ${extension('<x14:dataValidation><xm:sqref>B2 B4</xm:sqref></x14:dataValidation>')}
+            </extLst>`);
+        const cell = ws.cell('B2');
+        expect(cell.exists).toBe(false);
+        const hits = cell.dataValidations();
+        const rules = ws.dataValidations();
+        expect(ws.dataValidations()).toBe(rules);
+        expect(rules.map((r) => [r.source, r.sqref, r.uid])).toEqual([
+            ['standard', 'B2:C3 B2', uid],
+            ['x14', 'B2', uid],
+            ['x14', 'B2 B4', undefined],
+        ]);
+        expect(hits).toHaveLength(3);
+        for (const [i, rule] of rules.entries()) {
+            expect(hits[i]).toBe(rule);
+            expect(rule).toMatchObject({
+                type: 'none',
+                operator: 'between',
+                errorStyle: 'stop',
+                imeMode: 'noControl',
+                allowBlank: false,
+                showDropDown: false,
+                showInputMessage: false,
+                showErrorMessage: false,
+            });
+            expect(rule.partModel.type).toBeUndefined();
+            expect(rule.partModel.showDropDown).toBeUndefined();
+        }
+        expect(ws.cell('B4').dataValidations()[0]).toBe(rules[2]);
+        expect(ws.cell('B3').dataValidations()).toHaveLength(1);
+        expect(ws.usedRange()).toBeUndefined();
+        expect([...ws.iterCells()]).toEqual([]);
+    });
+
+    const attributes = `type="whole" operator="notBetween" errorStyle="warning" imeMode="on"
+        allowBlank="1" showDropDown="1" showInputMessage="1" showErrorMessage="1"
+        errorTitle="Bad" error="Retry" promptTitle="Input" prompt="Number" xr:uid="${uid}"`;
+    const explicit = {
+        type: 'whole',
+        operator: 'notBetween',
+        errorStyle: 'warning',
+        imeMode: 'on',
+        allowBlank: true,
+        showDropDown: true,
+        showInputMessage: true,
+        showErrorMessage: true,
+        errorTitle: 'Bad',
+        error: 'Retry',
+        promptTitle: 'Input',
+        prompt: 'Number',
+        uid,
+        formula1: '1',
+        formula2: '10',
+        list: undefined,
+    };
+
+    it('标准规则保留显式属性、公式与多区域顺序', () => {
+        const ws = worksheet(`<dataValidations><dataValidation ${attributes} sqref="D5  A1:B2">
+            <formula1>1</formula1><formula2>10</formula2></dataValidation></dataValidations>`);
+        const [rule] = ws.dataValidations();
+        if (rule?.source !== 'standard') throw new Error('缺少标准规则');
+        expectTypeOf(rule.partModel).toEqualTypeOf<DataValidation>();
+        expect(rule.partModel).toBe(ws.parts.worksheet.dataValidations?.dataValidations[0]);
+        expect(rule).toMatchObject({ ...explicit, sqref: 'D5  A1:B2' });
+        expect(rule.ranges.map((r) => r.ref)).toEqual(['D5', 'A1:B2']);
+        expect(rule.ranges[0]).toBeInstanceOf(FRange);
+        expect(rule.ranges[0]?.worksheet).toBe(ws);
+        expect(ws.cell('B2').dataValidations()[0]).toBe(rule);
+    });
+
+    it('x14 解包公式，保留跟踪属性与独立列表文本', () => {
+        const ws = worksheet(
+            `<extLst>${extension(`<x14:dataValidation ${attributes}>
+            <x14:formula1><xm:f>1</xm:f></x14:formula1>
+            <x14:formula2><xm:f>10</xm:f></x14:formula2>
+            <xm:sqref edited="1" split="0" adjusted="1" adjust="1">C2 C4</xm:sqref>
+        </x14:dataValidation>
+        <x14:dataValidation type="list">
+            <x12ac:list>"Red,Blue","Gold"</x12ac:list><xm:sqref>A1</xm:sqref>
+        </x14:dataValidation>`)}</extLst>`,
+        );
+        const [rule, list] = ws.dataValidations();
+        if (rule?.source !== 'x14') throw new Error('缺少扩展规则');
+        expectTypeOf(rule.partModel).toEqualTypeOf<X14DataValidation>();
+        expect(rule).toMatchObject({ ...explicit, sqref: 'C2 C4' });
+        expect(rule.partModel.sqref).toEqual({
+            text: 'C2 C4',
+            edited: true,
+            split: false,
+            adjusted: true,
+            adjust: true,
+        });
+        expect(rule.partModel.formula2?.f).toBe('10');
+        expect(list).toMatchObject({
+            source: 'x14',
+            list: '"Red,Blue","Gold"',
+            formula1: undefined,
+            formula2: undefined,
+        });
+    });
+});

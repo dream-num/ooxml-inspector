@@ -184,10 +184,48 @@ describe('integration: XLSX fixtures', () => {
                 ],
             },
         ]);
-        expect(ws?.cell('B2').dataValidations()).toEqual([]);
+        const rules = ws?.dataValidations();
+        expect(rules).toMatchObject([
+            { source: 'standard', sqref: 'A2:A4', formula1: '"Yes,No"' },
+            {
+                source: 'x14',
+                type: 'list',
+                sqref: 'B2:B4',
+                formula1: "'Source Data'!$A$1:$A$3",
+                prompt: 'Pick a color',
+            },
+            {
+                source: 'x14',
+                type: 'whole',
+                sqref: 'C2:C4',
+                operator: 'between',
+                formula1: "'Source Data'!$B$1",
+                formula2: "'Source Data'!$B$2",
+            },
+        ]);
+        const ext = sheet?.extLst[0];
+        if (ext?.type !== 'dataValidations') throw new Error('缺少数据验证扩展');
+        expect(ws?.cell('B2').dataValidations()[0]?.partModel).toBe(ext.dataValidations[0]);
+        expect(ws?.cell('C4').dataValidations()[0]).toBe(rules?.[2]);
         expect(sheet?.xmlDocument().findFirst('extLst')?.rawStr()).toContain(
             '<xm:sqref>B2:B4</xm:sqref>',
         );
+    });
+
+    it('在跨表样张副本中将 x14 列表改为非连续区域，保留标准规则', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
+        const part = 'xl/worksheets/sheet2.xml';
+        const xml = files[part];
+        if (!xml) throw new Error(part);
+        files[part] = strToU8(
+            strFromU8(xml).replace('<xm:sqref>B2:B4</xm:sqref>', '<xm:sqref>B2 B4</xm:sqref>'),
+        );
+        const ws = openWorkbook(zipSync(files)).worksheet('Entry');
+        const rule = ws?.cell('B2').dataValidations()[0];
+        expect(rule?.ranges.map((r) => r.ref)).toEqual(['B2', 'B4']);
+        expect(ws?.cell('B3').dataValidations()).toEqual([]);
+        expect(ws?.cell('B4').dataValidations()[0]).toBe(rule);
+        expect(ws?.cell('A3').dataValidations()[0]?.source).toBe('standard');
     });
 
     it('编辑 A3 的提示后，A2 和 A4 仍命中同一条标准数据验证', () => {
@@ -209,9 +247,9 @@ describe('integration: XLSX fixtures', () => {
                 },
             ],
         });
-        expect(ws?.cell('A2').dataValidations()).toEqual([group?.dataValidations[0]]);
-        expect(ws?.cell('A4').dataValidations()).toEqual([group?.dataValidations[0]]);
-        expect(ws?.cell('A3').dataValidations()).toEqual([group?.dataValidations[1]]);
+        expect(ws?.cell('A2').dataValidations()[0]?.partModel).toBe(group?.dataValidations[0]);
+        expect(ws?.cell('A4').dataValidations()[0]?.partModel).toBe(group?.dataValidations[0]);
+        expect(ws?.cell('A3').dataValidations()[0]?.partModel).toBe(group?.dataValidations[1]);
     });
 
     it('跨表列表改为固定列表后，标准规则保留标识，x14 仅剩整数规则', () => {
@@ -224,7 +262,9 @@ describe('integration: XLSX fixtures', () => {
         expect(ws?.parts.worksheet.extLst).toMatchObject([
             { type: 'dataValidations', count: 1, dataValidations: [{ sqref: { text: 'C2:C4' } }] },
         ]);
-        expect(ws?.cell('C2').dataValidations()).toEqual([]);
+        expect(ws?.cell('C2').dataValidations()).toMatchObject([
+            { source: 'x14', type: 'whole', operator: 'between' },
+        ]);
     });
 
     it('首次读取含非法数据验证标识的工作表时报错', () => {
@@ -1555,7 +1595,21 @@ describe('integration: XLSX fixtures', () => {
             location: 'Main!A1',
             display: 'Jump A1',
         });
-        expect(mainSheet?.cell('E3').dataValidations()).toHaveLength(1);
+        expect(mainSheet?.cell('E3').dataValidations()).toMatchObject([
+            {
+                source: 'standard',
+                formula1: '"Yes,No,Maybe"',
+                errorTitle: 'Bad Choice',
+                prompt: 'Pick one',
+            },
+        ]);
+        const whole = mainSheet?.cell('F3').dataValidations()[0];
+        expect(whole).toMatchObject({
+            source: 'standard',
+            operator: 'between',
+            errorStyle: 'warning',
+        });
+        expect(whole?.partModel).toBe(ws?.dataValidations?.dataValidations[1]);
         expect(tblWs?.conditionalFormattings[0]).toMatchObject({
             sqref: 'B2:B3',
             cfRules: [

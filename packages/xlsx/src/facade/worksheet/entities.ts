@@ -17,13 +17,13 @@ import type {
 import type {
     Cell,
     ConditionalFormatting,
-    DataValidation,
     Hyperlink,
     WorksheetPart,
 } from '../../parts/worksheet/index.js';
 import type { FDeclaredStyle, FStyle } from '../style.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import type { FCell } from './cell.js';
+import type { FDataValidation } from './data-validation.js';
 import type { FFormula } from './formula.js';
 import type { FWorksheet } from './index.js';
 import type { FRange } from './range.js';
@@ -134,6 +134,6 @@ export interface WorksheetFacadeHost {
     findComment(row: number, col: number): FComment | undefined;
     findThreadedComments(row: number, col: number): readonly FThreadedComment[];
     findTable(row: number, col: number): TablePart | undefined;
-    findDataValidations(row: number, col: number): readonly DataValidation[];
+    findDataValidations(row: number, col: number): readonly FDataValidation[];
     findConditionalFormattings(row: number, col: number): readonly ConditionalFormatting[];
 }

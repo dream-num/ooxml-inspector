@@ -11,6 +11,7 @@ import type {
     FAlignment,
     FBorder,
     FBorderSide,
+    FDataValidation,
     FDrawingAnchor,
     FDrawingClientData,
     FDrawingObject,
@@ -49,6 +50,21 @@ describe('ooxml-inspector aggregate entry', () => {
         const f1 = wb3.worksheetAt(0)?.cell('F1');
         expect(f1?.value).toBe('#DIV/0!');
         expect(f1?.valueType).toBe('error');
+    });
+
+    it('通过聚合入口查询标准与跨表数据验证', () => {
+        const bytes = fs.readFileSync(
+            path.join(path.dirname(fixturePath), 'cross-sheet-validation.xlsx'),
+        );
+        const ws = openFromSubpath(bytes).worksheet('Entry');
+        if (!ws) throw new Error('缺少 Entry 工作表');
+        expectTypeOf<FDataValidation>().toEqualTypeOf<xlsx.FDataValidation>();
+        expectTypeOf(ws.dataValidations()).toEqualTypeOf<readonly FDataValidation[]>();
+        const hits = ws.cell('B3').dataValidations();
+        expectTypeOf(hits).toEqualTypeOf<readonly FDataValidation[]>();
+        expect(ws.dataValidations().map((rule) => rule.source)).toEqual(['standard', 'x14', 'x14']);
+        expect(hits[0]).toBe(ws.dataValidations()[1]);
+        expect(hits[0]?.formula1).toBe("'Source Data'!$A$1:$A$3");
     });
 
     it('re-exports pptx via root entry, pptx namespace, and ./pptx subpath', () => {

@@ -9,12 +9,9 @@ import type { Person } from '../../parts/persons/index.js';
 import { richTextToPlainText } from '../../parts/shared/rich-text.js';
 import type { TablePart } from '../../parts/table/index.js';
 import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
-import type {
-    ConditionalFormatting,
-    DataValidation,
-    WorksheetPart,
-} from '../../parts/worksheet/index.js';
+import type { ConditionalFormatting, WorksheetPart } from '../../parts/worksheet/index.js';
 import { normalizeName } from '../shared/name-match.js';
+import { type FDataValidation, buildDataValidations } from './data-validation.js';
 import type { FComment, FHyperlink, FThreadedComment, WorksheetFacadeHost } from './entities.js';
 import { FRange } from './range.js';
 
@@ -56,7 +53,7 @@ export class WorksheetEntityIndex {
     private cachedThreadedByCellKey: ReadonlyMap<string, readonly FThreadedComment[]> | undefined;
     private cachedIndexedThreadedComments: readonly IndexedRange<FThreadedComment>[] | undefined;
 
-    private cachedIndexedDataValidations: readonly IndexedSqref<DataValidation>[] | undefined;
+    private cachedDataValidations: readonly FDataValidation[] | undefined;
     private cachedIndexedConditionalFormattings:
         | readonly IndexedSqref<ConditionalFormatting>[]
         | undefined;
@@ -156,24 +153,16 @@ export class WorksheetEntityIndex {
         return out;
     }
 
-    findDataValidationsAt(row: number, col: number): readonly DataValidation[] {
-        if (this.cachedIndexedDataValidations === undefined) {
-            const indexed: IndexedSqref<DataValidation>[] = [];
-            for (const dv of this.rawWorksheet.dataValidations?.dataValidations ?? []) {
-                const ranges = parseSqref(dv.sqref);
-                if (ranges !== undefined) {
-                    indexed.push({ ranges, item: dv });
-                }
-            }
-            this.cachedIndexedDataValidations = indexed;
-        }
-        const out: DataValidation[] = [];
-        for (const entry of this.cachedIndexedDataValidations) {
-            if (entry.ranges.some((r) => rangeContains(r, row, col))) {
-                out.push(entry.item);
-            }
-        }
-        return out;
+    dataValidations(): readonly FDataValidation[] {
+        this.cachedDataValidations ??= buildDataValidations(this.host);
+        return this.cachedDataValidations;
+    }
+
+    findDataValidationsAt(row: number, col: number): readonly FDataValidation[] {
+        // 直接以规则上的 FRange 列表作为范围索引，同一规则命中多个区域也只返回一次。
+        return this.dataValidations().filter((rule) =>
+            rule.ranges.some((range) => rangeContains(range, row, col)),
+        );
     }
 
     findConditionalFormattingsAt(row: number, col: number): readonly ConditionalFormatting[] {

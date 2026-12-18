@@ -7,7 +7,7 @@
 Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、跨 Part 解引用与便捷查询，不重复触碰 ZIP 或重新解析 XML，也不向 Part Model 回写任何派生状态。
 
 1. **`F*` 前缀与三层入口显式对称**
-   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject` / `FDrawingShape` / `FDrawingPicture` / `FDrawingConnector` / `FDrawingGroupShape` / `FDrawingGraphicFrame` / `FDrawingContentPart`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`CellFormula`、`Hyperlink`、`DrawingPart` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
+   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject` / `FDrawingShape` / `FDrawingPicture` / `FDrawingConnector` / `FDrawingGroupShape` / `FDrawingGraphicFrame` / `FDrawingContentPart`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FDataValidation`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`CellFormula`、`Hyperlink`、`DrawingPart` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
    - **Part 级下钻统一经 `.parts`**：`wb.parts`、`ws.parts`、`cs.parts` 收拢各层级的 1:1 OOXML Part Model 按需懒加载入口。
    - **元素级下钻统一经 `.partModel`**：`cell.partModel`、`link.partModel`、`comment.partModel`、`tc.partModel` 直达底层忠实对象。
    - **XML Tree 与 OPC 容器**：统一经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
@@ -195,6 +195,7 @@ export class FWorksheet {
     tables(): readonly TablePart[];
     table(name: string): TablePart | undefined;
     hyperlinks(): readonly FHyperlink[];
+    dataValidations(): readonly FDataValidation[];
     comments(): readonly FComment[];
     threadedComments(): readonly FThreadedComment[];
     drawingObjects(): readonly FDrawingObject[];
@@ -241,7 +242,7 @@ export class FCell {
     comment(): FComment | undefined;
     threadedComments(): readonly FThreadedComment[];
     table(): TablePart | undefined;
-    dataValidations(): readonly DataValidation[];
+    dataValidations(): readonly FDataValidation[];
     conditionalFormattings(): readonly ConditionalFormatting[];
 }
 ```
@@ -252,6 +253,14 @@ export class FCell {
 - `FHyperlink`：自动经工作表 `.rels` 解引用外链 URL 或内部目标（`target`），保留 `range`、`location`、`tooltip`、`display`、`partModel`。
 - `FComment`：自动经 `CommentsPart.authors[authorId]` 解引用 `author` 并经 `richTextToPlainText()` 计算 `text`，保留 `richText` 与 `partModel`。`FCell.comment()` 只检查命中批注的作者，`ws.comments()` 检查全部批注。作者索引越界时抛出 `INVALID_COMMENTS`，原始声明仍可通过 `ws.parts.comments()` 读取。
 - `FThreadedComment` / `FThreadedCommentMention`：自动经 `wb.person()` 解引用 `author` 与 `@mention` 的 `person`，保留 `createdAt`（`dT`）、`done`、`partModel`。
+
+### 2.3 数据验证（`src/facade/worksheet/data-validation.ts`）
+
+首次通过工作表或单元格查询时，按工作表缓存规则列表，以每条规则的 `ranges` 作为范围索引。先读取[标准规则](../../research/xlsx/worksheet/hyperlinks-dv-tables.md)，再按文档顺序读取根级 `extLst` 中所有[数据验证扩展](../../research/xlsx/worksheet/x14-data-validations.md)。每条声明对应一个 `FDataValidation`，不按 `uid` 或区域合并。保留 `sqref` 原文，按声明顺序生成 `FRange[]`。单元格查询按原顺序返回覆盖该坐标的对象，同一规则命中多个区域也只返回一次。
+
+`source` 为 `standard` 时，`partModel` 为 `DataValidation`。为 `x14` 时，`partModel` 为 `X14DataValidation`，可经 `partModel.sqref` 查看跟踪属性。两者均保留 `uid`、提示和错误文本，`formula1`、`formula2` 直接取标准公式或 x14 内的 `xm:f` 文本，不求值。`list` 仅取 x14 的 `x12ac:list` 文本。
+
+省略的 `type`、`operator`、`errorStyle`、`imeMode` 分别补为 `none`、`between`、`stop`、`noControl`。`allowBlank`、`showDropDown`、`showInputMessage`、`showErrorMessage` 默认为 `false`，`showDropDown` 不取反。原始省略状态保留在 `partModel`。
 
 ## 3. 硬不变量与性能边界
 

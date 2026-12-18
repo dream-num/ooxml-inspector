@@ -29,6 +29,7 @@ import { resolveCellValue } from './cell-value.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import { FCell } from './cell.js';
 import { FCol } from './col.js';
+import type { FDataValidation } from './data-validation.js';
 import type {
     FComment,
     FHyperlink,
@@ -388,6 +389,11 @@ export class FWorksheet {
     /** 返回当前工作表的全部超链接语义视图（自动经 `.rels` 解引用目标）。 */
     hyperlinks(): readonly FHyperlink[] {
         return this.entities.hyperlinks();
+    }
+
+    /** 按文档顺序返回全部数据验证规则，先标准规则，再各根级 x14 扩展中的规则。 */
+    dataValidations(): readonly FDataValidation[] {
+        return this.entities.dataValidations();
     }
 
     /** 返回当前工作表的全部传统批注语义视图（自动解引用作者与纯文本）。 */
