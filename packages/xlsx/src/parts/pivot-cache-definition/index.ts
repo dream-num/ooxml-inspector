@@ -2,7 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseCellRange } from '../../common/cell-ref.js';
+import { validSourceRef } from '../../common/cell-ref.js';
 import {
     SPREADSHEET_STRICT_NS,
     X14,
@@ -239,13 +239,6 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
             extLst,
         };
     });
-}
-
-// Excel 重存时会去掉 A1 引用中的绝对标记。校验副本，模型仍保留原文。
-function validSourceRef(ref: string): boolean {
-    if (!ref.includes('$')) return parseCellRange(ref) !== undefined;
-    const relative = ref.replace(/(^|:)\$?([a-zA-Z]+)\$?(\d+)(?=:|$)/g, '$1$2$3');
-    return parseCellRange(relative) !== undefined;
 }
 
 function readSource(r: XmlReader, tag: XmlStartTag, path: string): PivotCacheSource {

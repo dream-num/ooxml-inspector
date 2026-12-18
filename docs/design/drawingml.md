@@ -67,7 +67,24 @@
 - `parseChartPart(part: Part): ChartPart`
 - `ChartPart`（实现 `DrawingMlPartModel`，提供 `path`、`rawPart` 与懒解析缓存的 `xmlDocument()`）：
   - 顶层属性：`date1904`、`lang`、`roundedCorners`、`style`（1–48）、`clrMapOvr`、`pivotSource`、`protection`、`chart`、`spPr`、`txPr`、`externalData`、`printSettings`、`userShapesRId`、`extLst: readonly DrawingExtension[]`（按 `dml-chart.xsd` `CT_Extension`，`uri` 可选；尽管 XSD 的 `<xsd:any processContents="lax"/>` 默认 `minOccurs="1"`，真实 Excel 会写出零子元素的自闭合 `<c:ext uri="..."/>`，因此刻意不对未知 `<c:ext>` 强校验子元素个数，仅在后续为特定 URI 强类型建模时校验其载荷结构）。
-  - `chart: Chart`：`title`（`ChartTx` 支持 `strRef` 与 `rich` 复用 `DrawingTextBody`）、`autoTitleDeleted`、`view3D`、`plotArea`、`legend`、`plotVisOnly`、`dispBlanksAs`、`showDLblsOverMax`。
+  - `chart: Chart`：`title`（`ChartTx` 支持 `strRef` 与 `rich` 复用 `DrawingTextBody`）、`autoTitleDeleted`、`pivotFmts`、`view3D`、`floor`、`sideWall`、`backWall`、`plotArea`、`legend`、`plotVisOnly`、`dispBlanksAs`、`showDLblsOverMax`。
   - `plotArea: ChartPlotArea`：`layout`、`charts: readonly ChartPlot[]`（覆盖 ECMA-376 全部 16 种图表元素及组合图顺序）、`axes: readonly ChartAxis[]`（`catAx`/`valAx`/`dateAx`/`serAx`）、`dTable`、`spPr`。
+  - 数值轴的 `dispUnits.dispUnitsLbl` 对应[显示单位标签](../research/drawingml/chart-display-units.md)。省略时为 `undefined`，空元素返回四个字段均为 `undefined` 的 `ChartDisplayUnitsLabel`。按序读取 `layout`、`tx`、`spPr`、`txPr`。文本沿用 `ChartTx`，保留富文本或字符串引用，不补默认单位文字。
   - 数据源与系列细节：`ChartNumDataSource`、`ChartAxDataSource`（含 `multiLvlStrRef`）、`ChartSerTx`、`ChartDataLabels`/`ChartDataLabel`、`ChartDataPoint`、`ChartMarker`、`ChartTrendline`、`ChartErrorBars`。
   - 严格区分 ChartML 整百分比词法（Strict 必须带 `%`，Transitional 接受裸整数或 `%`）与 Strict 禁止 `<c:legacyDrawingHF>` 的约束。
+
+`Chart.pivotFmts` 按声明顺序返回 `readonly ChartPivotFormat[]`。省略容器为 `undefined`，显式空容器为 `[]`。每条格式保留必填的 `idx`，形状、文本、标记和单个标签复用对应的读取器。格式项自身的未知扩展保存在 `extLst`。格式索引与标签索引分别读取，不根据数组位置改写，也不加载透视表来核对引用。
+
+[ECMA 与 Office 对透视图格式的要求不同](../research/drawingml/pivot-chart-formats.md)。与其他图表索引一致，按 ECMA 的无符号整数读取 `idx`，不限制为 31 位或拒绝同一列表内的重复值。保留标准允许的 `pivotFmt/txPr`。缺少必填索引、格式子元素重复或乱序等结构错误抛出 `INVALID_CHART`。
+
+`ChartPlot` 的 `surfaceChart` 和 `surface3DChart` 通过 `bandFmts` 按文件顺序保留 `ChartBandFormat`。省略集合时为 `undefined`，空集合为 `[]`。每条格式用 `idx` 标识色带，`spPr` 可省略。未设格式的色带可以跳过，按索引查找时应比较 `idx`。解析器不补齐缺项，也不推导数值区间。
+
+色带索引沿用系列索引的 `unsignedInt` 校验。缺少索引、值越界或子元素违反顺序与基数时抛出 `INVALID_CHART`。共享层保留重复索引和超过 Office 上限的合法无符号整数，便于检查原始声明。参见[曲面图色带格式的规范与实测](../research/drawingml/chart-surface-bands.md)。
+
+`Chart.floor`、`sideWall`、`backWall` 分别读取底面、侧墙和后墙。省略时为 `undefined`，显式空元素保留 `ChartSurface` 对象。厚度 `thickness` 以整百分点表示。与其他 ChartML 百分比不同，裸整数保留为数值，带百分号的写法保留为字符串。两种写法在 [Mac Excel 的打开实验](../research/drawingml/chart-surfaces.md)中结果不同。Strict 只接受后者，Transitional 两者均可。读取范围依照 XSD，不按 Office 的 100 上限或图表类型拒收表面声明。
+
+`ChartSurface`、`ChartBarSeries`、`ChartAreaSeries` 和 `ChartDataPoint` 共用 `pictureOptions: ChartPictureOptions | undefined`。三个应用面开关沿用 ChartML 布尔元素规则，元素省略为 `undefined`，显式空元素为真。堆叠单位须为有限正数，并按 MS-OI29500 §2.1.1517 要求同一容器中的 `pictureFormat` 为 `stackScale`。反过来，声明 `stackScale` 时可以省略单位。非法组合、缺少必填值、同命名空间的子元素重复或乱序均抛出 `INVALID_CHART`。选项与 `spPr` 分别读取，不推断填充效果或从系列补全点的声明。
+
+`ChartPlot` 的折线图、面积图（均含三维）和股价图提供 `dropLines`。二维折线图和股价图还提供 `hiLowLines` 和 `upDownBars`。两类线条用 `ChartLines` 表示。`ChartUpDownBars` 的 `upBars` 和 `downBars` 各自保留为 `ChartUpDownBar`。空的线条或单侧柱元素保留对象，其中 `spPr` 为 `undefined`。整个元素省略才返回 `undefined`。不根据系列数、点值或默认颜色生成样式。
+
+`upDownBars.gapWidth` 沿用 ChartML 的整百分点表示，范围为 0–500。省略元素为 `undefined`，出现元素但省略 `val` 时按 `CT_GapAmount` 读取为 150。两种命名空间的取值和[Excel 实测](../research/drawingml/chart-up-down-bars.md)分开记录。`upDownBars.extLst` 保留未知扩展。间距非法、子元素重复或乱序时抛出 `INVALID_CHART`。

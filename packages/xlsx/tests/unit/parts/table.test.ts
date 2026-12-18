@@ -38,6 +38,48 @@ function expectTableError(xml: string, code: string): void {
     }
 }
 
+describe('表格、自动筛选与表列的标识', () => {
+    const xr = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
+    const xr3 = 'http://schemas.microsoft.com/office/spreadsheetml/2016/revision3';
+    const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
+
+    function table(attrs: string, filter: string, column: string): string {
+        return `<table xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${xr}" xmlns:c="${xr3}"
+                   id="1" displayName="Orders" ref="A1:A2" ${attrs}>
+            <autoFilter ${filter}/>
+            <tableColumns><tableColumn id="1" name="Item" ${column}/></tableColumns>
+        </table>`;
+    }
+
+    it('仅表列使用 revision3，忽略同名的其他属性', () => {
+        const part = parseTablePart(
+            makeTablePart(
+                table('c:uid="other"', `r:uid="${uid}"`, `r:uid="other" c:uid=" ${uid}&#xD;"`),
+            ),
+        );
+        expect(part.uid).toBeUndefined();
+        expect(part.autoFilter?.uid).toBe(uid);
+        expect(part.tableColumns[0]?.uid).toBe(uid);
+    });
+
+    it('表格 uid 不替代省略的筛选和表列 uid', () => {
+        const part = parseTablePart(
+            makeTablePart(table(`r:uid="${uid}"`, 'uid="other"', 'r:uid="other"')),
+        );
+        expect(part.uid).toBe(uid);
+        expect(part.autoFilter).toHaveProperty('uid', undefined);
+        expect(part.tableColumns[0]).toHaveProperty('uid', undefined);
+    });
+
+    it.each([
+        ['r:uid=""', '', ''],
+        ['', 'r:uid="bad"', ''],
+        ['', '', `c:uid="${uid.toLowerCase()}"`],
+    ])('非法标识按表格错误上报 %s %s %s', (attrs, filter, column) => {
+        expectTableError(table(attrs, filter, column), 'INVALID_TABLE');
+    });
+});
+
 describe('parts/table (parseTablePart & FWorksheet.tableParts)', () => {
     it('faithfully parses <table> with autoFilter, sortState, tableColumns formulas, tableStyleInfo, and xmlDocument()', () => {
         const part = makeTablePart(
@@ -170,5 +212,36 @@ describe('parts/table (parseTablePart & FWorksheet.tableParts)', () => {
             expect(err).toBeInstanceOf(XlsxError);
             expect((err as XlsxError).code).toBe('INVALID_TABLE');
         }
+    });
+});
+
+describe('表格的筛选和排序扩展', () => {
+    const table = (
+        body: string,
+    ) => `<table xmlns="${SPREADSHEET_STRICT_NS}" id="1" displayName="T" ref="A1:A3">
+        ${body}<tableColumns><tableColumn id="1" name="Name"/></tableColumns>
+    </table>`;
+
+    it('表格、筛选、筛选列和排序分别保留各自的扩展', () => {
+        const part = parseTablePart(
+            makeTablePart(
+                table(`<autoFilter ref="A1:A3">
+            <filterColumn colId="0"><extLst><ext uri="col"/></extLst></filterColumn>
+            <extLst><ext uri="filter"/></extLst></autoFilter>
+            <sortState ref="A2:A3"><extLst><ext uri="sort"/></extLst></sortState>`),
+            ),
+        );
+        expect(part.autoFilter?.filterColumns[0]?.extLst[0]?.uri).toBe('col');
+        expect(part.autoFilter?.extLst[0]?.uri).toBe('filter');
+        expect(part.sortState?.extLst[0]?.uri).toBe('sort');
+        expect(part.extLst).toEqual([]);
+    });
+
+    it.each([
+        '<autoFilter><extLst/><extLst/></autoFilter>',
+        '<autoFilter><filterColumn colId="0"><extLst><bad/></extLst></filterColumn></autoFilter>',
+        '<sortState ref="A2:A3"><extLst/><sortCondition ref="A2:A3"/></sortState>',
+    ])('沿用表格错误码 %s', (body) => {
+        expectTableError(table(body), 'INVALID_TABLE');
     });
 });

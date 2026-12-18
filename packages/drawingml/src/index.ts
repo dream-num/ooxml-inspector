@@ -4,6 +4,7 @@ export type {
     ChartAxisScaling,
     ChartBuiltInUnit,
     ChartDisplayUnits,
+    ChartDisplayUnitsLabel,
 } from './chart/axes.js';
 export type {
     ChartAxDataSource,
@@ -40,6 +41,7 @@ export type {
     ChartPageMargins,
     ChartPageSetup,
     ChartPart,
+    ChartPivotFormat,
     ChartPivotSource,
     ChartPlotArea,
     ChartPrintSettings,
@@ -48,6 +50,7 @@ export type {
 } from './chart/index.js';
 export type {
     ChartAreaSeries,
+    ChartBandFormat,
     ChartBarSeries,
     ChartBubbleSeries,
     ChartLineSeries,
@@ -57,7 +60,10 @@ export type {
     ChartScatterSeries,
     ChartSeriesBase,
     ChartSurfaceSeries,
+    ChartUpDownBar,
+    ChartUpDownBars,
 } from './chart/series.js';
+export type { ChartPictureOptions, ChartSurface } from './chart/surface.js';
 export type {
     ChartLayout,
     ChartLines,
