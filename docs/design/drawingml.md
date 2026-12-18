@@ -51,11 +51,12 @@
     - 其他 URI 对应 `UnknownDrawingExtension`，`type` 为 `unknown`，`node` 保留完整的 `a:ext`。
 - 严格校验 `CT_OfficeStyleSheet`、`CT_BaseStyles`、`CT_ColorScheme`（12 色槽位顺序必填）、`CT_FontScheme`、`CT_FontCollection`（`latin`/`ea`/`cs` 必填与 `font*`）及 `CT_StyleMatrix`（4 类样式列表各至少 3 项）。
 
-### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`non-visual.ts`、`non-visual-locks.ts`、`hyperlink.ts`、`blip.ts`、`blip-effects.ts`、`text-body-properties.ts`、`shape-props.ts`、`text-body.ts`）
+### 3.3 通用图形、图片与文本框读取器（`src/main/geometry.ts`、`shape-geometry.ts`、`non-visual.ts`、`non-visual-locks.ts`、`hyperlink.ts`、`blip.ts`、`blip-effects.ts`、`shape-style.ts`、`text-body-properties.ts`、`shape-props.ts`、`text-body.ts`）
 
 - 几何与变换：`DrawingCoordinate`、`DrawingPoint2D`、`DrawingSize2D`、`DrawingTransform2D`、`DrawingGroupTransform2D`、`DrawingRelativeRect` 及 `parseDrawingCoordinate` / `parsePositiveCoordinate` / `readDrawingPoint2D` / `readDrawingSize2D` / `readDrawingTransform2D` / `readDrawingGroupTransform2D` / `readDrawingRelativeRect`。
 - 自定义几何：`DrawingCustomGeometry`、`DrawingGeomGuide`、`DrawingAdjustHandle`、`DrawingConnectionSite`、`DrawingAdjPoint2D`、`DrawingPath2D`、`DrawingPathCommand`。
-- 非视觉属性与视觉属性：`DrawingNonVisualProps`、`DrawingFill`、`DrawingGradientStop`、`DrawingBlip`、`DrawingStretchInfo`、`DrawingTileInfo`、`DrawingBlipFill`、`DrawingLineProperties`、`DrawingPresetGeometry`、`DrawingShapeProperties`、`DrawingGroupShapeProperties` 及对应 `read*` 流式读取器。
+- 非视觉属性与视觉属性：`DrawingNonVisualProps`、`DrawingFill`、`DrawingGradientShade`、`DrawingGradientStop`、`DrawingBlip`、`DrawingStretchInfo`、`DrawingTileInfo`、`DrawingBlipFill`、`DrawingLineProperties`、`DrawingPresetGeometry`、`DrawingShapeProperties`、`DrawingGroupShapeProperties` 及对应 `read*` 流式读取器。
+- 样式引用：`DrawingShapeStyle`、`DrawingStyleMatrixReference`、`DrawingFontReference`。
 - 文本框：`DrawingTextBody`、`DrawingTextAutofit`、`DrawingTextBodyPr`、`DrawingTextParagraph`、`DrawingTextParagraphPr`、`DrawingTextRun`、`DrawingTextRunPr`、`readDrawingTextBody` 与纯文本提取函数 `drawingTextBodyToPlainText`。
 
 `DrawingTextBodyPr` 按声明保留内边距、溢出、分栏、文字方向等布局属性以及 `extLst`。可选的 `autofit` 按元素名区分 `noAutofit`、`normAutofit`、`spAutoFit`。省略自动调整声明与显式禁用分开保留。缩放和行距缩减按第 2 节的百分比规则读取，不补默认值，不推算字号或形状大小。变形文字、场景和三维效果仅校验外层顺序及基数，内容通过 XML Tree 查看。见[文本框布局声明](../research/drawingml/main/text-body-layout.md)。
@@ -68,9 +69,13 @@
 
 对象专属的 `cNv*Pr` 与共有的 `cNvPr` 分开读取。五类对象各自保留对应的锁定属性，锁定元素省略时为 `undefined`，空元素保留为对象，布尔值不补默认值。专属元素与锁定元素各有独立的 `extLst`。连接线的 `stCxn`、`endCxn` 用 `DrawingConnection` 保存目标 ID 和连接点索引，不查找目标或计算坐标。见[对象锁定与连接线端点](../research/drawingml/main/object-locks.md)。
 
+形状、图片和连接线的 `style` 与 `spPr` 分开保留。宿主遇到 `style` 时调用 `readDrawingShapeStyle`，依次读取线条、填充、效果和字体四项[样式引用](../research/drawingml/main/shape-style.md)。前三项使用 `DrawingStyleMatrixReference`，字体使用 `DrawingFontReference`。引用的颜色复用 `DrawingColor`，包括索引为零时声明的颜色和颜色变换。省略整个样式返回 `undefined`，空样式因缺少引用而报错。主题查找和样式合成留给上层。
+
 `readDrawingShapeProperties` 读取绘图和图表的 `spPr`。`prstGeom` 与 `custGeom` 互斥，可以同时省略。预设形状名称沿用字符串，两个分支都保留调整值列表 `avLst`。可选列表省略时为 `undefined`，空列表为 `[]`。自定义几何必须声明 `pathLst`。每条路径的 `commands` 保留文件顺序，按 `type` 区分。移动和直线的 `pt` 为单点，二次和三次贝塞尔曲线的 `pt` 分别为二元组和三元组，终点排在最后。
 
 可调整坐标和角度的联合类型允许导向值名称。范围内的整数读为数字，带单位的坐标、`3cd4` 等引用及超出整数范围的 token 保留为字符串。`path.w` 与 `path.h` 只接受范围内的非负整数。公式 `fmla` 保留 XML 属性文本，不解析引用或求值。见[形状几何与调整值](../research/drawingml/main/custom-geometry.md)。
+
+`DrawingFill` 的 `gradFill` 分支用 `shade` 区分线性渐变（`lin`）与路径渐变（`path`）。路径的 `fillToRect` 和渐变本身的 `tileRect` 分别保留，二者的偏移基准不同。省略矩形时返回 `undefined`，空矩形保留四边均为 `undefined` 的对象。保留原始角度和偏移，不计算渲染坐标。见[渐变方向与区域](../research/drawingml/main/gradient-shading.md)。
 
 `DrawingBlip.effects` 按文件顺序保留可重复的[图片效果](../research/drawingml/main/blip-effects.md)。`DrawingBlipEffect` 以元素名为 `type`，省略的属性为 `undefined`。颜色和叠加填充复用 `DrawingColor` 与 `DrawingFill`，双色效果保留两个颜色的顺序。`alphaMod.cont` 仅读取容器的 `type` 和 `name`，内部效果从 Part 的 XML Tree 查看。读取器不合并效果或计算像素值。
 

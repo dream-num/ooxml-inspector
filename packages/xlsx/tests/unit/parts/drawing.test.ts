@@ -436,6 +436,44 @@ describe('绘图对象的兼容性分支', () => {
     });
 });
 
+describe('Strict 绘图样式', () => {
+    const refs =
+        '<xdr:style><a:lnRef idx="1"/><a:fillRef idx="0"/><a:effectRef idx="0"/><a:fontRef idx="minor"/></xdr:style>';
+
+    function parse(style: string, object = 'sp') {
+        const prefix = {
+            sp: '<xdr:nvSpPr><xdr:cNvPr id="1" name="Box"/><xdr:cNvSpPr/></xdr:nvSpPr>',
+            pic: '<xdr:nvPicPr><xdr:cNvPr id="2" name="Logo"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="img"/></xdr:blipFill>',
+            cxnSp: '<xdr:nvCxnSpPr><xdr:cNvPr id="3" name="Line"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr>',
+        }[object];
+        return parseDrawingPart(
+            makeDrawingPart(
+                `<xdr:wsDr xmlns:xdr="${XDR_STRICT_NS}" xmlns:a="${DRAWINGML_MAIN_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}">
+                    <xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="10" cy="10"/>
+                        <xdr:${object}>${prefix}<xdr:spPr/>${style}</xdr:${object}>
+                        <xdr:clientData/>
+                    </xdr:absoluteAnchor>
+                </xdr:wsDr>`,
+            ),
+        ).anchors[0]?.object;
+    }
+
+    it.each(['sp', 'pic', 'cxnSp'])('在 %s 上区分省略和完整样式', (object) => {
+        expect(parse('', object)).toMatchObject({ type: object, style: undefined });
+        expect(parse(refs, object)).toMatchObject({ type: object, style: { lnRef: { idx: 1 } } });
+    });
+
+    it('拒绝空样式并保留错误链', () => {
+        expect(() => parse('<xdr:style/>')).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DRAWING',
+                path: '/xl/drawings/drawing1.xml',
+                cause: expect.objectContaining({ name: 'DrawingMlError', code: 'INVALID_DRAWING' }),
+            }),
+        );
+    });
+});
+
 describe('Strict 绘图的非视觉属性', () => {
     function drawing(id: string, link = '') {
         return parseDrawingPart(

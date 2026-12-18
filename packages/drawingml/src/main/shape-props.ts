@@ -1,7 +1,13 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
-import { parsePercentage, parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../common/values.js';
+import {
+    parsePercentage,
+    parsePositiveFixedAngle,
+    parseUnsignedInt,
+    parseXmlBoolean,
+    trimXmlWs,
+} from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
 import { readBlip } from './blip.js';
@@ -35,6 +41,23 @@ export interface DrawingGradientStop {
     readonly pos: number;
     readonly color: DrawingColor;
 }
+
+/**
+ * 渐变方向与路径（`EG_ShadeProperties`，ECMA-376 Part 1 §20.1.8.41、§20.1.8.46）。
+ * 线性渐变的角度以 1/60000 度为单位，路径渐变的矩形偏移以千分之一百分点为单位。
+ * @public
+ */
+export type DrawingGradientShade =
+    | {
+          readonly type: 'lin';
+          readonly ang: number | undefined;
+          readonly scaled: boolean | undefined;
+      }
+    | {
+          readonly type: 'path';
+          readonly path: 'shape' | 'circle' | 'rect' | undefined;
+          readonly fillToRect: DrawingRelativeRect | undefined;
+      };
 
 /**
  * 拉伸填充属性（`<a:stretch>`，`CT_StretchInfoProperties`，ECMA-376 Part 1 §20.1.8.56）。
@@ -81,6 +104,8 @@ export type DrawingFill =
     | {
           readonly type: 'gradFill';
           readonly stops: readonly DrawingGradientStop[];
+          readonly shade: DrawingGradientShade | undefined;
+          readonly tileRect: DrawingRelativeRect | undefined;
           readonly flip: DrawingTileInfo['flip'];
           readonly rotWithShape: boolean | undefined;
       }
@@ -162,7 +187,6 @@ export function readDrawingFill(
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingFill {
-    const isStrict = dmlNs === DRAWINGML_MAIN_STRICT_NS;
     switch (tag.name) {
         case 'noFill':
             return { type: 'noFill' };
@@ -173,60 +197,8 @@ export function readDrawingFill(
                 type: 'solidFill',
                 color: readOptionalDrawingColor(r, dmlNs, 'a:solidFill', errorCode, partPath),
             };
-        case 'gradFill': {
-            const flip = readToken(tag, 'flip', TILE_FLIPS, errorCode, partPath);
-            const rawRot = tag.attr('rotWithShape');
-            const rotWithShape =
-                rawRot !== undefined
-                    ? parseXmlBoolean(rawRot, '<a:gradFill rotWithShape>', errorCode, partPath)
-                    : undefined;
-            const stops: DrawingGradientStop[] = [];
-            let seenGsLst = false;
-            r.readChildren((child) => {
-                if (child.namespace !== dmlNs || child.name !== 'gsLst') {
-                    return;
-                }
-                if (seenGsLst) {
-                    throw new DrawingMlError(
-                        errorCode,
-                        `Duplicate <a:gsLst> element in <a:gradFill> in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                seenGsLst = true;
-                r.readChildren((gsTag) => {
-                    if (gsTag.namespace !== dmlNs || gsTag.name !== 'gs') {
-                        return;
-                    }
-                    const rawPos = gsTag.attr('pos');
-                    if (rawPos === undefined) {
-                        throw new DrawingMlError(
-                            errorCode,
-                            `Missing required pos attribute on <a:gs> in ${partPath}`,
-                            { path: partPath },
-                        );
-                    }
-                    const pos = parsePercentage(
-                        rawPos,
-                        isStrict,
-                        'positiveFixedPercentage',
-                        '<a:gs pos>',
-                        errorCode,
-                        partPath,
-                    );
-                    const color = readDrawingColor(r, dmlNs, 'a:gs', errorCode, partPath);
-                    stops.push({ pos, color });
-                });
-                if (stops.length < 2) {
-                    throw new DrawingMlError(
-                        errorCode,
-                        `<a:gsLst> requires at least 2 <a:gs> gradient stops in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-            });
-            return { type: 'gradFill', stops, flip, rotWithShape };
-        }
+        case 'gradFill':
+            return readGradientFill(r, tag, dmlNs, errorCode, partPath);
         case 'blipFill':
             return {
                 type: 'blipFill',
@@ -273,6 +245,124 @@ export function readDrawingFill(
                 { path: partPath },
             );
     }
+}
+
+function readGradientFill(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): Extract<DrawingFill, { type: 'gradFill' }> {
+    const flip = readToken(tag, 'flip', TILE_FLIPS, errorCode, partPath);
+    const rawRot = tag.attr('rotWithShape');
+    const rotWithShape =
+        rawRot === undefined
+            ? undefined
+            : parseXmlBoolean(rawRot, '<a:gradFill rotWithShape>', errorCode, partPath);
+    const stops: DrawingGradientStop[] = [];
+    let shade: DrawingGradientShade | undefined;
+    let tileRect: DrawingRelativeRect | undefined;
+
+    function unexpected(child: XmlStartTag, parent: string): never {
+        throw new DrawingMlError(
+            errorCode,
+            `Unexpected or out-of-order <a:${child.name}> in <a:${parent}> in ${partPath}`,
+            { path: partPath },
+        );
+    }
+
+    function readLeaf(name: string): void {
+        r.readChildren((item) => {
+            if (item.namespace === dmlNs) unexpected(item, name);
+        });
+    }
+
+    function readStops(): void {
+        r.readChildren((gs) => {
+            if (gs.namespace !== dmlNs) return;
+            if (gs.name !== 'gs') unexpected(gs, 'gsLst');
+            const rawPos = gs.attr('pos');
+            if (rawPos === undefined) {
+                throw new DrawingMlError(
+                    errorCode,
+                    `Missing required pos attribute on <a:gs> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            const pos = parsePercentage(
+                rawPos,
+                dmlNs === DRAWINGML_MAIN_STRICT_NS,
+                'positiveFixedPercentage',
+                '<a:gs pos>',
+                errorCode,
+                partPath,
+            );
+            const color = readDrawingColor(r, dmlNs, 'a:gs', errorCode, partPath);
+            stops.push({ pos, color });
+        });
+        if (stops.length < 2) {
+            throw new DrawingMlError(
+                errorCode,
+                `<a:gsLst> requires at least 2 <a:gs> gradient stops in ${partPath}`,
+                { path: partPath },
+            );
+        }
+    }
+
+    function readRect(rect: XmlStartTag): DrawingRelativeRect {
+        const value = readDrawingRelativeRect(rect, dmlNs, `<a:${rect.name}>`, errorCode, partPath);
+        readLeaf(rect.name);
+        return value;
+    }
+
+    // CT_GradientFillProperties 的顺序为 gsLst?、(lin | path)?、tileRect?。
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) return;
+        if (tileRect !== undefined) unexpected(child, 'gradFill');
+        if (child.name === 'tileRect') {
+            tileRect = readRect(child);
+            return;
+        }
+        if (shade !== undefined) unexpected(child, 'gradFill');
+        if (child.name === 'gsLst' && stops.length === 0) {
+            readStops();
+        } else if (child.name === 'lin') {
+            const ang = child.attr('ang');
+            const scaled = child.attr('scaled');
+            shade = {
+                type: 'lin',
+                ang:
+                    ang === undefined
+                        ? undefined
+                        : parsePositiveFixedAngle(ang, '<a:lin ang>', errorCode, partPath),
+                scaled:
+                    scaled === undefined
+                        ? undefined
+                        : parseXmlBoolean(scaled, '<a:lin scaled>', errorCode, partPath),
+            };
+            readLeaf('lin');
+        } else if (child.name === 'path') {
+            const path = readToken(
+                child,
+                'path',
+                ['shape', 'circle', 'rect'] as const,
+                errorCode,
+                partPath,
+            );
+            let fillToRect: DrawingRelativeRect | undefined;
+            r.readChildren((rect) => {
+                if (rect.namespace !== dmlNs) return;
+                if (rect.name !== 'fillToRect' || fillToRect !== undefined)
+                    unexpected(rect, 'path');
+                fillToRect = readRect(rect);
+            });
+            shade = { type: 'path', path, fillToRect };
+        } else {
+            unexpected(child, 'gradFill');
+        }
+    });
+    return { type: 'gradFill', stops, flip, rotWithShape, shade, tileRect };
 }
 
 function readToken<T extends string>(

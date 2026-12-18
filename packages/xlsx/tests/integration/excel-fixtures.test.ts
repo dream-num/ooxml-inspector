@@ -2116,6 +2116,50 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('形状、图片和连接线分别保留各自的样式引用', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/shape-styles.xlsx'));
+        const ref = (idx: number | string, val: string) => ({
+            idx,
+            color: { type: 'schemeClr', val },
+        });
+        expect(wb.worksheetAt(0)?.parts.drawing()?.anchors).toMatchObject([
+            {
+                object: {
+                    type: 'sp',
+                    style: {
+                        lnRef: ref(1, 'accent3'),
+                        fillRef: ref(3, 'accent3'),
+                        effectRef: ref(2, 'accent3'),
+                        fontRef: ref('minor', 'lt1'),
+                    },
+                },
+            },
+            { object: { type: 'graphicFrame' } },
+            {
+                object: {
+                    type: 'pic',
+                    style: {
+                        lnRef: ref(2, 'accent4'),
+                        fillRef: ref(1, 'lt1'),
+                        effectRef: ref(0, 'accent4'),
+                        fontRef: ref('minor', 'dk1'),
+                    },
+                },
+            },
+            {
+                object: {
+                    type: 'cxnSp',
+                    style: {
+                        lnRef: ref(2, 'accent1'),
+                        fillRef: ref(0, 'accent1'),
+                        effectRef: ref(1, 'accent1'),
+                        fontRef: ref('minor', 'tx1'),
+                    },
+                },
+            },
+        ]);
+    });
+
     it('读取 Excel 设置的宽高比锁定，保留取消锁定后的空 picLocks', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/object-locks.xlsx'));
         const drawing = wb.worksheetAt(0)?.parts.drawing();
@@ -2342,6 +2386,11 @@ describe('integration: XLSX fixtures', () => {
         if (shapeAnchor?.type === 'twoCellAnchor' && shapeAnchor.object.type === 'sp') {
             expect(shapeAnchor.object.cNvPr).toMatchObject({ id: 2, name: 'Shape_1' });
             expect(shapeAnchor.object.spPr.prstGeom).toEqual({ prst: 'rect', avLst: [] });
+            expect(shapeAnchor.object.style?.lnRef.color).toEqual({
+                type: 'schemeClr',
+                val: 'accent1',
+                transforms: [{ type: 'shade', val: 15000 }],
+            });
             expect(shapeAnchor.object.txBody).toBeDefined();
             if (shapeAnchor.object.txBody) {
                 expect(drawingTextBodyToPlainText(shapeAnchor.object.txBody)).toBe('Hello Drawing');
@@ -3135,6 +3184,48 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     expect(views('excel-native/workbook/slicers-table.xlsx')?.[0]?.slicers).toMatchObject([
         { name: 'Product' },
     ]);
+});
+
+describe('Excel 渐变填充', () => {
+    it('读取三个 Excel 形状的渐变方向、中心与平铺区域', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/gradient-shading.xlsx'));
+        const fills = wb.worksheets().map((sheet) => {
+            const shape = sheet.parts.drawing()?.anchors[0]?.object;
+            const fill = shape?.type === 'sp' ? shape.spPr?.fill : undefined;
+            if (fill?.type !== 'gradFill') throw new Error('missing gradient');
+            expect(fill.stops.map(({ pos }) => pos)).toEqual([0, 100000]);
+            return fill;
+        });
+        expect(fills.map((fill) => fill.shade)).toEqual([
+            { type: 'lin', ang: 2700000, scaled: true },
+            { type: 'path', path: 'rect', fillToRect: { l: 50000, t: 50000, r: 50000, b: 50000 } },
+            { type: 'path', path: 'rect', fillToRect: { t: 100000, r: 100000 } },
+        ]);
+        const empty = { l: undefined, t: undefined, r: undefined, b: undefined };
+        expect(fills.map((fill) => fill.tileRect)).toStrictEqual([
+            empty,
+            empty,
+            { l: -100000, t: undefined, r: undefined, b: -100000 },
+        ]);
+    });
+
+    it('图表背景读取渐变方向，超出角度范围时报告图表路径', () => {
+        const chart = (angle: number) => {
+            const files = unzipSync(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
+            const part = 'xl/charts/chart1.xml';
+            const xml = strFromU8(files[part] ?? new Uint8Array());
+            const fill = `<a:gradFill><a:lin ang="${angle}"/></a:gradFill>`;
+            files[part] = strToU8(xml.replace('</c:chart>', `</c:chart><c:spPr>${fill}</c:spPr>`));
+            return openWorkbook(zipSync(files)).worksheetAt(0)?.parts.charts()[0];
+        };
+        expect(chart(5400000)?.spPr?.fill).toMatchObject({
+            type: 'gradFill',
+            shade: { type: 'lin', ang: 5400000 },
+        });
+        expect(() => chart(21600000)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/xl/charts/chart1.xml' }),
+        );
+    });
 });
 
 it('瀑布图的分类、数值和系列标题分别保留工作簿隐藏名称', () => {

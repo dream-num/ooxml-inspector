@@ -365,6 +365,8 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 29. [图表配色](../../research/drawingml/chart-color-style.md) 记录关系地址、颜色和变体的顺序。
 30. [图表样式](../../research/drawingml/chart-style.md) 记录样式引用、标记布局与原生样张。
 31. [对象锁定与连接线端点](../../research/drawingml/main/object-locks.md) 对照对象锁定与工作表保护标志，记录端点的重存结果。
+32. [绘图样式引用](../../research/drawingml/main/shape-style.md) 记录形状、图片和连接线的四项引用及颜色声明。
+33. [渐变方向与区域](../../research/drawingml/main/gradient-shading.md) 记录线性和路径渐变的角度、相对矩形与重存结果。
 
 ## 6. 增量扩展约定
 

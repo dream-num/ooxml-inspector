@@ -24,7 +24,7 @@
   - 颜色基元：`readDrawingColor`、`readDrawingColorElement`、`isDrawingColorTag`。
   - 几何与变换：`parseDrawingCoordinate`、`parsePositiveCoordinate`、`readDrawingPoint2D`、`readDrawingSize2D`、`readDrawingTransform2D`、`readDrawingGroupTransform2D`、`readDrawingRelativeRect`。
   - 非视觉属性：通用属性（`readNonVisualDrawingProps`，含超链接和创建标识）、对象锁定与连接线端点（`readDrawingNonVisual*Props`）。
-  - 形状与图片属性：`isDrawingFillTag`、`readDrawingFill`、`readDrawingBlipFill`（平铺、拉伸、图片效果和压缩设置）、`readDrawingLineProperties`、`readDrawingShapeProperties`（预设形状调整值与自定义几何）、`readDrawingGroupShapeProperties`。
+  - 形状与图片属性：`isDrawingFillTag`、`readDrawingFill`（含线性与路径渐变）、`readDrawingBlipFill`（平铺、拉伸、图片效果和压缩设置）、`readDrawingLineProperties`、`readDrawingShapeProperties`（预设形状调整值与自定义几何）、`readDrawingShapeStyle`、`readDrawingGroupShapeProperties`。
   - 文本框：`readDrawingTextBody`（含内边距、溢出、分栏与自动调整）、`drawingTextBodyToPlainText`。
 - **边界外职责**：各格式专属锚点与宿主容器（Excel `xdr:`、Word `wp:`、PPT `p:`）以及格式专属主题色索引映射留在对应格式包内。
 

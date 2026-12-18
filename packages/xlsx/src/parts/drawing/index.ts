@@ -15,6 +15,7 @@ import {
     readDrawingNonVisualShapeProps,
     readDrawingPoint2D,
     readDrawingShapeProperties,
+    readDrawingShapeStyle,
     readDrawingSize2D,
     readDrawingTextBody,
     readDrawingTransform2D,
@@ -33,6 +34,7 @@ import type {
     DrawingNonVisualShapeProps,
     DrawingPoint2D,
     DrawingShapeProperties,
+    DrawingShapeStyle,
     DrawingSize2D,
     DrawingTextBody,
     DrawingTransform2D,
@@ -107,6 +109,7 @@ export interface DrawingShapeObject {
     readonly cNvPr: DrawingNonVisualProps;
     readonly cNvSpPr: DrawingNonVisualShapeProps;
     readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
     readonly txBody: DrawingTextBody | undefined;
 }
 
@@ -122,6 +125,7 @@ export interface DrawingPictureObject {
     readonly cNvPicPr: DrawingNonVisualPictureProps;
     readonly blipFill: DrawingBlipFill;
     readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
 }
 
 /**
@@ -135,6 +139,7 @@ export interface DrawingConnectorObject {
     readonly cNvPr: DrawingNonVisualProps;
     readonly cNvCxnSpPr: DrawingNonVisualConnectorProps;
     readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
 }
 
 /**
@@ -788,6 +793,7 @@ function readShape(
 
     let nv: NvContainer<DrawingNonVisualShapeProps> | undefined;
     let spPr: DrawingShapeProperties | undefined;
+    let style: DrawingShapeStyle | undefined;
     let txBody: DrawingTextBody | undefined;
     let stage = 0;
 
@@ -813,6 +819,7 @@ function readShape(
             return;
         }
         if (child.name === 'style' && stage === 2) {
+            style = readDrawingShapeStyle(r, ns.dmlNs, 'INVALID_DRAWING', partPath);
             stage = 3;
             return;
         }
@@ -844,6 +851,7 @@ function readShape(
         cNvPr: nv.cNvPr,
         cNvSpPr: nv.props,
         spPr,
+        style,
         txBody,
     };
 }
@@ -860,6 +868,7 @@ function readPicture(
     let nv: NvContainer<DrawingNonVisualPictureProps> | undefined;
     let blipFill: DrawingBlipFill | undefined;
     let spPr: DrawingShapeProperties | undefined;
+    let style: DrawingShapeStyle | undefined;
     let stage = 0;
 
     r.readChildren((child) => {
@@ -889,6 +898,7 @@ function readPicture(
             return;
         }
         if (child.name === 'style' && stage === 3) {
+            style = readDrawingShapeStyle(r, ns.dmlNs, 'INVALID_DRAWING', partPath);
             stage = 4;
             return;
         }
@@ -906,7 +916,16 @@ function readPicture(
             { path: partPath },
         );
     }
-    return { type: 'pic', macro, fPublished, cNvPr: nv.cNvPr, cNvPicPr: nv.props, blipFill, spPr };
+    return {
+        type: 'pic',
+        macro,
+        fPublished,
+        cNvPr: nv.cNvPr,
+        cNvPicPr: nv.props,
+        blipFill,
+        spPr,
+        style,
+    };
 }
 
 function readConnector(
@@ -924,6 +943,7 @@ function readConnector(
 
     let nv: NvContainer<DrawingNonVisualConnectorProps> | undefined;
     let spPr: DrawingShapeProperties | undefined;
+    let style: DrawingShapeStyle | undefined;
     let stage = 0;
 
     r.readChildren((child) => {
@@ -948,6 +968,7 @@ function readConnector(
             return;
         }
         if (child.name === 'style' && stage === 2) {
+            style = readDrawingShapeStyle(r, ns.dmlNs, 'INVALID_DRAWING', partPath);
             stage = 3;
             return;
         }
@@ -965,7 +986,15 @@ function readConnector(
             { path: partPath },
         );
     }
-    return { type: 'cxnSp', macro, fPublished, cNvPr: nv.cNvPr, cNvCxnSpPr: nv.props, spPr };
+    return {
+        type: 'cxnSp',
+        macro,
+        fPublished,
+        cNvPr: nv.cNvPr,
+        cNvCxnSpPr: nv.props,
+        spPr,
+        style,
+    };
 }
 
 function readGraphicFrame(
