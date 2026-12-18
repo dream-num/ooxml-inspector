@@ -302,6 +302,13 @@ describe('readXml / readXmlBytes (XmlReader)', () => {
 
             const selfClosed = node?.child('selfClosed', NS_A);
             expect(selfClosed?.rawStr()).toBe('<selfClosed/>');
+            expect(node?.resolveNamespace('')).toBe(NS_A);
+            expect(node?.resolveNamespace('b')).toBe(NS_B);
+            expect(node?.resolveNamespace('xda')).toBe('urn:example:xda');
+            expect(props?.resolveNamespace('b')).toBe(NS_B);
+            expect(props?.resolveNamespace('xda')).toBe('urn:example:xda');
+            expect(selfClosed?.resolveNamespace('')).toBe(NS_A);
+            expect(selfClosed?.resolveNamespace('unknown')).toBeUndefined();
 
             // XmlNode 支持无循环引用的 JSON.stringify 序列化
             const serialized = JSON.parse(JSON.stringify(node)) as {
@@ -356,11 +363,70 @@ describe('readXml / readXmlBytes (XmlReader)', () => {
         const deltaBytes = process.memoryUsage().heapUsed - baselineHeap;
 
         expect(retained?.attr('uri')).toBe('{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}');
+        expect(retained?.resolveNamespace('ex')).toBe('urn:very-long-namespace-uri-over-13-chars');
         expect(retained?.child('child', 'urn:very-long-namespace-uri-over-13-chars')?.text()).toBe(
             'long-text-content-over-13-chars',
         );
         // 若残留 V8 SlicedString 引用，24 MiB 源串会被整块锁在堆中
         expect(deltaBytes).toBeLessThan(12 * 1024 * 1024);
+    });
+
+    it('resolves in-scope namespace URIs on XmlStartTag and detached readNode() across chunks', () => {
+        const xml = `<root xmlns="urn:def" xmlns:a="urn:a1">
+            <child xmlns="" xmlns:a="urn:a2" xmlns:b="urn:b">
+                <grand xmlns="urn:g"><inner xmlns=""/></grand>
+            </child>
+            <sibling/>
+        </root>`;
+
+        for (const chunkSize of [5, 16384]) {
+            readXmlWithChunkSize(
+                xml,
+                (r) => {
+                    const root = r.readRoot();
+                    expect(root.resolveNamespace('')).toBe('urn:def');
+                    expect(root.resolveNamespace('a')).toBe('urn:a1');
+                    expect(root.resolveNamespace('b')).toBeUndefined();
+                    expect(root.resolveNamespace('xml')).toBe(
+                        'http://www.w3.org/XML/1998/namespace',
+                    );
+                    expect(root.resolveNamespace('xmlns')).toBe('http://www.w3.org/2000/xmlns/');
+                    expect(root.resolveNamespace('toString')).toBeUndefined();
+                    expect(root.resolveNamespace('__proto__')).toBeUndefined();
+
+                    r.readChildren((tag) => {
+                        if (tag.name === 'child') {
+                            expect(tag.resolveNamespace('')).toBeUndefined();
+                            expect(tag.resolveNamespace('a')).toBe('urn:a2');
+                            expect(tag.resolveNamespace('b')).toBe('urn:b');
+
+                            const detached = r.readNode();
+                            expect(detached.resolveNamespace('')).toBeUndefined();
+                            expect(detached.resolveNamespace('a')).toBe('urn:a2');
+                            expect(detached.resolveNamespace('b')).toBe('urn:b');
+
+                            const grand = detached.child('grand', 'urn:g');
+                            expect(grand?.resolveNamespace('')).toBe('urn:g');
+                            expect(grand?.resolveNamespace('a')).toBe('urn:a2');
+
+                            const inner = grand?.child('inner', '');
+                            expect(inner?.resolveNamespace('')).toBeUndefined();
+                            expect(inner?.resolveNamespace('b')).toBe('urn:b');
+                        } else if (tag.name === 'sibling') {
+                            expect(tag.resolveNamespace('')).toBe('urn:def');
+                            expect(tag.resolveNamespace('a')).toBe('urn:a1');
+                            expect(tag.resolveNamespace('b')).toBeUndefined();
+                        }
+                    });
+
+                    // 嵌套遍历完成后外层 root 标签视图的命名空间作用域不受污染
+                    expect(root.resolveNamespace('')).toBe('urn:def');
+                    expect(root.resolveNamespace('a')).toBe('urn:a1');
+                    expect(root.resolveNamespace('b')).toBeUndefined();
+                },
+                chunkSize,
+            );
+        }
     });
 });
 

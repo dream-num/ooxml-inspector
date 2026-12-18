@@ -88,6 +88,14 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 
 仅凭最终显示或计算结果相同，不能认定声明等价。若不同写法影响继承、覆盖、引用解析或默认值选择，或证据不足、存在冲突，应保留区别。统一建模时，在模块设计中记录映射和理由，链接[调研记录](../research/README.md)，并保留通过所属 Part 的 `xmlDocument()` 核对原始写法的能力。
 
+#### MCE（`mc:AlternateContent`）建模约定
+
+按三层检查视图分工处理 ECMA-376 Part 3 兼容性分支，不替调用方按特定客户端能力折叠丢弃分支：
+
+- **核心多态对象位**（如绘图锚点与组合图形中的 `EG_ObjectChoices`）：在 Part Model 中显式保留全部 `choices`（同时记录原始 `requires` 前缀列表与经 `@ooxml-inspector/xml` `resolveNamespace()` 解析出的 `requiresNamespaces` URI 列表，并校验前缀已绑定）及可选 `fallback`（区分缺失 `undefined` 与空回退），对已识别分支全部做结构校验。
+- **局部标量替代位与未建模块**（如 `workbook.xml` 的 `x15ac:absPath` 或零星标量属性的新旧写法）：不向常规标量字段机械扩散 `AlternateContent` 联合；未建模或非常规位置的 `mc:AlternateContent` 跳过，由所属 Part 的 `xmlDocument()` 无损兜底。
+- **`.parts.*` 与 Facade 投影**：`.parts.*` 汇总入口（如 `ws.parts.charts()`）代表文件级忠实下钻，按声明与分支顺序收集全部引用并保留重复项、任一分支关系无效即 fail-fast；未来若需按客户端能力筛选生效分支，在高层 `F*` 视图上基于 `requiresNamespaces` 投影。
+
 ### 3.4 统一 XML 底层，保持 OPC 与 XML 各自纯净
 全仓库仅 `@ooxml-inspector/xml` 直接封装 `saxes`。`@ooxml-inspector/xml` 与 `@ooxml-inspector/opc` 均不混入任何 Office 业务概念；Strict/Transitional 命名空间映射与 MCE 处理留到格式层或共享子规范层。
 

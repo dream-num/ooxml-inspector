@@ -65,10 +65,10 @@ console.log(rel?.range);           // { start: ..., end: ... }
 
 - `readXml(rawSource, fn)` / `readXmlBytes(bytes, fn)`：同步流式拉取游标入口，自动剥离前导 UTF-8 BOM 并在结束时校验全文档良构性。
 - `XmlReader`：拉取游标，提供 `readRoot()`、`readChildren(fn)`、`readText()`、`collectText()`、`skipElement()`、`readNode()`（截取当前子树为独立 `XmlNode`）。
-- `XmlStartTag`：开始标签视图，提供 `name`、`namespace`、`prefix`、`isSelfClosing`、`attr()`、`attrs()`。
+- `XmlStartTag`：开始标签视图，提供 `name`、`namespace`、`prefix`、`isSelfClosing`、`attr()`、`attrs()`、`resolveNamespace(prefix)`。
 - `XmlDocument.parse(rawSource)` / `XmlDocument.parseBytes(bytes)`：按严格 UTF-8 与 XML 1.0 + 命名空间解析只读文档树。
 - `XmlDocument`：提供 `source`、`root`、`descendants()`、`findFirst()`。
-- `XmlNode`：提供节点元数据（`name`、`namespace`、`prefix`、`range`、`parent`）、属性与文本（`attr()`、`attrs()`、`text()`、`collectText()`）、树遍历与查询（`children()`、`forEachChild()`、`child()`、`childrenNamed()`、`descendants()`、`findFirst()`）以及 `rawStr()` / `toJSON()`。
+- `XmlNode`：提供节点元数据（`name`、`namespace`、`prefix`、`range`、`parent`）、属性/命名空间查询与文本（`attr()`、`attrs()`、`resolveNamespace(prefix)`、`text()`、`collectText()`）、树遍历与查询（`children()`、`forEachChild()`、`child()`、`childrenNamed()`、`descendants()`、`findFirst()`）以及 `rawStr()` / `toJSON()`。
 - `XmlAttr`、`CharRange`、`TextPos`、`XmlErrorCode`、`XmlError`：属性、字符区间、行列位置与错误类型定义。
 
 ## 许可

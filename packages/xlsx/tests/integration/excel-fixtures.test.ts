@@ -2019,6 +2019,104 @@ describe('integration: XLSX fixtures', () => {
     });
 });
 
+it('Excel 瀑布图保留兼容性选择、ChartEx 关系和回退形状', () => {
+    const parts = openWorkbook(
+        loadFixture('excel-native/drawing/chartex-waterfall.xlsx'),
+    ).worksheetAt(0)?.parts;
+    const drawing = parts?.drawing();
+    const obj = drawing?.anchors[0]?.object;
+    if (!drawing || obj?.type !== 'alternateContent') throw new Error('缺少绘图兼容性分支');
+    expect(obj.choices).toMatchObject([
+        {
+            requires: 'cx1',
+            requiresNamespaces: ['http://schemas.microsoft.com/office/drawing/2015/9/8/chartex'],
+            objects: [
+                {
+                    type: 'graphicFrame',
+                    graphic: {
+                        uri: 'http://schemas.microsoft.com/office/drawing/2014/chartex',
+                        chartExRId: 'rId1',
+                        chartRId: undefined,
+                    },
+                },
+            ],
+        },
+    ]);
+    expect(drawing.rawPart.resolveRel('rId1')?.path).toBe('/xl/charts/chartEx1.xml');
+    const shape = obj.fallback?.objects[0];
+    if (shape?.type !== 'sp' || !shape.txBody) throw new Error('缺少回退形状');
+    expect(drawingTextBodyToPlainText(shape.txBody)).toContain('此图表在您的 Excel 版本中不可用');
+    expect(parts?.charts()).toEqual([]);
+});
+
+it.each([
+    ['slicers-pivot', 'a14', 'http://schemas.microsoft.com/office/drawing/2010/main', 2],
+    ['slicers-table', 'sle15', 'http://schemas.microsoft.com/office/drawing/2012/slicer', 1],
+] as const)('切片器绘图 %s 保留选择与回退，不产生图表引用', (file, requires, namespace, count) => {
+    const parts = openWorkbook(loadFixture(`excel-native/workbook/${file}.xlsx`)).worksheetAt(
+        0,
+    )?.parts;
+    const anchors = parts?.drawing()?.anchors ?? [];
+    expect(anchors).toHaveLength(count);
+    for (const { object } of anchors) {
+        expect(object).toMatchObject({
+            type: 'alternateContent',
+            choices: [
+                {
+                    requires,
+                    requiresNamespaces: [namespace],
+                    objects: [
+                        {
+                            type: 'graphicFrame',
+                            graphic: {
+                                uri: 'http://schemas.microsoft.com/office/drawing/2010/slicer',
+                                chartRId: undefined,
+                                chartExRId: undefined,
+                            },
+                        },
+                    ],
+                },
+            ],
+            fallback: { objects: [{ type: 'sp' }] },
+        });
+    }
+    expect(parts?.charts()).toEqual([]);
+});
+
+describe('普通图表的绘图分支', () => {
+    function partsWithBranches(fallbackId: string) {
+        const files = unzipSync(loadFixture('excel-native/drawing/shapes-chart-picture.xlsx'));
+        const file = 'xl/drawings/drawing1.xml';
+        const original = files[file];
+        if (!original) throw new Error('缺少绘图');
+        files[file] = strToU8(
+            strFromU8(original).replace(
+                /<xdr:graphicFrame\b.*?<\/xdr:graphicFrame>/s,
+                (frame) =>
+                    `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+                <mc:Choice Requires="xdr">${frame}</mc:Choice>
+                <mc:Fallback>${frame.replace('r:id="rId1"', `r:id="${fallbackId}"`)}</mc:Fallback>
+            </mc:AlternateContent>`,
+            ),
+        );
+        const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
+        if (!sheet) throw new Error('缺少工作表');
+        return sheet.parts;
+    }
+
+    it('保留选择与回退分支的重复引用并复用同一图表', () => {
+        const charts = partsWithBranches('rId1').charts();
+        expect(charts).toHaveLength(2);
+        expect(charts[0]).toBe(charts[1]);
+    });
+
+    it('读取普通图表时才报告回退分支的悬空关系', () => {
+        const parts = partsWithBranches('missing');
+        expect(parts.drawing()).toBeDefined();
+        expect(() => parts.charts()).toThrow(expect.objectContaining({ code: 'INVALID_CHART' }));
+    });
+});
+
 describe('形状几何', () => {
     it('从 Excel 重存的自定义形状读取两类手柄、连接点、文本矩形与三条有序路径', () => {
         const wb = openWorkbook(loadFixture('excel-resaved/drawing/custom-geometry.xlsx'));
