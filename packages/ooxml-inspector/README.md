@@ -150,7 +150,7 @@ console.log(wb.parts.workbook.calcPr?.calcMode);
 
 ### 3. XML Tree & OPC: Inspect Unmodeled Features, Extensions, and Raw Parts
 
-When inspecting extension blocks (`<extLst>`, `<mc:AlternateContent>`) or parts that do not yet have a typed model (such as `xl/pivotTables/pivotTable1.xml`), drop down to the Part's XML Tree (`xmlDocument()`) or `wb.rawPackage`:
+When inspecting extension blocks (`<extLst>`, `<mc:AlternateContent>`) or arbitrary/unmodeled parts (such as `customXml/item1.xml`), drop down to the Part's XML Tree (`xmlDocument()`) or `wb.rawPackage`:
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -167,9 +167,9 @@ if (ws) {
 }
 
 // Inspect any part or relationship directly from the underlying OPC Package
-const pivot = wb.rawPackage.part('/xl/pivotTables/pivotTable1.xml');
-if (pivot) {
-    console.log(pivot.contentType, pivot.text());
+const customXml = wb.rawPackage.part('/customXml/item1.xml');
+if (customXml) {
+    console.log(customXml.contentType, customXml.text());
 }
 ```
 
@@ -197,7 +197,7 @@ try {
 
 - **Root entry (`ooxml-inspector`)**: Exports `openWorkbook`, `OpenWorkbookOptions`, `xlsx` (`@ooxml-inspector/xlsx`), `openPresentation`, `OpenPresentationOptions`, and `pptx` (`@ooxml-inspector/pptx`).
 - **Subpaths (`ooxml-inspector/xlsx`, `ooxml-inspector/pptx`)**: Re-export all public symbols from `@ooxml-inspector/xlsx` and `@ooxml-inspector/pptx` respectively (refer to `.d.ts` and IDE autocomplete for exact OOXML fields).
-- **Standalone lower-level packages**: Install `@ooxml-inspector/opc` or `@ooxml-inspector/xml` directly when you only need OPC container or XML inspection, or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` directly for a single format.
+- **Standalone lower-level packages**: Install `@ooxml-inspector/opc`, `@ooxml-inspector/xml`, or `@ooxml-inspector/formula` directly when you only need OPC container, XML, or SpreadsheetML formula inspection, or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` directly for a single format.
 
 ## Supported Formats
 

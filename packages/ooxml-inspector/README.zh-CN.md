@@ -150,7 +150,7 @@ console.log(wb.parts.workbook.calcPr?.calcMode);
 
 ### 3. XML Tree 与 OPC：检查未建模特性、私有扩展与任意 Part
 
-遇到规范扩展区块（如 `<extLst>`、`<mc:AlternateContent>`）或尚未建模的 Part（如 `xl/pivotTables/pivotTable1.xml`）时，无需退回手写 ZIP 解包，直接按需获取该 Part 的 XML Tree 或底层 OPC `Part`：
+遇到规范扩展区块（如 `<extLst>`、`<mc:AlternateContent>`）或任意未建模 Part（如 `customXml/item1.xml`）时，无需退回手写 ZIP 解包，直接按需获取该 Part 的 XML Tree 或底层 OPC `Part`：
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
@@ -167,9 +167,9 @@ if (ws) {
 }
 
 // 直接访问底层 OPC Package 中的任意 Part 与关系
-const pivot = wb.rawPackage.part('/xl/pivotTables/pivotTable1.xml');
-if (pivot) {
-    console.log(pivot.contentType, pivot.text());
+const customXml = wb.rawPackage.part('/customXml/item1.xml');
+if (customXml) {
+    console.log(customXml.contentType, customXml.text());
 }
 ```
 
@@ -197,7 +197,7 @@ try {
 
 - **根入口（`ooxml-inspector`）**：导出 `openWorkbook`、`OpenWorkbookOptions`、`xlsx`（`@ooxml-inspector/xlsx`）、`openPresentation`、`OpenPresentationOptions` 与 `pptx`（`@ooxml-inspector/pptx`）。
 - **子路径（`ooxml-inspector/xlsx`、`ooxml-inspector/pptx`）**：分别完整重导出 `@ooxml-inspector/xlsx` 与 `@ooxml-inspector/pptx` 的全部公开符号（具体字段定义以 `.d.ts` 与 IDE 补全为准）。
-- **独立底层包**：仅需检查纯 OPC 容器或纯 XML 文档时，可单独安装 `@ooxml-inspector/opc` 或 `@ooxml-inspector/xml`；仅需单一格式时也可直接安装 `@ooxml-inspector/xlsx` 或 `@ooxml-inspector/pptx`。
+- **独立底层包**：仅需检查纯 OPC 容器、纯 XML 文档或 SpreadsheetML 公式时，可单独安装 `@ooxml-inspector/opc`、`@ooxml-inspector/xml` 或 `@ooxml-inspector/formula`；仅需单一格式时也可直接安装 `@ooxml-inspector/xlsx` 或 `@ooxml-inspector/pptx`。
 
 ## 支持格式
 

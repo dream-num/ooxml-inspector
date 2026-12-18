@@ -12,7 +12,7 @@
   - **XML Tree**：Part 级按需懒解析并缓存的命名空间感知只读 `XmlDocument` / `XmlNode`（`xmlDocument()`），配合 `wb.rawPackage` 直达包内任意 OPC Part，覆盖未建模区块、`<mc:AlternateContent>` 与子元素级扩展，平时零树开销。
 - **纯只读，不做写入**：专注于准确读取与检查，不承担文件写入、公式求值或排版渲染，模型轻量且无副作用。
 - **纯 TypeScript，无原生依赖**：仅依赖纯 JS 底层库（`saxes`、`fflate`），不依赖 .NET 或本地编译工具链，运行于 Node.js 20+、Bun 与现代浏览器。
-- **按标准严格分层**：每个包对应单一规范边界（`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/drawingml` → `@ooxml-inspector/xlsx`），解析行为结合 ECMA-376 规范与真实 Microsoft Excel 样张双重验证。
+- **按标准严格分层**：每个包对应单一规范边界（`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/drawingml` → `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx`），解析行为结合 ECMA-376 规范与真实 Microsoft Excel / PowerPoint 样张双重验证。
 
 ## 快速开始
 
@@ -102,7 +102,7 @@ try {
     console.log(ws?.xmlDocument().findFirst('extLst')?.rawStr());
 
     // 整包任意 Part 直达
-    console.log(wb.rawPackage.part('/xl/pivotTables/pivotTable1.xml')?.contentType);
+    console.log(wb.rawPackage.part('/customXml/item1.xml')?.contentType);
 } catch (err) {
     if (err instanceof XlsxError) {
         console.error(err.code, err.path, err.message);
@@ -128,8 +128,8 @@ try {
 | --- | --- | --- |
 | 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层统一入口包（当前支持 `.xlsx` 与 `.pptx`，`.docx` 尚未支持） |
 | 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree |
-| 格式层 | [`@ooxml-inspector/pptx`](./packages/pptx/README.zh-CN.md) | PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口（`openPresentation`，`FPresentation`、`FSlide`、`NotesSlidePart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart` 与 `slide.parts.charts()`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree |
-| 共享层（内部） | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.zh-CN.md) | 供格式包复用的 DrawingML（`a:` 主题/颜色/形状/文本框 + `c:` 图表）流式解析内部共享包 |
+| 格式层 | [`@ooxml-inspector/pptx`](./packages/pptx/README.zh-CN.md) | PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口（`openPresentation`，`FPresentation`、`FSlide`、`FSlideObject`、`NotesSlidePart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart` 与 `slide.parts.charts()`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree |
+| 共享层（内部） | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.zh-CN.md) | 供格式包复用的 DrawingML（`a:` 主题/颜色/形状/文本框 + `c:` 图表 + `cs:` 图表样式/配色 + `cx:` ChartEx）流式解析内部共享包 |
 | 基础层 | [`@ooxml-inspector/formula`](./packages/formula/README.zh-CN.md) | 零运行时依赖的 SpreadsheetML 公式包：无损 A1 词法扫描（`tokenizeFormula`）、只读 AST 解析（`parseFormula`）与无损引用偏移（`shiftFormula`） |
 | 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器：ZIP 解包、Part 路径、忠实 `[Content_Types].xml`、`*.rels` 与 `docProps/core.xml` 模型及按需 `xmlDocument()` |
 | 基础层 | [`@ooxml-inspector/xml`](./packages/xml/README.zh-CN.md) | 纯 W3C XML 1.0 + 命名空间流式游标（`readXml` / `XmlReader`）与按需文档树（`XmlDocument`、`XmlNode`） |
@@ -141,14 +141,14 @@ pnpm install
 pnpm check       # Biome 代码规范与格式检查
 pnpm build       # 构建全部工作区子包
 pnpm typecheck   # TypeScript 类型检查
-pnpm test        # 单元测试与真机 Excel 样张集成测试
+pnpm test        # 单元测试与真机 Excel / PowerPoint 样张集成测试
 ```
 
 ## 文档索引
 
 - 领域术语表：[CONTEXT.md](./CONTEXT.md)
 - 整体架构与分层原则：[docs/design/architecture.md](./docs/design/architecture.md)
-- 模块设计：[xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [formula.md](./docs/design/formula.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/formulas.md](./docs/design/xlsx/formulas.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md) · [pptx/README.md](./docs/design/pptx/README.md)
+- 模块设计：[xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [formula.md](./docs/design/formula.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/formulas.md](./docs/design/xlsx/formulas.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md) · [pptx/README.md](./docs/design/pptx/README.md) · [pptx/facade.md](./docs/design/pptx/facade.md)
 - OOXML 规范调研与 Excel 实测档案：`docs/research/`
 - 开发与协作指引：[AGENTS.md](./AGENTS.md)
 
