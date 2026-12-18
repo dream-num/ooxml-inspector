@@ -19,7 +19,7 @@ Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、�
 
 3. **按需轻量句柄与缺失格语义**
    - 底层流式解析只产出纯数据 `Cell`（保存在 `WorksheetPart.rows`）。`FCell` 与 `FRange` 仅在调用时轻量创建，不预先为整表分配句柄。
-   - 即使 XML `<sheetData>` 中不存在对应 `<c>`（`cell.exists === false`、`cell.partModel === undefined`），`ws.cell('C2')` 仍返回合法只读 `FCell` 句柄：`value` 为 `null`、`valueType` 为 `'empty'`，且合并区域、超链接、批注、线程批注、表格、数据验证与条件格式反查照常生效，绝不修改或污染 `ws.usedRange()` 与 `ws.iterCells()`。
+   - 即使 XML `<sheetData>` 中不存在对应 `<c>`（`cell.exists === false`、`cell.partModel === undefined`），`ws.cell('C2')` 仍返回合法只读 `FCell` 句柄：`value` 为 `null`、`valueType` 为 `'empty'`，且公式（多格数组与模拟运算表）、合并区域、超链接、批注、线程批注、表格、数据验证与条件格式反查照常生效，绝不修改或污染 `ws.usedRange()` 与 `ws.iterCells()`。
 
 4. **`dimension()` 与 `usedRange()` 对称共存**
    - `ws.dimension()` 包装 XML `<dimension ref="..."/>` 声明范围（省略时为 `undefined`）；

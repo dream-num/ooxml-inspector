@@ -230,6 +230,8 @@ describe('facade/formula (FCell.formula() and FFormula)', () => {
                 '<c r="F2"><f t="shared" si="2"/></c>' +
                 '<c r="G2"><f t="shared" si="3"/></c>' +
                 '<c r="I2"><f t="shared" ref="I1:I3" si="4">A2*2</f></c>' +
+                // 主格 J1 不在自身 ref="J2:J3" 内的合法从属格 J2（访问 J2 也必须抛 INVALID_FORMULA）
+                '<c r="J2"><f t="shared" si="5"/></c>' +
                 '<c r="K2"><f t="shared" si="6"/></c>' +
                 '</row>' +
                 '<row r="3">' +
@@ -255,6 +257,7 @@ describe('facade/formula (FCell.formula() and FFormula)', () => {
         expectXlsxError(() => ws.cell('H1').formula(), 'INVALID_FORMULA', 'H1');
         expectXlsxError(() => ws.cell('I1').formula(), 'INVALID_FORMULA', 'I1');
         expectXlsxError(() => ws.cell('J1').formula(), 'INVALID_FORMULA', 'J1');
+        expectXlsxError(() => ws.cell('J2').formula(), 'INVALID_FORMULA', 'J2');
         expectXlsxError(() => ws.cell('B3').formula(), 'INVALID_FORMULA', 'B3');
 
         // 非法公式语法经 shiftFormula 抛出的 FormulaError 被包装进 XlsxError.cause
@@ -372,17 +375,24 @@ describe('facade/formula (FCell.formula() and FFormula)', () => {
         expectXlsxError(() => ws1.cell('C1').formula(), 'INVALID_METADATA', 'C1');
         expectXlsxError(() => ws1.cell('C2').formula(), 'INVALID_METADATA', 'C1');
 
-        const oobMetaXml = `<metadata xmlns="${SPREADSHEET_NS}" xmlns:xda="${XDA_NS}"><metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" cellMeta="1"/></metadataTypes><futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1"/></ext></extLst></bk></futureMetadata><cellMetadata count="2"><bk><rc t="9" v="0"/></bk><bk><rc t="1" v="5"/></bk></cellMetadata></metadata>`;
+        const oobMetaXml = `<metadata xmlns="${SPREADSHEET_NS}" xmlns:xda="${XDA_NS}"><metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" cellMeta="1"/></metadataTypes><futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1"/></ext></extLst></bk></futureMetadata><cellMetadata count="5"><bk><rc t="9" v="0"/></bk><bk><rc t="1" v="5"/></bk><bk><rc t="1" v="0"/><rc t="9" v="0"/></bk><bk><rc t="9" v="0"/><rc t="1" v="0"/></bk><bk><rc t="1" v="0"/><rc t="1" v="5"/></bk></cellMetadata></metadata>`;
         const ws2 = openSheet1(
             '<row r="1">' +
                 '<c r="A1" cm="99"><f t="array" ref="A1">1</f></c>' +
                 '<c r="B1" cm="1"><f t="array" ref="B1">1</f></c>' +
                 '<c r="C1" cm="2"><f t="array" ref="C1">1</f></c>' +
+                '<c r="D1" cm="3"><f t="array" ref="D1">1</f></c>' +
+                '<c r="E1" cm="4"><f t="array" ref="E1">1</f></c>' +
+                '<c r="F1" cm="5"><f t="array" ref="F1">1</f></c>' +
                 '</row>',
             oobMetaXml,
         );
         expectXlsxError(() => ws2.cell('A1').formula(), 'INVALID_METADATA', 'A1');
         expectXlsxError(() => ws2.cell('B1').formula(), 'INVALID_METADATA', 'B1');
         expectXlsxError(() => ws2.cell('C1').formula(), 'INVALID_METADATA', 'C1');
+        // 同一 <bk> 中合法 XLDAPR 之后或之前的非法 rc.t / rc.v 均不得被提前退出跳过
+        expectXlsxError(() => ws2.cell('D1').formula(), 'INVALID_METADATA', 'D1');
+        expectXlsxError(() => ws2.cell('E1').formula(), 'INVALID_METADATA', 'E1');
+        expectXlsxError(() => ws2.cell('F1').formula(), 'INVALID_METADATA', 'F1');
     });
 });

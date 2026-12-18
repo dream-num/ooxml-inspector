@@ -7,7 +7,7 @@ Zero-dependency SpreadsheetML formula tokenizer, read-only AST parser, and lossl
 `@ooxml-inspector/formula` aligns with ECMA-376 Part 1 §18.17 and `[MS-XLSX]` §2.2.2 (with operator precedence, structured-reference XML rules, and shift out-of-bounds semantics verified against Excel), providing:
 - **Lossless A1 lexer (`tokenizeFormula`)**: Single-pass tokenization preserving whitespace and contiguous UTF-16 `TextRange` spans, with up-front validation of sheet / 3D / external workbook prefixes and table structured references.
 - **Read-only AST parser (`parseFormula`)**: Recursive-descent + Pratt parser producing JSON-serializable, parent-free AST nodes (`FormulaExpr`) with context disambiguation (space intersection vs whitespace, `LOG10(...)` vs `LOG10`, grid bounds, rectangular array constants, `#` spill, `@` implicit intersection, and higher-order calls).
-- **Lossless reference shifter (`shiftFormula`)**: AST-guided span patching that shifts relative A1 cell, row, and column references while preserving untouched whitespace, parentheses, casing, unchanged references, and non-shiftable items verbatim, matching Excel `#REF!` collapse rules on out-of-bounds shifts.
+- **Lossless reference shifter (`shiftFormula`)**: AST-guided span patching that shifts relative A1 cell, row, and column references while preserving untouched whitespace, parentheses, casing, unchanged references, and non-shiftable items verbatim, supporting both Excel `#REF!` collapse (`overflow: 'ref'`, default) and modulo grid wrap-around (`overflow: 'wrap'`) for XML shared-formula loading.
 
 ## Runtime & Dependencies
 
@@ -40,13 +40,17 @@ console.log(tokens.map((token) => token.raw).join('') === source); // true
 const ast = parseFormula(source);
 console.log(ast.type); // 'CallExpr'
 
-// Lossless relative reference shifting (e.g. shared-formula expansion)
+// Lossless relative reference shifting (default overflow: 'ref', matching Excel formula copy)
 console.log(shiftFormula(source, 3, 1));
 // "SUM('Q1''s Data'!$A$1:C5, [1]!Sales[[#This Row],[Unit Price]])"
 
 // Out-of-bounds collapse matches Excel #REF! rules
 console.log(shiftFormula('SUM(Sheet2!A1:B2)', -1, 0));
 // "SUM(Sheet2!#REF!)"
+
+// Modulo grid wrap-around matches Excel XML <f t="shared"/> loading
+console.log(shiftFormula('SUM(A1048575:A1048576)', 1, 0, { overflow: 'wrap' }));
+// "SUM(A1048576:A1)"
 ```
 
 ## Public API

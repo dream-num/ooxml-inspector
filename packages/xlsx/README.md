@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Read-only SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`) inspector in pure TypeScript that delivers both high-level semantics and lossless low-level OOXML fidelity. Composes `@ooxml-inspector/opc`, `@ooxml-inspector/xml`, and `@ooxml-inspector/drawingml` behind a single `openWorkbook` entry point.
+Read-only SpreadsheetML (`.xlsx` / `.xlsm` / `.xltx`) inspector in pure TypeScript that delivers both high-level semantics and lossless low-level OOXML fidelity. Composes `@ooxml-inspector/opc`, `@ooxml-inspector/xml`, `@ooxml-inspector/formula`, and `@ooxml-inspector/drawingml` behind a single `openWorkbook` entry point.
 
 ## Runtime & Dependencies
 
@@ -115,7 +115,7 @@ Start at the highest level that answers your question and drop down only when yo
   - Reads and iteration: `values()`, `cells()`, `iterCells()` (sparse), `iterRows()`, `iterCols()`, `contains(ref | row, col)`.
 - **`FCell`**
   - Identity and values: `worksheet`, `ref`, `row`, `col`, `exists`, `partModel`, `value`, `valueType`, `richText`.
-  - Formula lookup: `formula()` returns `FFormula | undefined` (`type`, `text`, `range`, `isMaster`, `masterRef`, `si`, `isDynamic`, `partModel`, `masterPartModel`). Shared formula (`si`) dependent cells expand relative references automatically (using modulo grid wrap-around matching Excel XML loading); array and data table non-origin cells (including missing `<c>` records inside `ref`) resolve back to their origin declaration; dynamic arrays dereference `cm` through `xl/metadata.xml` on demand. Invalid shared groups or syntax raise `INVALID_FORMULA`, and dangling `cm` metadata references raise `INVALID_METADATA`.
+  - Formula lookup: `formula()` returns `FFormula | undefined` (`type`, `text`, `range`, `isMaster`, `masterRef`, `si`, `isDynamic`, `partModel`, `masterPartModel`). Shared formula (`si`) dependent cells expand relative references automatically (using modulo grid wrap-around matching Excel XML loading); array and data table non-master cells (including missing `<c>` records inside `ref`) resolve back to their master declaration; dynamic arrays dereference `cm` through `xl/metadata.xml` on demand. Invalid shared groups or unparseable shared master formulas during expansion raise `INVALID_FORMULA` (wrapping `FormulaError` as `cause`), and dangling `cm` metadata references raise `INVALID_METADATA`.
   - For formula cells, `value` reads the stored result without recalculating. Check `ws.parts.worksheet.sheetCalcPr` for the worksheet’s recalculation request.
   - Reverse lookups: `mergedRange()`, `hyperlink()`, `comment()`, `threadedComments()`, `table()`, `dataValidations()`, `conditionalFormattings()`. The last two return standard rules only. See `ws.parts.worksheet.extLst` for x14 rules. Both standard and x14 data validation rules preserve revision UIDs when present.
 - **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**: Semantic entity views with cross-part dereferencing and `.partModel` drill-down. For hyperlinks, `partModel` keeps the revision UID separate from the relationship ID.
@@ -166,7 +166,7 @@ Sub-element interfaces and enum types match ECMA-376 (and `[MS-XLSX]` for thread
 
 ### Error Handling
 
-- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, slicer views and caches, drawing (including DrawingML shape geometry, text, and fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), shared strings, styles, table, query table, pivot table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions and records, cell reference, or cell value structures.
+- `XlsxError` (with `code: XlsxErrorCode` and optional `path`/`cellRef`): Thrown on missing or malformed workbook (including passing an `FSheet` from another `FWorkbook` to `definedName()`/`definedNames()`), worksheet, chartsheet, slicer views and caches, drawing (including DrawingML shape geometry, text, and fill validation errors inside `ws.parts.drawing()` / `cs.parts.drawing()`, wrapped as `INVALID_DRAWING` with the original `DrawingMlError` as `cause`), formula (invalid shared formula groups or shared-formula expansion syntax errors, wrapped as `INVALID_FORMULA` with the original `FormulaError` as `cause`), shared strings, styles, table, query table, pivot table, comments, threaded comments, persons, metadata, calcChain, extended/custom properties, external links, pivot cache definitions and records, cell reference, or cell value structures.
 - `DrawingMlError` (re-exported from `@ooxml-inspector/drawingml`, with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`): Thrown directly by `wb.parts.theme()`, including theme lookups through `FStyleColor.rgb` (`INVALID_THEME`), and `parts.charts()`, `parts.chartEx()`, `wb.parts.chartStyle(chart)` or `wb.parts.chartColorStyle(chart)` (`INVALID_CHART`) on malformed theme or chart structures. (`docProps/core.xml` errors throw `OpcError` from `@ooxml-inspector/opc`; syntactically malformed XML throws `XmlError` from `@ooxml-inspector/xml`.)
 
 ## License

@@ -60,7 +60,7 @@ export interface FFormula {
    - `t === 'shared'` 必须携带 `si`，缺失时抛 `XlsxError('INVALID_FORMULA')`。
    - 携带 `ref !== undefined` 的条目视为主格声明；不带 `ref` 的条目视为从属格（即便从属格误带非空 `<f>` 正文，按 §18.3.1.40 与实测忽略其正文，以主格展开结果覆盖）。
    - 主格必须包含非空公式正文 `text`，且同工作表内同一 `si` 只能有一个主格；否则在访问该 `si` 组任一格时抛出 `XlsxError('INVALID_FORMULA')`。
-   - 从属格须在 XML 文档顺序中位于主格之后，且其坐标须落在主格 `ref` 范围内（允许主格不在 `ref` 左上角并产生负列偏移，与 Excel 实测一致）；孤儿 `si`、先于主格或落在 `ref` 之外均抛出 `XlsxError('INVALID_FORMULA')`。
+   - 主格自身与从属格坐标均须落在主格 `ref` 范围内，且从属格须在 XML 文档顺序中位于主格之后（允许主格不在 `ref` 左上角并产生负列偏移，与 Excel 实测一致）；主格越界、孤儿 `si`、从属格先于主格或落在 `ref` 之外均抛出 `XlsxError('INVALID_FORMULA')`。
 3. **偏移展开与越界回绕**：
    - 主格直接返回 `master.text`，不改写原文；
    - 从属格调用 `@ooxml-inspector/formula` 的 `shiftFormula(master.text, cell.row - master.row, cell.col - master.col, { overflow: 'wrap' })`，对齐 Excel 从 `.xlsx` XML 加载 `<f t="shared"/>` 时按 `1048576 × 16384` 取模回绕、且不重排静态区域端点的实测行为；
@@ -84,7 +84,7 @@ export interface FFormula {
 
 ## 4. 错误隔离与性能边界
 
-1. **局部按需 fail-fast**：索引构建记录每个 `si` 组与区域公式的原始声明及冲突状态，不因同表某个损坏的 `si` 组导致查询其他合法单元格失败；仅在访问受损 `si` 组或受损动态数组主格的 `cell.formula()` 时抛出 `XlsxError('INVALID_FORMULA')` / `XlsxError('INVALID_METADATA')`。
+1. **局部按需 fail-fast**：索引构建记录每个 `si` 组与区域公式的原始声明及冲突状态，不因同表某个损坏的 `si` 组导致查询其他合法单元格失败；仅在访问受损 `si` 组或受损数组公式所属单元格（含主格与非首格）的 `cell.formula()` 时抛出 `XlsxError('INVALID_FORMULA')` / `XlsxError('INVALID_METADATA')`。
 2. **零额外开销与缓存**：
    - 未调用 `cell.formula()` 的工作表不扫描 `rows`、不加载 `xl/metadata.xml`、不调用 `@ooxml-inspector/formula`；
-   - 同一 `FCell` 句柄的 `formula()` 与同一工作表的 `WorksheetFormulaIndex` 及 `isDynamic` 判定按主格缓存，重复读取 O(1)。
+   - 同一 `FCell` 句柄的 `formula()` 按句柄缓存（同一句柄重复读取 O(1)）；`WorksheetFormulaIndex` 每张工作表懒构建一次；动态数组 `isDynamic` 判定按 `cm` 索引缓存。

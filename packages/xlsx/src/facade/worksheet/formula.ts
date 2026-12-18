@@ -189,14 +189,15 @@ export class WorksheetFormulaIndex {
             );
         }
 
+        if (!rangeContains(group.parsedRange, group.masterCell.row, group.masterCell.col)) {
+            throw new XlsxError(
+                'INVALID_FORMULA',
+                `Shared formula master at ${group.masterCell.ref} (si=${f.si}) lies outside its ref ${group.range.ref} in ${path}`,
+                { path, cellRef: cell.ref },
+            );
+        }
+
         if (cell === group.masterCell) {
-            if (!rangeContains(group.parsedRange, cell.row, cell.col)) {
-                throw new XlsxError(
-                    'INVALID_FORMULA',
-                    `Shared formula master at ${cell.ref} (si=${f.si}) lies outside its ref ${group.range.ref} in ${path}`,
-                    { path, cellRef: cell.ref },
-                );
-            }
             return {
                 type: 'shared',
                 text: group.masterFormula.text,
@@ -399,14 +400,13 @@ export class WorksheetFormulaIndex {
                     { path: meta.path, cellRef: masterCell.ref },
                 );
             }
-            for (const ext of futureBlock.extLst) {
-                if (ext.type === 'dynamicArrayProperties' && ext.fDynamic === true) {
-                    isDynamic = true;
-                    break;
+            if (!isDynamic) {
+                for (const ext of futureBlock.extLst) {
+                    if (ext.type === 'dynamicArrayProperties' && ext.fDynamic === true) {
+                        isDynamic = true;
+                        break;
+                    }
                 }
-            }
-            if (isDynamic) {
-                break;
             }
         }
 

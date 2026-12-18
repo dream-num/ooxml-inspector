@@ -166,5 +166,5 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 
 - **平台与文件写出**：Windows Excel、Excel for the Web、Strict 命名空间写出未实测；[probe-formula-syntax.py](./probe-formula-syntax.py) 采用 Excel 对象模型内存工作簿完成读数验证，未对 §1–§3 用例逐一执行 `.xlsx` 写盘字节比对（结构化引用及外部表前缀已由 [probe-structured-ref.py](./probe-structured-ref.py) 与 [probe-external-structured-ref.py](./probe-external-structured-ref.py) 完成真实 `.xlsx` 打开重存验证，基础 `<f>` 写出已由 [worksheet/formulas.md](./worksheet/formulas.md) 覆盖）。
 - **外部工作簿引用**：`[1]Sheet1!XFD1`、`[1]!Name` 的偏移越界与带本地绝对路径的外部前缀（如 `'C:\...\[Book.xlsx]Sheet'!`）未在本机 Excel 实测。
-- **共享公式畸形 XML 输入**：主格省略 `ref`、主格非左上角负列偏移、从属格先于主格或落在 `ref` 之外、孤儿/重复 `si` 及偏移越界回绕已在 [worksheet/formulas.md](./worksheet/formulas.md#边界输入读取与重存) 完成真实 `.xlsx` 打开重存验证；同表主格 `ref` 重叠尚未实测。
+- **共享公式畸形 XML 输入**：同表主格 `ref` 重叠尚未实测（主格省略 `ref`、主格非左上角负列偏移、从属格先于主格或落在 `ref` 之外、孤儿/重复 `si` 及偏移越界回绕已在 [worksheet/formulas.md](./worksheet/formulas.md#边界输入读取与重存) 完成真实 `.xlsx` 打开重存验证）。
 - **新错误字面量 XML 直读与其余 6 种经典错误**：`<f>` 中直接写入 `#SPILL!` 等 6 种新错误的表现未实测；经典错误字面量中除 `#GETTING_DATA` 与 `#N/A` 外的其余 6 项未逐一实测。
