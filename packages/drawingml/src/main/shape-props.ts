@@ -35,6 +35,7 @@ import {
     type DrawingPresetGeometry,
     ShapeGeometryReader,
 } from './shape-geometry.js';
+import { type DrawingShape3D, readDrawingShape3D } from './shape3d.js';
 import { RECT_ALIGNMENTS, readToken } from './tokens.js';
 
 /**
@@ -148,6 +149,7 @@ export interface DrawingShapeProperties {
     readonly ln: DrawingLineProperties | undefined;
     readonly effectLst: DrawingEffectList | undefined;
     readonly scene3d: DrawingScene3D | undefined;
+    readonly sp3d: DrawingShape3D | undefined;
 }
 
 /**
@@ -690,6 +692,7 @@ export function readDrawingShapeProperties(
     let ln: DrawingLineProperties | undefined;
     let effectLst: DrawingEffectList | undefined;
     let scene3d: DrawingScene3D | undefined;
+    let sp3d: DrawingShape3D | undefined;
     // CT_ShapeProperties 顺序：1=xfrm, 2=(custGeom|prstGeom), 3=EG_FillProperties,
     // 4=ln, 5=(effectLst|effectDag), 6=scene3d, 7=sp3d, 8=extLst
     let stage = 0;
@@ -783,6 +786,7 @@ export function readDrawingShapeProperties(
                 );
             }
             stage = 7;
+            sp3d = readDrawingShape3D(r, child, dmlNs, errorCode, partPath);
             return;
         }
         if (child.name === 'extLst') {
@@ -797,7 +801,7 @@ export function readDrawingShapeProperties(
         }
     });
 
-    return { bwMode, xfrm, custGeom, prstGeom, fill, ln, effectLst, scene3d };
+    return { bwMode, xfrm, custGeom, prstGeom, fill, ln, effectLst, scene3d, sp3d };
 }
 
 /**
@@ -874,6 +878,11 @@ export function readDrawingGroupShapeProperties(
             stage = 4;
             scene3d = readDrawingScene3D(r, dmlNs, errorCode, partPath);
             return;
+        }
+        if (child.name === 'sp3d') {
+            throw new DrawingMlError(errorCode, `Unexpected <a:sp3d> in <grpSpPr> in ${partPath}`, {
+                path: partPath,
+            });
         }
         if (child.name === 'extLst') {
             if (stage >= 5) {

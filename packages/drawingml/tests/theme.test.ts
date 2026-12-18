@@ -276,8 +276,10 @@ describe('主题效果样式', () => {
             },
         });
         expect(values[1]?.scene3d?.camera.zoom).toBe(125000);
+        expect(values[1]?.sp3d).toMatchObject({ prstMaterial: undefined, extLst: [] });
         expect(values[2]).toStrictEqual({
             scene3d: undefined,
+            sp3d: undefined,
             type: 'effectLst',
             effectLst: { glow: undefined, outerShdw: undefined, softEdge: undefined },
         });
@@ -298,6 +300,7 @@ describe('主题效果样式', () => {
         item(`${list}<a:scene3d/>`),
         item(`${list}${scene}${scene}`),
         item(`${list}<a:sp3d/><a:sp3d/>`),
+        item(`${list}<a:sp3d prstMaterial="bad"/>`),
         item(`${list}<a:sp3d/><a:scene3d/>`),
         item(`${list}<a:other/>`),
         item('<a:effectLst><a:glow/></a:effectLst>'),

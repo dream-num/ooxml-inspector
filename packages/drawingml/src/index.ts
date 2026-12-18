@@ -155,6 +155,7 @@ export type {
     DrawingSphereCoords,
     DrawingVector3D,
 } from './main/scene3d.js';
+export type { DrawingBevel, DrawingShape3D } from './main/shape3d.js';
 export type {
     DrawingAdjPoint2D,
     DrawingAdjustHandle,

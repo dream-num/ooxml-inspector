@@ -2049,6 +2049,7 @@ describe('integration: XLSX fixtures', () => {
         expect(
             styles?.map((s) => (s.type === 'effectLst' ? s.effectLst.outerShdw?.dist : undefined)),
         ).toEqual([20000, 23000, 23000]);
+        expect(styles?.[2]?.sp3d?.bevelT).toStrictEqual({ w: 63500, h: 25400, prst: undefined });
         expect(styles?.[2]?.scene3d).toMatchObject({
             camera: { prst: 'orthographicFront', rot: { lat: 0, lon: 0, rev: 0 } },
             lightRig: { rig: 'threePt', dir: 't', rot: { lat: 0, lon: 0, rev: 1200000 } },
@@ -4509,6 +4510,66 @@ describe('Excel 绘图三维场景', () => {
         );
         const ws = openWorkbook(zipSync(files)).worksheetAt(0);
         if (dir === 'br') expect(ws?.parts.charts()[0]?.spPr?.scene3d?.lightRig.dir).toBe('br');
+        else
+            expect(() => ws?.parts.charts()).toThrowError(
+                expect.objectContaining({ code: 'INVALID_CHART', path: `/${key}` }),
+            );
+    });
+});
+
+describe('Excel 形状的斜面与材质', () => {
+    const file = 'excel-native/drawing/shape-bevels.xlsx';
+    it('保留顶底斜面、主题色、负深度与空斜面', () => {
+        const shapes = openWorkbook(loadFixture(file))
+            .worksheets()
+            .map((sheet) => {
+                const obj = sheet.parts.drawing()?.anchors[0]?.object;
+                if (obj?.type !== 'sp') throw new Error('missing shape');
+                return obj.spPr.sp3d;
+            });
+        expect(shapes).toMatchObject([
+            {
+                z: -38100,
+                extrusionH: 152400,
+                contourW: 31750,
+                prstMaterial: 'softmetal',
+                bevelT: { w: 63500, h: 38100, prst: 'convex' },
+                bevelB: { w: 57150, h: 25400, prst: 'slope' },
+                extrusionClr: { type: 'schemeClr', val: 'accent3' },
+                contourClr: { type: 'schemeClr', val: 'accent2' },
+            },
+            {
+                prstMaterial: undefined,
+                bevelT: { w: undefined, h: undefined, prst: undefined },
+                bevelB: undefined,
+            },
+            { z: 127000, extrusionH: 88900, prstMaterial: 'plastic', bevelT: undefined },
+        ]);
+    });
+    it('轮廓颜色缺失时按需报告绘图路径', () => {
+        const files = unzipSync(loadFixture(file));
+        const key = 'xl/drawings/drawing1.xml';
+        files[key] = strToU8(
+            strFromU8(files[key] ?? new Uint8Array()).replace(
+                /<a:contourClr>.*?<\/a:contourClr>/s,
+                '<a:contourClr/>',
+            ),
+        );
+        const ws = openWorkbook(zipSync(files)).worksheetAt(0);
+        const error = { code: 'INVALID_DRAWING', path: `/${key}` };
+        expect(() => ws?.parts.drawing()).toThrowError(
+            expect.objectContaining({ ...error, cause: expect.objectContaining(error) }),
+        );
+    });
+    it.each(['1', '-1'])('图表背景按需读取斜面高度 %s', (h) => {
+        const files = unzipSync(loadFixture(file));
+        const key = 'xl/charts/chart1.xml';
+        const props = `<c:spPr><a:sp3d><a:bevelT h="${h}"/></a:sp3d></c:spPr>`;
+        files[key] = strToU8(
+            strFromU8(files[key] ?? new Uint8Array()).replace('</c:chart>', `</c:chart>${props}`),
+        );
+        const ws = openWorkbook(zipSync(files)).worksheetAt(0);
+        if (h === '1') expect(ws?.parts.charts()[0]?.spPr?.sp3d?.bevelT?.h).toBe(1);
         else
             expect(() => ws?.parts.charts()).toThrowError(
                 expect.objectContaining({ code: 'INVALID_CHART', path: `/${key}` }),

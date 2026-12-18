@@ -370,6 +370,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 34. [绘图效果列表与外阴影](../../research/drawingml/main/outer-shadow.md) 记录形状外阴影的位置、颜色、缩放与省略属性。
 35. [发光与柔化边缘](../../research/drawingml/main/glow-soft-edge.md) 对照形状的两种半径和发光颜色。
 36. [三维场景](../../research/drawingml/main/scene3d.md) 记录相机视野、缩放、光照旋转与背景平面。
+37. [三维形状](../../research/drawingml/main/shape3d.md) 对照斜面、拉伸与轮廓属性的写出和省略。
 
 ## 6. 增量扩展约定
 
