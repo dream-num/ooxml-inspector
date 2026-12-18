@@ -18,7 +18,6 @@ import {
     parseUnsignedInt,
     parseXmlBoolean,
     parseXmlDouble,
-    trimXmlWs,
 } from '../../common/xml-attr.js';
 import { readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
@@ -194,8 +193,7 @@ function readDefinitionExtensions(r: XmlReader, path: string): PivotCacheDefinit
                     path,
                     () => {
                         const raw = reader.readSimpleText();
-                        const value = raw === undefined ? undefined : trimXmlWs(raw);
-                        if (value !== '1' && value !== 'true') {
+                        if (raw === undefined || !/^[ \t\r\n]*(?:1|true)[ \t\r\n]*$/.test(raw)) {
                             throw invalid(path, 'Expected true or 1 in <dataSourceClean>');
                         }
                         return { type: 'dataSourceClean', uri, value: true };

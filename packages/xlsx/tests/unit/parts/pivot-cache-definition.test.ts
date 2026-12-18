@@ -332,6 +332,21 @@ describe('透视缓存的 dataSourceClean 扩展', () => {
         ).parts;
     }
 
+    it('长空白只允许在真值两端出现', () => {
+        const blank = ' '.repeat(32000);
+        const read = (text: string) =>
+            partsFor(
+                `<ext uri="${uri}"><p:dataSourceClean>${text}</p:dataSourceClean></ext>`,
+            ).pivotCacheDefinition(42);
+        expect(read(`${blank}true${blank}`)?.extLst[0]).toMatchObject({
+            type: 'dataSourceClean',
+            value: true,
+        });
+        expect(() => read(`1${blank}1`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_CACHE_DEFINITION' }),
+        );
+    });
+
     it('Strict 中只解析已知 URI，保留顺序、URI 大小写及未知节点', () => {
         const lower = uri.toLowerCase();
         const unknown = '<ext uri="other"><p:dataSourceClean>0</p:dataSourceClean></ext>';
