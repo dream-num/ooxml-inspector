@@ -115,6 +115,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 读取与遍历：`values()`、`cells()`、`iterCells()`（稀疏）、`iterRows()`、`iterCols()`、`contains(ref | row, col)`。
 - **`FCell`**
   - 坐标与语义值：`worksheet`、`ref`、`row`、`col`、`exists`、`partModel`、`value`、`valueType`、`formula`、`richText`。
+  - 公式格的 `value` 读取文件中的缓存结果，不执行重算。可从 `ws.parts.worksheet.sheetCalcPr` 查看工作表的重算请求。
   - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`、`conditionalFormattings()`。后两者仅返回标准规则，x14 规则见 `ws.parts.worksheet.extLst`。两处的数据验证规则都保留文件声明的修订标识。
 - **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**：跨 Part 解引用后的表内实体视图，均保留 `.partModel` 下钻。超链接的 `partModel` 分别保留修订标识和关系编号。
 - **`FChartsheet`**（`kind: 'chartsheet'`、`tabIndex`）
@@ -153,7 +154,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 | `xl/drawings/drawing*.xml` | `ws.parts.drawing()`、`cs.parts.drawing()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.parts.charts()`、`cs.parts.charts()` | `ChartPart` |
 
-各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组、x14 迷你图、数据验证、条件格式/数据条、切片器引用与视图按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。检查切片器引用时，在 `wb.parts.workbook.extLst` 中查找 `slicerCaches` 分支，在 `ws.parts.worksheet.extLst` 中查找 `slicerList` 分支。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
+各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组、计算特性、x14 迷你图、数据验证、条件格式/数据条、切片器引用与视图按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。检查切片器引用时，在 `wb.parts.workbook.extLst` 中查找 `slicerCaches` 分支，在 `ws.parts.worksheet.extLst` 中查找 `slicerList` 分支。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
 
 `parts.drawing()` 保留 `mc:AlternateContent` 的选择（同时提供原始 `requires` 前缀与解析后的 `requiresNamespaces` URI）与回退分支。`parts.charts()` 按顺序返回所有分支引用的普通图表，保留重复项。ChartEx 的关系 ID 见图形框架的 `graphic.chartExRId`。
 

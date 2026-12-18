@@ -321,6 +321,102 @@ describe('integration: XLSX fixtures', () => {
         expect(sheet?.cell('H1')).toMatchObject({ exists: true, value: null, valueType: 'empty' });
     });
 
+    it('工作表声明加载时重算，读取时仍保留原生样张的旧缓存', () => {
+        const bytes = loadFixture('excel-native/worksheet/stale-formula-cache.xlsx');
+        const original = openWorkbook(bytes).worksheetAt(0);
+        expect(original?.parts.worksheet.sheetCalcPr).toBeUndefined();
+        expect(original?.cell('A1').value).toBe(11);
+        expect(original?.cell('B1').value).toBe(100);
+
+        const files = unzipSync(bytes);
+        const key = 'xl/worksheets/sheet1.xml';
+        const xml = strFromU8(files[key] ?? new Uint8Array());
+        files[key] = strToU8(
+            xml.replace('</sheetData>', '</sheetData><sheetCalcPr fullCalcOnLoad="1"/>'),
+        );
+        const wb = openWorkbook(zipSync(files));
+        const ws = wb.worksheetAt(0);
+        expect(wb.parts.workbook.calcPr?.fullCalcOnLoad).toBeUndefined();
+        expect(ws?.parts.worksheet.sheetCalcPr?.fullCalcOnLoad).toBe(true);
+        expect(ws?.cell('B1').formula).toBe('SUM(A1:A4)');
+        expect(ws?.cell('B1').partModel?.v).toBe('100');
+        expect(['B1', 'C1', 'D1'].map((ref) => ws?.cell(ref).value)).toEqual([100, 20, 11]);
+    });
+
+    it('分别保留工作簿与工作表的重算声明，工作表错误延迟到访问该表时报告', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/formulas.xlsx'));
+        const book = 'xl/workbook.xml';
+        const sheet = 'xl/worksheets/sheet1.xml';
+        const workbook = strFromU8(files[book] ?? new Uint8Array());
+        const worksheet = strFromU8(files[sheet] ?? new Uint8Array());
+        files[book] = strToU8(workbook.replace('<calcPr ', '<calcPr fullCalcOnLoad="1" '));
+        function read(value: string) {
+            files[sheet] = strToU8(
+                worksheet.replace(
+                    '</sheetData>',
+                    `</sheetData><sheetCalcPr fullCalcOnLoad="${value}"/>`,
+                ),
+            );
+            return openWorkbook(zipSync(files));
+        }
+        const wb = read('false');
+        expect(wb.parts.workbook.calcPr?.fullCalcOnLoad).toBe(true);
+        expect(wb.worksheetAt(0)?.parts.worksheet.sheetCalcPr?.fullCalcOnLoad).toBe(false);
+        const invalid = read('on');
+        expect(() => invalid.worksheetAt(0)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+
+    it('读取监视窗口中的公式格与使用范围外的空白格，保持稀疏单元格不变', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/cell-watches.xlsx'));
+        const ws = wb.worksheetAt(0);
+        expect(ws?.parts.worksheet.cellWatches).toEqual([{ r: 'D1' }, { r: 'B1' }, { r: 'E7' }]);
+        expect(ws?.cell('D1').value).toBe(11);
+        expect(ws?.cell('B1').value).toBe(100);
+        expect(ws?.cell('E7').exists).toBe(false);
+        expect(ws?.parts.worksheet.dimension?.ref).toBe('A1:D4');
+        expect(ws?.parts.worksheet.rows.has(7)).toBe(false);
+    });
+
+    it('首次访问工作表时才拒绝监视项的区域引用', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/cell-watches.xlsx'));
+        const path = 'xl/worksheets/sheet1.xml';
+        const bytes = files[path];
+        if (!bytes) {
+            throw new Error(`Missing fixture part ${path}`);
+        }
+        const xml = strFromU8(bytes).replace('<cellWatch r="D1"', '<cellWatch r="D1:D2"');
+        files[path] = strToU8(xml);
+        const wb = openWorkbook(zipSync(files));
+        expect(() => wb.worksheetAt(0)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_CELL_REF',
+                path: `/${path}`,
+                cellRef: 'D1:D2',
+            }),
+        );
+    });
+
+    it('无公式的 Excel 工作簿仍声明计算特性', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/calculation-features.xlsx'));
+        expect(wb.worksheet('Features')?.cell('A1').value).toBe(7);
+        expect(wb.worksheet('Features')?.xmlDocument().findFirst('f')).toBeUndefined();
+        const ext = wb.parts.workbook.extLst.find((x) => x.type === 'calcFeatures');
+        expect(ext?.features.map((f) => f.name)).toEqual([
+            'microsoft.com:RD',
+            'microsoft.com:Single',
+            'microsoft.com:FV',
+            'microsoft.com:CNMTM',
+            'microsoft.com:LET_WF',
+            'microsoft.com:LAMBDA_WF',
+            'microsoft.com:ARRAYTEXT_WF',
+        ]);
+    });
+
     it('reads formulas.xlsx (normal, string/empty-string/bool caches, shared, and array formulas)', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/formulas.xlsx'));
         const sheet = wb.worksheetAt(0);

@@ -296,6 +296,7 @@ export type {
     ThreadedCommentsPart,
 } from './parts/threaded-comments/index.js';
 export type {
+    CalcFeaturesExtension,
     CalcMode,
     CalcPr,
     DefinedName,
@@ -305,6 +306,7 @@ export type {
     RefMode,
     SheetState,
     UpdateLinks,
+    WorkbookExtension,
     WorkbookObjects,
     WorkbookPart,
     WorkbookPr,
@@ -320,6 +322,7 @@ export type {
     CellCommentsPrint,
     CellFormula,
     CellType,
+    CellWatch,
     CfRule,
     CfRuleExtension,
     CfType,
@@ -378,6 +381,7 @@ export type {
     ScenarioInputCell,
     Scenarios,
     Selection,
+    SheetCalcPr,
     SheetDimension,
     SheetFormatPr,
     SheetPr,
