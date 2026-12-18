@@ -272,7 +272,7 @@ function readEntry(r: XmlReader, tag: XmlStartTag, path: string): ChartStyleEntr
                 defRPr = readRunPr(r, child, DRAWINGML_MAIN_NS, 'INVALID_CHART', path);
                 break;
             case 'bodyPr':
-                bodyPr = readBodyPr(child, 'INVALID_CHART', path);
+                bodyPr = readBodyPr(r, child, DRAWINGML_MAIN_NS, 'INVALID_CHART', path);
                 break;
             case 'extLst':
                 extLst = readExtensions(r, path);

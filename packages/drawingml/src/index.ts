@@ -150,10 +150,10 @@ export type {
     DrawingStretchInfo,
     DrawingTileInfo,
 } from './main/shape-props.js';
+export type { DrawingTextAutofit, DrawingTextBodyPr } from './main/text-body-properties.js';
 export { drawingTextBodyToPlainText, readDrawingTextBody } from './main/text-body.js';
 export type {
     DrawingTextBody,
-    DrawingTextBodyPr,
     DrawingTextParagraph,
     DrawingTextParagraphPr,
     DrawingTextRun,

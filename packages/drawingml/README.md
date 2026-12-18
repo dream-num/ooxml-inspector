@@ -24,7 +24,7 @@ End users inspecting Office documents should install `ooxml-inspector` or `@ooxm
   - Colors: `readDrawingColor`, `readDrawingColorElement`, `isDrawingColorTag`.
   - Geometry & transforms: `parseDrawingCoordinate`, `parsePositiveCoordinate`, `readDrawingPoint2D`, `readDrawingSize2D`, `readDrawingTransform2D`, `readDrawingGroupTransform2D`, `readDrawingRelativeRect`.
   - Shape & picture properties: `readNonVisualDrawingProps`, `isDrawingFillTag`, `readDrawingFill`, `readDrawingBlipFill` (tile, stretch, picture effects, and compression settings), `readDrawingLineProperties`, `readDrawingShapeProperties` (preset adjustments and custom geometry), `readDrawingGroupShapeProperties`.
-  - Text bodies: `readDrawingTextBody`, `drawingTextBodyToPlainText`.
+  - Text bodies: `readDrawingTextBody` (including insets, overflow, columns, and autofit), `drawingTextBodyToPlainText`.
 - **Out of scope**: Format-specific anchors and hosts (`xdr:` SpreadsheetML Drawing, `wp:` WordprocessingML Drawing, `p:` PresentationML shapes) and format-specific theme index mapping remain in each format package.
 
 ## Usage (Format Packages)
