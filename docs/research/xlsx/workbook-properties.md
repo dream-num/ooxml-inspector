@@ -1,6 +1,6 @@
 # 工作簿属性扩展与兼容版本
 
-同一份工作簿可以同时声明标准、x14 和 x15 三种 `workbookPr`。Excel 在重存样张时保留了空的 x14 属性元素，省略了显式关闭图表跟踪的 x15 扩展。兼容版本在另一条扩展中单独声明。
+同一份工作簿可以同时声明标准、x14 和 x15 三种 `workbookPr`。Excel 重存时写出的 `defaultImageDpi` 包括 330 和 32767，超出 MS-XLSX 正文列出的三个值，符合 XSD 的 `unsignedInt` 类型。兼容版本在另一条扩展中单独声明。
 
 ## 规范
 
@@ -38,6 +38,22 @@
 | 保留 `setVersion="2"`，分别增加 `warnBelowVersion="0"` 和 `"1"` | 两份都只保留 `setVersion="2"` |
 
 [组合重存样张](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/workbook-properties.xlsx)同时设置表中前三项。重存保留三项声明，脱敏后再次重存，三条扩展的属性读数不变。
+
+### 默认图像分辨率
+
+分别复制[切片器样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/slicers-pivot.xlsx)和[含图片的绘图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/shapes-chart-picture.xlsx)。前者已有空的 `x14:workbookPr`，后者先添加同一扩展。每份副本只改变 `defaultImageDpi`，用 Excel 打开并保存后检查 `xl/workbook.xml`。两组的属性读数一致。
+
+| 输入 | 重存后的 `defaultImageDpi` |
+| --- | --- |
+| 省略、200 或 220 | 省略 |
+| 96 | [32767](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/default-image-dpi-32767.xlsx) |
+| 150 | 150 |
+| 300 | [330](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/default-image-dpi-330.xlsx) |
+| 330 | 330 |
+
+将 96 和 330 两组的输出再次重存，32767 和 330 均保持不变。仅对切片器样张另测了 0、331 和 600，三者重存后均为 32767。
+
+[Microsoft Support 的 Excel 压缩图片示例](https://support.microsoft.com/en-us/excel/reduce-the-file-size-of-your-excel-spreadsheets)列出 HD（330 ppi）。在未修改 XML 的绘图样张副本上选择该选项并保存，文件中仍未声明 `defaultImageDpi`。这次操作无法确定界面选项与该属性的对应关系。
 
 ## 未实测范围
 

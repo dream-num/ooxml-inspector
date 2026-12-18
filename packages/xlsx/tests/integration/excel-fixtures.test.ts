@@ -2365,6 +2365,12 @@ it('区分工作簿的空 x14 属性、x15 图表跟踪与兼容版本', () => {
     expect(saved.extLst.find((e) => e.type === 'workbookCompatibilityVersion')?.setVersion).toBe(2);
 });
 
+it.each([330, 32767])('读取 Excel 重存的 defaultImageDpi=%i', (dpi) => {
+    const wb = openWorkbook(loadFixture(`excel-resaved/workbook/default-image-dpi-${dpi}.xlsx`));
+    const props = wb.parts.workbook.extLst.find((e) => e.type === 'x14WorkbookPr');
+    expect(props?.defaultImageDpi).toBe(dpi);
+});
+
 describe('Excel 文件共享设置', () => {
     function workbook(kind: string) {
         return openWorkbook(loadFixture(`excel-native/workbook/file-sharing-${kind}.xlsx`)).parts

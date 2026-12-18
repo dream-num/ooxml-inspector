@@ -14,7 +14,7 @@ const VERSION_NS =
 export interface X14WorkbookPrExtension {
     readonly type: 'x14WorkbookPr';
     readonly uri: string;
-    readonly defaultImageDpi: 96 | 150 | 220 | undefined;
+    readonly defaultImageDpi: number | undefined;
     readonly discardImageEditData: boolean | undefined;
     readonly accuracyVersion: number | undefined;
 }
@@ -42,11 +42,6 @@ export interface WorkbookCompatibilityVersionExtension {
 
 function invalid(path: string, reason: string) {
     return new XlsxError('INVALID_WORKBOOK', `${reason} in ${path}`, { path });
-}
-
-function imageDpi(raw: string) {
-    const dpi = parseUnsignedInt(raw);
-    return dpi === 96 || dpi === 150 || dpi === 220 ? dpi : undefined;
 }
 
 export function readWorkbookPropertyExtension(
@@ -87,7 +82,7 @@ export function readWorkbookPropertyExtension(
             return readLeaf<X14WorkbookPrExtension>(X14, 'workbookPr', (tag) => ({
                 type: 'x14WorkbookPr',
                 uri,
-                defaultImageDpi: optional(tag, 'defaultImageDpi', imageDpi),
+                defaultImageDpi: optional(tag, 'defaultImageDpi', parseUnsignedInt),
                 discardImageEditData: optional(tag, 'discardImageEditData', parseXmlBoolean),
                 accuracyVersion: optional(tag, 'accuracyVersion', parseUnsignedInt),
             }));

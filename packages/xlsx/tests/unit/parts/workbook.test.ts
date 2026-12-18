@@ -378,15 +378,19 @@ describe('工作簿属性和兼容版本扩展', () => {
         expect(
             read(ext(version, '<v:version setVersion="2" warnBelowVersion="0"/>')).extLst[0],
         ).toMatchObject({ setVersion: 2, warnBelowVersion: 0 });
-        expect(read(ext(x14, '<a:workbookPr defaultImageDpi="220"/>')).extLst[0]).toMatchObject({
-            defaultImageDpi: 220,
-        });
+    });
+    it.each([0, 200, 220, 330, 32767, 4294967295])('保留显式声明的 defaultImageDpi=%i', (dpi) => {
+        const book = read(ext(x14, `<a:workbookPr defaultImageDpi="${dpi}"/>`));
+        expect(book.extLst[0]).toMatchObject({ type: 'x14WorkbookPr', defaultImageDpi: dpi });
     });
     it.each([
         [x14, ''],
         [x14, '<b:workbookPr/>'],
         [x14, '<a:workbookPr/><a:workbookPr/>'],
-        [x14, '<a:workbookPr defaultImageDpi="200"/>'],
+        [x14, '<a:workbookPr defaultImageDpi="-1"/>'],
+        [x14, '<a:workbookPr defaultImageDpi="1.5"/>'],
+        [x14, '<a:workbookPr defaultImageDpi="HD"/>'],
+        [x14, '<a:workbookPr defaultImageDpi="4294967296"/>'],
         [x14, '<a:workbookPr accuracyVersion="-1"/>'],
         [x14, '<a:workbookPr discardImageEditData="on"/>'],
         [x14, '<a:workbookPr><a:x/></a:workbookPr>'],

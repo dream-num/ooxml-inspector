@@ -148,7 +148,9 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 
 `WorkbookPart.extLst` 按文件顺序保留 `WorkbookExtension`。两种同名的 `workbookPr` 扩展用 `x14WorkbookPr` 和 `x15WorkbookPr` 区分，字段各不相同，均与标准 `WorkbookPart.workbookPr` 分开。空的属性元素会保留，省略的属性为 `undefined`。
 
-`workbookCompatibilityVersion` 记录文件中的兼容版本声明。两个版本号同时存在时，`setVersion` 不能小于 `warnBelowVersion`。图像分辨率按正文限定为 96、150 或 220 DPI，计算精度版本只校验无符号整数。[重存结果](../../research/xlsx/workbook-properties.md)显示 Excel 也会保留建议值 0 以外的精度版本。
+`x14WorkbookPr.defaultImageDpi` 按 XSD 的 `unsignedInt` 读取，保留文件声明的数值。[Excel 重存样张](../../research/xlsx/workbook-properties.md)中出现了 MS-XLSX 正文未列出的 330 和 32767，按正文枚举校验会导致 `openWorkbook()` 拒收这些文件。`accuracyVersion` 同样按无符号整数读取，Excel 也会保留建议值 0 以外的精度版本。
+
+`workbookCompatibilityVersion` 记录文件中的兼容版本声明。两个版本号同时存在时，`setVersion` 不能小于 `warnBelowVersion`。
 
 切片器引用按宿主和扩展 URI 分派，匹配 URI 时忽略大小写，保留原有大小写。工作簿的 `slicerCaches` 分支保留 x14 或 x15 容器的 `namespace`，工作表的 `slicerList` 分支使用 x14 容器。两者都按声明顺序保留 x14 子元素的 `rId`，包括重复项。每个容器至少有一项。引用数量只表示目标 Part 的引用次数，读取时不加载目标。
 
