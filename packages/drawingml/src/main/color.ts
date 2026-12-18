@@ -662,16 +662,24 @@ export function readDrawingColorElement(
     }
 }
 
-function readColorTransforms(
+export function readColorTransforms(
     r: XmlReader,
     dmlNs: string,
     isStrict: boolean,
     errorCode: DrawingMlErrorCode,
     partPath: string,
+    containerNs = dmlNs,
 ): readonly DrawingColorTransform[] {
     const out: DrawingColorTransform[] = [];
     r.readChildren((child) => {
         if (child.namespace !== dmlNs) {
+            if (child.namespace === containerNs) {
+                throw new DrawingMlError(
+                    errorCode,
+                    `Unexpected <${child.name}> in color transforms in ${partPath}`,
+                    { path: partPath },
+                );
+            }
             return;
         }
         if (NO_VAL_TRANSFORMS.has(child.name)) {

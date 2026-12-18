@@ -31,10 +31,18 @@ export function readDrawingExtLst(
     requireUri: boolean,
     errorCode: DrawingMlErrorCode,
     partPath: string,
+    containerNs = extNs,
 ): readonly DrawingExtension[] {
     const list: DrawingExtension[] = [];
     r.readChildren((child) => {
         if (child.namespace !== extNs) {
+            if (child.namespace === containerNs) {
+                throw new DrawingMlError(
+                    errorCode,
+                    `Unexpected <${child.name}> in extLst in ${partPath}`,
+                    { path: partPath },
+                );
+            }
             return;
         }
         if (child.name !== 'ext') {
