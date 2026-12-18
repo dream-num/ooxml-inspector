@@ -177,16 +177,49 @@ export function formatColAtom(atom: ParsedColAtom): string {
     return `${atom.abs ? '$' : ''}${formatColLetters(atom.col)}`;
 }
 
-/** 按偏移量平移 A1 单格坐标；非 `$` 锁定维超出 `1..maxRow` 或 `1..maxCol` 时返回 `undefined`。 */
+/** 偏移越界处理策略：`ref` 返回 `undefined` 供上层坍缩为 `#REF!`；`wrap` 按网格尺寸取模回绕。 */
+export type ShiftOverflowMode = 'ref' | 'wrap';
+
+function wrapOneBased(coord: number, offset: number, max: number): number {
+    const mod = offset % max;
+    const delta = mod < 0 ? mod + max : mod;
+    const zero = coord - 1;
+    return (zero >= max - delta ? zero - (max - delta) : zero + delta) + 1;
+}
+
+/** 按偏移量平移 A1 单格坐标；`overflow === 'ref'` 时越界返回 `undefined`，`'wrap'` 时按网格取模回绕。 */
 export function shiftCellAtom(
     atom: ParsedCellAtom,
     rowOffset: number,
     colOffset: number,
     maxRow = DEFAULT_MAX_ROW,
     maxCol = DEFAULT_MAX_COL,
+    overflow: ShiftOverflowMode = 'ref',
 ): ParsedCellAtom | undefined {
-    const nextRow = atom.rowAbs ? atom.row : atom.row + rowOffset;
-    const nextCol = atom.colAbs ? atom.col : atom.col + colOffset;
+    let nextRow: number;
+    if (atom.rowAbs) {
+        nextRow = atom.row;
+    } else if (overflow === 'wrap') {
+        nextRow = wrapOneBased(atom.row, rowOffset, maxRow);
+    } else {
+        if (rowOffset < 1 - atom.row || rowOffset > maxRow - atom.row) {
+            return undefined;
+        }
+        nextRow = atom.row + rowOffset;
+    }
+
+    let nextCol: number;
+    if (atom.colAbs) {
+        nextCol = atom.col;
+    } else if (overflow === 'wrap') {
+        nextCol = wrapOneBased(atom.col, colOffset, maxCol);
+    } else {
+        if (colOffset < 1 - atom.col || colOffset > maxCol - atom.col) {
+            return undefined;
+        }
+        nextCol = atom.col + colOffset;
+    }
+
     if (nextRow < 1 || nextRow > maxRow || nextCol < 1 || nextCol > maxCol) {
         return undefined;
     }
@@ -198,26 +231,48 @@ export function shiftCellAtom(
     };
 }
 
-/** 按偏移量平移行引用原子；未锁定且超出 `1..maxRow` 时返回 `undefined`。 */
+/** 按偏移量平移行引用原子；`overflow === 'ref'` 时越界返回 `undefined`，`'wrap'` 时按 `maxRow` 取模回绕。 */
 export function shiftRowAtom(
     atom: ParsedRowAtom,
     rowOffset: number,
     maxRow = DEFAULT_MAX_ROW,
+    overflow: ShiftOverflowMode = 'ref',
 ): ParsedRowAtom | undefined {
-    const nextRow = atom.abs ? atom.row : atom.row + rowOffset;
+    let nextRow: number;
+    if (atom.abs) {
+        nextRow = atom.row;
+    } else if (overflow === 'wrap') {
+        nextRow = wrapOneBased(atom.row, rowOffset, maxRow);
+    } else {
+        if (rowOffset < 1 - atom.row || rowOffset > maxRow - atom.row) {
+            return undefined;
+        }
+        nextRow = atom.row + rowOffset;
+    }
     if (nextRow < 1 || nextRow > maxRow) {
         return undefined;
     }
     return { row: nextRow, abs: atom.abs };
 }
 
-/** 按偏移量平移列引用原子；未锁定且超出 `1..maxCol` 时返回 `undefined`。 */
+/** 按偏移量平移列引用原子；`overflow === 'ref'` 时越界返回 `undefined`，`'wrap'` 时按 `maxCol` 取模回绕。 */
 export function shiftColAtom(
     atom: ParsedColAtom,
     colOffset: number,
     maxCol = DEFAULT_MAX_COL,
+    overflow: ShiftOverflowMode = 'ref',
 ): ParsedColAtom | undefined {
-    const nextCol = atom.abs ? atom.col : atom.col + colOffset;
+    let nextCol: number;
+    if (atom.abs) {
+        nextCol = atom.col;
+    } else if (overflow === 'wrap') {
+        nextCol = wrapOneBased(atom.col, colOffset, maxCol);
+    } else {
+        if (colOffset < 1 - atom.col || colOffset > maxCol - atom.col) {
+            return undefined;
+        }
+        nextCol = atom.col + colOffset;
+    }
     if (nextCol < 1 || nextCol > maxCol) {
         return undefined;
     }

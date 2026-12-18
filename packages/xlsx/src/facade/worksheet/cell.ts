@@ -5,6 +5,7 @@ import type { FDeclaredStyle, FStyle } from '../style.js';
 import { selectCellStyleIndex } from './cell-style.js';
 import type { CellValue, CellValueType, ResolvedCellValue } from './cell-value.js';
 import type { FComment, FHyperlink, FThreadedComment, WorksheetFacadeHost } from './entities.js';
+import type { FFormula } from './formula.js';
 import type { FWorksheet } from './index.js';
 import type { FRange } from './range.js';
 
@@ -20,6 +21,8 @@ export class FCell {
     private resolvedCache: ResolvedCellValue | undefined;
     private richTextLoaded = false;
     private richTextCache: RichText | undefined;
+    private formulaLoaded = false;
+    private formulaCache: FFormula | undefined;
 
     /** 所属工作表门面。 */
     readonly worksheet: FWorksheet;
@@ -71,9 +74,16 @@ export class FCell {
         return this.getResolved().valueType;
     }
 
-    /** 单元格公式文本（对应 `<f>` 文本；无公式或共享公式从属格省略公式文本时为 `undefined`）。 */
-    get formula(): string | undefined {
-        return this.partModel?.f?.text;
+    /**
+     * 查询单元格公式语义视图（按需展开共享公式 `si`、反查数组/模拟运算表范围归属、解引用动态数组元数据）。
+     * 即使 XML `<sheetData>` 中不存在对应 `<c>`（`exists === false`），若坐标落在数组或模拟运算表覆盖范围内仍可正常命中。
+     */
+    formula(): FFormula | undefined {
+        if (!this.formulaLoaded) {
+            this.formulaCache = this.host.resolveCellFormula(this.row, this.col, this.partModel);
+            this.formulaLoaded = true;
+        }
+        return this.formulaCache;
     }
 
     /**

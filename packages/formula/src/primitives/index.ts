@@ -26,4 +26,9 @@ export {
     shiftColAtom,
     shiftRowAtom,
 } from './ref-atoms.js';
-export type { ParsedCellAtom, ParsedColAtom, ParsedRowAtom } from './ref-atoms.js';
+export type {
+    ParsedCellAtom,
+    ParsedColAtom,
+    ParsedRowAtom,
+    ShiftOverflowMode,
+} from './ref-atoms.js';

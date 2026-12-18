@@ -64,6 +64,11 @@ function isBooleanIdent(raw: string): boolean {
     return upper === 'TRUE' || upper === 'FALSE';
 }
 
+function isReservedR1C1Name(raw: string): boolean {
+    const upper = raw.toUpperCase();
+    return upper === 'C' || upper === 'R';
+}
+
 function isReferenceExpr(node: FormulaExpr): boolean {
     switch (node.type) {
         case 'CellRef':
@@ -75,6 +80,8 @@ function isReferenceExpr(node: FormulaExpr): boolean {
         case 'CallExpr':
         case 'GroupExpr':
             return true;
+        case 'ErrorLiteral':
+            return node.value.toUpperCase() === '#REF!';
         case 'BinaryExpr':
             return node.op === ':' || node.op === ' ' || node.op === ',';
         case 'UnaryExpr':
@@ -93,14 +100,12 @@ function isCallableExpr(node: FormulaExpr): boolean {
     return node.type === 'ScopedRef' && node.target.type === 'NameRef';
 }
 
-function isRowRangeExpr(node: FormulaExpr): boolean {
-    const inner = node.type === 'ScopedRef' ? node.target : node;
-    return inner.type === 'BinaryExpr' && inner.op === ':' && inner.right.type === 'RowRef';
-}
-
-function isColRangeExpr(node: FormulaExpr): boolean {
-    const inner = node.type === 'ScopedRef' ? node.target : node;
-    return inner.type === 'BinaryExpr' && inner.op === ':' && inner.right.type === 'ColRef';
+function isNumericLiteralOrSpill(node: FormulaExpr): boolean {
+    let cur: FormulaExpr = node;
+    while (cur.type === 'PostfixExpr' && cur.op === '#') {
+        cur = cur.operand;
+    }
+    return cur.type === 'NumberLiteral';
 }
 
 function getBinaryPrecedence(
@@ -220,11 +225,18 @@ class FormulaParser {
             case 'structuredRef':
             case 'lparen':
                 return true;
-            case 'ident':
+            case 'ident': {
                 if (this.isTightLParenAfter(index)) {
                     return true;
                 }
-                return !isBooleanIdent(tok.raw);
+                if (!isBooleanIdent(tok.raw)) {
+                    return true;
+                }
+                // 自定义超大 maxCol 下，仅当确实构成成对整列范围（如 TRUE:TRUE）才允许开启空白交集
+                return this.matchPairedColRange(index, tok) !== undefined;
+            }
+            case 'error':
+                return tok.raw.toUpperCase() === '#REF!';
             case 'operator':
                 return tok.raw === '@';
             case 'number': {
@@ -376,10 +388,10 @@ class FormulaParser {
         colonTok: FormulaToken,
         allowUnion: boolean,
     ): FormulaExpr {
-        if (left.type === 'NumberLiteral') {
+        if (isNumericLiteralOrSpill(left)) {
             throw new FormulaError(
                 'INVALID_REFERENCE',
-                `Invalid left operand "${left.raw}" for ":" range operator`,
+                'Invalid numeric left operand for ":" range operator',
                 left.range,
             );
         }
@@ -394,55 +406,11 @@ class FormulaParser {
             );
         }
 
-        // 链式整行范围 `1:3:5` / `1:3:$5` / `Sheet2!1:3:$5`
-        if (isRowRangeExpr(left) && (nextTok.type === 'number' || nextTok.type === 'dollarAtom')) {
-            const parsedRow = parseRowAtom(nextTok.raw, this.maxRow);
-            if (parsedRow !== undefined) {
-                if (this.hasSpillAfter(nextIdx)) {
-                    throw new FormulaError(
-                        'INVALID_REFERENCE',
-                        `Row reference "${nextTok.raw}" cannot be followed by "#" spill operator`,
-                        nextTok.range,
-                    );
-                }
-                this.pos = nextIdx + 1;
-                const rowRef: RowRef = {
-                    type: 'RowRef',
-                    row: parsedRow.row,
-                    abs: parsedRow.abs,
-                    raw: nextTok.raw,
-                    range: nextTok.range,
-                };
-                return rowRef;
-            }
-        }
-
-        // 链式整列范围 `A:B:C` / `A:B:$C` / `Sheet2!A:B:C`（右端紧跟 `#` 时不提升为 ColRef）
-        if (
-            isColRangeExpr(left) &&
-            !this.hasSpillAfter(nextIdx) &&
-            ((nextTok.type === 'ident' && !this.isTightLParenAfter(nextIdx)) ||
-                nextTok.type === 'dollarAtom')
-        ) {
-            const parsedCol = parseColAtom(nextTok.raw, this.maxCol);
-            if (parsedCol !== undefined) {
-                this.pos = nextIdx + 1;
-                const colRef: ColRef = {
-                    type: 'ColRef',
-                    col: parsedCol.col,
-                    abs: parsedCol.abs,
-                    raw: nextTok.raw,
-                    range: nextTok.range,
-                };
-                return colRef;
-            }
-        }
-
         const right = this.parseExpr(BP.RANGE + 1, allowUnion);
-        if (right.type === 'NumberLiteral') {
+        if (isNumericLiteralOrSpill(right)) {
             throw new FormulaError(
                 'INVALID_REFERENCE',
-                `Invalid right operand "${right.raw}" for ":" range operator`,
+                'Invalid numeric right operand for ":" range operator',
                 right.range,
             );
         }
@@ -772,11 +740,73 @@ class FormulaParser {
         );
     }
 
+    private matchPairedColRange(
+        tokIdx: number,
+        tok: FormulaToken,
+    ): { readonly expr: BinaryExpr; readonly nextPos: number } | undefined {
+        const col1 = parseColAtom(tok.raw, this.maxCol);
+        if (col1 === undefined) {
+            return undefined;
+        }
+        const afterIdx = this.peekNonWsIndex(tokIdx + 1);
+        const afterTok = this.tokens[afterIdx];
+        if (afterTok?.type !== 'operator' || afterTok.raw !== ':') {
+            return undefined;
+        }
+        const rightIdx = this.peekNonWsIndex(afterIdx + 1);
+        const rightTok = this.tokens[rightIdx];
+        if (
+            rightTok === undefined ||
+            this.hasSpillAfter(rightIdx) ||
+            !(
+                (rightTok.type === 'ident' && !this.isTightLParenAfter(rightIdx)) ||
+                rightTok.type === 'dollarAtom'
+            )
+        ) {
+            return undefined;
+        }
+        const col2 = parseColAtom(rightTok.raw, this.maxCol);
+        if (col2 === undefined) {
+            return undefined;
+        }
+        return {
+            nextPos: rightIdx + 1,
+            expr: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: {
+                    type: 'ColRef',
+                    col: col1.col,
+                    abs: col1.abs,
+                    raw: tok.raw,
+                    range: tok.range,
+                },
+                right: {
+                    type: 'ColRef',
+                    col: col2.col,
+                    abs: col2.abs,
+                    raw: rightTok.raw,
+                    range: rightTok.range,
+                },
+                range: { start: tok.range.start, end: rightTok.range.end },
+            },
+        };
+    }
+
+    private tryParsePairedColRange(tokIdx: number, tok: FormulaToken): BinaryExpr | undefined {
+        const matched = this.matchPairedColRange(tokIdx, tok);
+        if (matched === undefined) {
+            return undefined;
+        }
+        this.pos = matched.nextPos;
+        return matched.expr;
+    }
+
     private parseIdentOrRef(
         tokIdx: number,
         tok: FormulaToken,
     ): BooleanLiteral | CellRef | NameRef | BinaryExpr {
-        // 紧邻 `(` 时一律作为函数名 `NameRef`（含 `LOG10(...)`、`TRUE()`）
+        // 紧邻 `(` 时一律作为函数名 `NameRef`（含 `LOG10(...)`、`TRUE()`、`C()`）
         if (this.isTightLParenAfter(tokIdx)) {
             this.pos += 1;
             return {
@@ -784,6 +814,13 @@ class FormulaParser {
                 name: tok.raw,
                 range: tok.range,
             };
+        }
+
+        // 成对整列范围优先于布尔字面量（默认 16384 列上限下 TRUE/FALSE 均超界不受影响，
+        // 仅在自定义超大 maxCol 下允许 `TRUE:TRUE` / `FALSE:FALSE` 等列范围往返）
+        const colRange = this.tryParsePairedColRange(tokIdx, tok);
+        if (colRange !== undefined) {
+            return colRange;
         }
 
         const upper = tok.raw.toUpperCase();
@@ -811,45 +848,12 @@ class FormulaParser {
             };
         }
 
-        // `A:C` / `A:$C` 整列范围提升（右端紧跟 `#` 溢出后缀时不提升为静态整列范围）
-        const col1 = parseColAtom(tok.raw, this.maxCol);
-        if (col1 !== undefined) {
-            const afterIdx = this.peekNonWsIndex(tokIdx + 1);
-            const afterTok = this.tokens[afterIdx];
-            if (afterTok?.type === 'operator' && afterTok.raw === ':') {
-                const rightIdx = this.peekNonWsIndex(afterIdx + 1);
-                const rightTok = this.tokens[rightIdx];
-                if (
-                    rightTok !== undefined &&
-                    !this.hasSpillAfter(rightIdx) &&
-                    ((rightTok.type === 'ident' && !this.isTightLParenAfter(rightIdx)) ||
-                        rightTok.type === 'dollarAtom')
-                ) {
-                    const col2 = parseColAtom(rightTok.raw, this.maxCol);
-                    if (col2 !== undefined) {
-                        this.pos = rightIdx + 1;
-                        return {
-                            type: 'BinaryExpr',
-                            op: ':',
-                            left: {
-                                type: 'ColRef',
-                                col: col1.col,
-                                abs: col1.abs,
-                                raw: tok.raw,
-                                range: tok.range,
-                            },
-                            right: {
-                                type: 'ColRef',
-                                col: col2.col,
-                                abs: col2.abs,
-                                raw: rightTok.raw,
-                                range: rightTok.range,
-                            },
-                            range: { start: tok.range.start, end: rightTok.range.end },
-                        };
-                    }
-                }
-            }
+        if (isReservedR1C1Name(tok.raw)) {
+            throw new FormulaError(
+                'INVALID_REFERENCE',
+                `"${tok.raw}" is reserved and cannot be used as a defined name`,
+                tok.range,
+            );
         }
 
         this.pos += 1;
@@ -903,12 +907,54 @@ class FormulaParser {
             };
         }
 
-        // `[1]!Name` 无工作表名时仅允许定义名称或 `#REF!`
+        // 1.5 带 `!` 前缀的结构化引用：`[1]!Table1[Col]`、`'[1]'!Table1[Col]`、`[1]Sheet1!Table1[Col]`、
+        //     `Sheet1!Table1[Col]` 及本地单表前缀表内省略表名 `Sheet1![Col]` / `Sheet1![#Headers]`
+        //     （禁止 3D 前缀、内嵌工作簿前缀，以及外部工作簿前缀下省略表名）
+        if (t1.type === 'structuredRef') {
+            if (prefix.endSheet !== undefined) {
+                throw new FormulaError(
+                    'INVALID_REFERENCE',
+                    `3D sheet prefix "${prefixTok.raw}" cannot precede a structured reference`,
+                    prefixTok.range,
+                );
+            }
+            const spec = parseStructuredRef(t1.raw, t1.range.start);
+            if (spec.workbook !== undefined) {
+                throw new FormulaError(
+                    'INVALID_REFERENCE',
+                    `Structured reference "${t1.raw}" after "${prefixTok.raw}" cannot include an embedded workbook prefix`,
+                    t1.range,
+                );
+            }
+            if (prefix.workbook !== undefined && spec.table === undefined) {
+                throw new FormulaError(
+                    'INVALID_REFERENCE',
+                    `Structured reference "${t1.raw}" after external workbook prefix "${prefixTok.raw}" must specify a table name`,
+                    t1.range,
+                );
+            }
+            this.pos += 1;
+            const target: StructuredRef = {
+                type: 'StructuredRef',
+                spec,
+                raw: t1.raw,
+                range: t1.range,
+            };
+            return {
+                type: 'ScopedRef',
+                prefix,
+                prefixRange: prefixTok.range,
+                target,
+                range: { start: prefixTok.range.start, end: target.range.end },
+            };
+        }
+
+        // `[1]!Name` 无工作表名时仅允许定义名称、显式表名结构化引用（已在上方处理）或 `#REF!`
         if (prefix.sheet === undefined) {
             if (t1.type !== 'ident' || isBooleanIdent(t1.raw)) {
                 throw new FormulaError(
                     'INVALID_REFERENCE',
-                    `External workbook prefix "${prefixTok.raw}" requires a defined name or "#REF!"`,
+                    `External workbook prefix "${prefixTok.raw}" requires a defined name, structured reference, or "#REF!"`,
                     t1.range,
                 );
             }
@@ -919,6 +965,13 @@ class FormulaParser {
                 throw new FormulaError(
                     'INVALID_REFERENCE',
                     `Cell reference "${t1.raw}" requires a sheet name in "${prefixTok.raw}"`,
+                    t1.range,
+                );
+            }
+            if (!this.isTightLParenAfter(t1Idx) && isReservedR1C1Name(t1.raw)) {
+                throw new FormulaError(
+                    'INVALID_REFERENCE',
+                    `"${t1.raw}" is reserved and cannot be used as a defined name`,
                     t1.range,
                 );
             }
@@ -1123,6 +1176,13 @@ class FormulaParser {
                 range: t1.range,
             };
         }
+
+        // 成对整列范围优先于布尔字面量（支持自定义超大 maxCol 下 `Sheet2!TRUE:TRUE` 等列范围）
+        const colRange = this.tryParsePairedColRange(t1Idx, t1);
+        if (colRange !== undefined) {
+            return colRange;
+        }
+
         if (isBooleanIdent(t1.raw)) {
             throw new FormulaError(
                 'INVALID_REFERENCE',
@@ -1146,44 +1206,12 @@ class FormulaParser {
             return this.tryExtendScopedCellArea(leftCell, t1Idx);
         }
 
-        const col1 = parseColAtom(t1.raw, this.maxCol);
-        if (col1 !== undefined) {
-            const colonIdx = this.peekNonWsIndex(t1Idx + 1);
-            const colonTok = this.tokens[colonIdx];
-            if (colonTok?.type === 'operator' && colonTok.raw === ':') {
-                const t2Idx = this.peekNonWsIndex(colonIdx + 1);
-                const t2 = this.tokens[t2Idx];
-                if (
-                    t2 !== undefined &&
-                    !this.hasSpillAfter(t2Idx) &&
-                    ((t2.type === 'ident' && !this.isTightLParenAfter(t2Idx)) ||
-                        t2.type === 'dollarAtom')
-                ) {
-                    const col2 = parseColAtom(t2.raw, this.maxCol);
-                    if (col2 !== undefined) {
-                        this.pos = t2Idx + 1;
-                        return {
-                            type: 'BinaryExpr',
-                            op: ':',
-                            left: {
-                                type: 'ColRef',
-                                col: col1.col,
-                                abs: col1.abs,
-                                raw: t1.raw,
-                                range: t1.range,
-                            },
-                            right: {
-                                type: 'ColRef',
-                                col: col2.col,
-                                abs: col2.abs,
-                                raw: t2.raw,
-                                range: t2.range,
-                            },
-                            range: { start: t1.range.start, end: t2.range.end },
-                        };
-                    }
-                }
-            }
+        if (isReservedR1C1Name(t1.raw)) {
+            throw new FormulaError(
+                'INVALID_REFERENCE',
+                `"${t1.raw}" is reserved and cannot be used as a defined name`,
+                t1.range,
+            );
         }
 
         this.pos = t1Idx + 1;

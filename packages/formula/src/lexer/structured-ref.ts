@@ -9,18 +9,16 @@ import type { TextRange } from '../primitives/errors.js';
 export type StructuredRefItem = 'All' | 'Data' | 'Headers' | 'Totals' | 'This Row';
 
 /**
- * 解析后的结构化引用结构（`[MS-XLSX]` §2.2.2）。
+ * 解析后的结构化引用结构（`[MS-XLSX]` §2.2.2，OOXML XML 存储态）。
  * @public
  */
 export interface StructuredRefSpec {
-    /** 外部工作簿标识（如 `[1]Sales[Amount]` 中的 `'1'`），本地表为 `undefined`。 */
+    /** 无 `!` 形态外部工作簿标识（如 `[1]Sales[Amount]` 中的 `'1'`）；本地表及带 `!` 前缀的 `ScopedRef`（工作簿位于外层 `ScopedRef.prefix.workbook`）此处为 `undefined`。 */
     readonly workbook: string | undefined;
     /** 表格名称，表内公式省略表名时为 `undefined`。 */
     readonly table: string | undefined;
-    /** 特殊项说明符列表（使用 `@` 简写时包含 `'This Row'`）。 */
+    /** 特殊项说明符列表。 */
     readonly items: readonly StructuredRefItem[];
-    /** 是否采用 `@` 简写表示当前行。 */
-    readonly shorthandThisRow: boolean;
     /** 起始列名（已解码单引号转义），未指定列时为 `undefined`。 */
     readonly startColumn: string | undefined;
     /** 列范围结束列名（已解码单引号转义），单列或未指定列时为 `undefined`。 */
@@ -110,7 +108,11 @@ export function scanBalancedBrackets(text: string, start: number): number {
     return -1;
 }
 
-/** 解码列名内容中的单引号转义（`'[`、`']`、`'#`、`'@`、`''`），禁止未转义特殊字符。 */
+/**
+ * 解码列名内容中的单引号转义（`'[`、`']`、`'#`、`''`，并兼容 Excel 打开期接受的 `'@`）。
+ * 依据 `[MS-XLSX]` §2.2.2 与 Excel 16.115.3 XML 重存实测，XML 存储态中的 `@` 为普通字面列名字符，
+ * 仅禁止未转义的 `[`、`]`、`#`。
+ */
 function decodeColumnName(rawCol: string, range: TextRange): string {
     if (rawCol.trim().length === 0) {
         invalidStructuredRef('Column name in structured reference cannot be empty', range);
@@ -131,7 +133,7 @@ function decodeColumnName(rawCol: string, range: TextRange): string {
             i += 2;
             continue;
         }
-        if (ch === '[' || ch === ']' || ch === '#' || ch === '@') {
+        if (ch === '[' || ch === ']' || ch === '#') {
             invalidStructuredRef(
                 `Unescaped special character "${ch}" in structured reference column name`,
                 range,
@@ -234,7 +236,6 @@ function parseIntraTableRef(
     if (body.length === 0) {
         return {
             items: [],
-            shorthandThisRow: false,
             startColumn: undefined,
             endColumn: undefined,
         };
@@ -245,50 +246,12 @@ function parseIntraTableRef(
         const item = parseItemKeyword(body, range);
         return {
             items: [item],
-            shorthandThisRow: false,
             startColumn: undefined,
             endColumn: undefined,
         };
     }
 
-    // 3. `@` 当前行简写：`[@]`、`[@Col]`、`[@[Unit Price]]`、`[@[Col1]:[Col2]]`
-    if (body.startsWith('@')) {
-        const rest = body.slice(1);
-        if (rest.length === 0) {
-            return {
-                items: ['This Row'],
-                shorthandThisRow: true,
-                startColumn: undefined,
-                endColumn: undefined,
-            };
-        }
-        const trimmedStart = skipSpaces(rest, 0);
-        if (trimmedStart < rest.length && rest.charCodeAt(trimmedStart) === 91) {
-            const colRange = parseBracketedColRange(rest, trimmedStart, range);
-            const after = skipSpaces(rest, colRange.nextPos);
-            if (after !== rest.length) {
-                invalidStructuredRef(
-                    `Unexpected trailing content after "@" column range: "${intra}"`,
-                    range,
-                );
-            }
-            return {
-                items: ['This Row'],
-                shorthandThisRow: true,
-                startColumn: colRange.startColumn,
-                endColumn: colRange.endColumn,
-            };
-        }
-        const col = decodeColumnName(rest, range);
-        return {
-            items: ['This Row'],
-            shorthandThisRow: true,
-            startColumn: col,
-            endColumn: undefined,
-        };
-    }
-
-    // 4. 复合嵌套语法：`[[#Headers],[#Data],[Col1]:[Col2]]`、`[[Col1]:[Col2]]`、`[[#Data]]` 等
+    // 3. 复合嵌套语法：`[[#Headers],[#Data],[Col1]:[Col2]]`、`[[Col1]:[Col2]]`、`[[#Data]]` 等
     const firstNonSpace = skipSpaces(body, 0);
     if (firstNonSpace < body.length && body.charCodeAt(firstNonSpace) === 91) {
         const firstSeg = readBracketedSegment(body, firstNonSpace, range);
@@ -300,7 +263,6 @@ function parseIntraTableRef(
             if (pos === body.length) {
                 return {
                     items,
-                    shorthandThisRow: false,
                     startColumn: undefined,
                     endColumn: undefined,
                 };
@@ -336,7 +298,6 @@ function parseIntraTableRef(
                 if (pos === body.length) {
                     return {
                         items,
-                        shorthandThisRow: false,
                         startColumn: undefined,
                         endColumn: undefined,
                     };
@@ -360,7 +321,6 @@ function parseIntraTableRef(
             }
             return {
                 items,
-                shorthandThisRow: false,
                 startColumn: colRange.startColumn,
                 endColumn: colRange.endColumn,
             };
@@ -377,17 +337,15 @@ function parseIntraTableRef(
         }
         return {
             items: [],
-            shorthandThisRow: false,
             startColumn: colRange.startColumn,
             endColumn: colRange.endColumn,
         };
     }
 
-    // 5. 简单单列 `[Amount]`、`[Unit Price]`、`[Price '[USD']]`
+    // 4. 简单单列 `[Amount]`、`[Unit Price]`、`[Price '[USD']]`、`[@Rate]`、`[@]`
     const col = decodeColumnName(body, range);
     return {
         items: [],
-        shorthandThisRow: false,
         startColumn: col,
         endColumn: undefined,
     };
@@ -416,7 +374,7 @@ export function parseStructuredRef(raw: string, baseOffset = 0): StructuredRefSp
             );
         }
         if (firstEnd === raw.length) {
-            // 表内省略表名：`[#Data]`、`[@Col]`、`[[#Headers],[Col]]`、`[]` 等
+            // 表内省略表名：`[#Data]`、`[[#This Row],[Col]]`、`[[#Headers],[Col]]`、`[]` 等
             intraStart = 0;
         } else {
             // 外部工作簿表引用：`[1]Sales[Amount]`

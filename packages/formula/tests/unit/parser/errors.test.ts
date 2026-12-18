@@ -32,8 +32,18 @@ describe('parser/errors', () => {
         expect(expectParseError('(A1', 'UNEXPECTED_TOKEN').range).toEqual({ start: 3, end: 3 });
         expect(expectParseError('SUM(A1', 'UNEXPECTED_TOKEN').range).toEqual({ start: 6, end: 6 });
         expect(expectParseError('1 2', 'UNEXPECTED_TOKEN').range).toEqual({ start: 2, end: 3 });
+        // 仅 `#REF!` 可参与空白交集，其余错误字面量如 `#DIV/0!` 不可
+        expectParseError('#DIV/0! B1', 'UNEXPECTED_TOKEN');
+        expectParseError('B1 #DIV/0!', 'UNEXPECTED_TOKEN');
+        // 自定义超大 maxCol 下，未配对成整列范围的 TRUE / FALSE 不得开启空白交集
+        expectParseError('A1 TRUE:B1', 'UNEXPECTED_TOKEN', { maxCol: 1_000_000 });
+        expectParseError('A1 FALSE:B1', 'UNEXPECTED_TOKEN', { maxCol: 3_000_000 });
         expect(expectParseError('1(2)', 'UNEXPECTED_TOKEN').range).toEqual({ start: 1, end: 2 });
         expect(expectParseError('$A$1(2)', 'UNEXPECTED_TOKEN').range).toEqual({ start: 4, end: 5 });
+        expect(expectParseError('[1]!Table1[Amount](1)', 'UNEXPECTED_TOKEN').range).toEqual({
+            start: 18,
+            end: 19,
+        });
         expect(expectParseError('A1+', 'UNEXPECTED_TOKEN').range).toEqual({ start: 3, end: 3 });
         expect(expectParseError('Sheet1! A1', 'UNEXPECTED_TOKEN').range).toEqual({
             start: 7,
@@ -70,11 +80,36 @@ describe('parser/errors', () => {
         expectParseError('$1:$3#', 'INVALID_REFERENCE');
         expectParseError('Sheet2!1:3#', 'INVALID_REFERENCE');
         expectParseError('1:3:5#', 'INVALID_REFERENCE');
+        expectParseError('1:2:4:5#', 'INVALID_REFERENCE');
+        expectParseError('A1:5#', 'INVALID_REFERENCE');
+        expectParseError('5#:A1', 'INVALID_REFERENCE');
         expectParseError('$A:$B#', 'INVALID_REFERENCE');
         expectParseError('$A:B#', 'INVALID_REFERENCE');
         expectParseError('A:$B#', 'INVALID_REFERENCE');
-        expectParseError('Sheet2!1:3:1048577', 'INVALID_REFERENCE');
-        expectParseError('Sheet2!A:B:$XFE', 'INVALID_REFERENCE');
+        // 非成对链式行/列端点、`#REF!:4` 与 ECMA-376 §18.17.2.5 受限单字母名称 `C`/`R` 均在 Excel XML 中触发修复弹窗，拒绝
+        expectParseError('1:3:5', 'INVALID_REFERENCE');
+        expectParseError('1:3:$5', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!1:3:5', 'INVALID_REFERENCE');
+        expectParseError('A:B:$C', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!A:B:$C', 'INVALID_REFERENCE');
+        expectParseError('SUM(C)', 'INVALID_REFERENCE');
+        expectParseError('SUM(R)', 'INVALID_REFERENCE');
+        expectParseError('SUM(A:B:C)', 'INVALID_REFERENCE');
+        expectParseError('SUM(Sheet2!A:B:C)', 'INVALID_REFERENCE');
+        expectParseError('SUM(A:B:R)', 'INVALID_REFERENCE');
+        expectParseError('[1]!C', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!R', 'INVALID_REFERENCE');
+        expectParseError('#REF!:4', 'INVALID_REFERENCE');
+        expectParseError('4:#REF!', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!1:2:4:1048577', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!A:B:D:$XFE', 'INVALID_REFERENCE');
+        expectParseError('Sheet1:Sheet2!Table1[Amount]', 'INVALID_REFERENCE');
+        expectParseError('[1]Sheet1:Sheet2!Table1[Amount]', 'INVALID_REFERENCE');
+        expectParseError('[1]![#Data]', 'INVALID_REFERENCE');
+        expectParseError('[1]Sheet1![#Data]', 'INVALID_REFERENCE');
+        expectParseError('[1]![]', 'INVALID_REFERENCE');
+        expectParseError('[1]![1]Table1[Amount]', 'INVALID_REFERENCE');
+        expectParseError('Sheet1![1]Table1[Amount]', 'INVALID_REFERENCE');
     });
 
     it('rejects malformed, ragged, nested, or non-constant array literals', () => {

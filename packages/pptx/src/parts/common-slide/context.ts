@@ -89,6 +89,7 @@ export class SlideContext {
         order: readonly string[],
         read: (child: XmlStartTag, key: string) => void,
         options?: {
+            pmlOnly?: boolean;
             required?: readonly string[];
             classify?: (child: XmlStartTag) => string | undefined;
         },
@@ -107,7 +108,11 @@ export class SlideContext {
             last = stage;
         };
         this.r.readChildren((child) => {
-            if (child.namespace !== this.pmlNs && child.namespace !== this.dmlNs) return;
+            if (
+                child.namespace !== this.pmlNs &&
+                (options?.pmlOnly || child.namespace !== this.dmlNs)
+            )
+                return;
             const key =
                 options?.classify?.(child) ??
                 (child.namespace === this.pmlNs ? child.name : `a:${child.name}`);

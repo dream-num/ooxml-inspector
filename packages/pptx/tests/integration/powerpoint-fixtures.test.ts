@@ -16,6 +16,9 @@ describe('PowerPoint native fixtures: presentation.xml', () => {
         expect(pres.rawPart.path).toBe('/ppt/presentation.xml');
         expect(pres.slideCount).toBe(0);
         expect(pres.slideEntries).toEqual([]);
+        expect(pres.slides()).toEqual([]);
+        expect(pres.slideAt(0)).toBeUndefined();
+        expect(pres.slideById(256)).toBeUndefined();
         expect(pres.firstSlideNum).toBe(1);
         expect(pres.parts.presentation.firstSlideNum).toBeUndefined();
         expect(pres.slideSize).toEqual({ cx: 12192000, cy: 6858000, type: undefined });
@@ -44,5 +47,44 @@ describe('PowerPoint native fixtures: presentation.xml', () => {
         expect(pres.slideSize).toEqual({ cx: 9144000, cy: 6858000, type: 'screen4x3' });
         expect(pres.notesSize).toEqual({ cx: 6858000, cy: 9144000 });
         expect(pres.parts.coreProperties()?.creator).toBe('fixture');
+        const slides = pres.slides();
+        expect(slides.map((s) => s.slideId)).toEqual([256, 257]);
+        for (const slide of slides) {
+            expect(pres.slideAt(slide.index)).toBe(slide);
+            expect(pres.slideById(slide.slideId)).toBe(slide);
+            expect(slide.parts.slide).toMatchObject({
+                show: undefined,
+                showMasterSp: undefined,
+                showMasterPhAnim: undefined,
+                clrMapOvr: { type: 'master' },
+                extLst: [],
+                extLstMod: undefined,
+            });
+            expect(slide.parts.slide.cSld.spTree.children.length).toBeGreaterThan(0);
+            expect(slide.xmlDocument()).toBe(slide.parts.slide.xmlDocument());
+            expect(slide.xmlDocument().root.name).toBe('sld');
+        }
+    });
+
+    it('通过幻灯片入口检查形状、背景与表格 XML', () => {
+        const pres = openPresentation(
+            loadFixture('powerpoint-native/common-slide/shapes-and-background.pptx'),
+        );
+        const [first, second] = pres.slides();
+        if (!first || !second) expect.fail('缺少幻灯片');
+        expect(pres.slideAt(0)).toBe(first);
+        expect(pres.slideById(second.slideId)).toBe(second);
+        expect(first.parts.slide.cSld.spTree.children.map((o) => o.type)).toEqual([
+            'sp',
+            'sp',
+            'sp',
+            'cxnSp',
+        ]);
+        expect(second.parts.slide.cSld.bg).toMatchObject({
+            type: 'bgPr',
+            fill: { type: 'solidFill', color: { val: 'F0F8FF' } },
+        });
+        expect(second.parts.charts()).toEqual([]);
+        expect(second.xmlDocument().findFirst('tbl')).toBeDefined();
     });
 });

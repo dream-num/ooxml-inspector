@@ -116,6 +116,20 @@ describe('readXml / readXmlBytes (XmlReader)', () => {
         });
     });
 
+    it('遇到子元素后继续消费，当前元素未闭合时在读取期间报错', () => {
+        expect(() =>
+            readXmlWithChunkSize(
+                '<r><child/>tail',
+                (r) => {
+                    r.readRoot();
+                    r.readSimpleText();
+                    throw new Error('readSimpleText 未消费至元素结束');
+                },
+                1,
+            ),
+        ).toThrowError(expect.objectContaining({ code: 'MALFORMED_XML' }));
+    });
+
     it('遇到子元素后仍检查 XML 良构性', () => {
         expect(() =>
             readXmlWithChunkSize(

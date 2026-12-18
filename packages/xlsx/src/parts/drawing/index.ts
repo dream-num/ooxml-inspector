@@ -1,4 +1,5 @@
 import {
+    DRAWINGML_CHART_EX_NS,
     DRAWINGML_CHART_NS,
     DRAWINGML_CHART_STRICT_NS,
     DRAWINGML_MAIN_NS,
@@ -7,8 +8,14 @@ import {
     parseDrawingCoordinate,
     readDrawingBlipFill,
     readDrawingGroupShapeProperties,
+    readDrawingNonVisualConnectorProps,
+    readDrawingNonVisualGraphicFrameProps,
+    readDrawingNonVisualGroupShapeProps,
+    readDrawingNonVisualPictureProps,
+    readDrawingNonVisualShapeProps,
     readDrawingPoint2D,
     readDrawingShapeProperties,
+    readDrawingShapeStyle,
     readDrawingSize2D,
     readDrawingTextBody,
     readDrawingTransform2D,
@@ -18,9 +25,16 @@ import type {
     DrawingBlipFill,
     DrawingCoordinate,
     DrawingGroupShapeProperties,
+    DrawingMlErrorCode,
+    DrawingNonVisualConnectorProps,
+    DrawingNonVisualGraphicFrameProps,
+    DrawingNonVisualGroupShapeProps,
+    DrawingNonVisualPictureProps,
     DrawingNonVisualProps,
+    DrawingNonVisualShapeProps,
     DrawingPoint2D,
     DrawingShapeProperties,
+    DrawingShapeStyle,
     DrawingSize2D,
     DrawingTextBody,
     DrawingTransform2D,
@@ -33,9 +47,11 @@ import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS } from '../../common/namespace.js';
 import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
+import { readExtLst } from '../shared/ext-lst.js';
+import type { UnknownExtension } from '../shared/ext-lst.js';
 
+const SLICER_NS = 'http://schemas.microsoft.com/office/drawing/2010/slicer';
 const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
-const CHART_EX_NS = 'http://schemas.microsoft.com/office/drawing/2014/chartex';
 const XDR_NS = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
 const XDR_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing';
 
@@ -66,14 +82,18 @@ export interface DrawingClientData {
     readonly fPrintsWithSheet: boolean | undefined;
 }
 
-/**
- * `<a:graphic>` 图形载荷摘要（`a:graphicData uri` 与 `c:chart`、`cx:chart` 的关系）。
- * @public
- */
+/** 图形框架中的切片器视图引用（MS-XLSX §2.6.69）。 @public */
+export interface DrawingSlicer {
+    readonly name: string;
+    readonly extLst: readonly UnknownExtension[];
+}
+
+/** 图形载荷的 URI、图表关系和切片器视图引用。 @public */
 export interface DrawingGraphic {
     readonly uri: string;
     readonly chartRId: string | undefined;
     readonly chartExRId: string | undefined;
+    readonly slicers: readonly DrawingSlicer[];
 }
 
 /**
@@ -87,7 +107,9 @@ export interface DrawingShapeObject {
     readonly fLocksText: boolean | undefined;
     readonly fPublished: boolean | undefined;
     readonly cNvPr: DrawingNonVisualProps;
+    readonly cNvSpPr: DrawingNonVisualShapeProps;
     readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
     readonly txBody: DrawingTextBody | undefined;
 }
 
@@ -100,8 +122,10 @@ export interface DrawingPictureObject {
     readonly macro: string | undefined;
     readonly fPublished: boolean | undefined;
     readonly cNvPr: DrawingNonVisualProps;
+    readonly cNvPicPr: DrawingNonVisualPictureProps;
     readonly blipFill: DrawingBlipFill;
     readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
 }
 
 /**
@@ -113,7 +137,9 @@ export interface DrawingConnectorObject {
     readonly macro: string | undefined;
     readonly fPublished: boolean | undefined;
     readonly cNvPr: DrawingNonVisualProps;
+    readonly cNvCxnSpPr: DrawingNonVisualConnectorProps;
     readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
 }
 
 /**
@@ -125,6 +151,7 @@ export interface DrawingGraphicFrameObject {
     readonly macro: string | undefined;
     readonly fPublished: boolean | undefined;
     readonly cNvPr: DrawingNonVisualProps;
+    readonly cNvGraphicFramePr: DrawingNonVisualGraphicFrameProps;
     readonly xfrm: DrawingTransform2D;
     readonly graphic: DrawingGraphic;
 }
@@ -136,6 +163,7 @@ export interface DrawingGraphicFrameObject {
 export interface DrawingGroupShapeObject {
     readonly type: 'grpSp';
     readonly cNvPr: DrawingNonVisualProps;
+    readonly cNvGrpSpPr: DrawingNonVisualGroupShapeProps;
     readonly grpSpPr: DrawingGroupShapeProperties;
     readonly children: readonly DrawingObject[];
 }
@@ -195,6 +223,44 @@ export type DrawingObject =
     | DrawingAlternateContentObject;
 
 /**
+ * 绘图顶层按文件顺序出现的锚点或兼容性分支。
+ * @public
+ */
+export type DrawingAnchorEntry = DrawingAnchor | DrawingAnchorAlternateContent;
+
+/**
+ * 绘图顶层锚点位置 `<mc:Choice>` 的选择分支（ECMA-376 Part 3 §10.2.2）。
+ * @public
+ */
+export interface DrawingAnchorAlternateContentChoice {
+    /** 原始 `Requires` 属性文本（保留空白分隔的命名空间前缀列表）。 */
+    readonly requires: string;
+    /** 按当前 XML 作用域解析出的命名空间 URI 列表，顺序与 `requires` 中各前缀一一对应。 */
+    readonly requiresNamespaces: readonly string[];
+    /** 本分支内按文档顺序解析出的锚点或嵌套兼容性分支。 */
+    readonly anchors: readonly DrawingAnchorEntry[];
+}
+
+/**
+ * 绘图顶层锚点位置 `<mc:Fallback>` 的回退分支（ECMA-376 Part 3 §10.2.3）。
+ * @public
+ */
+export interface DrawingAnchorAlternateContentFallback {
+    /** 回退分支内按文档顺序解析出的锚点或嵌套兼容性分支（空回退时为空数组）。 */
+    readonly anchors: readonly DrawingAnchorEntry[];
+}
+
+/**
+ * 包裹完整锚点的兼容性分支。每个分支可以包含零到多个锚点条目。
+ * @public
+ */
+export interface DrawingAnchorAlternateContent {
+    readonly type: 'alternateContent';
+    readonly choices: readonly DrawingAnchorAlternateContentChoice[];
+    readonly fallback: DrawingAnchorAlternateContentFallback | undefined;
+}
+
+/**
  * 工作表绘图锚点联合类型（`EG_Anchor`：`twoCellAnchor` / `oneCellAnchor` / `absoluteAnchor`）。
  * @public
  */
@@ -227,7 +293,7 @@ export type DrawingAnchor =
  * @public
  */
 export interface DrawingPart extends XmlPartModel {
-    readonly anchors: readonly DrawingAnchor[];
+    readonly anchors: readonly DrawingAnchorEntry[];
 }
 
 interface DrawingNsContext {
@@ -256,7 +322,7 @@ const MAX_OBJECT_DEPTH = 32;
 export function parseDrawingPart(part: Part): DrawingPart {
     const bytes = part.bytes();
     const partPath = part.path;
-    const anchors: DrawingAnchor[] = [];
+    let anchors: DrawingAnchorEntry[] = [];
 
     try {
         readXmlBytes(bytes, (r) => {
@@ -279,28 +345,7 @@ export function parseDrawingPart(part: Part): DrawingPart {
                 relNs: isStrict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS,
             };
 
-            r.readChildren((child) => {
-                if (child.namespace !== ns.xdrNs) {
-                    return;
-                }
-                switch (child.name) {
-                    case 'twoCellAnchor':
-                        anchors.push(readTwoCellAnchor(r, child, ns, partPath));
-                        return;
-                    case 'oneCellAnchor':
-                        anchors.push(readOneCellAnchor(r, ns, partPath));
-                        return;
-                    case 'absoluteAnchor':
-                        anchors.push(readAbsoluteAnchor(r, ns, partPath));
-                        return;
-                    default:
-                        throw new XlsxError(
-                            'INVALID_DRAWING',
-                            `Unexpected element <xdr:${child.name}> in <xdr:wsDr> in ${partPath}`,
-                            { path: partPath },
-                        );
-                }
-            });
+            anchors = readAnchorEntries(r, ns, partPath, 0);
         });
     } catch (err) {
         if (err instanceof XmlError || err instanceof DrawingMlError) {
@@ -320,11 +365,50 @@ export function parseDrawingPart(part: Part): DrawingPart {
     };
 }
 
+function readAnchorEntries(
+    r: XmlReader,
+    ns: DrawingNsContext,
+    path: string,
+    depth: number,
+): DrawingAnchorEntry[] {
+    const entries: DrawingAnchorEntry[] = [];
+    r.readChildren((child) => {
+        if (isAlternateContent(child)) {
+            entries.push(
+                readAlternateContent(r, child, ns, path, depth, () => ({
+                    anchors: readAnchorEntries(r, ns, path, depth + 1),
+                })),
+            );
+            return;
+        }
+        if (child.namespace !== ns.xdrNs) return;
+        switch (child.name) {
+            case 'twoCellAnchor':
+                entries.push(readTwoCellAnchor(r, child, ns, path, depth));
+                return;
+            case 'oneCellAnchor':
+                entries.push(readOneCellAnchor(r, ns, path, depth));
+                return;
+            case 'absoluteAnchor':
+                entries.push(readAbsoluteAnchor(r, ns, path, depth));
+                return;
+            default:
+                throw new XlsxError(
+                    'INVALID_DRAWING',
+                    `Unexpected <xdr:${child.name}> at anchor position in ${path}`,
+                    { path },
+                );
+        }
+    });
+    return entries;
+}
+
 function readTwoCellAnchor(
     r: XmlReader,
     tag: XmlStartTag,
     ns: DrawingNsContext,
     partPath: string,
+    depth: number,
 ): DrawingAnchor {
     const rawEditAs = tag.attr('editAs');
     let editAs: DrawingEditAs | undefined;
@@ -362,7 +446,7 @@ function readTwoCellAnchor(
         }
         if ((OBJECT_NAMES.has(child.name) || isAlternateContent(child)) && stage === 2) {
             stage = 3;
-            object = readDrawingObject(r, child, ns, partPath, 0, true);
+            object = readDrawingObject(r, child, ns, partPath, depth, true);
             return;
         }
         if (child.name === 'clientData' && stage === 3) {
@@ -393,7 +477,12 @@ function readTwoCellAnchor(
     return { type: 'twoCellAnchor', editAs, from, to, object, clientData };
 }
 
-function readOneCellAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string): DrawingAnchor {
+function readOneCellAnchor(
+    r: XmlReader,
+    ns: DrawingNsContext,
+    partPath: string,
+    depth: number,
+): DrawingAnchor {
     let from: DrawingMarker | undefined;
     let ext: DrawingSize2D | undefined;
     let object: DrawingObject | undefined;
@@ -416,7 +505,7 @@ function readOneCellAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string)
         }
         if ((OBJECT_NAMES.has(child.name) || isAlternateContent(child)) && stage === 2) {
             stage = 3;
-            object = readDrawingObject(r, child, ns, partPath, 0, true);
+            object = readDrawingObject(r, child, ns, partPath, depth, true);
             return;
         }
         if (child.name === 'clientData' && stage === 3) {
@@ -447,7 +536,12 @@ function readOneCellAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string)
     return { type: 'oneCellAnchor', from, ext, object, clientData };
 }
 
-function readAbsoluteAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string): DrawingAnchor {
+function readAbsoluteAnchor(
+    r: XmlReader,
+    ns: DrawingNsContext,
+    partPath: string,
+    depth: number,
+): DrawingAnchor {
     let pos: DrawingPoint2D | undefined;
     let ext: DrawingSize2D | undefined;
     let object: DrawingObject | undefined;
@@ -470,7 +564,7 @@ function readAbsoluteAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string
         }
         if ((OBJECT_NAMES.has(child.name) || isAlternateContent(child)) && stage === 2) {
             stage = 3;
-            object = readDrawingObject(r, child, ns, partPath, 0, true);
+            object = readDrawingObject(r, child, ns, partPath, depth, true);
             return;
         }
         if (child.name === 'clientData' && stage === 3) {
@@ -637,27 +731,29 @@ function resolveChoiceRequires(
     return namespaces;
 }
 
-// 只记录绘图对象位置的显式分支，不按当前应用的能力选择分支。
-function readAlternateContent(
+function checkContainerDepth(depth: number, path: string): void {
+    if (depth >= MAX_OBJECT_DEPTH) {
+        throw new XlsxError(
+            'INVALID_DRAWING',
+            `Drawing nesting depth exceeded limit (${MAX_OBJECT_DEPTH}) in ${path}`,
+            { path },
+        );
+    }
+}
+
+// 锚点与绘图对象共享分支语法，各自按宿主位置读取分支内容。
+function readAlternateContent<T extends object>(
     r: XmlReader,
     tag: XmlStartTag,
     ns: DrawingNsContext,
     path: string,
     depth: number,
-    allowContentPart: boolean,
-): DrawingAlternateContentObject {
+    readContent: () => T,
+) {
+    checkContainerDepth(depth, path);
     checkBranchAttributes(tag, path);
-    const choices: DrawingAlternateContentChoice[] = [];
-    let fallback: DrawingAlternateContentFallback | undefined;
-    function readObjects(): DrawingObject[] {
-        const objects: DrawingObject[] = [];
-        r.readChildren((child) => {
-            if (child.namespace === ns.xdrNs || isAlternateContent(child)) {
-                objects.push(readDrawingObject(r, child, ns, path, depth, allowContentPart));
-            }
-        });
-        return objects;
-    }
+    const choices: (T & { requires: string; requiresNamespaces: readonly string[] })[] = [];
+    let fallback: T | undefined;
     r.readChildren((branch) => {
         if (branch.namespace === ns.xdrNs) {
             throw new XlsxError(
@@ -674,10 +770,10 @@ function readAlternateContent(
             choices.push({
                 requires: requires as string,
                 requiresNamespaces,
-                objects: readObjects(),
+                ...readContent(),
             });
         } else if (branch.name === 'Fallback' && choices.length && !fallback) {
-            fallback = { objects: readObjects() };
+            fallback = readContent();
         } else {
             throw new XlsxError(
                 'INVALID_DRAWING',
@@ -693,7 +789,7 @@ function readAlternateContent(
             { path },
         );
     }
-    return { type: 'alternateContent', choices, fallback };
+    return { type: 'alternateContent' as const, choices, fallback };
 }
 
 function readDrawingObject(
@@ -704,15 +800,18 @@ function readDrawingObject(
     depth: number,
     allowContentPart: boolean,
 ): DrawingObject {
-    if (depth > MAX_OBJECT_DEPTH) {
-        throw new XlsxError(
-            'INVALID_DRAWING',
-            `Drawing object nesting depth exceeded limit (${MAX_OBJECT_DEPTH}) in ${partPath}`,
-            { path: partPath },
-        );
-    }
     if (isAlternateContent(tag)) {
-        return readAlternateContent(r, tag, ns, partPath, depth + 1, allowContentPart);
+        return readAlternateContent(r, tag, ns, partPath, depth, () => {
+            const objects: DrawingObject[] = [];
+            r.readChildren((child) => {
+                if (child.namespace === ns.xdrNs || isAlternateContent(child)) {
+                    objects.push(
+                        readDrawingObject(r, child, ns, partPath, depth + 1, allowContentPart),
+                    );
+                }
+            });
+            return { objects };
+        });
     }
     switch (tag.name) {
         case 'sp':
@@ -724,6 +823,7 @@ function readDrawingObject(
         case 'graphicFrame':
             return readGraphicFrame(r, tag, ns, partPath);
         case 'grpSp':
+            checkContainerDepth(depth, partPath);
             return readGroupShape(r, ns, partPath, depth + 1);
         case 'contentPart': {
             if (!allowContentPart) {
@@ -763,8 +863,9 @@ function readShape(
     const fLocksText = parseOptionalBool(tag.attr('fLocksText'), '<xdr:sp fLocksText>', partPath);
     const fPublished = parseOptionalBool(tag.attr('fPublished'), '<xdr:sp fPublished>', partPath);
 
-    let cNvPr: DrawingNonVisualProps | undefined;
+    let nv: NvContainer<DrawingNonVisualShapeProps> | undefined;
     let spPr: DrawingShapeProperties | undefined;
+    let style: DrawingShapeStyle | undefined;
     let txBody: DrawingTextBody | undefined;
     let stage = 0;
 
@@ -774,7 +875,14 @@ function readShape(
         }
         if (child.name === 'nvSpPr' && stage === 0) {
             stage = 1;
-            cNvPr = readNvContainer(r, ns.xdrNs, 'nvSpPr', 'cNvSpPr', partPath);
+            nv = readNvContainer(
+                r,
+                ns,
+                'nvSpPr',
+                'cNvSpPr',
+                readDrawingNonVisualShapeProps,
+                partPath,
+            );
             return;
         }
         if (child.name === 'spPr' && stage === 1) {
@@ -783,6 +891,7 @@ function readShape(
             return;
         }
         if (child.name === 'style' && stage === 2) {
+            style = readDrawingShapeStyle(r, ns.dmlNs, 'INVALID_DRAWING', partPath);
             stage = 3;
             return;
         }
@@ -798,14 +907,25 @@ function readShape(
         );
     });
 
-    if (cNvPr === undefined || spPr === undefined) {
+    if (nv === undefined || spPr === undefined) {
         throw new XlsxError(
             'INVALID_DRAWING',
             `<xdr:sp> requires <xdr:nvSpPr> and <xdr:spPr> in ${partPath}`,
             { path: partPath },
         );
     }
-    return { type: 'sp', macro, textlink, fLocksText, fPublished, cNvPr, spPr, txBody };
+    return {
+        type: 'sp',
+        macro,
+        textlink,
+        fLocksText,
+        fPublished,
+        cNvPr: nv.cNvPr,
+        cNvSpPr: nv.props,
+        spPr,
+        style,
+        txBody,
+    };
 }
 
 function readPicture(
@@ -817,9 +937,10 @@ function readPicture(
     const macro = tag.attr('macro');
     const fPublished = parseOptionalBool(tag.attr('fPublished'), '<xdr:pic fPublished>', partPath);
 
-    let cNvPr: DrawingNonVisualProps | undefined;
+    let nv: NvContainer<DrawingNonVisualPictureProps> | undefined;
     let blipFill: DrawingBlipFill | undefined;
     let spPr: DrawingShapeProperties | undefined;
+    let style: DrawingShapeStyle | undefined;
     let stage = 0;
 
     r.readChildren((child) => {
@@ -828,7 +949,14 @@ function readPicture(
         }
         if (child.name === 'nvPicPr' && stage === 0) {
             stage = 1;
-            cNvPr = readNvContainer(r, ns.xdrNs, 'nvPicPr', 'cNvPicPr', partPath);
+            nv = readNvContainer(
+                r,
+                ns,
+                'nvPicPr',
+                'cNvPicPr',
+                readDrawingNonVisualPictureProps,
+                partPath,
+            );
             return;
         }
         if (child.name === 'blipFill' && stage === 1) {
@@ -842,6 +970,7 @@ function readPicture(
             return;
         }
         if (child.name === 'style' && stage === 3) {
+            style = readDrawingShapeStyle(r, ns.dmlNs, 'INVALID_DRAWING', partPath);
             stage = 4;
             return;
         }
@@ -852,14 +981,23 @@ function readPicture(
         );
     });
 
-    if (cNvPr === undefined || blipFill === undefined || spPr === undefined) {
+    if (nv === undefined || blipFill === undefined || spPr === undefined) {
         throw new XlsxError(
             'INVALID_DRAWING',
             `<xdr:pic> requires <xdr:nvPicPr>, <xdr:blipFill>, and <xdr:spPr> in ${partPath}`,
             { path: partPath },
         );
     }
-    return { type: 'pic', macro, fPublished, cNvPr, blipFill, spPr };
+    return {
+        type: 'pic',
+        macro,
+        fPublished,
+        cNvPr: nv.cNvPr,
+        cNvPicPr: nv.props,
+        blipFill,
+        spPr,
+        style,
+    };
 }
 
 function readConnector(
@@ -875,8 +1013,9 @@ function readConnector(
         partPath,
     );
 
-    let cNvPr: DrawingNonVisualProps | undefined;
+    let nv: NvContainer<DrawingNonVisualConnectorProps> | undefined;
     let spPr: DrawingShapeProperties | undefined;
+    let style: DrawingShapeStyle | undefined;
     let stage = 0;
 
     r.readChildren((child) => {
@@ -885,7 +1024,14 @@ function readConnector(
         }
         if (child.name === 'nvCxnSpPr' && stage === 0) {
             stage = 1;
-            cNvPr = readNvContainer(r, ns.xdrNs, 'nvCxnSpPr', 'cNvCxnSpPr', partPath);
+            nv = readNvContainer(
+                r,
+                ns,
+                'nvCxnSpPr',
+                'cNvCxnSpPr',
+                readDrawingNonVisualConnectorProps,
+                partPath,
+            );
             return;
         }
         if (child.name === 'spPr' && stage === 1) {
@@ -894,6 +1040,7 @@ function readConnector(
             return;
         }
         if (child.name === 'style' && stage === 2) {
+            style = readDrawingShapeStyle(r, ns.dmlNs, 'INVALID_DRAWING', partPath);
             stage = 3;
             return;
         }
@@ -904,14 +1051,22 @@ function readConnector(
         );
     });
 
-    if (cNvPr === undefined || spPr === undefined) {
+    if (nv === undefined || spPr === undefined) {
         throw new XlsxError(
             'INVALID_DRAWING',
             `<xdr:cxnSp> requires <xdr:nvCxnSpPr> and <xdr:spPr> in ${partPath}`,
             { path: partPath },
         );
     }
-    return { type: 'cxnSp', macro, fPublished, cNvPr, spPr };
+    return {
+        type: 'cxnSp',
+        macro,
+        fPublished,
+        cNvPr: nv.cNvPr,
+        cNvCxnSpPr: nv.props,
+        spPr,
+        style,
+    };
 }
 
 function readGraphicFrame(
@@ -927,7 +1082,7 @@ function readGraphicFrame(
         partPath,
     );
 
-    let cNvPr: DrawingNonVisualProps | undefined;
+    let nv: NvContainer<DrawingNonVisualGraphicFrameProps> | undefined;
     let xfrm: DrawingTransform2D | undefined;
     let graphic: DrawingGraphic | undefined;
     let stage = 0;
@@ -936,11 +1091,12 @@ function readGraphicFrame(
         if (child.namespace === ns.xdrNs) {
             if (child.name === 'nvGraphicFramePr' && stage === 0) {
                 stage = 1;
-                cNvPr = readNvContainer(
+                nv = readNvContainer(
                     r,
-                    ns.xdrNs,
+                    ns,
                     'nvGraphicFramePr',
                     'cNvGraphicFramePr',
+                    readDrawingNonVisualGraphicFrameProps,
                     partPath,
                 );
                 return;
@@ -970,14 +1126,39 @@ function readGraphicFrame(
         }
     });
 
-    if (cNvPr === undefined || xfrm === undefined || graphic === undefined) {
+    if (nv === undefined || xfrm === undefined || graphic === undefined) {
         throw new XlsxError(
             'INVALID_DRAWING',
             `<xdr:graphicFrame> requires <xdr:nvGraphicFramePr>, <xdr:xfrm>, and <a:graphic> in ${partPath}`,
             { path: partPath },
         );
     }
-    return { type: 'graphicFrame', macro, fPublished, cNvPr, xfrm, graphic };
+    return {
+        type: 'graphicFrame',
+        macro,
+        fPublished,
+        cNvPr: nv.cNvPr,
+        cNvGraphicFramePr: nv.props,
+        xfrm,
+        graphic,
+    };
+}
+
+function readSlicer(r: XmlReader, tag: XmlStartTag, path: string): DrawingSlicer {
+    const invalid = (reason: string) =>
+        new XlsxError('INVALID_DRAWING', `${reason} in <sle:slicer> in ${path}`, { path });
+    const name = tag.attr('name');
+    if (name === undefined) throw invalid('Missing required name');
+    let extLst: readonly UnknownExtension[] | undefined;
+    r.readChildren((child) => {
+        if (child.namespace !== SLICER_NS) return;
+        if (child.name !== 'extLst' || extLst !== undefined) {
+            throw invalid(`Unexpected or duplicate <sle:${child.name}>`);
+        }
+        extLst = readExtLst(r, (ns) => ns === DRAWINGML_MAIN_NS, 'INVALID_DRAWING', path);
+        if (extLst.some((ext) => ext.uri === undefined)) throw invalid('Missing uri on <a:ext>');
+    });
+    return { name, extLst: extLst ?? [] };
 }
 
 function readGraphic(r: XmlReader, ns: DrawingNsContext, partPath: string): DrawingGraphic {
@@ -1003,9 +1184,14 @@ function readGraphic(r: XmlReader, ns: DrawingNsContext, partPath: string): Draw
         }
         let chartRId: string | undefined;
         let chartExRId: string | undefined;
+        const slicers: DrawingSlicer[] = [];
         r.readChildren((sub) => {
+            if (sub.name === 'slicer' && sub.namespace === SLICER_NS) {
+                slicers.push(readSlicer(r, sub, partPath));
+                return;
+            }
             if (sub.name !== 'chart') return;
-            const extended = sub.namespace === CHART_EX_NS;
+            const extended = sub.namespace === DRAWINGML_CHART_EX_NS;
             if (!extended && sub.namespace !== ns.chartNs) return;
             const id = sub.attr('id', extended ? OFFICE_REL_NS : ns.relNs);
             if (id === undefined || !trimXmlWs(id)) {
@@ -1031,7 +1217,7 @@ function readGraphic(r: XmlReader, ns: DrawingNsContext, partPath: string): Draw
                 chartRId = id;
             }
         });
-        graphic = { uri: trimXmlWs(uri), chartRId, chartExRId };
+        graphic = { uri: trimXmlWs(uri), chartRId, chartExRId, slicers };
     });
 
     if (graphic === undefined) {
@@ -1050,7 +1236,7 @@ function readGroupShape(
     partPath: string,
     depth: number,
 ): DrawingGroupShapeObject {
-    let cNvPr: DrawingNonVisualProps | undefined;
+    let nv: NvContainer<DrawingNonVisualGroupShapeProps> | undefined;
     let grpSpPr: DrawingGroupShapeProperties | undefined;
     const children: DrawingObject[] = [];
     let stage = 0;
@@ -1061,7 +1247,14 @@ function readGroupShape(
         }
         if (child.name === 'nvGrpSpPr' && stage === 0) {
             stage = 1;
-            cNvPr = readNvContainer(r, ns.xdrNs, 'nvGrpSpPr', 'cNvGrpSpPr', partPath);
+            nv = readNvContainer(
+                r,
+                ns,
+                'nvGrpSpPr',
+                'cNvGrpSpPr',
+                readDrawingNonVisualGroupShapeProps,
+                partPath,
+            );
             return;
         }
         if (child.name === 'grpSpPr' && stage === 1) {
@@ -1091,36 +1284,48 @@ function readGroupShape(
         );
     });
 
-    if (cNvPr === undefined || grpSpPr === undefined) {
+    if (nv === undefined || grpSpPr === undefined) {
         throw new XlsxError(
             'INVALID_DRAWING',
             `<xdr:grpSp> requires <xdr:nvGrpSpPr> and <xdr:grpSpPr> in ${partPath}`,
             { path: partPath },
         );
     }
-    return { type: 'grpSp', cNvPr, grpSpPr, children };
+    return { type: 'grpSp', cNvPr: nv.cNvPr, cNvGrpSpPr: nv.props, grpSpPr, children };
 }
 
-function readNvContainer(
+interface NvContainer<T> {
+    readonly cNvPr: DrawingNonVisualProps;
+    readonly props: T;
+}
+
+function readNvContainer<T>(
     r: XmlReader,
-    xdrNs: string,
+    ns: DrawingNsContext,
     containerName: string,
     secondChildName: string,
+    readProps: (
+        r: XmlReader,
+        tag: XmlStartTag,
+        dmlNs: string,
+        errorCode: DrawingMlErrorCode,
+        partPath: string,
+    ) => T,
     partPath: string,
-): DrawingNonVisualProps {
+): NvContainer<T> {
     let cNvPr: DrawingNonVisualProps | undefined;
-    let sawSecond = false;
+    let props: T | undefined;
 
     r.readChildren((child) => {
-        if (child.namespace !== xdrNs) {
+        if (child.namespace !== ns.xdrNs) {
             return;
         }
-        if (child.name === 'cNvPr' && cNvPr === undefined && !sawSecond) {
-            cNvPr = readNonVisualDrawingProps(child, 'INVALID_DRAWING', partPath);
+        if (child.name === 'cNvPr' && cNvPr === undefined && props === undefined) {
+            cNvPr = readNonVisualDrawingProps(r, child, ns.dmlNs, 'INVALID_DRAWING', partPath);
             return;
         }
-        if (child.name === secondChildName && cNvPr !== undefined && !sawSecond) {
-            sawSecond = true;
+        if (child.name === secondChildName && cNvPr !== undefined && props === undefined) {
+            props = readProps(r, child, ns.dmlNs, 'INVALID_DRAWING', partPath);
             return;
         }
         throw new XlsxError(
@@ -1130,14 +1335,14 @@ function readNvContainer(
         );
     });
 
-    if (cNvPr === undefined || !sawSecond) {
+    if (cNvPr === undefined || props === undefined) {
         throw new XlsxError(
             'INVALID_DRAWING',
             `<xdr:${containerName}> requires <xdr:cNvPr> and <xdr:${secondChildName}> in ${partPath}`,
             { path: partPath },
         );
     }
-    return cNvPr;
+    return { cNvPr, props };
 }
 
 function trimXmlWs(raw: string): string {

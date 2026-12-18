@@ -23,6 +23,9 @@ export const DRAWINGML_CHART_NS = 'http://schemas.openxmlformats.org/drawingml/2
  */
 export const DRAWINGML_CHART_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/chart';
 
+/** MS-ODRAWXML 图表样式和配色。 */
+export const CHART_STYLE_NS = 'http://schemas.microsoft.com/office/drawing/2012/chartStyle';
+
 /** Transitional OfficeDocument 关系命名空间。 */
 export const OFFICE_REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 /** Strict OfficeDocument 关系命名空间。 */
