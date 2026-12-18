@@ -99,8 +99,14 @@ describe('integration: XLSX fixtures', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
         const ws = wb.worksheet('Entry');
         const sheet = ws?.parts.worksheet;
+        expect(sheet?.dataValidations?.count).toBe(1);
         expect(sheet?.dataValidations?.dataValidations).toMatchObject([
-            { type: 'list', sqref: 'A2:A4', formula1: '"Yes,No"' },
+            {
+                type: 'list',
+                sqref: 'A2:A4',
+                formula1: '"Yes,No"',
+                uid: '{0F3CD741-B0D6-F042-B977-F4A440753BCF}',
+            },
         ]);
         expect(sheet?.extLst).toMatchObject([
             {
@@ -131,6 +137,58 @@ describe('integration: XLSX fixtures', () => {
         expect(ws?.cell('B2').dataValidations()).toEqual([]);
         expect(sheet?.xmlDocument().findFirst('extLst')?.rawStr()).toContain(
             '<xm:sqref>B2:B4</xm:sqref>',
+        );
+    });
+
+    it('编辑 A3 的提示后，A2 和 A4 仍命中同一条标准数据验证', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/split-validation.xlsx'));
+        const ws = wb.worksheet('Entry');
+        const group = ws?.parts.worksheet.dataValidations;
+        expect(group).toMatchObject({
+            count: 2,
+            dataValidations: [
+                {
+                    sqref: 'A2 A4',
+                    uid: '{0F3CD741-B0D6-F042-B977-F4A440753BCF}',
+                    promptTitle: undefined,
+                },
+                {
+                    sqref: 'A3',
+                    uid: '{21520FE8-F782-A44B-B91C-AAD5536A0FC7}',
+                    promptTitle: 'Choice',
+                },
+            ],
+        });
+        expect(ws?.cell('A2').dataValidations()).toEqual([group?.dataValidations[0]]);
+        expect(ws?.cell('A4').dataValidations()).toEqual([group?.dataValidations[0]]);
+        expect(ws?.cell('A3').dataValidations()).toEqual([group?.dataValidations[1]]);
+    });
+
+    it('跨表列表改为固定列表后，标准规则保留标识，x14 仅剩整数规则', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/validation-local-list.xlsx'));
+        const ws = wb.worksheet('Entry');
+        expect(ws?.parts.worksheet.dataValidations?.count).toBe(2);
+        expect(ws?.cell('B2').dataValidations()).toMatchObject([
+            { uid: '{461EF938-C87C-B24B-9ADE-A02A264892AA}', sqref: 'B2:B4', formula1: '"Yes,No"' },
+        ]);
+        expect(ws?.parts.worksheet.extLst).toMatchObject([
+            { type: 'dataValidations', count: 1, dataValidations: [{ sqref: { text: 'C2:C4' } }] },
+        ]);
+        expect(ws?.cell('C2').dataValidations()).toEqual([]);
+    });
+
+    it('首次读取含非法数据验证标识的工作表时报错', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
+        const part = 'xl/worksheets/sheet2.xml';
+        const xml = files[part];
+        if (!xml) throw new Error(part);
+        files[part] = strToU8(
+            strFromU8(xml).replace('{0F3CD741-B0D6-F042-B977-F4A440753BCF}', 'bad'),
+        );
+        const wb = openWorkbook(zipSync(files));
+        expect(wb.worksheet('Source Data')).toBeDefined();
+        expect(() => wb.worksheet('Entry')).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${part}` }),
         );
     });
 

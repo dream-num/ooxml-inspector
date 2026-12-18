@@ -119,7 +119,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 读取与遍历：`values()`、`cells()`、`iterCells()`（稀疏）、`iterRows()`、`iterCols()`、`contains(ref | row, col)`。
 - **`FCell`**
   - 坐标与语义值：`worksheet`、`ref`、`row`、`col`、`exists`、`partModel`、`value`、`valueType`、`formula`、`richText`。
-  - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`、`conditionalFormattings()`。后两者仅返回标准规则，x14 规则见 `ws.parts.worksheet.extLst`。
+  - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`、`conditionalFormattings()`。后两者仅返回标准规则，x14 规则见 `ws.parts.worksheet.extLst`。两处的数据验证规则都保留文件声明的修订标识。
 - **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**：跨 Part 解引用后的表内实体视图，均保留 `.partModel` 下钻。
 - **`FChartsheet`**（`kind: 'chartsheet'`、`tabIndex`）
   - 基本信息与下钻入口：`name`、`sheetId`、`state`、`path`、`parts`（`ChartsheetParts`：`chartsheet`、`drawing()`、`charts()`）、`xmlDocument()`、`rawPart`。
