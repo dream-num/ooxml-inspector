@@ -89,6 +89,46 @@ describe('readXml / readXmlBytes (XmlReader)', () => {
         ]);
     });
 
+    it.each([1, 7, 4096])('区分纯文本、空内容和子元素，消费至下一个兄弟元素（分块 %i）', (size) => {
+        const xml =
+            '<r><a> A&amp;<!--c--><?pi ignored?><![CDATA[B]]> </a><b/><b></b><c>1<x/></c><c>tr<x><y/></x>ue</c><d>2</d></r>';
+        const values = readXmlWithChunkSize(
+            xml,
+            (r) => {
+                r.readRoot();
+                const result: (string | undefined)[] = [];
+                r.readChildren(() => {
+                    result.push(r.readSimpleText());
+                });
+                return result;
+            },
+            size,
+        );
+        expect(values).toStrictEqual([' A&B ', '', '', undefined, undefined, '2']);
+    });
+
+    it('读取根元素的简单内容后不可重复消费', () => {
+        readXmlBytes(new TextEncoder().encode('<r><![CDATA[真]]></r>'), (r) => {
+            expect(() => r.readSimpleText()).toThrow(/readSimpleText/);
+            r.readRoot();
+            expect(r.readSimpleText()).toBe('真');
+            expect(() => r.readSimpleText()).toThrow(/readSimpleText/);
+        });
+    });
+
+    it('遇到子元素后仍检查 XML 良构性', () => {
+        expect(() =>
+            readXmlWithChunkSize(
+                '<r><child/>tail</bad>',
+                (r) => {
+                    r.readRoot();
+                    return r.readSimpleText();
+                },
+                1,
+            ),
+        ).toThrowError(expect.objectContaining({ code: 'MALFORMED_XML' }));
+    });
+
     it('distinguishes readText (direct text only) from collectText (all descendants) and supports skipElement', () => {
         const xml = `<root>
     <a>hello<inner>IGNORED</inner> world</a>
