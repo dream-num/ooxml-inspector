@@ -198,6 +198,7 @@ export type {
     DrawingPart,
     DrawingPictureObject,
     DrawingShapeObject,
+    DrawingSlicer,
 } from './parts/drawing/index.js';
 export type {
     DdeItem,
