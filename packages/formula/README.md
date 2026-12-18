@@ -54,7 +54,9 @@ console.log(shiftFormula('SUM(Sheet2!A1:B2)', -1, 0));
 - `tokenizeFormula(source)`: Single-pass lossless lexer returning `readonly FormulaToken[]` with contiguous UTF-16 `TextRange` spans (`[start, end)`).
 - `parseFormula(source, options?)`: Parses an A1 formula (without leading `=`) into a read-only `FormulaExpr` AST. Supports configurable `maxRow` (default `1048576`), `maxCol` (default `16384`), and `maxDepth` (default `256`).
 - `shiftFormula(source, rowOffset, colOffset, options?)`: Losslessly shifts relative references by safe integers `(rowOffset, colOffset)` via span patching; collapses out-of-bounds references to `#REF!` while preserving sheet/3D prefixes and untouched source text. Accepts `ShiftFormulaOptions`.
-- Types & errors: `FormulaToken`, `FormulaTokenType`, `SheetPrefix`, `StructuredRefItem`, `StructuredRefSpec`, `FormulaExpr`, `ArrayItemExpr`, `NumberLiteral`, `StringLiteral`, `BooleanLiteral`, `ErrorLiteral`, `BinaryOperator`, `UnaryOperator`, `PostfixOperator`, `ParseFormulaOptions`, `ShiftFormulaOptions`, `FormulaError`, `FormulaErrorCode`, `TextRange`.
+- Lexical & prefix types: `FormulaToken`, `FormulaTokenType`, `SheetPrefix`, `StructuredRefItem`, `StructuredRefSpec`.
+- AST & option types: `FormulaExpr`, `ArrayItemExpr`, `NumberLiteral`, `StringLiteral`, `BooleanLiteral`, `ErrorLiteral`, `BinaryOperator`, `UnaryOperator`, `PostfixOperator`, `ParseFormulaOptions`, `ShiftFormulaOptions`.
+- Error & range types: `FormulaError`, `FormulaErrorCode`, `TextRange`.
 
 ## License
 

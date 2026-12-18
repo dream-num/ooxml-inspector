@@ -182,9 +182,9 @@ bracketed_col   = "[" col_name_chars "]" ;
 3. **逗号角色判定**：解析 `call_args` 时，语法树层关闭逗号联合（`allowUnion = false`，其余算术、比较与引用运算符仍按正常优先级生效）；括号内部 `((A1,B1))` 恢复开启 `,` 作为联合运算符。空括号 `F()` 产出 `args: []`；含 `,` 时的空槽位均产出 `MissingArg`（`F(,)` → 2 项，`F(1,)` → `[1, MissingArg]`）。
 4. **纯词法 `ident` / `dollarAtom` / `number` 在语法树层的分类（§18.17.5.1）**：
    - `ident` 紧邻 `(` 时产出 `NameRef` 作为 `CallExpr.callee`（含 `LOG10(...)`、`TRUE()`）；
-   - 非调用位置的 `ident`：匹配 `TRUE`/`FALSE`（大小写不敏感）为 `BooleanLiteral`；否则若符合 A1 形态且落在 `1..maxCol` × `1..maxRow` 内为 `CellRef`；超出网格上限（如 `XFE1`）或非坐标形态为 `NameRef`；
+   - 非调用位置的 `ident`：先尝试成对整列范围提升（`A:C` / `A:$C`；在自定义超大 `maxCol` 下允许 `TRUE:TRUE` / `FALSE:FALSE` 优先于布尔字面量），否则匹配 `TRUE`/`FALSE`（大小写不敏感）为 `BooleanLiteral`；否则若符合 A1 形态且落在 `1..maxCol` × `1..maxRow` 内为 `CellRef`；单字母受限名称 `C`/`R`（大小写不敏感，ECMA-376 §18.17.2.5）在非列范围、非调用位置抛 `INVALID_REFERENCE`；其余标识符按 `NameRef` 解析；
    - `dollarAtom`（含 `$` 的词法原子如 `$A$1`、`$A1`、`A$1`、`$A`、`$1`）：按形态解析为 `CellRef`、`ColRef` 或 `RowRef`，超界或孤立 `$A`/`$1` 未配对 `:` 时抛出 `INVALID_REFERENCE`；
-   - `number` / `ident` 提升为 `RowRef` / `ColRef`：仅当 `:` 两侧成对同为纯正整数（或 `$<正整数>`）且 ≤ `maxRow` 时解析为 `BinaryExpr(':', RowRef, RowRef)`；同理仅当 `:` 两侧成对同为纯 ASCII 列字母（或 `$<列字母>`）且 ≤ `maxCol` 时解析为 `BinaryExpr(':', ColRef, ColRef)`。两个成对整行/整列范围可继续以 `:` 连接（如 `1:2:4:5`、`A:B:D:E`），但不会将 3 端点孤立数字/列字母提升为单行/单列引用（`1:3:5`、`A:B:$C` 抛 `INVALID_REFERENCE`，`A:B:D` 右端 `D` 按 `NameRef` 解析，均与 Excel XML 实测一致）。
+   - `number` / `ident` 提升为 `RowRef` / `ColRef`：仅当 `:` 两侧成对同为纯正整数（或 `$<正整数>`）且 ≤ `maxRow` 时解析为 `BinaryExpr(':', RowRef, RowRef)`；同理仅当 `:` 两侧成对同为纯 ASCII 列字母（或 `$<列字母>`）且 ≤ `maxCol` 时解析为 `BinaryExpr(':', ColRef, ColRef)`。两个成对整行/整列范围可继续以 `:` 连接（如 `1:2:4:5`、`A:B:D:E`），但不会将 3 端点孤立数字/列字母提升为单行/单列引用（`1:3:5`、`A:B:$C` 及受限单字母 `A:B:C`/`A:B:R` 抛 `INVALID_REFERENCE`，合法孤立名称如 `A:B:D` 右端按 `NameRef` 解析，均与 Excel XML 实测一致）。
 5. **表前缀与结构化引用边界**：以 `!` 结尾的 `[1]Sheet1!`、`'[1]Sheet 1:Sheet 3'!`、`[1]!` 扫为 `sheetPrefix`；无 `!` 的 `Table1[...]`、`[1]Table1[...]` 与表内省略表名的 `[#Data]` / `[[#This Row],[Col]]` / `[[#Headers],[Col]]` / `[]` 扫为 `structuredRef`，由结构化引用子解析器按 OOXML XML 存储态规则校验并解码单引号转义（`'[`、`']`、`'#`、`''` 与打开期兼容的 `'@`；XML 中 `@` 按字面列名字符处理，当前行固定以 `[#This Row]` 表示）。语法树层允许非 3D 的 `sheetPrefix` 后接不含内嵌工作簿前缀（`spec.workbook === undefined`）的 `structuredRef`，产出 `ScopedRef(prefix, StructuredRef)`；其中本地单工作表前缀允许省略表名（如 `Sheet1![Amount]`、`Sheet1![#Headers]`），外部工作簿前缀（如 `[1]!`、`[1]Sheet1!`）须显式提供表名。3D 前缀、内嵌工作簿前缀或外部工作簿前缀下省略表名（如 `Sheet1:Sheet2!Table1[Col]`、`Sheet1![1]Table1[Col]`、`[1]![1]Table1[Col]`、`[1]![#Data]`）均抛出 `INVALID_REFERENCE`。
 
 ## 5. 核心公开 API 契约
@@ -332,7 +332,7 @@ export function shiftFormula(
    - **跨表 / 3D 前缀**（`ScopedRef`）：只替换 `target.range`，保留 `prefixRange` 原文：`Sheet2!XFD1048576` 与 `Sheet2!A1:B2` 越界均产出 `Sheet2!#REF!`，`Sheet1:Sheet2!A1` 产出 `Sheet1:Sheet2!#REF!`。
    - **非静态区域与双前缀范围**：`A1:INDEX(B:B,1)`、`A1:B2:C2`、`Sheet2!A1:Sheet2!B2` 的外层 `:` 各自独立偏移左右子树并保留 `:`（产出 `#REF!:INDEX(B:B,1)`、`#REF!:C1`、`Sheet2!#REF!:Sheet2!B1`）。
    - **溢出后缀 `#`**：`PostfixExpr('#', operand)` 仅替换 `operand` 并保留 `#`（`A1#` 下移为 `A2#`，上移越界为 `#REF!#`）。
-   - **不可偏移项**：`NameRef`、`StructuredRef`、`StringLiteral`、`ErrorLiteral` 与常规无前缀函数名 `CallExpr.callee` 永不改写；高阶调用表达式 `callee`（如 `LAMBDA(x, a1+x)(b1)`）内部相对引用正常偏移。
+   - **不可偏移项**：`NameRef`、`StructuredRef`、`StringLiteral`、`ErrorLiteral` 与常规函数名 `CallExpr.callee`（`NameRef` 及带前缀的 `ScopedRef(NameRef)`）永不改写；高阶调用表达式 `callee`（如 `LAMBDA(x, a1+x)(b1)`）内部相对引用正常偏移。
 3. **数组常量约束**：禁止嵌套 `{...}`、引用/调用元素与不等行宽，违规抛 `FormulaError('INVALID_ARRAY_LITERAL')`。
 4. **错误字面量识别边界**：经典 8 种（`#DIV/0!`、`#N/A`、`#NAME?`、`#NULL!`、`#NUM!`、`#REF!`、`#VALUE!`、`#GETTING_DATA`）与 6 种现代错误（`#SPILL!`、`#CALC!`、`#FIELD!`、`#CONNECT!`、`#BLOCKED!`、`#UNKNOWN!`）在词法层均按大小写不敏感匹配为 `error` token 并保留原文。
 5. **嵌套深度与线性扫描**：`parseFormula` 超过 `maxDepth`（默认 `256`）抛出 `MAX_DEPTH_EXCEEDED`；词法层全程单遍无回溯扫描，避免正则 ReDoS。

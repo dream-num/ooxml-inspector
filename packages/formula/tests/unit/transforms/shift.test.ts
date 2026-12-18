@@ -168,6 +168,29 @@ describe('transforms/shiftFormula', () => {
         expect(shiftFormula('B2', 1, 1, { maxRow: 2, maxCol: 2 })).toBe('#REF!');
         expect(shiftFormula('A1', 1, 1, { maxRow: 2, maxCol: 2 })).toBe('B2');
 
+        // 自定义超大 maxCol 下偏移落到 TRUE / FALSE 列时，仍可按同配置无损重解析为 ColRef
+        const largeCols = { maxCol: 1_000_000 };
+        const shiftedScopedTrue = shiftFormula('Sheet2!TRUD:TRUD', 0, 1, largeCols);
+        expect(shiftedScopedTrue).toBe('Sheet2!TRUE:TRUE');
+        expect(parseFormula(shiftedScopedTrue, largeCols)).toMatchObject({
+            type: 'ScopedRef',
+            prefix: { sheet: 'Sheet2' },
+            target: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'ColRef', col: 364239 },
+                right: { type: 'ColRef', col: 364239 },
+            },
+        });
+        const shiftedBareTrue = shiftFormula('TRUD:TRUD', 0, 1, largeCols);
+        expect(shiftedBareTrue).toBe('TRUE:TRUE');
+        expect(parseFormula(shiftedBareTrue, largeCols)).toMatchObject({
+            type: 'BinaryExpr',
+            op: ':',
+            left: { type: 'ColRef', col: 364239 },
+            right: { type: 'ColRef', col: 364239 },
+        });
+
         // 极大/极小安全整数偏移不产生浮点精度误判
         expect(shiftFormula('A1+$B$2', Number.MAX_SAFE_INTEGER, 0)).toBe('#REF!+$B$2');
         expect(shiftFormula('A1+$B$2', Number.MIN_SAFE_INTEGER, 0)).toBe('#REF!+$B$2');

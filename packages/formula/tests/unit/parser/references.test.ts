@@ -114,6 +114,50 @@ describe('parser/references', () => {
             },
             right: { type: 'NameRef', name: 'D' },
         });
+        // `C` / `R` 作为成对整列范围或函数调用仍合法
+        expect(parseFormula('C:C')).toMatchObject({
+            type: 'BinaryExpr',
+            op: ':',
+            left: { type: 'ColRef', col: 3 },
+            right: { type: 'ColRef', col: 3 },
+        });
+        expect(parseFormula('R:R')).toMatchObject({
+            type: 'BinaryExpr',
+            op: ':',
+            left: { type: 'ColRef', col: 18 },
+            right: { type: 'ColRef', col: 18 },
+        });
+        expect(parseFormula('C(1)')).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'C' },
+        });
+        // 自定义超大 maxCol 下，`TRUE:TRUE` / `FALSE:FALSE`（含表前缀）按成对整列范围解析
+        expect(parseFormula('TRUE:TRUE', { maxCol: 1_000_000 })).toMatchObject({
+            type: 'BinaryExpr',
+            op: ':',
+            left: { type: 'ColRef', col: 364239 },
+            right: { type: 'ColRef', col: 364239 },
+        });
+        expect(parseFormula('Sheet2!TRUE:TRUE', { maxCol: 1_000_000 })).toMatchObject({
+            type: 'ScopedRef',
+            prefix: { sheet: 'Sheet2' },
+            target: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'ColRef', col: 364239 },
+                right: { type: 'ColRef', col: 364239 },
+            },
+        });
+        expect(parseFormula('Sheet2!FALSE:FALSE', { maxCol: 3_000_000 })).toMatchObject({
+            type: 'ScopedRef',
+            prefix: { sheet: 'Sheet2' },
+            target: {
+                type: 'BinaryExpr',
+                op: ':',
+                left: { type: 'ColRef', col: 2768043 },
+                right: { type: 'ColRef', col: 2768043 },
+            },
+        });
         // `#REF!` 参与空白交集与成对整行/整列范围
         expect(parseFormula('#REF! B1')).toMatchObject({
             type: 'BinaryExpr',

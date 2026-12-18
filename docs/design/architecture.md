@@ -104,7 +104,7 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 
 ### 3.5 分层校验与快速失败（fail-fast）
 
-规范中的强制性要求按约束对象分层校验。各层在发现职责范围内的错误时立即抛出类型化错误（`XmlError` / `OpcError` / `DrawingMlError` / `XlsxError` / `PptxError`），不静默修复。
+规范中的强制性要求按约束对象分层校验。各层在发现职责范围内的错误时立即抛出类型化错误（`XmlError` / `OpcError` / `FormulaError` / `DrawingMlError` / `XlsxError` / `PptxError`），不静默修复。
 
 - XML 与 OPC 在读取时拒绝畸形 XML、损坏容器、非法路径和重复条目。
 - Part Model 校验声明本身，包括元素顺序与基数、属性类型与枚举、同一结构内的互斥和依赖关系。

@@ -83,12 +83,19 @@ describe('parser/errors', () => {
         expectParseError('$A:$B#', 'INVALID_REFERENCE');
         expectParseError('$A:B#', 'INVALID_REFERENCE');
         expectParseError('A:$B#', 'INVALID_REFERENCE');
-        // 非成对链式行/列端点与 `#REF!:4` 均在 Excel XML 中触发修复弹窗，拒绝
+        // 非成对链式行/列端点、`#REF!:4` 与 ECMA-376 §18.17.2.5 受限单字母名称 `C`/`R` 均在 Excel XML 中触发修复弹窗，拒绝
         expectParseError('1:3:5', 'INVALID_REFERENCE');
         expectParseError('1:3:$5', 'INVALID_REFERENCE');
         expectParseError('Sheet2!1:3:5', 'INVALID_REFERENCE');
         expectParseError('A:B:$C', 'INVALID_REFERENCE');
         expectParseError('Sheet2!A:B:$C', 'INVALID_REFERENCE');
+        expectParseError('SUM(C)', 'INVALID_REFERENCE');
+        expectParseError('SUM(R)', 'INVALID_REFERENCE');
+        expectParseError('SUM(A:B:C)', 'INVALID_REFERENCE');
+        expectParseError('SUM(Sheet2!A:B:C)', 'INVALID_REFERENCE');
+        expectParseError('SUM(A:B:R)', 'INVALID_REFERENCE');
+        expectParseError('[1]!C', 'INVALID_REFERENCE');
+        expectParseError('Sheet2!R', 'INVALID_REFERENCE');
         expectParseError('#REF!:4', 'INVALID_REFERENCE');
         expectParseError('4:#REF!', 'INVALID_REFERENCE');
         expectParseError('Sheet2!1:2:4:1048577', 'INVALID_REFERENCE');

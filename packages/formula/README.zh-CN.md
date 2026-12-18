@@ -54,7 +54,9 @@ console.log(shiftFormula('SUM(Sheet2!A1:B2)', -1, 0));
 - `tokenizeFormula(source)`：单遍无损词法扫描器，返回带首尾连续 UTF-16 `TextRange`（`[start, end)`）的 `readonly FormulaToken[]`。
 - `parseFormula(source, options?)`：将不含前导 `=` 的 A1 公式解析为只读 `FormulaExpr` AST，支持配置 `maxRow`（默认 `1048576`）、`maxCol`（默认 `16384`）与 `maxDepth`（默认 `256`）。
 - `shiftFormula(source, rowOffset, colOffset, options?)`：按安全整数 `(rowOffset, colOffset)` 无损偏移相对引用；越界按 Excel 规则坍缩为 `#REF!` 并保留表/3D 前缀与未改写原文，支持传入 `ShiftFormulaOptions`。
-- 类型与错误：`FormulaToken`、`FormulaTokenType`、`SheetPrefix`、`StructuredRefItem`、`StructuredRefSpec`、`FormulaExpr`、`ArrayItemExpr`、`NumberLiteral`、`StringLiteral`、`BooleanLiteral`、`ErrorLiteral`、`BinaryOperator`、`UnaryOperator`、`PostfixOperator`、`ParseFormulaOptions`、`ShiftFormulaOptions`、`FormulaError`、`FormulaErrorCode`、`TextRange`。
+- 词法与前缀类型：`FormulaToken`、`FormulaTokenType`、`SheetPrefix`、`StructuredRefItem`、`StructuredRefSpec`。
+- AST 与配置类型：`FormulaExpr`、`ArrayItemExpr`、`NumberLiteral`、`StringLiteral`、`BooleanLiteral`、`ErrorLiteral`、`BinaryOperator`、`UnaryOperator`、`PostfixOperator`、`ParseFormulaOptions`、`ShiftFormulaOptions`。
+- 错误与位置类型：`FormulaError`、`FormulaErrorCode`、`TextRange`。
 
 ## 许可
 
