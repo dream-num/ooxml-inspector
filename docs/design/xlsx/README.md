@@ -69,6 +69,7 @@ packages/xlsx/
 │   │   ├── pivot-table/              # xl/pivotTables/pivotTable*.xml
 │   │   ├── comments/                 # xl/comments*.xml
 │   │   ├── metadata/                 # xl/metadata.xml（含强类型 DynamicArrayPropertiesExtension）
+│   │   ├── connections/              # xl/connections.xml
 │   │   ├── calc-chain/               # xl/calcChain.xml
 │   │   ├── doc-props/                # docProps/app.xml & docProps/custom.xml
 │   │   ├── external-links/           # xl/externalLinks/externalLink*.xml
@@ -162,6 +163,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时按关系顺序解析，按路径复用 Part 并缓存 | 名称、缓存 ID、数据标题、`location`、`extLst` |
 | `xl/comments*.xml` | `CommentsPart` | `ws.parts.comments()` | 首次调 `ws.parts.comments()`、`ws.comments()` 或 `FCell.comment()`；按路径复用 Part 并缓存 | `authors`、单格 `commentList`（含富文本 `text`）、`extLst` |
 | `xl/metadata.xml` | `MetadataPart` | `wb.parts.metadata()` | 首次调 `wb.parts.metadata()`；`FWorkbook` 缓存 | `metadataTypes`、`metadataStrings`、`futureMetadata`（`DynamicArrayPropertiesExtension`）、`cellMetadata`、`valueMetadata`、`extLst` |
+| `xl/connections.xml` | `ConnectionsPart` | `wb.parts.connections()` | 首次调用后由 `FWorkbook` 缓存 | 连接列表、文本导入设置与字段、连接的 `extLst` |
 | `xl/calcChain.xml` | `CalcChainPart` | `wb.parts.calcChain()` | 首次调 `wb.parts.calcChain()`；`FWorkbook` 缓存 | 至少 1 条 `<c>`（`i` 不做前项继承推断）、`extLst` |
 | `docProps/core.xml` | `CoreProperties` | `wb.parts.coreProperties()` | 首次调 `wb.parts.coreProperties()` 或 `rawPackage.coreProperties()`；`Package` 缓存 | 由 `@ooxml-inspector/opc` 解析（ECMA-376 Part 2 §11，无 `<extLst>`） |
 | `docProps/app.xml` | `ExtendedPropertiesPart` | `wb.parts.extendedProperties()` | 首次调 `wb.parts.extendedProperties()`；`FWorkbook` 缓存 | 标量属性、`HeadingPairs`、`TitlesOfParts`（无 `<extLst>`） |
@@ -176,6 +178,12 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | `xdr:` 3 类锚点与 5 类对象，内部 `a:` 子树委托 `drawingml`（`CT_Drawing` 规范无 `<extLst>`） |
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调 `parts.charts()`；按路径缓存 | 由 `@ooxml-inspector/drawingml` 提供，含 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
+
+`WorkbookParts.connections()` 沿工作簿的单条内部关系加载连接，缺少关系时返回 `undefined`。`ConnectionsPart.connections` 按文档顺序保留各项声明。读取时不访问数据源，不刷新查询，也不核对其他 Part 的 `connectionId`。
+
+- `Connection` 按两版 XSD 要求 `id` 和 `refreshedVersion`，包括标记为删除的条目。ID 按数值判重，已声明的名称按解码后的字符串区分大小写判重。`type` 按无符号整数保留，以覆盖数据模型扩展使用的类型码。名称、类型、刷新间隔等沿用 XSD 的可选性和范围。
+- `textPr` 保留导入模式和全部分隔符声明。分隔符按解码后的单个 Unicode 码点校验。`fileType` 与 `characterSet` 或 `codePage` 互斥。Transitional 允许后两者同时声明，Strict 禁止 `codePage`。读取器不选择编码，不查询字符集注册表。`textFields.count` 与实际字段数分别保留，省略的起始位置保持 `undefined`。
+- 连接下的 `dbPr`、`olapPr`、`webPr` 与 `parameters` 仅校验出现位置与次数，内容可通过 `xmlDocument()` 查看。`extLst` 中的扩展按 `UnknownExtension` 保留。
 
 `WorksheetParts.pivotTables()` 按工作表关系文件中的顺序读取 `pivotTable` 内部目标。重复引用保留位置，同路径复用同一实例。无此类关系时返回空数组，全部解析成功后才缓存数组。读取定义时保留 `cacheId`，不加载缓存或检查跨 Part 一致性。`PivotLocation.ref` 保留声明的区域原文，不根据报表筛选项扩大区域。省略的 `rowPageCount` 和 `colPageCount` 为 `undefined`。字段、行列轴和筛选等区块可通过 `xmlDocument()` 查看。
 
@@ -214,6 +222,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 | `INVALID_PIVOT_TABLE` | 透视表关系指向外部或缺失的目标，定义根元素、顶层子元素顺序或基数、必填属性、`location` 或扩展容器结构非法 |
 | `INVALID_COMMENTS` | `comments` 关系多于一个、目标 Part 缺失、`comments*.xml` 根节点不是 `<comments>`，缺少 `<authors>`/`<commentList>`/`<text>`、属性非法，或 [Facade 查询批注](./facade.md#22-工作表区域与单元格srcfacadeworksheet)时作者索引越界 |
 | `INVALID_METADATA` | `sheetMetadata` 关系多于一个、目标 Part 缺失、`metadata.xml` 根节点不是 `<metadata>`，或子区块乱序、缺失必填项或已知扩展载荷非法 |
+| `INVALID_CONNECTIONS` | 工作簿的 `connections` 关系重复、目标在包外或缺失，连接集合为空，连接 ID 或已声明名称重复，已建模的属性、子元素顺序或基数非法 |
 | `INVALID_CALC_CHAIN` | `calcChain` 关系多于一个、目标 Part 缺失、`calcChain.xml` 根节点不是 `<calcChain>`，或为空、子元素乱序或属性非法 |
 | `INVALID_EXTENDED_PROPERTIES` | `extended-properties` 关系多于一个、目标 Part 缺失、`docProps/app.xml` 根节点不是 `<Properties>`，或重复/未知子元素、变体向量或标量值非法 |
 | `INVALID_CUSTOM_PROPERTIES` | `custom-properties` 关系多于一个、目标 Part 缺失、`docProps/custom.xml` 根节点不是 `<Properties>`，或 `<property>` 缺失必填项、`pid < 2`、重复 `(fmtid, pid)` 或变体值非法 |
@@ -267,6 +276,7 @@ Part Model 按 [MS-XLSX §2.6.30](../../research/xlsx/worksheet/x14-data-bars.md
 26. [theme.md](../../research/drawingml/theme.md) 与 [chart.md](../../research/drawingml/chart.md)：DrawingML `xl/theme/theme*.xml`（`a:theme`）与 `xl/charts/chart*.xml`（`c:chartSpace`）。
 27. [tile.md](../../research/drawingml/main/tile.md) 记录形状、图片与图表背景的平铺属性。
 28. [形状几何与调整值](../../research/drawingml/main/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。
+29. [工作簿连接与文本导入](../../research/xlsx/connections.md) 记录分隔符、定宽字段和编码的重存差异。
 
 ## 6. 增量扩展约定
 
