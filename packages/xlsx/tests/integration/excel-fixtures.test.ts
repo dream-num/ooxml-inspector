@@ -2729,6 +2729,242 @@ it('读取原生和调整后的切片器视图，保留默认属性省略', () =
     ]);
 });
 
+it('标准公式按 dxfId 引用样式表，跨表公式直接携带 x14:dxf', () => {
+    const wb = openWorkbook(loadFixture('excel-native/worksheet/x14-differential-formats.xlsx'));
+    const ws = wb.worksheet('Scales')?.parts.worksheet;
+    const ext = ws?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+    expect(ws?.conditionalFormattings).toMatchObject([
+        {
+            sqref: 'A1:A5',
+            cfRules: [{ type: 'expression', dxfId: 1, formulas: ['A1>0'] }],
+        },
+    ]);
+    const rule = ext.conditionalFormattings[0]?.cfRules[0];
+    expect(rule).toMatchObject({
+        type: 'expression',
+        priority: 2,
+        stopIfTrue: true,
+        f: ['B1>Bounds!$B$1'],
+        dxf: {
+            font: { b: true, i: false, color: { rgb: 'FF123456' } },
+            numFmt: { numFmtId: 176, formatCode: '0.000%' },
+            fill: { patternFill: { bgColor: { rgb: 'FFFFE080' } } },
+        },
+    });
+    expect(rule).not.toHaveProperty('dxfId');
+    const standard = wb.parts.styles()?.dxfs[1];
+    expect(rule?.dxf).toStrictEqual(standard);
+    expect(rule?.dxf).not.toBe(standard);
+});
+
+it('内联差量格式保留六个样式分量、双操作数规则和空声明', () => {
+    const ws = openWorkbook(loadFixture('excel-resaved/worksheet/x14-inline-dxfs.xlsx')).worksheet(
+        'Scales',
+    )?.parts.worksheet;
+    const ext = ws?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+    const bgColor = { theme: 5, tint: 0.39997558519241921 };
+    expect(ext.conditionalFormattings).toMatchObject([
+        {
+            sqref: { text: 'B1:B5' },
+            cfRules: [
+                {
+                    type: 'expression',
+                    priority: 2,
+                    dxf: {
+                        font: { b: true, i: true, color: { rgb: 'FF123456' } },
+                        numFmt: { numFmtId: 176, formatCode: '0.0000' },
+                        fill: { patternFill: { bgColor } },
+                        alignment: { horizontal: 'center', wrapText: true },
+                        border: { bottom: { style: 'thin', color: { rgb: 'FF00AA00' } } },
+                        protection: { locked: false, hidden: true },
+                    },
+                },
+            ],
+        },
+        {
+            sqref: { text: 'C1:C5' },
+            cfRules: [
+                {
+                    type: 'cellIs',
+                    operator: 'between',
+                    f: ['Bounds!$A$1', 'Bounds!$C$1'],
+                    dxf: { font: undefined, fill: { patternFill: { bgColor } } },
+                },
+            ],
+        },
+        {
+            sqref: { text: 'D1:D5' },
+            cfRules: [{ type: 'expression', dxf: { font: undefined, fill: undefined } }],
+        },
+    ]);
+});
+
+it('区分标准交通灯、x14 星级和五格方框', () => {
+    const sheet = openWorkbook(loadFixture('excel-native/worksheet/x14-icon-sets.xlsx')).worksheet(
+        'Icons',
+    )?.parts.worksheet;
+    expect(sheet?.conditionalFormattings).toMatchObject([
+        {
+            sqref: 'A1:A5',
+            cfRules: [{ priority: 1, type: 'iconSet', iconSet: { iconSet: undefined } }],
+        },
+    ]);
+    const ext = sheet?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少 x14 图标集');
+    expect(ext.conditionalFormattings).toMatchObject([
+        {
+            sqref: { text: 'B1:B5' },
+            cfRules: [
+                {
+                    priority: 2,
+                    type: 'iconSet',
+                    iconSet: {
+                        iconSet: '3Stars',
+                        reverse: true,
+                        showValue: false,
+                        custom: undefined,
+                        cfIcons: [],
+                        cfvos: [
+                            { type: 'percent', f: '0' },
+                            { type: 'percent', f: '33' },
+                            { type: 'percent', f: '67' },
+                        ],
+                    },
+                },
+            ],
+        },
+        {
+            sqref: { text: 'C1:C5' },
+            cfRules: [
+                {
+                    priority: 3,
+                    type: 'iconSet',
+                    iconSet: {
+                        iconSet: '5Boxes',
+                        reverse: undefined,
+                        showValue: undefined,
+                        cfvos: [{ f: '0' }, { f: '20' }, { f: '40' }, { f: '60' }, { f: '80' }],
+                    },
+                },
+            ],
+        },
+    ]);
+});
+
+it('读取 Excel 重存的混合图标与严格大于阈值', () => {
+    const sheet = openWorkbook(
+        loadFixture('excel-resaved/worksheet/x14-custom-icons.xlsx'),
+    ).worksheet('Icons')?.parts.worksheet;
+    const ext = sheet?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少自定义图标');
+    expect(ext.conditionalFormattings[0]?.cfRules[0]?.iconSet).toMatchObject({
+        iconSet: '3Triangles',
+        custom: true,
+        showValue: false,
+        cfvos: [{ gte: undefined }, { gte: false, f: '33' }, { gte: undefined }],
+        cfIcons: [
+            { iconSet: 'NoIcons', iconId: 0 },
+            { iconSet: '3Triangles', iconId: 1 },
+            { iconSet: '3Stars', iconId: 2 },
+        ],
+    });
+});
+
+it('同表和跨表的色阶规则分别进入标准节点和 x14 扩展', () => {
+    const sheet = openWorkbook(
+        loadFixture('excel-native/worksheet/x14-color-scales.xlsx'),
+    ).worksheet('Scales')?.parts.worksheet;
+    expect(sheet?.conditionalFormattings).toMatchObject([
+        {
+            sqref: 'A1:A5',
+            cfRules: [{ priority: 1, colorScale: { cfvos: [{ type: 'min' }, { type: 'max' }] } }],
+        },
+        {
+            sqref: 'B1:B5',
+            cfRules: [
+                {
+                    priority: 2,
+                    colorScale: {
+                        cfvos: [
+                            { type: 'min' },
+                            { type: 'percentile', val: '50' },
+                            { type: 'max' },
+                        ],
+                    },
+                },
+            ],
+        },
+        { sqref: 'C1:C5', cfRules: [{ priority: 3, formulas: ['C1>0'] }] },
+    ]);
+    const ext = sheet?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少 x14 条件格式');
+    expect(ext.uri).toBe('{78C0D931-6437-407d-A8EE-F0AAD7539E65}');
+    expect(ext.conditionalFormattings).toMatchObject([
+        {
+            sqref: { text: 'D1:D5' },
+            cfRules: [
+                {
+                    type: 'colorScale',
+                    priority: 4,
+                    activePresent: true,
+                    f: ['D1>Bounds!$A$1'],
+                    colorScale: {
+                        cfvos: [
+                            { type: 'min', f: undefined },
+                            { type: 'percentile', f: '50' },
+                            { type: 'max', f: undefined },
+                        ],
+                        colors: [{ rgb: 'FFF8696B' }, { rgb: 'FFFFEB84' }, { rgb: 'FF63BE7B' }],
+                    },
+                },
+            ],
+        },
+    ]);
+});
+
+it('x14 两色色阶的数值和百分比与三色色阶的跨表阈值保留原文和颜色顺序', () => {
+    const sheet = openWorkbook(
+        loadFixture('excel-resaved/worksheet/x14-scale-thresholds.xlsx'),
+    ).worksheet('Scales')?.parts.worksheet;
+    const ext = sheet?.extLst[0];
+    if (ext?.type !== 'conditionalFormattings') throw new Error('缺少 x14 条件格式');
+    const theme = { theme: 4, tint: -0.249977111117893 };
+    expect(ext.conditionalFormattings).toMatchObject([
+        {
+            sqref: { text: 'C1:C5' },
+            cfRules: [
+                {
+                    f: ['C1>Bounds!$A$1'],
+                    colorScale: {
+                        cfvos: [
+                            { type: 'num', f: '-10' },
+                            { type: 'percent', f: '95' },
+                        ],
+                        colors: [theme, { rgb: 'FF63BE7B' }],
+                    },
+                },
+            ],
+        },
+        {
+            sqref: { text: 'D1:D5' },
+            cfRules: [
+                {
+                    f: ['D1>Bounds!$A$1'],
+                    colorScale: {
+                        cfvos: ['A', 'B', 'C'].map((col) => ({
+                            type: 'formula',
+                            f: `Bounds!$${col}$1`,
+                        })),
+                        colors: [{ rgb: 'FFF8696B' }, { rgb: 'FFFFEB84' }, theme],
+                    },
+                },
+            ],
+        },
+    ]);
+});
+
 describe('Excel 工作表合并计算', () => {
     it('按需读取合并计算所在的工作表时拒绝冲突的来源', () => {
         const parts = unzipSync(loadFixture('excel-native/worksheet/data-consolidate-links.xlsx'));
