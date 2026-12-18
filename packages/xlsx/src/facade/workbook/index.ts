@@ -3,6 +3,9 @@ import type { ThemePart } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
 import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
+import { parseSlicerCachePart } from '../../parts/slicer-cache/index.js';
+import type { SlicerCacheDefinitionPart } from '../../parts/slicer-cache/model.js';
+import { lazySlicerCaches } from '../shared/slicer-parts.js';
 
 import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS, isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
@@ -107,6 +110,8 @@ export interface WorkbookTableMatch {
 export interface WorkbookParts {
     /** `xl/workbook.xml` 忠实只读模型。 */
     readonly workbook: WorkbookPart;
+    /** 按工作簿中的引用顺序读取切片器缓存，保留重复引用。 */
+    slicerCaches(): readonly SlicerCacheDefinitionPart[];
     /** 按需流式解析并缓存 `xl/sharedStrings.xml`（不含 `sharedStrings` 关系时返回 `undefined`）。 */
     sharedStrings(): SharedStringsPart | undefined;
     /** 按需流式解析并缓存 `xl/styles.xml`（不含 `styles` 关系时返回 `undefined`）。 */
@@ -246,6 +251,14 @@ export class FWorkbook {
 
         this.parts = {
             workbook: part,
+            slicerCaches: lazySlicerCaches(
+                this.rawPart,
+                () =>
+                    part.extLst.flatMap((ext) =>
+                        ext.type === 'slicerCaches' ? ext.slicerCaches : [],
+                    ),
+                parseSlicerCachePart,
+            ),
             sharedStrings: createLazySingleRelPart({
                 source: this.rawPart,
                 ownerLabel: 'Workbook',
@@ -746,8 +759,7 @@ export class FWorkbook {
                 () => this.sharedStrings(),
                 () => this.parts.sharedStrings(),
                 (id) => this.person(id),
-                (ownerRawPart, rId) => this.relLoader.resolveDrawingForPart(ownerRawPart, rId),
-                (drawing) => this.relLoader.resolveChartsForDrawing(drawing),
+                this.relLoader,
             );
             this.tabCache[tabIndex] = ws;
             return ws;

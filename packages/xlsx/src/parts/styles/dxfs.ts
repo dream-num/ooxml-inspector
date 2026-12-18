@@ -47,12 +47,13 @@ export function readDxfs(r: XmlReader, partPath: string): readonly Dxf[] {
         if (!isSpreadsheetTag(child, 'dxf')) {
             return;
         }
-        dxfs.push(readDxf(r, partPath));
+        dxfs.push(readDxf(r, partPath, 'dxfs'));
     });
     return dxfs;
 }
 
-function readDxf(r: XmlReader, partPath: string): Dxf {
+// x14:dxf 的容器属于扩展命名空间，直接子元素使用 SpreadsheetML。
+export function readDxf(r: XmlReader, partPath: string, parent: 'dxfs' | 'cfRule'): Dxf {
     let font: Font | undefined;
     let numFmt: NumFmt | undefined;
     let fill: Fill | undefined;
@@ -62,27 +63,34 @@ function readDxf(r: XmlReader, partPath: string): Dxf {
     let lastOrder = -1;
 
     r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace)) {
+        const order = isSpreadsheetNs(child.namespace)
+            ? DXF_CHILD_ORDER.get(child.name)
+            : undefined;
+        if (order === undefined) {
+            if (parent === 'cfRule') {
+                throw new XlsxError(
+                    'INVALID_STYLES',
+                    `Unexpected <${child.name}> inside <x14:dxf> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
             return;
         }
-        const order = DXF_CHILD_ORDER.get(child.name);
-        if (order !== undefined) {
-            if (order === lastOrder) {
-                throw new XlsxError(
-                    'INVALID_STYLES',
-                    `Duplicate <${child.name}> element inside <dxf> in ${partPath}`,
-                    { path: partPath },
-                );
-            }
-            if (order < lastOrder) {
-                throw new XlsxError(
-                    'INVALID_STYLES',
-                    `Invalid element order for <${child.name}> inside <dxf> in ${partPath}`,
-                    { path: partPath },
-                );
-            }
-            lastOrder = order;
+        if (order === lastOrder) {
+            throw new XlsxError(
+                'INVALID_STYLES',
+                `Duplicate <${child.name}> element inside <dxf> in ${partPath}`,
+                { path: partPath },
+            );
         }
+        if (order < lastOrder) {
+            throw new XlsxError(
+                'INVALID_STYLES',
+                `Invalid element order for <${child.name}> inside <dxf> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        lastOrder = order;
 
         switch (child.name) {
             case 'font':

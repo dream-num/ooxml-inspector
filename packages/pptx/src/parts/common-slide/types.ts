@@ -1,0 +1,186 @@
+import type {
+    DrawingBlipFill,
+    DrawingColor,
+    DrawingFill,
+    DrawingGroupShapeProperties,
+    DrawingNonVisualProps,
+    DrawingShapeProperties,
+    DrawingTextBody,
+    DrawingTransform2D,
+} from '@ooxml-inspector/drawingml';
+import type { UnknownExtension } from '../shared/ext-lst.js';
+
+/** @public */
+export type CommonSlideExtension = UnknownExtension;
+
+/** @public */
+export interface CommonSlideData {
+    readonly name: string | undefined;
+    readonly bg: SlideBackground | undefined;
+    readonly spTree: GroupShapeObject;
+    readonly extLst: readonly CommonSlideExtension[];
+}
+
+export const BLACK_WHITE_MODES = [
+    'clr',
+    'auto',
+    'gray',
+    'ltGray',
+    'invGray',
+    'grayWhite',
+    'blackGray',
+    'blackWhite',
+    'black',
+    'white',
+    'hidden',
+] as const;
+/** @public */
+export type BlackWhiteMode = (typeof BLACK_WHITE_MODES)[number];
+
+/** @public */
+export type SlideBackground =
+    | {
+          readonly type: 'bgPr';
+          readonly bwMode: BlackWhiteMode | undefined;
+          readonly shadeToTitle: boolean | undefined;
+          readonly fill: DrawingFill;
+          readonly extLst: readonly CommonSlideExtension[];
+      }
+    | {
+          readonly type: 'bgRef';
+          readonly bwMode: BlackWhiteMode | undefined;
+          readonly idx: number;
+          readonly color: DrawingColor | undefined;
+      };
+
+export const PLACEHOLDER_TYPES = [
+    'title',
+    'body',
+    'ctrTitle',
+    'subTitle',
+    'dt',
+    'sldNum',
+    'ftr',
+    'hdr',
+    'obj',
+    'chart',
+    'tbl',
+    'clipArt',
+    'dgm',
+    'media',
+    'sldImg',
+    'pic',
+] as const;
+/** @public */
+export type PlaceholderType = (typeof PLACEHOLDER_TYPES)[number];
+/** @public */
+export type PlaceholderOrient = 'horz' | 'vert';
+/** @public */
+export type PlaceholderSize = 'full' | 'half' | 'quarter';
+
+/** @public */
+export interface ModifiedExtensions {
+    readonly extLst: readonly CommonSlideExtension[];
+    readonly extLstMod: boolean | undefined;
+}
+
+/** @public */
+export interface Placeholder extends ModifiedExtensions {
+    readonly type: PlaceholderType | undefined;
+    readonly orient: PlaceholderOrient | undefined;
+    readonly sz: PlaceholderSize | undefined;
+    readonly idx: number | undefined;
+    readonly hasCustomPrompt: boolean | undefined;
+}
+
+/** @public */
+export interface NonVisualAppProps {
+    readonly isPhoto: boolean | undefined;
+    readonly userDrawn: boolean | undefined;
+    readonly ph: Placeholder | undefined;
+    readonly extLst: readonly CommonSlideExtension[];
+}
+
+interface ShapeBase extends ModifiedExtensions {
+    readonly cNvPr: DrawingNonVisualProps;
+    readonly nvPr: NonVisualAppProps;
+}
+
+/** @public */
+export interface ShapeObject extends ShapeBase {
+    readonly type: 'sp';
+    readonly useBgFill: boolean | undefined;
+    readonly txBox: boolean | undefined;
+    readonly spPr: DrawingShapeProperties;
+    readonly txBody: DrawingTextBody | undefined;
+}
+
+/** @public */
+export interface PictureObject extends ShapeBase {
+    readonly type: 'pic';
+    readonly blipFill: DrawingBlipFill;
+    readonly spPr: DrawingShapeProperties;
+}
+
+/** @public */
+export interface ConnectorObject extends ShapeBase {
+    readonly type: 'cxnSp';
+    readonly spPr: DrawingShapeProperties;
+}
+
+/** @public */
+export interface GroupShapeObject extends ShapeBase {
+    readonly type: 'grpSp';
+    readonly grpSpPr: DrawingGroupShapeProperties;
+    readonly children: readonly ShapeTreeObject[];
+}
+
+/** @public */
+export interface SlideGraphic {
+    readonly uri: string;
+    readonly chartRId: string | undefined;
+    readonly chartExRId: string | undefined;
+}
+
+/** @public */
+export interface GraphicFrameObject extends ShapeBase {
+    readonly type: 'graphicFrame';
+    readonly bwMode: BlackWhiteMode | undefined;
+    readonly xfrm: DrawingTransform2D;
+    readonly graphic: SlideGraphic;
+}
+
+/** @public */
+export interface ContentPartObject {
+    readonly type: 'contentPart';
+    readonly rId: string;
+}
+
+/** @public */
+export interface AlternateContentFallback {
+    readonly objects: readonly ShapeTreeObject[];
+}
+
+/** @public */
+export interface AlternateContentChoice {
+    readonly objects: readonly ShapeTreeObject[];
+    readonly requires: string;
+    readonly requiresNamespaces: readonly string[];
+}
+
+/** @public */
+export interface AlternateContentObject {
+    readonly type: 'alternateContent';
+    readonly choices: readonly AlternateContentChoice[];
+    readonly fallback: AlternateContentFallback | undefined;
+}
+
+/** @public */
+export type ShapeTreeObject =
+    | ShapeObject
+    | PictureObject
+    | ConnectorObject
+    | GroupShapeObject
+    | GraphicFrameObject
+    | ContentPartObject
+    | AlternateContentObject;
