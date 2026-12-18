@@ -128,7 +128,7 @@ try {
 | --- | --- | --- |
 | 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层统一入口包（当前支持 `.xlsx` 与 `.pptx`，`.docx` 尚未支持） |
 | 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree |
-| 格式层 | [`@ooxml-inspector/pptx`](./packages/pptx/README.zh-CN.md) | PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口（`openPresentation`，`FPresentation`、`FSlide`、`FSlideObject`、`NotesSlidePart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart`、`slide.parts.charts()` 与 `slide.parts.chartExs()`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree |
+| 格式层 | [`@ooxml-inspector/pptx`](./packages/pptx/README.zh-CN.md) | PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口（`openPresentation`，`FPresentation`、`FSlide`、`FSlideObject`、`NotesSlidePart`、`NotesMasterPart`、`HandoutMasterPart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart`、`slide.parts.charts()` 与 `slide.parts.chartExs()`），提供 Facade、流式 Part Model 与 Part 级按需 XML Tree |
 | 共享层（内部） | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.zh-CN.md) | 供格式包复用的 DrawingML（`a:` 主题/颜色/形状/文本框 + `c:` 图表 + `cs:` 图表样式/配色 + `cx:` ChartEx）流式解析内部共享包 |
 | 基础层 | [`@ooxml-inspector/formula`](./packages/formula/README.zh-CN.md) | 零运行时依赖的 SpreadsheetML 公式包：无损 A1 词法扫描（`tokenizeFormula`）、只读 AST 解析（`parseFormula`）与无损引用偏移（`shiftFormula`） |
 | 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器：ZIP 解包、Part 路径、忠实 `[Content_Types].xml`、`*.rels` 与 `docProps/core.xml` 模型及按需 `xmlDocument()` |

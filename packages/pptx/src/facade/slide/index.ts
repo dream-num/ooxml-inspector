@@ -2,6 +2,7 @@ import type { ChartExPart, ChartPart, ThemePart } from '@ooxml-inspector/drawing
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 import type { ShapeTreeObject } from '../../parts/common-slide/index.js';
+import type { NotesMasterPart } from '../../parts/notes-master/index.js';
 import type { NotesSlidePart } from '../../parts/notes-slide/index.js';
 import type { SlideLayoutPart } from '../../parts/slide-layout/index.js';
 import type { SlideMasterPart } from '../../parts/slide-master/index.js';
@@ -19,6 +20,8 @@ export interface SlideParts {
     chartExs(): readonly ChartExPart[];
     /** 读取本页关联的备注页，无对应关系时返回 undefined。 */
     notesSlide(): NotesSlidePart | undefined;
+    /** 仅读取本页备注页关联的备注母版。 */
+    notesMaster(): NotesMasterPart | undefined;
     slideLayout(): SlideLayoutPart | undefined;
     slideMaster(): SlideMasterPart | undefined;
     /** 经版式和母版读取主题，不合并 themeOverride。 */

@@ -11,6 +11,10 @@ import type { XmlDocument } from '@ooxml-inspector/xml';
 
 import { isOfficeRelType } from '../../common/namespace.js';
 import { PptxError } from '../../errors.js';
+import { parseHandoutMasterPart } from '../../parts/handout-master/index.js';
+import type { HandoutMasterPart } from '../../parts/handout-master/index.js';
+import { parseNotesMasterPart } from '../../parts/notes-master/index.js';
+import type { NotesMasterPart } from '../../parts/notes-master/index.js';
 import { parseNotesSlidePart } from '../../parts/notes-slide/index.js';
 import type { NotesSlidePart } from '../../parts/notes-slide/index.js';
 import { parsePresentationPart } from '../../parts/presentation/index.js';
@@ -48,6 +52,10 @@ export interface PresentationParts {
     slideMasters(): readonly SlideMasterPart[];
     /** 按母版及其版式引用顺序读取，保留重复引用。 */
     slideLayouts(): readonly SlideLayoutPart[];
+    /** 按主 Part 的讲义母版引用读取。 */
+    handoutMaster(): HandoutMasterPart | undefined;
+    /** 按主 Part 的备注母版引用读取。 */
+    notesMaster(): NotesMasterPart | undefined;
     /** 仅读取主 Part 直接关联的主题。 */
     theme(): ThemePart | undefined;
     coreProperties(): CoreProperties | undefined;
@@ -79,8 +87,8 @@ function resolvePresentationPart(pkg: Package): Part {
     return part;
 }
 
-type SingleRelKind = 'notesSlide' | 'slideLayout' | 'slideMaster' | 'theme';
-type RelKind = 'slide' | 'chart' | 'chartEx' | SingleRelKind;
+type SingleRelKind = 'notesMaster' | 'notesSlide' | 'slideLayout' | 'slideMaster' | 'theme';
+type RelKind = 'handoutMaster' | 'slide' | 'chart' | 'chartEx' | SingleRelKind;
 
 function relationshipError(kind: RelKind, message: string, path: string) {
     switch (kind) {
@@ -89,6 +97,10 @@ function relationshipError(kind: RelKind, message: string, path: string) {
         case 'chart':
         case 'chartEx':
             return new DrawingMlError('INVALID_CHART', message, { path });
+        case 'handoutMaster':
+            return new PptxError('INVALID_HANDOUT_MASTER', message, { path });
+        case 'notesMaster':
+            return new PptxError('INVALID_NOTES_MASTER', message, { path });
         case 'notesSlide':
             return new PptxError('INVALID_NOTES_SLIDE', message, { path });
         case 'slideLayout':
@@ -113,6 +125,21 @@ function resolvePart(source: Part, rId: string, kind: RelKind): Part {
     const path = valid ? (source.resolveRelTarget(rId) ?? source.path) : source.path;
     const message = `Cannot resolve internal ${kind} relationship ${JSON.stringify(rId)} from ${source.path}`;
     throw relationshipError(kind, message, path);
+}
+
+function lazyMaster<T>(
+    source: Part,
+    entry: { readonly rId: string } | undefined,
+    kind: 'notesMaster' | 'handoutMaster',
+    cache: Map<string, T>,
+    parse: (part: Part) => T,
+): () => T | undefined {
+    if (!entry) return () => undefined;
+    let cached: T | undefined;
+    return () => {
+        cached ??= parseCached(resolvePart(source, entry.rId, kind), cache, parse);
+        return cached;
+    };
 }
 
 /** 前置关系和目标解析都成功后才缓存，包含无对应关系的情况。 */
@@ -168,6 +195,8 @@ export class FPresentation {
     private readonly entriesById = new Map<number, PresentationSlideEntry>();
     private readonly slideCache: FSlide[] = [];
     private readonly slideParts = new Map<string, ReturnType<typeof parseSlidePartWithVariant>>();
+    private readonly handoutMasterParts = new Map<string, HandoutMasterPart>();
+    private readonly notesMasterParts = new Map<string, NotesMasterPart>();
     private readonly notesSlideParts = new Map<string, NotesSlidePart>();
     private readonly chartExParts = new Map<string, ChartExPart>();
     private readonly chartParts = new Map<string, ChartPart>();
@@ -218,6 +247,20 @@ export class FPresentation {
                     );
                 return layouts;
             },
+            handoutMaster: lazyMaster(
+                this.rawPart,
+                presentationPart.handoutMasterId,
+                'handoutMaster',
+                this.handoutMasterParts,
+                parseHandoutMasterPart,
+            ),
+            notesMaster: lazyMaster(
+                this.rawPart,
+                presentationPart.notesMasterId,
+                'notesMaster',
+                this.notesMasterParts,
+                parseNotesMasterPart,
+            ),
             theme: lazySingleRelPart(() => this.rawPart, 'theme', this.themeParts, parseThemePart),
             presentation: presentationPart,
             coreProperties: () => pkg.coreProperties(),
@@ -264,6 +307,12 @@ export class FPresentation {
             this.notesSlideParts,
             parseNotesSlidePart,
         );
+        const notesMaster = lazySingleRelPart(
+            () => notesSlide()?.rawPart,
+            'notesMaster',
+            this.notesMasterParts,
+            parseNotesMasterPart,
+        );
         const slideLayout = lazySingleRelPart(
             () => part,
             'slideLayout',
@@ -296,7 +345,7 @@ export class FPresentation {
                     this.chartExParts,
                     parseChartExPart,
                 ),
-            { notesSlide, slideLayout, slideMaster, theme },
+            { notesSlide, notesMaster, slideLayout, slideMaster, theme },
         );
         this.slideCache[index] = handle;
         return handle;

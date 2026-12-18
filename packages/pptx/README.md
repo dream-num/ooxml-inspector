@@ -4,7 +4,7 @@ English | [中文](./README.zh-CN.md)
 
 Read-only PresentationML (`.pptx` / `.pptm` / `.potx`) inspector in pure TypeScript with three progressive inspection levels: **Facade · Part Model · XML Tree**.
 
-Inspect presentations, slides, notes slides, layouts, masters, themes, shape trees, standard and extended charts, and OPC core properties on demand. Use `pres.rawPackage` to inspect notes masters, handout masters, and comments.
+Inspect presentations, slides, notes slides, layouts, slide/notes/handout masters, themes, shape trees, standard and extended charts, and OPC core properties on demand. Use `pres.rawPackage` to inspect comments, presentation properties, and view properties.
 
 ## Runtime & Dependencies
 
@@ -33,6 +33,7 @@ try {
 
     // 2. Part Model: 1:1 faithful presentation.xml, masters, layouts, theme & OPC core properties
     console.log(pres.parts.presentation.sldMasterIds);
+    console.log(pres.parts.notesMaster()?.notesStyle, pres.parts.handoutMaster()?.clrMap);
     console.log(pres.parts.presentation.defaultTextStyle?.lvl1pPr?.defRPr?.sz);
     console.log(pres.parts.slideMasters()[0]?.txStyles?.bodyStyle?.lvl1pPr?.bullet);
     console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
@@ -45,6 +46,7 @@ try {
         console.log(slide.slideNumber, slide.hidden, slide.objects().map(o => o.kind));
         for (const shape of slide.shapes()) console.log(shape.name, shape.text());
         console.log(slide.parts.notesSlide()?.cSld.spTree.children);
+        console.log(slide.parts.notesMaster()?.cSld.bg);
         console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
         console.log(slide.slideId, slide.path, slide.parts.slide.cSld.spTree.children);
         console.log(slide.parts.slide.clrMapOvr, slide.parts.charts(), slide.parts.chartExs());
@@ -59,7 +61,7 @@ try {
     // 4. XML Tree & OPC: on-demand Part-level XmlDocument and raw OPC package
     console.log(pres.xmlDocument().findFirst('modifyVerifier')?.rawStr());
     console.log(pres.parts.slideMasters()[0]?.xmlDocument().findFirst('timing')?.rawStr());
-    console.log(pres.rawPackage.part('/ppt/notesMasters/notesMaster1.xml')?.text());
+    console.log(pres.rawPackage.part('/ppt/presProps.xml')?.text());
 } catch (err) {
     if (err instanceof PptxError || err instanceof DrawingMlError) {
         console.error(err.code, err.path, err.message);
@@ -79,6 +81,8 @@ Use `shape.isTextBox` for a boolean or `shape.partModel.cNvSpPr.txBox` to distin
 
 `pres.parts.slideMasters()` and `slideLayouts()` follow master and layout references in document order, preserving duplicates. `pres.parts.theme()` reads the presentation's direct theme. `slide.parts.theme()` follows the slide's layout and master without falling back to the presentation theme or merging `themeOverride`. Missing optional relationships return `undefined`. All accessors in one presentation share instances by canonical path. Layout and master errors raise `INVALID_SLIDE_LAYOUT` and `INVALID_SLIDE_MASTER` respectively. Theme errors raise `DrawingMlError('INVALID_THEME')`.
 
+`pres.parts.notesMaster()` and `pres.parts.handoutMaster()` follow the presentation’s master references and return `undefined` for omitted references. `slide.parts.notesMaster()` follows the slide’s notes page and returns `undefined` if that page or its master relationship is absent. Invalid master references or declarations raise `INVALID_NOTES_MASTER` or `INVALID_HANDOUT_MASTER` respectively.
+
 `slide.parts.notesSlide()` returns the associated `NotesSlidePart` or `undefined` if the slide has no notes relationship. Inspect the shapes in `cSld.spTree.children` for placeholder declarations and text. Multiple notes relationships, external or missing targets, and invalid notes slide declarations raise `INVALID_NOTES_SLIDE`.
 
 `slide.parts.charts()` collects standard charts (`ChartPart`) and `slide.parts.chartExs()` collects extended charts (`ChartExPart`). Both traverse groups and all compatibility branches in declaration order, preserve duplicates, and share instances with frame methods by canonical path. Invalid relationships and invalid chart structures raise `DrawingMlError('INVALID_CHART')` on chart access. Underlying `OpcError` and `XmlError` propagate unchanged.
@@ -88,7 +92,7 @@ Use `shape.isTextBox` for a boolean or `shape.partModel.cNvSpPr.txBox` to distin
 - **Entry & Facade**: `openPresentation`, `FPresentation`, `OpenPresentationOptions`, `PresentationParts`, `PresentationSlideEntry`, `FSlide`, `SlideParts`
 - **Canvas objects and text**: `FSlideObject`, `FShape`, `FPicture`, `FConnector`, `FGroupShape`, `FGraphicFrame`, `FContentPart`, `drawingTextBodyToPlainText`
 - **Part Model**: `PresentationPart`, `SlidePart`, `SlideExtension`, `NotesSlidePart`, `NotesSlideExtension`, `ColorMappingOverride`, `ColorMapping`, `CommonSlideData`, `ShapeTreeObject`, `SlideGraphic`, `ChartPart`, `ChartExPart`, `SlideMasterIdEntry`, `NotesMasterIdEntry`, `HandoutMasterIdEntry`, `SlideIdEntry`, `SlideSize`, `SlideSizeType`, `NotesSize`, `PresentationConformance`, `PresentationExtension`, `UnknownExtension`, `XmlPartModel`, plus related canvas and DrawingML data types (see `.d.ts`)
-- **Layouts and masters**: `SlideLayoutPart`, `SlideLayoutType`, `SlideLayoutExtension`, `SlideMasterPart`, `SlideMasterTextStyles`, `SlideMasterExtension`, `SlideLayoutIdEntry`, `SlideHeaderFooter`, `HeaderFooterExtension`
+- **Layouts and masters**: `SlideLayoutPart`, `SlideLayoutType`, `SlideLayoutExtension`, `SlideMasterPart`, `SlideMasterTextStyles`, `SlideMasterExtension`, `SlideLayoutIdEntry`, `SlideHeaderFooter`, `HeaderFooterExtension`, `NotesMasterPart`, `NotesMasterExtension`, `HandoutMasterPart`, `HandoutMasterExtension`
 - **Themes**: `ThemePart`, `ThemeElements`, `ThemeFont`, `ThemeFontScheme`, `ThemeFormatScheme`, `FontCollection`, `SupplementalFont`, `ColorScheme`, `CustomColor`, `ExtraColorScheme`
 - **Errors**: `PptxError`, `PptxErrorCode`, `PptxErrorOptions`, `DrawingMlError`, `DrawingMlErrorCode`, `DrawingMlErrorOptions`
 
