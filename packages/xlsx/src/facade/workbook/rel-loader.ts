@@ -13,7 +13,7 @@ import type {
 } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 
-import { isOfficeRelType } from '../../common/namespace.js';
+import { OFFICE_REL_NS, isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
 import { parseCommentsPart } from '../../parts/comments/index.js';
 import type { CommentsPart } from '../../parts/comments/index.js';
@@ -21,6 +21,10 @@ import { parseDrawingPart } from '../../parts/drawing/index.js';
 import type { DrawingAnchorEntry, DrawingObject, DrawingPart } from '../../parts/drawing/index.js';
 import { parseExternalLinkPart } from '../../parts/external-links/index.js';
 import type { ExternalLinkPart } from '../../parts/external-links/index.js';
+import {
+    type FormControlPropertiesPart,
+    parseFormControlPropertiesPart,
+} from '../../parts/form-control-properties/index.js';
 import { parsePivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import type { PivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import type { PivotCacheRecordsPart } from '../../parts/pivot-cache-records/index.js';
@@ -36,19 +40,31 @@ import type { TablePart } from '../../parts/table/index.js';
 import { parseThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import type { ExternalReferenceRef, PivotCacheRef } from '../../parts/workbook/index.js';
-import type { WorksheetPart } from '../../parts/worksheet/index.js';
+import type { WorksheetControlEntry, WorksheetPart } from '../../parts/worksheet/index.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 
 const SLICER_REL = 'http://schemas.microsoft.com/office/2007/relationships/slicer';
 
+function controlIds(entries: readonly WorksheetControlEntry[], ids: string[]): void {
+    for (const entry of entries) {
+        if (entry.type === 'control') {
+            ids.push(entry.rId);
+        } else {
+            for (const choice of entry.choices) controlIds(choice.controls, ids);
+            if (entry.fallback) controlIds(entry.fallback.controls, ids);
+        }
+    }
+}
+
 /**
  * 封装工作簿级跨 Part 关系解析与按路径复用缓存
- *（表格、查询表、透视表、切片器视图、传统/线程批注、绘图、图表及其样式与配色、透视缓存定义/记录与外部链接）。
+ *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表及其样式与配色、透视缓存定义/记录与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
     private readonly tableCacheByPath = new Map<string, TablePart>();
     private readonly pivotTablesByPath = new Map<string, PivotTablePart>();
+    private readonly formControlPropertiesByPath = new Map<string, FormControlPropertiesPart>();
     private readonly queryTablesByPath = new Map<string, QueryTablePart>();
     private readonly slicersByPath = new Map<string, SlicersPart>();
     private readonly commentsByPath = new Map<string, CommentsPart>();
@@ -147,6 +163,63 @@ export class WorkbookRelLoader {
             parts.push(this.getOrParse(this.pivotTablesByPath, part, parsePivotTablePart));
         }
         return parts;
+    }
+
+    /** 首次查询才遍历所有显式分支，按工作表隔离引用，按目标路径共享解析结果。 */
+    createFormControlPropertiesLoader(sheet: WorksheetPart) {
+        let ids: string[] | undefined;
+        let declared: Set<string> | undefined;
+        let all: readonly FormControlPropertiesPart[] | undefined;
+        const load = (id: string) => this.resolveFormControlProperties(sheet.rawPart, id);
+        function read(): readonly FormControlPropertiesPart[];
+        function read(rId: string): FormControlPropertiesPart | undefined;
+        function read(rId?: string) {
+            if (!ids) {
+                ids = [];
+                controlIds(sheet.controls, ids);
+            }
+            if (rId !== undefined) {
+                declared ??= new Set(ids);
+                return declared.has(rId) ? load(rId) : undefined;
+            }
+            if (!all) {
+                const parts: FormControlPropertiesPart[] = [];
+                for (const id of ids) {
+                    const part = load(id);
+                    if (part) parts.push(part);
+                }
+                all = parts;
+            }
+            return all;
+        }
+        return read;
+    }
+
+    private resolveFormControlProperties(
+        source: Part,
+        rId: string,
+    ): FormControlPropertiesPart | undefined {
+        const rel = source.relationship(rId);
+        // ECMA-376 §15.2.9 的 control 和 [MS-XLSX] §2.1.1 的 ctrlProp 共用工作表声明位置。
+        if (rel && isOfficeRelType(rel.type, 'control')) return undefined;
+        if (rel?.type !== `${OFFICE_REL_NS}/ctrlProp` || rel.targetMode === 'External')
+            throw new XlsxError(
+                'INVALID_FORM_CONTROL_PROPERTIES',
+                `Expected internal ctrlProp relationship ${JSON.stringify(rId)} in ${source.path}`,
+                { path: source.path },
+            );
+        const target = source.resolveRel(rId);
+        if (!target)
+            throw new XlsxError(
+                'INVALID_FORM_CONTROL_PROPERTIES',
+                `Missing ctrlProp target for ${JSON.stringify(rId)} in ${source.path}`,
+                { path: source.resolveRelTarget(rId) ?? source.path },
+            );
+        return this.getOrParse(
+            this.formControlPropertiesByPath,
+            target,
+            parseFormControlPropertiesPart,
+        );
     }
 
     /** 按工作表 `slicerList` 引用顺序解析并按路径复用全部 `xl/slicers/slicer*.xml`，保留重复位置。 */

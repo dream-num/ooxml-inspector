@@ -5555,3 +5555,124 @@ describe('Excel 形状的斜面与材质', () => {
             );
     });
 });
+
+it('读取 Excel 重存的滚动条上限 30001', () => {
+    const wb = openWorkbook(loadFixture('excel-resaved/worksheet/scroll-maximum.xlsx'));
+    const controls = wb.worksheet('Empty')?.parts.formControlProperties();
+    expect(controls?.find((c) => c.objectType === 'Scroll')?.max).toBe(30001);
+});
+
+it('Excel 在工作表控件列表和每个控件外各写一层 x14 选择分支', () => {
+    const x14 = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main';
+    const wb = openWorkbook(loadFixture('excel-native/worksheet/form-controls.xlsx'));
+    const sheet = wb.worksheet('Empty')?.parts.worksheet;
+    const item = (shapeId: number, rId: string, name: string, controlPr: object) => ({
+        type: 'alternateContent',
+        scope: 'control',
+        choices: [
+            {
+                requires: 'x14',
+                requiresNamespaces: [x14],
+                controls: [{ type: 'control', shapeId, rId, name, controlPr }],
+            },
+        ],
+        fallback: undefined,
+    });
+    const namespace = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    expect(sheet?.controls).toMatchObject([
+        {
+            type: 'alternateContent',
+            scope: 'controls',
+            choices: [
+                {
+                    requires: 'x14',
+                    requiresNamespaces: [x14],
+                    controls: [
+                        item(1025, 'rId3', 'Flag', {
+                            print: false,
+                            linkedCell: undefined,
+                            anchor: {
+                                moveWithCells: true,
+                                sizeWithCells: undefined,
+                                from: { namespace, col: 1, colOff: 88900, row: 2, rowOff: 0 },
+                                to: { namespace, col: 2, colOff: 711200, row: 3, rowOff: 50800 },
+                            },
+                        }),
+                        item(1026, 'rId4', 'Second', {
+                            locked: false,
+                            anchor: { moveWithCells: undefined, sizeWithCells: undefined },
+                        }),
+                        item(1027, 'rId5', 'Third', { print: undefined }),
+                        item(1028, 'rId6', 'Choose', {
+                            autoLine: undefined,
+                            listFillRange: undefined,
+                        }),
+                        item(1029, 'rId7', 'Steps', {
+                            anchor: { moveWithCells: true, sizeWithCells: true },
+                        }),
+                    ],
+                },
+            ],
+            fallback: undefined,
+        },
+    ]);
+    expect(wb.worksheet('SingleCell')?.parts.worksheet.controls).toEqual([]);
+});
+
+it('按控件声明顺序读取 Excel 表单属性，分别保留选择状态、来源公式与内联项', () => {
+    const first = openWorkbook(loadFixture('excel-native/worksheet/form-controls.xlsx')).worksheet(
+        'Empty',
+    )?.parts;
+    if (!first) throw new Error('Missing worksheet Empty');
+    expect(first.formControlProperties()).toMatchObject([
+        {
+            objectType: 'CheckBox',
+            checked: 'Checked',
+            fmlaLink: '$A$2',
+            lockText: true,
+            noThreeD: true,
+        },
+        { objectType: 'CheckBox', checked: 'Mixed' },
+        { objectType: 'CheckBox', checked: undefined },
+        {
+            objectType: 'Drop',
+            fmlaRange: '$F$1:$F$3',
+            sel: 2,
+            dropStyle: 'comboedit',
+            itemLst: undefined,
+        },
+        { objectType: 'Spin', min: 3, max: 70, inc: 2, page: 10, val: 15 },
+    ]);
+    const second = openWorkbook(
+        loadFixture('excel-native/worksheet/form-control-properties.xlsx'),
+    ).worksheet('Empty')?.parts;
+    if (!second) throw new Error('Missing worksheet Empty');
+    const menu = second.formControlProperties('rId10');
+    const all = second.formControlProperties();
+    expect(all).toMatchObject([
+        { objectType: 'List', seltype: 'extended', multiSel: '3', sel: 2, fmlaRange: '$G$1:$G$3' },
+        {
+            objectType: 'Scroll',
+            horiz: true,
+            min: 5,
+            max: 30000,
+            page: 31,
+            val: 14,
+            fmlaLink: '$A$4',
+        },
+        { objectType: 'Radio', firstButton: true, fmlaLink: '$A$6', checked: undefined },
+        { objectType: 'Radio', checked: 'Checked', firstButton: undefined, fmlaLink: undefined },
+        { objectType: 'Label', lockText: true },
+        { objectType: 'GBox', noThreeD: true },
+        { objectType: 'Button', lockText: true },
+        {
+            objectType: 'Drop',
+            fmlaRange: undefined,
+            sel: 2,
+            itemLst: {
+                items: [{ val: 'Tea & Coffee' }, { val: 'L_x0041_' }, { val: 'Tea & Coffee' }],
+            },
+        },
+    ]);
+    expect(menu).toBe(all[7]);
+});

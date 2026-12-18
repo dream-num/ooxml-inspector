@@ -2,6 +2,7 @@ import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
+import type { FormControlPropertiesPart } from '../../parts/form-control-properties/index.js';
 import type { Person } from '../../parts/persons/index.js';
 import type { PivotTablePart } from '../../parts/pivot-table/index.js';
 import type { QueryTablePart } from '../../parts/query-table/model.js';
@@ -50,6 +51,10 @@ export interface WorksheetParts {
     charts(): readonly ChartPart[];
     /** 按 slicerList 的引用顺序读取视图 Part。每份 Part 可包含多个切片器。 */
     slicers(): readonly SlicersPart[];
+    /** 按控件声明顺序读取所有表单属性，包含选择和回退分支，跳过嵌入控件持久化关系。 */
+    formControlProperties(): readonly FormControlPropertiesPart[];
+    /** 只读取指定 control.rId 的表单属性。未声明或指向嵌入控件持久化关系时返回 undefined。 */
+    formControlProperties(rId: string): FormControlPropertiesPart | undefined;
     /** 按锚点和各分支声明顺序读取 ChartEx 部件，保留重复引用。 */
     chartEx(): readonly ChartExPart[];
 }

@@ -163,6 +163,8 @@ export interface WorksheetParts {
     threadedComments(): ThreadedCommentsPart | undefined;
     drawing(): DrawingPart | undefined;
     charts(): readonly ChartPart[];
+    formControlProperties(): readonly FormControlPropertiesPart[];
+    formControlProperties(rId: string): FormControlPropertiesPart | undefined;
     slicers(): readonly SlicersPart[];
     chartEx(): readonly ChartExPart[];
 }
@@ -255,7 +257,7 @@ export class FCell {
 7. **绘图分支**：工作表和图表工作表的 `parts.drawing()` 在锚点及组合图形的对象位置保留 [`mc:AlternateContent`](../../research/xlsx/drawing-alternatives.md)。`DrawingAlternateContentObject` 按顺序记录每个选择的 `requires` 前缀原文、`requiresNamespaces` 命名空间 URI 与可识别对象，区分缺失和空的回退分支。解析器检查分支顺序和必填属性，不推断应用支持哪些命名空间。所有分支中的已识别对象都须能解析，其他命名空间的未建模内容可查 `xmlDocument()`。组合图形与分支共用 32 层嵌套上限。
    `parts.charts()` 收集 `c:chart`，`parts.chartEx()` 收集 `cx:chart`。两者按锚点顺序递归访问每个选择和最后的回退分支，保留重复引用。各自只加载对应的关系目标，关系缺失、类型不符、目标为外部或缺失时报告 `INVALID_CHART`。只检查引用时，可从绘图的图形框架读取 `chartRId` 和 `chartExRId`。
    `wb.parts.chartStyle(chart)` 和 `wb.parts.chartColorStyle(chart)` 接收本工作簿上述入口返回的图表实例，分别按需读取[样式](../../research/drawingml/chart-style.md)与[配色](../../research/drawingml/chart-color-style.md)。两者独立匹配规范的 2012 和原生样张的 2011 关系地址，无匹配返回 `undefined`。沿用可选单关系入口的约定，匹配多条、外部目标、目标缺失或传入其他工作簿的图表时报告 `INVALID_CHART`。
-8. **关系目标复用缓存**：当同一工作簿内多条关系或多个页签共享同一底层工作表、图表工作表、表格、查询表、透视表、切片器视图、切片器缓存、传统/线程批注、绘图、图表、图表样式、图表配色或透视缓存 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
+8. **关系目标复用缓存**：当同一工作簿内多条关系或多个页签共享同一底层工作表、图表工作表、表格、查询表、透视表、表单控件属性、切片器视图、切片器缓存、传统/线程批注、绘图、图表、图表样式、图表配色或透视缓存 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
 
 ## 4. 行列句柄与样式查询
 

@@ -81,6 +81,7 @@ packages/xlsx/
 │   │   ├── chartsheet/               # xl/chartsheets/sheet*.xml
 │   │   ├── persons/                  # xl/persons/person.xml ([MS-XLSX])
 │   │   ├── threaded-comments/        # xl/threadedComments/threadedComment*.xml ([MS-XLSX])
+│   │   ├── form-control-properties/  # xl/ctrlProps/ctrlProp*.xml
 │   │   ├── slicers/                  # xl/slicers/slicer*.xml
 │   │   ├── slicer-cache/             # xl/slicerCaches/slicerCache*.xml
 │   │   └── drawing/                  # xl/drawings/drawing*.xml（xdr: 宿主，复用 drawingml）
@@ -184,7 +185,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/workbook.xml` | `WorkbookPart` | `wb.parts.workbook` | `openWorkbook()` 时流式解析；`xmlDocument()` 懒缓存 | 全部 `<sheets>`（含 chartsheet/dialogsheet）、`fileVersion`、`fileSharing`、`workbookPr`、`workbookProtection`、`bookViews`、`externalReferences`、`definedNames`、`calcPr`、`customWorkbookViews`、`pivotCaches`、`extLst` |
 | `xl/sharedStrings.xml` | `SharedStringsPart` | `wb.parts.sharedStrings()` | 首次调 `wb.parts.sharedStrings()`、`wb.sharedStrings()` 或 `t="s"` 格访问 `value`/`valueType`/`richText`；`FWorkbook` 缓存 | 忠实保留 `si: RichText[]`（`<r>/<rPr>` 与 `<rPh>/<phoneticPr>`）、`extLst` |
 | `xl/styles.xml` | `StylesPart` | `wb.parts.styles()` | 首次调用 `wb.parts.styles()`、工作簿样式查询、`cell.style()` 或通过 `declaredStyle()` 查询显式索引时加载，`FWorkbook` 缓存（失败不缓存） | 10 个样式区块及 `extLst` 中的切片器和时间线样式（详设见 [styles.md](./styles.md)） |
-| `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、`sheetCalcPr`、视图/自定义视图/模拟分析方案/筛选/合并计算/条件格式/验证/超链接/打印/分页/监视窗口/忽略错误/关系引用）+ `extLst` |
+| `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、`sheetCalcPr`、视图/自定义视图/模拟分析方案/筛选/合并计算/条件格式/验证/超链接/控件/打印/分页/监视窗口/忽略错误/关系引用）+ `extLst` |
 | `xl/tables/table*.xml` | `TablePart` | `ws.parts.tables()` | 首次调 `ws.parts.tables()`、`ws.table*()`、`FCell.table()` 或 `wb.table*()`；按路径复用 Part 并缓存 | 表格属性、`autoFilter`、`sortState`、`tableColumns`、`tableStyleInfo`、`extLst` |
 | `xl/queryTables/queryTable*.xml` | `QueryTablePart` | `ws.parts.queryTables()` | 首次调用时解析，按路径复用 | 连接 ID、刷新选项、字段、删除记录、排序与扩展 |
 | `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时按关系顺序解析，按路径复用 Part 并缓存 | 名称、缓存 ID、数据标题、区域、字段、行列轴、值字段汇总、高级筛选（`filters`）、格式区域、样式与扩展 |
@@ -202,6 +203,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/chartsheets/sheet*.xml` | `ChartsheetPart` | `cs.parts.chartsheet` | 首次经 `wb.chartsheet*()`/`sheet*()`/`activeSheet()` 访问；按路径复用 Part | `sheetViews` 与 `drawing` 必填、`customSheetViews`、页面设置、Transitional 旧式引用、`extLst` |
 | `xl/persons/person.xml` | `PersonsPart` | `wb.parts.persons()` | 首次调 `wb.parts.persons()`、`wb.person()` 或解引用线程批注人员；`FWorkbook` 缓存 | `[MS-XLSX]` 人员目录（`id` 唯一）、`extLst` |
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次调 `ws.parts.threadedComments()`、`ws.threadedComments()` 或 `FCell.threadedComments()`；按路径复用 Part 并缓存 | `[MS-XLSX]` 线程批注与 `mentions` 范围校验、`extLst` |
+| `xl/ctrlProps/ctrlProp*.xml` | `FormControlPropertiesPart` | `ws.parts.formControlProperties(rId)` 或 `ws.parts.formControlProperties()` | 按需沿控件关系加载，按路径复用 Part | 状态、链接公式、列表项和扩展 |
 | `xl/slicers/slicer*.xml` | `SlicersPart` | `ws.parts.slicers()` | 首次调用时按声明顺序读取，按路径复用 Part 并缓存 | 视图列表、缓存名称、标题、样式和布局属性 |
 | `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次调 `parts.drawing()`；按路径缓存 | `xdr:` 三类锚点、五类图形对象（并列保留含超链接与创建标识的 `cNvPr` 和[专属非视觉属性](../drawingml.md)）、`contentPart` 引用及 [`mc:AlternateContent` 分支](../../research/xlsx/drawing-alternatives.md)，内部 `a:` 子树委托 `drawingml`。根元素 `CT_Drawing` 无 `<extLst>` |
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次调用 `wb.parts.theme()` 或通过 `FStyleColor.rgb` 查询主题槽位时加载，由 `FWorkbook` 缓存 | 由 `@ooxml-inspector/drawingml` 提供，含配色方案、字体方案、填充/线条/效果/背景填充样式和 `extLst`（详设见 [../drawingml.md](../drawingml.md)） |
@@ -216,6 +218,16 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 - `reconnectionMethod` 按 XSD 的 `unsignedInt` 读取，省略时不补 1。正文列出 1 至 3，[Excel 重存文件](../../research/xlsx/connections.md#边界输入读取与重存)还出现过 4。显式 0 也保留为声明值，读取连接不判断 Excel 能否用该设置重连。
 - `textPr` 保留导入模式和全部分隔符声明。分隔符按解码后的单个 Unicode 码点校验。`fileType` 与 `characterSet` 互斥。Transitional 允许 `codePage` 与其中任一项并存。虽然正文要求在文件类型和代码页之间择一，Excel 重存时会保留两者。Strict 禁止 `codePage`。读取器不选择编码，不查询字符集注册表。`textFields.count` 与实际字段数分别保留，省略的起始位置保持 `undefined`。
 - 连接下的 `dbPr`、`olapPr`、`webPr` 与 `parameters` 仅校验出现位置与次数，内容可通过 `xmlDocument()` 查看。`extLst` 中的扩展按 `UnknownExtension` 保留。
+
+`WorksheetPart.controls` 按文档顺序保留 `WorksheetControlEntry`，缺失时为空数组。`type` 为 `control` 时读取控件自身的 `shapeId`、`rId`、名称和可选 `controlPr`。`controlPr.rId` 单独保存。锚点沿用 `DrawingMarker` 坐标，另保留端点的 `namespace`，便于区分 Excel 与 Schema 的写法。工作表解析不加载控件属性文件，不执行宏或解析链接单元格。
+
+[控件名称的重存结果](../../research/xlsx/worksheet/controls.md#边界输入读取与重存)与 Office 的名称长度和唯一性限制不同，按 XSD 保留长名称和重名。形状编号读为必填的无符号整数，列表按声明顺序读取。编号与引用对象的对应关系及 Office 可处理的最大控件数不作为拒收工作表的条件。
+
+`type` 为 `alternateContent` 时，`scope` 区分包裹列表的 `controls` 和包裹条目的 `control`。各个 `choices` 及可选 `fallback` 都有自己的 `controls`，只保留相关声明。`requires` 保留原文，`requiresNamespaces` 按当前 `Choice` 处的绑定列出 URI，顺序和重复项与前缀列表一致。读取器不选择生效分支。控件分支的前缀未绑定、控件或列表直接放在 `AlternateContent` 下时抛出 `INVALID_WORKSHEET`。工作表根部和控件列表的兼容性分支最多下钻 32 层。
+
+`ws.parts.formControlProperties(rId)` 只沿当前工作表声明的 `control.rId` 加载指定的 `ctrlProp`。未声明或指向嵌入控件持久化文件时返回 `undefined`。无参调用按声明顺序遍历所有选择和回退分支，跳过嵌入控件持久化关系，保留重复引用的位置。没有表单属性时返回空数组。全部成功后才缓存数组，一个坏目标不会妨碍单独读取其他控件。
+
+`FormControlPropertiesPart` 保留显式属性、可选的 `itemLst` 和两级扩展。`dropLines`、`inc`、`max`、`min` 和 `page` 按 XSD 的无符号整数读取。Excel 重存时可保留大于正文上限 30000 的声明。公式与内联项可以并存，读取时不选择数据来源，也不核对索引与来源区域的大小。按 [Excel 实测](../../research/xlsx/form-control-properties.md)，列表框省略 `seltype` 也能保留 `multiSel`。滚动条上的 `multiSel` 和 `itemLst` 重存时会消失。为检查原文件，读取时分别校验索引词法和列表结构，不按控件类型或选择方式丢弃声明。空串与省略分开保留。`sel` 和 `multiSel` 可同时出现，分别保留。
 
 [自定义视图](../../research/xlsx/custom-views.md)与当前窗口和页签的视图分开读取。同一集合内的 GUID 必须唯一。各 Part 按文件顺序返回视图，跨 Part 的 GUID 对应关系和 `activeSheetId` 指向的页签留给 Facade 检查。
 
@@ -308,7 +320,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的 worksheet Part 不存在 |
 | `INVALID_SHARED_STRINGS` | `sharedStrings` 关系存在但目标 Part 缺失，或根节点不是 `<sst>` |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"`（`value`/`valueType`/`richText`）时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |
-| `INVALID_WORKSHEET` | 工作表自定义视图非法，`sheetCalcPr` 或 `cellWatches` 位置、结构或属性非法，合并计算结构或属性非法、模拟分析方案结构、属性非法或名称重复，切片器引用、迷你图、条件格式或 x14 数据验证扩展结构或属性非法（含数据验证缺少 `xm:sqref`），工作表、自动筛选、超链接或数据验证的 `xr:uid` 非法，或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
+| `INVALID_WORKSHEET` | 控件、锚点、控件兼容性分支或工作表自定义视图非法，`sheetCalcPr` 或 `cellWatches` 位置、结构或属性非法，合并计算结构或属性非法、模拟分析方案结构、属性非法或名称重复，切片器引用、迷你图、条件格式或 x14 数据验证扩展结构或属性非法（含数据验证缺少 `xm:sqref`），工作表、自动筛选、超链接或数据验证的 `xr:uid` 非法，或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
 | `INVALID_CELL_REF` | 自定义视图的 `topLeftCell` 不是单个坐标，透视表高级筛选的内层 `autoFilter` 含非法区域，模拟分析方案的 `sqref` 或 `inputCells@r` 引用格式非法，x14 数据验证或条件格式的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<dataRef ref>`、`<mergeCell ref>`、非空的 `<cellWatch r>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_FORMULA` | [Facade 查询共享公式](./formulas.md#32-共享公式shared与-si-偏移展开)时遇到缺 `si`、孤儿 `si`、重复 `si` 主格、主格缺正文、主格或从属格越界、从属格先于主格，或展开阶段主格公式语法触发 `FormulaError`（保留于 `cause`） |
@@ -328,6 +340,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `INVALID_CHARTSHEET` | 图表工作表自定义视图非法，或 `<sheet r:id>` 对应的 `chartsheet` 目标 Part 缺失、`chartsheets/sheet*.xml` 根节点不是 `<chartsheet>`，或缺少 `<sheetViews>`/`<drawing>`、子元素乱序、Strict 含旧式元素/属性或属性非法 |
 | `INVALID_THREADED_COMMENTS` | `threadedComment` 关系多于一个、目标 Part 缺失、`threadedComment*.xml` 根节点不是 `<ThreadedComments>`，或子元素乱序、GUID/时间/布尔非法或 mention 范围越界 |
 | `INVALID_PERSONS` | `person` 关系多于一个、目标 Part 缺失、`person.xml` 根节点不是 `<personList>`，或缺失 `displayName`/`id`、重复 `id` 或 GUID 非法 |
+| `INVALID_FORM_CONTROL_PROPERTIES` | 控件关系缺失或类型不符、`ctrlProp` 指向外部或目标不存在，属性文件根元素、子元素或属性非法 |
 | `INVALID_SLICERS` | 工作表的视图关系缺失、类型不符、指向外部或目标不存在，视图集合或属性非法 |
 | `INVALID_SLICER_CACHE` | 工作簿中声明的切片器缓存关系无效、目标缺失，或已建模的缓存声明非法 |
 | `INVALID_DRAWING` | `<drawing r:id>` 关系/目标 Part 缺失或类型不是 `drawing`、`drawing*.xml` 根节点不是 `<xdr:wsDr>`，或锚点/对象结构与内嵌 DrawingML 校验失败 |
@@ -344,11 +357,8 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
     [透视缓存定义、字段和共享项](../../research/xlsx/pivot-cache-definition.md) 记录未保存源记录时的声明计数及共享项的取值边界。
     [透视缓存字段分组](../../research/xlsx/pivot-field-groups.md) 记录离散映射、日期与数值边界，以及缺失分组项时的打开结果。
     [合并计算来源](../../research/xlsx/pivot-consolidation.md) 记录来源区域、页项索引和同名标签。
-<<<<<<< HEAD
     [透视缓存计算项](../../research/xlsx/pivot-calculated-items.md) 对照计算项与区域引用的字段声明，以及重存前后的公式写法。
-=======
     [透视缓存同步声明](../../research/xlsx/pivot-cache-data-source-clean.md) 对比修改、重开和刷新后的标记与缓存记录。
->>>>>>> origin/main
     [透视缓存记录、共享索引与重算](../../research/xlsx/pivot-cache-records.md) 记录修改共享索引后的汇总变化和日期序列号边界。
     [切片器引用](../../research/xlsx/slicer-references.md) 记录工作簿与工作表的扩展 URI 及透视缓存标识。
     [切片器视图](../../research/xlsx/slicers.md) 记录同一文件内的多个视图与显示属性重存结果。
@@ -386,6 +396,8 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 18. [worksheet/extra-blocks.md](../../research/xlsx/worksheet/extra-blocks.md)：`<protectedRanges>`、顶层 `<sortState>`、`<phoneticPr>`、`<printOptions>`、`<rowBreaks>`/`<colBreaks>`、`<ignoredErrors>` 及 `<drawing>`/`<legacyDrawing>`/`<legacyDrawingHF>`/`<picture>`；
     [worksheet/cell-watches.md](../../research/xlsx/worksheet/cell-watches.md) 记录监视窗口的单格引用与重存结果。
     [worksheet/scenarios.md](../../research/xlsx/worksheet/scenarios.md) 记录模拟分析方案的输入文本、数字格式和保护标志。
+    [表单控件属性](../../research/xlsx/form-control-properties.md) 对照扩展多选和内联列表的写出与重存结果。
+    [工作表控件](../../research/xlsx/worksheet/controls.md) 对照锚点命名空间、两层兼容性分支和属性文件。
     [worksheet/x14-sparklines.md](../../research/xlsx/worksheet/x14-sparklines.md) 记录迷你图目标属性和组顺序在重存前后的变化。
     [worksheet/data-consolidate.md](../../research/xlsx/worksheet/data-consolidate.md) 记录合并计算的两种来源和首列标签的重存差异。
 19. [metadata.md](../../research/xlsx/metadata.md)：`xl/metadata.xml`（`XLDAPR` 动态数组元数据、`metadataTypes`、`metadataStrings`、`futureMetadata`、`cellMetadata` 与 `valueMetadata`）；

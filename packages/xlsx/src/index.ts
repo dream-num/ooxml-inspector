@@ -360,6 +360,7 @@ export type {
     SlicerCachesExtension,
     X14SlicerListExtension,
 } from './parts/shared/slicer-references.js';
+export type { FormControlPropertiesPart } from './parts/form-control-properties/index.js';
 export type {
     SlicerCacheDefinitionPart,
     SlicerCachePivotTable,
@@ -578,6 +579,13 @@ export type {
     TablePartRef,
     TimePeriod,
     Top10Filter,
+    WorksheetControl,
+    WorksheetControlAlternateContent,
+    WorksheetControlAlternateContentChoice,
+    WorksheetControlAlternateContentFallback,
+    WorksheetControlEntry,
+    WorksheetControlPr,
+    WorksheetObjectAnchor,
     WorksheetExtension,
     WorksheetPart,
     WorksheetRelRef,
