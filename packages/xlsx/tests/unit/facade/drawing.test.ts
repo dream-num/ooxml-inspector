@@ -644,21 +644,142 @@ describe('facade/drawing (FDrawingObject, FDrawingAnchor, MCE 展开与关系解
         );
         const ws = wb.worksheet('Main');
         if (!ws) expect.fail('缺少 Main');
-        // 展开对象列表本身不触发任何关系校验
+        // 展开对象列表本身不触发任何关系校验，且每个损坏引用重复调用均稳定抛错（失败不缓存）
         const [badPic, missingPic, badChart, badChartEx, badContent] = ws.drawingObjects();
         if (badPic?.kind !== 'picture' || missingPic?.kind !== 'picture')
             expect.fail('expected pic');
-        expectXlsxError(() => badPic.imagePart(), 'INVALID_DRAWING');
-        expectXlsxError(() => badPic.imageLink(), 'INVALID_DRAWING');
-        expectXlsxError(() => missingPic.imagePart(), 'INVALID_DRAWING');
+        for (let i = 0; i < 2; i++) {
+            expectXlsxError(() => badPic.imagePart(), 'INVALID_DRAWING');
+            expectXlsxError(() => badPic.imageLink(), 'INVALID_DRAWING');
+            expectXlsxError(() => missingPic.imagePart(), 'INVALID_DRAWING');
+        }
 
         if (badChart?.kind !== 'graphicFrame' || badChartEx?.kind !== 'graphicFrame') {
             expect.fail('expected graphicFrame');
         }
-        expectChartError(() => badChart.chart());
-        expectChartError(() => badChartEx.chartEx());
+        for (let i = 0; i < 2; i++) {
+            expectChartError(() => badChart.chart());
+            expectChartError(() => badChartEx.chartEx());
+        }
 
         if (badContent?.kind !== 'contentPart') expect.fail('expected contentPart');
-        expectXlsxError(() => badContent.targetPart(), 'INVALID_DRAWING');
+        for (let i = 0; i < 2; i++) {
+            expectXlsxError(() => badContent.targetPart(), 'INVALID_DRAWING');
+        }
+    });
+
+    it('同类型图表的未命中分支损坏关系不影响生效分支单条解引用，且反向调用顺序复用同一图表缓存', () => {
+        const drawingXml = `<xdr:wsDr xmlns:xdr="${XDR_NS}" xmlns:a="${DRAWINGML_MAIN_NS}" xmlns:c="${DRAWINGML_CHART_NS}" xmlns:cx="${DRAWINGML_CHART_EX_NS}" xmlns:r="${OFFICE_REL_NS}" xmlns:mc="${MC_NS}" xmlns:cx1="${CX1_NS}">
+            <xdr:absoluteAnchor>
+                <xdr:pos x="0" y="0"/><xdr:ext cx="10" cy="10"/>
+                <mc:AlternateContent>
+                    <mc:Choice Requires="c">
+                        <xdr:graphicFrame>
+                            <xdr:nvGraphicFramePr><xdr:cNvPr id="1" name="ValidStdChart"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+                            <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></xdr:xfrm>
+                            <a:graphic><a:graphicData uri="${DRAWINGML_CHART_NS}"><c:chart r:id="rIdGoodStd"/></a:graphicData></a:graphic>
+                        </xdr:graphicFrame>
+                    </mc:Choice>
+                    <mc:Fallback>
+                        <xdr:graphicFrame>
+                            <xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="BrokenStdFallback"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+                            <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></xdr:xfrm>
+                            <a:graphic><a:graphicData uri="${DRAWINGML_CHART_NS}"><c:chart r:id="rIdBrokenStd"/></a:graphicData></a:graphic>
+                        </xdr:graphicFrame>
+                    </mc:Fallback>
+                </mc:AlternateContent>
+                <xdr:clientData/>
+            </xdr:absoluteAnchor>
+            <xdr:absoluteAnchor>
+                <xdr:pos x="0" y="0"/><xdr:ext cx="10" cy="10"/>
+                <mc:AlternateContent>
+                    <mc:Choice Requires="cx1">
+                        <xdr:graphicFrame>
+                            <xdr:nvGraphicFramePr><xdr:cNvPr id="3" name="ValidChartEx"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+                            <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></xdr:xfrm>
+                            <a:graphic><a:graphicData uri="${DRAWINGML_CHART_EX_NS}"><cx:chart r:id="rIdGoodEx"/></a:graphicData></a:graphic>
+                        </xdr:graphicFrame>
+                    </mc:Choice>
+                    <mc:Fallback>
+                        <xdr:graphicFrame>
+                            <xdr:nvGraphicFramePr><xdr:cNvPr id="4" name="BrokenChartExFallback"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+                            <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></xdr:xfrm>
+                            <a:graphic><a:graphicData uri="${DRAWINGML_CHART_EX_NS}"><cx:chart r:id="rIdBrokenEx"/></a:graphicData></a:graphic>
+                        </xdr:graphicFrame>
+                    </mc:Fallback>
+                </mc:AlternateContent>
+                <xdr:clientData/>
+            </xdr:absoluteAnchor>
+        </xdr:wsDr>`;
+
+        const wb = openWorkbook(
+            buildDrawingWorkbook({
+                drawingXml,
+                drawingRels: `<Relationships xmlns="${REL_NS}">
+                    <Relationship Id="rIdGoodStd" Type="${OFFICE_REL_NS}/chart" Target="../charts/chart1.xml"/>
+                    <Relationship Id="rIdGoodEx" Type="${CHART_EX_REL}" Target="../charts/chartEx1.xml"/>
+                </Relationships>`,
+                extraFiles: {
+                    'xl/charts/chart1.xml': MINIMAL_CHART_XML,
+                    'xl/charts/chartEx1.xml': MINIMAL_CHART_EX_XML,
+                },
+            }),
+        );
+        const ws = wb.worksheet('Main');
+        if (!ws) expect.fail('缺少 Main');
+
+        const [stdFrame, exFrame] = ws.drawingObjects();
+        if (stdFrame?.kind !== 'graphicFrame' || exFrame?.kind !== 'graphicFrame') {
+            expect.fail('expected two graphicFrames');
+        }
+        // 生效分支各自独立解引用成功，而同类型全分支收集对 Fallback 损坏关系 fail-fast
+        expect(stdFrame.chart()?.path).toBe('/xl/charts/chart1.xml');
+        expect(exFrame.chartEx()?.path).toBe('/xl/charts/chartEx1.xml');
+        expectChartError(() => ws.parts.charts());
+        expectChartError(() => ws.parts.chartEx());
+
+        // 反向顺序：先经 parts.charts() / parts.chartEx() 加载，再经 Facade 读取复用同一实例
+        const wb2 = openWorkbook(
+            buildDrawingWorkbook({
+                drawingXml: `<xdr:wsDr xmlns:xdr="${XDR_NS}" xmlns:a="${DRAWINGML_MAIN_NS}" xmlns:c="${DRAWINGML_CHART_NS}" xmlns:cx="${DRAWINGML_CHART_EX_NS}" xmlns:r="${OFFICE_REL_NS}">
+                    <xdr:absoluteAnchor>
+                        <xdr:pos x="0" y="0"/><xdr:ext cx="10" cy="10"/>
+                        <xdr:graphicFrame>
+                            <xdr:nvGraphicFramePr><xdr:cNvPr id="1" name="Std"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+                            <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></xdr:xfrm>
+                            <a:graphic><a:graphicData uri="${DRAWINGML_CHART_NS}"><c:chart r:id="rIdGoodStd"/></a:graphicData></a:graphic>
+                        </xdr:graphicFrame>
+                        <xdr:clientData/>
+                    </xdr:absoluteAnchor>
+                    <xdr:absoluteAnchor>
+                        <xdr:pos x="0" y="0"/><xdr:ext cx="10" cy="10"/>
+                        <xdr:graphicFrame>
+                            <xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Ex"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+                            <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></xdr:xfrm>
+                            <a:graphic><a:graphicData uri="${DRAWINGML_CHART_EX_NS}"><cx:chart r:id="rIdGoodEx"/></a:graphicData></a:graphic>
+                        </xdr:graphicFrame>
+                        <xdr:clientData/>
+                    </xdr:absoluteAnchor>
+                </xdr:wsDr>`,
+                drawingRels: `<Relationships xmlns="${REL_NS}">
+                    <Relationship Id="rIdGoodStd" Type="${OFFICE_REL_NS}/chart" Target="../charts/chart1.xml"/>
+                    <Relationship Id="rIdGoodEx" Type="${CHART_EX_REL}" Target="../charts/chartEx1.xml"/>
+                </Relationships>`,
+                extraFiles: {
+                    'xl/charts/chart1.xml': MINIMAL_CHART_XML,
+                    'xl/charts/chartEx1.xml': MINIMAL_CHART_EX_XML,
+                },
+            }),
+        );
+        const ws2 = wb2.worksheet('Main');
+        if (!ws2) expect.fail('缺少 Main');
+        const fromPartsStd = ws2.parts.charts()[0];
+        const fromPartsEx = ws2.parts.chartEx()[0];
+        const [fStd, fEx] = ws2.drawingObjects();
+        if (fStd?.kind !== 'graphicFrame' || fEx?.kind !== 'graphicFrame') {
+            expect.fail('expected graphicFrames');
+        }
+        expect(fStd.chart()).toBe(fromPartsStd);
+        expect(fEx.chartEx()).toBe(fromPartsEx);
     });
 });

@@ -43,7 +43,7 @@
   - **DrawingML 2010（`a14`）**：
     - `http://schemas.microsoft.com/office/drawing/2010/main`（Excel 原生复选框锚点与透视表切片器 `Requires="a14"`）。纳入该 URI 仅表示支持读取对应 `Choice` 内的 `xdr:` 锚点与已建模对象，未建模的 `a14` 私有子元素仍经所属 Part 的 `xmlDocument()` 查看。
 
-未列入上述清单的扩展命名空间（如 `asvg`、`a16` 等）不会命中 `Choice`，自动落回 `Fallback`。需要检查未命中分支时，经 `parts.drawing()?.anchors` 或 `parts.drawing()?.xmlDocument()` 读取；文件级全分支图表收集仍由 `parts.charts()` 与 `parts.chartEx()` 承担。
+包含未列入上述清单的扩展命名空间（如 `asvg`、`a16` 等）的 `Choice` 会被跳过，解析器继续按顺序匹配后续 `Choice`；仅当全部 `Choice` 均未命中时才落回 `Fallback`（省略 `Fallback` 时展开为空）。需要检查未命中分支时，经 `parts.drawing()?.anchors` 或 `parts.drawing()?.xmlDocument()` 读取；文件级全分支图表收集仍由 `parts.charts()` 与 `parts.chartEx()` 承担。
 
 ## 3. 公开契约
 
