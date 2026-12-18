@@ -550,6 +550,8 @@ export type {
     Top10Filter,
     WorksheetControl,
     WorksheetControlAlternateContent,
+    WorksheetControlAlternateContentChoice,
+    WorksheetControlAlternateContentFallback,
     WorksheetControlEntry,
     WorksheetControlPr,
     WorksheetObjectAnchor,

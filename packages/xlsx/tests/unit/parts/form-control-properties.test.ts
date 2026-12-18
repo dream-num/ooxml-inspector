@@ -163,6 +163,19 @@ it.each(['multi', 'extended'])('按原文保留 %s 多选索引和空字符串',
         expect(p).toMatchObject({ multiSel: text, sel: 2, seltype: mode });
     }
 });
+it('按声明读取多选和内联列表，不推断控件的有效选择', () => {
+    for (const attrs of [
+        'objectType="List"',
+        'objectType="List" seltype="single"',
+        'objectType="Scroll"',
+    ]) {
+        const p = parts(xml(`${attrs} multiSel="3"`)).formControlProperties('a');
+        expect(p?.multiSel).toBe('3');
+        expect(p?.seltype).toBe(attrs.includes('single') ? 'single' : undefined);
+    }
+    const scroll = parts(xml('objectType="Scroll"', '<itemLst><item val="x"/></itemLst>'));
+    expect(scroll.formControlProperties('a')?.itemLst?.items).toEqual([{ val: 'x' }]);
+});
 it('覆盖编辑框、按钮、文本对齐和控件范围声明', () => {
     const parse = (s: string) => parts(xml(s)).formControlProperties('a');
     expect(
@@ -220,9 +233,6 @@ it.each([
         'colored="&#160;0"',
         'val="&#160;1"',
         'passwordEdit="yes"',
-        'objectType="List" multiSel="1"',
-        'seltype="single" multiSel=""',
-        'objectType="Drop" seltype="multi" multiSel="1"',
         'seltype="multi" multiSel="0"',
         'seltype="extended" multiSel="1,,2"',
         'seltype="multi" multiSel="x"',
@@ -242,7 +252,6 @@ it.each([
         '<itemLst><s:item val="x"/></itemLst>',
         '<extLst><s:bad/></extLst>',
     ].map((body) => xml('', body)),
-    xml('objectType="Radio"', '<itemLst/>'),
 ])('按需读取时拒绝非法控件属性或子元素 %#', (data) => {
     const p = parts(data);
     expect(p.worksheet.controls).toHaveLength(1);

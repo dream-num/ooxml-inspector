@@ -40,6 +40,11 @@ Excel for Mac 的扩展多选列表框会同时写出 `sel="2"` 和 `multiSel="3
 
 分别重开并保存上表四种输入，列表框属性文件均逐字节不变。重存八个控件的脱敏样张后，工作表中的 `controls` 片段、工作表关系文件和八份控件属性文件也逐字节不变。
 
+在八控件样张的独立副本中，每次只改一份属性文件。四份输入均能直接打开。
+
+- 在 `ctrlProp1.xml` 中保留列表框的 `multiSel="3"`，删除 `seltype="extended"` 或改为 `single`。重存后两份文件都保留 `multiSel="3"`，省略 `seltype`。
+- 在 `ctrlProp2.xml` 的滚动条中分别增加 `multiSel="3"` 或 `<itemLst><item val="x"/></itemLst>`，重存后均省略新增声明。
+
 ## openpyxl 3.1.3（macOS）实测
 
 用 `load_workbook` 加载八个控件的样张后直接另存，输出工作表没有 `control` 声明，包中也没有 `xl/ctrlProps/` 下的文件。

@@ -117,12 +117,6 @@ function readAttributes(tag: XmlStartTag, path: string) {
     const seltype = token('seltype', 'single', 'multi', 'extended');
     const multiSel = tag.attr('multiSel');
     if (multiSel !== undefined) {
-        // Excel 在 extended 模式也会写出 multiSel，并可用空串表示空列表。
-        if (
-            (objectType !== undefined && objectType !== 'List') ||
-            (seltype !== 'multi' && seltype !== 'extended')
-        )
-            throw invalid(path, 'Unexpected multiSel on x14:formControlPr');
         if (
             multiSel !== '' &&
             multiSel.split(',').some((v) => !/^0*[1-9][0-9]*$/.test(trimXmlWs(v)))
@@ -199,12 +193,6 @@ export function parseFormControlPropertiesPart(part: Part): FormControlPropertie
             if (child.namespace !== X14 || extLst)
                 throw invalid(path, `Unexpected <${child.name}> in x14:formControlPr`);
             if (child.name === 'itemLst' && !itemLst) {
-                if (
-                    attrs.objectType !== undefined &&
-                    attrs.objectType !== 'List' &&
-                    attrs.objectType !== 'Drop'
-                )
-                    throw invalid(path, 'Unexpected x14:itemLst for this control type');
                 itemLst = readItems(r, path);
             } else if (child.name === 'extLst') {
                 extLst = readExtLst(r, isSpreadsheetNs, code, path);

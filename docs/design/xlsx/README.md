@@ -178,7 +178,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `xl/workbook.xml` | `WorkbookPart` | `wb.parts.workbook` | `openWorkbook()` 时流式解析；`xmlDocument()` 懒缓存 | 全部 `<sheets>`（含 chartsheet/dialogsheet）、`fileVersion`、`fileSharing`、`workbookPr`、`workbookProtection`、`bookViews`、`externalReferences`、`definedNames`、`calcPr`、`customWorkbookViews`、`pivotCaches`、`extLst` |
 | `xl/sharedStrings.xml` | `SharedStringsPart` | `wb.parts.sharedStrings()` | 首次调 `wb.parts.sharedStrings()`、`wb.sharedStrings()` 或 `t="s"` 格访问 `value`/`valueType`/`richText`；`FWorkbook` 缓存 | 忠实保留 `si: RichText[]`（`<r>/<rPr>` 与 `<rPh>/<phoneticPr>`）、`extLst` |
 | `xl/styles.xml` | `StylesPart` | `wb.parts.styles()` | 首次调用 `wb.parts.styles()`、工作簿样式查询、`cell.style()` 或通过 `declaredStyle()` 查询显式索引时加载，`FWorkbook` 缓存（失败不缓存） | 10 个样式区块及 `extLst` 中的切片器和时间线样式（详设见 [styles.md](./styles.md)） |
-| `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、`sheetCalcPr`、视图/自定义视图/模拟分析方案/筛选/合并计算/条件格式/验证/超链接/打印/分页/监视窗口/忽略错误/关系引用）+ `extLst` |
+| `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次经 `wb.worksheet*()`/`sheet*()`/`activeSheet()`/`table*()` 访问该表；按 `tabIndex` 缓存 `FWorksheet`、按路径复用 Part | 全常用工作表区块（含稀疏 `rows` `Map`、`sheetCalcPr`、视图/自定义视图/模拟分析方案/筛选/合并计算/条件格式/验证/超链接/控件/打印/分页/监视窗口/忽略错误/关系引用）+ `extLst` |
 | `xl/tables/table*.xml` | `TablePart` | `ws.parts.tables()` | 首次调 `ws.parts.tables()`、`ws.table*()`、`FCell.table()` 或 `wb.table*()`；按路径复用 Part 并缓存 | 表格属性、`autoFilter`、`sortState`、`tableColumns`、`tableStyleInfo`、`extLst` |
 | `xl/queryTables/queryTable*.xml` | `QueryTablePart` | `ws.parts.queryTables()` | 首次调用时解析，按路径复用 | 连接 ID、刷新选项、字段、删除记录、排序与扩展 |
 | `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用时按关系顺序解析，按路径复用 Part 并缓存 | 名称、缓存 ID、数据标题、区域、字段、行列轴、值字段汇总、高级筛选（`filters`）、样式与扩展 |
@@ -206,11 +206,13 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 
 `WorksheetPart.controls` 按文档顺序保留 `WorksheetControlEntry`，缺失时为空数组。`type` 为 `control` 时读取控件自身的 `shapeId`、`rId`、名称和可选 `controlPr`。`controlPr.rId` 单独保存。锚点沿用 `DrawingMarker` 坐标，另保留端点的 `namespace`，便于区分 Excel 与 Schema 的写法。工作表解析不加载控件属性文件，不执行宏或解析链接单元格。
 
-`type` 为 `alternateContent` 时，`scope` 区分包裹列表的 `controls` 和包裹条目的 `control`。各个 `choices` 及可选 `fallback` 都有自己的 `controls`，只保留相关声明。`requires` 保留原文，`requiresNamespaces` 按当前 `Choice` 处的绑定列出 URI，顺序和重复项与前缀列表一致。读取器不选择生效分支。控件分支的前缀未绑定、控件或列表直接放在 `AlternateContent` 下时抛出 `INVALID_WORKSHEET`。名称判重与 65535 项上限只检查同级直接声明。工作表根部和控件列表的兼容性分支最多下钻 32 层。
+[控件名称的重存结果](../../research/xlsx/worksheet/controls.md#边界输入读取与重存)与 Office 的名称长度和唯一性限制不同，按 XSD 保留长名称和重名。形状编号读为必填的无符号整数，列表按声明顺序读取。编号与引用对象的对应关系及 Office 可处理的最大控件数不作为拒收工作表的条件。
+
+`type` 为 `alternateContent` 时，`scope` 区分包裹列表的 `controls` 和包裹条目的 `control`。各个 `choices` 及可选 `fallback` 都有自己的 `controls`，只保留相关声明。`requires` 保留原文，`requiresNamespaces` 按当前 `Choice` 处的绑定列出 URI，顺序和重复项与前缀列表一致。读取器不选择生效分支。控件分支的前缀未绑定、控件或列表直接放在 `AlternateContent` 下时抛出 `INVALID_WORKSHEET`。工作表根部和控件列表的兼容性分支最多下钻 32 层。
 
 `ws.parts.formControlProperties(rId)` 只沿当前工作表声明的 `control.rId` 加载指定的 `ctrlProp`。未声明或指向嵌入控件持久化文件时返回 `undefined`。无参调用按声明顺序遍历所有选择和回退分支，跳过嵌入控件持久化关系，保留重复引用的位置。没有表单属性时返回空数组。全部成功后才缓存数组，一个坏目标不会妨碍单独读取其他控件。
 
-`FormControlPropertiesPart` 保留显式属性、可选的 `itemLst` 和两级扩展。`dropLines`、`inc`、`max`、`min` 和 `page` 按 XSD 的无符号整数读取。Excel 重存时可保留大于正文上限 30000 的声明。公式与内联项可以并存，读取时不选择数据来源，也不核对索引与来源区域的大小。按 [Excel 实测](../../research/xlsx/form-control-properties.md)，`multi` 和 `extended` 都允许 `multiSel`，保留原文并区分空串与省略。`sel` 和 `multiSel` 可同时出现，分别保留。
+`FormControlPropertiesPart` 保留显式属性、可选的 `itemLst` 和两级扩展。`dropLines`、`inc`、`max`、`min` 和 `page` 按 XSD 的无符号整数读取。Excel 重存时可保留大于正文上限 30000 的声明。公式与内联项可以并存，读取时不选择数据来源，也不核对索引与来源区域的大小。按 [Excel 实测](../../research/xlsx/form-control-properties.md)，列表框省略 `seltype` 也能保留 `multiSel`。滚动条上的 `multiSel` 和 `itemLst` 重存时会消失。为检查原文件，读取时分别校验索引词法和列表结构，不按控件类型或选择方式丢弃声明。空串与省略分开保留。`sel` 和 `multiSel` 可同时出现，分别保留。
 
 [自定义视图](../../research/xlsx/custom-views.md)与当前窗口和页签的视图分开读取。同一集合内的 GUID 必须唯一。各 Part 按文件顺序返回视图，跨 Part 的 GUID 对应关系和 `activeSheetId` 指向的页签留给 Facade 检查。
 
@@ -297,7 +299,6 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"`（`value`/`valueType`/`richText`）时索引非合法非负整数、缺少 `sharedStrings.xml` 或索引越界 |
 | `INVALID_WORKSHEET` | 控件、锚点、控件兼容性分支或工作表自定义视图非法，`sheetCalcPr` 或 `cellWatches` 位置、结构或属性非法，合并计算结构或属性非法、模拟分析方案结构、属性非法或名称重复，切片器引用、迷你图、条件格式或 x14 数据验证扩展结构或属性非法（含数据验证缺少 `xm:sqref`），工作表、自动筛选、超链接或数据验证的 `xr:uid` 非法，或工作表 XML 根节点不是 `<worksheet>`，表级/行列/单元格标准属性缺失必填项或格式非法，或 `<hyperlink r:id>` 关系缺失/类型非 `hyperlink` |
 | `INVALID_CELL_REF` | 自定义视图的 `topLeftCell` 不是单个坐标，透视表高级筛选的内层 `autoFilter` 含非法区域，模拟分析方案的 `sqref` 或 `inputCells@r` 引用格式非法，x14 数据验证或条件格式的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<dataRef ref>`、`<mergeCell ref>`、非空的 `<cellWatch r>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
-| `INVALID_CELL_REF` | x14 数据验证或条件格式的 `xm:sqref` 含非法区域，迷你图的 `xm:sqref` 未指向单个单元格，或 `<row r>`、`<c r>`、`<dimension ref>`、`<mergeCell ref>` 或 Facade 坐标/范围调用（`ws.cell()` / `ws.range()` / `ws.row()` / `ws.col()` / `range.contains()`）传入非法坐标或起止倒置范围 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性不合法 |
 | `INVALID_FORMULA` | [Facade 查询共享公式](./formulas.md#32-共享公式shared与-si-偏移展开)时遇到缺 `si`、孤儿 `si`、重复 `si` 主格、主格缺正文、主格或从属格越界、从属格先于主格，或展开阶段主格公式语法触发 `FormulaError`（保留于 `cause`） |
 | `INVALID_STYLES` | `styles` 关系目标 Part 缺失、`styles.xml` 根节点不是 `<styleSheet>`，样式记录缺失必填项或格式非法，或[坐标样式](./styles.md#6-单元格坐标样式)、[直接引用查询](./styles.md#52-查询边界与错误时机)、[命名样式查找与反查](./styles.md#8-命名样式查询)或[字体颜色查询](./styles.md#11-字体与颜色)出现损坏引用或歧义 |

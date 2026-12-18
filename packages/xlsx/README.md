@@ -79,7 +79,7 @@ Start at the highest level that answers your question and drop down only when yo
   - Metadata and bounds: `name`, `sheetId`, `state`, `path`, `dimension()`, `usedRange()`, `mergedRanges()`.
   - Coordinates, ranges, and sparse iteration: `cell(ref | row, col)`, `range(ref | r1, c1, r2, c2)`, `iterCells()`, `row(n)`, `col(index | letter)` (invalid coordinates throw `XlsxError('INVALID_CELL_REF')`).
   - Sheet-level entity lookups: `tables()`, `table(name)`, `hyperlinks()`, `comments()`, `threadedComments()`.
-  - Drill-down: `parts` (`WorksheetParts`: `worksheet`, `tables()`, `queryTables()`, `pivotTables()`, `comments()`, `threadedComments()`, `slicers()`, `drawing()`, `charts()`, `chartEx()`), `xmlDocument()`, `rawPart`.
+  - Drill-down: `parts` (`WorksheetParts`: `worksheet`, `tables()`, `queryTables()`, `formControlProperties(rId?)`, `pivotTables()`, `comments()`, `threadedComments()`, `slicers()`, `drawing()`, `charts()`, `chartEx()`), `xmlDocument()`, `rawPart`.
 - **`FRow` / `FCol`**
   - Valid coordinates always return a handle. Check `exists` for a row or column declaration and read `partModel` for the original record.
   - `ws.row(2).height`, `ws.col('B').width`, and each handle’s `hidden` property return `undefined` when omitted.

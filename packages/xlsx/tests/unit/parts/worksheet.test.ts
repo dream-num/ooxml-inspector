@@ -2641,12 +2641,19 @@ describe('工作表控件声明', () => {
             },
         ]);
     });
-    it('直接声明按 65535 计数，避免用兼容性分支数代替条目数', () => {
-        const limit = control().repeat(65535);
-        expect(read(list(limit))).toHaveLength(65535);
-        expect(() => read(list(limit + control()))).toThrowError(
-            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+    it('保留超长名称、同名控件和无符号形状编号，不按界面上限截断列表', () => {
+        const name = 'A'.repeat(33);
+        const entries = read(
+            list(
+                [0, 67098624, 4294967295]
+                    .map((id) => control('', `shapeId="${id}" r:id="r" name="${name}"`))
+                    .join(''),
+            ),
         );
+        expect(entries).toMatchObject(
+            [0, 67098624, 4294967295].map((shapeId) => ({ name, shapeId })),
+        );
+        expect(read(list(control().repeat(65536)))).toHaveLength(65536);
     });
     it('限制兼容性分支嵌套深度', () => {
         let body = control();
@@ -2677,12 +2684,10 @@ describe('工作表控件声明', () => {
             'shapeId="2"',
             'shapeId="1" r:id=" "',
             'r:id="r"',
-            'shapeId="0" r:id="r"',
-            'shapeId="67098624" r:id="r"',
+            'shapeId="-1" r:id="r"',
+            'shapeId="4294967296" r:id="r"',
             'shapeId="&#160;1" r:id="r"',
-            `shapeId="1" r:id="r" name="${'x'.repeat(33)}"`,
         ].map((a) => list(control('', a))),
-        list(control('', 'shapeId="1" r:id="r" name="A"').repeat(2)),
         ...[
             '<bad/>',
             '<controlPr/>',

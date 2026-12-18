@@ -96,6 +96,8 @@ export type {
 export type {
     WorksheetControl,
     WorksheetControlAlternateContent,
+    WorksheetControlAlternateContentChoice,
+    WorksheetControlAlternateContentFallback,
     WorksheetControlEntry,
     WorksheetControlPr,
     WorksheetObjectAnchor,

@@ -69,13 +69,21 @@ export interface WorksheetControl {
 export interface WorksheetControlAlternateContent {
     readonly type: 'alternateContent';
     readonly scope: 'controls' | 'control';
-    readonly choices: readonly {
-        readonly requires: string;
-        /** 按 Requires 中的前缀顺序保留各自绑定的命名空间 URI。 */
-        readonly requiresNamespaces: readonly string[];
-        readonly controls: readonly WorksheetControlEntry[];
-    }[];
-    readonly fallback: { readonly controls: readonly WorksheetControlEntry[] } | undefined;
+    readonly choices: readonly WorksheetControlAlternateContentChoice[];
+    readonly fallback: WorksheetControlAlternateContentFallback | undefined;
+}
+
+/** @public */
+export interface WorksheetControlAlternateContentChoice {
+    readonly requires: string;
+    /** 按 Requires 中的前缀顺序保留各自绑定的命名空间 URI。 */
+    readonly requiresNamespaces: readonly string[];
+    readonly controls: readonly WorksheetControlEntry[];
+}
+
+/** @public */
+export interface WorksheetControlAlternateContentFallback {
+    readonly controls: readonly WorksheetControlEntry[];
 }
 
 /**
@@ -174,11 +182,7 @@ function readControl(r: XmlReader, tag: XmlStartTag, path: string): WorksheetCon
     const shapeId = attr(tag, path, 'shapeId', parseUnsignedInt);
     const name = tag.attr('name');
     const rId = getRelTagAttr(tag, 'id');
-    // [MS-OI29500] §2.1.603。name 是 xsd:string，保留字面转义序列。
-    if (shapeId === undefined || shapeId < 1 || shapeId > 67098623)
-        throw invalid(path, 'Missing or invalid shapeId on <control>');
-    if (name !== undefined && (name.length > 64 || Array.from(name).length > 32))
-        throw invalid(path, 'Control name exceeds 32 characters');
+    if (shapeId === undefined) throw invalid(path, 'Missing or invalid shapeId on <control>');
     if (!rId || !trimXmlWs(rId)) throw invalid(path, 'Missing or empty r:id on <control>');
     let controlPr: WorksheetControlPr | undefined;
     r.readChildren((child) => {
@@ -204,9 +208,7 @@ function readEntries(
     depth: number,
 ): WorksheetControlEntry[] {
     const entries: WorksheetControlEntry[] = [];
-    const names = new Set<string>();
     let hasList = false;
-    let count = 0;
     r.readChildren((child) => {
         if (isAlternateContent(child)) {
             const alt = readControlAlternatives(r, child, path, scope, depth + 1);
@@ -219,15 +221,7 @@ function readEntries(
         } else if (isSpreadsheetNs(child.namespace)) {
             if (child.name !== 'control')
                 throw invalid(path, `Unexpected <${child.name}> in <controls>`);
-            // [MS-OI29500] §2.1.605 对同一列表内直接声明的数量设限。
-            count++;
-            if (count > 65535) throw invalid(path, 'Too many control elements');
-            const item = readControl(r, child, path);
-            if (item.name !== undefined) {
-                if (names.has(item.name)) throw invalid(path, 'Duplicate control name');
-                names.add(item.name);
-            }
-            entries.push(item);
+            entries.push(readControl(r, child, path));
         }
     });
     return entries;
@@ -259,8 +253,8 @@ export function readControlAlternatives(
     depth = 1,
 ): WorksheetControlAlternateContent | undefined {
     if (depth > MAX_DEPTH) throw invalid(path, 'Excessive nesting of control alternatives');
-    const choices: WorksheetControlAlternateContent['choices'][number][] = [];
-    let fallback: WorksheetControlAlternateContent['fallback'];
+    const choices: WorksheetControlAlternateContentChoice[] = [];
+    let fallback: WorksheetControlAlternateContentFallback | undefined;
     let malformed = invalidAttributes(tag);
     let found = false;
     r.readChildren((branch) => {
