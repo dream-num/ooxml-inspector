@@ -31,6 +31,7 @@
 | 文件 | 覆盖规则 | 研究档案 |
 | --- | --- | --- |
 | [`excel-native/drawing/chart-sheet.xlsx`](./excel-native/drawing/chart-sheet.xlsx) | 含 Excel 原生图表工作表 `ChartTab`（`xl/chartsheets/sheet1.xml`，含 `<sheetViews>`、`<pageMargins>`、`<pageSetup orientation="landscape" blackAndWhite="1" draft="1"/>`、`<headerFooter>` 与 `<drawing>`） | [chartsheet.md](../../../../docs/research/xlsx/chartsheet.md) |
+| [`excel-native/drawing/chartex-waterfall.xlsx`](./excel-native/drawing/chartex-waterfall.xlsx) | Excel 插入瀑布图，绘图锚点同时保存 ChartEx 图形框架与回退形状 | [绘图分支](../../../../docs/research/xlsx/drawing-alternatives.md) |
 | [`excel-native/drawing/charts.xlsx`](./excel-native/drawing/charts.xlsx) | 含 4 个真 Excel 图表 Part（`chart1..4.xml`：簇状柱形图含标题/底部图例/系列数据标签、带标记折线图、饼图与 XY 散点图） | [chart.md](../../../../docs/research/drawingml/chart.md) |
 | [`excel-native/drawing/drawing-creation-id.xlsx`](./excel-native/drawing/drawing-creation-id.xlsx) | 在[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)中给形状和图片改名，再复制整张工作表，保留两张表的对象编号和创建标识 | [绘图对象的创建标识](../../../../docs/research/drawingml/main/creation-id.md) |
 | [`excel-native/drawing/drawing-hyperlinks.xlsx`](./excel-native/drawing/drawing-hyperlinks.xlsx) | 在[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)中为形状添加带提示的表内跳转，为图片添加指向 example.org 的外部链接 | [绘图对象的超链接](../../../../docs/research/drawingml/main/hyperlinks.md) |
