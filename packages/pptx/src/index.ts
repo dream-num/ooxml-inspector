@@ -152,6 +152,7 @@ export type {
     SlideSize,
     SlideSizeType,
 } from './parts/presentation/index.js';
+export type { NotesSlideExtension, NotesSlidePart } from './parts/notes-slide/index.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export type { ColorMappingOverride } from './parts/shared/color-map.js';
 export type { SlideExtension, SlidePart } from './parts/slide/index.js';

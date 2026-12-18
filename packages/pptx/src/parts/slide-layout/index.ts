@@ -7,7 +7,7 @@ import type { ColorMappingOverride } from '../shared/color-map.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
-import { readLayoutOrMaster } from '../shared/layout-master.js';
+import { readSlideRoot } from '../shared/slide-root.js';
 
 const LAYOUT_TYPES = [
     'title',
@@ -71,7 +71,7 @@ export interface SlideLayoutPart extends XmlPartModel {
 const order = ['cSld', 'clrMapOvr', 'transition', 'timing', 'hf', 'extLst'];
 
 export function parseSlideLayoutPart(part: Part): SlideLayoutPart {
-    return readLayoutOrMaster(part, 'sldLayout', (ctx, root) => {
+    return readSlideRoot(part, 'sldLayout', (ctx, root) => {
         const { r, pmlNs, code, path } = ctx;
         const showMasterSp = ctx.bool(root, 'showMasterSp');
         const showMasterPhAnim = ctx.bool(root, 'showMasterPhAnim');

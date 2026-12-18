@@ -6,6 +6,8 @@ import type { XmlDocument } from '@ooxml-inspector/xml';
 
 import { isOfficeRelType } from '../../common/namespace.js';
 import { PptxError } from '../../errors.js';
+import { parseNotesSlidePart } from '../../parts/notes-slide/index.js';
+import type { NotesSlidePart } from '../../parts/notes-slide/index.js';
 import { parsePresentationPart } from '../../parts/presentation/index.js';
 import type { NotesSize, PresentationPart, SlideSize } from '../../parts/presentation/index.js';
 import { parseSlideLayoutPart } from '../../parts/slide-layout/index.js';
@@ -73,7 +75,7 @@ function resolvePresentationPart(pkg: Package): Part {
     return part;
 }
 
-type SingleRelKind = 'slideLayout' | 'slideMaster' | 'theme';
+type SingleRelKind = 'notesSlide' | 'slideLayout' | 'slideMaster' | 'theme';
 type RelKind = 'slide' | 'chart' | SingleRelKind;
 
 function relationshipError(kind: RelKind, message: string, path: string) {
@@ -82,6 +84,8 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('MISSING_SLIDE_PART', message, { path });
         case 'chart':
             return new DrawingMlError('INVALID_CHART', message, { path });
+        case 'notesSlide':
+            return new PptxError('INVALID_NOTES_SLIDE', message, { path });
         case 'slideLayout':
             return new PptxError('INVALID_SLIDE_LAYOUT', message, { path });
         case 'slideMaster':
@@ -155,6 +159,7 @@ export class FPresentation {
     private readonly entriesById = new Map<number, PresentationSlideEntry>();
     private readonly slideCache: FSlide[] = [];
     private readonly slideParts = new Map<string, SlidePart>();
+    private readonly notesSlideParts = new Map<string, NotesSlidePart>();
     private readonly chartParts = new Map<string, ChartPart>();
     private readonly slideMasterParts = new Map<string, SlideMasterPart>();
     private readonly slideLayoutParts = new Map<string, SlideLayoutPart>();
@@ -243,6 +248,12 @@ export class FPresentation {
         if (cached !== undefined) return cached;
         const part = resolvePart(this.rawPart, rId, 'slide');
         const slide = parseCached(part, this.slideParts, parseSlidePart);
+        const notesSlide = lazySingleRelPart(
+            () => part,
+            'notesSlide',
+            this.notesSlideParts,
+            parseNotesSlidePart,
+        );
         const slideLayout = lazySingleRelPart(
             () => part,
             'slideLayout',
@@ -267,7 +278,7 @@ export class FPresentation {
             slide,
             (chartId) =>
                 parseCached(resolvePart(part, chartId, 'chart'), this.chartParts, parseChartPart),
-            { slideLayout, slideMaster, theme },
+            { notesSlide, slideLayout, slideMaster, theme },
         );
         this.slideCache[index] = handle;
         return handle;
