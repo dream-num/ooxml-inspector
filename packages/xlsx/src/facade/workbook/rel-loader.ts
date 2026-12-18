@@ -343,5 +343,10 @@ function collectChartRIds(obj: DrawingObject, out: string[]): void {
         for (const child of obj.children) {
             collectChartRIds(child, out);
         }
+    } else if (obj.type === 'alternateContent') {
+        for (const choice of obj.choices) {
+            for (const child of choice.objects) collectChartRIds(child, out);
+        }
+        for (const child of obj.fallback?.objects ?? []) collectChartRIds(child, out);
     }
 }

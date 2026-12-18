@@ -14,7 +14,7 @@ export type GrowShrinkType = 'insertDelete' | 'insertClear' | 'overwriteClear';
  */
 export interface QueryTablePart extends XmlPartModel {
     readonly name: string;
-    /** 原样保留 xr16:uid。 */
+    /** 修订标识（`xr16:uid`，按 `ST_Guid` 校验并去除首尾 XML 空白）。 */
     readonly uid: string | undefined;
     /** 只读取连接 ID，不加载连接或刷新数据。 */
     readonly connectionId: number;

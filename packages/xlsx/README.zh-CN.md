@@ -56,7 +56,7 @@ for (const { cacheId, rId } of book.pivotCaches) {
 | 视图 | 适用场景 | 入口与特性 |
 | --- | --- | --- |
 | **Facade**（`F*` 高层语义） | 查页签、普通工作表、图表工作表、激活页签、定义名称、样式、表格、区域矩阵、单元格值、公式、超链接、批注、行列、合并区域 | `FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FComment`、`FThreadedComment`；大小写不敏感查找、稀疏坐标定位与跨 Part 语义解引用 |
-| **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、筛选、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、外部链接、图表页签等），或读取 Part 级 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，Part 级 `extLst` 提供强类型分支与 `XmlNode` 无损回退 |
+| **Part Model**（OOXML 忠实模型） | Facade 未封装、核对原始 OOXML 属性（样式、主题、绘图、图表、富文本 runs、冻结窗格、模拟分析方案、筛选、合并计算、条件格式、数据验证、表格、批注、线程批注、metadata、calcChain、文档属性、文件共享设置、外部链接、图表页签等），或读取 `extLst` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 及元素级 `.partModel`；流式直出纯数据对象，1:1 对齐 OOXML 命名，省略属性保持 `undefined`，`extLst` 提供强类型分支与 `XmlNode` 无损回退 |
 | **XML Tree**（按需只读树） | 检查未建模特性、`<mc:AlternateContent>`、子元素级扩展或包内其他 Part | `xmlDocument()` 按需懒解析并缓存命名空间感知的 `XmlDocument` / `XmlNode`；`wb.rawPackage` 直接访问整包任意条目与 `.rels` |
 
 ## API 概览
@@ -79,24 +79,20 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 基本信息与范围：`name`、`sheetId`、`state`、`path`、`dimension()`、`usedRange()`、`mergedRanges()`。
   - 坐标、区域与稀疏遍历：`cell(ref | row, col)`、`range(ref | r1, c1, r2, c2)`、`iterCells()`、`row(n)`、`col(index | letter)`（非法坐标抛 `XlsxError('INVALID_CELL_REF')`）。
   - 表级实体查询：`tables()`、`table(name)`、`hyperlinks()`、`comments()`、`threadedComments()`。
-<<<<<<< HEAD
-  - 下钻入口：`parts`（`WorksheetParts`：`worksheet`、`tables()`、`comments()`、`threadedComments()`、`slicers()`、`drawing()`、`charts()`）、`xmlDocument()`、`rawPart`。
-=======
-  - 下钻入口：`parts`（`WorksheetParts`：`worksheet`、`tables()`、`pivotTables()`、`comments()`、`threadedComments()`、`drawing()`、`charts()`）、`xmlDocument()`、`rawPart`。
->>>>>>> b81aab8 (feat(xlsx): read worksheet pivot table definitions and locations on demand)
+  - 下钻入口：`parts`（`WorksheetParts`：`worksheet`、`tables()`、`queryTables()`、`pivotTables()`、`comments()`、`threadedComments()`、`slicers()`、`drawing()`、`charts()`）、`xmlDocument()`、`rawPart`。
 - **`FRow` / `FCol`**
   - 合法坐标总能取得句柄。用 `exists` 判断是否有行或列声明，用 `partModel` 读取原始记录。
   - `ws.row(2).height`、`ws.col('B').width` 和两者的 `hidden` 均保留省略状态（`undefined`）。
 - **`FStyle`**
   - `wb.defaultStyle()` 查询工作簿默认格式。`cell.style()` 查询坐标的基础样式。已有单元格记录时使用其 XF，即使记录为空。没有记录时先看启用 `customFormat` 的行，再看最后一条覆盖该列的声明。选中记录省略索引或没有适用记录时取 XF 0。
   - `index`、`partModel` 提供原始 XF 索引与记录。`namedStyle` 反查关联的命名样式。字体、填充和边框省略 ID 时读取集合首项，集合为空时返回 `undefined`。`numFmt` 始终返回 `FNumberFormat`，其 `id` 默认 0。对齐和保护保留省略状态。
-  - 隐式默认没有对应 XF 时返回 `undefined`。显式引用损坏时仍抛出 `INVALID_STYLES`。不展开 XF 继承、条件格式或表格样式。
+  - 隐式默认没有对应 XF 时返回 `undefined`。显式引用损坏时仍抛出 `INVALID_STYLES`。不展开 XF 继承、条件格式或表格样式。自定义表格和透视表样式可从 `wb.parts.styles()?.tableStyles` 读取。
 - **`FDeclaredStyle`**
   - `cell.declaredStyle()`、`ws.row(2).declaredStyle()`、`ws.col('B').declaredStyle()` 仅查各自显式引用的 XF。索引省略时返回 `undefined`，显式 0 读取首项。
   - `index` 和 `partModel` 分别提供索引和原始 XF。`namedStyle` 按显式引用反查命名样式。省略的组件引用保留为 `undefined`，包括 XF 省略 `numFmtId` 时的 `numFmt`。
   - XF 缺失或组件索引越界时，访问对应记录或组件会抛出 `INVALID_STYLES`。
 - **`FNamedStyle`**
-  - `partModel` 保留名称声明，`xf` 指向 `cellStyleXfs[xfId]`。字体、填充、边框、数字格式、对齐和保护按该定义直接读取，保留省略状态。局部修改可能使 `cell.style()?.numFmt.id` 与 `cell.style()?.namedStyle?.numFmt?.id` 不同。
+  - `partModel` 保留名称声明及其修订标识和扩展，`xf` 指向 `cellStyleXfs[xfId]`。字体、填充、边框、数字格式、对齐和保护按该定义直接读取，保留省略状态。局部修改可能使 `cell.style()?.numFmt.id` 与 `cell.style()?.namedStyle?.numFmt?.id` 不同。
   - 声明的 `xfId` 越界时，`namedStyles()`、`namedStyle(name)` 和 `normalStyle()` 仍能返回该声明。访问 `xf` 或依赖它的属性时才抛出 `INVALID_STYLES`。
   - 单元格、行和列的 `declaredStyle()?.namedStyle` 只按显式 `xfId` 反查。`FStyle.namedStyle` 在 `xfId` 省略时按索引 0 反查，该索引可能对应自定义样式。没有匹配声明时返回 `undefined`。显式引用越界或多条声明共享同一索引时，反查抛出 `INVALID_STYLES`。
 - **`FFont` / `FStyleColor`**
@@ -119,8 +115,9 @@ for (const { cacheId, rId } of book.pivotCaches) {
   - 读取与遍历：`values()`、`cells()`、`iterCells()`（稀疏）、`iterRows()`、`iterCols()`、`contains(ref | row, col)`。
 - **`FCell`**
   - 坐标与语义值：`worksheet`、`ref`、`row`、`col`、`exists`、`partModel`、`value`、`valueType`、`formula`、`richText`。
-  - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`、`conditionalFormattings()`。后两者仅返回标准规则，x14 规则见 `ws.parts.worksheet.extLst`。
-- **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**：跨 Part 解引用后的表内实体视图，均保留 `.partModel` 下钻。
+  - 公式格的 `value` 读取文件中的缓存结果，不执行重算。可从 `ws.parts.worksheet.sheetCalcPr` 查看工作表的重算请求。
+  - 反查：`mergedRange()`、`hyperlink()`、`comment()`、`threadedComments()`、`table()`、`dataValidations()`、`conditionalFormattings()`。后两者仅返回标准规则，x14 规则见 `ws.parts.worksheet.extLst`。两处的数据验证规则都保留文件声明的修订标识。
+- **`FHyperlink` / `FComment` / `FThreadedComment` / `FThreadedCommentMention`**：跨 Part 解引用后的表内实体视图，均保留 `.partModel` 下钻。超链接的 `partModel` 分别保留修订标识和关系编号。
 - **`FChartsheet`**（`kind: 'chartsheet'`、`tabIndex`）
   - 基本信息与下钻入口：`name`、`sheetId`、`state`、`path`、`parts`（`ChartsheetParts`：`chartsheet`、`drawing()`、`charts()`）、`xmlDocument()`、`rawPart`。
 - **`FSheet`**：判别联合 `FWorksheet | FChartsheet`（`sheet.kind === 'worksheet' | 'chartsheet'`）。
@@ -158,7 +155,9 @@ for (const { cacheId, rId } of book.pivotCaches) {
 | `xl/drawings/drawing*.xml` | `ws.parts.drawing()`、`cs.parts.drawing()` | `DrawingPart` |
 | `xl/charts/chart*.xml` | `ws.parts.charts()`、`cs.parts.charts()` | `ChartPart` |
 
-各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组、x14 迷你图、数据验证、条件格式/数据条、切片器引用与视图按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。检查切片器引用时，在 `wb.parts.workbook.extLst` 中查找 `slicerCaches` 分支，在 `ws.parts.worksheet.extLst` 中查找 `slicerList` 分支。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
+各 Part 内部的子元素结构与枚举类型均按 ECMA-376（线程批注、人员目录、动态数组、计算特性、工作簿属性与兼容版本扩展、x14 迷你图、数据验证、条件格式（数据条、色阶、图标集与内联差量格式）、切片器引用与视图按 `[MS-XLSX]`）原始标签/属性命名并从本包导出。含 `<extLst>` 的 Part Model 以判别联合暴露扩展条目：已建模扩展提供强类型分支（如 `MetadataPart` 中的 `DynamicArrayPropertiesExtension`），未建模扩展通过 `UnknownExtension`（`{ type: 'unknown', uri, node: XmlNode }`）无损保留。检查切片器引用时，在 `wb.parts.workbook.extLst` 中查找 `slicerCaches` 分支，在 `ws.parts.worksheet.extLst` 中查找 `slicerList` 分支。具体字段以 TypeScript 类型定义（`.d.ts`）和 IDE 自动补全为准。
+
+`parts.drawing()` 保留 `mc:AlternateContent` 的选择（同时提供原始 `requires` 前缀与解析后的 `requiresNamespaces` URI）与回退分支。`parts.charts()` 按顺序返回所有分支引用的普通图表，保留重复项。ChartEx 的关系 ID 见图形框架的 `graphic.chartExRId`。
 
 ### 错误处理
 

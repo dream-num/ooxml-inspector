@@ -110,7 +110,7 @@ describe('查询表声明', () => {
           <sortState ref="G2:H3"><sortCondition ref="H2:H3" descending="1"/></sortState>${ext}`,
                 'minimumVersion="3" nextId="+003" unboundColumnsLeft="0" unboundColumnsRight="2" fieldIdWrapped="0" preserveSortFilterLayout="1" headersInLastRefresh="false"',
             ) + ext,
-            `${attrs} xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2017/revision16" r:uid="{71A58646-C315-2046-B717-18D88E3E829B}" headers="0" growShrinkType="insertClear" adjustColumnWidth=" true " refreshOnLoad="false" autoFormatId="0" applyNumberFormats="1"`,
+            `${attrs} xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2017/revision16" r:uid="&#x9;{71A58646-C315-2046-B717-18D88E3E829B} " headers="0" growShrinkType="insertClear" adjustColumnWidth=" true " refreshOnLoad="false" autoFormatId="0" applyNumberFormats="1"`,
         );
         const part = worksheet(xml).parts.queryTables()[0];
         expect(part).toMatchObject({
@@ -202,6 +202,10 @@ describe('查询表声明', () => {
             'growShrinkType="insert"',
             'autoFormatId="4294967296"',
             'firstBackgroundRefresh="1" backgroundRefresh="0"',
+            'xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2017/revision16" r:uid=""',
+            'xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2017/revision16" r:uid="{71a58646-c315-2046-b717-18d88e3e829b}"',
+            'xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2017/revision16" r:uid="71A58646-C315-2046-B717-18D88E3E829B"',
+            'xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2017/revision16" r:uid="&#160;{71A58646-C315-2046-B717-18D88E3E829B}"',
         ].map((raw) => query('', `${attrs} ${raw}`)),
         query('<unknown/>'),
         query(ext + refresh(fields)),

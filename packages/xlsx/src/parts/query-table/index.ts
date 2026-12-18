@@ -13,6 +13,7 @@ import {
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { type UnknownExtension, readExtLst } from '../shared/ext-lst.js';
+import { readRevisionUid } from '../shared/revision-uid.js';
 import { type SortState, readSortState } from '../worksheet/auto-filter.js';
 import type {
     QueryTableDeletedField,
@@ -22,8 +23,6 @@ import type {
     QueryTablePart,
     QueryTableRefresh,
 } from './model.js';
-
-const XR16 = 'http://schemas.microsoft.com/office/spreadsheetml/2017/revision16';
 
 function invalid(path: string, reason: string) {
     return new XlsxError('INVALID_QUERY_TABLE', `${reason} in ${path}`, { path });
@@ -215,7 +214,7 @@ export function parseQueryTablePart(part: Part): QueryTablePart {
             rawPart: part,
             xmlDocument: createLazyXmlDocument(bytes),
             name,
-            uid: tag.attr('uid', XR16),
+            uid: readRevisionUid(tag, path, 'INVALID_QUERY_TABLE'),
             connectionId,
             growShrinkType,
             autoFormatId: uint(tag, path, 'autoFormatId'),
