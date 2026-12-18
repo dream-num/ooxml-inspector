@@ -367,6 +367,7 @@ x14 的 XSD 对数量的限制较宽。这里按 [MS-XLSX §2.6.28](../../resear
     [drawing-alternatives.md](../../research/xlsx/drawing-alternatives.md) 记录锚点和绘图对象位置的 `mc:AlternateContent` 分支与 ChartEx 引用。
 26. DrawingML [主题](../../research/drawingml/theme.md)、[主题家族与变体](../../research/drawingml/theme-family.md)（`xl/theme/theme*.xml`）及[图表](../../research/drawingml/chart.md)（`xl/charts/chart*.xml`）。
     [数值轴显示单位标签](../../research/drawingml/chart-display-units.md)、[透视图格式](../../research/drawingml/pivot-chart-formats.md)、[曲面图色带格式](../../research/drawingml/chart-surface-bands.md)、[图表底面、墙面与图片选项](../../research/drawingml/chart-surfaces.md)与[垂直线、高低点连线与涨跌柱](../../research/drawingml/chart-up-down-bars.md)记录单位标签、透视格式索引、曲面色带、三维表面图片选项与辅助线/涨跌柱的写出差异。
+    [图表样式分支](../../research/drawingml/chart-styles.md)、[错误值显示](../../research/drawingml/chart-data-display.md)、[系列与标签标识](../../research/drawingml/chart-identifiers.md)和[标签引导线](../../research/drawingml/chart-label-leaders.md)分别记录图表和标签扩展。
 27. [tile.md](../../research/drawingml/main/tile.md) 记录形状、图片与图表背景的平铺属性。
 28. [形状几何与调整值](../../research/drawingml/main/custom-geometry.md) 记录预设形状的调整值与自定义路径在 Excel 重存前后的差异。
 29. [图表配色](../../research/drawingml/chart-color-style.md) 记录关系地址、颜色和变体的顺序。

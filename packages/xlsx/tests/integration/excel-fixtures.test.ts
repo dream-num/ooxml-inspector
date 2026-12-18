@@ -3196,6 +3196,88 @@ describe('integration: XLSX fixtures', () => {
         }
     });
 
+    it('保留 Excel 饼图扇区和对应单点标签共用的标识', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-identifiers.xlsx'));
+        const pie = wb.worksheetAt(0)?.parts.charts()[2]?.chart.plotArea.charts[0];
+        if (pie?.type !== 'pieChart') expect.unreachable();
+        const ser = pie.ser[0];
+        const point = ser?.dPts[0];
+        const labels = ser?.dLbls?.dLbls;
+        expect(point?.explosion).toBe(25);
+        const uri = '{C3380CC4-5D6E-409C-BE32-E72D297353CC}';
+        const shared = { type: 'uniqueId', uri, val: '{00000000-4561-1A4E-A0C3-EBEE3E8DE59C}' };
+        expect(ser?.extLst).toStrictEqual([
+            { type: 'uniqueId', uri, val: '{00000004-64B3-ED41-8B0D-3648044EE592}' },
+        ]);
+        expect(point?.extLst).toStrictEqual([shared]);
+        expect(labels?.[0]?.extLst).toMatchObject([
+            { type: 'unknown', uri: '{CE6537A1-D6FC-4f65-9D91-7224C49458BB}' },
+            shared,
+        ]);
+        expect(labels?.[1]?.extLst[1]).toStrictEqual({
+            ...shared,
+            val: '{00000001-4561-1A4E-A0C3-EBEE3E8DE59C}',
+        });
+    });
+
+    it('读取 Excel 柱形图的引导线开关和样式，保留饼图的空扩展', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-label-leaders.xlsx'));
+        const charts = wb.worksheetAt(0)?.parts.charts();
+        const bars = charts?.[0]?.chart.plotArea.charts[0];
+        const pie = charts?.[2]?.chart.plotArea.charts[0];
+        if (bars?.type !== 'barChart' || pie?.type !== 'pieChart') expect.unreachable();
+        const uri = '{CE6537A1-D6FC-4f65-9D91-7224C49458BB}';
+        expect(bars.ser[0]?.dLbls?.extLst).toStrictEqual([
+            { type: 'dataLabels', uri, children: [{ type: 'showLeaderLines', val: false }] },
+        ]);
+        const labels = bars.ser[1]?.dLbls;
+        expect(labels?.showLeaderLines).toBe(false);
+        expect(labels?.leaderLines).toBeUndefined();
+        expect(labels?.extLst).toMatchObject([
+            {
+                type: 'dataLabels',
+                uri,
+                children: [
+                    { type: 'showLeaderLines', val: true },
+                    {
+                        type: 'leaderLines',
+                        spPr: {
+                            ln: {
+                                w: 28575,
+                                fill: {
+                                    type: 'solidFill',
+                                    color: { type: 'srgbClr', val: '174B91' },
+                                },
+                            },
+                        },
+                    },
+                ],
+            },
+        ]);
+        expect(pie.ser[0]?.dLbls?.showLeaderLines).toBe(false);
+        expect(pie.ser[0]?.dLbls?.extLst).toStrictEqual([
+            { type: 'dataLabels', uri, children: [] },
+        ]);
+        expect(pie.dLbls?.extLst).toStrictEqual([]);
+    });
+
+    it('保留 Excel 写出的四组样式编号，不为 chartSpace 补直接样式', () => {
+        const wb = openWorkbook(loadFixture('excel-native/drawing/chart-styles.xlsx'));
+        const charts = wb.worksheetAt(0)?.parts.charts();
+        expect(
+            charts?.map(({ style, styleAlternatives }) => [
+                style,
+                styleAlternatives?.choices[0]?.c14Style,
+                styleAlternatives?.fallback?.style,
+            ]),
+        ).toEqual([
+            [undefined, 101, 1],
+            [undefined, 112, 12],
+            [undefined, 135, 35],
+            [undefined, 148, 48],
+        ]);
+    });
+
     it('读取曲面图不连续的色带索引和两张线框图的空格式集合', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/chart-surface-bands.xlsx'));
         const plots = wb
@@ -3262,13 +3344,35 @@ describe('integration: XLSX fixtures', () => {
         expect(charts).toHaveLength(4);
         expect(sheet?.parts.charts()).toBe(charts);
 
+        for (const part of charts) {
+            expect(part.chart.extLst).toStrictEqual([
+                {
+                    type: 'dataDisplayOptions16',
+                    uri: '{56B9EC1D-385E-4148-901F-78D8002777C0}',
+                    dispNaAsBlank: true,
+                },
+            ]);
+        }
+
         // Chart 1: Clustered Column with title, bottom legend, and series data labels
         const c1 = charts[0];
         expect(c1?.path).toBe('/xl/charts/chart1.xml');
         expect(c1?.date1904).toBe(false);
         expect(c1?.roundedCorners).toBe(false);
-        // Excel wraps <c:style> inside <mc:AlternateContent><mc:Fallback>
         expect(c1?.style).toBeUndefined();
+        expect(c1?.styleAlternatives).toStrictEqual({
+            choices: [
+                {
+                    requires: 'c14',
+                    requiresNamespaces: [
+                        'http://schemas.microsoft.com/office/drawing/2007/8/2/chart',
+                    ],
+                    style: undefined,
+                    c14Style: 102,
+                },
+            ],
+            fallback: { style: 2 },
+        });
         if (c1?.chart.title?.tx?.type === 'rich') {
             expect(drawingTextBodyToPlainText(c1.chart.title.tx.rich)).toBe('Quarterly Sales');
         } else {

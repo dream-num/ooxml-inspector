@@ -30,6 +30,11 @@ export type {
     ChartTrendlineLabel,
     ChartTx,
 } from './chart/data.js';
+export type {
+    ChartDataLabelsExtension,
+    ChartDataLabelsExtensionChild,
+} from './chart/data-labels-extensions.js';
+export type { ChartExtension, ChartDataDisplayOptions16Extension } from './chart/extensions.js';
 export { parseChartStylePart } from './chart-style.js';
 export type {
     ChartStyleColor,
@@ -73,6 +78,12 @@ export type {
     ChartUpDownBar,
     ChartUpDownBars,
 } from './chart/series.js';
+export type { ChartSeriesExtension, ChartUniqueIdExtension } from './chart/series-extensions.js';
+export type {
+    ChartStyleAlternativeChoice,
+    ChartStyleAlternativeFallback,
+    ChartStyleAlternatives,
+} from './chart/style-alternatives.js';
 export type { ChartPictureOptions, ChartSurface } from './chart/surface.js';
 export type {
     ChartLayout,
