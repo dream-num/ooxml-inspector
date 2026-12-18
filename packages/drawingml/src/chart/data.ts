@@ -10,6 +10,8 @@ import { readDataLabelsExtLst } from './data-labels-extensions.js';
 import type { ChartDataLabelsExtension } from './data-labels-extensions.js';
 import { readSeriesExtLst } from './series-extensions.js';
 import type { ChartSeriesExtension } from './series-extensions.js';
+import { readChartPictureOptions } from './surface.js';
+import type { ChartPictureOptions } from './surface.js';
 import {
     readChartBoolean,
     readChartDouble,
@@ -182,6 +184,7 @@ export interface ChartDataPoint {
     readonly explosion: number | undefined;
     readonly spPr: DrawingShapeProperties | undefined;
     readonly extLst: readonly ChartSeriesExtension[];
+    readonly pictureOptions: ChartPictureOptions | undefined;
 }
 
 /**
@@ -1005,6 +1008,7 @@ export function readChartDataPoint(
     let bubble3D: boolean | undefined;
     let explosion: number | undefined;
     let spPr: DrawingShapeProperties | undefined;
+    let pictureOptions: ChartPictureOptions | undefined;
     let stage = 0;
 
     r.readChildren((child) => {
@@ -1048,6 +1052,7 @@ export function readChartDataPoint(
                 return;
             case 'pictureOptions':
                 advance(7);
+                pictureOptions = readChartPictureOptions(r, cNs, partPath);
                 return;
             case 'extLst':
                 advance(8);
@@ -1063,10 +1068,10 @@ export function readChartDataPoint(
             { path: partPath },
         );
     }
-    return { idx, invertIfNegative, marker, bubble3D, explosion, spPr, extLst };
+    return { idx, invertIfNegative, marker, bubble3D, explosion, spPr, pictureOptions, extLst };
 }
 
-function readChartDataLabel(
+export function readChartDataLabel(
     r: XmlReader,
     cNs: string,
     dmlNs: string,

@@ -1,0 +1,179 @@
+import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+
+import { DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
+import {
+    parsePercentage,
+    parsePositiveFixedAngle,
+    parseSignedInt,
+    parseXmlBoolean,
+} from '../common/values.js';
+import { DrawingMlError } from '../errors.js';
+import type { DrawingMlErrorCode } from '../errors.js';
+import { readDrawingColor } from './color.js';
+import type { DrawingColor } from './color.js';
+import { parsePositiveCoordinate } from './geometry.js';
+import { RECT_ALIGNMENTS, readToken } from './tokens.js';
+
+/**
+ * 外阴影（`a:outerShdw`，ECMA-376 Part 1 §20.1.8.45）。
+ * 半径和距离为 EMU，方向和倾斜角为 1/60000 度，缩放以千分之一百分点表示。
+ * @public
+ */
+export interface DrawingOuterShadow {
+    readonly blurRad: number | undefined;
+    readonly dist: number | undefined;
+    readonly dir: number | undefined;
+    readonly sx: number | undefined;
+    readonly sy: number | undefined;
+    readonly kx: number | undefined;
+    readonly ky: number | undefined;
+    readonly algn: (typeof RECT_ALIGNMENTS)[number] | undefined;
+    readonly rotWithShape: boolean | undefined;
+    readonly color: DrawingColor;
+}
+
+/**
+ * 发光（`a:glow`，ECMA-376 Part 1 §20.1.8.32）。半径以 EMU 表示，省略时保留 undefined。
+ * @public
+ */
+export interface DrawingGlow {
+    readonly rad: number | undefined;
+    readonly color: DrawingColor;
+}
+
+/**
+ * 柔化边缘（`a:softEdge`，ECMA-376 Part 1 §20.1.8.53）。半径必填，以 EMU 表示。
+ * @public
+ */
+export interface DrawingSoftEdge {
+    readonly rad: number;
+}
+
+/**
+ * 绘图效果列表（`a:effectLst`）。其他效果内容可从所属 Part 的 XML Tree 查看。
+ * @public
+ */
+export interface DrawingEffectList {
+    readonly glow: DrawingGlow | undefined;
+    readonly outerShdw: DrawingOuterShadow | undefined;
+    readonly softEdge: DrawingSoftEdge | undefined;
+}
+
+const EFFECT_ORDER = [
+    'blur',
+    'fillOverlay',
+    'glow',
+    'innerShdw',
+    'outerShdw',
+    'prstShdw',
+    'reflection',
+    'softEdge',
+];
+
+export function readDrawingEffectList(
+    r: XmlReader,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingEffectList {
+    let previous = -1;
+    let glow: DrawingGlow | undefined;
+    let outerShdw: DrawingOuterShadow | undefined;
+    let softEdge: DrawingSoftEdge | undefined;
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) return;
+        const index = EFFECT_ORDER.indexOf(child.name);
+        if (index <= previous) {
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected, duplicate or out-of-order <a:${child.name}> in <a:effectLst> in ${partPath}`,
+                { path: partPath },
+            );
+        }
+        previous = index;
+        if (child.name === 'glow') {
+            const raw = child.attr('rad');
+            glow = {
+                rad:
+                    raw === undefined
+                        ? undefined
+                        : parsePositiveCoordinate(raw, '<a:glow rad>', errorCode, partPath),
+                color: readDrawingColor(r, dmlNs, 'a:glow', errorCode, partPath),
+            };
+        } else if (child.name === 'outerShdw') {
+            outerShdw = readOuterShadow(r, child, dmlNs, errorCode, partPath);
+        } else if (child.name === 'softEdge') {
+            const raw = child.attr('rad');
+            if (raw === undefined)
+                throw new DrawingMlError(errorCode, `Missing rad on <a:softEdge> in ${partPath}`, {
+                    path: partPath,
+                });
+            softEdge = {
+                rad: parsePositiveCoordinate(raw, '<a:softEdge rad>', errorCode, partPath),
+            };
+            r.readChildren((sub) => {
+                if (sub.namespace === dmlNs)
+                    throw new DrawingMlError(
+                        errorCode,
+                        `Unexpected <a:${sub.name}> in <a:softEdge> in ${partPath}`,
+                        { path: partPath },
+                    );
+            });
+        }
+    });
+    return { glow, outerShdw, softEdge };
+}
+
+function readOuterShadow(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingOuterShadow {
+    function coordinate(name: 'blurRad' | 'dist') {
+        const raw = tag.attr(name);
+        return raw === undefined
+            ? undefined
+            : parsePositiveCoordinate(raw, `<a:outerShdw ${name}>`, errorCode, partPath);
+    }
+    function scale(name: 'sx' | 'sy') {
+        const raw = tag.attr(name);
+        return raw === undefined
+            ? undefined
+            : parsePercentage(
+                  raw,
+                  dmlNs === DRAWINGML_MAIN_STRICT_NS,
+                  'percentage',
+                  `<a:outerShdw ${name}>`,
+                  errorCode,
+                  partPath,
+              );
+    }
+    function skew(name: 'kx' | 'ky') {
+        const raw = tag.attr(name);
+        return raw === undefined
+            ? undefined
+            : parseSignedInt(raw, `<a:outerShdw ${name}>`, errorCode, partPath, -5399999, 5399999);
+    }
+    const dir = tag.attr('dir');
+    const rot = tag.attr('rotWithShape');
+    return {
+        blurRad: coordinate('blurRad'),
+        dist: coordinate('dist'),
+        dir:
+            dir === undefined
+                ? undefined
+                : parsePositiveFixedAngle(dir, '<a:outerShdw dir>', errorCode, partPath),
+        sx: scale('sx'),
+        sy: scale('sy'),
+        kx: skew('kx'),
+        ky: skew('ky'),
+        algn: readToken(tag, 'algn', RECT_ALIGNMENTS, errorCode, partPath),
+        rotWithShape:
+            rot === undefined
+                ? undefined
+                : parseXmlBoolean(rot, '<a:outerShdw rotWithShape>', errorCode, partPath),
+        color: readDrawingColor(r, dmlNs, 'a:outerShdw', errorCode, partPath),
+    };
+}

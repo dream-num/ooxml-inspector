@@ -208,7 +208,11 @@ describe('parseChartPart', () => {
         if (valAx?.type === 'valAx') {
             expect(valAx.scaling).toMatchObject({ min: 0, max: 100 });
             expect(valAx.crossesAt).toBe(0);
-            expect(valAx.dispUnits).toEqual({ custUnit: undefined, builtInUnit: 'thousands' });
+            expect(valAx.dispUnits).toStrictEqual({
+                custUnit: undefined,
+                builtInUnit: 'thousands',
+                dispUnitsLbl: undefined,
+            });
         }
         expect(chartPart.chart.plotArea.dTable).toMatchObject({
             showHorzBorder: true,
@@ -379,6 +383,404 @@ describe('parseChartPart', () => {
         expectChartError(
             `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:ofPieChart><c:ofPieType val="pie"/><c:custSplit><c:secondPiePt val="-1"/></c:custSplit></c:ofPieChart></c:plotArea></c:chart></c:chartSpace>`,
         );
+    });
+});
+
+describe('三维图表表面和图片选项', () => {
+    const wrap = (surfaces: string, strict = false, plot = '<c:pie3DChart/>') =>
+        `<c:chartSpace xmlns:c="${strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS}" xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}">
+        <c:chart>${surfaces}<c:plotArea>${plot}</c:plotArea></c:chart></c:chartSpace>`;
+    const floor = (v: string) => `<c:floor><c:thickness val="${v}"/></c:floor>`;
+    const options = (v: string) => `<c:pictureOptions>${v}</c:pictureOptions>`;
+    const stack = '<c:pictureFormat val="stackScale"/>';
+    const unit = (v: string) => `<c:pictureStackUnit val="${v}"/>`;
+
+    it('区分缺省、空表面、空图片选项和显式零', () => {
+        const chart = parseChartXml(
+            wrap('<c:floor/><c:sideWall><c:thickness val="0"/><c:pictureOptions/></c:sideWall>'),
+        ).chart;
+        expect(chart.floor).toStrictEqual({
+            thickness: undefined,
+            spPr: undefined,
+            pictureOptions: undefined,
+            extLst: [],
+        });
+        expect(chart.sideWall?.thickness).toBe(0);
+        expect(chart.sideWall?.pictureOptions).toStrictEqual({
+            applyToFront: undefined,
+            applyToSides: undefined,
+            applyToEnd: undefined,
+            pictureFormat: undefined,
+            pictureStackUnit: undefined,
+        });
+        expect(chart.backWall).toBeUndefined();
+    });
+
+    it.each([false, true])('保留百分数字面量和未知扩展，Strict = %s', (strict) => {
+        const chart = parseChartXml(
+            wrap(
+                `${floor('007%')}<c:backWall>
+        <c:spPr><a:noFill/></c:spPr>
+        <c:pictureOptions><c:pictureFormat val="stretch"/></c:pictureOptions>
+        <c:extLst><c:ext uri="custom"><a:x/></c:ext><c:ext/></c:extLst>
+        </c:backWall>`,
+                strict,
+            ),
+        ).chart;
+        expect(chart.floor?.thickness).toBe('007%');
+        expect(chart.backWall?.pictureOptions?.pictureFormat).toBe('stretch');
+        expect(chart.backWall?.extLst.map((x) => x.uri)).toEqual(['custom', undefined]);
+        expect(chart.backWall?.extLst[0]?.node.rawStr()).toContain('<a:x/>');
+    });
+
+    it('裸整数仅用于 Transitional，按 unsignedInt 读取', () => {
+        expect(parseChartXml(wrap(floor('4294967295'))).chart.floor?.thickness).toBe(4294967295);
+        expectChartError(wrap(floor('7'), true));
+    });
+
+    it('读取面积图系列和数据点的独立选项，忽略其他命名空间同名元素', () => {
+        const plot = `<c:areaChart><c:grouping val="standard"/><c:ser><c:idx val="0"/><c:order val="0"/>
+          <c:pictureOptions><a:applyToFront val="0"/><c:applyToFront/><c:applyToSides val="0"/><c:applyToEnd val="true"/>${stack}${unit('2.5E-1')}</c:pictureOptions>
+          <c:dPt><c:idx val="2"/><c:pictureOptions><c:pictureFormat val="stack"/></c:pictureOptions></c:dPt>
+        </c:ser><c:axId val="1"/><c:axId val="2"/></c:areaChart>`;
+        expect(parseChartXml(wrap('', false, plot)).chart.plotArea.charts[0]?.ser[0]).toMatchObject(
+            {
+                pictureOptions: {
+                    applyToFront: true,
+                    applyToSides: false,
+                    applyToEnd: true,
+                    pictureFormat: 'stackScale',
+                    pictureStackUnit: 0.25,
+                },
+                dPts: [
+                    { idx: 2, pictureOptions: { applyToFront: undefined, pictureFormat: 'stack' } },
+                ],
+            },
+        );
+    });
+
+    it.each([
+        '<c:thickness/>',
+        '<c:thickness val="0"><c:extLst/></c:thickness>',
+        ...['-1', '-0%', '4294967296', '1.2%', '%', 'x'].map((v) => `<c:thickness val="${v}"/>`),
+        '<c:spPr/><c:thickness val="1"/>',
+        '<c:pictureOptions/><c:pictureOptions/>',
+        '<c:extLst/><c:spPr/>',
+        '<c:extLst><c:bad/></c:extLst>',
+        '<c:other/>',
+        ...[
+            '<c:applyToFront val="no"/>',
+            '<c:applyToEnd/><c:applyToEnd/>',
+            '<c:applyToEnd/><c:applyToSides/>',
+            '<c:applyToFront><c:other/></c:applyToFront>',
+            '<c:pictureFormat/>',
+            '<c:pictureFormat val="tile"/>',
+            '<c:other/>',
+            unit('1'),
+            `<c:pictureFormat val="stack"/>${unit('2')}`,
+            `${stack}<c:pictureStackUnit/>`,
+            ...['-1', '0', 'NaN', 'INF', '1e400', '0x10'].map((v) => `${stack}${unit(v)}`),
+        ].map(options),
+    ])('拒绝非法表面或图片声明 %s', (content) =>
+        expectChartError(wrap(`<c:floor>${content}</c:floor>`)),
+    );
+});
+
+describe('图表垂直线、高低点连线和涨跌柱', () => {
+    function wrap(content: string, kind = 'lineChart', strict = false) {
+        const c = strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS;
+        const a = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
+        const start =
+            kind === 'stockChart'
+                ? [0, 1, 2]
+                      .map((i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/></c:ser>`)
+                      .join('')
+                : '<c:grouping val="standard"/>';
+        return `<c:chartSpace xmlns:c="${c}" xmlns:a="${a}"><c:chart><c:plotArea><c:${kind}>
+            ${start}${content}<c:axId val="1"/><c:axId val="2"/>${kind.includes('3D') ? '<c:axId val="3"/>' : ''}
+        </c:${kind}></c:plotArea></c:chart></c:chartSpace>`;
+    }
+    const bars = (inner: string) => `<c:upDownBars>${inner}</c:upDownBars>`;
+    const gap = (val: string) => `<c:gapWidth val="${val}"/>`;
+    const plot = (content: string, kind = 'lineChart', strict = false) =>
+        parseChartXml(wrap(content, kind, strict)).chart.plotArea.charts[0];
+
+    it.each(['lineChart', 'line3DChart', 'areaChart', 'area3DChart', 'stockChart'])(
+        '%s 保留空垂直线和线条属性',
+        (kind) => {
+            expect(plot('', kind)).toMatchObject({ dropLines: undefined });
+            expect(plot('<c:dropLines/>', kind)).toMatchObject({ dropLines: { spPr: undefined } });
+            expect(
+                plot('<c:dropLines><c:spPr><a:ln w="9000"/></c:spPr></c:dropLines>', kind, true),
+            ).toMatchObject({ dropLines: { spPr: { ln: { w: 9000 } } } });
+        },
+    );
+    it.each(['lineChart', 'stockChart'])('%s 保留涨跌柱两侧、线条和扩展声明', (kind) => {
+        expect(plot('', kind)).toMatchObject({ hiLowLines: undefined, upDownBars: undefined });
+        expect(plot(bars(''), kind)).toMatchObject({
+            upDownBars: { gapWidth: undefined, upBars: undefined, downBars: undefined, extLst: [] },
+        });
+        const xml = `<c:hiLowLines/><c:upDownBars>
+            <a:gapWidth val="12"/><c:gapWidth val="0"/>
+            <c:upBars><c:spPr><a:noFill/></c:spPr></c:upBars><c:downBars/>
+            <c:extLst><c:ext uri="other"><a:item/></c:ext><c:ext/></c:extLst>
+        </c:upDownBars>`;
+        const p = plot(xml, kind);
+        expect(p).toMatchObject({
+            hiLowLines: { spPr: undefined },
+            upDownBars: {
+                gapWidth: 0,
+                upBars: { spPr: { fill: { type: 'noFill' } } },
+                downBars: { spPr: undefined },
+                extLst: [
+                    { type: 'unknown', uri: 'other' },
+                    { type: 'unknown', uri: undefined },
+                ],
+            },
+        });
+        if (p?.type !== 'lineChart' && p?.type !== 'stockChart') throw new Error('missing plot');
+        expect(p.upDownBars?.extLst[0]?.node.rawStr()).toContain('<a:item/>');
+    });
+    it('允许单侧，间距元素存在时才使用缺省值', () => {
+        expect(plot(bars('<c:upBars/>'))).toMatchObject({
+            upDownBars: { gapWidth: undefined, upBars: { spPr: undefined }, downBars: undefined },
+        });
+        expect(plot(bars('<c:gapWidth/><c:downBars/>'), 'stockChart', true)).toMatchObject({
+            upDownBars: { gapWidth: 150, upBars: undefined, downBars: { spPr: undefined } },
+        });
+        expect(plot(bars(gap('+72')))).toMatchObject({ upDownBars: { gapWidth: 72 } });
+        expect(plot(bars(gap('500')))).toMatchObject({ upDownBars: { gapWidth: 500 } });
+        expect(plot(bars(gap('025%')))).toMatchObject({ upDownBars: { gapWidth: 25 } });
+        expect(plot(bars(gap('500%')), 'lineChart', true)).toMatchObject({
+            upDownBars: { gapWidth: 500 },
+        });
+        expectChartError(wrap(bars(gap('0')), 'lineChart', true));
+    });
+    it.each(['line3DChart', 'areaChart', 'area3DChart'])('%s 不允许高低点连线和涨跌柱', (kind) => {
+        expectChartError(wrap('<c:hiLowLines/>', kind));
+        expectChartError(wrap(bars(''), kind));
+    });
+    it.each([
+        '<c:dropLines><c:spPr/><c:spPr/></c:dropLines>',
+        '<c:hiLowLines><c:other/></c:hiLowLines>',
+        '<c:hiLowLines/><c:dropLines/>',
+        '<c:upDownBars/><c:upDownBars/>',
+        ...['-1', '-0%', '501', '501%', '0.5%', 'x', ''].map((v) => bars(gap(v))),
+        ...[
+            '<c:gapWidth><c:spPr/></c:gapWidth>',
+            '<c:upBars/><c:gapWidth/>',
+            '<c:downBars/><c:upBars/>',
+            '<c:gapWidth/><c:gapWidth/>',
+            '<c:upBars/><c:upBars/>',
+            '<c:downBars><c:spPr/><c:spPr/></c:downBars>',
+            '<c:upBars><c:extLst/></c:upBars>',
+            '<c:extLst/><c:downBars/>',
+            '<c:extLst><c:other/></c:extLst>',
+            '<c:other/>',
+        ].map(bars),
+    ])('拒绝无效线条或涨跌柱 %s', (content) => expectChartError(wrap(content)));
+});
+
+describe('数值轴显示单位标签', () => {
+    const ref = '<c:tx><c:strRef><c:f>Data!$A$1</c:f></c:strRef></c:tx>';
+    function xml(label: string) {
+        return `<c:chartSpace xmlns:c="${DRAWINGML_CHART_STRICT_NS}" xmlns:a="${DRAWINGML_MAIN_STRICT_NS}">
+            <c:chart><c:plotArea>
+            <c:lineChart><c:grouping val="standard"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>
+            <c:valAx><c:axId val="2"/><c:scaling/><c:axPos val="l"/><c:crossAx val="1"/>
+            <c:dispUnits><c:custUnit val="2500"/>${label}</c:dispUnits></c:valAx>
+            </c:plotArea></c:chart></c:chartSpace>`;
+    }
+    function units(label: string) {
+        const axis = parseChartXml(xml(label)).chart.plotArea.axes[0];
+        if (axis?.type !== 'valAx') expect.unreachable();
+        return axis.dispUnits;
+    }
+
+    it('区分省略、空标签及仅含引用的标签', () => {
+        expect(units('')).toStrictEqual({
+            custUnit: 2500,
+            builtInUnit: undefined,
+            dispUnitsLbl: undefined,
+        });
+        expect(units('<c:dispUnitsLbl/>')?.dispUnitsLbl).toStrictEqual({
+            layout: undefined,
+            tx: undefined,
+            spPr: undefined,
+            txPr: undefined,
+        });
+        expect(units(`<c:dispUnitsLbl>${ref}</c:dispUnitsLbl>`)?.dispUnitsLbl?.tx).toEqual({
+            type: 'strRef',
+            strRef: { f: 'Data!$A$1', strCache: undefined },
+        });
+    });
+
+    it('Strict 依次保留布局、引用、形状属性和文字属性', () => {
+        const label = units(`<c:dispUnitsLbl><c:layout/>${ref}
+            <c:spPr><a:noFill/></c:spPr>
+            <c:txPr><a:bodyPr/><a:p><a:endParaRPr lang="en-US"/></a:p></c:txPr>
+            </c:dispUnitsLbl><c:extLst/>`)?.dispUnitsLbl;
+        expect(label?.layout).toStrictEqual({ manualLayout: undefined });
+        expect(label?.tx?.type).toBe('strRef');
+        expect(label?.spPr?.fill?.type).toBe('noFill');
+        expect(label?.txPr?.paragraphs[0]?.endParaRPr?.lang).toBe('en-US');
+    });
+
+    it.each([
+        '<c:layout/><c:layout/>',
+        ref + ref,
+        '<c:spPr/><c:spPr/>',
+        `${ref}<c:layout/>`,
+        `<c:spPr/>${ref}`,
+        '<c:txPr><a:bodyPr/><a:p/></c:txPr>'.repeat(2),
+        '<c:txPr><a:bodyPr/><a:p/></c:txPr><c:spPr/>',
+        '<c:overlay/>',
+        '<c:extLst/>',
+        '<c:tx/>',
+        '<c:txPr/>',
+        '<c:spPr><a:ln w="-1"/></c:spPr>',
+    ])('拒绝单位标签内重复、乱序或非法的声明 %#', (content) => {
+        expectChartError(xml(`<c:dispUnitsLbl>${content}</c:dispUnitsLbl>`));
+    });
+});
+
+describe('透视图格式', () => {
+    const wrap = (formats: string, strict = false) =>
+        `<c:chartSpace xmlns:c="${strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS}"
+                       xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}">
+            <c:chart>${formats}<c:plotArea><c:pieChart/></c:plotArea></c:chart>
+        </c:chartSpace>`;
+    const index = '<c:idx val="3"/>';
+    const list = (content: string) =>
+        `<c:pivotFmts><c:pivotFmt>${content}</c:pivotFmt></c:pivotFmts>`;
+
+    it('区分省略和空列表，跳过其他命名空间的同名元素', () => {
+        expect(parseChartXml(wrap('')).chart.pivotFmts).toBeUndefined();
+        expect(parseChartXml(wrap('<c:pivotFmts/>')).chart.pivotFmts).toEqual([]);
+        expect(
+            parseChartXml(wrap('<c:pivotFmts><a:pivotFmt/></c:pivotFmts>')).chart.pivotFmts,
+        ).toEqual([]);
+    });
+
+    it.each([false, true])('保留声明顺序、原始索引和未知扩展，Strict = %s', (strict) => {
+        const xml = wrap(
+            `<c:pivotFmts>
+            <c:pivotFmt>
+                <c:idx val="4294967295"/>
+                <c:spPr><a:noFill/></c:spPr>
+                <c:txPr><a:bodyPr/><a:p><a:r><a:t>Item</a:t></a:r></a:p></c:txPr>
+                <c:marker><c:symbol val="circle"/><c:size val="8"/></c:marker>
+                <c:dLbl><c:idx val="9"/><c:showVal val="0"/></c:dLbl>
+                <c:extLst><c:ext uri="custom"><a:payload/></c:ext><c:ext/></c:extLst>
+            </c:pivotFmt>
+            <c:pivotFmt><a:idx val="7"/>${index}</c:pivotFmt>
+            <c:pivotFmt>${index}</c:pivotFmt>
+        </c:pivotFmts>`,
+            strict,
+        );
+        const formats = parseChartXml(xml).chart.pivotFmts;
+        expect(formats?.map((f) => f.idx)).toEqual([4294967295, 3, 3]);
+        expect(formats?.[0]).toMatchObject({
+            spPr: { fill: { type: 'noFill' } },
+            marker: { symbol: 'circle', size: 8 },
+            dLbl: { idx: 9, showVal: false },
+            extLst: [
+                { type: 'unknown', uri: 'custom' },
+                { type: 'unknown', uri: undefined },
+            ],
+        });
+        const text = formats?.[0]?.txPr;
+        expect(text && drawingTextBodyToPlainText(text)).toBe('Item');
+        expect(formats?.[0]?.extLst[0]?.node.rawStr()).toContain('<a:payload/>');
+        expect(formats?.[1]).toStrictEqual({
+            idx: 3,
+            spPr: undefined,
+            txPr: undefined,
+            marker: undefined,
+            dLbl: undefined,
+            extLst: [],
+        });
+    });
+
+    it.each([
+        '<c:pivotFmts><c:idx val="1"/></c:pivotFmts>',
+        list(''),
+        list('<a:idx val="1"/>'),
+        list('<c:idx/>'),
+        list('<c:idx val="4294967296"/>'),
+        list('<c:idx val="-1"/>'),
+        list('<c:idx val="1.5"/>'),
+        list('<c:idx val="1"><c:idx val="2"/></c:idx>'),
+        list(index + index),
+        list(`<c:marker/>${index}`),
+        list(`${index}<c:marker/><c:spPr/>`),
+        list(`${index}<c:spPr/><c:spPr/>`),
+        list(`${index}<c:marker><c:size val="1"/></c:marker>`),
+        list(`${index}<c:dLbl/>`),
+        list(`${index}<c:extLst/><c:dLbl><c:idx val="0"/></c:dLbl>`),
+        list(`${index}<c:extLst><c:idx val="1"/></c:extLst>`),
+        list(`${index}<c:other/>`),
+        '<c:pivotFmts/><c:pivotFmts/>',
+        '<c:view3D/><c:pivotFmts/>',
+    ])('拒绝非法透视图格式 %s', (xml) => expectChartError(wrap(xml)));
+});
+
+describe('曲面图色带格式', () => {
+    function surface(content: string, strict = false) {
+        const c = strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS;
+        const a = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
+        return `<c:chartSpace xmlns:c="${c}" xmlns:a="${a}"><c:chart><c:plotArea>
+            <c:surfaceChart>${content}<c:axId val="1"/><c:axId val="2"/></c:surfaceChart>
+        </c:plotArea></c:chart></c:chartSpace>`;
+    }
+
+    it('区分省略、空集合和只有索引的色带', () => {
+        const plot = (content: string) => parseChartXml(surface(content)).chart.plotArea.charts[0];
+        expect(plot('')).toHaveProperty('bandFmts', undefined);
+        expect(plot('<c:bandFmts/>')).toMatchObject({ bandFmts: [] });
+        expect(
+            plot('<c:bandFmts><c:bandFmt><c:idx val="0"/></c:bandFmt></c:bandFmts>'),
+        ).toMatchObject({
+            bandFmts: [{ idx: 0, spPr: undefined }],
+        });
+    });
+
+    it('Strict 下按原顺序保留色带声明、重复索引与完整 unsignedInt 范围', () => {
+        const xml = surface(
+            `<c:bandFmts>
+            <c:bandFmt><c:idx val="4294967295"/><c:spPr><a:noFill/></c:spPr></c:bandFmt>
+            <c:bandFmt><c:idx val="+2"/><c:spPr/></c:bandFmt>
+            <c:bandFmt><c:idx val="2"/></c:bandFmt>
+        </c:bandFmts>`,
+            true,
+        );
+        expect(parseChartXml(xml).chart.plotArea.charts[0]).toMatchObject({
+            bandFmts: [
+                { idx: 4294967295, spPr: { fill: { type: 'noFill' } } },
+                { idx: 2, spPr: { fill: undefined } },
+                { idx: 2, spPr: undefined },
+            ],
+        });
+    });
+
+    it.each([
+        '<c:bandFmts/><c:bandFmts/>',
+        '<c:axId val="3"/><c:bandFmts/>',
+        '<c:bandFmts><c:idx val="1"/></c:bandFmts>',
+        '<c:bandFmts><c:bandFmt/></c:bandFmts>',
+        ...[
+            '<c:idx/>',
+            '<c:idx val="-1"/>',
+            '<c:idx val="4294967296"/>',
+            '<c:idx val="1.5"/>',
+            '<c:idx val="0"/><c:idx val="1"/>',
+            '<c:spPr/><c:idx val="1"/>',
+            '<c:idx val="1"/><c:spPr/><c:spPr/>',
+            '<c:idx val="1"/><c:extLst/>',
+            '<c:idx val="1"/><c:spPr><a:solidFill><a:srgbClr val="bad"/></a:solidFill></c:spPr>',
+        ].map((child) => `<c:bandFmts><c:bandFmt>${child}</c:bandFmt></c:bandFmts>`),
+    ])('拒绝非法色带声明 %s', (content) => {
+        expectChartError(surface(content));
     });
 });
 
