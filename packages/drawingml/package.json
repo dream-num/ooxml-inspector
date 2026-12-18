@@ -1,6 +1,6 @@
 {
     "name": "@ooxml-inspector/drawingml",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Internal shared ECMA-376 DrawingML (Main & Chart) streaming inspector",
     "type": "module",
     "license": "MIT",

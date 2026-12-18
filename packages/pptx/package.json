@@ -1,6 +1,6 @@
 {
     "name": "@ooxml-inspector/pptx",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Read-only PresentationML (.pptx) inspector built on @ooxml-inspector/opc, @ooxml-inspector/xml, and @ooxml-inspector/drawingml",
     "type": "module",
     "license": "MIT",

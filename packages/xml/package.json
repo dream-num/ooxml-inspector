@@ -1,6 +1,6 @@
 {
     "name": "@ooxml-inspector/xml",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Read-only W3C XML 1.0 and Namespaces tree reader built on saxes",
     "type": "module",
     "license": "MIT",
