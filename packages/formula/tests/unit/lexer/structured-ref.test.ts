@@ -299,6 +299,39 @@ describe('lexer/structured-ref', () => {
             startColumn: '#A',
             endColumn: '@B',
         });
+        // 真实 Excel 写出中列名内部的 `@` 不要求转义（同时仍可与 `']` 混用）
+        expect(parseStructuredRef('Table1[Amount(+@)]')).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: [],
+            shorthandThisRow: false,
+            startColumn: 'Amount(+@)',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef("Table1[A']@B]")).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: [],
+            shorthandThisRow: false,
+            startColumn: 'A]@B',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef("Table1[@[A']@B]]")).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: ['This Row'],
+            shorthandThisRow: true,
+            startColumn: 'A]@B',
+            endColumn: undefined,
+        });
+        expect(parseStructuredRef('Table1[[#Data],[Amount(+@)]]')).toEqual({
+            workbook: undefined,
+            table: 'Table1',
+            items: ['Data'],
+            shorthandThisRow: false,
+            startColumn: 'Amount(+@)',
+            endColumn: undefined,
+        });
     });
 
     it('rejects invalid item combinations, malformed brackets, bad escapes, and unclosed refs', () => {
@@ -319,7 +352,6 @@ describe('lexer/structured-ref', () => {
         expectStructuredRefError('Table1[@[Col1],[Col2]]');
         expectStructuredRefError("Table1[Bad'Escape]");
         expectStructuredRefError('Table1[Bad#Char]');
-        expectStructuredRefError('Table1[Bad@Char]');
         expectStructuredRefError('[]Sales[Amount]');
         expectStructuredRefError('[1]123[Amount]');
         expectStructuredRefError('Table1[Col]extra');

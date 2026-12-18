@@ -110,7 +110,11 @@ export function scanBalancedBrackets(text: string, start: number): number {
     return -1;
 }
 
-/** 解码列名内容中的单引号转义（`'[`、`']`、`'#`、`'@`、`''`），禁止未转义特殊字符。 */
+/**
+ * 解码列名内容中的单引号转义（`'[`、`']`、`'#`、`'@`、`''`）。
+ * 依据 `[MS-XLSX]` §2.2.2 与真实 Excel 写出行为，列名内部允许未转义的 `@`（如 `Table1[Amount(+@)]`），
+ * 仅禁止未转义的 `[`、`]`、`#`。
+ */
 function decodeColumnName(rawCol: string, range: TextRange): string {
     if (rawCol.trim().length === 0) {
         invalidStructuredRef('Column name in structured reference cannot be empty', range);
@@ -131,7 +135,7 @@ function decodeColumnName(rawCol: string, range: TextRange): string {
             i += 2;
             continue;
         }
-        if (ch === '[' || ch === ']' || ch === '#' || ch === '@') {
+        if (ch === '[' || ch === ']' || ch === '#') {
             invalidStructuredRef(
                 `Unescaped special character "${ch}" in structured reference column name`,
                 range,

@@ -307,5 +307,44 @@ describe('parser/references', () => {
                 },
             },
         });
+
+        // 真实 Excel 样张中列名内部保留未转义 `@`（及与 `']` 组合）的完整公式
+        expect(parseFormula('_xlfn.SINGLE(SUM(Table1[Amount(+@)]))+1')).toMatchObject({
+            type: 'BinaryExpr',
+            op: '+',
+            left: {
+                type: 'CallExpr',
+                callee: { type: 'NameRef', name: '_xlfn.SINGLE' },
+                args: [
+                    {
+                        type: 'CallExpr',
+                        callee: { type: 'NameRef', name: 'SUM' },
+                        args: [
+                            {
+                                type: 'StructuredRef',
+                                spec: { table: 'Table1', startColumn: 'Amount(+@)' },
+                            },
+                        ],
+                    },
+                ],
+            },
+            right: { type: 'NumberLiteral', value: 1 },
+        });
+        expect(parseFormula("SUM(_xlfn.SINGLE(Table1[A']@B]))")).toMatchObject({
+            type: 'CallExpr',
+            callee: { type: 'NameRef', name: 'SUM' },
+            args: [
+                {
+                    type: 'CallExpr',
+                    callee: { type: 'NameRef', name: '_xlfn.SINGLE' },
+                    args: [
+                        {
+                            type: 'StructuredRef',
+                            spec: { table: 'Table1', startColumn: 'A]@B' },
+                        },
+                    ],
+                },
+            ],
+        });
     });
 });

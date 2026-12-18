@@ -38,7 +38,7 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
   - `structure-reference = [table-identifier] intra-table-reference`，其中 `table-identifier = [book-prefix] table-name`（表内公式可省略表名；外部工作簿引用如 `[1]Sales[Amount]` 中间不含 `!`）。
   - 特殊项说明符（item specifier）：`[#All]`、`[#Data]`、`[#Headers]`、`[#Totals]`、`[#This Row]`（现代简写为 `@`，如 `[@[Unit Price]]`、`[@[Col1]:[Col2]]`）。允许组合列表：`[#Headers],[#Data]` 与 `[#Data],[#Totals]`。
   - 列与列范围：单列 `[Col]`、列范围 `[ColA]:[ColC]` 或空括号 `[]`，可与特殊项说明符组合为 `Table1[[#Headers],[#Data],[ColA]:[ColC]]`。
-  - 列名特殊字符转义：列名中出现 `[`、`]`、`#`、`@`、`'` 时，通过前导单引号 `'` 转义为 `'[`、`']`、`'#`、`'@`、`''`。
+  - 列名特殊字符转义：`[MS-XLSX]` §2.2.2 定义 `escape-column-character = "'" / "[" / "]" / "#"`（通过前导单引号转义为 `''`、`'[`、`']`、`'#`）；针对当前行简写引入的 `@`，开头与简写冲突时可使用 `'@`，而在真实 Excel 写出中列名内部非开头的 `@` 可直接未转义保留（如 `Table1[Amount(+@)]`、`Table1[A']@B]`）。
 - **规范留白**：`[MS-XLSX]` §2.2.2 的顶层表达式 ABNF 未编码运算符优先级，存在语法二义性，解析器须结合运算符优先级表消歧。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
@@ -116,7 +116,7 @@ SpreadsheetML 公式在 XML 中固定以不含前导 `=` 的 A1 形式存储（[
 ## 未实测范围
 
 - **平台与文件写出**：Windows Excel、Excel for the Web、Strict 命名空间写出未实测；本次本机自动化通道对外部磁盘路径打开存在超时限制，因而采用 Excel 对象模型内存工作簿完成读数验证，未对上述探测用例执行 `.xlsx` 文件重存逐字节比对（基础 `<f>` 写出已由 [worksheet/formulas.md](./worksheet/formulas.md) 覆盖）。
-- **结构化引用特殊字符转义**：含 `[`、`]`、`#`、`@`、`'` 的列名转义规则依据 `[MS-XLSX]` §2.2.2，未实测真机 Excel 重存写法。
+- **结构化引用特殊字符转义**：列名中 `[`、`]`、`#`、`'` 及开头 `@` 的转义规则依据 `[MS-XLSX]` §2.2.2，仅通过既有 Excel 保存样张核对过列名内部非开头 `@` 与 `']`（如 `Table1[Amount(+@)]`、`Table1[A']@B]`），其余转义组合未在本机 Excel 实测重存写法。
 - **外部工作簿引用越界**：`[1]Sheet1!XFD1`、`[1]!Name`、`[1]Sales[Amount]` 的偏移越界与重存未实测。
 - **共享公式畸形 XML 输入**：主格省略 `ref`、从属格在主格上方/左侧（负偏移）或落在 `ref` 之外的直接合成 XML 输入能否无修复弹窗打开，未实测。
 - **新错误字面量 XML 直读与其余 6 种经典错误**：`<f>` 中直接写入 `#SPILL!` 等 6 种新错误的表现未实测；经典错误字面量中除 `#GETTING_DATA` 与 `#N/A` 外的其余 6 项未逐一实测。
