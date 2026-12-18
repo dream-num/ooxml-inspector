@@ -26,7 +26,7 @@ flowchart TB
 ```
 
 - **Part Model（`src/parts/*`）**：单遍流式读取单个 PresentationML Part，1:1 忠实保留声明与省略态（`undefined`）；常规子元素保持纯只读数据不持有 `XmlNode`，未建模 `<p:extLst>` 条目以独立 `XmlNode`（`UnknownExtension`）无损保留；每个 Part 级模型实现 `XmlPartModel`，提供懒解析缓存的 `xmlDocument()`。
-- **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`。画布对象门面按当前页变体展开兼容分支，保留组合层级，提供形状文本和按需关系解引用。通过 `.parts` 下钻所属 Part、备注页、版式、母版、主题与关联图表。
+- **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`。画布对象门面按幻灯片根的 Strict / Transitional 变体展开兼容分支，保留组合层级，提供形状文本和按需关系解引用。通过 `.parts` 下钻所属 Part、备注页、版式、母版、主题与关联图表。
 - **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如 `defaultTextStyle`、`transition`、`timing`、`txStyles` 与对象位之外的 `<mc:AlternateContent>`）。
 
 ## 2. 目录布局
@@ -188,7 +188,7 @@ export class FPresentation {
 
 1. [presentation.md](../../research/pptx/presentation.md)：主 Part 定位、Strict/Transitional 命名空间、0 页幻灯片合法性、`<p:sldIdLst>` 文档顺序决定页序、`sldSz` 宽屏与 4:3 的 `type` 写出差异及 `firstSlideNum`。
 2. [common-slide.md](../../research/pptx/common-slide.md)：公共画布、背景、形状树、非视觉属性、占位符与原生扩展。
-3. [slide.md](../../research/pptx/slide.md)：单页关系、根级声明与颜色映射。
+3. [slide.md](../../research/pptx/slide.md)：单页关系、根级声明、颜色映射、隐藏幻灯片与页码编号。
 4. [slide-layout.md](../../research/pptx/slide-layout.md)：版式类型、画布名称、页眉页脚与母版关系。
 5. [slide-master.md](../../research/pptx/slide-master.md)：母版颜色映射、版式引用与主题关系。
 6. [notes-slide.md](../../research/pptx/notes-slide.md)：备注页关系、根级声明与演讲者备注占位符。

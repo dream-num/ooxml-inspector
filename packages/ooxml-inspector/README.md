@@ -194,7 +194,6 @@ try {
 
 ## Public Exports & Related Packages
 
-- **PPTX canvas objects and text** (`pptx` namespace or `ooxml-inspector/pptx`): `FSlideObject`, `FShape`, `FPicture`, `FConnector`, `FGroupShape`, `FGraphicFrame`, `FContentPart`, `drawingTextBodyToPlainText`
 - **Root entry (`ooxml-inspector`)**: Exports `openWorkbook`, `OpenWorkbookOptions`, `xlsx` (`@ooxml-inspector/xlsx`), `openPresentation`, `OpenPresentationOptions`, and `pptx` (`@ooxml-inspector/pptx`).
 - **Subpaths (`ooxml-inspector/xlsx`, `ooxml-inspector/pptx`)**: Re-export all public symbols from `@ooxml-inspector/xlsx` and `@ooxml-inspector/pptx` respectively (refer to `.d.ts` and IDE autocomplete for exact OOXML fields).
 - **Standalone lower-level packages**: Install `@ooxml-inspector/opc` or `@ooxml-inspector/xml` directly when you only need OPC container or XML inspection, or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` directly for a single format.
@@ -204,7 +203,7 @@ try {
 | Format | Status | Underlying Package |
 | --- | --- | --- |
 | `.xlsx` / `.xlsm` / `.xltx` | Supported | `@ooxml-inspector/xlsx` |
-| `.pptx` / `.pptm` / `.potx` | `FPresentation`, `FSlide`, `NotesSlidePart`, `SlideLayoutPart`, `SlideMasterPart`, `ThemePart`, and `slide.parts.charts()` | `@ooxml-inspector/pptx` |
+| `.pptx` / `.pptm` / `.potx` | `FPresentation`, `FSlide`, `FSlideObject` (`FShape`, `FPicture`, `FConnector`, `FGroupShape`, `FGraphicFrame`, `FContentPart`), `NotesSlidePart`, `SlideLayoutPart`, `SlideMasterPart`, `ThemePart`, and `slide.parts.charts()` | `@ooxml-inspector/pptx` |
 | `.docx` | Not yet supported | — |
 
 ## License

@@ -37,7 +37,7 @@
 
 ### 隐藏幻灯片与页码编号
 
-基于[多页与画布尺寸样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx)（`firstSlideNum="3"`，共 2 页）制作副本，经 PowerPoint 对象模型将第 1 页设为隐藏（`hidden of slide show transition of slide 1 = true`）并原位重存：
+ECMA-376 Part 1 §19.2.1.26（`firstSlideNum`）与 §19.3.1.38（`show`）未明确规定隐藏幻灯片是否占用页码序号（规范未明示）。基于[多页与画布尺寸样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx)（`firstSlideNum="3"`，共 2 页）制作副本，经 PowerPoint 对象模型将第 1 页设为隐藏（`hidden of slide show transition of slide 1 = true`）并原位重存：
 
 - 对象模型读出第 1 页 `slide number = 3`、`hidden = true`，第 2 页 `slide number = 4`、`hidden = false`。隐藏幻灯片仍按文档位置占据页码序列（`firstSlideNum + index`），后续可见页不会跳号或前移。
 - 写出 XML 中，第 1 页根节点变为 `<p:sld ... show="0">`，第 2 页仍省略 `show`。

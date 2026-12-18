@@ -6,7 +6,7 @@
 
 Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，也不向 Part Model 回写派生状态。
 
-- **只暴露规范与实测依据明确的语义**：补全 ECMA-376 定义的默认值（`FPresentation.firstSlideNum`、`FSlide.hidden`、`FSlideObject.hidden`、`FShape.isTextBox`），提供单 `<a:txBody>` 纯文本转换（`FShape.text()` 与重导出的 `drawingTextBodyToPlainText`），并按需解引用画布对象上的图片、图表与内容部件关系。
+- **只暴露规范与实测依据明确的语义**：补全 ECMA-376 定义的默认值（`FPresentation.firstSlideNum`、`FSlide.hidden`、五类可视化对象的 `hidden` 及 `FShape.isTextBox`），提供单 `<a:txBody>` 纯文本转换（`FShape.text()` 与重导出的 `drawingTextBodyToPlainText`），并按需解引用画布对象上的图片、图表与内容部件关系。
 - **保留组合层级**：`FSlide.objects()` 与 `FGroupShape.children()` 按 `<p:spTree>` / `<p:grpSp>` 声明顺序返回树形结构，不隐式拍平嵌套组合（组合内部坐标位于组合自身的 `chOff` / `chExt` 坐标系下）。`FSlide.shapes()` 与 `FSlide.pictures()` 是直接顶层对象的显式子集投影。
 - **三层下钻入口**：Part 级下钻统一经 `.parts`，元素级下钻统一经 `.partModel`，XML Tree 与 OPC 容器经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
 
@@ -61,6 +61,8 @@ export class FSlide {
     xmlDocument(): XmlDocument;
 }
 ```
+
+`slideNumber` 实测依据见 [slide.md](../../research/pptx/slide.md#隐藏幻灯片与页码编号)；`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame` 上的 `placeholder` 原样透出 Part Model 的 `Placeholder` 声明（按 ECMA-376 Part 1 §19.3.1.36，省略 `type` 时规范默认语义为 `'obj'`）。
 
 ### 3.3 画布对象门面 `FSlideObject`
 
