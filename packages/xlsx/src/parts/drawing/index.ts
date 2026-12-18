@@ -36,6 +36,8 @@ import { createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 
+const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+const CHART_EX_NS = 'http://schemas.microsoft.com/office/drawing/2014/chartex';
 const XDR_NS = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
 const XDR_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing';
 
@@ -67,12 +69,13 @@ export interface DrawingClientData {
 }
 
 /**
- * `<a:graphic>` 图形载荷摘要（`a:graphicData uri` 与图表关系 `chartRId`）。
+ * `<a:graphic>` 图形载荷摘要（`a:graphicData uri` 与 `c:chart`、`cx:chart` 的关系）。
  * @public
  */
 export interface DrawingGraphic {
     readonly uri: string;
     readonly chartRId: string | undefined;
+    readonly chartExRId: string | undefined;
 }
 
 /**
@@ -152,7 +155,39 @@ export interface DrawingContentPartObject {
 }
 
 /**
- * 锚点内承载的图形对象联合类型（`EG_ObjectChoices`）。
+ * 绘图对象位置 `<mc:Choice>` 的单条兼容性选择（ECMA-376 Part 3 §10.2.2）。
+ * @public
+ */
+export interface DrawingAlternateContentChoice {
+    /** 原始 `Requires` 属性文本（空白分隔的命名空间前缀列表）。 */
+    readonly requires: string;
+    /** 按 `Requires` 声明顺序解析出的命名空间 URI 列表。 */
+    readonly requiresNamespaces: readonly string[];
+    /** 本分支内按文档顺序解析出的已识别绘图对象。 */
+    readonly objects: readonly DrawingObject[];
+}
+
+/**
+ * 绘图对象位置 `<mc:Fallback>` 的回退分支（ECMA-376 Part 3 §10.2.3）。
+ * @public
+ */
+export interface DrawingAlternateContentFallback {
+    /** 回退分支内按文档顺序解析出的已识别绘图对象（空回退时为空数组）。 */
+    readonly objects: readonly DrawingObject[];
+}
+
+/**
+ * 绘图对象位置的 `mc:AlternateContent`。保留各分支的已识别对象、原始 Requires 前缀列表及解析后的命名空间 URI。
+ * @public
+ */
+export interface DrawingAlternateContentObject {
+    readonly type: 'alternateContent';
+    readonly choices: readonly DrawingAlternateContentChoice[];
+    readonly fallback: DrawingAlternateContentFallback | undefined;
+}
+
+/**
+ * 锚点内承载的图形对象联合类型（`EG_ObjectChoices` 及其兼容性分支）。
  * @public
  */
 export type DrawingObject =
@@ -161,7 +196,8 @@ export type DrawingObject =
     | DrawingConnectorObject
     | DrawingGraphicFrameObject
     | DrawingGroupShapeObject
-    | DrawingContentPartObject;
+    | DrawingContentPartObject
+    | DrawingAlternateContentObject;
 
 /**
  * 工作表绘图锚点联合类型（`EG_Anchor`：`twoCellAnchor` / `oneCellAnchor` / `absoluteAnchor`）。
@@ -217,7 +253,7 @@ const OBJECT_NAMES = new Set<string>([
 ]);
 const XML_INT_PATTERN = /^[+-]?\d+$/;
 const MAX_SIGNED_INT = 2147483647;
-const MAX_GROUP_DEPTH = 32;
+const MAX_OBJECT_DEPTH = 32;
 
 /**
  * 流式解析 `xl/drawings/drawing*.xml` 为忠实的 {@link DrawingPart}。
@@ -316,7 +352,7 @@ function readTwoCellAnchor(
     let stage = 0;
 
     r.readChildren((child) => {
-        if (child.namespace !== ns.xdrNs) {
+        if (child.namespace !== ns.xdrNs && !isAlternateContent(child)) {
             return;
         }
         if (child.name === 'from' && stage === 0) {
@@ -329,9 +365,9 @@ function readTwoCellAnchor(
             to = readMarker(r, ns, 'to', partPath);
             return;
         }
-        if (OBJECT_NAMES.has(child.name) && stage === 2) {
+        if ((OBJECT_NAMES.has(child.name) || isAlternateContent(child)) && stage === 2) {
             stage = 3;
-            object = readDrawingObject(r, child, ns, partPath, 0);
+            object = readDrawingObject(r, child, ns, partPath, 0, true);
             return;
         }
         if (child.name === 'clientData' && stage === 3) {
@@ -341,7 +377,7 @@ function readTwoCellAnchor(
         }
         throw new XlsxError(
             'INVALID_DRAWING',
-            `Unexpected or out-of-order <xdr:${child.name}> in <xdr:twoCellAnchor> in ${partPath}`,
+            `Unexpected or out-of-order ${formatDrawingChildTag(child)} in <xdr:twoCellAnchor> in ${partPath}`,
             { path: partPath },
         );
     });
@@ -370,7 +406,7 @@ function readOneCellAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string)
     let stage = 0;
 
     r.readChildren((child) => {
-        if (child.namespace !== ns.xdrNs) {
+        if (child.namespace !== ns.xdrNs && !isAlternateContent(child)) {
             return;
         }
         if (child.name === 'from' && stage === 0) {
@@ -383,9 +419,9 @@ function readOneCellAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string)
             ext = readDrawingSize2D(child, '<xdr:ext>', 'INVALID_DRAWING', partPath);
             return;
         }
-        if (OBJECT_NAMES.has(child.name) && stage === 2) {
+        if ((OBJECT_NAMES.has(child.name) || isAlternateContent(child)) && stage === 2) {
             stage = 3;
-            object = readDrawingObject(r, child, ns, partPath, 0);
+            object = readDrawingObject(r, child, ns, partPath, 0, true);
             return;
         }
         if (child.name === 'clientData' && stage === 3) {
@@ -395,7 +431,7 @@ function readOneCellAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string)
         }
         throw new XlsxError(
             'INVALID_DRAWING',
-            `Unexpected or out-of-order <xdr:${child.name}> in <xdr:oneCellAnchor> in ${partPath}`,
+            `Unexpected or out-of-order ${formatDrawingChildTag(child)} in <xdr:oneCellAnchor> in ${partPath}`,
             { path: partPath },
         );
     });
@@ -424,7 +460,7 @@ function readAbsoluteAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string
     let stage = 0;
 
     r.readChildren((child) => {
-        if (child.namespace !== ns.xdrNs) {
+        if (child.namespace !== ns.xdrNs && !isAlternateContent(child)) {
             return;
         }
         if (child.name === 'pos' && stage === 0) {
@@ -437,9 +473,9 @@ function readAbsoluteAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string
             ext = readDrawingSize2D(child, '<xdr:ext>', 'INVALID_DRAWING', partPath);
             return;
         }
-        if (OBJECT_NAMES.has(child.name) && stage === 2) {
+        if ((OBJECT_NAMES.has(child.name) || isAlternateContent(child)) && stage === 2) {
             stage = 3;
-            object = readDrawingObject(r, child, ns, partPath, 0);
+            object = readDrawingObject(r, child, ns, partPath, 0, true);
             return;
         }
         if (child.name === 'clientData' && stage === 3) {
@@ -449,7 +485,7 @@ function readAbsoluteAnchor(r: XmlReader, ns: DrawingNsContext, partPath: string
         }
         throw new XlsxError(
             'INVALID_DRAWING',
-            `Unexpected or out-of-order <xdr:${child.name}> in <xdr:absoluteAnchor> in ${partPath}`,
+            `Unexpected or out-of-order ${formatDrawingChildTag(child)} in <xdr:absoluteAnchor> in ${partPath}`,
             { path: partPath },
         );
     });
@@ -548,19 +584,140 @@ function readClientData(tag: XmlStartTag, partPath: string): DrawingClientData {
     };
 }
 
+function isAlternateContent(tag: XmlStartTag): boolean {
+    return tag.namespace === MC_NS && tag.name === 'AlternateContent';
+}
+
+function formatDrawingChildTag(tag: XmlStartTag): string {
+    return `<${isAlternateContent(tag) ? 'mc' : 'xdr'}:${tag.name}>`;
+}
+
+function checkBranchAttributes(tag: XmlStartTag, path: string): void {
+    for (const attr of tag.attrs()) {
+        if (
+            (!attr.namespace && !(tag.name === 'Choice' && attr.name === 'Requires')) ||
+            (attr.namespace === MC_NS && attr.name === 'Requires') ||
+            (attr.namespace === 'http://www.w3.org/XML/1998/namespace' &&
+                (attr.name === 'lang' || attr.name === 'space'))
+        ) {
+            throw new XlsxError(
+                'INVALID_DRAWING',
+                `Invalid attribute ${attr.name} on <mc:${tag.name}> in ${path}`,
+                { path },
+            );
+        }
+    }
+}
+
+function resolveChoiceRequires(
+    branch: XmlStartTag,
+    requires: string | undefined,
+    path: string,
+): readonly string[] {
+    const trimmed = requires === undefined ? '' : trimXmlWs(requires);
+    if (!trimmed) {
+        throw new XlsxError('INVALID_DRAWING', `Missing Requires on <mc:Choice> in ${path}`, {
+            path,
+        });
+    }
+    const namespaces: string[] = [];
+    for (const prefix of trimmed.split(/[\t\n\r ]+/)) {
+        if (prefix === 'xmlns' || prefix.includes(':')) {
+            throw new XlsxError(
+                'INVALID_DRAWING',
+                `Invalid prefix ${JSON.stringify(prefix)} in <mc:Choice Requires> in ${path}`,
+                { path },
+            );
+        }
+        const uri = branch.resolveNamespace(prefix);
+        if (uri === undefined) {
+            throw new XlsxError(
+                'INVALID_DRAWING',
+                `Unbound namespace prefix ${JSON.stringify(prefix)} in <mc:Choice Requires> in ${path}`,
+                { path },
+            );
+        }
+        namespaces.push(uri);
+    }
+    return namespaces;
+}
+
+// 只记录绘图对象位置的显式分支，不按当前应用的能力选择分支。
+function readAlternateContent(
+    r: XmlReader,
+    tag: XmlStartTag,
+    ns: DrawingNsContext,
+    path: string,
+    depth: number,
+    allowContentPart: boolean,
+): DrawingAlternateContentObject {
+    checkBranchAttributes(tag, path);
+    const choices: DrawingAlternateContentChoice[] = [];
+    let fallback: DrawingAlternateContentFallback | undefined;
+    function readObjects(): DrawingObject[] {
+        const objects: DrawingObject[] = [];
+        r.readChildren((child) => {
+            if (child.namespace === ns.xdrNs || isAlternateContent(child)) {
+                objects.push(readDrawingObject(r, child, ns, path, depth, allowContentPart));
+            }
+        });
+        return objects;
+    }
+    r.readChildren((branch) => {
+        if (branch.namespace === ns.xdrNs) {
+            throw new XlsxError(
+                'INVALID_DRAWING',
+                `Unexpected <xdr:${branch.name}> in <mc:AlternateContent> in ${path}`,
+                { path },
+            );
+        }
+        if (branch.namespace !== MC_NS) return;
+        checkBranchAttributes(branch, path);
+        if (branch.name === 'Choice' && !fallback) {
+            const requires = branch.attr('Requires');
+            const requiresNamespaces = resolveChoiceRequires(branch, requires, path);
+            choices.push({
+                requires: requires as string,
+                requiresNamespaces,
+                objects: readObjects(),
+            });
+        } else if (branch.name === 'Fallback' && choices.length && !fallback) {
+            fallback = { objects: readObjects() };
+        } else {
+            throw new XlsxError(
+                'INVALID_DRAWING',
+                `Unexpected <mc:${branch.name}> in <mc:AlternateContent> in ${path}`,
+                { path },
+            );
+        }
+    });
+    if (!choices.length) {
+        throw new XlsxError(
+            'INVALID_DRAWING',
+            `Missing <mc:Choice> in <mc:AlternateContent> in ${path}`,
+            { path },
+        );
+    }
+    return { type: 'alternateContent', choices, fallback };
+}
+
 function readDrawingObject(
     r: XmlReader,
     tag: XmlStartTag,
     ns: DrawingNsContext,
     partPath: string,
     depth: number,
+    allowContentPart: boolean,
 ): DrawingObject {
-    if (depth > MAX_GROUP_DEPTH) {
+    if (depth > MAX_OBJECT_DEPTH) {
         throw new XlsxError(
             'INVALID_DRAWING',
-            `Group shape nesting depth exceeded limit (${MAX_GROUP_DEPTH}) in ${partPath}`,
+            `Drawing object nesting depth exceeded limit (${MAX_OBJECT_DEPTH}) in ${partPath}`,
             { path: partPath },
         );
+    }
+    if (isAlternateContent(tag)) {
+        return readAlternateContent(r, tag, ns, partPath, depth + 1, allowContentPart);
     }
     switch (tag.name) {
         case 'sp':
@@ -574,6 +731,13 @@ function readDrawingObject(
         case 'grpSp':
             return readGroupShape(r, ns, partPath, depth + 1);
         case 'contentPart': {
+            if (!allowContentPart) {
+                throw new XlsxError(
+                    'INVALID_DRAWING',
+                    `Unexpected <xdr:contentPart> inside <xdr:grpSp> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
             const rId = tag.attr('id', ns.relNs);
             if (rId === undefined || trimXmlWs(rId).length === 0) {
                 throw new XlsxError(
@@ -849,20 +1013,36 @@ function readGraphic(r: XmlReader, ns: DrawingNsContext, partPath: string): Draw
             );
         }
         let chartRId: string | undefined;
+        let chartExRId: string | undefined;
         r.readChildren((sub) => {
-            if (sub.namespace === ns.chartNs && sub.name === 'chart') {
-                const rawRId = sub.attr('id', ns.relNs);
-                if (rawRId === undefined || trimXmlWs(rawRId).length === 0) {
-                    throw new XlsxError(
-                        'INVALID_DRAWING',
-                        `Missing required r:id attribute on <c:chart> in ${partPath}`,
-                        { path: partPath },
-                    );
+            if (sub.name !== 'chart') return;
+            const extended = sub.namespace === CHART_EX_NS;
+            if (!extended && sub.namespace !== ns.chartNs) return;
+            const id = sub.attr('id', extended ? OFFICE_REL_NS : ns.relNs);
+            if (id === undefined || !trimXmlWs(id)) {
+                throw new XlsxError(
+                    'INVALID_DRAWING',
+                    `Missing required r:id attribute on <${extended ? 'cx' : 'c'}:chart> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            if (extended) {
+                if (chartExRId !== undefined) {
+                    throw new XlsxError('INVALID_DRAWING', `Duplicate <cx:chart> in ${partPath}`, {
+                        path: partPath,
+                    });
                 }
-                chartRId = rawRId;
+                chartExRId = id;
+            } else {
+                if (chartRId !== undefined) {
+                    throw new XlsxError('INVALID_DRAWING', `Duplicate <c:chart> in ${partPath}`, {
+                        path: partPath,
+                    });
+                }
+                chartRId = id;
             }
         });
-        graphic = { uri: trimXmlWs(uri), chartRId };
+        graphic = { uri: trimXmlWs(uri), chartRId, chartExRId };
     });
 
     if (graphic === undefined) {
@@ -887,7 +1067,7 @@ function readGroupShape(
     let stage = 0;
 
     r.readChildren((child) => {
-        if (child.namespace !== ns.xdrNs) {
+        if (child.namespace !== ns.xdrNs && !isAlternateContent(child)) {
             return;
         }
         if (child.name === 'nvGrpSpPr' && stage === 0) {
@@ -906,14 +1086,18 @@ function readGroupShape(
             );
             return;
         }
-        if (stage >= 2 && OBJECT_NAMES.has(child.name) && child.name !== 'contentPart') {
+        if (
+            stage >= 2 &&
+            (OBJECT_NAMES.has(child.name) || isAlternateContent(child)) &&
+            child.name !== 'contentPart'
+        ) {
             stage = 3;
-            children.push(readDrawingObject(r, child, ns, partPath, depth));
+            children.push(readDrawingObject(r, child, ns, partPath, depth, false));
             return;
         }
         throw new XlsxError(
             'INVALID_DRAWING',
-            `Unexpected or out-of-order <xdr:${child.name}> in <xdr:grpSp> in ${partPath}`,
+            `Unexpected or out-of-order ${formatDrawingChildTag(child)} in <xdr:grpSp> in ${partPath}`,
             { path: partPath },
         );
     });
