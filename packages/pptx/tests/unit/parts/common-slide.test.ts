@@ -595,3 +595,139 @@ describe('p14 变更跟踪扩展', () => {
         ).toThrow(PptxError);
     });
 });
+
+describe('图形框架内的 OLE 声明', () => {
+    const preview = `<p:pic>${nv('Pic')}<p:blipFill/><p:spPr/></p:pic>`;
+    const ole = (body: string, attrs = 'r:id="book"') => `<p:oleObj ${attrs}>${body}</p:oleObj>`;
+    const embedded = ole(`<p:embed/>${preview}`);
+    const branch = (payload: string) =>
+        alternate(`<mc:Choice Requires="cx">${payload}</mc:Choice>`);
+    function read(payload: string, strict = false, uri = ' data ') {
+        const object = parse(
+            tree(frame(payload).replace('uri=" data "', `uri="${uri}"`)),
+            '',
+            strict,
+        ).spTree.children[0];
+        if (object?.type !== 'graphicFrame') expect.fail('缺少图形框架');
+        return object.graphic.oleObjects;
+    }
+    it.each([false, true])('按文档顺序保留重复声明、显式零值和预览 strict=%s', (strict) => {
+        const result = read(
+            ole(
+                `<p:embed followColorScheme="textAndBackground"><p:extLst>${ext}</p:extLst></p:embed>${preview}`,
+                'name="" imgW="0" imgH="2147483647" showAsIcon="false" r:id="a"',
+            ) +
+                embedded +
+                embedded,
+            strict,
+        );
+        expect(result).toHaveLength(3);
+        expect(result[0]).toMatchObject({
+            type: 'oleObj',
+            name: '',
+            imgW: 0,
+            imgH: 2147483647,
+            showAsIcon: false,
+            rId: 'a',
+            progId: undefined,
+            source: {
+                type: 'embed',
+                followColorScheme: 'textAndBackground',
+                extLst: [{ type: 'unknown', uri: 'x' }],
+            },
+            pic: { type: 'pic' },
+        });
+        expect(result[1]).toMatchObject({
+            name: undefined,
+            imgW: undefined,
+            showAsIcon: undefined,
+            source: { followColorScheme: undefined, extLst: undefined },
+        });
+    });
+    it('链接只保留声明，Transitional 保留 VML 标识，允许无预览', () => {
+        expect(
+            read(ole('<p:link updateAutomatic="1"><p:extLst/></p:link>', 'spid="_x0000_s1026"')),
+        ).toMatchObject([
+            {
+                spid: '_x0000_s1026',
+                source: { type: 'link', updateAutomatic: true, extLst: [] },
+                pic: undefined,
+                rId: undefined,
+            },
+        ]);
+    });
+    it('嵌套兼容分支不选择生效内容，排除无关包装', () => {
+        const a = alternate(
+            `<mc:Choice Requires="cx">${ole('<p:embed/>', '')}</mc:Choice><mc:Fallback>${embedded}</mc:Fallback>`,
+        );
+        expect(read(branch('<cx:chart r:id="a"/>') + branch(a))).toMatchObject([
+            {
+                type: 'alternateContent',
+                choices: [
+                    {
+                        oleObjects: [
+                            {
+                                choices: [{ oleObjects: [{ rId: undefined, pic: undefined }] }],
+                                fallback: { oleObjects: [{ rId: 'book', pic: { type: 'pic' } }] },
+                            },
+                        ],
+                    },
+                ],
+            },
+        ]);
+    });
+    it.each([
+        ole('<p:embed/>'),
+        ole(`<p:embed/>${preview}`, ''),
+        ole(`<p:embed/>${preview}`, 'r:id=" "'),
+        ole(preview),
+        ole(`${preview}<p:link/>`),
+        ole(`<p:link/><p:embed/>${preview}`),
+        ole('<p:link/><p:link/>'),
+        ole(`<p:link/>${preview}${preview}`),
+        ole('<p:link updateAutomatic="yes"/>'),
+        ole('<p:link><p:extLst mod="0"/></p:link>'),
+        ole(`<p:embed followColorScheme="other"/>${preview}`),
+        ole('<p:link/>', 'imgW="-1"'),
+        ole('<p:link/>', 'imgH="2147483648"'),
+        ole('<p:link/>', 'showAsIcon="2"'),
+        alternate(`<mc:Choice Requires="cx"/><mc:Fallback>${ole('<p:embed/>')}</mc:Fallback>`),
+        branch(ole('<p:pic/>')),
+    ])('拒绝错误的 OLE 声明 %#', (entry) => {
+        expect(() => read(entry)).toThrow(PptxError);
+    });
+    it('Strict 要求预览并拒绝 spid', () => {
+        expect(() => read(branch(ole('<p:embed/>')), true)).toThrow(PptxError);
+        expect(() => read(ole(`<p:link/>${preview}`, 'spid="x"'), true)).toThrow(PptxError);
+    });
+    it('形状树的 Choice 也允许嵌入对象省略预览图，Fallback 仍校验', () => {
+        const value = frame(ole('<p:embed/>'));
+        expect(parse(tree(branch(value))).spTree.children[0]).toMatchObject({
+            choices: [
+                { objects: [{ graphic: { oleObjects: [{ rId: 'book', pic: undefined }] } }] },
+            ],
+        });
+        expect(() =>
+            parse(tree(alternate(`<mc:Choice Requires="cx"/><mc:Fallback>${value}</mc:Fallback>`))),
+        ).toThrow(/Missing pic/);
+    });
+    it('仅校验含 OLE 声明的兼容包装', () => {
+        expect(read(alternate('<mc:Choice><cx:chart/></mc:Choice>'))).toEqual([]);
+        expect(() => read(alternate(`<mc:Choice>${embedded}</mc:Choice>`))).toThrow(/Requires/);
+        expect(read(ole(`<p:embed/>${preview}`, ''), true)).toMatchObject([{ rId: undefined }]);
+    });
+    it.each([false, true])('限制 OLE 兼容分支深度，不误拒无关包装 strict=%s', (strict) => {
+        const uri = strict
+            ? 'http://purl.oclc.org/ooxml/presentationml/ole'
+            : 'http://schemas.openxmlformats.org/presentationml/2006/ole';
+        let value = embedded;
+        for (let i = 0; i < 32; i++) value = branch(value);
+        expect(read(value, strict, uri)).toHaveLength(1);
+        expect(() => read(branch(value), strict, uri)).toThrow(/nesting/);
+        expect(() => read(branch(branch(value)), strict, uri)).toThrow(/nesting/);
+        const chart = value.replace(embedded, '<cx:chart r:id="c"/>');
+        expect(read(branch(chart), strict)).toEqual([]);
+        expect(read(branch(branch(chart)), strict)).toEqual([]);
+        expect(read(branch(branch(chart)) + embedded, strict)).toHaveLength(1);
+    });
+});

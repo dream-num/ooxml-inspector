@@ -24,12 +24,13 @@
 
 每个文件在对应来源表中占一行，首列链接到样张。记录生成工具与版本、母本与主要改动、覆盖规则。同组共用信息可在表前说明。库内母本使用相对链接，未入库的母本说明构造方式。测试核对首列路径与实际文件一一对应。
 
-以下 PowerPoint 制样与重存使用 Microsoft PowerPoint for Mac 16.115.3（build 16.115.26112915，zh-CN）。脱敏范围包括 `docProps/core.xml` 中的作者与最后修改人（替换为 `fixture`），其余 Part 与原始写出字节一致。
+以下 PowerPoint 制样与重存使用 Microsoft PowerPoint for Mac 16.115.3（build 16.115.26112915，zh-CN）。脱敏范围包括 `docProps/core.xml` 中的作者与最后修改人（替换为 `fixture`），除另有脱敏说明的样张外，其余 Part 与原始写出字节一致。
 
 ## PowerPoint 原生（`powerpoint-native`）
 
 | 文件 | 覆盖规则 | 研究档案 |
 | --- | --- | --- |
+| [`powerpoint-native/common-slide/embedded-workbook.pptx`](./powerpoint-native/common-slide/embedded-workbook.pptx) | 在 [slides-and-size.pptx](./powerpoint-native/presentation/slides-and-size.pptx) 第一页以图标方式插入[无宏工作簿](../../../xlsx/tests/fixtures/excel-native/styles/named-style-deleted.xlsx)。内嵌工作簿另脱敏作者、最后修改人和 `xl/workbook.xml` 中的绝对目录。覆盖 OLE 兼容分支和预览图 | [ole.md](../../../../docs/research/pptx/ole.md) |
 | [`powerpoint-native/common-slide/shapes-and-background.pptx`](./powerpoint-native/common-slide/shapes-and-background.pptx) | PowerPoint 原生 2 页演示文稿：第 1 页含居中标题/副标题占位符（`<p:ph>`）、圆角矩形自选形状（`<p:sp>` 含 `<p:style>` 与 `<p:txBody>`）及直线连接符（`<p:cxnSp>`）；第 2 页含纯色背景（`<p:bg>/<p:bgPr>`）、独立文本框（`<p:cNvSpPr txBox="1"/>`）与 2×2 表格框架（`<p:graphicFrame>`）；母版含 `<p:bg>/<p:bgRef idx="1001">` | [common-slide.md](../../../../docs/research/pptx/common-slide.md)、[slide.md](../../../../docs/research/pptx/slide.md)、[slide-layout.md](../../../../docs/research/pptx/slide-layout.md)、[slide-master.md](../../../../docs/research/pptx/slide-master.md) |
 | [`powerpoint-native/timing/fly-in.pptx`](./powerpoint-native/timing/fly-in.pptx) | 在[形状与背景样张](./powerpoint-native/common-slide/shapes-and-background.pptx)第 2 页选中文本框并应用默认“飞入”效果，含可见性设置与两组位置关键帧 | [timing.md](../../../../docs/research/pptx/timing.md) |
 | [`powerpoint-native/timing/shape-transforms.pptx`](./powerpoint-native/timing/shape-transforms.pptx) | 在[形状与背景样张](./powerpoint-native/common-slide/shapes-and-background.pptx)的标题、副标题、自选形状和文本框上应用缩放进入、直线路径、放大/缩小、填充颜色与陀螺旋 | [timing.md](../../../../docs/research/pptx/timing.md) |

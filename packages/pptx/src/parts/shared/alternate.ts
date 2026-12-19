@@ -32,7 +32,11 @@ export function readRequires(ctx: SlideContext, branch: XmlStartTag) {
 }
 
 /** 读取有序多态列表中的 MCE 条目。分支可以为空，是否允许空宿主列表由调用方判断。 */
-export function readListAlternate<T>(ctx: SlideContext, tag: XmlStartTag, read: () => T) {
+export function readListAlternate<T>(
+    ctx: SlideContext,
+    tag: XmlStartTag,
+    read: (branch: XmlStartTag) => T,
+) {
     checkBranchAttributes(ctx, tag);
     const choices: (ReturnType<typeof readRequires> & T)[] = [];
     let fallback: T | undefined;
@@ -42,9 +46,9 @@ export function readListAlternate<T>(ctx: SlideContext, tag: XmlStartTag, read: 
         if (branch.namespace !== MC_NS) return;
         checkBranchAttributes(ctx, branch);
         if (branch.name === 'Choice' && fallback === undefined)
-            choices.push({ ...readRequires(ctx, branch), ...read() });
+            choices.push({ ...readRequires(ctx, branch), ...read(branch) });
         else if (branch.name === 'Fallback' && choices.length && fallback === undefined)
-            fallback = read();
+            fallback = read(branch);
         else ctx.fail(`Unexpected <mc:${branch.name}> in <mc:AlternateContent>`);
     });
     if (!choices.length) ctx.fail('Missing <mc:Choice> in <mc:AlternateContent>');

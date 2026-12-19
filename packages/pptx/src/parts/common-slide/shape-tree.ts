@@ -17,14 +17,12 @@ import type {
     DrawingTextBody,
 } from '@ooxml-inspector/drawingml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
-import { MC_NS, checkBranchAttributes, isAlternate, readRequires } from '../shared/alternate.js';
+import { isAlternate, readListAlternate } from '../shared/alternate.js';
 import type { SlideContext } from './context.js';
 import { readGraphicFrame } from './graphic.js';
 import { readNonVisual } from './non-visual.js';
 import type { NonVisual } from './non-visual.js';
 import type {
-    AlternateContentChoice,
-    AlternateContentFallback,
     AlternateContentObject,
     ConnectorObject,
     GroupShapeObject,
@@ -123,45 +121,48 @@ function readShape(
     }
 }
 
-function readAlternate(ctx: SlideContext, tag: XmlStartTag, depth: number): AlternateContentObject {
-    checkBranchAttributes(ctx, tag);
-    const choices: AlternateContentChoice[] = [];
-    let fallback: AlternateContentFallback | undefined;
-    function readObjects() {
+function readAlternate(
+    ctx: SlideContext,
+    tag: XmlStartTag,
+    depth: number,
+    inChoice: boolean,
+): AlternateContentObject {
+    return readListAlternate(ctx, tag, (branch) => {
         const objects: ShapeTreeObject[] = [];
         ctx.r.readChildren((child) => {
             if (child.namespace === ctx.pmlNs || isAlternate(child))
-                objects.push(readObject(ctx, child, depth));
+                objects.push(readObject(ctx, child, depth, inChoice || branch.name === 'Choice'));
         });
-        return objects;
-    }
-    ctx.r.readChildren((branch) => {
-        if (branch.namespace === ctx.pmlNs)
-            ctx.fail(`Unexpected <${branch.name}> in <mc:AlternateContent>`);
-        if (branch.namespace !== MC_NS) return;
-        checkBranchAttributes(ctx, branch);
-        if (branch.name === 'Choice' && !fallback) {
-            choices.push({ ...readRequires(ctx, branch), objects: readObjects() });
-        } else if (branch.name === 'Fallback' && choices.length && !fallback) {
-            fallback = { objects: readObjects() };
-        } else ctx.fail(`Unexpected <mc:${branch.name}> in <mc:AlternateContent>`);
+        return { objects };
     });
-    if (!choices.length) ctx.fail('Missing <mc:Choice> in <mc:AlternateContent>');
-    return { type: 'alternateContent', choices, fallback };
 }
 
-function readObject(ctx: SlideContext, tag: XmlStartTag, depth: number): ShapeTreeObject {
+function readObject(
+    ctx: SlideContext,
+    tag: XmlStartTag,
+    depth: number,
+    inChoice: boolean,
+): ShapeTreeObject {
     if (depth > MAX_OBJECT_DEPTH) ctx.fail(`Shape nesting exceeds ${MAX_OBJECT_DEPTH}`);
-    if (isAlternate(tag)) return readAlternate(ctx, tag, depth + 1);
+    if (isAlternate(tag)) return readAlternate(ctx, tag, depth + 1, inChoice);
     switch (tag.name) {
         case 'sp':
         case 'pic':
         case 'cxnSp':
             return readShape(ctx, tag, tag.name);
         case 'graphicFrame':
-            return readGraphicFrame(ctx, tag);
+            return readGraphicFrame(
+                ctx,
+                tag,
+                (child) => {
+                    const preview = readShape(ctx, child, 'pic');
+                    if (preview.type !== 'pic') ctx.fail('Expected OLE preview picture');
+                    return preview;
+                },
+                inChoice,
+            );
         case 'grpSp':
-            return readGroup(ctx, tag, depth + 1);
+            return readGroup(ctx, tag, depth + 1, inChoice);
         case 'contentPart': {
             const rId = ctx.relId(tag);
             ctx.sequence(tag, [], () => {});
@@ -173,7 +174,12 @@ function readObject(ctx: SlideContext, tag: XmlStartTag, depth: number): ShapeTr
 }
 
 /** 根形状树和嵌套组合共用 CT_GroupShape。 */
-export function readGroup(ctx: SlideContext, tag: XmlStartTag, depth = 0): GroupShapeObject {
+export function readGroup(
+    ctx: SlideContext,
+    tag: XmlStartTag,
+    depth = 0,
+    inChoice = false,
+): GroupShapeObject {
     let nv: NonVisual<GroupShapeObject['cNvGrpSpPr']> | undefined;
     let grpSpPr: DrawingGroupShapeProperties | undefined;
     const children: ShapeTreeObject[] = [];
@@ -195,7 +201,7 @@ export function readGroup(ctx: SlideContext, tag: XmlStartTag, depth = 0): Group
             ctx.fail(`Unexpected <${child.name}> in <${tag.name}>`);
         } else if (child.name === 'extLst') {
             ({ extLst: extensions, extLstMod } = ctx.modifiedExtensions(child));
-        } else children.push(readObject(ctx, child, depth));
+        } else children.push(readObject(ctx, child, depth, inChoice));
     });
     const { cNvPr, props: cNvGrpSpPr, nvPr } = ctx.required(nv, '<nvGrpSpPr>');
     return {

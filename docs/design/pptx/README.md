@@ -80,6 +80,7 @@ flowchart TB
   - `CommonSlideData` 区分省略的 `name`（`undefined`）与显式空串 `""`，保留可选背景 `bg`、必填形状树 `spTree` 和扩展列表 `extLst`。
   - `SlideBackground` 以 `type` 区分直接背景 `bgPr`（必填 `fill`、可选 `shadeToTitle` 和 `extLst`）与主题引用 `bgRef`（必填 `idx` 与可选 `color`），保留 `bwMode` 省略态，不解析主题样式矩阵。
   - 根 `<p:spTree>` 与嵌套 `<p:grpSp>` 统一读为 `GroupShapeObject`，`children` 按文档顺序保留六类对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame`、`contentPart`）及对象位 `<mc:AlternateContent>`。`Placeholder` 保留 `type`、`orient`、`sz`、`idx` 与 `hasCustomPrompt` 省略态。`SlideGraphic` 保留 `graphicData/@uri` 及直接图表引用 `chartRId`、`chartExRId`，以及直接子元素 `a:tbl` 对应的 [表格声明](../drawingml/main.md#6-表格) `table`。按宿主命名空间和局部名识别，省略为 `undefined`，重复表格报错。
+  - [OLE 声明](../../research/pptx/ole.md)按出现顺序进入 `SlideGraphic.oleObjects`，无声明时为空数组。保留直接对象和含对象的兼容包装，不选分支。图形数据内最多探查 32 层兼容包装。超限时，Strict 或 Transitional 的 OLE URI 报错，其他 URI 跳过更深的未识别包装，由 `xmlDocument()` 兜底。对象保留嵌入或链接声明、程序标识、关系、尺寸及预览图，不解引用或激活载荷。Strict 要求预览图且不允许 `spid`。对 Transitional 中不在任何 Choice 内（包括形状树分支）且无有效 `spid` 的嵌入对象，按[第 4 级实测](../../research/pptx/ole.md#边界输入读取与重存)要求关系 ID 和预览图，关系 ID 沿用公共画布的非空白检查。
   - `nvPr.media` 保留单个 [DrawingML 媒体声明](../drawingml/main.md#3-非视觉属性对象锁定与样式引用)，省略时为 `undefined`。它与同级扩展的关系 ID 可以不同，不能从 `link` 名称推断目标在包外。
   - 公共画布与宿主 Part 共用解析上下文。`spPr.extLst` 中的[隐藏格式](../drawingml/main.md#4-填充线条图片效果与-3d)独立于直接填充和线条。`hiddenLine` 单独使用 `grpFill` 时按[第 3 级](../architecture.md#part-model-校验宽严分级)保留声明，并向宿主记录 `UNEXPECTED_ELEMENT`（[PowerPoint 重存实测](../../research/drawingml/main/hidden-formatting.md#边界输入读取与重存)）。
   - 按[变更跟踪扩展](../../research/pptx/common-slide.md#变更跟踪扩展)的宿主与 URI，在 `cSld.extLst` 读取 `creationId`，在 `nvPr.extLst` 读取 `modId`。各条目必须含唯一对应的 p14 元素和无符号整数 `val`。按校验分级第 2 级保留同页重复修改标识，因[实测](../../research/pptx/common-slide.md#变更标识重存)可打开，不按重存结果去重或移除零值。
@@ -98,7 +99,7 @@ flowchart TB
   - `<p:cSld>` 内的 `custDataLst` 与 `controls`；
   - `<p:bgPr>` 填充后的效果组（`a:effectLst` / `a:effectDag`）；
   - `<p:nvPr>` 内的 `custDataLst`；
-  - `<p:graphicFrame>` 中除 `<c:chart>`、`<cx:chart>`、`<a:tbl>` 外的载荷。
+  - `<p:graphicFrame>` 中除 `<c:chart>`、`<cx:chart>`、`<a:tbl>` 和上述 OLE 声明外的载荷。
 
 ### 3.3 `SlidePart`（`p:sld`）
 
@@ -184,3 +185,4 @@ flowchart TB
 9. [view-properties.md](../../research/pptx/view-properties.md)：窗格比例、视图缩放、原点与参考线。
 10. [guides.md](../../research/pptx/guides.md)：演示文稿、版式和母版的扩展参考线。
 11. [custom-shows.md](../../research/pptx/custom-shows.md)：自定义放映顺序、名称与标识。
+12. [ole.md](../../research/pptx/ole.md)：嵌入对象关系、兼容分支与预览图。
