@@ -323,7 +323,9 @@ export type {
     DrawingTable,
     DrawingTableProperties,
     DrawingTableColumn,
+    DrawingTableColumnExtension,
     DrawingTableRow,
+    DrawingTableRowExtension,
     DrawingTableCell,
     DrawingTableCellProperties,
 } from './main/table.js';

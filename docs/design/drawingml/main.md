@@ -49,6 +49,8 @@
 
 `readDrawingTable` 流式读取 [DrawingML 表格](../../research/drawingml/main/table.md)。`DrawingTable.tblGrid` 按列记录宽度，`tr[].tc[]` 按原始顺序保留包括合并延续格在内的所有单元格。行列尺寸和边距保留 EMU 数值或带单位量值。单元格文本、填充和边线复用共享读取器。
 
+列和行的 `extLst` 分别识别 `a16:colId` 与 `a16:rowId`，按 `type` 缩窄后读取 `val`。扩展 GUID 按大小写不敏感匹配，返回时保留原大小写。已知 URI 必须在对应宿主下匹配单个正确命名空间的载荷，值为必填无符号 32 位整数。其他 URI 仍保留为未知扩展。零值和重复值原样返回。
+
 表内标识唯一性和表头引用有效性不影响单元格读取。按[校验分级](../architecture.md#part-model-校验宽严分级)保留重复 id 与整数跨度（含零），不按重存结果改写声明。不展开合并区域，不套用表格样式。内联 `tableStyle`、`effectDag` 和 `cell3D` 仅检查位置和基数，内容可经宿主 Part 的 XML Tree 检查。
 
 ## 7. 表格样式 Part

@@ -1,7 +1,13 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { readDrawingExtLst } from '../common/ext-lst.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
-import { parseGuid, parseSignedInt, parseXmlBoolean, trimXmlWs } from '../common/values.js';
+import {
+    parseGuid,
+    parseSignedInt,
+    parseUnsignedInt,
+    parseXmlBoolean,
+    trimXmlWs,
+} from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
 import { readDrawingEffectList } from './effects.js';
@@ -36,17 +42,27 @@ export interface DrawingTableProperties {
     readonly extLst: readonly DrawingExtension[];
 }
 
+/** 表格列扩展，保留 a16:colId 声明的无符号整数。 @public */
+export type DrawingTableColumnExtension =
+    | DrawingExtension
+    | { readonly type: 'colId'; readonly uri: string; readonly val: number };
+
 /** 表格网格列（gridCol）。 @public */
 export interface DrawingTableColumn {
     readonly w: DrawingCoordinate;
-    readonly extLst: readonly DrawingExtension[];
+    readonly extLst: readonly DrawingTableColumnExtension[];
 }
+
+/** 表格行扩展，保留 a16:rowId 声明的无符号整数。 @public */
+export type DrawingTableRowExtension =
+    | DrawingExtension
+    | { readonly type: 'rowId'; readonly uri: string; readonly val: number };
 
 /** 表格行，tc 包括合并区域的延续单元格。 @public */
 export interface DrawingTableRow {
     readonly h: DrawingCoordinate;
     readonly tc: readonly DrawingTableCell[];
-    readonly extLst: readonly DrawingExtension[];
+    readonly extLst: readonly DrawingTableRowExtension[];
 }
 
 /** 表格单元格（§21.1.3.16）。 @public */
@@ -83,6 +99,12 @@ export interface DrawingTableCellProperties {
 }
 
 const borders = ['lnL', 'lnR', 'lnT', 'lnB', 'lnTlToBr', 'lnBlToTr'] as const;
+
+const identifierUris = {
+    colId: '{9D8B030D-6E8A-4147-A177-3AD203B41FA5}',
+    rowId: '{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}',
+};
+const A16_NS = 'http://schemas.microsoft.com/office/drawing/2014/main';
 
 /** 流式读取当前 a:tbl 的直接声明。 @public */
 export function readDrawingTable(
@@ -122,6 +144,22 @@ export function readDrawingTable(
             : parseXmlBoolean(raw, `${tag.name}/@${key}`, code, path);
     }
     const extensions = () => readDrawingExtLst(r, ns, true, code, path);
+    function identifierExtensions<T extends keyof typeof identifierUris>(type: T) {
+        return readDrawingExtLst(r, ns, true, code, path, (uri) => {
+            if (uri.toUpperCase() !== identifierUris[type]) return undefined;
+            let val: number | undefined;
+            r.readChildren((child) => {
+                if (val !== undefined || child.namespace !== A16_NS || child.name !== type) {
+                    fail(`Expected a single <a16:${type}> in <a:ext>`);
+                }
+                const raw = child.attr('val') ?? fail(`Missing a16:${type}/@val`);
+                val = parseUnsignedInt(raw, `a16:${type}/@val`, code, path);
+                r.readChildren(() => fail(`Unexpected child of <a16:${type}>`));
+            });
+            if (val === undefined) fail(`Missing <a16:${type}> in <a:ext>`);
+            return { type, uri, val };
+        });
+    }
     const simpleText = (tag: XmlStartTag) =>
         r.readSimpleText() ?? fail(`Expected text in <a:${tag.name}>`);
 
@@ -240,9 +278,9 @@ export function readDrawingTable(
             const columns: DrawingTableColumn[] = [];
             sequence(['gridCol*'], (col) => {
                 const w = coordinate(col, 'w');
-                let extLst: readonly DrawingExtension[] = [];
+                let extLst: readonly DrawingTableColumnExtension[] = [];
                 sequence(['extLst'], () => {
-                    extLst = extensions();
+                    extLst = identifierExtensions('colId');
                 });
                 columns.push({ w, extLst });
             });
@@ -251,10 +289,10 @@ export function readDrawingTable(
             if (!tblGrid) fail('Missing <a:tblGrid> before <a:tr>');
             const h = coordinate(child, 'h');
             const tc: DrawingTableCell[] = [];
-            let extLst: readonly DrawingExtension[] = [];
+            let extLst: readonly DrawingTableRowExtension[] = [];
             sequence(['tc*', 'extLst'], (item, name) => {
                 if (name === 'tc') tc.push(cell(item));
-                else extLst = extensions();
+                else extLst = identifierExtensions('rowId');
             });
             tr.push({ h, tc, extLst });
         }
