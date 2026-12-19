@@ -4,7 +4,7 @@ run-name: Promote Public NPM ${{ inputs.version }}
 # Promotes an already verified Insider candidate to public npmjs.org.
 # - Runs on GitHub-hosted public runner (ubuntu-latest) for npm OIDC Provenance.
 # - Resolves the latest valid insider-receipt.json on main or release/* without pre-tagging.
-# - Creates the immutable Git tag (v<version>) ONLY AFTER public promotion succeeds.
+# - Creates the immutable Git tag (v<version>) ONLY AFTER public submission succeeds.
 # - Polls public npmjs.org edge visibility before retiring Insider artifacts in the finalize job.
 
 on:
@@ -102,14 +102,14 @@ jobs:
           batch-result-paths: .promotion/evidence
           retire-insider: "true"
 
-      - name: Notify Public NPM release channel (public available)
+      - name: Notify Public NPM release channel (finalize)
         if: always()
         continue-on-error: true
         uses: dream-num/release-actions/notify-release@v1
         with:
           event: public-promote
           status: ${{ job.status }}
-          product: ooxml-inspector (public available)
+          product: ${{ job.status == 'success' && 'ooxml-inspector (public available)' || 'ooxml-inspector (finalize)' }}
           version: ${{ needs.promote.outputs.version || inputs.version }}
           channel: ${{ needs.promote.outputs.dist_tag }}
-          summary: "Confirmed visible on public npm (${{ steps.finalize.outputs.verified-count || '0' }} packages); retired ${{ steps.finalize.outputs.retired-count || '0' }} Insider packages."
+          summary: "${{ job.status == 'success' && format('Confirmed visible on public npm ({0} packages); retired {1} Insider packages ({2} already retired).', steps.finalize.outputs.verified-count || '0', steps.finalize.outputs.retired-count || '0', steps.finalize.outputs.already-retired-count || '0') || '' }}"
