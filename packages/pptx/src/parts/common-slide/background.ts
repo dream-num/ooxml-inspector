@@ -2,9 +2,10 @@ import {
     isDrawingColorTag,
     isDrawingFillTag,
     readDrawingColorElement,
+    readDrawingEffectList,
     readDrawingFill,
 } from '@ooxml-inspector/drawingml';
-import type { DrawingColor, DrawingFill } from '@ooxml-inspector/drawingml';
+import type { DrawingColor, DrawingEffectList, DrawingFill } from '@ooxml-inspector/drawingml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 import type { SlideContext } from './context.js';
 import { BLACK_WHITE_MODES } from './types.js';
@@ -30,6 +31,7 @@ export function readBackground(ctx: SlideContext, tag: XmlStartTag): SlideBackgr
             bg = { type: 'bgRef', bwMode, idx, color };
         } else if (child.name === 'bgPr') {
             const shadeToTitle = ctx.bool(child, 'shadeToTitle');
+            let effectLst: DrawingEffectList | undefined;
             let fill: DrawingFill | undefined;
             let extLst: readonly CommonSlideExtension[] = [];
             ctx.sequence(
@@ -38,6 +40,8 @@ export function readBackground(ctx: SlideContext, tag: XmlStartTag): SlideBackgr
                 (item, key) => {
                     if (key === '#fill')
                         fill = readDrawingFill(r, item, dmlNs, 'INVALID_DRAWING', path);
+                    else if (key === '#effect' && item.name === 'effectLst')
+                        effectLst = readDrawingEffectList(r, dmlNs, 'INVALID_DRAWING', path);
                     else if (key === 'extLst') extLst = ctx.extensions();
                 },
                 {
@@ -56,6 +60,7 @@ export function readBackground(ctx: SlideContext, tag: XmlStartTag): SlideBackgr
                 type: 'bgPr',
                 bwMode,
                 shadeToTitle,
+                effectLst,
                 fill: ctx.required(fill, 'fill in <bgPr>'),
                 extLst,
             };

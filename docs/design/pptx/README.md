@@ -81,7 +81,7 @@ flowchart TB
 
 - **模型结构与省略语义**：
   - `CommonSlideData` 区分省略的 `name`（`undefined`）与显式空串 `""`，保留可选背景 `bg`、必填形状树 `spTree` 和扩展列表 `extLst`。
-  - `SlideBackground` 以 `type` 区分直接背景 `bgPr`（必填 `fill`、可选 `shadeToTitle` 和 `extLst`）与主题引用 `bgRef`（必填 `idx` 与可选 `color`），保留 `bwMode` 省略态，不解析主题样式矩阵。
+  - `SlideBackground` 以 `type` 区分直接背景 `bgPr`（必填 `fill`、可选 `shadeToTitle` 和 `extLst`）与主题引用 `bgRef`（必填 `idx` 与可选 `color`），保留 `bwMode` 省略态，不解析主题样式矩阵。直接背景的 `effectLst` 复用[绘图效果列表](../drawingml/main.md#4-填充线条图片效果与-3d)，保留发光、外阴影与柔化边缘。省略时为 `undefined`，[原生空列表](../../research/pptx/common-slide.md#原生写出)保留对象。
   - 根 `<p:spTree>` 与嵌套 `<p:grpSp>` 统一读为 `GroupShapeObject`，`children` 按文档顺序保留六类对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame`、`contentPart`）及对象位 `<mc:AlternateContent>`。`Placeholder` 保留 `type`、`orient`、`sz`、`idx` 与 `hasCustomPrompt` 省略态。`SlideGraphic` 保留 `graphicData/@uri` 及直接图表引用 `chartRId`、`chartExRId`，以及直接子元素 `a:tbl` 对应的 [表格声明](../drawingml/main.md#6-表格) `table`。按宿主命名空间和局部名识别，省略为 `undefined`，重复表格报错。
   - [OLE 声明](../../research/pptx/ole.md)按出现顺序进入 `SlideGraphic.oleObjects`，无声明时为空数组。保留直接对象和含对象的兼容包装，不选分支。图形数据内最多探查 32 层兼容包装。超限时，Strict 或 Transitional 的 OLE URI 报错，其他 URI 跳过更深的未识别包装，由 `xmlDocument()` 兜底。对象保留嵌入或链接声明、程序标识、关系、尺寸及预览图，不解引用或激活载荷。Strict 要求预览图且不允许 `spid`。对 Transitional 中不在任何 Choice 内（包括形状树分支）且无有效 `spid` 的嵌入对象，按[第 4 级实测](../../research/pptx/ole.md#边界输入读取与重存)要求关系 ID 和预览图，关系 ID 沿用公共画布的非空白检查。
   - `nvPr.media` 保留单个 [DrawingML 媒体声明](../drawingml/main.md#3-非视觉属性对象锁定与样式引用)，省略时为 `undefined`。它与同级扩展的关系 ID 可以不同，不能从 `link` 名称推断目标在包外。
@@ -100,7 +100,7 @@ flowchart TB
   - 对象位 `<mc:AlternateContent>` 遵循[MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)，保留每个 Choice 的原始 `requires`、按作用域解析的 `requiresNamespaces` 和对象列表，缺失 Fallback 与空 Fallback 分别为 `undefined` 和 `{ objects: [] }`；组合与兼容分支共用递归深度上限 32（对齐 XLSX 绘图）。
 - **已校验位置后跳过的未建模载荷**（均可通过所属 Part 的 `xmlDocument()` 无损查看）：
   - `<p:cSld>` 内的 `custDataLst` 与 `controls`；
-  - `<p:bgPr>` 填充后的效果组（`a:effectLst` / `a:effectDag`）；
+  - `<p:bgPr>` 填充后的 `a:effectDag` 及 `a:effectLst` 中未建模的效果；
   - `<p:nvPr>` 内的 `custDataLst`；
   - `<p:graphicFrame>` 中除 `<c:chart>`、`<cx:chart>`、`<a:tbl>` 和上述 OLE 声明外的载荷。
 
