@@ -32,6 +32,7 @@
 - **x14 数据验证（`dataValidations`）**：与标准 `WorksheetPart.dataValidations` 各自保留 `count` 与规则顺序，不按区域拆分或按 `xr:uid` 合并。`X14DataValidation.sqref` 复用 `XmSqref`（允许多区域），按 `type` 与 `operator`（仅校验时用默认值）检查公式个数；对于 `list` 和 `custom`，按 [MS-XLSX 正文](../../../research/xlsx/worksheet/x14-data-validations.md) 允许 `x12ac:list` 替代 `formula1` 并独立保存于 `list`。
 - **x14 条件格式（`conditionalFormattings`）**：
   - 同一数据条的声明可分处两地：标准规则 `CfRule.extLst` 保留 `cfRuleId`（`x14:id`），工作表扩展保留 `X14DataBar` 与规则属性；GUID 是否匹配留给 Facade（[数据条实测](../../../research/xlsx/worksheet/x14-data-bars.md)）。
+  - **数据条颜色按 XSD 可选读取**：[MS-XLSX §2.6.30 正文](../../../research/xlsx/worksheet/x14-data-bars.md#规范)按优先级和数据条属性限定五种颜色的出现条件，XSD 各允许 0–1 次。[Excel for Mac 六组输入](../../../research/xlsx/worksheet/x14-data-bars.md#颜色节点的省略与额外声明)均无修复弹窗，重存时会改写颜色。按[第 2 级（正文窄于 XSD）](../../architecture.md#part-model-校验宽严分级)，`X14DataBar` 保留显式颜色，省略项为 `undefined`，不产生 `PartDiagnostic`。两个阈值之后的颜色仍须按 XSD 顺序出现，乱序或重复抛出 `INVALID_WORKSHEET`。
   - `X14CfRule.dxf` 复用[样式表 `readDxf`](./styles.md#2-目录结构与子读取器复用)，拒绝未知或非主命名空间直接子元素；色阶、数据条、图标集及缺 `priority` 的规则不得携带内联 `dxf`；非法分量抛 `INVALID_WORKSHEET` 并以 `cause` 保留 `INVALID_STYLES`（[内联差量格式实测](../../../research/xlsx/worksheet/x14-differential-formats.md)）。
   - **按正文收紧基数**：x14 XSD 较宽，此处按 [MS-XLSX §2.6.28](../../../research/xlsx/worksheet/x14-icon-sets.md) 与 [§2.6.29](../../../research/xlsx/worksheet/x14-color-scales.md) 正文校验图标集 3–5 个阈值（自定义时每阈值对应一图标）、色阶 2 或 3 对阈值与颜色；标准规则遵循 ECMA-376，不套用此扩展限制。`X14Cfvo.gte` 仅用于图标集，区分省略与显式 `false`。
 

@@ -176,7 +176,7 @@ describe('条件格式门面', () => {
             return `<x14:cfRule type="dataBar" ${attrs}><x14:dataBar negativeBarColorSameAsPositive="1" axisPosition="none">
             <x14:cfvo type="min"/><x14:cfvo type="max"/>${fill}</x14:dataBar></x14:cfRule>`;
         }
-        const paired = bar(`id="${uid}"`);
+        const paired = bar(`id="${uid}"`, '<x14:fillColor rgb="FF638EC6"/>');
         const { ws } = worksheet(`${standard}<extLst>
             ${extension(paired + bar('') + bar('id="{11111111-2222-3333-4444-555555555555}"'))}
             ${extension(paired + bar('priority="3"', '<x14:fillColor theme="4"/>'))}
@@ -203,6 +203,7 @@ describe('条件格式门面', () => {
                 if (rule.source === 'standard') {
                     expectTypeOf(rule.partModel).toEqualTypeOf<CfRule>();
                     expect(rule.x14Extension).toBe(raw?.[0]);
+                    expect(rule.x14Extension?.dataBar?.fillColor?.rgb).toBe('FF638EC6');
                 } else {
                     expectTypeOf(rule.partModel).toEqualTypeOf<X14CfRule>();
                     expect(rule.style()).toBeUndefined();

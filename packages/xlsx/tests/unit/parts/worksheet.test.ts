@@ -1875,24 +1875,55 @@ describe('工作表 x14 条件格式与数据条', () => {
         );
     });
 
-    const bar = `<x:dataBar negativeBarColorSameAsPositive="1" axisPosition="none">${min}${max}</x:dataBar>`;
+    const black = { rgb: 'FF000000' };
+    const same = 'negativeBarColorSameAsPositive="1"';
+    const noAxis = `${same} axisPosition="none"`;
+    const middle = `${same} border="1" axisPosition="middle"`;
+    const border = '<x:borderColor rgb="FF000000"/>';
+    const axis = '<x:axisColor rgb="FF000000"/>';
     it.each([
-        `<x:cfRule type="expression" priority="1">${bar.replace('</x:dataBar>', '<x:fillColor theme="2"/></x:dataBar>')}</x:cfRule>`,
-        `<x:cfRule type="dataBar" priority="1">${bar}</x:cfRule>`,
-        rule(bar.replace('</x:dataBar>', '<x:fillColor theme="2"/></x:dataBar>')),
-        rule(bar.replace('axisPosition="none"', 'axisPosition="middle"')),
-        rule(bar.replace('axisPosition="none"', 'axisPosition="none" border="1"')),
-        rule(
-            bar.replace('negativeBarColorSameAsPositive="1"', 'negativeBarColorSameAsPositive="0"'),
-        ),
-        rule(
-            bar
-                .replace(
-                    'axisPosition="none"',
-                    'axisPosition="none" border="1" negativeBarBorderColorSameAsPositive="0"',
-                )
-                .replace('</x:dataBar>', '<x:borderColor theme="3"/></x:dataBar>'),
-        ),
+        [
+            'axisPosition="none"',
+            '',
+            { negativeBarColorSameAsPositive: undefined, negativeFillColor: undefined },
+        ],
+        [middle, border, { axisPosition: 'middle', borderColor: black, axisColor: undefined }],
+        [noAxis, axis, { axisPosition: 'none', axisColor: black }],
+        [middle, axis, { border: true, borderColor: undefined, axisColor: black }],
+        [noAxis, border, { border: undefined, borderColor: black }],
+        [noAxis, '<x:fillColor rgb="FF638EC6"/>', { fillColor: { rgb: 'FF638EC6' } }],
+        [
+            'negativeBarColorSameAsPositive="0"',
+            '',
+            { negativeBarColorSameAsPositive: false, negativeFillColor: undefined },
+        ],
+        [
+            'border="1" negativeBarBorderColorSameAsPositive="0"',
+            border,
+            { negativeBorderColor: undefined },
+        ],
+        [noAxis, '<x:negativeBorderColor theme="3"/>', { negativeBorderColor: { theme: 3 } }],
+    ] as const)('补充数据条按原文保留颜色与省略项 %s %s', (attrs, colors, expected) => {
+        const sheet = parse(rule(`<x:dataBar ${attrs}>${min}${max}${colors}</x:dataBar>`));
+        expect(sheet.diagnostics).toEqual([]);
+        expect(sheet.extLst[0]).toMatchObject({
+            conditionalFormattings: [{ cfRules: [{ priority: undefined, dataBar: expected }] }],
+        });
+    });
+
+    const bar = `<x:dataBar ${noAxis}>${min}${max}</x:dataBar>`;
+    it('独立数据条允许省略填充色', () => {
+        const sheet = parse(`<x:cfRule type="dataBar" priority="1">${bar}</x:cfRule>`);
+        expect(sheet.diagnostics).toEqual([]);
+        expect(sheet.extLst[0]).toMatchObject({
+            conditionalFormattings: [
+                { cfRules: [{ priority: 1, dataBar: { fillColor: undefined } }] },
+            ],
+        });
+    });
+
+    it.each([
+        `<x:cfRule type="expression" priority="1">${bar}</x:cfRule>`,
         '<x:cfRule type="dataBar"/>',
         '<x:cfRule priority="0"/>',
         '<x:cfRule priority="1" id="bad"/>',

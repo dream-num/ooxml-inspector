@@ -116,7 +116,7 @@ export interface X14IconSet {
 }
 
 /**
- * x14 数据条（[MS-XLSX] §2.6.30），只包含扩展自身的声明。
+ * x14 数据条（[MS-XLSX] §2.6.30），只包含扩展自身的声明。五种颜色均可省略，按原文保留。
  * @public
  */
 export interface X14DataBar {
@@ -242,7 +242,7 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14CfRule {
         } else if (child.name === 'dataBar') {
             if (attrs.type !== 'dataBar')
                 throw invalid(path, 'Unexpected x14:dataBar in x14:cfRule');
-            dataBar = readDataBar(r, child, path, priority !== undefined);
+            dataBar = readDataBar(r, child, path);
         } else if (child.name === 'iconSet') {
             if (attrs.type !== 'iconSet')
                 throw invalid(path, 'Unexpected x14:iconSet in x14:cfRule');
@@ -307,12 +307,7 @@ function readInlineDxf(r: XmlReader, path: string): Dxf {
     }
 }
 
-function readDataBar(
-    r: XmlReader,
-    tag: XmlStartTag,
-    path: string,
-    independent: boolean,
-): X14DataBar {
+function readDataBar(r: XmlReader, tag: XmlStartTag, path: string): X14DataBar {
     const bool = (name: string) => parseOptionalBool(tag.attr(name), tag.name, name, path);
     const minLength = parseOptionalUint(tag.attr('minLength'), tag.name, 'minLength', path);
     const maxLength = parseOptionalUint(tag.attr('maxLength'), tag.name, 'maxLength', path);
@@ -346,22 +341,6 @@ function readDataBar(
         'axisPosition',
         path,
     );
-    // §2.6.30 的默认值只用于判定各颜色节点是否应出现。
-    const required = {
-        fillColor: independent,
-        borderColor: border === true,
-        negativeFillColor: !negativeBarColorSameAsPositive,
-        negativeBorderColor: border === true && negativeBarBorderColorSameAsPositive === false,
-        axisColor: axisPosition !== 'none',
-    };
-    for (const color of COLORS) {
-        if (required[color] !== (colors[color] !== undefined)) {
-            throw invalid(
-                path,
-                `Expected x14:${color} to be ${required[color] ? 'present' : 'absent'} in x14:dataBar`,
-            );
-        }
-    }
     return {
         cfvos,
         minLength,
