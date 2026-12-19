@@ -58,6 +58,7 @@ describe('PowerPoint 原生画布门面', () => {
         const table = second.objects()[1];
         if (table?.kind !== 'graphicFrame') expect.fail('缺少表格框架');
         expect(table.graphicUri).toBe('http://schemas.openxmlformats.org/drawingml/2006/table');
+        expect(table.partModel.graphic.table?.tr).toHaveLength(2);
         expect(table.chart()).toBeUndefined();
     });
 

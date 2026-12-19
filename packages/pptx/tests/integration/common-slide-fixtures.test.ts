@@ -110,6 +110,22 @@ describe('PowerPoint 原生画布', () => {
             },
         });
         if (frame?.type !== 'graphicFrame') expect.fail('缺少表格框架');
+        const table = frame.graphic.table;
+        expect(table?.tblPr).toMatchObject({
+            firstRow: true,
+            bandRow: true,
+            firstCol: undefined,
+            tableStyleId: '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}',
+        });
+        expect(table?.tblGrid.map((col) => col.w)).toEqual([2540000, 2540000]);
+        expect(table?.tr.map((row) => [row.h, row.tc.length])).toEqual([
+            [762000, 2],
+            [762000, 2],
+        ]);
+        expect(table?.tblGrid[0]?.extLst[0]?.node.children()[0]?.name).toBe('colId');
+        expect(table?.tr[0]?.extLst[0]?.node.children()[0]?.name).toBe('rowId');
+        expect(table?.tr[0]?.tc[0]?.tcPr?.anchor).toBeUndefined();
+        expect(table?.tr[0]?.tc[0]?.txBody?.paragraphs).toHaveLength(1);
         expect(frame.nvPr.extLst[0]?.node.children()[0]?.name).toBe('modId');
     });
     it('母版保留主题背景引用和标题占位符', () => {

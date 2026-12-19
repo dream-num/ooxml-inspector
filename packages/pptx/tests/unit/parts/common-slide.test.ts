@@ -232,9 +232,9 @@ describe('公共幻灯片画布', () => {
             },
         ]);
     });
-    it('跳过表格载荷，分别提取普通图表和扩展图表引用', () => {
+    it('读取表格载荷，分别提取普通图表和扩展图表引用', () => {
         const items = [
-            '<a:tbl><c:chart/></a:tbl>',
+            '<a:tbl><a:tblGrid/><c:chart/></a:tbl>',
             '<c:chart r:id="c1"/>',
             '<cx:chart r:id="cx1"/>',
         ]
@@ -245,9 +245,14 @@ describe('公共幻灯片画布', () => {
                 type: 'graphicFrame',
                 bwMode: 'gray',
                 extLstMod: true,
-                graphic: { uri: 'data', chartRId: undefined, chartExRId: undefined },
+                graphic: {
+                    uri: 'data',
+                    chartRId: undefined,
+                    chartExRId: undefined,
+                    table: { tblGrid: [], tr: [] },
+                },
             },
-            { graphic: { chartRId: 'c1' } },
+            { graphic: { chartRId: 'c1', table: undefined } },
             { graphic: { chartExRId: 'cx1' } },
         ]);
     });
@@ -399,4 +404,22 @@ describe('公共幻灯片画布', () => {
         }
         expect(() => parse(tree(body))).toThrow(/nesting/);
     });
+});
+
+it('Strict 画布仅识别直接表格载荷', () => {
+    const body =
+        frame('<a:tbl><a:tblGrid/></a:tbl>') + frame('<other xmlns="urn:test"><a:tbl/></other>');
+    expect(parse(tree(body), '', true).spTree.children).toMatchObject([
+        { graphic: { table: { tr: [] } } },
+        { graphic: { table: undefined } },
+    ]);
+});
+it('表格错误保留 DrawingMlError 原因，拒绝重复直接表格', () => {
+    expect(() => parse(tree(frame('<a:tbl/>')))).toThrow(
+        expect.objectContaining({
+            code: 'INVALID_PRESENTATION',
+            cause: expect.any(DrawingMlError),
+        }),
+    );
+    expect(() => parse(tree(frame('<a:tbl><a:tblGrid/></a:tbl><a:tbl/>')))).toThrow(PptxError);
 });
