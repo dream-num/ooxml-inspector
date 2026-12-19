@@ -16,8 +16,8 @@
 - **对象唯一标识**：`ChartSeriesBase`、`ChartDataPoint` 与 `ChartDataLabel` 的 `extLst` 按[实测 URI](../../research/drawingml/chart-identifiers.md) 忽略大小写识别 `uniqueId`（恰一个 `c16:uniqueId` 且必填 `val`）。`val` 保留普通字符串，不附加 GUID 校验，不要求跨对象唯一。
 - **数据标签集合扩展（`ChartDataLabels.extLst`）**：与单标签扩展分开，按[标签引导线实测](../../research/drawingml/chart-label-leaders.md) 保留 `children` 全部子元素顺序（允许空数组），仅展开 `c15:showLeaderLines`（`val` 省略为 `undefined`）与 `c15:leaderLines`（复用 `ChartLines`），其余子元素保留为独立 `XmlNode`。原有标准字段 `showLeaderLines` 仍按 ChartML 布尔规则将空元素读为 `true`。
 
-### 轴单位、透视格式、曲面、3D 表面与辅助线
-- **坐标轴标识（`<c:axId>` / `<c:crossAx>`）**：尽管 `dml-chart.xsd` 声明为 `xsd:unsignedInt`，原生 PowerPoint 16 写出且桌面 PowerPoint/Excel 16 重存均原样保留有符号 32 位负整数（如 `-2131847080`），故按 `-2147483648..4294967295` 忠实读取并保留原值（零诊断），不静默做无符号位转换。
+### 坐标轴、透视格式、曲面、3D 表面与辅助线
+- **坐标轴标识（`<c:axId>` / `<c:crossAx>`）**：尽管 `dml-chart.xsd` 声明为 `xsd:unsignedInt`，原生 PowerPoint 16 写出且桌面 PowerPoint/Excel 16 重存均原样保留有符号 32 位负整数（如 `-2131847080`，[图表实测](../../research/drawingml/chart.md)），故按 `-2147483648..4294967295` 忠实读取并保留原值（零诊断），不静默做无符号位转换。
 - **显示单位标签**：`dispUnits.dispUnitsLbl` 空元素保留四字段均为 `undefined` 的 `ChartDisplayUnitsLabel`，按序读 `layout`/`tx`/`spPr`/`txPr`（[显示单位实测](../../research/drawingml/chart-display-units.md)）。
 - **透视图格式（`Chart.pivotFmts`）**：省略为 `undefined`，空容器为 `[]`。针对[ECMA 与 Office 分歧](../../research/drawingml/pivot-chart-formats.md)，按 ECMA 无符号整数读取 `idx`，不限制 31 位或拒绝重复值，保留 `pivotFmt/txPr`。
 - **曲面图色带（`bandFmts`）**：按 `unsignedInt` 读取 `idx`，保留重复索引与超 Office 上限的合法值（[曲面色带实测](../../research/drawingml/chart-surface-bands.md)）。

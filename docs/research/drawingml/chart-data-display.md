@@ -29,6 +29,8 @@
 
 第一份重存后四张图都没有该扩展。省略 `val` 和显式假值的重存结果相同，与属性默认值一致。仅凭重存结果无法判断整个元素或扩展缺失时的显示效果。
 
+此外，在 3 份原生 Microsoft Macintosh Excel `16.0300` 工作簿中观测到 `<c:chart>` 尾部按 `<c:dispBlanksAs>` → `<c:extLst>`（含 `{56B9EC1D-385E-4148-901F-78D8002777C0}` / `c16r3:dataDisplayOptions16`）→ `<c:showDLblsOverMax val="0"/>` 顺序写出（`<c:extLst>` 位于 `<c:showDLblsOverMax>` 之前）。经 Excel for Mac `16.115.3 (16.115.26112915)` 打开**无修复弹窗**；重存后同时保留 `<c:showDLblsOverMax val="0"/>` 与 `c16r3:dataDisplayOptions16`，并将 `<c:showDLblsOverMax>` 重排至 `<c:extLst>` 之前。
+
 ## 未实测范围
 
 未读取该开关对应的对象模型属性，未实测含 `#N/A` 数据的显示效果、非法输入的重存、Strict 写出、Windows 或网页版。
