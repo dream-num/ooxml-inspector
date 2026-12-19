@@ -136,3 +136,51 @@ describe('文本框布局声明', () => {
         );
     });
 });
+
+describe('文本框的场景与三维文字选择', () => {
+    const scene =
+        '<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>';
+    it.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])(
+        '保留场景、三维轮廓和独立坐标，不补默认值 %s',
+        (ns) => {
+            const body = layout(
+                '',
+                `<a:spAutoFit/>${scene}<a:sp3d contourW="12700"><a:bevelT/></a:sp3d><a:extLst/>`,
+                ns,
+            );
+            expect(body).toMatchObject({
+                autofit: { type: 'spAutoFit' },
+                scene3d: {
+                    camera: { prst: 'orthographicFront' },
+                    lightRig: { rig: 'threePt', dir: 't' },
+                },
+                sp3d: { contourW: 12700, bevelT: { w: undefined } },
+                flatTx: undefined,
+            });
+            expect(layout('', '<a:sp3d z="1pt"/>', ns)).toMatchObject({
+                scene3d: undefined,
+                sp3d: { z: '1pt' },
+            });
+            expect(layout('', scene, ns)).toMatchObject({ sp3d: undefined, flatTx: undefined });
+            expect(layout('', `${scene}<a:flatTx/>`, ns).flatTx).toStrictEqual({ z: undefined });
+            expect(layout('', '<a:flatTx z="0"/>', ns).flatTx).toEqual({ z: 0 });
+            expect(layout('', '<a:flatTx z="-1.25mm"/>', ns).flatTx).toEqual({ z: '-1.25mm' });
+            expect(layout('', '<a:flatTx z="27273042316900"/>', ns).flatTx).toEqual({
+                z: 27273042316900,
+            });
+        },
+    );
+    it.each([
+        '<a:flatTx z="27273042316901"/>',
+        '<a:flatTx z="bad"/>',
+        '<a:flatTx><a:sp3d/></a:flatTx>',
+        '<a:flatTx/><a:sp3d/>',
+        '<a:sp3d contourW="-1"/>',
+        '<a:scene3d/>',
+        `<a:sp3d/>${scene}`,
+    ])('按图表错误路径拒绝非法三维声明 %s', (content) => {
+        expect(() => layout('', content)).toThrow(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
+        );
+    });
+});

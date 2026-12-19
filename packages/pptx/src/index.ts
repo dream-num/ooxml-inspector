@@ -129,6 +129,8 @@ export type {
     DrawingPoint2D,
     DrawingPresetGeometry,
     DrawingRelativeRect,
+    DrawingScene3D,
+    DrawingShape3D,
     DrawingShapeLocks,
     DrawingShapeProperties,
     DrawingShapePropertiesExtension,

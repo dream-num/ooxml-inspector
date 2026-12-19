@@ -16,6 +16,8 @@ import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
 import { parseDrawingCoordinate } from './geometry.js';
 import type { DrawingCoordinate } from './geometry.js';
+import { type DrawingScene3D, readDrawingScene3D } from './scene3d.js';
+import { type DrawingShape3D, readDrawingShape3D } from './shape3d.js';
 
 /**
  * 文本框自动调整声明（`EG_TextAutofit`）。比例以千分之一百分点表示。
@@ -63,6 +65,12 @@ export interface DrawingTextBodyPr {
     readonly upright: boolean | undefined;
     readonly compatLnSpc: boolean | undefined;
     readonly autofit: DrawingTextAutofit | undefined;
+    /** 文本框自身的场景，独立于形状的场景。 */
+    readonly scene3d: DrawingScene3D | undefined;
+    /** 三维文字属性，与 flatTx 互斥。 */
+    readonly sp3d: DrawingShape3D | undefined;
+    /** 平面文字声明，z 保留 EMU 整数或带单位的度量值。 */
+    readonly flatTx: { readonly z: DrawingCoordinate | undefined } | undefined;
     readonly extLst: readonly DrawingExtension[];
 }
 
@@ -116,6 +124,9 @@ export function readBodyPr(
     const numCol = tag.attr('numCol');
     const spcCol = tag.attr('spcCol');
     let autofit: DrawingTextAutofit | undefined;
+    let scene3d: DrawingScene3D | undefined;
+    let sp3d: DrawingShape3D | undefined;
+    let flatTx: DrawingTextBodyPr['flatTx'];
     let extLst: readonly DrawingExtension[] = [];
     let stage = 0;
     r.readChildren((child) => {
@@ -131,6 +142,26 @@ export function readBodyPr(
             case 'noAutofit':
                 autofit = readAutofit(r, child, child.name, dmlNs, errorCode, partPath);
                 break;
+            case 'scene3d':
+                scene3d = readDrawingScene3D(r, dmlNs, errorCode, partPath);
+                break;
+            case 'sp3d':
+                sp3d = readDrawingShape3D(r, child, dmlNs, errorCode, partPath);
+                break;
+            case 'flatTx': {
+                const raw = child.attr('z');
+                flatTx = {
+                    z:
+                        raw === undefined
+                            ? undefined
+                            : parseDrawingCoordinate(raw, '<a:flatTx z>', errorCode, partPath),
+                };
+                r.readChildren((nested) => {
+                    if (nested.namespace === dmlNs)
+                        invalid(`Unexpected <a:${nested.name}> in <a:flatTx>`);
+                });
+                break;
+            }
             case 'extLst':
                 extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
         }
@@ -173,6 +204,9 @@ export function readBodyPr(
         upright: bool('upright'),
         compatLnSpc: bool('compatLnSpc'),
         autofit,
+        scene3d,
+        sp3d,
+        flatTx,
         extLst,
     };
 }
