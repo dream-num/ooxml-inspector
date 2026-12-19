@@ -13,6 +13,7 @@
 | 独立 DrawingML Part 解析：`parseThemePart()`（`a:theme`）、`parseChartPart()`（`c:chartSpace`）、`parseChartExPart()`（`cx:chartSpace`）、`parseChartStylePart()`（`cs:chartStyle`）、`parseChartColorStylePart()`（`cs:colorStyle`） | 各格式专属宿主与锚点：`xdr:wsDr`（Excel）、`wp:`（Word）、`p:`（PPT） |
 | 宿主无关的 `a:` 子树流式读取器：`readDrawingColor`、`xfrm`、`spPr`、`blipFill`、`txBody`、`lstStyle` 等 | 格式专属映射与 Facade：Excel `StyleColor.theme` 0–11 映射、主题色计算、画布对象门面 |
 | 错误类型 `DrawingMlError`（`INVALID_THEME` / `INVALID_DRAWING` / `INVALID_CHART`）与纯文本辅助 `drawingTextBodyToPlainText` | 格式包按需重导出返回值涉及的纯数据类型、`DrawingMlError` 与 `drawingTextBodyToPlainText` |
+| 跨格式共享 Part 诊断与缓存基础设施：`PartDiagnostic` / `PartDiagnosticCode`、`PartParseContext`、`PartStore`（保持 `@ooxml-inspector/opc` 格式无关） | 各格式包通过 `createXmlPartBase` 复用并对外重导出 `PartDiagnostic` / `PartDiagnosticCode` 与顶层只读 `diagnostics()` 聚合 |
 
 依赖方向严格单向：`@ooxml-inspector/drawingml` 仅依赖 `@ooxml-inspector/xml` 与 `@ooxml-inspector/opc`，不含任何 SpreadsheetML / WordprocessingML / PresentationML 业务概念。
 

@@ -109,7 +109,7 @@ console.log(pres.rawPackage.part('/ppt/presProps.xml')?.text());
 
 ## Supported Parts
 
-All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedBytes` defaults to `200 MiB`); see the bundled TypeScript declarations (`.d.ts`) for exact method signatures and fields. Every Part Model implements `XmlPartModel` (`path`, `rawPart`, `diagnostics`, `xmlDocument()`), and unmodeled `<p:extLst>` entries are preserved as `UnknownExtension`.
+All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedBytes` defaults to `200 MiB`); see the bundled TypeScript declarations (`.d.ts`) for exact method signatures and fields. Every Part Model (except OPC `CoreProperties`) implements `XmlPartModel` (`path`, `rawPart`, `diagnostics`, `xmlDocument()`), and unmodeled `<p:extLst>` entries are preserved as `UnknownExtension`.
 
 | OOXML Part | Accessor | Model Type |
 | --- | --- | --- |
@@ -143,7 +143,8 @@ Malformed structures, broken relationships, and missing targets fail fast with t
 - **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme and chart entry points (`theme()`, `charts()`, `chartExs()`, `frame.chart()`, `frame.chartEx()`).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.
-- **Non-fatal diagnostics (`PartDiagnostic`)**: Non-standard third-party declarations accepted without repair by desktop PowerPoint are recorded on each Part's `diagnostics` array and aggregated across loaded Parts via `pres.diagnostics()` (without triggering lazy parsing of unvisited Parts).
+
+Explicitly tolerated non-standard third-party declarations accepted without repair by desktop PowerPoint are recorded on each Part's `diagnostics` array (`PartDiagnostic`) and aggregated across loaded Parts via `pres.diagnostics()` (without triggering lazy parsing of unvisited Parts).
 
 ```ts
 import { DrawingMlError, openPresentation, PptxError } from '@ooxml-inspector/pptx';

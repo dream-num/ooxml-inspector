@@ -73,7 +73,7 @@ try {
 
 | Entry Point / Package | Scope & Usage |
 | --- | --- |
-| `ooxml-inspector` | Exports `openWorkbook`, `OpenWorkbookOptions`, `xlsx`, `openPresentation`, `OpenPresentationOptions`, `pptx` |
+| `ooxml-inspector` | Exports `openWorkbook`, `OpenWorkbookOptions`, `xlsx`, `openPresentation`, `OpenPresentationOptions`, `pptx`, `PartDiagnostic`, `PartDiagnosticCode` |
 | `ooxml-inspector/xlsx` | Re-exports all public symbols and types from `@ooxml-inspector/xlsx` (`.xlsx` / `.xlsm` / `.xltx`) |
 | `ooxml-inspector/pptx` | Re-exports all public symbols and types from `@ooxml-inspector/pptx` (`.pptx` / `.pptm` / `.potx`) |
 | `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` | Install individually for single-format use; see each format package for full usage, Part tables, and caveats |

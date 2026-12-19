@@ -61,6 +61,17 @@ describe('PartDiagnostic shared helpers and DrawingMlPartModel contract', () => 
                 { diagnostics: [second] },
             ]),
         ).toEqual([...list, second]);
+
+        // Guard against V8 call-stack overflow when aggregating large diagnostic arrays
+        const huge: PartDiagnostic[] = Array.from({ length: 200_000 }, (_, i) => ({
+            code: 'ABSOLUTE_CELL_REF',
+            path: '/xl/worksheets/sheet1.xml',
+            message: `diag ${i}`,
+        }));
+        const collectedHuge = collectPartDiagnostics([{ diagnostics: huge }]);
+        expect(collectedHuge.length).toBe(200_000);
+        expect(collectedHuge[0]).toEqual(huge[0]);
+        expect(collectedHuge[199_999]).toEqual(huge[199_999]);
     });
 
     it('exposes empty diagnostics on valid DrawingML Parts', () => {

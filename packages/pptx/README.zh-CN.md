@@ -109,7 +109,7 @@ console.log(pres.rawPackage.part('/ppt/presProps.xml')?.text());
 
 ## 支持的 Part 一览
 
-所有读取均经 `openPresentation(bytes, options?)`（`maxUncompressedBytes` 默认 `200 MiB`）进入；完整方法签名与字段定义见随包发布的 TypeScript 类型声明（`.d.ts`）。每个 Part 模型均实现 `XmlPartModel`（`path`、`rawPart`、`diagnostics`、`xmlDocument()`），未建模 `<p:extLst>` 条目保留为 `UnknownExtension`。
+所有读取均经 `openPresentation(bytes, options?)`（`maxUncompressedBytes` 默认 `200 MiB`）进入；完整方法签名与字段定义见随包发布的 TypeScript 类型声明（`.d.ts`）。除 OPC 的 `CoreProperties` 外，每个 Part 模型均实现 `XmlPartModel`（`path`、`rawPart`、`diagnostics`、`xmlDocument()`），未建模 `<p:extLst>` 条目保留为 `UnknownExtension`。
 
 | OOXML Part | 访问入口 | 模型类型 |
 | --- | --- | --- |
@@ -143,7 +143,8 @@ console.log(pres.rawPackage.part('/ppt/presProps.xml')?.text());
 - **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题与图表入口（`theme()`、`charts()`、`chartExs()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
 - **`OpcError`**（来自 `@ooxml-inspector/opc`）：ZIP 损坏、超出 `maxUncompressedBytes`、路径穿越或 `docProps/core.xml` 非法。
 - **`XmlError`**（来自 `@ooxml-inspector/xml`）：XML 语法错误或非法 UTF-8。
-- **非致命规范诊断（`PartDiagnostic`）**：桌面 PowerPoint 可无修复弹窗打开的第三方非标写法记录于各 Part 的 `diagnostics` 数组，并经 `pres.diagnostics()` 只读聚合截至当前已加载的 Part 诊断（不触发未访问 Part 的解析）。
+
+已显式放行的第三方非标写法（经桌面 PowerPoint 实测无修复弹窗打开）不会抛错，而是以 `PartDiagnostic` 记录于各 Part 的 `diagnostics` 数组，并经 `pres.diagnostics()` 只读聚合截至当前已加载的 Part 诊断（不触发未访问 Part 的解析）。
 
 ```ts
 import { DrawingMlError, openPresentation, PptxError } from '@ooxml-inspector/pptx';

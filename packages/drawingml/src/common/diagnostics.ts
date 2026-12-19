@@ -43,7 +43,9 @@ export function collectPartDiagnostics(
     for (const part of parts) {
         if (part.diagnostics.length === 0) continue;
         result ??= [];
-        result.push(...part.diagnostics);
+        for (const diag of part.diagnostics) {
+            result.push(diag);
+        }
     }
     return result ?? EMPTY_DIAGNOSTICS;
 }
