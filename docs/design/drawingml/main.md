@@ -24,6 +24,7 @@
   - **超链接 `r:id` 刻意从宽**：对于[正文与 XSD 存在分歧的关系 ID](../../research/drawingml/main/hyperlinks.md)，按两版 XSD 允许省略 `r:id`（保留 `undefined` 与显式空串 `""`）以支持仅动作声明；`snd` 必须带 `r:embed`。
   - **创建标识扩展**：按[Excel 样张 URI](../../research/drawingml/main/creation-id.md)忽略大小写匹配 `creationId`，要求恰有一个 `a16:creationId`，可选 `id` 声明时校验 `ST_Guid`；与宿主数字编号独立保留。
 - **对象专属 `cNv*Pr` 与锁定**：与 `cNvPr` 分开读取，五类对象各自保留锁定对象（省略为 `undefined`，空锁定元素保留对象），专属元素与锁定元素各有独立 `extLst`；连接线 `stCxn`/`endCxn` 仅记录目标 `id` 与连接点 `idx`（[对象锁定与连接线实测](../../research/drawingml/main/object-locks.md)）。
+- **隐藏格式（`DrawingShapeProperties.extLst`）**：按[实测的两个 GUID](../../research/drawingml/main/hidden-formatting.md) 忽略大小写匹配，保留 URI 大小写及扩展顺序。每项须有一个对应的 `a14` 载荷，其内部使用扩展架构指定的 Transitional DrawingML，外层扩展列表沿用宿主命名空间。`hiddenFill.fill` 读取必填的单项填充，`hiddenLine.ln` 复用线条读取器，允许空线条。线条自身的 `extLst` 保留未知扩展。传入宿主 `PartParseContext` 时，对[实测可打开](../../research/drawingml/main/hidden-formatting.md#边界输入读取与重存)的隐藏线条单独声明 `grpFill` 按第 3 级保留并记录 `UNEXPECTED_ELEMENT`，仅传路径时仍按 XSD 拒绝。两者均不覆盖 `spPr.fill` 或 `spPr.ln`。其他 URI 保留为未知扩展。
 - **样式引用（`readDrawingShapeStyle`）**：与 `spPr` 分开保留，按序读取线、填、效、字四项引用，索引 0 时仍保留声明的颜色与变换；空 `<style/>` 因缺少四项必填引用而报错（[绘图样式引用实测](../../research/drawingml/main/shape-style.md)）。
 
 ## 4. 填充、线条、图片效果与 3D

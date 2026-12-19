@@ -33,6 +33,7 @@ describe('drawingml/main shared readers (spPr, blipFill, txBody)', () => {
         );
 
         expect(spPr).toEqual({
+            extLst: [],
             bwMode: 'auto',
             xfrm: {
                 off: { x: 100, y: 200 },
@@ -52,6 +53,7 @@ describe('drawingml/main shared readers (spPr, blipFill, txBody)', () => {
                 ],
             },
             ln: {
+                extLst: [],
                 w: 12700,
                 cap: 'flat',
                 cmpd: 'sng',

@@ -94,7 +94,7 @@ export function parseSlideLayoutPart(part: Part): SlideLayoutPart {
         const sequence = readSlideSequence(ctx, root, order, ['cSld'], (child) => {
             switch (child.name) {
                 case 'cSld':
-                    cSld = readCommonSlideData(r, child, pmlNs, code, path);
+                    cSld = readCommonSlideData(ctx, child);
                     break;
                 case 'clrMapOvr':
                     clrMapOvr = readColorMappingOverride(r, child, ctx.dmlNs, code, path);

@@ -289,3 +289,17 @@ describe('切换声明', () => {
         expect(() => read(body)).toThrow(expect.objectContaining({ code: 'INVALID_SLIDE', path })),
     );
 });
+
+it('隐藏线条中的非标组合填充在幻灯片保留声明并记录诊断', () => {
+    const shape = `<p:sp><p:nvSpPr><p:cNvPr id="2" name=""/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+<p:spPr><a:extLst><a:ext uri="{91240B29-F687-4F45-9708-019B960494DF}">
+<h:hiddenLine xmlns:h="http://schemas.microsoft.com/office/drawing/2010/main" w="25400"><a:grpFill/></h:hiddenLine>
+</a:ext></a:extLst></p:spPr></p:sp>`;
+    const slide = parse(xml(canvas.replace('</p:spTree>', `${shape}</p:spTree>`)));
+    expect(slide.diagnostics).toMatchObject([
+        { code: 'UNEXPECTED_ELEMENT', element: 'grpFill', path },
+    ]);
+    expect(slide.cSld.spTree.children[0]).toMatchObject({
+        spPr: { extLst: [{ type: 'hiddenLine', ln: { w: 25400, fill: { type: 'grpFill' } } }] },
+    });
+});

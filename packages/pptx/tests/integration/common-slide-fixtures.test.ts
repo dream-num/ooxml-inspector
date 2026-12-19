@@ -5,6 +5,7 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import { describe, expect, it } from 'vitest';
 import { PRESENTATION_NS } from '../../src/common/namespace.js';
 import { openPresentation } from '../../src/index.js';
+import { SlideContext } from '../../src/parts/common-slide/context.js';
 import { readCommonSlideData } from '../../src/parts/common-slide/index.js';
 import type { CommonSlideData, ShapeTreeObject } from '../../src/parts/common-slide/index.js';
 
@@ -24,7 +25,10 @@ function canvas(path: string): CommonSlideData {
         let slide: CommonSlideData | undefined;
         r.readChildren((tag) => {
             if (tag.namespace === PRESENTATION_NS && tag.name === 'cSld')
-                slide = readCommonSlideData(r, tag, PRESENTATION_NS, 'INVALID_PRESENTATION', path);
+                slide = readCommonSlideData(
+                    new SlideContext(r, PRESENTATION_NS, 'INVALID_PRESENTATION', path),
+                    tag,
+                );
         });
         if (!slide) throw new Error(`${path} 缺少公共画布`);
         return slide;
@@ -174,11 +178,13 @@ describe('PowerPoint 原生画布', () => {
                     r.readChildren((tag) => {
                         if (tag.namespace === PRESENTATION_NS && tag.name === 'cSld') {
                             found = readCommonSlideData(
-                                r,
+                                new SlideContext(
+                                    r,
+                                    PRESENTATION_NS,
+                                    'INVALID_PRESENTATION',
+                                    part.path,
+                                ),
                                 tag,
-                                PRESENTATION_NS,
-                                'INVALID_PRESENTATION',
-                                part.path,
                             );
                         }
                     });
@@ -211,6 +217,34 @@ it.each([
                     embed,
                     link: undefined,
                     uri: '{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}',
+                },
+            ],
+        },
+    });
+});
+
+it('形状的直接格式与隐藏格式分别保留', () => {
+    const bytes = readFileSync(
+        new URL('../fixtures/synthetic/common-slide/hidden-formatting.pptx', import.meta.url),
+    );
+    const slide = openPresentation(bytes).slideAt(0)?.parts.slide;
+    expect(slide?.cSld.spTree.children[2]).toMatchObject({
+        type: 'sp',
+        spPr: {
+            fill: { type: 'noFill' },
+            ln: { fill: { type: 'noFill' } },
+            extLst: [
+                {
+                    type: 'hiddenFill',
+                    fill: { type: 'solidFill', color: { type: 'srgbClr', val: 'D16D28' } },
+                },
+                {
+                    type: 'hiddenLine',
+                    ln: {
+                        w: 25400,
+                        fill: { type: 'solidFill', color: { type: 'schemeClr', val: 'accent2' } },
+                        join: { type: 'round' },
+                    },
                 },
             ],
         },

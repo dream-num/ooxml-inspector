@@ -14,6 +14,7 @@ import {
     PRESENTATION_STRICT_NS,
 } from '../../../src/common/namespace.js';
 import { PptxError } from '../../../src/errors.js';
+import { SlideContext } from '../../../src/parts/common-slide/context.js';
 import { readCommonSlideData } from '../../../src/parts/common-slide/index.js';
 
 const path = '/ppt/slides/slide1.xml';
@@ -24,7 +25,7 @@ function parse(body: string, attrs = '', strict = false) {
  xmlns:r="${strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS}" xmlns:c="${strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS}"
  xmlns:cx="${cx}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ${attrs}>${body}</p:cSld>`;
     return readXml(xml, (r) =>
-        readCommonSlideData(r, r.readRoot(), ns, 'INVALID_PRESENTATION', path),
+        readCommonSlideData(new SlideContext(r, ns, 'INVALID_PRESENTATION', path), r.readRoot()),
     );
 }
 function nv(kind: string, app = '<p:nvPr/>', attrs = '', body = '') {
