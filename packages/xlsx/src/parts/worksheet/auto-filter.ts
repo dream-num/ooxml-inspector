@@ -1,6 +1,10 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseCellRange, parseColRef, parseLenientCellRange } from '../../common/cell-ref.js';
+import {
+    parseCellRange,
+    parseLenientCellRange,
+    parseWholeRowOrColumnRange,
+} from '../../common/cell-ref.js';
 import { X14, isSpreadsheetNs } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
@@ -463,20 +467,6 @@ export function readAutoFilter(
     return { uid, ref, filterColumns, sortState, extLst: extLst ?? [] };
 }
 
-// Excel 仅在排序区域上静默展开整行、整列简写，排序条件仍要求单元格引用。
-function isWholeRowOrColumnRef(raw: string): boolean {
-    const rows = /^([1-9]\d{0,6}):([1-9]\d{0,6})$/.exec(raw);
-    if (rows) {
-        const end = Number(rows[2]);
-        return Number(rows[1]) <= end && end <= 1_048_576;
-    }
-    const colon = raw.indexOf(':');
-    if (colon < 1) return false;
-    const start = parseColRef(raw.slice(0, colon));
-    const end = parseColRef(raw.slice(colon + 1));
-    return start !== undefined && end !== undefined && start <= end && end <= 16_384;
-}
-
 /**
  * 流式读取 `<sortState>` 节点（供 `<autoFilter>` 与 `<table>` 复用）。
  */
@@ -495,7 +485,7 @@ export function readSortState(
     }
     const range = parseCellRange(rawRef);
     if (range === undefined) {
-        if (!isWholeRowOrColumnRef(rawRef)) {
+        if (!parseWholeRowOrColumnRange(rawRef)) {
             throw new XlsxError(
                 'INVALID_CELL_REF',
                 `Invalid ref ${JSON.stringify(rawRef)} on <sortState> in ${partPath}`,

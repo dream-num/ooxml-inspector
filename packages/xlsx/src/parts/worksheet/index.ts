@@ -498,7 +498,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    protectedRanges = readProtectedRanges(r, partPath);
+                    protectedRanges = readProtectedRanges(r, ctx);
                     break;
                 case 'scenarios':
                     if (scenarios !== undefined || pastScenarios) {
@@ -583,7 +583,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    dataValidations = readDataValidations(r, child, partPath);
+                    dataValidations = readDataValidations(r, child, ctx);
                     break;
                 case 'hyperlinks':
                     if (hyperlinks !== undefined) {
@@ -679,7 +679,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    ignoredErrors = readIgnoredErrors(r, partPath);
+                    ignoredErrors = readIgnoredErrors(r, ctx);
                     break;
                 case 'drawing':
                     if (drawing !== undefined) {

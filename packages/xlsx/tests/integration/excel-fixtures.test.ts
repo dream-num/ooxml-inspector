@@ -6087,3 +6087,59 @@ describe('瀑布图样式条目的子元素位置', () => {
         );
     });
 });
+
+describe('Excel 样张中的标准 sqref 简写', () => {
+    it.each(['B:B', '3:5'])('保留保护区域和忽略错误的 %s', (raw) => {
+        for (const [element, original] of [
+            ['protectedRange', 'A1:B4'],
+            ['ignoredError', 'A2'],
+        ] as const) {
+            const files = unzipSync(
+                loadFixture('excel-resaved/worksheet/print-breaks-and-ranges.xlsx'),
+            );
+            const part = 'xl/worksheets/sheet1.xml';
+            const xml = files[part];
+            if (!xml) throw new Error(part);
+            files[part] = strToU8(
+                strFromU8(xml).replace(
+                    `<${element} sqref="${original}"`,
+                    `<${element} sqref="${raw}"`,
+                ),
+            );
+            const ws = openWorkbook(zipSync(files)).worksheetAt(0)?.parts.worksheet;
+            expect(ws?.diagnostics).toMatchObject([
+                { element, attribute: 'sqref', rawValue: raw, code: 'INVALID_VALUE' },
+            ]);
+            expect(ws?.protectedRanges?.[0]).toMatchObject({
+                name: 'EditableArea',
+                sqref: element === 'protectedRange' ? raw : 'A1:B4',
+            });
+            expect(ws?.ignoredErrors?.[0]).toMatchObject({
+                numberStoredAsText: true,
+                sqref: element === 'ignoredError' ? raw : 'A2',
+            });
+        }
+    });
+    it.each([
+        ['B:B', 'B1048576', 'B1:B1048576'],
+        ['3:5', 'XFD5', 'A3:XFD5'],
+    ])('展开标准验证 %s 并保留跨表规则', (raw, addr, ref) => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
+        const part = 'xl/worksheets/sheet2.xml';
+        const xml = files[part];
+        if (!xml) throw new Error(part);
+        files[part] = strToU8(strFromU8(xml).replace('sqref="A2:A4"', `sqref="${raw}"`));
+        const ws = openWorkbook(zipSync(files)).worksheet('Entry');
+        expect(ws?.parts.worksheet.diagnostics).toMatchObject([
+            { element: 'dataValidation', attribute: 'sqref', rawValue: raw, code: 'INVALID_VALUE' },
+        ]);
+        expect(ws?.cell(addr).dataValidations()[0]).toMatchObject({
+            source: 'standard',
+            sqref: raw,
+            ranges: [{ ref }],
+        });
+        expect(
+            ws?.dataValidations().some((rule) => rule.source === 'x14' && rule.sqref === 'B2:B4'),
+        ).toBe(true);
+    });
+});

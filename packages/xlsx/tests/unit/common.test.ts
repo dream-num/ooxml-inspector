@@ -6,6 +6,9 @@ import {
     normalizeCellRef,
     parseCellRange,
     parseCellRef,
+    parseSqref,
+    parseWholeRowOrColumnRange,
+    parseWholeRowOrColumnSqref,
 } from '../../src/common/cell-ref.js';
 import {
     OFFICE_REL_NS,
@@ -253,5 +256,46 @@ describe('common/xml-attr & part-base', () => {
         expect(doc.root.name).toBe('root');
         expect(doc.root.attr('a')).toBe('1');
         expect(getXmlDoc()).toBe(doc);
+    });
+});
+
+describe('整行和整列简写', () => {
+    it.each([
+        ['b:b', 'B1:B1048576'],
+        ['A:C', 'A1:C1048576'],
+        ['A:XFD', 'A1:XFD1048576'],
+        ['3:5', 'A3:XFD5'],
+        ['1:1048576', 'A1:XFD1048576'],
+    ])('将 %s 展开为 %s', (raw, ref) => {
+        expect(parseWholeRowOrColumnRange(raw)).toEqual(parseCellRange(ref));
+        expect(parseSqref(raw)).toBeUndefined();
+    });
+    it.each([
+        '',
+        '  ',
+        '0:1',
+        '1:1048577',
+        'A:XFE',
+        '5:3',
+        'C:A',
+        'B',
+        '3',
+        '$B:$B',
+        '01:02',
+        'A:2',
+        'A:B:C',
+        'B:',
+        'A1',
+    ])('拒绝简写 %s', (raw) => {
+        expect(parseWholeRowOrColumnRange(raw)).toBeUndefined();
+    });
+    it('区分显式区域与混合列表', () => {
+        expect(parseWholeRowOrColumnSqref('B1:B1048576')?.hadShorthand).toBe(false);
+        expect(parseWholeRowOrColumnSqref(' A1  B:B 3:5 ')).toEqual({
+            hadShorthand: true,
+            ranges: ['A1', 'B1:B1048576', 'A3:XFD5'].map(parseCellRange),
+        });
+        expect(parseWholeRowOrColumnSqref('  ')).toBeUndefined();
+        expect(parseWholeRowOrColumnSqref('B:B 5:3')).toBeUndefined();
     });
 });

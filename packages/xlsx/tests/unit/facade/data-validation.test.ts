@@ -158,3 +158,38 @@ describe('数据验证门面', () => {
         });
     });
 });
+
+describe('数据验证整行与整列覆盖', () => {
+    it.each([
+        {
+            raw: 'B:B',
+            refs: ['B1:B1048576'],
+            inside: ['B1', 'B2', 'B1048576'],
+            outside: ['A1', 'C2'],
+        },
+        { raw: '3:5', refs: ['A3:XFD5'], inside: ['A3', 'B4', 'XFD5'], outside: ['A2', 'A6'] },
+        {
+            raw: 'A1  B:B 3:5',
+            refs: ['A1', 'B1:B1048576', 'A3:XFD5'],
+            inside: ['A1', 'B3', 'XFD5'],
+            outside: ['C2'],
+        },
+    ])('按声明顺序展开 $raw 并按规则去重', ({ raw, refs, inside, outside }) => {
+        const ws = worksheet(
+            `<dataValidations><dataValidation type="whole" operator="greaterThan" sqref="${raw}"><formula1>0</formula1></dataValidation></dataValidations>`,
+        );
+        const [rule] = ws.dataValidations();
+        expect(rule).toMatchObject({ sqref: raw, formula1: '0' });
+        expect(rule?.ranges.map((r) => r.ref)).toEqual(refs);
+        for (const addr of inside) expect(ws.cell(addr).dataValidations()).toEqual([rule]);
+        for (const addr of outside) expect(ws.cell(addr).dataValidations()).toEqual([]);
+    });
+    it.each(['B:B', '3:5'])('x14 的 xm:sqref 仍拒绝 %s', (raw) => {
+        const ext = extension(
+            `<x14:dataValidation><xm:sqref>${raw}</xm:sqref></x14:dataValidation>`,
+        );
+        expect(() => worksheet(`<extLst>${ext}</extLst>`).dataValidations()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CELL_REF' }),
+        );
+    });
+});

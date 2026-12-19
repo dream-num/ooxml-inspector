@@ -1,11 +1,12 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseSqref } from '../../common/cell-ref.js';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readRevisionUid } from '../shared/revision-uid.js';
+import { readWorksheetSqref } from './sqref.js';
 
 /**
  * 数据验证类型枚举（`ST_DataValidationType`，ECMA-376 Part 1 §18.18.21）。
@@ -65,6 +66,7 @@ export type DataValidationImeMode =
 export interface DataValidation {
     /** 当前规则的修订标识（xr:uid）。 */
     readonly uid: string | undefined;
+    /** 区域列表原文，保留整行、整列简写。 */
     readonly sqref: string;
     readonly type: DataValidationType | undefined;
     readonly errorStyle: DataValidationErrorStyle | undefined;
@@ -136,15 +138,16 @@ const DV_IME_MODES = new Set<string>([
 export function readDataValidations(
     r: XmlReader,
     tag: XmlStartTag,
-    partPath: string,
+    ctx: PartParseContext,
 ): DataValidations {
+    const partPath = ctx.path;
     const attrs = readDataValidationsAttributes(tag, partPath);
     const dataValidations: DataValidation[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'dataValidation')) {
             return;
         }
-        dataValidations.push(readDataValidation(r, child, partPath));
+        dataValidations.push(readDataValidation(r, child, ctx));
     });
 
     if (dataValidations.length === 0) {
@@ -158,8 +161,9 @@ export function readDataValidations(
     return { ...attrs, dataValidations };
 }
 
-function readDataValidation(r: XmlReader, tag: XmlStartTag, partPath: string): DataValidation {
-    const sqref = validateSqref(tag.attr('sqref'), partPath);
+function readDataValidation(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): DataValidation {
+    const partPath = ctx.path;
+    const sqref = readWorksheetSqref(tag, ctx);
 
     let formula1: string | undefined;
     let formula2: string | undefined;
@@ -205,25 +209,6 @@ function readDataValidation(r: XmlReader, tag: XmlStartTag, partPath: string): D
         formula1,
         formula2,
     };
-}
-
-export function validateSqref(sqref: string | undefined, partPath: string): string {
-    if (sqref === undefined || sqref.trim().length === 0) {
-        throw new XlsxError(
-            'INVALID_WORKSHEET',
-            `Missing or empty sqref on <dataValidation> in ${partPath}`,
-            { path: partPath },
-        );
-    }
-    if (parseSqref(sqref) === undefined) {
-        throw new XlsxError(
-            'INVALID_CELL_REF',
-            `Invalid sqref ${JSON.stringify(sqref)} on <dataValidation> in ${partPath}`,
-            { path: partPath, cellRef: sqref },
-        );
-    }
-
-    return sqref;
 }
 
 export function readDataValidationsAttributes(tag: XmlStartTag, partPath: string) {
