@@ -3,7 +3,7 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { createXmlPartBase } from '../../common/part-base.js';
+import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
     parseUnsignedByte,
@@ -141,7 +141,12 @@ function readDeletedFields(r: XmlReader, tag: XmlStartTag, path: string): QueryT
     return { count: uint(tag, path, 'count'), fields };
 }
 
-function readRefresh(r: XmlReader, tag: XmlStartTag, path: string): QueryTableRefresh {
+function readRefresh(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    ctx: PartParseContext,
+): QueryTableRefresh {
     let queryTableFields: QueryTableFields | undefined;
     let queryTableDeletedFields: QueryTableDeletedFields | undefined;
     let sortState: SortState | undefined;
@@ -159,7 +164,7 @@ function readRefresh(r: XmlReader, tag: XmlStartTag, path: string): QueryTableRe
                     queryTableDeletedFields = readDeletedFields(r, child, path);
                     break;
                 case 'sortState':
-                    sortState = readSortState(r, child, path, 'INVALID_QUERY_TABLE');
+                    sortState = readSortState(r, child, path, 'INVALID_QUERY_TABLE', ctx);
                     break;
                 case 'extLst':
                     extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_QUERY_TABLE', path);
@@ -185,6 +190,7 @@ function readRefresh(r: XmlReader, tag: XmlStartTag, path: string): QueryTableRe
 
 export function parseQueryTablePart(part: Part): QueryTablePart {
     const path = part.path;
+    const ctx = new PartParseContext(path);
     const bytes = part.bytes();
     return readXmlBytes(bytes, (r) => {
         const tag = r.readRoot();
@@ -206,11 +212,12 @@ export function parseQueryTablePart(part: Part): QueryTablePart {
         let queryTableRefresh: QueryTableRefresh | undefined;
         let extLst: readonly UnknownExtension[] = [];
         sequence(r, path, ['queryTableRefresh', 'extLst'], (child) => {
-            if (child.name === 'queryTableRefresh') queryTableRefresh = readRefresh(r, child, path);
+            if (child.name === 'queryTableRefresh')
+                queryTableRefresh = readRefresh(r, child, path, ctx);
             else extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_QUERY_TABLE', path);
         });
         return {
-            ...createXmlPartBase(part, bytes),
+            ...createXmlPartBase(part, bytes, ctx.diagnostics()),
             name,
             uid: readRevisionUid(tag, path, 'INVALID_QUERY_TABLE'),
             connectionId,

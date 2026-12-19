@@ -100,6 +100,20 @@ describe('查询表关系', () => {
 });
 
 describe('查询表声明', () => {
+    it('查询表收集刷新排序区域的诊断', () => {
+        const ws = worksheet(query(refresh(`${fields}<sortState ref="3:5"/>`)));
+        const part = ws.parts.queryTables()[0];
+        expect(part?.queryTableRefresh?.sortState?.ref).toBe('3:5');
+        expect(part?.diagnostics).toMatchObject([
+            {
+                path: '/data/first.xml',
+                code: 'INVALID_VALUE',
+                element: 'sortState',
+                rawValue: '3:5',
+            },
+        ]);
+    });
+
     it('区分声明计数与实际长度，保留字段顺序、删除记录、排序和三级扩展', () => {
         const xml = query(
             refresh(

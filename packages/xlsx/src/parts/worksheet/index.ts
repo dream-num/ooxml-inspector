@@ -528,7 +528,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    sortState = readSortState(r, child, partPath);
+                    sortState = readSortState(r, child, partPath, 'INVALID_WORKSHEET', ctx);
                     break;
                 case 'dataConsolidate':
                     if (dataConsolidate !== undefined || pastConsolidation) {
