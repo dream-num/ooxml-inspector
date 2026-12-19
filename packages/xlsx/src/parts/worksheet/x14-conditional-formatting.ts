@@ -57,6 +57,7 @@ export interface X14CfRule
     > {
     /** 保留 GUID 原始大小写，含小写字母时记录 INVALID_VALUE。 */
     readonly id: string | undefined;
+    /** 按 xsd:int 保留显式值（含 0 和负数），省略时为补充数据条规则。 */
     readonly priority: number | undefined;
     readonly activePresent: boolean | undefined;
     readonly f: readonly string[];
@@ -206,7 +207,7 @@ function readRule(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): X14CfR
     const attrs = readCfRuleAttributes(tag, path);
     const rawPriority = tag.attr('priority');
     const priority = rawPriority === undefined ? undefined : parseSignedInt(rawPriority);
-    if (rawPriority !== undefined && (priority === undefined || priority < 1)) {
+    if (rawPriority !== undefined && priority === undefined) {
         throw invalid(path, 'Invalid x14:cfRule priority');
     }
     const rawId = tag.attr('id');

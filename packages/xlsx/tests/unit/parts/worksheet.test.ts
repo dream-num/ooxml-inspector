@@ -1946,6 +1946,18 @@ describe('工作表 x14 条件格式与数据条', () => {
     });
 
     const bar = `<x:dataBar ${noAxis}>${min}${max}</x:dataBar>`;
+    it.each([undefined, 0, -1, -2147483648, 2147483647])(
+        '数据条区分省略的优先级与显式整数 %s',
+        (priority) => {
+            const attr = priority === undefined ? '' : ` priority="${priority}"`;
+            const sheet = parse(`<x:cfRule type="dataBar"${attr}>${bar}</x:cfRule>`);
+            expect(sheet.diagnostics).toEqual([]);
+            expect(sheet.extLst[0]).toMatchObject({
+                conditionalFormattings: [{ cfRules: [{ priority }] }],
+            });
+        },
+    );
+
     it('独立数据条允许省略填充色', () => {
         const sheet = parse(`<x:cfRule type="dataBar" priority="1">${bar}</x:cfRule>`);
         expect(sheet.diagnostics).toEqual([]);
@@ -1959,7 +1971,11 @@ describe('工作表 x14 条件格式与数据条', () => {
     it.each([
         `<x:cfRule type="expression" priority="1">${bar}</x:cfRule>`,
         '<x:cfRule type="dataBar"/>',
-        '<x:cfRule priority="0"/>',
+        '<x:cfRule priority=""/>',
+        '<x:cfRule priority="abc"/>',
+        '<x:cfRule priority="1.5"/>',
+        '<x:cfRule priority="2147483648"/>',
+        '<x:cfRule priority="-2147483649"/>',
         '<x:cfRule priority="1" id="bad"/>',
         '<x:cfRule priority="1"><m:f/><m:f/><m:f/><m:f/></x:cfRule>',
         '<m:sqref>A1</m:sqref><x:cfRule priority="1"/>',
