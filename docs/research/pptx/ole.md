@@ -9,6 +9,7 @@ PowerPoint 在同一图形框的两个兼容分支中写出同一个嵌入工作
 - `a:graphicData` 的通配符允许多个子元素（`dml-main.xsd` 的 `CT_GraphicalObjectData`）。`p:oleObj` 先声明 `p:embed` 或 `p:link` 二者之一，再声明预览图 `p:pic`。Strict 要求有图，Transitional 允许省略图并允许可选的 `spid`（token）。对象标识取图形框的非可视属性标识，预览图的标识不参与选择。
 - `AG_Ole` 中 `r:id`、`name`、`showAsIcon`、`imgW` 和 `imgH` 均可省略。`CT_OleObject` 另有可选的 `progId`。名称默认空串，图标开关默认假，尺寸取值为 0 至 2147483647。
 - 嵌入对象的 `followColorScheme` 可取 `none`（默认）、`full` 或 `textAndBackground`。链接对象的 `updateAutomatic` 默认假。两者都允许一个可选的 `p:extLst`（`CT_ExtensionList`）。
+- Part 1 §15.2.10、§15.2.11 分别定义嵌入对象和嵌入包。幻灯片通过显式关系引用两者，关系类型末段分别为 `oleObject`、`package`，目标均可位于包内或包外。
 - Part 3 的 `mc:AlternateContent` 通过 `Choice/@Requires` 指定所需的命名空间前缀，无匹配分支时可使用 `Fallback`。
 
 ## PowerPoint for Mac 16.115.3（16.115.26112915，简体中文）实测
@@ -34,6 +35,8 @@ PowerPoint 在同一图形框的两个兼容分支中写出同一个嵌入工作
 | 直接声明删去 `showAsIcon` | 无提示，重存为两个分支。若再单独删关系属性或预览图，两例均提示修复 |
 | 直接声明删去预览图，加 `spid="_x0000_s1026"`，无配套 VML Part | 提示修复 |
 
+对照上述原样、直接声明、并列两份、包装移到形状树下、仅删 Choice 关系属性五组输入与重存文件，逐项核对第一页对象关系与 `ppt/slides/_rels/slide1.xml.rels`。输入依次有 2、1、2、2、1 个显式对象引用，重存后各有两个，均经 `package` 关系指向同一份包内工作簿。
+
 ## 未实测范围
 
-未在 PowerPoint 中验证 Strict、带配套 VML 的对象、链接对象及其他平台的行为。未激活嵌入对象。
+未在 PowerPoint 中验证外部目标、二进制 `oleObject` 关系、Strict、带配套 VML 的对象、链接对象及其他平台的行为。未激活嵌入对象。
