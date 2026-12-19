@@ -102,7 +102,7 @@ describe('单页幻灯片', () => {
         expect(slide.extLstMod).toBe(true);
         expect(slide.show).toBe(true);
     });
-    it('跳过包裹切换动画的根级 mc:AlternateContent 并保留后续根级扩展', () => {
+    it('保留包裹切换动画的根级 mc:AlternateContent 并保留后续根级扩展', () => {
         const mce =
             '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><mc:Choice Requires="p14"><p:transition spd="med"><p14:vortex/></p:transition></mc:Choice><mc:Fallback><p:transition spd="med"><p:fade/></p:transition></mc:Fallback></mc:AlternateContent>';
         const ext =
@@ -111,6 +111,11 @@ describe('单页幻灯片', () => {
         expect(slide.clrMapOvr).toEqual({ type: 'master' });
         expect(slide.extLst).toHaveLength(1);
         expect(slide.extLst[0]?.uri).toBe('{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}');
+        expect(slide.transition).toMatchObject({
+            type: 'alternateContent',
+            choices: [{ requires: 'p14', transition: { spd: 'med', effect: undefined } }],
+            fallback: { transition: { effect: { type: 'fade' } } },
+        });
         expect(slide.xmlDocument().findFirst('AlternateContent')).toBeDefined();
     });
 
@@ -166,4 +171,121 @@ describe('单页幻灯片', () => {
             }),
         );
     });
+});
+
+describe('切换声明', () => {
+    const p14 = 'http://schemas.microsoft.com/office/powerpoint/2010/main';
+    const alternate = (content: string) =>
+        `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:q="${p14}">${content}</mc:AlternateContent>`;
+    const transition = (body: string, attrs = '') =>
+        `<p:transition ${attrs}>${body}</p:transition>`;
+    const read = (body: string) => parse(xml(canvas + body)).transition;
+    it.each([false, true])('显式零值、开始播放和未知扩展 strict=%s', (strict) => {
+        const ns = strict
+            ? 'http://purl.oclc.org/ooxml/officeDocument/relationships'
+            : 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+        const body = `<p:split orient="vert" dir="in"/><p:sndAc><p:stSnd loop="0"><p:snd xmlns:r="${ns}" r:embed="audio" name=""/></p:stSnd></p:sndAc><p:extLst mod="1"><p:ext uri="a"><x:test/></p:ext></p:extLst>`;
+        expect(
+            parse(
+                xml(
+                    canvas +
+                        transition(
+                            body,
+                            `advTm="0" advClick="1" spd="fast" xmlns:q="${p14}" q:dur="1.25s"`,
+                        ),
+                    '',
+                    strict,
+                ),
+            ).transition,
+        ).toMatchObject({
+            advTm: 0,
+            advClick: true,
+            spd: 'fast',
+            dur: '1.25s',
+            effect: { type: 'split', orient: 'vert', dir: 'in' },
+            sndAc: { type: 'stSnd', loop: false, snd: { embed: 'audio', name: '' } },
+            extLstMod: true,
+            extLst: [{ uri: 'a' }],
+        });
+    });
+    it('非命名空间 dur 不冒充 p14:dur，结束声音不要求切换效果', () => {
+        expect(read(transition('<p:sndAc><p:endSnd/></p:sndAc>', 'dur="5"'))).toMatchObject({
+            dur: undefined,
+            sndAc: { type: 'endSnd' },
+            effect: undefined,
+        });
+    });
+    it.each([
+        'blinds',
+        'checker',
+        'circle',
+        'dissolve',
+        'comb',
+        'cover',
+        'cut',
+        'diamond',
+        'fade',
+        'newsflash',
+        'plus',
+        'pull',
+        'push',
+        'random',
+        'randomBar',
+        'split',
+        'strips',
+        'wedge',
+        'wheel',
+        'wipe',
+        'zoom',
+    ])('标准效果 %s', (type) => {
+        expect(read(transition(`<p:${type}/>`))).toMatchObject({ effect: { type } });
+    });
+    it('保留多个 Choice 和空 Fallback，跳过无切换的根级包装', () => {
+        const body =
+            alternate('<mc:Choice Requires="q"><p:timing/></mc:Choice>') +
+            alternate(
+                '<mc:Choice Requires=" q "><p:transition><p:wheel spokes="8"/></p:transition></mc:Choice><mc:Choice Requires="a"/><mc:Fallback/>',
+            );
+        expect(read(body)).toMatchObject({
+            choices: [
+                {
+                    requires: ' q ',
+                    requiresNamespaces: [p14],
+                    transition: { effect: { type: 'wheel', spokes: 8 } },
+                },
+                { transition: undefined },
+            ],
+            fallback: { transition: undefined },
+        });
+    });
+    const choice = '<mc:Choice Requires="q"><p:transition/></mc:Choice>';
+    it('分支内的时间线可以紧随切换', () => {
+        expect(
+            read(alternate(choice.replace('<p:transition/>', '<p:transition/><p:timing/>'))),
+        ).toMatchObject({ choices: [{ transition: { type: 'transition' } }] });
+    });
+    it.each([
+        transition('', 'advTm="-1"'),
+        transition('', 'spd="medium"'),
+        transition('', `xmlns:q="${p14}" q:dur="bad"`),
+        ...[
+            '<p:fade/><p:cut/>',
+            '<p:push dir="lu"/>',
+            '<p:wheel spokes="4294967296"/>',
+            '<p:unknown/>',
+            '<p:fade><p:cut/></p:fade>',
+            '<p:sndAc/>',
+            '<p:sndAc><p:stSnd/></p:sndAc>',
+            '<p:sndAc><p:stSnd><p:snd/></p:stSnd></p:sndAc>',
+            '<p:extLst/><p:fade/>',
+        ].map((x) => transition(x)),
+        alternate(choice.replace('<p:transition/>', '<p:timing/><p:transition/>')),
+        alternate(choice) + transition(''),
+        transition('') + alternate(choice),
+        alternate(choice.replace('Requires="q"', 'Requires="unbound"')),
+        alternate(`${choice}<mc:Fallback><p:transition spd="bad"/></mc:Fallback>`),
+        alternate(choice.replace('<p:transition/>', '<p:transition/><p:transition/>')),
+    ])('非法切换 %#', (body) =>
+        expect(() => read(body)).toThrow(expect.objectContaining({ code: 'INVALID_SLIDE', path })),
+    );
 });

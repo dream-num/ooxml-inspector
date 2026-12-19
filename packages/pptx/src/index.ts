@@ -245,3 +245,9 @@ export type {
     SlideMasterPart,
     SlideMasterTextStyles,
 } from './parts/slide-master/index.js';
+export type {
+    SlideTransition,
+    SlideTransitionAlternateContent,
+    SlideTransitionEffect,
+    SlideTransitionSoundAction,
+} from './parts/shared/transition.js';

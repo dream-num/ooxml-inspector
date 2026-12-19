@@ -69,6 +69,11 @@ describe('幻灯片版式', () => {
             extLstMod: true,
             extLst: [{ uri: 'test' }],
         });
+        expect(model.transition).toMatchObject({
+            type: 'alternateContent',
+            choices: [{ requires: 'a', transition: { type: 'transition', effect: undefined } }],
+            fallback: undefined,
+        });
         expect(model.xmlDocument().findFirst('transition')).toBeDefined();
         const other = parse(
             `${canvas}<p:clrMapOvr><a:overrideClrMapping ${slots}/></p:clrMapOvr><p:hf/>`,

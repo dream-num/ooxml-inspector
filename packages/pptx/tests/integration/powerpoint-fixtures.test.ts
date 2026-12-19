@@ -88,3 +88,31 @@ describe('PowerPoint native fixtures: presentation.xml', () => {
         expect(second.xmlDocument().findFirst('tbl')).toBeDefined();
     });
 });
+
+it('原生切换保留两条兼容分支、自动换页与直接擦除', () => {
+    const pres = openPresentation(loadFixture('powerpoint-native/transition/fade-and-wipe.pptx'));
+    const fade = {
+        spd: 'slow',
+        advClick: false,
+        advTm: 3500,
+        effect: { type: 'fade', thruBlk: true },
+    };
+    expect(pres.slideAt(0)?.parts.slide.transition).toMatchObject({
+        type: 'alternateContent',
+        choices: [
+            {
+                requires: 'p14',
+                requiresNamespaces: ['http://schemas.microsoft.com/office/powerpoint/2010/main'],
+                transition: { ...fade, dur: '1250' },
+            },
+        ],
+        fallback: { transition: { ...fade, dur: undefined } },
+    });
+    expect(pres.slideAt(1)?.parts.slide.transition).toMatchObject({
+        type: 'transition',
+        spd: 'med',
+        effect: { type: 'wipe', dir: undefined },
+        advClick: undefined,
+        advTm: undefined,
+    });
+});
