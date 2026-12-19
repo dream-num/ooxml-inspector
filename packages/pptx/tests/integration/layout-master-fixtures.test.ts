@@ -74,3 +74,29 @@ it('三份 PowerPoint 原生样张的母版、34 个版式与主题共享同路�
         ),
     );
 });
+
+it('原生表格样式保留默认标识、字体引用、内部边线与区域填充', () => {
+    const pres = openPresentation(
+        readFileSync(
+            new URL(
+                '../fixtures/powerpoint-native/common-slide/shapes-and-background.pptx',
+                import.meta.url,
+            ),
+        ),
+    );
+    const styles = pres.parts.tableStyles();
+    expect(styles?.def).toBe('{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}');
+    expect(styles?.tblStyle).toHaveLength(1);
+    expect(styles?.tblStyle[0]).toMatchObject({
+        styleId: styles?.def,
+        styleName: '中度样式 2 - 强调 1',
+        wholeTbl: {
+            tcTxStyle: { fontRef: { idx: 'minor' }, color: { val: 'dk1' } },
+            tcStyle: {
+                tcBdr: { insideH: { ln: { w: 12700 } } },
+                fill: { color: { val: 'accent1' } },
+            },
+        },
+    });
+    expect(pres.parts.tableStyles()).toBe(styles);
+});

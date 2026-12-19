@@ -16,6 +16,7 @@ End users inspecting Office documents should install `ooxml-inspector`, `@ooxml-
 
 - **Standalone DrawingML Parts**:
   - `parseThemePart(part)` → `ThemePart` (`a:theme`, Transitional & Strict) with color and font schemes, fill, line, effect, and background fill styles, and a lazy, cached `xmlDocument()`. In the root `extLst`, `themeFamily` provides the theme name, theme ID, and variant ID. Unknown extensions retain their XML nodes.
+  - `parseTableStylesPart(part)` → `TableStylesPart` (`a:tblStyleLst`) with the default ID, regional formatting, and theme references.
   - `parseChartPart(part)` → `ChartPart` (`c:chartSpace`, including style alternatives and chart extensions, Transitional & Strict) covering all 16 ECMA-376 chart plot types, 4 axis types, display unit labels, series caches/formulas, titles, legends, 3D walls and floors, picture options, data labels, PivotChart formats, drop lines, high-low lines, up/down bars, trendlines, error bars, surface chart band formats, print settings, and `extLst`, with lazy cached `xmlDocument()`.
   - `parseChartExPart(part)` → `ChartExPart` (`cx:chartSpace`) with data dimensions, series layout, data labels, axis scaling, chart and data point formatting, and dashboard declarations.
   - `parseChartStylePart(part)` → `ChartStylePart` (`cs:chartStyle`) with style references, formatting properties and marker layout for chart elements.

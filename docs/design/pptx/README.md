@@ -40,6 +40,7 @@ flowchart TB
 | `ppt/notesSlides/notesSlide*.xml` | `NotesSlidePart` | `slide.parts.notesSlide()` | 按需沿单页 `notesSlide` 关系加载；按路径复用 |
 | `ppt/notesMasters/notesMaster*.xml` | `NotesMasterPart` | `pres.parts.notesMaster()` / `slide.parts.notesMaster()` | 按需沿主 Part `notesMasterId` 或备注页关系加载；按路径复用 |
 | `ppt/handoutMasters/handoutMaster*.xml` | `HandoutMasterPart` | `pres.parts.handoutMaster()` | 按需沿主 Part `handoutMasterId` 关系加载；按路径复用 |
+| `ppt/tableStyles.xml` | [`TableStylesPart`](../drawingml/main.md#7-表格样式-part) | `pres.parts.tableStyles()` | 按需沿主 Part 的单条内部 `tableStyles` 关系读取，不匹配或套用表格样式 |
 | `ppt/theme/theme*.xml` | `ThemePart` | `pres.parts.theme()` / `slide.parts.theme()` | 按需分别沿主 Part 或母版 `theme` 关系加载（不回退、不合并 `themeOverride`）；按路径复用 |
 | `ppt/charts/chart*.xml` | `ChartPart` | `slide.parts.charts()` / `frame.chart()` | 首次调用按需加载；跨页按路径复用 |
 | `ppt/charts/chartEx*.xml` | `ChartExPart` | `slide.parts.chartExs()` / `frame.chartEx()` | 首次调用按需加载；跨页按路径复用 |
@@ -119,7 +120,7 @@ flowchart TB
 
 ## 4. 错误边界（`PptxError` 与下层错误透出）
 
-- **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `theme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
+- **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
 - **包装画布与文本样式错误**：各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
 - **单 Part 领域错误**：各 PresentationML Part 的关系异常（缺失目标、外部目标、类型不符、多条单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `PptxError('INVALID_<PART>')`（完整 9 个错误码定义见 [packages/pptx/src/errors.ts](../../../packages/pptx/src/errors.ts)；画布对象关系解引用错误见 [facade.md](./facade.md#4-关系解引用与错误边界)）。
 - **非单 Part 1:1 的特例错误码**：

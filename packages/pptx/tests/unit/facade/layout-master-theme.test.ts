@@ -60,7 +60,8 @@ function deck(changes: Record<string, string> = {}, strict = false) {
             rel('t', 'slide', 't.xml') +
             (changes.masterRefs ??
                 rel('a', 'slideMaster', 'ma.xml') + rel('b', 'slideMaster', 'mb.xml')) +
-            (changes.presentationTheme ?? rel('p', 'theme', 'ta.xml')),
+            (changes.presentationTheme ?? rel('p', 'theme', 'ta.xml')) +
+            (changes.tableStylesRel ?? ''),
         s: changes.slideLayout ?? rel('l', 'slideLayout', 'LA.XML'),
         t: rel('l', 'slideLayout', 'lb.xml'),
         la:
@@ -92,7 +93,8 @@ function deck(changes: Record<string, string> = {}, strict = false) {
     return { pres: pres.parts, slide: first.parts, second: second.parts };
 }
 function retry(load: () => unknown, code: string) {
-    const error = code === 'INVALID_THEME' ? DrawingMlError : PptxError;
+    const error =
+        code === 'INVALID_THEME' || code === 'INVALID_DRAWING' ? DrawingMlError : PptxError;
     const run = vi.fn(load);
     for (let i = 0; i < 2; i++)
         expect(run).toThrow(expect.objectContaining({ name: error.name, code }));
@@ -198,5 +200,32 @@ describe('版式、母版与主题关系', () => {
             key === 'ta' ? pres.theme : key === 'ma' ? pres.slideMasters : pres.slideLayouts,
             code,
         );
+    });
+});
+
+describe('主 Part 关联的表格样式', () => {
+    it.each([true, false])('按单条内部关系定位并缓存，strict=%s', (strict) => {
+        const ns = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
+        const { pres } = deck(
+            {
+                tableStylesRel: rel('ts', 'tableStyles', 'TA.XML'),
+                ta: `<tblStyleLst xmlns="${ns}" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>`,
+            },
+            strict,
+        );
+        expect(pres.tableStyles()?.path).toBe('/ta.xml');
+        expect(pres.tableStyles()).toBe(pres.tableStyles());
+    });
+    it('无关联时返回 undefined', () => {
+        expect(deck().pres.tableStyles()).toBeUndefined();
+    });
+    it.each([
+        rel('ts', 'tableStyles', 'ta.xml'),
+        rel('ts', 'tableStyles', 'missing.xml'),
+        rel('ts', 'tableStyles', 'https://example.org/styles.xml', true),
+        rel('ts', 'tableStyles', 'ta.xml') + rel('ts2', 'tableStyles', 'tb.xml'),
+    ])('错误延迟到访问，失败可重试 %#', (tableStylesRel) => {
+        const { pres } = deck({ tableStylesRel });
+        retry(pres.tableStyles, 'INVALID_DRAWING');
     });
 });
