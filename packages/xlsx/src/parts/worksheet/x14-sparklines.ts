@@ -1,4 +1,5 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import type { PartParseContext } from '../../common/part-base.js';
 
 import { parseCellRange } from '../../common/cell-ref.js';
 import { decodeXstring } from '../../common/text.js';
@@ -78,14 +79,15 @@ export interface X14Sparkline {
 export function readX14SparklineGroups(
     r: XmlReader,
     uri: string,
-    path: string,
+    ctx: PartParseContext,
 ): X14SparklineGroupsExtension {
+    const { path } = ctx;
     const sparklineGroups: X14SparklineGroup[] = [];
     const uids = new Set<string>();
     r.readChildren((tag) => {
         if (tag.namespace !== X14 || tag.name !== 'sparklineGroup')
             throw invalid(path, 'Expected x14:sparklineGroup');
-        const group = readGroup(r, tag, path);
+        const group = readGroup(r, tag, ctx);
         if (group.uid !== undefined) {
             if (uids.has(group.uid))
                 throw invalid(path, 'Duplicate xr2:uid in x14:sparklineGroups');
@@ -99,7 +101,8 @@ export function readX14SparklineGroups(
     return { type: 'sparklineGroups', uri, sparklineGroups };
 }
 
-function readGroupAttributes(tag: XmlStartTag, path: string) {
+function readGroupAttributes(tag: XmlStartTag, ctx: PartParseContext) {
+    const { path } = ctx;
     function optional<T>(name: string, parse: (raw: string) => T | undefined) {
         const raw = tag.attr(name);
         if (raw === undefined) return undefined;
@@ -123,7 +126,7 @@ function readGroupAttributes(tag: XmlStartTag, path: string) {
     if (lineWeight !== undefined && (lineWeight < 0 || lineWeight > 1584))
         throw invalid(path, 'Invalid sparkline lineWeight');
     return {
-        uid: rawUid === undefined ? undefined : parseGuid(rawUid, path, 'xr2:uid'),
+        uid: rawUid === undefined ? undefined : parseGuid(rawUid, ctx, 'xr2:uid'),
         type: choice('type', ['line', 'column', 'stacked']),
         displayEmptyCellsAs: choice('displayEmptyCellsAs', ['zero', 'span', 'gap']),
         minAxisType,
@@ -144,8 +147,9 @@ function readGroupAttributes(tag: XmlStartTag, path: string) {
     };
 }
 
-function readGroup(r: XmlReader, tag: XmlStartTag, path: string): X14SparklineGroup {
-    const attrs = readGroupAttributes(tag, path);
+function readGroup(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): X14SparklineGroup {
+    const { path } = ctx;
+    const attrs = readGroupAttributes(tag, ctx);
     const colors: Record<(typeof COLORS)[number], StyleColor | undefined> = {
         colorSeries: undefined,
         colorNegative: undefined,

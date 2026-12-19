@@ -1,6 +1,6 @@
 # 条件格式数据条的两处声明
 
-标准规则和工作表扩展可以分别声明同一条数据条的属性。Excel for Mac 原生样张用 GUID 关联两处声明。仅改动扩展 GUID 后，重存文件保留标准规则，移除了失配的扩展。六组颜色节点不符合正文出现条件的合成输入均无修复提示打开，重存时 Excel 补写、改写或删除了颜色节点。
+标准规则和工作表扩展可以分别声明同一条数据条的属性。Excel for Mac 原生样张用 GUID 关联两处声明。两处仅大小写不同时，Excel 重存保留关联并统一写成大写。仅改动扩展 GUID 后，重存文件保留标准规则，移除了失配的扩展。六组颜色节点不符合正文出现条件的合成输入均无修复提示打开，重存时 Excel 补写、改写或删除了颜色节点。
 
 ## 规范
 
@@ -12,6 +12,8 @@
 | 工作表根级 `extLst` | `{78C0D931-6437-407D-A8EE-F0AAD7539E65}` | `x14:conditionalFormattings` |
 
 [§2.6.1](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/ecd8b657-48f7-410b-b856-c4ad9c2fe127) 和 [§2.6.2](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/98f4ba7a-b8f8-4969-92a0-d671d5d8ca8a) 要求容器至少含一个区域块。[§5.4 XSD](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/0a377581-c743-4ace-bfcd-22f359e70165) 允许块内有零到多条规则，随后是可选的 `xm:sqref` 与 `extLst`。区域块的 `pivot` 默认值为假。
+
+[§5.4 XSD](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/0a377581-c743-4ace-bfcd-22f359e70165) 将 `x14:id` 和 `x14:cfRule` 的可选属性 `id` 均声明为 `ST_Guid`。按 [ECMA-376 Part 1 §22.9.2.4](../revision-uids.md#规范)，花括号内五段长度为 8、4、4、4、12，以连字符分隔，十六进制字符限于 `[0-9A-F]`。
 
 根据 [§2.6.27 CT_CfRule](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/025ea6e4-ad42-43ea-a016-16f4e4688ac8)，有正整数 `priority` 的扩展规则独立生效。没有 `priority` 时，扩展通过自身 `id` 匹配标准规则的 `x14:id`，补充数据条信息。缺少 `id` 或找不到匹配项时应用应忽略该补充信息。
 
@@ -48,6 +50,19 @@
 - **断开关联**。仅将 B 的扩展规则 `id` 首段替换为 `11111111`。B 仍为优先级 2 且隐藏数值，填充变为渐变，轴变为无。重存移除 B 的扩展块和标准规则的关联 ID。
 - **第三方生成**。XlsxWriter 3.2.9 在 A1:A3 写入 -4、0、5，启用 `data_bar_2010`、实心、从右向左、负值填充色 #880000、边框色 #333333。Excel 重存保留原有两处声明，包括自动阈值及正负边框色。
 
+### 关联 GUID 的大小写与格式
+
+从[原生样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/x14-data-bars.xlsx)分别生成四份副本，只改动 `sheet1.xml` 中 A1:A4 的关联标识，原值为 `{88197860-81A2-B143-84EB-7D72F25B6B41}`。依次尝试打开并保存，对照重存前后的两处标识和扩展数据条。
+
+| 案例 | 标准规则的 `x14:id` 文本 | 扩展规则的 `id` 属性 | 打开与重存结果 |
+| --- | --- | --- | --- |
+| 1 | 全小写 | 全小写 | 无修复提示，扩展数据条保留，两处均写回原大写值 |
+| 2 | 全小写 | 原值 | 无修复提示，扩展数据条保留，两处均为原大写值 |
+| 3 | 去掉花括号 | 去掉花括号 | 等待打开 30 秒超时，无重存件 |
+| 4 | 首个 `8` 改为 `G` | 原值 | 等待打开 30 秒超时，无重存件 |
+
+前两例的扩展均保留 `axisPosition="none"` 和 `negativeBarColorSameAsPositive="1"`。后两例无法查看 Excel 窗口，未确认是否弹出修复提示，无法排除案例 3 影响案例 4，也无法判断重存后规则是否保留。
+
 ### 颜色节点的省略与额外声明
 
 分别从上述[原生样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/x14-data-bars.xlsx)生成六份独立合成输入，每份只改动 `sheet1.xml` 中一条无 `priority` 的 `x14:dataBar`。按 A 至 F 串行打开、保存并关闭，六份均无修复弹窗。下表列出重存前后的差异，两个区域的标准规则和扩展规则其余声明均未变。
@@ -67,4 +82,4 @@
 
 ## 未实测范围
 
-未实测 Windows、Web、Strict 原生写出、独立优先级的数据条、畸形结构修复和渲染像素。颜色实验未测负边框色的增删、多项同时改动、对象模型颜色读数或界面显示。
+GUID 实验未实测仅属性小写、单个标识内混合大小写、修复后的写出或对象模型读数。未实测 Windows、Web、Strict 原生写出、独立优先级的数据条、畸形结构修复和渲染像素。颜色实验未测负边框色的增删、多项同时改动、对象模型颜色读数或界面显示。

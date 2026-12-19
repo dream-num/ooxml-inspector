@@ -1206,6 +1206,7 @@ describe('工作表 x14 迷你图', () => {
         group('manualMax="1"'),
         group('manualMin="0" minAxisType="group"'),
         group('r:uid="bad"'),
+        group(uid.toLowerCase()),
         group(uid) + group(),
         group() + group(uid),
         group(uid).repeat(2),
@@ -1450,6 +1451,39 @@ describe('工作表 x14 条件格式与数据条', () => {
     function rule(bar: string) {
         return `<x:cfRule type="dataBar" id="${id}">${bar}</x:cfRule>`;
     }
+
+    const linked = rule(`<x:dataBar>${min}${max}</x:dataBar>`);
+    it('两处大写 GUID 均不产生诊断', () => {
+        expect(parse(linked, standard).diagnostics).toEqual([]);
+    });
+
+    it('保留两处 GUID 的大小写，按文本和属性分别记录原文', () => {
+        const lower = id.toLowerCase();
+        const mixed = id.replace('D', 'd');
+        const sheet = parse(linked.replace(id, mixed), standard.replace(id, ` ${lower} `));
+        expect(sheet.conditionalFormattings[0]?.cfRules[0]?.extLst[1]).toMatchObject({
+            type: 'cfRuleId',
+            id: lower,
+        });
+        const ext = sheet.extLst[0];
+        if (ext?.type !== 'conditionalFormattings') throw new Error('缺少条件格式扩展');
+        expect(ext.conditionalFormattings[0]?.cfRules[0]?.id).toBe(mixed);
+        const common = { code: 'INVALID_VALUE', path: sheet.path, message: expect.any(String) };
+        expect(sheet.diagnostics).toStrictEqual([
+            { ...common, element: 'id', rawValue: ` ${lower} ` },
+            { ...common, element: 'cfRule', attribute: 'id', rawValue: mixed },
+        ]);
+        expect(sheet.diagnostics[0]).not.toHaveProperty('attribute');
+    });
+
+    it.each([id.slice(1, -1), id.replace('D', 'G'), id.replace('DA', 'a')])(
+        '两处均拒绝非法 GUID %s',
+        (bad) => {
+            const error = expect.objectContaining({ code: 'INVALID_WORKSHEET' });
+            expect(() => parse(linked, standard.replace(id, bad))).toThrowError(error);
+            expect(() => parse(linked.replace(id, bad), standard)).toThrowError(error);
+        },
+    );
 
     it('保留阈值、显式颜色、混合规则顺序和不匹配的 GUID', () => {
         const other = '{11111111-AAAA-BBBB-0001-000000000001}';

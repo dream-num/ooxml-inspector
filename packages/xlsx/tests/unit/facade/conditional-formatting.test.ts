@@ -167,51 +167,58 @@ describe('条件格式门面', () => {
         );
     });
 
-    it('按 GUID 配对首条补充规则，混合块只列独立规则，孤立声明保留在原始扩展', () => {
-        const standard = `<conditionalFormatting sqref="B2"><cfRule priority="1" type="dataBar">
+    it.each([
+        [uid.toLowerCase(), uid.toLowerCase()],
+        [uid.toLowerCase(), uid],
+        [uid, uid.toLowerCase()],
+    ])(
+        '按 GUID 忽略大小写配对首条补充规则，混合块只列独立规则，孤立声明保留在原始扩展 %#',
+        (standardId, extensionId) => {
+            const standard = `<conditionalFormatting sqref="B2"><cfRule priority="1" type="dataBar">
             <dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar>
-            <extLst><ext uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}"><x14:id>${uid}</x14:id></ext></extLst>
+            <extLst><ext uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}"><x14:id>${standardId}</x14:id></ext></extLst>
             </cfRule></conditionalFormatting>`;
-        function bar(attrs: string, fill = '') {
-            return `<x14:cfRule type="dataBar" ${attrs}><x14:dataBar negativeBarColorSameAsPositive="1" axisPosition="none">
+            function bar(attrs: string, fill = '') {
+                return `<x14:cfRule type="dataBar" ${attrs}><x14:dataBar negativeBarColorSameAsPositive="1" axisPosition="none">
             <x14:cfvo type="min"/><x14:cfvo type="max"/>${fill}</x14:dataBar></x14:cfRule>`;
-        }
-        const paired = bar(`id="${uid}"`, '<x14:fillColor rgb="FF638EC6"/>');
-        const { ws } = worksheet(`${standard}<extLst>
+            }
+            const paired = bar(`id="${extensionId}"`, '<x14:fillColor rgb="FF638EC6"/>');
+            const { ws } = worksheet(`${standard}<extLst>
             ${extension(paired + bar('') + bar('id="{11111111-2222-3333-4444-555555555555}"'))}
             ${extension(paired + bar('priority="3"', '<x14:fillColor theme="4"/>'))}
             ${extension('<x14:cfRule priority="2" type="expression"><xm:f>A1</xm:f></x14:cfRule>')}
             </extLst>`);
-        const ext = ws.parts.worksheet.extLst[0];
-        if (ext?.type !== 'conditionalFormattings') throw new Error('缺少扩展');
-        const raw = ext.conditionalFormattings[0]?.cfRules;
-        expect(raw).toHaveLength(3);
-        // XML 读取器只接受大写 GUID，在内存中构造大小写不同的配对输入。
-        if (!raw?.[0]) throw new Error('缺少补充规则');
-        Object.defineProperty(raw[0], 'id', { value: uid.toLowerCase() });
-        const blocks = ws.conditionalFormattings();
-        expectTypeOf(blocks).toEqualTypeOf<readonly FConditionalFormatting[]>();
-        expect(blocks.map((b) => b.source)).toEqual(['standard', 'x14', 'x14']);
-        expect(blocks.map((b) => b.rules.map((r) => r.priority))).toEqual([[1], [3], [2]]);
-        expect(ws.cell('B2').conditionalFormattings()[1]).toBe(blocks[1]);
-        for (const block of blocks) {
-            if (block.source === 'standard')
-                expectTypeOf(block.partModel).toEqualTypeOf<ConditionalFormatting>();
-            else expectTypeOf(block.partModel).toEqualTypeOf<X14ConditionalFormatting>();
-            expectTypeOf(block.rules).toEqualTypeOf<readonly FConditionalFormattingRule[]>();
-            for (const rule of block.rules) {
-                if (rule.source === 'standard') {
-                    expectTypeOf(rule.partModel).toEqualTypeOf<CfRule>();
-                    expect(rule.x14Extension).toBe(raw?.[0]);
-                    expect(rule.x14Extension?.dataBar?.fillColor?.rgb).toBe('FF638EC6');
-                } else {
-                    expectTypeOf(rule.partModel).toEqualTypeOf<X14CfRule>();
-                    expect(rule.style()).toBeUndefined();
+            const ext = ws.parts.worksheet.extLst[0];
+            if (ext?.type !== 'conditionalFormattings') throw new Error('缺少扩展');
+            const raw = ext.conditionalFormattings[0]?.cfRules;
+            expect(raw).toHaveLength(3);
+            expect(raw?.[0]?.id).toBe(extensionId);
+            const blocks = ws.conditionalFormattings();
+            expectTypeOf(blocks).toEqualTypeOf<readonly FConditionalFormatting[]>();
+            expect(blocks.map((b) => b.source)).toEqual(['standard', 'x14', 'x14']);
+            expect(blocks.map((b) => b.rules.map((r) => r.priority))).toEqual([[1], [3], [2]]);
+            expect(ws.cell('B2').conditionalFormattings()[1]).toBe(blocks[1]);
+            for (const block of blocks) {
+                if (block.source === 'standard')
+                    expectTypeOf(block.partModel).toEqualTypeOf<ConditionalFormatting>();
+                else expectTypeOf(block.partModel).toEqualTypeOf<X14ConditionalFormatting>();
+                expectTypeOf(block.rules).toEqualTypeOf<readonly FConditionalFormattingRule[]>();
+                for (const rule of block.rules) {
+                    if (rule.source === 'standard') {
+                        expectTypeOf(rule.partModel).toEqualTypeOf<CfRule>();
+                        expect(rule.x14Extension).toBe(raw?.[0]);
+                        expect(rule.x14Extension?.dataBar?.fillColor?.rgb).toBe('FF638EC6');
+                    } else {
+                        expectTypeOf(rule.partModel).toEqualTypeOf<X14CfRule>();
+                        expect(rule.style()).toBeUndefined();
+                    }
                 }
             }
-        }
-        expect(blocks[1]?.rules[0]?.partModel.dataBar).toMatchObject({ fillColor: { theme: 4 } });
-    });
+            expect(blocks[1]?.rules[0]?.partModel.dataBar).toMatchObject({
+                fillColor: { theme: 4 },
+            });
+        },
+    );
 
     it('无样式表时解析内联颜色、主题、默认调色板和数字格式', () => {
         const { ws, wb } = worksheet(inline);
