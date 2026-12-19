@@ -1,7 +1,7 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { parseCellRange, parseLenientCellRange } from '../../common/cell-ref.js';
-import { isSpreadsheetNs } from '../../common/namespace.js';
+import { X14, isSpreadsheetNs } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
@@ -14,6 +14,7 @@ import { XlsxError } from '../../errors.js';
 import type { XlsxErrorCode } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { MC_NS, readAlternatives } from '../shared/mce.js';
 import { readRevisionUid } from '../shared/revision-uid.js';
 
 /**
@@ -132,6 +133,7 @@ export type SortBy = 'value' | 'cellColor' | 'fontColor' | 'icon';
 
 /** @public */
 export interface Filter {
+    readonly type: 'filter';
     readonly val: string | undefined;
 }
 
@@ -147,10 +149,34 @@ export interface DateGroupItem {
 }
 
 /** @public */
+export interface FilterValuesChoice {
+    readonly requires: string;
+    readonly requiresNamespaces: readonly string[];
+    /** x14:filter，按原顺序保留。 */
+    readonly filters: readonly Filter[];
+}
+
+/** @public */
+export interface FilterValuesFallback {
+    readonly filters: readonly Filter[];
+}
+
+/** filters 内替代一组 filter 的兼容性分支。 @public */
+export interface FilterValuesAlternateContent {
+    readonly type: 'alternateContent';
+    readonly choices: readonly FilterValuesChoice[];
+    readonly fallback: FilterValuesFallback | undefined;
+}
+
+/** 值列表中的单个筛选值或一组兼容性分支。 @public */
+export type FilterEntry = Filter | FilterValuesAlternateContent;
+
+/** @public */
 export interface Filters {
     readonly blank: boolean | undefined;
     readonly calendarType: CalendarType | undefined;
-    readonly filters: readonly Filter[];
+    /** 按 XML 声明顺序保留 filter 与 mc:AlternateContent，不选择生效分支。 */
+    readonly filters: readonly FilterEntry[];
     readonly dateGroupItems: readonly DateGroupItem[];
 }
 
@@ -195,11 +221,34 @@ export interface IconFilter {
     readonly iconId: number | undefined;
 }
 
+/** @public */
+export interface FilterColumnChoice {
+    readonly requires: string;
+    readonly requiresNamespaces: readonly string[];
+    /** 标准 filters 容器内的 x14:filter。 */
+    readonly filters: Filters | undefined;
+    /** x14:customFilters。 */
+    readonly customFilters: CustomFilters | undefined;
+}
+
+/** @public */
+export interface FilterColumnFallback {
+    readonly filters: Filters | undefined;
+    readonly customFilters: CustomFilters | undefined;
+}
+
+/** filterColumn 中替代整组文本条件的兼容性分支。 @public */
+export interface FilterColumnAlternateContent {
+    readonly choices: readonly FilterColumnChoice[];
+    readonly fallback: FilterColumnFallback | undefined;
+}
+
 /**
  * 自动筛选列条件（对应 `<filterColumn>`，ECMA-376 Part 1 §18.3.2.7）。
  * @public
  */
 export interface FilterColumn {
+    readonly alternateContent: FilterColumnAlternateContent | undefined;
     readonly colId: number;
     readonly hiddenButton: boolean | undefined;
     readonly showButton: boolean | undefined;
@@ -553,6 +602,133 @@ function readSortCondition(
     };
 }
 
+function isFilterNamespace(ns: string | undefined) {
+    return isSpreadsheetNs(ns) || ns === X14;
+}
+
+function readColumnAlternatives(
+    r: XmlReader,
+    hostNs: string | undefined,
+    tag: XmlStartTag,
+    path: string,
+    code: XlsxErrorCode,
+): FilterColumnAlternateContent | undefined {
+    let recognized = false;
+    const alt = readAlternatives(
+        r,
+        tag,
+        path,
+        code,
+        isFilterNamespace,
+        () => {
+            let filters: Filters | undefined;
+            let customFilters: CustomFilters | undefined;
+            let conditions = 0;
+            r.readChildren((child) => {
+                if (!isFilterNamespace(child.namespace)) return;
+                conditions++;
+                if (isSpreadsheetNs(child.namespace) && child.name === 'filters') {
+                    const list = readFilters(r, child, path, code, 'choice');
+                    if (list.filters.length) {
+                        if (child.namespace !== hostNs)
+                            throw new XlsxError(code, `Inconsistent filters namespace in ${path}`, {
+                                path,
+                            });
+                        filters = list;
+                    }
+                } else if (child.namespace === X14 && child.name === 'customFilters') {
+                    customFilters = readCustomFilters(r, child, path, code);
+                }
+            });
+            if (filters || customFilters) {
+                if (conditions > 1)
+                    throw new XlsxError(code, `Multiple conditions in mc:Choice in ${path}`, {
+                        path,
+                    });
+                recognized = true;
+            }
+            return { filters, customFilters };
+        },
+        () => {
+            let filters: Filters | undefined;
+            let customFilters: CustomFilters | undefined;
+            // 仅凭回退无法区分长文本和未建模的图标等条件。
+            if (recognized)
+                r.readChildren((child) => {
+                    if (!isFilterNamespace(child.namespace)) return;
+                    if (!filters && !customFilters && child.namespace === hostNs) {
+                        if (child.name === 'filters') {
+                            filters = readFilters(r, child, path, code, 'fallback');
+                            return;
+                        }
+                        if (child.name === 'customFilters') {
+                            customFilters = readCustomFilters(r, child, path, code, 'fallback');
+                            return;
+                        }
+                    }
+                    throw new XlsxError(
+                        code,
+                        `Unexpected <${child.name}> in mc:Fallback in ${path}`,
+                        { path },
+                    );
+                });
+            return { filters, customFilters };
+        },
+    );
+    return recognized ? alt : undefined;
+}
+
+function readFilterValue(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    code: XlsxErrorCode,
+    inBranch: boolean,
+) {
+    if (inBranch) {
+        r.readChildren((child) => {
+            throw new XlsxError(
+                code,
+                `Unexpected <${child.name}> inside <${tag.name}> in ${path}`,
+                {
+                    path,
+                },
+            );
+        });
+    }
+    const raw = tag.attr('val');
+    return raw === undefined ? undefined : decodeXstring(raw);
+}
+
+function readFilter(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    code: XlsxErrorCode,
+    inBranch: boolean,
+): Filter {
+    return { type: 'filter', val: readFilterValue(r, tag, path, code, inBranch) };
+}
+
+function readFilterValues(
+    r: XmlReader,
+    namespace: string | undefined,
+    path: string,
+    code: XlsxErrorCode,
+) {
+    const filters: Filter[] = [];
+    let other = false;
+    r.readChildren((child) => {
+        if (!isFilterNamespace(child.namespace)) return;
+        if (child.name === 'filter' && child.namespace === namespace)
+            filters.push(readFilter(r, child, path, code, true));
+        else other = true;
+    });
+    if (other && (namespace !== X14 || filters.length))
+        throw new XlsxError(code, `Unexpected element in filter values in ${path}`, { path });
+    return { filters };
+}
+
 function readFilterColumn(
     r: XmlReader,
     tag: XmlStartTag,
@@ -569,6 +745,7 @@ function readFilterColumn(
         );
     }
 
+    let alternateContent: FilterColumnAlternateContent | undefined;
     let filters: Filters | undefined;
     let top10: Top10Filter | undefined;
     let customFilters: CustomFilters | undefined;
@@ -590,6 +767,14 @@ function readFilterColumn(
     };
 
     r.readChildren((child) => {
+        if (child.namespace === MC_NS && child.name === 'AlternateContent') {
+            const alt = readColumnAlternatives(r, tag.namespace, child, partPath, errorCode);
+            if (alt) {
+                claimRule();
+                alternateContent = alt;
+            }
+            return;
+        }
         if (!isSpreadsheetNs(child.namespace)) {
             return;
         }
@@ -628,6 +813,7 @@ function readFilterColumn(
 
     return {
         colId,
+        alternateContent,
         hiddenButton: parseOptionalBool(
             tag.attr('hiddenButton'),
             'filterColumn',
@@ -657,28 +843,65 @@ function readFilters(
     tag: XmlStartTag,
     partPath: string,
     errorCode: XlsxErrorCode,
+    position: 'direct' | 'choice' | 'fallback' = 'direct',
 ): Filters {
-    const filters: Filter[] = [];
+    const filters: FilterEntry[] = [];
     const dateGroupItems: DateGroupItem[] = [];
 
+    const extended = position === 'choice';
+    let unexpected: string | undefined;
     r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace)) {
+        const standard =
+            position === 'direct'
+                ? isSpreadsheetNs(child.namespace)
+                : child.namespace === tag.namespace;
+        if (standard && child.name === 'dateGroupItem') {
+            dateGroupItems.push(readDateGroupItem(child, partPath, errorCode));
             return;
         }
-        if (child.name === 'filter') {
-            if (dateGroupItems.length > 0) {
-                throw new XlsxError(
-                    errorCode,
-                    `Invalid element order: <filter> must precede <dateGroupItem> inside <filters> in ${partPath}`,
-                    { path: partPath },
-                );
-            }
-            const rawVal = child.attr('val');
-            filters.push({ val: rawVal !== undefined ? decodeXstring(rawVal) : undefined });
-        } else if (child.name === 'dateGroupItem') {
-            dateGroupItems.push(readDateGroupItem(child, partPath, errorCode));
+        if (!extended && child.namespace === MC_NS && child.name === 'AlternateContent') {
+            let recognized = false;
+            const alt = readAlternatives(
+                r,
+                child,
+                partPath,
+                errorCode,
+                isFilterNamespace,
+                () => {
+                    const values = readFilterValues(r, X14, partPath, errorCode);
+                    if (values.filters.length) recognized = true;
+                    return values;
+                },
+                () =>
+                    recognized
+                        ? readFilterValues(r, tag.namespace, partPath, errorCode)
+                        : { filters: [] },
+            );
+            if (!recognized) return;
+            filters.push({ type: 'alternateContent', ...alt });
+        } else if (child.name === 'filter' && (extended ? child.namespace === X14 : standard)) {
+            filters.push(readFilter(r, child, partPath, errorCode, position !== 'direct'));
+        } else {
+            if (position !== 'direct' && isFilterNamespace(child.namespace))
+                unexpected = child.name;
+            return;
         }
+        if (dateGroupItems.length)
+            throw new XlsxError(
+                errorCode,
+                `Invalid element order: <filter> must precede <dateGroupItem> inside <filters> in ${partPath}`,
+                { path: partPath },
+            );
     });
+    // 只对已识别的文本分支校验子元素，未知 Choice 仍由 XML Tree 提供。
+    if (unexpected && (!extended || filters.length))
+        throw new XlsxError(
+            errorCode,
+            `Unexpected <${unexpected}> inside <filters> in ${partPath}`,
+            {
+                path: partPath,
+            },
+        );
 
     return {
         blank: parseOptionalBool(tag.attr('blank'), 'filters', 'blank', partPath, errorCode),
@@ -735,12 +958,19 @@ function readCustomFilters(
     tag: XmlStartTag,
     partPath: string,
     errorCode: XlsxErrorCode,
+    position: 'direct' | 'fallback' = 'direct',
 ): CustomFilters {
     const customFilters: CustomFilter[] = [];
+    const inBranch = tag.namespace === X14 || position === 'fallback';
     r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace) || child.name !== 'customFilter') {
-            return;
-        }
+        if (inBranch) {
+            if (child.namespace !== tag.namespace || child.name !== 'customFilter')
+                throw new XlsxError(
+                    errorCode,
+                    `Unexpected <${child.name}> in <customFilters> in ${partPath}`,
+                    { path: partPath },
+                );
+        } else if (!isSpreadsheetNs(child.namespace) || child.name !== 'customFilter') return;
         if (customFilters.length >= 2) {
             throw new XlsxError(
                 errorCode,
@@ -748,7 +978,6 @@ function readCustomFilters(
                 { path: partPath },
             );
         }
-        const rawVal = child.attr('val');
         customFilters.push({
             operator: parseOptionalEnum<FilterOperator>(
                 child.attr('operator'),
@@ -758,7 +987,7 @@ function readCustomFilters(
                 partPath,
                 errorCode,
             ),
-            val: rawVal !== undefined ? decodeXstring(rawVal) : undefined,
+            val: readFilterValue(r, child, partPath, errorCode, inBranch),
         });
     });
 

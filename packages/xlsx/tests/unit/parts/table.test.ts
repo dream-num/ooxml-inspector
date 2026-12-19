@@ -245,3 +245,19 @@ describe('表格的筛选和排序扩展', () => {
         expectTableError(table(body), 'INVALID_TABLE');
     });
 });
+
+it.each([
+    '<m:Choice Requires="x"><x:customFilters and="bad"><x:customFilter/></x:customFilters></m:Choice>',
+    '<m:Choice Requires="x"><filters><x:filter/></filters></m:Choice><m:Fallback><filters><filter val="Beta"><x:filter/></filter></filters></m:Fallback>',
+])('表格内的长文本筛选错误保留表格路径和错误码 %#', (branches) => {
+    const part = makeTablePart(`<table xmlns="${SPREADSHEET_NS}" id="1" displayName="T" ref="A1:A3"
+        xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">
+        <autoFilter><filterColumn colId="0"><m:AlternateContent>
+          ${branches}
+        </m:AlternateContent></filterColumn></autoFilter>
+        <tableColumns><tableColumn id="1" name="Name"/></tableColumns></table>`);
+    expect(() => parseTablePart(part)).toThrowError(
+        expect.objectContaining({ code: 'INVALID_TABLE', path: '/xl/tables/table1.xml' }),
+    );
+});

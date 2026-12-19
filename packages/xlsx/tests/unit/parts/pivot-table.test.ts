@@ -305,6 +305,19 @@ describe('透视表高级筛选', () => {
             { type: 'M3', autoFilter: { filterColumns: [{ dynamicFilter: { type: 'M3' } }] } },
         ]);
     });
+    it.each([
+        '<m:Choice Requires="v"><v:customFilters/></m:Choice>',
+        '<m:Choice Requires="v"><filters><v:filter/></filters></m:Choice><m:Fallback><filters><filter val="Beta"><v:filter/></filter></filters></m:Fallback>',
+    ])('长文本条件非法时报告透视表错误码和路径 %#', (branches) => {
+        const body = `<autoFilter><filterColumn colId="0">
+            <m:AlternateContent xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                xmlns:v="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">
+                ${branches}
+            </m:AlternateContent></filterColumn></autoFilter>`;
+        expect(() => parse(`<filters>${rule(body)}</filters>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE', path: '/custom/report.xml' }),
+        );
+    });
     it('沿用自动筛选区域的错误码与透视表路径', () => {
         expect(() => parse(`<filters>${rule('<autoFilter ref="A0"/>')}</filters>`)).toThrowError(
             expect.objectContaining({ code: 'INVALID_CELL_REF', path: '/custom/report.xml' }),

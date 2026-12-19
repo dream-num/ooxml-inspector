@@ -1428,6 +1428,63 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it.each(['long-filter', 'long-custom-filters', 'long-mixed-filters'])(
+        '按工作表及表格的原始位置读取长文本筛选分支 %s',
+        (name) => {
+            const wb = openWorkbook(loadFixture(`excel-native/worksheet/${name}.xlsx`));
+            const ws = wb.worksheet('Sheet1');
+            const long = `Sample${'x'.repeat(250)}`;
+            for (const part of [ws?.parts.worksheet, ws?.parts.tables()[0]]) {
+                const col = part?.autoFilter?.filterColumns[0];
+                expect(col?.customFilters).toBeUndefined();
+                if (name === 'long-mixed-filters') {
+                    expect(col?.alternateContent).toBeUndefined();
+                    expect(col?.filters?.filters).toEqual([
+                        {
+                            type: 'alternateContent',
+                            choices: [
+                                {
+                                    requires: 'x14',
+                                    requiresNamespaces: [
+                                        'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main',
+                                    ],
+                                    filters: [
+                                        { type: 'filter', val: long },
+                                        { type: 'filter', val: 'Beta' },
+                                    ],
+                                },
+                            ],
+                            fallback: { filters: [{ type: 'filter', val: 'Beta' }] },
+                        },
+                    ]);
+                    continue;
+                }
+                expect(col?.filters).toBeUndefined();
+                const alt = col?.alternateContent;
+                expect(alt?.choices).toHaveLength(1);
+                expect(alt?.choices[0]?.requires).toBe('x14');
+                if (name === 'long-filter') {
+                    expect(alt?.choices[0]?.filters?.filters).toEqual([
+                        { type: 'filter', val: long },
+                    ]);
+                    expect(alt?.fallback?.customFilters?.customFilters).toEqual([
+                        { operator: undefined, val: '' },
+                        { operator: 'notEqual', val: ' ' },
+                    ]);
+                } else {
+                    expect(alt?.choices[0]?.customFilters).toEqual({
+                        and: true,
+                        customFilters: [
+                            { operator: 'greaterThanOrEqual', val: long },
+                            { operator: 'notEqual', val: 'Beta' },
+                        ],
+                    });
+                    expect(alt?.fallback).toBeUndefined();
+                }
+            }
+        },
+    );
+
     it('分别读取同一工作表上的区域筛选、排序和表格筛选', () => {
         const ws = openWorkbook(
             loadFixture('excel-native/worksheet/filter-and-sort.xlsx'),
@@ -1547,13 +1604,14 @@ describe('integration: XLSX fixtures', () => {
             filterColumns: [
                 {
                     colId: 0,
+                    alternateContent: undefined,
                     extLst: [],
                     hiddenButton: undefined,
                     showButton: undefined,
                     filters: {
                         blank: undefined,
                         calendarType: undefined,
-                        filters: [{ val: 'Alpha' }],
+                        filters: [{ type: 'filter', val: 'Alpha' }],
                         dateGroupItems: [],
                     },
                     top10: undefined,
