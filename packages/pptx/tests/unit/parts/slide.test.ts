@@ -74,7 +74,7 @@ describe('单页幻灯片', () => {
             spy.mockRestore();
         }
     });
-    it('读取布尔属性、母版映射与扩展，跳过外部元素、切换和时间线', () => {
+    it('读取布尔属性、母版映射与扩展，保留切换与时间线，跳过外部元素', () => {
         const slide = parse(
             xml(
                 `<a:other/>${canvas}${override('<x:v/><a:masterClrMapping><x:v/></a:masterClrMapping>')}<p:transition><p:fade/></p:transition><p:timing><p:tnLst/></p:timing><p:extLst mod="false"><p:ext uri=" x "><x:v/></p:ext><p:ext uri="y"/></p:extLst>`,

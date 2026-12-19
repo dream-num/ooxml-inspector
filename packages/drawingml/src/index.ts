@@ -191,6 +191,7 @@ export type {
     DrawingPathCommand,
     DrawingPresetGeometry,
 } from './main/shape-geometry.js';
+export { readDrawingAnimationBuild, type DrawingAnimationBuild } from './main/animation-build.js';
 export {
     readDrawingMedia,
     type DrawingMedia,
