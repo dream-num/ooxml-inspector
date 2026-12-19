@@ -36,6 +36,8 @@ export interface SlideParts {
     notesSlide(): NotesSlidePart | undefined;
     /** 仅读取本页备注页关联的备注母版。 */
     notesMaster(): NotesMasterPart | undefined;
+    /** 仅读取本页经备注页和备注母版关联的主题。 */
+    notesMasterTheme(): ThemePart | undefined;
     slideLayout(): SlideLayoutPart | undefined;
     slideMaster(): SlideMasterPart | undefined;
     /** 经版式和母版读取主题，不合并 themeOverride。 */

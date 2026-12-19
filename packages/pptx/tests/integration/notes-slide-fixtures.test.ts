@@ -57,6 +57,12 @@ describe('PowerPoint 原生备注页', () => {
         expect(pres.slideAt(0)?.parts.notesMaster()).toBe(master);
         expect(pres.slideAt(1)?.parts.notesMaster()).toBeUndefined();
         expect(pres.parts.handoutMaster()).toBeUndefined();
+        const theme = pres.parts.notesMasterTheme();
+        expect(theme?.path).toBe('/ppt/theme/theme2.xml');
+        expect(pres.slideAt(0)?.parts.notesMasterTheme()).toBe(theme);
+        expect(pres.slideAt(1)?.parts.notesMasterTheme()).toBeUndefined();
+        expect(pres.parts.handoutMasterTheme()).toBeUndefined();
+        expect(pres.slideAt(0)?.parts.theme()?.path).toBe('/ppt/theme/theme1.xml');
         expect(master.path).toBe('/ppt/notesMasters/notesMaster1.xml');
         expect(master.xmlDocument().root.name).toBe('notesMaster');
         expect(master.cSld.bg).toMatchObject({ type: 'bgRef', idx: 1001 });

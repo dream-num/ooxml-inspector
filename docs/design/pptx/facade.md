@@ -60,7 +60,9 @@ export interface PresentationParts {
     slideMasters(): readonly SlideMasterPart[];
     slideLayouts(): readonly SlideLayoutPart[];
     notesMaster(): NotesMasterPart | undefined;
+    notesMasterTheme(): ThemePart | undefined;
     handoutMaster(): HandoutMasterPart | undefined;
+    handoutMasterTheme(): ThemePart | undefined;
     theme(): ThemePart | undefined;
     presentationProperties(): PresentationPropertiesPart | undefined;
     authors(): AuthorsPart | undefined;
@@ -95,6 +97,7 @@ export class FPresentation {
 - `pres.parts.viewProperties()` 按主 Part 的 `viewProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或视图结构错误在访问时抛出 `PptxError('INVALID_VIEW_PROPERTIES')`。
 - `pres.parts.tableStyles()` 仅读取主 Part 直接关联的表格样式。无关系返回 `undefined`，空列表保留默认 ID。重复、外部或目标缺失的关系在访问时抛出 `DrawingMlError('INVALID_DRAWING')`。
 - `pres.parts.slideMasters()` 与 `slideLayouts()` 分别按 `sldMasterIds` 和各母版 `sldLayoutIds` 文档顺序查找内部关系，保留重复引用，无声明返回 `[]`；`notesMaster()` / `handoutMaster()` 仅沿主 Part 对应 `rId` 查找，引用省略时缓存 `undefined`，不扫描未引用关系；`theme()` 仅读取主 Part 直接关联的 `theme`。
+- `pres.parts.notesMasterTheme()` 与 `handoutMasterTheme()` 分别沿主 Part 引用的[备注母版和讲义母版](../../research/pptx/notes-handout-master.md#跨部件关系)查找唯一的内部主题。缺少母版声明或主题关系返回 `undefined`，不回退到主 Part 主题。母版加载错误原样透出，主题关系重复、外部目标、缺失目标或主题结构错误按 `theme()` 的规则抛出 `DrawingMlError('INVALID_THEME')`。
 
 ### 3.3 `FSlide` 与 `SlideParts`
 
@@ -109,6 +112,7 @@ export interface SlideParts {
     modernComments(): readonly ModernCommentsPart[];
     notesSlide(): NotesSlidePart | undefined;
     notesMaster(): NotesMasterPart | undefined;
+    notesMasterTheme(): ThemePart | undefined;
     slideLayout(): SlideLayoutPart | undefined;
     slideMaster(): SlideMasterPart | undefined;
     theme(): ThemePart | undefined;
@@ -137,7 +141,7 @@ export class FSlide {
 ```
 
 - `slideNumber` 实测依据见 [slide.md](../../research/pptx/slide.md#隐藏幻灯片与页码编号)；`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame` 上的 `placeholder` 原样透出 Part Model 的 `Placeholder` 声明（按 ECMA-376 Part 1 §19.3.1.36，省略 `type` 时规范默认语义为 `'obj'`）。
-- `slide.parts.notesSlide()` 仅沿当前页 `notesSlide` 关系加载（不依赖主 Part `notesMasterId`，不按页序推断路径）；`notesMaster()` 从 `notesSlide()` 查找唯一内部 `notesMaster` 关系，不回退到主 Part 的引用。
+- `slide.parts.notesSlide()` 仅沿当前页 `notesSlide` 关系加载（不依赖主 Part `notesMasterId`，不按页序推断路径）；`notesMaster()` 从 `notesSlide()` 查找唯一内部 `notesMaster` 关系，不回退到主 Part 的引用。`slide.parts.notesMasterTheme()` 仅经此备注母版查找主题，关系校验与 `pres.parts.notesMasterTheme()` 相同。两条路径独立查找，同一目标按规范路径共享实例。
 - `slide.parts.slideLayout()` → `slideMaster()` → `theme()` 沿“单页 → 版式 → 母版 → 主题”逐级关系查找，`theme()` 不回退到主 Part 的主题，也不合并 `themeOverride`。
 - `slide.parts.modernComments()` 按根扩展中 `commentRel` 的声明顺序读取内部 `http://schemas.microsoft.com/office/2018/10/relationships/comments` 关系，保留重复引用，未声明时返回空数组。关系错误或批注结构非法在访问时抛出 `PptxError('INVALID_MODERN_COMMENTS')`，不加载作者列表。
 - `slide.parts.embeddedPictures()` 按声明顺序遍历全部兼容分支、组合和 [OLE 预览图](../../research/pptx/ole.md)，保留重复引用。只读取 `p:pic/p:blipFill/a:blip` 自身的 `r:embed`，不收集 `r:link`、图片扩展、形状或背景填充。单条引用沿用 `FPicture.imagePart()` 的关系类型、内部目标与报错规则。返回原始 OPC `Part`，不读取图片字节，全部成功后缓存数组。

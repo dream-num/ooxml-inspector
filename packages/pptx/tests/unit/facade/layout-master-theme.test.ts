@@ -7,24 +7,7 @@ import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS } from '../../../src/common/namespace.js';
 import { PptxError, openPresentation } from '../../../src/index.js';
-import { canvas, contentTypes, requiredMaster, xml } from '../layout-master.js';
-
-function theme(strict: boolean) {
-    const colors = 'dk1 lt1 dk2 lt2 accent1 accent2 accent3 accent4 accent5 accent6 hlink folHlink'
-        .split(' ')
-        .map((k) => `<a:${k}><a:srgbClr val="000000"/></a:${k}>`)
-        .join('');
-    const font = '<a:latin typeface="A"/><a:ea typeface=""/><a:cs typeface=""/>';
-    const styles = Object.entries({
-        fillStyleLst: '<a:noFill/>',
-        lnStyleLst: '<a:ln/>',
-        effectStyleLst: '<a:effectStyle><a:effectLst/></a:effectStyle>',
-        bgFillStyleLst: '<a:noFill/>',
-    })
-        .map(([k, v]) => `<a:${k}>${v.repeat(3)}</a:${k}>`)
-        .join('');
-    return `<a:theme xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}"><a:themeElements><a:clrScheme name="A">${colors}</a:clrScheme><a:fontScheme name="A"><a:majorFont>${font}</a:majorFont><a:minorFont>${font}</a:minorFont></a:fontScheme><a:fmtScheme name="A">${styles}</a:fmtScheme></a:themeElements></a:theme>`;
-}
+import { canvas, contentTypes, requiredMaster, theme, xml } from '../layout-master.js';
 
 function rel(id: string, kind: string, target: string, external = false) {
     return `<Relationship Id="${id}" Type="${OFFICE_REL_NS}/${kind}" Target="${target}"${external ? ' TargetMode="External"' : ''}/>`;

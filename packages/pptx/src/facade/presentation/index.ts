@@ -76,6 +76,10 @@ export interface PresentationParts {
     handoutMaster(): HandoutMasterPart | undefined;
     /** 按主 Part 的备注母版引用读取。 */
     notesMaster(): NotesMasterPart | undefined;
+    /** 按主 Part 的备注母版引用读取该母版关联的主题。 */
+    notesMasterTheme(): ThemePart | undefined;
+    /** 按主 Part 的讲义母版引用读取该母版关联的主题。 */
+    handoutMasterTheme(): ThemePart | undefined;
     /** 仅读取主 Part 直接关联的主题。 */
     theme(): ThemePart | undefined;
     /** 读取主 Part 直接关联的表格样式列表，不计算继承。 */
@@ -298,6 +302,18 @@ export class FPresentation {
                 this.store,
                 parseNotesMasterPart,
             ),
+            notesMasterTheme: lazySingleRelPart(
+                () => this.parts.notesMaster()?.rawPart,
+                'theme',
+                this.store,
+                parseThemePart,
+            ),
+            handoutMasterTheme: lazySingleRelPart(
+                () => this.parts.handoutMaster()?.rawPart,
+                'theme',
+                this.store,
+                parseThemePart,
+            ),
             authors: lazySingleRelPart(() => this.rawPart, 'authors', this.store, parseAuthorsPart),
             viewProperties: lazySingleRelPart(
                 () => this.rawPart,
@@ -373,6 +389,12 @@ export class FPresentation {
             this.store,
             parseNotesMasterPart,
         );
+        const notesMasterTheme = lazySingleRelPart(
+            () => notesMaster()?.rawPart,
+            'theme',
+            this.store,
+            parseThemePart,
+        );
         const slideLayout = lazySingleRelPart(
             () => part,
             'slideLayout',
@@ -411,7 +433,15 @@ export class FPresentation {
             strict,
             (chartId) => this.store.load(resolvePart(part, chartId, 'chart'), parseChartPart),
             (chartId) => this.store.load(resolvePart(part, chartId, 'chartEx'), parseChartExPart),
-            { notesSlide, notesMaster, slideLayout, slideMaster, theme, modernComments },
+            {
+                notesSlide,
+                notesMaster,
+                notesMasterTheme,
+                slideLayout,
+                slideMaster,
+                theme,
+                modernComments,
+            },
         );
         this.slideCache[index] = handle;
         return handle;
