@@ -21,6 +21,32 @@ function zipFiles(files: Record<string, string>): Uint8Array {
     return zipSync(entries);
 }
 
+function nameWorkbook(
+    first: string,
+    second: string,
+    names: string,
+    kind: 'worksheet' | 'chartsheet' = 'worksheet',
+) {
+    const worksheet = `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/></worksheet>`;
+    return openWorkbook(
+        zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="r" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+            <sheets><sheet name="${first}" sheetId="1" r:id="a"/><sheet name="${second}" sheetId="2" r:id="b"/></sheets>
+            <definedNames>${names}</definedNames></workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+            <Relationship Id="a" Type="${OFFICE_REL_NS}/worksheet" Target="a.xml"/>
+            <Relationship Id="b" Type="${OFFICE_REL_NS}/${kind}" Target="b.xml"/></Relationships>`,
+            'xl/a.xml': worksheet,
+            'xl/b.xml':
+                kind === 'worksheet'
+                    ? worksheet
+                    : `<chartsheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheetViews><sheetView workbookViewId="0"/></sheetViews><drawing r:id="rId1"/></chartsheet>`,
+        }),
+    );
+}
+
 describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () => {
     it('opens Strict OOXML workbooks, separates tabs/worksheets/chartsheets, matches names case-insensitively, and exposes wb.parts', () => {
         const archive = zipFiles({
@@ -354,6 +380,77 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
             'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/missing.xml"/></Relationships>`,
         });
         expectErrorCode(() => openWorkbook(missingSheetPart), 'MISSING_SHEET_PART');
+    });
+
+    it.each([
+        ['Kısa', 'Kisa'],
+        ['Kisa', 'Kısa'],
+        ['İ', 'I'],
+    ])('全局定义名称与页签区分 %s 和 %s', (first, second) => {
+        const wb = nameWorkbook(
+            first,
+            second,
+            `<definedName name="${first}">11</definedName>
+            <definedName name="${second}">12</definedName>`,
+        );
+        expect(wb.definedName(first)?.text).toBe('11');
+        expect(wb.definedName(second)?.text).toBe('12');
+        for (const name of [first, second]) {
+            expect(wb.hasSheet(name)).toBe(true);
+            expect(wb.hasWorksheet(name)).toBe(true);
+            expect(wb.worksheet(name)?.name).toBe(name);
+            expect(wb.sheet(name)).toBe(wb.worksheet(name));
+        }
+        const ascii = second === 'I' ? 'I' : 'Kisa';
+        expect(wb.worksheet(ascii.toUpperCase())?.name).toBe(ascii);
+        expect(wb.definedName(ascii.toLowerCase())?.name).toBe(ascii);
+    });
+
+    it('Data 的局部 Kisa 不遮蔽全局 Kısa', () => {
+        const wb = nameWorkbook(
+            'Data',
+            'Other',
+            `<definedName name="Kısa">11</definedName>
+            <definedName name="Kisa" localSheetId="0">12</definedName>`,
+        );
+        const scope = { sheet: 'Data' };
+        expect(wb.definedNames(scope).map((dn) => dn.name)).toEqual(['Kisa', 'Kısa']);
+        expect(wb.definedName('Kısa', scope)?.text).toBe('11');
+        expect(wb.definedName('KISA', scope)?.text).toBe('12');
+        expect(wb.definedName('Kisa')).toBeUndefined();
+        expect(wb.definedName('KıSA', { ...scope, localOnly: true })).toBeUndefined();
+    });
+
+    it('普通工作表与图表工作表按名称分别定位作用域', () => {
+        const wb = nameWorkbook(
+            'Kısa',
+            'Kisa',
+            '<definedName name="Rate" localSheetId="1">12</definedName>',
+            'chartsheet',
+        );
+        expect(wb.hasWorksheet('KISA')).toBe(false);
+        expect(wb.hasChartsheet('Kısa')).toBe(false);
+        expect(wb.hasChartsheet('KISA')).toBe(true);
+        expect(wb.chartsheet('Kısa')).toBeUndefined();
+        expect(wb.sheet('KISA')?.kind).toBe('chartsheet');
+        expect(wb.chartsheet('KISA')).toBe(wb.sheet('Kisa'));
+        expect(wb.definedName('Rate', { sheet: 'KISA' })?.text).toBe('12');
+        expect(wb.definedName('Rate', { sheet: 'Kısa' })).toBeUndefined();
+    });
+
+    it.each([
+        ['I', 'i'],
+        ['ß', 'ss'],
+        ['ß', 'SS'],
+        ['ß', 'ẞ'],
+        ['Σ', 'σ'],
+        ['Σ', 'ς'],
+        ['Ä', 'ä'],
+        ['Ж', 'ж'],
+    ])('页签与定义名称将 %s 和 %s 视为同名', (name, query) => {
+        const wb = nameWorkbook(name, 'Data', `<definedName name="${name}">11</definedName>`);
+        expect(wb.worksheet(query)?.name).toBe(name);
+        expect(wb.definedName(query)?.name).toBe(name);
     });
 
     it('uses Unicode case folding for non-ASCII sheet, definedName, and table lookups', () => {

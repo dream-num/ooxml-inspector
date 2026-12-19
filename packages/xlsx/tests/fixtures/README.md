@@ -211,6 +211,7 @@
 
 | 文件 | 母本与处理 | 覆盖规则 | 研究档案 |
 | --- | --- | --- | --- |
+| [`excel-resaved/workbook/unicode-name-lookup.xlsx`](./excel-resaved/workbook/unicode-name-lookup.xlsx) | openpyxl 3.1.3 构造 Data、Kısa、Kisa 三张表和全局 Kısa、Data 局部 Kisa，由 Excel 计算并重存 | 名称作用域、公式拼写与页签引用缓存 | [定义名称](../../../../docs/research/xlsx/defined-names.md)、[页签](../../../../docs/research/xlsx/workbook.md) |
 | [`excel-resaved/drawing/chartex-bin-count.xlsx`](./excel-resaved/drawing/chartex-bin-count.xlsx) | 用[分箱脚本](../../../../docs/research/drawingml/probe-chartex-binning.py)在[混合图表](./excel-native/drawing/chartex-mixed.xlsx)中添加 `binCount val="5"` 后由 Excel 重存 | 分箱数量使用 val 属性，保留区间闭合方向 | [分箱写法对照](../../../../docs/research/drawingml/chart-ex.md#分箱写法对照) |
 | [`excel-resaved/drawing/custom-geometry.xlsx`](./excel-resaved/drawing/custom-geometry.xlsx) | 在[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)中替换首个形状的几何 XML，交由 Excel 调整并重存 | 导向公式、两类手柄、连接点、文本矩形和六类路径命令 | [形状几何与调整值](../../../../docs/research/drawingml/main/custom-geometry.md) |
 | [`excel-resaved/drawing/list-styles.xlsx`](./excel-resaved/drawing/list-styles.xlsx) | 在[段落格式样张](./excel-native/drawing/paragraph-defaults.xlsx)中给形状、图表标题、图例和图表区写入列表样式，由 Excel 重存 | 默认段落属性、不连续的级别和空列表样式 | [文本列表样式](../../../../docs/research/drawingml/main/list-styles.md) |

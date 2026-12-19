@@ -4,6 +4,8 @@
 
 ## 规范
 
+[ECMA-376 Part 1 §18.2.19](https://ecma-international.org/publications-and-standards/standards/ecma-376/) 的 `CT_Sheet` 要求 `name` 为必填的 `ST_Xstring`。[MS-OI29500 §2.1.578](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/ebf12ea5-2bb4-4af5-ab26-563f22d3f895) 补充 Office 要求页签名在任何区域下忽略大小写后唯一。上述条款和 XSD 未给出逐字符折叠表。
+
 - **Part 定位与命名空间（ECMA-376 Part 1 §12.3.23、§18.2.27）**：
   - 工作簿主 Part 通过包级根关系 `/_rels/.rels` 中的 `officeDocument` 关系定位，未强制路径为 `/xl/workbook.xml`；根元素为 `<workbook>`。
   - SpreadsheetML 主命名空间：
@@ -80,6 +82,30 @@
 
 Excel 读取时同时接受 `xsd:boolean` 的文字形式（`true`/`false`）、数字形式（`1`/`0`）以及省略情形；写出时为 `false` 省略属性，为 `true` 统一写 `date1904="1"`。
 
+## Excel for Mac 16.115.3（16.115.26112915，zh_CN）实测
+
+### Unicode 名称匹配
+
+macOS 27.2.1（26B131，arm64），系统区域 zh_CN，首选语言 zh-Hans-CN。以下均为 Transitional 工作簿，用 AppleScript 串行操作 Excel，在保存前读取 Data 的单元格值，保存后核对 `xl/workbook.xml` 与工作表公式和缓存。
+
+**原生重命名**。在 Data 后依次将不同的空表命名为 `Kısa Kisa I İ i ß ss SS ẞ Σ σ ς Ä ä Ж ж`。Excel 接受 `Kısa`、`Kisa`、`I`、`İ`、`ß`、`Σ`、`Ä`、`Ж`，重存的 `sheet/@name` 保留原拼写。其余重命名均报 AppleScript 错误 -10006，表名维持原值。
+
+**边界输入读取与重存**。用 openpyxl 3.1.3 创建 Data、Kısa（U+0131）、Kisa（U+0069），后两表 A1 分别为 101、102。在 Data!B1:B4 写入 `=INDIRECT("'Kısa'!A1")`，依次替换表名为 `Kısa`、`Kisa`、`KISA`、`KıSA`。[两种定义名称作用域](./defined-names.md#unicode-名称匹配)的输入均无修复弹窗打开，页签顺序和拼写不变，读数与缓存均为 101、102、102、101，字符串内的表名保持原样。[局部名称重存件](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/unicode-name-lookup.xlsx)脱敏后重开读数一致。
+
+另建 Data 和下表各目标页签，用同一 INDIRECT 公式逐项查询。错误值取自重存缓存，AppleScript 对这两项返回空值。
+
+| 目标页签 | 查询拼写 | A1 与命中缓存 |
+| --- | --- | --- |
+| I | I、i | 101（İ 和 ı 均为 `#REF!`） |
+| ß | ß、ss、SS、ẞ | 102 |
+| Σ | Σ、σ、ς | 103 |
+| Ä | ä | 104 |
+| Ж | ж | 105 |
+| Straße | STRASSE、STRAẞE | 106 |
+| οσ | ΟΣ、ος | 107 |
+
 ## 未实测范围
+
+上述名称匹配在其他区域和语言（含土耳其语）、Windows、网页版与 Strict 文件中未实测。样本不足以确定完整 Unicode 比较算法或区域差异。
 
 Windows Excel、Excel for the Web、`dialogsheet`、旧版 Excel 4.0 宏表（`xlIntlMacrosheet` / `xlExcel4MacroSheet`）、Strict OOXML 写出（macOS Excel AppleScript 字典未暴露 `xlOpenXMLStrictWorkbook` 保存枚举，GUI 另存 Strict 格式未实测）、旧式 `workbookPassword` / `revisionsPassword` 属性、Strict `<workbookProtection>` 拒绝分支，以及 `<workbookPr>` 除 `date1904` 与 `defaultThemeVersion` 外的其余 16 个可选属性在 Excel 中的往返行为均未实测。

@@ -1,4 +1,8 @@
-/** 统一工作簿/工作表名称查找的大小写不敏感归一化键（先小写再大写，与 Unicode 折叠对齐）。 */
+/** 页签、定义名称、命名样式与表格共用的大小写不敏感查找键。 */
 export function normalizeName(name: string): string {
-    return name.toLowerCase().toUpperCase();
+    // 先小写再大写可合并 ẞ/ß/SS 与 Σ/σ/ς。跳过无点 ı（U+0131），避免将它与 I/i 合并。
+    const lower = name.toLowerCase();
+    return lower.includes('ı')
+        ? lower.replace(/[^ı]+/gu, (part) => part.toUpperCase())
+        : lower.toUpperCase();
 }
