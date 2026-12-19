@@ -1,15 +1,17 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseSqref } from '../../common/cell-ref.js';
 import { isSpreadsheetTag } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readWorksheetSqref } from './sqref.js';
 
 /**
  * 单条工作表忽略错误规则（对应 `<ignoredError>`，ECMA-376 Part 1 §18.3.1.51）。
  * @public
  */
 export interface IgnoredError {
+    /** 区域列表原文，保留整行、整列简写。 */
     readonly sqref: string;
     readonly evalError: boolean | undefined;
     readonly twoDigitTextYear: boolean | undefined;
@@ -25,13 +27,14 @@ export interface IgnoredError {
 /**
  * 流式读取 `<ignoredErrors>` 容器节点。
  */
-export function readIgnoredErrors(r: XmlReader, partPath: string): readonly IgnoredError[] {
+export function readIgnoredErrors(r: XmlReader, ctx: PartParseContext): readonly IgnoredError[] {
+    const partPath = ctx.path;
     const out: IgnoredError[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'ignoredError')) {
             return;
         }
-        out.push(readIgnoredError(child, partPath));
+        out.push(readIgnoredError(child, ctx));
     });
     if (out.length === 0) {
         throw new XlsxError(
@@ -43,22 +46,9 @@ export function readIgnoredErrors(r: XmlReader, partPath: string): readonly Igno
     return out;
 }
 
-function readIgnoredError(tag: XmlStartTag, partPath: string): IgnoredError {
-    const sqref = tag.attr('sqref');
-    if (sqref === undefined || sqref.trim().length === 0) {
-        throw new XlsxError(
-            'INVALID_WORKSHEET',
-            `Missing or empty sqref on <ignoredError> in ${partPath}`,
-            { path: partPath },
-        );
-    }
-    if (parseSqref(sqref) === undefined) {
-        throw new XlsxError(
-            'INVALID_CELL_REF',
-            `Invalid sqref ${JSON.stringify(sqref)} on <ignoredError> in ${partPath}`,
-            { path: partPath, cellRef: sqref },
-        );
-    }
+function readIgnoredError(tag: XmlStartTag, ctx: PartParseContext): IgnoredError {
+    const partPath = ctx.path;
+    const sqref = readWorksheetSqref(tag, ctx);
 
     return {
         sqref,

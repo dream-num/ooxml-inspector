@@ -1,11 +1,12 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import { parseSqref } from '../../common/cell-ref.js';
+import { XlsxError } from '../../errors.js';
 
 import { decodeXstring } from '../../common/text.js';
 import {
     type DataValidation,
     readDataValidationAttributes,
     readDataValidationsAttributes,
-    validateSqref,
 } from './data-validations.js';
 import { X14, XM, type XmSqref, invalid, readSingleChild, readXmSqref } from './x14-common.js';
 
@@ -83,7 +84,14 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14DataValidati
         if (sqref) throw invalid(path, 'Unexpected element after xm:sqref');
         if (child.namespace === XM && child.name === 'sqref') {
             sqref = readXmSqref(r, child, path);
-            validateSqref(sqref.text, path);
+            if (!sqref.text.trim()) throw invalid(path, 'Empty xm:sqref on x14:dataValidation');
+            if (!parseSqref(sqref.text)) {
+                throw new XlsxError(
+                    'INVALID_CELL_REF',
+                    `Invalid xm:sqref ${JSON.stringify(sqref.text)} in ${path}`,
+                    { path, cellRef: sqref.text },
+                );
+            }
         } else if (
             child.namespace === X12AC &&
             child.name === 'list' &&

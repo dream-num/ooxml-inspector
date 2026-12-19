@@ -1,4 +1,4 @@
-import { parseSqref } from '../../common/cell-ref.js';
+import { parseSqref, parseWholeRowOrColumnSqref } from '../../common/cell-ref.js';
 import { XlsxError } from '../../errors.js';
 import type {
     DataValidation,
@@ -18,7 +18,7 @@ import { FRange } from './range.js';
 export interface FDataValidationBase {
     /** 标准规则的 sqref 属性或 x14 规则的 xm:sqref 文本。 */
     readonly sqref: string;
-    /** 按 sqref 声明顺序排列的全部作用区域。 */
+    /** 按 sqref 声明顺序排列的全部作用区域，标准规则的整行、整列简写展开至网格边界。 */
     readonly ranges: readonly FRange[];
     readonly uid: string | undefined;
     /** 省略时为 'none'。 */
@@ -62,7 +62,7 @@ export function buildDataValidations(host: WorksheetFacadeHost): readonly FDataV
     const rules: FDataValidation[] = [];
     for (const dv of worksheet.dataValidations?.dataValidations ?? []) {
         rules.push({
-            ...commonFields(host, dv, dv.sqref),
+            ...commonFields(host, dv),
             source: 'standard',
             partModel: dv,
             formula1: dv.formula1,
@@ -74,7 +74,7 @@ export function buildDataValidations(host: WorksheetFacadeHost): readonly FDataV
         if (ext.type !== 'dataValidations') continue;
         for (const dv of ext.dataValidations) {
             rules.push({
-                ...commonFields(host, dv, dv.sqref.text),
+                ...commonFields(host, dv),
                 source: 'x14',
                 partModel: dv,
                 formula1: dv.formula1?.f,
@@ -86,12 +86,10 @@ export function buildDataValidations(host: WorksheetFacadeHost): readonly FDataV
     return rules;
 }
 
-function commonFields(
-    host: WorksheetFacadeHost,
-    dv: DataValidation | X14DataValidation,
-    sqref: string,
-) {
-    const ranges = parseSqref(sqref);
+function commonFields(host: WorksheetFacadeHost, dv: DataValidation | X14DataValidation) {
+    const standard = typeof dv.sqref === 'string';
+    const sqref = standard ? dv.sqref : dv.sqref.text;
+    const ranges = standard ? parseWholeRowOrColumnSqref(sqref)?.ranges : parseSqref(sqref);
     if (!ranges) {
         throw new XlsxError(
             'INVALID_CELL_REF',

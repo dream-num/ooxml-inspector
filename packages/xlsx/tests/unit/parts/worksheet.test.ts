@@ -3036,3 +3036,50 @@ describe('长文本筛选的兼容性分支', () => {
         );
     });
 });
+
+describe('工作表标准 sqref 的整行与整列简写', () => {
+    const elements = ['protectedRange', 'dataValidation', 'ignoredError'];
+    function xml(sqref: string, names = elements) {
+        const blocks = names.map(
+            (name) =>
+                `<${name}s><${name} ${name === 'protectedRange' ? 'name="InputArea"' : ''} sqref="${sqref}"/></${name}s>`,
+        );
+        return `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/>${blocks.join('')}</worksheet>`;
+    }
+    it.each(['B:B', '3:5', ' A1  B:B 3:5 '])('保留 %s，每个元素只诊断一次', (sqref) => {
+        const ws = parseWorksheetPart(makeWorksheetPart(xml(sqref)));
+        expect(ws.protectedRanges?.[0]?.sqref).toBe(sqref);
+        expect(ws.dataValidations?.dataValidations[0]?.sqref).toBe(sqref);
+        expect(ws.ignoredErrors?.[0]?.sqref).toBe(sqref);
+        expect(ws.diagnostics).toMatchObject(
+            elements.map((element) => ({
+                code: 'INVALID_VALUE',
+                path: ws.path,
+                element,
+                attribute: 'sqref',
+                rawValue: sqref,
+            })),
+        );
+    });
+    it('完整区域不记诊断', () => {
+        expect(
+            parseWorksheetPart(makeWorksheetPart(xml('B1:B1048576 A3:XFD5'))).diagnostics,
+        ).toEqual([]);
+    });
+    it.each(elements)('%s 拒绝含非法项的列表', (name) => {
+        for (const bad of [
+            '0:1',
+            '1:1048577',
+            'A:XFE',
+            '5:3',
+            'C:A',
+            'B',
+            '3',
+            '$B:$B',
+            '01:02',
+            'A::C',
+        ]) {
+            expectError(xml(`A1 B:B ${bad}`, [name]), 'INVALID_CELL_REF');
+        }
+    });
+});

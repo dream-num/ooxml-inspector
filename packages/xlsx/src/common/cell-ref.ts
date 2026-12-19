@@ -210,6 +210,54 @@ export function parseSqref(raw: string): readonly CellRange[] | undefined {
     return ranges;
 }
 
+/** 将整行或整列简写展开至 Excel 网格边界。 */
+export function parseWholeRowOrColumnRange(raw: string): CellRange | undefined {
+    const rows = /^([1-9]\d{0,6}):([1-9]\d{0,6})$/.exec(raw);
+    if (rows) {
+        const startRow = Number(rows[1]);
+        const endRow = Number(rows[2]);
+        if (startRow > endRow || endRow > 1_048_576) return undefined;
+        return {
+            startRow,
+            endRow,
+            startCol: 1,
+            endCol: 16_384,
+            ref: formatCellRange(startRow, 1, endRow, 16_384),
+        };
+    }
+    const colon = raw.indexOf(':');
+    if (colon < 1) return undefined;
+    const startCol = parseColRef(raw.slice(0, colon));
+    const endCol = parseColRef(raw.slice(colon + 1));
+    if (startCol === undefined || endCol === undefined || startCol > endCol || endCol > 16_384)
+        return undefined;
+    return {
+        startRow: 1,
+        endRow: 1_048_576,
+        startCol,
+        endCol,
+        ref: formatCellRange(1, startCol, 1_048_576, endCol),
+    };
+}
+
+/** 按声明顺序解析允许整行、整列简写的区域列表。 */
+export function parseWholeRowOrColumnSqref(
+    raw: string,
+): { readonly ranges: readonly CellRange[]; readonly hadShorthand: boolean } | undefined {
+    const trimmed = raw.trim();
+    if (!trimmed) return undefined;
+    const ranges: CellRange[] = [];
+    let hadShorthand = false;
+    for (const token of trimmed.split(/\s+/)) {
+        const explicit = parseCellRange(token);
+        const range = explicit ?? parseWholeRowOrColumnRange(token);
+        if (!range) return undefined;
+        ranges.push(range);
+        hadShorthand ||= !explicit;
+    }
+    return { ranges, hadShorthand };
+}
+
 const ABSOLUTE_CELL_RANGE_PATTERN = /^\$?[A-Za-z]+\$?\d+(?::\$?[A-Za-z]+\$?\d+)?$/;
 
 export interface LenientCellRange {
