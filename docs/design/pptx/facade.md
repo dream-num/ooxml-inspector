@@ -104,6 +104,7 @@ export interface SlideParts {
     charts(): readonly ChartPart[];
     chartExs(): readonly ChartExPart[];
     embeddedObjects(): readonly Part[];
+    shapeMedia(): readonly Part[];
     modernComments(): readonly ModernCommentsPart[];
     notesSlide(): NotesSlidePart | undefined;
     notesMaster(): NotesMasterPart | undefined;
@@ -138,6 +139,9 @@ export class FSlide {
 - `slide.parts.notesSlide()` 仅沿当前页 `notesSlide` 关系加载（不依赖主 Part `notesMasterId`，不按页序推断路径）；`notesMaster()` 从 `notesSlide()` 查找唯一内部 `notesMaster` 关系，不回退到主 Part 的引用。
 - `slide.parts.slideLayout()` → `slideMaster()` → `theme()` 沿“单页 → 版式 → 母版 → 主题”逐级关系查找，`theme()` 不回退到主 Part 的主题，也不合并 `themeOverride`。
 - `slide.parts.modernComments()` 按根扩展中 `commentRel` 的声明顺序读取内部 `http://schemas.microsoft.com/office/2018/10/relationships/comments` 关系，保留重复引用，未声明时返回空数组。关系错误或批注结构非法在访问时抛出 `PptxError('INVALID_MODERN_COMMENTS')`，不加载作者列表。
+- `slide.parts.shapeMedia()` 收集本页形状树中 `p:nvPr` 的包内音视频目标。按声明顺序遍历根组合、嵌套组合、全部兼容分支与 OLE 预览图，不包括超链接、切换和计时节点的声音。每个对象先取标准媒体，再按扩展顺序取 `p14:media`，同一扩展先取 `embed` 再取 `link`，保留重复引用，不按播放优先级筛选。
+  - [标准关系与扩展关系](../../research/pptx/common-slide.md#媒体扩展)分别校验。WAV 和普通音频要求 `audio`，普通视频要求 `video`，QuickTime 接受两者，媒体扩展要求 Microsoft 2007 的 `media`。跳过 CD 音轨、同时省略两个关系属性的扩展和外部目标。显式空串仍按声明查找，找不到对应关系时报错。`link` 指向包内时仍收录。
+  - 返回原始 OPC `Part`，不读取载荷，全部成功后缓存数组。关系缺失或类型不符时以本页路径抛出 `PptxError('INVALID_SLIDE')`，内部目标缺失时报告目标路径。
 - `slide.parts.embeddedObjects()` 按形状树、组合及图形数据中的声明顺序遍历所有兼容分支，收集 `p:oleObj` 中声明 `p:embed` 且有 `r:id` 的内部目标，保留重复引用。跳过链接对象、外部目标及允许省略关系属性的无引用声明。关系缺失或类型并非 Strict / Transitional 的 `oleObject` 或 `package` 时以本页路径抛出 `PptxError('INVALID_SLIDE')`，内部目标不存在时报告目标路径。返回原始 OPC `Part`，不读取载荷或检查其格式，全部成功后缓存数组。
 - `slide.parts.charts()` 与 `chartExs()` 按声明顺序递归遍历形状树、组合和全部 MCE Choice 与 Fallback（保留重复引用，仅全部成功后缓存数组；与 `FGraphicFrame.chart()` / `chartEx()` 跨页共享规范路径缓存）。
 

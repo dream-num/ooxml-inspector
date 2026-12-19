@@ -37,6 +37,10 @@ ECMA-376 第四版 Part 1 §20.1.3.1–7、附录 A.4.1 与 Part 4 的 `dml-main
 
 ### 媒体扩展
 
+ECMA-376 第四版 Part 1 §15.2.2、§15.2.17 的音频和视频关系类型末段分别为 `audio` 和 `video`，均可指向包内或包外。§20.1.3 同时列出 QuickTime 音频和视频。§20.1.3.4 将 `r:link` 描述为外部引用。
+
+[MS-PPTX §2.1.1](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/922b7818-6e5f-4641-a9c5-fab4063ec124) 的媒体关系类型为 `http://schemas.microsoft.com/office/2007/relationships/media`，可从幻灯片、版式或母版显式引用包内或包外的音视频。
+
 [MS-PPTX §2.2.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/a504076c-0bb2-4aeb-b268-f380b71a74d0) 将 `p:nvPr/p:extLst/p:ext` 的 URI `{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}` 对应到 `p14:media`。
 
 - [CT_Media](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/f8b7e1cb-976e-4f38-8139-f9e5ffa826e8) 正文要求 `r:embed` 和 `r:link` 至少声明一个，同时声明时链接优先。[p14 架构](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/cc915728-85a4-46a0-a07c-eb5416a5762e) 引用 Transitional DrawingML 的 `AG_Blob`，两个属性均可选，默认空串。
