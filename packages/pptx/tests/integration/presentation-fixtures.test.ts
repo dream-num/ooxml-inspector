@@ -41,3 +41,16 @@ it('原生窗口放映保留写入的页范围、画笔颜色与放映扩展', (
     });
     expect(props?.showPr?.extLst[0]?.node.children()[0]?.name).toBe('browseMode');
 });
+
+it('原生演示文稿属性并列保留图片设置与其他扩展', () => {
+    const file = new URL(
+        '../fixtures/powerpoint-native/presentation/slides-and-size.pptx',
+        import.meta.url,
+    );
+    const props = openPresentation(readFileSync(file)).parts.presentationProperties();
+    expect(props?.extLst).toMatchObject([
+        { type: 'discardImageEditData', val: false },
+        { type: 'defaultImageDpi', val: 32767 },
+        { type: 'unknown' },
+    ]);
+});

@@ -15,6 +15,10 @@ import type { SlideContext } from '../common-slide/context.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readSlideRoot } from '../shared/slide-root.js';
 
+import { type PresentationPropertiesExtension, readPropertiesExtensions } from './extensions.js';
+
+export type { PresentationPropertiesExtension } from './extensions.js';
+
 const printTargets = [
     'slides',
     'handouts1',
@@ -61,9 +65,6 @@ export interface ShowProperties {
     readonly penClr: DrawingColor | undefined;
     readonly extLst: readonly UnknownExtension[];
 }
-
-/** 演示文稿属性 Part 的根级扩展。 @public */
-export type PresentationPropertiesExtension = UnknownExtension;
 
 /** 演示文稿属性（p:presentationPr）。Transitional 的网页发布设置可经 xmlDocument() 查看。 @public */
 export interface PresentationPropertiesPart extends XmlPartModel {
@@ -192,7 +193,7 @@ export function parsePresentationPropertiesPart(part: Part): PresentationPropert
                             clrMru = readRecentColors(ctx);
                             break;
                         case 'extLst':
-                            extLst = ctx.extensions();
+                            extLst = readPropertiesExtensions(ctx);
                             break;
                     }
                 },
