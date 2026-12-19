@@ -14,6 +14,7 @@ import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
 import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
+import { type DrawingEffectList, readDrawingEffectList } from './effects.js';
 import { UNIVERSAL_MEASURE_PATTERN } from './geometry.js';
 import { isDrawingFillTag, readDrawingFill, readDrawingLineProperties } from './shape-props.js';
 import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
@@ -94,6 +95,8 @@ export interface DrawingTextRunPr {
     readonly bmk: string | undefined;
     readonly ln: DrawingLineProperties | undefined;
     readonly fill: DrawingFill | undefined;
+    /** 文字的直接效果列表。空列表与省略不同，effectDag 由所属 Part 的 XML Tree 查看。 */
+    readonly effectLst: DrawingEffectList | undefined;
     readonly highlight: DrawingColor | undefined;
     readonly underlineLine: DrawingTextUnderlineLine | undefined;
     readonly underlineFill: DrawingTextUnderlineFill | undefined;
@@ -1043,6 +1046,7 @@ export function readRunPr(
     const attrs = readRunAttributes(tag, isStrict, errorCode, partPath);
     let ln: DrawingLineProperties | undefined;
     let fill: DrawingFill | undefined;
+    let effectLst: DrawingEffectList | undefined;
     let highlight: DrawingColor | undefined;
     let underlineLine: DrawingTextUnderlineLine | undefined;
     let underlineFill: DrawingTextUnderlineFill | undefined;
@@ -1058,6 +1062,9 @@ export function readRunPr(
         switch (child.name) {
             case 'ln':
                 ln = readDrawingLineProperties(r, child, dmlNs, errorCode, partPath);
+                return;
+            case 'effectLst':
+                effectLst = readDrawingEffectList(r, dmlNs, errorCode, partPath);
                 return;
             case 'highlight':
                 highlight = readDrawingColor(r, dmlNs, 'a:highlight', errorCode, partPath);
@@ -1111,6 +1118,7 @@ export function readRunPr(
         ...attrs,
         ln,
         fill,
+        effectLst,
         highlight,
         underlineLine,
         underlineFill,

@@ -767,3 +767,25 @@ describe('图形框架内的 OLE 声明', () => {
         expect(read(branch(branch(chart)) + embedded, strict)).toHaveLength(1);
     });
 });
+
+it('文字效果与形状效果独立，非法字符效果保留公共画布的错误路径', () => {
+    const object = (effect: string) =>
+        tree(
+            shape(
+                undefined,
+                tx.replace('<a:t>', `<a:rPr><a:effectLst>${effect}</a:effectLst></a:rPr><a:t>`),
+            ),
+        );
+    const data = parse(object('<a:softEdge rad="12700"/>'));
+    expect(data.spTree.children[0]).toMatchObject({
+        spPr: { effectLst: undefined },
+        txBody: { paragraphs: [{ runs: [{ rPr: { effectLst: { softEdge: { rad: 12700 } } } }] }] },
+    });
+    expect(() => parse(object('<a:softEdge/>'))).toThrow(
+        expect.objectContaining({
+            code: 'INVALID_PRESENTATION',
+            path,
+            cause: expect.any(DrawingMlError),
+        }),
+    );
+});
