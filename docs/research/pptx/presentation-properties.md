@@ -20,23 +20,35 @@
 | `{E76CE94A-603C-4142-B9EB-6D1370010A27}` | `p14:discardImageEditData` | [§2.3.3.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/adc484a1-6e66-459b-a53b-74ff23ad806c) 的布尔值，表示保存时是否丢弃图片编辑数据 |
 | `{D31A062A-798A-4329-ABDD-BBA856620510}` | `p14:defaultImageDpi` | [§2.3.3.3](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/50991946-13ca-4ee4-8efb-20d8f4770a17) 的无符号 32 位整数，表示保存图片时使用的默认 DPI |
 
+### 放映与图表扩展
+
+[MS-PPTX §2.2.6](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/fc79996c-7c15-4f4b-8065-4f672dd70414) 与 [§2.2.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/a504076c-0bb2-4aeb-b268-f380b71a74d0) 在 `showPr/extLst` 下定义以下扩展。§5.1 的 p14 架构导入 Transitional DrawingML。
+
+| 扩展 URI | 元素 | 声明 |
+| --- | --- | --- |
+| `{F99C55AA-B7CB-42B0-86F8-08522FDF87E8}` | `p14:browseMode` | §2.3.3.1 的可选布尔属性 `showStatus` 控制浏览模式状态栏，默认真 |
+| `{EC167BDD-8182-4AB7-AECC-EB403E3ABB37}` | `p14:laserClr` | §2.3.1.16 的激光笔颜色为 `a:CT_Color`，包含一个颜色选择项 |
+| `{2FDB2607-1784-4EEB-B798-7EB5836EED8A}` | `p14:showMediaCtrls` | §2.3.3.29 的必填布尔属性 `val` 控制放映时媒体控件的可见性 |
+
+[MS-PPTX §2.2.12](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/e32a99bd-3b80-4be6-97df-ad50ef6d2224) 在 `presentationPr/extLst` 下以 `{FD5EFAAD-0ECE-453E-9831-46B23BE46B34}` 标识 `p15:chartTrackingRefBased`。§2.4.1.1、§2.4.3.1 与 §5.2 规定 `val` 是必填布尔属性，真表示图表数据点属性与数据标签跟随引用，假表示跟随图中位置。
+
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
 ### 原生写出
 
 以[两页演示文稿](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx)为母本。通过 PowerPoint 对象模型设置窗口放映、指定范围、循环至停止、关闭旁白，指针颜色设为 RGB(12, 34, 56)。打印选项中将幻灯片加框、适应纸张、打印隐藏页设为真，保存[原生样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/show-settings.pptx)。
 
-母本的 `firstSlideNum` 为 3。设置起始页为 2 时对象模型报错，改为 3 至 4 后成功。第一页和第二页在 `showPr` 下写为 `sldRg st="1" end="2"`。另有 `loop="1"`、空的 `browse`、`penClr` 中的 `a:srgbClr val="0C2238"` 和放映扩展列表。未写出 `prnPr`。仅对核心属性中的作者和最后修改人脱敏，其他 Part 字节未变，副本复开成功。
+母本的 `firstSlideNum` 为 3。设置起始页为 2 时对象模型报错，改为 3 至 4 后成功。第一页和第二页在 `showPr` 下写为 `sldRg st="1" end="2"`。另有 `loop="1"`、空的 `browse`、`penClr` 中的 `a:srgbClr val="0C2238"` 和放映扩展列表。该列表依次写出 `browseMode showStatus="0"`、`laserClr` 内的 `a:srgbClr val="FF0000"` 和 `showMediaCtrls val="1"`。母本和原生样张根级均写出 `chartTrackingRefBased val="1"`。未写出 `prnPr`。仅对核心属性中的作者和最后修改人脱敏，其他 Part 字节未变，副本复开成功。
 
 ### 边界输入读取与重存
 
 分别基于原生样张构造独立副本。
 
-- 在 `showPr` 前插入 `<p:prnPr prnWhat="notes" clrMode="gray" frameSlides="1" scaleToFitPaper="1" hiddenSlides="1"/>`。无提示打开，重存保留五个属性值。
-- 移除属性 Part 以及对应的主文稿关系与内容类型覆盖项。无提示打开，重存重新生成属性 Part，根下只有扩展列表，原放映设置未恢复。
+- 在 `showPr` 前插入 `<p:prnPr prnWhat="notes" clrMode="gray" frameSlides="1" scaleToFitPaper="1" hiddenSlides="1"/>`。无提示打开，重存保留五个属性值，三项放映扩展与图表跟踪声明均不变。
+- 移除属性 Part 以及对应的主文稿关系与内容类型覆盖项。无提示打开，重存重新生成属性 Part，根下只有扩展列表，其中含 `chartTrackingRefBased val="1"`，原放映设置未恢复。
 
 [两页演示文稿](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx) 的原生 `discardImageEditData` 值为 0，`defaultImageDpi` 为 32767。分别只将前者改为 1，或将后者改为 0、220、4294967295。四个独立副本均无提示打开，重存后每个修改值均原样保留。未验证实际图片重采样或编辑数据的去留。
 
 ## 未实测范围
 
-未验证 Strict 重存、其他平台、实际打印输出、网页发布、最近使用颜色的写出与展台模式下的重启行为。
+未验证单独修改放映或图表扩展后的重存、放映控件显示和图表跟踪行为、Strict 重存、其他平台、实际打印输出、网页发布、最近使用颜色的写出与展台模式下的重启行为。

@@ -159,7 +159,10 @@ flowchart TB
 
 `prnPr` 与 `showPr` 保留打印、放映声明。放映方式和范围是两个独立的可选选择组，不用 `firstSlideNum` 改写范围，不解引用自定义放映。画笔颜色与最近颜色复用 DrawingML，`clrMru` 省略时为 `undefined`，显式空容器为 `[]`，保持文档顺序和重复项。仅 Transitional 接受开头的 `htmlPubPr` 与 `webPr`，校验位置和基数后跳过，内容可经 `xmlDocument()` 查看。
 
-仅在属性 Part 根级 `extLst` 识别[图片保存设置](../../research/pptx/presentation-properties.md#图片保存设置)。按扩展 URI 与 `p14` 元素名匹配，`discardImageEditData` 和 `defaultImageDpi` 分别保留显式布尔值和无符号整数。不归并重复条目，不从 DPI 声明推算图片分辨率。其他 URI 的条目按 `type: 'unknown'` 保留节点。
+按宿主、URI 和扩展元素的命名空间与名称识别[图片保存设置](../../research/pptx/presentation-properties.md#图片保存设置)及[放映与图表扩展](../../research/pptx/presentation-properties.md#放映与图表扩展)。每个已知条目要求恰有一个对应元素。不归并重复条目。当前宿主未识别的 URI 按 `type: 'unknown'` 保留节点，读取 `node` 前须按 `type` 区分。
+
+- 根级 `extLst` 中的 `discardImageEditData` 与 `defaultImageDpi` 分别保留显式布尔值和无符号整数。`chartTrackingRefBased` 保留布尔值，不推算图片分辨率或图表更新结果。
+- `showPr.extLst` 中的 `browseMode.showStatus` 省略时保留 `undefined`，与标准 `browse.showScrollbar` 独立。`showMediaCtrls.val` 必填。`laserClr.color` 按扩展架构复用 Transitional DrawingML 颜色读取器，不与画笔颜色合并。
 
 ### 3.8 `ViewPropertiesPart`（`p:viewPr`）
 

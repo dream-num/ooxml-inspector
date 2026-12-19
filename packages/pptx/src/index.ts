@@ -308,6 +308,7 @@ export type {
 export type {
     PrintProperties,
     ShowProperties,
+    ShowPropertiesExtension,
     SlideListChoice,
     SlideShowType,
     PresentationPropertiesExtension,

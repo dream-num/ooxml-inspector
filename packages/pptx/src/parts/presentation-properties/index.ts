@@ -15,9 +15,14 @@ import type { SlideContext } from '../common-slide/context.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readSlideRoot } from '../shared/slide-root.js';
 
-import { type PresentationPropertiesExtension, readPropertiesExtensions } from './extensions.js';
+import {
+    type PresentationPropertiesExtension,
+    type ShowPropertiesExtension,
+    readPropertiesExtensions,
+    readShowExtensions,
+} from './extensions.js';
 
-export type { PresentationPropertiesExtension } from './extensions.js';
+export type { PresentationPropertiesExtension, ShowPropertiesExtension } from './extensions.js';
 
 const printTargets = [
     'slides',
@@ -63,7 +68,7 @@ export interface ShowProperties {
     readonly showType: SlideShowType | undefined;
     readonly slideList: SlideListChoice | undefined;
     readonly penClr: DrawingColor | undefined;
-    readonly extLst: readonly UnknownExtension[];
+    readonly extLst: readonly ShowPropertiesExtension[];
 }
 
 /** 演示文稿属性（p:presentationPr）。Transitional 的网页发布设置可经 xmlDocument() 查看。 @public */
@@ -106,7 +111,7 @@ function readShow(ctx: SlideContext, tag: XmlStartTag): ShowProperties {
     let showType: SlideShowType | undefined;
     let slideList: SlideListChoice | undefined;
     let penClr: DrawingColor | undefined;
-    let extLst: readonly UnknownExtension[] = [];
+    let extLst: readonly ShowPropertiesExtension[] = [];
     ctx.sequence(
         tag,
         ['#showType', '#slideList', 'penClr', 'extLst'],
@@ -143,7 +148,7 @@ function readShow(ctx: SlideContext, tag: XmlStartTag): ShowProperties {
                     );
                     return;
                 case 'extLst':
-                    extLst = ctx.extensions();
+                    extLst = readShowExtensions(ctx);
                     return;
             }
             ctx.sequence(child, [], () => {}, { pmlOnly: true });
