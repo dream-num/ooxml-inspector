@@ -42,7 +42,7 @@ export interface GuideListExtension<
     readonly extLst: readonly UnknownExtension[];
 }
 
-function readList<T extends GuideListExtension['type']>(
+export function readGuideList<T extends GuideListExtension['type']>(
     r: XmlReader,
     uri: string,
     type: T,
@@ -114,19 +114,6 @@ function readList<T extends GuideListExtension['type']>(
     return result ?? fail(`Missing p15:${type} in ext`);
 }
 
-export function readPresentationExtensions(r: XmlReader, ns: string, path: string) {
-    return readExtLst(r, ns, 'INVALID_PRESENTATION', path, (_reader, _tag, uri) => {
-        switch (uri.toUpperCase()) {
-            case '{EFAFB233-063F-42B5-8137-9DF3F51BA10A}':
-                return readList(r, uri, 'sldGuideLst', 'INVALID_PRESENTATION', path);
-            case '{2D200454-40CA-4A62-9FC3-DE9A4176ACB9}':
-                return readList(r, uri, 'notesGuideLst', 'INVALID_PRESENTATION', path);
-            default:
-                return undefined;
-        }
-    });
-}
-
 export function readMasterExtensions(
     ctx: SlideContext,
     host: keyof typeof slideUris,
@@ -138,7 +125,7 @@ export function readMasterExtensions(
         extLst: tag
             ? readExtLst(r, pmlNs, code, path, (_reader, _tag, uri) =>
                   uri.toUpperCase() === slideUris[host]
-                      ? readList(r, uri, 'sldGuideLst', code, path)
+                      ? readGuideList(r, uri, 'sldGuideLst', code, path)
                       : undefined,
               )
             : [],

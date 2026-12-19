@@ -3,7 +3,9 @@ import type { DrawingTextListStyle } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
-import { type GuideListExtension, readPresentationExtensions } from '../shared/guides.js';
+import type { GuideListExtension } from '../shared/guides.js';
+import { type SectionListExtension, readPresentationExtensions } from './extensions.js';
+import { parseSlideId } from './slide-id.js';
 
 import {
     OFFICE_REL_NS,
@@ -29,8 +31,6 @@ import { readTextListStyle } from '../shared/text-list-style.js';
 
 const SLIDE_SIZE_MIN = 914400;
 const SLIDE_SIZE_MAX = 51206400;
-const SLIDE_ID_MIN = 256;
-const SLIDE_ID_MAX = 2147483647;
 const SLIDE_MASTER_ID_MIN = 2147483648;
 const BOOKMARK_ID_SEED_MIN = 1;
 const BOOKMARK_ID_SEED_MAX = 2147483647;
@@ -86,7 +86,7 @@ export type PresentationConformance = 'strict' | 'transitional';
  * 演示文稿顶层 `<p:extLst>` 的扩展条目联合类型。
  * @public
  */
-export type PresentationExtension = UnknownExtension | GuideListExtension;
+export type PresentationExtension = UnknownExtension | GuideListExtension | SectionListExtension;
 
 /**
  * 幻灯片母版引用条目（`<p:sldMasterId>`，ECMA-376 Part 1 §19.2.1.36 `CT_SlideMasterIdListEntry`）。
@@ -384,8 +384,8 @@ function readSlideIdLst(
                 { path: partPath },
             );
         }
-        const id = parseUnsignedInt(rawId);
-        if (id === undefined || id < SLIDE_ID_MIN || id > SLIDE_ID_MAX) {
+        const id = parseSlideId(rawId);
+        if (id === undefined) {
             throw new PptxError(
                 'INVALID_PRESENTATION',
                 `Invalid sldId/@id ${JSON.stringify(rawId)} in ${partPath}`,
@@ -739,7 +739,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
                     );
                     break;
                 case 'extLst':
-                    extLst = readPresentationExtensions(r, expectedNs, partPath);
+                    extLst = readPresentationExtensions(r, expectedNs, ctx);
                     break;
                 default:
                     // 未建模的可选 PresentationML 区块保留单次/顺序校验并跳过，可经 xmlDocument() 读取。
