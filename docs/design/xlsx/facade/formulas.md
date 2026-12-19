@@ -20,7 +20,7 @@
 
 ```ts
 export interface FFormula {
-    /** 规范化公式类型（沿用 OOXML FormulaType；省略 t 归一化为 'normal'）。 */
+    /** 规范化公式类型（沿用 OOXML FormulaType；区域从属格沿用主格类型，其余省略 t 时为 'normal'）。 */
     readonly type: FormulaType;
     /** 当前格生效的公式正文（不含前导 '='）：shared 从属格按 si 展开；array 非首格返回主格公式；dataTable 为 undefined。 */
     readonly text: string | undefined;
@@ -34,7 +34,7 @@ export interface FFormula {
     readonly si: number | undefined;
     /** 是否为动态数组公式（仅 array 时经主格 cm 与 xl/metadata.xml 解引用 XLDAPR 且 fDynamic === true；其余为 false）。 */
     readonly isDynamic: boolean;
-    /** 当前格自身的原始 <f> 模型（array / dataTable 非首格在 XML 中省略 <f> 时为 undefined）。 */
+    /** 当前格自身的原始 <f> 模型（保留从属格的 <f ca="1"/>，省略 <f> 时为 undefined）。 */
     readonly partModel: CellFormula | undefined;
     /** 主格的原始 <f> 模型（normal 与主格等价于 partModel；从属或区域内其余格指向主格 <f>）。 */
     readonly masterPartModel: CellFormula;
@@ -45,9 +45,11 @@ export interface FFormula {
 
 ## 3. 四类公式解析与反查规则
 
+当单元格省略 `<f>`（含缺失格），或自身 `<f>` 的 `t`、`text`、`ref`、`si` 均为 `undefined` 时，先反查覆盖当前坐标的首个多格数组或模拟运算表。命中时按从属格处理，`partModel` 保留自身声明，例如 Excel 写出的 `<f ca="1"/>` 可经 `partModel?.ca` 读取。归属不依赖 `ca` 的值。未命中时，省略 `<f>` 返回 `undefined`，空 `<f>` 按普通公式处理。
+
 ### 3.1 普通公式（`normal`）
 
-- 触发条件：当前格存在 `<f>`，且 `f.t === undefined` 或 `f.t === 'normal'`。
+- 触发条件：未按上述规则归入区域，当前格存在 `<f>`，且 `f.t === undefined` 或 `f.t === 'normal'`。
 - 返回 `type: 'normal'`、`text: f.text`、`range: undefined`、`isMaster: true`、`masterRef: cell.ref`、`si: undefined`、`isDynamic: false`、`partModel: f`、`masterPartModel: f`。
 - 若 `<f/>` 为空（`f.text === undefined`），忠实保留 `text: undefined`；普通公式不触发 `parseFormula` / `shiftFormula`。
 
@@ -70,7 +72,7 @@ export interface FFormula {
 
 1. **坐标归属**：
    - 若当前格自身携带 `<f t="array">`：作为主格返回 `isMaster: true`、`masterRef: cell.ref`、`text: f.text`、`range` 为 `f.ref` 对应的 `FRange`（省略 `ref` 时 `undefined`）、`partModel: f`、`masterPartModel: f`。
-   - 若当前格无 `<f>`（包括 XML `<sheetData>` 中完全缺失 `<c>` 的格，对齐缺失格实测）：在工作表数组/模拟运算表范围索引中查找覆盖 `(row, col)` 的首个条目；命中 `t === 'array'` 时返回 `isMaster: false`、`masterRef: master.ref`、`text: master.f.text`、`range`、`partModel: undefined`、`masterPartModel: master.f`。
+   - 数组从属格返回 `isMaster: false`、`masterRef: master.ref`、`text: master.f.text`、`range`、`partModel: cell?.f`、`masterPartModel: master.f`。
 2. **动态数组判定（`isDynamic`）**：
    - 仅当 `type === 'array'` 且主格 `masterCell.cm !== undefined` 且 `masterCell.cm > 0`（XSD `cm` 默认 `"0"` 视为未声明元数据）时，按需读取 `wb.parts.metadata()`：
      - 缺失 `xl/metadata.xml` 或 `cm` 超出 `metadata.cellMetadata` 范围（1-based）：抛出 `XlsxError('INVALID_METADATA', ..., { path, cellRef })`；
@@ -80,7 +82,7 @@ export interface FFormula {
 ### 3.4 模拟运算表（`dataTable`）
 
 - 首格（`<f t="dataTable" .../>`）返回 `type: 'dataTable'`、`text: undefined`、`range`（对应 `f.ref`）、`isMaster: true`、`masterRef: cell.ref`、`si: undefined`、`isDynamic: false`、`partModel: f`、`masterPartModel: f`。
-- 覆盖范围 `ref` 内的其余无 `<f>` 单元格（含缺失格）返回同组 `FFormula`（`isMaster: false`、`partModel: undefined`、`masterPartModel: master.f`），调用方经 `masterPartModel` 可直接核对 `dt2D`、`dtr`、`r1`、`r2`、`del1`、`del2`。
+- 按本节开头的规则命中的从属格返回同组 `FFormula`（`isMaster: false`、`partModel: cell?.f`、`masterPartModel: master.f`），调用方经 `masterPartModel` 可直接核对 `dt2D`、`dtr`、`r1`、`r2`、`del1`、`del2`。
 
 ## 4. 错误隔离与性能边界
 

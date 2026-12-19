@@ -1,6 +1,6 @@
 # 工作表公式与缓存值（`<f>` / `<v>`）
 
-公式文本存储在 `<f>` 中且不含前导 `=`，基础类型为 `ST_Xstring`（实测 Excel 打开时对 `<f>` 执行 `_xXXXX_` 解码）；缓存值类型由 `<c>` 的 `t` 属性标明：字符串结果走 `t="str"` 而非共享字符串，空字符串结果写自闭合 `<v/>`（区别于未缓存公式的无 `<v>`）。共享公式按单元格显式声明 `t="shared"` 与 `si` 归属（而非按主格 `ref` 几何覆盖），从属格省略正文或携带的正文均被主格覆盖，且 Excel 打开 XML 展开共享公式偏移越界时按 `1048576 × 16384` 网格取模回绕（不同于界面/对象模型复制公式时的 `#REF!` 坍缩）。多格数组公式、动态数组与模拟运算表的非首格均不含 `<f>`；动态数组须同时具备 `cm` 指向 `XLDAPR` 与 `fDynamic="1"`。
+公式文本存储在 `<f>` 中且不含前导 `=`，基础类型为 `ST_Xstring`（实测 Excel 打开时对 `<f>` 执行 `_xXXXX_` 解码）；缓存值类型由 `<c>` 的 `t` 属性标明：字符串结果走 `t="str"` 而非共享字符串，空字符串结果写自闭合 `<v/>`（区别于未缓存公式的无 `<v>`）。共享公式按单元格显式声明 `t="shared"` 与 `si` 归属（而非按主格 `ref` 几何覆盖），从属格省略正文或携带的正文均被主格覆盖，且 Excel 打开 XML 展开共享公式偏移越界时按 `1048576 × 16384` 网格取模回绕（不同于界面/对象模型复制公式时的 `#REF!` 坍缩）。实测多格数组的非首格可省略 `<f>`，也可携带无正文的 `<f ca="1"/>`；所测模拟运算表的非首格均省略 `<f>`；动态数组须同时具备 `cm` 指向 `XLDAPR` 与 `fDynamic="1"`。
 
 ## 规范
 
@@ -14,7 +14,7 @@
   - 落在主格 `ref` 之外但声明了 `t="shared"` 与 `si` 的单元格，其加载与处理为 **implementation-defined**；
   - 同表多个主格的 `ref` 不应重叠。
 - **数组公式与动态数组（ECMA-376 Part 1 §18.17.2.7、`[MS-XLSX]` `CT_DynamicArrayProperties`）**：
-  - 数组公式（`t="array"`）通过首格 `ref` 声明覆盖区域，区域内其余单元格不写 `<f>`；
+  - 数组公式（`t="array"`）通过首格 `ref` 声明覆盖区域，区域内其余单元格不重复存储公式正文；
   - 动态数组由单元格 1-based 属性 `cm` 经 `xl/metadata.xml` 指向 `XLDAPR` 与 `<xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/>`（详见 [metadata.md](../metadata.md)）；`[MS-XLSX]` 要求读取方忽略 `fCollapsed`、写入方固定置 `0`。
 - **缓存值 `<v>`**：公式单元格的 `<v>` 存储上次求值后的缓存结果；`<c>` 的 `t` 属性描述该缓存值的类型（数值省略 `t`、字符串用 `t="str"`、布尔用 `t="b"`、错误用 `t="e"`）。`<v>` 可省略（表示未缓存）。
 
@@ -57,7 +57,7 @@
 - 字符串缓存走 `t="str"` 而非共享字符串：`B2` 直接在 `<v>` 内写出 `OK`，不写入 `sharedStrings.xml`。
 - 空字符串缓存写自闭合 `<v/>`：`B3`（`=IF(A1>5,"","NO")`）写出 `t="str"` 与自闭合 `<v/>`，可与无 `<v>` 的未缓存公式区分。
 - 共享公式主/从分工：主格 `C1` 携带 `t="shared" ref="C1:C4" si="0"` 与公式文本 `A1*2`；从属格 `C2:C4` 仅写自闭合 `<f t="shared" si="0"/>`（无公式文本），每格各自携带对应的缓存 `<v>`。
-- 多格数组公式的非首格无 `<f>`：`D1` 写出 `<f t="array" ref="D1:D2">A1:A2+1</f><v>11</v>`，区域内其余格 `D2` 仅写出 `<c r="D2"><v>21</v></c>`，不含 `<f>` 元素。
+- 本例多格数组公式的非首格无 `<f>`：`D1` 写出 `<f t="array" ref="D1:D2">A1:A2+1</f><v>11</v>`，区域内其余格 `D2` 仅写出 `<c r="D2"><v>21</v></c>`，不含 `<f>` 元素。
 
 #### 2. 多格/单格数组、动态数组、阻塞 `#SPILL!` 与模拟运算表（`t="dataTable"`）
 
@@ -80,9 +80,24 @@
 - 同表单元格引用（`=A1*2`）与常量定义名称（`=A1*LocalRate`）写出 `<f t="shared" ref="..." si="0">...</f>`；
 - 跨表引用（`='Sheet 2'!A1`、`='S3'!A1`）、3D 引用（`=SUM('Sheet 2:S3'!A1)`）、表格结构化引用（`=SUM(OrdersTable[Price])+B2`、`=OrdersTable[@Price]+B2`）与指向区域的定义名称（`=A1+SalesTotal`）均逐格写出独立普通 `<f>`，不生成 `t="shared"`。
 
+#### 4. 易失性 OFFSET 数组的从属格
+
+[原生 OFFSET 样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/volatile-array-followers.xlsx)由 Excel for Mac 16.115.3（构建号 16.115.26112915）新建。在 `A1:A3` 依次写入 1、2、3，通过 AppleScript 分别向 `C1` 的 `formula2` 和 `D1:D3` 的 `formula array` 写入 `=OFFSET(A1,0,0,3,1)`。两列的值均为 1、2、3，脱敏副本重新打开后读数相同。
+
+| 区域 | 对象模型 | `xl/worksheets/sheet1.xml` |
+| --- | --- | --- |
+| 动态数组 `C1:C3` | 仅 `C1` 的 `formula` 返回上述公式，`C2:C3` 为空，三格 `has array` 均为 `false` | `C1` 带 `cm="1"`，写出 `<f t="array" aca="1" ref="C1:C3" ca="1">OFFSET(A1,0,0,3,1)</f>` |
+| 传统 CSE 数组 `D1:D3` | 三格 `formula` 均返回上述公式，`has array` 均为 `true` | `D1` 无 `cm`，写出 `<f t="array" aca="1" ref="D1:D3" ca="1">OFFSET(A1,0,0,3,1)</f>` |
+
+两列非首格均写出 `<f ca="1"/>`，其后为各自的缓存值，如 `<c r="C2"><f ca="1"/><v>2</v></c>`。四个 `<f>` 均无正文，也没有 `t`、`ref` 或 `si`。
+
+### OFFSET 动态数组对照重存
+
+在[动态数组母本](../../../../packages/xlsx/tests/fixtures/excel-native/workbook/dynamic-array-metadata.xlsx)的副本中，将前三行替换为上述 A、C 两列的单元格，保留第 4 行起的内容、元数据与计算链。另一副本仅删除 `C2`、`C3` 的 `<f ca="1"/>`。同一版本 Excel 串行打开两份副本，均无修复提示。`C1:C3` 的 `formula`、`has array` 和值均与上表动态数组一致。重存后两份文件的 `C1` 均保留 `cm="1"`、数组范围与公式正文，`C2`、`C3` 均写出 `<f ca="1"/>` 和缓存值 2、3，省略该元素的对照组也补写了它。
+
 ### 边界输入读取与重存
 
-以下均基于上述原生样张做单变量 XML 构造（移除 `calcChain.xml` 及其关系与内容类型），在 Excel 16.115.3 中打开、读取对象模型并（除表中标注外）重存验证：
+以下各组基于相应原生样张做单变量 XML 构造（移除 `calcChain.xml` 及其关系与内容类型），在 Excel 16.115.3 中打开、读取对象模型并（除表中标注外）重存验证：
 
 #### 1. 合法边界输入（无修复弹窗）
 
@@ -114,5 +129,7 @@
 | `cm="1"` 存在但包内缺失 `xl/metadata.xml` | 修复后移除 `cm` 关联并降级为传统 CSE 数组（`has array = true`） |
 
 ## 未实测范围
+
+本次 OFFSET 对照未覆盖其他易失性函数、模拟运算表从属格带空 `<f>`、数组从属格带 `<f/>` 或显式 `t="normal"` 的输入。
 
 Windows Excel、Excel for the Web、Strict 命名空间写出、未缓存共享公式的重存输出、`bx="1"`、`del1` / `del2`（模拟运算表输入格被删除）、外部链接 `[1]Sheet1!A1` 强行写成 `t="shared"` 以及同表两个主格 `ref` 重叠均未实测。动态数组 `xl/metadata.xml` 区块结构另见 [metadata.md](../metadata.md)，公式表达式文法与 `copy range` 偏移规则见 [formula-syntax.md](../formula-syntax.md)。
