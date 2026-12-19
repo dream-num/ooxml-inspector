@@ -51,3 +51,28 @@ it('原生按段落出现动画保留构建声明和时间节点原文', () => {
     });
     expect(slide.xmlDocument().findFirst('tnLst')?.rawStr()).toContain('<p:spTgt spid="2">');
 });
+
+it('原生飞入动画保留可见性设置和水平、垂直关键帧的字符串表达式', () => {
+    const file = new URL('../fixtures/powerpoint-native/timing/fly-in.pptx', import.meta.url);
+    const slide = openPresentation(readFileSync(file)).slideAt(1)?.parts.slide;
+    let nodes = slide?.timing?.tnLst;
+    for (const type of ['par', 'seq', 'par', 'par', 'par']) {
+        const current = nodes?.[0];
+        if (!current || !('cTn' in current)) expect.fail('缺少容器节点');
+        expect(current.type).toBe(type);
+        nodes = current.cTn.childTnLst;
+    }
+    expect(nodes).toMatchObject([
+        { type: 'set', to: { type: 'strVal', val: 'visible' } },
+        ...['ppt_x', 'ppt_y'].map((name) => ({
+            type: 'anim',
+            calcmode: 'lin',
+            valueType: 'num',
+            cBhvr: { attrNameLst: [name], cTn: { dur: 500 } },
+            tavLst: [
+                { tm: 0, val: { type: 'strVal', val: name === 'ppt_x' ? '#ppt_x' : '1+#ppt_h/2' } },
+                { tm: 100000, val: { type: 'strVal', val: `#${name}` } },
+            ],
+        })),
+    ]);
+});
