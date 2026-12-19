@@ -678,20 +678,36 @@ function readColumnAlternatives(
     return recognized ? alt : undefined;
 }
 
-function readFilterValue(r: XmlReader, tag: XmlStartTag, path: string, code: XlsxErrorCode) {
-    if (tag.namespace === X14) {
+function readFilterValue(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    code: XlsxErrorCode,
+    inBranch: boolean,
+) {
+    if (inBranch) {
         r.readChildren((child) => {
-            throw new XlsxError(code, `Unexpected <${child.name}> in x14:${tag.name} in ${path}`, {
-                path,
-            });
+            throw new XlsxError(
+                code,
+                `Unexpected <${child.name}> inside <${tag.name}> in ${path}`,
+                {
+                    path,
+                },
+            );
         });
     }
     const raw = tag.attr('val');
     return raw === undefined ? undefined : decodeXstring(raw);
 }
 
-function readFilter(r: XmlReader, tag: XmlStartTag, path: string, code: XlsxErrorCode): Filter {
-    return { type: 'filter', val: readFilterValue(r, tag, path, code) };
+function readFilter(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    code: XlsxErrorCode,
+    inBranch: boolean,
+): Filter {
+    return { type: 'filter', val: readFilterValue(r, tag, path, code, inBranch) };
 }
 
 function readFilterValues(
@@ -705,7 +721,7 @@ function readFilterValues(
     r.readChildren((child) => {
         if (!isFilterNamespace(child.namespace)) return;
         if (child.name === 'filter' && child.namespace === namespace)
-            filters.push(readFilter(r, child, path, code));
+            filters.push(readFilter(r, child, path, code, true));
         else other = true;
     });
     if (other && (namespace !== X14 || filters.length))
@@ -864,7 +880,7 @@ function readFilters(
             if (!recognized) return;
             filters.push({ type: 'alternateContent', ...alt });
         } else if (child.name === 'filter' && (extended ? child.namespace === X14 : standard)) {
-            filters.push(readFilter(r, child, partPath, errorCode));
+            filters.push(readFilter(r, child, partPath, errorCode, position !== 'direct'));
         } else {
             if (position !== 'direct' && isFilterNamespace(child.namespace))
                 unexpected = child.name;
@@ -945,8 +961,9 @@ function readCustomFilters(
     position: 'direct' | 'fallback' = 'direct',
 ): CustomFilters {
     const customFilters: CustomFilter[] = [];
+    const inBranch = tag.namespace === X14 || position === 'fallback';
     r.readChildren((child) => {
-        if (tag.namespace === X14 || position === 'fallback') {
+        if (inBranch) {
             if (child.namespace !== tag.namespace || child.name !== 'customFilter')
                 throw new XlsxError(
                     errorCode,
@@ -970,7 +987,7 @@ function readCustomFilters(
                 partPath,
                 errorCode,
             ),
-            val: readFilterValue(r, child, partPath, errorCode),
+            val: readFilterValue(r, child, partPath, errorCode, inBranch),
         });
     });
 
