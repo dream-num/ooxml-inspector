@@ -64,8 +64,7 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
 
 ## 未实测范围
 
-- Excel for Mac 16.115.3（16.115.26112915）复测时仍占用一份先前的临时文件。上述两例和在柱形图首个系列中紧邻重复 `<c:invertIfNegative val="0"/>` 的对照均等待打开超时。上表依据此前的往返文件，两份输入的各 Part 均与复测输入相同。重复声明是否触发修复及重存结果未确认。其他系列类型和顺序组合未实测。
-
+- 重复声明系列单次子元素（如柱形图首个系列紧邻重复 `<c:invertIfNegative val="0"/>`）是否触发修复弹窗及重存结果未实测，其他系列类型与顺序组合（含 `<c:extLst>` 之后出现单次子元素或 `idx`/`order` 互换）未实测。
 - Windows Excel、Excel for the Web 与 LibreOffice Calc 生成的 ChartML 差异，以及 Strict 写出均未实测。样式分支的重存结果见[图表样式](./chart-styles.md)。
 - 三维柱形图和三维面积图的底面、墙面、系列与点的图片选项见[专项实测](./chart-surfaces.md)。
 - 组合图、多级分类（`multiLvlStrRef`）、日期轴的刻度与单位设置、误差线（`errBars`）与趋势线（`trendline`）未在 Excel 实测（相关元素类型与顺序约束依据 ECMA-376 4th Edition Strict/Transitional `dml-chart.xsd`）。
