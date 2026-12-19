@@ -210,9 +210,9 @@ describe('drawingml/theme (parseThemePart & color primitives)', () => {
         expectThemeError(
             `<a:theme xmlns:a="${DRAWINGML_MAIN_NS}"><a:themeElements><a:clrScheme name="O">${makeColorSlots(false).replace('0E2841', 'ZZZZZZ')}</a:clrScheme>${MINIMAL_FONT_SCHEME}${MINIMAL_FMT_SCHEME}</a:themeElements></a:theme>`,
         );
-        // Invalid pitchFamily
+        // Invalid pitchFamily (out of xsd:byte range)
         expectThemeError(
-            `<a:theme xmlns:a="${DRAWINGML_MAIN_NS}"><a:themeElements><a:clrScheme name="O">${makeColorSlots(false)}</a:clrScheme>${MINIMAL_FONT_SCHEME.replace('pitchFamily="34"', 'pitchFamily="99"')}${MINIMAL_FMT_SCHEME}</a:themeElements></a:theme>`,
+            `<a:theme xmlns:a="${DRAWINGML_MAIN_NS}"><a:themeElements><a:clrScheme name="O">${makeColorSlots(false)}</a:clrScheme>${MINIMAL_FONT_SCHEME.replace('pitchFamily="34"', 'pitchFamily="128"')}${MINIMAL_FMT_SCHEME}</a:themeElements></a:theme>`,
         );
         // Fewer than 3 fill styles
         expectThemeError(
