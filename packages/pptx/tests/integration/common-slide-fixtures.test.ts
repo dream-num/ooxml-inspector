@@ -259,7 +259,18 @@ it('原生嵌入工作簿在 VML 分支省略预览，在回退分支独立引�
             import.meta.url,
         ),
     );
-    const slide = openPresentation(bytes).slideAt(0)?.parts.slide;
+    const pres = openPresentation(bytes);
+    const page = pres.slideAt(0);
+    const targets = page?.parts.embeddedObjects();
+    expect(targets).toHaveLength(2);
+    expect(targets?.[0]).toBe(targets?.[1]);
+    expect(targets?.[0]?.contentType).toBe(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    expect(targets?.[0]?.path).toMatch(/^\/ppt\/embeddings\/.*\.xlsx$/);
+    expect(targets?.[0]).toBe(page?.rawPart.resolveRel('rId2'));
+    expect(pres.slideAt(1)?.parts.embeddedObjects()).toEqual([]);
+    const slide = page?.parts.slide;
     const frame = slide?.cSld.spTree.children.find((item) => item.type === 'graphicFrame');
     const shared = {
         type: 'oleObj',

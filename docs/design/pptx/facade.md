@@ -103,6 +103,7 @@ export interface SlideParts {
     readonly slide: SlidePart;
     charts(): readonly ChartPart[];
     chartExs(): readonly ChartExPart[];
+    embeddedObjects(): readonly Part[];
     modernComments(): readonly ModernCommentsPart[];
     notesSlide(): NotesSlidePart | undefined;
     notesMaster(): NotesMasterPart | undefined;
@@ -137,6 +138,7 @@ export class FSlide {
 - `slide.parts.notesSlide()` 仅沿当前页 `notesSlide` 关系加载（不依赖主 Part `notesMasterId`，不按页序推断路径）；`notesMaster()` 从 `notesSlide()` 查找唯一内部 `notesMaster` 关系，不回退到主 Part 的引用。
 - `slide.parts.slideLayout()` → `slideMaster()` → `theme()` 沿“单页 → 版式 → 母版 → 主题”逐级关系查找，`theme()` 不回退到主 Part 的主题，也不合并 `themeOverride`。
 - `slide.parts.modernComments()` 按根扩展中 `commentRel` 的声明顺序读取内部 `http://schemas.microsoft.com/office/2018/10/relationships/comments` 关系，保留重复引用，未声明时返回空数组。关系错误或批注结构非法在访问时抛出 `PptxError('INVALID_MODERN_COMMENTS')`，不加载作者列表。
+- `slide.parts.embeddedObjects()` 按形状树、组合及图形数据中的声明顺序遍历所有兼容分支，收集 `p:oleObj` 中声明 `p:embed` 且有 `r:id` 的内部目标，保留重复引用。跳过链接对象、外部目标及允许省略关系属性的无引用声明。关系缺失或类型并非 Strict / Transitional 的 `oleObject` 或 `package` 时以本页路径抛出 `PptxError('INVALID_SLIDE')`，内部目标不存在时报告目标路径。返回原始 OPC `Part`，不读取载荷或检查其格式，全部成功后缓存数组。
 - `slide.parts.charts()` 与 `chartExs()` 按声明顺序递归遍历形状树、组合和全部 MCE Choice 与 Fallback（保留重复引用，仅全部成功后缓存数组；与 `FGraphicFrame.chart()` / `chartEx()` 跨页共享规范路径缓存）。
 
 ### 3.4 画布对象门面 `FSlideObject`

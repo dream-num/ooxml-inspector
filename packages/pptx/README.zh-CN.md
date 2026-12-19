@@ -100,6 +100,7 @@ const slide = pres.slideAt(0);
 if (slide) {
     // 收集该页全部分支的标准图表与扩展图表（保留重复引用）
     console.log(slide.parts.charts().length, slide.parts.chartExs().length);
+    console.log(slide.parts.embeddedObjects().map((part) => part.path));
 
     // 任意 DrawingTextBody 均可经纯函数转纯文本
     for (const obj of slide.parts.notesSlide()?.cSld.spTree.children ?? []) {
@@ -143,6 +144,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 | `ppt/theme/theme*.xml` | `pres.parts.theme()` / `slide.parts.theme()` | `ThemePart` |
 | `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
 | `ppt/charts/chartEx*.xml` | `slide.parts.chartExs()` | `ChartExPart` |
+| `ppt/embeddings/*` | `slide.parts.embeddedObjects()` | OPC `Part` |
 | `docProps/core.xml` | `pres.parts.coreProperties()` | `CoreProperties` |
 
 另重导出纯文本辅助函数 `drawingTextBodyToPlainText`。
@@ -150,6 +152,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 ## 使用边界
 
 - **页码与隐藏页**：`slide.slideNumber` 从 `pres.firstSlideNum`（XML 省略时默认 `1`）起连续编号，隐藏页仍占号；`pres.slideEntries` 仅读取条目元信息，不触发加载幻灯片 Part。
+- **嵌入对象**：`slide.parts.embeddedObjects()` 按声明顺序返回所有分支中 `p:oleObj` 的包内嵌入目标（原始 OPC `Part`），保留重复引用。同一工作簿可能出现两次。跳过链接对象和外部目标，不读取或激活载荷。关系缺失、类型错误或内部目标缺失会抛出 `PptxError('INVALID_SLIDE')`。
 - **MCE 分支展开**：`slide.objects()` 仅展开受支持命名空间（当前页 Transitional / Strict 核心命名空间与 ChartEx `cx`/`cx1`）命中的生效分支；要求其他扩展命名空间（如 `cx2`）的 `Choice` 会跳过并回落 `Fallback`。检查全部原始分支请访问 `slide.parts.slide.cSld.spTree`、`slide.parts.charts()` 或 `slide.parts.chartExs()`。
 - **主题不回退也不合并覆盖**：`slide.parts.theme()` 仅沿 `slide → slideLayout → slideMaster → theme` 读取，不回退到 `pres.parts.theme()`，也不合并 `themeOverride`；同理 `slide.parts.notesMaster()` 仅沿本页备注页查找，不回退到主 Part 的 `notesMasterId`。
 - **区分省略与默认值**：Part Model 中未声明的属性保留 `undefined`（例如核对文本框是否显式声明 `txBox="0"` 请读 `shape.partModel.cNvSpPr.txBox`）；不计算占位符跨层继承或主题色推导。

@@ -100,6 +100,7 @@ const slide = pres.slideAt(0);
 if (slide) {
     // Collect standard and extended charts across all branches (preserving duplicates)
     console.log(slide.parts.charts().length, slide.parts.chartExs().length);
+    console.log(slide.parts.embeddedObjects().map((part) => part.path));
 
     // Extract plain text from any DrawingTextBody
     for (const obj of slide.parts.notesSlide()?.cSld.spTree.children ?? []) {
@@ -143,6 +144,7 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/theme/theme*.xml` | `pres.parts.theme()` / `slide.parts.theme()` | `ThemePart` |
 | `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
 | `ppt/charts/chartEx*.xml` | `slide.parts.chartExs()` | `ChartExPart` |
+| `ppt/embeddings/*` | `slide.parts.embeddedObjects()` | OPC `Part` |
 | `docProps/core.xml` | `pres.parts.coreProperties()` | `CoreProperties` |
 
 Also re-exports `drawingTextBodyToPlainText`.
@@ -150,6 +152,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 ## Caveats & Boundaries
 
 - **Slide numbering and hidden slides**: `slide.slideNumber` counts continuously from `pres.firstSlideNum` (default `1` when omitted in XML), including hidden slides. `pres.slideEntries` reads entry metadata only without loading slide parts.
+- **Embedded objects**: `slide.parts.embeddedObjects()` returns raw OPC `Part` instances for internal targets of embedded `p:oleObj` declarations across all branches in declaration order. The same workbook can appear twice. It skips linked objects and external targets without reading or activating payloads. Missing relationships, incorrect relationship types, and missing internal targets throw `PptxError('INVALID_SLIDE')`.
 - **MCE branch folding**: `slide.objects()` expands only the effective branch matched by supported namespaces (the slide's Transitional / Strict core namespaces plus ChartEx `cx` and `cx1`); `Choice` branches requiring other namespaces (such as `cx2`) are skipped and fall back to `Fallback`. Inspect `slide.parts.slide.cSld.spTree`, `slide.parts.charts()`, or `slide.parts.chartExs()` for all raw branches.
 - **No fallback or override merging for themes and masters**: `slide.parts.theme()` follows `slide → slideLayout → slideMaster → theme` without falling back to `pres.parts.theme()` or merging `themeOverride`. Likewise, `slide.parts.notesMaster()` follows only the slide's notes slide without falling back to the presentation's `notesMasterId`.
 - **Omitted vs. default values**: Omitted optional attributes remain `undefined` in Part Models (for example, check `shape.partModel.cNvSpPr.txBox` to distinguish omitted vs. explicit `false`). Placeholder inheritance and theme-color resolution are not computed.
