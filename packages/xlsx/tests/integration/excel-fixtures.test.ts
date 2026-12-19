@@ -2971,12 +2971,12 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
-    it('图表默认字体的 pitchFamily 不在枚举中时按需报告图表错误', () => {
+    it('图表默认字体的 pitchFamily 超出 xsd:byte 范围时按需报告图表错误', () => {
         const files = unzipSync(loadFixture('excel-native/drawing/paragraph-defaults.xlsx'));
         const key = 'xl/charts/chart1.xml';
         const xml = strFromU8(files[key] ?? new Uint8Array());
         files[key] = strToU8(
-            xml.replace('<a:latin typeface="Arial"', '<a:latin typeface="Arial" pitchFamily="99"'),
+            xml.replace('<a:latin typeface="Arial"', '<a:latin typeface="Arial" pitchFamily="128"'),
         );
         const parts = openWorkbook(zipSync(files)).worksheetAt(0)?.parts;
         expect(() => parts?.charts()).toThrowError(

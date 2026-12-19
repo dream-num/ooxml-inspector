@@ -1110,3 +1110,104 @@ describe('图表样式分支', () => {
         expectChartError(wrap(xml.startsWith(chart) ? xml : xml + chart));
     });
 });
+
+describe('原生 Office 图表兼容（#173 / #174）', () => {
+    it('接受 Excel 16 原生写出的 <c:extLst> 位于 <c:showDLblsOverMax> 之前（零诊断）', () => {
+        const parsed = parseChartXml(`
+            <c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:a="${DRAWINGML_MAIN_NS}">
+              <c:chart>
+                <c:plotArea>
+                  <c:pieChart><c:ser><c:idx val="0"/><c:order val="0"/></c:ser></c:pieChart>
+                </c:plotArea>
+                <c:dispBlanksAs val="gap"/>
+                <c:extLst>
+                  <c:ext uri="{56B9EC1D-385E-4148-901F-78D8002777C0}" xmlns:c16r3="http://schemas.microsoft.com/office/drawing/2017/03/chart">
+                    <c16r3:dataDisplayOptions16><c16r3:dispNaAsBlank val="1"/></c16r3:dataDisplayOptions16>
+                  </c:ext>
+                </c:extLst>
+                <c:showDLblsOverMax val="0"/>
+              </c:chart>
+            </c:chartSpace>
+        `);
+        expect(parsed.diagnostics).toEqual([]);
+        expect(parsed.chart.dispBlanksAs).toBe('gap');
+        expect(parsed.chart.showDLblsOverMax).toBe(false);
+        expect(parsed.chart.extLst).toEqual([
+            {
+                type: 'dataDisplayOptions16',
+                uri: '{56B9EC1D-385E-4148-901F-78D8002777C0}',
+                dispNaAsBlank: true,
+            },
+        ]);
+    });
+
+    it('仍拒绝重复 <c:extLst>、重复 <c:showDLblsOverMax> 或前置元素出现在两者之后', () => {
+        const plot =
+            '<c:plotArea><c:pieChart><c:ser><c:idx val="0"/><c:order val="0"/></c:ser></c:pieChart></c:plotArea>';
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart>${plot}<c:extLst/><c:extLst/></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart>${plot}<c:extLst/><c:showDLblsOverMax val="0"/><c:showDLblsOverMax val="1"/></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart>${plot}<c:extLst/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart>${plot}<c:showDLblsOverMax val="0"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`,
+        );
+    });
+
+    it('接受原生 PowerPoint 16 写出的有符号 32 位负整数 <c:axId> 与 <c:crossAx> 并保留原值（零诊断）', () => {
+        const parsed = parseChartXml(`
+            <c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:a="${DRAWINGML_MAIN_NS}">
+              <c:chart>
+                <c:plotArea>
+                  <c:barChart>
+                    <c:barDir val="col"/><c:grouping val="clustered"/>
+                    <c:ser><c:idx val="0"/><c:order val="0"/></c:ser>
+                    <c:axId val="-2131847080"/><c:axId val="-2132247848"/>
+                  </c:barChart>
+                  <c:catAx><c:axId val="-2131847080"/><c:scaling/><c:axPos val="b"/><c:crossAx val="-2132247848"/></c:catAx>
+                  <c:valAx><c:axId val="-2132247848"/><c:scaling/><c:axPos val="l"/><c:crossAx val="-2131847080"/></c:valAx>
+                </c:plotArea>
+              </c:chart>
+            </c:chartSpace>
+        `);
+        expect(parsed.diagnostics).toEqual([]);
+        const plot = parsed.chart.plotArea.charts[0];
+        if (plot?.type !== 'barChart') expect.unreachable();
+        expect(plot.axIds).toEqual([-2131847080, -2132247848]);
+        expect(parsed.chart.plotArea.axes.map((a) => [a.axId, a.crossAx])).toEqual([
+            [-2131847080, -2132247848],
+            [-2132247848, -2131847080],
+        ]);
+    });
+
+    it('保留无符号 32 位上限且拒绝越界或非法 <c:axId> / <c:crossAx>', () => {
+        const parsed = parseChartXml(`
+            <c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}">
+              <c:chart>
+                <c:plotArea>
+                  <c:barChart><c:barDir val="col"/><c:axId val="-2147483648"/><c:axId val="4294967295"/></c:barChart>
+                  <c:catAx><c:axId val="-2147483648"/><c:scaling/><c:axPos val="b"/><c:crossAx val="4294967295"/></c:catAx>
+                  <c:valAx><c:axId val="4294967295"/><c:scaling/><c:axPos val="l"/><c:crossAx val="-2147483648"/></c:valAx>
+                </c:plotArea>
+              </c:chart>
+            </c:chartSpace>
+        `);
+        const plot = parsed.chart.plotArea.charts[0];
+        if (plot?.type !== 'barChart') expect.unreachable();
+        expect(plot.axIds).toEqual([-2147483648, 4294967295]);
+
+        // Below INT32_MIN or above UINT32_MAX or non-integer must still fail fast
+        for (const bad of ['-2147483649', '4294967296', '1.5', '0x10', '']) {
+            expectChartError(
+                `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:barChart><c:barDir val="col"/><c:axId val="${bad}"/><c:axId val="2"/></c:barChart></c:plotArea></c:chart></c:chartSpace>`,
+            );
+            expectChartError(
+                `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart/><c:valAx><c:axId val="1"/><c:scaling/><c:axPos val="l"/><c:crossAx val="${bad}"/></c:valAx></c:plotArea></c:chart></c:chartSpace>`,
+            );
+        }
+    });
+});

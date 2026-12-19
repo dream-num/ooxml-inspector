@@ -39,6 +39,11 @@ Excel for Mac 在形状文本中分别写出拉丁、东亚和符号字体。同
 
 脱敏后重开四表样张的副本，八项字体名称均与设置值相同。重存后的四个绘图 XML 与脱敏前逐字节一致。用 openpyxl 3.1.3 另存四表样张，四个绘图中均未保留原有的 `xdr:sp` 形状。
 
+在超出 `ST_PitchFamily` 18 值枚举但合法的 `xsd:byte` 范围内，亦在原生 Office 文件中观测并经真机实测（Excel / PowerPoint for Mac `16.115.3 (16.115.26112915)`）：
+
+- 原生文件记录：Microsoft Excel 写出 `<a:latin typeface="宋体" panose="02010600030101010101" pitchFamily="7" charset="-122"/>`；Microsoft Office PowerPoint `16.0000` 写出 `<a:latin typeface="Helvetica Neue Light" pitchFamily="-84" charset="0"/>`；Microsoft Macintosh PowerPoint `16.0000` 写出 `<a:ea typeface="ヒラギノ角ゴ Pro W3" pitchFamily="-111" charset="-128"/>`。
+- 真机重存验证：PowerPoint for Mac `16.115.3` 打开含 `pitchFamily="-84"` 的原生演示文稿**无修复弹窗**，重存后原样保留 `pitchFamily="-84"`；Excel for Mac `16.115.3` 单变量探测将图表 `<a:latin typeface="+mn-lt" pitchFamily="7"/>` 打开**无修复弹窗**，重存后原样保留 `pitchFamily="7"`（`pitchFamily="-111"` 仅观测自原生 PowerPoint 16 文件，未单独重存）。
+
 ## 未实测范围
 
 未实测 Windows、网页版、原生 Strict、字体缺失时的替代、不同字体安装环境下的属性值、复杂文字字体的附加属性、非法属性的重存或实际显示效果。

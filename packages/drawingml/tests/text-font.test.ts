@@ -49,8 +49,8 @@ describe('DrawingML 字体声明', () => {
             expect(p?.endParaRPr).toMatchObject({ latin: undefined, cs: { typeface: '+mj-cs' } });
         },
     );
-    it.each([0, 1, 2, 16, 17, 18, 32, 33, 34, 48, 49, 50, 64, 65, 66, 80, 81, 82])(
-        '接受 pitchFamily %i',
+    it.each([-128, -111, -84, -1, 0, 1, 2, 3, 7, 16, 34, 82, 99, 127])(
+        '接受合法 xsd:byte pitchFamily %i（含原生 Office 写出值）',
         (value) => {
             const p = paragraph(
                 `<a:endParaRPr><a:latin typeface="A" pitchFamily="${value}"/></a:endParaRPr>`,
@@ -64,9 +64,10 @@ describe('DrawingML 字体声明', () => {
         '<a:latin typeface="A" charset="128"/>',
         '<a:sym typeface="A" charset="0x86"/>',
         '<a:cs typeface="A" charset=""/>',
-        '<a:sym typeface="A" pitchFamily="3"/>',
-        '<a:ea typeface="A" pitchFamily="-1"/>',
+        '<a:sym typeface="A" pitchFamily="-129"/>',
+        '<a:ea typeface="A" pitchFamily="128"/>',
         '<a:cs typeface="A" pitchFamily="82.0"/>',
+        '<a:latin typeface="A" pitchFamily=""/>',
         '<a:ea typeface="A" panose="020B060402020202020"/>',
         '<a:cs typeface="A" panose="020B060402020202020G"/>',
         '<a:sym typeface="A" panose="020B06040202020202040"/>',

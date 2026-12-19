@@ -434,6 +434,7 @@ function readChart(r: XmlReader, ctx: ChartParseContext): Chart {
     let dispBlanksAs: 'span' | 'gap' | 'zero' | undefined;
     let showDLblsOverMax: boolean | undefined;
     let extLst: readonly ChartExtension[] = [];
+    let hasExtLst = false;
     let stage = 0;
 
     r.readChildren((child) => {
@@ -502,11 +503,27 @@ function readChart(r: XmlReader, ctx: ChartParseContext): Chart {
                 );
                 return;
             case 'showDLblsOverMax':
-                advance(12);
+                if (showDLblsOverMax !== undefined) {
+                    throw new DrawingMlError(
+                        'INVALID_CHART',
+                        `Duplicate <c:showDLblsOverMax> in <c:chart> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                // Excel 16 原生写出含 c16r3:dataDisplayOptions16 时常将 <c:extLst> 置于 <c:showDLblsOverMax> 之前。
+                stage = Math.max(stage, 12);
                 showDLblsOverMax = readChartBoolean(child, '<c:showDLblsOverMax>', partPath);
                 return;
             case 'extLst':
-                advance(13);
+                if (hasExtLst) {
+                    throw new DrawingMlError(
+                        'INVALID_CHART',
+                        `Duplicate <c:extLst> in <c:chart> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                stage = Math.max(stage, 12);
+                hasExtLst = true;
                 extLst = readChartExtLst(r, cNs, partPath);
                 return;
         }
