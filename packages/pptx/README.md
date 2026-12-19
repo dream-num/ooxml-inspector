@@ -110,7 +110,7 @@ if (slide) {
     // Read the unmodeled timing tree on demand
     console.log(slide.xmlDocument().findFirst('timing')?.rawStr());
 }
-console.log(pres.rawPackage.part('/ppt/presProps.xml')?.text());
+console.log(pres.rawPackage.part('/ppt/viewProps.xml')?.text());
 ```
 
 ## Supported Parts
@@ -141,7 +141,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 - **MCE branch folding**: `slide.objects()` expands only the effective branch matched by supported namespaces (the slide's Transitional / Strict core namespaces plus ChartEx `cx` and `cx1`); `Choice` branches requiring other namespaces (such as `cx2`) are skipped and fall back to `Fallback`. Inspect `slide.parts.slide.cSld.spTree`, `slide.parts.charts()`, or `slide.parts.chartExs()` for all raw branches.
 - **No fallback or override merging for themes and masters**: `slide.parts.theme()` follows `slide → slideLayout → slideMaster → theme` without falling back to `pres.parts.theme()` or merging `themeOverride`. Likewise, `slide.parts.notesMaster()` follows only the slide's notes slide without falling back to the presentation's `notesMasterId`.
 - **Omitted vs. default values**: Omitted optional attributes remain `undefined` in Part Models (for example, check `shape.partModel.cNvSpPr.txBox` to distinguish omitted vs. explicit `false`). Placeholder inheritance and theme-color resolution are not computed.
-- **Unmodeled payloads**: Timing, comments, and presentation/view properties remain accessible via `xmlDocument()` or `pres.rawPackage`.
+- **Unmodeled payloads**: Timing, comments, and view properties remain accessible via `xmlDocument()` or `pres.rawPackage`.
 
 ## Error Handling
 
