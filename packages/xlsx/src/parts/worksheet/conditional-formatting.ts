@@ -1,6 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseSqref } from '../../common/cell-ref.js';
+import { parseLenientSqref } from '../../common/cell-ref.js';
 import { isSpreadsheetNs } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
@@ -171,6 +171,7 @@ export interface CfRule {
  */
 export interface ConditionalFormatting {
     readonly pivot: boolean | undefined;
+    /** 区域列表原文，含绝对标记时保留并记录 INVALID_VALUE。 */
     readonly sqref: string | undefined;
     readonly cfRules: readonly CfRule[];
 }
@@ -240,12 +241,22 @@ export function readConditionalFormatting(
 ): ConditionalFormatting {
     const partPath = ctx.path;
     const rawSqref = tag.attr('sqref');
-    if (rawSqref !== undefined && parseSqref(rawSqref) === undefined) {
-        throw new XlsxError(
-            'INVALID_CELL_REF',
-            `Invalid sqref ${JSON.stringify(rawSqref)} on <conditionalFormatting> in ${partPath}`,
-            { path: partPath, cellRef: rawSqref },
-        );
+    if (rawSqref !== undefined) {
+        const parsed = parseLenientSqref(rawSqref);
+        if (parsed === undefined) {
+            throw new XlsxError(
+                'INVALID_CELL_REF',
+                `Invalid sqref ${JSON.stringify(rawSqref)} on <conditionalFormatting> in ${partPath}`,
+                { path: partPath, cellRef: rawSqref },
+            );
+        }
+        if (parsed.hadAbsolute) {
+            ctx.warn(
+                'INVALID_VALUE',
+                `Absolute cell reference ${JSON.stringify(rawSqref)} on <conditionalFormatting>/@sqref in ${partPath}`,
+                { element: 'conditionalFormatting', attribute: 'sqref', rawValue: rawSqref },
+            );
+        }
     }
 
     const pivot = parseOptionalBool(tag.attr('pivot'), 'conditionalFormatting', 'pivot', partPath);

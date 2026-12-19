@@ -1,5 +1,7 @@
 # 自动筛选与条件格式（`<autoFilter>` / `<conditionalFormatting>`）
 
+Excel for Mac 重存条件格式时会去掉 `sqref` 中列名或行号前的 `$`，但对 `A1$:A$5` 会静默删除整个条件格式块。
+
 工作表的 `sortState/@ref` 使用整行或整列简写时，Excel for Mac 可静默展开为矩形区域。同样的整行简写用于 `sortCondition/@ref` 会触发修复提示。
 
 自动筛选启用列过滤后，Excel 除在 `<autoFilter>` 内写出 `<filterColumn>` 外，还会在 `<sheetPr>` 标记 `filterMode="1"` 并在 `<sheetData>` 中对被筛掉的行写出 `hidden="1"`；条件格式规则通过 `<cfRule>` 的 `dxfId` 引用 `xl/styles.xml` 中 `<dxfs>` 的差量样式。
@@ -13,6 +15,7 @@
 - **ECMA-376 Part 1 §18.3.1.92（`sortState`）**：含必填 `ref`（`ST_Ref`）与 0–64 个 `<sortCondition>`。`CT_SortState` 在排序条件后还允许一个 `<extLst>`。
 - **§18.3.1.91、§18.3.1.92 与 §18.18.62**：`CT_SortCondition` 和 `CT_SortState` 的 `ref` 均为必填的 `ST_Ref`。正文描述单元格或区域，未明确限定端点语法。Strict 与 Transitional 的 `sml.xsd` 均仅以 `xsd:string` 为基类型，无模式限制。[MS-OI29500 §2.1.1090](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/fe7f7a7d-5ec7-41f8-8631-3ac7884f0883) 将区域限定为单格或以冒号连接的左上、右下两个单元格引用。`3:5` 和 `A:C` 均不符合该语法，但符合 XSD 字符串类型。
 - **ECMA-376 Part 1 §18.3.1.18（`conditionalFormatting`，`CT_ConditionalFormatting`）与 §18.3.1.10（`cfRule`，`CT_CfRule`）**：`<worksheet>` 可包含 0 或多个 `<conditionalFormatting>` 块；每个块含可选属性 `pivot`、`sqref`（`ST_Sqref`）与至少 1 个 `<cfRule>`。`<cfRule>` 含必填属性 `priority`（`xsd:int`）、12 个可选属性，以及按序出现的 0–3 个 `<formula>`（`ST_Formula` / `ST_Xstring`）与至多 1 个 `<colorScale>` / `<dataBar>` / `<iconSet>`。
+- **条件格式区域列表**：Strict 与 Transitional 的 `sml.xsd` 将 `ST_Sqref` 定义为 `ST_Ref` 列表。上述 §18.18.62 的字符串类型本身不限制 `$` 的位置，无法据此区分下列三种输入。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
 
@@ -57,6 +60,18 @@
 
 - **工作表 `<autoFilter ref>` 绝对引用**：未入库第三方工作表样本中的 `<autoFilter ref="$A$1:$H$1517">` 及单变量最小探测 `<autoFilter ref="$A$1:$C$4"/>` 在同版本 Excel for Mac 中均**无修复弹窗打开**；单变量探测重存后规范化为去除 `$` 的 `<autoFilter ref="A1:C4" .../>`。
 
+### 条件格式区域的绝对标记
+
+用 openpyxl 3.1.3 创建单工作表 Transitional 工作簿，A1 写入 11，在 A1:A5 添加大于 10 时填充红色的规则。分别在三个独立副本的 `xl/worksheets/sheet1.xml` 中只改 `conditionalFormatting/@sqref`，依次打开、保存并对比同一工作表。
+
+| 输入 `sqref` | 打开 | 重存 XML |
+| --- | --- | --- |
+| `A$1:A$1048576` | 无修复提示 | `<conditionalFormatting sqref="A1:A1048576">` |
+| `$A$1:$B$5 C$2:$D$4` | 无修复提示 | `<conditionalFormatting sqref="A1:B5 C2:D4">` |
+| `A1$:A$5` | 无修复提示 | 整个 `conditionalFormatting` 块消失 |
+
+前两份重存后的子元素均为 `<cfRule type="cellIs" dxfId="0" priority="1" operator="greaterThan"><formula>10</formula></cfRule>`。第三份虽可打开，但未保留规则。
+
 ### 工作表排序区域简写
 
 用 openpyxl 3.1.3 创建单工作表 Transitional 工作簿，A1:A5 依次写入整数 1 至 5。在独立副本的 `xl/worksheets/sheet1.xml` 中紧接 `sheetData` 插入 `<sortState ref="区域"><sortCondition ref="条件"/></sortState>`，逐份打开并比较重存 XML。无提示的四份均读到一个普通工作表。
@@ -75,4 +90,4 @@
 
 ## 未实测范围
 
-Windows Excel、Excel for the Web、Strict 写出、除上述工作表自动筛选和排序探测外的边界输入读取与重存（含表格/自定义视图/透视表筛选的 `<autoFilter ref>`、表格及查询表排序、排序条件整列简写与条件格式边界输入）、筛选与排序的 `extLst`、`<top10>` / `<dynamicFilter>` / `<colorFilter>` / `<iconFilter>` / `<dateGroupItem>` 以及 `<colorScale>` / `<dataBar>` / `<iconSet>` 的原生写出均未实测。
+Windows Excel、Excel for the Web、Strict 写出、除上述工作表自动筛选、排序和条件格式区域探测外的边界输入读取与重存（含表格/自定义视图/透视表筛选的 `<autoFilter ref>`、表格及查询表排序、排序条件整列简写与其他条件格式边界输入）、筛选与排序的 `extLst`、`<top10>` / `<dynamicFilter>` / `<colorFilter>` / `<iconFilter>` / `<dateGroupItem>` 以及 `<colorScale>` / `<dataBar>` / `<iconSet>` 的原生写出均未实测。条件格式区域探测未实测界面着色。

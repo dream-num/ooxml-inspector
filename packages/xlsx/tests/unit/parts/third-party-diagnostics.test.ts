@@ -27,6 +27,40 @@ function workbookWithSheetData(body: string) {
 }
 
 describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', () => {
+    it.each(['A$1:A$1048576', '$A$1:$B$5 C$2:$D$4', 'A1  B$2 C3'])(
+        '条件格式保留 %s 原文并按属性聚合一条诊断',
+        (sqref) => {
+            const wb = workbookWithSheetData(
+                `<conditionalFormatting sqref="${sqref}"><cfRule priority="1"/></conditionalFormatting>`,
+            );
+            const part = wb.worksheetAt(0)?.parts.worksheet;
+            expect(part?.conditionalFormattings[0]?.sqref).toBe(sqref);
+            expect(part?.diagnostics).toEqual([
+                {
+                    code: 'INVALID_VALUE',
+                    path: '/xl/worksheets/sheet1.xml',
+                    message: expect.any(String),
+                    element: 'conditionalFormatting',
+                    attribute: 'sqref',
+                    rawValue: sqref,
+                },
+            ]);
+            expect(wb.diagnostics()).toEqual(part?.diagnostics);
+        },
+    );
+
+    it.each(['', '   ', 'A1$:A$5', 'A1$:A5', '$$A1:B2', 'A$01:B2', '$B1:A2', 'A$5:A1', 'A$1 B2$'])(
+        '拒绝非法条件格式区域列表 %s',
+        (sqref) => {
+            const wb = workbookWithSheetData(
+                `<conditionalFormatting sqref="${sqref}"><cfRule priority="1"/></conditionalFormatting>`,
+            );
+            expect(() => wb.worksheets()).toThrowError(
+                expect.objectContaining({ code: 'INVALID_CELL_REF' }),
+            );
+        },
+    );
+
     it('放行 <autoFilter ref> 中的绝对引用 $ 标记并保留原文与 INVALID_VALUE 诊断', () => {
         const wb = workbookWithSheetData('<autoFilter ref="$A$1:$H$1517"/>');
         const ws = wb.worksheetAt(0);

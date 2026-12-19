@@ -1,4 +1,4 @@
-import { parseSqref } from '../../common/cell-ref.js';
+import { parseLenientSqref } from '../../common/cell-ref.js';
 import { XlsxError } from '../../errors.js';
 import type {
     CfRule,
@@ -69,7 +69,7 @@ export type FConditionalFormattingRule =
 export interface FConditionalFormattingBase {
     /** 标准块的 sqref 属性或 x14 块的 xm:sqref 文本。 */
     readonly sqref: string | undefined;
-    /** 按声明顺序排列的作用区域，省略 sqref 时为空数组。 */
+    /** 按声明顺序排列的作用区域，坐标不含绝对标记，省略 sqref 时为空数组。 */
     readonly ranges: readonly FRange[];
     /** 省略时为 false（ECMA-376 §18.3.1.18）。 */
     readonly pivot: boolean;
@@ -155,7 +155,7 @@ export function buildConditionalFormattings(
 
 function region(host: WorksheetFacadeHost, sqref: string | undefined, pivot: boolean | undefined) {
     if (sqref === undefined) return { sqref, pivot: pivot ?? false, ranges: [] };
-    const ranges = parseSqref(sqref);
+    const ranges = parseLenientSqref(sqref)?.ranges;
     if (!ranges) {
         throw new XlsxError(
             'INVALID_CELL_REF',

@@ -266,7 +266,7 @@ export class FCell {
 
 ### 2.4 条件格式（`src/facade/worksheet/conditional-formatting.ts`）
 
-`ws.conditionalFormattings()` 按工作表缓存区域块，先列标准块，再按文档顺序列根级各扩展中含独立规则的 x14 块。块与规则均以 `source` 区分来源。`ranges` 保留 `sqref` 的区域顺序，省略时为空数组。单元格只返回命中的同一块对象，重叠区域只计一次，缺失单元格也可反查。
+`ws.conditionalFormattings()` 按工作表缓存区域块，先列标准块，再按文档顺序列根级各扩展中含独立规则的 x14 块。块与规则均以 `source` 区分来源。标准块的 `sqref` 保留原文，构造 `ranges` 和反查单元格时忽略列名或行号前的 `$`。`ranges` 保留 `sqref` 的区域顺序，省略时为空数组。单元格只返回命中的同一块对象，重叠区域只计一次，缺失单元格也可反查。
 
 按 [MS-XLSX §2.6.27](../../../research/xlsx/worksheet/x14-data-bars.md)，有 `priority` 的 x14 规则独立列出。无 `priority` 的规则按 GUID [忽略大小写](../../../research/xlsx/worksheet/x14-data-bars.md#关联-guid-的大小写与格式)与标准规则的首个 `cfRuleId` 配对，重复时取首个匹配项，结果见 `x14Extension`。仅配对键转为大写，两处声明保留原始大小写。纯补充块和未配对的补充规则只保留在原始工作表扩展中。
 

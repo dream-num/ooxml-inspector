@@ -233,6 +233,23 @@ export function parseLenientCellRange(raw: string): LenientCellRange | undefined
     return range !== undefined ? { range, hadAbsolute: true } : undefined;
 }
 
+/** 逐项校验允许绝对标记的区域列表，任一项非法时拒绝整个声明。 */
+export function parseLenientSqref(
+    raw: string,
+): { readonly ranges: readonly CellRange[]; readonly hadAbsolute: boolean } | undefined {
+    const trimmed = raw.trim();
+    if (!trimmed) return undefined;
+    const ranges: CellRange[] = [];
+    let hadAbsolute = false;
+    for (const token of trimmed.split(/\s+/)) {
+        const parsed = parseLenientCellRange(token);
+        if (!parsed) return undefined;
+        ranges.push(parsed.range);
+        hadAbsolute ||= parsed.hadAbsolute;
+    }
+    return { ranges, hadAbsolute };
+}
+
 /** 校验来源区域，允许绝对标记，保留调用方持有的引用原文。 */
 export function validSourceRef(ref: string): boolean {
     if (!ref.includes('$')) return parseCellRange(ref) !== undefined;

@@ -73,6 +73,24 @@ const inline = `<extLst>${extension(`<x14:cfRule priority="2" type="expression" 
     </x14:dxf></x14:cfRule>`)}</extLst>`;
 
 describe('条件格式门面', () => {
+    it.each([
+        { sqref: 'A$1:A$1048576', refs: ['A1:A1048576'], last: 'A1048576' },
+        { sqref: '$A$1:$B$5 C$2:$D$4', refs: ['A1:B5', 'C2:D4'], last: 'D4' },
+        { sqref: 'A1:B5 C2:D4', refs: ['A1:B5', 'C2:D4'], last: 'D4' },
+    ])('保留区域原文 $sqref 并按规范化坐标反查', ({ sqref, refs, last }) => {
+        const { wb, ws } = worksheet(
+            `<conditionalFormatting sqref="${sqref}"><cfRule priority="1" type="expression"><formula>1</formula></cfRule></conditionalFormatting>`,
+        );
+        const [block] = ws.conditionalFormattings();
+        expect(block?.sqref).toBe(sqref);
+        expect(block?.ranges.map((r) => r.ref)).toEqual(refs);
+        expect(block?.rules[0]?.type).toBe('expression');
+        expect(ws.cell('A1').conditionalFormattings()).toEqual([block]);
+        expect(ws.cell(last).conditionalFormattings()).toEqual([block]);
+        expect(ws.cell('C1').conditionalFormattings()).toEqual([]);
+        expect(wb.diagnostics()).toHaveLength(sqref.includes('$') ? 1 : 0);
+    });
+
     it('缓存空列表', () => {
         const { ws } = worksheet();
         expect(ws.conditionalFormattings()).toEqual([]);
