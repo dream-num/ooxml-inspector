@@ -6,8 +6,9 @@ import {
 import type { DrawingNonVisualProps } from '@ooxml-inspector/drawingml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 import type { SlideContext } from './context.js';
+import { readAppExtensions } from './media.js';
 import { PLACEHOLDER_TYPES } from './types.js';
-import type { CommonSlideExtension, NonVisualAppProps, Placeholder } from './types.js';
+import type { NonVisualAppProps, Placeholder } from './types.js';
 
 const MEDIA = new Set(['audioCd', 'wavAudioFile', 'audioFile', 'videoFile', 'quickTimeFile']);
 
@@ -29,7 +30,7 @@ function readAppProps(ctx: SlideContext, tag: XmlStartTag): NonVisualAppProps {
     const userDrawn = ctx.bool(tag, 'userDrawn');
     let media: DrawingMedia | undefined;
     let ph: Placeholder | undefined;
-    let extLst: readonly CommonSlideExtension[] = [];
+    let extLst: NonVisualAppProps['extLst'] = [];
     ctx.sequence(
         tag,
         ['ph', '#media', 'custDataLst', 'extLst'],
@@ -37,7 +38,7 @@ function readAppProps(ctx: SlideContext, tag: XmlStartTag): NonVisualAppProps {
             if (key === 'ph') ph = readPlaceholder(ctx, child);
             else if (key === '#media')
                 media = readDrawingMedia(ctx.r, child, ctx.dmlNs, 'INVALID_DRAWING', ctx.path);
-            else if (key === 'extLst') extLst = ctx.extensions();
+            else if (key === 'extLst') extLst = readAppExtensions(ctx);
         },
         {
             classify: (child) =>

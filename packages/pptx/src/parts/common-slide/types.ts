@@ -101,13 +101,38 @@ export interface Placeholder extends ModifiedExtensions {
     readonly hasCustomPrompt: boolean | undefined;
 }
 
+/** 媒体书签。time 相对于媒体起点，保留时间偏移的原始写法。 @public */
+export interface MediaBookmark {
+    readonly name: string | undefined;
+    readonly time: string | undefined;
+}
+
+/** p14:media 扩展，独立保留两种关系和时间声明，不决定播放来源。 @public */
+export interface MediaExtension {
+    readonly type: 'media';
+    readonly uri: string;
+    readonly embed: string | undefined;
+    readonly link: string | undefined;
+    readonly trim:
+        | { readonly st: string | undefined; readonly end: string | undefined }
+        | undefined;
+    readonly fade:
+        | { readonly in: string | undefined; readonly out: string | undefined }
+        | undefined;
+    readonly bmkLst: readonly MediaBookmark[] | undefined;
+    readonly extLst: readonly UnknownExtension[];
+}
+
+/** p:nvPr 下的扩展条目。 @public */
+export type NonVisualAppExtension = MediaExtension | UnknownExtension;
+
 /** @public */
 export interface NonVisualAppProps {
     readonly isPhoto: boolean | undefined;
     readonly userDrawn: boolean | undefined;
     readonly ph: Placeholder | undefined;
     readonly media: DrawingMedia | undefined;
-    readonly extLst: readonly CommonSlideExtension[];
+    readonly extLst: readonly NonVisualAppExtension[];
 }
 
 interface ShapeBase extends ModifiedExtensions {

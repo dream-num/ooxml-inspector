@@ -35,6 +35,14 @@ ECMA-376 第四版 Part 1 §20.1.3.1–7、附录 A.4.1 与 Part 4 的 `dml-main
 - `audioFile`、`videoFile`、`quickTimeFile` 必填 `r:link`，前两者还能声明 `contentType`。这三类与 `audioCd` 均可在末尾带一个 `extLst`。
 - `wavAudioFile` 与超链接下的 `snd` 同属 `CT_EmbeddedWAVAudioFile`，必填 `r:embed`，可选 `name`（默认空串），无子元素。
 
+### 媒体扩展
+
+[MS-PPTX §2.2.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/a504076c-0bb2-4aeb-b268-f380b71a74d0) 将 `p:nvPr/p:extLst/p:ext` 的 URI `{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}` 对应到 `p14:media`。
+
+- [CT_Media](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/f8b7e1cb-976e-4f38-8139-f9e5ffa826e8) 正文要求 `r:embed` 和 `r:link` 至少声明一个，同时声明时链接优先。[p14 架构](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/cc915728-85a4-46a0-a07c-eb5416a5762e) 引用 Transitional DrawingML 的 `AG_Blob`，两个属性均可选，默认空串。
+- 按顺序可各有一个 `trim`、`fade`、`bmkLst`、`extLst`。裁剪的 `st` 和 `end`、淡入淡出的 `in` 和 `out` 默认 0。扩展列表的类型为 `p:CT_ExtensionList`，条目为 Transitional PresentationML 命名空间中的 `p:ext`。
+- 书签列表可有零到多个 `bmk`。[CT_MediaBookmark](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/2594f161-c031-4cf3-9608-657c32deef77) 的 `name`、`time` 在 XSD 中均可选。正文要求同一列表中名称和时间分别唯一，时间不超过媒体长度。上述时间均使用与[切换时长](./transition.md)相同的 `ST_UniversalTimeOffset`。
+
 ### 对象专属非视觉属性与样式
 
 Part 1 §19.3.1.8–11、§19.3.1.13 与两版 XSD 明确规定，`p:cNvPr` 和 `p:nvPr` 之间必须出现一次对象专属元素。下表按声明顺序列出可选子元素，每项至多一次，末尾还可有一个 `a:extLst`。
@@ -101,6 +109,19 @@ Part 1 §19.3.1.8–11、§19.3.1.13 与两版 XSD 明确规定，`p:cNvPr` 和 
 | 两条关系在第一页关系表中的目标 | `../media/silence.wav` | `../media/media1.wav` |
 
 重存后这两条关系仍指向同一个包内文件。仅脱敏重存件核心属性中的作者和最后修改人，两份文件的副本均可重新打开，均为两页。未验证播放效果、原生插入、其他四类媒体、外部目标及缺失关系的重存行为。
+
+在同一合成输入上，仅改第一页的 `p14:media`，分别打开独立副本并重存。
+
+| 改动 | PowerPoint 结果 |
+| --- | --- |
+| 移除唯一的 `r:embed`，保留同级标准音频声明 | 无提示打开，重存仍为无关系属性的 `p14:media` |
+| 加入 `trim st="10" end="20"`、`fade in="5" out="7"` 和书签 A（50）、B（125） | 四个时间属性与两个书签均保留 |
+| 在上一行基础上只把 B 改名为 A | 两个同名书签均保留 |
+| 从 A、B 各一个的输入只将 B 的时间改为 50 | 重存仅剩 A（50） |
+| 仅添加 `trim st="0.01s"` | 重存写为 `st="10"` |
+| 仅添加 `trim st="bad"` | 提示内容有问题并询问修复，取消后未重存 |
+
+未实测媒体扩展在 Strict 文档中的重存、两种关系同时存在时的播放选择和超过媒体长度的时间。
 
 ## 未实测范围
 

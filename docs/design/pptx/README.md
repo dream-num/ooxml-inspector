@@ -76,12 +76,14 @@ flowchart TB
   - `CommonSlideData` 区分省略的 `name`（`undefined`）与显式空串 `""`，保留可选背景 `bg`、必填形状树 `spTree` 和扩展列表 `extLst`。
   - `SlideBackground` 以 `type` 区分直接背景 `bgPr`（必填 `fill`、可选 `shadeToTitle` 和 `extLst`）与主题引用 `bgRef`（必填 `idx` 与可选 `color`），保留 `bwMode` 省略态，不解析主题样式矩阵。
   - 根 `<p:spTree>` 与嵌套 `<p:grpSp>` 统一读为 `GroupShapeObject`，`children` 按文档顺序保留六类对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame`、`contentPart`）及对象位 `<mc:AlternateContent>`。`Placeholder` 保留 `type`、`orient`、`sz`、`idx` 与 `hasCustomPrompt` 省略态。`SlideGraphic` 保留 `graphicData/@uri` 及直接图表引用 `chartRId`、`chartExRId`，以及直接子元素 `a:tbl` 对应的 [表格声明](../drawingml/main.md#6-表格) `table`。按宿主命名空间和局部名识别，省略为 `undefined`，重复表格报错。
-  - `nvPr.media` 保留单个 [DrawingML 媒体声明](../drawingml/main.md)，省略时为 `undefined`。同级 `p:extLst` 中的 `p14:media` 按未知扩展独立保留。两个关系 ID 可以不同，不能从 `link` 名称推断目标在包外。
+  - `nvPr.media` 保留单个 [DrawingML 媒体声明](../drawingml/main.md#3-非视觉属性对象锁定与样式引用)，省略时为 `undefined`。它与同级扩展的关系 ID 可以不同，不能从 `link` 名称推断目标在包外。
+  - 仅 `nvPr.extLst` 按[媒体扩展 URI](../../research/pptx/common-slide.md#媒体扩展) 识别 `type: 'media'`，要求其中恰有一个 `p14:media`。其他 URI 的条目仍为 `type: 'unknown'`。读取 `node` 前应先按 `type` 区分。媒体扩展中的时间保留原始字符串，省略书签列表与显式空列表分别返回 `undefined` 与 `[]`。
+  - MS-PPTX 正文要求至少一个关系属性、书签名和时间分别唯一，XSD 无这些约束。[PowerPoint 实测](../../research/pptx/common-slide.md#边界输入读取与重存)三种偏差均可无提示打开。重存保留无关系声明和同名书签，同一时间只剩首个书签。按校验分级第 2 级保留这些声明，不推断来源、不合并书签。裁剪时间 `bad` 触发修复，非法时间按第 4 级报错。
   - 在 `cNvPr` 与 `nvPr` 之间，形状、图片、连接线、图形框架和组合分别保留必填的 `cNvSpPr`、`cNvPicPr`、`cNvCxnSpPr`、`cNvGraphicFramePr` 和 `cNvGrpSpPr`。这些字段保留各自的锁定声明和扩展。省略的 `cNvSpPr.txBox`、`cNvPicPr.preferRelativeResize` 和锁定属性均为 `undefined`。连接线的 `cNvCxnSpPr.stCxn` 和 `endCxn` 只记录目标 `id` 与连接点 `idx`，不校验目标是否存在。
   - `sp`、`pic` 和 `cxnSp` 的 `style`（`DrawingShapeStyle`）保留线条、填充、效果和字体引用的索引、可选颜色及颜色变换，不解析主题。省略 `<p:style>` 时返回 `undefined`。
   - 各层未知 `<p:ext>` 沿用 `UnknownExtension` 保留独立 `XmlNode`；所有带 `CT_ExtensionListModify` 的对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame` 与 `ph`）均暴露 `extLstMod: boolean | undefined`，区分省略与显式布尔值。
 - **命名空间、未知命名空间与错误包装**：
-  - 按宿主传入的 PresentationML 命名空间自动切换对应的 Strict / Transitional DrawingML、Chart 与 Relationship 命名空间；唯一例外是 `[MS-ODRAWXML]` 扩展图表 `<cx:chart>`（`http://schemas.microsoft.com/office/drawing/2014/chartex`），其 `r:id` 始终按 Transitional `OFFICE_REL_NS` 读取（与 XLSX 绘图保持一致）。
+  - 按宿主传入的 PresentationML 命名空间自动切换对应的 Strict / Transitional DrawingML、Chart 与 Relationship 命名空间；扩展图表 `cx:chart` 的 `r:id` 和 `p14:media` 的 `r:embed`、`r:link` 均按扩展架构中的 Transitional `OFFICE_REL_NS` 读取。`p14:extLst` 内的 `p:ext` 使用该架构导入的 Transitional PresentationML 命名空间。
   - 顺序容器（如 `<p:cSld>`、`<p:sp>`、`<p:nvPr>`）内仅严格校验宿主 PML 与 DML 命名空间元素的顺序与基数，非宿主命名空间子元素静默跳过；形状树对象位与 `<mc:Choice>` / `<mc:Fallback>` 内同样只采集宿主 PML 对象与 `<mc:AlternateContent>`，其余命名空间子元素静默跳过（与 XLSX 绘图一致）。
   - 下层抛出的 `DrawingMlError` 统一包装为宿主传入错误码的 `PptxError`，原始错误保留在 `cause` 中。
 - **MCE 与递归深度保护**：

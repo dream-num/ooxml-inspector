@@ -4,7 +4,7 @@ import type { SlideContext } from '../common-slide/context.js';
 import { MC_NS, checkBranchAttributes, isAlternate, readRequires } from './alternate.js';
 import type { UnknownExtension } from './ext-lst.js';
 
-const p14 = 'http://schemas.microsoft.com/office/powerpoint/2010/main';
+import { P14_NS, timeOffset } from './p14.js';
 const sides = ['l', 'u', 'r', 'd'] as const;
 const corners = ['lu', 'ru', 'ld', 'rd'] as const;
 type Side = (typeof sides)[number];
@@ -156,9 +156,7 @@ function readTransition(ctx: SlideContext, tag: XmlStartTag): SlideTransition {
     const spd = ctx.enumAttr(tag, 'spd', ['slow', 'med', 'fast']);
     const advClick = ctx.bool(tag, 'advClick');
     const advTm = unsigned(ctx, tag, 'advTm');
-    const dur = tag.attr('dur', p14);
-    if (dur !== undefined && !/^\d+(?:\.\d+)?(?:h|min|s|ms|µs|ns)?$/i.test(dur))
-        ctx.fail('Invalid p14:dur');
+    const dur = timeOffset(ctx, tag.attr('dur', P14_NS), 'p14:dur');
     let declared: SlideTransitionEffect | undefined;
     let sndAc: SlideTransitionSoundAction | undefined;
     let extensions = ctx.modifiedExtensions();
