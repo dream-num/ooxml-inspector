@@ -245,6 +245,7 @@ export type {
     SlideSize,
     SlideSizeType,
 } from './parts/presentation/index.js';
+export type { PresentationSection, SectionListExtension } from './parts/presentation/extensions.js';
 export type { HandoutMasterExtension, HandoutMasterPart } from './parts/handout-master/index.js';
 export type { NotesMasterExtension, NotesMasterPart } from './parts/notes-master/index.js';
 export type { NotesSlideExtension, NotesSlidePart } from './parts/notes-slide/index.js';

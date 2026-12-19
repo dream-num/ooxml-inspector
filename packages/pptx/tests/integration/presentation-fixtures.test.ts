@@ -125,3 +125,28 @@ it('原生自定义放映保留第二页、第一页、第二页的顺序和零�
         id: 0,
     });
 });
+
+it('原生分节按节区分两页的标识，不混入关系 ID', () => {
+    const file = new URL(
+        '../fixtures/powerpoint-native/presentation/sections.pptx',
+        import.meta.url,
+    );
+    const pres = openPresentation(readFileSync(file));
+    const model = pres.parts.presentation;
+    expect(model.extLst.find((entry) => entry.type === 'sectionLst')?.section).toEqual([
+        {
+            name: '默认节',
+            id: '{585AB639-0869-EE42-94F0-29CEB58CDE57}',
+            sldIdLst: [256],
+            extLst: undefined,
+        },
+        {
+            name: '无标题节',
+            id: '{A7980ED3-AFA9-4B4C-9F2C-B8BF727FCD26}',
+            sldIdLst: [257],
+            extLst: undefined,
+        },
+    ]);
+    expect(model.sldIds.map((entry) => entry.id)).toEqual([256, 257]);
+    expect(pres.diagnostics()).toEqual([]);
+});
