@@ -7,7 +7,12 @@ import type { NotesSlidePart } from '../../parts/notes-slide/index.js';
 import type { SlideLayoutPart } from '../../parts/slide-layout/index.js';
 import type { SlideMasterPart } from '../../parts/slide-master/index.js';
 import type { SlidePart } from '../../parts/slide/index.js';
-import { graphicIds, readEmbeddedObjects, readShapeMedia } from './part-targets.js';
+import {
+    graphicIds,
+    readEmbeddedObjects,
+    readEmbeddedPictures,
+    readShapeMedia,
+} from './part-targets.js';
 
 import { wrapObjects } from './objects.js';
 import type { FPicture, FShape, FSlideObject } from './objects.js';
@@ -21,6 +26,8 @@ export interface SlideParts {
     chartExs(): readonly ChartExPart[];
     /** 按声明顺序读取 p:embed 引用的内部 OLE 对象或嵌入包，保留重复引用，不读取目标字节。 */
     embeddedObjects(): readonly Part[];
+    /** 按声明顺序读取各分支 p:pic 主图片的 r:embed 目标，包含 OLE 预览图，保留重复引用。 */
+    embeddedPictures(): readonly Part[];
     /** 收集所有分支中 p:nvPr 声明的包内音视频目标，保留重复引用，不读取载荷或选择播放来源。 */
     shapeMedia(): readonly Part[];
     /** 按本页根扩展中的显式引用顺序读取现代批注 Part，保留重复引用。 */
@@ -62,7 +69,7 @@ export class FSlide {
         private readonly loadChartEx: (rId: string) => ChartExPart,
         related: Omit<
             SlideParts,
-            'slide' | 'charts' | 'chartExs' | 'embeddedObjects' | 'shapeMedia'
+            'slide' | 'charts' | 'chartExs' | 'embeddedObjects' | 'embeddedPictures' | 'shapeMedia'
         >,
     ) {
         this.index = index;
@@ -74,6 +81,7 @@ export class FSlide {
         let chartExs: readonly ChartExPart[] | undefined;
         let charts: readonly ChartPart[] | undefined;
         let shapeMedia: readonly Part[] | undefined;
+        let embeddedPictures: readonly Part[] | undefined;
         let embeddedObjects: readonly Part[] | undefined;
         this.parts = {
             slide,
@@ -81,6 +89,10 @@ export class FSlide {
             shapeMedia: () => {
                 shapeMedia ??= readShapeMedia(slide);
                 return shapeMedia;
+            },
+            embeddedPictures: () => {
+                embeddedPictures ??= readEmbeddedPictures(slide);
+                return embeddedPictures;
             },
             embeddedObjects: () => {
                 embeddedObjects ??= readEmbeddedObjects(slide);

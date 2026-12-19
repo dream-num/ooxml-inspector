@@ -208,6 +208,11 @@ it.each([
         new URL(`../fixtures/${source}/media/audio-relationships.pptx`, import.meta.url),
     );
     const page = openPresentation(data).slideAt(0);
+    const images = page?.parts.embeddedPictures();
+    expect(images?.map((p) => p.path)).toEqual([
+        source === 'synthetic' ? '/ppt/media/icon.png' : '/ppt/media/image1.png',
+    ]);
+    expect(images?.[0]).toBe(page?.pictures().at(-1)?.imagePart());
     const targets = page?.parts.shapeMedia();
     expect(targets).toHaveLength(2);
     expect(targets?.[0]).toBe(page?.rawPart.resolveRel(link));
@@ -270,6 +275,9 @@ it('原生嵌入工作簿在 VML 分支省略预览，在回退分支独立引�
     );
     const pres = openPresentation(bytes);
     const page = pres.slideAt(0);
+    const images = page?.parts.embeddedPictures();
+    expect(images?.map((p) => p.path)).toEqual(['/ppt/media/image1.emf']);
+    expect(images?.[0]).toBe(page?.rawPart.resolveRel('rId3'));
     const targets = page?.parts.embeddedObjects();
     expect(targets).toHaveLength(2);
     expect(targets?.[0]).toBe(targets?.[1]);
