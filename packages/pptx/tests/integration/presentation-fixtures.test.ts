@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { openPresentation } from '../../src/index.js';
+import { drawingTextBodyToPlainText, openPresentation } from '../../src/index.js';
 
 it('空白宽屏演示文稿保留默认语言与九级段落的左边距、字号和字体', () => {
     const file = new URL(
@@ -171,4 +171,28 @@ it('读取现代批注作者并按需复用其 XML 快照', () => {
     expect(part.xmlDocument()).toBe(part.xmlDocument());
     expect(part.xmlDocument().source).toContain('Fixture Author');
     expect(pres.diagnostics()).toEqual([]);
+});
+
+it('按页读取批注、回复与原始作者引用', () => {
+    const pres = openPresentation(
+        readFileSync(new URL('../fixtures/synthetic/comments/thread.pptx', import.meta.url)),
+    );
+    const [first, second] = pres.slides();
+    const parts = first?.parts.modernComments();
+    expect(parts).toHaveLength(1);
+    expect(second?.parts.modernComments()).toEqual([]);
+    const cm = parts?.[0]?.comments[0];
+    const reply = cm?.replyLst?.[0];
+    if (!cm?.txBody || !reply?.txBody) expect.fail('缺少批注或回复正文');
+    expect(drawingTextBodyToPlainText(cm.txBody)).toBe('Sample note 1');
+    expect(drawingTextBodyToPlainText(reply.txBody)).toBe('Reply 1');
+    expect(cm.authorId).toBe(pres.parts.authors()?.authors[0]?.id);
+    expect(reply.authorId).toBe(cm.authorId);
+    expect(cm.anchors).toEqual([
+        {
+            type: 'sldMkLst',
+            monikers: [{ type: 'docMk' }, { type: 'sldMk', sldId: 256, cId: 1470278186 }],
+        },
+    ]);
+    expect(cm.created).toBe('2026-12-19T19:02:22.894');
 });

@@ -89,7 +89,9 @@ describe('单页幻灯片', () => {
             extLstMod: false,
             extLst: [{ uri: 'x', type: 'unknown' }, { uri: 'y' }],
         });
-        expect(slide.extLst[0]?.node.children()[0]?.namespace).toBe('urn:foreign');
+        const first = slide.extLst[0];
+        if (first?.type !== 'unknown') expect.fail('缺少未知扩展');
+        expect(first.node.children()[0]?.namespace).toBe('urn:foreign');
         expect(slide.xmlDocument().findFirst('fade')).toBeDefined();
         expect(slide.xmlDocument().findFirst('tnLst')).toBeDefined();
     });
