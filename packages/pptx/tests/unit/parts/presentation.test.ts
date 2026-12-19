@@ -255,7 +255,7 @@ describe('parsePresentationPart', () => {
     it('accepts out-of-order <p:notesMasterIdLst> and non-standard <p:sldSz type> with PartDiagnostics', () => {
         const model = parsePresentationPart(
             makePresentationPart(
-                `<p:presentation xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:notesMasterIdLst><p:notesMasterId r:id="rId3"/></p:notesMasterIdLst><p:sldSz cx="12192000" cy="6858000" type="wide"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`,
+                `<p:presentation xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:notesMasterIdLst><p:notesMasterId r:id="rId3"/></p:notesMasterIdLst><p:sldSz cx="12192000" cy="6858000" type=" wide "/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`,
             ),
         );
         expect(model.notesMasterId).toEqual({ rId: 'rId3', extLst: [] });
@@ -268,7 +268,7 @@ describe('parsePresentationPart', () => {
             expect.objectContaining({
                 code: 'INVALID_ENUM_VALUE',
                 path: '/ppt/presentation.xml',
-                rawValue: 'wide',
+                rawValue: ' wide ',
             }),
         ]);
     });

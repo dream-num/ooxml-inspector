@@ -1223,5 +1223,9 @@ describe('第三方图表非标兼容与 PartDiagnostic（#178 / #177 #3）', ()
         expectChartError(
             `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:showBubbleSize val="0"/><c:dLblPos val="invalidPos"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
         );
+        // Non-EG_DLblShared sibling after <c:delete> must still fail fast
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:delete val="1"/><c:showDLblsOverMax val="1"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
     });
 });

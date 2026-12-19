@@ -1405,6 +1405,15 @@ export function readChartDataLabels(r: XmlReader, ctx: ChartParseContext): Chart
                 advanceShared(14);
                 leaderLines = readChartLines(r, cNs, dmlNs, partPath);
                 return;
+            default:
+                if (deleted !== undefined) {
+                    throw new DrawingMlError(
+                        'INVALID_CHART',
+                        `<c:dLbls> cannot mix <c:delete> with <c:${child.name}> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                return;
         }
     });
 

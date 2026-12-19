@@ -40,7 +40,7 @@ export function parseHexRgb(
         ctx.warn(
             'SHORT_HEX_RGB',
             `6-digit hex rgb ${JSON.stringify(raw)} on <${elementName}> in ${partPath}`,
-            trimmed,
+            raw,
         );
         return trimmed;
     }

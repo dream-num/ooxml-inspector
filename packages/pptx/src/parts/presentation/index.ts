@@ -435,7 +435,7 @@ function readSlideSize(
             ctx.warn(
                 'INVALID_ENUM_VALUE',
                 `Non-standard sldSz/@type ${JSON.stringify(rawType)} in ${partPath}`,
-                trimmed,
+                rawType,
             );
         }
     }

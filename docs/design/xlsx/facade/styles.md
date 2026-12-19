@@ -334,8 +334,8 @@ font?.color?.partModel.rgb;   // 'FFFF0000'
 
 | 唯一颜色来源 | 基色规则 |
 | --- | --- |
-| `rgb` | 取八位 ARGB 的后三个字节，不做透明度合成 |
-| `indexed` | 0–63 按零基查询非空的 `indexedColors`，没有条目集合时用标准调色板。64、65 是系统颜色，返回 `undefined` |
+| `rgb` | 8 位 ARGB 取后三个字节（不做透明度合成）；经样式表第 3 级放行的 6 位 `RRGGBB` 直接作为基色，统一输出六位大写 |
+| `indexed` | 0–63 按零基查询非空的 `indexedColors`（8 位 ARGB 取后三个字节，6 位 `RRGGBB` 直接作为基色），没有条目集合时用标准调色板。64、65 是系统颜色，返回 `undefined` |
 | `theme` | 按 0–11 依次读取包内主题的 lt1、dk1、lt2、dk2、accent1–6、hlink、folHlink |
 | `auto="1"` | 依赖系统环境，返回 `undefined` |
 

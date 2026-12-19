@@ -72,8 +72,11 @@
 - **文档顺序决定幻灯片顺序**：将 `<p:sldIdLst>` 调整为 `id="257"` 在 `id="256"` 之前，对象模型读出 `count of slides = 2`、第 1 页 `slide ID = 257`、第 2 页 `slide ID = 256`、`first slide number = 3`；重存后仍保持 `[257, 256]` 顺序与各自原 `id`，关系号重排为 `rId2`、`rId3`。
 - **非标准主 Part 路径**：将 `ppt/presentation.xml` 移至 `ppt/custom-deck.xml` 并同步更新 `_rels/.rels`、`[Content_Types].xml` 与 `ppt/_rels/custom-deck.xml.rels`，PowerPoint 无弹窗正常打开并读出 `count = 2`、`ids = [256, 257]`、`firstSlideNum = 3`；原位重存时将主 Part 路径规范化写回 `ppt/presentation.xml`。
 - **Strict OOXML 读取与重存**：将包内 XML 与 `.rels` 切换为 Strict 命名空间并在 `<p:presentation>` 标注 `conformance="strict"`，PowerPoint 无弹窗打开并读出 `count = 2`、`ids = [256, 257]`、`firstSlideNum = 3`；原位重存后保留 Strict 命名空间与 `conformance="strict"`。
-- **第三方 `<p:notesMasterIdLst>` 乱序（PowerPoint for Mac `16.115.3 (16.115.26112915)`）**：将 `<p:notesMasterIdLst>` 置于 `<p:sldIdLst>` 之后（如 `python-pptx` 工作流产物），PowerPoint **无修复弹窗打开**，重存后重排回 `<p:sldIdLst>` 之前。
-- **第三方非标 `<p:sldSz type="wide"/>`（PowerPoint for Mac `16.115.3 (16.115.26112915)`）**：单变量探测将 `type` 改为 `"wide"`，PowerPoint **无修复弹窗打开**，重存后按 `cx`/`cy` 规范化写回 `type="screen16x9"`。
+
+以下两项针对未入库第三方样本与 16:9 单变量合成探测，在同版本 PowerPoint for Mac 中验证：
+
+- **第三方 `<p:notesMasterIdLst>` 乱序**：在含备注母版的未入库第三方 `.pptx` 样本中，`<p:notesMasterIdLst>` 位于 `<p:sldIdLst>` 之后（常见于 `python-pptx` 工作流），PowerPoint **无修复弹窗打开**，重存后重排回 `<p:sldIdLst>` 之前。
+- **第三方非标 `<p:sldSz type="wide"/>`**：基于 16:9 画布单变量探测将 `<p:sldSz type>` 改为非标值 `"wide"`，PowerPoint **无修复弹窗打开**，重存后按 `cx`/`cy` 规范化写回 `type="screen16x9"`。
 
 ## 未实测范围
 

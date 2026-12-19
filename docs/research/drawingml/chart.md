@@ -16,6 +16,7 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
   - 这与 DrawingML Main `a:` 百分比（千分之一百分点，`100000` 表示 100%）编码单位不同。
 - **Transitional 专有元素**：`CT_PrintSettings` 末尾的 `<c:legacyDrawingHF r:id="..."/>` 仅存在于 Transitional `dml-chart.xsd`，Strict 中不存在。
 - **关系链路**：工作表 / 图表工作表 → `drawing` 关系 → `xl/drawings/drawing*.xml`（`<xdr:graphicFrame><a:graphic><a:graphicData><c:chart r:id="..."/>`）→ `chart` 关系 → `xl/charts/chart*.xml`。
+- **数据标签集合（`CT_DLbls`，ECMA-376 Part 1 §21.2.2.49）**：`dml-chart.xsd` 将 `<c:delete>` 与 `EG_DLblShared`（及后续 `<c:showLeaderLines>` / `<c:leaderLines>`）置于同一 `<xsd:choice>` 中互斥；在 `EG_DLblShared` 顺序内，`<c:dLblPos>` 须位于 `<c:txPr>` 之后、`<c:showLegendKey>`–`<c:showBubbleSize>` 之前。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
 
@@ -39,10 +40,12 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
 - [股价图与折线图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chart-up-down-bars.xlsx)中的四系列股价图使用一条日期轴（`dateAx`）和一条数值轴（`valAx`）。折线图、面积图与股价图的线条和涨跌柱见[专项实测](./chart-up-down-bars.md)。
 - 曲面图的色带索引、填充和空集合见[曲面图色带格式](./chart-surface-bands.md)。
 
-### 第三方非标图表实测（Excel for Mac `16.115.3 (16.115.26112915)`）
+### 边界输入读取与重存
 
-- **`<c:dLbls>` 混用 `<c:delete>` 与 `EG_DLblShared`**：在真实第三方 `.xlsx` 图表样本（48 份）中出现 `<c:delete val="0"/>` 与 `<c:txPr>`、`<c:dLblPos>`、`<c:show*>` 同存；实测单变量输入 `<c:delete val="0"/>` 与 `<c:delete val="1"/>` 均在 Excel for Mac `16.115.3` 中**无修复弹窗打开**。重存后 `delete="0"` 场景保留标签样式与开关并省略 `<c:delete>`；`delete="1"` 场景清空可见开关（如 `showPercent="0"`）并省略 `<c:delete>`、`<c:txPr>` 与 `<c:dLblPos>`。
-- **`<c:dLbls>` 中 `<c:dLblPos>` 乱序**：第三方样本中 `<c:dLblPos val="bestFit"/>` 出现在 `<c:showBubbleSize>` 之后，Excel for Mac `16.115.3` **无修复弹窗打开**（受测股价图重存时丢弃该错位 `<c:dLblPos>`）。
+以下基于未入库第三方 `.xlsx` 样本与最小单变量探测在同版本 Excel for Mac 中验证：
+
+- **`<c:dLbls>` 混用 `<c:delete>` 与 `EG_DLblShared`**：未入库第三方 `.xlsx` 图表样本中常见 `<c:delete val="0"/>` 与 `<c:txPr>`、`<c:dLblPos>`、`<c:show*>` 同存；实测 `<c:delete val="0"/>` 与单变量变体 `<c:delete val="1"/>` 均**无修复弹窗打开**。重存后 `delete="0"` 场景保留标签样式与开关并省略 `<c:delete>`；`delete="1"` 场景清空可见开关（如 `showPercent="0"`）并省略 `<c:delete>`、`<c:txPr>` 与 `<c:dLblPos>`。
+- **`<c:dLbls>` 中 `<c:dLblPos>` 乱序**：未入库第三方股价图样本中 `<c:dLblPos val="bestFit"/>` 出现在 `<c:showBubbleSize>` 之后，Excel **无修复弹窗打开**（重存时丢弃该错位 `<c:dLblPos>`）。
 
 ## 未实测范围
 

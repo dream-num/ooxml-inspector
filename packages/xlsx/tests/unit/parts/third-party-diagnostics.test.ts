@@ -66,7 +66,14 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
     });
 
     it('仍拒绝 <autoFilter ref> 与 PivotTable <location ref> 中的非法 $ 写法、倒置与前导零行号', () => {
-        for (const badRef of ['$$A$1:$B$2', '$A$5:$A$1', '$A:$B', '$A$1$:$B$2', '$A$0:$B$2']) {
+        for (const badRef of [
+            '$$A$1:$B$2',
+            '$A$5:$A$1',
+            '$A:$B',
+            '$A$1$:$B$2',
+            '$A$0:$B$2',
+            '$A$01:$B$2',
+        ]) {
             const wsBytes = zipFiles({
                 '[Content_Types].xml': `<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`,
                 '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
@@ -74,7 +81,9 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
                 'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
                 'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/><autoFilter ref="${badRef}"/></worksheet>`,
             });
-            expect(() => openWorkbook(wsBytes).worksheetAt(0)).toThrowError(XlsxError);
+            expect(() => openWorkbook(wsBytes).worksheetAt(0)).toThrowError(
+                expect.objectContaining({ name: 'XlsxError', code: 'INVALID_CELL_REF' }),
+            );
 
             const ptBytes = zipFiles({
                 '[Content_Types].xml': `<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`,
@@ -86,9 +95,58 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
                 'xl/pivotTables/pivotTable1.xml': `<pivotTableDefinition xmlns="${SPREADSHEET_NS}" name="PT" cacheId="0" dataCaption="V"><location ref="${badRef}" firstHeaderRow="1" firstDataRow="2" firstDataCol="1"/></pivotTableDefinition>`,
             });
             expect(() => openWorkbook(ptBytes).worksheetAt(0)?.parts.pivotTables()).toThrowError(
-                XlsxError,
+                expect.objectContaining({ name: 'XlsxError', code: 'INVALID_PIVOT_TABLE' }),
             );
         }
+    });
+
+    it('表格、自定义工作表视图与透视表高级筛选的 <autoFilter ref> 均正确归属各自 Part 诊断并经 wb.diagnostics() 聚合', () => {
+        const bytes = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets><sheet name="S1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+            'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                <sheetData/>
+                <customSheetViews>
+                    <customSheetView guid="{11111111-1111-1111-1111-111111111111}">
+                        <autoFilter ref="$A$1:$B$5"/>
+                    </customSheetView>
+                </customSheetViews>
+                <tableParts count="1"><tablePart r:id="rId1"/></tableParts>
+            </worksheet>`,
+            'xl/worksheets/_rels/sheet1.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/table" Target="../tables/table1.xml"/>
+                <Relationship Id="rId2" Type="${OFFICE_REL_NS}/pivotTable" Target="../pivotTables/pivotTable1.xml"/>
+            </Relationships>`,
+            'xl/tables/table1.xml': `<table xmlns="${SPREADSHEET_NS}" id="1" name="T1" displayName="T1" ref="A1:B5">
+                <autoFilter ref="$A$1:$B$5"/>
+                <tableColumns count="2"><tableColumn id="1" name="C1"/><tableColumn id="2" name="C2"/></tableColumns>
+            </table>`,
+            'xl/pivotTables/pivotTable1.xml': `<pivotTableDefinition xmlns="${SPREADSHEET_NS}" name="PT" cacheId="0" dataCaption="V">
+                <location ref="A1:B5" firstHeaderRow="1" firstDataRow="2" firstDataCol="1"/>
+                <filters count="1">
+                    <filter fld="0" type="captionEqual" id="1"><autoFilter ref="$A$1:$B$5"/></filter>
+                </filters>
+            </pivotTableDefinition>`,
+        });
+
+        const wb = openWorkbook(bytes);
+        const ws = wb.worksheetAt(0);
+        const table = ws?.parts.tables()[0];
+        const pt = ws?.parts.pivotTables()[0];
+
+        expect(ws?.parts.worksheet.customSheetViews[0]?.autoFilter?.ref).toBe('$A$1:$B$5');
+        expect(table?.autoFilter?.ref).toBe('$A$1:$B$5');
+        expect(pt?.filters?.filters[0]?.autoFilter.ref).toBe('$A$1:$B$5');
+        expect(wb.diagnostics().map((d) => [d.code, d.path, d.rawValue])).toEqual([
+            ['ABSOLUTE_CELL_REF', '/xl/worksheets/sheet1.xml', '$A$1:$B$5'],
+            ['ABSOLUTE_CELL_REF', '/xl/tables/table1.xml', '$A$1:$B$5'],
+            ['ABSOLUTE_CELL_REF', '/xl/pivotTables/pivotTable1.xml', '$A$1:$B$5'],
+        ]);
     });
 
     it('放行 xl/styles.xml 中的 6 位 hex rgb，保留原文、记录 SHORT_HEX_RGB 并由 Facade 正确解析 6 位 RRGGBB', () => {
@@ -109,7 +167,7 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
                     <font><color indexed="0"/></font>
                 </fonts>
                 <fills count="1">
-                    <fill><patternFill patternType="solid"><fgColor rgb="c4c4c4"/></patternFill></fill>
+                    <fill><patternFill patternType="solid"><fgColor rgb=" c4c4c4 "/></patternFill></fill>
                 </fills>
                 <borders count="1"><border><left style="thin"><color rgb="FFFFFF"/></left></border></borders>
                 <cellXfs count="2">
@@ -129,7 +187,7 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
         expect(styles?.colors?.indexedColors[0]?.rgb).toBe('123456');
         expect(styles?.diagnostics.map((d) => [d.code, d.rawValue])).toEqual([
             ['SHORT_HEX_RGB', '000000'],
-            ['SHORT_HEX_RGB', 'c4c4c4'],
+            ['SHORT_HEX_RGB', ' c4c4c4 '],
             ['SHORT_HEX_RGB', 'FFFFFF'],
             ['SHORT_HEX_RGB', '123456'],
         ]);

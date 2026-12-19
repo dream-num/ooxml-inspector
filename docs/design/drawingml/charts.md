@@ -15,9 +15,10 @@
 - **主体扩展 `Chart.extLst`**（与根 `ChartPart.extLst` 分开）：按[实测 URI](../../research/drawingml/chart-data-display.md) 忽略大小写识别 `dataDisplayOptions16`。`dispNaAsBlank` 缺失为 `undefined`，元素存在但省略 `val` 按 `CT_BooleanFalse` 与 Excel 重存结果读为 `false`，与 `dispBlanksAs` 独立保留。
 - **对象唯一标识**：`ChartSeriesBase`、`ChartDataPoint` 与 `ChartDataLabel` 的 `extLst` 按[实测 URI](../../research/drawingml/chart-identifiers.md) 忽略大小写识别 `uniqueId`（恰一个 `c16:uniqueId` 且必填 `val`）。`val` 保留普通字符串，不附加 GUID 校验，不要求跨对象唯一。
 - **数据标签集合扩展（`ChartDataLabels.extLst`）**：与单标签扩展分开，按[标签引导线实测](../../research/drawingml/chart-label-leaders.md) 保留 `children` 全部子元素顺序（允许空数组），仅展开 `c15:showLeaderLines`（`val` 省略为 `undefined`）与 `c15:leaderLines`（复用 `ChartLines`），其余子元素保留为独立 `XmlNode`。原有标准字段 `showLeaderLines` 仍按 ChartML 布尔规则将空元素读为 `true`。
-- **数据标签集合第 3 级第三方兼容（`<c:dLbls>`，[实测依据](../../research/drawingml/chart.md)）**：
-  - 放行 `<c:delete>` 与 `EG_DLblShared` 子元素并存（保留双方原始声明，每个 `<c:dLbls>` 记录一次 `CONFLICTING_ELEMENTS` 诊断；仍拒绝重复 `<c:delete>` 或位于 `<c:extLst>` 之后）；
-  - 放行乱序出现在 `EG_DLblShared` 其余子元素之后且位于 `<c:extLst>` 之前的 `<c:dLblPos>`（保留声明值并记录 `OUT_OF_ORDER_ELEMENT` 诊断；仍拒绝重复 `<c:dLblPos>` 或非法枚举值）。
+
+### 数据标签第 3 级第三方兼容（`<c:dLbls>`）
+- 按[图表边界实测](../../research/drawingml/chart.md#边界输入读取与重存)，放行 `<c:delete>` 与 `EG_DLblShared` 子元素并存：保留双方原始声明，每个 `<c:dLbls>` 记录一次 `CONFLICTING_ELEMENTS` 诊断；仍拒绝重复 `<c:delete>`、位于 `<c:extLst>` 之后、非 `EG_DLblShared` 同命名空间元素与 `<c:delete>` 混用，以及单标签 `<c:dLbl>` 混用。
+- 放行乱序出现在其标准位置之后（如 `<c:showBubbleSize>` 等后续兄弟之后，仍可后接 `<c:showLeaderLines>`）且位于 `<c:extLst>` 之前的 `<c:dLblPos>`：保留声明值并记录 `OUT_OF_ORDER_ELEMENT` 诊断；仍拒绝重复 `<c:dLblPos>` 或非法枚举值。
 
 ### 轴单位、透视格式、曲面、3D 表面与辅助线
 - **显示单位标签**：`dispUnits.dispUnitsLbl` 空元素保留四字段均为 `undefined` 的 `ChartDisplayUnitsLabel`，按序读 `layout`/`tx`/`spPr`/`txPr`（[显示单位实测](../../research/drawingml/chart-display-units.md)）。
