@@ -5,7 +5,13 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { type GuideListExtension, readPresentationExtensions } from '../shared/guides.js';
 
-import { PRESENTATION_STRICT_NS, getRelTagAttr, isPresentationNs } from '../../common/namespace.js';
+import {
+    OFFICE_REL_NS,
+    OFFICE_REL_STRICT_NS,
+    PRESENTATION_STRICT_NS,
+    getRelTagAttr,
+    isPresentationNs,
+} from '../../common/namespace.js';
 import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import {
@@ -139,6 +145,19 @@ export interface NotesSize {
     readonly cy: number;
 }
 
+/** 自定义放映中的幻灯片引用，指向演示文稿 Part 的关系。 @public */
+export interface CustomShowSlide {
+    readonly rId: string;
+}
+
+/** 自定义放映定义。幻灯片按放映顺序排列，可重复引用同一页。 @public */
+export interface CustomShow {
+    readonly name: string;
+    readonly id: number;
+    readonly sldLst: readonly CustomShowSlide[];
+    readonly extLst: readonly UnknownExtension[] | undefined;
+}
+
 /**
  * `ppt/presentation.xml`（`<p:presentation>`）的 1:1 忠实 Part Model。
  * @public
@@ -150,6 +169,7 @@ export interface PresentationPart extends XmlPartModel {
     readonly sldIds: readonly SlideIdEntry[];
     readonly sldSz: SlideSize | undefined;
     readonly notesSz: NotesSize;
+    readonly custShowLst: readonly CustomShow[] | undefined;
     readonly defaultTextStyle: DrawingTextListStyle | undefined;
     /** 折算为千分之一百分点（`100000 === 100%`）。 */
     readonly serverZoom: number | undefined;
@@ -387,6 +407,57 @@ function readSlideIdLst(
     return entries;
 }
 
+function readCustomShows(r: XmlReader, ns: string, path: string): readonly CustomShow[] {
+    const relNs = ns === PRESENTATION_STRICT_NS ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+    function fail(reason: string): never {
+        throw new PptxError('INVALID_PRESENTATION', `${reason} in ${path}`, { path });
+    }
+    function slides() {
+        const entries: CustomShowSlide[] = [];
+        r.readChildren((tag) => {
+            if (tag.namespace !== ns) return;
+            if (tag.name !== 'sld') fail(`Unexpected <${tag.name}> in sldLst`);
+            const rId = tag.attr('id', relNs);
+            if (rId === undefined || !trimXmlWs(rId)) fail('Missing required r:id on <sld>');
+            assertNoPmlChildren(r, ns, 'sld', path);
+            entries.push({ rId });
+        });
+        return entries;
+    }
+    const shows: CustomShow[] = [];
+    const ids = new Set<number>();
+    const names = new Set<string>();
+    r.readChildren((tag) => {
+        if (tag.namespace !== ns) return;
+        if (tag.name !== 'custShow') fail(`Unexpected <${tag.name}> in custShowLst`);
+        const name = tag.attr('name') ?? fail('Missing custShow/@name');
+        const id =
+            parseUnsignedInt(tag.attr('id') ?? fail('Missing custShow/@id')) ??
+            fail('Invalid custShow/@id');
+        if (ids.has(id)) fail(`Duplicate custShow/@id ${id}`);
+        if (names.has(name)) fail(`Duplicate custShow/@name ${JSON.stringify(name)}`);
+        ids.add(id);
+        names.add(name);
+        let sldLst: readonly CustomShowSlide[] | undefined;
+        let extLst: readonly UnknownExtension[] | undefined;
+        r.readChildren((child) => {
+            if (child.namespace !== ns) return;
+            if (child.name === 'sldLst' && sldLst === undefined) sldLst = slides();
+            else if (child.name === 'extLst' && sldLst !== undefined && extLst === undefined) {
+                if (child.attr('mod') !== undefined) fail('Unexpected mod on custShow/extLst');
+                extLst = readExtLst(r, ns, 'INVALID_PRESENTATION', path);
+            } else fail(`Unexpected <${child.name}> in custShow`);
+        });
+        shows.push({
+            name,
+            id,
+            sldLst: sldLst ?? fail('Missing sldLst in custShow'),
+            extLst,
+        });
+    });
+    return shows;
+}
+
 function readSlideSize(
     r: XmlReader,
     tag: XmlStartTag,
@@ -486,6 +557,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
     let sldIds: readonly SlideIdEntry[] = [];
     let sldSz: SlideSize | undefined;
     let notesSz: NotesSize | undefined;
+    let custShowLst: readonly CustomShow[] | undefined;
     let defaultTextStyle: DrawingTextListStyle | undefined;
     let extLst: readonly PresentationExtension[] = [];
 
@@ -654,6 +726,9 @@ export function parsePresentationPart(part: Part): PresentationPart {
                 case 'notesSz':
                     notesSz = readNotesSize(r, child, expectedNs, partPath);
                     break;
+                case 'custShowLst':
+                    custShowLst = readCustomShows(r, expectedNs, partPath);
+                    break;
                 case 'defaultTextStyle':
                     defaultTextStyle = readTextListStyle(
                         r,
@@ -690,6 +765,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
         sldIds,
         sldSz,
         notesSz,
+        custShowLst,
         defaultTextStyle,
         serverZoom,
         firstSlideNum,

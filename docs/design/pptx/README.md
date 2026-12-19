@@ -66,7 +66,8 @@ flowchart TB
 - 顶层属性：`serverZoom`（折算为千分之一百分点，Strict 须带 `%`，Transitional 兼容整数与 `%`）与其余可选标量均保留省略态；
 - 扩展参考线：根级 `extLst` 按[宿主和 URI](../../research/pptx/guides.md)识别 `sldGuideLst` 与 `notesGuideLst`。GUID 忽略大小写匹配，返回原大小写。每项要求唯一对应的 p15 载荷，内部颜色和扩展子项按 MS-PPTX §5.2 使用 Transitional 命名空间。未知扩展和引用条目内扩展仍为 `UnknownExtension`；
 - `GuideListExtension.guide` 保留空列表与声明顺序，每条须有无符号整数标识和颜色。正文要求标识在列表内唯一，XSD 未约束，PowerPoint [可打开重复标识并在重存时重新编号](../../research/pptx/guides.md#边界输入读取与重存)。按第 2 级保留重复标识，不补默认值，不合并视图属性中的参考线；
-- 未建模可选区块（`smartTags`、`embeddedFontLst`、`custShowLst`、`photoAlbum`、`custDataLst`、`kinsoku`、`modifyVerifier`）：解析时校验顺序与单次出现约束后跳过，调用方可通过 `xmlDocument()` 无损读取；
+- [自定义放映](../../research/pptx/custom-shows.md)：`custShowLst` 省略为 `undefined`，显式空列表为 `[]`。每项必须声明名称、编号和 `sldLst`，允许空名称和空页列表。放映定义中的 `extLst` 同样区分省略和空列表，不接受 `mod`。正文建议编号唯一，XSD 未约束编号和名称唯一性。因[重复编号或完全同名会提示修复](../../research/pptx/custom-shows.md#边界输入读取与重存)，按第 4 级拒绝这两种情况。名称按原文比较。幻灯片关系 ID 按宿主命名空间读取，拒绝空白值，保留声明顺序和重复引用。不检查目标页或 `showPr` 引用有效性；
+- 未建模可选区块（`smartTags`、`embeddedFontLst`、`photoAlbum`、`custDataLst`、`kinsoku`、`modifyVerifier`）：解析时校验顺序与单次出现约束后跳过，调用方可通过 `xmlDocument()` 无损读取；
 - **第 3 级第三方兼容（[桌面 PowerPoint 16 实测](../../research/pptx/presentation.md#边界输入读取与重存)）**：
   - 放行 `<p:notesMasterIdLst>` 乱序出现在 `<p:sldIdLst>` 等后续兄弟之后、`<p:extLst>` 之前（保留 `notesMasterId` 并记录 `OUT_OF_ORDER_ELEMENT` 诊断（`element: 'notesMasterIdLst'`）；仍拒绝重复出现或位于 `<p:extLst>` 之后）；
   - 放行 `<p:sldSz>` 非空非标 `type` 值（如 `type="wide"`）：`sldSz.type` 置为 `undefined` 保持公开枚举纯净，原始值记录于 `INVALID_VALUE` 诊断（`element: 'sldSz'`、`attribute: 'type'`）的 `rawValue`（空白串仍抛错）。
@@ -182,3 +183,4 @@ flowchart TB
 8. [presentation-properties.md](../../research/pptx/presentation-properties.md)：属性 Part 的定位、打印设置和窗口放映范围。
 9. [view-properties.md](../../research/pptx/view-properties.md)：窗格比例、视图缩放、原点与参考线。
 10. [guides.md](../../research/pptx/guides.md)：演示文稿、版式和母版的扩展参考线。
+11. [custom-shows.md](../../research/pptx/custom-shows.md)：自定义放映顺序、名称与标识。

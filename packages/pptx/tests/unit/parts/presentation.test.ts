@@ -49,6 +49,7 @@ describe('parsePresentationPart', () => {
         expect(model.notesMasterId).toBeUndefined();
         expect(model.handoutMasterId).toBeUndefined();
         expect(model.sldIds).toEqual([]);
+        expect(model.custShowLst).toBeUndefined();
         expect(model.sldSz).toBeUndefined();
         expect(model.notesSz).toEqual({ cx: 6858000, cy: 9144000 });
         expect(model.defaultTextStyle).toBeUndefined();
@@ -274,5 +275,69 @@ describe('parsePresentationPart', () => {
                 rawValue: ' wide ',
             }),
         ]);
+    });
+});
+
+describe('自定义放映', () => {
+    const show = (attrs = 'id="0" name="Reverse"', body = '<p:sldLst/>') =>
+        `<p:custShow ${attrs}>${body}</p:custShow>`;
+    function parse(body: string, strict = false) {
+        return parsePresentationPart(
+            makePresentationPart(
+                `<p:presentation xmlns:p="${strict ? PRESENTATION_STRICT_NS : PRESENTATION_NS}" xmlns:r="${strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS}" xmlns:x="urn:other"><p:notesSz cx="1" cy="1"/><p:custShowLst>${body}</p:custShowLst></p:presentation>`,
+            ),
+        ).custShowLst;
+    }
+    it('保留显式空列表和空名称', () => {
+        expect(parse('')).toStrictEqual([]);
+        expect(parse(show(undefined, '<p:sldLst/><p:extLst/>'))?.[0]?.extLst).toStrictEqual([]);
+        expect(parse(show('id="4294967295" name=""'))).toStrictEqual([
+            { id: 4294967295, name: '', sldLst: [], extLst: undefined },
+        ]);
+    });
+    it.each([false, true])(
+        '按序保留重复引用，名称逐字比较，未知扩展保留 XML strict=%s',
+        (strict) => {
+            const data = parse(
+                show(
+                    undefined,
+                    '<p:sldLst><p:sld r:id="b"/><x:sld/><p:sld r:id="a"/><p:sld r:id="b"/></p:sldLst><p:extLst><p:ext uri="urn:x"><x:data/></p:ext></p:extLst>',
+                ) +
+                    show('id="1" name="reverse"') +
+                    show('id="2" name=" Reverse "'),
+                strict,
+            );
+            expect(data?.map((item) => item.name)).toEqual(['Reverse', 'reverse', ' Reverse ']);
+            expect(data?.[0]?.sldLst).toEqual([{ rId: 'b' }, { rId: 'a' }, { rId: 'b' }]);
+            expect(data?.[0]?.extLst?.[0]?.node.children()[0]?.namespace).toBe('urn:other');
+        },
+    );
+    it.each([
+        '<p:sld/>',
+        show('name="a"'),
+        show('id="1"'),
+        show('id="-1" name="x"'),
+        show('id="4294967296" name="x"'),
+        show() + show('id="00" name="other"'),
+        show() + show('id="1" name="Reverse"'),
+        ...[
+            '',
+            '<p:sldLst/><p:sldLst/>',
+            '<p:extLst/><p:sldLst/>',
+            '<p:sldLst/><p:extLst mod="1"/>',
+            '<p:sldLst/><p:extLst/><p:extLst/>',
+            '<p:sldLst><p:other/></p:sldLst>',
+            '<p:sldLst><p:sld/></p:sldLst>',
+            '<p:sldLst><p:sld r:id=" "/></p:sldLst>',
+            `<p:sldLst><p:sld xmlns:r="${OFFICE_REL_STRICT_NS}" r:id="rId2"/></p:sldLst>`,
+            '<p:sldLst><p:sld r:id="rId2"><p:other/></p:sld></p:sldLst>',
+        ].map((body) => show(undefined, body)),
+    ])('拒绝非法放映定义 %#', (body) => {
+        expect(() => parse(body)).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_PRESENTATION',
+                path: '/ppt/presentation.xml',
+            }),
+        );
     });
 });

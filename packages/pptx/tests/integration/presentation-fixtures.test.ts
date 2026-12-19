@@ -104,3 +104,24 @@ it('原生参考线在演示文稿与视图中分别保留声明', () => {
         { orient: undefined, pos: 2880 },
     ]);
 });
+
+it('原生自定义放映保留第二页、第一页、第二页的顺序和零值标识', () => {
+    const pres = openPresentation(
+        readFileSync(
+            new URL('../fixtures/powerpoint-native/presentation/custom-show.pptx', import.meta.url),
+        ),
+    );
+    expect(pres.parts.presentation.sldIds.map((item) => item.rId)).toEqual(['rId2', 'rId3']);
+    expect(pres.parts.presentation.custShowLst).toEqual([
+        {
+            name: 'Reverse',
+            id: 0,
+            sldLst: [{ rId: 'rId3' }, { rId: 'rId2' }, { rId: 'rId3' }],
+            extLst: undefined,
+        },
+    ]);
+    expect(pres.parts.presentationProperties()?.showPr?.slideList).toEqual({
+        type: 'custShow',
+        id: 0,
+    });
+});
