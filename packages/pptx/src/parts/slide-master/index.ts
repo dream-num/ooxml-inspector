@@ -8,6 +8,7 @@ import { readCommonSlideData } from '../common-slide/index.js';
 import type { CommonSlideData } from '../common-slide/index.js';
 import { readColorMapping } from '../shared/color-map.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { type GuideListExtension, readMasterExtensions } from '../shared/guides.js';
 import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
 import { readSlideRoot } from '../shared/slide-root.js';
@@ -19,14 +20,14 @@ import {
     readSlideSequence,
 } from '../shared/transition.js';
 
-/** 母版根级、文本样式与版式引用的扩展条目。 @public */
-export type SlideMasterExtension = UnknownExtension;
+/** 母版根级扩展条目。 @public */
+export type SlideMasterExtension = UnknownExtension | GuideListExtension<'sldGuideLst'>;
 
 /** 母版中的版式引用（CT_SlideLayoutIdListEntry）。 @public */
 export interface SlideLayoutIdEntry {
     readonly id: number | undefined;
     readonly rId: string;
-    readonly extLst: readonly SlideMasterExtension[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** 母版的标题、正文和其他文本样式（CT_SlideMasterTextStyles）。 @public */
@@ -34,7 +35,7 @@ export interface SlideMasterTextStyles {
     readonly titleStyle: DrawingTextListStyle | undefined;
     readonly bodyStyle: DrawingTextListStyle | undefined;
     readonly otherStyle: DrawingTextListStyle | undefined;
-    readonly extLst: readonly SlideMasterExtension[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /** 幻灯片母版（CT_SlideMaster）的原始声明。 @public */
@@ -68,7 +69,7 @@ function readLayoutIds(ctx: SlideContext): readonly SlideLayoutIdEntry[] {
             seen.add(id);
         }
         const rId = trimXmlWs(ctx.relId(entry));
-        let extLst: readonly SlideMasterExtension[] = [];
+        let extLst: readonly UnknownExtension[] = [];
         ctx.sequence(
             entry,
             ['extLst'],
@@ -88,7 +89,7 @@ function readTextStyles(ctx: SlideContext, tag: XmlStartTag): SlideMasterTextSty
     let titleStyle: DrawingTextListStyle | undefined;
     let bodyStyle: DrawingTextListStyle | undefined;
     let otherStyle: DrawingTextListStyle | undefined;
-    let extLst: readonly SlideMasterExtension[] = [];
+    let extLst: readonly UnknownExtension[] = [];
     ctx.sequence(
         tag,
         ['titleStyle', 'bodyStyle', 'otherStyle', 'extLst'],
@@ -128,7 +129,7 @@ export function parseSlideMasterPart(part: Part): SlideMasterPart {
         let sldLayoutIds: readonly SlideLayoutIdEntry[] = [];
         let hf: SlideHeaderFooter | undefined;
         let txStyles: SlideMasterTextStyles | undefined;
-        let extensions = ctx.modifiedExtensions();
+        let extensions = readMasterExtensions(ctx, 'sldMaster');
         const sequence = readSlideSequence(ctx, root, order, ['cSld', 'clrMap'], (child) => {
             switch (child.name) {
                 case 'cSld':
@@ -147,7 +148,7 @@ export function parseSlideMasterPart(part: Part): SlideMasterPart {
                     txStyles = readTextStyles(ctx, child);
                     break;
                 case 'extLst':
-                    extensions = ctx.modifiedExtensions(child);
+                    extensions = readMasterExtensions(ctx, 'sldMaster', child);
                     break;
                 default:
                     r.skipElement();

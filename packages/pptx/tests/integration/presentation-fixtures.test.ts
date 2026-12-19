@@ -79,3 +79,28 @@ it('原生文稿保留普通窗格、横纵缩放、原点和网格间距', () =
         gridSpacing: { cx: 72008, cy: 72008 },
     });
 });
+
+it('原生参考线在演示文稿与视图中分别保留声明', () => {
+    const pres = openPresentation(
+        readFileSync(
+            new URL(
+                '../fixtures/powerpoint-native/presentation/slide-guides.pptx',
+                import.meta.url,
+            ),
+        ),
+    );
+    const clr = { type: 'srgbClr', val: 'A4A3A4' };
+    expect(pres.parts.presentation.extLst).toMatchObject([
+        {
+            type: 'sldGuideLst',
+            guide: [
+                { id: 1, orient: 'horz', pos: 2160, userDrawn: true, clr },
+                { id: 2, orient: undefined, pos: 2880, userDrawn: true, clr },
+            ],
+        },
+    ]);
+    expect(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst).toEqual([
+        { orient: 'horz', pos: 2160 },
+        { orient: undefined, pos: 2880 },
+    ]);
+});

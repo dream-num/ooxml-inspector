@@ -5,6 +5,7 @@ import type { CommonSlideData } from '../common-slide/index.js';
 import { readColorMappingOverride } from '../shared/color-map.js';
 import type { ColorMappingOverride } from '../shared/color-map.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { type GuideListExtension, readMasterExtensions } from '../shared/guides.js';
 import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
 import { readSlideRoot } from '../shared/slide-root.js';
@@ -57,7 +58,7 @@ const LAYOUT_TYPES = [
 /** 幻灯片版式类型（ST_SlideLayoutType）。 @public */
 export type SlideLayoutType = (typeof LAYOUT_TYPES)[number];
 /** 版式根级扩展条目。 @public */
-export type SlideLayoutExtension = UnknownExtension;
+export type SlideLayoutExtension = UnknownExtension | GuideListExtension<'sldGuideLst'>;
 
 /** 幻灯片版式（CT_SlideLayout）的原始声明。 @public */
 export interface SlideLayoutPart extends XmlPartModel {
@@ -90,7 +91,7 @@ export function parseSlideLayoutPart(part: Part): SlideLayoutPart {
         let cSld: CommonSlideData | undefined;
         let clrMapOvr: ColorMappingOverride | undefined;
         let hf: SlideHeaderFooter | undefined;
-        let extensions = ctx.modifiedExtensions();
+        let extensions = readMasterExtensions(ctx, 'sldLayout');
         const sequence = readSlideSequence(ctx, root, order, ['cSld'], (child) => {
             switch (child.name) {
                 case 'cSld':
@@ -103,7 +104,7 @@ export function parseSlideLayoutPart(part: Part): SlideLayoutPart {
                     hf = readHeaderFooter(ctx, child);
                     break;
                 case 'extLst':
-                    extensions = ctx.modifiedExtensions(child);
+                    extensions = readMasterExtensions(ctx, 'sldLayout', child);
                     break;
                 default:
                     r.skipElement();
