@@ -5007,6 +5007,21 @@ describe('Excel 文件共享设置', () => {
     });
 });
 
+it.each([0, -1])('跨表条件格式保留显式优先级 %i 并作为独立规则列出', (priority) => {
+    const entries = unzipSync(loadFixture('excel-native/worksheet/x14-differential-formats.xlsx'));
+    const path = 'xl/worksheets/sheet1.xml';
+    const original = entries[path];
+    if (!original) throw new Error('缺少工作表');
+    entries[path] = strToU8(strFromU8(original).replace('priority="2"', `priority="${priority}"`));
+    const ws = openWorkbook(zipSync(entries)).worksheetAt(0);
+    expect(ws?.parts.worksheet.diagnostics).toEqual([]);
+    expect(ws?.conditionalFormattings()).toMatchObject([
+        { source: 'standard', rules: [{ priority: 1 }] },
+        { source: 'x14', rules: [{ priority, partModel: { priority } }] },
+    ]);
+    expect(ws?.cell('B1').conditionalFormattings()[0]).toBe(ws?.conditionalFormattings()[1]);
+});
+
 it('标准公式按 dxfId 引用样式表，跨表公式直接携带 x14:dxf', () => {
     const wb = openWorkbook(loadFixture('excel-native/worksheet/x14-differential-formats.xlsx'));
     const ws = wb.worksheet('Scales')?.parts.worksheet;

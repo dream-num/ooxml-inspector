@@ -6,6 +6,8 @@
 
 [MS-XLSX §2.6.27 CT_CfRule](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/025ea6e4-ad42-43ea-a016-16f4e4688ac8) 将可选的 `x14:dxf` 放在规则公式和可视化元素之后、`x14:extLst` 之前，至多出现一次。色阶、数据条、图标集和省略 `priority` 的规则均不得携带该元素。扩展的位置见[条件格式数据条](x14-data-bars.md)。
 
+同节正文要求显式 `priority` 大于零且在工作表内唯一，省略时规则补充标准数据条。XSD 声明为 `<xsd:attribute name="priority" type="xsd:int" use="optional"/>`，允许 −2147483648 至 2147483647，未指定默认值。[标准规则](auto-filter-cf.md)的同名属性也使用 `xsd:int`，但必须声明。
+
 `x14:dxf` 使用 SpreadsheetML 的 `CT_Dxf`。其中的 `font`、`numFmt`、`fill`、`alignment`、`border`、`protection`、`extLst` 属于 SpreadsheetML 主命名空间，依次出现且各自可省略，允许空的 `x14:dxf`。参见 [ECMA-376 第四版](https://ecma-international.org/wp-content/uploads/ECMA-376_4th_edition_december_2012.zip) Part 1 §18.8.14、Part 4 附录 A.2 和[样式表实测](../styles/dxfs-table-styles.md)。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
@@ -38,6 +40,19 @@ A1 和 B1 的 `format condition 1` 均返回 expression、粗体真、斜体假�
 | B1:B5 | 扩展 `x14:cfRule`，`xm:f` 为 `B1>Bounds!$B$1` | 直接声明 `x14:dxf`，无 `dxfId` |
 
 两处都写了 `b`、`i val="0"`、字体色 FF123456、数字格式 ID 176 和背景色 FFFFE080。样式表中还存在另一份相同内容。仅凭内容相同无法判断引用关系。
+
+### 扩展规则优先级
+
+分别在原生样张的独立副本中只改动 `xl/worksheets/sheet1.xml` 的 `x14:cfRule/@priority`（原值 `2`）。各副本均无修复弹窗。打开后读取 Scales!B1 的条件格式数，强制保存后按 x14 命名空间核对工作表。
+
+| 输入 | B1 条件格式数 | 重存结果 |
+| --- | --- | --- |
+| `0` | 1 | 保留 `priority="0"`，再打开并重存一次，计数和属性值均不变 |
+| `-1` | 0 | 工作表中不再有 `x14:cfRule` |
+| `1` | 1 | 与标准规则优先级重复，扩展规则改写为 `priority="2"` |
+| `2147483647` | 1 | 保留 `priority="2147483647"` |
+
+四组重存结果中，A 列标准规则均保留 `priority="1"`。上述计数不代表已验证规则的求值顺序。
 
 ### 边界输入读取与重存
 
