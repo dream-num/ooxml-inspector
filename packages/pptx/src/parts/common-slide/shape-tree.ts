@@ -84,7 +84,7 @@ function readShape(
                     blipFill = readDrawingBlipFill(r, child, dmlNs, 'INVALID_DRAWING', path);
                     break;
                 case 'spPr':
-                    spPr = readDrawingShapeProperties(r, child, dmlNs, 'INVALID_DRAWING', path);
+                    spPr = readDrawingShapeProperties(r, child, dmlNs, 'INVALID_DRAWING', ctx);
                     break;
                 case 'txBody':
                     txBody = readDrawingTextBody(r, dmlNs, 'INVALID_DRAWING', path);

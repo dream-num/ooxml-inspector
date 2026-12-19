@@ -34,7 +34,7 @@ export function parseHandoutMasterPart(part: Part): HandoutMasterPart {
             (child) => {
                 switch (child.name) {
                     case 'cSld':
-                        cSld = readCommonSlideData(r, child, pmlNs, code, path);
+                        cSld = readCommonSlideData(ctx, child);
                         break;
                     case 'clrMap':
                         clrMap = readColorMapping(r, child, ctx.dmlNs, code, path);

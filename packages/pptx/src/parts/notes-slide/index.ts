@@ -38,7 +38,7 @@ export function parseNotesSlidePart(part: Part): NotesSlidePart {
             (child) => {
                 switch (child.name) {
                     case 'cSld':
-                        cSld = readCommonSlideData(r, child, pmlNs, code, path);
+                        cSld = readCommonSlideData(ctx, child);
                         break;
                     case 'clrMapOvr':
                         clrMapOvr = readColorMappingOverride(r, child, ctx.dmlNs, code, path);

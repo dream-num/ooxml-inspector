@@ -228,6 +228,7 @@ export type {
     DrawingLineEndProperties,
     DrawingLineProperties,
     DrawingShapeProperties,
+    DrawingShapePropertiesExtension,
     DrawingStretchInfo,
     DrawingTileInfo,
 } from './main/shape-props.js';

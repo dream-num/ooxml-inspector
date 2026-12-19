@@ -1,10 +1,10 @@
 import { DrawingMlError } from '@ooxml-inspector/drawingml';
-import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import type { XmlStartTag } from '@ooxml-inspector/xml';
 import { isPresentationNs } from '../../common/namespace.js';
 import { PptxError } from '../../errors.js';
-import type { PptxErrorCode } from '../../errors.js';
+
 import { readBackground } from './background.js';
-import { SlideContext } from './context.js';
+import type { SlideContext } from './context.js';
 import { readCanvasExtensions } from './extensions.js';
 import { readGroup } from './shape-tree.js';
 import type {
@@ -17,14 +17,8 @@ import type {
 export type * from './types.js';
 
 /** 流式读取幻灯片、版式、母版和备注页共享的 p:cSld。 */
-export function readCommonSlideData(
-    r: XmlReader,
-    tag: XmlStartTag,
-    expectedNs: string,
-    errorCode: PptxErrorCode,
-    partPath: string,
-): CommonSlideData {
-    const ctx = new SlideContext(r, expectedNs, errorCode, partPath);
+export function readCommonSlideData(ctx: SlideContext, tag: XmlStartTag): CommonSlideData {
+    const { r, pmlNs: expectedNs, code: errorCode, path: partPath } = ctx;
     if (!isPresentationNs(expectedNs) || tag.namespace !== expectedNs || tag.name !== 'cSld')
         ctx.fail('Expected <p:cSld>');
     const name = tag.attr('name');

@@ -127,6 +127,7 @@ export type {
     DrawingRelativeRect,
     DrawingShapeLocks,
     DrawingShapeProperties,
+    DrawingShapePropertiesExtension,
     DrawingShapeStyle,
     DrawingRatio,
     DrawingScale2D,

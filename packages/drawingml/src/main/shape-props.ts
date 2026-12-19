@@ -1,6 +1,8 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
+import type { PartParseContext } from '../common/diagnostics.js';
+import { type DrawingExtension, readDrawingExtLst } from '../common/ext-lst.js';
+import { DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
 import {
     parsePercentage,
     parsePositiveFixedAngle,
@@ -187,7 +189,14 @@ export interface DrawingLineProperties {
     readonly join: DrawingLineJoin | undefined;
     readonly headEnd: DrawingLineEndProperties | undefined;
     readonly tailEnd: DrawingLineEndProperties | undefined;
+    readonly extLst: readonly DrawingExtension[];
 }
+
+/** 形状属性扩展，隐藏格式与当前声明分开保留。 @public */
+export type DrawingShapePropertiesExtension =
+    | DrawingExtension
+    | { readonly type: 'hiddenFill'; readonly uri: string; readonly fill: DrawingFill }
+    | { readonly type: 'hiddenLine'; readonly uri: string; readonly ln: DrawingLineProperties };
 
 /**
  * 形状视觉属性（`CT_ShapeProperties`，ECMA-376 Part 1 §20.1.2.2.35）。
@@ -203,6 +212,7 @@ export interface DrawingShapeProperties {
     readonly effectLst: DrawingEffectList | undefined;
     readonly scene3d: DrawingScene3D | undefined;
     readonly sp3d: DrawingShape3D | undefined;
+    readonly extLst: readonly DrawingShapePropertiesExtension[];
 }
 
 /**
@@ -626,6 +636,17 @@ export function readDrawingLineProperties(
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingLineProperties {
+    return readLine(r, tag, dmlNs, errorCode, partPath);
+}
+
+function readLine(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+    hidden?: { ctx: PartParseContext | undefined },
+): DrawingLineProperties {
     const rawW = tag.attr('w');
     const w =
         rawW !== undefined ? parseLineWidth(rawW, '<a:ln w>', errorCode, partPath) : undefined;
@@ -677,6 +698,7 @@ export function readDrawingLineProperties(
     let join: DrawingLineJoin | undefined;
     let headEnd: DrawingLineEndProperties | undefined;
     let tailEnd: DrawingLineEndProperties | undefined;
+    let extLst: readonly DrawingExtension[] = [];
     // CT_LineProperties 顺序：1=EG_LineFillProperties, 2=EG_LineDashProperties,
     // 3=EG_LineJoinProperties, 4=headEnd, 5=tailEnd, 6=extLst
     let stage = 0;
@@ -689,7 +711,8 @@ export function readDrawingLineProperties(
             child.name === 'noFill' ||
             child.name === 'solidFill' ||
             child.name === 'gradFill' ||
-            child.name === 'pattFill'
+            child.name === 'pattFill' ||
+            (hidden?.ctx !== undefined && child.name === 'grpFill')
         ) {
             if (stage >= 1) {
                 throw new DrawingMlError(
@@ -697,6 +720,11 @@ export function readDrawingLineProperties(
                     `Duplicate or out-of-order fill <a:${child.name}> in <a:ln> in ${partPath}`,
                     { path: partPath },
                 );
+            }
+            if (child.name === 'grpFill') {
+                hidden?.ctx?.warn('UNEXPECTED_ELEMENT', 'Unexpected grpFill in hiddenLine', {
+                    element: 'grpFill',
+                });
             }
             stage = 1;
             fill = readDrawingFill(r, child, dmlNs, errorCode, partPath);
@@ -786,10 +814,18 @@ export function readDrawingLineProperties(
                 );
             }
             stage = 6;
+            extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
+            return;
         }
+        if (hidden)
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected <a:${child.name}> in hiddenLine in ${partPath}`,
+                { path: partPath },
+            );
     });
 
-    return { w, cap, cmpd, algn, fill, dash, join, headEnd, tailEnd };
+    return { w, cap, cmpd, algn, fill, dash, join, headEnd, tailEnd, extLst };
 }
 
 function readLineLeaf(
@@ -843,8 +879,68 @@ function readDashStops(
     return stops;
 }
 
+const A14_NS = 'http://schemas.microsoft.com/office/drawing/2010/main';
+const HIDDEN_FILL_URI = '{909E8E84-426E-40DD-AFC4-6F175D3DCCD1}';
+const HIDDEN_LINE_URI = '{91240B29-F687-4F45-9708-019B960494DF}';
+
+function readShapePropertiesExtensions(
+    r: XmlReader,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+    ctx: PartParseContext | undefined,
+): readonly DrawingShapePropertiesExtension[] {
+    function invalid(reason: string): never {
+        throw new DrawingMlError(errorCode, `${reason} in ${partPath}`, { path: partPath });
+    }
+
+    // MS-ODRAWXML §5.1 的载荷固定引用 Transitional DrawingML。
+    function hiddenFill(): DrawingFill {
+        let fill: DrawingFill | undefined;
+        r.readChildren((child) => {
+            if (child.namespace !== DRAWINGML_MAIN_NS) return;
+            if (fill !== undefined || !isDrawingFillTag(child, DRAWINGML_MAIN_NS)) {
+                invalid('Expected a single fill in <a14:hiddenFill>');
+            }
+            fill = readDrawingFill(r, child, DRAWINGML_MAIN_NS, errorCode, partPath);
+        });
+        return fill ?? invalid('Missing fill in <a14:hiddenFill>');
+    }
+
+    return readDrawingExtLst(
+        r,
+        dmlNs,
+        true,
+        errorCode,
+        partPath,
+        (uri): DrawingShapePropertiesExtension | undefined => {
+            const key = uri.toUpperCase();
+            if (key !== HIDDEN_FILL_URI && key !== HIDDEN_LINE_URI) return undefined;
+            const type = key === HIDDEN_FILL_URI ? 'hiddenFill' : 'hiddenLine';
+            let result: DrawingShapePropertiesExtension | undefined;
+            r.readChildren((child) => {
+                if (result !== undefined || child.namespace !== A14_NS || child.name !== type) {
+                    invalid(`Expected a single <a14:${type}> in <a:ext>`);
+                }
+                result =
+                    type === 'hiddenFill'
+                        ? { type, uri, fill: hiddenFill() }
+                        : {
+                              type,
+                              uri,
+                              ln: readLine(r, child, DRAWINGML_MAIN_NS, errorCode, partPath, {
+                                  ctx,
+                              }),
+                          };
+            });
+            return result ?? invalid(`Missing <a14:${type}> in <a:ext>`);
+        },
+    );
+}
+
 /**
- * 流式读取 `CT_ShapeProperties`（支持 `a:spPr`、`xdr:spPr`、`c:spPr`）。
+ * 流式读取 `CT_ShapeProperties`（支持 `p:spPr`、`a:spPr`、`xdr:spPr`、`c:spPr`）。
+ * 传入宿主解析上下文时允许隐藏线条中的非标组合填充并记录诊断，仅传路径时拒绝该声明。
  * @public
  */
 export function readDrawingShapeProperties(
@@ -852,8 +948,9 @@ export function readDrawingShapeProperties(
     tag: XmlStartTag,
     dmlNs: string,
     errorCode: DrawingMlErrorCode,
-    partPath: string,
+    part: string | PartParseContext,
 ): DrawingShapeProperties {
+    const partPath = typeof part === 'string' ? part : part.path;
     const rawBwMode = tag.attr('bwMode');
     const bwMode = rawBwMode !== undefined ? trimXmlWs(rawBwMode) : undefined;
 
@@ -865,6 +962,7 @@ export function readDrawingShapeProperties(
     let effectLst: DrawingEffectList | undefined;
     let scene3d: DrawingScene3D | undefined;
     let sp3d: DrawingShape3D | undefined;
+    let extLst: readonly DrawingShapePropertiesExtension[] = [];
     // CT_ShapeProperties 顺序：1=xfrm, 2=(custGeom|prstGeom), 3=EG_FillProperties,
     // 4=ln, 5=(effectLst|effectDag), 6=scene3d, 7=sp3d, 8=extLst
     let stage = 0;
@@ -970,10 +1068,17 @@ export function readDrawingShapeProperties(
                 );
             }
             stage = 8;
+            extLst = readShapePropertiesExtensions(
+                r,
+                dmlNs,
+                errorCode,
+                partPath,
+                typeof part === 'string' ? undefined : part,
+            );
         }
     });
 
-    return { bwMode, xfrm, custGeom, prstGeom, fill, ln, effectLst, scene3d, sp3d };
+    return { bwMode, xfrm, custGeom, prstGeom, fill, ln, effectLst, scene3d, sp3d, extLst };
 }
 
 /**
