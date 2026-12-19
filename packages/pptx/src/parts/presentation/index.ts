@@ -391,6 +391,7 @@ function readSlideSize(
     tag: XmlStartTag,
     expectedNs: string,
     partPath: string,
+    ctx: PartParseContext,
 ): SlideSize {
     const rawCx = tag.attr('cx');
     const rawCy = tag.attr('cy');
@@ -421,14 +422,22 @@ function readSlideSize(
     let type: SlideSizeType | undefined;
     if (rawType !== undefined) {
         const trimmed = trimXmlWs(rawType);
-        if (!SLIDE_SIZE_TYPES.has(trimmed)) {
+        if (trimmed.length === 0) {
             throw new PptxError(
                 'INVALID_PRESENTATION',
                 `Invalid sldSz/@type ${JSON.stringify(rawType)} in ${partPath}`,
                 { path: partPath },
             );
         }
-        type = trimmed as SlideSizeType;
+        if (SLIDE_SIZE_TYPES.has(trimmed)) {
+            type = trimmed as SlideSizeType;
+        } else {
+            ctx.warn(
+                'INVALID_ENUM_VALUE',
+                `Non-standard sldSz/@type ${JSON.stringify(rawType)} in ${partPath}`,
+                rawType,
+            );
+        }
     }
     assertNoPmlChildren(r, expectedNs, 'sldSz', partPath);
     return { cx, cy, type };
@@ -571,6 +580,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
         }
 
         let lastStage = 0;
+        let hasNotesMasterIdLst = false;
         r.readChildren((child) => {
             if (child.namespace !== expectedNs) {
                 return;
@@ -583,14 +593,33 @@ export function parsePresentationPart(part: Part): PresentationPart {
                     { path: partPath },
                 );
             }
-            if (stage <= lastStage) {
-                throw new PptxError(
-                    'INVALID_PRESENTATION',
-                    `Out-of-order or duplicate <${child.name}> inside <presentation> in ${partPath}`,
-                    { path: partPath },
-                );
+            if (child.name === 'notesMasterIdLst') {
+                if (hasNotesMasterIdLst || lastStage >= 15) {
+                    throw new PptxError(
+                        'INVALID_PRESENTATION',
+                        `Out-of-order or duplicate <notesMasterIdLst> inside <presentation> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                hasNotesMasterIdLst = true;
+                if (stage <= lastStage) {
+                    ctx.warn(
+                        'OUT_OF_ORDER_ELEMENT',
+                        `Out-of-order <p:notesMasterIdLst> inside <presentation> in ${partPath}`,
+                    );
+                } else {
+                    lastStage = stage;
+                }
+            } else {
+                if (stage <= lastStage) {
+                    throw new PptxError(
+                        'INVALID_PRESENTATION',
+                        `Out-of-order or duplicate <${child.name}> inside <presentation> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                lastStage = stage;
             }
-            lastStage = stage;
 
             switch (child.name) {
                 case 'sldMasterIdLst':
@@ -618,7 +647,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
                     sldIds = readSlideIdLst(r, expectedNs, partPath);
                     break;
                 case 'sldSz':
-                    sldSz = readSlideSize(r, child, expectedNs, partPath);
+                    sldSz = readSlideSize(r, child, expectedNs, partPath, ctx);
                     break;
                 case 'notesSz':
                     notesSz = readNotesSize(r, child, expectedNs, partPath);

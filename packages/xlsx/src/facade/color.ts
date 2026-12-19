@@ -105,7 +105,7 @@ function baseColor(
     const { auto, indexed, rgb, theme } = color;
     // 多个来源并存时不猜测应用程序的优先级。auto=false 不指定颜色。
     if (auto || [indexed, rgb, theme].filter((v) => v !== undefined).length !== 1) return undefined;
-    if (rgb !== undefined) return rgb.slice(2);
+    if (rgb !== undefined) return rgb.length === 8 ? rgb.slice(2) : rgb;
     if (indexed !== undefined) {
         if (indexed === 64 || indexed === 65) return undefined;
         const palette = load()?.colors?.indexedColors;
@@ -114,7 +114,15 @@ function baseColor(
                 path: sourcePath,
             });
         }
-        return palette?.length ? palette[indexed]?.rgb?.slice(2) : defaultPalette[indexed];
+        if (palette?.length) {
+            const entryRgb = palette[indexed]?.rgb;
+            return entryRgb !== undefined
+                ? entryRgb.length === 8
+                    ? entryRgb.slice(2)
+                    : entryRgb
+                : undefined;
+        }
+        return defaultPalette[indexed];
     }
     if (theme === undefined) return undefined;
     const slot = themeSlots[theme];

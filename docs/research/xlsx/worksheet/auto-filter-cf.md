@@ -50,6 +50,10 @@
 
 两处筛选和工作表排序均未写出扩展列表。脱敏后重开，B2 和 E2 的值分别为 20 和 4，工作表的 `filter mode` 为真。重存前后两个 XML 文件的字节完全相同。
 
+### 边界输入读取与重存
+
+- **工作表 `<autoFilter ref>` 绝对引用**：未入库第三方工作表样本中的 `<autoFilter ref="$A$1:$H$1517">` 及单变量最小探测 `<autoFilter ref="$A$1:$C$4"/>` 在同版本 Excel for Mac 中均**无修复弹窗打开**；单变量探测重存后规范化为去除 `$` 的 `<autoFilter ref="A1:C4" .../>`。
+
 ## 未实测范围
 
-Windows Excel、Excel for the Web、Strict 写出、边界输入读取与重存、筛选与排序的 `extLst`、`<top10>` / `<dynamicFilter>` / `<colorFilter>` / `<iconFilter>` / `<dateGroupItem>` 以及 `<colorScale>` / `<dataBar>` / `<iconSet>` 的原生写出均未实测。
+Windows Excel、Excel for the Web、Strict 写出、除工作表 `<autoFilter ref>` 绝对引用外的边界输入读取与重存（含表格/自定义视图/透视表筛选的 `<autoFilter ref>`、排序与条件格式边界输入）、筛选与排序的 `extLst`、`<top10>` / `<dynamicFilter>` / `<colorFilter>` / `<iconFilter>` / `<dateGroupItem>` 以及 `<colorScale>` / `<dataBar>` / `<iconSet>` 的原生写出均未实测。

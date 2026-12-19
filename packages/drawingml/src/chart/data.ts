@@ -1259,14 +1259,25 @@ export function readChartDataLabels(r: XmlReader, ctx: ChartParseContext): Chart
     let leaderLines: ChartLines | undefined;
     let extLst: readonly ChartDataLabelsExtension[] = [];
     let hasSharedGroup = false;
+    let warnedDeleteConflict = false;
     let stage = 0;
+
+    const recordDeleteConflict = () => {
+        if (!warnedDeleteConflict) {
+            warnedDeleteConflict = true;
+            ctx.warn(
+                'CONFLICTING_ELEMENTS',
+                `<c:dLbls> mixes <c:delete> with EG_DLblShared elements in ${partPath}`,
+            );
+        }
+    };
 
     r.readChildren((child) => {
         if (child.namespace !== cNs) {
             return;
         }
         if (child.name === 'dLbl') {
-            if (stage >= 2) {
+            if (stage >= 2 || deleted !== undefined) {
                 throw new DrawingMlError(
                     'INVALID_CHART',
                     `Out-of-order <c:dLbl> in <c:dLbls> in ${partPath}`,
@@ -1278,15 +1289,17 @@ export function readChartDataLabels(r: XmlReader, ctx: ChartParseContext): Chart
             return;
         }
         if (child.name === 'delete') {
-            if (hasSharedGroup || deleted !== undefined || stage >= 2) {
+            if (deleted !== undefined || stage >= 16) {
                 throw new DrawingMlError(
                     'INVALID_CHART',
                     `Conflicting or duplicate <c:delete> in <c:dLbls> in ${partPath}`,
                     { path: partPath },
                 );
             }
-            stage = 15;
             deleted = readChartBoolean(child, '<c:delete>', partPath);
+            if (hasSharedGroup) {
+                recordDeleteConflict();
+            }
             return;
         }
         if (child.name === 'extLst') {
@@ -1301,12 +1314,33 @@ export function readChartDataLabels(r: XmlReader, ctx: ChartParseContext): Chart
             extLst = readDataLabelsExtLst(r, cNs, dmlNs, partPath);
             return;
         }
-        if (deleted !== undefined) {
-            throw new DrawingMlError(
-                'INVALID_CHART',
-                `<c:dLbls> cannot mix <c:delete> with <c:${child.name}> in ${partPath}`,
-                { path: partPath },
+        if (child.name === 'dLblPos') {
+            if (dLblPos !== undefined || stage >= 16) {
+                throw new DrawingMlError(
+                    'INVALID_CHART',
+                    `Duplicate or out-of-order <c:dLblPos> in <c:dLbls> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            if (stage >= 5) {
+                ctx.warn(
+                    'OUT_OF_ORDER_ELEMENT',
+                    `Out-of-order <c:dLblPos> in <c:dLbls> in ${partPath}`,
+                );
+            } else {
+                stage = 5;
+            }
+            hasSharedGroup = true;
+            if (deleted !== undefined) {
+                recordDeleteConflict();
+            }
+            dLblPos = readChartEnum<ChartDataLabelPos>(
+                child,
+                DLBL_POSITIONS,
+                '<c:dLblPos>',
+                partPath,
             );
+            return;
         }
         const advanceShared = (next: number) => {
             if (stage >= next) {
@@ -1318,6 +1352,9 @@ export function readChartDataLabels(r: XmlReader, ctx: ChartParseContext): Chart
             }
             stage = next;
             hasSharedGroup = true;
+            if (deleted !== undefined) {
+                recordDeleteConflict();
+            }
         };
         switch (child.name) {
             case 'numFmt':
@@ -1331,15 +1368,6 @@ export function readChartDataLabels(r: XmlReader, ctx: ChartParseContext): Chart
             case 'txPr':
                 advanceShared(4);
                 txPr = readDrawingTextBody(r, dmlNs, 'INVALID_CHART', partPath);
-                return;
-            case 'dLblPos':
-                advanceShared(5);
-                dLblPos = readChartEnum<ChartDataLabelPos>(
-                    child,
-                    DLBL_POSITIONS,
-                    '<c:dLblPos>',
-                    partPath,
-                );
                 return;
             case 'showLegendKey':
                 advanceShared(6);
@@ -1376,6 +1404,15 @@ export function readChartDataLabels(r: XmlReader, ctx: ChartParseContext): Chart
             case 'leaderLines':
                 advanceShared(14);
                 leaderLines = readChartLines(r, cNs, dmlNs, partPath);
+                return;
+            default:
+                if (deleted !== undefined) {
+                    throw new DrawingMlError(
+                        'INVALID_CHART',
+                        `<c:dLbls> cannot mix <c:delete> with <c:${child.name}> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
                 return;
         }
     });

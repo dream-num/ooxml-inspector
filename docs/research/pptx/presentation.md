@@ -73,6 +73,11 @@
 - **非标准主 Part 路径**：将 `ppt/presentation.xml` 移至 `ppt/custom-deck.xml` 并同步更新 `_rels/.rels`、`[Content_Types].xml` 与 `ppt/_rels/custom-deck.xml.rels`，PowerPoint 无弹窗正常打开并读出 `count = 2`、`ids = [256, 257]`、`firstSlideNum = 3`；原位重存时将主 Part 路径规范化写回 `ppt/presentation.xml`。
 - **Strict OOXML 读取与重存**：将包内 XML 与 `.rels` 切换为 Strict 命名空间并在 `<p:presentation>` 标注 `conformance="strict"`，PowerPoint 无弹窗打开并读出 `count = 2`、`ids = [256, 257]`、`firstSlideNum = 3`；原位重存后保留 Strict 命名空间与 `conformance="strict"`。
 
+以下两项针对未入库第三方样本与 16:9 单变量合成探测，在同版本 PowerPoint for Mac 中验证：
+
+- **第三方 `<p:notesMasterIdLst>` 乱序**：在含备注母版的未入库第三方 `.pptx` 样本中，`<p:notesMasterIdLst>` 位于 `<p:sldIdLst>` 之后（常见于 `python-pptx` 工作流），PowerPoint **无修复弹窗打开**，重存后重排回 `<p:sldIdLst>` 之前。
+- **第三方非标 `<p:sldSz type="wide"/>`**：基于 16:9 画布单变量探测将 `<p:sldSz type>` 改为非标值 `"wide"`，PowerPoint **无修复弹窗打开**，重存后按 `cx`/`cy` 规范化写回 `type="screen16x9"`。
+
 ## 未实测范围
 
 默认文本样式的 Strict 原生写出与继承效果、Windows PowerPoint、PowerPoint for the Web、省略必填 `<p:notesSz>` 时的修复行为、`handoutMasterIdLst`、`smartTags` / `embeddedFontLst` / `custShowLst` / `photoAlbum` / `custDataLst` / `kinsoku` / `modifyVerifier`、`serverZoom` 百分比往返，以及其余 `ST_SlideSizeType` 枚举和布尔属性在 PowerPoint 中的重存行为均未实测。

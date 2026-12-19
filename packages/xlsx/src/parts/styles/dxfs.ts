@@ -1,6 +1,7 @@
 import type { XmlReader } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { readCellAlignment } from './alignment.js';
 import type { CellAlignment } from './alignment.js';
@@ -41,19 +42,24 @@ const DXF_CHILD_ORDER = new Map<string, number>([
 /**
  * 流式读取 `<dxfs>` 容器节点下的全部 `<dxf>` 子元素。
  */
-export function readDxfs(r: XmlReader, partPath: string): readonly Dxf[] {
+export function readDxfs(r: XmlReader, partPath: string, ctx?: PartParseContext): readonly Dxf[] {
     const dxfs: Dxf[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'dxf')) {
             return;
         }
-        dxfs.push(readDxf(r, partPath, 'dxfs'));
+        dxfs.push(readDxf(r, partPath, 'dxfs', ctx));
     });
     return dxfs;
 }
 
 // x14:dxf 的容器属于扩展命名空间，直接子元素使用 SpreadsheetML。
-export function readDxf(r: XmlReader, partPath: string, parent: 'dxfs' | 'cfRule'): Dxf {
+export function readDxf(
+    r: XmlReader,
+    partPath: string,
+    parent: 'dxfs' | 'cfRule',
+    ctx?: PartParseContext,
+): Dxf {
     let font: Font | undefined;
     let numFmt: NumFmt | undefined;
     let fill: Fill | undefined;
@@ -94,19 +100,19 @@ export function readDxf(r: XmlReader, partPath: string, parent: 'dxfs' | 'cfRule
 
         switch (child.name) {
             case 'font':
-                font = readFont(r, partPath);
+                font = readFont(r, partPath, ctx);
                 break;
             case 'numFmt':
                 numFmt = readNumFmt(child, partPath);
                 break;
             case 'fill':
-                fill = readFill(r, partPath);
+                fill = readFill(r, partPath, ctx);
                 break;
             case 'alignment':
                 alignment = readCellAlignment(child, partPath);
                 break;
             case 'border':
-                border = readBorder(r, child, partPath);
+                border = readBorder(r, child, partPath, ctx);
                 break;
             case 'protection':
                 protection = readCellProtection(child, partPath);

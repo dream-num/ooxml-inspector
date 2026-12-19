@@ -1,7 +1,8 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseCellRange } from '../../common/cell-ref.js';
+import { parseCellRange, parseLenientCellRange } from '../../common/cell-ref.js';
 import { isSpreadsheetNs } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
     isValidXmlDateTime,
@@ -341,20 +342,30 @@ export function readAutoFilter(
     tag: XmlStartTag,
     partPath: string,
     errorCode: XlsxErrorCode = 'INVALID_WORKSHEET',
+    ctx?: PartParseContext,
 ): AutoFilter {
     const uid = readRevisionUid(tag, partPath, errorCode);
     const rawRef = tag.attr('ref');
     let ref: string | undefined;
     if (rawRef !== undefined) {
-        const range = parseCellRange(rawRef);
-        if (range === undefined) {
+        const parsed = parseLenientCellRange(rawRef);
+        if (parsed === undefined) {
             throw new XlsxError(
                 'INVALID_CELL_REF',
                 `Invalid ref ${JSON.stringify(rawRef)} on <autoFilter> in ${partPath}`,
                 { path: partPath, cellRef: rawRef },
             );
         }
-        ref = range.ref;
+        if (parsed.hadAbsolute) {
+            ctx?.warn(
+                'ABSOLUTE_CELL_REF',
+                `Absolute cell reference ${JSON.stringify(rawRef)} on <autoFilter>/@ref in ${partPath}`,
+                rawRef,
+            );
+            ref = rawRef;
+        } else {
+            ref = parsed.range.ref;
+        }
     }
 
     const filterColumns: FilterColumn[] = [];

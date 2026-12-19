@@ -16,6 +16,7 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
   - 这与 DrawingML Main `a:` 百分比（千分之一百分点，`100000` 表示 100%）编码单位不同。
 - **Transitional 专有元素**：`CT_PrintSettings` 末尾的 `<c:legacyDrawingHF r:id="..."/>` 仅存在于 Transitional `dml-chart.xsd`，Strict 中不存在。
 - **关系链路**：工作表 / 图表工作表 → `drawing` 关系 → `xl/drawings/drawing*.xml`（`<xdr:graphicFrame><a:graphic><a:graphicData><c:chart r:id="..."/>`）→ `chart` 关系 → `xl/charts/chart*.xml`。
+- **数据标签集合（`CT_DLbls`，ECMA-376 Part 1 §21.2.2.49）**：`dml-chart.xsd` 将 `<c:delete>` 与 `EG_DLblShared`（及后续 `<c:showLeaderLines>` / `<c:leaderLines>`）置于同一 `<xsd:choice>` 中互斥；在 `EG_DLblShared` 顺序内，`<c:dLblPos>` 须位于 `<c:txPr>` 之后、`<c:showLegendKey>`–`<c:showBubbleSize>` 之前。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
 
@@ -43,6 +44,13 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
 
 - 在 6 份原生 Microsoft Office PowerPoint `16.0000` 演示文稿中观测到图表 `<c:axId>` 与 `<c:crossAx>` 写出有符号 32 位负整数（如 `-2131847080`、`-2132247848`、`-2068027336`、`-2101159928`），偏离 `dml-chart.xsd` 的 `xsd:unsignedInt` 声明。
 - 真机重存验证：PowerPoint for Mac `16.115.3` 打开含 `-2131847080` / `-2132247848` 的原生演示文稿**无修复弹窗**，重存后全部负整数 `<c:axId>` / `<c:crossAx>` 原样保留；Excel for Mac `16.115.3` 单变量探测将干净图表中的正轴 ID 替换为 `-2131847080` / `-2132247848` 同样**无修复弹窗打开**，重存后全部负值原样保留。
+
+### 边界输入读取与重存
+
+以下基于未入库第三方 `.xlsx` 样本与最小单变量探测在同版本 Excel for Mac 中验证：
+
+- **`<c:dLbls>` 混用 `<c:delete>` 与 `EG_DLblShared`**：未入库第三方 `.xlsx` 图表样本中常见 `<c:delete val="0"/>` 与 `<c:txPr>`、`<c:dLblPos>`、`<c:show*>` 同存；实测 `<c:delete val="0"/>` 与单变量变体 `<c:delete val="1"/>` 均**无修复弹窗打开**。重存后 `delete="0"` 场景保留标签样式与开关并省略 `<c:delete>`；`delete="1"` 场景清空可见开关（如 `showPercent="0"`）并省略 `<c:delete>`、`<c:txPr>` 与 `<c:dLblPos>`。
+- **`<c:dLbls>` 中 `<c:dLblPos>` 乱序**：未入库第三方股价图样本中 `<c:dLblPos val="bestFit"/>` 出现在 `<c:showBubbleSize>` 之后，Excel **无修复弹窗打开**（重存时丢弃该错位 `<c:dLblPos>`）。
 
 ## 未实测范围
 

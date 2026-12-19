@@ -511,7 +511,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    autoFilter = readAutoFilter(r, child, partPath);
+                    autoFilter = readAutoFilter(r, child, partPath, 'INVALID_WORKSHEET', ctx);
                     break;
                 case 'sortState':
                     if (sortState !== undefined) {
@@ -542,7 +542,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         );
                     }
                     customSheetViews = readCustomViews(r, child, partPath, 'worksheet', (view) =>
-                        readCustomSheetView(r, view, partPath),
+                        readCustomSheetView(r, view, partPath, ctx),
                     );
                     break;
                 case 'mergeCells':

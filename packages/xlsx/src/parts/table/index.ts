@@ -352,7 +352,7 @@ export function parseTablePart(part: Part): TablePart {
 
             switch (child.name) {
                 case 'autoFilter':
-                    autoFilter = readAutoFilter(r, child, partPath, 'INVALID_TABLE');
+                    autoFilter = readAutoFilter(r, child, partPath, 'INVALID_TABLE', ctx);
                     break;
                 case 'sortState':
                     sortState = readSortState(r, child, partPath, 'INVALID_TABLE');
