@@ -22,6 +22,7 @@ import {
     readTableAttributes,
 } from './layout-attributes.js';
 
+import { parseLenientCellRange } from '../../common/cell-ref.js';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
@@ -29,7 +30,7 @@ import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
-import { invalid, optional, reference, required } from '../shared/pivot-attributes.js';
+import { invalid, optional, required } from '../shared/pivot-attributes.js';
 import { readPivotTableExtensions } from './extensions.js';
 import type { PivotTableExtension } from './extensions.js';
 import { readPivotFilters } from './filters.js';
@@ -189,9 +190,21 @@ const ORDER = [
     'extLst',
 ];
 
-function readLocation(tag: XmlStartTag, path: string) {
+function readLocation(tag: XmlStartTag, path: string, ctx: PartParseContext) {
+    const ref = required(tag, path, 'ref', (raw) => {
+        const parsed = parseLenientCellRange(raw);
+        if (parsed === undefined) return undefined;
+        if (parsed.hadAbsolute) {
+            ctx.warn(
+                'ABSOLUTE_CELL_REF',
+                `Absolute cell reference ${JSON.stringify(raw)} on <location>/@ref in ${path}`,
+                raw,
+            );
+        }
+        return raw;
+    });
     return {
-        ref: required(tag, path, 'ref', reference),
+        ref,
         firstHeaderRow: required(tag, path, 'firstHeaderRow', parseUnsignedInt),
         firstDataRow: required(tag, path, 'firstDataRow', parseUnsignedInt),
         firstDataCol: required(tag, path, 'firstDataCol', parseUnsignedInt),
@@ -238,7 +251,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
             last = index;
             switch (child.name) {
                 case 'location':
-                    location = readLocation(child, path);
+                    location = readLocation(child, path, ctx);
                     checkLeaf(r, child, path);
                     break;
                 case 'pivotFields':
@@ -287,7 +300,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
                     extLst = readPivotTableExtensions(r, path);
                     break;
                 case 'filters':
-                    filters = readPivotFilters(r, child, path);
+                    filters = readPivotFilters(r, child, path, ctx);
                     break;
             }
         });

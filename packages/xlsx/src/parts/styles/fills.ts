@@ -1,6 +1,7 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { parseXmlDouble } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readStyleColor } from './color.js';
@@ -106,13 +107,13 @@ const GRADIENT_TYPES = new Set<string>(['linear', 'path']);
 /**
  * 流式读取 `<fills>` 容器节点下的全部 `<fill>` 子元素。
  */
-export function readFills(r: XmlReader, partPath: string): readonly Fill[] {
+export function readFills(r: XmlReader, partPath: string, ctx?: PartParseContext): readonly Fill[] {
     const fills: Fill[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'fill')) {
             return;
         }
-        fills.push(readFill(r, partPath));
+        fills.push(readFill(r, partPath, ctx));
     });
     return fills;
 }
@@ -120,7 +121,7 @@ export function readFills(r: XmlReader, partPath: string): readonly Fill[] {
 /**
  * 流式读取单个 `<fill>` 元素（供 `<fills>` 与 `<dxf>` 复用）。
  */
-export function readFill(r: XmlReader, partPath: string): Fill {
+export function readFill(r: XmlReader, partPath: string, ctx?: PartParseContext): Fill {
     let patternFill: PatternFill | undefined;
     let gradientFill: GradientFill | undefined;
 
@@ -137,7 +138,7 @@ export function readFill(r: XmlReader, partPath: string): Fill {
                         { path: partPath },
                     );
                 }
-                patternFill = readPatternFill(r, child, partPath);
+                patternFill = readPatternFill(r, child, partPath, ctx);
                 break;
             case 'gradientFill':
                 if (patternFill !== undefined || gradientFill !== undefined) {
@@ -147,7 +148,7 @@ export function readFill(r: XmlReader, partPath: string): Fill {
                         { path: partPath },
                     );
                 }
-                gradientFill = readGradientFill(r, child, partPath);
+                gradientFill = readGradientFill(r, child, partPath, ctx);
                 break;
         }
     });
@@ -155,7 +156,12 @@ export function readFill(r: XmlReader, partPath: string): Fill {
     return { patternFill, gradientFill };
 }
 
-function readPatternFill(r: XmlReader, tag: XmlStartTag, partPath: string): PatternFill {
+function readPatternFill(
+    r: XmlReader,
+    tag: XmlStartTag,
+    partPath: string,
+    ctx?: PartParseContext,
+): PatternFill {
     const rawPatternType = tag.attr('patternType');
     let patternType: PatternType | undefined;
     if (rawPatternType !== undefined) {
@@ -192,7 +198,7 @@ function readPatternFill(r: XmlReader, tag: XmlStartTag, partPath: string): Patt
                         { path: partPath },
                     );
                 }
-                fgColor = readStyleColor(child, partPath);
+                fgColor = readStyleColor(child, partPath, 'INVALID_STYLES', undefined, ctx);
                 break;
             case 'bgColor':
                 if (bgColor !== undefined) {
@@ -202,7 +208,7 @@ function readPatternFill(r: XmlReader, tag: XmlStartTag, partPath: string): Patt
                         { path: partPath },
                     );
                 }
-                bgColor = readStyleColor(child, partPath);
+                bgColor = readStyleColor(child, partPath, 'INVALID_STYLES', undefined, ctx);
                 break;
         }
     });
@@ -210,7 +216,12 @@ function readPatternFill(r: XmlReader, tag: XmlStartTag, partPath: string): Patt
     return { patternType, fgColor, bgColor };
 }
 
-function readGradientFill(r: XmlReader, tag: XmlStartTag, partPath: string): GradientFill {
+function readGradientFill(
+    r: XmlReader,
+    tag: XmlStartTag,
+    partPath: string,
+    ctx?: PartParseContext,
+): GradientFill {
     const rawType = tag.attr('type');
     let type: GradientType | undefined;
     if (rawType !== undefined) {
@@ -235,13 +246,18 @@ function readGradientFill(r: XmlReader, tag: XmlStartTag, partPath: string): Gra
         if (!isSpreadsheetTag(child, 'stop')) {
             return;
         }
-        stops.push(readGradientStop(r, child, partPath));
+        stops.push(readGradientStop(r, child, partPath, ctx));
     });
 
     return { type, degree, left, right, top, bottom, stops };
 }
 
-function readGradientStop(r: XmlReader, tag: XmlStartTag, partPath: string): GradientStop {
+function readGradientStop(
+    r: XmlReader,
+    tag: XmlStartTag,
+    partPath: string,
+    ctx?: PartParseContext,
+): GradientStop {
     const rawPosition = tag.attr('position');
     const position = rawPosition !== undefined ? parseXmlDouble(rawPosition) : undefined;
     if (position === undefined) {
@@ -264,7 +280,7 @@ function readGradientStop(r: XmlReader, tag: XmlStartTag, partPath: string): Gra
                 { path: partPath },
             );
         }
-        color = readStyleColor(child, partPath);
+        color = readStyleColor(child, partPath, 'INVALID_STYLES', undefined, ctx);
     });
 
     if (color === undefined) {

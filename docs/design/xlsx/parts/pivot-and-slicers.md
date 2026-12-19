@@ -20,7 +20,7 @@
 
 ## 2. 透视表定义（`PivotTablePart`）
 
-- **按需加载与基础结构**：`ws.parts.pivotTables()` 按工作表关系顺序加载内部目标，保留重复引用、同路径复用、全部成功后缓存数组。`PivotLocation.ref` 保留原文不随报表筛选项扩大；未建模的排序范围与层次结构经 `xmlDocument()` 查看。字段与项目集合省略为 `undefined`、显式容器至少一项；轴项目 `x` 用数组区分无 `x`、空 `<x/>` 与显式 `<x v="0"/>`；允许多个值字段引用同一 `fld`。
+- **按需加载与基础结构**：`ws.parts.pivotTables()` 按工作表关系顺序加载内部目标，保留重复引用、同路径复用、全部成功后缓存数组。`PivotLocation.ref` 保留原文不随报表筛选项扩大，并按第 3 级策略放行第三方写出的绝对引用 `$`（如 `"$A$3:$I$9"`，保留原文并记录 `ABSOLUTE_CELL_REF` 诊断，[透视表实测](../../../research/xlsx/pivot-table.md#边界输入读取与重存)）；未建模的排序范围与层次结构经 `xmlDocument()` 查看。字段与项目集合省略为 `undefined`、显式容器至少一项；轴项目 `x` 用数组区分无 `x`、空 `<x/>` 与显式 `<x v="0"/>`；允许多个值字段引用同一 `fld`。
 - **高级筛选与整日筛选扩展（`filters`）**：仅表示高级筛选（省略为 `undefined`，空容器为 `[]`），每条规则 `autoFilter` 复用工作表自动筛选模型（内层非法区域沿用 `INVALID_CELL_REF`）。`PivotFilter.extLst` 按 URI 忽略大小写识别[整日筛选](../../../research/xlsx/pivot-filters.md#整日筛选)（恰一个 `x15:pivotFilter`，`useWholeDay` 必填），Part 层校验当前筛选类型能否开启该属性，不改写日期上界。
 - **格式区域（`formats`、`conditionalFormats`、`chartFormats`）**：三者与区域内 `references` 省略为 `undefined`、出现时至少一项；`PivotConditionalFormat` 必带 `pivotAreas`（其中可无区域）。`PivotArea.field` 保留有符号值（最小 `-2`），`PivotAreaReference.field` 保留无符号值（含 `4294967294`）。局部校验仅用默认值判定约束：`dataOnly`（默认真）与 `labelOnly` 互斥；`cacheIndex` 为真时显式 `fieldPosition < 256`；条件格式 `scope` 为 `selection`（默认）或 `data` 时，显式 `type` 仅允许 `all` 或 `none`。保留 `topEnd` 与 Transitional 特有 `topRight` 原写法；普通格式 `action` 接受 `drill` 与 `formula`。
 - **透视表定义与布局扩展（`PivotTablePart.extLst`）**：`pivotTableDefinition`（x14）字符串经 `ST_Xstring` 解码后按 Unicode 码点检长，三个可选子区块仅检直接子元素命名空间/顺序/基数（内容经 `xmlDocument()` 查看）；`pivotTableDefinition16`（x16）按文件大写首字母保留布局默认值，区分空声明与扩展缺失，不回填到现有字段（[布局扩展实测](../../../research/xlsx/pivot-layout.md)）。

@@ -21,7 +21,7 @@
 - **合并计算（`WorksheetPart.dataConsolidate`）**：`startLabels` 与 `leftLabels` 分开保留以对照重存差异；校验 `dataRefs.items` 的名称或工作表+区域组合与坐标，保留外部 `rId`，不解析来源（[合并计算实测](../../../research/xlsx/worksheet/data-consolidate.md)）。
 - **模拟分析方案（`WorksheetPart.scenarios`）**：校验同表内解码后的方案名不完全重复，保留 `current`/`show` 零基索引、显式空 `sqref` 原文与 `inputCells`（[方案实测](../../../research/xlsx/worksheet/scenarios.md)）。
 - **重算声明（`sheetCalcPr`）与监视窗口（`cellWatches`）**：`sheetCalcPr` 与 `WorkbookPart.calcPr` 分开保留 `fullCalcOnLoad`，空元素保留对象，不合并两处标志（[重算实测](../../../research/xlsx/worksheet/sheet-calc-pr.md)）。`cellWatches` 显式容器至少一项，保留单格 A1 原文与重复项，允许落在 `dimension` 外且不扩展稀疏索引（[监视窗口实测](../../../research/xlsx/worksheet/cell-watches.md)）。
-- **筛选与排序扩展**：工作表与表格共用[筛选排序扩展规则](../../../research/xlsx/worksheet/auto-filter-cf.md#规范)。`AutoFilter`、`FilterColumn` 与 `SortState` 各自按序保留 `extLst`，校验时区分省略与显式空列表——即使为空，也须位于自动筛选/排序状态末尾，在筛选列中则与标准筛选条件互斥。
+- **筛选与排序扩展**：工作表与表格共用[筛选排序扩展规则](../../../research/xlsx/worksheet/auto-filter-cf.md#规范)。`AutoFilter`、`FilterColumn` 与 `SortState` 各自按序保留 `extLst`，校验时区分省略与显式空列表——即使为空，也须位于自动筛选/排序状态末尾，在筛选列中则与标准筛选条件互斥。按第 3 级策略放行 `<autoFilter ref>` 中第三方写出的绝对引用 `$`（如 `"$A$1:$H$1517"`），Part Model 保留原始 `ref` 文本并记录 `ABSOLUTE_CELL_REF` 诊断（`rawValue` 为原文；非法 `$` 位置、前导零行号或倒置区间仍抛 `INVALID_CELL_REF`）。
 
 ## 4. `x14` 工作表扩展（迷你图、数据验证与条件格式）
 

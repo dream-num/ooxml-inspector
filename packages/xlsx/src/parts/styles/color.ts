@@ -1,10 +1,12 @@
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 
+import type { PartParseContext } from '../../common/part-base.js';
 import { parseUnsignedInt, parseXmlBoolean, parseXmlDouble } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import type { XlsxErrorCode } from '../../errors.js';
 
 const HEX_RGB_PATTERN = /^[0-9A-Fa-f]{8}$/;
+const SHORT_HEX_RGB_PATTERN = /^[0-9A-Fa-f]{6}$/;
 
 /**
  * SpreadsheetML 通用颜色定义（对应 `CT_Color`，ECMA-376 Part 1 §18.3.1.15）。
@@ -20,6 +22,7 @@ export interface StyleColor {
 
 /**
  * 校验并规范化 8 位十六进制 `ST_UnsignedIntHex` 颜色字符串（`AARRGGBB`）。
+ * 提供 `ctx` 时放行第三方写出的 6 位十六进制 `RRGGBB` 并记录 `SHORT_HEX_RGB` 诊断。
  */
 export function parseHexRgb(
     raw: string,
@@ -27,16 +30,25 @@ export function parseHexRgb(
     elementName: string,
     errorCode: XlsxErrorCode = 'INVALID_STYLES',
     cellRef?: string,
+    ctx?: PartParseContext,
 ): string {
     const trimmed = raw.trim();
-    if (!HEX_RGB_PATTERN.test(trimmed)) {
-        throw new XlsxError(
-            errorCode,
-            `Invalid rgb ${JSON.stringify(raw)} on <${elementName}> in ${partPath}`,
-            cellRef !== undefined ? { path: partPath, cellRef } : { path: partPath },
-        );
+    if (HEX_RGB_PATTERN.test(trimmed)) {
+        return trimmed;
     }
-    return trimmed;
+    if (ctx !== undefined && SHORT_HEX_RGB_PATTERN.test(trimmed)) {
+        ctx.warn(
+            'SHORT_HEX_RGB',
+            `6-digit hex rgb ${JSON.stringify(raw)} on <${elementName}> in ${partPath}`,
+            trimmed,
+        );
+        return trimmed;
+    }
+    throw new XlsxError(
+        errorCode,
+        `Invalid rgb ${JSON.stringify(raw)} on <${elementName}> in ${partPath}`,
+        cellRef !== undefined ? { path: partPath, cellRef } : { path: partPath },
+    );
 }
 
 /**
@@ -47,6 +59,7 @@ export function readStyleColor(
     partPath: string,
     errorCode: XlsxErrorCode = 'INVALID_STYLES',
     cellRef?: string,
+    ctx?: PartParseContext,
 ): StyleColor {
     const errOpts = cellRef !== undefined ? { path: partPath, cellRef } : { path: partPath };
     const rawAuto = tag.attr('auto');
@@ -78,7 +91,7 @@ export function readStyleColor(
     const rawRgb = tag.attr('rgb');
     const rgb =
         rawRgb !== undefined
-            ? parseHexRgb(rawRgb, partPath, tag.name, errorCode, cellRef)
+            ? parseHexRgb(rawRgb, partPath, tag.name, errorCode, cellRef, ctx)
             : undefined;
 
     const rawTheme = tag.attr('theme');

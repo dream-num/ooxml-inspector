@@ -38,6 +38,10 @@ SpreadsheetML 在字体、填充、渐变色标、边框与最近使用颜色中
 
 自定义 `<indexedColors>` 调色板、自动色与多颜色来源优先级的实测见[工作簿默认主题、字体与颜色](./theme-resolution.md)。
 
+### 第三方非标 6 位 `rgb` 实测（Excel for Mac `16.115.3 (16.115.26112915)`）
+
+- 在真实第三方导出的 `xl/styles.xml`（如 Tencent Docs 写出 `<color rgb="000000"/>`、`FFFFFF`、`C4C4C4`）中，6 位十六进制 `rgb` 在 Excel for Mac `16.115.3` 中**无修复弹窗打开**，重存后规范化为 8 位 ARGB（`FF000000`、`FFFFFFFF`、`FFC4C4C4`）。
+
 ## 未实测范围
 
-Windows Excel、Excel for the Web、`<mruColors>` 最近颜色写出，以及非标准 6 位 `rgb` 在 Excel 中的读取容错行为均未实测。
+Windows Excel、Excel for the Web 与 `<mruColors>` 最近颜色写出均未实测。

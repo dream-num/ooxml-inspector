@@ -331,9 +331,9 @@ describe('parseChartPart', () => {
         expectChartError(
             `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart/><c:valAx><c:axId val="1"/><c:scaling/><c:axPos val="l"/><c:crossAx val="2"/><c:crosses val="autoZero"/><c:crossesAt val="0"/></c:valAx></c:plotArea></c:chart></c:chartSpace>`,
         );
-        // Conflicting delete + showVal in dLbls
+        // Conflicting delete + showVal in single <c:dLbl> (still strict)
         expectChartError(
-            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:delete val="1"/><c:showVal val="1"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:dLbl><c:idx val="0"/><c:delete val="1"/><c:showVal val="1"/></c:dLbl></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
         );
         // barChart with bar3DChart-only <c:gapDepth>
         expectChartError(
@@ -1108,5 +1108,120 @@ describe('图表样式分支', () => {
         chart + pair,
     ])('拒绝非法样式或分支结构 %#', (xml) => {
         expectChartError(wrap(xml.startsWith(chart) ? xml : xml + chart));
+    });
+});
+
+describe('第三方图表非标兼容与 PartDiagnostic（#178 / #177 #3）', () => {
+    it('放行 <c:dLbls> 中 <c:delete> 与 EG_DLblShared 并存并仅记录一次 CONFLICTING_ELEMENTS', () => {
+        const parsed = parseChartXml(`
+            <c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:a="${DRAWINGML_MAIN_NS}">
+              <c:chart>
+                <c:plotArea>
+                  <c:pieChart>
+                    <c:ser><c:idx val="0"/><c:order val="0"/></c:ser>
+                    <c:dLbls>
+                      <c:delete val="0"/>
+                      <c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200"/></a:pPr></a:p></c:txPr>
+                      <c:dLblPos val="outEnd"/>
+                      <c:showPercent val="1"/>
+                    </c:dLbls>
+                  </c:pieChart>
+                </c:plotArea>
+              </c:chart>
+            </c:chartSpace>
+        `);
+        const plot = parsed.chart.plotArea.charts[0];
+        if (plot?.type !== 'pieChart') expect.unreachable();
+        expect(plot.dLbls?.delete).toBe(false);
+        expect(plot.dLbls?.dLblPos).toBe('outEnd');
+        expect(plot.dLbls?.showPercent).toBe(true);
+        expect(plot.dLbls?.txPr).toBeDefined();
+        expect(parsed.diagnostics).toEqual([
+            expect.objectContaining({
+                code: 'CONFLICTING_ELEMENTS',
+                path: '/xl/charts/chart1.xml',
+            }),
+        ]);
+
+        // Also accepts EG_DLblShared followed by <c:delete val="1"/> before <c:extLst>
+        const reversed = parseChartXml(`
+            <c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}">
+              <c:chart>
+                <c:plotArea>
+                  <c:pieChart>
+                    <c:ser><c:idx val="0"/><c:order val="0"/></c:ser>
+                    <c:dLbls>
+                      <c:showPercent val="1"/>
+                      <c:delete val="1"/>
+                      <c:extLst/>
+                    </c:dLbls>
+                  </c:pieChart>
+                </c:plotArea>
+              </c:chart>
+            </c:chartSpace>
+        `);
+        const revPlot = reversed.chart.plotArea.charts[0];
+        if (revPlot?.type !== 'pieChart') expect.unreachable();
+        expect(revPlot.dLbls?.delete).toBe(true);
+        expect(revPlot.dLbls?.showPercent).toBe(true);
+        expect(reversed.diagnostics).toEqual([
+            expect.objectContaining({
+                code: 'CONFLICTING_ELEMENTS',
+                path: '/xl/charts/chart1.xml',
+            }),
+        ]);
+    });
+
+    it('放行 <c:dLbls> 中乱序出现在 <c:showBubbleSize> 后的 <c:dLblPos> 并记录 OUT_OF_ORDER_ELEMENT', () => {
+        const parsed = parseChartXml(`
+            <c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}">
+              <c:chart>
+                <c:plotArea>
+                  <c:pieChart>
+                    <c:ser><c:idx val="0"/><c:order val="0"/></c:ser>
+                    <c:dLbls>
+                      <c:showVal val="1"/>
+                      <c:showBubbleSize val="0"/>
+                      <c:dLblPos val="bestFit"/>
+                      <c:showLeaderLines val="1"/>
+                    </c:dLbls>
+                  </c:pieChart>
+                </c:plotArea>
+              </c:chart>
+            </c:chartSpace>
+        `);
+        const plot = parsed.chart.plotArea.charts[0];
+        if (plot?.type !== 'pieChart') expect.unreachable();
+        expect(plot.dLbls?.dLblPos).toBe('bestFit');
+        expect(plot.dLbls?.showVal).toBe(true);
+        expect(plot.dLbls?.showBubbleSize).toBe(false);
+        expect(plot.dLbls?.showLeaderLines).toBe(true);
+        expect(parsed.diagnostics).toEqual([
+            expect.objectContaining({
+                code: 'OUT_OF_ORDER_ELEMENT',
+                path: '/xl/charts/chart1.xml',
+            }),
+        ]);
+    });
+
+    it('仍拒绝 <c:dLbls> 中重复 <c:delete>、重复/非法/extLst 后的 <c:dLblPos> 及位于 delete 后的 <c:dLbl>', () => {
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:delete val="0"/><c:delete val="1"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:extLst/><c:delete val="0"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:delete val="0"/><c:dLbl><c:idx val="0"/></c:dLbl></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:dLblPos val="ctr"/><c:showVal val="1"/><c:dLblPos val="bestFit"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:extLst/><c:dLblPos val="bestFit"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:showBubbleSize val="0"/><c:dLblPos val="invalidPos"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
     });
 });

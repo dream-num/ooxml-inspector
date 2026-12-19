@@ -215,8 +215,16 @@ describe('parsePresentationPart', () => {
                 `<p:presentation xmlns:p="${PRESENTATION_NS}"><p:sldSz cx="914399" cy="914400"/><p:notesSz cx="1" cy="1"/></p:presentation>`,
             ],
             [
-                'invalid sldSz type',
-                `<p:presentation xmlns:p="${PRESENTATION_NS}"><p:sldSz cx="914400" cy="914400" type="widescreen"/><p:notesSz cx="1" cy="1"/></p:presentation>`,
+                'empty sldSz type',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}"><p:sldSz cx="914400" cy="914400" type="   "/><p:notesSz cx="1" cy="1"/></p:presentation>`,
+            ],
+            [
+                'duplicate notesMasterIdLst',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:notesMasterIdLst><p:notesMasterId r:id="rId1"/></p:notesMasterIdLst><p:sldIdLst/><p:notesMasterIdLst><p:notesMasterId r:id="rId2"/></p:notesMasterIdLst><p:notesSz cx="1" cy="1"/></p:presentation>`,
+            ],
+            [
+                'notesMasterIdLst after extLst',
+                `<p:presentation xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:notesSz cx="1" cy="1"/><p:extLst/><p:notesMasterIdLst><p:notesMasterId r:id="rId1"/></p:notesMasterIdLst></p:presentation>`,
             ],
             [
                 'invalid bookmarkIdSeed 0',
@@ -242,5 +250,26 @@ describe('parsePresentationPart', () => {
                 expect((err as PptxError).code, label).toBe('INVALID_PRESENTATION');
             }
         }
+    });
+
+    it('accepts out-of-order <p:notesMasterIdLst> and non-standard <p:sldSz type> with PartDiagnostics', () => {
+        const model = parsePresentationPart(
+            makePresentationPart(
+                `<p:presentation xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:notesMasterIdLst><p:notesMasterId r:id="rId3"/></p:notesMasterIdLst><p:sldSz cx="12192000" cy="6858000" type="wide"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`,
+            ),
+        );
+        expect(model.notesMasterId).toEqual({ rId: 'rId3', extLst: [] });
+        expect(model.sldSz).toEqual({ cx: 12192000, cy: 6858000, type: undefined });
+        expect(model.diagnostics).toEqual([
+            expect.objectContaining({
+                code: 'OUT_OF_ORDER_ELEMENT',
+                path: '/ppt/presentation.xml',
+            }),
+            expect.objectContaining({
+                code: 'INVALID_ENUM_VALUE',
+                path: '/ppt/presentation.xml',
+                rawValue: 'wide',
+            }),
+        ]);
     });
 });

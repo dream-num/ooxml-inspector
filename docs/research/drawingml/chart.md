@@ -39,6 +39,11 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
 - [股价图与折线图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chart-up-down-bars.xlsx)中的四系列股价图使用一条日期轴（`dateAx`）和一条数值轴（`valAx`）。折线图、面积图与股价图的线条和涨跌柱见[专项实测](./chart-up-down-bars.md)。
 - 曲面图的色带索引、填充和空集合见[曲面图色带格式](./chart-surface-bands.md)。
 
+### 第三方非标图表实测（Excel for Mac `16.115.3 (16.115.26112915)`）
+
+- **`<c:dLbls>` 混用 `<c:delete>` 与 `EG_DLblShared`**：在真实第三方 `.xlsx` 图表样本（48 份）中出现 `<c:delete val="0"/>` 与 `<c:txPr>`、`<c:dLblPos>`、`<c:show*>` 同存；实测单变量输入 `<c:delete val="0"/>` 与 `<c:delete val="1"/>` 均在 Excel for Mac `16.115.3` 中**无修复弹窗打开**。重存后 `delete="0"` 场景保留标签样式与开关并省略 `<c:delete>`；`delete="1"` 场景清空可见开关（如 `showPercent="0"`）并省略 `<c:delete>`、`<c:txPr>` 与 `<c:dLblPos>`。
+- **`<c:dLbls>` 中 `<c:dLblPos>` 乱序**：第三方样本中 `<c:dLblPos val="bestFit"/>` 出现在 `<c:showBubbleSize>` 之后，Excel for Mac `16.115.3` **无修复弹窗打开**（受测股价图重存时丢弃该错位 `<c:dLblPos>`）。
+
 ## 未实测范围
 
 - Windows Excel、Excel for the Web 与 LibreOffice Calc 生成的 ChartML 差异，以及 Strict 写出均未实测。样式分支的重存结果见[图表样式](./chart-styles.md)。

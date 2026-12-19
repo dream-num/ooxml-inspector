@@ -1,5 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { parseCellRef } from '../../common/cell-ref.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { readViewChildren, viewAttributes } from '../shared/custom-views.js';
 import { type UnknownExtension, readExtLst } from '../shared/ext-lst.js';
@@ -67,7 +68,12 @@ const childOrder = [
     'extLst',
 ];
 
-export function readCustomSheetView(r: XmlReader, tag: XmlStartTag, path: string): CustomSheetView {
+export function readCustomSheetView(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    ctx?: PartParseContext,
+): CustomSheetView {
     const a = viewAttributes(tag, path, 'worksheet');
     const topLeftCell = tag.attr('topLeftCell');
     if (topLeftCell !== undefined && !parseCellRef(topLeftCell)) {
@@ -114,7 +120,7 @@ export function readCustomSheetView(r: XmlReader, tag: XmlStartTag, path: string
                 headerFooter = readHeaderFooter(r, child, path);
                 break;
             case 'autoFilter':
-                autoFilter = readAutoFilter(r, child, path);
+                autoFilter = readAutoFilter(r, child, path, 'INVALID_WORKSHEET', ctx);
                 break;
             case 'extLst':
                 extLst = readExtLst(r, (ns) => ns === tag.namespace, 'INVALID_WORKSHEET', path);

@@ -134,7 +134,7 @@ export function parseStylesPart(part: Part): StylesPart {
                         );
                     }
                     readOptionalCount(child, partPath);
-                    fonts = readFonts(r, partPath);
+                    fonts = readFonts(r, partPath, ctx);
                     break;
                 case 'fills':
                     if (fills !== undefined) {
@@ -145,7 +145,7 @@ export function parseStylesPart(part: Part): StylesPart {
                         );
                     }
                     readOptionalCount(child, partPath);
-                    fills = readFills(r, partPath);
+                    fills = readFills(r, partPath, ctx);
                     break;
                 case 'borders':
                     if (borders !== undefined) {
@@ -156,7 +156,7 @@ export function parseStylesPart(part: Part): StylesPart {
                         );
                     }
                     readOptionalCount(child, partPath);
-                    borders = readBorders(r, partPath);
+                    borders = readBorders(r, partPath, ctx);
                     break;
                 case 'cellStyleXfs':
                     if (cellStyleXfs !== undefined) {
@@ -200,7 +200,7 @@ export function parseStylesPart(part: Part): StylesPart {
                         );
                     }
                     readOptionalCount(child, partPath);
-                    dxfs = readDxfs(r, partPath);
+                    dxfs = readDxfs(r, partPath, ctx);
                     break;
                 case 'tableStyles':
                     if (tableStyles !== undefined) {
@@ -220,7 +220,7 @@ export function parseStylesPart(part: Part): StylesPart {
                             { path: partPath },
                         );
                     }
-                    colors = readStyleColors(r, partPath);
+                    colors = readStyleColors(r, partPath, ctx);
                     break;
                 case 'extLst':
                     if (extLst !== undefined) {
