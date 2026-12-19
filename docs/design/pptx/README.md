@@ -72,14 +72,14 @@ flowchart TB
 
 ### 3.2 公共画布 `CommonSlideData`（`p:cSld`）
 
-包内共享流式读取器 `readCommonSlideData(r, tag, expectedNs, errorCode, partPath)` 供幻灯片、版式、母版和备注页复用：
+包内共享流式读取器 `readCommonSlideData(ctx, tag)` 供幻灯片、版式、母版和备注页复用：
 
 - **模型结构与省略语义**：
   - `CommonSlideData` 区分省略的 `name`（`undefined`）与显式空串 `""`，保留可选背景 `bg`、必填形状树 `spTree` 和扩展列表 `extLst`。
   - `SlideBackground` 以 `type` 区分直接背景 `bgPr`（必填 `fill`、可选 `shadeToTitle` 和 `extLst`）与主题引用 `bgRef`（必填 `idx` 与可选 `color`），保留 `bwMode` 省略态，不解析主题样式矩阵。
   - 根 `<p:spTree>` 与嵌套 `<p:grpSp>` 统一读为 `GroupShapeObject`，`children` 按文档顺序保留六类对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame`、`contentPart`）及对象位 `<mc:AlternateContent>`。`Placeholder` 保留 `type`、`orient`、`sz`、`idx` 与 `hasCustomPrompt` 省略态。`SlideGraphic` 保留 `graphicData/@uri` 及直接图表引用 `chartRId`、`chartExRId`，以及直接子元素 `a:tbl` 对应的 [表格声明](../drawingml/main.md#6-表格) `table`。按宿主命名空间和局部名识别，省略为 `undefined`，重复表格报错。
   - `nvPr.media` 保留单个 [DrawingML 媒体声明](../drawingml/main.md#3-非视觉属性对象锁定与样式引用)，省略时为 `undefined`。它与同级扩展的关系 ID 可以不同，不能从 `link` 名称推断目标在包外。
-  - 公共画布与宿主 Part 共用解析上下文。`spPr.extLst` 中的[隐藏格式](../drawingml/main.md)独立于直接填充和线条。`hiddenLine` 单独使用 `grpFill` 时按[第 3 级](../architecture.md#part-model-校验宽严分级)保留声明，并向宿主记录 `UNEXPECTED_ELEMENT`（[PowerPoint 重存实测](../../research/drawingml/main/hidden-formatting.md#边界输入读取与重存)）。
+  - 公共画布与宿主 Part 共用解析上下文。`spPr.extLst` 中的[隐藏格式](../drawingml/main.md#4-填充线条图片效果与-3d)独立于直接填充和线条。`hiddenLine` 单独使用 `grpFill` 时按[第 3 级](../architecture.md#part-model-校验宽严分级)保留声明，并向宿主记录 `UNEXPECTED_ELEMENT`（[PowerPoint 重存实测](../../research/drawingml/main/hidden-formatting.md#边界输入读取与重存)）。
   - 按[变更跟踪扩展](../../research/pptx/common-slide.md#变更跟踪扩展)的宿主与 URI，在 `cSld.extLst` 读取 `creationId`，在 `nvPr.extLst` 读取 `modId`。各条目必须含唯一对应的 p14 元素和无符号整数 `val`。按校验分级第 2 级保留同页重复修改标识，因[实测](../../research/pptx/common-slide.md#变更标识重存)可打开，不按重存结果去重或移除零值。
   - 仅 `nvPr.extLst` 按[媒体扩展 URI](../../research/pptx/common-slide.md#媒体扩展) 识别 `type: 'media'`，要求其中恰有一个 `p14:media`。宿主未识别的 URI 条目仍为 `type: 'unknown'`。读取 `node` 前应先按 `type` 区分。媒体扩展中的时间保留原始字符串，省略书签列表与显式空列表分别返回 `undefined` 与 `[]`。
   - MS-PPTX 正文要求至少一个关系属性、书签名和时间分别唯一，XSD 无这些约束。[PowerPoint 实测](../../research/pptx/common-slide.md#边界输入读取与重存)三种偏差均可无提示打开。重存保留无关系声明和同名书签，同一时间只剩首个书签。按校验分级第 2 级保留这些声明，不推断来源、不合并书签。裁剪时间 `bad` 触发修复，非法时间按第 4 级报错。

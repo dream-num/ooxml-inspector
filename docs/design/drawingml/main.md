@@ -24,7 +24,6 @@
   - **超链接 `r:id` 刻意从宽**：对于[正文与 XSD 存在分歧的关系 ID](../../research/drawingml/main/hyperlinks.md)，按两版 XSD 允许省略 `r:id`（保留 `undefined` 与显式空串 `""`）以支持仅动作声明；`snd` 必须带 `r:embed`。
   - **创建标识扩展**：按[Excel 样张 URI](../../research/drawingml/main/creation-id.md)忽略大小写匹配 `creationId`，要求恰有一个 `a16:creationId`，可选 `id` 声明时校验 `ST_Guid`；与宿主数字编号独立保留。
 - **对象专属 `cNv*Pr` 与锁定**：与 `cNvPr` 分开读取，五类对象各自保留锁定对象（省略为 `undefined`，空锁定元素保留对象），专属元素与锁定元素各有独立 `extLst`；连接线 `stCxn`/`endCxn` 仅记录目标 `id` 与连接点 `idx`（[对象锁定与连接线实测](../../research/drawingml/main/object-locks.md)）。
-- **隐藏格式（`DrawingShapeProperties.extLst`）**：按[实测的两个 GUID](../../research/drawingml/main/hidden-formatting.md) 忽略大小写匹配，保留 URI 大小写及扩展顺序。每项须有一个对应的 `a14` 载荷，其内部使用扩展架构指定的 Transitional DrawingML，外层扩展列表沿用宿主命名空间。`hiddenFill.fill` 读取必填的单项填充，`hiddenLine.ln` 复用线条读取器，允许空线条。线条自身的 `extLst` 保留未知扩展。传入宿主 `PartParseContext` 时，对[实测可打开](../../research/drawingml/main/hidden-formatting.md#边界输入读取与重存)的隐藏线条单独声明 `grpFill` 按第 3 级保留并记录 `UNEXPECTED_ELEMENT`，仅传路径时仍按 XSD 拒绝。两者均不覆盖 `spPr.fill` 或 `spPr.ln`。其他 URI 保留为未知扩展。
 - **样式引用（`readDrawingShapeStyle`）**：与 `spPr` 分开保留，按序读取线、填、效、字四项引用，索引 0 时仍保留声明的颜色与变换；空 `<style/>` 因缺少四项必填引用而报错（[绘图样式引用实测](../../research/drawingml/main/shape-style.md)）。
 
 ## 4. 填充、线条、图片效果与 3D
@@ -35,6 +34,7 @@
   - `DrawingBlip.effects` 保序保留可重复的[图片效果](../../research/drawingml/main/blip-effects.md)，全部必须位于可选单 `extLst` 之前；`alphaMod.cont` 仅读容器 `type` 和 `name`，内部效果看 `xmlDocument()`。
   - **图片压缩开关**：按[压缩设置实测](../../research/drawingml/main/blip-compression.md)识别带或不带花括号的 `useLocalDpi` GUID（忽略大小写保留原文），要求恰有一个 `a14:useLocalDpi`，省略 `val` 保持 `undefined`，与 `cstate`/`dpi` 独立读取。
 - **线条属性**：`dash` 区分 `prstDash`（空预设保留）与 `custDash`（空列表保留 `[]`），`join` 区分三种连接，`cap` 独立，线段/间隔/斜接限制以千分之一百分点计（[虚线与连接实测](../../research/drawingml/main/line-dashes.md)）。`headEnd`/`tailEnd` 空元素保留对象，原样保留 `type="none"`、`w="med"`、`len="med"`（[线端实测](../../research/drawingml/main/line-ends.md)）。
+- **隐藏格式（`DrawingShapeProperties.extLst`）**：按[实测的两个 GUID](../../research/drawingml/main/hidden-formatting.md) 忽略大小写匹配，保留 URI 大小写及扩展顺序。每项须有一个对应的 `a14` 载荷，其内部使用扩展架构指定的 Transitional DrawingML，外层扩展列表沿用宿主命名空间。`hiddenFill.fill` 读取必填的单项填充，`hiddenLine.ln` 复用线条读取器，允许空线条。线条自身的 `extLst` 保留未知扩展。传入宿主 `PartParseContext` 时，对[实测可打开](../../research/drawingml/main/hidden-formatting.md#边界输入读取与重存)的隐藏线条单独声明 `grpFill` 按第 3 级保留并记录 `UNEXPECTED_ELEMENT`，仅传路径时仍按 XSD 拒绝。两者均不覆盖 `spPr.fill` 或 `spPr.ln`。其他 URI 保留为未知扩展。
 - **阴影、发光与柔化边缘**：形状和组合形状共用 `DrawingEffectList`；`glow.rad` 可省略、`softEdge.rad` 必填，半径单位为 EMU；空列表、未建模效果与 `effectDag` 由 `xmlDocument()` 区分（[发光与柔化边缘](../../research/drawingml/main/glow-soft-edge.md)、[外阴影](../../research/drawingml/main/outer-shadow.md)）。
 - **3D 场景与形状**：`DrawingScene3D` 供 `spPr`、`grpSpPr` 与主题 `effectStyle` 共用，出现时必须声明相机与光照，场景与背景平面各有独立 `extLst`（[三维场景实测](../../research/drawingml/main/scene3d.md)）。`DrawingShape3D` 供 `spPr` 与 `effectStyle` 共用（`grpSpPr` 拒绝 `sp3d`），可独立于 `scene3d` 声明；因[Excel 会写出空的顶端斜面](../../research/drawingml/main/shape3d.md#原生写出)，空 `bevelT`/`bevelB` 保留为各属性 `undefined` 的 `DrawingBevel`。
 
