@@ -13,7 +13,7 @@ import { FRange } from './range.js';
  * @public
  */
 export interface FFormula {
-    /** 规范化公式类型（沿用 OOXML `FormulaType`；省略 `t` 归一化为 `'normal'`）。 */
+    /** 规范化公式类型（沿用 OOXML `FormulaType`；区域从属格沿用主格类型，其余省略 `t` 时为 `'normal'`）。 */
     readonly type: FormulaType;
     /** 当前格生效的公式正文（不含前导 `=`）：共享公式从属格按 `si` 展开；数组非首格返回主格公式；`dataTable` 为 `undefined`。 */
     readonly text: string | undefined;
@@ -27,7 +27,7 @@ export interface FFormula {
     readonly si: number | undefined;
     /** 是否为动态数组公式（仅 `array` 时经主格 `cm` 与 `xl/metadata.xml` 解引用 `XLDAPR` 且 `fDynamic === true`；其余为 `false`）。 */
     readonly isDynamic: boolean;
-    /** 当前格自身的原始 `<f>` 模型（`array` / `dataTable` 非首格在 XML 中省略 `<f>` 时为 `undefined`）。 */
+    /** 当前格自身的原始 `<f>` 模型（保留从属格的 `<f ca="1"/>`，省略 `<f>` 时为 `undefined`）。 */
     readonly partModel: CellFormula | undefined;
     /** 主格的原始 `<f>` 模型（`normal` 与主格等价于 `partModel`；从属或区域内其余格指向主格 `<f>`）。 */
     readonly masterPartModel: CellFormula;
@@ -78,41 +78,27 @@ export class WorksheetFormulaIndex {
 
     resolveAt(row: number, col: number, cell: Cell | undefined): FFormula | undefined {
         const f = cell?.f;
-        if (f !== undefined && cell !== undefined) {
-            const type: FormulaType = f.t ?? 'normal';
-            if (type === 'normal') {
-                return {
-                    type: 'normal',
-                    text: f.text,
-                    range: undefined,
-                    isMaster: true,
-                    masterRef: cell.ref,
-                    si: undefined,
-                    isDynamic: false,
-                    partModel: f,
-                    masterPartModel: f,
-                };
+        // Excel 可在易失性数组的从属格写出 <f ca="1"/>。
+        if (
+            f?.t === undefined &&
+            f?.text === undefined &&
+            f?.ref === undefined &&
+            f?.si === undefined
+        ) {
+            const member = this.resolveRangeMember(row, col, f);
+            if (member !== undefined) {
+                return member;
             }
-            if (type === 'shared') {
-                return this.resolveSharedCell(cell, f);
-            }
-            if (type === 'array') {
-                return {
-                    type: 'array',
-                    text: f.text,
-                    range: this.buildOptionalRange(f.ref),
-                    isMaster: true,
-                    masterRef: cell.ref,
-                    si: undefined,
-                    isDynamic: this.resolveIsDynamicArray(cell),
-                    partModel: f,
-                    masterPartModel: f,
-                };
-            }
+        }
+        if (f === undefined || cell === undefined) {
+            return undefined;
+        }
+        const type: FormulaType = f.t ?? 'normal';
+        if (type === 'normal') {
             return {
-                type: 'dataTable',
-                text: undefined,
-                range: this.buildOptionalRange(f.ref),
+                type: 'normal',
+                text: f.text,
+                range: undefined,
                 isMaster: true,
                 masterRef: cell.ref,
                 si: undefined,
@@ -121,34 +107,54 @@ export class WorksheetFormulaIndex {
                 masterPartModel: f,
             };
         }
+        if (type === 'shared') {
+            return this.resolveSharedCell(cell, f);
+        }
+        if (type === 'array') {
+            return {
+                type: 'array',
+                text: f.text,
+                range: this.buildOptionalRange(f.ref),
+                isMaster: true,
+                masterRef: cell.ref,
+                si: undefined,
+                isDynamic: this.resolveIsDynamicArray(cell),
+                partModel: f,
+                masterPartModel: f,
+            };
+        }
+        return {
+            type: 'dataTable',
+            text: undefined,
+            range: this.buildOptionalRange(f.ref),
+            isMaster: true,
+            masterRef: cell.ref,
+            si: undefined,
+            isDynamic: false,
+            partModel: f,
+            masterPartModel: f,
+        };
+    }
 
+    private resolveRangeMember(
+        row: number,
+        col: number,
+        f: CellFormula | undefined,
+    ): FFormula | undefined {
         this.ensureIndexed();
         for (const entry of this.multiCellRangeEntries) {
             if (!rangeContains(entry.parsedRange, row, col)) {
                 continue;
             }
-            if (entry.kind === 'array') {
-                return {
-                    type: 'array',
-                    text: entry.masterFormula.text,
-                    range: entry.range,
-                    isMaster: false,
-                    masterRef: entry.masterCell.ref,
-                    si: undefined,
-                    isDynamic: this.resolveIsDynamicArray(entry.masterCell),
-                    partModel: undefined,
-                    masterPartModel: entry.masterFormula,
-                };
-            }
             return {
-                type: 'dataTable',
-                text: undefined,
+                type: entry.kind,
+                text: entry.kind === 'array' ? entry.masterFormula.text : undefined,
                 range: entry.range,
                 isMaster: false,
                 masterRef: entry.masterCell.ref,
                 si: undefined,
-                isDynamic: false,
-                partModel: undefined,
+                isDynamic: entry.kind === 'array' && this.resolveIsDynamicArray(entry.masterCell),
+                partModel: f,
                 masterPartModel: entry.masterFormula,
             };
         }

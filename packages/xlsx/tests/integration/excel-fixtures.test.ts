@@ -686,6 +686,29 @@ describe('integration: XLSX fixtures', () => {
         expect(sheet?.cell('D2').value).toBe(21);
     });
 
+    it('Excel 原生 OFFSET 动态数组与传统数组的从属格携带空公式', () => {
+        const wb = openWorkbook(
+            loadFixture('excel-native/worksheet/volatile-array-followers.xlsx'),
+        );
+        const ws = wb.worksheetAt(0);
+        for (const col of ['C', 'D']) {
+            for (const row of [2, 3]) {
+                const cell = ws?.cell(`${col}${row}`);
+                expect(cell?.value).toBe(row);
+                expect(cell?.formula()).toMatchObject({
+                    type: 'array',
+                    text: 'OFFSET(A1,0,0,3,1)',
+                    range: { ref: `${col}1:${col}3` },
+                    masterRef: `${col}1`,
+                    isMaster: false,
+                    isDynamic: col === 'C',
+                    partModel: { ca: true, text: undefined },
+                    masterPartModel: { t: 'array', aca: true, ca: true },
+                });
+            }
+        }
+    });
+
     it('reads arrays-and-data-tables.xlsx (CSE arrays, dynamic arrays, #SPILL!, and 1D/2D data tables)', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/arrays-and-data-tables.xlsx'));
         const arraysSheet = wb.worksheetAt(0);

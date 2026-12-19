@@ -265,9 +265,66 @@ describe('facade/formula (FCell.formula() and FFormula)', () => {
         expect(syntaxErr.cause).toBeInstanceOf(FormulaError);
     });
 
-    it('resolves array, dynamic array (with metadata dereferencing), and dataTable formulas including missing cells', () => {
-        const metaXml = `<metadata xmlns="${SPREADSHEET_NS}" xmlns:xda="${XDA_NS}"><metadataTypes count="2"><metadataType name="CUSTOMMETA" minSupportedVersion="120000" cellMeta="1"/><metadataType name="XLDAPR" minSupportedVersion="120000" cellMeta="1"/></metadataTypes><futureMetadata name="CUSTOMMETA" count="1"><bk/></futureMetadata><futureMetadata name="XLDAPR" count="2"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="0" fCollapsed="0"/></ext></extLst></bk></futureMetadata><cellMetadata count="3"><bk><rc t="1" v="0"/></bk><bk><rc t="2" v="0"/></bk><bk><rc t="2" v="1"/></bk></cellMetadata></metadata>`;
+    const metaXml = `<metadata xmlns="${SPREADSHEET_NS}" xmlns:xda="${XDA_NS}"><metadataTypes count="2"><metadataType name="CUSTOMMETA" minSupportedVersion="120000" cellMeta="1"/><metadataType name="XLDAPR" minSupportedVersion="120000" cellMeta="1"/></metadataTypes><futureMetadata name="CUSTOMMETA" count="1"><bk/></futureMetadata><futureMetadata name="XLDAPR" count="2"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="0" fCollapsed="0"/></ext></extLst></bk></futureMetadata><cellMetadata count="3"><bk><rc t="1" v="0"/></bk><bk><rc t="2" v="0"/></bk><bk><rc t="2" v="1"/></bk></cellMetadata></metadata>`;
 
+    it('动态数组、传统数组和模拟运算表从属格保留自身的空公式声明', () => {
+        const ws = openSheet1(
+            '<row r="1">' +
+                '<c r="C1" cm="2"><f t="array" ref="C1:C3">OFFSET(A1,0,0,3,1)</f></c>' +
+                '<c r="D1"><f t="array" ref="D1:D3">OFFSET(A1,0,0,3,1)</f></c>' +
+                '<c r="E1"><f t="dataTable" ref="E1:E3" r1="A1"/></c></row>' +
+                '<row r="2"><c r="C2"><f ca="1"/></c><c r="D2"><f ca="1"/></c><c r="E2"><f ca="1"/></c></row>' +
+                '<row r="3"><c r="C3"><v>3</v></c><c r="D3"><f/></c></row>',
+            metaXml,
+        );
+        for (const col of ['C', 'D', 'E']) {
+            const cell = ws.cell(`${col}2`);
+            const f = cell.formula();
+            expect(f).toMatchObject({
+                type: col === 'E' ? 'dataTable' : 'array',
+                text: col === 'E' ? undefined : 'OFFSET(A1,0,0,3,1)',
+                range: { ref: `${col}1:${col}3` },
+                isMaster: false,
+                masterRef: `${col}1`,
+                isDynamic: col === 'C',
+                si: undefined,
+                partModel: {
+                    ca: true,
+                    t: undefined,
+                    text: undefined,
+                    ref: undefined,
+                    si: undefined,
+                },
+            });
+            expect(f?.partModel).toBe(cell.partModel?.f);
+            expect(f?.masterPartModel).toBe(ws.cell(`${col}1`).partModel?.f);
+        }
+        expect(ws.cell('C3').formula()).toMatchObject({ masterRef: 'C1', partModel: undefined });
+        expect(ws.cell('D3').formula()).toMatchObject({
+            masterRef: 'D1',
+            partModel: { ca: undefined },
+        });
+    });
+
+    it('区域外的空公式和区域内带正文、类型、ref 或 si 的普通公式保持独立', () => {
+        const ws = openSheet1(
+            '<row r="1"><c r="A1"><f t="array" ref="A1:E1">A2:E2</f></c>' +
+                '<c r="B1"><f>42</f></c><c r="C1"><f t="normal"/></c>' +
+                '<c r="D1"><f ref="D1"/></c><c r="E1"><f si="0"/></c>' +
+                '<c r="F1"><f ca="1"/></c></row>',
+        );
+        for (const ref of ['B1', 'C1', 'D1', 'E1', 'F1']) {
+            expect(ws.cell(ref).formula()).toMatchObject({
+                type: 'normal',
+                isMaster: true,
+                masterRef: ref,
+                text: ref === 'B1' ? '42' : undefined,
+            });
+        }
+        expect(ws.cell('F1').formula()?.partModel?.ca).toBe(true);
+    });
+
+    it('resolves array, dynamic array (with metadata dereferencing), and dataTable formulas including missing cells', () => {
         const ws = openSheet1(
             '<row r="1">' +
                 // 普通 CSE 数组（省略中间 D2 的 <c>）
