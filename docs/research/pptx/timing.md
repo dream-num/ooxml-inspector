@@ -24,6 +24,14 @@ Part 3 §10.2.1–3 定义 `mc:AlternateContent` 的选择和回退。一个选�
 - 行为的 `cBhvr` 和媒体的 `cMediaNode` 均先声明一个 `cTn` 和一个 `tgtEl`。前者可再声明非空属性名列表。目标为幻灯片、声音、墨迹或形状。`spTgt/@spid` 是无符号整数，墨迹和子形状的 `spid` 是 `ST_ShapeID`（token）。文本目标可省略范围，也可选择字符或段落范围，起止索引均必填。
 - §20.1.2.2.3、§20.1.2.2.12 和附录 A.4.1 的 `CT_AnimationElementChoice` 要求图形目标二选一。图表的 `bldStep` 必填，系列与类别索引为可选有符号整数，默认 −1。图示可省略 GUID 和 `bldStep`。
 
+### 动画值与关键帧
+
+ECMA-376 第四版 Part 1 §19.5.1、§19.5.3、§19.5.19、§19.5.27、§19.5.42、§19.5.48、§19.5.57、§19.5.66、§19.5.75、§19.5.79–80、§19.5.89、§19.5.92、§19.7.39 及两套 `pml.xsd` 规定了以下结构。
+
+- `p:anim` 的 `by`、`from`、`to` 是可选字符串，独立于内部 `cBhvr` 的同名属性。`calcmode` 可选 discrete、lin、fmla，`valueType` 可选 str、num、clr。可选的 `tavLst` 允许零个或多个 `tav`。
+- `tav` 的可选 `tm` 是固定非负百分比或 indefinite（默认），可选 `fmla` 默认为空串。`val` 子元素也可省略。`animEffect` 有可选的 `transition`（in、out、none）、`filter` 和 `prLst`。
+- `tav/val`、`set/to` 与 `animEffect/progress` 均为可选 `CT_TLAnimVariant`。容器存在时必须有且仅有一种值。布尔、整数、浮点和字符串分支必填 `val` 属性。颜色分支 `clrVal` 包含 DrawingML 颜色。浮点属性采用 [XML Schema Part 2 §3.2.4](https://www.w3.org/TR/xmlschema-2/#float) 的 float 词法，包括科学计数法、INF、-INF 和 NaN。
+
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
 ### 原生写出
@@ -60,6 +68,20 @@ Part 3 §10.2.1–3 定义 `mc:AlternateContent` 的选择和回退。一个选�
 | 将节点 3 开始条件的 `delay` 从 indefinite 改为 750 | 无提示，保留 750 |
 | 将整个 `tnLst` 替换为空列表，保留构建列表 | 提示修复，取消，未重存 |
 
+### 飞入动画与关键帧重存
+
+在[形状与背景样张](../../../packages/pptx/tests/fixtures/powerpoint-native/common-slide/shapes-and-background.pptx)第 2 页选中文本框，应用默认“飞入”并保存为[飞入样张](../../../packages/pptx/tests/fixtures/powerpoint-native/timing/fly-in.pptx)。第 2 页先以 `set/to/strVal` 将可见性设为 visible，再用两条 `anim` 声明 500 毫秒的位置变化。两条均为 `calcmode="lin" valueType="num"`，关键帧实际使用 `strVal`。横向起止均为 `#ppt_x`，纵向由 `1+#ppt_h/2` 变为 `#ppt_y`。
+
+每次只修改第 2 页横向动画的首个 `tav`，均无修复提示。以下为解包后的变化。
+
+| 输入 | 重存结果 |
+| --- | --- |
+| 原生声明 | 保留 `tm="0"` 与 `#ppt_x` |
+| 用 `<p:fltVal val="1.25E-1"/>` 替换字符串值 | 仍为浮点分支，值改为 `0.125` |
+| 删除 `tm` | 仍省略 |
+| 设置 `tm="indefinite"` | 省略 `tm` |
+| 新增 `fmla=""` | 省略 `fmla` |
+
 ## 未实测范围
 
-此处只观察文件读写，未实测放映顺序、媒体与墨迹目标、兼容分支中的时间节点、图示、图表、模板、版式或母版动画、Strict 写出、Windows 与网页版。
+此处只观察文件读写，未实测公式求值、特殊浮点值重存、颜色关键帧、放映顺序、媒体与墨迹目标、兼容分支中的时间节点、图示、图表、模板、版式或母版动画、Strict 写出、Windows 与网页版。

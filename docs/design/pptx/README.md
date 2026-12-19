@@ -27,7 +27,7 @@ flowchart TB
 
 - **Part Model（`src/parts/*`）**：单遍流式读取单个 PresentationML Part，1:1 忠实保留声明与省略态（`undefined`）；常规子元素保持纯只读数据不持有 `XmlNode`，未建模 `<p:extLst>` 条目以独立 `XmlNode`（`UnknownExtension`）无损保留；每个 Part 级模型实现 `XmlPartModel`，提供非致命规范诊断 `diagnostics` 与懒解析缓存的 `xmlDocument()`。
 - **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`。画布对象门面按幻灯片根的 Strict / Transitional 变体展开兼容分支，保留组合层级，提供形状文本和按需关系解引用。通过 `.parts` 下钻所属 Part、备注页、版式、母版、主题与关联图表。
-- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如动画关键帧 `tavLst` 和非常规位置的 `<mc:AlternateContent>`）。
+- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如自定义数据列表 `custDataLst` 和非常规位置的 `<mc:AlternateContent>`）。
 
 ## 2. Part Model 按需加载与缓存
 
@@ -115,7 +115,9 @@ flowchart TB
 
 **[时间节点](../../research/pptx/timing.md#时间节点与条件)** 从 `timing.tnLst` 或构建模板的 `tnLst` 进入。前者可省略，模板必须有列表。时间节点列表、条件列表和属性名列表均拒绝显式空容器。时间节点列表允许 MCE 分支，保留所有选择与回退，分支内部可为空。根列表算第 1 层，递归进入子列表或兼容分支时再计一层，超过 32 层触发宿主错误。
 
-`SlideTimeNode.type` 区分容器、行为、音视频和兼容分支。`cTn` 保留原始重复次数、起止条件和迭代间隔。百分比统一用千分之一百分点。行为和媒体分别经 `cBhvr`、`cMediaNode` 读取公共属性与目标。`oleChartEl` 用 `chartType` 表示同名的 XML `type` 属性。行为专属参数与关键帧经 `xmlDocument()` 读取。节点 ID 与目标只记录声明，不补编号或推算播放结果。
+`SlideTimeNode.type` 区分容器、行为、音视频和兼容分支。`cTn` 保留原始重复次数、起止条件和迭代间隔。百分比统一用千分之一百分点。行为和媒体分别经 `cBhvr`、`cMediaNode` 读取公共属性与目标。`oleChartEl` 用 `chartType` 表示同名的 XML `type` 属性。颜色变换、运动、旋转、缩放与命令行为的专属参数经 `xmlDocument()` 读取。节点 ID 与目标只记录声明，不补编号或推算播放结果。
+
+**[动画值与关键帧](../../research/pptx/timing.md#动画值与关键帧)** 在 `anim.tavLst`、`set.to` 和 `animEffect.progress` 中按实际子元素区分值类型，不根据 `valueType` 强转。关键帧列表区分省略与空列表，时间保留千分之一百分点或 indefinite。浮点值校验词法后保留裁剪 XML 空白的字符串，避免 JSON 序列化丢失特殊值。公式、滤镜和字符串表达式原样读取，不求值。即使[重存](../../research/pptx/timing.md#飞入动画与关键帧重存)省略显式默认值，仍区分空公式、indefinite 与未声明。
 
 ### 3.4 `SlideLayoutPart`、`SlideMasterPart` 与 `SlideHeaderFooter`
 
@@ -155,7 +157,7 @@ flowchart TB
 ## 4. 错误边界（`PptxError` 与下层错误透出）
 
 - **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
-- **包装内部 DrawingML 错误**：时间节点百分比与图形目标、图形动画构建、视图属性中的几何值、演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
+- **包装内部 DrawingML 错误**：动画值中的颜色、时间节点百分比与图形目标、图形动画构建、视图属性中的几何值、演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
 - **单 Part 领域错误**：各 PresentationML Part 的关系异常（缺失目标、外部目标、类型不符、多条单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `PptxError('INVALID_<PART>')`（完整错误码定义见 [packages/pptx/src/errors.ts](../../../packages/pptx/src/errors.ts)；画布对象关系解引用错误见 [facade.md](./facade.md#4-关系解引用与错误边界)）。
 - **非单 Part 1:1 的特例错误码**：
 

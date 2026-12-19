@@ -1,5 +1,6 @@
 import type { SlideTimeCondition, SlideTimeIteration } from './conditions.js';
 import type { SlideTimeTarget } from './target.js';
+import type { SlideAnimationKeyframe, SlideAnimationValue } from './variant.js';
 
 export const nodeTypes = [
     'clickEffect',
@@ -83,7 +84,7 @@ export interface SlideCommonMediaNode {
     readonly showWhenStopped: boolean | undefined;
 }
 
-/** 时间节点及其兼容分支。各行为的专属载荷可从所属 Part 的 XML 树读取。 @public */
+/** 时间节点及其兼容分支。 @public */
 export type SlideTimeNode =
     | { readonly type: 'par' | 'excl'; readonly cTn: SlideCommonTimeNode }
     | {
@@ -95,7 +96,33 @@ export type SlideTimeNode =
           readonly prevCondLst: readonly SlideTimeCondition[] | undefined;
           readonly nextCondLst: readonly SlideTimeCondition[] | undefined;
       }
-    | { readonly type: (typeof behaviorTypes)[number]; readonly cBhvr: SlideCommonBehavior }
+    | {
+          readonly type: 'anim';
+          readonly cBhvr: SlideCommonBehavior;
+          readonly by: string | undefined;
+          readonly from: string | undefined;
+          readonly to: string | undefined;
+          readonly calcmode: 'discrete' | 'lin' | 'fmla' | undefined;
+          readonly valueType: 'str' | 'num' | 'clr' | undefined;
+          readonly tavLst: readonly SlideAnimationKeyframe[] | undefined;
+      }
+    | {
+          readonly type: 'animEffect';
+          readonly cBhvr: SlideCommonBehavior;
+          readonly transition: 'in' | 'out' | 'none' | undefined;
+          readonly filter: string | undefined;
+          readonly prLst: string | undefined;
+          readonly progress: SlideAnimationValue | undefined;
+      }
+    | {
+          readonly type: 'set';
+          readonly cBhvr: SlideCommonBehavior;
+          readonly to: SlideAnimationValue | undefined;
+      }
+    | {
+          readonly type: 'animClr' | 'animMotion' | 'animRot' | 'animScale' | 'cmd';
+          readonly cBhvr: SlideCommonBehavior;
+      }
     | {
           readonly type: 'audio';
           readonly cMediaNode: SlideCommonMediaNode;

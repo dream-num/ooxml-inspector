@@ -21,6 +21,12 @@ import {
     presets,
 } from './types.js';
 import { int, percent, time, uint } from './values.js';
+import {
+    type SlideAnimationKeyframe,
+    type SlideAnimationValue,
+    readKeyframes,
+    readVariant,
+} from './variant.js';
 
 const MAX_TIME_DEPTH = 32;
 
@@ -192,17 +198,55 @@ function node(ctx: SlideContext, tag: XmlStartTag, depth: number): SlideTimeNode
     }
     const kind =
         behaviorTypes.find((k) => k === type) ?? ctx.fail(`Unexpected time node <${type}>`);
+    const calcmode =
+        kind === 'anim' ? ctx.enumAttr(tag, 'calcmode', ['discrete', 'lin', 'fmla']) : undefined;
+    const valueType =
+        kind === 'anim' ? ctx.enumAttr(tag, 'valueType', ['str', 'num', 'clr']) : undefined;
+    const transition =
+        kind === 'animEffect' ? ctx.enumAttr(tag, 'transition', ['in', 'out', 'none']) : undefined;
+    let tavLst: readonly SlideAnimationKeyframe[] | undefined;
+    let progress: SlideAnimationValue | undefined;
+    let to: SlideAnimationValue | undefined;
     let cBhvr: SlideCommonBehavior | undefined;
     ctx.sequence(
         tag,
         ['cBhvr', ...payloads[kind]],
         (child) => {
             if (child.name === 'cBhvr') cBhvr = behavior(ctx, child, depth);
+            else if (child.name === 'tavLst') tavLst = readKeyframes(ctx);
+            else if (child.name === 'progress') progress = readVariant(ctx, child);
+            else if (kind === 'set' && child.name === 'to') to = readVariant(ctx, child);
             else ctx.r.skipElement();
         },
         { required: ['cBhvr'], pmlOnly: true },
     );
-    return { type: kind, cBhvr: ctx.required(cBhvr, '<cBhvr>') };
+    const commonBehavior = ctx.required(cBhvr, '<cBhvr>');
+    switch (kind) {
+        case 'set':
+            return { type: kind, cBhvr: commonBehavior, to };
+        case 'anim':
+            return {
+                type: kind,
+                cBhvr: commonBehavior,
+                by: tag.attr('by'),
+                from: tag.attr('from'),
+                to: tag.attr('to'),
+                calcmode,
+                valueType,
+                tavLst,
+            };
+        case 'animEffect':
+            return {
+                type: kind,
+                cBhvr: commonBehavior,
+                filter: tag.attr('filter'),
+                prLst: tag.attr('prLst'),
+                transition,
+                progress,
+            };
+        default:
+            return { type: kind, cBhvr: commonBehavior };
+    }
 }
 
 function nodes(ctx: SlideContext, depth: number, branch = false): readonly SlideTimeNode[] {
