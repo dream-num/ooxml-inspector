@@ -11,14 +11,7 @@ import { parseXmlBoolean } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
 
-/**
- * 超链接的声音声明（`a:snd`，ECMA-376 Part 1 §20.1.2.2.32）。
- * @public
- */
-export interface DrawingEmbeddedWavAudioFile {
-    readonly embed: string;
-    readonly name: string | undefined;
-}
+import { type DrawingEmbeddedWavAudioFile, readEmbeddedWav } from './media.js';
 
 /**
  * DrawingML 超链接（`CT_Hyperlink`），保留声明，不解析目标。
@@ -62,12 +55,7 @@ export function readDrawingHyperlink(
     r.readChildren((child) => {
         if (child.namespace !== dmlNs) return;
         if (child.name === 'snd' && snd === undefined && extLst === undefined) {
-            const embed = child.attr('embed', relNs);
-            if (embed === undefined) invalid('Missing required r:embed on <a:snd>');
-            snd = { embed, name: child.attr('name') };
-            r.readChildren((nested) => {
-                if (nested.namespace === dmlNs) invalid(`Unexpected <a:${nested.name}> in <a:snd>`);
-            });
+            snd = readEmbeddedWav(r, child, dmlNs, errorCode, partPath);
             return;
         }
         if (child.name === 'extLst' && extLst === undefined) {

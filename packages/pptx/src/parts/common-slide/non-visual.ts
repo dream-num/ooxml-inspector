@@ -1,4 +1,8 @@
-import { readNonVisualDrawingProps } from '@ooxml-inspector/drawingml';
+import {
+    type DrawingMedia,
+    readDrawingMedia,
+    readNonVisualDrawingProps,
+} from '@ooxml-inspector/drawingml';
 import type { DrawingNonVisualProps } from '@ooxml-inspector/drawingml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 import type { SlideContext } from './context.js';
@@ -23,6 +27,7 @@ function readPlaceholder(ctx: SlideContext, tag: XmlStartTag): Placeholder {
 function readAppProps(ctx: SlideContext, tag: XmlStartTag): NonVisualAppProps {
     const isPhoto = ctx.bool(tag, 'isPhoto');
     const userDrawn = ctx.bool(tag, 'userDrawn');
+    let media: DrawingMedia | undefined;
     let ph: Placeholder | undefined;
     let extLst: readonly CommonSlideExtension[] = [];
     ctx.sequence(
@@ -30,6 +35,8 @@ function readAppProps(ctx: SlideContext, tag: XmlStartTag): NonVisualAppProps {
         ['ph', '#media', 'custDataLst', 'extLst'],
         (child, key) => {
             if (key === 'ph') ph = readPlaceholder(ctx, child);
+            else if (key === '#media')
+                media = readDrawingMedia(ctx.r, child, ctx.dmlNs, 'INVALID_DRAWING', ctx.path);
             else if (key === 'extLst') extLst = ctx.extensions();
         },
         {
@@ -37,7 +44,7 @@ function readAppProps(ctx: SlideContext, tag: XmlStartTag): NonVisualAppProps {
                 child.namespace === ctx.dmlNs && MEDIA.has(child.name) ? '#media' : undefined,
         },
     );
-    return { isPhoto, userDrawn, ph, extLst };
+    return { isPhoto, userDrawn, ph, media, extLst };
 }
 
 export interface NonVisual<T> {

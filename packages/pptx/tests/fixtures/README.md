@@ -35,3 +35,15 @@
 | [`powerpoint-native/presentation/empty-widescreen.pptx`](./powerpoint-native/presentation/empty-widescreen.pptx) | PowerPoint 原生新建的 0 页宽屏演示文稿（省略 `<p:sldIdLst>`、`<p:sldSz cx="12192000" cy="6858000"/>` 省略 `type`、`saveSubsetFonts="1"`、`autoCompressPictures="0"`） | [presentation.md](../../../../docs/research/pptx/presentation.md)、[slide-layout.md](../../../../docs/research/pptx/slide-layout.md)、[slide-master.md](../../../../docs/research/pptx/slide-master.md) |
 | [`powerpoint-native/presentation/slides-and-size.pptx`](./powerpoint-native/presentation/slides-and-size.pptx) | PowerPoint 原生 2 页演示文稿、4:3 屏幕尺寸（`type="screen4x3"`）与 `firstSlideNum="3"` | [presentation.md](../../../../docs/research/pptx/presentation.md)、[slide.md](../../../../docs/research/pptx/slide.md)、[slide-layout.md](../../../../docs/research/pptx/slide-layout.md)、[slide-master.md](../../../../docs/research/pptx/slide-master.md) |
 | [`powerpoint-native/transition/fade-and-wipe.pptx`](./powerpoint-native/transition/fade-and-wipe.pptx) | 以 [slides-and-size.pptx](./powerpoint-native/presentation/slides-and-size.pptx) 为母本，在 PowerPoint 设置第一页经黑色淡化与自动换页、第二页向左擦除，覆盖兼容分支和直接切换 | [transition.md](../../../../docs/research/pptx/transition.md) |
+
+## 合成输入（`synthetic`）
+
+| 文件 | 覆盖规则 | 研究档案 |
+| --- | --- | --- |
+| [`synthetic/media/audio-relationships.pptx`](./synthetic/media/audio-relationships.pptx) | 用 Python 3.9.6 编辑 [slides-and-size.pptx](./powerpoint-native/presentation/slides-and-size.pptx)，在第一页添加图片、静音 WAV 和两条指向该 WAV 的关系 | [common-slide.md](../../../../docs/research/pptx/common-slide.md) |
+
+## PowerPoint 重存（`powerpoint-resaved`）
+
+| 文件 | 覆盖规则 | 研究档案 |
+| --- | --- | --- |
+| [`powerpoint-resaved/media/audio-relationships.pptx`](./powerpoint-resaved/media/audio-relationships.pptx) | PowerPoint 直接重存[合成输入](./synthetic/media/audio-relationships.pptx)，两条音频关系均重新编号，仍指向同一文件 | [common-slide.md](../../../../docs/research/pptx/common-slide.md) |

@@ -76,6 +76,7 @@ flowchart TB
   - `CommonSlideData` 区分省略的 `name`（`undefined`）与显式空串 `""`，保留可选背景 `bg`、必填形状树 `spTree` 和扩展列表 `extLst`。
   - `SlideBackground` 以 `type` 区分直接背景 `bgPr`（必填 `fill`、可选 `shadeToTitle` 和 `extLst`）与主题引用 `bgRef`（必填 `idx` 与可选 `color`），保留 `bwMode` 省略态，不解析主题样式矩阵。
   - 根 `<p:spTree>` 与嵌套 `<p:grpSp>` 统一读为 `GroupShapeObject`，`children` 按文档顺序保留六类对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame`、`contentPart`）及对象位 `<mc:AlternateContent>`。`Placeholder` 保留 `type`、`orient`、`sz`、`idx` 与 `hasCustomPrompt` 省略态。`SlideGraphic` 保留 `graphicData/@uri` 及直接图表引用 `chartRId`、`chartExRId`，以及直接子元素 `a:tbl` 对应的 [表格声明](../drawingml/main.md#6-表格) `table`。按宿主命名空间和局部名识别，省略为 `undefined`，重复表格报错。
+  - `nvPr.media` 保留单个 [DrawingML 媒体声明](../drawingml/main.md)，省略时为 `undefined`。同级 `p:extLst` 中的 `p14:media` 按未知扩展独立保留。两个关系 ID 可以不同，不能从 `link` 名称推断目标在包外。
   - 在 `cNvPr` 与 `nvPr` 之间，形状、图片、连接线、图形框架和组合分别保留必填的 `cNvSpPr`、`cNvPicPr`、`cNvCxnSpPr`、`cNvGraphicFramePr` 和 `cNvGrpSpPr`。这些字段保留各自的锁定声明和扩展。省略的 `cNvSpPr.txBox`、`cNvPicPr.preferRelativeResize` 和锁定属性均为 `undefined`。连接线的 `cNvCxnSpPr.stCxn` 和 `endCxn` 只记录目标 `id` 与连接点 `idx`，不校验目标是否存在。
   - `sp`、`pic` 和 `cxnSp` 的 `style`（`DrawingShapeStyle`）保留线条、填充、效果和字体引用的索引、可选颜色及颜色变换，不解析主题。省略 `<p:style>` 时返回 `undefined`。
   - 各层未知 `<p:ext>` 沿用 `UnknownExtension` 保留独立 `XmlNode`；所有带 `CT_ExtensionListModify` 的对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame` 与 `ph`）均暴露 `extLstMod: boolean | undefined`，区分省略与显式布尔值。
@@ -88,7 +89,7 @@ flowchart TB
 - **已校验位置后跳过的未建模载荷**（均可通过所属 Part 的 `xmlDocument()` 无损查看）：
   - `<p:cSld>` 内的 `custDataLst` 与 `controls`；
   - `<p:bgPr>` 填充后的效果组（`a:effectLst` / `a:effectDag`）；
-  - `<p:nvPr>` 内的 `a:EG_Media` 与 `custDataLst`；
+  - `<p:nvPr>` 内的 `custDataLst`；
   - `<p:graphicFrame>` 中除 `<c:chart>`、`<cx:chart>`、`<a:tbl>` 外的载荷。
 
 ### 3.3 `SlidePart`（`p:sld`）
