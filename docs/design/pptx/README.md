@@ -115,9 +115,11 @@ flowchart TB
 
 **[时间节点](../../research/pptx/timing.md#时间节点与条件)** 从 `timing.tnLst` 或构建模板的 `tnLst` 进入。前者可省略，模板必须有列表。时间节点列表、条件列表和属性名列表均拒绝显式空容器。时间节点列表允许 MCE 分支，保留所有选择与回退，分支内部可为空。根列表算第 1 层，递归进入子列表或兼容分支时再计一层，超过 32 层触发宿主错误。
 
-`SlideTimeNode.type` 区分容器、行为、音视频和兼容分支。`cTn` 保留原始重复次数、起止条件和迭代间隔。百分比统一用千分之一百分点。行为和媒体分别经 `cBhvr`、`cMediaNode` 读取公共属性与目标。`oleChartEl` 用 `chartType` 表示同名的 XML `type` 属性。颜色变换、运动、旋转、缩放与命令行为的专属参数经 `xmlDocument()` 读取。节点 ID 与目标只记录声明，不补编号或推算播放结果。
+`SlideTimeNode.type` 区分容器、行为、音视频和兼容分支。`cTn` 保留原始重复次数、起止条件和迭代间隔。百分比统一用千分之一百分点。行为和媒体分别经 `cBhvr`、`cMediaNode` 读取公共属性与目标。`oleChartEl` 用 `chartType` 表示同名的 XML `type` 属性。节点 ID 与目标只记录声明，不补编号或推算播放结果。
 
 **[动画值与关键帧](../../research/pptx/timing.md#动画值与关键帧)** 在 `anim.tavLst`、`set.to` 和 `animEffect.progress` 中按实际子元素区分值类型，不根据 `valueType` 强转。关键帧列表区分省略与空列表，时间保留千分之一百分点或 indefinite。浮点值校验词法后保留裁剪 XML 空白的字符串，避免 JSON 序列化丢失特殊值。公式、滤镜和字符串表达式原样读取，不求值。即使[重存](../../research/pptx/timing.md#飞入动画与关键帧重存)省略显式默认值，仍区分空公式、indefinite 与未声明。
+
+**[动画变换与命令](../../research/pptx/timing.md#动画变换与命令)** 按节点类型读取 `by`、`from` 和 `to`。运动与缩放用 `SlideAnimationPoint` 保留有符号百分比，颜色变化用 `SlideAnimationColorBy` 区分 RGB 与 HSL。角度保留六万分之一度，路径与点类型保留字符串。命令节点用 `commandType` 表示 XML 的 `type` 属性。按校验分级第 2 级保留 `cmd` 原文，包括[实测可重存](../../research/pptx/timing.md#变换边界与命令重存)的非整数 verb。读取器不执行命令。
 
 ### 3.4 `SlideLayoutPart`、`SlideMasterPart` 与 `SlideHeaderFooter`
 

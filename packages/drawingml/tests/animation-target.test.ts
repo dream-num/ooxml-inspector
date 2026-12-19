@@ -3,7 +3,11 @@ import { expect, it } from 'vitest';
 import { DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS } from '../src/common/namespace.js';
 import { DrawingMlError } from '../src/errors.js';
 import { readDrawingAnimationTarget } from '../src/main/animation-target.js';
-import { parseDrawingPercentage, parsePositivePercentage } from '../src/main/geometry.js';
+import {
+    parseDrawingPercentage,
+    parseFixedPercentage,
+    parsePositivePercentage,
+} from '../src/main/geometry.js';
 
 const path = '/slide.xml';
 function parse(body: string, ns: string = DRAWINGML_MAIN_NS) {
@@ -38,3 +42,14 @@ it.each([
 ])('拒绝无效图形目标 %s', (body) => {
     expect(() => parse(body)).toThrow(DrawingMlError);
 });
+
+it.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])(
+    '颜色动画的固定百分比允许正负边界 %s',
+    (ns) => {
+        expect(parseFixedPercentage('-100%', ns, 'r', 'INVALID_DRAWING', path)).toBe(-100000);
+        expect(parseFixedPercentage('100%', ns, 'r', 'INVALID_DRAWING', path)).toBe(100000);
+        expect(() => parseFixedPercentage('-100.1%', ns, 'r', 'INVALID_DRAWING', path)).toThrow(
+            DrawingMlError,
+        );
+    },
+);

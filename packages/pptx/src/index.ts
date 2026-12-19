@@ -257,6 +257,10 @@ export type {
     SlideMasterTextStyles,
 } from './parts/slide-master/index.js';
 export type {
+    SlideAnimationPoint,
+    SlideAnimationColorBy,
+} from './parts/shared/time-nodes/transform.js';
+export type {
     SlideAnimationKeyframe,
     SlideAnimationValue,
 } from './parts/shared/time-nodes/variant.js';

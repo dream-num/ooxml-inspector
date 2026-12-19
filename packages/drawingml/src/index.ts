@@ -135,6 +135,7 @@ export {
     parsePositiveFixedPercentage,
     parseDrawingPercentage,
     parsePositivePercentage,
+    parseFixedPercentage,
     parsePositiveCoordinate,
     readDrawingGroupTransform2D,
     readDrawingPoint2D,

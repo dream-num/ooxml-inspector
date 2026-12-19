@@ -32,6 +32,15 @@ ECMA-376 第四版 Part 1 §19.5.1、§19.5.3、§19.5.19、§19.5.27、§19.5.4
 - `tav` 的可选 `tm` 是固定非负百分比或 indefinite（默认），可选 `fmla` 默认为空串。`val` 子元素也可省略。`animEffect` 有可选的 `transition`（in、out、none）、`filter` 和 `prLst`。
 - `tav/val`、`set/to` 与 `animEffect/progress` 均为可选 `CT_TLAnimVariant`。容器存在时必须有且仅有一种值。布尔、整数、浮点和字符串分支必填 `val` 属性。颜色分支 `clrVal` 包含 DrawingML 颜色。浮点属性采用 [XML Schema Part 2 §3.2.4](https://www.w3.org/TR/xmlschema-2/#float) 的 float 词法，包括科学计数法、INF、-INF 和 NaN。
 
+### 动画变换与命令
+
+ECMA-376 第四版 Part 1 §19.5.2、§19.5.4–6、§19.5.20–21、§19.5.28、§19.5.43–44、§19.5.62、§19.5.88、§19.5.90 与 Strict、Transitional 两套 `pml.xsd`、`dml-main.xsd` 规定了以下结构。
+
+- `animClr` 可指定颜色空间（rgb 或 hsl）和方向（cw 或 ccw）。在 `cBhvr` 后可依次声明 `by`、`from`、`to`，后两者为 DrawingML 颜色。相对变化 `by` 只能含一个 `rgb` 或 `hsl`，三个分量均必填。色相为角度，其他分量为 −100% 至 100% 的固定百分比。
+- `animMotion` 与 `animScale` 可依次声明 `by`、`from`、`to`，每项必填有符号百分比 `x`、`y`，不受固定百分比范围限制。运动动画还可在末尾声明同类型的 `rCtr`，可选的 `origin` 取 parent 或 layout，`pathEditMode` 取 relative 或 fixed，`rAng` 为六万分之一度的有符号角度。可选的 `path` 和 `ptsTypes` 为字符串。缩放另有可选布尔属性 `zoomContents`。
+- `animRot` 的 `by`、`from`、`to` 均为可选角度属性。`ST_Angle` 是有符号 32 位整数，单位为六万分之一度。
+- `cmd` 有两个可选属性。`type` 可取 evt、call 或 verb。`cmd` 在架构中为字符串，正文对 verb 指定整数形式的嵌入对象动作编号。
+
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
 ### 原生写出
@@ -81,6 +90,25 @@ ECMA-376 第四版 Part 1 §19.5.1、§19.5.3、§19.5.19、§19.5.27、§19.5.4
 | 删除 `tm` | 仍省略 |
 | 设置 `tm="indefinite"` | 省略 `tm` |
 | 新增 `fmla=""` | 省略 `fmla` |
+
+### 动画变换原生写出
+
+基于[形状与背景样张](../../../packages/pptx/tests/fixtures/powerpoint-native/common-slide/shapes-and-background.pptx)，从“动画”选项卡为各对象添加效果，保存为[形状变换样张](../../../packages/pptx/tests/fixtures/powerpoint-native/timing/shape-transforms.pptx)。下列声明在直接重存后保持。
+
+| 对象与操作 | 观察到的 XML |
+| --- | --- |
+| 第 1 页标题，缩放进入 | 两条 `anim` 和 `animEffect transition="in" filter="fade"` |
+| 第 1 页标题，直线路径 | `animMotion` 的 `origin="layout"`、`path="M 0 0 L 0 0.25 E"`、`pathEditMode="relative"`、`ptsTypes=""` |
+| 第 1 页副标题，放大/缩小强调 | `animScale/by` 的 x、y 均为 150000 |
+| 第 1 页自选形状，填充颜色强调 | `animClr clrSpc="rgb" dir="cw"`，目标色为 `a:schemeClr val="accent2"` |
+| 第 2 页文本框，陀螺旋强调 | `animRot by="21600000"` |
+
+### 变换边界与命令重存
+
+每次在[形状变换样张](../../../packages/pptx/tests/fixtures/powerpoint-native/timing/shape-transforms.pptx)上做一项改动，均无修复提示。只打开和重存，未放映或执行命令。
+
+- 分别将第 1 页 `animScale/by/@x` 改为 −50000、0，重存均保留。将第 2 页 `animRot/@by` 改为 −21600000，重存也保留。
+- 将第 2 页 `animRot` 替换为 `cmd`，保留原有 `cBhvr` 和文本框目标。固定 `type="verb"`，分别写入 `cmd="1"`、`cmd="abc"`，重存均保留。后一种写法符合架构但超出正文的整数形式。本实验不涉及实际嵌入对象的行为。
 
 ## 未实测范围
 

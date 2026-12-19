@@ -1,5 +1,6 @@
 import type { SlideTimeCondition, SlideTimeIteration } from './conditions.js';
 import type { SlideTimeTarget } from './target.js';
+import type { TransformNode } from './transform.js';
 import type { SlideAnimationKeyframe, SlideAnimationValue } from './variant.js';
 
 export const nodeTypes = [
@@ -119,10 +120,7 @@ export type SlideTimeNode =
           readonly cBhvr: SlideCommonBehavior;
           readonly to: SlideAnimationValue | undefined;
       }
-    | {
-          readonly type: 'animClr' | 'animMotion' | 'animRot' | 'animScale' | 'cmd';
-          readonly cBhvr: SlideCommonBehavior;
-      }
+    | TransformNode
     | {
           readonly type: 'audio';
           readonly cMediaNode: SlideCommonMediaNode;
