@@ -1,6 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseCellRange, parseLenientCellRange } from '../../common/cell-ref.js';
+import { parseCellRange, parseColRef, parseLenientCellRange } from '../../common/cell-ref.js';
 import { X14, isSpreadsheetNs } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
@@ -277,6 +277,7 @@ export interface SortCondition {
  * @public
  */
 export interface SortState {
+    /** 普通 A1 引用规范化为大写；整行或整列简写保留原文并记录 INVALID_VALUE。 */
     readonly ref: string;
     readonly columnSort: boolean | undefined;
     readonly caseSensitive: boolean | undefined;
@@ -451,7 +452,7 @@ export function readAutoFilter(
                         { path: partPath },
                     );
                 }
-                sortState = readSortState(r, child, partPath, errorCode);
+                sortState = readSortState(r, child, partPath, errorCode, ctx);
                 break;
             case 'extLst':
                 extLst = readExtLst(r, isSpreadsheetNs, errorCode, partPath);
@@ -462,6 +463,20 @@ export function readAutoFilter(
     return { uid, ref, filterColumns, sortState, extLst: extLst ?? [] };
 }
 
+// Excel 仅在排序区域上静默展开整行、整列简写，排序条件仍要求单元格引用。
+function isWholeRowOrColumnRef(raw: string): boolean {
+    const rows = /^([1-9]\d{0,6}):([1-9]\d{0,6})$/.exec(raw);
+    if (rows) {
+        const end = Number(rows[2]);
+        return Number(rows[1]) <= end && end <= 1_048_576;
+    }
+    const colon = raw.indexOf(':');
+    if (colon < 1) return false;
+    const start = parseColRef(raw.slice(0, colon));
+    const end = parseColRef(raw.slice(colon + 1));
+    return start !== undefined && end !== undefined && start <= end && end <= 16_384;
+}
+
 /**
  * 流式读取 `<sortState>` 节点（供 `<autoFilter>` 与 `<table>` 复用）。
  */
@@ -470,6 +485,7 @@ export function readSortState(
     tag: XmlStartTag,
     partPath: string,
     errorCode: XlsxErrorCode = 'INVALID_WORKSHEET',
+    ctx?: PartParseContext,
 ): SortState {
     const rawRef = tag.attr('ref');
     if (rawRef === undefined) {
@@ -479,10 +495,17 @@ export function readSortState(
     }
     const range = parseCellRange(rawRef);
     if (range === undefined) {
-        throw new XlsxError(
-            'INVALID_CELL_REF',
-            `Invalid ref ${JSON.stringify(rawRef)} on <sortState> in ${partPath}`,
-            { path: partPath, cellRef: rawRef },
+        if (!isWholeRowOrColumnRef(rawRef)) {
+            throw new XlsxError(
+                'INVALID_CELL_REF',
+                `Invalid ref ${JSON.stringify(rawRef)} on <sortState> in ${partPath}`,
+                { path: partPath, cellRef: rawRef },
+            );
+        }
+        ctx?.warn(
+            'INVALID_VALUE',
+            `Whole-row or whole-column reference ${JSON.stringify(rawRef)} on <sortState>/@ref in ${partPath}`,
+            { element: 'sortState', attribute: 'ref', rawValue: rawRef },
         );
     }
 
@@ -517,7 +540,7 @@ export function readSortState(
     });
 
     return {
-        ref: range.ref,
+        ref: range?.ref ?? rawRef,
         columnSort: parseOptionalBool(
             tag.attr('columnSort'),
             'sortState',

@@ -1,5 +1,7 @@
 # 自动筛选与条件格式（`<autoFilter>` / `<conditionalFormatting>`）
 
+工作表的 `sortState/@ref` 使用整行或整列简写时，Excel for Mac 可静默展开为矩形区域。同样的整行简写用于 `sortCondition/@ref` 会触发修复提示。
+
 自动筛选启用列过滤后，Excel 除在 `<autoFilter>` 内写出 `<filterColumn>` 外，还会在 `<sheetPr>` 标记 `filterMode="1"` 并在 `<sheetData>` 中对被筛掉的行写出 `hidden="1"`；条件格式规则通过 `<cfRule>` 的 `dxfId` 引用 `xl/styles.xml` 中 `<dxfs>` 的差量样式。
 
 ## 规范
@@ -9,6 +11,7 @@
 - **ECMA-376 Part 1 §18.3.1.2（`autoFilter`，`CT_AutoFilter`）**：同时用于 `<worksheet>` 与 `<table>`；含可选属性 `ref`（`ST_Ref`），按序包含 0 或多个 `<filterColumn>` 与至多 1 个 `<sortState>`，末尾可有一个 `<extLst>`。
 - **ECMA-376 Part 1 §18.3.2.7（`filterColumn`）**：含必填 `colId`（`xsd:unsignedInt`，相对于筛选区左边界的 0-based 列偏移）。`CT_FilterColumn` 的 `choice` 允许从 `filters`、`top10`、`customFilters`、`dynamicFilter`、`colorFilter`、`iconFilter` 和 `extLst` 中选至多一项。
 - **ECMA-376 Part 1 §18.3.1.92（`sortState`）**：含必填 `ref`（`ST_Ref`）与 0–64 个 `<sortCondition>`。`CT_SortState` 在排序条件后还允许一个 `<extLst>`。
+- **§18.3.1.91、§18.3.1.92 与 §18.18.62**：`CT_SortCondition` 和 `CT_SortState` 的 `ref` 均为必填的 `ST_Ref`。正文描述单元格或区域，未明确限定端点语法。Strict 与 Transitional 的 `sml.xsd` 均仅以 `xsd:string` 为基类型，无模式限制。[MS-OI29500 §2.1.1090](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/fe7f7a7d-5ec7-41f8-8631-3ac7884f0883) 将区域限定为单格或以冒号连接的左上、右下两个单元格引用。`3:5` 和 `A:C` 均不符合该语法，但符合 XSD 字符串类型。
 - **ECMA-376 Part 1 §18.3.1.18（`conditionalFormatting`，`CT_ConditionalFormatting`）与 §18.3.1.10（`cfRule`，`CT_CfRule`）**：`<worksheet>` 可包含 0 或多个 `<conditionalFormatting>` 块；每个块含可选属性 `pivot`、`sqref`（`ST_Sqref`）与至少 1 个 `<cfRule>`。`<cfRule>` 含必填属性 `priority`（`xsd:int`）、12 个可选属性，以及按序出现的 0–3 个 `<formula>`（`ST_Formula` / `ST_Xstring`）与至多 1 个 `<colorScale>` / `<dataBar>` / `<iconSet>`。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
@@ -54,6 +57,22 @@
 
 - **工作表 `<autoFilter ref>` 绝对引用**：未入库第三方工作表样本中的 `<autoFilter ref="$A$1:$H$1517">` 及单变量最小探测 `<autoFilter ref="$A$1:$C$4"/>` 在同版本 Excel for Mac 中均**无修复弹窗打开**；单变量探测重存后规范化为去除 `$` 的 `<autoFilter ref="A1:C4" .../>`。
 
+### 工作表排序区域简写
+
+用 openpyxl 3.1.3 创建单工作表 Transitional 工作簿，A1:A5 依次写入整数 1 至 5。在独立副本的 `xl/worksheets/sheet1.xml` 中紧接 `sheetData` 插入 `<sortState ref="区域"><sortCondition ref="条件"/></sortState>`，逐份打开并比较重存 XML。无提示的四份均读到一个普通工作表。
+
+| 输入区域 | 输入条件 | 打开 | 重存区域 | 重存条件 |
+| --- | --- | --- | --- | --- |
+| `3:5` | `A3:A5` | 无修复提示 | `A3:XFD5` | `A3:A5` |
+| `3:3` | `A3:A3` | 无修复提示 | `A3:XFD3` | `A3` |
+| `A:C` | `A1:A5` | 无修复提示 | `A1:C1048576` | `A1:A5` |
+| `5:3` | `A3:A5` | 无修复提示，端点调序 | `A3:XFD5` | `A3:A5` |
+| `0:5` | `A3:A5` | 提示修复 | 未保存 | 未保存 |
+| `3:1048577` | `A3:A5` | 提示修复 | 未保存 | 未保存 |
+| `A3:XFD5` | `3:5` | 提示修复 | 未保存 | 未保存 |
+
+三次提示均为「发现“文件名”中的部分内容有问题。是否让我们尽量尝试恢复? 如果您信任此工作簿的源，请单击“是”。」，均选择「否(N)」。倒序端点的静默调序与实施说明的端点顺序要求有差异。
+
 ## 未实测范围
 
-Windows Excel、Excel for the Web、Strict 写出、除工作表 `<autoFilter ref>` 绝对引用外的边界输入读取与重存（含表格/自定义视图/透视表筛选的 `<autoFilter ref>`、排序与条件格式边界输入）、筛选与排序的 `extLst`、`<top10>` / `<dynamicFilter>` / `<colorFilter>` / `<iconFilter>` / `<dateGroupItem>` 以及 `<colorScale>` / `<dataBar>` / `<iconSet>` 的原生写出均未实测。
+Windows Excel、Excel for the Web、Strict 写出、除上述工作表自动筛选和排序探测外的边界输入读取与重存（含表格/自定义视图/透视表筛选的 `<autoFilter ref>`、表格及查询表排序、排序条件整列简写与条件格式边界输入）、筛选与排序的 `extLst`、`<top10>` / `<dynamicFilter>` / `<colorFilter>` / `<iconFilter>` / `<dateGroupItem>` 以及 `<colorScale>` / `<dataBar>` / `<iconSet>` 的原生写出均未实测。

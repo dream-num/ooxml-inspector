@@ -12,20 +12,23 @@ function zipFiles(entries: Record<string, string>): Uint8Array {
     return zipSync(Object.fromEntries(Object.entries(entries).map(([k, v]) => [k, strToU8(v)])));
 }
 
+function workbookWithSheetData(body: string) {
+    const bytes = zipFiles({
+        '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+            <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+            <Default Extension="xml" ContentType="application/xml"/>
+        </Types>`,
+        '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+        'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+        'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+        'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/>${body}</worksheet>`,
+    });
+    return openWorkbook(bytes);
+}
+
 describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', () => {
     it('放行 <autoFilter ref> 中的绝对引用 $ 标记并保留原文与 INVALID_VALUE 诊断', () => {
-        const bytes = zipFiles({
-            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
-                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-                <Default Extension="xml" ContentType="application/xml"/>
-            </Types>`,
-            '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
-            'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/><autoFilter ref="$A$1:$H$1517"/></worksheet>`,
-        });
-
-        const wb = openWorkbook(bytes);
+        const wb = workbookWithSheetData('<autoFilter ref="$A$1:$H$1517"/>');
         const ws = wb.worksheetAt(0);
         expect(ws?.parts.worksheet.autoFilter?.ref).toBe('$A$1:$H$1517');
         expect(ws?.parts.worksheet.diagnostics).toEqual([
@@ -38,6 +41,56 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
             }),
         ]);
         expect(wb.diagnostics()).toEqual(ws?.parts.worksheet.diagnostics);
+    });
+
+    it.each([
+        ['3:5', 'A3:A5'],
+        ['3:3', 'A3:A3'],
+        ['A:C', 'A1:A5'],
+        ['1:1048576', 'A1'],
+        ['a:xfd', 'A1'],
+    ])('枚举工作表时保留排序区域 %s 并聚合诊断', (ref, key) => {
+        const wb = workbookWithSheetData(
+            `<sortState ref="${ref}"><sortCondition ref="${key}"/></sortState>`,
+        );
+        expect(wb.sheets()).toHaveLength(1);
+        const part = wb.worksheets()[0]?.parts.worksheet;
+        expect(part?.sortState).toMatchObject({ ref, sortConditions: [{ ref: key }] });
+        expect(part?.diagnostics).toMatchObject([
+            {
+                code: 'INVALID_VALUE',
+                element: 'sortState',
+                attribute: 'ref',
+                path: '/xl/worksheets/sheet1.xml',
+                rawValue: ref,
+            },
+        ]);
+        expect(wb.diagnostics()).toEqual(part?.diagnostics);
+    });
+
+    it('普通排序区域仍规范化大写且无诊断', () => {
+        const wb = workbookWithSheetData('<sortState ref="a3:xfd5"/>');
+        expect(wb.worksheetAt(0)?.parts.worksheet.sortState?.ref).toBe('A3:XFD5');
+        expect(wb.diagnostics()).toEqual([]);
+    });
+
+    it.each(['5:3', '0:5', '3:1048577', '03:5', 'C:A', 'A:XFE', 'A:5', '3', 'A:C:D', '$A:$C'])(
+        '拒绝非法排序区域 %s',
+        (ref) => {
+            const wb = workbookWithSheetData(`<sortState ref="${ref}"/>`);
+            expect(() => wb.worksheets()).toThrowError(
+                expect.objectContaining({ code: 'INVALID_CELL_REF' }),
+            );
+        },
+    );
+
+    it.each(['3:5', 'A:C'])('排序条件不接受整行或整列 %s', (ref) => {
+        const wb = workbookWithSheetData(
+            `<sortState ref="A3:XFD5"><sortCondition ref="${ref}"/></sortState>`,
+        );
+        expect(() => wb.worksheets()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CELL_REF' }),
+        );
     });
 
     it('放行 PivotTable <location ref> 中的绝对引用 $ 标记并保留原文与 INVALID_VALUE 诊断', () => {

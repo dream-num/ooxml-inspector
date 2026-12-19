@@ -355,7 +355,7 @@ export function parseTablePart(part: Part): TablePart {
                     autoFilter = readAutoFilter(r, child, partPath, 'INVALID_TABLE', ctx);
                     break;
                 case 'sortState':
-                    sortState = readSortState(r, child, partPath, 'INVALID_TABLE');
+                    sortState = readSortState(r, child, partPath, 'INVALID_TABLE', ctx);
                     break;
                 case 'tableColumns':
                     tableColumns = readTableColumns(r, child, partPath);

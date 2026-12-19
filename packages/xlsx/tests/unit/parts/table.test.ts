@@ -222,6 +222,18 @@ describe('表格的筛选和排序扩展', () => {
         ${body}<tableColumns><tableColumn id="1" name="Name"/></tableColumns>
     </table>`;
 
+    it('表格收集筛选内和直属排序区域的诊断', () => {
+        const part = parseTablePart(
+            makeTablePart(
+                table('<autoFilter><sortState ref="A:C"/></autoFilter><sortState ref="2:3"/>'),
+            ),
+        );
+        expect(part.diagnostics).toMatchObject([
+            { path: part.path, code: 'INVALID_VALUE', element: 'sortState', rawValue: 'A:C' },
+            { path: part.path, code: 'INVALID_VALUE', element: 'sortState', rawValue: '2:3' },
+        ]);
+    });
+
     it('表格、筛选、筛选列和排序分别保留各自的扩展', () => {
         const part = parseTablePart(
             makeTablePart(
