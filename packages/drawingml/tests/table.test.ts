@@ -104,3 +104,45 @@ describe('DrawingML 表格', () => {
         expect(() => parse(body)).toThrow(DrawingMlError);
     });
 });
+
+describe('表格行列标识扩展', () => {
+    const col = '{9D8B030D-6E8A-4147-A177-3AD203B41FA5}';
+    const row = '{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}';
+    function ext(uri: string, xml: string) {
+        return `<ext uri="${uri}" xmlns:x="http://schemas.microsoft.com/office/drawing/2014/main">${xml}</ext>`;
+    }
+    it.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])(
+        '按宿主和 URI 分派，保留重复值与未知扩展顺序 %s',
+        (ns) => {
+            const column = ext(col.toLowerCase(), '<x:colId val="4294967295"/>');
+            const identifier = ext(row, '<x:rowId val="0"/>');
+            const tr = `<tr h="2"><extLst>${identifier}</extLst></tr>`;
+            const table = parse(
+                `<tblGrid><gridCol w="1"><extLst>${identifier}${column}</extLst></gridCol></tblGrid>${tr}${tr}`,
+                ns,
+            );
+            expect(table.tblGrid[0]?.extLst).toMatchObject([
+                { type: 'unknown', uri: row },
+                { type: 'colId', uri: col.toLowerCase(), val: 4294967295 },
+            ]);
+            expect(table.tr.map((item) => item.extLst)).toStrictEqual([
+                [{ type: 'rowId', uri: row, val: 0 }],
+                [{ type: 'rowId', uri: row, val: 0 }],
+            ]);
+        },
+    );
+    it.each([
+        '',
+        '<x:rowId/>',
+        '<x:rowId val="-1"/>',
+        '<x:rowId val="4294967296"/>',
+        '<rowId val="1"/>',
+        '<x:colId val="1"/>',
+        '<x:rowId val="0"/><x:rowId val="1"/>',
+        '<x:rowId val="1"><x:bad/></x:rowId>',
+    ])('拒绝错误的行标识载荷 %s', (xml) => {
+        expect(() => parse(`${grid}<tr h="2"><extLst>${ext(row, xml)}</extLst></tr>`)).toThrow(
+            DrawingMlError,
+        );
+    });
+});

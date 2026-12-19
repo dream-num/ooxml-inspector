@@ -11,6 +11,8 @@
 - `tc` 依次可含 `txBody`、`tcPr`、`extLst`。行列跨度 `rowSpan` 和 `gridSpan` 为 `xsd:int`，默认 1。延续标志 `hMerge` 和 `vMerge` 默认假。正文要求 `id` 在表内唯一，XSD 只声明可选字符串。
 - `tcPr` 依次可含左、右、上、下、左上至右下、左下至右上边线，随后为 `cell3D`、填充、`headers` 和扩展列表。每项至多一次。表头列表可含零到多个字符串 `header`。边距用 `ST_Coordinate32`，左右默认 91440 EMU，上下默认 45720 EMU。文字方向、锚定、居中和水平溢出默认分别为 `horz`、`t`、假、`clip`。
 
+[MS-ODRAWXML §2.2.10](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/058ad9e1-0ef0-4ca6-a96d-83e3068a652b) 规定 `gridCol` 的扩展 URI `{9D8B030D-6E8A-4147-A177-3AD203B41FA5}` 对应 `a16:colId`，`tr` 的 `{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}` 对应 `a16:rowId`。两者采用 [§2.25.3.1 CT_Identifier](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/e3f3b4ed-ab09-4eb8-817e-d89c44535e45)，命名空间为 `http://schemas.microsoft.com/office/drawing/2014/main`，必填 `val` 为 `xsd:unsignedInt`，用于唯一标识行或列。
+
 ## PowerPoint for Mac 16.115.3（16.115.26112915）实测
 
 ### 原生写出
@@ -26,6 +28,17 @@
 | 首行首格加 `gridSpan="2"`，次格加 `hMerge="1"`。首格写入 Revenue，文字颜色 0055AA 并加 `alpha=75000`，左边距 20000、锚定 ctr、左边线宽 12700 颜色 333333、填充 FFCCAA | 两个单元格及上述声明全部保留 |
 | 首行两个单元格均加 `id="same"` | 两处 id 均消失 |
 | 仅首格加 `gridSpan="0"` | 该属性消失 |
+
+### 行列标识重存
+
+复制[原生画布样张](../../../../packages/pptx/tests/fixtures/powerpoint-native/common-slide/shapes-and-background.pptx)，每份仅在 `ppt/slides/slide2.xml` 改一处。用中文版 PowerPoint 打开前三份并保存副本，均无需确认修复。解包后对照同一位置的 `val`。第四份出现修复提示时取消。
+
+| 修改 | 结果 |
+| --- | --- |
+| 第一列标识从 3550810908 改成 4294967295 | 保留 4294967295 |
+| 第一行标识从 34646962 改成 0 | 本次改写为 10000 |
+| 第二行标识从 800594839 改成与第一行相同的 34646962 | 第一行不变，第二行本次改写为 2049397044 |
+| 删除第一行 `a16:rowId` 的 `val` 属性 | 提示修复，未重存 |
 
 ## 未实测范围
 

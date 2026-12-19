@@ -123,8 +123,8 @@ describe('PowerPoint 原生画布', () => {
             [762000, 2],
             [762000, 2],
         ]);
-        expect(table?.tblGrid[0]?.extLst[0]?.node.children()[0]?.name).toBe('colId');
-        expect(table?.tr[0]?.extLst[0]?.node.children()[0]?.name).toBe('rowId');
+        expect(table?.tblGrid[0]?.extLst[0]).toMatchObject({ type: 'colId', val: 3550810908 });
+        expect(table?.tr[0]?.extLst[0]).toMatchObject({ type: 'rowId', val: 34646962 });
         expect(table?.tr[0]?.tc[0]?.tcPr?.anchor).toBeUndefined();
         expect(table?.tr[0]?.tc[0]?.txBody?.paragraphs).toHaveLength(1);
         const mod = frame.nvPr.extLst[0];
