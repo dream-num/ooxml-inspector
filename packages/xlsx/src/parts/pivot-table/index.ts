@@ -23,7 +23,7 @@ import {
 } from './layout-attributes.js';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
@@ -294,6 +294,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
         return {
             path,
             rawPart: part,
+            diagnostics: EMPTY_DIAGNOSTICS,
             xmlDocument: createLazyXmlDocument(bytes),
             name,
             cacheId,

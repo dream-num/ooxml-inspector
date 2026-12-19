@@ -8,7 +8,7 @@ import {
     isSpreadsheetNs,
     isSpreadsheetTag,
 } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { readCustomViews } from '../shared/custom-views.js';
@@ -751,6 +751,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     return {
         path: partPath,
         rawPart: part,
+        diagnostics: EMPTY_DIAGNOSTICS,
         xmlDocument: createLazyXmlDocument(bytes),
         uid,
         sheetPr,

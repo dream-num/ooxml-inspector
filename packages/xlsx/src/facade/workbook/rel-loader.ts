@@ -10,6 +10,7 @@ import type {
     ChartExPart,
     ChartPart,
     ChartStylePart,
+    PartDiagnostic,
 } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 
@@ -56,12 +57,19 @@ function controlIds(entries: readonly WorksheetControlEntry[], ids: string[]): v
     }
 }
 
+type DiagnosticPart = {
+    readonly path: string;
+    readonly diagnostics: readonly PartDiagnostic[];
+};
+
 /**
  * 封装工作簿级跨 Part 关系解析与按路径复用缓存
  *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表及其样式与配色、透视缓存定义/记录与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
+    constructor(private readonly onPartLoaded?: (part: DiagnosticPart) => void) {}
+
     private readonly tableCacheByPath = new Map<string, TablePart>();
     private readonly pivotTablesByPath = new Map<string, PivotTablePart>();
     private readonly formControlPropertiesByPath = new Map<string, FormControlPropertiesPart>();
@@ -80,11 +88,16 @@ export class WorkbookRelLoader {
     private cachedPivotDefinitions: readonly PivotCacheDefinitionPart[] | undefined;
     private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
 
-    private getOrParse<T>(cache: Map<string, T>, part: Part, parse: (part: Part) => T): T {
+    private getOrParse<T extends DiagnosticPart>(
+        cache: Map<string, T>,
+        part: Part,
+        parse: (part: Part) => T,
+    ): T {
         let parsed = cache.get(part.path);
         if (parsed === undefined) {
             parsed = parse(part);
             cache.set(part.path, parsed);
+            this.onPartLoaded?.(parsed);
         }
         return parsed;
     }
@@ -289,7 +302,13 @@ export class WorkbookRelLoader {
                 { path: targetPath ?? ownerRawPart.path },
             );
         }
-        return this.getOrParse(this.drawingCacheByPath, target, parseDrawingPartWithVariant);
+        let parsed = this.drawingCacheByPath.get(target.path);
+        if (parsed === undefined) {
+            parsed = parseDrawingPartWithVariant(target);
+            this.drawingCacheByPath.set(target.path, parsed);
+            this.onPartLoaded?.(parsed.drawing);
+        }
+        return parsed;
     }
 
     resolveChartsForDrawing(drawing: DrawingPart): readonly ChartPart[] {
@@ -331,7 +350,7 @@ export class WorkbookRelLoader {
         parseChartColorStylePart,
     );
 
-    private createChartStyleLoader<T>(
+    private createChartStyleLoader<T extends DiagnosticPart>(
         relLabel: 'chartStyle' | 'chartColorStyle',
         parse: (part: Part) => T,
     ) {
@@ -365,6 +384,7 @@ export class WorkbookRelLoader {
                         if (!style) {
                             style = parse(part);
                             byPath.set(part.path, style);
+                            this.onPartLoaded?.(style);
                         }
                         return style;
                     },
@@ -375,7 +395,7 @@ export class WorkbookRelLoader {
         };
     }
 
-    private resolveChartParts<T>(
+    private resolveChartParts<T extends DiagnosticPart>(
         drawing: DrawingPart,
         key: 'chartRId' | 'chartExRId',
         cache: Map<string, T>,
@@ -386,7 +406,7 @@ export class WorkbookRelLoader {
         return chartRIds.map((rId) => this.resolveChartTarget(drawing, rId, key, cache, parse));
     }
 
-    private resolveChartTarget<T>(
+    private resolveChartTarget<T extends DiagnosticPart>(
         drawing: DrawingPart,
         rId: string,
         key: 'chartRId' | 'chartExRId',
@@ -519,6 +539,7 @@ export class WorkbookRelLoader {
             if (parsed === undefined) {
                 parsed = parseExternalLinkPart(extPart);
                 byPath.set(extPart.path, parsed);
+                this.onPartLoaded?.(parsed);
             }
             parts.push(parsed);
         }

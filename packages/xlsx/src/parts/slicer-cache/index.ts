@@ -2,7 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 import { X14, X15 } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import { readExtensionChild } from '../shared/ext-lst.js';
 import { SlicerReader } from '../shared/slicer-reader.js';
 import { readData, readSortOptions } from './data.js';
@@ -77,6 +77,7 @@ export function parseSlicerCachePart(part: Part): SlicerCacheDefinitionPart {
         return {
             path,
             rawPart: part,
+            diagnostics: EMPTY_DIAGNOSTICS,
             xmlDocument: createLazyXmlDocument(bytes),
             name,
             sourceName,

@@ -4,7 +4,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { parseCellRange } from '../../common/cell-ref.js';
 import { isSpreadsheetNs } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
@@ -138,6 +138,7 @@ export function parseThreadedCommentsPart(part: Part): ThreadedCommentsPart {
         rawPart: part,
         threadedComments,
         extLst,
+        diagnostics: EMPTY_DIAGNOSTICS,
         xmlDocument: createLazyXmlDocument(bytes),
     };
 }

@@ -91,6 +91,12 @@ export type {
     ChartManualLayout,
     ChartNumFmt,
 } from './chart/values.js';
+export {
+    EMPTY_DIAGNOSTICS,
+    collectPartDiagnostics,
+    finalizeDiagnostics,
+} from './common/diagnostics.js';
+export type { PartDiagnostic, PartDiagnosticCode } from './common/diagnostics.js';
 export type { DrawingExtension, UnknownDrawingExtension } from './common/ext-lst.js';
 export {
     DRAWINGML_CHART_NS,

@@ -1,7 +1,7 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import { PRESENTATION_STRICT_NS, isPresentationNs } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { PptxError } from '../../errors.js';
 import { SlideContext } from '../common-slide/context.js';
@@ -77,6 +77,7 @@ export function parseSlidePartWithVariant(part: Part): {
         const slide = {
             path,
             rawPart: part,
+            diagnostics: EMPTY_DIAGNOSTICS,
             xmlDocument: createLazyXmlDocument(bytes),
             cSld: ctx.required(cSld, '<cSld>'),
             clrMapOvr,

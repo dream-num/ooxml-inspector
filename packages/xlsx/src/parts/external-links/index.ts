@@ -9,7 +9,7 @@ import {
     SPREADSHEET_STRICT_NS,
     isSpreadsheetNs,
 } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
@@ -273,6 +273,7 @@ export function parseExternalLinkPart(part: Part): ExternalLinkPart {
         ddeLink,
         oleLink,
         extLst,
+        diagnostics: EMPTY_DIAGNOSTICS,
         xmlDocument: createLazyXmlDocument(bytes),
     };
 }

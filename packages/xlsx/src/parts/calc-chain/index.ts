@@ -4,7 +4,7 @@ import type { XmlStartTag } from '@ooxml-inspector/xml';
 
 import { parseCellRef } from '../../common/cell-ref.js';
 import { SPREADSHEET_STRICT_NS, isSpreadsheetTag } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { parseSignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
@@ -102,6 +102,7 @@ export function parseCalcChainPart(part: Part): CalcChainPart {
     return {
         path: partPath,
         rawPart: part,
+        diagnostics: EMPTY_DIAGNOSTICS,
         xmlDocument: createLazyXmlDocument(bytes),
         c: cells,
         extLst,

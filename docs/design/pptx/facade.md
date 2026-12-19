@@ -76,6 +76,7 @@ export class FPresentation {
     readonly rawPart: Part;
 
     static open(bytes: Uint8Array, options?: OpenPresentationOptions): FPresentation;
+    diagnostics(): readonly PartDiagnostic[];
     slides(): readonly FSlide[];
     slideAt(index: number): FSlide | undefined;
     slideById(id: number): FSlide | undefined;

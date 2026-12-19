@@ -35,8 +35,12 @@ _Avoid_: 链接、引用、边
 _Avoid_: Layer 2、QueryLayer、Resolver、ViewModel、业务层
 
 **Part Model（Part 忠实模型）**：
-按 OOXML 标准对单个 XML Part（如 `workbook.xml`、`styles.xml`、`worksheets/sheet1.xml`、`theme1.xml`、`chart1.xml`）流式解析产出的 1:1 忠实只读内存数据模型，保留原始标签/属性名与省略状态（`undefined`），同时通过 `rawPart` 与按需 `xmlDocument()` 保留向 XML Tree 下钻的能力。
+按 OOXML 标准对单个 XML Part（如 `workbook.xml`、`styles.xml`、`worksheets/sheet1.xml`、`theme1.xml`、`chart1.xml`）流式解析产出的 1:1 忠实只读内存数据模型，保留原始标签/属性名与省略状态（`undefined`），同时通过 `diagnostics` 暴露该 Part 的非致命规范违背诊断，通过 `rawPart` 与按需 `xmlDocument()` 保留向 XML Tree 下钻的能力。
 _Avoid_: Layer 1、RawModel、AST、DTO
+
+**PartDiagnostic**：
+挂载于单个 `XmlPartModel.diagnostics` 的非致命 OOXML 规范违背记录（`code`、`path`、`message`、可选 `rawValue`），仅用于记录「违反 XSD 但桌面 Office 静默打开」而放行的第三方非标写法；顶层门面（`wb.diagnostics()` / `pres.diagnostics()`）按需只读聚合已加载缓存的 Part 诊断。
+_Avoid_: OoxmlWarning、LintError、ParserWarning
 
 **XML Tree（XML 树）**：
 Part 级按需懒解析并缓存的命名空间感知只读树（经 `xmlDocument()` 返回 `XmlDocument` / `XmlNode`，配合 `rawPackage` 访问底层 OPC `Package`），平时零树开销，用于检查未建模区块、`<extLst>` 私有扩展或包内任意自定义 Part。

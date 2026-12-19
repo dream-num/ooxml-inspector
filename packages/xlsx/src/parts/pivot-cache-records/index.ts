@@ -3,7 +3,7 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { readExtLst } from '../shared/ext-lst.js';
@@ -75,6 +75,7 @@ export function parsePivotCacheRecordsPart(part: Part): PivotCacheRecordsPart {
         return {
             path,
             rawPart: part,
+            diagnostics: EMPTY_DIAGNOSTICS,
             xmlDocument: createLazyXmlDocument(bytes),
             count,
             records,

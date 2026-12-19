@@ -5,7 +5,7 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { PRESENTATION_STRICT_NS, getRelTagAttr, isPresentationNs } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import {
     parsePercentage,
@@ -654,6 +654,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
     return {
         path: partPath,
         rawPart: part,
+        diagnostics: EMPTY_DIAGNOSTICS,
         xmlDocument,
         sldMasterIds,
         notesMasterId,

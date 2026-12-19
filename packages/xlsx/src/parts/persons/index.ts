@@ -3,7 +3,7 @@ import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
@@ -128,6 +128,7 @@ export function parsePersonsPart(part: Part): PersonsPart {
         rawPart: part,
         persons,
         extLst,
+        diagnostics: EMPTY_DIAGNOSTICS,
         xmlDocument: createLazyXmlDocument(bytes),
     };
 }

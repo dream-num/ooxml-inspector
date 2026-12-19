@@ -3,7 +3,7 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
@@ -247,6 +247,7 @@ export function parseMetadataPart(part: Part): MetadataPart {
     return {
         path: partPath,
         rawPart: part,
+        diagnostics: EMPTY_DIAGNOSTICS,
         xmlDocument: createLazyXmlDocument(bytes),
         metadataTypes: metadataTypes ?? [],
         metadataStrings: metadataStrings ?? [],

@@ -1,5 +1,9 @@
+import type { PartDiagnostic } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import { XmlDocument } from '@ooxml-inspector/xml';
+
+export { EMPTY_DIAGNOSTICS, finalizeDiagnostics } from '@ooxml-inspector/drawingml';
+export type { PartDiagnostic, PartDiagnosticCode } from '@ooxml-inspector/drawingml';
 
 /**
  * 所有 SpreadsheetML XML Part 忠实模型共享的基础契约。
@@ -10,6 +14,8 @@ export interface XmlPartModel {
     readonly path: string;
     /** 底层 OPC `Part`。 */
     readonly rawPart: Part;
+    /** 解析该 Part 时收集到的非致命规范违背诊断；无问题时为空数组。 */
+    readonly diagnostics: readonly PartDiagnostic[];
     /** 首次调用时按需解析并缓存该 Part 完整的 `XmlDocument`；后续调用返回同一实例，解析失败不缓存。 */
     xmlDocument(): XmlDocument;
 }

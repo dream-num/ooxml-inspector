@@ -2,6 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
+import { EMPTY_DIAGNOSTICS } from '../common/diagnostics.js';
 import { readDrawingExtLst } from '../common/ext-lst.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
 import {
@@ -413,6 +414,7 @@ export function parseChartPart(part: Part): ChartPart {
         printSettings,
         userShapesRId,
         extLst,
+        diagnostics: EMPTY_DIAGNOSTICS,
         xmlDocument: createLazyXmlDocument(bytes),
     };
 }

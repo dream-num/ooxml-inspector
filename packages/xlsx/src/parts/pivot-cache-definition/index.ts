@@ -8,7 +8,7 @@ import {
     isSpreadsheetNs,
     isSpreadsheetTag,
 } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
@@ -268,6 +268,7 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
         return {
             path,
             rawPart: part,
+            diagnostics: EMPTY_DIAGNOSTICS,
             xmlDocument: createLazyXmlDocument(bytes),
             ...attrs,
             cacheSource,

@@ -1,9 +1,10 @@
-import { DrawingMlError, parseThemePart } from '@ooxml-inspector/drawingml';
+import { DrawingMlError, collectPartDiagnostics, parseThemePart } from '@ooxml-inspector/drawingml';
 import type {
     ChartColorStylePart,
     ChartExPart,
     ChartPart,
     ChartStylePart,
+    PartDiagnostic,
     ThemePart,
 } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
@@ -185,11 +186,15 @@ export class FWorkbook {
     private cachedTableByLowerName: ReadonlyMap<string, WorkbookTableMatch> | undefined;
     private readonly worksheetPartCacheByPath = new Map<string, WorksheetPart>();
     private readonly chartsheetPartCacheByPath = new Map<string, ChartsheetPart>();
+    private readonly loadedParts = new Map<
+        string,
+        { readonly diagnostics: readonly PartDiagnostic[] }
+    >();
     private readonly styleLookup = createStyleLookup(
         () => this.parts.styles(),
         () => this.parts.theme(),
     );
-    private readonly relLoader = new WorkbookRelLoader();
+    private readonly relLoader = new WorkbookRelLoader((part) => this.trackPart(part));
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -209,6 +214,7 @@ export class FWorkbook {
     private constructor(rawPackage: Package, part: WorkbookPart, tabEntries: readonly TabEntry[]) {
         this.rawPackage = rawPackage;
         this.rawPart = part.rawPart;
+        this.trackPart(part);
         this.date1904 = part.workbookPr?.date1904 ?? false;
         this.tabEntries = tabEntries;
         this.tabCache = new Array<FSheet | undefined>(tabEntries.length);
@@ -271,14 +277,14 @@ export class FWorkbook {
                     part.extLst.flatMap((ext) =>
                         ext.type === 'slicerCaches' ? ext.slicerCaches : [],
                     ),
-                parseSlicerCachePart,
+                (target) => this.trackPart(parseSlicerCachePart(target)),
             ),
             sharedStrings: createLazySingleRelPart({
                 source: this.rawPart,
                 ownerLabel: 'Workbook',
                 relLabel: 'sharedStrings',
                 match: (rel) => isOfficeRelType(rel.type, 'sharedStrings'),
-                parse: parseSharedStringsPart,
+                parse: (target) => this.trackPart(parseSharedStringsPart(target)),
                 errorCode: 'INVALID_SHARED_STRINGS',
             }),
             styles: createLazySingleRelPart({
@@ -286,7 +292,7 @@ export class FWorkbook {
                 ownerLabel: 'Workbook',
                 relLabel: 'styles',
                 match: (rel) => isOfficeRelType(rel.type, 'styles'),
-                parse: parseStylesPart,
+                parse: (target) => this.trackPart(parseStylesPart(target)),
                 errorCode: 'INVALID_STYLES',
             }),
             chartStyle: (chart) => this.relLoader.loadChartStyle(chart),
@@ -296,7 +302,7 @@ export class FWorkbook {
                 ownerLabel: 'Workbook',
                 relLabel: 'theme',
                 match: (rel) => isOfficeRelType(rel.type, 'theme'),
-                parse: parseThemePart,
+                parse: (target) => this.trackPart(parseThemePart(target)),
                 createError: (message, path) =>
                     new DrawingMlError(
                         'INVALID_THEME',
@@ -309,7 +315,7 @@ export class FWorkbook {
                 ownerLabel: 'Workbook',
                 relLabel: 'sheetMetadata',
                 match: (rel) => isOfficeRelType(rel.type, 'sheetMetadata'),
-                parse: parseMetadataPart,
+                parse: (target) => this.trackPart(parseMetadataPart(target)),
                 errorCode: 'INVALID_METADATA',
             }),
             calcChain: createLazySingleRelPart({
@@ -317,7 +323,7 @@ export class FWorkbook {
                 ownerLabel: 'Workbook',
                 relLabel: 'calcChain',
                 match: (rel) => isOfficeRelType(rel.type, 'calcChain'),
-                parse: parseCalcChainPart,
+                parse: (target) => this.trackPart(parseCalcChainPart(target)),
                 errorCode: 'INVALID_CALC_CHAIN',
             }),
             connections: createLazySingleRelPart({
@@ -325,7 +331,7 @@ export class FWorkbook {
                 ownerLabel: 'Workbook',
                 relLabel: 'connections',
                 match: (rel) => isOfficeRelType(rel.type, 'connections'),
-                parse: parseConnectionsPart,
+                parse: (target) => this.trackPart(parseConnectionsPart(target)),
                 errorCode: 'INVALID_CONNECTIONS',
             }),
             coreProperties: () => this.rawPackage.coreProperties(),
@@ -334,7 +340,7 @@ export class FWorkbook {
                 ownerLabel: 'Package',
                 relLabel: 'extended-properties',
                 match: (rel) => EXTENDED_PROPS_REL_TYPES.has(rel.type),
-                parse: parseExtendedPropertiesPart,
+                parse: (target) => this.trackPart(parseExtendedPropertiesPart(target)),
                 errorCode: 'INVALID_EXTENDED_PROPERTIES',
             }),
             customProperties: createLazySingleRelPart({
@@ -342,7 +348,7 @@ export class FWorkbook {
                 ownerLabel: 'Package',
                 relLabel: 'custom-properties',
                 match: (rel) => CUSTOM_PROPS_REL_TYPES.has(rel.type),
-                parse: parseCustomPropertiesPart,
+                parse: (target) => this.trackPart(parseCustomPropertiesPart(target)),
                 errorCode: 'INVALID_CUSTOM_PROPERTIES',
             }),
             externalLinks: () =>
@@ -370,7 +376,7 @@ export class FWorkbook {
                 ownerLabel: 'Workbook',
                 relLabel: 'person',
                 match: (rel) => rel.type === PERSON_REL_TYPE,
-                parse: parsePersonsPart,
+                parse: (target) => this.trackPart(parsePersonsPart(target)),
                 errorCode: 'INVALID_PERSONS',
             }),
         };
@@ -700,6 +706,14 @@ export class FWorkbook {
         return this.cachedPersonsByUpperId.get(id.trim().toUpperCase());
     }
 
+    /**
+     * 聚合截至当前已加载并缓存的全部 XML Part 的非致命诊断（按首次加载顺序，按 `part.path` 去重）。
+     * 不触发未访问 Part 的按需解析。
+     */
+    diagnostics(): readonly PartDiagnostic[] {
+        return collectPartDiagnostics(this.loadedParts.values());
+    }
+
     /** 便捷返回纯文本共享字符串数组（排除 `<rPh>` 东亚注音；不含 `sharedStrings.xml` 时为空数组）。 */
     sharedStrings(): readonly string[] {
         if (this.cachedSharedStringsPlain !== undefined) {
@@ -714,6 +728,13 @@ export class FWorkbook {
     // ------------------------------------------------------------------
     // 内部按需加载与缓存实现
     // ------------------------------------------------------------------
+
+    private trackPart<
+        T extends { readonly path: string; readonly diagnostics: readonly PartDiagnostic[] },
+    >(model: T): T {
+        this.loadedParts.set(model.path, model);
+        return model;
+    }
 
     private resolveScopeTabIndex(sheet: string | FSheet): number | undefined {
         if (typeof sheet === 'string') {
@@ -770,7 +791,7 @@ export class FWorkbook {
             }
             let parsed = this.worksheetPartCacheByPath.get(entry.part.path);
             if (parsed === undefined) {
-                parsed = parseWorksheetPart(entry.part);
+                parsed = this.trackPart(parseWorksheetPart(entry.part));
                 this.worksheetPartCacheByPath.set(entry.part.path, parsed);
             }
             const ws = new FWorksheet(
@@ -800,7 +821,7 @@ export class FWorkbook {
         }
         let parsed = this.chartsheetPartCacheByPath.get(entry.part.path);
         if (parsed === undefined) {
-            parsed = parseChartsheetPart(entry.part);
+            parsed = this.trackPart(parseChartsheetPart(entry.part));
             this.chartsheetPartCacheByPath.set(entry.part.path, parsed);
         }
         const cs = new FChartsheet(

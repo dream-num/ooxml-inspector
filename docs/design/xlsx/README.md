@@ -29,7 +29,7 @@ flowchart TB
    - XSD 必填属性非可选；可选标量与单个可选子元素省略时为 `undefined`（等价统一建模须满足[省略规则](../architecture.md#part-model-的省略规则)）。
    - 纯列表容器省略时返回 `[]`；声明的 `count` 与实际数组长度分开保留，不互相校验或覆盖。显式空容器是否合法以具体元素规则为准（例如 `pivotCaches` 出现时至少含一项）。
 3. **纯数据节点与 `<extLst>` 判别联合**：常规子元素不持有 `XmlNode`；已建模扩展按 URI（忽略大小写匹配、保留原文）返回强类型分支，未建模扩展通过 `XmlReader.readNode()` 无损保留为 `UnknownExtension`（`{ type: 'unknown', uri, node }`，允许真实 Excel 写出的零子元素自闭合 `<ext uri="..."/>`）。
-4. **Part 级按需 XML Tree**：每个 Part 级对象实现 `XmlPartModel`（`path`、`rawPart`、`xmlDocument()`），首次调用 `xmlDocument()` 懒解析并缓存，失败不缓存。
+4. **Part 级诊断与按需 XML Tree**：每个 Part 级对象实现 `XmlPartModel`（`path`、`rawPart`、`diagnostics: readonly PartDiagnostic[]`、`xmlDocument()`）；`diagnostics` 记录解析该 Part 时放行的非致命规范违背（详见[校验宽严分级](../architecture.md#part-model-校验宽严分级)），首次调用 `xmlDocument()` 懒解析并缓存，失败不缓存。
 5. **命名贴近 OOXML**：Part Model 字段沿用规范原名，完整字段与枚举定义以 `dist/*.d.ts` 为单一事实源。
 
 ### Facade 通用约定

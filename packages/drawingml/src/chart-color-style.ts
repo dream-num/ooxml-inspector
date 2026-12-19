@@ -1,6 +1,7 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 
+import { EMPTY_DIAGNOSTICS } from './common/diagnostics.js';
 import { readDrawingExtLst } from './common/ext-lst.js';
 import type { DrawingExtension } from './common/ext-lst.js';
 import { CHART_STYLE_NS, DRAWINGML_MAIN_NS, createLazyXmlDocument } from './common/namespace.js';
@@ -91,6 +92,7 @@ export function parseChartColorStylePart(part: Part): ChartColorStylePart {
         return {
             path,
             rawPart: part,
+            diagnostics: EMPTY_DIAGNOSTICS,
             xmlDocument: createLazyXmlDocument(bytes),
             meth,
             id,

@@ -136,7 +136,7 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 
 ## Supported Parts
 
-All reads enter through `openWorkbook(bytes, options?)` (`maxUncompressedBytes` defaults to `200 MiB`); see the bundled TypeScript declarations (`.d.ts`) for exact method signatures, enums, and fields. Every Part Model implements `XmlPartModel` (`path`, `rawPart`, `xmlDocument()`). Modeled `<extLst>` entries are typed discriminated unions; unmodeled entries are preserved losslessly as `UnknownExtension`.
+All reads enter through `openWorkbook(bytes, options?)` (`maxUncompressedBytes` defaults to `200 MiB`); see the bundled TypeScript declarations (`.d.ts`) for exact method signatures, enums, and fields. Every Part Model implements `XmlPartModel` (`path`, `rawPart`, `diagnostics`, `xmlDocument()`). Modeled `<extLst>` entries are typed discriminated unions; unmodeled entries are preserved losslessly as `UnknownExtension`.
 
 | OOXML Part | Accessor | Model Type |
 | --- | --- | --- |
@@ -188,6 +188,7 @@ Malformed structures, broken references, and invalid coordinates fail fast with 
 - **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme and chart entry points (`theme()`, `charts()`/`chartExs()`, `chartStyle()`, `chartColorStyle()`, `frame.chart()`/`chartEx()`, and theme-color resolution).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.
+- **Non-fatal diagnostics (`PartDiagnostic`)**: Non-standard third-party declarations accepted without repair by desktop Excel are recorded on each Part's `diagnostics` array and aggregated across loaded Parts via `wb.diagnostics()` (without triggering lazy parsing of unvisited Parts).
 
 ```ts
 import { DrawingMlError, openWorkbook, XlsxError } from '@ooxml-inspector/xlsx';

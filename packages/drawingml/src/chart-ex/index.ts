@@ -1,6 +1,7 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
+import { EMPTY_DIAGNOSTICS } from '../common/diagnostics.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
 import { createLazyXmlDocument } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
@@ -287,6 +288,7 @@ export function parseChartExPart(part: Part): ChartExPart {
             extLst,
             path,
             rawPart: part,
+            diagnostics: EMPTY_DIAGNOSTICS,
             xmlDocument: createLazyXmlDocument(bytes),
             chartData: chartData ?? r.fail('Missing <cx:chartData>'),
         };

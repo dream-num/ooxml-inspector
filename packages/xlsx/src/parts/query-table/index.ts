@@ -3,7 +3,7 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
     parseUnsignedByte,
@@ -212,6 +212,7 @@ export function parseQueryTablePart(part: Part): QueryTablePart {
         return {
             path,
             rawPart: part,
+            diagnostics: EMPTY_DIAGNOSTICS,
             xmlDocument: createLazyXmlDocument(bytes),
             name,
             uid: readRevisionUid(tag, path, 'INVALID_QUERY_TABLE'),

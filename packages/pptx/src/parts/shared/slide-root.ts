@@ -2,7 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 import { isPresentationNs } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { PptxError } from '../../errors.js';
 import { SlideContext } from '../common-slide/context.js';
@@ -31,5 +31,11 @@ export function readSlideRoot<T>(
         }
         return read(new SlideContext(r, root.namespace, code, path), root);
     });
-    return { path, rawPart: part, xmlDocument: createLazyXmlDocument(bytes), ...data };
+    return {
+        path,
+        rawPart: part,
+        diagnostics: EMPTY_DIAGNOSTICS,
+        xmlDocument: createLazyXmlDocument(bytes),
+        ...data,
+    };
 }
