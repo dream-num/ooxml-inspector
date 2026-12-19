@@ -64,6 +64,59 @@ function expectXlsxError(fn: () => unknown, code: string, cellRef?: string): Xls
 }
 
 describe('facade/formula (FCell.formula() and FFormula)', () => {
+    it('普通、共享和数组公式仅在生效正文中去掉前导等号', () => {
+        const wb = openWorkbook(
+            buildWorkbookBytes(`
+            <row r="1">
+                <c r="B1"><f>=C1*2</f></c>
+                <c r="D1"><f t="shared" ref="D1:D2" si="0">=C1*2</f></c>
+                <c r="E1"><f t="array" ref="E1:E2">=C1:C2*2</f></c>
+            </row>
+            <row r="2"><c r="D2"><f t="shared" si="0"/></c></row>`),
+        );
+        const ws = wb.worksheetAt(0);
+        if (!ws) {
+            throw new Error('Sheet1 missing in test workbook');
+        }
+        expect(ws.cell('D2').formula()).toMatchObject({
+            text: 'C2*2',
+            partModel: { text: undefined },
+            masterPartModel: { text: '=C1*2' },
+        });
+        for (const ref of ['B1', 'D1', 'E1', 'E2']) {
+            const cell = ws.cell(ref);
+            const text = ref.startsWith('E') ? 'C1:C2*2' : 'C1*2';
+            const formula = cell.formula();
+            expect(formula?.text).toBe(text);
+            expect(formula?.masterPartModel.text).toBe(`=${text}`);
+            expect(formula?.partModel).toBe(cell.partModel?.f);
+            expect(cell.partModel?.f?.text).toBe(ref === 'E2' ? undefined : `=${text}`);
+        }
+        expect(wb.diagnostics()).toStrictEqual(
+            ['=C1*2', '=C1*2', '=C1:C2*2'].map((rawValue) => ({
+                code: 'INVALID_VALUE',
+                path: '/xl/worksheets/sheet1.xml',
+                message: expect.any(String),
+                element: 'f',
+                rawValue,
+            })),
+        );
+    });
+
+    it.each([
+        [' =C1*2', 'C1*2'],
+        ['=', '='],
+        ['==C1*2', '==C1*2'],
+        [' C1=2', ' C1=2'],
+    ])('保留公式原文 %s 并区分前导符与比较符', (raw, text) => {
+        const wb = openWorkbook(buildWorkbookBytes(`<row r="1"><c r="D1"><f>${raw}</f></c></row>`));
+        expect(wb.worksheetAt(0)?.cell('D1').formula()).toMatchObject({
+            text,
+            partModel: { text: raw },
+        });
+        expect(wb.diagnostics().map((d) => d.rawValue)).toEqual(raw === ' C1=2' ? [] : [raw]);
+    });
+
     it('resolves normal formulas, empty <f/>, and ST_Xstring decoded text', () => {
         const ws = openSheet1(
             '<row r="1">' +

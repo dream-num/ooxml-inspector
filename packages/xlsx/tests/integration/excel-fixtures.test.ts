@@ -600,6 +600,29 @@ describe('integration: XLSX fixtures', () => {
         ]);
     });
 
+    it('在公式样张副本中添加前导等号后仍可展开共享公式并读取数组从属格', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/formulas.xlsx'));
+        const sheet = 'xl/worksheets/sheet1.xml';
+        const xml = strFromU8(files[sheet] ?? new Uint8Array());
+        files[sheet] = strToU8(
+            xml.replace(/(<f(?: [^>]*)?>)(SUM\(A1:A4\)|A1\*2|A1:A2\+1)</g, '$1=$2<'),
+        );
+        const wb = openWorkbook(zipSync(files));
+        expect(wb.diagnostics()).toStrictEqual([]);
+        const ws = wb.worksheetAt(0);
+        expect(ws?.cell('B1').formula()?.text).toBe('SUM(A1:A4)');
+        expect(ws?.cell('C4').formula()).toMatchObject({
+            text: 'A4*2',
+            masterPartModel: { text: '=A1*2' },
+        });
+        expect(ws?.cell('D2').formula()?.text).toBe('A1:A2+1');
+        expect(wb.diagnostics().map((d) => d.rawValue)).toEqual([
+            '=SUM(A1:A4)',
+            '=A1*2',
+            '=A1:A2+1',
+        ]);
+    });
+
     it('reads formulas.xlsx (normal, string/empty-string/bool caches, shared, and array formulas)', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/formulas.xlsx'));
         const sheet = wb.worksheetAt(0);
@@ -684,6 +707,7 @@ describe('integration: XLSX fixtures', () => {
         });
         expect(sheet?.cell('D2').formula()?.range?.ref).toBe('D1:D2');
         expect(sheet?.cell('D2').value).toBe(21);
+        expect(wb.diagnostics()).toStrictEqual([]);
     });
 
     it('Excel 原生 OFFSET 动态数组与传统数组的从属格携带空公式', () => {

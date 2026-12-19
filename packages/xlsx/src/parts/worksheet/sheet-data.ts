@@ -2,6 +2,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { formatCellRef, parseCellRange, parseCellRef } from '../../common/cell-ref.js';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
     parseOutlineLevel,
@@ -43,7 +44,7 @@ export interface CellFormula {
     readonly del2: boolean | undefined;
     readonly r1: string | undefined;
     readonly r2: string | undefined;
-    /** 公式正文（不含前导 `=`）；空元素或共享公式从属格省略正文时为 `undefined`。 */
+    /** 解码后的公式原文（保留前导 `=`）；空元素或共享公式从属格省略正文时为 `undefined`。 */
     readonly text: string | undefined;
 }
 
@@ -95,7 +96,8 @@ export interface Row {
 /**
  * 流式读取 `<sheetData>` 为按 1-based 行号索引的稀疏行 `Map`（保留文档顺序）。
  */
-export function readSheetData(r: XmlReader, partPath: string): ReadonlyMap<number, Row> {
+export function readSheetData(r: XmlReader, ctx: PartParseContext): ReadonlyMap<number, Row> {
+    const partPath = ctx.path;
     const rows = new Map<number, Row>();
     const rowCellsByRow = new Map<number, Map<number, Cell>>();
     let currentRow = 0;
@@ -125,7 +127,7 @@ export function readSheetData(r: XmlReader, partPath: string): ReadonlyMap<numbe
             rowCellsByRow.set(currentRow, rowCells);
         }
 
-        const row = readRow(r, child, currentRow, rowCells, partPath);
+        const row = readRow(r, child, currentRow, rowCells, ctx);
         rows.set(currentRow, row);
     });
 
@@ -137,15 +139,16 @@ function readRow(
     tag: XmlStartTag,
     rowIndex: number,
     rowCells: Map<number, Cell>,
-    partPath: string,
+    ctx: PartParseContext,
 ): Row {
+    const partPath = ctx.path;
     let currentCol = 0;
 
     r.readChildren((cellTag) => {
         if (!isSpreadsheetTag(cellTag, 'c')) {
             return;
         }
-        const cell = readCell(r, cellTag, rowIndex, currentCol, partPath);
+        const cell = readCell(r, cellTag, rowIndex, currentCol, ctx);
         currentCol = cell.col;
         rowCells.set(cell.col, cell);
     });
@@ -222,8 +225,9 @@ function readCell(
     tag: XmlStartTag,
     rowIndex: number,
     prevColIndex: number,
-    partPath: string,
+    ctx: PartParseContext,
 ): Cell {
+    const partPath = ctx.path;
     const rawRef = tag.attr('r');
     let ref: string;
     let row: number;
@@ -314,7 +318,7 @@ function readCell(
                     { path: partPath, cellRef: ref },
                 );
             }
-            f = readFormula(r, child, partPath, ref);
+            f = readFormula(r, child, ctx, ref);
         }
     });
 
@@ -324,9 +328,10 @@ function readCell(
 function readFormula(
     r: XmlReader,
     tag: XmlStartTag,
-    partPath: string,
+    ctx: PartParseContext,
     cellRef: string,
 ): CellFormula {
+    const partPath = ctx.path;
     const rawType = tag.attr('t');
     let t: FormulaType | undefined;
     if (rawType !== undefined) {
@@ -386,6 +391,13 @@ function readFormula(
     }
 
     const rawText = r.readText();
+    const text = rawText.length > 0 ? decodeXstring(rawText) : undefined;
+    if (text !== undefined && /^ *=/.test(text)) {
+        ctx.warn('INVALID_VALUE', `Leading equals sign in <f> at ${cellRef} in ${partPath}`, {
+            element: 'f',
+            rawValue: text,
+        });
+    }
 
     return {
         t,
@@ -400,7 +412,7 @@ function readFormula(
         del2,
         r1,
         r2,
-        text: rawText.length > 0 ? decodeXstring(rawText) : undefined,
+        text,
     };
 }
 

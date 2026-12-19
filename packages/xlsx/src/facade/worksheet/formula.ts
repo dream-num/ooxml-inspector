@@ -15,7 +15,7 @@ import { FRange } from './range.js';
 export interface FFormula {
     /** 规范化公式类型（沿用 OOXML `FormulaType`；区域从属格沿用主格类型，其余省略 `t` 时为 `'normal'`）。 */
     readonly type: FormulaType;
-    /** 当前格生效的公式正文（不含前导 `=`）：共享公式从属格按 `si` 展开；数组非首格返回主格公式；`dataTable` 为 `undefined`。 */
+    /** 当前格生效的公式正文（移除正文前的单个 `=`）：共享公式从属格按 `si` 展开；数组非首格返回主格公式；`dataTable` 为 `undefined`。 */
     readonly text: string | undefined;
     /** 公式覆盖范围（`shared` / `array` / `dataTable` 对应主格 `ref`；`normal` 或省略 `ref` 时为 `undefined`）。 */
     readonly range: FRange | undefined;
@@ -31,6 +31,11 @@ export interface FFormula {
     readonly partModel: CellFormula | undefined;
     /** 主格的原始 `<f>` 模型（`normal` 与主格等价于 `partModel`；从属或区域内其余格指向主格 `<f>`）。 */
     readonly masterPartModel: CellFormula;
+}
+
+// 只移除单个前导等号及其前的空格，保留孤立或重复的等号，避免掩盖语法错误。
+function effectiveText(text: string | undefined): string | undefined {
+    return text?.replace(/^ *=(?=[^=])/, '');
 }
 
 interface SharedGroupEntry {
@@ -97,7 +102,7 @@ export class WorksheetFormulaIndex {
         if (type === 'normal') {
             return {
                 type: 'normal',
-                text: f.text,
+                text: effectiveText(f.text),
                 range: undefined,
                 isMaster: true,
                 masterRef: cell.ref,
@@ -113,7 +118,7 @@ export class WorksheetFormulaIndex {
         if (type === 'array') {
             return {
                 type: 'array',
-                text: f.text,
+                text: effectiveText(f.text),
                 range: this.buildOptionalRange(f.ref),
                 isMaster: true,
                 masterRef: cell.ref,
@@ -148,7 +153,7 @@ export class WorksheetFormulaIndex {
             }
             return {
                 type: entry.kind,
-                text: entry.kind === 'array' ? entry.masterFormula.text : undefined,
+                text: entry.kind === 'array' ? effectiveText(entry.masterFormula.text) : undefined,
                 range: entry.range,
                 isMaster: false,
                 masterRef: entry.masterCell.ref,
@@ -187,7 +192,8 @@ export class WorksheetFormulaIndex {
                 { path, cellRef: cell.ref },
             );
         }
-        if (group.masterFormula.text === undefined) {
+        const masterText = effectiveText(group.masterFormula.text);
+        if (masterText === undefined) {
             throw new XlsxError(
                 'INVALID_FORMULA',
                 `Shared formula master at ${group.masterCell.ref} (si=${f.si}) is missing formula text in ${path}`,
@@ -206,7 +212,7 @@ export class WorksheetFormulaIndex {
         if (cell === group.masterCell) {
             return {
                 type: 'shared',
-                text: group.masterFormula.text,
+                text: masterText,
                 range: group.range,
                 isMaster: true,
                 masterRef: group.masterCell.ref,
@@ -236,7 +242,7 @@ export class WorksheetFormulaIndex {
         let shifted: string;
         try {
             shifted = shiftFormula(
-                group.masterFormula.text,
+                masterText,
                 cell.row - group.masterCell.row,
                 cell.col - group.masterCell.col,
                 { overflow: 'wrap' },
