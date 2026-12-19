@@ -203,6 +203,7 @@ export type {
     AlternateContentObject,
     BlackWhiteMode,
     CommonSlideData,
+    CommonSlideDataExtension,
     CommonSlideExtension,
     ConnectorObject,
     ContentPartObject,

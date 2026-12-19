@@ -83,7 +83,7 @@ describe('PowerPoint 原生画布', () => {
         });
         expect(text(rect)).toBe('AutoShape');
         expect(slide.extLst[0]?.uri).toBe('{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}');
-        expect(slide.extLst[0]?.node.children()[0]?.name).toBe('creationId');
+        expect(slide.extLst[0]).toMatchObject({ type: 'creationId', val: 2002094598 });
     });
     it('第二页读取纯色背景、独立文本框与表格框架', () => {
         const slide = canvas('/ppt/slides/slide2.xml');
@@ -128,7 +128,11 @@ describe('PowerPoint 原生画布', () => {
         expect(table?.tr[0]?.tc[0]?.tcPr?.anchor).toBeUndefined();
         expect(table?.tr[0]?.tc[0]?.txBody?.paragraphs).toHaveLength(1);
         const mod = frame.nvPr.extLst[0];
-        expect(mod?.type === 'unknown' && mod.node.children()[0]?.name).toBe('modId');
+        expect(mod).toStrictEqual({
+            type: 'modId',
+            uri: '{D42A27DB-BD31-4B8C-83A1-F6EECF244321}',
+            val: 1845999949,
+        });
     });
     it('母版保留主题背景引用和标题占位符', () => {
         const slide = canvas('/ppt/slideMasters/slideMaster1.xml');

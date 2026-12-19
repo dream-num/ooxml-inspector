@@ -3,9 +3,7 @@ import { OFFICE_REL_NS, PRESENTATION_NS } from '../../common/namespace.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import { P14_NS, timeOffset } from '../shared/p14.js';
 import type { SlideContext } from './context.js';
-import type { MediaBookmark, MediaExtension, NonVisualAppExtension } from './types.js';
-
-const mediaUri = '{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}';
+import type { MediaBookmark, MediaExtension } from './types.js';
 
 function empty(ctx: SlideContext, tag: XmlStartTag) {
     ctx.r.readChildren((child) => {
@@ -28,7 +26,11 @@ function bookmarks(ctx: SlideContext) {
     return list;
 }
 
-function readMedia(ctx: SlideContext, tag: XmlStartTag, uri: string): MediaExtension {
+export function readMediaExtension(
+    ctx: SlideContext,
+    tag: XmlStartTag,
+    uri: string,
+): MediaExtension {
     const embed = tag.attr('embed', OFFICE_REL_NS);
     const link = tag.attr('link', OFFICE_REL_NS);
     let trim: MediaExtension['trim'];
@@ -63,18 +65,4 @@ function readMedia(ctx: SlideContext, tag: XmlStartTag, uri: string): MediaExten
         }
     });
     return { type: 'media', uri, embed, link, trim, fade, bmkLst, extLst };
-}
-
-/** 只在 p:nvPr 下识别 MS-PPTX §2.2.4 的媒体扩展。 */
-export function readAppExtensions(ctx: SlideContext): readonly NonVisualAppExtension[] {
-    return readExtLst(ctx.r, ctx.pmlNs, ctx.code, ctx.path, (r, _tag, uri) => {
-        if (uri !== mediaUri) return;
-        let media: MediaExtension | undefined;
-        r.readChildren((child) => {
-            if (media || child.namespace !== P14_NS || child.name !== 'media')
-                ctx.fail('Expected a single <p14:media> in media extension');
-            media = readMedia(ctx, child, uri);
-        });
-        return ctx.required(media, '<p14:media>');
-    });
 }

@@ -21,12 +21,17 @@ import type { UnknownExtension } from '../shared/ext-lst.js';
 /** @public */
 export type CommonSlideExtension = UnknownExtension;
 
+/** p:cSld 的创建标识为无符号整数，与 a16:creationId 的 GUID 分开。 @public */
+export type CommonSlideDataExtension =
+    | { readonly type: 'creationId'; readonly uri: string; readonly val: number }
+    | UnknownExtension;
+
 /** @public */
 export interface CommonSlideData {
     readonly name: string | undefined;
     readonly bg: SlideBackground | undefined;
     readonly spTree: GroupShapeObject;
-    readonly extLst: readonly CommonSlideExtension[];
+    readonly extLst: readonly CommonSlideDataExtension[];
 }
 
 export const BLACK_WHITE_MODES = [
@@ -124,7 +129,10 @@ export interface MediaExtension {
 }
 
 /** p:nvPr 下的扩展条目。 @public */
-export type NonVisualAppExtension = MediaExtension | UnknownExtension;
+export type NonVisualAppExtension =
+    | MediaExtension
+    | { readonly type: 'modId'; readonly uri: string; readonly val: number }
+    | UnknownExtension;
 
 /** @public */
 export interface NonVisualAppProps {

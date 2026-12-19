@@ -5,10 +5,11 @@ import { PptxError } from '../../errors.js';
 import type { PptxErrorCode } from '../../errors.js';
 import { readBackground } from './background.js';
 import { SlideContext } from './context.js';
+import { readCanvasExtensions } from './extensions.js';
 import { readGroup } from './shape-tree.js';
 import type {
     CommonSlideData,
-    CommonSlideExtension,
+    CommonSlideDataExtension,
     GroupShapeObject,
     SlideBackground,
 } from './types.js';
@@ -29,7 +30,7 @@ export function readCommonSlideData(
     const name = tag.attr('name');
     let bg: SlideBackground | undefined;
     let spTree: GroupShapeObject | undefined;
-    let extLst: readonly CommonSlideExtension[] = [];
+    let extLst: readonly CommonSlideDataExtension[] = [];
     try {
         ctx.sequence(
             tag,
@@ -43,7 +44,7 @@ export function readCommonSlideData(
                         spTree = readGroup(ctx, child);
                         break;
                     case 'extLst':
-                        extLst = ctx.extensions();
+                        extLst = readCanvasExtensions(ctx);
                         break;
                     default:
                         r.skipElement();

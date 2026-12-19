@@ -28,10 +28,7 @@ describe('PowerPoint 原生备注页', () => {
         expect(notes.xmlDocument().root.name).toBe('notes');
         const [extension] = notes.cSld.extLst;
         expect(extension?.uri).toBe('{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}');
-        expect(extension?.node.children()[0]).toMatchObject({
-            name: 'creationId',
-            namespace: 'http://schemas.microsoft.com/office/powerpoint/2010/main',
-        });
+        expect(extension).toMatchObject({ type: 'creationId', val: 744189232 });
         expect(notes.cSld.spTree.children).toMatchObject([
             { type: 'sp', nvPr: { ph: { type: 'sldImg' } }, txBody: undefined },
             {
