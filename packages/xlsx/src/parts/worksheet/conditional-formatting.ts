@@ -2,6 +2,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { parseSqref } from '../../common/cell-ref.js';
 import { isSpreadsheetNs } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseSignedInt, parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
@@ -129,6 +130,7 @@ export interface IconSet {
 export interface X14CfRuleIdExtension {
     readonly type: 'cfRuleId';
     readonly uri: string;
+    /** 保留 GUID 原始大小写，含小写字母时记录 INVALID_VALUE。 */
     readonly id: string;
 }
 
@@ -234,8 +236,9 @@ export const CFVO_TYPES = new Set<string>([
 export function readConditionalFormatting(
     r: XmlReader,
     tag: XmlStartTag,
-    partPath: string,
+    ctx: PartParseContext,
 ): ConditionalFormatting {
+    const partPath = ctx.path;
     const rawSqref = tag.attr('sqref');
     if (rawSqref !== undefined && parseSqref(rawSqref) === undefined) {
         throw new XlsxError(
@@ -252,7 +255,7 @@ export function readConditionalFormatting(
         if (!isSpreadsheetNs(child.namespace) || child.name !== 'cfRule') {
             return;
         }
-        cfRules.push(readCfRule(r, child, partPath));
+        cfRules.push(readCfRule(r, child, ctx));
     });
 
     if (cfRules.length === 0) {
@@ -266,7 +269,8 @@ export function readConditionalFormatting(
     return { pivot, sqref: rawSqref, cfRules };
 }
 
-function readCfRule(r: XmlReader, tag: XmlStartTag, partPath: string): CfRule {
+function readCfRule(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): CfRule {
+    const partPath = ctx.path;
     const rawPriority = tag.attr('priority');
     const priority = rawPriority !== undefined ? parseSignedInt(rawPriority) : undefined;
     if (priority === undefined) {
@@ -353,7 +357,7 @@ function readCfRule(r: XmlReader, tag: XmlStartTag, partPath: string): CfRule {
                         if (hasId) throw invalid(partPath, 'Duplicate x14:id in cfRule');
                         hasId = true;
                         const id = readSingleChild(reader, X14, 'id', partPath, () =>
-                            parseGuid(reader.readText(), partPath, 'x14:id'),
+                            parseGuid(reader.readText(), ctx, 'x14:id'),
                         );
                         return { type: 'cfRuleId', uri, id };
                     },

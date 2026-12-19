@@ -1,5 +1,6 @@
 import type { XmlReader } from '@ooxml-inspector/xml';
 import { isSpreadsheetNs } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readSlicerList } from '../shared/slicer-references.js';
@@ -27,7 +28,11 @@ export type WorksheetExtension =
     | X14SparklineGroupsExtension
     | UnknownExtension;
 
-export function readWorksheetExtensions(r: XmlReader, path: string): readonly WorksheetExtension[] {
+export function readWorksheetExtensions(
+    r: XmlReader,
+    ctx: PartParseContext,
+): readonly WorksheetExtension[] {
+    const { path } = ctx;
     return readExtLst<WorksheetExtension>(
         r,
         isSpreadsheetNs,
@@ -38,7 +43,7 @@ export function readWorksheetExtensions(r: XmlReader, path: string): readonly Wo
             switch (uri.toUpperCase()) {
                 case CONDITIONAL_FORMATTINGS_URI:
                     return readSingleChild(reader, X14, 'conditionalFormattings', path, () =>
-                        readX14ConditionalFormattings(reader, uri, path),
+                        readX14ConditionalFormattings(reader, uri, ctx),
                     );
                 case DATA_VALIDATIONS_URI:
                     return readSingleChild(reader, X14, 'dataValidations', path, (tag) =>
@@ -46,7 +51,7 @@ export function readWorksheetExtensions(r: XmlReader, path: string): readonly Wo
                     );
                 case SPARKLINE_GROUPS_URI:
                     return readSingleChild(reader, X14, 'sparklineGroups', path, () =>
-                        readX14SparklineGroups(reader, uri, path),
+                        readX14SparklineGroups(reader, uri, ctx),
                     );
                 default:
                     return readSlicerList(reader, path, uri);

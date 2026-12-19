@@ -1,6 +1,7 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { parseSqref } from '../../common/cell-ref.js';
 import { isSpreadsheetNs } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseSignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
@@ -54,6 +55,7 @@ export interface X14CfRule
         CfRule,
         'priority' | 'dxfId' | 'extLst' | 'colorScale' | 'iconSet' | 'dataBar' | 'formulas'
     > {
+    /** 保留 GUID 原始大小写，含小写字母时记录 INVALID_VALUE。 */
     readonly id: string | undefined;
     readonly priority: number | undefined;
     readonly activePresent: boolean | undefined;
@@ -152,20 +154,26 @@ const COLORS = [
 export function readX14ConditionalFormattings(
     r: XmlReader,
     uri: string,
-    path: string,
+    ctx: PartParseContext,
 ): X14ConditionalFormattingsExtension {
+    const { path } = ctx;
     const conditionalFormattings: X14ConditionalFormatting[] = [];
     r.readChildren((child) => {
         if (child.namespace !== X14 || child.name !== 'conditionalFormatting') {
             throw invalid(path, 'Expected x14:conditionalFormatting');
         }
-        conditionalFormattings.push(readFormatting(r, child, path));
+        conditionalFormattings.push(readFormatting(r, child, ctx));
     });
     if (!conditionalFormattings.length) throw invalid(path, 'Empty x14:conditionalFormattings');
     return { type: 'conditionalFormattings', uri, conditionalFormattings };
 }
 
-function readFormatting(r: XmlReader, tag: XmlStartTag, path: string): X14ConditionalFormatting {
+function readFormatting(
+    r: XmlReader,
+    tag: XmlStartTag,
+    ctx: PartParseContext,
+): X14ConditionalFormatting {
+    const { path } = ctx;
     const pivot = parseOptionalBool(tag.attr('pivot'), tag.name, 'pivot', path);
     let sqref: XmSqref | undefined;
     const cfRules: X14CfRule[] = [];
@@ -185,7 +193,7 @@ function readFormatting(r: XmlReader, tag: XmlStartTag, path: string): X14Condit
                     cellRef: sqref.text,
                 });
         } else if (child.namespace === X14 && child.name === 'cfRule') {
-            cfRules.push(readRule(r, child, path));
+            cfRules.push(readRule(r, child, ctx));
         } else {
             throw invalid(path, `Unexpected <${child.name}> in x14:conditionalFormatting`);
         }
@@ -193,7 +201,8 @@ function readFormatting(r: XmlReader, tag: XmlStartTag, path: string): X14Condit
     return { pivot, sqref, cfRules, extLst: extLst ?? [] };
 }
 
-function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14CfRule {
+function readRule(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): X14CfRule {
+    const { path } = ctx;
     const attrs = readCfRuleAttributes(tag, path);
     const rawPriority = tag.attr('priority');
     const priority = rawPriority === undefined ? undefined : parseSignedInt(rawPriority);
@@ -201,7 +210,7 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14CfRule {
         throw invalid(path, 'Invalid x14:cfRule priority');
     }
     const rawId = tag.attr('id');
-    const id = rawId === undefined ? undefined : parseGuid(rawId, path, 'x14:cfRule id');
+    const id = rawId === undefined ? undefined : parseGuid(rawId, ctx, 'x14:cfRule id');
     const activePresent = parseOptionalBool(
         tag.attr('activePresent'),
         tag.name,

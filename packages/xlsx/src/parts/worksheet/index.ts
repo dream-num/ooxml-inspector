@@ -573,7 +573,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     phoneticPr = readPhoneticPr(child, partPath, 'INVALID_WORKSHEET');
                     break;
                 case 'conditionalFormatting':
-                    conditionalFormattings.push(readConditionalFormatting(r, child, partPath));
+                    conditionalFormattings.push(readConditionalFormatting(r, child, ctx));
                     break;
                 case 'dataValidations':
                     if (dataValidations !== undefined) {
@@ -750,7 +750,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    extLst = readWorksheetExtensions(r, partPath);
+                    extLst = readWorksheetExtensions(r, ctx);
                     break;
             }
         });
