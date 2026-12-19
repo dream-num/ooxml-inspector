@@ -126,6 +126,8 @@ export type {
     DrawingShapeLocks,
     DrawingShapeProperties,
     DrawingShapeStyle,
+    DrawingRatio,
+    DrawingScale2D,
     DrawingSize2D,
     DrawingStretchInfo,
     DrawingStyleMatrixReference,
@@ -266,3 +268,17 @@ export type {
     PresentationPropertiesExtension,
     PresentationPropertiesPart,
 } from './parts/presentation-properties/index.js';
+
+export type {
+    ViewPropertiesPart,
+    NormalViewProperties,
+    NormalViewPortion,
+    CommonViewProperties,
+    CommonSlideViewProperties,
+    SlideViewProperties,
+    OutlineViewProperties,
+    OutlineViewSlideEntry,
+    SlideSorterViewProperties,
+    NotesTextViewProperties,
+    ViewGuide,
+} from './parts/view-properties/index.js';

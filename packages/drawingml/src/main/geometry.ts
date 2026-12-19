@@ -343,3 +343,83 @@ export function parseLineWidth(
 ): number {
     return parseSignedInt(raw, context, errorCode, partPath, 0, 20116800);
 }
+
+/** CT_Ratio 的两个有符号 64 位整数。用规范化十进制字符串保留精度，不约分。 @public */
+export interface DrawingRatio {
+    readonly n: string;
+    readonly d: string;
+}
+
+/** 二维缩放声明（CT_Scale2D）。 @public */
+export interface DrawingScale2D {
+    readonly sx: DrawingRatio;
+    readonly sy: DrawingRatio;
+}
+
+/** 读取缩放声明中的横向和纵向比值，不进行除法。 @public */
+export function readDrawingScale2D(
+    r: XmlReader,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingScale2D {
+    function fail(message: string): never {
+        throw new DrawingMlError(errorCode, `${message} in CT_Scale2D in ${partPath}`, {
+            path: partPath,
+        });
+    }
+    function integer(tag: XmlStartTag, name: string) {
+        const raw = trimXmlWs(tag.attr(name) ?? '');
+        if (!/^[+-]?\d+$/.test(raw)) fail(`Missing or invalid ${tag.name}/@${name}`);
+        const digits = raw.replace(/^[+-]?0*/, '');
+        if (digits.length > 19) fail(`Out of range ${tag.name}/@${name}`);
+        const value = BigInt(digits || '0') * (raw.startsWith('-') ? -1n : 1n);
+        if (value < -9223372036854775808n || value > 9223372036854775807n)
+            fail(`Out of range ${tag.name}/@${name}`);
+        return value.toString();
+    }
+    let sx: DrawingRatio | undefined;
+    let sy: DrawingRatio | undefined;
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) return;
+        if (sy || child.name !== (sx ? 'sy' : 'sx')) fail(`Unexpected <a:${child.name}>`);
+        const ratio = { n: integer(child, 'n'), d: integer(child, 'd') };
+        if (sx) sy = ratio;
+        else sx = ratio;
+        r.readChildren((nested) => {
+            if (nested.namespace === dmlNs)
+                fail(`Unexpected <a:${nested.name}> in <a:${child.name}>`);
+        });
+    });
+    return { sx: sx ?? fail('Missing <a:sx>'), sy: sy ?? fail('Missing <a:sy>') };
+}
+
+/** ST_Coordinate32 的整数分支限制为有符号 32 位，带单位的长度按原文保留。 @public */
+export function parseDrawingCoordinate32(
+    raw: string,
+    context: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingCoordinate {
+    return UNIVERSAL_MEASURE_PATTERN.test(raw)
+        ? raw
+        : parseSignedInt(raw, context, errorCode, partPath);
+}
+
+/** ST_PositiveFixedPercentage，单位为千分之一百分点。 @public */
+export function parsePositiveFixedPercentage(
+    raw: string,
+    dmlNs: string,
+    context: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): number {
+    return parsePercentage(
+        trimXmlWs(raw),
+        dmlNs === DRAWINGML_MAIN_STRICT_NS,
+        'positiveFixedPercentage',
+        context,
+        errorCode,
+        partPath,
+    );
+}
