@@ -80,11 +80,11 @@ console.log(pres.parts.presentationProperties()?.showPr?.slideList);
 console.log(pres.parts.tableStyles()?.tblStyle.length);
 console.log(pres.parts.theme()?.name, pres.parts.coreProperties()?.title);
 
-// 单页级关联（按需沿 slide -> layout -> master -> theme 或 slide -> notesSlide -> notesMaster 解析）
+// 单页级关联（按需沿 slide -> layout -> master -> theme 或 slide -> notesSlide -> notesMaster -> theme 解析）
 const slide = pres.slideAt(0);
 if (slide) {
     console.log(slide.parts.notesSlide()?.cSld.spTree.children);
-    console.log(slide.parts.notesMaster()?.cSld.bg);
+    console.log(slide.parts.notesMaster()?.cSld.bg, slide.parts.notesMasterTheme()?.name);
     console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.theme()?.name);
 }
 ```
@@ -144,6 +144,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 | `ppt/viewProps.xml` | `pres.parts.viewProperties()` | `ViewPropertiesPart` |
 | `ppt/tableStyles.xml` | `pres.parts.tableStyles()` | `TableStylesPart` |
 | `ppt/theme/theme*.xml` | `pres.parts.theme()` / `slide.parts.theme()` | `ThemePart` |
+| `ppt/theme/theme*.xml` | `pres.parts.notesMasterTheme()` / `slide.parts.notesMasterTheme()` / `pres.parts.handoutMasterTheme()` | `ThemePart` |
 | `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
 | `ppt/charts/chartEx*.xml` | `slide.parts.chartExs()` | `ChartExPart` |
 | `ppt/media/*`（嵌入图片） | `slide.parts.embeddedPictures()` | OPC `Part` |
@@ -169,7 +170,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 遇到结构非法、损坏关系或缺失目标时立即抛出类型化错误（不静默修复）：
 
 - **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、演示文稿属性、视图属性、幻灯片、版式、母版、备注页、现代批注及其作者、画布对象关系解引用）；现代批注位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、视图几何值、演示文稿属性颜色、画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
-- **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题、表格样式与图表入口（`theme()`、`tableStyles()`、`charts()`、`chartExs()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
+- **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题、表格样式与图表入口（`theme()`、`notesMasterTheme()`、`handoutMasterTheme()`、`tableStyles()`、`charts()`、`chartExs()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
 - **`OpcError`**（来自 `@ooxml-inspector/opc`）：ZIP 损坏、超出 `maxUncompressedBytes`、路径穿越或 `docProps/core.xml` 非法。
 - **`XmlError`**（来自 `@ooxml-inspector/xml`）：XML 语法错误或非法 UTF-8。
 
