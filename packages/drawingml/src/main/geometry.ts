@@ -457,3 +457,14 @@ export function parsePositivePercentage(
 ) {
     return drawingPercentage('positivePercentage', raw, dmlNs, context, errorCode, partPath);
 }
+
+/** ST_FixedPercentage，范围为 −100000 至 100000，单位为千分之一百分点。 @public */
+export function parseFixedPercentage(
+    raw: string,
+    dmlNs: string,
+    context: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): number {
+    return drawingPercentage('fixedPercentage', raw, dmlNs, context, errorCode, partPath);
+}

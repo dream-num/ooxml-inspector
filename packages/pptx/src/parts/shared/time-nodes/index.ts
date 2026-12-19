@@ -11,6 +11,7 @@ import {
     iteration,
 } from './conditions.js';
 import { type SlideTimeTarget, readTarget } from './target.js';
+import { readTransform } from './transform.js';
 import {
     type SlideCommonBehavior,
     type SlideCommonMediaNode,
@@ -144,16 +145,7 @@ function media(ctx: SlideContext, tag: XmlStartTag, depth: number): SlideCommonM
     return { vol, mute, numSld, showWhenStopped, cTn, tgtEl };
 }
 
-const payloads: Record<(typeof behaviorTypes)[number], readonly string[]> = {
-    anim: ['tavLst'],
-    animClr: ['by', 'from', 'to'],
-    animEffect: ['progress'],
-    animMotion: ['by', 'from', 'to', 'rCtr'],
-    animRot: [],
-    animScale: ['by', 'from', 'to'],
-    cmd: [],
-    set: ['to'],
-};
+const payloads = { anim: ['tavLst'], animEffect: ['progress'], set: ['to'] } as const;
 
 function node(ctx: SlideContext, tag: XmlStartTag, depth: number): SlideTimeNode {
     const type = tag.name;
@@ -198,6 +190,8 @@ function node(ctx: SlideContext, tag: XmlStartTag, depth: number): SlideTimeNode
     }
     const kind =
         behaviorTypes.find((k) => k === type) ?? ctx.fail(`Unexpected time node <${type}>`);
+    if (kind !== 'anim' && kind !== 'animEffect' && kind !== 'set')
+        return readTransform(ctx, tag, kind, (child) => behavior(ctx, child, depth));
     const calcmode =
         kind === 'anim' ? ctx.enumAttr(tag, 'calcmode', ['discrete', 'lin', 'fmla']) : undefined;
     const valueType =
@@ -244,8 +238,6 @@ function node(ctx: SlideContext, tag: XmlStartTag, depth: number): SlideTimeNode
                 transition,
                 progress,
             };
-        default:
-            return { type: kind, cBhvr: commonBehavior };
     }
 }
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { openPresentation } from '../../src/index.js';
+import { type SlideTimeNode, openPresentation } from '../../src/index.js';
 
 it('原生按段落出现动画保留构建声明和时间节点原文', () => {
     const file = new URL(
@@ -75,4 +75,40 @@ it('原生飞入动画保留可见性设置和水平、垂直关键帧的字符�
             ],
         })),
     ]);
+});
+
+it('同一演示文稿保留原生颜色、运动路径、缩放和旋转声明', () => {
+    const file = new URL(
+        '../fixtures/powerpoint-native/timing/shape-transforms.pptx',
+        import.meta.url,
+    );
+    const pres = openPresentation(readFileSync(file));
+    function effects(nodes: readonly SlideTimeNode[]): SlideTimeNode[] {
+        return nodes.flatMap((node) =>
+            'cTn' in node ? effects(node.cTn.childTnLst ?? []) : [node],
+        );
+    }
+    const [first, second] = pres
+        .slides()
+        .map((slide) => effects(slide.parts.slide.timing?.tnLst ?? []));
+    expect(first).toEqual(
+        expect.arrayContaining([
+            expect.objectContaining({ type: 'animEffect', transition: 'in', filter: 'fade' }),
+            expect.objectContaining({
+                type: 'animClr',
+                clrSpc: 'rgb',
+                dir: 'cw',
+                to: { type: 'schemeClr', val: 'accent2', transforms: [] },
+            }),
+            expect.objectContaining({
+                type: 'animMotion',
+                origin: 'layout',
+                path: 'M 0 0 L 0 0.25 E',
+                pathEditMode: 'relative',
+                ptsTypes: '',
+            }),
+            expect.objectContaining({ type: 'animScale', by: { x: 150000, y: 150000 } }),
+        ]),
+    );
+    expect(second).toMatchObject([{ type: 'animRot', by: 21600000 }]);
 });
