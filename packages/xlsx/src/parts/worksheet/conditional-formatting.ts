@@ -319,7 +319,7 @@ function readCfRule(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): CfRu
                     );
                 }
                 stage = 2;
-                colorScale = readColorScale(r, partPath);
+                colorScale = readColorScale(r, ctx);
                 break;
             case 'dataBar':
                 if (dataBar !== undefined || stage > 2) {
@@ -330,7 +330,7 @@ function readCfRule(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): CfRu
                     );
                 }
                 stage = 3;
-                dataBar = readDataBar(r, child, partPath);
+                dataBar = readDataBar(r, child, ctx);
                 break;
             case 'iconSet':
                 if (iconSet !== undefined || stage > 3) {
@@ -430,7 +430,8 @@ export function readCfRuleAttributes(tag: XmlStartTag, partPath: string) {
     };
 }
 
-function readColorScale(r: XmlReader, partPath: string): ColorScale {
+function readColorScale(r: XmlReader, ctx: PartParseContext): ColorScale {
+    const partPath = ctx.path;
     const cfvos: Cfvo[] = [];
     const colors: StyleColor[] = [];
     r.readChildren((child) => {
@@ -447,7 +448,7 @@ function readColorScale(r: XmlReader, partPath: string): ColorScale {
             }
             cfvos.push(readCfvo(child, partPath));
         } else if (child.name === 'color') {
-            colors.push(readStyleColor(child, partPath, 'INVALID_WORKSHEET'));
+            colors.push(readStyleColor(child, partPath, 'INVALID_WORKSHEET', undefined, ctx));
         }
     });
     if (cfvos.length < 2 || colors.length < 2) {
@@ -460,7 +461,8 @@ function readColorScale(r: XmlReader, partPath: string): ColorScale {
     return { cfvos, colors };
 }
 
-function readDataBar(r: XmlReader, tag: XmlStartTag, partPath: string): DataBar {
+function readDataBar(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): DataBar {
+    const partPath = ctx.path;
     const cfvos: Cfvo[] = [];
     let color: StyleColor | undefined;
     r.readChildren((child) => {
@@ -484,7 +486,7 @@ function readDataBar(r: XmlReader, tag: XmlStartTag, partPath: string): DataBar 
                     { path: partPath },
                 );
             }
-            color = readStyleColor(child, partPath, 'INVALID_WORKSHEET');
+            color = readStyleColor(child, partPath, 'INVALID_WORKSHEET', undefined, ctx);
         }
     });
     if (cfvos.length !== 2 || color === undefined) {

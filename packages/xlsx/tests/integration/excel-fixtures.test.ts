@@ -5849,3 +5849,31 @@ it('按控件声明顺序读取 Excel 表单属性，分别保留选择状态、
     ]);
     expect(menu).toBe(all[7]);
 });
+
+it('空 rgb 不阻断标准数据条与 x14 边框颜色的关联', () => {
+    const files = unzipSync(loadFixture('excel-native/worksheet/x14-data-bars.xlsx'));
+    const key = 'xl/worksheets/sheet1.xml';
+    const sheet = files[key];
+    if (!sheet) throw new Error('缺少数据条工作表');
+    files[key] = strToU8(
+        strFromU8(sheet)
+            .replace('<color rgb="FF638EC6"/>', '<color rgb=""/>')
+            .replace('<x14:borderColor rgb="FF000000"/>', '<x14:borderColor rgb=""/>'),
+    );
+    const wb = openWorkbook(zipSync(files));
+    const blocks = wb.worksheet('Bars')?.conditionalFormattings();
+    expect(blocks?.[0]?.rules[0]).toMatchObject({ partModel: { dataBar: { color: { rgb: '' } } } });
+    expect(blocks?.[1]?.rules[0]).toMatchObject({
+        x14Extension: { dataBar: { borderColor: { rgb: '' } } },
+    });
+    expect(wb.diagnostics()).toEqual(
+        ['color', 'borderColor'].map((element) => ({
+            code: 'INVALID_VALUE',
+            path: '/xl/worksheets/sheet1.xml',
+            element,
+            attribute: 'rgb',
+            rawValue: '',
+            message: `Empty rgb "" on <${element}> in /xl/worksheets/sheet1.xml`,
+        })),
+    );
+});

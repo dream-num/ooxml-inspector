@@ -65,7 +65,7 @@ packages/xlsx/src/parts/styles/
 
 1. **Part 与根节点**：`styles` 关系目标 Part 缺失；根元素非 SpreadsheetML `<styleSheet>`。
 2. **重复单例**：`<styleSheet>` 内重复容器、`<font>` 重复属性子元素、`<fill>` 同时含多个填充或重复填充、`<border>` 重复侧边、`<xf>`/`<dxf>` 重复单例子元素、`<colors>` 重复子容器。
-3. **必填项与词法范围**：必填属性/子元素缺失（含 `<stop>` 缺 `<color>` 或多 `<color>`）；`xr:uid`/`xr9:uid` 按 `ST_Guid` 校验；`rgb` 标准校验 8 位十六进制（`AARRGGBB`），同时按第 3 级策略放行样式表内第三方写出的 6 位十六进制（`RRGGBB`，[颜色实测](../../../research/xlsx/styles/colors.md#边界输入读取与重存)），Part Model 保留 6 位原文并记录 `INVALID_VALUE` 诊断（`element` 为实际颜色元素本地名，`attribute` 为 `rgb`，`rawValue` 为原始属性值；Facade 基色规范化见 [styles.md §7.1](../facade/styles.md#71-基色与亮度)）；枚举严格白名单。不对未实测的细粒度超 XSD 范围做硬拒绝。
+3. **必填项与词法范围**：必填属性/子元素缺失（含 `<stop>` 缺 `<color>` 或多 `<color>`）；`xr:uid`/`xr9:uid` 按 `ST_Guid` 校验；`rgb` 标准校验 8 位十六进制（`AARRGGBB`），同时按第 3 级策略放行样式表内第三方写出的 6 位十六进制（`RRGGBB`，[颜色实测](../../../research/xlsx/styles/colors.md#边界输入读取与重存)），另放行[空串和纯空白](../../../research/xlsx/styles/colors.md#空白-rgb-的读取与重存)。Part Model 对 6 位值去除首尾空白，对纯空白保留原文（含空串，与省略属性区分），两类均记录 `INVALID_VALUE` 诊断（`element` 为实际颜色元素本地名，`attribute` 为 `rgb`，`rawValue` 为原始属性值；Facade 基色规范化见 [styles.md §7.1](../facade/styles.md#71-基色与亮度)）；枚举严格白名单。不对未实测的细粒度超 XSD 范围做硬拒绝。
 4. **允许省略与宽松项**：空集合容器返回 `[]`；`count` 仅作声明保留，不校验与实际子项数一致；未知命名空间元素跳过，未知 `<ext>` 保留为 `UnknownExtension`。
 
 ## 5. 实测档案索引
