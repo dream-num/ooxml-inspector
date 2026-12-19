@@ -5,13 +5,14 @@ import { readCommonSlideData } from '../common-slide/index.js';
 import type { CommonSlideData } from '../common-slide/index.js';
 import { readColorMapping } from '../shared/color-map.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { type GuideListExtension, readMasterExtensions } from '../shared/guides.js';
 import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
 import { readSlideRoot } from '../shared/slide-root.js';
 import { readTextListStyle } from '../shared/text-list-style.js';
 
 /** 备注母版根级扩展条目。 @public */
-export type NotesMasterExtension = UnknownExtension;
+export type NotesMasterExtension = UnknownExtension | GuideListExtension<'sldGuideLst'>;
 
 /** 备注母版（CT_NotesMaster）的原始声明。 @public */
 export interface NotesMasterPart extends XmlPartModel {
@@ -30,7 +31,7 @@ export function parseNotesMasterPart(part: Part): NotesMasterPart {
         let clrMap: ColorMapping | undefined;
         let hf: SlideHeaderFooter | undefined;
         let notesStyle: DrawingTextListStyle | undefined;
-        let extensions = ctx.modifiedExtensions();
+        let extensions = readMasterExtensions(ctx, 'notesMaster');
         ctx.sequence(
             root,
             ['cSld', 'clrMap', 'hf', 'notesStyle', 'extLst'],
@@ -49,7 +50,7 @@ export function parseNotesMasterPart(part: Part): NotesMasterPart {
                         notesStyle = readTextListStyle(r, child, ctx.dmlNs, code, path);
                         break;
                     case 'extLst':
-                        extensions = ctx.modifiedExtensions(child);
+                        extensions = readMasterExtensions(ctx, 'notesMaster', child);
                         break;
                 }
             },

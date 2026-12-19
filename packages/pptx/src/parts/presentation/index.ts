@@ -3,6 +3,7 @@ import type { DrawingTextListStyle } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import { type GuideListExtension, readPresentationExtensions } from '../shared/guides.js';
 
 import { PRESENTATION_STRICT_NS, getRelTagAttr, isPresentationNs } from '../../common/namespace.js';
 import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
@@ -76,10 +77,10 @@ const SLIDE_SIZE_TYPES = new Set<string>([
 export type PresentationConformance = 'strict' | 'transitional';
 
 /**
- * 演示文稿顶层或列表项 `<p:extLst>` 的扩展条目联合类型。
+ * 演示文稿顶层 `<p:extLst>` 的扩展条目联合类型。
  * @public
  */
-export type PresentationExtension = UnknownExtension;
+export type PresentationExtension = UnknownExtension | GuideListExtension;
 
 /**
  * 幻灯片母版引用条目（`<p:sldMasterId>`，ECMA-376 Part 1 §19.2.1.36 `CT_SlideMasterIdListEntry`）。
@@ -88,7 +89,7 @@ export type PresentationExtension = UnknownExtension;
 export interface SlideMasterIdEntry {
     readonly id: number | undefined;
     readonly rId: string;
-    readonly extLst: readonly PresentationExtension[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -97,7 +98,7 @@ export interface SlideMasterIdEntry {
  */
 export interface NotesMasterIdEntry {
     readonly rId: string;
-    readonly extLst: readonly PresentationExtension[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -106,7 +107,7 @@ export interface NotesMasterIdEntry {
  */
 export interface HandoutMasterIdEntry {
     readonly rId: string;
-    readonly extLst: readonly PresentationExtension[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -116,7 +117,7 @@ export interface HandoutMasterIdEntry {
 export interface SlideIdEntry {
     readonly id: number;
     readonly rId: string;
-    readonly extLst: readonly PresentationExtension[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -222,8 +223,8 @@ function readEntryExtLst(
     expectedNs: string,
     parentName: string,
     partPath: string,
-): readonly PresentationExtension[] {
-    let extLst: readonly PresentationExtension[] | undefined;
+): readonly UnknownExtension[] {
+    let extLst: readonly UnknownExtension[] | undefined;
     r.readChildren((child) => {
         if (child.namespace !== expectedNs) {
             return;
@@ -663,7 +664,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
                     );
                     break;
                 case 'extLst':
-                    extLst = readExtLst(r, expectedNs, 'INVALID_PRESENTATION', partPath);
+                    extLst = readPresentationExtensions(r, expectedNs, partPath);
                     break;
                 default:
                     // 未建模的可选 PresentationML 区块保留单次/顺序校验并跳过，可经 xmlDocument() 读取。

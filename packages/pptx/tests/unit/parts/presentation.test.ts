@@ -143,7 +143,7 @@ describe('parsePresentationPart', () => {
         expect(model.sldSz).toEqual({ cx: 9144000, cy: 6858000, type: 'screen4x3' });
         expect(model.extLst).toHaveLength(1);
         const rootExt = model.extLst[0];
-        expect(rootExt?.type).toBe('unknown');
+        if (rootExt?.type !== 'unknown') expect.fail('缺少根级未知扩展');
         expect(rootExt?.uri).toBe('{ROOT-EXT}');
         expect(rootExt?.node).toBeDefined();
         expect(rootExt?.node.name).toBe('ext');

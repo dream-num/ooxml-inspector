@@ -5,12 +5,13 @@ import { readCommonSlideData } from '../common-slide/index.js';
 import type { CommonSlideData } from '../common-slide/index.js';
 import { readColorMapping } from '../shared/color-map.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { type GuideListExtension, readMasterExtensions } from '../shared/guides.js';
 import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
 import { readSlideRoot } from '../shared/slide-root.js';
 
 /** 讲义母版根级扩展条目。 @public */
-export type HandoutMasterExtension = UnknownExtension;
+export type HandoutMasterExtension = UnknownExtension | GuideListExtension<'sldGuideLst'>;
 
 /** 讲义母版（CT_HandoutMaster）的原始声明。 @public */
 export interface HandoutMasterPart extends XmlPartModel {
@@ -27,7 +28,7 @@ export function parseHandoutMasterPart(part: Part): HandoutMasterPart {
         let cSld: CommonSlideData | undefined;
         let clrMap: ColorMapping | undefined;
         let hf: SlideHeaderFooter | undefined;
-        let extensions = ctx.modifiedExtensions();
+        let extensions = readMasterExtensions(ctx, 'handoutMaster');
         ctx.sequence(
             root,
             ['cSld', 'clrMap', 'hf', 'extLst'],
@@ -43,7 +44,7 @@ export function parseHandoutMasterPart(part: Part): HandoutMasterPart {
                         hf = readHeaderFooter(ctx, child);
                         break;
                     case 'extLst':
-                        extensions = ctx.modifiedExtensions(child);
+                        extensions = readMasterExtensions(ctx, 'handoutMaster', child);
                         break;
                 }
             },

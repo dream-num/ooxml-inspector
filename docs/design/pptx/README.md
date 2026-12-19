@@ -64,7 +64,8 @@ flowchart TB
 - 尺寸：`sldSz`（元素可选；出现时 `cx`/`cy` EMU 必填，`type: SlideSizeType | undefined` 可选）、`notesSz`（必填，`cx`/`cy` EMU 必填）；
 - 文本样式：`defaultTextStyle`（省略时为 `undefined`，显式空元素保留为 `DrawingTextListStyle`，不计算继承）；
 - 顶层属性：`serverZoom`（折算为千分之一百分点，Strict 须带 `%`，Transitional 兼容整数与 `%`）与其余可选标量均保留省略态；
-- 扩展：`extLst: readonly PresentationExtension[]`（未建模扩展保留为 `UnknownExtension`）；
+- 扩展参考线：根级 `extLst` 按[宿主和 URI](../../research/pptx/guides.md)识别 `sldGuideLst` 与 `notesGuideLst`。GUID 忽略大小写匹配，返回原大小写。每项要求唯一对应的 p15 载荷，内部颜色和扩展子项按 MS-PPTX §5.2 使用 Transitional 命名空间。未知扩展和引用条目内扩展仍为 `UnknownExtension`；
+- `GuideListExtension.guide` 保留空列表与声明顺序，每条须有无符号整数标识和颜色。正文要求标识在列表内唯一，XSD 未约束，PowerPoint [可打开重复标识并在重存时重新编号](../../research/pptx/guides.md#边界输入读取与重存)。按第 2 级保留重复标识，不补默认值，不合并视图属性中的参考线；
 - 未建模可选区块（`smartTags`、`embeddedFontLst`、`custShowLst`、`photoAlbum`、`custDataLst`、`kinsoku`、`modifyVerifier`）：解析时校验顺序与单次出现约束后跳过，调用方可通过 `xmlDocument()` 无损读取；
 - **第 3 级第三方兼容（[桌面 PowerPoint 16 实测](../../research/pptx/presentation.md#边界输入读取与重存)）**：
   - 放行 `<p:notesMasterIdLst>` 乱序出现在 `<p:sldIdLst>` 等后续兄弟之后、`<p:extLst>` 之前（保留 `notesMasterId` 并记录 `OUT_OF_ORDER_ELEMENT` 诊断（`element: 'notesMasterIdLst'`）；仍拒绝重复出现或位于 `<p:extLst>` 之后）；
@@ -129,7 +130,7 @@ flowchart TB
 - `SlideLayoutPart`（`p:sldLayout`）依次读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`hf`、`extLst`。`matchingName` 原样保留空串和首尾空白，`type` 仅裁剪 XML 空白并校验 `SlideLayoutType` 的 36 个枚举值。`showMasterSp`、`showMasterPhAnim`、`preserve`、`userDrawn` 按 XML 布尔值读取。
 - `SlideMasterPart`（`p:sldMaster`）保留可选布尔属性 `preserve`，依次读取必填 `cSld`、`clrMap`（`ColorMapping` 的 12 个槽位）和可选 `sldLayoutIdLst`、`transition`、`timing`、`hf`、`txStyles`、`extLst`。`sldLayoutIds` 仅记录版式引用，容器省略或为空时均没有引用，返回 `[]`。每个 `SlideLayoutIdEntry` 的可选 `id` 在 2147483648–4294967295 内且同列表不得重复，必填 `r:id` 按宿主关系命名空间读取，裁剪 XML 空白后不得为空。条目的 `extLst` 为 `CT_ExtensionList`，不接受 `mod`。
 - `SlideMasterPart.txStyles` 省略时为 `undefined`。出现时按序读取宿主 PML 命名空间下的 `titleStyle`、`bodyStyle`、`otherStyle` 和 `extLst`，各至多一次（非宿主子元素静默跳过），不计算继承。空的 `<p:txStyles/>` 保留为 `SlideMasterTextStyles` 对象，三项 `DrawingTextListStyle` 均为 `undefined`，扩展列表为 `[]`。这里的 `p:extLst` 不接受 `mod`。
-- `SlideHeaderFooter`（`p:hf`）保留 `sldNum`、`hdr`、`ftr`、`dt` 四个可选布尔值。页眉页脚和两个 Part 根节点的 `extLst` 均为 `CT_ExtensionListModify`，保留 `extLstMod` 省略态。`HeaderFooterExtension`、`SlideLayoutExtension`、`SlideMasterExtension` 均以 `UnknownExtension` 保留扩展节点。
+- `SlideHeaderFooter`（`p:hf`）保留 `sldNum`、`hdr`、`ftr`、`dt` 四个可选布尔值。页眉页脚和两个 Part 根节点的 `extLst` 均为 `CT_ExtensionListModify`，保留 `extLstMod` 省略态。版式和幻灯片母版根级识别各自的 [`sldGuideLst`](../../research/pptx/guides.md)，其他扩展与页眉页脚扩展保留为 `UnknownExtension`。
 
 ### 3.5 `NotesSlidePart`（`p:notes`）
 
@@ -141,7 +142,7 @@ flowchart TB
 
 两类母版按 Strict / Transitional 宿主命名空间依次读取必填的 `cSld`（`CommonSlideData`）、`clrMap`（`ColorMapping`）与可选的 `hf`（`SlideHeaderFooter`）。仅备注母版在此后允许可选的 `notesStyle`（`DrawingTextListStyle`）。省略的页眉页脚与备注样式保留 `undefined`，显式空样式保留对象，不计算继承。
 
-末尾可选的 `extLst` 保留 `extLstMod` 布尔值或省略态，省略列表返回 `[]`。`NotesMasterExtension` 与 `HandoutMasterExtension` 均为 `UnknownExtension`。各子元素至多一次，跳过非宿主子元素，拒绝 `transition`、`timing` 等非法 PML 子元素。
+末尾可选的 `extLst` 保留 `extLstMod` 布尔值或省略态，省略列表返回 `[]`。备注母版和讲义母版根级均按各自 URI 识别 [`sldGuideLst`](../../research/pptx/guides.md)，其他扩展保留为 `UnknownExtension`。各子元素至多一次，跳过非宿主子元素，拒绝 `transition`、`timing` 等非法 PML 子元素。
 
 ### 3.7 `PresentationPropertiesPart`（`p:presentationPr`）
 
@@ -160,7 +161,7 @@ flowchart TB
 ## 4. 错误边界（`PptxError` 与下层错误透出）
 
 - **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
-- **包装内部 DrawingML 错误**：动画值中的颜色、时间节点百分比与图形目标、图形动画构建、视图属性中的几何值、演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
+- **包装内部 DrawingML 错误**：动画值中的颜色、时间节点百分比与图形目标、图形动画构建、扩展参考线的颜色与位置、视图属性中的几何值、演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
 - **单 Part 领域错误**：各 PresentationML Part 的关系异常（缺失目标、外部目标、类型不符、多条单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `PptxError('INVALID_<PART>')`（完整错误码定义见 [packages/pptx/src/errors.ts](../../../packages/pptx/src/errors.ts)；画布对象关系解引用错误见 [facade.md](./facade.md#4-关系解引用与错误边界)）。
 - **非单 Part 1:1 的特例错误码**：
 
@@ -180,3 +181,4 @@ flowchart TB
 7. [notes-handout-master.md](../../research/pptx/notes-handout-master.md)：备注与讲义母版的关系、画布、颜色映射与备注文本样式。
 8. [presentation-properties.md](../../research/pptx/presentation-properties.md)：属性 Part 的定位、打印设置和窗口放映范围。
 9. [view-properties.md](../../research/pptx/view-properties.md)：窗格比例、视图缩放、原点与参考线。
+10. [guides.md](../../research/pptx/guides.md)：演示文稿、版式和母版的扩展参考线。
