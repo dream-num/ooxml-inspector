@@ -6,7 +6,7 @@ import {
 import type { DrawingNonVisualProps } from '@ooxml-inspector/drawingml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 import type { SlideContext } from './context.js';
-import { readAppExtensions } from './media.js';
+import { readAppExtensions } from './extensions.js';
 import { PLACEHOLDER_TYPES } from './types.js';
 import type { NonVisualAppProps, Placeholder } from './types.js';
 

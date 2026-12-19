@@ -43,6 +43,17 @@ ECMA-376 第四版 Part 1 §20.1.3.1–7、附录 A.4.1 与 Part 4 的 `dml-main
 - 按顺序可各有一个 `trim`、`fade`、`bmkLst`、`extLst`。裁剪的 `st` 和 `end`、淡入淡出的 `in` 和 `out` 默认 0。扩展列表的类型为 `p:CT_ExtensionList`，条目为 Transitional PresentationML 命名空间中的 `p:ext`。
 - 书签列表可有零到多个 `bmk`。[CT_MediaBookmark](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/2594f161-c031-4cf3-9608-657c32deef77) 的 `name`、`time` 在 XSD 中均可选。正文要求同一列表中名称和时间分别唯一，时间不超过媒体长度。上述时间均使用与[切换时长](./transition.md)相同的 `ST_UniversalTimeOffset`。
 
+### 变更跟踪扩展
+
+[MS-PPTX §2.2.9](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/6c8bd1b8-ffc1-4198-ba1d-d52828544d6a) 在两个宿主的 `p:extLst/p:ext` 中定义变更标识。
+
+| 宿主 | URI | 声明 |
+| --- | --- | --- |
+| `p:cSld` | `{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}` | [p14:creationId](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/82a107dd-beeb-4646-8bd2-48f433e1d62e) 在创建幻灯片时生成 |
+| `p:nvPr` | `{D42A27DB-BD31-4B8C-83A1-F6EECF244321}` | [p14:modId](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/c7f10e50-8b6f-42e0-9926-e1d15f6a4861) 随形状修改而更新，正文要求在幻灯片内唯一 |
+
+二者均使用 [CT_RandomId](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/853d9ddb-5e61-4bc7-8e07-3e3d05f27e2c)，命名空间为 `http://schemas.microsoft.com/office/powerpoint/2010/main`。架构要求 `val` 为必填的 `xsd:unsignedInt`，没有跨形状唯一性约束。
+
 ### 对象专属非视觉属性与样式
 
 Part 1 §19.3.1.8–11、§19.3.1.13 与两版 XSD 明确规定，`p:cNvPr` 和 `p:nvPr` 之间必须出现一次对象专属元素。下表按声明顺序列出可选子元素，每项至多一次，末尾还可有一个 `a:extLst`。
@@ -122,6 +133,19 @@ Part 1 §19.3.1.8–11、§19.3.1.13 与两版 XSD 明确规定，`p:cNvPr` 和 
 | 仅添加 `trim st="bad"` | 提示内容有问题并询问修复，取消后未重存 |
 
 未实测媒体扩展在 Strict 文档中的重存、两种关系同时存在时的播放选择和超过媒体长度的时间。
+
+### 变更标识重存
+
+每次单独修改[形状与背景样张](../../../packages/pptx/tests/fixtures/powerpoint-native/common-slide/shapes-and-background.pptx)的 `ppt/slides/slide2.xml`。原始画布的创建标识为 2951703270，表格的修改标识为 1845999949。
+
+| 单一改动 | 打开与重存结果 |
+| --- | --- |
+| 画布创建标识改为 4294967295 | 无提示，重存保留 |
+| 表格修改标识改为 0 | 无提示，重存移除该标识 |
+| 把表格的修改标识扩展复制到同页文本框的 `nvPr` | 无提示，重存仅保留表格的标识 |
+| 删除表格修改标识的 `val` | 提示修复，取消，未重存 |
+
+同页重复值满足基础类型但违反正文，桌面端仍能打开。未实测其他形状组合的保留顺序。
 
 ## 未实测范围
 

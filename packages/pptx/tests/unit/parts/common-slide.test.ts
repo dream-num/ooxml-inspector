@@ -538,3 +538,59 @@ describe('非视觉应用属性的媒体扩展', () => {
         );
     });
 });
+
+describe('p14 变更跟踪扩展', () => {
+    const ns = 'xmlns:x="http://schemas.microsoft.com/office/powerpoint/2010/main"';
+    const creation = '{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}';
+    const modification = '{D42A27DB-BD31-4B8C-83A1-F6EECF244321}';
+    function entry(uri: string, xml: string) {
+        return `<p:ext uri="${uri}">${xml}</p:ext>`;
+    }
+    it.each([false, true])('按宿主识别并保持重复值与顺序 strict=%s', (strict) => {
+        const c = entry(creation, '<x:creationId val="4294967295"/>');
+        const m = entry(modification, '<x:modId val="0"/>');
+        const sp = shape(`<p:nvPr><p:extLst>${c}${m}</p:extLst></p:nvPr>`);
+        const data = parse(`${tree(sp + sp)}<p:extLst>${m}${c}</p:extLst>`, ns, strict);
+        expect(data.extLst).toMatchObject([
+            { type: 'unknown', uri: modification },
+            { type: 'creationId', uri: creation, val: 4294967295 },
+        ]);
+        const unknown = data.extLst[0];
+        expect(unknown?.type === 'unknown' && unknown.node.children()[0]?.name).toBe('modId');
+        for (const obj of data.spTree.children)
+            expect(obj).toMatchObject({
+                nvPr: {
+                    extLst: [
+                        { type: 'unknown', uri: creation },
+                        { type: 'modId', uri: modification, val: 0 },
+                    ],
+                },
+            });
+    });
+    it.each([
+        '',
+        '<x:creationId/>',
+        '<x:creationId val="-1"/>',
+        '<x:creationId val="4294967296"/>',
+        '<p:creationId val="1"/>',
+        '<x:modId val="1"/>',
+        '<x:creationId val="1"/><x:creationId val="2"/>',
+        '<x:creationId val="1"><x:bad/></x:creationId>',
+    ])('拒绝无效创建标识 %s', (xml) => {
+        expect(() => parse(`${tree()}<p:extLst>${entry(creation, xml)}</p:extLst>`, ns)).toThrow(
+            PptxError,
+        );
+    });
+    it('修改标识必须有 val', () => {
+        expect(() =>
+            parse(
+                tree(
+                    shape(
+                        `<p:nvPr><p:extLst>${entry(modification, '<x:modId/>')}</p:extLst></p:nvPr>`,
+                    ),
+                ),
+                ns,
+            ),
+        ).toThrow(PptxError);
+    });
+});
