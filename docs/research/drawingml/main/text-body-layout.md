@@ -9,6 +9,7 @@ Excel for Mac 能分别写出调整形状、禁用自动调整、缩放文字三
 - 四边内边距 `lIns`、`tIns`、`rIns`、`bIns` 使用 `ST_Coordinate32`，允许 32 位有符号 EMU 整数或带单位的度量值。列数 `numCol` 为 1–16 的整数，列距 `spcCol` 为非负的 32 位有符号 EMU 整数（§20.1.10.17–18、§20.1.10.42、§20.1.10.64、§22.9.2.15）。
 - `horzOverflow` 允许 `overflow`、`clip`，`vertOverflow` 还允许 `ellipsis`。文字方向 `vert` 使用独立枚举（§20.1.10.68、§20.1.10.82–83）。`spcFirstLastPara`、`fromWordArt`、`forceAA`、`upright`、`compatLnSpc` 均为可选布尔属性。
 - 子元素依次为 `prstTxWarp`、自动调整选项、`scene3d`、三维文字选项（`sp3d` 或 `flatTx`）、`extLst`，各零到一次。自动调整选项为 `noAutofit`、`normAutofit` 或 `spAutoFit`，三者互斥且无子元素。
+- 两版 `CT_TextBodyProperties` 的 `scene3d` 为 [`CT_Scene3D`](scene3d.md#规范)，独立于后续的 `EG_Text3D`。后者在 [`CT_Shape3D`](shape3d.md#规范) 和 `CT_FlatText` 间二选一。`flatTx` 无子元素，可选的 `z` 与 `sp3d/@z` 同为 `ST_Coordinate`，默认 0（§20.1.5.8、§20.1.5.12、§20.1.10.16、§A.4.1）。
 - `normAutofit` 的 `fontScale` 和 `lnSpcReduction` 分别表示字体缩放比例和行距缩减比例，默认值分别为 100% 和 0%。Strict 和 Transitional 都接受 `s:ST_Percentage` 字符串（§20.1.10.66、§20.1.10.76、§22.9.2.9）。Transitional 另允许千分之一百分点整数，前者范围为 1000–100000，后者为 0–13200000。两项整数限制只出现在各自的整数分支。
 
 [MS-OI29500 对 §21.1.2.1.3 的说明](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/d39a4528-75c3-4542-88aa-db874e68085c)指出，判断 Excel 中的自动调整效果还涉及文字样式层级，仅凭 `normAutofit` 省略不能判定最终效果。
@@ -33,4 +34,4 @@ Excel for Mac 能分别写出调整形状、禁用自动调整、缩放文字三
 
 ## 未实测范围
 
-未实测 Windows、Web、Strict 原生输出、显式缩放比例与行距缩减、带单位的边距、三维文字或实际排版。水平和垂直溢出仅观察到 `clip`。
+未实测 Windows、Web、Strict 原生输出、显式缩放比例与行距缩减、带单位的边距、文本框自身的三维场景、三维文字、平面文字坐标或实际排版。水平和垂直溢出仅观察到 `clip`。

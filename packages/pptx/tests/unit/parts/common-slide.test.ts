@@ -789,3 +789,17 @@ it('文字效果与形状效果独立，非法字符效果保留公共画布的�
         }),
     );
 });
+
+it('文本框与外层形状的三维轮廓分别读取', () => {
+    const obj = shape(
+        undefined,
+        tx.replace(
+            '<a:bodyPr/>',
+            '<a:bodyPr><a:spAutoFit/><a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d><a:sp3d contourW="12700"/></a:bodyPr>',
+        ),
+    ).replace('<p:spPr/>', '<p:spPr><a:sp3d contourW="0"/></p:spPr>');
+    expect(parse(tree(obj)).spTree.children[0]).toMatchObject({
+        spPr: { sp3d: { contourW: 0 } },
+        txBody: { bodyPr: { scene3d: { lightRig: { dir: 't' } }, sp3d: { contourW: 12700 } } },
+    });
+});
