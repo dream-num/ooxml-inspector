@@ -51,6 +51,7 @@ function deck(changes: Record<string, string> = {}, strict = false) {
         la: layout,
         lb: layout,
         lz: layout,
+        other: doc('viewPr', ''),
         custom: doc('presentationPr', ''),
         ta: theme(strict),
         tb: theme(strict),
@@ -62,6 +63,7 @@ function deck(changes: Record<string, string> = {}, strict = false) {
             (changes.masterRefs ??
                 rel('a', 'slideMaster', 'ma.xml') + rel('b', 'slideMaster', 'mb.xml')) +
             (changes.presentationTheme ?? rel('p', 'theme', 'ta.xml')) +
+            (changes.viewRel ?? '') +
             (changes.propsRel ?? '') +
             (changes.tableStylesRel ?? ''),
         s: changes.slideLayout ?? rel('l', 'slideLayout', 'LA.XML'),
@@ -249,5 +251,25 @@ describe('演示文稿属性关系', () => {
         rel('pr', 'presProps', 'ta.xml'),
     ])('访问时才报告关系或目标错误，失败后可重试 %#', (propsRel) => {
         retry(deck({ propsRel }).pres.presentationProperties, 'INVALID_PRESENTATION_PROPERTIES');
+    });
+});
+
+describe('视图属性关系', () => {
+    it.each([true, false])('按关系查找并复用视图属性，Strict=%s', (strict) => {
+        const { pres } = deck({ viewRel: rel('v', 'viewProps', 'OTHER.XML') }, strict);
+        const props = pres.viewProperties();
+        expect(props?.path).toBe('/other.xml');
+        expect(pres.viewProperties()).toBe(props);
+    });
+    it('没有关系时返回 undefined', () => {
+        expect(deck().pres.viewProperties()).toBeUndefined();
+    });
+    it.each([
+        rel('v', 'viewProps', 'missing.xml'),
+        rel('v', 'viewProps', 'https://example.org/v.xml', true),
+        rel('v', 'viewProps', 'other.xml') + rel('v2', 'viewProps', 'other.xml'),
+        rel('v', 'viewProps', 'custom.xml'),
+    ])('延迟报告视图关系或目标错误，失败可重试 %#', (viewRel) => {
+        retry(deck({ viewRel }).pres.viewProperties, 'INVALID_VIEW_PROPERTIES');
     });
 });

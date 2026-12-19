@@ -37,6 +37,10 @@ import type { SlideLayoutPart } from '../../parts/slide-layout/index.js';
 import { parseSlideMasterPart } from '../../parts/slide-master/index.js';
 import type { SlideMasterPart } from '../../parts/slide-master/index.js';
 import { parseSlidePartWithVariant } from '../../parts/slide/index.js';
+import {
+    type ViewPropertiesPart,
+    parseViewPropertiesPart,
+} from '../../parts/view-properties/index.js';
 import { FSlide } from '../slide/index.js';
 
 /**
@@ -75,6 +79,8 @@ export interface PresentationParts {
     tableStyles(): TableStylesPart | undefined;
     /** 读取主 Part 的 presProps 关系目标，未声明该关系时返回 undefined。 */
     presentationProperties(): PresentationPropertiesPart | undefined;
+    /** 读取演示文稿的视图属性，缺少 viewProps 关系时返回 undefined。 */
+    viewProperties(): ViewPropertiesPart | undefined;
     coreProperties(): CoreProperties | undefined;
 }
 
@@ -110,6 +116,7 @@ type SingleRelKind =
     | 'slideLayout'
     | 'slideMaster'
     | 'theme'
+    | 'viewProps'
     | 'presProps'
     | 'tableStyles';
 type RelKind = 'handoutMaster' | 'slide' | 'chart' | 'chartEx' | SingleRelKind;
@@ -131,6 +138,8 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('INVALID_SLIDE_LAYOUT', message, { path });
         case 'slideMaster':
             return new PptxError('INVALID_SLIDE_MASTER', message, { path });
+        case 'viewProps':
+            return new PptxError('INVALID_VIEW_PROPERTIES', message, { path });
         case 'presProps':
             return new PptxError('INVALID_PRESENTATION_PROPERTIES', message, { path });
         case 'tableStyles':
@@ -272,6 +281,12 @@ export class FPresentation {
                 'notesMaster',
                 this.store,
                 parseNotesMasterPart,
+            ),
+            viewProperties: lazySingleRelPart(
+                () => this.rawPart,
+                'viewProps',
+                this.store,
+                parseViewPropertiesPart,
             ),
             presentationProperties: lazySingleRelPart(
                 () => this.rawPart,

@@ -54,3 +54,28 @@ it('原生演示文稿属性并列保留图片设置与其他扩展', () => {
         { type: 'unknown' },
     ]);
 });
+
+it('原生文稿保留普通窗格、横纵缩放、原点和网格间距', () => {
+    const file = new URL(
+        '../fixtures/powerpoint-native/presentation/slides-and-size.pptx',
+        import.meta.url,
+    );
+    const props = openPresentation(readFileSync(file)).parts.viewProperties();
+    expect(props).toMatchObject({
+        path: '/ppt/viewProps.xml',
+        normalViewPr: { restoredLeft: { sz: 15611 }, restoredTop: { sz: 94643 } },
+        slideViewPr: {
+            cSldViewPr: {
+                snapToGrid: false,
+                guideLst: [],
+                cViewPr: {
+                    varScale: true,
+                    scale: { sx: { n: '110', d: '100' }, sy: { n: '110', d: '100' } },
+                    origin: { x: 808, y: 168 },
+                },
+            },
+        },
+        notesTextViewPr: { cViewPr: { origin: { x: 0, y: 0 } } },
+        gridSpacing: { cx: 72008, cy: 72008 },
+    });
+});

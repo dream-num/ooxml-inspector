@@ -131,10 +131,13 @@ export type {
 } from './main/effects.js';
 export {
     parseDrawingCoordinate,
+    parseDrawingCoordinate32,
+    parsePositiveFixedPercentage,
     parsePositiveCoordinate,
     readDrawingGroupTransform2D,
     readDrawingPoint2D,
     readDrawingRelativeRect,
+    readDrawingScale2D,
     readDrawingSize2D,
     readDrawingTransform2D,
 } from './main/geometry.js';
@@ -143,6 +146,8 @@ export type {
     DrawingGroupTransform2D,
     DrawingPoint2D,
     DrawingRelativeRect,
+    DrawingRatio,
+    DrawingScale2D,
     DrawingSize2D,
     DrawingTransform2D,
 } from './main/geometry.js';
