@@ -8,7 +8,7 @@ import {
     isSpreadsheetNs,
     isSpreadsheetTag,
 } from '../../common/namespace.js';
-import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
+import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { readCustomViews } from '../shared/custom-views.js';
@@ -304,6 +304,7 @@ const beforeScenarios = new Set([
 export function parseWorksheetPart(part: Part): WorksheetPart {
     const bytes = part.bytes();
     const partPath = part.path;
+    const ctx = new PartParseContext(partPath);
 
     let uid: string | undefined;
     let sheetPr: SheetPr | undefined;
@@ -749,10 +750,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     });
 
     return {
-        path: partPath,
-        rawPart: part,
-        diagnostics: EMPTY_DIAGNOSTICS,
-        xmlDocument: createLazyXmlDocument(bytes),
+        ...createXmlPartBase(part, bytes, ctx.diagnostics()),
         uid,
         sheetPr,
         dimension,

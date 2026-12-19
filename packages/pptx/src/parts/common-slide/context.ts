@@ -3,6 +3,7 @@ import {
     DRAWINGML_CHART_STRICT_NS,
     DRAWINGML_MAIN_NS,
     DRAWINGML_MAIN_STRICT_NS,
+    PartParseContext,
 } from '@ooxml-inspector/drawingml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import {
@@ -16,8 +17,8 @@ import type { PptxErrorCode } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { ModifiedExtensions } from './types.js';
 
-/** 同一画布内共享游标、命名空间及宿主 Part 的错误上下文。 */
-export class SlideContext {
+/** 同一画布内共享游标、命名空间、非致命诊断与宿主 Part 的错误上下文。 */
+export class SlideContext extends PartParseContext {
     readonly dmlNs: string;
     readonly chartNs: string;
     readonly relNs: string;
@@ -25,8 +26,9 @@ export class SlideContext {
         readonly r: XmlReader,
         readonly pmlNs: string,
         readonly code: PptxErrorCode,
-        readonly path: string,
+        path: string,
     ) {
+        super(path);
         const strict = pmlNs === PRESENTATION_STRICT_NS;
         this.dmlNs = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
         this.chartNs = strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS;

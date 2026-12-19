@@ -42,7 +42,7 @@ import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS } from '../../common/namespace.js';
-import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
+import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { type DrawingMarker, XDR_NS, XDR_STRICT_NS, readMarker } from '../shared/drawing-marker.js';
@@ -355,11 +355,8 @@ export function parseDrawingPartWithVariant(part: Part): {
 
     return {
         drawing: {
-            path: partPath,
-            rawPart: part,
+            ...createXmlPartBase(part, bytes),
             anchors,
-            diagnostics: EMPTY_DIAGNOSTICS,
-            xmlDocument: createLazyXmlDocument(bytes),
         },
         strict,
     };

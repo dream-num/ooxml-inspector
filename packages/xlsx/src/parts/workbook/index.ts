@@ -3,7 +3,7 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { getRelTagAttr, isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
+import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
@@ -324,10 +324,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
     });
 
     return {
-        path: partPath,
-        rawPart: part,
-        diagnostics: EMPTY_DIAGNOSTICS,
-        xmlDocument: createLazyXmlDocument(bytes),
+        ...createXmlPartBase(part, bytes),
         fileVersion,
         fileSharing,
         workbookPr,

@@ -93,10 +93,13 @@ export type {
 } from './chart/values.js';
 export {
     EMPTY_DIAGNOSTICS,
+    PartParseContext,
     collectPartDiagnostics,
     finalizeDiagnostics,
 } from './common/diagnostics.js';
 export type { PartDiagnostic, PartDiagnosticCode } from './common/diagnostics.js';
+export { PartStore } from './common/part-store.js';
+export type { DiagnosticPart } from './common/part-store.js';
 export type { DrawingExtension, UnknownDrawingExtension } from './common/ext-lst.js';
 export {
     DRAWINGML_CHART_NS,

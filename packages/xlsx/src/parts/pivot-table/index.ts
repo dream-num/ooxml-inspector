@@ -23,7 +23,7 @@ import {
 } from './layout-attributes.js';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
+import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
@@ -202,6 +202,7 @@ function readLocation(tag: XmlStartTag, path: string) {
 
 export function parsePivotTablePart(part: Part): PivotTablePart {
     const path = part.path;
+    const ctx = new PartParseContext(path);
     const bytes = part.bytes();
     return readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -292,10 +293,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
         });
         if (!location) throw invalid(path, 'Missing <location> in <pivotTableDefinition>');
         return {
-            path,
-            rawPart: part,
-            diagnostics: EMPTY_DIAGNOSTICS,
-            xmlDocument: createLazyXmlDocument(bytes),
+            ...createXmlPartBase(part, bytes, ctx.diagnostics()),
             name,
             cacheId,
             dataCaption,

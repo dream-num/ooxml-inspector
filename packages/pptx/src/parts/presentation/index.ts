@@ -5,7 +5,7 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { PRESENTATION_STRICT_NS, getRelTagAttr, isPresentationNs } from '../../common/namespace.js';
-import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
+import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import {
     parsePercentage,
@@ -468,7 +468,7 @@ function readNotesSize(
 export function parsePresentationPart(part: Part): PresentationPart {
     const partPath = part.path;
     const bytes = part.bytes();
-    const xmlDocument = createLazyXmlDocument(bytes);
+    const ctx = new PartParseContext(partPath);
 
     let sldMasterIds: readonly SlideMasterIdEntry[] = [];
     let notesMasterId: NotesMasterIdEntry | undefined;
@@ -652,10 +652,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
     }
 
     return {
-        path: partPath,
-        rawPart: part,
-        diagnostics: EMPTY_DIAGNOSTICS,
-        xmlDocument,
+        ...createXmlPartBase(part, bytes, ctx.diagnostics()),
         sldMasterIds,
         notesMasterId,
         handoutMasterId,

@@ -47,3 +47,28 @@ export function collectPartDiagnostics(
     }
     return result ?? EMPTY_DIAGNOSTICS;
 }
+
+/**
+ * 单 Part 解析期共享的轻量上下文（按需懒分配诊断数组，无告警时零分配）。
+ * 解析函数只需接收此上下文并调用 `warn()`，后续扩展解析期横切能力无需修改函数签名。
+ */
+export class PartParseContext {
+    private list: PartDiagnostic[] | undefined;
+
+    constructor(readonly path: string) {}
+
+    /** 记录一条绑定当前 Part 路径的非致命规范违背诊断。 */
+    warn(code: PartDiagnosticCode, message: string, rawValue?: string): void {
+        this.list ??= [];
+        this.list.push(
+            rawValue !== undefined
+                ? { code, path: this.path, message, rawValue }
+                : { code, path: this.path, message },
+        );
+    }
+
+    /** 收口为只读诊断数组；未记录任何诊断时复用 {@link EMPTY_DIAGNOSTICS}。 */
+    diagnostics(): readonly PartDiagnostic[] {
+        return this.list ?? EMPTY_DIAGNOSTICS;
+    }
+}

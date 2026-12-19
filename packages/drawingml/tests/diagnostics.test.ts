@@ -6,12 +6,14 @@ import {
     DRAWINGML_CHART_NS,
     DRAWINGML_MAIN_NS,
     EMPTY_DIAGNOSTICS,
+    PartParseContext,
+    PartStore,
     collectPartDiagnostics,
     finalizeDiagnostics,
     parseChartPart,
     parseThemePart,
 } from '../src/index.js';
-import type { PartDiagnostic } from '../src/index.js';
+import type { DiagnosticPart, PartDiagnostic } from '../src/index.js';
 
 const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
 
@@ -104,5 +106,104 @@ describe('PartDiagnostic shared helpers and DrawingMlPartModel contract', () => 
             ),
         );
         expect(chartPart.diagnostics).toBe(EMPTY_DIAGNOSTICS);
+    });
+
+    it('PartParseContext lazily allocates diagnostics and binds them to path', () => {
+        const clean = new PartParseContext('/xl/styles.xml');
+        expect(clean.path).toBe('/xl/styles.xml');
+        expect(clean.diagnostics()).toBe(EMPTY_DIAGNOSTICS);
+
+        const ctx = new PartParseContext('/ppt/presentation.xml');
+        ctx.warn('OUT_OF_ORDER_ELEMENT', '<p:notesMasterIdLst> after <p:sldIdLst>');
+        ctx.warn('INVALID_ENUM_VALUE', 'Unknown sldSz/@type', 'wide');
+
+        expect(ctx.diagnostics()).toEqual([
+            {
+                code: 'OUT_OF_ORDER_ELEMENT',
+                path: '/ppt/presentation.xml',
+                message: '<p:notesMasterIdLst> after <p:sldIdLst>',
+            },
+            {
+                code: 'INVALID_ENUM_VALUE',
+                path: '/ppt/presentation.xml',
+                message: 'Unknown sldSz/@type',
+                rawValue: 'wide',
+            },
+        ]);
+        const first = ctx.diagnostics()[0];
+        expect(first).toBeDefined();
+        expect(first !== undefined && 'rawValue' in first).toBe(false);
+    });
+
+    it('PartStore caches by (parse, path), supports loadWith/hasCached, and aggregates diagnostics', () => {
+        const store = new PartStore();
+        expect(store.diagnostics()).toBe(EMPTY_DIAGNOSTICS);
+
+        const rootDiag: PartDiagnostic = {
+            code: 'INVALID_ENUM_VALUE',
+            path: '/ppt/presentation.xml',
+            message: 'Unknown sldSz/@type',
+            rawValue: 'wide',
+        };
+        const rootModel: DiagnosticPart = {
+            path: '/ppt/presentation.xml',
+            diagnostics: [rootDiag],
+        };
+        expect(store.register(rootModel)).toBe(rootModel);
+
+        const partA = makePart('/xl/styles.xml', '<styleSheet/>');
+        const partB = makePart('/xl/drawings/drawing1.xml', '<wsDr/>');
+
+        let parseACalls = 0;
+        const diagA: PartDiagnostic = {
+            code: 'SHORT_HEX_RGB',
+            path: partA.path,
+            message: '6-digit rgb',
+            rawValue: '000000',
+        };
+        const parseA = (part: typeof partA): DiagnosticPart => {
+            parseACalls += 1;
+            return { path: part.path, diagnostics: [diagA] };
+        };
+
+        const firstA = store.load(partA, parseA);
+        const secondA = store.load(partA, parseA);
+        expect(secondA).toBe(firstA);
+        expect(parseACalls).toBe(1);
+        expect(store.hasCached(parseA, partA.path, firstA)).toBe(true);
+        expect(store.hasCached(parseA, partA.path, { path: partA.path, diagnostics: [] })).toBe(
+            false,
+        );
+
+        let altCalls = 0;
+        const parseAAlt = (part: typeof partA): DiagnosticPart => {
+            altCalls += 1;
+            return { path: part.path, diagnostics: [diagA] };
+        };
+        const altA = store.load(partA, parseAAlt);
+        expect(altA).not.toBe(firstA);
+        expect(altCalls).toBe(1);
+        expect(store.hasCached(parseA, partA.path, altA)).toBe(false);
+        expect(store.hasCached(parseAAlt, partA.path, altA)).toBe(true);
+
+        let parseBCalls = 0;
+        const diagB: PartDiagnostic = {
+            code: 'OUT_OF_ORDER_ELEMENT',
+            path: partB.path,
+            message: 'Out-of-order element',
+        };
+        const parseB = (part: typeof partB) => {
+            parseBCalls += 1;
+            return {
+                drawing: { path: part.path, diagnostics: [diagB] },
+                strict: false,
+            };
+        };
+        const firstB = store.loadWith(partB, parseB, (entry) => entry.drawing);
+        const secondB = store.loadWith(partB, parseB, (entry) => entry.drawing);
+        expect(secondB).toBe(firstB);
+        expect(parseBCalls).toBe(1);
+
+        expect(store.diagnostics()).toEqual([rootDiag, diagA, diagB]);
     });
 });

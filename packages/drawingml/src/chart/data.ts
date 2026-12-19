@@ -6,6 +6,7 @@ import { readDrawingShapeProperties } from '../main/shape-props.js';
 import type { DrawingShapeProperties } from '../main/shape-props.js';
 import { readDrawingTextBody } from '../main/text-body.js';
 import type { DrawingTextBody } from '../main/text-body.js';
+import type { ChartParseContext } from './context.js';
 import { readDataLabelsExtLst } from './data-labels-extensions.js';
 import type { ChartDataLabelsExtension } from './data-labels-extensions.js';
 import { readSeriesExtLst } from './series-extensions.js';
@@ -1071,12 +1072,8 @@ export function readChartDataPoint(
     return { idx, invertIfNegative, marker, bubble3D, explosion, spPr, pictureOptions, extLst };
 }
 
-export function readChartDataLabel(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    partPath: string,
-): ChartDataLabel {
+export function readChartDataLabel(r: XmlReader, ctx: ChartParseContext): ChartDataLabel {
+    const { cNs, dmlNs, path: partPath } = ctx;
     let extLst: readonly ChartSeriesExtension[] = [];
     let idx: number | undefined;
     let deleted: boolean | undefined;
@@ -1243,12 +1240,8 @@ export function readChartDataLabel(
     };
 }
 
-export function readChartDataLabels(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    partPath: string,
-): ChartDataLabels {
+export function readChartDataLabels(r: XmlReader, ctx: ChartParseContext): ChartDataLabels {
+    const { cNs, dmlNs, path: partPath } = ctx;
     const dLbls: ChartDataLabel[] = [];
     let deleted: boolean | undefined;
     let numFmt: ChartNumFmt | undefined;
@@ -1281,7 +1274,7 @@ export function readChartDataLabels(
                 );
             }
             stage = 1;
-            dLbls.push(readChartDataLabel(r, cNs, dmlNs, partPath));
+            dLbls.push(readChartDataLabel(r, ctx));
             return;
         }
         if (child.name === 'delete') {

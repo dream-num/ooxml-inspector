@@ -4,7 +4,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { parseCellRange } from '../../common/cell-ref.js';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { EMPTY_DIAGNOSTICS, createLazyXmlDocument } from '../../common/part-base.js';
+import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
@@ -166,6 +166,7 @@ const TABLE_COL_CHILD_ORDER = new Map<string, number>([
 export function parseTablePart(part: Part): TablePart {
     const bytes = part.bytes();
     const partPath = part.path;
+    const ctx = new PartParseContext(partPath);
 
     let id = 0;
     let uid: string | undefined;
@@ -376,10 +377,7 @@ export function parseTablePart(part: Part): TablePart {
     }
 
     return {
-        path: partPath,
-        rawPart: part,
-        diagnostics: EMPTY_DIAGNOSTICS,
-        xmlDocument: createLazyXmlDocument(bytes),
+        ...createXmlPartBase(part, bytes, ctx.diagnostics()),
         id,
         uid,
         name,

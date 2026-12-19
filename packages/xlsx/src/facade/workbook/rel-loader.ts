@@ -1,5 +1,6 @@
 import {
     DrawingMlError,
+    PartStore,
     parseChartColorStylePart,
     parseChartExPart,
     parseChartPart,
@@ -10,7 +11,7 @@ import type {
     ChartExPart,
     ChartPart,
     ChartStylePart,
-    PartDiagnostic,
+    DiagnosticPart,
 } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 
@@ -57,56 +58,22 @@ function controlIds(entries: readonly WorksheetControlEntry[], ids: string[]): v
     }
 }
 
-type DiagnosticPart = {
-    readonly path: string;
-    readonly diagnostics: readonly PartDiagnostic[];
-};
-
 /**
  * 封装工作簿级跨 Part 关系解析与按路径复用缓存
  *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表及其样式与配色、透视缓存定义/记录与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
-    constructor(private readonly onPartLoaded?: (part: DiagnosticPart) => void) {}
+    constructor(private readonly store: PartStore = new PartStore()) {}
 
-    private readonly tableCacheByPath = new Map<string, TablePart>();
-    private readonly pivotTablesByPath = new Map<string, PivotTablePart>();
-    private readonly formControlPropertiesByPath = new Map<string, FormControlPropertiesPart>();
-    private readonly queryTablesByPath = new Map<string, QueryTablePart>();
-    private readonly slicersByPath = new Map<string, SlicersPart>();
-    private readonly commentsByPath = new Map<string, CommentsPart>();
-    private readonly threadedCommentsByPath = new Map<string, ThreadedCommentsPart>();
-    private readonly drawingCacheByPath = new Map<
-        string,
-        { readonly drawing: DrawingPart; readonly strict: boolean }
-    >();
-    private readonly chartExCacheByPath = new Map<string, ChartExPart>();
-    private readonly chartCacheByPath = new Map<string, ChartPart>();
-    private readonly pivotDefinitionsByPath = new Map<string, PivotCacheDefinitionPart>();
-    private readonly pivotRecordsByPath = new Map<string, PivotCacheRecordsPart>();
     private cachedPivotDefinitions: readonly PivotCacheDefinitionPart[] | undefined;
     private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
-
-    private getOrParse<T extends DiagnosticPart>(
-        cache: Map<string, T>,
-        part: Part,
-        parse: (part: Part) => T,
-    ): T {
-        let parsed = cache.get(part.path);
-        if (parsed === undefined) {
-            parsed = parse(part);
-            cache.set(part.path, parsed);
-            this.onPartLoaded?.(parsed);
-        }
-        return parsed;
-    }
 
     /** 按 `<tableParts>` 顺序解析并按路径复用工作表关联的全部 `xl/tables/table*.xml`。 */
     resolveTablePartsForWorksheet(worksheet: WorksheetPart): readonly TablePart[] {
         return worksheet.tableParts.map(({ rId }) => {
             const target = this.resolveTableTarget(worksheet, rId);
-            return this.getOrParse(this.tableCacheByPath, target, parseTablePart);
+            return this.store.load(target, parseTablePart);
         });
     }
 
@@ -154,7 +121,7 @@ export class WorkbookRelLoader {
                     );
                 }
                 tableQueryPath = target.path;
-                parts.push(this.getOrParse(this.queryTablesByPath, target, parseQueryTablePart));
+                parts.push(this.store.load(target, parseQueryTablePart));
             }
         };
         collect(worksheet.rawPart, false);
@@ -176,7 +143,7 @@ export class WorkbookRelLoader {
                     { path: ownerRawPart.resolveRelTarget(rel.id) ?? ownerRawPart.path },
                 );
             }
-            parts.push(this.getOrParse(this.pivotTablesByPath, part, parsePivotTablePart));
+            parts.push(this.store.load(part, parsePivotTablePart));
         }
         return parts;
     }
@@ -231,11 +198,7 @@ export class WorkbookRelLoader {
                 `Missing ctrlProp target for ${JSON.stringify(rId)} in ${source.path}`,
                 { path: source.resolveRelTarget(rId) ?? source.path },
             );
-        return this.getOrParse(
-            this.formControlPropertiesByPath,
-            target,
-            parseFormControlPropertiesPart,
-        );
+        return this.store.load(target, parseFormControlPropertiesPart);
     }
 
     /** 按工作表 `slicerList` 引用顺序解析并按路径复用全部 `xl/slicers/slicer*.xml`，保留重复位置。 */
@@ -261,18 +224,18 @@ export class WorkbookRelLoader {
                     { path: source.resolveRelTarget(rId) ?? source.path },
                 );
             }
-            return this.getOrParse(this.slicersByPath, target, parseSlicersPart);
+            return this.store.load(target, parseSlicersPart);
         });
     }
 
     /** 按路径复用 `xl/comments*.xml` 解析结果。 */
     parseCommentsPartCached(part: Part): CommentsPart {
-        return this.getOrParse(this.commentsByPath, part, parseCommentsPart);
+        return this.store.load(part, parseCommentsPart);
     }
 
     /** 按路径复用 `xl/threadedComments/threadedComment*.xml` 解析结果。 */
     parseThreadedCommentsPartCached(part: Part): ThreadedCommentsPart {
-        return this.getOrParse(this.threadedCommentsByPath, part, parseThreadedCommentsPart);
+        return this.store.load(part, parseThreadedCommentsPart);
     }
 
     /** 按关系 ID 解析并按路径缓存 `xl/drawings/drawing*.xml`。 */
@@ -302,46 +265,23 @@ export class WorkbookRelLoader {
                 { path: targetPath ?? ownerRawPart.path },
             );
         }
-        let parsed = this.drawingCacheByPath.get(target.path);
-        if (parsed === undefined) {
-            parsed = parseDrawingPartWithVariant(target);
-            this.drawingCacheByPath.set(target.path, parsed);
-            this.onPartLoaded?.(parsed.drawing);
-        }
-        return parsed;
+        return this.store.loadWith(target, parseDrawingPartWithVariant, (parsed) => parsed.drawing);
     }
 
     resolveChartsForDrawing(drawing: DrawingPart): readonly ChartPart[] {
-        return this.resolveChartParts(drawing, 'chartRId', this.chartCacheByPath, parseChartPart);
+        return this.resolveChartParts(drawing, 'chartRId', parseChartPart);
     }
 
     resolveChartExParts(drawing: DrawingPart): readonly ChartExPart[] {
-        return this.resolveChartParts(
-            drawing,
-            'chartExRId',
-            this.chartExCacheByPath,
-            parseChartExPart,
-        );
+        return this.resolveChartParts(drawing, 'chartExRId', parseChartExPart);
     }
 
     resolveSingleChart(drawing: DrawingPart, rId: string): ChartPart {
-        return this.resolveChartTarget(
-            drawing,
-            rId,
-            'chartRId',
-            this.chartCacheByPath,
-            parseChartPart,
-        );
+        return this.resolveChartTarget(drawing, rId, 'chartRId', parseChartPart);
     }
 
     resolveSingleChartEx(drawing: DrawingPart, rId: string): ChartExPart {
-        return this.resolveChartTarget(
-            drawing,
-            rId,
-            'chartExRId',
-            this.chartExCacheByPath,
-            parseChartExPart,
-        );
+        return this.resolveChartTarget(drawing, rId, 'chartExRId', parseChartExPart);
     }
 
     readonly loadChartStyle = this.createChartStyleLoader('chartStyle', parseChartStylePart);
@@ -359,12 +299,11 @@ export class WorkbookRelLoader {
             `http://schemas.microsoft.com/office/2011/relationships/${relLabel}`,
             `http://schemas.microsoft.com/office/2012/relationships/${relLabel}`,
         ]);
-        const byPath = new Map<string, T>();
         const loaders = new Map<ChartPart | ChartExPart, () => T | undefined>();
         return (chart: ChartPart | ChartExPart): T | undefined => {
             if (
-                this.chartCacheByPath.get(chart.path) !== chart &&
-                this.chartExCacheByPath.get(chart.path) !== chart
+                !this.store.hasCached(parseChartPart, chart.path, chart as ChartPart) &&
+                !this.store.hasCached(parseChartExPart, chart.path, chart as ChartExPart)
             ) {
                 throw new DrawingMlError('INVALID_CHART', 'Expected a chart from this workbook', {
                     path: chart.path,
@@ -379,15 +318,8 @@ export class WorkbookRelLoader {
                     match: (rel) => types.has(rel.type),
                     createError: (message, path) =>
                         new DrawingMlError('INVALID_CHART', message, { path: path ?? chart.path }),
-                    parse: (part) => {
-                        let style = byPath.get(part.path);
-                        if (!style) {
-                            style = parse(part);
-                            byPath.set(part.path, style);
-                            this.onPartLoaded?.(style);
-                        }
-                        return style;
-                    },
+                    store: this.store,
+                    parse,
                 });
                 loaders.set(chart, load);
             }
@@ -398,19 +330,17 @@ export class WorkbookRelLoader {
     private resolveChartParts<T extends DiagnosticPart>(
         drawing: DrawingPart,
         key: 'chartRId' | 'chartExRId',
-        cache: Map<string, T>,
         parse: (part: Part) => T,
     ): readonly T[] {
         const chartRIds: string[] = [];
         collectAnchorChartRIds(drawing.anchors, key, chartRIds);
-        return chartRIds.map((rId) => this.resolveChartTarget(drawing, rId, key, cache, parse));
+        return chartRIds.map((rId) => this.resolveChartTarget(drawing, rId, key, parse));
     }
 
     private resolveChartTarget<T extends DiagnosticPart>(
         drawing: DrawingPart,
         rId: string,
         key: 'chartRId' | 'chartExRId',
-        cache: Map<string, T>,
         parse: (part: Part) => T,
     ): T {
         const rel = drawing.rawPart.relationship(rId);
@@ -435,7 +365,7 @@ export class WorkbookRelLoader {
                 { path: targetPath ?? drawing.path },
             );
         }
-        return this.getOrParse(cache, target, parse);
+        return this.store.load(target, parse);
     }
 
     loadPivotCacheDefinition(workbook: Part, rId: string): PivotCacheDefinitionPart {
@@ -459,7 +389,7 @@ export class WorkbookRelLoader {
                 { path: workbook.resolveRelTarget(rId) ?? workbook.path },
             );
         }
-        return this.getOrParse(this.pivotDefinitionsByPath, part, parsePivotCacheDefinitionPart);
+        return this.store.load(part, parsePivotCacheDefinitionPart);
     }
 
     loadPivotCacheDefinitions(
@@ -497,7 +427,7 @@ export class WorkbookRelLoader {
                 { path: rawPart.resolveRelTarget(rId) ?? rawPart.path },
             );
         }
-        return this.getOrParse(this.pivotRecordsByPath, part, parsePivotCacheRecordsPart);
+        return this.store.load(part, parsePivotCacheRecordsPart);
     }
 
     /** 按 `<externalReferences>` 顺序解析并缓存工作簿级全部 `xl/externalLinks/externalLink*.xml`。 */
@@ -509,7 +439,6 @@ export class WorkbookRelLoader {
             return this.cachedExternalLinks;
         }
         const parts: ExternalLinkPart[] = [];
-        const byPath = new Map<string, ExternalLinkPart>();
         for (const ref of externalReferences) {
             const rel = workbookRawPart.relationship(ref.rId);
             if (rel === undefined) {
@@ -535,13 +464,7 @@ export class WorkbookRelLoader {
                     { path: targetPath ?? workbookRawPart.path },
                 );
             }
-            let parsed = byPath.get(extPart.path);
-            if (parsed === undefined) {
-                parsed = parseExternalLinkPart(extPart);
-                byPath.set(extPart.path, parsed);
-                this.onPartLoaded?.(parsed);
-            }
-            parts.push(parsed);
+            parts.push(this.store.load(extPart, parseExternalLinkPart));
         }
         this.cachedExternalLinks = parts;
         return parts;

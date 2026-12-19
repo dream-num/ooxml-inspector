@@ -1,11 +1,17 @@
 import {
     DrawingMlError,
-    collectPartDiagnostics,
+    PartStore,
     parseChartExPart,
     parseChartPart,
     parseThemePart,
 } from '@ooxml-inspector/drawingml';
-import type { ChartExPart, ChartPart, PartDiagnostic, ThemePart } from '@ooxml-inspector/drawingml';
+import type {
+    ChartExPart,
+    ChartPart,
+    DiagnosticPart,
+    PartDiagnostic,
+    ThemePart,
+} from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
 import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
@@ -128,33 +134,27 @@ function resolvePart(source: Part, rId: string, kind: RelKind): Part {
     throw relationshipError(kind, message, path);
 }
 
-type DiagnosticSource = { readonly diagnostics: readonly PartDiagnostic[] };
-
-function lazyMaster<T extends DiagnosticSource & { readonly path: string }>(
+function lazyMaster<T extends DiagnosticPart>(
     source: Part,
     entry: { readonly rId: string } | undefined,
     kind: 'notesMaster' | 'handoutMaster',
-    cache: Map<string, T>,
+    store: PartStore,
     parse: (part: Part) => T,
-    loadedParts: Map<string, DiagnosticSource>,
 ): () => T | undefined {
     if (!entry) return () => undefined;
     let cached: T | undefined;
     return () => {
-        cached ??= parseCached(resolvePart(source, entry.rId, kind), cache, parse, (model) =>
-            loadedParts.set(model.path, model),
-        );
+        cached ??= store.load(resolvePart(source, entry.rId, kind), parse);
         return cached;
     };
 }
 
 /** 前置关系和目标解析都成功后才缓存，包含无对应关系的情况。 */
-function lazySingleRelPart<T extends DiagnosticSource & { readonly path: string }>(
+function lazySingleRelPart<T extends DiagnosticPart>(
     source: () => Part | undefined,
     kind: SingleRelKind,
-    cache: Map<string, T>,
+    store: PartStore,
     parse: (part: Part) => T,
-    loadedParts: Map<string, DiagnosticSource>,
 ): () => T | undefined {
     let loaded = false;
     let cached: T | undefined;
@@ -171,28 +171,12 @@ function lazySingleRelPart<T extends DiagnosticSource & { readonly path: string 
                 );
             const [rel] = rels;
             if (rel) {
-                cached = parseCached(resolvePart(owner, rel.id, kind), cache, parse, (model) =>
-                    loadedParts.set(model.path, model),
-                );
+                cached = store.load(resolvePart(owner, rel.id, kind), parse);
             }
         }
         loaded = true;
         return cached;
     };
-}
-
-function parseCached<T>(
-    part: Part,
-    cache: Map<string, T>,
-    parse: (part: Part) => T,
-    onLoaded?: (model: T) => void,
-): T {
-    const cached = cache.get(part.path);
-    if (cached !== undefined) return cached;
-    const model = parse(part);
-    cache.set(part.path, model);
-    onLoaded?.(model);
-    return model;
 }
 
 /**
@@ -211,24 +195,14 @@ export class FPresentation {
 
     private readonly entriesById = new Map<number, PresentationSlideEntry>();
     private readonly slideCache: FSlide[] = [];
-    private readonly slideParts = new Map<string, ReturnType<typeof parseSlidePartWithVariant>>();
-    private readonly handoutMasterParts = new Map<string, HandoutMasterPart>();
-    private readonly notesMasterParts = new Map<string, NotesMasterPart>();
-    private readonly notesSlideParts = new Map<string, NotesSlidePart>();
-    private readonly chartExParts = new Map<string, ChartExPart>();
-    private readonly chartParts = new Map<string, ChartPart>();
-    private readonly slideMasterParts = new Map<string, SlideMasterPart>();
-    private readonly slideLayoutParts = new Map<string, SlideLayoutPart>();
-    private readonly themeParts = new Map<string, ThemePart>();
-    private readonly loadedParts = new Map<string, DiagnosticSource>();
+    private readonly store = new PartStore();
     private cachedSlides: readonly FSlide[] | undefined;
     private readonly _presentationPart: PresentationPart;
 
     private constructor(pkg: Package, presentationPart: PresentationPart) {
         this.rawPackage = pkg;
         this.rawPart = presentationPart.rawPart;
-        this._presentationPart = presentationPart;
-        this.loadedParts.set(presentationPart.path, presentationPart);
+        this._presentationPart = this.store.register(presentationPart);
         this.slideSize = presentationPart.sldSz;
         this.notesSize = presentationPart.notesSz;
         this.firstSlideNum = presentationPart.firstSlideNum ?? 1;
@@ -241,17 +215,12 @@ export class FPresentation {
         this.slideCount = this.slideEntries.length;
         let masters: readonly SlideMasterPart[] | undefined;
         let layouts: readonly SlideLayoutPart[] | undefined;
-        const track = <T extends DiagnosticSource & { readonly path: string }>(model: T) => {
-            this.loadedParts.set(model.path, model);
-        };
         this.parts = {
             slideMasters: () => {
                 masters ??= presentationPart.sldMasterIds.map(({ rId }) =>
-                    parseCached(
+                    this.store.load(
                         resolvePart(this.rawPart, rId, 'slideMaster'),
-                        this.slideMasterParts,
                         parseSlideMasterPart,
-                        track,
                     ),
                 );
                 return masters;
@@ -261,11 +230,9 @@ export class FPresentation {
                     .slideMasters()
                     .flatMap((master) =>
                         master.sldLayoutIds.map(({ rId }) =>
-                            parseCached(
+                            this.store.load(
                                 resolvePart(master.rawPart, rId, 'slideLayout'),
-                                this.slideLayoutParts,
                                 parseSlideLayoutPart,
-                                track,
                             ),
                         ),
                     );
@@ -275,25 +242,17 @@ export class FPresentation {
                 this.rawPart,
                 presentationPart.handoutMasterId,
                 'handoutMaster',
-                this.handoutMasterParts,
+                this.store,
                 parseHandoutMasterPart,
-                this.loadedParts,
             ),
             notesMaster: lazyMaster(
                 this.rawPart,
                 presentationPart.notesMasterId,
                 'notesMaster',
-                this.notesMasterParts,
+                this.store,
                 parseNotesMasterPart,
-                this.loadedParts,
             ),
-            theme: lazySingleRelPart(
-                () => this.rawPart,
-                'theme',
-                this.themeParts,
-                parseThemePart,
-                this.loadedParts,
-            ),
+            theme: lazySingleRelPart(() => this.rawPart, 'theme', this.store, parseThemePart),
             presentation: presentationPart,
             coreProperties: () => pkg.coreProperties(),
         };
@@ -332,70 +291,49 @@ export class FPresentation {
         const cached = this.slideCache[index];
         if (cached !== undefined) return cached;
         const part = resolvePart(this.rawPart, rId, 'slide');
-        const { slide, strict } = parseCached(
+        const { slide, strict } = this.store.loadWith(
             part,
-            this.slideParts,
             parseSlidePartWithVariant,
-            (loaded) => this.loadedParts.set(loaded.slide.path, loaded.slide),
+            (loaded) => loaded.slide,
         );
         const notesSlide = lazySingleRelPart(
             () => part,
             'notesSlide',
-            this.notesSlideParts,
+            this.store,
             parseNotesSlidePart,
-            this.loadedParts,
         );
         const notesMaster = lazySingleRelPart(
             () => notesSlide()?.rawPart,
             'notesMaster',
-            this.notesMasterParts,
+            this.store,
             parseNotesMasterPart,
-            this.loadedParts,
         );
         const slideLayout = lazySingleRelPart(
             () => part,
             'slideLayout',
-            this.slideLayoutParts,
+            this.store,
             parseSlideLayoutPart,
-            this.loadedParts,
         );
         const slideMaster = lazySingleRelPart(
             () => slideLayout()?.rawPart,
             'slideMaster',
-            this.slideMasterParts,
+            this.store,
             parseSlideMasterPart,
-            this.loadedParts,
         );
         const theme = lazySingleRelPart(
             () => slideMaster()?.rawPart,
             'theme',
-            this.themeParts,
+            this.store,
             parseThemePart,
-            this.loadedParts,
         );
-        const track = <T extends DiagnosticSource & { readonly path: string }>(model: T) => {
-            this.loadedParts.set(model.path, model);
-        };
         const handle = new FSlide(
             index,
             id,
             this.firstSlideNum + index,
             slide,
             strict,
-            (chartId) =>
-                parseCached(
-                    resolvePart(part, chartId, 'chart'),
-                    this.chartParts,
-                    parseChartPart,
-                    track,
-                ),
-            (chartId) =>
-                parseCached(
-                    resolvePart(part, chartId, 'chartEx'),
-                    this.chartExParts,
-                    parseChartExPart,
-                    track,
-                ),
+            (chartId) => this.store.load(resolvePart(part, chartId, 'chart'), parseChartPart),
+            (chartId) => this.store.load(resolvePart(part, chartId, 'chartEx'), parseChartExPart),
             { notesSlide, notesMaster, slideLayout, slideMaster, theme },
         );
         this.slideCache[index] = handle;
@@ -407,7 +345,7 @@ export class FPresentation {
      * 不触发未访问 Part 的按需解析。
      */
     diagnostics(): readonly PartDiagnostic[] {
-        return collectPartDiagnostics(this.loadedParts.values());
+        return this.store.diagnostics();
     }
 
     /**

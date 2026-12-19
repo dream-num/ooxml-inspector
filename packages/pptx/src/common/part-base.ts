@@ -1,8 +1,16 @@
-import type { PartDiagnostic } from '@ooxml-inspector/drawingml';
+import {
+    EMPTY_DIAGNOSTICS,
+    type PartDiagnostic,
+    finalizeDiagnostics,
+} from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import { XmlDocument } from '@ooxml-inspector/xml';
 
-export { EMPTY_DIAGNOSTICS, finalizeDiagnostics } from '@ooxml-inspector/drawingml';
+export {
+    EMPTY_DIAGNOSTICS,
+    PartParseContext,
+    finalizeDiagnostics,
+} from '@ooxml-inspector/drawingml';
 export type { PartDiagnostic, PartDiagnosticCode } from '@ooxml-inspector/drawingml';
 
 /**
@@ -18,6 +26,22 @@ export interface XmlPartModel {
     readonly diagnostics: readonly PartDiagnostic[];
     /** 首次调用时按需解析并缓存该 Part 完整的 `XmlDocument`；后续调用返回同一实例，解析失败不缓存。 */
     xmlDocument(): XmlDocument;
+}
+
+/**
+ * 构造 PresentationML XML Part 共享基础字段（路径、原始 Part、诊断数组与懒解析 XML Tree）。
+ */
+export function createXmlPartBase(
+    part: Part,
+    bytes: Uint8Array,
+    diagnostics: readonly PartDiagnostic[] = EMPTY_DIAGNOSTICS,
+): XmlPartModel {
+    return {
+        path: part.path,
+        rawPart: part,
+        diagnostics: finalizeDiagnostics(diagnostics),
+        xmlDocument: createLazyXmlDocument(bytes),
+    };
 }
 
 /**

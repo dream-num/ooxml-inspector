@@ -2,10 +2,9 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { parseChartDoubleValue } from './chart/values.js';
-import { EMPTY_DIAGNOSTICS } from './common/diagnostics.js';
 import { readDrawingExtLst } from './common/ext-lst.js';
 import type { DrawingExtension } from './common/ext-lst.js';
-import { CHART_STYLE_NS, DRAWINGML_MAIN_NS, createLazyXmlDocument } from './common/namespace.js';
+import { CHART_STYLE_NS, DRAWINGML_MAIN_NS, createDrawingMlPartBase } from './common/namespace.js';
 import type { DrawingMlPartModel } from './common/namespace.js';
 import { parseUnsignedInt, trimXmlWs } from './common/values.js';
 import { DrawingMlError } from './errors.js';
@@ -340,10 +339,7 @@ export function parseChartStylePart(part: Part): ChartStylePart {
         const required = (name: string) =>
             entries.get(name) ?? invalid(path, `Missing <cs:${name}> in <cs:chartStyle>`);
         return {
-            path,
-            rawPart: part,
-            diagnostics: EMPTY_DIAGNOSTICS,
-            xmlDocument: createLazyXmlDocument(bytes),
+            ...createDrawingMlPartBase(part, bytes),
             id,
             axisTitle: required('axisTitle'),
             categoryAxis: required('categoryAxis'),

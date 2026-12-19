@@ -2,8 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { EMPTY_DIAGNOSTICS } from '../common/diagnostics.js';
-import { createLazyXmlDocument, isDrawingMlMainNs } from '../common/namespace.js';
+import { createDrawingMlPartBase, isDrawingMlMainNs } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
 import { trimXmlWs } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
@@ -294,15 +293,12 @@ export function parseThemePart(part: Part): ThemePart {
     }
 
     return {
-        path: partPath,
-        rawPart: part,
+        ...createDrawingMlPartBase(part, bytes),
         name,
         themeElements,
         extraClrSchemeLst,
         custClrLst,
         extLst,
-        diagnostics: EMPTY_DIAGNOSTICS,
-        xmlDocument: createLazyXmlDocument(bytes),
     };
 }
 
