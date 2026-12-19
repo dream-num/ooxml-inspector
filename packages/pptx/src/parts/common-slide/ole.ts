@@ -90,11 +90,21 @@ export function readOleEntry(
     tag: XmlStartTag,
     readPreview: ReadPreview,
     inChoice: boolean,
+    uri: string,
     depth = 0,
 ): SlideOleObject | SlideOleAlternateContent | undefined {
     if (tag.namespace === ctx.pmlNs && tag.name === 'oleObj')
         return readOleObject(ctx, tag, readPreview, inChoice);
     if (!isAlternate(tag)) return undefined;
+    // 达到搜索上限后只对明确声明 OLE 的宿主报错，其他未知载荷由 xmlDocument() 兜底。
+    if (depth >= MAX_DEPTH) {
+        if (
+            uri === 'http://schemas.openxmlformats.org/presentationml/2006/ole' ||
+            uri === 'http://purl.oclc.org/ooxml/presentationml/ole'
+        )
+            ctx.fail(`OLE nesting exceeds ${MAX_DEPTH}`);
+        return undefined;
+    }
     // graphicData 也可承载其他未建模内容。先读取声明，发现 OLE 后才校验包装。
     type Entry = SlideOleObject | SlideOleAlternateContent;
     const branches: { tag: XmlStartTag; oleObjects: Entry[] }[] = [];
@@ -105,21 +115,18 @@ export function readOleEntry(
         if (branch.namespace !== MC_NS || (branch.name !== 'Choice' && branch.name !== 'Fallback'))
             return;
         ctx.r.readChildren((child) => {
-            // 多探测一层以区分无关载荷，禁止再向下递归或静默丢弃更深的对象。
-            if (depth >= MAX_DEPTH && isAlternate(child))
-                ctx.fail(`OLE nesting exceeds ${MAX_DEPTH}`);
             const item = readOleEntry(
                 ctx,
                 child,
                 readPreview,
                 inChoice || branch.name === 'Choice',
+                uri,
                 depth + 1,
             );
             if (item) oleObjects.push(item);
         });
     });
     if (!branches.some(({ oleObjects }) => oleObjects.length)) return undefined;
-    if (depth >= MAX_DEPTH) ctx.fail(`OLE nesting exceeds ${MAX_DEPTH}`);
     checkBranchAttributes(ctx, tag);
     const choices: SlideOleAlternateContent['choices'][number][] = [];
     let fallback: SlideOleAlternateContent['fallback'];

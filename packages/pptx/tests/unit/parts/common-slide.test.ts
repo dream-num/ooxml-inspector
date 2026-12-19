@@ -602,8 +602,12 @@ describe('图形框架内的 OLE 声明', () => {
     const embedded = ole(`<p:embed/>${preview}`);
     const branch = (payload: string) =>
         alternate(`<mc:Choice Requires="cx">${payload}</mc:Choice>`);
-    function read(payload: string, strict = false) {
-        const object = parse(tree(frame(payload)), '', strict).spTree.children[0];
+    function read(payload: string, strict = false, uri = ' data ') {
+        const object = parse(
+            tree(frame(payload).replace('uri=" data "', `uri="${uri}"`)),
+            '',
+            strict,
+        ).spTree.children[0];
         if (object?.type !== 'graphicFrame') expect.fail('缺少图形框架');
         return object.graphic.oleObjects;
     }
@@ -712,12 +716,18 @@ describe('图形框架内的 OLE 声明', () => {
         expect(() => read(alternate(`<mc:Choice>${embedded}</mc:Choice>`))).toThrow(/Requires/);
         expect(read(ole(`<p:embed/>${preview}`, ''), true)).toMatchObject([{ rId: undefined }]);
     });
-    it('限制嵌套兼容分支深度', () => {
+    it.each([false, true])('限制 OLE 兼容分支深度，不误拒无关包装 strict=%s', (strict) => {
+        const uri = strict
+            ? 'http://purl.oclc.org/ooxml/presentationml/ole'
+            : 'http://schemas.openxmlformats.org/presentationml/2006/ole';
         let value = embedded;
         for (let i = 0; i < 32; i++) value = branch(value);
-        expect(read(value)).toHaveLength(1);
-        expect(() => read(branch(value))).toThrow(/nesting/);
-        expect(() => read(branch(branch(value)))).toThrow(/nesting/);
-        expect(read(branch(value.replace(embedded, '<cx:chart/>')))).toEqual([]);
+        expect(read(value, strict, uri)).toHaveLength(1);
+        expect(() => read(branch(value), strict, uri)).toThrow(/nesting/);
+        expect(() => read(branch(branch(value)), strict, uri)).toThrow(/nesting/);
+        const chart = value.replace(embedded, '<cx:chart r:id="c"/>');
+        expect(read(branch(chart), strict)).toEqual([]);
+        expect(read(branch(branch(chart)), strict)).toEqual([]);
+        expect(read(branch(branch(chart)) + embedded, strict)).toHaveLength(1);
     });
 });

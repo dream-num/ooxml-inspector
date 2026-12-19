@@ -40,7 +40,7 @@ function readGraphic(
                 return;
             }
             if (item.name !== 'chart') {
-                const entry = readOleEntry(ctx, item, readPreview, inChoice);
+                const entry = readOleEntry(ctx, item, readPreview, inChoice, uri);
                 if (entry) oleObjects.push(entry);
                 return;
             }
