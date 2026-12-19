@@ -468,7 +468,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    rows = readSheetData(r, partPath);
+                    rows = readSheetData(r, ctx);
                     break;
                 case 'sheetCalcPr':
                     if (sheetCalcPr !== undefined || !afterSheetData) {

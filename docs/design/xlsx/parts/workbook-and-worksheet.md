@@ -18,6 +18,7 @@
 ## 3. 工作表数据与高级区块
 
 - **稀疏索引与省略坐标补算（`WorksheetPart.rows`）**：为建立稀疏索引，工作表解析器按顺序推算省略的 `row/@r` 和 `c/@r`（该输入在 Excel 中[未实测](../../../research/xlsx/worksheet/cells.md#未实测范围)，原始属性可经 `WorksheetPart.xmlDocument()` 核对）。
+- **单元格公式（`CellFormula.text`）**：保留解码后的正文，包括前导等号与空格。[前导等号实测](../../../research/xlsx/worksheet/formulas.md#公式正文的前导等号)中，单个前导等号符合 XSD 字符串类型，超出表达式文法，Excel 无弹窗重算。按第 2 级读取，沿用排序区域简写的诊断方式，首个非空格字符为 `=` 时每个 `<f>` 记一条 `INVALID_VALUE`（`element: 'f'`，省略 `attribute`，`rawValue` 为完整正文），不在此层解析表达式。
 - **合并计算（`WorksheetPart.dataConsolidate`）**：`startLabels` 与 `leftLabels` 分开保留以对照重存差异；校验 `dataRefs.items` 的名称或工作表+区域组合与坐标，保留外部 `rId`，不解析来源（[合并计算实测](../../../research/xlsx/worksheet/data-consolidate.md)）。
 - **模拟分析方案（`WorksheetPart.scenarios`）**：校验同表内解码后的方案名不完全重复，保留 `current`/`show` 零基索引、显式空 `sqref` 原文与 `inputCells`（[方案实测](../../../research/xlsx/worksheet/scenarios.md)）。
 - **重算声明（`sheetCalcPr`）与监视窗口（`cellWatches`）**：`sheetCalcPr` 与 `WorkbookPart.calcPr` 分开保留 `fullCalcOnLoad`，空元素保留对象，不合并两处标志（[重算实测](../../../research/xlsx/worksheet/sheet-calc-pr.md)）。`cellWatches` 显式容器至少一项，保留单格 A1 原文与重复项，允许落在 `dimension` 外且不扩展稀疏索引（[监视窗口实测](../../../research/xlsx/worksheet/cell-watches.md)）。
