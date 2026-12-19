@@ -48,11 +48,12 @@ flowchart TB
 | `ppt/theme/theme*.xml` | `ThemePart` | `pres.parts.theme()` / `slide.parts.theme()` | 按需分别沿主 Part 或母版 `theme` 关系加载（不回退、不合并 `themeOverride`）；按路径复用 |
 | `ppt/charts/chart*.xml` | `ChartPart` | `slide.parts.charts()` / `frame.chart()` | 首次调用按需加载；跨页按路径复用 |
 | `ppt/charts/chartEx*.xml` | `ChartExPart` | `slide.parts.chartExs()` / `frame.chartEx()` | 首次调用按需加载；跨页按路径复用 |
+| `ppt/media/*`（嵌入图片） | OPC `Part` | `slide.parts.embeddedPictures()` | 按主图片嵌入声明定位，含 OLE 预览图，不读载荷 |
 | `ppt/media/*`（形状音视频） | OPC `Part` | `slide.parts.shapeMedia()` | 按非可视属性声明定位包内目标，不读载荷 |
 | `ppt/embeddings/*` | OPC `Part` | `slide.parts.embeddedObjects()` | 按嵌入声明定位包内目标，复用 OPC 实例，不读载荷 |
 | `docProps/core.xml` | `CoreProperties` | `pres.parts.coreProperties()` | 首次调用；`Package` 缓存 |
 
-- 演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例；列表入口（`slideMasters()`、`slideLayouts()`、`charts()`、`chartExs()`、`embeddedObjects()`、`shapeMedia()`、`modernComments()`）仅在全部成功后缓存数组。
+- 演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例；列表入口（`slideMasters()`、`slideLayouts()`、`charts()`、`chartExs()`、`embeddedObjects()`、`embeddedPictures()`、`shapeMedia()`、`modernComments()`）仅在全部成功后缓存数组。
 - 单条关系按 Strict / Transitional 类型匹配（ChartEx 与现代批注作者分别固定匹配 `http://schemas.microsoft.com/office/2014/relationships/chartEx` 与 `http://schemas.microsoft.com/office/2018/10/relationships/authors`）；缺少匹配关系或前置 Part 时缓存并返回 `undefined`，前置加载、关系解析或目标解析失败均不缓存失败结果（可重试）。
 - Facade 层公开契约、页码/隐藏语义、MCE 展开清单与对象关系解引用见 [Facade 专项设计](./facade.md)。
 

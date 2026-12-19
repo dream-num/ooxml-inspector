@@ -35,6 +35,10 @@ ECMA-376 第四版 Part 1 §20.1.3.1–7、附录 A.4.1 与 Part 4 的 `dml-main
 - `audioFile`、`videoFile`、`quickTimeFile` 必填 `r:link`，前两者还能声明 `contentType`。这三类与 `audioCd` 均可在末尾带一个 `extLst`。
 - `wavAudioFile` 与超链接下的 `snd` 同属 `CT_EmbeddedWAVAudioFile`，必填 `r:embed`，可选 `name`（默认空串），无子元素。
 
+### 图片关系
+
+ECMA-376 第四版 Part 1 §15.2.14、§20.1.8.13 规定图片关系类型末段为 `image`，目标可以在包内或包外。`a:blip` 的 `r:embed` 指向包内图片，`r:link` 描述外部图片。Strict 和 Transitional 的 `dml-main.xsd` 中，`CT_Blip` 引用 `AG_Blob`，两个属性均可省略，默认空串。
+
 ### 媒体扩展
 
 ECMA-376 第四版 Part 1 §15.2.2、§15.2.17 的音频和视频关系类型末段分别为 `audio` 和 `video`，均可指向包内或包外。§20.1.3 同时列出 QuickTime 音频和视频。§20.1.3.4 将 `r:link` 描述为外部引用。
@@ -123,7 +127,7 @@ Part 1 §19.3.1.8–11、§19.3.1.13 与两版 XSD 明确规定，`p:cNvPr` 和 
 | `p14:media/@r:embed`（media 关系） | rId103 | rId1 |
 | 两条关系在第一页关系表中的目标 | `../media/silence.wav` | `../media/media1.wav` |
 
-重存后这两条关系仍指向同一个包内文件。仅脱敏重存件核心属性中的作者和最后修改人，两份文件的副本均可重新打开，均为两页。未验证播放效果、原生插入、其他四类媒体、外部目标及缺失关系的重存行为。
+重存后这两条关系仍指向同一个包内文件。图片自身的 `p:blipFill/a:blip/@r:embed` 从 `rId101` 改为 `rId4`，对应 `image` 关系的目标从 `../media/icon.png` 改为 `../media/image1.png`。仅脱敏重存件核心属性中的作者和最后修改人，两份文件的副本均可重新打开，均为两页。未验证播放效果、原生插入、其他四类媒体、外部目标及缺失关系的重存行为。
 
 在同一合成输入上，仅改第一页的 `p14:media`，分别打开独立副本并重存。
 

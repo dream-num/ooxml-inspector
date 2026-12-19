@@ -43,7 +43,7 @@ export function* graphicIds(
     }
 }
 
-type TargetKind = 'OLE' | 'audio' | 'video' | 'quickTime' | 'media';
+type TargetKind = 'image' | 'OLE' | 'audio' | 'video' | 'quickTime' | 'media';
 
 function matches(type: string, kind: TargetKind): boolean {
     switch (kind) {
@@ -60,7 +60,7 @@ function matches(type: string, kind: TargetKind): boolean {
 
 function collect(targets: Part[], source: Part, id: string, kind: TargetKind): void {
     const rel = source.relationship(id);
-    if (!rel || !matches(rel.type, kind))
+    if (!rel || !matches(rel.type, kind) || (kind === 'image' && rel.targetMode === 'External'))
         throw new PptxError(
             'INVALID_SLIDE',
             `Invalid ${kind} relationship ${JSON.stringify(id)} in ${source.path}`,
@@ -113,15 +113,31 @@ function collectMedia(targets: Part[], source: Part, props: NonVisualAppProps): 
     }
 }
 
-export function readShapeMedia(slide: SlidePart): readonly Part[] {
-    const targets: Part[] = [];
+// OLE 预览图不在形状树的 children 中，仍有独立的图片和媒体声明。
+function* shapesWithPreviews(slide: SlidePart) {
     for (const object of shapes([slide.cSld.spTree])) {
-        collectMedia(targets, slide.rawPart, object.nvPr);
+        yield object;
         if (object.type === 'graphicFrame') {
             for (const entry of oleObjects(object.graphic.oleObjects)) {
-                if (entry.pic) collectMedia(targets, slide.rawPart, entry.pic.nvPr);
+                if (entry.pic) yield entry.pic;
             }
         }
+    }
+}
+
+export function readShapeMedia(slide: SlidePart): readonly Part[] {
+    const targets: Part[] = [];
+    for (const object of shapesWithPreviews(slide))
+        collectMedia(targets, slide.rawPart, object.nvPr);
+    return targets;
+}
+
+export function readEmbeddedPictures(slide: SlidePart): readonly Part[] {
+    const targets: Part[] = [];
+    for (const object of shapesWithPreviews(slide)) {
+        if (object.type !== 'pic') continue;
+        const id = object.blipFill.blip?.embed;
+        if (id !== undefined) collect(targets, slide.rawPart, id, 'image');
     }
     return targets;
 }
