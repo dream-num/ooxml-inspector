@@ -247,11 +247,11 @@ function readRule(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): X14CfR
         } else if (child.name === 'colorScale') {
             if (attrs.type !== 'colorScale')
                 throw invalid(path, 'Unexpected x14:colorScale in x14:cfRule');
-            colorScale = readColorScale(r, path);
+            colorScale = readColorScale(r, ctx);
         } else if (child.name === 'dataBar') {
             if (attrs.type !== 'dataBar')
                 throw invalid(path, 'Unexpected x14:dataBar in x14:cfRule');
-            dataBar = readDataBar(r, child, path);
+            dataBar = readDataBar(r, child, ctx);
         } else if (child.name === 'iconSet') {
             if (attrs.type !== 'iconSet')
                 throw invalid(path, 'Unexpected x14:iconSet in x14:cfRule');
@@ -270,7 +270,8 @@ function readRule(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): X14CfR
     return { ...attrs, id, priority, activePresent, f, colorScale, dataBar, iconSet, dxf, extLst };
 }
 
-function readColorScale(r: XmlReader, path: string): X14ColorScale {
+function readColorScale(r: XmlReader, ctx: PartParseContext): X14ColorScale {
+    const path = ctx.path;
     const cfvos: X14Cfvo[] = [];
     const colors: StyleColor[] = [];
     r.readChildren((child) => {
@@ -278,7 +279,7 @@ function readColorScale(r: XmlReader, path: string): X14ColorScale {
         if (child.name === 'cfvo' && colors.length === 0 && cfvos.length < 3) {
             cfvos.push(readThreshold(r, child, path, 'scale'));
         } else if (child.name === 'color' && colors.length < cfvos.length) {
-            colors.push(readStyleColor(child, path, 'INVALID_WORKSHEET'));
+            colors.push(readStyleColor(child, path, 'INVALID_WORKSHEET', undefined, ctx));
             r.readChildren(() => {
                 throw invalid(path, 'Unexpected child in x14:color');
             });
@@ -316,7 +317,8 @@ function readInlineDxf(r: XmlReader, path: string): Dxf {
     }
 }
 
-function readDataBar(r: XmlReader, tag: XmlStartTag, path: string): X14DataBar {
+function readDataBar(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): X14DataBar {
+    const path = ctx.path;
     const bool = (name: string) => parseOptionalBool(tag.attr(name), tag.name, name, path);
     const minLength = parseOptionalUint(tag.attr('minLength'), tag.name, 'minLength', path);
     const maxLength = parseOptionalUint(tag.attr('maxLength'), tag.name, 'maxLength', path);
@@ -337,7 +339,7 @@ function readDataBar(r: XmlReader, tag: XmlStartTag, path: string): X14DataBar {
         if (cfvos.length !== 2 || index <= last)
             throw invalid(path, `Unexpected <${child.name}> in x14:dataBar`);
         last = index;
-        colors[child.name] = readStyleColor(child, path, 'INVALID_WORKSHEET');
+        colors[child.name] = readStyleColor(child, path, 'INVALID_WORKSHEET', undefined, ctx);
     });
     if (cfvos.length !== 2) throw invalid(path, 'Expected two x14:cfvo elements');
     const border = bool('border');

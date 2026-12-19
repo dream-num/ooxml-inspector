@@ -263,3 +263,40 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
         expect(wb.diagnostics()).toEqual(styles?.diagnostics);
     });
 });
+
+describe('标准数据条颜色', () => {
+    function dataBar(rgb: string) {
+        return workbookWithSheetData(`<conditionalFormatting sqref="A1:A4">
+            <cfRule type="dataBar" priority="1"><dataBar>
+                <cfvo type="min"/><cfvo type="max"/><color rgb="${rgb}"/>
+            </dataBar></cfRule>
+        </conditionalFormatting>`);
+    }
+
+    it.each(['', '   ', 'FF638EC6'])('保留 rgb="%s"，仅空白值产生诊断', (rgb) => {
+        const wb = dataBar(rgb);
+        const sheet = wb.worksheetAt(0)?.parts.worksheet;
+        expect(sheet?.conditionalFormattings[0]?.cfRules[0]?.dataBar?.color.rgb).toBe(rgb);
+        expect(sheet?.diagnostics).toEqual(
+            rgb.trim()
+                ? []
+                : [
+                      {
+                          code: 'INVALID_VALUE',
+                          path: '/xl/worksheets/sheet1.xml',
+                          element: 'color',
+                          attribute: 'rgb',
+                          rawValue: rgb,
+                          message: `Empty rgb "${rgb}" on <color> in /xl/worksheets/sheet1.xml`,
+                      },
+                  ],
+        );
+        expect(wb.diagnostics()).toEqual(sheet?.diagnostics);
+    });
+
+    it.each(['12345', '123456', 'ZZZZZZ', 'GGGGGGGG'])('拒绝非空非法 rgb="%s"', (rgb) => {
+        expect(() => dataBar(rgb).worksheetAt(0)?.parts.worksheet).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+});

@@ -42,6 +42,22 @@ SpreadsheetML 在字体、填充、渐变色标、边框与最近使用颜色中
 
 - **第三方非标 6 位 `rgb`**：在未入库第三方导出（如 Tencent Docs）的 `xl/styles.xml` 中，`<color rgb="000000"/>`、`FFFFFF`、`C4C4C4` 等 6 位十六进制 `rgb` 在同版本 Excel for Mac 中**无修复弹窗打开**，重存后规范化为 8 位 ARGB（`FF000000`、`FFFFFFFF`、`FFC4C4C4`）。
 
+### 空白 rgb 的读取与重存
+
+**规范与 Excel 不一致**。[ECMA-376 Part 1](https://ecma-international.org/publications-and-standards/standards/ecma-376/) §18.3.1.15 的 `rgb` 可省略，显式空串和纯空格均不满足 `ST_UnsignedIntHex` 的 4 字节长度约束。数据条的两处声明见[标准与 x14 数据条](../worksheet/x14-data-bars.md)。
+
+分别从[数据条](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/x14-data-bars.xlsx)、[字体](../../../../packages/xlsx/tests/fixtures/excel-native/styles/fonts.xlsx)和[填充](../../../../packages/xlsx/tests/fixtures/excel-native/styles/fills.xlsx)原生样张制作独立合成输入。每次只替换目标元素的 `rgb`，按表中顺序串行运行 [excel-roundtrip.sh](../../../../.agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh)，对比工作表 `xl/worksheets/sheet1.xml` 或样式表 `xl/styles.xml` 中的对应节点。
+
+| 位置 | 原值 | 合成输入 | 打开 | 重存 XML |
+| --- | --- | --- | --- | --- |
+| 工作表 A1:A4 标准数据条 | `FF638EC6` | `rgb=""` | 无修复提示 | `<color rgb="FF000000"/>` |
+| 工作表 B1:B4 x14 数据条 | `FF000000` | `rgb=""` | 无修复提示 | `<x14:borderColor rgb="FF000000"/>` |
+| 字体样张首个带 rgb 的 font/color | `FF006100` | `rgb=""` | 无修复提示 | `<color rgb="FF000000"/>` |
+| 填充样张首个带 rgb 的 patternFill/fgColor | `FFC6EFCE` | `rgb=""` | 无修复提示 | `<fgColor rgb="FF000000"/>` |
+| 工作表 A1:A4 标准数据条 | `FF638EC6` | `rgb="   "`（三个空格） | 无修复提示 | `<color rgb="FF000000"/>` |
+
+五例均改写为不透明黑色。未测其他空白字符、空值与 tint 组合、其他颜色位置及对象模型颜色读数。
+
 ## 未实测范围
 
 Windows Excel、Excel for the Web、`<mruColors>` 最近颜色写出，以及 `<indexedColors>/<rgbColor>` 和样式表外位置（如工作表 `tabColor`、富文本 `<rPr>`、条件格式）的 6 位 `rgb` 容错行为均未实测。

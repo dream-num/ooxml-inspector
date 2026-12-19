@@ -15,6 +15,7 @@ const SIX_DIGIT_RGB_PATTERN = /^[0-9A-Fa-f]{6}$/;
 export interface StyleColor {
     readonly auto: boolean | undefined;
     readonly indexed: number | undefined;
+    /** 已放行的空值保留原始空白，省略属性时为 undefined。 */
     readonly rgb: string | undefined;
     readonly theme: number | undefined;
     readonly tint: number | undefined;
@@ -22,7 +23,7 @@ export interface StyleColor {
 
 /**
  * 校验并规范化 8 位十六进制 `ST_UnsignedIntHex` 颜色字符串（`AARRGGBB`）。
- * 提供 `ctx` 时放行第三方写出的 6 位十六进制 `RRGGBB` 并记录 `INVALID_VALUE` 诊断。
+ * 提供 `ctx` 时放行空白值，样式表还放行 6 位十六进制 `RRGGBB`，均记录 `INVALID_VALUE` 诊断。
  */
 export function parseHexRgb(
     raw: string,
@@ -36,7 +37,19 @@ export function parseHexRgb(
     if (HEX_RGB_PATTERN.test(trimmed)) {
         return trimmed;
     }
-    if (ctx !== undefined && SIX_DIGIT_RGB_PATTERN.test(trimmed)) {
+    if (ctx !== undefined && trimmed === '') {
+        ctx.warn(
+            'INVALID_VALUE',
+            `Empty rgb ${JSON.stringify(raw)} on <${elementName}> in ${partPath}`,
+            { element: elementName, attribute: 'rgb', rawValue: raw },
+        );
+        return raw;
+    }
+    if (
+        ctx !== undefined &&
+        errorCode === 'INVALID_STYLES' &&
+        SIX_DIGIT_RGB_PATTERN.test(trimmed)
+    ) {
         ctx.warn(
             'INVALID_VALUE',
             `6-digit hex rgb ${JSON.stringify(raw)} on <${elementName}> in ${partPath}`,

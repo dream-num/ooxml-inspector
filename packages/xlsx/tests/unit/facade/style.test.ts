@@ -634,3 +634,29 @@ describe('XF 内嵌的对齐与保护', () => {
         expect(named.protection).toBe(wb.namedStyle('Probe')?.protection);
     });
 });
+
+it.each(['', '   '])('样式颜色 rgb="%s" 保留原文，以黑色为基色应用 tint', (rawValue) => {
+    const wb = workbook(`
+        <fonts><font><color rgb="${rawValue}"/></font><font><color indexed="0"/></font></fonts>
+        <fills><fill><patternFill patternType="solid"><fgColor rgb="${rawValue}" tint="0.5"/></patternFill></fill></fills>
+        <cellXfs><xf fontId="0" fillId="0" applyFont="1" applyFill="1"/><xf fontId="1" applyFont="1"/></cellXfs>
+        <colors><indexedColors><rgbColor rgb="${rawValue}"/></indexedColors></colors>`);
+    const ws = required(wb.worksheetAt(0));
+    const style = ws.cell('A1').style();
+    expect(style?.font?.color?.partModel.rgb).toBe(rawValue);
+    expect(style?.font?.color?.rgb).toBe('000000');
+    expect(style?.fill?.fgColor?.partModel.rgb).toBe(rawValue);
+    expect(style?.fill?.fgColor?.rgb).toBe('808080');
+    expect(ws.cell('A2').style()?.font?.color?.rgb).toBe('000000');
+    expect(wb.parts.styles()?.diagnostics).toEqual(
+        ['color', 'fgColor', 'rgbColor'].map((element) => ({
+            code: 'INVALID_VALUE',
+            path: '/xl/styles.xml',
+            element,
+            attribute: 'rgb',
+            rawValue,
+            message: `Empty rgb "${rawValue}" on <${element}> in /xl/styles.xml`,
+        })),
+    );
+    expect(wb.diagnostics()).toEqual(wb.parts.styles()?.diagnostics);
+});
