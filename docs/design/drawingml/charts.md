@@ -16,6 +16,12 @@
 - **对象唯一标识**：`ChartSeriesBase`、`ChartDataPoint` 与 `ChartDataLabel` 的 `extLst` 按[实测 URI](../../research/drawingml/chart-identifiers.md) 忽略大小写识别 `uniqueId`（恰一个 `c16:uniqueId` 且必填 `val`）。`val` 保留普通字符串，不附加 GUID 校验，不要求跨对象唯一。
 - **数据标签集合扩展（`ChartDataLabels.extLst`）**：与单标签扩展分开，按[标签引导线实测](../../research/drawingml/chart-label-leaders.md) 保留 `children` 全部子元素顺序（允许空数组），仅展开 `c15:showLeaderLines`（`val` 省略为 `undefined`）与 `c15:leaderLines`（复用 `ChartLines`），其余子元素保留为独立 `XmlNode`。原有标准字段 `showLeaderLines` 仍按 ChartML 布尔规则将空元素读为 `true`。
 
+### 系列第 3 级第三方兼容（`<c:ser>`）
+
+依据[柱形图与折线图重存结果](../../research/drawingml/chart.md#系列子元素顺序)，八种系列读取器对已知的单次子元素分别检查顺序与基数。首次出现的元素若早于已读取的最高规范序位，仍按原字段解析，并逐项记录 `OUT_OF_ORDER_ELEMENT`。`element` 为当前子元素的本地名，省略 `attribute` 和 `rawValue`。例如 `val` 后出现 `invertIfNegative` 时报告 `invertIfNegative`，`smooth` 后依次出现 `cat`、`val` 时分别报告 `cat`、`val`。
+
+单次元素重复、缺少 `idx` 或 `order`、可重复元素越序仍抛出 `INVALID_CHART`。系列以外的顺序检查不变。
+
 ### 数据标签第 3 级第三方兼容（`<c:dLbls>`）
 - 按[图表边界实测](../../research/drawingml/chart.md#边界输入读取与重存)，放行 `<c:delete>` 与 `EG_DLblShared` 子元素并存：保留双方原始声明，每个 `<c:dLbls>` 记录一次 `CONFLICTING_ELEMENTS` 诊断（`element: 'dLbls'`）；仍拒绝重复 `<c:delete>`、位于 `<c:extLst>` 之后、非 `EG_DLblShared` 同命名空间元素与 `<c:delete>` 混用，以及单标签 `<c:dLbl>` 混用。
 - 放行乱序出现在其标准位置之后（如 `<c:showBubbleSize>` 等后续兄弟之后，仍可后接 `<c:showLeaderLines>`）且位于 `<c:extLst>` 之前的 `<c:dLblPos>`：保留声明值并记录 `OUT_OF_ORDER_ELEMENT` 诊断（`element: 'dLblPos'`）；仍拒绝重复 `<c:dLblPos>` 或非法枚举值。
