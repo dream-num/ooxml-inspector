@@ -237,6 +237,13 @@ describe('工作簿默认与命名样式', () => {
         expect(wb.normalStyle()).toBeUndefined();
         expect(() => wb.worksheetAt(0)?.cell('A1').style()).toThrow(/cellXfs\[0\]/);
     });
+    it('命名样式按名称区分 Kısa 和 Kisa', () => {
+        const wb = workbook(`<cellStyleXfs><xf/><xf/></cellStyleXfs>
+            <cellStyles><cellStyle name="Kısa" xfId="0"/><cellStyle name="Kisa" xfId="1"/></cellStyles>`);
+        expect(wb.namedStyle('KıSA')?.name).toBe('Kısa');
+        expect(wb.namedStyle('KISA')?.name).toBe('Kisa');
+    });
+
     it('命名样式独立于默认单元格记录，保留文件顺序、隐藏项和原始名称', () => {
         const wb = workbook(`<cellStyleXfs><xf/><xf/><xf/></cellStyleXfs>
             <cellStyles><cellStyle name=" Probe " xfId="1" hidden="1"/>

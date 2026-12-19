@@ -16,6 +16,7 @@ Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、�
    - `FWorkbook.tabs` 与 `sheets()` / `sheet()` / `sheetAt()` / `activeSheet()` 以判别联合 `type FSheet = FWorksheet | FChartsheet` 表达 `workbook.xml` `<sheets>` 的完整页签视图，其 0-based `tabIndex` 与 OOXML `activeTab`、`localSheetId` 严格同坐标系。
    - `worksheets()` / `worksheet()` / `worksheetAt()` / `worksheetNames` 与 `chartsheets()` / `chartsheet()` / `chartsheetAt()` / `chartsheetNames` 明确作为按类型的过滤投影。
    - 所有按名查找（页签、定义名称、命名样式、表格）与人员 GUID 查找均大小写不敏感。
+   - 页签、定义名称（含作用域定位与局部遮蔽）、命名样式和表格共用 `normalizeName`，原始声明不变。依据 Excel for Mac 16.115.3（16.115.26112915，zh_CN）的[页签](../../../research/xlsx/workbook.md#unicode-名称匹配)与[定义名称](../../../research/xlsx/defined-names.md#unicode-名称匹配)实测，先转小写，再对无点 `ı`（U+0131）以外的片段转大写。这样 `KISA` 只匹配 `Kisa`，`İ` 与 `I` 分开，同时保留 `ß/ẞ/SS`、`Σ/σ/ς`、`Ä/ä`、`Ж/ж` 各组等价。查找键不依赖运行时区域。其他平台与区域、图表工作表、命名样式和表格的这些 Unicode 边界未单独在 Excel 实测。
 
 3. **按需轻量句柄与缺失格语义**
    - 底层流式解析只产出纯数据 `Cell`（保存在 `WorksheetPart.rows`）。`FCell` 与 `FRange` 仅在调用时轻量创建，不预先为整表分配句柄。

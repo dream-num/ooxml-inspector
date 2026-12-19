@@ -1379,6 +1379,17 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('定义名称与页签查找与 Excel 重存的公式缓存一致', () => {
+        const wb = openWorkbook(loadFixture('excel-resaved/workbook/unicode-name-lookup.xlsx'));
+        const data = wb.worksheet('Data');
+        for (const [i, name] of ['Kısa', 'Kisa', 'KISA', 'KıSA'].entries()) {
+            expect(Number(wb.definedName(name, { sheet: 'Data' })?.text)).toBe(
+                data?.cell(`A${i + 1}`).value,
+            );
+            expect(wb.worksheet(name)?.cell('A1').value).toBe(data?.cell(`B${i + 1}`).value);
+        }
+    });
+
     it('reads defined-names.xlsx (<definedNames> global, sheet-scoped, and hidden names)', () => {
         const wb = openWorkbook(loadFixture('excel-native/workbook/defined-names.xlsx'));
 
