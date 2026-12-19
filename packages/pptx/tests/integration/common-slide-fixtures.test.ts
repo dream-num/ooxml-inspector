@@ -207,7 +207,16 @@ it.each([
     const data = readFileSync(
         new URL(`../fixtures/${source}/media/audio-relationships.pptx`, import.meta.url),
     );
-    const pic = openPresentation(data).slideAt(0)?.parts.slide.cSld.spTree.children.at(-1);
+    const page = openPresentation(data).slideAt(0);
+    const targets = page?.parts.shapeMedia();
+    expect(targets).toHaveLength(2);
+    expect(targets?.[0]).toBe(page?.rawPart.resolveRel(link));
+    expect(targets?.[1]).toBe(page?.rawPart.resolveRel(embed));
+    expect(targets?.[0]).toBe(targets?.[1]);
+    expect(targets?.[0]?.path).toBe(
+        source === 'synthetic' ? '/ppt/media/silence.wav' : '/ppt/media/media1.wav',
+    );
+    const pic = page?.parts.slide.cSld.spTree.children.at(-1);
     expect(pic).toMatchObject({
         type: 'pic',
         nvPr: {
