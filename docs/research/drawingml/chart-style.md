@@ -1,6 +1,6 @@
 # 图表元素的样式声明
 
-图表可分别关联样式和[配色](./chart-color-style.md)。Mac Excel 七份原生样式使用的关系地址含 `2011`，与 MS-ODRAWXML 列出的 `2012` 不同。七份样式的标记均为 5 磅圆点，样式编号共有六种。
+图表可分别关联样式和[配色](./chart-color-style.md)。Mac Excel 七份原生样式使用的关系地址含 `2011`，与 MS-ODRAWXML 列出的 `2012` 不同。七份样式的标记均为 5 磅圆点，样式编号共有六种。瀑布图中三种条目内部错位均可无弹窗打开，重存时移位元素消失。将同级的 `dataLabelCallout` 移到 `dataLabel` 前则触发修复提示。
 
 ## 规范
 
@@ -37,6 +37,19 @@
 
 用[重存脚本](../../../.agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh)分别保存三个原生文件的独立副本。样式关系类型与目标不变，七份样式 XML 与各自原件逐字节相同。用 openpyxl 3.1.3 另存这三个文件后，均未找到 `xl/charts/style*.xml`。
 
+#### 瀑布图样式子元素位置
+
+每次从[瀑布图原生样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chartex-waterfall.xlsx)生成独立合成输入，仅在 `xl/charts/style1.xml` 移动一个完整元素，按表中顺序串行运行上述重存脚本。前三份均以可写方式打开，工作表数为 1。按命名空间比较重存前后的样式 XML，除表中删除的子树外，其余元素、属性、文本与顺序均相同。
+
+| 合成输入（元素均属 `cs`） | 打开结果 | 重存前后差异 |
+| --- | --- | --- |
+| 在 `categoryAxis` 内将 `spPr` 从 `defRPr` 前移到其紧后 | 无修复提示 | 删除 `spPr` 及其中的 `a:ln w="9525"` 等内容，保留 `defRPr sz="900"` |
+| 将紧随 `dataLabel` 的 `dataLabelCallout` 移为 `dataLabel` 的末子元素 | 无修复提示 | 删除嵌套的 `dataLabelCallout`，根下也未补写 |
+| 将紧随 `dataPointMarker` 的 `dataPointMarkerLayout` 移为 `dataPointMarker` 的末子元素 | 无修复提示 | 删除嵌套的 `<cs:dataPointMarkerLayout symbol="circle" size="5"/>`，根下也未补写 |
+| 在 `chartStyle` 下交换相邻的 `dataLabel` 和 `dataLabelCallout`，保持同级 | 脚本等待 8 秒超时，确认该副本弹出“发现……中的部分内容有问题。是否让我们尽量尝试恢复?” | 选择“否(N)”，未重存，无 XML 可比 |
+
 ## 未实测范围
+
+未实测重复子元素、其他错位组合及接受修复后的输出。
 
 未实测 Windows、Web、原生 Strict、2012 关系地址的 Excel 重存、普通图表关联样式的 Excel 写出、显式线宽倍率、同一引用内两种颜色共存、扩展及最终显示格式。

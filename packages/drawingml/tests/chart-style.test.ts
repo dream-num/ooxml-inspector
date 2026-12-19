@@ -58,6 +58,7 @@ function parse(xml: string) {
 describe('图表样式', () => {
     it('仅要求必填条目，不补默认值或按主题展开引用', () => {
         const p = parse(wrap(`<f:title/>${body}`));
+        expect(p.diagnostics).toStrictEqual([]);
         expect(p.path).toBe('/style.xml');
         expect(p.rawPart.path).toBe(p.path);
         expect(p.xmlDocument()).toBe(p.xmlDocument());
@@ -107,6 +108,52 @@ describe('图表样式', () => {
         for (const list of [p.extLst, p.axisTitle.extLst])
             expect(list).toMatchObject([{ type: 'unknown', uri: 'custom', node: { name: 'ext' } }]);
     });
+    it('分类轴的 spPr 晚于 defRPr 时保留两项声明并报告乱序', () => {
+        const tail = '<cs:defRPr sz="900"/><cs:spPr><a:noFill/></cs:spPr>';
+        const p = parse(wrap(body.replace('</cs:categoryAxis>', `${tail}</cs:categoryAxis>`)));
+        expect(p.categoryAxis).toMatchObject({
+            defRPr: { sz: 900 },
+            spPr: { fill: { type: 'noFill' } },
+        });
+        expect(p.xmlDocument().root.child('categoryAxis', ns)?.rawStr()).toContain(tail);
+        expect(p.diagnostics).toStrictEqual([
+            {
+                path: p.path,
+                code: 'OUT_OF_ORDER_ELEMENT',
+                element: 'spPr',
+                message: 'Out-of-order <cs:spPr> in <cs:categoryAxis>',
+            },
+        ]);
+    });
+
+    it('按出现顺序逐项报告乱序的可选字段并保留声明', () => {
+        const tail = '<cs:defRPr sz="900"/><cs:spPr/><cs:lineWidthScale>2</cs:lineWidthScale>';
+        const p = parse(wrap(body.replace(refs, refs + tail)));
+        expect(p.axisTitle).toMatchObject({ defRPr: { sz: 900 }, spPr: {}, lineWidthScale: 2 });
+        expect(p.diagnostics.map(({ code, element }) => [code, element])).toEqual([
+            ['OUT_OF_ORDER_ELEMENT', 'spPr'],
+            ['OUT_OF_ORDER_ELEMENT', 'lineWidthScale'],
+        ]);
+    });
+
+    it.each([
+        ['dataLabel', 'dataLabelCallout', entry('dataLabelCallout')],
+        ['dataPointMarker', 'dataPointMarkerLayout', '<cs:dataPointMarkerLayout size="5"/>'],
+    ] as const)('在 %s 内跳过 %s 子树并保留原文', (parent, element, xml) => {
+        const end = `</cs:${parent}>`;
+        const p = parse(wrap(body.replace(end, xml + end)));
+        expect(p[element]).toBeUndefined();
+        expect(p.xmlDocument().root.child(parent, ns)?.child(element, ns)?.rawStr()).toBe(xml);
+        expect(p.diagnostics).toStrictEqual([
+            {
+                path: p.path,
+                code: 'UNEXPECTED_ELEMENT',
+                element,
+                message: `Unexpected <cs:${element}> in <cs:${parent}>`,
+            },
+        ]);
+    });
+
     it.each([2, 72])('保留标记大小 %i 和显式空的线宽倍率', (size) => {
         const p = parse(
             wrap(
@@ -154,8 +201,18 @@ describe('图表样式', () => {
             ].map((v) => `<cs:lnRef idx="1">${v}</cs:lnRef>`),
         ].map((v) => wrap(body.replace(line, v))),
         wrap(body.replace('minor', 'auto')),
+        wrap(
+            body.replace(
+                refs,
+                refs.replace(line, '').replace('<cs:effectRef', `${line}<cs:effectRef`),
+            ),
+        ),
+        wrap(body.replace(refs, `<cs:spPr/>${refs}`)),
+        wrap(body.replace(refs, `${refs}<cs:bogus/>`)),
         wrap(body.replace(refs, `${refs}<cs:defRPr sz="1"/>`)),
-        wrap(body.replace(refs, `${refs}<cs:bodyPr/><cs:spPr/>`)),
+        wrap(body.replace(refs, `${refs}<cs:spPr/><cs:bodyPr/><cs:spPr/>`)),
+        wrap(body.replace(refs, `${refs}<a:spPr/>`)),
+        wrap(body.replace(entry('dataLabel'), entry('dataLabelCallout') + entry('dataLabel'))),
         wrap(body.replace(refs, `${refs}<cs:extLst><cs:ext uri="a"/></cs:extLst>`)),
     ])('拒绝非法结构或词法 %#', (xml) =>
         expect(() => parse(xml)).toThrow(

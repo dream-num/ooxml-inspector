@@ -2,6 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { parseChartDoubleValue } from './chart/values.js';
+import { PartParseContext } from './common/diagnostics.js';
 import { readDrawingExtLst } from './common/ext-lst.js';
 import type { DrawingExtension } from './common/ext-lst.js';
 import { CHART_STYLE_NS, DRAWINGML_MAIN_NS, createDrawingMlPartBase } from './common/namespace.js';
@@ -29,7 +30,7 @@ export interface ChartStyleReference<Index extends number | 'major' | 'minor' | 
     readonly styleClr: ChartStyleColor | undefined;
 }
 
-/** 单个图表元素的样式声明。 @public */
+/** 单个图表元素的样式声明。保留乱序的可选字段，误嵌的同级样式条目可经所属 Part 的 xmlDocument() 核对。 @public */
 export interface ChartStyleEntry {
     readonly mods: readonly string[] | undefined;
     readonly lnRef: ChartStyleReference;
@@ -144,6 +145,7 @@ const styleOrder = [
     'wall',
     'extLst',
 ];
+const optionalEntryFields = new Set(['lineWidthScale', 'spPr', 'defRPr', 'bodyPr', 'extLst']);
 const entryOrder = [
     'lnRef',
     'lineWidthScale',
@@ -158,24 +160,6 @@ const entryOrder = [
 
 function invalid(path: string, reason: string): never {
     throw new DrawingMlError('INVALID_CHART', `${reason} in ${path}`, { path });
-}
-
-/** 两级序列中每个子元素最多出现一次。 */
-function readSequence(
-    r: XmlReader,
-    path: string,
-    order: readonly string[],
-    visit: (tag: XmlStartTag) => void,
-) {
-    let last = -1;
-    r.readChildren((tag) => {
-        if (tag.namespace !== CHART_STYLE_NS && tag.namespace !== DRAWINGML_MAIN_NS) return;
-        const index = order.indexOf(tag.name);
-        if (tag.namespace !== CHART_STYLE_NS || index <= last)
-            invalid(path, `Unexpected or misplaced <${tag.name}>`);
-        last = index;
-        visit(tag);
-    });
 }
 
 function readMods(tag: XmlStartTag) {
@@ -222,7 +206,8 @@ function readExtensions(r: XmlReader, path: string) {
     );
 }
 
-function readEntry(r: XmlReader, tag: XmlStartTag, path: string): ChartStyleEntry {
+function readEntry(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): ChartStyleEntry {
+    const { path } = ctx;
     const modifiers = readMods(tag);
     let lnRef: ChartStyleReference | undefined;
     let fillRef: ChartStyleReference | undefined;
@@ -233,7 +218,35 @@ function readEntry(r: XmlReader, tag: XmlStartTag, path: string): ChartStyleEntr
     let defRPr: DrawingTextRunPr | undefined;
     let bodyPr: DrawingTextBodyPr | undefined;
     let extLst: readonly DrawingExtension[] = [];
-    readSequence(r, path, entryOrder, (child) => {
+    const seen = new Set<string>();
+    let last = -1;
+    r.readChildren((child) => {
+        if (child.namespace === DRAWINGML_MAIN_NS)
+            invalid(path, `Unexpected <a:${child.name}> in <cs:${tag.name}>`);
+        if (child.namespace !== CHART_STYLE_NS) return;
+        const index = entryOrder.indexOf(child.name);
+        if (index < 0) {
+            if (!styleOrder.includes(child.name))
+                invalid(path, `Unexpected <cs:${child.name}> in <cs:${tag.name}>`);
+            ctx.warn('UNEXPECTED_ELEMENT', `Unexpected <cs:${child.name}> in <cs:${tag.name}>`, {
+                element: child.name,
+            });
+            r.skipElement();
+            return;
+        }
+        if (seen.has(child.name)) invalid(path, `Duplicate <cs:${child.name}> in <cs:${tag.name}>`);
+        seen.add(child.name);
+        if (index < last) {
+            if (!optionalEntryFields.has(child.name))
+                invalid(path, `Out-of-order <cs:${child.name}> in <cs:${tag.name}>`);
+            ctx.warn(
+                'OUT_OF_ORDER_ELEMENT',
+                `Out-of-order <cs:${child.name}> in <cs:${tag.name}>`,
+                {
+                    element: child.name,
+                },
+            );
+        } else last = index;
         switch (child.name) {
             case 'lnRef':
             case 'fillRef':
@@ -317,6 +330,7 @@ function readMarker(r: XmlReader, tag: XmlStartTag, path: string): ChartStyleMar
 /** 读取图表样式声明，不展开主题、配色或格式覆盖。 @public */
 export function parseChartStylePart(part: Part): ChartStylePart {
     const path = part.path;
+    const ctx = new PartParseContext(path);
     const bytes = part.bytes();
     return readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
@@ -330,16 +344,22 @@ export function parseChartStylePart(part: Part): ChartStylePart {
         const entries = new Map<string, ChartStyleEntry>();
         let dataPointMarkerLayout: ChartStyleMarkerLayout | undefined;
         let extLst: readonly DrawingExtension[] = [];
-        readSequence(r, path, styleOrder, (tag) => {
+        let last = -1;
+        r.readChildren((tag) => {
+            if (tag.namespace !== CHART_STYLE_NS && tag.namespace !== DRAWINGML_MAIN_NS) return;
+            const index = styleOrder.indexOf(tag.name);
+            if (tag.namespace !== CHART_STYLE_NS || index <= last)
+                invalid(path, `Unexpected or misplaced <${tag.name}>`);
+            last = index;
             if (tag.name === 'dataPointMarkerLayout')
                 dataPointMarkerLayout = readMarker(r, tag, path);
             else if (tag.name === 'extLst') extLst = readExtensions(r, path);
-            else entries.set(tag.name, readEntry(r, tag, path));
+            else entries.set(tag.name, readEntry(r, tag, ctx));
         });
         const required = (name: string) =>
             entries.get(name) ?? invalid(path, `Missing <cs:${name}> in <cs:chartStyle>`);
         return {
-            ...createDrawingMlPartBase(part, bytes),
+            ...createDrawingMlPartBase(part, bytes, ctx.diagnostics()),
             id,
             axisTitle: required('axisTitle'),
             categoryAxis: required('categoryAxis'),

@@ -49,3 +49,14 @@
 
 - **`parseChartColorStylePart`（`ChartColorStylePart`）**：按[配色实测](../../research/drawingml/chart-color-style.md)保留 `meth` 原文与可选 `id`，`variations` 中空变体必须保留为 `transforms: []` 不可跳过；颜色、变换与 `cs:extLst` 内的 `a:ext` 按 DrawingML Main 命名空间读取。
 - **`parseChartStylePart`（`ChartStylePart`）**：按[样式实测](../../research/drawingml/chart-style.md)顺序读取各样式条目，单条 `ChartStyleEntry` 同时允许 `color` 与 `styleClr`；`styleClr.val` 保留字符串（避免把 `"001"` 归一成 `1`）；`mods` 按 XML 空白分词保留顺序与重复项；`lineWidthScale` 区分省略（`undefined`）、显式空元素（`''`）与有限 double 数值。
+
+### 样式条目内部与根级顺序
+
+依据[瀑布图样式子元素位置实测](../../research/drawingml/chart-style.md#瀑布图样式子元素位置)，仅在 `ChartStyleEntry` 的直接子元素中按第 3 级放行以下两类偏差。诊断写入样式 Part，`element` 使用子元素本地名，省略 `attribute` 和 `rawValue`。
+
+- 仅对首次出现但落后于已读位置的可选字段（`lineWidthScale`、`spPr`、`defRPr`、`bodyPr`、`extLst`）记录 `OUT_OF_ORDER_ELEMENT`，逐项保留声明。Excel 重存时会丢弃乱序的可选字段，实测例为 `defRPr` 后的 `spPr`。
+- 仅对误嵌的同级样式条目（`styleOrder` 中除 `extLst` 外的名称，如 `dataLabelCallout`、`dataPointMarkerLayout`）记录 `UNEXPECTED_ELEMENT`。跳过整棵子树，不提升为根级字段，原文可经 `xmlDocument()` 核对。
+
+必填引用须按 `lnRef`、`fillRef`、`effectRef`、`fontRef` 的顺序出现，`lnRef` 与 `fillRef` 之间可插入 `lineWidthScale`。必填引用缺失或晚于规范中排在其后的字段、字段重复、未知的 `cs:` 子元素均抛出 `INVALID_CHART`。
+
+`cs:chartStyle` 直属子元素仍按第 4 级严格校验顺序。同级 `dataLabelCallout` 早于 `dataLabel` 时立即抛出 `INVALID_CHART`。
