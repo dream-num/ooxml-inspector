@@ -3,6 +3,7 @@ import type {
     DrawingColor,
     DrawingFill,
     DrawingGroupShapeProperties,
+    DrawingMedia,
     DrawingNonVisualConnectorProps,
     DrawingNonVisualGraphicFrameProps,
     DrawingNonVisualGroupShapeProps,
@@ -105,6 +106,7 @@ export interface NonVisualAppProps {
     readonly isPhoto: boolean | undefined;
     readonly userDrawn: boolean | undefined;
     readonly ph: Placeholder | undefined;
+    readonly media: DrawingMedia | undefined;
     readonly extLst: readonly CommonSlideExtension[];
 }
 

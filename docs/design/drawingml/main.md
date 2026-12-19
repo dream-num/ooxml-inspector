@@ -17,6 +17,7 @@
 
 ## 3. 非视觉属性、对象锁定与样式引用
 
+- **媒体声明（`readDrawingMedia`）**：宿主定位 [EG_Media 中的五种元素](../../research/pptx/common-slide.md#媒体声明)，读取器按元素名区分分支。CD 起止点分别保留轨号与可选秒数。WAV 与超链接声音共用读取逻辑。文件关系按宿主版本读取，仅要求对应属性存在，显式空串原样保留，不验证目标。除 WAV 外的分支均保留末尾的扩展。
 - **通用非视觉属性（`readNonVisualDrawingProps`）**：顺序校验 `hlinkClick`、`hlinkHover`、`extLst`。
   - **超链接 `r:id` 刻意从宽**：对于[正文与 XSD 存在分歧的关系 ID](../../research/drawingml/main/hyperlinks.md)，按两版 XSD 允许省略 `r:id`（保留 `undefined` 与显式空串 `""`）以支持仅动作声明；`snd` 必须带 `r:embed`。
   - **创建标识扩展**：按[Excel 样张 URI](../../research/drawingml/main/creation-id.md)忽略大小写匹配 `creationId`，要求恰有一个 `a16:creationId`，可选 `id` 声明时校验 `ST_Guid`；与宿主数字编号独立保留。

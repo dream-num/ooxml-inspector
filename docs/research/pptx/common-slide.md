@@ -27,6 +27,14 @@
   - `<p:nvPr>` 可选布尔属性 `isPhoto`（默认 `false`）、`userDrawn`（默认 `false`）；子元素顺序为 `ph`（`0..1`）、`a:EG_Media`（`0..1`）、`custDataLst`（`0..1`）、`extLst`（`0..1`，`CT_ExtensionList`）。
   - `<p:ph>` 可选属性：`type`（`ST_PlaceholderType`，16 个枚举值：`title`、`body`、`ctrTitle`、`subTitle`、`dt`、`sldNum`、`ftr`、`hdr`、`obj`、`chart`、`tbl`、`clipArt`、`dgm`、`media`、`sldImg`、`pic`，XSD 默认 `obj`）、`orient`（`ST_Direction`：`horz` | `vert`，默认 `horz`）、`sz`（`ST_PlaceholderSize`：`full` | `half` | `quarter`，默认 `full`）、`idx`（`xsd:unsignedInt`，默认 `0`）、`hasCustomPrompt`（`xsd:boolean`，默认 `false`）；可选子元素 `extLst`（`CT_ExtensionListModify`）。
 
+### 媒体声明
+
+ECMA-376 第四版 Part 1 §20.1.3.1–7、附录 A.4.1 与 Part 4 的 `dml-main.xsd` 在以下约束上一致。Strict 和 Transitional 使用各自的关系命名空间。
+
+- `audioCd` 必须依次声明 `st` 和 `end`，各自必填 `track`（0 至 255），可选 `time`（无符号 32 位整数，单位秒，默认 0）。
+- `audioFile`、`videoFile`、`quickTimeFile` 必填 `r:link`，前两者还能声明 `contentType`。这三类与 `audioCd` 均可在末尾带一个 `extLst`。
+- `wavAudioFile` 与超链接下的 `snd` 同属 `CT_EmbeddedWAVAudioFile`，必填 `r:embed`，可选 `name`（默认空串），无子元素。
+
 ### 对象专属非视觉属性与样式
 
 Part 1 §19.3.1.8–11、§19.3.1.13 与两版 XSD 明确规定，`p:cNvPr` 和 `p:nvPr` 之间必须出现一次对象专属元素。下表按声明顺序列出可选子元素，每项至多一次，末尾还可有一个 `a:extLst`。
@@ -82,8 +90,20 @@ Part 1 §19.3.1.8–11、§19.3.1.13 与两版 XSD 明确规定，`p:cNvPr` 和 
     ```
   - 第 2 页 2×2 表格“表格 2”写出 `<p:graphicFrame>`，含 `<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr>`，`<p:nvPr>` 内携带 `<p:extLst>`（`p14:modId`），主体为 `<p:xfrm>` + `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>...</a:tbl></a:graphicData></a:graphic>`。
 
+### 边界输入读取与重存
+
+在[合成输入](../../../packages/pptx/tests/fixtures/synthetic/media/audio-relationships.pptx)第一页形状树末尾加入图片，使用 1×1 PNG 和 0.25 秒静音 WAV（单声道、16 kHz、16 位 PCM）。在图片的 `p:nvPr` 中写入 `a:audioFile` 和扩展列表中的 `p14:media`。两条关系均省略 TargetMode。
+
+| 对照项 | 合成输入 | [PowerPoint 直接重存件](../../../packages/pptx/tests/fixtures/powerpoint-resaved/media/audio-relationships.pptx) |
+| --- | --- | --- |
+| `a:audioFile/@r:link`（audio 关系） | rId102 | rId2 |
+| `p14:media/@r:embed`（media 关系） | rId103 | rId1 |
+| 两条关系在第一页关系表中的目标 | `../media/silence.wav` | `../media/media1.wav` |
+
+重存后这两条关系仍指向同一个包内文件。仅脱敏重存件核心属性中的作者和最后修改人，两份文件的副本均可重新打开，均为两页。未验证播放效果、原生插入、其他四类媒体、外部目标及缺失关系的重存行为。
+
 ## 未实测范围
 
 原生 PowerPoint 的 `a:picLocks`、`p:cNvPicPr/@preferRelativeResize`、`a:cxnSpLocks`、`a:stCxn`、`a:endCxn` 与 `a:grpSpLocks` 写出均未实测。
 
-Windows PowerPoint、PowerPoint for the Web、PowerPoint 对 Strict OOXML 公共画布的读取与写出、通过界面交互（非对象模型脚本）制样的写出差异、原生 `<p:pic>` 图片插入（本机沙盒授权限制下脚本插入图片超时，未实测）、原生 `<p:grpSp>` 组合形状、`<p:contentPart>`、嵌入式图表 `<p:graphicFrame>`（含 `c:chart` 与 `cx:chart` `<mc:AlternateContent>` 分支）、`p:bg/@bwMode`、`p:bgPr/@shadeToTitle`、`p:sp/@useBgFill`、`p:nvPr/@isPhoto` / `userDrawn` / `a:EG_Media`、`<p:ph>` 除 `type`/`idx` 外的属性及 `CT_ExtensionListModify/@mod` 的重存行为均未实测。
+Windows PowerPoint、PowerPoint for the Web、PowerPoint 对 Strict OOXML 公共画布的读取与写出、通过界面交互（非对象模型脚本）制样的写出差异、原生 `<p:pic>` 图片插入（本机沙盒授权限制下脚本插入图片超时，未实测）、原生 `<p:grpSp>` 组合形状、`<p:contentPart>`、嵌入式图表 `<p:graphicFrame>`（含 `c:chart` 与 `cx:chart` `<mc:AlternateContent>` 分支）、`p:bg/@bwMode`、`p:bgPr/@shadeToTitle`、`p:sp/@useBgFill`、`p:nvPr/@isPhoto` / `userDrawn`、`<p:ph>` 除 `type`/`idx` 外的属性及 `CT_ExtensionListModify/@mod` 的重存行为均未实测。

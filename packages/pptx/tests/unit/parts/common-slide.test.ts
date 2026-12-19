@@ -93,7 +93,7 @@ describe('公共幻灯片画布', () => {
         ).toMatchObject({ idx: 4294967295, color: { type: 'schemeClr', val: 'bg1' } });
     });
     it('读取文本框、占位符、应用属性与各层扩展', () => {
-        const app = `<p:nvPr isPhoto="false" userDrawn="1"><p:ph type="body" orient="vert" sz="half" idx="0" hasCustomPrompt="0"><p:extLst mod="false">${ext}</p:extLst></p:ph><a:videoFile/><p:custDataLst/><p:extLst>${ext}</p:extLst></p:nvPr>`;
+        const app = `<p:nvPr isPhoto="false" userDrawn="1"><p:ph type="body" orient="vert" sz="half" idx="0" hasCustomPrompt="0"><p:extLst mod="false">${ext}</p:extLst></p:ph><a:videoFile r:link="v"/><p:custDataLst/><p:extLst>${ext}</p:extLst></p:nvPr>`;
         const slide = parse(
             tree(`${shape(app, `${style}${tx}${mod}`)}<p:extLst mod="1">${ext}</p:extLst>`),
         );
@@ -105,6 +105,7 @@ describe('公共幻灯片画布', () => {
             nvPr: {
                 isPhoto: false,
                 userDrawn: true,
+                media: { type: 'videoFile', link: 'v' },
                 ph: {
                     type: 'body',
                     orient: 'vert',
@@ -343,8 +344,8 @@ describe('公共幻灯片画布', () => {
         (attr) => invalid(tree(shape(`<p:nvPr><p:ph ${attr}/></p:nvPr>`))),
     );
     it.each([
-        '<a:videoFile/><p:ph/>',
-        '<a:audioFile/><a:videoFile/>',
+        '<a:videoFile r:link="v"/><p:ph/>',
+        '<a:audioFile r:link="a"/><a:videoFile r:link="v"/>',
         '<p:extLst/><p:custDataLst/>',
         '<p:ph><p:extLst mod="2"/></p:ph>',
     ])('拒绝应用属性结构错误 #%#', (body) => invalid(tree(shape(`<p:nvPr>${body}</p:nvPr>`))));
@@ -422,4 +423,20 @@ it('表格错误保留 DrawingMlError 原因，拒绝重复直接表格', () => 
         }),
     );
     expect(() => parse(tree(frame('<a:tbl><a:tblGrid/></a:tbl><a:tbl/>')))).toThrow(PptxError);
+});
+
+it('Strict 画布区分缺省媒体、有效关系与错误关系命名空间', () => {
+    const app = (media: string) =>
+        parse(tree(shape(`<p:nvPr>${media}</p:nvPr>`)), `xmlns:t="${OFFICE_REL_NS}"`, true).spTree
+            .children[0];
+    expect(app('')).toMatchObject({ nvPr: { media: undefined } });
+    expect(app('<a:wavAudioFile r:embed="wav"/>')).toMatchObject({
+        nvPr: { media: { type: 'wavAudioFile', embed: 'wav' } },
+    });
+    expect(() => app('<a:audioFile t:link="wrong"/>')).toThrowError(
+        expect.objectContaining({
+            code: 'INVALID_PRESENTATION',
+            cause: expect.any(DrawingMlError),
+        }),
+    );
 });

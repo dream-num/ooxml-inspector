@@ -3,7 +3,8 @@ import { drawingTextBodyToPlainText } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import { describe, expect, it } from 'vitest';
-import { PRESENTATION_NS } from '../../src/common/namespace.js';
+import { OFFICE_REL_NS, PRESENTATION_NS } from '../../src/common/namespace.js';
+import { openPresentation } from '../../src/index.js';
 import { readCommonSlideData } from '../../src/parts/common-slide/index.js';
 import type { CommonSlideData, ShapeTreeObject } from '../../src/parts/common-slide/index.js';
 
@@ -185,4 +186,29 @@ describe('PowerPoint 原生画布', () => {
         }
         expect(parsedCount).toBe(41);
     });
+});
+
+it.each([
+    ['synthetic', 'rId102', 'rId103'],
+    ['powerpoint-resaved', 'rId2', 'rId1'],
+])('保留 %s 音频文件和扩展的独立关系 ID', (source, link, embed) => {
+    const data = readFileSync(
+        new URL(`../fixtures/${source}/media/audio-relationships.pptx`, import.meta.url),
+    );
+    const pic = openPresentation(data).slideAt(0)?.parts.slide.cSld.spTree.children.at(-1);
+    expect(pic).toMatchObject({
+        type: 'pic',
+        nvPr: {
+            media: { type: 'audioFile', link },
+            extLst: [
+                {
+                    uri: '{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}',
+                },
+            ],
+        },
+    });
+    const media = pic?.type === 'pic' ? pic.nvPr.extLst[0]?.node.children()[0] : undefined;
+    expect(media?.namespace).toBe('http://schemas.microsoft.com/office/powerpoint/2010/main');
+    expect(media?.name).toBe('media');
+    expect(media?.attr('embed', OFFICE_REL_NS)).toBe(embed);
 });
