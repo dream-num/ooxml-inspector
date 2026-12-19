@@ -8,6 +8,7 @@
   - `calcFeatures` 忽略大小写匹配 URI 并保留拼写与 `feature.name` 原文（允许重复）；因规范正文与实测拼写有差异，不按枚举过滤，也不据此推断实际使用了哪些函数（[计算特性实测](../../../research/xlsx/calculation-features.md)）。
   - 同名 `workbookPr` 扩展拆为 `x14WorkbookPr` 与 `x15WorkbookPr`（与标准 `WorkbookPart.workbookPr` 分开），空元素保留对象。`x14WorkbookPr.defaultImageDpi` 按 XSD `unsignedInt` 读取——[Excel 重存样张](../../../research/xlsx/workbook-properties.md)出现过正文未列出的 `330` 和 `32767`，不可按正文枚举拒收；`accuracyVersion` 同理按无符号整数读取。`workbookCompatibilityVersion` 同时存在两版本号时，要求 `setVersion >= warnBelowVersion`。
 - **文件共享设置（`WorkbookPart.fileSharing`）**：空元素保留全字段 `undefined` 的对象；旧式 `reservationPassword` 仅限 Transitional 且保留十六进制大小写；`hashValue`/`saltValue` 去除 XML 空白后走 Base64 校验；不要求属性成组出现，不验证密码（[文件共享实测](../../../research/xlsx/file-sharing.md)）。
+- **工作簿窗口视图**：依据 [Excel 重存实测](../../../research/xlsx/workbook.md#工作簿视图-tabratio-边界输入读取与重存)，按第 3 级放行 `workbookView/@tabRatio` 的无符号小数写法（小数点两侧均为一位或多位数字）。`WorkbookView.tabRatio` 返回 `undefined`，不取整或补默认值，工作簿 Part 记录 `INVALID_VALUE`（`element: 'workbookView'`、`attribute: 'tabRatio'`、`rawValue` 为原文）。合法无符号整数无诊断。放宽仅限该小数写法，其他非法值及自定义视图的校验保持不变。
 - **工作簿与页签自定义视图**：同一集合内 GUID 必须唯一，跨 Part 的 GUID 对应与 `activeSheetId` 留给 Facade。`WorkbookPart.customWorkbookViews`（保留窗口宽高省略态）与 `WorksheetPart.customSheetViews` 省略容器返回 `[]`，显式容器至少含一项；`ChartsheetPart.customSheetViews` 省略返回 `undefined`，允许显式空容器返回 `[]`。两类页签的 `customSheetView.scale` 按 XSD `unsignedInt` 读取（保留显式 `0`）——[Excel 重存结果](../../../research/xlsx/custom-views.md#边界输入读取与重存)包含 `9` 和 `401`，不按正文 10–400 范围拒收。
 
 ## 2. 修订标识（`xr* : uid`）

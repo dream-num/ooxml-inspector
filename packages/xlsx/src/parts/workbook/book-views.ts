@@ -1,6 +1,7 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetTag } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { parseSignedInt, parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readRevisionUid } from '../shared/revision-uid.js';
@@ -27,6 +28,7 @@ export interface WorkbookView {
     readonly yWindow: number | undefined;
     readonly windowWidth: number | undefined;
     readonly windowHeight: number | undefined;
+    /** 无符号整数。非标准无符号小数返回 undefined，原文见工作簿 Part 的 INVALID_VALUE 诊断。 */
     readonly tabRatio: number | undefined;
     readonly firstSheet: number | undefined;
     readonly activeTab: number | undefined;
@@ -38,13 +40,14 @@ const VISIBILITIES = new Set<string>(['visible', 'hidden', 'veryHidden']);
 /**
  * 流式读取 `<bookViews>` 容器节点下的全部 `<workbookView>` 子元素。
  */
-export function readBookViews(r: XmlReader, partPath: string): readonly WorkbookView[] {
+export function readBookViews(r: XmlReader, ctx: PartParseContext): readonly WorkbookView[] {
+    const partPath = ctx.path;
     const views: WorkbookView[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'workbookView')) {
             return;
         }
-        views.push(readWorkbookView(child, partPath));
+        views.push(readWorkbookView(child, ctx));
     });
     if (views.length === 0) {
         throw new XlsxError(
@@ -56,7 +59,8 @@ export function readBookViews(r: XmlReader, partPath: string): readonly Workbook
     return views;
 }
 
-function readWorkbookView(tag: XmlStartTag, partPath: string): WorkbookView {
+function readWorkbookView(tag: XmlStartTag, ctx: PartParseContext): WorkbookView {
+    const partPath = ctx.path;
     const rawVis = tag.attr('visibility');
     let visibility: WorkbookVisibility | undefined;
     if (rawVis !== undefined) {
@@ -89,7 +93,7 @@ function readWorkbookView(tag: XmlStartTag, partPath: string): WorkbookView {
         yWindow: parseOptionalInt(tag.attr('yWindow'), 'yWindow', partPath),
         windowWidth: parseOptionalUint(tag.attr('windowWidth'), 'windowWidth', partPath),
         windowHeight: parseOptionalUint(tag.attr('windowHeight'), 'windowHeight', partPath),
-        tabRatio: parseOptionalUint(tag.attr('tabRatio'), 'tabRatio', partPath),
+        tabRatio: parseTabRatio(tag.attr('tabRatio'), ctx),
         firstSheet: parseOptionalUint(tag.attr('firstSheet'), 'firstSheet', partPath),
         activeTab: parseOptionalUint(tag.attr('activeTab'), 'activeTab', partPath),
         autoFilterDateGrouping: parseOptionalBool(
@@ -98,6 +102,18 @@ function readWorkbookView(tag: XmlStartTag, partPath: string): WorkbookView {
             partPath,
         ),
     };
+}
+
+function parseTabRatio(rawValue: string | undefined, ctx: PartParseContext): number | undefined {
+    if (rawValue !== undefined && /^\d+\.\d+$/.test(rawValue)) {
+        ctx.warn('INVALID_VALUE', 'Expected unsignedInt for tabRatio on <workbookView>', {
+            element: 'workbookView',
+            attribute: 'tabRatio',
+            rawValue,
+        });
+        return undefined;
+    }
+    return parseOptionalUint(rawValue, 'tabRatio', ctx.path);
 }
 
 function parseOptionalInt(

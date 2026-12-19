@@ -3,7 +3,7 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { getRelTagAttr, isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { createXmlPartBase } from '../../common/part-base.js';
+import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
@@ -148,6 +148,7 @@ const beforeCustomViews = new Set([
 export function parseWorkbookPart(part: Part): WorkbookPart {
     const bytes = part.bytes();
     const partPath = part.path;
+    const ctx = new PartParseContext(partPath);
     let fileVersion: FileVersion | undefined;
     let fileSharing: FileSharing | undefined;
     let workbookPr: WorkbookPr | undefined;
@@ -245,7 +246,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                             { path: partPath },
                         );
                     }
-                    bookViews = readBookViews(r, partPath);
+                    bookViews = readBookViews(r, ctx);
                     break;
                 case 'sheets':
                     if (sheets !== undefined) {
@@ -324,7 +325,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
     });
 
     return {
-        ...createXmlPartBase(part, bytes),
+        ...createXmlPartBase(part, bytes, ctx.diagnostics()),
         fileVersion,
         fileSharing,
         workbookPr,

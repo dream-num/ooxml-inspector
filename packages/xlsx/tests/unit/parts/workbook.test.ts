@@ -256,6 +256,42 @@ describe('parts/workbook (parseWorkbookPart)', () => {
     });
 });
 
+describe('工作簿窗口视图 tabRatio', () => {
+    function read(raw: string) {
+        return parseWorkbookPart(
+            makePart(
+                '/xl/book.xml',
+                `<workbook xmlns="${SPREADSHEET_NS}"><bookViews><workbookView tabRatio="${raw}"/></bookViews></workbook>`,
+            ),
+        );
+    }
+
+    it.each(['937.1446608776012', '0.5'])('小数 %s 在诊断中保留原文', (rawValue) => {
+        const part = read(rawValue);
+        expect(part.bookViews[0]?.tabRatio).toBeUndefined();
+        expect(part.diagnostics).toStrictEqual([
+            {
+                code: 'INVALID_VALUE',
+                path: '/xl/book.xml',
+                message: 'Expected unsignedInt for tabRatio on <workbookView>',
+                element: 'workbookView',
+                attribute: 'tabRatio',
+                rawValue,
+            },
+        ]);
+    });
+
+    it('合法整数原样读取且无诊断', () => {
+        const part = read('937');
+        expect(part.bookViews[0]?.tabRatio).toBe(937);
+        expect(part.diagnostics).toEqual([]);
+    });
+
+    it.each(['-1', 'abc', '', '-0.5', '1e2', '4294967296'])('其他非法写法 %s 仍报错', (raw) => {
+        expect(() => read(raw)).toThrowError(expect.objectContaining({ code: 'INVALID_WORKBOOK' }));
+    });
+});
+
 describe('工作簿透视缓存引用', () => {
     function read(children: string) {
         return parseWorkbookPart(
