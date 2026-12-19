@@ -15,5 +15,39 @@ it('原生按段落出现动画保留构建声明和时间节点原文', () => {
     expect(slide.timing?.bldLst).toMatchObject([
         { type: 'bldP', spid: 2, grpId: 0, build: 'p', bldLvl: undefined },
     ]);
+    const root = slide.timing?.tnLst?.[0];
+    if (root?.type !== 'par') expect.fail('缺少并行根节点');
+    expect(root.cTn).toMatchObject({ id: 1, nodeType: 'tmRoot', dur: 'indefinite' });
+    const seq = root.cTn.childTnLst?.[0];
+    if (seq?.type !== 'seq') expect.fail('缺少主序列');
+    expect(seq.nextCondLst).toMatchObject([
+        { evt: 'onNext', delay: 0, trigger: { type: 'tgtEl', target: { type: 'sldTgt' } } },
+    ]);
+    let parent = seq.cTn;
+    for (const id of [3, 4, 5]) {
+        const child = parent.childTnLst?.[0];
+        if (child?.type !== 'par') expect.fail('缺少并行节点');
+        parent = child.cTn;
+        expect(parent.id).toBe(id);
+    }
+    expect(parent).toMatchObject({
+        nodeType: 'clickEffect',
+        grpId: 0,
+        presetClass: 'entr',
+        childTnLst: [
+            {
+                type: 'set',
+                cBhvr: {
+                    cTn: { id: 6, dur: 1, fill: 'hold' },
+                    tgtEl: {
+                        type: 'spTgt',
+                        spid: 2,
+                        target: { type: 'txEl', range: { type: 'pRg', st: 0, end: 0 } },
+                    },
+                    attrNameLst: ['style.visibility'],
+                },
+            },
+        ],
+    });
     expect(slide.xmlDocument().findFirst('tnLst')?.rawStr()).toContain('<p:spTgt spid="2">');
 });

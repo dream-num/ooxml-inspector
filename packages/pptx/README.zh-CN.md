@@ -42,7 +42,7 @@ for (const slide of pres.slides()) {
 | --- | --- | --- |
 | **Facade**（`F*` 高层语义） | 查演示文稿元信息、幻灯片页码与隐藏态、展开 MCE 后的画布对象、形状文本与图片/图表解引用 | `openPresentation()` 返回的 `FPresentation`、`FSlide`、`FSlideObject` |
 | **Part Model**（1:1 OOXML） | 核对原始 `presentation.xml`、形状树、表格、锁定、样式引用、备注页、版式、母版、主题与图表声明 | `pres.parts.*`、`slide.parts.*` 与元素级 `.partModel` |
-| **XML Tree & OPC** | 检查未建模区块（如 `tnLst`）、原始 MCE 分支或包内任意 Part | `xmlDocument()`（Part 级按需缓存）、`pres.rawPackage` |
+| **XML Tree & OPC** | 检查未建模区块（如 `tavLst`）、原始 MCE 分支或包内任意 Part | `xmlDocument()`（Part 级按需缓存）、`pres.rawPackage` |
 
 ## 常见检查任务
 
@@ -108,8 +108,9 @@ if (slide) {
 
     console.log(slide.parts.slide.transition);
     console.log(slide.parts.slide.timing?.bldLst);
-    // 按需读取时间节点
-    console.log(slide.xmlDocument().findFirst('tnLst')?.rawStr());
+    console.log(slide.parts.slide.timing?.tnLst);
+    // 按需读取动画关键帧
+    console.log(slide.xmlDocument().findFirst('tavLst')?.rawStr());
 }
 console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 ```
@@ -143,13 +144,13 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 - **MCE 分支展开**：`slide.objects()` 仅展开受支持命名空间（当前页 Transitional / Strict 核心命名空间与 ChartEx `cx`/`cx1`）命中的生效分支；要求其他扩展命名空间（如 `cx2`）的 `Choice` 会跳过并回落 `Fallback`。检查全部原始分支请访问 `slide.parts.slide.cSld.spTree`、`slide.parts.charts()` 或 `slide.parts.chartExs()`。
 - **主题不回退也不合并覆盖**：`slide.parts.theme()` 仅沿 `slide → slideLayout → slideMaster → theme` 读取，不回退到 `pres.parts.theme()`，也不合并 `themeOverride`；同理 `slide.parts.notesMaster()` 仅沿本页备注页查找，不回退到主 Part 的 `notesMasterId`。
 - **区分省略与默认值**：Part Model 中未声明的属性保留 `undefined`（例如核对文本框是否显式声明 `txBox="0"` 请读 `shape.partModel.cNvSpPr.txBox`）；不计算占位符跨层继承或主题色推导。
-- **未建模载荷**：时间节点 `tnLst` 与批注可通过 `xmlDocument()` 或 `pres.rawPackage` 读取。
+- **未建模载荷**：动画关键帧 `tavLst` 与批注可通过 `xmlDocument()` 或 `pres.rawPackage` 读取。
 
 ## 错误处理
 
 遇到结构非法、损坏关系或缺失目标时立即抛出类型化错误（不静默修复）：
 
-- **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、演示文稿属性、视图属性、幻灯片、版式、母版、备注页及画布对象关系解引用）；图形动画构建、视图几何值、演示文稿属性颜色、画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
+- **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、演示文稿属性、视图属性、幻灯片、版式、母版、备注页及画布对象关系解引用）；时间节点百分比与图形目标、图形动画构建、视图几何值、演示文稿属性颜色、画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
 - **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题、表格样式与图表入口（`theme()`、`tableStyles()`、`charts()`、`chartExs()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
 - **`OpcError`**（来自 `@ooxml-inspector/opc`）：ZIP 损坏、超出 `maxUncompressedBytes`、路径穿越或 `docProps/core.xml` 非法。
 - **`XmlError`**（来自 `@ooxml-inspector/xml`）：XML 语法错误或非法 UTF-8。

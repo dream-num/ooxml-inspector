@@ -2,6 +2,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
 import {
+    type PercentageKind,
     parseAngle,
     parsePercentage,
     parseSignedInt,
@@ -406,6 +407,24 @@ export function parseDrawingCoordinate32(
         : parseSignedInt(raw, context, errorCode, partPath);
 }
 
+function drawingPercentage(
+    kind: PercentageKind,
+    raw: string,
+    dmlNs: string,
+    context: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+) {
+    return parsePercentage(
+        trimXmlWs(raw),
+        dmlNs === DRAWINGML_MAIN_STRICT_NS,
+        kind,
+        context,
+        errorCode,
+        partPath,
+    );
+}
+
 /** ST_PositiveFixedPercentage，单位为千分之一百分点。 @public */
 export function parsePositiveFixedPercentage(
     raw: string,
@@ -414,12 +433,27 @@ export function parsePositiveFixedPercentage(
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): number {
-    return parsePercentage(
-        trimXmlWs(raw),
-        dmlNs === DRAWINGML_MAIN_STRICT_NS,
-        'positiveFixedPercentage',
-        context,
-        errorCode,
-        partPath,
-    );
+    return drawingPercentage('positiveFixedPercentage', raw, dmlNs, context, errorCode, partPath);
+}
+
+/** ST_Percentage，单位为千分之一百分点，可为负值。 @public */
+export function parseDrawingPercentage(
+    raw: string,
+    dmlNs: string,
+    context: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+) {
+    return drawingPercentage('percentage', raw, dmlNs, context, errorCode, partPath);
+}
+
+/** ST_PositivePercentage，单位为千分之一百分点，无 100% 上限。 @public */
+export function parsePositivePercentage(
+    raw: string,
+    dmlNs: string,
+    context: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+) {
+    return drawingPercentage('positivePercentage', raw, dmlNs, context, errorCode, partPath);
 }

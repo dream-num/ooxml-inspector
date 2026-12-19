@@ -26,6 +26,7 @@ describe('动画构建列表', () => {
     it('区分省略时间线、空时间线、空模板列表和重复构建', () => {
         expect(parse('')).toBeUndefined();
         expect(parse('<p:timing/>')).toStrictEqual({
+            tnLst: undefined,
             bldLst: undefined,
             extLst: [],
             extLstMod: undefined,
@@ -71,7 +72,7 @@ describe('动画构建列表', () => {
                 autoUpdateAnimBg: false,
                 rev: true,
                 advAuto: 0,
-                tmplLst: Array(9).fill({ lvl: 0 }),
+                tmplLst: Array(9).fill({ lvl: 0, tnLst: [{ type: 'par', cTn: { id: 1 } }] }),
             },
             { type: 'bldDgm', bld: 'depthByNode' },
             { type: 'bldOleChart', bld: 'series', animBg: false },
