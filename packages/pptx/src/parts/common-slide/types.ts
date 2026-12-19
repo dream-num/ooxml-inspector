@@ -183,8 +183,46 @@ export interface GroupShapeObject extends ShapeBase {
     readonly children: readonly ShapeTreeObject[];
 }
 
+/** 嵌入或链接的 OLE 对象声明，不打开目标。 @public */
+export interface SlideOleObject {
+    readonly type: 'oleObj';
+    readonly spid: string | undefined;
+    readonly name: string | undefined;
+    readonly progId: string | undefined;
+    readonly showAsIcon: boolean | undefined;
+    readonly rId: string | undefined;
+    readonly imgW: number | undefined;
+    readonly imgH: number | undefined;
+    readonly source:
+        | {
+              readonly type: 'embed';
+              readonly followColorScheme: 'none' | 'full' | 'textAndBackground' | undefined;
+              readonly extLst: readonly UnknownExtension[] | undefined;
+          }
+        | {
+              readonly type: 'link';
+              readonly updateAutomatic: boolean | undefined;
+              readonly extLst: readonly UnknownExtension[] | undefined;
+          };
+    readonly pic: PictureObject | undefined;
+}
+
+/** graphicData 内包含 OLE 对象的兼容分支，保留原始顺序。 @public */
+export interface SlideOleAlternateContent {
+    readonly type: 'alternateContent';
+    readonly choices: readonly {
+        readonly requires: string;
+        readonly requiresNamespaces: readonly string[];
+        readonly oleObjects: readonly (SlideOleObject | SlideOleAlternateContent)[];
+    }[];
+    readonly fallback:
+        | { readonly oleObjects: readonly (SlideOleObject | SlideOleAlternateContent)[] }
+        | undefined;
+}
+
 /** @public */
 export interface SlideGraphic {
+    readonly oleObjects: readonly (SlideOleObject | SlideOleAlternateContent)[];
     readonly uri: string;
     /** 直接内嵌的 a:tbl，不解析表格样式继承。 */
     readonly table: DrawingTable | undefined;

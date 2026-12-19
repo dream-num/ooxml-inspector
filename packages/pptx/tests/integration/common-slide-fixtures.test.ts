@@ -250,3 +250,41 @@ it('形状的直接格式与隐藏格式分别保留', () => {
         },
     });
 });
+
+it('原生嵌入工作簿在 VML 分支省略预览，在回退分支独立引用图片', () => {
+    const bytes = readFileSync(
+        new URL(
+            '../fixtures/powerpoint-native/common-slide/embedded-workbook.pptx',
+            import.meta.url,
+        ),
+    );
+    const slide = openPresentation(bytes).slideAt(0)?.parts.slide;
+    const frame = slide?.cSld.spTree.children.find((item) => item.type === 'graphicFrame');
+    const shared = {
+        type: 'oleObj',
+        name: '工作表',
+        progId: 'Excel.Sheet.12',
+        showAsIcon: true,
+        rId: 'rId2',
+        imgW: 965200,
+        imgH: 609600,
+        source: { type: 'embed', followColorScheme: undefined },
+    };
+    expect(frame?.graphic.oleObjects).toMatchObject([
+        {
+            type: 'alternateContent',
+            choices: [
+                {
+                    requires: 'v',
+                    requiresNamespaces: ['urn:schemas-microsoft-com:vml'],
+                    oleObjects: [{ ...shared, pic: undefined }],
+                },
+            ],
+            fallback: {
+                oleObjects: [
+                    { ...shared, pic: { cNvPr: { id: 0 }, blipFill: { blip: { embed: 'rId3' } } } },
+                ],
+            },
+        },
+    ]);
+});

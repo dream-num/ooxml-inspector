@@ -228,6 +228,8 @@ export type {
     ShapeTreeObject,
     SlideBackground,
     SlideGraphic,
+    SlideOleObject,
+    SlideOleAlternateContent,
 } from './parts/common-slide/index.js';
 export type {
     CustomShow,
