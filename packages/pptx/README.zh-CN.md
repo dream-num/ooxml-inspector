@@ -1,14 +1,12 @@
-# `@ooxml-inspector/pptx`
+# @ooxml-inspector/pptx
 
 [English](./README.md) | 中文
 
-纯 TypeScript 实现的 PresentationML（`.pptx` / `.pptm` / `.potx`）只读检查包，提供 **Facade · Part Model · XML Tree** 三层渐进检查视图。
-
-按需检查演示文稿、幻灯片、备注页、版式、母版、主题、形状树、普通图表与 OPC 核心属性。备注母版、讲义母版和批注可通过 `pres.rawPackage` 检查。
+面向测试、评测与导出检查的纯 TypeScript 只读 PowerPoint（`.pptx` / `.pptm` / `.potx`）检查库，既提供高层语义查询，又无损保留底层 OOXML 细节，按需检查演示文稿、幻灯片、备注页、版式、母版、主题与图表。
 
 ## 运行环境与依赖
 
-- **运行环境**：Node.js 20+、Bun 与现代浏览器（ESM，纯 TypeScript/JavaScript，无原生绑定）。
+- **运行环境**：Node.js 20+、Bun 与现代浏览器（纯 ESM，无原生编译依赖）。
 - **Peer Dependencies**：无。
 
 ## 安装
@@ -17,72 +15,150 @@
 pnpm add @ooxml-inspector/pptx
 ```
 
-也可直接安装顶层聚合包 `ooxml-inspector`，并导入 `openPresentation` 或 `ooxml-inspector/pptx`。
+若同时需要检查 `.xlsx`，可直接安装总入口包 `ooxml-inspector`。
 
-## 快速上手
+## 快速开始
+
+```ts
+import { readFileSync } from 'node:fs';
+import { openPresentation } from '@ooxml-inspector/pptx';
+
+const pres = openPresentation(readFileSync('slides.pptx'));
+console.log(pres.slideSize, pres.firstSlideNum, pres.slideCount);
+
+for (const slide of pres.slides()) {
+    console.log(slide.slideNumber, slide.hidden, slide.objects().map((o) => o.kind));
+    for (const shape of slide.shapes()) {
+        console.log(shape.name, shape.isTextBox, shape.text());
+    }
+}
+```
+
+## 三层检查视图
+
+按检查粒度逐层下钻，未访问的幻灯片与关联 Part 不会提前解析：
+
+| 视图 | 适用场景 | 入口 |
+| --- | --- | --- |
+| **Facade**（`F*` 高层语义） | 查演示文稿元信息、幻灯片页码与隐藏态、展开 MCE 后的画布对象、形状文本与图片/图表解引用 | `openPresentation()` 返回的 `FPresentation`、`FSlide`、`FSlideObject` |
+| **Part Model**（1:1 OOXML） | 核对原始 `presentation.xml`、形状树、锁定、样式引用、备注页、版式、母版、主题与图表声明 | `pres.parts.*`、`slide.parts.*` 与元素级 `.partModel` |
+| **XML Tree & OPC** | 检查未建模区块（如 `<a:tbl>`、`transition`、`timing`）、原始 MCE 分支或包内任意 Part | `xmlDocument()`（Part 级按需缓存）、`pres.rawPackage` |
+
+## 常见检查任务
+
+### 1. 幻灯片画布对象、图片与图表
+
+```ts
+const pres = openPresentation(bytes);
+const slide = pres.slideAt(0); // 或 pres.slideById(256)
+
+if (slide) {
+    // objects() 自动展开受支持的 MCE 分支并保留组合层级（group.children()）
+    for (const obj of slide.objects()) {
+        if (obj.kind === 'shape') console.log(obj.name, obj.text(), obj.placeholder?.type);
+        if (obj.kind === 'picture') console.log(obj.name, obj.imagePart()?.path, obj.imageLink());
+        if (obj.kind === 'graphicFrame') console.log(obj.chart()?.path, obj.chartEx()?.path);
+        if (obj.kind === 'contentPart') console.log(obj.targetPart().path);
+    }
+
+    // 顶层子集投影（不拍平组合）
+    console.log(slide.shapes().length, slide.pictures().length);
+}
+```
+
+### 2. 备注页、版式、母版与主题
+
+```ts
+// 演示文稿级母版、版式与主题
+console.log(pres.parts.slideMasters().map((m) => m.clrMap));
+console.log(pres.parts.slideLayouts().map((l) => [l.type, l.cSld.name]));
+console.log(pres.parts.notesMaster()?.notesStyle, pres.parts.handoutMaster()?.clrMap);
+console.log(pres.parts.theme()?.name, pres.parts.coreProperties()?.title);
+
+// 单页级关联（按需沿 slide -> layout -> master -> theme 或 slide -> notesSlide -> notesMaster 解析）
+const slide = pres.slideAt(0);
+if (slide) {
+    console.log(slide.parts.notesSlide()?.cSld.spTree.children);
+    console.log(slide.parts.notesMaster()?.cSld.bg);
+    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.theme()?.name);
+}
+```
+
+### 3. 下钻 Part Model、XML Tree 与 OPC
+
+```ts
+import { drawingTextBodyToPlainText, openPresentation } from '@ooxml-inspector/pptx';
+
+const pres = openPresentation(bytes);
+const slide = pres.slideAt(0);
+
+if (slide) {
+    // 收集该页全部分支的标准图表与扩展图表（保留重复引用）
+    console.log(slide.parts.charts().length, slide.parts.chartExs().length);
+
+    // 任意 DrawingTextBody 均可经纯函数转纯文本
+    for (const obj of slide.parts.notesSlide()?.cSld.spTree.children ?? []) {
+        if (obj.type === 'sp' && obj.txBody) console.log(drawingTextBodyToPlainText(obj.txBody));
+    }
+
+    // 按需读取未建模区块（如切换动画）或包内任意 Part
+    console.log(slide.xmlDocument().findFirst('transition')?.rawStr());
+}
+console.log(pres.rawPackage.part('/ppt/presProps.xml')?.text());
+```
+
+## 支持的 Part 一览
+
+所有读取均经 `openPresentation(bytes, options?)`（`maxUncompressedBytes` 默认 `200 MiB`）进入；完整方法签名与字段定义见随包发布的 TypeScript 类型声明（`.d.ts`）。除 OPC 的 `CoreProperties` 外，每个 Part 模型均实现 `XmlPartModel`（`path`、`rawPart`、`diagnostics`、`xmlDocument()`），未建模 `<p:extLst>` 条目保留为 `UnknownExtension`。
+
+| OOXML Part | 访问入口 | 模型类型 |
+| --- | --- | --- |
+| `ppt/presentation.xml` | `pres.parts.presentation` | `PresentationPart` |
+| `ppt/slides/slide*.xml` | `slide.parts.slide` | `SlidePart` |
+| `ppt/notesSlides/notesSlide*.xml` | `slide.parts.notesSlide()` | `NotesSlidePart` |
+| `ppt/slideLayouts/slideLayout*.xml` | `pres.parts.slideLayouts()` / `slide.parts.slideLayout()` | `SlideLayoutPart` |
+| `ppt/slideMasters/slideMaster*.xml` | `pres.parts.slideMasters()` / `slide.parts.slideMaster()` | `SlideMasterPart` |
+| `ppt/notesMasters/notesMaster*.xml` | `pres.parts.notesMaster()` / `slide.parts.notesMaster()` | `NotesMasterPart` |
+| `ppt/handoutMasters/handoutMaster*.xml` | `pres.parts.handoutMaster()` | `HandoutMasterPart` |
+| `ppt/theme/theme*.xml` | `pres.parts.theme()` / `slide.parts.theme()` | `ThemePart` |
+| `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
+| `ppt/charts/chartEx*.xml` | `slide.parts.chartExs()` | `ChartExPart` |
+| `docProps/core.xml` | `pres.parts.coreProperties()` | `CoreProperties` |
+
+另重导出纯文本辅助函数 `drawingTextBodyToPlainText`。
+
+## 使用边界
+
+- **页码与隐藏页**：`slide.slideNumber` 从 `pres.firstSlideNum`（XML 省略时默认 `1`）起连续编号，隐藏页仍占号；`pres.slideEntries` 仅读取条目元信息，不触发加载幻灯片 Part。
+- **MCE 分支展开**：`slide.objects()` 仅展开受支持命名空间（当前页 Transitional / Strict 核心命名空间与 ChartEx `cx`/`cx1`）命中的生效分支；要求其他扩展命名空间（如 `cx2`）的 `Choice` 会跳过并回落 `Fallback`。检查全部原始分支请访问 `slide.parts.slide.cSld.spTree`、`slide.parts.charts()` 或 `slide.parts.chartExs()`。
+- **主题不回退也不合并覆盖**：`slide.parts.theme()` 仅沿 `slide → slideLayout → slideMaster → theme` 读取，不回退到 `pres.parts.theme()`，也不合并 `themeOverride`；同理 `slide.parts.notesMaster()` 仅沿本页备注页查找，不回退到主 Part 的 `notesMasterId`。
+- **区分省略与默认值**：Part Model 中未声明的属性保留 `undefined`（例如核对文本框是否显式声明 `txBox="0"` 请读 `shape.partModel.cNvSpPr.txBox`）；不计算占位符跨层继承或主题色推导。
+- **未建模载荷**：表格 `<a:tbl>`、切换动画 `transition`、时间线 `timing`、批注与演示/视图属性可通过 `xmlDocument()` 或 `pres.rawPackage` 读取。
+
+## 错误处理
+
+遇到结构非法、损坏关系或缺失目标时立即抛出类型化错误（不静默修复）：
+
+- **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、幻灯片、版式、母版、备注页及画布对象关系解引用）；画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
+- **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题与图表入口（`theme()`、`charts()`、`chartExs()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
+- **`OpcError`**（来自 `@ooxml-inspector/opc`）：ZIP 损坏、超出 `maxUncompressedBytes`、路径穿越或 `docProps/core.xml` 非法。
+- **`XmlError`**（来自 `@ooxml-inspector/xml`）：XML 语法错误或非法 UTF-8。
+
+已显式放行的第三方非标写法（经桌面 PowerPoint 实测无修复弹窗打开）不会抛错，而是以 `PartDiagnostic` 记录于各 Part 的 `diagnostics` 数组，并经 `pres.diagnostics()` 只读聚合截至当前已加载的 Part 诊断（不触发未访问 Part 的解析）。
 
 ```ts
 import { DrawingMlError, openPresentation, PptxError } from '@ooxml-inspector/pptx';
 
 try {
-    const pres = openPresentation(bytes);
-
-    // 1. Facade：画布尺寸、备注尺寸、起始页码与按文档顺序排列的幻灯片条目
-    console.log(pres.slideSize, pres.notesSize, pres.firstSlideNum, pres.slideCount);
-    console.log(pres.slideEntries);
-
-    // 2. Part Model：1:1 忠实的 presentation.xml、母版、版式、主题与 OPC 核心属性
-    console.log(pres.parts.presentation.sldMasterIds);
-    console.log(pres.parts.slideMasters(), pres.parts.slideLayouts(), pres.parts.theme());
-    console.log(pres.parts.presentation.firstSlideNum); // XML 省略时保持 undefined
-    console.log(pres.parts.coreProperties()?.title);
-
-    // 3. 幻灯片与关联 Part：按需加载 FSlide 及其备注页、版式、母版、主题与图表
-    const slide = pres.slideAt(0);
-    if (slide) {
-        console.log(slide.slideNumber, slide.hidden, slide.objects().map(o => o.kind));
-        for (const shape of slide.shapes()) console.log(shape.name, shape.text());
-        console.log(slide.parts.notesSlide()?.cSld.spTree.children);
-        console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.slideMaster()?.clrMap, slide.parts.theme());
-        console.log(slide.slideId, slide.path, slide.parts.slide.cSld.spTree.children);
-        console.log(slide.parts.slide.clrMapOvr, slide.parts.charts());
-        console.log(slide.xmlDocument().findFirst('transition')?.rawStr());
-    }
-
-    // 4. XML Tree 与 OPC：Part 级按需 XmlDocument 与底层 OPC 包
-    console.log(pres.xmlDocument().findFirst('defaultTextStyle')?.rawStr());
-    console.log(pres.parts.slideMasters()[0]?.xmlDocument().findFirst('txStyles')?.rawStr());
-    console.log(pres.rawPackage.part('/ppt/notesMasters/notesMaster1.xml')?.text());
+    const pres = openPresentation(bytes, { maxUncompressedBytes: 50 * 1024 * 1024 });
+    console.log(pres.slideAt(0)?.shapes().length);
 } catch (err) {
     if (err instanceof PptxError || err instanceof DrawingMlError) {
         console.error(err.code, err.path, err.message);
-    } else {
-        throw err;
     }
 }
 ```
 
-`slideEntries` 仅读取条目元信息。`slideAt(index)` 从 0 开始计数，`slideById(id)` 按幻灯片 ID 查找，未命中时均返回 `undefined`。`slides()` 按文档顺序加载所有页面。无效关系抛出 `MISSING_SLIDE_PART`，幻灯片声明非法抛出 `INVALID_SLIDE`。
+## 许可
 
-`slide.slideNumber` 从 `firstSlideNum` 开始，隐藏页仍占号。`objects()` 按声明顺序展开 `<mc:AlternateContent>`，选取首个所有 `Requires` 命名空间均属于当前页 Transitional / Strict 核心 PresentationML、DrawingML、Chart 与关系命名空间的 `Choice`，否则落回 `Fallback`；全部原始分支仍保留在 `slide.parts.slide.cSld.spTree`。组合通过 `children()` 逐层读取。`shapes()` 和 `pictures()` 仅返回顶层对象。`shape.text()` 在没有文本体时返回 `undefined`，空段落返回空串。其他文本体可用 `drawingTextBodyToPlainText` 转换。
-
-`imagePart()` 读取内嵌图片，`imageLink()` 返回外链原始目标或内链规范路径，`targetPart()` 读取内容部件。无效引用在调用时抛出 `INVALID_SLIDE`。`graphicFrame.chart()` 只读取当前框架的标准图表并与 `slide.parts.charts()` 共享缓存，无效图表引用抛出 `DrawingMlError('INVALID_CHART')`，表格与 ChartEx 框架返回 `undefined`。
-
-`pres.parts.slideMasters()` 和 `slideLayouts()` 按母版及其版式引用的文档顺序返回模型，保留重复引用。`pres.parts.theme()` 读取主 Part 直接关联的主题。`slide.parts.theme()` 经本页版式和母版读取主题，不回退到主 Part 的主题，也不合并 `themeOverride`。单条关系缺失时返回 `undefined`。同一演示文稿内的入口按规范路径共享实例。版式和母版错误分别抛出 `INVALID_SLIDE_LAYOUT` 和 `INVALID_SLIDE_MASTER`，主题错误抛出 `DrawingMlError('INVALID_THEME')`。
-
-`slide.parts.notesSlide()` 返回关联的 `NotesSlidePart`，没有备注关系时返回 `undefined`。通过 `cSld.spTree.children` 中的形状检查占位符声明与文本。单页备注关系多条、目标为外部或缺失、备注页声明非法时抛出 `INVALID_NOTES_SLIDE`。
-
-`slide.parts.charts()` 遍历组合图形及全部兼容分支，按声明顺序返回普通图表，保留重复引用。扩展图表引用见 `SlideGraphic.chartExRId`。普通图表关系无效时抛出 `DrawingMlError('INVALID_CHART')`。所有入口遇到的底层 `OpcError` 与 `XmlError` 均原样透出。
-
-## 公开导出
-
-- **入口与 Facade**：`openPresentation`、`FPresentation`、`OpenPresentationOptions`、`PresentationParts`、`PresentationSlideEntry`、`FSlide`、`SlideParts`
-- **画布对象与文本**：`FSlideObject`、`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame`、`FContentPart`、`drawingTextBodyToPlainText`
-- **Part Model**：`PresentationPart`、`SlidePart`、`SlideExtension`、`NotesSlidePart`、`NotesSlideExtension`、`ColorMappingOverride`、`ColorMapping`、`CommonSlideData`、`ShapeTreeObject`、`SlideGraphic`、`ChartPart`、`SlideMasterIdEntry`、`NotesMasterIdEntry`、`HandoutMasterIdEntry`、`SlideIdEntry`、`SlideSize`、`SlideSizeType`、`NotesSize`、`PresentationConformance`、`PresentationExtension`、`UnknownExtension`、`XmlPartModel`，以及相关画布与 DrawingML 数据类型（见 `.d.ts`）
-- **版式与母版**：`SlideLayoutPart`、`SlideLayoutType`、`SlideLayoutExtension`、`SlideMasterPart`、`SlideMasterExtension`、`SlideLayoutIdEntry`、`SlideHeaderFooter`、`HeaderFooterExtension`
-- **主题**：`ThemePart`、`ThemeElements`、`ThemeFont`、`ThemeFontScheme`、`ThemeFormatScheme`、`FontCollection`、`SupplementalFont`、`ColorScheme`、`CustomColor`、`ExtraColorScheme`
-- **错误类型**：`PptxError`、`PptxErrorCode`、`PptxErrorOptions`、`DrawingMlError`、`DrawingMlErrorCode`、`DrawingMlErrorOptions`
-
-## 许可证
-
-[MIT](../../LICENSE)
+MIT

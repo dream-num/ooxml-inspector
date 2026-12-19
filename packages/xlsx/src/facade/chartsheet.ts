@@ -5,6 +5,9 @@ import type { XmlDocument } from '@ooxml-inspector/xml';
 import type { ChartsheetPart } from '../parts/chartsheet/index.js';
 import type { DrawingPart } from '../parts/drawing/index.js';
 import type { SheetState } from '../parts/workbook/index.js';
+import { wrapDrawingObjects } from './drawing.js';
+import type { FDrawingObject, FDrawingPicture, FDrawingShape } from './drawing.js';
+import type { WorkbookRelLoader } from './workbook/rel-loader.js';
 
 /**
  * 图表工作表及关联子 Part 的 1:1 OOXML Part Model 统一按需访问入口（挂载在 `cs.parts`）。
@@ -18,7 +21,7 @@ export interface ChartsheetParts {
     /** 按锚点顺序按需流式解析并缓存当前图表工作表绘图内各分支引用的普通图表 Part（`xl/charts/chart*.xml`）。 */
     charts(): readonly ChartPart[];
     /** 按锚点和各分支声明顺序读取 ChartEx 部件，保留重复引用。 */
-    chartEx(): readonly ChartExPart[];
+    chartExs(): readonly ChartExPart[];
 }
 
 /**
@@ -27,12 +30,15 @@ export interface ChartsheetParts {
  * @public
  */
 export class FChartsheet {
-    private readonly resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart;
-    private readonly getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[];
-    private readonly getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[];
-    private cachedDrawingPart: DrawingPart | undefined;
+    private readonly relLoader: WorkbookRelLoader;
+    private cachedDrawingVariant:
+        | { readonly drawing: DrawingPart; readonly strict: boolean }
+        | undefined;
     private cachedChartParts: readonly ChartPart[] | undefined;
     private cachedChartExParts: readonly ChartExPart[] | undefined;
+    private cachedDrawingObjects: readonly FDrawingObject[] | undefined;
+    private cachedShapes: readonly FDrawingShape[] | undefined;
+    private cachedPictures: readonly FDrawingPicture[] | undefined;
 
     /** 页签类型判别字面量（与 `FWorksheet` 构成判别联合 `FSheet`）。 */
     readonly kind = 'chartsheet' as const;
@@ -58,9 +64,7 @@ export class FChartsheet {
         sheetId: number,
         state: SheetState,
         part: ChartsheetPart,
-        resolveDrawing: (ownerRawPart: Part, rId: string) => DrawingPart,
-        getDrawingChartParts: (drawing: DrawingPart) => readonly ChartPart[],
-        getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[],
+        relLoader: WorkbookRelLoader,
     ) {
         this.tabIndex = tabIndex;
         this.name = name;
@@ -68,15 +72,43 @@ export class FChartsheet {
         this.state = state;
         this.path = part.path;
         this.rawPart = part.rawPart;
-        this.resolveDrawing = resolveDrawing;
-        this.getDrawingChartParts = getDrawingChartParts;
-        this.getChartExParts = getChartExParts;
+        this.relLoader = relLoader;
         this.parts = {
             chartsheet: part,
-            drawing: () => this.loadDrawingPart(),
+            drawing: () => this.loadDrawingVariant().drawing,
             charts: () => this.loadChartParts(),
-            chartEx: () => this.loadChartExParts(),
+            chartExs: () => this.loadChartExParts(),
         };
+    }
+
+    /** 按文档顺序展开 MCE 兼容分支后返回当前图表工作表的顶层绘图对象（保留组合层级）。 */
+    drawingObjects(): readonly FDrawingObject[] {
+        if (this.cachedDrawingObjects === undefined) {
+            const { drawing, strict } = this.loadDrawingVariant();
+            this.cachedDrawingObjects = wrapDrawingObjects(
+                drawing,
+                strict,
+                (rId) => this.relLoader.resolveSingleChart(drawing, rId),
+                (rId) => this.relLoader.resolveSingleChartEx(drawing, rId),
+            );
+        }
+        return this.cachedDrawingObjects;
+    }
+
+    /** 仅返回直接顶层形状对象的子集投影（不拍平组合图形）。 */
+    shapes(): readonly FDrawingShape[] {
+        this.cachedShapes ??= this.drawingObjects().filter(
+            (object): object is FDrawingShape => object.kind === 'shape',
+        );
+        return this.cachedShapes;
+    }
+
+    /** 仅返回直接顶层图片对象的子集投影（不拍平组合图形）。 */
+    pictures(): readonly FDrawingPicture[] {
+        this.cachedPictures ??= this.drawingObjects().filter(
+            (object): object is FDrawingPicture => object.kind === 'picture',
+        );
+        return this.cachedPictures;
     }
 
     /** 首次调用时按需解析并缓存图表工作表底层 `XmlDocument`。 */
@@ -84,20 +116,23 @@ export class FChartsheet {
         return this.parts.chartsheet.xmlDocument();
     }
 
-    private loadDrawingPart(): DrawingPart {
-        if (this.cachedDrawingPart !== undefined) {
-            return this.cachedDrawingPart;
+    private loadDrawingVariant(): { readonly drawing: DrawingPart; readonly strict: boolean } {
+        if (this.cachedDrawingVariant !== undefined) {
+            return this.cachedDrawingVariant;
         }
-        const parsed = this.resolveDrawing(this.rawPart, this.parts.chartsheet.drawing.rId);
-        this.cachedDrawingPart = parsed;
-        return parsed;
+        const loaded = this.relLoader.resolveDrawingWithVariantForPart(
+            this.rawPart,
+            this.parts.chartsheet.drawing.rId,
+        );
+        this.cachedDrawingVariant = loaded;
+        return loaded;
     }
 
     private loadChartParts(): readonly ChartPart[] {
         if (this.cachedChartParts !== undefined) {
             return this.cachedChartParts;
         }
-        const charts = this.getDrawingChartParts(this.loadDrawingPart());
+        const charts = this.relLoader.resolveChartsForDrawing(this.loadDrawingVariant().drawing);
         this.cachedChartParts = charts;
         return charts;
     }
@@ -106,7 +141,7 @@ export class FChartsheet {
         if (this.cachedChartExParts !== undefined) {
             return this.cachedChartExParts;
         }
-        const charts = this.getChartExParts(this.loadDrawingPart());
+        const charts = this.relLoader.resolveChartExParts(this.loadDrawingVariant().drawing);
         this.cachedChartExParts = charts;
         return charts;
     }

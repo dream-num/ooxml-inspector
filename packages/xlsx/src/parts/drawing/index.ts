@@ -5,7 +5,6 @@ import {
     DRAWINGML_MAIN_NS,
     DRAWINGML_MAIN_STRICT_NS,
     DrawingMlError,
-    parseDrawingCoordinate,
     readDrawingBlipFill,
     readDrawingGroupShapeProperties,
     readDrawingNonVisualConnectorProps,
@@ -23,7 +22,6 @@ import {
 } from '@ooxml-inspector/drawingml';
 import type {
     DrawingBlipFill,
-    DrawingCoordinate,
     DrawingGroupShapeProperties,
     DrawingMlErrorCode,
     DrawingNonVisualConnectorProps,
@@ -44,28 +42,17 @@ import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
+import { type DrawingMarker, XDR_NS, XDR_STRICT_NS, readMarker } from '../shared/drawing-marker.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { MC_NS, readAlternatives } from '../shared/mce.js';
 
-const SLICER_NS = 'http://schemas.microsoft.com/office/drawing/2010/slicer';
-const XDR_NS = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
-const XDR_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing';
-
-/**
- * 单元格锚点坐标（`<xdr:from>` / `<xdr:to>`，ECMA-376 Part 1 §20.5.2.15 `CT_Marker`）。
- * `col` 与 `row` 为 0-based 整数索引；`colOff` 与 `rowOff` 为 EMU 偏移量（或度量串）。
- * @public
- */
-export interface DrawingMarker {
-    readonly col: number;
-    readonly colOff: DrawingCoordinate;
-    readonly row: number;
-    readonly rowOff: DrawingCoordinate;
-}
+export const SLICER_NS = 'http://schemas.microsoft.com/office/drawing/2010/slicer';
+export { XDR_NS, XDR_STRICT_NS } from '../shared/drawing-marker.js';
+export type { DrawingMarker } from '../shared/drawing-marker.js';
 
 /**
  * 双单元格锚点编辑行为（`ST_EditAs`，ECMA-376 Part 1 §20.5.3.2）。
@@ -312,17 +299,26 @@ const OBJECT_NAMES = new Set<string>([
     'pic',
     'contentPart',
 ]);
-const XML_INT_PATTERN = /^[+-]?\d+$/;
-const MAX_SIGNED_INT = 2147483647;
 const MAX_OBJECT_DEPTH = 32;
 
 /**
  * 流式解析 `xl/drawings/drawing*.xml` 为忠实的 {@link DrawingPart}。
  */
 export function parseDrawingPart(part: Part): DrawingPart {
+    return parseDrawingPartWithVariant(part).drawing;
+}
+
+/**
+ * 流式解析 `xl/drawings/drawing*.xml` 并返回根节点是否属于 Strict 变体。
+ */
+export function parseDrawingPartWithVariant(part: Part): {
+    readonly drawing: DrawingPart;
+    readonly strict: boolean;
+} {
     const bytes = part.bytes();
     const partPath = part.path;
     let anchors: DrawingAnchorEntry[] = [];
+    let strict = false;
 
     try {
         readXmlBytes(bytes, (r) => {
@@ -337,12 +333,12 @@ export function parseDrawingPart(part: Part): DrawingPart {
                     { path: partPath },
                 );
             }
-            const isStrict = root.namespace === XDR_STRICT_NS;
+            strict = root.namespace === XDR_STRICT_NS;
             const ns: DrawingNsContext = {
                 xdrNs: root.namespace,
-                dmlNs: isStrict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS,
-                chartNs: isStrict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS,
-                relNs: isStrict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS,
+                dmlNs: strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS,
+                chartNs: strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS,
+                relNs: strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS,
             };
 
             anchors = readAnchorEntries(r, ns, partPath, 0);
@@ -358,10 +354,11 @@ export function parseDrawingPart(part: Part): DrawingPart {
     }
 
     return {
-        path: partPath,
-        rawPart: part,
-        anchors,
-        xmlDocument: createLazyXmlDocument(bytes),
+        drawing: {
+            ...createXmlPartBase(part, bytes),
+            anchors,
+        },
+        strict,
     };
 }
 
@@ -436,12 +433,12 @@ function readTwoCellAnchor(
         }
         if (child.name === 'from' && stage === 0) {
             stage = 1;
-            from = readMarker(r, ns, 'from', partPath);
+            from = readMarker(r, ns.xdrNs, 'from', partPath);
             return;
         }
         if (child.name === 'to' && stage === 1) {
             stage = 2;
-            to = readMarker(r, ns, 'to', partPath);
+            to = readMarker(r, ns.xdrNs, 'to', partPath);
             return;
         }
         if ((OBJECT_NAMES.has(child.name) || isAlternateContent(child)) && stage === 2) {
@@ -495,7 +492,7 @@ function readOneCellAnchor(
         }
         if (child.name === 'from' && stage === 0) {
             stage = 1;
-            from = readMarker(r, ns, 'from', partPath);
+            from = readMarker(r, ns.xdrNs, 'from', partPath);
             return;
         }
         if (child.name === 'ext' && stage === 1) {
@@ -593,69 +590,6 @@ function readAbsoluteAnchor(
     }
 
     return { type: 'absoluteAnchor', pos, ext, object, clientData };
-}
-
-function readMarker(
-    r: XmlReader,
-    ns: DrawingNsContext,
-    name: 'from' | 'to',
-    partPath: string,
-): DrawingMarker {
-    let col: number | undefined;
-    let colOff: DrawingCoordinate | undefined;
-    let row: number | undefined;
-    let rowOff: DrawingCoordinate | undefined;
-    let stage = 0;
-
-    r.readChildren((child) => {
-        if (child.namespace !== ns.xdrNs) {
-            return;
-        }
-        if (child.name === 'col' && stage === 0) {
-            stage = 1;
-            col = parseNonNegInt(r.readText(), `<xdr:${name}>/<xdr:col>`, partPath);
-            return;
-        }
-        if (child.name === 'colOff' && stage === 1) {
-            stage = 2;
-            colOff = parseDrawingCoordinate(
-                r.readText(),
-                `<xdr:${name}>/<xdr:colOff>`,
-                'INVALID_DRAWING',
-                partPath,
-            );
-            return;
-        }
-        if (child.name === 'row' && stage === 2) {
-            stage = 3;
-            row = parseNonNegInt(r.readText(), `<xdr:${name}>/<xdr:row>`, partPath);
-            return;
-        }
-        if (child.name === 'rowOff' && stage === 3) {
-            stage = 4;
-            rowOff = parseDrawingCoordinate(
-                r.readText(),
-                `<xdr:${name}>/<xdr:rowOff>`,
-                'INVALID_DRAWING',
-                partPath,
-            );
-            return;
-        }
-        throw new XlsxError(
-            'INVALID_DRAWING',
-            `Unexpected or out-of-order <xdr:${child.name}> in <xdr:${name}> in ${partPath}`,
-            { path: partPath },
-        );
-    });
-
-    if (col === undefined || colOff === undefined || row === undefined || rowOff === undefined) {
-        throw new XlsxError(
-            'INVALID_DRAWING',
-            `<xdr:${name}> requires col, colOff, row, and rowOff in ${partPath}`,
-            { path: partPath },
-        );
-    }
-    return { col, colOff, row, rowOff };
 }
 
 function readClientData(tag: XmlStartTag, partPath: string): DrawingClientData {
@@ -1268,26 +1202,6 @@ function readNvContainer<T>(
 
 function trimXmlWs(raw: string): string {
     return raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
-}
-
-function parseNonNegInt(raw: string, context: string, partPath: string): number {
-    const trimmed = trimXmlWs(raw);
-    if (!XML_INT_PATTERN.test(trimmed)) {
-        throw new XlsxError(
-            'INVALID_DRAWING',
-            `Invalid integer ${JSON.stringify(raw)} on ${context} in ${partPath}`,
-            { path: partPath },
-        );
-    }
-    const n = Number(trimmed);
-    if (!Number.isSafeInteger(n) || n < 0 || n > MAX_SIGNED_INT) {
-        throw new XlsxError(
-            'INVALID_DRAWING',
-            `Integer out of range ${JSON.stringify(raw)} on ${context} in ${partPath}`,
-            { path: partPath },
-        );
-    }
-    return n === 0 ? 0 : n;
 }
 
 function parseOptionalBool(

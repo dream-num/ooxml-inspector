@@ -94,6 +94,18 @@ export function readChartUnsignedInt(
     return n;
 }
 
+const INT32_MIN = -2147483648;
+const UINT32_MAX = 4294967295;
+
+/**
+ * 读取图表坐标轴标识（`<c:axId>` / `<c:crossAx>`）。
+ * XSD 声明为 `xsd:unsignedInt`（`0..4294967295`），但 PowerPoint 16 原生写出且桌面 PowerPoint/Excel
+ * 重存均原样保留有符号 32 位负整数（`-2147483648..-1`），故接受两者并集并忠实保留原值。
+ */
+export function readChartAxisId(tag: XmlStartTag, context: string, partPath: string): number {
+    return readChartSignedInt(tag, context, partPath, INT32_MIN, UINT32_MAX);
+}
+
 /** 读取有符号整数元素（如 `CT_RotX`，`[-90, 90]`）。 */
 export function readChartSignedInt(
     tag: XmlStartTag,

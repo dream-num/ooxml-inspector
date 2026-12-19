@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { openPresentation, openWorkbook, pptx, xlsx } from '../src/index.js';
+import type { PartDiagnostic, PartDiagnosticCode } from '../src/index.js';
 import type { FSlideObject } from '../src/pptx.js';
 import * as pptxSubpath from '../src/pptx.js';
 import { FPresentation, FSlide, openPresentation as openPptxFromSubpath } from '../src/pptx.js';
@@ -11,6 +12,13 @@ import type {
     FAlignment,
     FBorder,
     FBorderSide,
+    FConditionalFormatting,
+    FConditionalFormattingRule,
+    FDataValidation,
+    FDifferentialStyle,
+    FDrawingAnchor,
+    FDrawingClientData,
+    FDrawingObject,
     FFill,
     FFont,
     FGradientFill,
@@ -20,6 +28,7 @@ import type {
     FProtection,
     FStyleColor,
 } from '../src/xlsx.js';
+import * as xlsxSubpath from '../src/xlsx.js';
 import { FCol, FWorkbook, openWorkbook as openFromSubpath } from '../src/xlsx.js';
 
 const fixturePath = path.resolve(
@@ -45,6 +54,49 @@ describe('ooxml-inspector aggregate entry', () => {
         const f1 = wb3.worksheetAt(0)?.cell('F1');
         expect(f1?.value).toBe('#DIV/0!');
         expect(f1?.valueType).toBe('error');
+        expect(wb1.diagnostics()).toEqual([]);
+        expectTypeOf<PartDiagnostic>().toEqualTypeOf<xlsx.PartDiagnostic>();
+        expectTypeOf<PartDiagnostic>().toEqualTypeOf<pptx.PartDiagnostic>();
+        expectTypeOf<PartDiagnosticCode>().toEqualTypeOf<xlsx.PartDiagnosticCode>();
+        expectTypeOf<PartDiagnosticCode>().toEqualTypeOf<pptx.PartDiagnosticCode>();
+        expectTypeOf(wb1.diagnostics()).toEqualTypeOf<readonly PartDiagnostic[]>();
+    });
+
+    it('通过聚合入口查询标准与跨表数据验证', () => {
+        const bytes = fs.readFileSync(
+            path.join(path.dirname(fixturePath), 'cross-sheet-validation.xlsx'),
+        );
+        const ws = openFromSubpath(bytes).worksheet('Entry');
+        if (!ws) throw new Error('缺少 Entry 工作表');
+        expectTypeOf<FDataValidation>().toEqualTypeOf<xlsx.FDataValidation>();
+        expectTypeOf(ws.dataValidations()).toEqualTypeOf<readonly FDataValidation[]>();
+        const hits = ws.cell('B3').dataValidations();
+        expectTypeOf(hits).toEqualTypeOf<readonly FDataValidation[]>();
+        expect(ws.dataValidations().map((rule) => rule.source)).toEqual(['standard', 'x14', 'x14']);
+        expect(hits[0]).toBe(ws.dataValidations()[1]);
+        expect(hits[0]?.formula1).toBe("'Source Data'!$A$1:$A$3");
+    });
+
+    it('通过聚合入口读取条件格式与差量格式', () => {
+        const bytes = fs.readFileSync(
+            path.join(path.dirname(fixturePath), '../styles/conditional-table-formats.xlsx'),
+        );
+        const ws = openFromSubpath(bytes).worksheetAt(0);
+        if (!ws) throw new Error('缺少工作表');
+        expectTypeOf<FConditionalFormatting>().toEqualTypeOf<xlsx.FConditionalFormatting>();
+        expectTypeOf<FConditionalFormattingRule>().toEqualTypeOf<xlsx.FConditionalFormattingRule>();
+        expectTypeOf<FDifferentialStyle>().toEqualTypeOf<xlsx.FDifferentialStyle>();
+        expectTypeOf(ws.conditionalFormattings()).toEqualTypeOf<
+            readonly FConditionalFormatting[]
+        >();
+        const block = ws.cell('B2').conditionalFormattings()[0];
+        expect(block).toBe(ws.conditionalFormattings()[0]);
+        expectTypeOf(block?.rules).toEqualTypeOf<
+            readonly FConditionalFormattingRule[] | undefined
+        >();
+        const style = block?.rules[0]?.style();
+        expectTypeOf(style).toEqualTypeOf<FDifferentialStyle | undefined>();
+        expect(style?.font?.bold).toBe(true);
     });
 
     it('re-exports pptx via root entry, pptx namespace, and ./pptx subpath', () => {
@@ -66,6 +118,8 @@ describe('ooxml-inspector aggregate entry', () => {
         expect(p2.slideById(257)).toBeInstanceOf(FSlide);
         expect(p3.slides()[0]?.parts.slide.clrMapOvr).toEqual({ type: 'master' });
         expect(p3.slideAt(0)?.parts.charts()).toEqual([]);
+        expect(p1.diagnostics()).toEqual([]);
+        expectTypeOf(p1.diagnostics()).toEqualTypeOf<readonly PartDiagnostic[]>();
         expectTypeOf(p3.slides()).toEqualTypeOf<readonly pptx.FSlide[]>();
         expectTypeOf<FSlideObject>().toEqualTypeOf<pptx.FSlideObject>();
         expectTypeOf(p3.slides()[0]?.objects()).toEqualTypeOf<
@@ -145,4 +199,35 @@ it('公开入口保留 Excel 原生样张的旋转编码和保护声明', () => 
     const protection = cell?.declaredStyle()?.protection;
     expect(protection).toMatchObject({ locked: false, hidden: true });
     expect(protection?.partModel).toBe(cell?.style()?.partModel.protection);
+});
+
+it('公开入口重导出 XLSX 绘图对象门面并支持真机样张查询', () => {
+    const wb = openFromSubpath(
+        fs.readFileSync(
+            new URL(
+                '../../xlsx/tests/fixtures/excel-native/drawing/shapes-chart-picture.xlsx',
+                import.meta.url,
+            ),
+        ),
+    );
+    const ws = wb.worksheetAt(0);
+    expectTypeOf<FDrawingObject>().toEqualTypeOf<xlsx.FDrawingObject>();
+    expectTypeOf<FDrawingAnchor>().toEqualTypeOf<xlsx.FDrawingAnchor>();
+    expectTypeOf<FDrawingClientData>().toEqualTypeOf<xlsx.FDrawingClientData>();
+    expectTypeOf(ws?.drawingObjects()).toEqualTypeOf<readonly FDrawingObject[] | undefined>();
+    for (const key of [
+        'FDrawingShape',
+        'FDrawingPicture',
+        'FDrawingConnector',
+        'FDrawingGroupShape',
+        'FDrawingGraphicFrame',
+        'FDrawingContentPart',
+    ] as const) {
+        expect(xlsxSubpath[key]).toBeTypeOf('function');
+        expect(xlsx[key]).toBe(xlsxSubpath[key]);
+    }
+    const shape = ws?.shapes()[0];
+    expect(shape).toBeInstanceOf(xlsxSubpath.FDrawingShape);
+    expect(shape?.text()).toBe('Hello Drawing');
+    expect(ws?.pictures()[0]).toBeInstanceOf(xlsxSubpath.FDrawingPicture);
 });

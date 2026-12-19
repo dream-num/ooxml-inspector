@@ -210,6 +210,29 @@ export function parseSqref(raw: string): readonly CellRange[] | undefined {
     return ranges;
 }
 
+const ABSOLUTE_CELL_RANGE_PATTERN = /^\$?[A-Za-z]+\$?\d+(?::\$?[A-Za-z]+\$?\d+)?$/;
+
+export interface LenientCellRange {
+    readonly range: CellRange;
+    readonly hadAbsolute: boolean;
+}
+
+/**
+ * 解析允许第三方绝对引用 `$` 标记的 A1 区域（如 `"$A$3:$I$9"`）。
+ * `$` 仅允许出现在列/行前且去掉 `$` 后仍须满足 `parseCellRange` 的安全整数与顺序约束。
+ */
+export function parseLenientCellRange(raw: string): LenientCellRange | undefined {
+    if (!raw.includes('$')) {
+        const range = parseCellRange(raw);
+        return range !== undefined ? { range, hadAbsolute: false } : undefined;
+    }
+    if (!ABSOLUTE_CELL_RANGE_PATTERN.test(raw)) {
+        return undefined;
+    }
+    const range = parseCellRange(raw.replaceAll('$', ''));
+    return range !== undefined ? { range, hadAbsolute: true } : undefined;
+}
+
 /** 校验来源区域，允许绝对标记，保留调用方持有的引用原文。 */
 export function validSourceRef(ref: string): boolean {
     if (!ref.includes('$')) return parseCellRange(ref) !== undefined;

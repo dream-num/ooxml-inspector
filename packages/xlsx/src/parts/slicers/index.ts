@@ -2,7 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 import { X14 } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
@@ -61,7 +61,10 @@ export function parseSlicersPart(part: Part): SlicersPart {
         if (!slicers.length) throw invalid(path, 'Missing x14:slicer');
         if (uids.size && uids.size !== slicers.length)
             throw invalid(path, 'Missing xr10:uid in x14:slicers');
-        return { path, rawPart: part, xmlDocument: createLazyXmlDocument(bytes), slicers };
+        return {
+            ...createXmlPartBase(part, bytes),
+            slicers,
+        };
     });
 }
 

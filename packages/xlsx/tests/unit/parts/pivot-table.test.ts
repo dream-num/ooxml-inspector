@@ -2,6 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import {
+    SPREADSHEET_NS,
     SPREADSHEET_STRICT_NS as ns,
     OFFICE_REL_STRICT_NS as rel,
 } from '../../../src/common/namespace.js';
@@ -93,7 +94,9 @@ describe('工作表透视表定义', () => {
             colPageCount: undefined,
         });
         expect(pt?.extLst).toMatchObject([{ type: 'unknown', uri: 'root' }]);
-        expect(pt?.extLst[0]?.node.findFirst('value')?.namespace).toBe('urn:test');
+        const ext = pt?.extLst[0];
+        if (ext?.type !== 'unknown') throw new Error('缺少未知扩展');
+        expect(ext.node.findFirst('value')?.namespace).toBe('urn:test');
         expect(pt?.xmlDocument().findFirst('pivotField')?.attr('axis')).toBe('axisRow');
         expect(pt?.xmlDocument()).toBe(pt?.xmlDocument());
     });
@@ -110,7 +113,7 @@ describe('工作表透视表定义', () => {
          <dataFields><dataField fld="0" subtotal="sum" showDataAs="normal" baseField="-1" baseItem="1048832">
            <extLst><ext uri="data"/></extLst>
          </dataField></dataFields>
-         <formats count="0"/><pivotTableStyleInfo showColStripes="0"/>
+         <pivotHierarchies count="0"/><pivotTableStyleInfo showColStripes="0"/>
          <extLst><ext uri="root"/></extLst>`,
             `${attrs} dataOnRows="0" rowGrandTotals="1" indent="1"`,
         );
@@ -156,7 +159,7 @@ describe('工作表透视表定义', () => {
             pivotTableStyleInfo: { showColStripes: false },
             extLst: [{ uri: 'root' }],
         });
-        expect(pt?.xmlDocument().findFirst('formats')?.attr('count')).toBe('0');
+        expect(pt?.xmlDocument().findFirst('pivotHierarchies')?.attr('count')).toBe('0');
     });
 
     it('忽略外来元素，保留未经解引用的轴索引和字段成员', () => {
@@ -425,6 +428,289 @@ describe('x15 透视表整日筛选', () => {
     ])('已知扩展拒绝非法载荷 %#', (item) => {
         const sheet = report(item);
         expect(() => sheet.parts.pivotTables()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE', path: '/custom/report.xml' }),
+        );
+    });
+});
+
+describe('透视表定义扩展', () => {
+    const x14 = '{962EF5D1-5CA2-4C93-8EF4-DBF5C05439D2}';
+    const layout = '{747A6164-185A-40DC-8AA5-F01512510D54}';
+    const ext = (uri: string, payload: string) => `<ext uri="${uri}">${payload}</ext>`;
+    const load = (content: string) =>
+        worksheet(
+            definition(`${location}<extLst xmlns:a="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+    xmlns:b="http://schemas.microsoft.com/office/spreadsheetml/2016/pivotdefaultlayout">${content}</extLst>`),
+        );
+    it('按 URI 分派，区分省略和显式关闭，解码替代文字并保留未知扩展', () => {
+        const [pt] = load(
+            ext(
+                layout,
+                '<b:pivotTableDefinition16 EnabledSubtotalsDefault="false" InsertBlankRowDefault="0"/>',
+            ) +
+                ext('other', '<a:pivotTableDefinition/>') +
+                ext(
+                    x14.toLowerCase(),
+                    '<a:pivotTableDefinition hideValuesRow="0" altText="A_x0020_B" altTextSummary="_x005F_x0041_" fillDownLabelsDefault="true"/>',
+                ),
+        ).parts.pivotTables();
+        expect(pt?.extLst).toMatchObject([
+            {
+                type: 'pivotTableDefinition16',
+                uri: layout,
+                EnabledSubtotalsDefault: false,
+                InsertBlankRowDefault: false,
+                SubtotalsOnTopDefault: undefined,
+            },
+            { type: 'unknown', uri: 'other' },
+            {
+                type: 'pivotTableDefinition',
+                uri: x14.toLowerCase(),
+                hideValuesRow: false,
+                altText: 'A B',
+                altTextSummary: '_x0041_',
+                fillDownLabelsDefault: true,
+                autoApply: undefined,
+                allocationMethod: undefined,
+            },
+        ]);
+    });
+    it.each(['equalAllocation', 'equalIncrement', 'weightedAllocation', 'weightedIncrement'])(
+        '保留 %s 及原有子树的 XML Tree 入口',
+        (method) => {
+            const [pt] = load(
+                ext(
+                    x14,
+                    `<a:pivotTableDefinition enableEdit="1" autoApply="0" visualTotalsForSets="true" calculatedMembersInFilters="false" allocationMethod="${method}" ${method.startsWith('weighted') ? 'weightExpression="A_x0020_B"' : ''}><a:pivotEdits/><a:pivotChanges/><a:conditionalFormats/></a:pivotTableDefinition>`,
+                ),
+            ).parts.pivotTables();
+            expect(pt?.extLst[0]).toMatchObject({
+                type: 'pivotTableDefinition',
+                enableEdit: true,
+                autoApply: false,
+                visualTotalsForSets: true,
+                calculatedMembersInFilters: false,
+                allocationMethod: method,
+                weightExpression: method.startsWith('weighted') ? 'A B' : undefined,
+            });
+            expect(pt?.xmlDocument().findFirst('pivotChanges')).toBeDefined();
+        },
+    );
+    it('按解码后的字符数检查替代文字和权重表达式长度', () => {
+        const [pt] = load(
+            ext(
+                x14,
+                `<a:pivotTableDefinition altText="${'_x0041_'.repeat(2000)}" altTextSummary="${'📊'.repeat(2000)}" allocationMethod="weightedAllocation" weightExpression="${'a'.repeat(65535)}"/>`,
+            ),
+        ).parts.pivotTables();
+        expect(pt?.extLst[0]).toMatchObject({
+            type: 'pivotTableDefinition',
+            altText: 'A'.repeat(2000),
+            altTextSummary: '📊'.repeat(2000),
+        });
+    });
+    it.each([
+        [x14, ''],
+        [x14, '<pivotTableDefinition/>'],
+        [x14, '<a:pivotTableDefinition/><a:pivotTableDefinition/>'],
+        [x14, '<a:pivotTableDefinition hideValuesRow="on"/>'],
+        [x14, '<a:pivotTableDefinition allocationMethod="invalid"/>'],
+        [x14, '<a:pivotTableDefinition><a:pivotChanges/><a:pivotEdits/></a:pivotTableDefinition>'],
+        [x14, '<a:pivotTableDefinition><a:pivotEdits/><a:pivotEdits/></a:pivotTableDefinition>'],
+        [x14, '<a:pivotTableDefinition><pivotChanges/></a:pivotTableDefinition>'],
+        [x14, '<a:pivotTableDefinition><a:other/></a:pivotTableDefinition>'],
+        [layout, '<a:pivotTableDefinition16/>'],
+        [layout, '<b:pivotTableDefinition16 EnabledSubtotalsDefault="yes"/>'],
+        [layout, '<b:pivotTableDefinition16 InsertBlankRowDefault="01"/>'],
+        [layout, '<b:pivotTableDefinition16 SubtotalsOnTopDefault="2"/>'],
+        [layout, '<b:pivotTableDefinition16><b:item/></b:pivotTableDefinition16>'],
+    ])('首次读取时拒绝非法扩展 %s %s', (uri, content) => {
+        const sheet = load(ext(uri, content));
+        expect(() => sheet.parts.pivotTables()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE', path: '/custom/report.xml' }),
+        );
+    });
+    it.each([
+        ['altText', 2000],
+        ['altTextSummary', 2000],
+        ['weightExpression', 65535],
+    ] as const)('拒绝超长的 %s', (name, max) => {
+        const sheet = load(
+            ext(
+                x14,
+                `<a:pivotTableDefinition allocationMethod="weightedAllocation" ${name}="${'x'.repeat(max + 1)}"/>`,
+            ),
+        );
+        expect(() => sheet.parts.pivotTables()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE' }),
+        );
+    });
+});
+
+describe('透视表格式与作用区域', () => {
+    const parse = (body: string) => worksheet(definition(location + body)).parts.pivotTables()[0];
+    const extension = '<extLst><ext uri="custom"><v:data xmlns:v="urn:custom"/></ext></extLst>';
+    const formats = (area: string, attrs = '') =>
+        `<formats count="7"><format ${attrs}>${area}</format></formats>`;
+    const conditional = (attrs: string, body = '<pivotAreas/>') =>
+        `<conditionalFormats><conditionalFormat ${attrs}>${body}</conditionalFormat></conditionalFormats>`;
+    const chart = (attrs: string, body = '<pivotArea/>') =>
+        `<chartFormats><chartFormat ${attrs}>${body}</chartFormat></chartFormats>`;
+
+    it('Transitional 允许 topRight 并保留原文，Strict 只允许 topEnd', () => {
+        const area = formats('<pivotArea type="topRight"/>');
+        const ws = worksheet(definition(location + area).replace(ns, SPREADSHEET_NS));
+        expect(ws.parts.pivotTables()[0]?.formats?.items[0]?.pivotArea.type).toBe('topRight');
+        expect(() => parse(area)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE' }),
+        );
+        expect(
+            parse(formats('<pivotArea type="topEnd"/>'))?.formats?.items[0]?.pivotArea.type,
+        ).toBe('topEnd');
+    });
+
+    it('区分省略、空区域列表及显式属性，不解引用或校对声明计数', () => {
+        expect(parse('')).toMatchObject({
+            formats: undefined,
+            conditionalFormats: undefined,
+            chartFormats: undefined,
+        });
+        const table = parse(
+            formats(
+                `<pivotArea type="button" field="-2" axis="axisRow" fieldPosition="999" offset="a1:C3" grandCol="true">
+            <references><reference field="4294967294" count="3" selected="false" sumSubtotal="1" stdDevPSubtotal="0">
+            <x v="9"/><x v="2"/>${extension}</reference></references>${extension}</pivotArea>${extension}`,
+                'action="blank" dxfId="4294967295"',
+            ) +
+                conditional(
+                    'priority="0" scope="field" type="column"',
+                    `<pivotAreas count="0"/>${extension}`,
+                ) +
+                chart('chart="3" format="5" series="0"'),
+        );
+        const rule = table?.formats?.items[0];
+        expect(table?.formats?.count).toBe(7);
+        expect(rule).toMatchObject({
+            action: 'blank',
+            dxfId: 4294967295,
+            pivotArea: {
+                field: -2,
+                type: 'button',
+                axis: 'axisRow',
+                fieldPosition: 999,
+                offset: 'a1:C3',
+                grandCol: true,
+                dataOnly: undefined,
+                references: {
+                    count: undefined,
+                    items: [
+                        {
+                            field: 4294967294,
+                            count: 3,
+                            selected: false,
+                            sumSubtotal: true,
+                            stdDevPSubtotal: false,
+                            x: [{ v: 9 }, { v: 2 }],
+                        },
+                    ],
+                },
+            },
+        });
+        const cf = table?.conditionalFormats?.items[0];
+        expect(cf).toMatchObject({
+            scope: 'field',
+            type: 'column',
+            priority: 0,
+            pivotAreas: { count: 0, items: [] },
+        });
+        expect(table?.chartFormats?.items[0]).toMatchObject({
+            chart: 3,
+            format: 5,
+            series: false,
+            pivotArea: { references: undefined },
+        });
+        for (const owner of [rule, rule?.pivotArea, rule?.pivotArea.references?.items[0], cf]) {
+            expect(owner?.extLst[0]?.node.child('data', 'urn:custom')).toBeDefined();
+        }
+    });
+
+    it.each(['formatting', 'drill', 'formula'])('保留规范中的 action=%s', (action) => {
+        const rule = parse(formats('<pivotArea/>', `action="${action}"`))?.formats?.items[0];
+        expect(rule).toMatchObject({
+            action,
+            dxfId: undefined,
+            pivotArea: { type: undefined, outline: undefined },
+        });
+    });
+
+    it('条件格式按顺序保留多个区域和引用，不补齐默认值', () => {
+        const table = parse(
+            conditional(
+                'priority="1"',
+                '<pivotAreas><pivotArea/><pivotArea field="-1" cacheIndex="1" fieldPosition="255"><references><reference/></references></pivotArea></pivotAreas>',
+            ),
+        );
+        const cf = table?.conditionalFormats?.items[0];
+        expect(cf).toMatchObject({
+            scope: undefined,
+            type: undefined,
+            pivotAreas: {
+                count: undefined,
+                items: [
+                    { field: undefined },
+                    {
+                        field: -1,
+                        references: { items: [{ field: undefined, count: undefined, x: [] }] },
+                    },
+                ],
+            },
+        });
+    });
+
+    it.each([
+        '<formats/>',
+        '<conditionalFormats/>',
+        '<chartFormats/>',
+        '<formats><chartFormat/></formats>',
+        formats(''),
+        formats('<pivotArea/><pivotArea/>'),
+        formats('<extLst/><pivotArea/>'),
+        formats('<pivotArea/>', 'action="invalid"'),
+        formats('<pivotArea/>', 'dxfId="-1"'),
+        formats('<pivotArea field="-3"/>'),
+        formats('<pivotArea type="originX"/>'),
+        formats('<pivotArea axis="row"/>'),
+        formats('<pivotArea offset="C1:A1"/>'),
+        formats('<pivotArea labelOnly="1" dataOnly="1"/>'),
+        formats('<pivotArea labelOnly="1"/>'),
+        formats('<pivotArea cacheIndex="true" fieldPosition="256"/>'),
+        formats('<pivotArea outline="on"/>'),
+        formats('<pivotArea><references/></pivotArea>'),
+        formats('<pivotArea><extLst/><references><reference/></references></pivotArea>'),
+        ...[
+            '<reference field="-2"/>',
+            '<reference count="-1"/>',
+            '<reference avgSubtotal="yes"/>',
+            '<reference><x/></reference>',
+            '<reference><x v="-1"/></reference>',
+            '<reference><x v="0"><bad/></x></reference>',
+            '<reference><extLst/><x v="0"/></reference>',
+            '<reference><extLst/><extLst/></reference>',
+        ].map((xml) => formats(`<pivotArea><references>${xml}</references></pivotArea>`)),
+        conditional(''),
+        conditional('priority="1"', ''),
+        conditional('priority="1" scope="none"'),
+        conditional('priority="1" scope="data" type="column"'),
+        conditional('priority="1" type="row"'),
+        conditional('priority="1" type="other"'),
+        conditional('priority="1"', '<pivotAreas/><pivotAreas/>'),
+        chart('chart="1"'),
+        chart('format="1"'),
+        chart('chart="1" format="2"', ''),
+        chart('chart="0" format="1" series="yes"'),
+        chart('chart="0" format="1"', '<pivotArea/><extLst/>'),
+    ])('按需拒绝非法格式声明 %#', (body) => {
+        expect(() => parse(body)).toThrowError(
             expect.objectContaining({ code: 'INVALID_PIVOT_TABLE', path: '/custom/report.xml' }),
         );
     });

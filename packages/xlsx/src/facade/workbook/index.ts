@@ -1,9 +1,10 @@
-import { DrawingMlError, parseThemePart } from '@ooxml-inspector/drawingml';
+import { DrawingMlError, PartStore, parseThemePart } from '@ooxml-inspector/drawingml';
 import type {
     ChartColorStylePart,
     ChartExPart,
     ChartPart,
     ChartStylePart,
+    PartDiagnostic,
     ThemePart,
 } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
@@ -19,6 +20,8 @@ import { parseCalcChainPart } from '../../parts/calc-chain/index.js';
 import type { CalcChainPart } from '../../parts/calc-chain/index.js';
 import { parseChartsheetPart } from '../../parts/chartsheet/index.js';
 import type { ChartsheetPart } from '../../parts/chartsheet/index.js';
+import { parseConnectionsPart } from '../../parts/connections/index.js';
+import type { ConnectionsPart } from '../../parts/connections/model.js';
 import {
     parseCustomPropertiesPart,
     parseExtendedPropertiesPart,
@@ -132,6 +135,8 @@ export interface WorkbookParts {
     metadata(): MetadataPart | undefined;
     /** 按需流式解析并缓存 `xl/calcChain.xml`（不含 `calcChain` 关系时返回 `undefined`）。 */
     calcChain(): CalcChainPart | undefined;
+    /** 按需读取并缓存工作簿连接。无关系时返回 `undefined`，不访问数据源。 */
+    connections(): ConnectionsPart | undefined;
     /** 按需流式解析并缓存 `docProps/core.xml`（不含 `core-properties` 关系时返回 `undefined`）。 */
     coreProperties(): CoreProperties | undefined;
     /** 按需流式解析并缓存 `docProps/app.xml`（不含 `extended-properties` 关系时返回 `undefined`）。 */
@@ -179,13 +184,12 @@ export class FWorkbook {
     private cachedPersonsByUpperId: ReadonlyMap<string, Person> | undefined;
     private cachedTables: readonly WorkbookTableMatch[] | undefined;
     private cachedTableByLowerName: ReadonlyMap<string, WorkbookTableMatch> | undefined;
-    private readonly worksheetPartCacheByPath = new Map<string, WorksheetPart>();
-    private readonly chartsheetPartCacheByPath = new Map<string, ChartsheetPart>();
+    private readonly store = new PartStore();
     private readonly styleLookup = createStyleLookup(
         () => this.parts.styles(),
         () => this.parts.theme(),
     );
-    private readonly relLoader = new WorkbookRelLoader();
+    private readonly relLoader = new WorkbookRelLoader(this.store);
 
     /** 是否采用 1904 日期基准（`<workbookPr date1904="1"/>`，省略时默认为 `false`）。 */
     readonly date1904: boolean;
@@ -205,6 +209,7 @@ export class FWorkbook {
     private constructor(rawPackage: Package, part: WorkbookPart, tabEntries: readonly TabEntry[]) {
         this.rawPackage = rawPackage;
         this.rawPart = part.rawPart;
+        this.store.register(part);
         this.date1904 = part.workbookPr?.date1904 ?? false;
         this.tabEntries = tabEntries;
         this.tabCache = new Array<FSheet | undefined>(tabEntries.length);
@@ -267,6 +272,7 @@ export class FWorkbook {
                     part.extLst.flatMap((ext) =>
                         ext.type === 'slicerCaches' ? ext.slicerCaches : [],
                     ),
+                this.store,
                 parseSlicerCachePart,
             ),
             sharedStrings: createLazySingleRelPart({
@@ -274,6 +280,7 @@ export class FWorkbook {
                 ownerLabel: 'Workbook',
                 relLabel: 'sharedStrings',
                 match: (rel) => isOfficeRelType(rel.type, 'sharedStrings'),
+                store: this.store,
                 parse: parseSharedStringsPart,
                 errorCode: 'INVALID_SHARED_STRINGS',
             }),
@@ -282,6 +289,7 @@ export class FWorkbook {
                 ownerLabel: 'Workbook',
                 relLabel: 'styles',
                 match: (rel) => isOfficeRelType(rel.type, 'styles'),
+                store: this.store,
                 parse: parseStylesPart,
                 errorCode: 'INVALID_STYLES',
             }),
@@ -292,6 +300,7 @@ export class FWorkbook {
                 ownerLabel: 'Workbook',
                 relLabel: 'theme',
                 match: (rel) => isOfficeRelType(rel.type, 'theme'),
+                store: this.store,
                 parse: parseThemePart,
                 createError: (message, path) =>
                     new DrawingMlError(
@@ -305,6 +314,7 @@ export class FWorkbook {
                 ownerLabel: 'Workbook',
                 relLabel: 'sheetMetadata',
                 match: (rel) => isOfficeRelType(rel.type, 'sheetMetadata'),
+                store: this.store,
                 parse: parseMetadataPart,
                 errorCode: 'INVALID_METADATA',
             }),
@@ -313,8 +323,18 @@ export class FWorkbook {
                 ownerLabel: 'Workbook',
                 relLabel: 'calcChain',
                 match: (rel) => isOfficeRelType(rel.type, 'calcChain'),
+                store: this.store,
                 parse: parseCalcChainPart,
                 errorCode: 'INVALID_CALC_CHAIN',
+            }),
+            connections: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'connections',
+                match: (rel) => isOfficeRelType(rel.type, 'connections'),
+                store: this.store,
+                parse: parseConnectionsPart,
+                errorCode: 'INVALID_CONNECTIONS',
             }),
             coreProperties: () => this.rawPackage.coreProperties(),
             extendedProperties: createLazySingleRelPart({
@@ -322,6 +342,7 @@ export class FWorkbook {
                 ownerLabel: 'Package',
                 relLabel: 'extended-properties',
                 match: (rel) => EXTENDED_PROPS_REL_TYPES.has(rel.type),
+                store: this.store,
                 parse: parseExtendedPropertiesPart,
                 errorCode: 'INVALID_EXTENDED_PROPERTIES',
             }),
@@ -330,6 +351,7 @@ export class FWorkbook {
                 ownerLabel: 'Package',
                 relLabel: 'custom-properties',
                 match: (rel) => CUSTOM_PROPS_REL_TYPES.has(rel.type),
+                store: this.store,
                 parse: parseCustomPropertiesPart,
                 errorCode: 'INVALID_CUSTOM_PROPERTIES',
             }),
@@ -358,6 +380,7 @@ export class FWorkbook {
                 ownerLabel: 'Workbook',
                 relLabel: 'person',
                 match: (rel) => rel.type === PERSON_REL_TYPE,
+                store: this.store,
                 parse: parsePersonsPart,
                 errorCode: 'INVALID_PERSONS',
             }),
@@ -688,6 +711,14 @@ export class FWorkbook {
         return this.cachedPersonsByUpperId.get(id.trim().toUpperCase());
     }
 
+    /**
+     * 聚合截至当前已加载并缓存的全部 XML Part 的非致命诊断（按首次加载顺序，按 `part.path` 去重）。
+     * 不触发未访问 Part 的按需解析。
+     */
+    diagnostics(): readonly PartDiagnostic[] {
+        return this.store.diagnostics();
+    }
+
     /** 便捷返回纯文本共享字符串数组（排除 `<rPh>` 东亚注音；不含 `sharedStrings.xml` 时为空数组）。 */
     sharedStrings(): readonly string[] {
         if (this.cachedSharedStringsPlain !== undefined) {
@@ -756,11 +787,7 @@ export class FWorkbook {
             if (entry.part === undefined) {
                 return undefined;
             }
-            let parsed = this.worksheetPartCacheByPath.get(entry.part.path);
-            if (parsed === undefined) {
-                parsed = parseWorksheetPart(entry.part);
-                this.worksheetPartCacheByPath.set(entry.part.path, parsed);
-            }
+            const parsed = this.store.load(entry.part, parseWorksheetPart);
             const ws = new FWorksheet(
                 entry.tab.tabIndex,
                 entry.tab.name,
@@ -786,20 +813,14 @@ export class FWorkbook {
                 { path: targetPath ?? this.rawPart.path },
             );
         }
-        let parsed = this.chartsheetPartCacheByPath.get(entry.part.path);
-        if (parsed === undefined) {
-            parsed = parseChartsheetPart(entry.part);
-            this.chartsheetPartCacheByPath.set(entry.part.path, parsed);
-        }
+        const parsed = this.store.load(entry.part, parseChartsheetPart);
         const cs = new FChartsheet(
             entry.tab.tabIndex,
             entry.tab.name,
             entry.tab.sheetId,
             entry.tab.state,
             parsed,
-            (ownerRawPart, rId) => this.relLoader.resolveDrawingForPart(ownerRawPart, rId),
-            (drawing) => this.relLoader.resolveChartsForDrawing(drawing),
-            (drawing) => this.relLoader.resolveChartExParts(drawing),
+            this.relLoader,
         );
         this.tabCache[tabIndex] = cs;
         return cs;

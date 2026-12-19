@@ -1,3 +1,4 @@
+import type { DiagnosticPart, PartStore } from '@ooxml-inspector/drawingml';
 import type { Part, Relationship } from '@ooxml-inspector/opc';
 
 import { XlsxError } from '../../errors.js';
@@ -35,6 +36,8 @@ export type LazySingleRelPartOptions<T> = {
     readonly match: (rel: Relationship) => boolean;
     /** 目标 Part 流式解析器。 */
     readonly parse: (part: Part) => T;
+    /** 可选：提供共享 PartStore 时统一走缓存与诊断登记。 */
+    readonly store?: PartStore;
 } & LazySingleRelPartErrorConfig;
 
 /**
@@ -80,7 +83,10 @@ export function createLazySingleRelPart<T>(
                 targetPath ?? options.source.path,
             );
         }
-        const parsed = options.parse(target);
+        const parsed =
+            options.store !== undefined
+                ? options.store.load(target, options.parse as (part: Part) => T & DiagnosticPart)
+                : options.parse(target);
         cached = parsed;
         loaded = true;
         return parsed;

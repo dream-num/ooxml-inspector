@@ -20,6 +20,8 @@ import { THREADED_COMMENT_REL_TYPE } from '../../parts/threaded-comments/index.j
 import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import type { SheetState } from '../../parts/workbook/index.js';
 import type { Cell, WorksheetPart } from '../../parts/worksheet/index.js';
+import { wrapDrawingObjects } from '../drawing.js';
+import type { FDrawingObject, FDrawingPicture, FDrawingShape } from '../drawing.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 import type { StyleLookup } from '../style.js';
 import type { WorkbookRelLoader } from '../workbook/rel-loader.js';
@@ -27,6 +29,8 @@ import { resolveCellValue } from './cell-value.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import { FCell } from './cell.js';
 import { FCol } from './col.js';
+import type { FConditionalFormatting } from './conditional-formatting.js';
+import type { FDataValidation } from './data-validation.js';
 import type {
     FComment,
     FHyperlink,
@@ -57,7 +61,12 @@ export class FWorksheet {
     private readonly loadThreadedComments: () => ThreadedCommentsPart | undefined;
 
     private drawingLoaded = false;
-    private cachedDrawingPart: DrawingPart | undefined;
+    private cachedDrawingVariant:
+        | { readonly drawing: DrawingPart; readonly strict: boolean }
+        | undefined;
+    private cachedDrawingObjects: readonly FDrawingObject[] | undefined;
+    private cachedShapes: readonly FDrawingShape[] | undefined;
+    private cachedPictures: readonly FDrawingPicture[] | undefined;
     private cachedPivotTables: readonly PivotTablePart[] | undefined;
     private cachedQueryTables: readonly QueryTablePart[] | undefined;
     private cachedSlicers: readonly SlicersPart[] | undefined;
@@ -135,6 +144,8 @@ export class FWorksheet {
             path: this.path,
             rawWorksheet: this.rawWorksheet,
             createCell: (row, col, ref) => this.buildCellHandle(row, col, ref),
+            resolveDifferentialStyle: (index) => styles.differential(index, this.path),
+            resolveInlineDifferentialStyle: (dxf) => styles.inlineDifferential(dxf, this.path),
             resolveDeclaredStyle: (index) => styles.declared(index, this.path),
             resolveCellStyle: (index) => styles.selected(index, this.path),
             resolveCellValue: (cell) => this.resolveCell(cell),
@@ -171,7 +182,8 @@ export class FWorksheet {
             drawing: () => this.loadDrawingPart(),
             charts: () => this.loadChartParts(),
             slicers: () => this.loadSlicers(),
-            chartEx: () => this.loadChartExParts(),
+            formControlProperties: relLoader.createFormControlPropertiesLoader(part),
+            chartExs: () => this.loadChartExParts(),
         };
     }
 
@@ -382,6 +394,16 @@ export class FWorksheet {
         return this.entities.hyperlinks();
     }
 
+    /** 按文档顺序返回全部数据验证规则，先标准规则，再各根级 x14 扩展中的规则。 */
+    dataValidations(): readonly FDataValidation[] {
+        return this.entities.dataValidations();
+    }
+
+    /** 按文档顺序返回条件格式块，先标准块，再含独立规则的 x14 块。 */
+    conditionalFormattings(): readonly FConditionalFormatting[] {
+        return this.entities.conditionalFormattings();
+    }
+
     /** 返回当前工作表的全部传统批注语义视图（自动解引用作者与纯文本）。 */
     comments(): readonly FComment[] {
         return this.entities.comments();
@@ -390,6 +412,39 @@ export class FWorksheet {
     /** 返回当前工作表的全部线程批注语义视图（自动经 `wb.person()` 解引用作者与 `@mention`）。 */
     threadedComments(): readonly FThreadedComment[] {
         return this.entities.threadedComments();
+    }
+
+    /** 按文档顺序展开 MCE 兼容分支后返回当前工作表的顶层绘图对象（无绘图部件时返回空数组，保留组合层级）。 */
+    drawingObjects(): readonly FDrawingObject[] {
+        if (this.cachedDrawingObjects === undefined) {
+            const loaded = this.loadDrawingVariant();
+            this.cachedDrawingObjects =
+                loaded === undefined
+                    ? []
+                    : wrapDrawingObjects(
+                          loaded.drawing,
+                          loaded.strict,
+                          (rId) => this.relLoader.resolveSingleChart(loaded.drawing, rId),
+                          (rId) => this.relLoader.resolveSingleChartEx(loaded.drawing, rId),
+                      );
+        }
+        return this.cachedDrawingObjects;
+    }
+
+    /** 仅返回直接顶层形状对象的子集投影（不拍平组合图形）。 */
+    shapes(): readonly FDrawingShape[] {
+        this.cachedShapes ??= this.drawingObjects().filter(
+            (object): object is FDrawingShape => object.kind === 'shape',
+        );
+        return this.cachedShapes;
+    }
+
+    /** 仅返回直接顶层图片对象的子集投影（不拍平组合图形）。 */
+    pictures(): readonly FDrawingPicture[] {
+        this.cachedPictures ??= this.drawingObjects().filter(
+            (object): object is FDrawingPicture => object.kind === 'picture',
+        );
+        return this.cachedPictures;
     }
 
     /** 首次调用时按需解析并缓存工作表底层 `XmlDocument`。 */
@@ -461,19 +516,25 @@ export class FWorksheet {
         return this.cachedSlicers;
     }
 
-    private loadDrawingPart(): DrawingPart | undefined {
+    private loadDrawingVariant():
+        | { readonly drawing: DrawingPart; readonly strict: boolean }
+        | undefined {
         if (this.drawingLoaded) {
-            return this.cachedDrawingPart;
+            return this.cachedDrawingVariant;
         }
         const ref = this.rawWorksheet.drawing;
         if (ref === undefined) {
             this.drawingLoaded = true;
             return undefined;
         }
-        const parsed = this.relLoader.resolveDrawingForPart(this.rawPart, ref.rId);
-        this.cachedDrawingPart = parsed;
+        const loaded = this.relLoader.resolveDrawingWithVariantForPart(this.rawPart, ref.rId);
+        this.cachedDrawingVariant = loaded;
         this.drawingLoaded = true;
-        return parsed;
+        return loaded;
+    }
+
+    private loadDrawingPart(): DrawingPart | undefined {
+        return this.loadDrawingVariant()?.drawing;
     }
 
     private loadChartParts(): readonly ChartPart[] {

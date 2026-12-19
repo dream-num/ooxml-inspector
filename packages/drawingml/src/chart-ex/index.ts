@@ -2,7 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 import type { DrawingExtension } from '../common/ext-lst.js';
-import { createLazyXmlDocument } from '../common/namespace.js';
+import { createDrawingMlPartBase } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
 import { parseUnsignedInt } from '../common/values.js';
 import type { DrawingShapeProperties } from '../main/shape-props.js';
@@ -281,13 +281,11 @@ export function parseChartExPart(part: Part): ChartExPart {
             },
         );
         const base = {
+            ...createDrawingMlPartBase(part, bytes),
             ...attrs,
             spPr,
             txPr,
             extLst,
-            path,
-            rawPart: part,
-            xmlDocument: createLazyXmlDocument(bytes),
             chartData: chartData ?? r.fail('Missing <cx:chartData>'),
         };
         if (chart) return { ...base, chart, dashboard: undefined };

@@ -2,21 +2,18 @@
 
 English | [中文](./README.zh-CN.md)
 
-Read-only OOXML inspection library in pure TypeScript that delivers both high-level semantics and lossless low-level OOXML fidelity, built for programmatic reading, unit tests, evaluation pipelines, and verifying exported Office files (supports `.xlsx` workbooks and `.pptx` presentations, slides, notes slides, layouts, masters, themes, and charts).
+Pure TypeScript read-only OOXML inspection library for programmatic checks, unit tests, evaluations, and export verification, providing both high-level semantic queries and lossless low-level OOXML details across SpreadsheetML (Excel: `.xlsx` / `.xlsm` / `.xltx`) and PresentationML (PowerPoint: `.pptx` / `.pptm` / `.potx`).
 
-## Core Characteristics
+## Key Characteristics
 
-- **High-level semantics without losing low-level fidelity (Facade · Part Model · XML Tree)**: Inspect any file at the exact level of detail your task needs:
-  - **Facade**: High-level semantic views for everyday queries (worksheets, sparse cell lookup, cross-part value resolution).
-  - **Part Model**: Streamed 1:1 faithful OOXML plain-data models preserving exact tag/attribute names and omitted (`undefined`) states without folding details or inventing defaults.
-  - **XML Tree**: Lazy cached Part-level namespace-aware `XmlDocument` / `XmlNode` (`xmlDocument()`) plus `wb.rawPackage` for arbitrary OPC parts, keeping unmodeled blocks, `<mc:AlternateContent>`, and sub-element extensions directly inspectable with zero tree cost when unused.
-- **Read-only by design**: Focuses on accurate reading and inspection. It does not write or repack files, evaluate formulas, or render layouts, keeping models lightweight and side-effect free.
-- **Pure TypeScript, zero native bindings**: Depends only on lightweight pure-JS libraries (`saxes` and `fflate`), running in Node.js 20+, Bun, and modern browsers without .NET or native toolchains.
-- **Standards-strict layering**: Each package owns a single ECMA-376 or W3C specification boundary (`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/drawingml` → `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx`), verified against ECMA-376 clauses and real Microsoft Excel / PowerPoint fixtures.
+- **Progressive Three-Level Inspection (Facade · Part Model · XML Tree)**: Drop down only as deep as your check requires; unaccessed related parts are never parsed.
+- **Strictly Read-Only**: Focused on accurate inspection—no file writing, formula evaluation, or layout rendering.
+- **Pure TypeScript, Zero Native Bindings**: Depends only on lightweight pure-JS libraries (`saxes`, `fflate`), running on Node.js 20+, Bun, and modern browsers.
+- **Layered by Standard**: `@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/drawingml` → `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx`, validated against both ECMA-376 and real Excel / PowerPoint outputs.
 
 ## Quick Start
 
-Install the top-level entry package `ooxml-inspector` (or `@ooxml-inspector/xlsx` directly if you only inspect `.xlsx` files) without manually wiring OPC or XML layers:
+Install the umbrella package `ooxml-inspector` (or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` directly for single-format use):
 
 ```bash
 pnpm add ooxml-inspector
@@ -24,123 +21,71 @@ pnpm add ooxml-inspector
 
 ### Three Inspection Levels (Facade → Part Model → XML Tree)
 
-| Level | When to Use | Entry Point & Guarantees |
+| Level | When to Use | Entry Point |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Look up tabs, worksheets, chartsheets, active tab, defined names, styles, tables, ranges, cell values, formulas, hyperlinks, comments, rows, columns, and merged ranges | `FWorkbook`, `FWorksheet`, `FChartsheet`, `FSheet`, `FRange`, `FCell`, `FRow`, `FCol`, `FFormula`, `FDeclaredStyle`, `FStyle`, `FNamedStyle`, `FNumberFormat`, `FFont`, `FFill`, `FBorder`, `FAlignment`, `FProtection`, `FStyleColor`, `FHyperlink`, `FComment`, `FThreadedComment`; case-insensitive lookups, sparse coordinate lookup, and cross-part semantic resolution |
-| **Part Model** (1:1 OOXML) | Inspect features not wrapped by Facade, verify exact OOXML attributes (styles, themes, drawings, charts, rich text runs, frozen panes, filters, conditional formatting, tables, comments, threaded comments, metadata, calcChain, docProps, external links, chartsheets, etc.), or read Part-level `extLst` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element-level `.partModel`; 1:1 OOXML names with omitted attributes kept as `undefined`, plus typed / `XmlNode` Part-level `extLst` |
-| **XML Tree** (On-Demand Tree) | Inspect unmodeled elements, `<mc:AlternateContent>`, sub-element extensions, or arbitrary package parts | Lazy cached Part-level `XmlDocument` / `XmlNode` via `xmlDocument()`, plus direct OPC access via `wb.rawPackage` |
+| **Facade** (`F*` Semantics) | Everyday semantic queries, coordinate styles, formula expansion, MCE folding, and cross-part lookups | `FWorkbook` / `FWorksheet` / `FCell` / `FDrawingObject`; `FPresentation` / `FSlide` / `FSlideObject` |
+| **Part Model** (1:1 OOXML) | Verify raw OOXML attributes, read unwrapped features, or inspect typed / unknown `<extLst>` extensions | `wb.parts.*`, `ws.parts.*`, `pres.parts.*`, `slide.parts.*`, and element `.partModel` |
+| **XML Tree & OPC** | Inspect unmodeled sections, raw `<mc:AlternateContent>` branches, or arbitrary package parts | `xmlDocument()` (lazy cached per part), `rawPackage` |
 
-### 1. Facade: Inspect Cells, Formulas, and Layout
+### Inspect Excel (`.xlsx` / `.xlsm` / `.xltx`)
 
 ```ts
 import { openWorkbook } from 'ooxml-inspector';
 
-const wb = openWorkbook(exportedBytes);
+const wb = openWorkbook(bytes);
 const ws = wb.worksheet('Summary');
 
 if (ws) {
     const cell = ws.cell('C2');
-    console.log(cell.valueType, cell.value, cell.formula()?.text, cell.hyperlink()?.target, cell.comment()?.text);
-
-    console.log(
-        cell.style()?.font?.name,
-        cell.style()?.numFmt.formatCode,
-        cell.style()?.namedStyle?.name,
-        cell.declaredStyle()?.index,
-        ws.row(2).declaredStyle()?.index,
-        ws.col('C').declaredStyle()?.index,
-    );
-    console.log(ws.dimension()?.ref, ws.usedRange()?.ref);
-    console.log(ws.col('A').width, ws.row(2).height, ws.mergedRanges().map((m) => m.ref));
-    console.log(ws.range('A1:C3').values());
+    console.log(cell.valueType, cell.value, cell.formula()?.text);
+    console.log(cell.style()?.font?.name, cell.style()?.numFmt.formatCode);
+    console.log(ws.drawingObjects().map((o) => o.kind));
+    console.log(ws.xmlDocument().findFirst('extLst')?.rawStr());
 }
-
-// Workbook-level lookups (case-insensitive)
-console.log(wb.tabs.map((t) => [t.tabIndex, t.kind, t.name]));
-console.log(wb.activeSheet()?.name, wb.definedName('TaxRate')?.text, wb.table('SalesTable')?.table.ref);
 ```
 
-### 2. Part Model: Inspect Styles, Sheet Features, Tables, and Comments
+### Inspect PowerPoint (`.pptx` / `.pptm` / `.potx`)
 
 ```ts
-import { openWorkbook } from 'ooxml-inspector';
-import { richTextToPlainText } from 'ooxml-inspector/xlsx';
+import { openPresentation } from 'ooxml-inspector';
 
-const wb = openWorkbook(exportedBytes);
-const ws = wb.worksheet('Summary');
+const pres = openPresentation(bytes);
 
-if (ws) {
-    // Styles are loaded on demand via wb.parts: resolve cell.partModel.s through cellXfs and fonts
-    const styles = wb.parts.styles();
-    const s = ws.cell('A1').partModel?.s;
-    const xf = s !== undefined ? styles?.cellXfs[s] : undefined;
-    const font = xf?.fontId !== undefined ? styles?.fonts[xf.fontId] : undefined;
-    console.log(xf?.numFmtId, font?.name, font?.sz, font?.b);
-
-    // Frozen panes, auto-filters, tables, and comments via ws.parts (preserving rich text runs)
-    console.log(ws.parts.worksheet.sheetViews[0]?.pane?.state, ws.parts.worksheet.autoFilter?.ref);
-    console.log(ws.parts.tables().map((t) => [t.displayName, t.ref]));
-    console.log(
-        ws.parts.comments()?.commentList.map((c) => [c.ref, richTextToPlainText(c.text)]),
-    );
-}
-
-console.log(wb.parts.workbook.definedNames.map((dn) => [dn.name, dn.text]));
-```
-
-### 3. XML Tree & OPC: Inspect Unmodeled Blocks, Extensions, and Raw Parts
-
-```ts
-import { openWorkbook } from 'ooxml-inspector';
-import { XlsxError } from 'ooxml-inspector/xlsx';
-
-try {
-    const wb = openWorkbook(exportedBytes);
-    const ws = wb.worksheet('Summary');
-
-    // Lazy Part-level XmlDocument
-    console.log(ws?.xmlDocument().findFirst('extLst')?.rawStr());
-
-    // Direct access to any OPC part in the archive
-    console.log(wb.rawPackage.part('/customXml/item1.xml')?.contentType);
-} catch (err) {
-    if (err instanceof XlsxError) {
-        console.error(err.code, err.path, err.message);
-    }
+for (const slide of pres.slides()) {
+    console.log(slide.slideNumber, slide.hidden, slide.objects().map((o) => o.kind));
+    for (const shape of slide.shapes()) console.log(shape.name, shape.text());
+    console.log(slide.parts.notesSlide()?.cSld.spTree.children);
+    console.log(slide.parts.charts().length, slide.parts.chartExs().length);
 }
 ```
 
-See [`ooxml-inspector`](./packages/ooxml-inspector/README.md), [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md), and [`@ooxml-inspector/pptx`](./packages/pptx/README.md) for full export and API overviews.
+See [`ooxml-inspector`](./packages/ooxml-inspector/README.md), [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md), and [`@ooxml-inspector/pptx`](./packages/pptx/README.md) for full usage, Part tables, and error handling.
 
-## Comparison with Existing Tools
+## Why Not Existing Libraries?
 
-- **vs. general read/write spreadsheet libraries (`openpyxl`, `SheetJS`, `exceljs`, `calamine`, etc.)**:
-  - Read/write libraries optimize for business data access and editing, often discarding or folding low-level XML facts such as cell `cm`/`vm` attributes, `<f t>` / `@ref`, cached empty formula strings (`t="str"` + `<v/>`) vs. uncached formulas, `row/@customHeight`, `x14` extensions, or `<mc:AlternateContent>` branches.
-  - Features that a library has not yet implemented (such as pivot tables, sparklines, or custom extension blocks) cannot be inspected through its API, forcing tests to fall back to ad-hoc ZIP + XML scripts. `ooxml-inspector` keeps a direct inspection path open through **Part Model**, lazy **XML Tree (`xmlDocument()`)**, and `wb.rawPackage`.
-- **vs. ad-hoc ZIP extraction + regex / raw XML scripts**: Hand-written scripts are brittle against attribute ordering, namespace prefixes, Transitional vs. Strict OOXML namespaces, and relative `.rels` target resolution.
-- **vs. `.NET OpenXmlValidator`**: Tightly coupled to the .NET runtime and inconvenient to embed directly in TypeScript/Node test suites and evaluation runners.
+- **Compared to read/write libraries (`openpyxl`, `SheetJS`, `exceljs`, `calamine`, etc.)**: Editing libraries routinely discard low-level XML details (`cm`/`vm`, `f/@t` and `f/@ref`, cached empty strings vs. uncached formulas, `x14` extensions, `<mc:AlternateContent>` branches) and force custom ZIP/XML scripts for unsupported features. `ooxml-inspector` preserves a single lossless path from **Part Model → `xmlDocument()` → `rawPackage`**.
+- **Compared to ad-hoc ZIP + regex/XML parsing**: Avoids brittle assumptions about namespace prefixes, Strict/Transitional variants, and relative `.rels` resolution.
+- **Compared to `.NET OpenXmlValidator`**: No .NET runtime required; embeds directly into TypeScript / Node test and evaluation suites.
 
-## Packages
-
-Install the top-level entry `ooxml-inspector`, or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` directly. Lower-level packages are also published independently for direct OPC, XML, or SpreadsheetML formula inspection.
+## Workspace Packages
 
 | Layer | Package | Responsibility |
 | --- | --- | --- |
-| Aggregate | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level entry package (supports `.xlsx` and `.pptx`; `.docx` not yet supported) |
-| Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Single-entry `.xlsx` / `.xlsm` / `.xltx` inspector (`openWorkbook`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
-| Format | [`@ooxml-inspector/pptx`](./packages/pptx/README.md) | Single-entry `.pptx` / `.pptm` / `.potx` inspector (`openPresentation`, `FPresentation`, `FSlide`, `FSlideObject`, `NotesSlidePart`, `SlideLayoutPart`, `SlideMasterPart`, `ThemePart`, and `slide.parts.charts()`) with Facade, streamed Part Model, and lazy Part-level XML Tree |
-| Shared (Internal) | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.md) | Internal shared DrawingML (`a:` theme/color/shape/text + `c:` chart + `cs:` chart style/color + `cx:` ChartEx) streaming parser for format packages |
-| Foundation | [`@ooxml-inspector/formula`](./packages/formula/README.md) | Zero-dependency SpreadsheetML formula package: lossless A1 lexer (`tokenizeFormula`), read-only AST parser (`parseFormula`), and lossless reference shifter (`shiftFormula`) |
-| Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container: ZIP unpacking, Part paths, faithful `[Content_Types].xml`, `*.rels`, and `docProps/core.xml` models with lazy `xmlDocument()` |
-| Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`readXml` / `XmlReader`) and on-demand tree (`XmlDocument`, `XmlNode`) |
+| Entry | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level umbrella entry (supports `.xlsx` and `.pptx`; `.docx` not yet supported) |
+| Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Read-only Excel (`.xlsx` / `.xlsm` / `.xltx`) inspection entry (`openWorkbook`) |
+| Format | [`@ooxml-inspector/pptx`](./packages/pptx/README.md) | Read-only PowerPoint (`.pptx` / `.pptm` / `.potx`) inspection entry (`openPresentation`) |
+| Shared (Internal) | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.md) | Internal shared streaming DrawingML (`a:` / `c:` / `cs:` / `cx:`) parser |
+| Foundation | [`@ooxml-inspector/formula`](./packages/formula/README.md) | Zero-dependency SpreadsheetML formula package (lexer, read-only AST, lossless reference shifting) |
+| Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container (ZIP, Parts, `[Content_Types].xml`, `*.rels`, `core.xml`) |
+| Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`XmlReader`) and on-demand tree (`XmlDocument`) |
 
-## Development
+## Local Development & Verification
 
 ```bash
 pnpm install
 pnpm check       # Biome lint & format check
 pnpm build       # Build all workspace packages
-pnpm typecheck   # TypeScript type checking
+pnpm typecheck   # TypeScript type-checking
 pnpm test        # Unit tests + real Excel / PowerPoint fixture integration tests
 ```
 
@@ -148,8 +93,8 @@ pnpm test        # Unit tests + real Excel / PowerPoint fixture integration test
 
 - Domain glossary: [CONTEXT.md](./CONTEXT.md)
 - Architecture overview: [docs/design/architecture.md](./docs/design/architecture.md)
-- Module designs: [xml.md](./docs/design/xml.md) · [opc.md](./docs/design/opc.md) · [formula.md](./docs/design/formula.md) · [drawingml.md](./docs/design/drawingml.md) · [xlsx/README.md](./docs/design/xlsx/README.md) · [xlsx/facade.md](./docs/design/xlsx/facade.md) · [xlsx/formulas.md](./docs/design/xlsx/formulas.md) · [xlsx/styles.md](./docs/design/xlsx/styles.md) · [pptx/README.md](./docs/design/pptx/README.md) · [pptx/facade.md](./docs/design/pptx/facade.md)
-- ECMA-376 & real Excel empirical notes: `docs/research/`
+- Module designs: [xml](./docs/design/xml.md) · [opc](./docs/design/opc.md) · [formula](./docs/design/formula.md) · [drawingml](./docs/design/drawingml/README.md) · [xlsx](./docs/design/xlsx/README.md) · [pptx](./docs/design/pptx/README.md)
+- ECMA-376 & real Excel / PowerPoint empirical notes: [docs/research/README.md](./docs/research/README.md)
 - Contributor & agent guidelines: [AGENTS.md](./AGENTS.md)
 
 ## License

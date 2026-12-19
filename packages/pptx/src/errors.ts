@@ -9,7 +9,9 @@ export type PptxErrorCode =
     | 'INVALID_SLIDE'
     | 'INVALID_SLIDE_LAYOUT'
     | 'INVALID_SLIDE_MASTER'
-    | 'INVALID_NOTES_SLIDE';
+    | 'INVALID_NOTES_SLIDE'
+    | 'INVALID_NOTES_MASTER'
+    | 'INVALID_HANDOUT_MASTER';
 
 /**
  * {@link PptxError} 构造选项。

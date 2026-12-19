@@ -8,7 +8,7 @@ import {
     SPREADSHEET_STRICT_NS,
     isSpreadsheetNs,
 } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
@@ -304,8 +304,7 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
     }
 
     return {
-        path: partPath,
-        rawPart: part,
+        ...createXmlPartBase(part, bytes),
         sheetPr,
         sheetViews,
         sheetProtection,
@@ -318,7 +317,6 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
         legacyDrawingHF,
         picture,
         extLst,
-        xmlDocument: createLazyXmlDocument(bytes),
     };
 }
 

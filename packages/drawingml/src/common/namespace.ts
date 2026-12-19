@@ -1,5 +1,6 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { XmlDocument } from '@ooxml-inspector/xml';
+import { EMPTY_DIAGNOSTICS, type PartDiagnostic, finalizeDiagnostics } from './diagnostics.js';
 
 /**
  * Transitional DrawingML Main（`a:`）命名空间。
@@ -48,8 +49,24 @@ export function isDrawingMlChartNs(ns: string | undefined): ns is string {
 export interface DrawingMlPartModel {
     readonly path: string;
     readonly rawPart: Part;
+    /** 解析该 Part 时收集到的非致命规范违背诊断；无问题时为空数组。 */
+    readonly diagnostics: readonly PartDiagnostic[];
     /** 首次调用时按需解析并缓存该 Part 完整的 `XmlDocument`；后续调用返回同一实例，解析失败不缓存。 */
     xmlDocument(): XmlDocument;
+}
+
+/** 构造 DrawingML Part 共享基础字段（路径、原始 Part、诊断数组与懒解析 XML Tree）。 */
+export function createDrawingMlPartBase(
+    part: Part,
+    bytes: Uint8Array,
+    diagnostics: readonly PartDiagnostic[] = EMPTY_DIAGNOSTICS,
+): DrawingMlPartModel {
+    return {
+        path: part.path,
+        rawPart: part,
+        diagnostics: finalizeDiagnostics(diagnostics),
+        xmlDocument: createLazyXmlDocument(bytes),
+    };
 }
 
 /** 基于私有字节快照创建 Part 级按需 `xmlDocument()` 懒解析器。 */

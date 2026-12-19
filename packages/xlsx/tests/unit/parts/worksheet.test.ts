@@ -2484,6 +2484,261 @@ describe('cell formula ST_Xstring decoding and bx attribute', () => {
     });
 });
 
+describe('工作表控件声明', () => {
+    const xdr = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
+    const mc = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+    function read(body: string, strict = false) {
+        const ns = strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+        const dr = strict ? 'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing' : xdr;
+        const rel = strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:d="${dr}" xmlns:m="${mc}" xmlns:r="${rel}" xmlns:v="urn:v"><sheetData/>${body}</worksheet>`,
+            ),
+        ).controls;
+    }
+    const list = (body: string) => `<controls>${body}</controls>`;
+    const control = (body = '', attrs = 'shapeId="1" r:id="id"') =>
+        `<control ${attrs}>${body}</control>`;
+    const alt = (a: string, b = '') =>
+        `<m:AlternateContent><m:Choice Requires="v">${a}</m:Choice>${b}</m:AlternateContent>`;
+    const marker =
+        '<d:col>1</d:col><d:colOff>-2pt</d:colOff><d:row>0</d:row><d:rowOff>-10</d:rowOff>';
+    const pair = `<d:from>${marker}</d:from><d:to>${marker}</d:to>`;
+    const props = (body: string) => `<controlPr>${body}</controlPr>`;
+    const anchor = (body: string) => `<anchor>${body}</anchor>`;
+
+    it('跳过无关兼容性分支与非主命名空间的同名元素', () => {
+        expect(read('')).toEqual([]);
+        expect(read(`<v:controls/>${alt('<drawing/><v:controls/>')}`)).toEqual([]);
+        expect(read(alt('<drawing/>').replace('Requires="v"', 'Requires="other"'))).toEqual([]);
+        expect(
+            read('<m:AlternateContent><m:Choice><other/></m:Choice></m:AlternateContent>'),
+        ).toEqual([]);
+    });
+    it('直接声明保留名称原文、大小写和顺序，不检查关系目标', () => {
+        const named = (name: string) => control('', `shapeId="67098623" name="${name}" r:id="id"`);
+        const entries = read(
+            list(
+                control() +
+                    named('Flag') +
+                    named('flag') +
+                    named('Check_x0041_') +
+                    named('A'.repeat(32)),
+            ),
+        );
+        expect(entries[0]).toEqual({
+            type: 'control',
+            shapeId: 1,
+            rId: 'id',
+            name: undefined,
+            controlPr: undefined,
+        });
+        expect(entries.map((x) => x.type === 'control' && x.name)).toEqual([
+            undefined,
+            'Flag',
+            'flag',
+            'Check_x0041_',
+            'A'.repeat(32),
+        ]);
+    });
+    it.each([false, true])(
+        '按 Schema 接收绘图命名空间的端点，保留偏移单位、显式属性及图片关系，Strict=%s',
+        (strict) => {
+            const body = `<controlPr locked="1" defaultSize="false" print="1" disabled="true" recalcAlways="0" uiObject="0" autoFill="1" autoLine="0" autoPict="0" macro="A_x0020_B" altText="a_x000D_b" linkedCell="$C$1" listFillRange="List" cf="pict" r:id="image"><anchor sizeWithCells="1" moveWithCells="0" z-order="2">${pair}</anchor></controlPr>`;
+            const p = {
+                namespace: strict ? 'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing' : xdr,
+                col: 1,
+                colOff: '-2pt',
+                row: 0,
+                rowOff: -10,
+            };
+            expect(read(list(control(body)), strict)).toMatchObject([
+                {
+                    rId: 'id',
+                    controlPr: {
+                        locked: true,
+                        defaultSize: false,
+                        print: true,
+                        disabled: true,
+                        recalcAlways: false,
+                        uiObject: false,
+                        autoFill: true,
+                        autoLine: false,
+                        autoPict: false,
+                        macro: 'A B',
+                        altText: 'a\rb',
+                        linkedCell: '$C$1',
+                        listFillRange: 'List',
+                        cf: 'pict',
+                        rId: 'image',
+                        anchor: {
+                            sizeWithCells: true,
+                            moveWithCells: false,
+                            zOrder: 2,
+                            from: p,
+                            to: p,
+                        },
+                    },
+                },
+            ]);
+        },
+    );
+    it('控件列表与内层条目分别按 Choice 的作用域解析同名前缀', () => {
+        const inner = alt(control()).replace('Requires="v"', 'xmlns:v="urn:inner" Requires="v v"');
+        expect(read(alt(list(inner)))).toMatchObject([
+            {
+                choices: [
+                    {
+                        requiresNamespaces: ['urn:v'],
+                        controls: [
+                            {
+                                choices: [
+                                    {
+                                        requires: 'v v',
+                                        requiresNamespaces: ['urn:inner', 'urn:inner'],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ]);
+    });
+    it('分别保留列表和条目的兼容性分支，同一名称可在互斥分支重复', () => {
+        const entry = control('', 'shapeId="7" r:id="id" name="n"');
+        const items = alt(
+            entry,
+            `<m:Choice Requires="v  d"><v:control/></m:Choice><m:Fallback>${entry}</m:Fallback>`,
+        );
+        const expected = { type: 'control', name: 'n' };
+        expect(read(alt(list(items), '<m:Fallback/>'))).toMatchObject([
+            {
+                type: 'alternateContent',
+                scope: 'controls',
+                choices: [
+                    {
+                        requires: 'v',
+                        controls: [
+                            {
+                                type: 'alternateContent',
+                                scope: 'control',
+                                choices: [
+                                    { requires: 'v', controls: [expected] },
+                                    {
+                                        requires: 'v  d',
+                                        requiresNamespaces: ['urn:v', xdr],
+                                        controls: [],
+                                    },
+                                ],
+                                fallback: { controls: [expected] },
+                            },
+                        ],
+                    },
+                ],
+                fallback: { controls: [] },
+            },
+        ]);
+    });
+    it('保留超长名称、同名控件和无符号形状编号，不按界面上限截断列表', () => {
+        const name = 'A'.repeat(33);
+        const entries = read(
+            list(
+                [0, 67098624, 4294967295]
+                    .map((id) => control('', `shapeId="${id}" r:id="r" name="${name}"`))
+                    .join(''),
+            ),
+        );
+        expect(entries).toMatchObject(
+            [0, 67098624, 4294967295].map((shapeId) => ({ name, shapeId })),
+        );
+        expect(read(list(control().repeat(65536)))).toHaveLength(65536);
+    });
+    it('限制兼容性分支嵌套深度', () => {
+        let body = control();
+        for (let i = 0; i < 32; i++) body = alt(body);
+        expect(read(list(body))).toHaveLength(1);
+        expect(() => read(list(alt(body)))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+    it('偏移错误在工作表层保留下层异常', () => {
+        expect(() =>
+            read(list(control(props(anchor(pair.replace('-2pt', 'invalid')))))),
+        ).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                cause: expect.objectContaining({ code: 'INVALID_DRAWING' }),
+            }),
+        );
+    });
+    const single = list(control());
+    it.each([
+        list(''),
+        list('<v:control/>'),
+        list('<other/>'),
+        single + single,
+        alt(single + single),
+        ...[
+            'shapeId="2"',
+            'shapeId="1" r:id=" "',
+            'r:id="r"',
+            'shapeId="-1" r:id="r"',
+            'shapeId="4294967296" r:id="r"',
+            'shapeId="&#160;1" r:id="r"',
+        ].map((a) => list(control('', a))),
+        ...[
+            '<bad/>',
+            '<controlPr/>',
+            props('<bad/>'),
+            props(anchor(pair)).repeat(2),
+            props(anchor(pair).repeat(2)),
+            props(anchor(pair)).replace('<controlPr>', '<controlPr print="2">'),
+            props(anchor(pair)).replace('<controlPr>', '<controlPr r:id=""/>'),
+            ...[
+                '',
+                pair + pair,
+                pair.replaceAll('from', 'to'),
+                pair.replace('<d:col>1', '<d:col>-1'),
+                pair.replace('0</d:row>', '2147483648</d:row>'),
+                pair.replace('-2pt', 'nan'),
+                pair.replace('<d:row>0</d:row>', ''),
+                pair.replaceAll('d:row', 'v:row'),
+            ].map((v) => props(anchor(v))),
+            props(anchor(pair)).replace('<anchor>', '<anchor moveWithCells="2">'),
+            props(anchor(pair)).replace('<anchor>', '<anchor z-order="-1">'),
+        ].map((b) => list(control(b))),
+        ...['missing', 'v missing', '123', 'v:x', 'xmlns'].map((p) =>
+            alt(single).replace('Requires="v"', `Requires="${p}"`),
+        ),
+        alt(list(alt(control()).replace('Requires="v"', 'Requires="missing"'))),
+        alt('<v:other/>', `<m:Fallback>${single}</m:Fallback>`).replace(
+            'Requires="v"',
+            'Requires="missing"',
+        ),
+        alt(single, control()),
+        alt(single, single),
+        list(alt(control(), control())),
+        `<m:AlternateContent>${single}</m:AlternateContent>`,
+        alt(single).replace('Requires="v"', ''),
+        alt(single).replace('Requires="v"', 'Requires=" "'),
+        alt(single, '<m:Fallback/><m:Fallback/>'),
+        alt(single, '<m:Fallback/><m:Choice Requires="v"/>'),
+        alt(single).replace('Requires="v"', 'm:Requires="v"'),
+        alt(single).replace('Requires="v"', 'Requires="v" xml:lang="en"'),
+        list(alt(control()).replace('Requires="v"', '')),
+        list('<m:AlternateContent/>'),
+    ])('结构和词法错误定位到工作表 %#', (body) => {
+        expect(() => read(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+});
+
 describe('长文本筛选的兼容性分支', () => {
     const open = '<m:AlternateContent>';
     const end = '</m:AlternateContent>';

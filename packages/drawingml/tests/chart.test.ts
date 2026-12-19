@@ -293,6 +293,7 @@ describe('parseChartPart', () => {
             expect(dateAx.baseTimeUnit).toBe('months');
         }
         expect(strictChart.extLst).toEqual([]);
+        expect(strictChart.chart.extLst).toEqual([]);
 
         const withExt =
             parseChartXml(`<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:c14="urn:example:c14">
@@ -330,9 +331,9 @@ describe('parseChartPart', () => {
         expectChartError(
             `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart/><c:valAx><c:axId val="1"/><c:scaling/><c:axPos val="l"/><c:crossAx val="2"/><c:crosses val="autoZero"/><c:crossesAt val="0"/></c:valAx></c:plotArea></c:chart></c:chartSpace>`,
         );
-        // Conflicting delete + showVal in dLbls
+        // Conflicting delete + showVal in single <c:dLbl> (still strict)
         expectChartError(
-            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:delete val="1"/><c:showVal val="1"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:dLbl><c:idx val="0"/><c:delete val="1"/><c:showVal val="1"/></c:dLbl></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
         );
         // barChart with bar3DChart-only <c:gapDepth>
         expectChartError(
@@ -780,5 +781,552 @@ describe('曲面图色带格式', () => {
         ].map((child) => `<c:bandFmts><c:bandFmt>${child}</c:bandFmt></c:bandFmts>`),
     ])('拒绝非法色带声明 %s', (content) => {
         expectChartError(surface(content));
+    });
+});
+
+describe('图表主体扩展', () => {
+    const uri = '{56B9EC1D-385E-4148-901F-78D8002777C0}';
+    const ns = 'http://schemas.microsoft.com/office/drawing/2017/03/chart';
+    const wrap = (body: string, chartNs = DRAWINGML_CHART_NS) =>
+        `<c:chartSpace xmlns:c="${chartNs}" xmlns:v="${ns}"><c:chart><c:plotArea><c:pieChart/></c:plotArea><c:extLst>${body}</c:extLst></c:chart></c:chartSpace>`;
+    const payload = (body: string) => `<v:dataDisplayOptions16>${body}</v:dataDisplayOptions16>`;
+    const ext = (body: string) => `<c:ext uri="${uri}">${body}</c:ext>`;
+
+    it.each([
+        ['', undefined],
+        ['<v:dispNaAsBlank/>', false],
+        ['<v:dispNaAsBlank val="0"/>', false],
+        ['<v:dispNaAsBlank val="false"/>', false],
+        ['<v:dispNaAsBlank val="1"/>', true],
+        ['<v:dispNaAsBlank val=" true "/>', true],
+    ] as const)('区分省略、默认值和显式开关 %s', (xml, dispNaAsBlank) => {
+        const result = parseChartXml(wrap(ext(payload(xml))));
+        expect(result.chart.extLst).toStrictEqual([
+            { type: 'dataDisplayOptions16', uri, dispNaAsBlank },
+        ]);
+        expect(result.extLst).toEqual([]);
+    });
+
+    it('保留顺序、未知扩展、无 URI 的条目和 URI 大小写', () => {
+        const body = `<c:ext>${payload('')}</c:ext>${ext(payload('')).replace(uri, uri.toLowerCase())}<c:ext uri="other"/>`;
+        const list = parseChartXml(wrap(body, DRAWINGML_CHART_STRICT_NS)).chart.extLst;
+        expect(list).toHaveLength(3);
+        expect(list[0]?.type).toBe('unknown');
+        if (list[0]?.type === 'unknown') {
+            expect(list[0].uri).toBeUndefined();
+            expect(list[0].node.child('dataDisplayOptions16', ns)).toBeDefined();
+        }
+        expect(list[1]).toMatchObject({ type: 'dataDisplayOptions16', uri: uri.toLowerCase() });
+        expect(list[2]).toMatchObject({ type: 'unknown', uri: 'other' });
+    });
+
+    it.each([
+        '<c:other/>',
+        ext(''),
+        ext('<c:dataDisplayOptions16/>'),
+        ext(payload('') + payload('')),
+        ext(payload('<c:dispNaAsBlank/>')),
+        ext(payload('<v:dispNaAsBlank/><v:dispNaAsBlank/>')),
+        ext(payload('<v:dispNaAsBlank val="on"/>')),
+        ext(payload('<v:dispNaAsBlank><c:style/></v:dispNaAsBlank>')),
+    ])('拒绝非法图表扩展 %#', (xml) => expectChartError(wrap(xml)));
+});
+
+describe('系列、数据点与单个标签的标识扩展', () => {
+    const uri = '{C3380CC4-5D6E-409C-BE32-E72D297353CC}';
+    const ns = 'http://schemas.microsoft.com/office/drawing/2014/chart';
+    const val = '{00000004-bc34-c541-97f8-6527781ababe}';
+    const id = `<x:uniqueId val="${val}"/>`;
+    const ext = (body: string) => `<c:ext uri="${uri}">${body}</c:ext>`;
+    const list = (body: string) => `<c:extLst>${body}</c:extLst>`;
+    const wrap = (body: string, plot = 'pieChart', pre = '', chartNs = DRAWINGML_CHART_NS) =>
+        `<c:chartSpace xmlns:c="${chartNs}" xmlns:x="${ns}"><c:chart><c:plotArea>
+         <c:${plot}>${pre}<c:ser><c:idx val="0"/><c:order val="0"/>${body}</c:ser>
+         ${plot === 'pieChart' ? '' : '<c:axId val="1"/><c:axId val="2"/>'}
+         </c:${plot}></c:plotArea></c:chart></c:chartSpace>`;
+
+    it.each([
+        ['barChart', '<c:barDir val="col"/>'],
+        ['lineChart', '<c:grouping val="standard"/>'],
+        ['areaChart', ''],
+        ['pieChart', ''],
+        ['radarChart', '<c:radarStyle val="marker"/>'],
+        ['scatterChart', '<c:scatterStyle val="marker"/>'],
+        ['bubbleChart', ''],
+        ['surfaceChart', ''],
+    ])('读取 %s 的系列标识并保留大小写', (plot, pre) => {
+        const xml = wrap(
+            list(ext(id).replace(uri, uri.toLowerCase())),
+            plot,
+            pre,
+            DRAWINGML_CHART_STRICT_NS,
+        );
+        const ser = parseChartXml(xml).chart.plotArea.charts[0]?.ser[0];
+        expect(ser?.extLst).toStrictEqual([{ type: 'uniqueId', uri: uri.toLowerCase(), val }]);
+    });
+
+    it('仅按字符串读取 val，同一 URI 在图表根仍保留原节点', () => {
+        const raw = list(ext('<x:uniqueId val="custom"/>'));
+        const result = parseChartXml(wrap(raw).replace('</c:chartSpace>', `${raw}</c:chartSpace>`));
+        expect(result.chart.plotArea.charts[0]?.ser[0]?.extLst).toStrictEqual([
+            { type: 'uniqueId', uri, val: 'custom' },
+        ]);
+        expect(result.extLst[0]?.node.child('uniqueId', ns)?.attr('val')).toBe('custom');
+    });
+
+    it('保留未识别扩展、无 URI 条目及不同对象上相同的标识', () => {
+        const mixed = list(`<c:ext><x:uniqueId/></c:ext>${ext(id)}<c:ext uri="other"/>`);
+        const plot = parseChartXml(
+            wrap(`
+          <c:dPt><c:idx val="0"/>${mixed}</c:dPt>
+          <c:dLbls><c:dLbl><c:idx val="0"/><c:delete val="1"/>${list(ext(id))}</c:dLbl></c:dLbls>
+        `),
+        ).chart.plotArea.charts[0];
+        if (plot?.type !== 'pieChart') expect.unreachable();
+        const ser = plot.ser[0];
+        expect(ser?.extLst).toEqual([]);
+        const extensions = ser?.dPts[0]?.extLst;
+        expect(extensions?.map((e) => e.type)).toEqual(['unknown', 'uniqueId', 'unknown']);
+        const first = extensions?.[0];
+        if (first?.type !== 'unknown') expect.unreachable();
+        expect(first.uri).toBeUndefined();
+        expect(first.node.child('uniqueId', ns)).toBeDefined();
+        expect(extensions?.[1]).toStrictEqual({ type: 'uniqueId', uri, val });
+        expect(ser?.dLbls?.dLbls[0]?.extLst).toEqual([extensions?.[1]]);
+    });
+
+    it.each([
+        list('<c:unexpected/>'),
+        list(ext('')),
+        list(ext('<x:uniqueId/>')),
+        list(ext('<c:uniqueId val="other"/>')),
+        list(ext('<x:uniqueID val="other"/>')),
+        list(ext(id + id)),
+        list(ext(`<x:uniqueId val="${val}"><c:idx/></x:uniqueId>`)),
+        `<c:dPt><c:idx val="0"/>${list(ext(''))}</c:dPt>`,
+        `<c:dLbls><c:dLbl><c:idx val="0"/>${list(ext(''))}</c:dLbl></c:dLbls>`,
+    ])('拒绝已识别扩展的非法结构 %#', (body) => expectChartError(wrap(body)));
+});
+
+describe('数据标签集合的引导线扩展', () => {
+    const uri = '{CE6537A1-D6FC-4f65-9D91-7224C49458BB}';
+    const ns = 'http://schemas.microsoft.com/office/drawing/2012/chart';
+    const ext = (body: string) => `<c:ext uri="${uri}">${body}</c:ext>`;
+    const list = (body: string) => `<c:extLst>${body}</c:extLst>`;
+    function chart(labels: string, strict = false) {
+        const c = strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS;
+        const a = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
+        return `<c:chartSpace xmlns:c="${c}" xmlns:a="${a}" xmlns:x="${ns}">
+            <c:chart><c:plotArea><c:pieChart>
+            <c:ser><c:idx val="0"/><c:order val="0"/><c:dLbls><c:showVal/></c:dLbls></c:ser>
+            <c:dLbls>${labels}</c:dLbls></c:pieChart></c:plotArea></c:chart>
+            </c:chartSpace>`;
+    }
+
+    it('分别保留标准引导线和 Strict 图表扩展，区分省略的 val 和显式布尔值', () => {
+        const extra = ext(
+            `<x:showLeaderLines/><x:leaderLines><c:spPr><a:ln w="12700"/></c:spPr></x:leaderLines>`,
+        );
+        const xml = chart(
+            `<c:showLeaderLines val="0"/><c:leaderLines/>${list(extra.replace(uri, uri.toLowerCase()))}`,
+            true,
+        );
+        const plot = parseChartXml(xml).chart.plotArea.charts[0];
+        if (plot?.type !== 'pieChart') expect.unreachable();
+        expect(plot.ser[0]?.dLbls?.extLst).toStrictEqual([]);
+        expect(plot.dLbls?.showLeaderLines).toBe(false);
+        expect(plot.dLbls?.leaderLines).toStrictEqual({ spPr: undefined });
+        const entry = plot.dLbls?.extLst[0];
+        if (entry?.type !== 'dataLabels') expect.unreachable();
+        expect(entry.uri).toBe(uri.toLowerCase());
+        expect(entry.children[0]).toStrictEqual({ type: 'showLeaderLines', val: undefined });
+        expect(entry.children[1]).toMatchObject({
+            type: 'leaderLines',
+            spPr: { ln: { w: 12700 } },
+        });
+    });
+
+    it('同一扩展中的相邻节点与重复声明保留顺序，空扩展与缺失的 URI 分开读取', () => {
+        const children = `<x:layout><c:manualLayout/></x:layout>
+            <x:showLeaderLines val="false"/><x:leaderLines/>
+            <x:showLeaderLines val="true"/><a:showLeaderLines val="other"/>`;
+        const all = `<c:ext><x:showLeaderLines val="other"/></c:ext>${ext(children)}${ext('')}<c:ext uri="other"/>`;
+        const plot = parseChartXml(chart(list(all))).chart.plotArea.charts[0];
+        if (plot?.type !== 'pieChart') expect.unreachable();
+        expect(plot.dLbls?.showLeaderLines).toBeUndefined();
+        const entries = plot.dLbls?.extLst ?? [];
+        const first = entries[0];
+        if (first?.type !== 'unknown') expect.unreachable();
+        expect(first.uri).toBeUndefined();
+        expect(first.node.child('showLeaderLines', ns)?.attr('val')).toBe('other');
+        const entry = entries[1];
+        if (entry?.type !== 'dataLabels') expect.unreachable();
+        const layout = entry.children[0];
+        if (layout?.type !== 'unknown') expect.unreachable();
+        expect(layout.node.child('manualLayout', DRAWINGML_CHART_NS)).toBeDefined();
+        expect(entry.children.slice(1, 4)).toStrictEqual([
+            { type: 'showLeaderLines', val: false },
+            { type: 'leaderLines', spPr: undefined },
+            { type: 'showLeaderLines', val: true },
+        ]);
+        expect(entry.children[4]).toMatchObject({
+            type: 'unknown',
+            node: { namespace: DRAWINGML_MAIN_NS },
+        });
+        expect(entries[2]).toStrictEqual({ type: 'dataLabels', uri, children: [] });
+        expect(entries[3]).toMatchObject({ type: 'unknown', uri: 'other' });
+        expect(() => JSON.stringify(entries)).not.toThrow();
+    });
+
+    it.each([
+        list('<c:wrong/>'),
+        list(ext('<x:showLeaderLines val="yes"/>')),
+        list(ext('<x:showLeaderLines><x:leaderLines/></x:showLeaderLines>')),
+        list(ext('<x:leaderLines><c:spPr/><c:spPr/></x:leaderLines>')),
+        list(ext('<x:leaderLines><c:spPr><a:ln w="-1"/></c:spPr></x:leaderLines>')),
+        list(ext('')) + list(ext('')),
+        `${list(ext(''))}<c:showLeaderLines/>`,
+    ])('拒绝非法的开关、线条或扩展列表结构 %s', (body) => {
+        expectChartError(chart(body));
+    });
+});
+
+describe('图表样式分支', () => {
+    const chart = '<c:chart><c:plotArea><c:pieChart/></c:plotArea></c:chart>';
+    const wrap = (body: string, ns = DRAWINGML_CHART_NS) =>
+        `<c:chartSpace xmlns:c="${ns}" xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="http://schemas.microsoft.com/office/drawing/2007/8/2/chart" xmlns:u="urn:other">${body}</c:chartSpace>`;
+    const alternate = (branches: string) => `<m:AlternateContent>${branches}</m:AlternateContent>`;
+    const choice = '<m:Choice Requires="v"><v:style val="148"/></m:Choice>';
+    const fallback = '<m:Fallback><c:style val="48"/></m:Fallback>';
+    const pair = alternate(choice + fallback);
+
+    it('按命名空间识别样式，保留 Choice 顺序、Requires 原文和未知分支的位置', () => {
+        const first = '<m:Choice Requires="u"><u:style val="0"/></m:Choice>';
+        const branches = first + choice.replace('"v"', '" v  u "') + fallback;
+        const part = parseChartXml(wrap(alternate(branches) + chart, DRAWINGML_CHART_STRICT_NS));
+        expect(part.style).toBeUndefined();
+        expect(part.styleAlternatives).toStrictEqual({
+            choices: [
+                {
+                    requires: 'u',
+                    requiresNamespaces: ['urn:other'],
+                    style: undefined,
+                    c14Style: undefined,
+                },
+                {
+                    requires: ' v  u ',
+                    requiresNamespaces: [
+                        'http://schemas.microsoft.com/office/drawing/2007/8/2/chart',
+                        'urn:other',
+                    ],
+                    style: undefined,
+                    c14Style: 148,
+                },
+            ],
+            fallback: { style: 48 },
+        });
+    });
+
+    it('按各 Choice 的作用域解析前缀，保留重复项', () => {
+        const first = '<m:Choice xmlns:u="urn:local" Requires="u u"><c:style val="2"/></m:Choice>';
+        const next = '<m:Choice Requires="u"><c:style val="1"/></m:Choice>';
+        const part = parseChartXml(wrap(alternate(first + next) + chart));
+        expect(part.styleAlternatives?.choices.map((c) => c.requiresNamespaces)).toEqual([
+            ['urn:local', 'urn:local'],
+            ['urn:other'],
+        ]);
+    });
+
+    it('标准样式可以单独出现在 Choice 中，区分空 Fallback 和省略', () => {
+        const standard = '<m:Choice Requires="u"><c:style val="1"/></m:Choice>';
+        const part = parseChartXml(wrap(alternate(standard) + chart));
+        expect(part.styleAlternatives).toStrictEqual({
+            choices: [
+                { requires: 'u', requiresNamespaces: ['urn:other'], style: 1, c14Style: undefined },
+            ],
+            fallback: undefined,
+        });
+        expect(
+            parseChartXml(wrap(alternate(`${standard}<m:Fallback/>`) + chart)).styleAlternatives
+                ?.fallback,
+        ).toStrictEqual({ style: undefined });
+    });
+
+    it('扩展样式不补回退，也不覆盖原有的回退编号', () => {
+        const read = (body: string) =>
+            parseChartXml(wrap(alternate(body) + chart)).styleAlternatives;
+        expect(read(choice)?.choices[0]?.c14Style).toBe(148);
+        expect(read(choice)?.fallback).toBeUndefined();
+        expect(read(choice + fallback.replace('48', '47'))).toMatchObject({
+            choices: [{ c14Style: 148 }],
+            fallback: { style: 47 },
+        });
+    });
+
+    it('无关分支不占用样式位置，也不向下搜索同名元素', () => {
+        const other = alternate('<m:Choice Requires="u"><u:other><v:style/></u:other></m:Choice>');
+        expect(
+            parseChartXml(wrap(other.replace('Requires="u"', 'Requires="unused"') + chart))
+                .styleAlternatives,
+        ).toBeUndefined();
+        const part = parseChartXml(wrap(`${other}<c:style val="2"/>${chart}${other}`));
+        expect(part.style).toBe(2);
+        expect(part.styleAlternatives).toBeUndefined();
+        expect(parseChartXml(wrap(chart)).styleAlternatives).toBeUndefined();
+    });
+
+    it.each([
+        pair.replace('148', '1.2'),
+        pair.replace('<v:style val="148"/>', '<v:style val="148"><c:style/></v:style>'),
+        pair.replace('<c:style val="48"/>', '<v:style val="148"/>'),
+        pair.replace('<m:Fallback>', '<m:Other/><m:Fallback>'),
+        pair.replace('148', '149'),
+        pair.replace('148', '100'),
+        pair.replace(' val="148"', ''),
+        pair.replace('"48"', '"0"'),
+        pair.replace('"48"', '"49"'),
+        ...['missing', 'v missing', '123', 'v:u', 'xmlns'].map((p) =>
+            pair.replace('Requires="v"', `Requires="${p}"`),
+        ),
+        alternate(`<m:Choice Requires="unknown"><u:other/></m:Choice>${choice}${fallback}`),
+        alternate(`<c:lang val="en-US"/>${choice}${fallback}`),
+        alternate(`<c:style val="1"/>${choice}${fallback}`),
+        alternate(`${choice}<v:style val="148"/>${fallback}`),
+        alternate('<c:style val="1"/>'),
+        pair.replace('Requires="v"', 'Requires=" "'),
+        pair.replace('Requires=', 'm:Requires='),
+        pair.replace('<m:Fallback>', '<m:Fallback xml:space="preserve">'),
+        pair.replace('<m:AlternateContent>', '<m:AlternateContent invalid="1">'),
+        pair.replace('</m:Choice>', '<c:style val="48"/></m:Choice>'),
+        pair.replace('</m:Fallback>', '<c:style val="48"/></m:Fallback>'),
+        alternate(fallback),
+        alternate(fallback + choice),
+        alternate(choice + fallback + fallback),
+        pair + pair,
+        `${pair}<c:style val="1"/>`,
+        `<c:style val="1"/>${pair}`,
+        chart + pair,
+    ])('拒绝非法样式或分支结构 %#', (xml) => {
+        expectChartError(wrap(xml.startsWith(chart) ? xml : xml + chart));
+    });
+});
+
+describe('原生 Office 图表兼容（#173 / #174）', () => {
+    it('接受 Excel 16 原生写出的 <c:extLst> 位于 <c:showDLblsOverMax> 之前（零诊断）', () => {
+        const parsed = parseChartXml(`
+            <c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:a="${DRAWINGML_MAIN_NS}">
+              <c:chart>
+                <c:plotArea>
+                  <c:pieChart><c:ser><c:idx val="0"/><c:order val="0"/></c:ser></c:pieChart>
+                </c:plotArea>
+                <c:dispBlanksAs val="gap"/>
+                <c:extLst>
+                  <c:ext uri="{56B9EC1D-385E-4148-901F-78D8002777C0}" xmlns:c16r3="http://schemas.microsoft.com/office/drawing/2017/03/chart">
+                    <c16r3:dataDisplayOptions16><c16r3:dispNaAsBlank val="1"/></c16r3:dataDisplayOptions16>
+                  </c:ext>
+                </c:extLst>
+                <c:showDLblsOverMax val="0"/>
+              </c:chart>
+            </c:chartSpace>
+        `);
+        expect(parsed.diagnostics).toEqual([]);
+        expect(parsed.chart.dispBlanksAs).toBe('gap');
+        expect(parsed.chart.showDLblsOverMax).toBe(false);
+        expect(parsed.chart.extLst).toEqual([
+            {
+                type: 'dataDisplayOptions16',
+                uri: '{56B9EC1D-385E-4148-901F-78D8002777C0}',
+                dispNaAsBlank: true,
+            },
+        ]);
+    });
+
+    it('仍拒绝重复 <c:extLst>、重复 <c:showDLblsOverMax> 或前置元素出现在两者之后', () => {
+        const plot =
+            '<c:plotArea><c:pieChart><c:ser><c:idx val="0"/><c:order val="0"/></c:ser></c:pieChart></c:plotArea>';
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart>${plot}<c:extLst/><c:extLst/></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart>${plot}<c:extLst/><c:showDLblsOverMax val="0"/><c:showDLblsOverMax val="1"/></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart>${plot}<c:extLst/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart>${plot}<c:showDLblsOverMax val="0"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`,
+        );
+    });
+
+    it('接受原生 PowerPoint 16 写出的有符号 32 位负整数 <c:axId> 与 <c:crossAx> 并保留原值（零诊断）', () => {
+        const parsed = parseChartXml(`
+            <c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:a="${DRAWINGML_MAIN_NS}">
+              <c:chart>
+                <c:plotArea>
+                  <c:barChart>
+                    <c:barDir val="col"/><c:grouping val="clustered"/>
+                    <c:ser><c:idx val="0"/><c:order val="0"/></c:ser>
+                    <c:axId val="-2131847080"/><c:axId val="-2132247848"/>
+                  </c:barChart>
+                  <c:catAx><c:axId val="-2131847080"/><c:scaling/><c:axPos val="b"/><c:crossAx val="-2132247848"/></c:catAx>
+                  <c:valAx><c:axId val="-2132247848"/><c:scaling/><c:axPos val="l"/><c:crossAx val="-2131847080"/></c:valAx>
+                </c:plotArea>
+              </c:chart>
+            </c:chartSpace>
+        `);
+        expect(parsed.diagnostics).toEqual([]);
+        const plot = parsed.chart.plotArea.charts[0];
+        if (plot?.type !== 'barChart') expect.unreachable();
+        expect(plot.axIds).toEqual([-2131847080, -2132247848]);
+        expect(parsed.chart.plotArea.axes.map((a) => [a.axId, a.crossAx])).toEqual([
+            [-2131847080, -2132247848],
+            [-2132247848, -2131847080],
+        ]);
+    });
+
+    it('保留无符号 32 位上限且拒绝越界或非法 <c:axId> / <c:crossAx>', () => {
+        const parsed = parseChartXml(`
+            <c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}">
+              <c:chart>
+                <c:plotArea>
+                  <c:barChart><c:barDir val="col"/><c:axId val="-2147483648"/><c:axId val="4294967295"/></c:barChart>
+                  <c:catAx><c:axId val="-2147483648"/><c:scaling/><c:axPos val="b"/><c:crossAx val="4294967295"/></c:catAx>
+                  <c:valAx><c:axId val="4294967295"/><c:scaling/><c:axPos val="l"/><c:crossAx val="-2147483648"/></c:valAx>
+                </c:plotArea>
+              </c:chart>
+            </c:chartSpace>
+        `);
+        const plot = parsed.chart.plotArea.charts[0];
+        if (plot?.type !== 'barChart') expect.unreachable();
+        expect(plot.axIds).toEqual([-2147483648, 4294967295]);
+
+        // Below INT32_MIN or above UINT32_MAX or non-integer must still fail fast
+        for (const bad of ['-2147483649', '4294967296', '1.5', '0x10', '']) {
+            expectChartError(
+                `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:barChart><c:barDir val="col"/><c:axId val="${bad}"/><c:axId val="2"/></c:barChart></c:plotArea></c:chart></c:chartSpace>`,
+            );
+            expectChartError(
+                `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart/><c:valAx><c:axId val="1"/><c:scaling/><c:axPos val="l"/><c:crossAx val="${bad}"/></c:valAx></c:plotArea></c:chart></c:chartSpace>`,
+            );
+        }
+    });
+});
+
+describe('第三方图表非标兼容与 PartDiagnostic（#178 / #177 #3）', () => {
+    it('放行 <c:dLbls> 中 <c:delete> 与 EG_DLblShared 并存并仅记录一次 CONFLICTING_ELEMENTS', () => {
+        const parsed = parseChartXml(`
+            <c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:a="${DRAWINGML_MAIN_NS}">
+              <c:chart>
+                <c:plotArea>
+                  <c:pieChart>
+                    <c:ser><c:idx val="0"/><c:order val="0"/></c:ser>
+                    <c:dLbls>
+                      <c:delete val="0"/>
+                      <c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200"/></a:pPr></a:p></c:txPr>
+                      <c:dLblPos val="outEnd"/>
+                      <c:showPercent val="1"/>
+                    </c:dLbls>
+                  </c:pieChart>
+                </c:plotArea>
+              </c:chart>
+            </c:chartSpace>
+        `);
+        const plot = parsed.chart.plotArea.charts[0];
+        if (plot?.type !== 'pieChart') expect.unreachable();
+        expect(plot.dLbls?.delete).toBe(false);
+        expect(plot.dLbls?.dLblPos).toBe('outEnd');
+        expect(plot.dLbls?.showPercent).toBe(true);
+        expect(plot.dLbls?.txPr).toBeDefined();
+        expect(parsed.diagnostics).toEqual([
+            expect.objectContaining({
+                code: 'CONFLICTING_ELEMENTS',
+                path: '/xl/charts/chart1.xml',
+            }),
+        ]);
+
+        // Also accepts EG_DLblShared followed by <c:delete val="1"/> before <c:extLst>
+        const reversed = parseChartXml(`
+            <c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}">
+              <c:chart>
+                <c:plotArea>
+                  <c:pieChart>
+                    <c:ser><c:idx val="0"/><c:order val="0"/></c:ser>
+                    <c:dLbls>
+                      <c:showPercent val="1"/>
+                      <c:delete val="1"/>
+                      <c:extLst/>
+                    </c:dLbls>
+                  </c:pieChart>
+                </c:plotArea>
+              </c:chart>
+            </c:chartSpace>
+        `);
+        const revPlot = reversed.chart.plotArea.charts[0];
+        if (revPlot?.type !== 'pieChart') expect.unreachable();
+        expect(revPlot.dLbls?.delete).toBe(true);
+        expect(revPlot.dLbls?.showPercent).toBe(true);
+        expect(reversed.diagnostics).toEqual([
+            expect.objectContaining({
+                code: 'CONFLICTING_ELEMENTS',
+                path: '/xl/charts/chart1.xml',
+            }),
+        ]);
+    });
+
+    it('放行 <c:dLbls> 中乱序出现在 <c:showBubbleSize> 后的 <c:dLblPos> 并记录 OUT_OF_ORDER_ELEMENT', () => {
+        const parsed = parseChartXml(`
+            <c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}">
+              <c:chart>
+                <c:plotArea>
+                  <c:pieChart>
+                    <c:ser><c:idx val="0"/><c:order val="0"/></c:ser>
+                    <c:dLbls>
+                      <c:showVal val="1"/>
+                      <c:showBubbleSize val="0"/>
+                      <c:dLblPos val="bestFit"/>
+                      <c:showLeaderLines val="1"/>
+                    </c:dLbls>
+                  </c:pieChart>
+                </c:plotArea>
+              </c:chart>
+            </c:chartSpace>
+        `);
+        const plot = parsed.chart.plotArea.charts[0];
+        if (plot?.type !== 'pieChart') expect.unreachable();
+        expect(plot.dLbls?.dLblPos).toBe('bestFit');
+        expect(plot.dLbls?.showVal).toBe(true);
+        expect(plot.dLbls?.showBubbleSize).toBe(false);
+        expect(plot.dLbls?.showLeaderLines).toBe(true);
+        expect(parsed.diagnostics).toEqual([
+            expect.objectContaining({
+                code: 'OUT_OF_ORDER_ELEMENT',
+                path: '/xl/charts/chart1.xml',
+            }),
+        ]);
+    });
+
+    it('仍拒绝 <c:dLbls> 中重复 <c:delete>、重复/非法/extLst 后的 <c:dLblPos> 及位于 delete 后的 <c:dLbl>', () => {
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:delete val="0"/><c:delete val="1"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:extLst/><c:delete val="0"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:delete val="0"/><c:dLbl><c:idx val="0"/></c:dLbl></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:dLblPos val="ctr"/><c:showVal val="1"/><c:dLblPos val="bestFit"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:extLst/><c:dLblPos val="bestFit"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:showBubbleSize val="0"/><c:dLblPos val="invalidPos"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
+        // Non-EG_DLblShared sibling after <c:delete> must still fail fast
+        expectChartError(
+            `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:delete val="1"/><c:showDLblsOverMax val="1"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+        );
     });
 });

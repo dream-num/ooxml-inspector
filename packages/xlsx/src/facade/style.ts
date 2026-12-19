@@ -4,6 +4,8 @@ import type {
     CellAlignment,
     CellProtection,
     CellStyle,
+    Dxf,
+    NumFmt,
     StyleColor,
     StylesPart,
     Xf,
@@ -18,7 +20,7 @@ import { createNumberFormatLookup } from './number-format.js';
 import { normalizeName } from './shared/name-match.js';
 
 /**
- * XF 内嵌的对齐声明。textRotation 和 readingOrder 保留文件中的数字编码。
+ * XF 或差量格式内嵌的对齐声明。textRotation 和 readingOrder 保留文件中的数字编码。
  * @public
  */
 export interface FAlignment extends CellAlignment {
@@ -26,7 +28,7 @@ export interface FAlignment extends CellAlignment {
 }
 
 /**
- * XF 内嵌的保护声明。保留省略的属性，不判断工作表保护是否生效。
+ * XF 或差量格式内嵌的保护声明。保留省略的属性，不判断工作表保护是否生效。
  * @public
  */
 export interface FProtection extends CellProtection {
@@ -88,7 +90,23 @@ export interface FNamedStyle {
     readonly protection: FProtection | undefined;
 }
 
+/**
+ * 差量格式（dxf）语义视图，来自样式表 dxfs[dxfId] 或规则内联的 x14:dxf。
+ * @public
+ */
+export interface FDifferentialStyle {
+    readonly partModel: Dxf;
+    readonly font: FFont | undefined;
+    readonly fill: FFill | undefined;
+    readonly border: FBorder | undefined;
+    readonly numFmt: FNumberFormat | undefined;
+    readonly alignment: FAlignment | undefined;
+    readonly protection: FProtection | undefined;
+}
+
 export interface StyleLookup {
+    differential(index: number, path: string): FDifferentialStyle;
+    inlineDifferential(dxf: Dxf, path: string): FDifferentialStyle;
     namedStyles(): readonly FNamedStyle[];
     namedStyle(name: string): FNamedStyle | undefined;
     normalStyle(): FNamedStyle | undefined;
@@ -107,7 +125,34 @@ export function createStyleLookup(
         selected?: FStyle;
     }
     const cache = new Map<number, Entry>();
-    const components = createComponents(loadTheme);
+    const components = createComponents(load, loadTheme);
+    const differentials = new Map<number, FDifferentialStyle>();
+    const inline = new Map<Dxf, FDifferentialStyle>();
+
+    function wrapDxf(dxf: Dxf, path: string): FDifferentialStyle {
+        return {
+            partModel: dxf,
+            get font() {
+                return components.font(path, dxf.font);
+            },
+            get fill() {
+                return components.fill(path, dxf.fill);
+            },
+            get border() {
+                return components.border(path, dxf.border);
+            },
+            get numFmt() {
+                return components.numFmt(path, dxf.numFmt);
+            },
+            get alignment() {
+                return components.alignment(path, dxf.alignment);
+            },
+            get protection() {
+                return components.protection(path, dxf.protection);
+            },
+        };
+    }
+
     const findFormat = createNumberFormatLookup();
     let names: ReturnType<typeof indexNamedStyles> | undefined;
     function named(styles: StylesPart) {
@@ -143,29 +188,29 @@ export function createStyleLookup(
                 return xf.xfId === undefined ? undefined : reverse(styles, xf.xfId);
             },
             get alignment() {
-                return components.alignment(styles, xf.alignment);
+                return components.alignment(styles.path, xf.alignment);
             },
             get protection() {
-                return components.protection(styles, xf.protection);
+                return components.protection(styles.path, xf.protection);
             },
             get numFmt() {
                 return xf.numFmtId === undefined ? undefined : findFormat(styles, xf.numFmtId);
             },
             get font() {
                 return components.font(
-                    styles,
+                    styles.path,
                     component(styles.fonts, xf.fontId, 'fontId', record, styles.path),
                 );
             },
             get fill() {
                 return components.fill(
-                    styles,
+                    styles.path,
                     component(styles.fills, xf.fillId, 'fillId', record, styles.path),
                 );
             },
             get border() {
                 return components.border(
-                    styles,
+                    styles.path,
                     component(styles.borders, xf.borderId, 'borderId', record, styles.path),
                 );
             },
@@ -176,6 +221,29 @@ export function createStyleLookup(
     }
 
     return {
+        differential(index, path) {
+            const cached = differentials.get(index);
+            if (cached) return cached;
+            const styles = load();
+            const dxf = styles?.dxfs[index];
+            if (!styles || !dxf) {
+                throw new XlsxError(
+                    'INVALID_STYLES',
+                    `Missing dxfs[${index}] referenced by ${path}`,
+                    { path },
+                );
+            }
+            const style = wrapDxf(dxf, styles.path);
+            differentials.set(index, style);
+            return style;
+        },
+        inlineDifferential(dxf, path) {
+            const cached = inline.get(dxf);
+            if (cached) return cached;
+            const style = wrapDxf(dxf, path);
+            inline.set(dxf, style);
+            return style;
+        },
         namedStyles() {
             const styles = load();
             return styles ? named(styles).all : [];
@@ -214,13 +282,13 @@ export function createStyleLookup(
                     return findFormat(styles, numFmtId);
                 },
                 get font() {
-                    return direct.font ?? components.font(styles, styles.fonts[0]);
+                    return direct.font ?? components.font(styles.path, styles.fonts[0]);
                 },
                 get fill() {
-                    return direct.fill ?? components.fill(styles, styles.fills[0]);
+                    return direct.fill ?? components.fill(styles.path, styles.fills[0]);
                 },
                 get border() {
-                    return direct.border ?? components.border(styles, styles.borders[0]);
+                    return direct.border ?? components.border(styles.path, styles.borders[0]);
                 },
             };
             entry.selected = style;
@@ -230,21 +298,31 @@ export function createStyleLookup(
 }
 
 // 按工作簿缓存组件，多个 XF 引用同一条记录时共享门面。
-function createComponents(loadTheme: () => ThemePart | undefined) {
+function createComponents(
+    load: () => StylesPart | undefined,
+    loadTheme: () => ThemePart | undefined,
+) {
     function lookup<T, V extends object>(
         wrap: (item: T, color: (value: StyleColor) => FStyleColor) => V,
     ) {
         const cache = new Map<T, V>();
-        return (styles: StylesPart, item: T | undefined): V | undefined => {
+        return (path: string, item: T | undefined): V | undefined => {
             if (item === undefined) return undefined;
             const cached = cache.get(item);
             if (cached) return cached;
-            const value = wrap(item, (color) => createStyleColor(color, styles, loadTheme));
+            const value = wrap(item, (color) => createStyleColor(color, load, loadTheme, path));
             cache.set(item, value);
             return value;
         };
     }
     return {
+        numFmt: lookup(
+            (partModel: NumFmt): FNumberFormat => ({
+                id: partModel.numFmtId,
+                formatCode: partModel.formatCode,
+                partModel,
+            }),
+        ),
         font: lookup(createFont),
         fill: lookup(createFill),
         border: lookup(createBorder),
@@ -304,19 +382,19 @@ function indexNamedStyles(
             },
             get font() {
                 return components.font(
-                    styles,
+                    styles.path,
                     component(styles.fonts, this.xf.fontId, 'fontId', record, styles.path),
                 );
             },
             get fill() {
                 return components.fill(
-                    styles,
+                    styles.path,
                     component(styles.fills, this.xf.fillId, 'fillId', record, styles.path),
                 );
             },
             get border() {
                 return components.border(
-                    styles,
+                    styles.path,
                     component(styles.borders, this.xf.borderId, 'borderId', record, styles.path),
                 );
             },
@@ -325,10 +403,10 @@ function indexNamedStyles(
                 return id === undefined ? undefined : findFormat(styles, id);
             },
             get alignment() {
-                return components.alignment(styles, this.xf.alignment);
+                return components.alignment(styles.path, this.xf.alignment);
             },
             get protection() {
-                return components.protection(styles, this.xf.protection);
+                return components.protection(styles.path, this.xf.protection);
             },
         };
         if (name !== undefined) {

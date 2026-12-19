@@ -9,7 +9,7 @@ import {
     DRAWINGML_CHART_STRICT_NS,
     DRAWINGML_MAIN_NS,
     DRAWINGML_MAIN_STRICT_NS,
-    createLazyXmlDocument,
+    createDrawingMlPartBase,
 } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
 import { parseSignedInt, parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../common/values.js';
@@ -22,10 +22,15 @@ import { readColorMapping } from '../main/theme.js';
 import type { ColorMapping } from '../main/theme.js';
 import { readChartAxis } from './axes.js';
 import type { ChartAxis } from './axes.js';
+import { ChartParseContext } from './context.js';
 import { readChartDataLabel, readChartMarker, readChartTitle } from './data.js';
 import type { ChartDataLabel, ChartMarker, ChartTitle } from './data.js';
+import { readChartExtLst } from './extensions.js';
+import type { ChartExtension } from './extensions.js';
 import { CHART_PLOT_TYPES, readChartPlot } from './series.js';
 import type { ChartPlot } from './series.js';
+import { readStyleAlternatives } from './style-alternatives.js';
+import type { ChartStyleAlternatives } from './style-alternatives.js';
 import { readChartSurface } from './surface.js';
 import type { ChartSurface } from './surface.js';
 import {
@@ -119,6 +124,7 @@ export interface Chart {
     readonly plotVisOnly: boolean | undefined;
     readonly dispBlanksAs: 'span' | 'gap' | 'zero' | undefined;
     readonly showDLblsOverMax: boolean | undefined;
+    readonly extLst: readonly ChartExtension[];
 }
 
 /**
@@ -231,7 +237,9 @@ export interface ChartPart extends DrawingMlPartModel {
     readonly date1904: boolean | undefined;
     readonly lang: string | undefined;
     readonly roundedCorners: boolean | undefined;
+    /** 仅对应 chartSpace 的直接子元素 c:style。 */
     readonly style: number | undefined;
+    readonly styleAlternatives: ChartStyleAlternatives | undefined;
     readonly clrMapOvr: ColorMapping | undefined;
     readonly pivotSource: ChartPivotSource | undefined;
     readonly protection: ChartProtection | undefined;
@@ -260,6 +268,7 @@ export function parseChartPart(part: Part): ChartPart {
     let lang: string | undefined;
     let roundedCorners: boolean | undefined;
     let style: number | undefined;
+    let styleAlternatives: ChartStyleAlternatives | undefined;
     let clrMapOvr: ColorMapping | undefined;
     let pivotSource: ChartPivotSource | undefined;
     let protection: ChartProtection | undefined;
@@ -270,6 +279,7 @@ export function parseChartPart(part: Part): ChartPart {
     let printSettings: ChartPrintSettings | undefined;
     let userShapesRId: string | undefined;
     let extLst: readonly DrawingExtension[] = [];
+    let ctx: ChartParseContext | undefined;
 
     const bytes = part.bytes();
     readXmlBytes(bytes, (r) => {
@@ -288,22 +298,29 @@ export function parseChartPart(part: Part): ChartPart {
         const cNs = root.namespace;
         const isStrict = cNs === DRAWINGML_CHART_STRICT_NS;
         const dmlNs = isStrict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
+        const chartCtx = new ChartParseContext(cNs, dmlNs, isStrict, partPath);
+        ctx = chartCtx;
         let stage = 0;
 
         r.readChildren((child) => {
-            if (child.namespace !== cNs) {
-                return;
-            }
-            const advance = (next: number) => {
+            const advance = (next: number, name = `c:${child.name}`) => {
                 if (stage >= next) {
                     throw new DrawingMlError(
                         'INVALID_CHART',
-                        `Duplicate or out-of-order <c:${child.name}> in <c:chartSpace> in ${partPath}`,
+                        `Duplicate or out-of-order <${name}> in <c:chartSpace> in ${partPath}`,
                         { path: partPath },
                     );
                 }
                 stage = next;
             };
+            if (child.namespace !== cNs) {
+                const alternatives = readStyleAlternatives(r, child, cNs, partPath);
+                if (alternatives) {
+                    advance(4, 'mc:AlternateContent');
+                    styleAlternatives = alternatives;
+                }
+                return;
+            }
             switch (child.name) {
                 case 'date1904':
                     advance(1);
@@ -344,7 +361,7 @@ export function parseChartPart(part: Part): ChartPart {
                     return;
                 case 'chart':
                     advance(8);
-                    chart = readChart(r, cNs, dmlNs, isStrict, partPath);
+                    chart = readChart(r, chartCtx);
                     return;
                 case 'spPr':
                     advance(9);
@@ -383,12 +400,12 @@ export function parseChartPart(part: Part): ChartPart {
     }
 
     return {
-        path: partPath,
-        rawPart: part,
+        ...createDrawingMlPartBase(part, bytes, ctx?.diagnostics()),
         date1904,
         lang,
         roundedCorners,
         style,
+        styleAlternatives,
         clrMapOvr,
         pivotSource,
         protection,
@@ -399,17 +416,11 @@ export function parseChartPart(part: Part): ChartPart {
         printSettings,
         userShapesRId,
         extLst,
-        xmlDocument: createLazyXmlDocument(bytes),
     };
 }
 
-function readChart(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    isStrict: boolean,
-    partPath: string,
-): Chart {
+function readChart(r: XmlReader, ctx: ChartParseContext): Chart {
+    const { cNs, dmlNs, isStrict, path: partPath } = ctx;
     let title: ChartTitle | undefined;
     let autoTitleDeleted: boolean | undefined;
     let pivotFmts: readonly ChartPivotFormat[] | undefined;
@@ -422,6 +433,8 @@ function readChart(
     let plotVisOnly: boolean | undefined;
     let dispBlanksAs: 'span' | 'gap' | 'zero' | undefined;
     let showDLblsOverMax: boolean | undefined;
+    let extLst: readonly ChartExtension[] = [];
+    let hasExtLst = false;
     let stage = 0;
 
     r.readChildren((child) => {
@@ -449,7 +462,7 @@ function readChart(
                 return;
             case 'pivotFmts':
                 advance(3);
-                pivotFmts = readPivotFormats(r, cNs, dmlNs, partPath);
+                pivotFmts = readPivotFormats(r, ctx);
                 return;
             case 'view3D':
                 advance(4);
@@ -469,7 +482,7 @@ function readChart(
                 return;
             case 'plotArea':
                 advance(8);
-                plotArea = readPlotArea(r, cNs, dmlNs, isStrict, partPath);
+                plotArea = readPlotArea(r, ctx);
                 return;
             case 'legend':
                 advance(9);
@@ -490,11 +503,28 @@ function readChart(
                 );
                 return;
             case 'showDLblsOverMax':
-                advance(12);
+                if (showDLblsOverMax !== undefined) {
+                    throw new DrawingMlError(
+                        'INVALID_CHART',
+                        `Duplicate <c:showDLblsOverMax> in <c:chart> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                // Excel 16 原生写出含 c16r3:dataDisplayOptions16 时常将 <c:extLst> 置于 <c:showDLblsOverMax> 之前。
+                stage = Math.max(stage, 12);
                 showDLblsOverMax = readChartBoolean(child, '<c:showDLblsOverMax>', partPath);
                 return;
             case 'extLst':
-                advance(13);
+                if (hasExtLst) {
+                    throw new DrawingMlError(
+                        'INVALID_CHART',
+                        `Duplicate <c:extLst> in <c:chart> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                stage = Math.max(stage, 12);
+                hasExtLst = true;
+                extLst = readChartExtLst(r, cNs, partPath);
                 return;
         }
     });
@@ -520,15 +550,12 @@ function readChart(
         plotVisOnly,
         dispBlanksAs,
         showDLblsOverMax,
+        extLst,
     };
 }
 
-function readPivotFormats(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    partPath: string,
-): readonly ChartPivotFormat[] {
+function readPivotFormats(r: XmlReader, ctx: ChartParseContext): readonly ChartPivotFormat[] {
+    const { cNs, path: partPath } = ctx;
     const formats: ChartPivotFormat[] = [];
     r.readChildren((child) => {
         if (child.namespace !== cNs) return;
@@ -539,19 +566,15 @@ function readPivotFormats(
                 { path: partPath },
             );
         }
-        formats.push(readPivotFormat(r, cNs, dmlNs, partPath));
+        formats.push(readPivotFormat(r, ctx));
     });
     return formats;
 }
 
 const PIVOT_FORMAT_ORDER = ['idx', 'spPr', 'txPr', 'marker', 'dLbl', 'extLst'];
 
-function readPivotFormat(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    partPath: string,
-): ChartPivotFormat {
+function readPivotFormat(r: XmlReader, ctx: ChartParseContext): ChartPivotFormat {
+    const { cNs, dmlNs, path: partPath } = ctx;
     let idx: number | undefined;
     let spPr: DrawingShapeProperties | undefined;
     let txPr: DrawingTextBody | undefined;
@@ -593,7 +616,7 @@ function readPivotFormat(
                 marker = readChartMarker(r, cNs, dmlNs, partPath);
                 return;
             case 'dLbl':
-                dLbl = readChartDataLabel(r, cNs, dmlNs, partPath);
+                dLbl = readChartDataLabel(r, ctx);
                 return;
             case 'extLst':
                 extLst = readDrawingExtLst(r, cNs, false, 'INVALID_CHART', partPath);
@@ -610,13 +633,8 @@ function readPivotFormat(
     return { idx, spPr, txPr, marker, dLbl, extLst };
 }
 
-function readPlotArea(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    isStrict: boolean,
-    partPath: string,
-): ChartPlotArea {
+function readPlotArea(r: XmlReader, ctx: ChartParseContext): ChartPlotArea {
+    const { cNs, dmlNs, isStrict, path: partPath } = ctx;
     let layout: ChartLayout | undefined;
     const charts: ChartPlot[] = [];
     const axes: ChartAxis[] = [];
@@ -650,9 +668,7 @@ function readPlotArea(
                 );
             }
             stage = 2;
-            charts.push(
-                readChartPlot(r, child.name as ChartPlot['type'], cNs, dmlNs, isStrict, partPath),
-            );
+            charts.push(readChartPlot(r, child.name as ChartPlot['type'], ctx));
             return;
         }
         if (AXIS_TYPES.has(child.name)) {

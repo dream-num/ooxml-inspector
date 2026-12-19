@@ -8,7 +8,7 @@ import {
     isSpreadsheetNs,
     isSpreadsheetTag,
 } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { readCustomViews } from '../shared/custom-views.js';
@@ -23,6 +23,12 @@ import { readCols } from './cols.js';
 import type { Col } from './cols.js';
 import { readConditionalFormatting } from './conditional-formatting.js';
 import type { ConditionalFormatting } from './conditional-formatting.js';
+import {
+    type WorksheetControlEntry,
+    isAlternateContent,
+    readControlAlternatives,
+    readControls,
+} from './controls.js';
 import { type CustomSheetView, readCustomSheetView } from './custom-views.js';
 import { readDataConsolidate } from './data-consolidate.js';
 import type { DataConsolidate } from './data-consolidate.js';
@@ -93,6 +99,15 @@ export type {
     SortState,
     Top10Filter,
 } from './auto-filter.js';
+export type {
+    WorksheetControl,
+    WorksheetControlAlternateContent,
+    WorksheetControlAlternateContentChoice,
+    WorksheetControlAlternateContentFallback,
+    WorksheetControlEntry,
+    WorksheetControlPr,
+    WorksheetObjectAnchor,
+} from './controls.js';
 export type { CellWatch } from './cell-watches.js';
 export type { Col } from './cols.js';
 export type {
@@ -222,6 +237,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly legacyDrawing: WorksheetRelRef | undefined;
     readonly legacyDrawingHF: WorksheetRelRef | undefined;
     readonly picture: WorksheetRelRef | undefined;
+    readonly controls: readonly WorksheetControlEntry[];
     readonly tableParts: readonly TablePartRef[];
     readonly extLst: readonly WorksheetExtension[];
 }
@@ -294,6 +310,7 @@ const beforeScenarios = new Set([
 export function parseWorksheetPart(part: Part): WorksheetPart {
     const bytes = part.bytes();
     const partPath = part.path;
+    const ctx = new PartParseContext(partPath);
 
     let uid: string | undefined;
     let sheetPr: SheetPr | undefined;
@@ -328,6 +345,8 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let legacyDrawing: WorksheetRelRef | undefined;
     let legacyDrawingHF: WorksheetRelRef | undefined;
     let picture: WorksheetRelRef | undefined;
+    const controls: WorksheetControlEntry[] = [];
+    let hasDirectControls = false;
     let tableParts: readonly TablePartRef[] | undefined;
     let extLst: readonly WorksheetExtension[] | undefined;
 
@@ -347,6 +366,11 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         let pastScenarios = false;
         let pastCustomViews = false;
         r.readChildren((child) => {
+            if (isAlternateContent(child)) {
+                const branch = readControlAlternatives(r, child, partPath, 'controls');
+                if (branch) controls.push(branch);
+                return;
+            }
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
             }
@@ -493,7 +517,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    autoFilter = readAutoFilter(r, child, partPath);
+                    autoFilter = readAutoFilter(r, child, partPath, 'INVALID_WORKSHEET', ctx);
                     break;
                 case 'sortState':
                     if (sortState !== undefined) {
@@ -524,7 +548,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         );
                     }
                     customSheetViews = readCustomViews(r, child, partPath, 'worksheet', (view) =>
-                        readCustomSheetView(r, view, partPath),
+                        readCustomSheetView(r, view, partPath, ctx),
                     );
                     break;
                 case 'mergeCells':
@@ -696,6 +720,17 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     picture = readWorksheetRelRef(child, partPath, false);
                     break;
+                case 'controls':
+                    if (hasDirectControls) {
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Duplicate <controls> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    hasDirectControls = true;
+                    for (const entry of readControls(r, partPath)) controls.push(entry);
+                    break;
                 case 'tableParts':
                     if (tableParts !== undefined) {
                         throw new XlsxError(
@@ -721,9 +756,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     });
 
     return {
-        path: partPath,
-        rawPart: part,
-        xmlDocument: createLazyXmlDocument(bytes),
+        ...createXmlPartBase(part, bytes, ctx.diagnostics()),
         uid,
         sheetPr,
         dimension,
@@ -756,6 +789,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         legacyDrawing,
         legacyDrawingHF,
         picture,
+        controls,
         tableParts: tableParts ?? [],
         extLst: extLst ?? [],
     };

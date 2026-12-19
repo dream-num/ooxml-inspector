@@ -1,13 +1,14 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { X15, isSpreadsheetNs } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseSignedInt, parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { invalid, optional, required } from '../shared/pivot-attributes.js';
 import { readAutoFilter } from '../worksheet/auto-filter.js';
 import type { AutoFilter } from '../worksheet/auto-filter.js';
-import { invalid, optional, required } from './attributes.js';
 
 const PIVOT_FILTER_URI = '{0605FD5F-26C8-4AEB-8148-2DB25E43C511}';
 
@@ -131,14 +132,19 @@ export interface PivotFilters {
     readonly filters: readonly PivotFilter[];
 }
 
-export function readPivotFilters(r: XmlReader, tag: XmlStartTag, path: string): PivotFilters {
+export function readPivotFilters(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    ctx?: PartParseContext,
+): PivotFilters {
     const count = optional(tag, path, 'count', parseUnsignedInt);
     const filters: PivotFilter[] = [];
     const ids = new Set<number>();
     r.readChildren((child) => {
         if (!isSpreadsheetNs(child.namespace)) return;
         if (child.name !== 'filter') throw invalid(path, 'Expected <filter> in <filters>');
-        const filter = readFilter(r, child, path);
+        const filter = readFilter(r, child, path, ctx);
         if (ids.has(filter.id)) throw invalid(path, `Duplicate pivot filter id ${filter.id}`);
         ids.add(filter.id);
         filters.push(filter);
@@ -146,7 +152,12 @@ export function readPivotFilters(r: XmlReader, tag: XmlStartTag, path: string): 
     return { count, filters };
 }
 
-function readFilter(r: XmlReader, tag: XmlStartTag, path: string): PivotFilter {
+function readFilter(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    ctx?: PartParseContext,
+): PivotFilter {
     const attrs = {
         fld: required(tag, path, 'fld', parseUnsignedInt),
         mpFld: optional(tag, path, 'mpFld', parseUnsignedInt),
@@ -165,7 +176,7 @@ function readFilter(r: XmlReader, tag: XmlStartTag, path: string): PivotFilter {
     r.readChildren((child) => {
         if (!isSpreadsheetNs(child.namespace)) return;
         if (child.name === 'autoFilter' && !autoFilter)
-            autoFilter = readAutoFilter(r, child, path, 'INVALID_PIVOT_TABLE');
+            autoFilter = readAutoFilter(r, child, path, 'INVALID_PIVOT_TABLE', ctx);
         else if (child.name === 'extLst' && autoFilter && !extLst)
             extLst = readFilterExtensions(r, attrs.type, path);
         else throw invalid(path, `Unexpected or out-of-order <${child.name}> in pivot filter`);

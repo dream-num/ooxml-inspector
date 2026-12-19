@@ -1,16 +1,17 @@
+import type { DiagnosticPart, PartStore } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import { XlsxError } from '../../errors.js';
 
 /** 按扩展内的声明顺序加载，重复的目标复用同一 Part。 */
-export function lazySlicerCaches<T extends object>(
+export function lazySlicerCaches<T extends DiagnosticPart>(
     source: Part,
     refs: () => readonly { readonly rId: string }[],
+    store: PartStore,
     parse: (part: Part) => T,
 ) {
     let result: readonly T[] | undefined;
     return () => {
         if (result) return result;
-        const parts = new Map<string, T>();
         result = refs().map(({ rId }) => {
             const rel = source.relationship(rId);
             if (
@@ -31,11 +32,7 @@ export function lazySlicerCaches<T extends object>(
                     `Missing slicerCache target for ${JSON.stringify(rId)} in ${source.path}`,
                     { path: source.resolveRelTarget(rId) ?? source.path },
                 );
-            const cached = parts.get(target.path);
-            if (cached) return cached;
-            const part = parse(target);
-            parts.set(target.path, part);
-            return part;
+            return store.load(target, parse);
         });
         return result;
     };

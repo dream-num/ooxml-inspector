@@ -1,6 +1,6 @@
 # 单页幻灯片（`ppt/slides/slide*.xml`）
 
-单页幻灯片由 `ppt/presentation.xml` `<p:sldIdLst>` 中的 `<p:sldId id="..." r:id="..."/>` 经 `ppt/_rels/presentation.xml.rels` 的 `slide` 关系定位，根元素为 `<p:sld>`（`CT_Slide`）。PowerPoint 原生常规可见幻灯片省略 `show`、`showMasterSp`、`showMasterPhAnim` 三个可选布尔属性，仅写出 `<p:cSld>` 与 `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`；页面使用的版式由对应 `slide*.xml.rels` 的 `slideLayout` 关系指向，图表由 `chart` 关系指向。
+单页幻灯片由 `ppt/presentation.xml` `<p:sldIdLst>` 中的 `<p:sldId id="..." r:id="..."/>` 经 `ppt/_rels/presentation.xml.rels` 的 `slide` 关系定位，根元素为 `<p:sld>`（`CT_Slide`）。PowerPoint 原生常规可见幻灯片省略 `show`、`showMasterSp`、`showMasterPhAnim` 三个可选布尔属性，仅写出 `<p:cSld>` 与 `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`；页面使用的版式由对应 `slide*.xml.rels` 的 `slideLayout` 关系指向，标准图表由 `chart` 关系指向。
 
 ## 规范
 
@@ -8,7 +8,7 @@
 
 - **Part 定位与关系（ECMA-376 Part 1 §13.3.8）**：
   - 由演示文稿主 Part 的出向关系 `.../relationships/slide`（Transitional / Strict）定位，规范不要求路径固定为 `ppt/slides/slide*.xml`。
-  - 幻灯片自身出向关系可包含 `slideLayout`（页面版式）、`notesSlide`（演讲者备注）、`chart`（嵌入式标准图表）、`comments`（批注）、`image` / `hyperlink` 等。
+  - 幻灯片自身出向关系可包含 `slideLayout`（页面版式）、`notesSlide`（演讲者备注）、`chart`（嵌入式标准图表）、`chartEx`（扩展图表，`http://schemas.microsoft.com/office/2014/relationships/chartEx`，[MS-ODRAWXML §2.1.5](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/5d0d453e-adac-43be-a797-59b9916593dd)，详见[Excel 绘图分支调研](../xlsx/drawing-alternatives.md)）、`comments`（批注）、`image` / `hyperlink` 等。
 - **`CT_Slide` 根元素与属性（`<p:sld>`，ECMA-376 Part 1 §19.3.1.38）**：
   - 属性（均为可选 `xsd:boolean`）：
     - `showMasterSp`（来自 `AG_ChildSlide`，默认 `true`）：是否显示母版上的非占位符图形；
@@ -44,4 +44,6 @@ ECMA-376 Part 1 §19.2.1.26（`firstSlideNum`）与 §19.3.1.38（`show`）未�
 
 ## 未实测范围
 
-Windows PowerPoint、PowerPoint for the Web、PowerPoint 对隐藏母版图形（`showMasterSp="0"`）、`showMasterPhAnim="0"`、覆写颜色映射（`<a:overrideClrMapping>`）、`<p:transition>` / `<p:timing>`、幻灯片根级 `<p:extLst>`、嵌入式图表（`c:chart` / `cx:chart`）与 Strict OOXML 幻灯片的原生写出及重存行为均未实测。
+PowerPoint 原生创建与重存 ChartEx 图表的行为未实测。当前扩展图表依据限于 MS-ODRAWXML 规范以及[Excel 绘图分支调研](../xlsx/drawing-alternatives.md)中 Excel for Mac 16.115.3 原生瀑布图实测（`mc:Choice Requires="cx1"` 绑定到 `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex`，分支内 `cx:chart` 使用 `http://schemas.microsoft.com/office/drawing/2014/chartex`）。
+
+Windows PowerPoint、PowerPoint for the Web、PowerPoint 对隐藏母版图形（`showMasterSp="0"`）、`showMasterPhAnim="0"`、覆写颜色映射（`<a:overrideClrMapping>`）、`<p:transition>` / `<p:timing>`、幻灯片根级 `<p:extLst>`、嵌入式标准图表（`c:chart`）与 Strict OOXML 幻灯片的原生写出及重存行为均未实测。

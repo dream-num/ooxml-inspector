@@ -1,6 +1,7 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseSignedInt, parseXmlBoolean, parseXmlDouble } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
@@ -86,13 +87,13 @@ const FONT_SCHEME_VALUES = new Set<string>(['none', 'major', 'minor']);
 /**
  * 流式读取 `<fonts>` 容器节点下的全部 `<font>` 子元素。
  */
-export function readFonts(r: XmlReader, partPath: string): readonly Font[] {
+export function readFonts(r: XmlReader, partPath: string, ctx?: PartParseContext): readonly Font[] {
     const fonts: Font[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'font')) {
             return;
         }
-        fonts.push(readFont(r, partPath));
+        fonts.push(readFont(r, partPath, ctx));
     });
     return fonts;
 }
@@ -100,7 +101,7 @@ export function readFonts(r: XmlReader, partPath: string): readonly Font[] {
 /**
  * 流式读取单个 `<font>` 元素的全部子属性（供 `<fonts>` 与 `<dxf>` 复用）。
  */
-export function readFont(r: XmlReader, partPath: string): Font {
+export function readFont(r: XmlReader, partPath: string, ctx?: PartParseContext): Font {
     const { fontName, ...rest } = readFontProperties(
         r,
         partPath,
@@ -108,6 +109,7 @@ export function readFont(r: XmlReader, partPath: string): Font {
         'font',
         'name',
         undefined,
+        ctx,
     );
     return { name: fontName, ...rest };
 }
@@ -157,6 +159,7 @@ function readFontProperties(
     parentName: 'font' | 'rPr',
     fontNameTag: 'name' | 'rFont',
     cellRef: string | undefined,
+    ctx?: PartParseContext,
 ): ParsedFontProperties {
     let fontName: string | undefined;
     let charset: number | undefined;
@@ -252,7 +255,7 @@ function readFontProperties(
                 break;
             case 'color':
                 assertNotDuplicate(color, 'color', parentName, partPath, errorCode, errOpts);
-                color = readStyleColor(child, partPath, errorCode, cellRef);
+                color = readStyleColor(child, partPath, errorCode, cellRef, ctx);
                 break;
             case 'sz': {
                 assertNotDuplicate(sz, 'sz', parentName, partPath, errorCode, errOpts);

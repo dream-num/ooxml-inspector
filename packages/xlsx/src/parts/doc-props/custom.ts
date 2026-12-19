@@ -2,7 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import {
@@ -96,10 +96,8 @@ export function parseCustomPropertiesPart(part: Part): CustomPropertiesPart {
     }
 
     return {
-        path: partPath,
-        rawPart: part,
+        ...createXmlPartBase(part, bytes),
         properties,
-        xmlDocument: createLazyXmlDocument(bytes),
     };
 }
 

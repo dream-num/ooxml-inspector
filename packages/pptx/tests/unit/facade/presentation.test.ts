@@ -83,6 +83,9 @@ describe('FPresentation / openPresentation', () => {
             { index: 1, id: 256, rId: 'rId3' },
         ]);
         expect(pres.parts.coreProperties()?.title).toBe('Synthetic Deck');
+        expect(pres.parts.presentation.diagnostics).toEqual([]);
+        // Unvisited slides (missing rId2/rId3 targets) must not be triggered by pres.diagnostics()
+        expect(pres.diagnostics()).toEqual([]);
         expect(pres.xmlDocument()).toBe(pres.parts.presentation.xmlDocument());
     });
 

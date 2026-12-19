@@ -48,6 +48,56 @@ describe('Excel 透视表定义', () => {
             },
         ]);
     });
+
+    it('读取同一透视表的普通格式、字段范围条件格式和透视图格式', () => {
+        const table = sales('worksheet/pivot-formats').parts.pivotTables()[0];
+        expect(table?.formats?.count).toBe(4);
+        expect(table?.formats?.items.map((item) => item.dxfId)).toEqual([3, 2, 1, 0]);
+        expect(table?.formats?.items[1]?.pivotArea).toMatchObject({
+            dataOnly: false,
+            labelOnly: true,
+        });
+        expect(table?.formats?.items[2]?.pivotArea).toMatchObject({
+            grandRow: true,
+            outline: false,
+        });
+        expect(table?.conditionalFormats).toMatchObject({
+            count: 1,
+            items: [
+                {
+                    priority: 1,
+                    scope: 'field',
+                    type: undefined,
+                    pivotAreas: {
+                        count: 1,
+                        items: [
+                            {
+                                references: {
+                                    count: 2,
+                                    items: [
+                                        { field: 4294967294, selected: false, x: [{ v: 0 }] },
+                                        { field: 0, count: 0, selected: false, x: [] },
+                                    ],
+                                },
+                            },
+                        ],
+                    },
+                },
+            ],
+        });
+        expect(table?.chartFormats).toMatchObject({
+            count: 1,
+            items: [
+                {
+                    chart: 0,
+                    format: 0,
+                    series: true,
+                    pivotArea: { type: 'data', outline: false, fieldPosition: 0 },
+                },
+            ],
+        });
+    });
+
     it('区分行列字段索引、字段成员和汇总方式', () => {
         const ws = sales('worksheet/pivot-table-column');
         const [pt] = ws.parts.pivotTables();
@@ -81,7 +131,7 @@ describe('Excel 透视表定义', () => {
                 showRowStripes: false,
             },
         });
-        expect(pt?.extLst[0]?.type).toBe('unknown');
+        expect(pt?.extLst[0]?.type).toBe('pivotTableDefinition');
         expect(ws.cell('D14').value).toBe(6.5);
     });
     it('保留列轴的 -2、重复值字段和百分比显示方式', () => {
@@ -111,4 +161,39 @@ describe('Excel 透视表定义', () => {
         ]);
         expect(pt?.colItems?.items[0]?.x).toEqual([]);
     });
+});
+
+it('分别读取值行、替代文字与布局默认值，保留原生文件的空布局声明', () => {
+    const original = sales('worksheet/pivot-table-page').parts.pivotTables()[0];
+    expect(original?.extLst).toMatchObject([
+        {
+            type: 'pivotTableDefinition',
+            hideValuesRow: true,
+            altText: undefined,
+            fillDownLabelsDefault: undefined,
+        },
+        {
+            type: 'pivotTableDefinition16',
+            EnabledSubtotalsDefault: undefined,
+            SubtotalsOnTopDefault: undefined,
+            InsertBlankRowDefault: undefined,
+        },
+    ]);
+    const file = new URL('../fixtures/excel-resaved/worksheet/pivot-layout.xlsx', import.meta.url);
+    const pt = openWorkbook(readFileSync(file)).worksheet('Sales')?.parts.pivotTables()[0];
+    expect(pt?.extLst).toMatchObject([
+        {
+            type: 'pivotTableDefinition',
+            hideValuesRow: true,
+            fillDownLabelsDefault: true,
+            altText: 'Sales & Tea',
+            altTextSummary: 'Regional sales',
+        },
+        {
+            type: 'pivotTableDefinition16',
+            EnabledSubtotalsDefault: undefined,
+            SubtotalsOnTopDefault: false,
+            InsertBlankRowDefault: true,
+        },
+    ]);
 });

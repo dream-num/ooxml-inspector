@@ -10,14 +10,18 @@ export type {
     ChartBarSeries,
     ChartBubbleSeries,
     ChartBuiltInUnit,
+    ChartDataDisplayOptions16Extension,
     ChartDataLabel,
     ChartDataLabelPos,
     ChartDataLabels,
+    ChartDataLabelsExtension,
+    ChartDataLabelsExtensionChild,
     ChartDataPoint,
     ChartDataTable,
     ChartDisplayUnits,
     ChartDisplayUnitsLabel,
     ChartErrorBars,
+    ChartExtension,
     ChartStyleColor,
     ChartStyleEntry,
     ChartStyleMarkerLayout,
@@ -83,15 +87,20 @@ export type {
     ChartScatterSeries,
     ChartSerTx,
     ChartSeriesBase,
+    ChartSeriesExtension,
     ChartStrData,
     ChartStrRef,
     ChartStrVal,
+    ChartStyleAlternativeChoice,
+    ChartStyleAlternativeFallback,
+    ChartStyleAlternatives,
     ChartSurface,
     ChartSurfaceSeries,
     ChartTitle,
     ChartTrendline,
     ChartTrendlineLabel,
     ChartTx,
+    ChartUniqueIdExtension,
     ChartUpDownBar,
     ChartUpDownBars,
     ChartView3D,
@@ -202,11 +211,20 @@ export type {
 } from '@ooxml-inspector/drawingml';
 export type { CoreProperties } from '@ooxml-inspector/opc';
 export type { CellRange } from './common/cell-ref.js';
-export type { XmlPartModel } from './common/part-base.js';
+export type { PartDiagnostic, PartDiagnosticCode, XmlPartModel } from './common/part-base.js';
 export { XlsxError } from './errors.js';
 export type { XlsxErrorCode, XlsxErrorOptions } from './errors.js';
 export { FChartsheet } from './facade/chartsheet.js';
 export type { ChartsheetParts } from './facade/chartsheet.js';
+export {
+    FDrawingConnector,
+    FDrawingContentPart,
+    FDrawingGraphicFrame,
+    FDrawingGroupShape,
+    FDrawingPicture,
+    FDrawingShape,
+} from './facade/drawing.js';
+export type { FDrawingAnchor, FDrawingClientData, FDrawingObject } from './facade/drawing.js';
 export { FWorkbook, openWorkbook } from './facade/workbook/index.js';
 export type {
     FSheet,
@@ -231,12 +249,20 @@ export type { FNumberFormat } from './facade/number-format.js';
 export type {
     FAlignment,
     FDeclaredStyle,
+    FDifferentialStyle,
     FNamedStyle,
     FProtection,
     FStyle,
 } from './facade/style.js';
 export { FCell } from './facade/worksheet/cell.js';
 export { FCol } from './facade/worksheet/col.js';
+export type {
+    FConditionalFormatting,
+    FConditionalFormattingBase,
+    FConditionalFormattingRule,
+    FConditionalFormattingRuleBase,
+} from './facade/worksheet/conditional-formatting.js';
+export type { FDataValidation, FDataValidationBase } from './facade/worksheet/data-validation.js';
 export type {
     FComment,
     FHyperlink,
@@ -249,6 +275,13 @@ export { FWorksheet } from './facade/worksheet/index.js';
 export { FRange } from './facade/worksheet/range.js';
 export { FRow } from './facade/worksheet/row.js';
 export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
+export type {
+    Connection,
+    ConnectionsPart,
+    ConnectionTextPr,
+    ConnectionTextFields,
+    ConnectionTextField,
+} from './parts/connections/model.js';
 export type {
     ChartsheetPageSetup,
     ChartsheetPart,
@@ -320,10 +353,12 @@ export type {
 } from './parts/metadata/index.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
+    DataSourceCleanExtension,
     PivotCacheDefinitionPart,
     X14PivotCacheDefinitionExtension,
     PivotCacheField,
     PivotCacheSource,
+    PivotCalculatedItem,
     PivotFieldGroup,
     PivotRangePr,
     PivotConsolidation,
@@ -342,6 +377,7 @@ export type {
     SlicerCachesExtension,
     X14SlicerListExtension,
 } from './parts/shared/slicer-references.js';
+export type { FormControlPropertiesPart } from './parts/form-control-properties/index.js';
 export type {
     SlicerCacheDefinitionPart,
     SlicerCachePivotTable,
@@ -418,7 +454,20 @@ export type {
     PivotFilterType,
     X15PivotFilterExtension,
 } from './parts/pivot-table/filters.js';
-export type { PivotLocation, PivotTablePart } from './parts/pivot-table/index.js';
+export type {
+    PivotFormat,
+    PivotConditionalFormat,
+    PivotChartFormat,
+} from './parts/pivot-table/formats.js';
+export type { PivotArea, PivotAreaReference } from './parts/shared/pivot-area.js';
+export type {
+    PivotAllocationMethod,
+    PivotTableDefinition16Extension,
+    PivotTableExtension,
+    X14PivotTableDefinitionExtension,
+    PivotLocation,
+    PivotTablePart,
+} from './parts/pivot-table/index.js';
 export type {
     PivotAxisItem,
     PivotDataField,
@@ -553,6 +602,13 @@ export type {
     TablePartRef,
     TimePeriod,
     Top10Filter,
+    WorksheetControl,
+    WorksheetControlAlternateContent,
+    WorksheetControlAlternateContentChoice,
+    WorksheetControlAlternateContentFallback,
+    WorksheetControlEntry,
+    WorksheetControlPr,
+    WorksheetObjectAnchor,
     WorksheetExtension,
     WorksheetPart,
     WorksheetRelRef,

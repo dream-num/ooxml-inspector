@@ -9,7 +9,7 @@ import {
     SPREADSHEET_STRICT_NS,
     isSpreadsheetNs,
 } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
@@ -267,13 +267,11 @@ export function parseExternalLinkPart(part: Part): ExternalLinkPart {
     }
 
     return {
-        path: partPath,
-        rawPart: part,
+        ...createXmlPartBase(part, bytes),
         externalBook,
         ddeLink,
         oleLink,
         extLst,
-        xmlDocument: createLazyXmlDocument(bytes),
     };
 }
 

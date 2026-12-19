@@ -770,7 +770,7 @@ describe('parts/styles (parseStylesPart)', () => {
             `<styleSheet xmlns="${SPREADSHEET_NS}"><numFmts><numFmt numFmtId="164"/></numFmts></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><numFmts><numFmt numFmtId="-1" formatCode="0"/></numFmts></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><numFmts><numFmt numFmtId="4294967296" formatCode="0"/></numFmts></styleSheet>`,
-            `<styleSheet xmlns="${SPREADSHEET_NS}"><colors><indexedColors><rgbColor rgb="FF0000"/></indexedColors></colors></styleSheet>`,
+            `<styleSheet xmlns="${SPREADSHEET_NS}"><colors><indexedColors><rgbColor rgb="FF00001"/></indexedColors></colors></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><colors><indexedColors><rgbColor rgb="GGGGGGGG"/></indexedColors></colors></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><colors><mruColors><color auto="yes"/></mruColors></colors></styleSheet>`,
             `<styleSheet xmlns="${SPREADSHEET_NS}"><colors><mruColors><color indexed="4294967296"/></mruColors></colors></styleSheet>`,

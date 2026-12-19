@@ -8,6 +8,7 @@ import type { DrawingTextBody } from '../main/text-body.js';
 import { readChartTitle, readChartTx } from './data.js';
 import type { ChartTitle, ChartTx } from './data.js';
 import {
+    readChartAxisId,
     readChartBoolean,
     readChartDouble,
     readChartEnum,
@@ -378,7 +379,7 @@ export function readChartAxis(
         switch (child.name) {
             case 'axId':
                 advance(1);
-                axId = readChartUnsignedInt(child, '<c:axId>', partPath);
+                axId = readChartAxisId(child, '<c:axId>', partPath);
                 return;
             case 'scaling':
                 advance(2);
@@ -448,7 +449,7 @@ export function readChartAxis(
                 return;
             case 'crossAx':
                 advance(14);
-                crossAx = readChartUnsignedInt(child, '<c:crossAx>', partPath);
+                crossAx = readChartAxisId(child, '<c:crossAx>', partPath);
                 return;
             case 'crosses':
                 advance(15);

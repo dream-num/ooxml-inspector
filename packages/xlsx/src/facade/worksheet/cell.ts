@@ -1,9 +1,11 @@
 import type { RichText } from '../../parts/shared/rich-text.js';
 import type { TablePart } from '../../parts/table/index.js';
-import type { Cell, ConditionalFormatting, DataValidation } from '../../parts/worksheet/index.js';
+import type { Cell } from '../../parts/worksheet/index.js';
 import type { FDeclaredStyle, FStyle } from '../style.js';
 import { selectCellStyleIndex } from './cell-style.js';
 import type { CellValue, CellValueType, ResolvedCellValue } from './cell-value.js';
+import type { FConditionalFormatting } from './conditional-formatting.js';
+import type { FDataValidation } from './data-validation.js';
 import type { FComment, FHyperlink, FThreadedComment, WorksheetFacadeHost } from './entities.js';
 import type { FFormula } from './formula.js';
 import type { FWorksheet } from './index.js';
@@ -128,13 +130,13 @@ export class FCell {
         return this.host.findTable(this.row, this.col);
     }
 
-    /** 查找 `sqref` 覆盖当前单元格的全部数据验证规则（无命中时返回空数组）。 */
-    dataValidations(): readonly DataValidation[] {
+    /** 查找 `sqref` 覆盖当前单元格的全部标准与 x14 数据验证规则（无命中时返回空数组）。 */
+    dataValidations(): readonly FDataValidation[] {
         return this.host.findDataValidations(this.row, this.col);
     }
 
     /** 查找 `sqref` 覆盖当前单元格的全部条件格式块（无命中时返回空数组）。 */
-    conditionalFormattings(): readonly ConditionalFormatting[] {
+    conditionalFormattings(): readonly FConditionalFormatting[] {
         return this.host.findConditionalFormattings(this.row, this.col);
     }
 

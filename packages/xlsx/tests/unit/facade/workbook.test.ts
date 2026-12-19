@@ -474,6 +474,32 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         expect(c1?.parts.chartsheet).toBe(c2?.parts.chartsheet);
         expect(c1?.xmlDocument()).toBe(c2?.xmlDocument());
         expect(c1?.parts.drawing()).toBe(c2?.parts.drawing());
+        expect(wb.parts.workbook.diagnostics).toEqual([]);
+        expect(w1?.parts.worksheet.diagnostics).toEqual([]);
+        expect(wb.diagnostics()).toEqual([]);
+    });
+
+    it('wb.diagnostics() aggregates loaded Parts without triggering lazy parsing of unvisited Parts', () => {
+        const bytes = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheets><sheet name="S1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>
+                <Relationship Id="rId2" Type="${OFFICE_REL_NS}/styles" Target="missing-styles.xml"/>
+            </Relationships>`,
+            'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/></worksheet>`,
+        });
+
+        const wb = openWorkbook(bytes);
+        // Unvisited broken styles.xml target must not be loaded by diagnostics()
+        expect(wb.diagnostics()).toEqual([]);
+        expect(wb.worksheet('S1')?.parts.worksheet.diagnostics).toEqual([]);
+        expect(wb.diagnostics()).toEqual([]);
+        expectErrorCode(() => wb.parts.styles(), 'INVALID_STYLES');
     });
 });
 

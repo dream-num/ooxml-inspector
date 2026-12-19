@@ -25,9 +25,11 @@ it.each(['synthetic', 'excel-resaved'])(
                 numFmt: { id: 2, formatCode: '0.00' },
                 fill: { fgColor: { rgb: 'C6EFCE' } },
             });
-            const rules = cell.conditionalFormattings()[0]?.cfRules;
+            const rules = cell
+                .conditionalFormattings()[0]
+                ?.rules.filter((r) => r.source === 'standard');
             if (!rules) throw new Error(ref);
-            expect(rules.map((r) => [r.priority, r.dxfId, r.stopIfTrue])).toEqual(
+            expect(rules.map((r) => [r.priority, r.dxfId, r.partModel.stopIfTrue])).toEqual(
                 source === 'synthetic'
                     ? [
                           [2, 1, true],
@@ -42,6 +44,8 @@ it.each(['synthetic', 'excel-resaved'])(
                 expect(rule).toMatchObject({ operator: 'greaterThan', formulas: ['10'] });
                 if (rule.dxfId === undefined) throw new Error(ref);
                 const dxf = styles.dxfs[rule.dxfId];
+                expect(rule.stopIfTrue).toBe(rule.partModel.stopIfTrue ?? false);
+                expect(rule.style()?.partModel).toBe(dxf);
                 const first = rule.priority === 1;
                 expect(dxf?.font).toMatchObject(first ? { b: true } : { strike: true });
                 expect(dxf?.fill?.patternFill?.bgColor?.rgb).toBe(first ? 'FFFFC7CE' : 'FF0066CC');
@@ -98,7 +102,9 @@ it.each([
         });
         expect(styles?.dxfs[header]?.font?.b).toBe(true);
         expect(styles?.dxfs[stripe]?.font?.i).toBe(true);
-        expect(ws?.cell('B2').conditionalFormattings()[0]?.cfRules[0]?.dxfId).toBe(conditional);
+        const rule = ws?.cell('B2').conditionalFormattings()[0]?.rules[0];
+        expect(rule).toMatchObject({ source: 'standard', dxfId: conditional });
+        expect(rule?.style()?.partModel).toBe(styles?.dxfs[conditional]);
         expect(styles?.dxfs[conditional]?.fill?.patternFill?.bgColor?.rgb).toBe('FFFFC7CE');
     },
 );

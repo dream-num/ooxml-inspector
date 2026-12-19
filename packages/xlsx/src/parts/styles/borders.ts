@@ -1,6 +1,7 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readStyleColor } from './color.js';
@@ -74,13 +75,17 @@ const BORDER_STYLES = new Set<string>([
 /**
  * 流式读取 `<borders>` 容器节点下的全部 `<border>` 子元素。
  */
-export function readBorders(r: XmlReader, partPath: string): readonly Border[] {
+export function readBorders(
+    r: XmlReader,
+    partPath: string,
+    ctx?: PartParseContext,
+): readonly Border[] {
     const borders: Border[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'border')) {
             return;
         }
-        borders.push(readBorder(r, child, partPath));
+        borders.push(readBorder(r, child, partPath, ctx));
     });
     return borders;
 }
@@ -88,7 +93,12 @@ export function readBorders(r: XmlReader, partPath: string): readonly Border[] {
 /**
  * 流式读取单个 `<border>` 元素（供 `<borders>` 与 `<dxf>` 复用）。
  */
-export function readBorder(r: XmlReader, tag: XmlStartTag, partPath: string): Border {
+export function readBorder(
+    r: XmlReader,
+    tag: XmlStartTag,
+    partPath: string,
+    ctx?: PartParseContext,
+): Border {
     const diagonalUp = parseOptionalBool(tag.attr('diagonalUp'), 'diagonalUp', partPath);
     const diagonalDown = parseOptionalBool(tag.attr('diagonalDown'), 'diagonalDown', partPath);
     const outline = parseOptionalBool(tag.attr('outline'), 'outline', partPath);
@@ -110,39 +120,39 @@ export function readBorder(r: XmlReader, tag: XmlStartTag, partPath: string): Bo
         switch (child.name) {
             case 'left':
                 assertNotDuplicate(left, 'left', partPath);
-                left = readBorderPr(r, child, partPath);
+                left = readBorderPr(r, child, partPath, ctx);
                 break;
             case 'right':
                 assertNotDuplicate(right, 'right', partPath);
-                right = readBorderPr(r, child, partPath);
+                right = readBorderPr(r, child, partPath, ctx);
                 break;
             case 'start':
                 assertNotDuplicate(start, 'start', partPath);
-                start = readBorderPr(r, child, partPath);
+                start = readBorderPr(r, child, partPath, ctx);
                 break;
             case 'end':
                 assertNotDuplicate(end, 'end', partPath);
-                end = readBorderPr(r, child, partPath);
+                end = readBorderPr(r, child, partPath, ctx);
                 break;
             case 'top':
                 assertNotDuplicate(top, 'top', partPath);
-                top = readBorderPr(r, child, partPath);
+                top = readBorderPr(r, child, partPath, ctx);
                 break;
             case 'bottom':
                 assertNotDuplicate(bottom, 'bottom', partPath);
-                bottom = readBorderPr(r, child, partPath);
+                bottom = readBorderPr(r, child, partPath, ctx);
                 break;
             case 'diagonal':
                 assertNotDuplicate(diagonal, 'diagonal', partPath);
-                diagonal = readBorderPr(r, child, partPath);
+                diagonal = readBorderPr(r, child, partPath, ctx);
                 break;
             case 'vertical':
                 assertNotDuplicate(vertical, 'vertical', partPath);
-                vertical = readBorderPr(r, child, partPath);
+                vertical = readBorderPr(r, child, partPath, ctx);
                 break;
             case 'horizontal':
                 assertNotDuplicate(horizontal, 'horizontal', partPath);
-                horizontal = readBorderPr(r, child, partPath);
+                horizontal = readBorderPr(r, child, partPath, ctx);
                 break;
         }
     });
@@ -163,7 +173,12 @@ export function readBorder(r: XmlReader, tag: XmlStartTag, partPath: string): Bo
     };
 }
 
-function readBorderPr(r: XmlReader, tag: XmlStartTag, partPath: string): BorderPr {
+function readBorderPr(
+    r: XmlReader,
+    tag: XmlStartTag,
+    partPath: string,
+    ctx?: PartParseContext,
+): BorderPr {
     const rawStyle = tag.attr('style');
     let style: BorderStyle | undefined;
     if (rawStyle !== undefined) {
@@ -189,7 +204,7 @@ function readBorderPr(r: XmlReader, tag: XmlStartTag, partPath: string): BorderP
                 { path: partPath },
             );
         }
-        color = readStyleColor(child, partPath);
+        color = readStyleColor(child, partPath, 'INVALID_STYLES', undefined, ctx);
     });
 
     return { style, color };

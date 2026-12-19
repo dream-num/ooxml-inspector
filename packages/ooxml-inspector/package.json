@@ -1,6 +1,6 @@
 {
     "name": "ooxml-inspector",
-    "version": "0.2.0",
+    "version": "0.3.1",
     "description": "Read-only OOXML inspection library in pure TypeScript (supports .xlsx and .pptx)",
     "type": "module",
     "license": "MIT",

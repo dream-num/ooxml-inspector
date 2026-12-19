@@ -2,7 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader } from '@ooxml-inspector/xml';
 
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import {
@@ -258,8 +258,7 @@ export function parseExtendedPropertiesPart(part: Part): ExtendedPropertiesPart 
     }
 
     return {
-        path: partPath,
-        rawPart: part,
+        ...createXmlPartBase(part, bytes),
         Template,
         Manager,
         Company,
@@ -287,7 +286,6 @@ export function parseExtendedPropertiesPart(part: Part): ExtendedPropertiesPart 
         Application,
         AppVersion,
         DocSecurity,
-        xmlDocument: createLazyXmlDocument(bytes),
     };
 }
 

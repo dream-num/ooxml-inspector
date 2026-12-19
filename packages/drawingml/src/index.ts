@@ -30,6 +30,11 @@ export type {
     ChartTrendlineLabel,
     ChartTx,
 } from './chart/data.js';
+export type {
+    ChartDataLabelsExtension,
+    ChartDataLabelsExtensionChild,
+} from './chart/data-labels-extensions.js';
+export type { ChartExtension, ChartDataDisplayOptions16Extension } from './chart/extensions.js';
 export { parseChartStylePart } from './chart-style.js';
 export type {
     ChartStyleColor,
@@ -73,6 +78,12 @@ export type {
     ChartUpDownBar,
     ChartUpDownBars,
 } from './chart/series.js';
+export type { ChartSeriesExtension, ChartUniqueIdExtension } from './chart/series-extensions.js';
+export type {
+    ChartStyleAlternativeChoice,
+    ChartStyleAlternativeFallback,
+    ChartStyleAlternatives,
+} from './chart/style-alternatives.js';
 export type { ChartPictureOptions, ChartSurface } from './chart/surface.js';
 export type {
     ChartLayout,
@@ -80,6 +91,15 @@ export type {
     ChartManualLayout,
     ChartNumFmt,
 } from './chart/values.js';
+export {
+    EMPTY_DIAGNOSTICS,
+    PartParseContext,
+    collectPartDiagnostics,
+    finalizeDiagnostics,
+} from './common/diagnostics.js';
+export type { PartDiagnostic, PartDiagnosticCode } from './common/diagnostics.js';
+export { PartStore } from './common/part-store.js';
+export type { DiagnosticPart } from './common/part-store.js';
 export type { DrawingExtension, UnknownDrawingExtension } from './common/ext-lst.js';
 export {
     DRAWINGML_CHART_NS,
@@ -203,7 +223,11 @@ export type {
     DrawingStyleMatrixReference,
 } from './main/shape-style.js';
 export type { DrawingTextAutofit, DrawingTextBodyPr } from './main/text-body-properties.js';
-export { drawingTextBodyToPlainText, readDrawingTextBody } from './main/text-body.js';
+export {
+    drawingTextBodyToPlainText,
+    readDrawingTextBody,
+    readDrawingTextListStyle,
+} from './main/text-body.js';
 export type {
     DrawingTextBody,
     DrawingTextListStyle,

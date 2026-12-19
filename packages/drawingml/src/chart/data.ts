@@ -6,6 +6,11 @@ import { readDrawingShapeProperties } from '../main/shape-props.js';
 import type { DrawingShapeProperties } from '../main/shape-props.js';
 import { readDrawingTextBody } from '../main/text-body.js';
 import type { DrawingTextBody } from '../main/text-body.js';
+import type { ChartParseContext } from './context.js';
+import { readDataLabelsExtLst } from './data-labels-extensions.js';
+import type { ChartDataLabelsExtension } from './data-labels-extensions.js';
+import { readSeriesExtLst } from './series-extensions.js';
+import type { ChartSeriesExtension } from './series-extensions.js';
 import { readChartPictureOptions } from './surface.js';
 import type { ChartPictureOptions } from './surface.js';
 import {
@@ -179,6 +184,7 @@ export interface ChartDataPoint {
     readonly bubble3D: boolean | undefined;
     readonly explosion: number | undefined;
     readonly spPr: DrawingShapeProperties | undefined;
+    readonly extLst: readonly ChartSeriesExtension[];
     readonly pictureOptions: ChartPictureOptions | undefined;
 }
 
@@ -217,6 +223,7 @@ export interface ChartDataLabel {
     readonly showPercent: boolean | undefined;
     readonly showBubbleSize: boolean | undefined;
     readonly separator: string | undefined;
+    readonly extLst: readonly ChartSeriesExtension[];
 }
 
 /**
@@ -239,6 +246,7 @@ export interface ChartDataLabels {
     readonly separator: string | undefined;
     readonly showLeaderLines: boolean | undefined;
     readonly leaderLines: ChartLines | undefined;
+    readonly extLst: readonly ChartDataLabelsExtension[];
 }
 
 /**
@@ -994,6 +1002,7 @@ export function readChartDataPoint(
     dmlNs: string,
     partPath: string,
 ): ChartDataPoint {
+    let extLst: readonly ChartSeriesExtension[] = [];
     let idx: number | undefined;
     let invertIfNegative: boolean | undefined;
     let marker: ChartMarker | undefined;
@@ -1048,6 +1057,7 @@ export function readChartDataPoint(
                 return;
             case 'extLst':
                 advance(8);
+                extLst = readSeriesExtLst(r, cNs, partPath);
                 return;
         }
     });
@@ -1059,15 +1069,12 @@ export function readChartDataPoint(
             { path: partPath },
         );
     }
-    return { idx, invertIfNegative, marker, bubble3D, explosion, spPr, pictureOptions };
+    return { idx, invertIfNegative, marker, bubble3D, explosion, spPr, pictureOptions, extLst };
 }
 
-export function readChartDataLabel(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    partPath: string,
-): ChartDataLabel {
+export function readChartDataLabel(r: XmlReader, ctx: ChartParseContext): ChartDataLabel {
+    const { cNs, dmlNs, path: partPath } = ctx;
+    let extLst: readonly ChartSeriesExtension[] = [];
     let idx: number | undefined;
     let deleted: boolean | undefined;
     let layout: ChartLayout | undefined;
@@ -1123,6 +1130,7 @@ export function readChartDataLabel(
                 );
             }
             stage = 16;
+            extLst = readSeriesExtLst(r, cNs, partPath);
             return;
         }
         if (deleted !== undefined) {
@@ -1228,15 +1236,12 @@ export function readChartDataLabel(
         showPercent,
         showBubbleSize,
         separator,
+        extLst,
     };
 }
 
-export function readChartDataLabels(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    partPath: string,
-): ChartDataLabels {
+export function readChartDataLabels(r: XmlReader, ctx: ChartParseContext): ChartDataLabels {
+    const { cNs, dmlNs, path: partPath } = ctx;
     const dLbls: ChartDataLabel[] = [];
     let deleted: boolean | undefined;
     let numFmt: ChartNumFmt | undefined;
@@ -1252,15 +1257,27 @@ export function readChartDataLabels(
     let separator: string | undefined;
     let showLeaderLines: boolean | undefined;
     let leaderLines: ChartLines | undefined;
+    let extLst: readonly ChartDataLabelsExtension[] = [];
     let hasSharedGroup = false;
+    let warnedDeleteConflict = false;
     let stage = 0;
+
+    const recordDeleteConflict = () => {
+        if (!warnedDeleteConflict) {
+            warnedDeleteConflict = true;
+            ctx.warn(
+                'CONFLICTING_ELEMENTS',
+                `<c:dLbls> mixes <c:delete> with EG_DLblShared elements in ${partPath}`,
+            );
+        }
+    };
 
     r.readChildren((child) => {
         if (child.namespace !== cNs) {
             return;
         }
         if (child.name === 'dLbl') {
-            if (stage >= 2) {
+            if (stage >= 2 || deleted !== undefined) {
                 throw new DrawingMlError(
                     'INVALID_CHART',
                     `Out-of-order <c:dLbl> in <c:dLbls> in ${partPath}`,
@@ -1268,19 +1285,21 @@ export function readChartDataLabels(
                 );
             }
             stage = 1;
-            dLbls.push(readChartDataLabel(r, cNs, dmlNs, partPath));
+            dLbls.push(readChartDataLabel(r, ctx));
             return;
         }
         if (child.name === 'delete') {
-            if (hasSharedGroup || deleted !== undefined || stage >= 2) {
+            if (deleted !== undefined || stage >= 16) {
                 throw new DrawingMlError(
                     'INVALID_CHART',
                     `Conflicting or duplicate <c:delete> in <c:dLbls> in ${partPath}`,
                     { path: partPath },
                 );
             }
-            stage = 15;
             deleted = readChartBoolean(child, '<c:delete>', partPath);
+            if (hasSharedGroup) {
+                recordDeleteConflict();
+            }
             return;
         }
         if (child.name === 'extLst') {
@@ -1292,14 +1311,36 @@ export function readChartDataLabels(
                 );
             }
             stage = 16;
+            extLst = readDataLabelsExtLst(r, cNs, dmlNs, partPath);
             return;
         }
-        if (deleted !== undefined) {
-            throw new DrawingMlError(
-                'INVALID_CHART',
-                `<c:dLbls> cannot mix <c:delete> with <c:${child.name}> in ${partPath}`,
-                { path: partPath },
+        if (child.name === 'dLblPos') {
+            if (dLblPos !== undefined || stage >= 16) {
+                throw new DrawingMlError(
+                    'INVALID_CHART',
+                    `Duplicate or out-of-order <c:dLblPos> in <c:dLbls> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            if (stage >= 5) {
+                ctx.warn(
+                    'OUT_OF_ORDER_ELEMENT',
+                    `Out-of-order <c:dLblPos> in <c:dLbls> in ${partPath}`,
+                );
+            } else {
+                stage = 5;
+            }
+            hasSharedGroup = true;
+            if (deleted !== undefined) {
+                recordDeleteConflict();
+            }
+            dLblPos = readChartEnum<ChartDataLabelPos>(
+                child,
+                DLBL_POSITIONS,
+                '<c:dLblPos>',
+                partPath,
             );
+            return;
         }
         const advanceShared = (next: number) => {
             if (stage >= next) {
@@ -1311,6 +1352,9 @@ export function readChartDataLabels(
             }
             stage = next;
             hasSharedGroup = true;
+            if (deleted !== undefined) {
+                recordDeleteConflict();
+            }
         };
         switch (child.name) {
             case 'numFmt':
@@ -1324,15 +1368,6 @@ export function readChartDataLabels(
             case 'txPr':
                 advanceShared(4);
                 txPr = readDrawingTextBody(r, dmlNs, 'INVALID_CHART', partPath);
-                return;
-            case 'dLblPos':
-                advanceShared(5);
-                dLblPos = readChartEnum<ChartDataLabelPos>(
-                    child,
-                    DLBL_POSITIONS,
-                    '<c:dLblPos>',
-                    partPath,
-                );
                 return;
             case 'showLegendKey':
                 advanceShared(6);
@@ -1370,6 +1405,15 @@ export function readChartDataLabels(
                 advanceShared(14);
                 leaderLines = readChartLines(r, cNs, dmlNs, partPath);
                 return;
+            default:
+                if (deleted !== undefined) {
+                    throw new DrawingMlError(
+                        'INVALID_CHART',
+                        `<c:dLbls> cannot mix <c:delete> with <c:${child.name}> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                return;
         }
     });
 
@@ -1389,6 +1433,7 @@ export function readChartDataLabels(
         separator,
         showLeaderLines,
         leaderLines,
+        extLst,
     };
 }
 

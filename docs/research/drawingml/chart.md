@@ -1,6 +1,6 @@
 # DrawingML Chart（`xl/charts/chart*.xml` / `c:chartSpace`）
 
-DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `drawing` 关系与 `<xdr:graphicFrame>` 内的 `<c:chart r:id="..."/>` 间接挂载；其整百分比类型以整百分点编码（不同于 `a:` 的千分之一百分点），Strict 模式下禁用裸整数。Excel for Mac 原生保存时会把 `<c:style>` 包裹在 `<mc:AlternateContent>` 中，并在系列、数据标签与图表节点末尾附加 `c15:`/`c16:`/`c16r3:` 扩展块。
+DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `drawing` 关系与 `<xdr:graphicFrame>` 内的 `<c:chart r:id="..."/>` 间接挂载；其整百分比类型以整百分点编码（不同于 `a:` 的千分之一百分点），Strict 模式下禁用裸整数。本篇样张中，Excel for Mac 原生保存时会把 `<c:style>` 包裹在 `<mc:AlternateContent>` 中，并在系列、数据标签与图表节点末尾附加 `c15:`/`c16:`/`c16r3:` 扩展块。
 
 ## 规范
 
@@ -16,6 +16,7 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
   - 这与 DrawingML Main `a:` 百分比（千分之一百分点，`100000` 表示 100%）编码单位不同。
 - **Transitional 专有元素**：`CT_PrintSettings` 末尾的 `<c:legacyDrawingHF r:id="..."/>` 仅存在于 Transitional `dml-chart.xsd`，Strict 中不存在。
 - **关系链路**：工作表 / 图表工作表 → `drawing` 关系 → `xl/drawings/drawing*.xml`（`<xdr:graphicFrame><a:graphic><a:graphicData><c:chart r:id="..."/>`）→ `chart` 关系 → `xl/charts/chart*.xml`。
+- **数据标签集合（`CT_DLbls`，ECMA-376 Part 1 §21.2.2.49）**：`dml-chart.xsd` 将 `<c:delete>` 与 `EG_DLblShared`（及后续 `<c:showLeaderLines>` / `<c:leaderLines>`）置于同一 `<xsd:choice>` 中互斥；在 `EG_DLblShared` 顺序内，`<c:dLblPos>` 须位于 `<c:txPr>` 之后、`<c:showLegendKey>`–`<c:showBubbleSize>` 之前。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
 
@@ -23,7 +24,7 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
 
 核对 3 份原生样张中的 `xl/charts/chart*.xml`：[四类嵌入式图表样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/charts.xlsx)（同表 4 个嵌入式图表 `chart1..4.xml`：簇状柱形图 `barChart`、带标记折线图 `lineChart`、饼图 `pieChart`、XY 散点图 `scatterChart`）、[工作表绘图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/shapes-chart-picture.xlsx)（嵌入式柱形图 `chart1.xml`）与[工作表与图表工作表样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/sheets-and-chart-tabs.xlsx)（独立图表工作表 `chartsheet` → `drawing1.xml` → `chart1.xml`）：
 
-- **`<c:style>` 被 `<mc:AlternateContent>` 包裹**：Excel 不在 `<c:chartSpace>` 直接写出 `<c:style val="2"/>`，而是输出：
+- **`<c:style>` 被 `<mc:AlternateContent>` 包裹**：本组原生样张未在 `<c:chartSpace>` 直接写出 `<c:style val="2"/>`，而是输出：
   ```xml
   <mc:AlternateContent><mc:Choice Requires="c14"><c14:style val="102"/></mc:Choice><mc:Fallback><c:style val="2"/></mc:Fallback></mc:AlternateContent>
   ```
@@ -39,9 +40,21 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
 - [股价图与折线图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chart-up-down-bars.xlsx)中的四系列股价图使用一条日期轴（`dateAx`）和一条数值轴（`valAx`）。折线图、面积图与股价图的线条和涨跌柱见[专项实测](./chart-up-down-bars.md)。
 - 曲面图的色带索引、填充和空集合见[曲面图色带格式](./chart-surface-bands.md)。
 
+### 有符号负整数坐标轴标识实测（Excel / PowerPoint for Mac `16.115.3 (16.115.26112915)`）
+
+- 在 6 份原生 Microsoft Office PowerPoint `16.0000` 演示文稿中观测到图表 `<c:axId>` 与 `<c:crossAx>` 写出有符号 32 位负整数（如 `-2131847080`、`-2132247848`、`-2068027336`、`-2101159928`），偏离 `dml-chart.xsd` 的 `xsd:unsignedInt` 声明。
+- 真机重存验证：PowerPoint for Mac `16.115.3` 打开含 `-2131847080` / `-2132247848` 的原生演示文稿**无修复弹窗**，重存后全部负整数 `<c:axId>` / `<c:crossAx>` 原样保留；Excel for Mac `16.115.3` 单变量探测将干净图表中的正轴 ID 替换为 `-2131847080` / `-2132247848` 同样**无修复弹窗打开**，重存后全部负值原样保留。
+
+### 边界输入读取与重存
+
+以下基于未入库第三方 `.xlsx` 样本与最小单变量探测在同版本 Excel for Mac 中验证：
+
+- **`<c:dLbls>` 混用 `<c:delete>` 与 `EG_DLblShared`**：未入库第三方 `.xlsx` 图表样本中常见 `<c:delete val="0"/>` 与 `<c:txPr>`、`<c:dLblPos>`、`<c:show*>` 同存；实测 `<c:delete val="0"/>` 与单变量变体 `<c:delete val="1"/>` 均**无修复弹窗打开**。重存后 `delete="0"` 场景保留标签样式与开关并省略 `<c:delete>`；`delete="1"` 场景清空可见开关（如 `showPercent="0"`）并省略 `<c:delete>`、`<c:txPr>` 与 `<c:dLblPos>`。
+- **`<c:dLbls>` 中 `<c:dLblPos>` 乱序**：未入库第三方股价图样本中 `<c:dLblPos val="bestFit"/>` 出现在 `<c:showBubbleSize>` 之后，Excel **无修复弹窗打开**（重存时丢弃该错位 `<c:dLblPos>`）。
+
 ## 未实测范围
 
-- Windows Excel、Excel for the Web 与 LibreOffice Calc 生成的 ChartML 差异，以及 Strict 写出与边界输入读取重存行为均未实测。
+- Windows Excel、Excel for the Web 与 LibreOffice Calc 生成的 ChartML 差异，以及 Strict 写出均未实测。样式分支的重存结果见[图表样式](./chart-styles.md)。
 - 三维柱形图和三维面积图的底面、墙面、系列与点的图片选项见[专项实测](./chart-surfaces.md)。
 - 组合图、多级分类（`multiLvlStrRef`）、日期轴的刻度与单位设置、误差线（`errBars`）与趋势线（`trendline`）未在 Excel 实测（相关元素类型与顺序约束依据 ECMA-376 4th Edition Strict/Transitional `dml-chart.xsd`）。
 - 扩展图表使用独立的 `cx:chartSpace`。瀑布图与直方图的实测见 [ChartEx](./chart-ex.md)。

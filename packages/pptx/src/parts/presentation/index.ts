@@ -1,9 +1,11 @@
+import { DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS } from '@ooxml-inspector/drawingml';
+import type { DrawingTextListStyle } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { PRESENTATION_STRICT_NS, getRelTagAttr, isPresentationNs } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import {
     parsePercentage,
@@ -16,6 +18,7 @@ import {
 import { PptxError } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { readTextListStyle } from '../shared/text-list-style.js';
 
 const SLIDE_SIZE_MIN = 914400;
 const SLIDE_SIZE_MAX = 51206400;
@@ -146,6 +149,7 @@ export interface PresentationPart extends XmlPartModel {
     readonly sldIds: readonly SlideIdEntry[];
     readonly sldSz: SlideSize | undefined;
     readonly notesSz: NotesSize;
+    readonly defaultTextStyle: DrawingTextListStyle | undefined;
     /** 折算为千分之一百分点（`100000 === 100%`）。 */
     readonly serverZoom: number | undefined;
     readonly firstSlideNum: number | undefined;
@@ -387,6 +391,7 @@ function readSlideSize(
     tag: XmlStartTag,
     expectedNs: string,
     partPath: string,
+    ctx: PartParseContext,
 ): SlideSize {
     const rawCx = tag.attr('cx');
     const rawCy = tag.attr('cy');
@@ -417,14 +422,22 @@ function readSlideSize(
     let type: SlideSizeType | undefined;
     if (rawType !== undefined) {
         const trimmed = trimXmlWs(rawType);
-        if (!SLIDE_SIZE_TYPES.has(trimmed)) {
+        if (trimmed.length === 0) {
             throw new PptxError(
                 'INVALID_PRESENTATION',
                 `Invalid sldSz/@type ${JSON.stringify(rawType)} in ${partPath}`,
                 { path: partPath },
             );
         }
-        type = trimmed as SlideSizeType;
+        if (SLIDE_SIZE_TYPES.has(trimmed)) {
+            type = trimmed as SlideSizeType;
+        } else {
+            ctx.warn(
+                'INVALID_ENUM_VALUE',
+                `Non-standard sldSz/@type ${JSON.stringify(rawType)} in ${partPath}`,
+                rawType,
+            );
+        }
     }
     assertNoPmlChildren(r, expectedNs, 'sldSz', partPath);
     return { cx, cy, type };
@@ -464,7 +477,7 @@ function readNotesSize(
 export function parsePresentationPart(part: Part): PresentationPart {
     const partPath = part.path;
     const bytes = part.bytes();
-    const xmlDocument = createLazyXmlDocument(bytes);
+    const ctx = new PartParseContext(partPath);
 
     let sldMasterIds: readonly SlideMasterIdEntry[] = [];
     let notesMasterId: NotesMasterIdEntry | undefined;
@@ -472,6 +485,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
     let sldIds: readonly SlideIdEntry[] = [];
     let sldSz: SlideSize | undefined;
     let notesSz: NotesSize | undefined;
+    let defaultTextStyle: DrawingTextListStyle | undefined;
     let extLst: readonly PresentationExtension[] = [];
 
     let serverZoom: number | undefined;
@@ -500,6 +514,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
         const expectedNs = root.namespace;
         const isStrict = expectedNs === PRESENTATION_STRICT_NS;
 
+        const dmlNs = isStrict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
         const rawServerZoom = root.attr('serverZoom');
         if (rawServerZoom !== undefined) {
             const parsed = parsePercentage(rawServerZoom, isStrict);
@@ -565,6 +580,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
         }
 
         let lastStage = 0;
+        let hasNotesMasterIdLst = false;
         r.readChildren((child) => {
             if (child.namespace !== expectedNs) {
                 return;
@@ -577,14 +593,33 @@ export function parsePresentationPart(part: Part): PresentationPart {
                     { path: partPath },
                 );
             }
-            if (stage <= lastStage) {
-                throw new PptxError(
-                    'INVALID_PRESENTATION',
-                    `Out-of-order or duplicate <${child.name}> inside <presentation> in ${partPath}`,
-                    { path: partPath },
-                );
+            if (child.name === 'notesMasterIdLst') {
+                if (hasNotesMasterIdLst || lastStage >= 15) {
+                    throw new PptxError(
+                        'INVALID_PRESENTATION',
+                        `Out-of-order or duplicate <notesMasterIdLst> inside <presentation> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                hasNotesMasterIdLst = true;
+                if (stage <= lastStage) {
+                    ctx.warn(
+                        'OUT_OF_ORDER_ELEMENT',
+                        `Out-of-order <p:notesMasterIdLst> inside <presentation> in ${partPath}`,
+                    );
+                } else {
+                    lastStage = stage;
+                }
+            } else {
+                if (stage <= lastStage) {
+                    throw new PptxError(
+                        'INVALID_PRESENTATION',
+                        `Out-of-order or duplicate <${child.name}> inside <presentation> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                lastStage = stage;
             }
-            lastStage = stage;
 
             switch (child.name) {
                 case 'sldMasterIdLst':
@@ -612,10 +647,19 @@ export function parsePresentationPart(part: Part): PresentationPart {
                     sldIds = readSlideIdLst(r, expectedNs, partPath);
                     break;
                 case 'sldSz':
-                    sldSz = readSlideSize(r, child, expectedNs, partPath);
+                    sldSz = readSlideSize(r, child, expectedNs, partPath, ctx);
                     break;
                 case 'notesSz':
                     notesSz = readNotesSize(r, child, expectedNs, partPath);
+                    break;
+                case 'defaultTextStyle':
+                    defaultTextStyle = readTextListStyle(
+                        r,
+                        child,
+                        dmlNs,
+                        'INVALID_PRESENTATION',
+                        partPath,
+                    );
                     break;
                 case 'extLst':
                     extLst = readExtLst(r, expectedNs, 'INVALID_PRESENTATION', partPath);
@@ -637,15 +681,14 @@ export function parsePresentationPart(part: Part): PresentationPart {
     }
 
     return {
-        path: partPath,
-        rawPart: part,
-        xmlDocument,
+        ...createXmlPartBase(part, bytes, ctx.diagnostics()),
         sldMasterIds,
         notesMasterId,
         handoutMasterId,
         sldIds,
         sldSz,
         notesSz,
+        defaultTextStyle,
         serverZoom,
         firstSlideNum,
         showSpecialPlsOnTitleSld,

@@ -2,27 +2,25 @@ import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
+import type { FormControlPropertiesPart } from '../../parts/form-control-properties/index.js';
 import type { Person } from '../../parts/persons/index.js';
 import type { PivotTablePart } from '../../parts/pivot-table/index.js';
 import type { QueryTablePart } from '../../parts/query-table/model.js';
 import type { RichText } from '../../parts/shared/rich-text.js';
 import type { SlicersPart } from '../../parts/slicers/index.js';
+import type { Dxf } from '../../parts/styles/index.js';
 import type { TablePart } from '../../parts/table/index.js';
 import type {
     ThreadedComment,
     ThreadedCommentMention,
     ThreadedCommentsPart,
 } from '../../parts/threaded-comments/index.js';
-import type {
-    Cell,
-    ConditionalFormatting,
-    DataValidation,
-    Hyperlink,
-    WorksheetPart,
-} from '../../parts/worksheet/index.js';
-import type { FDeclaredStyle, FStyle } from '../style.js';
+import type { Cell, Hyperlink, WorksheetPart } from '../../parts/worksheet/index.js';
+import type { FDeclaredStyle, FDifferentialStyle, FStyle } from '../style.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import type { FCell } from './cell.js';
+import type { FConditionalFormatting } from './conditional-formatting.js';
+import type { FDataValidation } from './data-validation.js';
 import type { FFormula } from './formula.js';
 import type { FWorksheet } from './index.js';
 import type { FRange } from './range.js';
@@ -50,8 +48,12 @@ export interface WorksheetParts {
     charts(): readonly ChartPart[];
     /** 按 slicerList 的引用顺序读取视图 Part。每份 Part 可包含多个切片器。 */
     slicers(): readonly SlicersPart[];
+    /** 按控件声明顺序读取所有表单属性，包含选择和回退分支，跳过嵌入控件持久化关系。 */
+    formControlProperties(): readonly FormControlPropertiesPart[];
+    /** 只读取指定 control.rId 的表单属性。未声明或指向嵌入控件持久化关系时返回 undefined。 */
+    formControlProperties(rId: string): FormControlPropertiesPart | undefined;
     /** 按锚点和各分支声明顺序读取 ChartEx 部件，保留重复引用。 */
-    chartEx(): readonly ChartExPart[];
+    chartExs(): readonly ChartExPart[];
 }
 
 /**
@@ -120,6 +122,8 @@ export interface WorksheetFacadeHost {
     readonly rawWorksheet: WorksheetPart;
     createCell(row: number, col: number, ref?: string): FCell;
     resolveCellStyle(index: number | undefined): FStyle | undefined;
+    resolveDifferentialStyle(index: number): FDifferentialStyle;
+    resolveInlineDifferentialStyle(dxf: Dxf): FDifferentialStyle;
     resolveDeclaredStyle(index: number | undefined): FDeclaredStyle | undefined;
     resolveCellValue(cell: Cell): ResolvedCellValue;
     resolveCellRichText(cell: Cell): RichText | undefined;
@@ -129,6 +133,6 @@ export interface WorksheetFacadeHost {
     findComment(row: number, col: number): FComment | undefined;
     findThreadedComments(row: number, col: number): readonly FThreadedComment[];
     findTable(row: number, col: number): TablePart | undefined;
-    findDataValidations(row: number, col: number): readonly DataValidation[];
-    findConditionalFormattings(row: number, col: number): readonly ConditionalFormatting[];
+    findDataValidations(row: number, col: number): readonly FDataValidation[];
+    findConditionalFormattings(row: number, col: number): readonly FConditionalFormatting[];
 }
