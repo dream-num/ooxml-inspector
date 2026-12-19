@@ -5,7 +5,7 @@ import {
     isSpreadsheetNs,
     isSpreadsheetTag,
 } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { createXmlPartBase } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
     parseUnsignedByte,
@@ -221,6 +221,9 @@ export function parseConnectionsPart(part: Part): ConnectionsPart {
             connections.push(entry);
         });
         if (!connections.length) throw invalid(path, 'Missing <connection> in <connections>');
-        return { path, rawPart: part, xmlDocument: createLazyXmlDocument(bytes), connections };
+        return {
+            ...createXmlPartBase(part, bytes),
+            connections,
+        };
     });
 }

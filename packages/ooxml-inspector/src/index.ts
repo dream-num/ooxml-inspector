@@ -12,4 +12,8 @@ export type { OpenWorkbookOptions } from '@ooxml-inspector/xlsx';
  */
 export * as pptx from '@ooxml-inspector/pptx';
 export { openPresentation } from '@ooxml-inspector/pptx';
-export type { OpenPresentationOptions } from '@ooxml-inspector/pptx';
+export type {
+    OpenPresentationOptions,
+    PartDiagnostic,
+    PartDiagnosticCode,
+} from '@ooxml-inspector/pptx';

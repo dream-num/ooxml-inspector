@@ -160,7 +160,7 @@ export type {
 } from '@ooxml-inspector/drawingml';
 export { PptxError } from './errors.js';
 export type { PptxErrorCode, PptxErrorOptions } from './errors.js';
-export type { XmlPartModel } from './common/part-base.js';
+export type { PartDiagnostic, PartDiagnosticCode, XmlPartModel } from './common/part-base.js';
 export { FPresentation, openPresentation } from './facade/presentation/index.js';
 export type {
     OpenPresentationOptions,

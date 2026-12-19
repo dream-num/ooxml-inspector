@@ -2,7 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { type XmlReader, type XmlStartTag, readXmlBytes } from '@ooxml-inspector/xml';
 
 import { X14, isSpreadsheetNs } from '../../common/namespace.js';
-import { type XmlPartModel, createLazyXmlDocument } from '../../common/part-base.js';
+import { type XmlPartModel, createXmlPartBase } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
@@ -199,9 +199,7 @@ export function parseFormControlPropertiesPart(part: Part): FormControlPropertie
             } else throw invalid(path, `Unexpected <${child.name}> in x14:formControlPr`);
         });
         return {
-            path,
-            rawPart: part,
-            xmlDocument: createLazyXmlDocument(bytes),
+            ...createXmlPartBase(part, bytes),
             ...attrs,
             itemLst,
             extLst: extLst ?? [],

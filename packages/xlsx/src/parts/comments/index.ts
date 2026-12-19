@@ -4,7 +4,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { parseCellRef } from '../../common/cell-ref.js';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
@@ -113,9 +113,7 @@ export function parseCommentsPart(part: Part): CommentsPart {
     }
 
     return {
-        path: partPath,
-        rawPart: part,
-        xmlDocument: createLazyXmlDocument(bytes),
+        ...createXmlPartBase(part, bytes),
         authors,
         commentList,
         extLst,

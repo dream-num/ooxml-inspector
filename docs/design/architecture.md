@@ -127,7 +127,7 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 | --- | --- | --- | --- |
 | **1. 原生 Office 写出** | 真实桌面 Office 原生写出并无修复弹窗打开，即使违背规范正文或 XSD（如元素顺序、基础类型或枚举子集） | 必须无损兼容，忠实保留文件声明 | 在 `docs/research/` 记录原生样张与重存结果，在 `docs/design/` 标注刻意偏离 |
 | **2. 正文窄于 XSD** | 符合 XSD 基础类型，仅超出规范正文或 MS-OI29500 的窄枚举、长度或数值上限 | 默认按 XSD 基础类型忠实读取；仅当真机实测确认超界输入触发 Office 修复弹窗，或该约束对无歧义解析不可或缺时才抛错 | 在 `docs/research/` 与 `docs/design/` 并列记录正文、XSD 与实测分歧 |
-| **3. 第三方违反 XSD，但桌面 Office 无弹窗打开** | 非原生写出，违反 XSD 元素顺序、互斥 choice、词法格式或枚举，但桌面 Office 打开无修复弹窗 | 逐案判定：同时满足**真实语料中明确出现**、**桌面 Office 正常识别并使语义生效**、**不破坏或污染公开 TypeScript 枚举契约**三项条件时，允许放宽并在 Part Model 保留原始声明（必要规范化留给 Facade）；若 Office 静默丢弃效果、改写非法枚举，或放宽会导致标准枚举退化为 `string`，默认保持 fail-fast | 放宽项须附真实样本与桌面 Office 往返实测依据，并在对应模块 `docs/design/` 登记刻意偏离 |
+| **3. 第三方违反 XSD，但桌面 Office 无弹窗打开** | 非原生写出，违反 XSD 元素顺序、互斥 choice、词法格式或枚举，但桌面 Office 实测无修复弹窗打开 | 放行解析并向所属 Part 的 `diagnostics: readonly PartDiagnostic[]` 写入非致命诊断（`code`、`path`、`message`、可选 `rawValue`）；顺序、互斥与词法格式偏差在 Part Model 保留原始声明（必要规范化留给 Facade）；非标枚举值将字段置为 `undefined` 以保持公开枚举纯净，原始值记录在 `PartDiagnostic.rawValue`（亦可通过 `xmlDocument()` 核对）。顶层 `wb.diagnostics()` / `pres.diagnostics()` 只读聚合截至当前已加载并缓存的 Part 诊断（不触发未访问 Part 的解析，按 `part.path` 去重） | 须附真实样本与桌面 Office 往返实测依据，在对应模块 `docs/design/` 登记放行项与对应诊断码 |
 | **4. 底层畸形或 Office 弹窗修复** | 畸形 XML、损坏 ZIP、路径穿越、未绑定命名空间前缀等，或桌面 Office 实测拒收或弹出修复对话框 | 保持 fail-fast，不静默放宽 | 记录复现输入与 Office 拒收结果 |
 
 以迷你图为例，目标单元格直接声明为坐标，Part Model 可据此校验单格限制。数据源通过公式指定，判断所指区域是否为单行或单列属于 Facade 的职责。无论公式直接引用区域还是使用名称，Part Model 都保留公式文本，便于调用方检查原始声明。这项分工不要求实现公式求值。

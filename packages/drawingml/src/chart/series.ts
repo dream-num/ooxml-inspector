@@ -5,6 +5,7 @@ import type { DrawingExtension } from '../common/ext-lst.js';
 import { DrawingMlError } from '../errors.js';
 import { readDrawingShapeProperties } from '../main/shape-props.js';
 import type { DrawingShapeProperties } from '../main/shape-props.js';
+import type { ChartParseContext } from './context.js';
 import {
     readAxDataSource,
     readChartDataLabels,
@@ -447,7 +448,8 @@ function assertAxIdCount(
     }
 }
 
-function readBarSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: string): ChartBarSeries {
+function readBarSeries(r: XmlReader, ctx: ChartParseContext): ChartBarSeries {
+    const { cNs, dmlNs, path: partPath } = ctx;
     let idx: number | undefined;
     let order: number | undefined;
     let tx: ChartSerTx | undefined;
@@ -499,7 +501,7 @@ function readBarSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
                 return;
             case 'dLbls':
                 seq.single(8, child.name);
-                dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                dLbls = readChartDataLabels(r, ctx);
                 return;
             case 'trendline':
                 seq.repeatable(9, child.name);
@@ -555,12 +557,8 @@ function readBarSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
     };
 }
 
-function readLineSeries(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    partPath: string,
-): ChartLineSeries {
+function readLineSeries(r: XmlReader, ctx: ChartParseContext): ChartLineSeries {
+    const { cNs, dmlNs, path: partPath } = ctx;
     let idx: number | undefined;
     let order: number | undefined;
     let tx: ChartSerTx | undefined;
@@ -607,7 +605,7 @@ function readLineSeries(
                 return;
             case 'dLbls':
                 seq.single(7, child.name);
-                dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                dLbls = readChartDataLabels(r, ctx);
                 return;
             case 'trendline':
                 seq.repeatable(8, child.name);
@@ -662,12 +660,8 @@ function readLineSeries(
     };
 }
 
-function readAreaSeries(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    partPath: string,
-): ChartAreaSeries {
+function readAreaSeries(r: XmlReader, ctx: ChartParseContext): ChartAreaSeries {
+    const { cNs, dmlNs, path: partPath } = ctx;
     let idx: number | undefined;
     let order: number | undefined;
     let tx: ChartSerTx | undefined;
@@ -713,7 +707,7 @@ function readAreaSeries(
                 return;
             case 'dLbls':
                 seq.single(7, child.name);
-                dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                dLbls = readChartDataLabels(r, ctx);
                 return;
             case 'trendline':
                 seq.repeatable(8, child.name);
@@ -770,7 +764,8 @@ function readAreaSeries(
     };
 }
 
-function readPieSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: string): ChartPieSeries {
+function readPieSeries(r: XmlReader, ctx: ChartParseContext): ChartPieSeries {
+    const { cNs, dmlNs, path: partPath } = ctx;
     let idx: number | undefined;
     let order: number | undefined;
     let tx: ChartSerTx | undefined;
@@ -814,7 +809,7 @@ function readPieSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
                 return;
             case 'dLbls':
                 seq.single(7, child.name);
-                dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                dLbls = readChartDataLabels(r, ctx);
                 return;
             case 'cat':
                 seq.single(8, child.name);
@@ -843,12 +838,8 @@ function readPieSeries(r: XmlReader, cNs: string, dmlNs: string, partPath: strin
     return { idx, order, tx, spPr, explosion, dPts, dLbls, cat, val, extLst };
 }
 
-function readScatterSeries(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    partPath: string,
-): ChartScatterSeries {
+function readScatterSeries(r: XmlReader, ctx: ChartParseContext): ChartScatterSeries {
+    const { cNs, dmlNs, path: partPath } = ctx;
     let idx: number | undefined;
     let order: number | undefined;
     let tx: ChartSerTx | undefined;
@@ -895,7 +886,7 @@ function readScatterSeries(
                 return;
             case 'dLbls':
                 seq.single(7, child.name);
-                dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                dLbls = readChartDataLabels(r, ctx);
                 return;
             case 'trendline':
                 seq.repeatable(8, child.name);
@@ -957,12 +948,8 @@ function readScatterSeries(
     };
 }
 
-function readRadarSeries(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    partPath: string,
-): ChartRadarSeries {
+function readRadarSeries(r: XmlReader, ctx: ChartParseContext): ChartRadarSeries {
+    const { cNs, dmlNs, path: partPath } = ctx;
     let idx: number | undefined;
     let order: number | undefined;
     let tx: ChartSerTx | undefined;
@@ -1006,7 +993,7 @@ function readRadarSeries(
                 return;
             case 'dLbls':
                 seq.single(7, child.name);
-                dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                dLbls = readChartDataLabels(r, ctx);
                 return;
             case 'cat':
                 seq.single(8, child.name);
@@ -1035,12 +1022,8 @@ function readRadarSeries(
     return { idx, order, tx, spPr, marker, dPts, dLbls, cat, val, extLst };
 }
 
-function readBubbleSeries(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    partPath: string,
-): ChartBubbleSeries {
+function readBubbleSeries(r: XmlReader, ctx: ChartParseContext): ChartBubbleSeries {
+    const { cNs, dmlNs, path: partPath } = ctx;
     let idx: number | undefined;
     let order: number | undefined;
     let tx: ChartSerTx | undefined;
@@ -1088,7 +1071,7 @@ function readBubbleSeries(
                 return;
             case 'dLbls':
                 seq.single(7, child.name);
-                dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                dLbls = readChartDataLabels(r, ctx);
                 return;
             case 'trendline':
                 seq.repeatable(8, child.name);
@@ -1155,12 +1138,8 @@ function readBubbleSeries(
     };
 }
 
-function readSurfaceSeries(
-    r: XmlReader,
-    cNs: string,
-    dmlNs: string,
-    partPath: string,
-): ChartSurfaceSeries {
+function readSurfaceSeries(r: XmlReader, ctx: ChartParseContext): ChartSurfaceSeries {
+    const { cNs, dmlNs, path: partPath } = ctx;
     let idx: number | undefined;
     let order: number | undefined;
     let tx: ChartSerTx | undefined;
@@ -1348,11 +1327,9 @@ function readUpDownBars(
 export function readChartPlot(
     r: XmlReader,
     chartType: ChartPlot['type'],
-    cNs: string,
-    dmlNs: string,
-    isStrict: boolean,
-    partPath: string,
+    ctx: ChartParseContext,
 ): ChartPlot {
+    const { cNs, dmlNs, isStrict, path: partPath } = ctx;
     const seq = makeSequencer(chartType, partPath);
 
     switch (chartType) {
@@ -1394,11 +1371,11 @@ export function readChartPlot(
                         return;
                     case 'ser':
                         seq.repeatable(4, child.name);
-                        ser.push(readBarSeries(r, cNs, dmlNs, partPath));
+                        ser.push(readBarSeries(r, ctx));
                         return;
                     case 'dLbls':
                         seq.single(5, child.name);
-                        dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                        dLbls = readChartDataLabels(r, ctx);
                         return;
                     case 'gapWidth':
                         seq.single(6, child.name);
@@ -1538,11 +1515,11 @@ export function readChartPlot(
                         return;
                     case 'ser':
                         seq.repeatable(3, child.name);
-                        ser.push(readLineSeries(r, cNs, dmlNs, partPath));
+                        ser.push(readLineSeries(r, ctx));
                         return;
                     case 'dLbls':
                         seq.single(4, child.name);
-                        dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                        dLbls = readChartDataLabels(r, ctx);
                         return;
                     case 'dropLines':
                         seq.single(5, child.name);
@@ -1654,11 +1631,11 @@ export function readChartPlot(
                 switch (child.name) {
                     case 'ser':
                         seq.repeatable(1, child.name);
-                        ser.push(readLineSeries(r, cNs, dmlNs, partPath));
+                        ser.push(readLineSeries(r, ctx));
                         return;
                     case 'dLbls':
                         seq.single(2, child.name);
-                        dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                        dLbls = readChartDataLabels(r, ctx);
                         return;
                     case 'dropLines':
                         seq.single(3, child.name);
@@ -1726,11 +1703,11 @@ export function readChartPlot(
                         return;
                     case 'ser':
                         seq.repeatable(3, child.name);
-                        ser.push(readAreaSeries(r, cNs, dmlNs, partPath));
+                        ser.push(readAreaSeries(r, ctx));
                         return;
                     case 'dLbls':
                         seq.single(4, child.name);
-                        dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                        dLbls = readChartDataLabels(r, ctx);
                         return;
                     case 'dropLines':
                         seq.single(5, child.name);
@@ -1820,11 +1797,11 @@ export function readChartPlot(
                         return;
                     case 'ser':
                         seq.repeatable(3, child.name);
-                        ser.push(readPieSeries(r, cNs, dmlNs, partPath));
+                        ser.push(readPieSeries(r, ctx));
                         return;
                     case 'dLbls':
                         seq.single(4, child.name);
-                        dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                        dLbls = readChartDataLabels(r, ctx);
                         return;
                     case 'firstSliceAng':
                         if (chartType !== 'pieChart' && chartType !== 'doughnutChart') {
@@ -2006,11 +1983,11 @@ export function readChartPlot(
                         return;
                     case 'ser':
                         seq.repeatable(3, child.name);
-                        ser.push(readScatterSeries(r, cNs, dmlNs, partPath));
+                        ser.push(readScatterSeries(r, ctx));
                         return;
                     case 'dLbls':
                         seq.single(4, child.name);
-                        dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                        dLbls = readChartDataLabels(r, ctx);
                         return;
                     case 'axId':
                         seq.repeatable(5, child.name);
@@ -2063,11 +2040,11 @@ export function readChartPlot(
                         return;
                     case 'ser':
                         seq.repeatable(3, child.name);
-                        ser.push(readRadarSeries(r, cNs, dmlNs, partPath));
+                        ser.push(readRadarSeries(r, ctx));
                         return;
                     case 'dLbls':
                         seq.single(4, child.name);
-                        dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                        dLbls = readChartDataLabels(r, ctx);
                         return;
                     case 'axId':
                         seq.repeatable(5, child.name);
@@ -2113,11 +2090,11 @@ export function readChartPlot(
                         return;
                     case 'ser':
                         seq.repeatable(2, child.name);
-                        ser.push(readBubbleSeries(r, cNs, dmlNs, partPath));
+                        ser.push(readBubbleSeries(r, ctx));
                         return;
                     case 'dLbls':
                         seq.single(3, child.name);
-                        dLbls = readChartDataLabels(r, cNs, dmlNs, partPath);
+                        dLbls = readChartDataLabels(r, ctx);
                         return;
                     case 'bubble3D':
                         seq.single(4, child.name);
@@ -2193,7 +2170,7 @@ export function readChartPlot(
                         return;
                     case 'ser':
                         seq.repeatable(2, child.name);
-                        ser.push(readSurfaceSeries(r, cNs, dmlNs, partPath));
+                        ser.push(readSurfaceSeries(r, ctx));
                         return;
                     case 'bandFmts':
                         seq.single(3, child.name);

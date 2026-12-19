@@ -1,10 +1,17 @@
 import {
     DrawingMlError,
+    PartStore,
     parseChartExPart,
     parseChartPart,
     parseThemePart,
 } from '@ooxml-inspector/drawingml';
-import type { ChartExPart, ChartPart, ThemePart } from '@ooxml-inspector/drawingml';
+import type {
+    ChartExPart,
+    ChartPart,
+    DiagnosticPart,
+    PartDiagnostic,
+    ThemePart,
+} from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
 import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
@@ -127,26 +134,26 @@ function resolvePart(source: Part, rId: string, kind: RelKind): Part {
     throw relationshipError(kind, message, path);
 }
 
-function lazyMaster<T>(
+function lazyMaster<T extends DiagnosticPart>(
     source: Part,
     entry: { readonly rId: string } | undefined,
     kind: 'notesMaster' | 'handoutMaster',
-    cache: Map<string, T>,
+    store: PartStore,
     parse: (part: Part) => T,
 ): () => T | undefined {
     if (!entry) return () => undefined;
     let cached: T | undefined;
     return () => {
-        cached ??= parseCached(resolvePart(source, entry.rId, kind), cache, parse);
+        cached ??= store.load(resolvePart(source, entry.rId, kind), parse);
         return cached;
     };
 }
 
 /** 前置关系和目标解析都成功后才缓存，包含无对应关系的情况。 */
-function lazySingleRelPart<T>(
+function lazySingleRelPart<T extends DiagnosticPart>(
     source: () => Part | undefined,
     kind: SingleRelKind,
-    cache: Map<string, T>,
+    store: PartStore,
     parse: (part: Part) => T,
 ): () => T | undefined {
     let loaded = false;
@@ -163,19 +170,13 @@ function lazySingleRelPart<T>(
                     owner.path,
                 );
             const [rel] = rels;
-            if (rel) cached = parseCached(resolvePart(owner, rel.id, kind), cache, parse);
+            if (rel) {
+                cached = store.load(resolvePart(owner, rel.id, kind), parse);
+            }
         }
         loaded = true;
         return cached;
     };
-}
-
-function parseCached<T>(part: Part, cache: Map<string, T>, parse: (part: Part) => T): T {
-    const cached = cache.get(part.path);
-    if (cached !== undefined) return cached;
-    const model = parse(part);
-    cache.set(part.path, model);
-    return model;
 }
 
 /**
@@ -194,22 +195,14 @@ export class FPresentation {
 
     private readonly entriesById = new Map<number, PresentationSlideEntry>();
     private readonly slideCache: FSlide[] = [];
-    private readonly slideParts = new Map<string, ReturnType<typeof parseSlidePartWithVariant>>();
-    private readonly handoutMasterParts = new Map<string, HandoutMasterPart>();
-    private readonly notesMasterParts = new Map<string, NotesMasterPart>();
-    private readonly notesSlideParts = new Map<string, NotesSlidePart>();
-    private readonly chartExParts = new Map<string, ChartExPart>();
-    private readonly chartParts = new Map<string, ChartPart>();
-    private readonly slideMasterParts = new Map<string, SlideMasterPart>();
-    private readonly slideLayoutParts = new Map<string, SlideLayoutPart>();
-    private readonly themeParts = new Map<string, ThemePart>();
+    private readonly store = new PartStore();
     private cachedSlides: readonly FSlide[] | undefined;
     private readonly _presentationPart: PresentationPart;
 
     private constructor(pkg: Package, presentationPart: PresentationPart) {
         this.rawPackage = pkg;
         this.rawPart = presentationPart.rawPart;
-        this._presentationPart = presentationPart;
+        this._presentationPart = this.store.register(presentationPart);
         this.slideSize = presentationPart.sldSz;
         this.notesSize = presentationPart.notesSz;
         this.firstSlideNum = presentationPart.firstSlideNum ?? 1;
@@ -225,9 +218,8 @@ export class FPresentation {
         this.parts = {
             slideMasters: () => {
                 masters ??= presentationPart.sldMasterIds.map(({ rId }) =>
-                    parseCached(
+                    this.store.load(
                         resolvePart(this.rawPart, rId, 'slideMaster'),
-                        this.slideMasterParts,
                         parseSlideMasterPart,
                     ),
                 );
@@ -238,9 +230,8 @@ export class FPresentation {
                     .slideMasters()
                     .flatMap((master) =>
                         master.sldLayoutIds.map(({ rId }) =>
-                            parseCached(
+                            this.store.load(
                                 resolvePart(master.rawPart, rId, 'slideLayout'),
-                                this.slideLayoutParts,
                                 parseSlideLayoutPart,
                             ),
                         ),
@@ -251,17 +242,17 @@ export class FPresentation {
                 this.rawPart,
                 presentationPart.handoutMasterId,
                 'handoutMaster',
-                this.handoutMasterParts,
+                this.store,
                 parseHandoutMasterPart,
             ),
             notesMaster: lazyMaster(
                 this.rawPart,
                 presentationPart.notesMasterId,
                 'notesMaster',
-                this.notesMasterParts,
+                this.store,
                 parseNotesMasterPart,
             ),
-            theme: lazySingleRelPart(() => this.rawPart, 'theme', this.themeParts, parseThemePart),
+            theme: lazySingleRelPart(() => this.rawPart, 'theme', this.store, parseThemePart),
             presentation: presentationPart,
             coreProperties: () => pkg.coreProperties(),
         };
@@ -300,35 +291,39 @@ export class FPresentation {
         const cached = this.slideCache[index];
         if (cached !== undefined) return cached;
         const part = resolvePart(this.rawPart, rId, 'slide');
-        const { slide, strict } = parseCached(part, this.slideParts, parseSlidePartWithVariant);
+        const { slide, strict } = this.store.loadWith(
+            part,
+            parseSlidePartWithVariant,
+            (loaded) => loaded.slide,
+        );
         const notesSlide = lazySingleRelPart(
             () => part,
             'notesSlide',
-            this.notesSlideParts,
+            this.store,
             parseNotesSlidePart,
         );
         const notesMaster = lazySingleRelPart(
             () => notesSlide()?.rawPart,
             'notesMaster',
-            this.notesMasterParts,
+            this.store,
             parseNotesMasterPart,
         );
         const slideLayout = lazySingleRelPart(
             () => part,
             'slideLayout',
-            this.slideLayoutParts,
+            this.store,
             parseSlideLayoutPart,
         );
         const slideMaster = lazySingleRelPart(
             () => slideLayout()?.rawPart,
             'slideMaster',
-            this.slideMasterParts,
+            this.store,
             parseSlideMasterPart,
         );
         const theme = lazySingleRelPart(
             () => slideMaster()?.rawPart,
             'theme',
-            this.themeParts,
+            this.store,
             parseThemePart,
         );
         const handle = new FSlide(
@@ -337,18 +332,20 @@ export class FPresentation {
             this.firstSlideNum + index,
             slide,
             strict,
-            (chartId) =>
-                parseCached(resolvePart(part, chartId, 'chart'), this.chartParts, parseChartPart),
-            (chartId) =>
-                parseCached(
-                    resolvePart(part, chartId, 'chartEx'),
-                    this.chartExParts,
-                    parseChartExPart,
-                ),
+            (chartId) => this.store.load(resolvePart(part, chartId, 'chart'), parseChartPart),
+            (chartId) => this.store.load(resolvePart(part, chartId, 'chartEx'), parseChartExPart),
             { notesSlide, notesMaster, slideLayout, slideMaster, theme },
         );
         this.slideCache[index] = handle;
         return handle;
+    }
+
+    /**
+     * 聚合截至当前已加载并缓存的全部 XML Part 的非致命诊断（按首次加载顺序，按 `part.path` 去重）。
+     * 不触发未访问 Part 的按需解析。
+     */
+    diagnostics(): readonly PartDiagnostic[] {
+        return this.store.diagnostics();
     }
 
     /**

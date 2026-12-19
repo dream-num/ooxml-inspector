@@ -73,7 +73,7 @@ try {
 
 | 入口 / 配套包 | 覆盖范围与用途 |
 | --- | --- |
-| `ooxml-inspector` | 导出 `openWorkbook`、`OpenWorkbookOptions`、`xlsx`、`openPresentation`、`OpenPresentationOptions`、`pptx` |
+| `ooxml-inspector` | 导出 `openWorkbook`、`OpenWorkbookOptions`、`xlsx`、`openPresentation`、`OpenPresentationOptions`、`pptx`、`PartDiagnostic`、`PartDiagnosticCode` |
 | `ooxml-inspector/xlsx` | 完整重导出 `@ooxml-inspector/xlsx` 全部公开符号与类型（支持 `.xlsx` / `.xlsm` / `.xltx`） |
 | `ooxml-inspector/pptx` | 完整重导出 `@ooxml-inspector/pptx` 全部公开符号与类型（支持 `.pptx` / `.pptm` / `.potx`） |
 | `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` | 仅检查单一格式时可单独安装；详细用法、Part 一览表与使用边界见各格式包文档 |

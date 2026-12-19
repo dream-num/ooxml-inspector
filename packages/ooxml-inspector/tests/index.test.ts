@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { openPresentation, openWorkbook, pptx, xlsx } from '../src/index.js';
+import type { PartDiagnostic, PartDiagnosticCode } from '../src/index.js';
 import type { FSlideObject } from '../src/pptx.js';
 import * as pptxSubpath from '../src/pptx.js';
 import { FPresentation, FSlide, openPresentation as openPptxFromSubpath } from '../src/pptx.js';
@@ -53,6 +54,12 @@ describe('ooxml-inspector aggregate entry', () => {
         const f1 = wb3.worksheetAt(0)?.cell('F1');
         expect(f1?.value).toBe('#DIV/0!');
         expect(f1?.valueType).toBe('error');
+        expect(wb1.diagnostics()).toEqual([]);
+        expectTypeOf<PartDiagnostic>().toEqualTypeOf<xlsx.PartDiagnostic>();
+        expectTypeOf<PartDiagnostic>().toEqualTypeOf<pptx.PartDiagnostic>();
+        expectTypeOf<PartDiagnosticCode>().toEqualTypeOf<xlsx.PartDiagnosticCode>();
+        expectTypeOf<PartDiagnosticCode>().toEqualTypeOf<pptx.PartDiagnosticCode>();
+        expectTypeOf(wb1.diagnostics()).toEqualTypeOf<readonly PartDiagnostic[]>();
     });
 
     it('通过聚合入口查询标准与跨表数据验证', () => {
@@ -111,6 +118,8 @@ describe('ooxml-inspector aggregate entry', () => {
         expect(p2.slideById(257)).toBeInstanceOf(FSlide);
         expect(p3.slides()[0]?.parts.slide.clrMapOvr).toEqual({ type: 'master' });
         expect(p3.slideAt(0)?.parts.charts()).toEqual([]);
+        expect(p1.diagnostics()).toEqual([]);
+        expectTypeOf(p1.diagnostics()).toEqualTypeOf<readonly PartDiagnostic[]>();
         expectTypeOf(p3.slides()).toEqualTypeOf<readonly pptx.FSlide[]>();
         expectTypeOf<FSlideObject>().toEqualTypeOf<pptx.FSlideObject>();
         expectTypeOf(p3.slides()[0]?.objects()).toEqualTypeOf<

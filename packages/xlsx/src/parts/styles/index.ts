@@ -2,7 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
-import { createLazyXmlDocument } from '../../common/part-base.js';
+import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { readBorders } from './borders.js';
@@ -85,6 +85,7 @@ export interface StylesPart extends XmlPartModel {
 export function parseStylesPart(part: Part): StylesPart {
     const bytes = part.bytes();
     const partPath = part.path;
+    const ctx = new PartParseContext(partPath);
 
     let numFmts: readonly NumFmt[] | undefined;
     let fonts: readonly Font[] | undefined;
@@ -236,9 +237,7 @@ export function parseStylesPart(part: Part): StylesPart {
     });
 
     return {
-        path: partPath,
-        rawPart: part,
-        xmlDocument: createLazyXmlDocument(bytes),
+        ...createXmlPartBase(part, bytes, ctx.diagnostics()),
         numFmts: numFmts ?? [],
         fonts: fonts ?? [],
         fills: fills ?? [],

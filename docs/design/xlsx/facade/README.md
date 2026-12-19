@@ -95,6 +95,7 @@ export class FWorkbook {
     readonly rawPart: Part;
 
     static open(bytes: Uint8Array, options?: OpenWorkbookOptions): FWorkbook;
+    diagnostics(): readonly PartDiagnostic[];
     xmlDocument(): XmlDocument;
 
     hasSheet(name: string): boolean;
