@@ -36,6 +36,47 @@ function expectLexError(source: string, code: FormulaErrorCode, start: number, e
 }
 
 describe('lexer/tokenizer', () => {
+    it('按 UTF-16 记录表前缀区间，保留相邻的字符串、数字与运算符', () => {
+        const tokens = assertLossless('"x"&1+金额💰!A1');
+        expect(typesAndRaws(tokens)).toEqual([
+            ['string', '"x"'],
+            ['operator', '&'],
+            ['number', '1'],
+            ['operator', '+'],
+            ['sheetPrefix', '金额💰!'],
+            ['ident', 'A1'],
+        ]);
+        expect(tokens[4]?.range).toEqual({ start: 6, end: 11 });
+        expect(tokens[5]?.range).toEqual({ start: 11, end: 13 });
+    });
+
+    it('仅对带感叹号的完整表前缀扩展字符集', () => {
+        expectLexError('1+💰', 'UNEXPECTED_CHAR', 2, 4);
+        expectLexError('A—B', 'UNEXPECTED_CHAR', 1, 2);
+        expectLexError('A—B:End_', 'UNEXPECTED_CHAR', 1, 2);
+        expectLexError('[1]💰A[Col]', 'UNEXPECTED_CHAR', 3, 5);
+        for (const ch of [
+            '！',
+            '，',
+            '：',
+            '（',
+            '？',
+            '、',
+            '．',
+            '＋',
+            '\u3000',
+            '\u00a0',
+            '?',
+        ]) {
+            expectLexError(`A${ch}B!A1`, 'UNEXPECTED_CHAR', 1, 2);
+        }
+        expectLexError('A\\B!A1', 'INVALID_SHEET_PREFIX', 1, 4);
+        expectLexError('１A!A1', 'UNEXPECTED_CHAR', 0, 1);
+        for (const ch of '+-*/^&=<> #%@(),;{}') {
+            expect(assertLossless(`A${ch}💰!A1`).map((t) => t.raw)).toEqual(['A', ch, '💰!', 'A1']);
+        }
+    });
+
     it('handles empty string and preserves exact whitespace losslessly', () => {
         expect(assertLossless('')).toEqual([]);
         expect(typesAndRaws(assertLossless('   \t\r\n '))).toEqual([['whitespace', '   \t\r\n ']]);

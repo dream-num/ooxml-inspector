@@ -186,6 +186,8 @@ bracketed_col   = "[" col_name_chars "]" ;
    - `dollarAtom`（含 `$` 的词法原子如 `$A$1`、`$A1`、`A$1`、`$A`、`$1`）：按形态解析为 `CellRef`、`ColRef` 或 `RowRef`，超界或孤立 `$A`/`$1` 未配对 `:` 时抛出 `INVALID_REFERENCE`；
    - `number` / `ident` 提升为 `RowRef` / `ColRef`：仅当 `:` 两侧成对同为纯正整数（或 `$<正整数>`）且 ≤ `maxRow` 时解析为 `BinaryExpr(':', RowRef, RowRef)`；同理仅当 `:` 两侧成对同为纯 ASCII 列字母（或 `$<列字母>`）且 ≤ `maxCol` 时解析为 `BinaryExpr(':', ColRef, ColRef)`。两个成对整行/整列范围可继续以 `:` 连接（如 `1:2:4:5`、`A:B:D:E`），但不会将 3 端点孤立数字/列字母提升为单行/单列引用（`1:3:5`、`A:B:$C` 及受限单字母 `A:B:C`/`A:B:R` 抛 `INVALID_REFERENCE`，合法孤立名称如 `A:B:D` 右端按 `NameRef` 解析，均与 Excel XML 实测一致）。
 5. **表前缀与结构化引用边界**：以 `!` 结尾的 `[1]Sheet1!`、`'[1]Sheet 1:Sheet 3'!`、`[1]!` 扫为 `sheetPrefix`；无 `!` 的 `Table1[...]`、`[1]Table1[...]` 与表内省略表名的 `[#Data]` / `[[#This Row],[Col]]` / `[[#Headers],[Col]]` / `[]` 扫为 `structuredRef`，由结构化引用子解析器按 OOXML XML 存储态规则校验并解码单引号转义（`'[`、`']`、`'#`、`''` 与打开期兼容的 `'@`；XML 中 `@` 按字面列名字符处理，当前行固定以 `[#This Row]` 表示）。语法树层允许非 3D 的 `sheetPrefix` 后接不含内嵌工作簿前缀（`spec.workbook === undefined`）的 `structuredRef`，产出 `ScopedRef(prefix, StructuredRef)`；其中本地单工作表前缀允许省略表名（如 `Sheet1![Amount]`、`Sheet1![#Headers]`），外部工作簿前缀（如 `[1]!`、`[1]Sheet1!`）须显式提供表名。3D 前缀、内嵌工作簿前缀或外部工作簿前缀下省略表名（如 `Sheet1:Sheet2!Table1[Col]`、`Sheet1![1]Table1[Col]`、`[1]![1]Table1[Col]`、`[1]![#Data]`）均抛出 `INVALID_REFERENCE`。
+   - 未加引号的表名按[Excel 实测](../research/xlsx/formula-syntax.md#6-未加引号的-unicode-工作表前缀)单独探测。本地与 `[1]` 外部前缀、三维两端共用扫描逻辑。保留普通标识符终点，从该处按码点继续读取组合标记、符号、非 ASCII 数字等，区间按 UTF-16 码元累加，不归一化。排除控制字符、孤立代理项、U+00A0、U+3000、顿号、全角 ASCII 标点（全角下划线除外）及开头的全角数字。该规则用于识别前缀，不判定所有页签的命名合法性。
+   - 仅在紧跟 `!` 时消费完整候选，否则沿用普通名称、结构化引用与错误处理。定义名称的独立表达式未充分实测，故保持 `isNameStartChar` 与 `isNamePartChar` 不变。本地前一个非空白 token 为表前缀或冒号时不探测三维范围，避免将 `Sheet2!A1:B2:Sheet2!C2` 中的 `B2:Sheet2!` 合并。
 
 ## 5. 核心公开 API 契约
 

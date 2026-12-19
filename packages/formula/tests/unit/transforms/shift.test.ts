@@ -18,6 +18,29 @@ function expectShiftRoundtrip(
 }
 
 describe('transforms/shiftFormula', () => {
+    it('仅移动 Unicode 表前缀后的相对坐标', () => {
+        for (const sheet of [
+            '金额💰',
+            'हिन्दी',
+            'e\u0301cole',
+            'AA·BB',
+            'A—B',
+            '①',
+            "'Data set'",
+            "'A！B'",
+            '[1]金额💰',
+        ]) {
+            expectShiftRoundtrip(`${sheet}!A1`, 1, 1, `${sheet}!B2`);
+            expectShiftRoundtrip(`SUM(${sheet}!$A1:A$1)`, 1, 1, `SUM(${sheet}!$A2:B$1)`);
+            if (!sheet.startsWith("'")) {
+                expectShiftRoundtrip(`SUM(${sheet}:End_!A1)`, 1, 1, `SUM(${sheet}:End_!B2)`);
+            }
+        }
+        expectShiftRoundtrip('SUM([1]①:金额💰!A1)', 1, 1, 'SUM([1]①:金额💰!B2)');
+        expectShiftRoundtrip('①!A1:金额💰!B2', 1, 1, '①!B2:金额💰!C3');
+        expectShiftRoundtrip('①!A1:B2:金额💰!C2', 1, 1, '①!B2:C3:金额💰!D3');
+    });
+
     it('shifts relative coordinates losslessly while preserving locked refs, trivia, and non-shiftable items', () => {
         // (0, 0) 偏移：校验后原样返回，保留大小写、空白与冗余括号
         expect(shiftFormula(' sum( a1 : b2 ) + $c$3 ', 0, 0)).toBe(' sum( a1 : b2 ) + $c$3 ');

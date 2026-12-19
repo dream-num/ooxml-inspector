@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseFormula, shiftFormula } from '@ooxml-inspector/formula';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { drawingTextBodyToPlainText, openWorkbook } from '../../src/index.js';
 import { directAnchor } from '../drawing-anchor.js';
@@ -14,6 +15,24 @@ function loadFixture(name: string): Uint8Array {
 }
 
 describe('integration: XLSX fixtures', () => {
+    it('读取并偏移 Excel 原生 Unicode 跨表和三维公式', () => {
+        const wb = openWorkbook(loadFixture('excel-native/worksheet/unicode-sheet-names.xlsx'));
+        const sheet = wb.worksheetAt(0);
+        for (const [address, source, shifted] of [
+            ['A2', '金额💰!A1', '金额💰!B2'],
+            ['B2', 'SUM(金额💰!$A1:A$1)', 'SUM(金额💰!$A2:B$1)'],
+            ['C2', 'SUM(金额💰:End_!A1)', 'SUM(金额💰:End_!B2)'],
+            ['D2', 'SUM(Start_:金额💰!A1)', 'SUM(Start_:金额💰!B2)'],
+            ['E1', 'SUM(①:金额💰!A1)', 'SUM(①:金额💰!B2)'],
+        ] as const) {
+            const text = sheet?.cell(address).formula()?.text;
+            expect(text).toBe(source);
+            assert.isDefined(text);
+            expect(parseFormula(text).range).toEqual({ start: 0, end: text.length });
+            expect(shiftFormula(text, 1, 1)).toBe(shifted);
+        }
+    });
+
     it('读取 Excel 重存的重连方式 4', () => {
         const wb = openWorkbook(loadFixture('excel-resaved/workbook/connection-reconnect.xlsx'));
         expect(wb.parts.connections()?.connections[0]?.reconnectionMethod).toBe(4);
