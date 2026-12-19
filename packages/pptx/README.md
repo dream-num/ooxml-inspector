@@ -106,6 +106,11 @@ if (slide) {
         if (obj.type === 'sp' && obj.txBody) console.log(drawingTextBodyToPlainText(obj.txBody));
     }
 
+    for (const part of slide.parts.modernComments()) {
+        for (const comment of part.comments) {
+            console.log(comment.authorId, comment.replyLst?.length);
+        }
+    }
     console.log(slide.parts.slide.transition);
     console.log(slide.parts.slide.timing?.bldLst);
     console.log(slide.parts.slide.timing?.tnLst);
@@ -131,6 +136,7 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/notesMasters/notesMaster*.xml` | `pres.parts.notesMaster()` / `slide.parts.notesMaster()` | `NotesMasterPart` |
 | `ppt/handoutMasters/handoutMaster*.xml` | `pres.parts.handoutMaster()` | `HandoutMasterPart` |
 | `ppt/presProps.xml` | `pres.parts.presentationProperties()` | `PresentationPropertiesPart` |
+| `ppt/comments/modernComment*.xml` | `slide.parts.modernComments()` | `ModernCommentsPart` |
 | `ppt/authors.xml` | `pres.parts.authors()` | `AuthorsPart` |
 | `ppt/viewProps.xml` | `pres.parts.viewProperties()` | `ViewPropertiesPart` |
 | `ppt/tableStyles.xml` | `pres.parts.tableStyles()` | `TableStylesPart` |
@@ -147,13 +153,13 @@ Also re-exports `drawingTextBodyToPlainText`.
 - **MCE branch folding**: `slide.objects()` expands only the effective branch matched by supported namespaces (the slide's Transitional / Strict core namespaces plus ChartEx `cx` and `cx1`); `Choice` branches requiring other namespaces (such as `cx2`) are skipped and fall back to `Fallback`. Inspect `slide.parts.slide.cSld.spTree`, `slide.parts.charts()`, or `slide.parts.chartExs()` for all raw branches.
 - **No fallback or override merging for themes and masters**: `slide.parts.theme()` follows `slide → slideLayout → slideMaster → theme` without falling back to `pres.parts.theme()` or merging `themeOverride`. Likewise, `slide.parts.notesMaster()` follows only the slide's notes slide without falling back to the presentation's `notesMasterId`.
 - **Omitted vs. default values**: Omitted optional attributes remain `undefined` in Part Models (for example, check `shape.partModel.cNvSpPr.txBox` to distinguish omitted vs. explicit `false`). Placeholder inheritance and theme-color resolution are not computed.
-- **Unmodeled payloads**: Custom data lists and comments remain accessible via `xmlDocument()` or `pres.rawPackage`.
+- **Unmodeled payloads**: Custom data lists and legacy comments remain accessible via `xmlDocument()` or `pres.rawPackage`.
 
 ## Error Handling
 
 Malformed structures, broken relationships, and missing targets fail fast with typed errors:
 
-- **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, presentation properties, view properties, slides, layouts, masters, notes slides, and canvas object dereferencing). `DrawingMlError` raised while parsing animation colors, timing percentages, graphical animation targets and builds, view geometry, presentation property colors, canvas objects, or text styles is wrapped into the host Part's `PptxError` with `cause`.
+- **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, presentation properties, view properties, slides, layouts, masters, notes slides, modern comments and their authors, and canvas object dereferencing). `DrawingMlError` raised while parsing modern comment positions and text, animation colors, timing percentages, graphical animation targets and builds, view geometry, presentation property colors, canvas objects, or text styles is wrapped into the host Part's `PptxError` with `cause`.
 - **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, and chart entry points (`theme()`, `tableStyles()`, `charts()`, `chartExs()`, `frame.chart()`, `frame.chartEx()`).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.

@@ -252,7 +252,11 @@ export type { NotesSlideExtension, NotesSlidePart } from './parts/notes-slide/in
 export type { ExtendedGuide, GuideListExtension } from './parts/shared/guides.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export type { ColorMappingOverride } from './parts/shared/color-map.js';
-export type { SlideExtension, SlidePart } from './parts/slide/index.js';
+export type {
+    CommentRelationshipExtension,
+    SlideExtension,
+    SlidePart,
+} from './parts/slide/index.js';
 export type { HeaderFooterExtension, SlideHeaderFooter } from './parts/shared/header-footer.js';
 export type {
     SlideLayoutExtension,
@@ -320,3 +324,10 @@ export type {
     ViewGuide,
 } from './parts/view-properties/index.js';
 export type { AuthorsPart, PresentationAuthor } from './parts/authors/index.js';
+export type {
+    ModernCommentsPart,
+    ModernComment,
+    ModernCommentReply,
+    CommentMoniker,
+    ModernCommentAnchor,
+} from './parts/modern-comments/types.js';

@@ -23,6 +23,8 @@ import { PptxError } from '../../errors.js';
 import { type AuthorsPart, parseAuthorsPart } from '../../parts/authors/index.js';
 import { parseHandoutMasterPart } from '../../parts/handout-master/index.js';
 import type { HandoutMasterPart } from '../../parts/handout-master/index.js';
+import { parseModernCommentsPart } from '../../parts/modern-comments/index.js';
+import type { ModernCommentsPart } from '../../parts/modern-comments/types.js';
 import { parseNotesMasterPart } from '../../parts/notes-master/index.js';
 import type { NotesMasterPart } from '../../parts/notes-master/index.js';
 import { parseNotesSlidePart } from '../../parts/notes-slide/index.js';
@@ -123,10 +125,12 @@ type SingleRelKind =
     | 'viewProps'
     | 'presProps'
     | 'tableStyles';
-type RelKind = 'handoutMaster' | 'slide' | 'chart' | 'chartEx' | SingleRelKind;
+type RelKind = 'handoutMaster' | 'slide' | 'chart' | 'chartEx' | 'modernComments' | SingleRelKind;
 
 function relationshipError(kind: RelKind, message: string, path: string) {
     switch (kind) {
+        case 'modernComments':
+            return new PptxError('INVALID_MODERN_COMMENTS', message, { path });
         case 'authors':
             return new PptxError('INVALID_AUTHORS', message, { path });
         case 'slide':
@@ -158,6 +162,8 @@ function relationshipError(kind: RelKind, message: string, path: string) {
 function matchesRelationship(type: string, kind: RelKind) {
     if (kind === 'chartEx')
         return type === 'http://schemas.microsoft.com/office/2014/relationships/chartEx';
+    if (kind === 'modernComments')
+        return type === 'http://schemas.microsoft.com/office/2018/10/relationships/comments';
     if (kind === 'authors')
         return type === 'http://schemas.microsoft.com/office/2018/10/relationships/authors';
     return isOfficeRelType(type, kind);
@@ -385,6 +391,18 @@ export class FPresentation {
             this.store,
             parseThemePart,
         );
+        let comments: readonly ModernCommentsPart[] | undefined;
+        const modernComments = () => {
+            comments ??= slide.extLst
+                .filter((entry) => entry.type === 'commentRel')
+                .map((entry) =>
+                    this.store.load(
+                        resolvePart(part, entry.rId, 'modernComments'),
+                        parseModernCommentsPart,
+                    ),
+                );
+            return comments;
+        };
         const handle = new FSlide(
             index,
             id,
@@ -393,7 +411,7 @@ export class FPresentation {
             strict,
             (chartId) => this.store.load(resolvePart(part, chartId, 'chart'), parseChartPart),
             (chartId) => this.store.load(resolvePart(part, chartId, 'chartEx'), parseChartExPart),
-            { notesSlide, notesMaster, slideLayout, slideMaster, theme },
+            { notesSlide, notesMaster, slideLayout, slideMaster, theme, modernComments },
         );
         this.slideCache[index] = handle;
         return handle;

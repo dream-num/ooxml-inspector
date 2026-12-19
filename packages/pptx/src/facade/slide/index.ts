@@ -2,6 +2,7 @@ import type { ChartExPart, ChartPart, ThemePart } from '@ooxml-inspector/drawing
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 import type { ShapeTreeObject } from '../../parts/common-slide/index.js';
+import type { ModernCommentsPart } from '../../parts/modern-comments/types.js';
 import type { NotesMasterPart } from '../../parts/notes-master/index.js';
 import type { NotesSlidePart } from '../../parts/notes-slide/index.js';
 import type { SlideLayoutPart } from '../../parts/slide-layout/index.js';
@@ -18,6 +19,8 @@ export interface SlideParts {
     charts(): readonly ChartPart[];
     /** 按声明顺序收集所有兼容分支的扩展图表，保留重复引用。 */
     chartExs(): readonly ChartExPart[];
+    /** 按本页根扩展中的显式引用顺序读取现代批注 Part，保留重复引用。 */
+    modernComments(): readonly ModernCommentsPart[];
     /** 读取本页关联的备注页，无对应关系时返回 undefined。 */
     notesSlide(): NotesSlidePart | undefined;
     /** 仅读取本页备注页关联的备注母版。 */

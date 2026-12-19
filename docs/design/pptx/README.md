@@ -35,6 +35,7 @@ flowchart TB
 | --- | --- | --- | --- |
 | `ppt/presentation.xml` | `PresentationPart` | `pres.parts.presentation` | `openPresentation()` 时经根关系 `officeDocument` 流式解析 |
 | `ppt/presProps.xml` | `PresentationPropertiesPart` | `pres.parts.presentationProperties()` | 首次调用按主 Part 的 `presProps` 关系加载 |
+| `ppt/comments/modernComment*.xml` | `ModernCommentsPart` | `slide.parts.modernComments()` | 首次调用按幻灯片的显式引用加载，按路径复用 |
 | `ppt/authors.xml` | `AuthorsPart` | `pres.parts.authors()` | 首次调用按主 Part 的现代批注作者关系加载 |
 | `ppt/viewProps.xml` | `ViewPropertiesPart` | `pres.parts.viewProperties()` | 首次调用按主 Part 的 `viewProps` 关系加载 |
 | `ppt/slides/slide*.xml` | `SlidePart` | `slide.parts.slide` | 首次访问该幻灯片；同演示文稿内按规范路径复用 |
@@ -49,7 +50,7 @@ flowchart TB
 | `ppt/charts/chartEx*.xml` | `ChartExPart` | `slide.parts.chartExs()` / `frame.chartEx()` | 首次调用按需加载；跨页按路径复用 |
 | `docProps/core.xml` | `CoreProperties` | `pres.parts.coreProperties()` | 首次调用；`Package` 缓存 |
 
-- 演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例；列表入口（`slideMasters()`、`slideLayouts()`、`charts()`、`chartExs()`）仅在全部成功后缓存数组。
+- 演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例；列表入口（`slideMasters()`、`slideLayouts()`、`charts()`、`chartExs()`、`modernComments()`）仅在全部成功后缓存数组。
 - 单条关系按 Strict / Transitional 类型匹配（ChartEx 与现代批注作者分别固定匹配 `http://schemas.microsoft.com/office/2014/relationships/chartEx` 与 `http://schemas.microsoft.com/office/2018/10/relationships/authors`）；缺少匹配关系或前置 Part 时缓存并返回 `undefined`，前置加载、关系解析或目标解析失败均不缓存失败结果（可重试）。
 - Facade 层公开契约、页码/隐藏语义、MCE 展开清单与对象关系解引用见 [Facade 专项设计](./facade.md)。
 
@@ -105,7 +106,7 @@ flowchart TB
 
 ### 3.3 `SlidePart`（`p:sld`）
 
-按 Strict / Transitional 根命名空间选择对应的 DrawingML 命名空间。保留 `showMasterSp`、`showMasterPhAnim`、`show` 的省略态。根下按序读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`extLst`，各至多一次，切换也可由根级 MCE 包裹。根级扩展保留 `extLst: readonly SlideExtension[]` 和可选布尔值 `extLstMod`。
+按 Strict / Transitional 根命名空间选择对应的 DrawingML 命名空间。保留 `showMasterSp`、`showMasterPhAnim`、`show` 的省略态。根下按序读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`extLst`，各至多一次，切换也可由根级 MCE 包裹。根级扩展保留 `extLst: readonly SlideExtension[]` 和可选布尔值 `extLstMod`。按[现代批注 URI](../../research/pptx/modern-comments.md)识别 `commentRel`，要求唯一的对应载荷和非空白关系 ID。其他条目仍为 `UnknownExtension`。
 
 `clrMapOvr` 省略时为 `undefined`。出现时 `ColorMappingOverride` 区分 `{ type: 'master' }` 与 `{ type: 'override', mapping: ColorMapping }`，对应唯一的 `a:masterClrMapping` 或 `a:overrideClrMapping`。前者必须没有 DrawingML 子元素，后者校验全部 12 个必填槽位的 `ColorSchemeIndex`，允许一个可选 `a:extLst`，其内容留给 XML Tree。不推导母版颜色。因 `@ooxml-inspector/drawingml` 尚未公开导出 `a:CT_ColorMapping` 读取器，PPTX 在 `src/parts/shared/color-map.ts` 复用 `ColorMapping` 类型并维护独立读取器（同时供母版 `p:clrMap` 复用）。
 
@@ -166,10 +167,16 @@ flowchart TB
 
 [现代批注作者](../../research/pptx/authors.md)与传统 `commentAuthors` 分开。只读取作者声明，不解析用户身份、合并条目或核对批注引用。按[重存实测](../../research/pptx/authors.md#边界输入读取与重存)保留空列表、重复作者和缩写省略态。GUID 按 token 处理，含小写十六进制字母时按第 3 级保留大小写并记录 `INVALID_VALUE`。作者的 `extLst` 区分省略和空列表，未知条目保留独立节点。
 
+### 3.10 `ModernCommentsPart`（`p188:cmLst`）
+
+[现代批注](../../research/pptx/modern-comments.md)保留各自的锚点、位置、回复、正文、任务属性和扩展，不查找作者、选中对象或合并线程。批注和回复的正文由 DrawingML 读取，创建时间按 XML 日期时间校验并保留时区和精度。省略的回复列表、指派列表和扩展为 `undefined`，与显式空列表区分。省略状态不补 `active`。完成度按 XSD 百分比词法读取为千分之一百分点，不按正文上限截断。
+
+`anchors` 依 XSD 选择组保留同类锚点及其顺序。定位列表按通配结构提取已建模的文档、页、母版、版式、绘图对象和文本范围条目，不推导目标有效性或校验整条 ABNF 路径。未识别的路径条目由 `xmlDocument()` 查看。
+
 ## 4. 错误边界（`PptxError` 与下层错误透出）
 
 - **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
-- **包装内部 DrawingML 错误**：动画值中的颜色、时间节点百分比与图形目标、图形动画构建、扩展参考线的颜色与位置、视图属性中的几何值、演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
+- **包装内部 DrawingML 错误**：现代批注的位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、扩展参考线的颜色与位置、视图属性中的几何值、演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
 - **单 Part 领域错误**：各 PresentationML Part 的关系异常（缺失目标、外部目标、类型不符、多条单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `PptxError('INVALID_<PART>')`（完整错误码定义见 [packages/pptx/src/errors.ts](../../../packages/pptx/src/errors.ts)；画布对象关系解引用错误见 [facade.md](./facade.md#4-关系解引用与错误边界)）。
 - **非单 Part 1:1 的特例错误码**：
 
@@ -194,3 +201,4 @@ flowchart TB
 12. [ole.md](../../research/pptx/ole.md)：嵌入对象关系、兼容分支与预览图。
 13. [sections.md](../../research/pptx/sections.md)：节名、节标识与页列表。
 14. [authors.md](../../research/pptx/authors.md)：现代批注作者与身份标识。
+15. [modern-comments.md](../../research/pptx/modern-comments.md)：现代批注关系、锚点和回复。

@@ -67,8 +67,8 @@ function deck(changes: Record<string, string> = {}, strict = false) {
             (changes.viewRel ?? '') +
             (changes.propsRel ?? '') +
             (changes.tableStylesRel ?? ''),
-        s: changes.slideLayout ?? rel('l', 'slideLayout', 'LA.XML'),
-        t: rel('l', 'slideLayout', 'lb.xml'),
+        s: (changes.slideLayout ?? rel('l', 'slideLayout', 'LA.XML')) + (changes.commentRel ?? ''),
+        t: rel('l', 'slideLayout', 'lb.xml') + (changes.commentRel ?? ''),
         la:
             (changes.slideMaster ?? rel('m', 'slideMaster', 'MA.XML')) +
             rel('o', 'themeOverride', 'absent.xml'),
@@ -307,5 +307,63 @@ describe('现代批注作者关系', () => {
         authorsRel('custom.xml'),
     ])('延迟报告作者关系或目标错误，失败不缓存 %#', (value) => {
         retry(deck({ authorsRel: value, other }).pres.authors, 'INVALID_AUTHORS');
+    });
+});
+
+describe('现代批注显式关系', () => {
+    const ns = 'http://schemas.microsoft.com/office/powerpoint/2018/8/main';
+    const uri = '{6950BFC3-D8DA-4A85-94F7-54DA5524770B}';
+    const ext = (payload: string) =>
+        `<p:ext uri="${uri.toLowerCase()}" xmlns:c="${ns}" xmlns:rel="${OFFICE_REL_NS}">${payload}</p:ext>`;
+    const ref = ext('<c:commentRel rel:id="m"/>');
+    const source = (body: string, strict = false) =>
+        xml('sld', `${canvas}<p:extLst mod="1">${body}</p:extLst>`, '', strict);
+    const relation = (target = 'OTHER.XML', external = false) =>
+        rel('m', 'comments', target, external).replace(
+            OFFICE_REL_NS,
+            'http://schemas.microsoft.com/office/2018/10/relationships',
+        );
+    const other = `<cmLst xmlns="${ns}"/>`;
+    it.each([false, true])('按引用顺序保留重复目标，跨页共享缓存 strict=%s', (strict) => {
+        const s = source(ref.repeat(2), strict);
+        const { slide, second } = deck({ s, t: s, commentRel: relation(), other }, strict);
+        expect(slide.slide.extLstMod).toBe(true);
+        expect(slide.slide.extLst[0]).toEqual({
+            type: 'commentRel',
+            uri: uri.toLowerCase(),
+            rId: 'm',
+        });
+        const parts = slide.modernComments();
+        expect(parts).toHaveLength(2);
+        expect(parts[0]?.path).toBe('/other.xml');
+        expect(parts[0]).toBe(parts[1]);
+        expect(parts).toBe(slide.modernComments());
+        expect(parts[0]).toBe(second.modernComments()[0]);
+    });
+    it('不沿未引用的关系读取批注', () => {
+        const { slide } = deck({ commentRel: relation() });
+        expect(slide.modernComments()).toEqual([]);
+    });
+    it.each([
+        '',
+        relation('missing.xml'),
+        relation('https://example.org/m.xml', true),
+        rel('m', 'comments', 'other.xml'),
+        relation('custom.xml'),
+    ])('延迟报告目标错误，失败可重试 %#', (commentRel) => {
+        const { slide } = deck({ s: source(ref), commentRel, other });
+        retry(slide.modernComments, 'INVALID_MODERN_COMMENTS');
+    });
+    it.each([
+        '',
+        '<p:commentRel rel:id="m"/>',
+        '<c:commentRel/>',
+        '<c:commentRel rel:id=" "/>',
+        '<c:commentRel rel:id="m"/>'.repeat(2),
+        '<c:commentRel rel:id="m"><c:x/></c:commentRel>',
+    ])('解析幻灯片时校验扩展载荷 %#', (body) => {
+        expect(() => deck({ s: source(ext(body)) })).toThrow(
+            expect.objectContaining({ code: 'INVALID_SLIDE' }),
+        );
     });
 });

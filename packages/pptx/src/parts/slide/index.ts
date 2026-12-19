@@ -1,6 +1,11 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
-import { PRESENTATION_STRICT_NS, isPresentationNs } from '../../common/namespace.js';
+import {
+    OFFICE_REL_NS,
+    P188_NS,
+    PRESENTATION_STRICT_NS,
+    isPresentationNs,
+} from '../../common/namespace.js';
 import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { PptxError } from '../../errors.js';
@@ -9,7 +14,7 @@ import { readCommonSlideData } from '../common-slide/index.js';
 import type { CommonSlideData } from '../common-slide/index.js';
 import { readColorMappingOverride } from '../shared/color-map.js';
 import type { ColorMappingOverride } from '../shared/color-map.js';
-import type { UnknownExtension } from '../shared/ext-lst.js';
+import { type UnknownExtension, readExtLst } from '../shared/ext-lst.js';
 import type { SlideTiming } from '../shared/timing.js';
 import {
     type SlideTransition,
@@ -17,8 +22,37 @@ import {
     readSlideSequence,
 } from '../shared/transition.js';
 
+/** 现代批注 Part 的显式关系（MS-PPTX §2.2.10）。 @public */
+export interface CommentRelationshipExtension {
+    readonly type: 'commentRel';
+    readonly uri: string;
+    readonly rId: string;
+}
+
+function readSlideExtensions(ctx: SlideContext) {
+    return readExtLst<CommentRelationshipExtension>(
+        ctx.r,
+        ctx.pmlNs,
+        ctx.code,
+        ctx.path,
+        (r, _tag, uri) => {
+            if (uri.toUpperCase() !== '{6950BFC3-D8DA-4A85-94F7-54DA5524770B}') return undefined;
+            let rId: string | undefined;
+            r.readChildren((tag) => {
+                if (rId !== undefined || tag.namespace !== P188_NS || tag.name !== 'commentRel')
+                    ctx.fail('Expected a single p188:commentRel');
+                rId = ctx.relId(tag, OFFICE_REL_NS);
+                r.readChildren((child) => {
+                    if (child.namespace === P188_NS) ctx.fail('Unexpected element in commentRel');
+                });
+            });
+            return { type: 'commentRel', uri, rId: ctx.required(rId, 'commentRel') };
+        },
+    );
+}
+
 /** 幻灯片根级扩展条目。 @public */
-export type SlideExtension = UnknownExtension;
+export type SlideExtension = UnknownExtension | CommentRelationshipExtension;
 
 /** 单页幻灯片（CT_Slide）的原始声明。 @public */
 export interface SlidePart extends XmlPartModel {
@@ -59,7 +93,8 @@ export function parseSlidePartWithVariant(part: Part): {
         const show = ctx.bool(root, 'show');
         let cSld: CommonSlideData | undefined;
         let clrMapOvr: ColorMappingOverride | undefined;
-        let extensions = ctx.modifiedExtensions();
+        let extLst: readonly SlideExtension[] = [];
+        let extLstMod: boolean | undefined;
         const sequence = readSlideSequence(ctx, root, order, ['cSld'], (child) => {
             switch (child.name) {
                 case 'cSld':
@@ -69,7 +104,8 @@ export function parseSlidePartWithVariant(part: Part): {
                     clrMapOvr = readColorMappingOverride(r, child, ctx.dmlNs, ctx.code, path);
                     break;
                 case 'extLst':
-                    extensions = ctx.modifiedExtensions(child);
+                    extLstMod = ctx.bool(child, 'mod');
+                    extLst = readSlideExtensions(ctx);
                     break;
                 default:
                     r.skipElement();
@@ -83,7 +119,8 @@ export function parseSlidePartWithVariant(part: Part): {
             showMasterSp,
             showMasterPhAnim,
             show,
-            ...extensions,
+            extLst,
+            extLstMod,
         };
         return { slide, strict: ns === PRESENTATION_STRICT_NS };
     });
