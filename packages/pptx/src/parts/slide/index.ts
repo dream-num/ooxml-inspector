@@ -10,6 +10,11 @@ import type { CommonSlideData } from '../common-slide/index.js';
 import { readColorMappingOverride } from '../shared/color-map.js';
 import type { ColorMappingOverride } from '../shared/color-map.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import {
+    type SlideTransition,
+    type SlideTransitionAlternateContent,
+    readSlideSequence,
+} from '../shared/transition.js';
 
 /** 幻灯片根级扩展条目。 @public */
 export type SlideExtension = UnknownExtension;
@@ -17,6 +22,7 @@ export type SlideExtension = UnknownExtension;
 /** 单页幻灯片（CT_Slide）的原始声明。 @public */
 export interface SlidePart extends XmlPartModel {
     readonly cSld: CommonSlideData;
+    readonly transition: SlideTransition | SlideTransitionAlternateContent | undefined;
     readonly clrMapOvr: ColorMappingOverride | undefined;
     readonly showMasterSp: boolean | undefined;
     readonly showMasterPhAnim: boolean | undefined;
@@ -52,14 +58,7 @@ export function parseSlidePartWithVariant(part: Part): {
         let cSld: CommonSlideData | undefined;
         let clrMapOvr: ColorMappingOverride | undefined;
         let extensions = ctx.modifiedExtensions();
-        let last = -1;
-        r.readChildren((child) => {
-            if (child.namespace !== ns) return;
-            const stage = order.indexOf(child.name);
-            if (stage <= last)
-                ctx.fail(`Unexpected, duplicate or out-of-order <${child.name}> in <sld>`);
-            if (last === -1 && stage !== 0) ctx.fail('Missing required <cSld>');
-            last = stage;
+        const transition = readSlideSequence(ctx, root, order, ['cSld'], (child) => {
             switch (child.name) {
                 case 'cSld':
                     cSld = readCommonSlideData(r, child, ns, ctx.code, path);
@@ -77,6 +76,7 @@ export function parseSlidePartWithVariant(part: Part): {
         const slide = {
             ...createXmlPartBase(part, bytes, ctx.diagnostics()),
             cSld: ctx.required(cSld, '<cSld>'),
+            transition,
             clrMapOvr,
             showMasterSp,
             showMasterPhAnim,

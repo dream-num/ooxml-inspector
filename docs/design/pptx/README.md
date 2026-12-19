@@ -27,7 +27,7 @@ flowchart TB
 
 - **Part Model（`src/parts/*`）**：单遍流式读取单个 PresentationML Part，1:1 忠实保留声明与省略态（`undefined`）；常规子元素保持纯只读数据不持有 `XmlNode`，未建模 `<p:extLst>` 条目以独立 `XmlNode`（`UnknownExtension`）无损保留；每个 Part 级模型实现 `XmlPartModel`，提供非致命规范诊断 `diagnostics` 与懒解析缓存的 `xmlDocument()`。
 - **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`。画布对象门面按幻灯片根的 Strict / Transitional 变体展开兼容分支，保留组合层级，提供形状文本和按需关系解引用。通过 `.parts` 下钻所属 Part、备注页、版式、母版、主题与关联图表。
-- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如 `transition`、`timing` 与对象位之外的 `<mc:AlternateContent>`）。
+- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如 `timing` 和非常规位置的 `<mc:AlternateContent>`）。
 
 ## 2. Part Model 按需加载与缓存
 
@@ -93,13 +93,17 @@ flowchart TB
 
 ### 3.3 `SlidePart`（`p:sld`）
 
-按 Strict / Transitional 根命名空间选择对应的 DrawingML 命名空间。保留 `showMasterSp`、`showMasterPhAnim`、`show` 的省略态。根下按序读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`extLst`，各至多一次，只校验当前 PresentationML 命名空间的子元素。切换与时间线校验位置后跳过，可通过 `xmlDocument()` 检查。根级扩展保留 `extLst: readonly SlideExtension[]` 和可选布尔值 `extLstMod`。
+按 Strict / Transitional 根命名空间选择对应的 DrawingML 命名空间。保留 `showMasterSp`、`showMasterPhAnim`、`show` 的省略态。根下按序读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`extLst`，各至多一次，切换也可由根级 MCE 包裹。时间线校验位置后跳过，可通过 `xmlDocument()` 检查。根级扩展保留 `extLst: readonly SlideExtension[]` 和可选布尔值 `extLstMod`。
 
 `clrMapOvr` 省略时为 `undefined`。出现时 `ColorMappingOverride` 区分 `{ type: 'master' }` 与 `{ type: 'override', mapping: ColorMapping }`，对应唯一的 `a:masterClrMapping` 或 `a:overrideClrMapping`。前者必须没有 DrawingML 子元素，后者校验全部 12 个必填槽位的 `ColorSchemeIndex`，允许一个可选 `a:extLst`，其内容留给 XML Tree。不推导母版颜色。因 `@ooxml-inspector/drawingml` 尚未公开导出 `a:CT_ColorMapping` 读取器，PPTX 在 `src/parts/shared/color-map.ts` 复用 `ColorMapping` 类型并维护独立读取器（同时供母版 `p:clrMap` 复用）。
 
+**[切换声明](../../research/pptx/transition.md)** 在幻灯片、版式和母版各自的 `transition` 上读取，不计算继承。直接声明保留速度、换页条件、标准效果、声音关系和扩展。仅将 p14 命名空间的 `dur` 读为原始时长字符串。按正文时间语法校验，非法输入触发宿主 Part 错误，依据为 PowerPoint 对非法时长的修复提示。
+
+根级 `mc:AlternateContent` 至少一个分支直接含切换时，占用同一个切换位置。`type: 'alternateContent'` 保留全部 Choice 的原始 Requires、解析后的命名空间及可选切换，区分缺少 Fallback 与回退中无切换。各分支均校验，不选择生效项。扩展效果、嵌套包装及其他未建模内容经所属 Part 的 XML Tree 查看。
+
 ### 3.4 `SlideLayoutPart`、`SlideMasterPart` 与 `SlideHeaderFooter`
 
-两类 Part 均按 Strict / Transitional 宿主命名空间严格检查根及其直接 PML 子元素的顺序和基数，非宿主子元素（含包裹切换动画的 MCE）跳过。`transition`、`timing` 仅校验位置和单次出现约束，内容可经 `xmlDocument()` 检查。可选标量不补默认值，画布共用 `CommonSlideData`。不计算占位符继承或主题颜色。
+两类 Part 均按 Strict / Transitional 宿主命名空间严格检查根及其直接 PML 子元素的顺序和基数，除包裹切换的 MCE 外跳过非宿主子元素。切换与幻灯片共用同一读取器。`timing` 仅校验位置和单次出现约束，内容可经 `xmlDocument()` 检查。可选标量不补默认值，画布共用 `CommonSlideData`。不计算占位符继承或主题颜色。
 
 - `SlideLayoutPart`（`p:sldLayout`）依次读取必填 `cSld` 和可选 `clrMapOvr`、`transition`、`timing`、`hf`、`extLst`。`matchingName` 原样保留空串和首尾空白，`type` 仅裁剪 XML 空白并校验 `SlideLayoutType` 的 36 个枚举值。`showMasterSp`、`showMasterPhAnim`、`preserve`、`userDrawn` 按 XML 布尔值读取。
 - `SlideMasterPart`（`p:sldMaster`）保留可选布尔属性 `preserve`，依次读取必填 `cSld`、`clrMap`（`ColorMapping` 的 12 个槽位）和可选 `sldLayoutIdLst`、`transition`、`timing`、`hf`、`txStyles`、`extLst`。`sldLayoutIds` 仅记录版式引用，容器省略或为空时均没有引用，返回 `[]`。每个 `SlideLayoutIdEntry` 的可选 `id` 在 2147483648–4294967295 内且同列表不得重复，必填 `r:id` 按宿主关系命名空间读取，裁剪 XML 空白后不得为空。条目的 `extLst` 为 `CT_ExtensionList`，不接受 `mod`。

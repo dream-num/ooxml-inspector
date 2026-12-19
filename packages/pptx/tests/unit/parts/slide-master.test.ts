@@ -118,6 +118,11 @@ describe('幻灯片母版', () => {
             extLst: [{ uri: 'test' }],
         });
         expect(model.xmlDocument().findFirst('titleStyle')).toBeDefined();
+        expect(model.transition).toMatchObject({
+            type: 'alternateContent',
+            choices: [{ requires: 'a', transition: { type: 'transition', effect: undefined } }],
+            fallback: undefined,
+        });
         expect(model.xmlDocument().findFirst('transition')).toBeDefined();
     });
     it.each(['<sldMaster/>', xml('sld', canvas), '<bad/>'])('拒绝非法根节点 #%#', (source) =>

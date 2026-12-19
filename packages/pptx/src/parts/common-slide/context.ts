@@ -92,6 +92,8 @@ export class SlideContext extends PartParseContext {
         read: (child: XmlStartTag, key: string) => void,
         options?: {
             pmlOnly?: boolean;
+            /** 非宿主包装已被读取时，返回它占用的宿主子元素位置。 */
+            readForeign?: (child: XmlStartTag) => string | undefined;
             required?: readonly string[];
             classify?: (child: XmlStartTag) => string | undefined;
         },
@@ -110,21 +112,21 @@ export class SlideContext extends PartParseContext {
             last = stage;
         };
         this.r.readChildren((child) => {
-            if (
+            const foreign =
                 child.namespace !== this.pmlNs &&
-                (options?.pmlOnly || child.namespace !== this.dmlNs)
-            )
-                return;
-            const key =
-                options?.classify?.(child) ??
-                (child.namespace === this.pmlNs ? child.name : `a:${child.name}`);
+                (options?.pmlOnly || child.namespace !== this.dmlNs);
+            const key = foreign
+                ? options?.readForeign?.(child)
+                : (options?.classify?.(child) ??
+                  (child.namespace === this.pmlNs ? child.name : `a:${child.name}`));
+            if (key === undefined) return;
             const stage = order.indexOf(key);
             if (stage <= last)
                 this.fail(
                     `Unexpected, duplicate or out-of-order <${child.name}> in <${parent.name}>`,
                 );
             advance(stage);
-            read(child, key);
+            if (!foreign) read(child, key);
         });
         advance(order.length);
     }

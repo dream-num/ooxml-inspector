@@ -12,6 +12,11 @@ import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
 import { readSlideRoot } from '../shared/slide-root.js';
 import { readTextListStyle } from '../shared/text-list-style.js';
+import {
+    type SlideTransition,
+    type SlideTransitionAlternateContent,
+    readSlideSequence,
+} from '../shared/transition.js';
 
 /** 母版根级、文本样式与版式引用的扩展条目。 @public */
 export type SlideMasterExtension = UnknownExtension;
@@ -34,6 +39,7 @@ export interface SlideMasterTextStyles {
 /** 幻灯片母版（CT_SlideMaster）的原始声明。 @public */
 export interface SlideMasterPart extends XmlPartModel {
     readonly cSld: CommonSlideData;
+    readonly transition: SlideTransition | SlideTransitionAlternateContent | undefined;
     readonly clrMap: ColorMapping;
     readonly sldLayoutIds: readonly SlideLayoutIdEntry[];
     readonly hf: SlideHeaderFooter | undefined;
@@ -121,37 +127,33 @@ export function parseSlideMasterPart(part: Part): SlideMasterPart {
         let hf: SlideHeaderFooter | undefined;
         let txStyles: SlideMasterTextStyles | undefined;
         let extensions = ctx.modifiedExtensions();
-        ctx.sequence(
-            root,
-            order,
-            (child) => {
-                switch (child.name) {
-                    case 'cSld':
-                        cSld = readCommonSlideData(r, child, pmlNs, code, path);
-                        break;
-                    case 'clrMap':
-                        clrMap = readColorMapping(r, child, ctx.dmlNs, code, path);
-                        break;
-                    case 'sldLayoutIdLst':
-                        sldLayoutIds = readLayoutIds(ctx);
-                        break;
-                    case 'hf':
-                        hf = readHeaderFooter(ctx, child);
-                        break;
-                    case 'txStyles':
-                        txStyles = readTextStyles(ctx, child);
-                        break;
-                    case 'extLst':
-                        extensions = ctx.modifiedExtensions(child);
-                        break;
-                    default:
-                        r.skipElement();
-                }
-            },
-            { pmlOnly: true, required: ['cSld', 'clrMap'] },
-        );
+        const transition = readSlideSequence(ctx, root, order, ['cSld', 'clrMap'], (child) => {
+            switch (child.name) {
+                case 'cSld':
+                    cSld = readCommonSlideData(r, child, pmlNs, code, path);
+                    break;
+                case 'clrMap':
+                    clrMap = readColorMapping(r, child, ctx.dmlNs, code, path);
+                    break;
+                case 'sldLayoutIdLst':
+                    sldLayoutIds = readLayoutIds(ctx);
+                    break;
+                case 'hf':
+                    hf = readHeaderFooter(ctx, child);
+                    break;
+                case 'txStyles':
+                    txStyles = readTextStyles(ctx, child);
+                    break;
+                case 'extLst':
+                    extensions = ctx.modifiedExtensions(child);
+                    break;
+                default:
+                    r.skipElement();
+            }
+        });
         return {
             cSld: ctx.required(cSld, '<cSld>'),
+            transition,
             clrMap: ctx.required(clrMap, '<clrMap>'),
             sldLayoutIds,
             hf,

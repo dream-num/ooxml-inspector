@@ -8,6 +8,11 @@ import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
 import { readSlideRoot } from '../shared/slide-root.js';
+import {
+    type SlideTransition,
+    type SlideTransitionAlternateContent,
+    readSlideSequence,
+} from '../shared/transition.js';
 
 const LAYOUT_TYPES = [
     'title',
@@ -56,6 +61,7 @@ export type SlideLayoutExtension = UnknownExtension;
 /** 幻灯片版式（CT_SlideLayout）的原始声明。 @public */
 export interface SlideLayoutPart extends XmlPartModel {
     readonly cSld: CommonSlideData;
+    readonly transition: SlideTransition | SlideTransitionAlternateContent | undefined;
     readonly clrMapOvr: ColorMappingOverride | undefined;
     readonly hf: SlideHeaderFooter | undefined;
     readonly showMasterSp: boolean | undefined;
@@ -83,31 +89,27 @@ export function parseSlideLayoutPart(part: Part): SlideLayoutPart {
         let clrMapOvr: ColorMappingOverride | undefined;
         let hf: SlideHeaderFooter | undefined;
         let extensions = ctx.modifiedExtensions();
-        ctx.sequence(
-            root,
-            order,
-            (child) => {
-                switch (child.name) {
-                    case 'cSld':
-                        cSld = readCommonSlideData(r, child, pmlNs, code, path);
-                        break;
-                    case 'clrMapOvr':
-                        clrMapOvr = readColorMappingOverride(r, child, ctx.dmlNs, code, path);
-                        break;
-                    case 'hf':
-                        hf = readHeaderFooter(ctx, child);
-                        break;
-                    case 'extLst':
-                        extensions = ctx.modifiedExtensions(child);
-                        break;
-                    default:
-                        r.skipElement();
-                }
-            },
-            { pmlOnly: true, required: ['cSld'] },
-        );
+        const transition = readSlideSequence(ctx, root, order, ['cSld'], (child) => {
+            switch (child.name) {
+                case 'cSld':
+                    cSld = readCommonSlideData(r, child, pmlNs, code, path);
+                    break;
+                case 'clrMapOvr':
+                    clrMapOvr = readColorMappingOverride(r, child, ctx.dmlNs, code, path);
+                    break;
+                case 'hf':
+                    hf = readHeaderFooter(ctx, child);
+                    break;
+                case 'extLst':
+                    extensions = ctx.modifiedExtensions(child);
+                    break;
+                default:
+                    r.skipElement();
+            }
+        });
         return {
             cSld: ctx.required(cSld, '<cSld>'),
+            transition,
             clrMapOvr,
             hf,
             showMasterSp,

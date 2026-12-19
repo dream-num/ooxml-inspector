@@ -17,7 +17,7 @@ import type {
     DrawingTextBody,
 } from '@ooxml-inspector/drawingml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
-import { trimXmlWs } from '../../common/xml-attr.js';
+import { MC_NS, checkBranchAttributes, isAlternate, readRequires } from '../shared/alternate.js';
 import type { SlideContext } from './context.js';
 import { readGraphicFrame } from './graphic.js';
 import { readNonVisual } from './non-visual.js';
@@ -33,7 +33,6 @@ import type {
     ShapeTreeObject,
 } from './types.js';
 
-const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
 const MAX_OBJECT_DEPTH = 32;
 const SHAPE_ORDER = {
     sp: ['nvSpPr', 'spPr', 'style', 'txBody', 'extLst'],
@@ -124,23 +123,6 @@ function readShape(
     }
 }
 
-function isAlternate(tag: XmlStartTag) {
-    return tag.namespace === MC_NS && tag.name === 'AlternateContent';
-}
-
-function checkBranchAttributes(ctx: SlideContext, tag: XmlStartTag) {
-    for (const attr of tag.attrs()) {
-        if (
-            (!attr.namespace && !(tag.name === 'Choice' && attr.name === 'Requires')) ||
-            (attr.namespace === MC_NS && attr.name === 'Requires') ||
-            (attr.namespace === 'http://www.w3.org/XML/1998/namespace' &&
-                (attr.name === 'lang' || attr.name === 'space'))
-        ) {
-            ctx.fail(`Invalid attribute ${attr.name} on <mc:${tag.name}>`);
-        }
-    }
-}
-
 function readAlternate(ctx: SlideContext, tag: XmlStartTag, depth: number): AlternateContentObject {
     checkBranchAttributes(ctx, tag);
     const choices: AlternateContentChoice[] = [];
@@ -159,18 +141,7 @@ function readAlternate(ctx: SlideContext, tag: XmlStartTag, depth: number): Alte
         if (branch.namespace !== MC_NS) return;
         checkBranchAttributes(ctx, branch);
         if (branch.name === 'Choice' && !fallback) {
-            const requires = branch.attr('Requires') ?? '';
-            const trimmed = trimXmlWs(requires);
-            if (!trimmed) ctx.fail('Missing Requires on <mc:Choice>');
-            const requiresNamespaces = trimmed.split(/[ \t\r\n]+/).map((prefix) => {
-                if (prefix === 'xmlns' || prefix.includes(':'))
-                    ctx.fail(`Invalid prefix ${prefix} in Requires`);
-                return (
-                    branch.resolveNamespace(prefix) ??
-                    ctx.fail(`Unbound prefix ${prefix} in Requires`)
-                );
-            });
-            choices.push({ requires, requiresNamespaces, objects: readObjects() });
+            choices.push({ ...readRequires(ctx, branch), objects: readObjects() });
         } else if (branch.name === 'Fallback' && choices.length && !fallback) {
             fallback = { objects: readObjects() };
         } else ctx.fail(`Unexpected <mc:${branch.name}> in <mc:AlternateContent>`);
