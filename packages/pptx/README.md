@@ -41,8 +41,8 @@ Drop down only as far as your check requires; unaccessed slides and related part
 | Level | When to Use | Entry Point |
 | --- | --- | --- |
 | **Facade** (`F*` Semantics) | Inspect presentation metadata, slide numbering and visibility, MCE-folded canvas objects, shape text, and image/chart dereferencing | `FPresentation`, `FSlide`, and `FSlideObject` from `openPresentation()` |
-| **Part Model** (1:1 OOXML) | Verify raw `presentation.xml`, shape trees, locks, style references, notes slides, layouts, masters, themes, and charts | `pres.parts.*`, `slide.parts.*`, and element `.partModel` |
-| **XML Tree & OPC** | Inspect unmodeled sections (`<a:tbl>`, `transition`, `timing`), raw MCE branches, or arbitrary package parts | `xmlDocument()` (lazy cached per part), `pres.rawPackage` |
+| **Part Model** (1:1 OOXML) | Verify raw `presentation.xml`, shape trees, tables, locks, style references, notes slides, layouts, masters, themes, and charts | `pres.parts.*`, `slide.parts.*`, and element `.partModel` |
+| **XML Tree & OPC** | Inspect unmodeled sections (`transition`, `timing`), raw MCE branches, or arbitrary package parts | `xmlDocument()` (lazy cached per part), `pres.rawPackage` |
 
 ## Common Inspection Tasks
 
@@ -57,7 +57,10 @@ if (slide) {
     for (const obj of slide.objects()) {
         if (obj.kind === 'shape') console.log(obj.name, obj.text(), obj.placeholder?.type);
         if (obj.kind === 'picture') console.log(obj.name, obj.imagePart()?.path, obj.imageLink());
-        if (obj.kind === 'graphicFrame') console.log(obj.chart()?.path, obj.chartEx()?.path);
+        if (obj.kind === 'graphicFrame') {
+            console.log(obj.partModel.graphic.table?.tr.length);
+            console.log(obj.chart()?.path, obj.chartEx()?.path);
+        }
         if (obj.kind === 'contentPart') console.log(obj.targetPart().path);
     }
 
@@ -133,7 +136,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 - **MCE branch folding**: `slide.objects()` expands only the effective branch matched by supported namespaces (the slide's Transitional / Strict core namespaces plus ChartEx `cx` and `cx1`); `Choice` branches requiring other namespaces (such as `cx2`) are skipped and fall back to `Fallback`. Inspect `slide.parts.slide.cSld.spTree`, `slide.parts.charts()`, or `slide.parts.chartExs()` for all raw branches.
 - **No fallback or override merging for themes and masters**: `slide.parts.theme()` follows `slide → slideLayout → slideMaster → theme` without falling back to `pres.parts.theme()` or merging `themeOverride`. Likewise, `slide.parts.notesMaster()` follows only the slide's notes slide without falling back to the presentation's `notesMasterId`.
 - **Omitted vs. default values**: Omitted optional attributes remain `undefined` in Part Models (for example, check `shape.partModel.cNvSpPr.txBox` to distinguish omitted vs. explicit `false`). Placeholder inheritance and theme-color resolution are not computed.
-- **Unmodeled payloads**: Tables (`<a:tbl>`), transitions, timing, comments, and presentation/view properties remain accessible via `xmlDocument()` or `pres.rawPackage`.
+- **Unmodeled payloads**: Transitions, timing, comments, and presentation/view properties remain accessible via `xmlDocument()` or `pres.rawPackage`.
 
 ## Error Handling
 

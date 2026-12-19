@@ -1,6 +1,7 @@
 import {
     DRAWINGML_CHART_EX_NS,
     readDrawingNonVisualGraphicFrameProps,
+    readDrawingTable,
     readDrawingTransform2D,
 } from '@ooxml-inspector/drawingml';
 import type { DrawingTransform2D } from '@ooxml-inspector/drawingml';
@@ -19,8 +20,13 @@ function readGraphic(ctx: SlideContext, tag: XmlStartTag): SlideGraphic {
         const uri = trimXmlWs(ctx.required(child.attr('uri'), 'graphicData/@uri'));
         let chartRId: string | undefined;
         let chartExRId: string | undefined;
-        // 仅提取直接图表引用，表格等其他载荷由所属 Part 的 XML Tree 保留。
+        let table: SlideGraphic['table'];
         ctx.r.readChildren((item) => {
+            if (item.namespace === ctx.dmlNs && item.name === 'tbl') {
+                if (table !== undefined) ctx.fail('Duplicate <a:tbl>');
+                table = readDrawingTable(ctx.r, ctx.dmlNs, 'INVALID_DRAWING', ctx.path);
+                return;
+            }
             if (item.name !== 'chart') return;
             if (item.namespace === ctx.chartNs) {
                 if (chartRId !== undefined) ctx.fail('Duplicate <c:chart>');
@@ -30,7 +36,7 @@ function readGraphic(ctx: SlideContext, tag: XmlStartTag): SlideGraphic {
                 chartExRId = ctx.relId(item, OFFICE_REL_NS);
             }
         });
-        graphic = { uri, chartRId, chartExRId };
+        graphic = { uri, chartRId, chartExRId, table };
     });
     return ctx.required(graphic, '<a:graphicData>');
 }

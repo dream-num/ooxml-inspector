@@ -41,3 +41,9 @@
 - **段落布局与默认字符**：行距、段前与段后间距用 `DrawingTextSpacing` 区分 `spcPts`（1/100 磅）与 `spcPct`（1/1000 百分点保留小数）；左右边距与缩进保留 EMU 整数；制表间距与制表位保留 EMU 整数或带单位串，`tabLst` 区分省略（`undefined`）与空列表（`[]`）。`defRPr`、`rPr` 与 `endParaRPr` 共用 `DrawingTextRunPr`（[段落布局](../../research/drawingml/main/paragraph-layout.md)、[段落默认字符与字距](../../research/drawingml/main/paragraph-defaults.md)）。
 - **项目符号与编号**：`bulletColor`、`bulletSize`、`bulletFont`、`bullet` 各自以元素名为 `type`，保留跟随文字与显式取消；自动编号属性 `type` 读为 `autoNumType`，图片项目符号复用 `DrawingBlip`，均不写入纯文本。`buSzPts` 以 1/100 磅计；`buSzPct` 统一为 1/1000 百分点，两版接受 `25%`–`400%` 整百分数，Transitional 另接受 `25000`–`400000` 整数（[项目符号实测](../../research/drawingml/main/paragraph-bullets.md)）。
 - **字体与字符格式**：`latin`/`ea`/`cs`/`sym` 与主题 `ThemeFont` 共用 `DrawingTextFont`（保留空串、主题占位名、`panose` 十六进制大小写与有符号 `charset`；`pitchFamily` 按 `ST_PitchFamily` 基类型 `xsd:byte` `-128..127` 忠实读取，不限于 `dml-main.xsd` 枚举的 18 值子集，以兼容原生 Excel/PowerPoint 写出的 `7`/`-84`/`-111` 等值且零诊断，[字体实测](../../research/drawingml/main/text-fonts.md)）。`DrawingTextRunPr` 分别保留 `ln`/`fill`/`highlight` 与独立的 `u`/`underlineLine`/`underlineFill`；`rtl` 区分省略（`undefined`）与空元素（`{ val: undefined }`），Transitional 接受 `on`/`off`；`cap` 与 `normalizeH` 不改变纯文本（[字符格式实测](../../research/drawingml/main/text-character-formatting.md)）。
+
+## 6. 表格
+
+`readDrawingTable` 流式读取 [DrawingML 表格](../../research/drawingml/main/table.md)。`DrawingTable.tblGrid` 按列记录宽度，`tr[].tc[]` 按原始顺序保留包括合并延续格在内的所有单元格。行列尺寸和边距保留 EMU 数值或带单位量值。单元格文本、填充和边线复用共享读取器。
+
+表内标识唯一性和表头引用有效性不影响单元格读取。按[校验分级](../architecture.md#part-model-校验宽严分级)保留重复 id 与整数跨度（含零），不按重存结果改写声明。不展开合并区域，不套用表格样式。内联 `tableStyle`、`effectDag` 和 `cell3D` 仅检查位置和基数，内容可经宿主 Part 的 XML Tree 检查。

@@ -303,3 +303,12 @@ export type {
     ChartExGridlines,
     ChartExTickMarks,
 } from './chart-ex/axis.js';
+export { readDrawingTable } from './main/table.js';
+export type {
+    DrawingTable,
+    DrawingTableProperties,
+    DrawingTableColumn,
+    DrawingTableRow,
+    DrawingTableCell,
+    DrawingTableCellProperties,
+} from './main/table.js';

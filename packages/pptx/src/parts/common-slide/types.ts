@@ -11,6 +11,7 @@ import type {
     DrawingNonVisualShapeProps,
     DrawingShapeProperties,
     DrawingShapeStyle,
+    DrawingTable,
     DrawingTextBody,
     DrawingTransform2D,
 } from '@ooxml-inspector/drawingml';
@@ -150,6 +151,8 @@ export interface GroupShapeObject extends ShapeBase {
 /** @public */
 export interface SlideGraphic {
     readonly uri: string;
+    /** 直接内嵌的 a:tbl，不解析表格样式继承。 */
+    readonly table: DrawingTable | undefined;
     readonly chartRId: string | undefined;
     readonly chartExRId: string | undefined;
 }

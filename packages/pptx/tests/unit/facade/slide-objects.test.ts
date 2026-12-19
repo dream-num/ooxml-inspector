@@ -249,7 +249,7 @@ describe('画布关系按需解引用', () => {
         expectRetry(() => pic.imagePart());
     });
     it('标准图表与表格不解引用扩展图表', () => {
-        const page = firstPage(frame('a') + graphicFrame('<a:tbl/>'));
+        const page = firstPage(frame('a') + graphicFrame('<a:tbl><a:tblGrid/></a:tbl>'));
         const [standard, table] = page.objects();
         if (standard?.kind !== 'graphicFrame' || table?.kind !== 'graphicFrame')
             expect.fail('缺少框架');
