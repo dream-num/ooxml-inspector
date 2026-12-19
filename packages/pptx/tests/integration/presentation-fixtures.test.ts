@@ -39,7 +39,11 @@ it('原生窗口放映保留写入的页范围、画笔颜色与放映扩展', (
         slideList: { type: 'sldRg', st: 1, end: 2 },
         penClr: { type: 'srgbClr', val: '0C2238' },
     });
-    expect(props?.showPr?.extLst[0]?.node.children()[0]?.name).toBe('browseMode');
+    expect(props?.showPr?.extLst).toMatchObject([
+        { type: 'browseMode', showStatus: false },
+        { type: 'laserClr', color: { type: 'srgbClr', val: 'FF0000' } },
+        { type: 'showMediaCtrls', val: true },
+    ]);
 });
 
 it('原生演示文稿属性并列保留图片设置与其他扩展', () => {
@@ -51,7 +55,7 @@ it('原生演示文稿属性并列保留图片设置与其他扩展', () => {
     expect(props?.extLst).toMatchObject([
         { type: 'discardImageEditData', val: false },
         { type: 'defaultImageDpi', val: 32767 },
-        { type: 'unknown' },
+        { type: 'chartTrackingRefBased', val: true },
     ]);
 });
 

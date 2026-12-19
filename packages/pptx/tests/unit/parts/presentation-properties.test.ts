@@ -164,3 +164,78 @@ it.each([
         expect.objectContaining({ code: 'INVALID_PRESENTATION_PROPERTIES', path: '/test.xml' }),
     );
 });
+
+const chart = '{FD5EFAAD-0ECE-453E-9831-46B23BE46B34}';
+const browse = '{F99C55AA-B7CB-42B0-86F8-08522FDF87E8}';
+const laser = '{EC167BDD-8182-4AB7-AECC-EB403E3ABB37}';
+const controls = '{2FDB2607-1784-4EEB-B798-7EB5836EED8A}';
+function entry(uri: string, body: string) {
+    return `<p:ext uri="${uri}" xmlns:x="http://schemas.microsoft.com/office/powerpoint/2010/main" xmlns:y="http://schemas.microsoft.com/office/powerpoint/2012/main" xmlns:d="http://schemas.openxmlformats.org/drawingml/2006/main">${body}</p:ext>`;
+}
+it.each([true, false])(
+    '按宿主区分放映和图表扩展，保留省略态、转换与重复声明，Strict=%s',
+    (strict) => {
+        const track = entry(chart, '<y:chartTrackingRefBased val="false"/>');
+        const status = entry(browse, '<x:browseMode/>');
+        const media = entry(controls, '<x:showMediaCtrls val="0"/>');
+        const pointer = entry(
+            laser,
+            '<x:laserClr><d:schemeClr val="accent1"><d:alpha val="50000"/></d:schemeClr></x:laserClr>',
+        );
+        const props = read(
+            `<p:showPr><p:extLst>${status}${pointer}${media}${track}${entry(browse, '<x:browseMode showStatus="true"/>')}</p:extLst></p:showPr><p:extLst>${track}${media}${track}</p:extLst>`,
+            strict,
+        );
+        expect(props.extLst).toMatchObject([
+            { type: 'chartTrackingRefBased', uri: chart, val: false },
+            { type: 'unknown', uri: controls },
+            { type: 'chartTrackingRefBased', val: false },
+        ]);
+        const list = props.showPr?.extLst;
+        expect(list).toMatchObject([
+            { type: 'browseMode', uri: browse, showStatus: undefined },
+            {
+                type: 'laserClr',
+                uri: laser,
+                color: {
+                    type: 'schemeClr',
+                    val: 'accent1',
+                    transforms: [{ type: 'alpha', val: 50000 }],
+                },
+            },
+            { type: 'showMediaCtrls', uri: controls, val: false },
+            { type: 'unknown', uri: chart },
+            { type: 'browseMode', showStatus: true },
+        ]);
+        const unknown = list?.[3];
+        expect(unknown?.type === 'unknown' && unknown.node.children()[0]?.name).toBe(
+            'chartTrackingRefBased',
+        );
+    },
+);
+it.each(
+    [
+        entry(controls, '<x:showMediaCtrls/>'),
+        entry(controls, '<x:showMediaCtrls val="on"/>'),
+        entry(controls, '<x:showMediaCtrls val="1"><x:item/></x:showMediaCtrls>'),
+        entry(laser, '<x:laserClr/>'),
+        entry(laser, `<x:laserClr>${color}${color}</x:laserClr>`),
+        entry(browse, ''),
+        entry(browse, '<x:browseMode/><x:browseMode/>'),
+        entry(browse, '<x:browseMode showStatus="2"/>'),
+        entry(browse, '<y:browseMode/>'),
+        entry(controls, '<x:browseMode/>'),
+    ]
+        .map((item) => `<p:showPr><p:extLst>${item}</p:extLst></p:showPr>`)
+        .concat(
+            [
+                '<y:chartTrackingRefBased/>',
+                '<y:chartTrackingRefBased val="2"/>',
+                '<x:chartTrackingRefBased val="0"/>',
+            ].map((item) => `<p:extLst>${entry(chart, item)}</p:extLst>`),
+        ),
+)('拒绝已知扩展内的错误命名空间、数量、颜色或布尔声明 %#', (body) => {
+    expect(() => read(body)).toThrow(
+        expect.objectContaining({ code: 'INVALID_PRESENTATION_PROPERTIES', path: '/test.xml' }),
+    );
+});
