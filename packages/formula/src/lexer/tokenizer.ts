@@ -69,6 +69,49 @@ function scanIdentEnd(source: string, start: number): number {
     return pos;
 }
 
+// Excel 对全角 ASCII 标点（全角下划线除外）、顿号、NBSP 与全角空格使用引号或拒绝命名。
+// 仅在表前缀探测时扩展字符集，不改变普通名称的扫描终点。
+const SHEET_CHAR_EXCLUSIONS = /[\u00a0\u3000\p{Cc}\p{Cs}、！-／：-＠［-＾｀｛-～]/u;
+
+function scanSheetNameEnd(source: string, start: number, identEnd: number): number {
+    if (start === identEnd && /[０-９]/u.test(source[start] ?? '')) {
+        return start;
+    }
+    let pos = identEnd;
+    while (pos < source.length) {
+        const ch = readCodePointString(source, pos);
+        if (source.charCodeAt(pos) >= 0x80) {
+            if (SHEET_CHAR_EXCLUSIONS.test(ch)) {
+                break;
+            }
+        } else if (pos === start || !isNamePartChar(ch)) {
+            break;
+        }
+        pos += ch.length;
+    }
+    return pos;
+}
+
+function scanSheetPrefixEnd(
+    source: string,
+    start: number,
+    identEnd: number,
+    allow3D: boolean,
+): number {
+    let end = scanSheetNameEnd(source, start, identEnd);
+    if (end === start) {
+        return -1;
+    }
+    if (allow3D && source[end] === ':') {
+        const second = end + 1;
+        end = scanSheetNameEnd(source, second, scanIdentEnd(source, second));
+        if (end === second) {
+            return -1;
+        }
+    }
+    return source[end] === '!' ? end + 1 : -1;
+}
+
 function isPureAsciiLetters(source: string, start: number, end: number): boolean {
     if (start >= end) {
         return false;
@@ -313,41 +356,27 @@ export function tokenizeFormula(source: string): readonly FormulaToken[] {
                 }
 
                 // 6b. `[1]Sheet1!`、`[1]Sheet1:Sheet3!` 或 `[1]Sales[...]`
-                if (firstEnd < len && isNameStartChar(readCodePointString(source, firstEnd))) {
-                    const name1End = scanIdentEnd(source, firstEnd);
-                    if (name1End < len && source.charCodeAt(name1End) === 33) {
-                        pos = name1End + 1;
-                        parseSheetPrefix(source.slice(start, pos), start);
-                        push('sheetPrefix', start, pos);
-                        continue;
+                const identEnd = scanIdentEnd(source, firstEnd);
+                const prefixEnd = scanSheetPrefixEnd(source, firstEnd, identEnd, true);
+                if (prefixEnd !== -1) {
+                    pos = prefixEnd;
+                    parseSheetPrefix(source.slice(start, pos), start);
+                    push('sheetPrefix', start, pos);
+                    continue;
+                }
+                if (identEnd > firstEnd && source[identEnd] === '[') {
+                    const intraEnd = scanBalancedBrackets(source, identEnd);
+                    if (intraEnd === -1) {
+                        throw new FormulaError(
+                            'UNTERMINATED_STRUCTURED_REF',
+                            'Unterminated structured reference',
+                            { start, end: len },
+                        );
                     }
-                    if (
-                        name1End + 1 < len &&
-                        source.charCodeAt(name1End) === 58 &&
-                        isNameStartChar(readCodePointString(source, name1End + 1))
-                    ) {
-                        const name2End = scanIdentEnd(source, name1End + 1);
-                        if (name2End < len && source.charCodeAt(name2End) === 33) {
-                            pos = name2End + 1;
-                            parseSheetPrefix(source.slice(start, pos), start);
-                            push('sheetPrefix', start, pos);
-                            continue;
-                        }
-                    }
-                    if (name1End < len && source.charCodeAt(name1End) === 91) {
-                        const intraEnd = scanBalancedBrackets(source, name1End);
-                        if (intraEnd === -1) {
-                            throw new FormulaError(
-                                'UNTERMINATED_STRUCTURED_REF',
-                                'Unterminated structured reference',
-                                { start, end: len },
-                            );
-                        }
-                        pos = intraEnd;
-                        parseStructuredRef(source.slice(start, pos), start);
-                        push('structuredRef', start, pos);
-                        continue;
-                    }
+                    pos = intraEnd;
+                    parseStructuredRef(source.slice(start, pos), start);
+                    push('structuredRef', start, pos);
+                    continue;
                 }
             }
 
@@ -430,10 +459,18 @@ export function tokenizeFormula(source: string): readonly FormulaToken[] {
         }
 
         // 10. 标识符 / `A$1` dollarAtom / 非引号表前缀 / 表结构化引用
-        const ch = readCodePointString(source, start);
-        if (isNameStartChar(ch)) {
-            const identEnd = scanIdentEnd(source, start);
+        const identEnd = scanIdentEnd(source, start);
+        // 已有表前缀或冒号后，A1:Sheet2! 中的冒号属于范围运算符。
+        const allow3D = lastSignificantType !== 'sheetPrefix' && lastSignificantType !== 'colon';
+        const prefixEnd = scanSheetPrefixEnd(source, start, identEnd, allow3D);
+        if (prefixEnd !== -1) {
+            pos = prefixEnd;
+            parseSheetPrefix(source.slice(start, pos), start);
+            push('sheetPrefix', start, pos);
+            continue;
+        }
 
+        if (identEnd > start) {
             // 10a. `A$1` 形态的 dollarAtom
             if (
                 identEnd + 1 < len &&
@@ -449,15 +486,7 @@ export function tokenizeFormula(source: string): readonly FormulaToken[] {
                 continue;
             }
 
-            // 10b. 非引号单表前缀 `Sheet1!`
-            if (identEnd < len && source.charCodeAt(identEnd) === 33) {
-                pos = identEnd + 1;
-                parseSheetPrefix(source.slice(start, pos), start);
-                push('sheetPrefix', start, pos);
-                continue;
-            }
-
-            // 10c. 结构化引用 `Table1[...]`
+            // 10b. 结构化引用 `Table1[...]`
             if (identEnd < len && source.charCodeAt(identEnd) === 91) {
                 const intraEnd = scanBalancedBrackets(source, identEnd);
                 if (intraEnd === -1) {
@@ -473,29 +502,13 @@ export function tokenizeFormula(source: string): readonly FormulaToken[] {
                 continue;
             }
 
-            // 10d. 非引号 3D 表前缀 `Sheet1:Sheet3!`（不紧接已有表前缀或冒号，避免吞掉 `Sheet2!A1:Sheet2!B2` 与 `Sheet2!A1:B2:Sheet2!C2`）
-            if (
-                lastSignificantType !== 'sheetPrefix' &&
-                lastSignificantType !== 'colon' &&
-                identEnd + 1 < len &&
-                source.charCodeAt(identEnd) === 58 &&
-                isNameStartChar(readCodePointString(source, identEnd + 1))
-            ) {
-                const name2End = scanIdentEnd(source, identEnd + 1);
-                if (name2End < len && source.charCodeAt(name2End) === 33) {
-                    pos = name2End + 1;
-                    parseSheetPrefix(source.slice(start, pos), start);
-                    push('sheetPrefix', start, pos);
-                    continue;
-                }
-            }
-
-            // 10e. 普通标识符
+            // 10c. 普通标识符
             pos = identEnd;
             push('ident', start, pos);
             continue;
         }
 
+        const ch = readCodePointString(source, start);
         throw new FormulaError('UNEXPECTED_CHAR', `Unexpected character "${ch}"`, {
             start,
             end: start + ch.length,

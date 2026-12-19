@@ -3,6 +3,48 @@ import { describe, expect, it } from 'vitest';
 import { parseFormula } from '../../../src/parser/index.js';
 
 describe('parser/references', () => {
+    it('保留未加引号的 Unicode 单表、三维及外部引用', () => {
+        for (const sheet of [
+            '金额💰',
+            'हिन्दी',
+            'e\u0301cole',
+            'AA·BB',
+            'A—B',
+            '①',
+            '①A',
+            '💰A',
+            'A★B',
+            'A±B',
+            'A×B',
+            'A“B',
+            'A。B',
+            'A＿B',
+            'A\u2009B',
+        ]) {
+            expect(parseFormula(`${sheet}!A1`)).toMatchObject({
+                type: 'ScopedRef',
+                prefix: { sheet, quoted: false },
+                prefixRange: { start: 0, end: sheet.length + 1 },
+            });
+        }
+        for (const workbook of [undefined, '1']) {
+            const book = workbook ? '[1]' : '';
+            for (const [sheet, endSheet] of [
+                ['金额💰', undefined],
+                ['①', 'End_'],
+                ['Start_', '金额💰'],
+                ['①', '金额💰'],
+            ] as const) {
+                const prefix = `${book}${sheet}${endSheet ? `:${endSheet}` : ''}!`;
+                expect(parseFormula(`${prefix}A1`)).toMatchObject({
+                    type: 'ScopedRef',
+                    prefix: { workbook, sheet, endSheet, quoted: false },
+                    target: { range: { start: prefix.length, end: prefix.length + 2 } },
+                });
+            }
+        }
+    });
+
     it('classifies A1 cells, $ anchors, row/col ranges, and grid bounds per ECMA-376 §18.17.5.1', () => {
         expect(parseFormula('XFD1048576')).toEqual({
             type: 'CellRef',
