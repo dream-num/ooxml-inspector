@@ -126,6 +126,16 @@ describe('图表样式', () => {
         ]);
     });
 
+    it('按出现顺序逐项报告乱序的可选字段并保留声明', () => {
+        const tail = '<cs:defRPr sz="900"/><cs:spPr/><cs:lineWidthScale>2</cs:lineWidthScale>';
+        const p = parse(wrap(body.replace(refs, refs + tail)));
+        expect(p.axisTitle).toMatchObject({ defRPr: { sz: 900 }, spPr: {}, lineWidthScale: 2 });
+        expect(p.diagnostics.map(({ code, element }) => [code, element])).toEqual([
+            ['OUT_OF_ORDER_ELEMENT', 'spPr'],
+            ['OUT_OF_ORDER_ELEMENT', 'lineWidthScale'],
+        ]);
+    });
+
     it.each([
         ['dataLabel', 'dataLabelCallout', entry('dataLabelCallout')],
         ['dataPointMarker', 'dataPointMarkerLayout', '<cs:dataPointMarkerLayout size="5"/>'],
@@ -191,6 +201,14 @@ describe('图表样式', () => {
             ].map((v) => `<cs:lnRef idx="1">${v}</cs:lnRef>`),
         ].map((v) => wrap(body.replace(line, v))),
         wrap(body.replace('minor', 'auto')),
+        wrap(
+            body.replace(
+                refs,
+                refs.replace(line, '').replace('<cs:effectRef', `${line}<cs:effectRef`),
+            ),
+        ),
+        wrap(body.replace(refs, `<cs:spPr/>${refs}`)),
+        wrap(body.replace(refs, `${refs}<cs:bogus/>`)),
         wrap(body.replace(refs, `${refs}<cs:defRPr sz="1"/>`)),
         wrap(body.replace(refs, `${refs}<cs:spPr/><cs:bodyPr/><cs:spPr/>`)),
         wrap(body.replace(refs, `${refs}<a:spPr/>`)),

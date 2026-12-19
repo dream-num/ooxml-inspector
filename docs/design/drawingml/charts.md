@@ -54,7 +54,9 @@
 
 依据[瀑布图样式子元素位置实测](../../research/drawingml/chart-style.md#瀑布图样式子元素位置)，仅在 `ChartStyleEntry` 的直接子元素中按第 3 级放行以下两类偏差。诊断写入样式 Part，`element` 使用子元素本地名，省略 `attribute` 和 `rawValue`。
 
-- 首次出现但顺序落后于已读位置的合法字段仍按声明解析，记录 `OUT_OF_ORDER_ELEMENT`（如 `defRPr` 后的 `spPr`，`element: 'spPr'`）。重复字段和缺失必填引用仍抛出 `INVALID_CHART`。
-- 条目不允许的 `cs:` 子元素记录 `UNEXPECTED_ELEMENT`（如 `element: 'dataLabelCallout'` 或 `element: 'dataPointMarkerLayout'`）。跳过整棵子树，不提升为根级字段，原文可经 `xmlDocument()` 核对。
+- 仅对首次出现但落后于已读位置的可选字段（`lineWidthScale`、`spPr`、`defRPr`、`bodyPr`、`extLst`）记录 `OUT_OF_ORDER_ELEMENT`，逐项保留声明。Excel 重存时会丢弃乱序的可选字段，实测例为 `defRPr` 后的 `spPr`。
+- 仅对误嵌的同级样式条目（`styleOrder` 中除 `extLst` 外的名称，如 `dataLabelCallout`、`dataPointMarkerLayout`）记录 `UNEXPECTED_ELEMENT`。跳过整棵子树，不提升为根级字段，原文可经 `xmlDocument()` 核对。
+
+必填引用须按 `lnRef`、`fillRef`、`effectRef`、`fontRef` 的顺序出现，`lnRef` 与 `fillRef` 之间可插入 `lineWidthScale`。必填引用缺失或晚于规范中排在其后的字段、字段重复、未知的 `cs:` 子元素均抛出 `INVALID_CHART`。
 
 `cs:chartStyle` 直属子元素仍按第 4 级严格校验顺序。同级 `dataLabelCallout` 早于 `dataLabel` 时立即抛出 `INVALID_CHART`。

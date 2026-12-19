@@ -30,7 +30,7 @@ export interface ChartStyleReference<Index extends number | 'major' | 'minor' | 
     readonly styleClr: ChartStyleColor | undefined;
 }
 
-/** 单个图表元素的样式声明。乱序字段仍保留，意外的 cs 子元素可经所属 Part 的 xmlDocument() 核对。 @public */
+/** 单个图表元素的样式声明。保留乱序的可选字段，误嵌的同级样式条目可经所属 Part 的 xmlDocument() 核对。 @public */
 export interface ChartStyleEntry {
     readonly mods: readonly string[] | undefined;
     readonly lnRef: ChartStyleReference;
@@ -145,6 +145,7 @@ const styleOrder = [
     'wall',
     'extLst',
 ];
+const optionalEntryFields = new Set(['lineWidthScale', 'spPr', 'defRPr', 'bodyPr', 'extLst']);
 const entryOrder = [
     'lnRef',
     'lineWidthScale',
@@ -225,6 +226,8 @@ function readEntry(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): Chart
         if (child.namespace !== CHART_STYLE_NS) return;
         const index = entryOrder.indexOf(child.name);
         if (index < 0) {
+            if (!styleOrder.includes(child.name))
+                invalid(path, `Unexpected <cs:${child.name}> in <cs:${tag.name}>`);
             ctx.warn('UNEXPECTED_ELEMENT', `Unexpected <cs:${child.name}> in <cs:${tag.name}>`, {
                 element: child.name,
             });
@@ -234,6 +237,8 @@ function readEntry(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): Chart
         if (seen.has(child.name)) invalid(path, `Duplicate <cs:${child.name}> in <cs:${tag.name}>`);
         seen.add(child.name);
         if (index < last) {
+            if (!optionalEntryFields.has(child.name))
+                invalid(path, `Out-of-order <cs:${child.name}> in <cs:${tag.name}>`);
             ctx.warn(
                 'OUT_OF_ORDER_ELEMENT',
                 `Out-of-order <cs:${child.name}> in <cs:${tag.name}>`,
