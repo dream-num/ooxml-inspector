@@ -230,6 +230,8 @@ export type {
     SlideGraphic,
 } from './parts/common-slide/index.js';
 export type {
+    CustomShow,
+    CustomShowSlide,
     HandoutMasterIdEntry,
     NotesMasterIdEntry,
     NotesSize,
