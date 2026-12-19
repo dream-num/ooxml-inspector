@@ -141,3 +141,46 @@ describe('动画构建列表', () => {
         );
     });
 });
+
+describe('构建列表的兼容分支', () => {
+    const mc = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+    function alternate(content: string, fallback?: string, requires = 'p14') {
+        return `<mc:AlternateContent xmlns:mc="${mc}" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><mc:Choice Requires="${requires}">${content}</mc:Choice>${fallback === undefined ? '' : `<mc:Fallback>${fallback}</mc:Fallback>`}</mc:AlternateContent>`;
+    }
+    it.each([false, true])('保留直接、包装、嵌套与空回退 strict=%s', (strict) => {
+        const single = alternate(paragraph, paragraph);
+        expect(parse(timing(list(single)), strict)?.bldLst).toMatchObject([
+            {
+                type: 'alternateContent',
+                choices: [
+                    {
+                        requires: 'p14',
+                        requiresNamespaces: [
+                            'http://schemas.microsoft.com/office/powerpoint/2010/main',
+                        ],
+                        builds: [{ type: 'bldP' }],
+                    },
+                ],
+                fallback: { builds: [{ type: 'bldP' }] },
+            },
+        ]);
+        expect(
+            parse(timing(list(paragraph + alternate(alternate(paragraph), ''))), strict)?.bldLst,
+        ).toMatchObject([
+            { type: 'bldP' },
+            {
+                type: 'alternateContent',
+                choices: [{ builds: [{ type: 'alternateContent', fallback: undefined }] }],
+                fallback: { builds: [] },
+            },
+        ]);
+    });
+    it.each([
+        alternate(paragraph, undefined, 'unbound'),
+        alternate('<p:bldP/>', paragraph),
+        alternate(paragraph, '<p:bldDgm/>'),
+        Array.from({ length: 33 }).reduce<string>((s) => alternate(s), paragraph),
+    ])('拒绝未绑定前缀、任一分支结构错误或嵌套过深 %#', (body) => {
+        expect(() => parse(timing(list(body)))).toThrow(invalid);
+    });
+});

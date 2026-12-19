@@ -255,7 +255,12 @@ export type {
     SlideMasterPart,
     SlideMasterTextStyles,
 } from './parts/slide-master/index.js';
-export type { SlideBuild, SlideBuildTemplate, SlideTiming } from './parts/shared/timing.js';
+export type {
+    SlideBuild,
+    SlideBuildAlternateContent,
+    SlideBuildTemplate,
+    SlideTiming,
+} from './parts/shared/timing.js';
 export type {
     SlideTransition,
     SlideTransitionAlternateContent,

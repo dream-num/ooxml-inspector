@@ -9,6 +9,7 @@ import { PptxError } from '../../errors.js';
 import type { SlideContext } from '../common-slide/context.js';
 import type { ModifiedExtensions } from '../common-slide/types.js';
 
+import { MC_NS, checkBranchAttributes, isAlternate, readRequires } from './alternate.js';
 const paragraphs = ['allAtOnce', 'p', 'cust', 'whole'] as const;
 const diagrams = [
     'whole',
@@ -70,9 +71,22 @@ export type SlideBuild = BuildBase &
           }
     );
 
+/** 构建列表的兼容分支，保留所有分支内的声明顺序。 @public */
+export interface SlideBuildAlternateContent {
+    readonly type: 'alternateContent';
+    readonly choices: readonly {
+        readonly requires: string;
+        readonly requiresNamespaces: readonly string[];
+        readonly builds: readonly (SlideBuild | SlideBuildAlternateContent)[];
+    }[];
+    readonly fallback:
+        | { readonly builds: readonly (SlideBuild | SlideBuildAlternateContent)[] }
+        | undefined;
+}
+
 /** p:timing 的构建列表与扩展。时间节点树通过所属 Part 的 xmlDocument() 查看。 @public */
 export interface SlideTiming extends ModifiedExtensions {
-    readonly bldLst: readonly SlideBuild[] | undefined;
+    readonly bldLst: readonly (SlideBuild | SlideBuildAlternateContent)[] | undefined;
 }
 
 function uint(ctx: SlideContext, tag: XmlStartTag, name: string) {
@@ -188,8 +202,40 @@ function readBuild(ctx: SlideContext, tag: XmlStartTag): SlideBuild {
     }
 }
 
+const MAX_BUILD_DEPTH = 32;
+
+function readBuilds(ctx: SlideContext, depth: number): (SlideBuild | SlideBuildAlternateContent)[] {
+    const builds: (SlideBuild | SlideBuildAlternateContent)[] = [];
+    ctx.r.readChildren((item) => {
+        if (item.namespace === ctx.pmlNs) builds.push(readBuild(ctx, item));
+        else if (isAlternate(item)) {
+            if (depth >= MAX_BUILD_DEPTH) ctx.fail(`Build nesting exceeds ${MAX_BUILD_DEPTH}`);
+            checkBranchAttributes(ctx, item);
+            const choices: SlideBuildAlternateContent['choices'][number][] = [];
+            let fallback: SlideBuildAlternateContent['fallback'];
+            ctx.r.readChildren((branch) => {
+                if (branch.namespace === ctx.pmlNs)
+                    ctx.fail(`Unexpected <${branch.name}> in <mc:AlternateContent>`);
+                if (branch.namespace !== MC_NS) return;
+                checkBranchAttributes(ctx, branch);
+                if (branch.name === 'Choice' && !fallback) {
+                    choices.push({
+                        ...readRequires(ctx, branch),
+                        builds: readBuilds(ctx, depth + 1),
+                    });
+                } else if (branch.name === 'Fallback' && choices.length && !fallback) {
+                    fallback = { builds: readBuilds(ctx, depth + 1) };
+                } else ctx.fail(`Unexpected <mc:${branch.name}> in <mc:AlternateContent>`);
+            });
+            if (!choices.length) ctx.fail('Missing <mc:Choice> in <mc:AlternateContent>');
+            builds.push({ type: 'alternateContent', choices, fallback });
+        }
+    });
+    return builds;
+}
+
 export function readTiming(ctx: SlideContext, tag: XmlStartTag): SlideTiming {
-    let bldLst: readonly SlideBuild[] | undefined;
+    let bldLst: readonly (SlideBuild | SlideBuildAlternateContent)[] | undefined;
     let extensions = ctx.modifiedExtensions();
     ctx.sequence(
         tag,
@@ -198,10 +244,7 @@ export function readTiming(ctx: SlideContext, tag: XmlStartTag): SlideTiming {
             if (child.name === 'tnLst') ctx.r.skipElement();
             else if (child.name === 'extLst') extensions = ctx.modifiedExtensions(child);
             else {
-                const list: SlideBuild[] = [];
-                ctx.r.readChildren((item) => {
-                    if (item.namespace === ctx.pmlNs) list.push(readBuild(ctx, item));
-                });
+                const list = readBuilds(ctx, 0);
                 if (!list.length) ctx.fail('Expected a build in <bldLst>');
                 bldLst = list;
             }

@@ -111,6 +111,8 @@ flowchart TB
 
 `SlideBuild.type` 区分段落、图示、嵌入式图表与图形。图形的 `bldSub` 交给 [DrawingML](../drawingml/main.md#8-图形动画构建) 读取。按校验分级第 2 级保留同一形状的重复组 ID，实测可无提示打开，重存会合并。只记录 `spid`、`grpId`，不关联形状和时间节点，不计算播放顺序。
 
+构建列表中的 [MCE 包装](../../research/pptx/timing.md#兼容分支)以 `SlideBuildAlternateContent` 占据原位置，保留各分支的 `builds`、选择条件和解析出的命名空间。区分空回退与无回退，不选择生效分支。沿用形状树的 32 层嵌套上限。
+
 ### 3.4 `SlideLayoutPart`、`SlideMasterPart` 与 `SlideHeaderFooter`
 
 两类 Part 均按 Strict / Transitional 宿主命名空间严格检查根及其直接 PML 子元素的顺序和基数，除包裹切换的 MCE 外跳过非宿主子元素。切换与时间线复用幻灯片读取器。可选标量不补默认值，画布共用 `CommonSlideData`。不计算占位符继承或主题颜色。

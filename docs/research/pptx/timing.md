@@ -12,6 +12,8 @@
 - `p:bldDgm` 的 `bld` 取 `ST_TLDiagramBuildType` 的 17 个值之一，默认 whole。`p:bldOleChart` 的 `bld` 默认 allAtOnce，也可按系列、类别或其中的元素构建，`animBg` 默认真。
 - `p:bldGraphic` 内的 `p:bldAsOne` 和 `p:bldSub` 必选其一。后者只含一个 `a:bldDgm` 或 `a:bldChart`，二者的 `bld` 默认 allAtOnce。前者还支持 one、lvlOne、lvlAtOnce，`rev` 默认假。后者还支持 series、category、seriesEl、categoryEl，`animBg` 默认真。
 
+Part 3 §10.2.1–3 定义 `mc:AlternateContent` 的选择和回退。一个选择分支的 `Requires` 可以列出多个命名空间前缀。
+
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
 ### 原生写出
@@ -30,6 +32,10 @@
 | 紧邻原条目复制同一 `bldP` | 两条变为一条 |
 
 重复组 ID 违反正文而符合架构。
+
+### 兼容分支
+
+将[按段落构建样张](../../../packages/pptx/tests/fixtures/powerpoint-native/timing/paragraph-build.pptx)第 2 页唯一的 `bldP` 包进 `mc:AlternateContent`，在 `mc:Choice Requires="p14"` 与 `mc:Fallback` 内各放一份相同的原始条目，`p14` 绑定到 `http://schemas.microsoft.com/office/powerpoint/2010/main`。另一份输入在包装前再加一份直接条目。两份均无提示打开，重存只剩一条直接的 `bldP`。两分支内容相同，不能据此推断客户端选中了哪一支。
 
 ## 未实测范围
 
