@@ -8,6 +8,7 @@ import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
 import { readSlideRoot } from '../shared/slide-root.js';
+import type { SlideTiming } from '../shared/timing.js';
 import {
     type SlideTransition,
     type SlideTransitionAlternateContent,
@@ -61,6 +62,7 @@ export type SlideLayoutExtension = UnknownExtension;
 /** 幻灯片版式（CT_SlideLayout）的原始声明。 @public */
 export interface SlideLayoutPart extends XmlPartModel {
     readonly cSld: CommonSlideData;
+    readonly timing: SlideTiming | undefined;
     readonly transition: SlideTransition | SlideTransitionAlternateContent | undefined;
     readonly clrMapOvr: ColorMappingOverride | undefined;
     readonly hf: SlideHeaderFooter | undefined;
@@ -89,7 +91,7 @@ export function parseSlideLayoutPart(part: Part): SlideLayoutPart {
         let clrMapOvr: ColorMappingOverride | undefined;
         let hf: SlideHeaderFooter | undefined;
         let extensions = ctx.modifiedExtensions();
-        const transition = readSlideSequence(ctx, root, order, ['cSld'], (child) => {
+        const sequence = readSlideSequence(ctx, root, order, ['cSld'], (child) => {
             switch (child.name) {
                 case 'cSld':
                     cSld = readCommonSlideData(r, child, pmlNs, code, path);
@@ -109,7 +111,7 @@ export function parseSlideLayoutPart(part: Part): SlideLayoutPart {
         });
         return {
             cSld: ctx.required(cSld, '<cSld>'),
-            transition,
+            ...sequence,
             clrMapOvr,
             hf,
             showMasterSp,

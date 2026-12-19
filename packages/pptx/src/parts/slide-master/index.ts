@@ -12,6 +12,7 @@ import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
 import { readSlideRoot } from '../shared/slide-root.js';
 import { readTextListStyle } from '../shared/text-list-style.js';
+import type { SlideTiming } from '../shared/timing.js';
 import {
     type SlideTransition,
     type SlideTransitionAlternateContent,
@@ -39,6 +40,7 @@ export interface SlideMasterTextStyles {
 /** 幻灯片母版（CT_SlideMaster）的原始声明。 @public */
 export interface SlideMasterPart extends XmlPartModel {
     readonly cSld: CommonSlideData;
+    readonly timing: SlideTiming | undefined;
     readonly transition: SlideTransition | SlideTransitionAlternateContent | undefined;
     readonly clrMap: ColorMapping;
     readonly sldLayoutIds: readonly SlideLayoutIdEntry[];
@@ -127,7 +129,7 @@ export function parseSlideMasterPart(part: Part): SlideMasterPart {
         let hf: SlideHeaderFooter | undefined;
         let txStyles: SlideMasterTextStyles | undefined;
         let extensions = ctx.modifiedExtensions();
-        const transition = readSlideSequence(ctx, root, order, ['cSld', 'clrMap'], (child) => {
+        const sequence = readSlideSequence(ctx, root, order, ['cSld', 'clrMap'], (child) => {
             switch (child.name) {
                 case 'cSld':
                     cSld = readCommonSlideData(r, child, pmlNs, code, path);
@@ -153,7 +155,7 @@ export function parseSlideMasterPart(part: Part): SlideMasterPart {
         });
         return {
             cSld: ctx.required(cSld, '<cSld>'),
-            transition,
+            ...sequence,
             clrMap: ctx.required(clrMap, '<clrMap>'),
             sldLayoutIds,
             hf,

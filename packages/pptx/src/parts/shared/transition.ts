@@ -5,6 +5,7 @@ import { MC_NS, checkBranchAttributes, isAlternate, readRequires } from './alter
 import type { UnknownExtension } from './ext-lst.js';
 
 import { P14_NS, timeOffset } from './p14.js';
+import { type SlideTiming, readTiming } from './timing.js';
 const sides = ['l', 'u', 'r', 'd'] as const;
 const corners = ['lu', 'ru', 'ld', 'rd'] as const;
 type Side = (typeof sides)[number];
@@ -232,7 +233,7 @@ function readTransitionAlternate(
     return { type: 'alternateContent', choices, fallback };
 }
 
-/** 三类根元素共享的切换位置；直接声明与 MCE 包装互斥。 */
+/** 三类根元素共享的切换与时间线位置，切换直接声明与 MCE 包装互斥。 */
 export function readSlideSequence(
     ctx: SlideContext,
     root: XmlStartTag,
@@ -241,11 +242,13 @@ export function readSlideSequence(
     read: (child: XmlStartTag) => void,
 ) {
     let transition: SlideTransition | SlideTransitionAlternateContent | undefined;
+    let timing: SlideTiming | undefined;
     ctx.sequence(
         root,
         order,
         (child) => {
             if (child.name === 'transition') transition = readTransition(ctx, child);
+            else if (child.name === 'timing') timing = readTiming(ctx, child);
             else read(child);
         },
         {
@@ -259,5 +262,5 @@ export function readSlideSequence(
             },
         },
     );
-    return transition;
+    return { transition, timing };
 }

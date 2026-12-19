@@ -56,3 +56,7 @@
 `parseTableStylesPart` 读取[表格样式列表](../../research/drawingml/table-styles.md)。`TableStylesPart.def` 保留默认 ID，`tblStyle` 按文档顺序保留定义，允许空数组。各区域按元素名读取，直接格式与主题引用分开保留，不按 ID 匹配表格或合并区域。文字样式的显式 `def` 与省略可区分。
 
 内联字体集合 `font` 复用主题的字体集合读取器并保留扩展。`cell3D` 和 `effectDag` 只校验所在位置和基数，内容可经 `xmlDocument()` 查看。结构与词法错误使用 `DrawingMlError('INVALID_DRAWING')`，底层 XML 错误原样透出。
+
+## 8. 图形动画构建
+
+`readDrawingAnimationBuild` 在宿主容器内按传入的 DrawingML 命名空间读取唯一的 `a:bldDgm` 或 `a:bldChart`，以 `DrawingAnimationBuild.type` 区分。两者分别保留 `rev` 或 `animBg`，不补默认值。图示的 `bld` 枚举区别于 PresentationML 的同名元素，见[构建列表规范](../../research/pptx/timing.md#规范)。

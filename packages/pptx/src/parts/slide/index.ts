@@ -10,6 +10,7 @@ import type { CommonSlideData } from '../common-slide/index.js';
 import { readColorMappingOverride } from '../shared/color-map.js';
 import type { ColorMappingOverride } from '../shared/color-map.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import type { SlideTiming } from '../shared/timing.js';
 import {
     type SlideTransition,
     type SlideTransitionAlternateContent,
@@ -22,6 +23,7 @@ export type SlideExtension = UnknownExtension;
 /** 单页幻灯片（CT_Slide）的原始声明。 @public */
 export interface SlidePart extends XmlPartModel {
     readonly cSld: CommonSlideData;
+    readonly timing: SlideTiming | undefined;
     readonly transition: SlideTransition | SlideTransitionAlternateContent | undefined;
     readonly clrMapOvr: ColorMappingOverride | undefined;
     readonly showMasterSp: boolean | undefined;
@@ -58,7 +60,7 @@ export function parseSlidePartWithVariant(part: Part): {
         let cSld: CommonSlideData | undefined;
         let clrMapOvr: ColorMappingOverride | undefined;
         let extensions = ctx.modifiedExtensions();
-        const transition = readSlideSequence(ctx, root, order, ['cSld'], (child) => {
+        const sequence = readSlideSequence(ctx, root, order, ['cSld'], (child) => {
             switch (child.name) {
                 case 'cSld':
                     cSld = readCommonSlideData(r, child, ns, ctx.code, path);
@@ -76,7 +78,7 @@ export function parseSlidePartWithVariant(part: Part): {
         const slide = {
             ...createXmlPartBase(part, bytes, ctx.diagnostics()),
             cSld: ctx.required(cSld, '<cSld>'),
-            transition,
+            ...sequence,
             clrMapOvr,
             showMasterSp,
             showMasterPhAnim,
