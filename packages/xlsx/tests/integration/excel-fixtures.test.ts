@@ -1439,19 +1439,22 @@ describe('integration: XLSX fixtures', () => {
                 expect(col?.customFilters).toBeUndefined();
                 if (name === 'long-mixed-filters') {
                     expect(col?.alternateContent).toBeUndefined();
-                    expect(col?.filters?.filters).toEqual([]);
-                    expect(col?.filters?.alternateContents).toEqual([
+                    expect(col?.filters?.filters).toEqual([
                         {
+                            type: 'alternateContent',
                             choices: [
                                 {
                                     requires: 'x14',
                                     requiresNamespaces: [
                                         'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main',
                                     ],
-                                    filters: [{ val: long }, { val: 'Beta' }],
+                                    filters: [
+                                        { type: 'filter', val: long },
+                                        { type: 'filter', val: 'Beta' },
+                                    ],
                                 },
                             ],
-                            fallback: { filters: [{ val: 'Beta' }] },
+                            fallback: { filters: [{ type: 'filter', val: 'Beta' }] },
                         },
                     ]);
                     continue;
@@ -1461,7 +1464,9 @@ describe('integration: XLSX fixtures', () => {
                 expect(alt?.choices).toHaveLength(1);
                 expect(alt?.choices[0]?.requires).toBe('x14');
                 if (name === 'long-filter') {
-                    expect(alt?.choices[0]?.filters?.filters).toEqual([{ val: long }]);
+                    expect(alt?.choices[0]?.filters?.filters).toEqual([
+                        { type: 'filter', val: long },
+                    ]);
                     expect(alt?.fallback?.customFilters?.customFilters).toEqual([
                         { operator: undefined, val: '' },
                         { operator: 'notEqual', val: ' ' },
@@ -1606,8 +1611,7 @@ describe('integration: XLSX fixtures', () => {
                     filters: {
                         blank: undefined,
                         calendarType: undefined,
-                        filters: [{ val: 'Alpha' }],
-                        alternateContents: [],
+                        filters: [{ type: 'filter', val: 'Alpha' }],
                         dateGroupItems: [],
                     },
                     top10: undefined,

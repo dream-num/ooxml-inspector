@@ -86,6 +86,7 @@ export type {
     FilterColumnAlternateContent,
     FilterColumnChoice,
     FilterColumnFallback,
+    FilterEntry,
     FilterValuesAlternateContent,
     FilterValuesChoice,
     FilterValuesFallback,
