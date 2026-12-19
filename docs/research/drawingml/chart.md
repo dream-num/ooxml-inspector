@@ -16,6 +16,7 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
   - 这与 DrawingML Main `a:` 百分比（千分之一百分点，`100000` 表示 100%）编码单位不同。
 - **Transitional 专有元素**：`CT_PrintSettings` 末尾的 `<c:legacyDrawingHF r:id="..."/>` 仅存在于 Transitional `dml-chart.xsd`，Strict 中不存在。
 - **关系链路**：工作表 / 图表工作表 → `drawing` 关系 → `xl/drawings/drawing*.xml`（`<xdr:graphicFrame><a:graphic><a:graphicData><c:chart r:id="..."/>`）→ `chart` 关系 → `xl/charts/chart*.xml`。
+- **系列（ECMA-376 Part 1 §21.2.2.167–174、§A.5.1）**：Strict 与 Transitional 的 `dml-chart.xsd` 均以 `xsd:sequence` 定义系列子元素。`EG_SerShared` 开头的 `idx`、`order` 各必需一次。`CT_BarSer` 中 `invertIfNegative` 在 `dLbls`、`cat`、`val` 之前，`CT_LineSer` 中 `smooth` 在 `cat`、`val` 之后。这些可选元素各至多出现一次。
 - **数据标签集合（`CT_DLbls`，ECMA-376 Part 1 §21.2.2.49）**：`dml-chart.xsd` 将 `<c:delete>` 与 `EG_DLblShared`（及后续 `<c:showLeaderLines>` / `<c:leaderLines>`）置于同一 `<xsd:choice>` 中互斥；在 `EG_DLblShared` 顺序内，`<c:dLblPos>` 须位于 `<c:txPr>` 之后、`<c:showLegendKey>`–`<c:showBubbleSize>` 之前。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
@@ -52,8 +53,18 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
 - **`<c:dLbls>` 混用 `<c:delete>` 与 `EG_DLblShared`**：未入库第三方 `.xlsx` 图表样本中常见 `<c:delete val="0"/>` 与 `<c:txPr>`、`<c:dLblPos>`、`<c:show*>` 同存；实测 `<c:delete val="0"/>` 与单变量变体 `<c:delete val="1"/>` 均**无修复弹窗打开**。重存后 `delete="0"` 场景保留标签样式与开关并省略 `<c:delete>`；`delete="1"` 场景清空可见开关（如 `showPercent="0"`）并省略 `<c:delete>`、`<c:txPr>` 与 `<c:dLblPos>`。
 - **`<c:dLbls>` 中 `<c:dLblPos>` 乱序**：未入库第三方股价图样本中 `<c:dLblPos val="bestFit"/>` 出现在 `<c:showBubbleSize>` 之后，Excel **无修复弹窗打开**（重存时丢弃该错位 `<c:dLblPos>`）。
 
+### 系列子元素顺序
+
+以 [charts.xlsx](../../../packages/xlsx/tests/fixtures/excel-native/drawing/charts.xlsx) 的独立副本为输入，每次仅移动首个 `<c:ser>` 中的一个元素。两例均无修复弹窗打开。核对留存的重存前后文件，两个目标图表 Part 重存后均与原生母本逐字节相同，分类、数值及其缓存均保留。
+
+| 目标 | 移动后的局部顺序 | Excel 重存后的局部顺序 |
+| --- | --- | --- |
+| `xl/charts/chart1.xml` 柱形图 | `dLbls → cat → val → invertIfNegative(val="0") → extLst` | `invertIfNegative(val="0") → dLbls → cat → val → extLst` |
+| `xl/charts/chart2.xml` 折线图 | `smooth(val="0") → cat → val → extLst` | `cat → val → smooth(val="0") → extLst` |
+
 ## 未实测范围
 
+- 重复声明系列单次子元素（如柱形图首个系列紧邻重复 `<c:invertIfNegative val="0"/>`）是否触发修复弹窗及重存结果未实测，其他系列类型与顺序组合（含 `<c:extLst>` 之后出现单次子元素或 `idx`/`order` 互换）未实测。
 - Windows Excel、Excel for the Web 与 LibreOffice Calc 生成的 ChartML 差异，以及 Strict 写出均未实测。样式分支的重存结果见[图表样式](./chart-styles.md)。
 - 三维柱形图和三维面积图的底面、墙面、系列与点的图片选项见[专项实测](./chart-surfaces.md)。
 - 组合图、多级分类（`multiLvlStrRef`）、日期轴的刻度与单位设置、误差线（`errBars`）与趋势线（`trendline`）未在 Excel 实测（相关元素类型与顺序约束依据 ECMA-376 4th Edition Strict/Transitional `dml-chart.xsd`）。

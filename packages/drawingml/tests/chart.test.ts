@@ -832,6 +832,69 @@ describe('图表主体扩展', () => {
     ])('拒绝非法图表扩展 %#', (xml) => expectChartError(wrap(xml)));
 });
 
+describe('系列子元素顺序与基数', () => {
+    const idx = '<c:idx val="0"/>';
+    const order = '<c:order val="0"/>';
+    const cat = '<c:cat><c:strRef><c:f>A1</c:f></c:strRef></c:cat>';
+    const val = '<c:val><c:numRef><c:f>B1</c:f></c:numRef></c:val>';
+    const invert = '<c:invertIfNegative val="0"/>';
+    const smooth = '<c:smooth val="0"/>';
+    const wrap = (body: string, plot = 'barChart') =>
+        `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea>
+          <c:${plot}>${plot === 'barChart' ? '<c:barDir val="col"/>' : '<c:grouping val="standard"/>'}
+            <c:ser>${body}</c:ser><c:axId val="1"/><c:axId val="2"/>
+          </c:${plot}></c:plotArea></c:chart></c:chartSpace>`;
+
+    it.each([
+        {
+            plot: 'barChart',
+            canonical: invert + cat + val,
+            reordered: cat + val + invert,
+            flag: 'invertIfNegative',
+            elements: ['invertIfNegative'],
+        },
+        {
+            plot: 'lineChart',
+            canonical: cat + val + smooth,
+            reordered: smooth + cat + val,
+            flag: 'smooth',
+            elements: ['cat', 'val'],
+        },
+    ])('保留 $plot 乱序声明并逐项记录诊断', ({ plot, canonical, reordered, flag, elements }) => {
+        const original = parseChartXml(wrap(idx + order + canonical, plot));
+        expect(original.diagnostics).toStrictEqual([]);
+        const part = parseChartXml(wrap(idx + order + reordered, plot));
+        expect(part.chart).toStrictEqual(original.chart);
+        expect(part.chart.plotArea.charts[0]?.ser[0]).toMatchObject({
+            [flag]: false,
+            cat: { strRef: { f: 'A1' } },
+            val: { numRef: { f: 'B1' } },
+        });
+        expect(part.diagnostics).toStrictEqual(
+            elements.map((element) => ({
+                code: 'OUT_OF_ORDER_ELEMENT',
+                path: '/xl/charts/chart1.xml',
+                message: `Out-of-order <c:${element}> in <c:ser> in /xl/charts/chart1.xml`,
+                element,
+            })),
+        );
+    });
+
+    it.each([
+        idx,
+        order,
+        idx + order + idx,
+        idx + order + order,
+        idx + order + invert + invert,
+        idx + order + cat + val + cat,
+        idx + order + val + cat + val,
+        idx + order + val + invert + invert,
+        `${idx}${order}${val}<c:dPt><c:idx val="0"/></c:dPt>`,
+    ])('拒绝缺少必填项、重复单次元素或可重复元素乱序 %#', (body) => {
+        expectChartError(wrap(body));
+    });
+});
+
 describe('系列、数据点与单个标签的标识扩展', () => {
     const uri = '{C3380CC4-5D6E-409C-BE32-E72D297353CC}';
     const ns = 'http://schemas.microsoft.com/office/drawing/2014/chart';

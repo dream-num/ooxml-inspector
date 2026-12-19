@@ -3535,6 +3535,44 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('枚举乱序系列时保留全部图表声明，按 Part 聚合诊断', () => {
+        const bytes = loadFixture('excel-native/drawing/charts.xlsx');
+        const original = openWorkbook(bytes);
+        const charts = original.worksheetAt(0)?.parts.charts();
+        expect(charts).toHaveLength(4);
+        expect(original.diagnostics()).toStrictEqual([]);
+
+        const files = unzipSync(bytes);
+        const bar = 'xl/charts/chart1.xml';
+        const line = 'xl/charts/chart2.xml';
+        const invert = '<c:invertIfNegative val="0"/>';
+        const smooth = '<c:smooth val="0"/>';
+        if (!files[bar] || !files[line]) expect.unreachable();
+        files[bar] = strToU8(
+            strFromU8(files[bar]).replace(invert, '').replace('</c:val>', `</c:val>${invert}`),
+        );
+        files[line] = strToU8(
+            strFromU8(files[line]).replace(smooth, '').replace('<c:cat>', `${smooth}<c:cat>`),
+        );
+
+        const wb = openWorkbook(zipSync(files));
+        expect(wb.diagnostics()).toStrictEqual([]);
+        const parts = wb.worksheetAt(0)?.parts.charts();
+        expect(parts?.map((p) => p.chart)).toStrictEqual(charts?.map((p) => p.chart));
+        expect(wb.diagnostics()).toStrictEqual(
+            [
+                [bar, 'invertIfNegative'],
+                [line, 'cat'],
+                [line, 'val'],
+            ].map(([file, element]) => ({
+                code: 'OUT_OF_ORDER_ELEMENT',
+                path: `/${file}`,
+                message: `Out-of-order <c:${element}> in <c:ser> in /${file}`,
+                element,
+            })),
+        );
+    });
+
     it('reads charts.xlsx (4 real Excel charts: barChart, lineChart, pieChart, scatterChart)', () => {
         const wb = openWorkbook(loadFixture('excel-native/drawing/charts.xlsx'));
         const sheet = wb.worksheetAt(0);

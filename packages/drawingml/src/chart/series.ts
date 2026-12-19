@@ -400,11 +400,30 @@ const SCATTER_STYLES = new Set<string>([
 const RADAR_STYLES = new Set<string>(['standard', 'marker', 'filled']);
 const SIZE_REPRESENTS = new Set<string>(['area', 'w']);
 
-function makeSequencer(parentName: string, partPath: string) {
+function makeSequencer(parentName: string, partPath: string, seriesContext?: ChartParseContext) {
+    const seen = seriesContext ? new Set<string>() : undefined;
     let stage = 0;
     return {
         single(next: number, childName: string): void {
-            if (stage >= next) {
+            if (seriesContext && seen) {
+                if (seen.has(childName)) {
+                    throw new DrawingMlError(
+                        'INVALID_CHART',
+                        `Duplicate <c:${childName}> in <c:ser> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                seen.add(childName);
+                // 保留已读到的最高序位，后续越序元素分别报告。
+                if (stage > next) {
+                    seriesContext.warn(
+                        'OUT_OF_ORDER_ELEMENT',
+                        `Out-of-order <c:${childName}> in <c:ser> in ${partPath}`,
+                        { element: childName },
+                    );
+                    return;
+                }
+            } else if (stage >= next) {
                 throw new DrawingMlError(
                     'INVALID_CHART',
                     `Duplicate or out-of-order <c:${childName}> in <c:${parentName}> in ${partPath}`,
@@ -465,7 +484,7 @@ function readBarSeries(r: XmlReader, ctx: ChartParseContext): ChartBarSeries {
     let val: ChartNumDataSource | undefined;
     let shape: ChartBarSeries['shape'];
     let extLst: readonly ChartSeriesExtension[] = [];
-    const seq = makeSequencer('ser', partPath);
+    const seq = makeSequencer('ser', partPath, ctx);
 
     r.readChildren((child) => {
         if (child.namespace !== cNs) {
@@ -573,7 +592,7 @@ function readLineSeries(r: XmlReader, ctx: ChartParseContext): ChartLineSeries {
     let val: ChartNumDataSource | undefined;
     let smooth: boolean | undefined;
     let extLst: readonly ChartSeriesExtension[] = [];
-    const seq = makeSequencer('ser', partPath);
+    const seq = makeSequencer('ser', partPath, ctx);
 
     r.readChildren((child) => {
         if (child.namespace !== cNs) {
@@ -675,7 +694,7 @@ function readAreaSeries(r: XmlReader, ctx: ChartParseContext): ChartAreaSeries {
     let cat: ChartAxDataSource | undefined;
     let val: ChartNumDataSource | undefined;
     let extLst: readonly ChartSeriesExtension[] = [];
-    const seq = makeSequencer('ser', partPath);
+    const seq = makeSequencer('ser', partPath, ctx);
 
     r.readChildren((child) => {
         if (child.namespace !== cNs) {
@@ -777,7 +796,7 @@ function readPieSeries(r: XmlReader, ctx: ChartParseContext): ChartPieSeries {
     let cat: ChartAxDataSource | undefined;
     let val: ChartNumDataSource | undefined;
     let extLst: readonly ChartSeriesExtension[] = [];
-    const seq = makeSequencer('ser', partPath);
+    const seq = makeSequencer('ser', partPath, ctx);
 
     r.readChildren((child) => {
         if (child.namespace !== cNs) {
@@ -854,7 +873,7 @@ function readScatterSeries(r: XmlReader, ctx: ChartParseContext): ChartScatterSe
     let yVal: ChartNumDataSource | undefined;
     let smooth: boolean | undefined;
     let extLst: readonly ChartSeriesExtension[] = [];
-    const seq = makeSequencer('ser', partPath);
+    const seq = makeSequencer('ser', partPath, ctx);
 
     r.readChildren((child) => {
         if (child.namespace !== cNs) {
@@ -961,7 +980,7 @@ function readRadarSeries(r: XmlReader, ctx: ChartParseContext): ChartRadarSeries
     let cat: ChartAxDataSource | undefined;
     let val: ChartNumDataSource | undefined;
     let extLst: readonly ChartSeriesExtension[] = [];
-    const seq = makeSequencer('ser', partPath);
+    const seq = makeSequencer('ser', partPath, ctx);
 
     r.readChildren((child) => {
         if (child.namespace !== cNs) {
@@ -1039,7 +1058,7 @@ function readBubbleSeries(r: XmlReader, ctx: ChartParseContext): ChartBubbleSeri
     let bubbleSize: ChartNumDataSource | undefined;
     let bubble3D: boolean | undefined;
     let extLst: readonly ChartSeriesExtension[] = [];
-    const seq = makeSequencer('ser', partPath);
+    const seq = makeSequencer('ser', partPath, ctx);
 
     r.readChildren((child) => {
         if (child.namespace !== cNs) {
@@ -1148,7 +1167,7 @@ function readSurfaceSeries(r: XmlReader, ctx: ChartParseContext): ChartSurfaceSe
     let cat: ChartAxDataSource | undefined;
     let val: ChartNumDataSource | undefined;
     let extLst: readonly ChartSeriesExtension[] = [];
-    const seq = makeSequencer('ser', partPath);
+    const seq = makeSequencer('ser', partPath, ctx);
 
     r.readChildren((child) => {
         if (child.namespace !== cNs) {
