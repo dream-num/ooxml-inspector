@@ -5915,3 +5915,83 @@ it('空 rgb 不阻断标准数据条与 x14 边框颜色的关联', () => {
         })),
     );
 });
+
+describe('瀑布图样式条目的子元素位置', () => {
+    const target = 'xl/charts/style1.xml';
+    const path = `/${target}`;
+    const labels =
+        /(<cs:dataLabel>.*?<\/cs:dataLabel>)(<cs:dataLabelCallout>.*?<\/cs:dataLabelCallout>)/;
+    function waterfall(edit?: (xml: string) => string) {
+        const files = unzipSync(loadFixture('excel-native/drawing/chartex-waterfall.xlsx'));
+        const bytes = files[target];
+        if (!bytes) throw new Error('缺少瀑布图样式');
+        if (edit) {
+            const xml = strFromU8(bytes);
+            const edited = edit(xml);
+            expect(edited).not.toBe(xml);
+            files[target] = strToU8(edited);
+        }
+        const wb = openWorkbook(zipSync(files));
+        const chart = wb.worksheetAt(0)?.parts.chartExs()[0];
+        if (!chart) throw new Error('缺少瀑布图');
+        expect(wb.diagnostics()).toStrictEqual([]);
+        return { wb, chart };
+    }
+
+    it('原生样式没有诊断', () => {
+        const { wb, chart } = waterfall();
+        expect(wb.parts.chartStyle(chart)?.diagnostics).toStrictEqual([]);
+        expect(wb.diagnostics()).toStrictEqual([]);
+    });
+
+    it.each([
+        {
+            parent: 'categoryAxis',
+            element: 'spPr',
+            code: 'OUT_OF_ORDER_ELEMENT',
+            message: 'Out-of-order <cs:spPr> in <cs:categoryAxis>',
+            pattern: /(<cs:spPr>.*?<\/cs:spPr>)(<cs:defRPr sz="900"\/>)(?=<\/cs:categoryAxis>)/,
+        },
+        {
+            parent: 'dataLabel',
+            element: 'dataLabelCallout',
+            code: 'UNEXPECTED_ELEMENT',
+            message: 'Unexpected <cs:dataLabelCallout> in <cs:dataLabel>',
+            pattern: /(<\/cs:dataLabel>)(<cs:dataLabelCallout>.*?<\/cs:dataLabelCallout>)/,
+        },
+        {
+            parent: 'dataPointMarker',
+            element: 'dataPointMarkerLayout',
+            code: 'UNEXPECTED_ELEMENT',
+            message: 'Unexpected <cs:dataPointMarkerLayout> in <cs:dataPointMarker>',
+            pattern: /(<\/cs:dataPointMarker>)(<cs:dataPointMarkerLayout [^>]+\/>)/,
+        },
+    ] as const)(
+        '加载样式后聚合 $parent 内 $element 的诊断',
+        ({ parent, element, code, message, pattern }) => {
+            const { wb, chart } = waterfall((xml) => xml.replace(pattern, '$2$1'));
+            const style = wb.parts.chartStyle(chart);
+            if (!style) throw new Error('缺少瀑布图样式');
+            const expected = [{ path, code, element, message }];
+            expect(style.diagnostics).toStrictEqual(expected);
+            expect(style.xmlDocument().root.child(parent)?.children().at(-1)?.name).toBe(element);
+            if (element === 'spPr') expect(style.categoryAxis.spPr?.ln?.w).toBe(9525);
+            else expect(style[element]).toBeUndefined();
+            expect(wb.parts.chartStyle(chart)).toBe(style);
+            expect(wb.diagnostics()).toStrictEqual(expected);
+        },
+    );
+
+    it.each([
+        ['顶层 dataLabelCallout 早于 dataLabel', (xml: string) => xml.replace(labels, '$2$1')],
+        [
+            '分类轴重复 spPr',
+            (xml: string) => xml.replace('</cs:categoryAxis>', '<cs:spPr/></cs:categoryAxis>'),
+        ],
+    ] as const)('%s 时拒绝读取样式', (_, edit) => {
+        const { wb, chart } = waterfall(edit);
+        expect(() => wb.parts.chartStyle(chart)).toThrow(
+            expect.objectContaining({ code: 'INVALID_CHART', path }),
+        );
+    });
+});
