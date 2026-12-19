@@ -76,6 +76,7 @@ if (slide) {
 console.log(pres.parts.slideMasters().map((m) => m.clrMap));
 console.log(pres.parts.slideLayouts().map((l) => [l.type, l.cSld.name]));
 console.log(pres.parts.notesMaster()?.notesStyle, pres.parts.handoutMaster()?.clrMap);
+console.log(pres.parts.tableStyles()?.tblStyle.length);
 console.log(pres.parts.theme()?.name, pres.parts.coreProperties()?.title);
 
 // Per-slide lookups (follows slide -> layout -> master -> theme or slide -> notesSlide -> notesMaster)
@@ -123,6 +124,7 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/slideMasters/slideMaster*.xml` | `pres.parts.slideMasters()` / `slide.parts.slideMaster()` | `SlideMasterPart` |
 | `ppt/notesMasters/notesMaster*.xml` | `pres.parts.notesMaster()` / `slide.parts.notesMaster()` | `NotesMasterPart` |
 | `ppt/handoutMasters/handoutMaster*.xml` | `pres.parts.handoutMaster()` | `HandoutMasterPart` |
+| `ppt/tableStyles.xml` | `pres.parts.tableStyles()` | `TableStylesPart` |
 | `ppt/theme/theme*.xml` | `pres.parts.theme()` / `slide.parts.theme()` | `ThemePart` |
 | `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
 | `ppt/charts/chartEx*.xml` | `slide.parts.chartExs()` | `ChartExPart` |
@@ -143,7 +145,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 Malformed structures, broken relationships, and missing targets fail fast with typed errors:
 
 - **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, slides, layouts, masters, notes slides, and canvas object dereferencing). `DrawingMlError` raised inside canvas or text-style parsing is wrapped into the host Part's `PptxError` with `cause`.
-- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme and chart entry points (`theme()`, `charts()`, `chartExs()`, `frame.chart()`, `frame.chartEx()`).
+- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, and chart entry points (`theme()`, `tableStyles()`, `charts()`, `chartExs()`, `frame.chart()`, `frame.chartEx()`).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.
 

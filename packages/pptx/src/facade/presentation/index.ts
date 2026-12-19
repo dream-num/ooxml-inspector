@@ -3,6 +3,7 @@ import {
     PartStore,
     parseChartExPart,
     parseChartPart,
+    parseTableStylesPart,
     parseThemePart,
 } from '@ooxml-inspector/drawingml';
 import type {
@@ -10,6 +11,7 @@ import type {
     ChartPart,
     DiagnosticPart,
     PartDiagnostic,
+    TableStylesPart,
     ThemePart,
 } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
@@ -65,6 +67,8 @@ export interface PresentationParts {
     notesMaster(): NotesMasterPart | undefined;
     /** 仅读取主 Part 直接关联的主题。 */
     theme(): ThemePart | undefined;
+    /** 读取主 Part 直接关联的表格样式列表，不计算继承。 */
+    tableStyles(): TableStylesPart | undefined;
     coreProperties(): CoreProperties | undefined;
 }
 
@@ -94,7 +98,13 @@ function resolvePresentationPart(pkg: Package): Part {
     return part;
 }
 
-type SingleRelKind = 'notesMaster' | 'notesSlide' | 'slideLayout' | 'slideMaster' | 'theme';
+type SingleRelKind =
+    | 'notesMaster'
+    | 'notesSlide'
+    | 'slideLayout'
+    | 'slideMaster'
+    | 'theme'
+    | 'tableStyles';
 type RelKind = 'handoutMaster' | 'slide' | 'chart' | 'chartEx' | SingleRelKind;
 
 function relationshipError(kind: RelKind, message: string, path: string) {
@@ -114,6 +124,8 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('INVALID_SLIDE_LAYOUT', message, { path });
         case 'slideMaster':
             return new PptxError('INVALID_SLIDE_MASTER', message, { path });
+        case 'tableStyles':
+            return new DrawingMlError('INVALID_DRAWING', message, { path });
         case 'theme':
             return new DrawingMlError('INVALID_THEME', message, { path });
     }
@@ -251,6 +263,12 @@ export class FPresentation {
                 'notesMaster',
                 this.store,
                 parseNotesMasterPart,
+            ),
+            tableStyles: lazySingleRelPart(
+                () => this.rawPart,
+                'tableStyles',
+                this.store,
+                parseTableStylesPart,
             ),
             theme: lazySingleRelPart(() => this.rawPart, 'theme', this.store, parseThemePart),
             presentation: presentationPart,

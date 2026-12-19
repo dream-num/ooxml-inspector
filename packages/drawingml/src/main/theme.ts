@@ -5,7 +5,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { createDrawingMlPartBase, isDrawingMlMainNs } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
 import { trimXmlWs } from '../common/values.js';
-import { DrawingMlError } from '../errors.js';
+import { DrawingMlError, type DrawingMlErrorCode } from '../errors.js';
 import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
 import { type DrawingEffectList, readDrawingEffectList } from './effects.js';
@@ -533,11 +533,13 @@ function readFontScheme(
     return { name, majorFont, minorFont };
 }
 
-function readFontCollection(
+export function readFontCollection(
     r: XmlReader,
     dmlNs: string,
     parentName: string,
     partPath: string,
+    errorCode: DrawingMlErrorCode = 'INVALID_THEME',
+    readExtensions?: () => void,
 ): FontCollection {
     let latin: ThemeFont | undefined;
     let ea: ThemeFont | undefined;
@@ -554,59 +556,60 @@ function readFontCollection(
             case 'latin':
                 if (stage !== 0) {
                     throw new DrawingMlError(
-                        'INVALID_THEME',
+                        errorCode,
                         `Unexpected <a:latin> in <a:${parentName}> in ${partPath}`,
                         { path: partPath },
                     );
                 }
                 stage = 1;
-                latin = readTextFontAttributes(child, 'INVALID_THEME', partPath);
+                latin = readTextFontAttributes(child, errorCode, partPath);
                 return;
             case 'ea':
                 if (stage !== 1) {
                     throw new DrawingMlError(
-                        'INVALID_THEME',
+                        errorCode,
                         `Unexpected <a:ea> in <a:${parentName}> in ${partPath}`,
                         { path: partPath },
                     );
                 }
                 stage = 2;
-                ea = readTextFontAttributes(child, 'INVALID_THEME', partPath);
+                ea = readTextFontAttributes(child, errorCode, partPath);
                 return;
             case 'cs':
                 if (stage !== 2) {
                     throw new DrawingMlError(
-                        'INVALID_THEME',
+                        errorCode,
                         `Unexpected <a:cs> in <a:${parentName}> in ${partPath}`,
                         { path: partPath },
                     );
                 }
                 stage = 3;
-                cs = readTextFontAttributes(child, 'INVALID_THEME', partPath);
+                cs = readTextFontAttributes(child, errorCode, partPath);
                 return;
             case 'font':
                 if (stage !== 3) {
                     throw new DrawingMlError(
-                        'INVALID_THEME',
+                        errorCode,
                         `Unexpected <a:font> in <a:${parentName}> in ${partPath}`,
                         { path: partPath },
                     );
                 }
-                fonts.push(readSupplementalFont(child, partPath));
+                fonts.push(readSupplementalFont(child, partPath, errorCode));
                 return;
             case 'extLst':
                 if (stage !== 3) {
                     throw new DrawingMlError(
-                        'INVALID_THEME',
+                        errorCode,
                         `Unexpected <a:extLst> in <a:${parentName}> in ${partPath}`,
                         { path: partPath },
                     );
                 }
                 stage = 4;
+                readExtensions?.();
                 return;
             default:
                 throw new DrawingMlError(
-                    'INVALID_THEME',
+                    errorCode,
                     `Unexpected element <a:${child.name}> in <a:${parentName}> in ${partPath}`,
                     { path: partPath },
                 );
@@ -615,7 +618,7 @@ function readFontCollection(
 
     if (latin === undefined || ea === undefined || cs === undefined) {
         throw new DrawingMlError(
-            'INVALID_THEME',
+            errorCode,
             `<a:${parentName}> requires <a:latin>, <a:ea>, and <a:cs> in ${partPath}`,
             { path: partPath },
         );
@@ -624,12 +627,16 @@ function readFontCollection(
     return { latin, ea, cs, fonts };
 }
 
-function readSupplementalFont(tag: XmlStartTag, partPath: string): SupplementalFont {
+function readSupplementalFont(
+    tag: XmlStartTag,
+    partPath: string,
+    errorCode: DrawingMlErrorCode,
+): SupplementalFont {
     const script = tag.attr('script');
     const typeface = tag.attr('typeface');
     if (script === undefined || typeface === undefined) {
         throw new DrawingMlError(
-            'INVALID_THEME',
+            errorCode,
             `Missing required script/typeface attribute on <a:font> in ${partPath}`,
             { path: partPath },
         );

@@ -47,3 +47,9 @@
 `readDrawingTable` 流式读取 [DrawingML 表格](../../research/drawingml/main/table.md)。`DrawingTable.tblGrid` 按列记录宽度，`tr[].tc[]` 按原始顺序保留包括合并延续格在内的所有单元格。行列尺寸和边距保留 EMU 数值或带单位量值。单元格文本、填充和边线复用共享读取器。
 
 表内标识唯一性和表头引用有效性不影响单元格读取。按[校验分级](../architecture.md#part-model-校验宽严分级)保留重复 id 与整数跨度（含零），不按重存结果改写声明。不展开合并区域，不套用表格样式。内联 `tableStyle`、`effectDag` 和 `cell3D` 仅检查位置和基数，内容可经宿主 Part 的 XML Tree 检查。
+
+## 7. 表格样式 Part
+
+`parseTableStylesPart` 读取[表格样式列表](../../research/drawingml/table-styles.md)。`TableStylesPart.def` 保留默认 ID，`tblStyle` 按文档顺序保留定义，允许空数组。各区域按元素名读取，直接格式与主题引用分开保留，不按 ID 匹配表格或合并区域。文字样式的显式 `def` 与省略可区分。
+
+内联字体集合 `font` 复用主题的字体集合读取器并保留扩展。`cell3D` 和 `effectDag` 只校验所在位置和基数，内容可经 `xmlDocument()` 查看。结构与词法错误使用 `DrawingMlError('INVALID_DRAWING')`，底层 XML 错误原样透出。

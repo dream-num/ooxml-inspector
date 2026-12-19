@@ -312,3 +312,14 @@ export type {
     DrawingTableCell,
     DrawingTableCellProperties,
 } from './main/table.js';
+export { parseTableStylesPart } from './main/table-styles.js';
+export type {
+    TableStylesPart,
+    DrawingTableStyle,
+    DrawingTablePartStyle,
+    DrawingTableBackgroundStyle,
+    DrawingTableStyleTextStyle,
+    DrawingTableStyleCellStyle,
+    DrawingTableCellBorderStyle,
+    DrawingTableLineStyle,
+} from './main/table-styles.js';
