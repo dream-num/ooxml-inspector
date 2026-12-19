@@ -76,6 +76,7 @@ if (slide) {
 console.log(pres.parts.slideMasters().map((m) => m.clrMap));
 console.log(pres.parts.slideLayouts().map((l) => [l.type, l.cSld.name]));
 console.log(pres.parts.notesMaster()?.notesStyle, pres.parts.handoutMaster()?.clrMap);
+console.log(pres.parts.presentationProperties()?.showPr?.slideList);
 console.log(pres.parts.tableStyles()?.tblStyle.length);
 console.log(pres.parts.theme()?.name, pres.parts.coreProperties()?.title);
 
@@ -109,7 +110,7 @@ if (slide) {
     // Read the unmodeled timing tree on demand
     console.log(slide.xmlDocument().findFirst('timing')?.rawStr());
 }
-console.log(pres.rawPackage.part('/ppt/presProps.xml')?.text());
+console.log(pres.rawPackage.part('/ppt/viewProps.xml')?.text());
 ```
 
 ## Supported Parts
@@ -125,6 +126,7 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/slideMasters/slideMaster*.xml` | `pres.parts.slideMasters()` / `slide.parts.slideMaster()` | `SlideMasterPart` |
 | `ppt/notesMasters/notesMaster*.xml` | `pres.parts.notesMaster()` / `slide.parts.notesMaster()` | `NotesMasterPart` |
 | `ppt/handoutMasters/handoutMaster*.xml` | `pres.parts.handoutMaster()` | `HandoutMasterPart` |
+| `ppt/presProps.xml` | `pres.parts.presentationProperties()` | `PresentationPropertiesPart` |
 | `ppt/tableStyles.xml` | `pres.parts.tableStyles()` | `TableStylesPart` |
 | `ppt/theme/theme*.xml` | `pres.parts.theme()` / `slide.parts.theme()` | `ThemePart` |
 | `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
@@ -139,13 +141,13 @@ Also re-exports `drawingTextBodyToPlainText`.
 - **MCE branch folding**: `slide.objects()` expands only the effective branch matched by supported namespaces (the slide's Transitional / Strict core namespaces plus ChartEx `cx` and `cx1`); `Choice` branches requiring other namespaces (such as `cx2`) are skipped and fall back to `Fallback`. Inspect `slide.parts.slide.cSld.spTree`, `slide.parts.charts()`, or `slide.parts.chartExs()` for all raw branches.
 - **No fallback or override merging for themes and masters**: `slide.parts.theme()` follows `slide → slideLayout → slideMaster → theme` without falling back to `pres.parts.theme()` or merging `themeOverride`. Likewise, `slide.parts.notesMaster()` follows only the slide's notes slide without falling back to the presentation's `notesMasterId`.
 - **Omitted vs. default values**: Omitted optional attributes remain `undefined` in Part Models (for example, check `shape.partModel.cNvSpPr.txBox` to distinguish omitted vs. explicit `false`). Placeholder inheritance and theme-color resolution are not computed.
-- **Unmodeled payloads**: Timing, comments, and presentation/view properties remain accessible via `xmlDocument()` or `pres.rawPackage`.
+- **Unmodeled payloads**: Timing, comments, and view properties remain accessible via `xmlDocument()` or `pres.rawPackage`.
 
 ## Error Handling
 
 Malformed structures, broken relationships, and missing targets fail fast with typed errors:
 
-- **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, slides, layouts, masters, notes slides, and canvas object dereferencing). `DrawingMlError` raised inside canvas or text-style parsing is wrapped into the host Part's `PptxError` with `cause`.
+- **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, presentation properties, slides, layouts, masters, notes slides, and canvas object dereferencing). `DrawingMlError` raised while parsing presentation property colors, canvas objects, or text styles is wrapped into the host Part's `PptxError` with `cause`.
 - **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, and chart entry points (`theme()`, `tableStyles()`, `charts()`, `chartExs()`, `frame.chart()`, `frame.chartEx()`).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.

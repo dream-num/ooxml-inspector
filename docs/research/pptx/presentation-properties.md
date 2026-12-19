@@ -1,0 +1,31 @@
+# 演示文稿属性（p:presentationPr）
+
+规范要求演示文稿属性 Part 存在，PowerPoint for Mac 可打开缺少该 Part 和关系的演示文稿，并在重存时重新生成属性 Part。实测首张幻灯片编号为 3 时，放映范围的起始索引仍为 1。
+
+## 规范
+
+[ECMA-376 第四版](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §13.3.7 要求包中有一个 Presentation Properties Part，由 Presentation Part 的隐式关系 `presProps` 指向。内容类型为 `application/vnd.openxmlformats-officedocument.presentationml.presProps+xml`。根元素使用[与主文稿相同的两种 PresentationML 命名空间](./presentation.md#规范)。示例路径为 `ppt/presProps.xml`。
+
+- Part 1 §19.2.1.27 与附录 A.3 的 `CT_PresentationProperties` 依次允许 `prnPr`、`showPr`、`clrMru` 和 `extLst` 各至多一个。Part 4 的 Transitional `pml.xsd` 在序列开头另允许 `htmlPubPr`、`webPr` 各至多一个。
+- §19.2.1.28 的打印设置的可选属性 `prnWhat` 取 slides、handouts1、handouts2、handouts3、handouts4、handouts6、handouts9、notes 或 outline，`clrMode` 取 bw、gray 或 clr。另有三个可选布尔值，末尾可有扩展列表。默认打印彩色幻灯片，不打印隐藏页，不缩放以适应纸张，不加框。
+- §19.2.1.30 的放映设置中，放映模式、幻灯片选择、画笔颜色和扩展列表均可省略。可选布尔属性 `loop`、`showNarration` 默认假，`showAnimation`、`useTimings` 默认真。模式可选演讲者、浏览或展台之一。浏览模式的 `showScrollbar` 默认真。§19.2.1.18 的展台重启时长是无符号 32 位整数，单位毫秒，默认 300000。范围可选全部、起止索引或自定义放映 ID（必填无符号 32 位整数）。§19.2.1.38 的 `st` 与 `end` 均必填，类型 `ST_Index` 基于无符号 32 位整数。
+- §19.2.1.23 的 `penClr` 必含一个 DrawingML 颜色。§19.2.1.4 的 `clrMru` 按附录 A.4.1 的 `CT_ColorMRU` 可含零到多个颜色。
+
+## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
+
+### 原生写出
+
+以[两页演示文稿](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx)为母本。通过 PowerPoint 对象模型设置窗口放映、指定范围、循环至停止、关闭旁白，指针颜色设为 RGB(12, 34, 56)。打印选项中将幻灯片加框、适应纸张、打印隐藏页设为真，保存[原生样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/show-settings.pptx)。
+
+母本的 `firstSlideNum` 为 3。设置起始页为 2 时对象模型报错，改为 3 至 4 后成功。第一页和第二页在 `showPr` 下写为 `sldRg st="1" end="2"`。另有 `loop="1"`、空的 `browse`、`penClr` 中的 `a:srgbClr val="0C2238"` 和放映扩展列表。未写出 `prnPr`。仅对核心属性中的作者和最后修改人脱敏，其他 Part 字节未变，副本复开成功。
+
+### 边界输入读取与重存
+
+分别基于原生样张构造独立副本。
+
+- 在 `showPr` 前插入 `<p:prnPr prnWhat="notes" clrMode="gray" frameSlides="1" scaleToFitPaper="1" hiddenSlides="1"/>`。无提示打开，重存保留五个属性值。
+- 移除属性 Part 以及对应的主文稿关系与内容类型覆盖项。无提示打开，重存重新生成属性 Part，根下只有扩展列表，原放映设置未恢复。
+
+## 未实测范围
+
+未验证 Strict 重存、其他平台、实际打印输出、网页发布、最近使用颜色的写出与展台模式下的重启行为。

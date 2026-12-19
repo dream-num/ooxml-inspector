@@ -19,3 +19,25 @@ it('空白宽屏演示文稿保留默认语言与九级段落的左边距、字�
         extLst: [],
     });
 });
+
+it('原生窗口放映保留写入的页范围、画笔颜色与放映扩展', () => {
+    const pres = openPresentation(
+        readFileSync(
+            new URL(
+                '../fixtures/powerpoint-native/presentation/show-settings.pptx',
+                import.meta.url,
+            ),
+        ),
+    );
+    expect(pres.parts.presentation.firstSlideNum).toBe(3);
+    const props = pres.parts.presentationProperties();
+    expect(props?.path).toBe('/ppt/presProps.xml');
+    expect(props?.prnPr).toBeUndefined();
+    expect(props?.showPr).toMatchObject({
+        loop: true,
+        showType: { type: 'browse', showScrollbar: undefined },
+        slideList: { type: 'sldRg', st: 1, end: 2 },
+        penClr: { type: 'srgbClr', val: '0C2238' },
+    });
+    expect(props?.showPr?.extLst[0]?.node.children()[0]?.name).toBe('browseMode');
+});
