@@ -11,10 +11,6 @@ export interface DrawingTextFont {
     readonly charset: number | undefined;
 }
 
-const VALID_PITCH_FAMILIES = new Set<number>([
-    0, 1, 2, 16, 17, 18, 32, 33, 34, 48, 49, 50, 64, 65, 66, 80, 81, 82,
-]);
-
 export function readTextFontAttributes(
     tag: XmlStartTag,
     errorCode: DrawingMlErrorCode,
@@ -36,25 +32,17 @@ export function readTextFontAttributes(
             : undefined;
 
     const rawPitchFamily = tag.attr('pitchFamily');
-    let pitchFamily: number | undefined;
-    if (rawPitchFamily !== undefined) {
-        const pf = parseSignedInt(
-            rawPitchFamily,
-            `${context} pitchFamily`,
-            errorCode,
-            partPath,
-            -128,
-            127,
-        );
-        if (!VALID_PITCH_FAMILIES.has(pf)) {
-            throw new DrawingMlError(
-                errorCode,
-                `Invalid pitchFamily ${JSON.stringify(rawPitchFamily)} on ${context} in ${partPath}`,
-                { path: partPath },
-            );
-        }
-        pitchFamily = pf;
-    }
+    const pitchFamily =
+        rawPitchFamily !== undefined
+            ? parseSignedInt(
+                  rawPitchFamily,
+                  `${context} pitchFamily`,
+                  errorCode,
+                  partPath,
+                  -128,
+                  127,
+              )
+            : undefined;
 
     const rawCharset = tag.attr('charset');
     const charset =

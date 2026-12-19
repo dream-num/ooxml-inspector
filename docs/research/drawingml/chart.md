@@ -40,6 +40,11 @@ DrawingML 图表 Part（`c:chartSpace`）经由工作表或图表工作表的 `d
 - [股价图与折线图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/chart-up-down-bars.xlsx)中的四系列股价图使用一条日期轴（`dateAx`）和一条数值轴（`valAx`）。折线图、面积图与股价图的线条和涨跌柱见[专项实测](./chart-up-down-bars.md)。
 - 曲面图的色带索引、填充和空集合见[曲面图色带格式](./chart-surface-bands.md)。
 
+### 有符号负整数坐标轴标识实测（Excel / PowerPoint for Mac `16.115.3 (16.115.26112915)`）
+
+- 在 6 份原生 Microsoft Office PowerPoint `16.0000` 演示文稿中观测到图表 `<c:axId>` 与 `<c:crossAx>` 写出有符号 32 位负整数（如 `-2131847080`、`-2132247848`、`-2068027336`、`-2101159928`），偏离 `dml-chart.xsd` 的 `xsd:unsignedInt` 声明。
+- 真机重存验证：PowerPoint for Mac `16.115.3` 打开含 `-2131847080` / `-2132247848` 的原生演示文稿**无修复弹窗**，重存后全部负整数 `<c:axId>` / `<c:crossAx>` 原样保留；Excel for Mac `16.115.3` 单变量探测将干净图表中的正轴 ID 替换为 `-2131847080` / `-2132247848` 同样**无修复弹窗打开**，重存后全部负值原样保留。
+
 ### 边界输入读取与重存
 
 以下基于未入库第三方 `.xlsx` 样本与最小单变量探测在同版本 Excel for Mac 中验证：

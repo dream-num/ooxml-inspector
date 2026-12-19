@@ -31,6 +31,7 @@ import type { ChartSeriesExtension } from './series-extensions.js';
 import { readChartPictureOptions } from './surface.js';
 import type { ChartPictureOptions } from './surface.js';
 import {
+    readChartAxisId,
     readChartBoolean,
     readChartDouble,
     readChartEnum,
@@ -1434,7 +1435,7 @@ export function readChartPlot(
                         return;
                     case 'axId':
                         seq.repeatable(9, child.name);
-                        axIds.push(readChartUnsignedInt(child, '<c:axId>', partPath));
+                        axIds.push(readChartAxisId(child, '<c:axId>', partPath));
                         return;
                     case 'extLst':
                         seq.single(10, child.name);
@@ -1570,7 +1571,7 @@ export function readChartPlot(
                         return;
                     case 'axId':
                         seq.repeatable(10, child.name);
-                        axIds.push(readChartUnsignedInt(child, '<c:axId>', partPath));
+                        axIds.push(readChartAxisId(child, '<c:axId>', partPath));
                         return;
                     case 'extLst':
                         seq.single(11, child.name);
@@ -1651,7 +1652,7 @@ export function readChartPlot(
                         return;
                     case 'axId':
                         seq.repeatable(6, child.name);
-                        axIds.push(readChartUnsignedInt(child, '<c:axId>', partPath));
+                        axIds.push(readChartAxisId(child, '<c:axId>', partPath));
                         return;
                     case 'extLst':
                         seq.single(7, child.name);
@@ -1730,7 +1731,7 @@ export function readChartPlot(
                         return;
                     case 'axId':
                         seq.repeatable(7, child.name);
-                        axIds.push(readChartUnsignedInt(child, '<c:axId>', partPath));
+                        axIds.push(readChartAxisId(child, '<c:axId>', partPath));
                         return;
                     case 'extLst':
                         seq.single(8, child.name);
@@ -1991,7 +1992,7 @@ export function readChartPlot(
                         return;
                     case 'axId':
                         seq.repeatable(5, child.name);
-                        axIds.push(readChartUnsignedInt(child, '<c:axId>', partPath));
+                        axIds.push(readChartAxisId(child, '<c:axId>', partPath));
                         return;
                     case 'extLst':
                         seq.single(6, child.name);
@@ -2048,7 +2049,7 @@ export function readChartPlot(
                         return;
                     case 'axId':
                         seq.repeatable(5, child.name);
-                        axIds.push(readChartUnsignedInt(child, '<c:axId>', partPath));
+                        axIds.push(readChartAxisId(child, '<c:axId>', partPath));
                         return;
                     case 'extLst':
                         seq.single(6, child.name);
@@ -2128,7 +2129,7 @@ export function readChartPlot(
                         return;
                     case 'axId':
                         seq.repeatable(8, child.name);
-                        axIds.push(readChartUnsignedInt(child, '<c:axId>', partPath));
+                        axIds.push(readChartAxisId(child, '<c:axId>', partPath));
                         return;
                     case 'extLst':
                         seq.single(9, child.name);
@@ -2178,7 +2179,7 @@ export function readChartPlot(
                         return;
                     case 'axId':
                         seq.repeatable(4, child.name);
-                        axIds.push(readChartUnsignedInt(child, '<c:axId>', partPath));
+                        axIds.push(readChartAxisId(child, '<c:axId>', partPath));
                         return;
                     case 'extLst':
                         seq.single(5, child.name);
