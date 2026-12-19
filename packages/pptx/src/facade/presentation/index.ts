@@ -20,6 +20,7 @@ import type { XmlDocument } from '@ooxml-inspector/xml';
 
 import { isOfficeRelType } from '../../common/namespace.js';
 import { PptxError } from '../../errors.js';
+import { type AuthorsPart, parseAuthorsPart } from '../../parts/authors/index.js';
 import { parseHandoutMasterPart } from '../../parts/handout-master/index.js';
 import type { HandoutMasterPart } from '../../parts/handout-master/index.js';
 import { parseNotesMasterPart } from '../../parts/notes-master/index.js';
@@ -81,6 +82,8 @@ export interface PresentationParts {
     presentationProperties(): PresentationPropertiesPart | undefined;
     /** 读取演示文稿的视图属性，缺少 viewProps 关系时返回 undefined。 */
     viewProperties(): ViewPropertiesPart | undefined;
+    /** 仅读取主 Part 关联的现代批注作者，缺少关系时返回 undefined。 */
+    authors(): AuthorsPart | undefined;
     coreProperties(): CoreProperties | undefined;
 }
 
@@ -111,6 +114,7 @@ function resolvePresentationPart(pkg: Package): Part {
 }
 
 type SingleRelKind =
+    | 'authors'
     | 'notesMaster'
     | 'notesSlide'
     | 'slideLayout'
@@ -123,6 +127,8 @@ type RelKind = 'handoutMaster' | 'slide' | 'chart' | 'chartEx' | SingleRelKind;
 
 function relationshipError(kind: RelKind, message: string, path: string) {
     switch (kind) {
+        case 'authors':
+            return new PptxError('INVALID_AUTHORS', message, { path });
         case 'slide':
             return new PptxError('MISSING_SLIDE_PART', message, { path });
         case 'chart':
@@ -149,14 +155,18 @@ function relationshipError(kind: RelKind, message: string, path: string) {
     }
 }
 
+function matchesRelationship(type: string, kind: RelKind) {
+    if (kind === 'chartEx')
+        return type === 'http://schemas.microsoft.com/office/2014/relationships/chartEx';
+    if (kind === 'authors')
+        return type === 'http://schemas.microsoft.com/office/2018/10/relationships/authors';
+    return isOfficeRelType(type, kind);
+}
+
 function resolvePart(source: Part, rId: string, kind: RelKind): Part {
     const rel = source.relationship(rId);
     const valid =
-        rel !== undefined &&
-        rel.targetMode !== 'External' &&
-        (kind === 'chartEx'
-            ? rel.type === 'http://schemas.microsoft.com/office/2014/relationships/chartEx'
-            : isOfficeRelType(rel.type, kind));
+        rel !== undefined && rel.targetMode !== 'External' && matchesRelationship(rel.type, kind);
     const part = valid ? source.resolveRel(rId) : undefined;
     if (part !== undefined) return part;
     const path = valid ? (source.resolveRelTarget(rId) ?? source.path) : source.path;
@@ -192,7 +202,7 @@ function lazySingleRelPart<T extends DiagnosticPart>(
         if (loaded) return cached;
         const owner = source();
         if (owner) {
-            const rels = owner.relationships().filter((rel) => isOfficeRelType(rel.type, kind));
+            const rels = owner.relationships().filter((rel) => matchesRelationship(rel.type, kind));
             if (rels.length > 1)
                 throw relationshipError(
                     kind,
@@ -282,6 +292,7 @@ export class FPresentation {
                 this.store,
                 parseNotesMasterPart,
             ),
+            authors: lazySingleRelPart(() => this.rawPart, 'authors', this.store, parseAuthorsPart),
             viewProperties: lazySingleRelPart(
                 () => this.rawPart,
                 'viewProps',

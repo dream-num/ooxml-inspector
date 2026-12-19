@@ -1,9 +1,9 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { PRESENTATION_NS } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
-import { trimXmlWs } from '../../common/xml-attr.js';
 import { PptxError } from '../../errors.js';
 import { type UnknownExtension, readExtLst } from '../shared/ext-lst.js';
+import { readGuid } from '../shared/guid.js';
 import { type GuideListExtension, readGuideList } from '../shared/guides.js';
 import { P14_NS } from '../shared/p14.js';
 import { parseSlideId } from './slide-id.js';
@@ -22,8 +22,6 @@ export interface SectionListExtension {
     readonly uri: string;
     readonly section: readonly PresentationSection[];
 }
-
-const GUID = /^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$/;
 
 function readSections(r: XmlReader, uri: string, ctx: PartParseContext): SectionListExtension {
     const { path } = ctx;
@@ -51,22 +49,10 @@ function readSections(r: XmlReader, uri: string, ctx: PartParseContext): Section
     }
     function readSection(tag: XmlStartTag): PresentationSection {
         const name = tag.attr('name') ?? fail('Missing section/@name');
-        const raw = tag.attr('id') ?? fail('Missing section/@id');
-        const id = trimXmlWs(raw);
-        if (!GUID.test(id)) fail('Invalid section/@id');
+        const id = readGuid(ctx, tag, fail);
         const key = id.toUpperCase();
         if (ids.has(key)) fail('Duplicate section/@id');
         ids.add(key);
-        if (id !== key)
-            ctx.warn(
-                'INVALID_VALUE',
-                `Non-standard section/@id ${JSON.stringify(raw)} in ${path}`,
-                {
-                    element: 'section',
-                    attribute: 'id',
-                    rawValue: raw,
-                },
-            );
         let sldIdLst: number[] | undefined;
         let extLst: readonly UnknownExtension[] | undefined;
         r.readChildren((child) => {

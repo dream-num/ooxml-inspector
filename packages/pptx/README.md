@@ -112,6 +112,8 @@ if (slide) {
     // Inspect custom data lists on demand
     console.log(slide.xmlDocument().findFirst('custDataLst')?.rawStr());
 }
+// Modern comment authors only. Legacy commentAuthors is a separate relationship.
+console.log(pres.parts.authors()?.authors.length);
 console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 ```
 
@@ -129,6 +131,7 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/notesMasters/notesMaster*.xml` | `pres.parts.notesMaster()` / `slide.parts.notesMaster()` | `NotesMasterPart` |
 | `ppt/handoutMasters/handoutMaster*.xml` | `pres.parts.handoutMaster()` | `HandoutMasterPart` |
 | `ppt/presProps.xml` | `pres.parts.presentationProperties()` | `PresentationPropertiesPart` |
+| `ppt/authors.xml` | `pres.parts.authors()` | `AuthorsPart` |
 | `ppt/viewProps.xml` | `pres.parts.viewProperties()` | `ViewPropertiesPart` |
 | `ppt/tableStyles.xml` | `pres.parts.tableStyles()` | `TableStylesPart` |
 | `ppt/theme/theme*.xml` | `pres.parts.theme()` / `slide.parts.theme()` | `ThemePart` |

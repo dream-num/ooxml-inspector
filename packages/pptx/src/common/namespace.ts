@@ -5,6 +5,9 @@ export const PRESENTATION_NS = 'http://schemas.openxmlformats.org/presentationml
 /** Strict PresentationML 主命名空间。 */
 export const PRESENTATION_STRICT_NS = 'http://purl.oclc.org/ooxml/presentationml/main';
 
+/** MS-PPTX §5.14 现代批注及其作者。 */
+export const P188_NS = 'http://schemas.microsoft.com/office/powerpoint/2018/8/main';
+
 /** Transitional OfficeDocument 关系命名空间。 */
 export const OFFICE_REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 /** Strict OfficeDocument 关系命名空间。 */

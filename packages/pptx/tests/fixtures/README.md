@@ -48,6 +48,7 @@
 
 | 文件 | 覆盖规则 | 研究档案 |
 | --- | --- | --- |
+| [`synthetic/comments/thread.pptx`](./synthetic/comments/thread.pptx) | 用 PowerPoint 在 [slides-and-size.pptx](./powerpoint-native/presentation/slides-and-size.pptx) 第一页添加本地批注和回复，用 Python 3.9.6 替换作者 GUID、姓名、缩写、用户和提供方标识，同步替换两处作者引用 | [authors.md](../../../../docs/research/pptx/authors.md) |
 | [`synthetic/common-slide/hidden-formatting.pptx`](./synthetic/common-slide/hidden-formatting.pptx) | 在 [shapes-and-background.pptx](./powerpoint-native/common-slide/shapes-and-background.pptx) 第一页关闭圆角矩形填充和轮廓，用 Python 3.9.6 为其添加隐藏填充与隐藏线条扩展 | [hidden-formatting.md](../../../../docs/research/drawingml/main/hidden-formatting.md) |
 | [`synthetic/media/audio-relationships.pptx`](./synthetic/media/audio-relationships.pptx) | 用 Python 3.9.6 编辑 [slides-and-size.pptx](./powerpoint-native/presentation/slides-and-size.pptx)，在第一页添加图片、静音 WAV 和两条指向该 WAV 的关系 | [common-slide.md](../../../../docs/research/pptx/common-slide.md) |
 

@@ -150,3 +150,25 @@ it('原生分节按节区分两页的标识，不混入关系 ID', () => {
     expect(model.sldIds.map((entry) => entry.id)).toEqual([256, 257]);
     expect(pres.diagnostics()).toEqual([]);
 });
+
+it('读取现代批注作者并按需复用其 XML 快照', () => {
+    const pres = openPresentation(
+        readFileSync(new URL('../fixtures/synthetic/comments/thread.pptx', import.meta.url)),
+    );
+    const part = pres.parts.authors();
+    if (!part) expect.fail('缺少作者列表');
+    expect(part.path).toBe('/ppt/authors.xml');
+    expect(part.authors).toEqual([
+        {
+            id: '{A0000000-0000-4000-8000-000000000001}',
+            name: 'Fixture Author',
+            initials: 'FA',
+            userId: 'fixture-user',
+            providerId: 'Fixture',
+            extLst: undefined,
+        },
+    ]);
+    expect(part.xmlDocument()).toBe(part.xmlDocument());
+    expect(part.xmlDocument().source).toContain('Fixture Author');
+    expect(pres.diagnostics()).toEqual([]);
+});
