@@ -76,6 +76,7 @@ if (slide) {
 console.log(pres.parts.slideMasters().map((m) => m.clrMap));
 console.log(pres.parts.slideLayouts().map((l) => [l.type, l.cSld.name]));
 console.log(pres.parts.notesMaster()?.notesStyle, pres.parts.handoutMaster()?.clrMap);
+console.log(pres.parts.presentationProperties()?.showPr?.slideList);
 console.log(pres.parts.tableStyles()?.tblStyle.length);
 console.log(pres.parts.theme()?.name, pres.parts.coreProperties()?.title);
 
@@ -125,6 +126,7 @@ console.log(pres.rawPackage.part('/ppt/presProps.xml')?.text());
 | `ppt/slideMasters/slideMaster*.xml` | `pres.parts.slideMasters()` / `slide.parts.slideMaster()` | `SlideMasterPart` |
 | `ppt/notesMasters/notesMaster*.xml` | `pres.parts.notesMaster()` / `slide.parts.notesMaster()` | `NotesMasterPart` |
 | `ppt/handoutMasters/handoutMaster*.xml` | `pres.parts.handoutMaster()` | `HandoutMasterPart` |
+| `ppt/presProps.xml` | `pres.parts.presentationProperties()` | `PresentationPropertiesPart` |
 | `ppt/tableStyles.xml` | `pres.parts.tableStyles()` | `TableStylesPart` |
 | `ppt/theme/theme*.xml` | `pres.parts.theme()` / `slide.parts.theme()` | `ThemePart` |
 | `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
@@ -145,7 +147,7 @@ console.log(pres.rawPackage.part('/ppt/presProps.xml')?.text());
 
 遇到结构非法、损坏关系或缺失目标时立即抛出类型化错误（不静默修复）：
 
-- **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、幻灯片、版式、母版、备注页及画布对象关系解引用）；画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
+- **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、演示文稿属性、幻灯片、版式、母版、备注页及画布对象关系解引用）；演示文稿属性颜色、画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
 - **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题、表格样式与图表入口（`theme()`、`tableStyles()`、`charts()`、`chartExs()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
 - **`OpcError`**（来自 `@ooxml-inspector/opc`）：ZIP 损坏、超出 `maxUncompressedBytes`、路径穿越或 `docProps/core.xml` 非法。
 - **`XmlError`**（来自 `@ooxml-inspector/xml`）：XML 语法错误或非法 UTF-8。

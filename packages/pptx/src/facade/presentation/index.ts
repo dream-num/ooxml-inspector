@@ -26,6 +26,10 @@ import { parseNotesMasterPart } from '../../parts/notes-master/index.js';
 import type { NotesMasterPart } from '../../parts/notes-master/index.js';
 import { parseNotesSlidePart } from '../../parts/notes-slide/index.js';
 import type { NotesSlidePart } from '../../parts/notes-slide/index.js';
+import {
+    type PresentationPropertiesPart,
+    parsePresentationPropertiesPart,
+} from '../../parts/presentation-properties/index.js';
 import { parsePresentationPart } from '../../parts/presentation/index.js';
 import type { NotesSize, PresentationPart, SlideSize } from '../../parts/presentation/index.js';
 import { parseSlideLayoutPart } from '../../parts/slide-layout/index.js';
@@ -69,6 +73,8 @@ export interface PresentationParts {
     theme(): ThemePart | undefined;
     /** 读取主 Part 直接关联的表格样式列表，不计算继承。 */
     tableStyles(): TableStylesPart | undefined;
+    /** 读取主 Part 的 presProps 关系目标，未声明该关系时返回 undefined。 */
+    presentationProperties(): PresentationPropertiesPart | undefined;
     coreProperties(): CoreProperties | undefined;
 }
 
@@ -104,6 +110,7 @@ type SingleRelKind =
     | 'slideLayout'
     | 'slideMaster'
     | 'theme'
+    | 'presProps'
     | 'tableStyles';
 type RelKind = 'handoutMaster' | 'slide' | 'chart' | 'chartEx' | SingleRelKind;
 
@@ -124,6 +131,8 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('INVALID_SLIDE_LAYOUT', message, { path });
         case 'slideMaster':
             return new PptxError('INVALID_SLIDE_MASTER', message, { path });
+        case 'presProps':
+            return new PptxError('INVALID_PRESENTATION_PROPERTIES', message, { path });
         case 'tableStyles':
             return new DrawingMlError('INVALID_DRAWING', message, { path });
         case 'theme':
@@ -263,6 +272,12 @@ export class FPresentation {
                 'notesMaster',
                 this.store,
                 parseNotesMasterPart,
+            ),
+            presentationProperties: lazySingleRelPart(
+                () => this.rawPart,
+                'presProps',
+                this.store,
+                parsePresentationPropertiesPart,
             ),
             tableStyles: lazySingleRelPart(
                 () => this.rawPart,

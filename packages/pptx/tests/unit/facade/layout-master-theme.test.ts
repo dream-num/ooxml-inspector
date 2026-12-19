@@ -51,6 +51,7 @@ function deck(changes: Record<string, string> = {}, strict = false) {
         la: layout,
         lb: layout,
         lz: layout,
+        custom: doc('presentationPr', ''),
         ta: theme(strict),
         tb: theme(strict),
     };
@@ -61,6 +62,7 @@ function deck(changes: Record<string, string> = {}, strict = false) {
             (changes.masterRefs ??
                 rel('a', 'slideMaster', 'ma.xml') + rel('b', 'slideMaster', 'mb.xml')) +
             (changes.presentationTheme ?? rel('p', 'theme', 'ta.xml')) +
+            (changes.propsRel ?? '') +
             (changes.tableStylesRel ?? ''),
         s: changes.slideLayout ?? rel('l', 'slideLayout', 'LA.XML'),
         t: rel('l', 'slideLayout', 'lb.xml'),
@@ -227,5 +229,25 @@ describe('主 Part 关联的表格样式', () => {
     ])('错误延迟到访问，失败可重试 %#', (tableStylesRel) => {
         const { pres } = deck({ tableStylesRel });
         retry(pres.tableStyles, 'INVALID_DRAWING');
+    });
+});
+
+describe('演示文稿属性关系', () => {
+    it.each([true, false])('按关系查找并复用目标，Strict=%s', (strict) => {
+        const { pres } = deck({ propsRel: rel('pr', 'presProps', 'CUSTOM.XML') }, strict);
+        const props = pres.presentationProperties();
+        expect(props?.path).toBe('/custom.xml');
+        expect(pres.presentationProperties()).toBe(props);
+    });
+    it('没有关系时不按路径猜测', () => {
+        expect(deck().pres.presentationProperties()).toBeUndefined();
+    });
+    it.each([
+        rel('pr', 'presProps', 'absent.xml'),
+        rel('pr', 'presProps', 'https://example.org/pr.xml', true),
+        rel('pr', 'presProps', 'custom.xml') + rel('pr2', 'presProps', 'custom.xml'),
+        rel('pr', 'presProps', 'ta.xml'),
+    ])('访问时才报告关系或目标错误，失败后可重试 %#', (propsRel) => {
+        retry(deck({ propsRel }).pres.presentationProperties, 'INVALID_PRESENTATION_PROPERTIES');
     });
 });

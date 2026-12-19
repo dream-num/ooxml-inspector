@@ -257,3 +257,12 @@ export type {
     SlideTransitionEffect,
     SlideTransitionSoundAction,
 } from './parts/shared/transition.js';
+
+export type {
+    PrintProperties,
+    ShowProperties,
+    SlideListChoice,
+    SlideShowType,
+    PresentationPropertiesExtension,
+    PresentationPropertiesPart,
+} from './parts/presentation-properties/index.js';

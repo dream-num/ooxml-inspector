@@ -34,6 +34,7 @@ flowchart TB
 | OOXML Part | 顶层类型 | 访问入口 | 加载时机与缓存 |
 | --- | --- | --- | --- |
 | `ppt/presentation.xml` | `PresentationPart` | `pres.parts.presentation` | `openPresentation()` 时经根关系 `officeDocument` 流式解析 |
+| `ppt/presProps.xml` | `PresentationPropertiesPart` | `pres.parts.presentationProperties()` | 首次调用按主 Part 的 `presProps` 关系加载 |
 | `ppt/slides/slide*.xml` | `SlidePart` | `slide.parts.slide` | 首次访问该幻灯片；同演示文稿内按规范路径复用 |
 | `ppt/slideLayouts/slideLayout*.xml` | `SlideLayoutPart` | `pres.parts.slideLayouts()` / `slide.parts.slideLayout()` | 按需沿母版 `sldLayoutIds` 或单页关系加载；按路径复用 |
 | `ppt/slideMasters/slideMaster*.xml` | `SlideMasterPart` | `pres.parts.slideMasters()` / `slide.parts.slideMaster()` | 按需沿主 Part `sldMasterIds` 或版式关系加载；按路径复用 |
@@ -125,11 +126,17 @@ flowchart TB
 
 末尾可选的 `extLst` 保留 `extLstMod` 布尔值或省略态，省略列表返回 `[]`。`NotesMasterExtension` 与 `HandoutMasterExtension` 均为 `UnknownExtension`。各子元素至多一次，跳过非宿主子元素，拒绝 `transition`、`timing` 等非法 PML 子元素。
 
+### 3.7 `PresentationPropertiesPart`（`p:presentationPr`）
+
+[规范与重存实测](../../research/pptx/presentation-properties.md)表明，虽然规范要求一个属性 Part，PowerPoint 也能打开没有该关系和 Part 的包。沿用单条关系入口的缺省规则，缺少关系时返回 `undefined`，不猜路径或生成默认对象。
+
+`prnPr` 与 `showPr` 保留打印、放映声明。放映方式和范围是两个独立的可选选择组，不用 `firstSlideNum` 改写范围，不解引用自定义放映。画笔颜色与最近颜色复用 DrawingML，`clrMru` 省略时为 `undefined`，显式空容器为 `[]`，保持文档顺序和重复项。仅 Transitional 接受开头的 `htmlPubPr` 与 `webPr`，校验位置和基数后跳过，内容可经 `xmlDocument()` 查看。
+
 ## 4. 错误边界（`PptxError` 与下层错误透出）
 
 - **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
-- **包装画布与文本样式错误**：各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
-- **单 Part 领域错误**：各 PresentationML Part 的关系异常（缺失目标、外部目标、类型不符、多条单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `PptxError('INVALID_<PART>')`（完整 9 个错误码定义见 [packages/pptx/src/errors.ts](../../../packages/pptx/src/errors.ts)；画布对象关系解引用错误见 [facade.md](./facade.md#4-关系解引用与错误边界)）。
+- **包装内部 DrawingML 错误**：演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
+- **单 Part 领域错误**：各 PresentationML Part 的关系异常（缺失目标、外部目标、类型不符、多条单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `PptxError('INVALID_<PART>')`（完整错误码定义见 [packages/pptx/src/errors.ts](../../../packages/pptx/src/errors.ts)；画布对象关系解引用错误见 [facade.md](./facade.md#4-关系解引用与错误边界)）。
 - **非单 Part 1:1 的特例错误码**：
 
 | `PptxError.code` | 触发条件 |
@@ -146,3 +153,4 @@ flowchart TB
 5. [slide-master.md](../../research/pptx/slide-master.md)：母版颜色映射、版式引用、文本样式（`txStyles`）与主题关系。
 6. [notes-slide.md](../../research/pptx/notes-slide.md)：备注页关系、根级声明与演讲者备注占位符。
 7. [notes-handout-master.md](../../research/pptx/notes-handout-master.md)：备注与讲义母版的关系、画布、颜色映射与备注文本样式。
+8. [presentation-properties.md](../../research/pptx/presentation-properties.md)：属性 Part 的定位、打印设置和窗口放映范围。

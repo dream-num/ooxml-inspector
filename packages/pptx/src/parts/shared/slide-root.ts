@@ -8,6 +8,7 @@ import { PptxError } from '../../errors.js';
 import { SlideContext } from '../common-slide/context.js';
 
 const errorCodes = {
+    presentationPr: 'INVALID_PRESENTATION_PROPERTIES',
     sldLayout: 'INVALID_SLIDE_LAYOUT',
     sldMaster: 'INVALID_SLIDE_MASTER',
     handoutMaster: 'INVALID_HANDOUT_MASTER',
@@ -15,7 +16,7 @@ const errorCodes = {
     notes: 'INVALID_NOTES_SLIDE',
 } as const;
 
-/** 版式、母版与备注页共用根节点校验与按需 XML 快照。 */
+/** 演示文稿属性、版式、母版与备注页共用根节点校验与按需 XML 快照。 */
 export function readSlideRoot<T>(
     part: Part,
     name: keyof typeof errorCodes,
