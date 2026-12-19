@@ -163,3 +163,46 @@ describe('绘图文本的字符格式', () => {
         );
     });
 });
+
+describe('文字效果声明', () => {
+    it.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])(
+        '区分省略和空列表，独立读取默认、片段与段尾效果 %s',
+        (ns) => {
+            const body = text(
+                `<a:pPr><a:defRPr><a:effectLst><a:glow rad="12700"><a:schemeClr val="accent1"/></a:glow></a:effectLst></a:defRPr></a:pPr>
+ <a:r><a:rPr><a:noFill/><a:effectLst/><a:highlight><a:srgbClr val="445566"/></a:highlight></a:rPr><a:t>A</a:t></a:r>
+ <a:r><a:rPr/><a:t>B</a:t></a:r>
+ <a:endParaRPr><a:effectLst><a:outerShdw dist="76200"><a:srgbClr val="000000"/></a:outerShdw><a:softEdge rad="0"/></a:effectLst></a:endParaRPr>`,
+                ns,
+            );
+            const paragraph = body.paragraphs[0];
+            expect(paragraph?.pPr?.defRPr?.effectLst?.glow).toMatchObject({
+                rad: 12700,
+                color: { type: 'schemeClr', val: 'accent1' },
+            });
+            expect(paragraph?.runs[0]?.rPr?.effectLst).toStrictEqual({
+                glow: undefined,
+                outerShdw: undefined,
+                softEdge: undefined,
+            });
+            expect(paragraph?.runs[1]?.rPr?.effectLst).toBeUndefined();
+            expect(paragraph?.endParaRPr?.effectLst).toMatchObject({
+                outerShdw: { dist: 76200 },
+                softEdge: { rad: 0 },
+            });
+            expect(drawingTextBodyToPlainText(body)).toBe('AB');
+        },
+    );
+    it.each([
+        '<a:effectLst/><a:effectDag/>',
+        '<a:effectLst/><a:effectLst/>',
+        '<a:effectLst/><a:noFill/>',
+        '<a:effectLst><a:softEdge/></a:effectLst>',
+        '<a:effectLst><a:glow/></a:effectLst>',
+        '<a:effectLst><a:softEdge rad="1"/><a:blur/></a:effectLst>',
+    ])('按宿主路径拒绝效果声明错误 %s', (children) => {
+        expect(() => props('', children)).toThrow(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
+        );
+    });
+});
