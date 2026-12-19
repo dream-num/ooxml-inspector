@@ -95,6 +95,7 @@ describe('PowerPoint 原生画布', () => {
             type: 'bgPr',
             bwMode: undefined,
             shadeToTitle: undefined,
+            effectLst: { glow: undefined, outerShdw: undefined, softEdge: undefined },
             fill: { type: 'solidFill', color: { type: 'srgbClr', val: 'F0F8FF' } },
         });
         const [box, frame] = slide.spTree.children;

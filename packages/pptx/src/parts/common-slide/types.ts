@@ -1,6 +1,7 @@
 import type {
     DrawingBlipFill,
     DrawingColor,
+    DrawingEffectList,
     DrawingFill,
     DrawingGroupShapeProperties,
     DrawingMedia,
@@ -57,6 +58,8 @@ export type SlideBackground =
           readonly bwMode: BlackWhiteMode | undefined;
           readonly shadeToTitle: boolean | undefined;
           readonly fill: DrawingFill;
+          /** 直接声明的 a:effectLst，显式空列表仍保留对象。 */
+          readonly effectLst: DrawingEffectList | undefined;
           readonly extLst: readonly CommonSlideExtension[];
       }
     | {

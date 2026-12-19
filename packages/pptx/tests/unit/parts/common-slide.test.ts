@@ -80,6 +80,42 @@ describe('公共幻灯片画布', () => {
             extLst: [{ uri: 'x' }],
         });
     });
+    it.each([false, true])('直接背景区分效果列表声明与省略 strict=%s', (strict) => {
+        const background = (effects: string) =>
+            parse(`<p:bg><p:bgPr><a:noFill/>${effects}</p:bgPr></p:bg>${tree()}`, '', strict).bg;
+        expect(background('')).toMatchObject({ type: 'bgPr', effectLst: undefined });
+        expect(background('<a:effectDag/>')).toMatchObject({ effectLst: undefined });
+        expect(background('<a:effectLst/>')).toMatchObject({
+            effectLst: { glow: undefined, outerShdw: undefined, softEdge: undefined },
+        });
+        const color = '<a:schemeClr val="accent1"/>';
+        const effects = `<a:glow rad="0">${color}</a:glow><a:outerShdw dist="50" sx="80%">${color}</a:outerShdw><a:softEdge rad="12"/>`;
+        expect(background(`<a:effectLst>${effects}</a:effectLst>`)).toMatchObject({
+            effectLst: {
+                glow: { rad: 0, color: { type: 'schemeClr', val: 'accent1' } },
+                outerShdw: { dist: 50, sx: 80000 },
+                softEdge: { rad: 12 },
+            },
+        });
+    });
+    it.each([
+        '<a:glow/>',
+        '<a:softEdge/>',
+        '<a:softEdge rad="1"/><a:blur/>',
+        '<a:softEdge rad="1"/>'.repeat(2),
+    ])('背景效果错误保留宿主路径与原因 %#', (body) => {
+        expect(() =>
+            parse(
+                `<p:bg><p:bgPr><a:noFill/><a:effectLst>${body}</a:effectLst></p:bgPr></p:bg>${tree()}`,
+            ),
+        ).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_PRESENTATION',
+                path,
+                cause: expect.any(DrawingMlError),
+            }),
+        );
+    });
     it('主题背景允许省略颜色，保留索引上下界', () => {
         expect(parse(`<p:bg><p:bgRef idx="0"/></p:bg>${tree()}`).bg).toStrictEqual({
             type: 'bgRef',

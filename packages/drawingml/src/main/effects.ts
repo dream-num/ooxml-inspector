@@ -70,6 +70,7 @@ const EFFECT_ORDER = [
     'softEdge',
 ];
 
+/** 在 a:effectLst 开始标签处读取效果列表，复用宿主错误码与路径。 @public */
 export function readDrawingEffectList(
     r: XmlReader,
     dmlNs: string,

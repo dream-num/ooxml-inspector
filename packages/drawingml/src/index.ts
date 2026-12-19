@@ -123,6 +123,7 @@ export type {
     SchemeColorVal,
     SystemColorVal,
 } from './main/color.js';
+export { readDrawingEffectList } from './main/effects.js';
 export type {
     DrawingEffectList,
     DrawingGlow,
