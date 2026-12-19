@@ -60,3 +60,7 @@
 ## 8. 图形动画构建
 
 `readDrawingAnimationBuild` 在宿主容器内按传入的 DrawingML 命名空间读取唯一的 `a:bldDgm` 或 `a:bldChart`，以 `DrawingAnimationBuild.type` 区分。两者分别保留 `rev` 或 `animBg`，不补默认值。图示的 `bld` 枚举区别于 PresentationML 的同名元素，见[构建列表规范](../../research/pptx/timing.md#规范)。
+
+## 9. 图形动画目标
+
+`readDrawingAnimationTarget` 从宿主容器读取 [图示或图表目标](../../research/pptx/timing.md#时间节点与条件)。`DrawingAnimationTarget` 保留显式索引（包括 −1）、GUID 和构建步骤，不补默认值。时间节点使用 `parseDrawingPercentage` 与 `parsePositivePercentage` 读取有符号和非负百分比，两者沿用千分之一百分点单位。

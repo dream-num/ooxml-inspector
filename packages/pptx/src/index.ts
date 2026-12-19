@@ -109,6 +109,7 @@ export type {
     DrawingGroupTransform2D,
     DrawingLineProperties,
     DrawingAnimationBuild,
+    DrawingAnimationTarget,
     DrawingMedia,
     DrawingMlErrorCode,
     DrawingMlErrorOptions,
@@ -255,6 +256,17 @@ export type {
     SlideMasterPart,
     SlideMasterTextStyles,
 } from './parts/slide-master/index.js';
+export type {
+    SlideTimeNode,
+    SlideCommonTimeNode,
+    SlideCommonBehavior,
+    SlideCommonMediaNode,
+} from './parts/shared/time-nodes/types.js';
+export type {
+    SlideTimeCondition,
+    SlideTimeIteration,
+} from './parts/shared/time-nodes/conditions.js';
+export type { SlideTimeTarget, SlideShapeTarget } from './parts/shared/time-nodes/target.js';
 export type {
     SlideBuild,
     SlideBuildAlternateContent,

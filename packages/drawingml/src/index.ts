@@ -133,6 +133,8 @@ export {
     parseDrawingCoordinate,
     parseDrawingCoordinate32,
     parsePositiveFixedPercentage,
+    parseDrawingPercentage,
+    parsePositivePercentage,
     parsePositiveCoordinate,
     readDrawingGroupTransform2D,
     readDrawingPoint2D,
@@ -335,3 +337,7 @@ export type {
     DrawingTableCellBorderStyle,
     DrawingTableLineStyle,
 } from './main/table-styles.js';
+export {
+    readDrawingAnimationTarget,
+    type DrawingAnimationTarget,
+} from './main/animation-target.js';

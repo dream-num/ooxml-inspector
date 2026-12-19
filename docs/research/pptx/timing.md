@@ -1,4 +1,4 @@
-# 幻灯片动画构建列表
+# 幻灯片动画时间节点与构建列表
 
 `p:timing` 中的时间节点描述动画行为，构建列表描述形状、段落或图形子元素如何分组。两者可独立省略。
 
@@ -13,6 +13,16 @@
 - `p:bldGraphic` 内的 `p:bldAsOne` 和 `p:bldSub` 必选其一。后者只含一个 `a:bldDgm` 或 `a:bldChart`，二者的 `bld` 默认 allAtOnce。前者还支持 one、lvlOne、lvlAtOnce，`rev` 默认假。后者还支持 series、category、seriesEl、categoryEl，`animBg` 默认真。
 
 Part 3 §10.2.1–3 定义 `mc:AlternateContent` 的选择和回退。一个选择分支的 `Requires` 可以列出多个命名空间前缀。
+
+### 时间节点与条件
+
+对照 ECMA-376 第四版 Part 1 §19.5.7–8、§19.5.22–25、§19.5.29–33、§19.5.37–40、§19.5.49–56、§19.5.64–87、§19.5.91 和两套 `pml.xsd`。
+
+- `tnLst`、`childTnLst`、`subTnLst` 均为 `CT_TimeNodeList`。列表出现时至少有一个节点，可混排并行、顺序、互斥、八种行为（含命令与设置）以及音视频。并行、顺序和互斥节点各有一个 `cTn`。顺序节点在其后还允许前向与后向条件列表。
+- `cTn` 的属性均可省略。可选子元素依次为起止条件列表、结束同步、迭代、子节点列表与子时间节点列表。`dur`、`repeatDur`、`repeatCount` 和条件的 `delay` 使用 `ST_TLTime`，取无符号整数或 indefinite。前两者与延迟以毫秒计，重复次数以千分之一次计，默认 1000。`presetID`、`presetSubtype`、`bldLvl` 为有符号整数，`id`、`grpId` 无符号。
+- 条件列表至少含一个 `cond`，条件可以省略触发源，或选择目标、时间节点 ID、运行时节点之一。迭代间隔必须选择 `tmAbs` 或 `tmPct`。`spd` 可为负，`tmPct` 为非负百分比，`accel`、`decel` 与媒体音量为固定非负百分比。Strict 使用百分数字面量，Transitional 也允许千分之一百分点整数。
+- 行为的 `cBhvr` 和媒体的 `cMediaNode` 均先声明一个 `cTn` 和一个 `tgtEl`。前者可再声明非空属性名列表。目标为幻灯片、声音、墨迹或形状。`spTgt/@spid` 是无符号整数，墨迹和子形状的 `spid` 是 `ST_ShapeID`（token）。文本目标可省略范围，也可选择字符或段落范围，起止索引均必填。
+- §20.1.2.2.3、§20.1.2.2.12 和附录 A.4.1 的 `CT_AnimationElementChoice` 要求图形目标二选一。图表的 `bldStep` 必填，系列与类别索引为可选有符号整数，默认 −1。图示可省略 GUID 和 `bldStep`。
 
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
@@ -37,6 +47,19 @@ Part 3 §10.2.1–3 定义 `mc:AlternateContent` 的选择和回退。一个选�
 
 将[按段落构建样张](../../../packages/pptx/tests/fixtures/powerpoint-native/timing/paragraph-build.pptx)第 2 页唯一的 `bldP` 包进 `mc:AlternateContent`，在 `mc:Choice Requires="p14"` 与 `mc:Fallback` 内各放一份相同的原始条目，`p14` 绑定到 `http://schemas.microsoft.com/office/powerpoint/2010/main`。另一份输入在包装前再加一份直接条目。两份均无提示打开，重存只剩一条直接的 `bldP`。两分支内容相同，不能据此推断客户端选中了哪一支。
 
+### 时间节点边界
+
+[按段落构建样张](../../../packages/pptx/tests/fixtures/powerpoint-native/timing/paragraph-build.pptx)第 2 页的并行根节点包含主序列，嵌套的点击效果含 `set`，目标为形状 2 的第 0 段，属性名为 `style.visibility`。每次只修改第 2 页的一处声明并核对重存 XML。
+
+| 输入 | 打开与重存 |
+| --- | --- |
+| 将 `set/cBhvr/cTn` 的 `dur` 从 1 改为 0 | 无提示，保留 0 |
+| 在同一节点添加 `repeatCount="2500"` | 无提示，保留 2500 |
+| 在同一节点添加 `accel="100000"` | 无提示，保留 100000 |
+| 移除同一节点的 `id="6"` | 无提示，重存补回 6 |
+| 将节点 3 开始条件的 `delay` 从 indefinite 改为 750 | 无提示，保留 750 |
+| 将整个 `tnLst` 替换为空列表，保留构建列表 | 提示修复，取消，未重存 |
+
 ## 未实测范围
 
-此处只观察文件读写，未实测放映顺序、图示、图表、模板、版式或母版动画、Strict 写出、Windows 与网页版。
+此处只观察文件读写，未实测放映顺序、媒体与墨迹目标、兼容分支中的时间节点、图示、图表、模板、版式或母版动画、Strict 写出、Windows 与网页版。
