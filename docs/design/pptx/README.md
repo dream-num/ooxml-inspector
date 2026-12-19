@@ -132,6 +132,8 @@ flowchart TB
 
 `prnPr` 与 `showPr` 保留打印、放映声明。放映方式和范围是两个独立的可选选择组，不用 `firstSlideNum` 改写范围，不解引用自定义放映。画笔颜色与最近颜色复用 DrawingML，`clrMru` 省略时为 `undefined`，显式空容器为 `[]`，保持文档顺序和重复项。仅 Transitional 接受开头的 `htmlPubPr` 与 `webPr`，校验位置和基数后跳过，内容可经 `xmlDocument()` 查看。
 
+仅在属性 Part 根级 `extLst` 识别[图片保存设置](../../research/pptx/presentation-properties.md#图片保存设置)。按扩展 URI 与 `p14` 元素名匹配，`discardImageEditData` 和 `defaultImageDpi` 分别保留显式布尔值和无符号整数。不归并重复条目，不从 DPI 声明推算图片分辨率。其他 URI 的条目按 `type: 'unknown'` 保留节点。
+
 ## 4. 错误边界（`PptxError` 与下层错误透出）
 
 - **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。

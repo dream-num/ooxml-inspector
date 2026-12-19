@@ -11,6 +11,15 @@
 - §19.2.1.30 的放映设置中，放映模式、幻灯片选择、画笔颜色和扩展列表均可省略。可选布尔属性 `loop`、`showNarration` 默认假，`showAnimation`、`useTimings` 默认真。模式可选演讲者、浏览或展台之一。浏览模式的 `showScrollbar` 默认真。§19.2.1.18 的展台重启时长是无符号 32 位整数，单位毫秒，默认 300000。范围可选全部、起止索引或自定义放映 ID（必填无符号 32 位整数）。§19.2.1.38 的 `st` 与 `end` 均必填，类型 `ST_Index` 基于无符号 32 位整数。
 - §19.2.1.23 的 `penClr` 必含一个 DrawingML 颜色。§19.2.1.4 的 `clrMru` 按附录 A.4.1 的 `CT_ColorMRU` 可含零到多个颜色。
 
+### 图片保存设置
+
+[MS-PPTX §2.2.7](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/3c206095-ec1d-44a8-a21d-77796c03d59e) 在 `presentationPr/extLst` 下定义两类扩展。两者都使用 [PowerPoint 2010 命名空间](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/cc915728-85a4-46a0-a07c-eb5416a5762e)。
+
+| 扩展 URI | 元素 | 必填的 val |
+| --- | --- | --- |
+| `{E76CE94A-603C-4142-B9EB-6D1370010A27}` | `p14:discardImageEditData` | [§2.3.3.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/adc484a1-6e66-459b-a53b-74ff23ad806c) 的布尔值，表示保存时是否丢弃图片编辑数据 |
+| `{D31A062A-798A-4329-ABDD-BBA856620510}` | `p14:defaultImageDpi` | [§2.3.3.3](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-pptx/50991946-13ca-4ee4-8efb-20d8f4770a17) 的无符号 32 位整数，表示保存图片时使用的默认 DPI |
+
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
 ### 原生写出
@@ -25,6 +34,8 @@
 
 - 在 `showPr` 前插入 `<p:prnPr prnWhat="notes" clrMode="gray" frameSlides="1" scaleToFitPaper="1" hiddenSlides="1"/>`。无提示打开，重存保留五个属性值。
 - 移除属性 Part 以及对应的主文稿关系与内容类型覆盖项。无提示打开，重存重新生成属性 Part，根下只有扩展列表，原放映设置未恢复。
+
+[两页演示文稿](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx) 的原生 `discardImageEditData` 值为 0，`defaultImageDpi` 为 32767。分别只将前者改为 1，或将后者改为 0、220、4294967295。四个独立副本均无提示打开，重存后每个修改值均原样保留。未验证实际图片重采样或编辑数据的去留。
 
 ## 未实测范围
 

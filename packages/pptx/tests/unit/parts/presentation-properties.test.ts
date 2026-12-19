@@ -43,7 +43,8 @@ it.each([false, true])('保留两类设置、最近颜色和各层扩展，Stric
         clrMru: [{ val: '112233' }, { val: 'accent2' }, { val: '112233' }],
         extLst: [{ uri: 'u' }],
     });
-    expect(model.extLst[0]?.node.children()[0]?.namespace).toBe('urn:test');
+    const entry = model.extLst[0];
+    expect(entry?.type === 'unknown' && entry.node.children()[0]?.namespace).toBe('urn:test');
 });
 it('区分空 Part、显式空容器与默认值', () => {
     expect(read('')).toMatchObject({
@@ -122,4 +123,44 @@ it('保留底层颜色错误原因并透传 XML 错误', () => {
         expect.objectContaining({ cause: expect.any(DrawingMlError) }),
     );
     expect(() => read('<p:showPr>')).toThrow(XmlError);
+});
+
+const discard = '{E76CE94A-603C-4142-B9EB-6D1370010A27}';
+const dpi = '{D31A062A-798A-4329-ABDD-BBA856620510}';
+function image(uri: string, body: string) {
+    return `<p:ext uri=" ${uri} " xmlns:i="http://schemas.microsoft.com/office/powerpoint/2010/main">${body}</p:ext>`;
+}
+it.each([true, false])(
+    '仅在属性 Part 根级识别图片设置，保留重复声明和未知扩展，Strict=%s',
+    (strict) => {
+        const zero = image(dpi, '<i:defaultImageDpi val="0"/>');
+        const unknown = image('other', '<i:defaultImageDpi/>');
+        const props = read(
+            `<p:prnPr><p:extLst>${zero}</p:extLst></p:prnPr><p:extLst>${zero}${unknown}${image(discard, '<i:discardImageEditData val="true"/>')}${image(dpi, '<i:defaultImageDpi val="4294967295"/>')}</p:extLst>`,
+            strict,
+        );
+        expect(props.prnPr?.extLst[0]?.node.children()[0]?.name).toBe('defaultImageDpi');
+        expect(props.extLst).toMatchObject([
+            { type: 'defaultImageDpi', uri: dpi, val: 0 },
+            { type: 'unknown', uri: 'other' },
+            { type: 'discardImageEditData', uri: discard, val: true },
+            { type: 'defaultImageDpi', uri: dpi, val: 4294967295 },
+        ]);
+    },
+);
+it.each([
+    image(dpi, ''),
+    image(dpi, '<p:defaultImageDpi val="1"/>'),
+    image(dpi, '<i:discardImageEditData val="1"/>'),
+    image(dpi, '<i:defaultImageDpi/>'),
+    image(dpi, '<i:defaultImageDpi val="4294967296"/>'),
+    image(dpi, '<i:defaultImageDpi val="-1"/>'),
+    image(dpi, '<i:defaultImageDpi val="1"/><i:defaultImageDpi val="2"/>'),
+    image(discard, '<i:discardImageEditData val="2"/>'),
+    image(discard, '<i:discardImageEditData/>'),
+    image(discard, '<i:discardImageEditData val="0"><i:child/></i:discardImageEditData>'),
+])('拒绝图片设置中的结构或属性错误 %#', (item) => {
+    expect(() => read(`<p:extLst>${item}</p:extLst>`)).toThrowError(
+        expect.objectContaining({ code: 'INVALID_PRESENTATION_PROPERTIES', path: '/test.xml' }),
+    );
 });
