@@ -49,7 +49,9 @@ describe('PartDiagnostic shared helpers and DrawingMlPartModel contract', () => 
             EMPTY_DIAGNOSTICS,
         );
         const second: PartDiagnostic = {
-            code: 'SHORT_HEX_RGB',
+            code: 'INVALID_VALUE',
+            element: 'color',
+            attribute: 'rgb',
             path: '/xl/styles.xml',
             message: '6-digit rgb on <color>',
             rawValue: '000000',
@@ -64,7 +66,9 @@ describe('PartDiagnostic shared helpers and DrawingMlPartModel contract', () => 
 
         // Guard against V8 call-stack overflow when aggregating large diagnostic arrays
         const huge: PartDiagnostic[] = Array.from({ length: 200_000 }, (_, i) => ({
-            code: 'ABSOLUTE_CELL_REF',
+            code: 'INVALID_VALUE',
+            element: 'autoFilter',
+            attribute: 'ref',
             path: '/xl/worksheets/sheet1.xml',
             message: `diag ${i}`,
         }));
@@ -126,24 +130,48 @@ describe('PartDiagnostic shared helpers and DrawingMlPartModel contract', () => 
 
         const ctx = new PartParseContext('/ppt/presentation.xml');
         ctx.warn('OUT_OF_ORDER_ELEMENT', '<p:notesMasterIdLst> after <p:sldIdLst>');
-        ctx.warn('INVALID_ENUM_VALUE', 'Unknown sldSz/@type', 'wide');
+        ctx.warn('INVALID_VALUE', 'Unknown sldSz/@type', {
+            element: 'sldSz',
+            attribute: 'type',
+            rawValue: 'wide',
+        });
 
-        expect(ctx.diagnostics()).toEqual([
+        expect(ctx.diagnostics()).toStrictEqual([
             {
                 code: 'OUT_OF_ORDER_ELEMENT',
                 path: '/ppt/presentation.xml',
                 message: '<p:notesMasterIdLst> after <p:sldIdLst>',
             },
             {
-                code: 'INVALID_ENUM_VALUE',
+                code: 'INVALID_VALUE',
+                element: 'sldSz',
+                attribute: 'type',
                 path: '/ppt/presentation.xml',
                 message: 'Unknown sldSz/@type',
                 rawValue: 'wide',
             },
         ]);
-        const first = ctx.diagnostics()[0];
-        expect(first).toBeDefined();
-        expect(first !== undefined && 'rawValue' in first).toBe(false);
+    });
+
+    it('元素级诊断省略属性和原值，元素文本诊断保留空字符串', () => {
+        const ctx = new PartParseContext('/part.xml');
+        ctx.warn('UNEXPECTED_ELEMENT', 'Unexpected child', { element: 'child' });
+        ctx.warn('INVALID_VALUE', 'Empty text', { element: 'label', rawValue: '' });
+        expect(ctx.diagnostics()).toStrictEqual([
+            {
+                code: 'UNEXPECTED_ELEMENT',
+                path: ctx.path,
+                message: 'Unexpected child',
+                element: 'child',
+            },
+            {
+                code: 'INVALID_VALUE',
+                path: ctx.path,
+                message: 'Empty text',
+                element: 'label',
+                rawValue: '',
+            },
+        ]);
     });
 
     it('PartStore caches by (parse, path), supports loadWith/hasCached, and aggregates diagnostics', () => {
@@ -151,7 +179,9 @@ describe('PartDiagnostic shared helpers and DrawingMlPartModel contract', () => 
         expect(store.diagnostics()).toBe(EMPTY_DIAGNOSTICS);
 
         const rootDiag: PartDiagnostic = {
-            code: 'INVALID_ENUM_VALUE',
+            code: 'INVALID_VALUE',
+            element: 'sldSz',
+            attribute: 'type',
             path: '/ppt/presentation.xml',
             message: 'Unknown sldSz/@type',
             rawValue: 'wide',
@@ -167,7 +197,9 @@ describe('PartDiagnostic shared helpers and DrawingMlPartModel contract', () => 
 
         let parseACalls = 0;
         const diagA: PartDiagnostic = {
-            code: 'SHORT_HEX_RGB',
+            code: 'INVALID_VALUE',
+            element: 'color',
+            attribute: 'rgb',
             path: partA.path,
             message: '6-digit rgb',
             rawValue: '000000',

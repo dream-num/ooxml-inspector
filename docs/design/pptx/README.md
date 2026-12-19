@@ -64,8 +64,8 @@ flowchart TB
 - 扩展：`extLst: readonly PresentationExtension[]`（未建模扩展保留为 `UnknownExtension`）；
 - 未建模可选区块（`smartTags`、`embeddedFontLst`、`custShowLst`、`photoAlbum`、`custDataLst`、`kinsoku`、`modifyVerifier`）：解析时校验顺序与单次出现约束后跳过，调用方可通过 `xmlDocument()` 无损读取；
 - **第 3 级第三方兼容（[桌面 PowerPoint 16 实测](../../research/pptx/presentation.md#边界输入读取与重存)）**：
-  - 放行 `<p:notesMasterIdLst>` 乱序出现在 `<p:sldIdLst>` 等后续兄弟之后、`<p:extLst>` 之前（保留 `notesMasterId` 并记录 `OUT_OF_ORDER_ELEMENT` 诊断；仍拒绝重复出现或位于 `<p:extLst>` 之后）；
-  - 放行 `<p:sldSz>` 非空非标 `type` 值（如 `type="wide"`）：`sldSz.type` 置为 `undefined` 保持公开枚举纯净，原始值记录于 `INVALID_ENUM_VALUE` 诊断的 `rawValue`（空白串仍抛错）。
+  - 放行 `<p:notesMasterIdLst>` 乱序出现在 `<p:sldIdLst>` 等后续兄弟之后、`<p:extLst>` 之前（保留 `notesMasterId` 并记录 `OUT_OF_ORDER_ELEMENT` 诊断（`element: 'notesMasterIdLst'`）；仍拒绝重复出现或位于 `<p:extLst>` 之后）；
+  - 放行 `<p:sldSz>` 非空非标 `type` 值（如 `type="wide"`）：`sldSz.type` 置为 `undefined` 保持公开枚举纯净，原始值记录于 `INVALID_VALUE` 诊断（`element: 'sldSz'`、`attribute: 'type'`）的 `rawValue`（空白串仍抛错）。
 
 ### 3.2 公共画布 `CommonSlideData`（`p:cSld`）
 

@@ -407,9 +407,9 @@ export function readAutoFilter(
         }
         if (parsed.hadAbsolute) {
             ctx?.warn(
-                'ABSOLUTE_CELL_REF',
+                'INVALID_VALUE',
                 `Absolute cell reference ${JSON.stringify(rawRef)} on <autoFilter>/@ref in ${partPath}`,
-                rawRef,
+                { element: 'autoFilter', attribute: 'ref', rawValue: rawRef },
             );
             ref = rawRef;
         } else {

@@ -35,7 +35,7 @@
 以下通则适用于本包全部 Part Model 与共享读取器，子专题文档不再逐条重复（完整公开类型与字段以 `dist/*.d.ts` 为单一事实源）：
 
 - **忠实声明与零跨 Part 推导**：可选属性与单个可选子元素省略时为 `undefined`；不查主题样式矩阵、不合并效果/颜色变体、不解析关系目标或推导渲染坐标。
-- **扩展、诊断与按需 XML Tree**：独立 Part 实现 `DrawingMlPartModel`（`path`、`rawPart`、`diagnostics: readonly PartDiagnostic[]` 与懒解析缓存的 `xmlDocument()`），共享 `PartDiagnostic` / `PartDiagnosticCode` 类型由本包定义并供格式包重导出。已建模 `<extLst>` 分支按 URI 匹配（GUID 类 URI 忽略大小写匹配并保留原文）；未建模扩展以 `UnknownDrawingExtension`（含独立 `XmlNode`）无损保留，允许真实 Excel 写出的零子元素自闭合 `<ext uri="..."/>`。
+- **扩展、诊断与按需 XML Tree**：独立 Part 实现 `DrawingMlPartModel`（`path`、`rawPart`、`diagnostics: readonly PartDiagnostic[]` 与懒解析缓存的 `xmlDocument()`），共享 `PartDiagnostic` / `PartDiagnosticCode` 类型由本包定义并供格式包重导出。`PartParseContext.warn(code, message, detail?)` 绑定当前 Part 路径，按[统一诊断约定](../architecture.md#part-model-校验宽严分级)记录 `element`、`attribute` 与 `rawValue`。已建模 `<extLst>` 分支按 URI 匹配（GUID 类 URI 忽略大小写匹配并保留原文）；未建模扩展以 `UnknownDrawingExtension`（含独立 `XmlNode`）无损保留，允许真实 Excel 写出的零子元素自闭合 `<ext uri="..."/>`。
 - **错误边界**：
   - 结构、顺序、互斥、必填项或词法范围违规立即抛出 `DrawingMlError`（`INVALID_THEME` / `INVALID_DRAWING` / `INVALID_CHART`）。
   - `parseChartPart`、`parseChartExPart`、`parseChartStylePart`、`parseChartColorStylePart` 与共享 `a:` 读取器遇到畸形 XML 或非法 UTF-8 时原样透出 `XmlError`；`parseThemePart` 会将 XML 语法错误包装为 `DrawingMlError('INVALID_THEME', ..., { cause })`。

@@ -13,7 +13,7 @@ function zipFiles(entries: Record<string, string>): Uint8Array {
 }
 
 describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', () => {
-    it('放行 <autoFilter ref> 中的绝对引用 $ 标记并保留原文与 ABSOLUTE_CELL_REF 诊断', () => {
+    it('放行 <autoFilter ref> 中的绝对引用 $ 标记并保留原文与 INVALID_VALUE 诊断', () => {
         const bytes = zipFiles({
             '[Content_Types].xml': `<Types xmlns="${CT_NS}">
                 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -30,7 +30,9 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
         expect(ws?.parts.worksheet.autoFilter?.ref).toBe('$A$1:$H$1517');
         expect(ws?.parts.worksheet.diagnostics).toEqual([
             expect.objectContaining({
-                code: 'ABSOLUTE_CELL_REF',
+                code: 'INVALID_VALUE',
+                element: 'autoFilter',
+                attribute: 'ref',
                 path: '/xl/worksheets/sheet1.xml',
                 rawValue: '$A$1:$H$1517',
             }),
@@ -38,7 +40,7 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
         expect(wb.diagnostics()).toEqual(ws?.parts.worksheet.diagnostics);
     });
 
-    it('放行 PivotTable <location ref> 中的绝对引用 $ 标记并保留原文与 ABSOLUTE_CELL_REF 诊断', () => {
+    it('放行 PivotTable <location ref> 中的绝对引用 $ 标记并保留原文与 INVALID_VALUE 诊断', () => {
         const bytes = zipFiles({
             '[Content_Types].xml': `<Types xmlns="${CT_NS}">
                 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -57,7 +59,9 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
         expect(pt?.location.ref).toBe('$A$3:$I$9');
         expect(pt?.diagnostics).toEqual([
             expect.objectContaining({
-                code: 'ABSOLUTE_CELL_REF',
+                code: 'INVALID_VALUE',
+                element: 'location',
+                attribute: 'ref',
                 path: '/xl/pivotTables/pivotTable1.xml',
                 rawValue: '$A$3:$I$9',
             }),
@@ -142,14 +146,16 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
         expect(ws?.parts.worksheet.customSheetViews[0]?.autoFilter?.ref).toBe('$A$1:$B$5');
         expect(table?.autoFilter?.ref).toBe('$A$1:$B$5');
         expect(pt?.filters?.filters[0]?.autoFilter.ref).toBe('$A$1:$B$5');
-        expect(wb.diagnostics().map((d) => [d.code, d.path, d.rawValue])).toEqual([
-            ['ABSOLUTE_CELL_REF', '/xl/worksheets/sheet1.xml', '$A$1:$B$5'],
-            ['ABSOLUTE_CELL_REF', '/xl/tables/table1.xml', '$A$1:$B$5'],
-            ['ABSOLUTE_CELL_REF', '/xl/pivotTables/pivotTable1.xml', '$A$1:$B$5'],
+        expect(
+            wb.diagnostics().map((d) => [d.code, d.path, d.element, d.attribute, d.rawValue]),
+        ).toEqual([
+            ['INVALID_VALUE', '/xl/worksheets/sheet1.xml', 'autoFilter', 'ref', '$A$1:$B$5'],
+            ['INVALID_VALUE', '/xl/tables/table1.xml', 'autoFilter', 'ref', '$A$1:$B$5'],
+            ['INVALID_VALUE', '/xl/pivotTables/pivotTable1.xml', 'autoFilter', 'ref', '$A$1:$B$5'],
         ]);
     });
 
-    it('放行 xl/styles.xml 中的 6 位 hex rgb，保留原文、记录 SHORT_HEX_RGB 并由 Facade 正确解析 6 位 RRGGBB', () => {
+    it('放行 xl/styles.xml 中的 6 位 hex rgb，保留原文、记录 INVALID_VALUE 并由 Facade 正确解析 6 位 RRGGBB', () => {
         const bytes = zipFiles({
             '[Content_Types].xml': `<Types xmlns="${CT_NS}">
                 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -185,11 +191,13 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
         expect(styles?.fills[0]?.patternFill?.fgColor?.rgb).toBe('c4c4c4');
         expect(styles?.borders[0]?.left?.color?.rgb).toBe('FFFFFF');
         expect(styles?.colors?.indexedColors[0]?.rgb).toBe('123456');
-        expect(styles?.diagnostics.map((d) => [d.code, d.rawValue])).toEqual([
-            ['SHORT_HEX_RGB', '000000'],
-            ['SHORT_HEX_RGB', ' c4c4c4 '],
-            ['SHORT_HEX_RGB', 'FFFFFF'],
-            ['SHORT_HEX_RGB', '123456'],
+        expect(
+            styles?.diagnostics.map((d) => [d.code, d.element, d.attribute, d.rawValue]),
+        ).toEqual([
+            ['INVALID_VALUE', 'color', 'rgb', '000000'],
+            ['INVALID_VALUE', 'fgColor', 'rgb', ' c4c4c4 '],
+            ['INVALID_VALUE', 'color', 'rgb', 'FFFFFF'],
+            ['INVALID_VALUE', 'rgbColor', 'rgb', '123456'],
         ]);
 
         // Facade resolves 6-digit RGB directly without stripping leading 2 chars

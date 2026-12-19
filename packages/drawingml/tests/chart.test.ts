@@ -1240,6 +1240,7 @@ describe('第三方图表非标兼容与 PartDiagnostic（#178 / #177 #3）', ()
         expect(parsed.diagnostics).toEqual([
             expect.objectContaining({
                 code: 'CONFLICTING_ELEMENTS',
+                element: 'dLbls',
                 path: '/xl/charts/chart1.xml',
             }),
         ]);
@@ -1268,6 +1269,7 @@ describe('第三方图表非标兼容与 PartDiagnostic（#178 / #177 #3）', ()
         expect(reversed.diagnostics).toEqual([
             expect.objectContaining({
                 code: 'CONFLICTING_ELEMENTS',
+                element: 'dLbls',
                 path: '/xl/charts/chart1.xml',
             }),
         ]);
@@ -1300,6 +1302,7 @@ describe('第三方图表非标兼容与 PartDiagnostic（#178 / #177 #3）', ()
         expect(parsed.diagnostics).toEqual([
             expect.objectContaining({
                 code: 'OUT_OF_ORDER_ELEMENT',
+                element: 'dLblPos',
                 path: '/xl/charts/chart1.xml',
             }),
         ]);

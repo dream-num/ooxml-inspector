@@ -263,10 +263,13 @@ describe('parsePresentationPart', () => {
         expect(model.diagnostics).toEqual([
             expect.objectContaining({
                 code: 'OUT_OF_ORDER_ELEMENT',
+                element: 'notesMasterIdLst',
                 path: '/ppt/presentation.xml',
             }),
             expect.objectContaining({
-                code: 'INVALID_ENUM_VALUE',
+                code: 'INVALID_VALUE',
+                element: 'sldSz',
+                attribute: 'type',
                 path: '/ppt/presentation.xml',
                 rawValue: ' wide ',
             }),

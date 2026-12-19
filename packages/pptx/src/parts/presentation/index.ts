@@ -433,9 +433,9 @@ function readSlideSize(
             type = trimmed as SlideSizeType;
         } else {
             ctx.warn(
-                'INVALID_ENUM_VALUE',
+                'INVALID_VALUE',
                 `Non-standard sldSz/@type ${JSON.stringify(rawType)} in ${partPath}`,
-                rawType,
+                { element: 'sldSz', attribute: 'type', rawValue: rawType },
             );
         }
     }
@@ -606,6 +606,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
                     ctx.warn(
                         'OUT_OF_ORDER_ELEMENT',
                         `Out-of-order <p:notesMasterIdLst> inside <presentation> in ${partPath}`,
+                        { element: 'notesMasterIdLst' },
                     );
                 } else {
                     lastStage = stage;
