@@ -63,6 +63,7 @@ function deck(changes: Record<string, string> = {}, strict = false) {
             (changes.masterRefs ??
                 rel('a', 'slideMaster', 'ma.xml') + rel('b', 'slideMaster', 'mb.xml')) +
             (changes.presentationTheme ?? rel('p', 'theme', 'ta.xml')) +
+            (changes.authorsRel ?? '') +
             (changes.viewRel ?? '') +
             (changes.propsRel ?? '') +
             (changes.tableStylesRel ?? ''),
@@ -94,7 +95,7 @@ function deck(changes: Record<string, string> = {}, strict = false) {
     const pres = openPresentation(zipSync(zip));
     const [first, second] = pres.slides();
     if (!first || !second) expect.fail('缺少幻灯片');
-    return { pres: pres.parts, slide: first.parts, second: second.parts };
+    return { presentation: pres, pres: pres.parts, slide: first.parts, second: second.parts };
 }
 function retry(load: () => unknown, code: string) {
     const error =
@@ -271,5 +272,40 @@ describe('视图属性关系', () => {
         rel('v', 'viewProps', 'custom.xml'),
     ])('延迟报告视图关系或目标错误，失败可重试 %#', (viewRel) => {
         retry(deck({ viewRel }).pres.viewProperties, 'INVALID_VIEW_PROPERTIES');
+    });
+});
+
+describe('现代批注作者关系', () => {
+    const type = 'http://schemas.microsoft.com/office/2018/10/relationships/authors';
+    const authorsRel = (target = 'OTHER.XML', external = false, id = 'u') =>
+        rel(id, 'authors', target, external).replace(`${OFFICE_REL_NS}/authors`, type);
+    const other =
+        '<authorLst xmlns="http://schemas.microsoft.com/office/powerpoint/2018/8/main"><author id="{a0000000-0000-4000-8000-000000000001}" name="" userId="fixture" providerId="provider"/></authorLst>';
+    it.each([true, false])('按微软关系 URI 定位、缓存并聚合作者诊断 strict=%s', (strict) => {
+        const { pres, presentation } = deck({ authorsRel: authorsRel(), other }, strict);
+        expect(presentation.diagnostics()).toEqual([]);
+        const model = pres.authors();
+        expect(model?.path).toBe('/other.xml');
+        expect(pres.authors()).toBe(model);
+        expect(presentation.diagnostics()).toMatchObject([
+            { path: '/other.xml', code: 'INVALID_VALUE', element: 'author', attribute: 'id' },
+        ]);
+    });
+    it('缺关系或仅有传统关系时不推测路径', () => {
+        expect(deck().pres.authors()).toBeUndefined();
+        expect(
+            deck({
+                authorsRel:
+                    rel('u', 'commentAuthors', 'other.xml') + rel('v', 'authors', 'other.xml'),
+            }).pres.authors(),
+        ).toBeUndefined();
+    });
+    it.each([
+        authorsRel('missing.xml'),
+        authorsRel('https://example.org/a.xml', true),
+        authorsRel() + authorsRel('other.xml', false, 'v'),
+        authorsRel('custom.xml'),
+    ])('延迟报告作者关系或目标错误，失败不缓存 %#', (value) => {
+        retry(deck({ authorsRel: value, other }).pres.authors, 'INVALID_AUTHORS');
     });
 });

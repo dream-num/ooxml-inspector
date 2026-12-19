@@ -319,3 +319,4 @@ export type {
     NotesTextViewProperties,
     ViewGuide,
 } from './parts/view-properties/index.js';
+export type { AuthorsPart, PresentationAuthor } from './parts/authors/index.js';

@@ -35,6 +35,7 @@ flowchart TB
 | --- | --- | --- | --- |
 | `ppt/presentation.xml` | `PresentationPart` | `pres.parts.presentation` | `openPresentation()` 时经根关系 `officeDocument` 流式解析 |
 | `ppt/presProps.xml` | `PresentationPropertiesPart` | `pres.parts.presentationProperties()` | 首次调用按主 Part 的 `presProps` 关系加载 |
+| `ppt/authors.xml` | `AuthorsPart` | `pres.parts.authors()` | 首次调用按主 Part 的现代批注作者关系加载 |
 | `ppt/viewProps.xml` | `ViewPropertiesPart` | `pres.parts.viewProperties()` | 首次调用按主 Part 的 `viewProps` 关系加载 |
 | `ppt/slides/slide*.xml` | `SlidePart` | `slide.parts.slide` | 首次访问该幻灯片；同演示文稿内按规范路径复用 |
 | `ppt/slideLayouts/slideLayout*.xml` | `SlideLayoutPart` | `pres.parts.slideLayouts()` / `slide.parts.slideLayout()` | 按需沿母版 `sldLayoutIds` 或单页关系加载；按路径复用 |
@@ -49,7 +50,7 @@ flowchart TB
 | `docProps/core.xml` | `CoreProperties` | `pres.parts.coreProperties()` | 首次调用；`Package` 缓存 |
 
 - 演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例；列表入口（`slideMasters()`、`slideLayouts()`、`charts()`、`chartExs()`）仅在全部成功后缓存数组。
-- 单条关系按 Strict / Transitional 类型匹配（ChartEx 除外，固定匹配 `http://schemas.microsoft.com/office/2014/relationships/chartEx`）；缺少匹配关系或前置 Part 时缓存并返回 `undefined`，前置加载、关系解析或目标解析失败均不缓存失败结果（可重试）。
+- 单条关系按 Strict / Transitional 类型匹配（ChartEx 与现代批注作者分别固定匹配 `http://schemas.microsoft.com/office/2014/relationships/chartEx` 与 `http://schemas.microsoft.com/office/2018/10/relationships/authors`）；缺少匹配关系或前置 Part 时缓存并返回 `undefined`，前置加载、关系解析或目标解析失败均不缓存失败结果（可重试）。
 - Facade 层公开契约、页码/隐藏语义、MCE 展开清单与对象关系解引用见 [Facade 专项设计](./facade.md)。
 
 ## 3. Part Model 关键规则
@@ -161,6 +162,10 @@ flowchart TB
 
 缩放沿用 DrawingML 的 `DrawingScale2D`，分子和分母分别为十进制字符串。保留零分母，不按重存结果改写比例。参考线位置区分整数与带单位的长度，大纲条目只记录关系 ID。参考线和大纲页列表省略时为 `undefined`，显式空容器为 `[]`。
 
+### 3.9 `AuthorsPart`（`p188:authorLst`）
+
+[现代批注作者](../../research/pptx/authors.md)与传统 `commentAuthors` 分开。只读取作者声明，不解析用户身份、合并条目或核对批注引用。按[重存实测](../../research/pptx/authors.md#边界输入读取与重存)保留空列表、重复作者和缩写省略态。GUID 按 token 处理，含小写十六进制字母时按第 3 级保留大小写并记录 `INVALID_VALUE`。作者的 `extLst` 区分省略和空列表，未知条目保留独立节点。
+
 ## 4. 错误边界（`PptxError` 与下层错误透出）
 
 - **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
@@ -188,3 +193,4 @@ flowchart TB
 11. [custom-shows.md](../../research/pptx/custom-shows.md)：自定义放映顺序、名称与标识。
 12. [ole.md](../../research/pptx/ole.md)：嵌入对象关系、兼容分支与预览图。
 13. [sections.md](../../research/pptx/sections.md)：节名、节标识与页列表。
+14. [authors.md](../../research/pptx/authors.md)：现代批注作者与身份标识。
