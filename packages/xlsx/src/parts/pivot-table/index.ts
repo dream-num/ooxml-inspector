@@ -196,9 +196,9 @@ function readLocation(tag: XmlStartTag, path: string, ctx: PartParseContext) {
         if (parsed === undefined) return undefined;
         if (parsed.hadAbsolute) {
             ctx.warn(
-                'ABSOLUTE_CELL_REF',
+                'INVALID_VALUE',
                 `Absolute cell reference ${JSON.stringify(raw)} on <location>/@ref in ${path}`,
-                raw,
+                { element: 'location', attribute: 'ref', rawValue: raw },
             );
         }
         return raw;

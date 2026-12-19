@@ -1,14 +1,13 @@
 /**
- * Part 级非致命 OOXML 规范违背的诊断码。
+ * Part 级按 XSD 约束分类的跨格式非致命诊断码。
  * 仅用于违反 XSD、但桌面 Office 可无修复弹窗打开而放行的第三方非标写法。
  * @public
  */
 export type PartDiagnosticCode =
     | 'OUT_OF_ORDER_ELEMENT'
-    | 'INVALID_ENUM_VALUE'
-    | 'SHORT_HEX_RGB'
-    | 'ABSOLUTE_CELL_REF'
-    | 'CONFLICTING_ELEMENTS';
+    | 'UNEXPECTED_ELEMENT'
+    | 'CONFLICTING_ELEMENTS'
+    | 'INVALID_VALUE';
 
 /**
  * 单条 Part 级非致命诊断记录，挂载于对应 `XmlPartModel.diagnostics`。
@@ -21,9 +20,15 @@ export interface PartDiagnostic {
     readonly path: string;
     /** 人类可读的违规说明（含具体标签/属性名与上下文）。 */
     readonly message: string;
-    /** 可选：触发诊断的原始属性值（如 `'wide'`、`'000000'`、`'$A$3:$I$9'`）。 */
+    /** XML 元素本地名（同 `XmlNode.name`，不含前缀）。CONFLICTING_ELEMENTS 指冲突元素的容器。 */
+    readonly element?: string;
+    /** XML 属性本地名（同 `XmlAttr.name`，不含前缀）。元素或元素文本违规时省略。 */
+    readonly attribute?: string;
+    /** 触发诊断的原始属性值或元素文本（如 `'wide'`、`'000000'`、`'$A$3:$I$9'`）。 */
     readonly rawValue?: string;
 }
+
+type PartDiagnosticDetail = Pick<PartDiagnostic, 'element' | 'attribute' | 'rawValue'>;
 
 /** 共享冻结空诊断数组，无非标声明的 Part 复用以零分配返回。 */
 export const EMPTY_DIAGNOSTICS: readonly PartDiagnostic[] = Object.freeze([]);
@@ -60,13 +65,17 @@ export class PartParseContext {
     constructor(readonly path: string) {}
 
     /** 记录一条绑定当前 Part 路径的非致命规范违背诊断。 */
-    warn(code: PartDiagnosticCode, message: string, rawValue?: string): void {
+    warn(code: PartDiagnosticCode, message: string, detail?: PartDiagnosticDetail): void {
+        const { element, attribute, rawValue } = detail ?? {};
         this.list ??= [];
-        this.list.push(
-            rawValue !== undefined
-                ? { code, path: this.path, message, rawValue }
-                : { code, path: this.path, message },
-        );
+        this.list.push({
+            code,
+            path: this.path,
+            message,
+            ...(element !== undefined && { element }),
+            ...(attribute !== undefined && { attribute }),
+            ...(rawValue !== undefined && { rawValue }),
+        });
     }
 
     /** 收口为只读诊断数组；未记录任何诊断时复用 {@link EMPTY_DIAGNOSTICS}。 */

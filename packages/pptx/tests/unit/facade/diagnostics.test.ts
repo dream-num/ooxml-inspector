@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PartDiagnostic } from '../../../src/index.js';
 
 const PRES_DIAG: PartDiagnostic = {
-    code: 'INVALID_ENUM_VALUE',
+    code: 'INVALID_VALUE',
+    element: 'sldSz',
+    attribute: 'type',
     path: '/ppt/presentation.xml',
     message: 'Synthetic presentation diagnostic',
     rawValue: 'wide',

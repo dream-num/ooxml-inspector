@@ -1268,6 +1268,7 @@ export function readChartDataLabels(r: XmlReader, ctx: ChartParseContext): Chart
             ctx.warn(
                 'CONFLICTING_ELEMENTS',
                 `<c:dLbls> mixes <c:delete> with EG_DLblShared elements in ${partPath}`,
+                { element: 'dLbls' },
             );
         }
     };
@@ -1326,6 +1327,7 @@ export function readChartDataLabels(r: XmlReader, ctx: ChartParseContext): Chart
                 ctx.warn(
                     'OUT_OF_ORDER_ELEMENT',
                     `Out-of-order <c:dLblPos> in <c:dLbls> in ${partPath}`,
+                    { element: 'dLblPos' },
                 );
             } else {
                 stage = 5;

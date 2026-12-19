@@ -10,14 +10,18 @@ const WB_DIAG: PartDiagnostic = {
 };
 
 const STYLES_DIAG: PartDiagnostic = {
-    code: 'SHORT_HEX_RGB',
+    code: 'INVALID_VALUE',
+    element: 'color',
+    attribute: 'rgb',
     path: '/xl/styles.xml',
     message: 'Synthetic styles diagnostic',
     rawValue: '000000',
 };
 
 const SHEET1_DIAG: PartDiagnostic = {
-    code: 'ABSOLUTE_CELL_REF',
+    code: 'INVALID_VALUE',
+    element: 'autoFilter',
+    attribute: 'ref',
     path: '/xl/worksheets/sheet1.xml',
     message: 'Synthetic worksheet diagnostic',
     rawValue: '$A$1:$B$2',
