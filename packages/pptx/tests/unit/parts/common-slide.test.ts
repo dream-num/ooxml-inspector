@@ -440,3 +440,101 @@ it('Strict 画布区分缺省媒体、有效关系与错误关系命名空间', 
         }),
     );
 });
+
+describe('非视觉应用属性的媒体扩展', () => {
+    const uri = '{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}';
+    function read(payload: string, strict = false) {
+        const markup = `<p:nvPr><a:audioFile r:link="std"/><p:extLst>${ext}<p:ext uri=" ${uri} ">${payload}</p:ext>${ext}</p:extLst></p:nvPr>`;
+        const item = parse(
+            tree(shape(markup)),
+            `xmlns:m="http://schemas.microsoft.com/office/powerpoint/2010/main" xmlns:t="${OFFICE_REL_NS}"`,
+            strict,
+        ).spTree.children[0];
+        if (item?.type !== 'sp') throw Error('缺少形状');
+        return item.nvPr;
+    }
+    it.each([false, true])(
+        '扩展与标准关系并存，嵌套扩展和相邻未知扩展独立保留（Strict=%s）',
+        (strict) => {
+            const nv = read(
+                `<m:media t:embed="e" t:link="l"><m:trim st="0.01s" end="20"/><m:fade in="0" out="7"/><m:bmkLst><m:bmk name="A" time="50"/><m:bmk name="" time="125"/><m:bmk/></m:bmkLst><m:extLst xmlns:p="${PRESENTATION_NS}">${ext}</m:extLst></m:media>`,
+                strict,
+            );
+            expect(nv.media).toMatchObject({ type: 'audioFile', link: 'std' });
+            expect(nv.extLst).toMatchObject([
+                { type: 'unknown', uri: 'x' },
+                {
+                    type: 'media',
+                    uri,
+                    embed: 'e',
+                    link: 'l',
+                    trim: { st: '0.01s', end: '20' },
+                    fade: { in: '0', out: '7' },
+                    bmkLst: [
+                        { name: 'A', time: '50' },
+                        { name: '', time: '125' },
+                        { name: undefined, time: undefined },
+                    ],
+                    extLst: [{ type: 'unknown', uri: 'x' }],
+                },
+                { type: 'unknown', uri: 'x' },
+            ]);
+        },
+    );
+    it('按声明顺序保留重名和时间重复的书签', () => {
+        const entry = read(
+            '<m:media r:embed="a"><m:bmkLst><m:bmk name="A" time="50"/><m:bmk name="A" time="125"/><m:bmk name="B" time="50"/></m:bmkLst></m:media>',
+        ).extLst[1];
+        expect(entry).toMatchObject({
+            bmkLst: [
+                { name: 'A', time: '50' },
+                { name: 'A', time: '125' },
+                { name: 'B', time: '50' },
+            ],
+        });
+    });
+    it('保留无关系声明、空串、缺省与显式空容器', () => {
+        expect(read('<m:media/>').extLst[1]).toStrictEqual({
+            type: 'media',
+            uri,
+            embed: undefined,
+            link: undefined,
+            trim: undefined,
+            fade: undefined,
+            bmkLst: undefined,
+            extLst: [],
+        });
+        expect(
+            read('<m:media r:link=""><m:trim/><m:fade/><m:bmkLst/></m:media>').extLst[1],
+        ).toStrictEqual({
+            type: 'media',
+            uri,
+            embed: undefined,
+            link: '',
+            trim: { st: undefined, end: undefined },
+            fade: { in: undefined, out: undefined },
+            bmkLst: [],
+            extLst: [],
+        });
+    });
+    it.each([
+        '',
+        '<p:media/>',
+        '<m:media/><m:media/>',
+        ...[
+            '<m:fade/><m:trim/>',
+            '<m:trim/><m:trim/>',
+            '<m:trim st="bad"/>',
+            '<m:fade out="-1"/>',
+            '<m:bmkLst><m:bmk time="NaN"/></m:bmkLst>',
+            '<m:bmkLst><m:trim/></m:bmkLst>',
+            '<m:fade><m:bmk/></m:fade>',
+            '<m:extLst><p:ext/></m:extLst>',
+            '<m:other/>',
+        ].map((body) => `<m:media>${body}</m:media>`),
+    ])('拒绝媒体扩展中的非法结构与时间 %s', (payload) => {
+        expect(() => read(payload)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PRESENTATION', path }),
+        );
+    });
+});

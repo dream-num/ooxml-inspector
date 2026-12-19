@@ -3,7 +3,7 @@ import { drawingTextBodyToPlainText } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import { describe, expect, it } from 'vitest';
-import { OFFICE_REL_NS, PRESENTATION_NS } from '../../src/common/namespace.js';
+import { PRESENTATION_NS } from '../../src/common/namespace.js';
 import { openPresentation } from '../../src/index.js';
 import { readCommonSlideData } from '../../src/parts/common-slide/index.js';
 import type { CommonSlideData, ShapeTreeObject } from '../../src/parts/common-slide/index.js';
@@ -127,7 +127,8 @@ describe('PowerPoint 原生画布', () => {
         expect(table?.tr[0]?.extLst[0]?.node.children()[0]?.name).toBe('rowId');
         expect(table?.tr[0]?.tc[0]?.tcPr?.anchor).toBeUndefined();
         expect(table?.tr[0]?.tc[0]?.txBody?.paragraphs).toHaveLength(1);
-        expect(frame.nvPr.extLst[0]?.node.children()[0]?.name).toBe('modId');
+        const mod = frame.nvPr.extLst[0];
+        expect(mod?.type === 'unknown' && mod.node.children()[0]?.name).toBe('modId');
     });
     it('母版保留主题背景引用和标题占位符', () => {
         const slide = canvas('/ppt/slideMasters/slideMaster1.xml');
@@ -202,13 +203,12 @@ it.each([
             media: { type: 'audioFile', link },
             extLst: [
                 {
+                    type: 'media',
+                    embed,
+                    link: undefined,
                     uri: '{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}',
                 },
             ],
         },
     });
-    const media = pic?.type === 'pic' ? pic.nvPr.extLst[0]?.node.children()[0] : undefined;
-    expect(media?.namespace).toBe('http://schemas.microsoft.com/office/powerpoint/2010/main');
-    expect(media?.name).toBe('media');
-    expect(media?.attr('embed', OFFICE_REL_NS)).toBe(embed);
 });
