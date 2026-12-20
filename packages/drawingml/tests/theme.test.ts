@@ -389,6 +389,7 @@ describe('主题效果样式', () => {
             effectLst: {
                 glow: undefined,
                 innerShdw: undefined,
+                prstShdw: undefined,
                 reflection: undefined,
                 outerShdw: undefined,
                 softEdge: undefined,

@@ -28,6 +28,7 @@ describe('绘图效果列表与外阴影', () => {
         expect(properties('<a:effectLst/>').effectLst).toStrictEqual({
             glow: undefined,
             innerShdw: undefined,
+            prstShdw: undefined,
             reflection: undefined,
             outerShdw: undefined,
             softEdge: undefined,
@@ -253,6 +254,53 @@ describe('倒影', () => {
             'rotWithShape="no"',
         ].map((attr) => `<a:reflection ${attr}/>`),
     ])('拒绝非法倒影 %s', (body) => {
+        expect(() => properties(`<a:effectLst>${body}</a:effectLst>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
+        );
+    });
+});
+
+describe('预设阴影', () => {
+    it('保留预设名称、颜色和显式偏移，不补默认值', () => {
+        const xml = `<a:effectLst><a:outerShdw>${color}</a:outerShdw><a:prstShdw prst=" shdw13 " dist="53882" dir="13500000"><a:schemeClr val="bg2"/></a:prstShdw><a:reflection/></a:effectLst>`;
+        const list = properties(xml).effectLst;
+        expect(list?.prstShdw).toMatchObject({
+            prst: 'shdw13',
+            dist: 53882,
+            dir: 13500000,
+            color: { val: 'bg2' },
+        });
+        expect(list?.outerShdw).toBeDefined();
+        expect(list?.reflection).toBeDefined();
+        const preset = (attrs: string) =>
+            properties(
+                `<a:effectLst><a:prstShdw ${attrs}>${color}</a:prstShdw></a:effectLst>`,
+                true,
+                true,
+            ).effectLst?.prstShdw;
+        expect(preset('prst="shdw1"')).toMatchObject({
+            prst: 'shdw1',
+            dir: undefined,
+            dist: undefined,
+        });
+        expect(preset('prst="shdw20" dist="0" dir="0"')).toMatchObject({
+            prst: 'shdw20',
+            dist: 0,
+            dir: 0,
+        });
+    });
+    it.each([
+        '<a:prstShdw prst="shdw1"/>',
+        `<a:prstShdw prst="shdw2">${color}${color}</a:prstShdw>`,
+        ...[
+            '',
+            'prst="shdw0"',
+            'prst="shdw21"',
+            'prst="shdw01"',
+            'prst="shdw2" dir="21600000"',
+            'prst="shdw3" dist="-1"',
+        ].map((attr) => `<a:prstShdw ${attr}>${color}</a:prstShdw>`),
+    ])('拒绝非法预设阴影 %s', (body) => {
         expect(() => properties(`<a:effectLst>${body}</a:effectLst>`)).toThrowError(
             expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
         );

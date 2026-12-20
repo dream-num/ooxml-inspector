@@ -177,6 +177,7 @@ export type {
     DrawingInnerShadow,
     DrawingReflection,
     DrawingOuterShadow,
+    DrawingPresetShadow,
     DrawingSoftEdge,
 } from './main/effects.js';
 export {

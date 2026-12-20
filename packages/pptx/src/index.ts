@@ -145,6 +145,7 @@ export type {
     DrawingInnerShadow,
     DrawingReflection,
     DrawingOuterShadow,
+    DrawingPresetShadow,
     DrawingSoftEdge,
     DrawingEmbeddedWavAudioFile,
     DrawingExtension,
