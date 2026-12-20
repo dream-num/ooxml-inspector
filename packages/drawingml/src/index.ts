@@ -45,6 +45,18 @@ export type {
 } from './chart-style.js';
 export { parseChartColorStylePart } from './chart-color-style.js';
 export type { ChartColorStylePart, ChartColorStyleVariation } from './chart-color-style.js';
+export { parseDiagramDataPart } from './diagram/data.js';
+export type {
+    DiagramConnection,
+    DiagramDataModel,
+    DiagramDataPart,
+    DiagramPoint,
+} from './diagram/data.js';
+export type {
+    DiagramLayoutVariables,
+    DiagramModelId,
+    DiagramPointProperties,
+} from './diagram/properties.js';
 export { parseChartPart } from './chart/index.js';
 export type {
     Chart,

@@ -3,6 +3,7 @@ import {
     PartStore,
     parseChartExPart,
     parseChartPart,
+    parseDiagramDataPart,
     parseTableStylesPart,
     parseThemePart,
 } from '@ooxml-inspector/drawingml';
@@ -10,6 +11,7 @@ import type {
     ChartExPart,
     ChartPart,
     DiagnosticPart,
+    DiagramDataPart,
     PartDiagnostic,
     TableStylesPart,
     ThemePart,
@@ -45,6 +47,7 @@ import {
     parseViewPropertiesPart,
 } from '../../parts/view-properties/index.js';
 import { FSlide } from '../slide/index.js';
+import { diagramIds } from '../slide/part-targets.js';
 
 /**
  * {@link openPresentation} 与 {@link FPresentation.open} 的打开选项。
@@ -129,7 +132,14 @@ type SingleRelKind =
     | 'viewProps'
     | 'presProps'
     | 'tableStyles';
-type RelKind = 'handoutMaster' | 'slide' | 'chart' | 'chartEx' | 'modernComments' | SingleRelKind;
+type RelKind =
+    | 'diagramData'
+    | 'handoutMaster'
+    | 'slide'
+    | 'chart'
+    | 'chartEx'
+    | 'modernComments'
+    | SingleRelKind;
 
 function relationshipError(kind: RelKind, message: string, path: string) {
     switch (kind) {
@@ -156,6 +166,7 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('INVALID_VIEW_PROPERTIES', message, { path });
         case 'presProps':
             return new PptxError('INVALID_PRESENTATION_PROPERTIES', message, { path });
+        case 'diagramData':
         case 'tableStyles':
             return new DrawingMlError('INVALID_DRAWING', message, { path });
         case 'theme':
@@ -413,6 +424,7 @@ export class FPresentation {
             this.store,
             parseThemePart,
         );
+        let data: readonly DiagramDataPart[] | undefined;
         let comments: readonly ModernCommentsPart[] | undefined;
         const modernComments = () => {
             comments ??= slide.extLst
@@ -441,6 +453,12 @@ export class FPresentation {
                 slideMaster,
                 theme,
                 modernComments,
+                diagramData: () => {
+                    data ??= Array.from(diagramIds(slide, 'dm'), (id) =>
+                        this.store.load(resolvePart(part, id, 'diagramData'), parseDiagramDataPart),
+                    );
+                    return data;
+                },
             },
         );
         this.slideCache[index] = handle;
