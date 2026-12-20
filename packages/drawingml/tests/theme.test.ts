@@ -473,3 +473,67 @@ describe('主题根扩展 thm15:themeFamily', () => {
         expectThemeError(theme(`<a:ext uri="${ns}">${xml}</a:ext>`));
     });
 });
+
+describe('主题对象默认定义', () => {
+    function parse(content: string, strict = false) {
+        return parseThemePart(
+            makeThemePart(`<a:theme xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}" xmlns:x="urn:other">
+ <a:themeElements><a:clrScheme name="Office">${makeColorSlots(strict)}</a:clrScheme>${MINIMAL_FONT_SCHEME}${MINIMAL_FMT_SCHEME}</a:themeElements>
+ ${content}</a:theme>`),
+        ).objectDefaults;
+    }
+    const required =
+        '<a:spPr><a:noFill/></a:spPr><a:bodyPr rot="60000"/><a:lstStyle><a:lvl1pPr><a:defRPr b="1"/></a:lvl1pPr></a:lstStyle>';
+    const line = `<a:lnDef>${required}</a:lnDef>`;
+    it.each([false, true])(
+        '区分省略与空容器，保留三种定义、样式引用和两层扩展（Strict=%s）',
+        (strict) => {
+            expect(parse('', strict)).toBeUndefined();
+            expect(parse('<a:objectDefaults/>', strict)).toStrictEqual({
+                spDef: undefined,
+                lnDef: undefined,
+                txDef: undefined,
+                extLst: undefined,
+            });
+            const style =
+                '<a:style><a:lnRef idx="2"/><a:fillRef idx="0"/><a:effectRef idx="1"/><a:fontRef idx="minor"/></a:style>';
+            const ext = '<a:extLst><a:ext uri="urn:test"><x:item/></a:ext></a:extLst>';
+            const defs = parse(
+                `<a:objectDefaults><x:spDef/><a:spDef>${required + style + ext}</a:spDef>${line}<a:txDef>${required}<a:extLst/></a:txDef>${ext}</a:objectDefaults>`,
+                strict,
+            );
+            expect(defs?.spDef).toMatchObject({
+                spPr: { fill: { type: 'noFill' } },
+                style: { lnRef: { idx: 2 }, fillRef: { idx: 0 }, fontRef: { idx: 'minor' } },
+                extLst: [{ type: 'unknown', uri: 'urn:test', node: expect.anything() }],
+            });
+            expect(defs?.lnDef).toMatchObject({
+                bodyPr: { rot: 60000 },
+                style: undefined,
+                extLst: undefined,
+            });
+            expect(defs?.txDef).toMatchObject({
+                lstStyle: { lvl1pPr: { defRPr: { b: true } } },
+                extLst: [],
+            });
+            expect(defs?.extLst).toMatchObject([{ uri: 'urn:test', type: 'unknown' }]);
+        },
+    );
+    it.each([
+        line + line,
+        `${line}<a:spDef>${required}</a:spDef>`,
+        `<a:extLst/>${line}`,
+        '<a:other/>',
+        '<a:lnDef/>',
+        '<a:spDef><a:spPr/><a:lstStyle/></a:spDef>',
+        '<a:txDef><a:spPr/><a:bodyPr/></a:txDef>',
+        `<a:lnDef>${required}<a:bodyPr/></a:lnDef>`,
+        `<a:lnDef>${required}<a:style/></a:lnDef>`,
+        line.replace('60000', 'bad'),
+        '<a:extLst><a:ext/></a:extLst>',
+    ])('拒绝乱序、重复、缺项和非法嵌套值 %#', (content) => {
+        expect(() => parse(`<a:objectDefaults>${content}</a:objectDefaults>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_THEME', path: '/xl/theme/theme1.xml' }),
+        );
+    });
+});
