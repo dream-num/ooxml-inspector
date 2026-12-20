@@ -1,11 +1,22 @@
-import type { XmlReader } from '@ooxml-inspector/xml';
+import type { XmlNode, XmlReader } from '@ooxml-inspector/xml';
+import { DRAWINGML_CHART_NS, DRAWINGML_MAIN_NS } from '../common/namespace.js';
+import {
+    C15_NS,
+    type ChartFilteredCategory,
+    type ChartFilteredSerTx,
+    type ChartFilteredValues,
+    FILTER_URI,
+    readFilteredCategory,
+    readFilteredTx,
+    readFilteredValues,
+} from './filtered-data.js';
 
 import { readDrawingExtLst } from '../common/ext-lst.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
 import { DrawingMlError } from '../errors.js';
 import { readDrawingShapeProperties } from '../main/shape-props.js';
 import type { DrawingShapeProperties } from '../main/shape-props.js';
-import type { ChartParseContext } from './context.js';
+import { ChartParseContext } from './context.js';
 import {
     readAxDataSource,
     readChartDataLabels,
@@ -198,6 +209,28 @@ export interface ChartUpDownBars {
 }
 
 /**
+ * 保存在图表类型扩展中的筛选系列，独立于普通系列。引用也可通过 formulaRef 声明。
+ * @public
+ */
+export interface ChartFilteredBarSeries extends Omit<ChartBarSeries, 'tx' | 'cat' | 'val'> {
+    readonly tx: ChartFilteredSerTx | undefined;
+    readonly cat: ChartFilteredCategory | undefined;
+    readonly val: ChartFilteredValues | undefined;
+}
+
+/** 条形、柱形图及三维变体的图表类型扩展（MS-ODRAWXML §2.2.1.1）。 @public */
+export type ChartBarPlotExtension =
+    | DrawingExtension
+    | {
+          readonly type: 'filtering';
+          readonly uri: string;
+          readonly children: readonly (
+              | { readonly type: 'filteredBarSeries'; readonly ser: ChartFilteredBarSeries }
+              | { readonly type: 'unknown'; readonly node: XmlNode }
+          )[];
+      };
+
+/**
  * 绘图区内的单个图表类型定义（覆盖 ECMA-376 `CT_PlotArea` 全部 16 种图表元素）。
  * @public
  */
@@ -208,6 +241,7 @@ export type ChartPlot =
           readonly grouping: 'percentStacked' | 'clustered' | 'standard' | 'stacked' | undefined;
           readonly varyColors: boolean | undefined;
           readonly ser: readonly ChartBarSeries[];
+          readonly extLst: readonly ChartBarPlotExtension[];
           readonly dLbls: ChartDataLabels | undefined;
           readonly gapWidth: number | undefined;
           readonly overlap: number | undefined;
@@ -220,6 +254,7 @@ export type ChartPlot =
           readonly grouping: 'percentStacked' | 'clustered' | 'standard' | 'stacked' | undefined;
           readonly varyColors: boolean | undefined;
           readonly ser: readonly ChartBarSeries[];
+          readonly extLst: readonly ChartBarPlotExtension[];
           readonly dLbls: ChartDataLabels | undefined;
           readonly gapWidth: number | undefined;
           readonly gapDepth: number | undefined;
@@ -470,11 +505,15 @@ function assertAxIdCount(
     }
 }
 
-function readBarSeries(r: XmlReader, ctx: ChartParseContext): ChartBarSeries {
+function readBarSeries<TTx, TCat, TVal>(
+    r: XmlReader,
+    ctx: ChartParseContext,
+    sources: { tx: () => TTx; cat: () => TCat; val: () => TVal },
+) {
     const { cNs, dmlNs, path: partPath } = ctx;
     let idx: number | undefined;
     let order: number | undefined;
-    let tx: ChartSerTx | undefined;
+    let tx: TTx | undefined;
     let spPr: DrawingShapeProperties | undefined;
     let invertIfNegative: boolean | undefined;
     let pictureOptions: ChartPictureOptions | undefined;
@@ -482,8 +521,8 @@ function readBarSeries(r: XmlReader, ctx: ChartParseContext): ChartBarSeries {
     let dLbls: ChartDataLabels | undefined;
     const trendlines: ChartTrendline[] = [];
     let errBars: ChartErrorBars | undefined;
-    let cat: ChartAxDataSource | undefined;
-    let val: ChartNumDataSource | undefined;
+    let cat: TCat | undefined;
+    let val: TVal | undefined;
     let shape: ChartBarSeries['shape'];
     let extLst: readonly ChartSeriesExtension[] = [];
     const seq = makeSequencer('ser', partPath, ctx);
@@ -503,7 +542,7 @@ function readBarSeries(r: XmlReader, ctx: ChartParseContext): ChartBarSeries {
                 return;
             case 'tx':
                 seq.single(3, child.name);
-                tx = readSerTx(r, cNs, partPath);
+                tx = sources.tx();
                 return;
             case 'spPr':
                 seq.single(4, child.name);
@@ -535,11 +574,11 @@ function readBarSeries(r: XmlReader, ctx: ChartParseContext): ChartBarSeries {
                 return;
             case 'cat':
                 seq.single(11, child.name);
-                cat = readAxDataSource(r, cNs, 'cat', partPath);
+                cat = sources.cat();
                 return;
             case 'val':
                 seq.single(12, child.name);
-                val = readNumDataSource(r, cNs, 'val', partPath);
+                val = sources.val();
                 return;
             case 'shape':
                 seq.single(13, child.name);
@@ -577,6 +616,55 @@ function readBarSeries(r: XmlReader, ctx: ChartParseContext): ChartBarSeries {
         shape,
         extLst,
     };
+}
+
+function readFilteredBarSeries(r: XmlReader, ctx: ChartParseContext): ChartFilteredBarSeries {
+    const path = ctx.path;
+    // c15 扩展导入 Transitional 图表架构，与宿主的变体无关。
+    const nested = ctx.isStrict
+        ? new ChartParseContext(DRAWINGML_CHART_NS, DRAWINGML_MAIN_NS, false, path)
+        : ctx;
+    let ser: ChartFilteredBarSeries | undefined;
+    r.readChildren((child) => {
+        if (ser || child.namespace !== C15_NS || child.name !== 'ser')
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Expected a single c15:ser in filteredBarSeries in ${path}`,
+                { path },
+            );
+        ser = readBarSeries(r, nested, {
+            tx: () => readFilteredTx(r, path),
+            cat: () => readFilteredCategory(r, path),
+            val: () => readFilteredValues(r, path),
+        });
+    });
+    if (!ser)
+        throw new DrawingMlError(
+            'INVALID_CHART',
+            `Missing c15:ser in filteredBarSeries in ${path}`,
+            { path },
+        );
+    if (nested !== ctx) {
+        for (const d of nested.diagnostics()) ctx.warn(d.code, d.message, d);
+    }
+    return ser;
+}
+
+function readBarPlotExtensions(
+    r: XmlReader,
+    ctx: ChartParseContext,
+): readonly ChartBarPlotExtension[] {
+    type Filter = Extract<ChartBarPlotExtension, { type: 'filtering' }>;
+    return readDrawingExtLst<Filter>(r, ctx.cNs, false, 'INVALID_CHART', ctx.path, (uri) => {
+        if (uri.toUpperCase() !== FILTER_URI) return undefined;
+        const children: Filter['children'][number][] = [];
+        r.readChildren((t) => {
+            if (t.namespace === C15_NS && t.name === 'filteredBarSeries')
+                children.push({ type: t.name, ser: readFilteredBarSeries(r, ctx) });
+            else children.push({ type: 'unknown', node: r.readNode() });
+        });
+        return { type: 'filtering', uri, children };
+    });
 }
 
 function readLineSeries(r: XmlReader, ctx: ChartParseContext): ChartLineSeries {
@@ -1361,6 +1449,7 @@ export function readChartPlot(
             let grouping: 'percentStacked' | 'clustered' | 'standard' | 'stacked' | undefined;
             let varyColors: boolean | undefined;
             const ser: ChartBarSeries[] = [];
+            let extLst: readonly ChartBarPlotExtension[] = [];
             let dLbls: ChartDataLabels | undefined;
             let gapWidth: number | undefined;
             let gapDepth: number | undefined;
@@ -1394,7 +1483,13 @@ export function readChartPlot(
                         return;
                     case 'ser':
                         seq.repeatable(4, child.name);
-                        ser.push(readBarSeries(r, ctx));
+                        ser.push(
+                            readBarSeries(r, ctx, {
+                                tx: () => readSerTx(r, cNs, partPath),
+                                cat: () => readAxDataSource(r, cNs, 'cat', partPath),
+                                val: () => readNumDataSource(r, cNs, 'val', partPath),
+                            }),
+                        );
                         return;
                     case 'dLbls':
                         seq.single(5, child.name);
@@ -1462,6 +1557,7 @@ export function readChartPlot(
                         return;
                     case 'extLst':
                         seq.single(10, child.name);
+                        extLst = readBarPlotExtensions(r, ctx);
                         return;
                     default:
                         seq.unexpected(child.name);
@@ -1488,6 +1584,7 @@ export function readChartPlot(
                     overlap,
                     serLines,
                     axIds,
+                    extLst,
                 };
             }
             assertAxIdCount(chartType, axIds, 2, 3, partPath);
@@ -1502,6 +1599,7 @@ export function readChartPlot(
                 gapDepth,
                 shape,
                 axIds,
+                extLst,
             };
         }
 
