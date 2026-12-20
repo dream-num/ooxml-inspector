@@ -44,6 +44,8 @@ import { parseWorkbookPart } from '../../parts/workbook/index.js';
 import type { DefinedName, SheetState, WorkbookPart } from '../../parts/workbook/index.js';
 import { parseWorksheetPart } from '../../parts/worksheet/index.js';
 import type { WorksheetPart } from '../../parts/worksheet/index.js';
+import { parseXmlMapsPart } from '../../parts/xml-maps/index.js';
+import type { XmlMapsPart } from '../../parts/xml-maps/model.js';
 import { FChartsheet } from '../chartsheet.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 import { normalizeName } from '../shared/name-match.js';
@@ -137,6 +139,8 @@ export interface WorkbookParts {
     calcChain(): CalcChainPart | undefined;
     /** 按需读取并缓存工作簿连接。无关系时返回 `undefined`，不访问数据源。 */
     connections(): ConnectionsPart | undefined;
+    /** 按 xmlMaps 隐式关系读取工作簿 XML 映射。无关系返回 undefined，关系或目标损坏时在访问处报错。 */
+    xmlMaps(): XmlMapsPart | undefined;
     /** 按需流式解析并缓存 `docProps/core.xml`（不含 `core-properties` 关系时返回 `undefined`）。 */
     coreProperties(): CoreProperties | undefined;
     /** 按需流式解析并缓存 `docProps/app.xml`（不含 `extended-properties` 关系时返回 `undefined`）。 */
@@ -326,6 +330,15 @@ export class FWorkbook {
                 store: this.store,
                 parse: parseCalcChainPart,
                 errorCode: 'INVALID_CALC_CHAIN',
+            }),
+            xmlMaps: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'xmlMaps',
+                match: (rel) => isOfficeRelType(rel.type, 'xmlMaps'),
+                store: this.store,
+                parse: parseXmlMapsPart,
+                errorCode: 'INVALID_XML_MAPS',
             }),
             connections: createLazySingleRelPart({
                 source: this.rawPart,

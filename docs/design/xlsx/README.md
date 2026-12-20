@@ -46,8 +46,10 @@ flowchart TB
 | `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次访问该表；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/chartsheets/sheet*.xml` | `ChartsheetPart` | `cs.parts.chartsheet` | 首次访问该表；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/tables/table*.xml` | `TablePart` | `ws.parts.tables()` | 首次表格查询；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
+| `xl/tables/tableSingleCells*.xml` | `SingleXmlCellsPart` | `ws.parts.singleXmlCells()` | 按隐式关系懒加载，按路径复用 | [parts/xml-maps.md](./parts/xml-maps.md) |
 | `xl/queryTables/queryTable*.xml` | `QueryTablePart` | `ws.parts.queryTables()` | 首次调用（工作表+表格两条路径）；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/connections.xml` | `ConnectionsPart` | `wb.parts.connections()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
+| `xl/xmlMaps.xml` | `XmlMapsPart` | `wb.parts.xmlMaps()` | 按隐式关系懒加载，按路径复用 | [parts/xml-maps.md](./parts/xml-maps.md) |
 | `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用按关系顺序解析；按路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
 | `xl/pivotCache/pivotCacheDefinition*.xml` | `PivotCacheDefinitionPart` | `wb.parts.pivotCacheDefinition(id)` / `pivotCacheDefinitions()` | 按需解析；同路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
 | `xl/pivotCache/pivotCacheRecords*.xml` | `PivotCacheRecordsPart` | `wb.parts.pivotCacheRecords(id)` | 沿定义 `.rels` 按需解析；同路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |

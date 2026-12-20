@@ -175,6 +175,7 @@ export class FWorksheet {
         this.parts = {
             worksheet: part,
             tables: () => this.entities.tables(),
+            singleXmlCells: relLoader.createSingleXmlCellsLoader(this.rawPart),
             pivotTables: () => this.loadPivotTables(),
             queryTables: () => this.loadQueryTables(),
             comments: () => this.loadComments(),
