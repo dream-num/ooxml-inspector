@@ -24,7 +24,7 @@ Excel for Mac 的错误值样张通过工作簿关系直接指向数据、结构
 
 [§5.20](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/71491664-45c9-427a-b1d8-69dc70a1dd07) 使用 `http://schemas.microsoft.com/office/spreadsheetml/2017/richdata2`。[§2.6.187](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/6b2ed0e0-75bc-4118-ad12-327520402707)、[§2.6.179](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/4b181b90-33d6-4c35-a62b-ceacf6681027) 和 [§2.6.182](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/0a1cee9c-0c74-4d92-ad26-74c3585f6e5e) 依次允许一份可选的 `global`、`types` 和 `extLst`。`types` 可含零到多个 `type`，每个都有必填字符串 `name`，正文限长 255 字符。全局声明和单个类型均可先后声明 `keyFlags` 与 `extLst`，各最多一次。[§2.6.183](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/97203575-1551-4115-8aba-b4c9602a9cb9)、[§2.6.184](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/b7e8ddd6-91dc-4891-a3f2-d63902bc60fa) 和 [§2.6.185](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/d965952f-cd29-4165-aafc-1ca992cbe095) 要求 `keyFlags` 至少有一个 `key`，每个键至少有一条 `flag`。两者均要求字符串名称，标志还要求布尔属性 `value`。
 
-[§5.35](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/56bafcc4-1ae8-4894-a86c-1e92f165a3c5) 使用 `http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel`。[§2.6.242](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/5bbff086-f47d-4137-936b-8fe49ada3832) 和 [§2.6.241](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/e8999a72-164a-40c7-becb-3f8cbf2c9090) 允许零到多个 `rel`，之后可有一份 `extLst`。每条 `rel` 必须声明 `r:id`。ISO/IEC 29500-1 §22.8.2.1 与两版 `shared-relationshipReference.xsd` 将 `ST_RelationshipId` 定义为字符串，未设最短长度。[MS-OI29500 §2.1.1741](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/1f66e1f2-ad2a-4cee-8efc-e563dca56a03) 记载 Office 按 XML Schema ID 限制，最长 255 字符。以上扩展使用各自命名空间，未分别定义 Strict 与 Transitional 版本。
+[§5.35](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/56bafcc4-1ae8-4894-a86c-1e92f165a3c5) 使用 `http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel`。[§2.6.242](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/5bbff086-f47d-4137-936b-8fe49ada3832) 和 [§2.6.241](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/e8999a72-164a-40c7-becb-3f8cbf2c9090) 允许零到多个 `rel`，之后可有一份 `extLst`。每条 `rel` 必须声明 `r:id`。[ECMA-376 第四版](https://ecma-international.org/wp-content/uploads/ECMA-376_4th_edition_december_2012.zip) Part 1 §22.8.2.1 与两版 `shared-relationshipReference.xsd` 将 `ST_RelationshipId` 定义为字符串，未设最短长度。[MS-OI29500 §2.1.1741](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/1f66e1f2-ad2a-4cee-8efc-e563dca56a03) 记载 Office 按 XML Schema ID 限制，最长 255 字符。以上扩展使用各自命名空间，未分别定义 Strict 与 Transitional 版本。
 
 ## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
 
@@ -44,7 +44,7 @@ Excel for Mac 的错误值样张通过工作簿关系直接指向数据、结构
 
 ## 公开文件复核
 
-解压 EPPlus 测试集中的 [RichData.xlsx](https://raw.githubusercontent.com/EPPlusSoftware/EPPlus/8049ef33589c658ec00036b6892101581cbef8d3/src/EPPlusTest/Workbooks/RichData.xlsx) 和 [RichDataPreserveError1.xlsx](https://raw.githubusercontent.com/EPPlusSoftware/EPPlus/8049ef33589c658ec00036b6892101581cbef8d3/src/EPPlusTest/Workbooks/RichDataPreserveError1.xlsx)。前者有 4 条富值、3 条结构，类型部件只声明全局标志。后者有 267 条富值、18 条结构和 6 个单独声明的类型。文件来源不能证明生成软件或版本。
+解压 EPPlus 测试集的两份公开富值文件（版本 `8049ef33`，SHA-256 前 16 位依次为 `fd9d530645374177` 和 `813ee125bdf21cfa`）。前者有 4 条富值、3 条结构，类型部件只声明全局标志。后者有 267 条富值、18 条结构和 6 个单独声明的类型。文件来源不能证明生成软件或版本。
 
 ## 未实测范围
 
