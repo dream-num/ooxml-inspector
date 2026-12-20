@@ -57,12 +57,13 @@ flowchart TB
 | `ppt/embeddings/*`（图表数据） | OPC `Part` | `pres.parts.chartExternalData(chart)` | 仅按普通或扩展图表的显式引用读取内部目标 |
 | `ppt/charts/style*.xml` | `ChartStylePart` | `pres.parts.chartStyle(chart)` | 普通图表或扩展图表的独立样式 |
 | `ppt/charts/colors*.xml` | `ChartColorStylePart` | `pres.parts.chartColorStyle(chart)` | 普通图表或扩展图表的独立配色 |
+| `ppt/media/*`（嵌入 SVG） | OPC `Part` | `slide.parts.embeddedSvgPictures()` | 按图片扩展声明定位，含 OLE 预览图，不读载荷 |
 | `ppt/media/*`（嵌入图片） | OPC `Part` | `slide.parts.embeddedPictures()` | 按主图片嵌入声明定位，含 OLE 预览图，不读载荷 |
 | `ppt/media/*`（形状音视频） | OPC `Part` | `slide.parts.shapeMedia()` | 按非可视属性声明定位包内目标，不读载荷 |
 | `ppt/embeddings/*` | OPC `Part` | `slide.parts.embeddedObjects()` | 按嵌入声明定位包内目标，复用 OPC 实例，不读载荷 |
 | `docProps/core.xml` | `CoreProperties` | `pres.parts.coreProperties()` | 首次调用；`Package` 缓存 |
 
-- 演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例；列表入口（`slideMasters()`、`slideLayouts()`、`charts()`、`chartExs()`、`embeddedObjects()`、`embeddedPictures()`、`shapeMedia()`、`modernComments()`）仅在全部成功后缓存数组。
+- 演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例；列表入口（`slideMasters()`、`slideLayouts()`、`charts()`、`chartExs()`、`embeddedObjects()`、`embeddedPictures()`、`embeddedSvgPictures()`、`shapeMedia()`、`modernComments()`）仅在全部成功后缓存数组。
 - 单条关系按 Strict / Transitional 类型匹配（[图表样式与配色](../../research/pptx/chart-relationships.md)分别接受 2011 与 2012 两种关系地址，ChartEx 与现代批注作者分别固定匹配 `http://schemas.microsoft.com/office/2014/relationships/chartEx` 与 `http://schemas.microsoft.com/office/2018/10/relationships/authors`）；缺少匹配关系或前置 Part 时缓存并返回 `undefined`，前置加载、关系解析或目标解析失败均不缓存失败结果（可重试）。
 - Facade 层公开契约、页码/隐藏语义、MCE 展开清单与对象关系解引用见 [Facade 专项设计](./facade.md)。
 
