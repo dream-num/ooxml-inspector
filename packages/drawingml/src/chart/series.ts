@@ -211,6 +211,7 @@ export type ChartPlot =
           readonly dLbls: ChartDataLabels | undefined;
           readonly gapWidth: number | undefined;
           readonly overlap: number | undefined;
+          readonly serLines: readonly ChartLines[];
           readonly axIds: readonly number[];
       }
     | {
@@ -315,6 +316,7 @@ export type ChartPlot =
           readonly splitPos: number | undefined;
           readonly custSplit: readonly number[] | undefined;
           readonly secondPieSize: number | undefined;
+          readonly serLines: readonly ChartLines[];
       }
     | {
           readonly type: 'scatterChart';
@@ -1363,6 +1365,7 @@ export function readChartPlot(
             let gapWidth: number | undefined;
             let gapDepth: number | undefined;
             let overlap: number | undefined;
+            const serLines: ChartLines[] = [];
             let shape: ChartBarSeries['shape'];
             const axIds: number[] = [];
 
@@ -1429,6 +1432,7 @@ export function readChartPlot(
                             seq.unexpected(child.name);
                         }
                         seq.repeatable(8, child.name);
+                        serLines.push(readChartLineOrBarStyle(r, cNs, dmlNs, partPath, child.name));
                         return;
                     case 'gapDepth':
                         if (chartType !== 'bar3DChart') {
@@ -1482,6 +1486,7 @@ export function readChartPlot(
                     dLbls,
                     gapWidth,
                     overlap,
+                    serLines,
                     axIds,
                 };
             }
@@ -1792,6 +1797,7 @@ export function readChartPlot(
             let splitPos: number | undefined;
             let custSplit: readonly number[] | undefined;
             let secondPieSize: number | undefined;
+            const serLines: ChartLines[] = [];
 
             r.readChildren((child) => {
                 if (child.namespace !== cNs) {
@@ -1929,6 +1935,7 @@ export function readChartPlot(
                             seq.unexpected(child.name);
                         }
                         seq.repeatable(10, child.name);
+                        serLines.push(readChartLineOrBarStyle(r, cNs, dmlNs, partPath, child.name));
                         return;
                     case 'extLst':
                         seq.single(11, child.name);
@@ -1965,6 +1972,7 @@ export function readChartPlot(
                 splitPos,
                 custSplit,
                 secondPieSize,
+                serLines,
             };
         }
 
