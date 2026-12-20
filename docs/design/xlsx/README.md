@@ -69,6 +69,7 @@ flowchart TB
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次主题或主题色查询；`FWorkbook` 缓存 | [../drawingml/main.md](../drawingml/main.md) |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调用；按路径缓存 | [../drawingml/charts.md](../drawingml/charts.md) |
 | `xl/charts/chartEx*.xml` | `ChartExPart` | `ws.parts.chartExs()` / `cs.parts.chartExs()` | 首次调用；按路径缓存 | [../drawingml/charts.md](../drawingml/charts.md) |
+| `xl/drawings/drawing*.xml` | `ChartDrawingPart` | `wb.parts.chartDrawing(chart)` | 沿普通图表的显式引用加载，按路径缓存 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md) |
 | `xl/charts/style*.xml` | `ChartStylePart` | `wb.parts.chartStyle(chart)` | 首次请求该图表样式；按路径缓存 | [../drawingml/charts.md](../drawingml/charts.md) |
 | `xl/charts/colors*.xml` | `ChartColorStylePart` | `wb.parts.chartColorStyle(chart)` | 首次请求该图表配色；按路径缓存 | [../drawingml/charts.md](../drawingml/charts.md) |
 | `docProps/core.xml` | `CoreProperties` | `wb.parts.coreProperties()` | 首次调用；`Package` 缓存 | [../opc.md](../opc.md) |
@@ -84,7 +85,7 @@ flowchart TB
 
 ## 4. 错误边界（`XlsxError` 与下层错误透出）
 
-- **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `wb.parts.theme()`（`INVALID_THEME`）与 `parts.charts()`、`parts.chartExs()`、`wb.parts.chartStyle(chart)`、`wb.parts.chartColorStyle(chart)`（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
+- **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `wb.parts.theme()`（`INVALID_THEME`）与 `parts.charts()`、`parts.chartExs()`、`wb.parts.chartDrawing(chart)`、`wb.parts.chartStyle(chart)`、`wb.parts.chartColorStyle(chart)`（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
 - **包装绘图错误**：`ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到 `DrawingMlError` 时，统一包装为 `XlsxError('INVALID_DRAWING', ..., { path, cause })`。
 - **单 Part 领域错误**：各 OOXML Part 的关系异常（缺失目标、外部目标、重复单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `XlsxError('INVALID_<PART>')`（完整错误码定义见 [packages/xlsx/src/errors.ts](../../../packages/xlsx/src/errors.ts)，各域校验边界见对应专题文档）。
 - **非单 Part 1:1 的特例错误码**：

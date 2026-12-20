@@ -2,12 +2,14 @@ import {
     DrawingMlError,
     PartStore,
     parseChartColorStylePart,
+    parseChartDrawingPart,
     parseChartExPart,
     parseChartPart,
     parseChartStylePart,
 } from '@ooxml-inspector/drawingml';
 import type {
     ChartColorStylePart,
+    ChartDrawingPart,
     ChartExPart,
     ChartPart,
     ChartStylePart,
@@ -63,7 +65,7 @@ function controlIds(entries: readonly WorksheetControlEntry[], ids: string[]): v
 
 /**
  * 封装工作簿级跨 Part 关系解析与按路径复用缓存
- *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表及其样式与配色、透视缓存定义/记录与外部链接）。
+ *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表及其绘图、样式与配色、透视缓存定义/记录与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
@@ -330,6 +332,34 @@ export class WorkbookRelLoader {
 
     resolveSingleChartEx(drawing: DrawingPart, rId: string): ChartExPart {
         return this.resolveChartTarget(drawing, rId, 'chartExRId', parseChartExPart);
+    }
+
+    loadChartDrawing(chart: ChartPart): ChartDrawingPart | undefined {
+        if (!this.store.hasCached(parseChartPart, chart.path, chart))
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                'Expected an ordinary chart from this workbook',
+                { path: chart.path },
+            );
+        const rId = chart.userShapesRId;
+        if (rId === undefined) return undefined;
+        const rel = chart.rawPart.relationship(rId);
+        if (!rel || !isOfficeRelType(rel.type, 'chartUserShapes') || rel.targetMode === 'External')
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Expected internal chartUserShapes relationship ${JSON.stringify(rId)} in ${chart.path}`,
+                { path: chart.path },
+            );
+        const target = chart.rawPart.resolveRel(rId);
+        if (!target) {
+            const path = chart.rawPart.resolveRelTarget(rId) ?? chart.path;
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Missing chart drawing ${path} for ${JSON.stringify(rId)} in ${chart.path}`,
+                { path },
+            );
+        }
+        return this.store.load(target, parseChartDrawingPart);
     }
 
     readonly loadChartStyle = this.createChartStyleLoader('chartStyle', parseChartStylePart);

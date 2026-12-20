@@ -1,6 +1,7 @@
 import { DrawingMlError, PartStore, parseThemePart } from '@ooxml-inspector/drawingml';
 import type {
     ChartColorStylePart,
+    ChartDrawingPart,
     ChartExPart,
     ChartPart,
     ChartStylePart,
@@ -133,6 +134,8 @@ export interface WorkbookParts {
     styles(): StylesPart | undefined;
     /** 按需流式解析并缓存 `xl/theme/theme*.xml`（不含 `theme` 关系时返回 `undefined`）。 */
     theme(): ThemePart | undefined;
+    /** 沿本工作簿普通图表的 userShapes 显式引用读取绘图。没有引用时返回 undefined。 */
+    chartDrawing(chart: ChartPart): ChartDrawingPart | undefined;
     /** 按本工作簿中普通图表或 ChartEx 的关系读取样式。无样式关系时返回 undefined。 */
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
     /** 按本工作簿中普通图表或 ChartEx 的关系读取配色。无配色关系时返回 undefined。 */
@@ -303,6 +306,7 @@ export class FWorkbook {
                 parse: parseStylesPart,
                 errorCode: 'INVALID_STYLES',
             }),
+            chartDrawing: (chart) => this.relLoader.loadChartDrawing(chart),
             chartStyle: (chart) => this.relLoader.loadChartStyle(chart),
             chartColorStyle: (chart) => this.relLoader.loadChartColorStyle(chart),
             theme: createLazySingleRelPart({
