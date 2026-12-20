@@ -16,6 +16,7 @@ import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
 import { type DrawingEffectList, readDrawingEffectList } from './effects.js';
 import { UNIVERSAL_MEASURE_PATTERN } from './geometry.js';
+import { type DrawingHyperlink, readDrawingHyperlink } from './hyperlink.js';
 import { isDrawingFillTag, readDrawingFill, readDrawingLineProperties } from './shape-props.js';
 import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
 import { readBodyPr } from './text-body-properties.js';
@@ -104,6 +105,8 @@ export interface DrawingTextRunPr {
     readonly ea: DrawingTextFont | undefined;
     readonly cs: DrawingTextFont | undefined;
     readonly sym: DrawingTextFont | undefined;
+    readonly hlinkClick: DrawingHyperlink | undefined;
+    readonly hlinkMouseOver: DrawingHyperlink | undefined;
     /** 保留 <a:rtl/> 与省略整个元素的区别。 */
     readonly rtl: { readonly val: boolean | undefined } | undefined;
     readonly extLst: readonly DrawingExtension[];
@@ -1050,6 +1053,8 @@ export function readRunPr(
     let highlight: DrawingColor | undefined;
     let underlineLine: DrawingTextUnderlineLine | undefined;
     let underlineFill: DrawingTextUnderlineFill | undefined;
+    let hlinkClick: DrawingHyperlink | undefined;
+    let hlinkMouseOver: DrawingHyperlink | undefined;
     let rtl: DrawingTextRunPr['rtl'];
     const fonts: Partial<Record<'latin' | 'ea' | 'cs' | 'sym', DrawingTextFont>> = {};
     let extLst: readonly DrawingExtension[] = [];
@@ -1065,6 +1070,12 @@ export function readRunPr(
                 return;
             case 'effectLst':
                 effectLst = readDrawingEffectList(r, dmlNs, errorCode, partPath);
+                return;
+            case 'hlinkClick':
+                hlinkClick = readDrawingHyperlink(r, child, dmlNs, errorCode, partPath);
+                return;
+            case 'hlinkMouseOver':
+                hlinkMouseOver = readDrawingHyperlink(r, child, dmlNs, errorCode, partPath);
                 return;
             case 'highlight':
                 highlight = readDrawingColor(r, dmlNs, 'a:highlight', errorCode, partPath);
@@ -1126,6 +1137,8 @@ export function readRunPr(
         ea: fonts.ea,
         cs: fonts.cs,
         sym: fonts.sym,
+        hlinkClick,
+        hlinkMouseOver,
         rtl,
         extLst,
     };
