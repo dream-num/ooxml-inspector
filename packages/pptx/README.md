@@ -170,6 +170,7 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/embeddings/*` (chart data) | `pres.parts.chartExternalData(chart)` | OPC `Part` |
 | `ppt/charts/style*.xml` | `pres.parts.chartStyle(chart)` | `ChartStylePart` |
 | `ppt/charts/colors*.xml` | `pres.parts.chartColorStyle(chart)` | `ChartColorStylePart` |
+| Embedded image by relationship | `pres.parts.embeddedImage(source, rId)` | OPC `Part` |
 | `ppt/media/*` (embedded pictures) | `slide.parts.embeddedPictures()` | OPC `Part` |
 | `ppt/media/*` (embedded SVGs) | `slide.parts.embeddedSvgPictures()` | OPC `Part` |
 | `ppt/media/*` (shape audio and video) | `slide.parts.shapeMedia()` | OPC `Part` |
@@ -194,6 +195,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 - **No fallback or override merging for themes and masters**: `slide.parts.theme()` follows `slide → slideLayout → slideMaster → theme` without falling back to `pres.parts.theme()` or merging `themeOverride`. Likewise, `slide.parts.notesMaster()` follows only the slide's notes slide without falling back to the presentation's `notesMasterId`.
 - **Omitted vs. default values**: Omitted optional attributes remain `undefined` in Part Models (for example, check `shape.partModel.cNvSpPr.txBox` to distinguish omitted vs. explicit `false`). Placeholder inheritance and theme-color resolution are not computed.
 - **User-defined tags**: Pass the declaring part’s `rawPart` and `tags.rId` to `pres.parts.tags`. The list preserves order and duplicate names. For `custData`, only the relationship ID is modeled.
+- **Single embedded image**: Pass the declaring part’s `rawPart` and the blip’s `embed` ID to `pres.parts.embeddedImage`, including for master and layout fills. An invalid source or internal image reference raises `PptxError('INVALID_IMAGE')`. The returned OPC part is not decoded.
 
 ## Error Handling
 

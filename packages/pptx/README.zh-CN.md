@@ -170,6 +170,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 | `ppt/embeddings/*`（图表数据） | `pres.parts.chartExternalData(chart)` | OPC `Part` |
 | `ppt/charts/style*.xml` | `pres.parts.chartStyle(chart)` | `ChartStylePart` |
 | `ppt/charts/colors*.xml` | `pres.parts.chartColorStyle(chart)` | `ChartColorStylePart` |
+| 嵌入图片（按单条关系） | `pres.parts.embeddedImage(source, rId)` | OPC `Part` |
 | `ppt/media/*`（嵌入图片） | `slide.parts.embeddedPictures()` | OPC `Part` |
 | `ppt/media/*`（嵌入 SVG） | `slide.parts.embeddedSvgPictures()` | OPC `Part` |
 | `ppt/media/*`（形状音视频） | `slide.parts.shapeMedia()` | OPC `Part` |
@@ -194,6 +195,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 - **主题不回退也不合并覆盖**：`slide.parts.theme()` 仅沿 `slide → slideLayout → slideMaster → theme` 读取，不回退到 `pres.parts.theme()`，也不合并 `themeOverride`；同理 `slide.parts.notesMaster()` 仅沿本页备注页查找，不回退到主 Part 的 `notesMasterId`。
 - **区分省略与默认值**：Part Model 中未声明的属性保留 `undefined`（例如核对文本框是否显式声明 `txBox="0"` 请读 `shape.partModel.cNvSpPr.txBox`）；不计算占位符跨层继承或主题色推导。
 - **用户定义标签**：将声明所在部件的 `rawPart` 和 `tags.rId` 传给 `pres.parts.tags`。标签保留原顺序和同名项。`custData` 仍只保留关系 ID。
+- **单张嵌入图片**：将声明所在部件的 `rawPart` 和图片的 `embed` 传给 `pres.parts.embeddedImage`，可用于母版和版式填充。来源或内部图片引用无效时抛出 `PptxError('INVALID_IMAGE')`。返回原始 OPC 部件，不解码。
 
 ## 错误处理
 
