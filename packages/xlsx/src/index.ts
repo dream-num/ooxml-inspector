@@ -351,6 +351,18 @@ export type {
     MetadataRecord,
     MetadataType,
 } from './parts/metadata/index.js';
+export type {
+    RichValueDataPart,
+    RichValue,
+    RichValueStructurePart,
+    RichValueStructure,
+    RichValueKey,
+    RichValueTypesPart,
+    RichValueGlobalType,
+    RichValueType,
+    RichValueReservedKey,
+    RichValueRelsPart,
+} from './parts/rich-values/model.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
     DataSourceCleanExtension,

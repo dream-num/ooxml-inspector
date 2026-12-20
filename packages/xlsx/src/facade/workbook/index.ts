@@ -28,12 +28,17 @@ import {
 } from '../../parts/doc-props/index.js';
 import type { CustomPropertiesPart, ExtendedPropertiesPart } from '../../parts/doc-props/index.js';
 import type { ExternalLinkPart } from '../../parts/external-links/index.js';
-import { parseMetadataPart } from '../../parts/metadata/index.js';
 import type { MetadataPart } from '../../parts/metadata/index.js';
 import { PERSON_REL_TYPE, parsePersonsPart } from '../../parts/persons/index.js';
 import type { Person, PersonsPart } from '../../parts/persons/index.js';
 import type { PivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import type { PivotCacheRecordsPart } from '../../parts/pivot-cache-records/index.js';
+import type {
+    RichValueDataPart,
+    RichValueRelsPart,
+    RichValueStructurePart,
+    RichValueTypesPart,
+} from '../../parts/rich-values/model.js';
 import { parseSharedStringsPart } from '../../parts/shared-strings/index.js';
 import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
 import { richTextToPlainText } from '../../parts/shared/rich-text.js';
@@ -51,6 +56,7 @@ import type { FNamedStyle, FStyle } from '../style.js';
 import { createStyleLookup } from '../style.js';
 import { FWorksheet } from '../worksheet/index.js';
 import { WorkbookRelLoader } from './rel-loader.js';
+import { metadataAndRichValueParts } from './rich-values.js';
 
 const EXTENDED_PROPS_REL_TYPES = new Set([
     `${OFFICE_REL_NS}/extended-properties`,
@@ -133,6 +139,14 @@ export interface WorkbookParts {
     chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
     /** 按需流式解析并缓存 `xl/metadata.xml`（不含 `sheetMetadata` 关系时返回 `undefined`）。 */
     metadata(): MetadataPart | undefined;
+    /** 富值数据和回退值，按需加载，不解析结构索引。 */
+    richValueData(): RichValueDataPart | undefined;
+    /** 富值结构与有序键声明。 */
+    richValueStructure(): RichValueStructurePart | undefined;
+    /** 全局与各类型的富值键标志。 */
+    richValueTypes(): RichValueTypesPart | undefined;
+    /** 富值属性的关系 ID 列表，不读取图片。 */
+    richValueRels(): RichValueRelsPart | undefined;
     /** 按需流式解析并缓存 `xl/calcChain.xml`（不含 `calcChain` 关系时返回 `undefined`）。 */
     calcChain(): CalcChainPart | undefined;
     /** 按需读取并缓存工作簿连接。无关系时返回 `undefined`，不访问数据源。 */
@@ -309,15 +323,7 @@ export class FWorkbook {
                         path !== undefined ? { path } : undefined,
                     ),
             }),
-            metadata: createLazySingleRelPart({
-                source: this.rawPart,
-                ownerLabel: 'Workbook',
-                relLabel: 'sheetMetadata',
-                match: (rel) => isOfficeRelType(rel.type, 'sheetMetadata'),
-                store: this.store,
-                parse: parseMetadataPart,
-                errorCode: 'INVALID_METADATA',
-            }),
+            ...metadataAndRichValueParts(this.rawPart, this.store),
             calcChain: createLazySingleRelPart({
                 source: this.rawPart,
                 ownerLabel: 'Workbook',

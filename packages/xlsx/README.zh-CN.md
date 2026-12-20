@@ -156,6 +156,10 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 | `xl/threadedComments/threadedComment*.xml` | `ws.parts.threadedComments()` | `ThreadedCommentsPart` |
 | `xl/persons/person.xml` | `wb.parts.persons()` | `PersonsPart` |
 | `xl/metadata.xml` | `wb.parts.metadata()` | `MetadataPart` |
+| `xl/richData/rdrichvalue.xml` | `wb.parts.richValueData()` | `RichValueDataPart` |
+| `xl/richData/rdrichvaluestructure.xml` | `wb.parts.richValueStructure()` | `RichValueStructurePart` |
+| `xl/richData/rdRichValueTypes.xml` | `wb.parts.richValueTypes()` | `RichValueTypesPart` |
+| `xl/richData/richValueRel.xml` | `wb.parts.richValueRels()` | `RichValueRelsPart` |
 | `xl/calcChain.xml` | `wb.parts.calcChain()` | `CalcChainPart` |
 | `xl/connections.xml` | `wb.parts.connections()` | `ConnectionsPart` |
 | `xl/externalLinks/externalLink*.xml` | `wb.parts.externalLinks()` | `ExternalLinkPart` |
