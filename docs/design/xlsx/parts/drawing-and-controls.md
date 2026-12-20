@@ -30,8 +30,15 @@
   - 无参调用按声明顺序遍历全部 `Choice`/`Fallback` 分支，跳过嵌入控件持久化关系，保留重复引用位置，全部成功后才缓存数组（无表单属性返回 `[]`）。
   - **数值与属性刻意从宽**：`dropLines`/`inc`/`max`/`min`/`page` 按 XSD 无符号整数读取（Excel 重存可保留大于正文上限 `30000` 的值）；公式与内联 `itemLst`、`sel` 与 `multiSel` 可并存并独立保留。按[表单控件实测](../../../research/xlsx/form-control-properties.md)，列表框省略 `seltype` 仍可保留 `multiSel`，滚动条上的 `multiSel`/`itemLst` 重存时会消失；为忠实检查原件，读取器分别校验索引词法与列表结构，不按控件类型或选择模式丢弃声明，并区分空串与省略。
 
+### VML 工作表对象
+
+[原生下拉框](../../../research/xlsx/worksheet/vml-controls.md)使用 `v:rect`。因此 `ws.parts.legacyDrawing()?.shapes` 同时列出根下的 `v:shape`、八种基本形状和分组，`elementName` 保留元素本地名。组内对象、模板和非常规替代分支经 `xmlDocument()` 检查。
+
+- `VmlClientData.items` 保存批注框、表单控件等对象的直接声明，按原序保留重复项、开关空串和列表文本。按 XML 文本读取公式、锚点、宏和脚本，不解析位置，不执行内容。控件属性与 VML 独立加载，不按对象类型或另一份声明增删条目。
+- 行列、选择、滚动上限等整数按无界词法校验后保留文本。开关严格按 XSD 枚举。对正文窄于 XSD 的 `Checked`、`Max`、`DropStyle` 等按基础类型读取，重存样张中 `Max` 为 30001。已建模子元素嵌套内容或词法非法时，仅在读取对应 VML 时报告 `INVALID_VML_DRAWING`。
+
 ## 3. 实测档案索引
 
 - 绘图与图表：[drawing.md](../../../research/xlsx/drawing.md) · [drawing-alternatives.md](../../../research/xlsx/drawing-alternatives.md) · [slicer-references.md](../../../research/xlsx/slicer-references.md) · [chart.md](../../../research/drawingml/chart.md) · [chart-ex.md](../../../research/drawingml/chart-ex.md) · [chart-style.md](../../../research/drawingml/chart-style.md) · [chart-color-style.md](../../../research/drawingml/chart-color-style.md)
 - 页眉页脚：[header-footer-drawings.md](../../../research/xlsx/worksheet/header-footer-drawings.md)
-- 工作表控件：[controls.md](../../../research/xlsx/worksheet/controls.md) · [form-control-properties.md](../../../research/xlsx/form-control-properties.md)
+- 工作表控件：[vml-controls.md](../../../research/xlsx/worksheet/vml-controls.md) · [controls.md](../../../research/xlsx/worksheet/controls.md) · [form-control-properties.md](../../../research/xlsx/form-control-properties.md)
