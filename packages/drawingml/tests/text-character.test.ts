@@ -182,6 +182,7 @@ describe('文字效果声明', () => {
             });
             expect(paragraph?.runs[0]?.rPr?.effectLst).toStrictEqual({
                 glow: undefined,
+                innerShdw: undefined,
                 outerShdw: undefined,
                 softEdge: undefined,
             });
