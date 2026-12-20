@@ -27,6 +27,7 @@ import {
     type FormControlPropertiesPart,
     parseFormControlPropertiesPart,
 } from '../../parts/form-control-properties/index.js';
+import { parseNamedSheetViewsPart } from '../../parts/named-sheet-views/index.js';
 import { parsePivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import type { PivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import type { PivotCacheRecordsPart } from '../../parts/pivot-cache-records/index.js';
@@ -67,6 +68,20 @@ function controlIds(entries: readonly WorksheetControlEntry[], ids: string[]): v
  */
 export class WorkbookRelLoader {
     constructor(private readonly store: PartStore = new PartStore()) {}
+
+    createNamedSheetViewsLoader(source: Part) {
+        return createLazySingleRelPart({
+            source,
+            ownerLabel: `Worksheet ${source.path}`,
+            relLabel: 'namedSheetView',
+            match: (rel) =>
+                rel.type ===
+                'http://schemas.microsoft.com/office/2019/04/relationships/namedSheetView',
+            store: this.store,
+            parse: parseNamedSheetViewsPart,
+            errorCode: 'INVALID_NAMED_SHEET_VIEWS',
+        });
+    }
 
     createSingleXmlCellsLoader(source: Part) {
         return createLazySingleRelPart({

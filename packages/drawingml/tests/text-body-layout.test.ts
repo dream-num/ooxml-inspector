@@ -184,3 +184,50 @@ describe('文本框的场景与三维文字选择', () => {
         );
     });
 });
+
+describe('预设文字变形', () => {
+    it.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])(
+        '区分省略、无变形和显式空调整列表 %s',
+        (ns) => {
+            expect(layout('', '', ns).prstTxWarp).toBeUndefined();
+            expect(layout('', '<a:prstTxWarp prst="textNoShape"/>', ns).prstTxWarp).toStrictEqual({
+                prst: 'textNoShape',
+                avLst: undefined,
+            });
+            expect(
+                layout('', '<a:prstTxWarp prst="textPlain"><a:avLst/></a:prstTxWarp>', ns)
+                    .prstTxWarp,
+            ).toStrictEqual({ prst: 'textPlain', avLst: [] });
+            const p = layout(
+                '',
+                '<a:prstTxWarp prst=" textArchUp "><a:avLst><a:gd name=" adj " fmla="val 10800000"/><a:gd name="adj" fmla=" val  1 "/></a:avLst></a:prstTxWarp><a:noAutofit/>',
+                ns,
+            );
+            expect(p.prstTxWarp).toStrictEqual({
+                prst: 'textArchUp',
+                avLst: [
+                    { name: 'adj', fmla: 'val 10800000' },
+                    { name: 'adj', fmla: ' val  1 ' },
+                ],
+            });
+            expect(p.autofit?.type).toBe('noAutofit');
+        },
+    );
+    const noShape = '<a:prstTxWarp prst="textNoShape"/>';
+    it.each([
+        '<a:prstTxWarp/>',
+        '<a:prstTxWarp prst="rect"/>',
+        noShape + noShape,
+        `<a:noAutofit/>${noShape}`,
+        ...[
+            '<a:avLst/><a:avLst/>',
+            '<a:gdLst/>',
+            '<a:avLst><a:gd name="adj"/></a:avLst>',
+            '<a:avLst><a:gd fmla="val 1"/></a:avLst>',
+        ].map((body) => `<a:prstTxWarp prst="textWave1">${body}</a:prstTxWarp>`),
+    ])('拒绝非法变形声明 %#', (content) => {
+        expect(() => layout('', content)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
+        );
+    });
+});

@@ -287,7 +287,11 @@ export type {
     DrawingShapeStyle,
     DrawingStyleMatrixReference,
 } from './main/shape-style.js';
-export type { DrawingTextAutofit, DrawingTextBodyPr } from './main/text-body-properties.js';
+export type {
+    DrawingPresetTextWarp,
+    DrawingTextAutofit,
+    DrawingTextBodyPr,
+} from './main/text-body-properties.js';
 export {
     drawingTextBodyToPlainText,
     readDrawingTextBody,
@@ -314,7 +318,7 @@ export type {
 } from './main/text-bullet.js';
 export type { DrawingTextFont } from './main/text-font.js';
 export type { ThemeObjectDefaults, ThemeDefaultShapeDefinition } from './main/theme-defaults.js';
-export { parseThemePart } from './main/theme.js';
+export { parseThemeOverridePart, parseThemePart } from './main/theme.js';
 export type {
     ColorMapping,
     ColorScheme,
@@ -328,6 +332,7 @@ export type {
     ThemeFont,
     ThemeFontScheme,
     ThemeFormatScheme,
+    ThemeOverridePart,
     ThemePart,
 } from './main/theme.js';
 export type { ThemeExtension, ThemeFamilyExtension } from './main/theme-extensions.js';

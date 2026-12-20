@@ -169,11 +169,13 @@ export type {
     DrawingRelativeRect,
     DrawingShape3D,
     DrawingShapeProperties,
+    DrawingShapePropertiesExtension,
     DrawingShapeStyle,
     DrawingSize2D,
     DrawingSoftEdge,
     DrawingStretchInfo,
     DrawingStyleMatrixReference,
+    DrawingPresetTextWarp,
     DrawingTextAutofit,
     DrawingTextBody,
     DrawingTextBodyPr,
@@ -382,6 +384,15 @@ export type {
     MdxRecord,
     MdxMetadata,
 } from './parts/metadata/mdx.js';
+export type {
+    NamedSheetViewsPart,
+    NamedSheetView,
+    NsvFilter,
+    NsvColumnFilter,
+    NsvSortRule,
+    NsvSortRules,
+    NsvSortCondition,
+} from './parts/named-sheet-views/model.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
     CacheVersionInfoExtension,
@@ -514,6 +525,8 @@ export type { PivotArea, PivotAreaReference } from './parts/shared/pivot-area.js
 export type {
     PivotAllocationMethod,
     PivotTableDefinition16Extension,
+    PivotFieldListActiveTabTopLevelEntity,
+    X15PivotTableUISettingsExtension,
     PivotTableExtension,
     X14PivotTableDefinitionExtension,
     PivotLocation,

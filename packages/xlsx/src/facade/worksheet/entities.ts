@@ -3,6 +3,7 @@ import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
 import type { FormControlPropertiesPart } from '../../parts/form-control-properties/index.js';
+import type { NamedSheetViewsPart } from '../../parts/named-sheet-views/model.js';
 import type { Person } from '../../parts/persons/index.js';
 import type { PivotTablePart } from '../../parts/pivot-table/index.js';
 import type { QueryTablePart } from '../../parts/query-table/model.js';
@@ -34,6 +35,8 @@ import type { FRange } from './range.js';
 export interface WorksheetParts {
     /** 当前工作表 `xl/worksheets/sheet*.xml` 的忠实只读模型。 */
     readonly worksheet: WorksheetPart;
+    /** 通过工作表隐式关系按需读取命名视图。无关系返回 undefined。 */
+    namedSheetViews(): NamedSheetViewsPart | undefined;
     /** 按 `<tableParts>` 顺序按需流式解析并缓存工作表关联的全部 `TablePart`。 */
     tables(): readonly TablePart[];
     /** 按 tableSingleCells 隐式关系读取单格 XML 绑定，无关系返回 undefined，独立于表格和工作簿映射。 */

@@ -177,6 +177,17 @@ export interface ThemePart extends DrawingMlPartModel {
     readonly extLst: readonly ThemeExtension[];
 }
 
+/**
+ * 主题覆盖部件（`a:themeOverride`，ECMA-376 Part 1 §14.2.8、§20.1.6.12）。
+ * 仅保留当前部件声明的方案，不从基础主题补全。
+ * @public
+ */
+export interface ThemeOverridePart extends DrawingMlPartModel {
+    readonly clrScheme: ColorScheme | undefined;
+    readonly fontScheme: ThemeFontScheme | undefined;
+    readonly fmtScheme: ThemeFormatScheme | undefined;
+}
+
 const COLOR_SCHEME_SLOTS: readonly ColorSchemeIndex[] = [
     'dk1',
     'lt1',
@@ -307,6 +318,64 @@ export function parseThemePart(part: Part): ThemePart {
         custClrLst,
         extLst,
     };
+}
+
+const OVERRIDE_SCHEMES = ['clrScheme', 'fontScheme', 'fmtScheme'];
+
+/** 读取 Strict 或 Transitional 主题覆盖部件。 @public */
+export function parseThemeOverridePart(part: Part): ThemeOverridePart {
+    const bytes = part.bytes();
+    const path = part.path;
+    let clrScheme: ColorScheme | undefined;
+    let fontScheme: ThemeFontScheme | undefined;
+    let fmtScheme: ThemeFormatScheme | undefined;
+    try {
+        readXmlBytes(bytes, (r) => {
+            const root = r.readRoot();
+            if (root.name !== 'themeOverride' || !isDrawingMlMainNs(root.namespace)) {
+                throw new DrawingMlError(
+                    'INVALID_THEME',
+                    `Expected root element <a:themeOverride> in DrawingML Main namespace in ${path}`,
+                    { path },
+                );
+            }
+            const ns = root.namespace;
+            let last = -1;
+            r.readChildren((child) => {
+                if (child.namespace !== ns) return;
+                const order = OVERRIDE_SCHEMES.indexOf(child.name);
+                if (order <= last) {
+                    throw new DrawingMlError(
+                        'INVALID_THEME',
+                        `Unexpected or out-of-order <a:${child.name}> in <a:themeOverride> in ${path}`,
+                        { path },
+                    );
+                }
+                last = order;
+                switch (child.name) {
+                    case 'clrScheme':
+                        clrScheme = readColorScheme(r, child, ns, path);
+                        return;
+                    case 'fontScheme':
+                        fontScheme = readFontScheme(r, child, ns, path);
+                        return;
+                    case 'fmtScheme':
+                        fmtScheme = readFmtScheme(r, child, ns, path);
+                        return;
+                }
+            });
+        });
+    } catch (err) {
+        if (err instanceof XmlError) {
+            throw new DrawingMlError(
+                'INVALID_THEME',
+                `Invalid theme override XML: ${err.message}`,
+                { path, cause: err },
+            );
+        }
+        throw err;
+    }
+    return { ...createDrawingMlPartBase(part, bytes), clrScheme, fontScheme, fmtScheme };
 }
 
 function readThemeElements(r: XmlReader, dmlNs: string, partPath: string): ThemeElements {

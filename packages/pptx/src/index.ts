@@ -185,6 +185,7 @@ export type {
     DrawingSize2D,
     DrawingStretchInfo,
     DrawingStyleMatrixReference,
+    DrawingPresetTextWarp,
     DrawingTextAutofit,
     DrawingTextAutonumberScheme,
     DrawingTable,
@@ -232,6 +233,7 @@ export type {
     DrawingTableStyleCellStyle,
     DrawingTableCellBorderStyle,
     DrawingTableLineStyle,
+    ThemeOverridePart,
     ThemePart,
     UnknownDrawingExtension,
 } from '@ooxml-inspector/drawingml';
@@ -378,6 +380,12 @@ export type {
     NotesTextViewProperties,
     ViewGuide,
 } from './parts/view-properties/index.js';
+export type {
+    LegacyComment,
+    LegacyCommentAuthor,
+    LegacyCommentAuthorsPart,
+    LegacyCommentsPart,
+} from './parts/legacy-comments/index.js';
 export type { AuthorsPart, PresentationAuthor } from './parts/authors/index.js';
 export type {
     ModernCommentsPart,
