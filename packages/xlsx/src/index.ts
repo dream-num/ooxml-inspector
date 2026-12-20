@@ -161,6 +161,7 @@ export type {
     DrawingShapeLocks,
     DrawingNonVisualProps,
     DrawingInnerShadow,
+    DrawingReflection,
     DrawingOuterShadow,
     DrawingPath2D,
     DrawingPathCommand,

@@ -143,6 +143,7 @@ export type {
     DrawingEffectList,
     DrawingGlow,
     DrawingInnerShadow,
+    DrawingReflection,
     DrawingOuterShadow,
     DrawingSoftEdge,
     DrawingEmbeddedWavAudioFile,

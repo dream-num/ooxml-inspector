@@ -175,6 +175,7 @@ export type {
     DrawingEffectList,
     DrawingGlow,
     DrawingInnerShadow,
+    DrawingReflection,
     DrawingOuterShadow,
     DrawingSoftEdge,
 } from './main/effects.js';

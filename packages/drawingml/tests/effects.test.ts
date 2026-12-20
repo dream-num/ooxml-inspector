@@ -28,6 +28,7 @@ describe('绘图效果列表与外阴影', () => {
         expect(properties('<a:effectLst/>').effectLst).toStrictEqual({
             glow: undefined,
             innerShdw: undefined,
+            reflection: undefined,
             outerShdw: undefined,
             softEdge: undefined,
         });
@@ -189,6 +190,70 @@ describe('内阴影', () => {
         ),
     ])('拒绝不合法的内阴影 %s', (xml) => {
         expect(() => properties(`<a:effectLst>${xml}</a:effectLst>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
+        );
+    });
+});
+
+describe('倒影', () => {
+    it('区分省略和显式默认值，保留渐变及几何参数', () => {
+        const effects = properties(
+            '<a:effectLst><a:reflection blurRad="0" dist="38100" dir="5400000" fadeDir="21599999" stA="100000" stPos="0" endA="0.3%" endPos="55%" sx="120000" sy="-90000" kx="-5399999" ky="5399999" algn="bl" rotWithShape="0"><x:foreign/></a:reflection></a:effectLst>',
+        ).effectLst;
+        expect(effects?.reflection).toStrictEqual({
+            blurRad: 0,
+            dist: 38100,
+            dir: 5400000,
+            fadeDir: 21599999,
+            stA: 100000,
+            stPos: 0,
+            endA: 300,
+            endPos: 55000,
+            sx: 120000,
+            sy: -90000,
+            kx: -5399999,
+            ky: 5399999,
+            algn: 'bl',
+            rotWithShape: false,
+        });
+        const empty = properties('<a:effectLst><a:reflection/></a:effectLst>').effectLst
+            ?.reflection;
+        expect(empty).toBeDefined();
+        expect(Object.values(empty ?? {}).every((v) => v === undefined)).toBe(true);
+    });
+    it('Strict 组合形状使用百分数字面量', () => {
+        const value = properties(
+            '<a:effectLst><a:reflection stA="48%" endA="0%" sx="100%" sy="-90%"/></a:effectLst>',
+            true,
+            true,
+        );
+        expect(value.effectLst?.reflection).toMatchObject({
+            stA: 48000,
+            endA: 0,
+            sx: 100000,
+            sy: -90000,
+        });
+        expect(() =>
+            properties('<a:effectLst><a:reflection stA="48000"/></a:effectLst>', true),
+        ).toThrow();
+    });
+    it.each([
+        '<a:reflection><a:blur/></a:reflection>',
+        '<a:reflection/><a:reflection/>',
+        ...[
+            'stA="-1"',
+            'endA="100001"',
+            'endPos="101%"',
+            'stPos="-1%"',
+            'fadeDir="21600000"',
+            'dir="-1"',
+            'ky="5400000"',
+            'algn="xx"',
+            'blurRad="-1"',
+            'rotWithShape="no"',
+        ].map((attr) => `<a:reflection ${attr}/>`),
+    ])('拒绝非法倒影 %s', (body) => {
+        expect(() => properties(`<a:effectLst>${body}</a:effectLst>`)).toThrowError(
             expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
         );
     });
