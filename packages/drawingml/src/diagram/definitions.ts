@@ -16,13 +16,13 @@ export interface DiagramCategory {
 }
 
 /** 图示定义文件共有的描述字段。 */
-export interface DefinitionFields {
+export interface DefinitionFields<T = never> {
     readonly uniqueId: string | undefined;
     readonly minVer: string | undefined;
     readonly title: readonly DiagramDescription[];
     readonly desc: readonly DiagramDescription[];
     readonly catLst: readonly DiagramCategory[] | undefined;
-    readonly extLst: readonly DrawingExtension[] | undefined;
+    readonly extLst: readonly (DrawingExtension | T)[] | undefined;
 }
 
 function description(ctx: DiagramContext, tag: XmlStartTag): DiagramDescription {
@@ -40,18 +40,19 @@ function category(ctx: DiagramContext, tag: XmlStartTag): DiagramCategory {
 }
 
 /** 在统一的标题、说明、类别与扩展之间读取各定义自己的载荷。 */
-export function readDefinition(
+export function readDefinition<T = never>(
     ctx: DiagramContext,
     root: XmlStartTag,
     order: readonly string[],
     read: (tag: XmlStartTag) => void,
-): DefinitionFields {
+    readExtensions?: (ctx: DiagramContext) => readonly (DrawingExtension | T)[],
+): DefinitionFields<T> {
     const uniqueId = root.attr('uniqueId');
     const minVer = root.attr('minVer');
     const title: DiagramDescription[] = [];
     const desc: DiagramDescription[] = [];
     let catLst: DefinitionFields['catLst'];
-    let extLst: DefinitionFields['extLst'];
+    let extLst: DefinitionFields<T>['extLst'];
     ctx.sequence(
         ['title', 'desc', 'catLst', ...order, 'extLst'],
         (child) => {
@@ -66,7 +67,7 @@ export function readDefinition(
                     catLst = ctx.readList('cat', (tag) => category(ctx, tag));
                     break;
                 case 'extLst':
-                    extLst = ctx.extensions();
+                    extLst = readExtensions ? readExtensions(ctx) : ctx.extensions();
                     break;
                 default:
                     read(child);

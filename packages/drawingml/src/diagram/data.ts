@@ -1,6 +1,6 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { type XmlStartTag, readXmlBytes } from '@ooxml-inspector/xml';
-import { type DrawingExtension, readDrawingExtLst } from '../common/ext-lst.js';
+import type { DrawingExtension } from '../common/ext-lst.js';
 import { type DrawingMlPartModel, createDrawingMlPartBase } from '../common/namespace.js';
 import { trimXmlWs } from '../common/values.js';
 import { type DrawingEffectList, readDrawingEffectList } from '../main/effects.js';
@@ -59,44 +59,30 @@ export interface DiagramDataModelExtension {
 }
 
 function dataExtensions(ctx: DiagramContext) {
-    return readDrawingExtLst<DiagramDataModelExtension>(
-        ctx.r,
-        ctx.main,
-        true,
-        'INVALID_DRAWING',
-        ctx.path,
-        (uri) => {
-            if (uri !== DIAGRAM_DRAWING_NS) return undefined;
-            let entry: DiagramDataModelExtension | undefined;
-            ctx.r.readChildren((child) => {
+    return ctx.extensions<DiagramDataModelExtension>((uri) => {
+        if (uri !== DIAGRAM_DRAWING_NS) return undefined;
+        let entry: DiagramDataModelExtension | undefined;
+        ctx.r.readChildren((child) => {
+            if (entry || child.namespace !== DIAGRAM_DRAWING_NS || child.name !== 'dataModelExt')
+                ctx.fail('Expected a single <dsp:dataModelExt> in <a:ext>');
+            // PowerPoint 对缺少任一属性的独立图示数据提示修复，但接受显式空值。
+            entry = {
+                type: 'dataModelExt',
+                uri,
+                relId: ctx.required(child.attr('relId'), 'dsp:dataModelExt/@relId'),
+                minVer: trimXmlWs(ctx.required(child.attr('minVer'), 'dsp:dataModelExt/@minVer')),
+            };
+            ctx.r.readChildren((nested) => {
                 if (
-                    entry ||
-                    child.namespace !== DIAGRAM_DRAWING_NS ||
-                    child.name !== 'dataModelExt'
+                    nested.namespace === DIAGRAM_DRAWING_NS ||
+                    nested.namespace === ctx.main ||
+                    nested.namespace === ctx.ns
                 )
-                    ctx.fail('Expected a single <dsp:dataModelExt> in <a:ext>');
-                // PowerPoint 对缺少任一属性的独立图示数据提示修复，但接受显式空值。
-                entry = {
-                    type: 'dataModelExt',
-                    uri,
-                    relId: ctx.required(child.attr('relId'), 'dsp:dataModelExt/@relId'),
-                    minVer: trimXmlWs(
-                        ctx.required(child.attr('minVer'), 'dsp:dataModelExt/@minVer'),
-                    ),
-                };
-                ctx.r.readChildren((nested) => {
-                    if (
-                        nested.namespace === DIAGRAM_DRAWING_NS ||
-                        nested.namespace === ctx.main ||
-                        nested.namespace === ctx.ns
-                    )
-                        ctx.fail('Unexpected child of <dsp:dataModelExt>');
-                });
+                    ctx.fail('Unexpected child of <dsp:dataModelExt>');
             });
-            return ctx.required(entry, '<dsp:dataModelExt>');
-        },
-        ctx.ns,
-    );
+        });
+        return ctx.required(entry, '<dsp:dataModelExt>');
+    });
 }
 
 /** 图示数据模型，保留源文件列表顺序。 @public */

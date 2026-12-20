@@ -1,6 +1,6 @@
 # `@ooxml-inspector/drawingml` 模块设计
 
-`@ooxml-inspector/drawingml` 是供格式层（`@ooxml-inspector/xlsx`、`@ooxml-inspector/pptx` 及后续 `docx`）复用的内部共享包，按命名空间分别处理 **DrawingML Main（`a:`，§20.1）**、**DrawingML Diagram（`dgm:`，§21.4）**、**DrawingML Chart（`c:`，§21.2）**、**图示绘图（`dsp:`，MS-ODRAWXML §2.10）**、**图表样式与配色（`cs:`，MS-ODRAWXML §5.15）** 与 **ChartEx（`cx:`，MS-ODRAWXML §5.22）**。终端用户通过格式包或 `ooxml-inspector` 访问，不直接依赖本包。
+`@ooxml-inspector/drawingml` 是供格式层（`@ooxml-inspector/xlsx`、`@ooxml-inspector/pptx` 及后续 `docx`）复用的内部共享包，按命名空间分别处理 **DrawingML Main（`a:`，§20.1）**、**DrawingML Diagram（`dgm:`，§21.4）**、**DrawingML Chart（`c:`，§21.2）**、**图示绘图（`dsp:`，MS-ODRAWXML §2.10）**、**图示布局扩展（MS-ODRAWXML §2.28、§2.32）**、**图表样式与配色（`cs:`，MS-ODRAWXML §5.15）** 与 **ChartEx（`cx:`，MS-ODRAWXML §5.22）**。终端用户通过格式包或 `ooxml-inspector` 访问，不直接依赖本包。
 
 - 整体架构与分层边界：[../architecture.md](../architecture.md)
 - 规范术语：[CONTEXT.md](../../../CONTEXT.md)
@@ -25,6 +25,7 @@
 - **DrawingML Diagram（`dgm:`）**：
   - Transitional：`http://schemas.openxmlformats.org/drawingml/2006/diagram`（`DRAWINGML_DIAGRAM_NS`）
   - Strict：`http://purl.oclc.org/ooxml/drawingml/diagram`（`DRAWINGML_DIAGRAM_STRICT_NS`）
+- **[图示布局扩展](./diagrams.md#布局扩展)** 使用 `http://schemas.microsoft.com/office/drawing/2016/11/diagram`（编号）和 `http://schemas.microsoft.com/office/drawing/2016/12/diagram`（样式）。
 - **图示绘图（`dsp:`）** 使用 `http://schemas.microsoft.com/office/drawing/2008/diagram`，其 Main 子元素使用 Transitional 命名空间。
 - **DrawingML Chart（`c:`）**：
   - Transitional：`http://schemas.openxmlformats.org/drawingml/2006/chart`（`DRAWINGML_CHART_NS`）

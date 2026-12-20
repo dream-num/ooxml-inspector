@@ -10,6 +10,7 @@ import { DiagramContext } from './context.js';
 import { readDataModel } from './data.js';
 import { readDefinition } from './definitions.js';
 import { conditionValue, double, iterator } from './layout-attributes.js';
+import { layoutExtensions, shapeExtensions } from './layout-extensions.js';
 import type {
     DiagramAlgorithm,
     DiagramCondition,
@@ -73,7 +74,7 @@ function readShape(ctx: DiagramContext, tag: XmlStartTag): DiagramLayoutShape {
     let extLst: DiagramLayoutShape['extLst'];
     ctx.sequence(['adjLst', 'extLst'], (child) => {
         if (child.name === 'extLst') {
-            extLst = ctx.extensions();
+            extLst = shapeExtensions(ctx);
             return;
         }
         adjLst = ctx.readList('adj', (adj) => {
@@ -256,6 +257,7 @@ export function parseDiagramLayoutPart(part: Part): DiagramLayoutPart {
                         break;
                 }
             },
+            layoutExtensions,
         );
         return {
             ...createDrawingMlPartBase(part, bytes, ctx.diagnostics()),

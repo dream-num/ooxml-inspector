@@ -2,6 +2,7 @@ import type { DrawingExtension } from '../common/ext-lst.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
 import type { DiagramDataModel } from './data.js';
 import type { DefinitionFields } from './definitions.js';
+import type { DiagramLayoutExtension, DiagramLayoutShapeExtension } from './layout-extensions.js';
 import type {
     algorithmTypes,
     axisTypes,
@@ -77,7 +78,7 @@ export interface DiagramLayoutShape {
     readonly lkTxEntry: boolean | undefined;
     readonly blipPhldr: boolean | undefined;
     readonly adjLst: readonly { readonly idx: number; readonly val: DiagramDouble }[] | undefined;
-    readonly extLst: readonly DrawingExtension[] | undefined;
+    readonly extLst: readonly (DrawingExtension | DiagramLayoutShapeExtension)[] | undefined;
 }
 
 /** 图示布局节点的有序内容。仅 layoutNode 允许包含 varLst。 @public */
@@ -140,7 +141,9 @@ export interface DiagramSampleData {
 }
 
 /** 图示布局定义（dgm:layoutDef）。 @public */
-export interface DiagramLayoutPart extends DrawingMlPartModel, DefinitionFields {
+export interface DiagramLayoutPart
+    extends DrawingMlPartModel,
+        DefinitionFields<DiagramLayoutExtension> {
     readonly defStyle: string | undefined;
     readonly sampData: DiagramSampleData | undefined;
     readonly styleData: DiagramSampleData | undefined;

@@ -130,3 +130,111 @@ it('嵌套布局与循环共享深度限制', () => {
         expect.objectContaining({ code: 'INVALID_DRAWING' }),
     );
 });
+
+const numberingUri = '{4F341089-5ED1-44EC-B178-C955D00A3D55}';
+const styleUri = '{68A01E43-0DF5-4B5B-8FA6-DAF915123BFB}';
+const shapeUri = '{B698B0E9-8C71-41B9-8309-B3DCBF30829C}';
+function entry(uri: string, body: string) {
+    return `<a:ext xmlns:n="http://schemas.microsoft.com/office/drawing/2016/11/diagram" xmlns:s="http://schemas.microsoft.com/office/drawing/2016/12/diagram" uri="${uri}">${body}</a:ext>`;
+}
+function numbering(content: string) {
+    return entry(numberingUri, `<n:autoBuNodeInfoLst>${content}</n:autoBuNodeInfoLst>`);
+}
+function level(bullet: string) {
+    return `<n:autoBuNodeInfo lvl="1" ptType="sibTrans"><n:buPr prefix="" leadZeros="0">${bullet}</n:buPr></n:autoBuNodeInfo>`;
+}
+const listStyle = entry(
+    styleUri.toLowerCase(),
+    '<s:lstStyle><a:lvl1pPr><a:defRPr b="1"/></a:lvl1pPr></s:lstStyle>',
+);
+const shapeStyle = entry(shapeUri, '<s:spPr><a:noFill/></s:spPr>');
+
+it('在布局根和形状上分别识别格式，保留顺序、重复项和未知扩展', () => {
+    const part = parse(
+        `<layoutNode><shape><extLst>${shapeStyle + listStyle}</extLst></shape></layoutNode><extLst>${listStyle + shapeStyle + numbering('') + listStyle}</extLst>`,
+    );
+    expect(part.extLst).toMatchObject([
+        {
+            type: 'lstStyle',
+            uri: styleUri.toLowerCase(),
+            lstStyle: { lvl1pPr: { defRPr: { b: true } } },
+        },
+        { type: 'unknown', uri: shapeUri },
+        { type: 'autoBuNodeInfoLst', autoBuNodeInfo: [] },
+        { type: 'lstStyle' },
+    ]);
+    const shape = part.layoutNode.children[0];
+    if (shape?.kind !== 'shape') throw new Error('缺少布局形状');
+    expect(shape.extLst).toMatchObject([
+        { type: 'spPr', spPr: { fill: { type: 'noFill' } } },
+        { type: 'unknown', uri: styleUri.toLowerCase() },
+    ]);
+});
+it('Strict 的布局扩展保留完整原始节点', () => {
+    const part = parse(
+        `<layoutNode><shape><extLst>${shapeStyle}</extLst></shape></layoutNode><extLst>${listStyle + numbering('')}</extLst>`,
+        true,
+    );
+    expect(part.extLst?.map((e) => e.type)).toEqual(['unknown', 'unknown']);
+    const shape = part.layoutNode.children[0];
+    if (shape?.kind !== 'shape') throw new Error('缺少布局形状');
+    expect(shape.extLst?.[0]).toMatchObject({ type: 'unknown', node: expect.anything() });
+});
+it('保留同层编号、过渡类型、显式空前缀与四种项目符号', () => {
+    const items = `${level('<a:buAutoNum type="arabicPlain" startAt="3"/>')}<n:autoBuNodeInfo lvl="1" ptType="parTrans"><n:buPr><a:buNone/></n:buPr></n:autoBuNodeInfo>${level('<a:buChar char="★"/>')}${level('<a:buBlip><a:blip r:embed="pic"/></a:buBlip>')}`;
+    const part = parse(`<layoutNode/><extLst>${numbering(items)}</extLst>`);
+    expect(part.extLst).toMatchObject([
+        {
+            type: 'autoBuNodeInfoLst',
+            autoBuNodeInfo: [
+                {
+                    lvl: 1,
+                    ptType: 'sibTrans',
+                    buPr: {
+                        prefix: '',
+                        leadZeros: false,
+                        bullet: { type: 'buAutoNum', autoNumType: 'arabicPlain', startAt: 3 },
+                    },
+                },
+                {
+                    lvl: 1,
+                    ptType: 'parTrans',
+                    buPr: { prefix: undefined, leadZeros: undefined, bullet: { type: 'buNone' } },
+                },
+                { buPr: { bullet: { type: 'buChar', char: '★' } } },
+                { buPr: { bullet: { type: 'buBlip', blip: { embed: 'pic' } } } },
+            ],
+        },
+    ]);
+});
+const oneLevel = level('<a:buNone/>');
+it.each([
+    entry(styleUri, ''),
+    entry(styleUri, '<s:lstStyle/><s:lstStyle/>'),
+    entry(styleUri, '<a:lstStyle/>'),
+    entry(numberingUri, '<s:autoBuNodeInfoLst/>'),
+    numbering('<n:buPr/>'),
+    numbering(oneLevel.replace('lvl="1"', '')),
+    numbering(oneLevel.replace('lvl="1"', 'lvl="-1"')),
+    numbering(oneLevel.replace('ptType="sibTrans"', '')),
+    numbering(oneLevel.replace('sibTrans', 'node')),
+    numbering(oneLevel.replace('leadZeros="0"', 'leadZeros="2"')),
+    numbering('<n:autoBuNodeInfo lvl="0" ptType="parTrans"/>'),
+    numbering(level('')),
+    numbering(level('<a:buChar/>')),
+    numbering(level('<a:buNone/><a:buNone/>')),
+    numbering(level('<a:buAutoNum type="x"/>')),
+    numbering(level('<a:buBlip/>')),
+    numbering(level('<n:buNone/>')),
+])('拒绝错误的布局根扩展 %#', (payload) => {
+    expect(() => parse(`<layoutNode/><extLst>${payload}</extLst>`)).toThrowError(
+        expect.objectContaining({ code: 'INVALID_DRAWING', path: '/layout.xml' }),
+    );
+});
+it('拒绝错误命名空间的布局形状扩展', () => {
+    expect(() =>
+        parse(
+            `<layoutNode><shape><extLst>${entry(shapeUri, '<a:spPr/>')}</extLst></shape></layoutNode>`,
+        ),
+    ).toThrowError(expect.objectContaining({ code: 'INVALID_DRAWING', path: '/layout.xml' }));
+});
