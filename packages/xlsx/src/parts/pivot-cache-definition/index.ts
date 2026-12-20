@@ -29,6 +29,7 @@ import {
     requiredText,
 } from '../shared/pivot-cache-attributes.js';
 import { type PivotCalculatedItem, readCalculatedItems } from './calculated-items.js';
+import { type PivotCalculatedMember, readCalculatedMembers } from './calculated-members.js';
 import { readFieldGroup } from './field-group.js';
 import type { PivotFieldGroup } from './field-group.js';
 import {
@@ -48,6 +49,7 @@ import {
 import { readSharedItems } from './shared-items.js';
 import type { PivotSharedItems } from './shared-items.js';
 import { type PivotCacheSource, readSource } from './source.js';
+import { type PivotTupleCache, readTupleCache } from './tuple-cache.js';
 
 export type { PivotSharedItem, PivotSharedItemFormatting } from '../shared/pivot-item.js';
 export type { PivotCalculatedItem } from './calculated-items.js';
@@ -82,6 +84,7 @@ export interface PivotCacheDefinitionPart extends XmlPartModel {
     readonly minRefreshableVersion: number | undefined;
     readonly recordCount: number | undefined;
     readonly upgradeOnRefresh: boolean | undefined;
+    /** 根元素的 tupleCache 属性，独立于同名子元素。 */
     readonly tupleCache: boolean | undefined;
     readonly supportSubquery: boolean | undefined;
     readonly supportAdvancedDrill: boolean | undefined;
@@ -95,6 +98,11 @@ export interface PivotCacheDefinitionPart extends XmlPartModel {
         | undefined;
     readonly kpis:
         | { readonly count: number | undefined; readonly items: readonly PivotCacheKpi[] }
+        | undefined;
+    /** tupleCache 子元素（§18.10.1.94）。不根据同名属性补全或过滤。 */
+    readonly tupleCacheData: PivotTupleCache | undefined;
+    readonly calculatedMembers:
+        | { readonly count: number | undefined; readonly items: readonly PivotCalculatedMember[] }
         | undefined;
     readonly dimensions:
         | { readonly count: number | undefined; readonly items: readonly PivotDimension[] }
@@ -319,6 +327,8 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
         let cacheFields: PivotCacheDefinitionPart['cacheFields'] | undefined;
         let cacheHierarchies: PivotCacheDefinitionPart['cacheHierarchies'];
         let kpis: PivotCacheDefinitionPart['kpis'];
+        let tupleCacheData: PivotTupleCache | undefined;
+        let calculatedMembers: PivotCacheDefinitionPart['calculatedMembers'];
         let dimensions: PivotCacheDefinitionPart['dimensions'];
         let measureGroups: PivotCacheDefinitionPart['measureGroups'];
         let maps: PivotCacheDefinitionPart['maps'];
@@ -336,6 +346,13 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
                 if (!cacheFields || section <= lastSection)
                     throw invalid(path, `Unexpected <${child.name}> in <pivotCacheDefinition>`);
                 lastSection = section;
+                if (child.name === 'tupleCache' || child.name === 'calculatedMembers') {
+                    if (child.namespace !== root.namespace)
+                        throw invalid(path, `Unexpected namespace on <${child.name}>`);
+                    if (child.name === 'tupleCache')
+                        tupleCacheData = readTupleCache(r, child, path);
+                    else calculatedMembers = readCalculatedMembers(r, child, path);
+                }
                 if (child.name === 'cacheHierarchies')
                     cacheHierarchies = readCacheHierarchies(r, child, path);
                 if (child.name === 'kpis') kpis = readKpis(r, child, path);
@@ -361,6 +378,8 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
             measureGroups,
             maps,
             calculatedItems,
+            tupleCacheData,
+            calculatedMembers,
             extLst,
         };
     });

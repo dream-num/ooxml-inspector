@@ -447,6 +447,17 @@ export type {
     X15CacheHierarchyExtension,
 } from './parts/pivot-cache-definition/olap.js';
 export type {
+    PivotTupleCache,
+    PivotTupleSet,
+    PivotTupleEntry,
+} from './parts/pivot-cache-definition/tuple-cache.js';
+export type {
+    PivotCalculatedMember,
+    X14CalculatedMemberExtension,
+    X15CalculatedMemberExtension,
+    X14TupleSet,
+} from './parts/pivot-cache-definition/calculated-members.js';
+export type {
     PivotCacheRecord,
     PivotCacheRecordItem,
     PivotCacheRecordsPart,
