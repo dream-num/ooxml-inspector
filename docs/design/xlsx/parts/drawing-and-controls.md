@@ -11,6 +11,15 @@
   - `parts.charts()` 与 `parts.chartExs()` 按锚点及分支（先全部分支 `Choice`，再 `Fallback`）顺序收集目标并保留重复引用，任一分支关系无效即抛 `DrawingMlError('INVALID_CHART')`。
   - `wb.parts.chartStyle(chart)` 与 `wb.parts.chartColorStyle(chart)` 接收本工作簿图表实例，独立匹配规范 2012 与原生样张 2011 关系 URI（无匹配返回 `undefined`，多条/外部/目标缺失或跨工作簿图表抛 `INVALID_CHART`）。
 
+### 页眉页脚绘图
+
+工作表和图表工作表的 `drawingHF` 都保留 `rId` 和 18 个可选的形状 ID。[规范与样张](../../../research/xlsx/worksheet/header-footer-drawings.md)分别覆盖 DrawingML 和 VML。直接声明的 `drawingHF` 缺少关系 ID、混用两版命名空间、顺序错误、重复、有子元素或文本、包含非法编号时，在读取页签时抛 `INVALID_WORKSHEET` 或 `INVALID_CHARTSHEET`。按 XSD 保留显式空的关系字符串，形状编号省略时为 `undefined`。不根据奇偶页或首页设置决定启用哪个形状。只在替代分支中出现的引用留在页签 XML Tree。
+
+- `parts.drawingHF()` 按 `drawingHF` 读取 `DrawingPart`，沿用绘图锚点和对象的分支保留规则。
+- `parts.legacyDrawingHF()` 按 Transitional 的 `legacyDrawingHF` 读取 `VmlDrawingPart`。所有 VML 顶层形状的 `imagedata` 数组按直接子元素的顺序记录图片来源和链接。`relid` 与 `rId`、`href` 与 `rHref` 分别保留。直接的 `v:imagedata` 含文本或子元素时抛 `INVALID_VML_DRAWING`，其他图片属性可查部件 XML Tree，不加载图片。
+
+两个入口独立于普通绘图和传统批注。没有直接引用时返回 `undefined`。关系缺失、类型错误、外部或悬空目标分别在调用时抛 `INVALID_DRAWING` 或 `INVALID_VML_DRAWING`。成功时按目标路径复用。页眉页脚绘图不会追加到 `drawingObjects()`。
+
 ## 2. 工作表控件与表单控件属性
 
 - **工作表控件列表（`WorksheetPart.controls`）**：按文档顺序保留 `WorksheetControlEntry`（缺失返回 `[]`）。`type === 'control'` 保留 `shapeId`（必填无符号整数）、`rId`、名称和可选 `controlPr`（`controlPr.rId` 单独保留），锚点沿用 `DrawingMarker` 并额外保留端点 `namespace` 以区分 Excel 与 Schema 写法。工作表解析不加载属性文件。
@@ -24,4 +33,5 @@
 ## 3. 实测档案索引
 
 - 绘图与图表：[drawing.md](../../../research/xlsx/drawing.md) · [drawing-alternatives.md](../../../research/xlsx/drawing-alternatives.md) · [slicer-references.md](../../../research/xlsx/slicer-references.md) · [chart.md](../../../research/drawingml/chart.md) · [chart-ex.md](../../../research/drawingml/chart-ex.md) · [chart-style.md](../../../research/drawingml/chart-style.md) · [chart-color-style.md](../../../research/drawingml/chart-color-style.md)
+- 页眉页脚：[header-footer-drawings.md](../../../research/xlsx/worksheet/header-footer-drawings.md)
 - 工作表控件：[controls.md](../../../research/xlsx/worksheet/controls.md) · [form-control-properties.md](../../../research/xlsx/form-control-properties.md)

@@ -70,6 +70,7 @@ describe('工作表传统绘图', () => {
             {
                 id: 'a',
                 style: ' left:5pt; visibility:hidden ',
+                imagedata: [],
                 clientData: [
                     {
                         objectType: 'Note',
@@ -86,7 +87,7 @@ describe('工作表传统绘图', () => {
                     { objectType: 'Checkbox' },
                 ],
             },
-            { id: undefined, style: undefined, clientData: [] },
+            { id: undefined, style: undefined, clientData: [], imagedata: [] },
         ]);
         expect(part?.xmlDocument().findFirst('Checked')).toBeDefined();
         expect(part?.xmlDocument()).toBe(part?.xmlDocument());

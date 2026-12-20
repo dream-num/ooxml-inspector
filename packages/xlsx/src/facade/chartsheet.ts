@@ -4,6 +4,7 @@ import type { XmlDocument } from '@ooxml-inspector/xml';
 
 import type { ChartsheetPart } from '../parts/chartsheet/index.js';
 import type { DrawingPart } from '../parts/drawing/index.js';
+import type { VmlDrawingPart } from '../parts/vml-drawing/index.js';
 import type { SheetState } from '../parts/workbook/index.js';
 import { wrapDrawingObjects } from './drawing.js';
 import type { FDrawingObject, FDrawingPicture, FDrawingShape } from './drawing.js';
@@ -18,6 +19,10 @@ export interface ChartsheetParts {
     readonly chartsheet: ChartsheetPart;
     /** 按需流式解析并缓存图表工作表关联的绘图 Part（`xl/drawings/drawing*.xml`）。 */
     drawing(): DrawingPart;
+    /** 沿 drawingHF 读取页眉页脚绘图。无直接引用返回 undefined，关系与目标错误在访问时报告。 */
+    drawingHF(): DrawingPart | undefined;
+    /** 沿 legacyDrawingHF 读取页眉页脚 VML。无直接引用返回 undefined，关系与目标错误在访问时报告。 */
+    legacyDrawingHF(): VmlDrawingPart | undefined;
     /** 按锚点顺序按需流式解析并缓存当前图表工作表绘图内各分支引用的普通图表 Part（`xl/charts/chart*.xml`）。 */
     charts(): readonly ChartPart[];
     /** 按锚点和各分支声明顺序读取 ChartEx 部件，保留重复引用。 */
@@ -76,6 +81,10 @@ export class FChartsheet {
         this.parts = {
             chartsheet: part,
             drawing: () => this.loadDrawingVariant().drawing,
+            drawingHF: () =>
+                part.drawingHF && relLoader.resolveDrawingForPart(part.rawPart, part.drawingHF.rId),
+            legacyDrawingHF: () =>
+                relLoader.resolveLegacyDrawingForPart(part.rawPart, part.legacyDrawingHF?.rId),
             charts: () => this.loadChartParts(),
             chartExs: () => this.loadChartExParts(),
         };

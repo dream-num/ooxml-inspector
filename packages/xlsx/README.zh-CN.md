@@ -155,7 +155,7 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 | `xl/slicers/slicer*.xml` | `ws.parts.slicers()` | `SlicersPart` |
 | `xl/slicerCaches/slicerCache*.xml` | `wb.parts.slicerCaches()` | `SlicerCacheDefinitionPart` |
 | `xl/comments*.xml` | `ws.parts.comments()` | `CommentsPart` |
-| `xl/drawings/vmlDrawing*.vml` | `ws.parts.legacyDrawing()` | `VmlDrawingPart` |
+| `xl/drawings/vmlDrawing*.vml` | `ws.parts.legacyDrawing()` / `ws.parts.legacyDrawingHF()` / `cs.parts.legacyDrawingHF()` | `VmlDrawingPart` |
 | `xl/namedSheetViews/namedSheetView*.xml` | `ws.parts.namedSheetViews()` | `NamedSheetViewsPart` |
 | `xl/threadedComments/threadedComment*.xml` | `ws.parts.threadedComments()` | `ThreadedCommentsPart` |
 | `xl/persons/person.xml` | `wb.parts.persons()` | `PersonsPart` |
@@ -165,7 +165,7 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 | `xl/xmlMaps.xml` | `wb.parts.xmlMaps()` | `XmlMapsPart` |
 | `xl/externalLinks/externalLink*.xml` | `wb.parts.externalLinks()` | `ExternalLinkPart` |
 | `xl/ctrlProps/ctrlProp*.xml` | `ws.parts.formControlProperties(rId?)` | `FormControlPropertiesPart` |
-| `xl/drawings/drawing*.xml` | `ws.parts.drawing()` / `cs.parts.drawing()` | `DrawingPart` |
+| `xl/drawings/drawing*.xml` | `ws.parts.drawing()` / `cs.parts.drawing()` / `ws.parts.drawingHF()` / `cs.parts.drawingHF()` | `DrawingPart` |
 | `xl/theme/theme*.xml` | `wb.parts.theme()` | `ThemePart` |
 | `xl/charts/chart*.xml` | `ws.parts.charts()` / `cs.parts.charts()` | `ChartPart` |
 | `xl/charts/chartEx*.xml` | `ws.parts.chartExs()` / `cs.parts.chartExs()` | `ChartExPart` |
