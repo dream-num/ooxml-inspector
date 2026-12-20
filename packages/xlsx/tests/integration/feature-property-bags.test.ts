@@ -69,7 +69,9 @@ it('保留样式索引与两个重复的属性包映射', () => {
 
 it('损坏的功能属性包不影响命名样式、单元格和 XF 扩展的读取', () => {
     const wb = withBags('<bag/>');
-    expect(wb.worksheet('Style')?.cell('C1').style()?.namedStyle).toBe(wb.namedStyle('Probe'));
+    const probe = wb.namedStyle('Probe');
+    expect(probe).toBeDefined();
+    expect(wb.worksheet('Style')?.cell('C1').style()?.namedStyle).toBe(probe);
     expect(wb.parts.styles()?.cellXfs.at(-1)?.extLst[0]?.type).toBe('xfComplement');
     expect(wb.parts.featurePropertyBags).toThrowError(
         expect.objectContaining({ code: 'INVALID_FEATURE_PROPERTY_BAGS', path: `/xl/${target}` }),

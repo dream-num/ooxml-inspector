@@ -1,3 +1,4 @@
+import { readXml } from '@ooxml-inspector/xml';
 import { strToU8, zipSync } from 'fflate';
 import { expect, it } from 'vitest';
 import {
@@ -7,6 +8,7 @@ import {
     SPREADSHEET_STRICT_NS,
 } from '../../../src/common/namespace.js';
 import { openWorkbook } from '../../../src/index.js';
+import { readDxf } from '../../../src/parts/styles/dxfs.js';
 
 const ns = 'http://schemas.microsoft.com/office/spreadsheetml/2022/featurepropertybag';
 const edgeType = 'http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag';
@@ -249,3 +251,19 @@ it.each(['-1', '0', '1', '2', '3'])('保留 Checkbox 显式整数 default=%s', (
     const data = book(bag(`<i k="default">${value}</i>`, 'Checkbox')).featurePropertyBags();
     expect(data?.bags[0]?.properties).toEqual([{ type: 'i', k: 'default', value }]);
 });
+it.each(['cfRule', 'namedSheetView'] as const)(
+    '内联格式不解析样式表专属的 DXF 映射，宿主为 %s',
+    (host) => {
+        const inlineNs =
+            host === 'cfRule'
+                ? 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main'
+                : 'http://schemas.microsoft.com/office/spreadsheetml/2019/namedsheetviews';
+        const xml = `<v:dxf xmlns:v="${inlineNs}" xmlns="${SPREADSHEET_NS}" xmlns:p="${ns}"><extLst>${ext(dxf, '<p:DXFComplement/>')}</extLst></v:dxf>`;
+        const entry = readXml(xml, (r) => {
+            r.readRoot();
+            return readDxf(r, '/inline.xml', host, host === 'cfRule' ? SPREADSHEET_NS : undefined);
+        }).extLst[0];
+        expect(entry?.type).toBe('unknown');
+        if (entry?.type === 'unknown') expect(entry.node.rawStr()).toContain('<p:DXFComplement/>');
+    },
+);
