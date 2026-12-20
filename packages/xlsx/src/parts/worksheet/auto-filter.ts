@@ -303,7 +303,7 @@ export interface AutoFilter {
     readonly extLst: readonly UnknownExtension[];
 }
 
-export const ICON_SET_TYPES = new Set<string>([
+export const ICON_SET_TYPES = new Set<IconSetType>([
     '3Arrows',
     '3ArrowsGray',
     '3Flags',
@@ -526,9 +526,7 @@ export function readSortState(
                 { path: partPath },
             );
         }
-        sortConditions.push(
-            readSortCondition<IconSetType>(child, partPath, errorCode, ICON_SET_TYPES),
-        );
+        sortConditions.push(readSortCondition(child, partPath, errorCode, ICON_SET_TYPES));
     });
 
     return {
@@ -564,7 +562,7 @@ export function readSortCondition<T extends string>(
     tag: XmlStartTag,
     partPath: string,
     errorCode: XlsxErrorCode,
-    iconSets: ReadonlySet<string>,
+    iconSets: ReadonlySet<T>,
 ) {
     const rawRef = tag.attr('ref');
     if (rawRef === undefined) {
@@ -1115,7 +1113,7 @@ function readColorFilter(
 
 function readIconFilter(tag: XmlStartTag, partPath: string, errorCode: XlsxErrorCode): IconFilter {
     const rawIconSet = tag.attr('iconSet');
-    if (rawIconSet === undefined || !ICON_SET_TYPES.has(rawIconSet)) {
+    if (rawIconSet === undefined || !ICON_SET_TYPES.has(rawIconSet as IconSetType)) {
         throw new XlsxError(
             errorCode,
             `Invalid or missing iconSet ${JSON.stringify(rawIconSet)} on <iconFilter> in ${partPath}`,

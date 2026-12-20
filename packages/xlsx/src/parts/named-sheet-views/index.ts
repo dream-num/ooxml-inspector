@@ -13,10 +13,7 @@ import {
     readFilterColumn,
     readSortCondition,
 } from '../worksheet/auto-filter.js';
-import {
-    type X14IconSetType,
-    X14_ICON_SET_TYPES,
-} from '../worksheet/x14-conditional-formatting.js';
+import { X14_ICON_SET_TYPES } from '../worksheet/x14-conditional-formatting.js';
 import type {
     NamedSheetView,
     NamedSheetViewsPart,
@@ -117,28 +114,35 @@ class ViewReader {
 
 function readColumn(reader: ViewReader, tag: XmlStartTag): NsvColumnFilter {
     const attrs = reader.column(tag);
-    let hasAlternate = false;
-    const markAlternate = () => {
-        hasAlternate = true;
-    };
     let dxf: Dxf | undefined;
     const filters: FilterColumn[] = [];
-    const extLst = reader.withExtensions((child) => {
-        if (child.name === 'dxf' && !dxf && !filters.length) dxf = reader.dxf();
-        else if (child.name === 'filter')
-            filters.push(readFilterColumn(reader.r, child, reader.ctx.path, code, markAlternate));
-        else reader.unexpected(child);
-    }, markAlternate);
-    if (
-        !hasAlternate &&
-        filters.some((item) => item.colorFilter !== undefined) !== (dxf !== undefined)
-    )
-        reader.invalid('Expected dxf exactly for colorFilter');
+    let mayHideFormat = false;
+    let mayHideColor = false;
+    const extLst = reader.withExtensions(
+        (child) => {
+            if (child.name === 'dxf' && !dxf && !filters.length) dxf = reader.dxf();
+            else if (child.name === 'filter')
+                filters.push(
+                    readFilterColumn(reader.r, child, reader.ctx.path, code, () => {
+                        mayHideColor = true;
+                    }),
+                );
+            else reader.unexpected(child);
+        },
+        () => {
+            // 格式只能出现在首个 filter 前。filter 内的分支只能补充条件。
+            if (!filters.length) mayHideFormat = true;
+            mayHideColor = true;
+        },
+    );
+    const hasColor = filters.some((item) => item.colorFilter !== undefined);
+    if (hasColor && !dxf && !mayHideFormat) reader.invalid('Missing dxf for colorFilter');
+    if (dxf && !hasColor && !mayHideColor) reader.invalid('Unexpected dxf without colorFilter');
     return { ...attrs, dxf, filters, extLst };
 }
 
 function readCondition(reader: ViewReader, tag: XmlStartTag): NsvSortCondition {
-    const attrs = readSortCondition<X14IconSetType>(tag, reader.ctx.path, code, X14_ICON_SET_TYPES);
+    const attrs = readSortCondition(tag, reader.ctx.path, code, X14_ICON_SET_TYPES);
     if (attrs.dxfId !== undefined && attrs.sortBy !== 'cellColor' && attrs.sortBy !== 'fontColor')
         reader.invalid('Unexpected dxfId for sort mode');
     if ((attrs.iconSet !== undefined || attrs.iconId !== undefined) && attrs.sortBy !== 'icon')
@@ -156,28 +160,32 @@ function readCondition(reader: ViewReader, tag: XmlStartTag): NsvSortCondition {
 
 function readRule(reader: ViewReader, tag: XmlStartTag): NsvSortRule {
     const attrs = reader.column(tag);
-    let hasAlternate = false;
-    const markAlternate = () => {
-        hasAlternate = true;
-    };
     let dxf: Dxf | undefined;
     let condition: NsvSortCondition | undefined;
-    reader.children((child) => {
-        if (child.name === 'dxf' && !dxf && !condition) dxf = reader.dxf();
-        else if (
-            (child.name === 'sortCondition' || child.name === 'richSortCondition') &&
-            !condition
-        )
-            condition = readCondition(reader, child);
-        else reader.unexpected(child);
-    }, markAlternate);
-    // §2.6.213 的配对规则只指明 sortCondition，不能从未展开的替代分支断言缺项。
-    if (
-        !hasAlternate &&
-        condition?.type !== 'richSortCondition' &&
-        (condition?.dxfId !== undefined) !== (dxf !== undefined)
-    )
-        reader.invalid('Expected dxf exactly for dxfId');
+    let mayHideFormat = false;
+    let mayHideCondition = false;
+    reader.children(
+        (child) => {
+            if (child.name === 'dxf' && !dxf && !condition) dxf = reader.dxf();
+            else if (
+                (child.name === 'sortCondition' || child.name === 'richSortCondition') &&
+                !condition
+            )
+                condition = readCondition(reader, child);
+            else reader.unexpected(child);
+        },
+        () => {
+            if (!condition) mayHideFormat = true;
+            mayHideCondition = true;
+        },
+    );
+    // §2.6.213 只指明普通排序。替代分支不能改变已有条件的属性。
+    if (condition?.type !== 'richSortCondition') {
+        if (condition?.dxfId !== undefined && !dxf && !mayHideFormat)
+            reader.invalid('Missing dxf for dxfId');
+        if (dxf && condition?.dxfId === undefined && (condition || !mayHideCondition))
+            reader.invalid('Unexpected dxf without dxfId');
+    }
     return { ...attrs, dxf, condition };
 }
 

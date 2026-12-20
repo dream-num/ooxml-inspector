@@ -140,7 +140,7 @@ export interface X14DataBar {
     readonly axisColor: StyleColor | undefined;
 }
 
-export const X14_ICON_SET_TYPES = new Set([
+export const X14_ICON_SET_TYPES = new Set<X14IconSetType>([
     ...ICON_SET_TYPES,
     '3Stars',
     '3Triangles',

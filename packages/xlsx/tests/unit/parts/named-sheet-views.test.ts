@@ -214,6 +214,26 @@ describe('视图内的筛选和排序', () => {
             );
         }
     });
+    it('普通颜色排序保留显式零格式编号和内联字体', () => {
+        const condition = '<sortCondition ref="A2:A4" sortBy="cellColor" dxfId="0"/>';
+        const result = read(view(filter(rules(rule(dxf + condition)))));
+        expect(result?.namedSheetViews[0]?.nsvFilters[0]?.sortRules?.rules[0]).toMatchObject({
+            dxf: { font: { b: true } },
+            condition: { type: 'sortCondition', dxfId: 0 },
+        });
+    });
+    const opaque =
+        '<m:AlternateContent><m:Choice Requires="v"><v:value/></m:Choice></m:AlternateContent>';
+    it.each([
+        column(`${color}<filter colId="1">${opaque}</filter>`),
+        column(color + opaque),
+        rules(rule(`${dxf}<sortCondition ref="A2:A4"/>${opaque}`)),
+        rules(rule(`<sortCondition ref="A2:A4" sortBy="cellColor" dxfId="0"/>${opaque}`)),
+    ])('替代分支不能掩盖已经确定的格式错误 %#', (body) => {
+        expect(() => read(view(filter(body)))).toThrowError(
+            expect.objectContaining({ code: broken }),
+        );
+    });
     it('未知替代分支可能包含格式或条件，保留可见声明', () => {
         const alt =
             '<m:AlternateContent><m:Choice Requires="v"><v:value/></m:Choice></m:AlternateContent>';
