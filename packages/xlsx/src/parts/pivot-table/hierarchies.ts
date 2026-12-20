@@ -104,12 +104,8 @@ function readHierarchyList<T>(
 
 function readLeaf(r: XmlReader, tag: XmlStartTag, path: string) {
     r.readChildren((child) => {
-        if (
-            child.namespace === 'http://schemas.openxmlformats.org/markup-compatibility/2006' &&
-            child.name === 'AlternateContent'
-        )
-            return;
-        throw invalid(path, `Unexpected <${child.name}> in <${tag.name}>`);
+        if (child.namespace === tag.namespace || isSpreadsheetNs(child.namespace))
+            throw invalid(path, `Unexpected <${child.name}> in <${tag.name}>`);
     });
 }
 

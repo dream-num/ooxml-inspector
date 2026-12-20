@@ -835,14 +835,20 @@ describe('透视表 OLAP 层次、成员和行列引用', () => {
         expect(table?.pivotHierarchies?.items[0]?.extLst[1]?.type).toBe('unknown');
     });
     it('非常规位置的兼容性分支保留在 XML 中，不展开为成员', () => {
+        const vendor =
+            'xmlns:v="urn:vendor" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="v"';
         const alt =
             '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:q="urn:q"><mc:Choice Requires="q"><member name="extra"/></mc:Choice></mc:AlternateContent>';
         const xml = definition(
-            location + plainHierarchy(`<members><member name="A">${alt}</member></members>`),
+            location +
+                plainHierarchy(
+                    `<members><member name="A" ${vendor}>${alt}<v:custom/></member></members>`,
+                ),
         );
         const t = worksheet(xml).parts.pivotTables()[0];
         expect(t?.pivotHierarchies?.items[0]?.members[0]?.items).toEqual([{ name: 'A' }]);
         expect(t?.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+        expect(t?.xmlDocument().findFirst('custom')).toBeDefined();
     });
     it.each([
         '<pivotHierarchies count="0"/>',
