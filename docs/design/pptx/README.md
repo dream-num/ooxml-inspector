@@ -35,6 +35,8 @@ flowchart TB
 | --- | --- | --- | --- |
 | `ppt/presentation.xml` | `PresentationPart` | `pres.parts.presentation` | `openPresentation()` 时经根关系 `officeDocument` 流式解析 |
 | `ppt/presProps.xml` | `PresentationPropertiesPart` | `pres.parts.presentationProperties()` | 首次调用按主 Part 的 `presProps` 关系加载 |
+| `ppt/comments/comment*.xml` | `LegacyCommentsPart` | `slide.parts.legacyComments()` | 按需沿当前页的 comments 关系读取 |
+| `ppt/commentAuthors.xml` | `LegacyCommentAuthorsPart` | `pres.parts.legacyCommentAuthors()` | 按需沿主 Part 的 commentAuthors 关系读取 |
 | `ppt/comments/modernComment*.xml` | `ModernCommentsPart` | `slide.parts.modernComments()` | 首次调用按幻灯片的显式引用加载，按路径复用 |
 | `ppt/authors.xml` | `AuthorsPart` | `pres.parts.authors()` | 首次调用按主 Part 的现代批注作者关系加载 |
 | `ppt/viewProps.xml` | `ViewPropertiesPart` | `pres.parts.viewProperties()` | 首次调用按主 Part 的 `viewProps` 关系加载 |
@@ -191,10 +193,14 @@ flowchart TB
 
 `anchors` 依 XSD 选择组保留同类锚点及其顺序。定位列表按通配结构提取已建模的文档、页、母版、版式、绘图对象和文本范围条目，不推导目标有效性或校验整条 ABNF 路径。未识别的路径条目由 `xmlDocument()` 查看。
 
+### 3.11 `LegacyCommentAuthorsPart` 与 `LegacyCommentsPart`
+
+[传统批注](../../research/pptx/legacy-comments.md)按文件顺序保留作者和批注，允许空表。保留作者编号与批注索引，不据此去重、关联作者或合并现代批注。正文保留字符串，位置沿用 DrawingML 坐标，时间校验后保留时区与小数秒精度。作者与批注的扩展列表均区分省略和空列表，批注扩展的 `mod` 单独保留。
+
 ## 4. 错误边界（`PptxError` 与下层错误透出）
 
 - **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` / `diagramData()` / `diagramDrawings()` / `diagramLayouts()` / `diagramColors()` / `diagramQuickStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` / `themeOverride()` / `slideLayoutThemeOverride()` / `notesSlideThemeOverride()` / `notesMasterTheme()` / `handoutMasterTheme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `chartStyle()` / `chartColorStyle()` / `chartExternalData()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
-- **包装内部 DrawingML 错误**：现代批注的位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、扩展参考线的颜色与位置、视图属性中的几何值、演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
+- **包装内部 DrawingML 错误**：传统批注的位置、现代批注的位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、扩展参考线的颜色与位置、视图属性中的几何值、演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
 - **单 Part 领域错误**：各 PresentationML Part 的关系异常（缺失目标、外部目标、类型不符、多条单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `PptxError('INVALID_<PART>')`（完整错误码定义见 [packages/pptx/src/errors.ts](../../../packages/pptx/src/errors.ts)；画布对象关系解引用错误见 [facade.md](./facade.md#4-关系解引用与错误边界)）。
 - **非单 Part 1:1 的特例错误码**：
 
@@ -220,3 +226,4 @@ flowchart TB
 13. [sections.md](../../research/pptx/sections.md)：节名、节标识与页列表。
 14. [authors.md](../../research/pptx/authors.md)：现代批注作者与身份标识。
 15. [modern-comments.md](../../research/pptx/modern-comments.md)：现代批注关系、锚点和回复。
+16. [legacy-comments.md](../../research/pptx/legacy-comments.md)：传统批注、作者表与隐式关系。

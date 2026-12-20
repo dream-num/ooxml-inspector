@@ -28,6 +28,11 @@ import type {
 import { openPackage } from '@ooxml-inspector/opc';
 import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
+import {
+    type LegacyCommentAuthorsPart,
+    parseLegacyCommentAuthorsPart,
+    parseLegacyCommentsPart,
+} from '../../parts/legacy-comments/index.js';
 
 import { isOfficeRelType } from '../../common/namespace.js';
 import { PptxError } from '../../errors.js';
@@ -108,6 +113,8 @@ export interface PresentationParts {
     viewProperties(): ViewPropertiesPart | undefined;
     /** 仅读取主 Part 关联的现代批注作者，缺少关系时返回 undefined。 */
     authors(): AuthorsPart | undefined;
+    /** 主部件通过 commentAuthors 关系关联的传统批注作者。 */
+    legacyCommentAuthors(): LegacyCommentAuthorsPart | undefined;
     coreProperties(): CoreProperties | undefined;
 }
 
@@ -141,6 +148,8 @@ type ChartStyleKind = 'chartStyle' | 'chartColorStyle';
 type SingleRelKind =
     | ChartStyleKind
     | 'authors'
+    | 'commentAuthors'
+    | 'comments'
     | 'notesMaster'
     | 'notesSlide'
     | 'slideLayout'
@@ -168,6 +177,10 @@ function relationshipError(kind: RelKind, message: string, path: string) {
     switch (kind) {
         case 'modernComments':
             return new PptxError('INVALID_MODERN_COMMENTS', message, { path });
+        case 'commentAuthors':
+            return new PptxError('INVALID_COMMENT_AUTHORS', message, { path });
+        case 'comments':
+            return new PptxError('INVALID_COMMENTS', message, { path });
         case 'authors':
             return new PptxError('INVALID_AUTHORS', message, { path });
         case 'slide':
@@ -410,6 +423,12 @@ export class FPresentation {
                 this.store,
                 parseThemePart,
             ),
+            legacyCommentAuthors: lazySingleRelPart(
+                () => this.rawPart,
+                'commentAuthors',
+                this.store,
+                parseLegacyCommentAuthorsPart,
+            ),
             authors: lazySingleRelPart(() => this.rawPart, 'authors', this.store, parseAuthorsPart),
             viewProperties: lazySingleRelPart(
                 () => this.rawPart,
@@ -587,6 +606,12 @@ export class FPresentation {
                     parseThemeOverridePart,
                 ),
                 modernComments,
+                legacyComments: lazySingleRelPart(
+                    () => part,
+                    'comments',
+                    this.store,
+                    parseLegacyCommentsPart,
+                ),
                 diagramLayouts: diagramParts('lo', 'diagramLayout', parseDiagramLayoutPart),
                 diagramData,
                 diagramDrawings,

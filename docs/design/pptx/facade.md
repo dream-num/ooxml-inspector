@@ -66,6 +66,7 @@ export interface PresentationParts {
     theme(): ThemePart | undefined;
     presentationProperties(): PresentationPropertiesPart | undefined;
     authors(): AuthorsPart | undefined;
+    legacyCommentAuthors(): LegacyCommentAuthorsPart | undefined;
     viewProperties(): ViewPropertiesPart | undefined;
     tableStyles(): TableStylesPart | undefined;
     chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
@@ -97,6 +98,7 @@ export class FPresentation {
 - `slideEntries` 按 `sldIdLst` 文档顺序暴露 0-based `index`、`id` 与 `rId`，不触发幻灯片 Part 读取。`slideAt(index)` 对非整数或越界位置返回 `undefined`，`slideById(id)` 未命中时同样返回 `undefined`。`slides()` 按文档顺序加载全部条目并缓存成功结果。
 - `pres.parts.presentationProperties()` 按主 Part 的 `presProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或属性结构错误在访问时抛出 `PptxError('INVALID_PRESENTATION_PROPERTIES')`。
 - `pres.parts.authors()` 仅沿主 Part 的现代批注作者内部关系读取。无关系返回 `undefined`。多条关系、外部目标、缺失目标或作者结构错误在访问时抛出 `PptxError('INVALID_AUTHORS')`。
+- `pres.parts.legacyCommentAuthors()` 仅读取主 Part 的传统 `commentAuthors` 内部关系。无关系返回 `undefined`，多条关系、外部目标、缺失目标或非法声明在访问时抛出 `PptxError('INVALID_COMMENT_AUTHORS')`。
 - `pres.parts.viewProperties()` 按主 Part 的 `viewProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或视图结构错误在访问时抛出 `PptxError('INVALID_VIEW_PROPERTIES')`。
 - `pres.parts.chartExternalData(chart)` 只接受本演示文稿实际加载的普通或扩展图表。按 [`externalData` 的显式引用](../../research/pptx/chart-relationships.md#嵌入工作簿关系)查找图表自身的 `package` 或 `oleObject` 关系，返回原始 OPC `Part`，不解析载荷。两份规范正文列出 Transitional 地址，读取器沿用演示文稿的关系匹配规则，兼容 Strict 地址。省略声明或关系合法但指向外部时返回 `undefined`。外来图表、关系缺失或类型错误按图表路径抛出 `DrawingMlError('INVALID_CHART')`，内部目标缺失时报告目标路径。
 - `pres.parts.chartStyle(chart)` 和 `chartColorStyle(chart)` 只接受本演示文稿实际加载的普通或扩展图表实例。分别沿图表自身的[样式与配色关系](../../research/pptx/chart-relationships.md)查找目标。每类合计只允许一条内部关系，缺少时返回 `undefined`。外来图表、同类多条关系（含跨年份重复）、外部或缺失目标在访问时抛出 `DrawingMlError('INVALID_CHART')`。不同图表引用同一路径时共享同类实例，不应用样式。
@@ -121,6 +123,7 @@ export interface SlideParts {
     embeddedSvgPictures(): readonly Part[];
     shapeMedia(): readonly Part[];
     modernComments(): readonly ModernCommentsPart[];
+    legacyComments(): LegacyCommentsPart | undefined;
     notesSlide(): NotesSlidePart | undefined;
     notesMaster(): NotesMasterPart | undefined;
     notesMasterTheme(): ThemePart | undefined;
@@ -159,6 +162,7 @@ export class FSlide {
 - `slide.parts.slideLayout()` → `slideMaster()` → `theme()` 沿“单页 → 版式 → 母版 → 主题”逐级关系查找，`theme()` 不回退到主 Part 的主题，也不合并 `themeOverride`。
 - `slide.parts.themeOverride()`、`slideLayoutThemeOverride()`、`notesSlideThemeOverride()` 分别沿幻灯片、版式、备注页的唯一内部关系读取[主题覆盖部件](../../research/drawingml/theme.md#主题覆盖部件)，不互相回退。缺少来源或关系时返回 `undefined`。版式、备注页沿用各自加载错误。重复、外部或目标缺失的覆盖关系以及非法覆盖声明触发 `INVALID_THEME`。按目标路径复用成功结果，失败可重试。
 - `slide.parts.modernComments()` 按根扩展中 `commentRel` 的声明顺序读取内部 `http://schemas.microsoft.com/office/2018/10/relationships/comments` 关系，保留重复引用，未声明时返回空数组。关系错误或批注结构非法在访问时抛出 `PptxError('INVALID_MODERN_COMMENTS')`，不加载作者列表。
+- `slide.parts.legacyComments()` 仅读取当前幻灯片的传统 `comments` 内部关系。无关系返回 `undefined`，多条关系、外部目标、缺失目标或非法声明在访问时抛出 `PptxError('INVALID_COMMENTS')`。
 - `slide.parts.embeddedSvgPictures()` 按与主图片相同的遍历范围收集 `p:pic` 下各 [SVG 扩展](../../research/drawingml/main/svg.md)的 `r:embed`，保留扩展顺序和重复引用。仅链接的条目跳过，不回退到主图片，不检查 MIME 或载荷。显式嵌入引用缺失关系、类型错误或目标为外部时，以幻灯片路径抛出 `PptxError('INVALID_SLIDE')`，包内目标缺失时报告目标路径。两个入口独立加载并缓存成功结果。
 - `slide.parts.embeddedPictures()` 按声明顺序遍历全部兼容分支、组合和 [OLE 预览图](../../research/pptx/ole.md)，保留重复引用。只读取 `p:pic/p:blipFill/a:blip` 自身的 `r:embed`，不收集 `r:link`、图片扩展、形状或背景填充。单条引用沿用 `FPicture.imagePart()` 的关系类型、内部目标与报错规则。返回原始 OPC `Part`，不读取图片字节，全部成功后缓存数组。
 - `slide.parts.shapeMedia()` 收集本页形状树中 `p:nvPr` 的包内音视频目标。按声明顺序遍历根组合、嵌套组合、全部兼容分支与 OLE 预览图，不包括超链接、切换和计时节点的声音。每个对象先取标准媒体，再按扩展顺序取 `p14:media`，同一扩展先取 `embed` 再取 `link`，保留重复引用，不按播放优先级筛选。
