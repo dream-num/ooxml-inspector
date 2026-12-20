@@ -50,9 +50,9 @@ packages/xlsx/src/parts/styles/
 | `<fonts>` | `Font[]`：覆盖 14 项属性；富文本 `<rPr>` 对应 `RunPr`（使用 `<rFont>`） |
 | `<fills>` | `Fill[]`：`<patternFill>` 与 `<gradientFill>` 按 XSD 互斥 |
 | `<borders>` | `Border[]`：同时保留 Transitional `left`/`right` 与 Strict `start`/`end`，加 `top`/`bottom`/`diagonal`/`vertical`/`horizontal` |
-| `<cellStyleXfs>` / `<cellXfs>` | `Xf[]`：原样保留 13 个属性与 `<alignment>`、`<protection>`，不做继承展开 |
+| `<cellStyleXfs>` / `<cellXfs>` | `Xf[]`：原样保留 13 个属性、`<alignment>`、`<protection>` 和条目级 `extLst`，不做继承展开 |
 | `<cellStyles>` | `CellStyle[]`：含 `xr:uid` 与条目级 `extLst`（[命名样式标识实测](../../../research/xlsx/styles/named-style-identifiers.md#原生写出)） |
-| `<dxfs>` | `Dxf[]`：复用 6 个组件子读取器 |
+| `<dxfs>` | `Dxf[]`：复用 6 个组件子读取器，保留[条目级扩展](../../../research/xlsx/element-extensions.md)。内联 `x14:dxf` 的扩展与条件格式规则的扩展分别存放 |
 | `<tableStyles>` | `TableStyles \| undefined`：保留 `count`、`TableStyle.count`（省略为 `undefined`）与 `xr9:uid`（[自定义表样式实测](../../../research/xlsx/styles/dxfs-table-styles.md#边界输入读取与重存)） |
 | `<colors>` | `StyleColors \| undefined`：自定义 `<indexedColors>` 与 `<mruColors>` |
 | `<extLst>` | `StylesExtension[]`：按序保存 `slicerStyles`、`timelineStyles` 与 `UnknownExtension` |

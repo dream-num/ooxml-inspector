@@ -216,6 +216,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
 
         expect(r1?.cells.get(1)).toEqual({
+            extLst: [],
             ref: 'A1',
             row: 1,
             col: 1,
@@ -230,6 +231,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
         expect(r1?.cells.get(2)).toMatchObject({ ref: 'B1', t: 's', v: '0' });
         expect(r1?.cells.get(3)).toEqual({
+            extLst: [],
             ref: 'C1',
             row: 1,
             col: 3,
@@ -347,6 +349,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
         expect(ws.sheetViews).toEqual([
             {
+                extLst: [],
                 workbookViewId: 0,
                 windowProtection: undefined,
                 showFormulas: undefined,
@@ -1596,6 +1599,7 @@ describe('工作表 x14 条件格式与数据条', () => {
             expect(rules).toHaveLength(3);
             expect(rules?.[0]?.dxf).toBeUndefined();
             expect(rules?.[1]?.dxf).toStrictEqual({
+                extLst: [],
                 font: undefined,
                 numFmt: undefined,
                 fill: undefined,
@@ -1611,6 +1615,7 @@ describe('工作表 x14 条件格式与数据条', () => {
                     numFmt: { numFmtId: 172, formatCode: '0.0' },
                 },
             });
+            expect(rules?.[2]?.dxf?.extLst).toMatchObject([{ type: 'unknown', uri: 'extra' }]);
             expect(rules?.[2]?.extLst).toMatchObject([{ type: 'unknown', uri: 'rule' }]);
             expect(sheet.xmlDocument().root.rawStr()).toContain('uri="extra"');
         });
@@ -1866,7 +1871,7 @@ describe('工作表 x14 条件格式与数据条', () => {
         const sheet = parse(
             `<x:cfRule type="colorScale" priority="1"><x:colorScale><x:cfvo type="min"/><x:cfvo type="max"/><x:color rgb="FFFF0000"/><x:color rgb="FF00FF00"/></x:colorScale></x:cfRule>
             <x:cfRule type="iconSet" priority="2"><x:iconSet iconSet="3Triangles"><x:cfvo type="percent"><m:f>0</m:f></x:cfvo><x:cfvo type="percent"><m:f>33</m:f></x:cfvo><x:cfvo type="percent"><m:f>67</m:f></x:cfvo></x:iconSet></x:cfRule>
-            <x:cfRule type="expression" priority="3"><m:f>A1&gt;0</m:f><x:dxf><fill><patternFill><bgColor rgb="FFFFFF00"/></patternFill></fill></x:dxf></x:cfRule>
+            <x:cfRule type="expression" priority="3"><m:f>A1&gt;0</m:f><x:dxf><fill><patternFill><bgColor rgb="FFFFFF00"/></patternFill></fill><extLst><ext uri="inner"><x:extra/></ext></extLst></x:dxf></x:cfRule>
             <m:sqref>A1:A5</m:sqref>`,
         );
         const ext = sheet.extLst[0];
@@ -1890,7 +1895,10 @@ describe('工作表 x14 条件格式与数据条', () => {
                 priority: 3,
                 f: ['A1>0'],
                 dataBar: undefined,
-                dxf: { fill: { patternFill: { bgColor: { rgb: 'FFFFFF00' } } } },
+                dxf: {
+                    fill: { patternFill: { bgColor: { rgb: 'FFFFFF00' } } },
+                    extLst: [{ uri: 'inner' }],
+                },
             },
         ]);
         const raw = sheet.xmlDocument().root.rawStr();

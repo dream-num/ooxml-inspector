@@ -1,8 +1,9 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import { isSpreadsheetTag } from '../../common/namespace.js';
 import { parseUnsignedInt, parseXmlBoolean, parseXmlDouble } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { type UnknownExtension, readWithExtLst } from '../shared/ext-lst.js';
 
 /**
  * 工作表视图模式枚举（`ST_SheetViewType`，ECMA-376 Part 1 §18.18.69）。
@@ -71,6 +72,7 @@ export interface SheetView {
     readonly zoomScalePageLayoutView: number | undefined;
     readonly pane: Pane | undefined;
     readonly selections: readonly Selection[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 const SHEET_VIEW_TYPES = new Set<string>(['normal', 'pageBreakPreview', 'pageLayout']);
@@ -125,10 +127,7 @@ function readSheetView(r: XmlReader, tag: XmlStartTag, partPath: string): SheetV
     let pane: Pane | undefined;
     const selections: Selection[] = [];
 
-    r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace)) {
-            return;
-        }
+    const extLst = readWithExtLst(r, partPath, 'INVALID_WORKSHEET', tag, (child) => {
         switch (child.name) {
             case 'pane':
                 if (pane !== undefined) {
@@ -242,6 +241,7 @@ function readSheetView(r: XmlReader, tag: XmlStartTag, partPath: string): SheetV
         ),
         pane,
         selections,
+        extLst,
     };
 }
 

@@ -156,6 +156,7 @@ export function readX14ConditionalFormattings(
     r: XmlReader,
     uri: string,
     ctx: PartParseContext,
+    smlNs: string | undefined,
 ): X14ConditionalFormattingsExtension {
     const { path } = ctx;
     const conditionalFormattings: X14ConditionalFormatting[] = [];
@@ -163,7 +164,7 @@ export function readX14ConditionalFormattings(
         if (child.namespace !== X14 || child.name !== 'conditionalFormatting') {
             throw invalid(path, 'Expected x14:conditionalFormatting');
         }
-        conditionalFormattings.push(readFormatting(r, child, ctx));
+        conditionalFormattings.push(readFormatting(r, child, ctx, smlNs));
     });
     if (!conditionalFormattings.length) throw invalid(path, 'Empty x14:conditionalFormattings');
     return { type: 'conditionalFormattings', uri, conditionalFormattings };
@@ -173,6 +174,7 @@ function readFormatting(
     r: XmlReader,
     tag: XmlStartTag,
     ctx: PartParseContext,
+    smlNs: string | undefined,
 ): X14ConditionalFormatting {
     const { path } = ctx;
     const pivot = parseOptionalBool(tag.attr('pivot'), tag.name, 'pivot', path);
@@ -194,7 +196,7 @@ function readFormatting(
                     cellRef: sqref.text,
                 });
         } else if (child.namespace === X14 && child.name === 'cfRule') {
-            cfRules.push(readRule(r, child, ctx));
+            cfRules.push(readRule(r, child, ctx, smlNs));
         } else {
             throw invalid(path, `Unexpected <${child.name}> in x14:conditionalFormatting`);
         }
@@ -202,7 +204,12 @@ function readFormatting(
     return { pivot, sqref, cfRules, extLst: extLst ?? [] };
 }
 
-function readRule(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): X14CfRule {
+function readRule(
+    r: XmlReader,
+    tag: XmlStartTag,
+    ctx: PartParseContext,
+    smlNs: string | undefined,
+): X14CfRule {
     const { path } = ctx;
     const attrs = readCfRuleAttributes(tag, path);
     const rawPriority = tag.attr('priority');
@@ -244,7 +251,7 @@ function readRule(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): X14CfR
                 attrs.type === 'iconSet'
             )
                 throw invalid(path, 'Unexpected x14:dxf in x14:cfRule');
-            dxf = readInlineDxf(r, path);
+            dxf = readInlineDxf(r, path, smlNs);
         } else if (child.name === 'colorScale') {
             if (attrs.type !== 'colorScale')
                 throw invalid(path, 'Unexpected x14:colorScale in x14:cfRule');
@@ -306,9 +313,9 @@ function readColorScale(r: XmlReader, ctx: PartParseContext): X14ColorScale {
     return { cfvos, colors };
 }
 
-function readInlineDxf(r: XmlReader, path: string): Dxf {
+function readInlineDxf(r: XmlReader, path: string, smlNs: string | undefined): Dxf {
     try {
-        return readDxf(r, path, 'cfRule');
+        return readDxf(r, path, 'cfRule', smlNs);
     } catch (cause) {
         if (!(cause instanceof XlsxError) || cause.code !== 'INVALID_STYLES') throw cause;
         throw new XlsxError('INVALID_WORKSHEET', `Invalid x14:dxf: ${cause.message}`, {

@@ -13,7 +13,7 @@ import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
 import { readCustomViews, readViewChildren, viewAttributes } from '../shared/custom-views.js';
-import { readExtLst } from '../shared/ext-lst.js';
+import { readExtLst, readWithExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readStyleColor } from '../styles/color.js';
 import type { StyleColor } from '../styles/color.js';
@@ -43,6 +43,7 @@ export interface ChartsheetView {
     readonly zoomScale: number | undefined;
     readonly workbookViewId: number;
     readonly zoomToFit: boolean | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -395,7 +396,8 @@ function readChartsheetViews(
                 '<sheetView zoomToFit>',
                 partPath,
             );
-            out.push({ tabSelected, zoomScale, workbookViewId, zoomToFit });
+            const extLst = readWithExtLst(r, partPath, 'INVALID_CHARTSHEET', child);
+            out.push({ tabSelected, zoomScale, workbookViewId, zoomToFit, extLst });
             return;
         }
         if (child.name === 'extLst' && !sawExtLst) {
