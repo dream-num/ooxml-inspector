@@ -12,7 +12,7 @@ const fields = '<cacheFields count="1"><cacheField name="Region"/></cacheFields>
 const target = '<pivotCache cacheId="42" rel:id="def"/>';
 const link = `<Relationship Id="def" Type="${rel}/pivotCacheDefinition" Target="../custom/cache.xml"/>`;
 
-function workbook(xml: string, refs = target, links = link) {
+function workbook(xml: string, refs = target, links = link, other = definition(fields)) {
     const relationships = (items: string) =>
         strToU8(
             `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items}</Relationships>`,
@@ -31,7 +31,7 @@ function workbook(xml: string, refs = target, links = link) {
             ),
             'xl/_rels/book.xml.rels': relationships(links),
             'custom/cache.xml': strToU8(xml),
-            'custom/other.xml': strToU8(definition(fields)),
+            'custom/other.xml': strToU8(other),
             'custom/records.xml': strToU8('<malformed'),
             'custom/_rels/cache.xml.rels': relationships(
                 `<Relationship Id="records" Type="${rel}/pivotCacheRecords" Target="records.xml"/>`,
@@ -949,10 +949,15 @@ describe('OLAP 透视缓存定义', () => {
         const id = '{8CF416AD-EC4C-4ABA-99F5-12A058AE0983}';
         const content =
             '<x14:cacheHierarchy xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" ignore="1"/>';
+        const vendor =
+            'xmlns:v="urn:vendor" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="v"';
         const ac =
             '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:q="urn:q"><mc:Choice Requires="q"><dimension/></mc:Choice></mc:AlternateContent>';
         const xml = cache(
-            `${list(hierarchy(ext(id, content)))}<maps><map dimension=" 1 ">${ac}</map></maps>`,
+            `${list(hierarchy(ext(id, content)))}<maps><map dimension=" 1 " ${vendor}>${ac}<v:custom/></map></maps>`,
+            fieldNames(
+                `<q:cachedUniqueName index="0" name="A" ${vendor}><v:custom/></q:cachedUniqueName>`,
+            ),
         );
         const d = workbook(xml).parts.pivotCacheDefinition(42);
         const u = d?.cacheHierarchies?.items[0]?.extLst[1];
@@ -968,9 +973,44 @@ describe('OLAP 透视缓存定义', () => {
         ).toBe('1');
         expect(d?.maps?.items).toEqual([{ dimension: 1, measureGroup: undefined }]);
         expect(d?.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+        expect(d?.xmlDocument().findFirst('custom')).toBeDefined();
     });
+    it('批取和访问记录时传播定义错误，独立缓存仍可单取', () => {
+        const refs = `${target}<pivotCache cacheId="3" rel:id="good"/>`;
+        const links =
+            link + link.replace('Id="def"', 'Id="good"').replace('cache.xml', 'other.xml');
+        const { parts } = workbook(
+            cache('<maps><map><x/></map></maps>'),
+            refs,
+            links,
+            definition(),
+        );
+        const error = expect.objectContaining({
+            code: 'INVALID_PIVOT_CACHE_DEFINITION',
+            path: '/custom/cache.xml',
+        });
+        expect(() => parts.pivotCacheDefinitions()).toThrowError(error);
+        expect(() => parts.pivotCacheRecords(42)).toThrowError(error);
+        expect(parts.pivotCacheDefinition(3)?.path).toBe('/custom/other.xml');
+    });
+    const malformed = (payload: string) => [
+        '',
+        payload + payload,
+        payload.replace(/^(<q:\w+)/, '$1 xmlns:q="urn:wrong"'),
+    ];
     it.each([
         cache('<maps count="&#xA0;2"/>'),
+        ...malformed('<q:cacheHierarchy aggregatedColumn="0"/>').map((body) =>
+            cache(list(hierarchy(ext(uri, body), 'measure="1"'))),
+        ),
+        ...malformed(
+            '<q:cachedUniqueNames><q:cachedUniqueName index="0" name="a"/></q:cachedUniqueNames>',
+        ).map((body) =>
+            cache(
+                '',
+                `<cacheFields><cacheField name="Store">${ext(namesUri, body)}</cacheField></cacheFields>`,
+            ),
+        ),
         cache(list(hierarchy('', 'measure="&#xA0;1"'))),
         cache(list(hierarchy('', 'iconSet="1&#xA0;"'))),
         cache('<maps><map dimension="1&#xA0;"/></maps>'),

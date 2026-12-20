@@ -10,7 +10,7 @@ import {
 import { type UnknownExtension, readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import { readList } from '../shared/pivot-area.js';
 import { required } from '../shared/pivot-attributes.js';
-import { invalid, optionalAttr, requiredText } from '../shared/pivot-cache-attributes.js';
+import { invalid, optionalAttr, readLeaf, requiredText } from '../shared/pivot-cache-attributes.js';
 
 const code = 'INVALID_PIVOT_CACHE_DEFINITION';
 
@@ -173,16 +173,9 @@ function readCacheList<T>(
     return readList(r, tag, path, name, read, min, code);
 }
 
-function isAlternative(tag: XmlStartTag) {
-    return (
-        tag.namespace === 'http://schemas.openxmlformats.org/markup-compatibility/2006' &&
-        tag.name === 'AlternateContent'
-    );
-}
-
-function readLeaf(r: XmlReader, tag: XmlStartTag, path: string) {
+function readExtensionLeaf(r: XmlReader, tag: XmlStartTag, path: string) {
     r.readChildren((child) => {
-        if (!isAlternative(child))
+        if (child.namespace === tag.namespace || isSpreadsheetNs(child.namespace))
             throw invalid(path, `Unexpected <${child.name}> in <${tag.name}>`);
     });
 }
@@ -204,7 +197,7 @@ export function readCacheFieldExtensions(r: XmlReader, path: string) {
                     const seen = new Set<number>();
                     const cachedUniqueName: { index: number; name: string }[] = [];
                     reader.readChildren((child) => {
-                        if (isAlternative(child)) return;
+                        if (child.namespace !== X15 && !isSpreadsheetNs(child.namespace)) return;
                         if (child.namespace !== X15 || child.name !== 'cachedUniqueName')
                             throw invalid(path, 'Expected <x15:cachedUniqueName>');
                         const index = required(child, path, 'index', uint, code);
@@ -212,7 +205,7 @@ export function readCacheFieldExtensions(r: XmlReader, path: string) {
                             throw invalid(path, `Duplicate cachedUniqueName index ${index}`);
                         seen.add(index);
                         cachedUniqueName.push({ index, name: requiredText(child, 'name', path) });
-                        readLeaf(reader, child, path);
+                        readExtensionLeaf(reader, child, path);
                     });
                     if (!cachedUniqueName.length)
                         throw invalid(path, 'Missing <x15:cachedUniqueName>');
@@ -240,7 +233,7 @@ function readHierarchyExtensions(r: XmlReader, path: string, measure: boolean | 
                 path,
                 (child) => {
                     const aggregatedColumn = required(child, path, 'aggregatedColumn', int, code);
-                    readLeaf(reader, child, path);
+                    readExtensionLeaf(reader, child, path);
                     return { type: 'cacheHierarchy', uri, aggregatedColumn };
                 },
                 code,
