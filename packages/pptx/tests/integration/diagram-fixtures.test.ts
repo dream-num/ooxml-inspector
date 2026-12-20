@@ -43,5 +43,14 @@ it('读取 PowerPoint 基本列表的四个图示关系', () => {
         'forEach',
     ]);
     expect(layout?.layoutNode.children[2]).toMatchObject({ blip: '', adjLst: [] });
+    expect(data?.extLst?.[0]).toMatchObject({ type: 'dataModelExt', relId: 'rId6' });
+    const drawing = pres.slideAt(0)?.parts.diagramDrawings()[0];
+    expect(drawing?.path).toBe('/ppt/diagrams/drawing1.xml');
+    expect(drawing?.spTree.children).toHaveLength(5);
+    expect(drawing?.spTree.children[0]).toMatchObject({
+        type: 'sp',
+        modelId: '{7FC2A42B-3A54-7942-8740-758ADCB8F993}',
+        cNvPr: { id: 0 },
+    });
     expect(pres.diagnostics()).toEqual([]);
 });

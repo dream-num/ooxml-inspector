@@ -65,6 +65,7 @@ function deck(
         objects?: string;
         chartRel?: string;
         chartB?: Uint8Array;
+        drawing?: Uint8Array;
     } = {},
 ) {
     return openPresentation(
@@ -92,6 +93,7 @@ function deck(
             'ex.xml': chartEx,
             'a.xml': chart,
             'b.xml': options.chartB ?? chart,
+            ...(options.drawing ? { 'cache.xml': options.drawing } : {}),
         }),
     );
 }

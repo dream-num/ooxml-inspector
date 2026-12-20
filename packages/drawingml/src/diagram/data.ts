@@ -1,7 +1,8 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { type XmlStartTag, readXmlBytes } from '@ooxml-inspector/xml';
-import type { DrawingExtension } from '../common/ext-lst.js';
+import { type DrawingExtension, readDrawingExtLst } from '../common/ext-lst.js';
 import { type DrawingMlPartModel, createDrawingMlPartBase } from '../common/namespace.js';
+import { trimXmlWs } from '../common/values.js';
 import { type DrawingEffectList, readDrawingEffectList } from '../main/effects.js';
 import {
     type DrawingFill,
@@ -13,7 +14,7 @@ import {
     readDrawingShapeProperties,
 } from '../main/shape-props.js';
 import { type DrawingTextBody, readDrawingTextBody } from '../main/text-body.js';
-import { DiagramContext } from './context.js';
+import { DIAGRAM_DRAWING_NS, DiagramContext } from './context.js';
 import {
     type DiagramModelId,
     type DiagramPointProperties,
@@ -49,6 +50,55 @@ export interface DiagramConnection {
     readonly extLst: readonly DrawingExtension[] | undefined;
 }
 
+/** 图示绘图缓存关系。relId 相对于引用此数据的图示宿主。 @public */
+export interface DiagramDataModelExtension {
+    readonly type: 'dataModelExt';
+    readonly uri: string;
+    readonly relId: string;
+    readonly minVer: string;
+}
+
+function dataExtensions(ctx: DiagramContext) {
+    return readDrawingExtLst<DiagramDataModelExtension>(
+        ctx.r,
+        ctx.main,
+        true,
+        'INVALID_DRAWING',
+        ctx.path,
+        (uri) => {
+            if (uri !== DIAGRAM_DRAWING_NS) return undefined;
+            let entry: DiagramDataModelExtension | undefined;
+            ctx.r.readChildren((child) => {
+                if (
+                    entry ||
+                    child.namespace !== DIAGRAM_DRAWING_NS ||
+                    child.name !== 'dataModelExt'
+                )
+                    ctx.fail('Expected a single <dsp:dataModelExt> in <a:ext>');
+                // PowerPoint 对缺少任一属性的独立图示数据提示修复，但接受显式空值。
+                entry = {
+                    type: 'dataModelExt',
+                    uri,
+                    relId: ctx.required(child.attr('relId'), 'dsp:dataModelExt/@relId'),
+                    minVer: trimXmlWs(
+                        ctx.required(child.attr('minVer'), 'dsp:dataModelExt/@minVer'),
+                    ),
+                };
+                ctx.r.readChildren((nested) => {
+                    if (
+                        nested.namespace === DIAGRAM_DRAWING_NS ||
+                        nested.namespace === ctx.main ||
+                        nested.namespace === ctx.ns
+                    )
+                        ctx.fail('Unexpected child of <dsp:dataModelExt>');
+                });
+            });
+            return ctx.required(entry, '<dsp:dataModelExt>');
+        },
+        ctx.ns,
+    );
+}
+
 /** 图示数据模型，保留源文件列表顺序。 @public */
 export interface DiagramDataModel {
     readonly ptLst: readonly DiagramPoint[];
@@ -65,7 +115,7 @@ export interface DiagramDataModel {
               readonly effectLst: DrawingEffectList | undefined;
           }
         | undefined;
-    readonly extLst: readonly DrawingExtension[] | undefined;
+    readonly extLst: readonly (DrawingExtension | DiagramDataModelExtension)[] | undefined;
 }
 
 /** 图示数据 Part（dgm:dataModel）。 @public */
@@ -159,7 +209,7 @@ function readFormatting(ctx: DiagramContext, kind: 'bg' | 'whole') {
     return { fill, ln, effectLst };
 }
 
-export function readDataModel(ctx: DiagramContext): DiagramDataModel {
+export function readDataModel(ctx: DiagramContext, standalone = false): DiagramDataModel {
     let ptLst: readonly DiagramPoint[] | undefined;
     let cxnLst: DiagramDataModel['cxnLst'];
     let bg: DiagramDataModel['bg'];
@@ -184,7 +234,7 @@ export function readDataModel(ctx: DiagramContext): DiagramDataModel {
                 break;
             }
             case 'extLst':
-                extLst = ctx.extensions();
+                extLst = standalone ? dataExtensions(ctx) : ctx.extensions();
                 break;
         }
     });
@@ -196,7 +246,7 @@ export function parseDiagramDataPart(part: Part): DiagramDataPart {
     const bytes = part.bytes();
     return readXmlBytes(bytes, (r) => {
         const ctx = new DiagramContext(r, part.path, r.readRoot(), 'dataModel');
-        const model = readDataModel(ctx);
+        const model = readDataModel(ctx, true);
         return { ...createDrawingMlPartBase(part, bytes, ctx.diagnostics()), ...model };
     });
 }

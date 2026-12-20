@@ -5,6 +5,7 @@ import {
     parseChartPart,
     parseDiagramColorsPart,
     parseDiagramDataPart,
+    parseDiagramDrawingPart,
     parseDiagramLayoutPart,
     parseDiagramQuickStylePart,
     parseTableStylesPart,
@@ -14,6 +15,7 @@ import type {
     ChartExPart,
     ChartPart,
     DiagnosticPart,
+    DiagramDrawingPart,
     PartDiagnostic,
     TableStylesPart,
     ThemePart,
@@ -136,6 +138,7 @@ type SingleRelKind =
     | 'tableStyles';
 type RelKind =
     | 'diagramData'
+    | 'diagramDrawing'
     | 'diagramLayout'
     | 'diagramColors'
     | 'diagramQuickStyle'
@@ -174,6 +177,7 @@ function relationshipError(kind: RelKind, message: string, path: string) {
         case 'diagramColors':
         case 'diagramQuickStyle':
         case 'diagramLayout':
+        case 'diagramDrawing':
         case 'diagramData':
         case 'tableStyles':
             return new DrawingMlError('INVALID_DRAWING', message, { path });
@@ -183,6 +187,8 @@ function relationshipError(kind: RelKind, message: string, path: string) {
 }
 
 function matchesRelationship(type: string, kind: RelKind) {
+    if (kind === 'diagramDrawing')
+        return type === 'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing';
     if (kind === 'chartEx')
         return type === 'http://schemas.microsoft.com/office/2014/relationships/chartEx';
     if (kind === 'modernComments')
@@ -445,6 +451,25 @@ export class FPresentation {
                 return entries;
             };
         };
+        const diagramData = diagramParts('dm', 'diagramData', parseDiagramDataPart);
+        let drawings: readonly DiagramDrawingPart[] | undefined;
+        const diagramDrawings = () => {
+            if (drawings) return drawings;
+            const result: DiagramDrawingPart[] = [];
+            for (const data of diagramData()) {
+                for (const ext of data.extLst ?? []) {
+                    if (ext.type === 'dataModelExt')
+                        result.push(
+                            this.store.load(
+                                resolvePart(part, ext.relId, 'diagramDrawing'),
+                                parseDiagramDrawingPart,
+                            ),
+                        );
+                }
+            }
+            drawings = result;
+            return drawings;
+        };
         let comments: readonly ModernCommentsPart[] | undefined;
         const modernComments = () => {
             comments ??= slide.extLst
@@ -474,7 +499,8 @@ export class FPresentation {
                 theme,
                 modernComments,
                 diagramLayouts: diagramParts('lo', 'diagramLayout', parseDiagramLayoutPart),
-                diagramData: diagramParts('dm', 'diagramData', parseDiagramDataPart),
+                diagramData,
+                diagramDrawings,
                 diagramColors: diagramParts('cs', 'diagramColors', parseDiagramColorsPart),
                 diagramQuickStyles: diagramParts(
                     'qs',

@@ -10,9 +10,12 @@ import {
 import { parseSignedInt, parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 
+export const DIAGRAM_DRAWING_NS = 'http://schemas.microsoft.com/office/drawing/2008/diagram';
+
 /** 图示子树与嵌入的 DrawingML Main 共享游标、错误路径与诊断。 */
 export class DiagramContext extends PartParseContext {
     readonly main: string;
+    private readonly prefix: 'dsp' | 'dgm';
     readonly ns: string;
     readonly strict: boolean;
 
@@ -23,11 +26,17 @@ export class DiagramContext extends PartParseContext {
         name: string,
     ) {
         super(path);
-        this.strict = root.namespace === DRAWINGML_DIAGRAM_STRICT_NS;
-        this.ns = this.strict ? DRAWINGML_DIAGRAM_STRICT_NS : DRAWINGML_DIAGRAM_NS;
+        this.prefix = name === 'drawing' ? 'dsp' : 'dgm';
+        this.strict = this.prefix === 'dgm' && root.namespace === DRAWINGML_DIAGRAM_STRICT_NS;
+        this.ns =
+            this.prefix === 'dsp'
+                ? DIAGRAM_DRAWING_NS
+                : this.strict
+                  ? DRAWINGML_DIAGRAM_STRICT_NS
+                  : DRAWINGML_DIAGRAM_NS;
         this.main = this.strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
         if (root.namespace !== this.ns || root.name !== name)
-            this.fail(`Expected <dgm:${name}> root`);
+            this.fail(`Expected <${this.prefix}:${name}> root`);
     }
 
     fail(reason: string): never {
@@ -93,7 +102,7 @@ export class DiagramContext extends PartParseContext {
             }
             const index = order.indexOf(tag.name);
             if (index < 0 || index < last || (index === last && !repeated.includes(tag.name)))
-                this.fail(`Unexpected or misplaced <dgm:${tag.name}>`);
+                this.fail(`Unexpected or misplaced <${this.prefix}:${tag.name}>`);
             last = index;
             read(tag);
         });
