@@ -158,13 +158,17 @@ export class ShapeGeometryReader {
 
     readPreset(tag: XmlStartTag): DrawingPresetGeometry {
         const prst = trimXmlWs(this.required(tag, 'prst'));
+        return { prst, avLst: this.readAdjustments(tag) };
+    }
+
+    readAdjustments(tag: XmlStartTag): readonly DrawingGeomGuide[] | undefined {
         let avLst: DrawingGeomGuide[] | undefined;
         this.children((child) => {
             if (child.name !== 'avLst' || avLst)
-                this.fail(`Unexpected <a:${child.name}> in <a:prstGeom>`);
+                this.fail(`Unexpected <a:${child.name}> in <a:${tag.name}>`);
             avLst = this.guides();
         });
-        return { prst, avLst };
+        return avLst;
     }
 
     readCustom(): DrawingCustomGeometry {

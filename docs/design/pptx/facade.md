@@ -127,6 +127,9 @@ export interface SlideParts {
     slideLayout(): SlideLayoutPart | undefined;
     slideMaster(): SlideMasterPart | undefined;
     theme(): ThemePart | undefined;
+    themeOverride(): ThemeOverridePart | undefined;
+    slideLayoutThemeOverride(): ThemeOverridePart | undefined;
+    notesSlideThemeOverride(): ThemeOverridePart | undefined;
 }
 
 export class FSlide {
@@ -154,6 +157,7 @@ export class FSlide {
 - `slideNumber` 实测依据见 [slide.md](../../research/pptx/slide.md#隐藏幻灯片与页码编号)；`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame` 上的 `placeholder` 原样透出 Part Model 的 `Placeholder` 声明（按 ECMA-376 Part 1 §19.3.1.36，省略 `type` 时规范默认语义为 `'obj'`）。
 - `slide.parts.notesSlide()` 仅沿当前页 `notesSlide` 关系加载（不依赖主 Part `notesMasterId`，不按页序推断路径）；`notesMaster()` 从 `notesSlide()` 查找唯一内部 `notesMaster` 关系，不回退到主 Part 的引用。`slide.parts.notesMasterTheme()` 仅经此备注母版查找主题，关系校验与 `pres.parts.notesMasterTheme()` 相同。两条路径独立查找，同一目标按规范路径共享实例。
 - `slide.parts.slideLayout()` → `slideMaster()` → `theme()` 沿“单页 → 版式 → 母版 → 主题”逐级关系查找，`theme()` 不回退到主 Part 的主题，也不合并 `themeOverride`。
+- `slide.parts.themeOverride()`、`slideLayoutThemeOverride()`、`notesSlideThemeOverride()` 分别沿幻灯片、版式、备注页的唯一内部关系读取[主题覆盖部件](../../research/drawingml/theme.md#主题覆盖部件)，不互相回退。缺少来源或关系时返回 `undefined`。版式、备注页沿用各自加载错误。重复、外部或目标缺失的覆盖关系以及非法覆盖声明触发 `INVALID_THEME`。按目标路径复用成功结果，失败可重试。
 - `slide.parts.modernComments()` 按根扩展中 `commentRel` 的声明顺序读取内部 `http://schemas.microsoft.com/office/2018/10/relationships/comments` 关系，保留重复引用，未声明时返回空数组。关系错误或批注结构非法在访问时抛出 `PptxError('INVALID_MODERN_COMMENTS')`，不加载作者列表。
 - `slide.parts.embeddedSvgPictures()` 按与主图片相同的遍历范围收集 `p:pic` 下各 [SVG 扩展](../../research/drawingml/main/svg.md)的 `r:embed`，保留扩展顺序和重复引用。仅链接的条目跳过，不回退到主图片，不检查 MIME 或载荷。显式嵌入引用缺失关系、类型错误或目标为外部时，以幻灯片路径抛出 `PptxError('INVALID_SLIDE')`，包内目标缺失时报告目标路径。两个入口独立加载并缓存成功结果。
 - `slide.parts.embeddedPictures()` 按声明顺序遍历全部兼容分支、组合和 [OLE 预览图](../../research/pptx/ole.md)，保留重复引用。只读取 `p:pic/p:blipFill/a:blip` 自身的 `r:embed`，不收集 `r:link`、图片扩展、形状或背景填充。单条引用沿用 `FPicture.imagePart()` 的关系类型、内部目标与报错规则。返回原始 OPC `Part`，不读取图片字节，全部成功后缓存数组。

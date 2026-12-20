@@ -17,7 +17,58 @@ import type { DrawingMlErrorCode } from '../errors.js';
 import { parseDrawingCoordinate } from './geometry.js';
 import type { DrawingCoordinate } from './geometry.js';
 import { type DrawingScene3D, readDrawingScene3D } from './scene3d.js';
+import { type DrawingGeomGuide, ShapeGeometryReader } from './shape-geometry.js';
 import { type DrawingShape3D, readDrawingShape3D } from './shape3d.js';
+
+const TEXT_WARPS = [
+    'textNoShape',
+    'textPlain',
+    'textStop',
+    'textTriangle',
+    'textTriangleInverted',
+    'textChevron',
+    'textChevronInverted',
+    'textRingInside',
+    'textRingOutside',
+    'textArchUp',
+    'textArchDown',
+    'textCircle',
+    'textButton',
+    'textArchUpPour',
+    'textArchDownPour',
+    'textCirclePour',
+    'textButtonPour',
+    'textCurveUp',
+    'textCurveDown',
+    'textCanUp',
+    'textCanDown',
+    'textWave1',
+    'textWave2',
+    'textDoubleWave1',
+    'textWave4',
+    'textInflate',
+    'textDeflate',
+    'textInflateBottom',
+    'textDeflateBottom',
+    'textInflateTop',
+    'textDeflateTop',
+    'textDeflateInflate',
+    'textDeflateInflateDeflate',
+    'textFadeRight',
+    'textFadeLeft',
+    'textFadeUp',
+    'textFadeDown',
+    'textSlantUp',
+    'textSlantDown',
+    'textCascadeUp',
+    'textCascadeDown',
+] as const;
+
+/** 预设文字变形（ECMA-376 Part 1 §20.1.9.19）。调整公式保留原文。 @public */
+export interface DrawingPresetTextWarp {
+    readonly prst: (typeof TEXT_WARPS)[number];
+    readonly avLst: readonly DrawingGeomGuide[] | undefined;
+}
 
 /**
  * 文本框自动调整声明（`EG_TextAutofit`）。比例以千分之一百分点表示。
@@ -64,6 +115,7 @@ export interface DrawingTextBodyPr {
     readonly forceAA: boolean | undefined;
     readonly upright: boolean | undefined;
     readonly compatLnSpc: boolean | undefined;
+    readonly prstTxWarp: DrawingPresetTextWarp | undefined;
     readonly autofit: DrawingTextAutofit | undefined;
     /** 文本框自身的场景，独立于形状的场景。 */
     readonly scene3d: DrawingScene3D | undefined;
@@ -123,6 +175,7 @@ export function readBodyPr(
     const rawRot = tag.attr('rot');
     const numCol = tag.attr('numCol');
     const spcCol = tag.attr('spcCol');
+    let prstTxWarp: DrawingPresetTextWarp | undefined;
     let autofit: DrawingTextAutofit | undefined;
     let scene3d: DrawingScene3D | undefined;
     let sp3d: DrawingShape3D | undefined;
@@ -137,6 +190,16 @@ export function readBodyPr(
         }
         stage = order;
         switch (child.name) {
+            case 'prstTxWarp': {
+                const raw = child.attr('prst') ?? invalid('Missing prst on <a:prstTxWarp>');
+                const value = trimXmlWs(raw);
+                const prst =
+                    TEXT_WARPS.find((v) => v === value) ??
+                    invalid(`Invalid <a:prstTxWarp prst> ${JSON.stringify(raw)}`);
+                const geometry = new ShapeGeometryReader(r, dmlNs, errorCode, partPath);
+                prstTxWarp = { prst, avLst: geometry.readAdjustments(child) };
+                return;
+            }
             case 'normAutofit':
             case 'spAutoFit':
             case 'noAutofit':
@@ -192,6 +255,7 @@ export function readBodyPr(
         forceAA: bool('forceAA'),
         upright: bool('upright'),
         compatLnSpc: bool('compatLnSpc'),
+        prstTxWarp,
         autofit,
         scene3d,
         sp3d,

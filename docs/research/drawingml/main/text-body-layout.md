@@ -14,6 +14,8 @@ Excel for Mac 能分别写出调整形状、禁用自动调整、缩放文字三
 
 [MS-OI29500 对 §21.1.2.1.3 的说明](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/d39a4528-75c3-4542-88aa-db874e68085c)指出，判断 Excel 中的自动调整效果还涉及文字样式层级，仅凭 `normAutofit` 省略不能判定最终效果。
 
+ECMA-376 第四版 Part 1 §20.1.9.19、§20.1.10.75 和两版 `dml-main.xsd` 规定 `a:prstTxWarp` 使用 `CT_PresetTextShape`，必须提供 `prst`。两版 `ST_TextShapeType` 均基于 `xsd:token`，41 个枚举值一致，包含 `textNoShape`。可选的 `a:avLst` 与[预设几何](custom-geometry.md)一样使用 `CT_GeomGuideList`，允许零到多个 `a:gd`，各项必须声明 `name` 和 `fmla`。
+
 ## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
 
 ### 原生写出
@@ -32,6 +34,18 @@ Excel for Mac 能分别写出调整形状、禁用自动调整、缩放文字三
 
 只读打开绘图母本，形状的自动调整模式为 `auto size none`，文件省略自动调整元素。重新打开脱敏布局样张后，三个模式与表中读数一致，第一张表的右边距仍为 0，列数为 2，列距为 9 磅。重存后的三个绘图 XML 均逐字节不变。
 
+## 预设文字变形的架构验证
+
+用 lxml 6.1.1 和 libxml2 2.14.6 分别引入 Strict 和 Transitional 的 `dml-main.xsd`，在对应主命名空间声明类型为 `CT_TextBodyProperties` 的测试根 `a:bodyPr`。以 `a:prstTxWarp` 为唯一子元素，逐个填入 41 个枚举，两版均通过。省略 `prst` 或写入普通形状名 `rect` 均未通过。以下带调整值的片段在两版均通过。
+
+```xml
+<a:prstTxWarp prst="textArchUp">
+  <a:avLst><a:gd name="adj" fmla="val 10800000"/></a:avLst>
+</a:prstTxWarp>
+```
+
 ## 未实测范围
+
+PowerPoint 打开其他测试副本时超时，无法访问窗口确认状态。此次未实测文字变形的原生写出、重存和显示效果。
 
 未实测 Windows、Web、Strict 原生输出、显式缩放比例与行距缩减、带单位的边距、文本框自身的三维场景、三维文字、平面文字坐标或实际排版。水平和垂直溢出仅观察到 `clip`。

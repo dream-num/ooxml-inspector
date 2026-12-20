@@ -1396,3 +1396,70 @@ describe('第三方图表非标兼容与 PartDiagnostic（#178 / #177 #3）', ()
         );
     });
 });
+
+it('柱形系列保留内阴影声明，不补距离和方向', () => {
+    const part =
+        parseChartXml(`<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+ <c:chart><c:plotArea><c:barChart><c:barDir val="col"/><c:ser><c:idx val="0"/><c:order val="0"/>
+ <c:spPr><a:effectLst><a:innerShdw blurRad="114300"><a:schemeClr val="accent1"/></a:innerShdw></a:effectLst></c:spPr>
+ </c:ser><c:axId val="1"/><c:axId val="2"/></c:barChart></c:plotArea></c:chart></c:chartSpace>`);
+    expect(part.chart.plotArea.charts[0]?.ser[0]).toMatchObject({
+        spPr: {
+            effectLst: {
+                innerShdw: {
+                    blurRad: 114300,
+                    dist: undefined,
+                    dir: undefined,
+                    color: { type: 'schemeClr', val: 'accent1' },
+                },
+                outerShdw: undefined,
+            },
+        },
+    });
+});
+
+describe('图表组系列线', () => {
+    const line =
+        '<c:serLines><c:spPr><a:ln w="12700"><a:solidFill><a:srgbClr val="1255AA"/></a:solidFill></a:ln></c:spPr></c:serLines>';
+    function read(kind: 'barChart' | 'ofPieChart', lines: string, strict = false) {
+        const bar = kind === 'barChart';
+        const part =
+            parseChartXml(`<c:chartSpace xmlns:c="${strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS}" xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}">
+ <c:chart><c:plotArea><c:${kind}>${bar ? '<c:barDir val="col"/>' : '<c:ofPieType val="pie"/>'}
+ <c:ser><c:idx val="0"/><c:order val="0"/></c:ser>
+ ${bar ? '' : '<c:splitType val="pos"/><c:splitPos val="1"/>'}${lines}
+ ${bar ? '<c:axId val="1"/><c:axId val="2"/>' : ''}</c:${kind}></c:plotArea></c:chart></c:chartSpace>`);
+        const plot = part.chart.plotArea.charts[0];
+        if (plot?.type !== kind) throw new Error('图表类型不符');
+        return plot;
+    }
+    it.each(['barChart', 'ofPieChart'] as const)('%s 区分省略、空声明和样式并保留顺序', (kind) => {
+        const control = read(kind, '');
+        expect(control.serLines).toStrictEqual([]);
+        const styled = read(kind, line);
+        expect(styled.serLines).toMatchObject([
+            {
+                spPr: {
+                    ln: {
+                        w: 12700,
+                        fill: { type: 'solidFill', color: { type: 'srgbClr', val: '1255AA' } },
+                    },
+                },
+            },
+        ]);
+        expect({ ...styled, serLines: [] }).toStrictEqual(control);
+        expect(read(kind, `<c:serLines/>${line}${line}`, true).serLines).toStrictEqual([
+            { spPr: undefined },
+            ...styled.serLines,
+            ...styled.serLines,
+        ]);
+    });
+    it.each(['<c:spPr/><c:spPr/>', '<c:ln/>', '<c:spPr><a:ln w="-1"/></c:spPr>'])(
+        '拒绝非法系列线子项 %s',
+        (content) => {
+            expect(() => read('barChart', `<c:serLines>${content}</c:serLines>`)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_CHART' }),
+            );
+        },
+    );
+});

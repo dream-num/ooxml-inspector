@@ -11,6 +11,7 @@ import {
     parseDiagramLayoutPart,
     parseDiagramQuickStylePart,
     parseTableStylesPart,
+    parseThemeOverridePart,
     parseThemePart,
 } from '@ooxml-inspector/drawingml';
 import type {
@@ -145,6 +146,7 @@ type SingleRelKind =
     | 'slideLayout'
     | 'slideMaster'
     | 'theme'
+    | 'themeOverride'
     | 'viewProps'
     | 'presProps'
     | 'tableStyles';
@@ -198,6 +200,7 @@ function relationshipError(kind: RelKind, message: string, path: string) {
         case 'tableStyles':
             return new DrawingMlError('INVALID_DRAWING', message, { path });
         case 'theme':
+        case 'themeOverride':
             return new DrawingMlError('INVALID_THEME', message, { path });
     }
 }
@@ -565,6 +568,24 @@ export class FPresentation {
                 slideLayout,
                 slideMaster,
                 theme,
+                themeOverride: lazySingleRelPart(
+                    () => part,
+                    'themeOverride',
+                    this.store,
+                    parseThemeOverridePart,
+                ),
+                slideLayoutThemeOverride: lazySingleRelPart(
+                    () => slideLayout()?.rawPart,
+                    'themeOverride',
+                    this.store,
+                    parseThemeOverridePart,
+                ),
+                notesSlideThemeOverride: lazySingleRelPart(
+                    () => notesSlide()?.rawPart,
+                    'themeOverride',
+                    this.store,
+                    parseThemeOverridePart,
+                ),
                 modernComments,
                 diagramLayouts: diagramParts('lo', 'diagramLayout', parseDiagramLayoutPart),
                 diagramData,

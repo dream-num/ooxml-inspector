@@ -918,3 +918,94 @@ describe('透视表 OLAP 层次、成员和行列引用', () => {
         );
     });
 });
+
+describe('透视表字段列表设置', () => {
+    const uri = '{e67621ce-5b39-4880-91fe-76760e9c1902}';
+    const x15 = 'http://schemas.microsoft.com/office/spreadsheetml/2010/11/main';
+    const settings = (body = '', attrs = '') =>
+        `<p:pivotTableUISettings ${attrs}>${body}</p:pivotTableUISettings>`;
+    const entity = '<p:activeTabTopLevelEntity name="[Time]"/>';
+    const ext = '<p:extLst><ext uri="inner"><v:data/></ext></p:extLst>';
+    function sheet(payload: string, uriValue = uri) {
+        return worksheet(
+            definition(
+                `${location}<extLst xmlns:p="${x15}" xmlns:v="urn:other" xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006"><ext uri="before"/><ext uri="${uriValue}">${payload}</ext><ext uri="after"/></extLst>`,
+            ),
+        );
+    }
+    it('保留原始 URI、实体顺序、显式零、未知数字和内嵌扩展', () => {
+        const alt = '<m:AlternateContent><m:Fallback/></m:AlternateContent>';
+        const fields = `${entity}<p:activeTabTopLevelEntity name="_x0041_" type="0"/><p:activeTabTopLevelEntity name="A" type="1"><v:item/></p:activeTabTopLevelEntity><p:activeTabTopLevelEntity name="" type="4294967295"/>${alt}${ext}`;
+        const table = sheet(
+            settings(fields, 'sourceDataName="a_x0020_b" relNeededHidden="0"'),
+        ).parts.pivotTables()[0];
+        expect(table?.extLst.map((e) => e.uri)).toEqual(['before', uri, 'after']);
+        const item = table?.extLst[1];
+        expect(item).toMatchObject({
+            type: 'pivotTableUISettings',
+            sourceDataName: 'a b',
+            relNeededHidden: false,
+            activeTabTopLevelEntities: [
+                { name: '[Time]', type: undefined },
+                { name: '_x0041_', type: 0 },
+                { name: 'A', type: 1 },
+                { name: '', type: 4294967295 },
+            ],
+        });
+        if (item?.type !== 'pivotTableUISettings') throw new Error('缺少字段列表设置');
+        expect(item.extLst[0]?.node.rawStr()).toContain('<v:data/>');
+        expect(table?.xmlDocument().root.rawStr()).toContain(alt);
+    });
+    it('空声明与扩展缺失不同，未知 URI 仍保留为独立节点', () => {
+        expect(sheet(settings()).parts.pivotTables()[0]?.extLst[1]).toEqual({
+            type: 'pivotTableUISettings',
+            uri,
+            sourceDataName: undefined,
+            relNeededHidden: undefined,
+            activeTabTopLevelEntities: [],
+            extLst: [],
+        });
+        expect(sheet(settings(entity), 'other').parts.pivotTables()[0]?.extLst[1]?.type).toBe(
+            'unknown',
+        );
+    });
+    it('Strict 宿主的 x15 内层列表可独立使用扩展 XSD 引用的命名空间', () => {
+        const body = ext.replace('<ext ', `<ext xmlns="${SPREADSHEET_NS}" `);
+        const item = sheet(settings(body)).parts.pivotTables()[0]?.extLst[1];
+        if (item?.type !== 'pivotTableUISettings') throw new Error('缺少字段列表设置');
+        expect(item.extLst[0]?.node.rawStr()).toContain(SPREADSHEET_NS);
+    });
+    it.each(['extLst', 'ext'])('外层 %s 仍须使用宿主命名空间', (key) => {
+        const other = `xmlns="${SPREADSHEET_NS}"`;
+        const body = `<extLst ${key === 'extLst' ? other : ''}><ext ${key === 'ext' ? other : ''} uri="${uri}"><pivotTableUISettings xmlns="${x15}"/></ext></extLst>`;
+        expect(() => worksheet(definition(location + body)).parts.pivotTables()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE' }),
+        );
+    });
+    it.each([
+        '',
+        settings() + settings(),
+        '<pivotTableUISettings/>',
+        settings('<p:activeTabTopLevelEntity/>'),
+        settings('<activeTabTopLevelEntity name="T"/>'),
+        settings('<p:other/>'),
+        settings(ext + entity),
+        settings(ext + ext),
+        settings(
+            ext.replace('</p:extLst>', `<ext xmlns="${SPREADSHEET_NS}" uri="foreign"/></p:extLst>`),
+        ),
+        settings('<p:extLst><p:ext uri="other"/></p:extLst>'),
+        settings('<extLst/>'),
+        settings('<p:activeTabTopLevelEntity name="T"><p:other/></p:activeTabTopLevelEntity>'),
+        settings('', 'relNeededHidden="on"'),
+        settings('', 'relNeededHidden="&#160;true"'),
+        ...['-1', '4294967296', '0.5', '&#160;1'].map((t) =>
+            settings(`<p:activeTabTopLevelEntity name="T" type="${t}"/>`),
+        ),
+    ])('损坏的设置在下钻透视表时报告 %#', (payload) => {
+        const ws = sheet(payload);
+        expect(() => ws.parts.pivotTables()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE', path: '/custom/report.xml' }),
+        );
+    });
+});

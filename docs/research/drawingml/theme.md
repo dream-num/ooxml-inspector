@@ -1,6 +1,6 @@
 # DrawingML 主题
 
-主题 Part 依次声明配色方案、字体方案和格式方案。格式方案中的线条样式按文件顺序排列，线宽不一定递增。Excel for Mac 写出的 Crop 主题中，第二条线比第三条更宽。
+主题 Part 依次声明配色方案、字体方案和格式方案。主题覆盖部件可只声明其中一部分，也可全部省略。格式方案中的线条样式按文件顺序排列，线宽不一定递增。Excel for Mac 写出的 Crop 主题中，第二条线比第三条更宽。
 
 ## 规范
 
@@ -79,6 +79,14 @@ Crop 三条线均声明 `algn="in"`，填充颜色为 `phClr`。第二项背景�
 | 仅写入 `spDef` 和 `txDef`，均含三个必填子元素。前者的 `spPr` 含 `noFill`，后者的 `bodyPr` 设 `rot="60000"`，其余子元素为空 | 保留两种定义、无填充声明和旋转值，未补写 `lnDef` 或 `style` |
 
 未实测 PowerPoint 对 Strict、缺少必填子元素或定义乱序的处理。
+
+## 主题覆盖部件
+
+ECMA-376 第四版 Part 1 §14.2.8、§20.1.6.12 与 Part 1、Part 4 的 `dml-main.xsd` 定义了 `a:themeOverride`。其类型 `CT_BaseStylesOverride` 依次允许 `a:clrScheme`、`a:fontScheme`、`a:fmtScheme` 各零到一次。根不含 `a:themeElements` 包装或 `a:extLst`。内容类型为 `application/vnd.openxmlformats-officedocument.themeOverride+xml`。§14.2.8 规定演示文稿的幻灯片、备注页和幻灯片版式可分别通过隐式关系指向至多一个包内主题覆盖部件。
+
+### 架构验证
+
+从[演示文稿样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx)的 `ppt/theme/theme1.xml` 复制 `a:clrScheme`，把 `a:accent1` 的 sRGB 值从 `156082` 改成 `1CADE4`。将配色方案直接放在 `a:themeOverride` 下，前缀 `a` 分别绑定到 Strict 和 Transitional 的主命名空间。用 lxml 6.1.1 和 libxml2 2.14.6 按对应版本的 `dml-main.xsd` 验证。两版均接受单个配色方案和空根，均拒绝连续两份配色方案。此次仅验证 XML 架构。仓库中的 18 份 PPTX 样张均未找到主题覆盖关系。PowerPoint 打开其他测试副本时超时，无法访问其窗口确认状态，未实测主题覆盖的原生写出或重存。
 
 ## 未实测范围
 

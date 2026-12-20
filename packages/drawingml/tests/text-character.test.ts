@@ -182,6 +182,7 @@ describe('文字效果声明', () => {
             });
             expect(paragraph?.runs[0]?.rPr?.effectLst).toStrictEqual({
                 glow: undefined,
+                innerShdw: undefined,
                 outerShdw: undefined,
                 softEdge: undefined,
             });
@@ -205,4 +206,45 @@ describe('文字效果声明', () => {
             expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
         );
     });
+});
+
+it.each([
+    [DRAWINGML_MAIN_NS, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'],
+    [DRAWINGML_MAIN_STRICT_NS, 'http://purl.oclc.org/ooxml/officeDocument/relationships'],
+] as const)('字符点击和悬停声明互相独立，不计算继承 %s', (ns, rel) => {
+    const body = text(
+        `<a:pPr><a:defRPr><a:hlinkClick action="go"/></a:defRPr></a:pPr>
+ <a:r><a:rPr xmlns:r="${rel}"><a:hlinkClick r:id=""/><a:hlinkMouseOver r:id="hover" tooltip="tip"><a:snd r:embed="audio"/><a:extLst><a:ext uri="extra"/></a:extLst></a:hlinkMouseOver></a:rPr><a:t>North</a:t></a:r>
+ <a:r><a:rPr/><a:t>South</a:t></a:r><a:endParaRPr><a:hlinkMouseOver action="end"/></a:endParaRPr>`,
+        ns,
+    );
+    expect(drawingTextBodyToPlainText(body)).toBe('NorthSouth');
+    expect(body.paragraphs[0]).toMatchObject({
+        pPr: { defRPr: { hlinkClick: { action: 'go', rId: undefined } } },
+        runs: [
+            {
+                rPr: {
+                    hlinkClick: { rId: '' },
+                    hlinkMouseOver: {
+                        rId: 'hover',
+                        tooltip: 'tip',
+                        snd: { embed: 'audio' },
+                        extLst: [{ uri: 'extra' }],
+                    },
+                },
+            },
+            { rPr: { hlinkClick: undefined, hlinkMouseOver: undefined } },
+        ],
+        endParaRPr: { hlinkMouseOver: { action: 'end' } },
+    });
+});
+it.each([
+    '<a:hlinkClick/><a:hlinkClick/>',
+    '<a:hlinkMouseOver/><a:hlinkClick/>',
+    '<a:hlinkMouseOver history="bad"/>',
+    '<a:hlinkClick><a:snd/></a:hlinkClick>',
+])('拒绝非法字符链接 %s', (children) => {
+    expect(() => props('', children)).toThrowError(
+        expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
+    );
 });

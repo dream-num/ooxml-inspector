@@ -6,6 +6,7 @@ import {
     DRAWINGML_MAIN_NS,
     DRAWINGML_MAIN_STRICT_NS,
     DrawingMlError,
+    parseThemeOverridePart,
     parseThemePart,
 } from '../src/index.js';
 
@@ -385,7 +386,12 @@ describe('主题效果样式', () => {
             scene3d: undefined,
             sp3d: undefined,
             type: 'effectLst',
-            effectLst: { glow: undefined, outerShdw: undefined, softEdge: undefined },
+            effectLst: {
+                glow: undefined,
+                innerShdw: undefined,
+                outerShdw: undefined,
+                softEdge: undefined,
+            },
         });
         expect(values[3]).toEqual(values[0]);
     });
@@ -534,6 +540,59 @@ describe('主题对象默认定义', () => {
     ])('拒绝乱序、重复、缺项和非法嵌套值 %#', (content) => {
         expect(() => parse(`<a:objectDefaults>${content}</a:objectDefaults>`)).toThrowError(
             expect.objectContaining({ code: 'INVALID_THEME', path: '/xl/theme/theme1.xml' }),
+        );
+    });
+});
+
+describe('主题覆盖部件', () => {
+    const wrap = (body: string, ns: string = DRAWINGML_MAIN_NS) =>
+        `<a:themeOverride xmlns:a="${ns}" xmlns:x="urn:test">${body}</a:themeOverride>`;
+    it.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])('空覆盖、单项和完整方案 %s', (ns) => {
+        const color = `<a:clrScheme name="Custom">${makeColorSlots(ns === DRAWINGML_MAIN_STRICT_NS)}</a:clrScheme>`;
+        const raw = makeThemePart(wrap('<x:clrScheme/>', ns));
+        const empty = parseThemeOverridePart(raw);
+        expect(empty.rawPart).toBe(raw);
+        expect(empty.path).toBe(raw.path);
+        expect(empty.xmlDocument()).toBe(empty.xmlDocument());
+        expect(empty).toMatchObject({
+            clrScheme: undefined,
+            fontScheme: undefined,
+            fmtScheme: undefined,
+            diagnostics: [],
+        });
+        for (const mask of [1, 2, 3, 4, 5, 6, 7]) {
+            const body = [color, MINIMAL_FONT_SCHEME, MINIMAL_FMT_SCHEME]
+                .filter((_, i) => mask & (1 << i))
+                .join('');
+            const part = parseThemeOverridePart(makeThemePart(wrap(body, ns)));
+            expect(part.clrScheme?.accent1.type).toBe(mask & 1 ? 'hslClr' : undefined);
+            expect(part.fontScheme?.majorFont.latin.typeface).toBe(
+                mask & 2 ? 'Aptos Display' : undefined,
+            );
+            expect(part.fmtScheme?.fillStyleLst.length).toBe(mask & 4 ? 3 : undefined);
+        }
+    });
+    it.each([
+        wrap('<a:extLst/>'),
+        wrap('<a:clrScheme name="bad"/>'),
+        wrap(MINIMAL_FONT_SCHEME.repeat(2)),
+        wrap(MINIMAL_FMT_SCHEME + MINIMAL_FONT_SCHEME),
+        wrap('', 'urn:wrong'),
+        `<a:theme xmlns:a="${DRAWINGML_MAIN_NS}"/>`,
+    ])('拒绝错误根、重复、乱序或不完整方案 %#', (xml) => {
+        const raw = makeThemePart(xml);
+        expect(() => parseThemeOverridePart(raw)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_THEME', path: raw.path }),
+        );
+    });
+    it('保留 XML 错误链', () => {
+        const raw = makeThemePart(wrap('').replace('</a:themeOverride>', ''));
+        expect(() => parseThemeOverridePart(raw)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_THEME',
+                path: raw.path,
+                cause: expect.any(Error),
+            }),
         );
     });
 });
