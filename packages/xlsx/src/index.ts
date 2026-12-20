@@ -685,6 +685,7 @@ export type {
     Scenario,
     ScenarioInputCell,
     Scenarios,
+    PivotSelection,
     Selection,
     SheetCalcPr,
     SheetDimension,

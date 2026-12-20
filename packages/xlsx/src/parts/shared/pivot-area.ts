@@ -14,7 +14,7 @@ import {
 } from './pivot-attributes.js';
 
 /**
- * 透视表格式、字段自动排序或透视缓存计算项的作用区域（ECMA-376 Part 1 §18.3.1.68）。
+ * 透视表格式、字段自动排序、工作表透视选区或透视缓存计算项的作用区域（ECMA-376 Part 1 §18.3.1.68）。
  * @public
  */
 export interface PivotArea {
@@ -72,7 +72,7 @@ export interface PivotAreaReference {
 }
 
 const areaType = oneOf('none', 'normal', 'data', 'all', 'origin', 'button', 'topEnd', 'topRight');
-const axis = oneOf('axisRow', 'axisCol', 'axisPage', 'axisValues');
+export const pivotAxis = oneOf('axisRow', 'axisCol', 'axisPage', 'axisValues');
 
 export function readList<T>(
     r: XmlReader,
@@ -157,7 +157,7 @@ export function readPivotArea(
         outline: bool('outline'),
         offset: optional(tag, path, 'offset', reference, code),
         collapsedLevelsAreSubtotals: bool('collapsedLevelsAreSubtotals'),
-        axis: optional(tag, path, 'axis', axis, code),
+        axis: optional(tag, path, 'axis', pivotAxis, code),
         fieldPosition: optional(tag, path, 'fieldPosition', parseUnsignedInt, code),
     };
     if (tag.namespace === SPREADSHEET_STRICT_NS && attrs.type === 'topRight') {

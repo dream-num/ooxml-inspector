@@ -376,6 +376,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
                     activePane: 'bottomRight',
                     state: 'frozen',
                 },
+                pivotSelections: [],
                 selections: [
                     {
                         pane: 'bottomRight',
@@ -3118,5 +3119,113 @@ describe('工作表标准 sqref 的整行与整列简写', () => {
         ]) {
             expectError(xml(`A1 B:B ${bad}`, [name]), 'INVALID_CELL_REF');
         }
+    });
+});
+
+describe('工作表视图的透视选区', () => {
+    const area =
+        '<pivotArea dataOnly="0" labelOnly="1"><references count="1"><reference field="0" count="0"/></references></pivotArea>';
+    const pivot = (attrs = '', body = area) => `<pivotSelection ${attrs}>${body}</pivotSelection>`;
+    const view = (children: string, strict = false) =>
+        parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS}" xmlns:q="${strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><sheetViews><sheetView workbookViewId="0">${children}</sheetView></sheetViews><sheetData/></worksheet>`,
+            ),
+        );
+
+    it.each([false, true])(
+        '普通选区与透视选区各可写四次，按各自声明顺序保留，Strict=%s',
+        (strict) => {
+            const attrs =
+                'pane="bottomRight" showHeader="true" label="1" data="false" extendable="0" count="2" axis="axisCol" dimension="0" start="2" min="0" max="2" activeRow="4" activeCol="1" previousRow="1048576" previousCol="16384" click=" +1 " q:id="rId1"';
+            const s = view(
+                `<pane/>${'<selection/>'.repeat(4)}${pivot(attrs)}${pivot('axis="axisPage"')}${pivot('axis="axisValues" count="-0"')}${pivot()}<extLst/>`,
+                strict,
+            ).sheetViews[0];
+            expect(s?.selections).toHaveLength(4);
+            expect(s?.pivotSelections.map((x) => x.axis)).toEqual([
+                'axisCol',
+                'axisPage',
+                'axisValues',
+                undefined,
+            ]);
+            expect(s?.pivotSelections[0]).toMatchObject({
+                pane: 'bottomRight',
+                showHeader: true,
+                label: true,
+                data: false,
+                extendable: false,
+                count: 2,
+                dimension: 0,
+                start: 2,
+                min: 0,
+                max: 2,
+                activeRow: 4,
+                activeCol: 1,
+                previousRow: 1048576,
+                previousCol: 16384,
+                click: 1,
+                rId: 'rId1',
+                pivotArea: {
+                    dataOnly: false,
+                    labelOnly: true,
+                    references: { count: 1, items: [{ field: 0, count: 0, x: [] }] },
+                },
+            });
+            expect(s?.pivotSelections[2]?.count).toBe(0);
+            expect(s?.pivotSelections[3]).toMatchObject({
+                rId: undefined,
+                pane: undefined,
+                count: undefined,
+                label: undefined,
+            });
+        },
+    );
+    it.each([false, true])('拒绝另一版的关系 ID，Strict=%s', (strict) => {
+        const foreign = `xmlns:t="${strict ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS}" t:id="wrong"`;
+        for (const attrs of [foreign, `${foreign} q:id="right"`]) {
+            expect(() => view(pivot(attrs), strict)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+            );
+        }
+    });
+    it('替代分支不展开为直接选区或区域', () => {
+        const alt =
+            '<mc:AlternateContent><mc:Choice Requires="q"><pivotArea/></mc:Choice></mc:AlternateContent>';
+        const outer = alt.replace('<pivotArea/>', pivot('q:id="other"'));
+        const part = view(outer + pivot('id="unqualified"', alt));
+        expect(part.sheetViews[0]?.pivotSelections).toHaveLength(1);
+        expect(part.xmlDocument().root.rawStr()).toContain(outer);
+        expect(part.sheetViews[0]?.pivotSelections).toMatchObject([
+            { rId: undefined, pivotArea: undefined },
+        ]);
+        expect(part.xmlDocument().root.rawStr()).toContain(alt);
+    });
+    it.each([
+        pivot().repeat(5),
+        `${pivot()}<selection/>`,
+        `${pivot()}<pane/>`,
+        `<extLst/>${pivot()}`,
+        pivot('', ''),
+        pivot('', area + area),
+        pivot('', '<other/>'),
+        pivot('', '<pivotArea xmlns=""/>'),
+        pivot('', '<pivotArea labelOnly="1"/>'),
+        pivot('', '<pivotArea><references/></pivotArea>'),
+        pivot('pane="left"'),
+        pivot('axis="axisValue"'),
+        pivot('label="1" data="true"'),
+        pivot('showHeader="yes"'),
+        pivot('click="1.1"'),
+        pivot('min="-1"'),
+        pivot('dimension="4294967296"'),
+        pivot('activeRow="&#160;4"'),
+    ])('错误定位到工作表 %#', (body) => {
+        expect(() => view(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
     });
 });
