@@ -161,6 +161,11 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 | `xl/richData/rdrichvaluestructure.xml` | `wb.parts.richValueStructure()` | `RichValueStructurePart` |
 | `xl/richData/rdRichValueTypes.xml` | `wb.parts.richValueTypes()` | `RichValueTypesPart` |
 | `xl/richData/richValueRel.xml` | `wb.parts.richValueRels()` | `RichValueRelsPart` |
+| `xl/richData/rdarray.xml` | `wb.parts.richValueArray()` | `RichValueArrayPart` |
+| `xl/richData/rdsupportingpropertybag.xml` | `wb.parts.supportingPropertyBagData()` | `SupportingPropertyBagDataPart` |
+| `xl/richData/rdsupportingpropertybagstructure.xml` | `wb.parts.supportingPropertyBagStructure()` | `SupportingPropertyBagStructurePart` |
+| `xl/richData/richStyles.xml` | `wb.parts.richStyles()` | `RichStylesPart` |
+| `xl/richData/rdRichValueWebImage.xml` | `wb.parts.richValueWebImage()` | `RichValueWebImagePart` |
 | `xl/calcChain.xml` | `wb.parts.calcChain()` | `CalcChainPart` |
 | `xl/connections.xml` | `wb.parts.connections()` | `ConnectionsPart` |
 | `xl/externalLinks/externalLink*.xml` | `wb.parts.externalLinks()` | `ExternalLinkPart` |

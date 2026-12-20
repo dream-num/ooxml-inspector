@@ -9,6 +9,13 @@ import {
     parseRichValueStructurePart,
     parseRichValueTypesPart,
 } from '../../parts/rich-values/index.js';
+import {
+    parseRichStylesPart,
+    parseRichValueArrayPart,
+    parseRichValueWebImagePart,
+    parseSupportingPropertyBagDataPart,
+    parseSupportingPropertyBagStructurePart,
+} from '../../parts/rich-values/support.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 
 const base = 'http://schemas.microsoft.com/office/2017/06/relationships/rdRichValue';
@@ -68,11 +75,49 @@ export function metadataAndRichValueParts(workbook: Part, store: PartStore) {
     const structures = target(data, `${base}Structure`, 'INVALID_RICH_VALUE_STRUCTURE');
     const types = target(structures, `${base}Types`, 'INVALID_RICH_VALUE_TYPES');
     const rels = target(data, imageRel, 'INVALID_RICH_VALUE_RELS');
+    const bags = target(
+        data,
+        'http://schemas.microsoft.com/office/2017/06/relationships/rdSupportingPropertyBag',
+        'INVALID_SUPPORTING_PROPERTY_BAG_DATA',
+    );
     return {
         metadata: load(metadata, parseMetadataPart),
         richValueData: load(data, parseRichValueDataPart),
         richValueStructure: load(structures, parseRichValueStructurePart),
         richValueTypes: load(types, parseRichValueTypesPart),
         richValueRels: load(rels, parseRichValueRelsPart),
+        richValueArray: load(
+            target(
+                data,
+                'http://schemas.microsoft.com/office/2017/06/relationships/rdArray',
+                'INVALID_RICH_VALUE_ARRAY',
+            ),
+            parseRichValueArrayPart,
+        ),
+        supportingPropertyBagData: load(bags, parseSupportingPropertyBagDataPart),
+        supportingPropertyBagStructure: load(
+            target(
+                bags,
+                'http://schemas.microsoft.com/office/2017/06/relationships/rdSupportingPropertyBagStructure',
+                'INVALID_SUPPORTING_PROPERTY_BAG_STRUCTURE',
+            ),
+            parseSupportingPropertyBagStructurePart,
+        ),
+        richStyles: load(
+            target(
+                bags,
+                'http://schemas.microsoft.com/office/2017/06/relationships/richStyles',
+                'INVALID_RICH_STYLES',
+            ),
+            parseRichStylesPart,
+        ),
+        richValueWebImage: load(
+            target(
+                data,
+                'http://schemas.microsoft.com/office/2020/07/relationships/rdRichValueWebImage',
+                'INVALID_RICH_VALUE_WEB_IMAGE',
+            ),
+            parseRichValueWebImagePart,
+        ),
     };
 }

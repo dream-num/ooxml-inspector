@@ -62,6 +62,11 @@ flowchart TB
 | `xl/richData/rdrichvaluestructure.xml` | `RichValueStructurePart` | `wb.parts.richValueStructure()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
 | `xl/richData/rdRichValueTypes.xml` | `RichValueTypesPart` | `wb.parts.richValueTypes()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
 | `xl/richData/richValueRel.xml` | `RichValueRelsPart` | `wb.parts.richValueRels()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/rdarray.xml` | `RichValueArrayPart` | `wb.parts.richValueArray()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/rdsupportingpropertybag.xml` | `SupportingPropertyBagDataPart` | `wb.parts.supportingPropertyBagData()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/rdsupportingpropertybagstructure.xml` | `SupportingPropertyBagStructurePart` | `wb.parts.supportingPropertyBagStructure()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/richStyles.xml` | `RichStylesPart` | `wb.parts.richStyles()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/rdRichValueWebImage.xml` | `RichValueWebImagePart` | `wb.parts.richValueWebImage()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
 | `xl/calcChain.xml` | `CalcChainPart` | `wb.parts.calcChain()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/externalLinks/externalLink*.xml` | `ExternalLinkPart` | `wb.parts.externalLinks()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/ctrlProps/ctrlProp*.xml` | `FormControlPropertiesPart` | `ws.parts.formControlProperties(rId?)` | 按需沿控件关系加载；按路径复用 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md) |

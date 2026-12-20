@@ -39,6 +39,13 @@ import type {
     RichValueStructurePart,
     RichValueTypesPart,
 } from '../../parts/rich-values/model.js';
+import type {
+    RichStylesPart,
+    RichValueArrayPart,
+    RichValueWebImagePart,
+    SupportingPropertyBagDataPart,
+    SupportingPropertyBagStructurePart,
+} from '../../parts/rich-values/support-model.js';
 import { parseSharedStringsPart } from '../../parts/shared-strings/index.js';
 import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
 import { richTextToPlainText } from '../../parts/shared/rich-text.js';
@@ -147,6 +154,16 @@ export interface WorkbookParts {
     richValueTypes(): RichValueTypesPart | undefined;
     /** 富值属性的关系 ID 列表，不读取图片。 */
     richValueRels(): RichValueRelsPart | undefined;
+    /** 按需读取富值数组，保留维度与有序值。无关系返回 undefined。 */
+    richValueArray(): RichValueArrayPart | undefined;
+    /** 按需读取辅助属性包与可选的数组集合。无关系返回 undefined。 */
+    supportingPropertyBagData(): SupportingPropertyBagDataPart | undefined;
+    /** 按需读取辅助属性包结构及其键。无关系返回 undefined。 */
+    supportingPropertyBagStructure(): SupportingPropertyBagStructurePart | undefined;
+    /** 按需读取富值样式及本部件内的差量格式。无关系返回 undefined。 */
+    richStyles(): RichStylesPart | undefined;
+    /** 按需读取网络图片的关系声明，不访问网络。无关系返回 undefined。 */
+    richValueWebImage(): RichValueWebImagePart | undefined;
     /** 按需流式解析并缓存 `xl/calcChain.xml`（不含 `calcChain` 关系时返回 `undefined`）。 */
     calcChain(): CalcChainPart | undefined;
     /** 按需读取并缓存工作簿连接。无关系时返回 `undefined`，不访问数据源。 */

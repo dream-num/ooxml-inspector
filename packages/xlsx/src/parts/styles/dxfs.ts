@@ -4,6 +4,7 @@ import { isSpreadsheetTag } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { type UnknownExtension, readExtLst } from '../shared/ext-lst.js';
+import { MC_NS } from '../shared/mce.js';
 import { readCellAlignment } from './alignment.js';
 import type { CellAlignment } from './alignment.js';
 import { readBorder } from './borders.js';
@@ -59,7 +60,7 @@ export function readDxfs(r: XmlReader, partPath: string, ctx?: PartParseContext)
 export function readDxf(
     r: XmlReader,
     partPath: string,
-    parent: 'dxfs' | 'cfRule',
+    parent: 'dxfs' | 'cfRule' | 'richStyles',
     smlNs: string | undefined,
     ctx?: PartParseContext,
 ): Dxf {
@@ -75,10 +76,16 @@ export function readDxf(
     r.readChildren((child) => {
         const order = child.namespace === smlNs ? DXF_CHILD_ORDER.get(child.name) : undefined;
         if (order === undefined) {
-            if (parent === 'cfRule') {
+            if (
+                parent === 'richStyles' &&
+                child.namespace === MC_NS &&
+                child.name === 'AlternateContent'
+            )
+                return;
+            if (parent === 'cfRule' || parent === 'richStyles') {
                 throw new XlsxError(
                     'INVALID_STYLES',
-                    `Unexpected <${child.name}> inside <x14:dxf> in ${partPath}`,
+                    `Unexpected <${child.name}> inside <${parent === 'cfRule' ? 'x14:dxf' : 'dxf'}> in ${partPath}`,
                     { path: partPath },
                 );
             }

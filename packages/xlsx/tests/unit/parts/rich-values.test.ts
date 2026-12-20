@@ -4,6 +4,7 @@ import {
     OFFICE_REL_NS,
     OFFICE_REL_STRICT_NS,
     SPREADSHEET_NS,
+    SPREADSHEET_STRICT_NS,
 } from '../../../src/common/namespace.js';
 import { openWorkbook } from '../../../src/index.js';
 
@@ -339,4 +340,277 @@ describe('富值结构错误仅在访问对应部件时报告', () => {
             );
         },
     );
+});
+
+const baseRel = 'http://schemas.microsoft.com/office/2017/06/relationships/';
+const webNs = 'http://schemas.microsoft.com/office/spreadsheetml/2020/richdatawebimage';
+const support = {
+    richValueArray: [`${baseRel}rdArray`, 'arrayData', 'INVALID_RICH_VALUE_ARRAY'],
+    supportingPropertyBagData: [
+        `${baseRel}rdSupportingPropertyBag`,
+        'supportingPropertyBags',
+        'INVALID_SUPPORTING_PROPERTY_BAG_DATA',
+    ],
+    supportingPropertyBagStructure: [
+        `${baseRel}rdSupportingPropertyBagStructure`,
+        'spbStructures',
+        'INVALID_SUPPORTING_PROPERTY_BAG_STRUCTURE',
+    ],
+    richStyles: [`${baseRel}richStyles`, 'richStyleSheet', 'INVALID_RICH_STYLES'],
+    richValueWebImage: [
+        'http://schemas.microsoft.com/office/2020/07/relationships/rdRichValueWebImage',
+        'webImagesSrd',
+        'INVALID_RICH_VALUE_WEB_IMAGE',
+    ],
+} as const;
+type Key = keyof typeof support;
+const routes = Object.keys(support) as Key[];
+const edgeFor = (key: Key, target = `${key}.xml`) => relation(support[key][0], target, key);
+const make = (key: Key, body: string, strict = false) => {
+    const root = support[key][1];
+    const rel = strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+    const sheet = strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+    const count =
+        key === 'richValueArray' || key === 'supportingPropertyBagStructure' ? 'count="0"' : '';
+    return `<${root} xmlns="${key === 'richValueWebImage' ? webNs : `${rd}2`}" xmlns:x="${sheet}" xmlns:r="${rel}" ${count}>${body}</${root}>`;
+};
+function auxiliary<K extends Key>(key: K, body: string, strict = false) {
+    const p = book(edgeFor(key), { [`${key}.xml`]: make(key, body, strict) });
+    return p[key] as ReturnType<typeof book>[K];
+}
+const spb = '<spbData count="0"/>';
+const ref = '<address r:id="r1"/>';
+const definitions = '<richProperties><rPr n="_x0041_" t="b"/></richProperties>';
+const styles = '<richStyles><rSty dxfid="9"><rpv i="8">_x0041_</rpv></rSty><rSty/></richStyles>';
+const dxf =
+    '<dxfs count="1"><x:dxf><x:font><x:b/></x:font><x:extLst><x:ext uri="local"/></x:extLst></x:dxf></dxfs>';
+
+describe('富值数组、辅助属性包、富值样式与网络图片', () => {
+    it.each(routes)('独立定位 %s，重复、外部、悬空与冲突目标不选边', (key) => {
+        const body = key === 'supportingPropertyBagData' ? spb : '';
+        const files = { [`${key}.xml`]: make(key, body), 'second.xml': make(key, body) };
+        const direct = edgeFor(key);
+        expect(book('', files)[key]()).toBeUndefined();
+        const p = book(direct, files);
+        expect(p[key]()?.path).toBe(`/custom/${key}.xml`);
+        expect(p[key]()).toBe(p[key]());
+        const [type, , code] = support[key];
+        for (const links of [
+            direct + relation(type, 'second.xml', 'duplicate'),
+            edgeFor(key, 'missing.xml'),
+            relation(type, 'https://example.org', 'external', 'TargetMode="External"'),
+        ]) {
+            expect(book(links, files)[key]).toThrowError(expect.objectContaining({ code }));
+        }
+        const fromBag = key === 'richStyles' || key === 'supportingPropertyBagStructure';
+        const parent = fromBag ? 'bags.xml' : 'd.xml';
+        const host = fromBag
+            ? edgeFor('supportingPropertyBagData', parent)
+            : relation(dataRel, parent);
+        const read = (nested: string) =>
+            book(host + direct, { ...files, [parent]: '<broken' }, { [parent]: nested })[key];
+        expect(read(direct)()?.path).toBe(`/custom/${key}.xml`);
+        expect(read(edgeFor(key, 'second.xml'))).toThrowError(expect.objectContaining({ code }));
+        expect(book(direct, { [`${key}.xml`]: '<wrong/>' })[key]).toThrowError(
+            expect.objectContaining({ code, path: `/custom/${key}.xml` }),
+        );
+    });
+    it('数组按行列限定值的个数，省略状态、声明计数和索引独立保留', () => {
+        const a = auxiliary(
+            'richValueArray',
+            `<a r="2" c="2"><v>01</v><v t="a">8</v><v t="s">_x0041_</v><v t="e"/></a><a r="1"><v t="r">99</v></a>${ext}`,
+        )();
+        expect(a?.count).toBe(0);
+        expect(a?.a).toStrictEqual([
+            {
+                r: 2,
+                c: 2,
+                v: [
+                    { t: undefined, value: '01' },
+                    { t: 'a', value: '8' },
+                    { t: 's', value: 'A' },
+                    { t: 'e', value: '' },
+                ],
+            },
+            { r: 1, c: undefined, v: [{ t: 'r', value: '99' }] },
+        ]);
+        expect(a?.extLst[0]?.node.rawStr()).toContain('urn:vendor');
+    });
+    it('辅助数组与数据各有计数和扩展，结构键区分大小写', () => {
+        const data = auxiliary(
+            'supportingPropertyBagData',
+            `<spbArrays count="2"><a count="4"><v t="spb">9</v><v>_x0041_</v></a>${ext}</spbArrays><spbData count="1"><spb s="77"><v> 0 </v><v>_x0042_</v></spb>${ext}</spbData>`,
+        )();
+        expect(data?.spbArrays).toMatchObject({
+            count: 2,
+            a: [
+                {
+                    count: 4,
+                    v: [
+                        { t: 'spb', value: '9' },
+                        { t: undefined, value: 'A' },
+                    ],
+                },
+            ],
+            extLst: [{ uri: 'item' }],
+        });
+        expect(data?.spbData).toMatchObject({
+            count: 1,
+            spb: [{ s: 77, v: [' 0 ', 'B'] }],
+            extLst: [{ uri: 'item' }],
+        });
+        const s = auxiliary(
+            'supportingPropertyBagStructure',
+            `<s><k n="_x0041_" t="spba"/><k n="a"/></s><s><k n="A"/></s>${ext}`,
+        )();
+        expect(s?.s[0]?.k).toStrictEqual([
+            { n: 'A', t: 'spba' },
+            { n: 'a', t: undefined },
+        ]);
+        expect(s?.extLst[0]?.uri).toBe('item');
+    });
+    it.each([false, true])('富值样式区分属性名与值编码，DXF 保留自身扩展，Strict=%s', (strict) => {
+        const p = auxiliary('richStyles', dxf + definitions + styles, strict)();
+        expect(p?.dxfs).toMatchObject({
+            count: 1,
+            dxf: [{ font: { b: true }, extLst: [{ uri: 'local' }] }],
+        });
+        expect(p?.richProperties).toEqual([{ n: 'A', t: 'b' }]);
+        expect(p?.richStyles).toStrictEqual([
+            { dxfid: 9, rpv: [{ i: 8, value: '_x0041_' }] },
+            { dxfid: undefined, rpv: [] },
+        ]);
+        expect(auxiliary('richStyles', '<dxfs/>')()?.dxfs).toStrictEqual({
+            count: undefined,
+            dxf: [],
+        });
+    });
+    it.each([false, true])(
+        '富值样式递归检查命名空间，未知扩展内容保持原样，Strict=%s',
+        (strict) => {
+            const other = strict ? SPREADSHEET_NS : SPREADSHEET_STRICT_NS;
+            const read = (entry: string) =>
+                auxiliary(
+                    'richStyles',
+                    `<dxfs><x:dxf xmlns:y="${other}">${entry}</x:dxf></dxfs>`,
+                    strict,
+                );
+            for (const entry of [
+                '<x:font><y:b/></x:font>',
+                '<x:fill><y:patternFill patternType="solid"/></x:fill>',
+                '<x:border><x:left><y:color rgb="FF000000"/></x:left></x:border>',
+                '<x:extLst><y:ext uri="u"/></x:extLst>',
+            ]) {
+                expect(read(entry), entry).toThrowError(
+                    expect.objectContaining({
+                        code: 'INVALID_RICH_STYLES',
+                        cause: expect.objectContaining({ code: 'INVALID_STYLES' }),
+                    }),
+                );
+            }
+            const ok = read('<x:extLst><x:ext uri="u"><y:b/></x:ext></x:extLst>')();
+            const unknown = ok?.dxfs?.dxf[0]?.extLst[0];
+            expect(unknown?.type === 'unknown' && unknown.node.rawStr()).toContain('<y:b/>');
+        },
+    );
+    it.each([false, true])('网络图片只保留声明的三个关系，Strict=%s', (strict) => {
+        const v = auxiliary(
+            'richValueWebImage',
+            `<webImageSrd>${ref}<moreImagesAddress r:id=""/><blip r:id="r1"/></webImageSrd><webImageSrd><address r:id=" "/></webImageSrd>`,
+            strict,
+        )();
+        expect(v?.webImageSrd).toStrictEqual([
+            { address: { rId: 'r1' }, moreImagesAddress: { rId: '' }, blip: { rId: 'r1' } },
+            { address: { rId: ' ' }, moreImagesAddress: undefined, blip: undefined },
+        ]);
+    });
+    it('未建模替代位置保留在 XML Tree，不选择分支', () => {
+        const a = auxiliary('richValueArray', `<a r="2"><v/>${alt}</a>`)();
+        expect(a?.a[0]?.v).toHaveLength(1);
+        expect(a?.xmlDocument().root.rawStr()).toContain(alt);
+        expect(auxiliary('supportingPropertyBagData', alt)()?.spbData).toBeUndefined();
+        expect(
+            auxiliary('richValueWebImage', `<webImageSrd>${alt}</webImageSrd>`)()?.webImageSrd[0],
+        ).toStrictEqual({ address: undefined, moreImagesAddress: undefined, blip: undefined });
+    });
+    it.each([
+        [
+            'richValueArray',
+            [
+                '<a/>',
+                '<a r="1"/>',
+                '<a r="1" c="-1"><v/></a>',
+                '<a r="1"><v t="spb"/></a>',
+                '<a r="2"><v/></a>',
+                '<a r="2" c="2"><v/><v/></a>',
+                '<a r="0"><v/></a>',
+                `<a r="0">${alt}</a>`,
+                `<a r="1" c="0">${alt}</a>`,
+                '<a r="1"><v><v/></v></a>',
+                `${ext}<a r="1"><v/></a>`,
+            ],
+        ],
+        [
+            'supportingPropertyBagStructure',
+            ['<s/>', '<s><k/></s>', '<s><k n="A"/><k n="_x0041_"/></s>', '<s><k n="b" t="r"/></s>'],
+        ],
+        [
+            'supportingPropertyBagData',
+            [
+                '',
+                spb + spb,
+                `${spb}<spbArrays count="0"/>`,
+                `${spb}${ext}`,
+                '<spbData/>',
+                '<spbData count="1"><spb s="1"/></spbData>',
+                '<spbData count="1"><spb><v/></spb></spbData>',
+                `<spbArrays count="1"><a count="1"><v t="spba"/></a></spbArrays>${spb}`,
+            ],
+        ],
+        [
+            'richStyles',
+            [
+                '<richProperties/>',
+                '<richStyles/>',
+                '<richStyles><rSty dxfid="-1"/></richStyles>',
+                styles + definitions,
+                styles + styles,
+                definitions.replace(' t="b"', ''),
+                definitions.replace('t="b"', 't="d"'),
+                styles.replace(' i="8"', ''),
+                '<dxfs><dxf/></dxfs>',
+                '<dxfs count="-1"/>',
+                dxf + dxf,
+            ],
+        ],
+        [
+            'richValueWebImage',
+            [
+                '<webImageSrd/>',
+                '<webImageSrd><address/></webImageSrd>',
+                `<webImageSrd>${ref}${ref}</webImageSrd>`,
+                `<webImageSrd><blip r:id="x"/>${ref}</webImageSrd>`,
+                `<webImageSrd>${ref}<blip xmlns:r="${OFFICE_REL_STRICT_NS}" r:id="b"/></webImageSrd>`,
+            ],
+        ],
+    ] as const)('拒绝 %s 自身的结构与词法错误', (key, cases) => {
+        for (const body of cases)
+            expect(auxiliary(key, body), body).toThrowError(
+                expect.objectContaining({ code: support[key][2] }),
+            );
+    });
+    it('差量格式错误保留原样式错误链，不套用标准样式表的颜色放宽规则', () => {
+        for (const entry of [
+            '<x:font/><x:font/>',
+            '<x:font><x:color rgb="112233"/></x:font>',
+            '<font/>',
+        ]) {
+            expect(auxiliary('richStyles', `<dxfs><x:dxf>${entry}</x:dxf></dxfs>`)).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_RICH_STYLES',
+                    cause: expect.objectContaining({ code: 'INVALID_STYLES' }),
+                }),
+            );
+        }
+    });
 });

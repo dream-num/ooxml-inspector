@@ -33,12 +33,14 @@ packages/xlsx/src/parts/styles/
 ├── protection.ts     # <protection>（供 <xf> 与 <dxf> 复用）
 ├── xfs.ts            # <cellStyleXfs> / <cellXfs> / <xf>
 ├── cell-styles.ts    # <cellStyles> / <cellStyle>
-├── dxfs.ts           # 读取样式表 <dxf> 和工作表 <x14:dxf>，复用上述 6 个子读取器
+├── dxfs.ts           # 读取样式表、富值样式和工作表内联差量格式，复用上述 6 个子读取器
 ├── extensions.ts     # <extLst> 中的切片器与时间线样式
 └── table-styles.ts   # <tableStyles> / <tableStyle> / <tableStyleElement>
 ```
 
 `parseStylesPart(part)` 校验根节点为 SpreadsheetML 命名空间的 `<styleSheet>`，跳过根节点下非 SpreadsheetML 命名空间元素，拒绝重复单例容器。`readDxf` 同时供样式表与[工作表 x14 条件格式](./workbook-and-worksheet.md#4-x14-工作表扩展迷你图数据验证与条件格式)复用。两处均通过 `Dxf.extLst` 读取差量格式自身的扩展。遇到未知或不属于当前 SpreadsheetML 主命名空间的直接子元素时，样式表 `<dxf>` 跳过该元素，工作表 `<x14:dxf>` 报错。
+
+[富值样式](./rich-values.md#辅助部件)也复用 `readDxf`。其 `dxfs` 容器在富值命名空间，`dxf` 与内部样式字段在同一版 SpreadsheetML 命名空间。
 
 ## 3. 顶层契约与关键细节
 

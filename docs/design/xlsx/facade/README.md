@@ -71,6 +71,11 @@ export interface WorkbookParts {
     richValueStructure(): RichValueStructurePart | undefined;
     richValueTypes(): RichValueTypesPart | undefined;
     richValueRels(): RichValueRelsPart | undefined;
+    richValueArray(): RichValueArrayPart | undefined;
+    supportingPropertyBagData(): SupportingPropertyBagDataPart | undefined;
+    supportingPropertyBagStructure(): SupportingPropertyBagStructurePart | undefined;
+    richStyles(): RichStylesPart | undefined;
+    richValueWebImage(): RichValueWebImagePart | undefined;
     calcChain(): CalcChainPart | undefined;
     connections(): ConnectionsPart | undefined;
     coreProperties(): CoreProperties | undefined;

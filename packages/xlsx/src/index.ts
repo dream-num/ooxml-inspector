@@ -372,6 +372,19 @@ export type {
     RichValueReservedKey,
     RichValueRelsPart,
 } from './parts/rich-values/model.js';
+export type {
+    RichValueArrayPart,
+    SupportingPropertyBagDataPart,
+    SupportingPropertyBagStructurePart,
+    RichStylesPart,
+    RichValueWebImagePart,
+    RichValueArray,
+    SupportingPropertyBag,
+    SupportingPropertyBagArray,
+    SupportingPropertyBagKey,
+    RichStyle,
+    RichValueWebImage,
+} from './parts/rich-values/support-model.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
     DataSourceCleanExtension,
