@@ -21,6 +21,12 @@ Excel for Mac 会分别写出文字填充、字符轮廓、高亮和下划线填
 - §21.1.2.3.12–15 将下划线的线条和填充分为两组独立选择。`uLnTx` 与 `uLn` 互斥，`uFillTx` 与 `uFill` 互斥。两个跟随文字的元素内容为空。`uFill` 必须含一个 `EG_FillProperties` 成员，包括显式的 `noFill`。
 - 字符方向 `a:rtl`（§21.1.2.2.8）只有可选属性 `val`。按 §22.9.2.7 和 `shared-commonSimpleTypes.xsd`，Strict 的 `ST_OnOff` 接受 XML 布尔值，Transitional 还接受字符串 `on` 和 `off`。
 
+### 字符效果图
+
+[ECMA-376 第四版 Part 1 §20.1.8.20、§20.1.8.24、§20.1.8.25](https://ecma-international.org/publications-and-standards/standards/ecma-376/) 及 Part 1、Part 4 的 `dml-main.xsd` 中，根 `effectDag` 与嵌套 `cont` 共享 `CT_EffectContainer`。可选的 `type` 为 `sib`（默认）或 `tree`，`name` 可省略。与有序且各项至多一次的 `effectLst` 不同，容器允许零到多个效果、嵌套容器或引用，`effect` 必须带 `ref`。
+
+解包 [Open XML SDK 的演示文稿](https://github.com/dotnet/Open-XML-SDK/blob/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestFiles/o09_Performance_typical.pptx)，检查 `ppt/slides/slide5.xml` 的 `a:rPr/a:effectDag`。该页通过第四版 Part 4 的 `pml.xsd` 校验。根的 `name` 是空串，省略 `type`。前两个子项都是 `tree` 容器，先引用 `fillLine`，再分别声明方向为 13500000、2700000 的外阴影，距离同为 38100，颜色分别为 `DDBBFF` 和 `7A5B99`。第三个子项再次引用 `fillLine`。仅检查 XML，未实测 PowerPoint 重存、引用解析或绘制结果。
+
 ## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
 
 ### 原生写出

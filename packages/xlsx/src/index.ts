@@ -141,6 +141,8 @@ export type {
     DrawingDashStop,
     DrawingBlur,
     DrawingEffectList,
+    DrawingEffectContainer,
+    DrawingEffectNode,
     DrawingFillOverlay,
     DrawingEmbeddedWavAudioFile,
     DrawingExtension,

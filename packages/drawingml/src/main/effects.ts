@@ -117,7 +117,7 @@ export interface DrawingSoftEdge {
 }
 
 /**
- * 绘图效果列表（`a:effectLst`）。互斥的效果图（`a:effectDag`）可从所属 Part 的 XML Tree 查看。
+ * 绘图效果列表（`a:effectLst`）。与效果图（`a:effectDag`）互斥。
  * @public
  */
 export interface DrawingEffectList {
@@ -189,10 +189,7 @@ export function readEffectList(
                 color: readDrawingColor(r, dmlNs, 'a:innerShdw', errorCode, partPath),
             };
         } else if (child.name === 'outerShdw') {
-            outerShdw = {
-                ...readEffectTransform(child, dmlNs, errorCode, partPath),
-                color: readDrawingColor(r, dmlNs, 'a:outerShdw', errorCode, partPath),
-            };
+            outerShdw = readOuterShadow(r, child, dmlNs, errorCode, partPath);
         } else if (child.name === 'prstShdw') {
             const prst = readToken(child, 'prst', PRESET_SHADOWS, errorCode, partPath);
             if (prst === undefined)
@@ -343,4 +340,110 @@ function readReflection(
                 ? undefined
                 : parsePositiveFixedAngle(fadeDir, '<a:reflection fadeDir>', errorCode, partPath),
     };
+}
+
+function readOuterShadow(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingOuterShadow {
+    return {
+        ...readEffectTransform(tag, dmlNs, errorCode, partPath),
+        color: readDrawingColor(r, dmlNs, 'a:outerShdw', errorCode, partPath),
+    };
+}
+
+const OTHER_EFFECTS = [
+    'alphaBiLevel',
+    'alphaCeiling',
+    'alphaFloor',
+    'alphaInv',
+    'alphaMod',
+    'alphaModFix',
+    'alphaOutset',
+    'alphaRepl',
+    'biLevel',
+    'blend',
+    'blur',
+    'clrChange',
+    'clrRepl',
+    'duotone',
+    'fill',
+    'fillOverlay',
+    'glow',
+    'grayscl',
+    'hsl',
+    'innerShdw',
+    'lum',
+    'prstShdw',
+    'reflection',
+    'relOff',
+    'softEdge',
+    'tint',
+    'xfrm',
+] as const;
+
+/** 效果图中的声明。其他效果仅保留种类，载荷见所属部件的 XML。 @public */
+export type DrawingEffectNode =
+    | { readonly type: 'cont'; readonly container: DrawingEffectContainer }
+    | { readonly type: 'effect'; readonly ref: string }
+    | { readonly type: 'outerShdw'; readonly shadow: DrawingOuterShadow }
+    | { readonly type: (typeof OTHER_EFFECTS)[number] };
+
+/** 效果图或嵌套容器，保留原始名称与引用顺序，不计算效果。 @public */
+export interface DrawingEffectContainer {
+    readonly type: 'sib' | 'tree' | undefined;
+    readonly name: string | undefined;
+    readonly effects: readonly DrawingEffectNode[];
+}
+
+const MAX_CONTAINER_DEPTH = 32;
+export function readEffectContainer(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+    depth = 0,
+): DrawingEffectContainer {
+    const fail = (reason: string): never => {
+        throw new DrawingMlError(errorCode, `${reason} in ${partPath}`, { path: partPath });
+    };
+    if (depth > MAX_CONTAINER_DEPTH)
+        fail(`Effect container nesting exceeds ${MAX_CONTAINER_DEPTH}`);
+    const type = readToken(tag, 'type', ['sib', 'tree'] as const, errorCode, partPath);
+    const name = tag.attr('name');
+    const effects: DrawingEffectNode[] = [];
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) return;
+        switch (child.name) {
+            case 'cont':
+                effects.push({
+                    type: 'cont',
+                    container: readEffectContainer(r, child, dmlNs, errorCode, partPath, depth + 1),
+                });
+                break;
+            case 'effect': {
+                const ref = child.attr('ref') ?? fail('Missing ref on <a:effect>');
+                readEmptyEffect(r, child, dmlNs, errorCode, partPath);
+                effects.push({ type: 'effect', ref });
+                break;
+            }
+            case 'outerShdw':
+                effects.push({
+                    type: 'outerShdw',
+                    shadow: readOuterShadow(r, child, dmlNs, errorCode, partPath),
+                });
+                break;
+            default: {
+                const kind =
+                    OTHER_EFFECTS.find((key) => key === child.name) ??
+                    fail(`Unexpected <a:${child.name}> in <a:${tag.name}>`);
+                effects.push({ type: kind });
+            }
+        }
+    });
+    return { type, name, effects };
 }
