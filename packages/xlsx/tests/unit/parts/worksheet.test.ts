@@ -3096,3 +3096,228 @@ describe('工作表标准 sqref 的整行与整列简写', () => {
         }
     });
 });
+
+describe('工作表 OLE 对象', () => {
+    const mc = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+    const xdr = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
+    const strictXdr = 'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing';
+    function read(body: string, strict = false) {
+        const ns = strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+        const rel = strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:d="${strict ? strictXdr : xdr}" xmlns:m="${mc}" xmlns:r="${rel}" xmlns:v="urn:v"><sheetData/>${body}</worksheet>`,
+            ),
+        );
+    }
+    const list = (body: string) => `<oleObjects>${body}</oleObjects>`;
+    const item = (body = '', attrs = 'shapeId="1025" r:id="obj"') =>
+        `<oleObject ${attrs}>${body}</oleObject>`;
+    const alt = (body: string, tail = '') =>
+        `<m:AlternateContent><m:Choice Requires="v">${body}</m:Choice>${tail}</m:AlternateContent>`;
+    const marker =
+        '<d:col>1</d:col><d:colOff>-2pt</d:colOff><d:row>0</d:row><d:rowOff>10</d:rowOff>';
+    const anchor = `<anchor moveWithCells="1"><from>${marker}</from><to>${marker}</to></anchor>`;
+    const props = `<objectPr r:id="preview" defaultSize="0" print="1" uiObject="0" disabled="false" locked="1" autoFill="0" autoLine="1" autoPict="0" macro="A_x0020_B" altText="a_x000D_b" dde="1">${anchor}</objectPr>`;
+    it.each([false, true])('对象、预览与锚点独立声明，Strict=%s', (strict) => {
+        const sheet = read(
+            list(
+                item(
+                    props,
+                    'shapeId="0" progId="a_x0041_" r:id="obj" dvAspect="DVASPECT_ICON" autoLoad="0"',
+                ) +
+                    item('', 'shapeId="4294967295" link="A_x0020_B" oleUpdate="OLEUPDATE_ONCALL"') +
+                    item(),
+            ),
+            strict,
+        );
+        expect(sheet.oleObjects).toMatchObject([
+            {
+                type: 'oleObject',
+                shapeId: 0,
+                progId: 'a_x0041_',
+                rId: 'obj',
+                dvAspect: 'DVASPECT_ICON',
+                autoLoad: false,
+                objectPr: {
+                    rId: 'preview',
+                    defaultSize: false,
+                    print: true,
+                    uiObject: false,
+                    disabled: false,
+                    locked: true,
+                    autoFill: false,
+                    autoLine: true,
+                    autoPict: false,
+                    macro: 'A B',
+                    altText: 'a\rb',
+                    dde: true,
+                    anchor: {
+                        moveWithCells: true,
+                        sizeWithCells: undefined,
+                        from: {
+                            namespace: strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS,
+                            col: 1,
+                            colOff: '-2pt',
+                        },
+                        to: { row: 0, rowOff: 10 },
+                    },
+                },
+            },
+            { shapeId: 4294967295, link: 'A B', oleUpdate: 'OLEUPDATE_ONCALL', rId: undefined },
+            {
+                shapeId: 1025,
+                objectPr: undefined,
+                dvAspect: undefined,
+                autoLoad: undefined,
+                oleUpdate: undefined,
+            },
+        ]);
+        const schema = props.replaceAll(/<(\/?)(from|to)>/g, '<$1d:$2>');
+        expect(read(list(item(schema)), strict).oleObjects[0]).toMatchObject({
+            objectPr: { anchor: { from: { namespace: strict ? strictXdr : xdr } } },
+        });
+    });
+    it('Office 变体属性独立保留，不覆盖标准属性', () => {
+        expect(
+            read(
+                list(
+                    item(
+                        '',
+                        'shapeId="1" ObjectID="ID" Type="Embed" DrawAspect="Icon" dvAspect="DVASPECT_CONTENT"',
+                    ),
+                ),
+            ).oleObjects[0],
+        ).toMatchObject({
+            objectId: 'ID',
+            objectType: 'Embed',
+            drawAspect: 'Icon',
+            dvAspect: 'DVASPECT_CONTENT',
+        });
+    });
+    it('分别保存列表与对象分支，工作表同一分支中的控件不丢失', () => {
+        const nested = alt(item(props), `<m:Fallback>${item()}</m:Fallback>`).replace(
+            'Requires="v"',
+            'xmlns:v="urn:local" Requires="v v"',
+        );
+        const controls = '<controls><control shapeId="2" r:id="ctl"/></controls>';
+        const sheet = read(alt(list(nested) + controls, '<m:Choice Requires="d"/><m:Fallback/>'));
+        expect(sheet.oleObjects).toMatchObject([
+            {
+                type: 'alternateContent',
+                scope: 'oleObjects',
+                choices: [
+                    {
+                        requires: 'v',
+                        requiresNamespaces: ['urn:v'],
+                        oleObjects: [
+                            {
+                                type: 'alternateContent',
+                                scope: 'oleObject',
+                                choices: [
+                                    {
+                                        requires: 'v v',
+                                        requiresNamespaces: ['urn:local', 'urn:local'],
+                                        oleObjects: [{ rId: 'obj', objectPr: { rId: 'preview' } }],
+                                    },
+                                ],
+                                fallback: { oleObjects: [{ rId: 'obj', objectPr: undefined }] },
+                            },
+                        ],
+                    },
+                    { requires: 'd', oleObjects: [] },
+                ],
+                fallback: { oleObjects: [] },
+            },
+        ]);
+        expect(sheet.controls).toMatchObject([
+            {
+                scope: 'controls',
+                choices: [{ controls: [{ rId: 'ctl' }] }, { controls: [] }],
+                fallback: { controls: [] },
+            },
+        ]);
+        expect(read(alt(controls)).oleObjects).toEqual([]);
+        expect(read(alt(list(item()))).controls).toEqual([]);
+        expect(read(alt(list(item()))).oleObjects[0]).toMatchObject({ fallback: undefined });
+        expect(read('<v:oleObjects/>').oleObjects).toEqual([]);
+    });
+    it('对象与工作表列表共用分支深度上限', () => {
+        let entry = item();
+        for (let depth = 0; depth < 31; depth++) entry = alt(entry);
+        expect(read(alt(list(entry))).oleObjects).toHaveLength(1);
+        expect(() => read(alt(list(alt(entry))))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+    it('兼容性分支中原有控件读取不受 OLE 声明的命名空间限制影响', () => {
+        const body = alt(
+            `<controls xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}"><control shapeId="1" r:id="c"/></controls><oleObjects xmlns="${SPREADSHEET_STRICT_NS}"><oleObject shapeId="1"/></oleObjects>`,
+        );
+        const sheet = read(body);
+        expect(sheet.controls).toMatchObject([{ choices: [{ controls: [{ rId: 'c' }] }] }]);
+        expect(sheet.oleObjects).toEqual([]);
+    });
+
+    const ctl = '<controls><control shapeId="2" r:id="ctl"/></controls>';
+    const either = alt(list(item()), `<m:Fallback>${list(item())}</m:Fallback>`);
+    it('同一列表的互斥分支不累加，保留空回退', () => {
+        expect(read(either).oleObjects).toHaveLength(1);
+        expect(read(list(alt(item(), '<m:Fallback/>'))).oleObjects[0]).toMatchObject({
+            fallback: { oleObjects: [] },
+        });
+        expect(read(list(alt('', '<m:Fallback/>') + item())).oleObjects).toHaveLength(2);
+    });
+    it.each([
+        list(alt('', '<m:Fallback/>')),
+        list(alt(alt(''))),
+        list(item()) + either,
+        either + list(item()),
+        alt(list(item()) + either),
+        ctl + list(item()),
+        alt(ctl + list(item())),
+        ctl + either,
+        `<extLst/>${list(item())}`,
+        `${either}<picture r:id="p"/>`,
+        item(),
+        alt(item()),
+        list(''),
+        list('<v:oleObject/>'),
+        list('<unexpected/>'),
+        list(item()) + list(item()),
+        alt(list(item()) + list(item())),
+        alt(list(item())).replace('Requires="v"', 'Requires="missing"'),
+        list(alt(item(), '<m:Fallback><oleObject/></m:Fallback>')),
+        list(alt(item(), item())),
+        list('<m:AlternateContent/>'),
+        alt('<v:unrelated/>', list(item())),
+        ...[
+            '',
+            'shapeId="-1"',
+            'shapeId="4294967296"',
+            'shapeId="1" r:id=" "',
+            'shapeId="1" dvAspect="Icon"',
+            'shapeId="1" autoLoad="on"',
+            'shapeId="1" oleUpdate="always"',
+            'shapeId="1" Type="bad"',
+            'shapeId="1" DrawAspect="bad"',
+        ].map((a) => list(item('', a))),
+        ...[
+            '<other/>',
+            '<objectPr/>',
+            props + props,
+            props.replace(anchor, anchor + anchor),
+            props.replace('dde="1"', 'dde="yes"'),
+            props.replace('preview', ' '),
+            props.replace('</from>', '</from><bad/>'),
+            props.replace('d:row>0', 'd:row>-1'),
+        ].map((body) => list(item(body))),
+    ])('拒绝已识别分支中的结构或词法错误 %#', (body) => {
+        expect(() => read(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+});
