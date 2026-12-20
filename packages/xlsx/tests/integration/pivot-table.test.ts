@@ -46,6 +46,11 @@ describe('Excel 透视表定义', () => {
             baseField: 0,
             baseItem: 0,
         });
+        for (const table of tables) {
+            expect(table.pivotHierarchies).toBeUndefined();
+            expect(table.rowHierarchiesUsage).toBeUndefined();
+            expect(table.colHierarchiesUsage).toBeUndefined();
+        }
         expect(tables[0]?.location.rowPageCount).toBeUndefined();
         expect(tables[0]?.location.colPageCount).toBeUndefined();
     });
