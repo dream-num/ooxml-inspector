@@ -1,6 +1,6 @@
 import type { XmlReader } from '@ooxml-inspector/xml';
 
-import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import { isSpreadsheetTag } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { type UnknownExtension, readExtLst } from '../shared/ext-lst.js';
@@ -73,7 +73,6 @@ export function readDxf(
     let lastOrder = -1;
 
     r.readChildren((child) => {
-        if (isSpreadsheetNs(child.namespace) && child.namespace !== smlNs) return;
         const order = child.namespace === smlNs ? DXF_CHILD_ORDER.get(child.name) : undefined;
         if (order === undefined) {
             if (parent === 'cfRule') {

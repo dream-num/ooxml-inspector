@@ -38,7 +38,7 @@ packages/xlsx/src/parts/styles/
 └── table-styles.ts   # <tableStyles> / <tableStyle> / <tableStyleElement>
 ```
 
-`parseStylesPart(part)` 校验根节点为 SpreadsheetML 命名空间的 `<styleSheet>`，跳过根节点下非 SpreadsheetML 命名空间元素，拒绝重复单例容器。`readDxf` 同时供样式表与[工作表 x14 条件格式](./workbook-and-worksheet.md#4-x14-工作表扩展迷你图数据验证与条件格式)复用：样式表 `<dxf>` 跳过未知子元素；工作表 `<x14:dxf>` 拒绝未知或非主命名空间直接子元素，嵌套 `extLst` 原文从工作表 `xmlDocument()` 读取。
+`parseStylesPart(part)` 校验根节点为 SpreadsheetML 命名空间的 `<styleSheet>`，跳过根节点下非 SpreadsheetML 命名空间元素，拒绝重复单例容器。`readDxf` 同时供样式表与[工作表 x14 条件格式](./workbook-and-worksheet.md#4-x14-工作表扩展迷你图数据验证与条件格式)复用。两处均通过 `Dxf.extLst` 读取差量格式自身的扩展。遇到未知或不属于当前 SpreadsheetML 主命名空间的直接子元素时，样式表 `<dxf>` 跳过该元素，工作表 `<x14:dxf>` 报错。
 
 ## 3. 顶层契约与关键细节
 

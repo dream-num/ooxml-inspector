@@ -367,6 +367,8 @@ describe('部件内各声明的扩展', () => {
             }
             expect(row?.cells.get(2)?.extLst).toEqual([]);
             expect(ws.rows.get(2)?.extLst).toEqual([]);
+            expect(row?.cells.get(2)?.extLst).toBe(ws.rows.get(2)?.extLst);
+            expect(Object.isFrozen(ws.rows.get(2)?.extLst)).toBe(true);
             expect(ws.extLst).toEqual([]);
             expect(cf?.cfRules[0]?.extLst).toEqual([]);
             expect(table.extLst).toEqual([]);
@@ -375,6 +377,7 @@ describe('部件内各声明的扩展', () => {
 
     it.each([
         '<sheetData><row><extLst/><c/></row></sheetData>',
+        '<sheetData><row><extLst/><unexpected/></row></sheetData>',
         '<sheetData><row><c><extLst/><v>1</v></c></row></sheetData>',
         '<sheetData><row><c><extLst/><extLst/></c></row></sheetData>',
         '<sheetData><row><extLst><bad/></extLst></row></sheetData>',

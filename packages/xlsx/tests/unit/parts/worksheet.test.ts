@@ -1454,9 +1454,9 @@ describe('工作表 x14 条件格式与数据条', () => {
         <dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar>
         <extLst><ext uri="other"><x:id>ignored</x:id></ext><ext uri="${idUri}"><x:id>${id}</x:id></ext></extLst>
         </cfRule></conditionalFormatting>`;
-    function parse(body: string, base = '') {
+    function parse(body: string, base = '', ns = SPREADSHEET_STRICT_NS) {
         return parseWorksheetPart(
-            makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_STRICT_NS}"
+            makeWorksheetPart(`<worksheet xmlns="${ns}"
            xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
            xmlns:m="http://schemas.microsoft.com/office/excel/2006/main">
            <sheetData/>${base}<extLst><ext uri="{78C0D931-6437-407D-A8EE-F0AAD7539E65}">
@@ -1635,6 +1635,22 @@ describe('工作表 x14 条件格式与数据条', () => {
                 protection: { locked: true, hidden: false },
             });
         });
+        it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+            '内联差量格式拒绝另一变体的直接子元素 %s',
+            (ns) => {
+                const other = ns === SPREADSHEET_NS ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+                for (const name of ['notAStyle', 'font', 'extLst']) {
+                    const body = expression(`<x:dxf><${name} xmlns="${other}"/></x:dxf>`);
+                    expect(() => parse(body, '', ns)).toThrowError(
+                        expect.objectContaining({
+                            code: 'INVALID_WORKSHEET',
+                            path: '/xl/worksheets/sheet1.xml',
+                            cause: expect.objectContaining({ code: 'INVALID_STYLES' }),
+                        }),
+                    );
+                }
+            },
+        );
         it.each([
             '<font/><font/>',
             '<protection/><font/>',
