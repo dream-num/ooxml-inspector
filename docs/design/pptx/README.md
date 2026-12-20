@@ -98,7 +98,7 @@ flowchart TB
   - `sp`、`pic` 和 `cxnSp` 的 `style`（`DrawingShapeStyle`）保留线条、填充、效果和字体引用的索引、可选颜色及颜色变换，不解析主题。省略 `<p:style>` 时返回 `undefined`。
   - 各层未知 `<p:ext>` 沿用 `UnknownExtension` 保留独立 `XmlNode`；所有带 `CT_ExtensionListModify` 的对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame` 与 `ph`）均暴露 `extLstMod: boolean | undefined`，区分省略与显式布尔值。
 - **命名空间、未知命名空间与错误包装**：
-  - 按宿主传入的 PresentationML 命名空间自动切换对应的 Strict / Transitional DrawingML、Chart 与 Relationship 命名空间；扩展图表 `cx:chart` 的 `r:id` 和 `p14:media` 的 `r:embed`、`r:link` 均按扩展架构中的 Transitional `OFFICE_REL_NS` 读取。`p14:extLst` 内的 `p:ext` 使用该架构导入的 Transitional PresentationML 命名空间。
+  - 按宿主传入的 PresentationML 命名空间自动切换对应的 Strict / Transitional DrawingML Main、Diagram、Chart 与 Relationship 命名空间；扩展图表 `cx:chart` 的 `r:id` 和 `p14:media` 的 `r:embed`、`r:link` 均按扩展架构中的 Transitional `OFFICE_REL_NS` 读取。`p14:extLst` 内的 `p:ext` 使用该架构导入的 Transitional PresentationML 命名空间。
   - 顺序容器（如 `<p:cSld>`、`<p:sp>`、`<p:nvPr>`）内仅严格校验宿主 PML 与 DML 命名空间元素的顺序与基数，非宿主命名空间子元素静默跳过；形状树对象位与 `<mc:Choice>` / `<mc:Fallback>` 内同样只采集宿主 PML 对象与 `<mc:AlternateContent>`，其余命名空间子元素静默跳过（与 XLSX 绘图一致）。
   - 下层抛出的 `DrawingMlError` 统一包装为宿主传入错误码的 `PptxError`，原始错误保留在 `cause` 中。
 - **MCE 与递归深度保护**：
@@ -107,7 +107,7 @@ flowchart TB
   - `<p:cSld>` 内的 `custDataLst` 与 `controls`；
   - `<p:bgPr>` 填充后的 `a:effectDag` 及 `a:effectLst` 中未建模的效果；
   - `<p:nvPr>` 内的 `custDataLst`；
-  - `<p:graphicFrame>` 中除 `<c:chart>`、`<cx:chart>`、`<a:tbl>` 和上述 OLE 声明外的载荷。
+  - `<p:graphicFrame>` 中除 `<c:chart>`、`<cx:chart>`、`<a:tbl>`、`<dgm:relIds>` 和上述 OLE 声明外的载荷。
 
 ### 3.3 `SlidePart`（`p:sld`）
 

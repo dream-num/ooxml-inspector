@@ -22,6 +22,9 @@
 - **DrawingML Main（`a:`）**：
   - Transitional：`http://schemas.openxmlformats.org/drawingml/2006/main`（`DRAWINGML_MAIN_NS`）
   - Strict：`http://purl.oclc.org/ooxml/drawingml/main`（`DRAWINGML_MAIN_STRICT_NS`）
+- **DrawingML Diagram（`dgm:`）**：
+  - Transitional：`http://schemas.openxmlformats.org/drawingml/2006/diagram`（`DRAWINGML_DIAGRAM_NS`）
+  - Strict：`http://purl.oclc.org/ooxml/drawingml/diagram`（`DRAWINGML_DIAGRAM_STRICT_NS`）
 - **DrawingML Chart（`c:`）**：
   - Transitional：`http://schemas.openxmlformats.org/drawingml/2006/chart`（`DRAWINGML_CHART_NS`）
   - Strict：`http://purl.oclc.org/ooxml/drawingml/chart`（`DRAWINGML_CHART_STRICT_NS`）
