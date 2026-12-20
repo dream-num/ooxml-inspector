@@ -360,7 +360,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let picture: WorksheetRelRef | undefined;
     const oleObjects: WorksheetOleObjectEntry[] = [];
     const controls: WorksheetControlEntry[] = [];
-    const objects = { controls, oleObjects, pastOleObjects: false };
+    const objects = { controls, oleObjects, seenOleObjects: false, pastOleObjects: false };
     let hasDirectControls = false;
     let tableParts: readonly TablePartRef[] | undefined;
     let extLst: readonly WorksheetExtension[] | undefined;

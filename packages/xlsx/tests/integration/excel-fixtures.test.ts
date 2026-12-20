@@ -6218,6 +6218,8 @@ it('在原生控件样张的副本中分别保留对象、预览和控件，仅�
             fallback: undefined,
         },
     ]);
+    expect(original?.worksheet.controls).toHaveLength(1);
+    expect(original?.formControlProperties()).toHaveLength(5);
     expect(parts?.worksheet.controls).toEqual(original?.worksheet.controls);
     expect(parts?.formControlProperties().map((p) => p.path)).toEqual(
         original?.formControlProperties().map((p) => p.path),

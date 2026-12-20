@@ -32,4 +32,4 @@
 ## 4. 实测档案索引
 
 - 绘图与图表：[drawing.md](../../../research/xlsx/drawing.md) · [drawing-alternatives.md](../../../research/xlsx/drawing-alternatives.md) · [slicer-references.md](../../../research/xlsx/slicer-references.md) · [chart.md](../../../research/drawingml/chart.md) · [chart-ex.md](../../../research/drawingml/chart-ex.md) · [chart-style.md](../../../research/drawingml/chart-style.md) · [chart-color-style.md](../../../research/drawingml/chart-color-style.md)
-- 工作表控件：[controls.md](../../../research/xlsx/worksheet/controls.md) · [form-control-properties.md](../../../research/xlsx/form-control-properties.md)
+- 工作表控件与 OLE 对象：[controls.md](../../../research/xlsx/worksheet/controls.md) · [form-control-properties.md](../../../research/xlsx/form-control-properties.md) · [ole-objects.md](../../../research/xlsx/worksheet/ole-objects.md)

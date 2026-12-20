@@ -32,14 +32,14 @@ type Scope = 'worksheet' | 'control' | 'oleObject';
 interface Entries {
     controls: WorksheetControlEntry[];
     oleObjects: WorksheetOleObjectEntry[];
+    seenOleObjects: boolean;
     pastOleObjects: boolean;
 }
 
 // 同一工作表序列至多一个对象列表。Choice 与 Fallback 各自使用独立的序列。
 function assertOlePosition(entries: Entries, path: string) {
-    if (entries.oleObjects.length) throw invalid(path, 'Duplicate <oleObjects>');
-    if (entries.pastOleObjects || entries.controls.length)
-        throw invalid(path, 'Out-of-order <oleObjects>');
+    if (entries.seenOleObjects) throw invalid(path, 'Duplicate <oleObjects>');
+    if (entries.pastOleObjects) throw invalid(path, 'Out-of-order <oleObjects>');
 }
 
 export function checkOleOrder(entries: Entries, name: string, path: string) {
@@ -51,7 +51,7 @@ export function checkOleOrder(entries: Entries, name: string, path: string) {
         name === 'extLst'
     ) {
         entries.pastOleObjects = true;
-    } else if (entries.oleObjects.length) {
+    } else if (entries.seenOleObjects) {
         throw invalid(path, `Unexpected <${name}> after <oleObjects>`);
     }
 }
@@ -73,7 +73,12 @@ export function readObjectList(
     entries: Entries,
     depth = 0,
 ) {
-    if (scope === 'oleObject') assertOlePosition(entries, path);
+    if (scope === 'oleObject') {
+        assertOlePosition(entries, path);
+        entries.seenOleObjects = true;
+    } else {
+        entries.pastOleObjects = true;
+    }
     const items = scope === 'control' ? entries.controls : entries.oleObjects;
     const before = items.length;
     readEntries(r, path, ns, scope, entries, depth);
@@ -138,6 +143,8 @@ export function readObjectAlternatives(
     let malformed = invalidAttributes(tag);
     let hasControls = scope === 'control';
     let hasOleObjects = scope === 'oleObject';
+    // 分支继承同一段前序声明。读完所有互斥分支后，再把每条路径的约束带给后续兄弟。
+    let { seenOleObjects, pastOleObjects } = out;
     r.readChildren((branch) => {
         if (isSpreadsheetNs(branch.namespace)) {
             if (['controls', 'control', 'oleObjects', 'oleObject'].includes(branch.name))
@@ -154,8 +161,15 @@ export function readObjectAlternatives(
             malformed = true;
             return;
         }
-        const entries: Entries = { controls: [], oleObjects: [], pastOleObjects: false };
+        const entries: Entries = {
+            controls: [],
+            oleObjects: [],
+            seenOleObjects: out.seenOleObjects,
+            pastOleObjects: out.pastOleObjects,
+        };
         readEntries(r, path, ns, scope, entries, depth);
+        seenOleObjects ||= entries.seenOleObjects;
+        pastOleObjects ||= entries.pastOleObjects;
         hasControls ||= entries.controls.length > 0;
         hasOleObjects ||= entries.oleObjects.length > 0;
         if (branch.name === 'Choice') {
@@ -180,10 +194,13 @@ export function readObjectAlternatives(
             fallback = entries;
         }
     });
+    if (scope === 'worksheet') {
+        out.seenOleObjects = seenOleObjects;
+        out.pastOleObjects = pastOleObjects;
+    }
     if (!hasControls && !hasOleObjects) return;
     if (malformed || !choices.length)
         throw invalid(path, 'Invalid <mc:AlternateContent> for worksheet objects');
-    if (scope === 'worksheet' && hasOleObjects) assertOlePosition(out, path);
     if (hasControls)
         out.controls.push({
             type: 'alternateContent',

@@ -3262,6 +3262,10 @@ describe('工作表 OLE 对象', () => {
     const ctl = '<controls><control shapeId="2" r:id="ctl"/></controls>';
     const either = alt(list(item()), `<m:Fallback>${list(item())}</m:Fallback>`);
     it('同一列表的互斥分支不累加，保留空回退', () => {
+        const sequence = `<picture r:id="p"/>${list(item())}${ctl}`;
+        expect(read(alt(sequence, `<m:Fallback>${sequence}</m:Fallback>`)).oleObjects).toHaveLength(
+            1,
+        );
         expect(read(either).oleObjects).toHaveLength(1);
         expect(read(list(alt(item(), '<m:Fallback/>'))).oleObjects[0]).toMatchObject({
             fallback: { oleObjects: [] },
@@ -3269,6 +3273,11 @@ describe('工作表 OLE 对象', () => {
         expect(read(list(alt('', '<m:Fallback/>') + item())).oleObjects).toHaveLength(2);
     });
     it.each([
+        list(item()) + alt(`<picture r:id="p"/>${ctl}`),
+        alt('<extLst/>') + list(item()),
+        alt('<tableParts/>') + either,
+        alt(alt('', '<m:Fallback><extLst/></m:Fallback>')) + list(item()),
+        alt(list(item()) + alt('<picture r:id="p"/>')),
         list(alt('', '<m:Fallback/>')),
         list(alt(alt(''))),
         list(item()) + either,
