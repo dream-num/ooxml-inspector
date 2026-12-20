@@ -84,6 +84,8 @@ export interface WorkbookParts {
 export interface ChartsheetParts {
     readonly chartsheet: ChartsheetPart;
     drawing(): DrawingPart;
+    drawingHF(): DrawingPart | undefined;
+    legacyDrawingHF(): VmlDrawingPart | undefined;
     charts(): readonly ChartPart[];
     chartExs(): readonly ChartExPart[];
 }
@@ -171,6 +173,8 @@ export interface WorksheetParts {
     threadedComments(): ThreadedCommentsPart | undefined;
     drawing(): DrawingPart | undefined;
     legacyDrawing(): VmlDrawingPart | undefined;
+    drawingHF(): DrawingPart | undefined;
+    legacyDrawingHF(): VmlDrawingPart | undefined;
     namedSheetViews(): NamedSheetViewsPart | undefined;
     charts(): readonly ChartPart[];
     formControlProperties(): readonly FormControlPropertiesPart[];

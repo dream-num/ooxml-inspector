@@ -53,6 +53,10 @@ export interface WorksheetParts {
     drawing(): DrawingPart | undefined;
     /** 沿工作表 legacyDrawing 按需读取传统绘图。无引用返回 undefined，关系或目标结构错误在访问时报告。 */
     legacyDrawing(): VmlDrawingPart | undefined;
+    /** 沿 drawingHF 读取页眉页脚绘图。无直接引用返回 undefined，关系与目标错误在访问时报告。 */
+    drawingHF(): DrawingPart | undefined;
+    /** 沿 legacyDrawingHF 读取页眉页脚 VML。无直接引用返回 undefined，关系与目标错误在访问时报告。 */
+    legacyDrawingHF(): VmlDrawingPart | undefined;
     /** 按锚点顺序按需流式解析并缓存工作表绘图内各分支引用的普通图表 Part。 */
     charts(): readonly ChartPart[];
     /** 按 slicerList 的引用顺序读取视图 Part。每份 Part 可包含多个切片器。 */

@@ -1,11 +1,13 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { type XmlReader, type XmlStartTag, readXmlBytes } from '@ooxml-inspector/xml';
 
+import { OFFICE_REL_NS } from '../../common/namespace.js';
 import { type XmlPartModel, createXmlPartBase } from '../../common/part-base.js';
 import { trimXmlWs } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 
 const VML = 'urn:schemas-microsoft-com:vml';
+const OFFICE = 'urn:schemas-microsoft-com:office:office';
 const EXCEL = 'urn:schemas-microsoft-com:office:excel';
 const OBJECT_TYPES = [
     'Button',
@@ -31,7 +33,7 @@ const OBJECT_TYPES = [
 const FLAGS = ['t', 'f', 'true', 'false', 'True', 'False', ''] as const;
 
 /**
- * 工作表传统绘图部件（ECMA-376 Part 4 §8.1）。仅列出根下直接声明的 v:shape。
+ * 传统绘图部件（ECMA-376 Part 4 §8.1）。仅列出根下直接声明的 v:shape。
  * @public
  */
 export interface VmlDrawingPart extends XmlPartModel {
@@ -46,6 +48,25 @@ export interface VmlShape {
     readonly id: string | undefined;
     readonly style: string | undefined;
     readonly clientData: readonly VmlClientData[];
+    /** 直接声明的 v:imagedata，按文件顺序保留。 */
+    readonly imagedata: readonly VmlImageData[];
+}
+
+/**
+ * VML 图片来源与链接（Part 4 §19.1.2.11）。o:relid 与 r:id 分开记录。
+ * 不解引用或读取外部资源，其他图片属性可查所属部件的 XML Tree。
+ * @public
+ */
+export interface VmlImageData {
+    readonly id: string | undefined;
+    readonly src: string | undefined;
+    readonly title: string | undefined;
+    readonly relid: string | undefined;
+    readonly href: string | undefined;
+    readonly althref: string | undefined;
+    readonly rId: string | undefined;
+    readonly rPict: string | undefined;
+    readonly rHref: string | undefined;
 }
 
 /**
@@ -119,12 +140,28 @@ export function parseVmlDrawingPart(part: Part): VmlDrawingPart {
             if (shape.namespace !== VML || shape.name !== 'shape') return;
             const id = shape.attr('id');
             const style = shape.attr('style');
+            const imagedata: VmlImageData[] = [];
             const clientData: VmlClientData[] = [];
             r.readChildren((child) => {
                 if (child.namespace === EXCEL && child.name === 'ClientData')
                     clientData.push(readClientData(r, child, part.path));
+                if (child.namespace === VML && child.name === 'imagedata') {
+                    if (r.readSimpleText() !== '')
+                        throw invalid(part.path, 'Unexpected content in <v:imagedata>');
+                    imagedata.push({
+                        id: child.attr('id'),
+                        src: child.attr('src'),
+                        title: child.attr('title', OFFICE),
+                        relid: child.attr('relid', OFFICE),
+                        href: child.attr('href', OFFICE),
+                        althref: child.attr('althref', OFFICE),
+                        rId: child.attr('id', OFFICE_REL_NS),
+                        rPict: child.attr('pict', OFFICE_REL_NS),
+                        rHref: child.attr('href', OFFICE_REL_NS),
+                    });
+                }
             });
-            shapes.push({ id, style, clientData });
+            shapes.push({ id, style, clientData, imagedata });
         });
         return { ...createXmlPartBase(part, bytes), shapes };
     });

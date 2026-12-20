@@ -207,10 +207,8 @@ export class WorkbookRelLoader {
         return read;
     }
 
-    resolveLegacyDrawingForWorksheet(sheet: WorksheetPart): VmlDrawingPart | undefined {
-        const rId = sheet.legacyDrawing?.rId;
+    resolveLegacyDrawingForPart(source: Part, rId: string | undefined): VmlDrawingPart | undefined {
         if (rId === undefined) return undefined;
-        const source = sheet.rawPart;
         const rel = source.relationship(rId);
         if (rel?.type !== `${OFFICE_REL_NS}/vmlDrawing` || rel.targetMode === 'External')
             throw new XlsxError(

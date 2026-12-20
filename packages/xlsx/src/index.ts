@@ -454,6 +454,7 @@ export type {
     SlicerCacheExtension,
 } from './parts/slicer-cache/model.js';
 export type { SlicersPart, Slicer } from './parts/slicers/index.js';
+export type { DrawingHF } from './parts/shared/drawing-hf.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export { richTextToPlainText } from './parts/shared/rich-text.js';
 export type {
@@ -569,6 +570,7 @@ export type {
     VmlClientData,
     VmlDrawingPart,
     VmlNoteItem,
+    VmlImageData,
     VmlShape,
 } from './parts/vml-drawing/index.js';
 export type {
