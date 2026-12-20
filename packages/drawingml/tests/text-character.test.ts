@@ -252,3 +252,67 @@ it.each([
         expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
     );
 });
+
+describe('字符效果图', () => {
+    it.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])(
+        '按序保留嵌套、引用与多个外阴影 %s',
+        (ns) => {
+            const shadow = (dir: number) =>
+                `<a:cont type="tree" name=""><a:effect ref="fillLine"/><a:outerShdw dist="38100" dir="${dir}"><a:srgbClr val="DDBBFF"/></a:outerShdw></a:cont>`;
+            const run = text(
+                `<a:r><a:rPr><a:effectDag name="">${shadow(13500000)}${shadow(2700000)}<a:effect ref="fillLine"/><a:grayscl/></a:effectDag></a:rPr><a:t>A</a:t></a:r>`,
+                ns,
+            ).paragraphs[0]?.runs[0]?.rPr;
+            expect(run?.effectLst).toBeUndefined();
+            expect(run?.effectDag).toMatchObject({
+                name: '',
+                type: undefined,
+                effects: [
+                    ...[13500000, 2700000].map((dir) => ({
+                        type: 'cont',
+                        container: {
+                            type: 'tree',
+                            name: '',
+                            effects: [
+                                { type: 'effect', ref: 'fillLine' },
+                                {
+                                    type: 'outerShdw',
+                                    shadow: { dist: 38100, dir, color: { val: 'DDBBFF' } },
+                                },
+                            ],
+                        },
+                    })),
+                    { type: 'effect', ref: 'fillLine' },
+                    { type: 'grayscl' },
+                ],
+            });
+        },
+    );
+    it('允许根下恰好 32 层容器', () => {
+        const nested = '<a:cont>'.repeat(32) + '</a:cont>'.repeat(32);
+        expect(props('', `<a:effectDag>${nested}</a:effectDag>`)?.effectDag?.effects).toHaveLength(
+            1,
+        );
+    });
+    it('区分缺失、空容器和显式默认值', () => {
+        expect(props()?.effectDag).toBeUndefined();
+        expect(props('', '<a:effectDag/>')?.effectDag).toStrictEqual({
+            type: undefined,
+            name: undefined,
+            effects: [],
+        });
+        expect(props('', '<a:effectDag type="sib"/>')?.effectDag?.type).toBe('sib');
+    });
+    it.each([
+        '<a:effect/>',
+        '<a:effect ref="x"><a:cont/></a:effect>',
+        '<a:cont type="bad"/>',
+        '<a:outerShdw/>',
+        '<a:bad/>',
+        '<a:cont>'.repeat(33) + '</a:cont>'.repeat(33),
+    ])('拒绝非法效果图 %#', (items) => {
+        expect(() => props('', `<a:effectDag>${items}</a:effectDag>`)).toThrow(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
+        );
+    });
+});

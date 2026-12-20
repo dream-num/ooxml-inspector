@@ -53,7 +53,7 @@
 - **项目符号与编号**：`bulletColor`、`bulletSize`、`bulletFont`、`bullet` 各自以元素名为 `type`，保留跟随文字与显式取消；自动编号属性 `type` 读为 `autoNumType`，图片项目符号复用 `DrawingBlip`，均不写入纯文本。`buSzPts` 以 1/100 磅计；`buSzPct` 统一为 1/1000 百分点，两版接受 `25%`–`400%` 整百分数，Transitional 另接受 `25000`–`400000` 整数（[项目符号实测](../../research/drawingml/main/paragraph-bullets.md)）。
 - **字体与字符格式**：`readDrawingTextFontAttributes` 读取 `CT_TextFont` 的属性，宿主校验子元素。`latin`/`ea`/`cs`/`sym` 与主题 `ThemeFont` 共用 `DrawingTextFont`（保留空串、主题占位名、`panose` 十六进制大小写与有符号 `charset`；`pitchFamily` 按 `ST_PitchFamily` 基类型 `xsd:byte` `-128..127` 忠实读取，不限于 `dml-main.xsd` 枚举的 18 值子集，以兼容原生 Excel/PowerPoint 写出的 `7`/`-84`/`-111` 等值且零诊断，[字体实测](../../research/drawingml/main/text-fonts.md)）。`DrawingTextRunPr` 分别保留 `ln`/`fill`/`effectLst`/`highlight` 与独立的 `u`/`underlineLine`/`underlineFill`；`rtl` 区分省略（`undefined`）与空元素（`{ val: undefined }`），Transitional 接受 `on`/`off`；`cap` 与 `normalizeH` 不改变纯文本（[字符格式实测](../../research/drawingml/main/text-character-formatting.md)）。
 - **字符链接**：`DrawingTextRunPr.hlinkClick` 和 `hlinkMouseOver` 保留[各自的链接声明](../../research/drawingml/main/hyperlinks.md)，与对象的 `hlinkClick`、`hlinkHover` 独立。用声明所在 Part 的关系表查找目标，不推导继承或执行动作。
-- **字符效果**：`DrawingTextRunPr.effectLst` 复用 `DrawingEffectList`，与形状自身的效果独立。省略列表时为 `undefined`，显式空列表保留对象。完整内容及互斥的 `effectDag` 经所属 Part 的 `xmlDocument()` 查看。
+- **字符效果**：`DrawingTextRunPr.effectLst` 复用 `DrawingEffectList`，与形状自身的效果独立。省略列表时为 `undefined`，显式空列表保留对象。互斥的 [`effectDag`](../../research/drawingml/main/text-character-formatting.md#字符效果图) 按顺序保留嵌套容器、引用和外阴影，其他效果仅记录种类，载荷经所属 Part 的 `xmlDocument()` 查看。容器名称与引用保留原文，不解析依赖或合成效果。根下最多嵌套 32 层 `cont`。
 
 ## 6. 表格
 

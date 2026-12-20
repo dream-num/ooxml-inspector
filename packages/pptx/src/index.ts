@@ -159,6 +159,8 @@ export type {
     DrawingCustomGeometry,
     DrawingBlur,
     DrawingEffectList,
+    DrawingEffectContainer,
+    DrawingEffectNode,
     DrawingFillOverlay,
     DrawingGlow,
     DrawingInnerShadow,

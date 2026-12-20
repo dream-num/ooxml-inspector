@@ -196,6 +196,8 @@ export type {
 } from './main/color.js';
 export type {
     DrawingEffectList,
+    DrawingEffectContainer,
+    DrawingEffectNode,
     DrawingGlow,
     DrawingInnerShadow,
     DrawingReflection,
