@@ -89,6 +89,16 @@ export type {
     DiagramModelId,
     DiagramPointProperties,
 } from './diagram/properties.js';
+export {
+    parseChartDrawingPart,
+    type ChartDrawingMarker,
+    type ChartDrawingShape,
+    type ChartDrawingObject,
+    type ChartDrawingAnchor,
+    type ChartDrawingAlternatives,
+    type ChartDrawingAnchorEntry,
+    type ChartDrawingPart,
+} from './chart/drawing.js';
 export { parseChartPart } from './chart/index.js';
 export type {
     Chart,
