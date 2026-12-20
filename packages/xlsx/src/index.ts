@@ -491,6 +491,12 @@ export type {
     ThreadedCommentsPart,
 } from './parts/threaded-comments/index.js';
 export type {
+    VmlClientData,
+    VmlDrawingPart,
+    VmlNoteItem,
+    VmlShape,
+} from './parts/vml-drawing/index.js';
+export type {
     CalcFeaturesExtension,
     CalcMode,
     CalcPr,
