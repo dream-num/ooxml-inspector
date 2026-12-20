@@ -118,3 +118,13 @@ describe('传统批注', () => {
         );
     });
 });
+
+it.each([
+    '<p:cm/>',
+    `<p:cmAuthor ${author}><p:extLst mod="false"/></p:cmAuthor>`,
+    `<p:cmAuthor ${author}><p:extLst/><p:extLst/></p:cmAuthor>`,
+])('拒绝错误的作者表子元素或扩展容器 %#', (body) => {
+    expect(() => parseLegacyCommentAuthorsPart(part(xml('cmAuthorLst', body)))).toThrowError(
+        expect.objectContaining({ code: 'INVALID_COMMENT_AUTHORS', path: '/test.xml' }),
+    );
+});
