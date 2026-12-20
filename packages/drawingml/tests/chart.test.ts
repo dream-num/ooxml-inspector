@@ -1526,3 +1526,132 @@ describe('系列负值填充', () => {
         payload(fill('CC2233')).replaceAll('x:spPr', 'c:spPr'),
     ])('拒绝非法负值填充 %s', (body) => expectChartError(wrap(ext(body))));
 });
+
+describe('系列的筛选标题', () => {
+    const uri = '{02D57815-91ED-43cb-92C2-25804820EDAC}';
+    const ns = 'http://schemas.microsoft.com/office/drawing/2012/chart';
+    const ext = (xml: string) => `<c:ext uri="${uri}">${xml}</c:ext>`;
+    const list = (body: string) => `<c:extLst>${body}</c:extLst>`;
+    const formula = (v: string) =>
+        list(ext(`<x:formulaRef><x:sqref>${v}</x:sqref></x:formulaRef>`));
+    function chart(body: string, plot = 'barChart') {
+        return `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:x="${ns}"><c:chart><c:plotArea><c:${plot}>${plot === 'barChart' ? '<c:barDir val="col"/>' : '<c:grouping val="standard"/>'}<c:ser><c:idx val="0"/><c:order val="0"/>${list(body)}</c:ser><c:axId val="1"/><c:axId val="2"/></c:${plot}></c:plotArea></c:chart></c:chartSpace>`;
+    }
+    const title = (body: string) =>
+        `<x:filteredSeriesTitle><x:tx>${body}</x:tx></x:filteredSeriesTitle>`;
+    const category = (body: string) =>
+        `<x:filteredCategoryTitle><x:cat>${body}</x:cat></x:filteredCategoryTitle>`;
+    const cache =
+        '<c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>#REF!</c:v></c:pt></c:strCache>';
+    it.each(['barChart', 'lineChart'])(
+        '按同一 URI 下的子元素区分 %s 标题并保留损坏的引用',
+        (plot) => {
+            const v = plot === 'barChart' ? '#REF!' : 'Data!#REF!';
+            const xml =
+                ext(title(`<c:strRef>${formula(v)}${cache}</c:strRef>`)) +
+                ext(category(`<c:strRef>${formula('#REF!')}</c:strRef>`));
+            const ser = parseChartXml(chart(xml, plot)).chart.plotArea.charts[0]?.ser[0];
+            expect(ser).toMatchObject({
+                tx: undefined,
+                cat: undefined,
+                extLst: [
+                    {
+                        type: 'filtering',
+                        uri,
+                        children: [
+                            {
+                                type: 'filteredSeriesTitle',
+                                tx: {
+                                    type: 'strRef',
+                                    strRef: {
+                                        f: undefined,
+                                        extLst: [{ children: [{ type: 'formulaRef', sqref: v }] }],
+                                        strCache: { pts: [{ idx: 0, v: '#REF!' }] },
+                                    },
+                                },
+                            },
+                        ],
+                    },
+                    {
+                        type: 'filtering',
+                        uri,
+                        children: [
+                            {
+                                type: 'filteredCategoryTitle',
+                                cat: {
+                                    type: 'strRef',
+                                    strRef: {
+                                        strCache: undefined,
+                                        extLst: [{ children: [{ sqref: '#REF!' }] }],
+                                    },
+                                },
+                            },
+                        ],
+                    },
+                ],
+            });
+        },
+    );
+    it('分类的字面量、普通与扩展引用并存，保留未知扩展子元素', () => {
+        const body = [
+            '<c:strLit/>',
+            '<c:numLit/>',
+            '<c:multiLvlStrRef><c:f>A</c:f><c:multiLvlStrCache/></c:multiLvlStrRef>',
+            `<c:strRef><c:f>B</c:f>${cache}${list(ext('<x:other/><x:formulaRef><x:sqref> C </x:sqref></x:formulaRef>'))}</c:strRef>`,
+        ]
+            .map((v) => category(v))
+            .join('');
+        const value = parseChartXml(chart(ext(body).replaceAll(uri, uri.toUpperCase()))).chart
+            .plotArea.charts[0]?.ser[0]?.extLst[0];
+        expect(value).toMatchObject({
+            uri: uri.toUpperCase(),
+            children: [
+                { cat: { type: 'strLit' } },
+                { cat: { type: 'numLit' } },
+                { cat: { multiLvlStrRef: { f: 'A', multiLvlStrCache: {} } } },
+                {
+                    cat: {
+                        strRef: {
+                            f: 'B',
+                            extLst: [
+                                {
+                                    children: [
+                                        { type: 'unknown' },
+                                        { type: 'formulaRef', sqref: ' C ' },
+                                    ],
+                                },
+                            ],
+                        },
+                    },
+                },
+            ],
+        });
+    });
+
+    it('保留同一扩展中的其他载荷、字面量和普通引用', () => {
+        const body = ext(
+            `<x:datalabelsRange/>${title('<c:v>name</c:v>')}${category('<c:numRef><c:f>Data!$A$1</c:f></c:numRef>')}`,
+        );
+        const value = parseChartXml(chart(body)).chart.plotArea.charts[0]?.ser[0]?.extLst[0];
+        expect(value).toMatchObject({
+            children: [
+                { type: 'unknown', node: { name: 'datalabelsRange' } },
+                { type: 'filteredSeriesTitle', tx: { type: 'v', v: 'name' } },
+                {
+                    type: 'filteredCategoryTitle',
+                    cat: { type: 'numRef', numRef: { f: 'Data!$A$1' } },
+                },
+            ],
+        });
+    });
+    it.each([
+        '<x:filteredSeriesTitle/>',
+        title(''),
+        title('<c:strRef/>'),
+        title('<c:strRef><c:f/><c:extLst/><c:strCache/></c:strRef>'),
+        category('<c:v/>'),
+        title('<c:v/><c:v/>'),
+        title(`<c:strRef>${list(ext('<x:formulaRef/>'))}</c:strRef>`),
+        category('<c:strRef><c:f/><c:f/></c:strRef>'),
+    ])('拒绝非法筛选标题 %s', (body) => expectChartError(chart(ext(body))));
+});
