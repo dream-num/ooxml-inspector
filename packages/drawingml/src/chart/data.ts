@@ -9,8 +9,8 @@ import type { DrawingTextBody } from '../main/text-body.js';
 import type { ChartParseContext } from './context.js';
 import { readDataLabelsExtLst } from './data-labels-extensions.js';
 import type { ChartDataLabelsExtension } from './data-labels-extensions.js';
-import { readPointExtLst } from './series-extensions.js';
-import type { ChartPointExtension } from './series-extensions.js';
+import { readPointExtLst } from './point-extensions.js';
+import type { ChartPointExtension } from './point-extensions.js';
 import { readChartPictureOptions } from './surface.js';
 import type { ChartPictureOptions } from './surface.js';
 import {
@@ -609,7 +609,11 @@ export function readStrRef(r: XmlReader, cNs: string, partPath: string): ChartSt
     return { f, strCache };
 }
 
-function readMultiLvlStrData(r: XmlReader, cNs: string, partPath: string): ChartMultiLvlStrData {
+export function readMultiLvlStrData(
+    r: XmlReader,
+    cNs: string,
+    partPath: string,
+): ChartMultiLvlStrData {
     let ptCount: number | undefined;
     const lvls: (readonly ChartStrVal[])[] = [];
     let stage = 0;

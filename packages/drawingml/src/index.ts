@@ -123,10 +123,15 @@ export type {
     ChartUpDownBars,
 } from './chart/series.js';
 export type {
+    ChartFilteredReferenceExtension,
+    ChartFilteredCategory,
+    ChartFilteredSerTx,
+    ChartSeriesFilterExtension,
+} from './chart/filtered-data.js';
+export type { ChartPointExtension, ChartUniqueIdExtension } from './chart/point-extensions.js';
+export type {
     ChartInvertSolidFillExtension,
-    ChartPointExtension,
     ChartSeriesExtension,
-    ChartUniqueIdExtension,
 } from './chart/series-extensions.js';
 export type {
     ChartStyleAlternativeChoice,

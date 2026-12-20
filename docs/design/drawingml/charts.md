@@ -13,6 +13,7 @@
 
 ### 图表扩展（主体、标识与标签引导线）
 - **主体扩展 `Chart.extLst`**（与根 `ChartPart.extLst` 分开）：按[实测 URI](../../research/drawingml/chart-data-display.md) 忽略大小写识别 `dataDisplayOptions16`。`dispNaAsBlank` 缺失为 `undefined`，元素存在但省略 `val` 按 `CT_BooleanFalse` 与 Excel 重存结果读为 `false`，与 `dispBlanksAs` 独立保留。因原生 Excel 16 写出含该扩展的图表时会将 `<c:extLst>` 置于 `<c:showDLblsOverMax>` 之前，`<c:chart>` 尾部允许两者互换顺序（仍拒绝重复与早于前置元素出现，零诊断）。
+- **[筛选标题](../../research/drawingml/chart-filtering.md)**：系列 `extLst` 中的 `filtering` 按子元素区分 `filteredSeriesTitle` 和 `filteredCategoryTitle`，保留扩展顺序、原 URI 和未知载荷。筛选引用独立保留 `f`、缓存和扩展中的 `formulaRef.sqref`，至少需要普通公式或一个扩展引用。仅当省略普通公式且有扩展引用时兼容缓存位于扩展之后的写法，不修复损坏引用，不改变普通系列的 `tx`、`cat` 或公式校验。
 - **[系列负值填充](../../research/drawingml/chart-inverted-fill.md)**：仅在 `barChart`、`bar3DChart` 和 `bubbleChart` 系列中按 URI 忽略大小写识别 `invertSolidFillFmt`，保留原 URI 和独立的 `spPr`。要求单个扩展载荷、单个 `c14:spPr` 及其 `a:solidFill`，不根据开关或常规填充拒绝、补全或覆盖声明。其他系列和数据点、单个标签上同一 URI 保留为未知扩展。
 - **对象唯一标识**：`ChartSeriesBase`、`ChartDataPoint` 与 `ChartDataLabel` 的 `extLst` 按[实测 URI](../../research/drawingml/chart-identifiers.md) 忽略大小写识别 `uniqueId`（恰一个 `c16:uniqueId` 且必填 `val`）。`val` 保留普通字符串，不附加 GUID 校验，不要求跨对象唯一。
 - **数据标签集合扩展（`ChartDataLabels.extLst`）**：与单标签扩展分开，按[标签引导线实测](../../research/drawingml/chart-label-leaders.md) 保留 `children` 全部子元素顺序（允许空数组），仅展开 `c15:showLeaderLines`（`val` 省略为 `undefined`）与 `c15:leaderLines`（复用 `ChartLines`），其余子元素保留为独立 `XmlNode`。原有标准字段 `showLeaderLines` 仍按 ChartML 布尔规则将空元素读为 `true`。
