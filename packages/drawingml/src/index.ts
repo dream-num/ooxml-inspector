@@ -45,6 +45,19 @@ export type {
 } from './chart-style.js';
 export { parseChartColorStylePart } from './chart-color-style.js';
 export type { ChartColorStylePart, ChartColorStyleVariation } from './chart-color-style.js';
+export { parseDiagramLayoutPart } from './diagram/layout.js';
+export type {
+    DiagramDouble,
+    DiagramConstraint,
+    DiagramRule,
+    DiagramAlgorithm,
+    DiagramLayoutShape,
+    DiagramLayoutEntry,
+    DiagramCondition,
+    DiagramLayoutNode,
+    DiagramSampleData,
+    DiagramLayoutPart,
+} from './diagram/layout-types.js';
 export { parseDiagramColorsPart } from './diagram/colors.js';
 export type { DiagramColorLabel, DiagramColorList, DiagramColorsPart } from './diagram/colors.js';
 export type { DiagramCategory, DiagramDescription } from './diagram/definitions.js';

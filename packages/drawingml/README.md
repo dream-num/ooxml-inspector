@@ -18,6 +18,7 @@ End users inspecting Office documents should install `ooxml-inspector`, `@ooxml-
   - `parseThemePart(part)` → `ThemePart` (`a:theme`, Transitional & Strict) with color and font schemes, fill, line, effect, and background fill styles, and a lazy, cached `xmlDocument()`. In the root `extLst`, `themeFamily` provides the theme name, theme ID, and variant ID. Unknown extensions retain their XML nodes.
   - `parseTableStylesPart(part)` → `TableStylesPart` (`a:tblStyleLst`) with the default ID, regional formatting, and theme references.
   - `parseDiagramDataPart(part)` → `DiagramDataPart` (`dgm:dataModel`) with SmartArt points, connections, text, formatting, and layout variables.
+  - `parseDiagramLayoutPart(part)` → `DiagramLayoutPart` (`dgm:layoutDef`) preserves sample data, nodes, conditions, loops, and constraints without executing the layout.
   - `parseDiagramColorsPart(part)` → `DiagramColorsPart` (`dgm:colorsDef`) with six color lists per style label.
   - `parseDiagramQuickStylePart(part)` → `DiagramQuickStylePart` (`dgm:styleDef`) with scenes, 3D shape and text properties, and style references.
   - `parseChartPart(part)` → `ChartPart` (`c:chartSpace`, including style alternatives and chart extensions, Transitional & Strict) covering all 16 ECMA-376 chart plot types, 4 axis types, display unit labels, series caches/formulas, titles, legends, 3D walls and floors, picture options, data labels, PivotChart formats, drop lines, high-low lines, up/down bars, trendlines, error bars, surface chart band formats, print settings, and `extLst`, with lazy cached `xmlDocument()`.
@@ -59,7 +60,7 @@ if (chartPart) {
 ## Error Handling
 
 - `DrawingMlError` (with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'` and optional `path`): Thrown on DrawingML structure/schema validation errors, missing required elements/attributes, sequence or mutually exclusive choice violations, or out-of-range values. (`parseThemePart` also wraps malformed XML `XmlError` into `DrawingMlError('INVALID_THEME', ..., { cause })`.)
-- `XmlError` (from `@ooxml-inspector/xml`): Propagated directly when `parseDiagramDataPart`, `parseDiagramColorsPart`, `parseDiagramQuickStylePart`, `parseChartPart`, `parseChartExPart`, `parseChartStylePart`, `parseChartColorStylePart` or shared `a:` readers encounter syntactically malformed XML or invalid UTF-8.
+- `XmlError` (from `@ooxml-inspector/xml`): Propagated directly when `parseDiagramDataPart`, `parseDiagramLayoutPart`, `parseDiagramColorsPart`, `parseDiagramQuickStylePart`, `parseChartPart`, `parseChartExPart`, `parseChartStylePart`, `parseChartColorStylePart` or shared `a:` readers encounter syntactically malformed XML or invalid UTF-8.
 
 ## License
 

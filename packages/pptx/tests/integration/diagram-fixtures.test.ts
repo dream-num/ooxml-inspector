@@ -31,5 +31,17 @@ it('读取 PowerPoint 基本列表的四个图示关系', () => {
     expect(style?.styleLbl).toHaveLength(49);
     expect(style?.scene3d?.camera.prst).toBe('orthographicFront');
     expect(style?.styleLbl[0]?.style?.lnRef.idx).toBe(2);
+    const layout = pres.slideAt(0)?.parts.diagramLayouts()[0];
+    expect(layout?.sampData?.dataModel?.ptLst).toHaveLength(6);
+    expect(layout?.layoutNode.children.map((e) => e.kind)).toEqual([
+        'varLst',
+        'choose',
+        'shape',
+        'presOf',
+        'constrLst',
+        'ruleLst',
+        'forEach',
+    ]);
+    expect(layout?.layoutNode.children[2]).toMatchObject({ blip: '', adjLst: [] });
     expect(pres.diagnostics()).toEqual([]);
 });

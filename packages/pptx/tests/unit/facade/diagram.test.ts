@@ -96,6 +96,7 @@ it.each([
 });
 
 it.each([
+    ['diagramLayouts', 'diagramLayout', 'lo', 'l', 'layoutDef'],
     ['diagramColors', 'diagramColors', 'cs', 'c', 'colorsDef'],
     ['diagramQuickStyles', 'diagramQuickStyle', 'qs', 'q', 'styleDef'],
 ] as const)('%s 按自身声明按需加载，跳过省略并保留重复引用', (method, kind, attr, id, root) => {
@@ -104,7 +105,7 @@ it.each([
         objects: graphicFrame(ids() + missing + ids()),
         chartRel: rel(id, kind, '../b.xml'),
         chartB: strToU8(
-            `<${root} xmlns="${DRAWINGML_DIAGRAM_NS}"><styleLbl name="node"/></${root}>`,
+            `<${root} xmlns="${DRAWINGML_DIAGRAM_NS}">${root === 'layoutDef' ? '<layoutNode/>' : '<styleLbl name="node"/>'}</${root}>`,
         ),
     });
     const parts = pres.slideAt(0)?.parts;
