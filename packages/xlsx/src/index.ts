@@ -194,6 +194,7 @@ export type {
     DrawingTileInfo,
     DrawingTransform2D,
     DrawingUseLocalDpiExtension,
+    DrawingSvgBlipExtension,
     ExtraColorScheme,
     FontCollection,
     SchemeColorVal,
