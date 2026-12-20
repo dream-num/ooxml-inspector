@@ -1,6 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { getRelTagAttr, isSpreadsheetNs } from '../../common/namespace.js';
+import { X14, X15, getRelTagAttr, isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import {
     isValidXmlDateTime,
@@ -9,7 +9,6 @@ import {
     parseXmlBoolean,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
-import { MC_NS } from './mce.js';
 import { xmlToken } from './pivot-attributes.js';
 
 export const cacheUint = xmlToken((v) => (/^-0+$/.test(v) ? 0 : parseUnsignedInt(v)));
@@ -35,11 +34,11 @@ export function readLeaf(
     });
 }
 
-// 元组缓存和计算成员中的叶节点跳过替代分支，不展开分支内的声明。
+// 元组缓存和计算成员中的叶节点只校验已识别的命名空间。
 export function readTupleLeaf(r: XmlReader, tag: XmlStartTag, path: string) {
     r.readChildren((child) => {
-        if (child.namespace === MC_NS && child.name === 'AlternateContent') return;
-        throw invalid(path, `Unexpected <${child.name}> in <${tag.name}>`);
+        if (isSpreadsheetNs(child.namespace) || child.namespace === X14 || child.namespace === X15)
+            throw invalid(path, `Unexpected <${child.name}> in <${tag.name}>`);
     });
 }
 

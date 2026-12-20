@@ -1428,6 +1428,60 @@ describe('OLAP 元组缓存与计算成员', () => {
             error,
         );
     });
+    it('元组和扩展叶节点跳过可忽略的外部子元素，原文留在 XML Tree', () => {
+        const vendor = '<v:metadata/>';
+        const attrs =
+            'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="urn:vendor" mc:Ignorable="v"';
+        const values = cache(
+            `<entries><m><tpls><tpl item="3">${vendor}</tpl></tpls><x>${vendor}</x></m></entries><serverFormats><serverFormat culture="en-US">${vendor}</serverFormat></serverFormats>`,
+        );
+        const grid = `<tupleSet><headers><header>${vendor}</header></headers><rows><row><rowItem>${vendor}</rowItem></row></rows></tupleSet>`;
+        const decl = member(
+            standard,
+            ext(payload(id14, x14, '', grid) + payload(id15, x15, '', vendor)),
+        );
+        const p = read(values + decl, attrs);
+        expect(p?.tupleCacheData?.serverFormats?.items[0]?.culture).toBe('en-US');
+        expect(p?.calculatedMembers?.items[0]?.extLst).toHaveLength(2);
+        expect(p?.xmlDocument().root.rawStr()).toContain(values + decl);
+    });
+    it('元组表中的替代分支可以补足直接项，不能抵消越界的直接项', () => {
+        const input = (extraHeader = '', extraRow = '', extraItem = '') =>
+            member(
+                'set="1"',
+                ext(
+                    payload(
+                        id14,
+                        x14,
+                        '',
+                        `<tupleSet rowCount="2" columnCount="2"><headers><header/>${alt}${extraHeader}</headers><rows><row><rowItem/>${alt}${extraItem}</row>${alt}${extraRow}</rows></tupleSet>`,
+                    ),
+                ),
+            );
+        expect(read(input())?.calculatedMembers?.items[0]?.extLst[0]).toMatchObject({
+            tupleSet: { headers: [{}], rows: [{ rowItem: [{}] }] },
+        });
+        for (const xml of [
+            input('<header/><header/>'),
+            input('', '<row><rowItem/><rowItem/></row>'.repeat(2)),
+            input('', '', '<rowItem/><rowItem/>'),
+        ])
+            expect(() => read(xml)).toThrowError(error);
+    });
+    it('共享项继续按原有的有限数、无符号索引和元组组合规则读取', () => {
+        const shared = (body: string) =>
+            workbook(
+                definition(
+                    `${source}<cacheFields><cacheField name="x"><sharedItems>${body}</sharedItems></cacheField></cacheFields>`,
+                ),
+            ).parts.pivotCacheDefinition(42);
+        for (const xml of ['<n v="INF"/>', '<m><tpls><tpl item="-0"/></tpls></m>'])
+            expect(() => shared(xml)).toThrowError(error);
+        const p = shared('<m><tpls><tpl item="0" fld="1" hier="2"/></tpls></m>');
+        expect(p?.cacheFields.fields[0]?.sharedItems?.items[0]).toMatchObject({
+            tpls: [{ tpl: [{ item: 0, fld: 1, hier: 2 }] }],
+        });
+    });
     it('长 MDX 保留占位空格和扩展表达式，按字符检查临界值', () => {
         const input = (text: string) =>
             member(standard, ext(payload(id14, x14, `mdxLong="${text}"`)));
