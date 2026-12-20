@@ -61,6 +61,58 @@ describe('integration: XLSX fixtures', () => {
         expect(wb.parts.connections()?.connections[0]?.reconnectionMethod).toBe(4);
     });
 
+    it('原生文本导入样张的副本可并列检查数据库、OLAP 和 Web 查询声明', () => {
+        const files = unzipSync(loadFixture('excel-native/workbook/connection-delimited.xlsx'));
+        const path = 'xl/connections.xml';
+        const xml = files[path];
+        assert.isDefined(xml);
+        const declarations = `
+        <connection id="2" type="5" refreshedVersion="8">
+          <dbPr connection="Data Source=sample" command="Cube" commandType="1"/>
+          <olapPr sendLocale="1" rowDrillCount="1000"/>
+        </connection>
+        <connection id="3" type="4" refreshedVersion="8">
+          <webPr url="https://example.invalid/" htmlTables="1">
+            <tables count="3"><s v="Sales"/><m/><x v="2"/></tables>
+          </webPr>
+          <parameters><parameter parameterType="cell" cell="Sheet1!$C$1"/></parameters>
+        </connection>`;
+        files[path] = strToU8(
+            strFromU8(xml).replace('</connections>', `${declarations}</connections>`),
+        );
+        const wb = openWorkbook(zipSync(files));
+        const part = wb.parts.connections();
+        expect(wb.parts.connections()).toBe(part);
+        expect(part?.connections).toMatchObject([
+            {
+                id: 1,
+                textPr: { firstRow: 2 },
+                dbPr: undefined,
+                olapPr: undefined,
+                webPr: undefined,
+                parameters: undefined,
+            },
+            {
+                id: 2,
+                dbPr: { commandType: 1, command: 'Cube' },
+                olapPr: { sendLocale: true, rowDrillCount: 1000 },
+            },
+            {
+                id: 3,
+                webPr: {
+                    tables: {
+                        count: 3,
+                        items: [{ type: 's', v: 'Sales' }, { type: 'm' }, { type: 'x', v: 2 }],
+                    },
+                },
+                parameters: {
+                    count: undefined,
+                    items: [{ parameterType: 'cell', cell: 'Sheet1!$C$1' }],
+                },
+            },
+        ]);
+    });
+
     it('读取 Excel 文本连接，保留定宽模式下同时声明的逗号开关', () => {
         const read = (kind: string) =>
             openWorkbook(
@@ -1413,6 +1465,30 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('原生表格样张的副本区分行扩展和单元格扩展，不改变值和相邻行', () => {
+        const files = unzipSync(loadFixture('excel-native/styles/conditional-table-formats.xlsx'));
+        const key = 'xl/worksheets/sheet1.xml';
+        const bytes = files[key];
+        assert.isDefined(bytes);
+        const ext = (host: string) =>
+            `<extLst><ext uri="urn:${host}"><p:flag xmlns:p="urn:fixture" host="${host}"/></ext></extLst>`;
+        files[key] = strToU8(
+            strFromU8(bytes)
+                .replace('</c>', `${ext('cell')}</c>`)
+                .replace('</row>', `${ext('row')}</row>`),
+        );
+        const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
+        const rows = sheet?.parts.worksheet.rows;
+        const row = rows?.get(1);
+        expect(row?.extLst[0]?.node.child('flag', 'urn:fixture')?.attr('host')).toBe('row');
+        expect(row?.cells.get(1)?.extLst[0]?.node.child('flag', 'urn:fixture')?.attr('host')).toBe(
+            'cell',
+        );
+        expect(row?.cells.get(2)?.extLst).toEqual([]);
+        expect(rows?.get(2)?.extLst).toEqual([]);
+        expect(sheet?.cell('B2').value).toBe(5);
+    });
+
     it('reads conditional-table-formats.xlsx (<dxfs> conditional formatting diff & <tableStyles> defaults)', () => {
         const wb = openWorkbook(loadFixture('excel-native/styles/conditional-table-formats.xlsx'));
         const styles = wb.parts.styles();
@@ -2332,7 +2408,7 @@ describe('integration: XLSX fixtures', () => {
             tabColor: undefined,
         });
         expect(cs?.parts.chartsheet.sheetViews).toEqual([
-            { tabSelected: true, zoomScale: 137, workbookViewId: 0, zoomToFit: true },
+            { tabSelected: true, zoomScale: 137, workbookViewId: 0, zoomToFit: true, extLst: [] },
         ]);
         expect(cs?.parts.chartsheet.pageMargins).toEqual({
             left: 0.7,

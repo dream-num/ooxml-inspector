@@ -1,8 +1,10 @@
 import {
     DrawingMlError,
     PartStore,
+    parseChartColorStylePart,
     parseChartExPart,
     parseChartPart,
+    parseChartStylePart,
     parseDiagramColorsPart,
     parseDiagramDataPart,
     parseDiagramDrawingPart,
@@ -12,8 +14,10 @@ import {
     parseThemePart,
 } from '@ooxml-inspector/drawingml';
 import type {
+    ChartColorStylePart,
     ChartExPart,
     ChartPart,
+    ChartStylePart,
     DiagnosticPart,
     DiagramDrawingPart,
     PartDiagnostic,
@@ -75,6 +79,12 @@ export interface PresentationSlideEntry {
  */
 export interface PresentationParts {
     readonly presentation: PresentationPart;
+    /** 只读取本演示文稿图表的 externalData 包内目标。未声明或链接到外部时返回 undefined。 */
+    chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
+    /** 读取本演示文稿中普通图表或扩展图表的独立样式，缺少关系时返回 undefined。 */
+    chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
+    /** 读取本演示文稿中普通图表或扩展图表的独立配色，缺少关系时返回 undefined。 */
+    chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
     /** 按主 Part 的母版引用顺序读取。 */
     slideMasters(): readonly SlideMasterPart[];
     /** 按母版及其版式引用顺序读取，保留重复引用。 */
@@ -126,7 +136,9 @@ function resolvePresentationPart(pkg: Package): Part {
     return part;
 }
 
+type ChartStyleKind = 'chartStyle' | 'chartColorStyle';
 type SingleRelKind =
+    | ChartStyleKind
     | 'authors'
     | 'notesMaster'
     | 'notesSlide'
@@ -137,6 +149,7 @@ type SingleRelKind =
     | 'presProps'
     | 'tableStyles';
 type RelKind =
+    | 'externalData'
     | 'diagramData'
     | 'diagramDrawing'
     | 'diagramLayout'
@@ -157,6 +170,9 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('INVALID_AUTHORS', message, { path });
         case 'slide':
             return new PptxError('MISSING_SLIDE_PART', message, { path });
+        case 'externalData':
+        case 'chartStyle':
+        case 'chartColorStyle':
         case 'chart':
         case 'chartEx':
             return new DrawingMlError('INVALID_CHART', message, { path });
@@ -187,8 +203,15 @@ function relationshipError(kind: RelKind, message: string, path: string) {
 }
 
 function matchesRelationship(type: string, kind: RelKind) {
+    if (kind === 'externalData')
+        return isOfficeRelType(type, 'package') || isOfficeRelType(type, 'oleObject');
     if (kind === 'diagramDrawing')
         return type === 'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing';
+    if (kind === 'chartStyle' || kind === 'chartColorStyle')
+        return (
+            type === `http://schemas.microsoft.com/office/2011/relationships/${kind}` ||
+            type === `http://schemas.microsoft.com/office/2012/relationships/${kind}`
+        );
     if (kind === 'chartEx')
         return type === 'http://schemas.microsoft.com/office/2014/relationships/chartEx';
     if (kind === 'modernComments')
@@ -221,6 +244,44 @@ function lazyMaster<T extends DiagnosticPart>(
     return () => {
         cached ??= store.load(resolvePart(source, entry.rId, kind), parse);
         return cached;
+    };
+}
+
+function requireOwnedChart(store: PartStore, chart: ChartPart | ChartExPart) {
+    if (
+        !store.hasCached<ChartPart | ChartExPart>(parseChartPart, chart.path, chart) &&
+        !store.hasCached<ChartPart | ChartExPart>(parseChartExPart, chart.path, chart)
+    ) {
+        throw new DrawingMlError('INVALID_CHART', 'Expected a chart from this presentation', {
+            path: chart.path,
+        });
+    }
+}
+
+function chartDataTarget(store: PartStore, chart: ChartPart | ChartExPart): Part | undefined {
+    requireOwnedChart(store, chart);
+    const data = 'chartData' in chart ? chart.chartData.externalData : chart.externalData;
+    if (!data) return undefined;
+    const rel = chart.rawPart.relationship(data.rId);
+    if (rel?.targetMode === 'External' && matchesRelationship(rel.type, 'externalData'))
+        return undefined;
+    return resolvePart(chart.rawPart, data.rId, 'externalData');
+}
+
+function chartStyleLoader<T extends DiagnosticPart>(
+    store: PartStore,
+    kind: ChartStyleKind,
+    parse: (part: Part) => T,
+) {
+    const loaders = new Map<ChartPart | ChartExPart, () => T | undefined>();
+    return (chart: ChartPart | ChartExPart) => {
+        requireOwnedChart(store, chart);
+        let load = loaders.get(chart);
+        if (!load) {
+            load = lazySingleRelPart(() => chart.rawPart, kind, store, parse);
+            loaders.set(chart, load);
+        }
+        return load();
     };
 }
 
@@ -291,6 +352,13 @@ export class FPresentation {
         let masters: readonly SlideMasterPart[] | undefined;
         let layouts: readonly SlideLayoutPart[] | undefined;
         this.parts = {
+            chartExternalData: (chart) => chartDataTarget(this.store, chart),
+            chartStyle: chartStyleLoader(this.store, 'chartStyle', parseChartStylePart),
+            chartColorStyle: chartStyleLoader(
+                this.store,
+                'chartColorStyle',
+                parseChartColorStylePart,
+            ),
             slideMasters: () => {
                 masters ??= presentationPart.sldMasterIds.map(({ rId }) =>
                     this.store.load(

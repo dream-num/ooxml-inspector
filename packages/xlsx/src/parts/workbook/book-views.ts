@@ -4,6 +4,7 @@ import { isSpreadsheetTag } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { parseSignedInt, parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { type UnknownExtension, readWithExtLst } from '../shared/ext-lst.js';
 import { readRevisionUid } from '../shared/revision-uid.js';
 
 /**
@@ -33,6 +34,7 @@ export interface WorkbookView {
     readonly firstSheet: number | undefined;
     readonly activeTab: number | undefined;
     readonly autoFilterDateGrouping: boolean | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 const VISIBILITIES = new Set<string>(['visible', 'hidden', 'veryHidden']);
@@ -47,7 +49,7 @@ export function readBookViews(r: XmlReader, ctx: PartParseContext): readonly Wor
         if (!isSpreadsheetTag(child, 'workbookView')) {
             return;
         }
-        views.push(readWorkbookView(child, ctx));
+        views.push(readWorkbookView(r, child, ctx));
     });
     if (views.length === 0) {
         throw new XlsxError(
@@ -59,7 +61,7 @@ export function readBookViews(r: XmlReader, ctx: PartParseContext): readonly Wor
     return views;
 }
 
-function readWorkbookView(tag: XmlStartTag, ctx: PartParseContext): WorkbookView {
+function readWorkbookView(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): WorkbookView {
     const partPath = ctx.path;
     const rawVis = tag.attr('visibility');
     let visibility: WorkbookVisibility | undefined;
@@ -101,6 +103,7 @@ function readWorkbookView(tag: XmlStartTag, ctx: PartParseContext): WorkbookView
             'autoFilterDateGrouping',
             partPath,
         ),
+        extLst: readWithExtLst(r, partPath, 'INVALID_WORKBOOK', tag),
     };
 }
 

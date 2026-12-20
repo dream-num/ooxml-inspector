@@ -56,6 +56,33 @@ export function readExtLst<T = never>(
     return list;
 }
 
+// 行和单元格通常不含扩展，复用只读空列表，避免逐格分配。
+const EMPTY_EXTENSIONS: readonly UnknownExtension[] = Object.freeze([]);
+
+/** 读取 SpreadsheetML 子元素和末尾单个 extLst。没有专用扩展分支的声明共用。 */
+export function readWithExtLst(
+    r: XmlReader,
+    path: string,
+    code: XlsxErrorCode,
+    parent: XmlStartTag,
+    visit?: (tag: XmlStartTag) => void,
+): readonly UnknownExtension[] {
+    let extLst: readonly UnknownExtension[] | undefined;
+    r.readChildren((child) => {
+        if (child.namespace !== parent.namespace) return;
+        if (extLst !== undefined)
+            throw new XlsxError(
+                code,
+                `Unexpected <${child.name}> after <extLst> in <${parent.name}> in ${path}`,
+                { path },
+            );
+        if (child.name === 'extLst')
+            extLst = readExtLst(r, (ns) => ns === parent.namespace, code, path);
+        else visit?.(child);
+    });
+    return extLst ?? EMPTY_EXTENSIONS;
+}
+
 export function readExtensionChild<T>(
     r: XmlReader,
     namespace: string,

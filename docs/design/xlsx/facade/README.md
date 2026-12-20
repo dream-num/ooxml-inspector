@@ -171,6 +171,7 @@ export interface WorksheetParts {
     comments(): CommentsPart | undefined;
     threadedComments(): ThreadedCommentsPart | undefined;
     drawing(): DrawingPart | undefined;
+    legacyDrawing(): VmlDrawingPart | undefined;
     charts(): readonly ChartPart[];
     formControlProperties(): readonly FormControlPropertiesPart[];
     formControlProperties(rId: string): FormControlPropertiesPart | undefined;

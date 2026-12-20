@@ -30,6 +30,7 @@ import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { type PivotArea, readPivotArea } from '../shared/pivot-area.js';
 import { invalid, optional, required } from '../shared/pivot-attributes.js';
 import { readPivotTableExtensions } from './extensions.js';
 import type { PivotTableExtension } from './extensions.js';
@@ -401,19 +402,31 @@ function readAxisItem(r: XmlReader, tag: XmlStartTag, path: string): PivotAxisIt
 function readField(r: XmlReader, tag: XmlStartTag, path: string): PivotField {
     const attrs = readFieldAttributes(tag, path);
     let items: PivotField['items'];
-    let autoSortScope = false;
+    let autoSortScope: PivotField['autoSortScope'];
     let extLst: readonly UnknownExtension[] | undefined;
     r.readChildren((child) => {
         if (!isSpreadsheetNs(child.namespace)) return;
         if (child.name === 'items' && !items && !autoSortScope && !extLst) {
             items = readItems(r, child, path, 'item', readLeaf(r, readFieldItem));
         } else if (child.name === 'autoSortScope' && !autoSortScope && !extLst) {
-            autoSortScope = true;
+            autoSortScope = readAutoSortScope(r, path);
         } else if (child.name === 'extLst' && !extLst) {
             extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_TABLE', path);
         } else throw invalid(path, `Unexpected <${child.name}> in <pivotField>`);
     });
-    return { ...attrs, items, extLst: extLst ?? [] };
+    return { ...attrs, items, autoSortScope, extLst: extLst ?? [] };
+}
+
+function readAutoSortScope(r: XmlReader, path: string) {
+    let pivotArea: PivotArea | undefined;
+    r.readChildren((child) => {
+        if (!isSpreadsheetNs(child.namespace)) return;
+        if (pivotArea || child.name !== 'pivotArea')
+            throw invalid(path, `Unexpected <${child.name}> in <autoSortScope>`);
+        pivotArea = readPivotArea(r, child, path);
+    });
+    if (!pivotArea) throw invalid(path, 'Missing <pivotArea> in <autoSortScope>');
+    return { pivotArea };
 }
 
 function readFieldExtensions(r: XmlReader, tag: XmlStartTag, path: string) {

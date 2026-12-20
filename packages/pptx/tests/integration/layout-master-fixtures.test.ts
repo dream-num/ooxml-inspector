@@ -50,6 +50,12 @@ it('三份 PowerPoint 原生样张的母版、34 个版式与主题共享同路�
         }
         expect(master?.xmlDocument().findFirst('txStyles')).toBeDefined();
         const theme = pres.parts.theme();
+        expect(theme?.objectDefaults?.lnDef?.style).toMatchObject({
+            lnRef: { idx: 2, color: { type: 'schemeClr', val: 'accent1' } },
+            fillRef: { idx: 0 },
+            effectRef: { idx: 1 },
+            fontRef: { idx: 'minor' },
+        });
         expect(theme?.path).toBe('/ppt/theme/theme1.xml');
         const layouts = pres.parts.slideLayouts();
         expect(layouts).toHaveLength(count);

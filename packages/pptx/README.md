@@ -157,6 +157,9 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/diagrams/data*.xml` | `slide.parts.diagramData()` | `DiagramDataPart` |
 | `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
 | `ppt/charts/chartEx*.xml` | `slide.parts.chartExs()` | `ChartExPart` |
+| `ppt/embeddings/*` (chart data) | `pres.parts.chartExternalData(chart)` | OPC `Part` |
+| `ppt/charts/style*.xml` | `pres.parts.chartStyle(chart)` | `ChartStylePart` |
+| `ppt/charts/colors*.xml` | `pres.parts.chartColorStyle(chart)` | `ChartColorStylePart` |
 | `ppt/media/*` (embedded pictures) | `slide.parts.embeddedPictures()` | OPC `Part` |
 | `ppt/media/*` (shape audio and video) | `slide.parts.shapeMedia()` | OPC `Part` |
 | `ppt/embeddings/*` | `slide.parts.embeddedObjects()` | OPC `Part` |
@@ -170,6 +173,8 @@ Also re-exports `drawingTextBodyToPlainText`.
 - **Embedded pictures**: `slide.parts.embeddedPictures()` collects direct `r:embed` targets of the main blip in each `p:pic` across all branches, groups, and OLE previews. It preserves duplicates and excludes links, SVGs referenced only in extensions, and shape and background fills. Invalid or external image references throw `PptxError('INVALID_SLIDE')`.
 - **Shape media**: `slide.parts.shapeMedia()` returns internal audio and video targets referenced by `p:nvPr` across all branches. A standard declaration and a media extension can reference the same file twice. Even `r:link` can resolve inside the package. The list skips external targets and makes no playback selection. Missing relationships, incorrect relationship types, and missing internal targets throw `PptxError('INVALID_SLIDE')`.
 - **Embedded objects**: `slide.parts.embeddedObjects()` returns raw OPC `Part` instances for internal targets of embedded `p:oleObj` declarations across all branches in declaration order. The same workbook can appear twice. It skips linked objects and external targets without reading or activating payloads. Missing relationships, incorrect relationship types, and missing internal targets throw `PptxError('INVALID_SLIDE')`.
+- **Chart styles and colors** accept a chart or ChartEx instance from the same presentation. Each missing relationship returns `undefined` independently. These methods do not compute effective formatting.
+- **Chart data** follows the explicit `externalData` reference of a chart from this presentation. An absent declaration or an external link returns `undefined`. The returned OPC part is not opened as a workbook.
 - **SmartArt** data, layouts, colors, and quick styles load independently via `r:dm`, `r:lo`, `r:cs`, and `r:qs`. Missing `r:dm` fails slide parsing. Each missing layout, color, or style attribute produces a `MISSING_REQUIRED_ATTRIBUTE` diagnostic and leaves no placeholder in its list. Check `GraphicFrameObject.graphic.diagramRelIds` or `FGraphicFrame.partModel.graphic.diagramRelIds` before associating parts across lists.
 - **Cached SmartArt drawings** are available through `slide.parts.diagramDrawings()`. The data extension declares the ID and the slide owns the relationship. The saved layout may differ from the current data.
 - **MCE branch folding**: `slide.objects()` expands only the effective branch matched by supported namespaces (the slide's Transitional / Strict core namespaces plus ChartEx `cx` and `cx1`); `Choice` branches requiring other namespaces (such as `cx2`) are skipped and fall back to `Fallback`. Inspect `slide.parts.slide.cSld.spTree`, `slide.parts.charts()`, or `slide.parts.chartExs()` for all raw branches.
@@ -182,7 +187,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 Malformed structures, broken relationships, and missing targets fail fast with typed errors:
 
 - **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, presentation properties, view properties, slides, layouts, masters, notes slides, modern comments and their authors, and canvas object dereferencing). `DrawingMlError` raised while parsing modern comment positions and text, animation colors, timing percentages, graphical animation targets and builds, view geometry, presentation property colors, canvas objects, or text styles is wrapped into the host Part's `PptxError` with `cause`.
-- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, diagram, and chart entry points (`theme()`, `notesMasterTheme()`, `handoutMasterTheme()`, `tableStyles()`, `diagramData()`, `diagramDrawings()`, `diagramLayouts()`, `diagramColors()`, `diagramQuickStyles()`, `charts()`, `chartExs()`, `frame.chart()`, `frame.chartEx()`).
+- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, diagram, and chart entry points (`theme()`, `notesMasterTheme()`, `handoutMasterTheme()`, `tableStyles()`, `diagramData()`, `diagramDrawings()`, `diagramLayouts()`, `diagramColors()`, `diagramQuickStyles()`, `charts()`, `chartExs()`, `chartStyle()`, `chartColorStyle()`, `chartExternalData()`, `frame.chart()`, `frame.chartEx()`).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.
 

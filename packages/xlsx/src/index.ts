@@ -206,6 +206,8 @@ export type {
     ThemeFont,
     ThemeFontScheme,
     ThemeFormatScheme,
+    ThemeObjectDefaults,
+    ThemeDefaultShapeDefinition,
     ThemePart,
     UnknownDrawingExtension,
 } from '@ooxml-inspector/drawingml';
@@ -278,6 +280,13 @@ export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type {
     Connection,
     ConnectionsPart,
+    ConnectionDbPr,
+    ConnectionOlapPr,
+    ConnectionWebPr,
+    ConnectionWebTables,
+    ConnectionWebTable,
+    ConnectionParameters,
+    ConnectionParameter,
     ConnectionTextPr,
     ConnectionTextFields,
     ConnectionTextField,
@@ -502,6 +511,12 @@ export type {
     ThreadedCommentMention,
     ThreadedCommentsPart,
 } from './parts/threaded-comments/index.js';
+export type {
+    VmlClientData,
+    VmlDrawingPart,
+    VmlNoteItem,
+    VmlShape,
+} from './parts/vml-drawing/index.js';
 export type {
     CalcFeaturesExtension,
     CalcMode,
