@@ -74,6 +74,8 @@ flowchart TB
 | `docProps/app.xml` | `ExtendedPropertiesPart` | `wb.parts.extendedProperties()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `docProps/custom.xml` | `CustomPropertiesPart` | `wb.parts.customProperties()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 
+[工作表自定义属性](./parts/workbook-and-worksheet.md#3-工作表数据与高级区块)的值可以采用任意格式。`ws.parts.customProperties()` 按声明顺序提供原始 OPC 部件，工作簿的 `wb.parts.customProperties()` 仍读取文档级属性。
+
 ## 3. Facade 专题索引
 
 - [facade/README.md](./facade/README.md)：`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、实体门面、数据验证与条件格式门面。

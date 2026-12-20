@@ -144,6 +144,7 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 | `xl/sharedStrings.xml` | `wb.parts.sharedStrings()` | `SharedStringsPart` |
 | `xl/styles.xml` | `wb.parts.styles()` | `StylesPart` |
 | `xl/worksheets/sheet*.xml` | `ws.parts.worksheet` | `WorksheetPart` |
+| 工作表 `customPr` 引用的部件 | `ws.parts.customProperties()` | OPC `Part` |
 | `xl/chartsheets/sheet*.xml` | `cs.parts.chartsheet` | `ChartsheetPart` |
 | `xl/tables/table*.xml` | `ws.parts.tables()` | `TablePart` |
 | `xl/tables/tableSingleCells*.xml` | `ws.parts.singleXmlCells()` | `SingleXmlCellsPart` |

@@ -207,6 +207,32 @@ export class WorkbookRelLoader {
         return read;
     }
 
+    /** 仅定位 customPr 声明的目标，任意格式的值留给调用方按原始字节检查。 */
+    resolveWorksheetCustomProperties(sheet: WorksheetPart): readonly Part[] {
+        const source = sheet.rawPart;
+        return sheet.customProperties.map(({ rId }) => {
+            const rel = source.relationship(rId);
+            if (
+                !rel ||
+                !isOfficeRelType(rel.type, 'customProperty') ||
+                rel.targetMode === 'External'
+            )
+                throw new XlsxError(
+                    'INVALID_WORKSHEET_CUSTOM_PROPERTY',
+                    `Expected internal customProperty relationship ${JSON.stringify(rId)} in ${source.path}`,
+                    { path: source.path },
+                );
+            const target = source.resolveRel(rId);
+            if (!target)
+                throw new XlsxError(
+                    'INVALID_WORKSHEET_CUSTOM_PROPERTY',
+                    `Missing customProperty target for ${JSON.stringify(rId)} in ${source.path}`,
+                    { path: source.resolveRelTarget(rId) ?? source.path },
+                );
+            return target;
+        });
+    }
+
     resolveLegacyDrawingForWorksheet(sheet: WorksheetPart): VmlDrawingPart | undefined {
         const rId = sheet.legacyDrawing?.rId;
         if (rId === undefined) return undefined;

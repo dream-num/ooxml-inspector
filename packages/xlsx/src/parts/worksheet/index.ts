@@ -29,6 +29,7 @@ import {
     readControlAlternatives,
     readControls,
 } from './controls.js';
+import { type WorksheetCustomProperty, readCustomProperties } from './custom-properties.js';
 import { type CustomSheetView, readCustomSheetView } from './custom-views.js';
 import { readDataConsolidate } from './data-consolidate.js';
 import type { DataConsolidate } from './data-consolidate.js';
@@ -110,6 +111,7 @@ export type {
     WorksheetObjectAnchor,
 } from './controls.js';
 export type { CellWatch } from './cell-watches.js';
+export type { WorksheetCustomProperty } from './custom-properties.js';
 export type { Col } from './cols.js';
 export type {
     CfRule,
@@ -231,6 +233,8 @@ export interface WorksheetPart extends XmlPartModel {
     readonly headerFooter: HeaderFooter | undefined;
     readonly rowBreaks: PageBreaks | undefined;
     readonly colBreaks: PageBreaks | undefined;
+    /** 工作表声明的自定义属性，省略容器时为空数组。 */
+    readonly customProperties: readonly WorksheetCustomProperty[];
     /** 按文件顺序保留监视项和重复引用，省略容器时为空数组。 */
     readonly cellWatches: readonly CellWatch[];
     readonly ignoredErrors: readonly IgnoredError[];
@@ -339,6 +343,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let headerFooter: HeaderFooter | undefined;
     let rowBreaks: PageBreaks | undefined;
     let colBreaks: PageBreaks | undefined;
+    let customProperties: readonly WorksheetCustomProperty[] | undefined;
     let cellWatches: readonly CellWatch[] | undefined;
     let pastCellWatches = false;
     let ignoredErrors: readonly IgnoredError[] | undefined;
@@ -377,6 +382,12 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
             }
             if (AFTER_CELL_WATCHES.has(child.name)) {
                 pastCellWatches = true;
+            } else if (customProperties !== undefined && child.name !== 'cellWatches') {
+                throw new XlsxError(
+                    'INVALID_WORKSHEET',
+                    `Unexpected <${child.name}> after <customProperties> in ${partPath}`,
+                    { path: partPath },
+                );
             } else if (cellWatches !== undefined) {
                 throw new XlsxError(
                     'INVALID_WORKSHEET',
@@ -655,6 +666,26 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     colBreaks = readPageBreaks(r, child, partPath, 'colBreaks');
                     break;
+                case 'customPr':
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Unexpected <customPr> outside <customProperties> in ${partPath}`,
+                        { path: partPath },
+                    );
+                case 'customProperties':
+                    if (
+                        child.namespace !== root.namespace ||
+                        rows === undefined ||
+                        pastCellWatches ||
+                        controls.length > 0
+                    )
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Misplaced <customProperties> or wrong namespace in ${partPath}`,
+                            { path: partPath },
+                        );
+                    customProperties = readCustomProperties(r, root.namespace, partPath);
+                    break;
                 case 'cellWatch':
                     throw new XlsxError(
                         'INVALID_WORKSHEET',
@@ -784,6 +815,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         headerFooter,
         rowBreaks,
         colBreaks,
+        customProperties: customProperties ?? [],
         cellWatches: cellWatches ?? [],
         ignoredErrors: ignoredErrors ?? [],
         drawing,

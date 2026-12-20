@@ -164,6 +164,7 @@ export interface WorksheetParts {
     readonly worksheet: WorksheetPart;
     tables(): readonly TablePart[];
     singleXmlCells(): SingleXmlCellsPart | undefined;
+    customProperties(): readonly Part[];
     pivotTables(): readonly PivotTablePart[];
     queryTables(): readonly QueryTablePart[];
     comments(): CommentsPart | undefined;

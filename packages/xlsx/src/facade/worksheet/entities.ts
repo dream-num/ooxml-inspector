@@ -1,4 +1,5 @@
 import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
+import type { Part } from '@ooxml-inspector/opc';
 
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
@@ -41,6 +42,8 @@ export interface WorksheetParts {
     tables(): readonly TablePart[];
     /** 按 tableSingleCells 隐式关系读取单格 XML 绑定，无关系返回 undefined，独立于表格和工作簿映射。 */
     singleXmlCells(): SingleXmlCellsPart | undefined;
+    /** 按工作表 customPr 声明顺序返回原始部件，保留重复引用。无声明返回空数组，关系损坏在访问时报告。 */
+    customProperties(): readonly Part[];
     /** 按工作表关系的文档顺序读取并缓存透视表定义。 */
     pivotTables(): readonly PivotTablePart[];
     /** 先按工作表关系顺序，再按 tableParts 引用顺序读取查询表，保留重复位置。 */

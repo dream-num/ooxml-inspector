@@ -144,6 +144,7 @@ All reads enter through `openWorkbook(bytes, options?)` (`maxUncompressedBytes` 
 | `xl/sharedStrings.xml` | `wb.parts.sharedStrings()` | `SharedStringsPart` |
 | `xl/styles.xml` | `wb.parts.styles()` | `StylesPart` |
 | `xl/worksheets/sheet*.xml` | `ws.parts.worksheet` | `WorksheetPart` |
+| Worksheet `customPr` targets | `ws.parts.customProperties()` | OPC `Part` |
 | `xl/chartsheets/sheet*.xml` | `cs.parts.chartsheet` | `ChartsheetPart` |
 | `xl/tables/table*.xml` | `ws.parts.tables()` | `TablePart` |
 | `xl/tables/tableSingleCells*.xml` | `ws.parts.singleXmlCells()` | `SingleXmlCellsPart` |
