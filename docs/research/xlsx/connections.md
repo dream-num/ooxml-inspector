@@ -1,6 +1,6 @@
-# 工作簿连接与文本导入
+# 工作簿连接与查询设置
 
-Excel for Mac 写出的定宽连接可以同时带有逗号分隔标记。首个定宽字段可省略起始位置，后续字段记录从零开始的字符位置。指定编码时，重存文件可能丢失原先的字符集名称。
+同一连接可同时声明数据库命令和 OLAP 设置。Excel for Mac 写出的定宽连接可以同时带有逗号分隔标记。首个定宽字段可省略起始位置，后续字段记录从零开始的字符位置。指定编码时，重存文件可能丢失原先的字符集名称。
 
 ## 规范
 
@@ -14,6 +14,24 @@ Part 1 §18.13.1–2 与两版 `sml.xsd` 的 `CT_Connections`、`CT_Connection` 
 - `id` 和 `refreshedVersion` 必填，分别为 `unsignedInt` 和 `unsignedByte`。ID 和名称各自唯一，正文未说明名称大小写的比较方式。名称、说明、源文件、连接文件和单点登录标识为 `ST_Xstring`。正文描述已删除的条目仅含名称和删除标记，两版 XSD 都没有为此豁免必填属性。
 - `interval` 以分钟计，默认为 0。`reconnectionMethod` 的正文列出 1、2、3，两版 XSD 均为 `unsignedInt`，默认为 1。`minRefreshableVersion` 为 `unsignedByte`，默认为 0。布尔属性均默认为假。`credentials` 可取 `integrated`（默认）、`none`、`stored` 或 `prompt`。
 - `type` 为 `unsignedInt`。正文列出 1–8，6 表示文本。[MS-OI29500 §2.1.829](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/248127ad-505d-4b14-839c-a425b8821352) 将 8 和 9 列为保留值，另要求 Excel 的名称和类型必填、刷新间隔不超过 32767。两版 XSD 中名称和类型均可选，间隔为 `unsignedInt`。[MS-XLSX §2.6.91](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/e2c29e60-0c7f-4f55-b4fd-0cad215e6bb9) 的数据模型扩展还使用 100–103。
+
+### 数据库与 OLAP
+
+Part 1 §18.13.3、§18.13.5 及两版 `sml.xsd` 中，`dbPr` 必须声明 `connection`，与可选的 `command`、`serverCommand` 同为 `ST_Xstring`。`commandType` 为 `unsignedInt`，默认 2。正文的 OLE DB 示例中，1–5 依次表示多维数据集、SQL、表名、由提供方解释和基于 Web 的列表查询。[Microsoft Support 的连接属性说明](https://support.microsoft.com/en-us/excel/connection-properties)还区分命令类型和命令文本。
+
+正文描述的 OLAP 连接同时有 `dbPr` 和 `olapPr`。两版 XSD 允许两者独立省略。`olapPr` 的 `local` 和 `sendLocale` 默认假，`localRefresh` 及四个服务器格式开关默认真。`localConnection` 是可选字符串，`rowDrillCount` 是可选的 `unsignedInt`。
+
+[MS-OI29500 §2.1.830](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/200d01b9-e947-4e61-a655-1aae98327daa) 将数据库连接串限制为 65535 个字符。[§2.1.831](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/8ad37bc5-93b2-49a6-bfdc-6dd280f6ace9) 要求 `local` 为真时提供 `localConnection`，将 `rowDrillCount` 限制在 1–1048576。
+
+### Web 查询与参数
+
+Part 1 §18.13.4、§18.13.6–9、§18.13.13、§18.18.41、§18.18.54 给出了以下声明的含义。Strict 与 Transitional 的 XSD 在这些声明上相同。
+
+- `webPr` 的布尔开关默认假。`htmlFormat` 可选 `none`（默认）、`rtf` 或 `all`。可选的 `tables` 至少有一项，`m` 标记缺失的表，`s` 和 `x` 分别以必填的 `v` 声明表名和无符号整数索引。三类表项可交错重复。
+- `parameters` 至少有一个 `parameter`，与 `tables` 一样可声明无符号计数 `count`。[参数查询](https://support.microsoft.com/en-us/excel/customize-a-parameter-query)可提示输入、使用固定值或引用单元格，`parameterType` 分别为 `prompt`（默认）、`value`、`cell`。`refreshOnChange` 默认假。`sqlType` 默认 0，与 `integer` 均为有符号 32 位整数。
+- 正文期望固定值仅使用 `boolean`、`double`、`integer`、`string` 中的一个，XSD 将四项分别声明为可选属性。[XML Schema §3.2.5](https://www.w3.org/TR/xmlschema-2/#double) 还允许 `INF`、`-INF` 和 `NaN`。用 lxml 6.1.1 校验只含一个参数的连接（`id="1" refreshedVersion="8"`，仅修改 `parameters/parameter` 的 `double` 属性），两版 XSD 均接受 `1e309`、`-1e309`、`-0` 和 `NaN`，拒绝 `Infinity`、`0x10`。
+
+[MS-OI29500 §2.1.832](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/26f1dd20-2d7b-429f-a069-4235248a851a) 要求单元格参数具备非空的公式表达式，限制参数名称和字符串各 255 个字符、提示语 65535 个字符。[§2.1.833](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/a88f2250-3afe-4d50-bec5-46158f10b928) 将 HTML 表名限制为 255 个字符。[§2.1.837](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/80e7f538-9522-414b-bb21-b06f6fa50e8c) 限制 URL 为 1–230 个字符，未删除的连接必须指定 URL，已删除的非 XML 查询不得指定 URL。上述长度和条件均未写入两版 XSD。
 
 ### 文本设置
 
@@ -57,6 +75,27 @@ Part 1 §18.13.10–12 与两版 `sml.xsd` 的 `CT_TextPr`、`CT_TextFields`、`
 
 另取三份副本，分别将原连接替换为 `<connection name="Old" deleted="1"/>`、在原连接之后追加同一条目、追加时再补上 `id="2" refreshedVersion="8"`。三份文件打开时均提示恢复，选择“否”，没有重存件。补齐两项属性也触发提示，无法仅凭这组实验确定原因。
 
+## 公开文件核对与合成输入
+
+[微软零售分析示例](https://learn.microsoft.com/en-us/power-bi/create-reports/sample-retail-analysis)的 [Excel 工作簿](https://github.com/microsoft/powerbi-desktop-samples/blob/main/powerbi-service-samples/Retail%20Analysis%20Sample-no-PV.xlsx)（SHA-256 为 `82f07475d5980321a1ce20b495cbd2ac2d26fe1ec13bf02ff405d7c4f704217c`）含两项连接。解压检查 `xl/connections.xml`，第一项类型为 100，仅有扩展列表。第二项类型为 5，依次有 `dbPr`、`olapPr` 和扩展列表。`dbPr` 声明连接串、命令及 `commandType="1"`，`olapPr` 只声明 `sendLocale="1"` 和 `rowDrillCount="1000"`。该文件的生成环境未核实。
+
+下列合成输入可在分隔符样张的 `xl/connections.xml` 末尾、根结束标签前插入。第一项沿用公开文件的属性组合并替换连接内容。第二项用占位地址组合表名、缺失项、索引和单元格参数。
+
+```xml
+<connection id="2" type="5" refreshedVersion="8">
+  <dbPr connection="Data Source=sample" command="Cube" commandType="1"/>
+  <olapPr sendLocale="1" rowDrillCount="1000"/>
+</connection>
+<connection id="3" type="4" refreshedVersion="8">
+  <webPr url="https://example.invalid/" htmlTables="1">
+    <tables count="3"><s v="Sales"/><m/><x v="2"/></tables>
+  </webPr>
+  <parameters><parameter parameterType="cell" cell="Sheet1!$C$1"/></parameters>
+</connection>
+```
+
 ## 未实测范围
+
+本机 Excel 有其他工作簿的模态窗口，未实测新增合成输入的打开与重存、参数属性并存或上述 Office 限制的边界行为。未访问外部数据源。
 
 未实测 Windows、Web、Strict 原生写出、直接删除连接后保留删除标记的原生写出、数据库与网络数据源、数据模型扩展、其他区域设置及更改导入设置后的实际刷新和字符解码结果。

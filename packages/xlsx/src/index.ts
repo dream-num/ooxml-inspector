@@ -278,6 +278,13 @@ export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type {
     Connection,
     ConnectionsPart,
+    ConnectionDbPr,
+    ConnectionOlapPr,
+    ConnectionWebPr,
+    ConnectionWebTables,
+    ConnectionWebTable,
+    ConnectionParameters,
+    ConnectionParameter,
     ConnectionTextPr,
     ConnectionTextFields,
     ConnectionTextField,

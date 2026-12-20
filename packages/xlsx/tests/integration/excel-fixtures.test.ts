@@ -61,6 +61,58 @@ describe('integration: XLSX fixtures', () => {
         expect(wb.parts.connections()?.connections[0]?.reconnectionMethod).toBe(4);
     });
 
+    it('原生文本导入样张的副本可并列检查数据库、OLAP 和 Web 查询声明', () => {
+        const files = unzipSync(loadFixture('excel-native/workbook/connection-delimited.xlsx'));
+        const path = 'xl/connections.xml';
+        const xml = files[path];
+        assert.isDefined(xml);
+        const declarations = `
+        <connection id="2" type="5" refreshedVersion="8">
+          <dbPr connection="Data Source=sample" command="Cube" commandType="1"/>
+          <olapPr sendLocale="1" rowDrillCount="1000"/>
+        </connection>
+        <connection id="3" type="4" refreshedVersion="8">
+          <webPr url="https://example.invalid/" htmlTables="1">
+            <tables count="3"><s v="Sales"/><m/><x v="2"/></tables>
+          </webPr>
+          <parameters><parameter parameterType="cell" cell="Sheet1!$C$1"/></parameters>
+        </connection>`;
+        files[path] = strToU8(
+            strFromU8(xml).replace('</connections>', `${declarations}</connections>`),
+        );
+        const wb = openWorkbook(zipSync(files));
+        const part = wb.parts.connections();
+        expect(wb.parts.connections()).toBe(part);
+        expect(part?.connections).toMatchObject([
+            {
+                id: 1,
+                textPr: { firstRow: 2 },
+                dbPr: undefined,
+                olapPr: undefined,
+                webPr: undefined,
+                parameters: undefined,
+            },
+            {
+                id: 2,
+                dbPr: { commandType: 1, command: 'Cube' },
+                olapPr: { sendLocale: true, rowDrillCount: 1000 },
+            },
+            {
+                id: 3,
+                webPr: {
+                    tables: {
+                        count: 3,
+                        items: [{ type: 's', v: 'Sales' }, { type: 'm' }, { type: 'x', v: 2 }],
+                    },
+                },
+                parameters: {
+                    count: undefined,
+                    items: [{ parameterType: 'cell', cell: 'Sheet1!$C$1' }],
+                },
+            },
+        ]);
+    });
+
     it('读取 Excel 文本连接，保留定宽模式下同时声明的逗号开关', () => {
         const read = (kind: string) =>
             openWorkbook(
