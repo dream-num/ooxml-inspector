@@ -233,6 +233,7 @@ export type {
     ShapeObject,
     ShapeTreeObject,
     SlideBackground,
+    DiagramRelIds,
     SlideGraphic,
     SlideOleObject,
     SlideOleAlternateContent,

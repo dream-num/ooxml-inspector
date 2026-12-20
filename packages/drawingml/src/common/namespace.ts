@@ -13,6 +13,11 @@ export const DRAWINGML_MAIN_NS = 'http://schemas.openxmlformats.org/drawingml/20
  */
 export const DRAWINGML_MAIN_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/main';
 
+/** Transitional DrawingML Diagram（dgm:）命名空间。@public */
+export const DRAWINGML_DIAGRAM_NS = 'http://schemas.openxmlformats.org/drawingml/2006/diagram';
+/** Strict DrawingML Diagram（dgm:）命名空间。@public */
+export const DRAWINGML_DIAGRAM_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/diagram';
+
 /**
  * Transitional DrawingML Chart（`c:`）命名空间。
  * @public

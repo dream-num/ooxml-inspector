@@ -127,10 +127,10 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 | --- | --- | --- | --- |
 | **1. 原生 Office 写出** | 真实桌面 Office 原生写出并无修复弹窗打开，即使违背规范正文或 XSD（如元素顺序、基础类型或枚举子集） | 必须无损兼容，忠实保留文件声明 | 在 `docs/research/` 记录原生样张与重存结果，在 `docs/design/` 标注刻意偏离 |
 | **2. 正文窄于 XSD** | 符合 XSD 基础类型，仅超出规范正文或 MS-OI29500 的窄枚举、长度或数值上限 | 默认按 XSD 基础类型忠实读取；仅当真机实测确认超界输入触发 Office 修复弹窗，或该约束对无歧义解析不可或缺时才抛错 | 在 `docs/research/` 与 `docs/design/` 并列记录正文、XSD 与实测分歧 |
-| **3. 第三方违反 XSD，但桌面 Office 无弹窗打开** | 非原生写出，违反 XSD 元素顺序、互斥 choice、词法格式或枚举，但桌面 Office 实测无修复弹窗打开 | 放行解析并向所属 Part 的 `diagnostics: readonly PartDiagnostic[]` 写入非致命诊断（`code`、`path`、`message`、可选 `element` / `attribute` / `rawValue`）；顺序、互斥与词法格式偏差在 Part Model 保留原始声明（必要规范化留给 Facade）；非标枚举值将字段置为 `undefined` 以保持公开枚举纯净，原始值记录在 `PartDiagnostic.rawValue`（亦可通过 `xmlDocument()` 核对）。顶层 `wb.diagnostics()` / `pres.diagnostics()` 只读聚合截至当前已加载并缓存的 Part 诊断（不触发未访问 Part 的解析，按 `part.path` 去重） | 须附真实样本与桌面 Office 往返实测依据，在对应模块 `docs/design/` 登记放行项与对应诊断码 |
+| **3. 第三方违反 XSD，但桌面 Office 无弹窗打开** | 非原生写出，缺少必填属性或违反 XSD 元素顺序、互斥 choice、词法格式或枚举，但桌面 Office 实测无修复弹窗打开 | 放行解析并向所属 Part 的 `diagnostics: readonly PartDiagnostic[]` 写入非致命诊断（`code`、`path`、`message`、可选 `element` / `attribute` / `rawValue`）；缺少必填属性时保留 `undefined`，不写入 `rawValue`。顺序、互斥与词法格式偏差在 Part Model 保留原始声明（必要规范化留给 Facade）；非标枚举值将字段置为 `undefined` 以保持公开枚举纯净，原始值记录在 `PartDiagnostic.rawValue`（亦可通过 `xmlDocument()` 核对）。顶层 `wb.diagnostics()` / `pres.diagnostics()` 只读聚合截至当前已加载并缓存的 Part 诊断（不触发未访问 Part 的解析，按 `part.path` 去重） | 须附真实样本与桌面 Office 往返实测依据，在对应模块 `docs/design/` 登记放行项与对应诊断码 |
 | **4. 底层畸形或 Office 弹窗修复** | 畸形 XML、损坏 ZIP、路径穿越、未绑定命名空间前缀等，或桌面 Office 实测拒收或弹出修复对话框 | 保持 fail-fast，不静默放宽 | 记录复现输入与 Office 拒收结果 |
 
-第 3 级的 `PartDiagnosticCode` 跨格式按 XSD 约束分为四类：`OUT_OF_ORDER_ELEMENT`（元素乱序）、`UNEXPECTED_ELEMENT`（不允许出现的元素）、`CONFLICTING_ELEMENTS`（互斥元素并存）、`INVALID_VALUE`（属性值或元素文本违反词法、枚举等约束）。
+第 3 级的 `PartDiagnosticCode` 跨格式按 XSD 约束分为五类：`MISSING_REQUIRED_ATTRIBUTE`（缺少必填属性）、`OUT_OF_ORDER_ELEMENT`（元素乱序）、`UNEXPECTED_ELEMENT`（不允许出现的元素）、`CONFLICTING_ELEMENTS`（互斥元素并存）、`INVALID_VALUE`（属性值或元素文本违反词法、枚举等约束）。
 
 `element` 与 `attribute` 分别使用不含前缀的 XML 本地名，与 `XmlNode.name`、`XmlAttr.name` 一致。互斥冲突的 `element` 指容器。元素级或元素文本违规省略 `attribute`。`rawValue` 保留原值（含空白）。未提供的可选字段不写入诊断对象。
 

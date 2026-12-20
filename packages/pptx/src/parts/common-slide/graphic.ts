@@ -14,11 +14,37 @@ import type { NonVisual } from './non-visual.js';
 import { type ReadPreview, readOleEntry } from './ole.js';
 import { BLACK_WHITE_MODES } from './types.js';
 import type {
+    DiagramRelIds,
     GraphicFrameObject,
     SlideGraphic,
     SlideOleAlternateContent,
     SlideOleObject,
 } from './types.js';
+
+function readDiagramRelIds(ctx: SlideContext, tag: XmlStartTag): DiagramRelIds {
+    const dm = ctx.required(tag.attr('dm', ctx.relNs), 'dgm:relIds/@r:dm');
+    const ids = {
+        dm,
+        lo: tag.attr('lo', ctx.relNs),
+        qs: tag.attr('qs', ctx.relNs),
+        cs: tag.attr('cs', ctx.relNs),
+    };
+    // PowerPoint 仅实测了单项缺失，不推广到多个属性同时缺失。
+    const missing = (['lo', 'qs', 'cs'] as const).filter((key) => ids[key] === undefined);
+    if (missing.length > 1)
+        ctx.fail(`Missing required attributes on <dgm:relIds>: ${missing.join(', ')}`);
+    if (missing[0] !== undefined) {
+        ctx.warn('MISSING_REQUIRED_ATTRIBUTE', `Missing required r:${missing[0]} on <dgm:relIds>`, {
+            element: 'relIds',
+            attribute: missing[0],
+        });
+    }
+    ctx.r.readChildren((child) => {
+        if (child.namespace === ctx.diagramNs)
+            ctx.fail(`Unexpected <dgm:${child.name}> in <dgm:relIds>`);
+    });
+    return ids;
+}
 
 function readGraphic(
     ctx: SlideContext,
@@ -30,10 +56,15 @@ function readGraphic(
     ctx.sequence(tag, ['a:graphicData'], (child) => {
         const uri = trimXmlWs(ctx.required(child.attr('uri'), 'graphicData/@uri'));
         const oleObjects: (SlideOleObject | SlideOleAlternateContent)[] = [];
+        const diagramRelIds: DiagramRelIds[] = [];
         let chartRId: string | undefined;
         let chartExRId: string | undefined;
         let table: SlideGraphic['table'];
         ctx.r.readChildren((item) => {
+            if (item.namespace === ctx.diagramNs && item.name === 'relIds') {
+                diagramRelIds.push(readDiagramRelIds(ctx, item));
+                return;
+            }
             if (item.namespace === ctx.dmlNs && item.name === 'tbl') {
                 if (table !== undefined) ctx.fail('Duplicate <a:tbl>');
                 table = readDrawingTable(ctx.r, ctx.dmlNs, 'INVALID_DRAWING', ctx.path);
@@ -52,7 +83,7 @@ function readGraphic(
                 chartExRId = ctx.relId(item, OFFICE_REL_NS);
             }
         });
-        graphic = { uri, chartRId, chartExRId, table, oleObjects };
+        graphic = { uri, chartRId, chartExRId, table, oleObjects, diagramRelIds };
     });
     return ctx.required(graphic, '<a:graphicData>');
 }

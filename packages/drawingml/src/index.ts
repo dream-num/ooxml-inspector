@@ -102,6 +102,8 @@ export { PartStore } from './common/part-store.js';
 export type { DiagnosticPart } from './common/part-store.js';
 export type { DrawingExtension, UnknownDrawingExtension } from './common/ext-lst.js';
 export {
+    DRAWINGML_DIAGRAM_NS,
+    DRAWINGML_DIAGRAM_STRICT_NS,
     DRAWINGML_CHART_NS,
     DRAWINGML_CHART_STRICT_NS,
     DRAWINGML_MAIN_NS,

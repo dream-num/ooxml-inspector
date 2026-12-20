@@ -7,6 +7,7 @@ export type PartDiagnosticCode =
     | 'OUT_OF_ORDER_ELEMENT'
     | 'UNEXPECTED_ELEMENT'
     | 'CONFLICTING_ELEMENTS'
+    | 'MISSING_REQUIRED_ATTRIBUTE'
     | 'INVALID_VALUE';
 
 /**
