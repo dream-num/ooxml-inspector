@@ -185,6 +185,7 @@ export type {
     DrawingSize2D,
     DrawingStretchInfo,
     DrawingStyleMatrixReference,
+    DrawingPresetTextWarp,
     DrawingTextAutofit,
     DrawingTextAutonumberScheme,
     DrawingTable,
