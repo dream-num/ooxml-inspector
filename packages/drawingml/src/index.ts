@@ -163,14 +163,13 @@ export type {
     DrawingUseLocalDpiExtension,
     DrawingSvgBlipExtension,
 } from './main/blip.js';
-export type { DrawingBlipEffect } from './main/blip-effects.js';
+export type { DrawingBlipEffect, DrawingBlur, DrawingFillOverlay } from './main/blip-effects.js';
 export type {
     DrawingColor,
     DrawingColorTransform,
     SchemeColorVal,
     SystemColorVal,
 } from './main/color.js';
-export { readDrawingEffectList } from './main/effects.js';
 export type {
     DrawingEffectList,
     DrawingGlow,
@@ -262,6 +261,7 @@ export type {
 export {
     isDrawingFillTag,
     readDrawingBlipFill,
+    readDrawingEffectList,
     readDrawingFill,
     readDrawingGroupShapeProperties,
     readDrawingLineProperties,

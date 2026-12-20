@@ -10,9 +10,13 @@ import { trimXmlWs } from '../common/values.js';
 import { DrawingMlError, type DrawingMlErrorCode } from '../errors.js';
 import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
-import { type DrawingEffectList, readDrawingEffectList } from './effects.js';
+import type { DrawingEffectList } from './effects.js';
 import { type DrawingScene3D, readDrawingScene3D } from './scene3d.js';
-import { readDrawingFill, readDrawingLineProperties } from './shape-props.js';
+import {
+    readDrawingEffectList,
+    readDrawingFill,
+    readDrawingLineProperties,
+} from './shape-props.js';
 import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
 import { type DrawingShape3D, readDrawingShape3D } from './shape3d.js';
 import { readDrawingTextFontAttributes } from './text-font.js';

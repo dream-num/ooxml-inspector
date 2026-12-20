@@ -27,6 +27,8 @@ describe('绘图效果列表与外阴影', () => {
         expect(properties('<a:effectDag/>').effectLst).toBeUndefined();
         expect(properties('<a:effectLst/>').effectLst).toStrictEqual({
             glow: undefined,
+            blur: undefined,
+            fillOverlay: undefined,
             innerShdw: undefined,
             prstShdw: undefined,
             reflection: undefined,
@@ -301,6 +303,46 @@ describe('预设阴影', () => {
             'prst="shdw3" dist="-1"',
         ].map((attr) => `<a:prstShdw ${attr}>${color}</a:prstShdw>`),
     ])('拒绝非法预设阴影 %s', (body) => {
+        expect(() => properties(`<a:effectLst>${body}</a:effectLst>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
+        );
+    });
+});
+
+describe('模糊与填充叠加', () => {
+    it('同时保留显式零、关闭扩张和独立填充', () => {
+        const list = properties(
+            `<a:effectLst><a:blur rad="0" grow="0"/><a:fillOverlay blend=" mult "><a:solidFill>${color}</a:solidFill></a:fillOverlay></a:effectLst>`,
+            true,
+            true,
+        ).effectLst;
+        expect(list?.blur).toStrictEqual({ rad: 0, grow: false });
+        expect(list?.fillOverlay).toMatchObject({
+            blend: 'mult',
+            fill: { type: 'solidFill', color: { val: 'phClr' } },
+        });
+        expect(properties('<a:effectLst><a:blur/></a:effectLst>').effectLst?.blur).toStrictEqual({
+            rad: undefined,
+            grow: undefined,
+        });
+    });
+    it.each(['over', 'mult', 'screen', 'darken', 'lighten'])('允许 %s 混合模式', (blend) => {
+        const xml = `<a:effectLst><a:fillOverlay blend="${blend}"><a:noFill/></a:fillOverlay></a:effectLst>`;
+        expect(properties(xml).effectLst?.fillOverlay).toStrictEqual({
+            blend,
+            fill: { type: 'noFill' },
+        });
+    });
+    it.each([
+        '<a:blur rad="-1"/>',
+        '<a:blur grow="x"/>',
+        '<a:blur><a:noFill/></a:blur>',
+        '<a:fillOverlay/>',
+        '<a:fillOverlay blend="over"/>',
+        '<a:fillOverlay blend="bad"><a:noFill/></a:fillOverlay>',
+        '<a:fillOverlay blend="screen"><a:noFill/><a:noFill/></a:fillOverlay>',
+        '<a:fillOverlay blend="darken"><a:blur/></a:fillOverlay>',
+    ])('拒绝非法效果 %s', (body) => {
         expect(() => properties(`<a:effectLst>${body}</a:effectLst>`)).toThrowError(
             expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
         );

@@ -1,4 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import { type DrawingBlur, type DrawingFillOverlay, readBlipEffect } from './blip-effects.js';
+import type { readDrawingFill } from './shape-props.js';
 
 import { DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
 import {
@@ -115,10 +117,12 @@ export interface DrawingSoftEdge {
 }
 
 /**
- * 绘图效果列表（`a:effectLst`）。其他效果内容可从所属 Part 的 XML Tree 查看。
+ * 绘图效果列表（`a:effectLst`）。互斥的效果图（`a:effectDag`）可从所属 Part 的 XML Tree 查看。
  * @public
  */
 export interface DrawingEffectList {
+    readonly blur: DrawingBlur | undefined;
+    readonly fillOverlay: DrawingFillOverlay | undefined;
     readonly glow: DrawingGlow | undefined;
     readonly innerShdw: DrawingInnerShadow | undefined;
     readonly outerShdw: DrawingOuterShadow | undefined;
@@ -138,13 +142,15 @@ const EFFECT_ORDER = [
     'softEdge',
 ];
 
-/** 在 a:effectLst 开始标签处读取效果列表，复用宿主错误码与路径。 @public */
-export function readDrawingEffectList(
+export function readEffectList(
     r: XmlReader,
     dmlNs: string,
     errorCode: DrawingMlErrorCode,
     partPath: string,
+    readFill: typeof readDrawingFill,
 ): DrawingEffectList {
+    let blur: DrawingBlur | undefined;
+    let fillOverlay: DrawingFillOverlay | undefined;
     let previous = -1;
     let glow: DrawingGlow | undefined;
     let innerShdw: DrawingInnerShadow | undefined;
@@ -163,7 +169,12 @@ export function readDrawingEffectList(
             );
         }
         previous = index;
-        if (child.name === 'glow') {
+        if (child.name === 'blur' || child.name === 'fillOverlay') {
+            const effect = readBlipEffect(r, child, dmlNs, errorCode, partPath, readFill);
+            if (effect.type === 'blur') blur = { rad: effect.rad, grow: effect.grow };
+            else if (effect.type === 'fillOverlay')
+                fillOverlay = { blend: effect.blend, fill: effect.fill };
+        } else if (child.name === 'glow') {
             const raw = child.attr('rad');
             glow = {
                 rad:
@@ -208,7 +219,7 @@ export function readDrawingEffectList(
             readEmptyEffect(r, child, dmlNs, errorCode, partPath);
         }
     });
-    return { glow, innerShdw, outerShdw, prstShdw, reflection, softEdge };
+    return { blur, fillOverlay, glow, innerShdw, outerShdw, prstShdw, reflection, softEdge };
 }
 
 function readShadowAttributes(tag: XmlStartTag, errorCode: DrawingMlErrorCode, partPath: string) {

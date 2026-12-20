@@ -14,10 +14,15 @@ import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
 import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
-import { type DrawingEffectList, readDrawingEffectList } from './effects.js';
+import type { DrawingEffectList } from './effects.js';
 import { UNIVERSAL_MEASURE_PATTERN } from './geometry.js';
 import { type DrawingHyperlink, readDrawingHyperlink } from './hyperlink.js';
-import { isDrawingFillTag, readDrawingFill, readDrawingLineProperties } from './shape-props.js';
+import {
+    isDrawingFillTag,
+    readDrawingEffectList,
+    readDrawingFill,
+    readDrawingLineProperties,
+} from './shape-props.js';
 import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
 import { readBodyPr } from './text-body-properties.js';
 import type { DrawingTextBodyPr } from './text-body-properties.js';

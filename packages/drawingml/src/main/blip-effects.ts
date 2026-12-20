@@ -13,6 +13,18 @@ import type { DrawingColor } from './color.js';
 import { parsePositiveCoordinate } from './geometry.js';
 import type { DrawingFill, readDrawingFill } from './shape-props.js';
 
+/** 模糊（ECMA-376 Part 1 §20.1.8.15）。半径的单位为 EMU。 @public */
+export interface DrawingBlur {
+    readonly rad: number | undefined;
+    readonly grow: boolean | undefined;
+}
+
+/** 填充叠加（ECMA-376 Part 1 §20.1.8.29）。 @public */
+export interface DrawingFillOverlay {
+    readonly blend: 'over' | 'mult' | 'screen' | 'darken' | 'lighten';
+    readonly fill: DrawingFill;
+}
+
 /**
  * 图片引用上的单项效果（ECMA-376 Part 1 §20.1.8，CT_Blip）。
  * 百分比以千分之一百分点计，hue 以 1/60000 度计，rad 以 EMU 计。
@@ -32,11 +44,7 @@ export type DrawingBlipEffect =
       }
     | { readonly type: 'alphaModFix'; readonly amt: number | undefined }
     | { readonly type: 'alphaRepl'; readonly a: number }
-    | {
-          readonly type: 'blur';
-          readonly rad: number | undefined;
-          readonly grow: boolean | undefined;
-      }
+    | ({ readonly type: 'blur' } & DrawingBlur)
     | {
           readonly type: 'clrChange';
           readonly useA: boolean | undefined;
@@ -45,11 +53,7 @@ export type DrawingBlipEffect =
       }
     | { readonly type: 'clrRepl'; readonly color: DrawingColor }
     | { readonly type: 'duotone'; readonly colors: readonly [DrawingColor, DrawingColor] }
-    | {
-          readonly type: 'fillOverlay';
-          readonly blend: 'over' | 'mult' | 'screen' | 'darken' | 'lighten';
-          readonly fill: DrawingFill;
-      }
+    | ({ readonly type: 'fillOverlay' } & DrawingFillOverlay)
     | {
           readonly type: 'hsl';
           readonly hue: number | undefined;
