@@ -305,8 +305,10 @@ describe('parseChartPart', () => {
         </c:chartSpace>`);
         expect(withExt.extLst).toHaveLength(2);
         expect(withExt.extLst[0]?.uri).toBe('{ABCD}');
+        if (withExt.extLst[0]?.type !== 'unknown') expect.fail('应保留未知扩展');
         expect(withExt.extLst[0]?.node.child('style', 'urn:example:c14')?.attr('val')).toBe('102');
         expect(withExt.extLst[1]?.uri).toBeUndefined();
+        if (withExt.extLst[1]?.type !== 'unknown') expect.fail('应保留未知扩展');
         expect(withExt.extLst[1]?.node.child('noUri', 'urn:example:c14')).toBeDefined();
     });
 
@@ -934,6 +936,7 @@ describe('系列、数据点与单个标签的标识扩展', () => {
         expect(result.chart.plotArea.charts[0]?.ser[0]?.extLst).toStrictEqual([
             { type: 'uniqueId', uri, val: 'custom' },
         ]);
+        if (result.extLst[0]?.type !== 'unknown') expect.fail('应保留未知扩展');
         expect(result.extLst[0]?.node.child('uniqueId', ns)?.attr('val')).toBe('custom');
     });
 
@@ -1760,4 +1763,63 @@ describe('柱形图和条形图筛选系列', () => {
         '<x:filteredBarSeries><c:ser/></x:filteredBarSeries>',
         `<x:filteredBarSeries><x:ser>${ids}</x:ser><x:ser>${ids}</x:ser></x:filteredBarSeries>`,
     ])('拒绝非法筛选系列 %s', (body) => expectChartError(xml(body)));
+});
+describe('图表根的透视源扩展', () => {
+    const uri = '{723bef56-08c2-4564-9609-f4cbc75e7e54}';
+    const ns = 'http://schemas.microsoft.com/office/drawing/2012/chart';
+    const options = '<x:pivotOptions><x:dropZoneFilter val="1"/></x:pivotOptions>';
+    const source = (children: string) => `<x:pivotSource>${children}</x:pivotSource>`;
+    const wrap = (children: string, direct = '', id = uri) =>
+        `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:x="${ns}">${direct}<c:chart><c:plotArea><c:pieChart/></c:plotArea></c:chart><c:extLst><c:ext uri="${id}">${children}</c:ext></c:extLst></c:chartSpace>`;
+    it.each(['c', 'x'])('保留 %s 子项的透视源、选项和直接源', (prefix) => {
+        const child = source(
+            `<${prefix}:name>[Book.xlsx]表1</${prefix}:name><${prefix}:fmtId val="0"/><${prefix}:extLst/><${prefix}:extLst><${prefix}:ext uri="more"><x:more/></${prefix}:ext></${prefix}:extLst>`,
+        );
+        const part = parseChartXml(
+            wrap(
+                child + options,
+                '<c:pivotSource><c:name>Sheet!Other</c:name><c:fmtId val="1"/></c:pivotSource>',
+            ),
+        );
+        expect(part.pivotSource).toEqual({ name: 'Sheet!Other', fmtId: 1 });
+        expect(part.extLst).toMatchObject([
+            {
+                type: 'pivot',
+                uri,
+                children: [
+                    {
+                        type: 'pivotSource',
+                        name: '[Book.xlsx]表1',
+                        fmtId: 0,
+                        extensionLists: [
+                            [],
+                            [{ type: 'unknown', uri: 'more', node: { name: 'ext' } }],
+                        ],
+                        childNamespace: prefix === 'c' ? DRAWINGML_CHART_NS : ns,
+                    },
+                    { type: 'unknown', node: { name: 'pivotOptions' } },
+                ],
+            },
+        ]);
+        expect(part.xmlDocument().findFirst('pivotSource', ns)?.rawStr()).toContain(
+            '[Book.xlsx]表1',
+        );
+    });
+    it('只有选项时不推断源，其他 URI 保留原节点', () => {
+        const part = parseChartXml(wrap(options));
+        expect(part.pivotSource).toBeUndefined();
+        expect(part.extLst).toMatchObject([
+            { type: 'pivot', children: [{ type: 'unknown', node: { name: 'pivotOptions' } }] },
+        ]);
+        expect(parseChartXml(wrap(source(''), '', 'other')).extLst[0]?.type).toBe('unknown');
+    });
+    it.each([
+        '',
+        '<x:name/>',
+        '<x:fmtId val="0"/><x:name/>',
+        '<x:name/><c:fmtId val="0"/>',
+        '<x:name/><x:fmtId/>',
+        '<x:name/><x:fmtId val="-1"/>',
+        '<x:name/><x:name/><x:fmtId val="0"/>',
+    ])('拒绝非法扩展源 %s', (body) => expectChartError(wrap(source(body))));
 });

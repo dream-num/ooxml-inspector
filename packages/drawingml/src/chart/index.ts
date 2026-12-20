@@ -1,6 +1,6 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
-import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import type { XmlNode, XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { readDrawingExtLst } from '../common/ext-lst.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
@@ -151,6 +151,26 @@ export interface ChartPivotSource {
 }
 
 /**
+ * 图表根的扩展，独立于 c:chart 的扩展。透视源保留子元素的命名空间。
+ * @public
+ */
+export type ChartSpaceExtension =
+    | DrawingExtension
+    | {
+          readonly type: 'pivot';
+          readonly uri: string;
+          readonly children: readonly (
+              | ({
+                    readonly type: 'pivotSource';
+                    readonly childNamespace: string;
+                    /** 按出现顺序保留各组扩展。 */
+                    readonly extensionLists: readonly (readonly DrawingExtension[])[];
+                } & ChartPivotSource)
+              | { readonly type: 'unknown'; readonly node: XmlNode }
+          )[];
+      };
+
+/**
  * 图表保护设置（`<c:protection>`，`CT_Protection`，ECMA-376 Part 1 §21.2.2.149）。
  * @public
  */
@@ -249,7 +269,7 @@ export interface ChartPart extends DrawingMlPartModel {
     readonly externalData: ChartExternalData | undefined;
     readonly printSettings: ChartPrintSettings | undefined;
     readonly userShapesRId: string | undefined;
-    readonly extLst: readonly DrawingExtension[];
+    readonly extLst: readonly ChartSpaceExtension[];
 }
 
 const AXIS_TYPES = new Set<string>(['catAx', 'valAx', 'dateAx', 'serAx']);
@@ -278,7 +298,7 @@ export function parseChartPart(part: Part): ChartPart {
     let externalData: ChartExternalData | undefined;
     let printSettings: ChartPrintSettings | undefined;
     let userShapesRId: string | undefined;
-    let extLst: readonly DrawingExtension[] = [];
+    let extLst: readonly ChartSpaceExtension[] = [];
     let ctx: ChartParseContext | undefined;
 
     const bytes = part.bytes();
@@ -385,7 +405,7 @@ export function parseChartPart(part: Part): ChartPart {
                     return;
                 case 'extLst':
                     advance(14);
-                    extLst = readDrawingExtLst(r, cNs, false, 'INVALID_CHART', partPath);
+                    extLst = readChartSpaceExtensions(r, cNs, partPath);
                     return;
             }
         });
@@ -991,15 +1011,50 @@ function readView3D(r: XmlReader, cNs: string, isStrict: boolean, partPath: stri
     return { rotX, hPercent, rotY, depthPercent, rAngAx, perspective };
 }
 
+const PIVOT_SOURCE_URI = '{723BEF56-08C2-4564-9609-F4CBC75E7E54}';
+const C15_NS = 'http://schemas.microsoft.com/office/drawing/2012/chart';
+
+function readChartSpaceExtensions(
+    r: XmlReader,
+    cNs: string,
+    path: string,
+): readonly ChartSpaceExtension[] {
+    type Pivot = Extract<ChartSpaceExtension, { type: 'pivot' }>;
+    return readDrawingExtLst<Pivot>(r, cNs, false, 'INVALID_CHART', path, (uri) => {
+        if (uri.toUpperCase() !== PIVOT_SOURCE_URI) return undefined;
+        const children: Pivot['children'][number][] = [];
+        r.readChildren((child) => {
+            if (child.namespace === C15_NS && child.name === 'pivotSource')
+                children.push({ type: 'pivotSource', ...readPivotFields(r, path, 'extension') });
+            else children.push({ type: 'unknown', node: r.readNode() });
+        });
+        return { type: 'pivot', uri, children };
+    });
+}
+
 function readPivotSource(r: XmlReader, cNs: string, partPath: string): ChartPivotSource {
+    const { name, fmtId } = readPivotFields(r, partPath, cNs);
+    return { name, fmtId };
+}
+
+function readPivotFields(r: XmlReader, partPath: string, sourceNs: string) {
+    const extensionLists: (readonly DrawingExtension[])[] = [];
+    let childNamespace = sourceNs === 'extension' ? undefined : sourceNs;
     let name: string | undefined;
     let fmtId: number | undefined;
     let stage = 0;
 
     r.readChildren((child) => {
-        if (child.namespace !== cNs) {
-            return;
-        }
+        if (sourceNs === 'extension') {
+            if (child.namespace !== DRAWINGML_CHART_NS && child.namespace !== C15_NS) return;
+            childNamespace ??= child.namespace;
+            if (childNamespace !== child.namespace)
+                throw new DrawingMlError(
+                    'INVALID_CHART',
+                    `Mixed pivotSource namespaces in ${partPath}`,
+                    { path: partPath },
+                );
+        } else if (child.namespace !== sourceNs) return;
         switch (child.name) {
             case 'name':
                 if (stage >= 1) {
@@ -1025,6 +1080,10 @@ function readPivotSource(r: XmlReader, cNs: string, partPath: string): ChartPivo
                 return;
             case 'extLst':
                 stage = 3;
+                if (sourceNs === 'extension')
+                    extensionLists.push(
+                        readDrawingExtLst(r, child.namespace, false, 'INVALID_CHART', partPath),
+                    );
                 return;
             default:
                 throw new DrawingMlError(
@@ -1035,14 +1094,14 @@ function readPivotSource(r: XmlReader, cNs: string, partPath: string): ChartPivo
         }
     });
 
-    if (name === undefined || fmtId === undefined) {
+    if (name === undefined || fmtId === undefined || childNamespace === undefined) {
         throw new DrawingMlError(
             'INVALID_CHART',
             `<c:pivotSource> requires <c:name> and <c:fmtId> in ${partPath}`,
             { path: partPath },
         );
     }
-    return { name, fmtId };
+    return { name, fmtId, childNamespace, extensionLists };
 }
 
 function readProtection(r: XmlReader, cNs: string, partPath: string): ChartProtection {

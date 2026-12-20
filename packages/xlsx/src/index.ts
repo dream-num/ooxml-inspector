@@ -88,6 +88,7 @@ export type {
     ChartPictureOptions,
     ChartPivotFormat,
     ChartPivotSource,
+    ChartSpaceExtension,
     ChartPlot,
     ChartPlotArea,
     ChartPrintSettings,

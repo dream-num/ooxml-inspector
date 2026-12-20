@@ -12,6 +12,7 @@
 - **刻意允许配对不一致**：尽管规范正文要求扩展编号比回退编号大 100，Excel 会补写或改写回退编号；读取器独立校验两分支编号范围，允许缺回退或差值非 100，不选择生效分支也不展开嵌套 MCE。
 
 ### 图表扩展（主体、标识与标签引导线）
+- **[透视图扩展来源](../../research/drawingml/chart-pivot-source.md)**：`ChartPart.extLst` 中的 `pivot` 分支按顺序保留 `pivotSource` 与其他子节点。来源的 `name`、`fmtId` 可以同用 `c` 或同用 `c15`，`childNamespace` 记录实际命名空间，`extensionLists` 按组保留嵌套扩展。全用 `c15` 的子元素仅按 #265 合成输入识别，Office 兼容性未实测。与直接的 `ChartPart.pivotSource` 独立，不从选项推断来源，不定位透视表。完整原文由 `xmlDocument()` 查看。
 - **主体扩展 `Chart.extLst`**（与根 `ChartPart.extLst` 分开）：按[实测 URI](../../research/drawingml/chart-data-display.md) 忽略大小写识别 `dataDisplayOptions16`。`dispNaAsBlank` 缺失为 `undefined`，元素存在但省略 `val` 按 `CT_BooleanFalse` 与 Excel 重存结果读为 `false`，与 `dispBlanksAs` 独立保留。因原生 Excel 16 写出含该扩展的图表时会将 `<c:extLst>` 置于 `<c:showDLblsOverMax>` 之前，`<c:chart>` 尾部允许两者互换顺序（仍拒绝重复与早于前置元素出现，零诊断）。
 - **[筛选系列](../../research/drawingml/chart-filtering.md#整条筛选系列的构造对照)**：`barChart`、`bar3DChart` 的 `extLst` 按顺序保留扩展，缺省为空数组。筛选 URI 下的 `filteredBarSeries.ser` 单独保留系列声明，不并入普通 `ser`。两类系列共用结构校验与诊断，筛选系列的标题、分类和数值还允许扩展引用。其他载荷保留为 XML 节点。
 - **[筛选标题](../../research/drawingml/chart-filtering.md)**：系列 `extLst` 中的 `filtering` 按子元素区分 `filteredSeriesTitle` 和 `filteredCategoryTitle`，保留扩展顺序、原 URI 和未知载荷。筛选引用独立保留 `f`、缓存和扩展中的 `formulaRef.sqref`，至少需要普通公式或一个扩展引用。仅当省略普通公式且有扩展引用时兼容缓存位于扩展之后的写法，不修复损坏引用，不改变普通系列的 `tx`、`cat` 或公式校验。
