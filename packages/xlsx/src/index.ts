@@ -296,6 +296,16 @@ export type {
     ConnectionTextField,
 } from './parts/connections/model.js';
 export type {
+    XmlMapsPart,
+    XmlMapSchema,
+    XmlMap,
+    XmlMapDataBinding,
+    SingleXmlCellsPart,
+    SingleXmlCell,
+    XmlCellPr,
+    XmlPr,
+} from './parts/xml-maps/model.js';
+export type {
     ChartsheetPageSetup,
     ChartsheetPart,
     ChartsheetPr,

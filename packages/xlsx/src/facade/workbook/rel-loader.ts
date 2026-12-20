@@ -45,6 +45,7 @@ import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.j
 import { type VmlDrawingPart, parseVmlDrawingPart } from '../../parts/vml-drawing/index.js';
 import type { ExternalReferenceRef, PivotCacheRef } from '../../parts/workbook/index.js';
 import type { WorksheetControlEntry, WorksheetPart } from '../../parts/worksheet/index.js';
+import { parseSingleXmlCellsPart } from '../../parts/xml-maps/index.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 
 const SLICER_REL = 'http://schemas.microsoft.com/office/2007/relationships/slicer';
@@ -79,6 +80,18 @@ export class WorkbookRelLoader {
             store: this.store,
             parse: parseNamedSheetViewsPart,
             errorCode: 'INVALID_NAMED_SHEET_VIEWS',
+        });
+    }
+
+    createSingleXmlCellsLoader(source: Part) {
+        return createLazySingleRelPart({
+            source,
+            ownerLabel: `Worksheet ${source.path}`,
+            relLabel: 'tableSingleCells',
+            match: (rel) => isOfficeRelType(rel.type, 'tableSingleCells'),
+            store: this.store,
+            parse: parseSingleXmlCellsPart,
+            errorCode: 'INVALID_SINGLE_XML_CELLS',
         });
     }
 

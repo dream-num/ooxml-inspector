@@ -176,6 +176,7 @@ export class FWorksheet {
             worksheet: part,
             namedSheetViews: relLoader.createNamedSheetViewsLoader(part.rawPart),
             tables: () => this.entities.tables(),
+            singleXmlCells: relLoader.createSingleXmlCellsLoader(this.rawPart),
             pivotTables: () => this.loadPivotTables(),
             queryTables: () => this.loadQueryTables(),
             comments: () => this.loadComments(),

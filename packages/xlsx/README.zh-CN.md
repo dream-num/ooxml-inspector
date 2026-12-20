@@ -146,6 +146,7 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 | `xl/worksheets/sheet*.xml` | `ws.parts.worksheet` | `WorksheetPart` |
 | `xl/chartsheets/sheet*.xml` | `cs.parts.chartsheet` | `ChartsheetPart` |
 | `xl/tables/table*.xml` | `ws.parts.tables()` | `TablePart` |
+| `xl/tables/tableSingleCells*.xml` | `ws.parts.singleXmlCells()` | `SingleXmlCellsPart` |
 | `xl/queryTables/queryTable*.xml` | `ws.parts.queryTables()` | `QueryTablePart` |
 | `xl/pivotTables/pivotTable*.xml` | `ws.parts.pivotTables()` | `PivotTablePart` |
 | `xl/pivotCache/pivotCacheDefinition*.xml` | `wb.parts.pivotCacheDefinition(cacheId)` / `pivotCacheDefinitions()` | `PivotCacheDefinitionPart` |
@@ -160,6 +161,7 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 | `xl/metadata.xml` | `wb.parts.metadata()` | `MetadataPart` |
 | `xl/calcChain.xml` | `wb.parts.calcChain()` | `CalcChainPart` |
 | `xl/connections.xml` | `wb.parts.connections()` | `ConnectionsPart` |
+| `xl/xmlMaps.xml` | `wb.parts.xmlMaps()` | `XmlMapsPart` |
 | `xl/externalLinks/externalLink*.xml` | `wb.parts.externalLinks()` | `ExternalLinkPart` |
 | `xl/ctrlProps/ctrlProp*.xml` | `ws.parts.formControlProperties(rId?)` | `FormControlPropertiesPart` |
 | `xl/drawings/drawing*.xml` | `ws.parts.drawing()` / `cs.parts.drawing()` | `DrawingPart` |

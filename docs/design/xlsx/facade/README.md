@@ -69,6 +69,7 @@ export interface WorkbookParts {
     metadata(): MetadataPart | undefined;
     calcChain(): CalcChainPart | undefined;
     connections(): ConnectionsPart | undefined;
+    xmlMaps(): XmlMapsPart | undefined;
     coreProperties(): CoreProperties | undefined;
     extendedProperties(): ExtendedPropertiesPart | undefined;
     customProperties(): CustomPropertiesPart | undefined;
@@ -162,6 +163,7 @@ export function resolveCellValue(
 export interface WorksheetParts {
     readonly worksheet: WorksheetPart;
     tables(): readonly TablePart[];
+    singleXmlCells(): SingleXmlCellsPart | undefined;
     pivotTables(): readonly PivotTablePart[];
     queryTables(): readonly QueryTablePart[];
     comments(): CommentsPart | undefined;

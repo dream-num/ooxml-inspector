@@ -18,6 +18,7 @@ import type {
 } from '../../parts/threaded-comments/index.js';
 import type { VmlDrawingPart } from '../../parts/vml-drawing/index.js';
 import type { Cell, Hyperlink, WorksheetPart } from '../../parts/worksheet/index.js';
+import type { SingleXmlCellsPart } from '../../parts/xml-maps/model.js';
 import type { FDeclaredStyle, FDifferentialStyle, FStyle } from '../style.js';
 import type { ResolvedCellValue } from './cell-value.js';
 import type { FCell } from './cell.js';
@@ -38,6 +39,8 @@ export interface WorksheetParts {
     namedSheetViews(): NamedSheetViewsPart | undefined;
     /** 按 `<tableParts>` 顺序按需流式解析并缓存工作表关联的全部 `TablePart`。 */
     tables(): readonly TablePart[];
+    /** 按 tableSingleCells 隐式关系读取单格 XML 绑定，无关系返回 undefined，独立于表格和工作簿映射。 */
+    singleXmlCells(): SingleXmlCellsPart | undefined;
     /** 按工作表关系的文档顺序读取并缓存透视表定义。 */
     pivotTables(): readonly PivotTablePart[];
     /** 先按工作表关系顺序，再按 tableParts 引用顺序读取查询表，保留重复位置。 */
