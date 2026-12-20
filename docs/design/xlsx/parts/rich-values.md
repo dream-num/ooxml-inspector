@@ -32,7 +32,7 @@
 
 - `RichValueArrayPart.a` 保存每个数组的 `r`、`c` 和有序值 `v`。维度决定单个数组的结构，至少有一个值且值的个数必须等于行列数之积。只在校验时将省略的列数按 1 处理，不补写模型或套用正文的行列上限。
 - `SupportingPropertyBagDataPart` 分别保留 `spbArrays` 和 `spbData` 的计数与扩展。`SupportingPropertyBagStructurePart` 内每个结构的键名经解码后区分大小写判重。值仅作 `ST_Xstring` 解码，不按键解释类型，不追踪引用。
-- `RichStylesPart` 分别保留差量格式、属性声明和样式。属性名解码，`rpv` 文本原样保留。`dxfid` 和 `i` 不解引用。差量格式复用[样式表](./styles.md)的读取器，保留自身扩展，不沿用其他宿主的非标准颜色放行规则。格式错误在 `INVALID_RICH_STYLES` 的 `cause` 中保留 `INVALID_STYLES`。
+- `RichStylesPart` 分别保留差量格式、属性声明和样式。属性名解码，`rpv` 文本原样保留。`dxfid` 和 `i` 不解引用。差量格式复用[样式表](./styles.md)的读取器，保留自身扩展，不沿用其他宿主的非标准颜色放行规则。富值渐变色标的颜色若仅有替代分支，整个色标留在 XML Tree，其他直接色标仍按顺序返回。没有颜色也没有替代分支、直接声明多个颜色都报错。格式错误在 `INVALID_RICH_STYLES` 的 `cause` 中保留 `INVALID_STYLES`。
 - `RichValueWebImagePart.webImageSrd` 保存地址、更多图片地址和图片的关系 ID。关系声明不要求目标可访问，不读取 URL 或下载图片。
 
 非常规替代分支保留在部件的 `xmlDocument()`。某一层存在替代分支时，只检查该层的直接声明，不据此判断必需项缺失。`spbData` 或 `address` 未直接声明时保留 `undefined`。富值数组即使含替代分支，容量也不能为零，直接值的个数不能超过容量。

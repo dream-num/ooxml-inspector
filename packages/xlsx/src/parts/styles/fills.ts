@@ -4,6 +4,7 @@ import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { parseXmlDouble } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { MC_NS } from '../shared/mce.js';
 import { readStyleColor } from './color.js';
 import type { StyleColor } from './color.js';
 
@@ -121,7 +122,12 @@ export function readFills(r: XmlReader, partPath: string, ctx?: PartParseContext
 /**
  * 流式读取单个 `<fill>` 元素（供 `<fills>` 与 `<dxf>` 复用）。
  */
-export function readFill(r: XmlReader, partPath: string, ctx?: PartParseContext): Fill {
+export function readFill(
+    r: XmlReader,
+    partPath: string,
+    ctx?: PartParseContext,
+    skipAlternateStops = false,
+): Fill {
     let patternFill: PatternFill | undefined;
     let gradientFill: GradientFill | undefined;
 
@@ -148,7 +154,7 @@ export function readFill(r: XmlReader, partPath: string, ctx?: PartParseContext)
                         { path: partPath },
                     );
                 }
-                gradientFill = readGradientFill(r, child, partPath, ctx);
+                gradientFill = readGradientFill(r, child, partPath, ctx, skipAlternateStops);
                 break;
         }
     });
@@ -220,7 +226,8 @@ function readGradientFill(
     r: XmlReader,
     tag: XmlStartTag,
     partPath: string,
-    ctx?: PartParseContext,
+    ctx: PartParseContext | undefined,
+    skipAlternateStops: boolean,
 ): GradientFill {
     const rawType = tag.attr('type');
     let type: GradientType | undefined;
@@ -246,7 +253,8 @@ function readGradientFill(
         if (!isSpreadsheetTag(child, 'stop')) {
             return;
         }
-        stops.push(readGradientStop(r, child, partPath, ctx));
+        const stop = readGradientStop(r, child, partPath, ctx, skipAlternateStops);
+        if (stop) stops.push(stop);
     });
 
     return { type, degree, left, right, top, bottom, stops };
@@ -256,8 +264,9 @@ function readGradientStop(
     r: XmlReader,
     tag: XmlStartTag,
     partPath: string,
-    ctx?: PartParseContext,
-): GradientStop {
+    ctx: PartParseContext | undefined,
+    skipAlternateStops: boolean,
+): GradientStop | undefined {
     const rawPosition = tag.attr('position');
     const position = rawPosition !== undefined ? parseXmlDouble(rawPosition) : undefined;
     if (position === undefined) {
@@ -269,7 +278,9 @@ function readGradientStop(
     }
 
     let color: StyleColor | undefined;
+    let hasAlternate = false;
     r.readChildren((child) => {
+        if (child.namespace === MC_NS && child.name === 'AlternateContent') hasAlternate = true;
         if (!isSpreadsheetTag(child, 'color')) {
             return;
         }
@@ -284,6 +295,8 @@ function readGradientStop(
     });
 
     if (color === undefined) {
+        // 富值宿主不选择替代颜色，未能完整建模的色标由部件 XML Tree 保留。
+        if (skipAlternateStops && hasAlternate) return undefined;
         throw new XlsxError(
             'INVALID_STYLES',
             `Missing required <color> inside <stop> in ${partPath}`,

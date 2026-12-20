@@ -115,7 +115,7 @@ export function readDxf(
                 numFmt = readNumFmt(child, partPath);
                 break;
             case 'fill':
-                fill = readFill(r, partPath, ctx);
+                fill = readFill(r, partPath, ctx, parent === 'richStyles');
                 break;
             case 'alignment':
                 alignment = readCellAlignment(child, partPath);

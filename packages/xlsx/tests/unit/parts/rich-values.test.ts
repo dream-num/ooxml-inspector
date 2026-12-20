@@ -1,3 +1,4 @@
+import { readXml } from '@ooxml-inspector/xml';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import {
@@ -7,6 +8,7 @@ import {
     SPREADSHEET_STRICT_NS,
 } from '../../../src/common/namespace.js';
 import { openWorkbook } from '../../../src/index.js';
+import { readDxf } from '../../../src/parts/styles/dxfs.js';
 
 const rd = 'http://schemas.microsoft.com/office/spreadsheetml/2017/richdata';
 const imageNs = 'http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel';
@@ -407,9 +409,14 @@ describe('富值数组、辅助属性包、富值样式与网络图片', () => {
         const host = fromBag
             ? edgeFor('supportingPropertyBagData', parent)
             : relation(dataRel, parent);
-        const read = (nested: string) =>
-            book(host + direct, { ...files, [parent]: '<broken' }, { [parent]: nested })[key];
+        const read = (nested: string, top = direct) =>
+            book(host + top, { ...files, [parent]: '<broken' }, { [parent]: nested })[key];
         expect(read(direct)()?.path).toBe(`/custom/${key}.xml`);
+        const missing = edgeFor(key, 'missing.xml');
+        for (const bad of [missing, direct + relation(type, 'second.xml', 'duplicate')]) {
+            expect(read(bad)).toThrowError(expect.objectContaining({ code }));
+            expect(read(direct, bad)).toThrowError(expect.objectContaining({ code }));
+        }
         expect(read(edgeFor(key, 'second.xml'))).toThrowError(expect.objectContaining({ code }));
         expect(book(direct, { [`${key}.xml`]: '<wrong/>' })[key]).toThrowError(
             expect.objectContaining({ code, path: `/custom/${key}.xml` }),
@@ -598,6 +605,30 @@ describe('富值数组、辅助属性包、富值样式与网络图片', () => {
             expect(auxiliary(key, body), body).toThrowError(
                 expect.objectContaining({ code: support[key][2] }),
             );
+    });
+    it('富值色标只有替代颜色时保留原始分支，不影响其他色标或宿主', () => {
+        const color = '<x:color rgb="FFFFFFFF"/>';
+        const branch = alt.replace('<bad/>', color);
+        const fill = (first: string) =>
+            `<x:fill><x:gradientFill><x:stop position="0">${first}</x:stop><x:stop position="1">${color}</x:stop></x:gradientFill></x:fill>`;
+        const read = (first: string) =>
+            auxiliary('richStyles', `<dxfs><x:dxf>${fill(first)}</x:dxf></dxfs>`);
+        const part = read(branch)();
+        expect(part?.dxfs?.dxf[0]?.fill?.gradientFill?.stops.map((s) => s.position)).toEqual([1]);
+        expect(part?.xmlDocument().root.rawStr()).toContain(branch);
+        expect(read(branch + color)()?.dxfs?.dxf[0]?.fill?.gradientFill?.stops).toHaveLength(2);
+        for (const bad of ['', color + branch + color])
+            expect(read(bad)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_RICH_STYLES' }),
+            );
+        for (const parent of ['dxfs', 'cfRule'] as const) {
+            expect(() =>
+                readXml(`<x:dxf xmlns:x="${SPREADSHEET_NS}">${fill(branch)}</x:dxf>`, (r) => {
+                    const root = r.readRoot();
+                    return readDxf(r, '/test.xml', parent, root.namespace);
+                }),
+            ).toThrowError(expect.objectContaining({ code: 'INVALID_STYLES' }));
+        }
     });
     it('差量格式错误保留原样式错误链，不套用标准样式表的颜色放宽规则', () => {
         for (const entry of [

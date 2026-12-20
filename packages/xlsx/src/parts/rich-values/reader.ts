@@ -12,6 +12,14 @@ export const RICH_TYPES = 'http://schemas.microsoft.com/office/spreadsheetml/201
 export const RICH_WEB = 'http://schemas.microsoft.com/office/spreadsheetml/2020/richdatawebimage';
 export const RICH_RELS = 'http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel';
 
+const supportRoots = new Set([
+    'arrayData',
+    'spbStructures',
+    'supportingPropertyBags',
+    'richStyleSheet',
+    'webImagesSrd',
+]);
+
 export function readPart<T>(
     part: Part,
     ns: string,
@@ -21,13 +29,7 @@ export function readPart<T>(
 ): XmlPartModel & T {
     const bytes = part.bytes();
     return readXmlBytes(bytes, (r) => {
-        const ctx = new RichReader(
-            r,
-            ns,
-            part.path,
-            code,
-            ns === RICH_WEB || (ns === RICH_TYPES && name !== 'rvTypesInfo'),
-        );
+        const ctx = new RichReader(r, ns, part.path, code, supportRoots.has(name));
         const root = r.readRoot();
         if (root.namespace !== ns || root.name !== name) ctx.fail(`Expected <${name}> in ${ns}`);
         return { ...createXmlPartBase(part, bytes), ...read(ctx, root) };
