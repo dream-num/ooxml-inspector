@@ -1,4 +1,4 @@
-# DrawingML 图表族（`c:`、`cx:`、`cs:`）专题设计
+# DrawingML 图表族（`cdr:`、`c:`、`cx:`、`cs:`）专题设计
 
 本文档记录 `@ooxml-inspector/drawingml` 中标准图表（`src/chart/`）、扩展图表（`src/chart-ex/`）与图表样式/配色（`src/chart-style.ts`、`src/chart-color-style.ts`）的刻意偏离、局部硬不变量与研究依据。通用省略、百分比词法与错误通则见 [README.md](./README.md)，完整接口签名以 `dist/*.d.ts` 为准。
 
@@ -65,3 +65,7 @@
 必填引用须按 `lnRef`、`fillRef`、`effectRef`、`fontRef` 的顺序出现，`lnRef` 与 `fillRef` 之间可插入 `lineWidthScale`。必填引用缺失或晚于规范中排在其后的字段、字段重复、未知的 `cs:` 子元素均抛出 `INVALID_CHART`。
 
 `cs:chartStyle` 直属子元素仍按第 4 级严格校验顺序。同级 `dataLabelCallout` 早于 `dataLabel` 时立即抛出 `INVALID_CHART`。
+
+## 图表绘图
+
+`ChartPart.userShapesRId` 保留关系 ID。`parseChartDrawingPart` 读取[目标部件](../../research/drawingml/chart-drawing.md)，`anchors` 按文档顺序区分相对终点和绝对尺寸。普通形状复用非视觉属性、样式、形状属性和文本模型，不执行宏或解析文字链接。图片、组合、连接符及图形框只保留对象种类，细节从 `xmlDocument()` 查看。锚点和对象位置均保留全部兼容分支、Requires 绑定和可选回退。最多嵌套 32 层，不选择生效内容或合并宿主对象。根元素错误、非法坐标、缺失必填字段或同一锚点含多个对象均报 `INVALID_CHART`。
