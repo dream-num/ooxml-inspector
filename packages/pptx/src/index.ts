@@ -310,6 +310,7 @@ export type {
 } from './parts/common-slide/index.js';
 export type {
     EmbeddedFont,
+    PhotoAlbum,
     CustomShow,
     CustomShowSlide,
     HandoutMasterIdEntry,

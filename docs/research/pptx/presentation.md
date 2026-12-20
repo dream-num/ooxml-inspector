@@ -37,6 +37,12 @@
   - `conformance`（`s:ST_ConformanceClass`：`strict` 或 `transitional`）。
 - **默认文本样式（[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §19.2.1.8）**：Strict 与 Transitional 的 `pml.xsd` 均将 `p:defaultTextStyle` 定义为 `a:CT_TextListStyle`，其内部元素顺序与约束见[绘图文本列表样式](../drawingml/main/list-styles.md)。
 
+### 相册设置
+
+[ECMA-376 第四版 Part 1 §19.2.1.24](https://ecma-international.org/publications-and-standards/standards/ecma-376/) 及 Part 1、Part 4 的 `pml.xsd` 定义了 `photoAlbum`。可选的 `bw` 与 `showCaptions` 默认均为假。`layout` 默认为 `fitToSlide`，另有 `1pic`、`2pic`、`4pic` 及其带 `Title` 后缀的形式。`frame` 的范围为 `frameStyle1` 至 `frameStyle7`，默认第一种。唯一可选子项为 `extLst`（`CT_ExtensionList`）。
+
+解包 [Open XML SDK 的 Strict 相册](https://github.com/dotnet/Open-XML-SDK/blob/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/PowerPoint/Photo%20Album3.pptx)，检查 `ppt/presentation.xml`。该文件通过第四版 Part 1 的 `pml.xsd` 校验，包含 `<p:photoAlbum layout="4pic" frame="frameStyle3"/>`，未声明两个开关。仅核对主部件，未实测 PowerPoint 重存或相册排版。
+
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
 ### 原生写出

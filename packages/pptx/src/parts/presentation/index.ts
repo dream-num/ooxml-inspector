@@ -157,6 +157,34 @@ export interface CustomShowSlide {
     readonly rId: string;
 }
 
+const PHOTO_LAYOUTS = [
+    'fitToSlide',
+    '1pic',
+    '2pic',
+    '4pic',
+    '1picTitle',
+    '2picTitle',
+    '4picTitle',
+] as const;
+const PHOTO_FRAMES = [
+    'frameStyle1',
+    'frameStyle2',
+    'frameStyle3',
+    'frameStyle4',
+    'frameStyle5',
+    'frameStyle6',
+    'frameStyle7',
+] as const;
+
+/** 相册设置（ECMA-376 Part 1 §19.2.1.24），不补默认值或推断图片。 @public */
+export interface PhotoAlbum {
+    readonly bw: boolean | undefined;
+    readonly showCaptions: boolean | undefined;
+    readonly layout: (typeof PHOTO_LAYOUTS)[number] | undefined;
+    readonly frame: (typeof PHOTO_FRAMES)[number] | undefined;
+    readonly extLst: readonly UnknownExtension[] | undefined;
+}
+
 /** 自定义放映定义。幻灯片按放映顺序排列，可重复引用同一页。 @public */
 export interface CustomShow {
     readonly name: string;
@@ -189,6 +217,7 @@ export interface PresentationPart extends XmlPartModel {
     readonly sldSz: SlideSize | undefined;
     readonly notesSz: NotesSize;
     readonly embeddedFontLst: readonly EmbeddedFont[] | undefined;
+    readonly photoAlbum: PhotoAlbum | undefined;
     readonly custDataLst: CustomerDataList | undefined;
     readonly custShowLst: readonly CustomShow[] | undefined;
     readonly defaultTextStyle: DrawingTextListStyle | undefined;
@@ -225,6 +254,24 @@ const CHILD_STAGE = new Map<string, number>([
     ['modifyVerifier', 14],
     ['extLst', 15],
 ]);
+
+function readPhotoAlbum(ctx: SlideContext, tag: XmlStartTag): PhotoAlbum {
+    const bw = ctx.bool(tag, 'bw');
+    const showCaptions = ctx.bool(tag, 'showCaptions');
+    const layout = ctx.enumAttr(tag, 'layout', PHOTO_LAYOUTS);
+    const frame = ctx.enumAttr(tag, 'frame', PHOTO_FRAMES);
+    let extLst: PhotoAlbum['extLst'];
+    ctx.sequence(
+        tag,
+        ['extLst'],
+        (child) => {
+            if (child.attr('mod') !== undefined) ctx.fail('Unexpected mod on photoAlbum/extLst');
+            extLst = ctx.extensions();
+        },
+        { pmlOnly: true },
+    );
+    return { bw, showCaptions, layout, frame, extLst };
+}
 
 function readOptionalBoolAttr(
     tag: XmlStartTag,
@@ -626,6 +673,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
     let sldSz: SlideSize | undefined;
     let notesSz: NotesSize | undefined;
     let embeddedFontLst: readonly EmbeddedFont[] | undefined;
+    let photoAlbum: PhotoAlbum | undefined;
     let custDataLst: CustomerDataList | undefined;
     let custShowLst: readonly CustomShow[] | undefined;
     let defaultTextStyle: DrawingTextListStyle | undefined;
@@ -802,6 +850,12 @@ export function parsePresentationPart(part: Part): PresentationPart {
                 case 'custShowLst':
                     custShowLst = readCustomShows(r, expectedNs, partPath);
                     break;
+                case 'photoAlbum':
+                    photoAlbum = readPhotoAlbum(
+                        new SlideContext(r, expectedNs, 'INVALID_PRESENTATION', partPath),
+                        child,
+                    );
+                    break;
                 case 'custDataLst':
                     custDataLst = readCustomerDataList(
                         new SlideContext(r, expectedNs, 'INVALID_PRESENTATION', partPath),
@@ -845,6 +899,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
         notesSz,
         embeddedFontLst,
         custShowLst,
+        photoAlbum,
         custDataLst,
         defaultTextStyle,
         serverZoom,
