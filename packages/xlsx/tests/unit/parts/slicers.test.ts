@@ -366,6 +366,12 @@ it('根扩展区分附加引用、隐藏层级与未知条目，不合并直接�
         ).slicerCaches()[0]?.extLst,
     ).toMatchObject([{ count: undefined, items: [] }]);
 });
+it('其他命名空间的同名祖先只保留在 XML 中', () => {
+    const foreign = '<f:p xmlns:f="urn:other" n="P"/>';
+    const p = cache(olap().replace('<p n="A_x0020_B"/>', foreign)).slicerCaches()[0];
+    expect(p?.data).toMatchObject({ selections: { items: [{ n: 'B', p: [] }] } });
+    expect(p?.xmlDocument().root.rawStr()).toContain(foreign);
+});
 it('非常规替代分支不作为直接项，保留所属 XML', () => {
     const body =
         alt +
@@ -389,6 +395,8 @@ it('非常规替代分支不作为直接项，保留所属 XML', () => {
     });
 });
 it.each([
+    `<data>${alt}</data>${tabular}`,
+    `<data>${alt}</data><pivotTables><pivotTable tabId="1" name="P"/></pivotTables>`,
     olap(''),
     olap(levels),
     olap(selected),
