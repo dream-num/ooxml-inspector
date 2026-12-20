@@ -14,7 +14,7 @@ import {
 } from './pivot-attributes.js';
 
 /**
- * 透视表格式或透视缓存计算项的作用区域（ECMA-376 Part 1 §18.3.1.68）。
+ * 透视表格式、字段自动排序或透视缓存计算项的作用区域（ECMA-376 Part 1 §18.3.1.68）。
  * @public
  */
 export interface PivotArea {
