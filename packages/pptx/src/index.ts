@@ -154,6 +154,7 @@ export type {
     DrawingGroupShapeLocks,
     DrawingGroupShapeProperties,
     DrawingGroupTransform2D,
+    DrawingHyperlink,
     DrawingLineProperties,
     DrawingAnimationBuild,
     DrawingAnimationTarget,
