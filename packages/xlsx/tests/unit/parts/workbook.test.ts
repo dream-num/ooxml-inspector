@@ -664,3 +664,119 @@ describe('工作簿视图标识', () => {
         },
     );
 });
+
+describe.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])('工作簿声明 %s', (ns) => {
+    const sheets = '<sheets><sheet name="A" sheetId="1" r:id="a"/></sheets>';
+    const parse = (body: string, attrs = '') =>
+        parseWorkbookPart(
+            makePart(
+                '/xl/book.xml',
+                `<workbook xmlns="${ns}" xmlns:r="${ns === SPREADSHEET_NS ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS}" ${attrs}>${body}</workbook>`,
+            ),
+        );
+
+    it('不同变体的同名声明只留在 XML 中，不参与分组、恢复设置或区块排序', () => {
+        const other = ns === SPREADSHEET_NS ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+        const w = parse(
+            `${sheets}<x:fileRecoveryPr/><x:functionGroups/><functionGroups><x:functionGroup name="X"/></functionGroups><x:oleSize ref="A1"/>`,
+            `xmlns:x="${other}"`,
+        );
+        expect(w.functionGroups?.items).toEqual([]);
+        expect(w.fileRecoveryPr).toEqual([]);
+        expect(w.oleSize).toBeUndefined();
+        expect(w.xmlDocument().findFirst('oleSize')).toBeDefined();
+    });
+
+    it('保留文件声明的符合性类别、函数分组、原始嵌入范围和多条恢复设置', () => {
+        const w = parse(
+            `${sheets}<functionGroups builtInGroupCount=" +0256 ">
+        <functionGroup name="A_x0020_B"/><functionGroup/><functionGroup name=""/><functionGroup name="A_x0020_B"/>
+        </functionGroups><calcPr/><oleSize ref="b2:C7"/>
+        <fileRecoveryPr autoRecover="0" crashSave="true" dataExtractLoad=" 1 " repairLoad="false"/>
+        <fileRecoveryPr/><extLst/>`,
+            'conformance="strict"',
+        );
+        expect(w.conformance).toBe('strict');
+        expect(w.functionGroups).toStrictEqual({
+            builtInGroupCount: 256,
+            items: [{ name: 'A B' }, { name: undefined }, { name: '' }, { name: 'A B' }],
+        });
+        expect(w.oleSize).toEqual({ ref: 'b2:C7' });
+        expect(w.fileRecoveryPr).toStrictEqual([
+            { autoRecover: false, crashSave: true, dataExtractLoad: true, repairLoad: false },
+            {
+                autoRecover: undefined,
+                crashSave: undefined,
+                dataExtractLoad: undefined,
+                repairLoad: undefined,
+            },
+        ]);
+    });
+    it('区别省略、显式空集合和显式默认值，不按命名空间推断符合性', () => {
+        const empty = parse(sheets);
+        expect(empty.conformance).toBeUndefined();
+        expect(empty.oleSize).toBeUndefined();
+        expect(empty.functionGroups).toBeUndefined();
+        expect(empty.fileRecoveryPr).toEqual([]);
+        const w = parse(
+            `${sheets}<functionGroups/><oleSize ref="XFD1048576"/>`,
+            'conformance="transitional"',
+        );
+        expect(w.conformance).toBe('transitional');
+        expect(w.oleSize?.ref).toBe('XFD1048576');
+        expect(w.functionGroups).toStrictEqual({ builtInGroupCount: undefined, items: [] });
+        expect(
+            parse(`${sheets}<functionGroups builtInGroupCount="16"/>`).functionGroups
+                ?.builtInGroupCount,
+        ).toBe(16);
+    });
+    it('忽略外部同名元素及非常规位置的兼容分支，保留 XML', () => {
+        const alt =
+            '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="urn:v"><mc:Choice Requires="v"><functionGroup name="X"/></mc:Choice></mc:AlternateContent>';
+        const w = parse(
+            `${sheets}<functionGroups>${alt}<functionGroup>${alt}</functionGroup></functionGroups><oleSize ref="A1">${alt}</oleSize><fileRecoveryPr>${alt}</fileRecoveryPr><v:fileRecoveryPr xmlns:v="urn:v"/>`,
+        );
+        expect(w.functionGroups?.items).toHaveLength(1);
+        expect(w.fileRecoveryPr).toHaveLength(1);
+        expect(w.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+    });
+    const err = expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/book.xml' });
+    it.each(['Strict', ' transitional', '', 'extended'])('拒绝未知的符合性声明 %s', (v) => {
+        expect(() => parse(sheets, `conformance="${v}"`)).toThrowError(err);
+    });
+    it.each([
+        '<functionGroups/><functionGroups/>',
+        '<functionGroups builtInGroupCount="-1"/>',
+        '<functionGroups builtInGroupCount="4294967296"/>',
+        '<functionGroups builtInGroupCount="1&#xA0;"/>',
+        '<functionGroups><x/></functionGroups>',
+        '<functionGroups><functionGroup><x/></functionGroup></functionGroups>',
+        '<oleSize ref="A1"/><oleSize ref="B2"/>',
+        '<oleSize ref="A1"><x/></oleSize>',
+        '<calcPr/><functionGroups/>',
+        '<oleSize ref="A1"/><calcPr/>',
+        '<fileRecoveryPr/><oleSize ref="A1"/>',
+        '<fileRecoveryPr/><webPublishing/>',
+        '<extLst/><fileRecoveryPr/>',
+        '<fileRecoveryPr autoRecover="on"/>',
+        '<fileRecoveryPr crashSave="2"/>',
+        '<fileRecoveryPr dataExtractLoad="1&#xA0;"/>',
+        '<fileRecoveryPr repairLoad=""/>',
+        '<fileRecoveryPr><x/></fileRecoveryPr>',
+    ])('拒绝无效声明 %s', (body) => expect(() => parse(sheets + body)).toThrowError(err));
+    it.each(['<functionGroups/>', '<oleSize ref="A1"/>', '<fileRecoveryPr/>'])(
+        '拒绝 sheets 之前的 %s',
+        (before) => expect(() => parse(before + sheets)).toThrowError(err),
+    );
+    it.each([
+        '<oleSize/>',
+        '<oleSize ref=""/>',
+        '<oleSize ref="A2:A1"/>',
+        '<oleSize ref="B0"/>',
+        '<oleSize ref="A1 B2"/>',
+    ])('拒绝无效嵌入区域 %s', (node) => {
+        expect(() => parse(sheets + node)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CELL_REF', path: '/xl/book.xml' }),
+        );
+    });
+});
