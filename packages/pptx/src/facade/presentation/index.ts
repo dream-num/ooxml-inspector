@@ -23,6 +23,7 @@ import type {
     DiagramDrawingPart,
     PartDiagnostic,
     TableStylesPart,
+    ThemeOverridePart,
     ThemePart,
 } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
@@ -96,6 +97,8 @@ export interface PresentationParts {
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
     /** 读取本演示文稿中普通图表或扩展图表的独立配色，缺少关系时返回 undefined。 */
     chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
+    /** 按需读取图表本身的主题覆盖，不合并宿主主题。 */
+    chartThemeOverride(chart: ChartPart | ChartExPart): ThemeOverridePart | undefined;
     /** 按主 Part 的母版引用顺序读取。 */
     slideMasters(): readonly SlideMasterPart[];
     /** 按母版及其版式引用顺序读取，保留重复引用。 */
@@ -149,9 +152,9 @@ function resolvePresentationPart(pkg: Package): Part {
     return part;
 }
 
-type ChartStyleKind = 'chartStyle' | 'chartColorStyle';
+type ChartRelatedKind = 'chartStyle' | 'chartColorStyle' | 'themeOverride';
 type SingleRelKind =
-    | ChartStyleKind
+    | ChartRelatedKind
     | 'authors'
     | 'commentAuthors'
     | 'comments'
@@ -160,7 +163,6 @@ type SingleRelKind =
     | 'slideLayout'
     | 'slideMaster'
     | 'theme'
-    | 'themeOverride'
     | 'viewProps'
     | 'presProps'
     | 'tableStyles';
@@ -295,9 +297,9 @@ function chartDataTarget(store: PartStore, chart: ChartPart | ChartExPart): Part
     return resolvePart(chart.rawPart, data.rId, 'externalData');
 }
 
-function chartStyleLoader<T extends DiagnosticPart>(
+function chartRelatedPartLoader<T extends DiagnosticPart>(
     store: PartStore,
-    kind: ChartStyleKind,
+    kind: ChartRelatedKind,
     parse: (part: Part) => T,
 ) {
     const loaders = new Map<ChartPart | ChartExPart, () => T | undefined>();
@@ -401,8 +403,13 @@ export class FPresentation {
                 return targets;
             },
             chartExternalData: (chart) => chartDataTarget(this.store, chart),
-            chartStyle: chartStyleLoader(this.store, 'chartStyle', parseChartStylePart),
-            chartColorStyle: chartStyleLoader(
+            chartThemeOverride: chartRelatedPartLoader(
+                this.store,
+                'themeOverride',
+                parseThemeOverridePart,
+            ),
+            chartStyle: chartRelatedPartLoader(this.store, 'chartStyle', parseChartStylePart),
+            chartColorStyle: chartRelatedPartLoader(
                 this.store,
                 'chartColorStyle',
                 parseChartColorStylePart,
