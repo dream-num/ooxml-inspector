@@ -122,8 +122,8 @@ flowchart TB
   - 下层抛出的 `DrawingMlError` 统一包装为宿主传入错误码的 `PptxError`，原始错误保留在 `cause` 中。
 - **MCE 与递归深度保护**：
   - 对象位 `<mc:AlternateContent>` 遵循[MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)，保留每个 Choice 的原始 `requires`、按作用域解析的 `requiresNamespaces` 和对象列表，缺失 Fallback 与空 Fallback 分别为 `undefined` 和 `{ objects: [] }`；组合与兼容分支共用递归深度上限 32（对齐 XLSX 绘图）。
+- [画布控件](../../research/pptx/common-slide.md#画布控件声明)按顺序进入 `CommonSlideData.controls`，省略时为 `undefined`，空列表为 `[]`。只读取控件属性、扩展和预览图片，保留关系 ID，不加载控件或合并到形状树。非法声明沿用宿主错误码。
 - **已校验位置后跳过的未建模载荷**（均可通过所属 Part 的 `xmlDocument()` 无损查看）：
-  - `<p:cSld>` 内的 `controls`；
   - `<p:bgPr>` 填充后的 `a:effectDag`；
   - `<p:graphicFrame>` 中除 `<c:chart>`、`<cx:chart>`、`<a:tbl>`、`<dgm:relIds>` 和上述 OLE 声明外的载荷。
 

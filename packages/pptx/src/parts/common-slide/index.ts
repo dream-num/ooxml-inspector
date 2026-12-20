@@ -7,7 +7,8 @@ import { readCustomerDataList } from '../shared/customer-data.js';
 import { readBackground } from './background.js';
 import type { SlideContext } from './context.js';
 import { readCanvasExtensions } from './extensions.js';
-import { readGroup } from './shape-tree.js';
+import { readControls } from './ole.js';
+import { readGroup, readPreviewPicture } from './shape-tree.js';
 import type {
     CommonSlideData,
     CommonSlideDataExtension,
@@ -24,6 +25,7 @@ export function readCommonSlideData(ctx: SlideContext, tag: XmlStartTag): Common
         ctx.fail('Expected <p:cSld>');
     const name = tag.attr('name');
     let bg: SlideBackground | undefined;
+    let controls: CommonSlideData['controls'];
     let custDataLst: CommonSlideData['custDataLst'];
     let spTree: GroupShapeObject | undefined;
     let extLst: readonly CommonSlideDataExtension[] = [];
@@ -42,6 +44,9 @@ export function readCommonSlideData(ctx: SlideContext, tag: XmlStartTag): Common
                     case 'custDataLst':
                         custDataLst = readCustomerDataList(ctx);
                         break;
+                    case 'controls':
+                        controls = readControls(ctx, (tag) => readPreviewPicture(ctx, tag));
+                        break;
                     case 'extLst':
                         extLst = readCanvasExtensions(ctx);
                         break;
@@ -56,5 +61,5 @@ export function readCommonSlideData(ctx: SlideContext, tag: XmlStartTag): Common
             throw new PptxError(errorCode, err.message, { path: partPath, cause: err });
         throw err;
     }
-    return { name, bg, spTree: ctx.required(spTree, '<spTree>'), custDataLst, extLst };
+    return { name, bg, spTree: ctx.required(spTree, '<spTree>'), custDataLst, controls, extLst };
 }
