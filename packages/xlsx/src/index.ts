@@ -353,6 +353,7 @@ export type {
 } from './parts/metadata/index.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
+    CacheVersionInfoExtension,
     DataSourceCleanExtension,
     PivotCacheDefinitionPart,
     X14PivotCacheDefinitionExtension,
