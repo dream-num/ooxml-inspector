@@ -9,6 +9,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { SlideContext } from '../common-slide/context.js';
+import { type CustomerDataList, readCustomerDataList } from '../shared/customer-data.js';
 import type { GuideListExtension } from '../shared/guides.js';
 import { type SectionListExtension, readPresentationExtensions } from './extensions.js';
 import { parseSlideId } from './slide-id.js';
@@ -188,6 +189,7 @@ export interface PresentationPart extends XmlPartModel {
     readonly sldSz: SlideSize | undefined;
     readonly notesSz: NotesSize;
     readonly embeddedFontLst: readonly EmbeddedFont[] | undefined;
+    readonly custDataLst: CustomerDataList | undefined;
     readonly custShowLst: readonly CustomShow[] | undefined;
     readonly defaultTextStyle: DrawingTextListStyle | undefined;
     /** 折算为千分之一百分点（`100000 === 100%`）。 */
@@ -624,6 +626,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
     let sldSz: SlideSize | undefined;
     let notesSz: NotesSize | undefined;
     let embeddedFontLst: readonly EmbeddedFont[] | undefined;
+    let custDataLst: CustomerDataList | undefined;
     let custShowLst: readonly CustomShow[] | undefined;
     let defaultTextStyle: DrawingTextListStyle | undefined;
     let extLst: readonly PresentationExtension[] = [];
@@ -799,6 +802,11 @@ export function parsePresentationPart(part: Part): PresentationPart {
                 case 'custShowLst':
                     custShowLst = readCustomShows(r, expectedNs, partPath);
                     break;
+                case 'custDataLst':
+                    custDataLst = readCustomerDataList(
+                        new SlideContext(r, expectedNs, 'INVALID_PRESENTATION', partPath),
+                    );
+                    break;
                 case 'defaultTextStyle':
                     defaultTextStyle = readTextListStyle(
                         r,
@@ -837,6 +845,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
         notesSz,
         embeddedFontLst,
         custShowLst,
+        custDataLst,
         defaultTextStyle,
         serverZoom,
         firstSlideNum,

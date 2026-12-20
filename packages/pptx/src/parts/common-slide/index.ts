@@ -2,6 +2,7 @@ import { DrawingMlError } from '@ooxml-inspector/drawingml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 import { isPresentationNs } from '../../common/namespace.js';
 import { PptxError } from '../../errors.js';
+import { readCustomerDataList } from '../shared/customer-data.js';
 
 import { readBackground } from './background.js';
 import type { SlideContext } from './context.js';
@@ -23,6 +24,7 @@ export function readCommonSlideData(ctx: SlideContext, tag: XmlStartTag): Common
         ctx.fail('Expected <p:cSld>');
     const name = tag.attr('name');
     let bg: SlideBackground | undefined;
+    let custDataLst: CommonSlideData['custDataLst'];
     let spTree: GroupShapeObject | undefined;
     let extLst: readonly CommonSlideDataExtension[] = [];
     try {
@@ -36,6 +38,9 @@ export function readCommonSlideData(ctx: SlideContext, tag: XmlStartTag): Common
                         break;
                     case 'spTree':
                         spTree = readGroup(ctx, child);
+                        break;
+                    case 'custDataLst':
+                        custDataLst = readCustomerDataList(ctx);
                         break;
                     case 'extLst':
                         extLst = readCanvasExtensions(ctx);
@@ -51,5 +56,5 @@ export function readCommonSlideData(ctx: SlideContext, tag: XmlStartTag): Common
             throw new PptxError(errorCode, err.message, { path: partPath, cause: err });
         throw err;
     }
-    return { name, bg, spTree: ctx.required(spTree, '<spTree>'), extLst };
+    return { name, bg, spTree: ctx.required(spTree, '<spTree>'), custDataLst, extLst };
 }

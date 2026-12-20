@@ -411,3 +411,20 @@ describe('嵌入字体声明', () => {
         );
     });
 });
+
+it.each([false, true])('演示文稿自定义数据仅保留同版关系属性 strict=%s', (strict) => {
+    const parse = (body: string) =>
+        parsePresentationPart(
+            makePresentationPart(
+                `<p:presentation xmlns:p="${strict ? PRESENTATION_STRICT_NS : PRESENTATION_NS}" xmlns:r="${strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS}" xmlns:x="${strict ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS}"><p:notesSz cx="1" cy="1"/>${body}</p:presentation>`,
+            ),
+        );
+    expect(parse('').custDataLst).toBeUndefined();
+    expect(
+        parse('<p:custDataLst><p:custData r:id=" f "/><p:tags r:id="tags"/></p:custDataLst>')
+            .custDataLst,
+    ).toStrictEqual({ custData: [{ rId: ' f ' }], tags: { rId: 'tags' } });
+    expect(() => parse('<p:custDataLst><p:tags x:id="bad"/></p:custDataLst>')).toThrowError(
+        expect.objectContaining({ code: 'INVALID_PRESENTATION' }),
+    );
+});

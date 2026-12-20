@@ -27,7 +27,7 @@ flowchart TB
 
 - **Part Model（`src/parts/*`）**：单遍流式读取单个 PresentationML Part，1:1 忠实保留声明与省略态（`undefined`）；常规子元素保持纯只读数据不持有 `XmlNode`，未建模 `<p:extLst>` 条目以独立 `XmlNode`（`UnknownExtension`）无损保留；每个 Part 级模型实现 `XmlPartModel`，提供非致命规范诊断 `diagnostics` 与懒解析缓存的 `xmlDocument()`。
 - **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`。画布对象门面按幻灯片根的 Strict / Transitional 变体展开兼容分支，保留组合层级，提供形状文本和按需关系解引用。通过 `.parts` 下钻所属 Part、备注页、版式、母版、主题与关联图表。
-- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如自定义数据列表 `custDataLst` 和非常规位置的 `<mc:AlternateContent>`）。
+- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如非常规位置的 `<mc:AlternateContent>`）。
 
 ## 2. Part Model 按需加载与缓存
 
@@ -87,8 +87,9 @@ flowchart TB
 - `GuideListExtension.guide` 保留空列表与声明顺序，每条须有无符号整数标识和颜色。正文要求标识在列表内唯一，XSD 未约束，PowerPoint [可打开重复标识并在重存时重新编号](../../research/pptx/guides.md#边界输入读取与重存)。按第 2 级保留重复标识，不补默认值，不合并视图属性中的参考线；
 - [节列表](../../research/pptx/sections.md)：`PresentationExtension` 按根级 URI 识别 `sectionLst`，保留节顺序和节内页标识顺序。每节的 `sldIdLst` 可以为空，不检查数字标识是否指向现有页，不补齐或重新分配页面。节内扩展区分省略与空列表。根据[重存实测](../../research/pptx/sections.md#边界输入读取与重存)，保留空名称与同名节。按第 4 级拒绝缺名称、缺 GUID、重复 GUID 及同一节列表内重复的页标识。GUID 按 token 去除首尾空白，忽略大小写判重。含小写十六进制字母时按第 3 级保留原大小写，向演示文稿记录 `INVALID_VALUE` 及原始属性；
 - [嵌入字体](../../research/pptx/embedded-fonts.md)：`embeddedFontLst` 省略为 `undefined`，显式空列表为 `[]`。保留字体属性、字形关系 ID 和重复声明，不依据嵌入或子集开关增删条目。
+- [自定义数据列表](../../research/pptx/customer-data.md)：`PresentationPart`、`CommonSlideData` 和 `NonVisualAppProps` 分别保留自身的 `custDataLst`。省略时为 `undefined`，空列表保留对象。`custData` 按顺序保留重复引用，`tags` 单独保留。解析时不检查目标。
 - [自定义放映](../../research/pptx/custom-shows.md)：`custShowLst` 省略为 `undefined`，显式空列表为 `[]`。每项必须声明名称、编号和 `sldLst`，允许空名称和空页列表。放映定义中的 `extLst` 同样区分省略和空列表，不接受 `mod`。正文建议编号唯一，XSD 未约束编号和名称唯一性。因[重复编号或完全同名会提示修复](../../research/pptx/custom-shows.md#边界输入读取与重存)，按第 4 级拒绝这两种情况。名称按原文比较。幻灯片关系 ID 按宿主命名空间读取，拒绝空白值，保留声明顺序和重复引用。不检查目标页或 `showPr` 引用有效性；
-- 未建模可选区块（`smartTags`、`photoAlbum`、`custDataLst`、`kinsoku`、`modifyVerifier`）：解析时校验顺序与单次出现约束后跳过，调用方可通过 `xmlDocument()` 无损读取；
+- 未建模可选区块（`smartTags`、`photoAlbum`、`kinsoku`、`modifyVerifier`）：解析时校验顺序与单次出现约束后跳过，调用方可通过 `xmlDocument()` 无损读取；
 - **第 3 级第三方兼容（[桌面 PowerPoint 16 实测](../../research/pptx/presentation.md#边界输入读取与重存)）**：
   - 放行 `<p:notesMasterIdLst>` 乱序出现在 `<p:sldIdLst>` 等后续兄弟之后、`<p:extLst>` 之前（保留 `notesMasterId` 并记录 `OUT_OF_ORDER_ELEMENT` 诊断（`element: 'notesMasterIdLst'`）；仍拒绝重复出现或位于 `<p:extLst>` 之后）；
   - 放行 `<p:sldSz>` 非空非标 `type` 值（如 `type="wide"`）：`sldSz.type` 置为 `undefined` 保持公开枚举纯净，原始值记录于 `INVALID_VALUE` 诊断（`element: 'sldSz'`、`attribute: 'type'`）的 `rawValue`（空白串仍抛错）。
@@ -118,9 +119,8 @@ flowchart TB
 - **MCE 与递归深度保护**：
   - 对象位 `<mc:AlternateContent>` 遵循[MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)，保留每个 Choice 的原始 `requires`、按作用域解析的 `requiresNamespaces` 和对象列表，缺失 Fallback 与空 Fallback 分别为 `undefined` 和 `{ objects: [] }`；组合与兼容分支共用递归深度上限 32（对齐 XLSX 绘图）。
 - **已校验位置后跳过的未建模载荷**（均可通过所属 Part 的 `xmlDocument()` 无损查看）：
-  - `<p:cSld>` 内的 `custDataLst` 与 `controls`；
+  - `<p:cSld>` 内的 `controls`；
   - `<p:bgPr>` 填充后的 `a:effectDag` 及 `a:effectLst` 中未建模的效果；
-  - `<p:nvPr>` 内的 `custDataLst`；
   - `<p:graphicFrame>` 中除 `<c:chart>`、`<cx:chart>`、`<a:tbl>`、`<dgm:relIds>` 和上述 OLE 声明外的载荷。
 
 ### 3.3 `SlidePart`（`p:sld`）
@@ -230,3 +230,4 @@ flowchart TB
 15. [modern-comments.md](../../research/pptx/modern-comments.md)：现代批注关系、锚点和回复。
 16. [legacy-comments.md](../../research/pptx/legacy-comments.md)：传统批注、作者表与隐式关系。
 17. [embedded-fonts.md](../../research/pptx/embedded-fonts.md)：嵌入字体与各字形引用。
+18. [customer-data.md](../../research/pptx/customer-data.md)：自定义数据列表与标签引用。
