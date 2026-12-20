@@ -6,6 +6,7 @@
 
 - **颜色基元**：`DrawingColor` 以 6 种 `EG_ColorChoice`（`srgbClr`、`scrgbClr`、`hslClr`、`sysClr`、`schemeClr`、`prstClr`）忠实建模，各自携带 `transforms`（覆盖全部 28 种 `EG_ColorTransform`）。对外提供 `readDrawingColor`、`readDrawingColorElement` 与 `isDrawingColorTag`。
 - **主题结构校验（`parseThemePart` → `ThemePart`）**：严格校验 `CT_OfficeStyleSheet`、`CT_BaseStyles`、`CT_ColorScheme`（12 色槽位顺序必填）、`CT_FontScheme`、`CT_FontCollection`（`latin`/`ea`/`cs` 必填与 `font*`）及 `CT_StyleMatrix`（4 类样式列表各至少 3 项）。
+- **主题覆盖**：`parseThemeOverridePart` 读取[独立的主题覆盖部件](../../research/drawingml/theme.md#主题覆盖部件)。`ThemeOverridePart` 的 `clrScheme`、`fontScheme`、`fmtScheme` 均可省略，声明时与基础主题共用内部结构校验。省略时保留 `undefined`，不合并基础主题。
 - **主题对象默认值**：`ThemePart.objectDefaults` 省略时为 `undefined`，显式空元素保留对象。[PowerPoint 重存](../../research/drawingml/theme.md#主题对象默认值)可能补出空元素。形状、线条和文本的 `spDef`、`lnDef`、`txDef` 分别保留形状属性、文本框属性、列表样式、可选样式引用与扩展，不将这些声明应用到实际对象。容器与定义各自的扩展列表区分省略和空列表。
 - **样式矩阵与效果样式**：`ThemeFormatScheme` 按文档顺序保留 `fillStyleLst`、`lnStyleLst`、`effectStyleLst` 和 `bgFillStyleLst`，样式索引与占位色 `phClr` 留给上层解析（[主题样式矩阵实测](../../research/drawingml/theme.md#原生写出)）。[Excel 重存样张](../../research/drawingml/theme.md#边界输入读取与重存)中 `effectStyleLst` 可以有第 4 项，因此仅校验至少 3 项；每项按 `type` 区分 `effectLst` 与 `effectDag`，均可携带 `scene3d` 和 `sp3d`，`effectDag` 内容由主题 `xmlDocument()` 查看。
 - **主题家族扩展（`ThemePart.extLst`）**：每个 `a:ext` 须声明 `uri`（允许空串）。仅在主题根识别 `themeFamily`（[规范与实测](../../research/drawingml/theme-family.md)）：命名空间 URI 精确匹配，GUID URI 忽略大小写匹配并保留原文；命中项要求恰有一个 `thm15:themeFamily`，`id`/`vid` 校验 `ST_Guid`，`name` 保留原文，自身 `thm15:extLst` 沿用 `DrawingExtension[]`。
