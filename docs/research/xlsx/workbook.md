@@ -2,6 +2,8 @@
 
 工作簿入口 Part 通过根关系 `/_rels/.rels` 的 `officeDocument` 关系定位，规范不要求路径固定为 `xl/workbook.xml`。`<sheets>` 同时容纳普通工作表与图表工作表，标签页顺序由文档顺序决定，类型须按 `.rels` 关系 `Type` 区分；`<workbookPr>` 的 `date1904` 读取兼容 `true`/`false`/`1`/`0` 及省略，写出时仅在为 `true` 时输出 `date1904="1"`。
 
+Excel for Mac 可无修复弹窗打开小数及其他非 `xsd:unsignedInt` 的 `workbookView/@tabRatio` 输入，重存时保留合法整数（如 `937`）而省略这些非法值。
+
 ## 规范
 
 [ECMA-376 Part 1 §18.2.19](https://ecma-international.org/publications-and-standards/standards/ecma-376/) 的 `CT_Sheet` 要求 `name` 为必填的 `ST_Xstring`。[MS-OI29500 §2.1.578](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/ebf12ea5-2bb4-4af5-ab26-563f22d3f895) 补充 Office 要求页签名在任何区域下忽略大小写后唯一。上述条款和 XSD 未给出逐字符折叠表。
@@ -24,6 +26,7 @@
 - **`<workbookPr>`（ECMA-376 Part 1 §18.2.28，`CT_WorkbookPr`）**：
   - `date1904` 为 `xsd:boolean`（合法字面量包括 `1`、`0`、`true`、`false`），省略时默认 `false`（1900 日期系统）；为 `true` 时使用 1904 日期系统。
   - 其余属性包括 `codeName`、`defaultThemeVersion`、`showObjects`（`ST_Objects`：`all`/`placeholders`/`none`）、`updateLinks`（`ST_UpdateLinks`：`userSet`/`never`/`always`）及 13 个可选布尔标志：`showBorderUnselectedTables`、`filterPrivacy`、`promptedSolutions`、`showInkAnnotation`、`backupFile`、`saveExternalLinkValues`、`hidePivotFieldList`、`showPivotChartFilter`、`allowRefreshQuery`、`publishItems`、`checkCompatibility`、`autoCompressPictures`、`refreshAllConnections`。
+- **`<workbookView>`（[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §18.2.30、Part 1 与 Part 4 附录 A.2，`CT_BookView`）**：`tabRatio` 表示工作表标签栏与水平滚动条的比例（千分比）。Strict 与 Transitional 的 XSD 均声明该属性可选，类型为 `xsd:unsignedInt`，默认值为 `600`。
 - **`<fileVersion>`（ECMA-376 Part 1 §18.2.10，`CT_FileVersion`）**：全部属性可选（`appName`、`lastEdited`、`lowestEdited`、`rupBuild`、`codeName`），其中 `codeName` 为 `ST_Guid`（大写 32 位连字符大括号格式）。
 - **`<workbookProtection>`（ECMA-376 Part 1 §18.2.29，`CT_WorkbookProtection`）**：Transitional 含旧式密码属性（`workbookPassword`、`workbookPasswordCharacterSet`、`revisionsPassword`、`revisionsPasswordCharacterSet`）；Strict 仅保留 `lockStructure`、`lockWindows`、`lockRevision` 与强哈希属性（`workbookAlgorithmName`、`workbookHashValue`、`workbookSaltValue`、`workbookSpinCount` 及 `revisions*` 对应项）。
 - **`<externalReferences>`（ECMA-376 Part 1 §18.2.9、§18.2.8，`CT_ExternalReferences` / `CT_ExternalReference`）**：容器至少包含 1 条 `<externalReference r:id="..."/>`。
@@ -82,6 +85,21 @@
 
 Excel 读取时同时接受 `xsd:boolean` 的文字形式（`true`/`false`）、数字形式（`1`/`0`）以及省略情形；写出时为 `false` 省略属性，为 `true` 统一写 `date1904="1"`。
 
+### 工作簿视图 tabRatio 边界输入读取与重存
+
+[原生数据条样张](../../../packages/xlsx/tests/fixtures/excel-native/worksheet/x14-data-bars.xlsx)的 `xl/workbook.xml` 中只有一个 `<workbookView>`，未声明 `tabRatio`。每组从该 Transitional 母本单独复制，仅添加下表所列属性，用[重存脚本](../../../.agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh)逐份打开、保存并关闭，按 SpreadsheetML 命名空间核对重存前后的属性。
+
+| 输入 | 打开 | 重存后的属性 |
+| --- | --- | --- |
+| `tabRatio="937.1446608776012"` | 无修复弹窗 | 省略 |
+| `tabRatio="937"` | 无修复弹窗 | `tabRatio="937"` |
+| `tabRatio="0.5"` | 无修复弹窗 | 省略 |
+| `tabRatio="-1"` | 无修复弹窗 | 省略 |
+| `tabRatio="abc"` | 无修复弹窗 | 省略 |
+| `tabRatio=""` | 无修复弹窗 | 省略 |
+
+规范与 Excel 的读取行为不一致。除 `937` 外，五组输入均违反 `xsd:unsignedInt` 约束，Excel 均能静默打开。仅凭重存时省略属性无法判断打开时实际采用的比例。
+
 ## Excel for Mac 16.115.3（16.115.26112915，zh_CN）实测
 
 ### Unicode 名称匹配
@@ -105,6 +123,8 @@ macOS 27.2.1（26B131，arm64），系统区域 zh_CN，首选语言 zh-Hans-CN�
 | οσ | ΟΣ、ος | 107 |
 
 ## 未实测范围
+
+`tabRatio` 的 Strict 输入、其他词法及数值边界、对象模型读数和界面显示比例均未实测。
 
 上述名称匹配在其他区域和语言（含土耳其语）、Windows、网页版与 Strict 文件中未实测。样本不足以确定完整 Unicode 比较算法或区域差异。
 

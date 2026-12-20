@@ -33,6 +33,29 @@ describe('integration: XLSX fixtures', () => {
         }
     });
 
+    it('打开带小数 tabRatio 的副本并聚合工作簿诊断', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/x14-data-bars.xlsx'));
+        const key = 'xl/workbook.xml';
+        const bytes = files[key];
+        if (!bytes) throw new Error('缺少工作簿');
+        const rawValue = '937.1446608776012';
+        files[key] = strToU8(
+            strFromU8(bytes).replace('<workbookView ', `<workbookView tabRatio="${rawValue}" `),
+        );
+        const wb = openWorkbook(zipSync(files));
+        expect(wb.parts.workbook.bookViews[0]?.tabRatio).toBeUndefined();
+        expect(wb.diagnostics()).toMatchObject([
+            {
+                code: 'INVALID_VALUE',
+                path: '/xl/workbook.xml',
+                element: 'workbookView',
+                attribute: 'tabRatio',
+                rawValue,
+            },
+        ]);
+        expect(wb.diagnostics()).toEqual(wb.parts.workbook.diagnostics);
+    });
+
     it('读取 Excel 重存的重连方式 4', () => {
         const wb = openWorkbook(loadFixture('excel-resaved/workbook/connection-reconnect.xlsx'));
         expect(wb.parts.connections()?.connections[0]?.reconnectionMethod).toBe(4);
