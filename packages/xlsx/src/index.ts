@@ -506,6 +506,8 @@ export type { PivotArea, PivotAreaReference } from './parts/shared/pivot-area.js
 export type {
     PivotAllocationMethod,
     PivotTableDefinition16Extension,
+    PivotFieldListActiveTabTopLevelEntity,
+    X15PivotTableUISettingsExtension,
     PivotTableExtension,
     X14PivotTableDefinitionExtension,
     PivotLocation,

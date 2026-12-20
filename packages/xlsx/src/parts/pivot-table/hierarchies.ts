@@ -9,7 +9,7 @@ import {
 } from '../../common/xml-attr.js';
 import { type UnknownExtension, readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import { readList } from '../shared/pivot-area.js';
-import { invalid, optional, required } from '../shared/pivot-attributes.js';
+import { invalid, optional, required, xmlToken } from '../shared/pivot-attributes.js';
 
 /**
  * OLAP 成员属性（ECMA-376 Part 1 §18.10.1.57）。位置和长度均来自文件，不从名称拆分。
@@ -79,12 +79,6 @@ export interface PivotHierarchiesUsage {
     readonly items: readonly { readonly hierarchyUsage: number }[];
 }
 
-function xmlToken<T>(parse: (value: string) => T | undefined) {
-    return (raw: string) => {
-        const value = trimXmlWs(raw);
-        return value === value.trim() ? parse(value) : undefined;
-    };
-}
 const uint = xmlToken(parseUnsignedInt);
 const int = xmlToken(parseSignedInt);
 const booleanValue = xmlToken(parseXmlBoolean);

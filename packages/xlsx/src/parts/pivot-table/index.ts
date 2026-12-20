@@ -49,6 +49,8 @@ import {
 export type {
     PivotAllocationMethod,
     PivotTableDefinition16Extension,
+    PivotFieldListActiveTabTopLevelEntity,
+    X15PivotTableUISettingsExtension,
     PivotTableExtension,
     X14PivotTableDefinitionExtension,
 } from './extensions.js';
@@ -322,7 +324,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
                     chartFormats = readChartFormats(r, child, path);
                     break;
                 case 'extLst':
-                    extLst = readPivotTableExtensions(r, path);
+                    extLst = readPivotTableExtensions(r, path, root.namespace, child.namespace);
                     break;
                 case 'filters':
                     filters = readPivotFilters(r, child, path, ctx);
