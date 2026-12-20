@@ -183,6 +183,9 @@ it.each([
     schema + map().replace('Append="0"', 'Append="&#160;0"'),
     schema + map('', '4294967296'),
     schema + map(binding + binding),
+    schema +
+        map(binding) +
+        map(binding.replace('FileBindingName=""', 'FileBindingName="other"'), '2'),
     schema + map(binding) + map(binding, '2'),
     schema + map(binding) + map(binding.replace('source', 'other'), '2'),
     schema + map(binding.replace('ConnectionID="+42"', '')),

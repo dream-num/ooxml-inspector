@@ -55,4 +55,11 @@ it('在双表样张副本中只给第二张表添加单格映射，保留 XSD，
         openWorkbook(original).worksheetAt(1)?.parts.worksheet.xmlDocument().root.rawStr(),
     );
     expect(sheet?.tables()).toEqual([]);
+
+    // 在另一份副本上让两个宿主共同指向一个目标。
+    parts['xl/worksheets/_rels/sheet1.xml.rels'] = parts['xl/worksheets/_rels/sheet2.xml.rels'];
+    const shared = openWorkbook(zipSync(parts));
+    const first = shared.worksheetAt(0)?.parts.singleXmlCells();
+    expect(first).toBeDefined();
+    expect(shared.worksheetAt(1)?.parts.singleXmlCells()).toBe(first);
 });
