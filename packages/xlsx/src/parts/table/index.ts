@@ -13,7 +13,7 @@ import {
     parseXmlBoolean,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
-import { readExtLst } from '../shared/ext-lst.js';
+import { readExtLst, readWithExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readRevisionUid } from '../shared/revision-uid.js';
 import { readAutoFilter, readSortState } from '../worksheet/auto-filter.js';
@@ -59,6 +59,7 @@ export interface XmlColumnPr {
     readonly xpath: string;
     readonly denormalized: boolean | undefined;
     readonly xmlDataType: string;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -83,6 +84,7 @@ export interface TableColumn {
     readonly calculatedColumnFormula: TableFormula | undefined;
     readonly totalsRowFormula: TableFormula | undefined;
     readonly xmlColumnPr: XmlColumnPr | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -482,10 +484,11 @@ function readTableColumn(r: XmlReader, tag: XmlStartTag, partPath: string): Tabl
     let calculatedColumnFormula: TableFormula | undefined;
     let totalsRowFormula: TableFormula | undefined;
     let xmlColumnPr: XmlColumnPr | undefined;
+    let extLst: readonly UnknownExtension[] = [];
     let lastOrder = -1;
 
     r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace)) {
+        if (child.namespace !== tag.namespace) {
             return;
         }
         const order = TABLE_COL_CHILD_ORDER.get(child.name);
@@ -512,7 +515,9 @@ function readTableColumn(r: XmlReader, tag: XmlStartTag, partPath: string): Tabl
         } else if (child.name === 'totalsRowFormula') {
             totalsRowFormula = readTableFormula(r, child, partPath);
         } else if (child.name === 'xmlColumnPr') {
-            xmlColumnPr = readXmlColumnPr(child, partPath);
+            xmlColumnPr = readXmlColumnPr(r, child, partPath);
+        } else if (child.name === 'extLst') {
+            extLst = readExtLst(r, (ns) => ns === tag.namespace, 'INVALID_TABLE', partPath);
         }
     });
 
@@ -554,10 +559,11 @@ function readTableColumn(r: XmlReader, tag: XmlStartTag, partPath: string): Tabl
         calculatedColumnFormula,
         totalsRowFormula,
         xmlColumnPr,
+        extLst,
     };
 }
 
-function readXmlColumnPr(tag: XmlStartTag, partPath: string): XmlColumnPr {
+function readXmlColumnPr(r: XmlReader, tag: XmlStartTag, partPath: string): XmlColumnPr {
     const rawMapId = tag.attr('mapId');
     const mapId = rawMapId !== undefined ? parseUnsignedInt(rawMapId) : undefined;
     if (mapId === undefined) {
@@ -594,6 +600,7 @@ function readXmlColumnPr(tag: XmlStartTag, partPath: string): XmlColumnPr {
             partPath,
         ),
         xmlDataType,
+        extLst: readWithExtLst(r, partPath, 'INVALID_TABLE', tag),
     };
 }
 

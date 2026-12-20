@@ -104,6 +104,7 @@ describe('parts/workbook (parseWorkbookPart)', () => {
         expect(parsed.externalReferences).toEqual([{ rId: 'rId10' }]);
         expect(parsed.bookViews).toEqual([
             {
+                extLst: [],
                 uid: undefined,
                 visibility: 'visible',
                 minimized: undefined,

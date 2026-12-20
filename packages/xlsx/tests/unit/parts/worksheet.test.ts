@@ -216,6 +216,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
 
         expect(r1?.cells.get(1)).toEqual({
+            extLst: [],
             ref: 'A1',
             row: 1,
             col: 1,
@@ -230,6 +231,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
         expect(r1?.cells.get(2)).toMatchObject({ ref: 'B1', t: 's', v: '0' });
         expect(r1?.cells.get(3)).toEqual({
+            extLst: [],
             ref: 'C1',
             row: 1,
             col: 3,
@@ -347,6 +349,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
         expect(ws.sheetViews).toEqual([
             {
+                extLst: [],
                 workbookViewId: 0,
                 windowProtection: undefined,
                 showFormulas: undefined,
@@ -1451,9 +1454,9 @@ describe('工作表 x14 条件格式与数据条', () => {
         <dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar>
         <extLst><ext uri="other"><x:id>ignored</x:id></ext><ext uri="${idUri}"><x:id>${id}</x:id></ext></extLst>
         </cfRule></conditionalFormatting>`;
-    function parse(body: string, base = '') {
+    function parse(body: string, base = '', ns = SPREADSHEET_STRICT_NS) {
         return parseWorksheetPart(
-            makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_STRICT_NS}"
+            makeWorksheetPart(`<worksheet xmlns="${ns}"
            xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
            xmlns:m="http://schemas.microsoft.com/office/excel/2006/main">
            <sheetData/>${base}<extLst><ext uri="{78C0D931-6437-407D-A8EE-F0AAD7539E65}">
@@ -1596,6 +1599,7 @@ describe('工作表 x14 条件格式与数据条', () => {
             expect(rules).toHaveLength(3);
             expect(rules?.[0]?.dxf).toBeUndefined();
             expect(rules?.[1]?.dxf).toStrictEqual({
+                extLst: [],
                 font: undefined,
                 numFmt: undefined,
                 fill: undefined,
@@ -1611,6 +1615,7 @@ describe('工作表 x14 条件格式与数据条', () => {
                     numFmt: { numFmtId: 172, formatCode: '0.0' },
                 },
             });
+            expect(rules?.[2]?.dxf?.extLst).toMatchObject([{ type: 'unknown', uri: 'extra' }]);
             expect(rules?.[2]?.extLst).toMatchObject([{ type: 'unknown', uri: 'rule' }]);
             expect(sheet.xmlDocument().root.rawStr()).toContain('uri="extra"');
         });
@@ -1630,6 +1635,22 @@ describe('工作表 x14 条件格式与数据条', () => {
                 protection: { locked: true, hidden: false },
             });
         });
+        it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+            '内联差量格式拒绝另一变体的直接子元素 %s',
+            (ns) => {
+                const other = ns === SPREADSHEET_NS ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+                for (const name of ['notAStyle', 'font', 'extLst']) {
+                    const body = expression(`<x:dxf><${name} xmlns="${other}"/></x:dxf>`);
+                    expect(() => parse(body, '', ns)).toThrowError(
+                        expect.objectContaining({
+                            code: 'INVALID_WORKSHEET',
+                            path: '/xl/worksheets/sheet1.xml',
+                            cause: expect.objectContaining({ code: 'INVALID_STYLES' }),
+                        }),
+                    );
+                }
+            },
+        );
         it.each([
             '<font/><font/>',
             '<protection/><font/>',
@@ -1866,7 +1887,7 @@ describe('工作表 x14 条件格式与数据条', () => {
         const sheet = parse(
             `<x:cfRule type="colorScale" priority="1"><x:colorScale><x:cfvo type="min"/><x:cfvo type="max"/><x:color rgb="FFFF0000"/><x:color rgb="FF00FF00"/></x:colorScale></x:cfRule>
             <x:cfRule type="iconSet" priority="2"><x:iconSet iconSet="3Triangles"><x:cfvo type="percent"><m:f>0</m:f></x:cfvo><x:cfvo type="percent"><m:f>33</m:f></x:cfvo><x:cfvo type="percent"><m:f>67</m:f></x:cfvo></x:iconSet></x:cfRule>
-            <x:cfRule type="expression" priority="3"><m:f>A1&gt;0</m:f><x:dxf><fill><patternFill><bgColor rgb="FFFFFF00"/></patternFill></fill></x:dxf></x:cfRule>
+            <x:cfRule type="expression" priority="3"><m:f>A1&gt;0</m:f><x:dxf><fill><patternFill><bgColor rgb="FFFFFF00"/></patternFill></fill><extLst><ext uri="inner"><x:extra/></ext></extLst></x:dxf></x:cfRule>
             <m:sqref>A1:A5</m:sqref>`,
         );
         const ext = sheet.extLst[0];
@@ -1890,7 +1911,10 @@ describe('工作表 x14 条件格式与数据条', () => {
                 priority: 3,
                 f: ['A1>0'],
                 dataBar: undefined,
-                dxf: { fill: { patternFill: { bgColor: { rgb: 'FFFFFF00' } } } },
+                dxf: {
+                    fill: { patternFill: { bgColor: { rgb: 'FFFFFF00' } } },
+                    extLst: [{ uri: 'inner' }],
+                },
             },
         ]);
         const raw = sheet.xmlDocument().root.rawStr();

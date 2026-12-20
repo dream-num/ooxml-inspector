@@ -1413,6 +1413,30 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('原生表格样张的副本区分行扩展和单元格扩展，不改变值和相邻行', () => {
+        const files = unzipSync(loadFixture('excel-native/styles/conditional-table-formats.xlsx'));
+        const key = 'xl/worksheets/sheet1.xml';
+        const bytes = files[key];
+        assert.isDefined(bytes);
+        const ext = (host: string) =>
+            `<extLst><ext uri="urn:${host}"><p:flag xmlns:p="urn:fixture" host="${host}"/></ext></extLst>`;
+        files[key] = strToU8(
+            strFromU8(bytes)
+                .replace('</c>', `${ext('cell')}</c>`)
+                .replace('</row>', `${ext('row')}</row>`),
+        );
+        const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
+        const rows = sheet?.parts.worksheet.rows;
+        const row = rows?.get(1);
+        expect(row?.extLst[0]?.node.child('flag', 'urn:fixture')?.attr('host')).toBe('row');
+        expect(row?.cells.get(1)?.extLst[0]?.node.child('flag', 'urn:fixture')?.attr('host')).toBe(
+            'cell',
+        );
+        expect(row?.cells.get(2)?.extLst).toEqual([]);
+        expect(rows?.get(2)?.extLst).toEqual([]);
+        expect(sheet?.cell('B2').value).toBe(5);
+    });
+
     it('reads conditional-table-formats.xlsx (<dxfs> conditional formatting diff & <tableStyles> defaults)', () => {
         const wb = openWorkbook(loadFixture('excel-native/styles/conditional-table-formats.xlsx'));
         const styles = wb.parts.styles();
@@ -2332,7 +2356,7 @@ describe('integration: XLSX fixtures', () => {
             tabColor: undefined,
         });
         expect(cs?.parts.chartsheet.sheetViews).toEqual([
-            { tabSelected: true, zoomScale: 137, workbookViewId: 0, zoomToFit: true },
+            { tabSelected: true, zoomScale: 137, workbookViewId: 0, zoomToFit: true, extLst: [] },
         ]);
         expect(cs?.parts.chartsheet.pageMargins).toEqual({
             left: 0.7,
