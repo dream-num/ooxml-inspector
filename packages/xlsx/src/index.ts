@@ -459,6 +459,13 @@ export type {
     PivotConditionalFormat,
     PivotChartFormat,
 } from './parts/pivot-table/formats.js';
+export type {
+    PivotHierarchy,
+    PivotMembers,
+    PivotMemberProperty,
+    PivotHierarchiesUsage,
+    X14PivotHierarchyExtension,
+} from './parts/pivot-table/hierarchies.js';
 export type { PivotArea, PivotAreaReference } from './parts/shared/pivot-area.js';
 export type {
     PivotAllocationMethod,
