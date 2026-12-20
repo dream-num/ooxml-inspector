@@ -48,6 +48,7 @@ function deck(changes: Record<string, string> = {}, strict = false) {
             (changes.masterRefs ??
                 rel('a', 'slideMaster', 'ma.xml') + rel('b', 'slideMaster', 'mb.xml')) +
             (changes.presentationTheme ?? rel('p', 'theme', 'ta.xml')) +
+            (changes.tagsRel ?? '') +
             (changes.authorsRel ?? '') +
             (changes.viewRel ?? '') +
             (changes.propsRel ?? '') +
@@ -500,5 +501,56 @@ describe('嵌入字体关系', () => {
         const pres = fonts(first + second);
         expect(pres.presentation.embeddedFontLst).toHaveLength(2);
         retry(pres.embeddedFonts, 'INVALID_PRESENTATION');
+    });
+});
+
+describe('用户定义标签', () => {
+    it.each([true, false])('区分同名关系并按目标复用，Strict=%s', (strict) => {
+        const { pres, slide } = deck(
+            {
+                tagsRel: rel('u', 'tags', 'CUSTOM.XML'),
+                slideExtras: rel('u', 'tags', 'other.xml') + rel('v', 'tags', 'custom.xml'),
+                custom: xml(
+                    'tagLst',
+                    '<p:tag name=" x " val=""/><z:tag xmlns:z="urn:test"/><p:tag name=" x " val=" &amp; "/><p:tag name="" val="3"/>',
+                    '',
+                    strict,
+                ),
+                other: xml('tagLst', '', '', strict),
+            },
+            strict,
+        );
+        const tags = pres.tags(pres.presentation.rawPart, 'u');
+        expect(tags.tags).toEqual([
+            { name: ' x ', val: '' },
+            { name: ' x ', val: ' & ' },
+            { name: '', val: '3' },
+        ]);
+        expect(pres.tags(slide.slide.rawPart, 'u').tags).toEqual([]);
+        expect(pres.tags(slide.slide.rawPart, 'v')).toBe(tags);
+        retry(() => pres.tags(deck().pres.presentation.rawPart, 'u'), 'INVALID_TAGS');
+    });
+    it.each([
+        '',
+        rel('u', 'other', 'custom.xml'),
+        rel('u', 'tags', 'missing.xml'),
+        rel('u', 'tags', 'https://example.org/u', true),
+    ])('访问时拒绝错误关系 %s', (tagsRel) => {
+        const { pres } = deck({ tagsRel, custom: xml('tagLst', '') });
+        retry(() => pres.tags(pres.presentation.rawPart, 'u'), 'INVALID_TAGS');
+    });
+    it.each([
+        xml('tags', ''),
+        '<tagLst/>',
+        ...[
+            '<p:tag val="x"/>',
+            '<p:tag name="x"/>',
+            '<p:no/>',
+            '<a:no/>',
+            '<p:tag name="" val=""><p:no/></p:tag>',
+        ].map((body) => xml('tagLst', body)),
+    ])('访问时拒绝非法标签 %s', (custom) => {
+        const { pres } = deck({ tagsRel: rel('u', 'tags', 'custom.xml'), custom });
+        retry(() => pres.tags(pres.presentation.rawPart, 'u'), 'INVALID_TAGS');
     });
 });

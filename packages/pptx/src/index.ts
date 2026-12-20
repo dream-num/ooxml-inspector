@@ -382,6 +382,7 @@ export type {
     NotesTextViewProperties,
     ViewGuide,
 } from './parts/view-properties/index.js';
+export type { TagsPart, UserDefinedTag } from './parts/tags/index.js';
 export type {
     LegacyComment,
     LegacyCommentAuthor,

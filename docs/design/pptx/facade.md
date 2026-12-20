@@ -68,6 +68,7 @@ export interface PresentationParts {
     presentationProperties(): PresentationPropertiesPart | undefined;
     authors(): AuthorsPart | undefined;
     legacyCommentAuthors(): LegacyCommentAuthorsPart | undefined;
+    tags(source: Part, rId: string): TagsPart;
     viewProperties(): ViewPropertiesPart | undefined;
     tableStyles(): TableStylesPart | undefined;
     chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
@@ -101,6 +102,7 @@ export class FPresentation {
 - `pres.parts.embeddedFonts()` 按 `embeddedFontLst` 中各字体的常规、粗体、斜体、粗斜体声明顺序定位内部 `font` 关系目标，省略的字形跳过，保留重复引用。无声明返回空数组，成功后缓存。缺失关系、错误类型、外部目标或目标不存在时抛出 `INVALID_PRESENTATION`，失败可重试。不解析字体数据。
 - `pres.parts.authors()` 仅沿主 Part 的现代批注作者内部关系读取。无关系返回 `undefined`。多条关系、外部目标、缺失目标或作者结构错误在访问时抛出 `PptxError('INVALID_AUTHORS')`。
 - `pres.parts.legacyCommentAuthors()` 仅读取主 Part 的传统 `commentAuthors` 内部关系。无关系返回 `undefined`，多条关系、外部目标、缺失目标或非法声明在访问时抛出 `PptxError('INVALID_COMMENT_AUTHORS')`。
+- `pres.parts.tags(source, rId)` 使用声明所在部件的 `rawPart` 和 `custDataLst.tags.rId`，沿包内 `tags` 关系按需读取，按目标复用。不同包的来源、关系错误、缺失目标或非法标签声明抛出 `PptxError('INVALID_TAGS')`。不按名称去重或跨部件合并。
 - `pres.parts.viewProperties()` 按主 Part 的 `viewProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或视图结构错误在访问时抛出 `PptxError('INVALID_VIEW_PROPERTIES')`。
 - `pres.parts.chartExternalData(chart)` 只接受本演示文稿实际加载的普通或扩展图表。按 [`externalData` 的显式引用](../../research/pptx/chart-relationships.md#嵌入工作簿关系)查找图表自身的 `package` 或 `oleObject` 关系，返回原始 OPC `Part`，不解析载荷。两份规范正文列出 Transitional 地址，读取器沿用演示文稿的关系匹配规则，兼容 Strict 地址。省略声明或关系合法但指向外部时返回 `undefined`。外来图表、关系缺失或类型错误按图表路径抛出 `DrawingMlError('INVALID_CHART')`，内部目标缺失时报告目标路径。
 - `pres.parts.chartStyle(chart)` 和 `chartColorStyle(chart)` 只接受本演示文稿实际加载的普通或扩展图表实例。分别沿图表自身的[样式与配色关系](../../research/pptx/chart-relationships.md)查找目标。每类合计只允许一条内部关系，缺少时返回 `undefined`。外来图表、同类多条关系（含跨年份重复）、外部或缺失目标在访问时抛出 `DrawingMlError('INVALID_CHART')`。不同图表引用同一路径时共享同类实例，不应用样式。

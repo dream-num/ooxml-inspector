@@ -37,6 +37,7 @@ flowchart TB
 | `ppt/presProps.xml` | `PresentationPropertiesPart` | `pres.parts.presentationProperties()` | 首次调用按主 Part 的 `presProps` 关系加载 |
 | `ppt/comments/comment*.xml` | `LegacyCommentsPart` | `slide.parts.legacyComments()` | 按需沿当前页的 comments 关系读取 |
 | `ppt/commentAuthors.xml` | `LegacyCommentAuthorsPart` | `pres.parts.legacyCommentAuthors()` | 按需沿主 Part 的 commentAuthors 关系读取 |
+| `ppt/tags/tag*.xml` | `TagsPart` | `pres.parts.tags(source, rId)` | 按声明所在部件和关系 ID 读取[用户定义标签](../../research/pptx/customer-data.md) |
 | `ppt/comments/modernComment*.xml` | `ModernCommentsPart` | `slide.parts.modernComments()` | 首次调用按幻灯片的显式引用加载，按路径复用 |
 | `ppt/authors.xml` | `AuthorsPart` | `pres.parts.authors()` | 首次调用按主 Part 的现代批注作者关系加载 |
 | `ppt/viewProps.xml` | `ViewPropertiesPart` | `pres.parts.viewProperties()` | 首次调用按主 Part 的 `viewProps` 关系加载 |
