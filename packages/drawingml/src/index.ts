@@ -161,6 +161,7 @@ export type {
     DrawingBlip,
     DrawingBlipExtension,
     DrawingUseLocalDpiExtension,
+    DrawingSvgBlipExtension,
 } from './main/blip.js';
 export type { DrawingBlipEffect } from './main/blip-effects.js';
 export type {
