@@ -33,16 +33,45 @@ describe('integration: XLSX fixtures', () => {
         }
     });
 
-    it('打开带小数 tabRatio 的副本并聚合工作簿诊断', () => {
+    function workbookCopy() {
         const files = unzipSync(loadFixture('excel-native/worksheet/x14-data-bars.xlsx'));
         const key = 'xl/workbook.xml';
         const bytes = files[key];
         if (!bytes) throw new Error('缺少工作簿');
-        const rawValue = '937.1446608776012';
-        files[key] = strToU8(
-            strFromU8(bytes).replace('<workbookView ', `<workbookView tabRatio="${rawValue}" `),
+        const open = (raw: string) => openWorkbook(zipSync({ ...files, [key]: strToU8(raw) }));
+        return { original: strFromU8(bytes), open };
+    }
+
+    it('打开工作簿时读取分组、嵌入范围与恢复声明，损坏的声明在打开时报错', () => {
+        const { original, open } = workbookCopy();
+        const xml = original
+            .replace('<workbook ', '<workbook conformance="transitional" ')
+            .replace(
+                '</sheets>',
+                '</sheets><functionGroups><functionGroup name="Group"/></functionGroups>',
+            )
+            .replace('<extLst>', '<oleSize ref="A1:C3"/><fileRecoveryPr crashSave="1"/><extLst>');
+        const model = open(xml).parts.workbook;
+        expect(model).toMatchObject({
+            conformance: 'transitional',
+            functionGroups: { items: [{ name: 'Group' }] },
+            oleSize: { ref: 'A1:C3' },
+            fileRecoveryPr: [{ crashSave: true }],
+        });
+        expect(() => open(xml.replace('crashSave="1"', 'crashSave="bad"'))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/workbook.xml' }),
         );
-        const wb = openWorkbook(zipSync(files));
+        expect(() => open(xml.replace('A1:C3', 'C3:A1'))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CELL_REF', path: '/xl/workbook.xml' }),
+        );
+    });
+
+    it('打开带小数 tabRatio 的副本并聚合工作簿诊断', () => {
+        const { original, open } = workbookCopy();
+        const rawValue = '937.1446608776012';
+        const wb = open(
+            original.replace('<workbookView ', `<workbookView tabRatio="${rawValue}" `),
+        );
         expect(wb.parts.workbook.bookViews[0]?.tabRatio).toBeUndefined();
         expect(wb.diagnostics()).toMatchObject([
             {
