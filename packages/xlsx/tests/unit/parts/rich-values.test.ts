@@ -91,6 +91,23 @@ describe('富值关系与加载边界', () => {
         expect(p.richValueTypes()?.path).toBe('/custom/t.xml');
         expect(p.richValueRels()?.rel).toEqual([{ rId: 'rId1' }]);
     });
+    it('直连富值仍检查元数据关系，但不依赖其正文', () => {
+        const type = `${OFFICE_REL_NS}/sheetMetadata`;
+        const missing = book(all + relation(type, 'absent.xml', 'm'));
+        expect(() => missing.richValueData()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_METADATA', path: '/custom/absent.xml' }),
+        );
+        const duplicate = book(all + meta + relation(type, 'm.xml', 'm2'));
+        expect(() => duplicate.richValueTypes()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_METADATA', path: '/custom/w.xml' }),
+        );
+        const malformed = book(all + meta, { 'm.xml': '<bad/>' });
+        expect(malformed.richValueData()?.count).toBe(1);
+        expect(() => malformed.metadata()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_METADATA', path: '/custom/m.xml' }),
+        );
+        expect(malformed.richValueTypes()?.path).toBe('/custom/t.xml');
+    });
     it('工作簿直连目标可用时仍报告下级关系悬空', () => {
         const p = book(all, {}, { 'd.xml': relation(imageRel, 'absent.xml') });
         expect(p.richValueData()?.path).toBe('/custom/d.xml');
@@ -277,6 +294,7 @@ describe('富值结构错误仅在访问对应部件时报告', () => {
         structures('<s><k n="a"/></s>'),
         structures('<s t="a"><k/></s>'),
         structures('<s t="a"><k n="a"/><k n="_x0041_"/></s>'),
+        structures('<s t="a"><k n="Σ"/><k n="σ"/></s>'),
         structures('<s t="a"><k n="a" t="x"/></s>'),
         structures('<s t="a"><k n="a"><bad/></k></s>'),
         structures('<s t="a"><k xmlns="urn:foo" n="a"/></s>'),
