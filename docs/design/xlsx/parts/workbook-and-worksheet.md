@@ -18,6 +18,10 @@
 
 ## 3. 工作表数据与高级区块
 
+- **传统批注框**。`ws.parts.legacyDrawing()` 沿工作表 `legacyDrawing` 的显式关系读取 [VML 部件](../../../research/xlsx/comments.md#传统批注框)。无引用返回 `undefined`。不从 `legacyDrawingHF` 或其他关系猜测目标。引用的关系缺失、类型不符、指向外部、目标缺失或已建模声明损坏均在调用时抛 `INVALID_VML_DRAWING`，底层 XML 语法错误透出 `XmlError`。
+  - `VmlDrawingPart.shapes` 只列出根下的 `v:shape`，保留 ID、样式原文及各个 `ClientData`。对象类型为 `Note` 时，按原序保留位置、锚点和开关声明，包括重复项。行列按无界整数校验，保留文本以免丢失精度。锚点按字符串保留，不推算几何位置。
+  - 其他对象只记录类型，分组、控件细节和未建模的分支可经 `xmlDocument()` 检查。批注正文由 `ws.parts.comments()` 独立加载，不在两份部件间推断配对。
+
 - **稀疏索引与省略坐标补算（`WorksheetPart.rows`）**：为建立稀疏索引，工作表解析器按顺序推算省略的 `row/@r` 和 `c/@r`（该输入在 Excel 中[未实测](../../../research/xlsx/worksheet/cells.md#未实测范围)，原始属性可经 `WorksheetPart.xmlDocument()` 核对）。
 - **单元格公式（`CellFormula.text`）**：保留解码后的正文，包括前导等号与空格。[前导等号实测](../../../research/xlsx/worksheet/formulas.md#公式正文的前导等号)中，单个前导等号符合 XSD 字符串类型，超出表达式文法，Excel 无弹窗重算。按第 2 级读取，沿用排序区域简写的诊断方式，首个非空格字符为 `=` 时每个 `<f>` 记一条 `INVALID_VALUE`（`element: 'f'`，省略 `attribute`，`rawValue` 为完整正文），不在此层解析表达式。
 - **合并计算（`WorksheetPart.dataConsolidate`）**：`startLabels` 与 `leftLabels` 分开保留以对照重存差异；校验 `dataRefs.items` 的名称或工作表+区域组合与坐标，保留外部 `rId`，不解析来源（[合并计算实测](../../../research/xlsx/worksheet/data-consolidate.md)）。
