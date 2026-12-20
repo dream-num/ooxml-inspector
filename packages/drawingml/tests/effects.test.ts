@@ -27,6 +27,7 @@ describe('绘图效果列表与外阴影', () => {
         expect(properties('<a:effectDag/>').effectLst).toBeUndefined();
         expect(properties('<a:effectLst/>').effectLst).toStrictEqual({
             glow: undefined,
+            innerShdw: undefined,
             outerShdw: undefined,
             softEdge: undefined,
         });
@@ -160,6 +161,34 @@ describe('绘图发光与柔化边缘', () => {
         ]),
     ])('拒绝非法的发光或柔化边缘声明 %#', (body) => {
         expect(() => properties(`<a:effectLst>${body}</a:effectLst>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
+        );
+    });
+});
+
+describe('内阴影', () => {
+    it.each([false, true])('保留零值、角度上界、颜色变换及独立外阴影 strict=%s', (strict) => {
+        const effects = properties(
+            `<a:effectLst><a:innerShdw blurRad="0" dist="0" dir="21599999">${color}</a:innerShdw>
+ <a:outerShdw dist="22">${color}</a:outerShdw></a:effectLst>`,
+            strict,
+        ).effectLst;
+        expect(effects?.innerShdw).toStrictEqual({
+            blurRad: 0,
+            dist: 0,
+            dir: 21599999,
+            color: { type: 'schemeClr', val: 'phClr', transforms: [{ type: 'alpha', val: 50000 }] },
+        });
+        expect(effects?.outerShdw?.dist).toBe(22);
+    });
+    it.each([
+        '<a:innerShdw/>',
+        `<a:innerShdw>${color}${color}</a:innerShdw>`,
+        ...['blurRad="-1"', 'dist="27273042316901"', 'dir="21600000"'].map(
+            (attr) => `<a:innerShdw ${attr}>${color}</a:innerShdw>`,
+        ),
+    ])('拒绝不合法的内阴影 %s', (xml) => {
+        expect(() => properties(`<a:effectLst>${xml}</a:effectLst>`)).toThrowError(
             expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
         );
     });

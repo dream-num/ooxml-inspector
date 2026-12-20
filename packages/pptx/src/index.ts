@@ -142,6 +142,7 @@ export type {
     DrawingCustomGeometry,
     DrawingEffectList,
     DrawingGlow,
+    DrawingInnerShadow,
     DrawingOuterShadow,
     DrawingSoftEdge,
     DrawingEmbeddedWavAudioFile,

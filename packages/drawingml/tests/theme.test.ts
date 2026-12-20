@@ -385,7 +385,12 @@ describe('主题效果样式', () => {
             scene3d: undefined,
             sp3d: undefined,
             type: 'effectLst',
-            effectLst: { glow: undefined, outerShdw: undefined, softEdge: undefined },
+            effectLst: {
+                glow: undefined,
+                innerShdw: undefined,
+                outerShdw: undefined,
+                softEdge: undefined,
+            },
         });
         expect(values[3]).toEqual(values[0]);
     });

@@ -174,6 +174,7 @@ export { readDrawingEffectList } from './main/effects.js';
 export type {
     DrawingEffectList,
     DrawingGlow,
+    DrawingInnerShadow,
     DrawingOuterShadow,
     DrawingSoftEdge,
 } from './main/effects.js';

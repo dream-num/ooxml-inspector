@@ -1396,3 +1396,24 @@ describe('第三方图表非标兼容与 PartDiagnostic（#178 / #177 #3）', ()
         );
     });
 });
+
+it('柱形系列保留内阴影声明，不补距离和方向', () => {
+    const part =
+        parseChartXml(`<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+ <c:chart><c:plotArea><c:barChart><c:barDir val="col"/><c:ser><c:idx val="0"/><c:order val="0"/>
+ <c:spPr><a:effectLst><a:innerShdw blurRad="114300"><a:schemeClr val="accent1"/></a:innerShdw></a:effectLst></c:spPr>
+ </c:ser><c:axId val="1"/><c:axId val="2"/></c:barChart></c:plotArea></c:chart></c:chartSpace>`);
+    expect(part.chart.plotArea.charts[0]?.ser[0]).toMatchObject({
+        spPr: {
+            effectLst: {
+                innerShdw: {
+                    blurRad: 114300,
+                    dist: undefined,
+                    dir: undefined,
+                    color: { type: 'schemeClr', val: 'accent1' },
+                },
+                outerShdw: undefined,
+            },
+        },
+    });
+});

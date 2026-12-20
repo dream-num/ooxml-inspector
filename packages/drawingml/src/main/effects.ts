@@ -15,6 +15,18 @@ import { parsePositiveCoordinate } from './geometry.js';
 import { RECT_ALIGNMENTS, readToken } from './tokens.js';
 
 /**
+ * 内阴影（`a:innerShdw`，ECMA-376 Part 1 §20.1.8.40）。
+ * 半径和距离为 EMU，方向为 1/60000 度。
+ * @public
+ */
+export interface DrawingInnerShadow {
+    readonly blurRad: number | undefined;
+    readonly dist: number | undefined;
+    readonly dir: number | undefined;
+    readonly color: DrawingColor;
+}
+
+/**
  * 外阴影（`a:outerShdw`，ECMA-376 Part 1 §20.1.8.45）。
  * 半径和距离为 EMU，方向和倾斜角为 1/60000 度，缩放以千分之一百分点表示。
  * @public
@@ -55,6 +67,7 @@ export interface DrawingSoftEdge {
  */
 export interface DrawingEffectList {
     readonly glow: DrawingGlow | undefined;
+    readonly innerShdw: DrawingInnerShadow | undefined;
     readonly outerShdw: DrawingOuterShadow | undefined;
     readonly softEdge: DrawingSoftEdge | undefined;
 }
@@ -79,6 +92,7 @@ export function readDrawingEffectList(
 ): DrawingEffectList {
     let previous = -1;
     let glow: DrawingGlow | undefined;
+    let innerShdw: DrawingInnerShadow | undefined;
     let outerShdw: DrawingOuterShadow | undefined;
     let softEdge: DrawingSoftEdge | undefined;
     r.readChildren((child) => {
@@ -101,6 +115,11 @@ export function readDrawingEffectList(
                         : parsePositiveCoordinate(raw, '<a:glow rad>', errorCode, partPath),
                 color: readDrawingColor(r, dmlNs, 'a:glow', errorCode, partPath),
             };
+        } else if (child.name === 'innerShdw') {
+            innerShdw = {
+                ...readShadowAttributes(child, errorCode, partPath),
+                color: readDrawingColor(r, dmlNs, 'a:innerShdw', errorCode, partPath),
+            };
         } else if (child.name === 'outerShdw') {
             outerShdw = readOuterShadow(r, child, dmlNs, errorCode, partPath);
         } else if (child.name === 'softEdge') {
@@ -122,7 +141,25 @@ export function readDrawingEffectList(
             });
         }
     });
-    return { glow, outerShdw, softEdge };
+    return { glow, innerShdw, outerShdw, softEdge };
+}
+
+function readShadowAttributes(tag: XmlStartTag, errorCode: DrawingMlErrorCode, partPath: string) {
+    function coordinate(name: 'blurRad' | 'dist') {
+        const raw = tag.attr(name);
+        return raw === undefined
+            ? undefined
+            : parsePositiveCoordinate(raw, `<a:${tag.name} ${name}>`, errorCode, partPath);
+    }
+    const dir = tag.attr('dir');
+    return {
+        blurRad: coordinate('blurRad'),
+        dist: coordinate('dist'),
+        dir:
+            dir === undefined
+                ? undefined
+                : parsePositiveFixedAngle(dir, `<a:${tag.name} dir>`, errorCode, partPath),
+    };
 }
 
 function readOuterShadow(
@@ -132,12 +169,6 @@ function readOuterShadow(
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingOuterShadow {
-    function coordinate(name: 'blurRad' | 'dist') {
-        const raw = tag.attr(name);
-        return raw === undefined
-            ? undefined
-            : parsePositiveCoordinate(raw, `<a:outerShdw ${name}>`, errorCode, partPath);
-    }
     function scale(name: 'sx' | 'sy') {
         const raw = tag.attr(name);
         return raw === undefined
@@ -157,15 +188,9 @@ function readOuterShadow(
             ? undefined
             : parseSignedInt(raw, `<a:outerShdw ${name}>`, errorCode, partPath, -5399999, 5399999);
     }
-    const dir = tag.attr('dir');
     const rot = tag.attr('rotWithShape');
     return {
-        blurRad: coordinate('blurRad'),
-        dist: coordinate('dist'),
-        dir:
-            dir === undefined
-                ? undefined
-                : parsePositiveFixedAngle(dir, '<a:outerShdw dir>', errorCode, partPath),
+        ...readShadowAttributes(tag, errorCode, partPath),
         sx: scale('sx'),
         sy: scale('sy'),
         kx: skew('kx'),
