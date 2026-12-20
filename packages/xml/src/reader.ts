@@ -10,7 +10,8 @@ const XMLNS_URI = 'http://www.w3.org/2000/xmlns/';
 const DEFAULT_CHUNK_SIZE = 16384;
 const EMPTY_ATTRS: readonly XmlAttr[] = [];
 const TEXT_ENCODER = new TextEncoder();
-const TEXT_DECODER = new TextDecoder();
+// 复制文本和属性值时，开头的 U+FEFF 属于内容，不能作为文档 BOM 剥离。
+const TEXT_DECODER = new TextDecoder('utf-8', { ignoreBOM: true });
 
 /**
  * 复制字符串使其脱离 V8 等引擎的 `SlicedString` 父串引用，防止保留小型子树时把整篇大 XML 文档留在堆中。
