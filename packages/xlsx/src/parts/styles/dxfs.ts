@@ -3,12 +3,13 @@ import type { XmlReader } from '@ooxml-inspector/xml';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
-import { type UnknownExtension, readExtLst } from '../shared/ext-lst.js';
+import { readExtLst } from '../shared/ext-lst.js';
 import { MC_NS } from '../shared/mce.js';
 import { readCellAlignment } from './alignment.js';
 import type { CellAlignment } from './alignment.js';
 import { readBorder } from './borders.js';
 import type { Border } from './borders.js';
+import { type DxfExtension, complementReader } from './complements.js';
 import { readFill } from './fills.js';
 import type { Fill } from './fills.js';
 import { readFont } from './fonts.js';
@@ -29,7 +30,7 @@ export interface Dxf {
     readonly alignment: CellAlignment | undefined;
     readonly border: Border | undefined;
     readonly protection: CellProtection | undefined;
-    readonly extLst: readonly UnknownExtension[];
+    readonly extLst: readonly DxfExtension[];
 }
 
 const DXF_CHILD_ORDER = new Map<string, number>([
@@ -70,7 +71,7 @@ export function readDxf(
     let alignment: CellAlignment | undefined;
     let border: Border | undefined;
     let protection: CellProtection | undefined;
-    let extLst: readonly UnknownExtension[] = [];
+    let extLst: readonly DxfExtension[] = [];
     let lastOrder = -1;
     let smlNs = hostNs;
 
@@ -134,7 +135,13 @@ export function readDxf(
                 protection = readCellProtection(child, partPath);
                 break;
             case 'extLst':
-                extLst = readExtLst(r, (ns) => ns === smlNs, 'INVALID_STYLES', partPath);
+                extLst = readExtLst(
+                    r,
+                    (ns) => ns === smlNs,
+                    'INVALID_STYLES',
+                    partPath,
+                    parent === 'dxfs' ? complementReader('DXFComplement', partPath) : undefined,
+                );
                 break;
         }
     });

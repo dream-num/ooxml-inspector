@@ -43,6 +43,7 @@ flowchart TB
 | `xl/workbook.xml` | `WorkbookPart` | `wb.parts.workbook` | `openWorkbook()` 时流式解析 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/sharedStrings.xml` | `SharedStringsPart` | `wb.parts.sharedStrings()` | 首次调用或 `t="s"` 格读值；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/styles.xml` | `StylesPart` | `wb.parts.styles()` | 首次样式查询；`FWorkbook` 缓存 | [parts/styles.md](./parts/styles.md) |
+| `xl/featurePropertyBag/featurePropertyBag.xml` | `FeaturePropertyBagsPart` | `wb.parts.featurePropertyBags()` | 工作簿关系，独立于样式按需加载 | [功能属性包](./parts/feature-property-bags.md) |
 | `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次访问该表；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/chartsheets/sheet*.xml` | `ChartsheetPart` | `cs.parts.chartsheet` | 首次访问该表；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/tables/table*.xml` | `TablePart` | `ws.parts.tables()` | 首次表格查询；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
