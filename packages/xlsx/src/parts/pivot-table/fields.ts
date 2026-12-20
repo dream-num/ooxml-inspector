@@ -1,4 +1,5 @@
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import type { PivotArea } from '../shared/pivot-area.js';
 
 /**
  * 透视表字段（§18.10.1.69），按 pivotFields 中的原始位置排列。
@@ -56,6 +57,8 @@ export interface PivotField {
     readonly items:
         | { readonly count: number | undefined; readonly items: readonly PivotFieldItem[] }
         | undefined;
+    /** 自动排序范围（§18.10.1.1），保留区域和原始引用，省略时为 undefined。 */
+    readonly autoSortScope: { readonly pivotArea: PivotArea } | undefined;
     readonly extLst: readonly UnknownExtension[];
 }
 

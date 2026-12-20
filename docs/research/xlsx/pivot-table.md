@@ -14,7 +14,7 @@
 - §18.10.1.69、§18.10.1.45、§18.10.1.29 区分字段、字段成员与轴上的字段引用。`item@x` 为无符号整数，`field@x` 为有符号整数。对于非 OLAP 表，行列字段的轴声明对应 `rowFields`、`colFields` 中的索引，报表筛选和值字段对应 `pageFields`、`dataFields` 中的 `fld`。参见 [MS-OI29500 §2.1.783](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/991b9d72-7f54-4454-ac78-01c6f4e5249b)。
 - §18.10.1.44、§18.10.1.17、§18.10.1.84 及 `CT_I`、`CT_X` 允许行列项目 `i` 含零个或多个 `x`。每个 `x` 的 `v` 为可选的有符号整数，默认值为 0。
 - §18.10.1.62 的 `pageField` 使用有符号的 `fld`、`hier` 和无符号的 `item`。§18.10.1.22 的 `dataField` 要求无符号的 `fld`，`subtotal` 默认 `sum`，`showDataAs` 默认 `normal`。§18.10.1.74 的 `pivotTableStyleInfo` 保存样式名称及行列显示开关。
-- 附录 A.2 中的字段集合、成员集合及行列项目集合都允许省略 `count`（`unsignedInt`），容器一旦出现，至少要有一个对应子元素。`CT_PivotField` 中的 `items`、`autoSortScope` 和 `extLst` 各自可省略，按此顺序出现。`CT_PageField`、`CT_DataField` 各允许末尾的 `extLst`。
+- 附录 A.2 中的字段集合、成员集合及行列项目集合都允许省略 `count`（`unsignedInt`），容器一旦出现，至少要有一个对应子元素。`CT_PivotField` 中的 `items`、`autoSortScope` 和 `extLst` 各自可省略，按此顺序出现。§18.10.1.1 定义自动排序范围，`CT_AutoSortScope` 要求其中恰有一个 `pivotArea`。`CT_PageField`、`CT_DataField` 各允许末尾的 `extLst`。
 - `CT_pivotTableDefinition` 的 `dataOnRows` 默认为 false，`dataPosition` 为可选的无符号整数。版本号为 `unsignedByte`，`AG_AutoFormat` 包含一个无符号整数和六个布尔属性。`CT_PivotTableStyle` 的名称为普通字符串。
 
 ## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
@@ -51,11 +51,22 @@ end tell
 
 双值副本由 `set pivot field orientation of pivot field "Amount" of pt to orient as data field` 得到。在各自副本上分别执行 `set calculation of data field 2 of pt to pivot field calculation percent of total` 和 `set pivot field orientation of data pivot field of pt to orient as row field`。
 
+### 自动排序范围
+
+在[双值百分比样张](../../../packages/xlsx/tests/fixtures/excel-native/worksheet/pivot-table-percent.xlsx)的两个副本中，用 AppleScript 对第一张透视表的 Region 行字段执行 `auto sort`，分别指定以下排序字段。两份文件都写出 `sortType="descending"`。
+
+| 排序字段 | 第一个 `pivotField` 的写出结果 |
+| --- | --- |
+| [Region 标签](../../../packages/xlsx/tests/fixtures/excel-native/worksheet/pivot-sort-label.xlsx) | 无 `autoSortScope` |
+| [第二个值字段“求和项:Amount2”](../../../packages/xlsx/tests/fixtures/excel-native/worksheet/pivot-sort-value.xlsx) | `autoSortScope/pivotArea` 写出 `dataOnly="0"`、`outline="0"` 和 `fieldPosition="0"`。唯一的 `reference` 写出 `field="4294967294"`、`count="1"`、`selected="0"`，内含 `<x v="1"/>` |
+
+重新打开脱敏副本，`auto sort order` 均为降序，`auto sort field` 分别为 Region 和求和项:Amount2。重存后两份透视表定义各自仅改变了 `cacheId`。
+
 ### 边界输入读取与重存
 
 重新打开筛选样张，Excel 对象模型读得一个行字段、一个页字段和一个数据字段。重存前后 `location` 的六个属性相同，`cacheId` 从 39 变为 46。
 
-1. 用 Excel 分别打开并重存上表中带链接的四个样张、双行字段样张和一份合成输入。合成输入只将列字段样张第一个行项目的 `<x/>` 改为 `<x v="0"/>`。六组的 cacheId 都改变了，且各自仍与工作簿声明一致。按元素顺序比较透视表定义的标签、属性和文本，除 cacheId 外仅合成输入的显式零被省略。
+1. 用 Excel 分别打开并重存“原生写出”一节表中带链接的四个样张、双行字段样张和一份合成输入。合成输入只将列字段样张第一个行项目的 `<x/>` 改为 `<x v="0"/>`。六组的 cacheId 都改变了，且各自仍与工作簿声明一致。按元素顺序比较透视表定义的标签、属性和文本，除 cacheId 外仅合成输入的显式零被省略。
 2. 用 openpyxl 3.1.3 的 `load_workbook` 和 `save` 分别重存这四份文件。用 Excel 再打开，四种字段的数量、A7:D15 读数及第一个值字段的汇总函数都与对应原件一致。该范围只覆盖行布局样张的一部分。
 3. openpyxl 对原先省略的汇总和显示方式写出 `sum` 和 `normal`，Excel 再保存时又省略这些默认值。四份文件的透视表根节点原有两个扩展，openpyxl 重存后为零，Excel 再重存后只有一个。读数一致仍伴有扩展丢失。
 4. 未入库第三方透视表工作簿样本中的 `<location ref="$A$3:$I$9"/>` 在同版本 Excel for Mac 中**无修复弹窗打开**，透视表保持完整，重存后规范化为 `<location ref="A3:I9" .../>`。
