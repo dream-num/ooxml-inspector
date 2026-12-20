@@ -834,8 +834,22 @@ describe('透视表 OLAP 层次、成员和行列引用', () => {
         expect(table?.colHierarchiesUsage?.items[0]?.hierarchyUsage).toBe(-2147483648);
         expect(table?.pivotHierarchies?.items[0]?.extLst[1]?.type).toBe('unknown');
     });
+    it('非常规位置的兼容性分支保留在 XML 中，不展开为成员', () => {
+        const alt =
+            '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:q="urn:q"><mc:Choice Requires="q"><member name="extra"/></mc:Choice></mc:AlternateContent>';
+        const xml = definition(
+            location + plainHierarchy(`<members><member name="A">${alt}</member></members>`),
+        );
+        const t = worksheet(xml).parts.pivotTables()[0];
+        expect(t?.pivotHierarchies?.items[0]?.members[0]?.items).toEqual([{ name: 'A' }]);
+        expect(t?.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+    });
     it.each([
         '<pivotHierarchies count="0"/>',
+        wrap('').replace('count="3"', 'count="&#xA0;3"'),
+        wrap('').replace('outline="1"', 'outline="1&#xA0;"'),
+        rows('hierarchyUsage="&#xA0;1"'),
+        wrap('<mps><mp field="1&#xA0;"/></mps>'),
         '<pivotHierarchies><unexpected/></pivotHierarchies>',
         wrap('').replace('outline="1"', 'outline="yes"'),
         wrap('').replace('count="3"', 'count="-1"'),

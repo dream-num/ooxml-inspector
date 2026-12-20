@@ -1,7 +1,12 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { X14, isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
-import { parseSignedInt, parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
+import {
+    parseSignedInt,
+    parseUnsignedInt,
+    parseXmlBoolean,
+    trimXmlWs,
+} from '../../common/xml-attr.js';
 import { type UnknownExtension, readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import { readList } from '../shared/pivot-area.js';
 import { invalid, optional, required } from '../shared/pivot-attributes.js';
@@ -74,28 +79,58 @@ export interface PivotHierarchiesUsage {
     readonly items: readonly { readonly hierarchyUsage: number }[];
 }
 
-function requireEmpty(r: XmlReader, tag: XmlStartTag, path: string) {
-    if (r.readSimpleText() !== '') throw invalid(path, `Expected empty <${tag.name}>`);
+function xmlToken<T>(parse: (value: string) => T | undefined) {
+    return (raw: string) => {
+        const value = trimXmlWs(raw);
+        return value === value.trim() ? parse(value) : undefined;
+    };
+}
+const uint = xmlToken(parseUnsignedInt);
+const int = xmlToken(parseSignedInt);
+const booleanValue = xmlToken(parseXmlBoolean);
+
+function readHierarchyList<T>(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    name: string,
+    read: (item: XmlStartTag) => T,
+) {
+    const count = tag.attr('count');
+    if (count !== undefined && count.trim() !== trimXmlWs(count))
+        throw invalid(path, `Invalid count on <${tag.name}>`);
+    return readList(r, tag, path, name, read);
+}
+
+function readLeaf(r: XmlReader, tag: XmlStartTag, path: string) {
+    r.readChildren((child) => {
+        if (
+            child.namespace === 'http://schemas.openxmlformats.org/markup-compatibility/2006' &&
+            child.name === 'AlternateContent'
+        )
+            return;
+        throw invalid(path, `Unexpected <${child.name}> in <${tag.name}>`);
+    });
 }
 
 function readMemberProperty(r: XmlReader, tag: XmlStartTag, path: string): PivotMemberProperty {
     const prop = {
-        field: required(tag, path, 'field', parseUnsignedInt),
+        field: required(tag, path, 'field', uint),
         name: optional(tag, path, 'name', decodeXstring),
-        showCell: optional(tag, path, 'showCell', parseXmlBoolean),
-        showTip: optional(tag, path, 'showTip', parseXmlBoolean),
-        showAsCaption: optional(tag, path, 'showAsCaption', parseXmlBoolean),
-        nameLen: optional(tag, path, 'nameLen', parseUnsignedInt),
-        pPos: optional(tag, path, 'pPos', parseUnsignedInt),
-        pLen: optional(tag, path, 'pLen', parseUnsignedInt),
-        level: optional(tag, path, 'level', parseUnsignedInt),
+        showCell: optional(tag, path, 'showCell', booleanValue),
+        showTip: optional(tag, path, 'showTip', booleanValue),
+        showAsCaption: optional(tag, path, 'showAsCaption', booleanValue),
+        nameLen: optional(tag, path, 'nameLen', uint),
+        pPos: optional(tag, path, 'pPos', uint),
+        pLen: optional(tag, path, 'pLen', uint),
+        level: optional(tag, path, 'level', uint),
     };
     if (
         prop.name !== undefined &&
         (prop.nameLen === undefined || prop.pPos === undefined || prop.pLen === undefined)
     )
         throw invalid(path, 'Missing nameLen, pPos or pLen for named <mp>');
-    requireEmpty(r, tag, path);
+    readLeaf(r, tag, path);
     return prop;
 }
 
@@ -116,8 +151,8 @@ function readHierarchyExtensions(r: XmlReader, path: string) {
                 'pivotHierarchy',
                 path,
                 (child) => {
-                    const ignore = optional(child, path, 'ignore', parseXmlBoolean);
-                    requireEmpty(reader, child, path);
+                    const ignore = optional(child, path, 'ignore', booleanValue);
+                    readLeaf(reader, child, path);
                     return { type: 'pivotHierarchy', uri, ignore };
                 },
                 'INVALID_PIVOT_TABLE',
@@ -127,7 +162,7 @@ function readHierarchyExtensions(r: XmlReader, path: string) {
 }
 
 function readHierarchy(r: XmlReader, tag: XmlStartTag, path: string): PivotHierarchy {
-    const flag = (key: string) => optional(tag, path, key, parseXmlBoolean);
+    const flag = (key: string) => optional(tag, path, key, booleanValue);
     const attributes = {
         outline: flag('outline'),
         multipleItemSelectionAllowed: flag('multipleItemSelectionAllowed'),
@@ -149,13 +184,13 @@ function readHierarchy(r: XmlReader, tag: XmlStartTag, path: string): PivotHiera
         if (extLst)
             throw invalid(path, `Unexpected <${child.name}> after <extLst> in <pivotHierarchy>`);
         if (child.name === 'mps' && !mps && !members.length) {
-            mps = readList(r, child, path, 'mp', (mp) => readMemberProperty(r, mp, path));
+            mps = readHierarchyList(r, child, path, 'mp', (mp) => readMemberProperty(r, mp, path));
         } else if (child.name === 'members') {
             members.push({
-                level: optional(child, path, 'level', parseUnsignedInt),
-                ...readList(r, child, path, 'member', (item) => {
+                level: optional(child, path, 'level', uint),
+                ...readHierarchyList(r, child, path, 'member', (item) => {
                     const name = required(item, path, 'name', decodeXstring);
-                    requireEmpty(r, item, path);
+                    readLeaf(r, item, path);
                     return { name };
                 }),
             });
@@ -182,7 +217,9 @@ function readHierarchy(r: XmlReader, tag: XmlStartTag, path: string): PivotHiera
 }
 
 export function readPivotHierarchies(r: XmlReader, tag: XmlStartTag, path: string) {
-    return readList(r, tag, path, 'pivotHierarchy', (item) => readHierarchy(r, item, path));
+    return readHierarchyList(r, tag, path, 'pivotHierarchy', (item) =>
+        readHierarchy(r, item, path),
+    );
 }
 
 export function readHierarchiesUsage(
@@ -192,12 +229,12 @@ export function readHierarchiesUsage(
 ): PivotHierarchiesUsage {
     const itemName = tag.name === 'rowHierarchiesUsage' ? 'rowHierarchyUsage' : 'colHierarchyUsage';
     const seen = new Set<number>();
-    return readList(r, tag, path, itemName, (item) => {
-        const hierarchyUsage = required(item, path, 'hierarchyUsage', parseSignedInt);
+    return readHierarchyList(r, tag, path, itemName, (item) => {
+        const hierarchyUsage = required(item, path, 'hierarchyUsage', int);
         if (seen.has(hierarchyUsage))
             throw invalid(path, `Duplicate hierarchyUsage ${hierarchyUsage} in <${tag.name}>`);
         seen.add(hierarchyUsage);
-        requireEmpty(r, item, path);
+        readLeaf(r, item, path);
         return { hierarchyUsage };
     });
 }
