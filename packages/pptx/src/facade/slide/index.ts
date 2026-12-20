@@ -1,4 +1,9 @@
-import type { ChartExPart, ChartPart, ThemePart } from '@ooxml-inspector/drawingml';
+import type {
+    ChartExPart,
+    ChartPart,
+    DiagramDataPart,
+    ThemePart,
+} from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 import type { ModernCommentsPart } from '../../parts/modern-comments/types.js';
@@ -32,6 +37,8 @@ export interface SlideParts {
     shapeMedia(): readonly Part[];
     /** 按本页根扩展中的显式引用顺序读取现代批注 Part，保留重复引用。 */
     modernComments(): readonly ModernCommentsPart[];
+    /** 按全部形状树分支中的 r:dm 声明顺序读取图示数据，保留重复引用。 */
+    diagramData(): readonly DiagramDataPart[];
     /** 读取本页关联的备注页，无对应关系时返回 undefined。 */
     notesSlide(): NotesSlidePart | undefined;
     /** 仅读取本页备注页关联的备注母版。 */

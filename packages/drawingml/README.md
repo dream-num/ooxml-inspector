@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Internal shared DrawingML (ECMA-376 Part 1 §20.1 `a:` Main, §21.2 `c:` Chart and MS-ODRAWXML §5.15 `cs:` chart styles and colors and §5.22 `cx:` ChartEx) streaming parser in pure TypeScript, built for format packages such as `@ooxml-inspector/xlsx` and `@ooxml-inspector/pptx` (and future `docx` packages).
+Internal shared DrawingML (ECMA-376 Part 1 §20.1 `a:` Main, §21.4 `dgm:` Diagram, §21.2 `c:` Chart and MS-ODRAWXML §5.15 `cs:` chart styles and colors and §5.22 `cx:` ChartEx) streaming parser in pure TypeScript, built for format packages such as `@ooxml-inspector/xlsx` and `@ooxml-inspector/pptx` (and future `docx` packages).
 
 End users inspecting Office documents should install `ooxml-inspector`, `@ooxml-inspector/xlsx`, or `@ooxml-inspector/pptx` rather than depending on this package directly.
 
@@ -17,6 +17,7 @@ End users inspecting Office documents should install `ooxml-inspector`, `@ooxml-
 - **Standalone DrawingML Parts**:
   - `parseThemePart(part)` → `ThemePart` (`a:theme`, Transitional & Strict) with color and font schemes, fill, line, effect, and background fill styles, and a lazy, cached `xmlDocument()`. In the root `extLst`, `themeFamily` provides the theme name, theme ID, and variant ID. Unknown extensions retain their XML nodes.
   - `parseTableStylesPart(part)` → `TableStylesPart` (`a:tblStyleLst`) with the default ID, regional formatting, and theme references.
+  - `parseDiagramDataPart(part)` → `DiagramDataPart` (`dgm:dataModel`) with SmartArt points, connections, text, formatting, and layout variables.
   - `parseChartPart(part)` → `ChartPart` (`c:chartSpace`, including style alternatives and chart extensions, Transitional & Strict) covering all 16 ECMA-376 chart plot types, 4 axis types, display unit labels, series caches/formulas, titles, legends, 3D walls and floors, picture options, data labels, PivotChart formats, drop lines, high-low lines, up/down bars, trendlines, error bars, surface chart band formats, print settings, and `extLst`, with lazy cached `xmlDocument()`.
   - `parseChartExPart(part)` → `ChartExPart` (`cx:chartSpace`) with data dimensions, series layout, data labels, axis scaling, chart and data point formatting, and dashboard declarations.
   - `parseChartStylePart(part)` → `ChartStylePart` (`cs:chartStyle`) with style references, formatting properties and marker layout for chart elements.
@@ -56,7 +57,7 @@ if (chartPart) {
 ## Error Handling
 
 - `DrawingMlError` (with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'` and optional `path`): Thrown on DrawingML structure/schema validation errors, missing required elements/attributes, sequence or mutually exclusive choice violations, or out-of-range values. (`parseThemePart` also wraps malformed XML `XmlError` into `DrawingMlError('INVALID_THEME', ..., { cause })`.)
-- `XmlError` (from `@ooxml-inspector/xml`): Propagated directly when `parseChartPart`, `parseChartExPart`, `parseChartStylePart`, `parseChartColorStylePart` or shared `a:` readers encounter syntactically malformed XML or invalid UTF-8.
+- `XmlError` (from `@ooxml-inspector/xml`): Propagated directly when `parseDiagramDataPart`, `parseChartPart`, `parseChartExPart`, `parseChartStylePart`, `parseChartColorStylePart` or shared `a:` readers encounter syntactically malformed XML or invalid UTF-8.
 
 ## License
 

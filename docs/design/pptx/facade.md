@@ -106,6 +106,7 @@ export interface SlideParts {
     readonly slide: SlidePart;
     charts(): readonly ChartPart[];
     chartExs(): readonly ChartExPart[];
+    diagramData(): readonly DiagramDataPart[];
     embeddedObjects(): readonly Part[];
     embeddedPictures(): readonly Part[];
     shapeMedia(): readonly Part[];
@@ -149,6 +150,7 @@ export class FSlide {
   - [标准关系与扩展关系](../../research/pptx/common-slide.md#媒体扩展)分别校验。WAV 和普通音频要求 `audio`，普通视频要求 `video`，QuickTime 接受两者，媒体扩展要求 Microsoft 2007 的 `media`。跳过 CD 音轨、同时省略两个关系属性的扩展和外部目标。显式空串仍按声明查找，找不到对应关系时报错。`link` 指向包内时仍收录。
   - 返回原始 OPC `Part`，不读取载荷，全部成功后缓存数组。关系缺失或类型不符时以本页路径抛出 `PptxError('INVALID_SLIDE')`，内部目标缺失时报告目标路径。
 - `slide.parts.embeddedObjects()` 按形状树、组合及图形数据中的声明顺序遍历所有兼容分支，收集 `p:oleObj` 中声明 `p:embed` 且有 `r:id` 的内部目标，保留重复引用。跳过链接对象、外部目标及允许省略关系属性的无引用声明。关系缺失或类型并非 Strict / Transitional 的 `oleObject` 或 `package` 时以本页路径抛出 `PptxError('INVALID_SLIDE')`，内部目标不存在时报告目标路径。返回原始 OPC `Part`，不读取载荷或检查其格式，全部成功后缓存数组。
+- `slide.parts.diagramData()` 遍历形状树中的组合及全部 MCE 分支，按各图形框 `a:graphicData` 直接包含的 [SmartArt 关系声明](../../research/pptx/diagram.md)顺序读取 `r:dm` 指向的内部 `diagramData` 目标。不扫描未引用关系，不加载布局、样式或颜色。无声明返回空数组，重复引用保留，成功后缓存数组并按解析器和路径复用 Part。缺关系、外部关系、类型不符、目标缺失或图示结构非法时抛出 `DrawingMlError('INVALID_DRAWING')`，XML 语法错误透传 `XmlError`。
 - `slide.parts.charts()` 与 `chartExs()` 按声明顺序递归遍历形状树、组合和全部 MCE Choice 与 Fallback（保留重复引用，仅全部成功后缓存数组；与 `FGraphicFrame.chart()` / `chartEx()` 跨页共享规范路径缓存）。
 
 ### 3.4 画布对象门面 `FSlideObject`

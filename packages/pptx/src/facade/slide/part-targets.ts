@@ -2,6 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { isOfficeRelType } from '../../common/namespace.js';
 import { PptxError } from '../../errors.js';
 import type {
+    DiagramRelIds,
     NonVisualAppProps,
     ShapeTreeObject,
     SlideGraphic,
@@ -30,6 +31,16 @@ function* oleObjects(entries: SlideGraphic['oleObjects']): IterableIterator<Slid
             for (const choice of entry.choices) yield* oleObjects(choice.oleObjects);
             if (entry.fallback) yield* oleObjects(entry.fallback.oleObjects);
         } else yield entry;
+    }
+}
+
+export function* diagramIds(slide: SlidePart, key: keyof DiagramRelIds): IterableIterator<string> {
+    for (const object of shapes(slide.cSld.spTree.children)) {
+        if (object.type !== 'graphicFrame') continue;
+        for (const ids of object.graphic.diagramRelIds) {
+            const id = ids[key];
+            if (id !== undefined) yield id;
+        }
     }
 }
 
