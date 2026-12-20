@@ -18,3 +18,12 @@
 
 - `parseDiagramColorsPart` 读取零到多个颜色标签。六组颜色列表各自可省略，空列表仍保留分配方法、色相方向与空数组。颜色和变换沿用 Main 模型，不应用主题。
 - `parseDiagramQuickStylePart` 要求至少一个样式标签。根与标签的场景各自保留。标签的形状三维属性与 `txPr` 内的文字三维属性独立，文字的 `sp3d` 和 `flatTx` 互斥。显式空 `txPr` 保留为空属性对象，不匹配布局节点或合并样式矩阵。
+
+## 布局定义
+
+`parseDiagramLayoutPart` 读取 [`dgm:layoutDef`](../../research/drawingml/diagram-layout.md)。三个示例数据容器分别保留 `useDef` 和内嵌的 `DiagramDataModel`，允许空容器，不与图示数据 Part 合并。
+
+- `layoutNode.children` 通过 `kind` 区分布局指令，保留重复、交错顺序及各位置的扩展列表。仅布局节点允许直接放置 `varLst`。条件按顺序保留所有 `if` 和可选的 `else`。不执行算法、迭代或约束求解。
+- 根布局节点计为第 1 层，子布局节点、循环与条件选择每次增加一层。沿用形状树的递归保护方式，超过 32 层抛出 `INVALID_DRAWING`。这是实现限制。
+- 迭代属性分别读取为列表，省略为 `undefined`，空串为 `[]`。不补齐列表长度。`param.val` 保留原文。`if.val` 校验联合类型后保留 token，避免把 `1` 强制解释为布尔值或整数。
+- `DiagramDouble` 将有限数值读为数字，显式 `NaN`、`INF`、`-INF` 保留字符串，避免 JSON 序列化丢失。拒绝转换后溢出的数字词法。形状的 `r:blip` 保留空串，不在此处解析图片关系。

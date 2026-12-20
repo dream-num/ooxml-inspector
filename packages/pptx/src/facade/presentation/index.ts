@@ -5,6 +5,7 @@ import {
     parseChartPart,
     parseDiagramColorsPart,
     parseDiagramDataPart,
+    parseDiagramLayoutPart,
     parseDiagramQuickStylePart,
     parseTableStylesPart,
     parseThemePart,
@@ -135,6 +136,7 @@ type SingleRelKind =
     | 'tableStyles';
 type RelKind =
     | 'diagramData'
+    | 'diagramLayout'
     | 'diagramColors'
     | 'diagramQuickStyle'
     | 'handoutMaster'
@@ -171,6 +173,7 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('INVALID_PRESENTATION_PROPERTIES', message, { path });
         case 'diagramColors':
         case 'diagramQuickStyle':
+        case 'diagramLayout':
         case 'diagramData':
         case 'tableStyles':
             return new DrawingMlError('INVALID_DRAWING', message, { path });
@@ -430,8 +433,8 @@ export class FPresentation {
             parseThemePart,
         );
         const diagramParts = <T extends DiagnosticPart>(
-            key: 'dm' | 'cs' | 'qs',
-            kind: 'diagramData' | 'diagramColors' | 'diagramQuickStyle',
+            key: 'dm' | 'cs' | 'qs' | 'lo',
+            kind: 'diagramLayout' | 'diagramData' | 'diagramColors' | 'diagramQuickStyle',
             parse: (part: Part) => T,
         ) => {
             let entries: readonly T[] | undefined;
@@ -470,6 +473,7 @@ export class FPresentation {
                 slideMaster,
                 theme,
                 modernComments,
+                diagramLayouts: diagramParts('lo', 'diagramLayout', parseDiagramLayoutPart),
                 diagramData: diagramParts('dm', 'diagramData', parseDiagramDataPart),
                 diagramColors: diagramParts('cs', 'diagramColors', parseDiagramColorsPart),
                 diagramQuickStyles: diagramParts(
