@@ -223,8 +223,25 @@ export interface SlideOleAlternateContent {
         | undefined;
 }
 
+/**
+ * SmartArt 图示的显式关系。单缺布局、快速样式或颜色时，保留省略并记录诊断。
+ * @public
+ */
+export interface DiagramRelIds {
+    /** 图示数据。 */
+    readonly dm: string;
+    /** 布局定义。 */
+    readonly lo: string | undefined;
+    /** 快速样式。 */
+    readonly qs: string | undefined;
+    /** 颜色定义。 */
+    readonly cs: string | undefined;
+}
+
 /** @public */
 export interface SlideGraphic {
+    /** a:graphicData 直接包含的 dgm:relIds，按声明顺序保留。 */
+    readonly diagramRelIds: readonly DiagramRelIds[];
     readonly oleObjects: readonly (SlideOleObject | SlideOleAlternateContent)[];
     readonly uri: string;
     /** 直接内嵌的 a:tbl，不解析表格样式继承。 */

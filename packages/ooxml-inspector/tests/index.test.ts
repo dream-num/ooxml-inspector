@@ -58,7 +58,11 @@ describe('ooxml-inspector aggregate entry', () => {
         expectTypeOf<PartDiagnostic>().toEqualTypeOf<xlsx.PartDiagnostic>();
         expectTypeOf<PartDiagnostic>().toEqualTypeOf<pptx.PartDiagnostic>();
         expectTypeOf<PartDiagnosticCode>().toEqualTypeOf<
-            'OUT_OF_ORDER_ELEMENT' | 'UNEXPECTED_ELEMENT' | 'CONFLICTING_ELEMENTS' | 'INVALID_VALUE'
+            | 'OUT_OF_ORDER_ELEMENT'
+            | 'UNEXPECTED_ELEMENT'
+            | 'CONFLICTING_ELEMENTS'
+            | 'MISSING_REQUIRED_ATTRIBUTE'
+            | 'INVALID_VALUE'
         >();
         expectTypeOf<PartDiagnostic>().toEqualTypeOf<{
             readonly code: PartDiagnosticCode;

@@ -1,6 +1,8 @@
 import {
     DRAWINGML_CHART_NS,
     DRAWINGML_CHART_STRICT_NS,
+    DRAWINGML_DIAGRAM_NS,
+    DRAWINGML_DIAGRAM_STRICT_NS,
     DRAWINGML_MAIN_NS,
     DRAWINGML_MAIN_STRICT_NS,
     PartParseContext,
@@ -20,6 +22,7 @@ import type { ModifiedExtensions } from './types.js';
 /** 同一画布内共享游标、命名空间、非致命诊断与宿主 Part 的错误上下文。 */
 export class SlideContext extends PartParseContext {
     readonly dmlNs: string;
+    readonly diagramNs: string;
     readonly chartNs: string;
     readonly relNs: string;
     constructor(
@@ -31,6 +34,7 @@ export class SlideContext extends PartParseContext {
         super(path);
         const strict = pmlNs === PRESENTATION_STRICT_NS;
         this.dmlNs = strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS;
+        this.diagramNs = strict ? DRAWINGML_DIAGRAM_STRICT_NS : DRAWINGML_DIAGRAM_NS;
         this.chartNs = strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS;
         this.relNs = strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
     }
