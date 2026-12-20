@@ -106,6 +106,12 @@ describe('Excel 工作表 VML', () => {
         const shapes = emptySheetParts(
             fixture('excel-native/worksheet/form-controls'),
         ).legacyDrawing()?.shapes;
+        expect(shapes?.slice(0, 3).map((s) => s.clientData[0]?.objectType)).toEqual([
+            'Checkbox',
+            'Checkbox',
+            'Checkbox',
+        ]);
+        expect(shapes?.[2]?.clientData[0]?.items.some((i) => i.type === 'checked')).toBe(false);
         expect(
             shapes
                 ?.slice(0, 3)

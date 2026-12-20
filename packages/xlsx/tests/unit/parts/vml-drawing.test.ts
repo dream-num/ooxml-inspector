@@ -181,6 +181,39 @@ describe('工作表传统绘图', () => {
             part?.shapes.slice(1).every((shape) => shape.clientData[0]?.objectType === 'Pict'),
         ).toBe(true);
     });
+    it('逐项核对 ClientData 的 67 种子元素与公开名称', () => {
+        const groups = [
+            [
+                'False',
+                'MoveWithCells SizeWithCells Locked DefaultSize PrintObject Disabled AutoFill AutoLine AutoPict LockText JustLastX SecretEdit Default Help Cancel Dismiss Visible RowHidden ColHidden MultiLine VScroll ValidIds NoThreeD2 Colored NoThreeD FirstButton Horiz MapOCX Camera RecalcAlways AutoScale DDE UIObj',
+                'moveWithCells sizeWithCells locked defaultSize printObject disabled autoFill autoLine autoPict lockText justLastX secretEdit default help cancel dismiss visible rowHidden colHidden multiLine vScroll validIds noThreeD2 colored noThreeD firstButton horiz mapOCX camera recalcAlways autoScale dde uiObj',
+            ],
+            [
+                '-42',
+                'Accel Accel2 Row Column VTEdit WidthMin Sel DropLines Checked Val Min Max Inc Page Dx',
+                'accel accel2 row column vtEdit widthMin sel dropLines checked val min max inc page dx',
+            ],
+            ['+42', 'ScriptLanguage ScriptLocation', 'scriptLanguage scriptLocation'],
+            [
+                '_x0041_',
+                'Anchor FmlaMacro TextHAlign TextVAlign FmlaRange SelType MultiSel LCT ListItem DropStyle FmlaLink FmlaPict FmlaGroup CF ScriptText ScriptExtended FmlaTxbx',
+                'anchor fmlaMacro textHAlign textVAlign fmlaRange selType multiSel lct listItem dropStyle fmlaLink fmlaPict fmlaGroup cf scriptText scriptExtended fmlaTxbx',
+            ],
+        ] as const;
+        const body = groups
+            .flatMap(([value, names]) =>
+                names.split(' ').map((name) => `<x:${name}>${value}</x:${name}>`),
+            )
+            .join('');
+        const expected = groups.flatMap(([value, , types]) =>
+            types.split(' ').map((type) => ({ type, value })),
+        );
+        expect(expected).toHaveLength(67);
+        expect(
+            worksheet(control(body)).parts.legacyDrawing()?.shapes[0]?.clientData[0]?.items,
+        ).toStrictEqual(expected);
+    });
+
     it('不补锚点、位置和可见性', () => {
         expect(worksheet(note('')).parts.legacyDrawing()?.shapes[0]?.clientData).toEqual([
             { objectType: 'Note', items: [] },
