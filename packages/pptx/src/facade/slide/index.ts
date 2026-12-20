@@ -11,6 +11,7 @@ import type {
 } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
+import type { LegacyCommentsPart } from '../../parts/legacy-comments/index.js';
 import type { ModernCommentsPart } from '../../parts/modern-comments/types.js';
 import type { NotesMasterPart } from '../../parts/notes-master/index.js';
 import type { NotesSlidePart } from '../../parts/notes-slide/index.js';
@@ -44,6 +45,8 @@ export interface SlideParts {
     shapeMedia(): readonly Part[];
     /** 按本页根扩展中的显式引用顺序读取现代批注 Part，保留重复引用。 */
     modernComments(): readonly ModernCommentsPart[];
+    /** 当前页通过 comments 关系关联的传统批注，不查找作者。 */
+    legacyComments(): LegacyCommentsPart | undefined;
     /** 按全部形状树分支中的 r:dm 声明顺序读取图示数据，保留重复引用。 */
     diagramData(): readonly DiagramDataPart[];
     /** 经图示数据扩展按声明顺序读取本页关联的绘图缓存。 */

@@ -380,6 +380,12 @@ export type {
     NotesTextViewProperties,
     ViewGuide,
 } from './parts/view-properties/index.js';
+export type {
+    LegacyComment,
+    LegacyCommentAuthor,
+    LegacyCommentAuthorsPart,
+    LegacyCommentsPart,
+} from './parts/legacy-comments/index.js';
 export type { AuthorsPart, PresentationAuthor } from './parts/authors/index.js';
 export type {
     ModernCommentsPart,

@@ -405,3 +405,63 @@ describe('主题覆盖关系', () => {
         expect(slide.notesSlideThemeOverride()).toBeUndefined();
     });
 });
+
+describe('传统批注隐式关系', () => {
+    const authorsRel = rel('classicAuthors', 'commentAuthors', 'other.xml');
+    const commentRel = rel('classic', 'comments', 'custom.xml');
+    it.each([true, false])('传统作者和批注独立于现代入口并按路径缓存 strict=%s', (strict) => {
+        const { pres, slide, second } = deck(
+            {
+                authorsRel,
+                commentRel,
+                other: xml(
+                    'cmAuthorLst',
+                    '<p:cmAuthor id="1" name="A" initials="A" lastIdx="1" clrIdx="0"/>',
+                    '',
+                    strict,
+                ),
+                custom: xml(
+                    'cmLst',
+                    '<p:cm authorId="2" idx="0"><p:pos x="0" y="1"/><p:text>note</p:text></p:cm>',
+                    '',
+                    strict,
+                ),
+            },
+            strict,
+        );
+        expect(pres.authors()).toBeUndefined();
+        expect(slide.modernComments()).toEqual([]);
+        const authors = pres.legacyCommentAuthors();
+        expect(authors?.authors[0]?.name).toBe('A');
+        expect(pres.legacyCommentAuthors()).toBe(authors);
+        const comments = slide.legacyComments();
+        expect(comments?.comments[0]).toMatchObject({ authorId: 2, idx: 0, text: 'note' });
+        expect(slide.legacyComments()).toBe(comments);
+        expect(second.legacyComments()).toBe(comments);
+    });
+    it('缺少关系时不推断路径', () => {
+        const { pres, slide } = deck();
+        expect(pres.legacyCommentAuthors()).toBeUndefined();
+        expect(slide.legacyComments()).toBeUndefined();
+    });
+    it.each(['comments', 'commentAuthors'])(
+        '%s 拒绝重复、外部、缺失目标或错误根并允许重试',
+        (kind) => {
+            const ref = rel('a1', kind, 'other.xml');
+            for (const value of [
+                ref + rel('a2', kind, 'custom.xml'),
+                rel('a3', kind, 'https://example.org', true),
+                rel('a4', kind, 'missing.xml'),
+                ref,
+            ]) {
+                if (kind === 'comments')
+                    retry(deck({ commentRel: value }).slide.legacyComments, 'INVALID_COMMENTS');
+                else
+                    retry(
+                        deck({ authorsRel: value }).pres.legacyCommentAuthors,
+                        'INVALID_COMMENT_AUTHORS',
+                    );
+            }
+        },
+    );
+});
