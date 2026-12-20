@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Internal shared DrawingML (ECMA-376 Part 1 §20.1 `a:` Main, §21.4 `dgm:` Diagram, §21.2 `c:` Chart and MS-ODRAWXML §5.15 `cs:` chart styles and colors and §5.22 `cx:` ChartEx) streaming parser in pure TypeScript, built for format packages such as `@ooxml-inspector/xlsx` and `@ooxml-inspector/pptx` (and future `docx` packages).
+Internal shared DrawingML (ECMA-376 Part 1 §20.1 `a:` Main, §21.4 `dgm:` Diagram, §21.2 `c:` Chart and MS-ODRAWXML §2.10 `dsp:` diagram drawings, §5.15 `cs:` chart styles and colors and §5.22 `cx:` ChartEx) streaming parser in pure TypeScript, built for format packages such as `@ooxml-inspector/xlsx` and `@ooxml-inspector/pptx` (and future `docx` packages).
 
 End users inspecting Office documents should install `ooxml-inspector`, `@ooxml-inspector/xlsx`, or `@ooxml-inspector/pptx` rather than depending on this package directly.
 
@@ -18,6 +18,7 @@ End users inspecting Office documents should install `ooxml-inspector`, `@ooxml-
   - `parseThemePart(part)` → `ThemePart` (`a:theme`, Transitional & Strict) with color and font schemes, fill, line, effect, and background fill styles, and a lazy, cached `xmlDocument()`. In the root `extLst`, `themeFamily` provides the theme name, theme ID, and variant ID. Unknown extensions retain their XML nodes.
   - `parseTableStylesPart(part)` → `TableStylesPart` (`a:tblStyleLst`) with the default ID, regional formatting, and theme references.
   - `parseDiagramDataPart(part)` → `DiagramDataPart` (`dgm:dataModel`) with SmartArt points, connections, text, formatting, and layout variables.
+  - `parseDiagramDrawingPart(part)` → `DiagramDrawingPart` (`dsp:drawing`) preserves the last layout's cached shape tree, text, and transforms.
   - `parseDiagramLayoutPart(part)` → `DiagramLayoutPart` (`dgm:layoutDef`) preserves sample data, nodes, conditions, loops, and constraints without executing the layout.
   - `parseDiagramColorsPart(part)` → `DiagramColorsPart` (`dgm:colorsDef`) with six color lists per style label.
   - `parseDiagramQuickStylePart(part)` → `DiagramQuickStylePart` (`dgm:styleDef`) with scenes, 3D shape and text properties, and style references.
@@ -60,7 +61,7 @@ if (chartPart) {
 ## Error Handling
 
 - `DrawingMlError` (with `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'` and optional `path`): Thrown on DrawingML structure/schema validation errors, missing required elements/attributes, sequence or mutually exclusive choice violations, or out-of-range values. (`parseThemePart` also wraps malformed XML `XmlError` into `DrawingMlError('INVALID_THEME', ..., { cause })`.)
-- `XmlError` (from `@ooxml-inspector/xml`): Propagated directly when `parseDiagramDataPart`, `parseDiagramLayoutPart`, `parseDiagramColorsPart`, `parseDiagramQuickStylePart`, `parseChartPart`, `parseChartExPart`, `parseChartStylePart`, `parseChartColorStylePart` or shared `a:` readers encounter syntactically malformed XML or invalid UTF-8.
+- `XmlError` (from `@ooxml-inspector/xml`): Propagated directly when `parseDiagramDataPart`, `parseDiagramDrawingPart`, `parseDiagramLayoutPart`, `parseDiagramColorsPart`, `parseDiagramQuickStylePart`, `parseChartPart`, `parseChartExPart`, `parseChartStylePart`, `parseChartColorStylePart` or shared `a:` readers encounter syntactically malformed XML or invalid UTF-8.
 
 ## License
 

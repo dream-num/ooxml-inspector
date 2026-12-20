@@ -153,6 +153,7 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/diagrams/layout*.xml` | `slide.parts.diagramLayouts()` | `DiagramLayoutPart` |
 | `ppt/diagrams/colors*.xml` | `slide.parts.diagramColors()` | `DiagramColorsPart` |
 | `ppt/diagrams/quickStyle*.xml` | `slide.parts.diagramQuickStyles()` | `DiagramQuickStylePart` |
+| `ppt/diagrams/drawing*.xml` | `slide.parts.diagramDrawings()` | `DiagramDrawingPart` |
 | `ppt/diagrams/data*.xml` | `slide.parts.diagramData()` | `DiagramDataPart` |
 | `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
 | `ppt/charts/chartEx*.xml` | `slide.parts.chartExs()` | `ChartExPart` |
@@ -170,6 +171,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 - **Shape media**: `slide.parts.shapeMedia()` returns internal audio and video targets referenced by `p:nvPr` across all branches. A standard declaration and a media extension can reference the same file twice. Even `r:link` can resolve inside the package. The list skips external targets and makes no playback selection. Missing relationships, incorrect relationship types, and missing internal targets throw `PptxError('INVALID_SLIDE')`.
 - **Embedded objects**: `slide.parts.embeddedObjects()` returns raw OPC `Part` instances for internal targets of embedded `p:oleObj` declarations across all branches in declaration order. The same workbook can appear twice. It skips linked objects and external targets without reading or activating payloads. Missing relationships, incorrect relationship types, and missing internal targets throw `PptxError('INVALID_SLIDE')`.
 - **SmartArt** data, layouts, colors, and quick styles load independently via `r:dm`, `r:lo`, `r:cs`, and `r:qs`. Missing layout, color, or style attributes leave no placeholder. Check `GraphicFrameObject.graphic.diagramRelIds` or `FGraphicFrame.partModel.graphic.diagramRelIds` before associating parts across lists.
+- **Cached SmartArt drawings** are available through `slide.parts.diagramDrawings()`. The data extension declares the ID and the slide owns the relationship. The saved layout may differ from the current data.
 - **MCE branch folding**: `slide.objects()` expands only the effective branch matched by supported namespaces (the slide's Transitional / Strict core namespaces plus ChartEx `cx` and `cx1`); `Choice` branches requiring other namespaces (such as `cx2`) are skipped and fall back to `Fallback`. Inspect `slide.parts.slide.cSld.spTree`, `slide.parts.charts()`, or `slide.parts.chartExs()` for all raw branches.
 - **No fallback or override merging for themes and masters**: `slide.parts.theme()` follows `slide → slideLayout → slideMaster → theme` without falling back to `pres.parts.theme()` or merging `themeOverride`. Likewise, `slide.parts.notesMaster()` follows only the slide's notes slide without falling back to the presentation's `notesMasterId`.
 - **Omitted vs. default values**: Omitted optional attributes remain `undefined` in Part Models (for example, check `shape.partModel.cNvSpPr.txBox` to distinguish omitted vs. explicit `false`). Placeholder inheritance and theme-color resolution are not computed.
@@ -180,7 +182,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 Malformed structures, broken relationships, and missing targets fail fast with typed errors:
 
 - **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, presentation properties, view properties, slides, layouts, masters, notes slides, modern comments and their authors, and canvas object dereferencing). `DrawingMlError` raised while parsing modern comment positions and text, animation colors, timing percentages, graphical animation targets and builds, view geometry, presentation property colors, canvas objects, or text styles is wrapped into the host Part's `PptxError` with `cause`.
-- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, diagram, and chart entry points (`theme()`, `notesMasterTheme()`, `handoutMasterTheme()`, `tableStyles()`, `diagramData()`, `diagramLayouts()`, `diagramColors()`, `diagramQuickStyles()`, `charts()`, `chartExs()`, `frame.chart()`, `frame.chartEx()`).
+- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, diagram, and chart entry points (`theme()`, `notesMasterTheme()`, `handoutMasterTheme()`, `tableStyles()`, `diagramData()`, `diagramDrawings()`, `diagramLayouts()`, `diagramColors()`, `diagramQuickStyles()`, `charts()`, `chartExs()`, `frame.chart()`, `frame.chartEx()`).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.
 

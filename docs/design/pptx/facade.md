@@ -107,6 +107,7 @@ export interface SlideParts {
     charts(): readonly ChartPart[];
     chartExs(): readonly ChartExPart[];
     diagramData(): readonly DiagramDataPart[];
+    diagramDrawings(): readonly DiagramDrawingPart[];
     diagramLayouts(): readonly DiagramLayoutPart[];
     diagramColors(): readonly DiagramColorsPart[];
     diagramQuickStyles(): readonly DiagramQuickStylePart[];
@@ -155,6 +156,7 @@ export class FSlide {
 - `slide.parts.embeddedObjects()` 按形状树、组合及图形数据中的声明顺序遍历所有兼容分支，收集 `p:oleObj` 中声明 `p:embed` 且有 `r:id` 的内部目标，保留重复引用。跳过链接对象、外部目标及允许省略关系属性的无引用声明。关系缺失或类型并非 Strict / Transitional 的 `oleObject` 或 `package` 时以本页路径抛出 `PptxError('INVALID_SLIDE')`，内部目标不存在时报告目标路径。返回原始 OPC `Part`，不读取载荷或检查其格式，全部成功后缓存数组。
 - `slide.parts.diagramData()` 遍历形状树中的组合及全部 MCE 分支，按各图形框 `a:graphicData` 直接包含的 [SmartArt 关系声明](../../research/pptx/diagram.md)顺序读取 `r:dm` 指向的内部 `diagramData` 目标。不扫描未引用关系，不加载布局、样式或颜色。无声明返回空数组，重复引用保留，成功后缓存数组并按解析器和路径复用 Part。缺关系、外部关系、类型不符、目标缺失或图示结构非法时抛出 `DrawingMlError('INVALID_DRAWING')`，XML 语法错误透传 `XmlError`。
 - `slide.parts.diagramLayouts()`、`diagramColors()` 与 `diagramQuickStyles()` 分别沿 `r:lo` 的 `diagramLayout`、`r:cs` 的 `diagramColors` 和 `r:qs` 的 `diagramQuickStyle` 内部关系读取[布局、颜色定义与快速样式](../drawingml/diagrams.md)。遍历、缓存和错误边界与 `diagramData()` 相同。四个入口独立加载。属性省略时跳过该项，不补占位，因此不能按数组下标跨列表配对。
+- `slide.parts.diagramDrawings()` 先读取 `diagramData()`，按数据及根扩展声明顺序，使用**本页**的 `http://schemas.microsoft.com/office/2007/relationships/diagramDrawing` 内部关系定位[绘图缓存](../../research/drawingml/diagram-drawing.md)。无该扩展时跳过，不枚举孤立关系。重复目标按路径复用，全部成功后缓存数组。数据读取错误原样透出，缓存关系或目标的错误边界同其他图示入口。
 - `slide.parts.charts()` 与 `chartExs()` 按声明顺序递归遍历形状树、组合和全部 MCE Choice 与 Fallback（保留重复引用，仅全部成功后缓存数组；与 `FGraphicFrame.chart()` / `chartEx()` 跨页共享规范路径缓存）。
 
 ### 3.4 画布对象门面 `FSlideObject`

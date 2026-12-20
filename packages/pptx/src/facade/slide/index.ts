@@ -3,6 +3,7 @@ import type {
     ChartPart,
     DiagramColorsPart,
     DiagramDataPart,
+    DiagramDrawingPart,
     DiagramLayoutPart,
     DiagramQuickStylePart,
     ThemePart,
@@ -42,6 +43,8 @@ export interface SlideParts {
     modernComments(): readonly ModernCommentsPart[];
     /** 按全部形状树分支中的 r:dm 声明顺序读取图示数据，保留重复引用。 */
     diagramData(): readonly DiagramDataPart[];
+    /** 经图示数据扩展按声明顺序读取本页关联的绘图缓存。 */
+    diagramDrawings(): readonly DiagramDrawingPart[];
     /** 按 r:lo 声明顺序读取布局定义，跳过未声明该属性的图示。 */
     diagramLayouts(): readonly DiagramLayoutPart[];
     /** 按 r:cs 声明顺序读取图示配色，跳过未声明该属性的图示。 */

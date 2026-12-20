@@ -153,6 +153,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 | `ppt/diagrams/layout*.xml` | `slide.parts.diagramLayouts()` | `DiagramLayoutPart` |
 | `ppt/diagrams/colors*.xml` | `slide.parts.diagramColors()` | `DiagramColorsPart` |
 | `ppt/diagrams/quickStyle*.xml` | `slide.parts.diagramQuickStyles()` | `DiagramQuickStylePart` |
+| `ppt/diagrams/drawing*.xml` | `slide.parts.diagramDrawings()` | `DiagramDrawingPart` |
 | `ppt/diagrams/data*.xml` | `slide.parts.diagramData()` | `DiagramDataPart` |
 | `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
 | `ppt/charts/chartEx*.xml` | `slide.parts.chartExs()` | `ChartExPart` |
@@ -170,6 +171,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 - **形状媒体**：`slide.parts.shapeMedia()` 返回所有分支中 `p:nvPr` 引用的包内音视频。同一文件可由标准声明和媒体扩展各引用一次。`r:link` 也可指向包内。列表跳过外部目标，不选择播放来源。关系缺失、类型错误或内部目标缺失会抛出 `PptxError('INVALID_SLIDE')`。
 - **嵌入对象**：`slide.parts.embeddedObjects()` 按声明顺序返回所有分支中 `p:oleObj` 的包内嵌入目标（原始 OPC `Part`），保留重复引用。同一工作簿可能出现两次。跳过链接对象和外部目标，不读取或激活载荷。关系缺失、类型错误或内部目标缺失会抛出 `PptxError('INVALID_SLIDE')`。
 - **SmartArt** 通过 `r:dm`、`r:lo`、`r:cs`、`r:qs` 分别读取数据、布局、配色和快速样式。省略布局、配色或样式属性时，对应列表跳过该项。请通过 `GraphicFrameObject.graphic.diagramRelIds` 或 `FGraphicFrame.partModel.graphic.diagramRelIds` 核对关系，避免按下标配对。
+- **图示绘图缓存** 通过 `slide.parts.diagramDrawings()` 读取。关系 ID 来自图示数据的根扩展，目标由幻灯片关系表定位。缓存反映上次布局，可能与当前数据不同。
 - **MCE 分支展开**：`slide.objects()` 仅展开受支持命名空间（当前页 Transitional / Strict 核心命名空间与 ChartEx `cx`/`cx1`）命中的生效分支；要求其他扩展命名空间（如 `cx2`）的 `Choice` 会跳过并回落 `Fallback`。检查全部原始分支请访问 `slide.parts.slide.cSld.spTree`、`slide.parts.charts()` 或 `slide.parts.chartExs()`。
 - **主题不回退也不合并覆盖**：`slide.parts.theme()` 仅沿 `slide → slideLayout → slideMaster → theme` 读取，不回退到 `pres.parts.theme()`，也不合并 `themeOverride`；同理 `slide.parts.notesMaster()` 仅沿本页备注页查找，不回退到主 Part 的 `notesMasterId`。
 - **区分省略与默认值**：Part Model 中未声明的属性保留 `undefined`（例如核对文本框是否显式声明 `txBox="0"` 请读 `shape.partModel.cNvSpPr.txBox`）；不计算占位符跨层继承或主题色推导。
@@ -180,7 +182,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 遇到结构非法、损坏关系或缺失目标时立即抛出类型化错误（不静默修复）：
 
 - **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、演示文稿属性、视图属性、幻灯片、版式、母版、备注页、现代批注及其作者、画布对象关系解引用）；现代批注位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、视图几何值、演示文稿属性颜色、画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
-- **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题、表格样式、图示与图表入口（`theme()`、`notesMasterTheme()`、`handoutMasterTheme()`、`tableStyles()`、`diagramData()`、`diagramLayouts()`、`diagramColors()`、`diagramQuickStyles()`、`charts()`、`chartExs()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
+- **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题、表格样式、图示与图表入口（`theme()`、`notesMasterTheme()`、`handoutMasterTheme()`、`tableStyles()`、`diagramData()`、`diagramDrawings()`、`diagramLayouts()`、`diagramColors()`、`diagramQuickStyles()`、`charts()`、`chartExs()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
 - **`OpcError`**（来自 `@ooxml-inspector/opc`）：ZIP 损坏、超出 `maxUncompressedBytes`、路径穿越或 `docProps/core.xml` 非法。
 - **`XmlError`**（来自 `@ooxml-inspector/xml`）：XML 语法错误或非法 UTF-8。
 

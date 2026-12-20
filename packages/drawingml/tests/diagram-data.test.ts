@@ -102,3 +102,32 @@ it('Strict 自定义比例必须带百分号', () => {
         parse('<ptLst><pt modelId="1"><prSet custScaleX="50000"/></pt></ptLst>', true),
     ).toThrowError(expect.objectContaining({ code: 'INVALID_DRAWING' }));
 });
+
+const dsp = 'http://schemas.microsoft.com/office/drawing/2008/diagram';
+const extension = (body: string) => `<a:ext uri="${dsp}" xmlns:dsp="${dsp}">${body}</a:ext>`;
+
+it('只在独立数据模型的根扩展中识别绘图关系，保留显式空属性与未知条目', () => {
+    const known = extension('<dsp:dataModelExt relId="" minVer=""/>');
+    const part = parse(
+        `<ptLst><pt modelId="0"><extLst>${known}</extLst></pt></ptLst><extLst>${known}<a:ext uri="urn:other">${known}</a:ext></extLst>`,
+    );
+    expect(part.extLst).toMatchObject([
+        { type: 'dataModelExt', relId: '', minVer: '' },
+        { type: 'unknown', node: { name: 'ext' } },
+    ]);
+    expect(part.ptLst[0]?.extLst?.[0]?.type).toBe('unknown');
+});
+it.each([
+    '',
+    '<dsp:dataModelExt/>',
+    '<dsp:dataModelExt relId="a" minVer="v"><a:blip/></dsp:dataModelExt>',
+    '<dsp:dataModelExt relId="a" minVer="v"><ptLst/></dsp:dataModelExt>',
+    '<dsp:dataModelExt relId="a"/>',
+    '<dsp:dataModelExt minVer="v"/>',
+    '<dataModelExt relId="a" minVer="v"/>',
+    '<dsp:dataModelExt relId="a" minVer="v"/><dsp:dataModelExt relId="b" minVer="v"/>',
+])('拒绝缺少绘图缓存声明或属性的已知扩展 %s', (body) => {
+    expect(() => parse(`<ptLst/><extLst>${extension(body)}</extLst>`)).toThrowError(
+        expect.objectContaining({ code: 'INVALID_DRAWING' }),
+    );
+});

@@ -129,3 +129,43 @@ it.each([
         );
     }
 });
+
+const dsp = 'http://schemas.microsoft.com/office/drawing/2008/diagram';
+const drawingNs = 'http://schemas.microsoft.com/office/2007/relationships';
+const drawingRel = rel('cached', 'diagramDrawing', '../cache.xml', false, drawingNs);
+function cachedDeck(relationship: string, withExt = true) {
+    const ext = withExt
+        ? `<extLst><a:ext uri="${dsp}"><dsp:dataModelExt xmlns:dsp="${dsp}" relId="cached" minVer="v"/></a:ext></extLst>`
+        : '';
+    return deck({
+        objects: graphicFrame(ids() + ids()),
+        chartRel: rel('d', 'diagramData', '../b.xml') + relationship,
+        chartB: strToU8(
+            `<dataModel xmlns="${DRAWINGML_DIAGRAM_NS}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><ptLst/>${ext}</dataModel>`,
+        ),
+        drawing: strToU8(
+            `<drawing xmlns="${dsp}"><spTree><nvGrpSpPr><cNvPr id="0" name=""/><cNvGrpSpPr/></nvGrpSpPr><grpSpPr/></spTree></drawing>`,
+        ),
+    });
+}
+it('从本页而非数据 Part 解析绘图关系，保留重复引用，不枚举孤立缓存', () => {
+    const parts = cachedDeck(drawingRel).slideAt(0)?.parts;
+    const drawings = parts?.diagramDrawings();
+    expect(drawings?.map((p) => p.path)).toEqual(['/cache.xml', '/cache.xml']);
+    expect(drawings?.[0]).toBe(drawings?.[1]);
+    expect(parts?.diagramDrawings()).toBe(drawings);
+    expect(cachedDeck(drawingRel, false).slideAt(0)?.parts.diagramDrawings()).toEqual([]);
+});
+it.each([
+    '',
+    rel('cached', 'diagramDrawing', '../cache.xml'),
+    rel('cached', 'diagramDrawing', '../missing.xml', false, drawingNs),
+    rel('cached', 'diagramDrawing', 'https://example.org', true, drawingNs),
+    rel('cached', 'diagramDrawing', '../a.xml', false, drawingNs),
+])('仅在访问绘图时拒绝错误目标 %s', (relationship) => {
+    const parts = cachedDeck(relationship).slideAt(0)?.parts;
+    expect(parts?.diagramData()).toHaveLength(2);
+    expect(() => parts?.diagramDrawings()).toThrowError(
+        expect.objectContaining({ code: 'INVALID_DRAWING' }),
+    );
+});

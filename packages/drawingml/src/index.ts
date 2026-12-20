@@ -63,10 +63,19 @@ export type { DiagramColorLabel, DiagramColorList, DiagramColorsPart } from './d
 export type { DiagramCategory, DiagramDescription } from './diagram/definitions.js';
 export { parseDiagramQuickStylePart } from './diagram/quick-style.js';
 export type { DiagramQuickStylePart, DiagramStyleLabel } from './diagram/quick-style.js';
+export { parseDiagramDrawingPart } from './diagram/drawing.js';
+export type {
+    DiagramDrawingPart,
+    DiagramDrawingAlternateContent,
+    DiagramDrawingObject,
+    DiagramDrawingGroup,
+    DiagramDrawingShape,
+} from './diagram/drawing.js';
 export { parseDiagramDataPart } from './diagram/data.js';
 export type {
     DiagramConnection,
     DiagramDataModel,
+    DiagramDataModelExtension,
     DiagramDataPart,
     DiagramPoint,
 } from './diagram/data.js';
