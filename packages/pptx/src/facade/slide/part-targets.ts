@@ -143,12 +143,20 @@ export function readShapeMedia(slide: SlidePart): readonly Part[] {
     return targets;
 }
 
-export function readEmbeddedPictures(slide: SlidePart): readonly Part[] {
+export function readEmbeddedPictures(slide: SlidePart, source: 'main' | 'svg'): readonly Part[] {
     const targets: Part[] = [];
     for (const object of shapesWithPreviews(slide)) {
         if (object.type !== 'pic') continue;
-        const id = object.blipFill.blip?.embed;
-        if (id !== undefined) collect(targets, slide.rawPart, id, 'image');
+        const blip = object.blipFill.blip;
+        if (!blip) continue;
+        if (source === 'main') {
+            if (blip.embed !== undefined) collect(targets, slide.rawPart, blip.embed, 'image');
+            continue;
+        }
+        for (const entry of blip.extLst) {
+            if (entry.type === 'svgBlip' && entry.embed !== undefined)
+                collect(targets, slide.rawPart, entry.embed, 'image');
+        }
     }
     return targets;
 }

@@ -161,6 +161,7 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/charts/style*.xml` | `pres.parts.chartStyle(chart)` | `ChartStylePart` |
 | `ppt/charts/colors*.xml` | `pres.parts.chartColorStyle(chart)` | `ChartColorStylePart` |
 | `ppt/media/*` (embedded pictures) | `slide.parts.embeddedPictures()` | OPC `Part` |
+| `ppt/media/*` (embedded SVGs) | `slide.parts.embeddedSvgPictures()` | OPC `Part` |
 | `ppt/media/*` (shape audio and video) | `slide.parts.shapeMedia()` | OPC `Part` |
 | `ppt/embeddings/*` | `slide.parts.embeddedObjects()` | OPC `Part` |
 | `docProps/core.xml` | `pres.parts.coreProperties()` | `CoreProperties` |
@@ -171,6 +172,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 
 - **Slide numbering and hidden slides**: `slide.slideNumber` counts continuously from `pres.firstSlideNum` (default `1` when omitted in XML), including hidden slides. `pres.slideEntries` reads entry metadata only without loading slide parts.
 - **Embedded pictures**: `slide.parts.embeddedPictures()` collects direct `r:embed` targets of the main blip in each `p:pic` across all branches, groups, and OLE previews. It preserves duplicates and excludes links, SVGs referenced only in extensions, and shape and background fills. Invalid or external image references throw `PptxError('INVALID_SLIDE')`.
+- **SVG originals** are available via `slide.parts.embeddedSvgPictures()` for the same set of pictures. It skips link-only extensions. The two lists can differ in length, so use the original relationships to associate images.
 - **Shape media**: `slide.parts.shapeMedia()` returns internal audio and video targets referenced by `p:nvPr` across all branches. A standard declaration and a media extension can reference the same file twice. Even `r:link` can resolve inside the package. The list skips external targets and makes no playback selection. Missing relationships, incorrect relationship types, and missing internal targets throw `PptxError('INVALID_SLIDE')`.
 - **Embedded objects**: `slide.parts.embeddedObjects()` returns raw OPC `Part` instances for internal targets of embedded `p:oleObj` declarations across all branches in declaration order. The same workbook can appear twice. It skips linked objects and external targets without reading or activating payloads. Missing relationships, incorrect relationship types, and missing internal targets throw `PptxError('INVALID_SLIDE')`.
 - **Chart styles and colors** accept a chart or ChartEx instance from the same presentation. Each missing relationship returns `undefined` independently. These methods do not compute effective formatting.

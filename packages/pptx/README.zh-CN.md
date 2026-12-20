@@ -161,6 +161,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 | `ppt/charts/style*.xml` | `pres.parts.chartStyle(chart)` | `ChartStylePart` |
 | `ppt/charts/colors*.xml` | `pres.parts.chartColorStyle(chart)` | `ChartColorStylePart` |
 | `ppt/media/*`（嵌入图片） | `slide.parts.embeddedPictures()` | OPC `Part` |
+| `ppt/media/*`（嵌入 SVG） | `slide.parts.embeddedSvgPictures()` | OPC `Part` |
 | `ppt/media/*`（形状音视频） | `slide.parts.shapeMedia()` | OPC `Part` |
 | `ppt/embeddings/*` | `slide.parts.embeddedObjects()` | OPC `Part` |
 | `docProps/core.xml` | `pres.parts.coreProperties()` | `CoreProperties` |
@@ -171,6 +172,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 
 - **页码与隐藏页**：`slide.slideNumber` 从 `pres.firstSlideNum`（XML 省略时默认 `1`）起连续编号，隐藏页仍占号；`pres.slideEntries` 仅读取条目元信息，不触发加载幻灯片 Part。
 - **嵌入图片**：`slide.parts.embeddedPictures()` 收集全部兼容分支、组合和 OLE 预览图中 `p:pic` 主图片的 `r:embed` 目标，保留重复引用。链接、仅在扩展中引用的 SVG、形状和背景填充不计入。引用必须是有效的内部图片关系，否则抛出 `PptxError('INVALID_SLIDE')`。
+- **SVG 原图** 通过 `slide.parts.embeddedSvgPictures()` 单独读取同一范围内 SVG 扩展的嵌入目标。仅含链接的扩展不计入。两份列表可能长度不同，请按原始关系核对。
 - **形状媒体**：`slide.parts.shapeMedia()` 返回所有分支中 `p:nvPr` 引用的包内音视频。同一文件可由标准声明和媒体扩展各引用一次。`r:link` 也可指向包内。列表跳过外部目标，不选择播放来源。关系缺失、类型错误或内部目标缺失会抛出 `PptxError('INVALID_SLIDE')`。
 - **嵌入对象**：`slide.parts.embeddedObjects()` 按声明顺序返回所有分支中 `p:oleObj` 的包内嵌入目标（原始 OPC `Part`），保留重复引用。同一工作簿可能出现两次。跳过链接对象和外部目标，不读取或激活载荷。关系缺失、类型错误或内部目标缺失会抛出 `PptxError('INVALID_SLIDE')`。
 - **图表样式与配色** 接受同一演示文稿读取的普通或扩展图表实例。两种关系独立，缺少时分别返回 `undefined`，不会计算最终样式。
