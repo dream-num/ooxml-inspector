@@ -7,6 +7,8 @@ export type {
     ChartAxisBase,
     ChartAxisScaling,
     ChartBarSeries,
+    ChartInvertSolidFillExtension,
+    ChartPointExtension,
     ChartBubbleSeries,
     ChartBuiltInUnit,
     ChartDataLabel,

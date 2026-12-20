@@ -122,7 +122,12 @@ export type {
     ChartUpDownBar,
     ChartUpDownBars,
 } from './chart/series.js';
-export type { ChartSeriesExtension, ChartUniqueIdExtension } from './chart/series-extensions.js';
+export type {
+    ChartInvertSolidFillExtension,
+    ChartPointExtension,
+    ChartSeriesExtension,
+    ChartUniqueIdExtension,
+} from './chart/series-extensions.js';
 export type {
     ChartStyleAlternativeChoice,
     ChartStyleAlternativeFallback,
