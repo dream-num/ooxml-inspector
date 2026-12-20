@@ -174,6 +174,7 @@ export class FWorksheet {
 
         this.parts = {
             worksheet: part,
+            namedSheetViews: relLoader.createNamedSheetViewsLoader(part.rawPart),
             tables: () => this.entities.tables(),
             pivotTables: () => this.loadPivotTables(),
             queryTables: () => this.loadQueryTables(),

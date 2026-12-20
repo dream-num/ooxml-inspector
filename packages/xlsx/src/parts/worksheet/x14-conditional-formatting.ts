@@ -140,7 +140,13 @@ export interface X14DataBar {
     readonly axisColor: StyleColor | undefined;
 }
 
-const ICONS = new Set([...ICON_SET_TYPES, '3Stars', '3Triangles', '5Boxes', 'NoIcons']);
+export const X14_ICON_SET_TYPES = new Set<X14IconSetType>([
+    ...ICON_SET_TYPES,
+    '3Stars',
+    '3Triangles',
+    '5Boxes',
+    'NoIcons',
+]);
 const DIRECTIONS = new Set(['context', 'leftToRight', 'rightToLeft']);
 const AXES = new Set(['automatic', 'middle', 'none']);
 const THRESHOLDS = new Set([...CFVO_TYPES, 'autoMin', 'autoMax']);
@@ -436,7 +442,7 @@ function readIconSet(r: XmlReader, tag: XmlStartTag, path: string): X14IconSet {
     const bool = (name: string) => parseOptionalBool(tag.attr(name), tag.name, name, path);
     const iconSet = parseOptionalEnum<X14IconSetType>(
         tag.attr('iconSet'),
-        ICONS,
+        X14_ICON_SET_TYPES,
         tag.name,
         'iconSet',
         path,
@@ -474,7 +480,7 @@ function readIconSet(r: XmlReader, tag: XmlStartTag, path: string): X14IconSet {
 function readIcon(tag: XmlStartTag, path: string): X14CfIcon {
     const iconSet = parseOptionalEnum<X14IconSetType>(
         tag.attr('iconSet'),
-        ICONS,
+        X14_ICON_SET_TYPES,
         tag.name,
         'iconSet',
         path,

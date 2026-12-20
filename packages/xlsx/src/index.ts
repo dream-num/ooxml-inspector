@@ -374,6 +374,15 @@ export type {
     MdxRecord,
     MdxMetadata,
 } from './parts/metadata/mdx.js';
+export type {
+    NamedSheetViewsPart,
+    NamedSheetView,
+    NsvFilter,
+    NsvColumnFilter,
+    NsvSortRule,
+    NsvSortRules,
+    NsvSortCondition,
+} from './parts/named-sheet-views/model.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
     CacheVersionInfoExtension,
