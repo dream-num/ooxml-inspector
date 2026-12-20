@@ -63,3 +63,52 @@ describe('Excel 工作表 VML', () => {
         ).toEqual(['Checkbox', 'Checkbox', 'Checkbox']);
     });
 });
+
+it('同表的批注与页眉图片按各自关系加载，单侧损坏不影响另一侧', () => {
+    const files = unzipSync(comments);
+    const sheet = 'xl/worksheets/sheet1.xml';
+    const rels = 'xl/worksheets/_rels/sheet1.xml.rels';
+    const print = 'xl/drawings/print.vml';
+    const note = 'xl/drawings/vmlDrawing1.vml';
+    const sheetXml = files[sheet];
+    const relXml = files[rels];
+    if (!sheetXml || !relXml) throw new Error('missing sheet or relationships');
+    files[sheet] = strToU8(
+        strFromU8(sheetXml).replace(
+            '<legacyDrawing r:id="rId1"/>',
+            '<legacyDrawing r:id="rId1"/><legacyDrawingHF r:id="print"/>',
+        ),
+    );
+    files[rels] = strToU8(
+        strFromU8(relXml).replace(
+            '</Relationships>',
+            '<Relationship Id="print" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/print.vml"/></Relationships>',
+        ),
+    );
+    files[print] = strToU8(
+        '<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><v:shape id="LH"><v:imagedata o:relid="rId1"/></v:shape></xml>',
+    );
+    const read = (bad?: string) =>
+        openWorkbook(zipSync(bad ? { ...files, [bad]: strToU8('<bad/>') } : files)).worksheet(
+            'Sheet1',
+        )?.parts;
+    const p = read();
+    const a = p?.legacyDrawing();
+    const b = p?.legacyDrawingHF();
+    expect(a?.path).toBe(`/${note}`);
+    expect(b?.path).toBe(`/${print}`);
+    expect(a).toBe(p?.legacyDrawing());
+    expect(b).toBe(p?.legacyDrawingHF());
+    expect(a?.shapes[0]?.clientData[0]?.objectType).toBe('Note');
+    expect(b?.shapes[0]?.imagedata[0]?.relid).toBe('rId1');
+    const badNote = read(note);
+    expect(badNote?.legacyDrawingHF()?.path).toBe(`/${print}`);
+    expect(() => badNote?.legacyDrawing()).toThrowError(
+        expect.objectContaining({ code: 'INVALID_VML_DRAWING' }),
+    );
+    const badPrint = read(print);
+    expect(badPrint?.legacyDrawing()?.path).toBe(`/${note}`);
+    expect(() => badPrint?.legacyDrawingHF()).toThrowError(
+        expect.objectContaining({ code: 'INVALID_VML_DRAWING' }),
+    );
+});
