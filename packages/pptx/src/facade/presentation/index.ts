@@ -2,6 +2,7 @@ import {
     DrawingMlError,
     PartStore,
     parseChartColorStylePart,
+    parseChartDrawingPart,
     parseChartExPart,
     parseChartPart,
     parseChartStylePart,
@@ -16,6 +17,7 @@ import {
 } from '@ooxml-inspector/drawingml';
 import type {
     ChartColorStylePart,
+    ChartDrawingPart,
     ChartExPart,
     ChartPart,
     ChartStylePart,
@@ -93,6 +95,8 @@ export interface PresentationParts {
     tags(source: Part, rId: string): TagsPart;
     /** 沿声明部件的 image 内部关系定位嵌入图片，不解码内容。 */
     embeddedImage(source: Part, rId: string): Part;
+    /** 只沿本演示文稿普通图表的 userShapes 声明读取绘图，未声明时返回 undefined。 */
+    chartDrawing(chart: ChartPart): ChartDrawingPart | undefined;
     /** 只读取本演示文稿图表的 externalData 包内目标。未声明或链接到外部时返回 undefined。 */
     chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
     /** 读取本演示文稿中普通图表或扩展图表的独立样式，缺少关系时返回 undefined。 */
@@ -172,6 +176,7 @@ type RelKind =
     | 'image'
     | 'tags'
     | 'font'
+    | 'chartUserShapes'
     | 'externalData'
     | 'diagramData'
     | 'diagramDrawing'
@@ -203,6 +208,7 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('INVALID_TAGS', message, { path });
         case 'font':
             return new PptxError('INVALID_PRESENTATION', message, { path });
+        case 'chartUserShapes':
         case 'externalData':
         case 'chartStyle':
         case 'chartColorStyle':
@@ -409,6 +415,19 @@ export class FPresentation {
                 }
                 fonts = targets;
                 return targets;
+            },
+            chartDrawing: (chart) => {
+                if (!this.store.hasCached(parseChartPart, chart.path, chart))
+                    throw new DrawingMlError(
+                        'INVALID_CHART',
+                        'Expected an ordinary chart from this presentation',
+                        { path: chart.path },
+                    );
+                if (chart.userShapesRId === undefined) return undefined;
+                return this.store.load(
+                    resolvePart(chart.rawPart, chart.userShapesRId, 'chartUserShapes'),
+                    parseChartDrawingPart,
+                );
             },
             chartExternalData: (chart) => chartDataTarget(this.store, chart),
             chartThemeOverride: chartRelatedPartLoader(
