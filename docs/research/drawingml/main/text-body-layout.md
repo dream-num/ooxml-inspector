@@ -14,7 +14,7 @@ Excel for Mac 能分别写出调整形状、禁用自动调整、缩放文字三
 
 [MS-OI29500 对 §21.1.2.1.3 的说明](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/d39a4528-75c3-4542-88aa-db874e68085c)指出，判断 Excel 中的自动调整效果还涉及文字样式层级，仅凭 `normAutofit` 省略不能判定最终效果。
 
-ECMA-376 第四版 Part 1 §20.1.9.19、§20.1.10.75 和两版 `dml-main.xsd` 规定 `a:prstTxWarp` 使用 `CT_PresetTextShape`，必须提供 `prst`。两版 `ST_TextShapeType` 均基于 `xsd:token`， 41 个枚举值一致，包含 `textNoShape`。可选的 `a:avLst` 与[预设几何](custom-geometry.md)一样使用 `CT_GeomGuideList`，允许零到多个 `a:gd`，各项必须声明 `name` 和 `fmla`。
+ECMA-376 第四版 Part 1 §20.1.9.19、§20.1.10.75 和两版 `dml-main.xsd` 规定 `a:prstTxWarp` 使用 `CT_PresetTextShape`，必须提供 `prst`。两版 `ST_TextShapeType` 均基于 `xsd:token`，41 个枚举值一致，包含 `textNoShape`。可选的 `a:avLst` 与[预设几何](custom-geometry.md)一样使用 `CT_GeomGuideList`，允许零到多个 `a:gd`，各项必须声明 `name` 和 `fmla`。
 
 ## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
 
