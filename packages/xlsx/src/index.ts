@@ -169,6 +169,7 @@ export type {
     DrawingRelativeRect,
     DrawingShape3D,
     DrawingShapeProperties,
+    DrawingShapePropertiesExtension,
     DrawingShapeStyle,
     DrawingSize2D,
     DrawingSoftEdge,

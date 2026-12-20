@@ -196,7 +196,13 @@ export interface DrawingLineProperties {
 export type DrawingShapePropertiesExtension =
     | DrawingExtension
     | { readonly type: 'hiddenFill'; readonly uri: string; readonly fill: DrawingFill }
-    | { readonly type: 'hiddenLine'; readonly uri: string; readonly ln: DrawingLineProperties };
+    | { readonly type: 'hiddenLine'; readonly uri: string; readonly ln: DrawingLineProperties }
+    | {
+          readonly type: 'hiddenEffects';
+          readonly uri: string;
+          /** effectDag 分支为 undefined，图内容从所属 Part 的 XML Tree 读取。 */
+          readonly effectLst: DrawingEffectList | undefined;
+      };
 
 /**
  * 形状视觉属性（`CT_ShapeProperties`，ECMA-376 Part 1 §20.1.2.2.35）。
@@ -880,8 +886,11 @@ function readDashStops(
 }
 
 const A14_NS = 'http://schemas.microsoft.com/office/drawing/2010/main';
-const HIDDEN_FILL_URI = '{909E8E84-426E-40DD-AFC4-6F175D3DCCD1}';
-const HIDDEN_LINE_URI = '{91240B29-F687-4F45-9708-019B960494DF}';
+const HIDDEN_FORMATS = new Map<string, 'hiddenFill' | 'hiddenLine' | 'hiddenEffects'>([
+    ['{909E8E84-426E-40DD-AFC4-6F175D3DCCD1}', 'hiddenFill'],
+    ['{91240B29-F687-4F45-9708-019B960494DF}', 'hiddenLine'],
+    ['{AF507438-7753-43E0-B8FC-AC1667EBCBE1}', 'hiddenEffects'],
+]);
 
 function readShapePropertiesExtensions(
     r: XmlReader,
@@ -907,6 +916,23 @@ function readShapePropertiesExtensions(
         return fill ?? invalid('Missing fill in <a14:hiddenFill>');
     }
 
+    function hiddenEffects(): DrawingEffectList | undefined {
+        let found = false;
+        let effectLst: DrawingEffectList | undefined;
+        r.readChildren((child) => {
+            if (child.namespace !== DRAWINGML_MAIN_NS) return;
+            if (found || (child.name !== 'effectLst' && child.name !== 'effectDag')) {
+                invalid('Expected a single effectLst or effectDag in <a14:hiddenEffects>');
+            }
+            found = true;
+            if (child.name === 'effectLst') {
+                effectLst = readDrawingEffectList(r, DRAWINGML_MAIN_NS, errorCode, partPath);
+            }
+        });
+        if (!found) invalid('Missing effectLst or effectDag in <a14:hiddenEffects>');
+        return effectLst;
+    }
+
     return readDrawingExtLst(
         r,
         dmlNs,
@@ -914,24 +940,28 @@ function readShapePropertiesExtensions(
         errorCode,
         partPath,
         (uri): DrawingShapePropertiesExtension | undefined => {
-            const key = uri.toUpperCase();
-            if (key !== HIDDEN_FILL_URI && key !== HIDDEN_LINE_URI) return undefined;
-            const type = key === HIDDEN_FILL_URI ? 'hiddenFill' : 'hiddenLine';
+            const type = HIDDEN_FORMATS.get(uri.toUpperCase());
+            if (type === undefined) return undefined;
             let result: DrawingShapePropertiesExtension | undefined;
             r.readChildren((child) => {
                 if (result !== undefined || child.namespace !== A14_NS || child.name !== type) {
                     invalid(`Expected a single <a14:${type}> in <a:ext>`);
                 }
-                result =
-                    type === 'hiddenFill'
-                        ? { type, uri, fill: hiddenFill() }
-                        : {
-                              type,
-                              uri,
-                              ln: readLine(r, child, DRAWINGML_MAIN_NS, errorCode, partPath, {
-                                  ctx,
-                              }),
-                          };
+                switch (type) {
+                    case 'hiddenFill':
+                        result = { type, uri, fill: hiddenFill() };
+                        return;
+                    case 'hiddenEffects':
+                        result = { type, uri, effectLst: hiddenEffects() };
+                        return;
+                    case 'hiddenLine':
+                        result = {
+                            type,
+                            uri,
+                            ln: readLine(r, child, DRAWINGML_MAIN_NS, errorCode, partPath, { ctx }),
+                        };
+                        return;
+                }
             });
             return result ?? invalid(`Missing <a14:${type}> in <a:ext>`);
         },

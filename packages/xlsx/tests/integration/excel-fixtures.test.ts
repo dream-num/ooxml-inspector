@@ -4002,6 +4002,36 @@ it.each([
     expect(parts?.charts()).toEqual([]);
 });
 
+it('复选框的隐藏阴影与直接效果分开读取', () => {
+    const drawing = openWorkbook(loadFixture('excel-native/drawing/checkbox-anchors.xlsx'))
+        .worksheetAt(0)
+        ?.parts.drawing();
+    const shadow = {
+        dist: 35921,
+        dir: 2700000,
+        algn: 'ctr',
+        rotWithShape: false,
+        color: { type: 'srgbClr', val: '808080' },
+    };
+    const spPr = {
+        effectLst: { outerShdw: undefined },
+        extLst: [
+            { type: 'hiddenFill', fill: { color: { val: '000000' } } },
+            { type: 'hiddenLine', ln: { w: 1, fill: { color: { val: 'FFFFFF' } } } },
+            {
+                type: 'hiddenEffects',
+                uri: '{AF507438-7753-43E0-B8FC-AC1667EBCBE1}',
+                effectLst: { outerShdw: shadow },
+            },
+        ],
+    };
+    expect(drawing?.anchors).toMatchObject(
+        [1025, 1026, 1027].map((id) => ({
+            choices: [{ anchors: [{ object: { type: 'sp', cNvPr: { id }, spPr } }] }],
+        })),
+    );
+});
+
 it('Excel 的三个复选框各有一个包裹完整锚点的选择分支和一个空回退', () => {
     const wb = openWorkbook(loadFixture('excel-native/drawing/checkbox-anchors.xlsx'));
     const drawing = wb.worksheetAt(0)?.parts.drawing();
