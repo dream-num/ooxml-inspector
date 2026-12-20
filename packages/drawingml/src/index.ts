@@ -161,6 +161,7 @@ export type {
     DrawingBlip,
     DrawingBlipExtension,
     DrawingUseLocalDpiExtension,
+    DrawingSvgBlipExtension,
 } from './main/blip.js';
 export type { DrawingBlipEffect } from './main/blip-effects.js';
 export type {
@@ -311,6 +312,7 @@ export type {
     DrawingTextBulletSize,
 } from './main/text-bullet.js';
 export type { DrawingTextFont } from './main/text-font.js';
+export type { ThemeObjectDefaults, ThemeDefaultShapeDefinition } from './main/theme-defaults.js';
 export { parseThemePart } from './main/theme.js';
 export type {
     ColorMapping,

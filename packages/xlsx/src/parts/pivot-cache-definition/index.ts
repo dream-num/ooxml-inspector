@@ -114,8 +114,22 @@ export interface PivotCacheDefinitionPart extends XmlPartModel {
     readonly extLst: readonly (
         | UnknownExtension
         | X14PivotCacheDefinitionExtension
+        | CacheVersionInfoExtension
         | DataSourceCleanExtension
     )[];
+}
+
+/**
+ * 透视缓存刷新特性（[MS-XLSX] §2.6.225）。名称按原顺序保留，允许重复和空字符串。
+ * @public
+ */
+export interface CacheVersionInfoExtension {
+    readonly type: 'cacheVersionInfo';
+    readonly uri: string;
+    /** 刷新此缓存所需的特性。 */
+    readonly requiredFeature: readonly string[];
+    /** 上次刷新使用的特性，不代表当前刷新设置。 */
+    readonly lastRefreshFeature: readonly string[];
 }
 
 /**
@@ -207,14 +221,41 @@ const optionalSections = [
     'extLst',
 ];
 
+const versionNs = 'http://schemas.microsoft.com/office/spreadsheetml/2022/pivotVersionInfo';
+
+function readCacheVersionInfo(r: XmlReader, path: string, uri: string): CacheVersionInfoExtension {
+    const requiredFeature: string[] = [];
+    const lastRefreshFeature: string[] = [];
+    r.readChildren((child) => {
+        if (child.namespace !== versionNs) return;
+        const text = r.readSimpleText();
+        if (text === undefined) throw invalid(path, `Expected text in <${child.name}>`);
+        if (child.name === 'requiredFeature' && !lastRefreshFeature.length)
+            requiredFeature.push(text);
+        else if (child.name === 'lastRefreshFeature') lastRefreshFeature.push(text);
+        else throw invalid(path, `Unexpected <${child.name}> in <cacheVersionInfo>`);
+    });
+    return { type: 'cacheVersionInfo', uri, requiredFeature, lastRefreshFeature };
+}
+
 function readDefinitionExtensions(r: XmlReader, path: string): PivotCacheDefinitionPart['extLst'] {
     const code = 'INVALID_PIVOT_CACHE_DEFINITION';
-    return readExtLst<X14PivotCacheDefinitionExtension | DataSourceCleanExtension>(
+    return readExtLst<PivotCacheDefinitionPart['extLst'][number]>(
         r,
         isSpreadsheetNs,
         code,
         path,
         (reader, _tag, uri) => {
+            if (uri?.toUpperCase() === '{9F748A41-CAEA-4470-BF7A-CE61E8FFA7F9}') {
+                return readExtensionChild(
+                    reader,
+                    versionNs,
+                    'cacheVersionInfo',
+                    path,
+                    () => readCacheVersionInfo(reader, path, uri),
+                    code,
+                );
+            }
             if (uri?.toUpperCase() === '{F4336242-56EE-4DD3-A5F7-E900642BF6E9}') {
                 return readExtensionChild<DataSourceCleanExtension>(
                     reader,

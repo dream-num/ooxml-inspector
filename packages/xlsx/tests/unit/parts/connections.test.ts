@@ -43,6 +43,165 @@ function book(body: string, strict = false, targets = ['dir/custom.xml']) {
     );
 }
 describe('工作簿连接', () => {
+    it.each([false, true])('按序读取数据库、OLAP、Web 查询及参数，Strict=%s', (strict) => {
+        const wb = book(
+            `<connection ${attrs}>
+            <dbPr connection="DSN=sample_x0020_db" command="SELECT 1" commandType="1" serverCommand=""/>
+            <olapPr local="0" localConnection="cube_x002E_cub" localRefresh="true" sendLocale="1" rowDrillCount="1000" serverFill="0" serverNumberFormat="1" serverFont="0" serverFontColor="1"/>
+            <parameters count="8">
+                <parameter name="a_x0020_b" sqlType="-9" parameterType="cell" cell="Sheet1!$C$1" refreshOnChange="0"/>
+                <parameter prompt="Ask_x000A_me"/>
+                <parameter parameterType="value" boolean="0"/>
+                <parameter parameterType="value" double="-2.5e2"/>
+                <parameter parameterType="value" integer="-2147483648"/>
+                <parameter parameterType="value" string=""/>
+            </parameters>
+            <extLst><ext uri="test"><x:flag/></ext></extLst>
+        </connection>
+        <connection id="2" refreshedVersion="0">
+            <webPr url="https://example.invalid/?a=1&amp;b=2" post="x_x003D_1" editPage="" xml="0" sourceData="1" parsePre="false" consecutive="1" firstRow="0" xl97="0" textDates="true" xl2000="0" htmlTables="1" htmlFormat="rtf">
+                <tables count="0"><m/><x v="2"/><s v="A_x0020_B"/><x:other/><x v="0"/></tables>
+            </webPr>
+        </connection>`,
+            strict,
+        );
+        const part = wb.parts.connections();
+        expect(part?.connections).toMatchObject([
+            {
+                dbPr: {
+                    connection: 'DSN=sample db',
+                    command: 'SELECT 1',
+                    commandType: 1,
+                    serverCommand: '',
+                },
+                olapPr: {
+                    local: false,
+                    localConnection: 'cube.cub',
+                    localRefresh: true,
+                    sendLocale: true,
+                    rowDrillCount: 1000,
+                    serverFill: false,
+                    serverNumberFormat: true,
+                    serverFont: false,
+                    serverFontColor: true,
+                },
+                parameters: {
+                    count: 8,
+                    items: [
+                        {
+                            name: 'a b',
+                            sqlType: -9,
+                            parameterType: 'cell',
+                            cell: 'Sheet1!$C$1',
+                            refreshOnChange: false,
+                        },
+                        {
+                            parameterType: undefined,
+                            prompt: 'Ask\nme',
+                            refreshOnChange: undefined,
+                            sqlType: undefined,
+                        },
+                        { boolean: false },
+                        { double: -250 },
+                        { integer: -2147483648 },
+                        { string: '' },
+                    ],
+                },
+                webPr: undefined,
+                extLst: [{ uri: 'test' }],
+            },
+            {
+                dbPr: undefined,
+                olapPr: undefined,
+                parameters: undefined,
+                webPr: {
+                    url: 'https://example.invalid/?a=1&b=2',
+                    post: 'x=1',
+                    editPage: '',
+                    xml: false,
+                    sourceData: true,
+                    parsePre: false,
+                    consecutive: true,
+                    firstRow: false,
+                    xl97: false,
+                    textDates: true,
+                    xl2000: false,
+                    htmlTables: true,
+                    htmlFormat: 'rtf',
+                    tables: {
+                        count: 0,
+                        items: [
+                            { type: 'm' },
+                            { type: 'x', v: 2 },
+                            { type: 's', v: 'A B' },
+                            { type: 'x', v: 0 },
+                        ],
+                    },
+                },
+            },
+        ]);
+    });
+
+    it('保留 XSD 允许的省略、显式值及超出正文示例的声明，不解释参数', () => {
+        const wb = book(`<connection ${attrs}><dbPr connection="" commandType="4294967295"/>
+            <olapPr rowDrillCount="0"/><webPr url="" htmlFormat="none"/>
+            <parameters><parameter parameterType="value" sqlType="2147483647" boolean="1" string="true"/><parameter parameterType="cell" cell="x"/><parameter/></parameters>
+        </connection>`);
+        expect(wb.parts.connections()?.connections[0]).toMatchObject({
+            dbPr: { connection: '', commandType: 4294967295, command: undefined },
+            olapPr: { rowDrillCount: 0, local: undefined, localRefresh: undefined },
+            webPr: { url: '', htmlFormat: 'none', xml: undefined, tables: undefined },
+            parameters: {
+                count: undefined,
+                items: [
+                    { sqlType: 2147483647, boolean: true, string: 'true' },
+                    { cell: 'x' },
+                    { parameterType: undefined },
+                ],
+            },
+        });
+    });
+
+    it('按 XSD 读取 double 的特殊字面量', () => {
+        const wb = book(
+            `<connection ${attrs}><parameters><parameter double="INF"/><parameter double="-INF"/><parameter double="NaN"/><parameter double="1e309"/><parameter double="-1e309"/></parameters></connection>`,
+        );
+        expect(
+            wb.parts.connections()?.connections[0]?.parameters?.items.map((p) => p.double),
+        ).toEqual([
+            Number.POSITIVE_INFINITY,
+            Number.NEGATIVE_INFINITY,
+            Number.NaN,
+            Number.POSITIVE_INFINITY,
+            Number.NEGATIVE_INFINITY,
+        ]);
+    });
+
+    it.each([false, true])('忽略其他命名空间的同名声明，Strict=%s', (strict) => {
+        const other = strict ? SPREADSHEET_NS : SPREADSHEET_STRICT_NS;
+        const wb = book(
+            `<connection ${attrs} xmlns:o="${other}"><o:dbPr/><dbPr connection="ok"/><webPr><o:tables/><tables><o:x/><m/></tables></webPr><parameters><o:parameter/><parameter/></parameters></connection>`,
+            strict,
+        );
+        expect(wb.parts.connections()?.connections[0]).toMatchObject({
+            dbPr: { connection: 'ok' },
+            webPr: { tables: { items: [{ type: 'm' }] } },
+            parameters: { items: [{ name: undefined }] },
+        });
+    });
+
+    it('解析错误不回显敏感的连接串或请求正文', () => {
+        const wb = book(
+            `<connection ${attrs}><dbPr connection="private-data"/><webPr post="private-message" htmlFormat="private-format"/></connection>`,
+        );
+        expect(wb.parts.connections).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_CONNECTIONS',
+                message: expect.not.stringContaining('private-'),
+            }),
+        );
+    });
+
     it.each([0, 3, 4, 4294967295])('保留重连方式 %i', (value) => {
         const wb = book(`<connection ${attrs} reconnectionMethod="${value}"/>`);
         expect(wb.parts.connections()?.connections[0]?.reconnectionMethod).toBe(value);
@@ -188,8 +347,39 @@ describe('工作簿连接', () => {
         ].map((a) => `<connection ${attrs} ${a}/>`),
         ...[
             '<other/>',
-            '<dbPr/><dbPr/>',
-            '<parameters/><textPr/>',
+            '<dbPr connection=""/><dbPr connection=""/>',
+            '<parameters><parameter/></parameters><textPr/>',
+            '<dbPr/>',
+            '<dbPr connection="">bad</dbPr>',
+            '<olapPr><![CDATA[bad]]></olapPr>',
+            '<webPr><tables><m>1</m></tables></webPr>',
+            '<parameters><parameter>1</parameter></parameters>',
+            '<dbPr connection="x" commandType="-1"/>',
+            '<dbPr connection="x"><extra/></dbPr>',
+            '<olapPr local="on"/>',
+            '<olapPr rowDrillCount="4294967296"/>',
+            '<olapPr><extra/></olapPr>',
+            '<webPr htmlFormat="html"/>',
+            '<webPr sourceData="2"/>',
+            '<webPr><extra/></webPr>',
+            '<webPr><tables><m/></tables><tables><m/></tables></webPr>',
+            '<webPr><tables count="-1"><m/></tables></webPr>',
+            ...['', '<s/>', '<x/>', '<x v="-1"/>', '<m><s v="x"/></m>', '<other/>'].map(
+                (item) => `<webPr><tables>${item}</tables></webPr>`,
+            ),
+            '<parameters/>',
+            '<parameters count="1.5"><parameter/></parameters>',
+            '<parameters><other/></parameters>',
+            '<parameters><parameter><other/></parameter></parameters>',
+            ...[
+                'sqlType="-2147483649"',
+                'integer="2147483648"',
+                'double="0x10"',
+                'double="Infinity"',
+                'parameterType="invalid"',
+                'boolean="yes"',
+                'refreshOnChange="&#160;1"',
+            ].map((a) => `<parameters><parameter ${a}/></parameters>`),
             '<textPr/><textPr/>',
             '<extLst><bad/></extLst>',
             '<textPr codePage="-1"/>',

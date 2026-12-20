@@ -194,6 +194,7 @@ export type {
     DrawingTileInfo,
     DrawingTransform2D,
     DrawingUseLocalDpiExtension,
+    DrawingSvgBlipExtension,
     ExtraColorScheme,
     FontCollection,
     SchemeColorVal,
@@ -206,6 +207,8 @@ export type {
     ThemeFont,
     ThemeFontScheme,
     ThemeFormatScheme,
+    ThemeObjectDefaults,
+    ThemeDefaultShapeDefinition,
     ThemePart,
     UnknownDrawingExtension,
 } from '@ooxml-inspector/drawingml';
@@ -278,6 +281,13 @@ export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type {
     Connection,
     ConnectionsPart,
+    ConnectionDbPr,
+    ConnectionOlapPr,
+    ConnectionWebPr,
+    ConnectionWebTables,
+    ConnectionWebTable,
+    ConnectionParameters,
+    ConnectionParameter,
     ConnectionTextPr,
     ConnectionTextFields,
     ConnectionTextField,
@@ -342,6 +352,7 @@ export type {
     OleLink,
 } from './parts/external-links/index.js';
 export type {
+    RichValueBlockExtension,
     DynamicArrayPropertiesExtension,
     FutureMetadata,
     FutureMetadataBlock,
@@ -351,8 +362,18 @@ export type {
     MetadataRecord,
     MetadataType,
 } from './parts/metadata/index.js';
+export type {
+    MetadataStringIndex,
+    MdxTuple,
+    MdxSet,
+    MdxMemberProperty,
+    MdxKpi,
+    MdxRecord,
+    MdxMetadata,
+} from './parts/metadata/mdx.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
+    CacheVersionInfoExtension,
     DataSourceCleanExtension,
     PivotCacheDefinitionPart,
     X14PivotCacheDefinitionExtension,
@@ -471,6 +492,13 @@ export type {
     PivotConditionalFormat,
     PivotChartFormat,
 } from './parts/pivot-table/formats.js';
+export type {
+    PivotHierarchy,
+    PivotMembers,
+    PivotMemberProperty,
+    PivotHierarchiesUsage,
+    X14PivotHierarchyExtension,
+} from './parts/pivot-table/hierarchies.js';
 export type { PivotArea, PivotAreaReference } from './parts/shared/pivot-area.js';
 export type {
     PivotAllocationMethod,
@@ -503,13 +531,21 @@ export type {
     ThreadedCommentsPart,
 } from './parts/threaded-comments/index.js';
 export type {
+    VmlClientData,
+    VmlDrawingPart,
+    VmlNoteItem,
+    VmlShape,
+} from './parts/vml-drawing/index.js';
+export type {
     CalcFeaturesExtension,
     CalcMode,
     CalcPr,
     CustomWorkbookView,
     DefinedName,
     ExternalReferenceRef,
+    FileRecoveryPr,
     FileSharing,
+    FunctionGroups,
     FileVersion,
     PivotCacheRef,
     RefMode,

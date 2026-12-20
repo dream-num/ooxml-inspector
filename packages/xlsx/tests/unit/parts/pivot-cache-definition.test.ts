@@ -710,6 +710,70 @@ describe('透视缓存计算项', () => {
     });
 });
 
+describe('透视缓存的刷新特性', () => {
+    const uri = '{9F748A41-CAEA-4470-BF7A-CE61E8FFA7F9}';
+    const versionNs = 'http://schemas.microsoft.com/office/spreadsheetml/2022/pivotVersionInfo';
+    const ext = (body: string, id = uri) => `<ext uri="${id}">${body}</ext>`;
+    const info = (body: string) => `<p:cacheVersionInfo>${body}</p:cacheVersionInfo>`;
+    const read = (body: string) =>
+        workbook(definition(`${source}${fields}<extLst xmlns:p="${versionNs}">${body}</extLst>`))
+            .parts;
+
+    it('保留不同用途的特性、顺序、重复、空文本及原始 URI 大小写', () => {
+        const payload = info(`<p:requiredFeature> _x0041_ </p:requiredFeature>
+            <p:requiredFeature/>
+            <p:lastRefreshFeature><![CDATA[A&B]]></p:lastRefreshFeature>
+            <p:lastRefreshFeature>A&amp;B</p:lastRefreshFeature>`);
+        const lower = uri.toLowerCase();
+        const parts = read(ext(payload, 'other') + ext(payload, lower) + ext(info('')));
+        const def = parts.pivotCacheDefinition(42);
+        expect(def?.extLst).toMatchObject([
+            { type: 'unknown', uri: 'other' },
+            {
+                type: 'cacheVersionInfo',
+                uri: lower,
+                requiredFeature: [' _x0041_ ', ''],
+                lastRefreshFeature: ['A&B', 'A&B'],
+            },
+            { type: 'cacheVersionInfo', uri, requiredFeature: [], lastRefreshFeature: [] },
+        ]);
+        const other = def?.extLst[0];
+        if (other?.type !== 'unknown') throw new Error('Missing extension');
+        expect(other.node.child('cacheVersionInfo', versionNs)).toBeDefined();
+        expect(parts.pivotCacheDefinitions()[0]).toBe(def);
+    });
+    it('外部元素和非常规位置的兼容分支保留在 XML 中，不混入特性列表', () => {
+        const payload = info(`<v:requiredFeature xmlns:v="urn:vendor">ignored</v:requiredFeature>
+        <mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+            <mc:Choice Requires="p"><p:lastRefreshFeature>B</p:lastRefreshFeature></mc:Choice>
+        </mc:AlternateContent><p:requiredFeature>A</p:requiredFeature>`);
+        const def = read(ext(payload)).pivotCacheDefinition(42);
+        expect(def?.extLst).toEqual([
+            { type: 'cacheVersionInfo', uri, requiredFeature: ['A'], lastRefreshFeature: [] },
+        ]);
+        expect(def?.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+    });
+    it.each([
+        '',
+        info('') + info(''),
+        '<p:pivotVersionInfo/>',
+        '<cacheVersionInfo/>',
+        info('<p:lastRefreshFeature/><p:requiredFeature/>'),
+        info('<p:lastUpdateFeature/>'),
+        info('<p:lastRefreshFeature><p:x/></p:lastRefreshFeature>'),
+        info('<p:requiredFeature><x/></p:requiredFeature>'),
+    ])('在单取、批取和读取记录时拒绝已知 URI 下的损坏声明 %#', (payload) => {
+        const parts = read(ext(payload));
+        const error = expect.objectContaining({
+            code: 'INVALID_PIVOT_CACHE_DEFINITION',
+            path: '/custom/cache.xml',
+        });
+        expect(() => parts.pivotCacheDefinition(42)).toThrowError(error);
+        expect(() => parts.pivotCacheDefinitions()).toThrowError(error);
+        expect(() => parts.pivotCacheRecords(42)).toThrowError(error);
+    });
+});
+
 describe('透视缓存的 dataSourceClean 扩展', () => {
     const uri = '{F4336242-56EE-4DD3-A5F7-E900642BF6E9}';
     const cleanNs = 'http://schemas.microsoft.com/office/spreadsheetml/2026/pivotDataSourceClean';

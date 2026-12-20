@@ -1,7 +1,7 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { formatCellRef, parseCellRange, parseCellRef } from '../../common/cell-ref.js';
-import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import { isSpreadsheetTag } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
@@ -12,6 +12,7 @@ import {
     parseXmlDouble,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { type UnknownExtension, readWithExtLst } from '../shared/ext-lst.js';
 import { readRichText } from '../shared/rich-text.js';
 import type { RichText } from '../shared/rich-text.js';
 
@@ -69,6 +70,7 @@ export interface Cell {
     /** `<is>` 忠实富文本模型（省略 `<is>` 时为 `undefined`）。 */
     readonly is: RichText | undefined;
     readonly f: CellFormula | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -91,6 +93,7 @@ export interface Row {
     readonly ph: boolean | undefined;
     /** 该行内的稀疏单元格映射（按 1-based 列号索引，保留文档顺序；纯行属性空行时为空 Map）。 */
     readonly cells: ReadonlyMap<number, Cell>;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -144,8 +147,8 @@ function readRow(
     const partPath = ctx.path;
     let currentCol = 0;
 
-    r.readChildren((cellTag) => {
-        if (!isSpreadsheetTag(cellTag, 'c')) {
+    const extLst = readWithExtLst(r, partPath, 'INVALID_WORKSHEET', tag, (cellTag) => {
+        if (cellTag.name !== 'c') {
             return;
         }
         const cell = readCell(r, cellTag, rowIndex, currentCol, ctx);
@@ -217,6 +220,7 @@ function readRow(
         thickBot: parseOptionalRowBool(tag.attr('thickBot'), 'thickBot', rowIndex, partPath),
         ph: parseOptionalRowBool(tag.attr('ph'), 'ph', rowIndex, partPath),
         cells: rowCells,
+        extLst,
     };
 }
 
@@ -288,10 +292,7 @@ function readCell(
     let is: RichText | undefined;
     let f: CellFormula | undefined;
 
-    r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace)) {
-            return;
-        }
+    const extLst = readWithExtLst(r, partPath, 'INVALID_WORKSHEET', tag, (child) => {
         if (child.name === 'v') {
             if (v !== undefined) {
                 throw new XlsxError(
@@ -322,7 +323,7 @@ function readCell(
         }
     });
 
-    return { ref, row, col, t, s, cm, vm, ph, v, is, f };
+    return { ref, row, col, t, s, cm, vm, ph, v, is, f, extLst };
 }
 
 function readFormula(

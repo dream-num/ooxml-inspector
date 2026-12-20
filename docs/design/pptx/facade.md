@@ -10,7 +10,7 @@ Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，
 - **保留组合层级**：`FSlide.objects()` 与 `FGroupShape.children()` 按 `<p:spTree>` / `<p:grpSp>` 声明顺序返回树形结构，不隐式拍平嵌套组合（组合内部坐标位于组合自身的 `chOff` / `chExt` 坐标系下）。`FSlide.shapes()` 与 `FSlide.pictures()` 是直接顶层对象的显式子集投影。
 - **三层下钻入口**：Part 级下钻统一经 `.parts`，元素级下钻统一经 `.partModel`，XML Tree 与 OPC 容器经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
 
-图表查询分为两组。文件级入口 `SlideParts.charts(): readonly ChartPart[]` 和 `SlideParts.chartExs(): readonly ChartExPart[]` 收集所有分支，保留声明顺序和重复引用；对象级入口 `FGraphicFrame.chart(): ChartPart | undefined` 和 `FGraphicFrame.chartEx(): ChartExPart | undefined` 只读取当前框架中对应的引用。文件级入口统一采用复数命名（与 XLSX 的 `ws.parts.charts()` / `ws.parts.chartExs()` 对齐），以与对象级单值方法区分。
+图形框引用的图表有两组读取入口。文件级入口 `SlideParts.charts(): readonly ChartPart[]` 和 `SlideParts.chartExs(): readonly ChartExPart[]` 收集所有分支，保留声明顺序和重复引用；对象级入口 `FGraphicFrame.chart(): ChartPart | undefined` 和 `FGraphicFrame.chartEx(): ChartExPart | undefined` 只读取当前框架中对应的引用。收集图表的文件级入口统一采用复数命名（与 XLSX 的 `ws.parts.charts()` / `ws.parts.chartExs()` 对齐），以与对象级单值方法区分。
 
 ## 2. MCE（`mc:AlternateContent`）支持的 `Requires` 命名空间清单
 
@@ -68,6 +68,9 @@ export interface PresentationParts {
     authors(): AuthorsPart | undefined;
     viewProperties(): ViewPropertiesPart | undefined;
     tableStyles(): TableStylesPart | undefined;
+    chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
+    chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
+    chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
     coreProperties(): CoreProperties | undefined;
 }
 
@@ -95,6 +98,8 @@ export class FPresentation {
 - `pres.parts.presentationProperties()` 按主 Part 的 `presProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或属性结构错误在访问时抛出 `PptxError('INVALID_PRESENTATION_PROPERTIES')`。
 - `pres.parts.authors()` 仅沿主 Part 的现代批注作者内部关系读取。无关系返回 `undefined`。多条关系、外部目标、缺失目标或作者结构错误在访问时抛出 `PptxError('INVALID_AUTHORS')`。
 - `pres.parts.viewProperties()` 按主 Part 的 `viewProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或视图结构错误在访问时抛出 `PptxError('INVALID_VIEW_PROPERTIES')`。
+- `pres.parts.chartExternalData(chart)` 只接受本演示文稿实际加载的普通或扩展图表。按 [`externalData` 的显式引用](../../research/pptx/chart-relationships.md#嵌入工作簿关系)查找图表自身的 `package` 或 `oleObject` 关系，返回原始 OPC `Part`，不解析载荷。两份规范正文列出 Transitional 地址，读取器沿用演示文稿的关系匹配规则，兼容 Strict 地址。省略声明或关系合法但指向外部时返回 `undefined`。外来图表、关系缺失或类型错误按图表路径抛出 `DrawingMlError('INVALID_CHART')`，内部目标缺失时报告目标路径。
+- `pres.parts.chartStyle(chart)` 和 `chartColorStyle(chart)` 只接受本演示文稿实际加载的普通或扩展图表实例。分别沿图表自身的[样式与配色关系](../../research/pptx/chart-relationships.md)查找目标。每类合计只允许一条内部关系，缺少时返回 `undefined`。外来图表、同类多条关系（含跨年份重复）、外部或缺失目标在访问时抛出 `DrawingMlError('INVALID_CHART')`。不同图表引用同一路径时共享同类实例，不应用样式。
 - `pres.parts.tableStyles()` 仅读取主 Part 直接关联的表格样式。无关系返回 `undefined`，空列表保留默认 ID。重复、外部或目标缺失的关系在访问时抛出 `DrawingMlError('INVALID_DRAWING')`。
 - `pres.parts.slideMasters()` 与 `slideLayouts()` 分别按 `sldMasterIds` 和各母版 `sldLayoutIds` 文档顺序查找内部关系，保留重复引用，无声明返回 `[]`；`notesMaster()` / `handoutMaster()` 仅沿主 Part 对应 `rId` 查找，引用省略时缓存 `undefined`，不扫描未引用关系；`theme()` 仅读取主 Part 直接关联的 `theme`。
 - `pres.parts.notesMasterTheme()` 与 `handoutMasterTheme()` 分别沿主 Part 引用的[备注母版和讲义母版](../../research/pptx/notes-handout-master.md#跨部件关系)查找唯一的内部主题。缺少母版声明或主题关系返回 `undefined`，不回退到主 Part 主题。母版加载错误原样透出，主题关系重复、外部目标、缺失目标或主题结构错误按 `theme()` 的规则抛出 `DrawingMlError('INVALID_THEME')`。

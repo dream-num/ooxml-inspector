@@ -180,6 +180,7 @@ export class FWorksheet {
             comments: () => this.loadComments(),
             threadedComments: () => this.loadThreadedComments(),
             drawing: () => this.loadDrawingPart(),
+            legacyDrawing: () => relLoader.resolveLegacyDrawingForWorksheet(part),
             charts: () => this.loadChartParts(),
             slicers: () => this.loadSlicers(),
             formControlProperties: relLoader.createFormControlPropertiesLoader(part),
