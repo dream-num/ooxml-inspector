@@ -85,6 +85,8 @@ export interface PresentationSlideEntry {
  */
 export interface PresentationParts {
     readonly presentation: PresentationPart;
+    /** 按字体和字形的声明顺序定位包内字体部件，保留重复引用，不读取字节。 */
+    embeddedFonts(): readonly Part[];
     /** 只读取本演示文稿图表的 externalData 包内目标。未声明或链接到外部时返回 undefined。 */
     chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
     /** 读取本演示文稿中普通图表或扩展图表的独立样式，缺少关系时返回 undefined。 */
@@ -160,6 +162,7 @@ type SingleRelKind =
     | 'presProps'
     | 'tableStyles';
 type RelKind =
+    | 'font'
     | 'externalData'
     | 'diagramData'
     | 'diagramDrawing'
@@ -185,6 +188,8 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('INVALID_AUTHORS', message, { path });
         case 'slide':
             return new PptxError('MISSING_SLIDE_PART', message, { path });
+        case 'font':
+            return new PptxError('INVALID_PRESENTATION', message, { path });
         case 'externalData':
         case 'chartStyle':
         case 'chartColorStyle':
@@ -367,7 +372,19 @@ export class FPresentation {
         this.slideCount = this.slideEntries.length;
         let masters: readonly SlideMasterPart[] | undefined;
         let layouts: readonly SlideLayoutPart[] | undefined;
+        let fonts: readonly Part[] | undefined;
         this.parts = {
+            embeddedFonts: () => {
+                if (fonts) return fonts;
+                const targets: Part[] = [];
+                for (const font of presentationPart.embeddedFontLst ?? []) {
+                    for (const face of [font.regular, font.bold, font.italic, font.boldItalic]) {
+                        if (face) targets.push(resolvePart(this.rawPart, face.rId, 'font'));
+                    }
+                }
+                fonts = targets;
+                return targets;
+            },
             chartExternalData: (chart) => chartDataTarget(this.store, chart),
             chartStyle: chartStyleLoader(this.store, 'chartStyle', parseChartStylePart),
             chartColorStyle: chartStyleLoader(

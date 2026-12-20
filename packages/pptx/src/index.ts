@@ -288,6 +288,7 @@ export type {
     SlideOleAlternateContent,
 } from './parts/common-slide/index.js';
 export type {
+    EmbeddedFont,
     CustomShow,
     CustomShowSlide,
     HandoutMasterIdEntry,

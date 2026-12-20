@@ -316,7 +316,7 @@ export type {
     DrawingTextBulletFont,
     DrawingTextBulletSize,
 } from './main/text-bullet.js';
-export type { DrawingTextFont } from './main/text-font.js';
+export { readDrawingTextFontAttributes, type DrawingTextFont } from './main/text-font.js';
 export type { ThemeObjectDefaults, ThemeDefaultShapeDefinition } from './main/theme-defaults.js';
 export { parseThemeOverridePart, parseThemePart } from './main/theme.js';
 export type {

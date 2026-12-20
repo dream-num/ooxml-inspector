@@ -51,7 +51,8 @@ function deck(changes: Record<string, string> = {}, strict = false) {
             (changes.authorsRel ?? '') +
             (changes.viewRel ?? '') +
             (changes.propsRel ?? '') +
-            (changes.tableStylesRel ?? ''),
+            (changes.tableStylesRel ?? '') +
+            (changes.fontRels ?? ''),
         notes: changes.notesOverride ?? '',
         s:
             (changes.slideExtras ?? '') +
@@ -464,4 +465,40 @@ describe('传统批注隐式关系', () => {
             }
         },
     );
+});
+
+describe('嵌入字体关系', () => {
+    function fonts(fontRels: string, strict = false) {
+        const presentation = xml(
+            'presentation',
+            '<p:sldIdLst><p:sldId id="256" r:id="s"/><p:sldId id="257" r:id="t"/></p:sldIdLst><p:notesSz cx="1" cy="1"/><p:embeddedFontLst><p:embeddedFont><p:font typeface="A"/><p:bold r:id="f"/></p:embeddedFont><p:embeddedFont><p:font typeface="B"/><p:regular r:id="g"/><p:bold r:id="f"/><p:italic r:id="g"/><p:boldItalic r:id="f"/></p:embeddedFont></p:embeddedFontLst>',
+            '',
+            strict,
+        );
+        return deck({ deck: presentation, fontRels }, strict).pres;
+    }
+    const first = rel('f', 'font', 'other.xml');
+    it.each([false, true])('按声明顺序保留重复目标，不解析字体内容 strict=%s', (strict) => {
+        const pres = fonts(rel('g', 'font', 'custom.xml') + first, strict);
+        const targets = pres.embeddedFonts();
+        expect(targets.map((t) => t.path)).toEqual([
+            '/other.xml',
+            '/custom.xml',
+            '/other.xml',
+            '/custom.xml',
+            '/other.xml',
+        ]);
+        expect(pres.embeddedFonts()).toBe(targets);
+        expect(deck({ fontRels: first }).pres.embeddedFonts()).toEqual([]);
+    });
+    it.each([
+        '',
+        rel('g', 'font', 'absent.xml'),
+        rel('g', 'image', 'other.xml'),
+        rel('g', 'font', 'https://example.org', true),
+    ])('仅在访问时校验目标，失败可重试 %#', (second) => {
+        const pres = fonts(first + second);
+        expect(pres.presentation.embeddedFontLst).toHaveLength(2);
+        retry(pres.embeddedFonts, 'INVALID_PRESENTATION');
+    });
 });
