@@ -34,6 +34,7 @@
 - **3D 底面/墙面与图片选项**：
   - `floor`/`sideWall`/`backWall` 显式空元素保留 `ChartSurface`。因两种写法在[Mac Excel 打开实验](../../research/drawingml/chart-surfaces.md)中表现不同，`thickness` 刻意保留区分——裸整数读为 `number`，带 `%` 读为 `string`（Strict 仅接受后者），且不按 Office 100 上限拒收。
   - `ChartPictureOptions`（表面、柱/面积系列与数据点共用）的三个应用面开关遵循 ChartML 布尔空元素为 `true` 规则；堆叠单位须为有限正数，且按 MS-OI29500 §2.1.1517 要求同容器 `pictureFormat === 'stackScale'`（反之 `stackScale` 可省略单位）。
+- **系列线**：二维柱形图或条形图（`barChart`）和复合饼图（`ofPieChart`）用 `serLines` 数组按顺序保留[各条声明](../../research/drawingml/chart-series-lines.md)。省略对应空数组，空元素对应一个没有 `spPr` 的条目。
 - **辅助线与涨跌柱**：折线/面积（含 3D）/股价图支持 `dropLines`，二维折线与股价图支持 `hiLowLines` 与 `upDownBars`（空线条或空单侧柱保留对象）。`upDownBars.gapWidth` 范围 0–500，元素存在但省略 `val` 时按 `CT_GapAmount` 读为 `150`（[涨跌柱实测](../../research/drawingml/chart-up-down-bars.md)）。
 
 ## 2. 扩展图表 `ChartExPart`（`cx:chartSpace`）
