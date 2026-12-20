@@ -17,7 +17,9 @@
 - **独立 DrawingML Part 解析**：
   - `parseThemePart(part)` → `ThemePart`（`a:theme`，兼容 Transitional 与 Strict），含配色方案、字体方案、填充、线条、效果和背景填充样式与懒解析并缓存的 `xmlDocument()`。根级 `extLst` 的 `themeFamily` 分支提供主题名称、主题 ID 和变体 ID，未知扩展保留为 XML 节点。
   - `parseTableStylesPart(part)` → `TableStylesPart`（`a:tblStyleLst`），含默认样式 ID、区域格式与主题引用。
-  - `parseDiagramDataPart(part)` → `DiagramDataPart` （`dgm:dataModel`），读取 SmartArt 点、连接、文字、格式与布局变量。
+  - `parseDiagramDataPart(part)` → `DiagramDataPart`（`dgm:dataModel`），读取 SmartArt 点、连接、文字、格式与布局变量。
+  - `parseDiagramColorsPart(part)` → `DiagramColorsPart`（`dgm:colorsDef`），读取标签中的六类颜色列表。
+  - `parseDiagramQuickStylePart(part)` → `DiagramQuickStylePart`（`dgm:styleDef`），读取场景、形状和文字三维属性与样式引用。
   - `parseChartPart(part)` → `ChartPart`（`c:chartSpace`，含样式分支与图表扩展，兼容 Transitional 与 Strict），覆盖 ECMA-376 全部 16 种图表类型、4 类坐标轴、显示单位标签、系列公式与缓存、标题、图例、三维墙面与底面、图片选项、数据标签、透视图格式、垂直线、高低点连线、涨跌柱、趋势线、误差线、曲面图色带格式、打印设置与 `extLst`，附带懒解析缓存的 `xmlDocument()`。
   - `parseChartExPart(part)` → `ChartExPart`（`cx:chartSpace`），读取数据维度、系列布局、数据标签、坐标轴缩放、图表与数据点格式、仪表板声明。
   - `parseChartStylePart(part)` → `ChartStylePart`（`cs:chartStyle`），读取各图表元素的样式引用、格式属性和标记布局。
@@ -57,7 +59,7 @@ if (chartPart) {
 ## 错误处理
 
 - `DrawingMlError`（附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'` 与可选 `path`）：遇到非法 DrawingML 结构、缺失必填元素/属性、子元素顺序或互斥选择冲突、数值越界时快速失败抛出（其中 `parseThemePart` 也会将 XML 语法错误包装为 `DrawingMlError('INVALID_THEME', ..., { cause })`）。
-- `XmlError`（来自 `@ooxml-inspector/xml`）：`parseDiagramDataPart`、`parseChartPart`、`parseChartExPart`、`parseChartStylePart`、`parseChartColorStylePart` 与共享 `a:` 读取器遇到畸形 XML 或非法 UTF-8 时原样透出。
+- `XmlError`（来自 `@ooxml-inspector/xml`）：`parseDiagramDataPart`、`parseDiagramColorsPart`、`parseDiagramQuickStylePart`、`parseChartPart`、`parseChartExPart`、`parseChartStylePart`、`parseChartColorStylePart` 与共享 `a:` 读取器遇到畸形 XML 或非法 UTF-8 时原样透出。
 
 ## 许可
 

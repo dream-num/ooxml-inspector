@@ -3,7 +3,9 @@ import {
     PartStore,
     parseChartExPart,
     parseChartPart,
+    parseDiagramColorsPart,
     parseDiagramDataPart,
+    parseDiagramQuickStylePart,
     parseTableStylesPart,
     parseThemePart,
 } from '@ooxml-inspector/drawingml';
@@ -11,7 +13,6 @@ import type {
     ChartExPart,
     ChartPart,
     DiagnosticPart,
-    DiagramDataPart,
     PartDiagnostic,
     TableStylesPart,
     ThemePart,
@@ -134,6 +135,8 @@ type SingleRelKind =
     | 'tableStyles';
 type RelKind =
     | 'diagramData'
+    | 'diagramColors'
+    | 'diagramQuickStyle'
     | 'handoutMaster'
     | 'slide'
     | 'chart'
@@ -166,6 +169,8 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('INVALID_VIEW_PROPERTIES', message, { path });
         case 'presProps':
             return new PptxError('INVALID_PRESENTATION_PROPERTIES', message, { path });
+        case 'diagramColors':
+        case 'diagramQuickStyle':
         case 'diagramData':
         case 'tableStyles':
             return new DrawingMlError('INVALID_DRAWING', message, { path });
@@ -424,7 +429,19 @@ export class FPresentation {
             this.store,
             parseThemePart,
         );
-        let data: readonly DiagramDataPart[] | undefined;
+        const diagramParts = <T extends DiagnosticPart>(
+            key: 'dm' | 'cs' | 'qs',
+            kind: 'diagramData' | 'diagramColors' | 'diagramQuickStyle',
+            parse: (part: Part) => T,
+        ) => {
+            let entries: readonly T[] | undefined;
+            return () => {
+                entries ??= Array.from(diagramIds(slide, key), (id) =>
+                    this.store.load(resolvePart(part, id, kind), parse),
+                );
+                return entries;
+            };
+        };
         let comments: readonly ModernCommentsPart[] | undefined;
         const modernComments = () => {
             comments ??= slide.extLst
@@ -453,12 +470,13 @@ export class FPresentation {
                 slideMaster,
                 theme,
                 modernComments,
-                diagramData: () => {
-                    data ??= Array.from(diagramIds(slide, 'dm'), (id) =>
-                        this.store.load(resolvePart(part, id, 'diagramData'), parseDiagramDataPart),
-                    );
-                    return data;
-                },
+                diagramData: diagramParts('dm', 'diagramData', parseDiagramDataPart),
+                diagramColors: diagramParts('cs', 'diagramColors', parseDiagramColorsPart),
+                diagramQuickStyles: diagramParts(
+                    'qs',
+                    'diagramQuickStyle',
+                    parseDiagramQuickStylePart,
+                ),
             },
         );
         this.slideCache[index] = handle;

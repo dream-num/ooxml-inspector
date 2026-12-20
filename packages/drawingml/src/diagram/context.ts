@@ -73,8 +73,18 @@ export class DiagramContext extends PartParseContext {
         );
     }
 
-    /** 按顺序读取单次出现的图示元素。 */
-    sequence(order: readonly string[], read: (tag: XmlStartTag) => void) {
+    empty() {
+        this.r.readChildren((child) => {
+            if (child.namespace === this.main || child.namespace === this.ns)
+                this.fail(`Unexpected <${child.name}>`);
+        });
+    }
+    /** 按顺序读取图示元素，仅指定项允许连续重复。 */
+    sequence(
+        order: readonly string[],
+        read: (tag: XmlStartTag) => void,
+        repeated: readonly string[] = [],
+    ) {
         let last = -1;
         this.r.readChildren((tag) => {
             if (tag.namespace !== this.ns) {
@@ -82,7 +92,8 @@ export class DiagramContext extends PartParseContext {
                 return;
             }
             const index = order.indexOf(tag.name);
-            if (index <= last) this.fail(`Unexpected or misplaced <dgm:${tag.name}>`);
+            if (index < 0 || index < last || (index === last && !repeated.includes(tag.name)))
+                this.fail(`Unexpected or misplaced <dgm:${tag.name}>`);
             last = index;
             read(tag);
         });
