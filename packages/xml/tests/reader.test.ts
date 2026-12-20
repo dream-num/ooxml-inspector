@@ -2,7 +2,7 @@ import v8 from 'node:v8';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
-import { XmlError, readXml, readXmlBytes } from '../src/index.js';
+import { XmlDocument, XmlError, readXml, readXmlBytes } from '../src/index.js';
 import type { XmlReader } from '../src/index.js';
 import { readXmlWithChunkSize } from '../src/reader.js';
 
@@ -302,6 +302,46 @@ describe('readXml / readXmlBytes (XmlReader)', () => {
             leaked = r;
         });
         expect(() => leaked?.skipElement()).toThrow();
+    });
+
+    function readRootNode(r: XmlReader) {
+        r.readRoot();
+        return r.readNode();
+    }
+
+    it.each([
+        ['字符引用', '<v name="&#xFEFF;West">&#xFEFF;</v>'],
+        ['字面字符', '<v name="\uFEFFWest">\uFEFF</v>'],
+    ])('readNode() 保留文本和属性值开头的 U+FEFF（%s）', (_, xml) => {
+        const root = XmlDocument.parse(xml).root;
+        expect(root.text()).toBe('\uFEFF');
+        expect(root.attr('name')).toBe('\uFEFFWest');
+        for (const node of [
+            readXml(xml, readRootNode),
+            readXmlBytes(Buffer.from(xml), readRootNode),
+        ]) {
+            expect(node.text()).toBe(root.text());
+            expect(node.attr('name')).toBe(root.attr('name'));
+            expect(node.rawStr()).toBe(xml);
+        }
+    });
+
+    it('剥离文档开头的 UTF-8 BOM，保留 readNode() 内容中的 U+FEFF', () => {
+        const xml = '<v name="&#xFEFF;West">&#xFEFF;</v>';
+        const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...Buffer.from(xml)]);
+        expect(XmlDocument.parseBytes(bytes).source).toBe(xml);
+        const node = readXmlBytes(bytes, readRootNode);
+        expect(node.rawStr()).toBe(xml);
+        expect(node.text()).toBe('\uFEFF');
+        expect(node.attr('name')).toBe('\uFEFFWest');
+    });
+
+    // saxes 可合并跨块的连续文本，另用 CDATA 确保后续文本单独触发事件。
+    it.each(['<v>A', '<v><![CDATA[A]]>'])('readNode() 保留 %s 后下一块开头的 U+FEFF', (prefix) => {
+        const xml = `${prefix}\uFEFFB</v>`;
+        const node = readXmlWithChunkSize(xml, readRootNode, prefix.length);
+        expect(node.text()).toBe('A\uFEFFB');
+        expect(node.rawStr()).toBe(xml);
     });
 
     it('reads a detached XmlNode subtree via readNode() with inherited namespaces and exact rawStr() across chunks', () => {

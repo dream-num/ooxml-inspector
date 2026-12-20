@@ -27,6 +27,19 @@ function makeWorksheetPart(xml: string) {
     return part;
 }
 
+it('工作表未知扩展的子元素保留文本和属性值开头的 U+FEFF', () => {
+    const sheet = parseWorksheetPart(
+        makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_NS}" xmlns:x="urn:example">
+            <sheetData/><extLst><ext uri="other"><x:v name="&#xFEFF;West">\uFEFF</x:v></ext></extLst>
+        </worksheet>`),
+    );
+    const ext = sheet.extLst[0];
+    if (ext?.type !== 'unknown') throw new Error('预期为未知扩展');
+    const child = ext.node.child('v', 'urn:example');
+    expect(child?.text()).toBe('\uFEFF');
+    expect(child?.attr('name')).toBe('\uFEFFWest');
+});
+
 describe('工作表和自动筛选的标识', () => {
     const xr = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
     const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
