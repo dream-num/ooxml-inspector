@@ -76,7 +76,10 @@ it('Strict 图表按来源部件区分同名关系，按目标路径复用', () 
     expect(wb.parts.chartDrawing(b)?.path).toBe('/two.xml');
     expect(wb.parts.chartDrawing(a)).toBe(first);
     const shared = openChartWorkbook({ relationships: link.replace('one.xml', 'two.xml') });
-    expect(shared.wb.parts.chartDrawing(shared.a)).toBe(shared.wb.parts.chartDrawing(shared.b));
+    const drawing = shared.wb.parts.chartDrawing(shared.a);
+    expect(drawing?.path).toBe('/two.xml');
+    expect(drawing?.anchors[0]).toMatchObject({ ext: { cx: 7 } });
+    expect(shared.wb.parts.chartDrawing(shared.b)).toBe(drawing);
 });
 
 it('不按孤立关系猜测绘图，先校验图表归属', () => {
