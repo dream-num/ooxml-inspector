@@ -66,6 +66,7 @@ function deck(
         chartRel?: string;
         chartB?: Uint8Array;
         drawing?: Uint8Array;
+        extraParts?: Record<string, Uint8Array>;
     } = {},
 ) {
     return openPresentation(
@@ -90,6 +91,7 @@ function deck(
                 rel('other', 'chart', 'A.XML', false, OFFICE_REL_STRICT_NS) +
                     chartExRel('alias', 'EX.XML'),
             ),
+            ...options.extraParts,
             'ex.xml': chartEx,
             'a.xml': chart,
             'b.xml': options.chartB ?? chart,
@@ -98,4 +100,4 @@ function deck(
     );
 }
 
-export { chartEx, chartExRel, deck, frame, graphicFrame, group, nv, rel, slide };
+export { chartEx, chartExRel, deck, frame, graphicFrame, group, nv, rel, rels, slide };
