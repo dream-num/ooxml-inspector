@@ -45,6 +45,28 @@ export interface DrawingOuterShadow {
 }
 
 /**
+ * 倒影（`a:reflection`，ECMA-376 Part 1 §20.1.8.50）。
+ * 半径和距离为 EMU，角度为 1/60000 度，缩放、不透明度和位置以千分之一百分点表示。
+ * @public
+ */
+export interface DrawingReflection {
+    readonly blurRad: number | undefined;
+    readonly dist: number | undefined;
+    readonly dir: number | undefined;
+    readonly sx: number | undefined;
+    readonly sy: number | undefined;
+    readonly kx: number | undefined;
+    readonly ky: number | undefined;
+    readonly algn: (typeof RECT_ALIGNMENTS)[number] | undefined;
+    readonly rotWithShape: boolean | undefined;
+    readonly stA: number | undefined;
+    readonly stPos: number | undefined;
+    readonly endA: number | undefined;
+    readonly endPos: number | undefined;
+    readonly fadeDir: number | undefined;
+}
+
+/**
  * 发光（`a:glow`，ECMA-376 Part 1 §20.1.8.32）。半径以 EMU 表示，省略时保留 undefined。
  * @public
  */
@@ -69,6 +91,7 @@ export interface DrawingEffectList {
     readonly glow: DrawingGlow | undefined;
     readonly innerShdw: DrawingInnerShadow | undefined;
     readonly outerShdw: DrawingOuterShadow | undefined;
+    readonly reflection: DrawingReflection | undefined;
     readonly softEdge: DrawingSoftEdge | undefined;
 }
 
@@ -94,6 +117,7 @@ export function readDrawingEffectList(
     let glow: DrawingGlow | undefined;
     let innerShdw: DrawingInnerShadow | undefined;
     let outerShdw: DrawingOuterShadow | undefined;
+    let reflection: DrawingReflection | undefined;
     let softEdge: DrawingSoftEdge | undefined;
     r.readChildren((child) => {
         if (child.namespace !== dmlNs) return;
@@ -121,7 +145,13 @@ export function readDrawingEffectList(
                 color: readDrawingColor(r, dmlNs, 'a:innerShdw', errorCode, partPath),
             };
         } else if (child.name === 'outerShdw') {
-            outerShdw = readOuterShadow(r, child, dmlNs, errorCode, partPath);
+            outerShdw = {
+                ...readEffectTransform(child, dmlNs, errorCode, partPath),
+                color: readDrawingColor(r, dmlNs, 'a:outerShdw', errorCode, partPath),
+            };
+        } else if (child.name === 'reflection') {
+            reflection = readReflection(child, dmlNs, errorCode, partPath);
+            readEmptyEffect(r, child, dmlNs, errorCode, partPath);
         } else if (child.name === 'softEdge') {
             const raw = child.attr('rad');
             if (raw === undefined)
@@ -131,17 +161,10 @@ export function readDrawingEffectList(
             softEdge = {
                 rad: parsePositiveCoordinate(raw, '<a:softEdge rad>', errorCode, partPath),
             };
-            r.readChildren((sub) => {
-                if (sub.namespace === dmlNs)
-                    throw new DrawingMlError(
-                        errorCode,
-                        `Unexpected <a:${sub.name}> in <a:softEdge> in ${partPath}`,
-                        { path: partPath },
-                    );
-            });
+            readEmptyEffect(r, child, dmlNs, errorCode, partPath);
         }
     });
-    return { glow, innerShdw, outerShdw, softEdge };
+    return { glow, innerShdw, outerShdw, reflection, softEdge };
 }
 
 function readShadowAttributes(tag: XmlStartTag, errorCode: DrawingMlErrorCode, partPath: string) {
@@ -162,13 +185,12 @@ function readShadowAttributes(tag: XmlStartTag, errorCode: DrawingMlErrorCode, p
     };
 }
 
-function readOuterShadow(
-    r: XmlReader,
+function readEffectTransform(
     tag: XmlStartTag,
     dmlNs: string,
     errorCode: DrawingMlErrorCode,
     partPath: string,
-): DrawingOuterShadow {
+) {
     function scale(name: 'sx' | 'sy') {
         const raw = tag.attr(name);
         return raw === undefined
@@ -177,7 +199,7 @@ function readOuterShadow(
                   raw,
                   dmlNs === DRAWINGML_MAIN_STRICT_NS,
                   'percentage',
-                  `<a:outerShdw ${name}>`,
+                  `<a:${tag.name} ${name}>`,
                   errorCode,
                   partPath,
               );
@@ -186,7 +208,14 @@ function readOuterShadow(
         const raw = tag.attr(name);
         return raw === undefined
             ? undefined
-            : parseSignedInt(raw, `<a:outerShdw ${name}>`, errorCode, partPath, -5399999, 5399999);
+            : parseSignedInt(
+                  raw,
+                  `<a:${tag.name} ${name}>`,
+                  errorCode,
+                  partPath,
+                  -5399999,
+                  5399999,
+              );
     }
     const rot = tag.attr('rotWithShape');
     return {
@@ -199,7 +228,56 @@ function readOuterShadow(
         rotWithShape:
             rot === undefined
                 ? undefined
-                : parseXmlBoolean(rot, '<a:outerShdw rotWithShape>', errorCode, partPath),
-        color: readDrawingColor(r, dmlNs, 'a:outerShdw', errorCode, partPath),
+                : parseXmlBoolean(rot, `<a:${tag.name} rotWithShape>`, errorCode, partPath),
+    };
+}
+
+function readEmptyEffect(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+) {
+    r.readChildren((sub) => {
+        if (sub.namespace === dmlNs)
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected <a:${sub.name}> in <a:${tag.name}> in ${partPath}`,
+                { path: partPath },
+            );
+    });
+}
+
+function readReflection(
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingReflection {
+    function percentage(name: 'stA' | 'stPos' | 'endA' | 'endPos') {
+        const raw = tag.attr(name);
+        return raw === undefined
+            ? undefined
+            : parsePercentage(
+                  raw,
+                  dmlNs === DRAWINGML_MAIN_STRICT_NS,
+                  'positiveFixedPercentage',
+                  `<a:reflection ${name}>`,
+                  errorCode,
+                  partPath,
+              );
+    }
+    const fadeDir = tag.attr('fadeDir');
+    return {
+        ...readEffectTransform(tag, dmlNs, errorCode, partPath),
+        stA: percentage('stA'),
+        stPos: percentage('stPos'),
+        endA: percentage('endA'),
+        endPos: percentage('endPos'),
+        fadeDir:
+            fadeDir === undefined
+                ? undefined
+                : parsePositiveFixedAngle(fadeDir, '<a:reflection fadeDir>', errorCode, partPath),
     };
 }
