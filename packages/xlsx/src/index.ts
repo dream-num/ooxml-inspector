@@ -206,6 +206,8 @@ export type {
     ThemeFont,
     ThemeFontScheme,
     ThemeFormatScheme,
+    ThemeObjectDefaults,
+    ThemeDefaultShapeDefinition,
     ThemePart,
     UnknownDrawingExtension,
 } from '@ooxml-inspector/drawingml';

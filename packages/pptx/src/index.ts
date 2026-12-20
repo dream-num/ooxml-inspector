@@ -210,6 +210,8 @@ export type {
     ThemeFont,
     ThemeFontScheme,
     ThemeFormatScheme,
+    ThemeObjectDefaults,
+    ThemeDefaultShapeDefinition,
     TableStylesPart,
     DrawingTableStyle,
     DrawingTablePartStyle,
