@@ -1,4 +1,5 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import { isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
@@ -129,12 +130,8 @@ function color(value: string) {
 
 export function readLeaf(r: XmlReader, tag: XmlStartTag, path: string) {
     r.readChildren((child) => {
-        if (
-            child.namespace === 'http://schemas.openxmlformats.org/markup-compatibility/2006' &&
-            child.name === 'AlternateContent'
-        )
-            return;
-        throw invalid(path, `Unexpected <${child.name}> in <${tag.name}>`);
+        if (child.namespace === tag.namespace || isSpreadsheetNs(child.namespace))
+            throw invalid(path, `Unexpected <${child.name}> in <${tag.name}>`);
     });
 }
 

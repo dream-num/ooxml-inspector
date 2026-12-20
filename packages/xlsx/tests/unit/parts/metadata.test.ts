@@ -252,11 +252,13 @@ describe('富值索引和 MDX 记录', () => {
         },
     );
     it('不展开 MDX 及富值索引内非常规位置的 MCE，保留原始 XML', () => {
+        const vendor =
+            'xmlns:v="urn:vendor" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="v"';
         const alt =
             '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="d"><d:rvb i="9"/></mc:Choice></mc:AlternateContent>';
         const xml =
-            wrap(`<mdxMetadata><mdx n="0" f="p"><p n="1" np="2">${alt}</p></mdx><mdx n="0" f="m"><t><n x="2">${alt}</n></t></mdx></mdxMetadata>
-            <futureMetadata name="XLRICHVALUE"><bk>${rich(`<d:rvb i="1">${alt}</d:rvb>`)}</bk></futureMetadata>`);
+            wrap(`<mdxMetadata><mdx n="0" f="p"><p n="1" np="2" ${vendor}>${alt}<v:custom/></p></mdx><mdx n="0" f="m"><t><n x="2" ${vendor}>${alt}<v:custom/></n></t></mdx></mdxMetadata>
+            <futureMetadata name="XLRICHVALUE"><bk>${rich(`<d:rvb i="1" ${vendor}>${alt}<v:custom/></d:rvb>`)}</bk></futureMetadata>`);
         const m = parseMetadataPart(makeMetadataPart(xml));
         expect(m.mdxMetadata?.mdx).toMatchObject([
             { value: { type: 'p', np: 2 } },
@@ -264,6 +266,7 @@ describe('富值索引和 MDX 记录', () => {
         ]);
         expect(m.futureMetadata[0]?.bk[0]?.extLst).toMatchObject([{ type: 'rvb', i: 1 }]);
         expect(m.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+        expect(m.xmlDocument().findFirst('custom')).toBeDefined();
     });
     it('容器上的动态数组扩展与块声明分开，根扩展仍保留 XML', () => {
         const dyn =
