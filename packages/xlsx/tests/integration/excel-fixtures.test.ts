@@ -209,6 +209,15 @@ describe('integration: XLSX fixtures', () => {
             '/xl/pivotCache/pivotCacheDefinition1.xml',
             '/xl/pivotCache/pivotCacheDefinition2.xml',
         ]);
+        const caches = wb.parts.pivotCacheDefinitions();
+        expect(caches.map((cache) => cache.path)).toEqual(paths);
+        for (const cache of caches) {
+            expect(cache.cacheHierarchies).toBeUndefined();
+            expect(cache.kpis).toBeUndefined();
+            expect(cache.dimensions).toBeUndefined();
+            expect(cache.measureGroups).toBeUndefined();
+            expect(cache.maps).toBeUndefined();
+        }
         const sales = wb.worksheet('Sales');
         const tableTargets = ['rId1', 'rId2', 'rId3'].map(
             (id) => sales?.parts.worksheet.rawPart.resolveRel(id)?.resolveRel('rId1')?.path,

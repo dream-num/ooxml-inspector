@@ -109,7 +109,7 @@ describe('按工作簿引用读取透视缓存定义', () => {
         expect(parts.pivotCacheDefinitions()).toEqual([]);
         expect(parts.pivotCacheDefinitions()).toBe(parts.pivotCacheDefinitions());
     });
-    it('来源和定义各自保留未知扩展，未建模的区块可从 XML Tree 读取', () => {
+    it('来源和定义分别保留未知扩展，空容器与省略分开', () => {
         const xml =
             definition(`<cacheSource type="external"><extLst><ext uri="source"/></extLst></cacheSource>
             <cacheFields/><cacheHierarchies count="0"/><dimensions count="0"/>
@@ -118,6 +118,9 @@ describe('按工作簿引用读取透视缓存定义', () => {
         expect(def?.cacheSource.extLst).toMatchObject([{ type: 'unknown', uri: 'source' }]);
         expect(def?.cacheFields).toEqual({ count: undefined, fields: [] });
         expect(def?.extLst).toMatchObject([{ type: 'unknown', uri: 'root' }]);
+        expect(def?.cacheHierarchies).toEqual({ count: 0, items: [] });
+        expect(def?.dimensions).toEqual({ count: 0, items: [] });
+        expect(def?.measureGroups).toBeUndefined();
         expect(def?.xmlDocument().findFirst('dimensions')).toBeDefined();
     });
     it('tpls 内只解析 SpreadsheetML 的 tpl，忽略外部命名空间的同名项', () => {
@@ -777,6 +780,241 @@ describe('透视缓存的 dataSourceClean 扩展', () => {
         const parts = partsFor(`<ext uri="${uri}">${body}</ext>`);
         expect(parts.pivotCacheDefinition(999)).toBeUndefined();
         expect(() => parts.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PIVOT_CACHE_DEFINITION',
+                path: '/custom/cache.xml',
+            }),
+        );
+    });
+});
+
+describe('OLAP 透视缓存定义', () => {
+    const cache = (sections: string, field = fields) =>
+        definition(
+            `<cacheSource type="external" connectionId="2"/>${field}${sections}`,
+            'rel:id="records"',
+        );
+    const uri = '{b97f6d7d-b522-45f9-bda1-12c45d357490}';
+    const namesUri = '{4F2E5C28-24EA-4eb8-9CBF-B6C8F9C3D259}';
+    const ext = (id: string, body: string) =>
+        `<extLst xmlns:q="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main"><ext uri="unrecognized"><q:payload/></ext><ext uri="${id}">${body}</ext></extLst>`;
+    const fieldNames = (items: string) =>
+        `<cacheFields><cacheField name="Store">${ext(namesUri, `<q:cachedUniqueNames>${items}</q:cachedUniqueNames>`)}</cacheField></cacheFields>`;
+    const list = (items: string) => `<cacheHierarchies count="9">${items}</cacheHierarchies>`;
+    const hierarchy = (body = '', attrs = '') =>
+        `<cacheHierarchy uniqueName="A_x0020_B" count="2" ${attrs}>${body}</cacheHierarchy>`;
+    const usage = '<fieldsUsage count="1"><fieldUsage x="-1"/><fieldUsage x="2"/></fieldsUsage>';
+    const group = (body: string) =>
+        `<group name="n" uniqueName="g" caption="G" id="-1" uniqueParent="p">${body}</group>`;
+    const levels = (items: string) =>
+        `<groupLevels count="1"><groupLevel uniqueName="l" caption="" customRollUp="1"><groups>${items}</groups><extLst><ext uri="level"/></extLst></groupLevel></groupLevels>`;
+    const members =
+        '<groupMembers count="0"><groupMember uniqueName="x" group="false"/><groupMember uniqueName="x"/></groupMembers>';
+    const extra =
+        '<kpis count="1"><kpi uniqueName="Sales" caption="K" parent="" value="[Measures].[Sales]" trend="" status="ok" goal="g" weight="w" time="t" displayFolder="f" measureGroup="s"/></kpis><dimensions><dimension name="d" uniqueName="[d]" caption="D" measure="0"/></dimensions><measureGroups><measureGroup name="m" caption="M"/></measureGroups><maps><map measureGroup="0" dimension="8"/><map/></maps>';
+    it.each([ns, 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'])(
+        '保留层次、字段引用、分组和关联声明，不读取记录或解析引用 %s',
+        (main) => {
+            const hierarchyItems =
+                hierarchy(
+                    usage + levels(group(members)),
+                    'attribute="1" dimensionUniqueName="d" caption="C" memberValueDatatype="65535" iconSet="12" unbalanced="0"',
+                ) +
+                hierarchy(
+                    ext(uri, '<q:cacheHierarchy aggregatedColumn="12"/>'),
+                    'measure="1" hidden="0"',
+                );
+            const xml = cache(
+                list(hierarchyItems) + extra,
+                fieldNames(
+                    '<q:cachedUniqueName index="8" name="X_x0020_Y"/><q:cachedUniqueName index="0" name=""/>',
+                ),
+            ).replace(ns, main);
+            const parts = workbook(xml).parts;
+            const def = parts.pivotCacheDefinition(42);
+            expect(parts.pivotCacheDefinitions()[0]).toBe(def);
+            expect(def?.cacheFields.fields[0]?.extLst).toMatchObject([
+                { type: 'unknown' },
+                {
+                    type: 'cachedUniqueNames',
+                    uri: namesUri,
+                    cachedUniqueName: [
+                        { index: 8, name: 'X Y' },
+                        { index: 0, name: '' },
+                    ],
+                },
+            ]);
+            expect(def?.cacheHierarchies).toMatchObject({
+                count: 9,
+                items: [
+                    {
+                        uniqueName: 'A B',
+                        caption: 'C',
+                        attribute: true,
+                        measure: undefined,
+                        unbalanced: false,
+                        memberValueDatatype: 65535,
+                        iconSet: 12,
+                        count: 2,
+                        fieldsUsage: { count: 1, items: [{ x: -1 }, { x: 2 }] },
+                        groupLevels: {
+                            count: 1,
+                            items: [
+                                {
+                                    uniqueName: 'l',
+                                    caption: '',
+                                    user: undefined,
+                                    customRollUp: true,
+                                    extLst: [{ uri: 'level' }],
+                                    groups: {
+                                        count: undefined,
+                                        items: [
+                                            {
+                                                name: 'n',
+                                                uniqueName: 'g',
+                                                caption: 'G',
+                                                id: -1,
+                                                uniqueParent: 'p',
+                                                groupMembers: {
+                                                    count: 0,
+                                                    items: [
+                                                        { uniqueName: 'x', group: false },
+                                                        { uniqueName: 'x', group: undefined },
+                                                    ],
+                                                },
+                                            },
+                                        ],
+                                    },
+                                },
+                            ],
+                        },
+                    },
+                    {
+                        measure: true,
+                        hidden: false,
+                        extLst: [
+                            { type: 'unknown' },
+                            { type: 'cacheHierarchy', uri, aggregatedColumn: 12 },
+                        ],
+                    },
+                ],
+            });
+            expect(def?.kpis?.items[0]).toEqual({
+                uniqueName: 'Sales',
+                caption: 'K',
+                parent: '',
+                value: '[Measures].[Sales]',
+                trend: '',
+                status: 'ok',
+                goal: 'g',
+                weight: 'w',
+                time: 't',
+                displayFolder: 'f',
+                measureGroup: 's',
+            });
+            expect(def?.dimensions?.items).toEqual([
+                { name: 'd', uniqueName: '[d]', caption: 'D', measure: false },
+            ]);
+            expect(def?.measureGroups?.items).toEqual([{ name: 'm', caption: 'M' }]);
+            expect(def?.maps?.items).toEqual([
+                { measureGroup: 0, dimension: 8 },
+                { measureGroup: undefined, dimension: undefined },
+            ]);
+        },
+    );
+    it('保留空列表、层次扩展 XML、缺失标题和单个度量字段的声明', () => {
+        const h =
+            hierarchy(`<fieldsUsage/>${ext('other', '<q:cacheHierarchy/>')}`) +
+            hierarchy('<fieldsUsage><fieldUsage x="0"/></fieldsUsage>', 'measure="1" oneField="1"');
+        const d = workbook(
+            cache(`${list(h)}<kpis/><dimensions/><measureGroups/><maps/>`),
+        ).parts.pivotCacheDefinition(42);
+        expect(d?.cacheHierarchies?.items[0]).toMatchObject({
+            caption: undefined,
+            fieldsUsage: { count: undefined, items: [] },
+        });
+        const u = d?.cacheHierarchies?.items[0]?.extLst[1];
+        if (u?.type !== 'unknown') throw new Error('Missing XML');
+        expect(
+            u.node.child(
+                'cacheHierarchy',
+                'http://schemas.microsoft.com/office/spreadsheetml/2010/11/main',
+            ),
+        ).toBeDefined();
+        expect(d?.cacheHierarchies?.items[1]?.oneField).toBe(true);
+        for (const x of [d?.kpis, d?.dimensions, d?.measureGroups, d?.maps])
+            expect(x).toEqual({ count: undefined, items: [] });
+    });
+    it('保留 x14 的原始 XML，不把非常规位置的 MCE 解释为字段', () => {
+        const id = '{8CF416AD-EC4C-4ABA-99F5-12A058AE0983}';
+        const content =
+            '<x14:cacheHierarchy xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" ignore="1"/>';
+        const ac =
+            '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:q="urn:q"><mc:Choice Requires="q"><dimension/></mc:Choice></mc:AlternateContent>';
+        const xml = cache(
+            `${list(hierarchy(ext(id, content)))}<maps><map dimension=" 1 ">${ac}</map></maps>`,
+        );
+        const d = workbook(xml).parts.pivotCacheDefinition(42);
+        const u = d?.cacheHierarchies?.items[0]?.extLst[1];
+        if (u?.type !== 'unknown') throw new Error('Missing x14 extension');
+        expect(u.uri).toBe(id);
+        expect(
+            u.node
+                .child(
+                    'cacheHierarchy',
+                    'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main',
+                )
+                ?.attr('ignore'),
+        ).toBe('1');
+        expect(d?.maps?.items).toEqual([{ dimension: 1, measureGroup: undefined }]);
+        expect(d?.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+    });
+    it.each([
+        cache('<maps count="&#xA0;2"/>'),
+        cache(list(hierarchy('', 'measure="&#xA0;1"'))),
+        cache(list(hierarchy('', 'iconSet="1&#xA0;"'))),
+        cache('<maps><map dimension="1&#xA0;"/></maps>'),
+
+        ...[
+            '<cacheHierarchy uniqueName="x"/>',
+            '<cacheHierarchy count="0"/>',
+            hierarchy('', 'measure="1" set="1"'),
+            hierarchy('', 'memberValueDatatype="65536"'),
+            hierarchy('', 'attribute="no"'),
+            hierarchy(usage, 'measure="1"'),
+            hierarchy(usage + usage),
+            hierarchy('<fieldsUsage><fieldUsage/></fieldsUsage>'),
+            hierarchy('<groupLevels/>'),
+            hierarchy(levels(group(members)) + usage),
+            hierarchy(levels('')),
+            hierarchy(levels(group(''))),
+            hierarchy(levels(group('<groupMembers/>'))),
+            hierarchy(levels(group(members + members))),
+            hierarchy('<extLst/><extLst/>'),
+            hierarchy(ext(uri, '<q:cacheHierarchy aggregatedColumn="1"/>')),
+            hierarchy(ext(uri, '<q:cacheHierarchy/>'), 'measure="1"'),
+            hierarchy(
+                ext(uri, '<q:cacheHierarchy aggregatedColumn="0"><x/></q:cacheHierarchy>'),
+                'measure="1"',
+            ),
+        ].map((h) => cache(list(h))),
+        ...[
+            '<kpis><kpi uniqueName="x"/></kpis>',
+            '<dimensions><dimension uniqueName="x" name="d"/></dimensions>',
+            '<measureGroups><measureGroup caption="a"/></measureGroups>',
+            '<maps count="-1"/>',
+            '<maps><map dimension="-1"/></maps>',
+            '<maps><map><x/></map></maps>',
+        ].map((s) => cache(s)),
+        ...[
+            '',
+            '<q:cachedUniqueName index="0"/>',
+            '<q:cachedUniqueName name="x"/>',
+            '<q:cachedUniqueName index="1" name="a"/><q:cachedUniqueName index="01" name="b"/>',
+        ].map((x) => cache('', fieldNames(x))),
+    ])('在读取缓存定义时拒绝损坏的声明 %#', (xml) => {
+        const wb = workbook(xml);
+        expect(() => wb.parts.pivotCacheDefinition(42)).toThrowError(
             expect.objectContaining({
                 code: 'INVALID_PIVOT_CACHE_DEFINITION',
                 path: '/custom/cache.xml',
