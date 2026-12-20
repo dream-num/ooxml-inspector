@@ -44,6 +44,37 @@ export interface DrawingOuterShadow {
     readonly color: DrawingColor;
 }
 
+const PRESET_SHADOWS = [
+    'shdw1',
+    'shdw2',
+    'shdw3',
+    'shdw4',
+    'shdw5',
+    'shdw6',
+    'shdw7',
+    'shdw8',
+    'shdw9',
+    'shdw10',
+    'shdw11',
+    'shdw12',
+    'shdw13',
+    'shdw14',
+    'shdw15',
+    'shdw16',
+    'shdw17',
+    'shdw18',
+    'shdw19',
+    'shdw20',
+] as const;
+
+/** 预设阴影（`a:prstShdw`，ECMA-376 Part 1 §20.1.8.49）。距离为 EMU，方向为 1/60000 度。 @public */
+export interface DrawingPresetShadow {
+    readonly prst: (typeof PRESET_SHADOWS)[number];
+    readonly dist: number | undefined;
+    readonly dir: number | undefined;
+    readonly color: DrawingColor;
+}
+
 /**
  * 倒影（`a:reflection`，ECMA-376 Part 1 §20.1.8.50）。
  * 半径和距离为 EMU，角度为 1/60000 度，缩放、不透明度和位置以千分之一百分点表示。
@@ -91,6 +122,7 @@ export interface DrawingEffectList {
     readonly glow: DrawingGlow | undefined;
     readonly innerShdw: DrawingInnerShadow | undefined;
     readonly outerShdw: DrawingOuterShadow | undefined;
+    readonly prstShdw: DrawingPresetShadow | undefined;
     readonly reflection: DrawingReflection | undefined;
     readonly softEdge: DrawingSoftEdge | undefined;
 }
@@ -117,6 +149,7 @@ export function readDrawingEffectList(
     let glow: DrawingGlow | undefined;
     let innerShdw: DrawingInnerShadow | undefined;
     let outerShdw: DrawingOuterShadow | undefined;
+    let prstShdw: DrawingPresetShadow | undefined;
     let reflection: DrawingReflection | undefined;
     let softEdge: DrawingSoftEdge | undefined;
     r.readChildren((child) => {
@@ -149,6 +182,17 @@ export function readDrawingEffectList(
                 ...readEffectTransform(child, dmlNs, errorCode, partPath),
                 color: readDrawingColor(r, dmlNs, 'a:outerShdw', errorCode, partPath),
             };
+        } else if (child.name === 'prstShdw') {
+            const prst = readToken(child, 'prst', PRESET_SHADOWS, errorCode, partPath);
+            if (prst === undefined)
+                throw new DrawingMlError(errorCode, `Missing prst on <a:prstShdw> in ${partPath}`, {
+                    path: partPath,
+                });
+            prstShdw = {
+                prst,
+                ...readShadowOffset(child, errorCode, partPath),
+                color: readDrawingColor(r, dmlNs, 'a:prstShdw', errorCode, partPath),
+            };
         } else if (child.name === 'reflection') {
             reflection = readReflection(child, dmlNs, errorCode, partPath);
             readEmptyEffect(r, child, dmlNs, errorCode, partPath);
@@ -164,20 +208,28 @@ export function readDrawingEffectList(
             readEmptyEffect(r, child, dmlNs, errorCode, partPath);
         }
     });
-    return { glow, innerShdw, outerShdw, reflection, softEdge };
+    return { glow, innerShdw, outerShdw, prstShdw, reflection, softEdge };
 }
 
 function readShadowAttributes(tag: XmlStartTag, errorCode: DrawingMlErrorCode, partPath: string) {
-    function coordinate(name: 'blurRad' | 'dist') {
-        const raw = tag.attr(name);
-        return raw === undefined
-            ? undefined
-            : parsePositiveCoordinate(raw, `<a:${tag.name} ${name}>`, errorCode, partPath);
-    }
+    const blurRad = tag.attr('blurRad');
+    return {
+        blurRad:
+            blurRad === undefined
+                ? undefined
+                : parsePositiveCoordinate(blurRad, `<a:${tag.name} blurRad>`, errorCode, partPath),
+        ...readShadowOffset(tag, errorCode, partPath),
+    };
+}
+
+function readShadowOffset(tag: XmlStartTag, errorCode: DrawingMlErrorCode, partPath: string) {
+    const dist = tag.attr('dist');
     const dir = tag.attr('dir');
     return {
-        blurRad: coordinate('blurRad'),
-        dist: coordinate('dist'),
+        dist:
+            dist === undefined
+                ? undefined
+                : parsePositiveCoordinate(dist, `<a:${tag.name} dist>`, errorCode, partPath),
         dir:
             dir === undefined
                 ? undefined

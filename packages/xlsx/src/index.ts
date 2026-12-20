@@ -163,6 +163,7 @@ export type {
     DrawingInnerShadow,
     DrawingReflection,
     DrawingOuterShadow,
+    DrawingPresetShadow,
     DrawingPath2D,
     DrawingPathCommand,
     DrawingPoint2D,
