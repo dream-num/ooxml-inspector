@@ -68,6 +68,7 @@ export interface PresentationParts {
     authors(): AuthorsPart | undefined;
     viewProperties(): ViewPropertiesPart | undefined;
     tableStyles(): TableStylesPart | undefined;
+    chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
     chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
     coreProperties(): CoreProperties | undefined;
@@ -97,6 +98,7 @@ export class FPresentation {
 - `pres.parts.presentationProperties()` 按主 Part 的 `presProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或属性结构错误在访问时抛出 `PptxError('INVALID_PRESENTATION_PROPERTIES')`。
 - `pres.parts.authors()` 仅沿主 Part 的现代批注作者内部关系读取。无关系返回 `undefined`。多条关系、外部目标、缺失目标或作者结构错误在访问时抛出 `PptxError('INVALID_AUTHORS')`。
 - `pres.parts.viewProperties()` 按主 Part 的 `viewProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或视图结构错误在访问时抛出 `PptxError('INVALID_VIEW_PROPERTIES')`。
+- `pres.parts.chartExternalData(chart)` 只接受本演示文稿实际加载的普通或扩展图表。按 [`externalData` 的显式引用](../../research/pptx/chart-relationships.md#嵌入工作簿关系)查找图表自身的 `package` 或 `oleObject` 关系，返回原始 OPC `Part`，不解析载荷。两份规范正文列出 Transitional 地址，读取器沿用演示文稿的关系匹配规则，兼容 Strict 地址。省略声明或关系合法但指向外部时返回 `undefined`。外来图表、关系缺失或类型错误按图表路径抛出 `DrawingMlError('INVALID_CHART')`，内部目标缺失时报告目标路径。
 - `pres.parts.chartStyle(chart)` 和 `chartColorStyle(chart)` 只接受本演示文稿实际加载的普通或扩展图表实例。分别沿图表自身的[样式与配色关系](../../research/pptx/chart-relationships.md)查找目标。每类合计只允许一条内部关系，缺少时返回 `undefined`。外来图表、同类多条关系（含跨年份重复）、外部或缺失目标在访问时抛出 `DrawingMlError('INVALID_CHART')`。不同图表引用同一路径时共享同类实例，不应用样式。
 - `pres.parts.tableStyles()` 仅读取主 Part 直接关联的表格样式。无关系返回 `undefined`，空列表保留默认 ID。重复、外部或目标缺失的关系在访问时抛出 `DrawingMlError('INVALID_DRAWING')`。
 - `pres.parts.slideMasters()` 与 `slideLayouts()` 分别按 `sldMasterIds` 和各母版 `sldLayoutIds` 文档顺序查找内部关系，保留重复引用，无声明返回 `[]`；`notesMaster()` / `handoutMaster()` 仅沿主 Part 对应 `rId` 查找，引用省略时缓存 `undefined`，不扫描未引用关系；`theme()` 仅读取主 Part 直接关联的 `theme`。
