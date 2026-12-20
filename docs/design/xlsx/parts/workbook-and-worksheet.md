@@ -1,6 +1,6 @@
 # 工作簿与工作表 Part Model 专题设计
 
-本文档记录 `WorkbookPart`、`WorksheetPart`、`ChartsheetPart`、`TablePart`、`ConnectionsPart`、`QueryTablePart` 及工作簿/工作表 `extLst` 扩展中**超出通用约定**的刻意偏离、局部硬不变量与研究依据。通用省略、容器与扩展通则见 [../README.md](../README.md#1-三层检查视图与统一通则)，逐字段定义见 `dist/*.d.ts`。
+本文档记录 `WorkbookPart`、`WorksheetPart`、`ChartsheetPart`、`TablePart`、`MetadataPart`、`ConnectionsPart`、`QueryTablePart` 及工作簿/工作表 `extLst` 扩展中**超出通用约定**的刻意偏离、局部硬不变量与研究依据。通用省略、容器与扩展通则见 [../README.md](../README.md#1-三层检查视图与统一通则)，逐字段定义见 `dist/*.d.ts`。
 
 ## 1. 工作簿扩展、文件共享与视图
 
@@ -10,6 +10,13 @@
 - **文件共享设置（`WorkbookPart.fileSharing`）**：空元素保留全字段 `undefined` 的对象；旧式 `reservationPassword` 仅限 Transitional 且保留十六进制大小写；`hashValue`/`saltValue` 去除 XML 空白后走 Base64 校验；不要求属性成组出现，不验证密码（[文件共享实测](../../../research/xlsx/file-sharing.md)）。
 - **工作簿窗口视图**：依据 [Excel 重存实测](../../../research/xlsx/workbook.md#工作簿视图-tabratio-边界输入读取与重存)，按第 3 级放行 `workbookView/@tabRatio` 的无符号小数写法（小数点两侧均为一位或多位数字）。`WorkbookView.tabRatio` 返回 `undefined`，不取整或补默认值，工作簿 Part 记录 `INVALID_VALUE`（`element: 'workbookView'`、`attribute: 'tabRatio'`、`rawValue` 为原文）。合法无符号整数无诊断。放宽仅限该小数写法，其他非法值及自定义视图的校验保持不变。
 - **工作簿与页签自定义视图**：同一集合内 GUID 必须唯一，跨 Part 的 GUID 对应与 `activeSheetId` 留给 Facade。`WorkbookPart.customWorkbookViews`（保留窗口宽高省略态）与 `WorksheetPart.customSheetViews` 省略容器返回 `[]`，显式容器至少含一项；`ChartsheetPart.customSheetViews` 省略返回 `undefined`，允许显式空容器返回 `[]`。两类页签的 `customSheetView.scale` 按 XSD `unsignedInt` 读取（保留显式 `0`）——[Excel 重存结果](../../../research/xlsx/custom-views.md#边界输入读取与重存)包含 `9` 和 `401`，不按正文 10–400 范围拒收。
+
+### 单元格与值元数据
+
+`wb.parts.metadata()` 和查询带 `cm` 的数组公式共用一次元数据加载。已知扩展的负载错误、MDX 必填项缺失或子元素违反四选一约束，均在读取该 Part 时抛出 `INVALID_METADATA`。
+
+- `MetadataPart.mdxMetadata` 按记录顺序保留函数代码 `f` 和实际子元素 `value.type`，不从一方推导另一方。声明计数与数组长度独立。按 XSD 保留索引、格式号和区域标记，未按 Office 的数值上限、区域列表或 `ct` 与 `si`、`fi` 的组合限制拒收。
+- [扩展位置与样张](../../../research/xlsx/metadata.md#富值和动态数组扩展)显示，规范与原生样张使用不同层级。`FutureMetadata.extLst` 和 `FutureMetadataBlock.extLst` 两层均按 URI 识别动态数组和富值块，不合并或挪动条目。动态数组属性中的扩展也单独保留。按 XSD 读取 `fCollapsed`，不强制为假。未知扩展仍保留 XML。`rvb.i`、`rc.v` 和 MDX 字符串索引均不解引用。
 
 ## 2. 修订标识（`xr* : uid`）
 

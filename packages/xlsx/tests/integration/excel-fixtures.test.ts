@@ -2233,6 +2233,7 @@ describe('integration: XLSX fixtures', () => {
                                 uri: '{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}',
                                 fDynamic: true,
                                 fCollapsed: false,
+                                extLst: [],
                             },
                         ],
                     },
@@ -6241,4 +6242,43 @@ describe('Excel 样张中的标准 sqref 简写', () => {
             ws?.dataValidations().some((rule) => rule.source === 'x14' && rule.sqref === 'B2:B4'),
         ).toBe(true);
     });
+});
+
+it('原生动态数组阻塞样张同时保留动态数组和富值索引', () => {
+    const wb = openWorkbook(loadFixture('excel-native/worksheet/arrays-and-data-tables.xlsx'));
+    const sheet = wb.worksheet('Empty');
+    const meta = wb.parts.metadata();
+    expect(sheet?.parts.worksheet.rows.get(1)?.cells.get(8)).toMatchObject({ cm: 1, vm: 1 });
+    expect(meta?.valueMetadata).toEqual([{ rc: [{ t: 2, v: 0 }] }]);
+    expect(meta?.futureMetadata).toMatchObject([
+        { name: 'XLDAPR', bk: [{ extLst: [{ type: 'dynamicArrayProperties', fDynamic: true }] }] },
+        {
+            name: 'XLRICHVALUE',
+            bk: [
+                { extLst: [{ type: 'rvb', uri: '{3e2802c4-a4d2-4d8b-9148-e3be6c30e623}', i: 0 }] },
+            ],
+        },
+    ]);
+    expect(sheet?.cell('H1').formula()?.isDynamic).toBe(true);
+});
+
+it('富值索引损坏只在显式读取元数据或公式需要元数据时抛错', () => {
+    const files = unzipSync(loadFixture('excel-native/worksheet/arrays-and-data-tables.xlsx'));
+    const metadata = files['xl/metadata.xml'];
+    const sheet = files['xl/worksheets/sheet1.xml'];
+    assert.isDefined(metadata);
+    assert.isDefined(sheet);
+    files['xl/metadata.xml'] = strToU8(
+        strFromU8(metadata).replace('<xlrd:rvb i="0"/>', '<xlrd:rvb i="-1"/>'),
+    );
+    files['xl/worksheets/sheet1.xml'] = strToU8(
+        strFromU8(sheet).replace('</row>', '<c r="J1"><f>1+2</f></c></row>'),
+    );
+    const wb = openWorkbook(zipSync(files));
+    const ws = wb.worksheet('Empty');
+    expect(ws?.cell('J1').formula()?.text).toBe('1+2');
+    expect(ws?.cell('D1').formula()?.isDynamic).toBe(false);
+    const error = expect.objectContaining({ code: 'INVALID_METADATA', path: '/xl/metadata.xml' });
+    expect(() => ws?.cell('H1').formula()).toThrowError(error);
+    expect(() => wb.parts.metadata()).toThrowError(error);
 });

@@ -351,6 +351,7 @@ export type {
     OleLink,
 } from './parts/external-links/index.js';
 export type {
+    RichValueBlockExtension,
     DynamicArrayPropertiesExtension,
     FutureMetadata,
     FutureMetadataBlock,
@@ -360,6 +361,15 @@ export type {
     MetadataRecord,
     MetadataType,
 } from './parts/metadata/index.js';
+export type {
+    MetadataStringIndex,
+    MdxTuple,
+    MdxSet,
+    MdxMemberProperty,
+    MdxKpi,
+    MdxRecord,
+    MdxMetadata,
+} from './parts/metadata/mdx.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
     DataSourceCleanExtension,
