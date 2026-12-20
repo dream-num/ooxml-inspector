@@ -102,6 +102,7 @@ export type {
     ChartPart,
     ChartPivotFormat,
     ChartPivotSource,
+    ChartSpaceExtension,
     ChartPlotArea,
     ChartPrintSettings,
     ChartProtection,

@@ -113,6 +113,7 @@ export type {
     DiagramPointProperties,
     ChartPieSeries,
     ChartPivotSource,
+    ChartSpaceExtension,
     ChartPlot,
     ChartPlotArea,
     ChartPrintSettings,
