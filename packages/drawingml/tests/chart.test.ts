@@ -1655,3 +1655,109 @@ describe('系列的筛选标题', () => {
         category('<c:strRef><c:f/><c:f/></c:strRef>'),
     ])('拒绝非法筛选标题 %s', (body) => expectChartError(chart(ext(body))));
 });
+
+describe('柱形图和条形图筛选系列', () => {
+    const uri = '{02D57815-91ED-43cb-92C2-25804820EDAC}';
+    const ext = (body: string) => `<c:extLst><c:ext uri="${uri}">${body}</c:ext></c:extLst>`;
+    const formula = (f: string) => ext(`<x:formulaRef><x:sqref>${f}</x:sqref></x:formulaRef>`);
+    const ids = '<c:idx val="2"/><c:order val="2"/>';
+    const wrap = (body: string) =>
+        `<x:filteredBarSeries><x:ser>${body}</x:ser></x:filteredBarSeries>`;
+    function xml(body: string, plot = 'barChart', strict = false) {
+        const p = strict ? 's' : 'c';
+        return `<${p}:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:s="${DRAWINGML_CHART_STRICT_NS}" xmlns:x="http://schemas.microsoft.com/office/drawing/2012/chart"><${p}:chart><${p}:plotArea><${p}:${plot}><${p}:barDir val="col"/><${p}:ser><${p}:idx val="0"/><${p}:order val="0"/></${p}:ser><${p}:ser><${p}:idx val="1"/><${p}:order val="1"/></${p}:ser><${p}:axId val="1"/><${p}:axId val="2"/><${p}:extLst><${p}:ext uri="unknown"/><${p}:ext uri="${uri}">${body}</${p}:ext></${p}:extLst></${p}:${plot}></${p}:plotArea></${p}:chart></${p}:chartSpace>`;
+    }
+    it.each(['barChart', 'bar3DChart'])('保留 %s 筛选系列及同 URI 的其他子元素', (plot) => {
+        const tx = `<c:tx><c:strRef>${formula('Report!$C$1')}<c:strCache><c:pt idx="0"><c:v>Forecast</c:v></c:pt></c:strCache></c:strRef></c:tx>`;
+        const val = `<c:val><c:numRef>${formula('Report!$C$2:$C$3')}<c:numCache><c:pt idx="0"><c:v>50</c:v></c:pt><c:pt idx="1"><c:v>60</c:v></c:pt></c:numCache></c:numRef></c:val>`;
+        const result = parseChartXml(xml(`<x:other/>${wrap(ids + tx + val)}`, plot)).chart.plotArea
+            .charts[0];
+        const control = parseChartXml(xml('', plot).replace(/<c:extLst>.*<\/c:extLst>/, '')).chart
+            .plotArea.charts[0];
+        expect(control).toMatchObject({ extLst: [] });
+        expect(result?.ser).toStrictEqual(control?.ser);
+        expect(result).toMatchObject({
+            ser: [{ idx: 0 }, { idx: 1 }],
+            extLst: [
+                { type: 'unknown' },
+                {
+                    type: 'filtering',
+                    uri,
+                    children: [
+                        { type: 'unknown', node: { name: 'other' } },
+                        {
+                            type: 'filteredBarSeries',
+                            ser: {
+                                idx: 2,
+                                order: 2,
+                                tx: {
+                                    strRef: {
+                                        extLst: [{ children: [{ sqref: 'Report!$C$1' }] }],
+                                        strCache: { pts: [{ v: 'Forecast' }] },
+                                    },
+                                },
+                                val: {
+                                    numRef: {
+                                        extLst: [{ children: [{ sqref: 'Report!$C$2:$C$3' }] }],
+                                        numCache: { pts: [{ v: '50' }, { v: '60' }] },
+                                    },
+                                },
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+    it.each([false, true])('保留筛选系列的乱序诊断，Strict=%s', (strict) => {
+        const part = parseChartXml(
+            xml(
+                wrap(`${ids}<c:val><c:numLit/></c:val><c:invertIfNegative val="0"/>`),
+                'barChart',
+                strict,
+            ),
+        );
+        expect(part.diagnostics).toMatchObject([
+            {
+                code: 'OUT_OF_ORDER_ELEMENT',
+                path: '/xl/charts/chart1.xml',
+                element: 'invertIfNegative',
+            },
+        ]);
+    });
+    it('Strict 宿主内的扩展使用 Transitional 图表词汇', () => {
+        const result = parseChartXml(
+            xml(
+                wrap(
+                    `${ids}<c:tx><c:strRef><c:f>A</c:f></c:strRef></c:tx><c:cat><c:strLit/></c:cat><c:val><c:numLit/></c:val>`,
+                ),
+                'barChart',
+                true,
+            ),
+        ).chart.plotArea.charts[0];
+        expect(result).toMatchObject({
+            extLst: [
+                { type: 'unknown' },
+                {
+                    children: [
+                        {
+                            ser: {
+                                tx: { strRef: { f: 'A' } },
+                                cat: { type: 'strLit' },
+                                val: { type: 'numLit' },
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+    it.each([
+        '<x:filteredBarSeries/>',
+        wrap(''),
+        wrap(`${ids}<c:val><c:numRef><c:extLst/><c:numCache/></c:numRef></c:val>`),
+        wrap(`${ids}<c:val><c:strLit/></c:val>`),
+        '<x:filteredBarSeries><c:ser/></x:filteredBarSeries>',
+        `<x:filteredBarSeries><x:ser>${ids}</x:ser><x:ser>${ids}</x:ser></x:filteredBarSeries>`,
+    ])('拒绝非法筛选系列 %s', (body) => expectChartError(xml(body)));
+});

@@ -12,7 +12,7 @@ import {
 } from './data.js';
 
 export const FILTER_URI = '{02D57815-91ED-43CB-92C2-25804820EDAC}';
-const C15_NS = 'http://schemas.microsoft.com/office/drawing/2012/chart';
+export const C15_NS = 'http://schemas.microsoft.com/office/drawing/2012/chart';
 
 type UnknownChild = { readonly type: 'unknown'; readonly node: XmlNode };
 
@@ -45,17 +45,21 @@ type NumRef = {
 /** 筛选系列的标题。保留直接文本、普通公式与扩展引用的区别。 @public */
 export type ChartFilteredSerTx = StrRef | { readonly type: 'v'; readonly v: string };
 
+/** 筛选系列的数值引用或字面量。 @public */
+export type ChartFilteredValues =
+    | NumRef
+    | { readonly type: 'numLit'; readonly numLit: ChartNumData };
+
 /** 筛选分类的数据源（MS-ODRAWXML §2.6.3.8）。 @public */
 export type ChartFilteredCategory =
     | StrRef
-    | NumRef
+    | ChartFilteredValues
     | {
           readonly type: 'multiLvlStrRef';
           readonly multiLvlStrRef: Reference & {
               readonly multiLvlStrCache: ChartMultiLvlStrData | undefined;
           };
       }
-    | { readonly type: 'numLit'; readonly numLit: ChartNumData }
     | { readonly type: 'strLit'; readonly strLit: ChartStrData };
 
 /** 系列的筛选扩展。多个载荷可共用一个 URI。 @public */
@@ -140,7 +144,7 @@ function strRef(r: XmlReader, path: string): StrRef {
     return { type: 'strRef', strRef: { f, extLst, strCache: cache } };
 }
 
-function readFilteredTx(r: XmlReader, path: string): ChartFilteredSerTx {
+export function readFilteredTx(r: XmlReader, path: string): ChartFilteredSerTx {
     let tx: ChartFilteredSerTx | undefined;
     r.readChildren((child) => {
         if (child.namespace !== C) return;
@@ -152,7 +156,24 @@ function readFilteredTx(r: XmlReader, path: string): ChartFilteredSerTx {
     return tx ?? fail(path, 'Missing filtered title source');
 }
 
-function readFilteredCategory(r: XmlReader, path: string): ChartFilteredCategory {
+function readNumbers(r: XmlReader, path: string, name: 'numLit' | 'numRef'): ChartFilteredValues {
+    if (name === 'numLit') return { type: name, numLit: readNumData(r, C, path) };
+    const { f, extLst, cache } = reference(r, path, 'numCache', readNumData);
+    return { type: name, numRef: { f, extLst, numCache: cache } };
+}
+
+export function readFilteredValues(r: XmlReader, path: string): ChartFilteredValues {
+    let val: ChartFilteredValues | undefined;
+    r.readChildren((child) => {
+        if (child.namespace !== C) return;
+        if (val || (child.name !== 'numLit' && child.name !== 'numRef'))
+            fail(path, 'Expected a single numeric source in filtered values');
+        val = readNumbers(r, path, child.name);
+    });
+    return val ?? fail(path, 'Missing filtered values source');
+}
+
+export function readFilteredCategory(r: XmlReader, path: string): ChartFilteredCategory {
     let cat: ChartFilteredCategory | undefined;
     r.readChildren((child) => {
         if (child.namespace !== C) return;
@@ -161,11 +182,10 @@ function readFilteredCategory(r: XmlReader, path: string): ChartFilteredCategory
             case 'strRef':
                 cat = strRef(r, path);
                 break;
-            case 'numRef': {
-                const { f, extLst, cache } = reference(r, path, 'numCache', readNumData);
-                cat = { type: 'numRef', numRef: { f, extLst, numCache: cache } };
+            case 'numRef':
+            case 'numLit':
+                cat = readNumbers(r, path, child.name);
                 break;
-            }
             case 'multiLvlStrRef': {
                 const { f, extLst, cache } = reference(
                     r,
@@ -181,9 +201,6 @@ function readFilteredCategory(r: XmlReader, path: string): ChartFilteredCategory
             }
             case 'strLit':
                 cat = { type: 'strLit', strLit: readStrData(r, C, path) };
-                break;
-            case 'numLit':
-                cat = { type: 'numLit', numLit: readNumData(r, C, path) };
                 break;
             default:
                 fail(path, `Unexpected c:${child.name} in filtered category`);

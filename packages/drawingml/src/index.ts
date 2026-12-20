@@ -111,6 +111,8 @@ export type {
     ChartAreaSeries,
     ChartBandFormat,
     ChartBarSeries,
+    ChartBarPlotExtension,
+    ChartFilteredBarSeries,
     ChartBubbleSeries,
     ChartLineSeries,
     ChartPieSeries,
@@ -125,6 +127,7 @@ export type {
 export type {
     ChartFilteredReferenceExtension,
     ChartFilteredCategory,
+    ChartFilteredValues,
     ChartFilteredSerTx,
     ChartSeriesFilterExtension,
 } from './chart/filtered-data.js';
