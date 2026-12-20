@@ -15,7 +15,7 @@ import { type DrawingScene3D, readDrawingScene3D } from './scene3d.js';
 import { readDrawingFill, readDrawingLineProperties } from './shape-props.js';
 import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
 import { type DrawingShape3D, readDrawingShape3D } from './shape3d.js';
-import { readTextFontAttributes } from './text-font.js';
+import { readDrawingTextFontAttributes } from './text-font.js';
 import type { DrawingTextFont } from './text-font.js';
 import { readThemeExtLst } from './theme-extensions.js';
 import type { ThemeExtension } from './theme-extensions.js';
@@ -638,7 +638,7 @@ export function readFontCollection(
                     );
                 }
                 stage = 1;
-                latin = readTextFontAttributes(child, errorCode, partPath);
+                latin = readDrawingTextFontAttributes(child, errorCode, partPath);
                 return;
             case 'ea':
                 if (stage !== 1) {
@@ -649,7 +649,7 @@ export function readFontCollection(
                     );
                 }
                 stage = 2;
-                ea = readTextFontAttributes(child, errorCode, partPath);
+                ea = readDrawingTextFontAttributes(child, errorCode, partPath);
                 return;
             case 'cs':
                 if (stage !== 2) {
@@ -660,7 +660,7 @@ export function readFontCollection(
                     );
                 }
                 stage = 3;
-                cs = readTextFontAttributes(child, errorCode, partPath);
+                cs = readDrawingTextFontAttributes(child, errorCode, partPath);
                 return;
             case 'font':
                 if (stage !== 3) {

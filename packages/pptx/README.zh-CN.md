@@ -130,6 +130,7 @@ if (slide) {
 // 仅读取现代批注作者。传统批注作者使用单独的 commentAuthors 关系。
 console.log(pres.parts.authors()?.authors.length);
 console.log(pres.parts.legacyCommentAuthors()?.authors.length);
+console.log(pres.parts.embeddedFonts().map((font) => font.path));
 console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 ```
 
@@ -140,6 +141,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 | OOXML Part | 访问入口 | 模型类型 |
 | --- | --- | --- |
 | `ppt/presentation.xml` | `pres.parts.presentation` | `PresentationPart` |
+| `ppt/fonts/*` | `pres.parts.embeddedFonts()` | OPC `Part` |
 | `ppt/slides/slide*.xml` | `slide.parts.slide` | `SlidePart` |
 | `ppt/notesSlides/notesSlide*.xml` | `slide.parts.notesSlide()` | `NotesSlidePart` |
 | `ppt/slideLayouts/slideLayout*.xml` | `pres.parts.slideLayouts()` / `slide.parts.slideLayout()` | `SlideLayoutPart` |
@@ -180,6 +182,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 - **嵌入图片**：`slide.parts.embeddedPictures()` 收集全部兼容分支、组合和 OLE 预览图中 `p:pic` 主图片的 `r:embed` 目标，保留重复引用。链接、仅在扩展中引用的 SVG、形状和背景填充不计入。引用必须是有效的内部图片关系，否则抛出 `PptxError('INVALID_SLIDE')`。
 - **SVG 原图** 通过 `slide.parts.embeddedSvgPictures()` 单独读取同一范围内 SVG 扩展的嵌入目标。仅含链接的扩展不计入。两份列表可能长度不同，请按原始关系核对。
 - **形状媒体**：`slide.parts.shapeMedia()` 返回所有分支中 `p:nvPr` 引用的包内音视频。同一文件可由标准声明和媒体扩展各引用一次。`r:link` 也可指向包内。列表跳过外部目标，不选择播放来源。关系缺失、类型错误或内部目标缺失会抛出 `PptxError('INVALID_SLIDE')`。
+- **嵌入字体**：`pres.parts.presentation.embeddedFontLst` 保留字体和各字形的关系 ID。`pres.parts.embeddedFonts()` 按声明顺序返回包内目标，保留重复引用，不读取字体数据。
 - **嵌入对象**：`slide.parts.embeddedObjects()` 按声明顺序返回所有分支中 `p:oleObj` 的包内嵌入目标（原始 OPC `Part`），保留重复引用。同一工作簿可能出现两次。跳过链接对象和外部目标，不读取或激活载荷。关系缺失、类型错误或内部目标缺失会抛出 `PptxError('INVALID_SLIDE')`。
 - **图表样式与配色** 接受同一演示文稿读取的普通或扩展图表实例。两种关系独立，缺少时分别返回 `undefined`，不会计算最终样式。
 - **图表数据** 只按本演示文稿图表的 `externalData` 声明定位内部目标。未声明或链接到外部时返回 `undefined`。返回的 OPC 部件不会自动打开为工作簿。
@@ -194,7 +197,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 
 遇到结构非法、损坏关系或缺失目标时立即抛出类型化错误（不静默修复）：
 
-- **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、演示文稿属性、视图属性、幻灯片、版式、母版、备注页、传统和现代批注及其作者、画布对象关系解引用）；传统批注位置、现代批注位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、视图几何值、演示文稿属性颜色、画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
+- **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、演示文稿属性、视图属性、幻灯片、版式、母版、备注页、传统和现代批注及其作者、画布对象关系解引用）；嵌入字体属性、传统批注位置、现代批注位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、视图几何值、演示文稿属性颜色、画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
 - **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题、表格样式、图示与图表入口（`theme()`、`themeOverride()`、`slideLayoutThemeOverride()`、`notesSlideThemeOverride()`、`notesMasterTheme()`、`handoutMasterTheme()`、`tableStyles()`、`diagramData()`、`diagramDrawings()`、`diagramLayouts()`、`diagramColors()`、`diagramQuickStyles()`、`charts()`、`chartExs()`、`chartStyle()`、`chartColorStyle()`、`chartExternalData()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
 - **`OpcError`**（来自 `@ooxml-inspector/opc`）：ZIP 损坏、超出 `maxUncompressedBytes`、路径穿越或 `docProps/core.xml` 非法。
 - **`XmlError`**（来自 `@ooxml-inspector/xml`）：XML 语法错误或非法 UTF-8。

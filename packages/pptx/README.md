@@ -130,6 +130,7 @@ if (slide) {
 // Modern comment authors only. Legacy commentAuthors is a separate relationship.
 console.log(pres.parts.authors()?.authors.length);
 console.log(pres.parts.legacyCommentAuthors()?.authors.length);
+console.log(pres.parts.embeddedFonts().map((font) => font.path));
 console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 ```
 
@@ -140,6 +141,7 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | OOXML Part | Accessor | Model Type |
 | --- | --- | --- |
 | `ppt/presentation.xml` | `pres.parts.presentation` | `PresentationPart` |
+| `ppt/fonts/*` | `pres.parts.embeddedFonts()` | OPC `Part` |
 | `ppt/slides/slide*.xml` | `slide.parts.slide` | `SlidePart` |
 | `ppt/notesSlides/notesSlide*.xml` | `slide.parts.notesSlide()` | `NotesSlidePart` |
 | `ppt/slideLayouts/slideLayout*.xml` | `pres.parts.slideLayouts()` / `slide.parts.slideLayout()` | `SlideLayoutPart` |
@@ -180,6 +182,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 - **Embedded pictures**: `slide.parts.embeddedPictures()` collects direct `r:embed` targets of the main blip in each `p:pic` across all branches, groups, and OLE previews. It preserves duplicates and excludes links, SVGs referenced only in extensions, and shape and background fills. Invalid or external image references throw `PptxError('INVALID_SLIDE')`.
 - **SVG originals** are available via `slide.parts.embeddedSvgPictures()` for the same set of pictures. It skips link-only extensions. The two lists can differ in length, so use the original relationships to associate images.
 - **Shape media**: `slide.parts.shapeMedia()` returns internal audio and video targets referenced by `p:nvPr` across all branches. A standard declaration and a media extension can reference the same file twice. Even `r:link` can resolve inside the package. The list skips external targets and makes no playback selection. Missing relationships, incorrect relationship types, and missing internal targets throw `PptxError('INVALID_SLIDE')`.
+- **Embedded fonts**: Inspect font declarations and face IDs in `pres.parts.presentation.embeddedFontLst`. `pres.parts.embeddedFonts()` returns internal targets in declaration order, including repeated references, without reading font data.
 - **Embedded objects**: `slide.parts.embeddedObjects()` returns raw OPC `Part` instances for internal targets of embedded `p:oleObj` declarations across all branches in declaration order. The same workbook can appear twice. It skips linked objects and external targets without reading or activating payloads. Missing relationships, incorrect relationship types, and missing internal targets throw `PptxError('INVALID_SLIDE')`.
 - **Chart styles and colors** accept a chart or ChartEx instance from the same presentation. Each missing relationship returns `undefined` independently. These methods do not compute effective formatting.
 - **Chart data** follows the explicit `externalData` reference of a chart from this presentation. An absent declaration or an external link returns `undefined`. The returned OPC part is not opened as a workbook.
@@ -194,7 +197,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 
 Malformed structures, broken relationships, and missing targets fail fast with typed errors:
 
-- **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, presentation properties, view properties, slides, layouts, masters, notes slides, legacy and modern comments and their authors, and canvas object dereferencing). `DrawingMlError` raised while parsing legacy comment positions, modern comment positions and text, animation colors, timing percentages, graphical animation targets and builds, view geometry, presentation property colors, canvas objects, or text styles is wrapped into the host Part's `PptxError` with `cause`.
+- **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, presentation properties, view properties, slides, layouts, masters, notes slides, legacy and modern comments and their authors, and canvas object dereferencing). `DrawingMlError` raised while parsing embedded font attributes, legacy comment positions, modern comment positions and text, animation colors, timing percentages, graphical animation targets and builds, view geometry, presentation property colors, canvas objects, or text styles is wrapped into the host Part's `PptxError` with `cause`.
 - **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, diagram, and chart entry points (`theme()`, `themeOverride()`, `slideLayoutThemeOverride()`, `notesSlideThemeOverride()`, `notesMasterTheme()`, `handoutMasterTheme()`, `tableStyles()`, `diagramData()`, `diagramDrawings()`, `diagramLayouts()`, `diagramColors()`, `diagramQuickStyles()`, `charts()`, `chartExs()`, `chartStyle()`, `chartColorStyle()`, `chartExternalData()`, `frame.chart()`, `frame.chartEx()`).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.

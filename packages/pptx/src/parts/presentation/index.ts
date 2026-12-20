@@ -1,8 +1,14 @@
+import {
+    DrawingMlError,
+    type DrawingTextFont,
+    readDrawingTextFontAttributes,
+} from '@ooxml-inspector/drawingml';
 import { DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS } from '@ooxml-inspector/drawingml';
 import type { DrawingTextListStyle } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import { SlideContext } from '../common-slide/context.js';
 import type { GuideListExtension } from '../shared/guides.js';
 import { type SectionListExtension, readPresentationExtensions } from './extensions.js';
 import { parseSlideId } from './slide-id.js';
@@ -159,6 +165,18 @@ export interface CustomShow {
 }
 
 /**
+ * 嵌入字体声明（ECMA-376 Part 1 §19.2.1.9）。各字形按原始 r:id 引用字体 Part。
+ * @public
+ */
+export interface EmbeddedFont {
+    readonly font: DrawingTextFont;
+    readonly regular: { readonly rId: string } | undefined;
+    readonly bold: { readonly rId: string } | undefined;
+    readonly italic: { readonly rId: string } | undefined;
+    readonly boldItalic: { readonly rId: string } | undefined;
+}
+
+/**
  * `ppt/presentation.xml`（`<p:presentation>`）的 1:1 忠实 Part Model。
  * @public
  */
@@ -169,6 +187,7 @@ export interface PresentationPart extends XmlPartModel {
     readonly sldIds: readonly SlideIdEntry[];
     readonly sldSz: SlideSize | undefined;
     readonly notesSz: NotesSize;
+    readonly embeddedFontLst: readonly EmbeddedFont[] | undefined;
     readonly custShowLst: readonly CustomShow[] | undefined;
     readonly defaultTextStyle: DrawingTextListStyle | undefined;
     /** 折算为千分之一百分点（`100000 === 100%`）。 */
@@ -407,6 +426,53 @@ function readSlideIdLst(
     return entries;
 }
 
+function readEmbeddedFonts(r: XmlReader, ns: string, path: string): readonly EmbeddedFont[] {
+    const ctx = new SlideContext(r, ns, 'INVALID_PRESENTATION', path);
+    const entries: EmbeddedFont[] = [];
+    r.readChildren((tag) => {
+        if (tag.namespace !== ns) return;
+        if (tag.name !== 'embeddedFont') ctx.fail('Expected embeddedFont in embeddedFontLst');
+        let font: DrawingTextFont | undefined;
+        const faces: Partial<
+            Record<'regular' | 'bold' | 'italic' | 'boldItalic', { readonly rId: string }>
+        > = {};
+        ctx.sequence(
+            tag,
+            ['font', 'regular', 'bold', 'italic', 'boldItalic'],
+            (child) => {
+                if (child.name === 'font') {
+                    try {
+                        font = readDrawingTextFontAttributes(child, 'INVALID_DRAWING', path);
+                    } catch (error) {
+                        if (error instanceof DrawingMlError)
+                            throw new PptxError(ctx.code, error.message, { path, cause: error });
+                        throw error;
+                    }
+                } else if (
+                    child.name === 'regular' ||
+                    child.name === 'bold' ||
+                    child.name === 'italic' ||
+                    child.name === 'boldItalic'
+                ) {
+                    faces[child.name] = {
+                        rId: ctx.required(child.attr('id', ctx.relNs), `${child.name}/@r:id`),
+                    };
+                }
+                ctx.sequence(child, [], () => {});
+            },
+            { required: ['font'], pmlOnly: true },
+        );
+        entries.push({
+            font: ctx.required(font, 'embeddedFont/font'),
+            regular: faces.regular,
+            bold: faces.bold,
+            italic: faces.italic,
+            boldItalic: faces.boldItalic,
+        });
+    });
+    return entries;
+}
+
 function readCustomShows(r: XmlReader, ns: string, path: string): readonly CustomShow[] {
     const relNs = ns === PRESENTATION_STRICT_NS ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
     function fail(reason: string): never {
@@ -557,6 +623,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
     let sldIds: readonly SlideIdEntry[] = [];
     let sldSz: SlideSize | undefined;
     let notesSz: NotesSize | undefined;
+    let embeddedFontLst: readonly EmbeddedFont[] | undefined;
     let custShowLst: readonly CustomShow[] | undefined;
     let defaultTextStyle: DrawingTextListStyle | undefined;
     let extLst: readonly PresentationExtension[] = [];
@@ -726,6 +793,9 @@ export function parsePresentationPart(part: Part): PresentationPart {
                 case 'notesSz':
                     notesSz = readNotesSize(r, child, expectedNs, partPath);
                     break;
+                case 'embeddedFontLst':
+                    embeddedFontLst = readEmbeddedFonts(r, expectedNs, partPath);
+                    break;
                 case 'custShowLst':
                     custShowLst = readCustomShows(r, expectedNs, partPath);
                     break;
@@ -765,6 +835,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
         sldIds,
         sldSz,
         notesSz,
+        embeddedFontLst,
         custShowLst,
         defaultTextStyle,
         serverZoom,

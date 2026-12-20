@@ -28,7 +28,7 @@ import type {
     DrawingTextBulletFont,
     DrawingTextBulletSize,
 } from './text-bullet.js';
-import { readTextFontAttributes } from './text-font.js';
+import { readDrawingTextFontAttributes } from './text-font.js';
 import type { DrawingTextFont } from './text-font.js';
 export { readBodyPr };
 export type { DrawingTextBodyPr };
@@ -728,7 +728,7 @@ function readParagraphPr(
             case 'buFont':
                 bulletFont = {
                     type: 'buFont',
-                    font: readTextFontAttributes(child, errorCode, partPath),
+                    font: readDrawingTextFontAttributes(child, errorCode, partPath),
                 };
                 break;
             case 'buNone':
@@ -1108,7 +1108,7 @@ export function readRunPr(
             case 'ea':
             case 'cs':
             case 'sym':
-                fonts[child.name] = readTextFontAttributes(child, errorCode, partPath);
+                fonts[child.name] = readDrawingTextFontAttributes(child, errorCode, partPath);
                 break;
             default:
                 return;

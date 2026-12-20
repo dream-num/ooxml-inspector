@@ -11,12 +11,13 @@ export interface DrawingTextFont {
     readonly charset: number | undefined;
 }
 
-export function readTextFontAttributes(
+/** 读取 CT_TextFont 属性，子元素由宿主校验。 @public */
+export function readDrawingTextFontAttributes(
     tag: XmlStartTag,
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingTextFont {
-    const context = `<a:${tag.name}>`;
+    const context = tag.name === 'font' ? '<font>' : `<a:${tag.name}>`;
     const typeface = tag.attr('typeface');
     if (typeface === undefined) {
         throw new DrawingMlError(

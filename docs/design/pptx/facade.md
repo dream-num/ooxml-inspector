@@ -57,6 +57,7 @@ export interface PresentationSlideEntry {
 
 export interface PresentationParts {
     readonly presentation: PresentationPart;
+    embeddedFonts(): readonly Part[];
     slideMasters(): readonly SlideMasterPart[];
     slideLayouts(): readonly SlideLayoutPart[];
     notesMaster(): NotesMasterPart | undefined;
@@ -97,6 +98,7 @@ export class FPresentation {
 - `FPresentation.firstSlideNum` 在 XML 省略 `firstSlideNum` 时补全规范默认值 `1`；原始声明可通过 `pres.parts.presentation.firstSlideNum` 检查（省略时为 `undefined`）。
 - `slideEntries` 按 `sldIdLst` 文档顺序暴露 0-based `index`、`id` 与 `rId`，不触发幻灯片 Part 读取。`slideAt(index)` 对非整数或越界位置返回 `undefined`，`slideById(id)` 未命中时同样返回 `undefined`。`slides()` 按文档顺序加载全部条目并缓存成功结果。
 - `pres.parts.presentationProperties()` 按主 Part 的 `presProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或属性结构错误在访问时抛出 `PptxError('INVALID_PRESENTATION_PROPERTIES')`。
+- `pres.parts.embeddedFonts()` 按 `embeddedFontLst` 中各字体的常规、粗体、斜体、粗斜体声明顺序定位内部 `font` 关系目标，省略的字形跳过，保留重复引用。无声明返回空数组，成功后缓存。缺失关系、错误类型、外部目标或目标不存在时抛出 `INVALID_PRESENTATION`，失败可重试。不解析字体数据。
 - `pres.parts.authors()` 仅沿主 Part 的现代批注作者内部关系读取。无关系返回 `undefined`。多条关系、外部目标、缺失目标或作者结构错误在访问时抛出 `PptxError('INVALID_AUTHORS')`。
 - `pres.parts.legacyCommentAuthors()` 仅读取主 Part 的传统 `commentAuthors` 内部关系。无关系返回 `undefined`，多条关系、外部目标、缺失目标或非法声明在访问时抛出 `PptxError('INVALID_COMMENT_AUTHORS')`。
 - `pres.parts.viewProperties()` 按主 Part 的 `viewProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或视图结构错误在访问时抛出 `PptxError('INVALID_VIEW_PROPERTIES')`。
