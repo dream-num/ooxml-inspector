@@ -33,6 +33,7 @@ import {
     parseLegacyCommentAuthorsPart,
     parseLegacyCommentsPart,
 } from '../../parts/legacy-comments/index.js';
+import { type TagsPart, parseTagsPart } from '../../parts/tags/index.js';
 
 import { isOfficeRelType } from '../../common/namespace.js';
 import { PptxError } from '../../errors.js';
@@ -87,6 +88,8 @@ export interface PresentationParts {
     readonly presentation: PresentationPart;
     /** 按字体和字形的声明顺序定位包内字体部件，保留重复引用，不读取字节。 */
     embeddedFonts(): readonly Part[];
+    /** 沿当前包声明部件的 tags 关系按需读取用户定义标签。 */
+    tags(source: Part, rId: string): TagsPart;
     /** 只读取本演示文稿图表的 externalData 包内目标。未声明或链接到外部时返回 undefined。 */
     chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
     /** 读取本演示文稿中普通图表或扩展图表的独立样式，缺少关系时返回 undefined。 */
@@ -162,6 +165,7 @@ type SingleRelKind =
     | 'presProps'
     | 'tableStyles';
 type RelKind =
+    | 'tags'
     | 'font'
     | 'externalData'
     | 'diagramData'
@@ -188,6 +192,8 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('INVALID_AUTHORS', message, { path });
         case 'slide':
             return new PptxError('MISSING_SLIDE_PART', message, { path });
+        case 'tags':
+            return new PptxError('INVALID_TAGS', message, { path });
         case 'font':
             return new PptxError('INVALID_PRESENTATION', message, { path });
         case 'externalData':
@@ -374,6 +380,15 @@ export class FPresentation {
         let layouts: readonly SlideLayoutPart[] | undefined;
         let fonts: readonly Part[] | undefined;
         this.parts = {
+            tags: (source, rId) => {
+                if (this.rawPackage.part(source.path) !== source)
+                    throw new PptxError(
+                        'INVALID_TAGS',
+                        'Expected a source from this presentation',
+                        { path: source.path },
+                    );
+                return this.store.load(resolvePart(source, rId, 'tags'), parseTagsPart);
+            },
             embeddedFonts: () => {
                 if (fonts) return fonts;
                 const targets: Part[] = [];

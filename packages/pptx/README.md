@@ -125,7 +125,8 @@ if (slide) {
     console.log(slide.parts.slide.timing?.bldLst);
     console.log(slide.parts.slide.timing?.tnLst);
     // Inspect the tag reference on this canvas
-    console.log(slide.parts.slide.cSld.custDataLst?.tags?.rId);
+    const ref = slide.parts.slide.cSld.custDataLst?.tags;
+    if (ref) console.log(pres.parts.tags(slide.parts.slide.rawPart, ref.rId).tags);
 }
 // Modern comment authors only. Legacy commentAuthors is a separate relationship.
 console.log(pres.parts.authors()?.authors.length);
@@ -151,6 +152,7 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/presProps.xml` | `pres.parts.presentationProperties()` | `PresentationPropertiesPart` |
 | `ppt/comments/comment*.xml` | `slide.parts.legacyComments()` | `LegacyCommentsPart` |
 | `ppt/commentAuthors.xml` | `pres.parts.legacyCommentAuthors()` | `LegacyCommentAuthorsPart` |
+| `ppt/tags/tag*.xml` | `pres.parts.tags(source, rId)` | `TagsPart` |
 | `ppt/comments/modernComment*.xml` | `slide.parts.modernComments()` | `ModernCommentsPart` |
 | `ppt/authors.xml` | `pres.parts.authors()` | `AuthorsPart` |
 | `ppt/viewProps.xml` | `pres.parts.viewProperties()` | `ViewPropertiesPart` |
@@ -191,7 +193,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 - **MCE branch folding**: `slide.objects()` expands only the effective branch matched by supported namespaces (the slide's Transitional / Strict core namespaces plus ChartEx `cx` and `cx1`); `Choice` branches requiring other namespaces (such as `cx2`) are skipped and fall back to `Fallback`. Inspect `slide.parts.slide.cSld.spTree`, `slide.parts.charts()`, or `slide.parts.chartExs()` for all raw branches.
 - **No fallback or override merging for themes and masters**: `slide.parts.theme()` follows `slide → slideLayout → slideMaster → theme` without falling back to `pres.parts.theme()` or merging `themeOverride`. Likewise, `slide.parts.notesMaster()` follows only the slide's notes slide without falling back to the presentation's `notesMasterId`.
 - **Omitted vs. default values**: Omitted optional attributes remain `undefined` in Part Models (for example, check `shape.partModel.cNvSpPr.txBox` to distinguish omitted vs. explicit `false`). Placeholder inheritance and theme-color resolution are not computed.
-- **Unmodeled payloads**: Use the declaring part’s relationship table to inspect targets referenced by `custDataLst`.
+- **User-defined tags**: Pass the declaring part’s `rawPart` and `tags.rId` to `pres.parts.tags`. The list preserves order and duplicate names. For `custData`, only the relationship ID is modeled.
 
 ## Error Handling
 
