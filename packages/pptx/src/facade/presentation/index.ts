@@ -79,6 +79,8 @@ export interface PresentationSlideEntry {
  */
 export interface PresentationParts {
     readonly presentation: PresentationPart;
+    /** 只读取本演示文稿图表的 externalData 包内目标。未声明或链接到外部时返回 undefined。 */
+    chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
     /** 读取本演示文稿中普通图表或扩展图表的独立样式，缺少关系时返回 undefined。 */
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
     /** 读取本演示文稿中普通图表或扩展图表的独立配色，缺少关系时返回 undefined。 */
@@ -147,6 +149,7 @@ type SingleRelKind =
     | 'presProps'
     | 'tableStyles';
 type RelKind =
+    | 'externalData'
     | 'diagramData'
     | 'diagramDrawing'
     | 'diagramLayout'
@@ -167,6 +170,7 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('INVALID_AUTHORS', message, { path });
         case 'slide':
             return new PptxError('MISSING_SLIDE_PART', message, { path });
+        case 'externalData':
         case 'chartStyle':
         case 'chartColorStyle':
         case 'chart':
@@ -199,6 +203,8 @@ function relationshipError(kind: RelKind, message: string, path: string) {
 }
 
 function matchesRelationship(type: string, kind: RelKind) {
+    if (kind === 'externalData')
+        return isOfficeRelType(type, 'package') || isOfficeRelType(type, 'oleObject');
     if (kind === 'diagramDrawing')
         return type === 'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing';
     if (kind === 'chartStyle' || kind === 'chartColorStyle')
@@ -250,6 +256,16 @@ function requireOwnedChart(store: PartStore, chart: ChartPart | ChartExPart) {
             path: chart.path,
         });
     }
+}
+
+function chartDataTarget(store: PartStore, chart: ChartPart | ChartExPart): Part | undefined {
+    requireOwnedChart(store, chart);
+    const data = 'chartData' in chart ? chart.chartData.externalData : chart.externalData;
+    if (!data) return undefined;
+    const rel = chart.rawPart.relationship(data.rId);
+    if (rel?.targetMode === 'External' && matchesRelationship(rel.type, 'externalData'))
+        return undefined;
+    return resolvePart(chart.rawPart, data.rId, 'externalData');
 }
 
 function chartStyleLoader<T extends DiagnosticPart>(
@@ -336,6 +352,7 @@ export class FPresentation {
         let masters: readonly SlideMasterPart[] | undefined;
         let layouts: readonly SlideLayoutPart[] | undefined;
         this.parts = {
+            chartExternalData: (chart) => chartDataTarget(this.store, chart),
             chartStyle: chartStyleLoader(this.store, 'chartStyle', parseChartStylePart),
             chartColorStyle: chartStyleLoader(
                 this.store,
