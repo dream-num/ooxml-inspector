@@ -143,6 +143,7 @@ All reads enter through `openWorkbook(bytes, options?)` (`maxUncompressedBytes` 
 | `xl/workbook.xml` | `wb.parts.workbook` | `WorkbookPart` |
 | `xl/sharedStrings.xml` | `wb.parts.sharedStrings()` | `SharedStringsPart` |
 | `xl/styles.xml` | `wb.parts.styles()` | `StylesPart` |
+| `xl/featurePropertyBag/featurePropertyBag.xml` | `wb.parts.featurePropertyBags()` | `FeaturePropertyBagsPart` |
 | `xl/worksheets/sheet*.xml` | `ws.parts.worksheet` | `WorksheetPart` |
 | `xl/chartsheets/sheet*.xml` | `cs.parts.chartsheet` | `ChartsheetPart` |
 | `xl/tables/table*.xml` | `ws.parts.tables()` | `TablePart` |

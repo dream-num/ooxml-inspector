@@ -308,6 +308,13 @@ export type {
     XmlPr,
 } from './parts/xml-maps/model.js';
 export type {
+    FeaturePropertyBagsPart,
+    FeaturePropertyBag,
+    FeatureProperty,
+    FeaturePropertyValue,
+} from './parts/feature-property-bags/index.js';
+export type { XfExtension, DxfExtension } from './parts/styles/complements.js';
+export type {
     ChartsheetPageSetup,
     ChartsheetPart,
     ChartsheetPr,

@@ -28,6 +28,10 @@ import {
 } from '../../parts/doc-props/index.js';
 import type { CustomPropertiesPart, ExtendedPropertiesPart } from '../../parts/doc-props/index.js';
 import type { ExternalLinkPart } from '../../parts/external-links/index.js';
+import {
+    type FeaturePropertyBagsPart,
+    parseFeaturePropertyBagsPart,
+} from '../../parts/feature-property-bags/index.js';
 import { parseMetadataPart } from '../../parts/metadata/index.js';
 import type { MetadataPart } from '../../parts/metadata/index.js';
 import { PERSON_REL_TYPE, parsePersonsPart } from '../../parts/persons/index.js';
@@ -141,6 +145,8 @@ export interface WorkbookParts {
     connections(): ConnectionsPart | undefined;
     /** 按 xmlMaps 隐式关系读取工作簿 XML 映射。无关系返回 undefined，关系或目标损坏时在访问处报错。 */
     xmlMaps(): XmlMapsPart | undefined;
+    /** 按工作簿关系独立读取功能属性包。无关系返回 undefined，关系或目标损坏在访问时报错。 */
+    featurePropertyBags(): FeaturePropertyBagsPart | undefined;
     /** 按需流式解析并缓存 `docProps/core.xml`（不含 `core-properties` 关系时返回 `undefined`）。 */
     coreProperties(): CoreProperties | undefined;
     /** 按需流式解析并缓存 `docProps/app.xml`（不含 `extended-properties` 关系时返回 `undefined`）。 */
@@ -339,6 +345,17 @@ export class FWorkbook {
                 store: this.store,
                 parse: parseXmlMapsPart,
                 errorCode: 'INVALID_XML_MAPS',
+            }),
+            featurePropertyBags: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'FeaturePropertyBag',
+                match: (rel) =>
+                    rel.type ===
+                    'http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag',
+                store: this.store,
+                parse: parseFeaturePropertyBagsPart,
+                errorCode: 'INVALID_FEATURE_PROPERTY_BAGS',
             }),
             connections: createLazySingleRelPart({
                 source: this.rawPart,

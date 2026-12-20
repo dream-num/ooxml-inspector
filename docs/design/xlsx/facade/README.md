@@ -63,6 +63,7 @@ export interface WorkbookParts {
     slicerCaches(): readonly SlicerCacheDefinitionPart[];
     sharedStrings(): SharedStringsPart | undefined;
     styles(): StylesPart | undefined;
+    featurePropertyBags(): FeaturePropertyBagsPart | undefined;
     theme(): ThemePart | undefined;
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
     chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
