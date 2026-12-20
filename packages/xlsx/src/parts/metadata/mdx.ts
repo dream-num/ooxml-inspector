@@ -127,12 +127,23 @@ function color(value: string) {
     return /^[a-fA-F0-9]{8}$/.test(value) ? value : undefined;
 }
 
+export function readLeaf(r: XmlReader, tag: XmlStartTag, path: string) {
+    r.readChildren((child) => {
+        if (
+            child.namespace === 'http://schemas.openxmlformats.org/markup-compatibility/2006' &&
+            child.name === 'AlternateContent'
+        )
+            return;
+        throw invalid(path, `Unexpected <${child.name}> in <${tag.name}>`);
+    });
+}
+
 function readMembers(r: XmlReader, tag: XmlStartTag, path: string) {
     const n: MetadataStringIndex[] = [];
     r.readChildren((child) => {
         if (child.namespace !== tag.namespace) return;
-        if (child.name !== 'n' || r.readSimpleText() !== '')
-            throw invalid(path, `Expected empty <n> in <${tag.name}>`);
+        if (child.name !== 'n') throw invalid(path, `Expected empty <n> in <${tag.name}>`);
+        readLeaf(r, child, path);
         n.push({
             x: requiredIndex(child, path, 'x'),
             s: optional(child, path, 's', parseXmlBoolean),
@@ -174,7 +185,7 @@ function readValue(r: XmlReader, tag: XmlStartTag, path: string): MdxRecord['val
         case 'k': {
             const n = requiredIndex(tag, path, 'n');
             const np = requiredIndex(tag, path, 'np');
-            if (r.readSimpleText() !== '') throw invalid(path, `Expected empty <${tag.name}>`);
+            readLeaf(r, tag, path);
             if (tag.name === 'p') return { type: 'p', n, np };
             return { type: 'k', n, np, p: choice(tag, path, 'p', KPI_PROPERTIES) };
         }

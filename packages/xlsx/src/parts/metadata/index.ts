@@ -14,7 +14,7 @@ import {
 import { XlsxError } from '../../errors.js';
 import { readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
-import { type MdxMetadata, readMdxMetadata, requiredIndex } from './mdx.js';
+import { type MdxMetadata, readLeaf, readMdxMetadata, requiredIndex } from './mdx.js';
 
 const RICH_VALUE_EXT_URI_UPPER = '{3E2802C4-A4D2-4D8B-9148-E3BE6C30E623}';
 const RICH_VALUE_NS = 'http://schemas.microsoft.com/office/spreadsheetml/2017/richdata';
@@ -480,12 +480,7 @@ function readFutureExtensions(r: XmlReader, partPath: string, ns: string | undef
                         partPath,
                         (child) => {
                             const i = requiredIndex(child, partPath, 'i');
-                            if (extReader.readSimpleText() !== '')
-                                throw new XlsxError(
-                                    'INVALID_METADATA',
-                                    `Expected empty <rvb> in ${partPath}`,
-                                    { path: partPath },
-                                );
+                            readLeaf(extReader, child, partPath);
                             return { type: 'rvb', uri, i };
                         },
                         'INVALID_METADATA',
