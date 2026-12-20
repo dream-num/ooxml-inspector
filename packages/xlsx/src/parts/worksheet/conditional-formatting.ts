@@ -6,7 +6,7 @@ import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseSignedInt, parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
-import { readExtLst } from '../shared/ext-lst.js';
+import { readExtLst, readWithExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readStyleColor } from '../styles/color.js';
 import type { StyleColor } from '../styles/color.js';
@@ -88,6 +88,7 @@ export interface Cfvo {
     readonly type: CfvoType;
     readonly val: string | undefined;
     readonly gte: boolean | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -174,6 +175,7 @@ export interface ConditionalFormatting {
     /** 区域列表原文，含绝对标记时保留并记录 INVALID_VALUE。 */
     readonly sqref: string | undefined;
     readonly cfRules: readonly CfRule[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 const CF_TYPES = new Set<string>([
@@ -262,8 +264,8 @@ export function readConditionalFormatting(
     const pivot = parseOptionalBool(tag.attr('pivot'), 'conditionalFormatting', 'pivot', partPath);
 
     const cfRules: CfRule[] = [];
-    r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace) || child.name !== 'cfRule') {
+    const extLst = readWithExtLst(r, partPath, 'INVALID_WORKSHEET', tag, (child) => {
+        if (child.name !== 'cfRule') {
             return;
         }
         cfRules.push(readCfRule(r, child, ctx));
@@ -277,7 +279,7 @@ export function readConditionalFormatting(
         );
     }
 
-    return { pivot, sqref: rawSqref, cfRules };
+    return { pivot, sqref: rawSqref, cfRules, extLst };
 }
 
 function readCfRule(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): CfRule {
@@ -457,7 +459,7 @@ function readColorScale(r: XmlReader, ctx: PartParseContext): ColorScale {
                     { path: partPath },
                 );
             }
-            cfvos.push(readCfvo(child, partPath));
+            cfvos.push(readCfvo(r, child, partPath));
         } else if (child.name === 'color') {
             colors.push(readStyleColor(child, partPath, 'INVALID_WORKSHEET', undefined, ctx));
         }
@@ -488,7 +490,7 @@ function readDataBar(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): Dat
                     { path: partPath },
                 );
             }
-            cfvos.push(readCfvo(child, partPath));
+            cfvos.push(readCfvo(r, child, partPath));
         } else if (child.name === 'color') {
             if (color !== undefined) {
                 throw new XlsxError(
@@ -522,7 +524,7 @@ function readIconSet(r: XmlReader, tag: XmlStartTag, partPath: string): IconSet 
         if (!isSpreadsheetNs(child.namespace) || child.name !== 'cfvo') {
             return;
         }
-        cfvos.push(readCfvo(child, partPath));
+        cfvos.push(readCfvo(r, child, partPath));
     });
     if (cfvos.length < 2) {
         throw new XlsxError(
@@ -546,7 +548,7 @@ function readIconSet(r: XmlReader, tag: XmlStartTag, partPath: string): IconSet 
     };
 }
 
-function readCfvo(tag: XmlStartTag, partPath: string): Cfvo {
+function readCfvo(r: XmlReader, tag: XmlStartTag, partPath: string): Cfvo {
     const rawType = tag.attr('type');
     if (rawType === undefined || !CFVO_TYPES.has(rawType)) {
         throw new XlsxError(
@@ -560,6 +562,7 @@ function readCfvo(tag: XmlStartTag, partPath: string): Cfvo {
         type: rawType as CfvoType,
         val: rawVal !== undefined ? decodeXstring(rawVal) : undefined,
         gte: parseOptionalBool(tag.attr('gte'), 'cfvo', 'gte', partPath),
+        extLst: readWithExtLst(r, partPath, 'INVALID_WORKSHEET', tag),
     };
 }
 

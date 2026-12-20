@@ -1,8 +1,9 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import { isSpreadsheetTag } from '../../common/namespace.js';
 import { parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { type UnknownExtension, readWithExtLst } from '../shared/ext-lst.js';
 import { readCellAlignment } from './alignment.js';
 import type { CellAlignment } from './alignment.js';
 import { readCellProtection } from './protection.js';
@@ -28,6 +29,7 @@ export interface Xf {
     readonly applyProtection: boolean | undefined;
     readonly alignment: CellAlignment | undefined;
     readonly protection: CellProtection | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -75,10 +77,7 @@ function readXf(r: XmlReader, tag: XmlStartTag, partPath: string): Xf {
     let alignment: CellAlignment | undefined;
     let protection: CellProtection | undefined;
 
-    r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace)) {
-            return;
-        }
+    const extLst = readWithExtLst(r, partPath, 'INVALID_STYLES', tag, (child) => {
         switch (child.name) {
             case 'alignment':
                 if (alignment !== undefined) {
@@ -126,6 +125,7 @@ function readXf(r: XmlReader, tag: XmlStartTag, partPath: string): Xf {
         applyProtection,
         alignment,
         protection,
+        extLst,
     };
 }
 

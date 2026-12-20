@@ -41,6 +41,7 @@ import { parseTablePart } from '../../parts/table/index.js';
 import type { TablePart } from '../../parts/table/index.js';
 import { parseThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
+import { type VmlDrawingPart, parseVmlDrawingPart } from '../../parts/vml-drawing/index.js';
 import type { ExternalReferenceRef, PivotCacheRef } from '../../parts/workbook/index.js';
 import type { WorksheetControlEntry, WorksheetPart } from '../../parts/worksheet/index.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
@@ -176,6 +177,27 @@ export class WorkbookRelLoader {
             return all;
         }
         return read;
+    }
+
+    resolveLegacyDrawingForWorksheet(sheet: WorksheetPart): VmlDrawingPart | undefined {
+        const rId = sheet.legacyDrawing?.rId;
+        if (rId === undefined) return undefined;
+        const source = sheet.rawPart;
+        const rel = source.relationship(rId);
+        if (rel?.type !== `${OFFICE_REL_NS}/vmlDrawing` || rel.targetMode === 'External')
+            throw new XlsxError(
+                'INVALID_VML_DRAWING',
+                `Expected internal vmlDrawing relationship ${JSON.stringify(rId)} in ${source.path}`,
+                { path: source.path },
+            );
+        const target = source.resolveRel(rId);
+        if (!target)
+            throw new XlsxError(
+                'INVALID_VML_DRAWING',
+                `Missing vmlDrawing target for ${JSON.stringify(rId)} in ${source.path}`,
+                { path: source.resolveRelTarget(rId) ?? source.path },
+            );
+        return this.store.load(target, parseVmlDrawingPart);
     }
 
     private resolveFormControlProperties(

@@ -166,11 +166,13 @@ describe('工作表透视表定义', () => {
         const [pt] = worksheet(
             definition(`${location}
           <pivotFields xmlns:f="urn:foreign"><f:pivotField/><pivotField>
-            <items><item x="4294967295"><f:extra/></item></items><autoSortScope/>
+            <items><item x="4294967295"><f:extra/></item></items><autoSortScope><f:pivotArea/><pivotArea field="-2"/></autoSortScope>
           </pivotField></pivotFields>
           <rowFields><field x="2147483647"/></rowFields>`),
         ).parts.pivotTables();
-        expect(pt?.pivotFields?.fields).toMatchObject([{ items: { items: [{ x: 4294967295 }] } }]);
+        expect(pt?.pivotFields?.fields).toMatchObject([
+            { items: { items: [{ x: 4294967295 }] }, autoSortScope: { pivotArea: { field: -2 } } },
+        ]);
         expect(pt?.rowFields?.fields).toEqual([{ x: 2147483647 }]);
     });
     it.each([
@@ -231,8 +233,14 @@ describe('工作表透视表定义', () => {
             '<rowFields><field x="0"><bad/></field></rowFields>',
             '<rowItems><i><x><bad/></x></i></rowItems>',
             '<pivotFields><pivotField><items><item><bad/></item></items></pivotField></pivotFields>',
-            '<pivotFields><pivotField><autoSortScope/><items><item/></items></pivotField></pivotFields>',
-            '<pivotFields><pivotField><extLst/><autoSortScope/></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope/></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope><pivotArea/><pivotArea/></autoSortScope></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope><pivotArea/><extLst/></autoSortScope></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope><pivotArea field="-3"/></autoSortScope></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope><pivotArea/></autoSortScope><autoSortScope><pivotArea/></autoSortScope></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope><pivotArea xmlns="urn:foreign"/></autoSortScope></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope><pivotArea/></autoSortScope><items><item/></items></pivotField></pivotFields>',
+            '<pivotFields><pivotField><extLst/><autoSortScope><pivotArea/></autoSortScope></pivotField></pivotFields>',
             '<pivotFields><pivotField><items><item x="-1"/></items></pivotField></pivotFields>',
             '<pivotTableStyleInfo><bad/></pivotTableStyleInfo>',
             '<pageFields><pageField fld="1"><bad/></pageField></pageFields>',

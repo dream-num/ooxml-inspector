@@ -11,6 +11,27 @@ function sales(name: string) {
 }
 
 describe('Excel 透视表定义', () => {
+    it('按标签和按第二个值字段降序时，仅后者声明自动排序区域', () => {
+        const firstField = (name: string) =>
+            sales(name).parts.pivotTables()[0]?.pivotFields?.fields[0];
+        const label = firstField('worksheet/pivot-sort-label');
+        expect(label?.sortType).toBe('descending');
+        expect(label?.autoSortScope).toBeUndefined();
+        expect(firstField('worksheet/pivot-sort-value')).toMatchObject({
+            sortType: 'descending',
+            autoSortScope: {
+                pivotArea: {
+                    dataOnly: false,
+                    outline: false,
+                    fieldPosition: 0,
+                    references: {
+                        count: 1,
+                        items: [{ field: 4294967294, count: 1, selected: false, x: [{ v: 1 }] }],
+                    },
+                },
+            },
+        });
+    });
     it('按工作表关系顺序列出三张透视表，保留共享缓存的两张定义', () => {
         const ws = sales('workbook/pivot-cache-references');
         const tables = ws.parts.pivotTables();

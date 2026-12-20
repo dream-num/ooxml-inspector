@@ -54,13 +54,16 @@ flowchart TB
 | `ppt/diagrams/data*.xml` | [`DiagramDataPart`](../drawingml/diagrams.md) | `slide.parts.diagramData()` | 按本页 `r:dm` 声明顺序按需读取，按路径复用 |
 | `ppt/charts/chart*.xml` | `ChartPart` | `slide.parts.charts()` / `frame.chart()` | 首次调用按需加载；跨页按路径复用 |
 | `ppt/charts/chartEx*.xml` | `ChartExPart` | `slide.parts.chartExs()` / `frame.chartEx()` | 首次调用按需加载；跨页按路径复用 |
+| `ppt/embeddings/*`（图表数据） | OPC `Part` | `pres.parts.chartExternalData(chart)` | 仅按普通或扩展图表的显式引用读取内部目标 |
+| `ppt/charts/style*.xml` | `ChartStylePart` | `pres.parts.chartStyle(chart)` | 普通图表或扩展图表的独立样式 |
+| `ppt/charts/colors*.xml` | `ChartColorStylePart` | `pres.parts.chartColorStyle(chart)` | 普通图表或扩展图表的独立配色 |
 | `ppt/media/*`（嵌入图片） | OPC `Part` | `slide.parts.embeddedPictures()` | 按主图片嵌入声明定位，含 OLE 预览图，不读载荷 |
 | `ppt/media/*`（形状音视频） | OPC `Part` | `slide.parts.shapeMedia()` | 按非可视属性声明定位包内目标，不读载荷 |
 | `ppt/embeddings/*` | OPC `Part` | `slide.parts.embeddedObjects()` | 按嵌入声明定位包内目标，复用 OPC 实例，不读载荷 |
 | `docProps/core.xml` | `CoreProperties` | `pres.parts.coreProperties()` | 首次调用；`Package` 缓存 |
 
 - 演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例；列表入口（`slideMasters()`、`slideLayouts()`、`charts()`、`chartExs()`、`embeddedObjects()`、`embeddedPictures()`、`shapeMedia()`、`modernComments()`）仅在全部成功后缓存数组。
-- 单条关系按 Strict / Transitional 类型匹配（ChartEx 与现代批注作者分别固定匹配 `http://schemas.microsoft.com/office/2014/relationships/chartEx` 与 `http://schemas.microsoft.com/office/2018/10/relationships/authors`）；缺少匹配关系或前置 Part 时缓存并返回 `undefined`，前置加载、关系解析或目标解析失败均不缓存失败结果（可重试）。
+- 单条关系按 Strict / Transitional 类型匹配（[图表样式与配色](../../research/pptx/chart-relationships.md)分别接受 2011 与 2012 两种关系地址，ChartEx 与现代批注作者分别固定匹配 `http://schemas.microsoft.com/office/2014/relationships/chartEx` 与 `http://schemas.microsoft.com/office/2018/10/relationships/authors`）；缺少匹配关系或前置 Part 时缓存并返回 `undefined`，前置加载、关系解析或目标解析失败均不缓存失败结果（可重试）。
 - Facade 层公开契约、页码/隐藏语义、MCE 展开清单与对象关系解引用见 [Facade 专项设计](./facade.md)。
 
 ## 3. Part Model 关键规则
@@ -188,7 +191,7 @@ flowchart TB
 
 ## 4. 错误边界（`PptxError` 与下层错误透出）
 
-- **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` / `diagramData()` / `diagramDrawings()` / `diagramLayouts()` / `diagramColors()` / `diagramQuickStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` / `notesMasterTheme()` / `handoutMasterTheme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
+- **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` / `diagramData()` / `diagramDrawings()` / `diagramLayouts()` / `diagramColors()` / `diagramQuickStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` / `notesMasterTheme()` / `handoutMasterTheme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `chartStyle()` / `chartColorStyle()` / `chartExternalData()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
 - **包装内部 DrawingML 错误**：现代批注的位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、扩展参考线的颜色与位置、视图属性中的几何值、演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
 - **单 Part 领域错误**：各 PresentationML Part 的关系异常（缺失目标、外部目标、类型不符、多条单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `PptxError('INVALID_<PART>')`（完整错误码定义见 [packages/pptx/src/errors.ts](../../../packages/pptx/src/errors.ts)；画布对象关系解引用错误见 [facade.md](./facade.md#4-关系解引用与错误边界)）。
 - **非单 Part 1:1 的特例错误码**：

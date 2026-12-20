@@ -31,6 +31,7 @@ export type XlsxErrorCode =
     | 'INVALID_CHARTSHEET'
     | 'INVALID_THREADED_COMMENTS'
     | 'INVALID_PERSONS'
+    | 'INVALID_VML_DRAWING'
     | 'INVALID_DRAWING';
 
 /**

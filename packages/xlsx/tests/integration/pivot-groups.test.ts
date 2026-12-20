@@ -7,7 +7,7 @@ function sample(name: string) {
     const wb = openWorkbook(readFileSync(file));
     const cache = wb.parts.pivotCacheDefinitions()[0];
     if (!cache) throw new Error('missing pivot cache');
-    return { fields: cache.cacheFields.fields, sheet: wb.worksheet('Sales') };
+    return { cache, fields: cache.cacheFields.fields, sheet: wb.worksheet('Sales') };
 }
 
 it('地区的分组映射保留共享项顺序，包括重复索引', () => {
@@ -31,6 +31,24 @@ it('地区的分组映射保留共享项顺序，包括重复索引', () => {
     });
     expect(sheet?.cell('B10').value).toBe(14);
 });
+it('区分缓存刷新特性与打开时刷新开关', () => {
+    const before = sample('excel-resaved/workbook/pivot-groups-calendar').cache;
+    expect(before.refreshOnLoad).toBe(true);
+    expect(before.extLst.map((e) => e.type)).toEqual(['pivotCacheDefinition', 'dataSourceClean']);
+    const after = sample('excel-resaved/workbook/pivot-group-interval').cache;
+    expect(after.refreshOnLoad).toBeUndefined();
+    expect(after.extLst).toMatchObject([
+        { type: 'pivotCacheDefinition' },
+        {
+            type: 'cacheVersionInfo',
+            uri: '{9F748A41-CAEA-4470-BF7A-CE61E8FFA7F9}',
+            requiredFeature: [],
+            lastRefreshFeature: ['Autorefresh'],
+        },
+        { type: 'dataSourceClean', value: true },
+    ]);
+});
+
 it('读取 Excel 重存的月份分组步长 32768', () => {
     const { fields } = sample('excel-resaved/workbook/pivot-group-interval');
     expect(fields[3]?.fieldGroup?.rangePr).toMatchObject({

@@ -51,6 +51,15 @@ export function parseOutlineLevel(raw: string): number | undefined {
     return n !== undefined && n <= 7 ? n : undefined;
 }
 
+/** 未限制为有限数的 xsd:double，允许特殊字面量与浮点溢出。 */
+export function parseUnrestrictedXmlDouble(raw: string): number | undefined {
+    const value = trimXmlWs(raw);
+    if (value === 'INF') return Number.POSITIVE_INFINITY;
+    if (value === '-INF') return Number.NEGATIVE_INFINITY;
+    if (value === 'NaN') return Number.NaN;
+    return XML_DOUBLE_PATTERN.test(value) ? Number(value) : undefined;
+}
+
 /** 按 `xsd:double` 词法解析有限十进制/科学计数法实数（拒绝 `0x`/`0b`/`0o` 等非十进制字面量）。 */
 export function parseXmlDouble(raw: string): number | undefined {
     const trimmed = raw.trim();

@@ -72,7 +72,7 @@ describe('parts/chartsheet (parseChartsheetPart & FWorkbook.chartsheets)', () =>
             },
         });
         expect(parsed.sheetViews).toEqual([
-            { tabSelected: true, zoomScale: 125, workbookViewId: 0, zoomToFit: true },
+            { tabSelected: true, zoomScale: 125, workbookViewId: 0, zoomToFit: true, extLst: [] },
         ]);
         expect(parsed.sheetProtection).toEqual({
             password: 'ABCD',

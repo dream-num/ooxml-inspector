@@ -33,16 +33,45 @@ describe('integration: XLSX fixtures', () => {
         }
     });
 
-    it('打开带小数 tabRatio 的副本并聚合工作簿诊断', () => {
+    function workbookCopy() {
         const files = unzipSync(loadFixture('excel-native/worksheet/x14-data-bars.xlsx'));
         const key = 'xl/workbook.xml';
         const bytes = files[key];
         if (!bytes) throw new Error('缺少工作簿');
-        const rawValue = '937.1446608776012';
-        files[key] = strToU8(
-            strFromU8(bytes).replace('<workbookView ', `<workbookView tabRatio="${rawValue}" `),
+        const open = (raw: string) => openWorkbook(zipSync({ ...files, [key]: strToU8(raw) }));
+        return { original: strFromU8(bytes), open };
+    }
+
+    it('打开工作簿时读取分组、嵌入范围与恢复声明，损坏的声明在打开时报错', () => {
+        const { original, open } = workbookCopy();
+        const xml = original
+            .replace('<workbook ', '<workbook conformance="transitional" ')
+            .replace(
+                '</sheets>',
+                '</sheets><functionGroups><functionGroup name="Group"/></functionGroups>',
+            )
+            .replace('<extLst>', '<oleSize ref="A1:C3"/><fileRecoveryPr crashSave="1"/><extLst>');
+        const model = open(xml).parts.workbook;
+        expect(model).toMatchObject({
+            conformance: 'transitional',
+            functionGroups: { items: [{ name: 'Group' }] },
+            oleSize: { ref: 'A1:C3' },
+            fileRecoveryPr: [{ crashSave: true }],
+        });
+        expect(() => open(xml.replace('crashSave="1"', 'crashSave="bad"'))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/workbook.xml' }),
         );
-        const wb = openWorkbook(zipSync(files));
+        expect(() => open(xml.replace('A1:C3', 'C3:A1'))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CELL_REF', path: '/xl/workbook.xml' }),
+        );
+    });
+
+    it('打开带小数 tabRatio 的副本并聚合工作簿诊断', () => {
+        const { original, open } = workbookCopy();
+        const rawValue = '937.1446608776012';
+        const wb = open(
+            original.replace('<workbookView ', `<workbookView tabRatio="${rawValue}" `),
+        );
         expect(wb.parts.workbook.bookViews[0]?.tabRatio).toBeUndefined();
         expect(wb.diagnostics()).toMatchObject([
             {
@@ -59,6 +88,58 @@ describe('integration: XLSX fixtures', () => {
     it('读取 Excel 重存的重连方式 4', () => {
         const wb = openWorkbook(loadFixture('excel-resaved/workbook/connection-reconnect.xlsx'));
         expect(wb.parts.connections()?.connections[0]?.reconnectionMethod).toBe(4);
+    });
+
+    it('原生文本导入样张的副本可并列检查数据库、OLAP 和 Web 查询声明', () => {
+        const files = unzipSync(loadFixture('excel-native/workbook/connection-delimited.xlsx'));
+        const path = 'xl/connections.xml';
+        const xml = files[path];
+        assert.isDefined(xml);
+        const declarations = `
+        <connection id="2" type="5" refreshedVersion="8">
+          <dbPr connection="Data Source=sample" command="Cube" commandType="1"/>
+          <olapPr sendLocale="1" rowDrillCount="1000"/>
+        </connection>
+        <connection id="3" type="4" refreshedVersion="8">
+          <webPr url="https://example.invalid/" htmlTables="1">
+            <tables count="3"><s v="Sales"/><m/><x v="2"/></tables>
+          </webPr>
+          <parameters><parameter parameterType="cell" cell="Sheet1!$C$1"/></parameters>
+        </connection>`;
+        files[path] = strToU8(
+            strFromU8(xml).replace('</connections>', `${declarations}</connections>`),
+        );
+        const wb = openWorkbook(zipSync(files));
+        const part = wb.parts.connections();
+        expect(wb.parts.connections()).toBe(part);
+        expect(part?.connections).toMatchObject([
+            {
+                id: 1,
+                textPr: { firstRow: 2 },
+                dbPr: undefined,
+                olapPr: undefined,
+                webPr: undefined,
+                parameters: undefined,
+            },
+            {
+                id: 2,
+                dbPr: { commandType: 1, command: 'Cube' },
+                olapPr: { sendLocale: true, rowDrillCount: 1000 },
+            },
+            {
+                id: 3,
+                webPr: {
+                    tables: {
+                        count: 3,
+                        items: [{ type: 's', v: 'Sales' }, { type: 'm' }, { type: 'x', v: 2 }],
+                    },
+                },
+                parameters: {
+                    count: undefined,
+                    items: [{ parameterType: 'cell', cell: 'Sheet1!$C$1' }],
+                },
+            },
+        ]);
     });
 
     it('读取 Excel 文本连接，保留定宽模式下同时声明的逗号开关', () => {
@@ -1413,6 +1494,30 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('原生表格样张的副本区分行扩展和单元格扩展，不改变值和相邻行', () => {
+        const files = unzipSync(loadFixture('excel-native/styles/conditional-table-formats.xlsx'));
+        const key = 'xl/worksheets/sheet1.xml';
+        const bytes = files[key];
+        assert.isDefined(bytes);
+        const ext = (host: string) =>
+            `<extLst><ext uri="urn:${host}"><p:flag xmlns:p="urn:fixture" host="${host}"/></ext></extLst>`;
+        files[key] = strToU8(
+            strFromU8(bytes)
+                .replace('</c>', `${ext('cell')}</c>`)
+                .replace('</row>', `${ext('row')}</row>`),
+        );
+        const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
+        const rows = sheet?.parts.worksheet.rows;
+        const row = rows?.get(1);
+        expect(row?.extLst[0]?.node.child('flag', 'urn:fixture')?.attr('host')).toBe('row');
+        expect(row?.cells.get(1)?.extLst[0]?.node.child('flag', 'urn:fixture')?.attr('host')).toBe(
+            'cell',
+        );
+        expect(row?.cells.get(2)?.extLst).toEqual([]);
+        expect(rows?.get(2)?.extLst).toEqual([]);
+        expect(sheet?.cell('B2').value).toBe(5);
+    });
+
     it('reads conditional-table-formats.xlsx (<dxfs> conditional formatting diff & <tableStyles> defaults)', () => {
         const wb = openWorkbook(loadFixture('excel-native/styles/conditional-table-formats.xlsx'));
         const styles = wb.parts.styles();
@@ -2157,6 +2262,7 @@ describe('integration: XLSX fixtures', () => {
                                 uri: '{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}',
                                 fDynamic: true,
                                 fCollapsed: false,
+                                extLst: [],
                             },
                         ],
                     },
@@ -2332,7 +2438,7 @@ describe('integration: XLSX fixtures', () => {
             tabColor: undefined,
         });
         expect(cs?.parts.chartsheet.sheetViews).toEqual([
-            { tabSelected: true, zoomScale: 137, workbookViewId: 0, zoomToFit: true },
+            { tabSelected: true, zoomScale: 137, workbookViewId: 0, zoomToFit: true, extLst: [] },
         ]);
         expect(cs?.parts.chartsheet.pageMargins).toEqual({
             left: 0.7,
@@ -6165,4 +6271,43 @@ describe('Excel 样张中的标准 sqref 简写', () => {
             ws?.dataValidations().some((rule) => rule.source === 'x14' && rule.sqref === 'B2:B4'),
         ).toBe(true);
     });
+});
+
+it('原生动态数组阻塞样张同时保留动态数组和富值索引', () => {
+    const wb = openWorkbook(loadFixture('excel-native/worksheet/arrays-and-data-tables.xlsx'));
+    const sheet = wb.worksheet('Empty');
+    const meta = wb.parts.metadata();
+    expect(sheet?.parts.worksheet.rows.get(1)?.cells.get(8)).toMatchObject({ cm: 1, vm: 1 });
+    expect(meta?.valueMetadata).toEqual([{ rc: [{ t: 2, v: 0 }] }]);
+    expect(meta?.futureMetadata).toMatchObject([
+        { name: 'XLDAPR', bk: [{ extLst: [{ type: 'dynamicArrayProperties', fDynamic: true }] }] },
+        {
+            name: 'XLRICHVALUE',
+            bk: [
+                { extLst: [{ type: 'rvb', uri: '{3e2802c4-a4d2-4d8b-9148-e3be6c30e623}', i: 0 }] },
+            ],
+        },
+    ]);
+    expect(sheet?.cell('H1').formula()?.isDynamic).toBe(true);
+});
+
+it('富值索引损坏只在显式读取元数据或公式需要元数据时抛错', () => {
+    const files = unzipSync(loadFixture('excel-native/worksheet/arrays-and-data-tables.xlsx'));
+    const metadata = files['xl/metadata.xml'];
+    const sheet = files['xl/worksheets/sheet1.xml'];
+    assert.isDefined(metadata);
+    assert.isDefined(sheet);
+    files['xl/metadata.xml'] = strToU8(
+        strFromU8(metadata).replace('<xlrd:rvb i="0"/>', '<xlrd:rvb i="-1"/>'),
+    );
+    files['xl/worksheets/sheet1.xml'] = strToU8(
+        strFromU8(sheet).replace('</row>', '<c r="J1"><f>1+2</f></c></row>'),
+    );
+    const wb = openWorkbook(zipSync(files));
+    const ws = wb.worksheet('Empty');
+    expect(ws?.cell('J1').formula()?.text).toBe('1+2');
+    expect(ws?.cell('D1').formula()?.isDynamic).toBe(false);
+    const error = expect.objectContaining({ code: 'INVALID_METADATA', path: '/xl/metadata.xml' });
+    expect(() => ws?.cell('H1').formula()).toThrowError(error);
+    expect(() => wb.parts.metadata()).toThrowError(error);
 });

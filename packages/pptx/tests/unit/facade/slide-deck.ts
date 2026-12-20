@@ -65,7 +65,9 @@ function deck(
         objects?: string;
         chartRel?: string;
         chartB?: Uint8Array;
+        extendedChart?: Uint8Array;
         drawing?: Uint8Array;
+        extraParts?: Record<string, Uint8Array>;
     } = {},
 ) {
     return openPresentation(
@@ -90,7 +92,8 @@ function deck(
                 rel('other', 'chart', 'A.XML', false, OFFICE_REL_STRICT_NS) +
                     chartExRel('alias', 'EX.XML'),
             ),
-            'ex.xml': chartEx,
+            ...options.extraParts,
+            'ex.xml': options.extendedChart ?? chartEx,
             'a.xml': chart,
             'b.xml': options.chartB ?? chart,
             ...(options.drawing ? { 'cache.xml': options.drawing } : {}),
@@ -98,4 +101,4 @@ function deck(
     );
 }
 
-export { chartEx, chartExRel, deck, frame, graphicFrame, group, nv, rel, slide };
+export { chartEx, chartExRel, deck, frame, graphicFrame, group, nv, rel, rels, slide };

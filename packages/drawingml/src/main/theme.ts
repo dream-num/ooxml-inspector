@@ -1,6 +1,8 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import { PartParseContext } from '../common/diagnostics.js';
+import { type ThemeObjectDefaults, readThemeObjectDefaults } from './theme-defaults.js';
 
 import { createDrawingMlPartBase, isDrawingMlMainNs } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
@@ -169,6 +171,7 @@ export interface CustomColor {
 export interface ThemePart extends DrawingMlPartModel {
     readonly name: string | undefined;
     readonly themeElements: ThemeElements;
+    readonly objectDefaults: ThemeObjectDefaults | undefined;
     readonly extraClrSchemeLst: readonly ExtraColorScheme[];
     readonly custClrLst: readonly CustomColor[];
     readonly extLst: readonly ThemeExtension[];
@@ -210,6 +213,8 @@ export function parseThemePart(part: Part): ThemePart {
 
     let name: string | undefined;
     let themeElements: ThemeElements | undefined;
+    const ctx = new PartParseContext(partPath);
+    let objectDefaults: ThemeObjectDefaults | undefined;
     let extraClrSchemeLst: readonly ExtraColorScheme[] = [];
     let custClrLst: readonly CustomColor[] = [];
     let extLst: readonly ThemeExtension[] = [];
@@ -261,6 +266,7 @@ export function parseThemePart(part: Part): ThemePart {
                         themeElements = readThemeElements(r, dmlNs, partPath);
                         return;
                     case 'objectDefaults':
+                        objectDefaults = readThemeObjectDefaults(r, dmlNs, ctx);
                         return;
                     case 'extLst':
                         extLst = readThemeExtLst(r, dmlNs, partPath);
@@ -293,9 +299,10 @@ export function parseThemePart(part: Part): ThemePart {
     }
 
     return {
-        ...createDrawingMlPartBase(part, bytes),
+        ...createDrawingMlPartBase(part, bytes, ctx.diagnostics()),
         name,
         themeElements,
+        objectDefaults,
         extraClrSchemeLst,
         custClrLst,
         extLst,

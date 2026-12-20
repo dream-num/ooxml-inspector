@@ -1,8 +1,9 @@
 import type { XmlReader } from '@ooxml-inspector/xml';
 
-import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import { isSpreadsheetTag } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
+import { type UnknownExtension, readExtLst } from '../shared/ext-lst.js';
 import { readCellAlignment } from './alignment.js';
 import type { CellAlignment } from './alignment.js';
 import { readBorder } from './borders.js';
@@ -27,6 +28,7 @@ export interface Dxf {
     readonly alignment: CellAlignment | undefined;
     readonly border: Border | undefined;
     readonly protection: CellProtection | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 const DXF_CHILD_ORDER = new Map<string, number>([
@@ -48,7 +50,7 @@ export function readDxfs(r: XmlReader, partPath: string, ctx?: PartParseContext)
         if (!isSpreadsheetTag(child, 'dxf')) {
             return;
         }
-        dxfs.push(readDxf(r, partPath, 'dxfs', ctx));
+        dxfs.push(readDxf(r, partPath, 'dxfs', child.namespace, ctx));
     });
     return dxfs;
 }
@@ -58,6 +60,7 @@ export function readDxf(
     r: XmlReader,
     partPath: string,
     parent: 'dxfs' | 'cfRule',
+    smlNs: string | undefined,
     ctx?: PartParseContext,
 ): Dxf {
     let font: Font | undefined;
@@ -66,12 +69,11 @@ export function readDxf(
     let alignment: CellAlignment | undefined;
     let border: Border | undefined;
     let protection: CellProtection | undefined;
+    let extLst: readonly UnknownExtension[] = [];
     let lastOrder = -1;
 
     r.readChildren((child) => {
-        const order = isSpreadsheetNs(child.namespace)
-            ? DXF_CHILD_ORDER.get(child.name)
-            : undefined;
+        const order = child.namespace === smlNs ? DXF_CHILD_ORDER.get(child.name) : undefined;
         if (order === undefined) {
             if (parent === 'cfRule') {
                 throw new XlsxError(
@@ -117,8 +119,11 @@ export function readDxf(
             case 'protection':
                 protection = readCellProtection(child, partPath);
                 break;
+            case 'extLst':
+                extLst = readExtLst(r, (ns) => ns === smlNs, 'INVALID_STYLES', partPath);
+                break;
         }
     });
 
-    return { font, numFmt, fill, alignment, border, protection };
+    return { font, numFmt, fill, alignment, border, protection, extLst };
 }
