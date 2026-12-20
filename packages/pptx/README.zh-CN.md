@@ -158,7 +158,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 | `ppt/viewProps.xml` | `pres.parts.viewProperties()` | `ViewPropertiesPart` |
 | `ppt/tableStyles.xml` | `pres.parts.tableStyles()` | `TableStylesPart` |
 | `ppt/theme/theme*.xml` | `pres.parts.theme()` / `slide.parts.theme()` | `ThemePart` |
-| `ppt/theme/themeOverride*.xml` | `slide.parts.themeOverride()` / `slide.parts.slideLayoutThemeOverride()` / `slide.parts.notesSlideThemeOverride()` | `ThemeOverridePart` |
+| `ppt/theme/themeOverride*.xml` | `slide.parts.themeOverride()` / `slide.parts.slideLayoutThemeOverride()` / `slide.parts.notesSlideThemeOverride()` / `pres.parts.chartThemeOverride(chart)` | `ThemeOverridePart` |
 | `ppt/theme/theme*.xml` | `pres.parts.notesMasterTheme()` / `slide.parts.notesMasterTheme()` / `pres.parts.handoutMasterTheme()` | `ThemePart` |
 | `ppt/diagrams/layout*.xml` | `slide.parts.diagramLayouts()` | `DiagramLayoutPart` |
 | `ppt/diagrams/colors*.xml` | `slide.parts.diagramColors()` | `DiagramColorsPart` |
@@ -200,7 +200,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 遇到结构非法、损坏关系或缺失目标时立即抛出类型化错误（不静默修复）：
 
 - **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、演示文稿属性、视图属性、幻灯片、版式、母版、备注页、传统和现代批注及其作者、画布对象关系解引用）；嵌入字体属性、传统批注位置、现代批注位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、视图几何值、演示文稿属性颜色、画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
-- **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题、表格样式、图示与图表入口（`theme()`、`themeOverride()`、`slideLayoutThemeOverride()`、`notesSlideThemeOverride()`、`notesMasterTheme()`、`handoutMasterTheme()`、`tableStyles()`、`diagramData()`、`diagramDrawings()`、`diagramLayouts()`、`diagramColors()`、`diagramQuickStyles()`、`charts()`、`chartExs()`、`chartStyle()`、`chartColorStyle()`、`chartExternalData()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
+- **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题、表格样式、图示与图表入口（`theme()`、`themeOverride()`、`slideLayoutThemeOverride()`、`notesSlideThemeOverride()`、`chartThemeOverride()`、`notesMasterTheme()`、`handoutMasterTheme()`、`tableStyles()`、`diagramData()`、`diagramDrawings()`、`diagramLayouts()`、`diagramColors()`、`diagramQuickStyles()`、`charts()`、`chartExs()`、`chartStyle()`、`chartColorStyle()`、`chartExternalData()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
 - **`OpcError`**（来自 `@ooxml-inspector/opc`）：ZIP 损坏、超出 `maxUncompressedBytes`、路径穿越或 `docProps/core.xml` 非法。
 - **`XmlError`**（来自 `@ooxml-inspector/xml`）：XML 语法错误或非法 UTF-8。
 
