@@ -31,6 +31,20 @@ import {
 import { type PivotCalculatedItem, readCalculatedItems } from './calculated-items.js';
 import { readFieldGroup } from './field-group.js';
 import type { PivotFieldGroup } from './field-group.js';
+import {
+    type PivotCacheHierarchy,
+    type PivotCacheKpi,
+    type PivotDimension,
+    type PivotMeasureDimensionMap,
+    type PivotMeasureGroup,
+    type X15CachedUniqueNamesExtension,
+    readCacheFieldExtensions,
+    readCacheHierarchies,
+    readDimensions,
+    readKpis,
+    readMaps,
+    readMeasureGroups,
+} from './olap.js';
 import { readSharedItems } from './shared-items.js';
 import type { PivotSharedItems } from './shared-items.js';
 import { type PivotCacheSource, readSource } from './source.js';
@@ -76,6 +90,24 @@ export interface PivotCacheDefinitionPart extends XmlPartModel {
         readonly count: number | undefined;
         readonly fields: readonly PivotCacheField[];
     };
+    readonly cacheHierarchies:
+        | { readonly count: number | undefined; readonly items: readonly PivotCacheHierarchy[] }
+        | undefined;
+    readonly kpis:
+        | { readonly count: number | undefined; readonly items: readonly PivotCacheKpi[] }
+        | undefined;
+    readonly dimensions:
+        | { readonly count: number | undefined; readonly items: readonly PivotDimension[] }
+        | undefined;
+    readonly measureGroups:
+        | { readonly count: number | undefined; readonly items: readonly PivotMeasureGroup[] }
+        | undefined;
+    readonly maps:
+        | {
+              readonly count: number | undefined;
+              readonly items: readonly PivotMeasureDimensionMap[];
+          }
+        | undefined;
     readonly calculatedItems:
         | { readonly count: number | undefined; readonly items: readonly PivotCalculatedItem[] }
         | undefined;
@@ -145,7 +177,7 @@ export interface PivotCacheField {
     readonly sharedItems: PivotSharedItems | undefined;
     readonly fieldGroup: PivotFieldGroup | undefined;
     readonly mpMap: readonly { readonly v: number | undefined }[];
-    readonly extLst: readonly UnknownExtension[];
+    readonly extLst: readonly (UnknownExtension | X15CachedUniqueNamesExtension)[];
 }
 
 function readAttributes(tag: XmlStartTag, path: string) {
@@ -285,6 +317,11 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
         const attrs = readAttributes(root, path);
         let cacheSource: PivotCacheSource | undefined;
         let cacheFields: PivotCacheDefinitionPart['cacheFields'] | undefined;
+        let cacheHierarchies: PivotCacheDefinitionPart['cacheHierarchies'];
+        let kpis: PivotCacheDefinitionPart['kpis'];
+        let dimensions: PivotCacheDefinitionPart['dimensions'];
+        let measureGroups: PivotCacheDefinitionPart['measureGroups'];
+        let maps: PivotCacheDefinitionPart['maps'];
         let calculatedItems: PivotCacheDefinitionPart['calculatedItems'];
         let extLst: PivotCacheDefinitionPart['extLst'] = [];
         let lastSection = -1;
@@ -299,6 +336,13 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
                 if (!cacheFields || section <= lastSection)
                     throw invalid(path, `Unexpected <${child.name}> in <pivotCacheDefinition>`);
                 lastSection = section;
+                if (child.name === 'cacheHierarchies')
+                    cacheHierarchies = readCacheHierarchies(r, child, path);
+                if (child.name === 'kpis') kpis = readKpis(r, child, path);
+                if (child.name === 'dimensions') dimensions = readDimensions(r, child, path);
+                if (child.name === 'measureGroups')
+                    measureGroups = readMeasureGroups(r, child, path);
+                if (child.name === 'maps') maps = readMaps(r, child, path);
                 if (child.name === 'calculatedItems')
                     calculatedItems = readCalculatedItems(r, child, path);
                 if (child.name === 'extLst') extLst = readDefinitionExtensions(r, path);
@@ -311,6 +355,11 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
             ...attrs,
             cacheSource,
             cacheFields,
+            cacheHierarchies,
+            kpis,
+            dimensions,
+            measureGroups,
+            maps,
             calculatedItems,
             extLst,
         };
@@ -332,7 +381,7 @@ function readField(r: XmlReader, tag: XmlStartTag, path: string): PivotCacheFiel
     const attr = optionalAttr(tag, path);
     const name = requiredText(tag, 'name', path);
     let sharedItems: PivotSharedItems | undefined;
-    let extLst: readonly UnknownExtension[] | undefined;
+    let extLst: PivotCacheField['extLst'] | undefined;
     let fieldGroup: PivotFieldGroup | undefined;
     const mpMap: { v: number | undefined }[] = [];
     r.readChildren((child) => {
@@ -346,7 +395,7 @@ function readField(r: XmlReader, tag: XmlStartTag, path: string): PivotCacheFiel
             mpMap.push({ v: optionalAttr(child, path)('v', parseSignedInt) });
             readLeaf(r, child, path);
         } else if (child.name === 'extLst') {
-            extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_CACHE_DEFINITION', path);
+            extLst = readCacheFieldExtensions(r, path);
         } else throw invalid(path, `Unexpected <${child.name}> in <cacheField>`);
     });
     return {

@@ -390,6 +390,18 @@ export type {
     PivotSharedItems,
 } from './parts/pivot-cache-definition/index.js';
 export type {
+    PivotCacheHierarchy,
+    PivotCacheKpi,
+    PivotDimension,
+    PivotMeasureGroup,
+    PivotMeasureDimensionMap,
+    X15CachedUniqueNamesExtension,
+    PivotGroupLevel,
+    PivotLevelGroup,
+    X14CacheHierarchyExtension,
+    X15CacheHierarchyExtension,
+} from './parts/pivot-cache-definition/olap.js';
+export type {
     PivotCacheRecord,
     PivotCacheRecordItem,
     PivotCacheRecordsPart,
