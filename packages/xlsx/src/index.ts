@@ -8,6 +8,8 @@ export type {
     ChartAxisScaling,
     ChartBandFormat,
     ChartBarSeries,
+    ChartInvertSolidFillExtension,
+    ChartPointExtension,
     ChartBubbleSeries,
     ChartBuiltInUnit,
     ChartDataDisplayOptions16Extension,

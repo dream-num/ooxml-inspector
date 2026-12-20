@@ -547,7 +547,7 @@ function readBarSeries(r: XmlReader, ctx: ChartParseContext): ChartBarSeries {
                 return;
             case 'extLst':
                 seq.single(14, child.name);
-                extLst = readSeriesExtLst(r, cNs, partPath);
+                extLst = readSeriesExtLst(r, cNs, partPath, 'bar');
                 return;
             default:
                 seq.unexpected(child.name);
@@ -1128,7 +1128,7 @@ function readBubbleSeries(r: XmlReader, ctx: ChartParseContext): ChartBubbleSeri
                 return;
             case 'extLst':
                 seq.single(14, child.name);
-                extLst = readSeriesExtLst(r, cNs, partPath);
+                extLst = readSeriesExtLst(r, cNs, partPath, 'bubble');
                 return;
             default:
                 seq.unexpected(child.name);

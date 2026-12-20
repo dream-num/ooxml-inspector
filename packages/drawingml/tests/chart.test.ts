@@ -1463,3 +1463,66 @@ describe('图表组系列线', () => {
         },
     );
 });
+
+describe('系列负值填充', () => {
+    const uri = '{6F2FDCE9-48DA-4B69-8628-5D25D57E5C99}';
+    const ns = 'http://schemas.microsoft.com/office/drawing/2007/8/2/chart';
+    const fill = (rgb: string) => `<a:solidFill><a:srgbClr val="${rgb}"/></a:solidFill>`;
+    const payload = (body: string) =>
+        `<x:invertSolidFillFmt><x:spPr>${body}</x:spPr></x:invertSolidFillFmt>`;
+    const ext = (body: string, id = uri) =>
+        `<c:extLst><c:ext uri="other"/><c:ext uri="${id}">${body}</c:ext></c:extLst>`;
+    function wrap(body: string, plot = 'barChart') {
+        return `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:a="${DRAWINGML_MAIN_NS}" xmlns:x="${ns}"><c:chart><c:plotArea><c:${plot}>
+        ${plot.startsWith('bar') ? '<c:barDir val="col"/>' : ''}
+        <c:ser><c:idx val="0"/><c:order val="0"/>${body}</c:ser>
+        ${plot === 'pieChart' ? '' : '<c:axId val="1"/><c:axId val="2"/>'}
+        </c:${plot}></c:plotArea></c:chart></c:chartSpace>`;
+    }
+    it.each(['barChart', 'bar3DChart', 'bubbleChart'])(
+        '独立读取 %s 的反转开关、常规填充和负值填充',
+        (plot) => {
+            const body = `<c:spPr>${fill('336699')}</c:spPr><c:invertIfNegative val="1"/>`;
+            const ser = parseChartXml(
+                wrap(body + ext(payload(fill('CC2233')), uri.toLowerCase()), plot),
+            ).chart.plotArea.charts[0]?.ser[0];
+            expect(ser).toMatchObject({
+                invertIfNegative: true,
+                spPr: { fill: { color: { val: '336699' } } },
+                extLst: [
+                    { type: 'unknown', uri: 'other' },
+                    {
+                        type: 'invertSolidFillFmt',
+                        uri: uri.toLowerCase(),
+                        spPr: { fill: { type: 'solidFill', color: { val: 'CC2233' } } },
+                    },
+                ],
+            });
+            expect(
+                parseChartXml(wrap(body, plot)).chart.plotArea.charts[0]?.ser[0]?.extLst,
+            ).toEqual([]);
+        },
+    );
+    it('其他系列、数据点和未知 URI 仍保留原节点', () => {
+        const point = `<c:dPt><c:idx val="0"/>${ext('<x:other/>')}</c:dPt>`;
+        const ser = parseChartXml(wrap(point + ext('<x:other/>'), 'pieChart')).chart.plotArea
+            .charts[0]?.ser[0];
+        expect(ser).toMatchObject({
+            dPts: [{ extLst: [{ type: 'unknown' }, { type: 'unknown', uri }] }],
+            extLst: [{ type: 'unknown' }, { type: 'unknown', uri }],
+        });
+        expect(
+            parseChartXml(wrap(ext(payload(fill('FF9900')), 'other'))).chart.plotArea.charts[0]
+                ?.ser[0]?.extLst[1]?.type,
+        ).toBe('unknown');
+    });
+    it.each([
+        '',
+        '<x:other/>',
+        '<x:invertSolidFillFmt/>',
+        payload(''),
+        payload('<a:noFill/>'),
+        payload(fill('CC2233')) + payload(fill('FF9900')),
+        payload(fill('CC2233')).replaceAll('x:spPr', 'c:spPr'),
+    ])('拒绝非法负值填充 %s', (body) => expectChartError(wrap(ext(body))));
+});

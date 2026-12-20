@@ -9,8 +9,8 @@ import type { DrawingTextBody } from '../main/text-body.js';
 import type { ChartParseContext } from './context.js';
 import { readDataLabelsExtLst } from './data-labels-extensions.js';
 import type { ChartDataLabelsExtension } from './data-labels-extensions.js';
-import { readSeriesExtLst } from './series-extensions.js';
-import type { ChartSeriesExtension } from './series-extensions.js';
+import { readPointExtLst } from './series-extensions.js';
+import type { ChartPointExtension } from './series-extensions.js';
 import { readChartPictureOptions } from './surface.js';
 import type { ChartPictureOptions } from './surface.js';
 import {
@@ -184,7 +184,7 @@ export interface ChartDataPoint {
     readonly bubble3D: boolean | undefined;
     readonly explosion: number | undefined;
     readonly spPr: DrawingShapeProperties | undefined;
-    readonly extLst: readonly ChartSeriesExtension[];
+    readonly extLst: readonly ChartPointExtension[];
     readonly pictureOptions: ChartPictureOptions | undefined;
 }
 
@@ -223,7 +223,7 @@ export interface ChartDataLabel {
     readonly showPercent: boolean | undefined;
     readonly showBubbleSize: boolean | undefined;
     readonly separator: string | undefined;
-    readonly extLst: readonly ChartSeriesExtension[];
+    readonly extLst: readonly ChartPointExtension[];
 }
 
 /**
@@ -1002,7 +1002,7 @@ export function readChartDataPoint(
     dmlNs: string,
     partPath: string,
 ): ChartDataPoint {
-    let extLst: readonly ChartSeriesExtension[] = [];
+    let extLst: readonly ChartPointExtension[] = [];
     let idx: number | undefined;
     let invertIfNegative: boolean | undefined;
     let marker: ChartMarker | undefined;
@@ -1057,7 +1057,7 @@ export function readChartDataPoint(
                 return;
             case 'extLst':
                 advance(8);
-                extLst = readSeriesExtLst(r, cNs, partPath);
+                extLst = readPointExtLst(r, cNs, partPath);
                 return;
         }
     });
@@ -1074,7 +1074,7 @@ export function readChartDataPoint(
 
 export function readChartDataLabel(r: XmlReader, ctx: ChartParseContext): ChartDataLabel {
     const { cNs, dmlNs, path: partPath } = ctx;
-    let extLst: readonly ChartSeriesExtension[] = [];
+    let extLst: readonly ChartPointExtension[] = [];
     let idx: number | undefined;
     let deleted: boolean | undefined;
     let layout: ChartLayout | undefined;
@@ -1130,7 +1130,7 @@ export function readChartDataLabel(r: XmlReader, ctx: ChartParseContext): ChartD
                 );
             }
             stage = 16;
-            extLst = readSeriesExtLst(r, cNs, partPath);
+            extLst = readPointExtLst(r, cNs, partPath);
             return;
         }
         if (deleted !== undefined) {
