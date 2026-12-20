@@ -94,3 +94,37 @@ it.each([
         expect.objectContaining({ code: 'INVALID_DRAWING', path }),
     );
 });
+
+it.each([
+    ['diagramColors', 'diagramColors', 'cs', 'c', 'colorsDef'],
+    ['diagramQuickStyles', 'diagramQuickStyle', 'qs', 'q', 'styleDef'],
+] as const)('%s 按自身声明按需加载，跳过省略并保留重复引用', (method, kind, attr, id, root) => {
+    const missing = ids(attrs.replace(`r:${attr}=`, `${attr}=`));
+    const pres = deck({
+        objects: graphicFrame(ids() + missing + ids()),
+        chartRel: rel(id, kind, '../b.xml'),
+        chartB: strToU8(
+            `<${root} xmlns="${DRAWINGML_DIAGRAM_NS}"><styleLbl name="node"/></${root}>`,
+        ),
+    });
+    const parts = pres.slideAt(0)?.parts;
+    if (!parts) throw new Error('缺少图示页');
+    const loaded = parts[method]();
+    expect(loaded.map((p) => p.path)).toEqual(['/b.xml', '/b.xml']);
+    expect(loaded[0]).toBe(loaded[1]);
+    expect(parts[method]()).toBe(loaded);
+    expect(() => parts.diagramData()).toThrowError(
+        expect.objectContaining({ code: 'INVALID_DRAWING' }),
+    );
+    expect(model(missing).slideAt(0)?.parts[method]()).toEqual([]);
+    for (const chartRel of [
+        rel(id, 'diagramData', '../b.xml'),
+        rel(id, kind, '../missing.xml'),
+        rel(id, kind, 'https://example.org', true),
+    ]) {
+        const bad = deck({ objects: graphicFrame(ids()), chartRel });
+        expect(() => bad.slideAt(0)?.parts[method]()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING' }),
+        );
+    }
+});

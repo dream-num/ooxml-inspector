@@ -45,6 +45,11 @@ export type {
 } from './chart-style.js';
 export { parseChartColorStylePart } from './chart-color-style.js';
 export type { ChartColorStylePart, ChartColorStyleVariation } from './chart-color-style.js';
+export { parseDiagramColorsPart } from './diagram/colors.js';
+export type { DiagramColorLabel, DiagramColorList, DiagramColorsPart } from './diagram/colors.js';
+export type { DiagramCategory, DiagramDescription } from './diagram/definitions.js';
+export { parseDiagramQuickStylePart } from './diagram/quick-style.js';
+export type { DiagramQuickStylePart, DiagramStyleLabel } from './diagram/quick-style.js';
 export { parseDiagramDataPart } from './diagram/data.js';
 export type {
     DiagramConnection,

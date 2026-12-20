@@ -148,20 +148,9 @@ export function readBodyPr(
             case 'sp3d':
                 sp3d = readDrawingShape3D(r, child, dmlNs, errorCode, partPath);
                 break;
-            case 'flatTx': {
-                const raw = child.attr('z');
-                flatTx = {
-                    z:
-                        raw === undefined
-                            ? undefined
-                            : parseDrawingCoordinate(raw, '<a:flatTx z>', errorCode, partPath),
-                };
-                r.readChildren((nested) => {
-                    if (nested.namespace === dmlNs)
-                        invalid(`Unexpected <a:${nested.name}> in <a:flatTx>`);
-                });
+            case 'flatTx':
+                flatTx = readFlatText(r, child, dmlNs, errorCode, partPath);
                 break;
-            }
             case 'extLst':
                 extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
         }
@@ -251,4 +240,28 @@ function readAutofit(
         fontScale: percentage('fontScale', 1000, 100000),
         lnSpcReduction: percentage('lnSpcReduction', 0, 13200000),
     };
+}
+
+/** 文字体与图示快速样式共用的 a:flatTx。 */
+export function readFlatText(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+) {
+    const raw = tag.attr('z');
+    const z =
+        raw === undefined
+            ? undefined
+            : parseDrawingCoordinate(raw, '<a:flatTx z>', errorCode, partPath);
+    r.readChildren((nested) => {
+        if (nested.namespace === dmlNs)
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected <a:${nested.name}> in <a:flatTx> in ${partPath}`,
+                { path: partPath },
+            );
+    });
+    return { z };
 }

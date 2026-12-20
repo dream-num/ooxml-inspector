@@ -87,10 +87,7 @@ export function readLayoutVariables(ctx: DiagramContext): DiagramLayoutVariables
                     resizeHandles = { val: ctx.token(child, 'val', ['exact', 'rel'] as const) };
                     break;
             }
-            ctx.r.readChildren((nested) => {
-                if (nested.namespace === ctx.ns || nested.namespace === ctx.main)
-                    ctx.fail(`Unexpected child in ${child.name}`);
-            });
+            ctx.empty();
         },
     );
     return {

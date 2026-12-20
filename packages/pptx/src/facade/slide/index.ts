@@ -1,7 +1,9 @@
 import type {
     ChartExPart,
     ChartPart,
+    DiagramColorsPart,
     DiagramDataPart,
+    DiagramQuickStylePart,
     ThemePart,
 } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
@@ -39,6 +41,10 @@ export interface SlideParts {
     modernComments(): readonly ModernCommentsPart[];
     /** 按全部形状树分支中的 r:dm 声明顺序读取图示数据，保留重复引用。 */
     diagramData(): readonly DiagramDataPart[];
+    /** 按 r:cs 声明顺序读取图示配色，跳过未声明该属性的图示。 */
+    diagramColors(): readonly DiagramColorsPart[];
+    /** 按 r:qs 声明顺序读取图示快速样式，跳过未声明该属性的图示。 */
+    diagramQuickStyles(): readonly DiagramQuickStylePart[];
     /** 读取本页关联的备注页，无对应关系时返回 undefined。 */
     notesSlide(): NotesSlidePart | undefined;
     /** 仅读取本页备注页关联的备注母版。 */
