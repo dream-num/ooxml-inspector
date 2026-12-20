@@ -168,6 +168,7 @@ export interface WorksheetParts {
     threadedComments(): ThreadedCommentsPart | undefined;
     drawing(): DrawingPart | undefined;
     legacyDrawing(): VmlDrawingPart | undefined;
+    namedSheetViews(): NamedSheetViewsPart | undefined;
     charts(): readonly ChartPart[];
     formControlProperties(): readonly FormControlPropertiesPart[];
     formControlProperties(rId: string): FormControlPropertiesPart | undefined;

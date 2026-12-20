@@ -55,6 +55,7 @@ flowchart TB
 | `xl/slicerCaches/slicerCache*.xml` | `SlicerCacheDefinitionPart` | `wb.parts.slicerCaches()` | 沿工作簿扩展按需解析；同路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
 | `xl/comments*.xml` | `CommentsPart` | `ws.parts.comments()` | 首次批注查询；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/drawings/vmlDrawing*.vml` | `VmlDrawingPart` | `ws.parts.legacyDrawing()` | 首次调用沿工作表显式引用加载，按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
+| `xl/namedSheetViews/namedSheetView*.xml` | `NamedSheetViewsPart` | `ws.parts.namedSheetViews()` | 按工作表隐式关系懒加载，按路径复用 | [parts/named-sheet-views.md](./parts/named-sheet-views.md) |
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次线程批注查询；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/persons/person.xml` | `PersonsPart` | `wb.parts.persons()` | 首次人员或线程批注查询；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/metadata.xml` | `MetadataPart` | `wb.parts.metadata()` | 首次调用或 `FCell.formula()` 查 `cm > 0`；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |

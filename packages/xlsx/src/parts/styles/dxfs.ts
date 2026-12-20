@@ -1,9 +1,10 @@
 import type { XmlReader } from '@ooxml-inspector/xml';
 
-import { isSpreadsheetTag } from '../../common/namespace.js';
+import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { type UnknownExtension, readExtLst } from '../shared/ext-lst.js';
+import { MC_NS } from '../shared/mce.js';
 import { readCellAlignment } from './alignment.js';
 import type { CellAlignment } from './alignment.js';
 import { readBorder } from './borders.js';
@@ -59,8 +60,8 @@ export function readDxfs(r: XmlReader, partPath: string, ctx?: PartParseContext)
 export function readDxf(
     r: XmlReader,
     partPath: string,
-    parent: 'dxfs' | 'cfRule',
-    smlNs: string | undefined,
+    parent: 'dxfs' | 'cfRule' | 'namedSheetView',
+    hostNs: string | undefined,
     ctx?: PartParseContext,
 ): Dxf {
     let font: Font | undefined;
@@ -71,14 +72,27 @@ export function readDxf(
     let protection: CellProtection | undefined;
     let extLst: readonly UnknownExtension[] = [];
     let lastOrder = -1;
+    let smlNs = hostNs;
 
     r.readChildren((child) => {
-        const order = child.namespace === smlNs ? DXF_CHILD_ORDER.get(child.name) : undefined;
+        if (
+            parent === 'namedSheetView' &&
+            child.namespace === MC_NS &&
+            child.name === 'AlternateContent'
+        )
+            return;
+        // 独立命名视图部件的根没有 SpreadsheetML 版本，由内嵌 dxf 的内容确定。
+        if (parent === 'namedSheetView' && smlNs === undefined && isSpreadsheetNs(child.namespace))
+            smlNs = child.namespace;
+        const order =
+            smlNs !== undefined && child.namespace === smlNs
+                ? DXF_CHILD_ORDER.get(child.name)
+                : undefined;
         if (order === undefined) {
-            if (parent === 'cfRule') {
+            if (parent !== 'dxfs') {
                 throw new XlsxError(
                     'INVALID_STYLES',
-                    `Unexpected <${child.name}> inside <x14:dxf> in ${partPath}`,
+                    `Unexpected <${child.name}> inside <${parent === 'cfRule' ? 'x14' : 'namedSheetView'}:dxf> in ${partPath}`,
                     { path: partPath },
                 );
             }

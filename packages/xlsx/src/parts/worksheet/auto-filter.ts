@@ -526,7 +526,9 @@ export function readSortState(
                 { path: partPath },
             );
         }
-        sortConditions.push(readSortCondition(child, partPath, errorCode));
+        sortConditions.push(
+            readSortCondition<IconSetType>(child, partPath, errorCode, ICON_SET_TYPES),
+        );
     });
 
     return {
@@ -558,11 +560,12 @@ export function readSortState(
     };
 }
 
-function readSortCondition(
+export function readSortCondition<T extends string>(
     tag: XmlStartTag,
     partPath: string,
     errorCode: XlsxErrorCode,
-): SortCondition {
+    iconSets: ReadonlySet<string>,
+) {
     const rawRef = tag.attr('ref');
     if (rawRef === undefined) {
         throw new XlsxError(errorCode, `Missing ref on <sortCondition> in ${partPath}`, {
@@ -597,9 +600,9 @@ function readSortCondition(
         ),
         customList: rawCustomList !== undefined ? decodeXstring(rawCustomList) : undefined,
         dxfId: parseOptionalUint(tag.attr('dxfId'), 'sortCondition', 'dxfId', partPath, errorCode),
-        iconSet: parseOptionalEnum<IconSetType>(
+        iconSet: parseOptionalEnum<T>(
             tag.attr('iconSet'),
-            ICON_SET_TYPES,
+            iconSets,
             'sortCondition',
             'iconSet',
             partPath,
@@ -626,6 +629,9 @@ function readColumnAlternatives(
     path: string,
     code: XlsxErrorCode,
 ): FilterColumnAlternateContent | undefined {
+    // 命名工作表视图的 filter 容器属于扩展命名空间，其条件仍属于 SpreadsheetML。
+    const matchesHost = (ns: string | undefined) =>
+        hostNs === undefined ? isSpreadsheetNs(ns) : ns === hostNs;
     let recognized = false;
     const alt = readAlternatives(
         r,
@@ -643,7 +649,7 @@ function readColumnAlternatives(
                 if (isSpreadsheetNs(child.namespace) && child.name === 'filters') {
                     const list = readFilters(r, child, path, code, 'choice');
                     if (list.filters.length) {
-                        if (child.namespace !== hostNs)
+                        if (!matchesHost(child.namespace))
                             throw new XlsxError(code, `Inconsistent filters namespace in ${path}`, {
                                 path,
                             });
@@ -669,7 +675,7 @@ function readColumnAlternatives(
             if (recognized)
                 r.readChildren((child) => {
                     if (!isFilterNamespace(child.namespace)) return;
-                    if (!filters && !customFilters && child.namespace === hostNs) {
+                    if (!filters && !customFilters && matchesHost(child.namespace)) {
                         if (child.name === 'filters') {
                             filters = readFilters(r, child, path, code, 'fallback');
                             return;
@@ -742,11 +748,12 @@ function readFilterValues(
     return { filters };
 }
 
-function readFilterColumn(
+export function readFilterColumn(
     r: XmlReader,
     tag: XmlStartTag,
     partPath: string,
     errorCode: XlsxErrorCode,
+    onUnknownAlternate?: () => void,
 ): FilterColumn {
     const rawColId = tag.attr('colId');
     const colId = rawColId !== undefined ? parseUnsignedInt(rawColId) : undefined;
@@ -781,14 +788,26 @@ function readFilterColumn(
 
     r.readChildren((child) => {
         if (child.namespace === MC_NS && child.name === 'AlternateContent') {
-            const alt = readColumnAlternatives(r, tag.namespace, child, partPath, errorCode);
+            const alt = readColumnAlternatives(
+                r,
+                isSpreadsheetNs(tag.namespace) ? tag.namespace : undefined,
+                child,
+                partPath,
+                errorCode,
+            );
             if (alt) {
                 claimRule();
                 alternateContent = alt;
-            }
+            } else onUnknownAlternate?.();
             return;
         }
         if (!isSpreadsheetNs(child.namespace)) {
+            if (child.namespace === tag.namespace)
+                throw new XlsxError(
+                    errorCode,
+                    `Unexpected <${child.name}> inside <${tag.name}> in ${partPath}`,
+                    { path: partPath },
+                );
             return;
         }
         switch (child.name) {
@@ -821,6 +840,13 @@ function readFilterColumn(
                 claimRule();
                 extLst = readExtLst(r, isSpreadsheetNs, errorCode, partPath);
                 break;
+            default:
+                if (!isSpreadsheetNs(tag.namespace))
+                    throw new XlsxError(
+                        errorCode,
+                        `Unexpected <${child.name}> inside <${tag.name}> in ${partPath}`,
+                        { path: partPath },
+                    );
         }
     });
 
