@@ -16,6 +16,7 @@
 
 - **独立 DrawingML Part 解析**：
   - `parseThemePart(part)` → `ThemePart`（`a:theme`，兼容 Transitional 与 Strict），含配色方案、字体方案、填充、线条、效果和背景填充样式与懒解析并缓存的 `xmlDocument()`。根级 `extLst` 的 `themeFamily` 分支提供主题名称、主题 ID 和变体 ID，未知扩展保留为 XML 节点。
+  - `parseThemeOverridePart(part)` → `ThemeOverridePart`（`a:themeOverride`，兼容 Transitional 与 Strict），分别读取覆盖部件声明的配色、字体和格式方案。省略的方案保留为 `undefined`。
   - `parseTableStylesPart(part)` → `TableStylesPart`（`a:tblStyleLst`），含默认样式 ID、区域格式与主题引用。
   - `parseDiagramDataPart(part)` → `DiagramDataPart`（`dgm:dataModel`），读取 SmartArt 点、连接、文字、格式与布局变量。
   - `parseDiagramDrawingPart(part)` → `DiagramDrawingPart`（`dsp:drawing`），读取上次布局的缓存形状树、文字与变换。
@@ -60,7 +61,7 @@ if (chartPart) {
 
 ## 错误处理
 
-- `DrawingMlError`（附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'` 与可选 `path`）：遇到非法 DrawingML 结构、缺失必填元素/属性、子元素顺序或互斥选择冲突、数值越界时快速失败抛出（其中 `parseThemePart` 也会将 XML 语法错误包装为 `DrawingMlError('INVALID_THEME', ..., { cause })`）。
+- `DrawingMlError`（附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'` 与可选 `path`）：遇到非法 DrawingML 结构、缺失必填元素/属性、子元素顺序或互斥选择冲突、数值越界时快速失败抛出（其中 `parseThemePart` 与 `parseThemeOverridePart` 也会将 XML 语法错误包装为 `DrawingMlError('INVALID_THEME', ..., { cause })`）。
 - `XmlError`（来自 `@ooxml-inspector/xml`）：`parseDiagramDataPart`、`parseDiagramDrawingPart`、`parseDiagramLayoutPart`、`parseDiagramColorsPart`、`parseDiagramQuickStylePart`、`parseChartPart`、`parseChartExPart`、`parseChartStylePart`、`parseChartColorStylePart` 与共享 `a:` 读取器遇到畸形 XML 或非法 UTF-8 时原样透出。
 
 ## 许可

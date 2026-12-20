@@ -314,7 +314,7 @@ export type {
 } from './main/text-bullet.js';
 export type { DrawingTextFont } from './main/text-font.js';
 export type { ThemeObjectDefaults, ThemeDefaultShapeDefinition } from './main/theme-defaults.js';
-export { parseThemePart } from './main/theme.js';
+export { parseThemeOverridePart, parseThemePart } from './main/theme.js';
 export type {
     ColorMapping,
     ColorScheme,
@@ -328,6 +328,7 @@ export type {
     ThemeFont,
     ThemeFontScheme,
     ThemeFormatScheme,
+    ThemeOverridePart,
     ThemePart,
 } from './main/theme.js';
 export type { ThemeExtension, ThemeFamilyExtension } from './main/theme-extensions.js';
