@@ -175,6 +175,7 @@ export type {
     DrawingSoftEdge,
     DrawingStretchInfo,
     DrawingStyleMatrixReference,
+    DrawingPresetTextWarp,
     DrawingTextAutofit,
     DrawingTextBody,
     DrawingTextBodyPr,

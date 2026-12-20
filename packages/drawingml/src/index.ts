@@ -287,7 +287,11 @@ export type {
     DrawingShapeStyle,
     DrawingStyleMatrixReference,
 } from './main/shape-style.js';
-export type { DrawingTextAutofit, DrawingTextBodyPr } from './main/text-body-properties.js';
+export type {
+    DrawingPresetTextWarp,
+    DrawingTextAutofit,
+    DrawingTextBodyPr,
+} from './main/text-body-properties.js';
 export {
     drawingTextBodyToPlainText,
     readDrawingTextBody,
