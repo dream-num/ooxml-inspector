@@ -62,6 +62,7 @@ flowchart TB
 | `ppt/charts/style*.xml` | `ChartStylePart` | `pres.parts.chartStyle(chart)` | 普通图表或扩展图表的独立样式 |
 | `ppt/charts/colors*.xml` | `ChartColorStylePart` | `pres.parts.chartColorStyle(chart)` | 普通图表或扩展图表的独立配色 |
 | `ppt/media/*`（嵌入 SVG） | OPC `Part` | `slide.parts.embeddedSvgPictures()` | 按图片扩展声明定位，含 OLE 预览图，不读载荷 |
+| 嵌入图片（按单条关系） | OPC `Part` | `pres.parts.embeddedImage(source, rId)` | 按[图片关系的来源](../../research/pptx/embedded-images.md)定位，含母版和版式的背景与形状填充 |
 | `ppt/media/*`（嵌入图片） | OPC `Part` | `slide.parts.embeddedPictures()` | 按主图片嵌入声明定位，含 OLE 预览图，不读载荷 |
 | `ppt/media/*`（形状音视频） | OPC `Part` | `slide.parts.shapeMedia()` | 按非可视属性声明定位包内目标，不读载荷 |
 | `ppt/fonts/*` | OPC `Part` | `pres.parts.embeddedFonts()` | 按字体及字形顺序定位包内目标，不读载荷 |
