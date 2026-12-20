@@ -6,6 +6,7 @@ import type {
     DiagramDrawingPart,
     DiagramLayoutPart,
     DiagramQuickStylePart,
+    ThemeOverridePart,
     ThemePart,
 } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
@@ -63,6 +64,12 @@ export interface SlideParts {
     slideMaster(): SlideMasterPart | undefined;
     /** 经版式和母版读取主题，不合并 themeOverride。 */
     theme(): ThemePart | undefined;
+    /** 仅沿当前幻灯片的主题覆盖关系读取。 */
+    themeOverride(): ThemeOverridePart | undefined;
+    /** 仅读取当前版式声明的主题覆盖。 */
+    slideLayoutThemeOverride(): ThemeOverridePart | undefined;
+    /** 仅读取当前备注页声明的主题覆盖。 */
+    notesSlideThemeOverride(): ThemeOverridePart | undefined;
 }
 
 /** 演示文稿中单个幻灯片条目的只读门面。 @public */
