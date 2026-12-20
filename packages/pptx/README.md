@@ -167,6 +167,7 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/diagrams/data*.xml` | `slide.parts.diagramData()` | `DiagramDataPart` |
 | `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
 | `ppt/charts/chartEx*.xml` | `slide.parts.chartExs()` | `ChartExPart` |
+| `ppt/drawings/drawing*.xml` | `pres.parts.chartDrawing(chart)` | `ChartDrawingPart` |
 | `ppt/embeddings/*` (chart data) | `pres.parts.chartExternalData(chart)` | OPC `Part` |
 | `ppt/charts/style*.xml` | `pres.parts.chartStyle(chart)` | `ChartStylePart` |
 | `ppt/charts/colors*.xml` | `pres.parts.chartColorStyle(chart)` | `ChartColorStylePart` |
@@ -202,7 +203,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 Malformed structures, broken relationships, and missing targets fail fast with typed errors:
 
 - **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, presentation properties, view properties, slides, layouts, masters, notes slides, legacy and modern comments and their authors, and canvas object dereferencing). `DrawingMlError` raised while parsing embedded font attributes, legacy comment positions, modern comment positions and text, animation colors, timing percentages, graphical animation targets and builds, view geometry, presentation property colors, canvas objects, or text styles is wrapped into the host Part's `PptxError` with `cause`.
-- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, diagram, and chart entry points (`theme()`, `themeOverride()`, `slideLayoutThemeOverride()`, `notesSlideThemeOverride()`, `chartThemeOverride()`, `notesMasterTheme()`, `handoutMasterTheme()`, `tableStyles()`, `diagramData()`, `diagramDrawings()`, `diagramLayouts()`, `diagramColors()`, `diagramQuickStyles()`, `charts()`, `chartExs()`, `chartStyle()`, `chartColorStyle()`, `chartExternalData()`, `frame.chart()`, `frame.chartEx()`).
+- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, diagram, and chart entry points (`theme()`, `themeOverride()`, `slideLayoutThemeOverride()`, `notesSlideThemeOverride()`, `chartDrawing()`, `chartThemeOverride()`, `notesMasterTheme()`, `handoutMasterTheme()`, `tableStyles()`, `diagramData()`, `diagramDrawings()`, `diagramLayouts()`, `diagramColors()`, `diagramQuickStyles()`, `charts()`, `chartExs()`, `chartStyle()`, `chartColorStyle()`, `chartExternalData()`, `frame.chart()`, `frame.chartEx()`).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.
 

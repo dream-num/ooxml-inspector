@@ -72,6 +72,7 @@ export interface PresentationParts {
     embeddedImage(source: Part, rId: string): Part;
     viewProperties(): ViewPropertiesPart | undefined;
     tableStyles(): TableStylesPart | undefined;
+    chartDrawing(chart: ChartPart): ChartDrawingPart | undefined;
     chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
     chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
@@ -107,6 +108,7 @@ export class FPresentation {
 - `pres.parts.tags(source, rId)` 使用声明所在部件的 `rawPart` 和 `custDataLst.tags.rId`，沿包内 `tags` 关系按需读取，按目标复用。不同包的来源、关系错误、缺失目标或非法标签声明抛出 `PptxError('INVALID_TAGS')`。不按名称去重或跨部件合并。
 - `pres.parts.embeddedImage(source, rId)` 只检查来源属于本包、关系类型为 `image` 且目标为存在的内部部件，返回原始 OPC `Part`。由调用者提供声明所在部件的 `rawPart` 和嵌入关系 ID，不推断来源或验证图片内容。不同包、关系缺失、类型错误或外部目标以来源路径抛出 `PptxError('INVALID_IMAGE')`，缺失的包内目标报告目标路径。
 - `pres.parts.viewProperties()` 按主 Part 的 `viewProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或视图结构错误在访问时抛出 `PptxError('INVALID_VIEW_PROPERTIES')`。
+- `pres.parts.chartDrawing(chart)` 只接受本演示文稿已加载的普通图表实例。按 `userShapesRId` 解析图表自己的内部 `chartUserShapes` 关系，按目标路径缓存[图表绘图](../drawingml/charts.md#图表绘图)。没有声明时返回 `undefined`，不扫描其他关系，不并入幻灯片形状。实例不符、关系错误、外部或缺失目标、非法绘图结构均报 `INVALID_CHART`，XML 语法错误原样透出。
 - `pres.parts.chartExternalData(chart)` 只接受本演示文稿实际加载的普通或扩展图表。按 [`externalData` 的显式引用](../../research/pptx/chart-relationships.md#嵌入工作簿关系)查找图表自身的 `package` 或 `oleObject` 关系，返回原始 OPC `Part`，不解析载荷。两份规范正文列出 Transitional 地址，读取器沿用演示文稿的关系匹配规则，兼容 Strict 地址。省略声明或关系合法但指向外部时返回 `undefined`。外来图表、关系缺失或类型错误按图表路径抛出 `DrawingMlError('INVALID_CHART')`，内部目标缺失时报告目标路径。
 - `pres.parts.chartStyle(chart)` 和 `chartColorStyle(chart)` 只接受本演示文稿实际加载的普通或扩展图表实例。分别沿图表自身的[样式与配色关系](../../research/pptx/chart-relationships.md)查找目标。每类合计只允许一条内部关系，缺少时返回 `undefined`。外来图表、同类多条关系（含跨年份重复）、外部或缺失目标在访问时抛出 `DrawingMlError('INVALID_CHART')`。不同图表引用同一路径时共享同类实例，不应用样式。
 - `pres.parts.chartThemeOverride(chart)` 兼容读取[图表自己的主题覆盖](../../research/pptx/chart-relationships.md#图表的主题覆盖)。只接受本演示文稿实际加载的普通或扩展图表实例，否则抛出 `INVALID_CHART`。无关系返回 `undefined`。多条关系、外部或缺失目标、非法覆盖声明触发 `INVALID_THEME`。按目标路径复用，不回退或合并。
