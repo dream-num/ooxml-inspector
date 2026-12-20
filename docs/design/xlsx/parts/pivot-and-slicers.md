@@ -16,6 +16,7 @@
 - **计算项（`calculatedItems`）**：省略为 `undefined`，出现时用 `{ count, items }` 保留至少一项，与透视表格式共用 `PivotArea`（区域错误按所在 Part 报告）。因 Excel 可仅在区域引用中写字段，计算项自身 `field` 省略时不从引用补齐；`formula` 经 `ST_Xstring` 解码保留原文，不做语法校验或求值。
 - **透视缓存扩展（`PivotCacheDefinitionPart.extLst`）**：
   - `pivotCacheDefinition` 保留切片器缓存关联的 `pivotCacheId` 与四个可选布尔属性（与工作簿 `cacheId` 独立）。
+  - [`cacheVersionInfo`](../../../research/xlsx/pivot-cache-version.md) 按样张中的 URI 识别，分别保留刷新所需的 `requiredFeature` 和上次刷新使用的 `lastRefreshFeature`。两组名称均可为空，保留重复项和空白。后一组出现后不再接受前一组。读取时不据此补全 `refreshOnLoad`。
   - [`dataSourceClean`](../../../research/xlsx/pivot-cache-data-source-clean.md) 保留 URI 与布尔声明：因 Excel 重存会将显式假值与空元素均改写为真，读取器区分缺失扩展（无条目）、空元素（保留条目且 `value: undefined`）与显式 `0`/`false`（`false`）；已知 URI 下须恰有一个目标元素，拒绝子元素与非布尔非空文本。该标记不能用来证明缓存记录已同步。
 
 ## 2. 透视表定义（`PivotTablePart`）
@@ -34,5 +35,5 @@
 
 ## 4. 实测档案索引
 
-- 透视缓存与透视表：[pivot-caches.md](../../../research/xlsx/pivot-caches.md) · [pivot-cache-definition.md](../../../research/xlsx/pivot-cache-definition.md) · [pivot-cache-records.md](../../../research/xlsx/pivot-cache-records.md) · [pivot-field-groups.md](../../../research/xlsx/pivot-field-groups.md) · [pivot-consolidation.md](../../../research/xlsx/pivot-consolidation.md) · [pivot-calculated-items.md](../../../research/xlsx/pivot-calculated-items.md) · [pivot-cache-data-source-clean.md](../../../research/xlsx/pivot-cache-data-source-clean.md) · [pivot-table.md](../../../research/xlsx/pivot-table.md) · [pivot-filters.md](../../../research/xlsx/pivot-filters.md) · [pivot-formats.md](../../../research/xlsx/pivot-formats.md) · [pivot-layout.md](../../../research/xlsx/pivot-layout.md)
+- 透视缓存与透视表：[pivot-caches.md](../../../research/xlsx/pivot-caches.md) · [pivot-cache-definition.md](../../../research/xlsx/pivot-cache-definition.md) · [pivot-cache-records.md](../../../research/xlsx/pivot-cache-records.md) · [pivot-field-groups.md](../../../research/xlsx/pivot-field-groups.md) · [pivot-consolidation.md](../../../research/xlsx/pivot-consolidation.md) · [pivot-calculated-items.md](../../../research/xlsx/pivot-calculated-items.md) · [pivot-cache-data-source-clean.md](../../../research/xlsx/pivot-cache-data-source-clean.md) · [pivot-cache-version.md](../../../research/xlsx/pivot-cache-version.md) · [pivot-table.md](../../../research/xlsx/pivot-table.md) · [pivot-filters.md](../../../research/xlsx/pivot-filters.md) · [pivot-formats.md](../../../research/xlsx/pivot-formats.md) · [pivot-layout.md](../../../research/xlsx/pivot-layout.md)
 - 切片器：[slicer-references.md](../../../research/xlsx/slicer-references.md) · [slicers.md](../../../research/xlsx/slicers.md) · [slicer-cache.md](../../../research/xlsx/slicer-cache.md)

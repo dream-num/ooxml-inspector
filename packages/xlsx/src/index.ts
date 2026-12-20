@@ -372,6 +372,7 @@ export type {
 } from './parts/metadata/mdx.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
+    CacheVersionInfoExtension,
     DataSourceCleanExtension,
     PivotCacheDefinitionPart,
     X14PivotCacheDefinitionExtension,
