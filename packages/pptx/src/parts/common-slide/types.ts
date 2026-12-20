@@ -224,7 +224,7 @@ export interface SlideOleAlternateContent {
 }
 
 /**
- * SmartArt 图示的显式关系。单缺布局、快速样式或颜色时，保留省略并记录诊断。
+ * SmartArt 图示的显式关系。缺少布局、快速样式或颜色属性时，保留省略并逐项记录诊断。
  * @public
  */
 export interface DiagramRelIds {

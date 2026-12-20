@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { expect, it } from 'vitest';
 import { openPresentation } from '../../src/index.js';
 
+const fixture = readFileSync(
+    new URL('../fixtures/powerpoint-native/common-slide/basic-list.pptx', import.meta.url),
+);
+
 it('读取 PowerPoint 基本列表的四个图示关系', () => {
-    const pres = openPresentation(
-        readFileSync(
-            new URL('../fixtures/powerpoint-native/common-slide/basic-list.pptx', import.meta.url),
-        ),
-    );
+    const pres = openPresentation(fixture);
     const frame = pres
         .slideAt(0)
         ?.parts.slide.cSld.spTree.children.find((o) => o.type === 'graphicFrame');
@@ -53,4 +54,45 @@ it('读取 PowerPoint 基本列表的四个图示关系', () => {
         cNvPr: { id: 0 },
     });
     expect(pres.diagnostics()).toEqual([]);
+});
+
+it.each([
+    { missing: ['lo', 'qs'] },
+    { missing: ['lo', 'cs'] },
+    { missing: ['qs', 'cs'] },
+    { missing: ['lo', 'qs', 'cs'] },
+])('缺少 $missing 时逐项诊断，不从关系表推断引用', ({ missing }) => {
+    const files = unzipSync(fixture);
+    const path = 'ppt/slides/slide1.xml';
+    const slide = files[path];
+    if (!slide) throw new Error('缺少第一页');
+    const xml = strFromU8(slide);
+    files[path] = strToU8(
+        xml.replace(/ r:(lo|qs|cs)="[^"]*"/g, (attr, key) => (missing.includes(key) ? '' : attr)),
+    );
+    const pres = openPresentation(zipSync(files));
+    const parts = pres.slideAt(0)?.parts;
+    expect(parts?.diagramData()).toHaveLength(1);
+    expect(parts?.diagramDrawings()).toHaveLength(1);
+    expect(parts?.diagramLayouts()).toHaveLength(missing.includes('lo') ? 0 : 1);
+    expect(parts?.diagramQuickStyles()).toHaveLength(missing.includes('qs') ? 0 : 1);
+    expect(parts?.diagramColors()).toHaveLength(missing.includes('cs') ? 0 : 1);
+    const frame = parts?.slide.cSld.spTree.children.find((o) => o.type === 'graphicFrame');
+    expect(frame?.graphic.diagramRelIds).toStrictEqual([
+        {
+            dm: 'rId2',
+            lo: missing.includes('lo') ? undefined : 'rId3',
+            qs: missing.includes('qs') ? undefined : 'rId4',
+            cs: missing.includes('cs') ? undefined : 'rId5',
+        },
+    ]);
+    expect(pres.diagnostics()).toMatchObject(
+        missing.map((attribute) => ({
+            code: 'MISSING_REQUIRED_ATTRIBUTE',
+            element: 'relIds',
+            path: `/${path}`,
+            attribute,
+        })),
+    );
+    for (const diagnostic of pres.diagnostics()) expect(diagnostic).not.toHaveProperty('rawValue');
 });
