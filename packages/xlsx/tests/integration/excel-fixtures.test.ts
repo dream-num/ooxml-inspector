@@ -6185,3 +6185,24 @@ it('原生动态数组阻塞样张同时保留动态数组和富值索引', () =
     ]);
     expect(sheet?.cell('H1').formula()?.isDynamic).toBe(true);
 });
+
+it('富值索引损坏只在显式读取元数据或公式需要元数据时抛错', () => {
+    const files = unzipSync(loadFixture('excel-native/worksheet/arrays-and-data-tables.xlsx'));
+    const metadata = files['xl/metadata.xml'];
+    const sheet = files['xl/worksheets/sheet1.xml'];
+    assert.isDefined(metadata);
+    assert.isDefined(sheet);
+    files['xl/metadata.xml'] = strToU8(
+        strFromU8(metadata).replace('<xlrd:rvb i="0"/>', '<xlrd:rvb i="-1"/>'),
+    );
+    files['xl/worksheets/sheet1.xml'] = strToU8(
+        strFromU8(sheet).replace('</row>', '<c r="J1"><f>1+2</f></c></row>'),
+    );
+    const wb = openWorkbook(zipSync(files));
+    const ws = wb.worksheet('Empty');
+    expect(ws?.cell('J1').formula()?.text).toBe('1+2');
+    expect(ws?.cell('D1').formula()?.isDynamic).toBe(false);
+    const error = expect.objectContaining({ code: 'INVALID_METADATA', path: '/xl/metadata.xml' });
+    expect(() => ws?.cell('H1').formula()).toThrowError(error);
+    expect(() => wb.parts.metadata()).toThrowError(error);
+});

@@ -471,7 +471,7 @@ function readFutureExtensions(r: XmlReader, partPath: string, ns: string | undef
             if (uri === undefined) return undefined;
             switch (uri.toUpperCase()) {
                 case DYNAMIC_ARRAY_EXT_URI_UPPER:
-                    return readDynamicArrayPropertiesExtension(extReader, uri, partPath);
+                    return readDynamicArrayPropertiesExtension(extReader, uri, partPath, ns);
                 case RICH_VALUE_EXT_URI_UPPER:
                     return readExtensionChild<RichValueBlockExtension>(
                         extReader,
@@ -501,6 +501,7 @@ function readDynamicArrayPropertiesExtension(
     r: XmlReader,
     uri: string,
     partPath: string,
+    ns: string | undefined,
 ): DynamicArrayPropertiesExtension {
     return readExtensionChild<DynamicArrayPropertiesExtension>(
         r,
@@ -529,7 +530,12 @@ function readDynamicArrayPropertiesExtension(
                         `Unexpected <${nested.name}> in <dynamicArrayProperties> in ${partPath}`,
                         { path: partPath },
                     );
-                extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_METADATA', partPath);
+                extLst = readExtLst(
+                    r,
+                    (namespace) => namespace === ns,
+                    'INVALID_METADATA',
+                    partPath,
+                );
             });
             return {
                 type: 'dynamicArrayProperties',

@@ -239,6 +239,15 @@ describe('富值索引和 MDX 记录', () => {
                 expect(item.extLst[0]?.uri).toBe('other');
                 expect(item.extLst[0]?.node.child('payload', ns)?.attr('flag')).toBe('yes');
             }
+            const other = main === SPREADSHEET_NS ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+            for (const name of ['ext', 'bad']) {
+                const body = `<xda:extLst><${name} xmlns="${other}" uri="foreign"/></xda:extLst>`;
+                const parsed = parseMetadataPart(makeMetadataPart(xml(body)));
+                expect(parsed.futureMetadata[0]?.extLst[0]).toMatchObject({
+                    type: 'dynamicArrayProperties',
+                    extLst: [],
+                });
+            }
             expectMetadataError(xml(nested + nested));
         },
     );
