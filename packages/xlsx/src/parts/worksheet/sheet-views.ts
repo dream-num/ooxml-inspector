@@ -10,8 +10,8 @@ import { parseUnsignedInt, parseXmlBoolean, parseXmlDouble } from '../../common/
 import { XlsxError } from '../../errors.js';
 import { type UnknownExtension, readWithExtLst } from '../shared/ext-lst.js';
 import { MC_NS } from '../shared/mce.js';
-import { type PivotArea, pivotAxis, readPivotArea } from '../shared/pivot-area.js';
-import { invalid, optional, xmlToken } from '../shared/pivot-attributes.js';
+import { type PivotArea, pivotAxis, readPivotArea, selectionTokens } from '../shared/pivot-area.js';
+import { invalid, optional } from '../shared/pivot-attributes.js';
 
 /**
  * 工作表视图模式枚举（`ST_SheetViewType`，ECMA-376 Part 1 §18.18.69）。
@@ -358,13 +358,10 @@ function panePosition(raw: string): PanePosition | undefined {
     return PANE_POSITIONS.has(raw) ? (raw as PanePosition) : undefined;
 }
 
-const unsigned = xmlToken((v) => (/^-0+$/.test(v) ? 0 : parseUnsignedInt(v)));
-const boolean = xmlToken(parseXmlBoolean);
-
 function readPivotSelection(r: XmlReader, tag: XmlStartTag, path: string): PivotSelection {
     const code = 'INVALID_WORKSHEET';
-    const uint = (name: string) => optional(tag, path, name, unsigned, code);
-    const bool = (name: string) => optional(tag, path, name, boolean, code);
+    const uint = (name: string) => optional(tag, path, name, selectionTokens.unsigned, code);
+    const bool = (name: string) => optional(tag, path, name, selectionTokens.boolean, code);
     const strict = tag.namespace === SPREADSHEET_STRICT_NS;
     if (tag.attr('id', strict ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS) !== undefined)
         throw invalid(path, 'Mismatched r:id namespace on <pivotSelection>', code);

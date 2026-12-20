@@ -67,5 +67,4 @@ ClosedXML 版本 `057f5976c788d97e8eac86d1a528bd5411d9386e` 的 `TwoPivotTablesW
 
 这对文件的生成平台和版本未知。核对透视选区时桌面锁屏，未实测 Excel 原生写出、重存、缺失关系和上述边界输入的打开行为。
 
-
 Windows Excel、Excel for the Web、Strict 写出、边界输入读取与重存、`rightToLeft="1"`、`pageBreakPreview` / `pageLayout` 视图、`<outlinePr>` 显式覆写、`<pageSetup r:id>` 打印机二进制设置与 `paperHeight` / `paperWidth` 均未实测。

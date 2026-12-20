@@ -3189,6 +3189,45 @@ describe('工作表视图的透视选区', () => {
             );
         }
     });
+    it.each([false, true])('区域、列表与引用使用和透视选区一致的整数词法，Strict=%s', (strict) => {
+        const ext = (uri: string) =>
+            `<extLst><ext uri="${uri}"><v xmlns="urn:test">${uri}</v></ext></extLst>`;
+        const nested = `<pivotArea fieldPosition="-0"><references count="-00"><reference field="-0" count="-0"><x v=" -0 "/>${ext('ref')}</reference></references>${ext('area')}</pivotArea>`;
+        const parsed = view(pivot('count="-0"', nested), strict).sheetViews[0]?.pivotSelections[0]
+            ?.pivotArea;
+        expect(parsed).toMatchObject({
+            fieldPosition: 0,
+            references: { count: 0, items: [{ field: 0, count: 0, x: [{ v: 0 }] }] },
+        });
+        expect(parsed?.extLst[0]?.uri).toBe('area');
+        expect(parsed?.extLst[0]?.node.child('v', 'urn:test')?.text()).toBe('area');
+        const ref = parsed?.references?.items[0]?.extLst[0];
+        expect(ref?.uri).toBe('ref');
+        expect(ref?.node.child('v', 'urn:test')?.text()).toBe('ref');
+    });
+    it.each([
+        'fieldPosition="-1"',
+        'fieldPosition="4294967296"',
+        'fieldPosition="&#160;1"',
+        'field="&#160;1"',
+        'dataOnly="true&#160;"',
+    ])('区域拒绝非法词法 %s', (attrs) => {
+        expect(() => view(pivot('', `<pivotArea ${attrs}/>`))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+    it('透视选区只在替代分支中声明字段引用时不展开', () => {
+        const alt =
+            '<mc:AlternateContent><mc:Choice Requires="q"><reference field="1"/></mc:Choice></mc:AlternateContent>';
+        const part = view(
+            pivot('', `<pivotArea><references count="1">${alt}</references></pivotArea>`),
+        );
+        expect(part.sheetViews[0]?.pivotSelections[0]?.pivotArea?.references).toEqual({
+            count: 1,
+            items: [],
+        });
+        expect(part.xmlDocument().root.rawStr()).toContain(alt);
+    });
     it('替代分支不展开为直接选区或区域', () => {
         const alt =
             '<mc:AlternateContent><mc:Choice Requires="q"><pivotArea/></mc:Choice></mc:AlternateContent>';
