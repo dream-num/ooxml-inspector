@@ -41,7 +41,10 @@
 
 - **宿主引用**：按宿主与 URI 忽略大小写分派并保留原文。工作簿 `slicerCaches` 保留 x14 或 x15 容器 `namespace`，工作表 `slicerList` 使用 x14 容器，两者均按序保留至少一项 `rId`（含重复项），不加载目标。绘图中的切片器视图引用见 [./drawing-and-controls.md](./drawing-and-controls.md#1-绘图drawingpart与图表按需加载)。
 - **切片器视图（`ws.parts.slicers()` → `SlicersPart`）**：沿工作表 `slicerList` 读取，保留重复位置，全部成功后缓存。每份视图至少一项；同一文件内 `xr10:uid` 要么全省略，要么齐全且互异。工作簿范围的名称/UID 唯一性与缓存/样式引用留给 Facade。
-- **切片器缓存（`wb.parts.slicerCaches()` → `SlicerCacheDefinitionPart`）**：仅读取工作簿扩展列出的缓存（独立于工作表视图）。`data` 省略为 `undefined`：普通透视表 `tabular` 分支保留声明计数、成员顺序、索引 `x` 与 `s`/`nd` 标记；普通表格来源位于 `extLst` 的 `tableSlicerCache` 分支；`olap` 仅标记来源类型，层级与成员经 `xmlDocument()` 查看。
+- **切片器缓存（`wb.parts.slicerCaches()` → `SlicerCacheDefinitionPart`）**：仅读取工作簿扩展列出的缓存（独立于工作表视图）。`data` 省略为 `undefined`：普通透视表 `tabular` 分支保留声明计数、成员顺序、索引 `x` 与 `s`/`nd` 标记；普通表格来源位于 `extLst` 的 `tableSlicerCache` 分支。
+  - [OLAP 数据](../../../research/xlsx/slicer-cache.md#olap-缓存和选中项)的 `levels` 与 `selections` 分别保留声明计数和条目。层级的 `count` 不等于已缓存的成员数时仍保留。区分省略范围与显式空列表，不按索引分配数组或补齐成员。成员与选中项的祖先各自按原序读取，不查询数据源。层级的 `crossFilter` 为 `none` 时拒绝显式 `nd`，包括假值。
+  - 按 XSD 要求层级显式写出 `count`。对唯一名和标题长度、起点为整千及每段最多千项等正文限制按基础类型读取。非常规替代分支留给 XML Tree。必需的列表或数据源仅出现在替代分支时不生成直接声明。
+  - 根扩展按 URI 和载荷区分附加透视表与隐藏无数据项。附加引用不并入根下的 `pivotTables`，保留 `tabId`，按解码后的名称检查重复。隐藏扩展的层级数和各层级的隐藏项数互不推算。附加引用只有构造验证。
 
 ## 4. 实测档案索引
 

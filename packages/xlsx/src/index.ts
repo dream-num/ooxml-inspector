@@ -473,6 +473,12 @@ export type {
     SlicerCacheCrossFilter,
     SlicerCacheSortOptions,
     TabularSlicerCache,
+    OlapSlicerCache,
+    OlapSlicerCacheLevel,
+    OlapSlicerCacheItem,
+    OlapSlicerCacheMember,
+    SlicerCachePivotTablesExtension,
+    SlicerCacheHideItemsWithNoDataExtension,
     TableSlicerCacheExtension,
     SlicerCacheExtension,
 } from './parts/slicer-cache/model.js';
