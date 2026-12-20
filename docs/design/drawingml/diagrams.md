@@ -28,6 +28,13 @@
 - 迭代属性分别读取为列表，省略为 `undefined`，空串为 `[]`。不补齐列表长度。`param.val` 保留原文。`if.val` 校验联合类型后保留 token，避免把 `1` 强制解释为布尔值或整数。
 - `DiagramDouble` 将有限数值读为数字，显式 `NaN`、`INF`、`-INF` 保留字符串，避免 JSON 序列化丢失。拒绝转换后溢出的数字词法。形状的 `r:blip` 保留空串，不在此处解析图片关系。
 
+### 布局扩展
+
+按[布局扩展实测](../../research/drawingml/diagram-layout.md#布局扩展重存)在 Transitional 的指定宿主上匹配 GUID，忽略大小写并保留原拼写。已识别的 `a:ext` 必须含一个匹配命名空间与名称的载荷。其他宿主、未知 GUID 和 Strict 中的这些扩展保留为 `unknown`。按 `type` 区分条目，仅 `unknown` 提供原始 `node`。
+
+- `DiagramLayoutPart.extLst` 中的 `lstStyle` 读取列表样式，`autoBuNodeInfoLst` 按输入顺序保留各层过渡节点的编号与项目符号。允许空列表和重复层级，不分配编号。
+- `DiagramLayoutShape.extLst` 中的 `spPr` 读取局部形状属性，不与快速样式合并。
+
 ## 绘图缓存
 
 [绘图缓存](../../research/drawingml/diagram-drawing.md)由 `parseDiagramDrawingPart` 独立读取。它记录已保存的形状树，与布局定义和图示数据分开，不重新排版或匹配模型标识符。

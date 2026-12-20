@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-面向格式包（如 `@ooxml-inspector/xlsx`、`@ooxml-inspector/pptx` 及后续 `docx`）复用的纯 TypeScript DrawingML 内部共享解析包，覆盖 ECMA-376 Part 1 §20.1（`a:` DrawingML Main）、§21.4（`dgm:` Diagram）、§21.2（`c:` DrawingML Chart）与 MS-ODRAWXML §2.10（`dsp:` 图示绘图）、§5.15（`cs:` 图表样式与配色）和 §5.22（`cx:` ChartEx）的流式只读解析。
+面向格式包（如 `@ooxml-inspector/xlsx`、`@ooxml-inspector/pptx` 及后续 `docx`）复用的纯 TypeScript DrawingML 内部共享解析包，覆盖 ECMA-376 Part 1 §20.1（`a:` DrawingML Main）、§21.4（`dgm:` Diagram）、§21.2（`c:` DrawingML Chart）与 MS-ODRAWXML §2.10（`dsp:` 图示绘图）、§2.28 与 §2.32（图示布局扩展）、§5.15（`cs:` 图表样式与配色）和 §5.22（`cx:` ChartEx）的流式只读解析。
 
 检查 Office 文档的终端用户请直接安装 `ooxml-inspector`、`@ooxml-inspector/xlsx` 或 `@ooxml-inspector/pptx`，无需直接依赖本包。
 
@@ -19,7 +19,7 @@
   - `parseTableStylesPart(part)` → `TableStylesPart`（`a:tblStyleLst`），含默认样式 ID、区域格式与主题引用。
   - `parseDiagramDataPart(part)` → `DiagramDataPart`（`dgm:dataModel`），读取 SmartArt 点、连接、文字、格式与布局变量。
   - `parseDiagramDrawingPart(part)` → `DiagramDrawingPart`（`dsp:drawing`），读取上次布局的缓存形状树、文字与变换。
-  - `parseDiagramLayoutPart(part)` → `DiagramLayoutPart`（`dgm:layoutDef`），保留示例数据、布局节点、条件、循环和约束，不执行布局。
+  - `parseDiagramLayoutPart(part)` → `DiagramLayoutPart`（`dgm:layoutDef`），保留示例数据、布局节点、条件、循环和约束，不执行布局。访问布局或形状扩展时先检查 `type`，仅未知条目提供 `node`。
   - `parseDiagramColorsPart(part)` → `DiagramColorsPart`（`dgm:colorsDef`），读取标签中的六类颜色列表。
   - `parseDiagramQuickStylePart(part)` → `DiagramQuickStylePart`（`dgm:styleDef`），读取场景、形状和文字三维属性与样式引用。
   - `parseChartPart(part)` → `ChartPart`（`c:chartSpace`，含样式分支与图表扩展，兼容 Transitional 与 Strict），覆盖 ECMA-376 全部 16 种图表类型、4 类坐标轴、显示单位标签、系列公式与缓存、标题、图例、三维墙面与底面、图片选项、数据标签、透视图格式、垂直线、高低点连线、涨跌柱、趋势线、误差线、曲面图色带格式、打印设置与 `extLst`，附带懒解析缓存的 `xmlDocument()`。

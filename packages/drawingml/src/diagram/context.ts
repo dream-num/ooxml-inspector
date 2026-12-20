@@ -118,14 +118,14 @@ export class DiagramContext extends PartParseContext {
         return items;
     }
 
-    extensions() {
+    extensions<T = never>(readKnown?: (uri: string) => T | undefined) {
         return readDrawingExtLst(
             this.r,
             this.main,
             true,
             'INVALID_DRAWING',
             this.path,
-            undefined,
+            readKnown,
             this.ns,
         );
     }

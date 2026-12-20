@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Internal shared DrawingML (ECMA-376 Part 1 §20.1 `a:` Main, §21.4 `dgm:` Diagram, §21.2 `c:` Chart and MS-ODRAWXML §2.10 `dsp:` diagram drawings, §5.15 `cs:` chart styles and colors and §5.22 `cx:` ChartEx) streaming parser in pure TypeScript, built for format packages such as `@ooxml-inspector/xlsx` and `@ooxml-inspector/pptx` (and future `docx` packages).
+Internal shared DrawingML (ECMA-376 Part 1 §20.1 `a:` Main, §21.4 `dgm:` Diagram, §21.2 `c:` Chart and MS-ODRAWXML §2.10 `dsp:` diagram drawings, §§2.28 and 2.32 diagram layout extensions, §5.15 `cs:` chart styles and colors and §5.22 `cx:` ChartEx) streaming parser in pure TypeScript, built for format packages such as `@ooxml-inspector/xlsx` and `@ooxml-inspector/pptx` (and future `docx` packages).
 
 End users inspecting Office documents should install `ooxml-inspector`, `@ooxml-inspector/xlsx`, or `@ooxml-inspector/pptx` rather than depending on this package directly.
 
@@ -19,7 +19,7 @@ End users inspecting Office documents should install `ooxml-inspector`, `@ooxml-
   - `parseTableStylesPart(part)` → `TableStylesPart` (`a:tblStyleLst`) with the default ID, regional formatting, and theme references.
   - `parseDiagramDataPart(part)` → `DiagramDataPart` (`dgm:dataModel`) with SmartArt points, connections, text, formatting, and layout variables.
   - `parseDiagramDrawingPart(part)` → `DiagramDrawingPart` (`dsp:drawing`) preserves the last layout's cached shape tree, text, and transforms.
-  - `parseDiagramLayoutPart(part)` → `DiagramLayoutPart` (`dgm:layoutDef`) preserves sample data, nodes, conditions, loops, and constraints without executing the layout.
+  - `parseDiagramLayoutPart(part)` → `DiagramLayoutPart` (`dgm:layoutDef`) preserves sample data, nodes, conditions, loops, and constraints without executing the layout. Check each layout or shape extension’s `type` before reading `node`, which is only available on unknown entries.
   - `parseDiagramColorsPart(part)` → `DiagramColorsPart` (`dgm:colorsDef`) with six color lists per style label.
   - `parseDiagramQuickStylePart(part)` → `DiagramQuickStylePart` (`dgm:styleDef`) with scenes, 3D shape and text properties, and style references.
   - `parseChartPart(part)` → `ChartPart` (`c:chartSpace`, including style alternatives and chart extensions, Transitional & Strict) covering all 16 ECMA-376 chart plot types, 4 axis types, display unit labels, series caches/formulas, titles, legends, 3D walls and floors, picture options, data labels, PivotChart formats, drop lines, high-low lines, up/down bars, trendlines, error bars, surface chart band formats, print settings, and `extLst`, with lazy cached `xmlDocument()`.

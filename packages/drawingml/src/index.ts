@@ -45,6 +45,11 @@ export type {
 } from './chart-style.js';
 export { parseChartColorStylePart } from './chart-color-style.js';
 export type { ChartColorStylePart, ChartColorStyleVariation } from './chart-color-style.js';
+export type {
+    DiagramLayoutExtension,
+    DiagramLayoutShapeExtension,
+    DiagramAutoBulletNode,
+} from './diagram/layout-extensions.js';
 export { parseDiagramLayoutPart } from './diagram/layout.js';
 export type {
     DiagramDouble,
