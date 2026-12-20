@@ -36,6 +36,8 @@ function deck(changes: Record<string, string> = {}, strict = false) {
         lz: layout,
         other: doc('viewPr', ''),
         custom: doc('presentationPr', ''),
+        notes: doc('notes', canvas),
+        ov: `<a:themeOverride xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}"/>`,
         ta: theme(strict),
         tb: theme(strict),
     };
@@ -50,11 +52,15 @@ function deck(changes: Record<string, string> = {}, strict = false) {
             (changes.viewRel ?? '') +
             (changes.propsRel ?? '') +
             (changes.tableStylesRel ?? ''),
-        s: (changes.slideLayout ?? rel('l', 'slideLayout', 'LA.XML')) + (changes.commentRel ?? ''),
+        notes: changes.notesOverride ?? '',
+        s:
+            (changes.slideExtras ?? '') +
+            (changes.slideLayout ?? rel('l', 'slideLayout', 'LA.XML')) +
+            (changes.commentRel ?? ''),
         t: rel('l', 'slideLayout', 'lb.xml') + (changes.commentRel ?? ''),
         la:
             (changes.slideMaster ?? rel('m', 'slideMaster', 'MA.XML')) +
-            rel('o', 'themeOverride', 'absent.xml'),
+            (changes.layoutOverride ?? rel('o', 'themeOverride', 'absent.xml')),
         lb: rel('m', 'slideMaster', 'mb.xml'),
         ma:
             (changes.layoutRefs ?? rel('l', 'slideLayout', 'la.xml')) +
@@ -348,5 +354,54 @@ describe('现代批注显式关系', () => {
         expect(() => deck({ s: source(ext(body)) })).toThrow(
             expect.objectContaining({ code: 'INVALID_SLIDE' }),
         );
+    });
+});
+
+describe('主题覆盖关系', () => {
+    const target = rel('o', 'themeOverride', 'OV.XML');
+    const notes = rel('n', 'notesSlide', 'notes.xml');
+    it.each([false, true])('按声明来源读取并复用相同目标 strict=%s', (strict) => {
+        const { slide, second, pres } = deck(
+            { slideExtras: target + notes, layoutOverride: target, notesOverride: target },
+            strict,
+        );
+        const base = slide.theme();
+        const override = slide.themeOverride();
+        expect(override?.path).toBe('/ov.xml');
+        expect(slide.themeOverride()).toBe(override);
+        expect(slide.slideLayoutThemeOverride()).toBe(override);
+        expect(slide.notesSlideThemeOverride()).toBe(override);
+        expect(slide.theme()).toBe(base);
+        expect(pres.theme()).toBe(base);
+        expect(second.themeOverride()).toBeUndefined();
+        expect(second.slideLayoutThemeOverride()).toBeUndefined();
+        expect(second.notesSlideThemeOverride()).toBeUndefined();
+    });
+    it('三条路径不相互回退，也不需要存在母版', () => {
+        const { slide } = deck({ slideExtras: notes, layoutOverride: target, slideMaster: '' });
+        expect(slide.themeOverride()).toBeUndefined();
+        expect(slide.notesSlideThemeOverride()).toBeUndefined();
+        expect(slide.slideLayoutThemeOverride()?.path).toBe('/ov.xml');
+        expect(slide.theme()).toBeUndefined();
+        const standalone = deck({
+            slideExtras: notes,
+            notesOverride: target,
+            slideLayout: '',
+        }).slide;
+        expect(standalone.themeOverride()).toBeUndefined();
+        expect(standalone.slideLayoutThemeOverride()).toBeUndefined();
+        expect(standalone.notesSlideThemeOverride()?.path).toBe('/ov.xml');
+    });
+    it.each([
+        target + rel('other', 'themeOverride', 'ov.xml'),
+        rel('o', 'themeOverride', 'absent.xml'),
+        rel('o', 'themeOverride', 'https://example.org', true),
+        rel('o', 'themeOverride', 'ta.xml'),
+    ])('仅访问对应入口时拒绝非法关系或目标 %#', (slideExtras) => {
+        const { slide } = deck({ slideExtras });
+        expect(slide.theme()?.path).toBe('/ta.xml');
+        retry(slide.themeOverride, 'INVALID_THEME');
+        retry(slide.slideLayoutThemeOverride, 'INVALID_THEME');
+        expect(slide.notesSlideThemeOverride()).toBeUndefined();
     });
 });

@@ -232,6 +232,7 @@ export type {
     DrawingTableStyleCellStyle,
     DrawingTableCellBorderStyle,
     DrawingTableLineStyle,
+    ThemeOverridePart,
     ThemePart,
     UnknownDrawingExtension,
 } from '@ooxml-inspector/drawingml';
