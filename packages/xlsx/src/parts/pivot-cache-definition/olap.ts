@@ -1,5 +1,5 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
-import { X15, isSpreadsheetNs } from '../../common/namespace.js';
+import { X14, X15, isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import {
     parseSignedInt,
@@ -25,11 +25,31 @@ export interface X15CachedUniqueNamesExtension {
 }
 
 /**
+ * 命名集层次（[MS-XLSX] §2.6.22–24）。保留四项开关的省略状态，不据此推导宿主的 set。
+ * @public
+ */
+export interface X14CacheHierarchyExtension {
+    readonly type: 'x14CacheHierarchy';
+    readonly uri: string;
+    readonly flattenHierarchies: boolean | undefined;
+    readonly measuresSet: boolean | undefined;
+    readonly hierarchizeDistinct: boolean | undefined;
+    readonly ignore: boolean | undefined;
+    /** 按顺序保留层次索引原值。-2 表示度量层次，-1 表示不使用缓存层次。 */
+    readonly setLevels:
+        | {
+              readonly count: number | undefined;
+              readonly items: readonly { readonly hierarchy: number }[];
+          }
+        | undefined;
+}
+
+/**
  * 度量所聚合的列（[MS-XLSX] §2.6.102）。保留有符号索引，包括 -1。
  * @public
  */
 export interface X15CacheHierarchyExtension {
-    readonly type: 'cacheHierarchy';
+    readonly type: 'x15CacheHierarchy';
     readonly uri: string;
     readonly aggregatedColumn: number;
 }
@@ -101,7 +121,11 @@ export interface PivotCacheHierarchy {
     readonly groupLevels:
         | { readonly count: number | undefined; readonly items: readonly PivotGroupLevel[] }
         | undefined;
-    readonly extLst: readonly (UnknownExtension | X15CacheHierarchyExtension)[];
+    readonly extLst: readonly (
+        | UnknownExtension
+        | X14CacheHierarchyExtension
+        | X15CacheHierarchyExtension
+    )[];
 }
 
 /**
@@ -217,13 +241,68 @@ export function readCacheFieldExtensions(r: XmlReader, path: string) {
     );
 }
 
+function readSetLevels(r: XmlReader, tag: XmlStartTag, path: string) {
+    const count = optionalAttr(tag, path)('count', uint);
+    const items: { hierarchy: number }[] = [];
+    r.readChildren((child) => {
+        if (child.namespace !== X14 && !isSpreadsheetNs(child.namespace)) return;
+        if (child.namespace !== X14 || child.name !== 'setLevel')
+            throw invalid(path, 'Expected <x14:setLevel>');
+        items.push({ hierarchy: required(child, path, 'hierarchy', int, code) });
+        readExtensionLeaf(r, child, path);
+    });
+    if (!items.length) throw invalid(path, 'Missing <x14:setLevel>');
+    return { count, items };
+}
+
+function readNamedSet(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    uri: string,
+): X14CacheHierarchyExtension {
+    const attr = optionalAttr(tag, path);
+    const flattenHierarchies = attr('flattenHierarchies', booleanValue);
+    const measuresSet = attr('measuresSet', booleanValue);
+    const hierarchizeDistinct = attr('hierarchizeDistinct', booleanValue);
+    const ignore = attr('ignore', booleanValue);
+    if (ignore && (flattenHierarchies || measuresSet || hierarchizeDistinct))
+        throw invalid(path, 'Conflicting flags on <x14:cacheHierarchy> with ignore enabled');
+    let setLevels: X14CacheHierarchyExtension['setLevels'];
+    r.readChildren((child) => {
+        if (child.namespace !== X14 && !isSpreadsheetNs(child.namespace)) return;
+        if (child.namespace !== X14 || child.name !== 'setLevels' || setLevels)
+            throw invalid(path, `Unexpected <${child.name}> in <x14:cacheHierarchy>`);
+        setLevels = readSetLevels(r, child, path);
+    });
+    return {
+        type: 'x14CacheHierarchy',
+        uri,
+        flattenHierarchies,
+        measuresSet,
+        hierarchizeDistinct,
+        ignore,
+        setLevels,
+    };
+}
+
 function readHierarchyExtensions(r: XmlReader, path: string, measure: boolean | undefined) {
-    return readExtLst<X15CacheHierarchyExtension>(
+    return readExtLst<X14CacheHierarchyExtension | X15CacheHierarchyExtension>(
         r,
         isSpreadsheetNs,
         code,
         path,
         (reader, _tag, uri) => {
+            if (uri?.toUpperCase() === '{8CF416AD-EC4C-4ABA-99F5-12A058AE0983}') {
+                return readExtensionChild(
+                    reader,
+                    X14,
+                    'cacheHierarchy',
+                    path,
+                    (tag) => readNamedSet(reader, tag, path, uri),
+                    code,
+                );
+            }
             if (uri?.toUpperCase() !== '{B97F6D7D-B522-45F9-BDA1-12C45D357490}') return undefined;
             if (!measure) throw invalid(path, 'Expected measure for <x15:cacheHierarchy>');
             return readExtensionChild<X15CacheHierarchyExtension>(
@@ -234,7 +313,7 @@ function readHierarchyExtensions(r: XmlReader, path: string, measure: boolean | 
                 (child) => {
                     const aggregatedColumn = required(child, path, 'aggregatedColumn', int, code);
                     readExtensionLeaf(reader, child, path);
-                    return { type: 'cacheHierarchy', uri, aggregatedColumn };
+                    return { type: 'x15CacheHierarchy', uri, aggregatedColumn };
                 },
                 code,
             );

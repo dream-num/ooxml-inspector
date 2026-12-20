@@ -894,7 +894,7 @@ describe('OLAP 透视缓存定义', () => {
                         hidden: false,
                         extLst: [
                             { type: 'unknown' },
-                            { type: 'cacheHierarchy', uri, aggregatedColumn: 12 },
+                            { type: 'x15CacheHierarchy', uri, aggregatedColumn: 12 },
                         ],
                     },
                 ],
@@ -945,8 +945,103 @@ describe('OLAP 透视缓存定义', () => {
         for (const x of [d?.kpis, d?.dimensions, d?.measureGroups, d?.maps])
             expect(x).toEqual({ count: undefined, items: [] });
     });
-    it('保留 x14 的原始 XML，不把非常规位置的 MCE 解释为字段', () => {
-        const id = '{8CF416AD-EC4C-4ABA-99F5-12A058AE0983}';
+    const x14Uri = '{8cf416ad-ec4c-4aba-99f5-12a058ae0983}';
+    const namedSet = (children = '', attrs = '') =>
+        `<p:cacheHierarchy xmlns:p="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" ${attrs}>${children}</p:cacheHierarchy>`;
+    const levelList = (items: string, attrs = '') => `<p:setLevels ${attrs}>${items}</p:setLevels>`;
+    const level = (index: string) => `<p:setLevel hierarchy="${index}"/>`;
+    it.each(['set="1"', 'set="0"', ''])('独立保留命名集和宿主声明 %s', (host) => {
+        const levels = levelList(
+            level('-2') + level('-1') + level(' +04 ') + level('4'),
+            'count="9"',
+        );
+        const payload = namedSet(
+            levels,
+            'flattenHierarchies="0" measuresSet="true" hierarchizeDistinct="1" ignore="false"',
+        );
+        const xml = cache(
+            list(
+                hierarchy(ext(x14Uri, payload), host) +
+                    hierarchy(ext(x14Uri, namedSet('', 'ignore="1"')), host),
+            ),
+        );
+        const items = workbook(xml).parts.pivotCacheDefinition(42)?.cacheHierarchies?.items;
+        expect(items?.[0]?.set).toBe(host === '' ? undefined : host === 'set="1"');
+        expect(items?.[0]?.extLst[1]).toStrictEqual({
+            type: 'x14CacheHierarchy',
+            uri: x14Uri,
+            flattenHierarchies: false,
+            measuresSet: true,
+            hierarchizeDistinct: true,
+            ignore: false,
+            setLevels: {
+                count: 9,
+                items: [{ hierarchy: -2 }, { hierarchy: -1 }, { hierarchy: 4 }, { hierarchy: 4 }],
+            },
+        });
+        expect(items?.[1]?.extLst[1]).toStrictEqual({
+            type: 'x14CacheHierarchy',
+            uri: x14Uri,
+            flattenHierarchies: undefined,
+            measuresSet: undefined,
+            hierarchizeDistinct: undefined,
+            ignore: true,
+            setLevels: undefined,
+        });
+    });
+    it('命名集省略属性和计数，跳过外部层级与兼容分支', () => {
+        const alt =
+            '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="p"><p:setLevel hierarchy="3"/></mc:Choice></mc:AlternateContent>';
+        const levels = levelList(
+            `<v:setLevel xmlns:v="urn:vendor"/>${alt}<p:setLevel hierarchy="-3">${alt}</p:setLevel>`,
+        );
+        const payload = namedSet(alt + levels);
+        const def = workbook(
+            cache(list(hierarchy(ext(x14Uri, payload)))),
+        ).parts.pivotCacheDefinition(42);
+        expect(def?.cacheHierarchies?.items[0]?.extLst[1]).toStrictEqual({
+            type: 'x14CacheHierarchy',
+            uri: x14Uri,
+            flattenHierarchies: undefined,
+            measuresSet: undefined,
+            hierarchizeDistinct: undefined,
+            ignore: undefined,
+            setLevels: { count: undefined, items: [{ hierarchy: -3 }] },
+        });
+        expect(def?.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+    });
+    it.each([
+        '',
+        '<q:cacheHierarchy/>',
+        namedSet() + namedSet(),
+        namedSet('<p:bad/>'),
+        namedSet('<setLevels><setLevel hierarchy="1"/></setLevels>'),
+        namedSet(levelList(`${level('1')}<setLevel hierarchy="2"/>`)),
+        namedSet(levelList('')),
+        namedSet(levelList(level('0')) + levelList(level('1'))),
+        namedSet(levelList('<p:bad/>')),
+        namedSet(levelList('<p:setLevel/>')),
+        namedSet(levelList(level('0'), 'count="-1"')),
+        namedSet(levelList(level('2147483648'))),
+        namedSet(levelList(level('-2147483649'))),
+        namedSet(levelList(level('1&#xA0;'))),
+        namedSet(levelList('<p:setLevel hierarchy="1"><p:x/></p:setLevel>')),
+        namedSet('', 'ignore="yes"'),
+        namedSet('', 'measuresSet="&#xA0;0"'),
+        ...['flattenHierarchies', 'measuresSet', 'hierarchizeDistinct'].map((name) =>
+            namedSet('', `ignore="true" ${name}="1"`),
+        ),
+    ])('拒绝损坏的命名集负载 %#', (payload) => {
+        const xml = cache(list(hierarchy(ext(x14Uri, payload))));
+        expect(() => workbook(xml).parts.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PIVOT_CACHE_DEFINITION',
+                path: '/custom/cache.xml',
+            }),
+        );
+    });
+    it('保留未知 URI 下的 x14 原始 XML，不把非常规位置的 MCE 解释为字段', () => {
+        const id = 'unrecognized-x14';
         const content =
             '<x14:cacheHierarchy xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" ignore="1"/>';
         const vendor =

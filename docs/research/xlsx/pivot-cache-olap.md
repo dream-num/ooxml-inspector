@@ -37,11 +37,16 @@
 - 缓存字段上的 `{4F2E5C28-24EA-4EB8-9CBF-B6C8F9C3D259}` 对应 [cachedUniqueNames](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/f8b77928-1226-4029-9cce-1ea2dc2fdd47)。[§2.6.126](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/a63887bd-9d52-4920-b4f2-b2be9ce48b1d) 和 [§2.6.127](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/d3f652a2-7b9d-4165-bdad-abc6683b83e8) 要求至少一个 `cachedUniqueName`，`name` 和无符号索引 `index` 必填，索引在该列表内唯一。另有连接模型及索引目标限制。
 - 缓存层次上的 `{B97F6D7D-B522-45F9-BDA1-12C45D357490}` 对应 [cacheHierarchy](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/bbcca1a3-2cb6-484d-905a-590a9d24051b)。[§2.6.102](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/d1478987-e5a6-467f-b2f1-bd7b7b48e4ed) 要求宿主 `measure` 为真，`aggregatedColumn` 为必填有符号整数，可写 -1 或所聚合的缓存层次索引。
 
-另一个同名扩展使用 2009 年的命名空间。[§2.6.24](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/7132a6be-5003-43d5-aa6b-b1f4c9ccab32) 开头要求宿主 `set` 为真，同节 `ignore` 为真时的表格却要求宿主 `set` 为假且 `measure` 为真。下列样张未出现该写法。
+缓存层次上的 `{8CF416AD-EC4C-4ABA-99F5-12A058AE0983}` 对应 [§2.4.16](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/17505177-25cc-4bd9-a82d-acba4ce35bac) 的同名扩展，使用 `http://schemas.microsoft.com/office/spreadsheetml/2009/9/main`。
+
+- [§2.6.22](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/eed7ca06-5e3f-4a44-8936-5e15200b29bb) 和 [§2.6.23](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/099c64ab-d32d-4cb6-87b2-2d2ae72a6b24) 规定 `setLevels` 含可选无符号 `count` 和至少一条 `setLevel`。必填的 `hierarchy` 类型为 `xsd:int`。正文列出 -2（度量层次）、-1（无层次）和指向现有层次的非负索引。
+- §2.6.24 允许省略 `setLevels`，最多出现一次。`flattenHierarchies`、`measuresSet`、`hierarchizeDistinct`、`ignore` 都是可选布尔值，XSD 默认值依次为真、假、真、假。正文要求 `ignore` 为真时前三项为假。
+
+**正文内部冲突**。[§2.6.24](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/7132a6be-5003-43d5-aa6b-b1f4c9ccab32) 开头要求宿主 `set` 为真，同节 `ignore` 为真时的表格却要求宿主 `set` 为假且 `measure` 为真。下列样张未出现该写法。
 
 ## 公开文件核对
 
-解压微软公开的 [Retail Analysis Sample-no-PV.xlsx](https://github.com/microsoft/powerbi-desktop-samples/blob/main/powerbi-service-samples/Retail%20Analysis%20Sample-no-PV.xlsx)。工作簿中 `cacheId="3"` 指向 `xl/pivotCache/pivotCacheDefinition1.xml`，五个区块的声明计数分别为 88、2、5、5、9，与实际项数相符。下列位置从 0 计数。
+解压微软公开的 `Retail Analysis Sample-no-PV.xlsx`（SHA-256 为 `82f07475d5980321a1ce20b495cbd2ac2d26fe1ec13bf02ff405d7c4f704217c`）。工作簿中 `cacheId="3"` 指向 `xl/pivotCache/pivotCacheDefinition1.xml`，五个区块的声明计数分别为 88、2、5、5、9，与实际项数相符。下列位置从 0 计数。
 
 - 层次 7 的 `uniqueName` 为 `[Store].[Chain]`，字段引用依次为 -1 和 2。层次 83 的 `count="0"`，同时有 `oneField="1"` 和一项字段引用 0。
 - 层次 46 的 `measure="1"`，扩展中 `aggregatedColumn="12"`。字段 4 的扩展列出 10 个 MDX 唯一名，首个索引为 0，名称解码后为 `[Store].[StoreNumber].&[15]`。

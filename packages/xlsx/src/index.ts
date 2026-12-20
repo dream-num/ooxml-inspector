@@ -377,6 +377,7 @@ export type {
     X15CachedUniqueNamesExtension,
     PivotGroupLevel,
     PivotLevelGroup,
+    X14CacheHierarchyExtension,
     X15CacheHierarchyExtension,
 } from './parts/pivot-cache-definition/olap.js';
 export type {
