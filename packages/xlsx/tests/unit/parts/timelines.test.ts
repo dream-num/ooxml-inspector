@@ -31,6 +31,7 @@ function book({
     external = false,
     target = 'v.xml',
     extra = '',
+    rootCaches = '',
     cacheAttrs = 'name="N" sourceName="D"',
 } = {}) {
     const x = strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
@@ -46,12 +47,18 @@ function book({
             '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>',
         '_rels/.rels': links(link('b', `${r}/officeDocument`, 'b.xml')),
         '_rels/b.xml.rels': links(
-            link('s', `${r}/worksheet`, 's.xml') + link('c', relBase + types[0], 'c.xml'),
+            link('s', `${r}/worksheet`, 's.xml') +
+                link('c', relBase + types[0], 'c.xml') +
+                link('a', relBase + types[0], 'a.xml'),
         ),
-        '_rels/s.xml.rels': links(link('v', relBase + types[1], target)),
-        'b.xml': `<workbook ${ns}><sheets><sheet name="A" sheetId="1" r:id="s"/></sheets><extLst>${bookRefs === '-' ? '' : `<ext uri="{d0ca8ca8-9f24-4464-bf8e-62219dcf47f9}">${bookRefs}</ext>`}${extra}<ext uri="other">${refs}</ext></extLst></workbook>`,
+        '_rels/s.xml.rels': links(
+            link('v', relBase + types[1], target) + link('a', relBase + types[1], 'a-view.xml'),
+        ),
+        'b.xml': `<workbook ${ns}><sheets><sheet name="A" sheetId="1" r:id="s"/></sheets>${rootCaches}<extLst>${bookRefs === '-' ? '' : `<ext uri="{d0ca8ca8-9f24-4464-bf8e-62219dcf47f9}">${bookRefs}</ext>`}${extra}<ext uri="other">${refs}</ext></extLst></workbook>`,
         's.xml': `<worksheet ${ns}><sheetData/><extLst>${sheetRefs === '-' ? '' : `<ext uri="{7E03D99C-DC04-49D9-9315-930204A7B6E9}">${sheetRefs}</ext>`}</extLst></worksheet>`,
+        'a.xml': `<timelineCacheDefinition ${t} name="A" sourceName="D">${state()}</timelineCacheDefinition>`,
         'c.xml': `<timelineCacheDefinition ${t} ${cacheAttrs}>${cache}</timelineCacheDefinition>`,
+        'a-view.xml': `<timelines ${t}><timeline name="A" cache="A" level="1" selectionLevel="2"/></timelines>`,
         'v.xml': `<timelines ${t}>${view}</timelines>`,
     };
     return openWorkbook(
@@ -60,6 +67,47 @@ function book({
 }
 
 describe('时间线引用与懒加载', () => {
+    it('两个入口均按宿主引用顺序加载不同目标，并复用首尾目标', () => {
+        const wb = book({
+            bookRefs: refs.replace(
+                '/>',
+                '/><t:timelineCacheRef r:id="a"/><t:timelineCacheRef r:id="c"/>',
+            ),
+            sheetRefs: views.replace('/>', '/><t:timelineRef r:id="a"/><t:timelineRef r:id="v"/>'),
+        });
+        const caches = wb.parts.timelineCaches();
+        const timelines = wb.worksheetAt(0)?.parts.timelines();
+        expect(caches.map((c) => c.name)).toEqual(['N', 'A', 'N']);
+        expect(caches[0]).toBe(caches[2]);
+        expect(timelines?.map((t) => t.timelines[0]?.name)).toEqual([
+            'Date Field',
+            'A',
+            'Date Field',
+        ]);
+        expect(timelines?.[0]).toBe(timelines?.[2]);
+    });
+    const pivotRefs = (xml: string) =>
+        `<ext uri="{A2CB5862-8E78-49C6-8D9D-AF26E26ADB89}"><t:timelineCachePivotCaches>${xml}</t:timelineCachePivotCaches></ext>`;
+    const pivot = '<pivotCache cacheId="3" r:id="p"/>';
+    it.each(['', pivot + pivot, '<pivotCache cacheId="3"/>', '<pivotCache cacheId="3" r:id=" "/>'])(
+        '打开时拒绝不完整或重复的时间线透视缓存引用 %#',
+        (xml) => {
+            expect(() => book({ extra: pivotRefs(xml) })).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKBOOK' }),
+            );
+        },
+    );
+    it('根级和时间线扩展各自检查透视缓存标识', () => {
+        const wb = book({
+            extra: pivotRefs(pivot),
+            rootCaches: `<pivotCaches>${pivot}</pivotCaches>`,
+        });
+        expect(wb.parts.workbook.pivotCaches).toEqual([{ cacheId: 3, rId: 'p' }]);
+        expect(wb.parts.workbook.extLst[1]).toMatchObject({
+            type: 'timelineCachePivotCaches',
+            pivotCaches: [{ cacheId: 3, rId: 'p' }],
+        });
+    });
     it.each([false, true])('两组关系类型可读，按声明顺序保留重复，Strict=%s', (strict) => {
         const wb = book({
             strict,
@@ -202,7 +250,12 @@ describe('时间线声明', () => {
                 useWholeDay: false,
                 name: 'K',
                 description: 'Test',
-                autoFilter: { ref: '$A$1:$A$3', filterColumns: [{ colId: 0 }] },
+                autoFilter: {
+                    ref: '$A$1:$A$3',
+                    filterColumns: [
+                        { colId: 0, filters: { filters: [{ type: 'filter', val: '2024' }] } },
+                    ],
+                },
             },
             extLst: [{ type: 'unknown', uri: 'u' }],
         });
@@ -229,6 +282,17 @@ describe('时间线声明', () => {
             extLst: [{ type: 'unknown' }],
         });
         expect(p?.xmlDocument().root.rawStr()).toContain(alt);
+    });
+    it.each([
+        ['<autoFilter><x:filterColumn/></autoFilter>', 'INVALID_TIMELINE_CACHE'],
+        ['<autoFilter ref="bad"/>', 'INVALID_CELL_REF'],
+    ])('传递内嵌筛选错误和缓存路径 %#', (body, code) => {
+        const wb = book({
+            cache: `${state(bounds, 'today')}<timelinePivotFilter fld="0" id="1">${body}</timelinePivotFilter>`,
+        });
+        expect(() => wb.parts.timelineCaches()).toThrowError(
+            expect.objectContaining({ code, path: '/c.xml' }),
+        );
     });
     const filter = '<timelinePivotFilter fld="1" id="2"/>';
     it.each([
