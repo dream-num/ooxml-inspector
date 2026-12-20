@@ -2157,6 +2157,7 @@ describe('integration: XLSX fixtures', () => {
                                 uri: '{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}',
                                 fDynamic: true,
                                 fCollapsed: false,
+                                extLst: [],
                             },
                         ],
                     },
@@ -6165,4 +6166,22 @@ describe('Excel 样张中的标准 sqref 简写', () => {
             ws?.dataValidations().some((rule) => rule.source === 'x14' && rule.sqref === 'B2:B4'),
         ).toBe(true);
     });
+});
+
+it('原生动态数组阻塞样张同时保留动态数组和富值索引', () => {
+    const wb = openWorkbook(loadFixture('excel-native/worksheet/arrays-and-data-tables.xlsx'));
+    const sheet = wb.worksheet('Empty');
+    const meta = wb.parts.metadata();
+    expect(sheet?.parts.worksheet.rows.get(1)?.cells.get(8)).toMatchObject({ cm: 1, vm: 1 });
+    expect(meta?.valueMetadata).toEqual([{ rc: [{ t: 2, v: 0 }] }]);
+    expect(meta?.futureMetadata).toMatchObject([
+        { name: 'XLDAPR', bk: [{ extLst: [{ type: 'dynamicArrayProperties', fDynamic: true }] }] },
+        {
+            name: 'XLRICHVALUE',
+            bk: [
+                { extLst: [{ type: 'rvb', uri: '{3e2802c4-a4d2-4d8b-9148-e3be6c30e623}', i: 0 }] },
+            ],
+        },
+    ]);
+    expect(sheet?.cell('H1').formula()?.isDynamic).toBe(true);
 });
