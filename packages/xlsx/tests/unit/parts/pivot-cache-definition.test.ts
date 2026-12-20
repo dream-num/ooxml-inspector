@@ -1221,3 +1221,289 @@ describe('OLAP 透视缓存定义', () => {
         );
     });
 });
+
+describe('OLAP 元组缓存与计算成员', () => {
+    const x14 = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main';
+    const x15 = 'http://schemas.microsoft.com/office/spreadsheetml/2010/11/main';
+    const id14 = '{0c70d0d5-359c-4a49-802d-23bbf952b5ce}';
+    const id15 = '{57DEB092-E4DC-418E-9C9A-C0C97F8552CB}';
+    const read = (body: string, attrs = '') =>
+        workbook(definition(source + fields + body, attrs)).parts.pivotCacheDefinition(42);
+    const cache = (body: string) => `<tupleCache>${body}</tupleCache>`;
+    const members = (body: string) => `<calculatedMembers count="9">${body}</calculatedMembers>`;
+    const member = (attrs: string, extra = '') =>
+        members(`<calculatedMember name="N" mdx="1" ${attrs}>${extra}</calculatedMember>`);
+    const ext = (body: string) => `<extLst>${body}</extLst>`;
+    const payload = (id: string, ns: string, attrs = '', body = '') =>
+        `<ext uri="${id}"><calculatedMember xmlns="${ns}" ${attrs}>${body}</calculatedMember></ext>`;
+    const standard = 'memberName="M" hierarchy="H"';
+    const tuple = '<tpls c="0"><tpl item="4294967295" hier="104"/></tpls>';
+    const entry = '<tpl item="12" fld="3"/>';
+    const error = expect.objectContaining({
+        code: 'INVALID_PIVOT_CACHE_DEFINITION',
+        path: '/custom/cache.xml',
+    });
+    const alt =
+        '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="urn:vendor"><mc:Choice Requires="v"><v:other/></mc:Choice></mc:AlternateContent>';
+    const other = '<ext uri="other"><other xmlns="urn:other"/></ext>';
+    it('开关、子元素、声明计数、排序和查询互不推断', () => {
+        expect(read('', 'tupleCache="1"')?.tupleCacheData).toBeUndefined();
+        const empty = read('<tupleCache><serverFormats/></tupleCache>');
+        expect(empty?.tupleCache).toBeUndefined();
+        expect(empty?.tupleCacheData).toStrictEqual({
+            entries: undefined,
+            sets: undefined,
+            queryCache: undefined,
+            serverFormats: { count: undefined, items: [] },
+            extLst: [],
+        });
+        const p = read(
+            cache(`
+          <entries count="1"><m/><n v="1.25" in="2" i="0">${tuple}${tuple}<x v="-2"/></n><e v="#N/A"/><s v="_x0041_"/></entries>
+          <sets count="2"><set setDefinition="_x0042_" maxRank=" -1 " count="4294967295" sortType="ascendingNatural" queryFailed="0">${tuple}<sortByTuple>${entry}</sortByTuple></set><set maxRank="0" setDefinition=""/></sets>
+          <queryCache><query mdx=" _x0043_ ">${tuple}</query><query mdx=""/></queryCache>
+          <serverFormats count="1"><serverFormat format="_x0044_"/><serverFormat culture="en-US"/><serverFormat/></serverFormats>${ext(other)}
+        `),
+            'tupleCache="0"',
+        );
+        expect(p?.tupleCache).toBe(false);
+        const t = p?.tupleCacheData;
+        expect(t?.entries).toMatchObject({
+            count: 1,
+            items: [
+                { type: 'm' },
+                { type: 'n', v: 1.25, in: 2, i: false, x: [{ v: -2 }] },
+                { type: 'e', v: '#N/A' },
+                { type: 's', v: 'A' },
+            ],
+        });
+        expect(t?.entries?.items[1]?.tpls).toHaveLength(2);
+        expect(t?.sets?.items[0]).toMatchObject({
+            count: 4294967295,
+            maxRank: -1,
+            setDefinition: 'B',
+            sortType: 'ascendingNatural',
+            queryFailed: false,
+            sortByTuple: { tpl: [{ item: 12, fld: 3 }] },
+        });
+        expect(t?.sets?.items[1]).toStrictEqual({
+            count: undefined,
+            setDefinition: '',
+            maxRank: 0,
+            sortType: undefined,
+            queryFailed: undefined,
+            tpls: [],
+            sortByTuple: undefined,
+        });
+        expect(t?.queryCache?.items).toMatchObject([
+            { mdx: ' C ', tpls: { c: 0, tpl: [{ item: 4294967295, hier: 104 }] } },
+            { mdx: '', tpls: undefined },
+        ]);
+        expect(t?.serverFormats?.items).toMatchObject([
+            { format: 'D' },
+            { culture: 'en-US' },
+            { format: undefined, culture: undefined },
+        ]);
+        expect(t?.extLst[0]?.node.rawStr()).toContain('urn:other');
+    });
+    it('保留计算成员、命名集及各自的扩展', () => {
+        const grid =
+            '<tupleSet columnCount="2"><headers><header uniqueName="_x0041_"/><header hierarchyName="B"/></headers><rows><row><rowItem d="_x0043_" u="D"/><rowItem/></row></rows></tupleSet>';
+        const first = payload(id15, x15, 'measure="1" measureGroup="M" numberFormat="percent"');
+        const second = payload(
+            id14,
+            x14,
+            'displayFolder="_x0041_" dynamicSet="0" mdxLong="_x0042_"',
+            grid,
+        );
+        const p = read(
+            members(
+                `<calculatedMember name="_x0041_" mdx="_x0042_" ${standard} parent="p" solveOrder="-2">${ext(first + other)}</calculatedMember><calculatedMember name="set" mdx="" set="1">${ext(second)}</calculatedMember>`,
+            ),
+        );
+        expect(p?.calculatedMembers).toMatchObject({
+            count: 9,
+            items: [
+                {
+                    name: 'A',
+                    mdx: 'B',
+                    memberName: 'M',
+                    hierarchy: 'H',
+                    parent: 'p',
+                    solveOrder: -2,
+                    set: undefined,
+                    extLst: [
+                        {
+                            type: 'x15CalculatedMember',
+                            measure: true,
+                            measureGroup: 'M',
+                            numberFormat: 'percent',
+                        },
+                        { type: 'unknown', uri: 'other' },
+                    ],
+                },
+                {
+                    name: 'set',
+                    mdx: '',
+                    set: true,
+                    extLst: [
+                        {
+                            type: 'x14CalculatedMember',
+                            uri: id14,
+                            displayFolder: 'A',
+                            dynamicSet: false,
+                            flattenHierarchies: undefined,
+                            hierarchizeDistinct: undefined,
+                            mdxLong: 'B',
+                            tupleSet: {
+                                rowCount: undefined,
+                                columnCount: 2,
+                                headers: [{ uniqueName: 'A' }, { hierarchyName: 'B' }],
+                                rows: [
+                                    {
+                                        rowItem: [
+                                            { d: 'C', u: 'D' },
+                                            { u: undefined, d: undefined },
+                                        ],
+                                    },
+                                ],
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+    it('非常规替代分支留在 XML Tree，不把分支内声明当成直接条目', () => {
+        const p = read(
+            cache(
+                `<entries>${alt}</entries><queryCache><query mdx="t"><tpls>${alt}</tpls></query></queryCache>`,
+            ) + members(alt),
+        );
+        expect(p?.tupleCacheData?.entries?.items).toEqual([]);
+        expect(p?.tupleCacheData?.queryCache?.items[0]?.tpls?.tpl).toEqual([]);
+        expect(p?.calculatedMembers?.items).toEqual([]);
+        expect(p?.xmlDocument().root.rawStr()).toContain(alt);
+    });
+    it('扩展和叶节点跳过替代分支，保留直接载荷和其他扩展的顺序', () => {
+        const leaf = cache(
+            `<entries><m><tpls><tpl item="1">${alt}</tpl></tpls><x>${alt}</x></m></entries><serverFormats><serverFormat>${alt}</serverFormat></serverFormats>`,
+        );
+        const grid = `<tupleSet><headers><header>${alt}</header></headers><rows><row><rowItem>${alt}</rowItem></row></rows></tupleSet>`;
+        const exts = ext(
+            `<ext uri="${id14}">${alt}</ext>${other}<ext uri="${id15}">${alt}</ext>${payload(id14, x14, '', grid)}<ext uri="${id15}">${alt}<calculatedMember xmlns="${x15}" measure="1">${alt}</calculatedMember></ext>`,
+        );
+        const p = read(leaf + member(standard, exts));
+        expect(p?.tupleCacheData?.serverFormats?.items).toHaveLength(1);
+        expect(p?.calculatedMembers?.items[0]?.extLst).toMatchObject([
+            { type: 'unknown', uri: 'other' },
+            { type: 'x14CalculatedMember', tupleSet: { headers: [{}], rows: [{ rowItem: [{}] }] } },
+            { type: 'x15CalculatedMember', measure: true },
+        ]);
+        expect(p?.xmlDocument().root.rawStr()).toContain(exts);
+    });
+    it('只有替代分支的已知扩展不产生直接载荷', () => {
+        for (const id of [id14, id15]) {
+            const raw = ext(`<ext uri="${id}">${alt}</ext>`);
+            const p = read(member(standard, raw));
+            expect(p?.calculatedMembers?.items[0]?.extLst).toEqual([]);
+            expect(p?.xmlDocument().root.rawStr()).toContain(raw);
+        }
+    });
+    it('元组值按 double 解析，颜色只折叠 XML 空白', () => {
+        const p = read(
+            cache(
+                '<entries><n v=" INF " bc=" ff114477 "/><n v="-INF"/><n v="NaN"/><n v="1e9999"/></entries>',
+            ),
+        );
+        expect(p?.tupleCacheData?.entries?.items).toMatchObject([
+            { v: Number.POSITIVE_INFINITY, bc: 'ff114477' },
+            { v: Number.NEGATIVE_INFINITY },
+            { v: Number.NaN },
+            { v: Number.POSITIVE_INFINITY },
+        ]);
+    });
+    it('元组颜色拒绝非 XML 空白', () => {
+        expect(() => read(cache('<entries><m bc="&#160;ff114477"/></entries>'))).toThrowError(
+            error,
+        );
+    });
+    it('长 MDX 保留占位空格和扩展表达式，按字符检查临界值', () => {
+        const input = (text: string) =>
+            member(standard, ext(payload(id14, x14, `mdxLong="${text}"`)));
+        const boundary = `${'a'.repeat(32766)}😀`;
+        expect(read(input(boundary))?.calculatedMembers?.items[0]?.mdx).toBe('1');
+        const longer = input(`${boundary}b`);
+        expect(() => read(longer)).toThrowError(error);
+        const decl = read(longer.replace('mdx="1"', 'mdx=" "'))?.calculatedMembers?.items[0];
+        expect(decl?.mdx).toBe(' ');
+        expect(decl?.extLst[0]).toMatchObject({
+            type: 'x14CalculatedMember',
+            mdxLong: `${boundary}b`,
+        });
+    });
+    it('只在定义读取时拒绝局部结构和词法错误', () => {
+        for (const body of [
+            '<entries/>',
+            '<entries count="-1"><m/></entries>',
+            '<entries><b v="1"/></entries>',
+            '<entries><d v="2000-01-01T00:00:00"/></entries>',
+            '<entries><n v="&#160;1"/></entries>',
+            '<entries><n v="+INF"/></entries>',
+            '<entries><m><tpls><tpl fld="1" hier="2" item="0"/></tpls></m></entries>',
+            '<entries><m><tpls><tpl/></tpls></m></entries>',
+            '<entries><n v="1"><tpls><tpl item="3"><bad/></tpl></tpls></n></entries>',
+            '<entries><s v="x"><x><bad/></x></s></entries>',
+            '<entries><s v="x"><tpls/></s></entries>',
+            '<entries><m xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/></entries>',
+            '<sets/>',
+            '<sets><set maxRank="0"/></sets>',
+            '<sets><set setDefinition="a"/></sets>',
+            '<sets><set maxRank="0" setDefinition="x" sortType="other"/></sets>',
+            `<sets><set maxRank="0" setDefinition="t"><sortByTuple>${entry}</sortByTuple>${tuple}</set></sets>`,
+            '<queryCache/>',
+            '<queryCache><query/></queryCache>',
+            `<queryCache><query mdx="">${tuple}${tuple}</query></queryCache>`,
+            '<serverFormats><serverFormat culture="" format=""/></serverFormats>',
+            '<serverFormats><serverFormat><bad/></serverFormat></serverFormats>',
+            '<serverFormats/><serverFormats/>',
+            '<serverFormats/><entries><m/></entries>',
+            '<extLst/><sets/>',
+        ])
+            expect(() => read(cache(body)), body).toThrowError(error);
+    });
+    it('校验计算成员与命名集的属性组合、已知扩展载荷与元组矩阵', () => {
+        const headers = '<headers><header/></headers>';
+        const rows = '<rows><row><rowItem/></row></rows>';
+        const badGrid = [
+            rows,
+            headers,
+            headers + headers + rows,
+            rows + headers,
+            `${headers}<rows/>`,
+            `${headers}<rows><row/></rows>`,
+            `${headers}<rows><row><rowItem/><rowItem/></row></rows>`,
+        ];
+        for (const body of [
+            members(''),
+            members('<calculatedMember name="a" set="1"/>'),
+            members('<calculatedMember mdx="1" set="1"/>'),
+            member(''),
+            member('memberName="a"'),
+            member('set="1" parent="p"'),
+            member(`set="1" ${standard}`),
+            member(standard, ext(payload(id14, x14, 'dynamicSet="0"'))),
+            member(standard, ext(payload(id15, x14))),
+            member(standard, ext(payload(id15, x15, 'numberFormat="unknown"'))),
+            member(standard, ext(`<ext uri="${id14}"/>`)),
+            member(
+                'set="1"',
+                ext(payload(id14, x14, '', `<tupleSet rowCount="2">${headers}${rows}</tupleSet>`)),
+            ),
+            ...badGrid.map((g) =>
+                member('set="1"', ext(payload(id14, x14, '', `<tupleSet>${g}</tupleSet>`))),
+            ),
+        ])
+            expect(() => read(body), body).toThrowError(error);
+    });
+});
