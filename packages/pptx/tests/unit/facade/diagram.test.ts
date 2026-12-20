@@ -49,10 +49,15 @@ it.each(['lo', 'qs', 'cs'])('单缺 %s 时保留省略，诊断仅聚合一次',
 });
 it.each([
     ids(attrs.replace('r:dm', 'dm')),
-    ids('r:dm="d" r:lo="l"'),
-    ids('r:dm="d"'),
+    ids('r:lo="l" r:qs="q"'),
+    ids('r:lo="l" r:cs="c"'),
+    ids('r:qs="q" r:cs="c"'),
+    ids('r:lo="l"'),
+    ids('r:qs="q"'),
+    ids('r:cs="c"'),
+    ids(''),
     ids().replace('/>', '><x:pt/></x:relIds>'),
-])('拒绝缺少数据关系、多项缺失或非法子元素 %s', (payload) => {
+])('拒绝缺少数据关系或非法子元素 %s', (payload) => {
     expect(() => declarations(model(payload))).toThrowError(
         expect.objectContaining({ code: 'INVALID_SLIDE', path: '/pages/one.xml' }),
     );

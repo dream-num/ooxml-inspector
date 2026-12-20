@@ -1,6 +1,6 @@
 # SmartArt 图示关系
 
-规范要求同时声明四个关系属性。PowerPoint for Mac 对单缺 `r:dm` 的文件提示修复，单缺 `r:lo`、`r:qs` 或 `r:cs` 时无提示打开并在重存时补回。
+规范要求同时声明四个关系属性。PowerPoint for Mac 对单缺 `r:dm` 的文件提示修复，保留 `r:dm` 且缺少其余属性的任意组合时无提示打开并在重存时补回。
 
 ## 规范
 
@@ -25,6 +25,17 @@
 
 三份重存结果都含四个属性，其余三个值不变。
 
+### 多项缺失读取与重存
+
+另取四份[基本列表](../../../packages/pptx/tests/fixtures/powerpoint-native/common-slide/basic-list.pptx)，保留第一页的 `r:dm="rId2"`，分别删除以下属性组合，其余 XML 和关系表保持原样。
+
+- `r:lo` 和 `r:qs`
+- `r:lo` 和 `r:cs`
+- `r:qs` 和 `r:cs`
+- `r:lo`、`r:qs` 和 `r:cs`
+
+四份文件均无修复提示。重存后解包核对，`r:dm`、`r:lo`、`r:qs`、`r:cs` 均为原来的 `rId2` 至 `rId5`，对应关系类型的末段依次为 `diagramData`、`diagramLayout`、`diagramQuickStyle`、`diagramColors`。
+
 ## 未实测范围
 
-未实测其他平台、Strict 文件、同时删除多个属性、显式空值或同时删除关系表条目的打开与重存行为。
+未实测其他平台、Strict 文件、同时删除 `r:dm` 与其他属性、显式空值或同时删除关系表条目的打开与重存行为。

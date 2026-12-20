@@ -29,14 +29,11 @@ function readDiagramRelIds(ctx: SlideContext, tag: XmlStartTag): DiagramRelIds {
         qs: tag.attr('qs', ctx.relNs),
         cs: tag.attr('cs', ctx.relNs),
     };
-    // PowerPoint 仅实测了单项缺失，不推广到多个属性同时缺失。
-    const missing = (['lo', 'qs', 'cs'] as const).filter((key) => ids[key] === undefined);
-    if (missing.length > 1)
-        ctx.fail(`Missing required attributes on <dgm:relIds>: ${missing.join(', ')}`);
-    if (missing[0] !== undefined) {
-        ctx.warn('MISSING_REQUIRED_ATTRIBUTE', `Missing required r:${missing[0]} on <dgm:relIds>`, {
+    for (const attribute of ['lo', 'qs', 'cs'] as const) {
+        if (ids[attribute] !== undefined) continue;
+        ctx.warn('MISSING_REQUIRED_ATTRIBUTE', `Missing required r:${attribute} on <dgm:relIds>`, {
             element: 'relIds',
-            attribute: missing[0],
+            attribute,
         });
     }
     ctx.r.readChildren((child) => {
