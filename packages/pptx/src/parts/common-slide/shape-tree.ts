@@ -38,6 +38,12 @@ const SHAPE_ORDER = {
     cxnSp: ['nvCxnSpPr', 'spPr', 'style', 'extLst'],
 } as const;
 
+export function readPreviewPicture(ctx: SlideContext, tag: XmlStartTag): PictureObject {
+    const preview = readShape(ctx, tag, 'pic');
+    if (preview.type !== 'pic') ctx.fail('Expected preview picture');
+    return preview;
+}
+
 function readShape(
     ctx: SlideContext,
     tag: XmlStartTag,
@@ -151,16 +157,7 @@ function readObject(
         case 'cxnSp':
             return readShape(ctx, tag, tag.name);
         case 'graphicFrame':
-            return readGraphicFrame(
-                ctx,
-                tag,
-                (child) => {
-                    const preview = readShape(ctx, child, 'pic');
-                    if (preview.type !== 'pic') ctx.fail('Expected OLE preview picture');
-                    return preview;
-                },
-                inChoice,
-            );
+            return readGraphicFrame(ctx, tag, (child) => readPreviewPicture(ctx, child), inChoice);
         case 'grpSp':
             return readGroup(ctx, tag, depth + 1, inChoice);
         case 'contentPart': {

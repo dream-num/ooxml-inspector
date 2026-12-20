@@ -305,6 +305,7 @@ export type {
     SlideBackground,
     DiagramRelIds,
     SlideGraphic,
+    SlideControl,
     SlideOleObject,
     SlideOleAlternateContent,
 } from './parts/common-slide/index.js';
