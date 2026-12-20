@@ -16,7 +16,7 @@ import { readBlip } from './blip.js';
 import type { DrawingBlip } from './blip.js';
 import { readDrawingColor, readOptionalDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
-import { readDrawingEffectList } from './effects.js';
+import { readEffectList } from './effects.js';
 import type { DrawingEffectList } from './effects.js';
 import {
     parseDrawingCoordinate,
@@ -231,6 +231,16 @@ export interface DrawingGroupShapeProperties {
     readonly fill: DrawingFill | undefined;
     readonly effectLst: DrawingEffectList | undefined;
     readonly scene3d: DrawingScene3D | undefined;
+}
+
+/** 在 a:effectLst 开始标签处读取效果列表，复用宿主错误码与路径。 @public */
+export function readDrawingEffectList(
+    r: XmlReader,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingEffectList {
+    return readEffectList(r, dmlNs, errorCode, partPath, readDrawingFill);
 }
 
 const FILL_NAMES = new Set<string>([

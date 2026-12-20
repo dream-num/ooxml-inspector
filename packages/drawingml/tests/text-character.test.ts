@@ -182,6 +182,8 @@ describe('文字效果声明', () => {
             });
             expect(paragraph?.runs[0]?.rPr?.effectLst).toStrictEqual({
                 glow: undefined,
+                blur: undefined,
+                fillOverlay: undefined,
                 innerShdw: undefined,
                 prstShdw: undefined,
                 reflection: undefined,
