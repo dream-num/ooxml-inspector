@@ -14,6 +14,8 @@ import type {
     DiagnosticPart,
 } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
+import { parseTimelinesPart } from '../../parts/timelines/index.js';
+import { lazyTimelineParts } from '../shared/timeline-parts.js';
 
 import { OFFICE_REL_NS, isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
@@ -221,6 +223,17 @@ export class WorkbookRelLoader {
                 { path: source.resolveRelTarget(rId) ?? source.path },
             );
         return this.store.load(target, parseFormControlPropertiesPart);
+    }
+
+    createTimelinesLoader(part: WorksheetPart) {
+        return lazyTimelineParts(
+            part.rawPart,
+            'timeline',
+            () =>
+                part.extLst.flatMap((ext) => (ext.type === 'timelineRefs' ? ext.timelineRefs : [])),
+            this.store,
+            parseTimelinesPart,
+        );
     }
 
     /** 按工作表 `slicerList` 引用顺序解析并按路径复用全部 `xl/slicers/slicer*.xml`，保留重复位置。 */

@@ -61,6 +61,7 @@ export interface WorkbookTableMatch {
 export interface WorkbookParts {
     readonly workbook: WorkbookPart;
     slicerCaches(): readonly SlicerCacheDefinitionPart[];
+    timelineCaches(): readonly TimelineCacheDefinitionPart[];
     sharedStrings(): SharedStringsPart | undefined;
     styles(): StylesPart | undefined;
     theme(): ThemePart | undefined;
@@ -172,6 +173,7 @@ export interface WorksheetParts {
     formControlProperties(): readonly FormControlPropertiesPart[];
     formControlProperties(rId: string): FormControlPropertiesPart | undefined;
     slicers(): readonly SlicersPart[];
+    timelines(): readonly TimelinesPart[];
     chartExs(): readonly ChartExPart[];
 }
 

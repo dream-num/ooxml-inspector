@@ -784,3 +784,24 @@ describe('透视缓存的 dataSourceClean 扩展', () => {
         );
     });
 });
+
+describe('时间线透视缓存扩展', () => {
+    function load(attrs: string) {
+        const uri = '{5DA0FC9A-693D-419c-AD59-312A39285967}';
+        const ext = `<extLst><ext uri="${uri}"><timelinePivotCacheDefinition xmlns="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main" ${attrs}/></ext></extLst>`;
+        return workbook(definition(source + fields + ext)).parts.pivotCacheDefinition(42)
+            ?.extLst[0];
+    }
+    it.each([
+        ['', undefined],
+        ['timelineData="0"', false],
+        ['timelineData="true"', true],
+    ] as const)('区分省略、显式真与假 %s', (attrs, timelineData) => {
+        expect(load(attrs)).toMatchObject({ type: 'timelinePivotCacheDefinition', timelineData });
+    });
+    it('拒绝非法布尔值', () => {
+        expect(() => load('timelineData="2"')).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_CACHE_DEFINITION' }),
+        );
+    });
+});

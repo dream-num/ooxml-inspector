@@ -53,6 +53,8 @@ flowchart TB
 | `xl/pivotCache/pivotCacheRecords*.xml` | `PivotCacheRecordsPart` | `wb.parts.pivotCacheRecords(id)` | 沿定义 `.rels` 按需解析；同路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
 | `xl/slicers/slicer*.xml` | `SlicersPart` | `ws.parts.slicers()` | 沿 `slicerList` 按需解析；按路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
 | `xl/slicerCaches/slicerCache*.xml` | `SlicerCacheDefinitionPart` | `wb.parts.slicerCaches()` | 沿工作簿扩展按需解析；同路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
+| `xl/timelines/timeline*.xml` | `TimelinesPart` | `ws.parts.timelines()` | 按工作表扩展引用顺序加载 | [parts/timelines.md](./parts/timelines.md) |
+| `xl/timelineCaches/timelineCache*.xml` | `TimelineCacheDefinitionPart` | `wb.parts.timelineCaches()` | 按工作簿扩展引用顺序加载 | [parts/timelines.md](./parts/timelines.md) |
 | `xl/comments*.xml` | `CommentsPart` | `ws.parts.comments()` | 首次批注查询；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/drawings/vmlDrawing*.vml` | `VmlDrawingPart` | `ws.parts.legacyDrawing()` | 首次调用沿工作表显式引用加载，按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次线程批注查询；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |

@@ -12,7 +12,10 @@ import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-i
 import type { XmlDocument } from '@ooxml-inspector/xml';
 import { parseSlicerCachePart } from '../../parts/slicer-cache/index.js';
 import type { SlicerCacheDefinitionPart } from '../../parts/slicer-cache/model.js';
+import { parseTimelineCachePart } from '../../parts/timelines/index.js';
+import type { TimelineCacheDefinitionPart } from '../../parts/timelines/model.js';
 import { lazySlicerCaches } from '../shared/slicer-parts.js';
+import { lazyTimelineParts } from '../shared/timeline-parts.js';
 
 import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS, isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
@@ -121,6 +124,8 @@ export interface WorkbookParts {
     readonly workbook: WorkbookPart;
     /** 按工作簿中的引用顺序读取切片器缓存，保留重复引用。 */
     slicerCaches(): readonly SlicerCacheDefinitionPart[];
+    /** 按工作簿扩展中的引用顺序按需加载时间线缓存，保留重复位置。 */
+    timelineCaches(): readonly TimelineCacheDefinitionPart[];
     /** 按需流式解析并缓存 `xl/sharedStrings.xml`（不含 `sharedStrings` 关系时返回 `undefined`）。 */
     sharedStrings(): SharedStringsPart | undefined;
     /** 按需流式解析并缓存 `xl/styles.xml`（不含 `styles` 关系时返回 `undefined`）。 */
@@ -266,6 +271,16 @@ export class FWorkbook {
 
         this.parts = {
             workbook: part,
+            timelineCaches: lazyTimelineParts(
+                this.rawPart,
+                'timelineCache',
+                () =>
+                    part.extLst.flatMap((ext) =>
+                        ext.type === 'timelineCacheRefs' ? ext.timelineCacheRefs : [],
+                    ),
+                this.store,
+                parseTimelineCachePart,
+            ),
             slicerCaches: lazySlicerCaches(
                 this.rawPart,
                 () =>

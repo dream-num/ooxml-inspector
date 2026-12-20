@@ -326,6 +326,7 @@ export type {
     DrawingPictureObject,
     DrawingShapeObject,
     DrawingSlicer,
+    DrawingTimeSlicer,
 } from './parts/drawing/index.js';
 export type {
     DdeItem,
@@ -389,6 +390,20 @@ export type {
     TableSlicerCacheExtension,
     SlicerCacheExtension,
 } from './parts/slicer-cache/model.js';
+export type {
+    TimelinesPart,
+    Timeline,
+    TimelineCacheDefinitionPart,
+    TimelineRange,
+    TimelineState,
+    TimelinePivotFilter,
+} from './parts/timelines/model.js';
+export type {
+    TimelineRefsExtension,
+    TimelineCacheRefsExtension,
+    TimelineCachePivotCachesExtension,
+    TimelinePivotCacheDefinitionExtension,
+} from './parts/timelines/references.js';
 export type { SlicersPart, Slicer } from './parts/slicers/index.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export { richTextToPlainText } from './parts/shared/rich-text.js';

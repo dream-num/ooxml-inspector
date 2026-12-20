@@ -16,6 +16,7 @@
 - **计算项（`calculatedItems`）**：省略为 `undefined`，出现时用 `{ count, items }` 保留至少一项，与透视表格式共用 `PivotArea`（区域错误按所在 Part 报告）。因 Excel 可仅在区域引用中写字段，计算项自身 `field` 省略时不从引用补齐；`formula` 经 `ST_Xstring` 解码保留原文，不做语法校验或求值。
 - **透视缓存扩展（`PivotCacheDefinitionPart.extLst`）**：
   - `pivotCacheDefinition` 保留切片器缓存关联的 `pivotCacheId` 与四个可选布尔属性（与工作簿 `cacheId` 独立）。
+  - [时间线扩展](./timelines.md) `timelinePivotCacheDefinition` 保留 `timelineData` 和省略状态。
   - [`dataSourceClean`](../../../research/xlsx/pivot-cache-data-source-clean.md) 保留 URI 与布尔声明：因 Excel 重存会将显式假值与空元素均改写为真，读取器区分缺失扩展（无条目）、空元素（保留条目且 `value: undefined`）与显式 `0`/`false`（`false`）；已知 URI 下须恰有一个目标元素，拒绝子元素与非布尔非空文本。该标记不能用来证明缓存记录已同步。
 
 ## 2. 透视表定义（`PivotTablePart`）

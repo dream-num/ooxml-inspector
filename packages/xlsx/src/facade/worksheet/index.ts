@@ -183,6 +183,7 @@ export class FWorksheet {
             legacyDrawing: () => relLoader.resolveLegacyDrawingForWorksheet(part),
             charts: () => this.loadChartParts(),
             slicers: () => this.loadSlicers(),
+            timelines: relLoader.createTimelinesLoader(part),
             formControlProperties: relLoader.createFormControlPropertiesLoader(part),
             chartExs: () => this.loadChartExParts(),
         };
