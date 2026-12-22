@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Optional version (leave empty or match package.json for candidate; 'insiders' / X.Y.Z-insiders.<id> on main; 'dev' / X.Y.Z-dev.<id> on feature branch)"
+        description: "Optional SemVer (leave empty or match package.json for candidate; X.Y.Z-insiders.<id> on main; X.Y.Z-dev.<id> on feature branch)"
         required: false
         type: string
         default: ""
