@@ -1,5 +1,5 @@
 name: Release to Insider NPM
-run-name: Release (${{ inputs.channel }})${{ inputs.version_override && format(' {0}', inputs.version_override) || '' }}
+run-name: Release [${{ github.ref_name }}] ${{ inputs.version || 'source version' }}
 
 # Unified release entrypoint driven by pnpm-workspace.yaml:
 # - Discovers all non-private workspace packages automatically (fixed versioning).
@@ -9,17 +9,8 @@ run-name: Release (${{ inputs.channel }})${{ inputs.version_override && format('
 on:
   workflow_dispatch:
     inputs:
-      channel:
-        description: "Release channel (candidate: from package.json, promotable | insiders: main | dev: feature branch)"
-        required: true
-        type: choice
-        default: candidate
-        options:
-          - candidate
-          - insiders
-          - dev
-      version_override:
-        description: "Optional version override (insiders/dev only; leave empty to auto-derive; rejected in candidate)"
+      version:
+        description: "Optional version (leave empty or match package.json for candidate; 'insiders' / X.Y.Z-insiders.<id> on main; 'dev' / X.Y.Z-dev.<id> on feature branch)"
         required: false
         type: string
         default: ""
@@ -29,7 +20,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: release-insider-${{ inputs.channel }}-${{ github.ref }}
+  group: release-insider-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -62,15 +53,14 @@ jobs:
         uses: dream-num/release-actions/pack-npm-workspace@v1
         with:
           mode: pack
-          channel: ${{ inputs.channel }}
-          version-override: ${{ inputs.version_override }}
+          version: ${{ inputs.version }}
           tarballs-dir: .release/tarballs
 
       - name: Publish tarballs to Insider NPM via OIDC and upload receipt
         uses: dream-num/release-actions/publish-npm-insider@v1
         with:
           tarballs-dir: ${{ steps.pack.outputs.tarballs-dir }}
-          channel: ${{ inputs.channel }}
+          channel: ${{ steps.pack.outputs.channel }}
           version: ${{ steps.pack.outputs.version }}
 
       - name: Notify Insider NPM release channel
@@ -82,4 +72,4 @@ jobs:
           status: ${{ job.status }}
           product: ooxml-inspector
           version: ${{ steps.pack.outputs.version }}
-          channel: ${{ inputs.channel }}
+          channel: ${{ steps.pack.outputs.channel }}
