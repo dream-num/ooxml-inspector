@@ -5,7 +5,7 @@
 本表仅反映当前主干的实现现状，按独立规范模块拆行，同时对照 **Part Model** 与 **Facade** 两层。
 
 > 概览（共 18 个模块）：
-> - **Part Model**：`✅ 5` ｜ `🟡 7` ｜ `⬜ 6`
+> - **Part Model**：`✅ 6` ｜ `🟡 8` ｜ `⬜ 4`
 > - **Facade**：`✅ 2` ｜ `🟡 3` ｜ `⬜ 9` ｜ `— 4`
 
 - 总览：[./README.md](./README.md)
@@ -17,15 +17,15 @@
 | --- | :---: | :---: | --- |
 | 主文档入口与根声明（`document` / `conformance` / 背景颜色） | ✅ | ✅ | `FDocument` 按关系打开 Strict 与 Transitional，提供诊断与按需 XML Tree。背景绘图仅跳过 |
 | 核心属性（`core`） | ✅ | — | `parts.coreProperties()` 按需访问 OPC 模型 |
-| 扩展属性、字体表与 Web 设置（`app` / `customProperties` / `fontTable` / `webSettings`） | ⬜ | — | 未建模，独立部件可通过 `rawPackage` 读取 |
+| 扩展属性、字体表与 Web 设置（`app` / `customProperties` / `fontTable` / `webSettings`） | 🟡 | — | `parts.appProperties()`、`parts.customProperties()` 和 `parts.fontTable()` 按需读取文档属性与字体声明。`webSettings` 尚未建模 |
 
 ## 正文流、段落与表格
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 正文结构（`body`） | 🟡 | ✅ | `body` 区分缺失与空正文。`blocks()`、`paragraphs()`、`tables()` 保留直属块顺序，`text()` 仅连接顶层段落；尚未建模块级 `w:sdt` |
-| 段落与文本片段（`p` / `r` / 超链接 / 书签 / 域） | 🟡 | 🟡 | 保留核心属性和行内声明。`FParagraph.styleId` 读取直接样式，`text()` 展开片段兼容分支、链接与已有域结果，跳过绘图和修订，不求值域 |
-| 表格（`tbl` / `tblGrid` / `tr` / `tc`） | 🟡 | 🟡 | `rows()`、`cells()` 与 `blocks()` 保留嵌套层级。单元格 `text()` 只连接直属段落，`gridSpan` 省略时补 1，不推导纵向合并区域或布局；尚未建模表内 `w:sdt`、表/行直属修订与 `tblPrEx` |
+| 正文结构（`body`） | 🟡 | ✅ | `body` 区分缺失与空正文。`blocks()`、`paragraphs()`、`tables()` 保留直属块顺序，`text()` 仅连接顶层段落；Part Model 保留块级 `w:sdt`，门面跳过控件。文档内 `w:customXml` 和 `altChunk` 尚未建模 |
+| 段落与文本片段（`p` / `r` / 超链接 / 书签 / 域） | 🟡 | 🟡 | 保留核心属性、行内控件及其他行内声明。`FParagraph.styleId` 读取直接样式，`text()` 展开片段兼容分支、链接与已有域结果，跳过控件、绘图和修订，不求值域 |
+| 表格（`tbl` / `tblGrid` / `tr` / `tc`） | 🟡 | 🟡 | `rows()`、`cells()` 与 `blocks()` 保留嵌套层级。单元格 `text()` 只连接直属段落，`gridSpan` 省略时补 1，不推导纵向合并区域或布局；`sdtRows`、`sdtCells` 保留控件与位置，门面只取直属行和格。表/行直属修订与 `tblPrEx` 尚未建模 |
 
 ## 版面、样式与编号
 
@@ -55,6 +55,6 @@
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 内容控件与自定义 XML（`w:sdt` / `customXml`） | ⬜ | ⬜ | 未建模，正文 `w:sdt` 可通过所属 Part 的 `xmlDocument()` 检查，`customXml` 部件可通过 `rawPackage` 读取 |
+| 内容控件与自定义 XML（`w:sdt` / `customXml`） | ✅ | ⬜ | 四种位置均保留控件属性、结束字符属性与可嵌套的缓存内容。`parts.customXml()` 按关系顺序读取数据项和可选属性，不求值 XPath 或更新绑定 |
 | 数学公式（OMML：`m:oMath` / `m:oMathPara`） | ⬜ | ⬜ | 未建模，可通过所属 Part 的 `xmlDocument()` 检查 |
 | 其余可选部件与扩展（`glossary` / `vbaProject` / `altChunk` / `stylesWithEffects`） | ⬜ | — | 未建模，独立部件可通过 `rawPackage` 读取 |

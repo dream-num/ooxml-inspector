@@ -26,6 +26,8 @@ import {
     ENDNOTES_STRICT_REL,
     FOOTNOTES_REL,
     FOOTNOTES_STRICT_REL,
+    METADATA_NS,
+    METADATA_STRICT_NS,
     OFFICE_DOCUMENT_REL_TYPE,
     OFFICE_DOCUMENT_STRICT_REL_TYPE,
     OFFICE_REL_NS,
@@ -51,6 +53,18 @@ import { parseDocumentPart } from '../../parts/document/index.js';
 import type { DocumentPart } from '../../parts/document/model.js';
 import { parseFooterPart, parseHeaderPart } from '../../parts/header-footer/index.js';
 import type { FooterPart, HeaderPart } from '../../parts/header-footer/model.js';
+import {
+    type CustomXmlItemPart,
+    parseCustomXmlItem,
+    parseCustomXmlPropertiesPart,
+} from '../../parts/metadata/custom-xml.js';
+import { type FontTablePart, parseFontTablePart } from '../../parts/metadata/font-table.js';
+import {
+    type AppPropertiesPart,
+    type CustomPropertiesPart,
+    parseAppPropertiesPart,
+    parseCustomPropertiesPart,
+} from '../../parts/metadata/properties.js';
 import { parseEndnotesPart, parseFootnotesPart } from '../../parts/notes/index.js';
 import type { EndnotesPart, FootnotesPart } from '../../parts/notes/model.js';
 import { parseNumberingPart } from '../../parts/numbering/index.js';
@@ -78,6 +92,14 @@ export type OpenDocumentOptions = OpenPackageOptions;
  */
 export interface DocumentParts {
     readonly document: DocumentPart;
+    /** 主文档字体表，未声明时返回 undefined。 */
+    fontTable(): FontTablePart | undefined;
+    /** 按主文档关系顺序读取数据项和可选属性，未声明时返回空数组。 */
+    customXml(): readonly CustomXmlItemPart[];
+    /** 包根扩展属性，未声明时返回 undefined。 */
+    appProperties(): AppPropertiesPart | undefined;
+    /** 包根自定义文档属性，未声明时返回 undefined。 */
+    customProperties(): CustomPropertiesPart | undefined;
     /** 按主文档关系加载样式定义，未声明时返回 undefined。 */
     styles(): StylesPart | undefined;
     /** 按主文档关系加载编号定义与实例，未声明时返回 undefined。 */
@@ -106,11 +128,11 @@ export interface DocumentParts {
     theme(): ThemePart | undefined;
     /** 沿本包指定来源的 image 内部关系定位图片，不读图片字节。 */
     embeddedImage(source: Part, rId: string): Part;
-    /** 正文图片的嵌入目标，含所有兼容分支，按声明顺序保留重复引用。 */
+    /** 正文图片的嵌入目标，含所有兼容分支，跳过内容控件，按声明顺序保留重复引用。 */
     embeddedPictures(): readonly Part[];
-    /** 按正文声明顺序读取全部兼容分支中的普通图表，保留重复引用。 */
+    /** 按正文声明顺序读取全部兼容分支中的普通图表，跳过内容控件，保留重复引用。 */
     charts(): readonly ChartPart[];
-    /** 按正文声明顺序读取全部兼容分支中的扩展图表，保留重复引用。 */
+    /** 按正文声明顺序读取全部兼容分支中的扩展图表，跳过内容控件，保留重复引用。 */
     chartExs(): readonly ChartExPart[];
     /** 沿本包已加载图表的独立样式关系读取，未声明时返回 undefined。 */
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
@@ -149,6 +171,10 @@ function resolveDocumentPart(pkg: Package): Part {
 }
 
 type SingleRelError =
+    | 'INVALID_FONT_TABLE'
+    | 'INVALID_CUSTOM_XML'
+    | 'INVALID_APP_PROPERTIES'
+    | 'INVALID_CUSTOM_PROPERTIES'
     | 'INVALID_STYLES'
     | 'INVALID_NUMBERING'
     | 'INVALID_SETTINGS'
@@ -292,7 +318,26 @@ export class FDocument {
                 source,
             );
         };
+        const metadata = this.strict ? METADATA_STRICT_NS : METADATA_NS;
         this.parts = {
+            fontTable: this.singlePart(
+                metadata.fontTableRel,
+                'INVALID_FONT_TABLE',
+                parseFontTablePart,
+            ),
+            customXml: this.customXmlItems(metadata),
+            appProperties: this.singlePart(
+                metadata.extendedPropertiesRel,
+                'INVALID_APP_PROPERTIES',
+                parseAppPropertiesPart,
+                pkg,
+            ),
+            customProperties: this.singlePart(
+                metadata.customPropertiesRel,
+                'INVALID_CUSTOM_PROPERTIES',
+                parseCustomPropertiesPart,
+                pkg,
+            ),
             embeddedImage,
             embeddedPictures: graphicTargets(
                 document,
@@ -377,11 +422,38 @@ export class FDocument {
         };
     }
 
+    private customXmlItems(metadata: typeof METADATA_NS) {
+        let cached: readonly CustomXmlItemPart[] | undefined;
+        // 通用 XML 数据项不产生诊断，单独缓存以免覆盖同路径业务 Part 的诊断。
+        const byPath = new Map<string, CustomXmlItemPart>();
+        const loadItem = (part: Part): CustomXmlItemPart => {
+            const hit = byPath.get(part.path);
+            if (hit) return hit;
+            const item = parseCustomXmlItem(part);
+            const properties = this.singlePart(
+                metadata.customXmlPropsRel,
+                'INVALID_CUSTOM_XML',
+                parseCustomXmlPropertiesPart,
+                part,
+            )();
+            const result = { ...item, properties };
+            byPath.set(part.path, result);
+            return result;
+        };
+        return () => {
+            cached ??= this.rawPart
+                .relationships()
+                .filter((rel) => rel.type === metadata.customXmlRel)
+                .map((rel) => loadItem(this.resolvePart(rel.id, rel.type, 'INVALID_CUSTOM_XML')));
+            return cached;
+        };
+    }
+
     private resolvePart(
         rId: string,
         type: string | readonly string[],
         code: RelatedError,
-        source = this.rawPart,
+        source: Part | Package = this.rawPart,
     ): Part {
         const rel = source.relationship(rId);
         const path = rel && matchesType(type, rel.type) ? source.resolveRelTarget(rId) : undefined;
@@ -389,7 +461,7 @@ export class FDocument {
             throw relationshipError(
                 code,
                 `Expected internal relationship ${rId} of type ${type}`,
-                source.path,
+                'path' in source ? source.path : '/_rels/.rels',
             );
         const part = this.rawPackage.part(path);
         if (part === undefined)
@@ -429,7 +501,7 @@ export class FDocument {
         type: string | readonly string[],
         code: SingleRelError,
         parse: (part: Part) => T,
-        source = this.rawPart,
+        source: Part | Package = this.rawPart,
     ): () => T | undefined {
         let loaded = false;
         let cached: T | undefined;
@@ -440,7 +512,7 @@ export class FDocument {
                 throw relationshipError(
                     code,
                     `Duplicate relationships of type ${type}`,
-                    source.path,
+                    'path' in source ? source.path : '/_rels/.rels',
                 );
             const [rel] = matches;
             if (rel) cached = this.store.load(this.resolvePart(rel.id, type, code, source), parse);

@@ -13,6 +13,7 @@ import {
     type RunTrackChange,
     readRunLevelMarkup,
 } from './run-track-change.js';
+import { type SdtBlock, readSdt } from './sdt.js';
 import { type SectionProperties, readSectionProperties } from './section-props.js';
 import { type TableCellProperties, readTableCellProperties } from './table-props.js';
 import { type Table, readTable } from './table.js';
@@ -42,11 +43,10 @@ export interface TableBlock {
 export type BodyBlock =
     | ParagraphBlock
     | TableBlock
+    | SdtBlock
     | CommentRangeMarker
     | MoveRangeMarker
     | RunTrackChange;
-
-const SKIPPED = new Set(['customXml', 'sdt', 'altChunk']);
 
 interface Blocks {
     readonly blocks: readonly BodyBlock[];
@@ -66,13 +66,19 @@ export function readBlockContainer(
 export function readBlockContainer(
     r: XmlReader,
     host: WordHost,
-    parent: 'hdr' | 'ftr' | 'comment' | 'footnote' | 'endnote',
+    parent: 'sdtContent',
+    depth: number,
 ): Blocks;
-/** EG_BlockLevelElts 前仅单元格可带 tcPr，后仅正文可带 sectPr。 */
 export function readBlockContainer(
     r: XmlReader,
     host: WordHost,
-    parent: 'body' | 'tc' | 'hdr' | 'ftr' | 'comment' | 'footnote' | 'endnote',
+    parent: 'hdr' | 'ftr' | 'comment' | 'footnote' | 'endnote',
+): Blocks;
+/** 块级 sdtContent 使用 EG_ContentBlockContent，其余宿主使用 EG_BlockLevelElts。 */
+export function readBlockContainer(
+    r: XmlReader,
+    host: WordHost,
+    parent: 'body' | 'tc' | 'sdtContent' | 'hdr' | 'ftr' | 'comment' | 'footnote' | 'endnote',
     depth = 0,
 ): Blocks & {
     readonly sectPr?: SectionProperties | undefined;
@@ -103,15 +109,24 @@ export function readBlockContainer(
             return;
         }
         hasContent = true;
+        if (math || name === 'customXml' || (name === 'altChunk' && parent !== 'sdtContent'))
+            return;
         if (name === 'p')
             blocks.push({ type: 'paragraph', paragraph: readParagraph(r, host, tag) });
         else if (name === 'tbl')
             blocks.push({ type: 'table', table: readTable(r, host, depth + 1) });
+        else if (name === 'sdt')
+            blocks.push(
+                readSdt(
+                    r,
+                    host,
+                    (nested) => readBlockContainer(r, nested, 'sdtContent', depth).blocks,
+                ),
+            );
         else if (RUN_LEVEL_ELEMENTS.has(name)) {
             const item = readRunLevelMarkup(r, host, tag);
             if (item) blocks.push(item);
-        } else if (!math && !SKIPPED.has(name))
-            invalid(host, `Unexpected <w:${name}> in <w:${parent}>`);
+        } else invalid(host, `Unexpected <w:${name}> in <w:${parent}>`);
     });
     if (parent === 'tc') {
         if (!hasContent && !hasAlternateContent) invalid(host, 'Missing block content in <w:tc>');

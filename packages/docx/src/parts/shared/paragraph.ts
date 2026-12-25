@@ -47,19 +47,19 @@ const MAX_DEPTH = 32;
 export function readParagraph(r: XmlReader, host: WordHost, tag: XmlStartTag): Paragraph {
     const paraId = optional(host, tag, 'paraId', parseLongHex, W14_NS);
     const textId = optional(host, tag, 'textId', parseLongHex, W14_NS);
-    const paragraph: Mutable<Paragraph> = readContainer(r, host, 'p', 0);
+    const paragraph: Mutable<Paragraph> = readContainer(r, host, 'p');
     if (paraId !== undefined) paragraph.paraId = paraId;
     if (textId !== undefined) paragraph.textId = textId;
     return paragraph;
 }
 
-/** 三种容器共享 EG_PContent，仅段落和 Transitional 简单域有各自的可选前导元素。 */
-function readContainer(
+/** 行内容器共享 EG_PContent，仅段落和 Transitional 简单域有各自的可选前导元素。 */
+export function readContainer(
     r: XmlReader,
     host: WordHost,
-    parent: 'p' | 'hyperlink' | 'fldSimple',
-    depth: number,
+    parent: 'p' | 'hyperlink' | 'fldSimple' | 'sdtContent',
 ): Paragraph {
+    const depth = host.inlineDepth ?? 0;
     if (depth > MAX_DEPTH) invalid(host, `Inline nesting exceeds ${MAX_DEPTH} levels`);
     const content: ParagraphContent[] = [];
     let pPr: ParagraphProperties | undefined;
@@ -91,7 +91,8 @@ function readContainer(
                     tgtFrame: tag.attr('tgtFrame', host.ns),
                     docLocation: tag.attr('docLocation', host.ns),
                     history: optional(host, tag, 'history', parseOnOff),
-                    content: readContainer(r, host, 'hyperlink', depth + 1).content,
+                    content: readContainer(r, { ...host, inlineDepth: depth + 1 }, 'hyperlink')
+                        .content,
                 });
                 break;
             case 'fldSimple':
@@ -100,7 +101,8 @@ function readContainer(
                     instr: required(host, tag, 'instr', String),
                     fldLock: optional(host, tag, 'fldLock', parseOnOff),
                     dirty: optional(host, tag, 'dirty', parseOnOff),
-                    content: readContainer(r, host, 'fldSimple', depth + 1).content,
+                    content: readContainer(r, { ...host, inlineDepth: depth + 1 }, 'fldSimple')
+                        .content,
                 });
                 break;
             case 'subDoc':
