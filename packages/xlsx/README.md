@@ -175,6 +175,11 @@ All reads enter through `openWorkbook(bytes, options?)` (`maxUncompressedBytes` 
 | `xl/externalLinks/externalLink*.xml` | `wb.parts.externalLinks()` | `ExternalLinkPart` |
 | `xl/ctrlProps/ctrlProp*.xml` | `ws.parts.formControlProperties(rId?)` | `FormControlPropertiesPart` |
 | `xl/drawings/drawing*.xml` | `ws.parts.drawing()` / `cs.parts.drawing()` / `ws.parts.drawingHF()` / `cs.parts.drawingHF()` | `DrawingPart` |
+| `xl/diagrams/data*.xml` | `ws.parts.diagramData()` / `cs.parts.diagramData()` | `DiagramDataPart` |
+| `xl/diagrams/drawing*.xml` | `ws.parts.diagramDrawings()` / `cs.parts.diagramDrawings()` | `DiagramDrawingPart` |
+| `xl/diagrams/layout*.xml` | `ws.parts.diagramLayouts()` / `cs.parts.diagramLayouts()` | `DiagramLayoutPart` |
+| `xl/diagrams/colors*.xml` | `ws.parts.diagramColors()` / `cs.parts.diagramColors()` | `DiagramColorsPart` |
+| `xl/diagrams/quickStyle*.xml` | `ws.parts.diagramQuickStyles()` / `cs.parts.diagramQuickStyles()` | `DiagramQuickStylePart` |
 | `xl/theme/theme*.xml` | `wb.parts.theme()` | `ThemePart` |
 | `xl/charts/chart*.xml` | `ws.parts.charts()` / `cs.parts.charts()` | `ChartPart` |
 | `xl/charts/chartEx*.xml` | `ws.parts.chartExs()` / `cs.parts.chartExs()` | `ChartExPart` |
@@ -196,6 +201,7 @@ For `t="d"`, `cell.value` returns an Excel serial number using the workbook’s 
 - **No XF inheritance or dynamic style overlay**: `cell.style()` resolves the single `cellXfs` record for that coordinate without applying `cellStyleXfs` inheritance, conditional formatting, or table styles. `numFmt.formatCode` checks explicit definitions and the universal OOXML built-in table only, independent of host locale.
 - **Standard vs. x14 rules**: `ws.dataValidations()` / `ws.conditionalFormattings()` (and the corresponding `FCell` helpers) cover both standard and standalone `x14` rules, discriminated by `source: 'standard' | 'x14'`. Sparklines live under `ws.parts.worksheet.extLst`.
 - For **chart theme overrides**, pass an ordinary chart or ChartEx from this workbook to `wb.parts.chartThemeOverride(chart)`. The method reads the override without merging it with the workbook theme. It returns `undefined` if the chart has no override relationship.
+- The five **SmartArt** methods on `ws.parts` and `cs.parts` follow all compatibility branches of the main drawing in declaration order, including repeated references. `diagramDrawings()` reads the saved drawing cache without computing a layout. Header and footer drawings are excluded.
 - **MCE branch folding**: `drawingObjects()` returns only the effective branch matched by supported namespaces. Inspect `ws.parts.drawing()?.anchors` or `ws.parts.charts()` / `chartExs()` to examine all raw `mc:Choice` and `mc:Fallback` branches.
 - **Omitted vs. explicit values**: Omitted optional attributes remain `undefined` in Part Models. Use `declaredStyle()` instead of `style()` when checking whether a cell, row, or column explicitly declares a style index.
 
@@ -204,7 +210,7 @@ For `t="d"`, `cell.value` returns an Excel serial number using the workbook’s 
 Malformed structures, broken references, and invalid coordinates fail fast with typed errors:
 
 - **`XlsxError`** (`code: XlsxErrorCode`, `path?`, `cellRef?`, `cause?`): SpreadsheetML domain errors. `DrawingMlError` raised inside a drawing host is wrapped as `XlsxError('INVALID_DRAWING', { cause })`; shared-formula expansion syntax errors are wrapped as `XlsxError('INVALID_FORMULA', { cause })`.
-- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme and chart entry points (`theme()`, `charts()`/`chartExs()`, `chartDrawing()`, `chartStyle()`, `chartColorStyle()`, `chartThemeOverride()`, `frame.chart()`/`chartEx()`, and theme-color resolution).
+- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by SmartArt methods (`parts.diagram*()`) and theme and chart entry points (`theme()`, `charts()`/`chartExs()`, `chartDrawing()`, `chartStyle()`, `chartColorStyle()`, `chartThemeOverride()`, `frame.chart()`/`chartEx()`, and theme-color resolution).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.
 

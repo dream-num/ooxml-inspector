@@ -36,10 +36,12 @@ import type {
 } from '../parts/drawing/index.js';
 
 const EXTENSION_NAMESPACES = [
-    // ChartEx 载荷及 Excel 原生 Requires（cx1 / cx2）
+    // ChartEx 载荷及 Choice 的 Requires 命名空间
     DRAWINGML_CHART_EX_NS,
     'http://schemas.microsoft.com/office/drawing/2015/9/8/chartex',
     'http://schemas.microsoft.com/office/drawing/2015/10/21/chartex',
+    'http://schemas.microsoft.com/office/drawing/2016/5/10/chartex',
+    'http://schemas.microsoft.com/office/drawing/2016/5/13/chartex',
     // 已建模的时间线图框载荷（tsle）
     TIMESLICER_NS,
     // 切片器载荷、规范声明 URI 及表格切片器 Requires（sle15）

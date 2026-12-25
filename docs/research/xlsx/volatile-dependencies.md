@@ -54,18 +54,17 @@ Excel 新增 `xl/volatileDependencies.xml`，在 `[Content_Types].xml` 中以 `O
 
 ### 边界输入读取与重存
 
-另一份 Excel 保存的工作簿在同一工作表（`s="1"`）上含三个 RTD 单元格和一个 CUBEVALUE 单元格。分别在独立副本的 `xl/volatileDependencies.xml` 中改写主题缓存，以下四种输入均无修复弹窗。
+以同份[工作簿文档属性样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/document-properties.xlsx)的副本为母本，在 `sheetId="1"` 的工作表写入四个公式：`A1` 为 `=RTD("prog.rtd","srv1","t1")`、`A2` 为 `=RTD("prog.rtd","srv1","t2")`、`A3` 为 `=RTD("prog.rtd","","t3")`、`A4` 为 `=CUBEVALUE("ThisWorkbookDataModel","[Measures].[Sales]")`，经 Excel 重存得到含 `xl/volatileDependencies.xml` 的基准件。再在独立副本中分别改写对应 `<tp>` 的 `t` 与 `<v>`，以下四组输入均无修复弹窗：
 
-| `tp/@t` | `v` 文本 |
-| --- | --- |
-| 省略 | `42.5` |
-| `n` | `42.5` |
-| `b` | `1` |
-| `s` | `hello` |
+| 修改目标 | `tp/@t` | `v` 文本 |
+| --- | --- | --- |
+| `t1` 主题 | 省略 | `42.5` |
+| `t1` 主题 | `n` | `42.5` |
+| `t2` 主题与 `t3` 主题（同一副本） | `b` / `s` | `1` / `hello` |
 
 在没有可用 RTD 或 OLAP 服务器的 macOS 环境下，Excel 重算并在重存时写回 `t="e"` 和 `<v>#N/A</v>`。两类 `volType`、`main/@first`、空 `<stp/>`、其余子主题字符串以及各 `tr` 的坐标和 `s="1"` 均保留。重存结果无法区分输入时省略 `t` 与显式声明 `t="n"`。
 
-另一个合成输入将 `tr` 的 `s="1"` 换为 `i="1"`。Excel 弹出修复提示，取消后未保存。
+另以[工作簿文档属性样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/document-properties.xlsx)的副本在 `A1` 写入 `=RTD("test.rtd","","TopicA")` 并注入含 `<tr r="A1" i="1"/>`（将属性 `s` 写为 `i`）的 `xl/volatileDependencies.xml`，Excel 打开时弹出修复提示，取消后未保存。
 
 ## 未实测范围
 

@@ -1,6 +1,6 @@
 # 绘图与工作表控件 Part Model 专题设计
 
-本文档记录 `DrawingPart`、图表按需加载边界、`WorksheetPart.oleObjects`、`WorksheetPart.controls` 与 `FormControlPropertiesPart` 中**超出通用约定**的 MCE 保留规则、刻意偏离与加载隔离边界。绘图对象高层门面（`FDrawingObject` 与 MCE 自动折叠）见 [../facade/drawing.md](../facade/drawing.md)，内部 DrawingML 基元与图表解析见 [../../drawingml/README.md](../../drawingml/README.md)。
+本文档记录 `DrawingPart`、图表和 SmartArt 图示按需加载边界、`WorksheetPart.oleObjects`、`WorksheetPart.controls` 与 `FormControlPropertiesPart` 中**超出通用约定**的 MCE 保留规则、刻意偏离与加载隔离边界。绘图对象高层门面（`FDrawingObject` 与 MCE 自动折叠）见 [../facade/drawing.md](../facade/drawing.md)，内部 DrawingML 基元与图表解析见 [../../drawingml/README.md](../../drawingml/README.md)。
 
 ## 1. 绘图（`DrawingPart`）与图表按需加载
 
@@ -13,6 +13,18 @@
   - `wb.parts.chartStyle(chart)` 与 `wb.parts.chartColorStyle(chart)` 接收本工作簿图表实例，独立匹配规范 2012 与原生样张 2011 关系 URI（无匹配返回 `undefined`，多条/外部/目标缺失或跨工作簿图表抛 `INVALID_CHART`）。
   - `wb.parts.chartThemeOverride(chart)` 只接受本工作簿已缓存的普通图表或 ChartEx 实例，否则抛 `INVALID_CHART`。沿图表自己的 `themeOverride` 关系读取独立的 `ThemeOverridePart`。匹配 Transitional 和 Strict 两种 URI，无匹配时缓存并返回 `undefined`。
   - 多条主题覆盖关系、外部目标、目标缺失或覆盖声明非法时，调用处抛 `INVALID_THEME`，XML 语法错误保留为 `cause`。失败不缓存。成功后由 `PartStore` 按规范化目标路径复用实例并汇总诊断。读取覆盖不加载或合并工作簿主题、图表样式与配色，也不应用 `clrMapOvr`。Excel 重存证据仅覆盖[使用 Transitional 关系的普通图表](../../../research/drawingml/theme.md#普通图表主题覆盖的边界输入读取与重存)。
+
+### SmartArt 图示
+
+`DrawingGraphic.diagramRelIds` 按声明顺序保留 `a:graphicData` 的直接子元素 `dgm:relIds`。图示和关系命名空间跟随 `xdr:wsDr` 的 Strict / Transitional 变体。重复声明和显式空串均保留，无声明时返回空数组。读取绘图时不查关系表。
+
+根据 [Excel for Mac 单属性缺失实测](../../../research/xlsx/diagram.md)，缺少 `r:dm` 按第 4 级抛出 `XlsxError('INVALID_DRAWING')`。同一图示命名空间下的非法子元素也抛出该错误。缺少 `r:lo`、`r:qs` 或 `r:cs` 时按第 3 级逐项保留 `undefined`，在 `DrawingPart.diagnostics` 中分别记录 `MISSING_REQUIRED_ATTRIBUTE`，元素名为 `relIds`，属性名不带前缀。多项同时缺失沿用逐项处理规则，Excel 实测仅覆盖单项缺失。
+
+工作表和图表工作表的 `.parts` 共用五个[图示 Part Model](../../drawingml/diagrams.md) 加载入口。只遍历主绘图 `drawing()`，按锚点与组合图形的文档顺序递归读取，所有 `Choice` 在前，`Fallback` 在后。保留重复引用，不扫描孤立关系或 `drawingHF()`。工作表无主绘图或没有相应声明时返回 `[]`。
+
+- `diagramData()`、`diagramLayouts()`、`diagramQuickStyles()`、`diagramColors()` 分别沿 `dm`、`lo`、`qs`、`cs` 读取，跳过省略属性。四种关系类型均匹配 Strict 与 Transitional。
+- `diagramDrawings()` 依次遍历 `diagramData()` 的根扩展列表，仅取 `type === 'dataModelExt'` 的 `relId`。与前四种关系一样，在 `drawing.rawPart` 的关系表（如 `xl/drawings/_rels/drawing1.xml.rels`）解引用。只接受 `http://schemas.microsoft.com/office/2007/relationships/diagramDrawing`，不查页签或图示数据的关系表。
+- 关系缺失、类型不符或指向外部时抛出带主绘图路径的 `DrawingMlError('INVALID_DRAWING')`。悬空目标或非法图示声明报告目标路径，畸形 XML 原样透出 `XmlError`。每个入口在全部成功后按页签缓存结果数组，失败可重试。工作簿按规范化路径复用同类部件，`wb.diagnostics()` 汇总已加载的绘图与图示诊断。
 
 ### 页眉页脚绘图
 
