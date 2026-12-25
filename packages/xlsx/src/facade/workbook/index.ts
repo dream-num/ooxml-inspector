@@ -59,7 +59,7 @@ import {
 } from '../../parts/volatile-dependencies/index.js';
 import { parseWorkbookPart } from '../../parts/workbook/index.js';
 import type { DefinedName, SheetState, WorkbookPart } from '../../parts/workbook/index.js';
-import { parseWorksheetPart } from '../../parts/worksheet/index.js';
+import { parseWorksheetPartWithVariant } from '../../parts/worksheet/index.js';
 import type { WorksheetPart } from '../../parts/worksheet/index.js';
 import { parseXmlMapsPart } from '../../parts/xml-maps/index.js';
 import type { XmlMapsPart } from '../../parts/xml-maps/model.js';
@@ -837,13 +837,18 @@ export class FWorkbook {
             if (entry.part === undefined) {
                 return undefined;
             }
-            const parsed = this.store.load(entry.part, parseWorksheetPart);
+            const parsed = this.store.loadWith(
+                entry.part,
+                parseWorksheetPartWithVariant,
+                (value) => value.worksheet,
+            );
             const ws = new FWorksheet(
                 entry.tab.tabIndex,
                 entry.tab.name,
                 entry.tab.sheetId,
                 entry.tab.state,
-                parsed,
+                parsed.worksheet,
+                parsed.namespace,
                 this.styleLookup,
                 this.date1904,
                 () => this.sharedStrings(),

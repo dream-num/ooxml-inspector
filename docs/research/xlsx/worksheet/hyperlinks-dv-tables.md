@@ -42,7 +42,7 @@
 
 - 外部超链接（`D1`）通过 `r:id="rId1"` 指向 `sheet1.xml.rels` 中的 `TargetMode="External"` 关系；工作簿内部跳转（`D2`）不写 `r:id`，直接写 `location="Main!A1"` 与 `display="Jump A1"`。
 - `between` 运算符等于 XSD 默认值，Excel 写出 `type="whole"` 的区间验证时省略 `operator` 属性，同时写出 `<formula1>` 与 `<formula2>`。
-- 列表验证的字面选项串在 `<formula1>` 内保留外层双引号（`"Yes,No,Maybe"`）。跨表数据验证（`x14:dataValidations`）另见 [x14-data-validations.md](./x14-data-validations.md)。
+- 列表验证的字面选项串在 `<formula1>` 内保留外层双引号（`"Yes,No,Maybe"`）。跨表数据验证（`x14:dataValidations`）另见 [x14-data-validations.md](./x14-data-validations.md)，标准规则的列表文本与兼容性分支另见 [data-validation-x12ac.md](./data-validation-x12ac.md)。
 
 ### 超链接的标识与关系编号
 
@@ -84,4 +84,4 @@
 
 ## 未实测范围
 
-Windows Excel、Excel for the Web、Strict 原生写出、跨工作簿复制超链接、非法超链接标识的重存、数据验证的非法标识与边界输入重存、`dataValidations.disablePrompts` / `xWindow` / `yWindow`、`dataValidation.showDropDown`（规范中 `showDropDown="1"` 实际隐藏下拉箭头）、`imeMode` 以及非连续多区间 `sqref` 均未实测。
+Windows Excel、Excel for the Web、Strict 原生写出、跨工作簿复制超链接、非法超链接标识的重存、数据验证的非法标识及除 `count`、缺失 `xr:uid` 与 `x12ac:list` / 兼容性分支外的其他边界输入重存、`dataValidations.disablePrompts` / `xWindow` / `yWindow`、`dataValidation.showDropDown`（规范中 `showDropDown="1"` 实际隐藏下拉箭头）、`imeMode` 以及非连续多区间 `sqref` 均未实测。

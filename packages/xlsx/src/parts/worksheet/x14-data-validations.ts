@@ -1,16 +1,14 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { parseX14DataValidationSqref } from '../../common/cell-ref.js';
-import { XlsxError } from '../../errors.js';
-
+import { X12AC_NS } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
+import { XlsxError } from '../../errors.js';
 import {
     type DataValidation,
     readDataValidationAttributes,
     readDataValidationsAttributes,
 } from './data-validations.js';
 import { X14, XM, type XmSqref, invalid, readSingleChild, readXmSqref } from './x14-common.js';
-
-const X12AC = 'http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac';
 
 /**
  * 工作表数据验证扩展（[MS-XLSX] §2.6.3）。count 保留文件声明，规则按文档顺序排列。
@@ -33,10 +31,10 @@ export interface X14DataValidationsExtension {
  * 两个公式可独立省略，仅读到 formula2 时仍保留在原字段。
  * @public
  */
-export interface X14DataValidation extends Omit<DataValidation, 'sqref' | 'formula1' | 'formula2'> {
+export interface X14DataValidation
+    extends Omit<DataValidation, 'sqref' | 'formula1' | 'formula2' | 'alternateContent'> {
     /** 保留 xm:sqref 原文与跟踪属性，目标可以是区域列表或单独的 #REF!。 */
     readonly sqref: XmSqref;
-    readonly list: string | undefined;
     readonly formula1: { readonly f: string } | undefined;
     readonly formula2: { readonly f: string } | undefined;
 }
@@ -84,7 +82,7 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14DataValidati
                 );
             }
         } else if (
-            child.namespace === X12AC &&
+            child.namespace === X12AC_NS &&
             child.name === 'list' &&
             list === undefined &&
             !formula1 &&

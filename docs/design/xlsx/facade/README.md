@@ -334,7 +334,14 @@ export class FCell {
 
 当 x14 规则的 [`xm:sqref` 单独声明 `#REF!`](../../../research/xlsx/worksheet/x14-data-validations.md#失效的目标引用) 时，`ws.dataValidations()` 仍按原序返回该规则，保留 `sqref` 原文，`ranges` 为空数组。任何单元格的 `dataValidations()` 都不会命中该规则。公式中的 `#REF!` 不影响目标区域。
 
-`source` 为 `standard` 时，`partModel` 为 `DataValidation`。为 `x14` 时，`partModel` 为 `X14DataValidation`，可经 `partModel.sqref` 查看跟踪属性。两者均保留 `uid`、提示和错误文本，`formula1`、`formula2` 直接取标准公式或 x14 内的 `xm:f` 文本，不求值。`list` 仅取 x14 的 `x12ac:list` 文本。
+`source` 为 `standard` 时，`partModel` 为 `DataValidation`，可核对[直接声明与全部兼容性分支](../parts/workbook-and-worksheet.md#3-工作表数据与高级区块)。`FDataValidation` 按 [ECMA-376 Part 3 §10.2.1–3 与实测](../../../research/xlsx/worksheet/data-validation-x12ac.md)选择首个 `Requires` 中所有 URI 均受支持的 `Choice`。无匹配时取 `Fallback`，缺少回退时视为空。仅支持以下命名空间：
+
+- 工作表根元素实际使用的 SpreadsheetML 主命名空间，Transitional 为 `http://schemas.openxmlformats.org/spreadsheetml/2006/main`，Strict 为 `http://purl.oclc.org/ooxml/spreadsheetml/main`。解析工作表时一并缓存该 URI，无需构建 XML Tree。
+- `x12ac` 扩展命名空间 `http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac`。
+
+`list`、`formula1`、`formula2` 分别优先取选中分支的声明，分支省略的字段沿用直接声明。空串仍是显式声明。例如回退分支中的 `formula1` 可以和直接声明的 `formula2` 共同生效。命中仅含列表的分支时，不从回退分支补入公式。
+
+`source` 为 `x14` 时，`partModel` 为 `X14DataValidation`，可经 `partModel.sqref` 查看跟踪属性，两个公式取自对应的 `xm:f`。两类规则均保留 `uid`、提示和错误文本，公式不求值，`list` 保留 `x12ac:list` 的引号和分隔符，不拆分列表项。
 
 省略的 `type`、`operator`、`errorStyle`、`imeMode` 分别补为 `none`、`between`、`stop`、`noControl`。`allowBlank`、`showDropDown`、`showInputMessage`、`showErrorMessage` 默认为 `false`，`showDropDown` 不取反。原始省略状态保留在 `partModel`。
 

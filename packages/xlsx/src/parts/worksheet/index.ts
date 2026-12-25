@@ -148,7 +148,10 @@ export type {
 } from './data-consolidate.js';
 export type {
     DataValidation,
+    DataValidationAlternateContent,
+    DataValidationAlternateContentChoice,
     DataValidationErrorStyle,
+    DataValidationFormulaBranch,
     DataValidationImeMode,
     DataValidationOperator,
     DataValidations,
@@ -333,6 +336,14 @@ const beforeScenarios = new Set([
  * 通过 `XmlReader` 单遍流式解析工作表 Part 为忠实的 `WorksheetPart`。
  */
 export function parseWorksheetPart(part: Part): WorksheetPart {
+    return parseWorksheetPartWithVariant(part).worksheet;
+}
+
+/** 同步保留工作表根命名空间，供 Facade 选择兼容性分支。 */
+export function parseWorksheetPartWithVariant(part: Part): {
+    readonly worksheet: WorksheetPart;
+    readonly namespace: string;
+} {
     const bytes = part.bytes();
     const partPath = part.path;
     const ctx = new PartParseContext(partPath);
@@ -379,9 +390,10 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let tableParts: readonly TablePartRef[] | undefined;
     let extLst: readonly WorksheetExtension[] | undefined;
 
-    readXmlBytes(bytes, (r) => {
+    const namespace = readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
-        if (!isSpreadsheetTag(root, 'worksheet')) {
+        const hostNs = root.namespace;
+        if (!hostNs || !isSpreadsheetTag(root, 'worksheet')) {
             throw new XlsxError(
                 'INVALID_WORKSHEET',
                 `Expected root element <worksheet> in ${partPath}, got <${root.name}>`,
@@ -626,7 +638,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    dataValidations = readDataValidations(r, child, ctx);
+                    dataValidations = readDataValidations(r, child, ctx, hostNs);
                     break;
                 case 'hyperlinks':
                     if (hyperlinks !== undefined) {
@@ -838,9 +850,10 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     break;
             }
         });
+        return hostNs;
     });
 
-    return {
+    const worksheet: WorksheetPart = {
         ...createXmlPartBase(part, bytes, ctx.diagnostics()),
         uid,
         sheetPr,
@@ -881,6 +894,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         tableParts: tableParts ?? [],
         extLst: extLst ?? [],
     };
+    return { worksheet, namespace };
 }
 
 function readWorksheetRelRef(

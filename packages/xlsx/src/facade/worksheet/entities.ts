@@ -156,6 +156,7 @@ export interface WorksheetFacadeHost {
     readonly worksheet: FWorksheet;
     readonly path: string;
     readonly rawWorksheet: WorksheetPart;
+    readonly worksheetNamespace: string;
     createCell(row: number, col: number, ref?: string): FCell;
     resolveCellStyle(index: number | undefined): FStyle | undefined;
     resolveDifferentialStyle(index: number): FDifferentialStyle;

@@ -648,6 +648,87 @@ describe('integration: XLSX fixtures', () => {
         ]);
     });
 
+    describe('标准列表验证的直接声明与兼容性分支', () => {
+        const colors = '"Red,Blue","Gold"';
+        const yesNo = '"Yes,No"';
+        const list = `<x12ac:list>${colors}</x12ac:list>`;
+        const formula = `<formula1>${yesNo}</formula1>`;
+        const x12ac = 'http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac';
+
+        function readRule(content: string) {
+            const files = unzipSync(
+                loadFixture('excel-native/worksheet/validation-local-list.xlsx'),
+            );
+            const key = 'xl/worksheets/sheet2.xml';
+            const bytes = files[key];
+            assert.isDefined(bytes);
+            files[key] = strToU8(
+                strFromU8(bytes)
+                    .replace(
+                        '<dataValidation ',
+                        `<dataValidation xmlns:x12ac="${x12ac}" xmlns:alt="urn:unsupported" `,
+                    )
+                    .replace(formula, content),
+            );
+            const ws = openWorkbook(zipSync(files)).worksheet('Entry');
+            assert.isDefined(ws);
+            const [rule] = ws.cell('A2').dataValidations();
+            assert(rule?.source === 'standard');
+            expect(rule.sqref).toBe('A2:A4');
+            for (const cell of ['B2', 'B3', 'B4']) {
+                expect(ws.cell(cell).dataValidations()).toMatchObject([
+                    {
+                        source: 'standard',
+                        sqref: 'B2:B4',
+                        list: undefined,
+                        formula1: yesNo,
+                        partModel: {
+                            list: undefined,
+                            formula1: yesNo,
+                            alternateContent: undefined,
+                        },
+                    },
+                ]);
+            }
+            return rule;
+        }
+
+        const listOnly = { list: colors, formula1: undefined, formula2: undefined };
+        const formulaOnly = { list: undefined, formula1: yesNo, formula2: undefined };
+
+        it.each([
+            { requires: 'x12ac', uri: x12ac, expected: listOnly },
+            { requires: 'alt', uri: 'urn:unsupported', expected: formulaOnly },
+        ])(
+            '按 Requires="$requires" 选择 A2:A4 的列表来源，保留全部分支',
+            ({ requires, uri, expected }) => {
+                const rule = readRule(`<mc:AlternateContent>
+                <mc:Choice Requires="${requires}">${list}</mc:Choice>
+                <mc:Fallback>${formula}</mc:Fallback>
+            </mc:AlternateContent>`);
+                expect(rule).toMatchObject(expected);
+                expect(rule.partModel).toMatchObject({
+                    list: undefined,
+                    formula1: undefined,
+                    formula2: undefined,
+                });
+                expect(rule.partModel.alternateContent).toStrictEqual({
+                    choices: [{ requires, requiresNamespaces: [uri], ...listOnly }],
+                    fallback: formulaOnly,
+                });
+            },
+        );
+
+        it.each([
+            { content: list, expected: listOnly },
+            { content: formula, expected: formulaOnly },
+        ])('A2:A4 直接声明 $content 时保留原字段', ({ content, expected }) => {
+            const rule = readRule(content);
+            expect(rule).toMatchObject(expected);
+            expect(rule.partModel).toMatchObject({ ...expected, alternateContent: undefined });
+        });
+    });
+
     it('首次读取含非法数据验证标识的工作表时报错', () => {
         const files = unzipSync(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
         const part = 'xl/worksheets/sheet2.xml';
