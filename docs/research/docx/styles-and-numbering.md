@@ -57,7 +57,7 @@ Part 1 §17.7.1–§17.7.9、§17.18.83、§22.9.2.7 及两套 XSD 的 `CT_Style
 2. `lvlText`、`lvlPicBulletId`。前者的 `w:val` 可省略，省略按空串。普通编号用 `%1` 等从 1 起的占位符，忽略超出当前级别的引用。`bullet` 按字面使用文本。可选 `w:null` 表示空字符，`w:val` 有内容时忽略该开关。后者按 `w:val` 引用图片项目符号。
 3. 仅 Transitional 可在此插入 `legacy`。随后是 `lvlJc`、`pPr`、`rPr`。`lvlJc` 的 `w:val` 必填，Strict 的 `ST_Jc` 包括 `start`、`center`、`end` 等，Transitional 另允许 `left`、`right`。省略元素时从左到右段落左对齐，从右到左段落右对齐。最后两项分别控制编号段落和编号符号的格式。
 
-`w:lvlOverride` 必填 `w:ilvl`，依次可含 `w:startOverride`（必填整数 `w:val`）和 `w:lvl` 各一次。正文段落通过 `w:pPr/w:numPr` 中依次可选的 `w:ilvl`、`w:numId` 引用级别和实例，两者出现时均须给出 `w:val`。§17.9.18 明确段落引用值 0 表示移除该层编号属性，不能用它引用实例。抽象定义标识 0 不受此规则限制。
+`w:lvlOverride` 必填 `w:ilvl`，依次可含 `w:startOverride`（必填整数 `w:val`）和 `w:lvl` 各一次；Part 1 §17.9.8 规定当 `w:lvlOverride/@w:ilvl` 与其子元素 `w:lvl/@w:ilvl` 取值不一致时，以父级 `w:lvlOverride/@w:ilvl` 为准（Word 实际显示行为未实测）。正文段落通过 `w:pPr/w:numPr` 中依次可选的 `w:ilvl`、`w:numId` 引用级别和实例，两者出现时均须给出 `w:val`。§17.9.18 明确段落引用值 0 表示移除该层编号属性，不能用它引用实例。抽象定义标识 0 不受此规则限制。
 
 §17.9.15 要求实例引用基础抽象定义。XSD 检查子元素和属性，不检查目标存在性。规范未说明 Word 如何重建悬空引用或缺少标识的实例。
 

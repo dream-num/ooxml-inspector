@@ -57,7 +57,7 @@ Part 1 §20.1.2.2.16–§20.1.2.2.17 及 `CT_GraphicalObjectData` 要求 `a:grap
 | 载荷 | 声明与目标 |
 | --- | --- |
 | 图片 | Part 1 §15.2.14、§20.2.2.5、§20.1.8.13，Part 4 §13.1.14。`pic:pic` 依次含 `pic:nvPicPr`、`pic:blipFill`、`pic:spPr` 各一份。嵌入图片用 `pic:blipFill/a:blip/@r:embed` 引用 `image` 关系。XSD 中 `r:embed` 和外链用的 `r:link` 均可选，默认空串 |
-| [标准图表](../drawingml/chart.md) | Part 1 §14.2.1、§21.2.2.26–§21.2.2.27，Part 4 §12.1.1。全局 `c:chart` 的 `r:id` 必填，按 `chart` 关系找到 `c:chartSpace`，内容类型为 `application/vnd.openxmlformats-officedocument.drawingml.chart+xml`。其内部同名 `c:chart` 承载图表定义 |
+| [标准图表](../drawingml/chart.md) | Part 1 §14.2.1、§21.2.2.26–§21.2.2.27，Part 4 §12.1.1。全局 `c:chart` 的 `r:id` 必填，按 `chart` 关系找到 `c:chartSpace`，内容类型为 `application/vnd.openxmlformats-officedocument.drawingml.chart+xml`。其内部同名 `c:chart` 承载图表定义。**规范与 XSD 存在差异**：§14.2.1 规定 WordprocessingML 图表数据应存放在嵌入的 SpreadsheetML 包中，而两套图表 XSD 均将 `c:externalData` 设为可选并允许仅使用字面数据 `c:numLit` |
 | [扩展图表](../drawingml/chart-ex.md) | [MS-ODRAWXML §2.1.5](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/5d0d453e-adac-43be-a797-59b9916593dd)、[§2.24.1.1](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/820c131d-ab7c-42c1-8286-3373e44b6a76)、[§5.22](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/e2723b0a-9120-42a5-bd11-c252ccb13c1e)。`cx` 为 `http://schemas.microsoft.com/office/drawing/2014/chartex`，全局 `cx:chart` 必填 `r:id`，扩展 XSD 引用 2006 年关系命名空间。关系类型为 `http://schemas.microsoft.com/office/2014/relationships/chartEx`，目标根为 `cx:chartSpace`，内容类型为 `application/vnd.ms-office.chartex+xml` |
 
 ### 兼容分支的位置
@@ -109,7 +109,7 @@ Part 3 §10.2.1–§10.2.3、§13 规定 `mc` 绑定到 `http://schemas.openxmlf
 </wp:anchor>
 ```
 
-标准图表沿用行内图片的外框，把 `uri` 换成表中 Transitional 的 `c` 命名空间，载荷换成 `<c:chart r:id="ch"/>`。关系 `ch` 指向 `charts/chart1.xml`，唯一序列位于 `c:chartSpace/c:chart/c:plotArea/c:pieChart/c:ser`，`idx`、`order` 均为 0，`val/numLit` 中 `ptCount=2`，索引 0、1 的值依次为 1、2，无嵌入工作簿。
+标准图表沿用行内图片的外框，把 `uri` 换成表中 Transitional 的 `c` 命名空间，载荷换成 `<c:chart r:id="ch"/>`。关系 `ch` 指向 `charts/chart1.xml`，唯一序列位于 `c:chartSpace/c:chart/c:plotArea/c:pieChart/c:ser`，`idx`、`order` 均为 0，`val/numLit` 中 `ptCount=2`，索引 0、1 的值依次为 1、2，无嵌入工作簿（该合成输入满足 XSD 但未满足 §14.2.1 嵌入工作簿要求，本机 Word 仍可无报错打开并重存）。
 
 三份重存均补入 `w:rPr/w:noProof`、四边为 0 的 `wp:effectExtent`、空 `wp:cNvGraphicFramePr` 以及 `wp14:anchorId`、`wp14:editId`。外框尺寸、`docPr` 标识与名称不变。
 
