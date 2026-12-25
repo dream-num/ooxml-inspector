@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-面向测试、评测与导出检查的纯 TypeScript 只读 OOXML 检查总入口包，既提供高层语义查询，又无损保留底层 OOXML 细节。当前支持 SpreadsheetML（Excel，`.xlsx` / `.xlsm` / `.xltx`）与 PresentationML（PowerPoint，`.pptx` / `.pptm` / `.potx`）；WordprocessingML（Word，`.docx`）尚未支持。
+面向测试、评测与导出检查的纯 TypeScript 只读 OOXML 检查总入口包，既提供高层语义查询，又无损保留底层 OOXML 细节。当前支持 SpreadsheetML（Excel，`.xlsx` / `.xlsm` / `.xltx`）与 PresentationML（PowerPoint，`.pptx` / `.pptm` / `.potx`）。另支持 WordprocessingML（Word，`.docx`）主文档结构与背景颜色检查。
 
 ## 运行环境与依赖
 
@@ -51,9 +51,20 @@ for (const slide of pres.slides()) {
 }
 ```
 
+### 检查 Word 主文档（`.docx`）
+
+```ts
+import { readFileSync } from 'node:fs';
+import { openDocument } from 'ooxml-inspector';
+
+const doc = openDocument(readFileSync('report.docx'));
+console.log(doc.parts.document.hasBody, doc.parts.document.background);
+console.log(doc.parts.coreProperties()?.title);
+```
+
 ### 配置选项与错误处理
 
-`openWorkbook(bytes, options?)`、`openPresentation(bytes, options?)` 与 `openPackage(bytes, options?)` 均默认限制解压总字节数为 `200 MiB`（`maxUncompressedBytes`）。所有公开错误类均可直接从总入口导入：
+`openWorkbook(bytes, options?)`、`openPresentation(bytes, options?)`、`openDocument(bytes, options?)` 与 `openPackage(bytes, options?)` 均默认限制解压总字节数为 `200 MiB`（`maxUncompressedBytes`）。所有公开错误类均可直接从总入口导入：
 
 ```ts
 import {
@@ -83,15 +94,14 @@ try {
 
 | 入口 / 配套包 | 覆盖范围与用途 |
 | --- | --- |
-| `ooxml-inspector` | 导出 `openWorkbook`、`OpenWorkbookOptions`、`xlsx`、`openPresentation`、`OpenPresentationOptions`、`pptx`、`openPackage`、`OpenPackageOptions`、`opc`、`xml`、`formula`、`XlsxError`、`PptxError`、`DrawingMlError`、`OpcError`、`XmlError`、`FormulaError`、`PartDiagnostic`、`PartDiagnosticCode` |
+| `ooxml-inspector` | 导出 `openWorkbook`、`OpenWorkbookOptions`、`xlsx`、`openPresentation`、`OpenPresentationOptions`、`pptx`、`openDocument`、`OpenDocumentOptions`、`docx`、`openPackage`、`OpenPackageOptions`、`opc`、`xml`、`formula`、`XlsxError`、`PptxError`、`DocxError`、`DrawingMlError`、`OpcError`、`XmlError`、`FormulaError`、`PartDiagnostic`、`PartDiagnosticCode` |
 | `ooxml-inspector/xlsx` | 完整重导出 `@ooxml-inspector/xlsx` 全部公开符号与类型（支持 `.xlsx` / `.xlsm` / `.xltx`） |
 | `ooxml-inspector/pptx` | 完整重导出 `@ooxml-inspector/pptx` 全部公开符号与类型（支持 `.pptx` / `.pptm` / `.potx`） |
+| `ooxml-inspector/docx` | 完整重导出 `@ooxml-inspector/docx` 的公开符号与类型（`.docx`） |
 | `ooxml-inspector/opc` | 完整重导出 `@ooxml-inspector/opc` 全部公开符号与类型（ECMA-376 Part 2 OPC 容器） |
 | `ooxml-inspector/xml` | 完整重导出 `@ooxml-inspector/xml` 全部公开符号与类型（流式 `XmlReader` 与按需 `XmlDocument`） |
 | `ooxml-inspector/formula` | 完整重导出 `@ooxml-inspector/formula` 全部公开符号与类型（公式词法、只读 AST 与引用偏移） |
 | `@ooxml-inspector/*` | 仅需单一格式或单个基础包时可独立安装 |
-
-`.docx` 格式尚未支持。
 
 ## 许可
 

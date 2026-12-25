@@ -2,18 +2,18 @@
 
 [English](./README.md) | 中文
 
-面向程序化读取、单元测试、评测系统与导出检查的纯 TypeScript 只读 OOXML 检查库，既提供高层语义查询，又无损保留底层 OOXML 细节，支持 SpreadsheetML（Excel，`.xlsx` / `.xlsm` / `.xltx`）与 PresentationML（PowerPoint，`.pptx` / `.pptm` / `.potx`）。
+面向程序化读取、单元测试、评测系统与导出检查的纯 TypeScript 只读 OOXML 检查库，既提供高层语义查询，又无损保留底层 OOXML 细节，支持 SpreadsheetML（Excel，`.xlsx` / `.xlsm` / `.xltx`）与 PresentationML（PowerPoint，`.pptx` / `.pptm` / `.potx`）。另支持 WordprocessingML（Word，`.docx`）主文档结构与背景颜色检查。
 
 ## 核心特点
 
 - **三层渐进检查视图（Facade · Part Model · XML Tree）**：按检查粒度逐层下钻，兼顾易用性与协议级精度；未访问的关联 Part 不会提前解析。
 - **纯只读，无副作用**：专注准确读取与检查，不承担文件写入、公式求值或排版渲染。
 - **纯 TypeScript，无原生依赖**：仅依赖纯 JS 底层库（`saxes`、`fflate`），运行于 Node.js 20+、Bun 与现代浏览器。
-- **按标准严格分层**：`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/drawingml` → `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx`，结合 ECMA-376 与真实 Excel / PowerPoint 样张双重验证。
+- **按标准严格分层**：`@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/drawingml` → `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` / `@ooxml-inspector/docx`。解析规则依据 ECMA-376 和 Excel、PowerPoint、Word 实测档案。
 
 ## 快速开始
 
-安装总入口包 `ooxml-inspector`（单一格式也可直接安装 `@ooxml-inspector/xlsx` 或 `@ooxml-inspector/pptx`）：
+安装总入口包 `ooxml-inspector`（单一格式也可直接安装 `@ooxml-inspector/xlsx`、`@ooxml-inspector/pptx` 或 `@ooxml-inspector/docx`）：
 
 ```bash
 pnpm add ooxml-inspector
@@ -23,8 +23,8 @@ pnpm add ooxml-inspector
 
 | 视图 | 适用场景 | 入口 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 常见语义查询、坐标样式、公式展开、MCE 折叠与跨 Part 解引用 | `FWorkbook` / `FWorksheet` / `FCell` / `FDrawingObject`；`FPresentation` / `FSlide` / `FSlideObject` |
-| **Part Model**（1:1 OOXML） | 核对原始 OOXML 属性、读取未封装特性或 `<extLst>` 强类型/未知扩展 | `wb.parts.*`、`ws.parts.*`、`pres.parts.*`、`slide.parts.*` 与元素级 `.partModel` |
+| **Facade**（`F*` 高层语义） | 常见语义查询、坐标样式、公式展开、MCE 折叠与跨 Part 解引用 | `FWorkbook` / `FWorksheet` / `FCell` / `FDrawingObject`；`FPresentation` / `FSlide` / `FSlideObject` / `FDocument` |
+| **Part Model**（1:1 OOXML） | 核对原始 OOXML 属性、读取未封装特性或 `<extLst>` 强类型/未知扩展 | `wb.parts.*`、`ws.parts.*`、`pres.parts.*`、`slide.parts.*`、`doc.parts.*` 与元素级 `.partModel` |
 | **XML Tree & OPC** | 检查未建模区块、原始 `<mc:AlternateContent>` 或包内任意 Part | `xmlDocument()`（Part 级按需缓存）、`rawPackage` |
 
 ### 检查 Excel（`.xlsx` / `.xlsm` / `.xltx`）
@@ -59,7 +59,17 @@ for (const slide of pres.slides()) {
 }
 ```
 
-详细用法、Part 一览表与错误处理，见 [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md)、[`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) 与 [`@ooxml-inspector/pptx`](./packages/pptx/README.zh-CN.md)。
+### 检查 Word 主文档（`.docx`）
+
+```ts
+import { openDocument } from 'ooxml-inspector';
+
+const doc = openDocument(bytes);
+console.log(doc.parts.document.hasBody, doc.parts.document.background);
+console.log(doc.parts.coreProperties()?.title);
+```
+
+详细用法、Part 一览表与错误处理，见 [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md)、[`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md)、[`@ooxml-inspector/pptx`](./packages/pptx/README.zh-CN.md) 与 [`@ooxml-inspector/docx`](./packages/docx/README.zh-CN.md)。
 
 ## 与现有方案的差异
 
@@ -71,9 +81,10 @@ for (const slide of pres.slides()) {
 
 | 层级 | 包名 | 职责 |
 | --- | --- | --- |
-| 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层聚合入口（支持 `.xlsx` 与 `.pptx`，`.docx` 尚未支持） |
+| 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层聚合入口（支持 `.xlsx`、`.pptx` 与 `.docx`） |
 | 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`） |
 | 格式层 | [`@ooxml-inspector/pptx`](./packages/pptx/README.zh-CN.md) | PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口（`openPresentation`） |
+| 格式层 | [`@ooxml-inspector/docx`](./packages/docx/README.zh-CN.md) | Word（`.docx`）主文档只读检查入口（`openDocument`） |
 | 共享层（内部） | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.zh-CN.md) | 供格式包复用的 DrawingML（`a:` / `c:` / `cs:` / `cx:`）流式解析内部共享包 |
 | 基础层 | [`@ooxml-inspector/formula`](./packages/formula/README.zh-CN.md) | 零运行时依赖的 SpreadsheetML 公式包（词法扫描、只读 AST、无损引用偏移） |
 | 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器（ZIP 解包、Part、`[Content_Types].xml`、`*.rels`、`core.xml`） |
@@ -93,8 +104,8 @@ pnpm test        # 单元测试与真机 Excel / PowerPoint 样张集成测试
 
 - 领域术语表：[CONTEXT.md](./CONTEXT.md)
 - 整体架构与分层原则：[docs/design/architecture.md](./docs/design/architecture.md)
-- 模块设计：[xml](./docs/design/xml.md) · [opc](./docs/design/opc.md) · [formula](./docs/design/formula.md) · [drawingml](./docs/design/drawingml/README.md) · [xlsx](./docs/design/xlsx/README.md) · [pptx](./docs/design/pptx/README.md)
-- OOXML 规范调研与 Excel / PowerPoint 实测档案：[docs/research/README.md](./docs/research/README.md)
+- 模块设计：[xml](./docs/design/xml.md) · [opc](./docs/design/opc.md) · [formula](./docs/design/formula.md) · [drawingml](./docs/design/drawingml/README.md) · [xlsx](./docs/design/xlsx/README.md) · [pptx](./docs/design/pptx/README.md) · [docx](./docs/design/docx/README.md)
+- OOXML 规范调研与 Excel / PowerPoint / Word 实测档案：[docs/research/README.md](./docs/research/README.md)
 - 开发与协作指引：[AGENTS.md](./AGENTS.md)
 
 ## 许可

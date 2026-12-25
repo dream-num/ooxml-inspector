@@ -19,6 +19,14 @@ export type {
 } from '@ooxml-inspector/pptx';
 
 /**
+ * WordprocessingML（`.docx`）只读检查命名空间。
+ * @public
+ */
+export * as docx from '@ooxml-inspector/docx';
+export { DocxError, openDocument } from '@ooxml-inspector/docx';
+export type { OpenDocumentOptions } from '@ooxml-inspector/docx';
+
+/**
  * ECMA-376 Part 2 OPC 容器只读检查命名空间。
  * @public
  */
