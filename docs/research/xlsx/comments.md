@@ -80,7 +80,7 @@
 
 ### 批注属性的边界输入读取与重存
 
-在[批注与汇总行表格样张](../../../packages/xlsx/tests/fixtures/excel-native/tables/comments-and-totals.xlsx)的独立副本中，分别在 `xl/comments1.xml` 首条批注（A1）的 `</text>` 后插入 `<commentPr>`。有锚点的输入均使用起点 `(col=2, row=1)`、终点 `(col=4, row=5)`，四个坐标子元素均使用 Transitional 的 `http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing` 命名空间（最小输入偏移量均为 `0`，含全部 12 个属性的输入偏移量分别为 `10000`/`20000` 与 `30000`/`40000`）。
+在[批注与汇总行表格样张](../../../packages/xlsx/tests/fixtures/excel-native/tables/comments-and-totals.xlsx)的独立副本中，分别在 `xl/comments1.xml` 首条批注（A1）的 `</text>` 后插入 `<commentPr>`。有锚点的输入均使用起点 `(col=2, row=1)`、终点 `(col=4, row=5)`，四个坐标子元素均使用 Transitional 的 `http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing` 命名空间（最小输入偏移量均为 `0`，含全部 12 个 XSD 属性及含全部 15 个正文属性的输入偏移量分别为 `10000`/`20000` 与 `30000`/`40000`）。
 
 | 合成输入 | 打开与重存结果 |
 | --- | --- |
