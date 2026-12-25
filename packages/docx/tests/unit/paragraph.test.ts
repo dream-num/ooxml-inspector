@@ -27,8 +27,7 @@ function host(ns: string) {
 function paragraph(children: string, ns = word) {
     const context = host(ns);
     return readXml(`<w:p xmlns:w="${ns}" xmlns:rel="${context.relNs}">${children}</w:p>`, (r) => {
-        r.readRoot();
-        return readParagraph(r, context);
+        return readParagraph(r, context, r.readRoot());
     });
 }
 

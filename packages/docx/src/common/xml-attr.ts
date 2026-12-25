@@ -2,7 +2,7 @@ const MAX_UNSIGNED_LONG = '18446744073709551615';
 const MEASURE = /^-?[0-9]+(?:\.[0-9]+)?(?:mm|cm|in|pt|pc|pi)$/;
 
 /** 只裁剪 XML 1.0 的四个空白字符。 */
-function trimXmlWs(raw: string): string {
+export function trimXmlWs(raw: string): string {
     let start = 0;
     let end = raw.length;
     const ws = ' \t\r\n';
@@ -24,10 +24,16 @@ export function parseOnOff(raw: string | undefined, isStrict: boolean): boolean 
     return undefined;
 }
 
+/** ST_DecimalNumber 的原始十进制标识，保留符号和前导零。 */
+export function parseDecimalId(raw: string): string | undefined {
+    const value = trimXmlWs(raw);
+    return /^[+-]?[0-9]+$/.test(value) ? value : undefined;
+}
+
 /** xsd:integer 无固定位宽，超出安全整数范围时保留十进制字面量。 */
 export function parseDecimalNumber(raw: string): number | string | undefined {
-    const value = trimXmlWs(raw);
-    if (!/^[+-]?[0-9]+$/.test(value)) return undefined;
+    const value = parseDecimalId(raw);
+    if (value === undefined) return undefined;
     const n = Number(value);
     return Number.isSafeInteger(n) ? (n === 0 ? 0 : n) : value;
 }
@@ -108,4 +114,20 @@ export function parseMeasurementOrPercent(
 export function parseLongHex(raw: string): string | undefined {
     const value = trimXmlWs(raw);
     return /^[0-9a-fA-F]{8}$/.test(value) ? value : undefined;
+}
+
+/** ST_DateTime 沿用 xsd:dateTime，时区可省略，不换算时间。 */
+export function parseDateTime(raw: string): string | undefined {
+    const value = trimXmlWs(raw);
+    const match =
+        /^-?(\d{4}|[1-9]\d{4,})-(\d{2})-(\d{2})T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?|24:00:00(?:\.0+)?)(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))?$/.exec(
+            value,
+        );
+    if (!match || !match[1] || match[1] === '0000') return undefined;
+    // 任意位数年份的闰年判断只需要末四位。
+    const year = Number(match[1].slice(-4));
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const max = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][Number(match[2]) - 1];
+    const day = Number(match[3]);
+    return max !== undefined && day >= 1 && day <= max ? value : undefined;
 }

@@ -5,7 +5,7 @@
 本表仅反映当前主干的实现现状，按独立规范模块拆行，同时对照 **Part Model** 与 **Facade** 两层。
 
 > 概览（共 18 个模块）：
-> - **Part Model**：`✅ 3` ｜ `🟡 6` ｜ `⬜ 9`
+> - **Part Model**：`✅ 4` ｜ `🟡 6` ｜ `⬜ 8`
 > - **Facade**：`✅ 2` ｜ `🟡 3` ｜ `⬜ 9` ｜ `— 4`
 
 - 总览：[./README.md](./README.md)
@@ -23,7 +23,7 @@
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 正文结构（`body`） | 🟡 | ✅ | `body` 区分缺失与空正文。`blocks()`、`paragraphs()`、`tables()` 保留直属块顺序，`text()` 仅连接顶层段落；尚未建模块级 `w:sdt` 与修订/批注锚点 |
+| 正文结构（`body`） | 🟡 | ✅ | `body` 区分缺失与空正文。`blocks()`、`paragraphs()`、`tables()` 保留直属块顺序，`text()` 仅连接顶层段落；尚未建模块级 `w:sdt` 与修订 |
 | 段落与文本片段（`p` / `r` / 超链接 / 书签 / 域） | 🟡 | 🟡 | 保留核心属性和行内声明。`FParagraph.styleId` 读取直接样式，`text()` 展开片段兼容分支、链接与已有域结果，跳过绘图和修订，不求值域 |
 | 表格（`tbl` / `tblGrid` / `tr` / `tc`） | 🟡 | 🟡 | `rows()`、`cells()` 与 `blocks()` 保留嵌套层级。单元格 `text()` 只连接直属段落，`gridSpan` 省略时补 1，不推导纵向合并区域或布局；尚未建模表内 `w:sdt` 与修订 |
 
@@ -39,7 +39,7 @@
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 批注与现代线程批注（`comments` / `commentsExtended` / `commentsIds` / `commentsExtensible` / `people`） | ⬜ | ⬜ | 未建模，独立部件可通过 `rawPackage` 读取，正文锚点可通过 `xmlDocument()` 检查 |
+| 批注与现代线程批注（`comments` / `commentsExtended` / `commentsIds` / `commentsExtensible` / `people`） | ✅ | ⬜ | 按需读取五份 Part，保留批注块、块级和行内锚点、回复与完成声明、持久标识及人员，不组装线程或解析引用 |
 | 修订记录（`w:ins` / `w:del` / `w:moveFrom` / `w:moveTo` / `*PrChange`） | ⬜ | ⬜ | 未建模，可通过所属 Part 的 `xmlDocument()` 检查 |
 | 脚注与尾注（`footnotes` / `endnotes`） | ⬜ | ⬜ | 未建模，独立部件可通过 `rawPackage` 读取，正文引用可通过 `xmlDocument()` 检查 |
 

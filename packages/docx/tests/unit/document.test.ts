@@ -87,13 +87,15 @@ describe('DocumentPart', () => {
             <w:bookmarkStart/><w:p><w:pPr><w:sectPr/></w:pPr></w:p><w:tbl><w:tblPr/></w:tbl><w:p/>
             <w:bookmarkEnd/><w:customXml/><w:sdt/><w:proofErr/><w:permStart/><w:permEnd/>
             <w:ins/><w:del/><w:moveFrom/><w:moveTo/><w:customXmlMoveToRangeEnd/>
-            <w:commentRangeStart/><w:commentRangeEnd/><m:oMath/><m:oMathPara/><w:altChunk/>
+            <w:commentRangeStart w:id="1"/><w:commentRangeEnd w:id="1"/><m:oMath/><m:oMathPara/><w:altChunk/>
             <w:sectPr><w:pgSz/></w:sectPr></w:body>`),
         );
         expect(model.body?.blocks.map((block) => block.type)).toEqual([
             'paragraph',
             'table',
             'paragraph',
+            'commentRangeStart',
+            'commentRangeEnd',
         ]);
         expect(model.xmlDocument().findFirst('pgSz', word)?.rawStr()).toBe('<w:pgSz/>');
     });

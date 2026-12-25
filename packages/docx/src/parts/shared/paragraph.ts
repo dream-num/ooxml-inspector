@@ -1,7 +1,10 @@
-import type { XmlReader } from '@ooxml-inspector/xml';
-import { parseDecimalNumber, parseOnOff } from '../../common/xml-attr.js';
+import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import { W14_NS } from '../../common/namespace.js';
+import { parseDecimalNumber, parseLongHex, parseOnOff } from '../../common/xml-attr.js';
+import { type CommentRangeMarker, readCommentRangeMarker } from './comment-markup.js';
 import { type ParagraphProperties, readParagraphProperties } from './paragraph-props.js';
 import {
+    type Mutable,
     RUN_LEVEL_ELEMENTS,
     type WordHost,
     invalid,
@@ -16,6 +19,7 @@ import { type Run, readRun } from './run.js';
  * @public
  */
 export type ParagraphContent =
+    | CommentRangeMarker
     | { readonly type: 'run'; readonly run: Run }
     | {
           readonly type: 'hyperlink';
@@ -42,6 +46,10 @@ export type ParagraphContent =
  * @public
  */
 export interface Paragraph {
+    /** w14:paraId，保留八位十六进制字面量。 */
+    readonly paraId?: string;
+    /** w14:textId，保留八位十六进制字面量。 */
+    readonly textId?: string;
     readonly pPr: ParagraphProperties | undefined;
     readonly content: readonly ParagraphContent[];
 }
@@ -49,8 +57,13 @@ export interface Paragraph {
 const SKIPPED = new Set(['customXml', 'smartTag', 'sdt', 'dir', 'bdo', 'subDoc']);
 const MAX_DEPTH = 32;
 
-export function readParagraph(r: XmlReader, host: WordHost): Paragraph {
-    return readContainer(r, host, 'p', 0);
+export function readParagraph(r: XmlReader, host: WordHost, tag: XmlStartTag): Paragraph {
+    const paraId = optional(host, tag, 'paraId', parseLongHex, W14_NS);
+    const textId = optional(host, tag, 'textId', parseLongHex, W14_NS);
+    const paragraph: Mutable<Paragraph> = readContainer(r, host, 'p', 0);
+    if (paraId !== undefined) paragraph.paraId = paraId;
+    if (textId !== undefined) paragraph.textId = textId;
+    return paragraph;
 }
 
 /** 三种容器共享 EG_PContent，仅段落和 Transitional 简单域有各自的可选前导元素。 */
@@ -105,6 +118,10 @@ function readContainer(
                     dirty: optional(host, tag, 'dirty', parseOnOff),
                     content: readContainer(r, host, 'fldSimple', depth + 1).content,
                 });
+                break;
+            case 'commentRangeStart':
+            case 'commentRangeEnd':
+                content.push(readCommentRangeMarker(r, host, tag, tag.name));
                 break;
             case 'bookmarkStart':
                 content.push({

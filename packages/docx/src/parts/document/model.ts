@@ -24,7 +24,7 @@ export interface DocumentBackground {
 }
 
 /**
- * w:body。blocks 按文档顺序收录直属段落与表格。
+ * w:body。blocks 按文档顺序收录直属段落、表格和批注范围标记。
  * @public
  */
 export interface DocumentBody {

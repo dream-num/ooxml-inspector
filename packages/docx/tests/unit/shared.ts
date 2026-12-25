@@ -1,5 +1,5 @@
 import { PartParseContext } from '@ooxml-inspector/drawingml';
-import { type XmlReader, readXml } from '@ooxml-inspector/xml';
+import { type XmlReader, type XmlStartTag, readXml } from '@ooxml-inspector/xml';
 import { expect } from 'vitest';
 import type { WordHost } from '../../src/parts/shared/reader.js';
 import { office, strictOffice, strictWord, word } from '../package.js';
@@ -15,7 +15,7 @@ export const hostError = expect.objectContaining({
 export function readShared<T>(
     name: string,
     children: string,
-    read: (r: XmlReader, host: WordHost) => T,
+    read: (r: XmlReader, host: WordHost, tag: XmlStartTag) => T,
     ns = word,
 ) {
     const isStrict = ns === strictWord;
@@ -23,14 +23,18 @@ export function readShared<T>(
     const other = (isStrict ? office : strictOffice).slice(0, -'/officeDocument'.length);
     const xml = `<w:${name} xmlns:w="${ns}" xmlns:r="${relNs}" xmlns:x="${other}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">${children}</w:${name}>`;
     return readXml(xml, (r) => {
-        r.readRoot();
-        return read(r, {
-            ns,
-            isStrict,
-            relNs,
-            partPath,
-            ctx: new PartParseContext(partPath),
-            errorCode: 'INVALID_HEADER',
-        });
+        const tag = r.readRoot();
+        return read(
+            r,
+            {
+                ns,
+                isStrict,
+                relNs,
+                partPath,
+                ctx: new PartParseContext(partPath),
+                errorCode: 'INVALID_HEADER',
+            },
+            tag,
+        );
     });
 }

@@ -1,4 +1,5 @@
 import type { XmlReader } from '@ooxml-inspector/xml';
+import { type CommentRangeMarker, readCommentRangeMarker } from './comment-markup.js';
 import { type Paragraph, readParagraph } from './paragraph.js';
 import {
     RUN_LEVEL_ELEMENTS,
@@ -30,10 +31,10 @@ export interface TableBlock {
 }
 
 /**
- * 正文、单元格与页眉页脚共享的块级内容，保留原始嵌套层级。
+ * 正文、单元格、页眉页脚与批注共享的块级内容，保留原始嵌套层级。
  * @public
  */
-export type BodyBlock = ParagraphBlock | TableBlock;
+export type BodyBlock = ParagraphBlock | TableBlock | CommentRangeMarker;
 
 const SKIPPED = new Set(['customXml', 'sdt', 'altChunk']);
 
@@ -52,12 +53,16 @@ export function readBlockContainer(
     parent: 'tc',
     depth: number,
 ): Blocks & { readonly tcPr: TableCellProperties | undefined };
-export function readBlockContainer(r: XmlReader, host: WordHost, parent: 'hdr' | 'ftr'): Blocks;
+export function readBlockContainer(
+    r: XmlReader,
+    host: WordHost,
+    parent: 'hdr' | 'ftr' | 'comment',
+): Blocks;
 /** EG_BlockLevelElts 前仅单元格可带 tcPr，后仅正文可带 sectPr。 */
 export function readBlockContainer(
     r: XmlReader,
     host: WordHost,
-    parent: 'body' | 'tc' | 'hdr' | 'ftr',
+    parent: 'body' | 'tc' | 'hdr' | 'ftr' | 'comment',
     depth = 0,
 ): Blocks & {
     readonly sectPr?: SectionProperties | undefined;
@@ -88,9 +93,12 @@ export function readBlockContainer(
             return;
         }
         hasContent = true;
-        if (name === 'p') blocks.push({ type: 'paragraph', paragraph: readParagraph(r, host) });
+        if (name === 'p')
+            blocks.push({ type: 'paragraph', paragraph: readParagraph(r, host, tag) });
         else if (name === 'tbl')
             blocks.push({ type: 'table', table: readTable(r, host, depth + 1) });
+        else if (name === 'commentRangeStart' || name === 'commentRangeEnd')
+            blocks.push(readCommentRangeMarker(r, host, tag, name));
         else if (!math && !SKIPPED.has(name) && !RUN_LEVEL_ELEMENTS.has(name))
             invalid(host, `Unexpected <w:${name}> in <w:${parent}>`);
     });

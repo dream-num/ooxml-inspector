@@ -29,6 +29,20 @@ import {
     type XmlPartModel,
 } from '../../common/namespace.js';
 import { DocxError } from '../../errors.js';
+import {
+    parseCommentsExtendedPart,
+    parseCommentsExtensiblePart,
+    parseCommentsIdsPart,
+    parseCommentsPart,
+    parsePeoplePart,
+} from '../../parts/comments/index.js';
+import type {
+    CommentsExtendedPart,
+    CommentsExtensiblePart,
+    CommentsIdsPart,
+    CommentsPart,
+    PeoplePart,
+} from '../../parts/comments/model.js';
 import { parseDocumentPart } from '../../parts/document/index.js';
 import type { DocumentPart } from '../../parts/document/model.js';
 import { parseFooterPart, parseHeaderPart } from '../../parts/header-footer/index.js';
@@ -64,6 +78,16 @@ export interface DocumentParts {
     numbering(): NumberingPart | undefined;
     /** 按主文档关系加载文档设置，未声明时返回 undefined。 */
     settings(): SettingsPart | undefined;
+    /** 主文档的批注，保留重复编号，未声明关系时返回 undefined。 */
+    comments(): CommentsPart | undefined;
+    /** 批注末段标识、回复关系和完成状态，不组装线程。 */
+    commentsExtended(): CommentsExtendedPart | undefined;
+    /** 批注末段标识与持久标识的对应声明。 */
+    commentsIds(): CommentsIdsPart | undefined;
+    /** 按持久标识声明的日期与占位开关。 */
+    commentsExtensible(): CommentsExtensiblePart | undefined;
+    /** 人员与身份声明，不按作者名关联。 */
+    people(): PeoplePart | undefined;
     /** 按主文档关系标识加载页眉，不推导页别或节间继承。 */
     header(rId: string): HeaderPart;
     /** 按主文档关系标识加载页脚，不推导页别或节间继承。 */
@@ -118,6 +142,11 @@ type SingleRelError =
     | 'INVALID_STYLES'
     | 'INVALID_NUMBERING'
     | 'INVALID_SETTINGS'
+    | 'INVALID_COMMENTS'
+    | 'INVALID_COMMENTS_EXTENDED'
+    | 'INVALID_COMMENTS_IDS'
+    | 'INVALID_COMMENTS_EXTENSIBLE'
+    | 'INVALID_PEOPLE'
     | 'INVALID_THEME'
     | 'INVALID_CHART';
 type RelatedError = SingleRelError | 'INVALID_HEADER' | 'INVALID_FOOTER' | 'INVALID_IMAGE';
@@ -290,6 +319,27 @@ export class FDocument {
                 parseNumberingPart,
             ),
             settings: this.singlePart(`${relNs}/settings`, 'INVALID_SETTINGS', parseSettingsPart),
+            comments: this.singlePart(`${relNs}/comments`, 'INVALID_COMMENTS', parseCommentsPart),
+            commentsExtended: this.singlePart(
+                'http://schemas.microsoft.com/office/2011/relationships/commentsExtended',
+                'INVALID_COMMENTS_EXTENDED',
+                parseCommentsExtendedPart,
+            ),
+            commentsIds: this.singlePart(
+                'http://schemas.microsoft.com/office/2016/09/relationships/commentsIds',
+                'INVALID_COMMENTS_IDS',
+                parseCommentsIdsPart,
+            ),
+            commentsExtensible: this.singlePart(
+                'http://schemas.microsoft.com/office/2018/08/relationships/commentsExtensible',
+                'INVALID_COMMENTS_EXTENSIBLE',
+                parseCommentsExtensiblePart,
+            ),
+            people: this.singlePart(
+                'http://schemas.microsoft.com/office/2011/relationships/people',
+                'INVALID_PEOPLE',
+                parsePeoplePart,
+            ),
             header: (rId) =>
                 this.store.load(
                     this.resolvePart(rId, `${relNs}/header`, 'INVALID_HEADER'),
