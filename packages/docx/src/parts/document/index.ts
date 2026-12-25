@@ -1,18 +1,10 @@
-import { PartParseContext } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import { type XmlReader, type XmlStartTag, readXmlBytes } from '@ooxml-inspector/xml';
-import {
-    OFFICE_REL_NS,
-    OFFICE_REL_STRICT_NS,
-    WORD_NS,
-    WORD_STRICT_NS,
-} from '../../common/namespace.js';
 import { createXmlPartBase } from '../../common/part-base.js';
 import { parseHexColor } from '../../common/xml-attr.js';
-import { DocxError } from '../../errors.js';
 import { readBlockContainer } from '../shared/block.js';
 import { readTheme } from '../shared/color.js';
-import { type WordHost, invalid, optional } from '../shared/reader.js';
+import { type WordHost, invalid, optional, readWordRoot } from '../shared/reader.js';
 import type { DocumentBackground, DocumentBody, DocumentPart } from './model.js';
 
 function readBackground(r: XmlReader, tag: XmlStartTag, host: WordHost): DocumentBackground {
@@ -32,28 +24,11 @@ function readBackground(r: XmlReader, tag: XmlStartTag, host: WordHost): Documen
 }
 
 /** 按 CT_Document 的声明顺序读取主文档，未建模子树由游标跳过。 */
-export function parseDocumentPart(part: Part): DocumentPart {
+export function parseDocumentPart(part: Part): { document: DocumentPart; relNs: string } {
     const bytes = part.bytes();
-    const ctx = new PartParseContext(part.path);
     return readXmlBytes(bytes, (r) => {
-        const root = r.readRoot();
-        const ns = root.namespace;
-        if (root.name !== 'document' || (ns !== WORD_NS && ns !== WORD_STRICT_NS)) {
-            throw new DocxError(
-                'INVALID_DOCUMENT',
-                `Expected WordprocessingML <document>, got <${root.name}> (${ns ?? 'no namespace'}) in ${part.path}`,
-                { path: part.path },
-            );
-        }
-        const isStrict = ns === WORD_STRICT_NS;
-        const host: WordHost = {
-            ns,
-            relNs: isStrict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS,
-            isStrict,
-            errorCode: 'INVALID_DOCUMENT',
-            partPath: part.path,
-            ctx,
-        };
+        const { root, host } = readWordRoot(r, part.path, 'document', 'INVALID_DOCUMENT');
+        const { ns, ctx, relNs } = host;
         const conformance = root.attr('conformance', ns);
         if (
             conformance !== undefined &&
@@ -78,6 +53,9 @@ export function parseDocumentPart(part: Part): DocumentPart {
                 );
             }
         });
-        return { ...createXmlPartBase(part, bytes, ctx), conformance, background, body };
+        return {
+            document: { ...createXmlPartBase(part, bytes, ctx), conformance, background, body },
+            relNs,
+        };
     });
 }

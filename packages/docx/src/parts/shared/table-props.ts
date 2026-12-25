@@ -168,7 +168,11 @@ function readSides<K extends string, T>(
     return sides;
 }
 
-export function readTableProperties(r: XmlReader, host: WordHost): TableProperties {
+export function readTableProperties(
+    r: XmlReader,
+    host: WordHost,
+    kind: 'CT_TblPr' | 'CT_TblPrBase' = 'CT_TblPr',
+): TableProperties {
     const props: Mutable<TableProperties> = {
         tblStyle: undefined,
         tblW: undefined,
@@ -183,6 +187,10 @@ export function readTableProperties(r: XmlReader, host: WordHost): TableProperti
     readSequence(r, host, 'tblPr', TABLE_ORDER, (tag) => {
         const name = tag.name;
         switch (name) {
+            case 'tblPrChange':
+                if (kind === 'CT_TblPrBase')
+                    invalid(host, 'Unexpected <w:tblPrChange> in CT_TblPrBase');
+                break;
             case 'tblStyle':
                 props.tblStyle = required(host, tag, 'val', String);
                 break;

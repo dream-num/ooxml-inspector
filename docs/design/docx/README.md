@@ -1,6 +1,6 @@
 # `@ooxml-inspector/docx` 模块总体设计
 
-`@ooxml-inspector/docx` 是面向程序化读取、单元测试、评测与导出检查的 Word（`.docx`）只读检查入口。打开文档时按包根关系定位主文档，读取根声明、背景颜色、正文段落、表格与节属性。未建模内容可经主文档 XML Tree 检查。
+`@ooxml-inspector/docx` 是面向程序化读取、单元测试、评测与导出检查的 Word（`.docx`）只读检查入口。打开文档时按包根关系定位主文档，读取根声明、背景颜色、正文段落、表格与节属性。样式与编号按需加载。未建模内容可经各 Part 的 XML Tree 检查。
 
 - [整体架构](../architecture.md) · [规范术语](../../../CONTEXT.md) · [功能地图](../../status/docx.md)
 - [XML 底座](../xml.md) · [OPC 容器](../opc.md) · [DrawingML 共享层](../drawingml/README.md)
@@ -12,7 +12,7 @@
 flowchart TB
     entry["src/index.ts（最小公开导出面）"]
     facade["src/facade/document（FDocument）"]
-    parts["src/parts/document（DocumentPart）"]
+    parts["src/parts/document、styles、numbering"]
     common["src/common 与 src/errors.ts（命名空间、词法、Part 基础字段与错误）"]
     entry --> facade
     entry --> parts
@@ -22,7 +22,7 @@ flowchart TB
     parts --> common
 ```
 
-- **Facade** 通过 `FDocument` 组织包级关系、主文档与核心属性。`PartStore` 按解析器与路径复用成功加载的 Part，按路径聚合诊断。
+- **Facade** 通过 `FDocument` 组织包级关系、主文档、样式、编号与核心属性。`PartStore` 按解析器与路径复用成功加载的 Part，按路径聚合诊断。
 - **Part Model** 用 `readXmlBytes` 流式读取单个 Part，保留已建模声明与省略态。`PartParseContext` 收集该 Part 的诊断。常规子元素只含只读数据，不持有 `XmlNode`。
 - **XML Tree 与 OPC** 通过 `xmlDocument()` 查看未建模内容和源码切片，`rawPart` 与 `rawPackage` 提供底层字节与关系图。未建模位置的 `mc:AlternateContent` 整体跳过，不选择生效分支。
 
@@ -31,9 +31,13 @@ flowchart TB
 | OOXML Part（常见路径） | 顶层类型 | 访问入口 | 加载时机与缓存 |
 | --- | --- | --- | --- |
 | `word/document.xml` | `DocumentPart` | `doc.parts.document` | 打开时沿 Transitional 或 Strict 的包根 `officeDocument` 内部关系定位并解析，交给 `PartStore` 登记 |
+| `word/styles.xml` | `StylesPart` | `doc.parts.styles()` | 首次调用沿主文档的 `styles` 内部关系加载，由 `PartStore` 缓存 |
+| `word/numbering.xml` | `NumberingPart` | `doc.parts.numbering()` | 首次调用沿主文档的 `numbering` 内部关系加载，由 `PartStore` 缓存 |
 | `docProps/core.xml` | `CoreProperties` | `doc.parts.coreProperties()` | 首次调用沿包根核心属性关系加载，由 OPC `Package` 缓存。缺少关系时返回 `undefined` |
 
-两条路径均由关系目标决定，不猜测文件名。与 PPTX 入口一致，主文档使用首条匹配的包根关系。主文档的 `xmlDocument()` 从解析时留存的私有字节快照建树，首次成功后复用，失败可重试。
+各路径均由关系目标决定，不猜测文件名。与 PPTX 入口一致，主文档使用首条匹配的包根关系。主文档解析器同时返回根命名空间对应的关系命名空间，供 `FDocument` 选择 [Strict 或 Transitional 的完整关系类型](../../research/docx/styles-and-numbering.md#part-与关系)，不受 `w:conformance` 影响。仅匹配主文档的出向关系，样式与编号各至多一条，缺失时返回 `undefined`。
+
+主文档、样式与编号各自按根命名空间选择词法。`PartStore` 按解析器和规范化路径缓存成功结果，解析失败时不登记模型或诊断，后续调用可重试。每个 Part 的 `xmlDocument()` 从解析时留存的私有字节快照建树，首次成功后复用。
 
 ## 3. Part Model 关键规则
 
@@ -78,13 +82,27 @@ flowchart TB
 - 页眉、页脚引用可交错，合计至多六条。`headerReferences` 和 `footerReferences` 各按出现顺序保留 `type` 与宿主关系命名空间的 `rId`。按[第 2 级](../architecture.md#part-model-校验宽严分级)采用 [XSD 的基数](../../research/docx/sections-headers-footers.md#页眉页脚与页别)，保留重复引用，不记诊断。重复同类引用未实测，既有 Word 实验只覆盖不同页别。关系有效性、跨节继承和页别选择留给语义层。
 - `type.val` 区分空元素和显式分节方式。`pgSz` 各字段可省略，`pgMar` 七项必填，只有上下边距可负。`pgNumType` 保留编号格式与章节声明，`cols` 独立保留父级开关、栏数与至多 45 个直属栏。`titlePg` 沿用开关规则，`docGrid` 保留行距和字距的原始整数，不推导分页或版式。
 
+### 3.7 样式定义
+
+- 按 [CT_Styles](../../research/docx/styles-and-numbering.md#样式定义) 顺序读取可选的 `docDefaults`、可选的 `latentStyles` 和任意多个 `style`。`docDefaults.rPrDefault.rPr` 与 `docDefaults.pPrDefault.pPr` 的每层容器独立保留省略态。`latentStyles.lsdExceptions` 按顺序保留必填名称与可选行为，既不应用默认值，也不按 `count` 截断或补齐。
+- `StylesPart.styles` 按原顺序保留四类样式。`type`、`styleId`、`default`、`customStyle` 均可省略。保留重复标识和同类型的多个默认样式，不分配标识、不选择默认项，保留 `basedOn`、`next` 和 `link` 的引用标识，不解引用。未建模的 `autoRedefine`、`hidden`、个人样式标志与 `rsid` 仅占顺序位置。
+- 样式和每个 `tblStylePr` 按相同顺序复用五种属性读取器。条件区域 `type` 必填，重复区域不合并。样式中的 `tblPr` 使用 `CT_TblPrBase`，不接受 `tblPrChange`。默认属性、样式、条件区域和编号级别中的 `pPr` 使用 `CT_PPrGeneral`，不接受段落标记 `rPr` 或 `sectPr`。
+
+### 3.8 编号定义
+
+- 按 [CT_Numbering](../../research/docx/styles-and-numbering.md#编号定义实例与段落引用) 顺序读取 `numPicBullets`、`abstractNums`、`instances` 和可选的 `numIdMacAtCleanup`。图片项目符号保留必填整数标识，检查一个 `drawing` 或仅 Transitional 可用的 `pict`，跳过载荷。仅有 `mc:AlternateContent` 时保留 XML，不选择分支。
+- 抽象定义的 `levels` 与实例的 `levelOverrides` 各至多九项。按文档顺序读取，不限制整数标识的取值为 0 到 8，不依据 `singleLevel` 截断，也不合并父子 `ilvl`。实例必须先声明一次 `abstractNumId`，悬空引用原样保留，不记诊断。
+- 定义和覆盖共用 `NumberingLevel`。`nsid`、`tmpl`、`tplc` 保留八位十六进制字面量。`numFmt` 和 `format` 分别保留 `w:numFmt` 的必填 `val` 和可选 `format`。`lvlText` 区分省略、空容器和空字符串，`isNull` 保留 `w:null`。仅 Transitional 可在 `lvlPicBulletId` 与 `lvlJc` 之间跳过 `legacy`。不推导起值、编号文本或重启规则。
+
+**Transitional 缺少实例标识按[第 3 级](../architecture.md#part-model-校验宽严分级)放行。** 两套 XSD 均要求 `w:num/@w:numId`。[Word for Mac 16.118.1 的 Transitional 合成输入实验](../../research/docx/styles-and-numbering.md#边界输入读取与重存)中，仅删除该属性时未捕获修复提示，重存后段落改为引用新增九级定义对应的实例。该结果不能推导原标识。Transitional 保留 `numId: undefined`，每次缺失在 `NumberingPart.diagnostics` 记录一条 `MISSING_REQUIRED_ATTRIBUTE`，含 Part 路径、`element: 'num'` 与 `attribute: 'numId'`，不写 `rawValue`。Strict 的 Word 行为`未实测`，按 XSD 仍拒绝缺失 `numId`。显式空串、非法整数、缺失其他必填标识或实例缺少抽象定义引用均抛出 `INVALID_NUMBERING`。
+
 ## 4. 已确认的 Facade 契约
 
 `openDocument(bytes: Uint8Array, options?: OpenDocumentOptions): FDocument` 与 `FDocument.open` 等价，打开选项沿用 `OpenPackageOptions`。
 
 | 成员 | 契约 |
 | --- | --- |
-| `parts` | `DocumentParts`，仅含上表的 `document` 和 `coreProperties()` |
+| `parts` | `DocumentParts`，提供上表的 `document`、`styles()`、`numbering()` 和 `coreProperties()` |
 | `rawPackage` / `rawPart` | 当前 OPC 包与主文档 Part，后者与 `parts.document.rawPart` 相同 |
 | `diagnostics()` | 只读聚合已加载 Part 的诊断，不触发额外解析 |
 | `xmlDocument()` | 与 `parts.document.xmlDocument()` 共享缓存 |
@@ -97,8 +115,12 @@ flowchart TB
 | --- | --- |
 | `MISSING_DOCUMENT` | 包根缺少 `officeDocument` 关系、关系指向外部或目标不存在。悬空内部目标附规范化路径 |
 | `INVALID_DOCUMENT` | 主文档根、已建模属性词法或已检查的子元素顺序、基数和位置非法，附 Part 路径 |
+| `INVALID_STYLES` | 样式关系重复、外部或悬空，或样式 Part 的根、已检查结构或属性非法 |
+| `INVALID_NUMBERING` | 编号关系重复、外部或悬空，或编号 Part 的根、已检查结构或属性非法，缺失实例标识的例外见 §3.8 |
 
-[错误码定义](../../../packages/docx/src/errors.ts)中的样式、编号、设置、页眉、页脚和图片错误码已预留，当前入口不加载这些资源。容器、解压限制和核心属性错误沿用 `OpcError`，XML 语法和解码错误沿用 `XmlError`。格式包重导出 `DrawingMlError`，跳过的绘图载荷不触发 DrawingML 解析。
+样式与编号关系重复或指向外部时附主文档路径，悬空时附规范化目标路径，解析失败时附相应 Part 路径。
+
+[错误码定义](../../../packages/docx/src/errors.ts)中的设置、页眉、页脚和图片错误码已预留，当前入口不加载这些资源。容器、解压限制和核心属性错误沿用 `OpcError`，XML 语法和解码错误沿用 `XmlError`。格式包重导出 `DrawingMlError`，跳过的绘图载荷不触发 DrawingML 解析。
 
 ## 6. 解析规则实测依据索引
 

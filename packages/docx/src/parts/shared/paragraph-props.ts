@@ -138,6 +138,8 @@ function alignment<T extends string>(values: readonly T[]) {
         isStrict && (raw === 'left' || raw === 'right') ? undefined : parse(raw, isStrict);
 }
 
+export const parseJustification = alignment(ALIGNMENTS);
+
 function readTabs(r: XmlReader, host: WordHost): readonly TabStop[] {
     const tabs: TabStop[] = [];
     let hasAlternateContent = false;
@@ -215,7 +217,11 @@ const ORDER = [
     'pPrChange',
 ];
 
-export function readParagraphProperties(r: XmlReader, host: WordHost): ParagraphProperties {
+export function readParagraphProperties(
+    r: XmlReader,
+    host: WordHost,
+    kind: 'CT_PPr' | 'CT_PPrGeneral' = 'CT_PPr',
+): ParagraphProperties {
     const props: Mutable<ParagraphProperties> = {
         pStyle: undefined,
         keepNext: undefined,
@@ -236,6 +242,8 @@ export function readParagraphProperties(r: XmlReader, host: WordHost): Paragraph
     };
     readSequence(r, host, 'pPr', ORDER, (tag) => {
         const name = tag.name;
+        if (kind === 'CT_PPrGeneral' && (name === 'rPr' || name === 'sectPr'))
+            invalid(host, `Unexpected <w:${name}> in CT_PPrGeneral`);
         switch (name) {
             case 'pStyle':
                 props.pStyle = required(host, tag, 'val', String);
@@ -273,7 +281,7 @@ export function readParagraphProperties(r: XmlReader, host: WordHost): Paragraph
                 props.ind = readIndentation(host, tag);
                 break;
             case 'jc':
-                props.jc = required(host, tag, 'val', alignment(ALIGNMENTS));
+                props.jc = required(host, tag, 'val', parseJustification);
                 break;
             case 'outlineLvl':
                 props.outlineLvl = required(host, tag, 'val', parseDecimalNumber);

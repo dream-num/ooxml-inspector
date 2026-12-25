@@ -15,7 +15,7 @@ import {
     required,
 } from './reader.js';
 
-const NUMBER_FORMATS = [
+export const NUMBER_FORMATS = [
     'decimal',
     'upperRoman',
     'lowerRoman',

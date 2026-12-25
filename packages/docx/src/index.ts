@@ -30,3 +30,17 @@ export type {
     TableRowProperties,
     TableCellProperties,
 } from './parts/shared/table-props.js';
+export type {
+    StylesPart,
+    DocumentDefaults,
+    LatentStyles,
+    StyleDefinition,
+    TableStyleProperties,
+} from './parts/styles/model.js';
+export type {
+    NumberingPart,
+    AbstractNum,
+    NumberingLevel,
+    NumberingInstance,
+    LevelOverride,
+} from './parts/numbering/model.js';

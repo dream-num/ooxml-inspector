@@ -17,7 +17,14 @@ export function makePackage({
     path = 'word/document.xml',
     relationships = `<Relationship Id="main" Type="${office}" Target="${path}"/>`,
     core,
-}: { xml?: string; path?: string; relationships?: string; core?: string } = {}): Uint8Array {
+    entries,
+}: {
+    xml?: string;
+    path?: string;
+    relationships?: string;
+    core?: string;
+    entries?: Record<string, Uint8Array>;
+} = {}): Uint8Array {
     return zipSync({
         '[Content_Types].xml':
             strToU8(`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -31,6 +38,7 @@ export function makePackage({
             ${core === undefined ? '' : '<Relationship Id="props" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="meta/core.xml"/>'}
         </Relationships>`),
         [path]: strToU8(xml),
+        ...entries,
         ...(core === undefined ? {} : { 'meta/core.xml': strToU8(core) }),
     });
 }
