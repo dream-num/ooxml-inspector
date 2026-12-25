@@ -40,7 +40,7 @@ for (const slide of pres.slides()) {
 
 | 视图 | 适用场景 | 入口 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查演示文稿元信息、幻灯片页码与隐藏态、展开 MCE 后的画布对象、形状文本、表格及单元格文本与图片/图表解引用 | `openPresentation()` 返回的 `FPresentation`、`FSlide`、`FSlideObject` |
+| **Facade**（`F*` 高层语义） | 查演示文稿元信息、幻灯片页码与隐藏态、展开 MCE 后的画布对象、形状文本、表格及单元格文本与图片/图表解引用 | `openPresentation()` 返回的 `FPresentation`、`FSlide`、`FSlideLayout`、`FSlideMaster`、`FNotesSlide`、`FSlideObject` |
 | **Part Model**（1:1 OOXML） | 核对原始 `presentation.xml`、形状树、表格、锁定、样式引用、备注页、版式、母版、主题与图表声明 | `pres.parts.*`、`slide.parts.*` 与元素级 `.partModel` |
 | **XML Tree & OPC** | 检查未建模区块、原始 MCE 分支或包内任意 Part | `xmlDocument()`（Part 级按需缓存）、`pres.rawPackage` |
 
@@ -73,8 +73,10 @@ if (slide) {
 
 ```ts
 // 演示文稿级母版、版式与主题
-console.log(pres.parts.slideMasters().map((m) => m.clrMap));
-console.log(pres.parts.slideLayouts().map((l) => [l.type, l.cSld.name]));
+for (const master of pres.slideMasters()) {
+    console.log(master.name, master.layouts().length, master.parts.slideMaster.clrMap);
+}
+console.log(pres.slideLayouts().map((l) => [l.type, l.name]));
 console.log(pres.parts.notesMaster()?.notesStyle, pres.parts.handoutMaster()?.clrMap);
 console.log(pres.parts.presentationProperties()?.showPr?.slideList);
 console.log(pres.parts.tableStyles()?.tblStyle.length);
@@ -85,9 +87,12 @@ console.log(pres.parts.customProperties()?.properties);
 // 单页级关联（按需沿 slide -> layout -> master -> theme 或 slide -> notesSlide -> notesMaster -> theme 解析）
 const slide = pres.slideAt(0);
 if (slide) {
-    console.log(slide.parts.notesSlide()?.cSld.spTree.children);
+    const layout = slide.layout();
+    console.log(layout?.name, layout?.master()?.path, layout?.objects().length);
+    const notes = slide.notesSlide();
+    console.log(notes?.shapes().find((s) => s.placeholder?.type === 'body')?.text());
     console.log(slide.parts.notesMaster()?.cSld.bg, slide.parts.notesMasterTheme()?.name);
-    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.theme()?.name);
+    console.log(layout?.parts.slideLayout.type, slide.parts.theme()?.name);
     console.log(slide.parts.themeOverride()?.clrScheme?.name);
 }
 ```
@@ -196,7 +201,8 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 - **图表数据** 只按本演示文稿图表的 `externalData` 声明定位内部目标。未声明或链接到外部时返回 `undefined`。返回的 OPC 部件不会自动打开为工作簿。
 - **SmartArt** 通过 `r:dm`、`r:lo`、`r:cs`、`r:qs` 分别读取数据、布局、配色和快速样式。缺少 `r:dm` 时幻灯片解析失败。每缺少一个布局、配色或样式属性，就记录一条 `MISSING_REQUIRED_ATTRIBUTE` 诊断，对应列表跳过该项。请通过 `GraphicFrameObject.graphic.diagramRelIds` 或 `FGraphicFrame.partModel.graphic.diagramRelIds` 核对关系，避免按下标配对。
 - **图示绘图缓存** 通过 `slide.parts.diagramDrawings()` 读取。关系 ID 来自图示数据的根扩展，目标由幻灯片关系表定位。缓存反映上次布局，可能与当前数据不同。
-- **MCE 分支展开**：`slide.objects()` 仅展开受支持命名空间（当前页 Transitional / Strict 核心命名空间与 ChartEx `cx`/`cx1`）命中的生效分支；要求其他扩展命名空间（如 `cx2`）的 `Choice` 会跳过并回落 `Fallback`。检查全部原始分支请访问 `slide.parts.slide.cSld.spTree`、`slide.parts.charts()` 或 `slide.parts.chartExs()`。
+- **画布导航**中，`slide.layout()`、`layout.master()` 和 `slide.notesSlide()` 在缺少关系时返回 `undefined`。同一演示文稿内，各入口按规范路径复用同类门面。每个画布只列出自身对象，备注正文可按占位符选择。
+- **MCE 分支展开**以各画布自身的 Transitional / Strict 根命名空间和 ChartEx `cx`、`cx1` 为准。`objects()` 只展开生效分支，`shapes()` 和 `pictures()` 只筛选顶层对象。幻灯片和版式的 `.parts.charts()` 与 `.parts.chartExs()` 遍历全部分支。查看未命中的非图表分支可访问各画布 `.parts` 下的 `cSld.spTree` 或调用画布的 `xmlDocument()`。
 - **主题不回退也不合并覆盖**：`slide.parts.theme()` 仅沿 `slide → slideLayout → slideMaster → theme` 读取，不回退到 `pres.parts.theme()`，也不合并 `themeOverride`；同理 `slide.parts.notesMaster()` 仅沿本页备注页查找，不回退到主 Part 的 `notesMasterId`。
 - **区分省略与默认值**：Part Model 中未声明的属性保留 `undefined`（例如核对文本框是否显式声明 `txBox="0"` 请读 `shape.partModel.cNvSpPr.txBox`）；不计算占位符跨层继承或主题色推导。
 - **用户定义标签**：将声明所在部件的 `rawPart` 和 `tags.rId` 传给 `pres.parts.tags`。标签保留原顺序和同名项。`custData` 仍只保留关系 ID。

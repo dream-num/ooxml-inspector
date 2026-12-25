@@ -11,7 +11,7 @@ import type { UnknownExtension } from '../shared/ext-lst.js';
 import { type GuideListExtension, readMasterExtensions } from '../shared/guides.js';
 import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
-import { readSlideRoot } from '../shared/slide-root.js';
+import { readSlideRootWithVariant } from '../shared/slide-root.js';
 import { readTextListStyle } from '../shared/text-list-style.js';
 import type { SlideTiming } from '../shared/timing.js';
 import {
@@ -121,7 +121,14 @@ const order = [
 ];
 
 export function parseSlideMasterPart(part: Part): SlideMasterPart {
-    return readSlideRoot(part, 'sldMaster', (ctx, root) => {
+    return parseSlideMasterPartWithVariant(part).model;
+}
+
+export function parseSlideMasterPartWithVariant(part: Part): {
+    model: SlideMasterPart;
+    strict: boolean;
+} {
+    return readSlideRootWithVariant(part, 'sldMaster', (ctx, root) => {
         const { r, pmlNs, code, path } = ctx;
         const preserve = ctx.bool(root, 'preserve');
         let cSld: CommonSlideData | undefined;

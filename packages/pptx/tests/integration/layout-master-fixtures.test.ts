@@ -66,7 +66,36 @@ it('三份 PowerPoint 原生样张的母版、34 个版式与主题共享同路�
             expect(layout.clrMapOvr).toEqual({ type: 'master' });
         }
         expect(layouts[0]?.cSld.name).toBe('标题幻灯片');
+        const [handle] = pres.slideMasters();
+        if (!handle) expect.fail('缺少母版');
+        expect(handle.parts.slideMaster).toBe(master);
+        expect(handle.name).toBeUndefined();
+        expect(handle.preserve).toBe(false);
+        expect(handle.parts.theme()).toBe(theme);
+        expect(handle.shapes().map((s) => s.placeholder?.type)).toEqual([
+            'title',
+            'body',
+            'dt',
+            'ftr',
+            'sldNum',
+        ]);
+        expect(handle.pictures()).toEqual([]);
+        const all = pres.slideLayouts();
+        expect(all).toHaveLength(count);
+        expect(handle.layouts()).toHaveLength(count);
+        all.forEach((layout, index) => {
+            expect(layout).toBe(handle.layouts()[index]);
+            expect(layout.master()).toBe(handle);
+            expect(layout.parts.slideLayout).toBe(layouts[index]);
+            expect(layout.name).toBe(layouts[index]?.cSld.name);
+            expect(layout.type).toBe(layouts[index]?.type);
+            expect(layout.preserve).toBe(true);
+            expect(layout.shapes().length).toBeGreaterThan(0);
+            expect(layout.pictures()).toEqual([]);
+        });
         for (const slide of pres.slides()) {
+            expect(all).toContain(slide.layout());
+            expect(slide.layout()?.master()).toBe(handle);
             expect(layouts).toContain(slide.parts.slideLayout());
             expect(slide.parts.slideMaster()).toBe(master);
             expect(slide.parts.theme()).toBe(theme);

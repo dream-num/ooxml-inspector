@@ -280,6 +280,8 @@ export {
 } from './facade/slide/objects.js';
 export type { FSlideObject } from './facade/slide/objects.js';
 export { FTable, FTableRow, FTableCell } from './facade/slide/table.js';
+export { FSlideLayout, FSlideMaster, FNotesSlide } from './facade/slide/canvas.js';
+export type { SlideLayoutParts, SlideMasterParts, NotesSlideParts } from './facade/slide/canvas.js';
 export { FSlide } from './facade/slide/index.js';
 export type { SlideParts } from './facade/slide/index.js';
 export type {

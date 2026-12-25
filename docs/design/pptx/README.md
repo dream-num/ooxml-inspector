@@ -1,6 +1,6 @@
 # `@ooxml-inspector/pptx` 模块总体设计
 
-`@ooxml-inspector/pptx` 是面向程序化读取、单元测试、评测系统与导出检查的 PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口包。当前依托 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml` 流式解析演示文稿、幻灯片、备注页、版式与母版，提供 `FPresentation`、`FSection`、`FSlide` 和画布对象门面，并在公共画布读取器中复用 `@ooxml-inspector/drawingml` 的图形、填充和文本模型，整体沿用与 `@ooxml-inspector/xlsx` 一致的三层架构。
+`@ooxml-inspector/pptx` 是面向程序化读取、单元测试、评测系统与导出检查的 PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口包。当前依托 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml` 流式解析演示文稿、幻灯片、备注页、版式与母版，提供 `FPresentation`、`FSection`、`FSlide`、`FSlideLayout`、`FSlideMaster`、`FNotesSlide` 和画布对象门面，并在公共画布读取器中复用 `@ooxml-inspector/drawingml` 的图形、填充和文本模型，整体沿用与 `@ooxml-inspector/xlsx` 一致的三层架构。
 
 - 整体架构：[../architecture.md](../architecture.md)
 - Facade 专项设计：[./facade.md](./facade.md)
@@ -15,7 +15,7 @@
 ```mermaid
 flowchart TB
     entry["src/index.ts (最小 @public 导出面)"]
-    facade["src/facade/* (Facade: FPresentation、FSection、FSlide 与 FSlideObject)"]
+    facade["src/facade/* (Facade: FPresentation、FSection、画布容器与 FSlideObject)"]
     parts["src/parts/* (Part Model: 按 OOXML Part 1:1 流式解析的纯只读内存模型 + Part 级按需 XML Tree)"]
     common["src/common/* & src/errors.ts (命名空间、词法解析、XmlPartModel、PptxError)"]
 
@@ -26,7 +26,7 @@ flowchart TB
 ```
 
 - **Part Model（`src/parts/*`）**：单遍流式读取单个 PresentationML Part，1:1 忠实保留声明与省略态（`undefined`）；常规子元素保持纯只读数据不持有 `XmlNode`，未建模 `<p:extLst>` 条目以独立 `XmlNode`（`UnknownExtension`）无损保留；每个 Part 级模型实现 `XmlPartModel`，提供非致命规范诊断 `diagnostics` 与懒解析缓存的 `xmlDocument()`。
-- **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`。画布对象门面按幻灯片根的 Strict / Transitional 变体展开兼容分支，保留组合层级，提供形状文本和按需关系解引用。通过 `.parts` 下钻所属 Part、备注页、版式、母版、主题与关联图表。
+- **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`。从主 Part 枚举母版及其版式，或从单页导航到版式、母版和备注页。画布对象门面按各自宿主 Part 根的 Strict / Transitional 变体展开兼容分支，保留组合层级，提供形状文本和按需关系解引用。通过 `.parts` 下钻所属 Part、备注页、版式、母版、主题与关联图表。
 - **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如非常规位置的 `<mc:AlternateContent>`）。
 
 ## 2. Part Model 按需加载与缓存
@@ -42,22 +42,22 @@ flowchart TB
 | `ppt/authors.xml` | `AuthorsPart` | `pres.parts.authors()` | 首次调用按主 Part 的现代批注作者关系加载 |
 | `ppt/viewProps.xml` | `ViewPropertiesPart` | `pres.parts.viewProperties()` | 首次调用按主 Part 的 `viewProps` 关系加载 |
 | `ppt/slides/slide*.xml` | `SlidePart` | `slide.parts.slide` | 首次访问该幻灯片；同演示文稿内按规范路径复用 |
-| `ppt/slideLayouts/slideLayout*.xml` | `SlideLayoutPart` | `pres.parts.slideLayouts()` / `slide.parts.slideLayout()` | 按需沿母版 `sldLayoutIds` 或单页关系加载；按路径复用 |
-| `ppt/slideMasters/slideMaster*.xml` | `SlideMasterPart` | `pres.parts.slideMasters()` / `slide.parts.slideMaster()` | 按需沿主 Part `sldMasterIds` 或版式关系加载；按路径复用 |
-| `ppt/notesSlides/notesSlide*.xml` | `NotesSlidePart` | `slide.parts.notesSlide()` | 按需沿单页 `notesSlide` 关系加载；按路径复用 |
-| `ppt/notesMasters/notesMaster*.xml` | `NotesMasterPart` | `pres.parts.notesMaster()` / `slide.parts.notesMaster()` | 按需沿主 Part `notesMasterId` 或备注页关系加载；按路径复用 |
+| `ppt/slideLayouts/slideLayout*.xml` | `SlideLayoutPart` | `pres.parts.slideLayouts()` / `master.parts.slideLayouts()` / `slide.parts.slideLayout()` / `layout.parts.slideLayout` | 按需沿母版 `sldLayoutIds` 或单页关系加载；按路径复用 |
+| `ppt/slideMasters/slideMaster*.xml` | `SlideMasterPart` | `pres.parts.slideMasters()` / `slide.parts.slideMaster()` / `layout.parts.slideMaster()` / `master.parts.slideMaster` | 按需沿主 Part `sldMasterIds` 或版式关系加载；按路径复用 |
+| `ppt/notesSlides/notesSlide*.xml` | `NotesSlidePart` | `slide.parts.notesSlide()` / `notes.parts.notesSlide` | 按需沿单页 `notesSlide` 关系加载；按路径复用 |
+| `ppt/notesMasters/notesMaster*.xml` | `NotesMasterPart` | `pres.parts.notesMaster()` / `slide.parts.notesMaster()` / `notes.parts.notesMaster()` | 按需沿主 Part `notesMasterId` 或备注页关系加载；按路径复用 |
 | `ppt/handoutMasters/handoutMaster*.xml` | `HandoutMasterPart` | `pres.parts.handoutMaster()` | 按需沿主 Part `handoutMasterId` 关系加载；按路径复用 |
 | `ppt/tableStyles.xml` | [`TableStylesPart`](../drawingml/main.md#7-表格样式-part) | `pres.parts.tableStyles()` | 按需沿主 Part 的单条内部 `tableStyles` 关系读取，不匹配或套用表格样式 |
-| `ppt/theme/theme*.xml` | `ThemePart` | `pres.parts.theme()` / `slide.parts.theme()` | 按需分别沿主 Part 或幻灯片母版 `theme` 关系加载（不回退、不合并 `themeOverride`）；按路径复用 |
-| `ppt/theme/themeOverride*.xml` | `ThemeOverridePart` | `slide.parts.themeOverride()` / `slide.parts.slideLayoutThemeOverride()` / `slide.parts.notesSlideThemeOverride()` / `pres.parts.chartThemeOverride(chart)` | 分别沿幻灯片、版式、备注页、普通或扩展图表的内部关系读取，不合并 |
-| `ppt/theme/theme*.xml` | `ThemePart` | `pres.parts.notesMasterTheme()` / `slide.parts.notesMasterTheme()` / `pres.parts.handoutMasterTheme()` | 按需沿对应备注或讲义母版的 `theme` 关系加载，不回退；按路径复用 |
+| `ppt/theme/theme*.xml` | `ThemePart` | `pres.parts.theme()` / `slide.parts.theme()` / `master.parts.theme()` | 按需分别沿主 Part 或幻灯片母版 `theme` 关系加载（不回退、不合并 `themeOverride`）；按路径复用 |
+| `ppt/theme/themeOverride*.xml` | `ThemeOverridePart` | `slide.parts.themeOverride()` / `slide.parts.slideLayoutThemeOverride()` / `slide.parts.notesSlideThemeOverride()` / `layout.parts.themeOverride()` / `notes.parts.themeOverride()` / `pres.parts.chartThemeOverride(chart)` | 分别沿幻灯片、版式、备注页、普通或扩展图表的内部关系读取，不合并 |
+| `ppt/theme/theme*.xml` | `ThemePart` | `pres.parts.notesMasterTheme()` / `slide.parts.notesMasterTheme()` / `notes.parts.notesMasterTheme()` / `pres.parts.handoutMasterTheme()` | 按需沿对应备注或讲义母版的 `theme` 关系加载，不回退；按路径复用 |
 | `ppt/diagrams/layout*.xml` | [`DiagramLayoutPart`](../drawingml/diagrams.md) | `slide.parts.diagramLayouts()` | 按本页 `r:lo` 声明顺序按需读取 |
 | `ppt/diagrams/colors*.xml` | [`DiagramColorsPart`](../drawingml/diagrams.md) | `slide.parts.diagramColors()` | 按本页 `r:cs` 声明顺序按需读取 |
 | `ppt/diagrams/quickStyle*.xml` | [`DiagramQuickStylePart`](../drawingml/diagrams.md) | `slide.parts.diagramQuickStyles()` | 按本页 `r:qs` 声明顺序按需读取 |
 | `ppt/diagrams/drawing*.xml` | [`DiagramDrawingPart`](../drawingml/diagrams.md) | `slide.parts.diagramDrawings()` | 数据扩展声明关系 ID，本页关系表定位绘图缓存 |
 | `ppt/diagrams/data*.xml` | [`DiagramDataPart`](../drawingml/diagrams.md) | `slide.parts.diagramData()` | 按本页 `r:dm` 声明顺序按需读取，按路径复用 |
-| `ppt/charts/chart*.xml` | `ChartPart` | `slide.parts.charts()` / `frame.chart()` | 首次调用按需加载；跨页按路径复用 |
-| `ppt/charts/chartEx*.xml` | `ChartExPart` | `slide.parts.chartExs()` / `frame.chartEx()` | 首次调用按需加载；跨页按路径复用 |
+| `ppt/charts/chart*.xml` | `ChartPart` | `slide.parts.charts()` / `layout.parts.charts()` / `frame.chart()` | 首次调用按需加载；跨页按路径复用 |
+| `ppt/charts/chartEx*.xml` | `ChartExPart` | `slide.parts.chartExs()` / `layout.parts.chartExs()` / `frame.chartEx()` | 首次调用按需加载；跨页按路径复用 |
 | `ppt/drawings/drawing*.xml` | `ChartDrawingPart` | `pres.parts.chartDrawing(chart)` | 仅沿普通图表的 userShapes 显式关系读取 |
 | `ppt/embeddings/*`（图表数据） | OPC `Part` | `pres.parts.chartExternalData(chart)` | 仅按普通或扩展图表的显式引用读取内部目标 |
 | `ppt/charts/style*.xml` | `ChartStylePart` | `pres.parts.chartStyle(chart)` | 普通图表或扩展图表的独立样式 |
@@ -72,7 +72,8 @@ flowchart TB
 | `docProps/app.xml` | `ExtendedPropertiesPart` | `pres.parts.extendedProperties()` | 按需沿包根扩展属性关系读取，按路径复用 |
 | `docProps/custom.xml` | `CustomPropertiesPart` | `pres.parts.customProperties()` | 按需沿包根自定义属性关系读取，按路径复用 |
 
-- 演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例；列表入口（`slideMasters()`、`slideLayouts()`、`embeddedFonts()`、`charts()`、`chartExs()`、`embeddedObjects()`、`embeddedPictures()`、`embeddedSvgPictures()`、`shapeMedia()`、`modernComments()`）仅在全部成功后缓存数组。
+- `pres.slideMasters()`、`pres.slideLayouts()`、`master.layouts()` 按声明顺序列出门面。`slide.layout()`、`layout.master()`、`slide.notesSlide()` 独立沿各自关系读取。两条路径共享门面及其 `.parts` 中的模型，访问某个画布不预读关联画布。
+- 演示文稿与所有画布入口按 Part 类型与 OPC 规范路径共享成功解析的实例；列表入口（`slideMasters()`、`slideLayouts()`、`embeddedFonts()`、`charts()`、`chartExs()`、`embeddedObjects()`、`embeddedPictures()`、`embeddedSvgPictures()`、`shapeMedia()`、`modernComments()`）仅在全部成功后缓存数组。
 - 单条关系按 Strict / Transitional 类型匹配（[图表样式与配色](../../research/pptx/chart-relationships.md)分别接受 2011 与 2012 两种关系地址，ChartEx 与现代批注作者分别固定匹配 `http://schemas.microsoft.com/office/2014/relationships/chartEx` 与 `http://schemas.microsoft.com/office/2018/10/relationships/authors`）；缺少匹配关系或前置 Part 时缓存并返回 `undefined`，前置加载、关系解析或目标解析失败均不缓存失败结果（可重试）。
 - Facade 层公开契约、页码/隐藏语义、MCE 展开清单与对象关系解引用见 [Facade 专项设计](./facade.md)。
 

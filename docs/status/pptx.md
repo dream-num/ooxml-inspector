@@ -6,7 +6,7 @@
 
 > 概览（共 14 个模块）：
 > - **Part Model**：`✅ 14`
-> - **Facade**：`✅ 4` ｜ `🟡 1` ｜ `⬜ 4` ｜ `— 5`
+> - **Facade**：`✅ 4` ｜ `🟡 2` ｜ `⬜ 3` ｜ `— 5`
 
 - 总览：[./README.md](./README.md)
 - 模块设计：[../design/pptx/README.md](../design/pptx/README.md) · Facade 设计：[../design/pptx/facade.md](../design/pptx/facade.md)
@@ -16,14 +16,14 @@
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
 | 演示文稿主结构与属性（`presentation` / `presProps` / `viewProps` / 节 / 自定义放映 / 相册 / 参考线） | ✅ | ✅ | — |
-| 母版与版式（`slideMaster` / `slideLayout` / `notesMaster` / `handoutMaster`） | ✅ | ⬜ | 仅 Part Model，未提供版式/母版画布门面 |
+| 母版与版式（`slideMaster` / `slideLayout` / `notesMaster` / `handoutMaster`） | ✅ | 🟡 | `FSlideMaster` 与 `FSlideLayout` 支持双向导航和各自的画布对象。备注母版与讲义母版仅提供 Part Model，不计算占位符继承 |
 | 主题与主题覆盖（`theme` / `themeOverride`） | ✅ | — | 保留独立声明，不自动合并覆盖 |
 
 ## 幻灯片内容对象
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 幻灯片画布与形状（`slide` / `notesSlide` / 背景 / 形状 / 文本框 / 占位符 / 组合 / 连接线 / MCE） | ✅ | ✅ | — |
+| 幻灯片画布与形状（`slide` / `notesSlide` / 背景 / 形状 / 文本框 / 占位符 / 组合 / 连接线 / MCE） | ✅ | ✅ | `FSlide` 与 `FNotesSlide` 各自展开 MCE，可按占位符读取备注形状文本 |
 | 图片与 SVG（`pic` / `a:blip` / `asvg:svgBlip`） | ✅ | ✅ | — |
 | 表格与表格样式（`a:tbl` / `tableStyles`） | ✅ | 🟡 | `FGraphicFrame.table()` 提供表格、行和单元格门面，可读取单元格文本，尚未解析 `tableStyles.xml` 中的表格样式继承 |
 | 图表与扩展图表（`chart` / `chartEx` / 样式配色 / 主题覆盖 / 内嵌绘图 / 外部数据） | ✅ | ✅ | — |

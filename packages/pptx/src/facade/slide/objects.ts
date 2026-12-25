@@ -52,7 +52,12 @@ const strictNamespaces = new Set([
     OFFICE_REL_STRICT_NS,
 ]);
 
-interface ObjectContext {
+export interface ObjectContext {
+    readonly errorCode:
+        | 'INVALID_SLIDE'
+        | 'INVALID_SLIDE_LAYOUT'
+        | 'INVALID_SLIDE_MASTER'
+        | 'INVALID_NOTES_SLIDE';
     readonly strict: boolean;
     readonly rawPart: Part;
     readonly loadChartEx: (rId: string) => ChartExPart;
@@ -84,7 +89,7 @@ abstract class VisualObject<
     }
 }
 
-/** 幻灯片形状。 @public */
+/** 画布形状。 @public */
 export class FShape extends VisualObject<ShapeObject> {
     readonly kind = 'shape' as const;
     readonly isTextBox: boolean;
@@ -104,31 +109,31 @@ export class FShape extends VisualObject<ShapeObject> {
     }
 }
 
-function imageRelationship(source: Part, id: string) {
+function imageRelationship({ rawPart: source, errorCode }: ObjectContext, id: string) {
     const rel = source.relationship(id);
     if (!rel || !isOfficeRelType(rel.type, 'image'))
         throw new PptxError(
-            'INVALID_SLIDE',
+            errorCode,
             `Invalid image relationship ${JSON.stringify(id)} in ${source.path}`,
             { path: source.path },
         );
     return rel;
 }
 
-function internalTarget(source: Part, id: string): Part {
+function internalTarget({ rawPart: source, errorCode }: ObjectContext, id: string): Part {
     const rel = source.relationship(id);
     const valid = rel !== undefined && rel.targetMode !== 'External';
     const target = valid ? source.resolveRel(id) : undefined;
     if (target !== undefined) return target;
     const path = valid ? (source.resolveRelTarget(id) ?? source.path) : source.path;
     throw new PptxError(
-        'INVALID_SLIDE',
+        errorCode,
         `Cannot resolve internal relationship ${JSON.stringify(id)} from ${source.path}`,
         { path },
     );
 }
 
-/** 幻灯片图片。 @public */
+/** 画布图片。 @public */
 export class FPicture extends VisualObject<PictureObject> {
     readonly kind = 'picture' as const;
     readonly transform: DrawingTransform2D | undefined;
@@ -136,7 +141,7 @@ export class FPicture extends VisualObject<PictureObject> {
     /** @internal */
     constructor(
         partModel: PictureObject,
-        private readonly rawPart: Part,
+        private readonly context: ObjectContext,
     ) {
         super(partModel);
         this.transform = partModel.spPr.xfrm;
@@ -145,22 +150,22 @@ export class FPicture extends VisualObject<PictureObject> {
     imagePart(): Part | undefined {
         const id = this.partModel.blipFill.blip?.embed;
         if (id === undefined) return undefined;
-        imageRelationship(this.rawPart, id);
-        return internalTarget(this.rawPart, id);
+        imageRelationship(this.context, id);
+        return internalTarget(this.context, id);
     }
 
     /** 外链保留原始目标，内链返回规范路径。 */
     imageLink(): string | undefined {
         const id = this.partModel.blipFill.blip?.link;
         if (id === undefined) return undefined;
-        const rel = imageRelationship(this.rawPart, id);
+        const rel = imageRelationship(this.context, id);
         return rel.targetMode === 'External'
             ? rel.target
-            : (this.rawPart.resolveRelTarget(id) ?? rel.target);
+            : (this.context.rawPart.resolveRelTarget(id) ?? rel.target);
     }
 }
 
-/** 幻灯片连接符。 @public */
+/** 画布连接符。 @public */
 export class FConnector extends VisualObject<ConnectorObject> {
     readonly kind = 'connector' as const;
     readonly transform: DrawingTransform2D | undefined;
@@ -172,7 +177,7 @@ export class FConnector extends VisualObject<ConnectorObject> {
     }
 }
 
-/** 幻灯片组合图形。 @public */
+/** 画布组合图形。 @public */
 export class FGroupShape extends VisualObject<GroupShapeObject> {
     readonly kind = 'group' as const;
     readonly transform: DrawingGroupTransform2D | undefined;
@@ -194,7 +199,7 @@ export class FGroupShape extends VisualObject<GroupShapeObject> {
     }
 }
 
-/** 幻灯片图形框架。 @public */
+/** 画布图形框架。 @public */
 export class FGraphicFrame extends VisualObject<GraphicFrameObject> {
     readonly kind = 'graphicFrame' as const;
     readonly transform: DrawingTransform2D;
@@ -233,7 +238,7 @@ export class FGraphicFrame extends VisualObject<GraphicFrameObject> {
     }
 }
 
-/** 幻灯片内容部件引用。 @public */
+/** 画布内容部件引用。 @public */
 export class FContentPart {
     readonly kind = 'contentPart' as const;
     readonly rId: string;
@@ -241,13 +246,13 @@ export class FContentPart {
     /** @internal */
     constructor(
         readonly partModel: ContentPartObject,
-        private readonly rawPart: Part,
+        private readonly context: ObjectContext,
     ) {
         this.rId = partModel.rId;
     }
 
     targetPart(): Part {
-        return internalTarget(this.rawPart, this.rId);
+        return internalTarget(this.context, this.rId);
     }
 }
 
@@ -274,7 +279,7 @@ export function wrapObjects(
                     result.push(new FShape(item));
                     break;
                 case 'pic':
-                    result.push(new FPicture(item, context.rawPart));
+                    result.push(new FPicture(item, context));
                     break;
                 case 'cxnSp':
                     result.push(new FConnector(item));
@@ -286,7 +291,7 @@ export function wrapObjects(
                     result.push(new FGraphicFrame(item, context.loadChart, context.loadChartEx));
                     break;
                 case 'contentPart':
-                    result.push(new FContentPart(item, context.rawPart));
+                    result.push(new FContentPart(item, context));
                     break;
             }
         }
