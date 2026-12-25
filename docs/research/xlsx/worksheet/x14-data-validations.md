@@ -24,6 +24,23 @@
 
 `custom` 和 `list` 不使用第二个公式。§2.6.5 正文在描述 `formula1` 时也列出 [§2.4.66 list](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/de43f3b8-5c1b-4e5c-96a7-7f18e7bcdb6c) 作为替代项，但同节 XSD 没有列出这个子元素，且正文另有一条要求 `custom` 必须有 `formula1`。§2.4.66 明确提到 `custom` 和 `list`，限定在列表项需加引号时使用。
 
+## Excel for Mac 16.118.1（16.118.26121929，简体中文）公式实测
+
+### 公式个数与类型、运算符的组合
+
+打开[跨表验证样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cross-sheet-validation.xlsx)的独立副本。每次只改 `xl/worksheets/sheet2.xml` 中一条规则的一个元素或属性。六个副本均未出现修复提示。下表记录 `Entry` 首个目标单元格的验证类型、两个公式的对象模型读数及重存结果。
+
+| 修改 | 读数 | 重存 XML |
+| --- | --- | --- |
+| C2:C4 删除 `formula1` | 整数，第一项空，第二项引用 `'Source Data'!$B$2` | 仅保留 `formula2`，引用不变 |
+| C2:C4 删除 `formula2` | 整数，第一项引用 `'Source Data'!$B$1`，第二项空 | 仅保留 `formula1`，引用不变 |
+| C2:C4 增加 `operator="equal"` | 整数，仍分别引用 B1、B2 | 保留 `equal` 和两个公式 |
+| B2:B4 删除 `formula1` | 序列，两项均空 | 移至标准 `dataValidations`，无公式 |
+| B2:B4 增加值为 `1` 的 `formula2` | 序列，第一项仍引用 A1:A3，第二项空 | 扩展中保留两个公式，第二项仍为 `1` |
+| B2:B4 将 `type` 改为 `none` | 仅输入提示，第一项仍引用 A1:A3，第二项空 | 省略 `type`，保留 `formula1` |
+
+§2.6.5 的 XSD 依次允许零或一个 `formula1`、零或一个 `formula2`。上述组合均符合该序列，与同节正文按类型和运算符要求的公式个数有差异。其余类型和运算符组合未实测，本组仅改变原生序列和整数规则。
+
 ## Excel for Mac 16.115.3（16.115.26112915）实测
 
 ### 原生写出

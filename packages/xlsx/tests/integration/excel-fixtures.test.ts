@@ -391,6 +391,36 @@ describe('integration: XLSX fixtures', () => {
         expect(ws?.cell('A3').dataValidations()[0]?.source).toBe('standard');
     });
 
+    it('跨表整数验证仅声明 formula2 时保留位置，未绑定前缀仍拒读', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
+        const part = 'xl/worksheets/sheet2.xml';
+        const xml = files[part];
+        if (!xml) throw new Error(part);
+        const modified = strFromU8(xml).replace(
+            "<x14:formula1><xm:f>'Source Data'!$B$1</xm:f></x14:formula1>",
+            '',
+        );
+        files[part] = strToU8(modified);
+        const wb = openWorkbook(zipSync(files));
+        expect(wb.worksheet('Entry')?.cell('C2').dataValidations()[0]).toMatchObject({
+            type: 'whole',
+            operator: 'between',
+            formula1: undefined,
+            formula2: "'Source Data'!$B$2",
+            partModel: {
+                operator: undefined,
+                formula1: undefined,
+                formula2: { f: "'Source Data'!$B$2" },
+            },
+        });
+        expect(wb.diagnostics()).toEqual([]);
+
+        files[part] = strToU8(modified.replaceAll('x14:formula2', 'unbound:formula2'));
+        expect(() => openWorkbook(zipSync(files)).worksheet('Entry')?.parts.worksheet).toThrowError(
+            /unbound/i,
+        );
+    });
+
     it('编辑 A3 的提示后，A2 和 A4 仍命中同一条标准数据验证', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/split-validation.xlsx'));
         const ws = wb.worksheet('Entry');

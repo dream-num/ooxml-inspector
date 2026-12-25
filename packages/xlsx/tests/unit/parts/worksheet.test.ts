@@ -1376,11 +1376,33 @@ describe('工作表 x14 数据验证扩展', () => {
             expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
         );
     });
-    it('按声明的运算符检查公式个数，保留省略的属性', () => {
-        const upper = '<v:formula2><m:f>Sheet2!A4</m:f></v:formula2>';
-        expect(parse(extension(formula + upper + refs, 'type="decimal"')).extLst[1]).toMatchObject({
-            dataValidations: [{ operator: undefined, formula2: { f: 'Sheet2!A4' } }],
+    const second = '<v:formula2><m:f>Sheet2!A4</m:f></v:formula2>';
+    const firstText = 'Sheet2!$A$1:$A$3';
+    it.each([
+        ['type="whole"', second, undefined, 'Sheet2!A4'],
+        ['type="whole"', formula, firstText, undefined],
+        ['type="whole" operator="equal"', formula + second, firstText, 'Sheet2!A4'],
+        ['type="list"', '', undefined, undefined],
+        ['type="list"', formula + second, firstText, 'Sheet2!A4'],
+        ['type="none"', formula, firstText, undefined],
+    ] as const)('按元素名保留公式声明 %s %s', (attrs, body, first, last) => {
+        const part = parse(extension(body + refs, attrs));
+        expect(part.extLst[1]).toMatchObject({
+            dataValidations: [
+                {
+                    formula1: first === undefined ? undefined : { f: first },
+                    formula2: last === undefined ? undefined : { f: last },
+                },
+            ],
         });
+        expect(part.diagnostics).toEqual([]);
+    });
+    it('保留公式与运算符的省略状态', () => {
+        expect(parse(extension(formula + second + refs, 'type="decimal"')).extLst[1]).toMatchObject(
+            {
+                dataValidations: [{ operator: undefined, formula2: { f: 'Sheet2!A4' } }],
+            },
+        );
         expect(
             parse(extension(formula + refs, 'type="whole" operator="equal"')).extLst[1],
         ).toMatchObject({
@@ -1402,12 +1424,10 @@ describe('工作表 x14 数据验证扩展', () => {
     it.each([
         extension('<m:sqref adjusted="1">B2</m:sqref>'),
         extension('<m:sqref split="bad">B2</m:sqref>'),
-        extension(refs, 'type="list"'),
-        extension(formula + refs, 'type="none"'),
-        extension(formula + refs, 'type="whole"'),
+        extension(second + second + refs, 'type="whole"'),
         extension(
-            `${formula}<v:formula2><m:f>2</m:f></v:formula2>${refs}`,
-            'type="date" operator="lessThan"',
+            `<a:list xmlns:a="http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac">A</a:list>${second}${refs}`,
+            'type="list"',
         ),
         '',
         '<dataValidations/>',
