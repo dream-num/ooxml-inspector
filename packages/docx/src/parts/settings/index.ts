@@ -27,8 +27,6 @@ const SETTINGS_ORDER = [
     'documentProtection',
     'defaultTabStop',
     'evenAndOddHeaders',
-    'updateFields',
-    'hdrShapeDefaults',
     'footnotePr',
     'endnotePr',
     'compat',
@@ -167,10 +165,6 @@ export function parseSettingsPart(part: Part): SettingsPart {
                     break;
                 case 'evenAndOddHeaders':
                     evenAndOddHeaders = readOnOff(host, tag);
-                    break;
-                case 'hdrShapeDefaults':
-                    if (host.isStrict)
-                        invalid(host, 'Unexpected <w:hdrShapeDefaults> in Strict <w:settings>');
                     break;
                 case 'footnotePr':
                     footnotePr = readFootnoteProperties(r, host, 'settings');

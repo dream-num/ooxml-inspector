@@ -150,10 +150,10 @@ flowchart TB
 
 依据[两套 XSD 与 Word for Mac 16.118.1 实测](../../research/docx/footnotes-and-endnotes.md)，主文档的两份注释 Part 各自独立加载。读取正文引用、节属性或文档设置均不触发注项加载。
 
-- `FootnotesPart.footnotes` 和 `EndnotesPart.endnotes` 分别按根下直属 `w:footnote`、`w:endnote` 的声明顺序返回 `readonly Note[]`，空根返回空数组。注项的 `w:id` 按两套 XSD 要求必填（实验 09），与引用一样按 `ST_DecimalNumber` 校验并保留符号和前导零。按[第 2 级](../architecture.md#part-model-校验宽严分级)保留重复编号，不合并、不记诊断（08）。`type` 可为 `normal`、`separator`、`continuationSeparator` 或 `continuationNotice`，省略时保留 `undefined`，不由 ID 推断类型或模拟 Word 重编号（05）。非法枚举按 XSD 拒绝，实验 12 未获得独立重存结果。
+- `FootnotesPart.footnotes` 和 `EndnotesPart.endnotes` 分别按根下直属 `w:footnote`、`w:endnote` 的声明顺序返回 `readonly Note[]`，空根返回空数组。尽管 ECMA-376 正文提及省略 `w:id` 的情形且实验 09 同时残留悬空引用、无法单因子隔离 Word 报错原因，但两套 XSD 均将 `w:id` 定义为必填主键，缺失后注项无法被正文或设置引用定位，因此按 XSD 要求必填，与引用一样按 `ST_DecimalNumber` 校验并保留符号和前导零。按[第 2 级](../architecture.md#part-model-校验宽严分级)保留重复编号，不合并、不记诊断（08）。`type` 可为 `normal`、`separator`、`continuationSeparator` 或 `continuationNotice`，省略时保留 `undefined`，不由 ID 推断类型或模拟 Word 重编号（05）。非法枚举按 XSD 拒绝，实验 12 未获得独立重存结果。
 - `Note.blocks` 复用 `readBlockContainer`，保留直属段落、表格和批注范围标记。空注项保留 `blocks: []`，不补空段落、编号标记或特殊注项（02、03、07）。拒绝直属 `w:r`、`w:sectPr` 和 `w:tcPr`。
 - `RunContent` 的 `footnoteReference` 和 `endnoteReference` 保留必填 `id` 与可选 `customMarkFollows`，开关按宿主变体校验，省略时不补值。后继标记文字仍是独立文本。`footnoteRef`、`endnoteRef`、`separator` 和 `continuationSeparator` 均为空标记。续页提示只作为注项类型。六种标记均不增加段落文本，不解析引用或检查目标类型（06、10、11）。
-- `SectionProperties` 在页眉页脚引用后、`type` 前依次读取 `footnotePr` 和 `endnotePr`。`SettingsPart` 在 `updateFields`、仅 Transitional 的 `hdrShapeDefaults` 之后、`compat` 之前读取这两项。两处各项均至多一次，省略与空对象分开保留。容器内依次为可选的 `pos`、`numFmt`、`numStart`、`numRestart`，各至多一次且出现时必填 `w:val`。脚注位置允许 `pageBottom`、`beneathText`、`sectEnd`、`docEnd`，尾注只允许后两者。编号格式沿用 §3.8 的 `numFmt` 与 `format`。起值按有符号整数读取，重启方式为 `continuous`、`eachSect` 或 `eachPage`。保留两层各自的声明，不推导覆盖、分页位置或显示编号（03、05）。
+- `SectionProperties` 在页眉页脚引用后、`type` 前依次读取 `footnotePr` 和 `endnotePr`。`SettingsPart` 在 `evenAndOddHeaders` 之后、`compat` 之前依次读取这两项（未建模的 `updateFields`、`hdrShapeDefaults` 按 §3.9 整体跳过）。两处各项均至多一次，省略与空对象分开保留。容器内依次为可选的 `pos`、`numFmt`、`numStart`、`numRestart`，各至多一次且出现时必填 `w:val`。脚注位置允许 `pageBottom`、`beneathText`、`sectEnd`、`docEnd`，尾注只允许后两者。编号格式沿用 §3.8 的 `numFmt` 与 `format`。起值按有符号整数读取，重启方式为 `continuous`、`eachSect` 或 `eachPage`。保留两层各自的声明，不推导覆盖、分页位置或显示编号（03、05）。
 - 仅文档设置允许在上述序列后追加零到三条同类特殊项引用。`DocumentFootnoteProperties.footnotes` 和 `DocumentEndnoteProperties.endnotes` 按序保留必填的 `w:id` 字符串，零条时省略字段。拒绝第四条、异类引用及节级引用。引用与属性错误使用所在 Part 的错误码。
 
 ## 4. 已确认的 Facade 契约

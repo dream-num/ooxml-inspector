@@ -31,7 +31,7 @@
 | `tab` | `'\t'` |
 | `break`（含分页、分栏）、`carriageReturn` | `'\n'` |
 | `noBreakHyphen` | `'-'` |
-| `softHyphen`、`symbol`、`fieldChar`、`instrText`、`drawing`、书签起止、批注范围起止、`commentReference`、`annotationRef` | 不产生文本 |
+| `softHyphen`、`symbol`、`fieldChar`、`instrText`、`drawing`、书签起止、批注范围起止、`commentReference`、`annotationRef`、`footnoteReference`、`endnoteReference`、`footnoteRef`、`endnoteRef`、`separator`、`continuationSeparator` | 不产生文本（后继自定义标记文本按独立 `text` 保留） |
 | `Run.content` 内的 `alternateContent` | 递归读取第 3 节选中的分支 |
 
 ## 3. MCE（`mc:AlternateContent`）支持的 `Requires` 命名空间清单

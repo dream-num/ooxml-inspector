@@ -173,14 +173,18 @@ describe('文档与节的脚注尾注属性', () => {
         '<w:compat/><w:footnotePr/>',
         '<w:endnotePr/><w:footnotePr/>',
         '<w:endnotePr/><w:endnotePr/>',
-        '<w:footnotePr/><w:updateFields/>',
-        '<w:footnotePr/><w:hdrShapeDefaults/>',
     ])('拒绝设置中的乱序与重复 %s', (xml) => {
         expect(() => settings(xml)).toThrowError(settingsError);
     });
-    it('仅 Transitional 可在更新域与脚注设置之间声明形状默认值', () => {
-        const xml = '<w:updateFields/><w:hdrShapeDefaults/><w:footnotePr/><w:compat/>';
-        expect(settings(xml).footnotePr).toStrictEqual({});
-        expect(() => settings(xml, strictWord)).toThrowError(settingsError);
+    it('未建模的 updateFields 与 hdrShapeDefaults 仍整体跳过，不收紧既有设置路径', () => {
+        expect(settings('<w:compat/><w:updateFields w:val="true"/>').compat).toStrictEqual({
+            compatSettings: [],
+        });
+        expect(
+            settings('<w:updateFields/><w:hdrShapeDefaults/><w:footnotePr/><w:compat/>').footnotePr,
+        ).toStrictEqual({});
+        expect(settings('<w:hdrShapeDefaults/><w:compat/>', strictWord).compat).toStrictEqual({
+            compatSettings: [],
+        });
     });
 });
