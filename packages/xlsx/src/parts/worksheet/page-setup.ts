@@ -1,6 +1,7 @@
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 
 import { getRelTagAttr } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { parseUnsignedInt, parseXmlBoolean, parseXmlDouble } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 
@@ -50,6 +51,7 @@ export interface PageSetup {
     readonly paperHeight: string | undefined;
     readonly paperWidth: string | undefined;
     readonly scale: number | undefined;
+    /** 工作表根级页面设置中的 -1 返回 undefined，原文见工作表 Part 的 INVALID_VALUE 诊断。 */
     readonly firstPageNumber: number | undefined;
     readonly fitToWidth: number | undefined;
     readonly fitToHeight: number | undefined;
@@ -90,17 +92,29 @@ export function readPageMargins(tag: XmlStartTag, partPath: string): PageMargins
 /**
  * 读取 `<pageSetup>` 节点属性。
  */
-export function readPageSetup(tag: XmlStartTag, partPath: string): PageSetup {
+export function readPageSetup(
+    tag: XmlStartTag,
+    partPath: string,
+    ctx?: PartParseContext,
+): PageSetup {
+    // 仅工作表直接子元素传入诊断上下文，自定义视图没有相同的往返证据。
+    const rawValue = tag.attr('firstPageNumber');
+    const skipFirstPageNumber = ctx !== undefined && rawValue === '-1';
+    if (skipFirstPageNumber) {
+        ctx.warn('INVALID_VALUE', 'Expected unsignedInt for firstPageNumber on <pageSetup>', {
+            element: 'pageSetup',
+            attribute: 'firstPageNumber',
+            rawValue,
+        });
+    }
     return {
         paperSize: parseOptionalUint(tag.attr('paperSize'), 'paperSize', partPath),
         paperHeight: parseOptionalPositiveMeasure(tag.attr('paperHeight'), 'paperHeight', partPath),
         paperWidth: parseOptionalPositiveMeasure(tag.attr('paperWidth'), 'paperWidth', partPath),
         scale: parseOptionalUint(tag.attr('scale'), 'scale', partPath),
-        firstPageNumber: parseOptionalUint(
-            tag.attr('firstPageNumber'),
-            'firstPageNumber',
-            partPath,
-        ),
+        firstPageNumber: skipFirstPageNumber
+            ? undefined
+            : parseOptionalUint(rawValue, 'firstPageNumber', partPath),
         fitToWidth: parseOptionalUint(tag.attr('fitToWidth'), 'fitToWidth', partPath),
         fitToHeight: parseOptionalUint(tag.attr('fitToHeight'), 'fitToHeight', partPath),
         pageOrder: parseOptionalEnum<PageOrder>(

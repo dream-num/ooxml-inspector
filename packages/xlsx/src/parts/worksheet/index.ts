@@ -665,7 +665,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    pageSetup = readPageSetup(child, partPath);
+                    pageSetup = readPageSetup(child, partPath, ctx);
                     break;
                 case 'headerFooter':
                     if (headerFooter !== undefined) {

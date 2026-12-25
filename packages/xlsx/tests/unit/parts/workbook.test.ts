@@ -28,6 +28,35 @@ function makePart(path: string, xml: string) {
 }
 
 describe('parts/workbook (parseWorkbookPart)', () => {
+    it('仅为活动页签 -1 和可见性 show 记录原文，仍拒绝非法 sheetId', () => {
+        const xml = `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+            <bookViews><workbookView activeTab="-1"/></bookViews>
+            <sheets><sheet name="Data" sheetId="1" state="show" r:id="rId1"/></sheets>
+        </workbook>`;
+        const parse = (raw: string) => parseWorkbookPart(makePart('/xl/workbook.xml', raw));
+        const part = parse(xml);
+        expect(part.bookViews[0]?.activeTab).toBeUndefined();
+        expect(part.sheets[0]?.state).toBeUndefined();
+        expect(part.diagnostics).toMatchObject([
+            {
+                code: 'INVALID_VALUE',
+                element: 'workbookView',
+                attribute: 'activeTab',
+                rawValue: '-1',
+            },
+            { code: 'INVALID_VALUE', element: 'sheet', attribute: 'state', rawValue: 'show' },
+        ]);
+        for (const invalid of [
+            xml.replace('-1', '-2'),
+            xml.replace('show', 'Show'),
+            xml.replace('sheetId="1"', 'sheetId="0"'),
+        ]) {
+            expect(() => parse(invalid)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKBOOK' }),
+            );
+        }
+    });
+
     it('faithfully parses workbookPr, all <sheet> refs (incl. omitted state), and lazy xmlDocument()', () => {
         const part = makePart(
             '/xl/workbook.xml',
