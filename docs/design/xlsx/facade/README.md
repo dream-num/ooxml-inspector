@@ -7,7 +7,7 @@
 Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、跨 Part 解引用与便捷查询，不重复触碰 ZIP 或重新解析 XML，也不向 Part Model 回写任何派生状态。
 
 1. **`F*` 前缀与三层入口显式对称**
-   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject` / `FDrawingShape` / `FDrawingPicture` / `FDrawingConnector` / `FDrawingGroupShape` / `FDrawingGraphicFrame` / `FDrawingContentPart`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FDifferentialStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FDataValidation`、`FConditionalFormatting`、`FConditionalFormattingRule`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`CellFormula`、`Hyperlink`、`DrawingPart` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
+   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FTable`、`FTableColumn`、`FFormula`、`FDrawingObject` / `FDrawingShape` / `FDrawingPicture` / `FDrawingConnector` / `FDrawingGroupShape` / `FDrawingGraphicFrame` / `FDrawingContentPart`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FDifferentialStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FDataValidation`、`FConditionalFormatting`、`FConditionalFormattingRule`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`CellFormula`、`Hyperlink`、`DrawingPart` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
    - **Part 级下钻统一经 `.parts`**：`wb.parts`、`ws.parts`、`cs.parts` 收拢各层级的 1:1 OOXML Part Model 按需懒加载入口。
    - **元素级下钻统一经 `.partModel`**：`cell.partModel`、`link.partModel`、`comment.partModel`、`tc.partModel` 直达底层忠实对象。
    - **XML Tree 与 OPC 容器**：统一经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
@@ -51,11 +51,6 @@ export interface WorkbookDefinedNameOptions {
     readonly sheet?: string | FSheet;
     /** 为 `true` 时仅匹配指定表的局部定义名称，不回退全局。 */
     readonly localOnly?: boolean;
-}
-
-export interface WorkbookTableMatch {
-    readonly worksheet: FWorksheet;
-    readonly table: TablePart;
 }
 
 export interface WorkbookParts {
@@ -141,8 +136,8 @@ export class FWorkbook {
     namedStyles(): readonly FNamedStyle[];
     namedStyle(name: string): FNamedStyle | undefined;
     normalStyle(): FNamedStyle | undefined;
-    table(name: string): WorkbookTableMatch | undefined;
-    tables(): readonly WorkbookTableMatch[];
+    table(name: string): FTable | undefined;
+    tables(): readonly FTable[];
     person(id: string): Person | undefined;
     sharedStrings(): readonly string[];
 }
@@ -229,8 +224,8 @@ export class FWorksheet {
     iterCells(): IterableIterator<FCell>;
     row(rowNumber: number): FRow;
     col(col: number | string): FCol;
-    tables(): readonly TablePart[];
-    table(name: string): TablePart | undefined;
+    tables(): readonly FTable[];
+    table(name: string): FTable | undefined;
     hyperlinks(): readonly FHyperlink[];
     dataValidations(): readonly FDataValidation[];
     conditionalFormattings(): readonly FConditionalFormatting[];
@@ -279,7 +274,7 @@ export class FCell {
     hyperlink(): FHyperlink | undefined;
     comment(): FComment | undefined;
     threadedComments(): readonly FThreadedComment[];
-    table(): TablePart | undefined;
+    table(): FTable | undefined;
     dataValidations(): readonly FDataValidation[];
     conditionalFormattings(): readonly FConditionalFormatting[];
 }
@@ -297,7 +292,7 @@ export class FCell {
 
 #### 区域与关联实体
 
-`ws.mergedRanges()` 按需把各合并区域的原文解析为 `FRange`。合并区域和超链接的坐标去掉绝对标记，并展开各自支持的简写。例如单行合并 `1:1` 对应 `A1:XFD1`，整列超链接 `B:B` 对应 `B1:B1048576`。超链接和传统批注通过规范化坐标查找，原文可从各自的 `partModel.ref` 读取。`ws.table()` 和 `cell.table()` 直接返回 `TablePart`，其 `ref` 仍为表格声明原文。文件中的超链接关系或批注作者索引无效时，错误上下文的 `cellRef` 保留文件中的拼写。
+`ws.mergedRanges()` 按需把各合并区域的原文解析为 `FRange`。合并区域和超链接的坐标去掉绝对标记，并展开各自支持的简写。例如单行合并 `1:1` 对应 `A1:XFD1`，整列超链接 `B:B` 对应 `B1:B1048576`。超链接和传统批注通过规范化坐标查找，原文可从各自的 `partModel.ref` 读取。文件中的超链接关系或批注作者索引无效时，错误上下文的 `cellRef` 保留文件中的拼写。
 
 `ws.range(ref)` 接受当前工作表内的单个 A1 地址或矩形区域。列字母不区分大小写，每个端点的列名和行号前都可各带一个 `$`。`$A$1` 返回的 `FRange.ref` 为 `A1`，`$A$1:$C$5`、`$A1:C$5` 和 `a$1:$c5` 均为 `A1:C5`。可直接传入[透视缓存来源](../../../research/xlsx/pivot-cache-definition.md#更改来源引用)的 `ref` 或[条件格式](../../../research/xlsx/worksheet/auto-filter-cf.md#条件格式区域的绝对标记)的单个显式 A1 区域，查询不改写 Part Model 原文。
 
@@ -337,6 +332,35 @@ export class FCell {
 `aboveAverage` 默认为 `true`，`pivot`、`stopIfTrue`、`percent`、`bottom`、`equalAverage` 默认为 `false`。`formulas` 取标准公式或 x14 的 `xm:f`，不求值。数据条、色阶和图标集经 `partModel` 或 `x14Extension` 查看。
 
 `style(): FDifferentialStyle | undefined` 按需解析 [差量格式](./styles.md#10-差量格式)，未声明时返回 `undefined`。仅在解析标准规则的 `dxfId` 时，缺少样式表或索引越界才抛出 `INVALID_STYLES`。
+
+### 2.5 表格与表格列（`src/facade/worksheet/table.ts`）
+
+`wb.tables()` 按工作表顺序汇集 `ws.tables()`，各表内按 `tableParts` 声明顺序保留重复位置。`wb.table(name)`、`ws.table(name)` 按 `displayName` 或 `name` 忽略大小写取首次命中，`cell.table()` 返回首个覆盖该坐标的表格（包括表头、汇总行和缺失格）。这些入口复用同一工作表缓存的 `FTable`。跨工作表引用同一 Part 时共享 `TablePart`，各自保留所属工作表和区域。
+
+| 成员 | `FTable` | `FTableColumn` |
+| --- | --- | --- |
+| 归属与位置 | `worksheet: FWorksheet` | `table: FTable`，`index` 为从 0 开始的声明位置 |
+| 标识与名称 | `id`、可选的 `name`、`displayName` | `id`、`name` |
+| 属性与默认值 | `tableType` 默认 `worksheet`，`headerRowCount` 默认 1，`totalsRowCount` 默认 0 | `totalsRowFunction` 默认 `none`，`totalsRowLabel` 保留省略状态 |
+| 区域 | `range` 为 `ref` 对应的完整 `FRange`，`headerRange`、`dataRange`、`totalsRange` 按上、中、下切分，空区域为 `undefined` | 同名区域取表格对应区域的第 `index + 1` 列，空区域同样为 `undefined` |
+| 原始声明 | `partModel: TablePart` | `partModel: TableColumn` |
+
+`columns()` 按 `tableColumns` 顺序按需构造并缓存列数组。`column(name)` 与表名查询共用 `normalizeName`，返回首个匹配列，未命中返回 `undefined`。[列名实测](../../../research/xlsx/table.md#结构化引用与重名)仅覆盖 ASCII 大小写。表级与列级差量样式 ID 均从 `partModel` 读取。
+
+#### 区域与计数校验
+
+首次查询工作表的表格门面时，逐个构造并校验 `FTable`，全部成功才缓存门面数组。`ws.parts.tables()` 独立缓存原始声明，仍可检查行列冲突及 `ref` 原文。依据 [Excel for Mac 16.118.1 实测](../../../research/xlsx/table.md)，以下情况抛出带表格 Part 路径的 `INVALID_TABLE`。
+
+- 表头或汇总行数大于 1，或二者之和超过区域行数。
+- `totalsRowCount=1` 且显式声明 `totalsRowShown=false`（MS-OI29500 §2.1.680 f）。汇总行数为 0 时，无论是否曾显示汇总行都不占用末行。
+- 实际 `tableColumns.length` 与区域列数不同。[仅容器 count 不符](../../../research/xlsx/table.md#实际列数与声明计数)不影响切片。
+
+[表头和汇总行恰好占满区域](../../../research/xlsx/table.md#空数据区与异常行数)时，实测 Excel 提示修复。这里采用 MS-OI29500 §2.1.680 h 在省略插入行时允许的等号边界，保留表格并令表格与各列的 `dataRange` 为 `undefined`。切片只依据区域和两项行数，不检查单元格内容或推断插入行。
+
+#### 查询表与连接
+
+- `queryTable(): QueryTablePart | undefined` 只沿该表格的 `rawPart` 查找内部 [queryTable 关系](../../../research/xlsx/query-table.md)，无关系时返回 `undefined`。`ws.parts.queryTables()` 先收集工作表直接关系，再对每个表格引用使用相同的单关系加载逻辑，无需解析表格正文。两者按目标路径复用工作簿缓存。同一表格存在多条查询表关系（即使目标相同）、关系指向外部、目标缺失或查询表结构非法时抛出 `INVALID_QUERY_TABLE`，失败不缓存。
+- `connection(): Connection | undefined` 仅在表格声明 `connectionId` 时加载 `wb.parts.connections()`，以数值 ID 相等匹配。无声明、无连接 Part 或未命中均返回 `undefined`，不回退到查询表的连接 ID。[连接声明](../../../research/xlsx/connections.md)中的 `connection/@id` 必填且唯一，按 `unsignedInt` 接受 0 至 4294967295，缺失、越界或重复时透出 `INVALID_CONNECTIONS`。读取不刷新数据或访问外部路径。
 
 ## 3. 硬不变量与性能边界
 

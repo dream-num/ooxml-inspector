@@ -165,7 +165,8 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
             isDynamic: false,
         });
         expect(b2.richText).toBeUndefined();
-        expect(b2.table()?.ref).toBe('a1:b2');
+        expect(b2.table()?.partModel.ref).toBe('a1:b2');
+        expect(b2.table()?.range.ref).toBe('A1:B2');
         expect(b2.table()?.displayName).toBe('SalesTable');
         expect(b2.dataValidations()).toMatchObject([{ source: 'standard', operator: 'between' }]);
         expect(b2.dataValidations()[0]?.partModel).toBe(
@@ -619,6 +620,10 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         if (!first || !second) throw new Error('missing worksheets');
 
         expect(first.parts.tables()[0]).toBe(second.parts.tables()[0]);
+        expect(first.table('T1')).not.toBe(second.table('T1'));
+        expect(first.table('T1')?.worksheet).toBe(first);
+        expect(second.table('T1')?.range.worksheet).toBe(second);
+        expect(wb.table('T1')).toBe(first.table('T1'));
         expect(first.parts.pivotTables()[0]).toBe(second.parts.pivotTables()[0]);
         expect(first.parts.slicers()[0]).toBe(second.parts.slicers()[0]);
         expect(first.parts.comments()).toBe(second.parts.comments());

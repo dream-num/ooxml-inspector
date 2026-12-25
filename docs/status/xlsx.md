@@ -40,7 +40,7 @@
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 表格（`table`） | ✅ | ✅ | — |
+| 表格（`table`） | ✅ | ✅ | [表格与列门面](../design/xlsx/facade/README.md#25-表格与表格列srcfacadeworksheettablets)支持区域切片、名称与单元格反查，差量样式 ID 保留在 `partModel` |
 | 自动筛选与排序（`autoFilter` / `sortState`） | 🟡 | ⬜ | 标准筛选/排序与长文本 MCE 已支持；未支持图标等扩展筛选/排序替代分支 |
 | 数据验证（标准 + `x14`） | ✅ | ✅ | — |
 | 数据透视表与缓存（`pivotTable` / `pivotCache` / OLAP） | ✅ | ⬜ | 仅 Part Model |
@@ -69,6 +69,6 @@
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 外部链接与数据连接（`externalLinks` / `connections` / `queryTables`） | ✅ | — | 保留外部工作簿的主引用与替代 URL 引用，不访问外部路径 |
+| 外部链接与数据连接（`externalLinks` / `connections` / `queryTables`） | ✅ | — | `FTable.queryTable()` 与 `connection()` 按需关联原始声明。保留外部工作簿的主引用与替代 URL 引用，不访问外部路径 |
 | XML 映射与单格绑定（`xmlMaps` / `singleXmlCells`） | ✅ | — | — |
 | 其余扩展部件（宏表 / 对话框表 / 数据模型 / 智能标记 / Web 发布 / 调查表 / Python） | ⬜ | — | 未建模，可通过 `rawPackage` / `xmlDocument()` 检查 |

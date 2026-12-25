@@ -53,7 +53,6 @@ import { parseSharedStringsPart } from '../../parts/shared-strings/index.js';
 import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
 import { parseStylesPart } from '../../parts/styles/index.js';
 import type { StylesPart } from '../../parts/styles/index.js';
-import type { TablePart } from '../../parts/table/index.js';
 import {
     type VolatileDependenciesPart,
     parseVolatileDependenciesPart,
@@ -71,6 +70,7 @@ import { resolveRichTextValue } from '../shared/text.js';
 import type { FNamedStyle, FStyle } from '../style.js';
 import { createStyleLookup } from '../style.js';
 import { FWorksheet } from '../worksheet/index.js';
+import { type FTable, indexTableNames } from '../worksheet/table.js';
 import { WorkbookRelLoader } from './rel-loader.js';
 import { metadataAndRichValueParts } from './rich-values.js';
 
@@ -123,15 +123,6 @@ export interface WorkbookDefinedNameOptions {
     readonly sheet?: string | FSheet;
     /** 为 `true` 时仅匹配指定工作表的局部定义名称，不回退全局定义名称。 */
     readonly localOnly?: boolean;
-}
-
-/**
- * 工作簿级表格查找命中结果。
- * @public
- */
-export interface WorkbookTableMatch {
-    readonly worksheet: FWorksheet;
-    readonly table: TablePart;
 }
 
 /**
@@ -226,8 +217,8 @@ export class FWorkbook {
 
     private cachedSharedStringsPlain: readonly string[] | undefined;
     private cachedPersonsByUpperId: ReadonlyMap<string, Person> | undefined;
-    private cachedTables: readonly WorkbookTableMatch[] | undefined;
-    private cachedTableByLowerName: ReadonlyMap<string, WorkbookTableMatch> | undefined;
+    private cachedTables: readonly FTable[] | undefined;
+    private cachedTableByLowerName: ReadonlyMap<string, FTable> | undefined;
     private readonly store = new PartStore();
     private readonly styleLookup = createStyleLookup(
         () => this.parts.styles(),
@@ -762,15 +753,15 @@ export class FWorkbook {
     }
 
     /** 跨全部普通工作表按 `name` 或 `displayName` 查找表格（大小写不敏感）。 */
-    table(name: string): WorkbookTableMatch | undefined {
-        this.ensureTablesLoaded();
-        return this.cachedTableByLowerName?.get(normalizeName(name));
+    table(name: string): FTable | undefined {
+        this.cachedTableByLowerName ??= indexTableNames(this.tables());
+        return this.cachedTableByLowerName.get(normalizeName(name));
     }
 
-    /** 按工作表与 `<tableParts>` 文档顺序返回工作簿内全部表格及其所属工作表。 */
-    tables(): readonly WorkbookTableMatch[] {
-        this.ensureTablesLoaded();
-        return this.cachedTables ?? [];
+    /** 按工作表与 `<tableParts>` 顺序返回各工作表缓存的表格门面。 */
+    tables(): readonly FTable[] {
+        this.cachedTables ??= this.worksheets().flatMap((ws) => ws.tables());
+        return this.cachedTables;
     }
 
     /** 按人员 GUID（大小写不敏感）查找 `xl/persons/person.xml` 中的人员条目。 */
@@ -830,32 +821,6 @@ export class FWorkbook {
         return sheet.tabIndex;
     }
 
-    private ensureTablesLoaded(): void {
-        if (this.cachedTables !== undefined) {
-            return;
-        }
-        const all: WorkbookTableMatch[] = [];
-        const byLowerName = new Map<string, WorkbookTableMatch>();
-        for (const ws of this.worksheets()) {
-            for (const table of ws.parts.tables()) {
-                const match: WorkbookTableMatch = { worksheet: ws, table };
-                all.push(match);
-                const displayKey = normalizeName(table.displayName);
-                if (!byLowerName.has(displayKey)) {
-                    byLowerName.set(displayKey, match);
-                }
-                if (table.name !== undefined) {
-                    const nameKey = normalizeName(table.name);
-                    if (!byLowerName.has(nameKey)) {
-                        byLowerName.set(nameKey, match);
-                    }
-                }
-            }
-        }
-        this.cachedTables = all;
-        this.cachedTableByLowerName = byLowerName;
-    }
-
     private loadTab(tabIndex: number): FSheet | undefined {
         const cached = this.tabCache[tabIndex];
         if (cached !== undefined) {
@@ -884,6 +849,7 @@ export class FWorkbook {
                 this.relLoader,
                 (drawing) => this.relLoader.resolveChartExParts(drawing),
                 () => this.parts.metadata(),
+                () => this.parts.connections(),
             );
             this.tabCache[tabIndex] = ws;
             return ws;

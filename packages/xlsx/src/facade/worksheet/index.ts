@@ -13,6 +13,7 @@ import { isOfficeRelType } from '../../common/namespace.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import type { CommentsPart } from '../../parts/comments/index.js';
+import type { ConnectionsPart } from '../../parts/connections/model.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
 import type { MetadataPart } from '../../parts/metadata/index.js';
 import type { Person } from '../../parts/persons/index.js';
@@ -47,6 +48,7 @@ import { WorksheetFormulaIndex } from './formula.js';
 import { WorksheetEntityIndex } from './indexes.js';
 import { FRange } from './range.js';
 import { FRow } from './row.js';
+import { FTable } from './table.js';
 
 function exceedsWorksheetGrid(endRow: number, endCol: number): boolean {
     return endRow > 1_048_576 || endCol > 16_384;
@@ -75,6 +77,7 @@ export class FWorksheet {
     private cachedDrawingObjects: readonly FDrawingObject[] | undefined;
     private cachedShapes: readonly FDrawingShape[] | undefined;
     private cachedPictures: readonly FDrawingPicture[] | undefined;
+    private cachedTableParts: readonly TablePart[] | undefined;
     private cachedPivotTables: readonly PivotTablePart[] | undefined;
     private cachedQueryTables: readonly QueryTablePart[] | undefined;
     private cachedSlicers: readonly SlicersPart[] | undefined;
@@ -118,6 +121,7 @@ export class FWorksheet {
         relLoader: WorkbookRelLoader,
         getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[],
         getMetadataPart: () => MetadataPart | undefined,
+        getConnections: () => ConnectionsPart | undefined,
     ) {
         this.tabIndex = tabIndex;
         this.name = name;
@@ -180,7 +184,13 @@ export class FWorksheet {
             this.rawPart,
             this.rawWorksheet,
             this.host,
-            () => this.relLoader.resolveTablePartsForWorksheet(this.rawWorksheet),
+            (table) =>
+                new FTable(
+                    this.host,
+                    table,
+                    relLoader.createTableQueryLoader(table.rawPart),
+                    getConnections,
+                ),
             this.loadComments,
             this.loadThreadedComments,
             getPerson,
@@ -190,7 +200,10 @@ export class FWorksheet {
         this.parts = {
             worksheet: part,
             namedSheetViews: relLoader.createNamedSheetViewsLoader(part.rawPart),
-            tables: () => this.entities.tables(),
+            tables: () => {
+                this.cachedTableParts ??= relLoader.resolveTablePartsForWorksheet(part);
+                return this.cachedTableParts;
+            },
             singleXmlCells: relLoader.createSingleXmlCellsLoader(this.rawPart),
             pivotTables: () => this.loadPivotTables(),
             queryTables: () => this.loadQueryTables(),
@@ -427,13 +440,13 @@ export class FWorksheet {
     // 表级实体查询
     // ------------------------------------------------------------------
 
-    /** 按 `<tableParts>` 顺序返回当前工作表的全部表格。 */
-    tables(): readonly TablePart[] {
+    /** 按 `<tableParts>` 顺序返回表格门面。行列声明与区域冲突时抛出 INVALID_TABLE。 */
+    tables(): readonly FTable[] {
         return this.entities.tables();
     }
 
     /** 按 `displayName` 或 `name` 查找当前工作表内的表格（大小写不敏感）。 */
-    table(name: string): TablePart | undefined {
+    table(name: string): FTable | undefined {
         return this.entities.tableByName(name);
     }
 
