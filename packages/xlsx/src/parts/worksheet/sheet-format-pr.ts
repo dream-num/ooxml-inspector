@@ -1,5 +1,6 @@
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 
+import { X14AC } from '../../common/namespace.js';
 import {
     parseOutlineLevel,
     parseUnsignedInt,
@@ -16,6 +17,8 @@ export interface SheetFormatPr {
     readonly baseColWidth: number | undefined;
     readonly defaultColWidth: number | undefined;
     readonly defaultRowHeight: number;
+    /** 工作表声明的 `x14ac:dyDescent`（像素），省略时为 `undefined`。 */
+    readonly dyDescent: number | undefined;
     readonly customHeight: boolean | undefined;
     readonly zeroHeight: boolean | undefined;
     readonly outlineLevelRow: number | undefined;
@@ -62,6 +65,12 @@ export function readSheetFormatPr(tag: XmlStartTag, partPath: string): SheetForm
         baseColWidth,
         defaultColWidth,
         defaultRowHeight,
+        dyDescent: parseOptionalAttr(
+            tag.attr('dyDescent', X14AC),
+            parseXmlDouble,
+            'x14ac:dyDescent',
+            partPath,
+        ),
         customHeight: parseOptionalAttr(
             tag.attr('customHeight'),
             parseXmlBoolean,

@@ -21,6 +21,12 @@
 | `thickBot` | `xsd:boolean` | 可选 | `false` | 行是否带粗下边框（属性名缩写为 `thickBot`，区别于 `<sheetFormatPr>` 的 `thickBottom`） |
 | `ph` | `xsd:boolean` | 可选 | `false` | 是否显示拼音注音信息 |
 
+### `x14ac:dyDescent` 扩展属性
+
+[MS-XLSX §2.2.4.12](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/07d607af-5618-4ca2-b683-6a78dc0d9627) 允许在 `<row>` 和 `<sheetFormatPr>` 上声明 `dyDescent`，要求将其前缀列入 `mc:Ignorable`。[§5.5 XSD](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/7148c81d-4d6e-4204-be07-a7c09f4277c7) 将其声明为 `http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac` 命名空间下的 `xsd:double`，允许零和负数。
+
+[§2.5.3](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/f11dfda4-46de-4035-8418-d76b0d3898f1) 规定在假设缩放为 100%、内容底端对齐时，以像素计量单元格底边到内容排版基线的垂直距离。正文还说明该属性会使 `customHeight` 为真，即使显式指定为假。
+
 ## Excel for Mac 16.115.3（16.115.26112915）实测
 
 ### 原生写出
@@ -58,6 +64,12 @@
 - 无 `styles.xml` 时 macOS Excel 对读入的 `ht` 产生约 `4/3` 倍换算（`36 → 48`、`28 → 37.25`），与 [sheet-format-pr.md](./sheet-format-pr.md) 中 `defaultRowHeight` 的换算现象一致。
 - `<row>` 允许不含任何 `<c>` 子节点，仅承载行高、隐藏、整行样式或大纲分级属性。
 
+## Excel for Mac 16.118.1（16.118.26121929）实测
+
+### 边界输入读取与重存
+
+在 [单元格值样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cell-values.xlsx) 的两份副本中，第 1 行保持省略 `ht`，分别添加 `x14ac:dyDescent="0.3"` 和 `x14ac:dyDescent="-0.5"`。对应的 [工作表声明](./sheet-format-pr.md) 分别为 `0.25` 和 `0`。两份副本打开时均无修复弹窗，重存后 `<row>` 和 `<sheetFormatPr>` 均省略 `x14ac:dyDescent`。
+
 ## 未实测范围
 
-Windows Excel、Excel for the Web、Strict 写出、`collapsed="1"`、`thickTop` / `thickBot` 与 `ph` 的原生写出与重存行为均未实测。
+Windows Excel、Excel for the Web、Strict 工作簿写出、`collapsed="1"`、`thickTop` / `thickBot` 与 `ph` 的原生写出与重存行为均未实测。`x14ac:dyDescent` 仅实测上述两组组合，Excel 对非有限字面量（`INF`、`-INF`、`NaN`）的处理、单独声明时的行为、对 `customHeight`、视觉布局和行高渲染的影响均未实测。

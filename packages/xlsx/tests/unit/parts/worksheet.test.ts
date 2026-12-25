@@ -82,6 +82,72 @@ describe('工作表和自动筛选的标识', () => {
     });
 });
 
+describe('工作表和行的 x14ac:dyDescent', () => {
+    const ac = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac';
+
+    function parse(sheetAttrs: string, rowAttrs: string) {
+        return parseWorksheetPart(
+            makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_NS}" xmlns:ac="${ac}" xmlns:x14ac="urn:other">
+                <sheetFormatPr defaultRowHeight="16" ${sheetAttrs}/>
+                <sheetData><row r="1" ${rowAttrs}/></sheetData>
+            </worksheet>`),
+        );
+    }
+
+    it.each([
+        ['', '', undefined, undefined],
+        ['ac:dyDescent="0.25"', '', 0.25, undefined],
+        ['ac:dyDescent="0.25"', 'ac:dyDescent="0.3"', 0.25, 0.3],
+        ['', 'ac:dyDescent="-5e-1"', undefined, -0.5],
+        ['ac:dyDescent="0"', 'ac:dyDescent="-0.5"', 0, -0.5],
+    ] as const)('独立保留工作表和行的声明（%s，%s）', (sheetAttrs, rowAttrs, sheet, row) => {
+        const ws = parse(sheetAttrs, rowAttrs);
+        expect(ws.sheetFormatPr).toMatchObject({
+            defaultRowHeight: 16,
+            customHeight: undefined,
+            dyDescent: sheet,
+        });
+        expect(ws.rows.get(1)).toMatchObject({
+            ht: undefined,
+            customHeight: undefined,
+            dyDescent: row,
+        });
+        expect(ws.diagnostics).toEqual([]);
+    });
+
+    it('保留负数和零，不改写显式行高和 customHeight', () => {
+        const ws = parse(
+            'ac:dyDescent="-0.5" customHeight="0"',
+            'ac:dyDescent="0" ht="24" customHeight="0"',
+        );
+        expect(ws.sheetFormatPr).toMatchObject({ dyDescent: -0.5, customHeight: false });
+        expect(ws.rows.get(1)).toMatchObject({ dyDescent: 0, ht: 24, customHeight: false });
+    });
+
+    it('忽略无前缀及命名空间错误的同名属性', () => {
+        const attrs = 'dyDescent="1" x14ac:dyDescent="2"';
+        const ws = parse(attrs, attrs);
+        expect(ws.sheetFormatPr).toHaveProperty('dyDescent', undefined);
+        expect(ws.rows.get(1)).toHaveProperty('dyDescent', undefined);
+    });
+
+    it.each(['', 'bad', 'INF', '-INF', 'NaN', '1e999'])(
+        '两处均拒绝非法或非有限值 "%s"',
+        (value) => {
+            const attr = `ac:dyDescent="${value}"`;
+            for (const read of [() => parse(attr, ''), () => parse('', attr)]) {
+                expect(read).toThrowError(
+                    expect.objectContaining({
+                        name: 'XlsxError',
+                        code: 'INVALID_WORKSHEET',
+                        path: '/xl/worksheets/sheet1.xml',
+                    }),
+                );
+            }
+        },
+    );
+});
+
 describe('工作表超链接的修订标识', () => {
     const xr = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
     const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
@@ -157,6 +223,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
             baseColWidth: 10,
             defaultColWidth: undefined,
             defaultRowHeight: 15,
+            dyDescent: undefined,
             customHeight: true,
             zeroHeight: undefined,
             outlineLevelRow: undefined,
@@ -200,6 +267,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
             s: 1,
             customFormat: true,
             ht: 24,
+            dyDescent: undefined,
             customHeight: true,
             hidden: undefined,
             outlineLevel: undefined,
