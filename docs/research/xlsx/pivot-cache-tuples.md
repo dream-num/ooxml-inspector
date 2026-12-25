@@ -42,4 +42,6 @@ Part 1 §18.18.74 和两版 `ST_SortType` 将集合的 `sortType` 限定为 `non
 
 ## 未实测范围
 
+两版 XSD 的 `CT_ServerFormat` 允许 `culture` 和 `format` 分别出现，未规定二者互斥。离线副本可在同一 `serverFormat` 中给出 `culture="zh-CN" format="0"`，或在同一 `tpl` 中给出 `fld="1" hier="2" item="0"`。计算成员可单独省略 `memberName`、给普通成员增加 x14 的 `dynamicSet`，或保持基础 `mdx` 不变而增加超过 32767 字符的 `mdxLong`。元组表可只改 `rowCount` 或 `columnCount`，保持原有列头和行内容。这些组合在桌面 Excel 中的打开提示与重存结果未实测。缺少可脱离外部连接复现相应 OLAP 声明的脱敏母本，未访问数据源。
+
 文件生成平台和版本未知，未执行查询。桌面锁屏，未实测 Excel 写出、重存、Strict、集合排序、两类计算成员扩展、长度与非法组合边界。公开文件中未见 `sets` 和上述 x14、x15 扩展。

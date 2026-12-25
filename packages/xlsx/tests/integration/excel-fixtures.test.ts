@@ -4450,6 +4450,29 @@ describe('Excel 透视缓存定义', () => {
             },
         });
     });
+    it('按需读取透视缓存中的服务器格式，未绑定前缀仍拒绝', () => {
+        const files = unzipSync(loadFixture('excel-native/workbook/pivot-cache-references.xlsx'));
+        const key = 'xl/pivotCache/pivotCacheDefinition1.xml';
+        const xml = files[key];
+        assert.isDefined(xml);
+        const read = (name: string) => {
+            files[key] = strToU8(
+                strFromU8(xml).replace(
+                    '</cacheFields>',
+                    `</cacheFields><tupleCache><serverFormats><serverFormat culture="zh-CN" ${name}="0"/></serverFormats></tupleCache>`,
+                ),
+            );
+            return openWorkbook(zipSync(files)).parts.pivotCacheDefinition(0);
+        };
+        const part = read('format');
+        expect(part?.tupleCacheData?.serverFormats?.items).toEqual([
+            { culture: 'zh-CN', format: '0' },
+        ]);
+        expect(part?.diagnostics).toEqual([]);
+        expect(() => read('unbound:format')).toThrowError(
+            expect.objectContaining({ code: 'MALFORMED_XML' }),
+        );
+    });
     it('按工作簿顺序延迟加载并复用定义，区分空共享项和数值统计', () => {
         const { parts } = openWorkbook(
             loadFixture('excel-native/workbook/pivot-cache-references.xlsx'),

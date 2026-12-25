@@ -1030,11 +1030,44 @@ describe('OLAP 透视缓存定义', () => {
         for (const x of [d?.kpis, d?.dimensions, d?.measureGroups, d?.maps])
             expect(x).toEqual({ count: undefined, items: [] });
     });
+    it('度量与集合标记、两个字段引用及非度量聚合列均按原值读取', () => {
+        const xml = cache(
+            list(
+                hierarchy(usage, 'measure="1" set="1"') +
+                    hierarchy(ext(uri, '<q:cacheHierarchy aggregatedColumn="1"/>')),
+            ),
+        );
+        const p = workbook(xml).parts.pivotCacheDefinition(42);
+        const h = p?.cacheHierarchies?.items;
+        expect(h?.[0]).toMatchObject({
+            measure: true,
+            set: true,
+            fieldsUsage: { count: 1, items: [{ x: -1 }, { x: 2 }] },
+        });
+        expect(h?.[1]?.measure).toBeUndefined();
+        expect(h?.[1]?.extLst[1]).toMatchObject({ aggregatedColumn: 1 });
+        expect(p?.diagnostics).toEqual([]);
+    });
     const x14Uri = '{8cf416ad-ec4c-4aba-99f5-12a058ae0983}';
     const namedSet = (children = '', attrs = '') =>
         `<p:cacheHierarchy xmlns:p="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" ${attrs}>${children}</p:cacheHierarchy>`;
     const levelList = (items: string, attrs = '') => `<p:setLevels ${attrs}>${items}</p:setLevels>`;
     const level = (index: string) => `<p:setLevel hierarchy="${index}"/>`;
+    it('ignore 不覆盖 x14 命名集的其他开关', () => {
+        const body = namedSet(
+            '',
+            'ignore="1" flattenHierarchies="1" measuresSet="true" hierarchizeDistinct="1"',
+        );
+        const p = workbook(cache(list(hierarchy(ext(x14Uri, body))))).parts.pivotCacheDefinition(
+            42,
+        );
+        expect(p?.cacheHierarchies?.items[0]?.extLst[1]).toMatchObject({
+            ignore: true,
+            flattenHierarchies: true,
+            measuresSet: true,
+            hierarchizeDistinct: true,
+        });
+    });
     it.each(['set="1"', 'set="0"', ''])('独立保留命名集和宿主声明 %s', (host) => {
         const levels = levelList(
             level('-2') + level('-1') + level(' +04 ') + level('4'),
@@ -1113,9 +1146,6 @@ describe('OLAP 透视缓存定义', () => {
         namedSet(levelList('<p:setLevel hierarchy="1"><p:x/></p:setLevel>')),
         namedSet('', 'ignore="yes"'),
         namedSet('', 'measuresSet="&#xA0;0"'),
-        ...['flattenHierarchies', 'measuresSet', 'hierarchizeDistinct'].map((name) =>
-            namedSet('', `ignore="true" ${name}="1"`),
-        ),
     ])('拒绝损坏的命名集负载 %#', (payload) => {
         const xml = cache(list(hierarchy(ext(x14Uri, payload))));
         expect(() => workbook(xml).parts.pivotCacheDefinition(42)).toThrowError(
@@ -1198,10 +1228,8 @@ describe('OLAP 透视缓存定义', () => {
         ...[
             '<cacheHierarchy uniqueName="x"/>',
             '<cacheHierarchy count="0"/>',
-            hierarchy('', 'measure="1" set="1"'),
             hierarchy('', 'memberValueDatatype="65536"'),
             hierarchy('', 'attribute="no"'),
-            hierarchy(usage, 'measure="1"'),
             hierarchy(usage + usage),
             hierarchy('<fieldsUsage><fieldUsage/></fieldsUsage>'),
             hierarchy('<groupLevels/>'),
@@ -1211,7 +1239,6 @@ describe('OLAP 透视缓存定义', () => {
             hierarchy(levels(group('<groupMembers/>'))),
             hierarchy(levels(group(members + members))),
             hierarchy('<extLst/><extLst/>'),
-            hierarchy(ext(uri, '<q:cacheHierarchy aggregatedColumn="1"/>')),
             hierarchy(ext(uri, '<q:cacheHierarchy/>'), 'measure="1"'),
             hierarchy(
                 ext(uri, '<q:cacheHierarchy aggregatedColumn="0"><x/></q:cacheHierarchy>'),
@@ -1466,7 +1493,22 @@ describe('OLAP 元组缓存与计算成员', () => {
         expect(p?.calculatedMembers?.items[0]?.extLst).toHaveLength(2);
         expect(p?.xmlDocument().root.rawStr()).toContain(values + decl);
     });
-    it('元组表中的替代分支可以补足直接项，不能抵消越界的直接项', () => {
+    it('保留元组的两种索引和服务器格式声明', () => {
+        const def = read(
+            cache(
+                '<entries><m><tpls><tpl fld="1" hier="2" item="0"/></tpls></m></entries><serverFormats><serverFormat culture="zh-CN" format="0"/></serverFormats>',
+            ),
+        );
+        expect(def?.tupleCacheData?.entries?.items[0]?.tpls).toMatchObject([
+            { tpl: [{ fld: 1, hier: 2, item: 0 }] },
+        ]);
+        expect(def?.tupleCacheData?.serverFormats?.items[0]).toEqual({
+            culture: 'zh-CN',
+            format: '0',
+        });
+        expect(def?.diagnostics).toEqual([]);
+    });
+    it('元组表声明维度不限制直接项或展开替代分支', () => {
         const input = (extraHeader = '', extraRow = '', extraItem = '') =>
             member(
                 'set="1"',
@@ -1482,12 +1524,19 @@ describe('OLAP 元组缓存与计算成员', () => {
         expect(read(input())?.calculatedMembers?.items[0]?.extLst[0]).toMatchObject({
             tupleSet: { headers: [{}], rows: [{ rowItem: [{}] }] },
         });
-        for (const xml of [
-            input('<header/><header/>'),
-            input('', '<row><rowItem/><rowItem/></row>'.repeat(2)),
-            input('', '', '<rowItem/><rowItem/>'),
-        ])
-            expect(() => read(xml)).toThrowError(error);
+        const extra = input(
+            '<header/><header/>',
+            '<row><rowItem/><rowItem/></row>'.repeat(2),
+            '<rowItem/><rowItem/>',
+        );
+        expect(read(extra)?.calculatedMembers?.items[0]?.extLst[0]).toMatchObject({
+            tupleSet: {
+                columnCount: 2,
+                rowCount: 2,
+                headers: [{}, {}, {}],
+                rows: [{ rowItem: [{}, {}, {}] }, { rowItem: [{}, {}] }, { rowItem: [{}, {}] }],
+            },
+        });
     });
     it('共享项继续按原有的有限数、无符号索引和元组组合规则读取', () => {
         const shared = (body: string) =>
@@ -1503,13 +1552,16 @@ describe('OLAP 元组缓存与计算成员', () => {
             tpls: [{ tpl: [{ item: 0, fld: 1, hier: 2 }] }],
         });
     });
-    it('长 MDX 保留占位空格和扩展表达式，按字符检查临界值', () => {
+    it('长 MDX 和基础表达式独立保留', () => {
         const input = (text: string) =>
             member(standard, ext(payload(id14, x14, `mdxLong="${text}"`)));
         const boundary = `${'a'.repeat(32766)}😀`;
         expect(read(input(boundary))?.calculatedMembers?.items[0]?.mdx).toBe('1');
         const longer = input(`${boundary}b`);
-        expect(() => read(longer)).toThrowError(error);
+        expect(read(longer)?.calculatedMembers?.items[0]).toMatchObject({
+            mdx: '1',
+            extLst: [{ mdxLong: `${boundary}b` }],
+        });
         const decl = read(longer.replace('mdx="1"', 'mdx=" "'))?.calculatedMembers?.items[0];
         expect(decl?.mdx).toBe(' ');
         expect(decl?.extLst[0]).toMatchObject({
@@ -1525,7 +1577,6 @@ describe('OLAP 元组缓存与计算成员', () => {
             '<entries><d v="2000-01-01T00:00:00"/></entries>',
             '<entries><n v="&#160;1"/></entries>',
             '<entries><n v="+INF"/></entries>',
-            '<entries><m><tpls><tpl fld="1" hier="2" item="0"/></tpls></m></entries>',
             '<entries><m><tpls><tpl/></tpls></m></entries>',
             '<entries><n v="1"><tpls><tpl item="3"><bad/></tpl></tpls></n></entries>',
             '<entries><s v="x"><x><bad/></x></s></entries>',
@@ -1539,7 +1590,6 @@ describe('OLAP 元组缓存与计算成员', () => {
             '<queryCache/>',
             '<queryCache><query/></queryCache>',
             `<queryCache><query mdx="">${tuple}${tuple}</query></queryCache>`,
-            '<serverFormats><serverFormat culture="" format=""/></serverFormats>',
             '<serverFormats><serverFormat><bad/></serverFormat></serverFormats>',
             '<serverFormats/><serverFormats/>',
             '<serverFormats/><entries><m/></entries>',
@@ -1547,7 +1597,32 @@ describe('OLAP 元组缓存与计算成员', () => {
         ])
             expect(() => read(cache(body)), body).toThrowError(error);
     });
-    it('校验计算成员与命名集的属性组合、已知扩展载荷与元组矩阵', () => {
+    it('成员与命名集的可选声明和元组表维度分别保留', () => {
+        expect(read(member(''))?.calculatedMembers?.items[0]).toMatchObject({
+            memberName: undefined,
+            hierarchy: undefined,
+            set: undefined,
+        });
+        expect(
+            read(member(`set="1" parent="p" ${standard}`))?.calculatedMembers?.items[0],
+        ).toMatchObject({ set: true, parent: 'p', memberName: 'M', hierarchy: 'H' });
+        const grid =
+            '<tupleSet rowCount="4294967295" columnCount="0"><headers><header/></headers><rows><row><rowItem/><rowItem/></row></rows></tupleSet>';
+        const part = read(
+            member('memberName="a"', ext(payload(id14, x14, 'dynamicSet="0"', grid))),
+        );
+        expect(part?.calculatedMembers?.items[0]?.extLst[0]).toMatchObject({
+            dynamicSet: false,
+            tupleSet: {
+                rowCount: 4294967295,
+                columnCount: 0,
+                headers: [{}],
+                rows: [{ rowItem: [{}, {}] }],
+            },
+        });
+        expect(part?.diagnostics).toEqual([]);
+    });
+    it('校验计算成员与命名集的必填属性、已知扩展载荷与元组结构', () => {
         const headers = '<headers><header/></headers>';
         const rows = '<rows><row><rowItem/></row></rows>';
         const badGrid = [
@@ -1557,24 +1632,14 @@ describe('OLAP 元组缓存与计算成员', () => {
             rows + headers,
             `${headers}<rows/>`,
             `${headers}<rows><row/></rows>`,
-            `${headers}<rows><row><rowItem/><rowItem/></row></rows>`,
         ];
         for (const body of [
             members(''),
             members('<calculatedMember name="a" set="1"/>'),
             members('<calculatedMember mdx="1" set="1"/>'),
-            member(''),
-            member('memberName="a"'),
-            member('set="1" parent="p"'),
-            member(`set="1" ${standard}`),
-            member(standard, ext(payload(id14, x14, 'dynamicSet="0"'))),
             member(standard, ext(payload(id15, x14))),
             member(standard, ext(payload(id15, x15, 'numberFormat="unknown"'))),
             member(standard, ext(`<ext uri="${id14}"/>`)),
-            member(
-                'set="1"',
-                ext(payload(id14, x14, '', `<tupleSet rowCount="2">${headers}${rows}</tupleSet>`)),
-            ),
             ...badGrid.map((g) =>
                 member('set="1"', ext(payload(id14, x14, '', `<tupleSet>${g}</tupleSet>`))),
             ),
