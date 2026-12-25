@@ -164,10 +164,14 @@ export interface ResolvedCellValue {
     readonly value: CellValue;
     readonly valueType: CellValueType;
 }
+export interface ResolveCellValueOptions {
+    readonly sharedStrings?: readonly string[];
+    readonly partPath?: string;
+    readonly date1904?: boolean;
+}
 export function resolveCellValue(
     cell: Cell,
-    sharedStrings?: readonly string[],
-    partPath?: string,
+    options?: ResolveCellValueOptions,
 ): ResolvedCellValue;
 
 export interface WorksheetParts {
@@ -266,6 +270,18 @@ export class FCell {
     conditionalFormattings(): readonly FConditionalFormatting[];
 }
 ```
+
+#### 日期单元格
+
+`FCell.value`、`FCell.valueType` 和 `FRange.values()` 统一经 `resolveCellValue` 按需读取。`t="d"` 与普通数值日期一样返回 Excel 序列号和 `'number'`，不依赖数字格式。`cell.partModel.t` 与 `cell.partModel.v` 仍保留类型和原文。工作表传入 `FWorkbook.date1904`，独立调用时可用 `resolveCellValue(cell, { date1904: true })` 选择 1904 系统，默认 1900 系统。共享字符串表和报错路径也通过同一选项对象传入。
+
+按 [Excel for Mac 实测](../../../research/xlsx/worksheet/cells.md#日期单元格读取与重存) 处理以下边界。
+
+- 日期为 `YYYY-MM-DD`，可接 `Thh:mm` 或 `Thh:mm:ss`。纯时间须为 `hh:mm:ss`。秒可带十进制小数，按原文精度换算为天，受双精度表示限制。超过三位时不模拟 Excel 实测中不规则的精度损失。末尾 `Z` 不换算时区，24 时整计为一天。
+- 1900 系统的 1 月 1 日为 1，虚构的 2 月 29 日为 60。1904 系统的 1 月 1 日为 0。日期早于所选系统首日返回 `{ value: '#VALUE!', valueType: 'error' }`。纯时间不受日期系统影响。
+- 缺失或空的 `v` 仍为空值。非空但词法、日历或时间无效（含数字时区偏移）时，读值或类型抛出带 `cellRef` 及可用 `path` 的 `INVALID_CELL_VALUE`，不影响 Part Model 读取。
+
+#### 区域与关联实体
 
 `ws.range(ref)` 接受当前工作表内的单个 A1 地址或矩形区域。列字母不区分大小写，每个端点的列名和行号前都可各带一个 `$`。`$A$1` 返回的 `FRange.ref` 为 `A1`，`$A$1:$C$5`、`$A1:C$5` 和 `a$1:$c5` 均为 `A1:C5`。可直接传入[透视缓存来源](../../../research/xlsx/pivot-cache-definition.md#更改来源引用)的 `ref` 或[条件格式](../../../research/xlsx/worksheet/auto-filter-cf.md#条件格式区域的绝对标记)的单个区域，查询保留 Part Model 原文和诊断。
 

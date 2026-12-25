@@ -31,7 +31,6 @@ import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 import type { StyleLookup } from '../style.js';
 import type { WorkbookRelLoader } from '../workbook/rel-loader.js';
 import { resolveCellValue } from './cell-value.js';
-import type { ResolvedCellValue } from './cell-value.js';
 import { FCell } from './cell.js';
 import { FCol } from './col.js';
 import type { FConditionalFormatting } from './conditional-formatting.js';
@@ -62,7 +61,6 @@ export class FWorksheet {
     private readonly host: WorksheetFacadeHost;
     private readonly entities: WorksheetEntityIndex;
     private readonly formulas: WorksheetFormulaIndex;
-    private readonly getSharedStrings: () => readonly string[];
     private readonly getSharedStringsPart: () => SharedStringsPart | undefined;
     private readonly relLoader: WorkbookRelLoader;
     private readonly getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[];
@@ -112,6 +110,7 @@ export class FWorksheet {
         state: SheetState,
         part: WorksheetPart,
         styles: StyleLookup,
+        date1904: boolean,
         getSharedStrings: () => readonly string[],
         getSharedStringsPart: () => SharedStringsPart | undefined,
         getPerson: (id: string) => Person | undefined,
@@ -126,7 +125,6 @@ export class FWorksheet {
         this.path = part.path;
         this.rawPart = part.rawPart;
         this.rawWorksheet = part;
-        this.getSharedStrings = getSharedStrings;
         this.getSharedStringsPart = getSharedStringsPart;
         this.relLoader = relLoader;
         this.getChartExParts = getChartExParts;
@@ -148,6 +146,13 @@ export class FWorksheet {
             errorCode: 'INVALID_THREADED_COMMENTS',
         });
 
+        const valueOptions = {
+            date1904,
+            partPath: this.path,
+            get sharedStrings() {
+                return getSharedStrings();
+            },
+        };
         this.host = {
             worksheet: this,
             path: this.path,
@@ -157,7 +162,7 @@ export class FWorksheet {
             resolveInlineDifferentialStyle: (dxf) => styles.inlineDifferential(dxf, this.path),
             resolveDeclaredStyle: (index) => styles.declared(index, this.path),
             resolveCellStyle: (index) => styles.selected(index, this.path),
-            resolveCellValue: (cell) => this.resolveCell(cell),
+            resolveCellValue: (cell) => resolveCellValue(cell, valueOptions),
             resolveCellRichText: (cell) => this.resolveRichText(cell),
             resolveCellFormula: (row, col, cell) => this.formulas.resolveAt(row, col, cell),
             findMergedRange: (row, col) => this.findMergedRangeAt(row, col),
@@ -482,16 +487,6 @@ export class FWorksheet {
         const partModel = this.rawWorksheet.rows.get(row)?.cells.get(col);
         const ref = partModel?.ref ?? normalizedRef ?? formatCellRef(row, col);
         return new FCell(this.host, ref, row, col, partModel);
-    }
-
-    private resolveCell(cell: Cell): ResolvedCellValue {
-        const needsSharedStrings =
-            cell.t === 's' && cell.v !== undefined && cell.v.trim().length > 0;
-        return resolveCellValue(
-            cell,
-            needsSharedStrings ? this.getSharedStrings() : undefined,
-            this.path,
-        );
     }
 
     private resolveRichText(cell: Cell): RichText | undefined {
