@@ -2,6 +2,8 @@
 
 在下述 Mac Excel 样张中，保存前后的组序号不能稳定标识同一组。检查单个文件时保留原顺序，比较两个文件时可按每组的目标单元格列表匹配。此方法要求每组的目标列表唯一，且组内顺序保持不变。重存会清除目标跟踪标记，但非自定义轴上的手动界限仍可保留。
 
+多组共用同一标识的副本无修复提示，重存保留重复值。只删除一组的标识时，重存会补写标识。
+
 ## 规范
 
 [MS-XLSX §2.2.4.12](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/07d607af-5618-4ca2-b683-6a78dc0d9627) 将工作表 `extLst/ext` 下的 `x14:sparklineGroups` 对应到 URI `{05C60535-1F16-4fd2-B633-F4F36F0B64E0}`。
@@ -9,7 +11,7 @@
 | 位置 | 约束 |
 | --- | --- |
 | [组集合 §2.6.6](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/4901b440-dd3b-4798-b0ca-fbf9ecaace52) | 至少一个 `x14:sparklineGroup` |
-| [组 §2.6.7](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/331c1ecb-e49d-4cd0-843d-3ae189dc8a88) | 依次可有系列、负值、轴、标记、首点、末点、最高点和最低点颜色，颜色不得写 `auto`。其后是可选的日期轴 `xm:f` 和必需的 `x14:sparklines`。若有组使用 `xr2:uid`，各组必须都有且互异 |
+| [组 §2.6.7](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/331c1ecb-e49d-4cd0-843d-3ae189dc8a88) | 依次可有系列、负值、轴、标记、首点、末点、最高点和最低点颜色，颜色不得写 `auto`。其后是可选的日期轴 `xm:f` 和必需的 `x14:sparklines`。正文要求有组使用 `xr2:uid` 时各组必须都有且互异，XSD 为可选属性，未设唯一键 |
 | [组内集合 §2.6.8](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/b52ae477-f11f-45c1-8327-2089fb9da4c4) | 至少一个 `x14:sparkline` |
 | [单条 §2.6.9](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/6b28a993-e0fd-451d-860e-35097c6baa77) | 先写可选的数据源 `xm:f`，再写必需的 `xm:sqref`。目标只能是一个引用中的一个单元格 |
 | [目标 §2.6.147](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/cb63a590-70ec-4573-9e14-4197ffd2f991) | `xm:sqref` 的 `edited`、`split`、`adjusted` 和 `adjust` 均为可选布尔属性。正文要求 `adjusted` 为真时 `adjust` 也为真，XSD 未绑定两者 |
@@ -64,6 +66,12 @@ python3 docs/research/xlsx/worksheet/probe-sparklines.py
 - 分别添加 `manualMin="1"`、`manualMax="100"`，对应轴类型仍省略。以这两份文件为对照，各复制两份，将对应的 `minAxisType` 或 `maxAxisType` 分别设为 `group` 和 `individual`。六次均无提示，重存保留手动界限和显式的 `group`，省略默认的 `individual`。未实测这些界限是否参与绘制。
 - `lineWeight="1584"` 无提示，重存仍为 1584。分别改为 −1、1584.1 或 1585 时均提示恢复，选择“否”，无读数和重存文件。
 
+### 多组使用相同标识
+
+[公开问题 #352](https://github.com/dream-num/ooxml-inspector/issues/352) 将文件来源标为 Microsoft Excel，附件的 `docProps/app.xml` 也声明 `Application` 为 Microsoft Excel。原文件在首张工作表的六个 `x14:sparklineGroup` 上写入同一 `xr2:uid`。解包核对六个值均为 `{A98FF5F8-AE60-43B5-8001-AD89004F45D3}`。报告记录 Excel 无修复提示。外部附件仅做静态检查，未在本机直接重存。
+
+在前述[多组样张](../../../../packages/xlsx/tests/fixtures/excel-resaved/worksheet/sparkline-groups.xlsx)的 `xl/worksheets/sheet1.xml` 中，单独把 F1 组的标识改成与 E1、E2 组相同。另做一份副本，仅删除 F1 组标识。两个副本均无修复提示，Report!A1 均读到 3。重存后组顺序均从 E、F、G 变为 G、F、E。按目标匹配，第一份的 E、F 两组仍共用标识，第二份的 F 组补写了与 E、G 两组均不同的标识。未从对象模型读取组标识。
+
 ## 未实测范围
 
-以上结论限于原生创建和文件读写。Mac 版 AppleScript 字典中未找到对应的迷你图接口，未从对象模型读取属性。早期样张未逐次观察修复提示。未实测屏幕绘制、接受修复后的写出、Strict 原生写出、Windows 或 Web。
+以上结论限于原生创建和文件读写。Mac 版 AppleScript 字典中未找到对应的迷你图接口，未从对象模型读取属性。16.115.3 的批量重存未逐次观察修复提示。未实测通过原生操作创建重复标识、屏幕绘制、接受修复后的写出、Strict 原生写出、Windows 或 Web。

@@ -1114,6 +1114,17 @@ describe('工作表 x14 迷你图', () => {
             ),
         );
     }
+    it('重复 uid 不合并迷你图组', () => {
+        const sheet = parse(group(uid) + group(uid, list('<m:sqref>E2</m:sqref>')));
+        const id = '{A1111111-2222-3333-4444-555555555555}';
+        expect(sheet.extLst[0]).toMatchObject({
+            sparklineGroups: [
+                { uid: id, sparklines: [{ sqref: { text: 'D1' } }] },
+                { uid: id, sparklines: [{ sqref: { text: 'E2' } }] },
+            ],
+        });
+        expect(sheet.diagnostics).toEqual([]);
+    });
     it('按 URI 和命名空间识别，保留显式默认值、单格区域和无源公式的目标', () => {
         const a = group(
             'type="line" markers="0" lineWeight="0.75" displayEmptyCellsAs="zero" minAxisType="individual"',
@@ -1255,7 +1266,7 @@ describe('工作表 x14 迷你图', () => {
         group(uid.toLowerCase()),
         group(uid) + group(),
         group() + group(uid),
-        group(uid).repeat(2),
+        group(uid) + group(uid) + group(),
     ])('拒绝不合法的组、属性或子元素 %#', (body) => {
         expect(() => parse(body)).toThrowError(
             expect.objectContaining({
