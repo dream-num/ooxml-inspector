@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { drawingTextBodyToPlainText, openPresentation } from '../../src/index.js';
+import { FSection, drawingTextBodyToPlainText, openPresentation } from '../../src/index.js';
 
 it('空白宽屏演示文稿保留默认语言与九级段落的左边距、字号和字体', () => {
     const file = new URL(
@@ -137,7 +137,8 @@ it('原生分节按节区分两页的标识，不混入关系 ID', () => {
     );
     const pres = openPresentation(readFileSync(file));
     const model = pres.parts.presentation;
-    expect(model.extLst.find((entry) => entry.type === 'sectionLst')?.section).toEqual([
+    const declarations = model.extLst.find((entry) => entry.type === 'sectionLst')?.section;
+    expect(declarations).toEqual([
         {
             name: '默认节',
             id: '{585AB639-0869-EE42-94F0-29CEB58CDE57}',
@@ -152,6 +153,20 @@ it('原生分节按节区分两页的标识，不混入关系 ID', () => {
         },
     ]);
     expect(model.sldIds.map((entry) => entry.id)).toEqual([256, 257]);
+    const sections = pres.sections();
+    expect(sections).toHaveLength(2);
+    for (const [index, section] of sections.entries()) {
+        const declaration = declarations?.[index];
+        expect(section).toBeInstanceOf(FSection);
+        expect(section.partModel).toBe(declaration);
+        expect(section.name).toBe(declaration?.name);
+        expect(section.id).toBe(declaration?.id);
+        expect(section.slideIds).toBe(declaration?.sldIdLst);
+        const slides = section.slides();
+        expect(slides.map((slide) => slide.slideId)).toEqual(section.slideIds);
+        expect(slides[0]).toBe(pres.slideAt(index));
+        expect(section.slides()).toBe(slides);
+    }
     expect(pres.diagnostics()).toEqual([]);
 });
 

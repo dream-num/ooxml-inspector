@@ -66,6 +66,7 @@ import {
 } from '../../parts/view-properties/index.js';
 import { FSlide } from '../slide/index.js';
 import { diagramIds } from '../slide/part-targets.js';
+import { FSection } from './section.js';
 
 /**
  * {@link openPresentation} 与 {@link FPresentation.open} 的打开选项。
@@ -373,6 +374,7 @@ export class FPresentation {
     private readonly slideCache: FSlide[] = [];
     private readonly store = new PartStore();
     private cachedSlides: readonly FSlide[] | undefined;
+    private cachedSections: readonly FSection[] | undefined;
     private readonly _presentationPart: PresentationPart;
 
     private constructor(pkg: Package, presentationPart: PresentationPart) {
@@ -528,6 +530,16 @@ export class FPresentation {
         const presPart = resolvePresentationPart(pkg);
         const parsed = parsePresentationPart(presPart);
         return new FPresentation(pkg, parsed);
+    }
+
+    /** 按声明顺序汇总并缓存所有 sectionLst 扩展中的节，未声明时返回空数组，不读取幻灯片 Part。 */
+    sections(): readonly FSection[] {
+        this.cachedSections ??= this.parts.presentation.extLst
+            .filter((entry) => entry.type === 'sectionLst')
+            .flatMap((entry) =>
+                entry.section.map((section) => new FSection(section, (id) => this.slideById(id))),
+            );
+        return this.cachedSections;
     }
 
     /** 按 sldIdLst 文档顺序读取全部幻灯片。 */
