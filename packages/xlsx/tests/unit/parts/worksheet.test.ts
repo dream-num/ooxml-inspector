@@ -417,6 +417,19 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
     });
 
+    it('标准数据验证保留超过 x14 标题上限的文本', () => {
+        const title = 'A'.repeat(256);
+        const ws = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_STRICT_NS}"><sheetData/>
+                    <dataValidations><dataValidation sqref="A1" promptTitle="${title}"/></dataValidations>
+                </worksheet>`,
+            ),
+        );
+        expect(ws.dataValidations?.dataValidations[0]?.promptTitle).toBe(title);
+        expect(ws.diagnostics).toEqual([]);
+    });
+
     it('faithfully parses <dataValidations>, <hyperlinks>, and <tableParts>', () => {
         const ws = parseWorksheetPart(
             makeWorksheetPart(
