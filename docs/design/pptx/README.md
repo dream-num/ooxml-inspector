@@ -1,6 +1,6 @@
 # `@ooxml-inspector/pptx` 模块总体设计
 
-`@ooxml-inspector/pptx` 是面向程序化读取、单元测试、评测系统与导出检查的 PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口包。当前依托 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml` 流式解析演示文稿、幻灯片、备注页、版式与母版，提供 `FPresentation`、`FSlide`、`FSlideLayout`、`FSlideMaster`、`FNotesSlide` 和画布对象门面，并在公共画布读取器中复用 `@ooxml-inspector/drawingml` 的图形、填充和文本模型，整体沿用与 `@ooxml-inspector/xlsx` 一致的三层架构。
+`@ooxml-inspector/pptx` 是面向程序化读取、单元测试、评测系统与导出检查的 PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口包。当前依托 `@ooxml-inspector/opc` 与 `@ooxml-inspector/xml` 流式解析演示文稿、幻灯片、备注页、版式与母版，提供 `FPresentation`、`FSection`、`FSlide`、`FSlideLayout`、`FSlideMaster`、`FNotesSlide` 和画布对象门面，并在公共画布读取器中复用 `@ooxml-inspector/drawingml` 的图形、填充和文本模型，整体沿用与 `@ooxml-inspector/xlsx` 一致的三层架构。
 
 - 整体架构：[../architecture.md](../architecture.md)
 - Facade 专项设计：[./facade.md](./facade.md)
@@ -15,7 +15,7 @@
 ```mermaid
 flowchart TB
     entry["src/index.ts (最小 @public 导出面)"]
-    facade["src/facade/* (Facade: FPresentation、画布容器与 FSlideObject)"]
+    facade["src/facade/* (Facade: FPresentation、FSection、画布容器与 FSlideObject)"]
     parts["src/parts/* (Part Model: 按 OOXML Part 1:1 流式解析的纯只读内存模型 + Part 级按需 XML Tree)"]
     common["src/common/* & src/errors.ts (命名空间、词法解析、XmlPartModel、PptxError)"]
 

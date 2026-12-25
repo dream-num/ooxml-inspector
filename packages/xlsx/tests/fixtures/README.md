@@ -24,7 +24,7 @@
 
 每个文件在对应来源表中占一行，首列链接到样张。记录生成工具与版本、母本与主要改动、覆盖规则。同组共用信息可在表前说明。库内母本使用相对链接，未入库的母本说明构造方式。测试核对首列路径与实际文件一一对应。
 
-以下 Excel 制样与重存使用 Microsoft Excel for Mac 16.115.3（build 16.115.26112915）。合成输入由脚本直接修改 OOXML。脱敏范围包括作者、最后修改人及本机路径，外部链接和批注中的替换见对应条目。
+除另有注明外，以下 Excel 制样与重存使用 Microsoft Excel for Mac 16.115.3（build 16.115.26112915）。合成输入由脚本直接修改 OOXML。脱敏范围包括作者、最后修改人及本机路径，外部链接和批注中的替换见对应条目。
 
 ## Excel 原生（`excel-native`）
 
@@ -242,6 +242,7 @@
 | [`excel-resaved/workbook/slicers-sort.xlsx`](./excel-resaved/workbook/slicers-sort.xlsx) | [透视表切片器](./excel-native/workbook/slicers-pivot.xlsx) 隐藏 Coffee 后修改 Region 缓存的排序与交叉筛选属性，经 Excel 重存 | 成员顺序、选中和无数据标记、降序与显式关闭的选项 | [切片器缓存](../../../../docs/research/xlsx/slicer-cache.md) |
 | [`excel-resaved/workbook/theme-effects.xlsx`](./excel-resaved/workbook/theme-effects.xlsx) | 在[绘图母本](./excel-native/drawing/shapes-chart-picture.xlsx)中移除默认主题版本，改写前两项效果样式并追加一项，经 Excel 重存 | 四项主题样式依次包含发光与柔化边缘、效果图、外阴影和空列表 | [主题效果样式](../../../../docs/research/drawingml/theme.md#边界输入读取与重存) |
 | [`excel-resaved/workbook/workbook-properties.xlsx`](./excel-resaved/workbook/workbook-properties.xlsx) | 在[透视表切片器](./excel-native/workbook/slicers-pivot.xlsx)的 x14 工作簿属性中设置 150 DPI、丢弃图像编辑数据和计算精度版本 1，经 Excel 重存 | 两种工作簿属性扩展与兼容版本并存 | [工作簿属性扩展](../../../../docs/research/xlsx/workbook-properties.md) |
+| [`excel-resaved/worksheet/local-images.xlsx`](./excel-resaved/worksheet/local-images.xlsx) | XlsxWriter 3.2.9 在 A1、B2 嵌入同一红色 PNG，C3 嵌入蓝色 PNG，均带替代文本。Excel for Mac 16.118.1（16.118.26121929）未编辑单元格，原位重存 | 图片复用、值元数据、富值结构、替代文本及图片关系顺序 | [本地图片与富值](../../../../docs/research/xlsx/rich-values.md) |
 | [`excel-resaved/worksheet/pivot-filters-between.xlsx`](./excel-resaved/worksheet/pivot-filters-between.xlsx) | [列字段样张](./excel-native/worksheet/pivot-table-column.xlsx)，添加 E 到 P 的标签条件，经 Excel 刷新重存 | 外层保留两个标签，内层以 and 连接两项比较 | [高级筛选](../../../../docs/research/xlsx/pivot-filters.md) |
 | [`excel-resaved/worksheet/pivot-filters-pair.xlsx`](./excel-resaved/worksheet/pivot-filters-pair.xlsx) | [列字段样张](./excel-native/worksheet/pivot-table-column.xlsx)，添加值大于 5 及标签等于 Coffee 两条规则，经 Excel 刷新重存 | 值和标签条件并存，等值比较重写为允许值列表 | [高级筛选](../../../../docs/research/xlsx/pivot-filters.md) |
 | [`excel-resaved/worksheet/pivot-filters-rank.xlsx`](./excel-resaved/worksheet/pivot-filters-rank.xlsx) | [列字段样张](./excel-native/worksheet/pivot-table-column.xlsx)，添加排名前两项条件，经 Excel 刷新重存 | 排名规则中 top10 保留 Excel 写出的 filterVal | [高级筛选](../../../../docs/research/xlsx/pivot-filters.md) |

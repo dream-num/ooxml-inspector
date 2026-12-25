@@ -58,6 +58,7 @@ import {
     type PresentationPropertiesPart,
     parsePresentationPropertiesPart,
 } from '../../parts/presentation-properties/index.js';
+import type { SectionListExtension } from '../../parts/presentation/extensions.js';
 import { parsePresentationPart } from '../../parts/presentation/index.js';
 import type { NotesSize, PresentationPart, SlideSize } from '../../parts/presentation/index.js';
 import { parseSlideLayoutPartWithVariant } from '../../parts/slide-layout/index.js';
@@ -73,6 +74,7 @@ import { FNotesSlide, FSlideLayout, FSlideMaster } from '../slide/canvas.js';
 import { FSlide } from '../slide/index.js';
 import type { ObjectContext } from '../slide/objects.js';
 import { diagramIds } from '../slide/part-targets.js';
+import { FSection } from './section.js';
 
 /**
  * {@link openPresentation} 与 {@link FPresentation.open} 的打开选项。
@@ -440,6 +442,7 @@ export class FPresentation {
     private readonly slideCache: FSlide[] = [];
     private readonly store = new PartStore();
     private cachedSlides: readonly FSlide[] | undefined;
+    private cachedSections: readonly FSection[] | undefined;
     private readonly _presentationPart: PresentationPart;
     private cachedMasters: readonly FSlideMaster[] | undefined;
     private cachedLayouts: readonly FSlideLayout[] | undefined;
@@ -674,6 +677,31 @@ export class FPresentation {
     slideLayouts(): readonly FSlideLayout[] {
         this.cachedLayouts ??= this.slideMasters().flatMap((master) => master.layouts());
         return this.cachedLayouts;
+    }
+
+    /**
+     * 按声明顺序返回并缓存节，未声明时返回空数组，不读取幻灯片 Part。
+     * 根级存在多个 sectionLst 扩展时抛出 INVALID_PRESENTATION。
+     */
+    sections(): readonly FSection[] {
+        if (this.cachedSections) return this.cachedSections;
+        let list: SectionListExtension | undefined;
+        for (const entry of this.parts.presentation.extLst) {
+            if (entry.type !== 'sectionLst') continue;
+            if (list) {
+                const { path } = this.rawPart;
+                throw new PptxError(
+                    'INVALID_PRESENTATION',
+                    `Multiple sectionLst extensions in ${path}`,
+                    { path },
+                );
+            }
+            list = entry;
+        }
+        this.cachedSections = (list?.section ?? []).map(
+            (section) => new FSection(section, (id) => this.slideById(id)),
+        );
+        return this.cachedSections;
     }
 
     /** 按 sldIdLst 文档顺序读取全部幻灯片。 */
