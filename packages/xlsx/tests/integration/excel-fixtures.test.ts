@@ -6703,9 +6703,7 @@ describe('Excel 样张中的标准 sqref 简写', () => {
                 ),
             );
             const ws = openWorkbook(zipSync(files)).worksheetAt(0)?.parts.worksheet;
-            expect(ws?.diagnostics).toMatchObject([
-                { element, attribute: 'sqref', rawValue: raw, code: 'INVALID_VALUE' },
-            ]);
+            expect(ws?.diagnostics).toEqual([]);
             expect(ws?.protectedRanges?.[0]).toMatchObject({
                 name: 'EditableArea',
                 sqref: element === 'protectedRange' ? raw : 'A1:B4',
@@ -6726,9 +6724,7 @@ describe('Excel 样张中的标准 sqref 简写', () => {
         if (!xml) throw new Error(part);
         files[part] = strToU8(strFromU8(xml).replace('sqref="A2:A4"', `sqref="${raw}"`));
         const ws = openWorkbook(zipSync(files)).worksheet('Entry');
-        expect(ws?.parts.worksheet.diagnostics).toMatchObject([
-            { element: 'dataValidation', attribute: 'sqref', rawValue: raw, code: 'INVALID_VALUE' },
-        ]);
+        expect(ws?.parts.worksheet.diagnostics).toEqual([]);
         expect(ws?.cell(addr).dataValidations()[0]).toMatchObject({
             source: 'standard',
             sqref: raw,

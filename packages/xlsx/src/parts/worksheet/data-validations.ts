@@ -66,7 +66,7 @@ export type DataValidationImeMode =
 export interface DataValidation {
     /** 当前规则的修订标识（xr:uid）。 */
     readonly uid: string | undefined;
-    /** 区域列表原文，含整行、整列简写或绝对标记时记录一次 INVALID_VALUE。 */
+    /** 区域列表原文，保留整行、整列简写和绝对标记。 */
     readonly sqref: string;
     readonly type: DataValidationType | undefined;
     readonly errorStyle: DataValidationErrorStyle | undefined;
@@ -163,7 +163,7 @@ export function readDataValidations(
 
 function readDataValidation(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): DataValidation {
     const partPath = ctx.path;
-    const sqref = readWorksheetSqref(tag, ctx);
+    const sqref = readWorksheetSqref(tag, partPath);
 
     let formula1: string | undefined;
     let formula2: string | undefined;

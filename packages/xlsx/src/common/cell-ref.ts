@@ -286,16 +286,16 @@ export function parseWorksheetRange(raw: string): WorksheetRange | undefined {
 /** 标准工作表列表逐项识别写法，保留顺序和重复项，任一项非法时拒绝整个声明。 */
 export function parseWorksheetSqref(
     raw: string,
-): { readonly ranges: readonly CellRange[]; readonly hasNonstandardRef: boolean } | undefined {
+): { readonly ranges: readonly CellRange[]; readonly hadShorthand: boolean } | undefined {
     const trimmed = raw.trim();
     if (!trimmed) return undefined;
     const ranges: CellRange[] = [];
-    let hasNonstandardRef = false;
+    let hadShorthand = false;
     for (const token of trimmed.split(/\s+/)) {
         const parsed = parseWorksheetRange(token);
         if (!parsed) return undefined;
         ranges.push(parsed.range);
-        hasNonstandardRef ||= parsed.form !== 'a1';
+        hadShorthand ||= parsed.form === 'wholeRow' || parsed.form === 'wholeColumn';
     }
-    return { ranges, hasNonstandardRef };
+    return { ranges, hadShorthand };
 }

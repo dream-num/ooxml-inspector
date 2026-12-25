@@ -2,11 +2,9 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { parseWorksheetRange } from '../../common/cell-ref.js';
 import { SPREADSHEET_STRICT_NS, getRelTagAttr, isSpreadsheetNs } from '../../common/namespace.js';
-import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
-import { warnWorksheetRef } from './ref.js';
 
 const functions = [
     'average',
@@ -42,6 +40,7 @@ export type DataRef =
     | {
           readonly name: undefined;
           readonly sheet: string;
+          /** 来源区域引用原文，保留整行、整列简写和绝对标记。 */
           readonly ref: string;
           readonly rId: string | undefined;
       };
@@ -72,12 +71,7 @@ function invalid(path: string, message: string) {
     return new XlsxError('INVALID_WORKSHEET', `${message} in ${path}`, { path });
 }
 
-export function readDataConsolidate(
-    r: XmlReader,
-    tag: XmlStartTag,
-    ctx: PartParseContext,
-): DataConsolidate {
-    const path = ctx.path;
+export function readDataConsolidate(r: XmlReader, tag: XmlStartTag, path: string): DataConsolidate {
     const raw = tag.attr('function');
     const fn = functions.find((value) => value === raw);
     if (raw !== undefined && fn === undefined)
@@ -100,7 +94,7 @@ export function readDataConsolidate(
         if (child.name !== 'dataRefs' || dataRefs !== undefined) {
             throw invalid(path, `Unexpected <${child.name}> in <dataConsolidate>`);
         }
-        dataRefs = readDataRefs(r, child, ctx);
+        dataRefs = readDataRefs(r, child, path);
     });
     return {
         function: fn,
@@ -112,8 +106,7 @@ export function readDataConsolidate(
     };
 }
 
-function readDataRefs(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): DataRefs {
-    const path = ctx.path;
+function readDataRefs(r: XmlReader, tag: XmlStartTag, path: string): DataRefs {
     const raw = tag.attr('count');
     const count = raw === undefined ? undefined : parseUnsignedInt(raw);
     if (raw !== undefined && (count === undefined || trimXmlWs(raw) !== raw.trim())) {
@@ -124,7 +117,7 @@ function readDataRefs(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): Da
         if (!isSpreadsheetNs(child.namespace)) return;
         if (child.name !== 'dataRef')
             throw invalid(path, `Unexpected <${child.name}> in <dataRefs>`);
-        items.push(readDataRef(child, ctx));
+        items.push(readDataRef(child, path));
         r.readChildren((nested) => {
             if (isSpreadsheetNs(nested.namespace))
                 throw invalid(path, `Unexpected <${nested.name}> in <dataRef>`);
@@ -133,8 +126,7 @@ function readDataRefs(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): Da
     return { count, items };
 }
 
-function readDataRef(tag: XmlStartTag, ctx: PartParseContext): DataRef {
-    const path = ctx.path;
+function readDataRef(tag: XmlStartTag, path: string): DataRef {
     const name = tag.attr('name');
     const sheet = tag.attr('sheet');
     const ref = tag.attr('ref');
@@ -146,15 +138,12 @@ function readDataRef(tag: XmlStartTag, ctx: PartParseContext): DataRef {
     if (name !== undefined || sheet === undefined || ref === undefined) {
         throw invalid(path, '<dataRef> requires either name or both sheet and ref');
     }
-    const parsed = parseWorksheetRange(ref);
-    if (!parsed) {
+    if (!parseWorksheetRange(ref)) {
         throw new XlsxError(
             'INVALID_CELL_REF',
             `Invalid ref ${JSON.stringify(ref)} on <dataRef> in ${path}`,
             { path, cellRef: ref },
         );
     }
-    if (parsed.form === 'wholeRow' || parsed.form === 'wholeColumn')
-        warnWorksheetRef(ctx, tag.name, 'ref', ref);
     return { name, sheet: decodeXstring(sheet), ref, rId };
 }

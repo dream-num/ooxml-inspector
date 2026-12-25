@@ -360,10 +360,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(ws.range(1, 1, 1_048_576, 16_384).ref).toBe('A1:XFD1048576');
     });
 
-    it.each([
-        { sqref: 'A$1:A$1048576', count: 1 },
-        { sqref: 'A1:A1048576', count: 0 },
-    ])('按条件格式原文 $sqref 稀疏查询，保留声明与诊断', ({ sqref, count }) => {
+    it.each(['A$1:A$1048576', 'A1:A1048576'])('按条件格式原文 %s 稀疏查询，不记诊断', (sqref) => {
         const ws = openWorksheet(`
             <sheetData>
                 <row r="3"><c r="A3"/><c r="B3"/></row>
@@ -375,13 +372,12 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         const part = ws.parts.worksheet;
         const ref = part.conditionalFormattings[0]?.sqref;
         if (!ref) throw new Error('缺少条件格式区域');
-        const diagnostics = structuredClone(part.diagnostics);
-        expect(diagnostics).toHaveLength(count);
+        expect(part.diagnostics).toEqual([]);
         const range = ws.range(ref);
         expect(range.ref).toBe('A1:A1048576');
         expect([...range.iterCells()].map((cell) => cell.ref)).toEqual(['A3', 'A4', 'A5']);
         expect(part.conditionalFormattings[0]?.sqref).toBe(sqref);
-        expect(part.diagnostics).toEqual(diagnostics);
+        expect(part.diagnostics).toEqual([]);
     });
 
     it.each([
@@ -396,9 +392,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(ws.dimension()?.ref).toBe(expanded);
         expect(ws.usedRange()?.ref).toBe('B2');
         expectErrorCode(() => ws.range(ref), 'INVALID_CELL_REF');
-        expect(ws.parts.worksheet.diagnostics).toMatchObject([
-            { code: 'INVALID_VALUE', element: 'dimension', attribute: 'ref', rawValue: ref },
-        ]);
+        expect(ws.parts.worksheet.diagnostics).toEqual([]);
     });
 
     it.each([
@@ -445,14 +439,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         }
         expect(ws.cell('H8').conditionalFormattings()).toEqual([]);
         expect(ws.cell('H8').dataValidations()).toEqual([]);
-        expect(ws.parts.worksheet.diagnostics).toMatchObject(
-            ['conditionalFormatting', 'dataValidation'].map((element) => ({
-                code: 'INVALID_VALUE',
-                element,
-                attribute: 'sqref',
-                rawValue: sqref,
-            })),
-        );
+        expect(ws.parts.worksheet.diagnostics).toEqual([]);
     });
 
     it.each([
@@ -463,9 +450,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(ws.parts.worksheet.mergeCells[0]?.ref).toBe(ref);
         expect(ws.mergedRanges()[0]?.ref).toBe(expanded);
         expect(ws.cell(member).mergedRange()).toBe(ws.mergedRanges()[0]);
-        expect(ws.parts.worksheet.diagnostics).toMatchObject([
-            { code: 'INVALID_VALUE', element: 'mergeCell', attribute: 'ref', rawValue: ref },
-        ]);
+        expect(ws.parts.worksheet.diagnostics).toEqual([]);
     });
 
     it.each([
@@ -478,9 +463,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         );
         expect(ws.cell(member).hyperlink()?.partModel.ref).toBe(ref);
         expect(ws.cell('A1').hyperlink()).toBeUndefined();
-        expect(ws.parts.worksheet.diagnostics).toMatchObject([
-            { code: 'INVALID_VALUE', element: 'hyperlink', attribute: 'ref', rawValue: ref },
-        ]);
+        expect(ws.parts.worksheet.diagnostics).toEqual([]);
     });
 
     it('文件声明的显式坐标与调用方区域查询分别校验', () => {

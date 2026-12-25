@@ -478,7 +478,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    dimension = readDimension(child, ctx);
+                    dimension = readDimension(child, partPath);
                     break;
                 case 'sheetViews':
                     if (sheetViews !== undefined) {
@@ -551,7 +551,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    scenarios = readScenarios(r, child, ctx);
+                    scenarios = readScenarios(r, child, partPath);
                     break;
                 case 'autoFilter':
                     if (autoFilter !== undefined) {
@@ -581,7 +581,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    dataConsolidate = readDataConsolidate(r, child, ctx);
+                    dataConsolidate = readDataConsolidate(r, child, partPath);
                     break;
                 case 'customSheetViews':
                     if (customSheetViews !== undefined || pastCustomViews) {
@@ -603,7 +603,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    mergeCells = readMergeCells(r, ctx);
+                    mergeCells = readMergeCells(r, partPath);
                     break;
                 case 'phoneticPr':
                     if (phoneticPr !== undefined) {
@@ -636,7 +636,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    hyperlinks = readHyperlinks(r, ctx);
+                    hyperlinks = readHyperlinks(r, partPath);
                     break;
                 case 'printOptions':
                     if (printOptions !== undefined) {

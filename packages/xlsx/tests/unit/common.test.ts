@@ -290,9 +290,9 @@ describe('整行和整列简写', () => {
         expect(parseWholeRowOrColumnRange(raw)).toBeUndefined();
     });
     it('区分显式区域与混合列表', () => {
-        expect(parseWorksheetSqref('B1:B1048576')?.hasNonstandardRef).toBe(false);
+        expect(parseWorksheetSqref('B1:B1048576')?.hadShorthand).toBe(false);
         expect(parseWorksheetSqref(' A1  B:B 3:5 ')).toEqual({
-            hasNonstandardRef: true,
+            hadShorthand: true,
             ranges: ['A1', 'B1:B1048576', 'A3:XFD5'].map(parseCellRange),
         });
         expect(parseWorksheetSqref('  ')).toBeUndefined();
