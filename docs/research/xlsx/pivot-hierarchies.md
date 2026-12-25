@@ -28,6 +28,8 @@ MS-XLSX [§2.2.4.5](https://learn.microsoft.com/en-us/openspecs/office_standards
 
 [§2.6.47](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/1e1a1806-b12d-4121-8e19-a56224ea286f) 要求同一宿主仅有一个该扩展，且不得同时声明成员组、成员属性、标题、`multipleItemSelectionAllowed`、`outline`、`showInFieldList` 或 `subtotalTop`。正文要求 `dragOff`、`dragToCol`、`dragToPage`、`dragToRow` 为假，`dragToData`、`includeNewItemsInFilter` 和扩展的 `ignore` 为真，另有数据字段与缓存字段的关联限制。宿主的 XSD 只给出上表所述的可选布尔属性和默认值，扩展的 XSD 将 `ignore` 定义为可选布尔值，默认假。
 
+两版 XSD 对 `mp` 的名称和三个位置属性分别标为可选。宿主的成员组、成员属性及显示属性与扩展列表之间也没有 XSD 互斥约束。
+
 ## 公开文件核对
 
 解压微软公开的 [Retail Analysis Sample-no-PV.xlsx](https://github.com/microsoft/powerbi-desktop-samples/blob/main/powerbi-service-samples/Retail%20Analysis%20Sample-no-PV.xlsx)，检查 `xl/pivotTables/pivotTable1.xml`。未连接外部数据源。
@@ -38,6 +40,6 @@ MS-XLSX [§2.2.4.5](https://learn.microsoft.com/en-us/openspecs/office_standards
 
 ## 未实测范围
 
-两版 XSD 对 `mp` 的名称和三个位置属性分别标为可选。宿主的成员组、成员属性及显示属性与扩展列表之间也没有 XSD 互斥约束。离线边界包括保留 `mp` 的 `field` 和 `name` 而省略三个位置属性，以及向已有成员或标题的宿主添加上述 x14 扩展。这些组合在桌面 Excel 中的打开提示与重存结果未实测。缺少可脱离外部连接复现相应 OLAP 声明的脱敏母本，未访问数据源。
+离线边界包括保留 `mp` 的 `field` 和 `name` 而省略三个位置属性，以及向已有成员或标题的宿主添加上述 x14 扩展。这些组合在桌面 Excel 中的打开提示与重存结果未实测。缺少可脱离外部连接复现相应 OLAP 声明的脱敏母本，未访问数据源。
 
 公开文件的生成环境未知。本机 Excel 仍有其他工作簿的模态窗口，未实测 OLAP 原生制样和重存、空列表、成员属性、重复引用、x14 扩展、版本相关限制以及 Office 的数值与长度边界。Strict 原生写出及其他平台未实测。

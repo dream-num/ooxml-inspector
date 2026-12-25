@@ -44,6 +44,8 @@
 
 **正文内部冲突**。[§2.6.24](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/7132a6be-5003-43d5-aa6b-b1f4c9ccab32) 开头要求宿主 `set` 为真，同节 `ignore` 为真时的表格却要求宿主 `set` 为假且 `measure` 为真。下列样张未出现该写法。
 
+两版 XSD 分别声明可选的 `measure`、`set`，没有按度量标记限制 `fieldUsage` 个数。x14 的四个布尔属性也各自可选，x15 载荷的架构没有约束宿主的 `measure`。
+
 ## 公开文件核对
 
 解压微软公开的 `Retail Analysis Sample-no-PV.xlsx`（SHA-256 为 `82f07475d5980321a1ce20b495cbd2ac2d26fe1ec13bf02ff405d7c4f704217c`）。工作簿中 `cacheId="3"` 指向 `xl/pivotCache/pivotCacheDefinition1.xml`，五个区块的声明计数分别为 88、2、5、5、9，与实际项数相符。下列位置从 0 计数。
@@ -56,6 +58,6 @@
 
 ## 未实测范围
 
-两版 XSD 分别声明可选的 `measure`、`set`，没有按度量标记限制 `fieldUsage` 个数。x14 的四个布尔属性也各自可选，x15 载荷的架构没有约束宿主的 `measure`。离线边界包括在度量上加 `set="1"`、给度量增加第二项字段引用、在 `ignore="1"` 时开启 `measuresSet`，以及只删除带 x15 聚合列的宿主的度量标记。这些组合在桌面 Excel 中的打开提示与重存结果未实测。缺少可脱离外部连接复现相应 OLAP 声明的脱敏母本，未访问数据源。
+离线边界包括在度量上加 `set="1"`、给度量增加第二项字段引用、在 `ignore="1"` 时开启 `measuresSet`，以及只删除带 x15 聚合列的宿主的度量标记。这些组合在桌面 Excel 中的打开提示与重存结果未实测。缺少可脱离外部连接复现相应 OLAP 声明的脱敏母本，未访问数据源。
 
 公开工作簿生成环境未知，未刷新连接。本机 Excel 有其他工作簿的模态窗口，未实测 OLAP 原生写出、分组、命名集、空容器、缺失属性、引用及数值边界的重存和修复行为。Strict 原生文件和其他平台未实测。

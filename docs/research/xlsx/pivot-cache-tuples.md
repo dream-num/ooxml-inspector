@@ -33,6 +33,8 @@ Part 1 §18.18.74 和两版 `ST_SortType` 将集合的 `sortType` 限定为 `non
 - 可选的 [x14 元组表 §2.6.16](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/98e4e00b-f1ab-4481-af5a-03e5d7e73b18) 依次要求列头和行。§2.6.17–21 要求列头数和每行条目数等于列数，行数等于行声明。行列数默认均为 1。正文要求乘积不超过 3000，XSD 对维度只要求无符号整数。列头的层级与层次名称、行内唯一名与显示名均为可选字符串。
 - `{57DEB092-E4DC-418E-9C9A-C0C97F8552CB}` 对应 [x15 §2.4.44](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/9370df00-d6e3-4242-911f-ce734680bc90)、[§2.6.93](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/fe7c6847-6204-4120-b6d9-5efe6deb8bde) 和 [§5.3](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/e42bbfd7-2a3d-4308-a4f3-30313fc506b9)。度量组、编号格式和度量标志均可省略。度量标志默认假，[§2.7.25](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/34112e90-3dc9-4f8e-80aa-79a77fbec709) 将格式限定为 `default`、`number` 或 `percent`，默认 `default`。
 
+两版 XSD 的 `CT_ServerFormat` 允许 `culture` 和 `format` 分别出现，未规定二者互斥。
+
 ## 公开文件核对
 
 解压 Open XML SDK 版本 `431ab05cf160248cc3885a4a766026d4f8243792` 中的两个 Transitional 测试文件（测试资产集 `v2FxTestFiles` 的 `spreadsheet` 组），检查各自第一份透视缓存定义。
@@ -42,6 +44,6 @@ Part 1 §18.18.74 和两版 `ST_SortType` 将集合的 `sortType` 限定为 `non
 
 ## 未实测范围
 
-两版 XSD 的 `CT_ServerFormat` 允许 `culture` 和 `format` 分别出现，未规定二者互斥。离线副本可在同一 `serverFormat` 中给出 `culture="zh-CN" format="0"`，或在同一 `tpl` 中给出 `fld="1" hier="2" item="0"`。计算成员可单独省略 `memberName`、给普通成员增加 x14 的 `dynamicSet`，或保持基础 `mdx` 不变而增加超过 32767 字符的 `mdxLong`。元组表可只改 `rowCount` 或 `columnCount`，保持原有列头和行内容。这些组合在桌面 Excel 中的打开提示与重存结果未实测。缺少可脱离外部连接复现相应 OLAP 声明的脱敏母本，未访问数据源。
+离线副本可在同一 `serverFormat` 中给出 `culture="zh-CN" format="0"`，或在同一 `tpl` 中给出 `fld="1" hier="2" item="0"`。计算成员可单独省略 `memberName`、给普通成员增加 x14 的 `dynamicSet`，或保持基础 `mdx` 不变而增加超过 32767 字符的 `mdxLong`。元组表可只改 `rowCount` 或 `columnCount`，保持原有列头和行内容。这些组合在桌面 Excel 中的打开提示与重存结果未实测。缺少可脱离外部连接复现相应 OLAP 声明的脱敏母本，未访问数据源。
 
 文件生成平台和版本未知，未执行查询。桌面锁屏，未实测 Excel 写出、重存、Strict、集合排序、两类计算成员扩展、长度与非法组合边界。公开文件中未见 `sets` 和上述 x14、x15 扩展。

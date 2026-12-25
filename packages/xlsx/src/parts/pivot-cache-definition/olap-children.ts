@@ -38,7 +38,7 @@ export function sequence<T>(
         items.push(read(child));
     });
     if (!items.length && !alternate && !allowEmpty) throw invalid(path, `Empty <${tag.name}>`);
-    return { items, alternate };
+    return items;
 }
 export function counted<T>(
     r: XmlReader,
@@ -49,6 +49,6 @@ export function counted<T>(
     allowEmpty = false,
 ) {
     const count = optionalAttr(tag, path)('count', cacheUint);
-    const { items } = sequence(r, tag, path, name, read, allowEmpty);
+    const items = sequence(r, tag, path, name, read, allowEmpty);
     return { count, items };
 }

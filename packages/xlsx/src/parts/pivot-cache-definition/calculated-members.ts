@@ -78,7 +78,7 @@ function readGrid(r: XmlReader, tag: XmlStartTag, path: string): X14TupleSet {
     let rows: X14TupleSet['rows'] | undefined;
     const alternate = children(r, tag, path, (child) => {
         if (child.name === 'headers' && !headers && !rows) {
-            const list = sequence(r, child, path, 'header', (item) => {
+            headers = sequence(r, child, path, 'header', (item) => {
                 const a = optionalAttr(item, path);
                 readTupleLeaf(r, item, path);
                 return {
@@ -86,17 +86,15 @@ function readGrid(r: XmlReader, tag: XmlStartTag, path: string): X14TupleSet {
                     hierarchyName: a('hierarchyName', decodeXstring),
                 };
             });
-            headers = list.items;
         } else if (child.name === 'rows' && !rows) {
-            const list = sequence(r, child, path, 'row', (row) => {
+            rows = sequence(r, child, path, 'row', (row) => {
                 const cols = sequence(r, row, path, 'rowItem', (item) => {
                     const a = optionalAttr(item, path);
                     readTupleLeaf(r, item, path);
                     return { u: a('u', decodeXstring), d: a('d', decodeXstring) };
                 });
-                return { rowItem: cols.items };
+                return { rowItem: cols };
             });
-            rows = list.items;
         } else throw invalid(path, `Unexpected <${child.name}> in <tupleSet>`);
     });
     if ((!headers || !rows) && !alternate)
