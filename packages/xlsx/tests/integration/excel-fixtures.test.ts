@@ -308,6 +308,39 @@ describe('integration: XLSX fixtures', () => {
         expect(sales?.cell('J12').value).toBe(11);
     });
 
+    function withValidationTitle(title: string) {
+        const files = unzipSync(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
+        const path = 'xl/worksheets/sheet2.xml';
+        const xml = files[path];
+        if (!xml) throw new Error(path);
+        files[path] = strToU8(
+            strFromU8(xml).replace('promptTitle="Choose"', `promptTitle="${title}"`),
+        );
+        return openWorkbook(zipSync(files));
+    }
+
+    it('拒绝触发 Excel 修复提示的 256 个 UTF-16 代码单元的 x14 验证标题', () => {
+        const wb = withValidationTitle(`${'A'.repeat(254)}😀`);
+        expect(() => wb.worksheet('Entry')).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet2.xml',
+            }),
+        );
+    });
+
+    it('读取超过正文长度限制的 x14 验证标题，仍可访问同表单元格', () => {
+        const title = 'A'.repeat(33);
+        const wb = withValidationTitle(title);
+        const ws = wb.worksheet('Entry');
+        expect(ws?.parts.worksheet.extLst[0]).toMatchObject({
+            type: 'dataValidations',
+            dataValidations: [expect.objectContaining({ promptTitle: title }), expect.anything()],
+        });
+        expect(ws?.cell('B1').value).toBe('Remote');
+        expect(wb.diagnostics()).toEqual([]);
+    });
+
     it('标准数据验证和 x14 跨表数据验证分别保留', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
         const ws = wb.worksheet('Entry');

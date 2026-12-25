@@ -28,6 +28,7 @@ export interface X14DataValidationsExtension {
 
 /**
  * 扩展数据验证（[MS-XLSX] §2.6.5）。uid 来自 xr:uid，目标可包括多个区域。
+ * errorTitle、promptTitle、error 和 prompt 解码后各最多 255 个 UTF-16 代码单元。
  * list 保留 x12ac:list 文本，formula1 和 formula2 分别保留嵌套的 xm:f。
  * @public
  */
@@ -57,24 +58,12 @@ export function readX14DataValidations(
     return { type: 'dataValidations', uri, ...attrs, dataValidations };
 }
 
-const TEXT_LIMITS = [
-    ['errorTitle', 32],
-    ['promptTitle', 32],
-    ['error', 225],
-    ['prompt', 255],
-] as const;
-
 function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14DataValidation {
     const attrs = readDataValidationAttributes(tag, path);
-    for (const [key, limit] of TEXT_LIMITS) {
-        const text = attrs[key];
-        if (!text || text.length <= limit) continue;
-        // 按 Unicode 码点计数，超过上限即停止。
-        let length = 0;
-        for (const _ of text) {
-            if (++length > limit)
-                throw invalid(path, `Too many characters in ${key} on x14:dataValidation`);
-        }
+    // Excel 按 UTF-16 代码单元检查这四个字段，超过 255 时提示修复。
+    for (const key of ['errorTitle', 'promptTitle', 'error', 'prompt'] as const) {
+        if ((attrs[key]?.length ?? 0) > 255)
+            throw invalid(path, `Too many characters in ${key} on x14:dataValidation`);
     }
     let formula1: X14DataValidation['formula1'];
     let formula2: X14DataValidation['formula2'];

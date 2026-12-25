@@ -1,6 +1,6 @@
 # 工作表扩展中的数据验证
 
-跨表引用的数据验证由 Excel 写入工作表根级 `extLst/ext`（URI `{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}`）下的 `x14:dataValidations`。重存时会修正容器 `count`、省略默认布尔属性并清除 `xm:sqref` 的跟踪属性；以 `x12ac:list` 替代 `x14:formula1` 的规则会被移回标准 `dataValidations` 且丢失列表内容。
+跨表引用的数据验证由 Excel 写入工作表根级 `extLst/ext`（URI `{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}`）下的 `x14:dataValidations`。重存时会修正容器 `count`、省略默认布尔属性并清除 `xm:sqref` 的跟踪属性；以 `x12ac:list` 替代 `x14:formula1` 的规则会被移回标准 `dataValidations` 且丢失列表内容。四个提示和错误文本属性的实测上限均为 255 个 UTF-16 代码单元，256 时 Excel 提示恢复。
 
 ## 规范
 
@@ -16,7 +16,7 @@
 - [§2.6.5 CT_DataValidation](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/89029dfc-1ca8-4ff9-afe0-46f9454d09c6) 的序列依次为可选的 `x14:formula1`、`x14:formula2` 和必需的 [xm:sqref](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/4d7cc415-6c51-4c71-8dbd-a2e28bdd9193)。类型和运算符决定公式的适用条件。`type`、`errorStyle`、`imeMode`、`operator` 的默认值分别为 `none`、`stop`、`noControl`、`between`。四个布尔属性默认为假。可选的 `xr:uid` 是 GUID。
 - [§2.6.4 CT_DataValidationFormula](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/20ed0abd-113f-4b8a-8de3-c68e733a300a) 要求每个公式容器有一个 [xm:f](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/8e937c5e-8b74-4f10-bdf8-1d75faf211b9)，类型为 `ST_Formula`。
 - [§2.6.147 CT_Sqref](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/cb63a590-70ec-4573-9e14-4197ffd2f991) 定义 `edited`、`split`、`adjusted`、`adjust` 四个可选布尔属性。`adjusted` 为真时要求 `adjust` 为真。
-- §2.6.5 将 `errorTitle` 和 `promptTitle` 限为各 32 个字符，`error` 和 `prompt` 分别限为 225 和 255 个字符。
+- §2.6.5 将 `errorTitle` 和 `promptTitle` 限为各 32 个字符，`error` 和 `prompt` 分别限为 225 和 255 个字符。同节 XSD 将四个属性都声明为可选的 `ST_Xstring`。[ECMA-376 第四版](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §22.9.2.19 及两版 `shared-commonSimpleTypes.xsd` 中的 `ST_Xstring` 基于 `xsd:string`，没有长度上限。
 
 ### 公式与列表的声明
 
@@ -63,6 +63,35 @@ Excel 写出的扩展 URI 包含小写 `4b89`，容器声明 `count="2"`。脱�
 
 最后两例在保存前读取 B2 至 B4，Excel 对象模型分别报告列表验证和自定义验证，但两者的 `formula1` 都为空。该结果不能证明 Excel 能读取上述列表内容（规则状态：`<x12ac:list>` 存在**规范正文与 XSD 冲突且 Excel 实测未证实读取**，实现取舍需维护者确认）。
 
+## Excel for Mac 16.118.1（16.118.26121929，简体中文）实测
+
+### 提示和错误文本的长度
+
+从[跨表数据验证样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cross-sheet-validation.xlsx)分别复制文件，每份仅设置 `xl/worksheets/sheet2.xml` 中 B2:B4 这条 `x14:dataValidation` 的一个属性。依次测试 `promptTitle`、`errorTitle`、`prompt`、`error`。正常打开时读取 Entry!B2 的验证对象对应属性，强制重存并比较同一条规则。出现内容恢复提示时选择“否”，未取得读数或重存文件。
+
+| 各属性分别写入的文本 | UTF-16 代码单元数 | 打开与对象模型读数 | 重存 XML |
+| --- | --- | --- | --- |
+| 255 个 A | 255 | 四例均无提示，读到 255 个字符 | 原样保留 |
+| 256 个 A | 256 | 四例均提示恢复 | 未保存 |
+| 253 个 A 后接一个 😀（U+1F600） | 255 | 四例均无提示，AppleScript 读到 254 个字符 | 末尾字符及其前的 253 个 A 均保留 |
+| 254 个 A 后接一个 😀 | 256 | 四例均提示恢复 | 未保存 |
+| 254 个 A 后接 `_x0042_` | 解码后 255 | 四例均无提示，读到 255 个字符，末尾为 B | 254 个 A 后接 B |
+| 255 个 A 后接 `_x0042_` | 解码后 256 | 四例均提示恢复 | 未保存 |
+
+另将两个标题分别设为 32、33 个 A，错误正文分别设为 225、226 个 A。六例均无恢复提示，读数与重存文本长度均与输入一致。以上结果与按 UTF-16 代码单元计数的上限 255 一致。
+
+### 扩展规则数量
+
+§2.6.3 的 XSD 要求至少一条 `dataValidation`，未限定上限，正文上限为 65,534 条。在[跨表样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cross-sheet-validation.xlsx)的 `sheet2.xml` 中移除标准验证，将扩展规则替换为一组连续的单格列表验证。每条均使用 `type="list"` 和同一 `formula1`（`'Source Data'!$A$1:$A$3`），从 B2 起每行一条，容器 `count` 与实际条数一致。
+
+| 条数 | 打开结果与最后一个目标单元格的验证类型 | 重存 XML |
+| --- | --- | --- |
+| 3 | 无提示，B4 为序列 | 合并为一条，目标 B2:B4 |
+| 65,534 | 无提示，B65535 为序列 | 合并为一条，目标 B2:B65535 |
+| 65,535 | 提示恢复，选择“否” | 未保存 |
+
+以上只比较单个扩展容器内的实际条数。未实测多容器或标准验证与扩展验证混合时的总数边界。
+
 ## 未实测范围
 
-Windows、Web Excel、Strict 写出、Excel 的规则数量上限、超长文本处理、输入法模式和提示窗口坐标均未实测。
+Windows、Web Excel、Strict 写出、其他规则类型的文本边界、输入法模式和提示窗口坐标均未实测。

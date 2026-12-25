@@ -418,6 +418,19 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
     });
 
+    it('标准数据验证保留超过 x14 标题上限的文本', () => {
+        const title = 'A'.repeat(256);
+        const ws = parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_STRICT_NS}"><sheetData/>
+                    <dataValidations><dataValidation sqref="A1" promptTitle="${title}"/></dataValidations>
+                </worksheet>`,
+            ),
+        );
+        expect(ws.dataValidations?.dataValidations[0]?.promptTitle).toBe(title);
+        expect(ws.diagnostics).toEqual([]);
+    });
+
     it('faithfully parses <dataValidations>, <hyperlinks>, and <tableParts>', () => {
         const ws = parseWorksheetPart(
             makeWorksheetPart(
@@ -1331,6 +1344,19 @@ describe('工作表 x14 数据验证扩展', () => {
         expect(part.dataValidations).toBeUndefined();
     });
 
+    it('按实际条数限制扩展验证，保留容器的 count 声明', () => {
+        const rule = '<v:dataValidation><m:sqref>B2</m:sqref></v:dataValidation>';
+        const rules = rule.repeat(65_534);
+        const ext = parse(`<v:dataValidations count="65535">${rules}</v:dataValidations>`)
+            .extLst[1];
+        if (ext?.type !== 'dataValidations') throw new Error('缺少数据验证扩展');
+        expect(ext.count).toBe(65_535);
+        expect(ext.dataValidations).toHaveLength(65_534);
+        expect(() => parse(`<v:dataValidations>${rules}${rule}</v:dataValidations>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+
     it('保留省略状态', () => {
         expect(parse(extension(refs)).extLst[1]).toMatchObject({
             count: undefined,
@@ -1388,18 +1414,23 @@ describe('工作表 x14 数据验证扩展', () => {
             dataValidations: [{ operator: 'equal', formula2: undefined }],
         });
     });
-    it.each([
-        ['errorTitle', 32],
-        ['promptTitle', 32],
-        ['error', 225],
-        ['prompt', 255],
-    ] as const)('检查 %s 的解码后字符数', (name, limit) => {
-        const value = `${'😀'.repeat(limit - 1)}_x0042_`;
-        expect(() => parse(extension(refs, `${name}="${value}"`))).not.toThrow();
-        expect(() => parse(extension(refs, `${name}="${value}C"`))).toThrowError(
-            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
-        );
-    });
+    it.each(['errorTitle', 'promptTitle', 'error', 'prompt'])(
+        '按解码后的 UTF-16 代码单元检查 %s，保留 255 个单元且不记诊断',
+        (name) => {
+            const text = 'A'.repeat(252);
+            const value = `${text}_x0042_😀`;
+            const part = parse(extension(formula + refs, `type="list" ${name}="${value}"`));
+            expect(part.extLst[1]).toMatchObject({
+                dataValidations: [{ [name]: `${text}B😀` }],
+            });
+            expect(part.diagnostics).toEqual([]);
+            for (const tooLong of [`${value}C`, 'A'.repeat(256)]) {
+                expect(() =>
+                    parse(extension(formula + refs, `type="list" ${name}="${tooLong}"`)),
+                ).toThrowError(expect.objectContaining({ code: 'INVALID_WORKSHEET' }));
+            }
+        },
+    );
     it.each([
         extension('<m:sqref adjusted="1">B2</m:sqref>'),
         extension('<m:sqref split="bad">B2</m:sqref>'),
