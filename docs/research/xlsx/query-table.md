@@ -46,6 +46,6 @@ Excel for Mac 从本地文本导入数据后，工作表直接关联查询表。
 
 ## 未实测范围
 
-上述 Office 开关限制对应的修复提示与重存结果未实测。文本导入母本携带外部连接，未在桌面打开改写副本。离线输入可在已有 `backgroundRefresh="0"` 的查询表上增加 `firstBackgroundRefresh="1"`。字段场景可在 `queryTableFields` 内分别构造 `dataBound="0"` 配合 `clipped="1"` 或 `rowNumbers="1"`，以及 `fillFormulas="1"` 配合 `dataBound` 省略或显式为真，每个字段保留独立的 `id`。
+上述 Office 开关限制对应的修复提示与重存结果未实测。文本导入母本携带外部连接，本轮未在桌面打开改写副本。离线输入可在已有 `backgroundRefresh="0"` 的查询表上增加 `firstBackgroundRefresh="1"`。字段场景可在 `queryTableFields` 内分别构造 `dataBound="0"` 配合 `clipped="1"` 或 `rowNumbers="1"`，以及 `fillFormulas="1"` 配合 `dataBound` 省略或显式为真，每个字段保留独立的 `id`。
 
 未实测 Windows 和 Web 版 Excel、Strict 原生写出、数据库或网络数据源、表格关联的成功重存以及刷新时执行排序和恢复字段的效果。

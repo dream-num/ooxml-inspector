@@ -97,7 +97,7 @@ Part 1 §18.13.10–12 与两版 `sml.xsd` 的 `CT_TextPr`、`CT_TextFields`、`
 
 ## 未实测范围
 
-空串及多字符分隔符、`fileType` 与 `characterSet` 并存的打开提示和重存结果未实测。现有文本导入样张携带外部连接，未在桌面打开这些改写副本。离线测试可在分隔符样张的 `xl/connections.xml` 中分别给 `textPr` 增加 `delimiter="||"`、`decimal=""`、`thousands="ab"` 或 `fileType="mac" characterSet="UTF-8"`。此前对 `codePage` 的重存观察不覆盖这些组合。
+空串及多字符分隔符、`fileType` 与 `characterSet` 并存的打开提示和重存结果未实测。现有文本导入样张携带外部连接，本轮未在桌面打开这些改写副本。离线输入可在分隔符样张的 `xl/connections.xml` 中分别给 `textPr` 增加 `delimiter="||"`、`decimal=""`、`thousands="ab"` 或 `fileType="mac" characterSet="UTF-8"`。此前对 `codePage` 的重存观察不覆盖这些组合。
 
 本机 Excel 有其他工作簿的模态窗口，未实测新增合成输入的打开与重存、参数属性并存或上述 Office 限制的边界行为。未访问外部数据源。
 

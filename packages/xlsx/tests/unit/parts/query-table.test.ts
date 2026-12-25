@@ -184,7 +184,7 @@ describe('查询表声明', () => {
             expect(list?.[0]?.node.rawStr()).toContain('<x:flag/>');
         }
     });
-    it('保留显式布尔值与整数边界，省略的依赖属性只在校验时使用默认值', () => {
+    it('保留显式布尔值与整数边界，省略的开关不补默认值', () => {
         const xml = query(
             refresh(fields, 'minimumVersion="255" nextId="4294967295"'),
             `${attrs} firstBackgroundRefresh="true" fillFormulas="0" disableEdit="1" rowNumbers="true" disableRefresh="false" intermediate="0" removeDataOnSave="1" preserveFormatting="0" applyBorderFormats="1" applyPatternFormats="1" applyAlignmentFormats="false" applyWidthHeightFormats="true"`,

@@ -266,6 +266,18 @@ describe('工作簿连接', () => {
         expect(part?.diagnostics).toEqual([]);
     });
 
+    it('Transitional 可以同时声明平台、字符集和代码页', () => {
+        const wb = book(
+            `<connection ${attrs}><textPr fileType="mac" characterSet="UTF-8" codePage="65001"/></connection>`,
+        );
+        expect(wb.parts.connections()?.connections[0]?.textPr).toMatchObject({
+            fileType: 'mac',
+            characterSet: 'UTF-8',
+            codePage: 65001,
+        });
+        expect(wb.diagnostics()).toEqual([]);
+    });
+
     it('保留文本导入的编码、分隔符、声明计数和零基位置', () => {
         const wb =
             book(`<connection ${attrs} sourceFile="a_x0020_b" type="6" name="Regions" minRefreshableVersion="0">
