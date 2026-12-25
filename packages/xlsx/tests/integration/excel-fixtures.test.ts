@@ -478,6 +478,33 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('跨表列表目标改为 #REF! 后保留声明，单元格仍能命中其他规则', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
+        const part = 'xl/worksheets/sheet2.xml';
+        const xml = files[part];
+        if (!xml) throw new Error(part);
+        files[part] = strToU8(
+            strFromU8(xml).replace('<xm:sqref>B2:B4</xm:sqref>', '<xm:sqref>#REF!</xm:sqref>'),
+        );
+        const wb = openWorkbook(zipSync(files));
+        const ws = wb.worksheet('Entry');
+        const ext = ws?.parts.worksheet.extLst[0];
+        if (ext?.type !== 'dataValidations') throw new Error('缺少数据验证扩展');
+        expect(ext.count).toBe(2);
+        expect(ext.dataValidations[0]?.sqref.text).toBe('#REF!');
+        const rules = ws?.dataValidations();
+        expect(rules).toMatchObject([
+            { source: 'standard', sqref: 'A2:A4' },
+            { source: 'x14', sqref: '#REF!', ranges: [], formula1: "'Source Data'!$A$1:$A$3" },
+            { source: 'x14', sqref: 'C2:C4' },
+        ]);
+        expect(rules?.[1]?.partModel).toBe(ext.dataValidations[0]);
+        expect(ws?.cell('A2').dataValidations()[0]).toBe(rules?.[0]);
+        expect(ws?.cell('B2').dataValidations()).toEqual([]);
+        expect(ws?.cell('C2').dataValidations()[0]).toBe(rules?.[2]);
+        expect(wb.diagnostics()).toEqual([]);
+    });
+
     it('在跨表样张副本中将 x14 列表改为非连续区域，保留标准规则', () => {
         const files = unzipSync(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
         const part = 'xl/worksheets/sheet2.xml';

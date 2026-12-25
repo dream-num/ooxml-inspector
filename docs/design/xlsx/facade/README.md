@@ -277,6 +277,8 @@ export class FCell {
 
 首次通过工作表或单元格查询时，按工作表缓存规则列表，以每条规则的 `ranges` 作为范围索引。先读取[标准规则](../../../research/xlsx/worksheet/hyperlinks-dv-tables.md)，再按文档顺序读取根级 `extLst` 中所有[数据验证扩展](../../../research/xlsx/worksheet/x14-data-validations.md)。每条声明对应一个 `FDataValidation`，不按 `uid` 或区域合并。保留 `sqref` 原文，按声明顺序生成 `FRange[]`。标准规则的[整行与整列简写](../../../research/xlsx/worksheet/sqref-shorthand.md)展开至网格边界，例如 `B:B` 对应 `B1:B1048576`，`3:5` 对应 `A3:XFD5`。单元格查询按原顺序返回覆盖该坐标的对象，同一规则命中多个区域也只返回一次。
 
+当 x14 规则的 [`xm:sqref` 单独声明 `#REF!`](../../../research/xlsx/worksheet/x14-data-validations.md#失效的目标引用) 时，`ws.dataValidations()` 仍按原序返回该规则，保留 `sqref` 原文，`ranges` 为空数组。任何单元格的 `dataValidations()` 都不会命中该规则。公式中的 `#REF!` 不影响目标区域。
+
 `source` 为 `standard` 时，`partModel` 为 `DataValidation`。为 `x14` 时，`partModel` 为 `X14DataValidation`，可经 `partModel.sqref` 查看跟踪属性。两者均保留 `uid`、提示和错误文本，`formula1`、`formula2` 直接取标准公式或 x14 内的 `xm:f` 文本，不求值。`list` 仅取 x14 的 `x12ac:list` 文本。
 
 省略的 `type`、`operator`、`errorStyle`、`imeMode` 分别补为 `none`、`between`、`stop`、`noControl`。`allowBlank`、`showDropDown`、`showInputMessage`、`showErrorMessage` 默认为 `false`，`showDropDown` 不取反。原始省略状态保留在 `partModel`。

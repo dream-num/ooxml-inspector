@@ -2,7 +2,7 @@
 
 跨表引用的数据验证由 Excel 写入工作表根级 `extLst/ext`（URI `{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}`）下的 `x14:dataValidations`。重存时会修正容器 `count`、省略默认布尔属性并清除 `xm:sqref` 的跟踪属性；以 `x12ac:list` 替代 `x14:formula1` 的规则会被移回标准 `dataValidations` 且丢失列表内容。四个提示和错误文本属性的实测上限均为 255 个 UTF-16 代码单元，256 时 Excel 提示恢复。
 
-整数验证仅有第二个公式时，Excel 可正常打开并在重存后保留其位置。
+`xm:sqref` 可单独写 `#REF!`。Excel 无提示打开并在重存时移除该规则，与单元格引用混写则提示恢复。整数验证仅有第二个公式时，Excel 可正常打开并在重存后保留其位置。
 
 ## 规范
 
@@ -19,6 +19,10 @@
 - [§2.6.4 CT_DataValidationFormula](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/20ed0abd-113f-4b8a-8de3-c68e733a300a) 要求每个公式容器有一个 [xm:f](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/8e937c5e-8b74-4f10-bdf8-1d75faf211b9)，类型为 `ST_Formula`。
 - [§2.6.147 CT_Sqref](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/cb63a590-70ec-4573-9e14-4197ffd2f991) 定义 `edited`、`split`、`adjusted`、`adjust` 四个可选布尔属性。`adjusted` 为真时要求 `adjust` 为真。
 - §2.6.5 将 `errorTitle` 和 `promptTitle` 限为各 32 个字符，`error` 和 `prompt` 分别限为 225 和 255 个字符。同节 XSD 将四个属性都声明为可选的 `ST_Xstring`。[ECMA-376 第四版](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §22.9.2.19 及两版 `shared-commonSimpleTypes.xsd` 中的 `ST_Xstring` 基于 `xsd:string`，没有长度上限。
+
+### 目标引用
+
+[MS-XLSX §2.7.1 ST_Ref](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/c326af1b-1d06-4221-9584-aaadc9c94308) 允许单格、两个单元格端点组成的区域或 `ref-constant`。[§2.7.2 ST_Sqref](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/ea3aabce-53f3-40d4-9682-e4dda73cba75) 明确规定，出现 `#REF!` 时它必须是列表中唯一的值。[§5.1 XSD](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/b0ddba06-ac73-4d3d-a913-8fbe4a56cf28) 中 `CT_Sqref` 扩展同一 `xm` 命名空间的 `ST_Sqref`，其列表项 `ST_Ref` 基于 `xsd:string`，未编码上述独占约束。标准数据验证的 `sqref` 属性使用 [SpreadsheetML 的同名类型](sqref-shorthand.md)。
 
 ### 公式与列表的声明
 
@@ -83,6 +87,15 @@ Excel 写出的扩展 URI 包含小写 `4b89`，容器声明 `count="2"`。脱�
 最后两例在保存前读取 B2 至 B4，Excel 对象模型分别报告列表验证和自定义验证，但两者的 `formula1` 都为空。该结果不能证明 Excel 能读取上述列表内容（规则状态：`<x12ac:list>` 存在**规范正文与 XSD 冲突且 Excel 实测未证实读取**，实现取舍需维护者确认）。
 
 ## Excel for Mac 16.118.1（16.118.26121929，简体中文）实测
+
+### 失效的目标引用
+
+一份应用属性为 `Microsoft Excel`、版本为 `12.0000` 的文件在第二张工作表中仅有一条扩展列表验证，`x14:formula1/xm:f` 和 `xm:sqref` 均为 `#REF!`。为分离两者的影响，分别复制[跨表验证样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cross-sheet-validation.xlsx)，仅替换 `xl/worksheets/sheet2.xml` 中列表规则的 `xm:sqref` 文本 `B2:B4`，保留原公式 `'Source Data'!$A$1:$A$3`。
+
+| 替换文本 | 打开与 Entry 工作表验证类型读数 | 强制重存后 |
+| --- | --- | --- |
+| `#REF!` 或首尾各加两个空格（两个副本） | 均无恢复提示。B2、B3、B4 均为 `missing value`，A2 为序列，C2 为整数 | 两份均删除该列表规则，扩展 `count` 从 2 变为 1，仅余 C2:C4。标准 A2:A4 不变 |
+| `B2 #REF!` | 提示恢复，选择“否” | 未保存 |
 
 ### 提示和错误文本的长度
 

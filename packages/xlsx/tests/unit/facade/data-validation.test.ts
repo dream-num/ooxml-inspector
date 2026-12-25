@@ -127,6 +127,24 @@ describe('数据验证门面', () => {
         expect(ws.cell('B2').dataValidations()[0]).toBe(rule);
     });
 
+    it('x14 的 #REF! 目标没有作用区域，公式中的 #REF! 不影响目标', () => {
+        const rule = (target: string) => `<x14:dataValidation type="list">
+            <x14:formula1><xm:f>#REF!</xm:f></x14:formula1>
+            <xm:sqref>${target}</xm:sqref></x14:dataValidation>`;
+        const ws = worksheet(`<extLst>${extension(rule(' #REF! ') + rule('B2'))}</extLst>`);
+        const hits = ws.cell('B2').dataValidations();
+        const [invalidated, active] = ws.dataValidations();
+        expect(invalidated).toMatchObject({
+            source: 'x14',
+            sqref: ' #REF! ',
+            formula1: '#REF!',
+            ranges: [],
+        });
+        expect(hits).toHaveLength(1);
+        expect(hits[0]).toBe(active);
+        expect(active?.formula1).toBe('#REF!');
+    });
+
     it('x14 解包公式，保留跟踪属性与独立列表文本', () => {
         const ws = worksheet(
             `<extLst>${extension(`<x14:dataValidation ${attributes}>
