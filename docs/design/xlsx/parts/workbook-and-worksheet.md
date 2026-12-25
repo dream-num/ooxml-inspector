@@ -38,7 +38,7 @@
 
 ## 3. 工作表数据与高级区块
 
-- **工作表与行的 `x14ac:dyDescent`**。按[工作表](../../../research/xlsx/worksheet/sheet-format-pr.md)和[行](../../../research/xlsx/worksheet/rows.md)的扩展命名空间分别读取 `SheetFormatPr.dyDescent` 和 `Row.dyDescent`。两处省略时均为 `undefined`，行不继承工作表的值。按第 2 级保留零和负数，不记诊断。沿用工作表的有限 `double` 校验，非法或非有限值抛出 `INVALID_WORKSHEET`。仅保留 `defaultRowHeight`、`ht` 和 `customHeight` 的原始声明，不推导 MS-XLSX §2.5.3 所述的 `customHeight` 变化。
+- **工作表与行的 `x14ac:dyDescent`**。按 `x14ac` 扩展命名空间分别读取 `SheetFormatPr.dyDescent`（[工作表实测](../../../research/xlsx/worksheet/sheet-format-pr.md#x14acdydescent-扩展属性)）和 `Row.dyDescent`（[行实测](../../../research/xlsx/worksheet/rows.md#x14acdydescent-扩展属性)）。两处省略时均为 `undefined`，行不继承工作表的值。按 XSD 的 `xsd:double` 保留零和负数（与 `defaultRowHeight`、`ht` 的非负限制不同），不记诊断。沿用工作表的有限 `double` 校验，非法或非有限值抛出 `INVALID_WORKSHEET`。仅保留 `defaultRowHeight`、`ht` 和 `customHeight` 的原始声明，不推导 MS-XLSX §2.5.3 所述的 `customHeight` 变化。
 - **工作表自定义属性**。按[声明与关系规则](../../../research/xlsx/worksheet/custom-properties.md)，`WorksheetPart.customProperties` 保留每项解码后的 `name` 和未经裁剪的 `rId`。ECMA-376 和两版 XSD 允许重名，Office 条注另要求名称忽略大小写后唯一。每项以自身的关系 ID 定位载荷，重名不会引起歧义，因此保留全部声明，不推断语言区域或折叠大小写。缺少必填属性、非空条目和容器结构错误在加载工作表时抛出 `INVALID_WORKSHEET`。非常规位置的替代分支留给工作表的 `xmlDocument()`，不选择分支或仅凭分支内的内容判定容器为空。
   - 目标载荷本身无固定格式，不另设 `.parts` 入口；读取原始载荷或未列出关系时，直接通过 `ws.rawPart.resolveRel(prop.rId)` 与 `ws.rawPart.relationships()` 检查。
 - **首页码**。依据[负首页码往返](../../../research/xlsx/worksheet/views-and-page.md#负首页码)，仅在工作表直接子元素 `pageSetup` 按第 3 级放行 `firstPageNumber="-1"`。字段为 `undefined`，原文记入 `WorksheetPart` 的 `INVALID_VALUE` 诊断，独立保留 `useFirstPageNumber`。自定义视图继续校验无符号整数。
