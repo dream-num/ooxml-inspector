@@ -1,4 +1,4 @@
-import { parseWholeRowOrColumnSqref, parseX14DataValidationSqref } from '../../common/cell-ref.js';
+import { parseWorksheetSqref, parseX14DataValidationSqref } from '../../common/cell-ref.js';
 import { XlsxError } from '../../errors.js';
 import type {
     DataValidation,
@@ -90,7 +90,7 @@ function commonFields(host: WorksheetFacadeHost, dv: DataValidation | X14DataVal
     const standard = typeof dv.sqref === 'string';
     const sqref = standard ? dv.sqref : dv.sqref.text;
     const ranges = standard
-        ? parseWholeRowOrColumnSqref(sqref)?.ranges
+        ? parseWorksheetSqref(sqref)?.ranges
         : parseX14DataValidationSqref(sqref);
     if (!ranges) {
         throw new XlsxError(

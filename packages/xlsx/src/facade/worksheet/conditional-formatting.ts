@@ -1,4 +1,4 @@
-import { parseLenientSqref } from '../../common/cell-ref.js';
+import { parseSqref, parseWorksheetSqref } from '../../common/cell-ref.js';
 import { XlsxError } from '../../errors.js';
 import type {
     CfRule,
@@ -69,7 +69,7 @@ export type FConditionalFormattingRule =
 export interface FConditionalFormattingBase {
     /** 标准块的 sqref 属性或 x14 块的 xm:sqref 文本。 */
     readonly sqref: string | undefined;
-    /** 按声明顺序排列的作用区域，坐标不含绝对标记，省略 sqref 时为空数组。 */
+    /** 按声明顺序排列的作用区域，标准块的整行、整列简写展开至网格边界，坐标不含绝对标记。省略 sqref 时为空数组。 */
     readonly ranges: readonly FRange[];
     /** 省略时为 false（ECMA-376 §18.3.1.18）。 */
     readonly pivot: boolean;
@@ -118,7 +118,7 @@ export function buildConditionalFormattings(
             }
             if (rules.length) {
                 independent.push({
-                    ...region(host, block.sqref?.text, block.pivot),
+                    ...region(host, block),
                     source: 'x14',
                     partModel: block,
                     rules,
@@ -129,7 +129,7 @@ export function buildConditionalFormattings(
 
     const standard = worksheet.conditionalFormattings.map(
         (block): FConditionalFormatting => ({
-            ...region(host, block.sqref, block.pivot),
+            ...region(host, block),
             source: 'standard',
             partModel: block,
             rules: block.cfRules.map((rule): FConditionalFormattingRule => {
@@ -153,9 +153,15 @@ export function buildConditionalFormattings(
     return standard.concat(independent);
 }
 
-function region(host: WorksheetFacadeHost, sqref: string | undefined, pivot: boolean | undefined) {
+function region(
+    host: WorksheetFacadeHost,
+    block: ConditionalFormatting | X14ConditionalFormatting,
+) {
+    const { pivot } = block;
+    const standard = typeof block.sqref === 'string';
+    const sqref = standard ? block.sqref : block.sqref?.text;
     if (sqref === undefined) return { sqref, pivot: pivot ?? false, ranges: [] };
-    const ranges = parseLenientSqref(sqref)?.ranges;
+    const ranges = standard ? parseWorksheetSqref(sqref)?.ranges : parseSqref(sqref);
     if (!ranges) {
         throw new XlsxError(
             'INVALID_CELL_REF',

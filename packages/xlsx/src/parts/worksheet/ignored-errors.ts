@@ -11,7 +11,7 @@ import { readWorksheetSqref } from './sqref.js';
  * @public
  */
 export interface IgnoredError {
-    /** 区域列表原文，保留整行、整列简写。 */
+    /** 区域列表原文，含整行、整列简写或绝对标记时记录一次 INVALID_VALUE。 */
     readonly sqref: string;
     readonly evalError: boolean | undefined;
     readonly twoDigitTextYear: boolean | undefined;

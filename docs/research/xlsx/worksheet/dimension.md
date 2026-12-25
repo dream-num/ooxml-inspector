@@ -37,6 +37,18 @@
 
 [合并区域的小写引用对照](./merge-cells.md)也观察到相同的大小写改写。两处都能从重存后的文件读出坐标，但无法据此还原输入的列字母大小写。
 
+## Excel for Mac 16.118.1（16.118.26121929）实测
+
+[公开问题 #355](https://github.com/dream-num/ooxml-inspector/issues/355) 涉及的工作簿在两张表中分别声明 `1:5` 和 `1:102`。以下实验使用独立的[工作表母本](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/views-and-page-setup.xlsx)，仅替换 `xl/worksheets/sheet1.xml` 的 `dimension/@ref`。打开后读已用区域，保存并关闭副本，再解包核对同一属性。出现修复提示时取消打开。
+
+| 输入 | 打开结果 | 已用区域 | 重存 ref |
+| --- | --- | --- | --- |
+| 对照 `A1:B2`，简写 `1:5`、`3:3`、`B:D`、`1048576:1048576`、`XFD:XFD` | 无提示 | `$A$1:$B$2` | `A1:B2` |
+| `5:1`、`D:B`、`B2:A1`、`$1:$5`、`$B:$D`、`$A$1:$B$2`、`$A1:B$2` | 无提示 | `$A$1:$B$2` | `A1:B2` |
+| `???`、`hello`、`1_1`、`A1:B`、`1:A5`、`0:5`、`1:1048577`、`A:XFE` | 提示修复 | 未读取 | 未保存 |
+
+对照、`1:5` 和 `B:D` 的 A1 均读出 Header，B2 均读出 100。重存后的边界与内容一致，即使声明仅含第 3 行也是如此。重存结果无法说明 Excel 如何解释这些声明的端点。
+
 ## 未实测范围
 
-Windows Excel、Excel for the Web、Strict 写出、非法或倒置范围（如 `C5:A1`）触发修复弹窗的具体细节，以及大行列上限（`XFD1048576`）边界均未实测。
+Windows Excel、Excel for the Web、Strict、显式单格 `XFD1048576` 及公开附件自身的打开与重存行为未实测。

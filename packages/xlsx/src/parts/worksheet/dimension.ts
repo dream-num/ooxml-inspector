@@ -1,7 +1,9 @@
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseCellRange } from '../../common/cell-ref.js';
+import { parseWorksheetRange } from '../../common/cell-ref.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
+import { warnWorksheetRef } from './ref.js';
 
 /**
  * 工作表声明的使用范围（对应 `<dimension>`，ECMA-376 Part 1 §18.3.1.35）。
@@ -15,7 +17,8 @@ export interface SheetDimension {
 /**
  * 读取 `<dimension>` 标签的 `ref` 属性。
  */
-export function readDimension(tag: XmlStartTag, partPath: string): SheetDimension {
+export function readDimension(tag: XmlStartTag, ctx: PartParseContext): SheetDimension {
+    const partPath = ctx.path;
     const rawRef = tag.attr('ref');
     if (rawRef === undefined) {
         throw new XlsxError(
@@ -25,7 +28,8 @@ export function readDimension(tag: XmlStartTag, partPath: string): SheetDimensio
         );
     }
 
-    if (parseCellRange(rawRef) === undefined) {
+    const parsed = parseWorksheetRange(rawRef);
+    if (!parsed || parsed.form === 'absolute') {
         throw new XlsxError(
             'INVALID_CELL_REF',
             `Invalid <dimension> ref ${JSON.stringify(rawRef)} in ${partPath}`,
@@ -33,5 +37,6 @@ export function readDimension(tag: XmlStartTag, partPath: string): SheetDimensio
         );
     }
 
+    if (parsed.form !== 'a1') warnWorksheetRef(ctx, tag.name, 'ref', rawRef);
     return { ref: rawRef };
 }
