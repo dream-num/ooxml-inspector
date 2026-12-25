@@ -83,6 +83,13 @@ export type {
     ChartNumVal,
     ChartPageMargins,
     ChartPageSetup,
+    ChartDrawingAlternatives,
+    ChartDrawingAnchor,
+    ChartDrawingAnchorEntry,
+    ChartDrawingMarker,
+    ChartDrawingObject,
+    ChartDrawingPart,
+    ChartDrawingShape,
     ChartPart,
     ChartPieSeries,
     ChartPictureOptions,
@@ -370,6 +377,7 @@ export type {
     DrawingPictureObject,
     DrawingShapeObject,
     DrawingSlicer,
+    DrawingTimeSlicer,
 } from './parts/drawing/index.js';
 export type {
     DdeItem,
@@ -416,6 +424,18 @@ export type {
     NsvSortRules,
     NsvSortCondition,
 } from './parts/named-sheet-views/model.js';
+export type {
+    RichValueDataPart,
+    RichValue,
+    RichValueStructurePart,
+    RichValueStructure,
+    RichValueKey,
+    RichValueTypesPart,
+    RichValueGlobalType,
+    RichValueType,
+    RichValueReservedKey,
+    RichValueRelsPart,
+} from './parts/rich-values/model.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
     CacheVersionInfoExtension,
@@ -447,6 +467,17 @@ export type {
     X15CacheHierarchyExtension,
 } from './parts/pivot-cache-definition/olap.js';
 export type {
+    PivotTupleCache,
+    PivotTupleSet,
+    PivotTupleEntry,
+} from './parts/pivot-cache-definition/tuple-cache.js';
+export type {
+    PivotCalculatedMember,
+    X14CalculatedMemberExtension,
+    X15CalculatedMemberExtension,
+    X14TupleSet,
+} from './parts/pivot-cache-definition/calculated-members.js';
+export type {
     PivotCacheRecord,
     PivotCacheRecordItem,
     PivotCacheRecordsPart,
@@ -462,9 +493,29 @@ export type {
     SlicerCacheCrossFilter,
     SlicerCacheSortOptions,
     TabularSlicerCache,
+    OlapSlicerCache,
+    OlapSlicerCacheLevel,
+    OlapSlicerCacheItem,
+    OlapSlicerCacheMember,
+    SlicerCachePivotTablesExtension,
+    SlicerCacheHideItemsWithNoDataExtension,
     TableSlicerCacheExtension,
     SlicerCacheExtension,
 } from './parts/slicer-cache/model.js';
+export type {
+    TimelinesPart,
+    Timeline,
+    TimelineCacheDefinitionPart,
+    TimelineRange,
+    TimelineState,
+    TimelinePivotFilter,
+} from './parts/timelines/model.js';
+export type {
+    TimelineRefsExtension,
+    TimelineCacheRefsExtension,
+    TimelineCachePivotCachesExtension,
+    TimelinePivotCacheDefinitionExtension,
+} from './parts/timelines/references.js';
 export type { SlicersPart, Slicer } from './parts/slicers/index.js';
 export type { DrawingHF } from './parts/shared/drawing-hf.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
@@ -580,8 +631,8 @@ export type {
 } from './parts/threaded-comments/index.js';
 export type {
     VmlClientData,
+    VmlClientDataItem,
     VmlDrawingPart,
-    VmlNoteItem,
     VmlImageData,
     VmlShape,
 } from './parts/vml-drawing/index.js';

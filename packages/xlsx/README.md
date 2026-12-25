@@ -105,10 +105,11 @@ for (const obj of ws.drawingObjects()) {
     if (obj.kind === 'graphicFrame') console.log(obj.chart()?.path, obj.chartEx()?.path);
 }
 
-// Top-level projections and chart styles/color palettes
+// Sheet objects and parts owned by an ordinary chart
 console.log(ws.shapes().length, ws.pictures().length);
 const chart = ws.parts.charts()[0];
 if (chart) {
+    console.log(wb.parts.chartDrawing(chart)?.anchors.length);
     console.log(wb.parts.chartStyle(chart)?.id, wb.parts.chartColorStyle(chart)?.meth);
 }
 ```
@@ -154,12 +155,18 @@ All reads enter through `openWorkbook(bytes, options?)` (`maxUncompressedBytes` 
 | `xl/pivotCache/pivotCacheRecords*.xml` | `wb.parts.pivotCacheRecords(cacheId)` | `PivotCacheRecordsPart` |
 | `xl/slicers/slicer*.xml` | `ws.parts.slicers()` | `SlicersPart` |
 | `xl/slicerCaches/slicerCache*.xml` | `wb.parts.slicerCaches()` | `SlicerCacheDefinitionPart` |
+| `xl/timelines/timeline*.xml` | `ws.parts.timelines()` | `TimelinesPart` |
+| `xl/timelineCaches/timelineCache*.xml` | `wb.parts.timelineCaches()` | `TimelineCacheDefinitionPart` |
 | `xl/comments*.xml` | `ws.parts.comments()` | `CommentsPart` |
 | `xl/drawings/vmlDrawing*.vml` | `ws.parts.legacyDrawing()` / `ws.parts.legacyDrawingHF()` / `cs.parts.legacyDrawingHF()` | `VmlDrawingPart` |
 | `xl/namedSheetViews/namedSheetView*.xml` | `ws.parts.namedSheetViews()` | `NamedSheetViewsPart` |
 | `xl/threadedComments/threadedComment*.xml` | `ws.parts.threadedComments()` | `ThreadedCommentsPart` |
 | `xl/persons/person.xml` | `wb.parts.persons()` | `PersonsPart` |
 | `xl/metadata.xml` | `wb.parts.metadata()` | `MetadataPart` |
+| `xl/richData/rdrichvalue.xml` | `wb.parts.richValueData()` | `RichValueDataPart` |
+| `xl/richData/rdrichvaluestructure.xml` | `wb.parts.richValueStructure()` | `RichValueStructurePart` |
+| `xl/richData/rdRichValueTypes.xml` | `wb.parts.richValueTypes()` | `RichValueTypesPart` |
+| `xl/richData/richValueRel.xml` | `wb.parts.richValueRels()` | `RichValueRelsPart` |
 | `xl/calcChain.xml` | `wb.parts.calcChain()` | `CalcChainPart` |
 | `xl/connections.xml` | `wb.parts.connections()` | `ConnectionsPart` |
 | `xl/xmlMaps.xml` | `wb.parts.xmlMaps()` | `XmlMapsPart` |
@@ -169,6 +176,7 @@ All reads enter through `openWorkbook(bytes, options?)` (`maxUncompressedBytes` 
 | `xl/theme/theme*.xml` | `wb.parts.theme()` | `ThemePart` |
 | `xl/charts/chart*.xml` | `ws.parts.charts()` / `cs.parts.charts()` | `ChartPart` |
 | `xl/charts/chartEx*.xml` | `ws.parts.chartExs()` / `cs.parts.chartExs()` | `ChartExPart` |
+| `xl/drawings/drawing*.xml` | `wb.parts.chartDrawing(chart)` | `ChartDrawingPart` |
 | `xl/charts/style*.xml` | `wb.parts.chartStyle(chart)` | `ChartStylePart` |
 | `xl/charts/colors*.xml` | `wb.parts.chartColorStyle(chart)` | `ChartColorStylePart` |
 | `docProps/core.xml` | `wb.parts.coreProperties()` | `CoreProperties` |
@@ -190,7 +198,7 @@ Also exports 3 standalone helpers: `resolveCellValue`, `richTextToPlainText`, an
 Malformed structures, broken references, and invalid coordinates fail fast with typed errors:
 
 - **`XlsxError`** (`code: XlsxErrorCode`, `path?`, `cellRef?`, `cause?`): SpreadsheetML domain errors. `DrawingMlError` raised inside a drawing host is wrapped as `XlsxError('INVALID_DRAWING', { cause })`; shared-formula expansion syntax errors are wrapped as `XlsxError('INVALID_FORMULA', { cause })`.
-- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme and chart entry points (`theme()`, `charts()`/`chartExs()`, `chartStyle()`, `chartColorStyle()`, `frame.chart()`/`chartEx()`, and theme-color resolution).
+- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme and chart entry points (`theme()`, `charts()`/`chartExs()`, `chartDrawing()`, `chartStyle()`, `chartColorStyle()`, `frame.chart()`/`chartEx()`, and theme-color resolution).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.
 

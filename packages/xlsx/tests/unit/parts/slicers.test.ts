@@ -275,15 +275,184 @@ it('表格列标识独立于列顺序，保留嵌套未知扩展', () => {
         ],
     });
 });
-it('区分未声明数据与尚未建模的 OLAP 数据，保留未知扩展', () => {
-    const payload = '<data><olap pivotCacheId="1"><levels/><selections/></olap></data>';
-    const ext = '<extLst><x:ext uri="another"><b:more/></x:ext></extLst>';
-    const part = cache(payload + ext).slicerCaches()[0];
-    expect(part?.data).toEqual({ type: 'olap' });
-    expect(part?.xmlDocument().root.name).toBe('slicerCacheDefinition');
+const range =
+    '<ranges><range startItem="0"><i n="A_x0020_B" c="" nd="0"><p n="P"/><p n="G"/></i><i n="B"/></range></ranges>';
+const level = `<level uniqueName="L" count="9" sourceCaption="" sortOrder="natural" crossFilter="showItemsWithNoData">${range}</level>`;
+const levels = `<levels count="2"><level uniqueName="All" count="1"/>${level}</levels>`;
+const selected =
+    '<selections count="3"><selection n="B"><p n="A_x0020_B"/></selection></selections>';
+const olap = (body = levels + selected) => `<data><olap pivotCacheId="1">${body}</olap></data>`;
+const hideUri = '{470722E0-AACD-4C17-9CDC-17EF765DBC7E}';
+const refsUri = '{03082B11-2C62-411c-B77F-237D8FCFBE4C}';
+const hidden =
+    '<b:slicerCacheHideItemsWithNoData count="1"><b:slicerCacheOlapLevelName uniqueName="L" count="0"/></b:slicerCacheHideItemsWithNoData>';
+const extra =
+    '<b:slicerCachePivotTables><pivotTable tabId="0" name="Report"/></b:slicerCachePivotTables>';
+const extension = (uri: string, body: string) => `<x:ext uri="${uri}">${body}</x:ext>`;
+const extList = (body: string) => `<extLst>${body}</extLst>`;
+const alt =
+    '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="b"><b:more/></mc:Choice></mc:AlternateContent>';
+
+it('层级总数、缓存范围、祖先和选中项各自按声明读取', () => {
+    const body = olap(levels + selected + extList(extension('other', '<b:more/>')));
+    const part = cache(body).slicerCaches()[0];
+    expect(part?.data).toMatchObject({
+        type: 'olap',
+        pivotCacheId: 1,
+        levels: {
+            count: 2,
+            items: [
+                {
+                    uniqueName: 'All',
+                    count: 1,
+                    ranges: undefined,
+                    sortOrder: undefined,
+                    crossFilter: undefined,
+                },
+                {
+                    uniqueName: 'L',
+                    sourceCaption: '',
+                    count: 9,
+                    sortOrder: 'natural',
+                    crossFilter: 'showItemsWithNoData',
+                    ranges: [
+                        {
+                            startItem: 0,
+                            i: [
+                                { n: 'A B', c: '', nd: false, p: [{ n: 'P' }, { n: 'G' }] },
+                                { n: 'B', c: undefined, nd: undefined, p: [] },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        },
+        selections: { count: 3, items: [{ n: 'B', p: [{ n: 'A B' }] }] },
+        extLst: [{ type: 'unknown', uri: 'other', node: { name: 'ext' } }],
+    });
+    expect(part?.xmlDocument().root.rawStr()).toContain(body);
+});
+it('区分空范围和省略，按 XSD 接受非整千起点、长列表和有符号的零', () => {
+    const many = `<ranges><range startItem="7">${'<i n=""/>'.repeat(1001)}</range><range startItem="-0"><i n="X"/></range></ranges>`;
+    const src = olap(
+        `<levels><level uniqueName="" count="+1"><ranges/></level>${level.replace(range, many)}</levels>${selected}`,
+    );
+    const data = cache(src).slicerCaches()[0]?.data;
+    if (data?.type !== 'olap') expect.fail('缺少 OLAP 缓存');
+    expect(data.levels?.count).toBeUndefined();
+    expect(data.levels?.items[0]?.ranges).toEqual([]);
+    const ranges = data.levels?.items[1]?.ranges;
+    expect(ranges?.map((r) => r.startItem)).toEqual([7, 0]);
+    expect(ranges?.[0]?.i).toHaveLength(1001);
+});
+it('根扩展区分附加引用、隐藏层级与未知条目，不合并直接引用', () => {
+    const id = refsUri.toLowerCase();
+    const body = `<pivotTables><pivotTable tabId="1" name="A"/></pivotTables>${olap()}${extList(extension(id, extra) + extension('more', hidden) + extension(hideUri, hidden))}`;
+    const part = cache(body).slicerCaches()[0];
+    expect(part?.pivotTables).toEqual([{ tabId: 1, name: 'A' }]);
     expect(part?.extLst).toMatchObject([
-        { type: 'unknown', uri: 'another', node: { name: 'ext' } },
+        { type: 'slicerCachePivotTables', uri: id, pivotTables: [{ tabId: 0, name: 'Report' }] },
+        { type: 'unknown', uri: 'more' },
+        {
+            type: 'slicerCacheHideItemsWithNoData',
+            uri: hideUri,
+            count: 1,
+            items: [{ uniqueName: 'L', count: 0 }],
+        },
     ]);
+    expect(
+        cache(
+            tabular + extList(extension(hideUri, '<b:slicerCacheHideItemsWithNoData/>')),
+        ).slicerCaches()[0]?.extLst,
+    ).toMatchObject([{ count: undefined, items: [] }]);
+});
+it('其他命名空间的同名祖先只保留在 XML 中', () => {
+    const foreign = '<f:p xmlns:f="urn:other" n="P"/>';
+    const p = cache(olap().replace('<p n="A_x0020_B"/>', foreign)).slicerCaches()[0];
+    expect(p?.data).toMatchObject({ selections: { items: [{ n: 'B', p: [] }] } });
+    expect(p?.xmlDocument().root.rawStr()).toContain(foreign);
+});
+it('非常规替代分支不作为直接项，保留所属 XML', () => {
+    const body =
+        alt +
+        olap(`<levels>${alt}</levels>${selected.replace('<p n="A_x0020_B"/>', alt)}`) +
+        extList(extension(hideUri, alt) + extension(refsUri, extra));
+    const p = cache(body).slicerCaches()[0];
+    expect(p?.data).toMatchObject({ levels: { items: [] }, selections: { items: [{ p: [] }] } });
+    expect(p?.extLst).toHaveLength(1);
+    expect(p?.xmlDocument().root.rawStr()).toContain(body);
+    expect(cache(`<data>${alt}</data>`).slicerCaches()[0]?.data).toBeUndefined();
+    expect(cache(olap(alt + selected)).slicerCaches()[0]?.data).toMatchObject({
+        levels: undefined,
+    });
+    expect(cache(olap(levels + alt)).slicerCaches()[0]?.data).toMatchObject({
+        selections: undefined,
+    });
+    expect(cache(olap(alt)).slicerCaches()[0]?.data).toMatchObject({
+        type: 'olap',
+        levels: undefined,
+        selections: undefined,
+    });
+});
+it.each([
+    `<data>${alt}</data>${tabular}`,
+    `<data>${alt}</data><pivotTables><pivotTable tabId="1" name="P"/></pivotTables>`,
+    olap(''),
+    olap(levels),
+    olap(selected),
+    olap(selected + alt),
+    olap(alt + levels),
+    olap(`<extLst/>${alt}`),
+    olap(`${levels}<extLst/>${alt}`),
+    olap().replace('<p n="P"/>', '<p xmlns="" n="F"/>'),
+    olap().replace('<p n="P"/>', '<p n="P"><bad xmlns=""/></p>'),
+    olap(selected + levels),
+    olap(levels + levels + selected),
+    olap(levels + selected + selected),
+    olap(`<levels/>${selected}`),
+    olap(`${levels}<selections/>`),
+    olap().replace('pivotCacheId', 'other'),
+    olap().replace('count="9"', 'count="4294967296"'),
+    olap().replace('count="9"', ''),
+    olap().replace('uniqueName="All"', ''),
+    olap().replace('natural', 'other'),
+    olap().replace('showItemsWithNoData', 'none'),
+    olap().replace('showItemsWithNoData', 'bad'),
+    olap().replace('startItem="0"', 'startItem="-1"'),
+    olap().replace('startItem="0"', 'startItem="&#160;1"'),
+    olap().replace(range, '<ranges><range startItem="0"/></ranges>'),
+    olap().replace(range, range + range),
+    olap().replace('nd="0"', 'nd="2"'),
+    olap().replace('n="P"', ''),
+    olap().replace('n="B"', ''),
+    olap().replace('selection n="B"', 'selection'),
+    olap().replace('<p n="P"/>', '<p n="P"><i/></p>'),
+    olap().replace('<p n="P"/>', '<b:p n="P"/>'),
+    olap().replace('<p n="P"/>', '<other/>'),
+    extList(extension(hideUri, hidden.replace('count="0"', ''))),
+    extList(extension(hideUri, hidden.replace('uniqueName', 'other'))),
+    extList(extension(hideUri, extra)),
+    extList(extension(refsUri, extra.replace('tabId', 'other'))),
+    extList(extension(refsUri, extra.replace('<pivotTable ', '<b:pivotTable '))),
+    extList(
+        extension(
+            refsUri,
+            extra.replace(
+                '</b:slicerCachePivotTables>',
+                '<pivotTable name="Report" tabId="1"/></b:slicerCachePivotTables>',
+            ),
+        ),
+    ),
+    extList(extension(refsUri, '<b:slicerCachePivotTables/>')),
+    extList(extension(hideUri, hidden + hidden)),
+])('仅加载缓存时报告 OLAP 结构或扩展错误 %#', (body) => {
+    const parts = cache(body);
+    for (let i = 0; i < 2; i++)
+        expect(() => parts.slicerCaches()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_SLICER_CACHE', path: '/custom/cache.xml' }),
+        );
+});
+it('省略数据时不补来源', () => {
     expect(cache('').slicerCaches()[0]?.data).toBeUndefined();
 });
 it('透视表引用与扩展按原序保留，不解析引用目标', () => {

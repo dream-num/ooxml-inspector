@@ -53,18 +53,28 @@ for (const slide of pres.slides()) {
 
 ### Options & Error Handling
 
-Both `openWorkbook(bytes, options?)` and `openPresentation(bytes, options?)` default to a `200 MiB` uncompressed ZIP limit (`maxUncompressedBytes`). Import full types and typed errors from the format subpaths:
+`openWorkbook(bytes, options?)`, `openPresentation(bytes, options?)`, and `openPackage(bytes, options?)` all default to a `200 MiB` uncompressed ZIP limit (`maxUncompressedBytes`). All typed error classes are exported from the root entry:
 
 ```ts
-import { openWorkbook } from 'ooxml-inspector';
-import { DrawingMlError, XlsxError } from 'ooxml-inspector/xlsx';
+import {
+    DrawingMlError,
+    OpcError,
+    XlsxError,
+    XmlError,
+    openWorkbook,
+} from 'ooxml-inspector';
 
 try {
     const wb = openWorkbook(bytes, { maxUncompressedBytes: 50 * 1024 * 1024 });
     console.log(wb.worksheetAt(0)?.name);
 } catch (err) {
-    if (err instanceof XlsxError || err instanceof DrawingMlError) {
-        console.error(err.code, err.path, err.message);
+    if (
+        err instanceof XlsxError ||
+        err instanceof DrawingMlError ||
+        err instanceof OpcError ||
+        err instanceof XmlError
+    ) {
+        console.error(err.code, err.message);
     }
 }
 ```
@@ -73,11 +83,13 @@ try {
 
 | Entry Point / Package | Scope & Usage |
 | --- | --- |
-| `ooxml-inspector` | Exports `openWorkbook`, `OpenWorkbookOptions`, `xlsx`, `openPresentation`, `OpenPresentationOptions`, `pptx`, `PartDiagnostic`, `PartDiagnosticCode` |
+| `ooxml-inspector` | Exports `openWorkbook`, `OpenWorkbookOptions`, `xlsx`, `openPresentation`, `OpenPresentationOptions`, `pptx`, `openPackage`, `OpenPackageOptions`, `opc`, `xml`, `formula`, `XlsxError`, `PptxError`, `DrawingMlError`, `OpcError`, `XmlError`, `FormulaError`, `PartDiagnostic`, `PartDiagnosticCode` |
 | `ooxml-inspector/xlsx` | Re-exports all public symbols and types from `@ooxml-inspector/xlsx` (`.xlsx` / `.xlsm` / `.xltx`) |
 | `ooxml-inspector/pptx` | Re-exports all public symbols and types from `@ooxml-inspector/pptx` (`.pptx` / `.pptm` / `.potx`) |
-| `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` | Install individually for single-format use; see each format package for full usage, Part tables, and caveats |
-| `@ooxml-inspector/formula` / `@ooxml-inspector/opc` / `@ooxml-inspector/xml` | Install standalone for formula lexing/AST/shifting, pure OPC containers, or streaming XML |
+| `ooxml-inspector/opc` | Re-exports all public symbols and types from `@ooxml-inspector/opc` (ECMA-376 Part 2 OPC container) |
+| `ooxml-inspector/xml` | Re-exports all public symbols and types from `@ooxml-inspector/xml` (streaming `XmlReader` & `XmlDocument`) |
+| `ooxml-inspector/formula` | Re-exports all public symbols and types from `@ooxml-inspector/formula` (formula lexer, AST & reference shifting) |
+| `@ooxml-inspector/*` | Install any single format or foundation package standalone when you do not need the umbrella package |
 
 `.docx` is not yet supported.
 

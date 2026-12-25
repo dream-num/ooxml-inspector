@@ -9,9 +9,10 @@ const link = `<Relationship Id="v" Type="${rel}/vmlDrawing" Target="../custom/sh
 const ref = '<legacyDrawing r:id="v"/>';
 const drawing = (body: string) =>
     `<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel">${body}</xml>`;
-const note = (body: string) =>
-    drawing(`<v:shape><x:ClientData ObjectType="Note">${body}</x:ClientData></v:shape>`);
+const control = (body: string, type = 'Drop') =>
+    drawing(`<v:shape><x:ClientData ObjectType="${type}">${body}</x:ClientData></v:shape>`);
 
+const note = (body: string) => control(body, 'Note');
 function worksheet(xml: string, links = link, reference = ref) {
     const rels = (items: string) =>
         strToU8(
@@ -68,9 +69,17 @@ describe('工作表传统绘图', () => {
         expect(part?.path).toBe('/custom/shapes.vml');
         expect(part?.shapes).toStrictEqual([
             {
-                id: 'a',
-                style: ' left:5pt; visibility:hidden ',
+                elementName: 'group',
+                id: undefined,
+                style: undefined,
+                clientData: [],
                 imagedata: [],
+            },
+            {
+                elementName: 'shape',
+                id: 'a',
+                imagedata: [],
+                style: ' left:5pt; visibility:hidden ',
                 clientData: [
                     {
                         objectType: 'Note',
@@ -84,14 +93,125 @@ describe('工作表传统绘图', () => {
                             { type: 'anchor', value: '' },
                         ],
                     },
-                    { objectType: 'Checkbox' },
+                    { objectType: 'Checkbox', items: [{ type: 'checked', value: '1' }] },
                 ],
             },
-            { id: undefined, style: undefined, clientData: [], imagedata: [] },
+            {
+                elementName: 'shape',
+                imagedata: [],
+                id: undefined,
+                style: undefined,
+                clientData: [],
+            },
         ]);
         expect(part?.xmlDocument().findFirst('Checked')).toBeDefined();
         expect(part?.xmlDocument()).toBe(part?.xmlDocument());
         expect(ws.parts.legacyDrawing()).toBe(part);
+    });
+
+    it('按 XML 顺序保留重复列表项、引用、显式空值和超出安全整数范围的声明', () => {
+        const ws = worksheet(
+            control(`
+            <x:ListItem>A &amp; B</x:ListItem><x:FmlaRange>$C$2:$C$5</x:FmlaRange>
+            <x:ListItem/><x:Sel> +0002 </x:Sel><x:MultiSel>02,04</x:MultiSel>
+            <x:DropStyle>custom</x:DropStyle><x:ListItem>A &amp; B</x:ListItem>
+            <x:DropLines>9007199254740993</x:DropLines><x:Checked>3</x:Checked>
+            <x:Locked>f</x:Locked><x:Locked/><x:Locked>True</x:Locked>
+            <x:CF>custom</x:CF><x:ScriptLocation>-00</x:ScriptLocation>
+            <x:FmlaMacro> Test </x:FmlaMacro><x:ScriptText><![CDATA[<test>]]></x:ScriptText>`),
+        );
+        expect(ws.parts.legacyDrawing()?.shapes[0]?.clientData[0]?.items).toStrictEqual([
+            { type: 'listItem', value: 'A & B' },
+            { type: 'fmlaRange', value: '$C$2:$C$5' },
+            { type: 'listItem', value: '' },
+            { type: 'sel', value: ' +0002 ' },
+            { type: 'multiSel', value: '02,04' },
+            { type: 'dropStyle', value: 'custom' },
+            { type: 'listItem', value: 'A & B' },
+            { type: 'dropLines', value: '9007199254740993' },
+            { type: 'checked', value: '3' },
+            { type: 'locked', value: 'f' },
+            { type: 'locked', value: '' },
+            { type: 'locked', value: 'True' },
+            { type: 'cf', value: 'custom' },
+            { type: 'scriptLocation', value: '-00' },
+            { type: 'fmlaMacro', value: ' Test ' },
+            { type: 'scriptText', value: '<test>' },
+        ]);
+    });
+    it('按同一套声明读取所有对象，不把替代分支、异命名空间或未知字段提升为直接项', () => {
+        const body = `<x:AutoFill>False</x:AutoFill><x:Future>1</x:Future><Row/>
+            <mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="x"><x:Row>9</x:Row></mc:Choice></mc:AlternateContent>`;
+        for (const type of ['Note', 'Movie', 'LineA', 'RectA', 'Pict']) {
+            const part = worksheet(control(body, type)).parts.legacyDrawing();
+            expect(part?.shapes[0]?.clientData).toEqual([
+                { objectType: type, items: [{ type: 'autoFill', value: 'False' }] },
+            ]);
+            expect(part?.xmlDocument().root.rawStr()).toContain(body);
+        }
+        expect(
+            worksheet(control('')).parts.legacyDrawing()?.shapes[0]?.clientData[0]?.items,
+        ).toEqual([]);
+    });
+    it('按文档顺序保留顶层基本形状的元素名，不展开模板与分组', () => {
+        const names = [
+            'rect',
+            'arc',
+            'curve',
+            'image',
+            'line',
+            'oval',
+            'polyline',
+            'roundrect',
+            'shape',
+        ];
+        const body = names
+            .map((n) => `<v:${n}><x:ClientData ObjectType="Pict"/></v:${n}>`)
+            .join('');
+        const part = worksheet(
+            drawing(
+                `<v:group><x:ClientData ObjectType="Group"><x:Locked/></x:ClientData>${body}</v:group><v:shapetype/>${body}<rect/>`,
+            ),
+        ).parts.legacyDrawing();
+        expect(part?.shapes.map((shape) => shape.elementName)).toEqual(['group', ...names]);
+        expect(part?.shapes[0]?.clientData).toEqual([
+            { objectType: 'Group', items: [{ type: 'locked', value: '' }] },
+        ]);
+        expect(
+            part?.shapes.slice(1).every((shape) => shape.clientData[0]?.objectType === 'Pict'),
+        ).toBe(true);
+    });
+    it('逐项核对 ClientData 的 67 种子元素与公开名称', () => {
+        const groups = [
+            [
+                'False',
+                'MoveWithCells SizeWithCells Locked DefaultSize PrintObject Disabled AutoFill AutoLine AutoPict LockText JustLastX SecretEdit Default Help Cancel Dismiss Visible RowHidden ColHidden MultiLine VScroll ValidIds NoThreeD2 Colored NoThreeD FirstButton Horiz MapOCX Camera RecalcAlways AutoScale DDE UIObj',
+                'moveWithCells sizeWithCells locked defaultSize printObject disabled autoFill autoLine autoPict lockText justLastX secretEdit default help cancel dismiss visible rowHidden colHidden multiLine vScroll validIds noThreeD2 colored noThreeD firstButton horiz mapOCX camera recalcAlways autoScale dde uiObj',
+            ],
+            [
+                '-42',
+                'Accel Accel2 Row Column VTEdit WidthMin Sel DropLines Checked Val Min Max Inc Page Dx',
+                'accel accel2 row column vtEdit widthMin sel dropLines checked val min max inc page dx',
+            ],
+            ['+42', 'ScriptLanguage ScriptLocation', 'scriptLanguage scriptLocation'],
+            [
+                '_x0041_',
+                'Anchor FmlaMacro TextHAlign TextVAlign FmlaRange SelType MultiSel LCT ListItem DropStyle FmlaLink FmlaPict FmlaGroup CF ScriptText ScriptExtended FmlaTxbx',
+                'anchor fmlaMacro textHAlign textVAlign fmlaRange selType multiSel lct listItem dropStyle fmlaLink fmlaPict fmlaGroup cf scriptText scriptExtended fmlaTxbx',
+            ],
+        ] as const;
+        const body = groups
+            .flatMap(([value, names]) =>
+                names.split(' ').map((name) => `<x:${name}>${value}</x:${name}>`),
+            )
+            .join('');
+        const expected = groups.flatMap(([value, , types]) =>
+            types.split(' ').map((type) => ({ type, value })),
+        );
+        expect(expected).toHaveLength(67);
+        expect(
+            worksheet(control(body)).parts.legacyDrawing()?.shapes[0]?.clientData[0]?.items,
+        ).toStrictEqual(expected);
     });
 
     it('不补锚点、位置和可见性', () => {
@@ -118,6 +238,15 @@ describe('工作表传统绘图', () => {
         '<xml xmlns="urn:foreign"/>',
         drawing('<v:shape><x:ClientData/></v:shape>'),
         drawing('<v:shape><x:ClientData ObjectType="note"/></v:shape>'),
+        control('<x:Locked>1</x:Locked>'),
+        control('<x:AutoFill> true </x:AutoFill>'),
+        control('<x:ScriptLanguage>-1</x:ScriptLanguage>'),
+        control('<x:ScriptLocation>1.5</x:ScriptLocation>'),
+        control('<x:Inc/>'),
+        control('<x:Checked>&#160;1</x:Checked>'),
+        control('<x:VTEdit>True</x:VTEdit>', 'Edit'),
+        control('<x:Val>1e1</x:Val>'),
+        control('<x:ListItem><x:Sel>2</x:Sel></x:ListItem>'),
         note('<x:Row>1.2</x:Row>'),
         note('<x:Column/>'),
         note('<x:Visible>1</x:Visible>'),

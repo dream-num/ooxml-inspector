@@ -190,6 +190,7 @@ export class FWorksheet {
                 relLoader.resolveLegacyDrawingForPart(part.rawPart, part.legacyDrawingHF?.rId),
             charts: () => this.loadChartParts(),
             slicers: () => this.loadSlicers(),
+            timelines: relLoader.createTimelinesLoader(part),
             formControlProperties: relLoader.createFormControlPropertiesLoader(part),
             chartExs: () => this.loadChartExParts(),
         };

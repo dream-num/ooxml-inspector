@@ -18,7 +18,7 @@ import type { Part } from '@ooxml-inspector/opc';
 
 import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS, isOfficeRelType } from '../common/namespace.js';
 import { XlsxError } from '../errors.js';
-import { SLICER_NS, XDR_NS, XDR_STRICT_NS } from '../parts/drawing/index.js';
+import { SLICER_NS, TIMESLICER_NS, XDR_NS, XDR_STRICT_NS } from '../parts/drawing/index.js';
 import type {
     DrawingAnchor,
     DrawingAnchorEntry,
@@ -40,6 +40,8 @@ const EXTENSION_NAMESPACES = [
     DRAWINGML_CHART_EX_NS,
     'http://schemas.microsoft.com/office/drawing/2015/9/8/chartex',
     'http://schemas.microsoft.com/office/drawing/2015/10/21/chartex',
+    // 已建模的时间线图框载荷（tsle）
+    TIMESLICER_NS,
     // 切片器载荷、规范声明 URI 及表格切片器 Requires（sle15）
     SLICER_NS,
     'http://schemas.microsoft.com/office/drawingml/2010/slicer',

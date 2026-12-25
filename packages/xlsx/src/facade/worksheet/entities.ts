@@ -1,4 +1,5 @@
 import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
+import type { TimelinesPart } from '../../parts/timelines/model.js';
 
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
@@ -61,6 +62,8 @@ export interface WorksheetParts {
     charts(): readonly ChartPart[];
     /** 按 slicerList 的引用顺序读取视图 Part。每份 Part 可包含多个切片器。 */
     slicers(): readonly SlicersPart[];
+    /** 按工作表扩展的引用顺序加载时间线部件，保留重复位置。 */
+    timelines(): readonly TimelinesPart[];
     /** 按控件声明顺序读取所有表单属性，包含选择和回退分支，跳过嵌入控件持久化关系。 */
     formControlProperties(): readonly FormControlPropertiesPart[];
     /** 只读取指定 control.rId 的表单属性。未声明或指向嵌入控件持久化关系时返回 undefined。 */
