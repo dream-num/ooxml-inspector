@@ -135,12 +135,14 @@ macOS 27.2.1（26B131，arm64），系统区域 zh_CN，首选语言 zh-Hans-CN�
 | 首个 `workbookView` 增加 `activeTab="-1"` | 活动表为首表 `DefaultSheet` | 省略 `activeTab` |
 | 首个 `sheet` 增加 `state="show"` | 可见性为 `sheet visible` | 省略 `state` |
 
+另取同一母本，只把首个 `sheet` 的 `sheetId` 从 1 改为 0。相同版本的 Excel 在打开时提示尝试恢复，选择“否”，没有工作表读数和重存结果。
+
 上述往返限于 Transitional 副本。附件原件只核对 XML，未在桌面打开。其他负索引和非标准可见性拼写未实测，缺少对应样本。
 
 ## 未实测范围
 
 `tabRatio` 的 Strict 输入、其他词法及数值边界、对象模型读数和界面显示比例均未实测。
 
-上述名称匹配在其他区域和语言（含土耳其语）、Windows、网页版与 Strict 文件中未实测。样本不足以确定完整 Unicode 比较算法或区域差异。
+Unicode 名称匹配在其他区域和语言（含土耳其语）、Windows、网页版与 Strict 文件中未实测。样本不足以确定完整 Unicode 比较算法或区域差异。
 
 Windows Excel、Excel for the Web、`dialogsheet`、旧版 Excel 4.0 宏表（`xlIntlMacrosheet` / `xlExcel4MacroSheet`）、Strict OOXML 写出（macOS Excel AppleScript 字典未暴露 `xlOpenXMLStrictWorkbook` 保存枚举，GUI 另存 Strict 格式未实测）、旧式 `workbookPassword` / `revisionsPassword` 属性、Strict `<workbookProtection>` 拒绝分支，以及 `<workbookPr>` 除 `date1904` 与 `defaultThemeVersion` 外的其余 16 个可选属性在 Excel 中的往返行为均未实测。

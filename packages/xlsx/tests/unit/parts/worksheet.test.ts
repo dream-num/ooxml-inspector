@@ -2207,6 +2207,7 @@ describe('工作表自定义视图', () => {
         view('<selection/><pane/>'),
         view('<selection/><selection/>'),
         view('<pageMargins/>'),
+        view('<pageSetup firstPageNumber="-1"/>'),
         view('<autoFilter/><printOptions/>'),
         view('<extLst/><rowBreaks/>'),
         ...[

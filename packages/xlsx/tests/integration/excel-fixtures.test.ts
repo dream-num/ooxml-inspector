@@ -108,7 +108,10 @@ describe('integration: XLSX fixtures', () => {
         expect(wb.diagnostics()).toHaveLength(2);
         expect(wb.tabs[0]?.state).toBe('visible');
         expect(wb.activeSheet()?.name).toBe('DefaultSheet');
-        expect(wb.worksheetAt(0)?.parts.worksheet.pageSetup?.firstPageNumber).toBeUndefined();
+        expect(wb.worksheetAt(0)?.parts.worksheet.pageSetup).toMatchObject({
+            firstPageNumber: undefined,
+            useFirstPageNumber: false,
+        });
         expect(wb.diagnostics()).toMatchObject([
             { path: '/xl/workbook.xml', attribute: 'activeTab', rawValue: '-1' },
             { path: '/xl/workbook.xml', attribute: 'state', rawValue: 'show' },
