@@ -5,7 +5,7 @@ import { strictWord, word } from '../package.js';
 import { hostError, readShared } from './shared.js';
 
 function table(children: string, ns = word) {
-    return readShared('tbl', children, readTable, ns);
+    return readShared('tbl', children, (r, host) => readTable(r, host), ns);
 }
 function cell(props: string) {
     return `<w:tc><w:tcPr>${props}</w:tcPr><w:p/></w:tc>`;

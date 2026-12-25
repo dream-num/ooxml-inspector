@@ -68,6 +68,11 @@ describe('ooxml-inspector aggregate entry', () => {
         expect(DrawingMlError).toBe(docx.DrawingMlError);
         expectTypeOf<PartDiagnostic>().toEqualTypeOf<docx.PartDiagnostic>();
         expectTypeOf<PartDiagnosticCode>().toEqualTypeOf<docx.PartDiagnosticCode>();
+        expectTypeOf<docx.CommentsPart>().toEqualTypeOf<docxSubpath.CommentsPart>();
+        expectTypeOf<docx.CommentsExtendedPart>().toEqualTypeOf<docxSubpath.CommentsExtendedPart>();
+        expectTypeOf<docx.CommentsIdsPart>().toEqualTypeOf<docxSubpath.CommentsIdsPart>();
+        expectTypeOf<docx.CommentsExtensiblePart>().toEqualTypeOf<docxSubpath.CommentsExtensiblePart>();
+        expectTypeOf<docx.PeoplePart>().toEqualTypeOf<docxSubpath.PeoplePart>();
     });
 
     it('re-exports xlsx via root entry, xlsx namespace, and ./xlsx subpath', () => {

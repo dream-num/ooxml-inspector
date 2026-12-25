@@ -217,3 +217,16 @@ export type {
 } from './parts/numbering/model.js';
 export type { FooterPart, HeaderPart } from './parts/header-footer/model.js';
 export type { CompatSetting, DocumentProtection, SettingsPart } from './parts/settings/model.js';
+export type { CommentRangeMarker } from './parts/shared/comment-markup.js';
+export type {
+    CommentsPart,
+    Comment,
+    CommentsExtendedPart,
+    CommentExtended,
+    CommentsIdsPart,
+    CommentIdEntry,
+    CommentsExtensiblePart,
+    CommentExtensible,
+    PeoplePart,
+    Person,
+} from './parts/comments/model.js';

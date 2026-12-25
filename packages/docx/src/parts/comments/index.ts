@@ -1,0 +1,179 @@
+import type { Part } from '@ooxml-inspector/opc';
+import { type XmlReader, type XmlStartTag, readXmlBytes } from '@ooxml-inspector/xml';
+import { W15_NS, W16CEX_NS, W16CID_NS } from '../../common/namespace.js';
+import { createXmlPartBase } from '../../common/part-base.js';
+import { parseDateTime, parseDecimalId, parseLongHex, parseOnOff } from '../../common/xml-attr.js';
+import type { DocxErrorCode } from '../../errors.js';
+import { readBlockContainer } from '../shared/block.js';
+import {
+    type WordHost,
+    optional,
+    readEmpty,
+    readSequence,
+    readWordRoot,
+    required,
+} from '../shared/reader.js';
+import type {
+    Comment,
+    CommentExtended,
+    CommentExtensible,
+    CommentIdEntry,
+    CommentsExtendedPart,
+    CommentsExtensiblePart,
+    CommentsIdsPart,
+    CommentsPart,
+    PeoplePart,
+    Person,
+} from './model.js';
+
+/** 五种根均以有序的重复条目开头。仅 commentsExtensible 另允许末尾的 extLst。 */
+function parseList<T>(
+    part: Part,
+    errorCode: DocxErrorCode,
+    ns: string | undefined,
+    root: string,
+    item: string,
+    read: (r: XmlReader, host: WordHost, tag: XmlStartTag) => T,
+) {
+    const bytes = part.bytes();
+    return readXmlBytes(bytes, (r) => {
+        const { host } = readWordRoot(r, part.path, root, errorCode, ns);
+        const entries: T[] = [];
+        readSequence(
+            r,
+            host,
+            root,
+            ns === W16CEX_NS ? [item, 'extLst'] : [item],
+            (tag) => {
+                if (tag.name === item) entries.push(read(r, host, tag));
+            },
+            { complete: true, repeatable: [item] },
+        );
+        return { base: createXmlPartBase(part, bytes, host.ctx), entries };
+    });
+}
+
+function readComment(r: XmlReader, host: WordHost, tag: XmlStartTag): Comment {
+    const id = required(host, tag, 'id', parseDecimalId);
+    const author = tag.attr('author', host.ns);
+    const date = optional(host, tag, 'date', parseDateTime);
+    const initials = tag.attr('initials', host.ns);
+    return {
+        id,
+        ...(author !== undefined && { author }),
+        ...(date !== undefined && { date }),
+        ...(initials !== undefined && { initials }),
+        ...readBlockContainer(r, host, 'comment'),
+    };
+}
+
+export function parseCommentsPart(part: Part): CommentsPart {
+    const { base, entries } = parseList(
+        part,
+        'INVALID_COMMENTS',
+        undefined,
+        'comments',
+        'comment',
+        readComment,
+    );
+    return { ...base, comments: entries };
+}
+
+function readCommentExtended(r: XmlReader, host: WordHost, tag: XmlStartTag): CommentExtended {
+    const paraId = required(host, tag, 'paraId', parseLongHex);
+    const paraIdParent = optional(host, tag, 'paraIdParent', parseLongHex);
+    const done = optional(host, tag, 'done', parseOnOff);
+    readEmpty(r, host, tag.name);
+    return {
+        paraId,
+        ...(paraIdParent !== undefined && { paraIdParent }),
+        ...(done !== undefined && { done }),
+    };
+}
+
+export function parseCommentsExtendedPart(part: Part): CommentsExtendedPart {
+    const { base, entries } = parseList(
+        part,
+        'INVALID_COMMENTS_EXTENDED',
+        W15_NS,
+        'commentsEx',
+        'commentEx',
+        readCommentExtended,
+    );
+    return { ...base, entries };
+}
+
+function readCommentId(r: XmlReader, host: WordHost, tag: XmlStartTag): CommentIdEntry {
+    const paraId = required(host, tag, 'paraId', parseLongHex);
+    const durableId = required(host, tag, 'durableId', parseLongHex);
+    readEmpty(r, host, tag.name);
+    return { paraId, durableId };
+}
+
+export function parseCommentsIdsPart(part: Part): CommentsIdsPart {
+    const { base, entries } = parseList(
+        part,
+        'INVALID_COMMENTS_IDS',
+        W16CID_NS,
+        'commentsIds',
+        'commentId',
+        readCommentId,
+    );
+    return { ...base, entries };
+}
+
+function readCommentExtensible(r: XmlReader, host: WordHost, tag: XmlStartTag): CommentExtensible {
+    const durableId = required(host, tag, 'durableId', parseLongHex);
+    const dateUtc = optional(host, tag, 'dateUtc', parseDateTime);
+    const intelligentPlaceholder = optional(host, tag, 'intelligentPlaceholder', parseOnOff);
+    readSequence(r, host, tag.name, ['extLst'], () => r.skipElement(), { complete: true });
+    return {
+        durableId,
+        ...(dateUtc !== undefined && { dateUtc }),
+        ...(intelligentPlaceholder !== undefined && { intelligentPlaceholder }),
+    };
+}
+
+export function parseCommentsExtensiblePart(part: Part): CommentsExtensiblePart {
+    const { base, entries } = parseList(
+        part,
+        'INVALID_COMMENTS_EXTENSIBLE',
+        W16CEX_NS,
+        'commentsExtensible',
+        'commentExtensible',
+        readCommentExtensible,
+    );
+    return { ...base, entries };
+}
+
+function readPerson(r: XmlReader, host: WordHost, tag: XmlStartTag): Person {
+    const author = required(host, tag, 'author', String);
+    let presenceInfo: Person['presenceInfo'];
+    readSequence(
+        r,
+        host,
+        tag.name,
+        ['presenceInfo'],
+        (child) => {
+            presenceInfo = {
+                providerId: required(host, child, 'providerId', String),
+                userId: required(host, child, 'userId', String),
+            };
+            readEmpty(r, host, child.name);
+        },
+        { complete: true },
+    );
+    return presenceInfo ? { author, presenceInfo } : { author };
+}
+
+export function parsePeoplePart(part: Part): PeoplePart {
+    const { base, entries } = parseList(
+        part,
+        'INVALID_PEOPLE',
+        W15_NS,
+        'people',
+        'person',
+        readPerson,
+    );
+    return { ...base, people: entries };
+}

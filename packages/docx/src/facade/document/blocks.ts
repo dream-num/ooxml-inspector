@@ -88,11 +88,12 @@ function inlineText(
 export type FBodyBlock = FParagraph | FTable;
 
 export function wrapBlocks(blocks: readonly BodyBlock[], strict: boolean): readonly FBodyBlock[] {
-    return blocks.map((block) =>
-        block.type === 'paragraph'
-            ? new FParagraph(block.paragraph, strict)
-            : new FTable(block.table, strict),
-    );
+    const result: FBodyBlock[] = [];
+    for (const block of blocks) {
+        if (block.type === 'paragraph') result.push(new FParagraph(block.paragraph, strict));
+        else if (block.type === 'table') result.push(new FTable(block.table, strict));
+    }
+    return result;
 }
 
 /** 段落的直接样式标识与行内文本。 @public */

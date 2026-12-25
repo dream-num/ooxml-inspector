@@ -79,7 +79,8 @@ describe('主文档门面', () => {
         expect(tables).toHaveLength(2);
         for (const [i, block] of blocks.entries()) {
             const model = doc.parts.document.body?.blocks[i];
-            if (!model) throw new Error('缺少正文块');
+            if (model?.type !== 'paragraph' && model?.type !== 'table')
+                throw new Error('缺少正文段落或表格');
             expect(block.partModel).toBe(
                 model.type === 'paragraph' ? model.paragraph : model.table,
             );

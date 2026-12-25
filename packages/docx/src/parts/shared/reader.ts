@@ -5,6 +5,10 @@ import {
     MATH_STRICT_NS,
     OFFICE_REL_NS,
     OFFICE_REL_STRICT_NS,
+    W14_NS,
+    W15_NS,
+    W16CEX_NS,
+    W16CID_NS,
     WORD_NS,
     WORD_STRICT_NS,
 } from '../../common/namespace.js';
@@ -26,10 +30,15 @@ export function readWordRoot(
     partPath: string,
     name: string,
     errorCode: DocxErrorCode,
+    extensionNs?: string,
 ) {
     const root = r.readRoot();
     const ns = root.namespace;
-    if (root.name !== name || (ns !== WORD_NS && ns !== WORD_STRICT_NS)) {
+    if (
+        root.name !== name ||
+        !ns ||
+        (extensionNs ? ns !== extensionNs : ns !== WORD_NS && ns !== WORD_STRICT_NS)
+    ) {
         throw new DocxError(
             errorCode,
             `Expected WordprocessingML <${name}>, got <${root.name}> (${ns ?? 'no namespace'}) in ${partPath}`,
@@ -52,6 +61,21 @@ export function invalid(host: WordHost, message: string): never {
     throw new DocxError(host.errorCode, `${message} in ${host.partPath}`, { path: host.partPath });
 }
 
+function qualified(ns: string, name: string): string {
+    switch (ns) {
+        case W14_NS:
+            return `w14:${name}`;
+        case W15_NS:
+            return `w15:${name}`;
+        case W16CID_NS:
+            return `w16cid:${name}`;
+        case W16CEX_NS:
+            return `w16cex:${name}`;
+        default:
+            return `w:${name}`;
+    }
+}
+
 type Parser<T> = (raw: string, isStrict: boolean) => T | undefined;
 
 export function oneOf<const T extends string>(values: readonly T[]): Parser<T> {
@@ -63,18 +87,23 @@ export function optional<T>(
     tag: XmlStartTag,
     name: string,
     parse: Parser<T>,
+    ns = host.ns,
 ): T | undefined {
-    const raw = tag.attr(name, host.ns);
+    const raw = tag.attr(name, ns);
     if (raw === undefined) return undefined;
     const value = parse(raw, host.isStrict);
     if (value === undefined)
-        invalid(host, `Invalid w:${name} ${JSON.stringify(raw)} on <w:${tag.name}>`);
+        invalid(
+            host,
+            `Invalid ${qualified(ns, name)} ${JSON.stringify(raw)} on <${qualified(host.ns, tag.name)}>`,
+        );
     return value;
 }
 
 export function required<T>(host: WordHost, tag: XmlStartTag, name: string, parse: Parser<T>): T {
     const value = optional(host, tag, name, parse);
-    if (value === undefined) invalid(host, `Missing w:${name} on <w:${tag.name}>`);
+    if (value === undefined)
+        invalid(host, `Missing ${qualified(host.ns, name)} on <${qualified(host.ns, tag.name)}>`);
     return value;
 }
 
@@ -96,14 +125,27 @@ export function readSequence(
         if (tag.namespace !== host.ns) return;
         const index = order.indexOf(tag.name);
         if (index < 0) {
-            if (options?.complete) invalid(host, `Unexpected <w:${tag.name}> in <w:${parent}>`);
+            if (options?.complete)
+                invalid(
+                    host,
+                    `Unexpected <${qualified(host.ns, tag.name)}> in <${qualified(host.ns, parent)}>`,
+                );
             return;
         }
         if (index < last || (index === last && !options?.repeatable?.includes(tag.name)))
-            invalid(host, `Duplicate or out-of-order <w:${tag.name}> in <w:${parent}>`);
+            invalid(
+                host,
+                `Duplicate or out-of-order <${qualified(host.ns, tag.name)}> in <${qualified(host.ns, parent)}>`,
+            );
         last = index;
         visit(tag);
     });
+}
+
+export function readEmpty(r: XmlReader, host: WordHost, name: string): void {
+    const text = r.readSimpleText();
+    if (text === undefined || /[^ \t\r\n]/.test(text))
+        invalid(host, `Expected empty <${qualified(host.ns, name)}>`);
 }
 
 export function isAlternateContent(tag: XmlStartTag): boolean {

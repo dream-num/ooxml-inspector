@@ -4,6 +4,11 @@ import type { XmlDocument } from '@ooxml-inspector/xml';
 
 export const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 export const WORD_STRICT_NS = 'http://purl.oclc.org/ooxml/wordprocessingml/main';
+export const W14_NS = 'http://schemas.microsoft.com/office/word/2010/wordml';
+export const W15_NS = 'http://schemas.microsoft.com/office/word/2012/wordml';
+export const W16CID_NS = 'http://schemas.microsoft.com/office/word/2016/wordml/cid';
+export const W16CEX_NS = 'http://schemas.microsoft.com/office/word/2018/wordml/cex';
+export const W16_NS = 'http://schemas.microsoft.com/office/word/2018/wordml';
 export const MATH_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 export const MATH_STRICT_NS = 'http://purl.oclc.org/ooxml/officeDocument/math';
 export const WP_NS = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';

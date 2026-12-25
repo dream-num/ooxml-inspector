@@ -1,6 +1,6 @@
 # `@ooxml-inspector/docx` 模块总体设计
 
-`@ooxml-inspector/docx` 是面向程序化读取、单元测试、评测与导出检查的 Word（`.docx`）只读检查入口。打开文档时按包根关系定位主文档，读取根声明、背景颜色、正文段落、表格、节属性与绘图声明。样式、编号、设置、页眉页脚、主题、图片与图表按需访问。未建模内容可经各 Part 的 XML Tree 检查。
+`@ooxml-inspector/docx` 是面向程序化读取、单元测试、评测与导出检查的 Word（`.docx`）只读检查入口。打开文档时按包根关系定位主文档，读取根声明、背景颜色、正文段落、表格、节属性与绘图声明。样式、编号、设置、批注、页眉页脚、主题、图片与图表按需访问。未建模内容可经各 Part 的 XML Tree 检查。
 
 - [整体架构](../architecture.md) · [规范术语](../../../CONTEXT.md) · [功能地图](../../status/docx.md)
 - [XML 底座](../xml.md) · [OPC 容器](../opc.md) · [DrawingML 共享层](../drawingml/README.md)
@@ -12,7 +12,7 @@
 flowchart TB
     entry["src/index.ts（最小公开导出面）"]
     facade["src/facade/document（FDocument、正文块与分节）"]
-    parts["src/parts/document、styles、numbering、settings、header-footer"]
+    parts["src/parts/document、styles、numbering、settings、comments、header-footer"]
     common["src/common 与 src/errors.ts（命名空间、词法、Part 基础字段与错误）"]
     entry --> facade
     entry --> parts
@@ -24,7 +24,7 @@ flowchart TB
     parts --> common
 ```
 
-- **Facade** 通过 `FDocument` 组织包级关系、主文档、样式、编号、设置、页眉页脚、主题、图片、图表与核心属性。`PartStore` 按解析器与路径复用成功加载的 Part，按路径聚合诊断。
+- **Facade** 通过 `FDocument` 组织包级关系、主文档、样式、编号、设置、批注、页眉页脚、主题、图片、图表与核心属性。`PartStore` 按解析器与路径复用成功加载的 Part，按路径聚合诊断。
 - **Part Model** 用 `readXmlBytes` 流式读取单个 Part，保留已建模声明与省略态。`PartParseContext` 收集该 Part 的诊断。常规子元素只含只读数据，不持有 `XmlNode`。
 - **XML Tree 与 OPC** 通过 `xmlDocument()` 查看未建模内容和源码切片，`rawPart` 与 `rawPackage` 提供底层字节与关系图。未建模位置的 `mc:AlternateContent` 整体跳过，不选择生效分支。
 
@@ -36,6 +36,11 @@ flowchart TB
 | `word/styles.xml` | `StylesPart` | `doc.parts.styles()` | 首次调用沿主文档的 `styles` 内部关系加载，由 `PartStore` 缓存 |
 | `word/numbering.xml` | `NumberingPart` | `doc.parts.numbering()` | 首次调用沿主文档的 `numbering` 内部关系加载，由 `PartStore` 缓存 |
 | `word/settings.xml` | `SettingsPart` | `doc.parts.settings()` | 首次调用沿主文档的 `settings` 内部关系加载 |
+| `word/comments.xml` | `CommentsPart` | `doc.parts.comments()` | 按主文档变体的 `comments` 关系加载批注 |
+| `word/commentsExtended.xml` | `CommentsExtendedPart` | `doc.parts.commentsExtended()` | 按 2011 `commentsExtended` 关系加载回复与完成声明 |
+| `word/commentsIds.xml` | `CommentsIdsPart` | `doc.parts.commentsIds()` | 按 2016/09 `commentsIds` 关系加载标识对应表 |
+| `word/commentsExtensible.xml` | `CommentsExtensiblePart` | `doc.parts.commentsExtensible()` | 按 2018/08 `commentsExtensible` 关系加载扩展属性 |
+| `word/people.xml` | `PeoplePart` | `doc.parts.people()` | 按 2011 `people` 关系加载人员 |
 | `word/header1.xml` | `HeaderPart` | `doc.parts.header(rId)` | 按主文档的 `header` 内部关系标识加载，同路径跨节复用 |
 | `word/footer1.xml` | `FooterPart` | `doc.parts.footer(rId)` | 按主文档的 `footer` 内部关系标识加载，同路径跨节复用 |
 | `word/theme/theme1.xml` | `ThemePart` | `doc.parts.theme()` | 首次调用沿主文档的 `theme` 内部关系加载，直接复用 DrawingML 的 `parseThemePart` |
@@ -46,7 +51,7 @@ flowchart TB
 | `word/charts/colors1.xml` | `ChartColorStylePart` | `doc.parts.chartColorStyle(chart)` | 按图表自身的单值关系读取 |
 | `docProps/core.xml` | `CoreProperties` | `doc.parts.coreProperties()` | 首次调用沿包根核心属性关系加载，由 OPC `Package` 缓存。缺少关系时返回 `undefined` |
 
-各路径均由关系目标决定，不猜测文件名。与 PPTX 入口一致，主文档使用首条匹配的包根关系。主文档解析器同时返回根命名空间对应的关系命名空间，供 `FDocument` 选择 [Strict 或 Transitional 的完整关系类型](../../research/docx/styles-and-numbering.md#part-与关系)，不受 `w:conformance` 影响。样式、编号、设置与主题仅匹配主文档的出向关系，各至多一条，缺失时返回 `undefined` 并缓存此结果。页眉页脚只检查传入的关系标识，不遍历节或校验其他目标。
+各路径均由关系目标决定，不猜测文件名。与 PPTX 入口一致，主文档使用首条匹配的包根关系。主文档解析器同时返回根命名空间对应的关系命名空间，供 `FDocument` 选择 [Strict 或 Transitional 的完整关系类型](../../research/docx/styles-and-numbering.md#part-与关系)，不受 `w:conformance` 影响。样式、编号、设置、批注相关的五份 Part 与主题仅匹配主文档的出向关系，各至多一条，缺失时返回 `undefined` 并缓存此结果。页眉页脚只检查传入的关系标识，不遍历节或校验其他目标。
 
 每个 Part 按自身根命名空间选择词法。`PartStore` 按解析器和规范化路径缓存成功结果，解析失败时不登记模型或诊断，后续调用可重试。每个 Part 的 `xmlDocument()` 从解析时留存的私有字节快照建树，首次成功后复用。
 
@@ -62,22 +67,22 @@ flowchart TB
 
 `DocumentPart.body` 缺失时为 `undefined`，显式空正文为 `{ blocks: [], sectPr: undefined }`。`CT_Body` 先接受零到多个 `EG_BlockLevelElts`，包括交错的段落、表格、块级包装、范围标记、修订、数学对象和 `altChunk`，再接受至多一个末节 `w:sectPr`。拒绝直属 `w:r`、重复末节及末节后的块。段落内部的节属性不占用末节位置。
 
-`DocumentBody.blocks` 与 `TableCell.blocks` 共用 `BodyBlock`，按文档顺序收录 `{ type: 'paragraph', paragraph }` 和 `{ type: 'table', table }`。共享读取器 `readBlockContainer` 只读取直属块，不提升包装内的后代。仅正文允许末尾的 `sectPr`，仅单元格允许开头的 `tcPr`，页眉页脚容器两者均不接受。省略末节与显式空末节在 [Word 重存时页面参数不同](../../research/docx/document.md#边界输入读取与重存)，不推导页面设置。乱序重存实验未监测修复提示，缺少第 3 级放行依据，仍按 XSD 校验。
+`DocumentBody.blocks` 与 `TableCell.blocks` 共用 `BodyBlock`，按文档顺序收录 `{ type: 'paragraph', paragraph }`、`{ type: 'table', table }` 和批注范围标记（§3.12）。共享读取器 `readBlockContainer` 只读取直属块，不提升包装内的后代。仅正文允许末尾的 `sectPr`，仅单元格允许开头的 `tcPr`，页眉页脚与批注容器两者均不接受。省略末节与显式空末节在 [Word 重存时页面参数不同](../../research/docx/document.md#边界输入读取与重存)，不推导页面设置。乱序重存实验未监测修复提示，缺少第 3 级放行依据，仍按 XSD 校验。
 
 ### 3.3 共享段落、文本片段与属性
 
 `parts/shared/` 的读取器接受定位到容器的 `XmlReader` 和宿主上下文 `{ ns, relNs, isStrict, errorCode, partPath, ctx }`。宿主按根命名空间选择关系属性命名空间和词法，传入本 Part 的错误码、路径和诊断上下文。读取器不依赖主文档，供单元格、页眉页脚、样式和编号等宿主复用。
 
 - `Paragraph.pPr` 和 `Run.rPr` 各至多一次，须在内容前。跳过的宿主内容也占据顺序位置。保留空段落、空片段、空属性容器与省略的区别。
-- `Paragraph.content` 保留 `run`（通过 `.run` 访问）、书签起止、超链接与简单域。后两者递归保留 `content`，合计最多嵌套 32 层，超过时抛宿主错误。仅 Transitional 简单域可在结果前带一个 `fldData`。不检查书签配对、关系目标或域结果。
-- `Run.content` 逐项保留文本、制表、换行、两种连字符、符号、复杂域字符、指令文本、绘图和对象位兼容分支。`preserveSpace` 只反映节点自身的 `xml:space`，`preserve` 为真，`default` 为假，省略为 `undefined`。不裁剪、拼接、继承空白设置或把 `cr` 改为 `br`。未建模的修订、包装和 VML 等子树不进入内容列表。
+- `Paragraph.content` 保留 `run`（通过 `.run` 访问）、书签与批注范围起止、超链接与简单域。后两者递归保留 `content`，合计最多嵌套 32 层，超过时抛宿主错误。仅 Transitional 简单域可在结果前带一个 `fldData`。不检查书签配对、关系目标或域结果。
+- `Run.content` 逐项保留文本、制表、换行、两种连字符、符号、复杂域字符、指令文本、批注引用、批注信息块标记、绘图和对象位兼容分支。`preserveSpace` 只反映节点自身的 `xml:space`，`preserve` 为真，`default` 为假，省略为 `undefined`。不裁剪、拼接、继承空白设置或把 `cr` 改为 `br`。未建模的修订、包装和 VML 等子树不进入内容列表。
 - `ParagraphProperties` 按声明顺序读取段落样式、分页开关、编号、行号开关、边框、底纹、制表位、间距、缩进、对齐、大纲级别和段落标记的 `rPr`。`sectPr` 与正文末节使用同一读取器，位于可选 `rPr` 之后、可选 `pPrChange` 之前。保留 `hanging` 与 `firstLine` 各自声明，不计算优先级。Strict 不接受物理方向的缩进属性和对齐枚举。
 - `RunProperties` 复用于片段和段落标记，读取样式、字体、开关、颜色、字距、字号、突出显示、下划线、底纹和垂直对齐。根据[属性声明与规范差异](../../research/docx/paragraph-and-run.md#段落与文本片段属性)，基础属性不要求固定顺序。重复的已建模属性会造成单值歧义，按正文拒绝。按[第 2 级](../architecture.md#part-model-校验宽严分级)保留 XSD 允许的大纲级别整数；文本颜色、下划线颜色与底纹属性按各自 XSD 定义独立保留可选字段，不推导默认值。重复属性、极值及独立主题色调组合的 Word 修复行为`未实测`（首轮调研聚焦常规文本与样式重存，未构造此类边界输入）。
 
 ### 3.4 通用词法
 
 - `CT_OnOff` 元素省略时调用方保留 `undefined`。仅在元素存在时读取 `w:val`，省略属性为真，空串非法。Strict 允许 `1`、`0`、`true`、`false`，Transitional 另允许 `on`、`off`。
-- `ST_DecimalNumber` 无 32 位限制，`ST_UnsignedDecimalNumber` 校验至 `18446744073709551615`。安全整数返回 `number`，更大绝对值保留十进制字符串，避免精度损失。
+- `ST_DecimalNumber` 无 32 位限制，`ST_UnsignedDecimalNumber` 校验至 `18446744073709551615`。除保留字符串的批注编号外，安全整数返回 `number`，更大绝对值保留十进制字符串，避免精度损失。
 - 无后缀的 twip、半磅、八分之一磅均保留整数和各自单位。两种 twip 与半磅另接受 `mm`、`cm`、`in`、`pt`、`pc`、`pi` 后缀并保留字符串，仅有符号 twip 接受负长度。按第 2 级接受[零和规范示例中的负有符号长度](../../research/docx/paragraph-and-run.md#数值单位与词法)（Word 对零值与负长度极值的表现`未实测`，首轮实测仅覆盖常规字号与单位重存），不换算或舍入。词法函数只供包内解析器使用。
 
 ### 3.5 表格与单元格
@@ -126,6 +131,17 @@ flowchart TB
 - `WordGraphic` 保留 `graphicData/@uri`，按直属载荷的命名空间读取 `picture`、`chartRId`、`chartExRId`，各至多一项。图片保留非视觉属性、图片填充与形状属性。标准元素和关系属性随宿主根变体切换，扩展图表的 `r:id` 固定使用 2006 关系命名空间。其他载荷经 `xmlDocument()` 查看。ChartEx 只依照[扩展声明](../../research/docx/drawing-inline-anchor.md#图形数据与关系)读取，现有合成输入的打开错误不能推断原生 Word 支持范围。
 - `w:r` 的 `alternateContent` 项通过 `.alternateContent` 访问分支，每个分支含 `content`。绘图内的同类项直接含 `choices` 和 `fallback`，每个分支含 `items`。按[对象位 MCE 约定](../architecture.md#mcemcalternatecontent建模约定)读取至少一个选择项和至多一个末尾回退，保存 `requires` 原文和按分支作用域解析的 `requiresNamespaces`。前缀必须已绑定。缺少回退为 `undefined`，显式空回退保留空列表。两处在同一路径上合计最多 32 层，独立于表格及超链接、简单域的深度限制。
 
+### 3.12 批注与现代线程批注
+
+依据[规范与 Word for Mac 16.118.1 实测](../../research/docx/comments.md)，五份 Part 独立按需读取。扩展 Part 按各自固定命名空间匹配根和属性，开关沿用 2006 词法，允许 `on/off`。列表保留原序、重复项与空列表。读取任何一份均不加载其余四份。
+
+- `CommentsPart.comments` 读取 `w:comments/w:comment`。批注、范围标记和引用的 `w:id` 必填，按 `ST_DecimalNumber` 校验，保留字符串中的符号和前导零。按[第 2 级](../architecture.md#part-model-校验宽严分级)接受缺少 `w:author`，与空串区分，不记诊断（实验 07）。保留 `initials` 和 `date` 的省略态。重复编号不合并，空批注保留 `blocks: []`（08、09）。`Comment.blocks` 复用共享块读取器，按序保留段落、表格和范围标记。
+- 正文、单元格、页眉页脚与批注的 `BodyBlock`，以及段落、超链接与简单域的 `ParagraphContent`，按原层级收录 `commentRangeStart` 和 `commentRangeEnd`。可选 `displacedByCustomXml` 仅接受 `next` 或 `prev`。`RunContent` 收录带编号的 `commentReference` 和无编号的 `annotationRef`。保留单边范围及页眉页脚中的标记（04、05、10），不配对或移动锚点。门面块视图跳过标记，文本投影不为标记增加字符。
+- `Paragraph.paraId`、`textId` 只取 `w14` 属性。它们与扩展中的段落和持久标识均按 `ST_LongHexNumber` 校验八位十六进制，保留前导零与大小写。按第 2 级采用 XSD 词法，不额外收窄标识数值范围（实测聚焦关联和非法词法，数值边界未实测）。缺少批注编号、非法段落标识立即抛宿主错误（13、14）。
+- `CommentsExtendedPart.entries` 读取 `w15:commentsEx/w15:commentEx` 的必填 `paraId`、可选 `paraIdParent` 和 `done`。前两者分别指向本批注和父批注的末段。区分省略、显式假与显式真，不从父项推导状态（03、11）。
+- `CommentsIdsPart.entries` 读取 `w16cid:commentsIds/w16cid:commentId` 的必填 `paraId` 和 `durableId`。`CommentsExtensiblePart.entries` 读取 `w16cex:commentsExtensible/w16cex:commentExtensible` 的必填 `durableId`、可选 `dateUtc` 和 `intelligentPlaceholder`。日期均校验 `xsd:dateTime`，保留原时区写法，不在 `date` 和 `dateUtc` 间换算。根末尾与单条内各允许一个 `w16cex:extLst`，跳过载荷，可经 `xmlDocument()` 查看。
+- `PeoplePart.people` 读取 `w15:people/w15:person`，必填 `author`，至多一个 `presenceInfo`，出现时必填 `providerId` 与 `userId`。不限制提供方枚举。各 Part 均不检查作者匹配、引用目标、回复链或回复上的占位开关（11、12）。
+
 ## 4. 已确认的 Facade 契约
 
 `openDocument(bytes: Uint8Array, options?: OpenDocumentOptions): FDocument` 与 `FDocument.open` 等价，打开选项沿用 `OpenPackageOptions`。
@@ -152,6 +168,11 @@ flowchart TB
 | `INVALID_STYLES` | 样式关系重复、外部或悬空，或样式 Part 的根、已检查结构或属性非法 |
 | `INVALID_NUMBERING` | 编号关系重复、外部或悬空，或编号 Part 的根、已检查结构或属性非法，缺失实例标识的例外见 §3.8 |
 | `INVALID_SETTINGS` | 设置关系重复、外部或悬空，或设置 Part 的根、已检查结构或属性非法 |
+| `INVALID_COMMENTS` | 批注关系重复、外部或悬空，或根、编号、日期或批注块非法 |
+| `INVALID_COMMENTS_EXTENDED` | 回复扩展关系重复、外部或悬空，或根、条目、段落标识或完成开关非法 |
+| `INVALID_COMMENTS_IDS` | 标识表关系重复、外部或悬空，或根、条目或必填标识非法 |
+| `INVALID_COMMENTS_EXTENSIBLE` | 扩展属性关系重复、外部或悬空，或根、结构、持久标识、日期或占位开关非法 |
+| `INVALID_PEOPLE` | 人员关系重复、外部或悬空，或根、人员或身份声明非法 |
 | `INVALID_HEADER` / `INVALID_FOOTER` | 指定关系缺失、类型不符、外部或悬空，或对应 Part 的根或块内容非法 |
 | `INVALID_IMAGE` | 来源不属于本包，或图片关系缺失、类型错误、外部或悬空 |
 | `INVALID_CHART`（`DrawingMlError`） | 图表关系缺失、类型错误，图表实例不属于本包缓存，样式或配色关系重复，或上述关系指向外部、目标缺失或出现不可放行的图表/样式结构错误（DrawingML 第 3 级放行的非致命偏差记录在 `doc.diagnostics()`） |
@@ -159,7 +180,7 @@ flowchart TB
 
 出向关系缺失、重复、类型不符或指向外部时，关系错误附来源 Part 路径。悬空时附规范化目标路径，解析失败时附相应 Part 路径。
 
-容器、解压限制和核心属性错误沿用 `OpcError`。WordprocessingML 的 XML 语法和解码错误沿用 `XmlError`。绘图子树内的 `DrawingMlError` 包装为主文档、页眉或页脚对应的 `DocxError` 并保留 `cause`。独立主题和图表相关 Part 的解析错误由共享层直接透出，图表 XML 语法错误为 `XmlError`。
+容器、解压限制和核心属性错误沿用 `OpcError`。WordprocessingML 的 XML 语法和解码错误沿用 `XmlError`。绘图子树内的 `DrawingMlError` 包装为主文档、批注、页眉或页脚对应的 `DocxError` 并保留 `cause`。独立主题和图表相关 Part 的解析错误由共享层直接透出，图表 XML 语法错误为 `XmlError`。
 
 ## 6. 解析规则实测依据索引
 
@@ -169,3 +190,4 @@ flowchart TB
 4. [节、页眉页脚与设置](../../research/docx/sections-headers-footers.md)涵盖节属性位置、关系与开关。
 5. [样式与编号](../../research/docx/styles-and-numbering.md)涵盖默认样式与编号引用。
 6. [行内绘图与浮动锚点](../../research/docx/drawing-inline-anchor.md)涵盖绘图命名空间、位置与兼容分支。
+7. [批注、锚点与回复](../../research/docx/comments.md)涵盖批注内容、锚点层级、末段和持久标识、人员与扩展关系。

@@ -80,7 +80,9 @@ describe('表格门面', () => {
             ),
         ];
         const row = values.map((props) => `<w:tc>${props}<w:p/></w:tc>`).join('');
-        const model = readShared('tbl', `<w:tblPr/><w:tr>${row}</w:tr>`, readTable);
+        const model = readShared('tbl', `<w:tblPr/><w:tr>${row}</w:tr>`, (r, host) =>
+            readTable(r, host),
+        );
         const cells = new FTable(model, false).rows()[0]?.cells();
         expect(cells?.map((cell) => cell.gridSpan)).toEqual([1, 1, 0, 2, '9007199254740993']);
         expect(model.rows[0]?.cells.map((cell) => cell.tcPr?.gridSpan)).toEqual([

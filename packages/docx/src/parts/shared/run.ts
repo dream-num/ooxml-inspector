@@ -1,13 +1,21 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { WP_NS, WP_STRICT_NS } from '../../common/namespace.js';
-import { parseOnOff, parseShortHex } from '../../common/xml-attr.js';
+import { parseDecimalId, parseOnOff, parseShortHex } from '../../common/xml-attr.js';
 import {
     type AlternateContent,
     type WordDrawing,
     readAlternateContent,
     readWordDrawing,
 } from './drawing.js';
-import { type WordHost, invalid, isAlternateContent, oneOf, optional, required } from './reader.js';
+import {
+    type WordHost,
+    invalid,
+    isAlternateContent,
+    oneOf,
+    optional,
+    readEmpty,
+    required,
+} from './reader.js';
 import { type RunProperties, readRunProperties } from './run-props.js';
 
 /**
@@ -23,6 +31,8 @@ export type RunContent =
           readonly text: string;
           readonly preserveSpace: boolean | undefined;
       }
+    | { readonly type: 'commentReference'; readonly id: string }
+    | { readonly type: 'annotationRef' }
     | { readonly type: 'tab' }
     | {
           readonly type: 'break';
@@ -70,7 +80,6 @@ const SKIPPED = new Set([
     'dayLong',
     'monthLong',
     'yearLong',
-    'annotationRef',
     'footnoteRef',
     'endnoteRef',
     'separator',
@@ -80,7 +89,6 @@ const SKIPPED = new Set([
     'ruby',
     'footnoteReference',
     'endnoteReference',
-    'commentReference',
     'ptab',
     'lastRenderedPageBreak',
 ]);
@@ -164,6 +172,14 @@ function readRunContainer(
             case 't':
             case 'instrText':
                 content.push(readText(r, host, tag));
+                break;
+            case 'commentReference':
+                content.push({ type: tag.name, id: required(host, tag, 'id', parseDecimalId) });
+                readEmpty(r, host, tag.name);
+                break;
+            case 'annotationRef':
+                content.push({ type: tag.name });
+                readEmpty(r, host, tag.name);
                 break;
             case 'tab':
             case 'noBreakHyphen':
