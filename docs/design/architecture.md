@@ -131,6 +131,8 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 | **3. 第三方违反 XSD，但桌面 Office 无弹窗打开** | 非原生写出，缺少必填属性或违反 XSD 元素顺序、互斥 choice、词法格式或枚举，但桌面 Office 实测无修复弹窗打开 | 放行解析并向所属 Part 的 `diagnostics: readonly PartDiagnostic[]` 写入非致命诊断（`code`、`path`、`message`、可选 `element` / `attribute` / `rawValue`）；缺少必填属性时保留 `undefined`，不写入 `rawValue`。顺序、互斥与可由原字段承载的词法偏差在 Part Model 保留原始声明（必要规范化留给 Facade）；其余非标值将字段置为 `undefined` 以保持公开类型纯净，原始值记录在 `PartDiagnostic.rawValue`（亦可通过 `xmlDocument()` 核对）。顶层 `wb.diagnostics()` / `pres.diagnostics()` 只读聚合截至当前已加载并缓存的 Part 诊断（不触发未访问 Part 的解析，按 `part.path` 去重） | 须附真实样本与桌面 Office 往返实测依据，在对应模块 `docs/design/` 登记放行项与对应诊断码 |
 | **4. 底层畸形或 Office 弹窗修复** | 畸形 XML、损坏 ZIP、路径穿越、未绑定命名空间前缀等，或桌面 Office 实测拒收或弹出修复对话框 | 保持 fail-fast，不静默放宽 | 记录复现输入与 Office 拒收结果 |
 
+**未实测时的默认口径**：调研阶段优先以桌面 Office 实测定界，受限时在 `docs/research/` 显式标注 `未实测` 及原因。编码时若缺少桌面 Office 拒收或修复弹窗的实测证据，按相关规范（XSD、正文、MS-OI29500）中较宽松的合法口径忠实读取；仅在实测确认 Office 弹窗修复，或缺少该约束将导致解析歧义时，才收紧为 fail-fast。
+
 第 3 级的 `PartDiagnosticCode` 跨格式按 XSD 约束分为五类：`MISSING_REQUIRED_ATTRIBUTE`（缺少必填属性）、`OUT_OF_ORDER_ELEMENT`（元素乱序）、`UNEXPECTED_ELEMENT`（不允许出现的元素）、`CONFLICTING_ELEMENTS`（互斥元素并存）、`INVALID_VALUE`（属性值或元素文本违反词法、枚举等约束）。
 
 `element` 与 `attribute` 分别使用不含前缀的 XML 本地名，与 `XmlNode.name`、`XmlAttr.name` 一致。互斥冲突的 `element` 指容器。元素级或元素文本违规省略 `attribute`。`rawValue` 保留原值（含空白）。未提供的可选字段不写入诊断对象。
