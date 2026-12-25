@@ -387,6 +387,8 @@ export type {
     DdeValueType,
     DdeValues,
     ExternalBook,
+    ExternalBookAlternateUrl,
+    ExternalBookAlternateUrls,
     ExternalCell,
     ExternalDefinedName,
     ExternalLinkPart,

@@ -66,11 +66,32 @@ export interface ExternalSheetData {
 }
 
 /**
+ * 外部工作簿的替代绝对或相对 URL 关系引用（[MS-XLSX] §2.6.227 `CT_AlternateUrl`）。
+ * @public
+ */
+export interface ExternalBookAlternateUrl {
+    readonly rId: string;
+}
+
+/**
+ * 外部工作簿的替代 URL 与服务标识（`<xxl21:alternateUrls>`，[MS-XLSX] §2.6.228）。
+ * @public
+ */
+export interface ExternalBookAlternateUrls {
+    readonly driveId: string | undefined;
+    readonly itemId: string | undefined;
+    readonly absoluteUrl: ExternalBookAlternateUrl | undefined;
+    readonly relativeUrl: ExternalBookAlternateUrl | undefined;
+}
+
+/**
  * 外部工作簿链接定义（`<externalBook>`，ECMA-376 Part 1 §18.14.7 `CT_ExternalBook`）。
  * @public
  */
 export interface ExternalBook {
     readonly rId: string;
+    /** 省略时为 `undefined`，显式空元素保留各字段均为 `undefined` 的对象。 */
+    readonly alternateUrls: ExternalBookAlternateUrls | undefined;
     readonly sheetNames: readonly ExternalSheetName[];
     readonly definedNames: readonly ExternalDefinedName[];
     readonly sheetDataSet: readonly ExternalSheetData[];
@@ -155,6 +176,7 @@ export interface ExternalLinkPart extends XmlPartModel {
     readonly extLst: readonly UnknownExtension[];
 }
 
+const XXL21 = 'http://schemas.microsoft.com/office/spreadsheetml/2021/extlinks2021';
 const VALID_CELL_TYPES = new Set<string>(['b', 'd', 'e', 'inlineStr', 'n', 's', 'str']);
 const VALID_DDE_VALUE_TYPES = new Set<string>(['nil', 'b', 'n', 'e', 'str']);
 const XML_UINT_PATTERN = /^\+?\d+$/;
@@ -283,16 +305,27 @@ function readExternalBook(
     partPath: string,
 ): ExternalBook {
     const rId = readRequiredRelId(tag, relNs, '<externalBook>', partPath);
+    let alternateUrls: ExternalBookAlternateUrls | undefined;
     let sheetNames: readonly ExternalSheetName[] = [];
     let definedNames: readonly ExternalDefinedName[] = [];
     let sheetDataSet: readonly ExternalSheetData[] = [];
 
-    // 0: initial, 1: after sheetNames, 2: after definedNames, 3: after sheetDataSet
+    // 仅跟踪主命名空间内 sheetNames、definedNames、sheetDataSet 的顺序。
     let stage = 0;
 
     r.readChildren((child) => {
+        if (child.namespace === XXL21) {
+            if (child.name !== 'alternateUrls' || alternateUrls !== undefined) {
+                throw new XlsxError(
+                    'INVALID_EXTERNAL_LINK',
+                    `Unexpected or duplicate <xxl21:${child.name}> in <externalBook> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
+            alternateUrls = readAlternateUrls(r, child, partPath);
+            return;
+        }
         if (child.namespace !== rootNs) {
-            // 忽略 MCE 扩展元素（如 Excel 365 的 xxl21:alternateUrls），可通过 xmlDocument() 无损检查
             return;
         }
         switch (child.name) {
@@ -338,7 +371,53 @@ function readExternalBook(
         }
     });
 
-    return { rId, sheetNames, definedNames, sheetDataSet };
+    return { rId, alternateUrls, sheetNames, definedNames, sheetDataSet };
+}
+
+function readAlternateUrls(
+    r: XmlReader,
+    tag: XmlStartTag,
+    partPath: string,
+): ExternalBookAlternateUrls {
+    const driveId = tag.attr('driveId');
+    const itemId = tag.attr('itemId');
+    let absoluteUrl: ExternalBookAlternateUrl | undefined;
+    let relativeUrl: ExternalBookAlternateUrl | undefined;
+
+    function readUrl(child: XmlStartTag): ExternalBookAlternateUrl {
+        // [MS-XLSX] §5.34 固定导入 Transitional 关系命名空间，与主元素的命名空间无关。
+        const context = `<xxl21:${child.name}>`;
+        const rId = readRequiredRelId(child, OFFICE_REL_NS, context, partPath);
+        if (r.readSimpleText() !== '') {
+            throw new XlsxError(
+                'INVALID_EXTERNAL_LINK',
+                `Expected empty ${context} in ${partPath}`,
+                {
+                    path: partPath,
+                },
+            );
+        }
+        return { rId };
+    }
+
+    r.readChildren((child) => {
+        if (child.namespace === XXL21 && relativeUrl === undefined) {
+            if (child.name === 'absoluteUrl' && absoluteUrl === undefined) {
+                absoluteUrl = readUrl(child);
+                return;
+            }
+            if (child.name === 'relativeUrl') {
+                relativeUrl = readUrl(child);
+                return;
+            }
+        }
+        throw new XlsxError(
+            'INVALID_EXTERNAL_LINK',
+            `Unexpected or duplicate <${child.name}> in <xxl21:alternateUrls> in ${partPath}`,
+            { path: partPath },
+        );
+    });
+    return { driveId, itemId, absoluteUrl, relativeUrl };
 }
 
 function readExternalSheetNames(

@@ -2664,19 +2664,29 @@ describe('integration: XLSX fixtures', () => {
         expect(custom?.xmlDocument().root.name).toBe('Properties');
     });
 
-    it('reads external-links.xlsx (xl/externalLinks/externalLink1.xml & workbook externalReferences)', () => {
-        const wb = openWorkbook(loadFixture('excel-native/workbook/external-links.xlsx'));
+    it('读取外部工作簿的主路径与替代路径引用，移除替代声明不影响缓存', () => {
+        const bytes = loadFixture('excel-native/workbook/external-links.xlsx');
+        const wb = openWorkbook(bytes);
 
         expect(wb.parts.workbook.externalReferences).toEqual([{ rId: 'rId2' }]);
         const links = wb.parts.externalLinks();
         expect(links).toHaveLength(1);
 
         const link = links[0];
-        expect(link?.path).toBe('/xl/externalLinks/externalLink1.xml');
-        expect(link?.ddeLink).toBeUndefined();
-        expect(link?.oleLink).toBeUndefined();
-        expect(link?.externalBook).toEqual({
+        assert.isDefined(link);
+        expect(link.path).toBe('/xl/externalLinks/externalLink1.xml');
+        expect(link.ddeLink).toBeUndefined();
+        expect(link.oleLink).toBeUndefined();
+        const book = link.externalBook;
+        assert.isDefined(book);
+        expect(book).toStrictEqual({
             rId: 'rId1',
+            alternateUrls: {
+                driveId: undefined,
+                itemId: undefined,
+                absoluteUrl: { rId: 'rId2' },
+                relativeUrl: undefined,
+            },
             sheetNames: [{ val: 'Sheet1' }],
             definedNames: [
                 { name: 'ExternalRate', refersTo: "='Sheet1'!$A$1", sheetId: undefined },
@@ -2698,11 +2708,27 @@ describe('integration: XLSX fixtures', () => {
                 },
             ],
         });
-        expect(link?.rawPart.relationship('rId1')).toMatchObject({
+        expect(link.rawPart.relationship(book.rId)).toMatchObject({
             target: 'extsource.xlsx',
             targetMode: 'External',
         });
-        expect(link?.xmlDocument().root.name).toBe('externalLink');
+        assert.isDefined(book.alternateUrls);
+        assert.isDefined(book.alternateUrls.absoluteUrl);
+        expect(link.rawPart.relationship(book.alternateUrls.absoluteUrl.rId)?.target).toBe(
+            '/fixture/extsource.xlsx',
+        );
+        expect(link.xmlDocument().root.name).toBe('externalLink');
+
+        const files = unzipSync(bytes);
+        const key = 'xl/externalLinks/externalLink1.xml';
+        const xml = files[key];
+        assert.isDefined(xml);
+        files[key] = strToU8(
+            strFromU8(xml).replace(/<xxl21:alternateUrls>.*?<\/xxl21:alternateUrls>/s, ''),
+        );
+        const [control] = openWorkbook(zipSync(files)).parts.externalLinks();
+        expect(control?.rawPart.relationship('rId2')?.target).toBe('/fixture/extsource.xlsx');
+        expect(control?.externalBook).toStrictEqual({ ...book, alternateUrls: undefined });
     });
 
     it('reads chart-sheet.xlsx and excel-native/workbook/sheets-and-chart-tabs.xlsx (Chartsheet facade & activeSheet)', () => {

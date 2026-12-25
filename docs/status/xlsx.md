@@ -69,6 +69,6 @@
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 外部链接与数据连接（`externalLinks` / `connections` / `queryTables`） | ✅ | — | 外部链接替代绝对路径未建模 |
+| 外部链接与数据连接（`externalLinks` / `connections` / `queryTables`） | ✅ | — | 保留外部工作簿的主引用与替代 URL 引用，不访问外部路径 |
 | XML 映射与单格绑定（`xmlMaps` / `singleXmlCells`） | ✅ | — | — |
 | 其余扩展部件（宏表 / 对话框表 / 数据模型 / 智能标记 / Web 发布 / 调查表 / Python） | ⬜ | — | 未建模，可通过 `rawPackage` / `xmlDocument()` 检查 |
