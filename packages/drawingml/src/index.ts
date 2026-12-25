@@ -168,6 +168,7 @@ export {
 export type { PartDiagnostic, PartDiagnosticCode } from './common/diagnostics.js';
 export { PartStore } from './common/part-store.js';
 export type { DiagnosticPart } from './common/part-store.js';
+export { readDrawingExtLst } from './common/ext-lst.js';
 export type { DrawingExtension, UnknownDrawingExtension } from './common/ext-lst.js';
 export {
     DRAWINGML_DIAGRAM_NS,
@@ -315,6 +316,7 @@ export type {
     DrawingShapeStyle,
     DrawingStyleMatrixReference,
 } from './main/shape-style.js';
+export { readBodyPr as readDrawingTextBodyPr } from './main/text-body-properties.js';
 export type {
     DrawingPresetTextWarp,
     DrawingTextAutofit,

@@ -231,6 +231,7 @@ export interface DrawingGroupShapeProperties {
     readonly fill: DrawingFill | undefined;
     readonly effectLst: DrawingEffectList | undefined;
     readonly scene3d: DrawingScene3D | undefined;
+    readonly extLst: readonly DrawingExtension[];
 }
 
 /** 在 a:effectLst 开始标签处读取效果列表，复用宿主错误码与路径。 @public */
@@ -1140,6 +1141,7 @@ export function readDrawingGroupShapeProperties(
     let fill: DrawingFill | undefined;
     let effectLst: DrawingEffectList | undefined;
     let scene3d: DrawingScene3D | undefined;
+    let extLst: readonly DrawingExtension[] = [];
     // CT_GroupShapeProperties 顺序：1=xfrm, 2=EG_FillProperties, 3=(effectLst|effectDag), 4=scene3d, 5=extLst
     let stage = 0;
 
@@ -1211,8 +1213,9 @@ export function readDrawingGroupShapeProperties(
                 );
             }
             stage = 5;
+            extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
         }
     });
 
-    return { bwMode, xfrm, fill, effectLst, scene3d };
+    return { bwMode, xfrm, fill, effectLst, scene3d, extLst };
 }

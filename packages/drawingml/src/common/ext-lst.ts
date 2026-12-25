@@ -24,6 +24,7 @@ export type DrawingExtension = UnknownDrawingExtension;
  * 流式读取 `<extLst>` 内的 `<ext>` 列表：
  * - `requireUri = true` 对应 `CT_OfficeArtExtensionList`（`dml-main.xsd` 要求 `uri` 必填）；
  * - `requireUri = false` 对应 `CT_ExtensionList`（`dml-chart.xsd` 中 `uri` 可选）。
+ * @public
  */
 export function readDrawingExtLst<T = never>(
     r: XmlReader,

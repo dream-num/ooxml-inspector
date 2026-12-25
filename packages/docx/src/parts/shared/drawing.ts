@@ -6,20 +6,36 @@ import {
     DRAWINGML_MAIN_STRICT_NS,
     type DrawingBlipFill,
     type DrawingCoordinate,
+    type DrawingExtension,
+    type DrawingGroupShapeProperties,
     DrawingMlError,
+    type DrawingNonVisualConnectorProps,
     type DrawingNonVisualGraphicFrameProps,
+    type DrawingNonVisualGroupShapeProps,
     type DrawingNonVisualPictureProps,
     type DrawingNonVisualProps,
+    type DrawingNonVisualShapeProps,
     type DrawingPoint2D,
     type DrawingShapeProperties,
+    type DrawingShapeStyle,
     type DrawingSize2D,
+    type DrawingTextBodyPr,
+    type DrawingTransform2D,
     parseDrawingCoordinate,
     readDrawingBlipFill,
+    readDrawingExtLst,
+    readDrawingGroupShapeProperties,
+    readDrawingNonVisualConnectorProps,
     readDrawingNonVisualGraphicFrameProps,
+    readDrawingNonVisualGroupShapeProps,
     readDrawingNonVisualPictureProps,
+    readDrawingNonVisualShapeProps,
     readDrawingPoint2D,
     readDrawingShapeProperties,
+    readDrawingShapeStyle,
     readDrawingSize2D,
+    readDrawingTextBodyPr,
+    readDrawingTransform2D,
     readNonVisualDrawingProps,
 } from '@ooxml-inspector/drawingml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
@@ -27,14 +43,20 @@ import {
     OFFICE_REL_NS,
     PIC_NS,
     PIC_STRICT_NS,
+    WNE_NS,
+    WPG_NS,
+    WPS_NS,
     WP_NS,
     WP_STRICT_NS,
 } from '../../common/namespace.js';
 import { parseDecimalNumber, parseOnOff } from '../../common/xml-attr.js';
 import { DocxError } from '../../errors.js';
+import { type BodyBlock, readBlockContainer } from './block.js';
 import { type WordHost, invalid, isAlternateContent } from './reader.js';
 
 const MAX_MCE_DEPTH = 32;
+const MAX_DRAWING_DEPTH = 32;
+const MAX_GROUP_DEPTH = 32;
 
 export interface AlternateContent<T> {
     readonly choices: readonly (T & {
@@ -53,12 +75,69 @@ export interface WordPicture {
     readonly spPr: DrawingShapeProperties;
 }
 
+/** 首框保存整条文本流，省略 id 时不补零。 @public */
+export interface WordTextbox {
+    readonly id: number | undefined;
+    /** 各内容容器按声明顺序占用的块数，区分省略与显式空容器。 */
+    readonly txbxContent: readonly { readonly namespace: string; readonly blockCount: number }[];
+    readonly blocks: readonly BodyBlock[];
+    readonly extLst: readonly DrawingExtension[] | undefined;
+}
+
+/** 后续框仅记录文本流标识和序号，不解析首框。 @public */
+export interface WordLinkedTextbox {
+    readonly id: number;
+    readonly seq: number;
+    readonly extLst: readonly DrawingExtension[] | undefined;
+}
+
+/** 普通形状与连接符的非视觉属性二选一，首框与后续框互斥。 @public */
+export interface WordprocessingShape {
+    readonly normalEastAsianFlow: boolean | undefined;
+    readonly cNvPr: DrawingNonVisualProps | undefined;
+    readonly cNvSpPr: DrawingNonVisualShapeProps | undefined;
+    readonly cNvCnPr: DrawingNonVisualConnectorProps | undefined;
+    readonly spPr: DrawingShapeProperties;
+    readonly style: DrawingShapeStyle | undefined;
+    readonly extLst: readonly DrawingExtension[] | undefined;
+    readonly txbx: WordTextbox | undefined;
+    readonly linkedTxbx: WordLinkedTextbox | undefined;
+    readonly bodyPr: DrawingTextBodyPr;
+}
+
+/** 组合成员中的图形框，保留自身变换与图形载荷。 @public */
+export interface WordGraphicFrame {
+    readonly cNvPr: DrawingNonVisualProps;
+    readonly cNvFrPr: DrawingNonVisualGraphicFrameProps;
+    readonly xfrm: DrawingTransform2D;
+    readonly graphic: WordGraphic;
+    readonly extLst: readonly DrawingExtension[] | undefined;
+}
+
+/** 组合的直属成员，不展开内层组合。 @public */
+export type WordGroupItem =
+    | { readonly type: 'shape'; readonly shape: WordprocessingShape }
+    | { readonly type: 'group'; readonly group: WordprocessingGroup }
+    | { readonly type: 'picture'; readonly picture: WordPicture }
+    | { readonly type: 'graphicFrame'; readonly graphicFrame: WordGraphicFrame };
+
+/** wpg:wgp 与内层 wpg:grpSp 共用的组合声明。 @public */
+export interface WordprocessingGroup {
+    readonly cNvPr: DrawingNonVisualProps | undefined;
+    readonly cNvGrpSpPr: DrawingNonVisualGroupShapeProps;
+    readonly grpSpPr: DrawingGroupShapeProperties;
+    readonly items: readonly WordGroupItem[];
+    readonly extLst: readonly DrawingExtension[] | undefined;
+}
+
 /**
- * a:graphicData 的直接载荷，关系标识相对当前宿主 Part。
+ * a:graphicData 的直接载荷，已建模载荷至多一项，关系标识相对当前宿主 Part。
  * @public
  */
 export interface WordGraphic {
     readonly uri: string;
+    readonly shape?: WordprocessingShape;
+    readonly group?: WordprocessingGroup;
     readonly picture: WordPicture | undefined;
     readonly chartRId: string | undefined;
     readonly chartExRId: string | undefined;
@@ -310,10 +389,18 @@ class DrawingReader {
     }
 
     /** 只跳过扩展命名空间。宿主和绘图的已知命名空间须符合当前位置。 */
-    private children(ns: string, visit: (tag: XmlStartTag) => void) {
+    private children(ns: string | readonly string[], visit: (tag: XmlStartTag) => void) {
         this.r.readChildren((child) => {
-            if (child.namespace === ns) visit(child);
+            if (
+                typeof ns === 'string'
+                    ? child.namespace === ns
+                    : child.namespace && ns.includes(child.namespace)
+            )
+                visit(child);
             else if (
+                child.namespace === WPS_NS ||
+                child.namespace === WPG_NS ||
+                child.namespace === WNE_NS ||
                 child.namespace === this.wp ||
                 child.namespace === this.a ||
                 child.namespace === this.pic ||
@@ -479,37 +566,273 @@ class DrawingReader {
         };
     }
 
-    private graphic(): WordGraphic {
+    private extensions(ns: string) {
+        return readDrawingExtLst(
+            this.r,
+            this.a,
+            true,
+            'INVALID_DRAWING',
+            this.host.partPath,
+            undefined,
+            ns,
+        );
+    }
+
+    private textboxId(tag: XmlStartTag, name: 'id' | 'seq') {
+        const value = unsignedAttr(this.host, tag, name);
+        if (value !== undefined && value > 65535)
+            invalid(this.host, `Out-of-range ${tag.name}/@${name}`);
+        return value;
+    }
+
+    private linkedTextbox(tag: XmlStartTag, ns: string): WordLinkedTextbox {
+        const id = this.required(this.textboxId(tag, 'id'), 'linkedTxbx/@id');
+        const seq = this.required(this.textboxId(tag, 'seq'), 'linkedTxbx/@seq');
+        let extLst: WordLinkedTextbox['extLst'];
+        this.children(ns, (child) => {
+            if (child.name !== 'extLst' || extLst)
+                invalid(this.host, `Unexpected <${child.name}> in linkedTxbx`);
+            extLst = this.extensions(ns);
+        });
+        return { id, seq, extLst };
+    }
+
+    private textbox(tag: XmlStartTag, ns: string, groupDepth: number): WordTextbox {
+        const { r, host } = this;
+        const id = this.textboxId(tag, 'id');
+        let extLst: WordTextbox['extLst'];
+        const txbxContent: WordTextbox['txbxContent'][number][] = [];
+        const blocks: BodyBlock[] = [];
+        // 微软扩展可依次声明 w 和 wne。Word 重存的 Strict wp:txbx 也使用 wne。
+        const primary = ns === WPS_NS ? host.ns : this.wp;
+        this.children([ns, primary, WNE_NS], (child) => {
+            const namespace = child.namespace;
+            if (!extLst && namespace === ns && child.name === 'extLst') {
+                extLst = this.extensions(ns);
+                return;
+            }
+            const first = txbxContent[0];
+            const primaryContent = namespace === primary && !first;
+            const wneContent =
+                namespace === WNE_NS &&
+                (ns === WPS_NS || host.isStrict) &&
+                (!first ||
+                    (ns === WPS_NS && txbxContent.length === 1 && first.namespace === primary));
+            if (extLst || child.name !== 'txbxContent' || (!primaryContent && !wneContent))
+                invalid(host, `Unexpected <${child.name}> in txbx`);
+            if (host.isStrict && namespace === host.ns)
+                host.ctx.warn('UNEXPECTED_ELEMENT', 'Strict w:txbxContent in wps:txbx', {
+                    element: 'txbxContent',
+                });
+            const content = readBlockContainer(
+                r,
+                { ...host, groupDepth, inDeletion: false },
+                'txbxContent',
+            );
+            txbxContent.push({ namespace, blockCount: content.blocks.length });
+            for (const block of content.blocks) blocks.push(block);
+        });
+        if (ns === this.wp && !txbxContent.length) invalid(host, 'Missing wp:txbxContent');
+        return { id, txbxContent, blocks, extLst };
+    }
+
+    private shape(tag: XmlStartTag, ns: string, groupDepth: number): WordprocessingShape {
+        const { r, a, host } = this;
+        const normalEastAsianFlow = bool(host, tag, 'normalEastAsianFlow');
+        let cNvPr: DrawingNonVisualProps | undefined;
+        let cNvSpPr: DrawingNonVisualShapeProps | undefined;
+        let cNvCnPr: DrawingNonVisualConnectorProps | undefined;
+        let spPr: DrawingShapeProperties | undefined;
+        let style: DrawingShapeStyle | undefined;
+        let extLst: WordprocessingShape['extLst'];
+        let txbx: WordTextbox | undefined;
+        let linkedTxbx: WordLinkedTextbox | undefined;
+        let bodyPr: DrawingTextBodyPr | undefined;
+        this.children(ns, (child) => {
+            const name = child.name;
+            if (!cNvSpPr && !cNvCnPr) {
+                if (name === 'cNvPr' && !cNvPr)
+                    cNvPr = readNonVisualDrawingProps(
+                        r,
+                        child,
+                        a,
+                        'INVALID_DRAWING',
+                        host.partPath,
+                    );
+                else if (name === 'cNvSpPr')
+                    cNvSpPr = readDrawingNonVisualShapeProps(
+                        r,
+                        child,
+                        a,
+                        'INVALID_DRAWING',
+                        host.partPath,
+                    );
+                else if (name === 'cNvCnPr')
+                    cNvCnPr = readDrawingNonVisualConnectorProps(
+                        r,
+                        child,
+                        a,
+                        'INVALID_DRAWING',
+                        host.partPath,
+                    );
+                else invalid(host, 'Expected cNvSpPr or cNvCnPr in wsp');
+            } else if (!spPr && name === 'spPr')
+                spPr = readDrawingShapeProperties(r, child, a, 'INVALID_DRAWING', host.ctx);
+            else if (spPr && !bodyPr && name === 'bodyPr')
+                bodyPr = readDrawingTextBodyPr(r, child, a, 'INVALID_DRAWING', host.partPath);
+            else if (!spPr || bodyPr || txbx || linkedTxbx)
+                invalid(host, `Unexpected <${name}> in wsp`);
+            else if (name === 'style' && !style && !extLst)
+                style = readDrawingShapeStyle(r, a, 'INVALID_DRAWING', host.partPath);
+            else if (name === 'extLst' && !extLst) extLst = this.extensions(ns);
+            else if (name === 'txbx') txbx = this.textbox(child, ns, groupDepth);
+            else if (name === 'linkedTxbx') linkedTxbx = this.linkedTextbox(child, ns);
+            else invalid(host, `Unexpected <${name}> in wsp`);
+        });
+        if (!cNvSpPr && !cNvCnPr) invalid(host, 'Missing cNvSpPr or cNvCnPr in wsp');
+        return {
+            normalEastAsianFlow,
+            cNvPr,
+            cNvSpPr,
+            cNvCnPr,
+            spPr: this.required(spPr, 'spPr'),
+            style,
+            extLst,
+            txbx,
+            linkedTxbx,
+            bodyPr: this.required(bodyPr, 'bodyPr'),
+        };
+    }
+
+    private graphicFrame(ns: string, groupDepth: number): WordGraphicFrame {
+        const { r, a, host } = this;
+        let cNvPr: DrawingNonVisualProps | undefined;
+        let cNvFrPr: DrawingNonVisualGraphicFrameProps | undefined;
+        let xfrm: DrawingTransform2D | undefined;
+        let graphic: WordGraphic | undefined;
+        let extLst: WordGraphicFrame['extLst'];
+        this.children([ns, a], (tag) => {
+            if (tag.namespace === a) {
+                if (tag.name !== 'graphic' || !xfrm || graphic)
+                    invalid(host, `Unexpected <a:${tag.name}> in graphicFrame`);
+                graphic = this.graphic(groupDepth);
+            } else if (tag.name === 'cNvPr' && !cNvPr)
+                cNvPr = readNonVisualDrawingProps(r, tag, a, 'INVALID_DRAWING', host.partPath);
+            else if (tag.name === 'cNvFrPr' && cNvPr && !cNvFrPr)
+                cNvFrPr = readDrawingNonVisualGraphicFrameProps(
+                    r,
+                    tag,
+                    a,
+                    'INVALID_DRAWING',
+                    host.partPath,
+                );
+            else if (tag.name === 'xfrm' && cNvFrPr && !xfrm)
+                xfrm = readDrawingTransform2D(r, tag, a, 'INVALID_DRAWING', host.partPath);
+            else if (tag.name === 'extLst' && graphic && !extLst) extLst = this.extensions(ns);
+            else invalid(host, `Unexpected <${tag.name}> in graphicFrame`);
+        });
+        return {
+            cNvPr: this.required(cNvPr, 'cNvPr'),
+            cNvFrPr: this.required(cNvFrPr, 'cNvFrPr'),
+            xfrm: this.required(xfrm, 'xfrm'),
+            graphic: this.required(graphic, 'a:graphic'),
+            extLst,
+        };
+    }
+
+    private group(ns: string, depth: number): WordprocessingGroup {
+        const { r, a, host } = this;
+        if (depth > MAX_GROUP_DEPTH) invalid(host, 'Group nesting exceeds 32 levels');
+        const shapeNs = ns === WPG_NS ? WPS_NS : this.wp;
+        let cNvPr: DrawingNonVisualProps | undefined;
+        let cNvGrpSpPr: DrawingNonVisualGroupShapeProps | undefined;
+        let grpSpPr: DrawingGroupShapeProperties | undefined;
+        let extLst: WordprocessingGroup['extLst'];
+        const items: WordGroupItem[] = [];
+        this.children([ns, shapeNs, this.pic], (tag) => {
+            const { namespace, name } = tag;
+            if (namespace === ns && name === 'cNvPr' && !cNvPr && !cNvGrpSpPr)
+                cNvPr = readNonVisualDrawingProps(r, tag, a, 'INVALID_DRAWING', host.partPath);
+            else if (namespace === ns && name === 'cNvGrpSpPr' && !cNvGrpSpPr)
+                cNvGrpSpPr = readDrawingNonVisualGroupShapeProps(
+                    r,
+                    tag,
+                    a,
+                    'INVALID_DRAWING',
+                    host.partPath,
+                );
+            else if (namespace === ns && name === 'grpSpPr' && cNvGrpSpPr && !grpSpPr)
+                grpSpPr = readDrawingGroupShapeProperties(
+                    r,
+                    tag,
+                    a,
+                    'INVALID_DRAWING',
+                    host.partPath,
+                );
+            else if (!grpSpPr || extLst) invalid(host, `Unexpected <${name}> in group`);
+            else if (namespace === shapeNs && name === 'wsp')
+                items.push({ type: 'shape', shape: this.shape(tag, shapeNs, depth) });
+            else if (namespace === this.pic && name === 'pic')
+                items.push({ type: 'picture', picture: this.picture() });
+            else if (namespace === ns && name === 'grpSp')
+                items.push({ type: 'group', group: this.group(ns, depth + 1) });
+            else if (namespace === ns && name === 'graphicFrame')
+                items.push({ type: 'graphicFrame', graphicFrame: this.graphicFrame(ns, depth) });
+            else if (namespace === ns && name === 'extLst') extLst = this.extensions(ns);
+            else if (namespace !== this.wp || name !== 'contentPart')
+                invalid(host, `Unexpected <${name}> in group`);
+        });
+        return {
+            cNvPr,
+            cNvGrpSpPr: this.required(cNvGrpSpPr, 'cNvGrpSpPr'),
+            grpSpPr: this.required(grpSpPr, 'grpSpPr'),
+            items,
+            extLst,
+        };
+    }
+
+    private graphic(groupDepth = this.host.groupDepth ?? 0): WordGraphic {
         let graphic: WordGraphic | undefined;
         this.children(this.a, (tag) => {
             if (graphic || tag.name !== 'graphicData')
                 invalid(this.host, `Unexpected <a:${tag.name}> in a:graphic`);
             const uri = token(this.required(tag.attr('uri'), 'graphicData/@uri'));
+            let shape: WordprocessingShape | undefined;
+            let group: WordprocessingGroup | undefined;
             let picture: WordPicture | undefined;
             let chartRId: string | undefined;
             let chartExRId: string | undefined;
             this.r.readChildren((item) => {
-                if (item.namespace === this.pic && item.name === 'pic') {
-                    if (picture) invalid(this.host, 'Duplicate <pic:pic>');
-                    picture = this.picture();
-                } else if (
-                    item.name === 'chart' &&
-                    (item.namespace === this.chart || item.namespace === DRAWINGML_CHART_EX_NS)
-                ) {
-                    const extended = item.namespace === DRAWINGML_CHART_EX_NS;
+                const { name, namespace } = item;
+                const isShape = name === 'wsp' && (namespace === WPS_NS || namespace === this.wp);
+                const isGroup = name === 'wgp' && (namespace === WPG_NS || namespace === this.wp);
+                const isPicture = name === 'pic' && namespace === this.pic;
+                const isChart =
+                    name === 'chart' &&
+                    (namespace === this.chart || namespace === DRAWINGML_CHART_EX_NS);
+                if (!isShape && !isGroup && !isPicture && !isChart) return;
+                if (picture || shape || group || chartRId || chartExRId)
+                    invalid(this.host, 'Multiple modeled payloads in a:graphicData');
+                if (isShape) shape = this.shape(item, namespace, groupDepth);
+                else if (isGroup) group = this.group(namespace, groupDepth + 1);
+                else if (isPicture) picture = this.picture();
+                else if (isChart) {
+                    const extended = namespace === DRAWINGML_CHART_EX_NS;
                     const id = item.attr('id', extended ? OFFICE_REL_NS : this.host.relNs);
                     if (id === undefined || !token(id)) invalid(this.host, 'Missing chart/@r:id');
-                    if (extended) {
-                        if (chartExRId !== undefined) invalid(this.host, 'Duplicate <cx:chart>');
-                        chartExRId = id;
-                    } else {
-                        if (chartRId !== undefined) invalid(this.host, 'Duplicate <c:chart>');
-                        chartRId = id;
-                    }
-                    this.empty(item.namespace);
+                    if (extended) chartExRId = id;
+                    else chartRId = id;
+                    this.empty(namespace);
                 }
             });
-            graphic = { uri, picture, chartRId, chartExRId };
+            graphic = {
+                uri,
+                ...(shape && { shape }),
+                ...(group && { group }),
+                picture,
+                chartRId,
+                chartExRId,
+            };
         });
         return this.required(graphic, 'a:graphicData');
     }
@@ -588,12 +911,13 @@ class DrawingReader {
         };
     }
 
-    drawing(depth: number): WordDrawing {
+    drawing(): WordDrawing {
+        const depth = this.host.mceDepth ?? 0;
         const items: WordDrawingItem[] = [];
         this.r.readChildren((tag) => {
             if (isAlternateContent(tag)) {
                 const branches = readAlternateContent(this.r, this.host, tag, depth, (next) =>
-                    this.drawing(next),
+                    new DrawingReader(this.r, { ...this.host, mceDepth: next }).drawing(),
                 );
                 items.push({ type: 'alternateContent', ...branches });
             } else if (
@@ -615,7 +939,9 @@ class DrawingReader {
 
 export function readWordDrawing(r: XmlReader, host: WordHost, depth = 0): WordDrawing {
     try {
-        return new DrawingReader(r, host).drawing(depth);
+        const drawingDepth = (host.drawingDepth ?? 0) + 1;
+        if (drawingDepth > MAX_DRAWING_DEPTH) invalid(host, 'Drawing nesting exceeds 32 levels');
+        return new DrawingReader(r, { ...host, drawingDepth, mceDepth: depth }).drawing();
     } catch (error) {
         if (error instanceof DrawingMlError)
             throw new DocxError(host.errorCode, error.message, {

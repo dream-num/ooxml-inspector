@@ -1,5 +1,8 @@
 import { office, strictOffice } from './package.js';
 
+export const wps = 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape';
+export const wpg = 'http://schemas.microsoft.com/office/word/2010/wordprocessingGroup';
+export const wne = 'http://schemas.microsoft.com/office/word/2006/wordml';
 export const cx = 'http://schemas.microsoft.com/office/drawing/2014/chartex';
 export const relNs = office.slice(0, -'/officeDocument'.length);
 export const strictRelNs = strictOffice.slice(0, -'/officeDocument'.length);
@@ -10,6 +13,7 @@ export function namespaces(strict = false) {
         : 'http://schemas.openxmlformats.org/drawingml/2006';
     return `xmlns:wp="${base}/wordprocessingDrawing" xmlns:a="${base}/main" xmlns:pic="${base}/picture"
         xmlns:c="${base}/chart" xmlns:cx="${cx}" xmlns:old="${relNs}" xmlns:r="${strict ? strictRelNs : relNs}"
+        xmlns:wps="${wps}" xmlns:wpg="${wpg}" xmlns:wne="${wne}"
         xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"`;
 }
@@ -36,4 +40,16 @@ export function anchor(wrap = '<wp:wrapNone/>', payload = '') {
 
 export function alternate(choice: string, fallback?: string) {
     return `<mc:AlternateContent><mc:Choice Requires="w">${choice}</mc:Choice>${fallback === undefined ? '' : `<mc:Fallback>${fallback}</mc:Fallback>`}</mc:AlternateContent>`;
+}
+
+export function shape(content = '') {
+    return `<wps:wsp><wps:cNvSpPr/><wps:spPr/>${content}<wps:bodyPr/></wps:wsp>`;
+}
+
+export function group(items = '', name = 'wgp') {
+    return `<wpg:${name}><wpg:cNvGrpSpPr/><wpg:grpSpPr/>${items}</wpg:${name}>`;
+}
+
+export function textbox(blocks: string) {
+    return `<wps:txbx><w:txbxContent>${blocks}</w:txbxContent></wps:txbx>`;
 }

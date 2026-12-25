@@ -137,6 +137,7 @@ const CHILD_ORDER = new Map<string, number>([
     ['extLst', 5],
 ]);
 
+/** 读取宿主或 DrawingML 文本体中的 CT_TextBodyProperties。 @public */
 export function readBodyPr(
     r: XmlReader,
     tag: XmlStartTag,
