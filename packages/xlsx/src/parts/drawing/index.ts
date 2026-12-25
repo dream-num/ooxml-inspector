@@ -50,6 +50,7 @@ import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { MC_NS, readAlternatives } from '../shared/mce.js';
 
+export const TIMESLICER_NS = 'http://schemas.microsoft.com/office/drawing/2012/timeslicer';
 export const SLICER_NS = 'http://schemas.microsoft.com/office/drawing/2010/slicer';
 export { XDR_NS, XDR_STRICT_NS } from '../shared/drawing-marker.js';
 export type { DrawingMarker } from '../shared/drawing-marker.js';
@@ -75,12 +76,19 @@ export interface DrawingSlicer {
     readonly extLst: readonly UnknownExtension[];
 }
 
-/** 图形载荷的 URI、图表关系和切片器视图引用。 @public */
+/** 图形框架中的时间线名称和扩展（[MS-XLSX] §2.6.139）。 @public */
+export interface DrawingTimeSlicer {
+    readonly name: string;
+    readonly extLst: readonly UnknownExtension[];
+}
+
+/** 图形载荷的 URI、图表关系、切片器与时间线引用。 @public */
 export interface DrawingGraphic {
     readonly uri: string;
     readonly chartRId: string | undefined;
     readonly chartExRId: string | undefined;
     readonly slicers: readonly DrawingSlicer[];
+    readonly timeSlicers: readonly DrawingTimeSlicer[];
 }
 
 /**
@@ -999,18 +1007,26 @@ function readGraphicFrame(
     };
 }
 
-function readSlicer(r: XmlReader, tag: XmlStartTag, path: string): DrawingSlicer {
+function readViewReference(r: XmlReader, tag: XmlStartTag, path: string) {
     const invalid = (reason: string) =>
-        new XlsxError('INVALID_DRAWING', `${reason} in <sle:slicer> in ${path}`, { path });
+        new XlsxError('INVALID_DRAWING', `${reason} in <${tag.name}> in ${path}`, { path });
     const name = tag.attr('name');
     if (name === undefined) throw invalid('Missing required name');
     let extLst: readonly UnknownExtension[] | undefined;
     r.readChildren((child) => {
-        if (child.namespace !== SLICER_NS) return;
+        if (child.namespace !== tag.namespace) return;
         if (child.name !== 'extLst' || extLst !== undefined) {
-            throw invalid(`Unexpected or duplicate <sle:${child.name}>`);
+            throw invalid(`Unexpected or duplicate <${child.name}>`);
         }
-        extLst = readExtLst(r, (ns) => ns === DRAWINGML_MAIN_NS, 'INVALID_DRAWING', path);
+        // 时间线扩展既可使用 §5.7 导入的主命名空间，也可使用 Strict 的绘图命名空间。
+        extLst = readExtLst(
+            r,
+            (ns) =>
+                ns === DRAWINGML_MAIN_NS ||
+                (tag.namespace === TIMESLICER_NS && ns === DRAWINGML_MAIN_STRICT_NS),
+            'INVALID_DRAWING',
+            path,
+        );
         if (extLst.some((ext) => ext.uri === undefined)) throw invalid('Missing uri on <a:ext>');
     });
     return { name, extLst: extLst ?? [] };
@@ -1040,9 +1056,14 @@ function readGraphic(r: XmlReader, ns: DrawingNsContext, partPath: string): Draw
         let chartRId: string | undefined;
         let chartExRId: string | undefined;
         const slicers: DrawingSlicer[] = [];
+        const timeSlicers: DrawingTimeSlicer[] = [];
         r.readChildren((sub) => {
+            if (sub.name === 'timeslicer' && sub.namespace === TIMESLICER_NS) {
+                timeSlicers.push(readViewReference(r, sub, partPath));
+                return;
+            }
             if (sub.name === 'slicer' && sub.namespace === SLICER_NS) {
-                slicers.push(readSlicer(r, sub, partPath));
+                slicers.push(readViewReference(r, sub, partPath));
                 return;
             }
             if (sub.name !== 'chart') return;
@@ -1072,7 +1093,7 @@ function readGraphic(r: XmlReader, ns: DrawingNsContext, partPath: string): Draw
                 chartRId = id;
             }
         });
-        graphic = { uri: trimXmlWs(uri), chartRId, chartExRId, slicers };
+        graphic = { uri: trimXmlWs(uri), chartRId, chartExRId, slicers, timeSlicers };
     });
 
     if (graphic === undefined) {

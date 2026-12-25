@@ -40,6 +40,8 @@
     - `http://schemas.microsoft.com/office/drawing/2010/slicer`（`sle:slicer` 载荷命名空间）
     - `http://schemas.microsoft.com/office/drawingml/2010/slicer`（MS-XLSX §2.2.4.2 规范声明 URI）
     - `http://schemas.microsoft.com/office/drawing/2012/slicer`（Excel 原生表格切片器 `Requires="sle15"`）
+  - **时间线**：
+    - `http://schemas.microsoft.com/office/drawing/2012/timeslicer`（[时间线图框](../parts/timelines.md)的 `tsle:timeslicer` 载荷和 `Requires="tsle"`）
   - **DrawingML 2010（`a14`）**：
     - `http://schemas.microsoft.com/office/drawing/2010/main`（Excel 原生复选框锚点与透视表切片器 `Requires="a14"`）。纳入该 URI 仅表示支持读取对应 `Choice` 内的 `xdr:` 锚点与已建模对象，未建模的 `a14` 私有子元素仍经所属 Part 的 `xmlDocument()` 查看。
 

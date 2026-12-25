@@ -24,6 +24,7 @@
   - 按第 2 级以 XSD 为准，保留有符号的最大排名、区域标记和文本，不收紧 Office 的数值范围、字符长度、区域列表和矩阵规模。未在 Excel 重存这些边界。
 - **透视缓存扩展（`PivotCacheDefinitionPart.extLst`）**：
   - `pivotCacheDefinition` 保留切片器缓存关联的 `pivotCacheId` 与四个可选布尔属性（与工作簿 `cacheId` 独立）。
+  - [时间线扩展](./timelines.md) `timelinePivotCacheDefinition` 保留 `timelineData` 和省略状态。
   - [`cacheVersionInfo`](../../../research/xlsx/pivot-cache-version.md) 按样张中的 URI 识别，分别保留刷新所需的 `requiredFeature` 和上次刷新使用的 `lastRefreshFeature`。两组名称均可为空，保留重复项和空白。后一组出现后不再接受前一组。读取时不据此补全 `refreshOnLoad`。
   - [`dataSourceClean`](../../../research/xlsx/pivot-cache-data-source-clean.md) 保留 URI 与布尔声明：因 Excel 重存会将显式假值与空元素均改写为真，读取器区分缺失扩展（无条目）、空元素（保留条目且 `value: undefined`）与显式 `0`/`false`（`false`）；已知 URI 下须恰有一个目标元素，拒绝子元素与非布尔非空文本。该标记不能用来证明缓存记录已同步。
 

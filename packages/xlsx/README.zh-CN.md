@@ -155,6 +155,8 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 | `xl/pivotCache/pivotCacheRecords*.xml` | `wb.parts.pivotCacheRecords(cacheId)` | `PivotCacheRecordsPart` |
 | `xl/slicers/slicer*.xml` | `ws.parts.slicers()` | `SlicersPart` |
 | `xl/slicerCaches/slicerCache*.xml` | `wb.parts.slicerCaches()` | `SlicerCacheDefinitionPart` |
+| `xl/timelines/timeline*.xml` | `ws.parts.timelines()` | `TimelinesPart` |
+| `xl/timelineCaches/timelineCache*.xml` | `wb.parts.timelineCaches()` | `TimelineCacheDefinitionPart` |
 | `xl/comments*.xml` | `ws.parts.comments()` | `CommentsPart` |
 | `xl/drawings/vmlDrawing*.vml` | `ws.parts.legacyDrawing()` / `ws.parts.legacyDrawingHF()` / `cs.parts.legacyDrawingHF()` | `VmlDrawingPart` |
 | `xl/namedSheetViews/namedSheetView*.xml` | `ws.parts.namedSheetViews()` | `NamedSheetViewsPart` |

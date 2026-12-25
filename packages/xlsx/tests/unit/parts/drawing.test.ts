@@ -354,6 +354,23 @@ describe('绘图对象的兼容性分支', () => {
         expect(parseDrawingPart(makeDrawingPart(host(nest(group, 31)))).anchors).toHaveLength(1);
         expectDrawingError(host(nest(group)));
     });
+    it.each([true, false])('时间线扩展保留 DrawingML 子项且要求 URI，Strict=%s', (strict) => {
+        const time = 'http://schemas.microsoft.com/office/drawing/2012/timeslicer';
+        const xml = (attr: string) =>
+            wrap(
+                frame(
+                    `<t:timeslicer xmlns:t="${time}" name="D"><t:extLst><a:ext ${attr}><f:item/></a:ext></t:extLst></t:timeslicer>`,
+                    time,
+                ),
+                strict,
+            );
+        const obj = directAnchor(
+            parseDrawingPart(makeDrawingPart(xml('uri="e"'))).anchors[0],
+        ).object;
+        if (obj?.type !== 'graphicFrame') expect.fail('缺少图框');
+        expect(obj.graphic.timeSlicers[0]?.extLst[0]?.node.rawStr()).toContain('<f:item/>');
+        expectDrawingError(xml(''));
+    });
     function slicerFrame(body: string) {
         const xml = wrap(frame(body, slicerNs));
         const obj = directAnchor(parseDrawingPart(makeDrawingPart(xml)).anchors[0]).object;

@@ -1,10 +1,12 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import type { TimelinePivotCacheDefinitionExtension } from '../timelines/references.js';
 
 import {
     SPREADSHEET_STRICT_NS,
     X14,
+    X15,
     isSpreadsheetNs,
     isSpreadsheetTag,
 } from '../../common/namespace.js';
@@ -121,6 +123,7 @@ export interface PivotCacheDefinitionPart extends XmlPartModel {
         | undefined;
     readonly extLst: readonly (
         | UnknownExtension
+        | TimelinePivotCacheDefinitionExtension
         | X14PivotCacheDefinitionExtension
         | CacheVersionInfoExtension
         | DataSourceCleanExtension
@@ -246,14 +249,44 @@ function readCacheVersionInfo(r: XmlReader, path: string, uri: string): CacheVer
     return { type: 'cacheVersionInfo', uri, requiredFeature, lastRefreshFeature };
 }
 
+type DefinitionExtension = Exclude<PivotCacheDefinitionPart['extLst'][number], UnknownExtension>;
+
 function readDefinitionExtensions(r: XmlReader, path: string): PivotCacheDefinitionPart['extLst'] {
     const code = 'INVALID_PIVOT_CACHE_DEFINITION';
-    return readExtLst<PivotCacheDefinitionPart['extLst'][number]>(
+    return readExtLst<DefinitionExtension>(
         r,
         isSpreadsheetNs,
         code,
         path,
-        (reader, _tag, uri) => {
+        (reader, _tag, uri): DefinitionExtension | undefined => {
+            if (uri?.toUpperCase() === '{5DA0FC9A-693D-419C-AD59-312A39285967}') {
+                return readExtensionChild<TimelinePivotCacheDefinitionExtension>(
+                    reader,
+                    X15,
+                    'timelinePivotCacheDefinition',
+                    path,
+                    (tag) => {
+                        const timelineData = optionalAttr(tag, path)('timelineData', (raw) =>
+                            /^[ \t\r\n]*(?:1|true|0|false)[ \t\r\n]*$/.test(raw)
+                                ? parseXmlBoolean(raw)
+                                : undefined,
+                        );
+                        reader.readChildren((child) => {
+                            if (
+                                child.namespace === X15 ||
+                                child.namespace === X14 ||
+                                isSpreadsheetNs(child.namespace)
+                            )
+                                throw invalid(
+                                    path,
+                                    'Unexpected child of timelinePivotCacheDefinition',
+                                );
+                        });
+                        return { type: 'timelinePivotCacheDefinition', uri, timelineData };
+                    },
+                    code,
+                );
+            }
             if (uri?.toUpperCase() === '{9F748A41-CAEA-4470-BF7A-CE61E8FFA7F9}') {
                 return readExtensionChild(
                     reader,
