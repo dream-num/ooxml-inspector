@@ -35,9 +35,9 @@ Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，
   - `http://schemas.microsoft.com/office/drawing/2016/5/10/chartex`
   - `http://schemas.microsoft.com/office/drawing/2016/5/13/chartex`
 
-ChartEx 清单与 [XLSX 绘图对象门面](../xlsx/facade/drawing.md)一致。`Choice/@Requires` 按前缀绑定的 URI 匹配，前缀可重命名。2015 年和 2016 年的 URI 仅用于分支选择，`<cx:chart>` 载荷仍只按 MS-ODRAWXML §5.22 的 2014 年命名空间读取（见[Excel 绘图分支调研](../../research/xlsx/drawing-alternatives.md)）。
+ChartEx 清单与 [XLSX 绘图对象门面](../xlsx/facade/drawing.md)一致。`Choice/@Requires` 按前缀绑定的 URI 匹配，前缀可重命名。2015 年和 2016 年的 URI 仅用于分支选择，`<cx:chart>` 载荷仍只按 MS-ODRAWXML §5.22 的 2014 年命名空间读取（2014 载荷与 `cx1` 实测见[Excel 绘图分支调研](../../research/xlsx/drawing-alternatives.md)）。
 
-若 `Requires` 包含不支持的命名空间（如 `p14`、`a14`、`asvg`），继续检查后续分支。需要检查未命中分支时，经各容器 `.parts` 下的 `cSld.spTree` 或容器的 `xmlDocument()` 读取。`slide.parts.chartExs()` 仍按声明顺序收集全部分支的扩展图表。
+若 `Requires` 包含不支持的命名空间（如 `p14`、`a14`、`asvg`），继续检查后续分支。需要检查未命中分支时，经各容器 `.parts` 下的 `cSld.spTree` 或容器的 `xmlDocument()` 读取。
 
 ## 3. 核心 API 契约
 

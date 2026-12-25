@@ -229,7 +229,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 - **SmartArt** 通过 `r:dm`、`r:lo`、`r:cs`、`r:qs` 分别读取数据、布局、配色和快速样式。缺少 `r:dm` 时幻灯片解析失败。每缺少一个布局、配色或样式属性，就记录一条 `MISSING_REQUIRED_ATTRIBUTE` 诊断，对应列表跳过该项。请通过 `GraphicFrameObject.graphic.diagramRelIds` 或 `FGraphicFrame.partModel.graphic.diagramRelIds` 核对关系，避免按下标配对。
 - **图示绘图缓存** 通过 `slide.parts.diagramDrawings()` 读取。关系 ID 来自图示数据的根扩展，目标由幻灯片关系表定位。缓存反映上次布局，可能与当前数据不同。
 - **画布导航**中，`slide.layout()`、`layout.master()` 和 `slide.notesSlide()` 在缺少关系时返回 `undefined`。同一演示文稿内，各入口按规范路径复用同类门面。每个画布只列出自身对象，备注正文可按占位符选择。
-- **MCE 分支展开**以各画布自身的 Transitional / Strict 根命名空间和 ChartEx `cx`、`cx1` 为准。`objects()` 只展开生效分支，`shapes()` 和 `pictures()` 只筛选顶层对象。幻灯片和版式的 `.parts.charts()` 与 `.parts.chartExs()` 遍历全部分支。查看未命中的非图表分支可访问各画布 `.parts` 下的 `cSld.spTree` 或调用画布的 `xmlDocument()`。
+- **MCE 分支展开**以各画布自身的 Transitional / Strict 根命名空间和受支持的 ChartEx 命名空间为准。`objects()` 只展开生效分支，`shapes()` 和 `pictures()` 只筛选顶层对象。幻灯片和版式的 `.parts.charts()` 与 `.parts.chartExs()` 遍历全部分支。查看未命中的非图表分支可访问各画布 `.parts` 下的 `cSld.spTree` 或调用画布的 `xmlDocument()`。
 - **主题不回退也不合并覆盖**：`slide.parts.theme()` 仅沿 `slide → slideLayout → slideMaster → theme` 读取，不回退到 `pres.parts.theme()`，也不合并 `themeOverride`；同理 `slide.parts.notesMaster()` 仅沿本页备注页查找，不回退到主 Part 的 `notesMasterId`。
 - **区分省略与默认值**：Part Model 中未声明的属性保留 `undefined`（例如核对文本框是否显式声明 `txBox="0"` 请读 `shape.partModel.cNvSpPr.txBox`）；不计算占位符跨层继承或主题色推导。
 - **用户定义标签**：将声明所在部件的 `rawPart` 和 `tags.rId` 传给 `pres.parts.tags`。标签保留原顺序和同名项。`custData` 仍只保留关系 ID。
