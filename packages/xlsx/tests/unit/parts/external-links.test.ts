@@ -14,6 +14,13 @@ import { parseExternalLinkPart } from '../../../src/parts/external-links/index.j
 
 const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const XXL21 = 'http://schemas.microsoft.com/office/spreadsheetml/2021/extlinks2021';
+
+function externalBookXml(children: string): string {
+    return `<externalLink xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}" xmlns:xxl21="${XXL21}">
+        <externalBook r:id="rId1">${children}</externalBook>
+    </externalLink>`;
+}
 
 function makeExternalLinkPart(xml: string) {
     const archive = zipSync({
@@ -42,7 +49,7 @@ function expectExtLinkError(xml: string, code = 'INVALID_EXTERNAL_LINK'): void {
 describe('parts/external-links (parseExternalLinkPart & FWorkbook.parts.externalLinks)', () => {
     it('faithfully parses externalBook, ddeLink, oleLink (Transitional & Strict), and xmlDocument()', () => {
         const bookPart = makeExternalLinkPart(
-            `<externalLink xmlns="${SPREADSHEET_NS}" xmlns:xxl21="http://schemas.microsoft.com/office/spreadsheetml/2021/extlinks2021">
+            `<externalLink xmlns="${SPREADSHEET_NS}" xmlns:xxl21="${XXL21}">
                 <externalBook xmlns:r="${OFFICE_REL_NS}" r:id="rId1">
                     <xxl21:alternateUrls><xxl21:absoluteUrl r:id="rId2"/></xxl21:alternateUrls>
                     <sheetNames><sheetName val="Sheet_x0020_1"/><sheetName/></sheetNames>
@@ -68,6 +75,12 @@ describe('parts/external-links (parseExternalLinkPart & FWorkbook.parts.external
         expect(parsed.oleLink).toBeUndefined();
         expect(parsed.externalBook).toEqual({
             rId: 'rId1',
+            alternateUrls: {
+                driveId: undefined,
+                itemId: undefined,
+                absoluteUrl: { rId: 'rId2' },
+                relativeUrl: undefined,
+            },
             sheetNames: [{ val: 'Sheet 1' }, { val: undefined }],
             definedNames: [{ name: 'Rate', refersTo: '=Sheet1!$A$1', sheetId: 0 }],
             sheetDataSet: [
@@ -142,6 +155,89 @@ describe('parts/external-links (parseExternalLinkPart & FWorkbook.parts.external
             progId: 'Word.Document.12',
             oleItems: [{ name: 'Bookmark1', icon: false, advise: undefined, preferPic: true }],
         });
+    });
+
+    it('区分空的替代 URL 容器和其他命名空间的同名扩展', () => {
+        const empty = makeExternalLinkPart(externalBookXml('<xxl21:alternateUrls/>'));
+        expect(parseExternalLinkPart(empty).externalBook?.alternateUrls).toStrictEqual({
+            driveId: undefined,
+            itemId: undefined,
+            absoluteUrl: undefined,
+            relativeUrl: undefined,
+        });
+
+        const xml = externalBookXml(
+            '<other:alternateUrls xmlns:other="urn:other"><xxl21:alternateUrls/></other:alternateUrls>',
+        );
+        const part = parseExternalLinkPart(makeExternalLinkPart(xml));
+        expect(part.externalBook?.alternateUrls).toBeUndefined();
+        expect(part.xmlDocument().descendants('alternateUrls', 'urn:other')).toHaveLength(1);
+    });
+
+    it('保留服务标识和两种 URL 的关系标识原文，无需对应关系', () => {
+        const xml =
+            externalBookXml(`<alt:alternateUrls xmlns:alt="${XXL21}" driveId=" _x0041_ " itemId="">
+            <alt:absoluteUrl r:id=" rId2 "/>
+            <alt:relativeUrl r:id="rId3"/>
+        </alt:alternateUrls>`);
+        expect(
+            parseExternalLinkPart(makeExternalLinkPart(xml)).externalBook?.alternateUrls,
+        ).toStrictEqual({
+            driveId: ' _x0041_ ',
+            itemId: '',
+            absoluteUrl: { rId: ' rId2 ' },
+            relativeUrl: { rId: 'rId3' },
+        });
+    });
+
+    it('Strict 主引用与扩展的 Transitional 相对 URL 引用分别读取', () => {
+        const part = makeExternalLinkPart(
+            `<externalLink xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}" xmlns:xxl21="${XXL21}">
+                <externalBook r:id="rId1">
+                    <xxl21:alternateUrls itemId="item">
+                        <xxl21:relativeUrl xmlns:r="${OFFICE_REL_NS}" r:id="rId2"/>
+                    </xxl21:alternateUrls>
+                </externalBook>
+            </externalLink>`,
+        );
+        const book = parseExternalLinkPart(part).externalBook;
+        expect(book?.rId).toBe('rId1');
+        expect(book?.alternateUrls).toStrictEqual({
+            driveId: undefined,
+            itemId: 'item',
+            absoluteUrl: undefined,
+            relativeUrl: { rId: 'rId2' },
+        });
+    });
+
+    it.each([
+        '<xxl21:alternateUrls/><xxl21:alternateUrls/>',
+        '<xxl21:absoluteUrl r:id="rId2"/>',
+        '<definedNames/><xxl21:alternateUrls/><sheetNames><sheetName val="S"/></sheetNames>',
+    ])('拒绝 externalBook 中重复、位置错误或乱序的元素 %s', (children) => {
+        expectExtLinkError(externalBookXml(children));
+    });
+
+    it.each([
+        '<xxl21:absoluteUrl/>',
+        '<xxl21:relativeUrl/>',
+        '<xxl21:absoluteUrl r:id=""/>',
+        '<xxl21:relativeUrl r:id=""/>',
+        '<xxl21:absoluteUrl r:id=" &#x9;&#xA;&#xD;"/>',
+        '<xxl21:relativeUrl r:id=" "/>',
+        '<xxl21:absoluteUrl id="rId2"/>',
+        `<xxl21:relativeUrl xmlns:r="${OFFICE_REL_STRICT_NS}" r:id="rId2"/>`,
+        '<xxl21:absoluteUrl r:id="rId2"/><xxl21:absoluteUrl r:id="rId3"/>',
+        '<xxl21:relativeUrl r:id="rId2"/><xxl21:relativeUrl r:id="rId3"/>',
+        '<xxl21:relativeUrl r:id="rId2"/><xxl21:absoluteUrl r:id="rId3"/>',
+        '<xxl21:unknown/>',
+        '<absoluteUrl r:id="rId2"/>',
+        '<xxl21:absoluteUrl r:id="rId2"><xxl21:unknown/></xxl21:absoluteUrl>',
+        '<xxl21:relativeUrl r:id="rId2"><other xmlns="urn:other"/></xxl21:relativeUrl>',
+    ])('拒绝不合法的替代 URL 声明 %s', (children) => {
+        expectExtLinkError(
+            externalBookXml(`<xxl21:alternateUrls>${children}</xxl21:alternateUrls>`),
+        );
     });
 
     it('resolves Workbook.parts.externalLinks() in <externalReferences> order and fails fast on invalid input', () => {

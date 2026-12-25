@@ -23,6 +23,14 @@
 - `MetadataPart.mdxMetadata` 按记录顺序保留函数代码 `f` 和实际子元素 `value.type`，不从一方推导另一方。声明计数与数组长度独立。按 XSD 保留索引、格式号和区域标记，未按 Office 的数值上限、区域列表或 `ct` 与 `si`、`fi` 的组合限制拒收。
 - [扩展位置与样张](../../../research/xlsx/metadata.md#富值和动态数组扩展)显示，规范与原生样张使用不同层级。`FutureMetadata.extLst` 和 `FutureMetadataBlock.extLst` 两层均按 URI 识别动态数组和富值块，不合并或挪动条目。动态数组属性中的扩展也单独保留。按 XSD 读取 `fCollapsed`，不强制为假。未知扩展仍保留 XML。`rvb.i`、`rc.v` 和 MDX 字符串索引均不解引用。
 
+### 外部工作簿的替代 URL
+
+`ExternalLinkPart` 按[扩展规范与原生样张](../../../research/xlsx/external-links.md)将主引用 `ExternalBook.rId` 与 `ExternalBook.alternateUrls` 分开保留。仅识别 `externalBook` 直属的 `xxl21:alternateUrls`，至多一次。原生样张将它写在 `sheetNames` 前，读取时独立校验三个标准子元素的顺序。其他未建模的命名空间扩展仍可通过 `xmlDocument()` 检查。
+
+- 省略容器时返回 `undefined`，显式空容器返回四个字段均为 `undefined` 的对象。`driveId`、`itemId` 保留 XML 字符串原文。按序读取可选的 `absoluteUrl` 和 `relativeUrl`，各至多一次。
+- 两种 URL 仅保留 `rId`。主引用按主命名空间区分 Strict 与 Transitional，替代引用按扩展 XSD 固定读取 Transitional 关系属性。必填标识去掉首尾 XML 空白后须非空，返回原文。重复、乱序、未知的 `xxl21` 子元素或 URL 元素内容非法均抛出 `INVALID_EXTERNAL_LINK`。
+- 不从关系表推断缺失声明，不选择或访问外部路径。调用方可通过 `rawPart.relationship(rId)` 核对关系目标。
+
 ## 2. 修订标识（`xr* : uid`）
 
 - `WorkbookView.uid` 读取 `xr2:uid`（视图间不校验齐全或互异，[工作簿视图实测](../../../research/xlsx/workbook-view-uid.md)）；`WorksheetPart`、`TablePart`、`AutoFilter`、`CellStyle`、`Hyperlink`、`DataValidation`、`X14DataValidation` 读取 `xr:uid`；`TableColumn.uid` 读取 `xr3:uid`；`Connection.uid` 与 `QueryTablePart.uid` 读取 `xr16:uid`。
