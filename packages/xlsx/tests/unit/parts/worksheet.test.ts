@@ -1554,11 +1554,23 @@ describe('工作表 x14 数据验证扩展', () => {
         );
     });
 
-    it('报告非法区域的原始文本', () => {
-        expect(() => parse(extension('<m:sqref>B2 A0</m:sqref>'))).toThrowError(
-            expect.objectContaining({ code: 'INVALID_CELL_REF', cellRef: 'B2 A0' }),
-        );
+    it('保留单独的 #REF!、首尾 XML 空白和跟踪属性，不记诊断', () => {
+        const text = ' \t#REF!\n';
+        const part = parse(extension(`<m:sqref edited="1">${text}</m:sqref>`));
+        expect(part.extLst[1]).toMatchObject({
+            dataValidations: [{ sqref: { text, edited: true } }],
+        });
+        expect(part.diagnostics).toEqual([]);
     });
+
+    it.each(['B2 A0', 'B2 #REF!', '#REF! B2', '#REF! #REF!', '#N/A', '\u00a0#REF!'])(
+        '报告非法区域的原始文本 %s',
+        (cellRef) => {
+            expect(() => parse(extension(`<m:sqref>${cellRef}</m:sqref>`))).toThrowError(
+                expect.objectContaining({ code: 'INVALID_CELL_REF', cellRef }),
+            );
+        },
+    );
 });
 
 describe('工作表 x14 条件格式与数据条', () => {
@@ -3219,6 +3231,9 @@ describe('工作表标准 sqref 的整行与整列简写', () => {
         expect(
             parseWorksheetPart(makeWorksheetPart(xml('B1:B1048576 A3:XFD5'))).diagnostics,
         ).toEqual([]);
+    });
+    it('标准数据验证的 sqref 属性仍拒绝 #REF!', () => {
+        expectError(xml('#REF!', ['dataValidation']), 'INVALID_CELL_REF');
     });
     it.each(elements)('%s 拒绝含非法项的列表', (name) => {
         for (const bad of [

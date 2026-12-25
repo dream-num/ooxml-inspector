@@ -1,4 +1,4 @@
-import { parseSqref, parseWholeRowOrColumnSqref } from '../../common/cell-ref.js';
+import { parseWholeRowOrColumnSqref, parseX14DataValidationSqref } from '../../common/cell-ref.js';
 import { XlsxError } from '../../errors.js';
 import type {
     DataValidation,
@@ -18,7 +18,7 @@ import { FRange } from './range.js';
 export interface FDataValidationBase {
     /** 标准规则的 sqref 属性或 x14 规则的 xm:sqref 文本。 */
     readonly sqref: string;
-    /** 按 sqref 声明顺序排列的全部作用区域，标准规则的整行、整列简写展开至网格边界。 */
+    /** 按 sqref 声明顺序排列的作用区域。标准规则的整行、整列简写展开至网格边界，x14 的 #REF! 对应空数组。 */
     readonly ranges: readonly FRange[];
     readonly uid: string | undefined;
     /** 省略时为 'none'。 */
@@ -89,7 +89,9 @@ export function buildDataValidations(host: WorksheetFacadeHost): readonly FDataV
 function commonFields(host: WorksheetFacadeHost, dv: DataValidation | X14DataValidation) {
     const standard = typeof dv.sqref === 'string';
     const sqref = standard ? dv.sqref : dv.sqref.text;
-    const ranges = standard ? parseWholeRowOrColumnSqref(sqref)?.ranges : parseSqref(sqref);
+    const ranges = standard
+        ? parseWholeRowOrColumnSqref(sqref)?.ranges
+        : parseX14DataValidationSqref(sqref);
     if (!ranges) {
         throw new XlsxError(
             'INVALID_CELL_REF',

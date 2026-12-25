@@ -1,3 +1,5 @@
+import { trimXmlWs } from './xml-attr.js';
+
 /** 解析后的 1-based A1 单元格坐标。 */
 export interface ParsedCellRef {
     readonly ref: string;
@@ -208,6 +210,11 @@ export function parseSqref(raw: string): readonly CellRange[] | undefined {
         ranges.push(range);
     }
     return ranges;
+}
+
+/** [MS-XLSX] §2.7.2 允许 #REF! 单独出现，此时数据验证不覆盖任何区域。 */
+export function parseX14DataValidationSqref(raw: string): readonly CellRange[] | undefined {
+    return trimXmlWs(raw) === '#REF!' ? [] : parseSqref(raw);
 }
 
 /** 将整行或整列简写展开至 Excel 网格边界。 */

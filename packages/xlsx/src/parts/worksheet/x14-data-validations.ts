@@ -1,5 +1,5 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
-import { parseSqref } from '../../common/cell-ref.js';
+import { parseX14DataValidationSqref } from '../../common/cell-ref.js';
 import { XlsxError } from '../../errors.js';
 
 import { decodeXstring } from '../../common/text.js';
@@ -34,6 +34,7 @@ export interface X14DataValidationsExtension {
  * @public
  */
 export interface X14DataValidation extends Omit<DataValidation, 'sqref' | 'formula1' | 'formula2'> {
+    /** 保留 xm:sqref 原文与跟踪属性，目标可以是区域列表或单独的 #REF!。 */
     readonly sqref: XmSqref;
     readonly list: string | undefined;
     readonly formula1: { readonly f: string } | undefined;
@@ -75,7 +76,7 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14DataValidati
         if (child.namespace === XM && child.name === 'sqref') {
             sqref = readXmSqref(r, child, path);
             if (!sqref.text.trim()) throw invalid(path, 'Empty xm:sqref on x14:dataValidation');
-            if (!parseSqref(sqref.text)) {
+            if (!parseX14DataValidationSqref(sqref.text)) {
                 throw new XlsxError(
                     'INVALID_CELL_REF',
                     `Invalid xm:sqref ${JSON.stringify(sqref.text)} in ${path}`,
