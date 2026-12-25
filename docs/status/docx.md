@@ -5,7 +5,7 @@
 本表仅反映当前主干的实现现状，按独立规范模块拆行，同时对照 **Part Model** 与 **Facade** 两层。
 
 > 概览（共 18 个模块）：
-> - **Part Model**：`✅ 6` ｜ `🟡 8` ｜ `⬜ 4`
+> - **Part Model**：`✅ 7` ｜ `🟡 7` ｜ `⬜ 4`
 > - **Facade**：`✅ 2` ｜ `🟡 3` ｜ `⬜ 9` ｜ `— 4`
 
 - 总览：[./README.md](./README.md)
@@ -47,7 +47,7 @@
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 行内绘图、浮动锚点、图片与图表（`drawing` / `inline` / `anchor` / `pic` / `chart` / `chartEx`） | 🟡 | ⬜ | 保留定位、五类环绕与两处对象位 MCE。按正文全部分支经 `.parts.*` 读取嵌入图片、普通与扩展图表及图表样式和配色；SVG 原图关系保留在 `blip.extLst` 中（`embeddedPictures()` 仅枚举外层图片的嵌入引用）；尚未建模形状与文本框（`w:txbxContent`） |
+| 行内绘图、浮动锚点、图片与图表（`drawing` / `inline` / `anchor` / `pic` / `chart` / `chartEx` / `wsp` / `wgp`） | ✅ | ⬜ | 保留定位、五类环绕、对象位 MCE、形状、文本框块、链接声明与嵌套组合。正文图片与图表列表只取各分支外框的直接载荷，跳过组合与文本框。SVG 原图关系保留在 `blip.extLst` 中。图表样式与配色按需读取 |
 | SmartArt 图示（`diagram`） | ⬜ | ⬜ | 共享解析层已支持，DOCX 侧未接入 |
 | 嵌入对象与旧式图形（`OLE` / `VML` / `w:pict` / `embeddings`） | ⬜ | ⬜ | 未建模，嵌入部件可通过 `rawPackage` 读取，正文旧式标记可通过所属 Part 的 `xmlDocument()` 检查 |
 

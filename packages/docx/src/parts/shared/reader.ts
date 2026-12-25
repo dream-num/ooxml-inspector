@@ -16,6 +16,10 @@ import { parseOnOff } from '../../common/xml-attr.js';
 import { DocxError, type DocxErrorCode } from '../../errors.js';
 
 export interface WordHost {
+    readonly tableDepth?: number;
+    readonly mceDepth?: number;
+    readonly drawingDepth?: number;
+    readonly groupDepth?: number;
     readonly sdtDepth?: number;
     readonly inlineDepth?: number;
     readonly revisionDepth?: number;

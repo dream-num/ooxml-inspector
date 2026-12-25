@@ -37,7 +37,7 @@ export interface TableBlock {
 }
 
 /**
- * 正文、单元格、页眉页脚、批注、脚注与尾注共享的块级内容，保留原始嵌套层级。
+ * 正文、单元格、页眉页脚、批注、脚注、尾注与文本框共享的块级内容，保留原始嵌套层级。
  * @public
  */
 export type BodyBlock =
@@ -47,6 +47,8 @@ export type BodyBlock =
     | CommentRangeMarker
     | MoveRangeMarker
     | RunTrackChange;
+
+type StoryContainer = 'hdr' | 'ftr' | 'comment' | 'footnote' | 'endnote' | 'txbxContent';
 
 interface Blocks {
     readonly blocks: readonly BodyBlock[];
@@ -69,17 +71,13 @@ export function readBlockContainer(
     parent: 'sdtContent',
     depth: number,
 ): Blocks;
-export function readBlockContainer(
-    r: XmlReader,
-    host: WordHost,
-    parent: 'hdr' | 'ftr' | 'comment' | 'footnote' | 'endnote',
-): Blocks;
+export function readBlockContainer(r: XmlReader, host: WordHost, parent: StoryContainer): Blocks;
 /** 块级 sdtContent 使用 EG_ContentBlockContent，其余宿主使用 EG_BlockLevelElts。 */
 export function readBlockContainer(
     r: XmlReader,
     host: WordHost,
-    parent: 'body' | 'tc' | 'sdtContent' | 'hdr' | 'ftr' | 'comment' | 'footnote' | 'endnote',
-    depth = 0,
+    parent: 'body' | 'tc' | 'sdtContent' | StoryContainer,
+    depth = host.tableDepth ?? 0,
 ): Blocks & {
     readonly sectPr?: SectionProperties | undefined;
     readonly tcPr?: TableCellProperties | undefined;
@@ -114,7 +112,10 @@ export function readBlockContainer(
         if (name === 'p')
             blocks.push({ type: 'paragraph', paragraph: readParagraph(r, host, tag) });
         else if (name === 'tbl')
-            blocks.push({ type: 'table', table: readTable(r, host, depth + 1) });
+            blocks.push({
+                type: 'table',
+                table: readTable(r, { ...host, tableDepth: depth + 1 }, depth + 1),
+            });
         else if (name === 'sdt')
             blocks.push(
                 readSdt(

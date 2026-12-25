@@ -16,6 +16,7 @@
 - **二维缩放（`readDrawingScale2D`）**：按顺序读取 `sx` 和 `sy`。为避免 64 位整数精度损失，比例的 `n` 和 `d` 保留为规范化十进制字符串，不约分或求值。[视图属性实测](../../research/pptx/view-properties.md)中零分母可打开，重存可能改写比例。
 
 - **基础变换**：提供 `parseDrawingCoordinate`、`parsePositiveCoordinate`、`readDrawingPoint2D`、`readDrawingSize2D`、`readDrawingTransform2D`、`readDrawingGroupTransform2D` 与 `readDrawingRelativeRect`。
+- **组合属性扩展**。`DrawingGroupShapeProperties.extLst` 省略时为 `undefined`，显式空的 `a:extLst` 为 `[]`。非空列表通过 `readDrawingExtLst` 按序保留未知 `a:ext` 的 URI 和独立节点。缺少 `uri` 或重复声明 `a:extLst` 时抛出 `DrawingMlError`。宿主组合自身的扩展列表单独读取。
 - **预设与自定义几何（`readDrawingShapeProperties`）**：`prstGeom` 与 `custGeom` 互斥且可同时省略；两者的 `avLst` 区分省略（`undefined`）与空列表（`[]`）。`custGeom` 必须声明 `pathLst`，每条路径的 `commands` 保序读取（二次/三次贝塞尔曲线分别为二/三元组，终点在最后）。
 - **导向值与公式保留**：可调整坐标和角度在安全整数范围内读为 `number`，带单位坐标、`3cd4` 等导向引用及超范围 token 保留为 `string`；`path.w`/`path.h` 仅接受范围内非负整数；`fmla` 保留原文本，不求值（[形状几何与调整值实测](../../research/drawingml/main/custom-geometry.md)）。
 
@@ -46,7 +47,7 @@
 
 ## 5. 文本框、列表样式、段落与字体
 
-- **文本框布局（`DrawingTextBodyPr`）**：保留内边距、溢出、分栏、文字方向及 `autofit`（`noAutofit`/`normAutofit`/`spAutoFit` 区分省略与显式禁用），缩放与行距缩减走百分比通则；`prstTxWarp` 保留预设文字变形名称和有序调整值，区分省略、`textNoShape` 和空调整列表，不计算公式或变形路径（[文本框布局实测](../../research/drawingml/main/text-body-layout.md)）。
+- **文本框布局（`DrawingTextBodyPr`，宿主可单独调用 `readDrawingTextBodyPr`）**：保留内边距、溢出、分栏、文字方向及 `autofit`（`noAutofit`/`normAutofit`/`spAutoFit` 区分省略与显式禁用），缩放与行距缩减走百分比通则；`prstTxWarp` 保留预设文字变形名称和有序调整值，区分省略、`textNoShape` 和空调整列表，不计算公式或变形路径（[文本框布局实测](../../research/drawingml/main/text-body-layout.md)）。
 - **文字三维声明**：`bodyPr.scene3d` 和 `bodyPr.sp3d` 复用场景与形状读取器，独立于形状的 `spPr`。`sp3d` 与 `flatTx` 互斥，均可省略。显式空的 `flatTx` 保留为 `{ z: undefined }`，显式 `z` 按 `DrawingCoordinate` 保留 EMU 整数或带单位字符串，不计算文字位置。
 - **列表样式（`readDrawingTextListStyle`）**：供文本框、演示文稿 `defaultTextStyle` 与幻灯片母版 `txStyles` 共用。区分省略与空列表，按元素名保留 `defPPr` 与不连续的 `lvl1pPr`–`lvl9pPr`（避免将第三层误读为第二层），独立保留 `extLst`（[列表样式实测](../../research/drawingml/main/list-styles.md)）。
 - **段落布局与默认字符**：行距、段前与段后间距用 `DrawingTextSpacing` 区分 `spcPts`（1/100 磅）与 `spcPct`（1/1000 百分点保留小数）；左右边距与缩进保留 EMU 整数；制表间距与制表位保留 EMU 整数或带单位串，`tabLst` 区分省略（`undefined`）与空列表（`[]`）。`defRPr`、`rPr` 与 `endParaRPr` 共用 `DrawingTextRunPr`（[段落布局](../../research/drawingml/main/paragraph-layout.md)、[段落默认字符与字距](../../research/drawingml/main/paragraph-defaults.md)）。

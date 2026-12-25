@@ -135,8 +135,19 @@ flowchart TB
 - `Run.content` 的 `drawing` 项通过 `.drawing.items` 保留 `wp:inline`、`wp:anchor` 和兼容分支的声明顺序。主文档、页眉和页脚复用同一读取器。背景与编号图片载荷仍由 XML Tree 提供。
 - 按[行内与浮动对象的顺序](../../research/docx/drawing-inline-anchor.md#行内与浮动对象的顺序)校验已建模子元素。间距、尺寸和偏移保留 EMU，效果范围和点坐标另可保留带单位的字符串。锚点 `simplePos` 表示可选布尔属性，`simplePosPoint` 表示必需的同名坐标子元素。水平和垂直定位各自保留 `relativeFrom` 和互斥的 `align` 或 `posOffset`。五种环绕以 `wrap.type` 区分，间距与效果范围独立于外框。紧密与穿越环绕保留多边形的起点、至少两个后续点及可选编辑标记。跳过 `wp14` 等扩展，不推导位置或环绕结果。
 - [Word for Mac 16.118.1 的合成输入实验](../../research/docx/drawing-inline-anchor.md#边界输入读取与重存)中，省略锚点的 `simplePos` 属性、空绘图和同一绘图含多个对象均触发了打开错误，而两套 XSD 允许这三种写法。当前实现暂按 XSD 放行并分别返回 `undefined`、空数组和有序多项（不补值、不记诊断），此项为待维护者后续裁决是否收紧至[第 4 级](../architecture.md#part-model-校验宽严分级)的已知宽松边界。Strict 的 Word 重存行为`未实测`。
-- `WordGraphic` 保留 `graphicData/@uri`，按直属载荷的命名空间读取 `picture`、`chartRId`、`chartExRId`，各至多一项。图片保留非视觉属性、图片填充与形状属性。标准元素和关系属性随宿主根变体切换，扩展图表的 `r:id` 固定使用 2006 关系命名空间。其他载荷经 `xmlDocument()` 查看。ChartEx 只依照[扩展声明](../../research/docx/drawing-inline-anchor.md#图形数据与关系)读取，现有合成输入的打开错误不能推断原生 Word 支持范围。
+- `WordGraphic` 保留 `graphicData/@uri`，按直属载荷的命名空间读取 `picture`、`chartRId`、`chartExRId`、`shape` 和 `group`。XSD 的通配符允许多项，不同种类的载荷可共存。每个字段至多保留一项，同类载荷重复时抛宿主错误。图片保留非视觉属性、图片填充与形状属性。标准图片与图表的元素和关系属性随宿主根变体切换，扩展图表的 `r:id` 固定使用 2006 关系命名空间。其他载荷经 `xmlDocument()` 查看。ChartEx 只依照[扩展声明](../../research/docx/drawing-inline-anchor.md#图形数据与关系)读取，现有合成输入的打开错误不能推断原生 Word 支持范围。
 - `w:r` 的 `alternateContent` 项通过 `.alternateContent` 访问分支，每个分支含 `content`。绘图内的同类项直接含 `choices` 和 `fallback`，每个分支含 `items`。按[对象位 MCE 约定](../architecture.md#mcemcalternatecontent建模约定)读取至少一个选择项和至多一个末尾回退，保存 `requires` 原文和按分支作用域解析的 `requiresNamespaces`。前缀必须已绑定。缺少回退为 `undefined`，显式空回退保留空列表。两处在同一路径上合计最多 32 层，独立于表格及超链接、简单域的深度限制。
+
+#### 形状、文本框与组合
+
+依据[形状、文本框与组合的规范和 Word for Mac 16.118.1 实测](../../research/docx/shapes-and-textboxes.md)，按元素的命名空间和本地名识别载荷，不要求 `graphicData/@uri` 与该命名空间相同。兼容分支中的 `Requires="wps"` 和 `Requires="wpg"` 仍按原文及局部绑定保留。`FParagraph.text()` 跳过绘图，分支选择沿用 [Facade 支持清单](./facade.md)。
+
+- `WordprocessingShape` 读取 `wps:wsp`。可选 `cNvPr` 之后必须有 `cNvSpPr` 或 `cNvCnPr` 之一，保留 `txBox`、锁定或连接端点。随后依次读取必填 `spPr`、可选 `style`、可选 `extLst`、至多一个 `txbx` 或 `linkedTxbx`，最后必须有 `bodyPr`。无文字形状也要求 `bodyPr`，允许空元素（实验 02、06）。`normalEastAsianFlow` 与 `bodyPr.vert` 分别保留。非视觉属性、形状属性、样式、文字属性与扩展列表复用 DrawingML 读取器。形状、首框、后续框、组合和图形框各自的 `extLst` 省略为 `undefined`，显式空列表为 `[]`，未知扩展保留独立节点。
+- `WordTextbox.blocks` 经 `readBlockContainer` 按原序读取段落、表格、修订、批注范围标记与移动范围标记、内容控件，不接受直属 `sectPr`、`tcPr`、`r` 或 `drawing`。不按重存结果补段落（实验 01、05）。`txbxContent` 按序记录容器的命名空间和各自的块数，区分容器省略、显式为空和 `w`、`wne` 两个容器依次出现。首框 `id` 省略不补零，`WordLinkedTextbox` 必填 `id` 和 `seq`，不重编号、不校验跨框唯一性或分配文字。
+- `WordprocessingGroup` 读取 `wpg:wgp` 与 `wpg:grpSp`，要求 `cNvGrpSpPr` 和 `grpSpPr`，保留组坐标与子坐标系。`items` 按序保留形状、内层组合、图片和 `WordGraphicFrame`，允许空组。图形框按序要求 `cNvPr`、`cNvFrPr`、`xfrm` 与独立的 `a:graphic`。`contentPart` 通过 XML Tree 查看。组合与 `w:drawing` 沿每条路径各限 32 层，最外层各计为第 1 层，进入图形框或文本框不重置计数。
+- **第 2 级**。形状和组合按 XSD 保留可选的 `cNvPr`，不按父节点收紧。文本框标识与序号按无符号 16 位整数读取，允许 `seq="0"`。正文限制嵌套文本框，块读取器按 XSD 允许段落中的绘图递归。位置违规、序号零值和嵌套文本框的 Word 行为未实测，实验 07 只验证了框内无文字形状能打开，未取得重存件。
+- **Strict 与 Transitional**。两套宿主均识别微软扩展和对应 `wp` 下的形状与组合。标准 `wp` 元素使用宿主对应的 DrawingML Main。微软 `wps` 和 `wpg` 扩展在 Strict 宿主中同时接受 Strict 和 MS-ODRAWXML §5.2、§5.4 导入的 2006 DrawingML Main。按子元素实际命名空间读取对应子树，两套命名空间共用顺序与基数校验。
+- **文本框内容容器**。标准 `wp:txbx` 要求一个 `wp:txbxContent`。[实验 04](../../research/docx/shapes-and-textboxes.md#strict-的载荷与内容容器)中，Word for Mac 16.118.1 重存时写出 Strict `wp:wsp/wp:txbx/wne:txbxContent`。该写法按原样保留，不记诊断。重存件尚待重新打开验证，未确认满足第 1 级的无修复弹窗条件。微软 `wps:txbx` 支持 `wne:txbxContent`。输入使用 Strict `w:txbxContent` 时按第 3 级读取并记录 `UNEXPECTED_ELEMENT`，两种输入仅在同一份文档中实测过。
 
 ### 3.12 批注与现代线程批注
 
@@ -211,7 +222,7 @@ flowchart TB
 | `diagnostics()` | 只读聚合已加载 Part 的诊断，不触发额外解析 |
 | `xmlDocument()` | 与 `parts.document.xmlDocument()` 共享缓存 |
 
-`embeddedPictures()`、`charts()` 和 `chartExs()` 仅从 `DocumentPart.body` 出发，递归遍历表格单元格、段落、超链接、简单域与文本片段，不递归进入内容控件（`w:sdt`）或修订容器。两处兼容分支均按所有 Choice 再 Fallback 的顺序访问。每个列表独立加载，保留重复引用，全部成功后才缓存数组。任一分支的对应引用损坏即抛错，重试时复用已成功加载的 Part。没有正文或没有对应引用时返回空数组。
+`embeddedPictures()`、`charts()` 和 `chartExs()` 仅从 `DocumentPart.body` 出发，递归遍历表格单元格、段落、超链接、简单域与文本片段，只取行内绘图和浮动锚点的 `a:graphicData` 直接载荷，不进入组合（含图形框）、文本框、内容控件（`w:sdt`）或修订容器。两处兼容分支均按所有 Choice 再 Fallback 的顺序访问。每个列表独立加载，保留重复引用，全部成功后才缓存数组。任一分支的对应引用损坏即抛错，重试时复用已成功加载的 Part。没有正文或没有对应引用时返回空数组。
 
 图片列表只取 `pic:pic` 的 `blipFill.blip.embed`，跳过仅有 `link` 的外链图片。`embeddedImage(source, rId)` 接受本包的 OPC Part 实例，包括页眉页脚的 `rawPart`，校验 Strict 或 Transitional 的内部 `image` 关系与目标。图表的[样式](../../research/drawingml/chart-style.md)和[配色](../../research/drawingml/chart-color-style.md)入口只接受本包已加载的普通或扩展图表实例。两类关系分别合计 2011、2012 两种 URI，各至多一条，缺失返回并缓存 `undefined`。
 
@@ -258,3 +269,4 @@ OPC 跳过 `Target` 缺失或为空的关系条目，相关诊断见 `doc.rawPac
 8. [脚注与尾注](../../research/docx/footnotes-and-endnotes.md)涵盖注项、引用与标记、特殊项列表和文档级及节级编号属性。
 9. [修订记录](../../research/docx/tracked-changes.md)涵盖行内与块级修订、移动范围、删除文字、结构修订和原属性快照。
 10. [内容控件与元数据](../../research/docx/sdt-and-metadata.md)涵盖四种控件、数据绑定、自定义 XML 数据项、文档属性及字体表。
+11. [形状、文本框与组合](../../research/docx/shapes-and-textboxes.md)涵盖形状属性、首框与后续框、组成员和 Strict 重存写法。

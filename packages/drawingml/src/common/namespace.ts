@@ -37,6 +37,17 @@ export const OFFICE_REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2
 /** Strict OfficeDocument 关系命名空间。 */
 export const OFFICE_REL_STRICT_NS = 'http://purl.oclc.org/ooxml/officeDocument/relationships';
 
+/** 宿主可指定多个允许的命名空间，后续按命中子元素的实际命名空间解析。 */
+export function matchesNamespace(
+    actual: string | undefined,
+    expected: string | readonly string[],
+): actual is string {
+    return (
+        actual !== undefined &&
+        (typeof expected === 'string' ? actual === expected : expected.includes(actual))
+    );
+}
+
 /** 判断是否为 Transitional 或 Strict DrawingML Main 命名空间。 */
 export function isDrawingMlMainNs(ns: string | undefined): ns is string {
     return ns === DRAWINGML_MAIN_NS || ns === DRAWINGML_MAIN_STRICT_NS;

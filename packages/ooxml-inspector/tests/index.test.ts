@@ -75,6 +75,15 @@ describe('ooxml-inspector aggregate entry', () => {
         expectTypeOf<docx.PeoplePart>().toEqualTypeOf<docxSubpath.PeoplePart>();
     });
 
+    it('DOCX 形状、文本框与组合类型在命名空间和子路径中一致', () => {
+        expectTypeOf<docx.WordprocessingShape>().toEqualTypeOf<docxSubpath.WordprocessingShape>();
+        expectTypeOf<docx.WordTextbox>().toEqualTypeOf<docxSubpath.WordTextbox>();
+        expectTypeOf<docx.WordLinkedTextbox>().toEqualTypeOf<docxSubpath.WordLinkedTextbox>();
+        expectTypeOf<docx.WordprocessingGroup>().toEqualTypeOf<docxSubpath.WordprocessingGroup>();
+        expectTypeOf<docx.WordGroupItem>().toEqualTypeOf<docxSubpath.WordGroupItem>();
+        expectTypeOf<docx.WordGraphicFrame>().toEqualTypeOf<docxSubpath.WordGraphicFrame>();
+    });
+
     it('DOCX 内容控件与元数据类型在命名空间和子路径中一致', () => {
         expectTypeOf<docx.SdtBlock>().toEqualTypeOf<docxSubpath.SdtBlock>();
         expectTypeOf<docx.SdtRun>().toEqualTypeOf<docxSubpath.SdtRun>();

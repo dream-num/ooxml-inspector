@@ -145,11 +145,11 @@ function readFieldChar(r: XmlReader, host: WordHost, tag: XmlStartTag): RunConte
 }
 
 export function readRun(r: XmlReader, host: WordHost): Run {
-    return readRunContainer(r, host, 0, true, false).run;
+    return readRunContainer(r, host, host.mceDepth ?? 0, true, false).run;
 }
 
 export function readDeletedRun(r: XmlReader, host: WordHost): Run {
-    return readRunContainer(r, host, 0, true, true).run;
+    return readRunContainer(r, host, host.mceDepth ?? 0, true, true).run;
 }
 
 function readRunContainer(

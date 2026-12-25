@@ -2,7 +2,11 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import type { PartParseContext } from '../common/diagnostics.js';
 import { type DrawingExtension, readDrawingExtLst } from '../common/ext-lst.js';
-import { DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
+import {
+    DRAWINGML_MAIN_NS,
+    DRAWINGML_MAIN_STRICT_NS,
+    matchesNamespace,
+} from '../common/namespace.js';
 import {
     parsePercentage,
     parsePositiveFixedAngle,
@@ -231,6 +235,8 @@ export interface DrawingGroupShapeProperties {
     readonly fill: DrawingFill | undefined;
     readonly effectLst: DrawingEffectList | undefined;
     readonly scene3d: DrawingScene3D | undefined;
+    /** 省略时为 undefined，显式空列表为 []。 */
+    readonly extLst?: readonly DrawingExtension[];
 }
 
 /** 在 a:effectLst 开始标签处读取效果列表，复用宿主错误码与路径。 @public */
@@ -987,7 +993,7 @@ function readShapePropertiesExtensions(
 export function readDrawingShapeProperties(
     r: XmlReader,
     tag: XmlStartTag,
-    dmlNs: string,
+    namespaces: string | readonly string[],
     errorCode: DrawingMlErrorCode,
     part: string | PartParseContext,
 ): DrawingShapeProperties {
@@ -1009,9 +1015,8 @@ export function readDrawingShapeProperties(
     let stage = 0;
 
     r.readChildren((child) => {
-        if (child.namespace !== dmlNs) {
-            return;
-        }
+        const dmlNs = child.namespace;
+        if (!matchesNamespace(dmlNs, namespaces)) return;
         if (child.name === 'xfrm') {
             if (stage >= 1) {
                 throw new DrawingMlError(
@@ -1129,7 +1134,7 @@ export function readDrawingShapeProperties(
 export function readDrawingGroupShapeProperties(
     r: XmlReader,
     tag: XmlStartTag,
-    dmlNs: string,
+    namespaces: string | readonly string[],
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingGroupShapeProperties {
@@ -1140,13 +1145,13 @@ export function readDrawingGroupShapeProperties(
     let fill: DrawingFill | undefined;
     let effectLst: DrawingEffectList | undefined;
     let scene3d: DrawingScene3D | undefined;
+    let extLst: DrawingGroupShapeProperties['extLst'];
     // CT_GroupShapeProperties 顺序：1=xfrm, 2=EG_FillProperties, 3=(effectLst|effectDag), 4=scene3d, 5=extLst
     let stage = 0;
 
     r.readChildren((child) => {
-        if (child.namespace !== dmlNs) {
-            return;
-        }
+        const dmlNs = child.namespace;
+        if (!matchesNamespace(dmlNs, namespaces)) return;
         if (child.name === 'xfrm') {
             if (stage >= 1) {
                 throw new DrawingMlError(
@@ -1211,8 +1216,9 @@ export function readDrawingGroupShapeProperties(
                 );
             }
             stage = 5;
+            extLst = readDrawingExtLst(r, dmlNs, true, errorCode, partPath);
         }
     });
 
-    return { bwMode, xfrm, fill, effectLst, scene3d };
+    return { bwMode, xfrm, fill, effectLst, scene3d, ...(extLst && { extLst }) };
 }

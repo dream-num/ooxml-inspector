@@ -6,11 +6,17 @@ import {
     alternate,
     anchor,
     cx,
+    group,
     inline,
     namespaces,
     picture,
     relNs,
+    shape,
     strictRelNs,
+    textbox,
+    wne,
+    wpg,
+    wps,
 } from '../drawing.js';
 import { documentXml, makePackage, strictWord, word } from '../package.js';
 
@@ -62,7 +68,138 @@ const imageError = (path = '/custom/main.xml') =>
 const chartError = (path = '/custom/main.xml') =>
     expect.objectContaining({ name: 'DrawingMlError', code: 'INVALID_CHART', path });
 
+describe('主文档形状与文本框', () => {
+    it.each([false, true])(
+        '保留形状与组合的兼容分支，正文文本和媒体枚举不进入绘图内部，Strict=%s',
+        (strict) => {
+            const media = drawing(inline(picture()) + inline(chartRef()) + inline(exRef()));
+            const content = textbox(paragraph(`<w:t>框内</w:t>${media}`)).replaceAll(
+                'w:txbxContent',
+                strict ? 'wne:txbxContent' : 'w:txbxContent',
+            );
+            const first = shape(content).replace('<wps:txbx>', '<wps:txbx id="7">');
+            const next = shape('<wps:linkedTxbx id="7" seq="1"/>');
+            const members = group(group(picture('nested') + next, 'grpSp'));
+            const choice = alternate(
+                drawing(inline(first).replace('urn:test', wps)),
+                '<w:t>回退</w:t>',
+            ).replace('Requires="w"', 'Requires="wps"');
+            const second = alternate(
+                drawing(anchor(undefined, members).replace('urn:test', wpg)),
+                '',
+            ).replace('Requires="w"', 'Requires="wpg"');
+            const doc = open(
+                paragraph(`<w:t>正文</w:t>${choice}${second}${drawing(inline(first))}`),
+                '',
+                {},
+                strict,
+            );
+            const block = doc.parts.document.body?.blocks[0];
+            const run = block?.type === 'paragraph' && block.paragraph.content[0];
+            if (!run || run.type !== 'run') throw new Error('缺少正文片段');
+            const [, one, two] = run.run.content;
+            if (one?.type !== 'alternateContent' || two?.type !== 'alternateContent')
+                throw new Error('缺少兼容分支');
+            const firstChoice = one.alternateContent.choices[0];
+            const groupChoice = two.alternateContent.choices[0];
+            expect(firstChoice?.requiresNamespaces).toEqual([wps]);
+            expect(groupChoice?.requiresNamespaces).toEqual([wpg]);
+            const firstDrawing = firstChoice?.content[0];
+            const groupDrawing = groupChoice?.content[0];
+            if (firstDrawing?.type !== 'drawing' || groupDrawing?.type !== 'drawing')
+                throw new Error('缺少分支内绘图');
+            expect(firstDrawing.drawing.items[0]).toMatchObject({
+                type: 'inline',
+                graphic: { uri: wps, shape: { txbx: { id: 7, blocks: [{ type: 'paragraph' }] } } },
+            });
+            expect(groupDrawing.drawing.items[0]).toMatchObject({
+                type: 'anchor',
+                graphic: {
+                    uri: wpg,
+                    group: {
+                        items: [
+                            {
+                                type: 'group',
+                                group: {
+                                    items: [
+                                        { type: 'picture' },
+                                        { type: 'shape', shape: { linkedTxbx: { id: 7, seq: 1 } } },
+                                    ],
+                                },
+                            },
+                        ],
+                    },
+                },
+            });
+            expect(two.alternateContent.fallback?.content).toEqual([]);
+            expect(doc.paragraphs()[0]?.text()).toBe('正文回退');
+            expect(doc.text()).toBe('正文回退');
+            expect(doc.parts.embeddedPictures()).toEqual([]);
+            expect(doc.parts.charts()).toEqual([]);
+            expect(doc.parts.chartExs()).toEqual([]);
+            expect(doc.diagnostics()).toEqual([]);
+        },
+    );
+
+    it('Strict 兼容 Word 重存的 wp:wsp 与 wne:txbxContent，标记输入中的 Strict w:txbxContent', () => {
+        const content = shape(textbox(paragraph('<w:t>StrictW</w:t>')));
+        const saved = content
+            .replaceAll('wps:', 'wp:')
+            .replaceAll('w:txbxContent', 'wne:txbxContent');
+        const doc = open(
+            paragraph(drawing(inline(content) + inline(saved).replace('urn:test', wps))),
+            '',
+            {},
+            true,
+        );
+        const block = doc.parts.document.body?.blocks[0];
+        const run = block?.type === 'paragraph' && block.paragraph.content[0];
+        if (!run || run.type !== 'run') throw new Error('缺少正文片段');
+        const item = run.run.content[0];
+        if (item?.type !== 'drawing') throw new Error('缺少绘图');
+        const txbx = (namespace: string) => ({
+            txbxContent: [{ namespace, blockCount: 1 }],
+            blocks: [{ paragraph: { content: [{ run: { content: [{ text: 'StrictW' }] } }] } }],
+        });
+        expect(item.drawing.items).toMatchObject([
+            { graphic: { shape: { txbx: txbx(strictWord) } } },
+            { graphic: { uri: wps, shape: { txbx: txbx(wne) } } },
+        ]);
+        expect(doc.diagnostics()).toMatchObject([
+            { code: 'UNEXPECTED_ELEMENT', element: 'txbxContent', path: '/custom/main.xml' },
+        ]);
+    });
+
+    it('即使门面选择回退也校验组合内的形状，保留主文档错误和原因', () => {
+        const invalid = group(shape().replace('bodyPr', 'bodyPr numCol="0"'));
+        const xml = alternate(drawing(inline(invalid)), '').replace(
+            'Requires="w"',
+            'Requires="wpg"',
+        );
+        expect(() => open(paragraph(xml))).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_DOCUMENT',
+                path: '/custom/main.xml',
+                cause: expect.any(DrawingMlError),
+            }),
+        );
+    });
+});
+
 describe('正文媒体与图表下钻', () => {
+    it('同一 graphicData 中的图片与两类图表分别解析各自的关系', () => {
+        const doc = open(
+            paragraph(drawing(inline(picture() + chartRef() + exRef()))),
+            rel('im', `${relNs}/image`, 'image.png') +
+                rel('ch', `${relNs}/chart`, 'chart.xml') +
+                rel('ex', chartExType, 'chartEx.xml'),
+            { 'custom/image.png': 'a', 'custom/chart.xml': chart(), 'custom/chartEx.xml': chartEx },
+        );
+        expect(doc.parts.embeddedPictures()).toMatchObject([{ path: '/custom/image.png' }]);
+        expect(doc.parts.charts()).toMatchObject([{ path: '/custom/chart.xml' }]);
+        expect(doc.parts.chartExs()).toMatchObject([{ path: '/custom/chartEx.xml' }]);
+    });
+
     it.each([false, true])('按文档和全部分支顺序读取，跨关系复用目标，Strict=%s', (strict) => {
         const ns = strict ? strictRelNs : relNs;
         const group = (id: string) =>

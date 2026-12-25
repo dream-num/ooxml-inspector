@@ -2,6 +2,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { readDrawingExtLst } from '../common/ext-lst.js';
 import type { UnknownDrawingExtension } from '../common/ext-lst.js';
+import { matchesNamespace } from '../common/namespace.js';
 import { parseGuid, parseUnsignedInt, parseXmlBoolean } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
@@ -43,13 +44,13 @@ export interface DrawingNonVisualProps {
 }
 
 /**
- * 从当前 `cNvPr` 开始标签读取非视觉属性并消费子树。子元素按 `dmlNs` 匹配。
+ * 从当前 `cNvPr` 开始标签读取非视觉属性并消费子树。子元素按宿主允许的命名空间匹配。
  * @public
  */
 export function readNonVisualDrawingProps(
     r: XmlReader,
     tag: XmlStartTag,
-    dmlNs: string,
+    namespaces: string | readonly string[],
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingNonVisualProps {
@@ -74,7 +75,8 @@ export function readNonVisualDrawingProps(
     // CT_NonVisualDrawingProps：hlinkClick?、hlinkHover?、extLst?。
     let stage = 0;
     r.readChildren((child) => {
-        if (child.namespace !== dmlNs) return;
+        const dmlNs = child.namespace;
+        if (!matchesNamespace(dmlNs, namespaces)) return;
         if (child.name === 'hlinkClick' && stage === 0) {
             hlinkClick = readDrawingHyperlink(r, child, dmlNs, errorCode, partPath);
             stage = 1;

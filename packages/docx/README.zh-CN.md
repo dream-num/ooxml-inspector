@@ -75,7 +75,8 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 - 段落保留文本片段、书签、超链接与简单域。表格保留显式网格、行、单元格以及 `gridSpan`、`vMerge` 合并声明（Transitional 的 `hMerge` 跳过，可通过 XML Tree 查看）。缺失网格时 `tblGrid` 为 `undefined`。表格嵌套与行内容器嵌套（超链接与简单域合计）分别限制为 32 层，超限时抛出所属 Part 的错误。
 - 通过 `body.sectPr` 查看末节，通过 `paragraph.pPr?.sectPr` 查看其他节。将引用的 `rId` 传给 `doc.parts.header(rId)` 或 `doc.parts.footer(rId)` 可读取直属段落与表格。跨节指向同一 Part 的引用复用同一实例。读取器不选择当前页的页眉页脚，不推导跨节继承、不求值或推算排版。
 - 文本片段中的 `drawing.items` 按顺序保留行内绘图、浮动锚点与兼容分支。文本片段与绘图内的 `mc:AlternateContent` 合计最多嵌套 32 层。两处均保留全部选择项和可选回退。
-- `embeddedPictures()`、`charts()` 与 `chartExs()` 仅遍历正文，包含嵌套表格、超链接、简单域与全部兼容分支，跳过内容控件（`w:sdt`）及其后代。各列表按声明顺序保留重复引用，全部成功后缓存。图片列表只取嵌入引用，不读图片字节。要定位页眉等其他来源的图片，可调用 `doc.parts.embeddedImage(header.rawPart, rId)`。
+- 通过行内绘图或浮动锚点的 `graphic.shape` 和 `graphic.group.items` 检查形状与组合。首框的 `shape.txbx.blocks` 保留整条文本流的块，后续框保留 `shape.linkedTxbx.id` 和 `seq`。Part Model 保留组合顺序和嵌套层级，不分配各框的可见文字。
+- `embeddedPictures()`、`charts()` 与 `chartExs()` 仅遍历正文，包含嵌套表格、超链接、简单域与全部兼容分支，只取 `graphicData` 的直接载荷，跳过组合、文本框、内容控件及修订。各列表按声明顺序保留重复引用，全部成功后缓存。图片列表只取嵌入引用，不读图片字节。要定位页眉等其他来源的图片，可调用 `doc.parts.embeddedImage(header.rawPart, rId)`。
 - `chartStyle(chart)` 与 `chartColorStyle(chart)` 只接受本文档加载的图表实例。图表没有对应关系时返回 `undefined`。
 - `doc.parts.settings()` 与 `doc.parts.theme()` 在对应关系缺失时返回 `undefined`。设置保留缩放、默认制表位、修订跟踪、文档保护、奇偶页开关与兼容项。主题提供 DrawingML 配色、字体与格式方案。跳过的设置、图形载荷和包装元素可通过 XML Tree 查看。
 - `doc.parts.styles()` 与 `doc.parts.numbering()` 按主文档关系独立加载，缺少对应关系时返回 `undefined`，成功后复用同一 Part。样式按声明顺序保留，包含重复标识与多个默认样式。编号保留抽象定义、级别和实例覆盖，不计算样式继承或编号文本。

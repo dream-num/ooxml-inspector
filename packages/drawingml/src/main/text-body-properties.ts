@@ -2,7 +2,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { readDrawingExtLst } from '../common/ext-lst.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
-import { DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
+import { DRAWINGML_MAIN_STRICT_NS, matchesNamespace } from '../common/namespace.js';
 import {
     MAX_SIGNED_INT,
     MIN_SIGNED_INT,
@@ -137,10 +137,11 @@ const CHILD_ORDER = new Map<string, number>([
     ['extLst', 5],
 ]);
 
+/** 读取宿主或 DrawingML 文本体中的 CT_TextBodyProperties。 @public */
 export function readBodyPr(
     r: XmlReader,
     tag: XmlStartTag,
-    dmlNs: string,
+    namespaces: string | readonly string[],
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingTextBodyPr {
@@ -183,7 +184,8 @@ export function readBodyPr(
     let extLst: readonly DrawingExtension[] = [];
     let stage = 0;
     r.readChildren((child) => {
-        if (child.namespace !== dmlNs) return;
+        const dmlNs = child.namespace;
+        if (!matchesNamespace(dmlNs, namespaces)) return;
         const order = CHILD_ORDER.get(child.name);
         if (order === undefined || order <= stage) {
             invalid(`Unexpected or out-of-order <a:${child.name}>`);
