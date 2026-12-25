@@ -34,6 +34,7 @@ export interface X14SparklineGroupsExtension {
 
 /**
  * 迷你图组（[MS-XLSX] §2.6.7）。uid 取自 xr2:uid，f 是日期轴公式。
+ * manualMin 和 manualMax 保留文件声明，不根据轴类型推断是否生效。
  * @public
  */
 export interface X14SparklineGroup {
@@ -119,10 +120,6 @@ function readGroupAttributes(tag: XmlStartTag, ctx: PartParseContext) {
     const manualMin = optional('manualMin', parseXmlDouble);
     const manualMax = optional('manualMax', parseXmlDouble);
     const lineWeight = optional('lineWeight', parseXmlDouble);
-    if (manualMin !== undefined && minAxisType !== 'custom')
-        throw invalid(path, 'manualMin requires custom minAxisType');
-    if (manualMax !== undefined && maxAxisType !== 'custom')
-        throw invalid(path, 'manualMax requires custom maxAxisType');
     if (lineWeight !== undefined && (lineWeight < 0 || lineWeight > 1584))
         throw invalid(path, 'Invalid sparkline lineWeight');
     return {

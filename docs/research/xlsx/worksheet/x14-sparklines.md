@@ -1,6 +1,6 @@
 # 迷你图的源公式、单格目标和重存顺序
 
-在下述 Mac Excel 样张中，保存前后的组序号不能稳定标识同一组。检查单个文件时保留原顺序，比较两个文件时可按每组的目标单元格列表匹配。此方法要求每组的目标列表唯一，且组内顺序保持不变。
+在下述 Mac Excel 样张中，保存前后的组序号不能稳定标识同一组。检查单个文件时保留原顺序，比较两个文件时可按每组的目标单元格列表匹配。此方法要求每组的目标列表唯一，且组内顺序保持不变。重存会清除目标跟踪标记，但非自定义轴上的手动界限仍可保留。
 
 ## 规范
 
@@ -12,9 +12,9 @@
 | [组 §2.6.7](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/331c1ecb-e49d-4cd0-843d-3ae189dc8a88) | 依次可有系列、负值、轴、标记、首点、末点、最高点和最低点颜色，颜色不得写 `auto`。其后是可选的日期轴 `xm:f` 和必需的 `x14:sparklines`。若有组使用 `xr2:uid`，各组必须都有且互异 |
 | [组内集合 §2.6.8](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/b52ae477-f11f-45c1-8327-2089fb9da4c4) | 至少一个 `x14:sparkline` |
 | [单条 §2.6.9](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/6b28a993-e0fd-451d-860e-35097c6baa77) | 先写可选的数据源 `xm:f`，再写必需的 `xm:sqref`。目标只能是一个引用中的一个单元格 |
-| [目标 §2.6.147](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/cb63a590-70ec-4573-9e14-4197ffd2f991) | `xm:sqref` 的 `edited`、`split`、`adjusted` 和 `adjust` 均为可选布尔属性。若 `adjusted` 为真，`adjust` 必须为真 |
+| [目标 §2.6.147](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/cb63a590-70ec-4573-9e14-4197ffd2f991) | `xm:sqref` 的 `edited`、`split`、`adjusted` 和 `adjust` 均为可选布尔属性。正文要求 `adjusted` 为真时 `adjust` 也为真，XSD 未绑定两者 |
 
-组与单条的公式使用单表区域时，区域须在同一行或同一列。线宽范围为 0 至 1584 磅，默认 0.75。只有对应的轴界限类型为 `custom` 时才能写 `manualMin` 或 `manualMax`。按组定义，图形类型（[§2.7.5](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/9453fe6b-b081-4f99-b5bf-ce00a1b8dbf3)）默认为 `line`，空值显示方式（[§2.7.3](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/178769d7-f69f-4998-9770-2fe5ab0b65c7)）默认为 `zero`，轴界限类型（[§2.7.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/4e5a5da1-d7b3-4204-8cd6-ae51f1ec4e8d)）默认为 `individual`。
+组与单条的公式使用单表区域时，区域须在同一行或同一列。线宽范围为 0 至 1584 磅，默认 0.75。正文仅允许在对应轴类型为 `custom` 时写 `manualMin` 或 `manualMax`，XSD 将界限和线宽分别定义为可选 `double`。按组定义，图形类型（[§2.7.5](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/9453fe6b-b081-4f99-b5bf-ce00a1b8dbf3)）默认为 `line`，空值显示方式（[§2.7.3](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/178769d7-f69f-4998-9770-2fe5ab0b65c7)）默认为 `zero`，轴界限类型（[§2.7.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/4e5a5da1-d7b3-4204-8cd6-ae51f1ec4e8d)）默认为 `individual`。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
 
@@ -47,6 +47,23 @@
 python3 docs/research/xlsx/worksheet/probe-sparklines.py
 ```
 
+## Excel for Mac 16.118.1（16.118.26121929，简体中文）实测
+
+### 目标区域与迷你图属性
+
+对下列原生工作表分别制作独立副本。先给目标 `xm:sqref` 添加 `adjusted="1"`，再以该副本为对照，另做一份增加 `adjust="0"`。六次打开均无修复提示，重存后均保留原区域文本、删除新增属性。§2.6.147 的 XSD 将两项分别定义为可选布尔属性，正文另有依赖条件。
+
+| 样张与修改位置 | 打开后的读数 |
+| --- | --- |
+| [折线迷你图](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/sparkline-lines.xlsx) 的 `sheet1.xml`，E1 | 源数据 A1 为 1 |
+| [跨表验证](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cross-sheet-validation.xlsx) 的 `sheet2.xml`，B2:B4 | B2 仍为序列，来源为 `='Source Data'!$A$1:$A$3` |
+| [跨表色阶](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/x14-color-scales.xlsx) 的 `sheet1.xml`，D1:D5 | D1 的条件格式计数为 1 |
+
+在折线样张的独立副本中修改 `x14:sparklineGroup` 的属性，打开成功时 A1 均为 1。AppleScript 未提供迷你图属性读数，以下取自重存 XML。
+
+- 分别添加 `manualMin="1"`、`manualMax="100"`，对应轴类型仍省略。以这两份文件为对照，各复制两份，将对应的 `minAxisType` 或 `maxAxisType` 分别设为 `group` 和 `individual`。六次均无提示，重存保留手动界限和显式的 `group`，省略默认的 `individual`。未实测这些界限是否参与绘制。
+- `lineWeight="1584"` 无提示，重存仍为 1584。分别改为 −1、1584.1 或 1585 时均提示恢复，选择“否”，无读数和重存文件。
+
 ## 未实测范围
 
-以上结论限于原生创建和文件读写。Mac 版 AppleScript 字典中未找到对应的迷你图接口，未从对象模型读取属性。未逐次观察修复提示。未实测屏幕绘制、异常文件修复、Strict 原生写出、Windows 或 Web。
+以上结论限于原生创建和文件读写。Mac 版 AppleScript 字典中未找到对应的迷你图接口，未从对象模型读取属性。早期样张未逐次观察修复提示。未实测屏幕绘制、接受修复后的写出、Strict 原生写出、Windows 或 Web。

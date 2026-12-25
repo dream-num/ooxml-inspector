@@ -514,6 +514,28 @@ describe('integration: XLSX fixtures', () => {
         );
     });
 
+    it('迷你图保留非自定义轴的上界，仍拒绝 Excel 提示修复的线宽', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/sparkline-lines.xlsx'));
+        const path = 'xl/worksheets/sheet1.xml';
+        const xml = files[path];
+        if (!xml) throw new Error(path);
+        const source = strFromU8(xml);
+        function variant(attribute: string) {
+            files[path] = strToU8(
+                source.replace('<x14:sparklineGroup ', `<x14:sparklineGroup ${attribute} `),
+            );
+            return openWorkbook(zipSync(files));
+        }
+        const wb = variant('manualMax="100"');
+        expect(wb.worksheet('Trend')?.parts.worksheet.extLst[0]).toMatchObject({
+            sparklineGroups: [{ manualMax: 100, maxAxisType: undefined }],
+        });
+        expect(wb.diagnostics()).toEqual([]);
+        expect(
+            () => variant('lineWeight="1584.1"').worksheet('Trend')?.parts.worksheet,
+        ).toThrowError(expect.objectContaining({ code: 'INVALID_WORKSHEET', path: `/${path}` }));
+    });
+
     it('读取 Excel 原生折线迷你图，保留默认属性的省略与组内顺序', () => {
         const sheet = openWorkbook(
             loadFixture('excel-native/worksheet/sparkline-lines.xlsx'),
@@ -5548,6 +5570,21 @@ it('区分股价图的空样式和折线图的显式涨跌柱与线条颜色', (
             downBars: { spPr: { fill: { type: 'solidFill', color: { val: 'B93F33' } } } },
         },
     });
+});
+
+it('色阶保留目标区域上显式为假的 adjust', () => {
+    const files = unzipSync(loadFixture('excel-native/worksheet/x14-color-scales.xlsx'));
+    const path = 'xl/worksheets/sheet1.xml';
+    const xml = files[path];
+    if (!xml) throw new Error(path);
+    files[path] = strToU8(
+        strFromU8(xml).replace('<xm:sqref>', '<xm:sqref adjusted="1" adjust="0">'),
+    );
+    const wb = openWorkbook(zipSync(files));
+    expect(wb.worksheet('Scales')?.parts.worksheet.extLst[0]).toMatchObject({
+        conditionalFormattings: [{ sqref: { text: 'D1:D5', adjusted: true, adjust: false } }],
+    });
+    expect(wb.diagnostics()).toEqual([]);
 });
 
 it('同表和跨表的色阶规则分别进入标准节点和 x14 扩展', () => {

@@ -1173,6 +1173,26 @@ describe('工作表 x14 迷你图', () => {
             }),
         );
     });
+    it.each([
+        ['adjusted="1"', undefined],
+        ['adjusted="true" adjust="0"', false],
+    ] as const)('保留独立声明的目标属性 %s', (attrs, adjust) => {
+        const sheet = parse(group('', list(`<m:sqref ${attrs}>E1</m:sqref>`)));
+        expect(sheet.extLst[0]).toMatchObject({
+            sparklineGroups: [{ sparklines: [{ sqref: { text: 'E1', adjusted: true, adjust } }] }],
+        });
+        expect(sheet.diagnostics).toEqual([]);
+    });
+    it.each([
+        ['', undefined],
+        ['maxAxisType="individual"', 'individual'],
+    ] as const)('保留非自定义轴的手动界限 %s', (attrs, maxAxisType) => {
+        const sheet = parse(group(`manualMin="0" minAxisType="group" manualMax="1" ${attrs}`));
+        expect(sheet.extLst[0]).toMatchObject({
+            sparklineGroups: [{ manualMin: 0, minAxisType: 'group', manualMax: 1, maxAxisType }],
+        });
+        expect(sheet.diagnostics).toEqual([]);
+    });
     it('保留单格目标的原文和四个显式属性', () => {
         const ref = '<m:sqref edited="1" split="0" adjusted="true" adjust="true"> e1:e1 </m:sqref>';
         const ext = parse(group('', list(ref))).extLst[0];
@@ -1185,21 +1205,17 @@ describe('工作表 x14 迷你图', () => {
             adjust: true,
         });
     });
-    it.each([
-        'edited="yes"',
-        'split="2"',
-        'adjusted="x"',
-        'adjust="no"',
-        'adjusted="1"',
-        'adjusted="true" adjust="0"',
-    ])('拒绝非法目标属性 %s', (attrs) => {
-        expect(() => parse(group('', list(`<m:sqref ${attrs}>E1</m:sqref>`)))).toThrowError(
-            expect.objectContaining({
-                code: 'INVALID_WORKSHEET',
-                path: '/xl/worksheets/sheet1.xml',
-            }),
-        );
-    });
+    it.each(['edited="yes"', 'split="2"', 'adjusted="x"', 'adjust="no"'])(
+        '拒绝非法目标属性 %s',
+        (attrs) => {
+            expect(() => parse(group('', list(`<m:sqref ${attrs}>E1</m:sqref>`)))).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_WORKSHEET',
+                    path: '/xl/worksheets/sheet1.xml',
+                }),
+            );
+        },
+    );
     it.each(['Trend!A1:B2', 'SeriesName'])(
         '保留日期轴和数据源公式 %s，引用语义留给 Facade',
         (f) => {
@@ -1233,8 +1249,8 @@ describe('工作表 x14 迷你图', () => {
         group('lineWeight="NaN"'),
         group('maxAxisType="all"'),
         group('displayEmptyCellsAs="connect"'),
-        group('manualMax="1"'),
-        group('manualMin="0" minAxisType="group"'),
+        group('manualMax="bad"'),
+        group('manualMin="NaN" minAxisType="group"'),
         group('r:uid="bad"'),
         group(uid.toLowerCase()),
         group(uid) + group(),
@@ -1374,6 +1390,14 @@ describe('工作表 x14 数据验证扩展', () => {
         });
     });
 
+    it('目标声明 adjusted 时不补写 adjust', () => {
+        const sheet = parse(extension('<m:sqref adjusted="1">B2</m:sqref>'));
+        expect(sheet.extLst[1]).toMatchObject({
+            dataValidations: [{ sqref: { text: 'B2', adjusted: true, adjust: undefined } }],
+        });
+        expect(sheet.diagnostics).toEqual([]);
+    });
+
     it('保留多区域的边界属性和公式原文，不解析引用', () => {
         const payload = `${formula.replace('Sheet2!$A$1:$A$3', 'Names_x005F_1')}<m:sqref edited="1" adjusted="true" adjust="1" split="false"> B2:B4 D5 </m:sqref>`;
         expect(parse(extension(payload, 'type="custom"')).extLst[1]).toMatchObject({
@@ -1432,7 +1456,6 @@ describe('工作表 x14 数据验证扩展', () => {
         },
     );
     it.each([
-        extension('<m:sqref adjusted="1">B2</m:sqref>'),
         extension('<m:sqref split="bad">B2</m:sqref>'),
         extension(refs, 'type="list"'),
         extension(formula + refs, 'type="none"'),
