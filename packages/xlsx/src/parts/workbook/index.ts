@@ -110,6 +110,7 @@ export interface WorkbookSheetRef {
     readonly sheetId: number;
     /** 非标准的 show 返回 undefined，原文见工作簿 Part 的 INVALID_VALUE 诊断。 */
     readonly state: SheetState | undefined;
+    /** 显式空字符串保留原值，并在工作簿 Part 记录 INVALID_VALUE。 */
     readonly rId: string;
 }
 
@@ -553,10 +554,10 @@ function readSheetRef(tag: XmlStartTag, ctx: PartParseContext): WorkbookSheetRef
     const rawSheetId = tag.attr('sheetId');
     const rId = getRelTagAttr(tag, 'id');
 
-    if (!rawName || !rawSheetId || !rId) {
+    if (!rawName || !rawSheetId || rId === undefined) {
         throw new XlsxError(
             'INVALID_WORKBOOK',
-            '<sheet> requires non-empty name, sheetId, and r:id attributes',
+            '<sheet> requires non-empty name and sheetId attributes and an r:id attribute',
             { path: partPath },
         );
     }
@@ -570,6 +571,14 @@ function readSheetRef(tag: XmlStartTag, ctx: PartParseContext): WorkbookSheetRef
             `Invalid sheetId ${JSON.stringify(rawSheetId)} for sheet ${JSON.stringify(name)}`,
             { path: partPath },
         );
+    }
+
+    if (rId === '') {
+        ctx.warn('INVALID_VALUE', `Empty r:id on sheet ${JSON.stringify(name)}`, {
+            element: 'sheet',
+            attribute: 'id',
+            rawValue: rId,
+        });
     }
 
     const rawState = tag.attr('state');

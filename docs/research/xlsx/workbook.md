@@ -139,6 +139,14 @@ macOS 27.2.1（26B131，arm64），系统区域 zh_CN，首选语言 zh-Hans-CN�
 
 上述往返限于 Transitional 副本。附件原件只核对 XML，未在桌面打开。其他负索引和非标准可见性拼写未实测，缺少对应样本。
 
+## 空页签关系标识
+
+ECMA-376 Part 1 §18.2.19 的 `sheet` 通过 `r:id` 引用页签对应的 Part。Strict 和 Transitional XSD 的 `CT_Sheet` 都要求该属性，`ST_RelationshipId` 基于 `xsd:string`，空字符串无法指向有效的关系。
+
+[Issue #354](https://github.com/dream-num/ooxml-inspector/issues/354) 的 Apache POI 测试文件中，第二个页签 `Module` 声明 `r:id=""`。包内只有首表的工作表关系和工作表文件。报告者记录 Excel 无提示打开。原件仅核对包内容，未在本机桌面打开。
+
+另取 [Excel 原生行列样张](../../../packages/xlsx/tests/fixtures/excel-native/worksheet/rows-and-columns.xlsx) 的 Transitional 副本，仅将 `xl/workbook.xml` 中第二个页签的 `r:id` 从 `rId2` 改为空字符串，保留原关系和目标文件。Excel for Mac 16.118.1（16.118.26121929）无恢复提示，AppleScript 读取到 `DefaultSheet` 和 `ColsAndRows` 两个工作表名。重存后第二个页签的 `r:id` 为 `rId2`，但 `xl/worksheets/sheet2.xml` 的 `dimension` 从 `A1:H8` 变为 `A1`，原有的 4 个 `c`、7 个 `row` 和 6 个 `col` 元素全部消失。未实测省略属性或 Strict 副本。
+
 ## 未实测范围
 
 `tabRatio` 的 Strict 输入、其他词法及数值边界、对象模型读数和界面显示比例均未实测。

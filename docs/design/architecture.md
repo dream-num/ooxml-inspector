@@ -138,6 +138,8 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 
 第 3 级的[关系声明例外](./opc.md)适用于所有 OPC 包。缺失或空的 `Id` / `Target` 无法形成可导航的关系，按属性记录诊断并在关系图中跳过该声明，原始 XML 保留。`Package.diagnostics()` 按归档顺序汇总全部 `.rels` 诊断。`wb.diagnostics()` 与 `pres.diagnostics()` 先返回这组诊断，再按首次加载顺序汇总业务 Part 诊断。
 
+XLSX [工作簿页签](./xlsx/parts/workbook-and-worksheet.md#1-工作簿扩展文件共享与视图)的关系引用另有一项第 3 级例外。仅对显式 `<sheet r:id=""/>` 记录 `INVALID_VALUE`。虽然 XSD 字符串允许空值，但无需查询关系图即可确定该值不能标识任何有效关系。非空标识的解引用仍由 Facade 负责。
+
 第 3 级的 `PartDiagnosticCode` 跨格式按 XSD 约束分为五类：`MISSING_REQUIRED_ATTRIBUTE`（缺少必填属性）、`OUT_OF_ORDER_ELEMENT`（元素乱序）、`UNEXPECTED_ELEMENT`（不允许出现的元素）、`CONFLICTING_ELEMENTS`（互斥元素并存）、`INVALID_VALUE`（属性值或元素文本违反词法、枚举等约束）。
 
 `element` 与 `attribute` 分别使用不含前缀的 XML 本地名，与 `XmlNode.name`、`XmlAttr.name` 一致。互斥冲突的 `element` 指容器。元素级或元素文本违规省略 `attribute`。`rawValue` 保留原值（含空白）。未提供的可选字段不写入诊断对象。

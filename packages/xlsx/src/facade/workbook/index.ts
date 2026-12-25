@@ -90,7 +90,7 @@ export type OpenWorkbookOptions = OpenPackageOptions;
 export type FSheet = FWorksheet | FChartsheet;
 
 /**
- * 工作簿 `<sheets>` 页签种类分类。
+ * 工作簿 `<sheets>` 页签种类。未建模的页签和显式空 `r:id` 的页签归为 `other`。
  * @public
  */
 export type WorkbookTabKind = 'worksheet' | 'chartsheet' | 'other';
@@ -191,7 +191,7 @@ interface TabEntry {
     readonly tab: WorkbookTab;
     readonly rId: string;
     readonly part: Part | undefined;
-    readonly relTarget: string;
+    readonly relTarget: string | undefined;
 }
 
 /**
@@ -465,8 +465,8 @@ export class FWorkbook {
             if (ref === undefined) {
                 continue;
             }
-            const rel = wbPart.relationship(ref.rId);
-            if (rel === undefined) {
+            const rel = ref.rId === '' ? undefined : wbPart.relationship(ref.rId);
+            if (rel === undefined && ref.rId !== '') {
                 throw new XlsxError(
                     'MISSING_SHEET_PART',
                     `Relationship ${JSON.stringify(ref.rId)} for sheet ${JSON.stringify(ref.name)} not found`,
@@ -476,7 +476,7 @@ export class FWorkbook {
 
             let kind: WorkbookTabKind = 'other';
             let resolvedPart: Part | undefined;
-            if (isOfficeRelType(rel.type, 'worksheet')) {
+            if (rel && isOfficeRelType(rel.type, 'worksheet')) {
                 kind = 'worksheet';
                 resolvedPart = wbPart.resolveRel(ref.rId);
                 if (resolvedPart === undefined) {
@@ -487,7 +487,7 @@ export class FWorkbook {
                         { path: targetPath ?? wbPart.path },
                     );
                 }
-            } else if (isOfficeRelType(rel.type, 'chartsheet')) {
+            } else if (rel && isOfficeRelType(rel.type, 'chartsheet')) {
                 kind = 'chartsheet';
                 resolvedPart = wbPart.resolveRel(ref.rId);
             }
@@ -502,7 +502,7 @@ export class FWorkbook {
                 },
                 rId: ref.rId,
                 part: resolvedPart,
-                relTarget: rel.target,
+                relTarget: rel?.target,
             });
         }
 

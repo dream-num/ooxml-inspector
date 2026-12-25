@@ -360,6 +360,60 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         expectErrorCode(() => openWorkbook(multipleStyles).parts.styles(), 'INVALID_STYLES');
     });
 
+    it('仅为空关系标识保留原位页签，后续页签和局部名称沿用原始索引', () => {
+        const open = (attribute: string, id = 2) =>
+            openWorkbook(
+                zipFiles({
+                    '[Content_Types].xml': `<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`,
+                    '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="r" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+                    'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                    <bookViews><workbookView activeTab="2"/></bookViews>
+                    <sheets>
+                        <sheet name="First" sheetId="1" r:id="a"/>
+                        <sheet name="Module" sheetId="${id}" ${attribute}/>
+                        <sheet name="Last" sheetId="3" r:id="c"/>
+                    </sheets>
+                    <definedNames><definedName name="Local" localSheetId="2">Last!$A$1</definedName></definedNames>
+                </workbook>`,
+                    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                    <Relationship Id="a" Type="${OFFICE_REL_NS}/worksheet" Target="a.xml"/>
+                    <Relationship Id="c" Type="${OFFICE_REL_NS}/worksheet" Target="c.xml"/>
+                </Relationships>`,
+                    'xl/a.xml': `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/></worksheet>`,
+                    'xl/c.xml': `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/></worksheet>`,
+                }),
+            );
+        const wb = open('r:id=""');
+        expect(wb.parts.workbook.sheets[1]?.rId).toBe('');
+        expect(wb.diagnostics()).toMatchObject([
+            {
+                code: 'INVALID_VALUE',
+                path: '/xl/workbook.xml',
+                element: 'sheet',
+                attribute: 'id',
+                rawValue: '',
+            },
+        ]);
+        expect(wb.tabs[1]).toEqual({
+            name: 'Module',
+            sheetId: 2,
+            tabIndex: 1,
+            kind: 'other',
+            state: 'visible',
+        });
+        expect(wb.sheetAt(1)).toBeUndefined();
+        expect(wb.sheet('Module')).toBeUndefined();
+        expect(wb.worksheetNames).toEqual(['First', 'Last']);
+        expect(wb.sheets().map((sheet) => sheet.tabIndex)).toEqual([0, 2]);
+        expect(wb.activeSheet()?.name).toBe('Last');
+        expect(wb.definedName('Local', { sheet: 'Last' })?.localSheetId).toBe(2);
+
+        expectErrorCode(() => open(''), 'INVALID_WORKBOOK');
+        expectErrorCode(() => open('r:id=""', 0), 'INVALID_WORKBOOK');
+        expectErrorCode(() => open('r:id="missing"'), 'MISSING_SHEET_PART');
+        expectErrorCode(() => open('r:id=" "'), 'MISSING_SHEET_PART');
+    });
+
     it('throws typed XlsxError on missing workbook, invalid workbook, and missing sheet parts', () => {
         const noWb = zipFiles({
             '[Content_Types].xml': `<Types xmlns="${CT_NS}"><Default Extension="xml" ContentType="application/xml"/></Types>`,

@@ -1,6 +1,6 @@
 /**
  * Part 级按 XSD 约束分类的跨格式非致命诊断码。
- * 仅用于违反 XSD、但桌面 Office 可无修复弹窗打开而放行的第三方非标写法。
+ * 用于桌面 Office 无修复弹窗打开的 XSD 违规写法及第 3 级明确登记的关系例外。
  * @public
  */
 export type PartDiagnosticCode =
