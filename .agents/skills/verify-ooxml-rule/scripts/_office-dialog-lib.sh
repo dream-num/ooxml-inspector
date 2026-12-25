@@ -43,7 +43,13 @@ on run argv
                     set wtitle to name of w
                 end try
                 if wsub is not "AXStandardWindow" then
-                    if wsub is "AXDialog" or wsub is "AXSystemDialog" or wsub is "AXSheet" or wtitle is procName or wtitle contains "警告" or wtitle contains "Alert" or wtitle contains "密码" or wtitle contains "Password" then
+                    set isMainChrome to false
+                    if wsub is "AXDialog" and wtitle is "" then
+                        try
+                            if (count of toolbars of w) > 0 and (count of splitter groups of w) > 0 then set isMainChrome to true
+                        end try
+                    end if
+                    if (not isMainChrome) and (wsub is "AXDialog" or wsub is "AXSystemDialog" or wsub is "AXSheet" or wtitle is procName or wtitle contains "警告" or wtitle contains "Alert" or wtitle contains "密码" or wtitle contains "Password") then
                         return "EXISTING_DIALOG"
                     end if
                 end if
@@ -94,7 +100,13 @@ on run argv
                     set wtitle to name of w
                 end try
                 if wsub is not "AXStandardWindow" then
-                    if wsub is "AXDialog" or wsub is "AXSystemDialog" or wsub is "AXSheet" or wtitle is procName or wtitle contains "警告" or wtitle contains "Alert" or wtitle contains "密码" or wtitle contains "Password" then
+                    set isMainChrome to false
+                    if wsub is "AXDialog" and wtitle is "" then
+                        try
+                            if (count of toolbars of w) > 0 and (count of splitter groups of w) > 0 then set isMainChrome to true
+                        end try
+                    end if
+                    if (not isMainChrome) and (wsub is "AXDialog" or wsub is "AXSystemDialog" or wsub is "AXSheet" or wtitle is procName or wtitle contains "警告" or wtitle contains "Alert" or wtitle contains "密码" or wtitle contains "Password") then
                         set end of candidates to w
                     end if
                 end if
