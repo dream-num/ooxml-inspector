@@ -115,11 +115,6 @@ function readMemberProperty(r: XmlReader, tag: XmlStartTag, path: string): Pivot
         pLen: optional(tag, path, 'pLen', uint),
         level: optional(tag, path, 'level', uint),
     };
-    if (
-        prop.name !== undefined &&
-        (prop.nameLen === undefined || prop.pPos === undefined || prop.pLen === undefined)
-    )
-        throw invalid(path, 'Missing nameLen, pPos or pLen for named <mp>');
     readLeaf(r, tag, path);
     return prop;
 }
@@ -188,21 +183,6 @@ function readHierarchy(r: XmlReader, tag: XmlStartTag, path: string): PivotHiera
             extLst = readHierarchyExtensions(r, path);
         } else throw invalid(path, `Unexpected <${child.name}> in <pivotHierarchy>`);
     });
-    if (extLst?.some((ext) => ext.type === 'pivotHierarchy')) {
-        // [MS-XLSX] §2.6.47 的宿主互斥声明。跨缓存的字段配对不在此处检查。
-        if (mps || members.length)
-            throw invalid(path, 'Members or member properties conflict with x14:pivotHierarchy');
-        for (const key of [
-            'caption',
-            'multipleItemSelectionAllowed',
-            'outline',
-            'showInFieldList',
-            'subtotalTop',
-        ] as const) {
-            if (attributes[key] !== undefined)
-                throw invalid(path, `Unexpected ${key} with x14:pivotHierarchy`);
-        }
-    }
     return { ...attributes, mps, members, extLst: extLst ?? [] };
 }
 

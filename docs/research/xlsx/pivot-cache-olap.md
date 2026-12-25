@@ -26,7 +26,7 @@
 
 ### Office 附加限制
 
-- MS-OI29500 [§2.1.741](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/ce3dcffc-9d46-4d52-a881-7969baf5c473) 和 [§2.1.742](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/f8e3fe8d-a78d-4f5b-b970-f9f5b0fa6d35) 要求层次列表出现时至少有一项，层次有标题，`measure` 和 `set` 不同时为真，`iconSet` 取 0 至 11。还限定了名称长度、维度引用及单字段层次的 `oneField` 声明。
+- MS-OI29500 [§2.1.741](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/ce3dcffc-9d46-4d52-a881-7969baf5c473) 和 [§2.1.742](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/f8e3fe8d-a78d-4f5b-b970-f9f5b0fa6d35) 要求层次列表出现时至少有一项，层次有标题，`measure` 和 `set` 不同时为真，`iconSet` 取 0 至 11。还限定了名称长度、维度引用及单字段层次的 `oneField` 声明。两版 XSD 的 `measure` 和 `set` 均可选，不限制二者组合，也没有按度量标记限制 `fieldUsage` 个数。
 - [§2.1.758](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/e3e39bfa-42ef-489a-95f0-5a5b79682144) 和 [§2.1.759](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/cee4d9c4-c5d8-4b4b-a4f6-a26f52d0024f) 要求度量的字段列表出现时恰有一项，引用值为 -1 或有效的零基缓存字段索引。[§2.1.762](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/a7ba5505-eafb-4087-8616-d3f706eccbb1) 要求组的 `id` 为正。
 - [§2.1.769](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/e047f665-86f4-4768-a4b6-9bc5bda62613) 要求 KPI 有标题。该节 m 项称包含 `time` 属性的文件会被 Office 报为损坏，n 项还限制非空权重指向度量。两版 XSD 均允许写出时间成员，公开样张未声明该属性，未实测 Office 对此属性的处理。[§2.1.772](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/402db8a4-3789-41b1-a621-df9fe88402ad) 要求映射两个索引均存在且有效，从 0 开始编号。XSD 中这三个属性均可省略。
 
@@ -35,12 +35,12 @@
 [MS-XLSX §2.2.4.6](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/e5333e58-90f1-4f3e-8a80-399ea0a07f78) 在两种宿主上列出以下扩展，子元素的命名空间为 `http://schemas.microsoft.com/office/spreadsheetml/2010/11/main`。
 
 - 缓存字段上的 `{4F2E5C28-24EA-4EB8-9CBF-B6C8F9C3D259}` 对应 [cachedUniqueNames](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/f8b77928-1226-4029-9cce-1ea2dc2fdd47)。[§2.6.126](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/a63887bd-9d52-4920-b4f2-b2be9ce48b1d) 和 [§2.6.127](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/d3f652a2-7b9d-4165-bdad-abc6683b83e8) 要求至少一个 `cachedUniqueName`，`name` 和无符号索引 `index` 必填，索引在该列表内唯一。另有连接模型及索引目标限制。
-- 缓存层次上的 `{B97F6D7D-B522-45F9-BDA1-12C45D357490}` 对应 [cacheHierarchy](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/bbcca1a3-2cb6-484d-905a-590a9d24051b)。[§2.6.102](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/d1478987-e5a6-467f-b2f1-bd7b7b48e4ed) 要求宿主 `measure` 为真，`aggregatedColumn` 为必填有符号整数，可写 -1 或所聚合的缓存层次索引。
+- 缓存层次上的 `{B97F6D7D-B522-45F9-BDA1-12C45D357490}` 对应 [cacheHierarchy](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/bbcca1a3-2cb6-484d-905a-590a9d24051b)。[§2.6.102](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/d1478987-e5a6-467f-b2f1-bd7b7b48e4ed) 要求宿主 `measure` 为真，`aggregatedColumn` 为必填有符号整数，可写 -1 或所聚合的缓存层次索引。x15 载荷的 XSD 不约束宿主的 `measure`。
 
 缓存层次上的 `{8CF416AD-EC4C-4ABA-99F5-12A058AE0983}` 对应 [§2.4.16](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/17505177-25cc-4bd9-a82d-acba4ce35bac) 的同名扩展，使用 `http://schemas.microsoft.com/office/spreadsheetml/2009/9/main`。
 
 - [§2.6.22](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/eed7ca06-5e3f-4a44-8936-5e15200b29bb) 和 [§2.6.23](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/099c64ab-d32d-4cb6-87b2-2d2ae72a6b24) 规定 `setLevels` 含可选无符号 `count` 和至少一条 `setLevel`。必填的 `hierarchy` 类型为 `xsd:int`。正文列出 -2（度量层次）、-1（无层次）和指向现有层次的非负索引。
-- §2.6.24 允许省略 `setLevels`，最多出现一次。`flattenHierarchies`、`measuresSet`、`hierarchizeDistinct`、`ignore` 都是可选布尔值，XSD 默认值依次为真、假、真、假。正文要求 `ignore` 为真时前三项为假。
+- §2.6.24 允许省略 `setLevels`，最多出现一次。`flattenHierarchies`、`measuresSet`、`hierarchizeDistinct`、`ignore` 都是可选布尔值，XSD 默认值依次为真、假、真、假。正文要求 `ignore` 为真时前三项为假。x14 XSD 未限定这四个开关的组合。
 
 **正文内部冲突**。[§2.6.24](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/7132a6be-5003-43d5-aa6b-b1f4c9ccab32) 开头要求宿主 `set` 为真，同节 `ignore` 为真时的表格却要求宿主 `set` 为假且 `measure` 为真。下列样张未出现该写法。
 
@@ -56,4 +56,6 @@
 
 ## 未实测范围
 
-公开工作簿生成环境未知，未刷新连接。本机 Excel 有其他工作簿的模态窗口，未实测 OLAP 原生写出、分组、命名集、空容器、缺失属性、引用及数值边界的重存和修复行为。Strict 原生文件和其他平台未实测。
+公开文件的生成环境未知，未刷新连接或查询数据源。缺少可脱离外部连接复现的 OLAP 脱敏母本，桌面 Excel 对度量与集合标记同真、度量有多项字段引用、x14 的 `ignore` 和其他开关同真，以及非度量宿主带有 x15 聚合列的打开提示及重存结果均未实测。Strict 原生写出、其他平台以及其余长度和数值边界也未实测。
+
+原生分组与命名集、空容器、缺失属性及引用目标的恢复行为也未实测。

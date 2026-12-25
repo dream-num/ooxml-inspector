@@ -833,6 +833,30 @@ describe('透视表 OLAP 层次、成员和行列引用', () => {
             ignore: value,
         });
     });
+    it('x14 扩展与宿主成员及显示属性并存，具名属性可省略位置', () => {
+        const body = `<mps><mp field="1" name="abc"/></mps>${members}`;
+        const attrs =
+            'caption="a" multipleItemSelectionAllowed="0" outline="0" showInFieldList="1" subtotalTop="1"';
+        const part = worksheet(
+            definition(location + withExtension('ignore="1"', attrs, body)),
+        ).parts.pivotTables()[0];
+        const h = part?.pivotHierarchies?.items[0];
+        expect(h).toMatchObject({
+            caption: 'a',
+            multipleItemSelectionAllowed: false,
+            outline: false,
+            showInFieldList: true,
+            subtotalTop: true,
+            mps: {
+                items: [
+                    { field: 1, name: 'abc', nameLen: undefined, pPos: undefined, pLen: undefined },
+                ],
+            },
+        });
+        expect(h?.members).toHaveLength(1);
+        expect(h?.extLst[1]).toMatchObject({ type: 'pivotHierarchy', ignore: true });
+        expect(part?.diagnostics).toEqual([]);
+    });
     it('轴间分别校验，保留有符号整数和未知 URI', () => {
         const xml = definition(
             `${location + wrap(ext('<x14:pivotHierarchy/>').replace(uri, 'unregistered')) + rows('hierarchyUsage="-2147483648"')}<colHierarchiesUsage><colHierarchyUsage hierarchyUsage="-2147483648"/></colHierarchiesUsage>`,
@@ -888,16 +912,6 @@ describe('透视表 OLAP 层次、成员和行列引用', () => {
             ext('<x14:pivotHierarchy><x/></x14:pivotHierarchy>'),
             ext('<x14:pivotHierarchy/><x14:pivotHierarchy/>'),
         ].map(plainHierarchy),
-        wrap('<mps><mp field="1" name="abc"/></mps>'),
-        withExtension('ignore="1"', '', members),
-        withExtension('ignore="1"', '', mps),
-        ...[
-            'caption="a"',
-            'multipleItemSelectionAllowed="0"',
-            'outline="0"',
-            'showInFieldList="1"',
-            'subtotalTop="1"',
-        ].map((attr) => withExtension('', attr)),
         plainHierarchy(
             ext('<x14:pivotHierarchy/>').replace(
                 '</extLst>',

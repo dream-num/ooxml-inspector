@@ -119,8 +119,6 @@ function readFormat(r: XmlReader, tag: XmlStartTag, path: string) {
     const attr = optionalAttr(tag, path);
     const culture = attr('culture', decodeXstring);
     const format = attr('format', decodeXstring);
-    if (culture !== undefined && format !== undefined)
-        throw invalid(path, 'Conflicting culture and format on <serverFormat>');
     readTupleLeaf(r, tag, path);
     return { culture, format };
 }

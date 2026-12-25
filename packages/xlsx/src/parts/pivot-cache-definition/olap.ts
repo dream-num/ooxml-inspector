@@ -266,8 +266,6 @@ function readNamedSet(
     const measuresSet = attr('measuresSet', booleanValue);
     const hierarchizeDistinct = attr('hierarchizeDistinct', booleanValue);
     const ignore = attr('ignore', booleanValue);
-    if (ignore && (flattenHierarchies || measuresSet || hierarchizeDistinct))
-        throw invalid(path, 'Conflicting flags on <x14:cacheHierarchy> with ignore enabled');
     let setLevels: X14CacheHierarchyExtension['setLevels'];
     r.readChildren((child) => {
         if (child.namespace !== X14 && !isSpreadsheetNs(child.namespace)) return;
@@ -286,7 +284,7 @@ function readNamedSet(
     };
 }
 
-function readHierarchyExtensions(r: XmlReader, path: string, measure: boolean | undefined) {
+function readHierarchyExtensions(r: XmlReader, path: string) {
     return readExtLst<X14CacheHierarchyExtension | X15CacheHierarchyExtension>(
         r,
         isSpreadsheetNs,
@@ -304,7 +302,6 @@ function readHierarchyExtensions(r: XmlReader, path: string, measure: boolean | 
                 );
             }
             if (uri?.toUpperCase() !== '{B97F6D7D-B522-45F9-BDA1-12C45D357490}') return undefined;
-            if (!measure) throw invalid(path, 'Expected measure for <x15:cacheHierarchy>');
             return readExtensionChild<X15CacheHierarchyExtension>(
                 reader,
                 X15,
@@ -386,7 +383,6 @@ function readHierarchy(r: XmlReader, tag: XmlStartTag, path: string): PivotCache
     const attr = optionalAttr(tag, path);
     const measure = attr('measure', booleanValue);
     const set = attr('set', booleanValue);
-    if (measure && set) throw invalid(path, 'Conflicting measure and set in <cacheHierarchy>');
     let fieldsUsage: PivotCacheHierarchy['fieldsUsage'];
     let groupLevels: PivotCacheHierarchy['groupLevels'];
     let extLst: PivotCacheHierarchy['extLst'] | undefined;
@@ -405,8 +401,6 @@ function readHierarchy(r: XmlReader, tag: XmlStartTag, path: string): PivotCache
                 },
                 0,
             );
-            if (measure && fieldsUsage.items.length !== 1)
-                throw invalid(path, 'Expected one <fieldUsage> for a measure');
         } else if (child.name === 'groupLevels' && !groupLevels && !extLst) {
             groupLevels = readCacheList(
                 r,
@@ -417,7 +411,7 @@ function readHierarchy(r: XmlReader, tag: XmlStartTag, path: string): PivotCache
                 1,
             );
         } else if (child.name === 'extLst' && !extLst) {
-            extLst = readHierarchyExtensions(r, path, measure);
+            extLst = readHierarchyExtensions(r, path);
         } else throw invalid(path, `Unexpected <${child.name}> in <cacheHierarchy>`);
     });
     return {

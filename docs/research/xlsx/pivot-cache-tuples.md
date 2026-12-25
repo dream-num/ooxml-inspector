@@ -21,7 +21,7 @@ Part 1 §18.18.74 和两版 `ST_SortType` 将集合的 `sortType` 限定为 `non
 
 ### Office 条注和计算成员
 
-- [MS-OI29500 §2.1.799](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/9af15714-a00f-4a52-90aa-e4fe8a4be470) 要求字段和层次索引互斥。层次索引下的 `item` 可用 4294967294 和 4294967295 表示全部成员、默认成员。[§2.1.795](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/19b9ace7-dba0-48ac-9112-554150c1563a) 要求区域与格式互斥，另列出区域清单、31 字符的区域上限和 65535 字符的格式上限。
+- [MS-OI29500 §2.1.799](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/9af15714-a00f-4a52-90aa-e4fe8a4be470) 要求字段和层次索引互斥。层次索引下的 `item` 可用 4294967294 和 4294967295 表示全部成员、默认成员。[§2.1.795](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/19b9ace7-dba0-48ac-9112-554150c1563a) 要求区域与格式互斥，另列出区域清单、31 字符的区域上限和 65535 字符的格式上限。两版 XSD 中 `CT_ServerFormat` 的 `culture` 和 `format` 均为可选属性，未规定二者互斥。
 - [§2.1.796](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/35903725-44d7-4cb0-8faf-96d3d3dc0463) 把集合自身的计数解释为结果规模，未知时使用 4294967295。其余计数小于 2147483648，最大排名为 0 至 1048576，集合定义最多 65535 字符。[§2.1.789](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/17df2d7d-d5bd-4329-906b-1d4b4adc0c02) 限制查询 MDX 少于 65535 字符。上述范围比 XSD 窄。
 - Part 1 §18.10.1.10–11 的 `calculatedMembers` 位于计算项之后、维度之前，至少一个 `calculatedMember`。每项必填 `name`、`mdx`，可带扩展列表。`solveOrder` 为有符号整数，默认零。`set` 默认假。[§2.1.745](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/6e081fec-e424-41c1-be2e-8f97ec01cf18) 要求普通成员写出成员名和层次，命名集则禁止这两项和父项。XSD 对这三个字段分别标为可选，未限定名称长度或按创建版本限定 MDX 长度。
 
@@ -29,7 +29,7 @@ Part 1 §18.18.74 和两版 `ST_SortType` 将集合的 `sortType` 限定为 `non
 
 [MS-XLSX §2.2.4.6](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/e5333e58-90f1-4f3e-8a80-399ea0a07f78) 通过两个 URI 分别扩展计算成员。两个扩展的元素名相同，所属命名空间不同。
 
-- `{0C70D0D5-359C-4A49-802D-23BBF952B5CE}` 对应 [x14 §2.4.15](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/bc43a89b-8aac-4a07-a9fe-8aeabd85d547)、[§2.6.15](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/2548a3c3-7ea9-4129-a460-dbe2ce72d045) 和 [§5.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/0a377581-c743-4ace-bfcd-22f359e70165)。普通成员不得声明显示文件夹、层次展平、动态集合及排序去重开关。正文规定长 MDX 为空或长度在 32767 与 1073741823 之间，不含端点。超过 32767 时宿主的 `mdx` 须为一个空格。XSD 只限定字符串类型。
+- `{0C70D0D5-359C-4A49-802D-23BBF952B5CE}` 对应 [x14 §2.4.15](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/bc43a89b-8aac-4a07-a9fe-8aeabd85d547)、[§2.6.15](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/2548a3c3-7ea9-4129-a460-dbe2ce72d045) 和 [§5.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/0a377581-c743-4ace-bfcd-22f359e70165)。普通成员不得声明显示文件夹、层次展平、动态集合及排序去重开关。正文规定长 MDX 为空或长度在 32767 与 1073741823 之间，不含端点。超过 32767 时宿主的 `mdx` 须为一个空格。x14 XSD 将 `displayFolder` 和三个开关独立声明为可选属性，不按宿主的 `set` 限制其出现。`mdxLong` 为可选 `ST_Xstring`，XSD 未规定基础表达式的占位值。
 - 可选的 [x14 元组表 §2.6.16](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/98e4e00b-f1ab-4481-af5a-03e5d7e73b18) 依次要求列头和行。§2.6.17–21 要求列头数和每行条目数等于列数，行数等于行声明。行列数默认均为 1。正文要求乘积不超过 3000，XSD 对维度只要求无符号整数。列头的层级与层次名称、行内唯一名与显示名均为可选字符串。
 - `{57DEB092-E4DC-418E-9C9A-C0C97F8552CB}` 对应 [x15 §2.4.44](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/9370df00-d6e3-4242-911f-ce734680bc90)、[§2.6.93](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/fe7c6847-6204-4120-b6d9-5efe6deb8bde) 和 [§5.3](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/e42bbfd7-2a3d-4308-a4f3-30313fc506b9)。度量组、编号格式和度量标志均可省略。度量标志默认假，[§2.7.25](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/34112e90-3dc9-4f8e-80aa-79a77fbec709) 将格式限定为 `default`、`number` 或 `percent`，默认 `default`。
 
@@ -42,4 +42,6 @@ Part 1 §18.18.74 和两版 `ST_SortType` 将集合的 `sortType` 限定为 `non
 
 ## 未实测范围
 
-文件生成平台和版本未知，未执行查询。桌面锁屏，未实测 Excel 写出、重存、Strict、集合排序、两类计算成员扩展、长度与非法组合边界。公开文件中未见 `sets` 和上述 x14、x15 扩展。
+公开文件的生成环境未知，未刷新连接或查询数据源。缺少可脱离外部连接复现的 OLAP 脱敏母本，桌面 Excel 对同一元组带两种索引、同一服务器格式声明区域和格式、普通成员缺少成员名或带有命名集属性、长 MDX 与非空格基础表达式并存，以及 x14 元组表的声明维度与列头、行或行内条目数不符的打开提示及重存结果均未实测。Strict 原生写出、其他平台以及其余长度和数值边界也未实测。
+
+公开文件中未见 `sets` 和上述 x14、x15 扩展。

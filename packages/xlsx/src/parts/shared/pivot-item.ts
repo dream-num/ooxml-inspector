@@ -69,7 +69,6 @@ export interface PivotSharedItemFormatting {
     }[];
 }
 
-// 元组缓存的字段和层次索引互斥。其他共享项沿用各自的既有读取规则。
 export function readPivotItem(
     r: XmlReader,
     tag: XmlStartTag,
@@ -170,8 +169,6 @@ export function readTuples(
         if (item === undefined) throw invalid(path, 'Missing item on <tpl>', code);
         const fld = attr('fld', uint);
         const hier = attr('hier', uint);
-        if (tupleCache && fld !== undefined && hier !== undefined)
-            throw invalid(path, 'Conflicting fld and hier on <tpl>', code);
         tpl.push({ fld, hier, item });
         if (tupleCache) readTupleLeaf(r, child, path);
         else readLeaf(r, child, path, code);
