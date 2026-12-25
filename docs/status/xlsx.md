@@ -6,7 +6,7 @@
 
 > 概览（共 27 个模块）：
 > - **Part Model**：`✅ 22` ｜ `🟡 4` ｜ `⬜ 1`
-> - **Facade**：`✅ 11` ｜ `🟡 1` ｜ `⬜ 8` ｜ `— 7`
+> - **Facade**：`✅ 11` ｜ `🟡 2` ｜ `⬜ 7` ｜ `— 7`
 
 - 总览：[./README.md](./README.md)
 - 模块设计：[../design/xlsx/README.md](../design/xlsx/README.md) · Facade 设计：[../design/xlsx/facade/README.md](../design/xlsx/facade/README.md)
@@ -19,7 +19,7 @@
 | 文档与工作表属性（`docProps` / `customProperties`） | ✅ | — | — |
 | 工作表网格、行列与视图（`worksheet` / `sheetViews` / `namedSheetViews`） | ✅ | ✅ | — |
 | 单元格值与共享字符串（`sheetData` / `sharedStrings`） | ✅ | ✅ | — |
-| 富值与现代单元格类型（`metadata` / Rich Values / Feature Property Bags） | 🟡 | ⬜ | `metadata`、Feature Property Bags 与 Rich Value 核心 4 部件已支持；未支持数组/辅助属性包/富样式/网络图片等辅助部件 |
+| 富值与现代单元格类型（`metadata` / Rich Values / Feature Property Bags） | 🟡 | 🟡 | 已支持 `metadata`、Feature Property Bags 与富值核心 4 部件。`cell.richValue()` 可查属性、回退值和[单元格内嵌图片](../design/xlsx/facade/README.md#单元格富值与内嵌图片)。未支持数组、辅助属性包、富样式和网络图片等辅助部件 |
 
 ## 公式与计算
 

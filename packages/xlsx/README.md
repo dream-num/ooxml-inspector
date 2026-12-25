@@ -42,7 +42,7 @@ Drop down only as far as your check requires; unaccessed related parts are never
 
 | Level | When to Use | Entry Point |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Look up sheets, cell values, expanded formulas, coordinate styles, data validations, conditional formatting, drawing objects, hyperlinks, and comments | `FWorkbook` and derived facades from `openWorkbook()` |
+| **Facade** (`F*` Semantics) | Look up sheets, cell values, rich values and in-cell images, expanded formulas, coordinate styles, data validations, conditional formatting, drawing objects, hyperlinks, and comments | `FWorkbook` and derived facades from `openWorkbook()` |
 | **Part Model** (1:1 OOXML) | Verify raw OOXML attributes, read pivot tables/slicers/query tables/controls, or inspect `<extLst>` extensions | `wb.parts.*`, `ws.parts.*`, `cs.parts.*`, and element `.partModel` |
 | **XML Tree & OPC** | Inspect unmodeled sections, raw `<mc:AlternateContent>` branches, or arbitrary package parts | `xmlDocument()` (lazy cached per part), `wb.rawPackage` |
 

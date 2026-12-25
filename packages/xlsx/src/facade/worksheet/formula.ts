@@ -6,6 +6,7 @@ import { XlsxError } from '../../errors.js';
 import type { MetadataPart } from '../../parts/metadata/index.js';
 import type { Cell, CellFormula, FormulaType, WorksheetPart } from '../../parts/worksheet/index.js';
 import type { WorksheetFacadeHost } from './entities.js';
+import { futureMetadataBlocks } from './metadata.js';
 import { FRange } from './range.js';
 
 /**
@@ -372,56 +373,18 @@ export class WorksheetFormulaIndex {
             return cached;
         }
 
-        const meta = this.getMetadataPart();
-        if (meta === undefined) {
-            throw new XlsxError(
-                'INVALID_METADATA',
-                `Cell ${masterCell.ref} declares cm=${cm} but workbook has no metadata part`,
-                { path: this.host.path, cellRef: masterCell.ref },
-            );
-        }
-
-        const block = meta.cellMetadata[cm - 1];
-        if (block === undefined) {
-            throw new XlsxError(
-                'INVALID_METADATA',
-                `Cell metadata index cm=${cm} out of bounds (size=${meta.cellMetadata.length}) at ${masterCell.ref}`,
-                { path: meta.path, cellRef: masterCell.ref },
-            );
-        }
-
-        let isDynamic = false;
-        for (const rc of block.rc) {
-            const metaType = meta.metadataTypes[rc.t - 1];
-            if (metaType === undefined) {
-                throw new XlsxError(
-                    'INVALID_METADATA',
-                    `Metadata type index t=${rc.t} out of bounds (size=${meta.metadataTypes.length}) at ${masterCell.ref}`,
-                    { path: meta.path, cellRef: masterCell.ref },
-                );
-            }
-            if (metaType.name !== 'XLDAPR') {
-                continue;
-            }
-            const future = meta.futureMetadata.find((entry) => entry.name === 'XLDAPR');
-            const futureBlock = future?.bk[rc.v];
-            if (futureBlock === undefined) {
-                throw new XlsxError(
-                    'INVALID_METADATA',
-                    `Future metadata index v=${rc.v} out of bounds for XLDAPR at ${masterCell.ref}`,
-                    { path: meta.path, cellRef: masterCell.ref },
-                );
-            }
-            if (!isDynamic) {
-                for (const ext of futureBlock.extLst) {
-                    if (ext.type === 'dynamicArrayProperties' && ext.fDynamic === true) {
-                        isDynamic = true;
-                        break;
-                    }
-                }
-            }
-        }
-
+        const blocks = futureMetadataBlocks(
+            this.getMetadataPart(),
+            'cm',
+            cm,
+            masterCell.ref,
+            this.host.path,
+        );
+        const isDynamic = blocks.some((block) =>
+            block.extLst.some(
+                (ext) => ext.type === 'dynamicArrayProperties' && ext.fDynamic === true,
+            ),
+        );
         this.dynamicArrayCacheByCm.set(cm, isDynamic);
         return isDynamic;
     }

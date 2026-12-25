@@ -40,3 +40,55 @@ it('富值正文损坏不影响打开和元数据访问', () => {
         }),
     );
 });
+
+it('Excel 重存的 A1、B2 共享红图，C3 独立引用蓝图，按关系 ID 定位 PNG', () => {
+    const bytes = readFileSync(
+        new URL('../fixtures/excel-resaved/worksheet/local-images.xlsx', import.meta.url),
+    );
+    const files = unzipSync(bytes);
+    const wb = openWorkbook(bytes);
+    const ws = wb.worksheet('Sheet1');
+    if (!ws) throw new Error('缺少 Sheet1');
+    for (const [ref, index, text] of [
+        ['A1', 0, 'Red square'],
+        ['B2', 0, 'Red square'],
+        ['C3', 1, 'Blue square'],
+    ] as const) {
+        const cell = ws.cell(ref);
+        const rv = cell.richValue();
+        expect(rv?.typeName).toBe('_localImage');
+        expect(rv?.index).toBe(index);
+        expect(rv?.fallback).toBeUndefined();
+        expect(rv?.property('_rvRel:LocalImageIdentifier')?.rawValue).toBe(String(index));
+        expect(rv?.property('CalcOrigin')).toEqual({
+            name: 'CalcOrigin',
+            keyType: 'i',
+            rawValue: '5',
+        });
+        expect(rv?.property('Text')).toEqual({ name: 'Text', keyType: 's', rawValue: text });
+        const image = rv?.imagePart();
+        const path = `xl/media/image${index + 1}.png`;
+        expect(image?.path).toBe(`/${path}`);
+        expect(image?.bytes()).toEqual(files[path]);
+        expect(cell.valueType).toBe('error');
+        expect(cell.value).toBe('#VALUE!');
+    }
+    const red = ws.cell('A1').richValue();
+    const blue = ws.cell('C3').richValue();
+    expect(ws.cell('B2').richValue()).toBe(red);
+    expect(ws.cell('B2').richValue()?.imagePart()).toBe(red?.imagePart());
+    expect(blue?.imagePart()).not.toBe(red?.imagePart());
+    expect(blue?.structurePartModel).toBe(red?.structurePartModel);
+    expect(ws.cell('B1').richValue()).toBeUndefined();
+    expect(ws.cell('C1').richValue()).toBeUndefined();
+});
+
+it('Excel 原生 Empty!H1 分别通过 cm 和 vm 读取动态数组与非图片错误富值', () => {
+    const wb = openWorkbook(readFileSync(file));
+    const cell = wb.worksheet('Empty')?.cell('H1');
+    const rv = cell?.richValue();
+    expect(rv?.typeName).toBe('_error');
+    expect(rv?.property('errorType')?.rawValue).toBe('8');
+    expect(rv?.imagePart()).toBeUndefined();
+    expect(cell?.formula()?.isDynamic).toBe(true);
+});

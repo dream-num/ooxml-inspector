@@ -36,6 +36,7 @@ import type { FDataValidation } from './data-validation.js';
 import type { FFormula } from './formula.js';
 import type { FWorksheet } from './index.js';
 import type { FRange } from './range.js';
+import type { FRichValue } from './rich-value.js';
 
 /**
  * 工作表及关联子 Part 的 1:1 OOXML Part Model 统一按需访问入口（挂载在 `ws.parts`）。
@@ -161,6 +162,7 @@ export interface WorksheetFacadeHost {
     resolveDeclaredStyle(index: number | undefined): FDeclaredStyle | undefined;
     resolveCellValue(cell: Cell): ResolvedCellValue;
     resolveCellRichText(cell: Cell): RichText | undefined;
+    resolveRichValue(vm: number, cellRef: string, sheetPath: string): FRichValue | undefined;
     resolveCellFormula(row: number, col: number, cell: Cell | undefined): FFormula | undefined;
     findMergedRange(row: number, col: number): FRange | undefined;
     findHyperlink(row: number, col: number): FHyperlink | undefined;

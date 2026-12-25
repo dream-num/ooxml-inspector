@@ -10,6 +10,7 @@ import type { FComment, FHyperlink, FThreadedComment, WorksheetFacadeHost } from
 import type { FFormula } from './formula.js';
 import type { FWorksheet } from './index.js';
 import type { FRange } from './range.js';
+import type { FRichValue } from './rich-value.js';
 
 const EMPTY_RESOLVED: ResolvedCellValue = { value: null, valueType: 'empty' };
 
@@ -74,6 +75,17 @@ export class FCell {
     /** 跨 Part 解析后的语义值类型。日期序列号为 `'number'`，早于日期系统起点的日期为 `'error'`。 */
     get valueType(): CellValueType {
         return this.getResolved().valueType;
+    }
+
+    /**
+     * 按需通过值元数据查询富值。缺失格、vm 省略或为 0、没有 XLRICHVALUE 记录时返回 undefined。
+     * 元数据引用无效时抛出 INVALID_METADATA，富值数据或结构引用无效时抛出 INVALID_RICH_VALUE。
+     * 本地图片经返回值的 imagePart() 单独解引用，不改变 value 和 valueType。
+     */
+    richValue(): FRichValue | undefined {
+        const vm = this.partModel?.vm;
+        if (vm === undefined || vm === 0) return undefined;
+        return this.host.resolveRichValue(vm, this.ref, this.host.path);
     }
 
     /**

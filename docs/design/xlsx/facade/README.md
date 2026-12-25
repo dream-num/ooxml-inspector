@@ -7,7 +7,7 @@
 Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、跨 Part 解引用与便捷查询，不重复触碰 ZIP 或重新解析 XML，也不向 Part Model 回写任何派生状态。
 
 1. **`F*` 前缀与三层入口显式对称**
-   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRow`、`FCol`、`FFormula`、`FDrawingObject` / `FDrawingShape` / `FDrawingPicture` / `FDrawingConnector` / `FDrawingGroupShape` / `FDrawingGraphicFrame` / `FDrawingContentPart`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FDifferentialStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FDataValidation`、`FConditionalFormatting`、`FConditionalFormattingRule`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`CellFormula`、`Hyperlink`、`DrawingPart` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
+   - Facade 实体统一采用 `F*` 前缀（`FWorkbook`、`FWorksheet`、`FChartsheet`、`FSheet`、`FRange`、`FCell`、`FRichValue`、`FRow`、`FCol`、`FFormula`、`FDrawingObject` / `FDrawingShape` / `FDrawingPicture` / `FDrawingConnector` / `FDrawingGroupShape` / `FDrawingGraphicFrame` / `FDrawingContentPart`、`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FDifferentialStyle`、`FNumberFormat`、`FFont`、`FFill`、`FBorder`、`FAlignment`、`FProtection`、`FStyleColor`、`FHyperlink`、`FDataValidation`、`FConditionalFormatting`、`FConditionalFormattingRule`、`FComment`、`FThreadedComment`），与 1:1 OOXML Part Model（`WorkbookPart`、`WorksheetPart`、`Cell`、`CellFormula`、`Hyperlink`、`DrawingPart` 等）清晰区隔。入口函数（`openWorkbook`）与选项类型（`OpenWorkbookOptions`）不加 `F` 前缀。
    - **Part 级下钻统一经 `.parts`**：`wb.parts`、`ws.parts`、`cs.parts` 收拢各层级的 1:1 OOXML Part Model 按需懒加载入口。
    - **元素级下钻统一经 `.partModel`**：`cell.partModel`、`link.partModel`、`comment.partModel`、`tc.partModel` 直达底层忠实对象。
    - **XML Tree 与 OPC 容器**：统一经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
@@ -272,6 +272,7 @@ export class FCell {
     readonly valueType: CellValueType;
     readonly richText: RichText | undefined;
 
+    richValue(): FRichValue | undefined;
     formula(): FFormula | undefined;
     declaredStyle(): FDeclaredStyle | undefined;
     style(): FStyle | undefined;
@@ -284,6 +285,18 @@ export class FCell {
     conditionalFormattings(): readonly FConditionalFormatting[];
 }
 ```
+
+#### 单元格富值与内嵌图片
+
+`cell.richValue()` 通过[值元数据](../../../research/xlsx/metadata.md)读取 `FRichValue`。缺失格、`vm` 省略或为 0 时直接返回 `undefined`，不读取元数据。它与 `formula()` 所用的 `cm` 独立，不改变 `cell.value`、`valueType` 或 `richText`。例如[图片样张](../../../../packages/xlsx/tests/fixtures/excel-resaved/worksheet/local-images.xlsx)中 A1 和 B2 共用红图，C3 为蓝图，三格的标量值均为 `#VALUE!`。
+
+1. 按 [Excel 实测](../../../research/xlsx/rich-values.md)，`vm` 和 `rc.t` 分别从 1 开始选取 `valueMetadata` 块和 `metadataTypes` 条目。检查块内所有 `rc.t`，仅对 `XLRICHVALUE` 按零基 `rc.v` 读取同名 `futureMetadata.bk`。无此类型记录时返回 `undefined`。缺少元数据、索引越界、缺少同名容器或匹配的块中找不到 `rvb` 扩展时抛出 `INVALID_METADATA`。
+2. 块级 `extLst` 中的 `rvb.i` 对应 `FRichValue.index`，从 0 开始选取[富值数据](../parts/rich-values.md)的 `rv`，再按零基 `rv.s` 选取结构。数据或结构部件缺失、索引越界、值与结构键数量不同均抛出 `INVALID_RICH_VALUE`。同一工作簿按 `index` 复用成功解析的门面，失败不缓存。
+3. `typeName` 取自结构的 `t`。`properties` 按位置配对 `k` 与 `v`，每个 `FRichValueProperty` 保留键名 `name` 和 Part Model 已解码的字符串 `rawValue`，不自动转换类型。`property(name)` 忽略大小写查找。按 MS-XLSX §2.7.34–35，省略 `k.t` 时 `keyType` 为 `'d'`，省略 `fb.t` 时 `fallback.type` 为 `'n'`。`fallback.value` 保留正文，未声明 `fb` 时 `fallback` 为 `undefined`。原始声明分别见 `partModel` 与 `structurePartModel`。
+
+只有 `cell.richValue()?.imagePart()` 解引用单元格内嵌图片。类型名不等于 `_localImage` 时返回 `undefined`，不读取图片关系表。对于本地图片，按[必需键实测](../../../research/xlsx/rich-values.md#回退值键类型与大小写)精确匹配 `_rvRel:LocalImageIdentifier`，要求显式声明 `k.t="i"`。以非负整数值从 0 开始选取 `richValueRel.xml` 的 `rel`，再按该项的 `r:id` 从该部件的出向关系中查找内部 `image` 目标，返回 OPC `Part`。关系文件的排列顺序不参与选取。
+
+标识键、索引或关系无效（包括外部目标、关系类型错误、悬空 ID 和缺失图片）时抛出 `INVALID_RICH_VALUE`。**缺少 `richValueRel.xml` 或图片索引越界时，Excel 实测打开显示 `#FIELD!`**。门面按统一 fail-fast 约定在 `imagePart()` 抛出 `INVALID_RICH_VALUE`，仍可通过 `rv.property('_rvRel:LocalImageIdentifier')?.rawValue` 无损检查原始索引。
 
 #### 日期单元格
 

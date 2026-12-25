@@ -71,6 +71,7 @@ import { resolveRichTextValue } from '../shared/text.js';
 import type { FNamedStyle, FStyle } from '../style.js';
 import { createStyleLookup } from '../style.js';
 import { FWorksheet } from '../worksheet/index.js';
+import { createRichValueLookup } from '../worksheet/rich-value.js';
 import { WorkbookRelLoader } from './rel-loader.js';
 import { metadataAndRichValueParts } from './rich-values.js';
 
@@ -229,6 +230,7 @@ export class FWorkbook {
     private cachedTables: readonly WorkbookTableMatch[] | undefined;
     private cachedTableByLowerName: ReadonlyMap<string, WorkbookTableMatch> | undefined;
     private readonly store = new PartStore();
+    private readonly richValueLookup: ReturnType<typeof createRichValueLookup>;
     private readonly styleLookup = createStyleLookup(
         () => this.parts.styles(),
         () => this.parts.theme(),
@@ -465,6 +467,7 @@ export class FWorkbook {
                 errorCode: 'INVALID_PERSONS',
             }),
         };
+        this.richValueLookup = createRichValueLookup(this.parts);
     }
 
     /** 同步读取并打开 `.xlsx` / `.xlsm` / `.xltx` 字节流。 */
@@ -884,6 +887,7 @@ export class FWorkbook {
                 this.relLoader,
                 (drawing) => this.relLoader.resolveChartExParts(drawing),
                 () => this.parts.metadata(),
+                this.richValueLookup,
             );
             this.tabCache[tabIndex] = ws;
             return ws;

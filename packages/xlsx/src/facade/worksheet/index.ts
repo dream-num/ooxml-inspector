@@ -118,6 +118,7 @@ export class FWorksheet {
         relLoader: WorkbookRelLoader,
         getChartExParts: (drawing: DrawingPart) => readonly ChartExPart[],
         getMetadataPart: () => MetadataPart | undefined,
+        resolveRichValue: WorksheetFacadeHost['resolveRichValue'],
     ) {
         this.tabIndex = tabIndex;
         this.name = name;
@@ -165,6 +166,7 @@ export class FWorksheet {
             resolveCellStyle: (index) => styles.selected(index, this.path),
             resolveCellValue: (cell) => resolveCellValue(cell, valueOptions),
             resolveCellRichText: (cell) => this.resolveRichText(cell),
+            resolveRichValue,
             resolveCellFormula: (row, col, cell) => this.formulas.resolveAt(row, col, cell),
             findMergedRange: (row, col) => this.findMergedRangeAt(row, col),
             findHyperlink: (row, col) => this.entities.findHyperlinkAt(row, col),

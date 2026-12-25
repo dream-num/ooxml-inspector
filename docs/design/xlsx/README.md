@@ -63,7 +63,7 @@ flowchart TB
 | `xl/namedSheetViews/namedSheetView*.xml` | `NamedSheetViewsPart` | `ws.parts.namedSheetViews()` | 按工作表隐式关系懒加载，按路径复用 | [parts/named-sheet-views.md](./parts/named-sheet-views.md) |
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次线程批注查询；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/persons/person.xml` | `PersonsPart` | `wb.parts.persons()` | 首次人员或线程批注查询；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
-| `xl/metadata.xml` | `MetadataPart` | `wb.parts.metadata()` | 首次调用或 `FCell.formula()` 查 `cm > 0`；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
+| `xl/metadata.xml` | `MetadataPart` | `wb.parts.metadata()` | 首次调用、`FCell.formula()` 查 `cm > 0` 或 `FCell.richValue()` 查 `vm > 0`；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/richData/rdrichvalue.xml` | `RichValueDataPart` | `wb.parts.richValueData()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
 | `xl/richData/rdrichvaluestructure.xml` | `RichValueStructurePart` | `wb.parts.richValueStructure()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
 | `xl/richData/rdRichValueTypes.xml` | `RichValueTypesPart` | `wb.parts.richValueTypes()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
@@ -91,7 +91,7 @@ flowchart TB
 
 ## 3. Facade 专题索引
 
-- [facade/README.md](./facade/README.md)：`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRow`、`FCol`、实体门面、数据验证与条件格式门面。
+- [facade/README.md](./facade/README.md)：`FWorkbook`、`FWorksheet`、`FChartsheet`、`FRange`、`FCell`、`FRichValue`、`FRow`、`FCol`、实体门面、数据验证与条件格式门面。
 - [facade/styles.md](./facade/styles.md)：`FDeclaredStyle`、`FStyle`、`FNamedStyle`、`FDifferentialStyle`、数字格式与主题色推导。
 - [facade/formulas.md](./facade/formulas.md)：`FFormula` 与共享公式/数组/模拟运算表展开。
 - [facade/drawing.md](./facade/drawing.md)：`FDrawingObject`、`FDrawingAnchor`、MCE 支持清单与按需关系解引用。
@@ -111,6 +111,7 @@ flowchart TB
 | `MISSING_WORKBOOK` | 包根关系中找不到 `officeDocument` 目标 Part |
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的工作表 Part 不存在 |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"` 时索引非法、缺少 `sharedStrings.xml` 或索引越界 |
+| `INVALID_RICH_VALUE` | [单元格富值与内嵌图片](./facade/README.md#单元格富值与内嵌图片)解引用时缺少目标、索引越界、键值无法配对或图片标识与关系无效 |
 | `INVALID_CELL_REF` | 任意工作表坐标/区域声明（含自定义视图、透视高级筛选内层、`x14` 扩展、迷你图等）或 Facade 坐标/范围参数非法或起止倒置 |
 | `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性非法，或 Facade 读取的[日期单元格](./facade/README.md#日期单元格)值非法 |
 | `INVALID_FORMULA` | [共享公式展开](./facade/formulas.md#32-共享公式shared与-si-偏移展开)时遇到缺 `si`、孤儿/重复 `si`、越界、顺序非法，或展开语法触发 `FormulaError`（保留于 `cause`） |
