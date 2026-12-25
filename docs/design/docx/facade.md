@@ -4,7 +4,7 @@
 
 ## 1. 正文与表格
 
-`FBodyBlock = FParagraph | FTable`，按 `kind` 区分。正文和单元格均只包装直属段落与表格，跳过块级批注范围标记。以下数组均在首次调用时构建，后续调用返回同一数组，包括空数组。
+`FBodyBlock = FParagraph | FTable`，按 `kind` 区分。正文和单元格均只包装直属段落与表格，跳过块级批注范围标记、修订容器和移动范围标记。以下数组均在首次调用时构建，后续调用返回同一数组，包括空数组。
 
 | 方法 | 返回类型 | 读取范围 |
 | --- | --- | --- |
@@ -32,6 +32,8 @@
 | `break`（含分页、分栏）、`carriageReturn` | `'\n'` |
 | `noBreakHyphen` | `'-'` |
 | `softHyphen`、`symbol`、`fieldChar`、`instrText`、`drawing`、书签起止、批注范围起止、`commentReference`、`annotationRef`、`footnoteReference`、`endnoteReference`、`footnoteRef`、`endnoteRef`、`separator`、`continuationSeparator` | 不产生文本（后继自定义标记文本按独立 `text` 保留） |
+| `ins`、`del`、`moveFrom`、`moveTo` | 跳过整个修订容器，不进入其中的片段 |
+| `moveFromRangeStart`、`moveFromRangeEnd`、`moveToRangeStart`、`moveToRangeEnd`、`delText`、`delInstrText` | 不产生文本或分隔符 |
 | `Run.content` 内的 `alternateContent` | 递归读取第 3 节选中的分支 |
 
 ## 3. MCE（`mc:AlternateContent`）支持的 `Requires` 命名空间清单

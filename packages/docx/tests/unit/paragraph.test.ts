@@ -226,7 +226,7 @@ describe('共享段落', () => {
             <w:bidi/><w:spacing w:before="0" w:after="6pt" w:line="-240" w:lineRule="exact" w:beforeAutospacing="1" w:afterAutospacing="false"/>
             <w:ind w:left="-80" w:right="720" w:start="-1pt" w:end="0" w:hanging="360" w:firstLine="1cm"/>
             <w:jc w:val="right"/><w:outlineLvl w:val="0"/><w:rPr><w:b/><w:sz w:val="24"/></w:rPr>
-            <w:sectPr/><w:pPrChange/>
+            <w:sectPr/><w:pPrChange w:id="1"><w:pPr/></w:pPrChange>
         </w:pPr>`).pPr;
         const border = (val: string) => ({
             val,
@@ -276,6 +276,7 @@ describe('共享段落', () => {
             ind: { left: -80, right: 720, start: '-1pt', end: 0, hanging: 360, firstLine: '1cm' },
             jc: 'right',
             outlineLvl: 0,
+            pPrChange: { id: '1', pPr: expect.objectContaining({ keepNext: undefined }) },
             sectPr: expect.objectContaining({ headerReferences: [], footerReferences: [] }),
             rPr: run('<w:rPr><w:b/><w:sz w:val="24"/></w:rPr>').rPr,
         });
@@ -283,8 +284,9 @@ describe('共享段落', () => {
 
     it('区别省略和空段落属性，跳过未建模内容且不提升其后代', () => {
         expect(paragraph('')).toStrictEqual({ pPr: undefined, content: [] });
-        const p = paragraph(`<w:pPr><w:wordWrap/></w:pPr><w:sdt><w:r/></w:sdt><w:ins><w:r/></w:ins>
-            <w:del><w:r/></w:del><w:customXml/><w:proofErr/><w:r/>`);
+        const p =
+            paragraph(`<w:pPr><w:wordWrap/></w:pPr><w:sdt><w:r/></w:sdt><w:ins w:id="1"><w:r/></w:ins>
+            <w:del w:id="2"><w:r/></w:del><w:customXml/><w:proofErr/><w:r/>`);
         expect(p.pPr).toBeDefined();
         expect(p.pPr).toStrictEqual({
             pStyle: undefined,
@@ -304,7 +306,12 @@ describe('共享段落', () => {
             sectPr: undefined,
             rPr: undefined,
         });
-        expect(p.content).toStrictEqual([{ type: 'run', run: { rPr: undefined, content: [] } }]);
+        const item = { type: 'run', run: { rPr: undefined, content: [] } };
+        expect(p.content).toStrictEqual([
+            { type: 'ins', id: '1', content: [item] },
+            { type: 'del', id: '2', content: [item] },
+            item,
+        ]);
         expect(
             paragraph('<w:pPr><w:numPr/><w:pBdr/><w:spacing/><w:ind/></w:pPr>').pPr,
         ).toMatchObject({

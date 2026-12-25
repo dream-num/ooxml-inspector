@@ -1,6 +1,6 @@
 # `@ooxml-inspector/docx` 模块总体设计
 
-`@ooxml-inspector/docx` 是面向程序化读取、单元测试、评测与导出检查的 Word（`.docx`）只读检查入口。打开文档时按包根关系定位主文档，读取根声明、背景颜色、正文段落、表格、节属性与绘图声明。样式、编号、设置、脚注、尾注、批注、页眉页脚、主题、图片与图表按需访问。未建模内容可经各 Part 的 XML Tree 检查。
+`@ooxml-inspector/docx` 是面向程序化读取、单元测试、评测与导出检查的 Word（`.docx`）只读检查入口。打开文档时按包根关系定位主文档，读取根声明、背景颜色、正文段落、表格、节属性、修订与绘图声明。样式、编号、设置、脚注、尾注、批注、页眉页脚、主题、图片与图表按需访问。未建模内容可经各 Part 的 XML Tree 检查。
 
 - [整体架构](../architecture.md) · [规范术语](../../../CONTEXT.md) · [功能地图](../../status/docx.md)
 - [XML 底座](../xml.md) · [OPC 容器](../opc.md) · [DrawingML 共享层](../drawingml/README.md)
@@ -69,34 +69,34 @@ flowchart TB
 
 `DocumentPart.body` 缺失时为 `undefined`，显式空正文为 `{ blocks: [], sectPr: undefined }`。`CT_Body` 先接受零到多个 `EG_BlockLevelElts`，包括交错的段落、表格、块级包装、范围标记、修订、数学对象和 `altChunk`，再接受至多一个末节 `w:sectPr`。拒绝直属 `w:r`、重复末节及末节后的块。段落内部的节属性不占用末节位置。
 
-`DocumentBody.blocks` 与 `TableCell.blocks` 共用 `BodyBlock`，按文档顺序收录 `{ type: 'paragraph', paragraph }`、`{ type: 'table', table }` 和批注范围标记（§3.12）。共享读取器 `readBlockContainer` 只读取直属块，不提升包装内的后代。仅正文允许末尾的 `sectPr`，仅单元格允许开头的 `tcPr`，页眉页脚、批注、脚注与尾注容器两者均不接受。省略末节与显式空末节在 [Word 重存时页面参数不同](../../research/docx/document.md#边界输入读取与重存)，不推导页面设置。乱序重存实验未监测修复提示，缺少第 3 级放行依据，仍按 XSD 校验。
+`DocumentBody.blocks` 与 `TableCell.blocks` 共用 `BodyBlock`，按文档顺序收录 `{ type: 'paragraph', paragraph }`、`{ type: 'table', table }`、批注范围标记（§3.12）、修订与移动范围标记（§3.14）。共享读取器 `readBlockContainer` 只读取直属块，不提升包装内的后代。仅正文允许末尾的 `sectPr`，仅单元格允许开头的 `tcPr`，页眉页脚、批注、脚注与尾注容器两者均不接受。省略末节与显式空末节在 [Word 重存时页面参数不同](../../research/docx/document.md#边界输入读取与重存)，不推导页面设置。乱序重存实验未监测修复提示，缺少第 3 级放行依据，仍按 XSD 校验。
 
 ### 3.3 共享段落、文本片段与属性
 
 `parts/shared/` 的读取器接受定位到容器的 `XmlReader` 和宿主上下文 `{ ns, relNs, isStrict, errorCode, partPath, ctx }`。宿主按根命名空间选择关系属性命名空间和词法，传入本 Part 的错误码、路径和诊断上下文。读取器不依赖主文档，供单元格、页眉页脚、样式和编号等宿主复用。
 
 - `Paragraph.pPr` 和 `Run.rPr` 各至多一次，须在内容前。跳过的宿主内容也占据顺序位置。保留空段落、空片段、空属性容器与省略的区别。
-- `Paragraph.content` 保留 `run`（通过 `.run` 访问）、书签与批注范围起止、超链接与简单域。后两者递归保留 `content`，合计最多嵌套 32 层，超过时抛宿主错误。仅 Transitional 简单域可在结果前带一个 `fldData`。不检查书签配对、关系目标或域结果。
-- `Run.content` 逐项保留文本、制表、换行、两种连字符、符号、复杂域字符、指令文本、脚注与尾注引用和标记、批注引用、批注信息块标记、绘图和对象位兼容分支。`preserveSpace` 只反映节点自身的 `xml:space`，`preserve` 为真，`default` 为假，省略为 `undefined`。不裁剪、拼接、继承空白设置或把 `cr` 改为 `br`。未建模的修订、包装和 VML 等子树不进入内容列表。
+- `Paragraph.content` 保留 `run`（通过 `.run` 访问）、书签与批注范围起止、修订与移动范围标记、超链接与简单域。后两者递归保留 `content`，合计最多嵌套 32 层，超过时抛宿主错误。仅 Transitional 简单域可在结果前带一个 `fldData`。不检查书签配对、关系目标或域结果。
+- `Run.content` 逐项保留文本、制表、换行、两种连字符、符号、复杂域字符、指令文本、删除文字与删除域指令、脚注与尾注引用和标记、批注引用、批注信息块标记、绘图和对象位兼容分支。`preserveSpace` 只反映节点自身的 `xml:space`，`preserve` 为真，`default` 为假，省略为 `undefined`。不裁剪、拼接、继承空白设置或把 `cr` 改为 `br`。未建模的包装和 VML 等子树不进入内容列表。
 - `ParagraphProperties` 按声明顺序读取段落样式、分页开关、编号、行号开关、边框、底纹、制表位、间距、缩进、对齐、大纲级别和段落标记的 `rPr`。`sectPr` 与正文末节使用同一读取器，位于可选 `rPr` 之后、可选 `pPrChange` 之前。保留 `hanging` 与 `firstLine` 各自声明，不计算优先级。Strict 不接受物理方向的缩进属性和对齐枚举。
-- `RunProperties` 复用于片段和段落标记，读取样式、字体、开关、颜色、字距、字号、突出显示、下划线、底纹和垂直对齐。根据[属性声明与规范差异](../../research/docx/paragraph-and-run.md#段落与文本片段属性)，基础属性不要求固定顺序。重复的已建模属性会造成单值歧义，按正文拒绝。按[第 2 级](../architecture.md#part-model-校验宽严分级)保留 XSD 允许的大纲级别整数；文本颜色、下划线颜色与底纹属性按各自 XSD 定义独立保留可选字段，不推导默认值。重复属性、极值及独立主题色调组合的 Word 修复行为`未实测`（首轮调研聚焦常规文本与样式重存，未构造此类边界输入）。
+- `RunProperties` 与段落标记的 `ParagraphRunProperties` 共享基础字符属性，读取样式、字体、开关、颜色、字距、字号、突出显示、下划线、底纹和垂直对齐。根据[属性声明与规范差异](../../research/docx/paragraph-and-run.md#段落与文本片段属性)，基础属性不要求固定顺序。重复的已建模属性会造成单值歧义，按正文拒绝。按[第 2 级](../architecture.md#part-model-校验宽严分级)保留 XSD 允许的大纲级别整数；文本颜色、下划线颜色与底纹属性按各自 XSD 定义独立保留可选字段，不推导默认值。重复属性、极值及独立主题色调组合的 Word 修复行为`未实测`（首轮调研聚焦常规文本与样式重存，未构造此类边界输入）。
 
 ### 3.4 通用词法
 
 - `CT_OnOff` 元素省略时调用方保留 `undefined`。仅在元素存在时读取 `w:val`，省略属性为真，空串非法。Strict 允许 `1`、`0`、`true`、`false`，Transitional 另允许 `on`、`off`。
-- `ST_DecimalNumber` 无 32 位限制，`ST_UnsignedDecimalNumber` 校验至 `18446744073709551615`。除保留字符串的批注、脚注与尾注标识外，安全整数返回 `number`，更大绝对值保留十进制字符串，避免精度损失。
+- `ST_DecimalNumber` 无 32 位限制，`ST_UnsignedDecimalNumber` 校验至 `18446744073709551615`。除保留字符串的批注、脚注、尾注、修订与移动范围标识外，安全整数返回 `number`，更大绝对值保留十进制字符串，避免精度损失。
 - 无后缀的 twip、半磅、八分之一磅均保留整数和各自单位。两种 twip 与半磅另接受 `mm`、`cm`、`in`、`pt`、`pc`、`pi` 后缀并保留字符串，仅有符号 twip 接受负长度。按第 2 级接受[零和规范示例中的负有符号长度](../../research/docx/paragraph-and-run.md#数值单位与词法)（Word 对零值与负长度极值的表现`未实测`，首轮实测仅覆盖常规字号与单位重存），不换算或舍入。词法函数只供包内解析器使用。
 
 ### 3.5 表格与单元格
 
-- 按[表格结构与顺序](../../research/docx/table.md#结构顺序与基数)检查 `tblPr → tblGrid → tr*`、`tblPrEx → trPr → tc*` 和 `tcPr → 块级内容`。处理表前范围标记，跳过行、单元格包装和修订子树。行和单元格数组只含直属声明。表格沿单元格路径最多 32 层（外表为第 1 层），与行内嵌套分别计数，超限抛宿主错误。
+- 按[表格结构与顺序](../../research/docx/table.md#结构顺序与基数)检查 `tblPr → tblGrid → tr*`、`tblPrEx → trPr → tc*` 和 `tcPr → 块级内容`。处理表前范围标记，跳过直接位于 `tbl` 或 `tr` 下的包装和修订子树。行和单元格数组只含直属声明。表格沿单元格路径最多 32 层（外表为第 1 层），与行内嵌套分别计数，超限抛宿主错误。
 - 两套 XSD 都要求 `tblPr` 与 `tblGrid` 各出现一次。`tblPr` 缺失按 XSD 拒绝（Word 行为`未实测`，尚无放行依据）。缺网格按[第 2 级](../architecture.md#part-model-校验宽严分级)放行并保留 `tblGrid: undefined`，不记诊断，依据是[正文规定与 Word 重存](../../research/docx/table.md#网格与合并)；不构造网格，显式空网格为 `{ columns: [] }`。
 - 按[表格属性词法](../../research/docx/table.md#表格属性与词法)读取样式、宽度、对齐、缩进、边框、底纹、布局、边距与条件格式开关。保留逻辑方向和 Transitional 物理方向，不换算百分比、长度或位掩码。表宽、单元格宽度、缩进和边距按 `ST_MeasurementOrPercent` 的联合类型校验，仅 Transitional 接受裸整数。Strict 的类型定义与 XSD 一致，正文中的 `dxa` 裸整数示例未纳入词法，Word 对该输入的行为未实测，现有 Strict 样本仅观察到带单位的单元格宽度与边距。网格列宽与行高使用非负 twip 词法。行高、表头与禁止跨页开关无固定顺序，重复已建模行属性会造成单值歧义，予以拒绝。重复行属性的 Word 行为未实测，已有实验聚焦网格和合并。
 - `gridSpan` 按整数保留，不按网格截断。`vMerge` 分别保留省略、`{ val: undefined }`、`{ val: 'restart' }` 和 `{ val: 'continue' }`，不推导合并区域。按 [§17.4.65 与 MS-OI29500 的差异](../../research/docx/table.md#嵌套表格与末尾段落)拒绝没有块级内容的单元格，允许仅有内表或末块为表格。已跳过的块和 `mc:AlternateContent` 也可使 `blocks` 为空，无需为此补段落。无尾段样本超时，不能据此判定 Word 拒收。
 
 ### 3.6 共享节属性
 
-- `DocumentBody.sectPr` 和 `ParagraphProperties.sectPr` 分别保留末节与段落内的节属性。省略为 `undefined`，空节保留空引用数组。按 [CT_SectPr 顺序](../../research/docx/sections-headers-footers.md#节属性的位置与顺序)检查已知子元素，脚注和尾注属性见 §3.13，未建模的页边框、修订等只占顺序位置。
+- `DocumentBody.sectPr` 和 `ParagraphProperties.sectPr` 分别保留末节与段落内的节属性。省略为 `undefined`，空节保留空引用数组。按 [CT_SectPr 顺序](../../research/docx/sections-headers-footers.md#节属性的位置与顺序)检查已知子元素，脚注和尾注属性见 §3.13，节属性变更见 §3.14，未建模的页边框等只占顺序位置。
 - 页眉、页脚引用可交错，合计至多六条。`headerReferences` 和 `footerReferences` 各按出现顺序保留 `type` 与宿主关系命名空间的 `rId`。按[第 2 级](../architecture.md#part-model-校验宽严分级)采用 [XSD 的基数](../../research/docx/sections-headers-footers.md#页眉页脚与页别)，保留重复引用，不记诊断。重复同类引用未实测，既有 Word 实验只覆盖不同页别。关系有效性、跨节继承和页别选择留给语义层。
 - `type.val` 区分空元素和显式分节方式。`pgSz` 各字段可省略，`pgMar` 七项必填，只有上下边距可负。`pgNumType` 保留编号格式与章节声明，`cols` 独立保留父级开关、栏数与至多 45 个直属栏。`titlePg` 沿用开关规则，`docGrid` 保留行距和字距的原始整数，不推导分页或版式。
 
@@ -151,10 +151,34 @@ flowchart TB
 依据[两套 XSD 与 Word for Mac 16.118.1 实测](../../research/docx/footnotes-and-endnotes.md)，主文档的两份注释 Part 各自独立加载。读取正文引用、节属性或文档设置均不触发注项加载。
 
 - `FootnotesPart.footnotes` 和 `EndnotesPart.endnotes` 分别按根下直属 `w:footnote`、`w:endnote` 的声明顺序返回 `readonly Note[]`，空根返回空数组。尽管 ECMA-376 正文提及省略 `w:id` 的情形且实验 09 同时残留悬空引用、无法单因子隔离 Word 报错原因，但两套 XSD 均将 `w:id` 定义为必填主键，缺失后注项无法被正文或设置引用定位，因此按 XSD 要求必填，与引用一样按 `ST_DecimalNumber` 校验并保留符号和前导零。按[第 2 级](../architecture.md#part-model-校验宽严分级)保留重复编号，不合并、不记诊断（08）。`type` 可为 `normal`、`separator`、`continuationSeparator` 或 `continuationNotice`，省略时保留 `undefined`，不由 ID 推断类型或模拟 Word 重编号（05）。非法枚举按 XSD 拒绝，实验 12 未获得独立重存结果。
-- `Note.blocks` 复用 `readBlockContainer`，保留直属段落、表格和批注范围标记。空注项保留 `blocks: []`，不补空段落、编号标记或特殊注项（02、03、07）。拒绝直属 `w:r`、`w:sectPr` 和 `w:tcPr`。
+- `Note.blocks` 复用 `readBlockContainer`，保留直属段落、表格、批注范围标记、修订和移动范围标记。空注项保留 `blocks: []`，不补空段落、编号标记或特殊注项（02、03、07）。拒绝直属 `w:r`、`w:sectPr` 和 `w:tcPr`。
 - `RunContent` 的 `footnoteReference` 和 `endnoteReference` 保留必填 `id` 与可选 `customMarkFollows`，开关按宿主变体校验，省略时不补值。后继标记文字仍是独立文本。`footnoteRef`、`endnoteRef`、`separator` 和 `continuationSeparator` 均为空标记。续页提示只作为注项类型。六种标记均不增加段落文本，不解析引用或检查目标类型（06、10、11）。
 - `SectionProperties` 在页眉页脚引用后、`type` 前依次读取 `footnotePr` 和 `endnotePr`。`SettingsPart` 在 `evenAndOddHeaders` 之后、`compat` 之前依次读取这两项（未建模的 `updateFields`、`hdrShapeDefaults` 按 §3.9 整体跳过）。两处各项均至多一次，省略与空对象分开保留。容器内依次为可选的 `pos`、`numFmt`、`numStart`、`numRestart`，各至多一次且出现时必填 `w:val`。脚注位置允许 `pageBottom`、`beneathText`、`sectEnd`、`docEnd`，尾注只允许后两者。编号格式沿用 §3.8 的 `numFmt` 与 `format`。起值按有符号整数读取，重启方式为 `continuous`、`eachSect` 或 `eachPage`。保留两层各自的声明，不推导覆盖、分页位置或显示编号（03、05）。
 - 仅文档设置允许在上述序列后追加零到三条同类特殊项引用。`DocumentFootnoteProperties.footnotes` 和 `DocumentEndnoteProperties.endnotes` 按序保留必填的 `w:id` 字符串，零条时省略字段。拒绝第四条、异类引用及节级引用。引用与属性错误使用所在 Part 的错误码。
+
+### 3.14 修订记录
+
+依据[两套 XSD 与 Word for Mac 16.118.1 实测](../../research/docx/tracked-changes.md)，按 XML 位置区分修订容器、空标记与属性变更。解析不依赖设置中的 `trackRevisions`，不模拟 Word 的重编号、扁平化或快照改写。
+
+- `BodyBlock`（正文、单元格、页眉、页脚、批注、脚注与尾注）和 `ParagraphContent`（段落、超链接与简单域）按序保留 `RunTrackChange` 和 `MoveRangeMarker`。`ins`、`del`、`moveFrom`、`moveTo` 的 `content` 可为空，保留直属片段、书签、批注与移动范围标记、嵌套修订。块级位置沿用同一内容组，拒绝直属 `w:p`、`w:tbl`、`w:t` 元素、超链接、简单域和 `subDoc`（容器内游离字符数据沿用全仓 `XmlReader.readChildren()` 跳过约定）。四种修订沿同一路径合计最多 32 层，与超链接和简单域分别计数（实验 04、07）。`embeddedPictures()`、`charts()` 与 `chartExs()` 暂不递归进入修订容器，修订内绘图可通过 Part Model 检查。
+- 修订及移动范围的 `id` 按 `ST_DecimalNumber` 校验并保留符号和前导零。允许重号（08），不匹配锚点或检查移动覆盖关系。两侧范围起点必填 `name`，`colFirst` 与 `colLast` 独立可选。起止的 `displacedByCustomXml` 仅接受 `next`、`prev`。终点只允许编号和该位置属性。
+- **第 2 级**。按 §17.13.5 允许省略 `author`，区分缺失与空串，不记诊断（05）。移动起点的 `date` 也可省略。日期按 `xsd:dateTime` 校验，保留原时区。缺作者仅实测 Transitional 插入，移动起点缺属性与错位域指令未实测，沿用正文与 XSD 中较宽的约束。
+- **第 3 级**。仅 Transitional 的 `CT_RunTrackChange` 插入容器允许缺少 `w:id`（06），保留 `id: undefined`。每次缺失向所属 Part 记录 `MISSING_REQUIRED_ATTRIBUTE`，带路径、`element: 'ins'` 和 `attribute: 'id'`，不写 `rawValue`。Strict 缺号未实测，按 XSD 拒绝。其余**已建模**修订（包括段落标记和行的空插入标记）、范围标记与属性变更均要求编号。显式空串和非法整数一律拒绝。未建模的 `w:numPr/w:ins`、`w:tbl`/`w:tr` 直属修订及 `w:tblPrEx`/`w:tblPrExChange` 当前跳过，可通过 `xmlDocument()` 检查。
+- **第 4 级**。`RunContent` 的 `delText`、`delInstrText` 与普通文字和域指令共用 `CT_Text` 读取器，保留 `text` 和本节点的 `preserveSpace`。XSD 不区分祖先，实验 09、10 均触发修复，故在 `w:del` 内遇到 `w:t` 或在其外遇到 `w:delText` 时抛宿主错误。删除区上下文沿嵌套修订和片段内兼容分支传递。实测仅覆盖 Transitional 普通片段，Strict 和嵌套位置沿用同一规则。域指令按 XSD 保留，不检查其所在删除区或复杂域边界。
+- `ParagraphRunProperties` 在基础属性前依次允许 `ins`、`del`、`moveFrom`、`moveTo`，`TableRowProperties` 在基础属性后依次允许 `ins`、`del`，各至多一次，均为空的 `TrackChange`。`TableCellProperties.cellChange` 在基础属性后至多选一个 `cellIns`、`cellDel`、`cellMerge`。仅合并修订读取可选的 `vMerge` 和 `vMergeOrig`（`cont`、`rest`），不补默认值。
+
+下列变更在各自容器末尾至多出现一次。原声明按宿主变体读取，禁止嵌套变更。除节属性外均须有且仅有一个对应的原属性或网格，允许显式空快照。当前值与旧值分开保留（02）。
+
+| 访问路径 | 原声明的边界 |
+| --- | --- |
+| `pPr.pPrChange.pPr` | 仅基础段落属性，无 `rPr` 或 `sectPr` |
+| `pPr.rPr.rPrChange.rPr` | 允许基础字符属性前的段落标记修订 |
+| `r.rPr.rPrChange.rPr` | 仅基础字符属性 |
+| `tblPr.tblPrChange.tblPr` | 仅基础表格属性 |
+| `trPr.trPrChange.trPr` | 仅基础行属性，无行插入或删除 |
+| `tcPr.tcPrChange.tcPr` | 允许 `cellChange` |
+| `sectPr.sectPrChange.sectPr` | 可省略，保留 `undefined`，不允许页眉页脚引用 |
+| `tblGrid.tblGridChange.tblGrid` | 旧网格保留 `columns`。变更本身只有 `id`，拒绝 `w:author` 和 `w:date` |
 
 ## 4. 已确认的 Facade 契约
 
@@ -208,3 +232,4 @@ flowchart TB
 6. [行内绘图与浮动锚点](../../research/docx/drawing-inline-anchor.md)涵盖绘图命名空间、位置与兼容分支。
 7. [批注、锚点与回复](../../research/docx/comments.md)涵盖批注内容、锚点层级、末段和持久标识、人员与扩展关系。
 8. [脚注与尾注](../../research/docx/footnotes-and-endnotes.md)涵盖注项、引用与标记、特殊项列表和文档级及节级编号属性。
+9. [修订记录](../../research/docx/tracked-changes.md)涵盖行内与块级修订、移动范围、删除文字、结构修订和原属性快照。

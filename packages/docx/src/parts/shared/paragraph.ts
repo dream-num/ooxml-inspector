@@ -1,26 +1,16 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { W14_NS } from '../../common/namespace.js';
-import { parseDecimalNumber, parseLongHex, parseOnOff } from '../../common/xml-attr.js';
-import { type CommentRangeMarker, readCommentRangeMarker } from './comment-markup.js';
+import { parseLongHex, parseOnOff } from '../../common/xml-attr.js';
 import { type ParagraphProperties, readParagraphProperties } from './paragraph-props.js';
-import {
-    type Mutable,
-    RUN_LEVEL_ELEMENTS,
-    type WordHost,
-    invalid,
-    isMath,
-    optional,
-    required,
-} from './reader.js';
-import { type Run, readRun } from './run.js';
+import { type Mutable, type WordHost, invalid, isMath, optional, required } from './reader.js';
+import { type RunTrackChangeContent, readRunTrackChangeContent } from './run-track-change.js';
 
 /**
  * 段落、超链接或简单域中的行内内容。保留关系标识和书签边界，不解引用。
  * @public
  */
 export type ParagraphContent =
-    | CommentRangeMarker
-    | { readonly type: 'run'; readonly run: Run }
+    | RunTrackChangeContent
     | {
           readonly type: 'hyperlink';
           readonly rId: string | undefined;
@@ -37,9 +27,7 @@ export type ParagraphContent =
           readonly fldLock: boolean | undefined;
           readonly dirty: boolean | undefined;
           readonly content: readonly ParagraphContent[];
-      }
-    | { readonly type: 'bookmarkStart'; readonly id: number | string; readonly name: string }
-    | { readonly type: 'bookmarkEnd'; readonly id: number | string };
+      };
 
 /**
  * w:p 的直接属性和按文档顺序排列的行内内容。
@@ -54,7 +42,6 @@ export interface Paragraph {
     readonly content: readonly ParagraphContent[];
 }
 
-const SKIPPED = new Set(['customXml', 'smartTag', 'sdt', 'dir', 'bdo', 'subDoc']);
 const MAX_DEPTH = 32;
 
 export function readParagraph(r: XmlReader, host: WordHost, tag: XmlStartTag): Paragraph {
@@ -95,9 +82,6 @@ function readContainer(
                 if (parent !== 'fldSimple' || host.isStrict || !leading)
                     invalid(host, `Unexpected <w:fldData> in <w:${parent}>`);
                 break;
-            case 'r':
-                content.push({ type: 'run', run: readRun(r, host) });
-                break;
             case 'hyperlink':
                 content.push({
                     type: 'hyperlink',
@@ -119,26 +103,12 @@ function readContainer(
                     content: readContainer(r, host, 'fldSimple', depth + 1).content,
                 });
                 break;
-            case 'commentRangeStart':
-            case 'commentRangeEnd':
-                content.push(readCommentRangeMarker(r, host, tag, tag.name));
+            case 'subDoc':
                 break;
-            case 'bookmarkStart':
-                content.push({
-                    type: 'bookmarkStart',
-                    id: required(host, tag, 'id', parseDecimalNumber),
-                    name: required(host, tag, 'name', String),
-                });
-                break;
-            case 'bookmarkEnd':
-                content.push({
-                    type: 'bookmarkEnd',
-                    id: required(host, tag, 'id', parseDecimalNumber),
-                });
-                break;
-            default:
-                if (!SKIPPED.has(tag.name) && !RUN_LEVEL_ELEMENTS.has(tag.name))
-                    invalid(host, `Unexpected <w:${tag.name}> in <w:${parent}>`);
+            default: {
+                const item = readRunTrackChangeContent(r, host, tag, parent);
+                if (item) content.push(item);
+            }
         }
     });
     return { pPr, content };

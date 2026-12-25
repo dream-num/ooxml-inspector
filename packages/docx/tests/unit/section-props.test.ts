@@ -56,7 +56,7 @@ describe('共享节属性', () => {
         <w:pgNumType w:fmt="upperRoman" w:start="-3" w:chapStyle="2" w:chapSep="emDash"/>
         <w:cols w:num="2" w:space="720" w:equalWidth="0" w:sep="true"><w:col w:w="6cm" w:space="30"/><w:col/></w:cols>
         <w:titlePg w:val="0"/><w:docGrid w:type="linesAndChars" w:linePitch="312" w:charSpace="-4096"/>
-        <w:sectPrChange><w:sectPr><w:type w:val="bad"/></w:sectPr></w:sectPrChange>`,
+        <w:sectPrChange w:id="0"><w:sectPr><w:type w:val="oddPage"/></w:sectPr></w:sectPrChange>`,
             ns,
         );
         expect(result).toStrictEqual({
@@ -94,6 +94,10 @@ describe('共享节属性', () => {
                     { w: undefined, space: undefined },
                 ],
             },
+            sectPrChange: {
+                id: '0',
+                sectPr: expect.objectContaining({ type: { val: 'oddPage' } }),
+            },
             titlePg: false,
             docGrid: { type: 'linesAndChars', linePitch: 312, charSpace: -4096 },
         });
@@ -127,7 +131,7 @@ describe('共享节属性', () => {
         `<w:footnotePr/>${header}`,
         '<w:pgSz/><w:type/>',
         '<w:titlePg/><w:titlePg/>',
-        '<w:sectPrChange/><w:docGrid/>',
+        '<w:sectPrChange w:id="1"/><w:docGrid/>',
         '<w:headerReference r:id="x"/>',
         '<w:footerReference w:type="default" id="x"/>',
         '<w:headerReference w:type="odd" r:id="x"/>',

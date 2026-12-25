@@ -186,7 +186,13 @@ export type {
     WordWrap,
 } from './parts/shared/drawing.js';
 export type { Run, RunContent, RunAlternateContent } from './parts/shared/run.js';
-export type { RunProperties } from './parts/shared/run-props.js';
+export type { TrackChange } from './parts/shared/track-change.js';
+export type {
+    RunTrackChange,
+    RunTrackChangeContent,
+    MoveRangeMarker,
+} from './parts/shared/run-track-change.js';
+export type { RunProperties, ParagraphRunProperties } from './parts/shared/run-props.js';
 export type { BodyBlock, ParagraphBlock, TableBlock } from './parts/shared/block.js';
 export type { FootnotesPart, EndnotesPart, Note, NoteType } from './parts/notes/model.js';
 export type { NumberFormat } from './parts/shared/number-format.js';
@@ -208,6 +214,7 @@ export type {
     TableGridColumn,
 } from './parts/shared/table.js';
 export type {
+    CellChange,
     TableProperties,
     TableRowProperties,
     TableCellProperties,

@@ -86,7 +86,7 @@ describe('DocumentPart', () => {
             documentXml(`<w:body xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
             <w:bookmarkStart/><w:p><w:pPr><w:sectPr/></w:pPr></w:p><w:tbl><w:tblPr/></w:tbl><w:p/>
             <w:bookmarkEnd/><w:customXml/><w:sdt/><w:proofErr/><w:permStart/><w:permEnd/>
-            <w:ins/><w:del/><w:moveFrom/><w:moveTo/><w:customXmlMoveToRangeEnd/>
+            <w:ins w:id="2"/><w:del w:id="3"/><w:moveFrom w:id="4"/><w:moveTo w:id="5"/><w:customXmlMoveToRangeEnd/>
             <w:commentRangeStart w:id="1"/><w:commentRangeEnd w:id="1"/><m:oMath/><m:oMathPara/><w:altChunk/>
             <w:sectPr><w:pgSz/></w:sectPr></w:body>`),
         );
@@ -94,6 +94,10 @@ describe('DocumentPart', () => {
             'paragraph',
             'table',
             'paragraph',
+            'ins',
+            'del',
+            'moveFrom',
+            'moveTo',
             'commentRangeStart',
             'commentRangeEnd',
         ]);

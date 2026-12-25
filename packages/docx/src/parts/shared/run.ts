@@ -20,6 +20,7 @@ import { type RunProperties, readRunProperties } from './run-props.js';
 
 /**
  * 文本片段内按文档顺序出现的声明。域字符保留为独立边界。
+ * 删除区的文字保留为 delText，删除域指令保留为 delInstrText，不与普通文字合并。
  * @public
  */
 export type RunContent =
@@ -28,6 +29,16 @@ export type RunContent =
     | { readonly type: 'text'; readonly text: string; readonly preserveSpace: boolean | undefined }
     | {
           readonly type: 'instrText';
+          readonly text: string;
+          readonly preserveSpace: boolean | undefined;
+      }
+    | {
+          readonly type: 'delText';
+          readonly text: string;
+          readonly preserveSpace: boolean | undefined;
+      }
+    | {
+          readonly type: 'delInstrText';
           readonly text: string;
           readonly preserveSpace: boolean | undefined;
       }
@@ -86,8 +97,6 @@ export interface Run {
 // EG_RunInnerContent 中可由 XML Tree 检查的其他子树。
 const SKIPPED = new Set([
     'contentPart',
-    'delText',
-    'delInstrText',
     'dayShort',
     'monthShort',
     'yearShort',
@@ -101,15 +110,19 @@ const SKIPPED = new Set([
     'lastRenderedPageBreak',
 ]);
 
-function readText(r: XmlReader, host: WordHost, tag: XmlStartTag): RunContent {
-    const name = tag.name;
+function readText(
+    r: XmlReader,
+    host: WordHost,
+    tag: XmlStartTag,
+    name: 't' | 'instrText' | 'delText' | 'delInstrText',
+): RunContent {
     const space = tag.attr('space', 'http://www.w3.org/XML/1998/namespace');
     if (space !== undefined && space !== 'preserve' && space !== 'default')
         invalid(host, `Invalid xml:space on <w:${name}>`);
     const text = r.readSimpleText();
     if (text === undefined) invalid(host, `Unexpected child in <w:${name}>`);
     return {
-        type: name === 't' ? 'text' : 'instrText',
+        type: name === 't' ? 'text' : name,
         text,
         preserveSpace: space === undefined ? undefined : space === 'preserve',
     };
@@ -132,7 +145,11 @@ function readFieldChar(r: XmlReader, host: WordHost, tag: XmlStartTag): RunConte
 }
 
 export function readRun(r: XmlReader, host: WordHost): Run {
-    return readRunContainer(r, host, 0, true).run;
+    return readRunContainer(r, host, 0, true, false).run;
+}
+
+export function readDeletedRun(r: XmlReader, host: WordHost): Run {
+    return readRunContainer(r, host, 0, true, true).run;
 }
 
 function readRunContainer(
@@ -140,6 +157,7 @@ function readRunContainer(
     host: WordHost,
     depth: number,
     allowRPr: boolean,
+    inDeletion: boolean,
 ): { readonly run: Run; readonly hasContent: boolean } {
     let rPr: RunProperties | undefined;
     const content: RunContent[] = [];
@@ -153,6 +171,7 @@ function readRunContainer(
                     host,
                     next,
                     allowRPr && !hasContent && rPr === undefined,
+                    inDeletion,
                 );
                 if (sub.hasContent) branchHasContent = true;
                 return { content: sub.run.content };
@@ -179,7 +198,12 @@ function readRunContainer(
                 break;
             case 't':
             case 'instrText':
-                content.push(readText(r, host, tag));
+            case 'delText':
+            case 'delInstrText':
+                if (inDeletion && tag.name === 't') invalid(host, 'Unexpected <w:t> in <w:del>');
+                if (!inDeletion && tag.name === 'delText')
+                    invalid(host, 'Unexpected <w:delText> outside <w:del>');
+                content.push(readText(r, host, tag, tag.name));
                 break;
             case 'commentReference':
                 content.push({ type: tag.name, id: required(host, tag, 'id', parseDecimalId) });

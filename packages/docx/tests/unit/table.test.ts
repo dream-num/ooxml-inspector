@@ -45,8 +45,8 @@ describe('共享表格', () => {
             <w:shd w:val="clear" w:fill="auto"/><w:tblLayout w:type="autofit"/>
             <w:tblCellMar><w:left w:w="10"/><w:right w:w="20"/></w:tblCellMar>
             <w:tblLook w:val=" 04a0 " w:firstRow="on" w:lastRow="0" w:firstColumn="true" w:lastColumn="false" w:noHBand="off" w:noVBand="1"/>
-        </w:tblPr><w:tblGrid><w:gridCol/><w:gridCol w:w="2400"/><w:gridCol w:w="1cm"/><w:tblGridChange><w:tblGrid/></w:tblGridChange></w:tblGrid>
-        <w:tr><w:tblPrEx/><w:trPr><w:tblHeader/><w:trHeight w:val="300" w:hRule="atLeast"/><w:cantSplit w:val="off"/><w:ins/><w:del/><w:trPrChange/></w:trPr>
+        </w:tblPr><w:tblGrid><w:gridCol/><w:gridCol w:w="2400"/><w:gridCol w:w="1cm"/><w:tblGridChange w:id="0"><w:tblGrid/></w:tblGridChange></w:tblGrid>
+        <w:tr><w:tblPrEx/><w:trPr><w:tblHeader/><w:trHeight w:val="300" w:hRule="atLeast"/><w:cantSplit w:val="off"/><w:ins w:id="1"/><w:del w:id="2"/><w:trPrChange w:id="3"><w:trPr/></w:trPrChange></w:trPr>
         ${cell(`<w:tcW w:w="0" w:type="auto"/><w:gridSpan w:val="2"/><w:hMerge/><w:vMerge w:val="restart"/>
            <w:tcBorders><w:left w:val="dotted"/><w:tl2br w:val="double"/><w:tr2bl w:val="single"/></w:tcBorders>
            <w:shd w:val="solid" w:themeFill="accent2"/><w:noWrap/><w:tcMar><w:right w:w="30" w:type="dxa"/></w:tcMar>
@@ -82,6 +82,12 @@ describe('共享表格', () => {
             tblHeader: true,
             trHeight: { val: 300, hRule: 'atLeast' },
             cantSplit: false,
+            ins: { id: '1' },
+            del: { id: '2' },
+            trPrChange: {
+                id: '3',
+                trPr: { trHeight: undefined, tblHeader: undefined, cantSplit: undefined },
+            },
         });
         expect(t.rows[0]?.cells[0]?.tcPr).toMatchObject({
             tcW: { w: 0, type: 'auto' },
@@ -188,7 +194,7 @@ describe('共享表格', () => {
         '<w:sdt/><w:tblPr/>',
         '<w:tblPr/><w:bookmarkStart/><w:tblGrid/>',
         '<w:p/>',
-        '<w:tblGrid><w:tblGridChange/><w:gridCol/></w:tblGrid>',
+        '<w:tblGrid><w:tblGridChange w:id="1"><w:tblGrid/></w:tblGridChange><w:gridCol/></w:tblGrid>',
         '<w:tblGrid><w:gridCol w:w="-1"/></w:tblGrid>',
         '<w:tr><w:tblPrEx/><w:tblPrEx/></w:tr>',
         '<w:tr><w:trPr/><w:tblPrEx/></w:tr>',
@@ -223,8 +229,8 @@ describe('共享表格', () => {
         '<w:trHeight w:val="-1"/>',
         '<w:trHeight w:hRule="fixed"/>',
         '<w:tblHeader w:val="0"/><w:tblHeader/>',
-        '<w:del/><w:ins/>',
-        '<w:ins/><w:cantSplit/>',
+        '<w:del w:id="1"/><w:ins w:id="2"/>',
+        '<w:ins w:id="1"/><w:cantSplit/>',
     ])('拒绝非法行属性 %s', (xml) =>
         expect(() => table(`<w:tblPr/><w:tr><w:trPr>${xml}</w:trPr></w:tr>`)).toThrowError(
             hostError,
@@ -239,7 +245,7 @@ describe('共享表格', () => {
         '<w:tcBorders><w:top w:val="bad"/></w:tcBorders>',
         '<w:vAlign w:val="middle"/>',
         '<w:noWrap w:val=""/>',
-        '<w:cellIns/><w:cellMerge/>',
+        '<w:cellIns w:id="1"/><w:cellMerge w:id="2"/>',
     ])('拒绝非法单元格属性 %s', (xml) =>
         expect(() => table(`<w:tr>${cell(xml)}</w:tr>`)).toThrowError(hostError),
     );

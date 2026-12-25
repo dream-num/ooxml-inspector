@@ -10,6 +10,12 @@ import {
     readOnOff,
     required,
 } from './reader.js';
+import {
+    type TrackChange,
+    readEmptyTrackChange,
+    readSnapshot,
+    readTrackChange,
+} from './track-change.js';
 
 const HIGHLIGHTS = [
     'black',
@@ -52,10 +58,11 @@ const UNDERLINES = [
 ] as const;
 
 /**
- * 文本片段或段落标记的直接属性。开关省略为 undefined，显式关闭为 false。
+ * 文本片段的直接属性。开关省略为 undefined，显式关闭为 false。
  * @public
  */
 export interface RunProperties {
+    readonly rPrChange?: TrackChange & { readonly rPr: Omit<RunProperties, 'rPrChange'> };
     readonly rStyle: string | undefined;
     readonly rFonts:
         | {
@@ -93,9 +100,33 @@ export interface RunProperties {
     readonly vertAlign: 'baseline' | 'superscript' | 'subscript' | undefined;
 }
 
+/** 段落标记的字符属性与修订，旧属性仍允许四种段落标记修订。 @public */
+export interface ParagraphRunProperties extends RunProperties {
+    readonly ins?: TrackChange;
+    readonly del?: TrackChange;
+    readonly moveFrom?: TrackChange;
+    readonly moveTo?: TrackChange;
+    readonly rPrChange?: TrackChange & { readonly rPr: Omit<ParagraphRunProperties, 'rPrChange'> };
+}
+
+const MARK_CHANGES = ['ins', 'del', 'moveFrom', 'moveTo'];
+
 /** EG_RPrBase 为无序选择，单个已建模属性不可重复。 */
 export function readRunProperties(r: XmlReader, host: WordHost): RunProperties {
-    const props: Mutable<RunProperties> = {
+    return readProperties(r, host, 'CT_RPr', false);
+}
+
+export function readParagraphRunProperties(r: XmlReader, host: WordHost): ParagraphRunProperties {
+    return readProperties(r, host, 'CT_ParaRPr', false);
+}
+
+function readProperties(
+    r: XmlReader,
+    host: WordHost,
+    kind: 'CT_RPr' | 'CT_ParaRPr',
+    original: boolean,
+): ParagraphRunProperties {
+    const props: Mutable<ParagraphRunProperties> = {
         rStyle: undefined,
         rFonts: undefined,
         b: undefined,
@@ -117,15 +148,28 @@ export function readRunProperties(r: XmlReader, host: WordHost): RunProperties {
         shd: undefined,
         vertAlign: undefined,
     };
-    let hasChange = false;
+    let lastMark = -1;
     r.readChildren((tag) => {
         if (tag.namespace !== host.ns) return;
         const name = tag.name;
-        if (hasChange) invalid(host, `Unexpected <w:${name}> after <w:rPrChange>`);
+        if (props.rPrChange) invalid(host, `Unexpected <w:${name}> after <w:rPrChange>`);
         if (name === 'rPrChange') {
-            hasChange = true;
+            if (original) invalid(host, 'Nested <w:rPrChange>');
+            props.rPrChange = {
+                ...readTrackChange(host, tag),
+                rPr: readSnapshot(r, host, 'rPr', () => readProperties(r, host, kind, true)),
+            };
             return;
         }
+        if (name === 'ins' || name === 'del' || name === 'moveFrom' || name === 'moveTo') {
+            const index = MARK_CHANGES.indexOf(name);
+            if (kind !== 'CT_ParaRPr' || index <= lastMark)
+                invalid(host, `Unexpected <w:${name}> in <w:rPr>`);
+            lastMark = index;
+            props[name] = readEmptyTrackChange(r, host, tag);
+            return;
+        }
+        lastMark = MARK_CHANGES.length;
         if (Object.hasOwn(props, name) && props[name as keyof RunProperties] !== undefined) {
             invalid(host, `Duplicate <w:${name}> in <w:rPr>`);
         }

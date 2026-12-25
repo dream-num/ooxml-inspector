@@ -1,5 +1,5 @@
 import type { XmlReader } from '@ooxml-inspector/xml';
-import { type CommentRangeMarker, readCommentRangeMarker } from './comment-markup.js';
+import type { CommentRangeMarker } from './comment-markup.js';
 import { type Paragraph, readParagraph } from './paragraph.js';
 import {
     RUN_LEVEL_ELEMENTS,
@@ -8,6 +8,11 @@ import {
     isAlternateContent,
     isMath,
 } from './reader.js';
+import {
+    type MoveRangeMarker,
+    type RunTrackChange,
+    readRunLevelMarkup,
+} from './run-track-change.js';
 import { type SectionProperties, readSectionProperties } from './section-props.js';
 import { type TableCellProperties, readTableCellProperties } from './table-props.js';
 import { type Table, readTable } from './table.js';
@@ -34,7 +39,12 @@ export interface TableBlock {
  * 正文、单元格、页眉页脚、批注、脚注与尾注共享的块级内容，保留原始嵌套层级。
  * @public
  */
-export type BodyBlock = ParagraphBlock | TableBlock | CommentRangeMarker;
+export type BodyBlock =
+    | ParagraphBlock
+    | TableBlock
+    | CommentRangeMarker
+    | MoveRangeMarker
+    | RunTrackChange;
 
 const SKIPPED = new Set(['customXml', 'sdt', 'altChunk']);
 
@@ -97,9 +107,10 @@ export function readBlockContainer(
             blocks.push({ type: 'paragraph', paragraph: readParagraph(r, host, tag) });
         else if (name === 'tbl')
             blocks.push({ type: 'table', table: readTable(r, host, depth + 1) });
-        else if (name === 'commentRangeStart' || name === 'commentRangeEnd')
-            blocks.push(readCommentRangeMarker(r, host, tag, name));
-        else if (!math && !SKIPPED.has(name) && !RUN_LEVEL_ELEMENTS.has(name))
+        else if (RUN_LEVEL_ELEMENTS.has(name)) {
+            const item = readRunLevelMarkup(r, host, tag);
+            if (item) blocks.push(item);
+        } else if (!math && !SKIPPED.has(name))
             invalid(host, `Unexpected <w:${name}> in <w:${parent}>`);
     });
     if (parent === 'tc') {
