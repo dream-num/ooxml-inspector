@@ -47,6 +47,7 @@ if (mainDoc) {
   - `parts()` / `part(path)`: Access business parts with ASCII case-insensitive lookup (leading `/` optional).
   - `contentTypes()`: Faithful `ContentTypes` (`path`, raw `defaults`, raw `overrides`, `resolve(partPath)`, lazy cached `xmlDocument()`).
   - `coreProperties()`: Lazily streamed ECMA-376 Part 2 §11 `CoreProperties` (`docProps/core.xml` with lazy cached `xmlDocument()`, or `undefined` when absent).
+  - `diagnostics()` collects all `Relationships.diagnostics` in archive order, including orphan `.rels` files.
   - `relationshipsParts()` / `relationshipsPart(relsPath?)`: Faithful `Relationships` parts across the archive (including orphan `.rels`, each with lazy cached `xmlDocument()`).
   - `relationships()` / `relationship(id)` / `resolveRelTarget(id)` / `resolveRel(id)` / `relatedParts(type?)`: Package root relationships from `/_rels/.rels`.
 - `Part`:
@@ -55,6 +56,10 @@ if (mainDoc) {
   - `relationshipsPart()` / `relationships()` / `relationship(id)` / `resolveRelTarget(id)` / `resolveRel(id)` / `relatedParts(type?)`
 - `ContentTypeDefault`, `ContentTypeOverride`, `ContentTypes`, `Relationship`, `Relationships`, `RelationshipTargetMode`, `ZipEntry`, `OpenPackageOptions`: Read-only data and option types.
 - `OpcError`, `OpcErrorCode`, `OpcErrorOptions`: Typed errors thrown on invalid ZIP archives, path traversal, duplicate entries, missing/invalid `[Content_Types].xml`, invalid `.rels`, duplicate relationship IDs, or invalid UTF-8 text.
+
+## Incomplete relationships
+
+The relationship graph skips declarations with a missing or empty `Id` or `Target`. Each affected attribute gets a `MISSING_REQUIRED_ATTRIBUTE` entry in `Relationships.diagnostics`. Use `xmlDocument()` to inspect the original declaration. This package exports the `PartDiagnostic` and `PartDiagnosticCode` types. Missing or empty `Type`, duplicate nonempty IDs, invalid `TargetMode`, and internal paths escaping the package root still throw `OpcError`.
 
 ## License
 

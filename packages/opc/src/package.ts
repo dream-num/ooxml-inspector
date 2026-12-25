@@ -2,6 +2,7 @@ import { parseContentTypes } from './content-types.js';
 import type { ContentTypes } from './content-types.js';
 import { CORE_PROPERTIES_REL_TYPE, parseCoreProperties } from './core-properties.js';
 import type { CoreProperties } from './core-properties.js';
+import type { PartDiagnostic } from './diagnostics.js';
 import { OpcError } from './errors.js';
 import {
     CONTENT_TYPES_PATH,
@@ -11,7 +12,6 @@ import {
     normalizeOpcPath,
     relsPathForPart,
     resolveRelationshipTarget,
-    sourcePartPathForRelsPath,
     toLookupKey,
 } from './path.js';
 import { parseRelationships } from './relationships.js';
@@ -132,6 +132,7 @@ export class Package {
     private readonly partsByKey: ReadonlyMap<string, Part>;
     private readonly _contentTypes: ContentTypes;
     private readonly _relationshipsParts: readonly Relationships[];
+    private readonly _diagnostics: readonly PartDiagnostic[];
     private readonly relsPartsByKey: ReadonlyMap<string, Relationships>;
     private readonly _rootRelationshipsPart: Relationships | undefined;
     private corePropertiesLoaded = false;
@@ -148,6 +149,7 @@ export class Package {
         this.entriesByKey = entriesByKey;
         this._contentTypes = contentTypes;
         this._relationshipsParts = relationshipsParts;
+        this._diagnostics = relationshipsParts.flatMap((part) => part.diagnostics);
         this.relsPartsByKey = relsPartsByKey;
         this._rootRelationshipsPart = relsPartsByKey.get(toLookupKey(PACKAGE_RELS_PATH));
 
@@ -207,10 +209,6 @@ export class Package {
                 continue;
             }
             const rels = parseRelationships(entry.bytes(), entry.normalizedPath);
-            validateInternalRelationshipTargets(
-                rels,
-                sourcePartPathForRelsPath(entry.normalizedPath),
-            );
             relationshipsParts.push(rels);
             relsPartsByKey.set(toLookupKey(entry.normalizedPath), rels);
         }
@@ -289,6 +287,11 @@ export class Package {
         return parsed;
     }
 
+    /** 按归档顺序聚合打开时已解析的全部 `.rels` 诊断（含孤儿 `.rels`）。 */
+    diagnostics(): readonly PartDiagnostic[] {
+        return this._diagnostics;
+    }
+
     /** 返回归档内全部 `.rels` 文件的忠实模型（按归档顺序，含孤儿 `.rels`）。 */
     relationshipsParts(): readonly Relationships[] {
         return this._relationshipsParts;
@@ -342,25 +345,6 @@ export class Package {
  */
 export function openPackage(bytes: Uint8Array, options?: OpenPackageOptions): Package {
     return Package.open(bytes, options);
-}
-
-function validateInternalRelationshipTargets(
-    rels: Relationships,
-    sourcePartPath: string | null,
-): void {
-    for (const rel of rels.relationships) {
-        if (rel.targetMode === 'External') {
-            continue;
-        }
-        const resolved = resolveRelationshipTarget(sourcePartPath, rel.target);
-        if (resolved === undefined) {
-            throw new OpcError(
-                'INVALID_RELS',
-                `Invalid internal Target ${JSON.stringify(rel.target)} for Relationship ${rel.id}`,
-                { path: rels.path },
-            );
-        }
-    }
 }
 
 function collectRelatedParts(

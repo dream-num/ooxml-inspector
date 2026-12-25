@@ -348,6 +348,40 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('透视缓存的外部关系缺少 Id 和 Target 时仍可打开工作簿并检查原始声明', () => {
+        const files = unzipSync(loadFixture('excel-native/workbook/pivot-cache-references.xlsx'));
+        const key = 'xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels';
+        files[key] =
+            strToU8(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+            <Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath" TargetMode="External"/>
+        </Relationships>`);
+        const book = files['xl/workbook.xml'];
+        assert.isDefined(book);
+        files['xl/workbook.xml'] = strToU8(
+            strFromU8(book).replace('<workbookView ', '<workbookView tabRatio="937.5" '),
+        );
+        const wb = openWorkbook(zipSync(files));
+        const opc = wb.rawPackage.diagnostics();
+        expect(opc).toStrictEqual(
+            ['Id', 'Target'].map((attribute) => ({
+                code: 'MISSING_REQUIRED_ATTRIBUTE',
+                path: `/${key}`,
+                element: 'Relationship',
+                attribute,
+                message: expect.stringContaining(attribute),
+            })),
+        );
+        expect(wb.parts.workbook.diagnostics).toMatchObject([{ attribute: 'tabRatio' }]);
+        const expected = [...opc, ...wb.parts.workbook.diagnostics];
+        expect(wb.diagnostics()).toEqual(expected);
+        const rels = wb.parts.pivotCacheDefinition(0)?.rawPart.relationshipsPart();
+        expect(rels?.relationships).toEqual([]);
+        expect(rels?.diagnostics).toEqual(opc);
+        expect(rels?.xmlDocument().root.child('Relationship')?.attr('TargetMode')).toBe('External');
+        expect(wb.worksheetAt(0)?.name).toBe('Sales');
+        expect(wb.diagnostics()).toEqual(expected);
+    });
+
     it('沿工作簿关系定位 Excel 三张透视表使用的两份缓存定义', () => {
         const wb = openWorkbook(loadFixture('excel-native/workbook/pivot-cache-references.xlsx'));
         const book = wb.parts.workbook;

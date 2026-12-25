@@ -207,7 +207,7 @@ Malformed structures, broken relationships, and missing targets fail fast with t
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.
 
-Explicitly tolerated non-standard third-party declarations accepted without repair by desktop PowerPoint are recorded on each Part's `diagnostics` array (`PartDiagnostic`) and aggregated across loaded Parts via `pres.diagnostics()` (without triggering lazy parsing of unvisited Parts).
+Each Part records tolerated non-standard declarations as `PartDiagnostic` entries in its `diagnostics` array. `pres.diagnostics()` returns all OPC relationship diagnostics from `pres.rawPackage.diagnostics()` in archive order, including declarations skipped for a missing or empty `Id` or `Target`. Diagnostics from cached Parts follow in first-load order. This call does not load additional Parts.
 
 ```ts
 import { DrawingMlError, openPresentation, PptxError } from '@ooxml-inspector/pptx';

@@ -7,6 +7,35 @@ const fixture = readFileSync(
     new URL('../fixtures/powerpoint-native/common-slide/basic-list.pptx', import.meta.url),
 );
 
+it('打开时聚合关系诊断，按需加载幻灯片后追加其诊断，解引用缺失目标时仍报错', () => {
+    const files = unzipSync(fixture);
+    const rels = 'ppt/slides/_rels/slide1.xml.rels';
+    const slide = 'ppt/slides/slide1.xml';
+    const relationships = files[rels];
+    const content = files[slide];
+    if (!relationships || !content) throw new Error('缺少第一页或关系文件');
+    files[rels] = strToU8(strFromU8(relationships).replace(' Target="../diagrams/data1.xml"', ''));
+    files[slide] = strToU8(strFromU8(content).replace(' r:lo="rId3"', ''));
+
+    const pres = openPresentation(zipSync(files));
+    const opc = pres.rawPackage.diagnostics();
+    expect(opc).toMatchObject([
+        {
+            code: 'MISSING_REQUIRED_ATTRIBUTE',
+            path: `/${rels}`,
+            element: 'Relationship',
+            attribute: 'Target',
+        },
+    ]);
+    expect(pres.diagnostics()).toEqual(opc);
+    const parts = pres.slideAt(0)?.parts;
+    expect(parts?.slide.diagnostics).toMatchObject([{ element: 'relIds', attribute: 'lo' }]);
+    expect(() => parts?.diagramData()).toThrowError(
+        expect.objectContaining({ code: 'INVALID_DRAWING', path: `/${slide}` }),
+    );
+    expect(pres.diagnostics()).toEqual([...opc, ...(parts?.slide.diagnostics ?? [])]);
+});
+
 it('读取 PowerPoint 基本列表的四个图示关系', () => {
     const pres = openPresentation(fixture);
     const frame = pres
