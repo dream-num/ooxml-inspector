@@ -29,12 +29,45 @@ const SETTINGS_ORDER = [
     'compat',
 ];
 
-/** 仅检查 xsd:base64Binary 词法，不解码。 */
+const BASE64_PAD2_SECOND = 'AQgw';
+const BASE64_PAD1_THIRD = 'AEIMQUYcgkosw048';
+
+function isBase64DataChar(code: number): boolean {
+    return (
+        (code >= 65 && code <= 90) || // A-Z
+        (code >= 97 && code <= 122) || // a-z
+        (code >= 48 && code <= 57) || // 0-9
+        code === 43 || // +
+        code === 47 // /
+    );
+}
+
+/** 线性扫描检查 xsd:base64Binary 词法，避免大属性触发正则栈溢出，保留原始字符串。 */
 function parseBase64(raw: string): string | undefined {
-    const compact = raw.replace(/[ \t\r\n]+/g, '');
-    const pattern =
-        /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$/;
-    return pattern.test(compact) ? raw : undefined;
+    let count = 0;
+    let pad = 0;
+    let lastDataChar = '';
+    for (let i = 0; i < raw.length; i++) {
+        const code = raw.charCodeAt(i);
+        if (code === 32 || code === 9 || code === 10 || code === 13) continue;
+        if (code === 61) {
+            pad++;
+            if (pad > 2) return undefined;
+            continue;
+        }
+        if (pad > 0 || !isBase64DataChar(code)) return undefined;
+        count++;
+        lastDataChar = raw.charAt(i);
+    }
+    const total = count + pad;
+    if (total === 0) return raw;
+    if (total % 4 !== 0) return undefined;
+    if (pad === 2) {
+        if (count < 2 || !BASE64_PAD2_SECOND.includes(lastDataChar)) return undefined;
+    } else if (pad === 1) {
+        if (count < 3 || !BASE64_PAD1_THIRD.includes(lastDataChar)) return undefined;
+    }
+    return raw;
 }
 
 function readProtection(host: WordHost, tag: XmlStartTag): DocumentProtection {

@@ -157,4 +157,14 @@ describe('SettingsPart', () => {
     ])('拒绝非法词法、重复或乱序 %s', (xml) => {
         expect(() => parse(xml)).toThrowError(error);
     });
+
+    it('线性扫描大尺寸 Base64 属性，不触发正则栈溢出', () => {
+        const largeValid = 'A'.repeat(1_000_000);
+        const part = parse(`<w:documentProtection w:hashValue="${largeValid}"/>`);
+        expect(part.documentProtection?.hashValue).toBe(largeValid);
+        const largeInvalid = `${'A'.repeat(999_999)}!`;
+        expect(() => parse(`<w:documentProtection w:hashValue="${largeInvalid}"/>`)).toThrowError(
+            error,
+        );
+    });
 });
