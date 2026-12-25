@@ -384,8 +384,6 @@ function readPivotSelection(r: XmlReader, tag: XmlStartTag, path: string): Pivot
         click: uint('click'),
         rId: tag.attr('id', strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS),
     };
-    if (attrs.label && attrs.data)
-        throw invalid(path, 'Conflicting label and data on <pivotSelection>', code);
     let pivotArea: PivotArea | undefined;
     let alternate = false;
     r.readChildren((child) => {

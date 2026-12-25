@@ -193,13 +193,15 @@ export function readPivotArea(
     if (tag.namespace === SPREADSHEET_STRICT_NS && attrs.type === 'topRight') {
         throw invalid(path, 'Transitional type topRight on Strict <pivotArea>', code);
     }
-    // [MS-OI29500] §2.1.641。默认值仅用于判断局部互斥，不写回模型。
-    if ((attrs.dataOnly ?? true) && attrs.labelOnly)
-        throw invalid(path, 'Conflicting dataOnly and labelOnly on <pivotArea>', code);
-    if (attrs.field !== undefined && attrs.field < -2)
-        throw invalid(path, 'Invalid field on <pivotArea>', code);
-    if (attrs.cacheIndex && attrs.fieldPosition !== undefined && attrs.fieldPosition >= 256)
-        throw invalid(path, 'Invalid fieldPosition for cacheIndex on <pivotArea>', code);
+    // [MS-OI29500] §2.1.641。工作表透视选区缺真机实测，按第 2 级取 XSD 宽口径，不收紧为 fail-fast。
+    if (code !== 'INVALID_WORKSHEET') {
+        if ((attrs.dataOnly ?? true) && attrs.labelOnly)
+            throw invalid(path, 'Conflicting dataOnly and labelOnly on <pivotArea>', code);
+        if (attrs.field !== undefined && attrs.field < -2)
+            throw invalid(path, 'Invalid field on <pivotArea>', code);
+        if (attrs.cacheIndex && attrs.fieldPosition !== undefined && attrs.fieldPosition >= 256)
+            throw invalid(path, 'Invalid fieldPosition for cacheIndex on <pivotArea>', code);
+    }
     let references: PivotArea['references'];
     let extLst: readonly UnknownExtension[] | undefined;
     r.readChildren((child) => {

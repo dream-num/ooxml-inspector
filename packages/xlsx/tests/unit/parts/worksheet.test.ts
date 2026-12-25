@@ -3249,11 +3249,9 @@ describe('工作表视图的透视选区', () => {
         pivot('', area + area),
         pivot('', '<other/>'),
         pivot('', '<pivotArea xmlns=""/>'),
-        pivot('', '<pivotArea labelOnly="1"/>'),
         pivot('', '<pivotArea><references/></pivotArea>'),
         pivot('pane="left"'),
         pivot('axis="axisValue"'),
-        pivot('label="1" data="true"'),
         pivot('showHeader="yes"'),
         pivot('click="1.1"'),
         pivot('min="-1"'),
@@ -3266,5 +3264,25 @@ describe('工作表视图的透视选区', () => {
                 path: '/xl/worksheets/sheet1.xml',
             }),
         );
+    });
+
+    it('未实测前按 XSD 宽口径保留 MS-OI29500 较窄约束下的声明', () => {
+        const result = view(
+            pivot(
+                'label="1" data="true"',
+                '<pivotArea labelOnly="1" field="-3" cacheIndex="1" fieldPosition="256"/>',
+            ),
+        ).sheetViews[0];
+        expect(result?.pivotSelections[0]).toMatchObject({
+            label: true,
+            data: true,
+            pivotArea: {
+                dataOnly: undefined,
+                labelOnly: true,
+                field: -3,
+                cacheIndex: true,
+                fieldPosition: 256,
+            },
+        });
     });
 });
