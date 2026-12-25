@@ -98,6 +98,8 @@ export class FPresentation {
     slideMasters(): readonly FSlideMaster[];
     slideLayouts(): readonly FSlideLayout[];
     sections(): readonly FSection[];
+    author(id: string): PresentationAuthor | undefined;
+    legacyCommentAuthor(id: number): LegacyCommentAuthor | undefined;
     slides(): readonly FSlide[];
     slideAt(index: number): FSlide | undefined;
     slideById(id: number): FSlide | undefined;
@@ -175,6 +177,8 @@ export class FSlide {
 
     layout(): FSlideLayout | undefined;
     notesSlide(): FNotesSlide | undefined;
+    legacyComments(): readonly FLegacyComment[];
+    modernComments(): readonly FModernComment[];
 
     /** 按 <p:spTree> 声明顺序返回顶层对象（已按第 2 节规则展开 MCE，保留组合层级）。 */
     objects(): readonly FSlideObject[];
@@ -372,7 +376,22 @@ export class FTableCell {
 - `rows()` 和 `cells()` 按文档顺序保留每个 `tr` 和 `tc`，包括合并区域的延续格。行列索引从 0 开始。`cell(r, c)` 返回与 `rows()[r]?.cells()[c]` 相同的实例，非整数、负数、超出行数或网格列数、行内缺格时返回 `undefined`。不按跨度拆分单元格或回溯到合并起点。
 - 依据 [DrawingML 表格规范与重存实测](../../research/drawingml/main/table.md)，`gridSpan`、`rowSpan` 仅在省略时补 1，保留显式零值。`hMerge`、`vMerge` 仅在声明为真时为 `true`。原始省略状态保留在 `partModel`。`text()` 仅读取当前格的 `txBody`，未声明时返回 `undefined`，单个空段落返回空字符串。
 
-### 3.7 超链接与动作
+### 3.7 批注与作者
+
+`pres.author(id)` 按 GUID 查找[现代批注作者](../../research/pptx/authors.md)，裁剪查询值的首尾空白并忽略大小写。`pres.legacyCommentAuthor(id)` 按数字编号查找传统批注作者，非整数直接返回 `undefined`。两者分别按需建立索引，重复标识取文档中的首项，返回原始作者对象。无作者关系或未命中时均返回 `undefined`。作者 Part 解析失败不缓存索引。
+
+`slide.legacyComments()` 和 `slide.modernComments()` 独立读取，首次完整构建后缓存数组，失败可重试。未关联批注 Part 或列表为空时返回 `[]`，不读取对应作者表。两类批注均保留原始标识、日期时间字符串和位置坐标，`partModel` 指向对应的原始声明。
+
+| 门面 | 读取顺序与字段映射 | 作者表缺失或标识未命中 |
+| --- | --- | --- |
+| `FLegacyComment` | 按当前页的批注文档顺序读取，`createdAt`、`position`、`text` 分别取自 `dt`、`pos`、`text` | [PowerPoint 16.118.1 提示修复](../../research/pptx/legacy-comments.md#边界输入读取与重存)。抛出 `PptxError('INVALID_COMMENTS')`，路径指向传统批注 Part |
+| `FModernComment`、`FModernCommentReply` | 依次按 `slide.parts.modernComments()` 和各 Part 内的文档顺序汇总，保留重复引用。批注的 `title`、`position` 取自 `title`、`pos`，`replies` 按 `replyLst` 顺序读取，省略时为 `[]` | [PowerPoint 16.115.3 在清空作者列表后仍保留批注和回复](../../research/pptx/modern-comments.md#边界输入读取与重存)。各自按 `authorId` 查询，未命中的 `author` 为 `undefined` |
+
+[现代批注与回复](../../research/pptx/modern-comments.md#规范)的 `createdAt` 取自 `created`，`status` 省略时补为 `'active'`。`text` 经 `drawingTextBodyToPlainText` 转换，省略 `txBody` 时为 `undefined`。任务属性与锚点通过 `partModel` 读取，不反查锚点目标。
+
+作者关系损坏或作者声明非法时，直接查询和批注门面都透出对应的 `INVALID_COMMENT_AUTHORS`（传统）或 `INVALID_AUTHORS`（现代）。可单独通过 `slide.parts.legacyComments()` 和 `slide.parts.modernComments()` 检查原始批注，两个入口均不读取作者表。
+
+### 3.8 超链接与动作
 
 ```ts
 export interface FHyperlink {
@@ -413,7 +432,7 @@ export interface FTextHyperlink {
 
 | 方法 | 省略声明时的返回值 | 正常解析结果 | 异常时的错误 |
 | --- | --- | --- | --- |
-| `hlinkClick()` / `hlinkHover()` / `textHyperlinks()` | 对象返回 `undefined`，文本返回 `[]` | 按 §3.7 读取链接与动作 | 非空 ID 未命中关系，或指定页动作的非空 ID 未指向有效内部幻灯片关系 → 宿主错误。缺失内部目标报告目标路径，其余报告宿主路径 |
+| `hlinkClick()` / `hlinkHover()` / `textHyperlinks()` | 对象返回 `undefined`，文本返回 `[]` | 按 §3.8 读取链接与动作 | 非空 ID 未命中关系，或指定页动作的非空 ID 未指向有效内部幻灯片关系 → 宿主错误。缺失内部目标报告目标路径，其余报告宿主路径 |
 | `FPicture.imagePart()` | `blipFill.blip?.embed === undefined` → `undefined` | 经宿主内部 `image` 关系（Transitional / Strict）解析得到的目标 `Part`（不校验图片二进制内容） | 关系缺失、指向外部、类型非 `image` 或目标 Part 缺失 → 宿主错误 |
 | `FPicture.imageLink()` | `blipFill.blip?.link === undefined` → `undefined` | 外部关系（`TargetMode="External"`）返回原始 `rel.target`；内部关系返回 `rawPart.resolveRelTarget(rId) ?? rel.target` | 关系缺失或类型非 `image` → 宿主错误 |
 | `FGraphicFrame.chart()` | `graphic.chartRId === undefined` → `undefined` | 经宿主内部 `chart` 关系并复用演示文稿规范路径缓存返回 `ChartPart` | 关系缺失、指向外部、类型非 `chart`、目标 Part 缺失或目标图表结构非法 → `DrawingMlError('INVALID_CHART')` |

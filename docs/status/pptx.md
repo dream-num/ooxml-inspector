@@ -6,7 +6,7 @@
 
 > 概览（共 15 个模块）：
 > - **Part Model**：`✅ 15`
-> - **Facade**：`✅ 5` ｜ `🟡 2` ｜ `⬜ 3` ｜ `— 5`
+> - **Facade**：`✅ 6` ｜ `🟡 2` ｜ `⬜ 2` ｜ `— 5`
 
 - 总览：[./README.md](./README.md)
 - 模块设计：[../design/pptx/README.md](../design/pptx/README.md) · Facade 设计：[../design/pptx/facade.md](../design/pptx/facade.md)
@@ -41,7 +41,7 @@
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 批注与作者（传统批注 / 现代批注） | ✅ | ⬜ | 仅 Part Model |
+| 批注与作者（传统批注 / 现代批注） | ✅ | ✅ | `FSlide` 分别提供传统批注、现代批注与回复，`FPresentation` 按编号或 GUID 查询作者。现代批注的任务属性和锚点保留在 `partModel` |
 | 文档属性与用户标签（`core` / `app` / `custom` / `custData` / `tags`） | ✅ | — | `custData` 仅保留引用，不推断 `customXml` 目标 |
 | 嵌入字体、OLE 与控件（`embeddedFonts` / `oleObj` / `controls`） | ✅ | ⬜ | 仅 Part Model，不加载或激活外部载荷 |
 | 其余可选区块（`smartTags` / `kinsoku` / `modifyVerifier`） | ✅ | — | 保留智能标记关系 ID、行首行尾禁则和修改验证声明，不加载关系目标或验证密码 |

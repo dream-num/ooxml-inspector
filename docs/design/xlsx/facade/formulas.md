@@ -90,5 +90,5 @@ export interface FFormula {
 
 1. **局部按需 fail-fast**：索引构建记录每个 `si` 组与区域公式的原始声明及冲突状态，不因同表某个损坏的 `si` 组导致查询其他合法单元格失败；仅在访问受损 `si` 组或受损数组公式所属单元格（含主格与非首格）的 `cell.formula()` 时抛出 `XlsxError('INVALID_FORMULA')` / `XlsxError('INVALID_METADATA')`。
 2. **零额外开销与缓存**：
-   - 未调用 `cell.formula()` 的工作表不扫描 `rows`、不加载 `xl/metadata.xml`、不调用 `@ooxml-inspector/formula`；
+   - 未调用 `cell.formula()` 时，公式门面不扫描 `rows`、不加载 `xl/metadata.xml`、不调用 `@ooxml-inspector/formula`；
    - 同一 `FCell` 句柄的 `formula()` 按句柄缓存（同一句柄重复读取 O(1)）；`WorksheetFormulaIndex` 每张工作表懒构建一次；动态数组 `isDynamic` 判定按 `cm` 索引缓存。

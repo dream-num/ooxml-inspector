@@ -16,6 +16,27 @@ const imageRel = 'http://schemas.microsoft.com/office/2022/10/relationships/rich
 
 type Target = () => Part | undefined;
 
+// 区分悬空关系与单个 Part 的声明错误，供富值门面在解引用时报告。
+class RichValueRelationshipError extends XlsxError {}
+
+// 关系缺失与已声明但无法定位目标均为解引用错误。单 Part 解析错误原样透出。
+export function requireRichValuePart<T>(load: () => T | undefined, label: string, path: string): T {
+    let part: T | undefined;
+    try {
+        part = load();
+    } catch (cause) {
+        if (!(cause instanceof RichValueRelationshipError)) throw cause;
+        throw new XlsxError('INVALID_RICH_VALUE', cause.message, {
+            path: cause.path ?? path,
+            cause,
+        });
+    }
+    if (!part) {
+        throw new XlsxError('INVALID_RICH_VALUE', `Missing ${label} part`, { path });
+    }
+    return part;
+}
+
 // 只沿 OPC 关系定位，不解析路径上其他部件的正文。
 function findTarget(source: Part, type: string, errorCode: XlsxErrorCode) {
     return createLazySingleRelPart({
@@ -24,7 +45,8 @@ function findTarget(source: Part, type: string, errorCode: XlsxErrorCode) {
         relLabel: type,
         match: (rel) => rel.type === type,
         parse: (part) => part,
-        errorCode,
+        createError: (message, path) =>
+            new RichValueRelationshipError(errorCode, message, { path: path ?? source.path }),
     });
 }
 
@@ -48,7 +70,7 @@ export function metadataAndRichValueParts(workbook: Part, store: PartStore) {
             const source = parent();
             const nested = source && findTarget(source, type, code)();
             if (first && nested && first.path !== nested.path)
-                throw new XlsxError(
+                throw new RichValueRelationshipError(
                     code,
                     `Conflicting targets for ${type}: ${first.path} and ${nested.path}`,
                     { path: workbook.path },

@@ -107,7 +107,23 @@ if (slide) {
 }
 ```
 
-### 3. 下钻 Part Model、XML Tree 与 OPC
+### 3. 批注与作者
+
+`pres.legacyCommentAuthor(id)` 按数字编号查询，`pres.author(id)` 按 GUID 忽略大小写查询，未命中均返回 `undefined`。作者缺失时，`slide.legacyComments()` 抛出 `INVALID_COMMENTS`，现代批注与回复仍可读取，`author` 为 `undefined`。可通过 `slide.parts.legacyComments()` 检查原始引用。
+
+```ts
+for (const slide of pres.slides()) {
+    for (const comment of slide.modernComments()) {
+        console.log(comment.author?.name, comment.status, comment.text);
+        for (const reply of comment.replies) console.log(reply.author?.name, reply.text);
+    }
+    for (const comment of slide.legacyComments()) {
+        console.log(comment.author.name, comment.text);
+    }
+}
+```
+
+### 4. 下钻 Part Model、XML Tree 与 OPC
 
 ```ts
 import { drawingTextBodyToPlainText, openPresentation } from '@ooxml-inspector/pptx';
