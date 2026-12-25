@@ -203,17 +203,21 @@ describe('高编号及重复数字格式', () => {
             expect(saved.style(i + 1)?.numFmt.id).toBe(normalized[i] ?? 0);
         });
     });
-    it('重复编号原样保留，重存件可按唯一编号解引用', () => {
+    it('重复编号原样保留，门面查询取最后一条声明并与重存件一致', () => {
         const input = load('synthetic', 'duplicate-number-format');
-        expect(
-            input.wb.parts
-                .styles()
-                ?.numFmts.filter((f) => f.numFmtId === 164)
-                .map((f) => f.formatCode),
-        ).toEqual(['0.000', '0.00000']);
+        const numFmts = input.wb.parts.styles()?.numFmts;
+        expect(numFmts?.filter((f) => f.numFmtId === 164).map((f) => f.formatCode)).toEqual([
+            '0.000',
+            '0.00000',
+        ]);
         expect(input.style(1)?.numFmt.id).toBe(164);
-        expect(() => input.style(1)?.numFmt.partModel).toThrow(/Duplicate numFmtId=164/);
-        expect(() => input.style(1)?.numFmt.formatCode).toThrow(/Duplicate numFmtId=164/);
+        expect(input.style(1)?.numFmt.partModel).toBe(numFmts?.[2]);
+        expect(input.style(1)?.numFmt.formatCode).toBe('0.00000');
+        expect([1, 2, 3].map((i) => input.style(i)?.numFmt.formatCode)).toEqual([
+            '0.00000',
+            '0.0000',
+            '0.000',
+        ]);
         const saved = load('excel-resaved', 'duplicate-number-format');
         expect([1, 2, 3].map((i) => saved.style(i)?.numFmt.formatCode)).toEqual([
             '0.00000',
