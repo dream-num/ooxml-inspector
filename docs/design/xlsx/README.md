@@ -102,5 +102,5 @@ flowchart TB
 | `MISSING_SHEET_PART` | `<sheet r:id="...">` 指向的工作表 Part 不存在 |
 | `INVALID_SHARED_STRING_INDEX` | Facade 解引用 `t="s"` 时索引非法、缺少 `sharedStrings.xml` 或索引越界 |
 | `INVALID_CELL_REF` | 任意工作表坐标/区域声明（含自定义视图、透视高级筛选内层、`x14` 扩展、迷你图等）或 Facade 坐标/范围参数非法或起止倒置 |
-| `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性非法 |
+| `INVALID_CELL_VALUE` | 单元格数值、布尔值、类型枚举或公式属性非法，或 Facade 读取的[日期单元格](./facade/README.md#日期单元格)值非法 |
 | `INVALID_FORMULA` | [共享公式展开](./facade/formulas.md#32-共享公式shared与-si-偏移展开)时遇到缺 `si`、孤儿/重复 `si`、越界、顺序非法，或展开语法触发 `FormulaError`（保留于 `cause`） |

@@ -268,6 +268,7 @@ export { resolveCellValue } from './facade/worksheet/cell-value.js';
 export type {
     CellValue,
     CellValueType,
+    ResolveCellValueOptions,
     ResolvedCellValue,
 } from './facade/worksheet/cell-value.js';
 export type { FBorder, FBorderSide } from './facade/border.js';

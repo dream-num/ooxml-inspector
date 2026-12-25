@@ -185,6 +185,8 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 
 另导出 3 个独立纯函数：`resolveCellValue`、`richTextToPlainText`、`drawingTextBodyToPlainText`。
 
+对于 `t="d"`，`cell.value` 按工作簿日期系统返回 Excel 序列号，原始 ISO 8601 文本可从 `cell.partModel?.v` 读取。独立调用使用选项对象 `resolveCellValue(cell, { date1904: wb.date1904, sharedStrings, partPath })`，默认采用 1900 日期系统。
+
 ## 使用边界
 
 - **不做公式求值与重算**：`cell.value` 始终返回文件缓存值；需要解析公式 AST 或偏移引用时，配合 `@ooxml-inspector/formula`。

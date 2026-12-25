@@ -852,6 +852,7 @@ export class FWorkbook {
                 entry.tab.state,
                 parsed,
                 this.styleLookup,
+                this.date1904,
                 () => this.sharedStrings(),
                 () => this.parts.sharedStrings(),
                 (id) => this.person(id),

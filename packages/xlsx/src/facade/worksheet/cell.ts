@@ -66,12 +66,12 @@ export class FCell {
         return this.host.resolveCellStyle(selectCellStyleIndex(this));
     }
 
-    /** 跨 Part 解析后的语义值（空单元格或无缓存值时返回 `null`）。 */
+    /** 跨 Part 解析后的语义值。日期按工作簿日期系统转为 Excel 序列号，空单元格或无缓存值时返回 `null`。 */
     get value(): CellValue {
         return this.getResolved().value;
     }
 
-    /** 跨 Part 解析后的语义值类型（`'empty' | 'number' | 'string' | 'boolean' | 'error'`）。 */
+    /** 跨 Part 解析后的语义值类型。日期序列号为 `'number'`，早于日期系统起点的日期为 `'error'`。 */
     get valueType(): CellValueType {
         return this.getResolved().valueType;
     }

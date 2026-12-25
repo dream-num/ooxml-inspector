@@ -185,6 +185,8 @@ All reads enter through `openWorkbook(bytes, options?)` (`maxUncompressedBytes` 
 
 Also exports 3 standalone helpers: `resolveCellValue`, `richTextToPlainText`, and `drawingTextBodyToPlainText`.
 
+For `t="d"`, `cell.value` returns an Excel serial number using the workbook’s date system. Read `cell.partModel?.v` for the original ISO 8601 text. The standalone helper takes named options, as in `resolveCellValue(cell, { date1904: wb.date1904, sharedStrings, partPath })`. The default is the 1900 system.
+
 ## Caveats & Boundaries
 
 - **No formula evaluation or recalculation**: `cell.value` always reads the cached value from the file; pair with `@ooxml-inspector/formula` for AST parsing or reference shifting.
