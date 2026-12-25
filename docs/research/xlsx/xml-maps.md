@@ -14,6 +14,8 @@
 
 §18.16.4 明确模式 ID 唯一，§18.16.2 仅描述映射的数字标识，未声明唯一性。附录 A.2 中两者分别为字符串和无符号整数，未声明唯一键。
 
+两版 `sml.xsd` 在 `CT_DataBinding` 上把 `FileBinding`、`ConnectionID` 和 `FileBindingName` 分别声明为可选布尔值、无符号整数与字符串，未规定三者之间的依赖。
+
 ### 单格绑定
 
 §18.5.2 和附录 A.2 要求至少一个 `singleXmlCell`，含表 ID、A1 引用和连接 ID。§18.5.2.1 称表 ID 为唯一标识，XSD 只限定为无符号整数，未在此处指定跨工作表的唯一性范围。每项依次包含一层 `xmlCellPr` 及一层 `xmlPr`，三层都允许尾部 `extLst`。字段 ID 建议为 1。映射 ID、XPath 和类型名必填。`xpath` 和 `uniqueName` 为 `ST_Xstring`。§18.18.93 描述 XML Schema 内建类型名，XSD 的 `ST_XmlDataType` 仅限制为字符串。
@@ -21,5 +23,7 @@
 [MS-OI29500 §2.1.685](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/5da2bd53-cc85-40b2-821c-dcb841fe740e) 及 [§2.1.687](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/cbb4061e-0496-4dd2-94f5-cacadf834a0a) 收窄了表、连接、映射 ID 的数值范围和 XPath 长度。[§2.1.686](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/c4068cc3-c49f-4d34-bbfc-4fe10a1a689d) 要求 1–255 个字符的 `uniqueName`，XSD 允许省略。
 
 ## 未实测范围
+
+缺少可独立重存的原生 XML 映射脱敏母本。只删除连接标识、关闭文件绑定而保留连接标识、未声明开关却给出文件绑定名的副本在桌面 Excel 中均未实测。
 
 桌面会话锁屏，未在 Excel 中验证原生写出、重存、Strict、空通配载荷及正文与 XSD 的边界差异。未执行连接、导入或导出。

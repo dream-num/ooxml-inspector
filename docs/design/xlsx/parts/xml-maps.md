@@ -14,7 +14,7 @@ console.log(maps?.SelectionNamespaces, first?.r, first?.xmlCellPr.xmlPr.xpath)
 
 - `MapInfo` 下的 `schemas` 与 `maps` 按文档顺序读取。属性和单个 `DataBinding` 保留大小写。省略的文件绑定开关保持 `undefined`。命名空间声明、模式标识和映射名称采用 XML 字符串原文，`SchemaLanguage` 依 token 规则折叠 XML 空白。模式内容及绑定的自定义载荷留给 `xmlDocument()`。
 - 单格绑定保留表、字段、映射三层及各自的 `extLst`。单格引用保留 A1 原文，字段名和 XPath 解码 `ST_Xstring`。省略的字段名保持 `undefined`。未建模的兼容分支可查所属部件的 XML Tree。
-- 只检查本部件的声明。校验模式和单格表各自在本部件内的标识唯一性、两类绑定名的唯一性及文件绑定开关与连接属性的依赖。重复的 `Map.ID` 按顺序保留，不选择引用目标。即使在同一部件内，也不校验 `SchemaID` 的目标。读取不打开数据源，不计算 XPath，不建立单格与表格的反向索引。
+- 只检查本部件的声明。校验模式和单格表各自在本部件内的标识唯一性、两类绑定名的唯一性。按第 2 级保留 XSD 独立声明的文件绑定开关、连接标识和文件绑定名，不按 MS-OI29500 §2.1.856 推断或补值，不记诊断。缺少原生脱敏母本，[这些组合未实测](../../../research/xlsx/xml-maps.md#未实测范围)。重复的 `Map.ID` 按顺序保留，不选择引用目标。即使在同一部件内，也不校验 `SchemaID` 的目标。读取不打开数据源，不计算 XPath，不建立单格与表格的反向索引。
 
 ## 校验与错误
 

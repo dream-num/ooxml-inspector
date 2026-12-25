@@ -96,12 +96,6 @@ function readBinding(reader: MappingReader, tag: XmlStartTag): XmlMapDataBinding
     const ConnectionID =
         tag.attr('ConnectionID') === undefined ? undefined : reader.uint(tag, 'ConnectionID');
     const FileBindingName = tag.attr('FileBindingName');
-    if (
-        FileBinding
-            ? ConnectionID === undefined
-            : ConnectionID !== undefined || FileBindingName !== undefined
-    )
-        reader.invalid('Inconsistent FileBinding, ConnectionID and FileBindingName');
     const DataBindingLoadMode = reader.uint(tag, 'DataBindingLoadMode');
     reader.payload();
     return {

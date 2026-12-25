@@ -28,6 +28,8 @@
 - [§2.6.112](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/f45ff6ef-fb62-4e19-8e8c-822e3be9ef75) 排除在 `dateBetween`、`dateEqual`、`unknown` 时声明 `timelinePivotFilter`。[§2.6.118](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/b133959e-cc5d-405d-8da1-3a26a9f761e6) 要求该筛选有字段索引和 ID，整日开关默认假，名称与说明可省略。可选的 `autoFilter` 元素属于 x15，其内容采用 SpreadsheetML 的 `CT_AutoFilter`。
 - [§5.7](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/c4febed7-8f37-443b-b83d-668ffd09d082) 与 [§2.6.139](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/c6a9c49f-16f9-4311-9926-3708685cafd8) 规定图框的 `timeslicer` 位于 `http://schemas.microsoft.com/office/drawing/2012/timeslicer`，要求字符串名称，可有一份 DrawingML 扩展列表。名称须与工作表上的时间线视图匹配。
 
+§5.3 的 `CT_TimelineCacheDefinition` 在 `state` 之后允许零或一个 `timelinePivotFilter`，XSD 未按状态中的筛选类型限制其出现。
+
 ## 公开文件静态核对
 
 解压 Ablebits 和 ExcelInsider 发布的时间线示例，按宿主的关系文件定位部件。未据文件属性推断生成软件和版本。
@@ -36,5 +38,7 @@
 - ExcelInsider 样张（SHA-256 前 16 位 `cc3e3b10264f6953`）中，视图 `Due Date` 的两个级别均为 3，滚动位置为 2025 年 4 月 9 日，选区从 4 月 10 日到 20 日。图框的 `mc:Choice` 使用 `Requires="tsle"`，其 `timeslicer` 与视图同名。
 
 ## 未实测范围
+
+缺少含时间线缓存的原生脱敏母本。仅将带筛选声明的缓存状态分别改为 `dateBetween`、`dateEqual`、`unknown` 后的打开提示与重存结果未实测。
 
 本机 Excel 受其他工作簿模态窗口限制。未实测原生写出、打开和重存，亦未验证 Strict 写出、规范中的 2010 关系、多重工作表引用、空名称、空标题、超出正文的级别、透视缓存附加扩展、内嵌筛选及损坏输入的修复行为。
