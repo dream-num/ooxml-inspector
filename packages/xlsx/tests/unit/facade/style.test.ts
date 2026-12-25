@@ -118,7 +118,7 @@ describe('直接声明的样式', () => {
         expect(style.font?.bold).toBe(true);
     });
 
-    it('按 numFmtId 查找显式定义，同 ID 多条记录只影响该 ID 的查询', () => {
+    it('按 numFmtId 查找显式定义，同 ID 多条记录取最后一条声明', () => {
         const wb = workbook(`<numFmts>
             <numFmt numFmtId="203" formatCode="0.0"/>
             <numFmt numFmtId="176" formatCode="0%"/>
@@ -126,9 +126,10 @@ describe('直接声明的样式', () => {
         </numFmts><cellXfs><xf numFmtId="176"/><xf numFmtId="203"/></cellXfs>`);
         const ws = required(wb.worksheetAt(0));
         expect(ws.row(1).declaredStyle()?.numFmt?.partModel).toBe(wb.parts.styles()?.numFmts[1]);
-        const ambiguous = required(ws.cell('A2').declaredStyle());
-        expect(ambiguous.partModel.numFmtId).toBe(203);
-        expect(() => ambiguous.numFmt?.partModel).toThrowError(/numFmtId=203/);
+        const duplicate = required(ws.cell('A2').declaredStyle());
+        expect(duplicate.partModel.numFmtId).toBe(203);
+        expect(duplicate.numFmt?.partModel).toBe(wb.parts.styles()?.numFmts[2]);
+        expect(duplicate.numFmt?.formatCode).toBe('0.00');
         expect(wb.parts.styles()?.numFmts).toHaveLength(3);
     });
 
@@ -212,7 +213,7 @@ describe('单元格坐标样式', () => {
         }
     });
 
-    it('按选中的 ID 延迟检查数字格式，保留原始标记', () => {
+    it('按选中的 ID 解析数字格式，重复编号取最后一条并保留原始标记', () => {
         const wb = workbook(`<numFmts><numFmt numFmtId="174" formatCode="0.0"/>
             <numFmt numFmtId="175" formatCode="0.0"/><numFmt numFmtId="175" formatCode="0.00"/></numFmts>
             <fonts><font><i/></font></fonts><cellXfs><xf numFmtId="174"/>
@@ -223,7 +224,8 @@ describe('单元格坐标样式', () => {
         expect(style.protection?.locked).toBe(false);
         expect(style.font?.italic).toBe(true);
         expect(style.numFmt.id).toBe(175);
-        expect(() => style.numFmt.formatCode).toThrowError(/numFmtId=175/);
+        expect(style.numFmt.partModel).toBe(wb.parts.styles()?.numFmts[2]);
+        expect(style.numFmt.formatCode).toBe('0.00');
     });
 });
 
@@ -321,7 +323,7 @@ describe('工作簿默认与命名样式', () => {
         );
         expect(orphan.defaultStyle()?.namedStyle).toBeUndefined();
     });
-    it('越界命名引用可枚举，损坏组件与重复数字格式按属性报错', () => {
+    it('越界命名引用可枚举，损坏组件按属性报错，重复数字格式取最后一条', () => {
         const wb =
             workbook(`<numFmts><numFmt numFmtId="170" formatCode="0"/><numFmt numFmtId="170" formatCode="0.0"/></numFmts>
         <cellStyleXfs><xf fontId="2" fillId="3" borderId="4" numFmtId="170"/></cellStyleXfs><cellXfs><xf/></cellXfs>
@@ -335,8 +337,8 @@ describe('工作簿默认与命名样式', () => {
         expect(() => broken.font).toThrow(/cellStyleXfs\[9\]/);
         const named = required(wb.defaultStyle()?.namedStyle);
         expect(named.numFmt?.id).toBe(170);
-        expect(() => named.numFmt?.formatCode).toThrowError(invalid);
-        expect(() => named.numFmt?.partModel).toThrowError(invalid);
+        expect(named.numFmt?.formatCode).toBe('0.0');
+        expect(named.numFmt?.partModel).toBe(wb.parts.styles()?.numFmts[1]);
         for (const key of ['font', 'fill', 'border'] as const)
             expect(() => named[key]).toThrowError(invalid);
         expect(() => named.fill).toThrow(/cellStyleXfs\[0\].fillId=3/);
@@ -372,7 +374,7 @@ describe('数字格式', () => {
         expect(unknown.partModel).toBeUndefined();
     });
 
-    it('显式定义优先于通用内建格式，重复定义不能回退，地区编号也能显式声明', () => {
+    it('显式定义优先于通用内建格式，重复定义取最后一条且不回退，地区编号也能显式声明', () => {
         const wb = workbook(`<numFmts>
             <numFmt numFmtId="2" formatCode="0"/><numFmt numFmtId="2" formatCode="0.0"/>
             <numFmt numFmtId="27" formatCode="yyyy"/>
@@ -380,8 +382,8 @@ describe('数字格式', () => {
         const ws = required(wb.worksheetAt(0));
         const fmt = required(ws.col('A').declaredStyle()?.numFmt);
         expect(fmt.id).toBe(2);
-        expect(() => fmt.formatCode).toThrow(/Duplicate numFmtId=2/);
-        expect(() => fmt.partModel).toThrow(/Duplicate numFmtId=2/);
+        expect(fmt.formatCode).toBe('0.0');
+        expect(fmt.partModel).toBe(wb.parts.styles()?.numFmts[1]);
         expect(ws.cell('A2').style()?.numFmt.formatCode).toBe('yyyy');
     });
 });

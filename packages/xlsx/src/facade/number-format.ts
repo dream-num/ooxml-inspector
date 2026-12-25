@@ -1,4 +1,3 @@
-import { XlsxError } from '../errors.js';
 import type { NumFmt, StylesPart } from '../parts/styles/index.js';
 
 /**
@@ -7,9 +6,9 @@ import type { NumFmt, StylesPart } from '../parts/styles/index.js';
  */
 export interface FNumberFormat {
     readonly id: number;
-    /** 显式定义优先，否则查询 OOXML 通用内建格式。 */
+    /** 显式定义优先（重复 `numFmtId` 取最后一条声明），否则查询 OOXML 通用内建格式。 */
     readonly formatCode: string | undefined;
-    /** 按编号匹配的显式定义或差量格式的内联定义。 */
+    /** 按编号匹配的显式定义（重复 `numFmtId` 取最后一条声明）或差量格式的内联定义。 */
     readonly partModel: NumFmt | undefined;
 }
 
@@ -47,23 +46,16 @@ const builtinCodes = new Map<number, string>([
 
 export function createNumberFormatLookup() {
     const cache = new Map<number, FNumberFormat>();
-    let definitions: Map<number, NumFmt | null> | undefined;
+    let definitions: Map<number, NumFmt> | undefined;
 
     function definition(styles: StylesPart, id: number): NumFmt | undefined {
         if (!definitions) {
             definitions = new Map();
             for (const fmt of styles.numFmts) {
-                const key = fmt.numFmtId;
-                definitions.set(key, definitions.has(key) ? null : fmt);
+                definitions.set(fmt.numFmtId, fmt);
             }
         }
-        const match = definitions.get(id);
-        if (match === null) {
-            throw new XlsxError('INVALID_STYLES', `Duplicate numFmtId=${id} in ${styles.path}`, {
-                path: styles.path,
-            });
-        }
-        return match;
+        return definitions.get(id);
     }
 
     return (styles: StylesPart, id: number): FNumberFormat => {

@@ -61,9 +61,6 @@ const formatCode = style?.numFmt?.formatCode;
 | 显式引用缺少样式表或 XF 越界 | 调用 `declaredStyle()` | 引用所在的工作表 |
 | 字体、填充或边框索引越界 | 读取相应属性 | 样式表 |
 | 样式颜色的主题槽位或调色板索引越界 | 读取 `FStyleColor.rgb` | 样式表 |
-| 同一 `numFmtId` 有多条定义 | 读取该 ID 的 `numFmt.partModel` 或 `numFmt.formatCode` | 样式表 |
-
-重复定义只影响该编号的查询。原始记录均可通过 `wb.parts.styles()?.numFmts` 检查。
 
 ## 2. 单元格坐标样式
 
@@ -122,7 +119,7 @@ ws.cell('B5').style()?.numFmt.id;                 // 2
 - `numFmt` 始终返回第 6 节的 `FNumberFormat`，其 `id` 为 `partModel.numFmtId ?? 0`。
 - `alignment` 和 `protection` 分别返回第 9 节的 `FAlignment` 和 `FProtection`。对应节点省略时返回 `undefined`，缺少 `protection` 不能解释为已解锁。
 - 隐式索引 0 且文件没有样式表或 XF 0 时，`style()` 返回 `undefined`。Excel 重存时可能补写默认记录，检查原件时不构造这条记录。
-- 选中显式索引（包括 0）却找不到 XF 时，调用 `style()` 抛出 `INVALID_STYLES`。显式组件越界和数字格式重复沿用第 1.2 节的按需错误。未选中的引用不参与解引用。样式表本身的解析错误仍按[样式 Part Model](../parts/styles.md#4-校验与错误边界invalid_styles)处理。
+- 选中显式索引（包括 0）却找不到 XF 时，调用 `style()` 抛出 `INVALID_STYLES`。显式组件越界沿用第 1.2 节的按需错误。未选中的引用不参与解引用。样式表本身的解析错误仍按[样式 Part Model](../parts/styles.md#4-校验与错误边界invalid_styles)处理。
 
 范围限于基础格式。没有 `source` 字段，不展开 XF 继承、不解释 `apply*`，也不计算条件格式、表格样式或本地化的内建格式字符串。
 
@@ -220,7 +217,7 @@ probe?.xf.applyFill;                        // false
 ### 4.3 引用与错误边界
 
 - 按声明保留独立对象。[共享引用样张](../../../../packages/xlsx/tests/fixtures/synthetic/styles/shared-style-xf.xlsx)中 Twin 和 Probe 均引用 XF 1，两个名称均可查询。两个名称共享同一 XF 时，单数反查的处理见第 5 节。
-- 加载样式表时已解析全部 XF。枚举、按名查找和 `normalStyle()` 均无需按 `xfId` 查找目标记录。索引越界时，访问 `xf` 或依赖它的属性才抛出 `INVALID_STYLES`。组件越界和数字格式编号重复的报错时机见第 1.2 节。必填 `xfId` 缺失或语法非法仍按[样式 Part Model](../parts/styles.md#4-校验与错误边界invalid_styles)在解析时报告。
+- 加载样式表时已解析全部 XF。枚举、按名查找和 `normalStyle()` 均无需按 `xfId` 查找目标记录。索引越界时，访问 `xf` 或依赖它的属性才抛出 `INVALID_STYLES`。组件越界的报错时机见第 1.2 节。必填 `xfId` 缺失或语法非法仍按[样式 Part Model](../parts/styles.md#4-校验与错误边界invalid_styles)在解析时报告。
 - 复用已有 Part Model。首次查询命名样式时按声明建立工作簿内的名称和 XF 索引。枚举、单项查找和反查复用同一声明的对象。查询命名样式不修改 `cell.style()`、`declaredStyle()` 和 `defaultStyle()` 的选择规则。
 
 ## 5. 从样式反查命名样式
@@ -302,10 +299,11 @@ export interface FNumberFormat {
 
 | 匹配的显式定义 | partModel | formatCode |
 | --- | --- | --- |
-| 唯一 | 对应的 `NumFmt` | 该记录的格式串，包括空串 |
+| 一条或多条 | 按文档顺序取最后一条匹配的 `NumFmt` | 该记录的格式串，包括空串 |
 | 无，编号在通用内建表中 | `undefined` | 标准格式串 |
 | 无，编号在表外 | `undefined` | `undefined` |
-| 多条 | 抛出 `INVALID_STYLES` | 抛出 `INVALID_STYLES` |
+
+同一 `numFmtId` 重复声明时采用最后一条定义，与 Excel 行为一致；原始声明列表仍可通过 `wb.parts.styles()?.numFmts` 完整检查。
 
 通用内建表取自 ECMA-376 第四版 Part 1 §18.8.30 的 All Languages 表，覆盖 0–4、9–22、37–40、45–49。查询只返回格式定义，不生成显示文本，结果不随运行环境变化。编号 14 在没有声明时得到 `mm-dd-yy`，在[显式覆盖样张](../../../../packages/xlsx/tests/fixtures/synthetic/styles/explicit-date-id-override.xlsx)中得到 `0.00000`。编号 27 和未定义的高编号均可读取 `id`，无需猜测格式串。标准写法与 Excel 对象模型读数的区别见[数字格式研究记录](../../../research/xlsx/styles/num-fmts.md)。
 
