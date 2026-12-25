@@ -335,6 +335,12 @@ export type {
 export type { FFormula } from './facade/worksheet/formula.js';
 export { FWorksheet } from './facade/worksheet/index.js';
 export { FRange } from './facade/worksheet/range.js';
+export { FRichValue } from './facade/worksheet/rich-value.js';
+export type {
+    FRichValueFallback,
+    FRichValueProperty,
+    RichValueKeyType,
+} from './facade/worksheet/rich-value.js';
 export { FRow } from './facade/worksheet/row.js';
 export { FTable, FTableColumn } from './facade/worksheet/table.js';
 export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';

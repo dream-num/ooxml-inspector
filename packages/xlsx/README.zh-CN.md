@@ -42,7 +42,7 @@ if (ws) {
 
 | 视图 | 适用场景 | 入口 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查工作表、单元格值、公式展开、坐标样式、数据验证与条件格式、绘图对象、超链接与批注 | `openWorkbook()` 返回的 `FWorkbook` 及派生门面 |
+| **Facade**（`F*` 高层语义） | 查工作表、单元格值、富值与单元格内嵌图片、公式展开、坐标样式、数据验证与条件格式、绘图对象、超链接与批注 | `openWorkbook()` 返回的 `FWorkbook` 及派生门面 |
 | **Part Model**（1:1 OOXML） | 核对原始 OOXML 属性、读取透视表/切片器/查询表/控件等特性，或检查 `<extLst>` 扩展 | `wb.parts.*`、`ws.parts.*`、`cs.parts.*` 与元素级 `.partModel` |
 | **XML Tree & OPC** | 检查未建模区块、原始 `<mc:AlternateContent>` 分支或包内任意自定义 Part | `xmlDocument()`（Part 级按需缓存）、`wb.rawPackage` |
 
@@ -59,6 +59,8 @@ console.log(wb.tabs.map((t) => [t.tabIndex, t.kind, t.name]));
 console.log(ws.dimension()?.ref, ws.usedRange()?.ref);
 for (const cell of ws.iterCells()) {
     console.log(cell.ref, cell.value);
+    const rv = cell.richValue();
+    console.log(rv?.imagePart()?.path);
 }
 
 // 公式：自动展开共享公式，反查数组/模拟运算表主格，按需判定动态数组
@@ -79,6 +81,8 @@ console.log(ws.row(2).height, ws.col('B').width);
 console.log(ws.cell('A1').mergedRange()?.ref);
 console.log(ws.cell('E2').hyperlink()?.target, ws.cell('E2').comment()?.text);
 ```
+
+含内嵌图片的单元格仍保留 `cell.value === '#VALUE!'`，图片不会出现在 `ws.pictures()` 返回的浮动图片列表中。
 
 ### 2. 坐标样式与直接声明样式
 
