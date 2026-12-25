@@ -108,6 +108,20 @@ describe('形状隐藏效果', () => {
             { type: 'hiddenEffects', effectLst: undefined },
         ]);
     });
+    it('Strict 形状按 Transitional 载荷读取阴影缩放和颜色', () => {
+        const shape = parse(
+            effects(
+                '<d:effectLst><d:outerShdw sx="50000"><d:srgbClr val="808080"/></d:outerShdw></d:effectLst>',
+            ),
+            DRAWINGML_MAIN_STRICT_NS,
+        );
+        expect(shape.extLst).toMatchObject([
+            {
+                type: 'hiddenEffects',
+                effectLst: { outerShdw: { sx: 50000, color: { val: '808080' } } },
+            },
+        ]);
+    });
     it('Transitional 宿主仍拒绝只有 Strict 分支的隐藏效果', () => {
         const xml = `<s:effectLst xmlns:s="${DRAWINGML_MAIN_STRICT_NS}"/>`;
         expect(() => parse(effects(xml))).toThrowError(
