@@ -335,11 +335,11 @@ font?.color?.partModel.rgb;   // 'FFFF0000'
 | 唯一颜色来源 | 基色规则 |
 | --- | --- |
 | `rgb` | 8 位 ARGB 取后三个字节（不做透明度合成）；经样式表第 3 级放行的 6 位 `RRGGBB` 直接作为基色。显式空串或纯空白按 [Excel 重存结果](../../../research/xlsx/styles/colors.md#空白-rgb-的读取与重存)取黑色 `000000`，再按通用规则应用 `tint`，例如 `0.5` 得到 `808080`。原始声明保持不变 |
-| `indexed` | 0–63 按零基查询非空的 `indexedColors`（8 位 ARGB 取后三个字节，6 位 `RRGGBB` 直接作为基色，显式空白同样取黑色），没有条目集合时用标准调色板。64、65 是系统颜色，返回 `undefined` |
+| `indexed` | 0–63 优先按零基查询 `indexedColors`（8 位 ARGB 取后三个字节，6 位 `RRGGBB` 直接作为基色，显式空白同样取黑色）；未声明 `indexedColors` 或索引超出部分自定义调色板长度时回退到标准调色板。64、65 是系统颜色，返回 `undefined` |
 | `theme` | 按 0–11 依次读取包内主题的 lt1、dk1、lt2、dk2、accent1–6、hlink、folHlink |
-| `auto="1"` | 依赖系统环境，返回 `undefined` |
+| `auto="1"` | 依赖系统环境，返回 `undefined`；与 `rgb` 同现且无其他显式来源时让位于 `rgb` |
 
-`auto="0"` 不指定来源。没有来源或多个来源并存时，`rgb` 返回 `undefined`。单一来源的主题编号大于 11、索引编号大于 65，或普通索引超出非空自定义调色板时，读取 `rgb` 抛出 `INVALID_STYLES`。自定义条目存在但没有 `rgb` 时返回 `undefined`。
+`auto="0"` 不指定来源。没有显式来源或多个显式来源（`rgb`、`indexed`、`theme`）并存时，`rgb` 返回 `undefined`；`auto="1"` 仅在唯一显式来源为 `rgb` 时让位于 `rgb`，与 `indexed` 或 `theme` 并存时仍返回 `undefined`。单一来源的主题编号大于 11 或索引编号大于 65 时，读取 `rgb` 抛出 `INVALID_STYLES`。自定义条目存在但没有 `rgb` 时返回 `undefined`。
 
 只有解析主题基色才调用 `wb.parts.theme()`。使用不带变换的 `srgbClr.val` 或 `sysClr.lastClr`。无主题关系、缺少系统色回退值、其他 DrawingML 颜色类型或带变换时返回 `undefined`。主题关系损坏或主题解析失败时沿用原查询的错误。
 
