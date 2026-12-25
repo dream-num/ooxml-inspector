@@ -595,6 +595,31 @@ describe('integration: XLSX fixtures', () => {
         ]);
     });
 
+    it('不同目标的迷你图组可共享 uid，未绑定的标识前缀仍拒绝', () => {
+        const files = unzipSync(loadFixture('excel-resaved/worksheet/sparkline-groups.xlsx'));
+        const path = 'xl/worksheets/sheet1.xml';
+        const xml = files[path];
+        if (!xml) throw new Error(path);
+        const uid = '{00000000-0003-0000-0000-000002000000}';
+        const modified = strFromU8(xml).replace('{00000000-0003-0000-0000-000001000000}', uid);
+        files[path] = strToU8(modified);
+        const wb = openWorkbook(zipSync(files));
+        const ext = wb.worksheet('Report')?.parts.worksheet.extLst[0];
+        if (ext?.type !== 'sparklineGroups') throw new Error('缺少迷你图扩展');
+        expect(
+            ext.sparklineGroups.map((g) => [g.uid, g.sparklines.map((v) => v.sqref.text)]),
+        ).toEqual([
+            [uid, ['E1', 'E2']],
+            [uid, ['F1']],
+            ['{00000000-0003-0000-0000-000000000000}', ['G1']],
+        ]);
+        expect(wb.diagnostics()).toEqual([]);
+        files[path] = strToU8(modified.replace('xr2:uid=', 'unbound:uid='));
+        expect(
+            () => openWorkbook(zipSync(files)).worksheet('Report')?.parts.worksheet,
+        ).toThrowError(/unbound/i);
+    });
+
     it('区分迷你图的组级日期轴、跨表数据源和本表目标', () => {
         const sheet = openWorkbook(
             loadFixture('excel-resaved/worksheet/sparkline-groups.xlsx'),

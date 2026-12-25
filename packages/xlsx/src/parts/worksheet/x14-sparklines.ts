@@ -23,7 +23,7 @@ const COLORS = [
 const AXIS_TYPES = ['individual', 'group', 'custom'] as const;
 
 /**
- * 工作表迷你图扩展（[MS-XLSX] §2.6.6）。组顺序取自当前文件。
+ * 工作表迷你图扩展（[MS-XLSX] §2.6.6）。按文件顺序保留各组，uid 可重复。
  * @public
  */
 export interface X14SparklineGroupsExtension {
@@ -84,20 +84,16 @@ export function readX14SparklineGroups(
 ): X14SparklineGroupsExtension {
     const { path } = ctx;
     const sparklineGroups: X14SparklineGroup[] = [];
-    const uids = new Set<string>();
+    let uidCount = 0;
     r.readChildren((tag) => {
         if (tag.namespace !== X14 || tag.name !== 'sparklineGroup')
             throw invalid(path, 'Expected x14:sparklineGroup');
         const group = readGroup(r, tag, ctx);
-        if (group.uid !== undefined) {
-            if (uids.has(group.uid))
-                throw invalid(path, 'Duplicate xr2:uid in x14:sparklineGroups');
-            uids.add(group.uid);
-        }
+        if (group.uid !== undefined) uidCount++;
         sparklineGroups.push(group);
     });
     if (!sparklineGroups.length) throw invalid(path, 'Empty x14:sparklineGroups');
-    if (uids.size && uids.size !== sparklineGroups.length)
+    if (uidCount && uidCount !== sparklineGroups.length)
         throw invalid(path, 'Missing xr2:uid in x14:sparklineGroups');
     return { type: 'sparklineGroups', uri, sparklineGroups };
 }

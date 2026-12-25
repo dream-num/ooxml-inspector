@@ -9,12 +9,20 @@
 | 位置 | 约束 |
 | --- | --- |
 | [组集合 §2.6.6](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/4901b440-dd3b-4798-b0ca-fbf9ecaace52) | 至少一个 `x14:sparklineGroup` |
-| [组 §2.6.7](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/331c1ecb-e49d-4cd0-843d-3ae189dc8a88) | 依次可有系列、负值、轴、标记、首点、末点、最高点和最低点颜色，颜色不得写 `auto`。其后是可选的日期轴 `xm:f` 和必需的 `x14:sparklines`。若有组使用 `xr2:uid`，各组必须都有且互异 |
+| [组 §2.6.7](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/331c1ecb-e49d-4cd0-843d-3ae189dc8a88) | 依次可有系列、负值、轴、标记、首点、末点、最高点和最低点颜色，颜色不得写 `auto`。其后是可选的日期轴 `xm:f` 和必需的 `x14:sparklines`。正文要求有组使用 `xr2:uid` 时各组必须都有且互异，XSD 为可选属性，未设唯一键 |
 | [组内集合 §2.6.8](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/b52ae477-f11f-45c1-8327-2089fb9da4c4) | 至少一个 `x14:sparkline` |
 | [单条 §2.6.9](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/6b28a993-e0fd-451d-860e-35097c6baa77) | 先写可选的数据源 `xm:f`，再写必需的 `xm:sqref`。目标只能是一个引用中的一个单元格 |
 | [目标 §2.6.147](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/cb63a590-70ec-4573-9e14-4197ffd2f991) | `xm:sqref` 的 `edited`、`split`、`adjusted` 和 `adjust` 均为可选布尔属性。正文要求 `adjusted` 为真时 `adjust` 也为真，XSD 未绑定两者 |
 
 组与单条的公式使用单表区域时，区域须在同一行或同一列。线宽范围为 0 至 1584 磅，默认 0.75。正文仅允许在对应轴类型为 `custom` 时写 `manualMin` 或 `manualMax`，XSD 将界限和线宽分别定义为可选 `double`。按组定义，图形类型（[§2.7.5](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/9453fe6b-b081-4f99-b5bf-ce00a1b8dbf3)）默认为 `line`，空值显示方式（[§2.7.3](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/178769d7-f69f-4998-9770-2fe5ab0b65c7)）默认为 `zero`，轴界限类型（[§2.7.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/4e5a5da1-d7b3-4204-8cd6-ae51f1ec4e8d)）默认为 `individual`。
+
+## Excel for Mac 16.118.1（16.118.26121929，简体中文）标识实测
+
+### 多组使用相同标识
+
+公开问题 #352 将文件来源标为 Microsoft Excel，附件的 `docProps/app.xml` 也声明 `Application` 为 Microsoft Excel。原文件在首张工作表的六个 `x14:sparklineGroup` 上写入同一 `xr2:uid`。解包核对六个值均为 `{A98FF5F8-AE60-43B5-8001-AD89004F45D3}`。报告记录 Excel 无修复提示。外部附件仅做静态检查，未在本机直接重存。
+
+在前述[多组样张](../../../../packages/xlsx/tests/fixtures/excel-resaved/worksheet/sparkline-groups.xlsx)的 `xl/worksheets/sheet1.xml` 中，单独把 F1 组的标识改成与 E1、E2 组相同。另做一份副本，仅删除 F1 组标识。两个副本均无修复提示，Report!A1 均读到 3。重存后组顺序均从 E、F、G 变为 G、F、E。按目标匹配，第一份的 E、F 两组仍共用标识，第二份的 F 组补写了标识。未从对象模型读取组标识。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
 
