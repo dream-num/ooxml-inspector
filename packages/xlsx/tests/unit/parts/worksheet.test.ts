@@ -1387,18 +1387,23 @@ describe('工作表 x14 数据验证扩展', () => {
             dataValidations: [{ operator: 'equal', formula2: undefined }],
         });
     });
-    it.each([
-        ['errorTitle', 32],
-        ['promptTitle', 32],
-        ['error', 225],
-        ['prompt', 255],
-    ] as const)('检查 %s 的解码后字符数', (name, limit) => {
-        const value = `${'😀'.repeat(limit - 1)}_x0042_`;
-        expect(() => parse(extension(refs, `${name}="${value}"`))).not.toThrow();
-        expect(() => parse(extension(refs, `${name}="${value}C"`))).toThrowError(
-            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
-        );
-    });
+    it.each(['errorTitle', 'promptTitle', 'error', 'prompt'])(
+        '按解码后的 UTF-16 代码单元检查 %s，保留 255 个单元且不记诊断',
+        (name) => {
+            const text = 'A'.repeat(252);
+            const value = `${text}_x0042_😀`;
+            const part = parse(extension(formula + refs, `type="list" ${name}="${value}"`));
+            expect(part.extLst[1]).toMatchObject({
+                dataValidations: [{ [name]: `${text}B😀` }],
+            });
+            expect(part.diagnostics).toEqual([]);
+            for (const tooLong of [`${value}C`, 'A'.repeat(256)]) {
+                expect(() =>
+                    parse(extension(formula + refs, `type="list" ${name}="${tooLong}"`)),
+                ).toThrowError(expect.objectContaining({ code: 'INVALID_WORKSHEET' }));
+            }
+        },
+    );
     it.each([
         extension('<m:sqref adjusted="1">B2</m:sqref>'),
         extension('<m:sqref split="bad">B2</m:sqref>'),
