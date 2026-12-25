@@ -1,6 +1,13 @@
-import type { PartParseContext } from '@ooxml-inspector/drawingml';
+import { PartParseContext } from '@ooxml-inspector/drawingml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
-import { MATH_NS, MATH_STRICT_NS } from '../../common/namespace.js';
+import {
+    MATH_NS,
+    MATH_STRICT_NS,
+    OFFICE_REL_NS,
+    OFFICE_REL_STRICT_NS,
+    WORD_NS,
+    WORD_STRICT_NS,
+} from '../../common/namespace.js';
 import { parseOnOff } from '../../common/xml-attr.js';
 import { DocxError, type DocxErrorCode } from '../../errors.js';
 
@@ -11,6 +18,34 @@ export interface WordHost {
     readonly errorCode: DocxErrorCode;
     readonly partPath: string;
     readonly ctx: PartParseContext;
+}
+
+/** 宿主词法与关系命名空间均由根元素决定。 */
+export function readWordRoot(
+    r: XmlReader,
+    partPath: string,
+    name: string,
+    errorCode: DocxErrorCode,
+) {
+    const root = r.readRoot();
+    const ns = root.namespace;
+    if (root.name !== name || (ns !== WORD_NS && ns !== WORD_STRICT_NS)) {
+        throw new DocxError(
+            errorCode,
+            `Expected WordprocessingML <${name}>, got <${root.name}> (${ns ?? 'no namespace'}) in ${partPath}`,
+            { path: partPath },
+        );
+    }
+    const isStrict = ns === WORD_STRICT_NS;
+    const host: WordHost = {
+        ns,
+        relNs: isStrict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS,
+        isStrict,
+        errorCode,
+        partPath,
+        ctx: new PartParseContext(partPath),
+    };
+    return { root, host };
 }
 
 export function invalid(host: WordHost, message: string): never {
@@ -47,20 +82,24 @@ export function readOnOff(host: WordHost, tag: XmlStartTag): boolean {
     return optional(host, tag, 'val', parseOnOff) ?? true;
 }
 
-/** 仅校验序列中列出的单次元素，未建模子树由游标跳过。 */
+/** 默认跳过未列出的子树。完整序列拒绝未知宿主子元素，可指定允许重复的项。 */
 export function readSequence(
     r: XmlReader,
     host: WordHost,
     parent: string,
     order: readonly string[],
     visit: (tag: XmlStartTag) => void,
+    options?: { complete: boolean; repeatable?: readonly string[] },
 ): void {
     let last = -1;
     r.readChildren((tag) => {
         if (tag.namespace !== host.ns) return;
         const index = order.indexOf(tag.name);
-        if (index < 0) return;
-        if (index <= last)
+        if (index < 0) {
+            if (options?.complete) invalid(host, `Unexpected <w:${tag.name}> in <w:${parent}>`);
+            return;
+        }
+        if (index < last || (index === last && !options?.repeatable?.includes(tag.name)))
             invalid(host, `Duplicate or out-of-order <w:${tag.name}> in <w:${parent}>`);
         last = index;
         visit(tag);

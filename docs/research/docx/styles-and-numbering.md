@@ -25,6 +25,8 @@ Part 1 §17.7.1–§17.7.9、§17.18.83、§22.9.2.7 及两套 XSD 的 `CT_Style
 | `w:latentStyles` | `0..1` | 对应用已知但未嵌入文档的样式给出默认行为。可选 `count`、`defLockedState`、`defUIPriority`、`defSemiHidden`、`defUnhideWhenUsed`、`defQFormat`，可含任意多个按必填属性 `w:name` 指定的 `lsdException` |
 | `w:style` | `0..*` | 每个元素定义一个样式。潜在样式的 `count` 不约束这里的个数 |
 
+两套 XSD 中，`CT_LsdException` 另有可选整数 `uiPriority` 和可选开关 `locked`、`semiHidden`、`unhideWhenUsed`、`qFormat`。`CT_PPrDefault`、`CT_Style`、`CT_TblStylePr` 和 `CT_Lvl` 的 `pPr` 均为 `CT_PPrGeneral`，在 `CT_PPrBase` 后仅允许可选的 `pPrChange`，没有正文段落属性中的 `rPr` 或 `sectPr`。样式与条件区域的 `tblPr` 均为 `CT_TblPrBase`，不含 `CT_TblPr` 扩展的 `tblPrChange`。
+
 `CT_Style` 的四个属性在两套 XSD 中都可选。§17.7.4.17 明确了以下语义。
 
 - `w:type` 取 `paragraph`、`character`、`table`、`numbering`，省略按 `paragraph`。链接样式由段落和字符样式配对。
@@ -48,6 +50,8 @@ Part 1 §17.7.1–§17.7.9、§17.18.83、§22.9.2.7 及两套 XSD 的 `CT_Style
 | `w:abstractNum` | `0..*` | 必填 `w:abstractNumId`。依次为 `nsid`、`multiLevelType`、`tmpl`、`name`、`styleLink`、`numStyleLink`（各 `0..1`），再接 `lvl`（`0..9`） |
 | `w:num` | `0..*` | 必填 `w:numId`。先有且仅有一个 `w:abstractNumId`，其必填 `w:val` 指向抽象定义，再接 `lvlOverride`（`0..9`） |
 | `w:numIdMacAtCleanup` | `0..1` | 必填整数 `w:val`，记录清理时审查到的抽象编号标识 |
+
+两套 XSD 中，`nsid` 与 `tmpl` 的 `w:val` 必填，与 `tplc` 同为 `ST_LongHexNumber`（四字节 `xsd:hexBinary`）。`suff` 的 `w:val` 必填，`ST_LevelSuffix` 允许 `tab`、`space`、`nothing`。
 
 `w:multiLevelType/@w:val` 必填，取 `singleLevel`、`multilevel` 或 `hybridMultilevel`。省略元素时由应用决定类型。§17.9.12 明确该标记用于界面行为，不能据 `singleLevel` 禁止使用其余级别。
 

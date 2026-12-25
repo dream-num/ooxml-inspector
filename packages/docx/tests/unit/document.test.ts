@@ -6,7 +6,7 @@ import { documentXml, makePackage, strictWord, word } from '../package.js';
 function parse(xml: string) {
     const part = openPackage(makePackage({ xml })).part('/word/document.xml');
     if (!part) throw new Error('测试包缺少主文档');
-    return parseDocumentPart(part);
+    return parseDocumentPart(part).document;
 }
 
 function invalid(xml: string) {

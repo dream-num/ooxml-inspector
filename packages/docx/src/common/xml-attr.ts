@@ -95,3 +95,9 @@ export function parseMeasurementOrPercent(
     if (MEASURE.test(raw) || /^-?[0-9]+(?:\.[0-9]+)?%$/.test(raw)) return raw;
     return isStrict ? undefined : parseDecimalNumber(raw);
 }
+
+/** ST_LongHexNumber 为四字节，保留前导零与大小写。 */
+export function parseLongHex(raw: string): string | undefined {
+    const value = trimXmlWs(raw);
+    return /^[0-9a-fA-F]{8}$/.test(value) ? value : undefined;
+}
