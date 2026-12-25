@@ -1169,12 +1169,13 @@ describe('工作表 x14 迷你图', () => {
         });
         expect(sheet.diagnostics).toEqual([]);
     });
-    it('保留未指定自定义轴的手动界限', () => {
-        const sheet = parse(group('manualMin="0" minAxisType="group" manualMax="1"'));
+    it.each([
+        ['', undefined],
+        ['maxAxisType="individual"', 'individual'],
+    ] as const)('保留非自定义轴的手动界限 %s', (attrs, maxAxisType) => {
+        const sheet = parse(group(`manualMin="0" minAxisType="group" manualMax="1" ${attrs}`));
         expect(sheet.extLst[0]).toMatchObject({
-            sparklineGroups: [
-                { manualMin: 0, minAxisType: 'group', manualMax: 1, maxAxisType: undefined },
-            ],
+            sparklineGroups: [{ manualMin: 0, minAxisType: 'group', manualMax: 1, maxAxisType }],
         });
         expect(sheet.diagnostics).toEqual([]);
     });

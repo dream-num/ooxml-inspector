@@ -61,7 +61,7 @@
 以下两处按[第 2 级](../../architecture.md#part-model-校验宽严分级)保留显式声明，省略时为 `undefined`，不记诊断。见[目标区域与迷你图实测](../../../research/xlsx/worksheet/x14-sparklines.md#目标区域与迷你图属性)。
 
 - MS-XLSX §2.6.147 正文要求 `adjusted` 为真时 `adjust` 也为真，XSD 将二者列为独立可选布尔属性。迷你图、数据验证和条件格式的 `xm:sqref` 在后一项省略或为假时均未触发修复。Excel 重存清除标记，读取时保留二者原值。
-- §2.6.7 正文只允许自定义轴声明 `manualMin` 和 `manualMax`，XSD 为可选 `double`。省略轴类型或使用组轴时，Excel 均保留手动界限。线宽仍限 0 至 1584，实测 −1 和 1584.1 均触发修复，按第 4 级拒绝。
+- §2.6.7 正文只允许自定义轴声明 `manualMin` 和 `manualMax`，XSD 为可选 `double`。轴类型省略、显式为 `individual` 或 `group` 时，Excel 均保留手动界限。线宽仍限 0 至 1584，实测 −1 和 1584.1 均触发修复，按第 4 级拒绝。
 
 ## 5. 工作簿连接与查询表（`ConnectionsPart`、`QueryTablePart`）
 
