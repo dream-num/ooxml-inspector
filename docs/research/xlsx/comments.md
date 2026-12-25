@@ -16,6 +16,7 @@
   - 必填属性：`ref`（`ST_Ref`）、`authorId`（`xsd:unsignedInt`）。
   - 可选属性：`guid`（`ST_Guid`）、`shapeId`（`xsd:unsignedInt`）。
   - 子元素：必填 `<text>`（`CT_Rst` 富文本，与 `<si>`、`<is>` 结构相同）与可选 `<commentPr>`。
+- [MS-XLSX §2.5.10](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/05198417-f8f7-4ee4-9678-59599f962c90) 与 [§5.15](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/5ba37a83-255b-4e2d-ae7b-b4d14d44ad3a) 在 2014 修订命名空间中定义了 `xr:uid` 属性，类型为 [`ST_Guid`](./revision-uids.md#规范)。该属性在 `<comment>` 上的写法见下方 Excel 样张。
 
 ### VML Drawing
 
@@ -32,22 +33,29 @@
 在[批注与汇总行表格样张](../../../packages/xlsx/tests/fixtures/excel-native/tables/comments-and-totals.xlsx)（作者名已脱敏为 `fixture`）中对 `A1` 与 `B2` 添加批注（`B2` 含换行）后，Excel 写出 `xl/comments1.xml`：
 
 ```xml
-<comments>
+<comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+          xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+          mc:Ignorable="xr" xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision">
   <authors><author>fixture</author></authors>
   <commentList>
-    <comment ref="A1" authorId="0" shapeId="0">
+    <comment ref="A1" authorId="0" shapeId="0" xr:uid="{94EB0250-1D35-9349-811D-E0107E86A381}">
       <text><r><rPr><b/><sz val="10"/><color rgb="FF000000"/><rFont val="Microsoft YaHei UI"/><charset val="134"/></rPr><t>Header note</t></r></text>
     </comment>
-    <comment ref="B2" authorId="0" shapeId="0">
+    <comment ref="B2" authorId="0" shapeId="0" xr:uid="{ACFD5C56-5C85-5644-8926-E0E9142062C9}">
       <text><r><rPr><b/><sz val="10"/><color rgb="FF000000"/><rFont val="Microsoft YaHei UI"/><charset val="134"/></rPr><t>Line 1_x000D_Line 2</t></r></text>
     </comment>
   </commentList>
 </comments>
 ```
 
+- 两条批注都省略了 `guid`，均写出 `shapeId="0"`，各自的 `xr:uid` 不同。
 - 批注正文采用富文本 `<r><rPr>...</rPr><t>...</t></r>` 封装，而非纯 `<t>`。
 - 批注内的回车符 `\r` 按 `ST_Xstring` 规则转义为 `_x000D_`，经单趟 `ST_Xstring` 解码还原为 `Line 1\rLine 2`。
 - 工作表 `.rels` 通过 `.../relationships/comments` 指向 `../comments1.xml`，工作表主 XML 不包含批注索引元素。
+
+### 线程批注重存后的传统批注
+
+[线程批注重存样张](../../../packages/xlsx/tests/fixtures/excel-resaved/worksheet/threaded-comments.xlsx)的 `xl/comments1.xml` 中，A1 和 B2 的 `xr:uid` 分别为 `{00000000-0006-0000-0000-000001000000}` 和 `{00000000-0006-0000-0000-000002000000}`。两者均与对应的[根线程批注 ID](./threaded-comments.md) 不同，后者出现在传统批注的 `<author>tc={…}</author>` 中。
 
 ### 传统批注框
 

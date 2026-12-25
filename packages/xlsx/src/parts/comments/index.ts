@@ -11,6 +11,7 @@ import { parseUnsignedInt, xmlSpace } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { readRevisionUid } from '../shared/revision-uid.js';
 import { readRichText } from '../shared/rich-text.js';
 import type { RichText } from '../shared/rich-text.js';
 
@@ -25,6 +26,8 @@ export interface SheetComment {
     readonly authorId: number;
     readonly guid: string | undefined;
     readonly shapeId: number | undefined;
+    /** 传统批注的修订标识 `xr:uid`，独立于 `guid` 和 `shapeId`。 */
+    readonly uid: string | undefined;
     /** `<text>`（`CT_Rst`）忠实富文本批注正文。 */
     readonly text: RichText;
 }
@@ -215,6 +218,7 @@ function readComment(
         }
     }
 
+    const uid = readRevisionUid(tag, partPath, 'INVALID_COMMENTS');
     let text: RichText | undefined;
     let sawCommentPr = false;
 
@@ -269,6 +273,7 @@ function readComment(
         authorId,
         guid,
         shapeId,
+        uid,
         text,
     };
 }
