@@ -21,7 +21,7 @@
 依据 Part 1 §17.2.1–§17.2.3、§17.6.17–§17.6.18、§22.9.2.2 及 Part 1 附录 A.1、A.6.9 与 Part 4 附录 A.1、A.7.9：
 
 - `CT_Document` 扩展 `CT_DocumentBase`。先是 `<w:background>`（`0..1`），再是 `<w:body>`（`0..1`）。可选属性 `w:conformance` 的类型为 `ST_ConformanceClass`，两套 XSD 均列出小写 `strict`、`transitional`。§17.2.3 规定省略时为 `transitional`，XSD 未写 `default`。属性值本身不会改变元素和属性的命名空间。
-- `CT_Background` 定义整页背景。可选的 `w:color` 为 `auto` 或六位十六进制 RGB，`w:themeColor` 为主题色枚举（§17.18.97），指定主题色时优先于 `w:color`。可选的 `w:themeTint`、`w:themeShade` 各为一字节十六进制数。Strict 允许一个可选的 `<w:drawing>`，Transitional 还允许在它之前出现 VML 和 Office 命名空间的通配元素。
+- `CT_Background` 定义整页背景。可选的 `w:color` 为 `auto` 或六位十六进制 RGB，`w:themeColor` 为主题色枚举（§17.18.97），指定主题色时优先于 `w:color`。可选的 `w:themeTint`、`w:themeShade` 各为一字节十六进制数；**正文与 XSD 存在差异**：§17.2.1 正文规定缺少 `w:themeColor` 时不得出现 `w:themeTint` 或 `w:themeShade`，两套 XSD 则将这三个属性均定义为独立可选。Strict 允许一个可选的 `<w:drawing>`，Transitional 还允许在它之前出现 VML 和 Office 命名空间的通配元素。
 - `CT_Body` 依次为 `EG_BlockLevelElts`（`0..*`）、`<w:sectPr>`（`0..1`）。该组允许 `w:altChunk`，也可经 `EG_BlockLevelChunkElts`、`EG_ContentBlockContent` 放置段落、表格、`w:customXml`、`w:sdt` 和 `EG_RunLevelElts` 中的范围标记、修订等。段落与表格可交错，普通 `w:r` 不能直接放在正文下。
 - 末节的 `w:sectPr` 位于正文末尾。其他节的节属性位于该节末段的 `w:pPr` 内。§11.2 的示例含一个空段落，XSD 也允许 `<w:body/>` 和无 `w:body` 的根元素。正文直属的 `w:sectPr` 后再接段落违反顺序约束。规范未规定 Word 重存时如何改写乱序输入。
 
@@ -29,7 +29,7 @@
 
 ### 原生写出
 
-以合成输入测量 Word 的原生重存输出。最小包只有以下三项，所有 XML 均为 UTF-8：
+以合成输入测量 Word 的基线重存输出。最小包只有以下三项，所有 XML 均为 UTF-8：
 
 1. `[Content_Types].xml` 为扩展名 `rels` 声明 `application/vnd.openxmlformats-package.relationships+xml`，为 `/word/document.xml` 单独声明上述主文档内容类型。
 2. `_rels/.rels` 只有一条 Transitional 包根关系，`Id="rId1"`，`Target="word/document.xml"`，省略 `TargetMode`。

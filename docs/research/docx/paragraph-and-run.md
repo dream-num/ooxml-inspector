@@ -30,7 +30,7 @@ Strict 使用 `xsd:boolean` 的上述四个词法。Transitional 的联合类型
 
 ### 数值、单位与词法
 
-下表依据 Part 1 §17.18.10、§17.18.23、§17.18.42、§17.18.81、§22.9.2.12、§22.9.2.14–§22.9.2.16 及Part 1 附录 A.1、A.6.9 与 Part 4 附录 A.1、A.7.9。五种类型的联合分支或基类型在两套 XSD 中一致。
+下表依据 Part 1 §17.18.10、§17.18.23、§17.18.42、§17.18.81、§22.9.2.12、§22.9.2.14–§22.9.2.16 及 Part 1 附录 A.1、A.6.9 与 Part 4 附录 A.1、A.7.9。五种类型的联合分支或基类型在两套 XSD 中一致。
 
 | 类型 | 无后缀分支 | 带单位分支 | 示例 |
 | --- | --- | --- | --- |
@@ -59,7 +59,7 @@ Strict 使用 `xsd:boolean` 的上述四个词法。Transitional 的联合类型
 - **书签**（§17.13.6.1–§17.13.6.2）以 `w:bookmarkStart` 和随后的 `w:bookmarkEnd` 标出可跨段的范围。两端必填同值的 `w:id`（`ST_DecimalNumber`），起点还必填字符串 `w:name`。缺少对应端点违反正文配对要求。
 - **简单域**（§17.16.19）的 `w:fldSimple` 必填字符串 `w:instr`，子内容 `EG_PContent`（`0..*`）表示当前结果。Transitional 还可在结果之前放一个 `w:fldData`。
 - **复杂域**（§17.16.18、§17.16.23、§17.18.29）用文本片段内的 `w:fldChar` 标界，必填 `w:fldCharType`。依次是 `begin`、域代码（`w:instrText`，同为 `CT_Text`）、可选的 `separate` 和结果、`end`。无分隔符表示无结果。允许嵌套，至所在正文流结束仍未闭合时不生成该域，结果按普通文本处理。代码区外的 `w:instrText` 按普通文本处理。§17.16.18 示例解说中的 `start` 与示例 XML、枚举及 XSD 的 `begin` 不一致。
-- 两种域的 `w:fldLock`、`w:dirty` 均可选。`w:fldChar` 在 Strict 下可含一个 `w:ffData`，Transitional 还可选择 `w:fldData` 或 `w:numberingChange`，三者至多取一。
+- 两种域的 `w:fldLock`、`w:dirty` 均可选，§17.16.18–§17.16.19 规定省略时默认均为假；在复杂域中，这两个属性若出现在非 `begin` 的 `w:fldChar` 上可被忽略。`w:fldChar` 在 Strict 下可含一个 `w:ffData`，Transitional 还可选择 `w:fldData` 或 `w:numberingChange`，三者至多取一。
 
 ## Word for Mac 16.118.1（16.118.26121929，系统语言 zh-Hans-CN）实测
 
