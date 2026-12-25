@@ -1,6 +1,6 @@
 # SmartArt 图示
 
-标准图示读取器按根元素区分 Strict 与 Transitional，复用同一变体的 DrawingML Main 子树读取器。各 Part 只保留本地声明，关系定位和按需缓存由[宿主入口](../pptx/facade.md)负责。
+标准图示读取器按根元素区分 Strict 与 Transitional，复用同一变体的 DrawingML Main 子树读取器。各 Part 只保留本地声明，关系定位和按需缓存由宿主入口（[PPTX](../pptx/facade.md)、[XLSX](../xlsx/parts/drawing-and-controls.md#smartart-图示)）负责。
 
 ## 图示数据
 
