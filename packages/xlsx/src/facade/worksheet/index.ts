@@ -208,6 +208,7 @@ export class FWorksheet {
             timelines: relLoader.createTimelinesLoader(part),
             formControlProperties: relLoader.createFormControlPropertiesLoader(part),
             chartExs: () => this.loadChartExParts(),
+            ...relLoader.createDiagramLoaders(() => this.parts.drawing()),
         };
     }
 
