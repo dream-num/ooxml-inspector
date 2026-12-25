@@ -56,6 +56,62 @@ function expectThreadedError(xml: string, code = 'INVALID_THREADED_COMMENTS'): v
 }
 
 describe('parts/persons & parts/threaded-comments', () => {
+    it('保留线程批注、人员和提及 GUID 的大小写，仅去除首尾 XML 空白', () => {
+        const personId = '{4a73a60b-eafa-41cf-baf3-b061059d7a5c}';
+        const id = C2.toLowerCase();
+        const parentId = C1.replace('AAAA', 'aaaa');
+        const mentionId = M1.toLowerCase();
+        const persons = parsePersonsPart(
+            makePart(
+                'xl/persons/person.xml',
+                `<personList xmlns="${TC_NS}"><person displayName="Alice" id=" ${personId} "/></personList>`,
+            ),
+        );
+        expect(persons.persons[0]?.id).toBe(personId);
+        expect(persons.diagnostics).toEqual([]);
+
+        const comments = parseThreadedCommentsPart(
+            makePart(
+                'xl/threadedComments/threadedComment1.xml',
+                `<ThreadedComments xmlns="${TC_NS}">
+                    <threadedComment personId="${personId}" id=" ${id} " parentId="${parentId}">
+                        <text>@Alice</text>
+                        <mentions><mention mentionpersonId="${personId}" mentionId="${mentionId}" startIndex="0" length="6"/></mentions>
+                    </threadedComment>
+                </ThreadedComments>`,
+            ),
+        );
+        expect(comments.threadedComments[0]).toMatchObject({
+            personId,
+            id,
+            parentId,
+            mentions: [{ mentionpersonId: personId, mentionId }],
+        });
+        expect(comments.diagnostics).toEqual([]);
+    });
+
+    it('仅大小写不同的人员或批注标识仍然重复', () => {
+        const lower = C1.toLowerCase();
+        expectPersonsError(
+            `<personList xmlns="${TC_NS}"><person displayName="A" id="${C1}"/><person displayName="B" id="${lower}"/></personList>`,
+        );
+        expectThreadedError(
+            `<ThreadedComments xmlns="${TC_NS}"><threadedComment id="${C1}"/><threadedComment id="${lower}"/></ThreadedComments>`,
+        );
+    });
+
+    it.each([C1.slice(1, -1), C1.replace('AAAA-', 'aaa-'), C1.replace('A', 'g')])(
+        '仍拒绝缺少花括号、分组错误或含非十六进制字符的 GUID %s',
+        (id) => {
+            expectPersonsError(
+                `<personList xmlns="${TC_NS}"><person displayName="A" id="${id}"/></personList>`,
+            );
+            expectThreadedError(
+                `<ThreadedComments xmlns="${TC_NS}"><threadedComment id="${id}"/></ThreadedComments>`,
+            );
+        },
+    );
+
     it('faithfully parses PersonsPart & ThreadedCommentsPart and caches xmlDocument()', () => {
         const personsPart = makePart(
             'xl/persons/person.xml',

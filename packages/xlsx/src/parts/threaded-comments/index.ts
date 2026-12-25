@@ -10,14 +10,12 @@ import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { THREADED_COMMENTS_NS, THREADED_COMMENT_GUID } from '../shared/threaded-comments.js';
 
 /** `[MS-XLSX]` `xl/threadedComments/threadedComment*.xml` 的工作表隐式关系类型 URI。 */
 export const THREADED_COMMENT_REL_TYPE =
     'http://schemas.microsoft.com/office/2017/10/relationships/threadedComment';
 
-const THREADED_COMMENTS_NS =
-    'http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments';
-const GUID_PATTERN = /^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$/;
 const XML_UINT_PATTERN = /^\+?\d+$/;
 const MAX_UINT = 0xffffffff;
 const XSD_DATETIME_PATTERN =
@@ -51,6 +49,7 @@ export interface ThreadedComment {
 
 /**
  * 线程批注 Part（`xl/threadedComments/threadedComment*.xml`，`[MS-XLSX]` `CT_ThreadedComments`）的 1:1 忠实只读模型。
+ * GUID 保留原始大小写，按标识判重时忽略大小写。
  * @public
  */
 export interface ThreadedCommentsPart extends XmlPartModel {
@@ -95,7 +94,8 @@ export function parseThreadedCommentsPart(part: Part): ThreadedCommentsPart {
                     }
                     const comment = readThreadedComment(r, child, partPath);
                     if (comment.id !== undefined) {
-                        if (seenIds.has(comment.id)) {
+                        const key = comment.id.toUpperCase();
+                        if (seenIds.has(key)) {
                             throw new XlsxError(
                                 'INVALID_THREADED_COMMENTS',
                                 `Duplicate threadedComment id ${JSON.stringify(comment.id)} in ${partPath}`,
@@ -105,7 +105,7 @@ export function parseThreadedCommentsPart(part: Part): ThreadedCommentsPart {
                                 },
                             );
                         }
-                        seenIds.add(comment.id);
+                        seenIds.add(key);
                     }
                     threadedComments.push(comment);
                     return;
@@ -314,7 +314,7 @@ function parseRequiredGuid(
         );
     }
     const trimmed = trimXmlWs(raw);
-    if (!GUID_PATTERN.test(trimmed)) {
+    if (!THREADED_COMMENT_GUID.test(trimmed)) {
         throw new XlsxError(
             'INVALID_THREADED_COMMENTS',
             `Invalid GUID ${JSON.stringify(raw)} on ${context} in ${partPath}`,
