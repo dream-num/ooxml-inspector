@@ -2,6 +2,10 @@
 # 仅用于自己构造且已检查内容的无宏 .pptx 样张。保留重存前后的文件供逐 Part 比较。
 set -euo pipefail
 
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=_office-dialog-lib.sh
+source "$script_dir/_office-dialog-lib.sh"
+
 usage() {
     echo "usage: bash $0 [--no-save] [--timeout <seconds>] <fixture.pptx>" >&2
 }
@@ -89,6 +93,37 @@ unzip -tq "$dir/before.pptx"
 # 由系统把副本交给 PowerPoint，避免脚本直接打开时卡在沙盒授权。
 open -g -a "Microsoft PowerPoint" "$dir/$name"
 if ! osascript - "$dir/$name" "$name" "$timeout_sec" "$no_save" <<'AS'
+on hasModalDialog(procName)
+    tell application "System Events"
+        if not (exists process procName) then return false
+        tell process procName
+            set winList to {}
+            try
+                set winList to windows
+            end try
+            repeat with w in winList
+                try
+                    if (count of sheets of w) > 0 then return true
+                end try
+                set wsub to ""
+                set wtitle to ""
+                try
+                    set wsub to value of attribute "AXSubrole" of w
+                end try
+                try
+                    set wtitle to name of w
+                end try
+                if wsub is not "AXStandardWindow" then
+                    if wsub is "AXDialog" or wsub is "AXSystemDialog" or wsub is "AXSheet" or wtitle is procName or wtitle contains "警告" or wtitle contains "Alert" or wtitle contains "密码" or wtitle contains "Password" then
+                        return true
+                    end if
+                end if
+            end repeat
+        end tell
+    end tell
+    return false
+end hasModalDialog
+
 on run argv
     set expectedPath to item 1 of argv
     set fileName to item 2 of argv
@@ -97,11 +132,21 @@ on run argv
     set maxPolls to waitSeconds * 5
     set scriptTimeout to waitSeconds + 15
     with timeout of scriptTimeout seconds
+        repeat with pollIdx from 1 to maxPolls
+            if my hasModalDialog("Microsoft PowerPoint") then error "OFFICE_DIALOG_DETECTED"
+            set isOpen to false
+            tell application "Microsoft PowerPoint"
+                if exists presentation fileName then set isOpen to true
+            end tell
+            if isOpen then exit repeat
+            if pollIdx is 15 then
+                try
+                    tell application "Microsoft PowerPoint" to activate
+                end try
+            end if
+            delay 0.2
+        end repeat
         tell application "Microsoft PowerPoint"
-            repeat maxPolls times
-                if exists presentation fileName then exit repeat
-                delay 0.2
-            end repeat
             if not (exists presentation fileName) then error "Presentation did not open within " & waitSeconds & "s. Check PowerPoint dialogs."
             set targetPres to presentation fileName
             set actualPath to get full name of targetPres
@@ -120,6 +165,7 @@ on run argv
 end run
 AS
 then
+    office_sweep_dialogs "Microsoft PowerPoint" || true
     echo "PowerPoint automation failed; inspect $dir and check PowerPoint for open dialogs or leftover windows." >&2
     exit 1
 fi
@@ -132,8 +178,5 @@ fi
 
 unzip -tq "$dir/$name"
 mv "$dir/$name" "$dir/after.pptx"
-if cmp -s "$dir/before.pptx" "$dir/after.pptx"; then
-    echo 'Identical bytes. Verify that PowerPoint actually rewrote the copy.' >&2
-    exit 1
-fi
+office_compare_roundtrip "$dir/before.pptx" "$dir/after.pptx" "PowerPoint"
 echo "Compare $dir/before.pptx and $dir/after.pptx"

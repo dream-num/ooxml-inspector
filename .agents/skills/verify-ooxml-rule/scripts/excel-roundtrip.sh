@@ -2,6 +2,10 @@
 # 仅用于自己构造且已检查内容的无宏 .xlsx 样张。保留重存前后的文件供逐 Part 比较。
 set -euo pipefail
 
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=_office-dialog-lib.sh
+source "$script_dir/_office-dialog-lib.sh"
+
 usage() {
     echo "usage: bash $0 [--no-save] [--timeout <seconds>] <fixture.xlsx>" >&2
 }
@@ -89,6 +93,37 @@ unzip -tq "$dir/before.xlsx"
 # 由系统把副本交给 Excel，避免脚本直接打开时卡在沙盒授权。
 open -g -a "Microsoft Excel" "$dir/$name"
 if ! osascript - "$dir/$name" "$name" "$timeout_sec" "$no_save" <<'AS'
+on hasModalDialog(procName)
+    tell application "System Events"
+        if not (exists process procName) then return false
+        tell process procName
+            set winList to {}
+            try
+                set winList to windows
+            end try
+            repeat with w in winList
+                try
+                    if (count of sheets of w) > 0 then return true
+                end try
+                set wsub to ""
+                set wtitle to ""
+                try
+                    set wsub to value of attribute "AXSubrole" of w
+                end try
+                try
+                    set wtitle to name of w
+                end try
+                if wsub is not "AXStandardWindow" then
+                    if wsub is "AXDialog" or wsub is "AXSystemDialog" or wsub is "AXSheet" or wtitle is procName or wtitle contains "警告" or wtitle contains "Alert" or wtitle contains "密码" or wtitle contains "Password" then
+                        return true
+                    end if
+                end if
+            end repeat
+        end tell
+    end tell
+    return false
+end hasModalDialog
+
 on run argv
     set expectedPath to item 1 of argv
     set fileName to item 2 of argv
@@ -97,11 +132,21 @@ on run argv
     set maxPolls to waitSeconds * 5
     set scriptTimeout to waitSeconds + 15
     with timeout of scriptTimeout seconds
+        repeat with pollIdx from 1 to maxPolls
+            if my hasModalDialog("Microsoft Excel") then error "OFFICE_DIALOG_DETECTED"
+            set isOpen to false
+            tell application "Microsoft Excel"
+                if exists workbook fileName then set isOpen to true
+            end tell
+            if isOpen then exit repeat
+            if pollIdx is 15 then
+                try
+                    tell application "Microsoft Excel" to activate
+                end try
+            end if
+            delay 0.2
+        end repeat
         tell application "Microsoft Excel"
-            repeat maxPolls times
-                if exists workbook fileName then exit repeat
-                delay 0.2
-            end repeat
             if not (exists workbook fileName) then error "Workbook did not open within " & waitSeconds & "s. Check Excel dialogs."
             set targetBook to workbook fileName
             set actualPath to full name of targetBook
@@ -120,6 +165,7 @@ on run argv
 end run
 AS
 then
+    office_sweep_dialogs "Microsoft Excel" || true
     echo "Excel automation failed; inspect $dir and check Excel for open dialogs or leftover windows." >&2
     exit 1
 fi
@@ -132,8 +178,5 @@ fi
 
 unzip -tq "$dir/$name"
 mv "$dir/$name" "$dir/after.xlsx"
-if cmp -s "$dir/before.xlsx" "$dir/after.xlsx"; then
-    echo 'Identical bytes. Verify that Excel actually rewrote the copy.' >&2
-    exit 1
-fi
+office_compare_roundtrip "$dir/before.xlsx" "$dir/after.xlsx" "Excel"
 echo "Compare $dir/before.xlsx and $dir/after.xlsx"

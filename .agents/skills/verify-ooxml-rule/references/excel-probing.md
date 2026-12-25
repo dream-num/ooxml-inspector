@@ -26,6 +26,7 @@ bash .agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh --timeout 60 <�
 - **脚本行为与输出约定**：
   - 标准输出首行固定为 `scratch=<dir>`，随后打印本机 Excel 完整版本号与构建号（如 `excel_version=16.115.3 (16.115.26112915)`）；
   - 通过 LaunchServices（`open -g -a "Microsoft Excel"`）授权打开独立副本，核对完整路径后执行保存与关闭，不修改原件；
+  - 等待打开期间会并行通过 System Events 轮询模态弹窗与 sheet；一旦检测到修复/错误/密码/提示弹窗即快速失败，循环按安全按钮顺序自动关闭并在标准错误输出 `dialog_status` / `dialog_action` / `dialog_text`；
   - 目录内保留原件 `before.xlsx` 与重存件 `after.xlsx`（`--no-save` 模式下仅保留 `before.xlsx`）。
 - **事后核对**：脚本退出成功仍须按命名空间比较 `before.xlsx` 与 `after.xlsx` 的目标节点及属性。需要附带对象模型读数时，复制临时脚本并在 `save targetBook` 前插入显式 `get` 查询。
 
