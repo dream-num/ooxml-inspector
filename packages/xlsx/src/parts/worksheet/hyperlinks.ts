@@ -1,6 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseCellRange } from '../../common/cell-ref.js';
+import { parseWorksheetRange } from '../../common/cell-ref.js';
 import { getRelTagAttr, isSpreadsheetTag } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
@@ -11,7 +11,7 @@ import { readRevisionUid } from '../shared/revision-uid.js';
  * @public
  */
 export interface Hyperlink {
-    /** 文件声明的区域引用原文（对应 `ST_Ref` 属性 `ref`）。 */
+    /** 文件声明的区域引用原文，保留整行、整列简写和绝对标记。 */
     readonly ref: string;
     /** 超链接自身的修订标识（xr:uid），独立于关系编号。 */
     readonly uid: string | undefined;
@@ -50,7 +50,7 @@ function readHyperlink(tag: XmlStartTag, partPath: string): Hyperlink {
             path: partPath,
         });
     }
-    if (parseCellRange(rawRef) === undefined) {
+    if (parseWorksheetRange(rawRef) === undefined) {
         throw new XlsxError(
             'INVALID_CELL_REF',
             `Invalid ref ${JSON.stringify(rawRef)} on <hyperlink> in ${partPath}`,

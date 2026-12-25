@@ -1,6 +1,11 @@
 import type { Part } from '@ooxml-inspector/opc';
 
-import { formatCellRef, parseCellRange, rangeContains } from '../../common/cell-ref.js';
+import {
+    formatCellRef,
+    parseCellRange,
+    parseWorksheetRange,
+    rangeContains,
+} from '../../common/cell-ref.js';
 import type { CellRange } from '../../common/cell-ref.js';
 import { isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
@@ -210,7 +215,7 @@ export class WorksheetEntityIndex {
         const list: FHyperlink[] = [];
         const indexed: IndexedRange<FHyperlink>[] = [];
         for (const h of this.rawWorksheet.hyperlinks) {
-            const parsedRange = parseCellRange(h.ref);
+            const parsedRange = parseWorksheetRange(h.ref)?.range;
             if (parsedRange === undefined) {
                 throw new XlsxError(
                     'INVALID_CELL_REF',

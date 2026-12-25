@@ -360,10 +360,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(ws.range(1, 1, 1_048_576, 16_384).ref).toBe('A1:XFD1048576');
     });
 
-    it.each([
-        { sqref: 'A$1:A$1048576', count: 1 },
-        { sqref: 'A1:A1048576', count: 0 },
-    ])('按条件格式原文 $sqref 稀疏查询，保留声明与诊断', ({ sqref, count }) => {
+    it.each(['A$1:A$1048576', 'A1:A1048576'])('按条件格式原文 %s 稀疏查询，不记诊断', (sqref) => {
         const ws = openWorksheet(`
             <sheetData>
                 <row r="3"><c r="A3"/><c r="B3"/></row>
@@ -375,13 +372,98 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         const part = ws.parts.worksheet;
         const ref = part.conditionalFormattings[0]?.sqref;
         if (!ref) throw new Error('缺少条件格式区域');
-        const diagnostics = structuredClone(part.diagnostics);
-        expect(diagnostics).toHaveLength(count);
+        expect(part.diagnostics).toEqual([]);
         const range = ws.range(ref);
         expect(range.ref).toBe('A1:A1048576');
         expect([...range.iterCells()].map((cell) => cell.ref)).toEqual(['A3', 'A4', 'A5']);
         expect(part.conditionalFormattings[0]?.sqref).toBe(sqref);
-        expect(part.diagnostics).toEqual(diagnostics);
+        expect(part.diagnostics).toEqual([]);
+    });
+
+    it.each([
+        ['1:5', 'A1:XFD5'],
+        ['B:D', 'B1:D1048576'],
+        ['1048576:1048576', 'A1048576:XFD1048576'],
+        ['XFD:XFD', 'XFD1:XFD1048576'],
+    ])('dimension 保留 %s 并独立解释声明和实际范围', (ref, expanded) => {
+        const ws = openWorksheet(`<dimension ref="${ref}"/><sheetData>
+            <row r="2"><c r="B2"><v>10</v></c></row></sheetData>`);
+        expect(ws.parts.worksheet.dimension).toEqual({ ref });
+        expect(ws.dimension()?.ref).toBe(expanded);
+        expect(ws.usedRange()?.ref).toBe('B2');
+        expectErrorCode(() => ws.range(ref), 'INVALID_CELL_REF');
+        expect(ws.parts.worksheet.diagnostics).toEqual([]);
+    });
+
+    it.each([
+        '???',
+        'hello',
+        '1_1',
+        'A1:B',
+        '1:A5',
+        '0:5',
+        '1:1048577',
+        'A:XFE',
+        '5:1',
+        'D:B',
+        '$1:$5',
+        '$B:$D',
+        '$A$1:$B$2',
+        'B2:A1',
+    ])('加载工作表时拒绝 dimension 声明 %s', (ref) => {
+        expect(() => openWorksheet(`<dimension ref="${ref}"/><sheetData/>`)).toThrow(
+            expect.objectContaining({ code: 'INVALID_CELL_REF', cellRef: ref }),
+        );
+    });
+
+    it('标准条件格式和数据验证按原顺序解释混合列表，保留重复项并支持反查', () => {
+        const sqref = 'B2:B3 G:G 5:6 $K$8 G:G';
+        const ws = openWorksheet(`<sheetData/>
+            <conditionalFormatting sqref="${sqref}"><cfRule priority="1"/></conditionalFormatting>
+            <dataValidations><dataValidation sqref="${sqref}"/></dataValidations>`);
+        const cf = ws.conditionalFormattings()[0];
+        const dv = ws.dataValidations()[0];
+        for (const group of [cf, dv]) {
+            expect(group?.sqref).toBe(sqref);
+            expect(group?.ranges.map((range) => range.ref)).toEqual([
+                'B2:B3',
+                'G1:G1048576',
+                'A5:XFD6',
+                'K8',
+                'G1:G1048576',
+            ]);
+        }
+        for (const ref of ['G1048576', 'XFD6', 'K8']) {
+            expect(ws.cell(ref).conditionalFormattings()).toEqual([cf]);
+            expect(ws.cell(ref).dataValidations()).toEqual([dv]);
+        }
+        expect(ws.cell('H8').conditionalFormattings()).toEqual([]);
+        expect(ws.cell('H8').dataValidations()).toEqual([]);
+        expect(ws.parts.worksheet.diagnostics).toEqual([]);
+    });
+
+    it.each([
+        ['1:1', 'A1:XFD1', 'XFD1'],
+        ['$A$1:$C$1', 'A1:C1', 'C1'],
+    ])('合并区域 %s 保留声明并支持从属格反查', (ref, expanded, member) => {
+        const ws = openWorksheet(`<sheetData/><mergeCells><mergeCell ref="${ref}"/></mergeCells>`);
+        expect(ws.parts.worksheet.mergeCells[0]?.ref).toBe(ref);
+        expect(ws.mergedRanges()[0]?.ref).toBe(expanded);
+        expect(ws.cell(member).mergedRange()).toBe(ws.mergedRanges()[0]);
+        expect(ws.parts.worksheet.diagnostics).toEqual([]);
+    });
+
+    it.each([
+        ['B:B', 'B1048576'],
+        ['2:2', 'XFD2'],
+        ['$B$2', 'B2'],
+    ])('超链接 %s 支持边界反查', (ref, member) => {
+        const ws = openWorksheet(
+            `<sheetData/><hyperlinks><hyperlink ref="${ref}" location="S1!A1"/></hyperlinks>`,
+        );
+        expect(ws.cell(member).hyperlink()?.partModel.ref).toBe(ref);
+        expect(ws.cell('A1').hyperlink()).toBeUndefined();
+        expect(ws.parts.worksheet.diagnostics).toEqual([]);
     });
 
     it('文件声明的显式坐标与调用方区域查询分别校验', () => {

@@ -12,7 +12,7 @@ import { readWorksheetSqref } from './sqref.js';
  * @public
  */
 export interface ProtectedRange {
-    /** 区域列表原文，保留整行、整列简写。 */
+    /** 区域列表原文，保留整行、整列简写和绝对标记。 */
     readonly sqref: string;
     readonly name: string;
     readonly password: string | undefined;
@@ -55,7 +55,7 @@ export function readProtectedRanges(
 
 function readProtectedRange(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): ProtectedRange {
     const partPath = ctx.path;
-    const sqref = readWorksheetSqref(tag, ctx);
+    const sqref = readWorksheetSqref(tag, partPath);
 
     const rawName = tag.attr('name');
     if (rawName === undefined) {

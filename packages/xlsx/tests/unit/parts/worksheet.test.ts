@@ -3194,6 +3194,41 @@ describe('长文本筛选的兼容性分支', () => {
     });
 });
 
+describe('工作表区域声明的兼容写法', () => {
+    function read(body: string) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/>${body}</worksheet>`,
+            ),
+        );
+    }
+    it.each(['2:3', 'A:A', '$A$2:$A$3'])('方案与合并计算的 %s 保留原文，不记诊断', (ref) => {
+        const part =
+            read(`<scenarios sqref="${ref}"><scenario name="S"><inputCells r="A2" val="1"/></scenario></scenarios>
+            <dataConsolidate><dataRefs><dataRef sheet="S" ref="${ref}"/></dataRefs></dataConsolidate>`);
+        expect(part.scenarios?.sqref).toBe(ref);
+        expect(part.dataConsolidate?.dataRefs?.items[0]?.ref).toBe(ref);
+        expect(part.diagnostics).toEqual([]);
+    });
+    it('混合区域接受 XML 1.0 空白分隔', () => {
+        const part = read(
+            '<conditionalFormatting sqref="A1&#9;B:B&#10;$C$2&#13;2:2"><cfRule priority="1"/></conditionalFormatting>',
+        );
+        expect(part.diagnostics).toEqual([]);
+    });
+    it.each([
+        '<conditionalFormatting sqref="A1&#160;$B$2"><cfRule priority="1"/></conditionalFormatting>',
+        '<conditionalFormatting sqref="A1&#160;B:B"><cfRule priority="1"/></conditionalFormatting>',
+        '<conditionalFormatting sqref="B2:B3 ???"><cfRule priority="1"/></conditionalFormatting>',
+        '<mergeCells><mergeCell ref="B:B"/></mergeCells>',
+        '<mergeCells><mergeCell ref="1:2"/></mergeCells>',
+        '<hyperlinks><hyperlink ref="$B:$B"/></hyperlinks>',
+        '<dataConsolidate><dataRefs><dataRef sheet="S" ref="5:1"/></dataRefs></dataConsolidate>',
+    ])('拒绝未支持的区域或坏项 %s', (body) => {
+        expect(() => read(body)).toThrow(expect.objectContaining({ code: 'INVALID_CELL_REF' }));
+    });
+});
+
 describe('工作表标准 sqref 的整行与整列简写', () => {
     const elements = ['protectedRange', 'dataValidation', 'ignoredError'];
     function xml(sqref: string, names = elements) {
@@ -3203,20 +3238,19 @@ describe('工作表标准 sqref 的整行与整列简写', () => {
         );
         return `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/>${blocks.join('')}</worksheet>`;
     }
-    it.each(['B:B', '3:5', ' A1  B:B 3:5 '])('保留 %s，每个元素只诊断一次', (sqref) => {
-        const ws = parseWorksheetPart(makeWorksheetPart(xml(sqref)));
-        expect(ws.protectedRanges?.[0]?.sqref).toBe(sqref);
-        expect(ws.dataValidations?.dataValidations[0]?.sqref).toBe(sqref);
-        expect(ws.ignoredErrors?.[0]?.sqref).toBe(sqref);
-        expect(ws.diagnostics).toMatchObject(
-            elements.map((element) => ({
-                code: 'INVALID_VALUE',
-                path: ws.path,
-                element,
-                attribute: 'sqref',
-                rawValue: sqref,
-            })),
-        );
+    it.each(['B:B', '3:5', ' A1  B:B 3:5 ', '$A$2:$A$4', 'B:B $A$2:$A$4'])(
+        '保留 %s，不记诊断',
+        (sqref) => {
+            const ws = parseWorksheetPart(makeWorksheetPart(xml(sqref)));
+            expect(ws.protectedRanges?.[0]?.sqref).toBe(sqref);
+            expect(ws.dataValidations?.dataValidations[0]?.sqref).toBe(sqref);
+            expect(ws.ignoredErrors?.[0]?.sqref).toBe(sqref);
+            expect(ws.diagnostics).toEqual([]);
+        },
+    );
+    it.each(elements)('%s 拒绝非 XML 空白作为列表分隔符', (name) => {
+        expectError(xml('A1&#160;$B$2', [name]), 'INVALID_CELL_REF');
+        expectError(xml('A1&#160;B:B', [name]), 'INVALID_CELL_REF');
     });
     it('完整区域不记诊断', () => {
         expect(

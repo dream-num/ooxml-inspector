@@ -1,6 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { validSourceRef } from '../../common/cell-ref.js';
+import { parseWorksheetRange } from '../../common/cell-ref.js';
 import { SPREADSHEET_STRICT_NS, getRelTagAttr, isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../../common/xml-attr.js';
@@ -40,6 +40,7 @@ export type DataRef =
     | {
           readonly name: undefined;
           readonly sheet: string;
+          /** 来源区域引用原文，保留整行、整列简写和绝对标记。 */
           readonly ref: string;
           readonly rId: string | undefined;
       };
@@ -137,7 +138,7 @@ function readDataRef(tag: XmlStartTag, path: string): DataRef {
     if (name !== undefined || sheet === undefined || ref === undefined) {
         throw invalid(path, '<dataRef> requires either name or both sheet and ref');
     }
-    if (!validSourceRef(ref)) {
+    if (!parseWorksheetRange(ref)) {
         throw new XlsxError(
             'INVALID_CELL_REF',
             `Invalid ref ${JSON.stringify(ref)} on <dataRef> in ${path}`,

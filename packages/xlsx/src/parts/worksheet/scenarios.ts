@@ -1,10 +1,11 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseCellRef, parseSqref } from '../../common/cell-ref.js';
+import { parseCellRef } from '../../common/cell-ref.js';
 import { isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { validateWorksheetSqref } from './sqref.js';
 
 /**
  * 工作表模拟分析方案集合（§18.3.1.76）。
@@ -15,7 +16,7 @@ export interface Scenarios {
     readonly current: number | undefined;
     /** 上次显示的方案索引，从 0 开始。 */
     readonly show: number | undefined;
-    /** 方案摘要使用的结果区域引用原文。 */
+    /** 方案摘要使用的结果区域引用原文。保留整行、整列简写和绝对标记。 */
     readonly sqref: string | undefined;
     readonly items: readonly Scenario[];
 }
@@ -116,15 +117,8 @@ export function readScenarios(r: XmlReader, tag: XmlStartTag, path: string): Sce
     const show = optional(tag, 'show', path, parseUnsignedInt);
     const sqref = tag.attr('sqref');
     // ST_Sqref 没有最小项数限制，显式空列表也保留原文。
-    if (
-        sqref !== undefined &&
-        trimXmlWs(sqref) !== '' &&
-        (/[^\S \t\r\n]/.test(sqref) || !parseSqref(sqref))
-    ) {
-        throw new XlsxError('INVALID_CELL_REF', `Invalid sqref on <scenarios> in ${path}`, {
-            path,
-            cellRef: sqref,
-        });
+    if (sqref !== undefined && trimXmlWs(sqref) !== '') {
+        validateWorksheetSqref(sqref, tag.name, path);
     }
     const items: Scenario[] = [];
     const names = new Set<string>();

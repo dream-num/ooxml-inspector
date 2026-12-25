@@ -1,6 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseCellRange } from '../../common/cell-ref.js';
+import { parseWorksheetRange } from '../../common/cell-ref.js';
 import { isSpreadsheetTag } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
 
@@ -9,7 +9,7 @@ import { XlsxError } from '../../errors.js';
  * @public
  */
 export interface MergeCell {
-    /** 文件声明的区域引用原文。 */
+    /** 文件声明的区域引用原文，保留单行简写和绝对标记。 */
     readonly ref: string;
 }
 
@@ -37,7 +37,12 @@ function readMergeCell(tag: XmlStartTag, partPath: string): MergeCell {
         );
     }
 
-    if (parseCellRange(rawRef) === undefined) {
+    const parsed = parseWorksheetRange(rawRef);
+    if (
+        !parsed ||
+        parsed.form === 'wholeColumn' ||
+        (parsed.form === 'wholeRow' && parsed.range.startRow !== parsed.range.endRow)
+    ) {
         throw new XlsxError(
             'INVALID_CELL_REF',
             `Invalid <mergeCell> ref ${JSON.stringify(rawRef)} in ${partPath}`,

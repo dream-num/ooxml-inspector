@@ -1,6 +1,6 @@
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseCellRange } from '../../common/cell-ref.js';
+import { parseWorksheetRange } from '../../common/cell-ref.js';
 import { XlsxError } from '../../errors.js';
 
 /**
@@ -8,7 +8,7 @@ import { XlsxError } from '../../errors.js';
  * @public
  */
 export interface SheetDimension {
-    /** 文件声明的区域引用原文。 */
+    /** 文件声明的区域引用原文，保留整行和整列简写。 */
     readonly ref: string;
 }
 
@@ -25,7 +25,8 @@ export function readDimension(tag: XmlStartTag, partPath: string): SheetDimensio
         );
     }
 
-    if (parseCellRange(rawRef) === undefined) {
+    const parsed = parseWorksheetRange(rawRef);
+    if (!parsed || parsed.form === 'absolute') {
         throw new XlsxError(
             'INVALID_CELL_REF',
             `Invalid <dimension> ref ${JSON.stringify(rawRef)} in ${partPath}`,

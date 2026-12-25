@@ -88,7 +88,7 @@ describe('条件格式门面', () => {
         expect(ws.cell('A1').conditionalFormattings()).toEqual([block]);
         expect(ws.cell(last).conditionalFormattings()).toEqual([block]);
         expect(ws.cell('C1').conditionalFormattings()).toEqual([]);
-        expect(wb.diagnostics()).toHaveLength(sqref.includes('$') ? 1 : 0);
+        expect(wb.diagnostics()).toEqual([]);
     });
 
     it('缓存空列表', () => {

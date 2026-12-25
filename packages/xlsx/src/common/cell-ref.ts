@@ -246,24 +246,6 @@ export function parseWholeRowOrColumnRange(raw: string): CellRange | undefined {
     };
 }
 
-/** 按声明顺序解析允许整行、整列简写的区域列表。 */
-export function parseWholeRowOrColumnSqref(
-    raw: string,
-): { readonly ranges: readonly CellRange[]; readonly hadShorthand: boolean } | undefined {
-    const trimmed = raw.trim();
-    if (!trimmed) return undefined;
-    const ranges: CellRange[] = [];
-    let hadShorthand = false;
-    for (const token of trimmed.split(/\s+/)) {
-        const explicit = parseCellRange(token);
-        const range = explicit ?? parseWholeRowOrColumnRange(token);
-        if (!range) return undefined;
-        ranges.push(range);
-        hadShorthand ||= !explicit;
-    }
-    return { ranges, hadShorthand };
-}
-
 const ABSOLUTE_CELL_RANGE_PATTERN = /^\$?[A-Za-z]+\$?\d+(?::\$?[A-Za-z]+\$?\d+)?$/;
 
 export interface LenientCellRange {
@@ -287,26 +269,33 @@ export function parseLenientCellRange(raw: string): LenientCellRange | undefined
     return range !== undefined ? { range, hadAbsolute: true } : undefined;
 }
 
-/** 逐项校验允许绝对标记的区域列表，任一项非法时拒绝整个声明。 */
-export function parseLenientSqref(
-    raw: string,
-): { readonly ranges: readonly CellRange[]; readonly hadAbsolute: boolean } | undefined {
-    const trimmed = raw.trim();
-    if (!trimmed) return undefined;
-    const ranges: CellRange[] = [];
-    let hadAbsolute = false;
-    for (const token of trimmed.split(/\s+/)) {
-        const parsed = parseLenientCellRange(token);
-        if (!parsed) return undefined;
-        ranges.push(parsed.range);
-        hadAbsolute ||= parsed.hadAbsolute;
-    }
-    return { ranges, hadAbsolute };
+/** 工作表声明中可独立识别的写法。绝对标记仅适用于显式 A1 端点。 */
+interface WorksheetRange {
+    readonly range: CellRange;
+    readonly form: 'a1' | 'absolute' | 'wholeRow' | 'wholeColumn';
 }
 
-/** 校验来源区域，允许绝对标记，保留调用方持有的引用原文。 */
-export function validSourceRef(ref: string): boolean {
-    if (!ref.includes('$')) return parseCellRange(ref) !== undefined;
-    const relative = ref.replace(/(^|:)\$?([a-zA-Z]+)\$?(\d+)(?=:|$)/g, '$1$2$3');
-    return parseCellRange(relative) !== undefined;
+export function parseWorksheetRange(raw: string): WorksheetRange | undefined {
+    const explicit = parseLenientCellRange(raw);
+    if (explicit) return { range: explicit.range, form: explicit.hadAbsolute ? 'absolute' : 'a1' };
+    const range = parseWholeRowOrColumnRange(raw);
+    if (!range) return undefined;
+    return { range, form: /^\d/.test(raw) ? 'wholeRow' : 'wholeColumn' };
+}
+
+/** 标准工作表列表逐项识别写法，保留顺序和重复项，仅按 XML 1.0 空白分隔，任一项非法时拒绝整个声明。 */
+export function parseWorksheetSqref(
+    raw: string,
+): { readonly ranges: readonly CellRange[]; readonly hadShorthand: boolean } | undefined {
+    const trimmed = trimXmlWs(raw);
+    if (!trimmed) return undefined;
+    const ranges: CellRange[] = [];
+    let hadShorthand = false;
+    for (const token of trimmed.split(/[ \t\r\n]+/)) {
+        const parsed = parseWorksheetRange(token);
+        if (!parsed) return undefined;
+        ranges.push(parsed.range);
+        hadShorthand ||= parsed.form === 'wholeRow' || parsed.form === 'wholeColumn';
+    }
+    return { ranges, hadShorthand };
 }

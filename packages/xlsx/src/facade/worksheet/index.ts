@@ -4,10 +4,10 @@ import type { XmlDocument } from '@ooxml-inspector/xml';
 
 import {
     formatCellRef,
-    parseCellRange,
     parseCellRef,
     parseColRef,
     parseLenientCellRange,
+    parseWorksheetRange,
 } from '../../common/cell-ref.js';
 import { isOfficeRelType } from '../../common/namespace.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
@@ -217,7 +217,7 @@ export class FWorksheet {
 
     // 声明沿用 Part 的词法边界，range() 对调用方输入另有网格上限检查。
     private declaredRange(ref: string): FRange {
-        const parsed = parseCellRange(ref);
+        const parsed = parseWorksheetRange(ref)?.range;
         if (parsed === undefined) {
             throw new XlsxError(
                 'INVALID_CELL_REF',
