@@ -19,10 +19,8 @@
 
 §5.26 中各包装元素属于命名视图命名空间。内嵌的筛选、差异格式与扩展列表使用 SpreadsheetML 类型，Strict 和 Transitional 的主命名空间分别为 `http://purl.oclc.org/ooxml/spreadsheetml/main` 与 `http://schemas.openxmlformats.org/spreadsheetml/2006/main`。两版 ECMA-376 均未单独定义命名视图。排序组选项默认 `sortMethod="none"`、`caseSensitive="false"`，条件默认 `sortBy="value"`、`descending="false"`、`iconSet="3Arrows"`。
 
-§5.26 的 `CT_ColumnFilter` 和 `CT_SortRule` 分别允许零或一个 `dxf`，未要求它与颜色筛选或格式编号配对。普通与富值排序条件的架构也未按 `sortBy` 限定 `dxfId`、`iconSet`、`iconId` 是否出现。
+§5.26 的 `CT_ColumnFilter` 和 `CT_SortRule` 分别允许零或一个 `dxf`，未要求它与颜色筛选或格式编号配对。普通与富值排序条件的 XSD也未按 `sortBy` 限定 `dxfId`、`iconSet`、`iconId` 是否出现。
 
 ## 未实测范围
 
-没有带命名视图的原生脱敏母本。颜色筛选缺少内联格式、仅有内联格式、按值排序同时写出格式编号或图标序号的打开和重存均未实测。
-
-[工作表筛选样张](../../../packages/xlsx/tests/fixtures/excel-native/worksheet/filter-and-sort.xlsx) 的第一张表已有 `D1:E4` 自动筛选，没有命名视图关系。在副本中添加命名视图只构成组合样例。未取得带此部件的原生工作簿。Excel for Mac 16.115.3（16.115.26112915）在锁屏期间未能通过自动化确认副本打开。原生写出、重存、Strict 文件、空视图集合和超出正文限制时的处理均未实测。
+[工作表筛选样张](../../../packages/xlsx/tests/fixtures/excel-native/worksheet/filter-and-sort.xlsx) 的第一张表已有 `D1:E4` 自动筛选，没有命名视图关系。在副本中添加命名视图只构成组合样例。未取得带此部件的原生工作簿。颜色筛选或带 `dxfId` 的排序缺少内联格式、仅有内联格式、非颜色排序带 `dxfId`、非图标排序带 `iconSet` 或 `iconId` 的打开提示和重存结果均未实测。Excel for Mac 16.115.3（16.115.26112915）在锁屏期间未能通过自动化确认副本打开。原生写出、重存、Strict 文件、空视图集合和超出正文限制时的处理均未实测。

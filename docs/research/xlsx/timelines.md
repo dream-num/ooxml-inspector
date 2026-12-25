@@ -25,10 +25,8 @@
 - [§2.6.110](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/696e862c-e15d-4c9e-bf9e-45e60b5c030c)、[§2.6.111](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/0d578770-103b-4d74-8920-6636997b6424) 规定视图至少一条。名称、缓存名、显示与选择级别必填。两种级别的 XSD 类型均为无符号整数，正文只列出 0 年、1 季、2 月、3 日。四个显示开关默认真。标题、滚动位置、样式和末尾扩展都可省略。名称在工作簿内忽略大小写唯一，长度为 1 到 32767。显式标题至少有一个字符。两者在 XSD 中均为 ST_Xstring，没有最短长度限制。视图与缓存各自的 `xr10:uid` 均可省略，同类实例若有一项声明则应全部声明且互异。
 - [§2.6.112](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/f45ff6ef-fb62-4e19-8e8c-822e3be9ef75)、[§2.6.113](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/e12b9031-b9c1-4ddb-85c3-f9ca303447de) 和 [§2.6.114](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/c4d5b4aa-8ca5-4ff9-886e-d85d4ac83954) 要求缓存名称和来源名。依次可有透视表列表、必填状态、可选筛选及可选扩展。透视表列表至少一项，禁止重复，每项要求 `tabId` 和名称。非工作表透视表使用 4294967295。
 - [§2.6.115](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/2d33e56b-5e62-4cf1-8b6b-63221b99c64c)、[§2.6.116](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/aa9bf132-1afa-4ce9-b3d2-e6dc00e48fde) 规定状态先有可选选区，再有必填边界，最后可有扩展。两种范围都要求起止时间，和滚动位置一样使用 [XML Schema dateTime](https://www.w3.org/TR/xmlschema-2/#dateTime)。最小刷新版本、上次刷新版本、透视缓存 ID 和 `ST_PivotFilterType` 必填，连续区间开关默认真。
-- [§2.6.112](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/f45ff6ef-fb62-4e19-8e8c-822e3be9ef75) 排除在 `dateBetween`、`dateEqual`、`unknown` 时声明 `timelinePivotFilter`。[§2.6.118](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/b133959e-cc5d-405d-8da1-3a26a9f761e6) 要求该筛选有字段索引和 ID，整日开关默认假，名称与说明可省略。可选的 `autoFilter` 元素属于 x15，其内容采用 SpreadsheetML 的 `CT_AutoFilter`。
+- [§2.6.112](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/f45ff6ef-fb62-4e19-8e8c-822e3be9ef75) 排除在 `dateBetween`、`dateEqual`、`unknown` 时声明 `timelinePivotFilter`。[§2.6.118](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/b133959e-cc5d-405d-8da1-3a26a9f761e6) 要求该筛选有字段索引和 ID，整日开关默认假，名称与说明可省略。可选的 `autoFilter` 元素属于 x15，其内容采用 SpreadsheetML 的 `CT_AutoFilter`。§5.3 的 `CT_TimelineCacheDefinition` 在 `state` 之后允许零或一个 `timelinePivotFilter`，XSD 未按状态中的筛选类型限制其出现。
 - [§5.7](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/c4febed7-8f37-443b-b83d-668ffd09d082) 与 [§2.6.139](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/c6a9c49f-16f9-4311-9926-3708685cafd8) 规定图框的 `timeslicer` 位于 `http://schemas.microsoft.com/office/drawing/2012/timeslicer`，要求字符串名称，可有一份 DrawingML 扩展列表。名称须与工作表上的时间线视图匹配。
-
-§5.3 的 `CT_TimelineCacheDefinition` 在 `state` 之后允许零或一个 `timelinePivotFilter`，XSD 未按状态中的筛选类型限制其出现。
 
 ## 公开文件静态核对
 
@@ -39,6 +37,4 @@
 
 ## 未实测范围
 
-缺少含时间线缓存的原生脱敏母本。仅将带筛选声明的缓存状态分别改为 `dateBetween`、`dateEqual`、`unknown` 后的打开提示与重存结果未实测。
-
-本机 Excel 受其他工作簿模态窗口限制。未实测原生写出、打开和重存，亦未验证 Strict 写出、规范中的 2010 关系、多重工作表引用、空名称、空标题、超出正文的级别、透视缓存附加扩展、内嵌筛选及损坏输入的修复行为。
+缺少含时间线缓存的原生脱敏母本。仅将带筛选声明的缓存状态分别改为 `dateBetween`、`dateEqual`、`unknown` 后的打开提示与重存结果未实测。早期调查受其他工作簿模态窗口限制，未实测原生写出、打开和重存，亦未验证 Strict 写出、规范中的 2010 关系、多重工作表引用、空名称、空标题、超出正文的级别、透视缓存附加扩展、内嵌筛选及损坏输入的修复行为。

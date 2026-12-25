@@ -224,19 +224,41 @@ describe('视图内的筛选和排序', () => {
     });
     const opaque =
         '<m:AlternateContent><m:Choice Requires="v"><v:value/></m:Choice></m:AlternateContent>';
+    const colorColumn = {
+        columnFilters: [{ dxf: undefined, filters: [{ colorFilter: { dxfId: 2 } }] }],
+    };
     it.each([
-        column(`${color}<filter colId="1">${opaque}</filter>`),
-        column(color + opaque),
-        rules(rule(`${dxf}<sortCondition ref="A2:A4"/>${opaque}`)),
-        rules(rule(`<sortCondition ref="A2:A4" sortBy="cellColor" dxfId="0"/>${opaque}`)),
-    ])('替代分支与未配对的格式声明均可读取 %#', (body) => {
+        [
+            column(`${color}<filter colId="1">${opaque}</filter>`),
+            {
+                columnFilters: [
+                    { dxf: undefined, filters: [{ colorFilter: { dxfId: 2 } }, { colId: 1 }] },
+                ],
+            },
+        ],
+        [column(color + opaque), colorColumn],
+        [
+            rules(rule(`${dxf}<sortCondition ref="A2:A4"/>${opaque}`)),
+            {
+                sortRules: {
+                    rules: [{ dxf: { font: { b: true } }, condition: { dxfId: undefined } }],
+                },
+            },
+        ],
+        [
+            rules(rule(`<sortCondition ref="A2:A4" sortBy="cellColor" dxfId="0"/>${opaque}`)),
+            { sortRules: { rules: [{ dxf: undefined, condition: { dxfId: 0 } }] } },
+        ],
+    ] as const)('替代分支与未配对的格式声明均可读取 %#', (body, expected) => {
         const part = read(view(filter(body)));
+        expect(part?.namedSheetViews[0]?.nsvFilters[0]).toMatchObject(expected);
         expect(part?.xmlDocument().root.rawStr()).toContain(opaque);
         expect(part?.diagnostics).toEqual([]);
     });
     it('独立保留筛选格式和排序属性，不推导配对声明', () => {
         const sorts =
             rule('<sortCondition ref="A1" sortBy="value" dxfId="0"/>') +
+            rule('<sortCondition ref="A1" sortBy="value" iconSet="3Stars"/>') +
             rule(dxf) +
             rule('<richSortCondition ref="A1" iconId="2"/>') +
             rule('<sortCondition ref="A1" sortBy="cellColor" dxfId="1"/>');
@@ -248,6 +270,7 @@ describe('视图内的筛选和排序', () => {
         ]);
         expect(f?.sortRules?.rules).toMatchObject([
             { dxf: undefined, condition: { sortBy: 'value', dxfId: 0 } },
+            { condition: { sortBy: 'value', iconSet: '3Stars' } },
             { dxf: { font: { b: true } }, condition: undefined },
             { condition: { sortBy: undefined, iconId: 2 } },
             { dxf: undefined, condition: { dxfId: 1 } },
