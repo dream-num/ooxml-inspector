@@ -38,12 +38,21 @@ importers:
 
   packages/ooxml-inspector:
     dependencies:
+      '@ooxml-inspector/formula':
+        specifier: workspace:*
+        version: link:../formula
+      '@ooxml-inspector/opc':
+        specifier: workspace:*
+        version: link:../opc
       '@ooxml-inspector/pptx':
         specifier: workspace:*
         version: link:../pptx
       '@ooxml-inspector/xlsx':
         specifier: workspace:*
         version: link:../xlsx
+      '@ooxml-inspector/xml':
+        specifier: workspace:*
+        version: link:../xml
 
   packages/opc:
     dependencies:

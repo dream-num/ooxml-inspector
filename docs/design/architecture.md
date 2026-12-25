@@ -39,6 +39,7 @@ flowchart TB
     entryPkg --> xlsx
     entryPkg -.-> docx
     entryPkg --> pptx
+    entryPkg --> foundation
     pptx --> drawingml
     formats --> opc
     formats --> xml
@@ -60,7 +61,7 @@ flowchart TB
 - **格式领域层（`@ooxml-inspector/xlsx`、`@ooxml-inspector/pptx` 及后续 `docx`）**：
   - 面向用户的直接入口，内部组合基础包，按 **Facade（高层语义）→ Part Model（OOXML 忠实模型）→ XML Tree（Part 级按需 `XmlDocument`）** 组织检查视图，详见 [xlsx/README.md](./xlsx/README.md) 与 [pptx/README.md](./pptx/README.md)。
 - **总入口层（`ooxml-inspector`）**：
-  - 聚合各格式包（后续按需附带轻量 CLI），仅依赖格式领域层。
+  - 聚合全部公开子包（格式领域层 `xlsx` / `pptx` 与底层基础层 `opc` / `xml` / `formula`，不直接暴露内部共享层 `@ooxml-inspector/drawingml`），对外提供统一打开入口、对称子路径与全套公开错误类。
 
 ## 2. 职责与非目标
 
