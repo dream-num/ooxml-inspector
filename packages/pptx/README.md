@@ -79,6 +79,8 @@ console.log(pres.parts.notesMaster()?.notesStyle, pres.parts.handoutMaster()?.cl
 console.log(pres.parts.presentationProperties()?.showPr?.slideList);
 console.log(pres.parts.tableStyles()?.tblStyle.length);
 console.log(pres.parts.theme()?.name, pres.parts.coreProperties()?.title);
+console.log(pres.parts.extendedProperties()?.Slides);
+console.log(pres.parts.customProperties()?.properties);
 
 // Per-slide lookups (follows slide -> layout -> master -> theme or slide -> notesSlide -> notesMaster -> theme)
 const slide = pres.slideAt(0);
@@ -177,11 +179,14 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/media/*` (shape audio and video) | `slide.parts.shapeMedia()` | OPC `Part` |
 | `ppt/embeddings/*` | `slide.parts.embeddedObjects()` | OPC `Part` |
 | `docProps/core.xml` | `pres.parts.coreProperties()` | `CoreProperties` |
+| `docProps/app.xml` | `pres.parts.extendedProperties()` | `ExtendedPropertiesPart` |
+| `docProps/custom.xml` | `pres.parts.customProperties()` | `CustomPropertiesPart` |
 
 Also re-exports `drawingTextBodyToPlainText`.
 
 ## Caveats & Boundaries
 
+- **Document properties** load through package root relationships. A missing relationship returns `undefined`. Extended properties preserve the stored counts and original element names. An empty `Company` is `''`, while an omitted one is `undefined`. For each custom property, inspect `value.type` before reading its payload.
 - **Slide numbering and hidden slides**: `slide.slideNumber` counts continuously from `pres.firstSlideNum` (default `1` when omitted in XML), including hidden slides. `pres.slideEntries` reads entry metadata only without loading slide parts.
 - **Embedded pictures**: `slide.parts.embeddedPictures()` collects direct `r:embed` targets of the main blip in each `p:pic` across all branches, groups, and OLE previews. It preserves duplicates and excludes links, SVGs referenced only in extensions, and shape and background fills. Invalid or external image references throw `PptxError('INVALID_SLIDE')`.
 - **SVG originals** are available via `slide.parts.embeddedSvgPictures()` for the same set of pictures. It skips link-only extensions. The two lists can differ in length, so use the original relationships to associate images.

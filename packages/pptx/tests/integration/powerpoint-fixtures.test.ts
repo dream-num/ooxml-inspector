@@ -116,3 +116,57 @@ it('原生切换保留两条兼容分支、自动换页与直接擦除', () => {
         advTm: undefined,
     });
 });
+
+describe('PowerPoint 原生文档属性', () => {
+    it('保留自定义放映的本地化分组、标题和空公司名', () => {
+        const pres = openPresentation(
+            loadFixture('powerpoint-native/presentation/custom-show.pptx'),
+        );
+        const app = pres.parts.extendedProperties();
+        expect(app).toMatchObject({
+            path: '/docProps/app.xml',
+            Application: 'Microsoft Macintosh PowerPoint',
+            AppVersion: '16.0000',
+            PresentationFormat: '全屏显示(4:3)',
+            TotalTime: 1,
+            Words: 6,
+            Paragraphs: 3,
+            Slides: 2,
+            Notes: 0,
+            HiddenSlides: 0,
+            MMClips: 0,
+            Company: '',
+            Manager: undefined,
+            Template: undefined,
+            ScaleCrop: false,
+            LinksUpToDate: false,
+            SharedDoc: false,
+            HyperlinksChanged: false,
+            HeadingPairs: {
+                baseType: 'variant',
+                size: 8,
+                items: ['已用的字体', 3, '主题', 1, '幻灯片标题', 2, '自定义放映', 1].map(
+                    (value) => ({
+                        type: 'variant',
+                        value: { type: typeof value === 'string' ? 'lpstr' : 'i4', value },
+                    }),
+                ),
+            },
+            TitlesOfParts: {
+                baseType: 'lpstr',
+                size: 7,
+                items: [
+                    '等线',
+                    '等线 Light',
+                    'Arial',
+                    'Office 主题\u200b\u200b',
+                    'Hello OOXML',
+                    'Second Slide',
+                    'Reverse',
+                ].map((value) => ({ type: 'lpstr', value })),
+            },
+        });
+        expect(pres.parts.extendedProperties()).toBe(app);
+        expect(pres.parts.customProperties()).toBeUndefined();
+    });
+});

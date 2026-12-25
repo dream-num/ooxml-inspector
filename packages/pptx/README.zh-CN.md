@@ -79,6 +79,8 @@ console.log(pres.parts.notesMaster()?.notesStyle, pres.parts.handoutMaster()?.cl
 console.log(pres.parts.presentationProperties()?.showPr?.slideList);
 console.log(pres.parts.tableStyles()?.tblStyle.length);
 console.log(pres.parts.theme()?.name, pres.parts.coreProperties()?.title);
+console.log(pres.parts.extendedProperties()?.Slides);
+console.log(pres.parts.customProperties()?.properties);
 
 // 单页级关联（按需沿 slide -> layout -> master -> theme 或 slide -> notesSlide -> notesMaster -> theme 解析）
 const slide = pres.slideAt(0);
@@ -177,11 +179,14 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 | `ppt/media/*`（形状音视频） | `slide.parts.shapeMedia()` | OPC `Part` |
 | `ppt/embeddings/*` | `slide.parts.embeddedObjects()` | OPC `Part` |
 | `docProps/core.xml` | `pres.parts.coreProperties()` | `CoreProperties` |
+| `docProps/app.xml` | `pres.parts.extendedProperties()` | `ExtendedPropertiesPart` |
+| `docProps/custom.xml` | `pres.parts.customProperties()` | `CustomPropertiesPart` |
 
 另重导出纯文本辅助函数 `drawingTextBodyToPlainText`。
 
 ## 使用边界
 
+- **文档属性**按包根关系读取，缺少关系时返回 `undefined`。扩展属性保留原始元素名和文件声明的统计值。空的 `Company` 返回 `''`，省略时返回 `undefined`。读取自定义属性的值时先用 `value.type` 区分类型。
 - **页码与隐藏页**：`slide.slideNumber` 从 `pres.firstSlideNum`（XML 省略时默认 `1`）起连续编号，隐藏页仍占号；`pres.slideEntries` 仅读取条目元信息，不触发加载幻灯片 Part。
 - **嵌入图片**：`slide.parts.embeddedPictures()` 收集全部兼容分支、组合和 OLE 预览图中 `p:pic` 主图片的 `r:embed` 目标，保留重复引用。链接、仅在扩展中引用的 SVG、形状和背景填充不计入。引用必须是有效的内部图片关系，否则抛出 `PptxError('INVALID_SLIDE')`。
 - **SVG 原图** 通过 `slide.parts.embeddedSvgPictures()` 单独读取同一范围内 SVG 扩展的嵌入目标。仅含链接的扩展不计入。两份列表可能长度不同，请按原始关系核对。
