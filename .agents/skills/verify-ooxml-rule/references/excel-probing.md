@@ -19,13 +19,17 @@ bash .agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh <样张.xlsx>
 # 只读探测：验证能否无修复弹窗打开并输出版本与页签统计，不保存
 bash .agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh --no-save <样张.xlsx>
 
+# 探测预期会弹修复/密码/错误框的边界样张（改为前台打开，检测到弹窗时以非零退出并尽力捕获与清理）
+bash .agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh --probe-dialogs --timeout 15 <边界样张.xlsx>
+
 # 冷启动或大工作簿调大超时（默认 30 秒，也可用 EXCEL_ROUNDTRIP_TIMEOUT 覆盖）
 bash .agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh --timeout 60 <样张.xlsx>
 ```
 
 - **脚本行为与输出约定**：
   - 标准输出首行固定为 `scratch=<dir>`，随后打印本机 Excel 完整版本号与构建号（如 `excel_version=16.115.3 (16.115.26112915)`）；
-  - 通过 LaunchServices（`open -g -a "Microsoft Excel"`）授权打开独立副本，核对完整路径后执行保存与关闭，不修改原件；
+  - 默认通过 LaunchServices 后台打开（`open -g -a "Microsoft Excel" "<副本路径>"`），不主动 `activate` 抢焦点；仅传入 `--probe-dialogs` 时改用前台 `open -a`（仅改变前后台打开方式，检测到预期弹窗时仍返回非零状态，须查看 stderr 并确认无残留弹窗）。核对完整路径后执行保存与关闭，不修改原件；
+  - 构造原生样张与临时文件清理遵循 [`SKILL.md`](../SKILL.md) 中的 macOS 自动化安全红线；
   - 打开前须确保目标 Office 进程没有无关弹窗或未保存的提示框（脚本会先做预检，发现既有弹窗即中止不自动点击）；等待打开期间对 Excel 存在性查询施加单次 2 秒短超时，并交替通过 System Events 尽最大努力轮询模态弹窗与 sheet，捕获后尝试循环按安全按钮顺序关闭并向标准错误输出 `dialog_status` / `dialog_action` / `dialog_text`（可能出现 `unhandled`、`system_events_error` 或 `loop_limit` 等未完全清理状态，失败后仍须确认无残留弹窗再继续）；
   - 目录内保留原件 `before.xlsx` 与重存件 `after.xlsx`（`--no-save` 模式下仅保留 `before.xlsx`）。
 - **事后核对**：脚本退出成功仍须按命名空间比较 `before.xlsx` 与 `after.xlsx` 的目标节点及属性。需要附带对象模型读数时，可连同同目录 `_office-dialog-lib.sh` 一并复制（或设置 `OFFICE_DIALOG_LIB` 指向该文件），再在 `save targetBook` 前插入显式 `get` 查询。

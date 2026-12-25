@@ -16,16 +16,21 @@ fi
 source "$_dialog_lib"
 
 usage() {
-    echo "usage: bash $0 [--no-save] [--timeout <seconds>] <fixture.pptx>" >&2
+    echo "usage: bash $0 [--no-save] [--probe-dialogs] [--timeout <seconds>] <fixture.pptx>" >&2
 }
 
 no_save=0
+probe_dialogs=0
 timeout_sec="${POWERPOINT_ROUNDTRIP_TIMEOUT:-30}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --no-save)
             no_save=1
+            shift
+            ;;
+        --probe-dialogs)
+            probe_dialogs=1
             shift
             ;;
         --timeout)
@@ -102,8 +107,12 @@ unzip -tq "$dir/before.pptx"
 # 打开前确认 PowerPoint 无既有弹窗，避免后续误操作用户已有文档。
 office_require_no_dialogs "Microsoft PowerPoint"
 
-# 由系统把副本交给 PowerPoint，避免脚本直接打开时卡在沙盒授权。
-open -g -a "Microsoft PowerPoint" "$dir/$name"
+# 默认后台打开（不抢焦点、不激活无文档窗口）；仅在显式 --probe-dialogs 探测预期弹窗样本时前台打开。
+if [[ "$probe_dialogs" -eq 1 ]]; then
+    open -a "Microsoft PowerPoint" "$dir/$name"
+else
+    open -g -a "Microsoft PowerPoint" "$dir/$name"
+fi
 if ! as_err=$(osascript - "$dir/$name" "$name" "$timeout_sec" "$no_save" 2>&1 <<'AS'
 on hasModalDialog(procName)
     tell application "System Events"
@@ -142,7 +151,6 @@ on run argv
     set waitSeconds to (item 3 of argv) as integer
     set noSave to ((item 4 of argv) as integer) is 1
     set startTime to current date
-    set didActivate to false
     set isOpen to false
     set scriptTimeout to waitSeconds + 15
     with timeout of scriptTimeout seconds
@@ -160,12 +168,6 @@ on run argv
             if isOpen then exit repeat
             if my hasModalDialog("Microsoft PowerPoint") then error "OFFICE_DIALOG_DETECTED"
             set elapsedSec to (current date) - startTime
-            if (not didActivate) and elapsedSec >= 3 then
-                set didActivate to true
-                try
-                    tell application "Microsoft PowerPoint" to activate
-                end try
-            end if
             if elapsedSec >= waitSeconds then exit repeat
             delay 0.2
         end repeat

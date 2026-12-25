@@ -13,13 +13,17 @@ bash .agents/skills/verify-ooxml-rule/scripts/word-roundtrip.sh <样张.docx>
 # 只读探测：验证 Word 能在超时内打开文档并输出路径、只读状态与段落统计，不保存
 bash .agents/skills/verify-ooxml-rule/scripts/word-roundtrip.sh --no-save <样张.docx>
 
+# 探测预期会弹修复/错误框的边界样张（改为前台打开，检测到弹窗时以非零退出并尽力捕获与清理）
+bash .agents/skills/verify-ooxml-rule/scripts/word-roundtrip.sh --probe-dialogs --timeout 15 <边界样张.docx>
+
 # 冷启动或大文档调大超时（默认 45 秒，也可用 WORD_ROUNDTRIP_TIMEOUT 覆盖）
 bash .agents/skills/verify-ooxml-rule/scripts/word-roundtrip.sh --timeout 60 <样张.docx>
 ```
 
 - **脚本行为与输出约定**：
   - 标准输出首行固定为 `scratch=<dir>`；当默认路径 `/Applications/Microsoft Word.app/Contents/Info.plist` 可读时，随后打印本机 Word 版本号与构建号（如 `word_version=16.118.1 (16.118.26121929)`）；若输出缺失或仅有短版本号，归档调研档案前须另行核实完整版本号与构建号；
-  - 通过 LaunchServices（`open -g -a "Microsoft Word"`）授权打开独立副本，将 Word 返回的 HFS 路径转为 POSIX 路径核对后执行标脏原位保存与关闭，不修改原件；
+  - 默认通过 LaunchServices 后台打开（`open -g -a "Microsoft Word" "<副本路径>"`），不主动 `activate` 抢焦点；仅传入 `--probe-dialogs` 时改用前台 `open -a`（仅改变前后台打开方式，检测到预期弹窗时仍返回非零状态，须查看 stderr 并确认无残留弹窗）。将 Word 返回的 HFS 路径转为 POSIX 路径核对后执行标脏原位保存与关闭，不修改原件；
+  - 构造原生样张与临时文件清理遵循 [`SKILL.md`](../SKILL.md) 中的 macOS 自动化安全红线；
   - 打开前须确保 Word 进程没有无关弹窗或未保存提示框（脚本会先做预检，发现既有弹窗即中止不自动点击）；等待打开期间对 Word 存在性查询施加单次 2 秒短超时，并交替通过 System Events 尽最大努力轮询模态弹窗与 sheet，捕获后尝试循环按安全按钮顺序关闭（含二段串联错误框）并向标准错误输出 `dialog_status` / `dialog_action` / `dialog_text`（遇到 `unhandled`、`system_events_error`、`loop_limit` 或未捕获到弹窗却打开超时时，须人工检查 Word 界面确认无残留弹窗）。实际观测到的弹窗或界面结果如实记录，未观察到的非阻塞提示或界面状态在档案中标为 `未实测`；
   - 目录内保留原件 `before.docx` 与重存件 `after.docx`（`--no-save` 模式下仅保留 `before.docx`）；
   - 拒绝含宏 `.docm` / `.dotm` 文件。
