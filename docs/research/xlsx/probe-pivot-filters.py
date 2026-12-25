@@ -102,6 +102,7 @@ def refresh(path):
     result = subprocess.run(
         ["bash", "-c", template.replace(hook, probe), "roundtrip", str(path)],
         stdout=subprocess.PIPE, text=True,
+        env={**__import__("os").environ, "OFFICE_DIALOG_LIB": str(ROUNDTRIP.with_name("_office-dialog-lib.sh"))},
     )
     print(result.stdout, end="")
     result.check_returncode()

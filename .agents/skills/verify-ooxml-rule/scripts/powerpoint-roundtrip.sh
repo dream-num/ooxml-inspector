@@ -7,27 +7,13 @@ if [[ -n "${OFFICE_DIALOG_LIB:-}" && -f "${OFFICE_DIALOG_LIB}" ]]; then
     _dialog_lib="${OFFICE_DIALOG_LIB}"
 elif [[ -n "${BASH_SOURCE[0]:-}" && -f "$(dirname -- "${BASH_SOURCE[0]}")/_office-dialog-lib.sh" ]]; then
     _dialog_lib="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/_office-dialog-lib.sh"
-elif [[ -f ".agents/skills/verify-ooxml-rule/scripts/_office-dialog-lib.sh" ]]; then
-    _dialog_lib=".agents/skills/verify-ooxml-rule/scripts/_office-dialog-lib.sh"
 fi
-if [[ -n "$_dialog_lib" ]]; then
-    # shellcheck source=_office-dialog-lib.sh
-    source "$_dialog_lib"
-else
-    office_require_no_dialogs() { return 0; }
-    office_sweep_dialogs() { return 1; }
-    office_compare_roundtrip() {
-        local cmp_rc=0
-        cmp -s "$1" "$2" || cmp_rc=$?
-        if [[ "$cmp_rc" -eq 0 ]]; then
-            echo "Identical bytes. Verify that $3 actually rewrote the copy." >&2
-            exit 1
-        elif [[ "$cmp_rc" -ne 1 ]]; then
-            echo "Failed to compare $1 and $2 (cmp exit $cmp_rc)." >&2
-            exit "$cmp_rc"
-        fi
-    }
+if [[ -z "$_dialog_lib" ]]; then
+    echo "missing _office-dialog-lib.sh; keep it alongside this script or set OFFICE_DIALOG_LIB" >&2
+    exit 2
 fi
+# shellcheck source=_office-dialog-lib.sh
+source "$_dialog_lib"
 
 usage() {
     echo "usage: bash $0 [--no-save] [--timeout <seconds>] <fixture.pptx>" >&2
@@ -168,6 +154,8 @@ on run argv
                         if exists presentation fileName then set isOpen to true
                     end tell
                 end timeout
+            on error errMsg number errNum
+                if errNum is not -1712 then error errMsg number errNum
             end try
             if isOpen then exit repeat
             if my hasModalDialog("Microsoft PowerPoint") then error "OFFICE_DIALOG_DETECTED"

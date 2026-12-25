@@ -26,7 +26,7 @@ bash .agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh --timeout 60 <�
 - **脚本行为与输出约定**：
   - 标准输出首行固定为 `scratch=<dir>`，随后打印本机 Excel 完整版本号与构建号（如 `excel_version=16.115.3 (16.115.26112915)`）；
   - 通过 LaunchServices（`open -g -a "Microsoft Excel"`）授权打开独立副本，核对完整路径后执行保存与关闭，不修改原件；
-  - 打开前须确保目标 Office 进程没有无关弹窗或未保存的提示框（脚本会先做预检，发现既有弹窗即中止不自动点击）；等待打开期间按单次短超时尽最大努力轮询 System Events 模态弹窗与 sheet，捕获后尝试循环按安全按钮顺序关闭并向标准错误输出 `dialog_status` / `dialog_action` / `dialog_text`（可能出现 `unhandled`、`system_events_error` 或 `loop_limit` 等未完全清理状态，失败后仍须确认无残留弹窗再继续）；
+  - 打开前须确保目标 Office 进程没有无关弹窗或未保存的提示框（脚本会先做预检，发现既有弹窗即中止不自动点击）；等待打开期间对 Excel 存在性查询施加单次 2 秒短超时，并交替通过 System Events 尽最大努力轮询模态弹窗与 sheet，捕获后尝试循环按安全按钮顺序关闭并向标准错误输出 `dialog_status` / `dialog_action` / `dialog_text`（可能出现 `unhandled`、`system_events_error` 或 `loop_limit` 等未完全清理状态，失败后仍须确认无残留弹窗再继续）；
   - 目录内保留原件 `before.xlsx` 与重存件 `after.xlsx`（`--no-save` 模式下仅保留 `before.xlsx`）。
 - **事后核对**：脚本退出成功仍须按命名空间比较 `before.xlsx` 与 `after.xlsx` 的目标节点及属性。需要附带对象模型读数时，可连同同目录 `_office-dialog-lib.sh` 一并复制（或设置 `OFFICE_DIALOG_LIB` 指向该文件），再在 `save targetBook` 前插入显式 `get` 查询。
 
