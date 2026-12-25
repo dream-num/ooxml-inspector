@@ -1,10 +1,12 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseCellRef, parseSqref } from '../../common/cell-ref.js';
+import { parseCellRef } from '../../common/cell-ref.js';
 import { isSpreadsheetNs } from '../../common/namespace.js';
+import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt, parseXmlBoolean, trimXmlWs } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { validateWorksheetSqref } from './sqref.js';
 
 /**
  * 工作表模拟分析方案集合（§18.3.1.76）。
@@ -111,20 +113,20 @@ function readScenario(r: XmlReader, tag: XmlStartTag, path: string, name: string
     };
 }
 
-export function readScenarios(r: XmlReader, tag: XmlStartTag, path: string): Scenarios {
+export function readScenarios(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext): Scenarios {
+    const path = ctx.path;
     const current = optional(tag, 'current', path, parseUnsignedInt);
     const show = optional(tag, 'show', path, parseUnsignedInt);
     const sqref = tag.attr('sqref');
     // ST_Sqref 没有最小项数限制，显式空列表也保留原文。
-    if (
-        sqref !== undefined &&
-        trimXmlWs(sqref) !== '' &&
-        (/[^\S \t\r\n]/.test(sqref) || !parseSqref(sqref))
-    ) {
-        throw new XlsxError('INVALID_CELL_REF', `Invalid sqref on <scenarios> in ${path}`, {
-            path,
-            cellRef: sqref,
-        });
+    if (sqref !== undefined && trimXmlWs(sqref) !== '') {
+        if (/[^\S \t\r\n]/.test(sqref)) {
+            throw new XlsxError('INVALID_CELL_REF', `Invalid sqref on <scenarios> in ${path}`, {
+                path,
+                cellRef: sqref,
+            });
+        }
+        validateWorksheetSqref(sqref, tag.name, ctx);
     }
     const items: Scenario[] = [];
     const names = new Set<string>();

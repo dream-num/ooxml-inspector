@@ -1,6 +1,5 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { parseLenientSqref } from '../../common/cell-ref.js';
 import { isSpreadsheetNs } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
@@ -12,6 +11,7 @@ import { readStyleColor } from '../styles/color.js';
 import type { StyleColor } from '../styles/color.js';
 import { ICON_SET_TYPES } from './auto-filter.js';
 import type { IconSetType } from './auto-filter.js';
+import { validateWorksheetSqref } from './sqref.js';
 import { X14, invalid, parseGuid, readSingleChild } from './x14-common.js';
 
 const CF_RULE_ID_URI = '{B025F937-C7B1-47D3-B67F-A62EFF666E3E}';
@@ -172,7 +172,7 @@ export interface CfRule {
  */
 export interface ConditionalFormatting {
     readonly pivot: boolean | undefined;
-    /** 区域列表原文，含绝对标记时保留并记录 INVALID_VALUE。 */
+    /** 区域列表原文，含整行、整列简写或绝对标记时记录一次 INVALID_VALUE。 */
     readonly sqref: string | undefined;
     readonly cfRules: readonly CfRule[];
     readonly extLst: readonly UnknownExtension[];
@@ -244,21 +244,7 @@ export function readConditionalFormatting(
     const partPath = ctx.path;
     const rawSqref = tag.attr('sqref');
     if (rawSqref !== undefined) {
-        const parsed = parseLenientSqref(rawSqref);
-        if (parsed === undefined) {
-            throw new XlsxError(
-                'INVALID_CELL_REF',
-                `Invalid sqref ${JSON.stringify(rawSqref)} on <conditionalFormatting> in ${partPath}`,
-                { path: partPath, cellRef: rawSqref },
-            );
-        }
-        if (parsed.hadAbsolute) {
-            ctx.warn(
-                'INVALID_VALUE',
-                `Absolute cell reference ${JSON.stringify(rawSqref)} on <conditionalFormatting>/@sqref in ${partPath}`,
-                { element: 'conditionalFormatting', attribute: 'sqref', rawValue: rawSqref },
-            );
-        }
+        validateWorksheetSqref(rawSqref, tag.name, ctx);
     }
 
     const pivot = parseOptionalBool(tag.attr('pivot'), 'conditionalFormatting', 'pivot', partPath);

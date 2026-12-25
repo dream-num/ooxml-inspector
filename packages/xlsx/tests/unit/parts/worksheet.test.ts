@@ -3194,6 +3194,43 @@ describe('长文本筛选的兼容性分支', () => {
     });
 });
 
+describe('工作表区域声明的兼容写法', () => {
+    function read(body: string) {
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/>${body}</worksheet>`,
+            ),
+        );
+    }
+    it.each(['2:3', 'A:A', '$A$2:$A$3'])('方案与合并计算的 %s 保留原文，各自决定诊断', (ref) => {
+        const part =
+            read(`<scenarios sqref="${ref}"><scenario name="S"><inputCells r="A2" val="1"/></scenario></scenarios>
+            <dataConsolidate><dataRefs><dataRef sheet="S" ref="${ref}"/></dataRefs></dataConsolidate>`);
+        expect(part.scenarios?.sqref).toBe(ref);
+        expect(part.dataConsolidate?.dataRefs?.items[0]?.ref).toBe(ref);
+        const expected = [
+            { code: 'INVALID_VALUE', element: 'scenarios', attribute: 'sqref', rawValue: ref },
+        ];
+        if (!ref.includes('$'))
+            expected.push({
+                code: 'INVALID_VALUE',
+                element: 'dataRef',
+                attribute: 'ref',
+                rawValue: ref,
+            });
+        expect(part.diagnostics).toMatchObject(expected);
+    });
+    it.each([
+        '<conditionalFormatting sqref="B2:B3 ???"><cfRule priority="1"/></conditionalFormatting>',
+        '<mergeCells><mergeCell ref="B:B"/></mergeCells>',
+        '<mergeCells><mergeCell ref="1:2"/></mergeCells>',
+        '<hyperlinks><hyperlink ref="$B:$B"/></hyperlinks>',
+        '<dataConsolidate><dataRefs><dataRef sheet="S" ref="5:1"/></dataRefs></dataConsolidate>',
+    ])('拒绝未支持的区域或坏项 %s', (body) => {
+        expect(() => read(body)).toThrow(expect.objectContaining({ code: 'INVALID_CELL_REF' }));
+    });
+});
+
 describe('工作表标准 sqref 的整行与整列简写', () => {
     const elements = ['protectedRange', 'dataValidation', 'ignoredError'];
     function xml(sqref: string, names = elements) {
@@ -3203,21 +3240,24 @@ describe('工作表标准 sqref 的整行与整列简写', () => {
         );
         return `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/>${blocks.join('')}</worksheet>`;
     }
-    it.each(['B:B', '3:5', ' A1  B:B 3:5 '])('保留 %s，每个元素只诊断一次', (sqref) => {
-        const ws = parseWorksheetPart(makeWorksheetPart(xml(sqref)));
-        expect(ws.protectedRanges?.[0]?.sqref).toBe(sqref);
-        expect(ws.dataValidations?.dataValidations[0]?.sqref).toBe(sqref);
-        expect(ws.ignoredErrors?.[0]?.sqref).toBe(sqref);
-        expect(ws.diagnostics).toMatchObject(
-            elements.map((element) => ({
-                code: 'INVALID_VALUE',
-                path: ws.path,
-                element,
-                attribute: 'sqref',
-                rawValue: sqref,
-            })),
-        );
-    });
+    it.each(['B:B', '3:5', ' A1  B:B 3:5 ', '$A$2:$A$4', 'B:B $A$2:$A$4'])(
+        '保留 %s，每个元素只诊断一次',
+        (sqref) => {
+            const ws = parseWorksheetPart(makeWorksheetPart(xml(sqref)));
+            expect(ws.protectedRanges?.[0]?.sqref).toBe(sqref);
+            expect(ws.dataValidations?.dataValidations[0]?.sqref).toBe(sqref);
+            expect(ws.ignoredErrors?.[0]?.sqref).toBe(sqref);
+            expect(ws.diagnostics).toMatchObject(
+                elements.map((element) => ({
+                    code: 'INVALID_VALUE',
+                    path: ws.path,
+                    element,
+                    attribute: 'sqref',
+                    rawValue: sqref,
+                })),
+            );
+        },
+    );
     it('完整区域不记诊断', () => {
         expect(
             parseWorksheetPart(makeWorksheetPart(xml('B1:B1048576 A3:XFD5'))).diagnostics,

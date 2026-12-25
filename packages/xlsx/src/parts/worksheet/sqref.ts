@@ -1,9 +1,10 @@
 import type { XmlStartTag } from '@ooxml-inspector/xml';
-import { parseWholeRowOrColumnSqref } from '../../common/cell-ref.js';
+import { parseWorksheetSqref } from '../../common/cell-ref.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
+import { warnWorksheetRef } from './ref.js';
 
-/** 读取允许整行、整列简写的标准属性，按元素诊断并保留原文。 */
+/** 读取允许整行、整列简写和显式绝对标记的标准属性，按元素诊断并保留原文。 */
 export function readWorksheetSqref(tag: XmlStartTag, ctx: PartParseContext): string {
     const partPath = ctx.path;
     const element = tag.name;
@@ -15,7 +16,17 @@ export function readWorksheetSqref(tag: XmlStartTag, ctx: PartParseContext): str
             { path: partPath },
         );
     }
-    const parsed = parseWholeRowOrColumnSqref(sqref);
+    validateWorksheetSqref(sqref, element, ctx);
+    return sqref;
+}
+
+export function validateWorksheetSqref(
+    sqref: string,
+    element: string,
+    ctx: PartParseContext,
+): void {
+    const partPath = ctx.path;
+    const parsed = parseWorksheetSqref(sqref);
     if (!parsed) {
         throw new XlsxError(
             'INVALID_CELL_REF',
@@ -24,12 +35,5 @@ export function readWorksheetSqref(tag: XmlStartTag, ctx: PartParseContext): str
         );
     }
 
-    if (parsed.hadShorthand) {
-        ctx.warn(
-            'INVALID_VALUE',
-            `Whole-row or whole-column reference ${JSON.stringify(sqref)} on <${element}>/@sqref in ${partPath}`,
-            { element, attribute: 'sqref', rawValue: sqref },
-        );
-    }
-    return sqref;
+    if (parsed.hasNonstandardRef) warnWorksheetRef(ctx, element, 'sqref', sqref);
 }

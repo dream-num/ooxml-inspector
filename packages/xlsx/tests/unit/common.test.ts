@@ -8,7 +8,7 @@ import {
     parseCellRef,
     parseSqref,
     parseWholeRowOrColumnRange,
-    parseWholeRowOrColumnSqref,
+    parseWorksheetSqref,
 } from '../../src/common/cell-ref.js';
 import {
     OFFICE_REL_NS,
@@ -290,12 +290,12 @@ describe('整行和整列简写', () => {
         expect(parseWholeRowOrColumnRange(raw)).toBeUndefined();
     });
     it('区分显式区域与混合列表', () => {
-        expect(parseWholeRowOrColumnSqref('B1:B1048576')?.hadShorthand).toBe(false);
-        expect(parseWholeRowOrColumnSqref(' A1  B:B 3:5 ')).toEqual({
-            hadShorthand: true,
+        expect(parseWorksheetSqref('B1:B1048576')?.hasNonstandardRef).toBe(false);
+        expect(parseWorksheetSqref(' A1  B:B 3:5 ')).toEqual({
+            hasNonstandardRef: true,
             ranges: ['A1', 'B1:B1048576', 'A3:XFD5'].map(parseCellRange),
         });
-        expect(parseWholeRowOrColumnSqref('  ')).toBeUndefined();
-        expect(parseWholeRowOrColumnSqref('B:B 5:3')).toBeUndefined();
+        expect(parseWorksheetSqref('  ')).toBeUndefined();
+        expect(parseWorksheetSqref('B:B 5:3')).toBeUndefined();
     });
 });

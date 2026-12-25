@@ -478,7 +478,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    dimension = readDimension(child, partPath);
+                    dimension = readDimension(child, ctx);
                     break;
                 case 'sheetViews':
                     if (sheetViews !== undefined) {
@@ -551,7 +551,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    scenarios = readScenarios(r, child, partPath);
+                    scenarios = readScenarios(r, child, ctx);
                     break;
                 case 'autoFilter':
                     if (autoFilter !== undefined) {
@@ -581,7 +581,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    dataConsolidate = readDataConsolidate(r, child, partPath);
+                    dataConsolidate = readDataConsolidate(r, child, ctx);
                     break;
                 case 'customSheetViews':
                     if (customSheetViews !== undefined || pastCustomViews) {
@@ -603,7 +603,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    mergeCells = readMergeCells(r, partPath);
+                    mergeCells = readMergeCells(r, ctx);
                     break;
                 case 'phoneticPr':
                     if (phoneticPr !== undefined) {
@@ -636,7 +636,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    hyperlinks = readHyperlinks(r, partPath);
+                    hyperlinks = readHyperlinks(r, ctx);
                     break;
                 case 'printOptions':
                     if (printOptions !== undefined) {
