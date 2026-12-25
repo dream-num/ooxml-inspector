@@ -40,6 +40,9 @@
 
 - **稀疏索引与省略坐标补算（`WorksheetPart.rows`）**：为建立稀疏索引，工作表解析器按顺序推算省略的 `row/@r` 和 `c/@r`（该输入在 Excel 中[未实测](../../../research/xlsx/worksheet/cells.md#未实测范围)，原始属性可经 `WorksheetPart.xmlDocument()` 核对）。
 - **条目扩展**按所属元素保存。工作簿视图、工作表和图表工作表的单个视图、行、单元格、标准条件格式及其阈值、表列和列的 XML 映射分别保留自己的 [`extLst`](../../../research/xlsx/element-extensions.md)。每处按文档顺序返回 `readonly UnknownExtension[]`，不并入上层的扩展列表。省略或空列表沿用 `[]`，原始写法可查 `xmlDocument()`。行和单元格省略扩展时复用冻结的空列表，避免逐格分配。
+- **文本空白**。依据 [XML 作用域和共享字符串实测](../../../research/xlsx/shared-strings.md)与[单元格实测](../../../research/xlsx/worksheet/cells.md)，流式解析沿共享字符串、工作表和传统批注的元素路径传递 `xml:space`。最近的 `preserve` 对应 `true`，`default` 对应 `false`。没有生效声明或对应元素时字段为 `undefined`。只有 XML 命名空间下的这两个值能覆盖祖先声明，声明位置可查 `xmlDocument()`。
+  - `RichText.preserveSpace` 对应 `<si>`、`<is>` 或批注 `<text>` 下的直系 `<t>`，`RichTextRun.preserveSpace` 对应各段 `<r>/<t>`。两者的 `t` 均保留 `ST_Xstring` 解码后的全部空白，注音范围仍按原文长度校验。
+  - `Cell.vPreserveSpace` 对应 `<c>/<v>`。`Cell.v` 保留 XML 解码后的原文，字符串缓存的 `ST_Xstring` 解码和空白处理见 [Facade](../facade/README.md#文本值与原始空白)。
 - **单元格公式（`CellFormula.text`）**：保留解码后的正文，包括前导等号与空格。[前导等号实测](../../../research/xlsx/worksheet/formulas.md#公式正文的前导等号)中，单个前导等号符合 XSD 字符串类型，超出表达式文法，Excel 无弹窗重算。按第 2 级读取，沿用排序区域简写的诊断方式，首个非空格字符为 `=` 时每个 `<f>` 记一条 `INVALID_VALUE`（`element: 'f'`，省略 `attribute`，`rawValue` 为完整正文），不在此层解析表达式。
 - **合并计算（`WorksheetPart.dataConsolidate`）**：`startLabels` 与 `leftLabels` 分开保留以对照重存差异；校验 `dataRefs.items` 的名称或工作表+区域组合与坐标，保留外部 `rId`，不解析来源（[合并计算实测](../../../research/xlsx/worksheet/data-consolidate.md)）。
 - **模拟分析方案（`WorksheetPart.scenarios`）**：校验同表内解码后的方案名不完全重复，保留 `current`/`show` 零基索引、显式空 `sqref` 原文与 `inputCells`（[方案实测](../../../research/xlsx/worksheet/scenarios.md)）。

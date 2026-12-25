@@ -204,3 +204,16 @@ describe('parts/comments (parseCommentsPart & FWorksheet.commentsPart)', () => {
         }
     });
 });
+
+it('传统批注从根元素继承 xml:space，覆盖范围限于当前子树', () => {
+    const part = makeCommentsPart(`<comments xmlns="${SPREADSHEET_NS}" xml:space="preserve">
+        <authors><author>A</author></authors>
+        <commentList>
+            <comment ref="A1" authorId="0" xml:space="default"><text><t> A </t></text></comment>
+            <comment ref="B1" authorId="0"><text><r><t> B </t></r></text></comment>
+        </commentList>
+    </comments>`);
+    const [first, second] = parseCommentsPart(part).commentList;
+    expect(first?.text).toMatchObject({ t: ' A ', preserveSpace: false });
+    expect(second?.text.r[0]).toMatchObject({ t: ' B ', preserveSpace: true });
+});

@@ -275,8 +275,16 @@ export class FCell {
 - `FFormula`：经 `cell.formula()` 返回单元格公式语义视图，自动按 `si` 展开共享公式（越界对齐 Excel XML 回绕）、反查数组/模拟运算表范围归属，并按主格 `cm` 懒加载 `xl/metadata.xml` 判定动态数组，同时保留 `partModel` 与 `masterPartModel`。
 - `FDrawingObject`：经 `ws.drawingObjects()` / `cs.drawingObjects()`（及顶层子集投影 `shapes()` / `pictures()`）返回按 MCE 规则展开后的绘图对象门面（`FDrawingShape`、`FDrawingPicture`、`FDrawingConnector`、`FDrawingGroupShape`、`FDrawingGraphicFrame`、`FDrawingContentPart`），顶层对象携带 `anchor: FDrawingAnchor`，支持按需解引用图片、普通图表、ChartEx 与内容部件。
 - `FHyperlink`：自动经工作表 `.rels` 解引用外链 URL 或内部目标（`target`），保留 `range`、`location`、`tooltip`、`display`、`partModel`。
-- `FComment`：自动经 `CommentsPart.authors[authorId]` 解引用 `author` 并经 `richTextToPlainText()` 计算 `text`，保留 `richText` 与 `partModel`。`FCell.comment()` 只检查命中批注的作者，`ws.comments()` 检查全部批注。作者索引越界时抛出 `INVALID_COMMENTS`，原始声明仍可通过 `ws.parts.comments()` 读取。
+- `FComment`：自动经 `CommentsPart.authors[authorId]` 解引用 `author` 并按各段的 `xml:space` 计算 `text`，保留 `richText` 与 `partModel`。`FCell.comment()` 只检查命中批注的作者，`ws.comments()` 检查全部批注。作者索引越界时抛出 `INVALID_COMMENTS`，原始声明仍可通过 `ws.parts.comments()` 读取。
 - `FThreadedComment` / `FThreadedCommentMention`：自动经 `wb.person()` 解引用 `author` 与 `@mention` 的 `person`，保留 `createdAt`（`dT`）、`done`、`partModel`。
+
+#### 文本值与原始空白
+
+`FWorkbook.sharedStrings()` 和 `FCell.value` 按[共享字符串](../../../research/xlsx/shared-strings.md)和[工作表单元格](../../../research/xlsx/worksheet/cells.md)的往返结果处理空白。共享与内联字符串在拼接前逐个处理直系 `<t>` 和各段 `<r>/<t>`，排除注音。`preserveSpace === true` 时保留原文，否则只去掉两端的空格、制表符、回车和换行。拼接后不再裁剪。传统批注的 `FComment.text` 复用同一 `CT_Rst` 规则，批注空白未单独在 Excel 实测。
+
+`resolveCellValue()` 对 `t="str"` 的 `<v>` 先解码 `ST_Xstring`，再按 `vPreserveSpace` 应用相同规则。全空白裁剪后仍为字符串 `''`，缺失 `<v>` 时返回空值 `null`。对 `t="s"` 直接取传入的 `wb.sharedStrings()` 条目，保留其中已处理的空白。
+
+`FCell.richText` 和 `FComment.richText` 返回原始富文本。`richTextToPlainText()` 直接拼接这些原文，保留每段的首尾空白。
 
 ### 2.3 数据验证（`src/facade/worksheet/data-validation.ts`）
 

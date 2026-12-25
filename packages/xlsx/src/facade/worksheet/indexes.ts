@@ -6,11 +6,11 @@ import { isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { Person } from '../../parts/persons/index.js';
-import { richTextToPlainText } from '../../parts/shared/rich-text.js';
 import type { TablePart } from '../../parts/table/index.js';
 import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import type { WorksheetPart } from '../../parts/worksheet/index.js';
 import { normalizeName } from '../shared/name-match.js';
+import { resolveRichTextValue } from '../shared/text.js';
 import {
     type FConditionalFormatting,
     buildConditionalFormattings,
@@ -269,7 +269,7 @@ export class WorksheetEntityIndex {
         const item: FComment = {
             ref: comment.ref,
             author,
-            text: richTextToPlainText(comment.text),
+            text: resolveRichTextValue(comment.text),
             richText: comment.text,
             partModel: comment,
         };

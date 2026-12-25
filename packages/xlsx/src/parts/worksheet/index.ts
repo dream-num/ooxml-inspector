@@ -10,6 +10,7 @@ import {
 } from '../../common/namespace.js';
 import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
+import { xmlSpace } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readCustomViews } from '../shared/custom-views.js';
 import { type DrawingHF, readDrawingHF } from '../shared/drawing-hf.js';
@@ -510,7 +511,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                             { path: partPath },
                         );
                     }
-                    rows = readSheetData(r, ctx);
+                    rows = readSheetData(r, ctx, xmlSpace(child, xmlSpace(root)));
                     break;
                 case 'sheetCalcPr':
                     if (sheetCalcPr !== undefined || !afterSheetData) {
