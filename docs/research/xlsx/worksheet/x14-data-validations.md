@@ -2,6 +2,8 @@
 
 跨表引用的数据验证由 Excel 写入工作表根级 `extLst/ext`（URI `{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}`）下的 `x14:dataValidations`。重存时会修正容器 `count`、省略默认布尔属性并清除 `xm:sqref` 的跟踪属性；以 `x12ac:list` 替代 `x14:formula1` 的规则会被移回标准 `dataValidations` 且丢失列表内容。
 
+整数验证仅有第二个公式时，Excel 可正常打开并在重存后保留其位置。
+
 ## 规范
 
 [MS-XLSX §2.2.4.12](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/07d607af-5618-4ca2-b683-6a78dc0d9627) 将工作表根级 `extLst/ext` 的 URI `{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}` 分配给 `x14:dataValidations`。标准节点的证据见 [工作表数据验证](hyperlinks-dv-tables.md)。
@@ -28,7 +30,7 @@
 
 ### 公式个数与类型、运算符的组合
 
-打开[跨表验证样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cross-sheet-validation.xlsx)的独立副本。每次只改 `xl/worksheets/sheet2.xml` 中一条规则的一个元素或属性。六个副本均未出现修复提示。下表记录 `Entry` 首个目标单元格的验证类型、两个公式的对象模型读数及重存结果。
+打开[跨表验证样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cross-sheet-validation.xlsx)的独立副本。原生文件在 `Entry` 的 B2:B4 以另一张表的 A1:A3 为序列，在 C2:C4 以该表的 B1、B2 为整数上下界（见[原生写出](#原生写出)）。每次只改 `xl/worksheets/sheet2.xml` 中一条规则的一个元素或属性。六个副本均未出现修复提示。下表记录 `Entry` 首个目标单元格的验证类型、两个公式的对象模型读数及重存结果。
 
 | 修改 | 读数 | 重存 XML |
 | --- | --- | --- |

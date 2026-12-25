@@ -1372,6 +1372,14 @@ describe('工作表 x14 数据验证扩展', () => {
                 { list: '"Red,Blue","Gold"', formula1: undefined, formula2: undefined },
             ],
         });
+        expect(parse(extension(list + refs, 'type="custom"')).extLst[1]).toMatchObject({
+            dataValidations: [{ type: 'custom', list: '"Red,Blue","Gold"' }],
+        });
+        for (const attrs of ['', 'type="whole"']) {
+            expect(() => parse(extension(list + refs, attrs))).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+            );
+        }
         expect(() => parse(extension(list + formula + refs, 'type="list"'))).toThrowError(
             expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
         );
