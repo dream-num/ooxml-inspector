@@ -293,6 +293,53 @@ const extList = (body: string) => `<extLst>${body}</extLst>`;
 const alt =
     '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="b"><b:more/></mc:Choice></mc:AlternateContent>';
 
+it.each([
+    ['0', false],
+    ['1', true],
+] as const)('关闭交叉筛选时两类缓存独立保留 nd=%s 和省略状态', (raw, nd) => {
+    const ordinary = tabular.replace('<tabular ', '<tabular crossFilter="none" ');
+    const cube = olap().replace('showItemsWithNoData', 'none');
+    const items = [{ nd }, { nd: undefined }];
+    const first = cache(ordinary.replace('nd="0"', `nd="${raw}"`)).slicerCaches()[0];
+    const second = cache(cube.replace('nd="0"', `nd="${raw}"`)).slicerCaches()[0];
+    expect(first?.data).toMatchObject({
+        type: 'tabular',
+        crossFilter: 'none',
+        items: { i: items },
+    });
+    expect(second?.data).toMatchObject({
+        type: 'olap',
+        levels: { items: [{ uniqueName: 'All' }, { crossFilter: 'none', ranges: [{ i: items }] }] },
+    });
+    expect(first?.diagnostics).toEqual([]);
+    expect(second?.diagnostics).toEqual([]);
+});
+
+it.each([
+    ['', '&#160;1'],
+    ['crossFilter="showItemsWithNoData"', '&#160;1'],
+    ['crossFilter="none"', '&#x9;true&#xA;'],
+])('按普通缓存的交叉筛选模式处理 nd 首尾空白 %s', (attrs, raw) => {
+    const body = tabular
+        .replace('<tabular ', `<tabular ${attrs} `)
+        .replace('nd="0"', `nd="${raw}"`);
+    const data = cache(body).slicerCaches()[0]?.data;
+    if (data?.type !== 'tabular') expect.fail('缺少普通缓存');
+    expect(data.items?.i[0]?.nd).toBe(true);
+});
+
+it.each(['&#160;1', 'bad', '2'])('关闭交叉筛选仍拒绝非法布尔值 nd=%s', (raw) => {
+    for (const body of [
+        tabular.replace('<tabular ', '<tabular crossFilter="none" '),
+        olap().replace('showItemsWithNoData', 'none'),
+    ]) {
+        const parts = cache(body.replace('nd="0"', `nd="${raw}"`));
+        expect(() => parts.slicerCaches()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_SLICER_CACHE', path: '/custom/cache.xml' }),
+        );
+    }
+});
+
 it('层级总数、缓存范围、祖先和选中项各自按声明读取', () => {
     const body = olap(levels + selected + extList(extension('other', '<b:more/>')));
     const part = cache(body).slicerCaches()[0];
@@ -416,7 +463,6 @@ it.each([
     olap().replace('count="9"', ''),
     olap().replace('uniqueName="All"', ''),
     olap().replace('natural', 'other'),
-    olap().replace('showItemsWithNoData', 'none'),
     olap().replace('showItemsWithNoData', 'bad'),
     olap().replace('startItem="0"', 'startItem="-1"'),
     olap().replace('startItem="0"', 'startItem="&#160;1"'),
@@ -510,7 +556,7 @@ it.each([
     tabular.replace('pivotCacheId', 'other'),
     tabular.replace('x="1"', 'x="-1"'),
     tabular.replace('s="0"', 's="2"'),
-    tabular.replace('<tabular ', '<tabular crossFilter="none" '),
+    tabular.replace('nd="0"', 'nd="bad"'),
     tabular.replace('<tabular ', '<tabular sortOrder="natural" '),
     tabular.replace('<tabular ', '<tabular crossFilter="other" '),
     tabular.replace(/<items.*<\/items>/, '<items/>'),

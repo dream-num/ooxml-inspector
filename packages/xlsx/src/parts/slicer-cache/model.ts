@@ -45,7 +45,7 @@ export interface TabularSlicerCache extends SlicerCacheSortOptions {
     readonly items:
         | {
               readonly count: number | undefined;
-              /** x 为缓存字段中的项索引，s 表示选中，nd 表示交叉筛选后无数据。 */
+              /** x 为缓存字段中的项索引，s 表示选中，nd 保留无数据标记，独立于 crossFilter。 */
               readonly i: readonly {
                   readonly x: number;
                   readonly s: boolean | undefined;
@@ -73,7 +73,7 @@ export interface OlapSlicerCacheMember {
     readonly p: readonly { readonly n: string }[];
 }
 
-/** 一个范围内的缓存成员。c 为标题，nd 为无数据标记。 @public */
+/** 一个范围内的缓存成员。c 为标题，nd 保留无数据标记，独立于层级的 crossFilter。 @public */
 export interface OlapSlicerCacheItem extends OlapSlicerCacheMember {
     readonly c: string | undefined;
     readonly nd: boolean | undefined;

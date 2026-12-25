@@ -43,7 +43,9 @@
 - **宿主引用**：按宿主与 URI 忽略大小写分派并保留原文。工作簿 `slicerCaches` 保留 x14 或 x15 容器 `namespace`，工作表 `slicerList` 使用 x14 容器，两者均按序保留至少一项 `rId`（含重复项），不加载目标。绘图中的切片器视图引用见 [./drawing-and-controls.md](./drawing-and-controls.md#1-绘图drawingpart与图表按需加载)。
 - **切片器视图（`ws.parts.slicers()` → `SlicersPart`）**：沿工作表 `slicerList` 读取，保留重复位置，全部成功后缓存。每份视图至少一项；同一文件内 `xr10:uid` 要么全省略，要么齐全且互异。工作簿范围的名称/UID 唯一性与缓存/样式引用留给 Facade。
 - **切片器缓存（`wb.parts.slicerCaches()` → `SlicerCacheDefinitionPart`）**：仅读取工作簿扩展列出的缓存（独立于工作表视图）。`data` 省略为 `undefined`：普通透视表 `tabular` 分支保留声明计数、成员顺序、索引 `x` 与 `s`/`nd` 标记；普通表格来源位于 `extLst` 的 `tableSlicerCache` 分支。
-  - [OLAP 数据](../../../research/xlsx/slicer-cache.md#olap-缓存和选中项)的 `levels` 与 `selections` 分别保留声明计数和条目。层级的 `count` 不等于已缓存的成员数时仍保留。区分省略范围与显式空列表，不按索引分配数组或补齐成员。成员与选中项的祖先各自按原序读取，不查询数据源。层级的 `crossFilter` 为 `none` 时拒绝显式 `nd`，包括假值。
+  - [OLAP 数据](../../../research/xlsx/slicer-cache.md#olap-缓存和选中项)的 `levels` 与 `selections` 分别保留声明计数和条目。层级的 `count` 不等于已缓存的成员数时仍保留。区分省略范围与显式空列表，不按索引分配数组或补齐成员。成员与选中项的祖先各自按原序读取，不查询数据源。
+  - MS-XLSX §2.6.74 与 §2.6.85 正文禁止在 `crossFilter="none"` 时声明成员的 `nd`，XSD 为可选布尔属性。[普通缓存实测](../../../research/xlsx/slicer-cache.md#关闭交叉筛选时的无数据标记)中显式真假值均无修复提示，重存保留真值、省略假值。OLAP 未实测，仓内没有带对应数据源的脱敏母本。两类缓存均按[第 2 级](../../architecture.md#part-model-校验宽严分级)保留 `true`、`false` 与 `undefined`，不记诊断，不据此推断成员可见性。
+  - 两类缓存的 `nd` 均只接受 `true`、`false`、`1`、`0`。OLAP 的所有模式和普通缓存的 `crossFilter="none"` 只裁剪 XML 空白，普通缓存其他模式（含省略）使用 `String.trim()` 裁剪首尾空白。普通缓存的合成副本中 `nd="2"` 无弹窗但重存消失，缺少第 3 级所需的真实第三方样本，仍抛出 `INVALID_SLICER_CACHE`。
   - 按 XSD 要求层级显式写出 `count`。对唯一名和标题长度、起点为整千及每段最多千项等正文限制按基础类型读取。非常规替代分支留给 XML Tree。必需的列表或数据源仅出现在替代分支时不生成直接声明。
   - 根扩展按 URI 和载荷区分附加透视表与隐藏无数据项。附加引用不并入根下的 `pivotTables`，保留 `tabId`，按解码后的名称检查重复。隐藏扩展的层级数和各层级的隐藏项数互不推算。附加引用只有构造验证。
 

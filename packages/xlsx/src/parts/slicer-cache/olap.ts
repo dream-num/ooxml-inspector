@@ -115,8 +115,6 @@ function readLevel(reader: SlicerReader, tag: XmlStartTag): OlapSlicerCacheLevel
                 const startItem = requiredUint(reader, range, 'startItem');
                 const i = list(reader, 'i', (item) => {
                     const nd = reader.attr(item, 'nd', boolean);
-                    if (nd !== undefined && crossFilter === 'none')
-                        reader.invalid('Unexpected nd with crossFilter="none"');
                     const c = reader.text(item, 'c');
                     return { ...member(reader, item), c, nd };
                 });

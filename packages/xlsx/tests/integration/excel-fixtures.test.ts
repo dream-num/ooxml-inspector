@@ -5150,6 +5150,33 @@ it('按需读取样式表时报告已知扩展缺少默认名称', () => {
     );
 });
 
+it('普通透视表关闭交叉筛选后仍保留无数据标记，未绑定前缀仍拒绝', () => {
+    const files = unzipSync(loadFixture('excel-native/workbook/slicers-pivot.xlsx'));
+    const path = 'xl/slicerCaches/slicerCache1.xml';
+    const xml = files[path];
+    if (!xml) throw new Error(path);
+    const modified = strFromU8(xml)
+        .replace('<tabular ', '<tabular crossFilter="none" ')
+        .replace('<i x="0"', '<i nd="1" x="0"');
+    files[path] = strToU8(modified);
+    const wb = openWorkbook(zipSync(files));
+    expect(wb.worksheet('Sales')?.parts.slicers()[0]?.slicers).toHaveLength(2);
+    expect(wb.parts.slicerCaches()[0]?.data).toMatchObject({
+        type: 'tabular',
+        crossFilter: 'none',
+        items: {
+            i: [
+                { x: 0, s: true, nd: true },
+                { x: 2, nd: undefined },
+                { x: 1, nd: undefined },
+            ],
+        },
+    });
+    expect(wb.diagnostics()).toEqual([]);
+    files[path] = strToU8(modified.replace('nd="1"', 'unbound:nd="1"'));
+    expect(() => openWorkbook(zipSync(files)).parts.slicerCaches()).toThrowError(/unbound/i);
+});
+
 it('区分工作簿的空 x14 属性、x15 图表跟踪与兼容版本', () => {
     const book = openWorkbook(loadFixture('excel-native/workbook/slicers-pivot.xlsx')).parts
         .workbook;
