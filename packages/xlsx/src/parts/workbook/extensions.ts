@@ -15,6 +15,10 @@ import {
     type X15PivotCachesExtension,
     readPivotCachesExtension,
 } from './pivot-caches.js';
+import {
+    type X15PivotTableReferencesExtension,
+    readPivotTableReferencesExtension,
+} from './pivot-table-references.js';
 import { readWorkbookPropertyExtension } from './property-extensions.js';
 import type {
     WorkbookCompatibilityVersionExtension,
@@ -47,6 +51,7 @@ export type WorkbookExtension =
     | WorkbookCompatibilityVersionExtension
     | X14PivotCachesExtension
     | X15PivotCachesExtension
+    | X15PivotTableReferencesExtension
     | TimelineCacheRefsExtension
     | TimelineCachePivotCachesExtension
     | SlicerCachesExtension
@@ -110,6 +115,7 @@ export function readWorkbookExtensions(
             return (
                 readWorkbookPropertyExtension(reader, path, uri) ??
                 readPivotCachesExtension(reader, path, uri, pivotCacheIds) ??
+                readPivotTableReferencesExtension(reader, path, uri) ??
                 readTimelineCacheRefs(reader, path, uri) ??
                 readSlicerCaches(reader, path, uri)
             );

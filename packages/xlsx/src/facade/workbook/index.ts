@@ -42,6 +42,7 @@ import { PERSON_REL_TYPE, parsePersonsPart } from '../../parts/persons/index.js'
 import type { Person, PersonsPart } from '../../parts/persons/index.js';
 import type { PivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import type { PivotCacheRecordsPart } from '../../parts/pivot-cache-records/index.js';
+import type { PivotTablePart } from '../../parts/pivot-table/index.js';
 import type {
     RichValueDataPart,
     RichValueRelsPart,
@@ -180,6 +181,8 @@ export interface WorkbookParts {
     customProperties(): CustomPropertiesPart | undefined;
     /** 按 `<externalReferences>` 顺序按需流式解析并缓存全部 `xl/externalLinks/externalLink*.xml`。 */
     externalLinks(): readonly ExternalLinkPart[];
+    /** 仅按工作簿 x15:pivotTableReferences 声明顺序加载透视表，保留重复引用。未声明时返回空数组。 */
+    pivotTables(): readonly PivotTablePart[];
     /** 在标准、x14 和 x15 的 pivotCaches 中按 cacheId 仅读取命中的定义，不读取记录。未声明时返回 undefined。 */
     pivotCacheDefinition(cacheId: number): PivotCacheDefinitionPart | undefined;
     /** 先读标准声明，再按 extLst 顺序读取 x14 和 x15 的缓存定义。保留重复引用，全部成功后缓存数组，不读取记录。 */
@@ -426,6 +429,7 @@ export class FWorkbook {
                     this.rawPart,
                     this.parts.workbook.externalReferences,
                 ),
+            pivotTables: () => this.relLoader.loadWorkbookPivotTables(part),
             pivotCacheDefinition: (cacheId) => {
                 const ref = pivotCacheRefs.find((entry) => entry.cacheId === cacheId);
                 return ref && this.relLoader.loadPivotCacheDefinition(this.rawPart, ref.rId);

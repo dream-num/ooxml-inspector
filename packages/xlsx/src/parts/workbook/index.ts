@@ -55,6 +55,7 @@ export type {
     X14PivotCachesExtension,
     X15PivotCachesExtension,
 } from './pivot-caches.js';
+export type { X15PivotTableReferencesExtension } from './pivot-table-references.js';
 export type {
     X14WorkbookPrExtension,
     X15WorkbookPrExtension,

@@ -324,7 +324,7 @@ describe('工作簿窗口视图 tabRatio', () => {
     });
 });
 
-describe('工作簿透视缓存引用', () => {
+describe('工作簿透视表与透视缓存引用', () => {
     function read(children: string) {
         return parseWorkbookPart(
             makePart(
@@ -343,6 +343,47 @@ describe('工作簿透视缓存引用', () => {
     const ext = (uri: string, body: string) => `<ext uri="${uri}">${body}</ext>`;
     const ext14 = ext(x14, `<x14:pivotCaches>${sameId}</x14:pivotCaches>`);
     const ext15 = ext(x15, `<x15:pivotCaches>${ref}</x15:pivotCaches>`);
+
+    describe('x15 透视表引用', () => {
+        const uri = '{983426d0-5260-488c-9760-48f4b6ac55f4}';
+        const container = (body: string) =>
+            `<x15:pivotTableReferences>${body}</x15:pivotTableReferences>`;
+        const item = '<x15:pivotTableReference rel:id=" a "/>';
+
+        it('保留 URI 大小写、Strict 关系标识原文和重复位置，未知扩展保留 XML', () => {
+            const payload = container(`${item}<x15:pivotTableReference rel:id="b"/>${item}`);
+            const [known, unknown] = read(
+                `<extLst>${ext(uri, payload)}${ext('other', payload)}</extLst>`,
+            ).extLst;
+            expect(known).toEqual({
+                type: 'pivotTableReferences',
+                uri,
+                pivotTableReferences: [{ rId: ' a ' }, { rId: 'b' }, { rId: ' a ' }],
+            });
+            expect(unknown).toMatchObject({ type: 'unknown', uri: 'other' });
+            if (unknown?.type === 'unknown')
+                expect(unknown.node.child('pivotTableReferences')?.namespace).toBe(X15);
+        });
+
+        it.each([
+            '',
+            '<x15:pivotTableReferences/>',
+            container(item).repeat(2),
+            `<x14:pivotTableReferences>${item}</x14:pivotTableReferences>`,
+            container(`${item}<other:pivotTableReference rel:id="b"/>`),
+            container('<x15:other rel:id="a"/>'),
+            container('<x15:pivotTableReference/>'),
+            container('<x15:pivotTableReference id="a"/>'),
+            container('<x15:pivotTableReference rel:id=""/>'),
+            container('<x15:pivotTableReference rel:id=" &#9;&#13;&#10;"/>'),
+            container('<x15:pivotTableReference rel:id="a"><other:x/></x15:pivotTableReference>'),
+            container('<x15:pivotTableReference rel:id="a">text</x15:pivotTableReference>'),
+        ])('拒绝非法透视表引用载荷 %#', (payload) => {
+            expect(() => read(`<extLst>${ext(uri, payload)}</extLst>`)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/book.xml' }),
+            );
+        });
+    });
 
     it.each([
         `${standard}<extLst>${ext14}</extLst>`,

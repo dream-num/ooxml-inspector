@@ -5,7 +5,7 @@
 本表仅反映当前主干的实现现状，按独立规范模块拆行，同时对照 **Part Model** 与 **Facade** 两层。
 
 > 概览（共 27 个模块）：
-> - **Part Model**：`✅ 19` ｜ `🟡 5` ｜ `⬜ 3`
+> - **Part Model**：`✅ 20` ｜ `🟡 4` ｜ `⬜ 3`
 > - **Facade**：`✅ 11` ｜ `🟡 1` ｜ `⬜ 8` ｜ `— 7`
 
 - 总览：[./README.md](./README.md)
@@ -15,7 +15,7 @@
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 工作簿与页签（`workbook` / `chartsheet`） | 🟡 | ✅ | 未支持工作簿级透视表引用 `x15:pivotTableReferences` |
+| 工作簿与页签（`workbook` / `chartsheet`） | ✅ | ✅ | — |
 | 文档与工作表属性（`docProps` / `customProperties`） | ✅ | — | — |
 | 工作表网格、行列与视图（`worksheet` / `sheetViews` / `namedSheetViews`） | ✅ | ✅ | — |
 | 单元格值与共享字符串（`sheetData` / `sharedStrings`） | ✅ | ✅ | — |

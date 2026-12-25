@@ -1,3 +1,4 @@
+import { XmlError } from '@ooxml-inspector/xml';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
@@ -6,6 +7,7 @@ import {
     OFFICE_REL_STRICT_NS,
     SPREADSHEET_NS,
     SPREADSHEET_STRICT_NS,
+    X15,
 } from '../../../src/common/namespace.js';
 import { FChartsheet, FWorkbook, FWorksheet, XlsxError, openWorkbook } from '../../../src/index.js';
 import { PERSON_REL_TYPE } from '../../../src/parts/persons/index.js';
@@ -20,6 +22,74 @@ function zipFiles(files: Record<string, string>): Uint8Array {
     }
     return zipSync(entries);
 }
+
+describe('工作簿透视表的显式关系', () => {
+    const refs = (...ids: string[]) =>
+        `<ext uri="{983426D0-5260-488C-9760-48F4B6AC55F4}"><x15:pivotTableReferences>
+            ${ids.map((id) => `<x15:pivotTableReference r:id="${id}"/>`).join('')}
+        </x15:pivotTableReferences></ext>`;
+    const table = (name: string) => `<pivotTableDefinition xmlns="${SPREADSHEET_STRICT_NS}"
+        name="${name}" dataCaption="" cacheId="1">
+        <location ref="A1:C4" firstHeaderRow="0" firstDataRow="1" firstDataCol="1"/>
+    </pivotTableDefinition>`;
+    const second = `<Relationship Id="b" Type="${OFFICE_REL_STRICT_NS}/pivotTable" Target="b.xml"/>`;
+    function workbook(extensions: string, rel = second, xml = table('B')) {
+        return openWorkbook(
+            zipFiles({
+                '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/></Types>`,
+                '_rels/.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="book" Type="${OFFICE_REL_STRICT_NS}/officeDocument" Target="xl/book.xml"/>
+            </Relationships>`,
+                'xl/book.xml': `<workbook xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}" xmlns:x15="${X15}">
+                <extLst>${extensions}</extLst></workbook>`,
+                'xl/_rels/book.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="a" Type="${OFFICE_REL_STRICT_NS}/pivotTable" Target="a.xml"/>
+                <Relationship Id="alias" Type="${OFFICE_REL_STRICT_NS}/pivotTable" Target="./a.xml"/>
+                ${rel}
+            </Relationships>`,
+                'xl/a.xml': table('A'),
+                'xl/b.xml': xml,
+            }),
+        ).parts;
+    }
+
+    it('按扩展及容器内顺序加载，重复标识与同路径的不同标识复用同一实例', () => {
+        const parts = workbook(refs('b', 'a', 'b') + refs('alias', 'a'));
+        const tables = parts.pivotTables();
+        expect(tables.map((table) => table.name)).toEqual(['B', 'A', 'B', 'A', 'A']);
+        expect(tables[2]).toBe(tables[0]);
+        expect(tables[3]).toBe(tables[1]);
+        expect(tables[4]).toBe(tables[1]);
+        expect(parts.pivotTables()).toBe(tables);
+    });
+
+    it('只加载已声明的目标，忽略未引用的损坏透视表', () => {
+        const parts = workbook(refs('a'), second, '<broken');
+        expect(parts.pivotTables()).toMatchObject([{ path: '/xl/a.xml' }]);
+    });
+
+    it.each([
+        ['关系缺失', '', '/xl/book.xml'],
+        ['关系类型错误', second.replace('/pivotTable"', '/table"'), '/xl/book.xml'],
+        ['外部关系', second.replace('Target=', 'TargetMode="External" Target='), '/xl/book.xml'],
+        ['目标缺失', second.replace('b.xml', 'absent.xml'), '/xl/absent.xml'],
+        ['根元素错误', second, '/xl/b.xml', '<other/>'],
+    ])('%s 时按需报错，重试仍校验后续引用', (_, rel, path, xml?: string) => {
+        const parts = workbook(refs('a', 'b'), rel, xml);
+        expect(parts.workbook.extLst[0]?.type).toBe('pivotTableReferences');
+        const error = expect.objectContaining({ code: 'INVALID_PIVOT_TABLE', path });
+        expect(() => parts.pivotTables()).toThrowError(error);
+        expect(() => parts.pivotTables()).toThrowError(error);
+    });
+
+    it('目标 XML 语法损坏时按需透出 XmlError，重试仍校验后续引用', () => {
+        const parts = workbook(refs('a', 'b'), second, '<broken');
+        expect(() => parts.pivotTables()).toThrowError(XmlError);
+        expect(() => parts.pivotTables()).toThrowError(XmlError);
+    });
+});
 
 function nameWorkbook(
     first: string,

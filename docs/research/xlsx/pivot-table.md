@@ -1,6 +1,6 @@
-# 工作表中的透视表定义与报表区域
+# 工作簿与工作表中的透视表引用、定义与报表区域
 
-同一工作表的多张透视表可以共用缓存，各自的 `location` 声明报表区域。在带报表筛选的样张中，Excel 将筛选值写在 B7，而 `location@ref` 为 A9:B11。
+工作簿通过 `x15:pivotTableReferences` 显式引用非工作表透视表，工作表通过隐式关系引用透视表。同一工作表的多张透视表可以共用缓存，各自的 `location` 声明报表区域。在带报表筛选的样张中，Excel 将筛选值写在 B7，而 `location@ref` 为 A9:B11。
 
 ## 规范
 
@@ -16,6 +16,13 @@
 - §18.10.1.62 的 `pageField` 使用有符号的 `fld`、`hier` 和无符号的 `item`。§18.10.1.22 的 `dataField` 要求无符号的 `fld`，`subtotal` 默认 `sum`，`showDataAs` 默认 `normal`。§18.10.1.74 的 `pivotTableStyleInfo` 保存样式名称及行列显示开关。
 - 附录 A.2 中的字段集合、成员集合及行列项目集合都允许省略 `count`（`unsignedInt`），容器一旦出现，至少要有一个对应子元素。`CT_PivotField` 中的 `items`、`autoSortScope` 和 `extLst` 各自可省略，按此顺序出现。§18.10.1.1 定义自动排序范围，`CT_AutoSortScope` 要求其中恰有一个 `pivotArea`。`CT_PageField`、`CT_DataField` 各允许末尾的 `extLst`。
 - `CT_pivotTableDefinition` 的 `dataOnRows` 默认为 false，`dataPosition` 为可选的无符号整数。版本号为 `unsignedByte`，`AG_AutoFormat` 包含一个无符号整数和六个布尔属性。`CT_PivotTableStyle` 的名称为普通字符串。
+
+### 工作簿级透视表引用
+
+[MS-XLSX §2.2.4.11](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/e29966e2-5baa-4fcf-84c9-082025e1be13) 将工作簿 `extLst/ext` 的 URI `{983426D0-5260-488c-9760-48F4B6AC55F4}` 对应到 `pivotTableReferences`。容器及其子元素的命名空间均为 `http://schemas.microsoft.com/office/spreadsheetml/2010/11/main`。
+
+- [§2.4.40](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/d9ac8a39-60a6-4939-89cc-8d9de42e4b48) 和 [§2.6.86](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/03139118-595a-4582-8d16-b8a292cb5528) 规定 `pivotTableReferences` 的类型为 `CT_PivotTableReferences`。XSD 要求按序包含至少一个 `pivotTableReference`，数量上限为 `unbounded`，正文另要求少于 2³¹ 项。
+- [§2.6.87](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/b367a159-fe7e-4213-9382-b57fc7566a49) 的 `CT_PivotTableReference` 无元素或文本内容，必填属性 `r:id` 指向工作簿到透视表定义的关系。正文要求目标为非工作表透视表，`location/@ref` 以 `A1` 开头，名称在工作簿内唯一，且 [x15 透视缓存](pivot-caches.md#工作簿扩展)中有相同的 `cacheId`。规范未说明 Excel 如何处理将普通工作表透视表移至此处的输入。
 
 ## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
 
@@ -71,6 +78,14 @@ end tell
 3. openpyxl 对原先省略的汇总和显示方式写出 `sum` 和 `normal`，Excel 再保存时又省略这些默认值。四份文件的透视表根节点原有两个扩展，openpyxl 重存后为零，Excel 再重存后只有一个。读数一致仍伴有扩展丢失。
 4. 未入库第三方透视表工作簿样本中的 `<location ref="$A$3:$I$9"/>` 在同版本 Excel for Mac 中**无修复弹窗打开**，透视表保持完整，重存后规范化为 `<location ref="A3:I9" .../>`。
 
+## Excel for Mac 16.118.1（16.118.26121929）实测
+
+### 将工作表透视表移至工作簿后重存
+
+在[原生透视图样张](../../../packages/xlsx/tests/fixtures/excel-native/drawing/pivot-chart-formats.xlsx)的副本中，将 `xl/worksheets/_rels/sheet1.xml.rels` 指向 `../pivotTables/pivotTable2.xml` 的 `pivotTable` 关系移到 `xl/_rels/workbook.xml.rels`，改为 `Id="rId99"`、`Target="pivotTables/pivotTable2.xml"`。在 `xl/workbook.xml` 的 `extLst` 末尾追加上述 URI 的扩展，内容为 `<x15:pivotTableReferences><x15:pivotTableReference r:id="rId99"/></x15:pivotTableReferences>`。目标仍是使用标准缓存 346 的普通工作表透视表。
+
+Excel 打开时没有修复提示。重存后，工作簿中的该扩展与 `rId99` 关系均消失，工作表仍保留另外两张透视表。此结果仅覆盖上述合成输入。
+
 ## 未实测范围
 
-Windows、网页版 Excel、Strict 原生写出、多个报表筛选字段和 OLAP 透视表均未实测。
+Windows 版 Excel、网页版 Excel、Strict 工作簿原生写出、多个报表筛选字段和 OLAP 透视表均未实测。原生数据模型或 OLAP 透视图所用的非工作表透视表重存行为，以及空 `<x15:pivotTableReferences/>`、缺少或悬空的 `r:id` 是否触发 Excel 修复，均未实测。

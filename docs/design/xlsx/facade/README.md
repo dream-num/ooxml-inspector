@@ -82,6 +82,8 @@ export interface WorkbookParts {
     extendedProperties(): ExtendedPropertiesPart | undefined;
     customProperties(): CustomPropertiesPart | undefined;
     externalLinks(): readonly ExternalLinkPart[];
+    /** 只加载工作簿 x15:pivotTableReferences 显式引用的透视表，按声明顺序保留重复项。 */
+    pivotTables(): readonly PivotTablePart[];
     pivotCacheDefinition(cacheId: number): PivotCacheDefinitionPart | undefined;
     pivotCacheDefinitions(): readonly PivotCacheDefinitionPart[];
     pivotCacheRecords(cacheId: number): PivotCacheRecordsPart | undefined;

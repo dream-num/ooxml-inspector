@@ -51,7 +51,7 @@ flowchart TB
 | `xl/queryTables/queryTable*.xml` | `QueryTablePart` | `ws.parts.queryTables()` | 首次调用（工作表+表格两条路径）；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/connections.xml` | `ConnectionsPart` | `wb.parts.connections()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/xmlMaps.xml` | `XmlMapsPart` | `wb.parts.xmlMaps()` | 按隐式关系懒加载，按路径复用 | [parts/xml-maps.md](./parts/xml-maps.md) |
-| `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用按关系顺序解析；按路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
+| `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `wb.parts.pivotTables()` / `ws.parts.pivotTables()` | 工作簿按 x15 显式引用顺序、工作表按隐式关系顺序加载，同路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
 | `xl/pivotCache/pivotCacheDefinition*.xml` | `PivotCacheDefinitionPart` | `wb.parts.pivotCacheDefinition(id)` / `pivotCacheDefinitions()` | 沿标准及 x14、x15 扩展引用按需解析，同路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
 | `xl/pivotCache/pivotCacheRecords*.xml` | `PivotCacheRecordsPart` | `wb.parts.pivotCacheRecords(id)` | 沿定义 `.rels` 按需解析；同路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
 | `xl/slicers/slicer*.xml` | `SlicersPart` | `ws.parts.slicers()` | 沿 `slicerList` 按需解析；按路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |

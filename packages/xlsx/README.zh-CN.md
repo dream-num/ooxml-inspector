@@ -151,7 +151,7 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 | `xl/tables/table*.xml` | `ws.parts.tables()` | `TablePart` |
 | `xl/tables/tableSingleCells*.xml` | `ws.parts.singleXmlCells()` | `SingleXmlCellsPart` |
 | `xl/queryTables/queryTable*.xml` | `ws.parts.queryTables()` | `QueryTablePart` |
-| `xl/pivotTables/pivotTable*.xml` | `ws.parts.pivotTables()` | `PivotTablePart` |
+| `xl/pivotTables/pivotTable*.xml` | `wb.parts.pivotTables()`（x15 显式引用） / `ws.parts.pivotTables()`（工作表关系） | `PivotTablePart` |
 | `xl/pivotCache/pivotCacheDefinition*.xml` | `wb.parts.pivotCacheDefinition(cacheId)` / `pivotCacheDefinitions()` | `PivotCacheDefinitionPart` |
 | `xl/pivotCache/pivotCacheRecords*.xml` | `wb.parts.pivotCacheRecords(cacheId)` | `PivotCacheRecordsPart` |
 | `xl/slicers/slicer*.xml` | `ws.parts.slicers()` | `SlicersPart` |
