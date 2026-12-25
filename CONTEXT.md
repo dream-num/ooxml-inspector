@@ -39,7 +39,7 @@ _Avoid_: Layer 2、QueryLayer、Resolver、ViewModel、业务层
 _Avoid_: Layer 1、RawModel、AST、DTO
 
 **PartDiagnostic**：
-由 `@ooxml-inspector/opc` 定义，挂载于 `Relationships.diagnostics` 或 `XmlPartModel.diagnostics` 的非致命 OOXML 规范违背记录（按 XSD 约束分类的 `code`、`path`、`message`，以及可选的元素本地名 `element`、属性本地名 `attribute` 和原文 `rawValue`），仅用于记录「违反 XSD 但桌面 Office 静默打开」而放行的第三方非标写法；顶层门面（`wb.diagnostics()` / `pres.diagnostics()`）只读聚合 OPC 关系与已缓存业务 Part 的诊断。
+由 `@ooxml-inspector/opc` 定义，挂载于 `Relationships.diagnostics` 或 `XmlPartModel.diagnostics` 的非致命 OOXML 规范违背记录（按 XSD 约束分类的 `code`、`path`、`message`，以及可选的元素本地名 `element`、属性本地名 `attribute` 和原文 `rawValue`），用于记录桌面 Office 静默打开的 XSD 违规写法及[第 3 级明确登记的关系例外](./docs/design/architecture.md#part-model-校验宽严分级)。顶层门面（`wb.diagnostics()` / `pres.diagnostics()`）只读聚合 OPC 关系与已缓存业务 Part 的诊断。
 _Avoid_: OoxmlWarning、LintError、ParserWarning
 
 **XML Tree（XML 树）**：
