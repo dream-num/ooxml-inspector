@@ -6,13 +6,13 @@ describe('正文段落与行内内容', () => {
     it.each([
         [word, office, strictOffice],
         [strictWord, strictOffice, office],
-    ] as const)('在 %s 主文档内读取直属段落，保留表格，跳过绘图和包装元素', (ns, type, other) => {
+    ] as const)('在 %s 主文档内读取直属段落，保留表格与绘图，跳过包装元素', (ns, type, other) => {
         const xml = documentXml(
             `<w:body>
             <w:p><w:pPr><w:keepNext/><w:ind w:start="-1cm"/><w:jc w:val="end"/><w:sectPr/></w:pPr>
                 <w:bookmarkStart w:id="7" w:name="Here"/>
                 <w:r><w:rPr><w:b w:val="0"/><w:sz w:val="12pt"/></w:rPr>
-                    <w:t xml:space="preserve"> A </w:t><w:drawing><w:t>图</w:t></w:drawing><w:tab/><w:br/><w:cr/><w:sym w:char="F061"/>
+                    <w:t xml:space="preserve"> A </w:t><w:drawing/><w:tab/><w:br/><w:cr/><w:sym w:char="F061"/>
                 </w:r>
             </w:p>
             <w:tbl><w:tblPr/><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>
@@ -49,6 +49,7 @@ describe('正文段落与行内内容', () => {
                                 rPr: { b: false, sz: '12pt' },
                                 content: [
                                     { type: 'text', text: ' A ', preserveSpace: true },
+                                    { type: 'drawing', drawing: { items: [] } },
                                     { type: 'tab' },
                                     { type: 'break' },
                                     { type: 'carriageReturn' },
@@ -97,9 +98,7 @@ describe('正文段落与行内内容', () => {
             },
         ]);
         expect(doc.diagnostics()).toEqual([]);
-        expect(doc.xmlDocument().findFirst('drawing', ns)?.rawStr()).toBe(
-            '<w:drawing><w:t>图</w:t></w:drawing>',
-        );
+        expect(doc.xmlDocument().findFirst('drawing', ns)?.rawStr()).toBe('<w:drawing/>');
         expect(doc.xmlDocument().findFirst('tbl', ns)?.rawStr()).toContain('<w:tc><w:p/></w:tc>');
     });
 

@@ -1,8 +1,16 @@
 import {
+    type ChartColorStylePart,
+    type ChartExPart,
+    type ChartPart,
+    type ChartStylePart,
     DrawingMlError,
     type PartDiagnostic,
     PartStore,
     type ThemePart,
+    parseChartColorStylePart,
+    parseChartExPart,
+    parseChartPart,
+    parseChartStylePart,
     parseThemePart,
 } from '@ooxml-inspector/drawingml';
 import {
@@ -16,6 +24,8 @@ import type { XmlDocument } from '@ooxml-inspector/xml';
 import {
     OFFICE_DOCUMENT_REL_TYPE,
     OFFICE_DOCUMENT_STRICT_REL_TYPE,
+    OFFICE_REL_NS,
+    OFFICE_REL_STRICT_NS,
     type XmlPartModel,
 } from '../../common/namespace.js';
 import { DocxError } from '../../errors.js';
@@ -27,6 +37,10 @@ import { parseNumberingPart } from '../../parts/numbering/index.js';
 import type { NumberingPart } from '../../parts/numbering/model.js';
 import { parseSettingsPart } from '../../parts/settings/index.js';
 import type { SettingsPart } from '../../parts/settings/model.js';
+import type { BodyBlock } from '../../parts/shared/block.js';
+import type { WordDrawingItem, WordGraphic } from '../../parts/shared/drawing.js';
+import type { ParagraphContent } from '../../parts/shared/paragraph.js';
+import type { RunContent } from '../../parts/shared/run.js';
 import { parseStylesPart } from '../../parts/styles/index.js';
 import type { StylesPart } from '../../parts/styles/model.js';
 
@@ -54,6 +68,18 @@ export interface DocumentParts {
     footer(rId: string): FooterPart;
     /** 按主文档关系加载主题，未声明时返回 undefined，关系或主题非法时抛出 DrawingMlError。 */
     theme(): ThemePart | undefined;
+    /** 沿本包指定来源的 image 内部关系定位图片，不读图片字节。 */
+    embeddedImage(source: Part, rId: string): Part;
+    /** 正文图片的嵌入目标，含所有兼容分支，按声明顺序保留重复引用。 */
+    embeddedPictures(): readonly Part[];
+    /** 按正文声明顺序读取全部兼容分支中的普通图表，保留重复引用。 */
+    charts(): readonly ChartPart[];
+    /** 按正文声明顺序读取全部兼容分支中的扩展图表，保留重复引用。 */
+    chartExs(): readonly ChartExPart[];
+    /** 沿本包已加载图表的独立样式关系读取，未声明时返回 undefined。 */
+    chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
+    /** 沿本包已加载图表的配色关系读取，未声明时返回 undefined。 */
+    chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
     /** 按包根关系读取核心属性，未声明时返回 undefined。 */
     coreProperties(): CoreProperties | undefined;
 }
@@ -86,13 +112,80 @@ function resolveDocumentPart(pkg: Package): Part {
     return part;
 }
 
-type SingleRelError = 'INVALID_STYLES' | 'INVALID_NUMBERING' | 'INVALID_SETTINGS' | 'INVALID_THEME';
-type RelatedError = SingleRelError | 'INVALID_HEADER' | 'INVALID_FOOTER';
+type SingleRelError =
+    | 'INVALID_STYLES'
+    | 'INVALID_NUMBERING'
+    | 'INVALID_SETTINGS'
+    | 'INVALID_THEME'
+    | 'INVALID_CHART';
+type RelatedError = SingleRelError | 'INVALID_HEADER' | 'INVALID_FOOTER' | 'INVALID_IMAGE';
+
+function matchesType(expected: string | readonly string[], actual: string) {
+    return typeof expected === 'string' ? expected === actual : expected.includes(actual);
+}
 
 function relationshipError(code: RelatedError, message: string, path: string) {
-    return code === 'INVALID_THEME'
+    return code === 'INVALID_THEME' || code === 'INVALID_CHART'
         ? new DrawingMlError(code, message, { path })
         : new DocxError(code, message, { path });
+}
+
+/** 仅沿已建模的正文内容下钻，兼容分支依次访问全部 Choice 和 Fallback。 */
+function* graphics(
+    items: readonly (BodyBlock | ParagraphContent | RunContent | WordDrawingItem)[],
+): Generator<WordGraphic> {
+    for (const item of items) {
+        switch (item.type) {
+            case 'table':
+                for (const row of item.table.rows)
+                    for (const cell of row.cells) yield* graphics(cell.blocks);
+                break;
+            case 'paragraph':
+                yield* graphics(item.paragraph.content);
+                break;
+            case 'simpleField':
+            case 'hyperlink':
+                yield* graphics(item.content);
+                break;
+            case 'run':
+                yield* graphics(item.run.content);
+                break;
+            case 'drawing':
+                yield* graphics(item.drawing.items);
+                break;
+            case 'alternateContent': {
+                const branches = 'alternateContent' in item ? item.alternateContent : item;
+                for (const branch of branches.choices)
+                    yield* graphics('items' in branch ? branch.items : branch.content);
+                const fallback = branches.fallback;
+                if (fallback)
+                    yield* graphics('items' in fallback ? fallback.items : fallback.content);
+                break;
+            }
+            case 'inline':
+            case 'anchor':
+                yield item.graphic;
+                break;
+        }
+    }
+}
+
+function graphicTargets<T>(
+    document: DocumentPart,
+    select: (graphic: WordGraphic) => string | undefined,
+    load: (id: string) => T,
+) {
+    let cached: readonly T[] | undefined;
+    return () => {
+        if (cached) return cached;
+        const result: T[] = [];
+        for (const graphic of graphics(document.body?.blocks ?? [])) {
+            const id = select(graphic);
+            if (id !== undefined) result.push(load(id));
+        }
+        cached = result;
+        return cached;
+    };
 }
 
 /**
@@ -113,7 +206,51 @@ export class FDocument {
             parseDocumentPart,
             (result) => result.document,
         );
+        const embeddedImage = (source: Part, rId: string) => {
+            if (pkg.part(source.path) !== source)
+                throw relationshipError(
+                    'INVALID_IMAGE',
+                    'Expected a source from this document',
+                    source.path,
+                );
+            return this.resolvePart(
+                rId,
+                [`${OFFICE_REL_NS}/image`, `${OFFICE_REL_STRICT_NS}/image`],
+                'INVALID_IMAGE',
+                source,
+            );
+        };
         this.parts = {
+            embeddedImage,
+            embeddedPictures: graphicTargets(
+                document,
+                (g) => g.picture?.blipFill.blip?.embed,
+                (id) => embeddedImage(this.rawPart, id),
+            ),
+            charts: graphicTargets(
+                document,
+                (g) => g.chartRId,
+                (id) =>
+                    this.store.load(
+                        this.resolvePart(id, `${relNs}/chart`, 'INVALID_CHART'),
+                        parseChartPart,
+                    ),
+            ),
+            chartExs: graphicTargets(
+                document,
+                (g) => g.chartExRId,
+                (id) =>
+                    this.store.load(
+                        this.resolvePart(
+                            id,
+                            'http://schemas.microsoft.com/office/2014/relationships/chartEx',
+                            'INVALID_CHART',
+                        ),
+                        parseChartExPart,
+                    ),
+            ),
+            chartStyle: this.chartRelated('chartStyle', parseChartStylePart),
+            chartColorStyle: this.chartRelated('chartColorStyle', parseChartColorStylePart),
             document,
             styles: this.singlePart(`${relNs}/styles`, 'INVALID_STYLES', parseStylesPart),
             numbering: this.singlePart(
@@ -137,14 +274,19 @@ export class FDocument {
         };
     }
 
-    private resolvePart(rId: string, type: string, code: RelatedError): Part {
-        const rel = this.rawPart.relationship(rId);
-        const path = rel?.type === type ? this.rawPart.resolveRelTarget(rId) : undefined;
+    private resolvePart(
+        rId: string,
+        type: string | readonly string[],
+        code: RelatedError,
+        source = this.rawPart,
+    ): Part {
+        const rel = source.relationship(rId);
+        const path = rel && matchesType(type, rel.type) ? source.resolveRelTarget(rId) : undefined;
         if (path === undefined)
             throw relationshipError(
                 code,
                 `Expected internal relationship ${rId} of type ${type}`,
-                this.rawPart.path,
+                source.path,
             );
         const part = this.rawPackage.part(path);
         if (part === undefined)
@@ -152,25 +294,53 @@ export class FDocument {
         return part;
     }
 
+    private chartRelated<T extends XmlPartModel>(
+        kind: 'chartStyle' | 'chartColorStyle',
+        parse: (part: Part) => T,
+    ) {
+        const types = [2011, 2012].map(
+            (year) => `http://schemas.microsoft.com/office/${year}/relationships/${kind}`,
+        );
+        const loaders = new Map<ChartPart | ChartExPart, () => T | undefined>();
+        return (chart: ChartPart | ChartExPart) => {
+            if (
+                !this.store.hasCached<ChartPart | ChartExPart>(parseChartPart, chart.path, chart) &&
+                !this.store.hasCached<ChartPart | ChartExPart>(parseChartExPart, chart.path, chart)
+            )
+                throw relationshipError(
+                    'INVALID_CHART',
+                    'Expected a chart from this document',
+                    chart.path,
+                );
+            let load = loaders.get(chart);
+            if (!load) {
+                load = this.singlePart(types, 'INVALID_CHART', parse, chart.rawPart);
+                loaders.set(chart, load);
+            }
+            return load();
+        };
+    }
+
     /** 仅在关系检查和解析成功后缓存结果，包括没有该关系的情况。 */
     private singlePart<T extends XmlPartModel>(
-        type: string,
+        type: string | readonly string[],
         code: SingleRelError,
         parse: (part: Part) => T,
+        source = this.rawPart,
     ): () => T | undefined {
         let loaded = false;
         let cached: T | undefined;
         return () => {
             if (loaded) return cached;
-            const matches = this.rawPart.relationships().filter((rel) => rel.type === type);
+            const matches = source.relationships().filter((rel) => matchesType(type, rel.type));
             if (matches.length > 1)
                 throw relationshipError(
                     code,
                     `Duplicate relationships of type ${type}`,
-                    this.rawPart.path,
+                    source.path,
                 );
             const [rel] = matches;
-            if (rel) cached = this.store.load(this.resolvePart(rel.id, type, code), parse);
+            if (rel) cached = this.store.load(this.resolvePart(rel.id, type, code, source), parse);
             loaded = true;
             return cached;
         };

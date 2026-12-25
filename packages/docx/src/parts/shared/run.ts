@@ -1,6 +1,13 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import { WP_NS, WP_STRICT_NS } from '../../common/namespace.js';
 import { parseOnOff, parseShortHex } from '../../common/xml-attr.js';
-import { type WordHost, invalid, oneOf, optional, required } from './reader.js';
+import {
+    type AlternateContent,
+    type WordDrawing,
+    readAlternateContent,
+    readWordDrawing,
+} from './drawing.js';
+import { type WordHost, invalid, isAlternateContent, oneOf, optional, required } from './reader.js';
 import { type RunProperties, readRunProperties } from './run-props.js';
 
 /**
@@ -8,6 +15,8 @@ import { type RunProperties, readRunProperties } from './run-props.js';
  * @public
  */
 export type RunContent =
+    | { readonly type: 'drawing'; readonly drawing: WordDrawing }
+    | { readonly type: 'alternateContent'; readonly alternateContent: RunAlternateContent }
     | { readonly type: 'text'; readonly text: string; readonly preserveSpace: boolean | undefined }
     | {
           readonly type: 'instrText';
@@ -34,6 +43,12 @@ export type RunContent =
           readonly fldLock: boolean | undefined;
           readonly dirty: boolean | undefined;
       };
+
+/**
+ * w:r 内容位置的兼容分支，分支本身不含片段属性。
+ * @public
+ */
+export type RunAlternateContent = AlternateContent<{ readonly content: readonly RunContent[] }>;
 
 /**
  * w:r 的直接属性和内容。文本保留空白，不合并相邻节点。
@@ -66,7 +81,6 @@ const SKIPPED = new Set([
     'footnoteReference',
     'endnoteReference',
     'commentReference',
-    'drawing',
     'ptab',
     'lastRenderedPageBreak',
 ]);
@@ -102,19 +116,36 @@ function readFieldChar(r: XmlReader, host: WordHost, tag: XmlStartTag): RunConte
 }
 
 export function readRun(r: XmlReader, host: WordHost): Run {
+    return readRunContainer(r, host, 0);
+}
+
+function readRunContainer(r: XmlReader, host: WordHost, depth: number): Run {
     let rPr: RunProperties | undefined;
     const content: RunContent[] = [];
     let hasContent = false;
     r.readChildren((tag) => {
+        if (isAlternateContent(tag)) {
+            hasContent = true;
+            const alternateContent = readAlternateContent(r, host, tag, depth, (next) => ({
+                content: readRunContainer(r, host, next).content,
+            }));
+            content.push({ type: 'alternateContent', alternateContent });
+            return;
+        }
+        if (tag.namespace === (host.isStrict ? WP_STRICT_NS : WP_NS))
+            invalid(host, `Unexpected <wp:${tag.name}> outside <w:drawing>`);
         if (tag.namespace !== host.ns) return;
         if (tag.name === 'rPr') {
-            if (hasContent || rPr !== undefined)
+            if (depth > 0 || hasContent || rPr !== undefined)
                 invalid(host, 'Duplicate or out-of-order <w:rPr> in <w:r>');
             rPr = readRunProperties(r, host);
             return;
         }
         hasContent = true;
         switch (tag.name) {
+            case 'drawing':
+                content.push({ type: 'drawing', drawing: readWordDrawing(r, host, depth) });
+                break;
             case 't':
             case 'instrText':
                 content.push(readText(r, host, tag));
