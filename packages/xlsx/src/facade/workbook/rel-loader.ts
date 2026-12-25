@@ -184,34 +184,39 @@ export class WorkbookRelLoader {
         return target;
     }
 
+    /** 每个表格至多有一条查询表关系，与工作表入口共用 Part 缓存。 */
+    createTableQueryLoader(source: Part) {
+        return createLazySingleRelPart({
+            source,
+            ownerLabel: `Table ${source.path}`,
+            relLabel: 'queryTable',
+            match: (rel) => isOfficeRelType(rel.type, 'queryTable'),
+            store: this.store,
+            parse: parseQueryTablePart,
+            errorCode: 'INVALID_QUERY_TABLE',
+        });
+    }
+
     /** 查询表可以直接关联工作表，也可以关联表格。后一条路径只需表格的关系文件。 */
     resolveQueryTablesForWorksheet(worksheet: WorksheetPart): readonly QueryTablePart[] {
         const parts: QueryTablePart[] = [];
-        const collect = (owner: Part, isTable: boolean) => {
-            let tableQueryPath: string | undefined;
-            for (const rel of owner.relationships()) {
-                if (!isOfficeRelType(rel.type, 'queryTable')) continue;
-                const target = owner.resolveRel(rel.id);
-                if (target === undefined)
-                    throw new XlsxError(
-                        'INVALID_QUERY_TABLE',
-                        `Missing internal queryTable target for ${JSON.stringify(rel.id)} in ${owner.path}`,
-                        { path: owner.resolveRelTarget(rel.id) ?? owner.path },
-                    );
-                if (isTable && tableQueryPath !== undefined && tableQueryPath !== target.path) {
-                    throw new XlsxError(
-                        'INVALID_QUERY_TABLE',
-                        `Multiple query tables in ${owner.path}`,
-                        { path: owner.path },
-                    );
-                }
-                tableQueryPath = target.path;
-                parts.push(this.store.load(target, parseQueryTablePart));
-            }
-        };
-        collect(worksheet.rawPart, false);
-        for (const { rId } of worksheet.tableParts)
-            collect(this.resolveTableTarget(worksheet, rId), true);
+        const owner = worksheet.rawPart;
+        for (const rel of owner.relationships()) {
+            if (!isOfficeRelType(rel.type, 'queryTable')) continue;
+            const target = owner.resolveRel(rel.id);
+            if (target === undefined)
+                throw new XlsxError(
+                    'INVALID_QUERY_TABLE',
+                    `Missing internal queryTable target for ${JSON.stringify(rel.id)} in ${owner.path}`,
+                    { path: owner.resolveRelTarget(rel.id) ?? owner.path },
+                );
+            parts.push(this.store.load(target, parseQueryTablePart));
+        }
+        for (const { rId } of worksheet.tableParts) {
+            const table = this.resolveTableTarget(worksheet, rId);
+            const query = this.createTableQueryLoader(table)();
+            if (query) parts.push(query);
+        }
         return parts;
     }
 

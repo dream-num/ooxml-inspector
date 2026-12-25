@@ -36,6 +36,7 @@ import type { FDataValidation } from './data-validation.js';
 import type { FFormula } from './formula.js';
 import type { FWorksheet } from './index.js';
 import type { FRange } from './range.js';
+import type { FTable } from './table.js';
 
 /**
  * 工作表及关联子 Part 的 1:1 OOXML Part Model 统一按需访问入口（挂载在 `ws.parts`）。
@@ -52,7 +53,7 @@ export interface WorksheetParts {
     singleXmlCells(): SingleXmlCellsPart | undefined;
     /** 按工作表关系的文档顺序读取并缓存透视表定义。 */
     pivotTables(): readonly PivotTablePart[];
-    /** 先按工作表关系顺序，再按 tableParts 引用顺序读取查询表，保留重复位置。 */
+    /** 先按工作表关系顺序，再按 tableParts 引用顺序读取查询表，保留重复位置。每个表格至多声明一条查询表关系。 */
     queryTables(): readonly QueryTablePart[];
     /** 按需流式解析并缓存工作表关联的传统批注 Part（无 `comments` 关系时返回 `undefined`）。 */
     comments(): CommentsPart | undefined;
@@ -166,7 +167,7 @@ export interface WorksheetFacadeHost {
     findHyperlink(row: number, col: number): FHyperlink | undefined;
     findComment(row: number, col: number): FComment | undefined;
     findThreadedComments(row: number, col: number): readonly FThreadedComment[];
-    findTable(row: number, col: number): TablePart | undefined;
+    findTable(row: number, col: number): FTable | undefined;
     findDataValidations(row: number, col: number): readonly FDataValidation[];
     findConditionalFormattings(row: number, col: number): readonly FConditionalFormatting[];
 }

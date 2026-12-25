@@ -65,6 +65,11 @@ for (const cell of ws.iterCells()) {
 const f = ws.cell('D5').formula();
 console.log(f?.type, f?.text, f?.isMaster, f?.isDynamic, f?.range?.ref);
 
+// Table ranges use normalized addresses. The original ref is on partModel.
+const table = wb.table('OrdersTable');
+console.log(table?.worksheet.name, table?.range.ref, table?.partModel.ref);
+console.log(table?.column('Price')?.dataRange?.ref, table?.totalsRange?.ref);
+
 // Data validations & conditional formatting (both standard and x14 rules)
 console.log(ws.cell('B2').dataValidations().map((dv) => [dv.source, dv.type, dv.formula1]));
 console.log(ws.cell('B2').conditionalFormattings().map((cf) => [cf.source, cf.rules.length]));

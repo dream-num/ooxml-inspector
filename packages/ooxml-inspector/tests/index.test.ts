@@ -145,6 +145,18 @@ describe('ooxml-inspector aggregate entry', () => {
         expectTypeOf(wb1.diagnostics()).toEqualTypeOf<readonly PartDiagnostic[]>();
     });
 
+    it('通过聚合入口和 xlsx 子路径读取表格与表格列', () => {
+        const bytes = fs.readFileSync(
+            path.join(path.dirname(fixturePath), '../tables/comments-and-totals.xlsx'),
+        );
+        const table = openWorkbook(bytes).table('OrdersTable');
+        expectTypeOf(table).toEqualTypeOf<xlsx.FTable | undefined>();
+        expect(table).toBeInstanceOf(xlsxSubpath.FTable);
+        expect(table?.column('Price')).toBeInstanceOf(xlsxSubpath.FTableColumn);
+        expect(xlsx.FTable).toBe(xlsxSubpath.FTable);
+        expect(xlsx.FTableColumn).toBe(xlsxSubpath.FTableColumn);
+    });
+
     it('通过聚合入口查询标准与跨表数据验证', () => {
         const bytes = fs.readFileSync(
             path.join(path.dirname(fixturePath), 'cross-sheet-validation.xlsx'),
