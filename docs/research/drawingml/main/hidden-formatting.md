@@ -45,6 +45,16 @@ PowerPoint for Mac 在本次关闭填充与轮廓时仅写出两处 `noFill`。�
 
 [复选框样张](../../../../packages/xlsx/tests/fixtures/excel-native/drawing/checkbox-anchors.xlsx)的 `xl/drawings/drawing1.xml` 中，编号 1025、1026、1027 的形状都声明了空的直接 `a:effectLst`。三个形状的 `a:extLst` 中，隐藏填充和线条之后均有 URI 为 `{AF507438-7753-43E0-B8FC-AC1667EBCBE1}` 的扩展。`a14:hiddenEffects/a:effectLst` 含 `a:outerShdw`，距离为 35921，方向为 2700000，`algn="ctr"`、`rotWithShape="0"`，颜色为 sRGB `808080`。
 
+## Strict 绘图中的隐藏效果
+
+公开问题 #351 中的 Excel 15.0300 Strict 文件在 `xl/drawings/drawing1.xml` 的 `a14:hiddenEffects` 下使用 Strict 的 `a:effectLst`。解包核对，`a:outerShdw` 的 `dist` 为 35921，`dir` 为 2700000，颜色为 `808080`。这与 §5.1 导入的 Transitional 命名空间不同。报告记录 Excel for Mac 16.118.1 无修复提示，原附件仅做静态检查。该外部文件未经本地制样和脱敏，未实测原件重存。
+
+### Excel for Mac 16.118.1（16.118.26121929，简体中文）副本实测
+
+在上面的复选框样张中，仅将 `drawing1.xml` 的 `xdr` 和 `a` 改为 Strict，将文本基线属性 `baseline="0"` 改为 Strict 百分数 `baseline="0%"`，并在 `a14:hiddenFill`、`a14:hiddenLine` 和 `a14:hiddenEffects` 内局部声明 Transitional 的 `a`。另做一份副本，仅移除三个 `a14:hiddenEffects` 上的局部声明，使其中的效果和颜色沿用 Strict 的 `a`。
+
+两个副本均无修复提示，首张工作表的形状计数均为 3。重存后两份 `drawing1.xml` 中的 `a14:hiddenEffects` 均消失。副本只修改绘图部件，不能据此判断完整 Strict 文件的重存结果或隐藏效果的显示行为。
+
 ## 未实测范围
 
-Excel for Mac 16.115.3（16.115.26112915）打开原样张副本时在 18 秒内未返回成功，未确认原因，以上检查不涉及 Excel 重存。未实测切换可见性后能否从隐藏格式恢复原色、Strict 原生写出或其他平台。
+Excel for Mac 16.115.3（16.115.26112915）打开原样张副本时在 18 秒内未返回成功，未确认原因，该版本的检查不涉及 Excel 重存。未实测切换可见性后能否从隐藏格式恢复原色、Strict 原生写出或其他平台。

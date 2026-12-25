@@ -4032,6 +4032,59 @@ it('复选框的隐藏阴影与直接效果分开读取', () => {
     );
 });
 
+it('Strict 绘图中的隐藏阴影保留颜色，未绑定前缀仍拒绝', () => {
+    const files = unzipSync(loadFixture('excel-native/drawing/checkbox-anchors.xlsx'));
+    const path = 'xl/drawings/drawing1.xml';
+    const xml = files[path];
+    if (!xml) throw new Error(path);
+    const main = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+    const strict = strFromU8(xml)
+        .replaceAll('baseline="0"', 'baseline="0%"')
+        .replace(main, 'http://purl.oclc.org/ooxml/drawingml/main')
+        .replace(
+            'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing',
+            'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing',
+        )
+        .replaceAll('<a14:hiddenFill>', `<a14:hiddenFill xmlns:a="${main}">`)
+        .replaceAll('<a14:hiddenLine ', `<a14:hiddenLine xmlns:a="${main}" `);
+    files[path] = strToU8(strict);
+    const wb = openWorkbook(zipSync(files));
+    const drawing = wb.worksheetAt(0)?.parts.drawing();
+    expect(drawing?.anchors[0]).toMatchObject({
+        choices: [
+            {
+                anchors: [
+                    {
+                        object: {
+                            spPr: {
+                                extLst: [
+                                    { type: 'hiddenFill' },
+                                    { type: 'hiddenLine' },
+                                    {
+                                        type: 'hiddenEffects',
+                                        effectLst: {
+                                            outerShdw: {
+                                                dist: 35921,
+                                                dir: 2700000,
+                                                color: { type: 'srgbClr', val: '808080' },
+                                            },
+                                        },
+                                    },
+                                ],
+                            },
+                        },
+                    },
+                ],
+            },
+        ],
+    });
+    expect(wb.diagnostics()).toEqual([]);
+    files[path] = strToU8(strict.replaceAll('a:outerShdw', 'unbound:outerShdw'));
+    expect(() => openWorkbook(zipSync(files)).worksheetAt(0)?.parts.drawing()).toThrowError(
+        /unbound/i,
+    );
+});
+
 it('Excel 的三个复选框各有一个包裹完整锚点的选择分支和一个空回退', () => {
     const wb = openWorkbook(loadFixture('excel-native/drawing/checkbox-anchors.xlsx'));
     const drawing = wb.worksheetAt(0)?.parts.drawing();

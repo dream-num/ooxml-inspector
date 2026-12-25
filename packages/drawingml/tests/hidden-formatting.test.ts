@@ -93,6 +93,41 @@ describe('形状隐藏效果', () => {
             ]);
         },
     );
+    it('Strict 形状按载荷命名空间读取隐藏阴影和效果图', () => {
+        const shape = parse(
+            effects(
+                '<a:effectLst><a:outerShdw dist="35921"><a:srgbClr val="808080"/></a:outerShdw></a:effectLst>',
+            ) + effects('<a:effectDag/>'),
+            DRAWINGML_MAIN_STRICT_NS,
+        );
+        expect(shape.extLst).toMatchObject([
+            {
+                type: 'hiddenEffects',
+                effectLst: { outerShdw: { dist: 35921, color: { val: '808080' } } },
+            },
+            { type: 'hiddenEffects', effectLst: undefined },
+        ]);
+    });
+    it('Strict 形状按 Transitional 载荷读取阴影缩放和颜色', () => {
+        const shape = parse(
+            effects(
+                '<d:effectLst><d:outerShdw sx="50000"><d:srgbClr val="808080"/></d:outerShdw></d:effectLst>',
+            ),
+            DRAWINGML_MAIN_STRICT_NS,
+        );
+        expect(shape.extLst).toMatchObject([
+            {
+                type: 'hiddenEffects',
+                effectLst: { outerShdw: { sx: 50000, color: { val: '808080' } } },
+            },
+        ]);
+    });
+    it('Transitional 宿主仍拒绝只有 Strict 分支的隐藏效果', () => {
+        const xml = `<s:effectLst xmlns:s="${DRAWINGML_MAIN_STRICT_NS}"/>`;
+        expect(() => parse(effects(xml))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING' }),
+        );
+    });
     it.each([
         '',
         '<d:effectLst/><d:effectDag/>',
@@ -100,7 +135,10 @@ describe('形状隐藏效果', () => {
         '<d:effectDag/><d:effectLst/>',
         '<d:glow/>',
         '<d:effectLst><d:outerShdw/></d:effectLst>',
-        '<a:effectLst/>',
+        '<a:effectLst/><d:effectDag/>',
+        '<d:effectLst/><a:effectLst/>',
+        '<a:effectLst><a:outerShdw/></a:effectLst>',
+        '<other:effectLst xmlns:other="urn:other"/>',
     ])('拒绝缺少有效分支或内容错误的隐藏效果 %s', (content) => {
         expect(() => parse(effects(content), DRAWINGML_MAIN_STRICT_NS)).toThrowError(
             expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
