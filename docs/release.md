@@ -4,11 +4,11 @@
 
 ## 发布通道说明（统一入口：`Release to Insider NPM`）
 
-| `channel` 选择 | 允许分支 | 版本规则 | 能否提升到公网 |
+| 自动识别通道 | `version` 输入 | 允许分支 | 能否提升到公网 |
 | :--- | :--- | :--- | :--- |
-| **`candidate`**（`latest` / `rc` / `beta` / `alpha`） | `main` 或 `release/*` | 严格使用 `package.json` 中的版本号，**禁止填写 `version_override`** | **可以** |
-| **`insiders`**（主线内测） | 仅 `main` | 留空自动生成 `<X.Y.Z>-insiders.<YYYYMMDD>-<7sha>`，或通过 `version_override` 指定 | **禁止** |
-| **`dev`**（功能联调） | 功能分支 | 留空自动生成 `<X.Y.Z>-dev.<branch>-<7sha>`，或通过 `version_override` 指定 | **禁止** |
+| **`candidate`**（`latest` / `rc` / `beta` / `alpha`） | 留空，或与 `package.json` 完全一致的正式/预发布 SemVer | `main` 或 `release/*` | **可以** |
+| **`insiders`**（主线内测） | `X.Y.Z-insiders.<id>` | 仅 `main` | **禁止** |
+| **`dev`**（功能联调） | `X.Y.Z-dev.<id>` | 非 `main` 分支 | **禁止** |
 
 ## 正式 / 预发布操作步骤
 
@@ -16,7 +16,7 @@
    - 在 `main` 上手动触发 `Bump Release Version`（`.github/workflows/bump-version.yml`），输入精确目标 SemVer（如 `0.1.0-rc.1`、`0.1.1`、`0.2.0`）。
    - CI 会按 `pnpm-workspace.yaml` 自动发现全部公开包统一升版并创建自动合入 PR，等待合入 `main`。
 2. **发布候选包到 Insider NPM**：
-   - 手动触发 `Release to Insider NPM`（`.github/workflows/release.yml`），选择 `channel: candidate` 并保持 `version_override` 为空。
+   - 手动触发 `Release to Insider NPM`（`.github/workflows/release.yml`），保持 `version` 留空（或填入与 `package.json` 一致的版本号）。
    - CI 会依次执行格式化/Lint、构建、类型检查、测试、发布前体检与打包，然后通过 OIDC 发布到内部 Insider NPM 并上传回执 Artifact（**此阶段不会创建 Git Tag**）。
 3. **自测验证**：
    - 从 Insider NPM 安装该候选版本进行验证。

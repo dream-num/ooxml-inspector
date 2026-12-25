@@ -301,7 +301,9 @@ describe('部件内各声明的扩展', () => {
             table.tableColumns[0],
         ]) {
             expect(host?.extLst.map((e) => e.uri)).toEqual(['ok']);
-            expect(host?.extLst[0]?.node.child('payload', other)).toBeDefined();
+            const entry = host?.extLst[0];
+            if (entry?.type !== 'unknown') throw new Error('缺少未知扩展');
+            expect(entry.node.child('payload', other)).toBeDefined();
         }
     });
 
@@ -363,7 +365,9 @@ describe('部件内各声明的扩展', () => {
                 table.tableColumns[0]?.xmlColumnPr,
             ]) {
                 expect(host?.extLst.map((e) => e.uri)).toEqual(['{AAAA-1111}', undefined]);
-                expect(host?.extLst[0]?.node.child('item', EXT_NS)?.attr('k')).toBe('v');
+                const entry = host?.extLst[0];
+                if (entry?.type !== 'unknown') throw new Error('缺少未知扩展');
+                expect(entry.node.child('item', EXT_NS)?.attr('k')).toBe('v');
             }
             expect(row?.cells.get(2)?.extLst).toEqual([]);
             expect(ws.rows.get(2)?.extLst).toEqual([]);

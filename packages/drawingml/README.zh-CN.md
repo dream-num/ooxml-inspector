@@ -23,6 +23,7 @@
   - `parseDiagramLayoutPart(part)` → `DiagramLayoutPart`（`dgm:layoutDef`），保留示例数据、布局节点、条件、循环和约束，不执行布局。访问布局或形状扩展时先检查 `type`，仅未知条目提供 `node`。
   - `parseDiagramColorsPart(part)` → `DiagramColorsPart`（`dgm:colorsDef`），读取标签中的六类颜色列表。
   - `parseDiagramQuickStylePart(part)` → `DiagramQuickStylePart`（`dgm:styleDef`），读取场景、形状和文字三维属性与样式引用。
+  - `parseChartDrawingPart(part)` → `ChartDrawingPart` 读取图表内部锚点及普通形状的属性和文字，其他对象仅标记种类。
   - `parseChartPart(part)` → `ChartPart`（`c:chartSpace`，含样式分支与图表扩展，兼容 Transitional 与 Strict），覆盖 ECMA-376 全部 16 种图表类型、4 类坐标轴、显示单位标签、系列公式与缓存、标题、图例、三维墙面与底面、图片选项、数据标签、透视图格式、垂直线、高低点连线、涨跌柱、趋势线、误差线、曲面图色带格式、打印设置与 `extLst`，附带懒解析缓存的 `xmlDocument()`。
   - `parseChartExPart(part)` → `ChartExPart`（`cx:chartSpace`），读取数据维度、系列布局、数据标签、坐标轴缩放、图表与数据点格式、仪表板声明。
   - `parseChartStylePart(part)` → `ChartStylePart`（`cs:chartStyle`），读取各图表元素的样式引用、格式属性和标记布局。
@@ -63,7 +64,7 @@ if (chartPart) {
 ## 错误处理
 
 - `DrawingMlError`（附带 `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'` 与可选 `path`）：遇到非法 DrawingML 结构、缺失必填元素/属性、子元素顺序或互斥选择冲突、数值越界时快速失败抛出（其中 `parseThemePart` 与 `parseThemeOverridePart` 也会将 XML 语法错误包装为 `DrawingMlError('INVALID_THEME', ..., { cause })`）。
-- `XmlError`（来自 `@ooxml-inspector/xml`）：`parseDiagramDataPart`、`parseDiagramDrawingPart`、`parseDiagramLayoutPart`、`parseDiagramColorsPart`、`parseDiagramQuickStylePart`、`parseChartPart`、`parseChartExPart`、`parseChartStylePart`、`parseChartColorStylePart` 与共享 `a:` 读取器遇到畸形 XML 或非法 UTF-8 时原样透出。
+- `XmlError`（来自 `@ooxml-inspector/xml`）：`parseDiagramDataPart`、`parseDiagramDrawingPart`、`parseDiagramLayoutPart`、`parseDiagramColorsPart`、`parseDiagramQuickStylePart`、`parseChartDrawingPart`、`parseChartPart`、`parseChartExPart`、`parseChartStylePart`、`parseChartColorStylePart` 与共享 `a:` 读取器遇到畸形 XML 或非法 UTF-8 时原样透出。
 
 ## 许可
 

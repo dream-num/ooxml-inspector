@@ -1,4 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import { type DrawingBlur, type DrawingFillOverlay, readBlipEffect } from './blip-effects.js';
+import type { readDrawingFill } from './shape-props.js';
 
 import { DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
 import {
@@ -44,6 +46,59 @@ export interface DrawingOuterShadow {
     readonly color: DrawingColor;
 }
 
+const PRESET_SHADOWS = [
+    'shdw1',
+    'shdw2',
+    'shdw3',
+    'shdw4',
+    'shdw5',
+    'shdw6',
+    'shdw7',
+    'shdw8',
+    'shdw9',
+    'shdw10',
+    'shdw11',
+    'shdw12',
+    'shdw13',
+    'shdw14',
+    'shdw15',
+    'shdw16',
+    'shdw17',
+    'shdw18',
+    'shdw19',
+    'shdw20',
+] as const;
+
+/** 预设阴影（`a:prstShdw`，ECMA-376 Part 1 §20.1.8.49）。距离为 EMU，方向为 1/60000 度。 @public */
+export interface DrawingPresetShadow {
+    readonly prst: (typeof PRESET_SHADOWS)[number];
+    readonly dist: number | undefined;
+    readonly dir: number | undefined;
+    readonly color: DrawingColor;
+}
+
+/**
+ * 倒影（`a:reflection`，ECMA-376 Part 1 §20.1.8.50）。
+ * 半径和距离为 EMU，角度为 1/60000 度，缩放、不透明度和位置以千分之一百分点表示。
+ * @public
+ */
+export interface DrawingReflection {
+    readonly blurRad: number | undefined;
+    readonly dist: number | undefined;
+    readonly dir: number | undefined;
+    readonly sx: number | undefined;
+    readonly sy: number | undefined;
+    readonly kx: number | undefined;
+    readonly ky: number | undefined;
+    readonly algn: (typeof RECT_ALIGNMENTS)[number] | undefined;
+    readonly rotWithShape: boolean | undefined;
+    readonly stA: number | undefined;
+    readonly stPos: number | undefined;
+    readonly endA: number | undefined;
+    readonly endPos: number | undefined;
+    readonly fadeDir: number | undefined;
+}
+
 /**
  * 发光（`a:glow`，ECMA-376 Part 1 §20.1.8.32）。半径以 EMU 表示，省略时保留 undefined。
  * @public
@@ -62,13 +117,17 @@ export interface DrawingSoftEdge {
 }
 
 /**
- * 绘图效果列表（`a:effectLst`）。其他效果内容可从所属 Part 的 XML Tree 查看。
+ * 绘图效果列表（`a:effectLst`）。与效果图（`a:effectDag`）互斥。
  * @public
  */
 export interface DrawingEffectList {
+    readonly blur: DrawingBlur | undefined;
+    readonly fillOverlay: DrawingFillOverlay | undefined;
     readonly glow: DrawingGlow | undefined;
     readonly innerShdw: DrawingInnerShadow | undefined;
     readonly outerShdw: DrawingOuterShadow | undefined;
+    readonly prstShdw: DrawingPresetShadow | undefined;
+    readonly reflection: DrawingReflection | undefined;
     readonly softEdge: DrawingSoftEdge | undefined;
 }
 
@@ -83,17 +142,21 @@ const EFFECT_ORDER = [
     'softEdge',
 ];
 
-/** 在 a:effectLst 开始标签处读取效果列表，复用宿主错误码与路径。 @public */
-export function readDrawingEffectList(
+export function readEffectList(
     r: XmlReader,
     dmlNs: string,
     errorCode: DrawingMlErrorCode,
     partPath: string,
+    readFill: typeof readDrawingFill,
 ): DrawingEffectList {
+    let blur: DrawingBlur | undefined;
+    let fillOverlay: DrawingFillOverlay | undefined;
     let previous = -1;
     let glow: DrawingGlow | undefined;
     let innerShdw: DrawingInnerShadow | undefined;
     let outerShdw: DrawingOuterShadow | undefined;
+    let prstShdw: DrawingPresetShadow | undefined;
+    let reflection: DrawingReflection | undefined;
     let softEdge: DrawingSoftEdge | undefined;
     r.readChildren((child) => {
         if (child.namespace !== dmlNs) return;
@@ -106,7 +169,12 @@ export function readDrawingEffectList(
             );
         }
         previous = index;
-        if (child.name === 'glow') {
+        if (child.name === 'blur' || child.name === 'fillOverlay') {
+            const effect = readBlipEffect(r, child, dmlNs, errorCode, partPath, readFill);
+            if (effect.type === 'blur') blur = { rad: effect.rad, grow: effect.grow };
+            else if (effect.type === 'fillOverlay')
+                fillOverlay = { blend: effect.blend, fill: effect.fill };
+        } else if (child.name === 'glow') {
             const raw = child.attr('rad');
             glow = {
                 rad:
@@ -122,6 +190,20 @@ export function readDrawingEffectList(
             };
         } else if (child.name === 'outerShdw') {
             outerShdw = readOuterShadow(r, child, dmlNs, errorCode, partPath);
+        } else if (child.name === 'prstShdw') {
+            const prst = readToken(child, 'prst', PRESET_SHADOWS, errorCode, partPath);
+            if (prst === undefined)
+                throw new DrawingMlError(errorCode, `Missing prst on <a:prstShdw> in ${partPath}`, {
+                    path: partPath,
+                });
+            prstShdw = {
+                prst,
+                ...readShadowOffset(child, errorCode, partPath),
+                color: readDrawingColor(r, dmlNs, 'a:prstShdw', errorCode, partPath),
+            };
+        } else if (child.name === 'reflection') {
+            reflection = readReflection(child, dmlNs, errorCode, partPath);
+            readEmptyEffect(r, child, dmlNs, errorCode, partPath);
         } else if (child.name === 'softEdge') {
             const raw = child.attr('rad');
             if (raw === undefined)
@@ -131,30 +213,31 @@ export function readDrawingEffectList(
             softEdge = {
                 rad: parsePositiveCoordinate(raw, '<a:softEdge rad>', errorCode, partPath),
             };
-            r.readChildren((sub) => {
-                if (sub.namespace === dmlNs)
-                    throw new DrawingMlError(
-                        errorCode,
-                        `Unexpected <a:${sub.name}> in <a:softEdge> in ${partPath}`,
-                        { path: partPath },
-                    );
-            });
+            readEmptyEffect(r, child, dmlNs, errorCode, partPath);
         }
     });
-    return { glow, innerShdw, outerShdw, softEdge };
+    return { blur, fillOverlay, glow, innerShdw, outerShdw, prstShdw, reflection, softEdge };
 }
 
 function readShadowAttributes(tag: XmlStartTag, errorCode: DrawingMlErrorCode, partPath: string) {
-    function coordinate(name: 'blurRad' | 'dist') {
-        const raw = tag.attr(name);
-        return raw === undefined
-            ? undefined
-            : parsePositiveCoordinate(raw, `<a:${tag.name} ${name}>`, errorCode, partPath);
-    }
+    const blurRad = tag.attr('blurRad');
+    return {
+        blurRad:
+            blurRad === undefined
+                ? undefined
+                : parsePositiveCoordinate(blurRad, `<a:${tag.name} blurRad>`, errorCode, partPath),
+        ...readShadowOffset(tag, errorCode, partPath),
+    };
+}
+
+function readShadowOffset(tag: XmlStartTag, errorCode: DrawingMlErrorCode, partPath: string) {
+    const dist = tag.attr('dist');
     const dir = tag.attr('dir');
     return {
-        blurRad: coordinate('blurRad'),
-        dist: coordinate('dist'),
+        dist:
+            dist === undefined
+                ? undefined
+                : parsePositiveCoordinate(dist, `<a:${tag.name} dist>`, errorCode, partPath),
         dir:
             dir === undefined
                 ? undefined
@@ -162,13 +245,12 @@ function readShadowAttributes(tag: XmlStartTag, errorCode: DrawingMlErrorCode, p
     };
 }
 
-function readOuterShadow(
-    r: XmlReader,
+function readEffectTransform(
     tag: XmlStartTag,
     dmlNs: string,
     errorCode: DrawingMlErrorCode,
     partPath: string,
-): DrawingOuterShadow {
+) {
     function scale(name: 'sx' | 'sy') {
         const raw = tag.attr(name);
         return raw === undefined
@@ -177,7 +259,7 @@ function readOuterShadow(
                   raw,
                   dmlNs === DRAWINGML_MAIN_STRICT_NS,
                   'percentage',
-                  `<a:outerShdw ${name}>`,
+                  `<a:${tag.name} ${name}>`,
                   errorCode,
                   partPath,
               );
@@ -186,7 +268,14 @@ function readOuterShadow(
         const raw = tag.attr(name);
         return raw === undefined
             ? undefined
-            : parseSignedInt(raw, `<a:outerShdw ${name}>`, errorCode, partPath, -5399999, 5399999);
+            : parseSignedInt(
+                  raw,
+                  `<a:${tag.name} ${name}>`,
+                  errorCode,
+                  partPath,
+                  -5399999,
+                  5399999,
+              );
     }
     const rot = tag.attr('rotWithShape');
     return {
@@ -199,7 +288,162 @@ function readOuterShadow(
         rotWithShape:
             rot === undefined
                 ? undefined
-                : parseXmlBoolean(rot, '<a:outerShdw rotWithShape>', errorCode, partPath),
+                : parseXmlBoolean(rot, `<a:${tag.name} rotWithShape>`, errorCode, partPath),
+    };
+}
+
+function readEmptyEffect(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+) {
+    r.readChildren((sub) => {
+        if (sub.namespace === dmlNs)
+            throw new DrawingMlError(
+                errorCode,
+                `Unexpected <a:${sub.name}> in <a:${tag.name}> in ${partPath}`,
+                { path: partPath },
+            );
+    });
+}
+
+function readReflection(
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingReflection {
+    function percentage(name: 'stA' | 'stPos' | 'endA' | 'endPos') {
+        const raw = tag.attr(name);
+        return raw === undefined
+            ? undefined
+            : parsePercentage(
+                  raw,
+                  dmlNs === DRAWINGML_MAIN_STRICT_NS,
+                  'positiveFixedPercentage',
+                  `<a:reflection ${name}>`,
+                  errorCode,
+                  partPath,
+              );
+    }
+    const fadeDir = tag.attr('fadeDir');
+    return {
+        ...readEffectTransform(tag, dmlNs, errorCode, partPath),
+        stA: percentage('stA'),
+        stPos: percentage('stPos'),
+        endA: percentage('endA'),
+        endPos: percentage('endPos'),
+        fadeDir:
+            fadeDir === undefined
+                ? undefined
+                : parsePositiveFixedAngle(fadeDir, '<a:reflection fadeDir>', errorCode, partPath),
+    };
+}
+
+function readOuterShadow(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+): DrawingOuterShadow {
+    return {
+        ...readEffectTransform(tag, dmlNs, errorCode, partPath),
         color: readDrawingColor(r, dmlNs, 'a:outerShdw', errorCode, partPath),
     };
+}
+
+const OTHER_EFFECTS = [
+    'alphaBiLevel',
+    'alphaCeiling',
+    'alphaFloor',
+    'alphaInv',
+    'alphaMod',
+    'alphaModFix',
+    'alphaOutset',
+    'alphaRepl',
+    'biLevel',
+    'blend',
+    'blur',
+    'clrChange',
+    'clrRepl',
+    'duotone',
+    'fill',
+    'fillOverlay',
+    'glow',
+    'grayscl',
+    'hsl',
+    'innerShdw',
+    'lum',
+    'prstShdw',
+    'reflection',
+    'relOff',
+    'softEdge',
+    'tint',
+    'xfrm',
+] as const;
+
+/** 效果图中的声明。其他效果仅保留种类，载荷见所属部件的 XML。 @public */
+export type DrawingEffectNode =
+    | { readonly type: 'cont'; readonly container: DrawingEffectContainer }
+    | { readonly type: 'effect'; readonly ref: string }
+    | { readonly type: 'outerShdw'; readonly shadow: DrawingOuterShadow }
+    | { readonly type: (typeof OTHER_EFFECTS)[number] };
+
+/** 效果图或嵌套容器，保留原始名称与引用顺序，不计算效果。 @public */
+export interface DrawingEffectContainer {
+    readonly type: 'sib' | 'tree' | undefined;
+    readonly name: string | undefined;
+    readonly effects: readonly DrawingEffectNode[];
+}
+
+const MAX_CONTAINER_DEPTH = 32;
+export function readEffectContainer(
+    r: XmlReader,
+    tag: XmlStartTag,
+    dmlNs: string,
+    errorCode: DrawingMlErrorCode,
+    partPath: string,
+    depth = 0,
+): DrawingEffectContainer {
+    const fail = (reason: string): never => {
+        throw new DrawingMlError(errorCode, `${reason} in ${partPath}`, { path: partPath });
+    };
+    if (depth > MAX_CONTAINER_DEPTH)
+        fail(`Effect container nesting exceeds ${MAX_CONTAINER_DEPTH}`);
+    const type = readToken(tag, 'type', ['sib', 'tree'] as const, errorCode, partPath);
+    const name = tag.attr('name');
+    const effects: DrawingEffectNode[] = [];
+    r.readChildren((child) => {
+        if (child.namespace !== dmlNs) return;
+        switch (child.name) {
+            case 'cont':
+                effects.push({
+                    type: 'cont',
+                    container: readEffectContainer(r, child, dmlNs, errorCode, partPath, depth + 1),
+                });
+                break;
+            case 'effect': {
+                const ref = child.attr('ref') ?? fail('Missing ref on <a:effect>');
+                readEmptyEffect(r, child, dmlNs, errorCode, partPath);
+                effects.push({ type: 'effect', ref });
+                break;
+            }
+            case 'outerShdw':
+                effects.push({
+                    type: 'outerShdw',
+                    shadow: readOuterShadow(r, child, dmlNs, errorCode, partPath),
+                });
+                break;
+            default: {
+                const kind =
+                    OTHER_EFFECTS.find((key) => key === child.name) ??
+                    fail(`Unexpected <a:${child.name}> in <a:${tag.name}>`);
+                effects.push({ type: kind });
+            }
+        }
+    });
+    return { type, name, effects };
 }

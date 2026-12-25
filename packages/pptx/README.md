@@ -125,7 +125,8 @@ if (slide) {
     console.log(slide.parts.slide.timing?.bldLst);
     console.log(slide.parts.slide.timing?.tnLst);
     // Inspect the tag reference on this canvas
-    console.log(slide.parts.slide.cSld.custDataLst?.tags?.rId);
+    const ref = slide.parts.slide.cSld.custDataLst?.tags;
+    if (ref) console.log(pres.parts.tags(slide.parts.slide.rawPart, ref.rId).tags);
 }
 // Modern comment authors only. Legacy commentAuthors is a separate relationship.
 console.log(pres.parts.authors()?.authors.length);
@@ -151,12 +152,13 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/presProps.xml` | `pres.parts.presentationProperties()` | `PresentationPropertiesPart` |
 | `ppt/comments/comment*.xml` | `slide.parts.legacyComments()` | `LegacyCommentsPart` |
 | `ppt/commentAuthors.xml` | `pres.parts.legacyCommentAuthors()` | `LegacyCommentAuthorsPart` |
+| `ppt/tags/tag*.xml` | `pres.parts.tags(source, rId)` | `TagsPart` |
 | `ppt/comments/modernComment*.xml` | `slide.parts.modernComments()` | `ModernCommentsPart` |
 | `ppt/authors.xml` | `pres.parts.authors()` | `AuthorsPart` |
 | `ppt/viewProps.xml` | `pres.parts.viewProperties()` | `ViewPropertiesPart` |
 | `ppt/tableStyles.xml` | `pres.parts.tableStyles()` | `TableStylesPart` |
 | `ppt/theme/theme*.xml` | `pres.parts.theme()` / `slide.parts.theme()` | `ThemePart` |
-| `ppt/theme/themeOverride*.xml` | `slide.parts.themeOverride()` / `slide.parts.slideLayoutThemeOverride()` / `slide.parts.notesSlideThemeOverride()` | `ThemeOverridePart` |
+| `ppt/theme/themeOverride*.xml` | `slide.parts.themeOverride()` / `slide.parts.slideLayoutThemeOverride()` / `slide.parts.notesSlideThemeOverride()` / `pres.parts.chartThemeOverride(chart)` | `ThemeOverridePart` |
 | `ppt/theme/theme*.xml` | `pres.parts.notesMasterTheme()` / `slide.parts.notesMasterTheme()` / `pres.parts.handoutMasterTheme()` | `ThemePart` |
 | `ppt/diagrams/layout*.xml` | `slide.parts.diagramLayouts()` | `DiagramLayoutPart` |
 | `ppt/diagrams/colors*.xml` | `slide.parts.diagramColors()` | `DiagramColorsPart` |
@@ -165,9 +167,11 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/diagrams/data*.xml` | `slide.parts.diagramData()` | `DiagramDataPart` |
 | `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
 | `ppt/charts/chartEx*.xml` | `slide.parts.chartExs()` | `ChartExPart` |
+| `ppt/drawings/drawing*.xml` | `pres.parts.chartDrawing(chart)` | `ChartDrawingPart` |
 | `ppt/embeddings/*` (chart data) | `pres.parts.chartExternalData(chart)` | OPC `Part` |
 | `ppt/charts/style*.xml` | `pres.parts.chartStyle(chart)` | `ChartStylePart` |
 | `ppt/charts/colors*.xml` | `pres.parts.chartColorStyle(chart)` | `ChartColorStylePart` |
+| Embedded image by relationship | `pres.parts.embeddedImage(source, rId)` | OPC `Part` |
 | `ppt/media/*` (embedded pictures) | `slide.parts.embeddedPictures()` | OPC `Part` |
 | `ppt/media/*` (embedded SVGs) | `slide.parts.embeddedSvgPictures()` | OPC `Part` |
 | `ppt/media/*` (shape audio and video) | `slide.parts.shapeMedia()` | OPC `Part` |
@@ -191,14 +195,15 @@ Also re-exports `drawingTextBodyToPlainText`.
 - **MCE branch folding**: `slide.objects()` expands only the effective branch matched by supported namespaces (the slide's Transitional / Strict core namespaces plus ChartEx `cx` and `cx1`); `Choice` branches requiring other namespaces (such as `cx2`) are skipped and fall back to `Fallback`. Inspect `slide.parts.slide.cSld.spTree`, `slide.parts.charts()`, or `slide.parts.chartExs()` for all raw branches.
 - **No fallback or override merging for themes and masters**: `slide.parts.theme()` follows `slide → slideLayout → slideMaster → theme` without falling back to `pres.parts.theme()` or merging `themeOverride`. Likewise, `slide.parts.notesMaster()` follows only the slide's notes slide without falling back to the presentation's `notesMasterId`.
 - **Omitted vs. default values**: Omitted optional attributes remain `undefined` in Part Models (for example, check `shape.partModel.cNvSpPr.txBox` to distinguish omitted vs. explicit `false`). Placeholder inheritance and theme-color resolution are not computed.
-- **Unmodeled payloads**: Use the declaring part’s relationship table to inspect targets referenced by `custDataLst`.
+- **User-defined tags**: Pass the declaring part’s `rawPart` and `tags.rId` to `pres.parts.tags`. The list preserves order and duplicate names. For `custData`, only the relationship ID is modeled.
+- **Single embedded image**: Pass the declaring part’s `rawPart` and the blip’s `embed` ID to `pres.parts.embeddedImage`, including for master and layout fills. An invalid source or internal image reference raises `PptxError('INVALID_IMAGE')`. The returned OPC part is not decoded.
 
 ## Error Handling
 
 Malformed structures, broken relationships, and missing targets fail fast with typed errors:
 
 - **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, presentation properties, view properties, slides, layouts, masters, notes slides, legacy and modern comments and their authors, and canvas object dereferencing). `DrawingMlError` raised while parsing embedded font attributes, legacy comment positions, modern comment positions and text, animation colors, timing percentages, graphical animation targets and builds, view geometry, presentation property colors, canvas objects, or text styles is wrapped into the host Part's `PptxError` with `cause`.
-- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, diagram, and chart entry points (`theme()`, `themeOverride()`, `slideLayoutThemeOverride()`, `notesSlideThemeOverride()`, `notesMasterTheme()`, `handoutMasterTheme()`, `tableStyles()`, `diagramData()`, `diagramDrawings()`, `diagramLayouts()`, `diagramColors()`, `diagramQuickStyles()`, `charts()`, `chartExs()`, `chartStyle()`, `chartColorStyle()`, `chartExternalData()`, `frame.chart()`, `frame.chartEx()`).
+- **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, diagram, and chart entry points (`theme()`, `themeOverride()`, `slideLayoutThemeOverride()`, `notesSlideThemeOverride()`, `chartDrawing()`, `chartThemeOverride()`, `notesMasterTheme()`, `handoutMasterTheme()`, `tableStyles()`, `diagramData()`, `diagramDrawings()`, `diagramLayouts()`, `diagramColors()`, `diagramQuickStyles()`, `charts()`, `chartExs()`, `chartStyle()`, `chartColorStyle()`, `chartExternalData()`, `frame.chart()`, `frame.chartEx()`).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.
 

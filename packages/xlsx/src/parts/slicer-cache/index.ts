@@ -3,7 +3,6 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 import { X14, X15 } from '../../common/namespace.js';
 import { createXmlPartBase } from '../../common/part-base.js';
-import { readExtensionChild } from '../shared/ext-lst.js';
 import { SlicerReader } from '../shared/slicer-reader.js';
 import { readData, readSortOptions } from './data.js';
 import type {
@@ -11,6 +10,7 @@ import type {
     SlicerCacheExtension,
     TableSlicerCacheExtension,
 } from './model.js';
+import { isAlternate, readAdditionalTables, readHidden } from './olap.js';
 
 function readPivotTables(reader: SlicerReader) {
     return reader.leafList('pivotTable', (tag) => ({
@@ -39,16 +39,43 @@ function readTableSlicerCache(
 function readExtension(
     reader: SlicerReader,
     uri: string | undefined,
-): SlicerCacheExtension | undefined {
-    if (uri?.toUpperCase() !== '{2F2917AC-EB37-4324-AD4E-5DD8C200BD13}') return;
-    return readExtensionChild(
-        reader.r,
-        X15,
-        'tableSlicerCache',
-        reader.path,
-        (tag) => readTableSlicerCache(reader, tag, uri),
-        reader.code,
-    );
+): SlicerCacheExtension | null | undefined {
+    if (uri === undefined) return;
+    switch (uri.toUpperCase()) {
+        case '{2F2917AC-EB37-4324-AD4E-5DD8C200BD13}':
+            return payload(reader, 'tableSlicerCache', (tag) =>
+                readTableSlicerCache(reader, tag, uri),
+            );
+        case '{470722E0-AACD-4C17-9CDC-17EF765DBC7E}':
+            return payload(reader, 'slicerCacheHideItemsWithNoData', (tag) =>
+                readHidden(reader, tag, uri),
+            );
+        case '{03082B11-2C62-411C-B77F-237D8FCFBE4C}':
+            return payload(reader, 'slicerCachePivotTables', () =>
+                readAdditionalTables(reader, uri),
+            );
+    }
+}
+
+function payload(
+    reader: SlicerReader,
+    name: Exclude<SlicerCacheExtension['type'], 'unknown'>,
+    read: (tag: XmlStartTag) => SlicerCacheExtension,
+): SlicerCacheExtension | null {
+    let result: SlicerCacheExtension | undefined;
+    let alternate = false;
+    reader.r.readChildren((tag) => {
+        if (isAlternate(tag)) {
+            alternate = true;
+            return;
+        }
+        if (result || tag.namespace !== X15 || tag.name !== name)
+            reader.invalid(`Expected one x15:${name}`);
+        result = read(tag);
+    });
+    if (result) return result;
+    if (alternate) return null;
+    reader.invalid(`Missing x15:${name}`);
 }
 
 export function parseSlicerCachePart(part: Part): SlicerCacheDefinitionPart {
@@ -63,14 +90,18 @@ export function parseSlicerCachePart(part: Part): SlicerCacheDefinitionPart {
         const sourceName = reader.requiredText(root, 'sourceName');
         const uid = reader.uid(root);
         let tables: SlicerCacheDefinitionPart['pivotTables'] | undefined;
+        let hasData = false;
         let data: SlicerCacheDefinitionPart['data'];
         let extLst: SlicerCacheDefinitionPart['extLst'] | undefined;
         r.readChildren((tag) => {
+            if (isAlternate(tag)) return;
             if (tag.namespace !== X14 || extLst)
                 reader.invalid('Unexpected slicerCacheDefinition child');
-            if (tag.name === 'pivotTables' && !tables && !data) tables = readPivotTables(reader);
-            else if (tag.name === 'data' && !data) data = readData(reader);
-            else if (tag.name === 'extLst')
+            if (tag.name === 'pivotTables' && !tables && !hasData) tables = readPivotTables(reader);
+            else if (tag.name === 'data' && !hasData) {
+                hasData = true;
+                data = readData(reader);
+            } else if (tag.name === 'extLst')
                 extLst = reader.readExtensions((uri) => readExtension(reader, uri));
             else reader.invalid('Unexpected or out-of-order slicerCacheDefinition child');
         });

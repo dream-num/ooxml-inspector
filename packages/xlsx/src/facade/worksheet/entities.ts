@@ -1,5 +1,5 @@
 import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
-import type { Part } from '@ooxml-inspector/opc';
+import type { TimelinesPart } from '../../parts/timelines/model.js';
 
 import type { CommentsPart, SheetComment } from '../../parts/comments/index.js';
 import type { DrawingPart } from '../../parts/drawing/index.js';
@@ -42,8 +42,6 @@ export interface WorksheetParts {
     tables(): readonly TablePart[];
     /** 按 tableSingleCells 隐式关系读取单格 XML 绑定，无关系返回 undefined，独立于表格和工作簿映射。 */
     singleXmlCells(): SingleXmlCellsPart | undefined;
-    /** 按工作表 customPr 声明顺序返回原始部件，保留重复引用。无声明返回空数组，关系损坏在访问时报告。 */
-    customProperties(): readonly Part[];
     /** 按工作表关系的文档顺序读取并缓存透视表定义。 */
     pivotTables(): readonly PivotTablePart[];
     /** 先按工作表关系顺序，再按 tableParts 引用顺序读取查询表，保留重复位置。 */
@@ -56,10 +54,16 @@ export interface WorksheetParts {
     drawing(): DrawingPart | undefined;
     /** 沿工作表 legacyDrawing 按需读取传统绘图。无引用返回 undefined，关系或目标结构错误在访问时报告。 */
     legacyDrawing(): VmlDrawingPart | undefined;
+    /** 沿 drawingHF 读取页眉页脚绘图。无直接引用返回 undefined，关系与目标错误在访问时报告。 */
+    drawingHF(): DrawingPart | undefined;
+    /** 沿 legacyDrawingHF 读取页眉页脚 VML。无直接引用返回 undefined，关系与目标错误在访问时报告。 */
+    legacyDrawingHF(): VmlDrawingPart | undefined;
     /** 按锚点顺序按需流式解析并缓存工作表绘图内各分支引用的普通图表 Part。 */
     charts(): readonly ChartPart[];
     /** 按 slicerList 的引用顺序读取视图 Part。每份 Part 可包含多个切片器。 */
     slicers(): readonly SlicersPart[];
+    /** 按工作表扩展的引用顺序加载时间线部件，保留重复位置。 */
+    timelines(): readonly TimelinesPart[];
     /** 按控件声明顺序读取所有表单属性，包含选择和回退分支，跳过嵌入控件持久化关系。 */
     formControlProperties(): readonly FormControlPropertiesPart[];
     /** 只读取指定 control.rId 的表单属性。未声明或指向嵌入控件持久化关系时返回 undefined。 */

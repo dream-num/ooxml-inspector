@@ -19,7 +19,10 @@ export function reference(raw: string) {
     return parseCellRange(raw) ? raw : undefined;
 }
 
-export type PivotErrorCode = 'INVALID_PIVOT_TABLE' | 'INVALID_PIVOT_CACHE_DEFINITION';
+export type PivotErrorCode =
+    | 'INVALID_WORKSHEET'
+    | 'INVALID_PIVOT_TABLE'
+    | 'INVALID_PIVOT_CACHE_DEFINITION';
 
 export function invalid(
     path: string,

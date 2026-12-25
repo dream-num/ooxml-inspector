@@ -35,3 +35,6 @@ export function isOfficeRelType(relType: string, shortType: string): boolean {
 
 export const X14 = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main';
 export const X15 = 'http://schemas.microsoft.com/office/spreadsheetml/2010/11/main';
+
+export const FEATURE_PROPERTY_NS =
+    'http://schemas.microsoft.com/office/spreadsheetml/2022/featurepropertybag';

@@ -48,6 +48,7 @@ function deck(changes: Record<string, string> = {}, strict = false) {
             (changes.masterRefs ??
                 rel('a', 'slideMaster', 'ma.xml') + rel('b', 'slideMaster', 'mb.xml')) +
             (changes.presentationTheme ?? rel('p', 'theme', 'ta.xml')) +
+            (changes.tagsRel ?? '') +
             (changes.authorsRel ?? '') +
             (changes.viewRel ?? '') +
             (changes.propsRel ?? '') +
@@ -500,5 +501,94 @@ describe('嵌入字体关系', () => {
         const pres = fonts(first + second);
         expect(pres.presentation.embeddedFontLst).toHaveLength(2);
         retry(pres.embeddedFonts, 'INVALID_PRESENTATION');
+    });
+});
+
+describe('用户定义标签', () => {
+    it.each([true, false])('区分同名关系并按目标复用，Strict=%s', (strict) => {
+        const { pres, slide } = deck(
+            {
+                tagsRel: rel('u', 'tags', 'CUSTOM.XML'),
+                slideExtras: rel('u', 'tags', 'other.xml') + rel('v', 'tags', 'custom.xml'),
+                custom: xml(
+                    'tagLst',
+                    '<p:tag name=" x " val=""/><z:tag xmlns:z="urn:test"/><p:tag name=" x " val=" &amp; "/><p:tag name="" val="3"/>',
+                    '',
+                    strict,
+                ),
+                other: xml('tagLst', '', '', strict),
+            },
+            strict,
+        );
+        const tags = pres.tags(pres.presentation.rawPart, 'u');
+        expect(tags.tags).toEqual([
+            { name: ' x ', val: '' },
+            { name: ' x ', val: ' & ' },
+            { name: '', val: '3' },
+        ]);
+        expect(pres.tags(slide.slide.rawPart, 'u').tags).toEqual([]);
+        expect(pres.tags(slide.slide.rawPart, 'v')).toBe(tags);
+        retry(() => pres.tags(deck().pres.presentation.rawPart, 'u'), 'INVALID_TAGS');
+    });
+    it.each([
+        '',
+        rel('u', 'other', 'custom.xml'),
+        rel('u', 'tags', 'missing.xml'),
+        rel('u', 'tags', 'https://example.org/u', true),
+    ])('访问时拒绝错误关系 %s', (tagsRel) => {
+        const { pres } = deck({ tagsRel, custom: xml('tagLst', '') });
+        retry(() => pres.tags(pres.presentation.rawPart, 'u'), 'INVALID_TAGS');
+    });
+    it.each([
+        xml('tags', ''),
+        '<tagLst/>',
+        ...[
+            '<p:tag val="x"/>',
+            '<p:tag name="x"/>',
+            '<p:no/>',
+            '<a:no/>',
+            '<p:tag name="" val=""><p:no/></p:tag>',
+        ].map((body) => xml('tagLst', body)),
+    ])('访问时拒绝非法标签 %s', (custom) => {
+        const { pres } = deck({ tagsRel: rel('u', 'tags', 'custom.xml'), custom });
+        retry(() => pres.tags(pres.presentation.rawPart, 'u'), 'INVALID_TAGS');
+    });
+});
+
+describe('按声明来源定位嵌入图片', () => {
+    it.each([true, false])('母版与版式的相同 ID 互相独立，Strict=%s', (strict) => {
+        const { pres, slide, presentation } = deck(
+            {
+                masterTheme: rel('img', 'image', 'CUSTOM.XML'),
+                layoutOverride:
+                    rel('img', 'image', 'other.xml') + rel('also', 'image', 'custom.xml'),
+                custom: 'not xml',
+                other: 'not xml',
+            },
+            strict,
+        );
+        const master = slide.slideMaster();
+        const layout = slide.slideLayout();
+        if (!master || !layout) expect.fail('缺少母版或版式');
+        const image = pres.embeddedImage(master.rawPart, 'img');
+        expect(image.path).toBe('/custom.xml');
+        expect(pres.embeddedImage(layout.rawPart, 'img')).toBe(
+            presentation.rawPackage.part('/other.xml'),
+        );
+        expect(pres.embeddedImage(layout.rawPart, 'also')).toBe(image);
+        const foreign = deck({ slideExtras: rel('img', 'image', 'custom.xml') }).slide.slide
+            .rawPart;
+        retry(() => pres.embeddedImage(foreign, 'img'), 'INVALID_IMAGE');
+    });
+    it.each([
+        ['', '/s.xml'],
+        [rel('x', 'tags', 'custom.xml'), '/s.xml'],
+        [rel('x', 'image', 'https://example.org/test', true), '/s.xml'],
+        [rel('x', 'image', 'missing.png'), '/missing.png'],
+    ])('访问时拒绝无效目标 %#', (slideExtras, path) => {
+        const { pres, slide } = deck({ slideExtras });
+        expect(() => pres.embeddedImage(slide.slide.rawPart, 'x')).toThrowError(
+            expect.objectContaining({ code: 'INVALID_IMAGE', path }),
+        );
     });
 });

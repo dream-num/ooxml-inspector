@@ -4,16 +4,23 @@ import { isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
 import {
     parseSignedInt,
+    parseUnrestrictedXmlDouble,
     parseUnsignedInt,
     parseXmlBoolean,
     parseXmlDouble,
 } from '../../common/xml-attr.js';
 import { parseHexRgb } from '../styles/color.js';
+import { MC_NS } from './mce.js';
+import { xmlToken } from './pivot-attributes.js';
 import {
+    cacheBool,
+    cacheInt,
+    cacheUint,
     dateTime,
     invalid,
     optionalAttr,
     readLeaf,
+    readTupleLeaf,
     requiredText,
 } from './pivot-cache-attributes.js';
 import type { PivotCacheErrorCode } from './pivot-cache-attributes.js';
@@ -62,28 +69,38 @@ export interface PivotSharedItemFormatting {
     }[];
 }
 
+// 元组缓存的字段和层次索引互斥。其他共享项沿用各自的既有读取规则。
 export function readPivotItem(
     r: XmlReader,
     tag: XmlStartTag,
     path: string,
     code: PivotCacheErrorCode,
+    host?: 'tupleCache',
 ): PivotSharedItem {
+    const tupleCache = host === 'tupleCache';
+    const boolean = tupleCache ? cacheBool : parseXmlBoolean;
+    const uint = tupleCache ? cacheUint : parseUnsignedInt;
     const attr = optionalAttr(tag, path, code);
     const type = tag.name;
     const x: { v: number | undefined }[] = [];
     const tpls: PivotSharedItemFormatting['tpls'][number][] = [];
     const common = {
-        u: attr('u', parseXmlBoolean),
-        f: attr('f', parseXmlBoolean),
+        u: attr('u', boolean),
+        f: attr('f', boolean),
         c: attr('c', decodeXstring),
-        cp: attr('cp', parseUnsignedInt),
+        cp: attr('cp', uint),
         x,
     };
     r.readChildren((child) => {
         if (!isSpreadsheetNs(child.namespace)) return;
+        if (tupleCache && child.namespace !== tag.namespace)
+            throw invalid(path, 'Mixed tuple entry namespaces', code);
         if (child.name === 'x') {
-            x.push({ v: optionalAttr(child, path, code)('v', parseSignedInt) });
-            readLeaf(r, child, path, code);
+            x.push({
+                v: optionalAttr(child, path, code)('v', tupleCache ? cacheInt : parseSignedInt),
+            });
+            if (tupleCache) readTupleLeaf(r, child, path);
+            else readLeaf(r, child, path, code);
         } else if (
             child.name === 'tpls' &&
             type !== 'b' &&
@@ -91,7 +108,7 @@ export function readPivotItem(
             !x.length &&
             (type !== 'e' || !tpls.length)
         ) {
-            tpls.push(readTuples(r, child, path, code));
+            tpls.push(readTuples(r, child, path, code, host));
         } else throw invalid(path, `Unexpected <${child.name}> in <${type}>`, code);
     });
     if (type === 'b') {
@@ -106,13 +123,13 @@ export function readPivotItem(
     }
     const color = (v: string) => parseHexRgb(v, path, type, code);
     const format = {
-        in: attr('in', parseUnsignedInt),
-        bc: attr('bc', color),
-        fc: attr('fc', color),
-        i: attr('i', parseXmlBoolean),
-        un: attr('un', parseXmlBoolean),
-        st: attr('st', parseXmlBoolean),
-        b: attr('b', parseXmlBoolean),
+        in: attr('in', uint),
+        bc: attr('bc', tupleCache ? xmlToken(color) : color),
+        fc: attr('fc', tupleCache ? xmlToken(color) : color),
+        i: attr('i', boolean),
+        un: attr('un', boolean),
+        st: attr('st', boolean),
+        b: attr('b', boolean),
         tpls,
     };
     if (type === 'm') {
@@ -120,7 +137,7 @@ export function readPivotItem(
         return { ...common, ...format, type };
     }
     if (type === 'n') {
-        const v = attr('v', parseXmlDouble);
+        const v = attr('v', tupleCache ? parseUnrestrictedXmlDouble : parseXmlDouble);
         if (v === undefined) throw invalid(path, 'Missing v on <n>', code);
         return { ...common, ...format, type, v };
     }
@@ -129,22 +146,36 @@ export function readPivotItem(
     throw invalid(path, `Unexpected pivot cache item <${type}>`, code);
 }
 
-function readTuples(r: XmlReader, tag: XmlStartTag, path: string, code: PivotCacheErrorCode) {
-    const c = optionalAttr(tag, path, code)('c', parseUnsignedInt);
+export function readTuples(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    code: PivotCacheErrorCode,
+    host?: 'tupleCache',
+) {
+    const tupleCache = host === 'tupleCache';
+    const uint = tupleCache ? cacheUint : parseUnsignedInt;
+    const c = optionalAttr(tag, path, code)('c', uint);
+    let alternate = false;
     const tpl: PivotSharedItemFormatting['tpls'][number]['tpl'][number][] = [];
     r.readChildren((child) => {
+        if (tupleCache && child.namespace === MC_NS && child.name === 'AlternateContent')
+            alternate = true;
         if (!isSpreadsheetNs(child.namespace)) return;
+        if (tupleCache && child.namespace !== tag.namespace)
+            throw invalid(path, 'Mixed tuple namespaces', code);
         if (child.name !== 'tpl') throw invalid(path, 'Expected <tpl> in <tpls>', code);
         const attr = optionalAttr(child, path, code);
-        const item = attr('item', parseUnsignedInt);
+        const item = attr('item', uint);
         if (item === undefined) throw invalid(path, 'Missing item on <tpl>', code);
-        tpl.push({
-            fld: attr('fld', parseUnsignedInt),
-            hier: attr('hier', parseUnsignedInt),
-            item,
-        });
-        readLeaf(r, child, path, code);
+        const fld = attr('fld', uint);
+        const hier = attr('hier', uint);
+        if (tupleCache && fld !== undefined && hier !== undefined)
+            throw invalid(path, 'Conflicting fld and hier on <tpl>', code);
+        tpl.push({ fld, hier, item });
+        if (tupleCache) readTupleLeaf(r, child, path);
+        else readLeaf(r, child, path, code);
     });
-    if (!tpl.length) throw invalid(path, 'Empty <tpls>', code);
+    if (!tpl.length && !alternate) throw invalid(path, `Empty <${tag.name}>`, code);
     return { c, tpl };
 }

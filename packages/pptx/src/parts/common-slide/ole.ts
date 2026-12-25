@@ -3,7 +3,12 @@ import { PRESENTATION_STRICT_NS } from '../../common/namespace.js';
 import { parseSignedInt, trimXmlWs } from '../../common/xml-attr.js';
 import { MC_NS, checkBranchAttributes, isAlternate, readRequires } from '../shared/alternate.js';
 import type { SlideContext } from './context.js';
-import type { PictureObject, SlideOleAlternateContent, SlideOleObject } from './types.js';
+import type {
+    PictureObject,
+    SlideControl,
+    SlideOleAlternateContent,
+    SlideOleObject,
+} from './types.js';
 
 export type ReadPreview = (tag: XmlStartTag) => PictureObject;
 const MAX_DEPTH = 32;
@@ -31,6 +36,52 @@ function readSource(ctx: SlideContext, tag: XmlStartTag): SlideOleObject['source
         : { type: 'link', updateAutomatic: ctx.bool(tag, 'updateAutomatic'), extLst };
 }
 
+function previewSize(ctx: SlideContext, tag: XmlStartTag, key: string) {
+    const raw = tag.attr(key);
+    if (raw === undefined) return undefined;
+    const value = parseSignedInt(raw);
+    if (value === undefined || value < 0) ctx.fail(`Invalid ${tag.name}/@${key}`);
+    return value;
+}
+
+/** p:control 与 p:oleObj 共用 AG_Ole 属性组，控件不要求 embed/link 子项。 */
+export function readControls(ctx: SlideContext, readPreview: ReadPreview): readonly SlideControl[] {
+    const controls: SlideControl[] = [];
+    ctx.r.readChildren((tag) => {
+        if (tag.namespace !== ctx.pmlNs) return;
+        if (tag.name !== 'control') ctx.fail(`Unexpected <${tag.name}> in controls`);
+        const spid = tag.attr('spid');
+        if (ctx.pmlNs === PRESENTATION_STRICT_NS && spid !== undefined)
+            ctx.fail('Unexpected spid on Strict control');
+        let pic: PictureObject | undefined;
+        let extLst: SlideControl['extLst'];
+        ctx.sequence(
+            tag,
+            ['extLst', 'pic'],
+            (child, key) => {
+                if (key === 'pic') pic = readPreview(child);
+                else {
+                    if (child.attr('mod') !== undefined)
+                        ctx.fail('Unexpected mod on control extLst');
+                    extLst = ctx.extensions();
+                }
+            },
+            { pmlOnly: true },
+        );
+        controls.push({
+            spid,
+            name: tag.attr('name'),
+            showAsIcon: ctx.bool(tag, 'showAsIcon'),
+            rId: tag.attr('id', ctx.relNs),
+            imgW: previewSize(ctx, tag, 'imgW'),
+            imgH: previewSize(ctx, tag, 'imgH'),
+            extLst,
+            pic,
+        });
+    });
+    return controls;
+}
+
 function readOleObject(
     ctx: SlideContext,
     tag: XmlStartTag,
@@ -41,13 +92,6 @@ function readOleObject(
     const spid = tag.attr('spid');
     if (strict && spid !== undefined) ctx.fail('Unexpected spid on Strict oleObj');
     const rId = tag.attr('id', ctx.relNs);
-    function size(key: string) {
-        const raw = tag.attr(key);
-        if (raw === undefined) return undefined;
-        const value = parseSignedInt(raw);
-        if (value === undefined || value < 0) ctx.fail(`Invalid oleObj/@${key}`);
-        return value;
-    }
     let source: SlideOleObject['source'] | undefined;
     let pic: PictureObject | undefined;
     ctx.sequence(
@@ -78,8 +122,8 @@ function readOleObject(
         progId: tag.attr('progId'),
         showAsIcon: ctx.bool(tag, 'showAsIcon'),
         rId,
-        imgW: size('imgW'),
-        imgH: size('imgH'),
+        imgW: previewSize(ctx, tag, 'imgW'),
+        imgH: previewSize(ctx, tag, 'imgH'),
         source: declaration,
         pic,
     };

@@ -376,6 +376,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
                     activePane: 'bottomRight',
                     state: 'frozen',
                 },
+                pivotSelections: [],
                 selections: [
                     {
                         pane: 'bottomRight',
@@ -3191,5 +3192,412 @@ describe('工作表自定义属性', () => {
                     path: '/xl/worksheets/sheet1.xml',
                 }),
             );
+    });
+});
+
+describe('工作表 OLE 对象', () => {
+    const mc = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+    const xdr = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
+    const strictXdr = 'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing';
+    function read(body: string, strict = false) {
+        const ns = strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+        const rel = strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${ns}" xmlns:d="${strict ? strictXdr : xdr}" xmlns:m="${mc}" xmlns:r="${rel}" xmlns:v="urn:v"><sheetData/>${body}</worksheet>`,
+            ),
+        );
+    }
+    const list = (body: string) => `<oleObjects>${body}</oleObjects>`;
+    const item = (body = '', attrs = 'shapeId="1025" r:id="obj"') =>
+        `<oleObject ${attrs}>${body}</oleObject>`;
+    const alt = (body: string, tail = '') =>
+        `<m:AlternateContent><m:Choice Requires="v">${body}</m:Choice>${tail}</m:AlternateContent>`;
+    const marker =
+        '<d:col>1</d:col><d:colOff>-2pt</d:colOff><d:row>0</d:row><d:rowOff>10</d:rowOff>';
+    const anchor = `<anchor moveWithCells="1"><from>${marker}</from><to>${marker}</to></anchor>`;
+    const props = `<objectPr r:id="preview" defaultSize="0" print="1" uiObject="0" disabled="false" locked="1" autoFill="0" autoLine="1" autoPict="0" macro="A_x0020_B" altText="a_x000D_b" dde="1">${anchor}</objectPr>`;
+    it.each([false, true])('对象、预览与锚点独立声明，Strict=%s', (strict) => {
+        const sheet = read(
+            list(
+                item(
+                    props,
+                    'shapeId="0" progId="a_x0041_" r:id="obj" dvAspect="DVASPECT_ICON" autoLoad="0"',
+                ) +
+                    item('', 'shapeId="4294967295" link="A_x0020_B" oleUpdate="OLEUPDATE_ONCALL"') +
+                    item(),
+            ),
+            strict,
+        );
+        expect(sheet.oleObjects).toMatchObject([
+            {
+                type: 'oleObject',
+                shapeId: 0,
+                progId: 'a_x0041_',
+                rId: 'obj',
+                dvAspect: 'DVASPECT_ICON',
+                autoLoad: false,
+                objectPr: {
+                    rId: 'preview',
+                    defaultSize: false,
+                    print: true,
+                    uiObject: false,
+                    disabled: false,
+                    locked: true,
+                    autoFill: false,
+                    autoLine: true,
+                    autoPict: false,
+                    macro: 'A B',
+                    altText: 'a\rb',
+                    dde: true,
+                    anchor: {
+                        moveWithCells: true,
+                        sizeWithCells: undefined,
+                        from: {
+                            namespace: strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS,
+                            col: 1,
+                            colOff: '-2pt',
+                        },
+                        to: { row: 0, rowOff: 10 },
+                    },
+                },
+            },
+            { shapeId: 4294967295, link: 'A B', oleUpdate: 'OLEUPDATE_ONCALL', rId: undefined },
+            {
+                shapeId: 1025,
+                objectPr: undefined,
+                dvAspect: undefined,
+                autoLoad: undefined,
+                oleUpdate: undefined,
+            },
+        ]);
+        const schema = props.replaceAll(/<(\/?)(from|to)>/g, '<$1d:$2>');
+        expect(read(list(item(schema)), strict).oleObjects[0]).toMatchObject({
+            objectPr: { anchor: { from: { namespace: strict ? strictXdr : xdr } } },
+        });
+    });
+    it('Office 变体属性独立保留，不覆盖标准属性', () => {
+        expect(
+            read(
+                list(
+                    item(
+                        '',
+                        'shapeId="1" ObjectID="ID" Type="Embed" DrawAspect="Icon" dvAspect="DVASPECT_CONTENT"',
+                    ),
+                ),
+            ).oleObjects[0],
+        ).toMatchObject({
+            objectId: 'ID',
+            objectType: 'Embed',
+            drawAspect: 'Icon',
+            dvAspect: 'DVASPECT_CONTENT',
+        });
+    });
+    it('分别保存列表与对象分支，工作表同一分支中的控件不丢失', () => {
+        const nested = alt(item(props), `<m:Fallback>${item()}</m:Fallback>`).replace(
+            'Requires="v"',
+            'xmlns:v="urn:local" Requires="v v"',
+        );
+        const controls = '<controls><control shapeId="2" r:id="ctl"/></controls>';
+        const sheet = read(alt(list(nested) + controls, '<m:Choice Requires="d"/><m:Fallback/>'));
+        expect(sheet.oleObjects).toMatchObject([
+            {
+                type: 'alternateContent',
+                scope: 'oleObjects',
+                choices: [
+                    {
+                        requires: 'v',
+                        requiresNamespaces: ['urn:v'],
+                        oleObjects: [
+                            {
+                                type: 'alternateContent',
+                                scope: 'oleObject',
+                                choices: [
+                                    {
+                                        requires: 'v v',
+                                        requiresNamespaces: ['urn:local', 'urn:local'],
+                                        oleObjects: [{ rId: 'obj', objectPr: { rId: 'preview' } }],
+                                    },
+                                ],
+                                fallback: { oleObjects: [{ rId: 'obj', objectPr: undefined }] },
+                            },
+                        ],
+                    },
+                    { requires: 'd', oleObjects: [] },
+                ],
+                fallback: { oleObjects: [] },
+            },
+        ]);
+        expect(sheet.controls).toMatchObject([
+            {
+                scope: 'controls',
+                choices: [{ controls: [{ rId: 'ctl' }] }, { controls: [] }],
+                fallback: { controls: [] },
+            },
+        ]);
+        expect(read(alt(controls)).oleObjects).toEqual([]);
+        expect(read(alt(list(item()))).controls).toEqual([]);
+        expect(read(alt(list(item()))).oleObjects[0]).toMatchObject({ fallback: undefined });
+        expect(read('<v:oleObjects/>').oleObjects).toEqual([]);
+    });
+    it('对象与工作表列表共用分支深度上限', () => {
+        let entry = item();
+        for (let depth = 0; depth < 31; depth++) entry = alt(entry);
+        expect(read(alt(list(entry))).oleObjects).toHaveLength(1);
+        expect(() => read(alt(list(alt(entry))))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+    it('兼容性分支中原有控件读取不受 OLE 声明的命名空间限制影响', () => {
+        const body = alt(
+            `<controls xmlns="${SPREADSHEET_STRICT_NS}" xmlns:r="${OFFICE_REL_STRICT_NS}"><control shapeId="1" r:id="c"/></controls><oleObjects xmlns="${SPREADSHEET_STRICT_NS}"><oleObject shapeId="1"/></oleObjects>`,
+        );
+        const sheet = read(body);
+        expect(sheet.controls).toMatchObject([{ choices: [{ controls: [{ rId: 'c' }] }] }]);
+        expect(sheet.oleObjects).toEqual([]);
+    });
+
+    const ctl = '<controls><control shapeId="2" r:id="ctl"/></controls>';
+    const either = alt(list(item()), `<m:Fallback>${list(item())}</m:Fallback>`);
+    it('同一列表的互斥分支不累加，保留空回退', () => {
+        const sequence = `<picture r:id="p"/>${list(item())}${ctl}`;
+        expect(read(alt(sequence, `<m:Fallback>${sequence}</m:Fallback>`)).oleObjects).toHaveLength(
+            1,
+        );
+        expect(read(either).oleObjects).toHaveLength(1);
+        expect(read(list(alt(item(), '<m:Fallback/>'))).oleObjects[0]).toMatchObject({
+            fallback: { oleObjects: [] },
+        });
+        expect(read(list(alt('', '<m:Fallback/>') + item())).oleObjects).toHaveLength(2);
+    });
+    it.each([
+        list(item()) + alt(`<picture r:id="p"/>${ctl}`),
+        alt('<extLst/>') + list(item()),
+        alt('<tableParts/>') + either,
+        alt(alt('', '<m:Fallback><extLst/></m:Fallback>')) + list(item()),
+        alt(list(item()) + alt('<picture r:id="p"/>')),
+        list(alt('', '<m:Fallback/>')),
+        list(alt(alt(''))),
+        list(item()) + either,
+        either + list(item()),
+        alt(list(item()) + either),
+        ctl + list(item()),
+        alt(ctl + list(item())),
+        ctl + either,
+        `<extLst/>${list(item())}`,
+        `${either}<picture r:id="p"/>`,
+        item(),
+        alt(item()),
+        list(''),
+        list('<v:oleObject/>'),
+        list('<unexpected/>'),
+        list(item()) + list(item()),
+        alt(list(item()) + list(item())),
+        alt(list(item())).replace('Requires="v"', 'Requires="missing"'),
+        list(alt(item(), '<m:Fallback><oleObject/></m:Fallback>')),
+        list(alt(item(), item())),
+        list('<m:AlternateContent/>'),
+        alt('<v:unrelated/>', list(item())),
+        ...[
+            '',
+            'shapeId="-1"',
+            'shapeId="4294967296"',
+            'shapeId="1" r:id=" "',
+            'shapeId="1" dvAspect="Icon"',
+            'shapeId="1" autoLoad="on"',
+            'shapeId="1" oleUpdate="always"',
+        ].map((a) => list(item('', a))),
+        ...[
+            '<other/>',
+            '<objectPr/>',
+            props + props,
+            props.replace(anchor, anchor + anchor),
+            props.replace('dde="1"', 'dde="yes"'),
+            props.replace('preview', ' '),
+            props.replace('</from>', '</from><bad/>'),
+            props.replace('d:row>0', 'd:row>-1'),
+        ].map((body) => list(item(body))),
+    ])('拒绝已识别分支中的结构或词法错误 %#', (body) => {
+        expect(() => read(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+
+    it('未实测前保留非 XSD 属性 DrawAspect 与 Type 的原文', () => {
+        const entry = read(list(item('', 'shapeId="1" Type="embed" DrawAspect="custom"')))
+            .oleObjects[0];
+        expect(entry).toMatchObject({
+            type: 'oleObject',
+            objectType: 'embed',
+            drawAspect: 'custom',
+        });
+    });
+});
+
+describe('工作表视图的透视选区', () => {
+    const area =
+        '<pivotArea dataOnly="0" labelOnly="1"><references count="1"><reference field="0" count="0"/></references></pivotArea>';
+    const pivot = (attrs = '', body = area) => `<pivotSelection ${attrs}>${body}</pivotSelection>`;
+    const view = (children: string, strict = false) =>
+        parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS}" xmlns:q="${strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><sheetViews><sheetView workbookViewId="0">${children}</sheetView></sheetViews><sheetData/></worksheet>`,
+            ),
+        );
+
+    it.each([false, true])(
+        '普通选区与透视选区各可写四次，按各自声明顺序保留，Strict=%s',
+        (strict) => {
+            const attrs =
+                'pane="bottomRight" showHeader="true" label="1" data="false" extendable="0" count="2" axis="axisCol" dimension="0" start="2" min="0" max="2" activeRow="4" activeCol="1" previousRow="1048576" previousCol="16384" click=" +1 " q:id="rId1"';
+            const s = view(
+                `<pane/>${'<selection/>'.repeat(4)}${pivot(attrs)}${pivot('axis="axisPage"')}${pivot('axis="axisValues" count="-0"')}${pivot()}<extLst/>`,
+                strict,
+            ).sheetViews[0];
+            expect(s?.selections).toHaveLength(4);
+            expect(s?.pivotSelections.map((x) => x.axis)).toEqual([
+                'axisCol',
+                'axisPage',
+                'axisValues',
+                undefined,
+            ]);
+            expect(s?.pivotSelections[0]).toMatchObject({
+                pane: 'bottomRight',
+                showHeader: true,
+                label: true,
+                data: false,
+                extendable: false,
+                count: 2,
+                dimension: 0,
+                start: 2,
+                min: 0,
+                max: 2,
+                activeRow: 4,
+                activeCol: 1,
+                previousRow: 1048576,
+                previousCol: 16384,
+                click: 1,
+                rId: 'rId1',
+                pivotArea: {
+                    dataOnly: false,
+                    labelOnly: true,
+                    references: { count: 1, items: [{ field: 0, count: 0, x: [] }] },
+                },
+            });
+            expect(s?.pivotSelections[2]?.count).toBe(0);
+            expect(s?.pivotSelections[3]).toMatchObject({
+                rId: undefined,
+                pane: undefined,
+                count: undefined,
+                label: undefined,
+            });
+        },
+    );
+    it.each([false, true])('拒绝另一版的关系 ID，Strict=%s', (strict) => {
+        const foreign = `xmlns:t="${strict ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS}" t:id="wrong"`;
+        for (const attrs of [foreign, `${foreign} q:id="right"`]) {
+            expect(() => view(pivot(attrs), strict)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+            );
+        }
+    });
+    it.each([false, true])('区域、列表与引用使用和透视选区一致的整数词法，Strict=%s', (strict) => {
+        const ext = (uri: string) =>
+            `<extLst><ext uri="${uri}"><v xmlns="urn:test">${uri}</v></ext></extLst>`;
+        const nested = `<pivotArea fieldPosition="-0"><references count="-00"><reference field="-0" count="-0"><x v=" -0 "/>${ext('ref')}</reference></references>${ext('area')}</pivotArea>`;
+        const parsed = view(pivot('count="-0"', nested), strict).sheetViews[0]?.pivotSelections[0]
+            ?.pivotArea;
+        expect(parsed).toMatchObject({
+            fieldPosition: 0,
+            references: { count: 0, items: [{ field: 0, count: 0, x: [{ v: 0 }] }] },
+        });
+        expect(parsed?.extLst[0]?.uri).toBe('area');
+        expect(parsed?.extLst[0]?.node.child('v', 'urn:test')?.text()).toBe('area');
+        const ref = parsed?.references?.items[0]?.extLst[0];
+        expect(ref?.uri).toBe('ref');
+        expect(ref?.node.child('v', 'urn:test')?.text()).toBe('ref');
+    });
+    it.each([
+        'fieldPosition="-1"',
+        'fieldPosition="4294967296"',
+        'fieldPosition="&#160;1"',
+        'field="&#160;1"',
+        'dataOnly="true&#160;"',
+    ])('区域拒绝非法词法 %s', (attrs) => {
+        expect(() => view(pivot('', `<pivotArea ${attrs}/>`))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+    it('透视选区只在替代分支中声明字段引用时不展开', () => {
+        const alt =
+            '<mc:AlternateContent><mc:Choice Requires="q"><reference field="1"/></mc:Choice></mc:AlternateContent>';
+        const part = view(
+            pivot('', `<pivotArea><references count="1">${alt}</references></pivotArea>`),
+        );
+        expect(part.sheetViews[0]?.pivotSelections[0]?.pivotArea?.references).toEqual({
+            count: 1,
+            items: [],
+        });
+        expect(part.xmlDocument().root.rawStr()).toContain(alt);
+    });
+    it('替代分支不展开为直接选区或区域', () => {
+        const alt =
+            '<mc:AlternateContent><mc:Choice Requires="q"><pivotArea/></mc:Choice></mc:AlternateContent>';
+        const outer = alt.replace('<pivotArea/>', pivot('q:id="other"'));
+        const part = view(outer + pivot('id="unqualified"', alt));
+        expect(part.sheetViews[0]?.pivotSelections).toHaveLength(1);
+        expect(part.xmlDocument().root.rawStr()).toContain(outer);
+        expect(part.sheetViews[0]?.pivotSelections).toMatchObject([
+            { rId: undefined, pivotArea: undefined },
+        ]);
+        expect(part.xmlDocument().root.rawStr()).toContain(alt);
+    });
+    it.each([
+        pivot().repeat(5),
+        `${pivot()}<selection/>`,
+        `${pivot()}<pane/>`,
+        `<extLst/>${pivot()}`,
+        pivot('', ''),
+        pivot('', area + area),
+        pivot('', '<other/>'),
+        pivot('', '<pivotArea xmlns=""/>'),
+        pivot('', '<pivotArea><references/></pivotArea>'),
+        pivot('pane="left"'),
+        pivot('axis="axisValue"'),
+        pivot('showHeader="yes"'),
+        pivot('click="1.1"'),
+        pivot('min="-1"'),
+        pivot('dimension="4294967296"'),
+        pivot('activeRow="&#160;4"'),
+    ])('错误定位到工作表 %#', (body) => {
+        expect(() => view(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+
+    it('未实测前按 XSD 宽口径保留 MS-OI29500 较窄约束下的声明', () => {
+        const result = view(
+            pivot(
+                'label="1" data="true"',
+                '<pivotArea labelOnly="1" field="-3" cacheIndex="1" fieldPosition="256"/>',
+            ),
+        ).sheetViews[0];
+        expect(result?.pivotSelections[0]).toMatchObject({
+            label: true,
+            data: true,
+            pivotArea: {
+                dataOnly: undefined,
+                labelOnly: true,
+                field: -3,
+                cacheIndex: true,
+                fieldPosition: 256,
+            },
+        });
     });
 });

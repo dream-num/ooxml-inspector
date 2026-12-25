@@ -5,6 +5,11 @@ import { readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readSlicerCaches } from '../shared/slicer-references.js';
 import type { SlicerCachesExtension } from '../shared/slicer-references.js';
+import {
+    type TimelineCachePivotCachesExtension,
+    type TimelineCacheRefsExtension,
+    readTimelineCacheRefs,
+} from '../timelines/references.js';
 import { readWorkbookPropertyExtension } from './property-extensions.js';
 import type {
     WorkbookCompatibilityVersionExtension,
@@ -35,6 +40,8 @@ export type WorkbookExtension =
     | X14WorkbookPrExtension
     | X15WorkbookPrExtension
     | WorkbookCompatibilityVersionExtension
+    | TimelineCacheRefsExtension
+    | TimelineCachePivotCachesExtension
     | SlicerCachesExtension
     | UnknownExtension;
 
@@ -91,6 +98,7 @@ export function readWorkbookExtensions(r: XmlReader, path: string): readonly Wor
             }
             return (
                 readWorkbookPropertyExtension(reader, path, uri) ??
+                readTimelineCacheRefs(reader, path, uri) ??
                 readSlicerCaches(reader, path, uri)
             );
         },

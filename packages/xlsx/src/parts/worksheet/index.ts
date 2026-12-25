@@ -12,6 +12,7 @@ import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { readCustomViews } from '../shared/custom-views.js';
+import { type DrawingHF, readDrawingHF } from '../shared/drawing-hf.js';
 import { readRevisionUid } from '../shared/revision-uid.js';
 import { readPhoneticPr } from '../shared/rich-text.js';
 import type { PhoneticPr } from '../shared/rich-text.js';
@@ -23,12 +24,7 @@ import { readCols } from './cols.js';
 import type { Col } from './cols.js';
 import { readConditionalFormatting } from './conditional-formatting.js';
 import type { ConditionalFormatting } from './conditional-formatting.js';
-import {
-    type WorksheetControlEntry,
-    isAlternateContent,
-    readControlAlternatives,
-    readControls,
-} from './controls.js';
+import type { WorksheetControlEntry } from './controls.js';
 import { type WorksheetCustomProperty, readCustomProperties } from './custom-properties.js';
 import { type CustomSheetView, readCustomSheetView } from './custom-views.js';
 import { readDataConsolidate } from './data-consolidate.js';
@@ -47,6 +43,13 @@ import { readIgnoredErrors } from './ignored-errors.js';
 import type { IgnoredError } from './ignored-errors.js';
 import { readMergeCells } from './merge-cells.js';
 import type { MergeCell } from './merge-cells.js';
+import {
+    checkOleOrder,
+    isAlternateContent,
+    readObjectAlternatives,
+    readObjectList,
+} from './object-alternatives.js';
+import type { WorksheetOleObjectEntry } from './ole-objects.js';
 import { readPageBreaks } from './page-breaks.js';
 import type { PageBreaks } from './page-breaks.js';
 import { readPageMargins, readPageSetup } from './page-setup.js';
@@ -108,8 +111,16 @@ export type {
     WorksheetControlAlternateContentFallback,
     WorksheetControlEntry,
     WorksheetControlPr,
-    WorksheetObjectAnchor,
 } from './controls.js';
+export type { WorksheetObjectAnchor } from './object-anchor.js';
+export type {
+    WorksheetObjectPr,
+    WorksheetOleObject,
+    WorksheetOleObjectEntry,
+    WorksheetOleObjectAlternateContent,
+    WorksheetOleObjectAlternateContentChoice,
+    WorksheetOleObjectAlternateContentFallback,
+} from './ole-objects.js';
 export type { CellWatch } from './cell-watches.js';
 export type { WorksheetCustomProperty } from './custom-properties.js';
 export type { Col } from './cols.js';
@@ -187,6 +198,7 @@ export type {
     Pane,
     PanePosition,
     PaneState,
+    PivotSelection,
     Selection,
     SheetView,
     SheetViewType,
@@ -241,11 +253,23 @@ export interface WorksheetPart extends XmlPartModel {
     readonly drawing: WorksheetRelRef | undefined;
     readonly legacyDrawing: WorksheetRelRef | undefined;
     readonly legacyDrawingHF: WorksheetRelRef | undefined;
+    readonly drawingHF: DrawingHF | undefined;
     readonly picture: WorksheetRelRef | undefined;
+    /** 按文件顺序保留 OLE 对象和兼容性分支。省略列表时为空数组。 */
+    readonly oleObjects: readonly WorksheetOleObjectEntry[];
     readonly controls: readonly WorksheetControlEntry[];
     readonly tableParts: readonly TablePartRef[];
     readonly extLst: readonly WorksheetExtension[];
 }
+
+const AFTER_DRAWING_HF = new Set([
+    'picture',
+    'oleObjects',
+    'controls',
+    'webPublishItems',
+    'tableParts',
+    'extLst',
+]);
 
 // CT_Worksheet 中可排在 cellWatches 之后的元素。只检查与该容器的相对顺序。
 const AFTER_CELL_WATCHES = new Set([
@@ -255,12 +279,7 @@ const AFTER_CELL_WATCHES = new Set([
     'legacyDrawing',
     'legacyDrawingHF',
     'drawingHF',
-    'picture',
-    'oleObjects',
-    'controls',
-    'webPublishItems',
-    'tableParts',
-    'extLst',
+    ...AFTER_DRAWING_HF,
 ]);
 
 // 仅在出现 customSheetViews 时约束它与其他区块的相对位置。
@@ -350,8 +369,11 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let drawing: WorksheetRelRef | undefined;
     let legacyDrawing: WorksheetRelRef | undefined;
     let legacyDrawingHF: WorksheetRelRef | undefined;
+    let drawingHF: DrawingHF | undefined;
     let picture: WorksheetRelRef | undefined;
+    const oleObjects: WorksheetOleObjectEntry[] = [];
     const controls: WorksheetControlEntry[] = [];
+    const objects = { controls, oleObjects, seenOleObjects: false, pastOleObjects: false };
     let hasDirectControls = false;
     let tableParts: readonly TablePartRef[] | undefined;
     let extLst: readonly WorksheetExtension[] | undefined;
@@ -368,17 +390,26 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
 
         uid = readRevisionUid(root, partPath, 'INVALID_WORKSHEET');
         let previousElement: string | undefined;
+        let pastDrawingHF = false;
         let pastConsolidation = false;
         let pastScenarios = false;
         let pastCustomViews = false;
         r.readChildren((child) => {
             if (isAlternateContent(child)) {
-                const branch = readControlAlternatives(r, child, partPath, 'controls');
-                if (branch) controls.push(branch);
+                readObjectAlternatives(r, child, partPath, root.namespace, 'worksheet', objects);
                 return;
             }
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
+            }
+            if (child.namespace === root.namespace) checkOleOrder(objects, child.name, partPath);
+            if (AFTER_DRAWING_HF.has(child.name)) pastDrawingHF = true;
+            else if (drawingHF !== undefined) {
+                throw new XlsxError(
+                    'INVALID_WORKSHEET',
+                    `Unexpected <${child.name}> after <drawingHF> in ${partPath}`,
+                    { path: partPath },
+                );
             }
             if (AFTER_CELL_WATCHES.has(child.name)) {
                 pastCellWatches = true;
@@ -677,7 +708,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         child.namespace !== root.namespace ||
                         rows === undefined ||
                         pastCellWatches ||
-                        controls.length > 0
+                        objects.controls.length > 0
                     )
                         throw new XlsxError(
                             'INVALID_WORKSHEET',
@@ -742,6 +773,15 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     legacyDrawingHF = readWorksheetRelRef(child, partPath, true);
                     break;
+                case 'drawingHF':
+                    if (pastDrawingHF || child.namespace !== root.namespace)
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Invalid <drawingHF> position or namespace in ${partPath}`,
+                            { path: partPath },
+                        );
+                    drawingHF = readDrawingHF(r, child, partPath, 'INVALID_WORKSHEET');
+                    break;
                 case 'picture':
                     if (picture !== undefined) {
                         throw new XlsxError(
@@ -752,6 +792,18 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     picture = readWorksheetRelRef(child, partPath, false);
                     break;
+                case 'oleObject':
+                    if (child.namespace === root.namespace)
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Missing <oleObjects> around <oleObject> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    break;
+                case 'oleObjects':
+                    if (child.namespace !== root.namespace) break;
+                    readObjectList(r, partPath, child.namespace, 'oleObject', objects);
+                    break;
                 case 'controls':
                     if (hasDirectControls) {
                         throw new XlsxError(
@@ -761,7 +813,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                         );
                     }
                     hasDirectControls = true;
-                    for (const entry of readControls(r, partPath)) controls.push(entry);
+                    readObjectList(r, partPath, child.namespace, 'control', objects);
                     break;
                 case 'tableParts':
                     if (tableParts !== undefined) {
@@ -821,7 +873,9 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         drawing,
         legacyDrawing,
         legacyDrawingHF,
+        drawingHF,
         picture,
+        oleObjects,
         controls,
         tableParts: tableParts ?? [],
         extLst: extLst ?? [],

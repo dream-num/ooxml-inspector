@@ -55,16 +55,12 @@ jobs:
           source-workflow: release.yml
           publish-job: publish
 
-      - name: Checkout repository for immutable release tagging
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
       - name: Create and push immutable release tag
         uses: dream-num/release-actions/tag-release@v1
         with:
           tag: v${{ steps.promote.outputs.version }}
           commit: ${{ steps.promote.outputs.commit }}
+          github-token: ${{ github.token }}
 
       - name: Notify Public NPM release channel (submitted)
         if: always()

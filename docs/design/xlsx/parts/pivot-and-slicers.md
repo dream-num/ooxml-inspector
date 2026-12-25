@@ -17,8 +17,14 @@
 - **[OLAP 层次和维度](../../../research/xlsx/pivot-cache-olap.md)** 使用与计算项相同的 `{ count, items }` 结构。五个可选区块及字段引用按 XSD 允许显式空列表，分组列表出现时不能为空。层次自身的 `count` 单独保留。度量和集合互斥，度量的字段引用列表出现时限一项。按 XSD 保留 KPI 的 `time`、省略的标题、映射属性和有符号组编号，不按 Office 较窄的长度、图标集编号或索引范围拒收，不补齐依赖关联字段的标志。
 - **缓存字段与层次的 x15 扩展**分别识别 MDX 唯一名和聚合列。校验同一唯一名列表中的索引不重复、聚合列只用于度量，不检查关联目标或读取连接。同名的层次扩展按 `x14CacheHierarchy` 和 `x15CacheHierarchy` 区分。
 - **x14 命名集**保留四个可选开关和 `setLevels` 的声明计数与原始索引。列表出现时至少有一项。仅当 `ignore` 和其他开关显式同为真时拒绝该组合。因 [MS-XLSX 对宿主的要求矛盾](../../../research/xlsx/pivot-cache-olap.md#缓存字段与层次扩展)，不由此扩展限制或推导宿主的 `set`，也不据此丢弃层次。索引按 XSD 有符号整数读取，不校验指向的层次。
+- **[元组缓存和计算成员](../../../research/xlsx/pivot-cache-tuples.md)**。缓存定义同时允许同名的布尔属性和子元素。保留 `tupleCache` 属性，用 `tupleCacheData` 表示子元素。开关和内容互不推断。两者与 `calculatedMembers` 均按声明保留，省略为 `undefined`。读取记录要先定位定义，因此定义的结构错误也会从记录入口报告。
+  - 元组缓存的值复用共享项读取器，只允许 `m/n/e/s`。在元组缓存中，`fld` 与 `hier`、`culture` 与 `format` 分别互斥。数值按 `xsd:double` 读取，含非有限值。已有共享项和记录入口的校验不变。保留结果计数、特殊索引和排序元组，不核对目标、执行 MDX 或套用服务器格式。
+  - `calculatedMembers.items` 中，`set` 省略只在局部校验时视为假。普通成员须有 `memberName` 和 `hierarchy`，命名集不允许这两项和 `parent`。x14 和 x15 的同名扩展按 URI 分开，未知扩展保留。x14 的文件夹和三个开关只允许用于命名集。长于 32767 个 Unicode 码点的 `mdxLong` 要求 `mdx` 为单个空格，保留两个原始声明。
+  - x14 元组表的行列数只在校验形状时按省略值 1 处理。直接列头、行和行内条目数须符合维度。非常规替代分支保留在 XML Tree，对应层级只检查直接项没有超出容量。普通列表的声明计数与实际长度分别保留。
+  - 按第 2 级以 XSD 为准，保留有符号的最大排名、区域标记和文本，不收紧 Office 的数值范围、字符长度、区域列表和矩阵规模。未在 Excel 重存这些边界。
 - **透视缓存扩展（`PivotCacheDefinitionPart.extLst`）**：
   - `pivotCacheDefinition` 保留切片器缓存关联的 `pivotCacheId` 与四个可选布尔属性（与工作簿 `cacheId` 独立）。
+  - [时间线扩展](./timelines.md) `timelinePivotCacheDefinition` 保留 `timelineData` 和省略状态。
   - [`cacheVersionInfo`](../../../research/xlsx/pivot-cache-version.md) 按样张中的 URI 识别，分别保留刷新所需的 `requiredFeature` 和上次刷新使用的 `lastRefreshFeature`。两组名称均可为空，保留重复项和空白。后一组出现后不再接受前一组。读取时不据此补全 `refreshOnLoad`。
   - [`dataSourceClean`](../../../research/xlsx/pivot-cache-data-source-clean.md) 保留 URI 与布尔声明：因 Excel 重存会将显式假值与空元素均改写为真，读取器区分缺失扩展（无条目）、空元素（保留条目且 `value: undefined`）与显式 `0`/`false`（`false`）；已知 URI 下须恰有一个目标元素，拒绝子元素与非布尔非空文本。该标记不能用来证明缓存记录已同步。
 
@@ -36,9 +42,12 @@
 
 - **宿主引用**：按宿主与 URI 忽略大小写分派并保留原文。工作簿 `slicerCaches` 保留 x14 或 x15 容器 `namespace`，工作表 `slicerList` 使用 x14 容器，两者均按序保留至少一项 `rId`（含重复项），不加载目标。绘图中的切片器视图引用见 [./drawing-and-controls.md](./drawing-and-controls.md#1-绘图drawingpart与图表按需加载)。
 - **切片器视图（`ws.parts.slicers()` → `SlicersPart`）**：沿工作表 `slicerList` 读取，保留重复位置，全部成功后缓存。每份视图至少一项；同一文件内 `xr10:uid` 要么全省略，要么齐全且互异。工作簿范围的名称/UID 唯一性与缓存/样式引用留给 Facade。
-- **切片器缓存（`wb.parts.slicerCaches()` → `SlicerCacheDefinitionPart`）**：仅读取工作簿扩展列出的缓存（独立于工作表视图）。`data` 省略为 `undefined`：普通透视表 `tabular` 分支保留声明计数、成员顺序、索引 `x` 与 `s`/`nd` 标记；普通表格来源位于 `extLst` 的 `tableSlicerCache` 分支；`olap` 仅标记来源类型，层级与成员经 `xmlDocument()` 查看。
+- **切片器缓存（`wb.parts.slicerCaches()` → `SlicerCacheDefinitionPart`）**：仅读取工作簿扩展列出的缓存（独立于工作表视图）。`data` 省略为 `undefined`：普通透视表 `tabular` 分支保留声明计数、成员顺序、索引 `x` 与 `s`/`nd` 标记；普通表格来源位于 `extLst` 的 `tableSlicerCache` 分支。
+  - [OLAP 数据](../../../research/xlsx/slicer-cache.md#olap-缓存和选中项)的 `levels` 与 `selections` 分别保留声明计数和条目。层级的 `count` 不等于已缓存的成员数时仍保留。区分省略范围与显式空列表，不按索引分配数组或补齐成员。成员与选中项的祖先各自按原序读取，不查询数据源。层级的 `crossFilter` 为 `none` 时拒绝显式 `nd`，包括假值。
+  - 按 XSD 要求层级显式写出 `count`。对唯一名和标题长度、起点为整千及每段最多千项等正文限制按基础类型读取。非常规替代分支留给 XML Tree。必需的列表或数据源仅出现在替代分支时不生成直接声明。
+  - 根扩展按 URI 和载荷区分附加透视表与隐藏无数据项。附加引用不并入根下的 `pivotTables`，保留 `tabId`，按解码后的名称检查重复。隐藏扩展的层级数和各层级的隐藏项数互不推算。附加引用只有构造验证。
 
 ## 4. 实测档案索引
 
-- 透视缓存与透视表：[pivot-caches.md](../../../research/xlsx/pivot-caches.md) · [pivot-cache-definition.md](../../../research/xlsx/pivot-cache-definition.md) · [pivot-cache-olap.md](../../../research/xlsx/pivot-cache-olap.md) · [pivot-cache-records.md](../../../research/xlsx/pivot-cache-records.md) · [pivot-field-groups.md](../../../research/xlsx/pivot-field-groups.md) · [pivot-consolidation.md](../../../research/xlsx/pivot-consolidation.md) · [pivot-calculated-items.md](../../../research/xlsx/pivot-calculated-items.md) · [pivot-cache-data-source-clean.md](../../../research/xlsx/pivot-cache-data-source-clean.md) · [pivot-cache-version.md](../../../research/xlsx/pivot-cache-version.md) · [pivot-table.md](../../../research/xlsx/pivot-table.md) · [pivot-hierarchies.md](../../../research/xlsx/pivot-hierarchies.md) · [pivot-filters.md](../../../research/xlsx/pivot-filters.md) · [pivot-formats.md](../../../research/xlsx/pivot-formats.md) · [pivot-field-list.md](../../../research/xlsx/pivot-field-list.md) · [pivot-layout.md](../../../research/xlsx/pivot-layout.md)
+- 透视缓存与透视表：[pivot-caches.md](../../../research/xlsx/pivot-caches.md) · [pivot-cache-definition.md](../../../research/xlsx/pivot-cache-definition.md) · [pivot-cache-olap.md](../../../research/xlsx/pivot-cache-olap.md) · [pivot-cache-tuples.md](../../../research/xlsx/pivot-cache-tuples.md) · [pivot-cache-records.md](../../../research/xlsx/pivot-cache-records.md) · [pivot-field-groups.md](../../../research/xlsx/pivot-field-groups.md) · [pivot-consolidation.md](../../../research/xlsx/pivot-consolidation.md) · [pivot-calculated-items.md](../../../research/xlsx/pivot-calculated-items.md) · [pivot-cache-data-source-clean.md](../../../research/xlsx/pivot-cache-data-source-clean.md) · [pivot-cache-version.md](../../../research/xlsx/pivot-cache-version.md) · [pivot-table.md](../../../research/xlsx/pivot-table.md) · [pivot-hierarchies.md](../../../research/xlsx/pivot-hierarchies.md) · [pivot-filters.md](../../../research/xlsx/pivot-filters.md) · [pivot-formats.md](../../../research/xlsx/pivot-formats.md) · [pivot-field-list.md](../../../research/xlsx/pivot-field-list.md) · [pivot-layout.md](../../../research/xlsx/pivot-layout.md)
 - 切片器：[slicer-references.md](../../../research/xlsx/slicer-references.md) · [slicers.md](../../../research/xlsx/slicers.md) · [slicer-cache.md](../../../research/xlsx/slicer-cache.md)

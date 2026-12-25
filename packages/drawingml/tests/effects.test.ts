@@ -27,7 +27,11 @@ describe('绘图效果列表与外阴影', () => {
         expect(properties('<a:effectDag/>').effectLst).toBeUndefined();
         expect(properties('<a:effectLst/>').effectLst).toStrictEqual({
             glow: undefined,
+            blur: undefined,
+            fillOverlay: undefined,
             innerShdw: undefined,
+            prstShdw: undefined,
+            reflection: undefined,
             outerShdw: undefined,
             softEdge: undefined,
         });
@@ -189,6 +193,157 @@ describe('内阴影', () => {
         ),
     ])('拒绝不合法的内阴影 %s', (xml) => {
         expect(() => properties(`<a:effectLst>${xml}</a:effectLst>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
+        );
+    });
+});
+
+describe('倒影', () => {
+    it('区分省略和显式默认值，保留渐变及几何参数', () => {
+        const effects = properties(
+            '<a:effectLst><a:reflection blurRad="0" dist="38100" dir="5400000" fadeDir="21599999" stA="100000" stPos="0" endA="0.3%" endPos="55%" sx="120000" sy="-90000" kx="-5399999" ky="5399999" algn="bl" rotWithShape="0"><x:foreign/></a:reflection></a:effectLst>',
+        ).effectLst;
+        expect(effects?.reflection).toStrictEqual({
+            blurRad: 0,
+            dist: 38100,
+            dir: 5400000,
+            fadeDir: 21599999,
+            stA: 100000,
+            stPos: 0,
+            endA: 300,
+            endPos: 55000,
+            sx: 120000,
+            sy: -90000,
+            kx: -5399999,
+            ky: 5399999,
+            algn: 'bl',
+            rotWithShape: false,
+        });
+        const empty = properties('<a:effectLst><a:reflection/></a:effectLst>').effectLst
+            ?.reflection;
+        expect(empty).toBeDefined();
+        expect(Object.values(empty ?? {}).every((v) => v === undefined)).toBe(true);
+    });
+    it('Strict 组合形状使用百分数字面量', () => {
+        const value = properties(
+            '<a:effectLst><a:reflection stA="48%" endA="0%" sx="100%" sy="-90%"/></a:effectLst>',
+            true,
+            true,
+        );
+        expect(value.effectLst?.reflection).toMatchObject({
+            stA: 48000,
+            endA: 0,
+            sx: 100000,
+            sy: -90000,
+        });
+        expect(() =>
+            properties('<a:effectLst><a:reflection stA="48000"/></a:effectLst>', true),
+        ).toThrow();
+    });
+    it.each([
+        '<a:reflection><a:blur/></a:reflection>',
+        '<a:reflection/><a:reflection/>',
+        ...[
+            'stA="-1"',
+            'endA="100001"',
+            'endPos="101%"',
+            'stPos="-1%"',
+            'fadeDir="21600000"',
+            'dir="-1"',
+            'ky="5400000"',
+            'algn="xx"',
+            'blurRad="-1"',
+            'rotWithShape="no"',
+        ].map((attr) => `<a:reflection ${attr}/>`),
+    ])('拒绝非法倒影 %s', (body) => {
+        expect(() => properties(`<a:effectLst>${body}</a:effectLst>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
+        );
+    });
+});
+
+describe('预设阴影', () => {
+    it('保留预设名称、颜色和显式偏移，不补默认值', () => {
+        const xml = `<a:effectLst><a:outerShdw>${color}</a:outerShdw><a:prstShdw prst=" shdw13 " dist="53882" dir="13500000"><a:schemeClr val="bg2"/></a:prstShdw><a:reflection/></a:effectLst>`;
+        const list = properties(xml).effectLst;
+        expect(list?.prstShdw).toMatchObject({
+            prst: 'shdw13',
+            dist: 53882,
+            dir: 13500000,
+            color: { val: 'bg2' },
+        });
+        expect(list?.outerShdw).toBeDefined();
+        expect(list?.reflection).toBeDefined();
+        const preset = (attrs: string) =>
+            properties(
+                `<a:effectLst><a:prstShdw ${attrs}>${color}</a:prstShdw></a:effectLst>`,
+                true,
+                true,
+            ).effectLst?.prstShdw;
+        expect(preset('prst="shdw1"')).toMatchObject({
+            prst: 'shdw1',
+            dir: undefined,
+            dist: undefined,
+        });
+        expect(preset('prst="shdw20" dist="0" dir="0"')).toMatchObject({
+            prst: 'shdw20',
+            dist: 0,
+            dir: 0,
+        });
+    });
+    it.each([
+        '<a:prstShdw prst="shdw1"/>',
+        `<a:prstShdw prst="shdw2">${color}${color}</a:prstShdw>`,
+        ...[
+            '',
+            'prst="shdw0"',
+            'prst="shdw21"',
+            'prst="shdw01"',
+            'prst="shdw2" dir="21600000"',
+            'prst="shdw3" dist="-1"',
+        ].map((attr) => `<a:prstShdw ${attr}>${color}</a:prstShdw>`),
+    ])('拒绝非法预设阴影 %s', (body) => {
+        expect(() => properties(`<a:effectLst>${body}</a:effectLst>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
+        );
+    });
+});
+
+describe('模糊与填充叠加', () => {
+    it('同时保留显式零、关闭扩张和独立填充', () => {
+        const list = properties(
+            `<a:effectLst><a:blur rad="0" grow="0"/><a:fillOverlay blend=" mult "><a:solidFill>${color}</a:solidFill></a:fillOverlay></a:effectLst>`,
+            true,
+            true,
+        ).effectLst;
+        expect(list?.blur).toStrictEqual({ rad: 0, grow: false });
+        expect(list?.fillOverlay).toMatchObject({
+            blend: 'mult',
+            fill: { type: 'solidFill', color: { val: 'phClr' } },
+        });
+        expect(properties('<a:effectLst><a:blur/></a:effectLst>').effectLst?.blur).toStrictEqual({
+            rad: undefined,
+            grow: undefined,
+        });
+    });
+    it.each(['over', 'mult', 'screen', 'darken', 'lighten'])('允许 %s 混合模式', (blend) => {
+        const xml = `<a:effectLst><a:fillOverlay blend="${blend}"><a:noFill/></a:fillOverlay></a:effectLst>`;
+        expect(properties(xml).effectLst?.fillOverlay).toStrictEqual({
+            blend,
+            fill: { type: 'noFill' },
+        });
+    });
+    it.each([
+        '<a:blur rad="-1"/>',
+        '<a:blur grow="x"/>',
+        '<a:blur><a:noFill/></a:blur>',
+        '<a:fillOverlay/>',
+        '<a:fillOverlay blend="over"/>',
+        '<a:fillOverlay blend="bad"><a:noFill/></a:fillOverlay>',
+        '<a:fillOverlay blend="screen"><a:noFill/><a:noFill/></a:fillOverlay>',
+        '<a:fillOverlay blend="darken"><a:blur/></a:fillOverlay>',
+    ])('拒绝非法效果 %s', (body) => {
+        expect(() => properties(`<a:effectLst>${body}</a:effectLst>`)).toThrowError(
             expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
         );
     });

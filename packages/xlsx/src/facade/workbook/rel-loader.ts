@@ -2,18 +2,22 @@ import {
     DrawingMlError,
     PartStore,
     parseChartColorStylePart,
+    parseChartDrawingPart,
     parseChartExPart,
     parseChartPart,
     parseChartStylePart,
 } from '@ooxml-inspector/drawingml';
 import type {
     ChartColorStylePart,
+    ChartDrawingPart,
     ChartExPart,
     ChartPart,
     ChartStylePart,
     DiagnosticPart,
 } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
+import { parseTimelinesPart } from '../../parts/timelines/index.js';
+import { lazyTimelineParts } from '../shared/timeline-parts.js';
 
 import { OFFICE_REL_NS, isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
@@ -63,7 +67,7 @@ function controlIds(entries: readonly WorksheetControlEntry[], ids: string[]): v
 
 /**
  * 封装工作簿级跨 Part 关系解析与按路径复用缓存
- *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表及其样式与配色、透视缓存定义/记录与外部链接）。
+ *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表及其绘图、样式与配色、透视缓存定义/记录与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
@@ -207,36 +211,8 @@ export class WorkbookRelLoader {
         return read;
     }
 
-    /** 仅定位 customPr 声明的目标，任意格式的值留给调用方按原始字节检查。 */
-    resolveWorksheetCustomProperties(sheet: WorksheetPart): readonly Part[] {
-        const source = sheet.rawPart;
-        return sheet.customProperties.map(({ rId }) => {
-            const rel = source.relationship(rId);
-            if (
-                !rel ||
-                !isOfficeRelType(rel.type, 'customProperty') ||
-                rel.targetMode === 'External'
-            )
-                throw new XlsxError(
-                    'INVALID_WORKSHEET_CUSTOM_PROPERTY',
-                    `Expected internal customProperty relationship ${JSON.stringify(rId)} in ${source.path}`,
-                    { path: source.path },
-                );
-            const target = source.resolveRel(rId);
-            if (!target)
-                throw new XlsxError(
-                    'INVALID_WORKSHEET_CUSTOM_PROPERTY',
-                    `Missing customProperty target for ${JSON.stringify(rId)} in ${source.path}`,
-                    { path: source.resolveRelTarget(rId) ?? source.path },
-                );
-            return target;
-        });
-    }
-
-    resolveLegacyDrawingForWorksheet(sheet: WorksheetPart): VmlDrawingPart | undefined {
-        const rId = sheet.legacyDrawing?.rId;
+    resolveLegacyDrawingForPart(source: Part, rId: string | undefined): VmlDrawingPart | undefined {
         if (rId === undefined) return undefined;
-        const source = sheet.rawPart;
         const rel = source.relationship(rId);
         if (rel?.type !== `${OFFICE_REL_NS}/vmlDrawing` || rel.targetMode === 'External')
             throw new XlsxError(
@@ -275,6 +251,17 @@ export class WorkbookRelLoader {
                 { path: source.resolveRelTarget(rId) ?? source.path },
             );
         return this.store.load(target, parseFormControlPropertiesPart);
+    }
+
+    createTimelinesLoader(part: WorksheetPart) {
+        return lazyTimelineParts(
+            part.rawPart,
+            'timeline',
+            () =>
+                part.extLst.flatMap((ext) => (ext.type === 'timelineRefs' ? ext.timelineRefs : [])),
+            this.store,
+            parseTimelinesPart,
+        );
     }
 
     /** 按工作表 `slicerList` 引用顺序解析并按路径复用全部 `xl/slicers/slicer*.xml`，保留重复位置。 */
@@ -358,6 +345,34 @@ export class WorkbookRelLoader {
 
     resolveSingleChartEx(drawing: DrawingPart, rId: string): ChartExPart {
         return this.resolveChartTarget(drawing, rId, 'chartExRId', parseChartExPart);
+    }
+
+    loadChartDrawing(chart: ChartPart): ChartDrawingPart | undefined {
+        if (!this.store.hasCached(parseChartPart, chart.path, chart))
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                'Expected an ordinary chart from this workbook',
+                { path: chart.path },
+            );
+        const rId = chart.userShapesRId;
+        if (rId === undefined) return undefined;
+        const rel = chart.rawPart.relationship(rId);
+        if (!rel || !isOfficeRelType(rel.type, 'chartUserShapes') || rel.targetMode === 'External')
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Expected internal chartUserShapes relationship ${JSON.stringify(rId)} in ${chart.path}`,
+                { path: chart.path },
+            );
+        const target = chart.rawPart.resolveRel(rId);
+        if (!target) {
+            const path = chart.rawPart.resolveRelTarget(rId) ?? chart.path;
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Missing chart drawing ${path} for ${JSON.stringify(rId)} in ${chart.path}`,
+                { path },
+            );
+        }
+        return this.store.load(target, parseChartDrawingPart);
     }
 
     readonly loadChartStyle = this.createChartStyleLoader('chartStyle', parseChartStylePart);

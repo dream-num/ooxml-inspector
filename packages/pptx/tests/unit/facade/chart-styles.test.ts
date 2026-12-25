@@ -1,6 +1,7 @@
 import { DRAWINGML_MAIN_NS } from '@ooxml-inspector/drawingml';
 import { strToU8 } from 'fflate';
 import { expect, it } from 'vitest';
+import { OFFICE_REL_STRICT_NS } from '../../../src/common/namespace.js';
 import { chartExRel, deck, frame, rel, rels } from './slide-deck.js';
 
 const ns = 'http://schemas.microsoft.com/office/drawing/2012/chartStyle';
@@ -88,3 +89,37 @@ for (const kind of ['chartStyle', 'chartColorStyle'] as const) {
         expect(pres.diagnostics()).toEqual([]);
     });
 }
+
+it('普通图表与扩展图表按自身关系单独加载主题覆盖并按路径复用', () => {
+    const links = rel('o', 'themeOverride', 'ov.xml');
+    const { pres, chart, extended } = example(
+        links,
+        rel('other', 'themeOverride', 'OV.XML', false, OFFICE_REL_STRICT_NS),
+        {
+            'ov.xml': strToU8(`<a:themeOverride xmlns:a="${DRAWINGML_MAIN_NS}"/>`),
+        },
+    );
+    const override = pres.parts.chartThemeOverride(chart);
+    expect(override?.path).toBe('/ov.xml');
+    expect(pres.parts.chartThemeOverride(extended)).toBe(override);
+    expect(pres.parts.chartThemeOverride(chart)).toBe(override);
+    expect(pres.parts.chartStyle(chart)).toBeUndefined();
+    for (const item of [example('').chart, { ...extended }])
+        expect(() => pres.parts.chartThemeOverride(item)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: item.path }),
+        );
+});
+
+it.each([
+    [rel('o', 'themeOverride', 'missing.xml'), '/missing.xml'],
+    [rel('o', 'themeOverride', 'https://example.org/ov', true), '/a.xml'],
+    [rel('o', 'themeOverride', 'custom.xml') + rel('v', 'themeOverride', 'colors.xml'), '/a.xml'],
+    [rel('o', 'themeOverride', 'custom.xml'), '/custom.xml'],
+])('访问图表主题覆盖时才拒绝缺失、外部、多重或错误目标 %#', (links, path) => {
+    const { pres, chart, extended } = example(links, rel('o', 'other', 'custom.xml'));
+    expect(pres.parts.chartThemeOverride(extended)).toBeUndefined();
+    for (let i = 0; i < 2; i++)
+        expect(() => pres.parts.chartThemeOverride(chart)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_THEME', path }),
+        );
+});

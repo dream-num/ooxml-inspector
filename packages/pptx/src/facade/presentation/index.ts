@@ -2,6 +2,7 @@ import {
     DrawingMlError,
     PartStore,
     parseChartColorStylePart,
+    parseChartDrawingPart,
     parseChartExPart,
     parseChartPart,
     parseChartStylePart,
@@ -16,6 +17,7 @@ import {
 } from '@ooxml-inspector/drawingml';
 import type {
     ChartColorStylePart,
+    ChartDrawingPart,
     ChartExPart,
     ChartPart,
     ChartStylePart,
@@ -23,6 +25,7 @@ import type {
     DiagramDrawingPart,
     PartDiagnostic,
     TableStylesPart,
+    ThemeOverridePart,
     ThemePart,
 } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
@@ -33,6 +36,7 @@ import {
     parseLegacyCommentAuthorsPart,
     parseLegacyCommentsPart,
 } from '../../parts/legacy-comments/index.js';
+import { type TagsPart, parseTagsPart } from '../../parts/tags/index.js';
 
 import { isOfficeRelType } from '../../common/namespace.js';
 import { PptxError } from '../../errors.js';
@@ -87,12 +91,20 @@ export interface PresentationParts {
     readonly presentation: PresentationPart;
     /** 按字体和字形的声明顺序定位包内字体部件，保留重复引用，不读取字节。 */
     embeddedFonts(): readonly Part[];
+    /** 沿当前包声明部件的 tags 关系按需读取用户定义标签。 */
+    tags(source: Part, rId: string): TagsPart;
+    /** 沿声明部件的 image 内部关系定位嵌入图片，不解码内容。 */
+    embeddedImage(source: Part, rId: string): Part;
+    /** 只沿本演示文稿普通图表的 userShapes 声明读取绘图，未声明时返回 undefined。 */
+    chartDrawing(chart: ChartPart): ChartDrawingPart | undefined;
     /** 只读取本演示文稿图表的 externalData 包内目标。未声明或链接到外部时返回 undefined。 */
     chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
     /** 读取本演示文稿中普通图表或扩展图表的独立样式，缺少关系时返回 undefined。 */
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
     /** 读取本演示文稿中普通图表或扩展图表的独立配色，缺少关系时返回 undefined。 */
     chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
+    /** 按需读取图表本身的主题覆盖，不合并宿主主题。 */
+    chartThemeOverride(chart: ChartPart | ChartExPart): ThemeOverridePart | undefined;
     /** 按主 Part 的母版引用顺序读取。 */
     slideMasters(): readonly SlideMasterPart[];
     /** 按母版及其版式引用顺序读取，保留重复引用。 */
@@ -146,9 +158,9 @@ function resolvePresentationPart(pkg: Package): Part {
     return part;
 }
 
-type ChartStyleKind = 'chartStyle' | 'chartColorStyle';
+type ChartRelatedKind = 'chartStyle' | 'chartColorStyle' | 'themeOverride';
 type SingleRelKind =
-    | ChartStyleKind
+    | ChartRelatedKind
     | 'authors'
     | 'commentAuthors'
     | 'comments'
@@ -157,12 +169,14 @@ type SingleRelKind =
     | 'slideLayout'
     | 'slideMaster'
     | 'theme'
-    | 'themeOverride'
     | 'viewProps'
     | 'presProps'
     | 'tableStyles';
 type RelKind =
+    | 'image'
+    | 'tags'
     | 'font'
+    | 'chartUserShapes'
     | 'externalData'
     | 'diagramData'
     | 'diagramDrawing'
@@ -188,8 +202,13 @@ function relationshipError(kind: RelKind, message: string, path: string) {
             return new PptxError('INVALID_AUTHORS', message, { path });
         case 'slide':
             return new PptxError('MISSING_SLIDE_PART', message, { path });
+        case 'image':
+            return new PptxError('INVALID_IMAGE', message, { path });
+        case 'tags':
+            return new PptxError('INVALID_TAGS', message, { path });
         case 'font':
             return new PptxError('INVALID_PRESENTATION', message, { path });
+        case 'chartUserShapes':
         case 'externalData':
         case 'chartStyle':
         case 'chartColorStyle':
@@ -289,9 +308,9 @@ function chartDataTarget(store: PartStore, chart: ChartPart | ChartExPart): Part
     return resolvePart(chart.rawPart, data.rId, 'externalData');
 }
 
-function chartStyleLoader<T extends DiagnosticPart>(
+function chartRelatedPartLoader<T extends DiagnosticPart>(
     store: PartStore,
-    kind: ChartStyleKind,
+    kind: ChartRelatedKind,
     parse: (part: Part) => T,
 ) {
     const loaders = new Map<ChartPart | ChartExPart, () => T | undefined>();
@@ -373,7 +392,19 @@ export class FPresentation {
         let masters: readonly SlideMasterPart[] | undefined;
         let layouts: readonly SlideLayoutPart[] | undefined;
         let fonts: readonly Part[] | undefined;
+        function resolveOwnedPart(source: Part, rId: string, kind: 'tags' | 'image') {
+            if (pkg.part(source.path) !== source)
+                throw relationshipError(
+                    kind,
+                    'Expected a source from this presentation',
+                    source.path,
+                );
+            return resolvePart(source, rId, kind);
+        }
         this.parts = {
+            tags: (source, rId) =>
+                this.store.load(resolveOwnedPart(source, rId, 'tags'), parseTagsPart),
+            embeddedImage: (source, rId) => resolveOwnedPart(source, rId, 'image'),
             embeddedFonts: () => {
                 if (fonts) return fonts;
                 const targets: Part[] = [];
@@ -385,9 +416,27 @@ export class FPresentation {
                 fonts = targets;
                 return targets;
             },
+            chartDrawing: (chart) => {
+                if (!this.store.hasCached(parseChartPart, chart.path, chart))
+                    throw new DrawingMlError(
+                        'INVALID_CHART',
+                        'Expected an ordinary chart from this presentation',
+                        { path: chart.path },
+                    );
+                if (chart.userShapesRId === undefined) return undefined;
+                return this.store.load(
+                    resolvePart(chart.rawPart, chart.userShapesRId, 'chartUserShapes'),
+                    parseChartDrawingPart,
+                );
+            },
             chartExternalData: (chart) => chartDataTarget(this.store, chart),
-            chartStyle: chartStyleLoader(this.store, 'chartStyle', parseChartStylePart),
-            chartColorStyle: chartStyleLoader(
+            chartThemeOverride: chartRelatedPartLoader(
+                this.store,
+                'themeOverride',
+                parseThemeOverridePart,
+            ),
+            chartStyle: chartRelatedPartLoader(this.store, 'chartStyle', parseChartStylePart),
+            chartColorStyle: chartRelatedPartLoader(
                 this.store,
                 'chartColorStyle',
                 parseChartColorStylePart,

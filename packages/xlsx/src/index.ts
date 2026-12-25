@@ -8,6 +8,15 @@ export type {
     ChartAxisScaling,
     ChartBandFormat,
     ChartBarSeries,
+    ChartBarPlotExtension,
+    ChartFilteredBarSeries,
+    ChartInvertSolidFillExtension,
+    ChartPointExtension,
+    ChartFilteredReferenceExtension,
+    ChartFilteredCategory,
+    ChartFilteredValues,
+    ChartFilteredSerTx,
+    ChartSeriesFilterExtension,
     ChartBubbleSeries,
     ChartBuiltInUnit,
     ChartDataDisplayOptions16Extension,
@@ -74,11 +83,19 @@ export type {
     ChartNumVal,
     ChartPageMargins,
     ChartPageSetup,
+    ChartDrawingAlternatives,
+    ChartDrawingAnchor,
+    ChartDrawingAnchorEntry,
+    ChartDrawingMarker,
+    ChartDrawingObject,
+    ChartDrawingPart,
+    ChartDrawingShape,
     ChartPart,
     ChartPieSeries,
     ChartPictureOptions,
     ChartPivotFormat,
     ChartPivotSource,
+    ChartSpaceExtension,
     ChartPlot,
     ChartPlotArea,
     ChartPrintSettings,
@@ -129,7 +146,11 @@ export type {
     DrawingCreationIdExtension,
     DrawingCustomGeometry,
     DrawingDashStop,
+    DrawingBlur,
     DrawingEffectList,
+    DrawingEffectContainer,
+    DrawingEffectNode,
+    DrawingFillOverlay,
     DrawingEmbeddedWavAudioFile,
     DrawingExtension,
     DrawingFill,
@@ -161,7 +182,9 @@ export type {
     DrawingShapeLocks,
     DrawingNonVisualProps,
     DrawingInnerShadow,
+    DrawingReflection,
     DrawingOuterShadow,
+    DrawingPresetShadow,
     DrawingPath2D,
     DrawingPathCommand,
     DrawingPoint2D,
@@ -306,6 +329,13 @@ export type {
     XmlPr,
 } from './parts/xml-maps/model.js';
 export type {
+    FeaturePropertyBagsPart,
+    FeaturePropertyBag,
+    FeatureProperty,
+    FeaturePropertyValue,
+} from './parts/feature-property-bags/index.js';
+export type { XfExtension, DxfExtension } from './parts/styles/complements.js';
+export type {
     ChartsheetPageSetup,
     ChartsheetPart,
     ChartsheetPr,
@@ -347,6 +377,7 @@ export type {
     DrawingPictureObject,
     DrawingShapeObject,
     DrawingSlicer,
+    DrawingTimeSlicer,
 } from './parts/drawing/index.js';
 export type {
     DdeItem,
@@ -393,6 +424,18 @@ export type {
     NsvSortRules,
     NsvSortCondition,
 } from './parts/named-sheet-views/model.js';
+export type {
+    RichValueDataPart,
+    RichValue,
+    RichValueStructurePart,
+    RichValueStructure,
+    RichValueKey,
+    RichValueTypesPart,
+    RichValueGlobalType,
+    RichValueType,
+    RichValueReservedKey,
+    RichValueRelsPart,
+} from './parts/rich-values/model.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
     CacheVersionInfoExtension,
@@ -424,6 +467,17 @@ export type {
     X15CacheHierarchyExtension,
 } from './parts/pivot-cache-definition/olap.js';
 export type {
+    PivotTupleCache,
+    PivotTupleSet,
+    PivotTupleEntry,
+} from './parts/pivot-cache-definition/tuple-cache.js';
+export type {
+    PivotCalculatedMember,
+    X14CalculatedMemberExtension,
+    X15CalculatedMemberExtension,
+    X14TupleSet,
+} from './parts/pivot-cache-definition/calculated-members.js';
+export type {
     PivotCacheRecord,
     PivotCacheRecordItem,
     PivotCacheRecordsPart,
@@ -439,10 +493,31 @@ export type {
     SlicerCacheCrossFilter,
     SlicerCacheSortOptions,
     TabularSlicerCache,
+    OlapSlicerCache,
+    OlapSlicerCacheLevel,
+    OlapSlicerCacheItem,
+    OlapSlicerCacheMember,
+    SlicerCachePivotTablesExtension,
+    SlicerCacheHideItemsWithNoDataExtension,
     TableSlicerCacheExtension,
     SlicerCacheExtension,
 } from './parts/slicer-cache/model.js';
+export type {
+    TimelinesPart,
+    Timeline,
+    TimelineCacheDefinitionPart,
+    TimelineRange,
+    TimelineState,
+    TimelinePivotFilter,
+} from './parts/timelines/model.js';
+export type {
+    TimelineRefsExtension,
+    TimelineCacheRefsExtension,
+    TimelineCachePivotCachesExtension,
+    TimelinePivotCacheDefinitionExtension,
+} from './parts/timelines/references.js';
 export type { SlicersPart, Slicer } from './parts/slicers/index.js';
+export type { DrawingHF } from './parts/shared/drawing-hf.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export { richTextToPlainText } from './parts/shared/rich-text.js';
 export type {
@@ -556,8 +631,9 @@ export type {
 } from './parts/threaded-comments/index.js';
 export type {
     VmlClientData,
+    VmlClientDataItem,
     VmlDrawingPart,
-    VmlNoteItem,
+    VmlImageData,
     VmlShape,
 } from './parts/vml-drawing/index.js';
 export type {
@@ -661,6 +737,7 @@ export type {
     Scenario,
     ScenarioInputCell,
     Scenarios,
+    PivotSelection,
     Selection,
     SheetCalcPr,
     SheetDimension,
@@ -683,6 +760,12 @@ export type {
     WorksheetControlEntry,
     WorksheetControlPr,
     WorksheetObjectAnchor,
+    WorksheetObjectPr,
+    WorksheetOleObject,
+    WorksheetOleObjectEntry,
+    WorksheetOleObjectAlternateContent,
+    WorksheetOleObjectAlternateContentChoice,
+    WorksheetOleObjectAlternateContentFallback,
     WorksheetExtension,
     WorksheetPart,
     WorksheetRelRef,

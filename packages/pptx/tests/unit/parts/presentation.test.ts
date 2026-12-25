@@ -428,3 +428,65 @@ it.each([false, true])('演示文稿自定义数据仅保留同版关系属性 s
         expect.objectContaining({ code: 'INVALID_PRESENTATION' }),
     );
 });
+
+describe('相册设置', () => {
+    function read(content: string, ns = PRESENTATION_NS) {
+        return parsePresentationPart(
+            makePresentationPart(
+                `<p:presentation xmlns:p="${ns}"><p:notesSz cx="1" cy="1"/>${content}</p:presentation>`,
+            ),
+        ).photoAlbum;
+    }
+    it('省略、空声明与显式默认值各自保留', () => {
+        expect(read('')).toBeUndefined();
+        expect(read('<p:photoAlbum/>')).toStrictEqual({
+            layout: undefined,
+            frame: undefined,
+            bw: undefined,
+            showCaptions: undefined,
+            extLst: undefined,
+        });
+        expect(
+            read(
+                '<p:photoAlbum layout="fitToSlide" frame="frameStyle1" bw="0" showCaptions="false"><p:extLst/></p:photoAlbum>',
+            ),
+        ).toStrictEqual({
+            layout: 'fitToSlide',
+            frame: 'frameStyle1',
+            bw: false,
+            showCaptions: false,
+            extLst: [],
+        });
+    });
+    it.each([PRESENTATION_NS, PRESENTATION_STRICT_NS])('读取布局、边框和扩展 %s', (ns) => {
+        const album = read(
+            '<p:photoAlbum layout=" 4pic " frame="frameStyle3" bw="true" showCaptions="1"><p:extLst><p:ext uri="album"><x:extra xmlns:x="urn:x"/></p:ext></p:extLst></p:photoAlbum>',
+            ns,
+        );
+        expect(album).toMatchObject({
+            layout: '4pic',
+            frame: 'frameStyle3',
+            bw: true,
+            showCaptions: true,
+            extLst: [{ uri: 'album', node: { name: 'ext' } }],
+        });
+    });
+    it.each([
+        '<p:photoAlbum layout="3pic"/>',
+        '<p:photoAlbum frame="frameStyle8"/>',
+        '<p:photoAlbum bw="yes"/>',
+        '<p:photoAlbum showCaptions=""/>',
+        '<p:photoAlbum><p:extLst mod="0"/></p:photoAlbum>',
+        '<p:photoAlbum><p:extLst/><p:extLst/></p:photoAlbum>',
+        '<p:photoAlbum><p:pic/></p:photoAlbum>',
+        '<p:photoAlbum/><p:photoAlbum/>',
+        '<p:custDataLst/><p:photoAlbum/>',
+    ])('拒绝非法相册声明 %#', (xml) => {
+        expect(() => read(xml)).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_PRESENTATION',
+                path: '/ppt/presentation.xml',
+            }),
+        );
+    });
+});

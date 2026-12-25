@@ -12,6 +12,7 @@ const edge = (id: string, target: string, type = 'customProperty', mode = 'Inter
     `<Relationship Id="${id}" Type="${OFFICE_REL_NS}/${type}" Target="${target}" TargetMode="${mode}"/>`;
 const binary = edge('bin', '../values/data.bin');
 const xml = edge('xml', '../values/value.xml');
+
 function workbook(edges: string, declared = true) {
     const parts = unzipSync(original);
     const worksheet = 'xl/worksheets/sheet2.xml';
@@ -36,19 +37,20 @@ function workbook(edges: string, declared = true) {
     parts['xl/values/value.xml'] = strToU8('<region/>');
     return openWorkbook(zipSync(parts));
 }
-it('按工作表声明排列原始载荷，不按关系顺序或后缀推测格式', () => {
+
+it('保留工作表自定义属性声明顺序，并可通过 ws.rawPart.resolveRel 读取原始载荷', () => {
     const wb = workbook(xml + binary + edge('unlisted', 'missing.bin'));
     expect(wb.parts.customProperties()).toBeUndefined();
-    expect(wb.worksheetAt(0)?.parts.customProperties()).toEqual([]);
-    const parts = wb.worksheetAt(1)?.parts;
-    if (!parts) throw new Error('缺少第二张表');
-    expect(parts.worksheet.customProperties.map((p) => p.name)).toEqual([
-        'Market',
-        'Region',
-        'Copy',
+    expect(wb.worksheetAt(0)?.parts.worksheet.customProperties).toEqual([]);
+    const ws = wb.worksheetAt(1);
+    if (!ws) throw new Error('缺少第二张表');
+    expect(ws.parts.worksheet.customProperties).toEqual([
+        { name: 'Market', rId: 'bin' },
+        { name: 'Region', rId: 'xml' },
+        { name: 'Copy', rId: 'bin' },
     ]);
-    const targets = parts.customProperties();
-    expect(targets.map((t) => t.path)).toEqual([
+    const targets = ws.parts.worksheet.customProperties.map((p) => ws.rawPart.resolveRel(p.rId));
+    expect(targets.map((t) => t?.path)).toEqual([
         '/xl/values/data.bin',
         '/xl/values/value.xml',
         '/xl/values/data.bin',
@@ -56,27 +58,7 @@ it('按工作表声明排列原始载荷，不按关系顺序或后缀推测格�
     expect(targets[0]?.bytes()).toEqual(payload);
     expect(targets[1]?.text()).toBe('<region/>');
     expect(targets[0]).toBe(targets[2]);
-    expect(parts.customProperties()[0]).toBe(targets[0]);
-    expect(
-        workbook(xml + binary, false)
-            .worksheetAt(1)
-            ?.parts.customProperties(),
-    ).toEqual([]);
-});
-it.each([
-    ['', '/xl/worksheets/sheet2.xml'],
-    [edge('bin', '../values/data.bin', 'customProperties'), '/xl/worksheets/sheet2.xml'],
-    [
-        edge('bin', 'https://example.org/value', 'customProperty', 'External'),
-        '/xl/worksheets/sheet2.xml',
-    ],
-    [edge('bin', '../values/lost.bin'), '/xl/values/lost.bin'],
-])('只在下钻时报告损坏引用，失败可重试 %#', (bad, path) => {
-    const parts = workbook(xml + bad).worksheetAt(1)?.parts;
-    if (!parts) throw new Error('缺少第二张表');
-    expect(parts.worksheet.customProperties[0]?.rId).toBe('bin');
-    for (let i = 0; i < 2; i++)
-        expect(parts.customProperties).toThrowError(
-            expect.objectContaining({ code: 'INVALID_WORKSHEET_CUSTOM_PROPERTY', path }),
-        );
+    expect(workbook(xml + binary, false).worksheetAt(1)?.parts.worksheet.customProperties).toEqual(
+        [],
+    );
 });

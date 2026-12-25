@@ -68,11 +68,15 @@ export interface PresentationParts {
     presentationProperties(): PresentationPropertiesPart | undefined;
     authors(): AuthorsPart | undefined;
     legacyCommentAuthors(): LegacyCommentAuthorsPart | undefined;
+    tags(source: Part, rId: string): TagsPart;
+    embeddedImage(source: Part, rId: string): Part;
     viewProperties(): ViewPropertiesPart | undefined;
     tableStyles(): TableStylesPart | undefined;
+    chartDrawing(chart: ChartPart): ChartDrawingPart | undefined;
     chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
     chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
+    chartThemeOverride(chart: ChartPart | ChartExPart): ThemeOverridePart | undefined;
     coreProperties(): CoreProperties | undefined;
 }
 
@@ -101,9 +105,13 @@ export class FPresentation {
 - `pres.parts.embeddedFonts()` 按 `embeddedFontLst` 中各字体的常规、粗体、斜体、粗斜体声明顺序定位内部 `font` 关系目标，省略的字形跳过，保留重复引用。无声明返回空数组，成功后缓存。缺失关系、错误类型、外部目标或目标不存在时抛出 `INVALID_PRESENTATION`，失败可重试。不解析字体数据。
 - `pres.parts.authors()` 仅沿主 Part 的现代批注作者内部关系读取。无关系返回 `undefined`。多条关系、外部目标、缺失目标或作者结构错误在访问时抛出 `PptxError('INVALID_AUTHORS')`。
 - `pres.parts.legacyCommentAuthors()` 仅读取主 Part 的传统 `commentAuthors` 内部关系。无关系返回 `undefined`，多条关系、外部目标、缺失目标或非法声明在访问时抛出 `PptxError('INVALID_COMMENT_AUTHORS')`。
+- `pres.parts.tags(source, rId)` 使用声明所在部件的 `rawPart` 和 `custDataLst.tags.rId`，沿包内 `tags` 关系按需读取，按目标复用。不同包的来源、关系错误、缺失目标或非法标签声明抛出 `PptxError('INVALID_TAGS')`。不按名称去重或跨部件合并。
+- `pres.parts.embeddedImage(source, rId)` 只检查来源属于本包、关系类型为 `image` 且目标为存在的内部部件，返回原始 OPC `Part`。由调用者提供声明所在部件的 `rawPart` 和嵌入关系 ID，不推断来源或验证图片内容。不同包、关系缺失、类型错误或外部目标以来源路径抛出 `PptxError('INVALID_IMAGE')`，缺失的包内目标报告目标路径。
 - `pres.parts.viewProperties()` 按主 Part 的 `viewProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或视图结构错误在访问时抛出 `PptxError('INVALID_VIEW_PROPERTIES')`。
+- `pres.parts.chartDrawing(chart)` 只接受本演示文稿已加载的普通图表实例。按 `userShapesRId` 解析图表自己的内部 `chartUserShapes` 关系，按目标路径缓存[图表绘图](../drawingml/charts.md#图表绘图)。没有声明时返回 `undefined`，不扫描其他关系，不并入幻灯片形状。实例不符、关系错误、外部或缺失目标、非法绘图结构均报 `INVALID_CHART`，XML 语法错误原样透出。
 - `pres.parts.chartExternalData(chart)` 只接受本演示文稿实际加载的普通或扩展图表。按 [`externalData` 的显式引用](../../research/pptx/chart-relationships.md#嵌入工作簿关系)查找图表自身的 `package` 或 `oleObject` 关系，返回原始 OPC `Part`，不解析载荷。两份规范正文列出 Transitional 地址，读取器沿用演示文稿的关系匹配规则，兼容 Strict 地址。省略声明或关系合法但指向外部时返回 `undefined`。外来图表、关系缺失或类型错误按图表路径抛出 `DrawingMlError('INVALID_CHART')`，内部目标缺失时报告目标路径。
 - `pres.parts.chartStyle(chart)` 和 `chartColorStyle(chart)` 只接受本演示文稿实际加载的普通或扩展图表实例。分别沿图表自身的[样式与配色关系](../../research/pptx/chart-relationships.md)查找目标。每类合计只允许一条内部关系，缺少时返回 `undefined`。外来图表、同类多条关系（含跨年份重复）、外部或缺失目标在访问时抛出 `DrawingMlError('INVALID_CHART')`。不同图表引用同一路径时共享同类实例，不应用样式。
+- `pres.parts.chartThemeOverride(chart)` 兼容读取[图表自己的主题覆盖](../../research/pptx/chart-relationships.md#图表的主题覆盖)。只接受本演示文稿实际加载的普通或扩展图表实例，否则抛出 `INVALID_CHART`。无关系返回 `undefined`。多条关系、外部或缺失目标、非法覆盖声明触发 `INVALID_THEME`。按目标路径复用，不回退或合并。
 - `pres.parts.tableStyles()` 仅读取主 Part 直接关联的表格样式。无关系返回 `undefined`，空列表保留默认 ID。重复、外部或目标缺失的关系在访问时抛出 `DrawingMlError('INVALID_DRAWING')`。
 - `pres.parts.slideMasters()` 与 `slideLayouts()` 分别按 `sldMasterIds` 和各母版 `sldLayoutIds` 文档顺序查找内部关系，保留重复引用，无声明返回 `[]`；`notesMaster()` / `handoutMaster()` 仅沿主 Part 对应 `rId` 查找，引用省略时缓存 `undefined`，不扫描未引用关系；`theme()` 仅读取主 Part 直接关联的 `theme`。
 - `pres.parts.notesMasterTheme()` 与 `handoutMasterTheme()` 分别沿主 Part 引用的[备注母版和讲义母版](../../research/pptx/notes-handout-master.md#跨部件关系)查找唯一的内部主题。缺少母版声明或主题关系返回 `undefined`，不回退到主 Part 主题。母版加载错误原样透出，主题关系重复、外部目标、缺失目标或主题结构错误按 `theme()` 的规则抛出 `DrawingMlError('INVALID_THEME')`。

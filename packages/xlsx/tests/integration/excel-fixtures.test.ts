@@ -6312,6 +6312,65 @@ describe('Excel 样张中的标准 sqref 简写', () => {
     });
 });
 
+it('在原生控件样张的副本中分别保留对象、预览和控件，仅读取对象的关系 ID', () => {
+    const files = unzipSync(loadFixture('excel-native/worksheet/form-controls.xlsx'));
+    const key = 'xl/worksheets/sheet1.xml';
+    const bytes = files[key];
+    assert.isDefined(bytes);
+    const original = openWorkbook(zipSync(files)).worksheet('Empty')?.parts;
+    const marker = '<d:col>1</d:col><d:colOff>0</d:colOff><d:row>1</d:row><d:rowOff>0</d:rowOff>';
+    const ole = `<oleObjects xmlns:d="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">
+        <mc:AlternateContent>
+            <mc:Choice Requires="x14">
+                <oleObject progId="Package" shapeId="2048" r:id="object">
+                    <objectPr r:id="preview" defaultSize="0">
+                        <anchor moveWithCells="1"><from>${marker}</from><to>${marker.replace('>1<', '>4<')}</to></anchor>
+                    </objectPr>
+                </oleObject>
+            </mc:Choice>
+            <mc:Fallback><oleObject shapeId="2048" r:id="object"/></mc:Fallback>
+        </mc:AlternateContent>
+    </oleObjects>`;
+    files[key] = strToU8(strFromU8(bytes).replace('<controls>', `${ole}<controls>`));
+    const parts = openWorkbook(zipSync(files)).worksheet('Empty')?.parts;
+    expect(parts?.worksheet.oleObjects).toMatchObject([
+        {
+            scope: 'oleObjects',
+            choices: [
+                {
+                    requires: 'x14',
+                    oleObjects: [
+                        {
+                            scope: 'oleObject',
+                            choices: [
+                                {
+                                    oleObjects: [
+                                        {
+                                            rId: 'object',
+                                            objectPr: {
+                                                rId: 'preview',
+                                                anchor: { to: { col: 4 } },
+                                            },
+                                        },
+                                    ],
+                                },
+                            ],
+                            fallback: { oleObjects: [{ rId: 'object', objectPr: undefined }] },
+                        },
+                    ],
+                },
+            ],
+            fallback: undefined,
+        },
+    ]);
+    expect(original?.worksheet.controls).toHaveLength(1);
+    expect(original?.formControlProperties()).toHaveLength(5);
+    expect(parts?.worksheet.controls).toEqual(original?.worksheet.controls);
+    expect(parts?.formControlProperties().map((p) => p.path)).toEqual(
+        original?.formControlProperties().map((p) => p.path),
+    );
+});
+
 it('原生动态数组阻塞样张同时保留动态数组和富值索引', () => {
     const wb = openWorkbook(loadFixture('excel-native/worksheet/arrays-and-data-tables.xlsx'));
     const sheet = wb.worksheet('Empty');
