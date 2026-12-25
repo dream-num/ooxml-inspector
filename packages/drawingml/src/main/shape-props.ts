@@ -200,7 +200,7 @@ export type DrawingShapePropertiesExtension =
     | {
           readonly type: 'hiddenEffects';
           readonly uri: string;
-          /** effectDag 分支为 undefined，图内容从所属 Part 的 XML Tree 读取。 */
+          /** Strict 宿主也可声明 Strict 效果列表。effectDag 分支为 undefined，图内容从所属 Part 的 XML Tree 读取。 */
           readonly effectLst: DrawingEffectList | undefined;
       };
 
@@ -913,7 +913,7 @@ function readShapePropertiesExtensions(
         throw new DrawingMlError(errorCode, `${reason} in ${partPath}`, { path: partPath });
     }
 
-    // MS-ODRAWXML §5.1 的载荷固定引用 Transitional DrawingML。
+    // MS-ODRAWXML §5.1 引用 Transitional DrawingML。
     function hiddenFill(): DrawingFill {
         let fill: DrawingFill | undefined;
         r.readChildren((child) => {
@@ -930,13 +930,14 @@ function readShapePropertiesExtensions(
         let found = false;
         let effectLst: DrawingEffectList | undefined;
         r.readChildren((child) => {
-            if (child.namespace !== DRAWINGML_MAIN_NS) return;
+            // Excel 的 Strict 绘图也会在 a14:hiddenEffects 内沿用宿主命名空间。
+            if (child.namespace !== DRAWINGML_MAIN_NS && child.namespace !== dmlNs) return;
             if (found || (child.name !== 'effectLst' && child.name !== 'effectDag')) {
                 invalid('Expected a single effectLst or effectDag in <a14:hiddenEffects>');
             }
             found = true;
             if (child.name === 'effectLst') {
-                effectLst = readDrawingEffectList(r, DRAWINGML_MAIN_NS, errorCode, partPath);
+                effectLst = readDrawingEffectList(r, child.namespace, errorCode, partPath);
             }
         });
         if (!found) invalid('Missing effectLst or effectDag in <a14:hiddenEffects>');
