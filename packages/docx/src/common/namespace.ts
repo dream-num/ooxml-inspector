@@ -37,3 +37,25 @@ export interface XmlPartModel {
     /** 首次调用时构建完整 XML Tree，成功后复用同一实例。 */
     xmlDocument(): XmlDocument;
 }
+
+function metadataNamespaces(strict: boolean) {
+    const base = strict
+        ? 'http://purl.oclc.org/ooxml/officeDocument'
+        : 'http://schemas.openxmlformats.org/officeDocument/2006';
+    const rel = strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+    const extended = strict ? 'extendedProperties' : 'extended-properties';
+    const custom = strict ? 'customProperties' : 'custom-properties';
+    return {
+        ds: `${base}/customXml`,
+        ep: `${base}/${extended}`,
+        cp: `${base}/${custom}`,
+        vt: `${base}/docPropsVTypes`,
+        fontTableRel: `${rel}/fontTable`,
+        customXmlRel: `${rel}/customXml`,
+        customXmlPropsRel: `${rel}/customXmlProps`,
+        extendedPropertiesRel: `${rel}/${extended}`,
+        customPropertiesRel: `${rel}/${custom}`,
+    };
+}
+export const METADATA_NS = metadataNamespaces(false);
+export const METADATA_STRICT_NS = metadataNamespaces(true);

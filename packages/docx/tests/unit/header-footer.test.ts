@@ -20,12 +20,13 @@ describe.each([
     it.each([word, strictWord])('接受空根，按宿主解析直属段落、表格和超链接 %s', (ns) => {
         expect(parse('', ns).blocks).toEqual([]);
         const part = parse(
-            `<w:sdt><w:p/></w:sdt><w:p><w:hyperlink r:id="link"/></w:p>
+            `<w:sdt><w:sdtContent><w:p/></w:sdtContent></w:sdt><w:p><w:hyperlink r:id="link"/></w:p>
             <w:tbl><w:tblPr/><w:tblGrid/><w:tr><w:tc><w:p><w:r><w:t>H</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
             <w:altChunk/><w:p/>`,
             ns,
         );
         expect(part.blocks).toMatchObject([
+            { type: 'sdt', sdtContent: [{ type: 'paragraph' }] },
             { type: 'paragraph', paragraph: { content: [{ type: 'hyperlink', rId: 'link' }] } },
             {
                 type: 'table',

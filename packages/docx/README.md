@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Read-only WordprocessingML (`.docx`) inspection in pure TypeScript. Open a Transitional or Strict document, inspect its main Part, background colors, paragraphs, runs, tables, section properties, and drawings, and read images, charts, styles, numbering, settings, footnotes, endnotes, comments, headers, footers, themes, and core properties on demand.
+Read-only WordprocessingML (`.docx`) inspection in pure TypeScript. Open a Transitional or Strict document, inspect its main Part, background colors, paragraphs, runs, tables, content controls, section properties, and drawings, and read images, charts, styles, numbering, settings, footnotes, endnotes, comments, headers, footers, themes, font tables, custom XML data, and document properties on demand.
 
 ## Installation
 
@@ -36,6 +36,12 @@ for (const section of doc.sections()) {
 const main = doc.parts.document;
 console.log(main.path, main.conformance, main.background, main.body?.blocks);
 console.log(doc.parts.coreProperties()?.title);
+console.log(doc.parts.appProperties()?.Words);
+console.log(doc.parts.customProperties()?.properties);
+console.log(doc.parts.fontTable()?.fonts);
+for (const item of doc.parts.customXml()) {
+    console.log(item.properties?.itemId, item.xmlDocument().root.name);
+}
 console.log(doc.parts.styles()?.styles);
 const numbering = doc.parts.numbering();
 console.log(numbering?.abstractNums, numbering?.instances);
@@ -61,6 +67,8 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 - `doc.sections()` lists explicit section properties from top-level paragraphs followed by the final body declaration. `section.header(type?)` and `section.footer(type?)` read the first matching reference in that section. Choose `'default'` (the default), `'first'`, or `'even'`. Missing references return `undefined`. Page switches and section inheritance do not affect lookup. A broken matching relationship throws on access.
 - A missing body yields `undefined`. An empty body yields `{ blocks: [], sectPr: undefined }`. In the Part Model, `body.blocks` and `cell.partModel.blocks` retain direct paragraphs, tables, revision containers, and comment and move range markers in document order. Check `block.type` before accessing `block.paragraph` or `block.table`.
 - Inspect tracked changes in `body.blocks` and `paragraph.partModel.content` via `type` and `content`. The Part Model also preserves deleted text, structural revisions, and previous properties and grids. Block and text views skip revision containers, including insertions. They do not accept or reject changes.
+- Inspect content controls via `type === 'sdt'` in block and inline content. Read `sdtPr`, `sdtEndPr`, and `sdtContent` for properties, end formatting, and cached content. Tables and rows with controls expose `sdtRows` and `sdtCells`. Each control’s zero-based `index` counts both controls and direct rows or cells. Block, row, cell, and text views skip controls. All four positions share a limit of 32 nested controls per path.
+- `doc.parts.customXml()` lists data items and their optional `properties` in main document relationship order. It returns an empty array if none are declared. The reader does not evaluate XPath or update bindings. `fontTable()` retains embedded font references without loading font data. `appProperties()` and `customProperties()` read extended and custom document properties from package root relationships. These three methods return `undefined` for absent relationships.
 - `doc.parts.footnotes()?.footnotes` and `doc.parts.endnotes()?.endnotes` preserve note order, duplicate IDs, empty notes, and special entries. Each method returns `undefined` when its relationship is absent. Inspect `footnotePr` and `endnotePr` separately in settings and section properties. Paragraph text skips note markers and keeps any following custom mark text. References remain unresolved.
 - `doc.parts.comments()?.comments` keeps empty comments, duplicate IDs, and content blocks in order. Use `Comment.author` for attribution. `doc.parts.people()?.people` provides optional identity and presence metadata and may omit some authors.
 - Inspect replies and completion flags via `doc.parts.commentsExtended()?.entries`, durable IDs via `doc.parts.commentsIds()?.entries`, and additional metadata via `doc.parts.commentsExtensible()?.entries`. Each method returns `undefined` for a missing relationship. The Facade skips comment markers and does not assemble threads.
@@ -77,6 +85,8 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 ## Errors
 
 `DocxError` reports `MISSING_DOCUMENT` for a missing, external, or unresolved main relationship and `INVALID_DOCUMENT` for invalid main document structure or modeled attributes. Invalid relationships or Part structure raise `INVALID_STYLES`, `INVALID_NUMBERING`, `INVALID_SETTINGS`, `INVALID_HEADER`, or `INVALID_FOOTER` when the corresponding Part is requested. A missing header or footer ID also raises the corresponding error.
+
+For invalid relationships or declarations, `fontTable()` raises `INVALID_FONT_TABLE`, `customXml()` (including item properties) raises `INVALID_CUSTOM_XML`, `appProperties()` raises `INVALID_APP_PROPERTIES`, and `customProperties()` raises `INVALID_CUSTOM_PROPERTIES`. Content control errors use the containing Part’s code. XML syntax errors propagate as `XmlError`.
 
 For invalid note relationships or declarations, `footnotes()` raises `INVALID_FOOTNOTES` and `endnotes()` raises `INVALID_ENDNOTES`. Invalid run references and note properties use the containing Part’s error code.
 

@@ -285,7 +285,7 @@ describe('共享段落', () => {
     it('区别省略和空段落属性，跳过未建模内容且不提升其后代', () => {
         expect(paragraph('')).toStrictEqual({ pPr: undefined, content: [] });
         const p =
-            paragraph(`<w:pPr><w:wordWrap/></w:pPr><w:sdt><w:r/></w:sdt><w:ins w:id="1"><w:r/></w:ins>
+            paragraph(`<w:pPr><w:wordWrap/></w:pPr><w:sdt><w:sdtContent><w:r/></w:sdtContent></w:sdt><w:ins w:id="1"><w:r/></w:ins>
             <w:del w:id="2"><w:r/></w:del><w:customXml/><w:proofErr/><w:r/>`);
         expect(p.pPr).toBeDefined();
         expect(p.pPr).toStrictEqual({
@@ -308,6 +308,7 @@ describe('共享段落', () => {
         });
         const item = { type: 'run', run: { rPr: undefined, content: [] } };
         expect(p.content).toStrictEqual([
+            { type: 'sdt', sdtPr: undefined, sdtEndPr: undefined, sdtContent: [item] },
             { type: 'ins', id: '1', content: [item] },
             { type: 'del', id: '2', content: [item] },
             item,

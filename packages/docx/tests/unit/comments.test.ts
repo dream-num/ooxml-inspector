@@ -55,7 +55,7 @@ describe('批注与现代线程批注的单 Part 声明', () => {
             <x:commentRangeStart x:id="1" x:displacedByCustomXml="next"/>
             <x:p p:paraId="00aA0001" p:textId="77777777"><x:r><x:annotationRef/><x:t>C</x:t></x:r></x:p>
             <x:tbl><x:tblPr/><x:tblGrid/><x:tr><x:tc><x:p><x:r><x:t>T</x:t></x:r></x:p></x:tc></x:tr></x:tbl>
-            <x:commentRangeEnd x:id="1"/><x:sdt><x:p/></x:sdt>
+            <x:commentRangeEnd x:id="1"/><x:sdt><x:sdtContent><x:p/></x:sdtContent></x:sdt>
             <x:p p:paraId="4C72FEBC" textId="bad" x:textId="bad"/>
         </x:comment>`);
         const blocks = part.comments[0]?.blocks;
@@ -71,6 +71,7 @@ describe('批注与现代线程批注的单 Part 声明', () => {
             },
             { type: 'table', table: { rows: [{ cells: [{ blocks: [{ type: 'paragraph' }] }] }] } },
             { type: 'commentRangeEnd', id: '1' },
+            { type: 'sdt', sdtContent: [{ type: 'paragraph' }] },
             { type: 'paragraph', paragraph: { paraId: '4C72FEBC' } },
         ]);
         const last = blocks?.at(-1);

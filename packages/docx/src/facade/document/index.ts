@@ -26,6 +26,8 @@ import {
     ENDNOTES_STRICT_REL,
     FOOTNOTES_REL,
     FOOTNOTES_STRICT_REL,
+    METADATA_NS,
+    METADATA_STRICT_NS,
     OFFICE_DOCUMENT_REL_TYPE,
     OFFICE_DOCUMENT_STRICT_REL_TYPE,
     OFFICE_REL_NS,
@@ -51,6 +53,18 @@ import { parseDocumentPart } from '../../parts/document/index.js';
 import type { DocumentPart } from '../../parts/document/model.js';
 import { parseFooterPart, parseHeaderPart } from '../../parts/header-footer/index.js';
 import type { FooterPart, HeaderPart } from '../../parts/header-footer/model.js';
+import {
+    type CustomXmlItemPart,
+    parseCustomXmlItem,
+    parseCustomXmlPropertiesPart,
+} from '../../parts/metadata/custom-xml.js';
+import { type FontTablePart, parseFontTablePart } from '../../parts/metadata/font-table.js';
+import {
+    type AppPropertiesPart,
+    type CustomPropertiesPart,
+    parseAppPropertiesPart,
+    parseCustomPropertiesPart,
+} from '../../parts/metadata/properties.js';
 import { parseEndnotesPart, parseFootnotesPart } from '../../parts/notes/index.js';
 import type { EndnotesPart, FootnotesPart } from '../../parts/notes/model.js';
 import { parseNumberingPart } from '../../parts/numbering/index.js';
@@ -78,6 +92,14 @@ export type OpenDocumentOptions = OpenPackageOptions;
  */
 export interface DocumentParts {
     readonly document: DocumentPart;
+    /** 主文档字体表，未声明时返回 undefined。 */
+    fontTable(): FontTablePart | undefined;
+    /** 按主文档关系顺序读取数据项和可选属性，未声明时返回空数组。 */
+    customXml(): readonly CustomXmlItemPart[];
+    /** 包根扩展属性，未声明时返回 undefined。 */
+    appProperties(): AppPropertiesPart | undefined;
+    /** 包根自定义文档属性，未声明时返回 undefined。 */
+    customProperties(): CustomPropertiesPart | undefined;
     /** 按主文档关系加载样式定义，未声明时返回 undefined。 */
     styles(): StylesPart | undefined;
     /** 按主文档关系加载编号定义与实例，未声明时返回 undefined。 */
@@ -149,6 +171,10 @@ function resolveDocumentPart(pkg: Package): Part {
 }
 
 type SingleRelError =
+    | 'INVALID_FONT_TABLE'
+    | 'INVALID_CUSTOM_XML'
+    | 'INVALID_APP_PROPERTIES'
+    | 'INVALID_CUSTOM_PROPERTIES'
     | 'INVALID_STYLES'
     | 'INVALID_NUMBERING'
     | 'INVALID_SETTINGS'
@@ -292,7 +318,26 @@ export class FDocument {
                 source,
             );
         };
+        const metadata = this.strict ? METADATA_STRICT_NS : METADATA_NS;
         this.parts = {
+            fontTable: this.singlePart(
+                metadata.fontTableRel,
+                'INVALID_FONT_TABLE',
+                parseFontTablePart,
+            ),
+            customXml: this.customXmlItems(metadata),
+            appProperties: this.singlePart(
+                metadata.extendedPropertiesRel,
+                'INVALID_APP_PROPERTIES',
+                parseAppPropertiesPart,
+                pkg,
+            ),
+            customProperties: this.singlePart(
+                metadata.customPropertiesRel,
+                'INVALID_CUSTOM_PROPERTIES',
+                parseCustomPropertiesPart,
+                pkg,
+            ),
             embeddedImage,
             embeddedPictures: graphicTargets(
                 document,
@@ -377,11 +422,37 @@ export class FDocument {
         };
     }
 
+    private customXmlItems(metadata: typeof METADATA_NS) {
+        let cached: readonly CustomXmlItemPart[] | undefined;
+        const loadItem = (part: Part): CustomXmlItemPart => {
+            const item = parseCustomXmlItem(part);
+            const properties = this.singlePart(
+                metadata.customXmlPropsRel,
+                'INVALID_CUSTOM_XML',
+                parseCustomXmlPropertiesPart,
+                part,
+            )();
+            return { ...item, properties };
+        };
+        return () => {
+            cached ??= this.rawPart
+                .relationships()
+                .filter((rel) => rel.type === metadata.customXmlRel)
+                .map((rel) =>
+                    this.store.load(
+                        this.resolvePart(rel.id, rel.type, 'INVALID_CUSTOM_XML'),
+                        loadItem,
+                    ),
+                );
+            return cached;
+        };
+    }
+
     private resolvePart(
         rId: string,
         type: string | readonly string[],
         code: RelatedError,
-        source = this.rawPart,
+        source: Part | Package = this.rawPart,
     ): Part {
         const rel = source.relationship(rId);
         const path = rel && matchesType(type, rel.type) ? source.resolveRelTarget(rId) : undefined;
@@ -389,7 +460,7 @@ export class FDocument {
             throw relationshipError(
                 code,
                 `Expected internal relationship ${rId} of type ${type}`,
-                source.path,
+                'path' in source ? source.path : '/_rels/.rels',
             );
         const part = this.rawPackage.part(path);
         if (part === undefined)
@@ -429,7 +500,7 @@ export class FDocument {
         type: string | readonly string[],
         code: SingleRelError,
         parse: (part: Part) => T,
-        source = this.rawPart,
+        source: Part | Package = this.rawPart,
     ): () => T | undefined {
         let loaded = false;
         let cached: T | undefined;
@@ -440,7 +511,7 @@ export class FDocument {
                 throw relationshipError(
                     code,
                     `Duplicate relationships of type ${type}`,
-                    source.path,
+                    'path' in source ? source.path : '/_rels/.rels',
                 );
             const [rel] = matches;
             if (rel) cached = this.store.load(this.resolvePart(rel.id, type, code, source), parse);
