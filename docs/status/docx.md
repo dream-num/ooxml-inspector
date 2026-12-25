@@ -5,7 +5,7 @@
 本表仅反映当前主干的实现现状，按独立规范模块拆行，同时对照 **Part Model** 与 **Facade** 两层。
 
 > 概览（共 18 个模块）：
-> - **Part Model**：`✅ 4` ｜ `🟡 6` ｜ `⬜ 8`
+> - **Part Model**：`✅ 5` ｜ `🟡 6` ｜ `⬜ 7`
 > - **Facade**：`✅ 2` ｜ `🟡 3` ｜ `⬜ 9` ｜ `— 4`
 
 - 总览：[./README.md](./README.md)
@@ -41,7 +41,7 @@
 | --- | :---: | :---: | --- |
 | 批注与现代线程批注（`comments` / `commentsExtended` / `commentsIds` / `commentsExtensible` / `people`） | ✅ | ⬜ | 按需读取五份 Part，保留批注块、块级和行内锚点、回复与完成声明、持久标识及人员，不组装线程或解析引用 |
 | 修订记录（`w:ins` / `w:del` / `w:moveFrom` / `w:moveTo` / `*PrChange`） | ⬜ | ⬜ | 未建模，可通过所属 Part 的 `xmlDocument()` 检查 |
-| 脚注与尾注（`footnotes` / `endnotes`） | ⬜ | ⬜ | 未建模，独立部件可通过 `rawPackage` 读取，正文引用可通过 `xmlDocument()` 检查 |
+| 脚注与尾注（`footnotes` / `endnotes`） | ✅ | ⬜ | `parts.footnotes()` 与 `parts.endnotes()` 按需读取注项与块内容。保留行内引用和标记、文档与节级属性，不解析引用或计算编号 |
 
 ## 图形、图表与嵌入对象
 

@@ -6,6 +6,13 @@ import {
     parseTwipsMeasure,
 } from '../../common/xml-attr.js';
 import {
+    type EndnoteProperties,
+    type FootnoteProperties,
+    readEndnoteProperties,
+    readFootnoteProperties,
+} from './note-props.js';
+import { NUMBER_FORMATS, type NumberFormat } from './number-format.js';
+import {
     type Mutable,
     type WordHost,
     invalid,
@@ -14,72 +21,6 @@ import {
     readOnOff,
     required,
 } from './reader.js';
-
-export const NUMBER_FORMATS = [
-    'decimal',
-    'upperRoman',
-    'lowerRoman',
-    'upperLetter',
-    'lowerLetter',
-    'ordinal',
-    'cardinalText',
-    'ordinalText',
-    'hex',
-    'chicago',
-    'ideographDigital',
-    'japaneseCounting',
-    'aiueo',
-    'iroha',
-    'decimalFullWidth',
-    'decimalHalfWidth',
-    'japaneseLegal',
-    'japaneseDigitalTenThousand',
-    'decimalEnclosedCircle',
-    'decimalFullWidth2',
-    'aiueoFullWidth',
-    'irohaFullWidth',
-    'decimalZero',
-    'bullet',
-    'ganada',
-    'chosung',
-    'decimalEnclosedFullstop',
-    'decimalEnclosedParen',
-    'decimalEnclosedCircleChinese',
-    'ideographEnclosedCircle',
-    'ideographTraditional',
-    'ideographZodiac',
-    'ideographZodiacTraditional',
-    'taiwaneseCounting',
-    'ideographLegalTraditional',
-    'taiwaneseCountingThousand',
-    'taiwaneseDigital',
-    'chineseCounting',
-    'chineseLegalSimplified',
-    'chineseCountingThousand',
-    'koreanDigital',
-    'koreanCounting',
-    'koreanLegal',
-    'koreanDigital2',
-    'vietnameseCounting',
-    'russianLower',
-    'russianUpper',
-    'none',
-    'numberInDash',
-    'hebrew1',
-    'hebrew2',
-    'arabicAlpha',
-    'arabicAbjad',
-    'hindiVowels',
-    'hindiConsonants',
-    'hindiNumbers',
-    'hindiCounting',
-    'thaiLetters',
-    'thaiNumbers',
-    'thaiCounting',
-    'bahtText',
-    'dollarText',
-    'custom',
-] as const;
 
 const ORDER = [
     'footnotePr',
@@ -121,6 +62,8 @@ interface SectionColumn {
 export interface SectionProperties {
     readonly headerReferences: readonly HeaderFooterReference[];
     readonly footerReferences: readonly HeaderFooterReference[];
+    readonly footnotePr?: FootnoteProperties;
+    readonly endnotePr?: EndnoteProperties;
     /** 空元素保留对象，不补全起始页别。 */
     readonly type:
         | {
@@ -154,7 +97,7 @@ export interface SectionProperties {
         | undefined;
     readonly pgNumType:
         | {
-              readonly fmt: (typeof NUMBER_FORMATS)[number] | undefined;
+              readonly fmt: NumberFormat | undefined;
               readonly start: number | string | undefined;
               readonly chapStyle: number | string | undefined;
               readonly chapSep: 'hyphen' | 'period' | 'colon' | 'emDash' | 'enDash' | undefined;
@@ -230,11 +173,19 @@ export function readSectionProperties(r: XmlReader, host: WordHost): SectionProp
             refs.push({ type, rId });
             return;
         }
+        if (name === 'footnote' || name === 'endnote')
+            invalid(host, `Unexpected <w:${name}> in <w:sectPr>`);
         const index = ORDER.indexOf(name);
         if (index < 0) return;
         if (index <= last) invalid(host, `Duplicate or out-of-order <w:${name}> in <w:sectPr>`);
         last = index;
         switch (name) {
+            case 'footnotePr':
+                props.footnotePr = readFootnoteProperties(r, host, 'sectPr');
+                break;
+            case 'endnotePr':
+                props.endnotePr = readEndnoteProperties(r, host, 'sectPr');
+                break;
             case 'type':
                 props.type = {
                     val: optional(

@@ -22,6 +22,10 @@ import {
 } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 import {
+    ENDNOTES_REL,
+    ENDNOTES_STRICT_REL,
+    FOOTNOTES_REL,
+    FOOTNOTES_STRICT_REL,
     OFFICE_DOCUMENT_REL_TYPE,
     OFFICE_DOCUMENT_STRICT_REL_TYPE,
     OFFICE_REL_NS,
@@ -47,6 +51,8 @@ import { parseDocumentPart } from '../../parts/document/index.js';
 import type { DocumentPart } from '../../parts/document/model.js';
 import { parseFooterPart, parseHeaderPart } from '../../parts/header-footer/index.js';
 import type { FooterPart, HeaderPart } from '../../parts/header-footer/model.js';
+import { parseEndnotesPart, parseFootnotesPart } from '../../parts/notes/index.js';
+import type { EndnotesPart, FootnotesPart } from '../../parts/notes/model.js';
 import { parseNumberingPart } from '../../parts/numbering/index.js';
 import type { NumberingPart } from '../../parts/numbering/model.js';
 import { parseSettingsPart } from '../../parts/settings/index.js';
@@ -78,6 +84,10 @@ export interface DocumentParts {
     numbering(): NumberingPart | undefined;
     /** 按主文档关系加载文档设置，未声明时返回 undefined。 */
     settings(): SettingsPart | undefined;
+    /** 按主文档关系加载脚注，未声明时返回 undefined。 */
+    footnotes(): FootnotesPart | undefined;
+    /** 按主文档关系加载尾注，未声明时返回 undefined。 */
+    endnotes(): EndnotesPart | undefined;
     /** 主文档的批注，保留重复编号，未声明关系时返回 undefined。 */
     comments(): CommentsPart | undefined;
     /** 批注末段标识、回复关系和完成状态，不组装线程。 */
@@ -142,6 +152,8 @@ type SingleRelError =
     | 'INVALID_STYLES'
     | 'INVALID_NUMBERING'
     | 'INVALID_SETTINGS'
+    | 'INVALID_FOOTNOTES'
+    | 'INVALID_ENDNOTES'
     | 'INVALID_COMMENTS'
     | 'INVALID_COMMENTS_EXTENDED'
     | 'INVALID_COMMENTS_IDS'
@@ -319,6 +331,16 @@ export class FDocument {
                 parseNumberingPart,
             ),
             settings: this.singlePart(`${relNs}/settings`, 'INVALID_SETTINGS', parseSettingsPart),
+            footnotes: this.singlePart(
+                this.strict ? FOOTNOTES_STRICT_REL : FOOTNOTES_REL,
+                'INVALID_FOOTNOTES',
+                parseFootnotesPart,
+            ),
+            endnotes: this.singlePart(
+                this.strict ? ENDNOTES_STRICT_REL : ENDNOTES_REL,
+                'INVALID_ENDNOTES',
+                parseEndnotesPart,
+            ),
             comments: this.singlePart(`${relNs}/comments`, 'INVALID_COMMENTS', parseCommentsPart),
             commentsExtended: this.singlePart(
                 'http://schemas.microsoft.com/office/2011/relationships/commentsExtended',

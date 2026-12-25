@@ -51,7 +51,7 @@ describe('共享节属性', () => {
     it.each([word, strictWord])('保留交错、重复引用和页面声明 %s', (ns) => {
         const result = section(
             `${header}${footer}<w:headerReference w:type="even" x:id="wrong" r:id="e"/>${header}<w:footerReference w:type="default" r:id="f2"/>${footer}
-        <w:footnotePr><w:titlePg/></w:footnotePr><w:type w:val="continuous"/>
+        <w:footnotePr><w:pos w:val="beneathText"/></w:footnotePr><w:endnotePr/><w:type w:val="continuous"/>
         <w:pgSz w:w="29.7cm" w:h="11906" w:orient="landscape" w:code=" 9 "/><w:pgMar ${margins}/>
         <w:pgNumType w:fmt="upperRoman" w:start="-3" w:chapStyle="2" w:chapSep="emDash"/>
         <w:cols w:num="2" w:space="720" w:equalWidth="0" w:sep="true"><w:col w:w="6cm" w:space="30"/><w:col/></w:cols>
@@ -70,6 +70,8 @@ describe('共享节属性', () => {
                 { type: 'default', rId: 'f2' },
                 { type: 'first', rId: 'f' },
             ],
+            footnotePr: { pos: 'beneathText' },
+            endnotePr: {},
             type: { val: 'continuous' },
             pgSz: { w: '29.7cm', h: 11906, orient: 'landscape', code: 9 },
             pgMar: {
@@ -115,6 +117,12 @@ describe('共享节属性', () => {
         },
     );
     it.each([
+        '<w:footnotePr><w:titlePg/></w:footnotePr>',
+        '<w:endnotePr/><w:footnotePr/>',
+        '<w:footnotePr/><w:footnotePr/>',
+        '<w:type/><w:endnotePr/>',
+        '<w:footnote w:id="0"/>',
+        '<w:endnote w:id="0"/>',
         header.repeat(6) + footer,
         `<w:footnotePr/>${header}`,
         '<w:pgSz/><w:type/>',

@@ -1,4 +1,8 @@
 import type { XmlPartModel } from '../../common/namespace.js';
+import type {
+    DocumentEndnoteProperties,
+    DocumentFootnoteProperties,
+} from '../shared/note-props.js';
 
 /**
  * w:compatSetting 的三项可选字符串，不解释应用定义的值。
@@ -54,6 +58,8 @@ export interface SettingsPart extends XmlPartModel {
     /** 裸整数以 1/20 磅计，带单位的长度保留字面量。 */
     readonly defaultTabStop: number | string | undefined;
     readonly evenAndOddHeaders: boolean | undefined;
+    readonly footnotePr?: DocumentFootnoteProperties;
+    readonly endnotePr?: DocumentEndnoteProperties;
     /** 显式空容器保留空数组，重复项按原顺序保留。 */
     readonly compat: { readonly compatSettings: readonly CompatSetting[] } | undefined;
 }

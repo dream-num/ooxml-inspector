@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Read-only WordprocessingML (`.docx`) inspection in pure TypeScript. Open a Transitional or Strict document, inspect its main Part, background colors, paragraphs, runs, tables, section properties, and drawings, and read images, charts, styles, numbering, settings, comments, headers, footers, themes, and core properties on demand.
+Read-only WordprocessingML (`.docx`) inspection in pure TypeScript. Open a Transitional or Strict document, inspect its main Part, background colors, paragraphs, runs, tables, section properties, and drawings, and read images, charts, styles, numbering, settings, footnotes, endnotes, comments, headers, footers, themes, and core properties on demand.
 
 ## Installation
 
@@ -40,6 +40,8 @@ console.log(doc.parts.styles()?.styles);
 const numbering = doc.parts.numbering();
 console.log(numbering?.abstractNums, numbering?.instances);
 console.log(doc.parts.settings()?.evenAndOddHeaders);
+console.log(doc.parts.footnotes()?.footnotes);
+console.log(doc.parts.endnotes()?.endnotes);
 console.log(doc.parts.theme()?.themeElements.clrScheme.name);
 for (const image of doc.parts.embeddedPictures()) console.log(image.path);
 for (const chart of [...doc.parts.charts(), ...doc.parts.chartExs()]) {
@@ -58,6 +60,7 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 - `doc.text()` and `cell.text()` join direct paragraphs with `'\n'`, keeping empty paragraphs and skipping tables. `paragraph.text()` includes hyperlink text and stored field results, selects run compatibility branches by supported namespace, and skips drawings, symbols, and field instructions. `paragraph.styleId` reports only the declared style.
 - `doc.sections()` lists explicit section properties from top-level paragraphs followed by the final body declaration. `section.header(type?)` and `section.footer(type?)` read the first matching reference in that section. Choose `'default'` (the default), `'first'`, or `'even'`. Missing references return `undefined`. Page switches and section inheritance do not affect lookup. A broken matching relationship throws on access.
 - A missing body yields `undefined`. An empty body yields `{ blocks: [], sectPr: undefined }`. In the Part Model, `body.blocks` and `cell.partModel.blocks` retain direct paragraphs, tables, and comment range markers in document order. Check `block.type` before accessing `block.paragraph` or `block.table`.
+- `doc.parts.footnotes()?.footnotes` and `doc.parts.endnotes()?.endnotes` preserve note order, duplicate IDs, empty notes, and special entries. Each method returns `undefined` when its relationship is absent. Inspect `footnotePr` and `endnotePr` separately in settings and section properties. Paragraph text skips note markers and keeps any following custom mark text. References remain unresolved.
 - `doc.parts.comments()?.comments` keeps empty comments, duplicate IDs, and content blocks in order. Use `Comment.author` for attribution. `doc.parts.people()?.people` provides optional identity and presence metadata and may omit some authors.
 - Inspect replies and completion flags via `doc.parts.commentsExtended()?.entries`, durable IDs via `doc.parts.commentsIds()?.entries`, and additional metadata via `doc.parts.commentsExtensible()?.entries`. Each method returns `undefined` for a missing relationship. The Facade skips comment markers and does not assemble threads.
 - Paragraphs retain runs, bookmarks, hyperlinks, and simple fields. Tables retain their declared grid, rows, cells, `gridSpan`, and `vMerge` properties (Transitional `hMerge` is skipped and remains available in the XML tree). A missing grid stays `undefined`. Nested tables and inline containers (hyperlinks and simple fields combined) have independent limits of 32 levels. Exceeding either throws the error for the containing Part.
@@ -73,6 +76,8 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 ## Errors
 
 `DocxError` reports `MISSING_DOCUMENT` for a missing, external, or unresolved main relationship and `INVALID_DOCUMENT` for invalid main document structure or modeled attributes. Invalid relationships or Part structure raise `INVALID_STYLES`, `INVALID_NUMBERING`, `INVALID_SETTINGS`, `INVALID_HEADER`, or `INVALID_FOOTER` when the corresponding Part is requested. A missing header or footer ID also raises the corresponding error.
+
+For invalid note relationships or declarations, `footnotes()` raises `INVALID_FOOTNOTES` and `endnotes()` raises `INVALID_ENDNOTES`. Invalid run references and note properties use the containing Part’s error code.
 
 Invalid comment relationships or declarations raise `INVALID_COMMENTS` (`comments()`), `INVALID_COMMENTS_EXTENDED` (`commentsExtended()`), `INVALID_COMMENTS_IDS` (`commentsIds()`), `INVALID_COMMENTS_EXTENSIBLE` (`commentsExtensible()`), or `INVALID_PEOPLE` (`people()`). Invalid anchors and paragraph IDs use the containing Part’s error code.
 

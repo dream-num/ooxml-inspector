@@ -1,7 +1,7 @@
 import type { XmlPartModel } from '../../common/namespace.js';
+import type { NumberFormat } from '../shared/number-format.js';
 import type { ParagraphProperties } from '../shared/paragraph-props.js';
 import type { RunProperties } from '../shared/run-props.js';
-import type { NUMBER_FORMATS } from '../shared/section-props.js';
 
 /**
  * 抽象定义或实例覆盖中的 w:lvl，不补全起值、编号格式或对齐方式。
@@ -13,7 +13,7 @@ export interface NumberingLevel {
     readonly tplc: string | undefined;
     readonly tentative: boolean | undefined;
     readonly start: number | string | undefined;
-    readonly numFmt: (typeof NUMBER_FORMATS)[number] | undefined;
+    readonly numFmt: NumberFormat | undefined;
     /** w:numFmt 上的自定义 w:format。 */
     readonly format: string | undefined;
     readonly lvlRestart: number | string | undefined;

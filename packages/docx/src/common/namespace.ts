@@ -17,6 +17,10 @@ export const PIC_NS = 'http://schemas.openxmlformats.org/drawingml/2006/picture'
 export const PIC_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/picture';
 export const OFFICE_REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 export const OFFICE_REL_STRICT_NS = 'http://purl.oclc.org/ooxml/officeDocument/relationships';
+export const FOOTNOTES_REL = `${OFFICE_REL_NS}/footnotes`;
+export const FOOTNOTES_STRICT_REL = `${OFFICE_REL_STRICT_NS}/footnotes`;
+export const ENDNOTES_REL = `${OFFICE_REL_NS}/endnotes`;
+export const ENDNOTES_STRICT_REL = `${OFFICE_REL_STRICT_NS}/endnotes`;
 export const OFFICE_DOCUMENT_REL_TYPE = `${OFFICE_REL_NS}/officeDocument`;
 export const OFFICE_DOCUMENT_STRICT_REL_TYPE = `${OFFICE_REL_STRICT_NS}/officeDocument`;
 

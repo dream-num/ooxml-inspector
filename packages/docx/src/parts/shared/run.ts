@@ -33,6 +33,20 @@ export type RunContent =
       }
     | { readonly type: 'commentReference'; readonly id: string }
     | { readonly type: 'annotationRef' }
+    | {
+          readonly type: 'footnoteReference';
+          readonly id: string;
+          readonly customMarkFollows?: boolean;
+      }
+    | {
+          readonly type: 'endnoteReference';
+          readonly id: string;
+          readonly customMarkFollows?: boolean;
+      }
+    | { readonly type: 'footnoteRef' }
+    | { readonly type: 'endnoteRef' }
+    | { readonly type: 'separator' }
+    | { readonly type: 'continuationSeparator' }
     | { readonly type: 'tab' }
     | {
           readonly type: 'break';
@@ -80,15 +94,9 @@ const SKIPPED = new Set([
     'dayLong',
     'monthLong',
     'yearLong',
-    'footnoteRef',
-    'endnoteRef',
-    'separator',
-    'continuationSeparator',
     'pgNum',
     'object',
     'ruby',
-    'footnoteReference',
-    'endnoteReference',
     'ptab',
     'lastRenderedPageBreak',
 ]);
@@ -175,6 +183,27 @@ function readRunContainer(
                 break;
             case 'commentReference':
                 content.push({ type: tag.name, id: required(host, tag, 'id', parseDecimalId) });
+                readEmpty(r, host, tag.name);
+                break;
+            case 'footnoteReference':
+            case 'endnoteReference': {
+                const id = required(host, tag, 'id', parseDecimalId);
+                const customMarkFollows = optional(host, tag, 'customMarkFollows', parseOnOff);
+                content.push({
+                    type: tag.name,
+                    id,
+                    ...(customMarkFollows !== undefined && { customMarkFollows }),
+                });
+                readEmpty(r, host, tag.name);
+                break;
+            }
+            case 'footnoteRef':
+            case 'endnoteRef':
+            case 'separator':
+            case 'continuationSeparator':
+                if (tag.attrs().some((attr) => attr.namespace === host.ns))
+                    invalid(host, `Unexpected attribute on <w:${tag.name}>`);
+                content.push({ type: tag.name });
                 readEmpty(r, host, tag.name);
                 break;
             case 'annotationRef':
