@@ -15,7 +15,7 @@
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 工作簿与页签（`workbook` / `chartsheet`） | 🟡 | ✅ | 已支持 `x14:pivotCaches` 和 `x15:pivotCaches`，未支持 `x15:pivotTableReferences`（#220） |
+| 工作簿与页签（`workbook` / `chartsheet`） | 🟡 | ✅ | 未支持工作簿级透视表引用 `x15:pivotTableReferences` |
 | 文档与工作表属性（`docProps` / `customProperties`） | ✅ | — | — |
 | 工作表网格、行列与视图（`worksheet` / `sheetViews` / `namedSheetViews`） | ✅ | ✅ | — |
 | 单元格值与共享字符串（`sheetData` / `sharedStrings`） | ✅ | ✅ | — |

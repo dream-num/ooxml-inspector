@@ -1,6 +1,6 @@
 # 工作簿的透视缓存引用与 Excel 重存
 
-Excel for Mac 能识别工作簿标准容器以及 x14 和 x15 扩展中的透视缓存引用。在下述样张中，标准容器与 x14 扩展使用相同标识会触发修复提示，标识各异时重存会重新分配标识。检查共享关系时，需要在各文件内沿关系找到缓存定义，再比较使用该定义的透视表和数据源。
+Excel for Mac 能识别工作簿标准容器以及 x14 和 x15 扩展中的透视缓存引用。在下述单变量样张中，跨标准、x14 与 x15 任意两类容器重复声明同一 `cacheId` 均会触发修复提示，标识各异时重存会重新分配标识。检查共享关系时，需要在各文件内沿关系找到缓存定义，再比较使用该定义的透视表和数据源。
 
 ## 规范
 
@@ -56,7 +56,13 @@ Excel for Mac 能识别工作簿标准容器以及 x14 和 x15 扩展中的透�
 
 ### 复验
 
-在已安装 Excel 的 macOS 上，用[重存脚本](../../../.agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh)处理[三表样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/pivot-cache-references.xlsx)，将输出中 `scratch=` 后的临时目录传给[比对脚本](probe-pivot-caches.py)。该脚本针对本组 Transitional 样张，按关系目标核对工作簿和透视表，再按共享缓存的表名集合比对来源和记录数。
+在已安装 Excel 的 macOS 上，从仓库根目录运行以下命令，用[重存脚本](../../../.agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh)处理[三表样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/pivot-cache-references.xlsx)，将输出中 `scratch=` 后的临时目录传给仅依赖 Python 3 标准库的[比对脚本](probe-pivot-caches.py)。该脚本针对本组 Transitional 样张，按关系目标核对工作簿和透视表，再按共享缓存的表名集合比对来源和记录数。
+
+```sh
+log=$(mktemp)
+bash .agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh packages/xlsx/tests/fixtures/excel-native/workbook/pivot-cache-references.xlsx > "$log" &&
+    python3 docs/research/xlsx/probe-pivot-caches.py "$(sed -n 's/^scratch=//p' "$log")"
+```
 
 如需复核对象读数，在重存脚本的临时副本中，将下列代码放在 `save targetBook` 前。
 
@@ -76,18 +82,21 @@ log {get value of range "B13" of sh, get value of range "J12" of sh}
 
 ### 边界输入读取与重存
 
-以[三表样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/pivot-cache-references.xlsx)的独立副本为输入。标准 `pivotCaches` 保留 `0 / rId2`。前两轮将 `<pivotCache cacheId="4" r:id="rId3"/>` 移入[工作簿扩展](#工作簿扩展)中相应的容器，保留子元素的 SpreadsheetML 命名空间和原有关系。
+以[三表样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/pivot-cache-references.xlsx)的独立副本为输入（母本中 `pivotTable1.xml` 引用 `cacheId="4"`，`pivotTable2.xml` 与 `pivotTable3.xml` 引用 `cacheId="0"`；下表全部 6 组输入均保持三张透视表的 `cacheId` 引用无悬空，仅改动 `xl/workbook.xml` 的标准 `<pivotCaches>` 与 `extLst` 中的扩展容器，保留 `pivotCache` 的 SpreadsheetML 命名空间和原有工作簿关系）。
 
-| 输入 | 打开时的表现 | 重存后的工作簿声明 |
+| 输入改动（标准 `<pivotCaches>` 与扩展容器中的 `<pivotCache>` 声明） | 打开时的表现 | 重存后的工作簿声明 |
 | --- | --- | --- |
-| 将缓存 4 移入 `x14:pivotCaches` | 无修复提示，识别两份缓存 | 两项均写入标准容器，标识为 492、493 |
-| 将缓存 4 移入 `x15:pivotCaches` | 无修复提示，识别两份缓存 | 两项均写入标准容器，标识为 494、495 |
-| 标准容器和 `x14:pivotCaches` 均声明 `cacheId="0"` | 提示文件部分内容有问题，询问是否尝试恢复 | 未核对修复结果 |
+| 标准保留 `0 / rId2`；将 `4 / rId3` 移入 `x14:pivotCaches` | 无修复提示，识别两份缓存 | 两项均写入标准容器，标识为 492、493 |
+| 标准保留 `0 / rId2`；将 `4 / rId3` 移入 `x15:pivotCaches` | 无修复提示，识别两份缓存 | 两项均写入标准容器，标识为 494、495 |
+| 对照：标准保留 `0 / rId2`、`4 / rId3`；`x14:pivotCaches` 追加唯一标识 `5 / rId3` | 无修复提示，打开并重存正常 | — |
+| 标准保留 `0 / rId2`、`4 / rId3`；`x14:pivotCaches` 追加重号 `0 / rId3` | 提示文件部分内容有问题，询问是否尝试恢复 | 未核对修复结果 |
+| 标准保留 `0 / rId2`、`4 / rId3`；`x15:pivotCaches` 追加重号 `0 / rId3` | 提示文件部分内容有问题，询问是否尝试恢复 | 未核对修复结果 |
+| 标准保留 `0 / rId2`；`x14:pivotCaches` 与 `x15:pivotCaches` 均声明 `4 / rId3` | 提示文件部分内容有问题，询问是否尝试恢复 | 未核对修复结果 |
 
-前两轮重存后均保留 `pivotCacheDefinition1.xml` 与 `pivotCacheDefinition2.xml`。**规范与 Excel 读取行为有差异**。第二份缓存来源为工作表 `Sales!E1:F4`，不符合上述 OLAP 使用场景或 x15 的外部来源要求，Excel 仍能读取。重存结果仅反映本组输入，不能据此推断外部数据源的写出方式。
+前两轮重存后均保留 `pivotCacheDefinition1.xml` 与 `pivotCacheDefinition2.xml`。对照轮复用了 `rId3` 但分配了不重复的 `cacheId="5"`，可无提示打开；后三轮在保证所有透视表 `cacheId` 引用均有效的前提下，分别引入标准与 `x14`、标准与 `x15`、`x14` 与 `x15` 之间的重复 `cacheId`，三组均触发修复弹窗。**规范与 Excel 读取行为有差异**。第二份缓存来源为工作表 `Sales!E1:F4`，不符合上述 OLAP 使用场景或 x15 的外部来源要求，Excel 仍能读取。重存结果仅反映本组输入，不能据此推断外部数据源的写出方式。
 
 ## 未实测范围
 
 - 未实测 Windows Excel、Excel 网页版、Strict 原生写出及含 x14 或 x15 透视缓存扩展的 Strict 工作簿。
 - 未实测实际连接的 OLAP、数据模型及其他外部数据源，也未实测大缓存性能。
-- 16.115.3 未逐次观察修复提示。16.118.1 仅核对了标准容器与 x14 重号的修复提示。标准容器与 x15 重号、x14 与 x15 之间重号、其他无效标识及空 `<x14:pivotCaches/>` 或 `<x15:pivotCaches/>` 是否触发修复均未实测。
+- 16.115.3 未逐次观察修复提示。16.118.1 核对了上述三类跨容器重号与唯一标识对照，但其他无效标识及空 `<x14:pivotCaches/>` 或 `<x15:pivotCaches/>` 是否触发修复仍未实测。
