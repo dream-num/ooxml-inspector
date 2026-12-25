@@ -31,7 +31,7 @@ export interface TableBlock {
 }
 
 /**
- * 正文、单元格、页眉页脚与批注共享的块级内容，保留原始嵌套层级。
+ * 正文、单元格、页眉页脚、批注、脚注与尾注共享的块级内容，保留原始嵌套层级。
  * @public
  */
 export type BodyBlock = ParagraphBlock | TableBlock | CommentRangeMarker;
@@ -56,13 +56,13 @@ export function readBlockContainer(
 export function readBlockContainer(
     r: XmlReader,
     host: WordHost,
-    parent: 'hdr' | 'ftr' | 'comment',
+    parent: 'hdr' | 'ftr' | 'comment' | 'footnote' | 'endnote',
 ): Blocks;
 /** EG_BlockLevelElts 前仅单元格可带 tcPr，后仅正文可带 sectPr。 */
 export function readBlockContainer(
     r: XmlReader,
     host: WordHost,
-    parent: 'body' | 'tc' | 'hdr' | 'ftr' | 'comment',
+    parent: 'body' | 'tc' | 'hdr' | 'ftr' | 'comment' | 'footnote' | 'endnote',
     depth = 0,
 ): Blocks & {
     readonly sectPr?: SectionProperties | undefined;

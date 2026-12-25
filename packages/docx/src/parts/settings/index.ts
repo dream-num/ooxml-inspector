@@ -8,6 +8,7 @@ import {
     parseOnOff,
     parseTwipsMeasure,
 } from '../../common/xml-attr.js';
+import { readEndnoteProperties, readFootnoteProperties } from '../shared/note-props.js';
 import {
     type WordHost,
     invalid,
@@ -26,6 +27,8 @@ const SETTINGS_ORDER = [
     'documentProtection',
     'defaultTabStop',
     'evenAndOddHeaders',
+    'footnotePr',
+    'endnotePr',
     'compat',
 ];
 
@@ -135,6 +138,8 @@ export function parseSettingsPart(part: Part): SettingsPart {
         let documentProtection: DocumentProtection | undefined;
         let defaultTabStop: number | string | undefined;
         let evenAndOddHeaders: boolean | undefined;
+        let footnotePr: SettingsPart['footnotePr'];
+        let endnotePr: SettingsPart['endnotePr'];
         let compat: SettingsPart['compat'];
         readSequence(r, host, 'settings', SETTINGS_ORDER, (tag) => {
             switch (tag.name) {
@@ -161,6 +166,12 @@ export function parseSettingsPart(part: Part): SettingsPart {
                 case 'evenAndOddHeaders':
                     evenAndOddHeaders = readOnOff(host, tag);
                     break;
+                case 'footnotePr':
+                    footnotePr = readFootnoteProperties(r, host, 'settings');
+                    break;
+                case 'endnotePr':
+                    endnotePr = readEndnoteProperties(r, host, 'settings');
+                    break;
                 case 'compat':
                     compat = readCompat(r, host);
                     break;
@@ -173,6 +184,8 @@ export function parseSettingsPart(part: Part): SettingsPart {
             documentProtection,
             defaultTabStop,
             evenAndOddHeaders,
+            ...(footnotePr !== undefined && { footnotePr }),
+            ...(endnotePr !== undefined && { endnotePr }),
             compat,
         };
     });

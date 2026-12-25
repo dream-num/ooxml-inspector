@@ -188,6 +188,17 @@ export type {
 export type { Run, RunContent, RunAlternateContent } from './parts/shared/run.js';
 export type { RunProperties } from './parts/shared/run-props.js';
 export type { BodyBlock, ParagraphBlock, TableBlock } from './parts/shared/block.js';
+export type { FootnotesPart, EndnotesPart, Note, NoteType } from './parts/notes/model.js';
+export type { NumberFormat } from './parts/shared/number-format.js';
+export type {
+    FootnotePosition,
+    EndnotePosition,
+    NoteNumberRestart,
+    FootnoteProperties,
+    EndnoteProperties,
+    DocumentFootnoteProperties,
+    DocumentEndnoteProperties,
+} from './parts/shared/note-props.js';
 export type { SectionProperties } from './parts/shared/section-props.js';
 export type {
     Table,

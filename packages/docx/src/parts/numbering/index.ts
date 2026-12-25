@@ -2,6 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { type XmlReader, type XmlStartTag, readXmlBytes } from '@ooxml-inspector/xml';
 import { createXmlPartBase } from '../../common/part-base.js';
 import { parseDecimalNumber, parseLongHex, parseOnOff } from '../../common/xml-attr.js';
+import { NUMBER_FORMATS } from '../shared/number-format.js';
 import { parseJustification, readParagraphProperties } from '../shared/paragraph-props.js';
 import {
     type Mutable,
@@ -16,7 +17,6 @@ import {
     required,
 } from '../shared/reader.js';
 import { readRunProperties } from '../shared/run-props.js';
-import { NUMBER_FORMATS } from '../shared/section-props.js';
 import type {
     AbstractNum,
     LevelOverride,

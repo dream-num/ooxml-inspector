@@ -75,6 +75,27 @@ describe('ooxml-inspector aggregate entry', () => {
         expectTypeOf<docx.PeoplePart>().toEqualTypeOf<docxSubpath.PeoplePart>();
     });
 
+    it('脚注和尾注的 Part Model 类型可从 docx 命名空间和子路径访问', () => {
+        expectTypeOf<docx.FootnotesPart>().toEqualTypeOf<docxSubpath.FootnotesPart>();
+        expectTypeOf<docx.EndnotesPart>().toEqualTypeOf<docxSubpath.EndnotesPart>();
+        expectTypeOf<docx.Note>().toEqualTypeOf<docxSubpath.Note>();
+        expectTypeOf<docx.NoteType>().toEqualTypeOf<docxSubpath.NoteType>();
+        expectTypeOf<docx.NumberFormat>().toEqualTypeOf<docxSubpath.NumberFormat>();
+        expectTypeOf<docx.FootnotePosition>().toEqualTypeOf<docxSubpath.FootnotePosition>();
+        expectTypeOf<docx.EndnotePosition>().toEqualTypeOf<docxSubpath.EndnotePosition>();
+        expectTypeOf<docx.NoteNumberRestart>().toEqualTypeOf<docxSubpath.NoteNumberRestart>();
+        expectTypeOf<docx.FootnoteProperties>().toEqualTypeOf<docxSubpath.FootnoteProperties>();
+        expectTypeOf<docx.EndnoteProperties>().toEqualTypeOf<docxSubpath.EndnoteProperties>();
+        expectTypeOf<docx.DocumentFootnoteProperties>().toEqualTypeOf<docxSubpath.DocumentFootnoteProperties>();
+        expectTypeOf<docx.DocumentEndnoteProperties>().toEqualTypeOf<docxSubpath.DocumentEndnoteProperties>();
+        expectTypeOf<docx.DocumentParts['footnotes']>().returns.toEqualTypeOf<
+            docx.FootnotesPart | undefined
+        >();
+        expectTypeOf<docx.DocumentParts['endnotes']>().returns.toEqualTypeOf<
+            docx.EndnotesPart | undefined
+        >();
+    });
+
     it('re-exports xlsx via root entry, xlsx namespace, and ./xlsx subpath', () => {
         const bytes = fs.readFileSync(fixturePath);
 
