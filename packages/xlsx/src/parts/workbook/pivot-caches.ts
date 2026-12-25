@@ -1,8 +1,9 @@
 import type { XmlReader } from '@ooxml-inspector/xml';
 
-import { getRelTagAttr, isSpreadsheetNs } from '../../common/namespace.js';
+import { X14, X15, getRelTagAttr, isSpreadsheetNs } from '../../common/namespace.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readExtensionChild } from '../shared/ext-lst.js';
 
 /**
  * 工作簿中的透视缓存引用（ECMA-376 Part 1 §18.2.17）。
@@ -15,9 +16,50 @@ export interface PivotCacheRef {
     readonly rId: string;
 }
 
-export function readPivotCaches(r: XmlReader, path: string): readonly PivotCacheRef[] {
+/** 工作簿的 x14 透视缓存引用（[MS-XLSX] §2.4.12）。 @public */
+export interface X14PivotCachesExtension {
+    readonly type: 'x14PivotCaches';
+    readonly uri: string;
+    readonly pivotCaches: readonly PivotCacheRef[];
+}
+
+/** 工作簿的 x15 透视缓存引用（[MS-XLSX] §2.4.39）。 @public */
+export interface X15PivotCachesExtension {
+    readonly type: 'x15PivotCaches';
+    readonly uri: string;
+    readonly pivotCaches: readonly PivotCacheRef[];
+}
+
+export function readPivotCachesExtension(
+    r: XmlReader,
+    path: string,
+    uri: string | undefined,
+    ids: Set<number>,
+): X14PivotCachesExtension | X15PivotCachesExtension | undefined {
+    if (!uri) return;
+    const read = (ns: string) =>
+        readExtensionChild(
+            r,
+            ns,
+            'pivotCaches',
+            path,
+            () => readPivotCaches(r, path, ids),
+            'INVALID_WORKBOOK',
+        );
+    switch (uri.toUpperCase()) {
+        case '{876F7934-8845-4945-9796-88D515C7AA90}':
+            return { type: 'x14PivotCaches', uri, pivotCaches: read(X14) };
+        case '{841E416B-1EF1-43B6-AB56-02D37102CBD5}':
+            return { type: 'x15PivotCaches', uri, pivotCaches: read(X15) };
+    }
+}
+
+export function readPivotCaches(
+    r: XmlReader,
+    path: string,
+    ids = new Set<number>(),
+): readonly PivotCacheRef[] {
     const refs: PivotCacheRef[] = [];
-    const ids = new Set<number>();
     function invalid(reason: string) {
         return new XlsxError('INVALID_WORKBOOK', `${reason} in ${path}`, { path });
     }

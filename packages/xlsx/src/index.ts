@@ -663,7 +663,9 @@ export type {
     WorkbookSheetRef,
     WorkbookView,
     WorkbookVisibility,
+    X14PivotCachesExtension,
     X14WorkbookPrExtension,
+    X15PivotCachesExtension,
     X15WorkbookPrExtension,
 } from './parts/workbook/index.js';
 export type {

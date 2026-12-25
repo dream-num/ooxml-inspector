@@ -7,6 +7,8 @@ import {
     OFFICE_REL_STRICT_NS,
     SPREADSHEET_NS,
     SPREADSHEET_STRICT_NS,
+    X14,
+    X15,
 } from '../../../src/common/namespace.js';
 import { XlsxError } from '../../../src/errors.js';
 import { parseWorkbookPart } from '../../../src/parts/workbook/index.js';
@@ -327,10 +329,59 @@ describe('工作簿透视缓存引用', () => {
         return parseWorkbookPart(
             makePart(
                 '/xl/book.xml',
-                `<workbook xmlns="${SPREADSHEET_STRICT_NS}" xmlns:rel="${OFFICE_REL_STRICT_NS}" xmlns:other="urn:other">${children}</workbook>`,
+                `<workbook xmlns="${SPREADSHEET_STRICT_NS}" xmlns:rel="${OFFICE_REL_STRICT_NS}"
+                    xmlns:other="urn:other" xmlns:x14="${X14}" xmlns:x15="${X15}">${children}</workbook>`,
             ),
         );
     }
+
+    const x14 = '{876F7934-8845-4945-9796-88D515C7AA90}';
+    const x15 = '{841E416B-1EF1-43b6-AB56-02D37102CBD5}';
+    const ref = '<pivotCache cacheId="0" rel:id="a"/>';
+    const sameId = '<pivotCache cacheId="00" rel:id="b"/>';
+    const standard = `<pivotCaches>${ref}</pivotCaches>`;
+    const ext = (uri: string, body: string) => `<ext uri="${uri}">${body}</ext>`;
+    const ext14 = ext(x14, `<x14:pivotCaches>${sameId}</x14:pivotCaches>`);
+    const ext15 = ext(x15, `<x15:pivotCaches>${ref}</x15:pivotCaches>`);
+
+    it.each([
+        `${standard}<extLst>${ext14}</extLst>`,
+        `${standard}<extLst>${ext15}</extLst>`,
+        `<extLst>${ext14}${ext15}</extLst>`,
+        `<extLst>${ext15}${ext15}</extLst>`,
+    ])('按数值拒绝跨容器重复的 cacheId %#', (body) => {
+        expect(() => read(body)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/book.xml' }),
+        );
+    });
+
+    describe.each([
+        ['x14', x14, 'x15'],
+        ['x15', x15, 'x14'],
+    ] as const)('%s 透视缓存扩展', (prefix, uri, other) => {
+        const container = (body: string) =>
+            `<${prefix}:pivotCaches>${body}</${prefix}:pivotCaches>`;
+        it.each([
+            '',
+            `<${prefix}:pivotCaches/>`,
+            `<${prefix}:other>${ref}</${prefix}:other>`,
+            `<${other}:pivotCaches>${ref}</${other}:pivotCaches>`,
+            container(ref) + container('<pivotCache cacheId="1" rel:id="b"/>'),
+            container(ref + sameId),
+            container(`<${prefix}:pivotCache cacheId="0" rel:id="a"/>`),
+            container(`${ref}<sheet/>`),
+            container('<pivotCache rel:id="a"/>'),
+            container('<pivotCache cacheId="4294967296" rel:id="a"/>'),
+            container('<pivotCache cacheId="-1" rel:id="a"/>'),
+            container('<pivotCache cacheId="0"/>'),
+            container('<pivotCache cacheId="0" id="a"/>'),
+            container('<pivotCache cacheId="0" rel:id=" "/>'),
+        ])('拒绝非法载荷或引用 %#', (payload) => {
+            expect(() => read(`<extLst>${ext(uri, payload)}</extLst>`)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/book.xml' }),
+            );
+        });
+    });
 
     it('保留声明顺序、零值和无符号上界，读取时无需解析关系目标', () => {
         const wb = read(`<pivotCaches>

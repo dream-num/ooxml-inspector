@@ -10,6 +10,11 @@ import {
     type TimelineCacheRefsExtension,
     readTimelineCacheRefs,
 } from '../timelines/references.js';
+import {
+    type X14PivotCachesExtension,
+    type X15PivotCachesExtension,
+    readPivotCachesExtension,
+} from './pivot-caches.js';
 import { readWorkbookPropertyExtension } from './property-extensions.js';
 import type {
     WorkbookCompatibilityVersionExtension,
@@ -40,6 +45,8 @@ export type WorkbookExtension =
     | X14WorkbookPrExtension
     | X15WorkbookPrExtension
     | WorkbookCompatibilityVersionExtension
+    | X14PivotCachesExtension
+    | X15PivotCachesExtension
     | TimelineCacheRefsExtension
     | TimelineCachePivotCachesExtension
     | SlicerCachesExtension
@@ -78,7 +85,11 @@ function readFeatures(r: XmlReader, path: string) {
     return features;
 }
 
-export function readWorkbookExtensions(r: XmlReader, path: string): readonly WorkbookExtension[] {
+export function readWorkbookExtensions(
+    r: XmlReader,
+    path: string,
+    pivotCacheIds: Set<number>,
+): readonly WorkbookExtension[] {
     return readExtLst<WorkbookExtension>(
         r,
         isSpreadsheetNs,
@@ -98,6 +109,7 @@ export function readWorkbookExtensions(r: XmlReader, path: string): readonly Wor
             }
             return (
                 readWorkbookPropertyExtension(reader, path, uri) ??
+                readPivotCachesExtension(reader, path, uri, pivotCacheIds) ??
                 readTimelineCacheRefs(reader, path, uri) ??
                 readSlicerCaches(reader, path, uri)
             );

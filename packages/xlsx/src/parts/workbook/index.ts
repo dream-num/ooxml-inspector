@@ -50,7 +50,11 @@ export type { CalcFeaturesExtension, WorkbookExtension } from './extensions.js';
 export type { ExternalReferenceRef } from './external-references.js';
 export type { FileSharing } from './file-sharing.js';
 export type { FileVersion } from './file-version.js';
-export type { PivotCacheRef } from './pivot-caches.js';
+export type {
+    PivotCacheRef,
+    X14PivotCachesExtension,
+    X15PivotCachesExtension,
+} from './pivot-caches.js';
 export type {
     X14WorkbookPrExtension,
     X15WorkbookPrExtension,
@@ -135,7 +139,7 @@ export interface WorkbookPart extends XmlPartModel {
     /** 工作簿作为嵌入对象时的显示区域，保留引用原文。 */
     readonly oleSize: { readonly ref: string } | undefined;
     readonly customWorkbookViews: readonly CustomWorkbookView[];
-    /** 按 pivotCaches 中的声明顺序排列，未声明时为空数组。 */
+    /** 仅含标准 pivotCaches 中的有序引用，省略时为空数组。x14 和 x15 引用保留在 extLst 中。 */
     readonly pivotCaches: readonly PivotCacheRef[];
     readonly fileRecoveryPr: readonly FileRecoveryPr[];
     readonly extLst: readonly WorkbookExtension[];
@@ -189,6 +193,8 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
     let definedNames: readonly DefinedName[] | undefined;
     let calcPr: CalcPr | undefined;
     let customWorkbookViews: readonly CustomWorkbookView[] | undefined;
+    // 标准、x14 和 x15 的 pivotCaches 共用标识集合，时间线引用单独校验。
+    const pivotCacheIds = new Set<number>();
     let pivotCaches: readonly PivotCacheRef[] | undefined;
     let extLst: WorkbookPart['extLst'] | undefined;
 
@@ -376,7 +382,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                             { path: partPath },
                         );
                     }
-                    pivotCaches = readPivotCaches(r, partPath);
+                    pivotCaches = readPivotCaches(r, partPath, pivotCacheIds);
                     break;
                 case 'fileRecoveryPr':
                     fileRecoveryPr.push(readFileRecoveryPr(r, child, partPath));
@@ -389,7 +395,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                             { path: partPath },
                         );
                     }
-                    extLst = readWorkbookExtensions(r, partPath);
+                    extLst = readWorkbookExtensions(r, partPath, pivotCacheIds);
                     break;
             }
         });

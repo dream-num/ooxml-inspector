@@ -5,8 +5,9 @@
 ## 1. 透视缓存（引用 · 定义 · 记录）
 
 ### 加载粒度与错误隔离
-- **工作簿引用（`WorkbookPart.pivotCaches`）**：省略容器返回 `[]`，显式容器至少一项；`cacheId` 接受 `0` 并在工作簿内按数值唯一（Excel 重存可能重分配 ID，定位定义须用 `rId`）；读取工作簿不加载缓存定义或记录。
-- **按需加载定义**：`wb.parts.pivotCacheDefinition(cacheId)` 仅加载命中定义（未声明返回 `undefined`），单份定义损坏不阻断读取其他定义；`wb.parts.pivotCacheDefinitions()` 按声明顺序返回全部定义，保留重复位置，全部成功后才缓存数组；两入口按路径复用且均不读取记录。
+- **工作簿引用**。`WorkbookPart.pivotCaches` 仅保留标准声明，省略时为 `[]`。`WorkbookPart.extLst` 中的 `x14PivotCaches` 和 `x15PivotCaches` 按 URI 忽略大小写识别并保留原文。每个已知扩展须恰有一个对应命名空间的 `pivotCaches`。三类容器出现时均须至少含一条 SpreadsheetML `pivotCache`，保留每项的 `cacheId` 和非空 `rId`。
+- **标识唯一性**。`cacheId` 接受 `0`，在标准容器及所有 x14、x15 容器内按数值统一判重，读取工作簿时若发现重复就抛出 `INVALID_WORKBOOK`。[单变量实测确认标准与 x14、标准与 x15、x14 与 x15 三组跨容器重号均触发 Excel 修复提示](../../../research/xlsx/pivot-caches.md#边界输入读取与重存)，按[第 4 级](../../architecture.md#part-model-校验宽严分级)拒收。[时间线引用](./timelines.md) `timelineCachePivotCaches` 单独判重，不参与下列查询。
+- **按需加载定义**。读取工作簿时不加载定义或记录。`wb.parts.pivotCacheDefinition(cacheId)` 只沿命中声明的 `rId` 加载定义，未声明返回 `undefined`。其他定义损坏不影响单取。`wb.parts.pivotCacheDefinitions()` 先列标准引用，再按 `extLst` 顺序列出 x14 和 x15 引用，保留容器内顺序及重复目标，全部成功后才缓存数组。两入口按路径复用定义，均不读取记录。依据[工作表来源的重存结果](../../../research/xlsx/pivot-caches.md#边界输入读取与重存)，加载时不按扩展类别限制目标的来源类型或要求额外的版本扩展。
 - **按需加载记录**：`wb.parts.pivotCacheRecords(cacheId)` 沿命中定义自身 `.rels` 定位记录 Part，未声明缓存或记录关系返回 `undefined`。零条记录返回 `records: []`，根节点 `count`、定义 `recordCount` 与实际数组长度各自独立保留。每条记录中 `r/x/@v` 为必填无符号共享项索引，内联值子元素 `x/@v` 为可省略的有符号成员属性索引。
 
 ### 合并计算来源、字段分组、计算项与缓存扩展
