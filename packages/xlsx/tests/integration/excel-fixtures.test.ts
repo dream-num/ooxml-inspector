@@ -85,42 +85,6 @@ describe('integration: XLSX fixtures', () => {
         expect(wb.diagnostics()).toEqual(wb.parts.workbook.diagnostics);
     });
 
-    it('文本导入副本分别保留编码声明与查询刷新开关，未绑定前缀仍拒绝', () => {
-        const files = unzipSync(loadFixture('excel-native/workbook/connection-delimited.xlsx'));
-        const connection = 'xl/connections.xml';
-        const query = 'xl/queryTables/queryTable1.xml';
-        const connXml = files[connection];
-        const queryXml = files[query];
-        assert.isDefined(connXml);
-        assert.isDefined(queryXml);
-        files[connection] = strToU8(
-            strFromU8(connXml).replace(
-                '<textPr ',
-                '<textPr fileType="mac" characterSet="UTF-8" delimiter="||" ',
-            ),
-        );
-        files[query] = strToU8(
-            strFromU8(queryXml).replace('<queryTable ', '<queryTable firstBackgroundRefresh="1" '),
-        );
-        const wb = openWorkbook(zipSync(files));
-        expect(wb.parts.connections()?.connections[0]?.textPr).toMatchObject({
-            fileType: 'mac',
-            characterSet: 'UTF-8',
-            delimiter: '||',
-        });
-        expect(wb.worksheetAt(0)?.parts.queryTables()[0]).toMatchObject({
-            backgroundRefresh: false,
-            firstBackgroundRefresh: true,
-        });
-        expect(wb.diagnostics()).toEqual([]);
-        files[connection] = strToU8(
-            strFromU8(connXml).replace('<textPr ', '<textPr other:delimiter="|" '),
-        );
-        expect(() => openWorkbook(zipSync(files)).parts.connections()).toThrowError(
-            expect.objectContaining({ code: 'MALFORMED_XML' }),
-        );
-    });
-
     it('读取 Excel 重存的重连方式 4', () => {
         const wb = openWorkbook(loadFixture('excel-resaved/workbook/connection-reconnect.xlsx'));
         expect(wb.parts.connections()?.connections[0]?.reconnectionMethod).toBe(4);
@@ -176,6 +140,42 @@ describe('integration: XLSX fixtures', () => {
                 },
             },
         ]);
+    });
+
+    it('文本导入副本分别保留编码声明与查询刷新开关，未绑定前缀仍拒绝', () => {
+        const files = unzipSync(loadFixture('excel-native/workbook/connection-delimited.xlsx'));
+        const connection = 'xl/connections.xml';
+        const query = 'xl/queryTables/queryTable1.xml';
+        const connXml = files[connection];
+        const queryXml = files[query];
+        assert.isDefined(connXml);
+        assert.isDefined(queryXml);
+        files[connection] = strToU8(
+            strFromU8(connXml).replace(
+                '<textPr ',
+                '<textPr fileType="mac" characterSet="UTF-8" delimiter="||" ',
+            ),
+        );
+        files[query] = strToU8(
+            strFromU8(queryXml).replace('<queryTable ', '<queryTable firstBackgroundRefresh="1" '),
+        );
+        const wb = openWorkbook(zipSync(files));
+        expect(wb.parts.connections()?.connections[0]?.textPr).toMatchObject({
+            fileType: 'mac',
+            characterSet: 'UTF-8',
+            delimiter: '||',
+        });
+        expect(wb.worksheetAt(0)?.parts.queryTables()[0]).toMatchObject({
+            backgroundRefresh: false,
+            firstBackgroundRefresh: true,
+        });
+        expect(wb.diagnostics()).toEqual([]);
+        files[connection] = strToU8(
+            strFromU8(connXml).replace('<textPr ', '<textPr other:delimiter="|" '),
+        );
+        expect(() => openWorkbook(zipSync(files)).parts.connections()).toThrowError(
+            expect.objectContaining({ code: 'MALFORMED_XML' }),
+        );
     });
 
     it('读取 Excel 文本连接，保留定宽模式下同时声明的逗号开关', () => {
