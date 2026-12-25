@@ -133,8 +133,13 @@ fi
 
 unzip -tq "$dir/$name"
 mv "$dir/$name" "$dir/after.docx"
-if cmp -s "$dir/before.docx" "$dir/after.docx"; then
+cmp_rc=0
+cmp -s "$dir/before.docx" "$dir/after.docx" || cmp_rc=$?
+if [[ "$cmp_rc" -eq 0 ]]; then
     echo 'Identical bytes. Verify that Word actually rewrote the copy.' >&2
     exit 1
+elif [[ "$cmp_rc" -ne 1 ]]; then
+    echo "Failed to compare before.docx and after.docx (cmp exit $cmp_rc)." >&2
+    exit "$cmp_rc"
 fi
 echo "Compare $dir/before.docx and $dir/after.docx"

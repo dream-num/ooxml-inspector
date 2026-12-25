@@ -27,11 +27,11 @@ description: 收集 OOXML 规范、实测真实 Office（Excel / PowerPoint / Wo
 ### 2. 实测真实 Office 原生基线
 在 macOS / Windows 上操作真机 Excel 制样、读数、重存、处理弹窗/异步刷新或核查脱敏时，先读取 [`references/excel-probing.md`](references/excel-probing.md)。针对 `.pptx` 样张在 macOS PowerPoint 上进行只读探测或重存对比时，使用配套脚本 `scripts/powerpoint-roundtrip.sh`（支持 `--no-save`、`--timeout <seconds>` 或 `POWERPOINT_ROUNDTRIP_TIMEOUT`，拒绝含宏 `.pptm`/`.potm`/`.ppsm`，经 LaunchServices 与 AppleScript 串行操作独立副本并在重存前将 `saved` 置为 `false` 强制落盘）。针对 `.docx` 样张在 macOS Word 上进行只读探测、重存对比或核查脱敏时，读取 [`references/word-probing.md`](references/word-probing.md) 并使用配套脚本 `scripts/word-roundtrip.sh`（支持 `--no-save`、`--timeout <seconds>` 或 `WORD_ROUNDTRIP_TIMEOUT`，拒绝含宏 `.docm`/`.dotm`）。
 
-- 用真实 Excel（界面或对象模型）构造覆盖正常路径与常见组合的原生样张：单 Part 声明层核对**实际写出的 XML**（标签、属性、命名空间、URI 大小写、子元素顺序、自闭合/空容器与默认值省略）；上层语义层同步记录 **Excel 对象模型观测值与原始 XML 的对照**。
+- 用真实 Office 应用（Excel / PowerPoint / Word 的界面或对象模型）构造覆盖正常路径与常见组合的原生样张：单 Part 声明层核对**实际写出的 XML**（标签、属性、命名空间、URI 大小写、子元素顺序、自闭合/空容器与默认值省略）；上层语义层同步记录 **对象模型观测值与原始 XML 的对照**。
 - 原生写出与原生行为权重最高，代码实现必须无损兼容。
-- **无 Excel 环境降级**：无法运行真实 Excel 时，保留最小输入或确定性生成脚本，在档案中显式标注 `未实测` 及受限原因，与实测结论分开记录。
+- **无本机 Office 环境降级**：无法运行对应桌面 Office 应用时，保留最小输入或确定性生成脚本，在档案中显式标注 `未实测` 及受限原因，与实测结论分开记录。
 
-**完成标准**：所选层级下的原生场景具备可复核的最小样张（或确定性脚本）、XML / 对象模型观察结果及被测 Excel 平台、版本号与构建号；环境受限时已显式标注 `未实测`。
+**完成标准**：所选层级下的原生场景具备可复核的最小样张（或确定性脚本）、XML / 对象模型观察结果及被测 Office 应用平台、版本号与构建号；环境受限时已显式标注 `未实测`。
 
 ### 3. 探索并实测分歧与缺失规则（条件步骤）
 - **何时进入**：仅当步骤 1–2 暴露出**规范缺失/未说明**、**规范与 Excel 不一致**、**正文约束疑似随新版 Office 过时**、**多属性/跨 Part 语义歧义**、**第三方常见非原生写法**、**导出灰色边界（fail-fast vs 忠实保留）**或 **Strict / Transitional 差异**时进入本步。明确必 fail-fast 的底层词法/结构畸形（畸形 XML、损坏 ZIP、路径穿越、非法数字/枚举）与脱离真实导出场景的极端组合跳过本步，直接引用步骤 1 规范留给下游单元测试内联构造（仅在专门核实 Excel 是否弹窗修复时才进入本步）。
@@ -39,11 +39,11 @@ description: 收集 OOXML 规范、实测真实 Office（Excel / PowerPoint / Wo
 - **真实 Office 为唯一验证金标准**：基于正常母本或第三方最小生成件做单变量改动，用真实 Microsoft Excel / PowerPoint / Word 验证打开是否弹窗修复、对象模型读数与独立副本重存前后的 XML 差异（显式区分「正常识别并生效」「静默丢弃或改写」与「弹窗修复/拒收」）；对正文枚举或取值范围比 XSD 更窄、且可能随新版 Office 过时的属性，单变量改动须覆盖边界内极端值与边界外候选值；其他软件仅用于提供假设线索，不作为验证依据。
 - **结论分流**：校验宽严按 [`docs/design/architecture.md`](../../../docs/design/architecture.md#part-model-校验宽严分级) 四级分级判定。原生写出与「规范内部宽严不一」的清晰结论记清样本口径与边界后自主推进；**第三方违反规范但 Office 无弹窗打开**的输入放行并写入所属 Part 的 `PartDiagnostic`（按 XSD 约束复用诊断码，以 `element` 与 `attribute` 记录 XML 本地名；新增诊断码或非标枚举涉及放宽必填字段类型时交维护者确认）；若实测出现 **Office 特殊或不合理行为**，或规则依赖**运行环境 / 区域文化（locale / culture）与难以精确确定**，同样在档案中显式标记并交维护者确认。
 
-**完成标准**：每项待定分歧均具备单变量输入（或确定性脚本）、真机 Excel 验证结果与明确归类（自主推进或标记交维护者确认）；未覆盖维度（含 Strict 写出、其他平台等）均显式标为未实测。
+**完成标准**：每项待定分歧均具备单变量输入（或确定性脚本）、真机 Office 验证结果与明确归类（自主推进或标记交维护者确认）；未覆盖维度（含 Strict 写出、其他平台等）均显式标为未实测。
 
 ### 4. 落盘产出与开发交接
-- **客观研究档案入 `docs/research/`**：按[研究档案规范](../../../docs/research/README.md)落盘并完成其落盘检查标准；三源冲突并列记录，规范允许但 Excel 未写的形态作为合法边界参考。
-- **样张脱敏、归档与清单校验**：原生样张优先入库，分歧实测仅留存具独立证据价值或复用的输入与重存件；按对应格式包的样张规则归档并登记母本与改动（[XLSX 样张规则](../../../packages/xlsx/tests/fixtures/README.md)、[PPTX 样张规则](../../../packages/pptx/tests/fixtures/README.md)；经 Excel 宿主验证的 DrawingML / OPC 样张当前归档在 XLSX 目录，其他格式待对应格式包建立后沿用相同结构）；按 [`references/excel-probing.md`](references/excel-probing.md) 脱敏清单清理后重新验证，运行样张清单一致性测试确认路径一一对应。
+- **客观研究档案入 `docs/research/`**：按[研究档案规范](../../../docs/research/README.md)落盘并完成其落盘检查标准；三源冲突并列记录，规范允许但目标 Office 未写的形态作为合法边界参考。
+- **样张脱敏、归档与清单校验**：原生样张优先入库，分歧实测仅留存具独立证据价值或复用的输入与重存件；按对应格式包的样张规则归档并登记母本与改动（[XLSX 样张规则](../../../packages/xlsx/tests/fixtures/README.md)、[PPTX 样张规则](../../../packages/pptx/tests/fixtures/README.md)；经 Excel 宿主验证的 DrawingML / OPC 样张当前归档在 XLSX 目录，其他格式待对应格式包建立后沿用相同结构）；`.xlsx`/`.pptx` 按 [`references/excel-probing.md`](references/excel-probing.md)、`.docx` 按 [`references/word-probing.md`](references/word-probing.md) 脱敏清单清理后重新验证，运行样张清单一致性测试确认路径一一对应。
 - **交接下游开发（本技能收口）**：输出可直接指导设计与编码的证据摘要（所选层级的规范与实测结论、冲突点、需维护者确认项、可复用与新增样张路径、未实测范围）。后续 `docs/design/` 编写、高风险与自定义表达确认、代码实现、单元测试/集成测试、全仓验证（`pnpm check` → `pnpm build` → `pnpm typecheck` → `pnpm test`）及 PR 证据声明，交回 [AGENTS.md](../../../AGENTS.md) 流程执行。
 
 **完成标准**：`docs/research/` 通过研究档案落盘检查标准且覆盖所选层级的全部待证目标；所有入库样张已脱敏、登记准确并通过清单一致性测试；面向开发的证据摘要、需确认项与未实测范围明确交付。

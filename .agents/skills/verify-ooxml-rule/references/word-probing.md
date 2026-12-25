@@ -10,7 +10,7 @@
 # 标准重存：保留 before.docx 与重存后的 after.docx
 bash .agents/skills/verify-ooxml-rule/scripts/word-roundtrip.sh <样张.docx>
 
-# 只读探测：验证能否无修复弹窗打开并输出版本与段落统计，不保存
+# 只读探测：验证 Word 能在超时内打开文档并输出路径、只读状态与段落统计，不保存
 bash .agents/skills/verify-ooxml-rule/scripts/word-roundtrip.sh --no-save <样张.docx>
 
 # 冷启动或大文档调大超时（默认 45 秒，也可用 WORD_ROUNDTRIP_TIMEOUT 覆盖）
@@ -18,8 +18,9 @@ bash .agents/skills/verify-ooxml-rule/scripts/word-roundtrip.sh --timeout 60 <�
 ```
 
 - **脚本行为与输出约定**：
-  - 标准输出首行固定为 `scratch=<dir>`，随后打印本机 Word 完整版本号与构建号（如 `word_version=16.118.1 (16.118.26121929)`）；
+  - 标准输出首行固定为 `scratch=<dir>`；当默认路径 `/Applications/Microsoft Word.app/Contents/Info.plist` 可读时，随后打印本机 Word 版本号与构建号（如 `word_version=16.118.1 (16.118.26121929)`）；若输出缺失或仅有短版本号，归档调研档案前须另行核实完整版本号与构建号；
   - 通过 LaunchServices（`open -g -a "Microsoft Word"`）授权打开独立副本，将 Word 返回的 HFS 路径转为 POSIX 路径核对后执行标脏原位保存与关闭，不修改原件；
+  - 阻塞 AppleScript 的模态修复弹窗会导致打开超时失败，但脚本本身不扫描非阻塞界面提示；需要确认是否触发修复弹窗或界面表现时，须显式观察界面或用弹窗检测确认，未观察到的状态在档案中标为 `未实测`；
   - 目录内保留原件 `before.docx` 与重存件 `after.docx`（`--no-save` 模式下仅保留 `before.docx`）；
   - 拒绝含宏 `.docm` / `.dotm` 文件。
 - **单机独占与串行**：同一时间只允许一个任务操作本机 Word 实例，可能触发修复弹窗的异常样张单独运行。
