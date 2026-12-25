@@ -40,7 +40,7 @@ for (const slide of pres.slides()) {
 
 | 视图 | 适用场景 | 入口 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查演示文稿元信息、幻灯片页码与隐藏态、展开 MCE 后的画布对象、形状文本、表格及单元格文本与图片/图表解引用 | `openPresentation()` 返回的 `FPresentation`、`FSlide`、`FSlideLayout`、`FSlideMaster`、`FNotesSlide`、`FSlideObject` |
+| **Facade**（`F*` 高层语义） | 查演示文稿元信息、幻灯片页码与隐藏态、展开 MCE 后的画布对象、形状文本、表格及单元格文本、超链接与动作、图片和图表解引用 | `openPresentation()` 返回的 `FPresentation`、`FSlide`、`FSlideLayout`、`FSlideMaster`、`FNotesSlide`、`FSlideObject` |
 | **Part Model**（1:1 OOXML） | 核对原始 `presentation.xml`、形状树、表格、锁定、样式引用、备注页、版式、母版、主题与图表声明 | `pres.parts.*`、`slide.parts.*` 与元素级 `.partModel` |
 | **XML Tree & OPC** | 检查未建模区块、原始 MCE 分支或包内任意 Part | `xmlDocument()`（Part 级按需缓存）、`pres.rawPackage` |
 
@@ -55,10 +55,20 @@ const slide = pres.slideAt(0); // 或 pres.slideById(256)
 if (slide) {
     // objects() 自动展开受支持的 MCE 分支并保留组合层级（group.children()）
     for (const obj of slide.objects()) {
-        if (obj.kind === 'shape') console.log(obj.name, obj.text(), obj.placeholder?.type);
+        if (obj.kind !== 'contentPart') {
+            const click = obj.hlinkClick();
+            console.log(click?.action, click?.target, obj.hlinkHover()?.target);
+        }
+        if (obj.kind === 'shape') {
+            console.log(obj.name, obj.text(), obj.placeholder?.type);
+            for (const { trigger, text, hyperlink } of obj.textHyperlinks()) {
+                console.log(trigger, text, hyperlink.target, hyperlink.targetSlide()?.slideNumber);
+            }
+        }
         if (obj.kind === 'picture') console.log(obj.name, obj.imagePart()?.path, obj.imageLink());
         if (obj.kind === 'graphicFrame') {
-            console.log(obj.table()?.cell(0, 0)?.text());
+            const cell = obj.table()?.cell(0, 0);
+            console.log(cell?.text(), cell?.textHyperlinks());
             console.log(obj.chart()?.path, obj.chartEx()?.path);
         }
         if (obj.kind === 'contentPart') console.log(obj.targetPart().path);
@@ -208,6 +218,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 ## 使用边界
 
 - **页码与隐藏页**：`slide.slideNumber` 从 `pres.firstSlideNum`（XML 省略时默认 `1`）起连续编号，隐藏页仍占号；`pres.slideEntries` 仅读取条目元信息，不触发加载幻灯片 Part。
+- **超链接与动作**通过 `hlinkClick()`、`hlinkHover()` 和 `textHyperlinks()` 读取。动作可以没有目标。省略或置空 `r:id` 时，`target` 和 `targetSlide()` 均为 `undefined`。指定页动作带非空 ID 时必须指向存在的内部 `slide` 目标。仅调用 `targetSlide()` 时才加载本演示文稿中的匹配页。不会执行动作或打开外部链接。
 - **嵌入图片**：`slide.parts.embeddedPictures()` 收集全部兼容分支、组合和 OLE 预览图中 `p:pic` 主图片的 `r:embed` 目标，保留重复引用。链接、仅在扩展中引用的 SVG、形状和背景填充不计入。引用必须是有效的内部图片关系，否则抛出 `PptxError('INVALID_SLIDE')`。
 - **SVG 原图** 通过 `slide.parts.embeddedSvgPictures()` 单独读取同一范围内 SVG 扩展的嵌入目标。仅含链接的扩展不计入。两份列表可能长度不同，请按原始关系核对。
 - **形状媒体**：`slide.parts.shapeMedia()` 返回所有分支中 `p:nvPr` 引用的包内音视频。同一文件可由标准声明和媒体扩展各引用一次。`r:link` 也可指向包内。列表跳过外部目标，不选择播放来源。关系缺失、类型错误或内部目标缺失会抛出 `PptxError('INVALID_SLIDE')`。

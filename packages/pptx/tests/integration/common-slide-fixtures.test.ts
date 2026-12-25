@@ -213,6 +213,14 @@ it.each([
         source === 'synthetic' ? '/ppt/media/icon.png' : '/ppt/media/image1.png',
     ]);
     expect(images?.[0]).toBe(page?.pictures().at(-1)?.imagePart());
+    const action = page?.pictures().at(-1)?.hlinkClick();
+    expect(action).toMatchObject({
+        action: 'ppaction://media',
+        partModel: { rId: '' },
+        isExternal: false,
+        target: undefined,
+    });
+    expect(action?.targetSlide()).toBeUndefined();
     const targets = page?.parts.shapeMedia();
     expect(targets).toHaveLength(2);
     expect(targets?.[0]).toBe(page?.rawPart.resolveRel(link));

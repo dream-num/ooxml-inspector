@@ -278,6 +278,7 @@ export {
     FGraphicFrame,
     FContentPart,
 } from './facade/slide/objects.js';
+export type { FHyperlink, FTextHyperlink } from './facade/slide/hyperlink.js';
 export type { FSlideObject } from './facade/slide/objects.js';
 export { FTable, FTableRow, FTableCell } from './facade/slide/table.js';
 export { FSlideLayout, FSlideMaster, FNotesSlide } from './facade/slide/canvas.js';

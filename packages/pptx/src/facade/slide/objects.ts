@@ -31,6 +31,13 @@ import type {
     ShapeObject,
     ShapeTreeObject,
 } from '../../parts/common-slide/index.js';
+import {
+    type FHyperlink,
+    type FTextHyperlink,
+    collectTextHyperlinks,
+    resolveHyperlink,
+} from './hyperlink.js';
+import type { FSlide } from './index.js';
 import { FTable } from './table.js';
 
 const chartExNamespaces = [
@@ -60,6 +67,7 @@ export interface ObjectContext {
         | 'INVALID_NOTES_SLIDE';
     readonly strict: boolean;
     readonly rawPart: Part;
+    readonly slideByPath: (path: string) => FSlide | undefined;
     readonly loadChartEx: (rId: string) => ChartExPart;
     readonly loadChart: (rId: string) => ChartPart;
 }
@@ -81,11 +89,39 @@ abstract class VisualObject<
     readonly hidden: boolean;
     readonly placeholder: Placeholder | undefined;
 
-    constructor(readonly partModel: T) {
+    readonly #context: ObjectContext;
+    #cachedClick: FHyperlink | undefined;
+    #cachedHover: FHyperlink | undefined;
+
+    constructor(
+        readonly partModel: T,
+        context: ObjectContext,
+    ) {
+        this.#context = context;
         this.id = partModel.cNvPr.id;
         this.name = partModel.cNvPr.name;
         this.hidden = partModel.cNvPr.hidden === true;
         this.placeholder = partModel.nvPr.ph;
+    }
+
+    protected get context(): ObjectContext {
+        return this.#context;
+    }
+
+    /** 按宿主画布的关系读取点击链接或动作，未声明时返回 undefined。 */
+    hlinkClick(): FHyperlink | undefined {
+        const { hlinkClick } = this.partModel.cNvPr;
+        if (!hlinkClick) return undefined;
+        this.#cachedClick ??= resolveHyperlink(hlinkClick, this.#context);
+        return this.#cachedClick;
+    }
+
+    /** 按宿主画布的关系读取悬停链接或动作，未声明时返回 undefined。 */
+    hlinkHover(): FHyperlink | undefined {
+        const { hlinkHover } = this.partModel.cNvPr;
+        if (!hlinkHover) return undefined;
+        this.#cachedHover ??= resolveHyperlink(hlinkHover, this.#context);
+        return this.#cachedHover;
     }
 }
 
@@ -94,10 +130,11 @@ export class FShape extends VisualObject<ShapeObject> {
     readonly kind = 'shape' as const;
     readonly isTextBox: boolean;
     readonly transform: DrawingTransform2D | undefined;
+    #cachedTextHyperlinks: readonly FTextHyperlink[] | undefined;
 
     /** @internal */
-    constructor(partModel: ShapeObject) {
-        super(partModel);
+    constructor(partModel: ShapeObject, context: ObjectContext) {
+        super(partModel, context);
         this.isTextBox = partModel.cNvSpPr.txBox === true;
         this.transform = partModel.spPr.xfrm;
     }
@@ -106,6 +143,12 @@ export class FShape extends VisualObject<ShapeObject> {
     text(): string | undefined {
         const { txBody } = this.partModel;
         return txBody === undefined ? undefined : drawingTextBodyToPlainText(txBody);
+    }
+
+    /** 按片段顺序返回直接声明的文本链接，同一片段先点击后悬停。无链接时返回空数组。 */
+    textHyperlinks(): readonly FTextHyperlink[] {
+        this.#cachedTextHyperlinks ??= collectTextHyperlinks(this.partModel.txBody, this.context);
+        return this.#cachedTextHyperlinks;
     }
 }
 
@@ -139,11 +182,8 @@ export class FPicture extends VisualObject<PictureObject> {
     readonly transform: DrawingTransform2D | undefined;
 
     /** @internal */
-    constructor(
-        partModel: PictureObject,
-        private readonly context: ObjectContext,
-    ) {
-        super(partModel);
+    constructor(partModel: PictureObject, context: ObjectContext) {
+        super(partModel, context);
         this.transform = partModel.spPr.xfrm;
     }
 
@@ -171,8 +211,8 @@ export class FConnector extends VisualObject<ConnectorObject> {
     readonly transform: DrawingTransform2D | undefined;
 
     /** @internal */
-    constructor(partModel: ConnectorObject) {
-        super(partModel);
+    constructor(partModel: ConnectorObject, context: ObjectContext) {
+        super(partModel, context);
         this.transform = partModel.spPr.xfrm;
     }
 }
@@ -184,11 +224,8 @@ export class FGroupShape extends VisualObject<GroupShapeObject> {
     private cachedChildren: readonly FSlideObject[] | undefined;
 
     /** @internal */
-    constructor(
-        partModel: GroupShapeObject,
-        private readonly context: ObjectContext,
-    ) {
-        super(partModel);
+    constructor(partModel: GroupShapeObject, context: ObjectContext) {
+        super(partModel, context);
         this.transform = partModel.grpSpPr.xfrm;
     }
 
@@ -207,12 +244,8 @@ export class FGraphicFrame extends VisualObject<GraphicFrameObject> {
     private cachedTable: FTable | undefined;
 
     /** @internal */
-    constructor(
-        partModel: GraphicFrameObject,
-        private readonly loadChart: (rId: string) => ChartPart,
-        private readonly loadChartEx: (rId: string) => ChartExPart,
-    ) {
-        super(partModel);
+    constructor(partModel: GraphicFrameObject, context: ObjectContext) {
+        super(partModel, context);
         this.transform = partModel.xfrm;
         this.graphicUri = partModel.graphic.uri;
     }
@@ -220,20 +253,20 @@ export class FGraphicFrame extends VisualObject<GraphicFrameObject> {
     /** 仅解引用标准图表，扩展图表与表格返回 undefined。 */
     chart(): ChartPart | undefined {
         const { chartRId } = this.partModel.graphic;
-        return chartRId === undefined ? undefined : this.loadChart(chartRId);
+        return chartRId === undefined ? undefined : this.context.loadChart(chartRId);
     }
 
     /** 仅解引用扩展图表，标准图表与表格返回 undefined。 */
     chartEx(): ChartExPart | undefined {
         const { chartExRId } = this.partModel.graphic;
-        return chartExRId === undefined ? undefined : this.loadChartEx(chartExRId);
+        return chartExRId === undefined ? undefined : this.context.loadChartEx(chartExRId);
     }
 
     /** 按需包装并缓存当前框架内的表格，未声明表格时返回 undefined。 */
     table(): FTable | undefined {
         const { table } = this.partModel.graphic;
         if (table === undefined) return undefined;
-        this.cachedTable ??= new FTable(table);
+        this.cachedTable ??= new FTable(table, this.context);
         return this.cachedTable;
     }
 }
@@ -276,19 +309,19 @@ export function wrapObjects(
                     break;
                 }
                 case 'sp':
-                    result.push(new FShape(item));
+                    result.push(new FShape(item, context));
                     break;
                 case 'pic':
                     result.push(new FPicture(item, context));
                     break;
                 case 'cxnSp':
-                    result.push(new FConnector(item));
+                    result.push(new FConnector(item, context));
                     break;
                 case 'grpSp':
                     result.push(new FGroupShape(item, context));
                     break;
                 case 'graphicFrame':
-                    result.push(new FGraphicFrame(item, context.loadChart, context.loadChartEx));
+                    result.push(new FGraphicFrame(item, context));
                     break;
                 case 'contentPart':
                     result.push(new FContentPart(item, context));

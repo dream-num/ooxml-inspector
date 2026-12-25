@@ -26,7 +26,7 @@ flowchart TB
 ```
 
 - **Part Model（`src/parts/*`）**：单遍流式读取单个 PresentationML Part，1:1 忠实保留声明与省略态（`undefined`）；常规子元素保持纯只读数据不持有 `XmlNode`，未建模 `<p:extLst>` 条目以独立 `XmlNode`（`UnknownExtension`）无损保留；每个 Part 级模型实现 `XmlPartModel`，提供非致命规范诊断 `diagnostics` 与懒解析缓存的 `xmlDocument()`。
-- **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`。从主 Part 枚举母版及其版式，或从单页导航到版式、母版和备注页。画布对象门面按各自宿主 Part 根的 Strict / Transitional 变体展开兼容分支，保留组合层级，提供形状文本和按需关系解引用。通过 `.parts` 下钻所属 Part、备注页、版式、母版、主题与关联图表。
+- **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析该页并创建 `FSlide`。从主 Part 枚举母版及其版式，或从单页导航到版式、母版和备注页。画布对象门面按各自宿主 Part 根的 Strict / Transitional 变体展开兼容分支，保留组合层级，提供形状和表格单元格文本、[对象与文本超链接](./facade.md#38-超链接与动作)和按需关系解引用。通过 `.parts` 下钻所属 Part、备注页、版式、母版、主题与关联图表。
 - **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如非常规位置的 `<mc:AlternateContent>`）。
 
 ## 2. Part Model 按需加载与缓存
@@ -41,7 +41,7 @@ flowchart TB
 | `ppt/comments/modernComment*.xml` | `ModernCommentsPart` | `slide.parts.modernComments()` | 首次调用按幻灯片的显式引用加载，按路径复用 |
 | `ppt/authors.xml` | `AuthorsPart` | `pres.parts.authors()` | 首次调用按主 Part 的现代批注作者关系加载 |
 | `ppt/viewProps.xml` | `ViewPropertiesPart` | `pres.parts.viewProperties()` | 首次调用按主 Part 的 `viewProps` 关系加载 |
-| `ppt/slides/slide*.xml` | `SlidePart` | `slide.parts.slide` | 首次访问该幻灯片；同演示文稿内按规范路径复用 |
+| `ppt/slides/slide*.xml` | `SlidePart` | `slide.parts.slide` | 按页序、标识或 `FHyperlink.targetSlide()` 首次访问该页时加载，按规范路径复用 Part。构造链接不解析目标页 |
 | `ppt/slideLayouts/slideLayout*.xml` | `SlideLayoutPart` | `pres.parts.slideLayouts()` / `master.parts.slideLayouts()` / `slide.parts.slideLayout()` / `layout.parts.slideLayout` | 按需沿母版 `sldLayoutIds` 或单页关系加载；按路径复用 |
 | `ppt/slideMasters/slideMaster*.xml` | `SlideMasterPart` | `pres.parts.slideMasters()` / `slide.parts.slideMaster()` / `layout.parts.slideMaster()` / `master.parts.slideMaster` | 按需沿主 Part `sldMasterIds` 或版式关系加载；按路径复用 |
 | `ppt/notesSlides/notesSlide*.xml` | `NotesSlidePart` | `slide.parts.notesSlide()` / `notes.parts.notesSlide` | 按需沿单页 `notesSlide` 关系加载；按路径复用 |
@@ -118,6 +118,7 @@ flowchart TB
   - 按[变更跟踪扩展](../../research/pptx/common-slide.md#变更跟踪扩展)的宿主与 URI，在 `cSld.extLst` 读取 `creationId`，在 `nvPr.extLst` 读取 `modId`。各条目必须含唯一对应的 p14 元素和无符号整数 `val`。按校验分级第 2 级保留同页重复修改标识，因[实测](../../research/pptx/common-slide.md#变更标识重存)可打开，不按重存结果去重或移除零值。
   - 仅 `nvPr.extLst` 按[媒体扩展 URI](../../research/pptx/common-slide.md#媒体扩展) 识别 `type: 'media'`，要求其中恰有一个 `p14:media`。宿主未识别的 URI 条目仍为 `type: 'unknown'`。读取 `node` 前应先按 `type` 区分。媒体扩展中的时间保留原始字符串，省略书签列表与显式空列表分别返回 `undefined` 与 `[]`。
   - MS-PPTX 正文要求至少一个关系属性、书签名和时间分别唯一，XSD 无这些约束。[PowerPoint 实测](../../research/pptx/common-slide.md#边界输入读取与重存)三种偏差均可无提示打开。重存保留无关系声明和同名书签，同一时间只剩首个书签。按校验分级第 2 级保留这些声明，不推断来源、不合并书签。裁剪时间 `bad` 触发修复，非法时间按第 4 级报错。
+  - 对象的 `cNvPr.hlinkClick` / `hlinkHover` 与文本片段的 `rPr.hlinkClick` / `hlinkMouseOver` 共用 `DrawingHyperlink`。保留省略与显式空字符串的区别，关系检查留给门面。
   - 在 `cNvPr` 与 `nvPr` 之间，形状、图片、连接线、图形框架和组合分别保留必填的 `cNvSpPr`、`cNvPicPr`、`cNvCxnSpPr`、`cNvGraphicFramePr` 和 `cNvGrpSpPr`。这些字段保留各自的锁定声明和扩展。省略的 `cNvSpPr.txBox`、`cNvPicPr.preferRelativeResize` 和锁定属性均为 `undefined`。连接线的 `cNvCxnSpPr.stCxn` 和 `endCxn` 只记录目标 `id` 与连接点 `idx`，不校验目标是否存在。
   - `sp`、`pic` 和 `cxnSp` 的 `style`（`DrawingShapeStyle`）保留线条、填充、效果和字体引用的索引、可选颜色及颜色变换，不解析主题。省略 `<p:style>` 时返回 `undefined`。
   - 各层未知 `<p:ext>` 沿用 `UnknownExtension` 保留独立 `XmlNode`；所有带 `CT_ExtensionListModify` 的对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame` 与 `ph`）均暴露 `extLstMod: boolean | undefined`，区分省略与显式布尔值。
@@ -251,3 +252,4 @@ flowchart TB
 17. [embedded-fonts.md](../../research/pptx/embedded-fonts.md)：嵌入字体与各字形引用。
 18. [customer-data.md](../../research/pptx/customer-data.md)：自定义数据列表与标签引用。
 19. [doc-props.md](../../research/pptx/doc-props.md)：包根关系、扩展属性原生写出与自定义属性重存。
+20. [hyperlinks.md](../../research/drawingml/main/hyperlinks.md)：对象与字符超链接、指定页动作的关系类型及省略或置空关系 ID 的实测差异。
