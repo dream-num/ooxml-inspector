@@ -604,8 +604,8 @@ export type {
 } from './parts/threaded-comments/index.js';
 export type {
     VmlClientData,
+    VmlClientDataItem,
     VmlDrawingPart,
-    VmlNoteItem,
     VmlImageData,
     VmlShape,
 } from './parts/vml-drawing/index.js';
