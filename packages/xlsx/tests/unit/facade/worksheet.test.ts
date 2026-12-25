@@ -432,4 +432,80 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(first.parts.comments()).toBe(second.parts.comments());
         expect(first.parts.threadedComments()).toBe(second.parts.threadedComments());
     });
+
+    it('ws.col() 对交叠的 <col min max> 范围按文档顺序后写覆盖（last-wins）解析', () => {
+        const bytes = zipFiles({
+            '[Content_Types].xml': `<Types xmlns="${CT_NS}">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+            </Types>`,
+            '_rels/.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/>
+            </Relationships>`,
+            'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
+                <sheets>
+                    <sheet name="Overlap" sheetId="1" r:id="rId1"/>
+                </sheets>
+            </workbook>`,
+            'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${REL_NS}">
+                <Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>
+                <Relationship Id="rId2" Type="${OFFICE_REL_NS}/styles" Target="styles.xml"/>
+            </Relationships>`,
+            'xl/styles.xml': `<styleSheet xmlns="${SPREADSHEET_NS}">
+                <fonts count="2">
+                    <font><name val="Calibri"/><sz val="11"/></font>
+                    <font><b/><name val="Calibri"/><sz val="11"/></font>
+                </fonts>
+                <fills count="3">
+                    <fill><patternFill patternType="none"/></fill>
+                    <fill><patternFill patternType="gray125"/></fill>
+                    <fill><patternFill patternType="solid"><fgColor rgb="FFFF0000"/></patternFill></fill>
+                </fills>
+                <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+                <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+                <cellXfs count="3">
+                    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+                    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+                    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+                </cellXfs>
+            </styleSheet>`,
+            'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}">
+                <cols>
+                    <col min="1" max="3" width="15" style="1" customWidth="1" hidden="1"/>
+                    <col min="2" max="2" width="30" customWidth="1"/>
+                    <col min="3" max="4" width="25" style="2" hidden="0"/>
+                </cols>
+                <sheetData/>
+            </worksheet>`,
+        });
+
+        const ws = openWorkbook(bytes).worksheet('Overlap');
+        if (!ws) throw new Error('missing Overlap worksheet');
+        const cols = ws.parts.worksheet.cols;
+
+        // Col 1 (A): only covered by first <col>
+        expect(ws.col(1)).toMatchObject({ col: 1, exists: true, width: 15, hidden: true });
+        expect(ws.col(1).partModel).toBe(cols[0]);
+        expect(ws.col(1).declaredStyle()?.index).toBe(1);
+        expect(ws.col(1).declaredStyle()?.font?.bold).toBe(true);
+        expect(ws.cell('A2').style()?.font?.bold).toBe(true);
+
+        // Col 2 (B): overlapped by second <col> (width=30, style & hidden omitted -> cleared)
+        expect(ws.col(2)).toMatchObject({ col: 2, exists: true, width: 30, hidden: undefined });
+        expect(ws.col('B').partModel).toBe(cols[1]);
+        expect(ws.col(2).declaredStyle()).toBeUndefined();
+        expect(ws.cell('B2').style()?.index).toBe(0);
+        expect(ws.cell('B2').style()?.font?.bold).toBeUndefined();
+
+        // Col 3 (C): overlapped by third <col> (width=25, style=2, hidden=false)
+        expect(ws.col(3)).toMatchObject({ col: 3, exists: true, width: 25, hidden: false });
+        expect(ws.col('C').partModel).toBe(cols[2]);
+        expect(ws.col(3).declaredStyle()?.index).toBe(2);
+        expect(ws.cell('C2').style()?.index).toBe(2);
+
+        // Col 4 (D): covered by third <col>
+        expect(ws.col(4)).toMatchObject({ col: 4, exists: true, width: 25, hidden: false });
+        expect(ws.col(4).partModel).toBe(cols[2]);
+        expect(ws.col(4).declaredStyle()?.index).toBe(2);
+    });
 });

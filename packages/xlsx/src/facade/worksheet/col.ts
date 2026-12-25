@@ -11,7 +11,7 @@ export class FCol {
     private readonly host: WorksheetFacadeHost;
     readonly worksheet: FWorksheet;
     readonly col: number;
-    /** 首个覆盖该列的声明，可由多列共享。 */
+    /** 文档顺序中最后一条覆盖该列的声明，可由多列共享。 */
     readonly partModel: Col | undefined;
     readonly exists: boolean;
     readonly width: number | undefined;
