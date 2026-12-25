@@ -1,6 +1,6 @@
 {
     "name": "@ooxml-inspector/xlsx",
-    "version": "0.3.1",
+    "version": "0.4.0",
     "description": "Read-only SpreadsheetML (.xlsx) inspector built on @ooxml-inspector/opc and @ooxml-inspector/xml",
     "type": "module",
     "license": "MIT",
