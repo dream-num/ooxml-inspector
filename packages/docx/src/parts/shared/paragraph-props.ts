@@ -347,8 +347,17 @@ function alignment<T extends string>(values: readonly T[]) {
 
 function readTabs(r: XmlReader, host: WordHost): readonly TabStop[] {
     const tabs: TabStop[] = [];
+    let hasAlternateContent = false;
     r.readChildren((tag) => {
-        if (tag.namespace !== host.ns) return;
+        if (tag.namespace !== host.ns) {
+            if (
+                tag.namespace === 'http://schemas.openxmlformats.org/markup-compatibility/2006' &&
+                tag.name === 'AlternateContent'
+            ) {
+                hasAlternateContent = true;
+            }
+            return;
+        }
         if (tag.name !== 'tab') invalid(host, `Unexpected <w:${tag.name}> in <w:tabs>`);
         tabs.push({
             val: required(host, tag, 'val', alignment(TAB_ALIGNMENTS)),
@@ -356,7 +365,7 @@ function readTabs(r: XmlReader, host: WordHost): readonly TabStop[] {
             leader: optional(host, tag, 'leader', oneOf(TAB_LEADERS)),
         });
     });
-    if (!tabs.length) invalid(host, 'Missing <w:tab> in <w:tabs>');
+    if (!tabs.length && !hasAlternateContent) invalid(host, 'Missing <w:tab> in <w:tabs>');
     return tabs;
 }
 

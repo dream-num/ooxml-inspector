@@ -102,6 +102,39 @@ describe('正文段落与行内内容', () => {
         expect(doc.xmlDocument().findFirst('tbl', ns)?.rawStr()).toContain('<w:tc><w:p/></w:tc>');
     });
 
+    it('w:tabs 仅含 mc:AlternateContent 时正常打开并由 XML Tree 保留分支', () => {
+        const bytes = makePackage({
+            xml: `<?xml version="1.0" encoding="UTF-8"?>
+            <w:document xmlns:w="${word}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">
+              <w:body>
+                <w:p>
+                  <w:pPr>
+                    <w:tabs>
+                      <mc:AlternateContent>
+                        <mc:Choice Requires="w14"><w:tab w:val="center" w:pos="720"/></mc:Choice>
+                        <mc:Fallback><w:tab w:val="center" w:pos="360"/></mc:Fallback>
+                      </mc:AlternateContent>
+                    </w:tabs>
+                  </w:pPr>
+                </w:p>
+              </w:body>
+            </w:document>`,
+        });
+        const doc = openDocument(bytes);
+        expect(doc.parts.document.body?.blocks).toEqual([
+            { type: 'paragraph', paragraph: { pPr: { tabs: [] }, content: [] } },
+        ]);
+        expect(
+            doc
+                .xmlDocument()
+                .findFirst(
+                    'AlternateContent',
+                    'http://schemas.openxmlformats.org/markup-compatibility/2006',
+                )
+                ?.rawStr(),
+        ).toContain('w:pos="720"');
+    });
+
     it.each([
         '<w:r><w:t/><w:rPr/></w:r>',
         '<w:r/><w:pPr/>',

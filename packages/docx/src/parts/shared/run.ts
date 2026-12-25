@@ -72,13 +72,14 @@ const SKIPPED = new Set([
 ]);
 
 function readText(r: XmlReader, host: WordHost, tag: XmlStartTag): RunContent {
+    const name = tag.name;
     const space = tag.attr('space', 'http://www.w3.org/XML/1998/namespace');
     if (space !== undefined && space !== 'preserve' && space !== 'default')
-        invalid(host, `Invalid xml:space on <w:${tag.name}>`);
+        invalid(host, `Invalid xml:space on <w:${name}>`);
     const text = r.readSimpleText();
-    if (text === undefined) invalid(host, `Unexpected child in <w:${tag.name}>`);
+    if (text === undefined) invalid(host, `Unexpected child in <w:${name}>`);
     return {
-        type: tag.name === 't' ? 'text' : 'instrText',
+        type: name === 't' ? 'text' : 'instrText',
         text,
         preserveSpace: space === undefined ? undefined : space === 'preserve',
     };
