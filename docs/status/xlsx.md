@@ -52,7 +52,7 @@
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
 | 绘图、形状与图片（`drawing` / `xdr:`） | ✅ | ✅ | — |
-| 图表与扩展图表（`chart` / `chartEx` / 样式配色） | 🟡 | ✅ | 未支持图表主题覆盖与 2016 ChartEx 命名空间 |
+| 图表与扩展图表（`chart` / `chartEx` / 样式配色） | 🟡 | ✅ | `wb.parts.chartThemeOverride(chart)` 已支持读取普通图表与 ChartEx 的主题覆盖。未支持 2016 ChartEx 命名空间 |
 | SmartArt 图示（`diagram`） | ⬜ | ⬜ | 共享解析层已支持，XLSX 侧未接入 |
 | 表单控件、VML 与 OLE（`controls` / `ctrlProps` / `vmlDrawing` / `oleObjects`） | ✅ | ⬜ | 仅 Part Model |
 

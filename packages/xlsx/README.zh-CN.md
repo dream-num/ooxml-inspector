@@ -111,6 +111,7 @@ const chart = ws.parts.charts()[0];
 if (chart) {
     console.log(wb.parts.chartDrawing(chart)?.anchors.length);
     console.log(wb.parts.chartStyle(chart)?.id, wb.parts.chartColorStyle(chart)?.meth);
+    console.log(wb.parts.chartThemeOverride(chart)?.clrScheme?.accent1);
 }
 ```
 
@@ -179,6 +180,7 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 | `xl/drawings/drawing*.xml` | `wb.parts.chartDrawing(chart)` | `ChartDrawingPart` |
 | `xl/charts/style*.xml` | `wb.parts.chartStyle(chart)` | `ChartStylePart` |
 | `xl/charts/colors*.xml` | `wb.parts.chartColorStyle(chart)` | `ChartColorStylePart` |
+| `xl/theme/themeOverride*.xml` | `wb.parts.chartThemeOverride(chart)` | `ThemeOverridePart` |
 | `docProps/core.xml` | `wb.parts.coreProperties()` | `CoreProperties` |
 | `docProps/app.xml` | `wb.parts.extendedProperties()` | `ExtendedPropertiesPart` |
 | `docProps/custom.xml` | `wb.parts.customProperties()` | `CustomPropertiesPart` |
@@ -192,6 +194,7 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 - **不做公式求值与重算**：`cell.value` 始终返回文件缓存值；需要解析公式 AST 或偏移引用时，配合 `@ooxml-inspector/formula`。
 - **样式不展开 XF 继承与动态叠加**：`cell.style()` 只解析坐标对应的单条 `cellXfs` 基础格式，不展开 `cellStyleXfs` 的 `apply*` 继承，也不叠加条件格式或表格样式；`numFmt.formatCode` 仅查显式定义与 OOXML 通用内建表，不依赖运行环境地区设置。
 - **条件格式与验证来源区分**：`ws.dataValidations()` / `ws.conditionalFormattings()`（及 `FCell` 对应反查）统一覆盖标准规则与独立 `x14` 规则，按 `source: 'standard' | 'x14'` 区分；工作表级迷你图位于 `ws.parts.worksheet.extLst`。
+- `wb.parts.chartThemeOverride(chart)` 仅读取本工作簿的普通图表或 ChartEx 自身关联的**图表主题覆盖**，不与工作簿主题合并。无关系时返回 `undefined`。
 - **MCE 分支展开**：`drawingObjects()` 仅返回当前支持命名空间命中的生效分支；需检查全部原始 `mc:Choice` / `mc:Fallback` 分支时，读取 `ws.parts.drawing()?.anchors` 或 `ws.parts.charts()` / `chartExs()`。
 - **区分省略与显式值**：Part Model 中未声明的可选属性保持 `undefined`；核对单元格或行列自身是否显式写了样式索引时，使用 `declaredStyle()` 而非 `style()`。
 
@@ -200,7 +203,7 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 遇到结构非法、损坏引用或非法坐标时立即抛出类型化错误（不静默修复）：
 
 - **`XlsxError`**（`code: XlsxErrorCode`、`path?`、`cellRef?`、`cause?`）：SpreadsheetML 领域错误；绘图宿主内部触发的 `DrawingMlError` 会包装为 `XlsxError('INVALID_DRAWING', { cause })`，共享公式展开的语法错误会包装为 `XlsxError('INVALID_FORMULA', { cause })`。
-- **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题与图表入口（`theme()`、`charts()`/`chartExs()`、`chartDrawing()`、`chartStyle()`、`chartColorStyle()`、`frame.chart()`/`chartEx()` 及主题色查询）直接抛出。
+- **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题与图表入口（`theme()`、`charts()`/`chartExs()`、`chartDrawing()`、`chartStyle()`、`chartColorStyle()`、`chartThemeOverride()`、`frame.chart()`/`chartEx()` 及主题色查询）直接抛出。
 - **`OpcError`**（来自 `@ooxml-inspector/opc`）：ZIP 损坏、超出 `maxUncompressedBytes`、路径穿越或 `docProps/core.xml` 非法。
 - **`XmlError`**（来自 `@ooxml-inspector/xml`）：XML 语法错误或非法 UTF-8。
 

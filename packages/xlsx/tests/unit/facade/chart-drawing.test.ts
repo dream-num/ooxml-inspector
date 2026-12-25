@@ -1,11 +1,11 @@
 import { XmlError } from '@ooxml-inspector/xml';
 import { strToU8, zipSync } from 'fflate';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
     SPREADSHEET_STRICT_NS as ns,
     OFFICE_REL_STRICT_NS as rel,
 } from '../../../src/common/namespace.js';
-import { openWorkbook } from '../../../src/index.js';
+import { DrawingMlError, openWorkbook } from '../../../src/index.js';
 
 const dml = 'http://purl.oclc.org/ooxml/drawingml';
 const chart = `${dml}/chart`;
@@ -17,6 +17,7 @@ function openChartWorkbook({
     relationships = link,
     drawingXml = target,
     userShapesXml = ref,
+    overrideXml = `<a:themeOverride xmlns:a="${dml}/main"/>`,
 } = {}) {
     const rels = (body: string) =>
         strToU8(
@@ -58,6 +59,7 @@ function openChartWorkbook({
             '_rels/b.xml.rels': rels(link.replace('one.xml', 'two.xml')),
             'one.xml': strToU8(drawingXml),
             'two.xml': strToU8(target.replace('cx="5"', 'cx="7"')),
+            'override.xml': strToU8(overrideXml),
         }),
     );
     const [a, b] = wb.worksheetAt(0)?.parts.charts() ?? [];
@@ -117,4 +119,65 @@ it.each([
 it('透出底层 XML 错误', () => {
     const { wb, a } = openChartWorkbook({ drawingXml: '<unbound:bad/>' });
     expect(() => wb.parts.chartDrawing(a)).toThrow(XmlError);
+});
+
+const overrideRel = `<Relationship Id="t" Type="${rel}/themeOverride" Target="override.xml"/>`;
+
+it('只认本工作簿已加载的图表，忽略同名后缀的其他关系并缓存缺失结果', () => {
+    const { wb, a } = openChartWorkbook({
+        relationships: overrideRel.replace(
+            rel,
+            'http://schemas.microsoft.com/office/2012/relationships',
+        ),
+    });
+    const reads = vi.spyOn(a.rawPart, 'relationships');
+    expect(wb.parts.chartThemeOverride(a)).toBeUndefined();
+    expect(wb.parts.chartThemeOverride(a)).toBeUndefined();
+    expect(reads).toHaveBeenCalledTimes(1);
+    for (const foreign of [openChartWorkbook().a, { ...a }]) {
+        expect(() => wb.parts.chartThemeOverride(foreign)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: a.path }),
+        );
+    }
+});
+
+it.each([
+    [overrideRel + overrideRel.replace('Id="t"', 'Id="t2"'), '/a.xml'],
+    [overrideRel.replace('Target=', 'TargetMode="External" Target='), '/a.xml'],
+    [overrideRel.replace('override.xml', 'lost.xml'), '/lost.xml'],
+    [overrideRel, '/override.xml'],
+])('主题覆盖关系或声明损坏时仅在访问时失败，允许重试 %#', (relationships, path) => {
+    const { wb, a, b } = openChartWorkbook({ relationships, overrideXml: '<other/>' });
+    const reads = vi.spyOn(a.rawPart, 'relationships');
+    for (let i = 0; i < 2; i++) {
+        expect(() => wb.parts.chartThemeOverride(a)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_THEME', path }),
+        );
+    }
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(wb.parts.chartThemeOverride(b)).toBeUndefined();
+    expect(wb.parts.chartStyle(a)).toBeUndefined();
+    expect(wb.parts.chartColorStyle(a)).toBeUndefined();
+});
+
+it('主题覆盖 XML 畸形时保留底层错误，重试成功后缓存解析结果', () => {
+    const { wb, a } = openChartWorkbook({ relationships: overrideRel });
+    const part = wb.rawPackage.part('/override.xml');
+    if (!part) expect.fail('缺少主题覆盖部件');
+    const reads = vi.spyOn(part, 'bytes').mockReturnValueOnce(strToU8('<unbound:bad/>'));
+    try {
+        wb.parts.chartThemeOverride(a);
+        expect.fail('应拒绝未绑定的前缀');
+    } catch (err) {
+        expect(err).toBeInstanceOf(DrawingMlError);
+        expect(err).toMatchObject({
+            code: 'INVALID_THEME',
+            path: part.path,
+            cause: expect.any(XmlError),
+        });
+    }
+    const override = wb.parts.chartThemeOverride(a);
+    expect(override?.rawPart).toBe(part);
+    expect(wb.parts.chartThemeOverride(a)).toBe(override);
+    expect(reads).toHaveBeenCalledTimes(2);
 });

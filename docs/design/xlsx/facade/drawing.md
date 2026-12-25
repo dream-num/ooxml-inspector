@@ -195,7 +195,7 @@ export class FDrawingContentPart {
 
 ## 4. 关系解引用与错误边界
 
-关系解引用只在调用对应方法时按当前对象的单条 `rId` 按需执行，不扫描同图其他对象，且**不缓存失败结果**。经 `chart()` / `chartEx()` 返回的图表实例复用工作簿规范路径缓存，可直接传入 `wb.parts.chartStyle(chart)` 与 `wb.parts.chartColorStyle(chart)`。
+关系解引用只在调用对应方法时按当前对象的单条 `rId` 按需执行，不扫描同图其他对象，且**不缓存失败结果**。经 `chart()` / `chartEx()` 返回的图表实例复用工作簿规范路径缓存，可直接传入 `wb.parts.chartStyle(chart)`、`wb.parts.chartColorStyle(chart)` 与 `wb.parts.chartThemeOverride(chart)`。
 
 | 方法 | 省略声明时的返回值 | 正常解析结果 | 异常时的错误 |
 | --- | --- | --- | --- |
