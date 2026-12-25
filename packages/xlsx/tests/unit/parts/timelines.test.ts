@@ -295,6 +295,14 @@ describe('时间线声明', () => {
         );
     });
     const filter = '<timelinePivotFilter fld="1" id="2"/>';
+    it.each(['dateBetween', 'dateEqual', 'unknown'])('独立保留 %s 状态与筛选声明', (filterType) => {
+        const wb = book({ cache: state(bounds, filterType) + filter });
+        expect(wb.parts.timelineCaches()[0]).toMatchObject({
+            state: { filterType },
+            timelinePivotFilter: { fld: 1, id: 2 },
+            diagnostics: [],
+        });
+    });
     it.each([
         '',
         state() + state(),
@@ -311,9 +319,6 @@ describe('时间线声明', () => {
         state().replace('startDate', 'other'),
         state().replace('lastRefreshVersion', 'other'),
         state().replace('<bounds', '<x:bounds'),
-        state() + filter,
-        state(bounds, 'dateEqual') + filter,
-        state(bounds, 'unknown') + filter,
         state(bounds, 'today') + filter + filter,
         filter + state(),
         `<pivotTables/>${state()}`,

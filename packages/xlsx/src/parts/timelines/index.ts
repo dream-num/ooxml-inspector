@@ -214,8 +214,6 @@ export function parseTimelineCachePart(part: Part): TimelineCacheDefinitionPart 
                 !timelinePivotFilter &&
                 !extLst
             ) {
-                if (['dateBetween', 'dateEqual', 'unknown'].includes(state.filterType))
-                    reader.invalid(`Unexpected timelinePivotFilter for ${state.filterType}`);
                 timelinePivotFilter = readFilter(reader, child, ctx);
             } else if (child.name === 'extLst' && state && !extLst)
                 extLst = reader.readExtensions();

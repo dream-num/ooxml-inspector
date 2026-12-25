@@ -751,7 +751,6 @@ export function readFilterColumn(
     tag: XmlStartTag,
     partPath: string,
     errorCode: XlsxErrorCode,
-    onUnknownAlternate?: () => void,
 ): FilterColumn {
     const rawColId = tag.attr('colId');
     const colId = rawColId !== undefined ? parseUnsignedInt(rawColId) : undefined;
@@ -796,7 +795,7 @@ export function readFilterColumn(
             if (alt) {
                 claimRule();
                 alternateContent = alt;
-            } else onUnknownAlternate?.();
+            }
             return;
         }
         if (!isSpreadsheetNs(child.namespace)) {

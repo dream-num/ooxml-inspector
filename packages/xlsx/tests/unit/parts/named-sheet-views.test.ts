@@ -224,14 +224,60 @@ describe('视图内的筛选和排序', () => {
     });
     const opaque =
         '<m:AlternateContent><m:Choice Requires="v"><v:value/></m:Choice></m:AlternateContent>';
+    const colorColumn = {
+        columnFilters: [{ dxf: undefined, filters: [{ colorFilter: { dxfId: 2 } }] }],
+    };
     it.each([
-        column(`${color}<filter colId="1">${opaque}</filter>`),
-        column(color + opaque),
-        rules(rule(`${dxf}<sortCondition ref="A2:A4"/>${opaque}`)),
-        rules(rule(`<sortCondition ref="A2:A4" sortBy="cellColor" dxfId="0"/>${opaque}`)),
-    ])('替代分支不能掩盖已经确定的格式错误 %#', (body) => {
-        expect(() => read(view(filter(body)))).toThrowError(
-            expect.objectContaining({ code: broken }),
+        [
+            column(`${color}<filter colId="1">${opaque}</filter>`),
+            {
+                columnFilters: [
+                    { dxf: undefined, filters: [{ colorFilter: { dxfId: 2 } }, { colId: 1 }] },
+                ],
+            },
+        ],
+        [column(color + opaque), colorColumn],
+        [
+            rules(rule(`${dxf}<sortCondition ref="A2:A4"/>${opaque}`)),
+            {
+                sortRules: {
+                    rules: [{ dxf: { font: { b: true } }, condition: { dxfId: undefined } }],
+                },
+            },
+        ],
+        [
+            rules(rule(`<sortCondition ref="A2:A4" sortBy="cellColor" dxfId="0"/>${opaque}`)),
+            { sortRules: { rules: [{ dxf: undefined, condition: { dxfId: 0 } }] } },
+        ],
+    ] as const)('替代分支与未配对的格式声明均可读取 %#', (body, expected) => {
+        const part = read(view(filter(body)));
+        expect(part?.namedSheetViews[0]?.nsvFilters[0]).toMatchObject(expected);
+        expect(part?.xmlDocument().root.rawStr()).toContain(opaque);
+        expect(part?.diagnostics).toEqual([]);
+    });
+    it('独立保留筛选格式和排序属性，不推导配对声明', () => {
+        const sorts =
+            rule('<sortCondition ref="A1" sortBy="value" dxfId="0"/>') +
+            rule('<sortCondition ref="A1" sortBy="value" iconSet="3Stars"/>') +
+            rule(dxf) +
+            rule('<richSortCondition ref="A1" iconId="2"/>') +
+            rule('<sortCondition ref="A1" sortBy="cellColor" dxfId="1"/>');
+        const part = read(view(filter(column(color) + column(dxf) + rules(sorts))));
+        const f = part?.namedSheetViews[0]?.nsvFilters[0];
+        expect(f?.columnFilters).toMatchObject([
+            { dxf: undefined, filters: [{ colorFilter: { dxfId: 2 } }] },
+            { dxf: { font: { b: true } }, filters: [] },
+        ]);
+        expect(f?.sortRules?.rules).toMatchObject([
+            { dxf: undefined, condition: { sortBy: 'value', dxfId: 0 } },
+            { condition: { sortBy: 'value', iconSet: '3Stars' } },
+            { dxf: { font: { b: true } }, condition: undefined },
+            { condition: { sortBy: undefined, iconId: 2 } },
+            { dxf: undefined, condition: { dxfId: 1 } },
+        ]);
+        expect(part?.diagnostics).toEqual([]);
+        expect(() => read(view(filter(column('<dxf><other:font/></dxf>'))))).toThrowError(
+            expect.objectContaining({ code: 'MALFORMED_XML' }),
         );
     });
     it('未知替代分支可能包含格式或条件，保留可见声明', () => {
@@ -262,8 +308,6 @@ describe('视图内的筛选和排序', () => {
         view(ext + filter()),
         view(filter(ext + rules())),
         view(filter(rules() + column())),
-        view(filter(column(color))),
-        view(filter(column(dxf))),
         view(filter(column(color + dxf))),
         view(filter(column('<filter/>'))),
         view(filter(column('<filter colId="1"><filters/></filter>'))),
@@ -271,11 +315,7 @@ describe('视图内的筛选和排序', () => {
         view(filter(rules().replace('<sortRules>', '<sortRules sortMethod="bad">'))),
         view(filter(rules(rule('<sortCondition/>')))),
         view(filter(rules(rule('<sortCondition ref="A1"/><richSortCondition ref="B2"/>')))),
-        view(filter(rules(rule('<sortCondition ref="A1" sortBy="cellColor" dxfId="1"/>')))),
-        view(filter(rules(rule(dxf)))),
-        view(filter(rules(rule('<richSortCondition ref="A1" iconId="2"/>')))),
         view(filter(rules(rule('<sortCondition ref="A1" sortBy="icon" iconSet="nonexistent"/>')))),
-        view(filter(rules(rule('<sortCondition ref="A1" sortBy="value" dxfId="0"/>')))),
         view(filter(rules(rule('<sortCondition ref="A1"><bad/></sortCondition>')))),
         view(filter(column(ext + ext))),
         view(filter(column('<filter colId="1"><x:foo/></filter>'))),

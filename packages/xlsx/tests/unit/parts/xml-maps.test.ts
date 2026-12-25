@@ -120,6 +120,20 @@ it.each([false, true])('读取两份独立的映射声明并区分编码，Stric
     ]);
     expect(target?.singleXmlCells[0]?.extLst[0]?.node.rawStr()).toContain('<t:item/>');
 });
+it.each([true, false])('保留文件绑定标记和独立连接属性，Strict=%s', (strict) => {
+    const body =
+        schema +
+        map(binding.replace('ConnectionID="+42"', '')) +
+        map('<DataBinding DataBindingLoadMode="1" FileBindingName="x"/>', '2') +
+        map('<DataBinding DataBindingLoadMode="1" FileBinding="0" ConnectionID="42"/>', '3');
+    const part = parts(body, cell(), strict).maps();
+    expect(part?.maps.map((m) => m.DataBinding)).toMatchObject([
+        { FileBinding: true, ConnectionID: undefined, FileBindingName: '' },
+        { FileBinding: undefined, FileBindingName: 'x' },
+        { FileBinding: false, ConnectionID: 42 },
+    ]);
+    expect(part?.diagnostics).toEqual([]);
+});
 it('保留省略的开关、显式 false 与不在正文列表的基础类型值', () => {
     const b = '<DataBinding DataBindingLoadMode="0"/>';
     const { maps, cells } = parts(
@@ -188,9 +202,6 @@ it.each([
         map(binding.replace('FileBindingName=""', 'FileBindingName="other"'), '2'),
     schema + map(binding) + map(binding, '2'),
     schema + map(binding) + map(binding.replace('source', 'other'), '2'),
-    schema + map(binding.replace('ConnectionID="+42"', '')),
-    schema + map(binding.replace('FileBinding="1"', '')),
-    schema + map('<DataBinding DataBindingLoadMode="1" FileBindingName="x"/>'),
     schema + map('<DataBinding/>'),
     schema + map('<DataBinding DataBindingLoadMode="-1"/>'),
     schema + map(binding.replace('<t:custom/>', '<t:a/><t:b/>')),
