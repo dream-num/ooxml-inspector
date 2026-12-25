@@ -1,14 +1,25 @@
 # 工作簿的透视缓存引用与 Excel 重存
 
-在下述样张中，三张透视表使用两份缓存。Excel 重存时会重新分配缓存标识。检查共享关系时，需要在各文件内沿关系找到缓存定义，再比较使用该定义的透视表和数据源。
+Excel for Mac 能识别工作簿标准容器以及 x14 和 x15 扩展中的透视缓存引用。在下述样张中，标准容器与 x14 扩展使用相同标识会触发修复提示，标识各异时重存会重新分配标识。检查共享关系时，需要在各文件内沿关系找到缓存定义，再比较使用该定义的透视表和数据源。
 
 ## 规范
 
-下列章节编号来自 ECMA-376 第四版 Part 1。Part 1 的 Strict 与 Part 4 的 Transitional 两份 `sml.xsd` 对这组元素的基数及属性类型要求一致。两套命名空间见[工作簿](workbook.md)。
+下列章节编号来自 [ECMA-376 第四版](https://ecma-international.org/wp-content/uploads/ECMA-376_4th_edition_december_2012.zip) Part 1。Part 1 的 Strict 与 Part 4 的 Transitional 两份 `sml.xsd` 对这组元素的基数及属性类型要求一致。两套命名空间见[工作簿](workbook.md)。
 
 - §18.2.27、§18.2.18 及附录 A.2 的 `CT_Workbook`、`CT_PivotCaches` 允许工作簿省略 `pivotCaches`。该容器至多出现一次，存在时至少要有一个 `pivotCache`。容器没有 `count` 属性。
 - §18.2.17、§22.8.2.1 及 `CT_PivotCache` 要求每项有 `cacheId` 和 `r:id`。前者为工作簿内唯一的 `xsd:unsignedInt`，允许 0。后者是 `ST_RelationshipId` 字符串，指向工作簿与缓存定义之间的显式关系。两项均无默认值。
 - §12.3.11 至 §12.3.13 区分透视表、缓存定义与缓存记录。工作表通过 `pivotTable` 关系指向透视表，透视表通过 `pivotCacheDefinition` 关系指向定义。工作簿的 `r:id` 也指向定义。缓存记录通过定义自己的关系查找。关系 ID 只在各自来源 Part 下解释。
+
+### 工作簿扩展
+
+[MS-XLSX §2.2.4.11](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/e29966e2-5baa-4fcf-84c9-082025e1be13) 列出工作簿 `extLst/ext` 的 URI 与子元素。两个同名元素的 XSD 均引用 ISO/IEC 29500-4:2016 附录 A.2 的 `x:CT_PivotCaches`。扩展命名空间只用于容器，容器内的一个或多个 `pivotCache` 属于 SpreadsheetML 命名空间，属性要求同上。
+
+| 条款与容器 | 扩展 URI | 容器命名空间 |
+| --- | --- | --- |
+| [§2.4.12](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/7d1243a8-6bc6-4f0e-833e-fedc1ffc7946) `x14:pivotCaches` | `{876F7934-8845-4945-9796-88D515C7AA90}` | `http://schemas.microsoft.com/office/spreadsheetml/2009/9/main` |
+| [§2.4.39](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/57538b20-951e-4b74-912c-68fc20177e96) `x15:pivotCaches` | `{841E416B-1EF1-43b6-AB56-02D37102CBD5}` | `http://schemas.microsoft.com/office/spreadsheetml/2010/11/main` |
+
+§2.4.12 描述使用 OLAP 数据源的切片器缓存所用的透视缓存。§2.4.39 要求目标缓存定义的扩展包含 `CT_PivotCacheIdVersion` 元素，且 `cacheSource/@type` 为 `external`。这两项约束涉及目标部件，容器的 XSD 无法单独表达。规范未说明 Excel 如何修复重复标识或在重存时选择容器。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
 
@@ -45,13 +56,7 @@
 
 ### 复验
 
-在已安装 Excel 的 macOS 上，从仓库根目录运行以下命令。重存脚本只改动临时副本。[比对脚本](probe-pivot-caches.py) 针对本组 Transitional 样张，按关系目标核对工作簿和透视表，再按共享缓存的表名集合比对来源和记录数。
-
-```sh
-log=$(mktemp)
-bash .agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh packages/xlsx/tests/fixtures/excel-native/workbook/pivot-cache-references.xlsx > "$log" &&
-    python3 docs/research/xlsx/probe-pivot-caches.py "$(sed -n 's/^scratch=//p' "$log")"
-```
+在已安装 Excel 的 macOS 上，用[重存脚本](../../../.agents/skills/verify-ooxml-rule/scripts/excel-roundtrip.sh)处理[三表样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/pivot-cache-references.xlsx)，将输出中 `scratch=` 后的临时目录传给[比对脚本](probe-pivot-caches.py)。该脚本针对本组 Transitional 样张，按关系目标核对工作簿和透视表，再按共享缓存的表名集合比对来源和记录数。
 
 如需复核对象读数，在重存脚本的临时副本中，将下列代码放在 `save targetBook` 前。
 
@@ -67,6 +72,22 @@ end repeat
 log {get value of range "B13" of sh, get value of range "J12" of sh}
 ```
 
+## Excel for Mac 16.118.1（16.118.26121929）实测
+
+### 边界输入读取与重存
+
+以[三表样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/pivot-cache-references.xlsx)的独立副本为输入。标准 `pivotCaches` 保留 `0 / rId2`。前两轮将 `<pivotCache cacheId="4" r:id="rId3"/>` 移入[工作簿扩展](#工作簿扩展)中相应的容器，保留子元素的 SpreadsheetML 命名空间和原有关系。
+
+| 输入 | 打开时的表现 | 重存后的工作簿声明 |
+| --- | --- | --- |
+| 将缓存 4 移入 `x14:pivotCaches` | 无修复提示，识别两份缓存 | 两项均写入标准容器，标识为 492、493 |
+| 将缓存 4 移入 `x15:pivotCaches` | 无修复提示，识别两份缓存 | 两项均写入标准容器，标识为 494、495 |
+| 标准容器和 `x14:pivotCaches` 均声明 `cacheId="0"` | 提示文件部分内容有问题，询问是否尝试恢复 | 未核对修复结果 |
+
+前两轮重存后均保留 `pivotCacheDefinition1.xml` 与 `pivotCacheDefinition2.xml`。**规范与 Excel 读取行为有差异**。第二份缓存来源为工作表 `Sales!E1:F4`，不符合上述 OLAP 使用场景或 x15 的外部来源要求，Excel 仍能读取。重存结果仅反映本组输入，不能据此推断外部数据源的写出方式。
+
 ## 未实测范围
 
-未逐次观察修复提示。未实测 Windows、Web、Strict 原生写出、无效 ID 修复、外部数据源或大缓存性能。
+- 未实测 Windows Excel、Excel 网页版、Strict 原生写出及含 x14 或 x15 透视缓存扩展的 Strict 工作簿。
+- 未实测实际连接的 OLAP、数据模型及其他外部数据源，也未实测大缓存性能。
+- 16.115.3 未逐次观察修复提示。16.118.1 仅核对了标准容器与 x14 重号的修复提示。标准容器与 x15 重号、x14 与 x15 之间重号、其他无效标识及空 `<x14:pivotCaches/>` 或 `<x15:pivotCaches/>` 是否触发修复均未实测。

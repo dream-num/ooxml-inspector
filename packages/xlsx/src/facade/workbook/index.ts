@@ -177,11 +177,11 @@ export interface WorkbookParts {
     customProperties(): CustomPropertiesPart | undefined;
     /** 按 `<externalReferences>` 顺序按需流式解析并缓存全部 `xl/externalLinks/externalLink*.xml`。 */
     externalLinks(): readonly ExternalLinkPart[];
-    /** 仅读取给定 cacheId 的定义。工作簿未声明该 ID 时返回 undefined。 */
+    /** 在标准、x14 和 x15 的 pivotCaches 中按 cacheId 仅读取命中的定义，不读取记录。未声明时返回 undefined。 */
     pivotCacheDefinition(cacheId: number): PivotCacheDefinitionPart | undefined;
-    /** 按 pivotCaches 声明顺序解析并缓存透视缓存定义，不读取记录。 */
+    /** 先读标准声明，再按 extLst 顺序读取 x14 和 x15 的缓存定义。保留重复引用，全部成功后缓存数组，不读取记录。 */
     pivotCacheDefinitions(): readonly PivotCacheDefinitionPart[];
-    /** 按工作簿 cacheId 读取并缓存全部记录。未声明该缓存或定义未引用记录时返回 undefined。 */
+    /** 按标准、x14 或 x15 的 cacheId 沿定义读取并缓存记录。未声明该缓存或定义未引用记录时返回 undefined。 */
     pivotCacheRecords(cacheId: number): PivotCacheRecordsPart | undefined;
     /** 按需流式解析并缓存 `xl/persons/person.xml`（不含 `person` 关系时返回 `undefined`）。 */
     persons(): PersonsPart | undefined;
@@ -296,6 +296,13 @@ export class FWorkbook {
         this.worksheetPosByLowerName = worksheetPosByLowerName;
         this.chartsheetPosByLowerName = chartsheetPosByLowerName;
 
+        const pivotCacheRefs = part.pivotCaches.concat(
+            part.extLst.flatMap((ext) =>
+                ext.type === 'x14PivotCaches' || ext.type === 'x15PivotCaches'
+                    ? ext.pivotCaches
+                    : [],
+            ),
+        );
         this.parts = {
             workbook: part,
             timelineCaches: lazyTimelineParts(
@@ -416,16 +423,11 @@ export class FWorkbook {
                     this.parts.workbook.externalReferences,
                 ),
             pivotCacheDefinition: (cacheId) => {
-                const ref = this.parts.workbook.pivotCaches.find(
-                    (entry) => entry.cacheId === cacheId,
-                );
+                const ref = pivotCacheRefs.find((entry) => entry.cacheId === cacheId);
                 return ref && this.relLoader.loadPivotCacheDefinition(this.rawPart, ref.rId);
             },
             pivotCacheDefinitions: () =>
-                this.relLoader.loadPivotCacheDefinitions(
-                    this.rawPart,
-                    this.parts.workbook.pivotCaches,
-                ),
+                this.relLoader.loadPivotCacheDefinitions(this.rawPart, pivotCacheRefs),
             pivotCacheRecords: (cacheId) => {
                 const definition = this.parts.pivotCacheDefinition(cacheId);
                 return definition && this.relLoader.loadPivotCacheRecords(definition);
