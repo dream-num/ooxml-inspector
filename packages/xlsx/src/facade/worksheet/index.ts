@@ -380,7 +380,9 @@ export class FWorksheet {
             }
             colIndex = col;
         }
-        const model = this.rawWorksheet.cols.find((c) => c.min <= colIndex && colIndex <= c.max);
+        const model = this.rawWorksheet.cols.findLast(
+            (c) => c.min <= colIndex && colIndex <= c.max,
+        );
         return new FCol(this.host, colIndex, model);
     }
 

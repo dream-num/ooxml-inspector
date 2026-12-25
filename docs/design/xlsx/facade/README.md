@@ -315,7 +315,7 @@ export class FCell {
 | 尺寸 | `readonly height: number \| undefined`，取自 `Row.ht` | `readonly width: number \| undefined`，取自 `Col.width` |
 | 隐藏标记 | `readonly hidden: boolean \| undefined` | `readonly hidden: boolean \| undefined` |
 
-`exists` 等价于 `partModel !== undefined`。行按行号查找 `WorksheetPart.rows`，列按文档顺序选取首个覆盖该列的 `Col`。即使 B2 存在，B 列也可能没有对应的 `<col>` 声明。尺寸与隐藏标记保留省略状态，不补工作表默认值。
+`exists` 等价于 `partModel !== undefined`。行按行号查找 `WorksheetPart.rows`，列按文档顺序选取最后一条覆盖该列的 `Col`（与 Excel 和 `FCell.style()` 一致）。即使 B2 存在，B 列也可能没有对应的 `<col>` 声明。尺寸与隐藏标记保留省略状态，不补工作表默认值。
 
 例如一个 `<col min="2" max="5" width="20" style="3"/>` 覆盖 B 至 E 列。`ws.col('B').col` 为 2，`ws.col('C').col` 为 3，两者共享同一个 `partModel`。句柄按需创建，查询时不展开列范围、不新增行或单元格，`usedRange()` 和 `iterCells()` 的结果保持不变。
 

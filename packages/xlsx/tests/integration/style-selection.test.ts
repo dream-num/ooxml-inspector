@@ -29,10 +29,18 @@ describe('坐标样式选择', () => {
         expect(ws.cell('C3').style()?.numFmt.id).toBe(9);
     });
 
-    it('首条列声明与坐标选中的列样式可以不同', () => {
+    it('交叠列按最后一条覆盖记录解析，省略 style 时 declaredStyle 返回 undefined 且坐标样式回退 XF 0', () => {
         const ws = sheet('synthetic/styles/column-overlap-omitted-style');
-        expect(ws.col('C').declaredStyle()?.index).toBe(1);
+        expect(ws.col('B').declaredStyle()?.index).toBe(1);
+        expect(ws.col('C').declaredStyle()).toBeUndefined();
+        expect(ws.col('D').declaredStyle()?.index).toBe(1);
         expect(ws.cell('C1').style()?.index).toBe(0);
+
+        const reversed = sheet('synthetic/styles/overlapping-columns-reversed');
+        expect(reversed.col('B').declaredStyle()?.index).toBe(1);
+        expect(reversed.col('C').declaredStyle()?.index).toBe(1);
+        expect(reversed.col('D').declaredStyle()?.index).toBe(1);
+        expect(reversed.col('E').declaredStyle()?.index).toBe(2);
     });
 
     it.each([

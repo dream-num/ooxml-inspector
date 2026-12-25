@@ -94,7 +94,7 @@ export interface FStyle {
 | 前两项未命中，存在覆盖该列的列记录 | 按文档顺序取最后一条覆盖记录的 `Col.style` |
 | 均未命中 | 隐式索引 0 |
 
-合并区域逐坐标查询。交叠列的选择与 `ws.col()` 检查首条声明的语义不同。例如[交叠列样张](../../../../packages/xlsx/tests/fixtures/synthetic/styles/column-overlap-omitted-style.xlsx)的 C1，最后一条列记录没有 style，坐标查询选 XF 0，列句柄仍能查到第一条上的 1。读样式不补写单元格，不影响遍历与使用范围。
+合并区域逐坐标查询。交叠列按文档顺序取最后一条覆盖记录，与 `ws.col()` 一致；区别仅在于该记录省略 `style` 时，坐标查询回退至隐式 XF 0，而 `ws.col().declaredStyle()` 返回 `undefined`（例如[交叠列样张](../../../../packages/xlsx/tests/fixtures/synthetic/styles/column-overlap-omitted-style.xlsx)的 C 列与 C1）。读样式不补写单元格，不影响遍历与使用范围。
 
 ### 2.2 调用示例
 
