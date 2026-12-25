@@ -47,9 +47,9 @@ describe('按主文档关系读取样式和编号', () => {
         (ns) => {
             const other = ns === word ? strictWord : word;
             const stylesXml = `<w:styles xmlns:w="${ns}"><w:style w:type="paragraph" w:styleId="P"/></w:styles>`;
+            const missingNum = ns === word ? '<w:num><w:abstractNumId w:val="8"/></w:num>' : '';
             const numberingXml = `<w:numbering xmlns:w="${ns}"><w:abstractNum w:abstractNumId="7"><w:lvl w:ilvl="0"><w:start w:val="3"/></w:lvl></w:abstractNum>
-            <w:num w:numId="5"><w:abstractNumId w:val="7"/></w:num>
-            <w:num><w:abstractNumId w:val="8"/></w:num></w:numbering>`;
+            <w:num w:numId="5"><w:abstractNumId w:val="7"/></w:num>${missingNum}</w:numbering>`;
             const spy = vi.spyOn(XmlDocument, 'parseBytes');
             try {
                 const doc = open(
@@ -79,14 +79,18 @@ describe('按主文档关系读取样式和编号', () => {
                 expect(numbering.abstractNums[0]?.levels[0]?.start).toBe(3);
                 expect(doc.parts.numbering()).toBe(numbering);
                 expect(doc.diagnostics()).toStrictEqual(numbering.diagnostics);
-                expect(doc.diagnostics()).toMatchObject([
-                    {
-                        code: 'MISSING_REQUIRED_ATTRIBUTE',
-                        path: numbering.path,
-                        element: 'num',
-                        attribute: 'numId',
-                    },
-                ]);
+                if (ns === word) {
+                    expect(doc.diagnostics()).toMatchObject([
+                        {
+                            code: 'MISSING_REQUIRED_ATTRIBUTE',
+                            path: numbering.path,
+                            element: 'num',
+                            attribute: 'numId',
+                        },
+                    ]);
+                } else {
+                    expect(doc.diagnostics()).toEqual([]);
+                }
                 expect(spy).not.toHaveBeenCalled();
                 for (const [part, xml] of [
                     [styles, stylesXml],

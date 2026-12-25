@@ -85,7 +85,7 @@ flowchart TB
 ### 3.7 样式定义
 
 - 按 [CT_Styles](../../research/docx/styles-and-numbering.md#样式定义) 顺序读取可选的 `docDefaults`、可选的 `latentStyles` 和任意多个 `style`。`docDefaults.rPrDefault.rPr` 与 `docDefaults.pPrDefault.pPr` 的每层容器独立保留省略态。`latentStyles.lsdExceptions` 按顺序保留必填名称与可选行为，既不应用默认值，也不按 `count` 截断或补齐。
-- `StylesPart.styles` 按原顺序保留四类样式。`type`、`styleId`、`default`、`customStyle` 均可省略。保留重复标识和同类型的多个默认样式，不分配标识、不选择默认项、不解析 `basedOn`、`next` 或 `link`。未建模的 `autoRedefine`、`hidden`、个人样式标志与 `rsid` 仅占顺序位置。
+- `StylesPart.styles` 按原顺序保留四类样式。`type`、`styleId`、`default`、`customStyle` 均可省略。保留重复标识和同类型的多个默认样式，不分配标识、不选择默认项，保留 `basedOn`、`next` 和 `link` 的引用标识，不解引用。未建模的 `autoRedefine`、`hidden`、个人样式标志与 `rsid` 仅占顺序位置。
 - 样式和每个 `tblStylePr` 按相同顺序复用五种属性读取器。条件区域 `type` 必填，重复区域不合并。样式中的 `tblPr` 使用 `CT_TblPrBase`，不接受 `tblPrChange`。默认属性、样式、条件区域和编号级别中的 `pPr` 使用 `CT_PPrGeneral`，不接受段落标记 `rPr` 或 `sectPr`。
 
 ### 3.8 编号定义
@@ -94,7 +94,7 @@ flowchart TB
 - 抽象定义的 `levels` 与实例的 `levelOverrides` 各至多九项。按文档顺序读取，不限制整数标识的取值为 0 到 8，不依据 `singleLevel` 截断，也不合并父子 `ilvl`。实例必须先声明一次 `abstractNumId`，悬空引用原样保留，不记诊断。
 - 定义和覆盖共用 `NumberingLevel`。`nsid`、`tmpl`、`tplc` 保留八位十六进制字面量。`numFmt` 和 `format` 分别保留 `w:numFmt` 的必填 `val` 和可选 `format`。`lvlText` 区分省略、空容器和空字符串，`isNull` 保留 `w:null`。仅 Transitional 可在 `lvlPicBulletId` 与 `lvlJc` 之间跳过 `legacy`。不推导起值、编号文本或重启规则。
 
-**缺少实例标识按[第 3 级](../architecture.md#part-model-校验宽严分级)放行。** 两套 XSD 均要求 `w:num/@w:numId`。[Word for Mac 16.118.1 的合成输入实验](../../research/docx/styles-and-numbering.md#边界输入读取与重存)中，仅删除该属性时未捕获修复提示，重存后段落改为引用新增九级定义对应的实例。该结果不能推导原标识。保留 `numId: undefined`，每次缺失在 `NumberingPart.diagnostics` 记录一条 `MISSING_REQUIRED_ATTRIBUTE`，含 Part 路径、`element: 'num'` 与 `attribute: 'numId'`，不写 `rawValue`。两种变体采用相同处理，Strict 的 Word 行为未实测，现有实验仅覆盖 Transitional。显式空串、非法整数、缺失其他必填标识或实例缺少抽象定义引用仍抛出 `INVALID_NUMBERING`。
+**Transitional 缺少实例标识按[第 3 级](../architecture.md#part-model-校验宽严分级)放行。** 两套 XSD 均要求 `w:num/@w:numId`。[Word for Mac 16.118.1 的 Transitional 合成输入实验](../../research/docx/styles-and-numbering.md#边界输入读取与重存)中，仅删除该属性时未捕获修复提示，重存后段落改为引用新增九级定义对应的实例。该结果不能推导原标识。Transitional 保留 `numId: undefined`，每次缺失在 `NumberingPart.diagnostics` 记录一条 `MISSING_REQUIRED_ATTRIBUTE`，含 Part 路径、`element: 'num'` 与 `attribute: 'numId'`，不写 `rawValue`。Strict 的 Word 行为`未实测`，按 XSD 仍拒绝缺失 `numId`。显式空串、非法整数、缺失其他必填标识或实例缺少抽象定义引用均抛出 `INVALID_NUMBERING`。
 
 ## 4. 已确认的 Facade 契约
 

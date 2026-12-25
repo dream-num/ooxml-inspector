@@ -204,7 +204,9 @@ function readOverride(r: XmlReader, host: WordHost, tag: XmlStartTag): LevelOver
 }
 
 function readInstance(r: XmlReader, host: WordHost, tag: XmlStartTag): NumberingInstance {
-    const numId = optional(host, tag, 'numId', parseDecimalNumber);
+    const numId = host.isStrict
+        ? required(host, tag, 'numId', parseDecimalNumber)
+        : optional(host, tag, 'numId', parseDecimalNumber);
     if (numId === undefined) {
         host.ctx.warn('MISSING_REQUIRED_ATTRIBUTE', 'Missing w:numId on <w:num>', {
             element: 'num',

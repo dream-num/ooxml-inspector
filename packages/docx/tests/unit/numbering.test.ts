@@ -207,6 +207,12 @@ describe('NumberingPart', () => {
         instance('<w:lvlOverride w:ilvl="0"><w:lvl/></w:lvlOverride>'),
     ])('拒绝非法编号结构与属性 %s', (xml) => expect(() => parse(xml)).toThrowError(error));
 
+    it('Strict 缺失 w:num/@w:numId 时直接拒绝', () => {
+        expect(() => parse('<w:num><w:abstractNumId w:val="0"/></w:num>', strictWord)).toThrowError(
+            error,
+        );
+    });
+
     it.each([
         '<w:start/>',
         '<w:start w:val="0"/>'.repeat(2),
