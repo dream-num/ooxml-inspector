@@ -42,6 +42,8 @@ Part 1 §17.5.2.29–§17.5.2.38 以所在层级区分同名的结构化文档�
 | `w:tbl` 内的行 | `CT_SdtRow` | `CT_SdtContentRow`，`EG_ContentRowContent` | `w:tr` |
 | `w:tr` 内的单元格 | `CT_SdtCell` | `CT_SdtContentCell`，`EG_ContentCellContent` | `w:tc` |
 
+块级 `w:sdtContent`（§17.5.2.34）引用的 `EG_ContentBlockContent` 不含 `w:altChunk`。两套 XSD 均将 `w:altChunk` 列在正文等宿主使用的 `EG_BlockLevelElts` 中。
+
 四组均允许同层级的 `w:customXml`、`w:sdt` 和 `EG_RunLevelElts` 中的范围标记、修订等。这里的 `w:customXml` 是文档内标记，另见 §17.5.1。`w:sdtContent` 记录上次已知的内容。§17.5.2.29–§17.5.2.32 描述包住一个或多个块、一个或多个行内结构、单行或单格的标记，并提及属性与内容两个子元素。**XSD 范围更宽**，允许空标记、空内容、多个行或多个格。上述条款未说明空块级控件重存时下一个段落的归属。
 
 §17.5.2.27–§17.5.2.28、§17.5.2.37 区分 `w:sdtPr/w:rPr` 与 `w:sdtEndPr/w:rPr`。前者给出替换占位文字时的字符属性，后者给出结束字符的附加属性。`CT_SdtEndPr` 的可重复选择组仅有可选的 `w:rPr`（`CT_RPr`），因此可空，也可含多个 `w:rPr`。
@@ -108,10 +110,12 @@ Part 1 §22.2–§22.4、附录 A.6.2–A.6.4 和 Part 4 附录 A.7.2–A.7.4 �
 
 **自定义属性**。`cp:Properties` 的序列为 `0..*` 个 `cp:property`（`CT_Property`）。各项必带 `fmtid`（`s:ST_Guid`）和 `pid`（`xsd:int`），可带 `name`、`linkTarget`（均为字符串）。§22.3.2.2 将 `linkTarget` 在 WordprocessingML 中解释为书签名，有链接时子值为缓存。XSD 未给 `pid` 增加正数或唯一性约束。每项必须直接包含以下 `vt` 分支之一，恰好一个。
 
-- `i1`、`i2`、`i4`、`i8` 分别为 1、2、4、8 字节有符号整数，`ui1`、`ui2`、`ui4`、`ui8` 为相应无符号整数。`int`、`uint` 各 4 字节。`r4`、`r8`、`decimal` 分别对应 `xsd:float`、`xsd:double`、`xsd:decimal`。
+- `i1`、`i2`、`i4`、`i8` 分别为 1、2、4、8 字节有符号整数，`ui1`、`ui2`、`ui4`、`ui8` 为相应无符号整数。`int`、`uint` 各 4 字节。`r4`、`r8`、`decimal` 分别对应 `xsd:float`、`xsd:double`、`xsd:decimal`。§22.4.2.23–§22.4.2.24 引用的 [XML Schema Part 2 §3.2.4.1](https://www.w3.org/TR/2004/REC-xmlschema-2-20041028/#float) 和 [§3.2.5.1](https://www.w3.org/TR/2004/REC-xmlschema-2-20041028/#double) 均规定特殊值写作 `INF`、`-INF`、`NaN`，不接受 `+INF` 或 `inf`。按 [§4.3.6](https://www.w3.org/TR/2004/REC-xmlschema-2-20041028/#rf-whiteSpace)，两种类型的 `whiteSpace` 均固定为 `collapse`。
 - `lpstr`、`lpwstr`、`bstr` 均为字符串，`date`、`filetime` 均为 `xsd:dateTime`，`bool` 为 `xsd:boolean`，`clsid` 为 `s:ST_Guid`。`cy`、`error` 分别为 `ST_Cy`、`ST_Error`，两套 XSD 的模式依次为 `\s*[0-9]*\.[0-9]{4}\s*`、`\s*0x[0-9A-Za-z]{8}\s*`。另有空元素 `empty`、`null`。
-- `blob`、`oblob`、`stream`、`ostream`、`storage`、`ostorage` 为 `xsd:base64Binary`，`vstream` 使用 `CT_Vstream`，在同一基型上增加可选的 `version`（`s:ST_Guid`）。
-- `vector`、`array` 各有 `1..*` 个选项，可含 `vt:variant`。`vt:variant` 本身不在 `CT_Property` 的直接分支中。两种容器都必带各自枚举的 `baseType`，前者还必带 `size`（`xsd:unsignedInt`），后者必带 `lBounds`、`uBounds`（`xsd:int`）。§22.4.2.33 要求向量元素类型一致且与 `baseType` 相符，`size` 表示元素数。XSD 没有把这两个属性与实际子项联动，两个扩展属性向量容器也未进一步限定 `baseType`。
+- `blob`、`oblob`、`stream`、`ostream`、`storage`、`ostorage` 为 `xsd:base64Binary`，`vstream`（§22.4.2.34）使用 `CT_Vstream`，在同一基型上增加可选的 `version`（`s:ST_Guid`）。
+- `vector`、`array` 各有 `1..*` 个选项，可含 `vt:variant`。`vt:variant` 本身不在 `CT_Property` 的直接分支中。两种容器都必带各自枚举的 `baseType`，前者还必带 `size`（`xsd:unsignedInt`），后者必带 `lBounds`、`uBounds`（`xsd:int`）。`vector`（§22.4.2.33）要求向量元素类型一致且与 `baseType`（`ST_VectorBaseType`，§22.4.3.4）相符，`size` 表示元素数。XSD 没有把这两个属性与实际子项联动，两个扩展属性向量容器也未进一步限定 `baseType`。
+
+**校验器差异**。用 xmllint（libxml2 2.9.13）分别按两套 `shared-documentPropertiesVariantTypes.xsd` 校验单个 `vt:r4` 或 `vt:r8` 根元素。三种特殊值均通过，`+INF`、`inf`、`nan` 和 `Infinity` 均未通过。给文本首尾各加一个空格后，`1.25` 仍通过，三种特殊值却均未通过，与上述空白规则不一致。
 
 ### 字体表
 
@@ -252,4 +256,4 @@ Part 1 §17.8.3.1–§17.8.3.6、§17.8.3.9–§17.8.3.14、§17.8.3.16 与两�
 
 ## 未实测范围
 
-未实测界面新建、控件交互与锁定效果、非阻塞提示、同意修复、显示或分页、控件及属性集合的对象模型读数。Strict 仅重存 03。未实测其他平台、版本、语言与字体环境，统计值和备用字体名均为本机单次读数，未分离其变化的原因。未实测其他位置的空控件、多行或多格控件、其余控件类型及嵌套组合、实际术语库占位部件、多个数据项、重复标识、错误 XPath、外部 Schema 验证、链接属性、向量或数组属性、嵌入字体和字体子集的 Word 写回。
+未实测界面新建、控件交互与锁定效果、非阻塞提示、同意修复、显示或分页、控件及属性集合的对象模型读数。Strict 仅重存 03。未实测其他平台、版本、语言与字体环境，统计值和备用字体名均为本机单次读数，未分离其变化的原因。未实测块级控件内直属 `w:altChunk`、浮点特殊值、其他位置的空控件、多行或多格控件、其余控件类型及嵌套组合、实际术语库占位部件、多个数据项、重复标识、错误 XPath、外部 Schema 验证、链接属性、向量或数组属性、嵌入字体和字体子集的 Word 写回。

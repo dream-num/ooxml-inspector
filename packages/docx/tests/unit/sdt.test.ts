@@ -19,6 +19,11 @@ function parse(xml: string, ns = word) {
 }
 
 describe.each([word, strictWord])('内容控件 %s', (ns) => {
+    it('页眉跳过直属 altChunk，块级 sdtContent 拒绝直属 altChunk', () => {
+        const chunk = '<w:altChunk r:id="chunk"/>';
+        expect(parse(chunk, ns).blocks).toEqual([]);
+        expect(() => parse(wrap(chunk), ns)).toThrowError(hostError);
+    });
     it('保留替换格式、标识、锁定、占位、映射、导航和结束字符的多组属性', () => {
         const xml = props(`<w:rPr><w:b/></w:rPr><w:alias w:val=""/><w:tag w:val="key"/>
             <w:id w:val="-001"/><w:lock w:val="sdtLocked"/>

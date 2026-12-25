@@ -189,15 +189,15 @@ flowchart TB
 
 - 依据[四种位置的内容控件](../../research/docx/sdt-and-metadata.md#四种位置的内容控件)，正文、单元格、页眉页脚、批注、脚注和尾注的 `BodyBlock` 收录 `SdtBlock`，段落、超链接、简单域和修订中的行内内容收录 `SdtRun`。两者均以 `type: 'sdt'` 区分，`sdtContent` 分别为块或行内内容数组。保留修订的删除语境。
 - `Table.rows` 和 `TableRow.cells` 仍只含直属行和格。有控件时，`sdtRows` 和 `sdtCells` 分别保留 `SdtRow` 和 `SdtCell`。每个控件的 `index` 是与同层直属行或格合并后的零基序号，按数组顺序插入即可还原原序。内容容器沿用相同的数组与序号规则，允许多行、多格及同层控件。四种位置沿同一路径合计最多 32 层，与表格、超链接和简单域、修订的深度独立。
-- 按序读取可选的 `sdtPr`、`sdtEndPr`、`sdtContent`，各至多一次。省略内容为 `undefined`，显式空内容保留空数组或空行、格容器。保留原始缓存内容，不按 Word 重存行为移动后续段落（04–06）。`sdtEndPr.rPr` 保留全部结束字符属性，与 `sdtPr.rPr` 独立。
+- 按序读取可选的 `sdtPr`、`sdtEndPr`、`sdtContent`，各至多一次。省略内容为 `undefined`，显式空内容保留空数组或空行、格容器。块级 `sdtContent` 按 `EG_ContentBlockContent` 拒绝直属 `w:altChunk`，其他块级宿主仍跳过该元素。保留原始缓存内容，不按 Word 重存行为移动后续段落（04–06）。`sdtEndPr.rPr` 保留全部结束字符属性，与 `sdtPr.rPr` 独立。
 - `sdtPr` 保留名称、标记、十进制标识、锁定、占位部件、开关、映射、标签和导航顺序。`control.type` 区分十二种标准分支与 `w14:checkbox`，不补富文本默认值。日期的存储方式和日历保留空元素与缺值。列表按原序保留可选显示文字和值。复选框仅读取 `w14` 命名空间内的选中声明、字体及四位符号。
-- **第 2 级**。两套 XSD 要求 `w:storeItemID`，但 §17.5.2.6 明确允许省略，Word 重存也能补写（08）。两种变体均保留 `undefined`，不记诊断。缺 `w:xpath` 则抛宿主错误（07），不求值 XPath 或替换缓存内容。
+- **第 2 级**。两套 XSD 要求 `w:storeItemID`，但 §17.5.2.6 明确允许省略。缺少该属性时，仅实测了 Transitional 文档，Word 重存时补写了标识（08）。Strict 未实测。两种变体均保留 `undefined`，不记诊断。缺 `w:xpath` 则抛宿主错误（07），不求值 XPath 或替换缓存内容。
 - **第 3 级**。Transitional 非法锁值在 Word 重存时被移除（09）。保留 `lock: undefined`，向所属 Part 记录 `INVALID_VALUE`、`element: 'lock'`、`attribute: 'val'` 与原文。Strict 此项未实测，按 XSD 拒绝。空 `w:lock` 在两套 XSD 中均合法，不记诊断。
 
 ### 3.16 自定义 XML、文档属性与字体表
 
-- 关系类型按主文档变体匹配。字体表、两种包根属性和每项的数据项属性各至多一条内部关系，缺失时为 `undefined`。数据项列表全部成功后缓存，重试复用已成功的项。数据项仅流式检查 XML，按需提供 XML Tree。`ds:datastoreItem` 采用 XSD 与 Word 一致的 `customXml` 命名空间，`itemId` 取必填的 `ds:itemID`。省略 `schemaRefs` 与空数组分开保留，不加载外部 Schema。文档内的 `w:customXml` 标记仍跳过。
-- `AppPropertiesPart` 沿用元素大小写，按 `xsd:all` 拒绝重复项。保留统计数、应用版本和安全声明，不推算布局。`CustomPropertiesPart.properties` 保留声明顺序、必填 GUID、带符号的 32 位 `pid`、可选名称和链接目标，不合并重号。每项恰有一个直接变体值，不能直接使用 `vt:variant`。向量和数组保留基型、大小或边界及各项，不按声明大小分配空间。按第 2 级采用 XSD 允许的向量声明，不按正文收紧基型与项数的关联约束。容器嵌套最多 32 层，64 位整数和十进制小数用字符串表示。
+- 关系类型按主文档变体匹配。字体表、两种包根属性和每项的数据项属性各至多一条内部关系，缺失时为 `undefined`。数据项仅流式检查 XML，按需提供 XML Tree。通用 XML 不产生诊断，`customXml()` 按路径单独缓存成功加载的数据项，避免覆盖 `PartStore` 中同路径业务 Part 的诊断。数据项属性仍由 `PartStore` 缓存。列表全部成功后缓存，重试复用已成功的项。`ds:datastoreItem` 采用 XSD 与 Word 一致的 `customXml` 命名空间，`itemId` 取必填的 `ds:itemID`。省略 `schemaRefs` 与空数组分开保留，不加载外部 Schema。文档内的 `w:customXml` 标记仍跳过。
+- `AppPropertiesPart` 沿用元素大小写，按 `xsd:all` 拒绝重复项。保留统计数、应用版本和安全声明，不推算布局。`CustomPropertiesPart.properties` 保留声明顺序、必填 GUID、带符号的 32 位 `pid`、可选名称和链接目标，不合并重号。每项恰有一个直接变体值，不能直接使用 `vt:variant`。向量和数组保留基型、大小或边界及各项，不按声明大小分配空间。按第 2 级采用 XSD 允许的向量声明，不按正文收紧基型与项数的关联约束。向量 `size` 与实际项数不符的样例仅做了[两套 XSD 校验](../../research/docx/sdt-and-metadata.md#xsd-对照)，Word 行为未实测。容器沿每条路径最多嵌套 32 层。64 位整数和十进制小数用字符串表示。`r4` 和 `r8` 按 [XML Schema 的空白规则](../../research/docx/sdt-and-metadata.md#扩展属性与自定义文档属性)去除首尾 XML 空白，有限值用数字表示，特殊值保留 `INF`、`-INF`、`NaN` 字面量。
 - `FontTablePart.fonts` 按序保留字体。缺少 `w:name` 时拒绝（10）。保留备用名、十字节 PANOSE、字符集、族、TrueType 标记、间距、六项签名位图和四种嵌入声明。两种变体均允许 `w:characterSet`，仅 Transitional 允许同时保留一字节的 `w:val`。嵌入声明必带 `r:id`，不加载字体或推导替代字体。
 
 ## 4. 已确认的 Facade 契约
@@ -211,7 +211,7 @@ flowchart TB
 | `diagnostics()` | 只读聚合已加载 Part 的诊断，不触发额外解析 |
 | `xmlDocument()` | 与 `parts.document.xmlDocument()` 共享缓存 |
 
-`embeddedPictures()`、`charts()` 和 `chartExs()` 仅从 `DocumentPart.body` 出发，递归遍历表格单元格、段落、超链接、简单域与文本片段。两处兼容分支均按所有 Choice 再 Fallback 的顺序访问。每个列表独立加载，保留重复引用，全部成功后才缓存数组。任一分支的对应引用损坏即抛错，重试时复用已成功加载的 Part。没有正文或没有对应引用时返回空数组。
+`embeddedPictures()`、`charts()` 和 `chartExs()` 仅从 `DocumentPart.body` 出发，递归遍历表格单元格、段落、超链接、简单域与文本片段，不递归进入内容控件（`w:sdt`）或修订容器。两处兼容分支均按所有 Choice 再 Fallback 的顺序访问。每个列表独立加载，保留重复引用，全部成功后才缓存数组。任一分支的对应引用损坏即抛错，重试时复用已成功加载的 Part。没有正文或没有对应引用时返回空数组。
 
 图片列表只取 `pic:pic` 的 `blipFill.blip.embed`，跳过仅有 `link` 的外链图片。`embeddedImage(source, rId)` 接受本包的 OPC Part 实例，包括页眉页脚的 `rawPart`，校验 Strict 或 Transitional 的内部 `image` 关系与目标。图表的[样式](../../research/drawingml/chart-style.md)和[配色](../../research/drawingml/chart-color-style.md)入口只接受本包已加载的普通或扩展图表实例。两类关系分别合计 2011、2012 两种 URI，各至多一条，缺失返回并缓存 `undefined`。
 
@@ -242,7 +242,7 @@ flowchart TB
 | `INVALID_CHART`（`DrawingMlError`） | 图表关系缺失、类型错误，图表实例不属于本包缓存，样式或配色关系重复，或上述关系指向外部、目标缺失或出现不可放行的图表/样式结构错误（DrawingML 第 3 级放行的非致命偏差记录在 `doc.diagnostics()`） |
 | `INVALID_THEME`（`DrawingMlError`） | 主题关系重复、外部或悬空，或 DrawingML 主题 XML、结构或属性非法 |
 
-出向关系缺失、重复、类型不符或指向外部时，关系错误附来源 Part 路径，包根属性关系附 `/_rels/.rels`。悬空时附规范化目标路径，解析失败时附相应 Part 路径。
+OPC 跳过 `Target` 缺失或为空的关系条目，相关诊断见 `doc.rawPackage.diagnostics()`。出向关系缺失、重复、类型不符或指向外部时，关系错误附来源 Part 路径，包根属性关系附 `/_rels/.rels`。悬空时附规范化目标路径，解析失败时附相应 Part 路径。
 
 容器、解压限制和核心属性错误沿用 `OpcError`。WordprocessingML、自定义 XML 和文档属性的 XML 语法和解码错误沿用 `XmlError`。绘图子树内的 `DrawingMlError` 包装为主文档、脚注、尾注、批注、页眉或页脚对应的 `DocxError` 并保留 `cause`。独立主题和图表相关 Part 的解析错误由共享层直接透出，图表 XML 语法错误为 `XmlError`。
 

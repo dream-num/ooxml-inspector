@@ -128,11 +128,11 @@ export interface DocumentParts {
     theme(): ThemePart | undefined;
     /** 沿本包指定来源的 image 内部关系定位图片，不读图片字节。 */
     embeddedImage(source: Part, rId: string): Part;
-    /** 正文图片的嵌入目标，含所有兼容分支，按声明顺序保留重复引用。 */
+    /** 正文图片的嵌入目标，含所有兼容分支，跳过内容控件，按声明顺序保留重复引用。 */
     embeddedPictures(): readonly Part[];
-    /** 按正文声明顺序读取全部兼容分支中的普通图表，保留重复引用。 */
+    /** 按正文声明顺序读取全部兼容分支中的普通图表，跳过内容控件，保留重复引用。 */
     charts(): readonly ChartPart[];
-    /** 按正文声明顺序读取全部兼容分支中的扩展图表，保留重复引用。 */
+    /** 按正文声明顺序读取全部兼容分支中的扩展图表，跳过内容控件，保留重复引用。 */
     chartExs(): readonly ChartExPart[];
     /** 沿本包已加载图表的独立样式关系读取，未声明时返回 undefined。 */
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
@@ -424,7 +424,11 @@ export class FDocument {
 
     private customXmlItems(metadata: typeof METADATA_NS) {
         let cached: readonly CustomXmlItemPart[] | undefined;
+        // 通用 XML 数据项不产生诊断，单独缓存以免覆盖同路径业务 Part 的诊断。
+        const byPath = new Map<string, CustomXmlItemPart>();
         const loadItem = (part: Part): CustomXmlItemPart => {
+            const hit = byPath.get(part.path);
+            if (hit) return hit;
             const item = parseCustomXmlItem(part);
             const properties = this.singlePart(
                 metadata.customXmlPropsRel,
@@ -432,18 +436,15 @@ export class FDocument {
                 parseCustomXmlPropertiesPart,
                 part,
             )();
-            return { ...item, properties };
+            const result = { ...item, properties };
+            byPath.set(part.path, result);
+            return result;
         };
         return () => {
             cached ??= this.rawPart
                 .relationships()
                 .filter((rel) => rel.type === metadata.customXmlRel)
-                .map((rel) =>
-                    this.store.load(
-                        this.resolvePart(rel.id, rel.type, 'INVALID_CUSTOM_XML'),
-                        loadItem,
-                    ),
-                );
+                .map((rel) => loadItem(this.resolvePart(rel.id, rel.type, 'INVALID_CUSTOM_XML')));
             return cached;
         };
     }

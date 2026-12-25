@@ -13,6 +13,35 @@ const error = (code: string, path: string) =>
     expect.objectContaining({ name: 'DocxError', code, path });
 afterEach(() => vi.restoreAllMocks());
 
+it.each(['footnotes', 'customXml'] as const)(
+    '脚注和自定义 XML 共用目标时，先调用 %s 仍保留脚注诊断',
+    (first) => {
+        const r = office.slice(0, -'/officeDocument'.length);
+        const links =
+            rel('notes', `${r}/footnotes`, 'footnotes.xml') +
+            rel('item', `${r}/customXml`, 'footnotes.xml');
+        const doc = openDocument(
+            makePackage({
+                entries: {
+                    'word/_rels/document.xml.rels': strToU8(rels(links)),
+                    'word/footnotes.xml': strToU8(
+                        `<w:footnotes xmlns:w="${word}"><w:footnote w:id="1"><w:ins/></w:footnote></w:footnotes>`,
+                    ),
+                },
+            }),
+        );
+        doc.parts[first]();
+        const notes = doc.parts.footnotes();
+        const [item] = doc.parts.customXml();
+        expect(item?.rawPart).toBe(notes?.rawPart);
+        expect(item?.diagnostics).toEqual([]);
+        expect(notes?.diagnostics).toMatchObject([
+            { code: 'MISSING_REQUIRED_ATTRIBUTE', path: '/word/footnotes.xml', element: 'ins' },
+        ]);
+        expect(doc.diagnostics()).toEqual(notes?.diagnostics);
+    },
+);
+
 describe.each([false, true])('按需读取元数据，Strict 为 %s', (strict) => {
     const ns = strict ? strictWord : word;
     const base = strict

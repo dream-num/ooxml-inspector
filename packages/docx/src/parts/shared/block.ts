@@ -48,8 +48,6 @@ export type BodyBlock =
     | MoveRangeMarker
     | RunTrackChange;
 
-const SKIPPED = new Set(['customXml', 'altChunk']);
-
 interface Blocks {
     readonly blocks: readonly BodyBlock[];
 }
@@ -76,7 +74,7 @@ export function readBlockContainer(
     host: WordHost,
     parent: 'hdr' | 'ftr' | 'comment' | 'footnote' | 'endnote',
 ): Blocks;
-/** EG_BlockLevelElts 前仅单元格可带 tcPr，后仅正文可带 sectPr。 */
+/** 块级 sdtContent 使用 EG_ContentBlockContent，其余宿主使用 EG_BlockLevelElts。 */
 export function readBlockContainer(
     r: XmlReader,
     host: WordHost,
@@ -111,6 +109,8 @@ export function readBlockContainer(
             return;
         }
         hasContent = true;
+        if (math || name === 'customXml' || (name === 'altChunk' && parent !== 'sdtContent'))
+            return;
         if (name === 'p')
             blocks.push({ type: 'paragraph', paragraph: readParagraph(r, host, tag) });
         else if (name === 'tbl')
@@ -126,8 +126,7 @@ export function readBlockContainer(
         else if (RUN_LEVEL_ELEMENTS.has(name)) {
             const item = readRunLevelMarkup(r, host, tag);
             if (item) blocks.push(item);
-        } else if (!math && !SKIPPED.has(name))
-            invalid(host, `Unexpected <w:${name}> in <w:${parent}>`);
+        } else invalid(host, `Unexpected <w:${name}> in <w:${parent}>`);
     });
     if (parent === 'tc') {
         if (!hasContent && !hasAlternateContent) invalid(host, 'Missing block content in <w:tc>');

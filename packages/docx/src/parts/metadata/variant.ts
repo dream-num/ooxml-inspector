@@ -3,7 +3,7 @@ import { parseDateTime, parseGuid, parseOnOff, trimXmlWs } from '../../common/xm
 import { DocxError } from '../../errors.js';
 
 /**
- * `vt:vector` 允许的基元类型（`ST_VectorBaseType`，ECMA-376 Part 1 §22.4.3.2）。
+ * `vt:vector` 允许的基元类型（`ST_VectorBaseType`，ECMA-376 Part 1 §22.4.3.4）。
  * @public
  */
 export type DocPropVectorBaseType = (typeof VECTOR_BASE_TYPES)[number];
@@ -15,7 +15,7 @@ export type DocPropVectorBaseType = (typeof VECTOR_BASE_TYPES)[number];
 export type DocPropArrayBaseType = (typeof ARRAY_BASE_TYPES)[number];
 
 /**
- * `vt:vector` 忠实只读模型（`CT_Vector`，ECMA-376 Part 1 §22.4.2.32）。
+ * `vt:vector` 忠实只读模型（`CT_Vector`，ECMA-376 Part 1 §22.4.2.33）。
  * @public
  */
 export interface DocPropVector {
@@ -38,7 +38,7 @@ export interface DocPropArray {
 }
 
 /**
- * `vt:vstream` 忠实只读模型（`CT_Vstream`，ECMA-376 Part 1 §22.4.2.33）。
+ * `vt:vstream` 忠实只读模型（`CT_Vstream`，ECMA-376 Part 1 §22.4.2.34）。
  * @public
  */
 export interface DocPropVstream {
@@ -50,6 +50,7 @@ export interface DocPropVstream {
 /**
  * 文档属性 Variant Types 忠实只读联合类型（ECMA-376 Part 1 §22.4）。
  * 64 位整数（`i8` / `ui8`）与 `decimal` 保留十进制字符串以避免 IEEE 754 精度损失。
+ * `r4` / `r8` 的有限值用数字表示，特殊值保留 `INF`、`-INF`、`NaN` 字面量。
  * @public
  */
 export type DocPropVariant =
@@ -60,7 +61,7 @@ export type DocPropVariant =
           readonly value: number;
       }
     | { readonly type: 'i8' | 'ui8'; readonly value: string }
-    | { readonly type: 'r4' | 'r8'; readonly value: number }
+    | { readonly type: 'r4' | 'r8'; readonly value: number | 'INF' | '-INF' | 'NaN' }
     | { readonly type: 'decimal'; readonly value: string }
     | { readonly type: 'lpstr' | 'lpwstr' | 'bstr'; readonly value: string }
     | { readonly type: 'date' | 'filetime'; readonly value: string }
@@ -255,6 +256,7 @@ function readVariant(
             return { type, value: text };
         case 'r4':
         case 'r8': {
+            if (text === 'INF' || text === '-INF' || text === 'NaN') return { type, value: text };
             if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) break;
             const value = type === 'r4' ? Math.fround(Number(text)) : Number(text);
             if (!Number.isFinite(value)) break;

@@ -112,10 +112,15 @@ describe('文档属性', () => {
         parseAppPropertiesPart(
             source(`<Properties xmlns="${base}/extended-properties" ${vt}>${xml}</Properties>`),
         );
-    const custom = (xml: string) =>
-        parseCustomPropertiesPart(
-            source(`<Properties xmlns="${base}/custom-properties" ${vt}>${xml}</Properties>`),
+    const custom = (xml: string, strict = false) => {
+        const ns = strict ? 'http://purl.oclc.org/ooxml/officeDocument' : base;
+        const name = strict ? 'customProperties' : 'custom-properties';
+        return parseCustomPropertiesPart(
+            source(
+                `<Properties xmlns="${ns}/${name}" xmlns:v="${ns}/docPropsVTypes">${xml}</Properties>`,
+            ),
         );
+    };
     const property = (value: string, attrs = `fmtid="${guid}" pid="-1"`) =>
         `<property ${attrs}>${value}</property>`;
     it('允许空根，按扩展属性类型读取标量和容器，不重算统计或向量长度', () => {
@@ -159,6 +164,35 @@ describe('文档属性', () => {
     ])('拒绝扩展属性错误 %s', (xml) =>
         expect(() => app(xml)).toThrowError(error('INVALID_APP_PROPERTIES')),
     );
+    describe.each([false, true])('浮点属性，Strict 为 %s', (strict) => {
+        it.each(['r4', 'r8'])('%s 保留特殊值且拒绝非法拼写', (type) => {
+            const read = (text: string) =>
+                custom(property(`<v:${type}>${text}</v:${type}>`), strict).properties[0]?.value;
+            expect(read('1.25')).toEqual({ type, value: 1.25 });
+            for (const value of ['INF', '-INF', 'NaN']) {
+                expect(read(value)).toEqual({ type, value });
+                expect(read(` ${value} `)).toEqual({ type, value });
+            }
+            for (const text of ['+INF', 'inf', 'nan', 'Infinity'])
+                expect(() => read(text)).toThrowError(error('INVALID_CUSTOM_PROPERTIES'));
+        });
+    });
+    it('向量与 variant 沿每条路径最多嵌套 32 层，兄弟子树独立计数', () => {
+        // 最外层向量占一层，其余层均为 variant。
+        const nested = (depth: number) =>
+            `${'<v:variant>'.repeat(depth - 1)}<v:i4>1</v:i4>${'</v:variant>'.repeat(depth - 1)}`;
+        const read = (depth: number) =>
+            custom(
+                property(
+                    `<v:vector baseType="variant" size="2">${nested(32)}${nested(depth)}</v:vector>`,
+                ),
+            ).properties[0]?.value;
+        expect(read(32)).toMatchObject({
+            type: 'vector',
+            items: [{ type: 'variant' }, { type: 'variant' }],
+        });
+        expect(() => read(33)).toThrowError(error('INVALID_CUSTOM_PROPERTIES'));
+    });
     it('保留负数和重复 pid、数组、流、日期与高精度数值', () => {
         const values = [
             '<v:i8>-9223372036854775808</v:i8>',
