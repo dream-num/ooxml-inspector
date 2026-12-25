@@ -1,4 +1,12 @@
-import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
+import type {
+    ChartExPart,
+    ChartPart,
+    DiagramColorsPart,
+    DiagramDataPart,
+    DiagramDrawingPart,
+    DiagramLayoutPart,
+    DiagramQuickStylePart,
+} from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 
@@ -27,6 +35,16 @@ export interface ChartsheetParts {
     charts(): readonly ChartPart[];
     /** 按锚点和各分支声明顺序读取 ChartEx 部件，保留重复引用。 */
     chartExs(): readonly ChartExPart[];
+    /** 按主绘图锚点和全部分支的声明顺序读取 SmartArt 数据，保留重复引用。 */
+    diagramData(): readonly DiagramDataPart[];
+    /** 按图示数据扩展的顺序，从主绘图的关系表读取 SmartArt 绘图缓存。 */
+    diagramDrawings(): readonly DiagramDrawingPart[];
+    /** 按主绘图中的 r:lo 声明顺序读取 SmartArt 布局。 */
+    diagramLayouts(): readonly DiagramLayoutPart[];
+    /** 按主绘图中的 r:cs 声明顺序读取 SmartArt 配色。 */
+    diagramColors(): readonly DiagramColorsPart[];
+    /** 按主绘图中的 r:qs 声明顺序读取 SmartArt 快速样式。 */
+    diagramQuickStyles(): readonly DiagramQuickStylePart[];
 }
 
 /**
@@ -87,6 +105,7 @@ export class FChartsheet {
                 relLoader.resolveLegacyDrawingForPart(part.rawPart, part.legacyDrawingHF?.rId),
             charts: () => this.loadChartParts(),
             chartExs: () => this.loadChartExParts(),
+            ...relLoader.createDiagramLoaders(() => this.parts.drawing()),
         };
     }
 

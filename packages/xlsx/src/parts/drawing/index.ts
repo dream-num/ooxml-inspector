@@ -2,6 +2,8 @@ import {
     DRAWINGML_CHART_EX_NS,
     DRAWINGML_CHART_NS,
     DRAWINGML_CHART_STRICT_NS,
+    DRAWINGML_DIAGRAM_NS,
+    DRAWINGML_DIAGRAM_STRICT_NS,
     DRAWINGML_MAIN_NS,
     DRAWINGML_MAIN_STRICT_NS,
     DrawingMlError,
@@ -42,7 +44,7 @@ import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS } from '../../common/namespace.js';
-import { createXmlPartBase } from '../../common/part-base.js';
+import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { type DrawingMarker, XDR_NS, XDR_STRICT_NS, readMarker } from '../shared/drawing-marker.js';
@@ -82,11 +84,28 @@ export interface DrawingTimeSlicer {
     readonly extLst: readonly UnknownExtension[];
 }
 
-/** 图形载荷的 URI、图表关系、切片器与时间线引用。 @public */
+/**
+ * SmartArt 图示的显式关系。缺少布局、快速样式或颜色属性时，保留省略并逐项记录诊断。
+ * @public
+ */
+export interface DiagramRelIds {
+    /** 图示数据。 */
+    readonly dm: string;
+    /** 布局定义。 */
+    readonly lo: string | undefined;
+    /** 快速样式。 */
+    readonly qs: string | undefined;
+    /** 颜色定义。 */
+    readonly cs: string | undefined;
+}
+
+/** 图形载荷的 URI、图表与图示关系、切片器与时间线引用。 @public */
 export interface DrawingGraphic {
     readonly uri: string;
     readonly chartRId: string | undefined;
     readonly chartExRId: string | undefined;
+    /** a:graphicData 直接包含的 dgm:relIds，按声明顺序保留。 */
+    readonly diagramRelIds: readonly DiagramRelIds[];
     readonly slicers: readonly DrawingSlicer[];
     readonly timeSlicers: readonly DrawingTimeSlicer[];
 }
@@ -292,6 +311,8 @@ export interface DrawingPart extends XmlPartModel {
 }
 
 interface DrawingNsContext {
+    readonly ctx: PartParseContext;
+    readonly diagramNs: string;
     readonly xdrNs: string;
     readonly dmlNs: string;
     readonly chartNs: string;
@@ -325,6 +346,7 @@ export function parseDrawingPartWithVariant(part: Part): {
 } {
     const bytes = part.bytes();
     const partPath = part.path;
+    const ctx = new PartParseContext(partPath);
     let anchors: DrawingAnchorEntry[] = [];
     let strict = false;
 
@@ -343,6 +365,8 @@ export function parseDrawingPartWithVariant(part: Part): {
             }
             strict = root.namespace === XDR_STRICT_NS;
             const ns: DrawingNsContext = {
+                ctx,
+                diagramNs: strict ? DRAWINGML_DIAGRAM_STRICT_NS : DRAWINGML_DIAGRAM_NS,
                 xdrNs: root.namespace,
                 dmlNs: strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS,
                 chartNs: strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS,
@@ -363,7 +387,7 @@ export function parseDrawingPartWithVariant(part: Part): {
 
     return {
         drawing: {
-            ...createXmlPartBase(part, bytes),
+            ...createXmlPartBase(part, bytes, ctx.diagnostics()),
             anchors,
         },
         strict,
@@ -1032,6 +1056,39 @@ function readViewReference(r: XmlReader, tag: XmlStartTag, path: string) {
     return { name, extLst: extLst ?? [] };
 }
 
+function readDiagramRelIds(r: XmlReader, tag: XmlStartTag, ns: DrawingNsContext): DiagramRelIds {
+    const { ctx, relNs, diagramNs } = ns;
+    const dm = tag.attr('dm', relNs);
+    if (dm === undefined)
+        throw new XlsxError('INVALID_DRAWING', 'Missing required r:dm on <dgm:relIds>', {
+            path: ctx.path,
+        });
+    const ids = {
+        dm,
+        lo: tag.attr('lo', relNs),
+        qs: tag.attr('qs', relNs),
+        cs: tag.attr('cs', relNs),
+    };
+    for (const attribute of ['lo', 'qs', 'cs'] as const) {
+        if (ids[attribute] !== undefined) continue;
+        ctx.warn('MISSING_REQUIRED_ATTRIBUTE', `Missing required r:${attribute} on <dgm:relIds>`, {
+            element: 'relIds',
+            attribute,
+        });
+    }
+    r.readChildren((child) => {
+        if (child.namespace === diagramNs)
+            throw new XlsxError(
+                'INVALID_DRAWING',
+                `Unexpected <dgm:${child.name}> in <dgm:relIds>`,
+                {
+                    path: ctx.path,
+                },
+            );
+    });
+    return ids;
+}
+
 function readGraphic(r: XmlReader, ns: DrawingNsContext, partPath: string): DrawingGraphic {
     let graphic: DrawingGraphic | undefined;
     r.readChildren((child) => {
@@ -1055,9 +1112,14 @@ function readGraphic(r: XmlReader, ns: DrawingNsContext, partPath: string): Draw
         }
         let chartRId: string | undefined;
         let chartExRId: string | undefined;
+        const diagramRelIds: DiagramRelIds[] = [];
         const slicers: DrawingSlicer[] = [];
         const timeSlicers: DrawingTimeSlicer[] = [];
         r.readChildren((sub) => {
+            if (sub.name === 'relIds' && sub.namespace === ns.diagramNs) {
+                diagramRelIds.push(readDiagramRelIds(r, sub, ns));
+                return;
+            }
             if (sub.name === 'timeslicer' && sub.namespace === TIMESLICER_NS) {
                 timeSlicers.push(readViewReference(r, sub, partPath));
                 return;
@@ -1093,7 +1155,14 @@ function readGraphic(r: XmlReader, ns: DrawingNsContext, partPath: string): Draw
                 chartRId = id;
             }
         });
-        graphic = { uri: trimXmlWs(uri), chartRId, chartExRId, slicers, timeSlicers };
+        graphic = {
+            uri: trimXmlWs(uri),
+            chartRId,
+            chartExRId,
+            diagramRelIds,
+            slicers,
+            timeSlicers,
+        };
     });
 
     if (graphic === undefined) {

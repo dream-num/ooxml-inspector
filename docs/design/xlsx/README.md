@@ -72,6 +72,11 @@ flowchart TB
 | `xl/externalLinks/externalLink*.xml` | `ExternalLinkPart` | `wb.parts.externalLinks()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/ctrlProps/ctrlProp*.xml` | `FormControlPropertiesPart` | `ws.parts.formControlProperties(rId?)` | 按需沿控件关系加载；按路径复用 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md) |
 | `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` / `ws.parts.drawingHF()` / `cs.parts.drawingHF()` | 首次绘图查询；按路径缓存 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md) |
+| `xl/diagrams/data*.xml` | `DiagramDataPart` | `ws.parts.diagramData()` / `cs.parts.diagramData()` | 按主绘图的 `r:dm` 顺序加载 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md#smartart-图示) |
+| `xl/diagrams/drawing*.xml` | `DiagramDrawingPart` | `ws.parts.diagramDrawings()` / `cs.parts.diagramDrawings()` | 按图示数据扩展的顺序，从主绘图关系表加载缓存 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md#smartart-图示) |
+| `xl/diagrams/layout*.xml` | `DiagramLayoutPart` | `ws.parts.diagramLayouts()` / `cs.parts.diagramLayouts()` | 按主绘图的 `r:lo` 顺序加载 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md#smartart-图示) |
+| `xl/diagrams/colors*.xml` | `DiagramColorsPart` | `ws.parts.diagramColors()` / `cs.parts.diagramColors()` | 按主绘图的 `r:cs` 顺序加载 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md#smartart-图示) |
+| `xl/diagrams/quickStyle*.xml` | `DiagramQuickStylePart` | `ws.parts.diagramQuickStyles()` / `cs.parts.diagramQuickStyles()` | 按主绘图的 `r:qs` 顺序加载 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md#smartart-图示) |
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次主题或主题色查询；`FWorkbook` 缓存 | [../drawingml/main.md](../drawingml/main.md) |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调用；按路径缓存 | [../drawingml/charts.md](../drawingml/charts.md) |
 | `xl/charts/chartEx*.xml` | `ChartExPart` | `ws.parts.chartExs()` / `cs.parts.chartExs()` | 首次调用；按路径缓存 | [../drawingml/charts.md](../drawingml/charts.md) |
@@ -94,6 +99,7 @@ flowchart TB
 
 - **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`）及本包重导出的 `DrawingMlError` 均原样透出。
   - `INVALID_THEME` 用于 `wb.parts.theme()` 和 `wb.parts.chartThemeOverride(chart)` 的关系或主题声明错误。
+  - `parts.diagram*()` 解引用图示关系失败或图示 Part 声明非法时，直接抛出 `DrawingMlError('INVALID_DRAWING')`。图示 Part 的 XML 语法错误原样透出 `XmlError`。主绘图内的 `dgm:relIds` 结构错误仍属于 `XlsxError('INVALID_DRAWING')`。
   - `INVALID_CHART` 用于 `parts.charts()`、`parts.chartExs()`、`wb.parts.chartDrawing(chart)`、`wb.parts.chartStyle(chart)` 和 `wb.parts.chartColorStyle(chart)` 的图表错误。`wb.parts.chartThemeOverride(chart)` 收到非本工作簿加载的图表实例时也抛出此错误。
 - **包装绘图错误**：`ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到 `DrawingMlError` 时，统一包装为 `XlsxError('INVALID_DRAWING', ..., { path, cause })`。
 - **单 Part 领域错误**：各 OOXML Part 的关系异常（缺失目标、外部目标、重复单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `XlsxError('INVALID_<PART>')`（完整错误码定义见 [packages/xlsx/src/errors.ts](../../../packages/xlsx/src/errors.ts)，各域校验边界见对应专题文档）。

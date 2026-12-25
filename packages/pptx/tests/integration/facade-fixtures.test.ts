@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { drawingTextBodyToPlainText, openPresentation } from '../../src/index.js';
+import {
+    FTable,
+    FTableCell,
+    FTableRow,
+    drawingTextBodyToPlainText,
+    openPresentation,
+} from '../../src/index.js';
 
 function openNative(path: string) {
     return openPresentation(
@@ -55,11 +61,26 @@ describe('PowerPoint 原生画布门面', () => {
             [true, 'Standalone TextBox'],
         ]);
         expect(second.objects().map((o) => o.kind)).toEqual(['shape', 'graphicFrame']);
-        const table = second.objects()[1];
-        if (table?.kind !== 'graphicFrame') expect.fail('缺少表格框架');
-        expect(table.graphicUri).toBe('http://schemas.openxmlformats.org/drawingml/2006/table');
-        expect(table.partModel.graphic.table?.tr).toHaveLength(2);
-        expect(table.chart()).toBeUndefined();
+        const frame = second.objects()[1];
+        if (frame?.kind !== 'graphicFrame') expect.fail('缺少表格框架');
+        expect(frame.graphicUri).toBe('http://schemas.openxmlformats.org/drawingml/2006/table');
+        expect(frame.chart()).toBeUndefined();
+        const table = frame.table();
+        if (!table) expect.fail('缺少表格');
+        expect(table).toBeInstanceOf(FTable);
+        expect(table).toMatchObject({
+            rowCount: 2,
+            colCount: 2,
+            tableStyleId: '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}',
+        });
+        expect(table.partModel.tblPr).toMatchObject({ firstRow: true, bandRow: true });
+        expect(table.rows()[0]).toBeInstanceOf(FTableRow);
+        expect(table.rows().map((row) => row.height)).toEqual([762000, 762000]);
+        expect(table.cell(1, 1)).toBeInstanceOf(FTableCell);
+        expect(table.rows().map((row) => row.cells().map((cell) => cell.text()))).toEqual([
+            ['', ''],
+            ['', ''],
+        ]);
     });
 
     it('按备注正文占位符读取两段文本', () => {

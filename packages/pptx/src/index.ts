@@ -278,6 +278,7 @@ export {
     FContentPart,
 } from './facade/slide/objects.js';
 export type { FSlideObject } from './facade/slide/objects.js';
+export { FTable, FTableRow, FTableCell } from './facade/slide/table.js';
 export { FSlide } from './facade/slide/index.js';
 export type { SlideParts } from './facade/slide/index.js';
 export type {

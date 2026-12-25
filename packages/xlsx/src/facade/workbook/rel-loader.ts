@@ -6,6 +6,11 @@ import {
     parseChartExPart,
     parseChartPart,
     parseChartStylePart,
+    parseDiagramColorsPart,
+    parseDiagramDataPart,
+    parseDiagramDrawingPart,
+    parseDiagramLayoutPart,
+    parseDiagramQuickStylePart,
     parseThemeOverridePart,
 } from '@ooxml-inspector/drawingml';
 import type {
@@ -15,6 +20,7 @@ import type {
     ChartPart,
     ChartStylePart,
     DiagnosticPart,
+    DiagramDrawingPart,
 } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import { parseTimelinesPart } from '../../parts/timelines/index.js';
@@ -25,7 +31,12 @@ import { XlsxError } from '../../errors.js';
 import { parseCommentsPart } from '../../parts/comments/index.js';
 import type { CommentsPart } from '../../parts/comments/index.js';
 import { parseDrawingPartWithVariant } from '../../parts/drawing/index.js';
-import type { DrawingAnchorEntry, DrawingObject, DrawingPart } from '../../parts/drawing/index.js';
+import type {
+    DiagramRelIds,
+    DrawingAnchorEntry,
+    DrawingObject,
+    DrawingPart,
+} from '../../parts/drawing/index.js';
 import { parseExternalLinkPart } from '../../parts/external-links/index.js';
 import type { ExternalLinkPart } from '../../parts/external-links/index.js';
 import {
@@ -70,6 +81,30 @@ function matchesChartRelationship(type: string, kind: ChartRelatedKind): boolean
     );
 }
 
+type DiagramKind = 'diagramData' | 'diagramLayout' | 'diagramColors' | 'diagramQuickStyle';
+
+function resolveDiagramTarget(
+    source: Part,
+    id: string,
+    kind: DiagramKind | 'diagramDrawing',
+): Part {
+    const rel = source.relationship(id);
+    const valid =
+        rel !== undefined &&
+        rel.targetMode !== 'External' &&
+        (kind === 'diagramDrawing'
+            ? rel.type === 'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing'
+            : isOfficeRelType(rel.type, kind));
+    const target = valid ? source.resolveRel(id) : undefined;
+    if (target) return target;
+    const path = valid ? (source.resolveRelTarget(id) ?? source.path) : source.path;
+    throw new DrawingMlError(
+        'INVALID_DRAWING',
+        `Cannot resolve internal ${kind} relationship ${JSON.stringify(id)} from ${source.path}`,
+        { path },
+    );
+}
+
 function controlIds(entries: readonly WorksheetControlEntry[], ids: string[]): void {
     for (const entry of entries) {
         if (entry.type === 'control') {
@@ -83,7 +118,7 @@ function controlIds(entries: readonly WorksheetControlEntry[], ids: string[]): v
 
 /**
  * 封装工作簿级跨 Part 关系解析与按路径复用缓存
- *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表及其绘图、样式、配色与主题覆盖、透视缓存定义/记录与外部链接）。
+ *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、SmartArt 图示、图表及其绘图、样式、配色与主题覆盖、透视缓存定义/记录与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
@@ -375,6 +410,61 @@ export class WorkbookRelLoader {
         return this.store.loadWith(target, parseDrawingPartWithVariant, (parsed) => parsed.drawing);
     }
 
+    /** 每个页签独立缓存完整结果，所有图示关系均以主绘图为源。 */
+    createDiagramLoaders(getDrawing: () => DrawingPart | undefined) {
+        const diagramParts = <T extends DiagnosticPart>(
+            key: keyof DiagramRelIds,
+            kind: DiagramKind,
+            parse: (part: Part) => T,
+        ) => {
+            let cached: readonly T[] | undefined;
+            return () => {
+                if (cached) return cached;
+                const drawing = getDrawing();
+                const result: T[] = [];
+                if (drawing) {
+                    const ids: string[] = [];
+                    collectAnchorRIds(drawing.anchors, key, ids);
+                    for (const id of ids) {
+                        const target = resolveDiagramTarget(drawing.rawPart, id, kind);
+                        result.push(this.store.load(target, parse));
+                    }
+                }
+                cached = result;
+                return cached;
+            };
+        };
+        const diagramData = diagramParts('dm', 'diagramData', parseDiagramDataPart);
+        let drawings: readonly DiagramDrawingPart[] | undefined;
+        const diagramDrawings = () => {
+            if (drawings) return drawings;
+            const drawing = getDrawing();
+            const result: DiagramDrawingPart[] = [];
+            if (drawing) {
+                for (const data of diagramData()) {
+                    for (const ext of data.extLst ?? []) {
+                        if (ext.type !== 'dataModelExt') continue;
+                        const target = resolveDiagramTarget(
+                            drawing.rawPart,
+                            ext.relId,
+                            'diagramDrawing',
+                        );
+                        result.push(this.store.load(target, parseDiagramDrawingPart));
+                    }
+                }
+            }
+            drawings = result;
+            return drawings;
+        };
+        return {
+            diagramData,
+            diagramDrawings,
+            diagramLayouts: diagramParts('lo', 'diagramLayout', parseDiagramLayoutPart),
+            diagramColors: diagramParts('cs', 'diagramColors', parseDiagramColorsPart),
+            diagramQuickStyles: diagramParts('qs', 'diagramQuickStyle', parseDiagramQuickStylePart),
+        };
+    }
+
     resolveChartsForDrawing(drawing: DrawingPart): readonly ChartPart[] {
         return this.resolveChartParts(drawing, 'chartRId', parseChartPart);
     }
@@ -468,7 +558,7 @@ export class WorkbookRelLoader {
         parse: (part: Part) => T,
     ): readonly T[] {
         const chartRIds: string[] = [];
-        collectAnchorChartRIds(drawing.anchors, key, chartRIds);
+        collectAnchorRIds(drawing.anchors, key, chartRIds);
         return chartRIds.map((rId) => this.resolveChartTarget(drawing, rId, key, parse));
     }
 
@@ -606,33 +696,42 @@ export class WorkbookRelLoader {
     }
 }
 
-function collectAnchorChartRIds(
+type GraphicRelKey = 'chartRId' | 'chartExRId' | keyof DiagramRelIds;
+
+function collectAnchorRIds(
     entries: readonly DrawingAnchorEntry[],
-    key: 'chartRId' | 'chartExRId',
+    key: GraphicRelKey,
     out: string[],
 ): void {
     for (const entry of entries) {
         if (entry.type === 'alternateContent') {
-            for (const choice of entry.choices) collectAnchorChartRIds(choice.anchors, key, out);
-            if (entry.fallback) collectAnchorChartRIds(entry.fallback.anchors, key, out);
+            for (const choice of entry.choices) collectAnchorRIds(choice.anchors, key, out);
+            if (entry.fallback) collectAnchorRIds(entry.fallback.anchors, key, out);
         } else {
-            collectChartRIds(entry.object, key, out);
+            collectObjectRIds(entry.object, key, out);
         }
     }
 }
 
-function collectChartRIds(obj: DrawingObject, key: 'chartRId' | 'chartExRId', out: string[]): void {
+function collectObjectRIds(obj: DrawingObject, key: GraphicRelKey, out: string[]): void {
     if (obj.type === 'graphicFrame') {
-        const id = obj.graphic[key];
-        if (id !== undefined) out.push(id);
+        if (key === 'chartRId' || key === 'chartExRId') {
+            const id = obj.graphic[key];
+            if (id !== undefined) out.push(id);
+        } else {
+            for (const ids of obj.graphic.diagramRelIds) {
+                const id = ids[key];
+                if (id !== undefined) out.push(id);
+            }
+        }
     } else if (obj.type === 'grpSp') {
         for (const child of obj.children) {
-            collectChartRIds(child, key, out);
+            collectObjectRIds(child, key, out);
         }
     } else if (obj.type === 'alternateContent') {
         for (const choice of obj.choices) {
-            for (const child of choice.objects) collectChartRIds(child, key, out);
+            for (const child of choice.objects) collectObjectRIds(child, key, out);
         }
-        for (const child of obj.fallback?.objects ?? []) collectChartRIds(child, key, out);
+        for (const child of obj.fallback?.objects ?? []) collectObjectRIds(child, key, out);
     }
 }

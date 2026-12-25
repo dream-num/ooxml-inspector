@@ -6,7 +6,7 @@
 
 > 概览（共 14 个模块）：
 > - **Part Model**：`✅ 14`
-> - **Facade**：`✅ 4` ｜ `⬜ 5` ｜ `— 5`
+> - **Facade**：`✅ 4` ｜ `🟡 1` ｜ `⬜ 4` ｜ `— 5`
 
 - 总览：[./README.md](./README.md)
 - 模块设计：[../design/pptx/README.md](../design/pptx/README.md) · Facade 设计：[../design/pptx/facade.md](../design/pptx/facade.md)
@@ -25,7 +25,7 @@
 | --- | :---: | :---: | --- |
 | 幻灯片画布与形状（`slide` / `notesSlide` / 背景 / 形状 / 文本框 / 占位符 / 组合 / 连接线 / MCE） | ✅ | ✅ | — |
 | 图片与 SVG（`pic` / `a:blip` / `asvg:svgBlip`） | ✅ | ✅ | — |
-| 表格与表格样式（`a:tbl` / `tableStyles`） | ✅ | ⬜ | Part Model 已支持；`FGraphicFrame` 未暴露表格门面 |
+| 表格与表格样式（`a:tbl` / `tableStyles`） | ✅ | 🟡 | `FGraphicFrame.table()` 提供表格、行和单元格门面，可读取单元格文本，尚未解析 `tableStyles.xml` 中的表格样式继承 |
 | 图表与扩展图表（`chart` / `chartEx` / 样式配色 / 主题覆盖 / 内嵌绘图 / 外部数据） | ✅ | ✅ | — |
 | SmartArt 图示（`dgm:*` / `dsp:drawing`） | ✅ | ⬜ | 仅 Part Model |
 

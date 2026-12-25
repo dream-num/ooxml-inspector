@@ -40,7 +40,7 @@ for (const slide of pres.slides()) {
 
 | 视图 | 适用场景 | 入口 |
 | --- | --- | --- |
-| **Facade**（`F*` 高层语义） | 查演示文稿元信息、幻灯片页码与隐藏态、展开 MCE 后的画布对象、形状文本与图片/图表解引用 | `openPresentation()` 返回的 `FPresentation`、`FSlide`、`FSlideObject` |
+| **Facade**（`F*` 高层语义） | 查演示文稿元信息、幻灯片页码与隐藏态、展开 MCE 后的画布对象、形状文本、表格及单元格文本与图片/图表解引用 | `openPresentation()` 返回的 `FPresentation`、`FSlide`、`FSlideObject` |
 | **Part Model**（1:1 OOXML） | 核对原始 `presentation.xml`、形状树、表格、锁定、样式引用、备注页、版式、母版、主题与图表声明 | `pres.parts.*`、`slide.parts.*` 与元素级 `.partModel` |
 | **XML Tree & OPC** | 检查未建模区块、原始 MCE 分支或包内任意 Part | `xmlDocument()`（Part 级按需缓存）、`pres.rawPackage` |
 
@@ -58,7 +58,7 @@ if (slide) {
         if (obj.kind === 'shape') console.log(obj.name, obj.text(), obj.placeholder?.type);
         if (obj.kind === 'picture') console.log(obj.name, obj.imagePart()?.path, obj.imageLink());
         if (obj.kind === 'graphicFrame') {
-            console.log(obj.partModel.graphic.table?.tr.length);
+            console.log(obj.table()?.cell(0, 0)?.text());
             console.log(obj.chart()?.path, obj.chartEx()?.path);
         }
         if (obj.kind === 'contentPart') console.log(obj.targetPart().path);
