@@ -40,7 +40,7 @@ describe('parts/shared-strings (parseSharedStringsPart)', () => {
         expect(parsed.uniqueCount).toBe(4);
         expect(parsed.si).toEqual([
             { t: 'Plain', r: [], rPh: [], phoneticPr: undefined },
-            { t: '  padded  ', r: [], rPh: [], phoneticPr: undefined },
+            { t: '  padded  ', preserveSpace: true, r: [], rPh: [], phoneticPr: undefined },
             {
                 t: undefined,
                 r: [
@@ -99,4 +99,26 @@ describe('parts/shared-strings (parseSharedStringsPart)', () => {
             }
         }
     });
+});
+
+it('共享字符串逐层继承 xml:space，直系文本和各运行段保留解码后的首尾空白', () => {
+    const part = makePart(
+        '/xl/sharedStrings.xml',
+        `<sst xmlns="${SPREADSHEET_NS}" xml:space="preserve">
+        <si xml:space="default">
+            <r xml:space="preserve"><t> A </t></r>
+            <r><t>_x000D_B&#9;</t></r>
+        </si>
+        <si><t xml:space="default"> C </t></si>
+        <si><t space="default"> D </t></si>
+    </sst>`,
+    );
+    const [runs, reset, inherited] = parseSharedStringsPart(part).si;
+    expect(runs?.preserveSpace).toBeUndefined();
+    expect(runs?.r).toMatchObject([
+        { t: ' A ', preserveSpace: true },
+        { t: '\rB\t', preserveSpace: false },
+    ]);
+    expect(reset).toMatchObject({ t: ' C ', preserveSpace: false });
+    expect(inherited).toMatchObject({ t: ' D ', preserveSpace: true });
 });

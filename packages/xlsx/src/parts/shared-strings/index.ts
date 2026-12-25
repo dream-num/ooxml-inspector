@@ -4,7 +4,7 @@ import { readXmlBytes } from '@ooxml-inspector/xml';
 import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
-import { parseUnsignedInt } from '../../common/xml-attr.js';
+import { parseUnsignedInt, xmlSpace } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
@@ -46,6 +46,7 @@ export function parseSharedStringsPart(part: Part): SharedStringsPart {
             );
         }
 
+        const sstSpace = xmlSpace(root);
         const rawCount = root.attr('count');
         if (rawCount !== undefined) {
             count = parseUnsignedInt(rawCount);
@@ -82,7 +83,15 @@ export function parseSharedStringsPart(part: Part): SharedStringsPart {
                         { path: partPath },
                     );
                 }
-                si.push(readRichText(r, partPath, 'INVALID_SHARED_STRINGS'));
+                si.push(
+                    readRichText(
+                        r,
+                        partPath,
+                        'INVALID_SHARED_STRINGS',
+                        undefined,
+                        xmlSpace(child, sstSpace),
+                    ),
+                );
             } else if (child.name === 'extLst') {
                 if (extLst !== undefined) {
                     throw new XlsxError(

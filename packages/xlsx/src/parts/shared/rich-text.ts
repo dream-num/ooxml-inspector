@@ -2,7 +2,7 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
-import { parseUnsignedInt } from '../../common/xml-attr.js';
+import { parseUnsignedInt, xmlSpace } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import type { XlsxErrorCode, XlsxErrorOptions } from '../../errors.js';
 import { readRunPr } from '../styles/fonts.js';
@@ -28,6 +28,8 @@ export interface RichTextRun {
     readonly rPr: RunPr | undefined;
     /** 经 `ST_Xstring` 单趟解码后的运行段文本（对应 `<t>`）。 */
     readonly t: string;
+    /** 运行段 `<t>` 生效的 `xml:space`（含继承）。`preserve` 为 `true`，`default` 为 `false`，无生效声明时省略。 */
+    readonly preserveSpace?: boolean;
 }
 
 /**
@@ -60,6 +62,8 @@ export interface PhoneticPr {
 export interface RichText {
     /** 直系纯文本 `<t>`（经 `ST_Xstring` 解码）；采用富文本 `<r>` 形式时为 `undefined`。 */
     readonly t: string | undefined;
+    /** 直系 `<t>` 生效的 `xml:space`（含继承）。`preserve` 为 `true`，`default` 为 `false`，无直系 `<t>` 或无生效声明时省略。 */
+    readonly preserveSpace?: boolean;
     /** 富文本运行段 `<r>` 列表（按文档顺序；纯文本项为空数组 `[]`）。 */
     readonly r: readonly RichTextRun[];
     /** 东亚注音片段 `<rPh>` 列表（按文档顺序；省略时为空数组 `[]`）。 */
@@ -85,7 +89,7 @@ const RST_CHILD_ORDER = new Map<string, number>([
 ]);
 
 /**
- * 将 `RichText`（`CT_Rst`）提取为纯文本（拼接 `<t>` 与全部 `<r>/<t>`，排除 `<rPh>` 东亚注音）。
+ * 将 `RichText`（`CT_Rst`）提取为保留各段原始空白的纯文本（拼接 `<t>` 与全部 `<r>/<t>`，排除 `<rPh>` 东亚注音）。
  * @public
  */
 export function richTextToPlainText(rt: RichText): string {
@@ -107,7 +111,9 @@ export function readRichText(
     partPath: string,
     errorCode: XlsxErrorCode,
     cellRef?: string,
+    containerSpace?: boolean,
 ): RichText {
+    let preserveSpace: boolean | undefined;
     let t: string | undefined;
     const runs: RichTextRun[] = [];
     const phoneticRuns: PhoneticRun[] = [];
@@ -140,11 +146,21 @@ export function readRichText(
                         errOpts,
                     );
                 }
+                preserveSpace = xmlSpace(child, containerSpace);
                 t = decodeXstring(r.readText());
                 break;
             }
             case 'r':
-                runs.push(readRichTextRun(r, partPath, errorCode, cellRef, errOpts));
+                runs.push(
+                    readRichTextRun(
+                        r,
+                        partPath,
+                        errorCode,
+                        cellRef,
+                        errOpts,
+                        xmlSpace(child, containerSpace),
+                    ),
+                );
                 break;
             case 'rPh': {
                 let baseLen = t?.length ?? 0;
@@ -170,6 +186,7 @@ export function readRichText(
 
     return {
         t,
+        ...(preserveSpace !== undefined && { preserveSpace }),
         r: runs,
         rPh: phoneticRuns,
         phoneticPr,
@@ -230,7 +247,9 @@ function readRichTextRun(
     errorCode: XlsxErrorCode,
     cellRef: string | undefined,
     errOpts: XlsxErrorOptions,
+    runSpace: boolean | undefined,
 ): RichTextRun {
+    let preserveSpace: boolean | undefined;
     let rPr: RunPr | undefined;
     let t: string | undefined;
 
@@ -258,6 +277,7 @@ function readRichTextRun(
             if (t !== undefined) {
                 throw new XlsxError(errorCode, `Duplicate <t> inside <r> in ${partPath}`, errOpts);
             }
+            preserveSpace = xmlSpace(child, runSpace);
             t = decodeXstring(r.readText());
         }
     });
@@ -266,7 +286,7 @@ function readRichTextRun(
         throw new XlsxError(errorCode, `Missing required <t> inside <r> in ${partPath}`, errOpts);
     }
 
-    return { rPr, t };
+    return { rPr, t, ...(preserveSpace !== undefined && { preserveSpace }) };
 }
 
 function readPhoneticRun(

@@ -103,7 +103,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
             'xl/comments1.xml': `<comments xmlns="${SPREADSHEET_NS}">
                 <authors><author>Reviewer</author></authors>
                 <commentList>
-                    <comment ref="C2" authorId="0"><text><r><t>Check C2</t></r></text></comment>
+                    <comment ref="C2" authorId="0"><text xml:space="preserve"><r><t>Check </t></r><r><t xml:space="default"> C2 </t></r></text></comment>
                 </commentList>
             </comments>`,
             'xl/threadedComments/threadedComment1.xml': `<ThreadedComments xmlns="${TC_NS}">
@@ -140,10 +140,11 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(a1.row).toBe(1);
         expect(a1.col).toBe(1);
         expect(a1.exists).toBe(true);
-        expect(a1.value).toBe('Title 1');
+        expect(a1.value).toBe('Title1');
         expect(a1.valueType).toBe('string');
         expect(a1.formula()).toBeUndefined();
         expect(a1.richText?.r).toHaveLength(2);
+        expect(a1.richText?.r[1]?.t).toBe(' 1');
         expect(a1.partModel?.t).toBe('s');
 
         const b1 = ws.cell(1, 2);
@@ -260,7 +261,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(r.rowCount).toBe(2);
         expect(r.colCount).toBe(3);
         expect(r.values()).toEqual([
-            ['Title 1', 'Inline', null],
+            ['Title1', 'Inline', null],
             ['Alice', 30, null],
         ]);
         expect(r.cells().map((row) => row.map((c) => [c.ref, c.exists]))).toEqual([

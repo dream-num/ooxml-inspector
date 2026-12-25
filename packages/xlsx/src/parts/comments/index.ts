@@ -7,7 +7,7 @@ import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
-import { parseUnsignedInt } from '../../common/xml-attr.js';
+import { parseUnsignedInt, xmlSpace } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
@@ -67,6 +67,7 @@ export function parseCommentsPart(part: Part): CommentsPart {
             );
         }
 
+        const commentsSpace = xmlSpace(root);
         let lastOrder = -1;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) {
@@ -94,7 +95,7 @@ export function parseCommentsPart(part: Part): CommentsPart {
             if (child.name === 'authors') {
                 authors = readAuthors(r, partPath);
             } else if (child.name === 'commentList') {
-                commentList = readCommentList(r, partPath);
+                commentList = readCommentList(r, partPath, xmlSpace(child, commentsSpace));
             } else if (child.name === 'extLst') {
                 extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_COMMENTS', partPath);
             }
@@ -141,18 +142,27 @@ function readAuthors(r: XmlReader, partPath: string): readonly string[] {
     return authors;
 }
 
-function readCommentList(r: XmlReader, partPath: string): readonly SheetComment[] {
+function readCommentList(
+    r: XmlReader,
+    partPath: string,
+    listSpace: boolean | undefined,
+): readonly SheetComment[] {
     const comments: SheetComment[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'comment')) {
             return;
         }
-        comments.push(readComment(r, child, partPath));
+        comments.push(readComment(r, child, partPath, xmlSpace(child, listSpace)));
     });
     return comments;
 }
 
-function readComment(r: XmlReader, tag: XmlStartTag, partPath: string): SheetComment {
+function readComment(
+    r: XmlReader,
+    tag: XmlStartTag,
+    partPath: string,
+    commentSpace: boolean | undefined,
+): SheetComment {
     const rawRef = tag.attr('ref');
     if (rawRef === undefined) {
         throw new XlsxError('INVALID_COMMENTS', `Missing ref on <comment> in ${partPath}`, {
@@ -227,7 +237,13 @@ function readComment(r: XmlReader, tag: XmlStartTag, partPath: string): SheetCom
                     { path: partPath },
                 );
             }
-            text = readRichText(r, partPath, 'INVALID_COMMENTS', cellRef.ref);
+            text = readRichText(
+                r,
+                partPath,
+                'INVALID_COMMENTS',
+                cellRef.ref,
+                xmlSpace(child, commentSpace),
+            );
         } else if (child.name === 'commentPr') {
             if (sawCommentPr) {
                 throw new XlsxError(

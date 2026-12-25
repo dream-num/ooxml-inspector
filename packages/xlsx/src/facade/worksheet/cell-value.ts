@@ -2,8 +2,8 @@ import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt, parseXmlBoolean, parseXmlDouble } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import type { XlsxErrorOptions } from '../../errors.js';
-import { richTextToPlainText } from '../../parts/shared/rich-text.js';
 import type { Cell } from '../../parts/worksheet/index.js';
+import { resolveRichTextValue, resolveText } from '../shared/text.js';
 
 /**
  * 单元格值语义分类。
@@ -28,6 +28,7 @@ export interface ResolvedCellValue {
 
 /**
  * 基于忠实 Part Model `Cell` 与可选共享字符串表，计算单元格语义值与类型。
+ * 内联文本与字符串缓存按 `xml:space` 处理首尾 XML 空白。共享字符串传入 `FWorkbook.sharedStrings()` 的结果。
  * @public
  */
 export function resolveCellValue(
@@ -81,7 +82,7 @@ export function resolveCellValue(
         }
         case 'inlineStr': {
             return {
-                value: cell.is !== undefined ? richTextToPlainText(cell.is) : '',
+                value: cell.is !== undefined ? resolveRichTextValue(cell.is) : '',
                 valueType: 'string',
             };
         }
@@ -90,7 +91,7 @@ export function resolveCellValue(
                 return { value: null, valueType: 'empty' };
             }
             return {
-                value: decodeXstring(rawV),
+                value: resolveText(decodeXstring(rawV), cell.vPreserveSpace),
                 valueType: 'string',
             };
         }

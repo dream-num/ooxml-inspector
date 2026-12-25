@@ -3732,3 +3732,22 @@ describe('工作表视图的透视选区', () => {
         });
     });
 });
+
+it.each(['worksheet', 'sheetData', 'row', 'c'])(
+    '从 %s 继承 xml:space，保留 v 和内联文本原文',
+    (element) => {
+        const xml = `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData><row>
+        <c t="str"><v> a&#13;</v></c>
+        <c t="inlineStr"><is><r><t> b </t></r></is></c>
+        <c t="str"><v xml:space="default"> c </v></c>
+        <c t="inlineStr"><is xml:space="default"><t> d </t></is></c>
+        <c t="str"/>
+    </row></sheetData></worksheet>`.replaceAll(`<${element}`, `<${element} xml:space="preserve"`);
+        const cells = parseWorksheetPart(makeWorksheetPart(xml)).rows.get(1)?.cells;
+        expect(cells?.get(1)).toMatchObject({ v: ' a\r', vPreserveSpace: true });
+        expect(cells?.get(2)?.is?.r[0]).toMatchObject({ t: ' b ', preserveSpace: true });
+        expect(cells?.get(3)).toMatchObject({ v: ' c ', vPreserveSpace: false });
+        expect(cells?.get(4)?.is).toMatchObject({ t: ' d ', preserveSpace: false });
+        expect(cells?.get(5)?.vPreserveSpace).toBeUndefined();
+    },
+);

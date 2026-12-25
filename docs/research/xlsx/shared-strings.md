@@ -1,6 +1,6 @@
 # 共享字符串表与文本提取（`xl/sharedStrings.xml`）
 
-共享字符串表（`xl/sharedStrings.xml`）为可选 Part，单元格 `t="s"` 的 `<v>` 为 `<si>` 的 0-based 下标。提取单元格文本时拼接直系 `<t>` 或所有 `<r>/<t>`，排除东亚注音 `<rPh>` 内的 `<t>`，并对 `ST_Xstring` 的 `_xHHHH_` 执行单趟解码（`_x005F_` 还原为字面量 `_`，不触发二次解码）。
+共享字符串表（`xl/sharedStrings.xml`）为可选 Part，单元格 `t="s"` 的 `<v>` 为 `<si>` 的 0-based 下标。Excel 按每个 `<t>` 生效的 `xml:space` 处理首尾空白，再拼接直系 `<t>` 或所有 `<r>/<t>`，排除东亚注音 `<rPh>` 内的 `<t>`，并对 `ST_Xstring` 的 `_xHHHH_` 执行单趟解码（`_x005F_` 还原为字面量 `_`，不触发二次解码）。
 
 ## 规范
 
@@ -9,7 +9,8 @@
   - 根元素 `<sst>` 按 0-based 顺序包含 `<si>`（String Item）子元素；单元格 `t="s"` 的 `<v>` 值即 `<si>` 的 0-based 下标。
 - **`<si>` 文本结构与空白保留（ECMA-376 Part 1 §18.4.8、§18.4.12）**：
   - 单个字符串项可采用纯文本（单个直系 `<t>`）或富文本（多个 `<r>` 运行段，每段含可选 `<rPr>` 样式与 1 个 `<t>`），并可附加东亚语言注音 `<rPh>`（内部也嵌套 `<t>`）与 `<phoneticPr>`。
-  - 含前导或尾随空白的 `<t>` 须携带 `xml:space="preserve"`。
+  - [ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §18.4.12 的 `<t>` 使用 `ST_Xstring`。Schema 中 `CT_Rst` 和 `CT_RElt` 的文本类型本身不定义拼接时的裁剪算法。
+  - [XML 1.0 §2.10](https://www.w3.org/TR/xml/#sec-white-space) 规定 `xml:space="preserve"` 表示保留空白，`default` 恢复应用的默认处理。声明对后代生效，直至被更近的声明覆盖。没有声明的根元素不指定处理方式。XML 不规定应用默认如何裁剪。[§2.3](https://www.w3.org/TR/xml/#sec-common-syn) 的空白字符为 U+0020、U+0009、U+000D、U+000A。
   - `CT_Rst` 同时用于 `sharedStrings.xml` 的 `<si>`、工作表 `<c t="inlineStr">` 的 `<is>` 以及 `comments*.xml` 的 `<comment>/<text>`。
 - **富文本运行段 `<r>` / `<rPr>`（ECMA-376 Part 1 §18.4.4、§18.4.7）**：
   - `<r>`（`CT_RElt`）按序包含可选 `<rPr>`（`0..1`）与必填 `<t>`（`1..1`，`ST_Xstring`）。
@@ -53,6 +54,32 @@ line2</t></si>
   - **注音往返**：`<si><t>東京</t><rPh sb="0" eb="2"><t>トウキョウ</t></rPh><phoneticPr fontId="0" type="fullwidthKatakana" alignment="center"/></si>` 原位重存后保留 `<rPh>` 与 `<phoneticPr fontId="0" alignment="center"/>`（省略默认值 `type="fullwidthKatakana"`），单元格读数仍为 `"東京"`。
   - **内联富文本 `<is>`**：输入 `<c r="A3" t="inlineStr"><is><r><rPr><b/><color rgb="FF0000FF"/></rPr><t>Inline</t></r><r><t>Run</t></r></is></c>`，Excel 读出 `"InlineRun"` 并保留局部样式，重存时将其归一化迁移至 `xl/sharedStrings.xml`。
 
+## Excel for Mac 16.118.1（1219）实测
+
+### 边界输入读取与重存
+
+分别把以下合成输入放入 `sharedStrings.xml`，由 `t="s"` 单元格引用。打开并重存后，对照相应 `<si>` 的正文。无样式的相邻运行段在重存时合并，首尾空白在合并前已逐段处理。
+
+| 输入 | 重存后的正文 |
+| --- | --- |
+| `<si><t>  plain  </t></si>` | `<t>plain</t>` |
+| `<si><t xml:space="preserve">  preserved  </t></si>` | `<t xml:space="preserve">  preserved  </t>` |
+| `<si><r><t>  r1  </t></r><r><t>  r2  </t></r></si>` | `<t>r1r2</t>` |
+| `<si><r><t xml:space="preserve">  r1  </t></r><r><t>  r2  </t></r></si>` | `<t xml:space="preserve">  r1  r2</t>` |
+
+另以根元素声明保留空白，第二项局部恢复默认处理：
+
+```xml
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xml:space="preserve">
+  <si><t>  inherited  </t></si>
+  <si><t xml:space="default">  explicit_default  </t></si>
+</sst>
+```
+
+往返后两项分别为 `"  inherited  "` 和 `"explicit_default"`。首项继承根元素的声明，第二项去除两端空格。内联字符串和字符串缓存见[单元格实测](./worksheet/cells.md)。
+
 ## 未实测范围
+
+上述空白实验未单独覆盖传统批注、其他祖先层级或 Strict 输入。
 
 Windows Excel、Excel for the Web、Strict 写出，以及 `count`/`uniqueCount` 属性缺失或与 `<si>` 实际数量不一致时的 Excel 行为均未实测。

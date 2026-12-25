@@ -115,3 +115,31 @@ function expectErrorCode(fn: () => void, code: string): void {
         expect((err as XlsxError).code).toBe(code);
     }
 }
+
+it('字符串缓存仅裁剪首尾 XML 空白，保留内部空白、其他空格和空字符串类型', () => {
+    const v = ' \t\r\n\u00a0A \t B\u3000\n\r\t ';
+    expect(resolveCellValue(makeCell({ t: 'str', v })).value).toBe('\u00a0A \t B\u3000');
+    expect(resolveCellValue(makeCell({ t: 'str', v, vPreserveSpace: true })).value).toBe(v);
+    expect(resolveCellValue(makeCell({ t: 'str', v: ' \t\r\n', vPreserveSpace: false }))).toEqual({
+        value: '',
+        valueType: 'string',
+    });
+    expect(resolveCellValue(makeCell({ t: 's', v: '0' }), [' A ']).value).toBe(' A ');
+});
+
+it('内联富文本按各段的 xml:space 处理空白，拼接后不再裁剪', () => {
+    const cell = makeCell({
+        t: 'inlineStr',
+        is: {
+            t: undefined,
+            r: [
+                { rPr: undefined, t: ' A ', preserveSpace: true },
+                { rPr: undefined, t: '\tB\r\n' },
+                { rPr: undefined, t: ' C ', preserveSpace: false },
+            ],
+            rPh: [],
+            phoneticPr: undefined,
+        },
+    });
+    expect(resolveCellValue(cell).value).toBe(' A BC');
+});

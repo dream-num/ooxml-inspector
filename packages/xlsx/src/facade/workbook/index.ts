@@ -49,7 +49,6 @@ import type {
 } from '../../parts/rich-values/model.js';
 import { parseSharedStringsPart } from '../../parts/shared-strings/index.js';
 import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
-import { richTextToPlainText } from '../../parts/shared/rich-text.js';
 import { parseStylesPart } from '../../parts/styles/index.js';
 import type { StylesPart } from '../../parts/styles/index.js';
 import type { TablePart } from '../../parts/table/index.js';
@@ -62,6 +61,7 @@ import type { XmlMapsPart } from '../../parts/xml-maps/model.js';
 import { FChartsheet } from '../chartsheet.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 import { normalizeName } from '../shared/name-match.js';
+import { resolveRichTextValue } from '../shared/text.js';
 import type { FNamedStyle, FStyle } from '../style.js';
 import { createStyleLookup } from '../style.js';
 import { FWorksheet } from '../worksheet/index.js';
@@ -776,13 +776,13 @@ export class FWorkbook {
         return opc.length === 0 ? parts : opc.concat(parts);
     }
 
-    /** 便捷返回纯文本共享字符串数组（排除 `<rPh>` 东亚注音；不含 `sharedStrings.xml` 时为空数组）。 */
+    /** 按每个 `<t>` 的 `xml:space` 处理首尾 XML 空白，返回纯文本共享字符串数组（排除 `<rPh>` 东亚注音；不含 `sharedStrings.xml` 时为空数组）。 */
     sharedStrings(): readonly string[] {
         if (this.cachedSharedStringsPlain !== undefined) {
             return this.cachedSharedStringsPlain;
         }
         const sst = this.parts.sharedStrings();
-        const plain = sst !== undefined ? sst.si.map(richTextToPlainText) : [];
+        const plain = sst !== undefined ? sst.si.map(resolveRichTextValue) : [];
         this.cachedSharedStringsPlain = plain;
         return plain;
     }

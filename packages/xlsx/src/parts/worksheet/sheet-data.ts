@@ -10,6 +10,7 @@ import {
     parseUnsignedInt,
     parseXmlBoolean,
     parseXmlDouble,
+    xmlSpace,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 import { type UnknownExtension, readWithExtLst } from '../shared/ext-lst.js';
@@ -67,6 +68,8 @@ export interface Cell {
     readonly ph: boolean | undefined;
     /** 原始 `<v>` 文本；省略 `<v>` 时为 `undefined`，自闭合 `<v/>` 或空 `<v></v>` 为 `''`。 */
     readonly v: string | undefined;
+    /** `<v>` 生效的 `xml:space`（含继承）。`preserve` 为 `true`，`default` 为 `false`，无 `<v>` 或无生效声明时省略。 */
+    readonly vPreserveSpace?: boolean;
     /** `<is>` 忠实富文本模型（省略 `<is>` 时为 `undefined`）。 */
     readonly is: RichText | undefined;
     readonly f: CellFormula | undefined;
@@ -99,7 +102,11 @@ export interface Row {
 /**
  * 流式读取 `<sheetData>` 为按 1-based 行号索引的稀疏行 `Map`（保留文档顺序）。
  */
-export function readSheetData(r: XmlReader, ctx: PartParseContext): ReadonlyMap<number, Row> {
+export function readSheetData(
+    r: XmlReader,
+    ctx: PartParseContext,
+    sheetDataSpace: boolean | undefined,
+): ReadonlyMap<number, Row> {
     const partPath = ctx.path;
     const rows = new Map<number, Row>();
     const rowCellsByRow = new Map<number, Map<number, Cell>>();
@@ -130,7 +137,7 @@ export function readSheetData(r: XmlReader, ctx: PartParseContext): ReadonlyMap<
             rowCellsByRow.set(currentRow, rowCells);
         }
 
-        const row = readRow(r, child, currentRow, rowCells, ctx);
+        const row = readRow(r, child, currentRow, rowCells, ctx, xmlSpace(child, sheetDataSpace));
         rows.set(currentRow, row);
     });
 
@@ -143,6 +150,7 @@ function readRow(
     rowIndex: number,
     rowCells: Map<number, Cell>,
     ctx: PartParseContext,
+    rowSpace: boolean | undefined,
 ): Row {
     const partPath = ctx.path;
     let currentCol = 0;
@@ -151,7 +159,7 @@ function readRow(
         if (cellTag.name !== 'c') {
             return;
         }
-        const cell = readCell(r, cellTag, rowIndex, currentCol, ctx);
+        const cell = readCell(r, cellTag, rowIndex, currentCol, ctx, xmlSpace(cellTag, rowSpace));
         currentCol = cell.col;
         rowCells.set(cell.col, cell);
     });
@@ -230,6 +238,7 @@ function readCell(
     rowIndex: number,
     prevColIndex: number,
     ctx: PartParseContext,
+    cellSpace: boolean | undefined,
 ): Cell {
     const partPath = ctx.path;
     const rawRef = tag.attr('r');
@@ -289,6 +298,7 @@ function readCell(
     const ph = parseOptionalCellBool(tag.attr('ph'), 'ph', partPath, ref);
 
     let v: string | undefined;
+    let vPreserveSpace: boolean | undefined;
     let is: RichText | undefined;
     let f: CellFormula | undefined;
 
@@ -301,6 +311,7 @@ function readCell(
                     { path: partPath, cellRef: ref },
                 );
             }
+            vPreserveSpace = xmlSpace(child, cellSpace);
             v = r.readText();
         } else if (child.name === 'is') {
             if (is !== undefined) {
@@ -310,7 +321,7 @@ function readCell(
                     { path: partPath, cellRef: ref },
                 );
             }
-            is = readRichText(r, partPath, 'INVALID_WORKSHEET', ref);
+            is = readRichText(r, partPath, 'INVALID_WORKSHEET', ref, xmlSpace(child, cellSpace));
         } else if (child.name === 'f') {
             if (f !== undefined) {
                 throw new XlsxError(
@@ -323,7 +334,21 @@ function readCell(
         }
     });
 
-    return { ref, row, col, t, s, cm, vm, ph, v, is, f, extLst };
+    return {
+        ref,
+        row,
+        col,
+        t,
+        s,
+        cm,
+        vm,
+        ph,
+        v,
+        ...(vPreserveSpace !== undefined && { vPreserveSpace }),
+        is,
+        f,
+        extLst,
+    };
 }
 
 function readFormula(

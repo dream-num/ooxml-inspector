@@ -1,3 +1,13 @@
+import type { XmlStartTag } from '@ooxml-inspector/xml';
+
+/** XML 1.0 §2.10：仅 preserve 和 default 覆盖祖先的空白处理方式。 */
+export function xmlSpace(tag: XmlStartTag, inherited?: boolean): boolean | undefined {
+    const space = tag.attr('space', 'http://www.w3.org/XML/1998/namespace');
+    if (space === 'preserve') return true;
+    if (space === 'default') return false;
+    return inherited;
+}
+
 const MAX_UNSIGNED_INT = 0xffffffff;
 
 /** 仅裁剪 XML 1.0 空白字符（`#x20 | #x9 | #xD | #xA`）。 */
