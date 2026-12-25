@@ -16,7 +16,7 @@
 - **二维缩放（`readDrawingScale2D`）**：按顺序读取 `sx` 和 `sy`。为避免 64 位整数精度损失，比例的 `n` 和 `d` 保留为规范化十进制字符串，不约分或求值。[视图属性实测](../../research/pptx/view-properties.md)中零分母可打开，重存可能改写比例。
 
 - **基础变换**：提供 `parseDrawingCoordinate`、`parsePositiveCoordinate`、`readDrawingPoint2D`、`readDrawingSize2D`、`readDrawingTransform2D`、`readDrawingGroupTransform2D` 与 `readDrawingRelativeRect`。
-- **组合属性扩展**。`DrawingGroupShapeProperties.extLst` 通过 `readDrawingExtLst` 读取末尾的 `a:extLst`，保留未知 `a:ext` 的 URI 和独立节点。宿主组合自身的扩展列表单独读取。
+- **组合属性扩展**。`DrawingGroupShapeProperties.extLst` 省略时为 `undefined`，显式空的 `a:extLst` 为 `[]`。非空列表通过 `readDrawingExtLst` 按序保留未知 `a:ext` 的 URI 和独立节点。缺少 `uri` 或重复声明 `a:extLst` 时抛出 `DrawingMlError`。宿主组合自身的扩展列表单独读取。
 - **预设与自定义几何（`readDrawingShapeProperties`）**：`prstGeom` 与 `custGeom` 互斥且可同时省略；两者的 `avLst` 区分省略（`undefined`）与空列表（`[]`）。`custGeom` 必须声明 `pathLst`，每条路径的 `commands` 保序读取（二次/三次贝塞尔曲线分别为二/三元组，终点在最后）。
 - **导向值与公式保留**：可调整坐标和角度在安全整数范围内读为 `number`，带单位坐标、`3cd4` 等导向引用及超范围 token 保留为 `string`；`path.w`/`path.h` 仅接受范围内非负整数；`fmla` 保留原文本，不求值（[形状几何与调整值实测](../../research/drawingml/main/custom-geometry.md)）。
 

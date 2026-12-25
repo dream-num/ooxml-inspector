@@ -2,6 +2,7 @@ import type { XmlNode, XmlReader } from '@ooxml-inspector/xml';
 
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
+import { matchesNamespace } from './namespace.js';
 import { trimXmlWs } from './values.js';
 
 /**
@@ -28,7 +29,7 @@ export type DrawingExtension = UnknownDrawingExtension;
  */
 export function readDrawingExtLst<T = never>(
     r: XmlReader,
-    extNs: string,
+    extNs: string | readonly string[],
     requireUri: boolean,
     errorCode: DrawingMlErrorCode,
     partPath: string,
@@ -38,8 +39,8 @@ export function readDrawingExtLst<T = never>(
 ): readonly (DrawingExtension | T)[] {
     const list: (DrawingExtension | T)[] = [];
     r.readChildren((child) => {
-        if (child.namespace !== extNs) {
-            if (child.namespace === containerNs) {
+        if (!matchesNamespace(child.namespace, extNs)) {
+            if (matchesNamespace(child.namespace, containerNs)) {
                 throw new DrawingMlError(
                     errorCode,
                     `Unexpected <${child.name}> in extLst in ${partPath}`,

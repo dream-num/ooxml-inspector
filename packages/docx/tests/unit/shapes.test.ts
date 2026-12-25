@@ -22,6 +22,37 @@ const frame = (payload: string) => `<wpg:graphicFrame>
     <a:graphic><a:graphicData uri="urn:frame">${payload}</a:graphicData></a:graphic>
     ${ext('wpg', 'frame')}</wpg:graphicFrame>`;
 const linked = '<wps:linkedTxbx id="7" seq="1"/>';
+const main2006 = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+
+describe('图形数据的直属载荷', () => {
+    const chart = '<c:chart r:id="ch"/>';
+    const chartEx = '<cx:chart old:id="ex"/>';
+
+    it('标准图表和扩展图表分别保留关系标识', () => {
+        expect(graphic(chart + chartEx, true)).toMatchObject({ chartRId: 'ch', chartExRId: 'ex' });
+    });
+
+    it('图片和标准图表可同时声明', () => {
+        expect(graphic(picture() + chart)).toMatchObject({
+            picture: { blipFill: { blip: { embed: 'im' } } },
+            chartRId: 'ch',
+        });
+    });
+
+    it('形状与组合也可和其他载荷共存', () => {
+        expect(graphic(group() + shape() + picture() + chart + chartEx)).toMatchObject({
+            group: { items: [] },
+            shape: { bodyPr: {} },
+            picture: { cNvPr: { id: 2 } },
+            chartRId: 'ch',
+            chartExRId: 'ex',
+        });
+    });
+
+    it.each([shape(), group(), chartEx])('拒绝同类载荷重复 %#', (xml) =>
+        expect(() => graphic(xml + chart + xml)).toThrowError(hostError),
+    );
+});
 
 describe('形状与文本框', () => {
     it.each([false, true])('纯几何形状按宿主变体读取样式和文字属性，Strict=%s', (strict) => {
@@ -42,6 +73,40 @@ describe('形状与文本框', () => {
             extLst: undefined,
             bodyPr: { lIns: '2pt', vert: 'vert', numCol: 2 },
         });
+    });
+
+    it('Strict 宿主按实际命名空间读取微软形状中的 2006 DrawingML', () => {
+        const xml = `<wps:wsp xmlns:d="${main2006}">
+            <wps:cNvPr id="2" name="S"><d:hlinkClick old:id="link"/></wps:cNvPr>
+            <wps:cNvSpPr><d:spLocks noMove="1"/></wps:cNvSpPr>
+            <wps:spPr><d:prstGeom prst="rect"><d:avLst/></d:prstGeom>
+                <d:extLst><d:ext uri="props"/></d:extLst></wps:spPr>
+            <wps:style><d:lnRef idx="1"/><d:fillRef idx="2"><d:schemeClr val="accent1"/></d:fillRef>
+                <d:effectRef idx="0"/><d:fontRef idx="minor"/></wps:style>
+            <wps:extLst><d:ext uri="shape"><x:data/></d:ext></wps:extLst>
+            <wps:bodyPr><d:normAutofit fontScale="80000"/><d:extLst><d:ext uri="body"/></d:extLst></wps:bodyPr>
+        </wps:wsp>`;
+        const result = graphic(xml, true).shape;
+        expect(result).toMatchObject({
+            cNvPr: { hlinkClick: { rId: 'link' } },
+            cNvSpPr: { spLocks: { noMove: true } },
+            spPr: { prstGeom: { prst: 'rect', avLst: [] }, extLst: [{ uri: 'props' }] },
+            style: { fillRef: { idx: 2, color: { val: 'accent1' } }, fontRef: { idx: 'minor' } },
+            extLst: [{ uri: 'shape' }],
+            bodyPr: { autofit: { fontScale: 80000 }, extLst: [{ uri: 'body' }] },
+        });
+        expect(result?.extLst?.[0]?.node.namespace).toBe(main2006);
+    });
+
+    it('两套命名空间共用几何与扩展列表的基数限制', () => {
+        const withProps = (children: string) =>
+            shape().replace(
+                '<wps:spPr/>',
+                `<wps:spPr xmlns:d="${main2006}">${children}</wps:spPr>`,
+            );
+        const duplicate = '<a:prstGeom prst="rect"/><d:prstGeom prst="ellipse"/>';
+        expect(() => graphic(withProps(duplicate), true)).toThrowError(hostError);
+        expect(() => graphic(withProps('<d:extLst/><a:extLst/>'), true)).toThrowError(hostError);
     });
 
     it('连接符保留端点声明', () => {
@@ -156,10 +221,6 @@ describe('形状与文本框', () => {
         shape(textbox('<w:sectPr/>')),
         shape(textbox('<w:r/>')),
         shape(textbox('<w:drawing/>')),
-        shape() + picture(),
-        group() + shape(),
-        `<c:chart r:id="1"/>${group()}`,
-        `${shape()}<cx:chart old:id="ex"/>`,
     ])('拒绝缺项、顺序、词法、块位置和互斥错误 %#', (xml) =>
         expect(() => graphic(xml)).toThrowError(hostError),
     );
@@ -218,6 +279,33 @@ describe('形状与文本框', () => {
 });
 
 describe('组合与图形框', () => {
+    it('Strict 宿主保留微软组合内 2006 DrawingML 的变换与各层扩展', () => {
+        const xml = `<wpg:wgp xmlns:a="${main2006}">
+            <wpg:cNvPr id="3" name="G">${ext('a', 'name')}</wpg:cNvPr>
+            <wpg:cNvGrpSpPr><a:grpSpLocks noUngrp="1"/></wpg:cNvGrpSpPr>
+            <wpg:grpSpPr><a:xfrm><a:chOff x="3" y="4"/><a:chExt cx="5" cy="6"/></a:xfrm>
+                ${ext('a', 'props')}</wpg:grpSpPr>
+            ${frame('<c:chart r:id="ch"/>')}${ext('wpg', 'group')}</wpg:wgp>`;
+        expect(graphic(xml, true).group).toMatchObject({
+            cNvPr: { extLst: [{ uri: 'name' }] },
+            cNvGrpSpPr: { grpSpLocks: { noUngrp: true } },
+            grpSpPr: {
+                xfrm: { chOff: { x: 3, y: 4 }, chExt: { cx: 5, cy: 6 } },
+                extLst: [{ uri: 'props' }],
+            },
+            items: [
+                {
+                    graphicFrame: {
+                        xfrm: { off: { x: 1, y: 2 } },
+                        graphic: { chartRId: 'ch' },
+                        extLst: [{ uri: 'frame' }],
+                    },
+                },
+            ],
+            extLst: [{ uri: 'group' }],
+        });
+    });
+
     it.each([false, true])('保留组坐标、成员原序、组内图片与框内图表，Strict=%s', (strict) => {
         const nested = group(shape() + picture(), 'grpSp').replace(
             '<wpg:cNvGrpSpPr/>',

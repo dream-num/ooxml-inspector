@@ -1,6 +1,7 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import { readDrawingExtLst } from '../common/ext-lst.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
+import { matchesNamespace } from '../common/namespace.js';
 import { parseSignedInt, parseXmlBoolean } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
@@ -149,7 +150,7 @@ export interface DrawingNonVisualGroupShapeProps {
 }
 
 interface Context {
-    readonly dmlNs: string;
+    readonly dmlNs: string | readonly string[];
     readonly errorCode: DrawingMlErrorCode;
     readonly partPath: string;
 }
@@ -172,9 +173,9 @@ function unexpected(child: XmlStartTag, parent: XmlStartTag, ctx: Context): neve
 function readCommonLocks(r: XmlReader, tag: XmlStartTag, ctx: Context) {
     let extLst: readonly DrawingExtension[] | undefined;
     r.readChildren((child) => {
-        if (child.namespace !== ctx.dmlNs) return;
+        if (!matchesNamespace(child.namespace, ctx.dmlNs)) return;
         if (child.name !== 'extLst' || extLst !== undefined) unexpected(child, tag, ctx);
-        extLst = readDrawingExtLst(r, ctx.dmlNs, true, ctx.errorCode, ctx.partPath);
+        extLst = readDrawingExtLst(r, child.namespace, true, ctx.errorCode, ctx.partPath);
     });
     return {
         noGrp: flag(tag, 'noGrp', ctx),
@@ -210,7 +211,7 @@ function readConnection(r: XmlReader, tag: XmlStartTag, ctx: Context): DrawingCo
         );
     }
     r.readChildren((child) => {
-        if (child.namespace === ctx.dmlNs) unexpected(child, tag, ctx);
+        if (matchesNamespace(child.namespace, ctx.dmlNs)) unexpected(child, tag, ctx);
     });
     // unsignedInt 的值域含 0，词法允许 -0。
     return {
@@ -232,7 +233,7 @@ function readNonVisualChildren<T>(
     let extLst: readonly DrawingExtension[] | undefined;
     let stage = 0;
     r.readChildren((child) => {
-        if (child.namespace !== ctx.dmlNs) return;
+        if (!matchesNamespace(child.namespace, ctx.dmlNs)) return;
         if (child.name === lockName && stage === 0) {
             stage = 1;
             locks = readLocks(child);
@@ -244,7 +245,7 @@ function readNonVisualChildren<T>(
             endCxn = readConnection(r, child, ctx);
         } else if (child.name === 'extLst' && stage < 4) {
             stage = 4;
-            extLst = readDrawingExtLst(r, ctx.dmlNs, true, ctx.errorCode, ctx.partPath);
+            extLst = readDrawingExtLst(r, child.namespace, true, ctx.errorCode, ctx.partPath);
         } else {
             unexpected(child, tag, ctx);
         }
@@ -259,7 +260,7 @@ function readNonVisualChildren<T>(
 export function readDrawingNonVisualShapeProps(
     r: XmlReader,
     tag: XmlStartTag,
-    dmlNs: string,
+    dmlNs: string | readonly string[],
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingNonVisualShapeProps {
@@ -278,7 +279,7 @@ export function readDrawingNonVisualShapeProps(
 export function readDrawingNonVisualPictureProps(
     r: XmlReader,
     tag: XmlStartTag,
-    dmlNs: string,
+    dmlNs: string | readonly string[],
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingNonVisualPictureProps {
@@ -301,7 +302,7 @@ export function readDrawingNonVisualPictureProps(
 export function readDrawingNonVisualConnectorProps(
     r: XmlReader,
     tag: XmlStartTag,
-    dmlNs: string,
+    dmlNs: string | readonly string[],
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingNonVisualConnectorProps {
@@ -323,7 +324,7 @@ export function readDrawingNonVisualConnectorProps(
 export function readDrawingNonVisualGraphicFrameProps(
     r: XmlReader,
     tag: XmlStartTag,
-    dmlNs: string,
+    dmlNs: string | readonly string[],
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingNonVisualGraphicFrameProps {
@@ -342,7 +343,7 @@ export function readDrawingNonVisualGraphicFrameProps(
 export function readDrawingNonVisualGroupShapeProps(
     r: XmlReader,
     tag: XmlStartTag,
-    dmlNs: string,
+    dmlNs: string | readonly string[],
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingNonVisualGroupShapeProps {

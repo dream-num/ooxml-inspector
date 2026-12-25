@@ -1,5 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
+import { matchesNamespace } from '../common/namespace.js';
 import { parseUnsignedInt, trimXmlWs } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
@@ -41,7 +42,7 @@ export interface DrawingShapeStyle {
  */
 export function readDrawingShapeStyle(
     r: XmlReader,
-    dmlNs: string,
+    namespaces: string | readonly string[],
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingShapeStyle {
@@ -55,31 +56,32 @@ export function readDrawingShapeStyle(
         if (raw === undefined) invalid(`Missing required idx on <a:${tag.name}>`);
         return raw;
     }
-    function readColor(tag: XmlStartTag) {
+    function readColor(tag: XmlStartTag, dmlNs: string) {
         return readOptionalDrawingColor(r, dmlNs, `a:${tag.name}`, errorCode, partPath);
     }
-    function readMatrixRef(tag: XmlStartTag): DrawingStyleMatrixReference {
+    function readMatrixRef(tag: XmlStartTag, dmlNs: string): DrawingStyleMatrixReference {
         const idx = parseUnsignedInt(readIndex(tag), `<a:${tag.name} idx>`, errorCode, partPath);
-        return { idx, color: readColor(tag) };
+        return { idx, color: readColor(tag, dmlNs) };
     }
     let lnRef: DrawingStyleMatrixReference | undefined;
     let fillRef: DrawingStyleMatrixReference | undefined;
     let effectRef: DrawingStyleMatrixReference | undefined;
     let fontRef: DrawingFontReference | undefined;
     r.readChildren((child) => {
-        if (child.namespace !== dmlNs) return;
+        const dmlNs = child.namespace;
+        if (!matchesNamespace(dmlNs, namespaces)) return;
         if (child.name === 'lnRef' && lnRef === undefined) {
-            lnRef = readMatrixRef(child);
+            lnRef = readMatrixRef(child, dmlNs);
         } else if (child.name === 'fillRef' && lnRef !== undefined && fillRef === undefined) {
-            fillRef = readMatrixRef(child);
+            fillRef = readMatrixRef(child, dmlNs);
         } else if (child.name === 'effectRef' && fillRef !== undefined && effectRef === undefined) {
-            effectRef = readMatrixRef(child);
+            effectRef = readMatrixRef(child, dmlNs);
         } else if (child.name === 'fontRef' && effectRef !== undefined && fontRef === undefined) {
             const idx = trimXmlWs(readIndex(child));
             if (idx !== 'major' && idx !== 'minor' && idx !== 'none') {
                 invalid(`Invalid idx ${JSON.stringify(idx)} on <a:fontRef>`);
             }
-            fontRef = { idx, color: readColor(child) };
+            fontRef = { idx, color: readColor(child, dmlNs) };
         } else {
             invalid(`Unexpected or out-of-order <a:${child.name}>`);
         }

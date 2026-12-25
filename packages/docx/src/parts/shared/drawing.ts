@@ -131,7 +131,7 @@ export interface WordprocessingGroup {
 }
 
 /**
- * a:graphicData 的直接载荷，已建模载荷至多一项，关系标识相对当前宿主 Part。
+ * a:graphicData 的直接载荷，每种已建模载荷至多一项，关系标识相对当前宿主 Part。
  * @public
  */
 export interface WordGraphic {
@@ -566,10 +566,17 @@ class DrawingReader {
         };
     }
 
+    // MS-ODRAWXML §5.2、§5.4 导入 2006 DrawingML，Strict 宿主还可沿用自身的 Main。
+    private mainNamespaces(ns: string) {
+        return this.host.isStrict && (ns === WPS_NS || ns === WPG_NS)
+            ? [this.a, DRAWINGML_MAIN_NS]
+            : [this.a];
+    }
+
     private extensions(ns: string) {
         return readDrawingExtLst(
             this.r,
-            this.a,
+            this.mainNamespaces(ns),
             true,
             'INVALID_DRAWING',
             this.host.partPath,
@@ -637,7 +644,8 @@ class DrawingReader {
     }
 
     private shape(tag: XmlStartTag, ns: string, groupDepth: number): WordprocessingShape {
-        const { r, a, host } = this;
+        const { r, host } = this;
+        const a = this.mainNamespaces(ns);
         const normalEastAsianFlow = bool(host, tag, 'normalEastAsianFlow');
         let cNvPr: DrawingNonVisualProps | undefined;
         let cNvSpPr: DrawingNonVisualShapeProps | undefined;
@@ -705,17 +713,18 @@ class DrawingReader {
     }
 
     private graphicFrame(ns: string, groupDepth: number): WordGraphicFrame {
-        const { r, a, host } = this;
+        const { r, host } = this;
+        const a = this.mainNamespaces(ns);
         let cNvPr: DrawingNonVisualProps | undefined;
         let cNvFrPr: DrawingNonVisualGraphicFrameProps | undefined;
         let xfrm: DrawingTransform2D | undefined;
         let graphic: WordGraphic | undefined;
         let extLst: WordGraphicFrame['extLst'];
-        this.children([ns, a], (tag) => {
-            if (tag.namespace === a) {
+        this.children([ns, ...a], (tag) => {
+            if (tag.namespace && tag.namespace !== ns) {
                 if (tag.name !== 'graphic' || !xfrm || graphic)
                     invalid(host, `Unexpected <a:${tag.name}> in graphicFrame`);
-                graphic = this.graphic(groupDepth);
+                graphic = this.graphic(groupDepth, tag.namespace);
             } else if (tag.name === 'cNvPr' && !cNvPr)
                 cNvPr = readNonVisualDrawingProps(r, tag, a, 'INVALID_DRAWING', host.partPath);
             else if (tag.name === 'cNvFrPr' && cNvPr && !cNvFrPr)
@@ -741,7 +750,8 @@ class DrawingReader {
     }
 
     private group(ns: string, depth: number): WordprocessingGroup {
-        const { r, a, host } = this;
+        const { r, host } = this;
+        const a = this.mainNamespaces(ns);
         if (depth > MAX_GROUP_DEPTH) invalid(host, 'Group nesting exceeds 32 levels');
         const shapeNs = ns === WPG_NS ? WPS_NS : this.wp;
         let cNvPr: DrawingNonVisualProps | undefined;
@@ -791,9 +801,9 @@ class DrawingReader {
         };
     }
 
-    private graphic(groupDepth = this.host.groupDepth ?? 0): WordGraphic {
+    private graphic(groupDepth = this.host.groupDepth ?? 0, mainNs = this.a): WordGraphic {
         let graphic: WordGraphic | undefined;
-        this.children(this.a, (tag) => {
+        this.children(mainNs, (tag) => {
             if (graphic || tag.name !== 'graphicData')
                 invalid(this.host, `Unexpected <a:${tag.name}> in a:graphic`);
             const uri = token(this.required(tag.attr('uri'), 'graphicData/@uri'));
@@ -804,24 +814,29 @@ class DrawingReader {
             let chartExRId: string | undefined;
             this.r.readChildren((item) => {
                 const { name, namespace } = item;
-                const isShape = name === 'wsp' && (namespace === WPS_NS || namespace === this.wp);
-                const isGroup = name === 'wgp' && (namespace === WPG_NS || namespace === this.wp);
-                const isPicture = name === 'pic' && namespace === this.pic;
-                const isChart =
+                if (name === 'wsp' && (namespace === WPS_NS || namespace === this.wp)) {
+                    if (shape) invalid(this.host, 'Duplicate wsp in a:graphicData');
+                    shape = this.shape(item, namespace, groupDepth);
+                } else if (name === 'wgp' && (namespace === WPG_NS || namespace === this.wp)) {
+                    if (group) invalid(this.host, 'Duplicate wgp in a:graphicData');
+                    group = this.group(namespace, groupDepth + 1);
+                } else if (name === 'pic' && namespace === this.pic) {
+                    if (picture) invalid(this.host, 'Duplicate <pic:pic>');
+                    picture = this.picture();
+                } else if (
                     name === 'chart' &&
-                    (namespace === this.chart || namespace === DRAWINGML_CHART_EX_NS);
-                if (!isShape && !isGroup && !isPicture && !isChart) return;
-                if (picture || shape || group || chartRId || chartExRId)
-                    invalid(this.host, 'Multiple modeled payloads in a:graphicData');
-                if (isShape) shape = this.shape(item, namespace, groupDepth);
-                else if (isGroup) group = this.group(namespace, groupDepth + 1);
-                else if (isPicture) picture = this.picture();
-                else if (isChart) {
+                    (namespace === this.chart || namespace === DRAWINGML_CHART_EX_NS)
+                ) {
                     const extended = namespace === DRAWINGML_CHART_EX_NS;
                     const id = item.attr('id', extended ? OFFICE_REL_NS : this.host.relNs);
                     if (id === undefined || !token(id)) invalid(this.host, 'Missing chart/@r:id');
-                    if (extended) chartExRId = id;
-                    else chartRId = id;
+                    if (extended) {
+                        if (chartExRId !== undefined) invalid(this.host, 'Duplicate <cx:chart>');
+                        chartExRId = id;
+                    } else {
+                        if (chartRId !== undefined) invalid(this.host, 'Duplicate <c:chart>');
+                        chartRId = id;
+                    }
                     this.empty(namespace);
                 }
             });

@@ -1,6 +1,6 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { DRAWINGML_MAIN_STRICT_NS } from '../common/namespace.js';
+import { DRAWINGML_MAIN_STRICT_NS, matchesNamespace } from '../common/namespace.js';
 import {
     type PercentageKind,
     parseAngle,
@@ -191,7 +191,7 @@ export function readDrawingSize2D(
 export function readDrawingTransform2D(
     r: XmlReader,
     tag: XmlStartTag,
-    dmlNs: string,
+    namespaces: string | readonly string[],
     errorCode: DrawingMlErrorCode,
     partPath: string,
 ): DrawingTransform2D {
@@ -214,9 +214,7 @@ export function readDrawingTransform2D(
     let stage = 0;
 
     r.readChildren((child) => {
-        if (child.namespace !== dmlNs) {
-            return;
-        }
+        if (!matchesNamespace(child.namespace, namespaces)) return;
         if (child.name === 'off' && stage === 0) {
             stage = 1;
             off = readDrawingPoint2D(child, '<a:off>', errorCode, partPath);

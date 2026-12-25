@@ -187,6 +187,19 @@ describe('主文档形状与文本框', () => {
 });
 
 describe('正文媒体与图表下钻', () => {
+    it('同一 graphicData 中的图片与两类图表分别解析各自的关系', () => {
+        const doc = open(
+            paragraph(drawing(inline(picture() + chartRef() + exRef()))),
+            rel('im', `${relNs}/image`, 'image.png') +
+                rel('ch', `${relNs}/chart`, 'chart.xml') +
+                rel('ex', chartExType, 'chartEx.xml'),
+            { 'custom/image.png': 'a', 'custom/chart.xml': chart(), 'custom/chartEx.xml': chartEx },
+        );
+        expect(doc.parts.embeddedPictures()).toMatchObject([{ path: '/custom/image.png' }]);
+        expect(doc.parts.charts()).toMatchObject([{ path: '/custom/chart.xml' }]);
+        expect(doc.parts.chartExs()).toMatchObject([{ path: '/custom/chartEx.xml' }]);
+    });
+
     it.each([false, true])('按文档和全部分支顺序读取，跨关系复用目标，Strict=%s', (strict) => {
         const ns = strict ? strictRelNs : relNs;
         const group = (id: string) =>
