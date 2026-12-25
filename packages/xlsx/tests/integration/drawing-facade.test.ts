@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
-import { openWorkbook } from '../../src/index.js';
+import { FDrawingGraphicFrame, openWorkbook } from '../../src/index.js';
 
 function openNative(relPath: string) {
     return openWorkbook(
@@ -87,6 +88,63 @@ describe('Excel 原生样张绘图对象 Facade', () => {
             expect(mixedObjs[0].chartEx()).toBeUndefined();
             expect(mixedObjs[1].chart()).toBeUndefined();
             expect(mixedObjs[1].chartEx()).toBe(mixedWs.parts.chartExs()[0]);
+        }
+    });
+
+    const original = 'http://schemas.microsoft.com/office/drawing/2015/9/8/chartex';
+    const may10 = 'http://schemas.microsoft.com/office/drawing/2016/5/10/chartex';
+    const may13 = 'http://schemas.microsoft.com/office/drawing/2016/5/13/chartex';
+    it.each([
+        ['cx7', original, 'graphicFrame', 2],
+        ['cx1', may10, 'graphicFrame', 2],
+        ['cx7', may10, 'graphicFrame', 2],
+        ['cx1', may13, 'graphicFrame', 2],
+        ['cx7', may13, 'graphicFrame', 2],
+        ['cx1', 'urn:unsupported:chart', 'shape', 0],
+    ] as const)('瀑布图将 %s 绑定到 %s 时在原锚点选中 %s %i', (prefix, uri, kind, id) => {
+        const files = unzipSync(
+            readFileSync(
+                new URL('../fixtures/excel-native/drawing/chartex-waterfall.xlsx', import.meta.url),
+            ),
+        );
+        const path = 'xl/drawings/drawing1.xml';
+        const drawing = files[path];
+        if (!drawing) expect.fail('缺少瀑布图绘图部件');
+        files[path] = strToU8(strFromU8(drawing).replace(original, uri).replaceAll('cx1', prefix));
+        const ws = openWorkbook(zipSync(files)).worksheetAt(0);
+        if (!ws) expect.fail('缺少瀑布图工作表');
+
+        const objects = ws.drawingObjects();
+        const anchor = ws.parts.drawing()?.anchors[0];
+        expect(anchor).toMatchObject({
+            type: 'twoCellAnchor',
+            object: {
+                type: 'alternateContent',
+                choices: [
+                    {
+                        requires: prefix,
+                        requiresNamespaces: [uri],
+                        objects: [
+                            {
+                                type: 'graphicFrame',
+                                cNvPr: { id: 2 },
+                                graphic: { chartExRId: 'rId1' },
+                            },
+                        ],
+                    },
+                ],
+                fallback: { objects: [{ type: 'sp', cNvPr: { id: 0 } }] },
+            },
+        });
+        const charts = ws.parts.chartExs();
+        expect(charts).toHaveLength(1);
+        expect(charts[0]?.path).toBe('/xl/charts/chartEx1.xml');
+        expect(objects).toMatchObject([{ kind, id }]);
+        const [object] = objects;
+        expect(object?.anchor?.partModel).toBe(anchor);
+        if (kind === 'graphicFrame') {
+            if (!(object instanceof FDrawingGraphicFrame)) expect.fail('缺少瀑布图框架');
+            expect(object.chartEx()).toBe(charts[0]);
         }
     });
 
