@@ -7,7 +7,17 @@ import {
     PRESENTATION_STRICT_NS,
 } from '../../../src/common/namespace.js';
 import { PptxError } from '../../../src/errors.js';
-import { chartExRel, deck, frame, graphicFrame, group, nv, rel, slide } from './slide-deck.js';
+import {
+    chartEx,
+    chartExRel,
+    deck,
+    frame,
+    graphicFrame,
+    group,
+    nv,
+    rel,
+    slide,
+} from './slide-deck.js';
 
 function shape(paragraphs?: string) {
     const body = paragraphs === undefined ? '' : `<p:txBody><a:bodyPr/>${paragraphs}</p:txBody>`;
@@ -135,26 +145,79 @@ describe('幻灯片画布门面', () => {
         ]);
     });
 
-    it.each([
-        ['cx1', false],
-        ['cx1', true],
-        ['cx', false],
-        ['cx', true],
-    ] as const)('选择扩展图表分支 %s（strict=%s）', (requires, strict) => {
-        const page = firstPage(
-            `<mc:AlternateContent>
-                <mc:Choice xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" Requires="${requires}">${frame('ex', 'cx')}</mc:Choice>
-                <mc:Fallback>${shape()}</mc:Fallback>
-            </mc:AlternateContent>`,
-            chartExRel('ex', '../ex.xml'),
-            strict,
-        );
-        const [selected] = page.objects();
-        if (selected?.kind !== 'graphicFrame') expect.fail('缺少扩展图表');
-        expect(selected.chart()).toBeUndefined();
-        expect(selected.chartEx()?.path).toBe('/ex.xml');
-        expect(selected.chartEx()).toBe(page.parts.chartExs()[0]);
+    describe.each([false, true])('扩展图表兼容分支（strict=%s）', (strict) => {
+        it.each([
+            ['cx', '2014'],
+            ['cx1', '2015/9/8'],
+            ['cx2', '2015/10/21'],
+            ['renamed', '2015/10/21'],
+            ['cxA', '2016/5/10'],
+            ['cxB', '2016/5/13'],
+        ])('按 %s 绑定的 %s 命名空间选择分支并解引用 2014 载荷', (prefix, date) => {
+            const uri = `http://schemas.microsoft.com/office/drawing/${date}/chartex`;
+            const page = firstPage(
+                `<mc:AlternateContent>
+                    <mc:Choice xmlns:${prefix}="${uri}" Requires="${prefix}">${frame('ex', 'cx')}</mc:Choice>
+                    <mc:Fallback>${shape()}</mc:Fallback>
+                </mc:AlternateContent>`,
+                chartExRel('ex', '../ex.xml'),
+                strict,
+            );
+            const [selected] = page.objects();
+            if (selected?.kind !== 'graphicFrame') expect.fail('缺少扩展图表');
+            expect(selected.chart()).toBeUndefined();
+            expect(selected.chartEx()?.path).toBe('/ex.xml');
+            expect(selected.chartEx()).toBe(page.parts.chartExs()[0]);
+        });
+
+        it('跳过未知和仅部分支持的 Choice，回退后仍可读取全部分支', () => {
+            const uri = 'http://schemas.microsoft.com/office/drawing/2016/5/13/chartex';
+            const objects = `<mc:AlternateContent xmlns:cx2="urn:unknown" xmlns:cxB="${uri}">
+                <mc:Choice Requires="cx2">${frame('ex', 'cx')}</mc:Choice>
+                <mc:Choice Requires="cxB cx2">${frame('ex', 'cx')}</mc:Choice>
+                <mc:Fallback>${frame('fallback', 'cx')}</mc:Fallback>
+            </mc:AlternateContent>`;
+            const page = deck({
+                first: slide(objects, strict),
+                chartRel: chartExRel('ex', '../ex.xml') + chartExRel('fallback', '../b.xml'),
+                chartB: chartEx,
+            }).slideAt(0);
+            if (!page) expect.fail('缺少第一页');
+            const [selected] = page.objects();
+            if (selected?.kind !== 'graphicFrame') expect.fail('缺少回退图表');
+            expect(selected.chartEx()?.path).toBe('/b.xml');
+            expect(page.parts.slide.cSld.spTree.children).toMatchObject([
+                {
+                    type: 'alternateContent',
+                    choices: [
+                        { requires: 'cx2', requiresNamespaces: ['urn:unknown'] },
+                        { requires: 'cxB cx2', requiresNamespaces: [uri, 'urn:unknown'] },
+                    ],
+                    fallback: { objects: [selected.partModel] },
+                },
+            ]);
+            expect(page.parts.chartExs().map((chart) => chart.path)).toEqual([
+                '/ex.xml',
+                '/ex.xml',
+                '/b.xml',
+            ]);
+        });
     });
+
+    it.each(['2015/10/21', '2016/5/10', '2016/5/13'])(
+        '仅用 %s 命名空间选择分支，不将其中的 chart 识别为扩展图表载荷',
+        (date) => {
+            const page = firstPage(`<mc:AlternateContent>
+                <mc:Choice xmlns:ext="http://schemas.microsoft.com/office/drawing/${date}/chartex" Requires="ext">
+                    ${frame('ignored', 'ext')}
+                </mc:Choice>
+            </mc:AlternateContent>`);
+            const [selected] = page.objects();
+            if (selected?.kind !== 'graphicFrame') expect.fail('缺少图形框架');
+            expect(selected.chartEx()).toBeUndefined();
+            expect(page.parts.chartExs()).toEqual([]);
+        },
+    );
 
     it('扩展图表分支同时要求未知命名空间时回退', () => {
         const page = firstPage(`<mc:AlternateContent xmlns:unknown="http://example.com/unknown">

@@ -43,6 +43,9 @@ import { FTable } from './table.js';
 const chartExNamespaces = [
     DRAWINGML_CHART_EX_NS,
     'http://schemas.microsoft.com/office/drawing/2015/9/8/chartex',
+    'http://schemas.microsoft.com/office/drawing/2015/10/21/chartex',
+    'http://schemas.microsoft.com/office/drawing/2016/5/10/chartex',
+    'http://schemas.microsoft.com/office/drawing/2016/5/13/chartex',
 ];
 const transitionalNamespaces = new Set([
     ...chartExNamespaces,
