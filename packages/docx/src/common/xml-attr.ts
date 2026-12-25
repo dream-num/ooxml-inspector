@@ -80,3 +80,9 @@ export function parseUcharHex(raw: string): string | undefined {
     const value = trimXmlWs(raw);
     return /^[0-9a-fA-F]{2}$/.test(value) ? value : undefined;
 }
+
+/** ST_ShortHexNumber 为两字节，保留前导零与大小写。 */
+export function parseShortHex(raw: string): string | undefined {
+    const value = trimXmlWs(raw);
+    return /^[0-9a-fA-F]{4}$/.test(value) ? value : undefined;
+}

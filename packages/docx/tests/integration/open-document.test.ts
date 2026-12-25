@@ -25,7 +25,9 @@ describe('打开 DOCX', () => {
             expect(doc.rawPart).toBe(doc.rawPackage.part(`/${path}`));
             expect(doc.parts.document.rawPart).toBe(doc.rawPart);
             expect(doc.parts.document.path).toBe(`/${path}`);
-            expect(doc.parts.document.hasBody).toBe(true);
+            expect(doc.parts.document.body).toStrictEqual({
+                blocks: [{ type: 'paragraph', paragraph: { pPr: undefined, content: [] } }],
+            });
             expect(doc.parts.document.conformance).toBe(conformance);
             expect(doc.parts.coreProperties()).toBeUndefined();
             expect(doc.diagnostics()).toEqual([]);

@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-面向测试、评测与导出检查的纯 TypeScript 只读 OOXML 检查总入口包，既提供高层语义查询，又无损保留底层 OOXML 细节。当前支持 SpreadsheetML（Excel，`.xlsx` / `.xlsm` / `.xltx`）与 PresentationML（PowerPoint，`.pptx` / `.pptm` / `.potx`）。另支持 WordprocessingML（Word，`.docx`）主文档结构与背景颜色检查。
+面向测试、评测与导出检查的纯 TypeScript 只读 OOXML 检查总入口包，既提供高层语义查询，又无损保留底层 OOXML 细节。当前支持 SpreadsheetML（Excel，`.xlsx` / `.xlsm` / `.xltx`）与 PresentationML（PowerPoint，`.pptx` / `.pptm` / `.potx`）。另支持 WordprocessingML（Word，`.docx`）主文档结构、背景颜色、段落与文本片段检查。
 
 ## 运行环境与依赖
 
@@ -58,7 +58,7 @@ import { readFileSync } from 'node:fs';
 import { openDocument } from 'ooxml-inspector';
 
 const doc = openDocument(readFileSync('report.docx'));
-console.log(doc.parts.document.hasBody, doc.parts.document.background);
+console.log(doc.parts.document.body?.blocks, doc.parts.document.background);
 console.log(doc.parts.coreProperties()?.title);
 ```
 

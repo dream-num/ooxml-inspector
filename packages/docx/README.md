@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Read-only WordprocessingML (`.docx`) inspection in pure TypeScript. Open a Transitional or Strict document, inspect its main Part and background colors, and read core properties on demand.
+Read-only WordprocessingML (`.docx`) inspection in pure TypeScript. Open a Transitional or Strict document, inspect its main Part, background colors, paragraphs, and runs, and read core properties on demand.
 
 ## Installation
 
@@ -20,7 +20,7 @@ import { openDocument } from '@ooxml-inspector/docx';
 
 const doc = openDocument(readFileSync('report.docx'));
 const main = doc.parts.document;
-console.log(main.path, main.conformance, main.background, main.hasBody);
+console.log(main.path, main.conformance, main.background, main.body?.blocks);
 console.log(doc.parts.coreProperties()?.title);
 console.log(doc.diagnostics());
 
@@ -31,7 +31,8 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 ## Inspection boundaries
 
 - `openDocument(bytes, options?)` and `FDocument.open(bytes, options?)` follow the package root `officeDocument` relationship. `maxUncompressedBytes` defaults to 200 MiB.
-- `hasBody` is true even for an empty body. The reader checks direct child elements and the position of the final section properties. Paragraphs, tables, section properties, and drawings are available through the XML tree. There is no text or layout projection.
+- A missing body yields `undefined`. An empty body yields `{ blocks: [] }`. The list includes only direct paragraphs in document order. Inspect `block.paragraph.content` for runs, bookmarks, hyperlinks, and simple fields (combined hyperlink and simple-field nesting is capped at 32 levels and deeper nesting throws `INVALID_DOCUMENT`). Runs retain text, special characters, and complex field markers.
+- The reader checks the position of section properties. Use the XML tree for tables, section properties, drawings, and skipped wrappers. The model does not resolve links, evaluate fields, or compute layout.
 - `doc.xmlDocument()` and `main.xmlDocument()` build and share one tree on first use. `doc.rawPart` and `doc.rawPackage` expose the underlying OPC data. `diagnostics()` only covers loaded Parts.
 
 ## Errors

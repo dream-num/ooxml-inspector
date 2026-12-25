@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Pure TypeScript read-only OOXML inspection umbrella package for tests, evaluations, and export verification, providing both high-level semantic queries and lossless low-level OOXML details. Supports SpreadsheetML (Excel: `.xlsx` / `.xlsm` / `.xltx`) and PresentationML (PowerPoint: `.pptx` / `.pptm` / `.potx`). WordprocessingML (`.docx`) support covers the main document structure and background colors.
+Pure TypeScript read-only OOXML inspection umbrella package for tests, evaluations, and export verification, providing both high-level semantic queries and lossless low-level OOXML details. Supports SpreadsheetML (Excel: `.xlsx` / `.xlsm` / `.xltx`) and PresentationML (PowerPoint: `.pptx` / `.pptm` / `.potx`). WordprocessingML (`.docx`) support covers the main document structure, background colors, paragraphs, and runs.
 
 ## Runtime & Dependencies
 
@@ -58,7 +58,7 @@ import { readFileSync } from 'node:fs';
 import { openDocument } from 'ooxml-inspector';
 
 const doc = openDocument(readFileSync('report.docx'));
-console.log(doc.parts.document.hasBody, doc.parts.document.background);
+console.log(doc.parts.document.body?.blocks, doc.parts.document.background);
 console.log(doc.parts.coreProperties()?.title);
 ```
 

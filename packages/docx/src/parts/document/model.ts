@@ -1,36 +1,12 @@
 import type { XmlPartModel } from '../../common/namespace.js';
+import type { ThemeColor } from '../shared/color.js';
+import type { Paragraph } from '../shared/paragraph.js';
 
 /**
  * 主文档显式声明的一致性类。
  * @public
  */
 export type DocumentConformance = 'strict' | 'transitional';
-
-export const THEME_COLORS = [
-    'dark1',
-    'light1',
-    'dark2',
-    'light2',
-    'accent1',
-    'accent2',
-    'accent3',
-    'accent4',
-    'accent5',
-    'accent6',
-    'hyperlink',
-    'followedHyperlink',
-    'none',
-    'background1',
-    'text1',
-    'background2',
-    'text2',
-] as const;
-
-/**
- * WordprocessingML 主题色（ST_ThemeColor）。
- * @public
- */
-export type ThemeColor = (typeof THEME_COLORS)[number];
 
 /**
  * 整页背景的颜色声明，未解析主题或应用颜色变换。
@@ -47,12 +23,26 @@ export interface DocumentBackground {
 }
 
 /**
- * 主文档 Part（w:document）。块级内容和节属性可通过 xmlDocument() 检查。
+ * 正文直属的已建模块。
+ * @public
+ */
+export type BodyBlock = { readonly type: 'paragraph'; readonly paragraph: Paragraph };
+
+/**
+ * w:body。blocks 按文档顺序排列，跳过表格、包装元素和节属性。
+ * @public
+ */
+export interface DocumentBody {
+    readonly blocks: readonly BodyBlock[];
+}
+
+/**
+ * 主文档 Part（w:document）。未建模内容可通过 xmlDocument() 检查。
  * @public
  */
 export interface DocumentPart extends XmlPartModel {
     readonly conformance: DocumentConformance | undefined;
     readonly background: DocumentBackground | undefined;
-    /** 是否显式声明 w:body，空元素也为 true。 */
-    readonly hasBody: boolean;
+    /** 缺失为 undefined，显式空正文含空 blocks。 */
+    readonly body: DocumentBody | undefined;
 }

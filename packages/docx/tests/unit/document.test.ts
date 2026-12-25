@@ -22,11 +22,11 @@ function invalid(xml: string) {
 describe('DocumentPart', () => {
     it.each([word, strictWord])('区分省略、空元素与显式声明 %s', (ns) => {
         const model = parse(documentXml('', '', ns));
-        expect(model.hasBody).toBe(false);
+        expect(model.body).toBeUndefined();
         expect(model.background).toBeUndefined();
         expect(model.conformance).toBeUndefined();
         const empty = parse(documentXml('<w:background/><w:body/>', '', ns));
-        expect(empty.hasBody).toBe(true);
+        expect(empty.body).toStrictEqual({ blocks: [] });
         expect(empty.background).toStrictEqual({
             color: undefined,
             themeColor: undefined,
@@ -59,12 +59,12 @@ describe('DocumentPart', () => {
         expect(model.conformance).toBe('transitional');
         expect(model.background?.color).toBe('auto');
         expect(model.background?.themeTint).toBeUndefined();
-        expect(model.hasBody).toBe(true);
+        expect(model.body?.blocks).toHaveLength(1);
         const other = parse(
             documentXml(`<x:body xmlns:x="${strictWord}"/>`, 'conformance="strict"'),
         );
         expect(other.conformance).toBeUndefined();
-        expect(other.hasBody).toBe(false);
+        expect(other.body).toBeUndefined();
     });
 
     it('色调与明暗可独立出现，按第 2 级保留且不记诊断', () => {
@@ -77,11 +77,11 @@ describe('DocumentPart', () => {
             expect(model.background?.[attr]).toBe('00');
             expect(model.background?.themeColor).toBeUndefined();
             expect(model.diagnostics).toEqual([]);
-            expect(model.hasBody).toBe(false);
+            expect(model.body).toBeUndefined();
         }
     });
 
-    it('允许交错块、范围标记、修订和末节，仅检查直属子元素', () => {
+    it('允许交错块、范围标记、修订和末节，只收集直属段落', () => {
         const model = parse(
             documentXml(`<w:body xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
             <w:bookmarkStart/><w:p><w:pPr><w:sectPr/></w:pPr></w:p><w:tbl/><w:p/>
@@ -90,7 +90,7 @@ describe('DocumentPart', () => {
             <w:commentRangeStart/><w:commentRangeEnd/><m:oMath/><m:oMathPara/><w:altChunk/>
             <w:sectPr><w:pgSz/></w:sectPr></w:body>`),
         );
-        expect(model.hasBody).toBe(true);
+        expect(model.body?.blocks).toHaveLength(2);
         expect(model.xmlDocument().findFirst('pgSz', word)?.rawStr()).toBe('<w:pgSz/>');
     });
 

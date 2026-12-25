@@ -1,6 +1,6 @@
 # `@ooxml-inspector/docx` 模块总体设计
 
-`@ooxml-inspector/docx` 是面向程序化读取、单元测试、评测与导出检查的 Word（`.docx`）只读检查入口。打开文档时按包根关系定位主文档，读取根声明、背景颜色与正文是否存在。块级内容可经主文档 XML Tree 检查。
+`@ooxml-inspector/docx` 是面向程序化读取、单元测试、评测与导出检查的 Word（`.docx`）只读检查入口。打开文档时按包根关系定位主文档，读取根声明、背景颜色与正文直属段落。未建模内容可经主文档 XML Tree 检查。
 
 - [整体架构](../architecture.md) · [规范术语](../../../CONTEXT.md) · [功能地图](../../status/docx.md)
 - [XML 底座](../xml.md) · [OPC 容器](../opc.md) · [DrawingML 共享层](../drawingml/README.md)
@@ -17,6 +17,8 @@ flowchart TB
     entry --> facade
     entry --> parts
     facade --> parts
+    parts --> shared["src/parts/shared（段落、文本片段与属性读取器）"]
+    shared --> common
     parts --> common
 ```
 
@@ -43,11 +45,21 @@ flowchart TB
 
 ### 3.2 正文边界
 
-`hasBody` 区分缺失（`false`）与空正文或非空正文（`true`）。`CT_Body` 先接受零到多个 `EG_BlockLevelElts`，包括交错的段落、表格、块级包装、范围标记、修订、数学对象和 `altChunk`，再接受至多一个末节 `w:sectPr`。拒绝直属 `w:r`、重复末节及末节后的块。段落内部的节属性不占用末节位置。
+`DocumentPart.body` 缺失时为 `undefined`，显式空正文为 `{ blocks: [] }`。`CT_Body` 先接受零到多个 `EG_BlockLevelElts`，包括交错的段落、表格、块级包装、范围标记、修订、数学对象和 `altChunk`，再接受至多一个末节 `w:sectPr`。拒绝直属 `w:r`、重复末节及末节后的块。段落内部的节属性不占用末节位置。
 
-仅检查直接子元素，跳过块与节的内部结构。省略末节与显式空末节在 [Word 重存时页面参数不同](../../research/docx/document.md#边界输入读取与重存)，不推导页面设置。乱序重存实验未监测修复提示，缺少第 3 级放行依据，仍按 XSD 校验。块列表与末节声明尚未建模。
+`DocumentBody.blocks` 只按文档顺序收录直属段落，返回 `{ type: 'paragraph', paragraph }`。跳过表格、块级包装和节属性，不提升其中的段落，因此空列表也可能对应仅有未建模块的正文。省略末节与显式空末节在 [Word 重存时页面参数不同](../../research/docx/document.md#边界输入读取与重存)，不推导页面设置。乱序重存实验未监测修复提示，缺少第 3 级放行依据，仍按 XSD 校验。
 
-### 3.3 通用词法
+### 3.3 共享段落、文本片段与属性
+
+`parts/shared/` 的四个读取器接受定位到容器的 `XmlReader` 和宿主上下文 `{ ns, relNs, isStrict, errorCode, partPath, ctx }`。宿主按根命名空间选择关系属性命名空间和词法，传入本 Part 的错误码、路径和诊断上下文。读取器不依赖主文档，供单元格、页眉页脚、样式和编号等宿主复用。
+
+- `Paragraph.pPr` 和 `Run.rPr` 各至多一次，须在内容前。跳过的宿主内容也占据顺序位置。保留空段落、空片段、空属性容器与省略的区别。
+- `Paragraph.content` 保留 `run`（通过 `.run` 访问）、书签起止、超链接与简单域。后两者递归保留 `content`，合计最多嵌套 32 层，超过时抛宿主错误。仅 Transitional 简单域可在结果前带一个 `fldData`。不检查书签配对、关系目标或域结果。
+- `Run.content` 逐项保留文本、制表、换行、两种连字符、符号、复杂域字符与指令文本。`preserveSpace` 只反映节点自身的 `xml:space`，`preserve` 为真，`default` 为假，省略为 `undefined`。不裁剪、拼接、继承空白设置或把 `cr` 改为 `br`。未建模的修订、包装、绘图等子树不进入内容列表。
+- `ParagraphProperties` 按声明顺序读取段落样式、分页开关、编号、行号开关、边框、底纹、制表位、间距、缩进、对齐、大纲级别和段落标记的 `rPr`。`sectPr` 仅校验位置和基数，位于可选 `rPr` 之后、可选 `pPrChange` 之前。保留 `hanging` 与 `firstLine` 各自声明，不计算优先级。Strict 不接受物理方向的缩进属性和对齐枚举。
+- `RunProperties` 复用于片段和段落标记，读取样式、字体、开关、颜色、字距、字号、突出显示、下划线、底纹和垂直对齐。根据[属性声明与规范差异](../../research/docx/paragraph-and-run.md#段落与文本片段属性)，基础属性不要求固定顺序。重复的已建模属性会造成单值歧义，按正文拒绝。按[第 2 级](../architecture.md#part-model-校验宽严分级)保留 XSD 允许的大纲级别整数；文本颜色、下划线颜色与底纹属性按各自 XSD 定义独立保留可选字段，不推导默认值。重复属性、极值及独立主题色调组合的 Word 修复行为`未实测`（首轮调研聚焦常规文本与样式重存，未构造此类边界输入）。
+
+### 3.4 通用词法
 
 - `CT_OnOff` 元素省略时调用方保留 `undefined`。仅在元素存在时读取 `w:val`，省略属性为真，空串非法。Strict 允许 `1`、`0`、`true`、`false`，Transitional 另允许 `on`、`off`。
 - `ST_DecimalNumber` 无 32 位限制，`ST_UnsignedDecimalNumber` 校验至 `18446744073709551615`。安全整数返回 `number`，更大绝对值保留十进制字符串，避免精度损失。
@@ -78,7 +90,7 @@ flowchart TB
 ## 6. 解析规则实测依据索引
 
 1. [主文档](../../research/docx/document.md)涵盖包入口、命名空间、背景和正文顺序。
-2. [段落与文本片段](../../research/docx/paragraph-and-run.md)涵盖开关省略、数值、长度和两套词法。
+2. [段落与文本片段](../../research/docx/paragraph-and-run.md)涵盖属性顺序、开关省略、数值、长度、特殊字符、书签、超链接和域。
 3. [表格](../../research/docx/table.md)涵盖网格、合并和单元格内容约束。
 4. [节、页眉页脚与设置](../../research/docx/sections-headers-footers.md)涵盖节属性位置、关系与开关。
 5. [样式与编号](../../research/docx/styles-and-numbering.md)涵盖默认样式与编号引用。

@@ -6,8 +6,14 @@ export type { XmlPartModel } from './common/namespace.js';
 export { FDocument, openDocument } from './facade/document/index.js';
 export type { DocumentParts, OpenDocumentOptions } from './facade/document/index.js';
 export type {
+    BodyBlock,
+    DocumentBody,
     DocumentBackground,
     DocumentConformance,
     DocumentPart,
-    ThemeColor,
 } from './parts/document/model.js';
+export type { ThemeColor } from './parts/shared/color.js';
+export type { Paragraph, ParagraphContent } from './parts/shared/paragraph.js';
+export type { ParagraphProperties } from './parts/shared/paragraph-props.js';
+export type { Run, RunContent } from './parts/shared/run.js';
+export type { RunProperties } from './parts/shared/run-props.js';
