@@ -267,6 +267,7 @@ export interface FilterColumn {
 
 /** @public */
 export interface SortCondition {
+    /** 文件声明的排序条件引用原文。 */
     readonly ref: string;
     readonly descending: boolean | undefined;
     readonly sortBy: SortBy | undefined;
@@ -281,7 +282,7 @@ export interface SortCondition {
  * @public
  */
 export interface SortState {
-    /** 普通 A1 引用规范化为大写；整行或整列简写保留原文并记录 INVALID_VALUE。 */
+    /** 文件声明的排序区域原文。整行或整列简写记录 INVALID_VALUE。 */
     readonly ref: string;
     readonly columnSort: boolean | undefined;
     readonly caseSensitive: boolean | undefined;
@@ -297,6 +298,7 @@ export interface SortState {
 export interface AutoFilter {
     /** `xr:uid`，独立于所属工作表或表格的标识。 */
     readonly uid: string | undefined;
+    /** 文件声明的筛选区域原文。 */
     readonly ref: string | undefined;
     readonly filterColumns: readonly FilterColumn[];
     readonly sortState: SortState | undefined;
@@ -400,7 +402,6 @@ export function readAutoFilter(
 ): AutoFilter {
     const uid = readRevisionUid(tag, partPath, errorCode);
     const rawRef = tag.attr('ref');
-    let ref: string | undefined;
     if (rawRef !== undefined) {
         const parsed = parseLenientCellRange(rawRef);
         if (parsed === undefined) {
@@ -416,9 +417,6 @@ export function readAutoFilter(
                 `Absolute cell reference ${JSON.stringify(rawRef)} on <autoFilter>/@ref in ${partPath}`,
                 { element: 'autoFilter', attribute: 'ref', rawValue: rawRef },
             );
-            ref = rawRef;
-        } else {
-            ref = parsed.range.ref;
         }
     }
 
@@ -464,7 +462,7 @@ export function readAutoFilter(
         }
     });
 
-    return { uid, ref, filterColumns, sortState, extLst: extLst ?? [] };
+    return { uid, ref: rawRef, filterColumns, sortState, extLst: extLst ?? [] };
 }
 
 /**
@@ -483,8 +481,7 @@ export function readSortState(
             path: partPath,
         });
     }
-    const range = parseCellRange(rawRef);
-    if (range === undefined) {
+    if (parseCellRange(rawRef) === undefined) {
         if (!parseWholeRowOrColumnRange(rawRef)) {
             throw new XlsxError(
                 'INVALID_CELL_REF',
@@ -530,7 +527,7 @@ export function readSortState(
     });
 
     return {
-        ref: range?.ref ?? rawRef,
+        ref: rawRef,
         columnSort: parseOptionalBool(
             tag.attr('columnSort'),
             'sortState',
@@ -570,8 +567,7 @@ export function readSortCondition<T extends string>(
             path: partPath,
         });
     }
-    const range = parseCellRange(rawRef);
-    if (range === undefined) {
+    if (parseCellRange(rawRef) === undefined) {
         throw new XlsxError(
             'INVALID_CELL_REF',
             `Invalid ref ${JSON.stringify(rawRef)} on <sortCondition> in ${partPath}`,
@@ -580,7 +576,7 @@ export function readSortCondition<T extends string>(
     }
     const rawCustomList = tag.attr('customList');
     return {
-        ref: range.ref,
+        ref: rawRef,
         descending: parseOptionalBool(
             tag.attr('descending'),
             'sortCondition',

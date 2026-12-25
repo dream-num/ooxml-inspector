@@ -98,7 +98,7 @@ describe('工作表超链接的修订标识', () => {
             </worksheet>`),
         );
         expect(sheet.hyperlinks).toMatchObject([
-            { ref: 'A1:B1', rId: 'rId1', uid },
+            { ref: 'a1:b1', rId: 'rId1', uid },
             { ref: 'C1', rId: 'rId1', uid: undefined },
             { ref: 'D1', rId: undefined, uid },
         ]);
@@ -139,7 +139,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
                     <row r="5" hidden="1"/>
                 </sheetData>
                 <mergeCells count="2">
-                    <mergeCell ref="A1:B1"/>
+                    <mergeCell ref="a1:B1"/>
                     <mergeCell ref="C3:D4"/>
                 </mergeCells>
                 <extLst><ext uri="{ignored}"><unknown/></ext></extLst>
@@ -150,13 +150,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         expect(ws.path).toBe('/xl/worksheets/sheet1.xml');
         expect(ws.rawPart).toBe(part);
 
-        expect(ws.dimension).toEqual({
-            ref: 'A1:D5',
-            startRow: 1,
-            startCol: 1,
-            endRow: 5,
-            endCol: 4,
-        });
+        expect(ws.dimension).toEqual({ ref: 'a1:d5' });
 
         // 省略的可选属性忠实保留 undefined
         expect(ws.sheetFormatPr).toEqual({
@@ -288,10 +282,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         expect(r5?.hidden).toBe(true);
         expect(r5?.cells.size).toBe(0);
 
-        expect(ws.mergeCells).toEqual([
-            { ref: 'A1:B1', startRow: 1, startCol: 1, endRow: 1, endCol: 2 },
-            { ref: 'C3:D4', startRow: 3, startCol: 3, endRow: 4, endCol: 4 },
-        ]);
+        expect(ws.mergeCells).toEqual([{ ref: 'a1:B1' }, { ref: 'C3:D4' }]);
 
         const raw = ws.xmlDocument();
         expect(raw.root.name).toBe('worksheet');
@@ -522,7 +513,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
         expect(ws.hyperlinks).toEqual([
             {
-                ref: 'D1',
+                ref: 'd1',
                 rId: 'rId1',
                 location: undefined,
                 tooltip: 'Open Docs',
@@ -560,8 +551,8 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
                         <filterColumn colId="3"><dynamicFilter type="aboveAverage" val="42.5" valIso="2026-12-16T00:00:00Z"/></filterColumn>
                         <filterColumn colId="4"><colorFilter dxfId="0" cellColor="0"/></filterColumn>
                         <filterColumn colId="5"><iconFilter iconSet="3TrafficLights1" iconId="2"/></filterColumn>
-                        <sortState ref="A2:F10" caseSensitive="1" sortMethod="pinYin">
-                            <sortCondition ref="B2:B10" descending="1" sortBy="value"/>
+                        <sortState ref="a2:F10" caseSensitive="1" sortMethod="pinYin">
+                            <sortCondition ref="b2:b10" descending="1" sortBy="value"/>
                         </sortState>
                     </autoFilter>
                     <conditionalFormatting sqref="B2:B10">
@@ -598,7 +589,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
             ),
         );
 
-        expect(ws.autoFilter?.ref).toBe('A1:F10');
+        expect(ws.autoFilter?.ref).toBe('a1:f10');
         expect(ws.autoFilter?.filterColumns).toHaveLength(6);
         expect(ws.autoFilter?.filterColumns[0]).toMatchObject({
             colId: 0,
@@ -637,10 +628,10 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
             iconId: 2,
         });
         expect(ws.autoFilter?.sortState).toMatchObject({
-            ref: 'A2:F10',
+            ref: 'a2:F10',
             caseSensitive: true,
             sortMethod: 'pinYin',
-            sortConditions: [{ ref: 'B2:B10', descending: true, sortBy: 'value' }],
+            sortConditions: [{ ref: 'b2:b10', descending: true, sortBy: 'value' }],
         });
 
         expect(ws.conditionalFormattings).toHaveLength(2);

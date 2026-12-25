@@ -9,7 +9,6 @@ export interface ParsedCellRef {
 
 /**
  * 1-based 闭区间矩形单元格区域（对应 OOXML `ST_Ref`）。
- * @public
  */
 export interface CellRange {
     /** 规范化大写区域引用（单格如 `'A1'`，区域如 `'A1:D10'`）。 */

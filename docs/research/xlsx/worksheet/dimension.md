@@ -5,8 +5,8 @@
 ## 规范
 
 - **ECMA-376 Part 1 §18.3.1.99（`worksheet`）与 §18.3.1.35（`dimension`，`CT_SheetDimension`）**：`<dimension>` 是 `<worksheet>` 的可选子元素（`minOccurs="0"`），声明工作表已使用区域的边界矩形（包含数据、公式或样式单元格），含必填属性 `ref`（`ST_Ref`）。
-- **ECMA-376 Part 1 §18.18.62（`ST_Ref`）**：表示单个单元格坐标（如 `A1`）或冒号分隔的矩形区域（如 `A1:D10`），不支持整行/整列引用（如 `1:1`、`A:A`）。
-- **`[MS-OI29500]`（针对 Part 1 §18.18.62 `ST_Ref`）**：区域两端须满足左上角行列号不大于右下角行列号（`startRow <= endRow` 且 `startCol <= endCol`）。
+- **[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §18.18.62（`ST_Ref`）** 的 XSD 基于 `xsd:string`。§18.3.1.35 对 `dimension/@ref` 另有明确限制，不能用 `1:1`、`A:A` 等整行或整列写法。
+- **[MS-OI29500 §2.1.1090](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/fe7f7a7d-5ec7-41f8-8631-3ac7884f0883)（针对 Part 1 §18.18.62 `ST_Ref`）**：区域两端须满足左上角行列号不大于右下角行列号（`startRow <= endRow` 且 `startCol <= endCol`）。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
 
@@ -34,6 +34,8 @@
 | 小写列字母：`<dimension ref="a1:c2"/>`（实际 `A1`、`C2`） | 无弹窗打开 | `$A$1:$C$2` | `<dimension ref="A1:C2"/>` |
 
 `<dimension>` 在规范中可选，实际文件可能缺失或与 `<sheetData>` 真实边界不一致（例如流式导出库常固定写 `A1` 或省略 `<dimension>`）。Excel 读取时按实际单元格重算 `used range`，接受单格冒号形式（`C4:C4`）与小写列字母（`a1:c2`），重存时将其规范化为大写、单格无冒号的最小外接矩形。
+
+[合并区域的小写引用对照](./merge-cells.md)也观察到相同的大小写改写。两处都能从重存后的文件读出坐标，但无法据此还原输入的列字母大小写。
 
 ## 未实测范围
 

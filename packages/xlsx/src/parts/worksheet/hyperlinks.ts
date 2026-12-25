@@ -11,7 +11,7 @@ import { readRevisionUid } from '../shared/revision-uid.js';
  * @public
  */
 export interface Hyperlink {
-    /** 规范化大写区域引用（对应 `ST_Ref` 属性 `ref`）。 */
+    /** 文件声明的区域引用原文（对应 `ST_Ref` 属性 `ref`）。 */
     readonly ref: string;
     /** 超链接自身的修订标识（xr:uid），独立于关系编号。 */
     readonly uid: string | undefined;
@@ -50,8 +50,7 @@ function readHyperlink(tag: XmlStartTag, partPath: string): Hyperlink {
             path: partPath,
         });
     }
-    const range = parseCellRange(rawRef);
-    if (range === undefined) {
+    if (parseCellRange(rawRef) === undefined) {
         throw new XlsxError(
             'INVALID_CELL_REF',
             `Invalid ref ${JSON.stringify(rawRef)} on <hyperlink> in ${partPath}`,
@@ -64,7 +63,7 @@ function readHyperlink(tag: XmlStartTag, partPath: string): Hyperlink {
     const rawDisplay = tag.attr('display');
 
     return {
-        ref: range.ref,
+        ref: rawRef,
         uid: readRevisionUid(tag, partPath, 'INVALID_WORKSHEET'),
         rId: getRelTagAttr(tag, 'id'),
         location: rawLocation !== undefined ? decodeXstring(rawLocation) : undefined,

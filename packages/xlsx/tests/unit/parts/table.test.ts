@@ -106,7 +106,7 @@ describe('parts/table (parseTablePart & FWorksheet.tableParts)', () => {
         expect(tbl.name).toBe('Sales Tbl');
         expect(tbl.displayName).toBe('SalesTbl');
         expect(tbl.comment).toBe('Note');
-        expect(tbl.ref).toBe('A1:C5');
+        expect(tbl.ref).toBe('a1:c5');
         expect(tbl.tableType).toBe('worksheet');
         expect(tbl.totalsRowCount).toBe(1);
         expect(tbl.autoFilter?.ref).toBe('A1:C4');

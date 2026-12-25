@@ -38,6 +38,7 @@
 - **传统批注框**。`ws.parts.legacyDrawing()` 沿工作表 `legacyDrawing` 的显式关系读取 [VML 部件](../../../research/xlsx/comments.md#传统批注框)。无引用返回 `undefined`。不从 `legacyDrawingHF` 或其他关系猜测目标。引用的关系缺失、类型不符、指向外部、目标缺失或已建模声明损坏均在调用时抛 `INVALID_VML_DRAWING`，底层 XML 语法错误透出 `XmlError`。
   - `VmlDrawingPart.shapes` 按文档顺序保留顶层形状的元素名、ID、样式原文、各个 `ClientData` 和[图片来源与链接](./drawing-and-controls.md#页眉页脚绘图)。[表单控件与批注框](./drawing-and-controls.md#vml-工作表对象)共享同一套直接声明。批注正文由 `ws.parts.comments()` 独立加载，不在两份部件间推断配对。
 
+- **区域引用原文**。工作表范围、合并区域、超链接、表格、传统批注、自动筛选、排序状态及排序条件的 `ref` 保留 XML 属性值。各元素仍按自身规则校验引用。`SheetDimension` 与 `MergeCell` 只含 `readonly ref: string`。例如 [Excel 读取小写合并区域](../../../research/xlsx/worksheet/merge-cells.md)时会在重存后改写大小写，检查原声明应读取 `ws.parts.worksheet.mergeCells`。
 - **稀疏索引与省略坐标补算（`WorksheetPart.rows`）**：为建立稀疏索引，工作表解析器按顺序推算省略的 `row/@r` 和 `c/@r`（该输入在 Excel 中[未实测](../../../research/xlsx/worksheet/cells.md#未实测范围)，原始属性可经 `WorksheetPart.xmlDocument()` 核对）。
 - **条目扩展**按所属元素保存。工作簿视图、工作表和图表工作表的单个视图、行、单元格、标准条件格式及其阈值、表列和列的 XML 映射分别保留自己的 [`extLst`](../../../research/xlsx/element-extensions.md)。每处按文档顺序返回 `readonly UnknownExtension[]`，不并入上层的扩展列表。省略或空列表沿用 `[]`，原始写法可查 `xmlDocument()`。行和单元格省略扩展时复用冻结的空列表，避免逐格分配。
 - **文本空白**。依据 [XML 作用域和共享字符串实测](../../../research/xlsx/shared-strings.md)与[单元格实测](../../../research/xlsx/worksheet/cells.md)，流式解析沿共享字符串、工作表和传统批注的元素路径传递 `xml:space`。最近的 `preserve` 对应 `true`，`default` 对应 `false`。没有生效声明或对应元素时字段为 `undefined`。只有 XML 命名空间下的这两个值能覆盖祖先声明，声明位置可查 `xmlDocument()`。

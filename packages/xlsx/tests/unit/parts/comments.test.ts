@@ -63,7 +63,7 @@ describe('parts/comments (parseCommentsPart & FWorksheet.commentsPart)', () => {
         expect(parsed.authors).toEqual(['Alice B', 'Bob']);
         expect(parsed.commentList).toEqual([
             {
-                ref: 'A1',
+                ref: 'a1',
                 authorId: 0,
                 guid: '{12345678-ABCD-1234-ABCD-1234567890AB}',
                 shapeId: 0,
