@@ -64,7 +64,7 @@ log (get value of range "A9:D14" of sh)
 
 ### 关闭交叉筛选时的无数据标记
 
-在[原生透视表切片器样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/slicers-pivot.xlsx)的 `xl/slicerCaches/slicerCache1.xml` 中，仅给 Region 缓存的 `tabular` 加上 `crossFilter="none"` 作为对照。在独立副本中只修改第一个成员（`x="0"`）的 `nd`。每份均无修复提示，打开后读取 Sales!A9:D14，总平均值均为 6.5。重存后仍为 `crossFilter="none"`，三个成员的顺序仍为 0、2、1。
+在[原生透视表切片器样张](../../../packages/xlsx/tests/fixtures/excel-native/workbook/slicers-pivot.xlsx)的 `xl/slicerCaches/slicerCache1.xml` 中，仅给 Region 缓存的 `tabular` 加上 `crossFilter="none"` 作为对照。分别复制该对照文件，每份只修改第一个成员（`x="0"`）的 `nd`。每份均无修复提示，打开后读取 Sales!A9:D14，总平均值均为 6.5。重存后仍为 `crossFilter="none"`，三个成员的顺序仍为 0、2、1。
 
 | 输入的 nd | 重存后的 nd |
 | --- | --- |

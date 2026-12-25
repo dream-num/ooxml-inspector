@@ -315,6 +315,19 @@ it.each([
     expect(second?.diagnostics).toEqual([]);
 });
 
+it.each([
+    ['', '&#160;1'],
+    ['crossFilter="showItemsWithNoData"', '&#160;1'],
+    ['crossFilter="none"', '&#x9;true&#xA;'],
+])('按普通缓存的交叉筛选模式处理 nd 首尾空白 %s', (attrs, raw) => {
+    const body = tabular
+        .replace('<tabular ', `<tabular ${attrs} `)
+        .replace('nd="0"', `nd="${raw}"`);
+    const data = cache(body).slicerCaches()[0]?.data;
+    if (data?.type !== 'tabular') expect.fail('缺少普通缓存');
+    expect(data.items?.i[0]?.nd).toBe(true);
+});
+
 it.each(['&#160;1', 'bad', '2'])('关闭交叉筛选仍拒绝非法布尔值 nd=%s', (raw) => {
     for (const body of [
         tabular.replace('<tabular ', '<tabular crossFilter="none" '),

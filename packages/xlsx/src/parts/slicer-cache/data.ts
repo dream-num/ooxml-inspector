@@ -52,7 +52,7 @@ function readTabular(
         if (child.name === 'items' && !items) {
             const count = reader.uint(child, 'count');
             const i = reader.leafList('i', (item) => {
-                // none 组合仅接受 XML 布尔词法，其他模式沿用普通缓存的空白处理。
+                // none 仅裁剪 XML 空白，其他模式（含省略）使用 String.trim()。
                 const nd =
                     sort.crossFilter === 'none'
                         ? reader.attr(item, 'nd', boolean)

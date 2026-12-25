@@ -5107,6 +5107,7 @@ it('普通透视表关闭交叉筛选后仍保留无数据标记，未绑定前�
         .replace('<i x="0"', '<i nd="1" x="0"');
     files[path] = strToU8(modified);
     const wb = openWorkbook(zipSync(files));
+    expect(wb.worksheet('Sales')?.parts.slicers()[0]?.slicers).toHaveLength(2);
     expect(wb.parts.slicerCaches()[0]?.data).toMatchObject({
         type: 'tabular',
         crossFilter: 'none',
