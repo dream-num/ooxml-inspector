@@ -57,8 +57,9 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 - `doc.blocks()` 按顺序返回正文直属段落和表格。`doc.paragraphs()` 与 `doc.tables()` 复用其中的对象。通过 `cell.blocks()` 逐层访问内表。`cell.gridSpan` 省略时为 `1`，超大整数保留为字符串，原始声明见 `cell.partModel.tcPr?.gridSpan`。
 - `doc.text()` 和 `cell.text()` 用 `'\n'` 连接各自直属段落，保留空段，跳过表格。`paragraph.text()` 读取链接与已有域结果，按支持的命名空间选择文本片段中的兼容分支，跳过绘图、符号和域指令。`paragraph.styleId` 只反映直接声明。
 - `doc.sections()` 依次返回顶层段落和正文末尾显式声明的节属性。`section.header(type?)` 与 `section.footer(type?)` 读取本节首条匹配引用。页别可选 `'default'`（默认）、`'first'` 或 `'even'`。无匹配返回 `undefined`，不按页别开关过滤，也不跨节继承。匹配的关系损坏时在访问时抛错。
-- 正文缺失时 `body` 为 `undefined`，空正文为 `{ blocks: [], sectPr: undefined }`。`body.blocks` 和 `cell.blocks` 均按文档顺序收录直属段落、表格和批注范围标记。先判断 `block.type`，再访问 `block.paragraph` 或 `block.table`。
-- `doc.parts.comments()?.comments` 按原序保留空批注、重复编号和批注块。通过 `doc.parts.commentsExtended()?.entries`、`doc.parts.commentsIds()?.entries`、`doc.parts.commentsExtensible()?.entries` 和 `doc.parts.people()?.people` 分别检查回复与完成声明、持久标识、扩展属性和人员。各关系缺失时对应方法返回 `undefined`。门面跳过批注标记，不组装线程。
+- 正文缺失时 `body` 为 `undefined`，空正文为 `{ blocks: [], sectPr: undefined }`。Part Model 中的 `body.blocks` 和 `cell.partModel.blocks` 均按文档顺序收录直属段落、表格和批注范围标记。先判断 `block.type`，再访问 `block.paragraph` 或 `block.table`。
+- `doc.parts.comments()?.comments` 按原序保留空批注、重复编号和批注块。批注作者见 `Comment.author`。`doc.parts.people()?.people` 提供可选的身份与在线状态信息，可能只包含部分作者。
+- 通过 `doc.parts.commentsExtended()?.entries`、`doc.parts.commentsIds()?.entries` 和 `doc.parts.commentsExtensible()?.entries` 分别检查回复与完成声明、持久标识和扩展属性。各关系缺失时对应方法返回 `undefined`。门面跳过批注标记，不组装线程。
 - 段落保留文本片段、书签、超链接与简单域。表格保留显式网格、行、单元格以及 `gridSpan`、`vMerge` 合并声明（Transitional 的 `hMerge` 跳过，可通过 XML Tree 查看）。缺失网格时 `tblGrid` 为 `undefined`。表格嵌套与行内容器嵌套（超链接与简单域合计）分别限制为 32 层，超限时抛出所属 Part 的错误。
 - 通过 `body.sectPr` 查看末节，通过 `paragraph.pPr?.sectPr` 查看其他节。将引用的 `rId` 传给 `doc.parts.header(rId)` 或 `doc.parts.footer(rId)` 可读取直属段落与表格。跨节指向同一 Part 的引用复用同一实例。读取器不选择当前页的页眉页脚，不推导跨节继承、不求值或推算排版。
 - 文本片段中的 `drawing.items` 按顺序保留行内绘图、浮动锚点与兼容分支。文本片段与绘图内的 `mc:AlternateContent` 合计最多嵌套 32 层。两处均保留全部选择项和可选回退。

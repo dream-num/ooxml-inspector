@@ -109,6 +109,22 @@ describe.each([
 });
 
 describe('批注锚点与线程声明', () => {
+    it('读取未知批注扩展时不构建整份 Part 的 XML Tree', () => {
+        const ext = '<w16:ext w16:uri=" urn:test "><data/></w16:ext>';
+        const doc = open(rel('review', types.commentsExtensible), {
+            'data/review.xml': `<x:commentsExtensible xmlns:x="${cex}" xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml">
+                <x:extLst>${ext}</x:extLst>
+            </x:commentsExtensible>`,
+        });
+        const tree = vi.spyOn(XmlDocument, 'parseBytes');
+        const part = doc.parts.commentsExtensible();
+        expect(part?.extLst?.[0]?.uri).toBe('urn:test');
+        expect(part?.extLst?.[0]?.node.rawStr()).toBe(ext);
+        expect(tree).not.toHaveBeenCalled();
+        expect(part?.xmlDocument().findFirst('ext')?.rawStr()).toBe(ext);
+        expect(tree).toHaveBeenCalledTimes(1);
+    });
+
     it.each([false, true])('按主文档变体选择批注关系，四份扩展独立加载，Strict=%s', (strict) => {
         const ns = strict ? strictWord : word;
         const files = {

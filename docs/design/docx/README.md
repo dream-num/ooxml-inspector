@@ -137,9 +137,11 @@ flowchart TB
 
 - `CommentsPart.comments` 读取 `w:comments/w:comment`。批注、范围标记和引用的 `w:id` 必填，按 `ST_DecimalNumber` 校验，保留字符串中的符号和前导零。按[第 2 级](../architecture.md#part-model-校验宽严分级)接受缺少 `w:author`，与空串区分，不记诊断（实验 07）。保留 `initials` 和 `date` 的省略态。重复编号不合并，空批注保留 `blocks: []`（08、09）。`Comment.blocks` 复用共享块读取器，按序保留段落、表格和范围标记。
 - 正文、单元格、页眉页脚与批注的 `BodyBlock`，以及段落、超链接与简单域的 `ParagraphContent`，按原层级收录 `commentRangeStart` 和 `commentRangeEnd`。可选 `displacedByCustomXml` 仅接受 `next` 或 `prev`。`RunContent` 收录带编号的 `commentReference` 和无编号的 `annotationRef`。保留单边范围及页眉页脚中的标记（04、05、10），不配对或移动锚点。门面块视图跳过标记，文本投影不为标记增加字符。
-- `Paragraph.paraId`、`textId` 只取 `w14` 属性。它们与扩展中的段落和持久标识均按 `ST_LongHexNumber` 校验八位十六进制，保留前导零与大小写。按第 2 级采用 XSD 词法，不额外收窄标识数值范围（实测聚焦关联和非法词法，数值边界未实测）。缺少批注编号、非法段落标识立即抛宿主错误（13、14）。
+- `Paragraph.paraId`、`textId` 只取 `w14` 属性。它们与扩展中的段落和持久标识均按 `ST_LongHexNumber` 校验八位十六进制，保留前导零与大小写。缺少批注编号、非法段落标识立即抛宿主错误（13、14）。
+- [MS-DOCX §2.6.2.3–§2.6.2.4](../../research/docx/comments.md#现代批注扩展) 正文要求声明 `w14:textId` 时同时声明 `w14:paraId`，XSD 独立声明两个属性，未约束两者同时出现。按[第 2 级](../architecture.md#part-model-校验宽严分级)采用较宽的 XSD 约束，允许单独声明 `w14:textId`，保留 `paraId` 为 `undefined`，不记诊断，也不额外收窄标识数值范围。已有 Word 实验聚焦标识关联和非法词法，单独声明 `w14:textId` 与数值边界均未实测。
 - `CommentsExtendedPart.entries` 读取 `w15:commentsEx/w15:commentEx` 的必填 `paraId`、可选 `paraIdParent` 和 `done`。前两者分别指向本批注和父批注的末段。区分省略、显式假与显式真，不从父项推导状态（03、11）。
-- `CommentsIdsPart.entries` 读取 `w16cid:commentsIds/w16cid:commentId` 的必填 `paraId` 和 `durableId`。`CommentsExtensiblePart.entries` 读取 `w16cex:commentsExtensible/w16cex:commentExtensible` 的必填 `durableId`、可选 `dateUtc` 和 `intelligentPlaceholder`。日期均校验 `xsd:dateTime`，保留原时区写法，不在 `date` 和 `dateUtc` 间换算。根末尾与单条内各允许一个 `w16cex:extLst`，跳过载荷，可经 `xmlDocument()` 查看。
+- `CommentsIdsPart.entries` 读取 `w16cid:commentsIds/w16cid:commentId` 的必填 `paraId` 和 `durableId`。`CommentsExtensiblePart.entries` 读取 `w16cex:commentsExtensible/w16cex:commentExtensible` 的必填 `durableId`、可选 `dateUtc` 和 `intelligentPlaceholder`。日期均校验 `xsd:dateTime`，保留原时区写法，不在 `date` 和 `dateUtc` 间换算。
+- `CommentsExtensiblePart.extLst` 和 `CommentExtensible.extLst` 分别保留根末尾和单条内的 `w16cex:extLst`，各至多一个。省略为 `undefined`，显式空列表为 `[]`。每个直属 `w16:ext` 按声明顺序保留为 `UnknownExtension`（`type: 'unknown'`、可选的 `w16:uri` 和 `node`）。`XmlReader.readNode()` 截取整个 `w16:ext` 为独立的 `XmlNode`，保留命名空间上下文和载荷，无需构建整份 Part 的 XML Tree。
 - `PeoplePart.people` 读取 `w15:people/w15:person`，必填 `author`，至多一个 `presenceInfo`，出现时必填 `providerId` 与 `userId`。不限制提供方枚举。各 Part 均不检查作者匹配、引用目标、回复链或回复上的占位开关（11、12）。
 
 ## 4. 已确认的 Facade 契约

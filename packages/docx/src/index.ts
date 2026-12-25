@@ -227,6 +227,7 @@ export type {
     CommentIdEntry,
     CommentsExtensiblePart,
     CommentExtensible,
+    UnknownExtension,
     PeoplePart,
     Person,
 } from './parts/comments/model.js';

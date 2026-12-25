@@ -1,3 +1,4 @@
+import type { XmlNode } from '@ooxml-inspector/xml';
 import type { XmlPartModel } from '../../common/namespace.js';
 import type { BodyBlock } from '../shared/block.js';
 
@@ -42,9 +43,18 @@ export interface CommentIdEntry {
     readonly durableId: string;
 }
 
-/** w16cex:commentsExtensible。根和条目中的扩展列表可经 XML Tree 检查。 @public */
+/** w16:ext。保留可选的 w16:uri 和含完整载荷的独立节点。 @public */
+export interface UnknownExtension {
+    readonly type: 'unknown';
+    readonly uri: string | undefined;
+    readonly node: XmlNode;
+}
+
+/** w16cex:commentsExtensible。按声明顺序保留批注扩展属性。 @public */
 export interface CommentsExtensiblePart extends XmlPartModel {
     readonly entries: readonly CommentExtensible[];
+    /** 根末尾的 w16cex:extLst，显式空列表为 []。 */
+    readonly extLst?: readonly UnknownExtension[];
 }
 
 /** w16cex:commentExtensible。按持久标识声明的扩展属性。 @public */
@@ -52,6 +62,8 @@ export interface CommentExtensible {
     readonly durableId: string;
     readonly dateUtc?: string;
     readonly intelligentPlaceholder?: boolean;
+    /** 本条批注的 w16cex:extLst，显式空列表为 []。 */
+    readonly extLst?: readonly UnknownExtension[];
 }
 
 /** w15:people。按声明顺序保留人员。 @public */

@@ -2,7 +2,7 @@ const MAX_UNSIGNED_LONG = '18446744073709551615';
 const MEASURE = /^-?[0-9]+(?:\.[0-9]+)?(?:mm|cm|in|pt|pc|pi)$/;
 
 /** 只裁剪 XML 1.0 的四个空白字符。 */
-function trimXmlWs(raw: string): string {
+export function trimXmlWs(raw: string): string {
     let start = 0;
     let end = raw.length;
     const ws = ' \t\r\n';

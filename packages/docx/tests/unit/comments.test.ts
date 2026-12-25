@@ -78,6 +78,17 @@ describe('批注与现代线程批注的单 Part 声明', () => {
         expect(last.paragraph.textId).toBeUndefined();
     });
 
+    it('单独声明 w14:textId 时保留原值，不补段落标识或记录诊断', () => {
+        const part = comments(
+            '<x:comment x:id="1" x:author="甲"><x:p p:textId="00aA0001"/></x:comment>',
+        );
+        const block = part.comments[0]?.blocks[0];
+        if (block?.type !== 'paragraph') throw new Error('缺少批注段落');
+        expect(block.paragraph.textId).toBe('00aA0001');
+        expect(block.paragraph.paraId).toBeUndefined();
+        expect(part.diagnostics).toEqual([]);
+    });
+
     it('回复指向末段，完成状态区分省略、假和真，保留未解析的标识', () => {
         expect(
             extended(`<x:commentEx x:paraId="11111111" x:done="1"/>
@@ -93,12 +104,12 @@ describe('批注与现代线程批注的单 Part 声明', () => {
         ]);
     });
 
-    it('按持久标识读取日期和占位开关，跳过两层扩展列表并保留 XML', () => {
-        const ext = '<x:extLst><e:ext e:uri="urn:test"><x:commentExtensible/></e:ext></x:extLst>';
+    it('按持久标识读取日期和占位开关，两层扩展列表均可省略', () => {
         const part =
-            extensible(`<x:commentExtensible x:durableId="12345678" x:dateUtc="2025-01-02T03:04:00Z" x:intelligentPlaceholder="0">${ext}</x:commentExtensible>
+            extensible(`<x:commentExtensible x:durableId="12345678" x:dateUtc="2025-01-02T03:04:00Z" x:intelligentPlaceholder="0"/>
             <x:commentExtensible x:durableId="22222222" x:intelligentPlaceholder="on"/>
-            <x:commentExtensible x:durableId="33333333"/>${ext}`);
+            <x:commentExtensible x:durableId="33333333"/>`);
+        expect(part.extLst).toBeUndefined();
         expect(part.entries).toStrictEqual([
             {
                 durableId: '12345678',
@@ -108,7 +119,37 @@ describe('批注与现代线程批注的单 Part 声明', () => {
             { durableId: '22222222', intelligentPlaceholder: true },
             { durableId: '33333333' },
         ]);
-        expect(part.xmlDocument().findFirst('ext', W16_NS)?.attr('uri', W16_NS)).toBe('urn:test');
+    });
+
+    it('根与条目各自区分空扩展列表和省略', () => {
+        const part =
+            extensible(`<x:commentExtensible x:durableId="12345678"><x:extLst/></x:commentExtensible>
+            <x:commentExtensible x:durableId="22222222"/><x:extLst/>`);
+        expect(part.extLst).toEqual([]);
+        expect(part.entries[0]?.extLst).toEqual([]);
+        expect(part.entries[1]?.extLst).toBeUndefined();
+    });
+
+    it('两层未知扩展按序保留 w16:uri 与独立的完整节点', () => {
+        const entry = '<e:ext e:uri="urn:entry"><x:commentExtensible/></e:ext>';
+        const first = '<e:ext e:uri="urn:first"><p:data>甲&amp;乙</p:data></e:ext>';
+        const second = '<e:ext uri="ignored" x:uri="ignored"><p:other/></e:ext>';
+        const part = extensible(`<x:commentExtensible x:durableId="12345678">
+            <x:extLst>${entry}</x:extLst>
+        </x:commentExtensible><x:extLst>${first}${second}</x:extLst>`);
+        const extensions = part.entries[0]?.extLst;
+        expect(extensions).toMatchObject([{ type: 'unknown', uri: 'urn:entry' }]);
+        expect(extensions?.[0]?.node.rawStr()).toBe(entry);
+        expect(extensions?.[0]?.node.parent).toBeUndefined();
+        expect(part.extLst).toMatchObject([
+            { type: 'unknown', uri: 'urn:first' },
+            { type: 'unknown', uri: undefined },
+        ]);
+        expect(part.extLst?.map(({ node }) => node.rawStr())).toEqual([first, second]);
+        const node = part.extLst?.[0]?.node;
+        expect(node?.parent).toBeUndefined();
+        expect(node?.child('data', W14_NS)?.text()).toBe('甲&乙');
+        expect(part.xmlDocument().findFirst('ext', W16_NS)?.rawStr()).toBe(entry);
     });
 
     it('人员可重名，允许空字符串和自定义提供方', () => {
@@ -170,6 +211,7 @@ describe.each([
             '<x:commentExtensible x:durableId="12345678" x:intelligentPlaceholder="yes"/>',
             '<x:extLst/><x:commentExtensible x:durableId="12345678"/>',
             '<x:extLst/><x:extLst/>',
+            '<x:extLst><e:other/></x:extLst>',
             '<x:commentExtensible x:durableId="12345678"><x:extLst/><x:extLst/></x:commentExtensible>',
         ],
     ],

@@ -1,12 +1,19 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { type XmlReader, type XmlStartTag, readXmlBytes } from '@ooxml-inspector/xml';
-import { W15_NS, W16CEX_NS, W16CID_NS } from '../../common/namespace.js';
+import { W15_NS, W16CEX_NS, W16CID_NS, W16_NS } from '../../common/namespace.js';
 import { createXmlPartBase } from '../../common/part-base.js';
-import { parseDateTime, parseDecimalId, parseLongHex, parseOnOff } from '../../common/xml-attr.js';
+import {
+    parseDateTime,
+    parseDecimalId,
+    parseLongHex,
+    parseOnOff,
+    trimXmlWs,
+} from '../../common/xml-attr.js';
 import type { DocxErrorCode } from '../../errors.js';
 import { readBlockContainer } from '../shared/block.js';
 import {
     type WordHost,
+    invalid,
     optional,
     readEmpty,
     readSequence,
@@ -24,7 +31,20 @@ import type {
     CommentsPart,
     PeoplePart,
     Person,
+    UnknownExtension,
 } from './model.js';
+
+/** w16cex:extLst 的子元素及其 uri 属性属于 w16 命名空间。 */
+function readExtLst(r: XmlReader, host: WordHost): readonly UnknownExtension[] {
+    const extensions: UnknownExtension[] = [];
+    r.readChildren((tag) => {
+        if (tag.namespace !== W16_NS) return;
+        if (tag.name !== 'ext') invalid(host, `Unexpected <w16:${tag.name}> in <w16cex:extLst>`);
+        const uri = optional(host, tag, 'uri', trimXmlWs, W16_NS);
+        extensions.push({ type: 'unknown', uri, node: r.readNode() });
+    });
+    return extensions;
+}
 
 /** 五种根均以有序的重复条目开头。仅 commentsExtensible 另允许末尾的 extLst。 */
 function parseList<T>(
@@ -39,6 +59,7 @@ function parseList<T>(
     return readXmlBytes(bytes, (r) => {
         const { host } = readWordRoot(r, part.path, root, errorCode, ns);
         const entries: T[] = [];
+        let extLst: CommentsExtensiblePart['extLst'];
         readSequence(
             r,
             host,
@@ -46,10 +67,11 @@ function parseList<T>(
             ns === W16CEX_NS ? [item, 'extLst'] : [item],
             (tag) => {
                 if (tag.name === item) entries.push(read(r, host, tag));
+                else extLst = readExtLst(r, host);
             },
             { complete: true, repeatable: [item] },
         );
-        return { base: createXmlPartBase(part, bytes, host.ctx), entries };
+        return { base: createXmlPartBase(part, bytes, host.ctx), entries, extLst };
     });
 }
 
@@ -126,16 +148,27 @@ function readCommentExtensible(r: XmlReader, host: WordHost, tag: XmlStartTag): 
     const durableId = required(host, tag, 'durableId', parseLongHex);
     const dateUtc = optional(host, tag, 'dateUtc', parseDateTime);
     const intelligentPlaceholder = optional(host, tag, 'intelligentPlaceholder', parseOnOff);
-    readSequence(r, host, tag.name, ['extLst'], () => r.skipElement(), { complete: true });
+    let extLst: CommentExtensible['extLst'];
+    readSequence(
+        r,
+        host,
+        tag.name,
+        ['extLst'],
+        () => {
+            extLst = readExtLst(r, host);
+        },
+        { complete: true },
+    );
     return {
         durableId,
         ...(dateUtc !== undefined && { dateUtc }),
         ...(intelligentPlaceholder !== undefined && { intelligentPlaceholder }),
+        ...(extLst !== undefined && { extLst }),
     };
 }
 
 export function parseCommentsExtensiblePart(part: Part): CommentsExtensiblePart {
-    const { base, entries } = parseList(
+    const { base, entries, extLst } = parseList(
         part,
         'INVALID_COMMENTS_EXTENSIBLE',
         W16CEX_NS,
@@ -143,7 +176,7 @@ export function parseCommentsExtensiblePart(part: Part): CommentsExtensiblePart 
         'commentExtensible',
         readCommentExtensible,
     );
-    return { ...base, entries };
+    return { ...base, entries, ...(extLst !== undefined && { extLst }) };
 }
 
 function readPerson(r: XmlReader, host: WordHost, tag: XmlStartTag): Person {
