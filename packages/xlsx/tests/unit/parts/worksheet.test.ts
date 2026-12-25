@@ -3202,25 +3202,24 @@ describe('工作表区域声明的兼容写法', () => {
             ),
         );
     }
-    it.each(['2:3', 'A:A', '$A$2:$A$3'])('方案与合并计算的 %s 保留原文，各自决定诊断', (ref) => {
+    it.each(['2:3', 'A:A', '$A$2:$A$3'])('方案与合并计算的 %s 保留原文，不记诊断', (ref) => {
         const part =
             read(`<scenarios sqref="${ref}"><scenario name="S"><inputCells r="A2" val="1"/></scenario></scenarios>
             <dataConsolidate><dataRefs><dataRef sheet="S" ref="${ref}"/></dataRefs></dataConsolidate>`);
         expect(part.scenarios?.sqref).toBe(ref);
         expect(part.dataConsolidate?.dataRefs?.items[0]?.ref).toBe(ref);
-        const expected = [
-            { code: 'INVALID_VALUE', element: 'scenarios', attribute: 'sqref', rawValue: ref },
-        ];
-        if (!ref.includes('$'))
-            expected.push({
-                code: 'INVALID_VALUE',
-                element: 'dataRef',
-                attribute: 'ref',
-                rawValue: ref,
-            });
-        expect(part.diagnostics).toMatchObject(expected);
+        expect(part.diagnostics).toEqual([]);
+    });
+    it('混合区域接受 XML 空白，条件格式仍可读取用不间断空格分隔的显式端点', () => {
+        for (const sqref of ['A1&#9;B:B&#10;$C$2&#13;2:2', 'A1&#160;$B$2']) {
+            const part = read(
+                `<conditionalFormatting sqref="${sqref}"><cfRule priority="1"/></conditionalFormatting>`,
+            );
+            expect(part.diagnostics).toEqual([]);
+        }
     });
     it.each([
+        '<conditionalFormatting sqref="A1&#160;B:B"><cfRule priority="1"/></conditionalFormatting>',
         '<conditionalFormatting sqref="B2:B3 ???"><cfRule priority="1"/></conditionalFormatting>',
         '<mergeCells><mergeCell ref="B:B"/></mergeCells>',
         '<mergeCells><mergeCell ref="1:2"/></mergeCells>',
@@ -3241,23 +3240,20 @@ describe('工作表标准 sqref 的整行与整列简写', () => {
         return `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/>${blocks.join('')}</worksheet>`;
     }
     it.each(['B:B', '3:5', ' A1  B:B 3:5 ', '$A$2:$A$4', 'B:B $A$2:$A$4'])(
-        '保留 %s，每个元素只诊断一次',
+        '保留 %s，不记诊断',
         (sqref) => {
             const ws = parseWorksheetPart(makeWorksheetPart(xml(sqref)));
             expect(ws.protectedRanges?.[0]?.sqref).toBe(sqref);
             expect(ws.dataValidations?.dataValidations[0]?.sqref).toBe(sqref);
             expect(ws.ignoredErrors?.[0]?.sqref).toBe(sqref);
-            expect(ws.diagnostics).toMatchObject(
-                elements.map((element) => ({
-                    code: 'INVALID_VALUE',
-                    path: ws.path,
-                    element,
-                    attribute: 'sqref',
-                    rawValue: sqref,
-                })),
-            );
+            expect(ws.diagnostics).toEqual([]);
         },
     );
+    it.each(elements)('%s 不扩展非 XML 空白的分隔范围', (name) => {
+        expectError(xml('A1&#160;$B$2', [name]), 'INVALID_CELL_REF');
+        const part = parseWorksheetPart(makeWorksheetPart(xml('A1&#160;B:B', [name])));
+        expect(part.diagnostics).toEqual([]);
+    });
     it('完整区域不记诊断', () => {
         expect(
             parseWorksheetPart(makeWorksheetPart(xml('B1:B1048576 A3:XFD5'))).diagnostics,

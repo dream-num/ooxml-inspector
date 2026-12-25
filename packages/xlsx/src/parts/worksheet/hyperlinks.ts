@@ -2,18 +2,16 @@ import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { parseWorksheetRange } from '../../common/cell-ref.js';
 import { getRelTagAttr, isSpreadsheetTag } from '../../common/namespace.js';
-import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
 import { readRevisionUid } from '../shared/revision-uid.js';
-import { warnWorksheetRef } from './ref.js';
 
 /**
  * 工作表超链接定义（对应 `<hyperlink>`，ECMA-376 Part 1 §18.3.1.47）。
  * @public
  */
 export interface Hyperlink {
-    /** 文件声明的区域引用原文（对应 `ST_Ref` 属性 `ref`）。整行、整列简写或绝对标记记录 INVALID_VALUE。 */
+    /** 文件声明的区域引用原文，保留整行、整列简写和绝对标记。 */
     readonly ref: string;
     /** 超链接自身的修订标识（xr:uid），独立于关系编号。 */
     readonly uid: string | undefined;
@@ -27,14 +25,13 @@ export interface Hyperlink {
 /**
  * 流式读取 `<hyperlinks>` 容器节点下的全部 `<hyperlink>` 子元素。
  */
-export function readHyperlinks(r: XmlReader, ctx: PartParseContext): readonly Hyperlink[] {
-    const partPath = ctx.path;
+export function readHyperlinks(r: XmlReader, partPath: string): readonly Hyperlink[] {
     const out: Hyperlink[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'hyperlink')) {
             return;
         }
-        out.push(readHyperlink(child, ctx));
+        out.push(readHyperlink(child, partPath));
     });
     if (out.length === 0) {
         throw new XlsxError(
@@ -46,16 +43,14 @@ export function readHyperlinks(r: XmlReader, ctx: PartParseContext): readonly Hy
     return out;
 }
 
-function readHyperlink(tag: XmlStartTag, ctx: PartParseContext): Hyperlink {
-    const partPath = ctx.path;
+function readHyperlink(tag: XmlStartTag, partPath: string): Hyperlink {
     const rawRef = tag.attr('ref');
     if (rawRef === undefined) {
         throw new XlsxError('INVALID_WORKSHEET', `Missing ref on <hyperlink> in ${partPath}`, {
             path: partPath,
         });
     }
-    const parsed = parseWorksheetRange(rawRef);
-    if (!parsed) {
+    if (parseWorksheetRange(rawRef) === undefined) {
         throw new XlsxError(
             'INVALID_CELL_REF',
             `Invalid ref ${JSON.stringify(rawRef)} on <hyperlink> in ${partPath}`,
@@ -63,7 +58,6 @@ function readHyperlink(tag: XmlStartTag, ctx: PartParseContext): Hyperlink {
         );
     }
 
-    if (parsed.form !== 'a1') warnWorksheetRef(ctx, tag.name, 'ref', rawRef);
     const rawLocation = tag.attr('location');
     const rawTooltip = tag.attr('tooltip');
     const rawDisplay = tag.attr('display');

@@ -28,23 +28,14 @@ function workbookWithSheetData(body: string) {
 
 describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', () => {
     it.each(['A$1:A$1048576', '$A$1:$B$5 C$2:$D$4', 'A1  B$2 C3'])(
-        '条件格式保留 %s 原文并按属性聚合一条诊断',
+        '条件格式保留 %s 原文且不记诊断',
         (sqref) => {
             const wb = workbookWithSheetData(
                 `<conditionalFormatting sqref="${sqref}"><cfRule priority="1"/></conditionalFormatting>`,
             );
             const part = wb.worksheetAt(0)?.parts.worksheet;
             expect(part?.conditionalFormattings[0]?.sqref).toBe(sqref);
-            expect(part?.diagnostics).toEqual([
-                {
-                    code: 'INVALID_VALUE',
-                    path: '/xl/worksheets/sheet1.xml',
-                    message: expect.any(String),
-                    element: 'conditionalFormatting',
-                    attribute: 'sqref',
-                    rawValue: sqref,
-                },
-            ]);
+            expect(part?.diagnostics).toEqual([]);
             expect(wb.diagnostics()).toEqual(part?.diagnostics);
         },
     );

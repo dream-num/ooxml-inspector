@@ -285,7 +285,7 @@ export class FCell {
 
 `ws.mergedRanges()` 按需把各合并区域的原文解析为 `FRange`。合并区域和超链接的坐标去掉绝对标记，并展开各自支持的简写。例如单行合并 `1:1` 对应 `A1:XFD1`，整列超链接 `B:B` 对应 `B1:B1048576`。超链接和传统批注通过规范化坐标查找，原文可从各自的 `partModel.ref` 读取。`ws.table()` 和 `cell.table()` 直接返回 `TablePart`，其 `ref` 仍为表格声明原文。文件中的超链接关系或批注作者索引无效时，错误上下文的 `cellRef` 保留文件中的拼写。
 
-`ws.range(ref)` 接受当前工作表内的单个 A1 地址或矩形区域。列字母不区分大小写，每个端点的列名和行号前都可各带一个 `$`。`$A$1` 返回的 `FRange.ref` 为 `A1`，`$A$1:$C$5`、`$A1:C$5` 和 `a$1:$c5` 均为 `A1:C5`。可直接传入[透视缓存来源](../../../research/xlsx/pivot-cache-definition.md#更改来源引用)的 `ref` 或[条件格式](../../../research/xlsx/worksheet/auto-filter-cf.md#条件格式区域的绝对标记)的单个显式 A1 区域，查询保留 Part Model 原文和诊断。
+`ws.range(ref)` 接受当前工作表内的单个 A1 地址或矩形区域。列字母不区分大小写，每个端点的列名和行号前都可各带一个 `$`。`$A$1` 返回的 `FRange.ref` 为 `A1`，`$A$1:$C$5`、`$A1:C$5` 和 `a$1:$c5` 均为 `A1:C5`。可直接传入[透视缓存来源](../../../research/xlsx/pivot-cache-definition.md#更改来源引用)的 `ref` 或[条件格式](../../../research/xlsx/worksheet/auto-filter-cf.md#条件格式区域的绝对标记)的单个显式 A1 区域，查询不改写 Part Model 原文。
 
 两种 `ws.range()` 重载的起止坐标都须在 `A1:XFD1048576` 内且行列均不倒置。错位或重复的 `$`、工作表前缀、定义名称、整行整列简写和多区域列表均抛出 `INVALID_CELL_REF`。`ws.cell(ref)` 和 `range.contains(ref)` 仍只接受不带 `$` 的单格地址。
 

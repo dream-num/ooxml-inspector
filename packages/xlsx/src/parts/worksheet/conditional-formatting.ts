@@ -172,7 +172,7 @@ export interface CfRule {
  */
 export interface ConditionalFormatting {
     readonly pivot: boolean | undefined;
-    /** 区域列表原文，含整行、整列简写或绝对标记时记录一次 INVALID_VALUE。 */
+    /** 区域列表原文，保留整行、整列简写和绝对标记。 */
     readonly sqref: string | undefined;
     readonly cfRules: readonly CfRule[];
     readonly extLst: readonly UnknownExtension[];
@@ -244,7 +244,7 @@ export function readConditionalFormatting(
     const partPath = ctx.path;
     const rawSqref = tag.attr('sqref');
     if (rawSqref !== undefined) {
-        validateWorksheetSqref(rawSqref, tag.name, ctx);
+        validateWorksheetSqref(rawSqref, tag.name, partPath);
     }
 
     const pivot = parseOptionalBool(tag.attr('pivot'), 'conditionalFormatting', 'pivot', partPath);

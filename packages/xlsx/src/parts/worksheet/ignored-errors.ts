@@ -11,7 +11,7 @@ import { readWorksheetSqref } from './sqref.js';
  * @public
  */
 export interface IgnoredError {
-    /** 区域列表原文，含整行、整列简写或绝对标记时记录一次 INVALID_VALUE。 */
+    /** 区域列表原文，保留整行、整列简写和绝对标记。 */
     readonly sqref: string;
     readonly evalError: boolean | undefined;
     readonly twoDigitTextYear: boolean | undefined;
@@ -48,7 +48,7 @@ export function readIgnoredErrors(r: XmlReader, ctx: PartParseContext): readonly
 
 function readIgnoredError(tag: XmlStartTag, ctx: PartParseContext): IgnoredError {
     const partPath = ctx.path;
-    const sqref = readWorksheetSqref(tag, ctx);
+    const sqref = readWorksheetSqref(tag, partPath);
 
     return {
         sqref,
