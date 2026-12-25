@@ -210,7 +210,7 @@ flowchart TB
 [文档属性](../../research/pptx/doc-props.md)由包根关系定位。扩展属性匹配 Transitional 的 `extended-properties` 和 Strict 的 `extendedProperties`，自定义属性匹配 `custom-properties` 和 `customProperties`。仅匹配各自完整的关系 URI，不猜文件路径。两个 Part 分别按根命名空间选择同版的 `vt` 命名空间。
 
 - `ExtendedPropertiesPart` 保留 27 个原名字段，顺序不限，不接受重复项。省略为 `undefined`，显式空字符串为 `''`。按声明读取 `Slides`、`Notes` 等计数，不与实际页数核对。`HeadingPairs` 和 `HLinks` 保留 `variant` 向量，`TitlesOfParts` 保留 `lpstr` 向量，不解释本地化组名。`DigSig` 保留去除 XML 空白的 Base64 字符串。
-- `CustomPropertiesPart.properties` 按文档顺序返回 `CustomProperty`，允许空列表。按正文要求校验 `fmtid` 的 GUID 格式与 `pid` 的范围（2–2147483647），拒绝重复的 `(fmtid, pid)`。保留可选的 `name` 和 `linkTarget`，不解析链接。每项恰有一个变体值，不允许直接包装 `vt:variant`。
+- `CustomPropertiesPart.properties` 按文档顺序返回 `CustomProperty`，允许空列表。校验 `fmtid` 的 GUID 格式，按正文要求校验 `pid` 的范围（2–2147483647）并拒绝重复的 `(fmtid, pid)`。保留可选的 `name` 和 `linkTarget`，不解析链接。每项恰有一个变体值，不允许直接包装 `vt:variant`。
 - 两者共用包内的 `DocPropVariant` 读取器。向量与数组校验基元类型、元素数量和边界，保留嵌套结构，递归深度限制为 32。`i8` 和 `ui8` 以十进制字符串返回，`decimal` 保留去掉首尾 XML 空白的十进制文本，`r4` 按单精度读取。日期时间保留原有时区和精度。
 
 ## 4. 错误边界（`PptxError` 与下层错误透出）
@@ -218,7 +218,7 @@ flowchart TB
 - **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` / `diagramData()` / `diagramDrawings()` / `diagramLayouts()` / `diagramColors()` / `diagramQuickStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` / `themeOverride()` / `slideLayoutThemeOverride()` / `notesSlideThemeOverride()` / `chartThemeOverride()` / `notesMasterTheme()` / `handoutMasterTheme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `chartStyle()` / `chartColorStyle()` / `chartDrawing()` / `chartExternalData()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
 - **包装内部 DrawingML 错误**：嵌入字体属性、传统批注的位置、现代批注的位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、扩展参考线的颜色与位置、视图属性中的几何值、演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
 - **单 Part 领域错误**：各 PresentationML Part 的关系异常（缺失目标、外部目标、类型不符、多条单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `PptxError('INVALID_<PART>')`（完整错误码定义见 [packages/pptx/src/errors.ts](../../../packages/pptx/src/errors.ts)；画布对象关系解引用错误见 [facade.md](./facade.md#4-关系解引用与错误边界)）。
-- **文档属性**。扩展属性和自定义属性分别使用 `INVALID_EXTENDED_PROPERTIES` 与 `INVALID_CUSTOM_PROPERTIES`。同类包根关系重复（含两种 URI 并存）或指向外部时报告 `/_rels/.rels`。缺失目标时报告解析出的目标路径，无法取得时报告 `/_rels/.rels`。结构与词法错误报告所属 Part 路径，XML 语法错误原样透出 `XmlError`。
+- **文档属性**：扩展属性和自定义属性分别使用 `INVALID_EXTENDED_PROPERTIES` 与 `INVALID_CUSTOM_PROPERTIES`。同类包根关系重复（含两种 URI 并存）或指向外部时报告 `/_rels/.rels`。缺失目标时报告解析出的目标路径，无法取得时报告 `/_rels/.rels`。结构与词法错误报告所属 Part 路径。
 - **非单 Part 1:1 的特例错误码**：
 
 | `PptxError.code` | 触发条件 |

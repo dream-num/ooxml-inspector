@@ -352,4 +352,25 @@ describe.each([app, custom])('包根关系与错误边界 $method', (model) => {
         expect(load()).toBe(result);
         expect(read).toHaveBeenCalledTimes(3);
     });
+
+    it('允许 mc:Ignorable、可忽略命名空间属性与 xml:space，仍拒绝未知无命名空间属性', () => {
+        const mcAttrs =
+            'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x="urn:example:ignorable" mc:Ignorable="x" x:flag="1"';
+        const body =
+            model.method === 'extendedProperties'
+                ? '<Company xml:space="preserve"> Acme </Company>'
+                : '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="Note" x:tag="v"><vt:lpwstr xml:space="preserve"> hi </vt:lpwstr></property>';
+        const xml = `<Properties xmlns="${transitional}/${model.kind}" xmlns:vt="${transitional}/docPropsVTypes" ${mcAttrs}>${body}</Properties>`;
+        const parsed = model.parse(part(xml));
+        if ('Company' in parsed) {
+            expect(parsed.Company).toBe(' Acme ');
+        } else {
+            expect(parsed.properties[0]?.value).toEqual({ type: 'lpwstr', value: ' hi ' });
+        }
+
+        const badXml = `<Properties xmlns="${transitional}/${model.kind}" unexpected="1"/>`;
+        expect(() => model.parse(part(badXml))).toThrow(
+            expect.objectContaining({ name: 'PptxError', code: model.code }),
+        );
+    });
 });

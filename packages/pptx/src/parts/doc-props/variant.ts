@@ -100,7 +100,7 @@ export interface DocPropVstream {
 
 /**
  * 文档属性 Variant Types 忠实只读联合类型（ECMA-376 Part 1 §22.4）。
- * 64 位整数（`i8` / `ui8`）与 `decimal` 保留规范化十进制字符串以避免 IEEE 754 精度损失。
+ * 64 位整数（`i8` / `ui8`）保留规范化十进制字符串，`decimal` 保留去除首尾 XML 空白后的十进制文本，以避免 IEEE 754 精度损失。
  * @public
  */
 export type DocPropVariant =
@@ -261,7 +261,7 @@ export function parseStrictBoolean(
     );
 }
 
-/** 只允许当前元素声明的无命名空间属性。 */
+/** 仅拒绝未声明的无命名空间属性，允许 `mc:Ignorable`、`xml:space` 等带命名空间属性。 */
 export function assertAttributes(
     tag: XmlStartTag,
     errorCode: DocPropErrorCode,
@@ -269,7 +269,10 @@ export function assertAttributes(
     allowed: readonly string[] = [],
 ): void {
     for (const attr of tag.attrs()) {
-        if (attr.namespace !== undefined || !allowed.includes(attr.name)) {
+        if (attr.namespace !== undefined) {
+            continue;
+        }
+        if (!allowed.includes(attr.name)) {
             throw new PptxError(
                 errorCode,
                 `Unexpected attribute ${attr.name} on <${tag.name}> in ${partPath}`,

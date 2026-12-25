@@ -52,7 +52,7 @@
 | 5 | Reviewed | `vt:bool` | `true` |
 | 6 | ReviewDate | `vt:filetime` | `2026-06-15T12:00:00Z` |
 
-PowerPoint 打开时未显示修复对话框。重存后，五个 `property` 的 `fmtid`、`pid`、名称、变体类型及值均原样保留。包根的 `custom-properties` 关系编号规范化为 `Id="rId5"`。
+PowerPoint 打开时未显示修复对话框。重存后，五个 `property` 的 `fmtid`、`pid`、名称、变体类型及值均原样保留，包根的 `custom-properties` 关系编号为 `Id="rId5"`。
 
 ## 未实测范围
 
