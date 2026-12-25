@@ -6,7 +6,7 @@
 
 Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，也不向 Part Model 回写派生状态。
 
-- **只暴露规范与实测依据明确的语义**：补全 ECMA-376 定义的默认值（`FPresentation.firstSlideNum`、`FSlide.hidden`、五类可视化对象的 `hidden` 及 `FShape.isTextBox`），提供单 `<a:txBody>` 纯文本转换（`FShape.text()` 与重导出的 `drawingTextBodyToPlainText`），并按需解引用画布对象上的图片、图表与内容部件关系。
+- **只暴露规范与实测依据明确的语义**：补全 ECMA-376 定义的默认值（`FPresentation.firstSlideNum`、`FSlide.hidden`、五类可视化对象的 `hidden`、`FShape.isTextBox` 与表格单元格的跨度和合并标志），提供形状与单元格的纯文本转换（`FShape.text()` 和 `FTableCell.text()` 均复用 `drawingTextBodyToPlainText`），并按需解引用画布对象上的图片、图表与内容部件关系。
 - **保留组合层级**：`FSlide.objects()` 与 `FGroupShape.children()` 按 `<p:spTree>` / `<p:grpSp>` 声明顺序返回树形结构，不隐式拍平嵌套组合（组合内部坐标位于组合自身的 `chOff` / `chExt` 坐标系下）。`FSlide.shapes()` 与 `FSlide.pictures()` 是直接顶层对象的显式子集投影。
 - **三层下钻入口**：Part 级下钻统一经 `.parts`，元素级下钻统一经 `.partModel`，XML Tree 与 OPC 容器经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
 
@@ -264,6 +264,9 @@ export class FGraphicFrame {
 
     /** 仅解引用扩展图表，标准图表与表格返回 undefined。 */
     chartEx(): ChartExPart | undefined;
+
+    /** 按需包装并缓存当前框架内的表格。 */
+    table(): FTable | undefined;
 }
 
 export class FContentPart {
@@ -275,6 +278,46 @@ export class FContentPart {
     targetPart(): Part;
 }
 ```
+
+### 3.5 图形框内的表格
+
+仅通过 `FGraphicFrame.table()` 读取当前框架的 `partModel.graphic.table`，未声明表格时返回 `undefined`。组合内的图形框经 `FGroupShape.children()` 访问。表格、直属行数组与各行的直属单元格数组分别在首次访问时创建并缓存，不读取其他 Part。
+
+```ts
+export class FTable {
+    readonly rowCount: number;
+    readonly colCount: number;
+    readonly tableStyleId: string | undefined;
+    readonly partModel: DrawingTable;
+
+    rows(): readonly FTableRow[];
+    cell(rowIndex: number, colIndex: number): FTableCell | undefined;
+}
+
+export class FTableRow {
+    readonly index: number;
+    readonly height: DrawingCoordinate;
+    readonly partModel: DrawingTableRow;
+
+    cells(): readonly FTableCell[];
+}
+
+export class FTableCell {
+    readonly rowIndex: number;
+    readonly colIndex: number;
+    readonly gridSpan: number;
+    readonly rowSpan: number;
+    readonly hMerge: boolean;
+    readonly vMerge: boolean;
+    readonly partModel: DrawingTableCell;
+
+    text(): string | undefined;
+}
+```
+
+- `rowCount` 取 `tr.length`，`colCount` 取 `tblGrid.length`，均可为零。行高原样保留 `tr.h` 的 EMU 数值或带单位的量值。`tableStyleId` 只取 `tblPr?.tableStyleId`，不解析样式。首行、条带等开关经 `partModel.tblPr` 读取。
+- `rows()` 和 `cells()` 按文档顺序保留每个 `tr` 和 `tc`，包括合并区域的延续格。行列索引从 0 开始。`cell(r, c)` 返回与 `rows()[r]?.cells()[c]` 相同的实例，非整数、负数、超出行数或网格列数、行内缺格时返回 `undefined`。不按跨度拆分单元格或回溯到合并起点。
+- 依据 [DrawingML 表格规范与重存实测](../../research/drawingml/main/table.md)，`gridSpan`、`rowSpan` 仅在省略时补 1，保留显式零值。`hMerge`、`vMerge` 仅在声明为真时为 `true`。原始省略状态保留在 `partModel`。`text()` 仅读取当前格的 `txBody`，未声明时返回 `undefined`，单个空段落返回空字符串。
 
 ## 4. 关系解引用与错误边界
 

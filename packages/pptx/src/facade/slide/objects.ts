@@ -31,6 +31,7 @@ import type {
     ShapeObject,
     ShapeTreeObject,
 } from '../../parts/common-slide/index.js';
+import { FTable } from './table.js';
 
 const chartExNamespaces = [
     DRAWINGML_CHART_EX_NS,
@@ -198,6 +199,7 @@ export class FGraphicFrame extends VisualObject<GraphicFrameObject> {
     readonly kind = 'graphicFrame' as const;
     readonly transform: DrawingTransform2D;
     readonly graphicUri: string;
+    private cachedTable: FTable | undefined;
 
     /** @internal */
     constructor(
@@ -220,6 +222,14 @@ export class FGraphicFrame extends VisualObject<GraphicFrameObject> {
     chartEx(): ChartExPart | undefined {
         const { chartExRId } = this.partModel.graphic;
         return chartExRId === undefined ? undefined : this.loadChartEx(chartExRId);
+    }
+
+    /** 按需包装并缓存当前框架内的表格，未声明表格时返回 undefined。 */
+    table(): FTable | undefined {
+        const { table } = this.partModel.graphic;
+        if (table === undefined) return undefined;
+        this.cachedTable ??= new FTable(table);
+        return this.cachedTable;
     }
 }
 
