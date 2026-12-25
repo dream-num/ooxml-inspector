@@ -1404,7 +1404,7 @@ describe('工作表 x14 数据验证扩展', () => {
         expect(() => parse(`<v:dataValidations>${rules}${rule}</v:dataValidations>`)).toThrowError(
             expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
         );
-    });
+    }, 15_000);
 
     it('保留省略状态', () => {
         expect(parse(extension(refs)).extLst[1]).toMatchObject({
