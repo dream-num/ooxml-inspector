@@ -617,7 +617,7 @@ describe('integration: XLSX fixtures', () => {
         files[path] = strToU8(modified.replace('xr2:uid=', 'unbound:uid='));
         expect(
             () => openWorkbook(zipSync(files)).worksheet('Report')?.parts.worksheet,
-        ).toThrowError(/unbound/i);
+        ).toThrowError(expect.objectContaining({ code: 'MALFORMED_XML' }));
     });
 
     it('区分迷你图的组级日期轴、跨表数据源和本表目标', () => {

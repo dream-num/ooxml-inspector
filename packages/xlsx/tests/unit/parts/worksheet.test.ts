@@ -1266,6 +1266,7 @@ describe('工作表 x14 迷你图', () => {
         group(uid.toLowerCase()),
         group(uid) + group(),
         group() + group(uid),
+        group(uid) + group(uid) + group(),
     ])('拒绝不合法的组、属性或子元素 %#', (body) => {
         expect(() => parse(body)).toThrowError(
             expect.objectContaining({
