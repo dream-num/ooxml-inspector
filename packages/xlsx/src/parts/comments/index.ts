@@ -31,12 +31,13 @@ export type CommentTextHAlign = (typeof TEXT_H_ALIGN)[number];
 export type CommentTextVAlign = (typeof TEXT_V_ALIGN)[number];
 
 /**
- * 传统批注的对象锚点（§18.7.1）。两个端点各自保留实际命名空间。
+ * 传统批注的对象锚点（§18.3.1.1）。两个端点各自保留实际命名空间。
  * @public
  */
 export interface CommentAnchor {
     readonly moveWithCells: boolean | undefined;
     readonly sizeWithCells: boolean | undefined;
+    readonly zOrder: number | undefined;
     readonly from: DrawingMarker & { readonly namespace: string };
     readonly to: DrawingMarker & { readonly namespace: string };
 }
@@ -50,6 +51,7 @@ export interface CommentPr {
     readonly defaultSize: boolean | undefined;
     readonly print: boolean | undefined;
     readonly disabled: boolean | undefined;
+    readonly uiObject: boolean | undefined;
     readonly autoFill: boolean | undefined;
     readonly autoLine: boolean | undefined;
     /** 经 `ST_Xstring` 解码的替代文本，保留显式空串。 */
@@ -59,6 +61,8 @@ export interface CommentPr {
     readonly lockText: boolean | undefined;
     readonly justLastX: boolean | undefined;
     readonly autoScale: boolean | undefined;
+    readonly rowHidden: boolean | undefined;
+    readonly colHidden: boolean | undefined;
     readonly anchor: CommentAnchor;
 }
 
@@ -330,6 +334,14 @@ function readBoolean(tag: XmlStartTag, path: string, name: string): boolean | un
     return value;
 }
 
+function readUnsignedIntAttr(tag: XmlStartTag, path: string, name: string): number | undefined {
+    const raw = tag.attr(name);
+    if (raw === undefined) return undefined;
+    const value = parseXmlToken(raw, parseUnsignedInt);
+    if (value === undefined) throw invalid(path, `Invalid ${name} on <${tag.name}>`);
+    return value;
+}
+
 function readCommentPr(r: XmlReader, tag: XmlStartTag, path: string): CommentPr {
     const bool = (name: string) => readBoolean(tag, path, name);
     const align = <T extends string>(name: string, values: readonly T[]) => {
@@ -345,6 +357,7 @@ function readCommentPr(r: XmlReader, tag: XmlStartTag, path: string): CommentPr 
         defaultSize: bool('defaultSize'),
         print: bool('print'),
         disabled: bool('disabled'),
+        uiObject: bool('uiObject'),
         autoFill: bool('autoFill'),
         autoLine: bool('autoLine'),
         altText: altText === undefined ? undefined : decodeXstring(altText),
@@ -353,6 +366,8 @@ function readCommentPr(r: XmlReader, tag: XmlStartTag, path: string): CommentPr 
         lockText: bool('lockText'),
         justLastX: bool('justLastX'),
         autoScale: bool('autoScale'),
+        rowHidden: bool('rowHidden'),
+        colHidden: bool('colHidden'),
     };
     let anchor: CommentAnchor | undefined;
     r.readChildren((child) => {
@@ -364,6 +379,7 @@ function readCommentPr(r: XmlReader, tag: XmlStartTag, path: string): CommentPr 
         anchor = {
             moveWithCells: readBoolean(child, path, 'moveWithCells'),
             sizeWithCells: readBoolean(child, path, 'sizeWithCells'),
+            zOrder: readUnsignedIntAttr(child, path, 'z-order'),
             ...readAnchorMarkers(r, child, path, 'INVALID_COMMENTS'),
         };
     });

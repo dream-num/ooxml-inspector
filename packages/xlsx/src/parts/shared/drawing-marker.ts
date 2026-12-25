@@ -81,10 +81,7 @@ export function readMarker(
 
     r.readChildren((child) => {
         if (child.namespace !== xdrNs) {
-            if (
-                code === 'INVALID_COMMENTS' &&
-                (child.namespace === XDR_NS || child.namespace === XDR_STRICT_NS)
-            ) {
+            if (child.namespace === XDR_NS || child.namespace === XDR_STRICT_NS) {
                 throw new XlsxError(
                     code,
                     `Inconsistent coordinate namespace in <${name}> in ${partPath}`,

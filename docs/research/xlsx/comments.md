@@ -20,14 +20,16 @@
 
 ### 批注属性与锚点
 
-[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §18.7.5（`commentPr`，`CT_CommentPr`）和 §18.7.1（`anchor`，`CT_ObjectAnchor`）规定了批注的显示属性和锚点。Strict 与 Transitional 的 `sml.xsd` 对这两个复合类型及 `ST_TextHAlign`、`ST_TextVAlign` 的定义一致。
+[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §18.7.5（`commentPr`，`CT_CommentPr`）和 §18.3.1.1（`anchor`，`CT_ObjectAnchor`）规定了批注的显示属性和锚点。Strict 与 Transitional 的 `sml.xsd` 对这两个复合类型及 `ST_TextHAlign`、`ST_TextVAlign` 的定义一致，但正文与 XSD 存在属性与命名空间差异：
 
-- `<commentPr>` 在 `<text>` 后至多出现一次，出现时必须包含且仅包含一个 SpreadsheetML `<anchor>`。以下 12 个属性均可省略。
+- `<commentPr>` 在 `<text>` 后至多出现一次，出现时必须包含且仅包含一个 SpreadsheetML `<anchor>`。Strict 与 Transitional 的 `sml.xsd` 声明以下 12 个可选属性：
   - 布尔属性 `locked`、`defaultSize`、`print`、`autoFill`、`autoLine`、`lockText` 默认为真，`disabled`、`justLastX`、`autoScale` 默认为假。
   - `altText` 为 `ST_Xstring`，无默认值。
   - `textHAlign`（`ST_TextHAlign`）可取 `left`、`center`、`right`、`justify`、`distributed`，默认 `left`。
   - `textVAlign`（`ST_TextVAlign`）可取 `top`、`center`、`bottom`、`justify`、`distributed`，默认 `top`。
-- `<anchor>` 的可选布尔属性 `moveWithCells` 和 `sizeWithCells` 均默认为假。XSD 依次引用 `xdr:from` 和 `xdr:to` 各一次。每个端点依次包含 `xdr:col`、`xdr:colOff`、`xdr:row` 和 `xdr:rowOff`，行列从零开始，偏移量为 `ST_Coordinate`（Part 1 §20.5.2.15、§20.5.2.32）。
+  - **正文与 XSD 冲突**：§18.7.5 正文另列出三个 `xsd:boolean` 可选属性 `colHidden`、`rowHidden`、`uiObject`，两套 `sml.xsd` 均未声明；正文示例也使用无前缀 `<from>`、`<to>`（SpreadsheetML 命名空间），与 XSD 引用 `xdr:from`、`xdr:to` 不同。
+- `<anchor>` 在两套 `sml.xsd` 中声明可选布尔属性 `moveWithCells` 和 `sizeWithCells`（均默认为假），依次引用 `xdr:from` 和 `xdr:to` 各一次。每个端点依次包含 `xdr:col`、`xdr:colOff`、`xdr:row` 和 `xdr:rowOff`，行列从零开始，偏移量为 `ST_Coordinate`（Part 1 §20.5.2.15、§20.5.2.32）。**正文与 XSD 冲突**：§18.3.1.1 正文另列可选无符号整数 `z-order`（`xsd:unsignedInt`），两套 `sml.xsd` 均未声明（与[工作表控件锚点](./worksheet/controls.md#规范)一致）。
+- **实现说明冲突**：[MS-OI29500，2026-08-18 版](https://officeprotocoldocs-f5hpbjgea6b8gneq.b02.azurefd.net/files/MS-OI29500/%5bMS-OI29500%5d-260818.docx) §2.1.691 指出 Excel 无法打开包含 `<commentPr>` 的文件，与下文 Excel for Mac 16.118.1 实测结果（SpreadsheetML 端点可无提示打开但重存丢失）存在差异。
 
 ### VML Drawing
 
@@ -83,14 +85,15 @@
 | 合成输入 | 打开与重存结果 |
 | --- | --- |
 | `<commentPr>` 不带属性，`<anchor>` 下的 `<from>`、`<to>` 继承 SpreadsheetML 主命名空间 | 无修复提示，重存为 Transitional 后 `<commentPr>` 消失 |
+| `<commentPr>` 同时声明全部 15 个正文属性（含 `uiObject`、`rowHidden`、`colHidden`），`<anchor>` 声明 `moveWithCells`、`sizeWithCells`、`z-order` 及 SpreadsheetML `<from>`、`<to>` | 无修复提示，重存为 Transitional 后 `<commentPr>` 消失 |
 | 仅将两个端点改为 XSD 指定的 `<xdr:from>`、`<xdr:to>` | 出现修复提示，取消，未保存 |
-| 使用 `<xdr:from>`、`<xdr:to>`，同时声明 `<commentPr>` 的全部 12 个属性 | 出现修复提示，取消，未保存 |
+| 使用 `<xdr:from>`、`<xdr:to>`，同时声明 `<commentPr>` 的全部 12 个 XSD 属性 | 出现修复提示，取消，未保存 |
 | `<commentPr locked="0"/>`，缺少必填的 `<anchor>` | 出现修复提示，取消，未保存 |
 
-该版本 Excel 对端点命名空间的读取行为与 XSD 不一致。无提示打开的副本在重存时丢失了整段声明，无法据此确认锚点是否生效。
+该版本 Excel 对端点命名空间的读取行为与 XSD 不一致，也与 MS-OI29500 §2.1.691 的描述不同。无提示打开的两份副本在重存时均丢失了整段声明，无法据此确认各属性和锚点是否生效。
 
 ## 未实测范围
 
 - Windows Excel、Excel for the Web、Strict 写出及 Strict OOXML 中的 `<commentPr>` 读取与重存均未实测。
-- 使用 SpreadsheetML `<from>`、`<to>` 时，未在桌面 Excel 逐项实测 `<commentPr>` 的布尔属性、对齐枚举和 `altText`，也未实测 `moveWithCells`、`sizeWithCells` 的往返行为。
+- 使用 SpreadsheetML `<from>`、`<to>` 时，仅实测了全部 15 个正文属性与 `anchor` 三个属性组合打开均不弹窗且重存丢失，未逐项实测各属性的对象模型语义或非法词法输入是否触发修复。
 - `comment/@guid`、`comment/@xr:uid`（缺失、重复、词法非法及编辑/复制重存行为）、多作者以及批注正文的边界输入重存均未实测。Office 365 线程批注（`xl/threadedComments/` 扩展 Part）见[线程批注与人员目录](./threaded-comments.md)。
