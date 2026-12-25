@@ -158,7 +158,7 @@ scoped_table_ref
                 = [ table_name ] intra_table_ref ;
                 (* 仅限非 3D 前缀且不含内嵌 book_prefix；外部工作簿前缀须显式提供 table_name *)
 
-(* 结构化引用：[MS-XLSX] §2.2.2 兼容无 '!' 形态 [1]Sales[Amount]；真实 Excel 写盘外部表采用 [1]!Table1[...] 走 scoped_ref *)
+(* [MS-XLSX] §2.2.2 的 [1]!Sales[Amount] 与带引号的外部路径走 scoped_ref；另兼容无 '!' 形态 [1]Sales[Amount] *)
 structured_ref  = [ table_ident ] intra_table_ref ;
 table_ident     = [ book_prefix ] table_name ;
 intra_table_ref = "[" inner_ref "]"
@@ -189,6 +189,10 @@ bracketed_col   = "[" col_name_chars "]" ;
    - 未加引号的表名按[Excel 实测](../research/xlsx/formula-syntax.md#6-未加引号的-unicode-工作表前缀)单独探测。本地与 `[1]` 外部前缀、三维两端共用扫描逻辑。保留普通标识符终点，从该处按码点继续读取组合标记、符号、非 ASCII 数字等，区间按 UTF-16 码元累加，不归一化。排除控制字符、孤立代理项、U+00A0、U+3000、顿号、全角 ASCII 标点（全角下划线除外）及开头的全角数字。该规则用于识别前缀，不判定所有页签的命名合法性。
    - 仅在紧跟 `!` 时消费完整候选，否则沿用普通名称、结构化引用与错误处理。定义名称的独立表达式未充分实测，故保持 `isNameStartChar` 与 `isNamePartChar` 不变。本地前一个非空白 token 为表前缀或冒号时不探测三维范围，避免将 `Sheet2!A1:B2:Sheet2!C2` 中的 `B2:Sheet2!` 合并。
 
+6. **带单引号的 Windows 工作簿路径**：依据[外部工作簿重存实测](../research/xlsx/formula-syntax.md#5-外部工作簿与工作表前缀结构化引用)，兼容 XML 中尚未改写为索引的盘符绝对路径。解码 `''` 后，先识别 ASCII 盘符、冒号和反斜杠，再对工作表部分应用原有的单表与 3D 规则。文件名须含非空主名和 `.xls`、`.xlsx`、`.xlsm` 或 `.xlsb` 后缀（忽略大小写）。不探测文件，不归一化路径，不将相对路径、UNC 或 URL 识别为盘符路径。
+   - `'C:\InspectorFixture\Sales Q1.xlsm'!Sales[Net Amount]` 与 `[1]!Sales[Net Amount]` 均产出 `ScopedRef`，前者的 `prefix.workbook` 为 `C:\InspectorFixture\Sales Q1.xlsm`，`quoted` 为 `true`，`sheet` 和 `endSheet` 均为 `undefined`。目标仍为 `StructuredRef`，`spec.workbook` 为 `undefined`，沿用外部引用的表名限制。
+   - `'C:\Fixture\[Sales.xlsx]Data'!#REF!` 中方括号仅界定文件名，`prefix.workbook` 为 `C:\Fixture\Sales.xlsx`，`sheet` 为 `Data`。两种写法的 `prefixRange` 均覆盖原始引号至 `!`，偏移时保留原文。
+
 ## 5. 核心公开 API 契约
 
 ### 5.1 错误、位置与词法流
@@ -212,8 +216,8 @@ export class FormulaError extends Error {
 
 /** 工作表 / 3D / 外部工作簿前缀。 @public */
 export interface SheetPrefix {
-    readonly workbook: string | undefined; // 如 '1' 对应 [1]
-    readonly sheet: string | undefined;    // 已解码 '' -> '；仅 [1]!Name / [1]!Table1[Col] 类工作簿级前缀时为 undefined
+    readonly workbook: string | undefined; // 外部工作簿标识（如 '1' 对应 [1]）或已解码的 Windows 完整路径
+    readonly sheet: string | undefined;    // 已解码 '' -> '；工作簿级前缀时为 undefined
     readonly endSheet: string | undefined; // 3D 结束表名
     readonly quoted: boolean;
 }

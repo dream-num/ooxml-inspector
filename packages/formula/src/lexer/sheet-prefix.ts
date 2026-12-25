@@ -6,9 +6,9 @@ import type { TextRange } from '../primitives/errors.js';
  * @public
  */
 export interface SheetPrefix {
-    /** 外部工作簿标识（如 `'1'` 对应 `[1]`），未指定外部工作簿时为 `undefined`。 */
+    /** 外部工作簿标识（如 `[1]` 中的 `'1'`）或已解码的 Windows 完整路径，本地引用为 `undefined`。 */
     readonly workbook: string | undefined;
-    /** 起始工作表名（已解码 `''` → `'`）；仅 `[1]!Name` / `[1]!Table1[Col]` 类工作簿级前缀时为 `undefined`。 */
+    /** 起始工作表名（已解码 `''` → `'`），工作簿级前缀时为 `undefined`。 */
     readonly sheet: string | undefined;
     /** 3D 工作表范围的结束表名（已解码 `''` → `'`），非 3D 引用时为 `undefined`。 */
     readonly endSheet: string | undefined;
@@ -50,10 +50,39 @@ function validateSheetName(name: string, range: TextRange): void {
     }
 }
 
+/** 分离盘符路径中的工作簿与可选表名，避免将盘符冒号解析为三维范围。 */
+function splitWorkbookPath(
+    body: string,
+    range: TextRange,
+): { workbook: string; sheetPart: string } {
+    const fileStart = body.lastIndexOf('\\') + 1;
+    const directory = body.slice(0, fileStart);
+    let file = body.slice(fileStart);
+    let sheetPart = '';
+    if (file.startsWith('[')) {
+        const close = file.indexOf(']');
+        if (close === -1 || close === file.length - 1) {
+            invalidSheetPrefix('Expected "[workbook]sheet" in external workbook path', range);
+        }
+        sheetPart = file.slice(close + 1);
+        file = file.slice(1, close);
+    }
+
+    const workbook = directory + file;
+    if (
+        !/^.+\.xls[xmb]?$/i.test(file) ||
+        workbook.includes('\\\\') ||
+        /[/:*?"<>|[\]\p{Cc}]/u.test(workbook.slice(2))
+    ) {
+        invalidSheetPrefix(`Invalid external workbook path: "${body}"`, range);
+    }
+    return { workbook, sheetPart };
+}
+
 /**
  * 解析包含尾随 `!` 的工作表 / 3D / 外部工作簿前缀。
  * 支持 `Sheet1!`、`'Q1''s Data'!`、`Sheet1:Sheet3!`、`[1]Sheet1!`、`[1]Sheet1:Sheet3!`、
- * `'[1]Sheet 1:Sheet 3'!` 与工作簿级外部前缀 `[1]!` / `'[1]'!`。
+ * `'[1]Sheet 1:Sheet 3'!`、工作簿级前缀 `[1]!` / `'[1]'!` 与带单引号的 Windows 盘符路径。
  */
 export function parseSheetPrefix(raw: string, baseOffset = 0): SheetPrefix {
     const range: TextRange = { start: baseOffset, end: baseOffset + raw.length };
@@ -85,7 +114,9 @@ export function parseSheetPrefix(raw: string, baseOffset = 0): SheetPrefix {
     let workbook: string | undefined;
     let sheetPart = body;
 
-    if (body.startsWith('[')) {
+    if (quoted && /^[A-Za-z]:\\/.test(body)) {
+        ({ workbook, sheetPart } = splitWorkbookPath(body, range));
+    } else if (body.startsWith('[')) {
         const closeIdx = body.indexOf(']');
         if (closeIdx === -1) {
             invalidSheetPrefix(`Unclosed external workbook bracket in prefix: "${raw}"`, range);
