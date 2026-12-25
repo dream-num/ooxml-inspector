@@ -277,6 +277,7 @@ describe('共享段落', () => {
             ind: { left: -80, right: 720, start: '-1pt', end: 0, hanging: 360, firstLine: '1cm' },
             jc: 'right',
             outlineLvl: 0,
+            sectPr: expect.objectContaining({ headerReferences: [], footerReferences: [] }),
             rPr: run('<w:rPr><w:b/><w:sz w:val="24"/></w:rPr>').rPr,
         });
     });
@@ -301,6 +302,7 @@ describe('共享段落', () => {
             ind: undefined,
             jc: undefined,
             outlineLvl: undefined,
+            sectPr: undefined,
             rPr: undefined,
         });
         expect(p.content).toStrictEqual([{ type: 'run', run: { rPr: undefined, content: [] } }]);

@@ -1,18 +1,17 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 import {
     parseDecimalNumber,
-    parseEighthPointMeasure,
-    parseHexColor,
     parseOnOff,
     parseSignedTwipsMeasure,
     parseTwipsMeasure,
-    parseUnsignedDecimalNumber,
 } from '../../common/xml-attr.js';
+import { type Border, readBorder } from './border.js';
 import { type Shading, readShading } from './color.js';
 import {
     type Mutable,
     type WordHost,
     invalid,
+    isAlternateContent,
     oneOf,
     optional,
     readOnOff,
@@ -20,6 +19,7 @@ import {
     required,
 } from './reader.js';
 import { type RunProperties, readRunProperties } from './run-props.js';
+import { type SectionProperties, readSectionProperties } from './section-props.js';
 
 const ALIGNMENTS = [
     'start',
@@ -47,211 +47,7 @@ const TAB_ALIGNMENTS = [
     'right',
 ] as const;
 const TAB_LEADERS = ['none', 'dot', 'hyphen', 'underscore', 'heavy', 'middleDot'] as const;
-const BORDERS = [
-    'nil',
-    'none',
-    'single',
-    'thick',
-    'double',
-    'dotted',
-    'dashed',
-    'dotDash',
-    'dotDotDash',
-    'triple',
-    'thinThickSmallGap',
-    'thickThinSmallGap',
-    'thinThickThinSmallGap',
-    'thinThickMediumGap',
-    'thickThinMediumGap',
-    'thinThickThinMediumGap',
-    'thinThickLargeGap',
-    'thickThinLargeGap',
-    'thinThickThinLargeGap',
-    'wave',
-    'doubleWave',
-    'dashSmallGap',
-    'dashDotStroked',
-    'threeDEmboss',
-    'threeDEngrave',
-    'outset',
-    'inset',
-    'apples',
-    'archedScallops',
-    'babyPacifier',
-    'babyRattle',
-    'balloons3Colors',
-    'balloonsHotAir',
-    'basicBlackDashes',
-    'basicBlackDots',
-    'basicBlackSquares',
-    'basicThinLines',
-    'basicWhiteDashes',
-    'basicWhiteDots',
-    'basicWhiteSquares',
-    'basicWideInline',
-    'basicWideMidline',
-    'basicWideOutline',
-    'bats',
-    'birds',
-    'birdsFlight',
-    'cabins',
-    'cakeSlice',
-    'candyCorn',
-    'celticKnotwork',
-    'certificateBanner',
-    'chainLink',
-    'champagneBottle',
-    'checkedBarBlack',
-    'checkedBarColor',
-    'checkered',
-    'christmasTree',
-    'circlesLines',
-    'circlesRectangles',
-    'classicalWave',
-    'clocks',
-    'compass',
-    'confetti',
-    'confettiGrays',
-    'confettiOutline',
-    'confettiStreamers',
-    'confettiWhite',
-    'cornerTriangles',
-    'couponCutoutDashes',
-    'couponCutoutDots',
-    'crazyMaze',
-    'creaturesButterfly',
-    'creaturesFish',
-    'creaturesInsects',
-    'creaturesLadyBug',
-    'crossStitch',
-    'cup',
-    'decoArch',
-    'decoArchColor',
-    'decoBlocks',
-    'diamondsGray',
-    'doubleD',
-    'doubleDiamonds',
-    'earth1',
-    'earth2',
-    'earth3',
-    'eclipsingSquares1',
-    'eclipsingSquares2',
-    'eggsBlack',
-    'fans',
-    'film',
-    'firecrackers',
-    'flowersBlockPrint',
-    'flowersDaisies',
-    'flowersModern1',
-    'flowersModern2',
-    'flowersPansy',
-    'flowersRedRose',
-    'flowersRoses',
-    'flowersTeacup',
-    'flowersTiny',
-    'gems',
-    'gingerbreadMan',
-    'gradient',
-    'handmade1',
-    'handmade2',
-    'heartBalloon',
-    'heartGray',
-    'hearts',
-    'heebieJeebies',
-    'holly',
-    'houseFunky',
-    'hypnotic',
-    'iceCreamCones',
-    'lightBulb',
-    'lightning1',
-    'lightning2',
-    'mapPins',
-    'mapleLeaf',
-    'mapleMuffins',
-    'marquee',
-    'marqueeToothed',
-    'moons',
-    'mosaic',
-    'musicNotes',
-    'northwest',
-    'ovals',
-    'packages',
-    'palmsBlack',
-    'palmsColor',
-    'paperClips',
-    'papyrus',
-    'partyFavor',
-    'partyGlass',
-    'pencils',
-    'people',
-    'peopleWaving',
-    'peopleHats',
-    'poinsettias',
-    'postageStamp',
-    'pumpkin1',
-    'pushPinNote2',
-    'pushPinNote1',
-    'pyramids',
-    'pyramidsAbove',
-    'quadrants',
-    'rings',
-    'safari',
-    'sawtooth',
-    'sawtoothGray',
-    'scaredCat',
-    'seattle',
-    'shadowedSquares',
-    'sharksTeeth',
-    'shorebirdTracks',
-    'skyrocket',
-    'snowflakeFancy',
-    'snowflakes',
-    'sombrero',
-    'southwest',
-    'stars',
-    'starsTop',
-    'stars3d',
-    'starsBlack',
-    'starsShadowed',
-    'sun',
-    'swirligig',
-    'tornPaper',
-    'tornPaperBlack',
-    'trees',
-    'triangleParty',
-    'triangles',
-    'triangle1',
-    'triangle2',
-    'triangleCircle1',
-    'triangleCircle2',
-    'shapes1',
-    'shapes2',
-    'twistedLines1',
-    'twistedLines2',
-    'vine',
-    'waveline',
-    'weavingAngles',
-    'weavingBraid',
-    'weavingRibbon',
-    'weavingStrips',
-    'whiteFlowers',
-    'woodwork',
-    'xIllusions',
-    'zanyTriangles',
-    'zigZag',
-    'zigZagStitch',
-    'custom',
-] as const;
 const SIDES = ['top', 'left', 'bottom', 'right', 'between', 'bar'] as const;
-
-interface Border {
-    readonly val: (typeof BORDERS)[number];
-    /** 线型边框宽度以八分之一磅计。 */
-    readonly sz: number | string | undefined;
-    /** 边框间距以磅计。 */
-    readonly space: number | string | undefined;
-    readonly color: string | undefined;
-}
 
 interface TabStop {
     readonly val: (typeof TAB_ALIGNMENTS)[number];
@@ -304,6 +100,8 @@ export interface ParagraphProperties {
     readonly outlineLvl: number | string | undefined;
     /** 段落标记的属性。 */
     readonly rPr: RunProperties | undefined;
+    /** 由本段结束的节的属性。 */
+    readonly sectPr: SectionProperties | undefined;
 }
 
 function readNumbering(r: XmlReader, host: WordHost) {
@@ -328,12 +126,7 @@ function readBorders(r: XmlReader, host: WordHost) {
         bar: undefined,
     };
     readSequence(r, host, 'pBdr', SIDES, (tag) => {
-        borders[tag.name as keyof typeof borders] = {
-            val: required(host, tag, 'val', oneOf(BORDERS)),
-            sz: optional(host, tag, 'sz', parseEighthPointMeasure),
-            space: optional(host, tag, 'space', parseUnsignedDecimalNumber),
-            color: optional(host, tag, 'color', parseHexColor),
-        };
+        borders[tag.name as keyof typeof borders] = readBorder(host, tag);
     });
     return borders;
 }
@@ -350,10 +143,7 @@ function readTabs(r: XmlReader, host: WordHost): readonly TabStop[] {
     let hasAlternateContent = false;
     r.readChildren((tag) => {
         if (tag.namespace !== host.ns) {
-            if (
-                tag.namespace === 'http://schemas.openxmlformats.org/markup-compatibility/2006' &&
-                tag.name === 'AlternateContent'
-            ) {
+            if (isAlternateContent(tag)) {
                 hasAlternateContent = true;
             }
             return;
@@ -442,6 +232,7 @@ export function readParagraphProperties(r: XmlReader, host: WordHost): Paragraph
         jc: undefined,
         outlineLvl: undefined,
         rPr: undefined,
+        sectPr: undefined,
     };
     readSequence(r, host, 'pPr', ORDER, (tag) => {
         const name = tag.name;
@@ -486,6 +277,9 @@ export function readParagraphProperties(r: XmlReader, host: WordHost): Paragraph
                 break;
             case 'outlineLvl':
                 props.outlineLvl = required(host, tag, 'val', parseDecimalNumber);
+                break;
+            case 'sectPr':
+                props.sectPr = readSectionProperties(r, host);
                 break;
             case 'rPr':
                 props.rPr = readRunProperties(r, host);

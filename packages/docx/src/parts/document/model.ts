@@ -1,6 +1,7 @@
 import type { XmlPartModel } from '../../common/namespace.js';
+import type { BodyBlock } from '../shared/block.js';
 import type { ThemeColor } from '../shared/color.js';
-import type { Paragraph } from '../shared/paragraph.js';
+import type { SectionProperties } from '../shared/section-props.js';
 
 /**
  * 主文档显式声明的一致性类。
@@ -23,17 +24,13 @@ export interface DocumentBackground {
 }
 
 /**
- * 正文直属的已建模块。
- * @public
- */
-export type BodyBlock = { readonly type: 'paragraph'; readonly paragraph: Paragraph };
-
-/**
- * w:body。blocks 按文档顺序排列，跳过表格、包装元素和节属性。
+ * w:body。blocks 按文档顺序收录直属段落与表格。
  * @public
  */
 export interface DocumentBody {
     readonly blocks: readonly BodyBlock[];
+    /** 仅含正文末尾的节属性，其他节保留在段落属性中。 */
+    readonly sectPr: SectionProperties | undefined;
 }
 
 /**

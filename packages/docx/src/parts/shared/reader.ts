@@ -67,6 +67,13 @@ export function readSequence(
     });
 }
 
+export function isAlternateContent(tag: XmlStartTag): boolean {
+    return (
+        tag.namespace === 'http://schemas.openxmlformats.org/markup-compatibility/2006' &&
+        tag.name === 'AlternateContent'
+    );
+}
+
 export function isMath(host: WordHost, tag: XmlStartTag): boolean {
     return (
         tag.namespace === (host.isStrict ? MATH_STRICT_NS : MATH_NS) &&
@@ -74,11 +81,7 @@ export function isMath(host: WordHost, tag: XmlStartTag): boolean {
     );
 }
 
-// EG_RunLevelElts 中可同时出现在块级和段落内的宿主元素。
-export const RUN_LEVEL_ELEMENTS = new Set([
-    'proofErr',
-    'permStart',
-    'permEnd',
+export const RANGE_MARKUP_ELEMENTS = new Set([
     'bookmarkStart',
     'bookmarkEnd',
     'moveFromRangeStart',
@@ -95,6 +98,14 @@ export const RUN_LEVEL_ELEMENTS = new Set([
     'customXmlMoveFromRangeEnd',
     'customXmlMoveToRangeStart',
     'customXmlMoveToRangeEnd',
+]);
+
+// EG_RunLevelElts 中可同时出现在块级和段落内的宿主元素。
+export const RUN_LEVEL_ELEMENTS = new Set([
+    'proofErr',
+    'permStart',
+    'permEnd',
+    ...RANGE_MARKUP_ELEMENTS,
     'ins',
     'del',
     'moveFrom',

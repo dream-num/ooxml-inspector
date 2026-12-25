@@ -10,12 +10,10 @@ import {
 import { createXmlPartBase } from '../../common/part-base.js';
 import { parseHexColor } from '../../common/xml-attr.js';
 import { DocxError } from '../../errors.js';
+import { readBlockContainer } from '../shared/block.js';
 import { readTheme } from '../shared/color.js';
-import { readParagraph } from '../shared/paragraph.js';
-import { RUN_LEVEL_ELEMENTS, type WordHost, invalid, isMath, optional } from '../shared/reader.js';
-import type { BodyBlock, DocumentBackground, DocumentBody, DocumentPart } from './model.js';
-
-const SKIPPED_BLOCKS = new Set(['customXml', 'sdt', 'tbl', 'altChunk']);
+import { type WordHost, invalid, optional } from '../shared/reader.js';
+import type { DocumentBackground, DocumentBody, DocumentPart } from './model.js';
 
 function readBackground(r: XmlReader, tag: XmlStartTag, host: WordHost): DocumentBackground {
     const background = {
@@ -24,34 +22,13 @@ function readBackground(r: XmlReader, tag: XmlStartTag, host: WordHost): Documen
     };
     let hasDrawing = false;
     r.readChildren((child) => {
-        if (child.namespace !== tag.namespace) return;
+        if (child.namespace !== host.ns) return;
         if (child.name !== 'drawing' || hasDrawing) {
             invalid(host, `Unexpected or duplicate <w:${child.name}> in <w:background>`);
         }
         hasDrawing = true;
     });
     return background;
-}
-
-function readBody(r: XmlReader, host: WordHost): DocumentBody {
-    const blocks: BodyBlock[] = [];
-    let hasSectPr = false;
-    r.readChildren((child) => {
-        if (isMath(host, child)) {
-            if (hasSectPr) invalid(host, `Unexpected <m:${child.name}> after final <w:sectPr>`);
-            return;
-        }
-        if (child.namespace !== host.ns) return;
-        if (hasSectPr) invalid(host, `Unexpected <w:${child.name}> after final <w:sectPr>`);
-        if (child.name === 'sectPr') {
-            hasSectPr = true;
-        } else if (child.name === 'p') {
-            blocks.push({ type: 'paragraph', paragraph: readParagraph(r, host) });
-        } else if (!SKIPPED_BLOCKS.has(child.name) && !RUN_LEVEL_ELEMENTS.has(child.name)) {
-            invalid(host, `Unexpected <w:${child.name}> in <w:body>`);
-        }
-    });
-    return { blocks };
 }
 
 /** 按 CT_Document 的声明顺序读取主文档，未建模子树由游标跳过。 */
@@ -93,7 +70,7 @@ export function parseDocumentPart(part: Part): DocumentPart {
             if (child.name === 'background' && background === undefined && body === undefined) {
                 background = readBackground(r, child, host);
             } else if (child.name === 'body' && body === undefined) {
-                body = readBody(r, host);
+                body = readBlockContainer(r, host, 'body');
             } else {
                 invalid(
                     host,
