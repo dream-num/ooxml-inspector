@@ -28,6 +28,10 @@
 
 ## 3. 工作表数据与高级区块
 
+- **工作表自定义属性**。按[声明与关系规则](../../../research/xlsx/worksheet/custom-properties.md)，`WorksheetPart.customProperties` 保留每项解码后的 `name` 和未经裁剪的 `rId`。ECMA-376 和两版 XSD 允许重名，Office 条注另要求名称忽略大小写后唯一。每项以自身的关系 ID 定位载荷，重名不会引起歧义，因此保留全部声明，不推断语言区域或折叠大小写。缺少必填属性、非空条目和容器结构错误在加载工作表时抛出 `INVALID_WORKSHEET`。非常规位置的替代分支留给工作表的 `xmlDocument()`，不选择分支或仅凭分支内的内容判定容器为空。
+  - 目标载荷本身无固定格式，不另设 `.parts` 入口；读取原始载荷或未列出关系时，直接通过 `ws.rawPart.resolveRel(prop.rId)` 与 `ws.rawPart.relationships()` 检查。
+
+
 - **传统批注框**。`ws.parts.legacyDrawing()` 沿工作表 `legacyDrawing` 的显式关系读取 [VML 部件](../../../research/xlsx/comments.md#传统批注框)。无引用返回 `undefined`。不从 `legacyDrawingHF` 或其他关系猜测目标。引用的关系缺失、类型不符、指向外部、目标缺失或已建模声明损坏均在调用时抛 `INVALID_VML_DRAWING`，底层 XML 语法错误透出 `XmlError`。
   - `VmlDrawingPart.shapes` 按文档顺序保留顶层形状的元素名、ID、样式原文、各个 `ClientData` 和[图片来源与链接](./drawing-and-controls.md#页眉页脚绘图)。[表单控件与批注框](./drawing-and-controls.md#vml-工作表对象)共享同一套直接声明。批注正文由 `ws.parts.comments()` 独立加载，不在两份部件间推断配对。
 

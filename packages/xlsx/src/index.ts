@@ -671,6 +671,7 @@ export type {
     CellFormula,
     CellType,
     CellWatch,
+    WorksheetCustomProperty,
     CfRule,
     CfRuleExtension,
     CfType,

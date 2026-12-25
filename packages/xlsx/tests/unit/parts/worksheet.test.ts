@@ -3122,6 +3122,79 @@ describe('工作表标准 sqref 的整行与整列简写', () => {
     });
 });
 
+describe('工作表自定义属性', () => {
+    const entry = '<customPr name="_x0041_" r:id="p"/>';
+    const group = (body = entry) => `<customProperties>${body}</customProperties>`;
+    const parse = (body: string, strict = false) => {
+        const x = strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+        const other = strict ? SPREADSHEET_NS : SPREADSHEET_STRICT_NS;
+        const rel = strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
+        const otherRel = strict ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS;
+        return parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${x}" xmlns:r="${rel}" xmlns:y="${other}" xmlns:o="${otherRel}" xmlns:v="urn:other" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">${body}</worksheet>`,
+            ),
+        );
+    };
+    it.each([false, true])('按声明顺序保留名称、空字符串和重复关系，Strict=%s', (strict) => {
+        const items = `${entry}<customPr name=" A " r:id="p"/><customPr name="" r:id=""/><customPr name="_x005F_x0041_" r:id=" q "/>`;
+        const data = parse(
+            `<sheetData/><rowBreaks/><colBreaks/>${group(items)}<cellWatches><cellWatch r="A1"/></cellWatches>`,
+            strict,
+        );
+        expect(data.customProperties).toEqual([
+            { name: 'A', rId: 'p' },
+            { name: ' A ', rId: 'p' },
+            { name: '', rId: '' },
+            { name: '_x0041_', rId: ' q ' },
+        ]);
+        expect(parse('<sheetData/><v:customProperties/>', strict).customProperties).toEqual([]);
+    });
+    it.each([false, true])('不按名称归并属性或推断语言区域，Strict=%s', (strict) => {
+        const names = ['Market', 'market', 'Market', 'Σ', 'ς'];
+        const body = names.map((name, i) => `<customPr name="${name}" r:id="p${i}"/>`).join('');
+        const data = parse(`<sheetData/>${group(body)}`, strict);
+        expect(data.customProperties).toEqual(names.map((name, i) => ({ name, rId: `p${i}` })));
+    });
+    it('非常规替代位置留给所属工作表的 XML Tree', () => {
+        const alt = `<mc:AlternateContent><mc:Choice Requires="v">${entry}</mc:Choice><mc:Fallback/></mc:AlternateContent>`;
+        const part = parse(`<sheetData/>${group(alt)}`);
+        expect(part.customProperties).toEqual([]);
+        expect(part.xmlDocument().root.rawStr()).toContain(alt);
+    });
+    it.each([
+        group(),
+        `<sheetData/>${entry}`,
+        `<sheetData/>${group()}${group()}`,
+        `<sheetData/>${group()}<rowBreaks/>`,
+        `<sheetData/><ignoredErrors/>${group()}`,
+        `<sheetData/><cellWatches><cellWatch r="A1"/></cellWatches>${group()}`,
+        '<sheetData/><y:customProperties/>',
+        `<sheetData/><mc:AlternateContent><mc:Choice Requires="v"><controls><control shapeId="1" r:id="c"/></controls></mc:Choice></mc:AlternateContent>${group()}`,
+        ...[
+            '',
+            '<bad/>',
+            '<v:customPr/>',
+            '<y:customPr name="a" r:id="p"/>',
+            '<customPr r:id="p"/>',
+            '<customPr name="a"/>',
+            '<customPr name="a" o:id="p"/>',
+            '<customPr name="a" r:id="p" o:id="z"/>',
+            '<customPr name="a" r:id="p"><child/></customPr>',
+            '<customPr name="x" r:id="p">inline</customPr>',
+            '<customPr name="x" r:id="p"> </customPr>',
+        ].map((body) => `<sheetData/>${group(body)}`),
+    ])('拒绝结构、命名空间和必填属性错误 %#', (body) => {
+        for (const strict of [false, true])
+            expect(() => parse(body, strict)).toThrowError(
+                expect.objectContaining({
+                    code: 'INVALID_WORKSHEET',
+                    path: '/xl/worksheets/sheet1.xml',
+                }),
+            );
+    });
+});
+
 describe('工作表 OLE 对象', () => {
     const mc = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
     const xdr = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
