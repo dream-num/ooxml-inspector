@@ -32,6 +32,9 @@
 - **工作表自定义属性**。按[声明与关系规则](../../../research/xlsx/worksheet/custom-properties.md)，`WorksheetPart.customProperties` 保留每项解码后的 `name` 和未经裁剪的 `rId`。ECMA-376 和两版 XSD 允许重名，Office 条注另要求名称忽略大小写后唯一。每项以自身的关系 ID 定位载荷，重名不会引起歧义，因此保留全部声明，不推断语言区域或折叠大小写。缺少必填属性、非空条目和容器结构错误在加载工作表时抛出 `INVALID_WORKSHEET`。非常规位置的替代分支留给工作表的 `xmlDocument()`，不选择分支或仅凭分支内的内容判定容器为空。
   - 目标载荷本身无固定格式，不另设 `.parts` 入口；读取原始载荷或未列出关系时，直接通过 `ws.rawPart.resolveRel(prop.rId)` 与 `ws.rawPart.relationships()` 检查。
 - **首页码**。依据[负首页码往返](../../../research/xlsx/worksheet/views-and-page.md#负首页码)，仅在工作表直接子元素 `pageSetup` 按第 3 级放行 `firstPageNumber="-1"`。字段为 `undefined`，原文记入 `WorksheetPart` 的 `INVALID_VALUE` 诊断，独立保留 `useFirstPageNumber`。自定义视图继续校验无符号整数。
+- **线程批注与人员目录的 GUID**。依据 [Excel Online 原生写出与 Mac 单变量重存](../../../research/xlsx/threaded-comments.md#guid-的声明与词法)，在这两个 Part 内沿用[第 1 级](../../architecture.md#part-model-校验宽严分级)策略。规范正文与 XSD 均要求大写，故无第 2 级的规范分歧。小写有 Excel 原生写出依据，按原始大小写保留，不记第 3 级诊断。Mac 重存转为大写，不能据此改写输入。
+  - `threadedComment` 的 `id`、`personId`、`parentId` 和 `person` 的 `id` 接受大小写混排。同一扩展的 `mentionpersonId` 和 `mentionId` 依据 Mac 重存结果采用相同词法。仅去除首尾 XML 空白，仍要求花括号、8-4-4-4-12 分组与十六进制字符。
+  - 各 Part 内的批注和人员分别按忽略大小写的 `id` 判重，与 Facade 的作者、提及和父批注查找一致。重复或格式错误仍按所属 Part 抛出 `INVALID_THREADED_COMMENTS` 或 `INVALID_PERSONS`。其他 Part 的 GUID 规则不变。
 - **传统批注框**。`ws.parts.legacyDrawing()` 沿工作表 `legacyDrawing` 的显式关系读取 [VML 部件](../../../research/xlsx/comments.md#传统批注框)。无引用返回 `undefined`。不从 `legacyDrawingHF` 或其他关系猜测目标。引用的关系缺失、类型不符、指向外部、目标缺失或已建模声明损坏均在调用时抛 `INVALID_VML_DRAWING`，底层 XML 语法错误透出 `XmlError`。
   - `VmlDrawingPart.shapes` 按文档顺序保留顶层形状的元素名、ID、样式原文、各个 `ClientData` 和[图片来源与链接](./drawing-and-controls.md#页眉页脚绘图)。[表单控件与批注框](./drawing-and-controls.md#vml-工作表对象)共享同一套直接声明。批注正文由 `ws.parts.comments()` 独立加载，不在两份部件间推断配对。
 

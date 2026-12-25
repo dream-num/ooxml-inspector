@@ -2682,6 +2682,43 @@ describe('integration: XLSX fixtures', () => {
         expect(baseWb.chartsheets()[0]?.parts.chartsheet.drawing).toEqual({ rId: 'rId1' });
     });
 
+    it('按 GUID 忽略大小写关联作者、提及和省略 ref 的回复，保留原始拼写', () => {
+        const files = unzipSync(loadFixture('excel-resaved/worksheet/threaded-comments.xlsx'));
+        const tc = 'xl/threadedComments/threadedComment1.xml';
+        const people = 'xl/persons/person.xml';
+        const commentsXml = files[tc];
+        const personsXml = files[people];
+        assert.isDefined(commentsXml);
+        assert.isDefined(personsXml);
+        const author = '{4a73a60b-eafa-41cf-baf3-b061059d7a5c}';
+        const root = '{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}';
+        const picker = '{0689de24-6cf1-fd48-8234-8de880f73b83}';
+        files[people] = strToU8(
+            strFromU8(personsXml).replace('{11111111-1111-1111-1111-111111111111}', author),
+        );
+        files[tc] = strToU8(
+            strFromU8(commentsXml)
+                .replaceAll('{11111111-1111-1111-1111-111111111111}', author.toUpperCase())
+                .replace(root.toUpperCase(), root)
+                .replace(picker.toUpperCase(), picker)
+                .replace('ref="A1" dT="2026-06-15T10:05:00.00"', 'dT="2026-06-15T10:05:00.00"'),
+        );
+
+        const wb = openWorkbook(zipSync(files));
+        const ws = wb.worksheetAt(0);
+        expect(ws?.parts.threadedComments()?.threadedComments[0]?.id).toBe(root);
+        expect(ws?.cell('A1').threadedComments()).toMatchObject([
+            {
+                id: root,
+                text: 'Please check @Bob',
+                author: { id: author, displayName: 'Alice' },
+                mentions: [{ person: { id: picker.toUpperCase(), displayName: 'Bob' } }],
+            },
+            { ref: undefined, parentId: root.toUpperCase(), text: 'Looks good!' },
+        ]);
+        expect(wb.diagnostics()).toEqual([]);
+    });
+
     it('reads threaded-comments.xlsx (xl/persons/person.xml & xl/threadedComments/threadedComment1.xml)', () => {
         const wb = openWorkbook(loadFixture('excel-resaved/worksheet/threaded-comments.xlsx'));
         const persons = wb.parts.persons();

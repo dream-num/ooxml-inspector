@@ -9,13 +9,10 @@ import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { THREADED_COMMENTS_NS, THREADED_COMMENT_GUID } from '../shared/threaded-comments.js';
 
 /** `[MS-XLSX]` `xl/persons/person.xml` 的工作簿隐式关系类型 URI。 */
 export const PERSON_REL_TYPE = 'http://schemas.microsoft.com/office/2017/10/relationships/person';
-
-const THREADED_COMMENTS_NS =
-    'http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments';
-const GUID_PATTERN = /^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$/;
 
 /**
  * 人员目录中的单个人员条目（`<person>`，`[MS-XLSX]` `CT_Person`）。
@@ -30,6 +27,7 @@ export interface Person {
 
 /**
  * 人员目录 Part（`xl/persons/person.xml`，`[MS-XLSX]` `CT_PersonList`）的 1:1 忠实只读模型。
+ * GUID 保留原始大小写，按标识判重时忽略大小写。
  * @public
  */
 export interface PersonsPart extends XmlPartModel {
@@ -73,14 +71,15 @@ export function parsePersonsPart(part: Part): PersonsPart {
                         );
                     }
                     const person = readPerson(child, partPath);
-                    if (seenIds.has(person.id)) {
+                    const key = person.id.toUpperCase();
+                    if (seenIds.has(key)) {
                         throw new XlsxError(
                             'INVALID_PERSONS',
                             `Duplicate person id ${JSON.stringify(person.id)} in ${partPath}`,
                             { path: partPath },
                         );
                     }
-                    seenIds.add(person.id);
+                    seenIds.add(key);
 
                     let sawPersonExtLst = false;
                     r.readChildren((sub) => {
@@ -149,7 +148,7 @@ function readPerson(tag: XmlStartTag, partPath: string): Person {
         );
     }
     const id = rawId.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
-    if (!GUID_PATTERN.test(id)) {
+    if (!THREADED_COMMENT_GUID.test(id)) {
         throw new XlsxError(
             'INVALID_PERSONS',
             `Invalid GUID id ${JSON.stringify(rawId)} on <person> in ${partPath}`,
