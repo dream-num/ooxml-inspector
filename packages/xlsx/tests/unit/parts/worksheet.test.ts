@@ -1343,6 +1343,19 @@ describe('工作表 x14 数据验证扩展', () => {
         expect(part.dataValidations).toBeUndefined();
     });
 
+    it('按实际条数限制扩展验证，保留容器的 count 声明', () => {
+        const rule = '<v:dataValidation><m:sqref>B2</m:sqref></v:dataValidation>';
+        const rules = rule.repeat(65_534);
+        const ext = parse(`<v:dataValidations count="65535">${rules}</v:dataValidations>`)
+            .extLst[1];
+        if (ext?.type !== 'dataValidations') throw new Error('缺少数据验证扩展');
+        expect(ext.count).toBe(65_535);
+        expect(ext.dataValidations).toHaveLength(65_534);
+        expect(() => parse(`<v:dataValidations>${rules}${rule}</v:dataValidations>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+
     it('保留省略状态', () => {
         expect(parse(extension(refs)).extLst[1]).toMatchObject({
             count: undefined,
