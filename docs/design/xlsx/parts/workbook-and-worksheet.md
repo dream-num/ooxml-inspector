@@ -34,7 +34,7 @@
 ## 2. 修订标识（`xr* : uid`）
 
 - `WorkbookView.uid` 读取 `xr2:uid`（视图间不校验齐全或互异，[工作簿视图实测](../../../research/xlsx/workbook-view-uid.md)）；`WorksheetPart`、`TablePart`、`AutoFilter`、`CellStyle`、`Hyperlink`、`DataValidation`、`X14DataValidation`、`SheetComment` 读取 `xr:uid`；`TableColumn.uid` 读取 `xr3:uid`；`Connection.uid` 与 `QueryTablePart.uid` 读取 `xr16:uid`。
-- [传统批注](../../../research/xlsx/comments.md)的 `SheetComment.uid` 与 `guid`、`shapeId` 分开保留，省略时为 `undefined`。不按修订标识判重，也不与线程批注 ID 匹配。
+- [传统批注](../../../research/xlsx/comments.md)的 `SheetComment.uid` 与 `guid`、`shapeId` 分开保留，不按修订标识判重，也不与线程批注 ID 匹配。
 - 所有声明的 `uid` 均在首尾仅去 XML 空白后按 `ST_Guid` 校验。[复制工作表](../../../research/xlsx/revision-uids.md)或[删除其他超链接](../../../research/xlsx/worksheet/hyperlinks-dv-tables.md#超链接的标识与关系编号)后，各对象标识可能独立变化，因此不跨对象补值或要求相等。
 
 ## 3. 工作表数据与高级区块

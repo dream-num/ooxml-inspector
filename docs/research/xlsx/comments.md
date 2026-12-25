@@ -16,7 +16,7 @@
   - 必填属性：`ref`（`ST_Ref`）、`authorId`（`xsd:unsignedInt`）。
   - 可选属性：`guid`（`ST_Guid`）、`shapeId`（`xsd:unsignedInt`）。
   - 子元素：必填 `<text>`（`CT_Rst` 富文本，与 `<si>`、`<is>` 结构相同）与可选 `<commentPr>`。
-- [MS-XLSX §2.5.10](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/05198417-f8f7-4ee4-9678-59599f962c90) 与 [§5.15](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/5ba37a83-255b-4e2d-ae7b-b4d14d44ad3a) 在 2014 修订命名空间中定义了 `xr:uid` 属性，类型为 [`ST_Guid`](./revision-uids.md#规范)。该属性在 `<comment>` 上的写法见下方 Excel 样张。
+- [MS-XLSX §2.5.10](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/05198417-f8f7-4ee4-9678-59599f962c90) 与 [§5.15](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/5ba37a83-255b-4e2d-ae7b-b4d14d44ad3a) 在 2014 修订命名空间中定义了 `xr:uid` 属性，类型为 [`ST_Guid`](./revision-uids.md#规范)。`CT_Comment` 及上述 MS-XLSX 条款均未说明 `<comment>` 上的 `xr:uid` 用法与唯一性（规范未说明），下文来自 Excel 样张观察。
 
 ### VML Drawing
 
@@ -65,4 +65,4 @@
 
 ## 未实测范围
 
-Windows Excel、Excel for the Web、Strict 写出、`comment/@guid`、`<commentPr>`、多作者以及批注正文的边界输入重存均未实测；Office 365 线程批注（`xl/threadedComments/` 扩展 Part）见[线程批注与人员目录](./threaded-comments.md)。
+Windows Excel、Excel for the Web、Strict 写出、`comment/@guid`、`comment/@xr:uid`（缺失、重复、词法非法及编辑/复制重存行为）、`<commentPr>`、多作者以及批注正文的边界输入重存均未实测；Office 365 线程批注（`xl/threadedComments/` 扩展 Part）见[线程批注与人员目录](./threaded-comments.md)。
