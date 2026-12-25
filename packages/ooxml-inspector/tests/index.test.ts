@@ -3,16 +3,20 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
+import * as docxSubpath from '../src/docx.js';
 import * as formulaSubpath from '../src/formula.js';
 import {
+    DocxError,
     DrawingMlError,
     FormulaError,
     OpcError,
     PptxError,
     XlsxError,
     XmlError,
+    docx,
     formula,
     opc,
+    openDocument,
     openPackage,
     openPresentation,
     openWorkbook,
@@ -55,6 +59,17 @@ const fixturePath = path.resolve(
 );
 
 describe('ooxml-inspector aggregate entry', () => {
+    it('总入口、docx 命名空间与子路径共享 Word 入口和错误类型', () => {
+        expect(openDocument).toBe(docx.openDocument);
+        expect(openDocument).toBe(docxSubpath.openDocument);
+        expect(docx.FDocument).toBe(docxSubpath.FDocument);
+        expect(DocxError).toBe(docx.DocxError);
+        expect(DocxError).toBe(docxSubpath.DocxError);
+        expect(DrawingMlError).toBe(docx.DrawingMlError);
+        expectTypeOf<PartDiagnostic>().toEqualTypeOf<docx.PartDiagnostic>();
+        expectTypeOf<PartDiagnosticCode>().toEqualTypeOf<docx.PartDiagnosticCode>();
+    });
+
     it('re-exports xlsx via root entry, xlsx namespace, and ./xlsx subpath', () => {
         const bytes = fs.readFileSync(fixturePath);
 

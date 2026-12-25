@@ -21,7 +21,7 @@ flowchart TB
 
     subgraph formats["格式领域层 (面向用户的直接入口)"]
         xlsx["@ooxml-inspector/xlsx (Excel: Facade + Part Model + 按需 XML Tree)"]
-        docx["@ooxml-inspector/docx (后续)"]
+        docx["@ooxml-inspector/docx (Word: Facade + Part Model + 按需 XML Tree)"]
         pptx["@ooxml-inspector/pptx (PowerPoint: Facade + Part Model + 按需 XML Tree)"]
     end
 
@@ -37,10 +37,11 @@ flowchart TB
     end
 
     entryPkg --> xlsx
-    entryPkg -.-> docx
+    entryPkg --> docx
     entryPkg --> pptx
     entryPkg --> foundation
     pptx --> drawingml
+    docx --> drawingml
     formats --> opc
     formats --> xml
     xlsx --> drawingml
@@ -58,10 +59,10 @@ flowchart TB
 - **跨格式内部共享层**：
   - 跨文档共享的 Office 子规范（如 DrawingML 与 Part 3 MCE）按标准拆为内部共享包，避免混入基础层或单个格式包；终端用户只通过格式包或 `ooxml-inspector` 访问，不直接依赖共享层。
   - `@ooxml-inspector/drawingml` 按命名空间负责 ECMA-376 的 **DrawingML Main（`a:`，§20.1）**、**DrawingML Diagram（`dgm:`，§21.4）**、**DrawingML Chart（`c:`，§21.2）** 与 MS-ODRAWXML 的 **图示绘图（`dsp:`，§2.10）**、**图示布局扩展（§2.28、§2.32）**、**图表样式与配色（`cs:`，§5.15）** 和 **ChartEx（`cx:`，§5.22）**，向格式包提供两类流式 API：独立 Part 解析器（`parseThemePart`、`parseThemeOverridePart`、`parseTableStylesPart`、`parseDiagramDataPart`、`parseDiagramDrawingPart`、`parseDiagramLayoutPart`、`parseDiagramColorsPart`、`parseDiagramQuickStylePart`、`parseChartPart`、`parseChartExPart`、`parseChartStylePart`、`parseChartColorStylePart`）与不限定外层宿主容器标签的子树流式读取器（`readDrawingColor`、`readDrawingShapeProperties`、`readDrawingBlipFill`、`readDrawingTextBody` 等），详见 [drawingml/README.md](./drawingml/README.md)。各格式专属锚点与外壳（Excel `xdr:` SpreadsheetML Drawing、Word `wp:`、PPT `p:`）及格式专属映射（如 Excel `StyleColor.theme` 0–11 索引映射）留在对应格式包内，格式包按需重导出返回值涉及的纯数据类型、`DrawingMlError` 与 `drawingTextBodyToPlainText`。
-- **格式领域层（`@ooxml-inspector/xlsx`、`@ooxml-inspector/pptx` 及后续 `docx`）**：
-  - 面向用户的直接入口，内部组合基础包，按 **Facade（高层语义）→ Part Model（OOXML 忠实模型）→ XML Tree（Part 级按需 `XmlDocument`）** 组织检查视图，详见 [xlsx/README.md](./xlsx/README.md) 与 [pptx/README.md](./pptx/README.md)。
+- **格式领域层（`@ooxml-inspector/xlsx`、`@ooxml-inspector/pptx` 及 `@ooxml-inspector/docx`）**：
+  - 面向用户的直接入口，内部组合基础包，按 **Facade（高层语义）→ Part Model（OOXML 忠实模型）→ XML Tree（Part 级按需 `XmlDocument`）** 组织检查视图，详见 [xlsx/README.md](./xlsx/README.md)、[pptx/README.md](./pptx/README.md) 与 [docx/README.md](./docx/README.md)。
 - **总入口层（`ooxml-inspector`）**：
-  - 聚合全部公开子包（格式领域层 `xlsx` / `pptx` 与底层基础层 `opc` / `xml` / `formula`，不直接暴露内部共享层 `@ooxml-inspector/drawingml`），对外提供统一打开入口、对称子路径与全套公开错误类。
+  - 聚合全部公开子包（格式领域层 `xlsx` / `pptx` / `docx` 与底层基础层 `opc` / `xml` / `formula`，不直接暴露内部共享层 `@ooxml-inspector/drawingml`），对外提供统一打开入口、对称子路径与全套公开错误类。
 
 ## 2. 职责与非目标
 
@@ -83,7 +84,7 @@ flowchart TB
 - **以 `xmlDocument()` 方法替代属性 getter**：与 `Part.bytes()`、`Part.text()`、`FWorkbook.worksheets()` 风格一致，显式提示首次调用会触发 UTF-8 解码与完整树解析并缓存结果，避免在看似零成本的属性读取中隐藏重解析开销。
 
 ### 3.3 三层检查视图分离：Facade、Part Model 与 XML Tree
-- **Facade（高层语义门面）**：面向业务读取与评测的高层语义能力（统一使用 `F*` 前缀，如 `FWorkbook` / `FWorksheet` / `FChartsheet` / `FPresentation` / `FSlide` 门面编排、跨 `sharedStrings` 解引用单元格值、共享公式展开、坐标基础样式解析与命名样式反查、内建 `numFmtId` 映射、结合 DrawingML `theme` 计算最终颜色、对象位 MCE 折叠等）均作为只读内存编排运行在 Part Model 之上，与底层 XML 解析解耦。
+- **Facade（高层语义门面）**：面向业务读取与评测的高层语义能力（统一使用 `F*` 前缀，如 `FWorkbook` / `FWorksheet` / `FChartsheet` / `FPresentation` / `FSlide` / `FDocument` 门面编排、跨 `sharedStrings` 解引用单元格值、共享公式展开、坐标基础样式解析与命名样式反查、内建 `numFmtId` 映射、结合 DrawingML `theme` 计算最终颜色、对象位 MCE 折叠等）均作为只读内存编排运行在 Part Model 之上，与底层 XML 解析解耦。
 - **Part Model（Part 忠实模型）**：每个 Part 按对应 OOXML 规范做 1:1 忠实翻译，不依赖其他 Part，不补全业务默认值，不做继承合并，满足导出器校验与协议级单元测试对原始事实的要求（具体省略与容器约定见 [xlsx/README.md](./xlsx/README.md)）。
 - **XML Tree（Part 级按需 `XmlDocument`）**：仅在需要检查未建模区块、`<mc:AlternateContent>`、未建模的子元素级扩展或核对字面源码切片时，通过 `xmlDocument()` 懒解析并缓存命名空间感知的只读文档树，配合 `wb.rawPackage` 直达包内任意 OPC Part。
 
@@ -114,7 +115,7 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 
 ### 3.5 分层校验与快速失败（fail-fast）
 
-规范中的强制性要求按约束对象分层校验。各层在发现职责范围内的错误时立即抛出类型化错误（`XmlError` / `OpcError` / `FormulaError` / `DrawingMlError` / `XlsxError` / `PptxError`），不静默修复。
+规范中的强制性要求按约束对象分层校验。各层在发现职责范围内的错误时立即抛出类型化错误（`XmlError` / `OpcError` / `FormulaError` / `DrawingMlError` / `XlsxError` / `PptxError` / `DocxError`），不静默修复。
 
 - XML 与 OPC 在读取时拒绝畸形 XML、损坏容器、非法路径和重复条目。
 - Part Model 校验声明本身，包括元素顺序与基数、属性类型与枚举、同一结构内的互斥和依赖关系。
@@ -122,13 +123,13 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 
 #### Part Model 校验宽严分级
 
-当规范正文、XSD 与真实桌面 Office（Excel / PowerPoint）行为存在分歧时，Part Model 按以下四级判定 fail-fast 与忠实保留边界：
+当规范正文、XSD 与真实桌面 Office（Excel / PowerPoint / Word）行为存在分歧时，Part Model 按以下四级判定 fail-fast 与忠实保留边界：
 
 | 级别 | 输入特征 | Part Model 处理策略 | 记录要求 |
 | --- | --- | --- | --- |
 | **1. 原生 Office 写出** | 真实桌面 Office 原生写出并无修复弹窗打开，即使违背规范正文或 XSD（如元素顺序、基础类型或枚举子集） | 必须无损兼容，忠实保留文件声明 | 在 `docs/research/` 记录原生样张与重存结果，在 `docs/design/` 标注刻意偏离 |
 | **2. 规范内部宽严不一** | XSD、规范正文与 MS-OI29500 之间存在宽严分歧（如正文窄于 XSD 的长度/数值上限，或 XSD 窄于正文的枚举子集），输入符合其中较宽松的合法规范 | 默认按较宽松的合法规范忠实读取（不记诊断）；仅当桌面 Office 实测确认触发修复弹窗，或缺少该约束将导致解析歧义时，才收紧为 fail-fast | 在 `docs/research/` 与 `docs/design/` 并列记录各规范条款与实测结果；未实测时显式标注 `未实测` 及原因 |
-| **3. 第三方违反规范，但桌面 Office 无弹窗打开** | 非原生写出，缺少必填属性或违反 XSD 元素顺序、互斥 choice、词法格式或枚举，但桌面 Office 实测无修复弹窗打开 | 放行解析并向所属 Part 的 `diagnostics: readonly PartDiagnostic[]` 写入非致命诊断（`code`、`path`、`message`、可选 `element` / `attribute` / `rawValue`）；缺少必填属性时保留 `undefined`，不写入 `rawValue`。顺序、互斥与可由原字段承载的词法偏差在 Part Model 保留原始声明（必要规范化留给 Facade）；其余非标值将字段置为 `undefined` 以保持公开类型纯净，原始值记录在 `PartDiagnostic.rawValue`（亦可通过 `xmlDocument()` 核对）。顶层 `wb.diagnostics()` / `pres.diagnostics()` 只读聚合截至当前已加载并缓存的 Part 诊断（不触发未访问 Part 的解析，按 `part.path` 去重） | 须附真实样本与桌面 Office 往返实测依据，在对应模块 `docs/design/` 登记放行项与对应诊断码 |
+| **3. 第三方违反规范，但桌面 Office 无弹窗打开** | 非原生写出，缺少必填属性或违反 XSD 元素顺序、互斥 choice、词法格式或枚举，但桌面 Office 实测无修复弹窗打开 | 放行解析并向所属 Part 的 `diagnostics: readonly PartDiagnostic[]` 写入非致命诊断（`code`、`path`、`message`、可选 `element` / `attribute` / `rawValue`）；缺少必填属性时保留 `undefined`，不写入 `rawValue`。顺序、互斥与可由原字段承载的词法偏差在 Part Model 保留原始声明（必要规范化留给 Facade）；其余非标值将字段置为 `undefined` 以保持公开类型纯净，原始值记录在 `PartDiagnostic.rawValue`（亦可通过 `xmlDocument()` 核对）。顶层 `wb.diagnostics()` / `pres.diagnostics()` / `doc.diagnostics()` 只读聚合截至当前已加载并缓存的 Part 诊断（不触发未访问 Part 的解析，按 `part.path` 去重） | 须附真实样本与桌面 Office 往返实测依据，在对应模块 `docs/design/` 登记放行项与对应诊断码 |
 | **4. 底层畸形或 Office 弹窗修复** | 畸形 XML、损坏 ZIP、路径穿越、未绑定命名空间前缀等，或桌面 Office 实测拒收或弹出修复对话框 | 保持 fail-fast，不静默放宽 | 记录复现输入与 Office 拒收结果 |
 
 调研阶段优先以桌面 Office 实测定界，受限时在 `docs/research/` 显式标注 `未实测` 及原因；缺少桌面 Office 弹窗实测证据时，按第 2 级取相关规范中较宽松的合法口径，待补齐实测后再按第 3/4 级调整。
@@ -161,11 +162,13 @@ ooxml-inspector/
 │   │   │   ├── README.md     # @ooxml-inspector/xlsx 总体设计、Part 生命周期表与错误码
 │   │   │   ├── parts/        # Part Model 专题（镜像 src/parts/）
 │   │   │   └── facade/       # Facade 专题（镜像 src/facade/）
+│   │   ├── docx/
+│   │   │   └── README.md     # @ooxml-inspector/docx 总体设计、Part 生命周期与 Facade 契约
 │   │   └── pptx/
 │   │       ├── README.md     # @ooxml-inspector/pptx 总体与 Part Model 设计
 │   │       └── facade.md     # @ooxml-inspector/pptx 画布对象 Facade 专题
 │   ├── release.md            # Insider / 公网发版与打包校验流程
-│   └── research/             # ECMA-376 规范考证与真 Excel / PowerPoint 实测档案（与代码解耦）
+│   └── research/             # ECMA-376 规范考证与真 Excel / PowerPoint / Word 实测档案（与代码解耦）
 ├── package.json
 ├── pnpm-workspace.yaml
 ├── tsconfig.base.json
@@ -175,6 +178,7 @@ ooxml-inspector/
     ├── formula/              # 底层零依赖 SpreadsheetML 公式包（词法 / AST / 无损偏移）
     ├── drawingml/            # 内部共享 DrawingML 包（a: 主题/通用图形与文本 + c: 图表）
     ├── xlsx/                 # Excel 只读检查包（Facade + Part Model + 按需 XML Tree）
+    ├── docx/                 # Word 只读检查包（Facade + Part Model + 按需 XML Tree）
     ├── pptx/                 # PowerPoint 只读检查包（Facade + Part Model + 按需 XML Tree）
     └── ooxml-inspector/      # 多格式聚合入口
 ```
@@ -189,8 +193,10 @@ ooxml-inspector/
 4. **`@ooxml-inspector/drawingml`**：内部共享 DrawingML 包，提供 `ThemePart`（`a:theme`）、`ThemeOverridePart`（`a:themeOverride`）、`TableStylesPart`（`a:tblStyleLst`）、`ChartPart`（`c:chartSpace`，覆盖全部 16 种图表类型与 4 类坐标轴）、`ChartExPart`（`cx:chartSpace`）、`ChartStylePart`（`cs:chartStyle`）、`ChartColorStylePart`（`cs:colorStyle`）及 `a:` 颜色/几何/视觉属性/图片填充/文本框流式读取器与 `drawingTextBodyToPlainText`，详见 [drawingml/README.md](./drawingml/README.md)。
 5. **`@ooxml-inspector/xlsx`**：覆盖工作簿、工作表、图表表、样式、功能属性包、主题、表格、查询表、连接、透视表与缓存、切片器、时间线、表单控件、批注/线程批注、VML、富值、命名工作表视图、XML 映射、单格 XML 表、绘图、图表与图表内绘图等 41 类 Part Model，配套工作簿/工作表/单元格/公式/样式/验证与条件格式/绘图对象 Facade 与 Part 级按需 `xmlDocument()`，详见 [xlsx/README.md](./xlsx/README.md)（Part Model 专题见 `xlsx/parts/`，Facade 专题见 [xlsx/facade/README.md](./xlsx/facade/README.md)）。
 6. **`@ooxml-inspector/pptx`**：`PresentationPart`（`ppt/presentation.xml`）忠实 Part Model、`SlidePart`（公共画布与颜色映射）、`openPresentation` 与 `FPresentation` / `FSlide` 门面（含页码、隐藏状态与按需展开的 `FSlideObject` 画布对象视图）、按需读取的 `PresentationPropertiesPart`、`ViewPropertiesPart`、`NotesSlidePart`、`NotesMasterPart`、`HandoutMasterPart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart`、`ThemeOverridePart`、`TableStylesPart`、`ChartPart` 和 `ChartExPart` 与 Part 级按需 XML Tree（`xmlDocument()`），详见 [pptx/README.md](./pptx/README.md) 与 [pptx/facade.md](./pptx/facade.md)。
-7. **`ooxml-inspector`**：顶层聚合入口与 `./xlsx`、`./pptx` 子路径重导出。
+7. **`@ooxml-inspector/docx`**：`DocumentPart` 主文档声明、背景颜色、正文存在性与顺序校验，`openDocument` / `FDocument` 门面与按需核心属性、XML Tree，详见 [docx/README.md](./docx/README.md)。
+8. **`ooxml-inspector`**：顶层聚合入口与 `./xlsx`、`./pptx`、`./docx` 子路径重导出。
 
 后续按专题在既有分层上增量扩展：
 - `@ooxml-inspector/xlsx` 按需扩展剩余 Facade 语义视图（如透视表/切片器与样式继承）与未建模按需 Part；
-- `@ooxml-inspector/pptx` 增量扩展画布载荷与高层 Facade，后续再横向扩展 `.docx` 格式包。
+- `@ooxml-inspector/pptx` 增量扩展画布载荷与高层 Facade；
+- `@ooxml-inspector/docx` 沿正文块与节属性扩展主文档模型。

@@ -14,7 +14,9 @@
 - **XLSX 样张**：新增、替换或移动测试样张前，读取 [样张来源与命名规则](./packages/xlsx/tests/fixtures/README.md)；提交前须通过清单一致性测试并同步相关测试与文档链接。
 - **PPTX 实现**：修改 `@ooxml-inspector/pptx` 前，读取 [docs/design/pptx/README.md](./docs/design/pptx/README.md)（Facade 专项见 [facade.md](./docs/design/pptx/facade.md)）。
 - **PPTX 样张**：新增、替换或移动 PPTX 测试样张前，读取 [PPTX 样张来源与命名规则](./packages/pptx/tests/fixtures/README.md)；提交前须通过清单一致性测试并同步相关测试与文档链接。
-- **规范调研与规则验证**：核对、新增或修改 OOXML / Excel / PowerPoint 行为规则，或在拆分 PR、迁移基线、重构时处理已有解析规则前，查阅 [docs/research/README.md](./docs/research/README.md) 并加载 [verify-ooxml-rule](./.agents/skills/verify-ooxml-rule/SKILL.md)，判断哪些证据可复用、哪些场景需补测；客观事实入 `docs/research/`，代码设计入 `docs/design/`。
+- **DOCX 实现**：修改 `@ooxml-inspector/docx` 前，读取 [docs/design/docx/README.md](./docs/design/docx/README.md)。
+- **DOCX 样张**：新增、替换或移动 DOCX 测试样张前，读取 [DOCX 样张来源与命名规则](./packages/docx/tests/fixtures/README.md)；提交前须通过清单一致性测试并同步相关测试与文档链接。
+- **规范调研与规则验证**：核对、新增或修改 OOXML / Excel / PowerPoint / Word 行为规则，或在拆分 PR、迁移基线、重构时处理已有解析规则前，查阅 [docs/research/README.md](./docs/research/README.md) 并加载 [verify-ooxml-rule](./.agents/skills/verify-ooxml-rule/SKILL.md)，判断哪些证据可复用、哪些场景需补测；客观事实入 `docs/research/`，代码设计入 `docs/design/`。
 - **发版与打包**：升级版本、发布 Insider/公网包或排查发布体检前，读取 [docs/release.md](./docs/release.md)。
 
 ## 硬约束

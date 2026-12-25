@@ -21,6 +21,22 @@ importers:
         specifier: ^3.1.0
         version: 3.2.7(@types/node@24.19.5)
 
+  packages/docx:
+    dependencies:
+      '@ooxml-inspector/drawingml':
+        specifier: workspace:*
+        version: link:../drawingml
+      '@ooxml-inspector/opc':
+        specifier: workspace:*
+        version: link:../opc
+      '@ooxml-inspector/xml':
+        specifier: workspace:*
+        version: link:../xml
+    devDependencies:
+      fflate:
+        specifier: ^0.8.2
+        version: 0.8.4
+
   packages/drawingml:
     dependencies:
       '@ooxml-inspector/opc':
@@ -38,6 +54,9 @@ importers:
 
   packages/ooxml-inspector:
     dependencies:
+      '@ooxml-inspector/docx':
+        specifier: workspace:*
+        version: link:../docx
       '@ooxml-inspector/formula':
         specifier: workspace:*
         version: link:../formula

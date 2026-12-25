@@ -2,18 +2,18 @@
 
 English | [中文](./README.zh-CN.md)
 
-Pure TypeScript read-only OOXML inspection library for programmatic checks, unit tests, evaluations, and export verification, providing both high-level semantic queries and lossless low-level OOXML details across SpreadsheetML (Excel: `.xlsx` / `.xlsm` / `.xltx`) and PresentationML (PowerPoint: `.pptx` / `.pptm` / `.potx`).
+Pure TypeScript read-only OOXML inspection library for programmatic checks, unit tests, evaluations, and export verification, providing both high-level semantic queries and lossless low-level OOXML details across SpreadsheetML (Excel: `.xlsx` / `.xlsm` / `.xltx`) and PresentationML (PowerPoint: `.pptx` / `.pptm` / `.potx`). WordprocessingML (`.docx`) support covers the main document structure and background colors.
 
 ## Key Characteristics
 
 - **Progressive Three-Level Inspection (Facade · Part Model · XML Tree)**: Drop down only as deep as your check requires; unaccessed related parts are never parsed.
 - **Strictly Read-Only**: Focused on accurate inspection—no file writing, formula evaluation, or layout rendering.
 - **Pure TypeScript, Zero Native Bindings**: Depends only on lightweight pure-JS libraries (`saxes`, `fflate`), running on Node.js 20+, Bun, and modern browsers.
-- **Layered by Standard**: `@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/drawingml` → `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx`, validated against both ECMA-376 and real Excel / PowerPoint outputs.
+- **Layered by Standard**: `@ooxml-inspector/xml` → `@ooxml-inspector/opc` → `@ooxml-inspector/drawingml` → `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` / `@ooxml-inspector/docx`. Parsing rules draw on ECMA-376 and recorded Excel, PowerPoint, and Word behavior.
 
 ## Quick Start
 
-Install the umbrella package `ooxml-inspector` (or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` directly for single-format use):
+Install the umbrella package `ooxml-inspector` (or `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` / `@ooxml-inspector/docx` directly for single-format use):
 
 ```bash
 pnpm add ooxml-inspector
@@ -23,8 +23,8 @@ pnpm add ooxml-inspector
 
 | Level | When to Use | Entry Point |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Everyday semantic queries, coordinate styles, formula expansion, MCE folding, and cross-part lookups | `FWorkbook` / `FWorksheet` / `FCell` / `FDrawingObject`; `FPresentation` / `FSlide` / `FSlideObject` |
-| **Part Model** (1:1 OOXML) | Verify raw OOXML attributes, read unwrapped features, or inspect typed / unknown `<extLst>` extensions | `wb.parts.*`, `ws.parts.*`, `pres.parts.*`, `slide.parts.*`, and element `.partModel` |
+| **Facade** (`F*` Semantics) | Everyday semantic queries, coordinate styles, formula expansion, MCE folding, and cross-part lookups | `FWorkbook` / `FWorksheet` / `FCell` / `FDrawingObject`; `FPresentation` / `FSlide` / `FSlideObject` / `FDocument` |
+| **Part Model** (1:1 OOXML) | Verify raw OOXML attributes, read unwrapped features, or inspect typed / unknown `<extLst>` extensions | `wb.parts.*`, `ws.parts.*`, `pres.parts.*`, `slide.parts.*`, `doc.parts.*`, and element `.partModel` |
 | **XML Tree & OPC** | Inspect unmodeled sections, raw `<mc:AlternateContent>` branches, or arbitrary package parts | `xmlDocument()` (lazy cached per part), `rawPackage` |
 
 ### Inspect Excel (`.xlsx` / `.xlsm` / `.xltx`)
@@ -59,7 +59,17 @@ for (const slide of pres.slides()) {
 }
 ```
 
-See [`ooxml-inspector`](./packages/ooxml-inspector/README.md), [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md), and [`@ooxml-inspector/pptx`](./packages/pptx/README.md) for full usage, Part tables, and error handling.
+### Inspect a Word main document (`.docx`)
+
+```ts
+import { openDocument } from 'ooxml-inspector';
+
+const doc = openDocument(bytes);
+console.log(doc.parts.document.hasBody, doc.parts.document.background);
+console.log(doc.parts.coreProperties()?.title);
+```
+
+See [`ooxml-inspector`](./packages/ooxml-inspector/README.md), [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md), [`@ooxml-inspector/pptx`](./packages/pptx/README.md), and [`@ooxml-inspector/docx`](./packages/docx/README.md) for full usage, Part tables, and error handling.
 
 ## Why Not Existing Libraries?
 
@@ -71,9 +81,10 @@ See [`ooxml-inspector`](./packages/ooxml-inspector/README.md), [`@ooxml-inspecto
 
 | Layer | Package | Responsibility |
 | --- | --- | --- |
-| Entry | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level umbrella entry (supports `.xlsx` and `.pptx`; `.docx` not yet supported) |
+| Entry | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level umbrella entry (supports `.xlsx`, `.pptx`, and `.docx`) |
 | Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Read-only Excel (`.xlsx` / `.xlsm` / `.xltx`) inspection entry (`openWorkbook`) |
 | Format | [`@ooxml-inspector/pptx`](./packages/pptx/README.md) | Read-only PowerPoint (`.pptx` / `.pptm` / `.potx`) inspection entry (`openPresentation`) |
+| Format | [`@ooxml-inspector/docx`](./packages/docx/README.md) | Read-only Word (`.docx`) main document inspection (`openDocument`) |
 | Shared (Internal) | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.md) | Internal shared streaming DrawingML (`a:` / `c:` / `cs:` / `cx:`) parser |
 | Foundation | [`@ooxml-inspector/formula`](./packages/formula/README.md) | Zero-dependency SpreadsheetML formula package (lexer, read-only AST, lossless reference shifting) |
 | Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container (ZIP, Parts, `[Content_Types].xml`, `*.rels`, `core.xml`) |
@@ -93,8 +104,8 @@ pnpm test        # Unit tests + real Excel / PowerPoint fixture integration test
 
 - Domain glossary: [CONTEXT.md](./CONTEXT.md)
 - Architecture overview: [docs/design/architecture.md](./docs/design/architecture.md)
-- Module designs: [xml](./docs/design/xml.md) · [opc](./docs/design/opc.md) · [formula](./docs/design/formula.md) · [drawingml](./docs/design/drawingml/README.md) · [xlsx](./docs/design/xlsx/README.md) · [pptx](./docs/design/pptx/README.md)
-- ECMA-376 & real Excel / PowerPoint empirical notes: [docs/research/README.md](./docs/research/README.md)
+- Module designs: [xml](./docs/design/xml.md) · [opc](./docs/design/opc.md) · [formula](./docs/design/formula.md) · [drawingml](./docs/design/drawingml/README.md) · [xlsx](./docs/design/xlsx/README.md) · [pptx](./docs/design/pptx/README.md) · [docx](./docs/design/docx/README.md)
+- ECMA-376 & real Excel / PowerPoint / Word empirical notes: [docs/research/README.md](./docs/research/README.md)
 - Contributor & agent guidelines: [AGENTS.md](./AGENTS.md)
 
 ## License
