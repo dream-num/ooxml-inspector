@@ -109,18 +109,20 @@ function baseColor(
     sourcePath: string,
 ) {
     const { auto, indexed, rgb, theme } = color;
-    // 多个来源并存时不猜测应用程序的优先级。auto=false 不指定颜色。
-    if (auto || [indexed, rgb, theme].filter((v) => v !== undefined).length !== 1) return undefined;
+    const explicitCount = [indexed, rgb, theme].filter((v) => v !== undefined).length;
+    // 多个显式来源并存时不猜测应用程序的优先级；仅在唯一显式来源为 rgb 时忽略同时声明的 auto="1"。
+    if (explicitCount !== 1) return undefined;
     if (rgb !== undefined) return rgbBase(rgb);
+    if (auto) return undefined;
     if (indexed !== undefined) {
         if (indexed === 64 || indexed === 65) return undefined;
-        const palette = load()?.colors?.indexedColors;
-        if (indexed >= defaultPalette.length || (palette?.length && indexed >= palette.length)) {
+        if (indexed >= defaultPalette.length) {
             throw new XlsxError('INVALID_STYLES', `Invalid indexed=${indexed} in ${sourcePath}`, {
                 path: sourcePath,
             });
         }
-        if (palette?.length) {
+        const palette = load()?.colors?.indexedColors;
+        if (palette && indexed < palette.length) {
             const entryRgb = palette[indexed]?.rgb;
             return entryRgb === undefined ? undefined : rgbBase(entryRgb);
         }

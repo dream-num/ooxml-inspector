@@ -51,11 +51,11 @@ describe('字体颜色解析', () => {
         expect(base(25)?.rgb).toBeUndefined();
     });
 
-    it('多来源声明不应用 Excel 的优先级', () => {
+    it('多来源声明仅在 auto="1" 与 rgb 共存时采用 rgb，其余组合不应用 Excel 优先级', () => {
         const color = colors(fixture('synthetic/styles/font-color-priority'));
         for (let row = 5; row <= 26; row++) {
             expect(color(row)).toBeDefined();
-            expect(color(row)?.rgb).toBeUndefined();
+            expect(color(row)?.rgb).toBe(row === 9 || row === 20 ? '22CC88' : undefined);
         }
     });
 

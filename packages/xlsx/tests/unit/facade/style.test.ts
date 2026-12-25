@@ -442,6 +442,8 @@ describe('工作簿内的字体与颜色', () => {
         ['indexed="63"', '333333'],
         ['indexed="10" tint="0.4"', 'FF6666'],
         ['rgb="FF123456" auto="0"', '123456'],
+        ['auto="1" rgb="FFFF0000"', 'FF0000'],
+        ['auto="1" rgb="FFFF0000" tint="0.5"', 'FF8080'],
     ])('按声明和 HLS 亮度解析 %s', (attrs, expected) => {
         expect(fontColor(attrs).rgb).toBe(expected);
     });
@@ -454,6 +456,8 @@ describe('工作簿内的字体与颜色', () => {
         'indexed="65"',
         'theme="0"',
         'rgb="FFFF0000" theme="4"',
+        'auto="1" rgb="FFFF0000" indexed="10"',
+        'auto="1" rgb="FFFF0000" theme="4"',
         'auto="1" indexed="1"',
         'tint="1"',
     ])('没有唯一可确定的基色时保留声明 %s', (attrs) => {
@@ -462,15 +466,22 @@ describe('工作簿内的字体与颜色', () => {
         expect(color.rgb).toBeUndefined();
     });
 
-    it('自定义调色板按零基取色，缺少 rgb 不回退，越界只在读取 rgb 时报错', () => {
+    it('部分自定义调色板按零基取色、越出部分回退默认调色板，缺少 rgb 不回退，非法索引只在读取 rgb 时报错', () => {
         const colors =
             '<colors><indexedColors><rgbColor rgb="ff1122aa"/><rgbColor/></indexedColors></colors>';
         expect(fontColor('indexed="0"', colors).rgb).toBe('1122AA');
         expect(fontColor('indexed="1"', colors).rgb).toBeUndefined();
+        expect(fontColor('indexed="2"', colors).rgb).toBe('FF0000');
+        expect(fontColor('indexed="10"', colors).rgb).toBe('FF0000');
+        expect(fontColor('indexed="10" tint="0.4"', colors).rgb).toBe('FF6666');
+        expect(fontColor('indexed="63"', colors).rgb).toBe('333333');
         expect(fontColor('indexed="64"', colors).rgb).toBeUndefined();
-        const short = fontColor('indexed="2"', colors);
-        expect(short.partModel.indexed).toBe(2);
-        for (const color of [short, fontColor('indexed="66"'), fontColor('theme="12"')]) {
+        expect(fontColor('indexed="65"', colors).rgb).toBeUndefined();
+        for (const color of [
+            fontColor('indexed="66"', colors),
+            fontColor('indexed="66"'),
+            fontColor('theme="12"'),
+        ]) {
             expect(() => color.rgb).toThrowError(
                 expect.objectContaining({
                     code: 'INVALID_STYLES',
@@ -478,6 +489,26 @@ describe('工作簿内的字体与颜色', () => {
                 }),
             );
         }
+    });
+
+    it('填充前景在部分自定义调色板回退和 auto="1" 与 rgb 共存时均解析出正确颜色', () => {
+        const wb = workbook(`
+            <fills>
+                <fill><patternFill patternType="none"/></fill>
+                <fill><patternFill patternType="gray125"/></fill>
+                <fill><patternFill patternType="solid"><fgColor indexed="10"/><bgColor indexed="64"/></patternFill></fill>
+                <fill><patternFill patternType="solid"><fgColor auto="1" rgb="FFFF0000"/><bgColor indexed="64"/></patternFill></fill>
+            </fills>
+            <cellXfs><xf fillId="2" applyFill="1"/><xf fillId="3" applyFill="1"/></cellXfs>
+            <colors><indexedColors><rgbColor rgb="00112233"/></indexedColors></colors>`);
+        const ws = required(wb.worksheetAt(0));
+        expect(ws.cell('A1').style()?.fill?.fgColor?.rgb).toBe('FF0000');
+        expect(ws.cell('A1').style()?.fill?.bgColor?.rgb).toBeUndefined();
+        expect(ws.cell('A2').style()?.fill?.fgColor?.rgb).toBe('FF0000');
+        expect(ws.cell('A2').style()?.fill?.fgColor?.partModel).toMatchObject({
+            auto: true,
+            rgb: 'FFFF0000',
+        });
     });
 });
 
