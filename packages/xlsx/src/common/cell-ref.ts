@@ -283,15 +283,15 @@ export function parseWorksheetRange(raw: string): WorksheetRange | undefined {
     return { range, form: /^\d/.test(raw) ? 'wholeRow' : 'wholeColumn' };
 }
 
-/** 标准工作表列表逐项识别写法，保留顺序和重复项，任一项非法时拒绝整个声明。 */
+/** 标准工作表列表逐项识别写法，保留顺序和重复项，仅按 XML 1.0 空白分隔，任一项非法时拒绝整个声明。 */
 export function parseWorksheetSqref(
     raw: string,
 ): { readonly ranges: readonly CellRange[]; readonly hadShorthand: boolean } | undefined {
-    const trimmed = raw.trim();
+    const trimmed = trimXmlWs(raw);
     if (!trimmed) return undefined;
     const ranges: CellRange[] = [];
     let hadShorthand = false;
-    for (const token of trimmed.split(/\s+/)) {
+    for (const token of trimmed.split(/[ \t\r\n]+/)) {
         const parsed = parseWorksheetRange(token);
         if (!parsed) return undefined;
         ranges.push(parsed.range);

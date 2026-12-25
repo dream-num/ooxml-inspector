@@ -296,6 +296,7 @@ describe('整行和整列简写', () => {
             ranges: ['A1', 'B1:B1048576', 'A3:XFD5'].map(parseCellRange),
         });
         expect(parseWorksheetSqref('  ')).toBeUndefined();
+        expect(parseWorksheetSqref('A1\u00a0B2')).toBeUndefined();
         expect(parseWorksheetSqref('B:B 5:3')).toBeUndefined();
     });
 });

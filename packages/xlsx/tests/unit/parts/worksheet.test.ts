@@ -3210,15 +3210,14 @@ describe('工作表区域声明的兼容写法', () => {
         expect(part.dataConsolidate?.dataRefs?.items[0]?.ref).toBe(ref);
         expect(part.diagnostics).toEqual([]);
     });
-    it('混合区域接受 XML 空白，条件格式仍可读取用不间断空格分隔的显式端点', () => {
-        for (const sqref of ['A1&#9;B:B&#10;$C$2&#13;2:2', 'A1&#160;$B$2']) {
-            const part = read(
-                `<conditionalFormatting sqref="${sqref}"><cfRule priority="1"/></conditionalFormatting>`,
-            );
-            expect(part.diagnostics).toEqual([]);
-        }
+    it('混合区域接受 XML 1.0 空白分隔', () => {
+        const part = read(
+            '<conditionalFormatting sqref="A1&#9;B:B&#10;$C$2&#13;2:2"><cfRule priority="1"/></conditionalFormatting>',
+        );
+        expect(part.diagnostics).toEqual([]);
     });
     it.each([
+        '<conditionalFormatting sqref="A1&#160;$B$2"><cfRule priority="1"/></conditionalFormatting>',
         '<conditionalFormatting sqref="A1&#160;B:B"><cfRule priority="1"/></conditionalFormatting>',
         '<conditionalFormatting sqref="B2:B3 ???"><cfRule priority="1"/></conditionalFormatting>',
         '<mergeCells><mergeCell ref="B:B"/></mergeCells>',
@@ -3249,10 +3248,9 @@ describe('工作表标准 sqref 的整行与整列简写', () => {
             expect(ws.diagnostics).toEqual([]);
         },
     );
-    it.each(elements)('%s 不扩展非 XML 空白的分隔范围', (name) => {
+    it.each(elements)('%s 拒绝非 XML 空白作为列表分隔符', (name) => {
         expectError(xml('A1&#160;$B$2', [name]), 'INVALID_CELL_REF');
-        const part = parseWorksheetPart(makeWorksheetPart(xml('A1&#160;B:B', [name])));
-        expect(part.diagnostics).toEqual([]);
+        expectError(xml('A1&#160;B:B', [name]), 'INVALID_CELL_REF');
     });
     it('完整区域不记诊断', () => {
         expect(
