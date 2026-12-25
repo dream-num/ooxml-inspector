@@ -23,17 +23,21 @@ Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，
   - `http://schemas.openxmlformats.org/drawingml/2006/main`（DrawingML Main）
   - `http://schemas.openxmlformats.org/drawingml/2006/chart`（DrawingML Chart）
   - `http://schemas.openxmlformats.org/officeDocument/2006/relationships`（Office Relationships）
-  - `http://schemas.microsoft.com/office/drawing/2014/chartex`（`cx`）
-  - `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex`（`cx1`）
 - **Strict 画布**：
   - `http://purl.oclc.org/ooxml/presentationml/main`
   - `http://purl.oclc.org/ooxml/drawingml/main`
   - `http://purl.oclc.org/ooxml/drawingml/chart`
   - `http://purl.oclc.org/ooxml/officeDocument/relationships`
-  - `http://schemas.microsoft.com/office/drawing/2014/chartex`（`cx`）
+- **ChartEx 扩展（Transitional 与 Strict 均匹配）**：
+  - `http://schemas.microsoft.com/office/drawing/2014/chartex`（`cx:chart` 载荷命名空间）
   - `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex`（`cx1`）
+  - `http://schemas.microsoft.com/office/drawing/2015/10/21/chartex`（`cx2`，漏斗图）
+  - `http://schemas.microsoft.com/office/drawing/2016/5/10/chartex`
+  - `http://schemas.microsoft.com/office/drawing/2016/5/13/chartex`
 
-两种变体均支持 MS-ODRAWXML §5.22 的 ChartEx 载荷命名空间 `cx`，以及 Excel for Mac 16.115.3 在瀑布图 `Choice/@Requires` 中使用的 `cx1`（见[Excel 绘图分支调研](../../research/xlsx/drawing-alternatives.md)）。若 `Requires` 还包含不支持的命名空间（如 `p14`、`a14`、`cx2`、`asvg`），继续检查后续分支。需要检查未命中分支时，经各容器 `.parts` 下的 `cSld.spTree` 或容器的 `xmlDocument()` 读取。
+ChartEx 清单与 [XLSX 绘图对象门面](../xlsx/facade/drawing.md)一致。`Choice/@Requires` 按前缀绑定的 URI 匹配，前缀可重命名。2015 年和 2016 年的 URI 仅用于分支选择，`<cx:chart>` 载荷仍只按 MS-ODRAWXML §5.22 的 2014 年命名空间读取（2014 载荷与 `cx1` 实测见[Excel 绘图分支调研](../../research/xlsx/drawing-alternatives.md)）。
+
+若 `Requires` 包含不支持的命名空间（如 `p14`、`a14`、`asvg`），继续检查后续分支。需要检查未命中分支时，经各容器 `.parts` 下的 `cSld.spTree` 或容器的 `xmlDocument()` 读取。
 
 ## 3. 核心 API 契约
 
