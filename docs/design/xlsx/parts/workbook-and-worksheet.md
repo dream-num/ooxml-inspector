@@ -11,6 +11,8 @@
 - **文件共享设置（`WorkbookPart.fileSharing`）**：空元素保留全字段 `undefined` 的对象；旧式 `reservationPassword` 仅限 Transitional 且保留十六进制大小写；`hashValue`/`saltValue` 去除 XML 空白后走 Base64 校验；不要求属性成组出现，不验证密码（[文件共享实测](../../../research/xlsx/file-sharing.md)）。
 - **工作簿窗口视图**：依据 [Excel 重存实测](../../../research/xlsx/workbook.md#工作簿视图-tabratio-边界输入读取与重存)，按第 3 级放行 `workbookView/@tabRatio` 的无符号小数写法（小数点两侧均为一位或多位数字）。`WorkbookView.tabRatio` 返回 `undefined`，不取整或补默认值，工作簿 Part 记录 `INVALID_VALUE`（`element: 'workbookView'`、`attribute: 'tabRatio'`、`rawValue` 为原文）。合法无符号整数无诊断。放宽仅限该小数写法，其他非法值及自定义视图的校验保持不变。
 - **工作簿与页签自定义视图**：同一集合内 GUID 必须唯一，跨 Part 的 GUID 对应与 `activeSheetId` 留给 Facade。`WorkbookPart.customWorkbookViews`（保留窗口宽高省略态）与 `WorksheetPart.customSheetViews` 省略容器返回 `[]`，显式容器至少含一项；`ChartsheetPart.customSheetViews` 省略返回 `undefined`，允许显式空容器返回 `[]`。两类页签的 `customSheetView.scale` 按 XSD `unsignedInt` 读取（保留显式 `0`）——[Excel 重存结果](../../../research/xlsx/custom-views.md#边界输入读取与重存)包含 `9` 和 `401`，不按正文 10–400 范围拒收。
+- **工作表透视选区**。见[规范差异与公开文件](../../../research/xlsx/worksheet/views-and-page.md#透视选区)。`SheetView.pivotSelections` 和普通 `selections` 各保留最多四项。每个 `PivotSelection` 复用 `PivotArea`，仅有替代分支时区域为 `undefined`，可查工作表 XML。缺少区域且无替代分支等结构错误报 `INVALID_WORKSHEET`。
+  - 按两版 XSD 保留可选 `rId`、窗格原值、轴和无符号索引，不套用 Office 的窗格解释与更窄数值范围。`min`、`start`、`max`、`label`/`data` 及 `<pivotArea>` 中窄于 XSD 的 MS-OI29500 约束在缺少桌面实测前按第 2 级取 XSD 宽口径读取。不查目标透视表，也不推算地址。
 
 ### 单元格与值元数据
 

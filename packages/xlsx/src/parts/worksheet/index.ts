@@ -186,6 +186,7 @@ export type {
     Pane,
     PanePosition,
     PaneState,
+    PivotSelection,
     Selection,
     SheetView,
     SheetViewType,
