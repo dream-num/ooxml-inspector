@@ -110,6 +110,7 @@ export interface TablePart extends XmlPartModel {
     readonly name: string | undefined;
     readonly displayName: string;
     readonly comment: string | undefined;
+    /** 文件声明的表格区域引用原文。 */
     readonly ref: string;
     readonly tableType: TableType | undefined;
     readonly headerRowCount: number | undefined;
@@ -242,15 +243,14 @@ export function parseTablePart(part: Part): TablePart {
                 path: partPath,
             });
         }
-        const range = parseCellRange(rawRef);
-        if (range === undefined) {
+        if (parseCellRange(rawRef) === undefined) {
             throw new XlsxError(
                 'INVALID_CELL_REF',
                 `Invalid ref ${JSON.stringify(rawRef)} on <table> in ${partPath}`,
                 { path: partPath, cellRef: rawRef },
             );
         }
-        ref = range.ref;
+        ref = rawRef;
 
         name = decodeOptionalXstring(root.attr('name'));
         comment = decodeOptionalXstring(root.attr('comment'));

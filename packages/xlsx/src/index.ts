@@ -239,7 +239,6 @@ export type {
     UnknownDrawingExtension,
 } from '@ooxml-inspector/drawingml';
 export type { CoreProperties } from '@ooxml-inspector/opc';
-export type { CellRange } from './common/cell-ref.js';
 export type { PartDiagnostic, PartDiagnosticCode, XmlPartModel } from './common/part-base.js';
 export { XlsxError } from './errors.js';
 export type { XlsxErrorCode, XlsxErrorOptions } from './errors.js';

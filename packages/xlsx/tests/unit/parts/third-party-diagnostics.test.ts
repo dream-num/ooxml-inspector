@@ -102,9 +102,9 @@ describe('第三方 XLSX 非标兼容与 PartDiagnostic（#179 / #177 #2）', ()
         expect(wb.diagnostics()).toEqual(part?.diagnostics);
     });
 
-    it('普通排序区域仍规范化大写且无诊断', () => {
+    it('普通排序区域保留原文且无诊断', () => {
         const wb = workbookWithSheetData('<sortState ref="a3:xfd5"/>');
-        expect(wb.worksheetAt(0)?.parts.worksheet.sortState?.ref).toBe('A3:XFD5');
+        expect(wb.worksheetAt(0)?.parts.worksheet.sortState?.ref).toBe('a3:xfd5');
         expect(wb.diagnostics()).toEqual([]);
     });
 

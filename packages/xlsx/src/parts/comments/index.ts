@@ -19,7 +19,7 @@ import type { RichText } from '../shared/rich-text.js';
  * @public
  */
 export interface SheetComment {
-    /** 规范化大写单元格/区域引用（对应 `ST_Ref` 属性 `ref`）。 */
+    /** 文件声明的单元格引用原文（对应 `ST_Ref` 属性 `ref`）。 */
     readonly ref: string;
     /** 指向 `<authors>` 列表的 0-based 作者索引。 */
     readonly authorId: number;
@@ -265,7 +265,7 @@ function readComment(
     }
 
     return {
-        ref: cellRef.ref,
+        ref: rawRef,
         authorId,
         guid,
         shapeId,

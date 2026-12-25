@@ -4,6 +4,7 @@ import type { XmlDocument } from '@ooxml-inspector/xml';
 
 import {
     formatCellRef,
+    parseCellRange,
     parseCellRef,
     parseColRef,
     parseLenientCellRange,
@@ -214,14 +215,33 @@ export class FWorksheet {
     // 范围与合并区域
     // ------------------------------------------------------------------
 
+    // 声明沿用 Part 的词法边界，range() 对调用方输入另有网格上限检查。
+    private declaredRange(ref: string): FRange {
+        const parsed = parseCellRange(ref);
+        if (parsed === undefined) {
+            throw new XlsxError(
+                'INVALID_CELL_REF',
+                `Invalid declared range ${JSON.stringify(ref)} in ${this.path}`,
+                {
+                    path: this.path,
+                    cellRef: ref,
+                },
+            );
+        }
+        return new FRange(
+            this.host,
+            parsed.startRow,
+            parsed.startCol,
+            parsed.endRow,
+            parsed.endCol,
+        );
+    }
+
     /** 工作表 XML `<dimension ref="..."/>` 声明的范围（省略时为 `undefined`）。 */
     dimension(): FRange | undefined {
         if (!this.dimensionLoaded) {
             const dim = this.rawWorksheet.dimension;
-            this.cachedDimension =
-                dim !== undefined
-                    ? new FRange(this.host, dim.startRow, dim.startCol, dim.endRow, dim.endCol)
-                    : undefined;
+            this.cachedDimension = dim === undefined ? undefined : this.declaredRange(dim.ref);
             this.dimensionLoaded = true;
         }
         return this.cachedDimension;
@@ -252,8 +272,8 @@ export class FWorksheet {
     /** 返回全部 `<mergeCells>` 包装后的只读 `FRange` 列表（按文档顺序）。 */
     mergedRanges(): readonly FRange[] {
         if (this.cachedMergedRanges === undefined) {
-            this.cachedMergedRanges = this.rawWorksheet.mergeCells.map(
-                (m) => new FRange(this.host, m.startRow, m.startCol, m.endRow, m.endCol),
+            this.cachedMergedRanges = this.rawWorksheet.mergeCells.map((m) =>
+                this.declaredRange(m.ref),
             );
         }
         return this.cachedMergedRanges;

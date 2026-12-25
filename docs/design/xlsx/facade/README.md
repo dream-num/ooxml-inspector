@@ -23,7 +23,7 @@ Facade 建立在 Part Model 纯数据内存对象之上，仅做内存编排、�
    - 即使 XML `<sheetData>` 中不存在对应 `<c>`（`cell.exists === false`、`cell.partModel === undefined`），`ws.cell('C2')` 仍返回合法只读 `FCell` 句柄：`value` 为 `null`、`valueType` 为 `'empty'`，且公式（多格数组与模拟运算表）、合并区域、超链接、批注、线程批注、表格、数据验证与条件格式反查照常生效，绝不修改或污染 `ws.usedRange()` 与 `ws.iterCells()`。
 
 4. **`dimension()` 与 `usedRange()` 对称共存**
-   - `ws.dimension()` 包装 XML `<dimension ref="..."/>` 声明范围（省略时为 `undefined`）；
+   - `ws.dimension()` 按需把 [Part 中的引用原文](../parts/workbook-and-worksheet.md#3-工作表数据与高级区块) 解析为 `FRange`，坐标从 1 开始，端点包含在内。省略 `dimension` 时返回 `undefined`。例如 `<dimension ref="a1:c2"/>` 的 `ws.parts.worksheet.dimension?.ref` 为 `a1:c2`，`ws.dimension()?.ref` 为 `A1:C2`。
    - `ws.usedRange()` 按 `<sheetData>` 中实际存在的 `<c>` 计算最小外接矩形（空表时为 `undefined`），与 `ws.iterCells()` 覆盖范围一致；
    - 两者均返回 `FRange | undefined`，方便在导出检查中直接对照声明边界与真实数据边界（例如 Excel 在空表写出 `<dimension ref="A1"/>` 时，`dimension()?.ref === 'A1'` 而 `usedRange() === undefined`）。
 
@@ -282,6 +282,8 @@ export class FCell {
 - 缺失或空的 `v` 仍为空值。非空但词法、日历或时间无效（含数字时区偏移）时，读值或类型抛出带 `cellRef` 及可用 `path` 的 `INVALID_CELL_VALUE`，不影响 Part Model 读取。
 
 #### 区域与关联实体
+
+`ws.mergedRanges()` 按需把各合并区域的原文解析为 `FRange`。超链接和传统批注通过规范化坐标查找，原文可从各自的 `partModel.ref` 读取。`ws.table()` 和 `cell.table()` 直接返回 `TablePart`，其 `ref` 仍为表格声明原文。文件中的超链接关系或批注作者索引无效时，错误上下文的 `cellRef` 保留文件中的拼写。
 
 `ws.range(ref)` 接受当前工作表内的单个 A1 地址或矩形区域。列字母不区分大小写，每个端点的列名和行号前都可各带一个 `$`。`$A$1` 返回的 `FRange.ref` 为 `A1`，`$A$1:$C$5`、`$A1:C$5` 和 `a$1:$c5` 均为 `A1:C5`。可直接传入[透视缓存来源](../../../research/xlsx/pivot-cache-definition.md#更改来源引用)的 `ref` 或[条件格式](../../../research/xlsx/worksheet/auto-filter-cf.md#条件格式区域的绝对标记)的单个区域，查询保留 Part Model 原文和诊断。
 

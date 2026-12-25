@@ -1292,13 +1292,7 @@ describe('integration: XLSX fixtures', () => {
         const merges = wb.worksheet('Merges');
         expect(merges?.dimension()?.ref).toBe('A1:E5');
         expect(merges?.mergedRanges().map((m) => m.ref)).toEqual(['A1:C1', 'A3:A5', 'C3:E5']);
-        expect(merges?.parts.worksheet.mergeCells[2]).toEqual({
-            ref: 'C3:E5',
-            startRow: 3,
-            startCol: 3,
-            endRow: 5,
-            endCol: 5,
-        });
+        expect(merges?.parts.worksheet.mergeCells[2]).toEqual({ ref: 'C3:E5' });
         expect(merges?.cell('C3').value).toBe('Block');
         expect(merges?.cell('D4')).toMatchObject({ value: null, valueType: 'empty' });
         expect(merges?.cell('D4').mergedRange()?.ref).toBe('C3:E5');

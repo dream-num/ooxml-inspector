@@ -123,7 +123,8 @@ export class WorksheetEntityIndex {
         if (!this.commentsByRef) {
             const byRef = new Map<string, SheetComment>();
             for (const comment of part.commentList) {
-                if (!byRef.has(comment.ref)) byRef.set(comment.ref, comment);
+                const ref = comment.ref.toUpperCase();
+                if (!byRef.has(ref)) byRef.set(ref, comment);
             }
             this.commentsByRef = byRef;
         }
@@ -267,7 +268,7 @@ export class WorksheetEntityIndex {
             );
         }
         const item: FComment = {
-            ref: comment.ref,
+            ref: comment.ref.toUpperCase(),
             author,
             text: resolveRichTextValue(comment.text),
             richText: comment.text,

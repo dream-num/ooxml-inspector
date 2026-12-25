@@ -66,7 +66,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
                 <person displayName="Bob" id="${P2}" userId="bob@example.com"/>
             </personList>`,
             'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
-                <dimension ref="A1:Z99"/>
+                <dimension ref="a1:Z99"/>
                 <cols><col min="1" max="2" width="20" customWidth="1"/></cols>
                 <sheetData>
                     <row r="1">
@@ -78,7 +78,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
                         <c r="B2"><f>10+20</f><v>30</v></c>
                     </row>
                 </sheetData>
-                <mergeCells count="1"><mergeCell ref="C1:D2"/></mergeCells>
+                <mergeCells count="1"><mergeCell ref="c1:d2"/></mergeCells>
                 <conditionalFormatting sqref="B2:C3">
                     <cfRule type="cellIs" operator="greaterThan" priority="1"><formula>10</formula></cfRule>
                 </conditionalFormatting>
@@ -86,7 +86,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
                     <dataValidation type="whole" sqref="B2:B5 C2"><formula1>0</formula1><formula2>100</formula2></dataValidation>
                 </dataValidations>
                 <hyperlinks>
-                    <hyperlink ref="A1:B1" r:id="rIdLink1" tooltip="Open Site"/>
+                    <hyperlink ref="a1:b1" r:id="rIdLink1" tooltip="Open Site"/>
                     <hyperlink ref="C2" location="Empty!A1" display="Jump"/>
                 </hyperlinks>
                 <tableParts count="1"><tablePart r:id="rIdTable1"/></tableParts>
@@ -97,13 +97,14 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
                 <Relationship Id="rIdComments" Type="${OFFICE_REL_NS}/comments" Target="../comments1.xml"/>
                 <Relationship Id="rIdTC" Type="${THREADED_COMMENT_REL_TYPE}" Target="../threadedComments/threadedComment1.xml"/>
             </Relationships>`,
-            'xl/tables/table1.xml': `<table xmlns="${SPREADSHEET_NS}" id="1" name="Sales" displayName="SalesTable" ref="A1:B2">
+            'xl/tables/table1.xml': `<table xmlns="${SPREADSHEET_NS}" id="1" name="Sales" displayName="SalesTable" ref="a1:b2">
                 <tableColumns count="2"><tableColumn id="1" name="Name"/><tableColumn id="2" name="Score"/></tableColumns>
             </table>`,
             'xl/comments1.xml': `<comments xmlns="${SPREADSHEET_NS}">
                 <authors><author>Reviewer</author></authors>
                 <commentList>
-                    <comment ref="C2" authorId="0"><text xml:space="preserve"><r><t>Check </t></r><r><t xml:space="default"> C2 </t></r></text></comment>
+                    <comment ref="c2" authorId="0"><text xml:space="preserve"><r><t>Check </t></r><r><t xml:space="default"> C2 </t></r></text></comment>
+                    <comment ref="C2" authorId="0"><text><t>Second</t></text></comment>
                 </commentList>
             </comments>`,
             'xl/threadedComments/threadedComment1.xml': `<ThreadedComments xmlns="${TC_NS}">
@@ -128,6 +129,8 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         }
 
         // dimension vs usedRange (declared A1:Z99 vs actual populated A1:B2; empty sheet has undefined for both)
+        expect(ws.parts.worksheet.dimension).toEqual({ ref: 'a1:Z99' });
+        expect(ws.parts.worksheet.mergeCells).toEqual([{ ref: 'c1:d2' }]);
         expect(ws.dimension()?.ref).toBe('A1:Z99');
         expect(ws.usedRange()?.ref).toBe('A1:B2');
         expect(emptyWs.dimension()).toBeUndefined();
@@ -162,6 +165,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
             isDynamic: false,
         });
         expect(b2.richText).toBeUndefined();
+        expect(b2.table()?.ref).toBe('a1:b2');
         expect(b2.table()?.displayName).toBe('SalesTable');
         expect(b2.dataValidations()).toMatchObject([{ source: 'standard', operator: 'between' }]);
         expect(b2.dataValidations()[0]?.partModel).toBe(
@@ -188,6 +192,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
             location: 'Empty!A1',
             display: 'Jump',
         });
+        expect(c2.comment()?.partModel.ref).toBe('c2');
         expect(c2.comment()).toMatchObject({
             ref: 'C2',
             author: 'Reviewer',
@@ -211,13 +216,15 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(ws.usedRange()?.ref).toBe('A1:B2');
 
         // External hyperlink covering multi-cell range A1:B1
+        expect(b1.hyperlink()?.partModel.ref).toBe('a1:b1');
         expect(b1.hyperlink()).toMatchObject({
             ref: 'A1:B1',
             target: 'https://example.com/report',
             tooltip: 'Open Site',
         });
         expect(ws.hyperlinks()).toHaveLength(2);
-        expect(ws.comments()).toHaveLength(1);
+        expect(ws.comments().map((item) => item.partModel.ref)).toEqual(['c2', 'C2']);
+        expect(c2.comment()).toBe(ws.comments()[0]);
         expect(ws.threadedComments()).toHaveLength(2);
         expect(ws.tables()).toHaveLength(1);
         expect(ws.table('salestable')?.name).toBe('Sales');
@@ -324,6 +331,12 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         return ws;
     }
 
+    it('单格冒号声明保留两个端点，查询返回单格', () => {
+        const ws = openWorksheet('<dimension ref="c4:C4"/><sheetData/>');
+        expect(ws.parts.worksheet.dimension?.ref).toBe('c4:C4');
+        expect(ws.dimension()?.ref).toBe('C4');
+    });
+
     it('区域查询允许各端点分别指定绝对行列，返回规范坐标并只遍历已有单元格', () => {
         const ws = openWorksheet(`<sheetData>
             <row r="1"><c r="A1"/><c r="D1"/></row>
@@ -371,6 +384,16 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect(part.diagnostics).toEqual(diagnostics);
     });
 
+    it('文件声明的显式坐标与调用方区域查询分别校验', () => {
+        const ws = openWorksheet(
+            '<dimension ref="xfe1"/><sheetData/><mergeCells><mergeCell ref="A1:A1048577"/></mergeCells>',
+        );
+        expect(ws.dimension()?.ref).toBe('XFE1');
+        expect(ws.mergedRanges()[0]?.ref).toBe('A1:A1048577');
+        expect(ws.cell('A1').mergedRange()).toBe(ws.mergedRanges()[0]);
+        expectErrorCode(() => ws.range('XFE1'), 'INVALID_CELL_REF');
+    });
+
     it('区域查询拒绝错位标记、非法端点、倒置、越界及非单一区域，并保留报错原文', () => {
         const ws = openWorksheet('<sheetData/>');
         for (const ref of [
@@ -409,7 +432,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
     it('fails fast with INVALID_CELL_REF on invalid coordinates, ranges, rows, cols, and broken hyperlink rels', () => {
         const ws = openWorksheet(`
             <sheetData><row r="1"><c r="A1" t="s"><v>99</v></c></row></sheetData>
-            <hyperlinks><hyperlink ref="A1" r:id="rIdMissing"/></hyperlinks>
+            <hyperlinks><hyperlink ref="a1:b1" r:id="rIdMissing"/></hyperlinks>
         `);
 
         expectErrorCode(() => ws.cell('bad'), 'INVALID_CELL_REF');
@@ -442,7 +465,9 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expectErrorCode(() => void ws.cell('A1').richText, 'INVALID_SHARED_STRING_INDEX');
 
         // Broken hyperlink r:id throws INVALID_WORKSHEET
-        expectErrorCode(() => ws.hyperlinks(), 'INVALID_WORKSHEET');
+        expect(() => ws.hyperlinks()).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', cellRef: 'a1:b1' }),
+        );
     });
 
     it('按规范化 OPC 路径在工作簿内跨页签复用表格、透视表、切片器与批注 Part 实例', () => {
