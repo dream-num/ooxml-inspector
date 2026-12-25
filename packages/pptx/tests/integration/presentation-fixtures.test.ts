@@ -215,3 +215,25 @@ it('按页读取批注、回复与原始作者引用', () => {
     ]);
     expect(cm.created).toBe('2026-12-19T19:02:22.894');
 });
+
+it('现代批注门面关联样张中的作者与回复，保留各自的原始声明', () => {
+    const pres = openPresentation(
+        readFileSync(new URL('../fixtures/synthetic/comments/thread.pptx', import.meta.url)),
+    );
+    const [first, second] = pres.slides();
+    const comment = first?.modernComments()[0];
+    const reply = comment?.replies[0];
+    if (!comment || !reply) expect.fail('缺少批注或回复');
+    const model = first?.parts.modernComments()[0]?.comments[0];
+    expect(comment.partModel).toBe(model);
+    expect(reply.partModel).toBe(model?.replyLst?.[0]);
+    expect(comment.id).toBe(model?.id);
+    expect(reply.id).toBe(reply.partModel.id);
+    expect(comment.text).toBe('Sample note 1');
+    expect(reply.text).toBe('Reply 1');
+    expect(comment.author?.name).toBe('Fixture Author');
+    expect(reply.author).toBe(comment.author);
+    expect(pres.author(comment.authorId.toLowerCase())).toBe(comment.author);
+    expect(first?.legacyComments()).toEqual([]);
+    expect(second?.modernComments()).toEqual([]);
+});

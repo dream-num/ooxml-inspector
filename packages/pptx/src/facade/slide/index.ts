@@ -10,7 +10,8 @@ import type {
     ThemePart,
 } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
-import type { LegacyCommentsPart } from '../../parts/legacy-comments/index.js';
+import type { PresentationAuthor } from '../../parts/authors/index.js';
+import type { LegacyCommentAuthor, LegacyCommentsPart } from '../../parts/legacy-comments/index.js';
 import type { ModernCommentsPart } from '../../parts/modern-comments/types.js';
 import type { NotesMasterPart } from '../../parts/notes-master/index.js';
 import type { NotesSlidePart } from '../../parts/notes-slide/index.js';
@@ -20,6 +21,12 @@ import type { SlidePart } from '../../parts/slide/index.js';
 import { readEmbeddedObjects, readEmbeddedPictures, readShapeMedia } from './part-targets.js';
 
 import { Canvas, type FNotesSlide, type FSlideLayout, chartParts } from './canvas.js';
+import {
+    type FLegacyComment,
+    type FModernComment,
+    buildLegacyComments,
+    buildModernComments,
+} from './comments.js';
 import type { ObjectContext } from './objects.js';
 
 /** 幻灯片及关联 Part 的模型入口。 @public */
@@ -78,6 +85,8 @@ export class FSlide extends Canvas {
     readonly slideNumber: number;
     readonly hidden: boolean;
     readonly parts: SlideParts;
+    private cachedLegacyComments: readonly FLegacyComment[] | undefined;
+    private cachedModernComments: readonly FModernComment[] | undefined;
 
     /** @internal */
     constructor(
@@ -88,6 +97,8 @@ export class FSlide extends Canvas {
         context: ObjectContext,
         private readonly loadLayout: () => FSlideLayout | undefined,
         private readonly loadNotes: () => FNotesSlide | undefined,
+        private readonly findLegacyAuthor: (id: number) => LegacyCommentAuthor | undefined,
+        private readonly findAuthor: (id: string) => PresentationAuthor | undefined,
         related: Pick<
             SlideParts,
             | 'themeOverride'
@@ -138,6 +149,24 @@ export class FSlide extends Canvas {
                 return embeddedObjects;
             },
         };
+    }
+
+    /** 按文档顺序读取并缓存传统批注。无批注返回空数组，作者缺失时抛出 INVALID_COMMENTS。 */
+    legacyComments(): readonly FLegacyComment[] {
+        this.cachedLegacyComments ??= buildLegacyComments(
+            this.parts.legacyComments(),
+            this.findLegacyAuthor,
+        );
+        return this.cachedLegacyComments;
+    }
+
+    /** 按 Part 引用和文档顺序汇总并缓存现代批注及回复。无批注返回空数组，允许作者缺失。 */
+    modernComments(): readonly FModernComment[] {
+        this.cachedModernComments ??= buildModernComments(
+            this.parts.modernComments(),
+            this.findAuthor,
+        );
+        return this.cachedModernComments;
     }
 
     /** 仅沿本页的 slideLayout 关系读取，无关系时返回 undefined。 */
