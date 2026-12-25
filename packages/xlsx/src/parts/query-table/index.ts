@@ -86,9 +86,6 @@ function readField(r: XmlReader, tag: XmlStartTag, path: string): QueryTableFiel
     const clipped = bool(tag, path, 'clipped');
     const rowNumbers = bool(tag, path, 'rowNumbers');
     const fillFormulas = bool(tag, path, 'fillFormulas');
-    // MS-OI29500 §2.1.827，dataBound 省略时仅在组合校验中按 true 处理。
-    if (dataBound === false ? clipped || rowNumbers : fillFormulas)
-        throw invalid(path, `Inconsistent dataBound flags on <queryTableField> ${id}`);
     let extLst: readonly UnknownExtension[] = [];
     sequence(r, path, ['extLst'], () => {
         extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_QUERY_TABLE', path);
@@ -207,8 +204,6 @@ export function parseQueryTablePart(part: Part): QueryTablePart {
             throw invalid(path, 'Invalid growShrinkType on <queryTable>');
         const backgroundRefresh = bool(tag, path, 'backgroundRefresh');
         const firstBackgroundRefresh = bool(tag, path, 'firstBackgroundRefresh');
-        if (firstBackgroundRefresh && backgroundRefresh === false)
-            throw invalid(path, 'firstBackgroundRefresh requires backgroundRefresh');
         let queryTableRefresh: QueryTableRefresh | undefined;
         let extLst: readonly UnknownExtension[] = [];
         sequence(r, path, ['queryTableRefresh', 'extLst'], (child) => {

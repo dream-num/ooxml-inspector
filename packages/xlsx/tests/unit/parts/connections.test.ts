@@ -250,6 +250,22 @@ describe('工作簿连接', () => {
         expect(part?.connections[0]?.extLst[0]?.node.child('a')?.namespace).toBe('urn:other');
     });
 
+    it.each([false, true])('分别读取字符集、平台和不同长度的分隔符，Strict=%s', (strict) => {
+        const wb = book(
+            `<connection ${attrs}><textPr fileType="win" characterSet="UTF-8" decimal="" thousands="ab" delimiter="_x0009_!"/></connection>`,
+            strict,
+        );
+        const part = wb.parts.connections();
+        expect(part?.connections[0]?.textPr).toMatchObject({
+            fileType: 'win',
+            characterSet: 'UTF-8',
+            decimal: '',
+            thousands: 'ab',
+            delimiter: '\t!',
+        });
+        expect(part?.diagnostics).toEqual([]);
+    });
+
     it('保留文本导入的编码、分隔符、声明计数和零基位置', () => {
         const wb =
             book(`<connection ${attrs} sourceFile="a_x0020_b" type="6" name="Regions" minRefreshableVersion="0">
@@ -383,11 +399,8 @@ describe('工作簿连接', () => {
             '<textPr/><textPr/>',
             '<extLst><bad/></extLst>',
             '<textPr codePage="-1"/>',
-            '<textPr fileType="win" characterSet="UTF-8"/>',
             '<textPr qualifier="double"/>',
             '<textPr fileType="linux"/>',
-            '<textPr delimiter="ab"/>',
-            '<textPr decimal=""/>',
             '<textPr tab="on"/>',
             '<textPr><textFields/></textPr>',
             '<textPr><textFields><textField/></textFields><textFields><textField/></textFields></textPr>',

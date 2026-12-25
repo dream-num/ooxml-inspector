@@ -100,6 +100,30 @@ describe('查询表关系', () => {
 });
 
 describe('查询表声明', () => {
+    it('按声明保留后台刷新和字段开关，不从其他开关推断省略值', () => {
+        const xml = query(
+            refresh(`<queryTableFields>
+            <queryTableField id="1" dataBound="0" clipped="1"/>
+            <queryTableField id="2" dataBound="0" rowNumbers="true"/>
+            <queryTableField id="3" fillFormulas="1"/>
+            <queryTableField id="4" dataBound="true" fillFormulas="true"/>
+        </queryTableFields>`),
+            `${attrs} firstBackgroundRefresh="1" backgroundRefresh="0"`,
+        );
+        const part = worksheet(xml).parts.queryTables()[0];
+        expect(part).toMatchObject({
+            firstBackgroundRefresh: true,
+            backgroundRefresh: false,
+            diagnostics: [],
+        });
+        expect(part?.queryTableRefresh?.queryTableFields.fields).toMatchObject([
+            { dataBound: false, clipped: true },
+            { dataBound: false, rowNumbers: true },
+            { dataBound: undefined, fillFormulas: true },
+            { dataBound: true, fillFormulas: true },
+        ]);
+    });
+
     it('查询表收集刷新排序区域的诊断', () => {
         const ws = worksheet(query(refresh(`${fields}<sortState ref="3:5"/>`)));
         const part = ws.parts.queryTables()[0];
@@ -212,10 +236,10 @@ describe('查询表声明', () => {
         query('', 'name="x" connectionId="-1"'),
         ...[
             'refreshOnLoad="yes"',
+            'firstBackgroundRefresh="yes" backgroundRefresh="0"',
             'headers="&#160;1"',
             'growShrinkType="insert"',
             'autoFormatId="4294967296"',
-            'firstBackgroundRefresh="1" backgroundRefresh="0"',
             'xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2017/revision16" r:uid=""',
             'xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2017/revision16" r:uid="{71a58646-c315-2046-b717-18d88e3e829b}"',
             'xmlns:r="http://schemas.microsoft.com/office/spreadsheetml/2017/revision16" r:uid="71A58646-C315-2046-B717-18D88E3E829B"',
@@ -236,9 +260,6 @@ describe('查询表声明', () => {
         ].map((body) => query(refresh(body))),
         ...[
             '<queryTableField/>',
-            '<queryTableField id="1" dataBound="0" clipped="1"/>',
-            '<queryTableField id="1" dataBound="0" rowNumbers="true"/>',
-            '<queryTableField id="1" fillFormulas="1"/>',
             '<queryTableField id="1"/><queryTableField id="01"/>',
             '<queryTableField id="1" name="A"/><queryTableField id="2" name="_x0041_"/>',
             `<queryTableField id="1">${ext}${ext}</queryTableField>`,
