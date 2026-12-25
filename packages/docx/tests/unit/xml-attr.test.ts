@@ -18,7 +18,19 @@ describe('WordprocessingML 词法', () => {
         for (const raw of ['false', '0']) expect(parseOnOff(raw, strict)).toBe(false);
         expect(parseOnOff('on', strict)).toBe(strict ? undefined : true);
         expect(parseOnOff('off', strict)).toBe(strict ? undefined : false);
-        for (const raw of ['', ' ', 'maybe', 'TRUE', 'False', 'ON', '01', '2', '\u00a01']) {
+        for (const raw of [
+            '',
+            ' ',
+            ' on ',
+            ' off ',
+            'maybe',
+            'TRUE',
+            'False',
+            'ON',
+            '01',
+            '2',
+            '\u00a01',
+        ]) {
             expect(parseOnOff(raw, strict)).toBeUndefined();
         }
     });
@@ -66,12 +78,23 @@ describe('WordprocessingML 词法', () => {
             }
             expect(parse('0in')).toBe('0in');
             expect(parse('12pt')).toBe('12pt');
-            for (const raw of ['1PT', '.5in', '1.in', '1 in', '1px', '1e3pt', '+1pt', '2%']) {
+            for (const raw of [
+                '1PT',
+                ' 12pt ',
+                '.5in',
+                '1.in',
+                '1 in',
+                '1px',
+                '1e3pt',
+                '+1pt',
+                '2%',
+            ]) {
                 expect(parse(raw)).toBeUndefined();
             }
         }
         expect(parseSignedTwipsMeasure('-720')).toBe(-720);
         expect(parseSignedTwipsMeasure('-12.7mm')).toBe('-12.7mm');
+        expect(parseSignedTwipsMeasure(' -12.7mm ')).toBeUndefined();
         expect(parseTwipsMeasure('-0pt')).toBeUndefined();
         expect(parseHpsMeasure('-12pt')).toBeUndefined();
         expect(parseEighthPointMeasure('3pt')).toBeUndefined();
@@ -99,7 +122,7 @@ describe('WordprocessingML 词法', () => {
         expect(parseHexColor('auto')).toBe('auto');
         expect(parseHexColor('00ABcd')).toBe('00ABcd');
         expect(parseUcharHex(' 0f ')).toBe('0f');
-        for (const raw of ['', 'AUTO', '#123456', 'ABC', '12345G', 'FF123456', 'FF'])
+        for (const raw of ['', ' auto ', 'AUTO', '#123456', 'ABC', '12345G', 'FF123456', 'FF'])
             expect(parseHexColor(raw)).toBeUndefined();
         for (const raw of ['', '1', '0x', 'abc', 'auto', '123456'])
             expect(parseUcharHex(raw)).toBeUndefined();

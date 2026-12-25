@@ -36,7 +36,11 @@ describe('打开 DOCX', () => {
         '',
         '<Relationship Id="doc" Type="urn:unknown/officeDocument" Target="word/document.xml"/>',
         `<Relationship Id="doc" Type="${office}" TargetMode="External" Target="https://example.org/doc.xml"/>`,
+        `<Relationship Id="doc1" Type="${office}" TargetMode="External" Target="https://example.org/doc.xml"/>
+        <Relationship Id="doc2" Type="${office}" Target="word/document.xml"/>`,
         `<Relationship Id="doc" Type="${strictOffice}" Target="missing.xml"/>`,
+        `<Relationship Id="doc1" Type="${office}" Target="missing.xml"/>
+        <Relationship Id="doc2" Type="${office}" Target="word/document.xml"/>`,
     ])('缺失、外部或悬空的主文档关系 %s', (relationships) => {
         const bytes = makePackage({ relationships });
         expect(() => openDocument(bytes)).toThrowError(
@@ -44,6 +48,19 @@ describe('打开 DOCX', () => {
                 name: 'DocxError',
                 code: 'MISSING_DOCUMENT',
                 path: relationships.includes('missing.xml') ? '/missing.xml' : undefined,
+            }),
+        );
+    });
+
+    it('背景色非法空白字面量触发 INVALID_DOCUMENT', () => {
+        const bytes = makePackage({
+            xml: documentXml('<w:background w:color=" auto "/><w:body/>'),
+        });
+        expect(() => openDocument(bytes)).toThrowError(
+            expect.objectContaining({
+                name: 'DocxError',
+                code: 'INVALID_DOCUMENT',
+                path: '/word/document.xml',
             }),
         );
     });

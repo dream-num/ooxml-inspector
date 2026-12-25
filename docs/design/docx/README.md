@@ -39,7 +39,7 @@ flowchart TB
 
 - 根须为 Transitional 或 Strict 的 `w:document`。按根的命名空间 URI 和本地名匹配元素与属性。无前缀属性不继承默认命名空间。`w:conformance` 仅接受 `strict`、`transitional`，省略保留 `undefined`，声明不改变宿主命名空间。
 - 按 `CT_Document` 顺序读取可选 `w:background`、可选 `w:body`，各至多一次。拒绝未知宿主子元素，跳过非宿主子树。
-- 省略背景为 `undefined`，显式空背景保留对象。`color` 保留 `auto` 或六位 RGB，`themeColor` 按 `ST_ThemeColor` 校验，`themeTint` 与 `themeShade` 保留两位十六进制。按[第 2 级](../architecture.md#part-model-校验宽严分级)采用两套 XSD 的独立可选声明，允许缺少主题色时单独出现色调属性，不记诊断。[正文与 XSD 存在差异](../../research/docx/document.md#主文档与正文)，档案未实测此组合。保留各项声明，不解析主题或合成颜色。允许一个 `w:drawing`，跳过绘图和 VML 载荷。
+- 省略背景为 `undefined`，显式空背景保留对象。`color` 保留 `auto` 或六位 RGB，`themeColor` 按 `ST_ThemeColor` 校验，`themeTint` 与 `themeShade` 保留两位十六进制。按[第 2 级](../architecture.md#part-model-校验宽严分级)采用两套 XSD 的独立可选声明，允许缺少主题色时单独出现色调属性，不记诊断。[正文与 XSD 存在差异](../../research/docx/document.md#主文档与正文)，该组合在 Word 中的打开行为`未实测`（首轮主文档调研聚焦包入口与正文边界，未单独构造背景色调组合）。保留各项声明，不解析主题或合成颜色。允许一个 `w:drawing`，跳过绘图和 VML 载荷。
 
 ### 3.2 正文边界
 
@@ -51,7 +51,7 @@ flowchart TB
 
 - `CT_OnOff` 元素省略时调用方保留 `undefined`。仅在元素存在时读取 `w:val`，省略属性为真，空串非法。Strict 允许 `1`、`0`、`true`、`false`，Transitional 另允许 `on`、`off`。
 - `ST_DecimalNumber` 无 32 位限制，`ST_UnsignedDecimalNumber` 校验至 `18446744073709551615`。安全整数返回 `number`，更大绝对值保留十进制字符串，避免精度损失。
-- 无后缀的 twip、半磅、八分之一磅均保留整数和各自单位。两种 twip 与半磅另接受 `mm`、`cm`、`in`、`pt`、`pc`、`pi` 后缀并保留字符串，仅有符号 twip 接受负长度。按第 2 级接受零和规范示例中的负有符号长度，不换算或舍入。词法函数只供包内解析器使用。
+- 无后缀的 twip、半磅、八分之一磅均保留整数和各自单位。两种 twip 与半磅另接受 `mm`、`cm`、`in`、`pt`、`pc`、`pi` 后缀并保留字符串，仅有符号 twip 接受负长度。按第 2 级接受[零和规范示例中的负有符号长度](../../research/docx/paragraph-and-run.md#数值单位与词法)（Word 对零值与负长度极值的表现`未实测`，首轮实测仅覆盖常规字号与单位重存），不换算或舍入。词法函数只供包内解析器使用。
 
 ## 4. 已确认的 Facade 契约
 

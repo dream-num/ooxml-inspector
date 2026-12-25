@@ -14,9 +14,13 @@ function trimXmlWs(raw: string): string {
 /** 仅在 CT_OnOff 元素存在时读取 w:val。省略属性为真，非法词法返回 undefined。 */
 export function parseOnOff(raw: string | undefined, isStrict: boolean): boolean | undefined {
     if (raw === undefined) return true;
+    if (!isStrict) {
+        if (raw === 'on') return true;
+        if (raw === 'off') return false;
+    }
     const value = trimXmlWs(raw);
-    if (value === 'true' || value === '1' || (!isStrict && value === 'on')) return true;
-    if (value === 'false' || value === '0' || (!isStrict && value === 'off')) return false;
+    if (value === 'true' || value === '1') return true;
+    if (value === 'false' || value === '0') return false;
     return undefined;
 }
 
@@ -44,18 +48,14 @@ export function parseUnsignedDecimalNumber(raw: string): number | string | undef
     return value;
 }
 
-/** 无单位为 1/20 磅，带单位的分支原样保留。 */
+/** 无单位为 1/20 磅，带单位的分支原样保留（xsd:string 模式不裁剪空白）。 */
 export function parseTwipsMeasure(raw: string): number | string | undefined {
-    const value = trimXmlWs(raw);
-    return !value.startsWith('-') && MEASURE.test(value)
-        ? value
-        : parseUnsignedDecimalNumber(value);
+    return !raw.startsWith('-') && MEASURE.test(raw) ? raw : parseUnsignedDecimalNumber(raw);
 }
 
-/** 有符号的 1/20 磅整数或 ST_UniversalMeasure。 */
+/** 有符号的 1/20 磅整数或 ST_UniversalMeasure（xsd:string 模式不裁剪空白）。 */
 export function parseSignedTwipsMeasure(raw: string): number | string | undefined {
-    const value = trimXmlWs(raw);
-    return MEASURE.test(value) ? value : parseDecimalNumber(value);
+    return MEASURE.test(raw) ? raw : parseDecimalNumber(raw);
 }
 
 /** 无单位为半磅，联合类型的词法与 ST_TwipsMeasure 相同。 */
@@ -68,10 +68,11 @@ export function parseEighthPointMeasure(raw: string): number | string | undefine
     return parseUnsignedDecimalNumber(raw);
 }
 
-/** ST_HexColor 保留 RGB 的原始大小写。 */
+/** ST_HexColor 保留 RGB 的原始大小写（auto 为 xsd:string 枚举，不裁剪空白）。 */
 export function parseHexColor(raw: string): string | undefined {
+    if (raw === 'auto') return 'auto';
     const value = trimXmlWs(raw);
-    return value === 'auto' || /^[0-9a-fA-F]{6}$/.test(value) ? value : undefined;
+    return /^[0-9a-fA-F]{6}$/.test(value) ? value : undefined;
 }
 
 /** ST_UcharHexNumber 为一个字节，保留前导零与大小写。 */

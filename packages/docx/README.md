@@ -25,7 +25,7 @@ console.log(doc.parts.coreProperties()?.title);
 console.log(doc.diagnostics());
 
 const tree = doc.xmlDocument();
-console.log(tree.findFirst('body', tree.root.namespace)?.rawStr());
+console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 ```
 
 ## Inspection boundaries
