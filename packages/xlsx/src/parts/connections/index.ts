@@ -79,13 +79,6 @@ function xstring(tag: XmlStartTag, name: string) {
     return raw === undefined ? undefined : decodeXstring(raw);
 }
 
-function separator(tag: XmlStartTag, path: string, name: string) {
-    const value = xstring(tag, name);
-    if (value !== undefined && Array.from(value).length !== 1)
-        throw invalid(path, `Expected a single character for ${name}`);
-    return value;
-}
-
 function readLeaf(r: XmlReader, tag: XmlStartTag, path: string) {
     if (r.readSimpleText() !== '') throw invalid(path, `Expected empty <${tag.name}>`);
 }
@@ -230,9 +223,6 @@ function readTextPr(r: XmlReader, tag: XmlStartTag, path: string): ConnectionTex
     const characterSet = tag.attr('characterSet');
     if (codePage !== undefined && tag.namespace === SPREADSHEET_STRICT_NS)
         throw invalid(path, 'codePage is Transitional only');
-    // Excel 会同时写出 fileType 和 codePage。
-    if (fileType !== undefined && characterSet !== undefined)
-        throw invalid(path, 'fileType conflicts with characterSet');
     let textFields: ConnectionTextFields | undefined;
     r.readChildren((child) => {
         if (child.namespace !== tag.namespace) return;
@@ -248,15 +238,15 @@ function readTextPr(r: XmlReader, tag: XmlStartTag, path: string): ConnectionTex
         firstRow: uint(tag, path, 'firstRow'),
         sourceFile: xstring(tag, 'sourceFile'),
         delimited: bool(tag, path, 'delimited'),
-        decimal: separator(tag, path, 'decimal'),
-        thousands: separator(tag, path, 'thousands'),
+        decimal: xstring(tag, 'decimal'),
+        thousands: xstring(tag, 'thousands'),
         tab: bool(tag, path, 'tab'),
         space: bool(tag, path, 'space'),
         comma: bool(tag, path, 'comma'),
         semicolon: bool(tag, path, 'semicolon'),
         consecutive: bool(tag, path, 'consecutive'),
         qualifier: choice(tag, path, 'qualifier', ['doubleQuote', 'singleQuote', 'none']),
-        delimiter: separator(tag, path, 'delimiter'),
+        delimiter: xstring(tag, 'delimiter'),
         textFields,
     };
 }

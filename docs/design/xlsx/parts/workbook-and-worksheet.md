@@ -69,12 +69,12 @@
 - **`wb.parts.connections()` → `ConnectionsPart`**：沿工作簿单条内部关系按需加载，缺少关系返回 `undefined`。
   - `Connection` 按两版 XSD 要求 `id`（数值判重）和 `refreshedVersion`（含标记删除的条目），已声明名称按解码字符串区分大小写判重，`type` 按无符号整数保留以兼容数据模型类型码。
   - **`reconnectionMethod` 刻意从宽**：按 XSD `unsignedInt` 读取，省略不补 `1`——正文仅列 1–3，[Excel 重存文件](../../../research/xlsx/connections.md#边界输入读取与重存)出现过 `4`，显式 `0` 同样保留。
-  - **`textPr` 编码共存**：分隔符校验解码后的单 Unicode 码点；`fileType` 与 `characterSet` 互斥；Transitional 允许 `codePage` 与其中任一项并存（正文要求二选一但 Excel 重存保留两者），Strict 禁止 `codePage`。
+  - 按[第 2 级](../../architecture.md#part-model-校验宽严分级)读取 `textPr` 的[文本设置](../../../research/xlsx/connections.md#文本设置)。XSD 比正文宽，`decimal`、`thousands`、`delimiter` 保留解码后的完整字符串，包括空串。`fileType` 和 `characterSet` 可以并存，Transitional 还可声明 `codePage`，Strict 仍禁止该属性。不推断实际编码，不记诊断。母本含外部连接，[分隔符长度与编码组合未实测](../../../research/xlsx/connections.md#未实测范围)。
   - `dbPr`、`olapPr`、`webPr` 和 `parameters` 按[两版 XSD](../../../research/xlsx/connections.md#数据库与-olap)分别读取。沿用[第 2 级](../../architecture.md#part-model-校验宽严分级)处理 Office 特有的长度和数值上限。查询设置能独立检查，保留缺失的本地连接串、URL、单元格表达式及并存的参数值，不判断连接能否刷新或选择实际参数。查询参数的 `double` 未限定为有限数，支持 XSD 特殊字面量，超出双精度范围的数值可读为正负无穷。
   - [Web 表项](../../../research/xlsx/connections.md#web-查询与参数)按原序保留名称、索引和缺失项。连接串、命令和请求正文可能含敏感信息，解析器不执行命令、不访问数据源，字段错误不回显内容。
 - **`ws.parts.queryTables()` → `QueryTablePart`**：先按工作表关系顺序读取直接目标，再按 `tableParts` 引用顺序检查各表格 `.rels`（无需解析表格正文，每表至多关联一个查询表），保留重复位置、同路径复用，全部成功后才缓存数组（[查询表实测](../../../research/xlsx/query-table.md)）。
   - `queryTableRefresh` 存在时 `queryTableFields.fields` 可空，`queryTableDeletedFields` 一旦声明必须非空；字段 ID 与已声明名称各自唯一（区分大小写）；排序复用 `SortState`。
-  - 数值类型遵循 ECMA-376，不按 Office 长度/上限拒收；按 MS-OI29500 校验后台刷新与字段绑定的局部开关组合（默认值仅用于校验，不写入模型）。
+  - 数值类型遵循 ECMA-376，不按 Office 长度/上限拒收；按第 2 级保留[后台刷新与字段绑定开关](../../../research/xlsx/query-table.md#规范)各自的布尔值和省略状态。MS-OI29500 §2.1.826–827 的组合限制窄于两版 XSD，即使省略 `dataBound` 也不据此限制 `fillFormulas`，不记诊断。母本含外部连接，[这些开关组合未实测](../../../research/xlsx/query-table.md#未实测范围)。
 
 ## 6. 关联实测档案
 

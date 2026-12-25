@@ -38,8 +38,9 @@ Part 1 §18.13.4、§18.13.6–9、§18.13.13、§18.18.41、§18.18.54 给出�
 Part 1 §18.13.10–12 与两版 `sml.xsd` 的 `CT_TextPr`、`CT_TextFields`、`CT_TextField` 规定如下。
 
 - `textPr` 可含一个 `textFields`，该容器至少包含一个 `textField`。可选的 `count` 默认 1。`position` 是定宽字段的零基起始位置，默认 0。`type` 默认 `general`，还可为 `text`、`skip`、`MDY`、`DMY`、`YMD`、`MYD`、`DYM`、`YDM` 或 `EMD`。
-- `prompt`、`delimited`、`tab` 默认真，空格、逗号、分号和连续分隔符开关默认假。`firstRow` 默认 1，与计数及位置同为 `unsignedInt`。`sourceFile` 默认空字符串。自定义分隔符仅支持单字符，正文也期望小数和千位分隔符各一个字符，后两者默认为句点和逗号。`qualifier` 可取 `doubleQuote`（默认）、`singleQuote`、`none`。
+- `prompt`、`delimited`、`tab` 默认真，空格、逗号、分号和连续分隔符开关默认假。`firstRow` 默认 1，与计数及位置同为 `unsignedInt`。`sourceFile` 默认空字符串。正文将自定义分隔符限定为单字符，也期望小数和千位分隔符各一个字符，后两者默认为句点和逗号。`qualifier` 可取 `doubleQuote`（默认）、`singleQuote`、`none`。
 - `fileType` 可取 `win`（默认）、`mac`、`dos`、`lin`、`other`。正文要求在它与字符集或代码页之间择一。`characterSet` 是 IANA 字符集名称或别名。Part 4 §15.6.1 为 Transitional 增加 `codePage`，类型为 `unsignedInt`，默认 1252，存在字符集时应忽略代码页。Strict XSD 没有此属性。
+- Strict 与 Transitional 的 `CT_TextPr` 都把 `decimal`、`thousands`、`delimiter` 声明为可选 `ST_Xstring`，没有单字符长度限制。`fileType` 和 `characterSet` 分别为可选的 `ST_FileType` 和 `xsd:string`，XSD 没有互斥约束。
 - [MS-OI29500 §2.1.836](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/338ef330-3d80-4c38-888d-bd770a0659f6) 另要求 Excel 的文本设置包含字段集合，关闭提示时提供源文件。该节记录了定宽模式下分隔符开关的处理，并针对 Office 2010 记载了不同于 Part 4 的编码优先级。
 
 ## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
@@ -95,6 +96,8 @@ Part 1 §18.13.10–12 与两版 `sml.xsd` 的 `CT_TextPr`、`CT_TextFields`、`
 ```
 
 ## 未实测范围
+
+空串及多字符分隔符、`fileType` 与 `characterSet` 并存的打开提示和重存结果未实测。现有文本导入样张携带外部连接，本轮未在桌面打开这些改写副本。离线输入可在分隔符样张的 `xl/connections.xml` 中分别给 `textPr` 增加 `delimiter="||"`、`decimal=""`、`thousands="ab"` 或 `fileType="mac" characterSet="UTF-8"`。此前对 `codePage` 的重存观察不覆盖这些组合。
 
 本机 Excel 有其他工作簿的模态窗口，未实测新增合成输入的打开与重存、参数属性并存或上述 Office 限制的边界行为。未访问外部数据源。
 
