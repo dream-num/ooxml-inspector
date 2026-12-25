@@ -160,10 +160,10 @@ flowchart TB
 
 依据[两套 XSD 与 Word for Mac 16.118.1 实测](../../research/docx/tracked-changes.md)，按 XML 位置区分修订容器、空标记与属性变更。解析不依赖设置中的 `trackRevisions`，不模拟 Word 的重编号、扁平化或快照改写。
 
-- `BodyBlock`（正文、单元格、页眉、页脚、批注、脚注与尾注）和 `ParagraphContent`（段落、超链接与简单域）按序保留 `RunTrackChange` 和 `MoveRangeMarker`。`ins`、`del`、`moveFrom`、`moveTo` 的 `content` 可为空，保留直属片段、书签、批注与移动范围标记、嵌套修订。块级位置沿用同一内容组，拒绝直属段落、表格、裸文字、超链接、简单域和 `subDoc`。四种修订沿同一路径合计最多 32 层，与超链接和简单域分别计数（实验 04、07）。
+- `BodyBlock`（正文、单元格、页眉、页脚、批注、脚注与尾注）和 `ParagraphContent`（段落、超链接与简单域）按序保留 `RunTrackChange` 和 `MoveRangeMarker`。`ins`、`del`、`moveFrom`、`moveTo` 的 `content` 可为空，保留直属片段、书签、批注与移动范围标记、嵌套修订。块级位置沿用同一内容组，拒绝直属 `w:p`、`w:tbl`、`w:t` 元素、超链接、简单域和 `subDoc`（容器内游离字符数据沿用全仓 `XmlReader.readChildren()` 跳过约定）。四种修订沿同一路径合计最多 32 层，与超链接和简单域分别计数（实验 04、07）。`embeddedPictures()`、`charts()` 与 `chartExs()` 暂不递归进入修订容器，修订内绘图可通过 Part Model 检查。
 - 修订及移动范围的 `id` 按 `ST_DecimalNumber` 校验并保留符号和前导零。允许重号（08），不匹配锚点或检查移动覆盖关系。两侧范围起点必填 `name`，`colFirst` 与 `colLast` 独立可选。起止的 `displacedByCustomXml` 仅接受 `next`、`prev`。终点只允许编号和该位置属性。
 - **第 2 级**。按 §17.13.5 允许省略 `author`，区分缺失与空串，不记诊断（05）。移动起点的 `date` 也可省略。日期按 `xsd:dateTime` 校验，保留原时区。缺作者仅实测 Transitional 插入，移动起点缺属性与错位域指令未实测，沿用正文与 XSD 中较宽的约束。
-- **第 3 级**。仅 Transitional 的 `CT_RunTrackChange` 插入容器允许缺少 `w:id`（06），保留 `id: undefined`。每次缺失向所属 Part 记录 `MISSING_REQUIRED_ATTRIBUTE`，带路径、`element: 'ins'` 和 `attribute: 'id'`，不写 `rawValue`。Strict 缺号未实测，按 XSD 拒绝。其他修订（包括段落标记和行的空插入标记）、范围标记与属性变更均要求编号。显式空串和非法整数一律拒绝。
+- **第 3 级**。仅 Transitional 的 `CT_RunTrackChange` 插入容器允许缺少 `w:id`（06），保留 `id: undefined`。每次缺失向所属 Part 记录 `MISSING_REQUIRED_ATTRIBUTE`，带路径、`element: 'ins'` 和 `attribute: 'id'`，不写 `rawValue`。Strict 缺号未实测，按 XSD 拒绝。其余**已建模**修订（包括段落标记和行的空插入标记）、范围标记与属性变更均要求编号。显式空串和非法整数一律拒绝。未建模的 `w:numPr/w:ins`、`w:tbl`/`w:tr` 直属修订及 `w:tblPrEx`/`w:tblPrExChange` 当前跳过，可通过 `xmlDocument()` 检查。
 - **第 4 级**。`RunContent` 的 `delText`、`delInstrText` 与普通文字和域指令共用 `CT_Text` 读取器，保留 `text` 和本节点的 `preserveSpace`。XSD 不区分祖先，实验 09、10 均触发修复，故在 `w:del` 内遇到 `w:t` 或在其外遇到 `w:delText` 时抛宿主错误。删除区上下文沿嵌套修订和片段内兼容分支传递。实测仅覆盖 Transitional 普通片段，Strict 和嵌套位置沿用同一规则。域指令按 XSD 保留，不检查其所在删除区或复杂域边界。
 - `ParagraphRunProperties` 在基础属性前依次允许 `ins`、`del`、`moveFrom`、`moveTo`，`TableRowProperties` 在基础属性后依次允许 `ins`、`del`，各至多一次，均为空的 `TrackChange`。`TableCellProperties.cellChange` 在基础属性后至多选一个 `cellIns`、`cellDel`、`cellMerge`。仅合并修订读取可选的 `vMerge` 和 `vMergeOrig`（`cont`、`rest`），不补默认值。
 
