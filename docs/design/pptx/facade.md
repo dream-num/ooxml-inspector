@@ -6,7 +6,7 @@
 
 Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，也不向 Part Model 回写派生状态。
 
-- **只暴露规范与实测依据明确的语义**：补全 ECMA-376 定义的默认值（`FPresentation.firstSlideNum`、`FSlide.hidden`、版式类型和各画布的布尔属性、五类可视化对象的 `hidden`、`FShape.isTextBox` 与表格单元格的跨度和合并标志），提供形状与单元格的纯文本转换（`FShape.text()` 和 `FTableCell.text()` 均复用 `drawingTextBodyToPlainText`），并按需解引用画布对象上的图片、图表与内容部件关系。
+- **只暴露规范与实测依据明确的语义**：补全 ECMA-376 定义的默认值（`FPresentation.firstSlideNum`、`FSlide.hidden`、版式类型和各画布的布尔属性、五类可视化对象的 `hidden`、`FShape.isTextBox` 与表格单元格的跨度和合并标志），提供形状与单元格的纯文本转换（`FShape.text()` 和 `FTableCell.text()` 均复用 `drawingTextBodyToPlainText`），并按需解引用画布对象上的超链接、图片、图表与内容部件关系。
 - **保留组合层级**：各画布的 `objects()` 与 `FGroupShape.children()` 按 `<p:spTree>` / `<p:grpSp>` 声明顺序返回树形结构，不隐式拍平嵌套组合（组合内部坐标位于组合自身的 `chOff` / `chExt` 坐标系下）。`shapes()` 与 `pictures()` 是直接顶层对象的显式子集投影。
 - **三层下钻入口**：Part 级下钻统一经 `.parts`，元素级下钻统一经 `.partModel`，XML Tree 与 OPC 容器经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
 
@@ -242,8 +242,12 @@ export class FShape {
     readonly transform: DrawingTransform2D | undefined;
     readonly partModel: ShapeObject;
 
+    hlinkClick(): FHyperlink | undefined;
+    hlinkHover(): FHyperlink | undefined;
+
     /** 有 txBody 时经 drawingTextBodyToPlainText 返回纯文本；无 txBody 时返回 undefined。 */
     text(): string | undefined;
+    textHyperlinks(): readonly FTextHyperlink[];
 }
 
 export class FPicture {
@@ -254,6 +258,9 @@ export class FPicture {
     readonly placeholder: Placeholder | undefined;
     readonly transform: DrawingTransform2D | undefined;
     readonly partModel: PictureObject;
+
+    hlinkClick(): FHyperlink | undefined;
+    hlinkHover(): FHyperlink | undefined;
 
     /** 经 blipFill.blip.embed 解引用内部图片 Part；未声明 embed 时返回 undefined。 */
     imagePart(): Part | undefined;
@@ -270,6 +277,9 @@ export class FConnector {
     readonly placeholder: Placeholder | undefined;
     readonly transform: DrawingTransform2D | undefined;
     readonly partModel: ConnectorObject;
+
+    hlinkClick(): FHyperlink | undefined;
+    hlinkHover(): FHyperlink | undefined;
 }
 
 export class FGroupShape {
@@ -280,6 +290,9 @@ export class FGroupShape {
     readonly placeholder: Placeholder | undefined;
     readonly transform: DrawingGroupTransform2D | undefined;
     readonly partModel: GroupShapeObject;
+
+    hlinkClick(): FHyperlink | undefined;
+    hlinkHover(): FHyperlink | undefined;
 
     /** 按声明顺序返回直接子对象（同样按第 2 节规则展开 MCE，保留嵌套组合层级）。 */
     children(): readonly FSlideObject[];
@@ -294,6 +307,9 @@ export class FGraphicFrame {
     readonly transform: DrawingTransform2D;
     readonly graphicUri: string;
     readonly partModel: GraphicFrameObject;
+
+    hlinkClick(): FHyperlink | undefined;
+    hlinkHover(): FHyperlink | undefined;
 
     /** 有 graphic.chartRId 时复用演示文稿规范路径缓存返回 ChartPart；无 chartRId 时返回 undefined。 */
     chart(): ChartPart | undefined;
@@ -348,6 +364,7 @@ export class FTableCell {
     readonly partModel: DrawingTableCell;
 
     text(): string | undefined;
+    textHyperlinks(): readonly FTextHyperlink[];
 }
 ```
 
@@ -355,14 +372,48 @@ export class FTableCell {
 - `rows()` 和 `cells()` 按文档顺序保留每个 `tr` 和 `tc`，包括合并区域的延续格。行列索引从 0 开始。`cell(r, c)` 返回与 `rows()[r]?.cells()[c]` 相同的实例，非整数、负数、超出行数或网格列数、行内缺格时返回 `undefined`。不按跨度拆分单元格或回溯到合并起点。
 - 依据 [DrawingML 表格规范与重存实测](../../research/drawingml/main/table.md)，`gridSpan`、`rowSpan` 仅在省略时补 1，保留显式零值。`hMerge`、`vMerge` 仅在声明为真时为 `true`。原始省略状态保留在 `partModel`。`text()` 仅读取当前格的 `txBody`，未声明时返回 `undefined`，单个空段落返回空字符串。
 
+### 3.7 超链接与动作
+
+```ts
+export interface FHyperlink {
+    readonly target: string | undefined;
+    readonly isExternal: boolean;
+    readonly action: string | undefined;
+    readonly tooltip: string | undefined;
+    readonly invalidUrl: string | undefined;
+    readonly tgtFrame: string | undefined;
+    readonly partModel: DrawingHyperlink;
+
+    targetSlide(): FSlide | undefined;
+}
+
+export interface FTextHyperlink {
+    readonly trigger: 'click' | 'mouseOver';
+    readonly text: string;
+    readonly hyperlink: FHyperlink;
+}
+```
+
+- 幻灯片、版式、幻灯片母版和备注页上的形状、图片、连接符、组合和图形框通过 `hlinkClick()` 与 `hlinkHover()` 分别读取 `cNvPr.hlinkClick` 和 `cNvPr.hlinkHover`。两个入口独立缓存成功结果。未声明时返回 `undefined`。组合内对象和表格单元格始终使用声明所在画布的关系表。
+- `FShape.textHyperlinks()` 与 `FTableCell.textHyperlinks()` 按 `txBody.paragraphs` 和段内 `runs` 顺序读取 `a:r`、`a:fld` 的直接 `rPr`。同一片段先取 `hlinkClick`（`click`），再取 `hlinkMouseOver`（`mouseOver`）。保留重复项和 `t` 原文，域省略文本时取 `''`。跳过换行和无链接片段，不推导样式继承。无文本框或无链接时返回 `[]`。仅在全部解引用成功后缓存数组。
+- `action`、`tooltip`、`invalidUrl` 和 `tgtFrame` 保留原始字符串及省略态。其余声明通过 `partModel` 读取。只检查声明，不执行动作或访问外部目标。
+
+依据[超链接规范与 PowerPoint for Mac 16.118.1 实测](../../research/drawingml/main/hyperlinks.md)，按以下规则处理引用。
+
+1. `r:id` 省略或为空串时不查关系表，`target` 与 `targetSlide()` 均为 `undefined`，`isExternal` 为 `false`。这也适用于下一页、`ppaction://noaction` 和指定页动作。实测指定页动作在仅有一条 `slide` 关系时会补出引用，没有候选时提示修复。多条候选时的选择规则未实测，门面不猜测或补写关系。
+2. 非空 ID 必须命中宿主关系。动作字符串在首个 `?` 之前的部分精确等于 `ppaction://hlinksldjump` 时，要求关系为 Strict 或 Transitional 的内部 `slide`，且目标 Part 存在。非空悬空 ID 和误用 `hyperlink` 类型均实测触发修复。外部关系和缺失 Part 的拒绝属于指定页动作的内部目标约束。
+3. 外部关系保留原始 `rel.target`，`isExternal` 为 `true`。内部关系取 `rawPart.resolveRelTarget(rId) ?? rel.target`，`isExternal` 为 `false`。普通内部链接不要求目标 Part 存在。
+4. 构造链接不解析目标页。仅在内部 `slide` 关系有规范路径且调用 `targetSlide()` 时，才通过主文稿 `sldIds` 对应的内部幻灯片关系定位页面。按 OPC Part 实例匹配路径，仅读取命中的页，与 `pres.slideAt(index)` 共用实例。未命中、外部或其他类型的关系返回 `undefined`。目标页解析错误原样透出。
+
 ## 4. 关系解引用与错误边界
 
 关系解引用只在调用对应方法时按需执行，**不缓存失败结果**；`objects()` / `shapes()` / `pictures()` / `children()` 仅在内存包装对象并缓存结果数组，不触发 OPC 关系校验或 `xmlDocument()` 解析。底层 `OpcError` 与 XML 语法错误 `XmlError` 在各入口均原样透出。
 
-导航关系或目标结构错误按目标类型报告 `INVALID_SLIDE_LAYOUT`、`INVALID_SLIDE_MASTER` 或 `INVALID_NOTES_SLIDE`。图片与内容部件引用则按声明所在画布的 `rawPart` 解引用，嵌套组合沿用同一宿主。下表中的宿主错误分别为幻灯片的 `INVALID_SLIDE`、版式的 `INVALID_SLIDE_LAYOUT`、母版的 `INVALID_SLIDE_MASTER` 和备注页的 `INVALID_NOTES_SLIDE`，均为 `PptxError`。图表也从各自宿主定位，并在演示文稿内按规范路径共享同类实例。
+导航关系或目标结构错误按目标类型报告 `INVALID_SLIDE_LAYOUT`、`INVALID_SLIDE_MASTER` 或 `INVALID_NOTES_SLIDE`。超链接、图片与内容部件引用则按声明所在画布的 `rawPart` 解引用，嵌套组合沿用同一宿主。下表中的宿主错误分别为幻灯片的 `INVALID_SLIDE`、版式的 `INVALID_SLIDE_LAYOUT`、母版的 `INVALID_SLIDE_MASTER` 和备注页的 `INVALID_NOTES_SLIDE`，均为 `PptxError`。图表也从各自宿主定位，并在演示文稿内按规范路径共享同类实例。
 
 | 方法 | 省略声明时的返回值 | 正常解析结果 | 异常时的错误 |
 | --- | --- | --- | --- |
+| `hlinkClick()` / `hlinkHover()` / `textHyperlinks()` | 对象返回 `undefined`，文本返回 `[]` | 按 §3.7 读取链接与动作 | 非空 ID 未命中关系，或指定页动作的非空 ID 未指向有效内部幻灯片关系 → 宿主错误。缺失内部目标报告目标路径，其余报告宿主路径 |
 | `FPicture.imagePart()` | `blipFill.blip?.embed === undefined` → `undefined` | 经宿主内部 `image` 关系（Transitional / Strict）解析得到的目标 `Part`（不校验图片二进制内容） | 关系缺失、指向外部、类型非 `image` 或目标 Part 缺失 → 宿主错误 |
 | `FPicture.imageLink()` | `blipFill.blip?.link === undefined` → `undefined` | 外部关系（`TargetMode="External"`）返回原始 `rel.target`；内部关系返回 `rawPart.resolveRelTarget(rId) ?? rel.target` | 关系缺失或类型非 `image` → 宿主错误 |
 | `FGraphicFrame.chart()` | `graphic.chartRId === undefined` → `undefined` | 经宿主内部 `chart` 关系并复用演示文稿规范路径缓存返回 `ChartPart` | 关系缺失、指向外部、类型非 `chart`、目标 Part 缺失或目标图表结构非法 → `DrawingMlError('INVALID_CHART')` |

@@ -400,11 +400,15 @@ function canvasLoader<T extends DiagnosticPart, F>(
     store: PartStore,
     parse: (part: Part) => { model: T; strict: boolean },
     errorCode: ObjectContext['errorCode'],
+    slideByPath: ObjectContext['slideByPath'],
     wrap: (model: T, context: ObjectContext) => F,
 ): (part: Part) => F {
     const load = (part: Part) => {
         const { model, strict } = parse(part);
-        return { model, facade: wrap(model, objectContext(store, part, strict, errorCode)) };
+        return {
+            model,
+            facade: wrap(model, objectContext(store, part, strict, errorCode, slideByPath)),
+        };
     };
     return (part) => store.loadWith(part, load, (value) => value.model).facade;
 }
@@ -414,11 +418,13 @@ function objectContext(
     rawPart: Part,
     strict: boolean,
     errorCode: ObjectContext['errorCode'],
+    slideByPath: ObjectContext['slideByPath'],
 ): ObjectContext {
     return {
         rawPart,
         strict,
         errorCode,
+        slideByPath,
         loadChart: (id) => store.load(resolvePart(rawPart, id, 'chart'), parseChartPart),
         loadChartEx: (id) => store.load(resolvePart(rawPart, id, 'chartEx'), parseChartExPart),
     };
@@ -439,6 +445,7 @@ export class FPresentation {
     readonly rawPart: Part;
 
     private readonly entriesById = new Map<number, PresentationSlideEntry>();
+    private entriesByPart: Map<Part, PresentationSlideEntry> | undefined;
     private readonly slideCache: FSlide[] = [];
     private readonly store = new PartStore();
     private cachedSlides: readonly FSlide[] | undefined;
@@ -447,11 +454,30 @@ export class FPresentation {
     private cachedMasters: readonly FSlideMaster[] | undefined;
     private cachedLayouts: readonly FSlideLayout[] | undefined;
 
+    // 首次跳转时仅索引主文稿列出的内部幻灯片关系。用 OPC 实例匹配路径大小写差异。
+    private readonly slideByPath = (path: string): FSlide | undefined => {
+        const target = this.rawPackage.part(path);
+        if (!target) return undefined;
+        if (!this.entriesByPart) {
+            const entries = new Map<Part, PresentationSlideEntry>();
+            for (const entry of this.slideEntries) {
+                const rel = this.rawPart.relationship(entry.rId);
+                if (!rel || !isOfficeRelType(rel.type, 'slide')) continue;
+                const part = this.rawPart.resolveRel(entry.rId);
+                if (part && !entries.has(part)) entries.set(part, entry);
+            }
+            this.entriesByPart = entries;
+        }
+        const entry = this.entriesByPart.get(target);
+        return entry && this.loadSlide(entry);
+    };
+
     // 版式与母版互相引用，构造时只绑定加载函数，不沿关系递归读取。
     private readonly loadMaster = canvasLoader(
         this.store,
         parseSlideMasterPartWithVariant,
         'INVALID_SLIDE_MASTER',
+        this.slideByPath,
         (model, context): FSlideMaster =>
             new FSlideMaster(
                 model,
@@ -465,6 +491,7 @@ export class FPresentation {
         this.store,
         parseSlideLayoutPartWithVariant,
         'INVALID_SLIDE_LAYOUT',
+        this.slideByPath,
         (model, context): FSlideLayout =>
             new FSlideLayout(
                 model,
@@ -483,6 +510,7 @@ export class FPresentation {
         this.store,
         parseNotesSlidePartWithVariant,
         'INVALID_NOTES_SLIDE',
+        this.slideByPath,
         (notesSlide, context) => {
             const notesMaster = lazySingleRelPart(
                 () => notesSlide.rawPart,
@@ -781,7 +809,7 @@ export class FPresentation {
             id,
             this.firstSlideNum + index,
             slide,
-            objectContext(this.store, part, strict, 'INVALID_SLIDE'),
+            objectContext(this.store, part, strict, 'INVALID_SLIDE', this.slideByPath),
             lazySingleRel(() => part, 'slideLayout', this.loadLayout),
             lazySingleRel(() => part, 'notesSlide', this.loadNotes),
             {

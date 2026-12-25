@@ -5,6 +5,8 @@ import type {
     DrawingTableCell,
     DrawingTableRow,
 } from '@ooxml-inspector/drawingml';
+import { type FTextHyperlink, collectTextHyperlinks } from './hyperlink.js';
+import type { ObjectContext } from './objects.js';
 
 /** 图形框中的 DrawingML 表格。 @public */
 export class FTable {
@@ -16,7 +18,10 @@ export class FTable {
     private cachedRows: readonly FTableRow[] | undefined;
 
     /** @internal */
-    constructor(readonly partModel: DrawingTable) {
+    constructor(
+        readonly partModel: DrawingTable,
+        private readonly context: ObjectContext,
+    ) {
         this.rowCount = partModel.tr.length;
         this.colCount = partModel.tblGrid.length;
         this.tableStyleId = partModel.tblPr?.tableStyleId;
@@ -24,7 +29,9 @@ export class FTable {
 
     /** 按文档顺序返回直属行。 */
     rows(): readonly FTableRow[] {
-        this.cachedRows ??= this.partModel.tr.map((row, index) => new FTableRow(row, index));
+        this.cachedRows ??= this.partModel.tr.map(
+            (row, index) => new FTableRow(row, index, this.context),
+        );
         return this.cachedRows;
     }
 
@@ -51,6 +58,7 @@ export class FTableRow {
     constructor(
         readonly partModel: DrawingTableRow,
         readonly index: number,
+        private readonly context: ObjectContext,
     ) {
         this.height = partModel.h;
     }
@@ -58,7 +66,7 @@ export class FTableRow {
     /** 按文档顺序返回直属单元格，保留合并区域的延续格。 */
     cells(): readonly FTableCell[] {
         this.cachedCells ??= this.partModel.tc.map(
-            (cell, colIndex) => new FTableCell(cell, this.index, colIndex),
+            (cell, colIndex) => new FTableCell(cell, this.index, colIndex, this.context),
         );
         return this.cachedCells;
     }
@@ -74,12 +82,14 @@ export class FTableCell {
     readonly hMerge: boolean;
     /** 是否为垂直合并的延续格。 */
     readonly vMerge: boolean;
+    private cachedTextHyperlinks: readonly FTextHyperlink[] | undefined;
 
     /** @internal */
     constructor(
         readonly partModel: DrawingTableCell,
         readonly rowIndex: number,
         readonly colIndex: number,
+        private readonly context: ObjectContext,
     ) {
         this.gridSpan = partModel.gridSpan ?? 1;
         this.rowSpan = partModel.rowSpan ?? 1;
@@ -91,5 +101,11 @@ export class FTableCell {
     text(): string | undefined {
         const { txBody } = this.partModel;
         return txBody === undefined ? undefined : drawingTextBodyToPlainText(txBody);
+    }
+
+    /** 按片段顺序返回直接声明的文本链接，同一片段先点击后悬停。无链接时返回空数组。 */
+    textHyperlinks(): readonly FTextHyperlink[] {
+        this.cachedTextHyperlinks ??= collectTextHyperlinks(this.partModel.txBody, this.context);
+        return this.cachedTextHyperlinks;
     }
 }

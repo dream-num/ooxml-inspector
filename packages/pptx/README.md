@@ -40,7 +40,7 @@ Drop down only as far as your check requires; unaccessed slides and related part
 
 | Level | When to Use | Entry Point |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Inspect presentation metadata, slide numbering and visibility, MCE-folded canvas objects, shape text, tables and cell text, and image/chart dereferencing | `FPresentation`, `FSlide`, `FSlideLayout`, `FSlideMaster`, `FNotesSlide`, and `FSlideObject` from `openPresentation()` |
+| **Facade** (`F*` Semantics) | Inspect presentation metadata, slide numbering and visibility, MCE-folded canvas objects, shape text, tables and cell text, hyperlinks and actions, and image/chart dereferencing | `FPresentation`, `FSlide`, `FSlideLayout`, `FSlideMaster`, `FNotesSlide`, and `FSlideObject` from `openPresentation()` |
 | **Part Model** (1:1 OOXML) | Verify raw `presentation.xml`, shape trees, tables, locks, style references, notes slides, layouts, masters, themes, and charts | `pres.parts.*`, `slide.parts.*`, and element `.partModel` |
 | **XML Tree & OPC** | Inspect unmodeled sections, raw MCE branches, or arbitrary package parts | `xmlDocument()` (lazy cached per part), `pres.rawPackage` |
 
@@ -55,10 +55,20 @@ const slide = pres.slideAt(0); // or pres.slideById(256)
 if (slide) {
     // objects() folds supported MCE branches while preserving group hierarchy (group.children())
     for (const obj of slide.objects()) {
-        if (obj.kind === 'shape') console.log(obj.name, obj.text(), obj.placeholder?.type);
+        if (obj.kind !== 'contentPart') {
+            const click = obj.hlinkClick();
+            console.log(click?.action, click?.target, obj.hlinkHover()?.target);
+        }
+        if (obj.kind === 'shape') {
+            console.log(obj.name, obj.text(), obj.placeholder?.type);
+            for (const { trigger, text, hyperlink } of obj.textHyperlinks()) {
+                console.log(trigger, text, hyperlink.target, hyperlink.targetSlide()?.slideNumber);
+            }
+        }
         if (obj.kind === 'picture') console.log(obj.name, obj.imagePart()?.path, obj.imageLink());
         if (obj.kind === 'graphicFrame') {
-            console.log(obj.table()?.cell(0, 0)?.text());
+            const cell = obj.table()?.cell(0, 0);
+            console.log(cell?.text(), cell?.textHyperlinks());
             console.log(obj.chart()?.path, obj.chartEx()?.path);
         }
         if (obj.kind === 'contentPart') console.log(obj.targetPart().path);
@@ -192,6 +202,7 @@ Also re-exports `drawingTextBodyToPlainText`.
 ## Caveats & Boundaries
 
 - **Slide numbering and hidden slides**: `slide.slideNumber` counts continuously from `pres.firstSlideNum` (default `1` when omitted in XML), including hidden slides. `pres.slideEntries` reads entry metadata only without loading slide parts.
+- **Hyperlinks and actions** are available through `hlinkClick()`, `hlinkHover()`, and `textHyperlinks()`. An action can have no target. If `r:id` is omitted or empty, both `target` and `targetSlide()` are `undefined`. A specific-slide jump with a nonempty ID requires an internal `slide` relationship to an existing part. Only `targetSlide()` loads the matching slide in this presentation. The library never executes actions or opens external links.
 - **Embedded pictures**: `slide.parts.embeddedPictures()` collects direct `r:embed` targets of the main blip in each `p:pic` across all branches, groups, and OLE previews. It preserves duplicates and excludes links, SVGs referenced only in extensions, and shape and background fills. Invalid or external image references throw `PptxError('INVALID_SLIDE')`.
 - **SVG originals** are available via `slide.parts.embeddedSvgPictures()` for the same set of pictures. It skips link-only extensions. The two lists can differ in length, so use the original relationships to associate images.
 - **Shape media**: `slide.parts.shapeMedia()` returns internal audio and video targets referenced by `p:nvPr` across all branches. A standard declaration and a media extension can reference the same file twice. Even `r:link` can resolve inside the package. The list skips external targets and makes no playback selection. Missing relationships, incorrect relationship types, and missing internal targets throw `PptxError('INVALID_SLIDE')`.
