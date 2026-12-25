@@ -30,6 +30,7 @@ export interface X14DataValidationsExtension {
  * 扩展数据验证（[MS-XLSX] §2.6.5）。uid 来自 xr:uid，目标可包括多个区域。
  * errorTitle、promptTitle、error 和 prompt 解码后各最多 255 个 UTF-16 代码单元。
  * list 保留 x12ac:list 文本，formula1 和 formula2 分别保留嵌套的 xm:f。
+ * 两个公式可独立省略，仅读到 formula2 时仍保留在原字段。
  * @public
  */
 export interface X14DataValidation extends Omit<DataValidation, 'sqref' | 'formula1' | 'formula2'> {
@@ -97,7 +98,12 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14DataValidati
             list === undefined
         ) {
             formula1 = readFormula(r, path);
-        } else if (child.namespace === X14 && child.name === 'formula2' && formula1 && !formula2) {
+        } else if (
+            child.namespace === X14 &&
+            child.name === 'formula2' &&
+            !formula2 &&
+            list === undefined
+        ) {
             formula2 = readFormula(r, path);
         } else {
             throw invalid(path, `Unexpected or out-of-order <${child.name}> in x14:dataValidation`);
@@ -105,18 +111,8 @@ function readRule(r: XmlReader, tag: XmlStartTag, path: string): X14DataValidati
     });
     if (!sqref) throw invalid(path, 'Missing xm:sqref on x14:dataValidation');
 
-    // 仅按声明检查公式基数，默认值不写回模型。
-    const type = attrs.type ?? 'none';
-    const operator = attrs.operator ?? 'between';
-    const hasFirst = formula1 !== undefined || list !== undefined;
-    const needsFirst = type !== 'none';
-    const single = type === 'custom' || type === 'list';
-    const needsSecond =
-        needsFirst && !single && (operator === 'between' || operator === 'notBetween');
-    if (list !== undefined && !single)
+    if (list !== undefined && attrs.type !== 'list' && attrs.type !== 'custom')
         throw invalid(path, 'Unexpected x12ac:list on x14:dataValidation');
-    if (hasFirst !== needsFirst || (formula2 !== undefined) !== needsSecond)
-        throw invalid(path, 'Invalid formula count on x14:dataValidation');
     return { ...attrs, sqref, formula1, formula2, list };
 }
 
