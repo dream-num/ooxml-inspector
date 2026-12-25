@@ -5,7 +5,7 @@
 本表仅反映当前主干的实现现状，按独立规范模块拆行，同时对照 **Part Model** 与 **Facade** 两层。
 
 > 概览（共 14 个模块）：
-> - **Part Model**：`✅ 13` ｜ `⬜ 1`
+> - **Part Model**：`✅ 14`
 > - **Facade**：`✅ 4` ｜ `⬜ 5` ｜ `— 5`
 
 - 总览：[./README.md](./README.md)
@@ -43,4 +43,4 @@
 | 批注与作者（传统批注 / 现代批注） | ✅ | ⬜ | 仅 Part Model |
 | 文档属性与用户标签（`core` / `app` / `custom` / `custData` / `tags`） | ✅ | — | `custData` 仅保留引用，不推断 `customXml` 目标 |
 | 嵌入字体、OLE 与控件（`embeddedFonts` / `oleObj` / `controls`） | ✅ | ⬜ | 仅 Part Model，不加载或激活外部载荷 |
-| 其余可选区块（`smartTags` / `kinsoku` / `modifyVerifier`） | ⬜ | — | 解析时校验顺序与基数后跳过，可通过 `xmlDocument()` 访问 |
+| 其余可选区块（`smartTags` / `kinsoku` / `modifyVerifier`） | ✅ | — | 保留智能标记关系 ID、行首行尾禁则和修改验证声明，不加载关系目标或验证密码 |

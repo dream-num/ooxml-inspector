@@ -52,7 +52,10 @@ describe('parsePresentationPart', () => {
         expect(model.custShowLst).toBeUndefined();
         expect(model.sldSz).toBeUndefined();
         expect(model.notesSz).toEqual({ cx: 6858000, cy: 9144000 });
+        expect(model.smartTags).toBeUndefined();
+        expect(model.kinsoku).toBeUndefined();
         expect(model.defaultTextStyle).toBeUndefined();
+        expect(model.modifyVerifier).toBeUndefined();
         expect(model.serverZoom).toBeUndefined();
         expect(model.firstSlideNum).toBeUndefined();
         expect(model.showSpecialPlsOnTitleSld).toBeUndefined();
@@ -342,13 +345,174 @@ describe('自定义放映', () => {
     });
 });
 
-describe('嵌入字体声明', () => {
-    const parse = (body: string, strict = false) =>
-        parsePresentationPart(
-            makePresentationPart(
-                `<p:presentation xmlns:p="${strict ? PRESENTATION_STRICT_NS : PRESENTATION_NS}" xmlns:r="${strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS}" xmlns:wrong="${strict ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS}"><p:notesSz cx="1" cy="1"/>${body}</p:presentation>`,
-            ),
+function parseOptionalBlocks(body: string, strict = false) {
+    return parsePresentationPart(
+        makePresentationPart(
+            `<p:presentation xmlns:p="${strict ? PRESENTATION_STRICT_NS : PRESENTATION_NS}"
+                xmlns:r="${strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS}"
+                xmlns:wrong="${strict ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS}"
+                xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x="urn:other">
+                <p:notesSz cx="1" cy="1"/>${body}
+            </p:presentation>`,
+        ),
+    );
+}
+
+describe('智能标记、行首行尾禁则与修改验证', () => {
+    const parse = parseOptionalBlocks;
+    const invalid = expect.objectContaining({
+        name: 'PptxError',
+        code: 'INVALID_PRESENTATION',
+        path: '/ppt/presentation.xml',
+    });
+    const smartTags = '<p:smartTags r:id=" &#x9;rId7&#xA; " mc:Ignorable="x"/>';
+    const kinsoku = '<p:kinsoku lang="ja-JP" invalStChars="。、" invalEndChars="（「"/>';
+    const verifier = '<p:modifyVerifier/>';
+
+    it.each([false, true])(
+        '仅按宿主命名空间读取关系，保留禁则与相邻区块顺序，Strict=%s',
+        (strict) => {
+            const model = parse(
+                `${smartTags}<p:embeddedFontLst/><p:custDataLst/>${kinsoku}<p:defaultTextStyle/>${verifier}<p:extLst/>`,
+                strict,
+            );
+            expect(model.smartTags).toStrictEqual({ rId: 'rId7' });
+            expect(model.kinsoku).toStrictEqual({
+                lang: 'ja-JP',
+                invalStChars: '。、',
+                invalEndChars: '（「',
+            });
+            expect(() => parse('<p:smartTags wrong:id="rId7"/>', strict)).toThrow(invalid);
+        },
+    );
+
+    it('禁则保留空白、显式空串和省略的语言', () => {
+        expect(parse('<p:kinsoku invalStChars=" 。 " invalEndChars=" "/>').kinsoku).toStrictEqual({
+            lang: undefined,
+            invalStChars: ' 。 ',
+            invalEndChars: ' ',
+        });
+        expect(
+            parse('<p:kinsoku lang="" invalStChars="" invalEndChars="" mc:Ignorable="x"/>').kinsoku,
+        ).toStrictEqual({
+            lang: '',
+            invalStChars: '',
+            invalEndChars: '',
+        });
+    });
+
+    it.each([
+        '<p:smartTags/>',
+        '<p:smartTags r:id=" &#xD; "/>',
+        '<p:smartTags r:id="rId1"><p:extLst/></p:smartTags>',
+        '<p:kinsoku invalStChars=""/>',
+        '<p:kinsoku invalEndChars=""/>',
+        '<p:kinsoku invalStChars="" invalEndChars=""><p:other/></p:kinsoku>',
+        '<p:modifyVerifier><p:other/></p:modifyVerifier>',
+        smartTags + smartTags,
+        kinsoku + kinsoku,
+        verifier + verifier,
+        `<p:embeddedFontLst/>${smartTags}`,
+        `<p:defaultTextStyle/>${kinsoku}`,
+        `<p:extLst/>${verifier}`,
+    ])('拒绝缺失或空白关系、缺失禁则属性、嵌套、重复和错序声明 %#', (xml) => {
+        expect(() => parse(xml)).toThrow(invalid);
+    });
+
+    const common =
+        'algorithmName=" SHA-512 " hashValue=" Y&#x9;Q== " saltValue="Y&#xA;WI&#xD;=" spinValue=" +4294967295 "';
+    const legacy = {
+        cryptProviderType: 'rsaAES',
+        cryptAlgorithmClass: 'hash',
+        cryptAlgorithmType: 'typeAny',
+        cryptAlgorithmSid: 14,
+        spinCount: 0,
+        saltData: 'YWJj',
+        hashData: 'ZA==',
+        cryptProvider: ' provider ',
+        algIdExt: 42,
+        algIdExtSource: '',
+        cryptProviderTypeExt: 4294967295,
+        cryptProviderTypeExtSource: 'source',
+    };
+    const legacyAttrs = Object.entries(legacy).map(([name, value]) => `${name}="${value}"`);
+    const expected = {
+        algorithmName: ' SHA-512 ',
+        hashValue: 'YQ==',
+        saltValue: 'YWI=',
+        spinValue: 4294967295,
+    };
+
+    it('空修改验证声明保留全部省略属性', () => {
+        const keys = Object.keys({ ...expected, ...legacy });
+        expect(parse(verifier).modifyVerifier).toStrictEqual(
+            Object.fromEntries(keys.map((name) => [name, undefined])),
         );
+    });
+
+    it('Strict 读取四项公共属性并忽略其他命名空间的属性', () => {
+        expect(
+            parse(`<p:modifyVerifier ${common} mc:Ignorable="x" x:spinCount="1"/>`, true)
+                .modifyVerifier,
+        ).toMatchObject({
+            ...expected,
+            spinCount: undefined,
+        });
+    });
+
+    it('Transitional 同时保留全部十六项属性', () => {
+        expect(
+            parse(`<p:modifyVerifier ${common} ${legacyAttrs.join(' ')}/>`).modifyVerifier,
+        ).toStrictEqual({
+            ...expected,
+            ...legacy,
+        });
+    });
+
+    it.each(legacyAttrs)('Strict 拒绝 Transitional 专有属性 %s', (attr) => {
+        expect(() => parse(`<p:modifyVerifier ${attr}/>`, true)).toThrow(invalid);
+    });
+
+    it('接受自定义枚举、空二进制和含 XML 空白的旧式属性', () => {
+        expect(
+            parse(
+                '<p:modifyVerifier cryptProviderType="custom" cryptAlgorithmClass="custom" cryptAlgorithmType="custom" saltData=" " hashData="Y Q = ="/>',
+            ).modifyVerifier,
+        ).toMatchObject({
+            cryptProviderType: 'custom',
+            cryptAlgorithmClass: 'custom',
+            cryptAlgorithmType: 'custom',
+            saltData: '',
+            hashData: 'YQ==',
+        });
+        expect(
+            parse('<p:modifyVerifier cryptProviderType="rsaFull"/>').modifyVerifier
+                ?.cryptProviderType,
+        ).toBe('rsaFull');
+    });
+
+    it.each([
+        'hashValue="abc"',
+        'saltValue="AA!A"',
+        'hashData="AB=="',
+        'saltData="AAB="',
+        'hashValue="YQ=&#xA0;="',
+        'saltValue="AA=A"',
+        'spinValue="-1"',
+        'cryptAlgorithmSid="0.5"',
+        'spinCount="4294967296"',
+        'algIdExt="1e2"',
+        'cryptProviderTypeExt=""',
+        'cryptProviderType="invalid"',
+        'cryptAlgorithmClass="invalid"',
+        'cryptAlgorithmType="invalid"',
+    ])('拒绝非法修改验证属性 %s', (attr) => {
+        expect(() => parse(`<p:modifyVerifier ${attr}/>`)).toThrow(invalid);
+    });
+});
+
+describe('嵌入字体声明', () => {
+    const parse = parseOptionalBlocks;
     const font =
         '<p:font typeface="A" panose="020B0604020202020204" pitchFamily="34" charset="-1"/>';
     const entry = (content: string) => `<p:embeddedFont>${content}</p:embeddedFont>`;

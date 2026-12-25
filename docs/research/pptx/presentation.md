@@ -37,6 +37,25 @@
   - `conformance`（`s:ST_ConformanceClass`：`strict` 或 `transitional`）。
 - **默认文本样式（[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §19.2.1.8）**：Strict 与 Transitional 的 `pml.xsd` 均将 `p:defaultTextStyle` 定义为 `a:CT_TextListStyle`，其内部元素顺序与约束见[绘图文本列表样式](../drawingml/main/list-styles.md)。
 
+### 智能标记、禁则与修改验证
+
+[ECMA-376 第四版](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 与 Part 4 的 `pml.xsd` 均将以下三项定义为仅含属性的可选元素，各至多出现一次。
+
+- `smartTags`（Part 1 §19.2.1.40，`CT_SmartTags`）仅有必填的 `r:id`，采用对应变体的关系命名空间。
+- `kinsoku`（Part 1 §19.2.1.17，`CT_Kinsoku`）声明东亚文字换行禁则。行首禁用字符 `invalStChars` 和行尾禁用字符 `invalEndChars` 必填，语言 `lang` 可选。三者均为 `xsd:string`，无最短长度限制，允许空串。
+- `modifyVerifier`（Part 1 §19.2.1.19、Part 4 §16.2.1.3，`CT_ModifyVerifier`）声明修改保护设置。Strict 的四项属性均可选，Transitional 另有十二项可选属性。
+
+| 属性类型 | Strict 与 Transitional 共有 | 仅 Transitional |
+| --- | --- | --- |
+| `xsd:string` | `algorithmName` | `cryptProvider`、`algIdExtSource`、`cryptProviderTypeExtSource` |
+| `xsd:base64Binary` | `hashValue`、`saltValue` | `saltData`、`hashData` |
+| `xsd:unsignedInt` | `spinValue` | `cryptAlgorithmSid`、`spinCount`、`algIdExt`、`cryptProviderTypeExt` |
+| `s:ST_CryptProv` | — | `cryptProviderType`（`rsaAES`、`rsaFull`、`custom`） |
+| `s:ST_AlgClass` | — | `cryptAlgorithmClass`（`hash`、`custom`） |
+| `s:ST_AlgType` | — | `cryptAlgorithmType`（`typeAny`、`custom`） |
+
+后三项枚举见 Part 4 §20.1.2.4、§20.1.2.1、§20.1.2.2 及 `shared-commonSimpleTypes.xsd`。三者均允许 `custom`，均未列出 `invalid`。
+
 ### 相册设置
 
 [ECMA-376 第四版 Part 1 §19.2.1.24](https://ecma-international.org/publications-and-standards/standards/ecma-376/) 及 Part 1、Part 4 的 `pml.xsd` 定义了 `photoAlbum`。可选的 `bw` 与 `showCaptions` 默认均为假。`layout` 默认为 `fitToSlide`，另有 `1pic`、`2pic`、`4pic` 及其带 `Title` 后缀的形式。`frame` 的范围为 `frameStyle1` 至 `frameStyle7`，默认第一种。唯一可选子项为 `extLst`（`CT_ExtensionList`）。
@@ -84,6 +103,18 @@
 - **第三方 `<p:notesMasterIdLst>` 乱序**：在含备注母版的未入库第三方 `.pptx` 样本中，`<p:notesMasterIdLst>` 位于 `<p:sldIdLst>` 之后（常见于 `python-pptx` 工作流），PowerPoint **无修复弹窗打开**，重存后重排回 `<p:sldIdLst>` 之前。
 - **第三方非标 `<p:sldSz type="wide"/>`**：基于 16:9 画布单变量探测将 `<p:sldSz type>` 改为非标值 `"wide"`，PowerPoint **无修复弹窗打开**，重存后按 `cx`/`cy` 规范化写回 `type="screen16x9"`。
 
+## PowerPoint for Mac 16.118.1（16.118.26121929）实测
+
+### 边界输入读取与重存
+
+以[空白宽屏样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/empty-widescreen.pptx)为母本，在 `ppt/presentation.xml` 的 `<p:defaultTextStyle>` 前插入以下禁则声明。PowerPoint 打开该合成输入时未提示修复，重存后原样保留该元素及其属性。
+
+```xml
+<p:kinsoku lang="ja-JP" invalStChars="。、" invalEndChars="（「"/>
+```
+
 ## 未实测范围
 
-默认文本样式的 Strict 原生写出与继承效果、Windows PowerPoint、PowerPoint for the Web、省略必填 `<p:notesSz>` 时的修复行为、`handoutMasterIdLst`、`smartTags` / `embeddedFontLst` / `custShowLst` / `photoAlbum` / `custDataLst` / `kinsoku` / `modifyVerifier`、`serverZoom` 百分比往返，以及其余 `ST_SlideSizeType` 枚举和布尔属性在 PowerPoint 中的重存行为均未实测。
+- 桌面 PowerPoint 打开与重存 `smartTags` 和 `modifyVerifier` 的行为（包括 Strict 的 `modifyVerifier`）未实测。`kinsoku` 仅验证上述合成输入，未实测属性缺失或非法时的行为及实际换行效果。
+- Windows PowerPoint 与 PowerPoint for the Web 均未实测。
+- 默认文本样式的 Strict 原生写出与继承效果、省略必填 `<p:notesSz>` 时的修复行为、`handoutMasterIdLst`、`embeddedFontLst` / `custShowLst` / `photoAlbum` / `custDataLst`、`serverZoom` 百分比往返，以及其余 `ST_SlideSizeType` 枚举和布尔属性的重存行为均未实测。

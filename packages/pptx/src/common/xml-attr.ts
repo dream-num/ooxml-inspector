@@ -47,6 +47,18 @@ export function parseUnsignedInt(raw: string): number | undefined {
     return Number.isSafeInteger(n) && n >= 0 && n <= MAX_UNSIGNED_INT ? n : undefined;
 }
 
+/** 移除 XML 空白，校验 xsd:base64Binary 的字符、长度与末组填充位。 */
+export function parseBase64Binary(raw: string): string | undefined {
+    const value = raw.replace(/[ \t\r\n]+/g, '');
+    if (value.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return undefined;
+    if (value.endsWith('==')) {
+        if (!/[AQgw]==$/.test(value)) return undefined;
+    } else if (value.endsWith('=') && !/[AEIMQUYcgkosw048]=$/.test(value)) {
+        return undefined;
+    }
+    return value;
+}
+
 /** 解析 `a:ST_PositiveCoordinate`（`0`–`27273042316900`）。 */
 export function parsePositiveCoordinate(raw: string): number | undefined {
     const trimmed = trimXmlWs(raw);
