@@ -22,7 +22,7 @@
 
 设计文档：[../design/opc.md](../design/opc.md)
 
-> 概览：`✅ 5`
+> 概览：`✅ 6`
 
 | 功能项 | 状态 | 说明 |
 | --- | :---: | --- |
@@ -31,6 +31,7 @@
 | `[Content_Types].xml` 解析与查询 | ✅ | — |
 | `*.rels` 解析与关系导航 | ✅ | — |
 | `docProps/core.xml` 核心属性 | ✅ | — |
+| Part 级非致命诊断模型与聚合（`PartDiagnostic` / `Package.diagnostics()`） | ✅ | 跨格式统一诊断类型与 `.rels` 诊断聚合 |
 
 ## 3. `@ooxml-inspector/formula`
 
