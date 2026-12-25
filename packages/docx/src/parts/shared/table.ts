@@ -1,5 +1,5 @@
 import type { XmlReader } from '@ooxml-inspector/xml';
-import { parseTwipsMeasure } from '../../common/xml-attr.js';
+import { parseDecimalId, parseTwipsMeasure } from '../../common/xml-attr.js';
 import { type BodyBlock, readBlockContainer } from './block.js';
 import {
     RANGE_MARKUP_ELEMENTS,
@@ -8,6 +8,7 @@ import {
     invalid,
     isMath,
     optional,
+    required,
 } from './reader.js';
 import {
     type TableCellProperties,
@@ -16,6 +17,7 @@ import {
     readTableProperties,
     readTableRowProperties,
 } from './table-props.js';
+import { readSnapshot } from './track-change.js';
 
 /**
  * w:gridCol。无后缀列宽以 1/20 磅计。
@@ -30,6 +32,10 @@ export interface TableGridColumn {
  * @public
  */
 export interface TableGrid {
+    readonly tblGridChange?: {
+        readonly id: string;
+        readonly tblGrid: Omit<TableGrid, 'tblGridChange'>;
+    };
     readonly columns: readonly TableGridColumn[];
 }
 
@@ -63,18 +69,31 @@ export interface Table {
 
 const MAX_TABLE_DEPTH = 32;
 
-function readGrid(r: XmlReader, host: WordHost): TableGrid {
+function readGrid(
+    r: XmlReader,
+    host: WordHost,
+    kind: 'CT_TblGrid' | 'CT_TblGridBase' = 'CT_TblGrid',
+): TableGrid {
     const columns: TableGridColumn[] = [];
-    let hasChange = false;
+    let tblGridChange: TableGrid['tblGridChange'];
     r.readChildren((tag) => {
         if (tag.namespace !== host.ns) return;
-        if (hasChange) invalid(host, `Unexpected <w:${tag.name}> after <w:tblGridChange>`);
-        if (tag.name === 'tblGridChange') hasChange = true;
-        else if (tag.name === 'gridCol')
+        if (tblGridChange) invalid(host, `Unexpected <w:${tag.name}> after <w:tblGridChange>`);
+        if (tag.name === 'tblGridChange') {
+            if (kind === 'CT_TblGridBase') invalid(host, 'Nested <w:tblGridChange>');
+            if (tag.attrs().some((attr) => attr.namespace === host.ns && attr.name !== 'id'))
+                invalid(host, 'Unexpected attribute on <w:tblGridChange>');
+            tblGridChange = {
+                id: required(host, tag, 'id', parseDecimalId),
+                tblGrid: readSnapshot(r, host, 'tblGrid', () =>
+                    readGrid(r, host, 'CT_TblGridBase'),
+                ),
+            };
+        } else if (tag.name === 'gridCol')
             columns.push({ w: optional(host, tag, 'w', parseTwipsMeasure) });
         else invalid(host, `Unexpected <w:${tag.name}> in <w:tblGrid>`);
     });
-    return { columns };
+    return tblGridChange ? { columns, tblGridChange } : { columns };
 }
 
 function isWrapperOrMarkup(name: string) {

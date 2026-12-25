@@ -195,7 +195,7 @@ describe('StylesPart', () => {
         '<w:rsid/><w:personal/>',
         '<w:rPr/><w:pPr/>',
         '<w:pPr><w:sectPr/></w:pPr>',
-        '<w:tblPr><w:tblPrChange/></w:tblPr>',
+        '<w:tblPr><w:tblPrChange w:id="1"><w:tblPr/></w:tblPrChange></w:tblPr>',
         '<w:tblStylePr/>',
         '<w:tblStylePr w:type="firstColumn"/>',
         '<w:tblStylePr w:type="firstCol"/><w:tcPr/>',

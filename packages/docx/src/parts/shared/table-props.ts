@@ -14,10 +14,17 @@ import {
     invalid,
     oneOf,
     optional,
+    readEmpty,
     readOnOff,
     readSequence,
     required,
 } from './reader.js';
+import {
+    type TrackChange,
+    readEmptyTrackChange,
+    readSnapshot,
+    readTrackChange,
+} from './track-change.js';
 
 const TABLE_ORDER = [
     'tblStyle',
@@ -87,6 +94,7 @@ type Margins = Sides<(typeof MARGINS)[number], TableWidth>;
  * @public
  */
 export interface TableProperties {
+    readonly tblPrChange?: TrackChange & { readonly tblPr: Omit<TableProperties, 'tblPrChange'> };
     readonly tblStyle: string | undefined;
     readonly tblW: TableWidth | undefined;
     readonly jc: 'start' | 'center' | 'end' | 'left' | 'right' | undefined;
@@ -114,6 +122,11 @@ export interface TableProperties {
  * @public
  */
 export interface TableRowProperties {
+    readonly ins?: TrackChange;
+    readonly del?: TrackChange;
+    readonly trPrChange?: TrackChange & {
+        readonly trPr: Omit<TableRowProperties, 'ins' | 'del' | 'trPrChange'>;
+    };
     readonly trHeight:
         | {
               readonly val: number | string | undefined;
@@ -124,11 +137,24 @@ export interface TableRowProperties {
     readonly cantSplit: boolean | undefined;
 }
 
+/** 单元格修订。合并状态沿用 ST_AnnotationVMerge，不补默认值。 @public */
+export type CellChange = TrackChange &
+    (
+        | { readonly type: 'cellIns' | 'cellDel' }
+        | {
+              readonly type: 'cellMerge';
+              readonly vMerge?: 'cont' | 'rest';
+              readonly vMergeOrig?: 'cont' | 'rest';
+          }
+    );
+
 /**
  * w:tcPr 声明，不展开跨列或纵向合并组。
  * @public
  */
 export interface TableCellProperties {
+    readonly cellChange?: CellChange;
+    readonly tcPrChange?: TrackChange & { readonly tcPr: Omit<TableCellProperties, 'tcPrChange'> };
     readonly tcW: TableWidth | undefined;
     readonly gridSpan: number | string | undefined;
     /** 省略元素为 undefined，空元素保留 { val: undefined }。 */
@@ -190,6 +216,12 @@ export function readTableProperties(
             case 'tblPrChange':
                 if (kind === 'CT_TblPrBase')
                     invalid(host, 'Unexpected <w:tblPrChange> in CT_TblPrBase');
+                props.tblPrChange = {
+                    ...readTrackChange(host, tag),
+                    tblPr: readSnapshot(r, host, 'tblPr', () =>
+                        readTableProperties(r, host, 'CT_TblPrBase'),
+                    ),
+                };
                 break;
             case 'tblStyle':
                 props.tblStyle = required(host, tag, 'val', String);
@@ -243,7 +275,11 @@ export function readTableProperties(
 const ROW_CHANGES = ['ins', 'del', 'trPrChange'];
 
 /** CT_TrPrBase 是无序选择，修订标记只能在基础属性之后按序出现。 */
-export function readTableRowProperties(r: XmlReader, host: WordHost): TableRowProperties {
+export function readTableRowProperties(
+    r: XmlReader,
+    host: WordHost,
+    kind: 'CT_TrPr' | 'CT_TrPrBase' = 'CT_TrPr',
+): TableRowProperties {
     const props: Mutable<TableRowProperties> = {
         trHeight: undefined,
         tblHeader: undefined,
@@ -254,9 +290,22 @@ export function readTableRowProperties(r: XmlReader, host: WordHost): TableRowPr
         if (tag.namespace !== host.ns) return;
         const name = tag.name;
         const change = ROW_CHANGES.indexOf(name);
-        if (last >= 0 && change <= last) invalid(host, `Unexpected <w:${name}> in <w:trPr>`);
+        if ((kind === 'CT_TrPrBase' && change >= 0) || (last >= 0 && change <= last))
+            invalid(host, `Unexpected <w:${name}> in <w:trPr>`);
         last = change;
         switch (name) {
+            case 'ins':
+            case 'del':
+                props[name] = readEmptyTrackChange(r, host, tag);
+                break;
+            case 'trPrChange':
+                props.trPrChange = {
+                    ...readTrackChange(host, tag),
+                    trPr: readSnapshot(r, host, 'trPr', () =>
+                        readTableRowProperties(r, host, 'CT_TrPrBase'),
+                    ),
+                };
+                break;
             case 'trHeight':
                 if (props.trHeight !== undefined)
                     invalid(host, 'Duplicate <w:trHeight> in <w:trPr>');
@@ -275,7 +324,31 @@ export function readTableRowProperties(r: XmlReader, host: WordHost): TableRowPr
     return props;
 }
 
-export function readTableCellProperties(r: XmlReader, host: WordHost): TableCellProperties {
+function readCellChange(
+    r: XmlReader,
+    host: WordHost,
+    tag: XmlStartTag,
+    type: CellChange['type'],
+): CellChange {
+    if (type !== 'cellMerge') return { type, ...readEmptyTrackChange(r, host, tag) };
+    const change = readTrackChange(host, tag);
+    const state = oneOf(['cont', 'rest']);
+    const vMerge = optional(host, tag, 'vMerge', state);
+    const vMergeOrig = optional(host, tag, 'vMergeOrig', state);
+    readEmpty(r, host, type);
+    return {
+        type,
+        ...change,
+        ...(vMerge !== undefined && { vMerge }),
+        ...(vMergeOrig !== undefined && { vMergeOrig }),
+    };
+}
+
+export function readTableCellProperties(
+    r: XmlReader,
+    host: WordHost,
+    kind: 'CT_TcPr' | 'CT_TcPrInner' = 'CT_TcPr',
+): TableCellProperties {
     const props: Mutable<TableCellProperties> = {
         tcW: undefined,
         gridSpan: undefined,
@@ -287,7 +360,6 @@ export function readTableCellProperties(r: XmlReader, host: WordHost): TableCell
         textDirection: undefined,
         vAlign: undefined,
     };
-    let hasMarkup = false;
     readSequence(r, host, 'tcPr', CELL_ORDER, (tag) => {
         const name = tag.name;
         switch (name) {
@@ -334,8 +406,17 @@ export function readTableCellProperties(r: XmlReader, host: WordHost): TableCell
             case 'cellIns':
             case 'cellDel':
             case 'cellMerge':
-                if (hasMarkup) invalid(host, `Unexpected <w:${name}> in <w:tcPr>`);
-                hasMarkup = true;
+                if (props.cellChange) invalid(host, `Unexpected <w:${name}> in <w:tcPr>`);
+                props.cellChange = readCellChange(r, host, tag, name);
+                break;
+            case 'tcPrChange':
+                if (kind === 'CT_TcPrInner') invalid(host, 'Nested <w:tcPrChange>');
+                props.tcPrChange = {
+                    ...readTrackChange(host, tag),
+                    tcPr: readSnapshot(r, host, 'tcPr', () =>
+                        readTableCellProperties(r, host, 'CT_TcPrInner'),
+                    ),
+                };
                 break;
         }
     });

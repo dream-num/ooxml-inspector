@@ -59,7 +59,8 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 - `doc.blocks()` 按顺序返回正文直属段落和表格。`doc.paragraphs()` 与 `doc.tables()` 复用其中的对象。通过 `cell.blocks()` 逐层访问内表。`cell.gridSpan` 省略时为 `1`，超大整数保留为字符串，原始声明见 `cell.partModel.tcPr?.gridSpan`。
 - `doc.text()` 和 `cell.text()` 用 `'\n'` 连接各自直属段落，保留空段，跳过表格。`paragraph.text()` 读取链接与已有域结果，按支持的命名空间选择文本片段中的兼容分支，跳过绘图、符号和域指令。`paragraph.styleId` 只反映直接声明。
 - `doc.sections()` 依次返回顶层段落和正文末尾显式声明的节属性。`section.header(type?)` 与 `section.footer(type?)` 读取本节首条匹配引用。页别可选 `'default'`（默认）、`'first'` 或 `'even'`。无匹配返回 `undefined`，不按页别开关过滤，也不跨节继承。匹配的关系损坏时在访问时抛错。
-- 正文缺失时 `body` 为 `undefined`，空正文为 `{ blocks: [], sectPr: undefined }`。Part Model 中的 `body.blocks` 和 `cell.partModel.blocks` 均按文档顺序收录直属段落、表格和批注范围标记。先判断 `block.type`，再访问 `block.paragraph` 或 `block.table`。
+- 正文缺失时 `body` 为 `undefined`，空正文为 `{ blocks: [], sectPr: undefined }`。Part Model 中的 `body.blocks` 和 `cell.partModel.blocks` 均按文档顺序收录直属段落、表格、修订容器、批注和移动范围标记。先判断 `block.type`，再访问 `block.paragraph` 或 `block.table`。
+- 可通过 `body.blocks` 和 `paragraph.partModel.content` 中的 `type` 与 `content` 检查修订。Part Model 还保留删除文字、结构修订、原属性与旧网格。块和文本视图跳过包括插入在内的修订容器，不执行接受或拒绝修订操作。
 - `doc.parts.footnotes()?.footnotes` 与 `doc.parts.endnotes()?.endnotes` 按序保留重复编号、空注项与特殊项。关系缺失时对应方法返回 `undefined`。文档设置和节属性各自保留 `footnotePr` 与 `endnotePr`。段落文本跳过注释标记，保留后续自定义标记文字，不解析引用。
 - `doc.parts.comments()?.comments` 按原序保留空批注、重复编号和批注块。批注作者见 `Comment.author`。`doc.parts.people()?.people` 提供可选的身份与在线状态信息，可能只包含部分作者。
 - 通过 `doc.parts.commentsExtended()?.entries`、`doc.parts.commentsIds()?.entries` 和 `doc.parts.commentsExtensible()?.entries` 分别检查回复与完成声明、持久标识和扩展属性。各关系缺失时对应方法返回 `undefined`。门面跳过批注标记，不组装线程。

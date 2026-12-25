@@ -75,6 +75,15 @@ describe('ooxml-inspector aggregate entry', () => {
         expectTypeOf<docx.PeoplePart>().toEqualTypeOf<docxSubpath.PeoplePart>();
     });
 
+    it('修订的 Part Model 类型可从 docx 命名空间和子路径访问', () => {
+        expectTypeOf<docx.TrackChange>().toEqualTypeOf<docxSubpath.TrackChange>();
+        expectTypeOf<docx.RunTrackChange>().toEqualTypeOf<docxSubpath.RunTrackChange>();
+        expectTypeOf<docx.RunTrackChangeContent>().toEqualTypeOf<docxSubpath.RunTrackChangeContent>();
+        expectTypeOf<docx.MoveRangeMarker>().toEqualTypeOf<docxSubpath.MoveRangeMarker>();
+        expectTypeOf<docx.ParagraphRunProperties>().toEqualTypeOf<docxSubpath.ParagraphRunProperties>();
+        expectTypeOf<docx.CellChange>().toEqualTypeOf<docxSubpath.CellChange>();
+    });
+
     it('脚注和尾注的 Part Model 类型可从 docx 命名空间和子路径访问', () => {
         expectTypeOf<docx.FootnotesPart>().toEqualTypeOf<docxSubpath.FootnotesPart>();
         expectTypeOf<docx.EndnotesPart>().toEqualTypeOf<docxSubpath.EndnotesPart>();

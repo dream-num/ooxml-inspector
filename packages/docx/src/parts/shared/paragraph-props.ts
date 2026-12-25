@@ -18,8 +18,9 @@ import {
     readSequence,
     required,
 } from './reader.js';
-import { type RunProperties, readRunProperties } from './run-props.js';
+import { type ParagraphRunProperties, readParagraphRunProperties } from './run-props.js';
 import { type SectionProperties, readSectionProperties } from './section-props.js';
+import { type TrackChange, readSnapshot, readTrackChange } from './track-change.js';
 
 const ALIGNMENTS = [
     'start',
@@ -99,7 +100,10 @@ export interface ParagraphProperties {
     readonly jc: (typeof ALIGNMENTS)[number] | undefined;
     readonly outlineLvl: number | string | undefined;
     /** 段落标记的属性。 */
-    readonly rPr: RunProperties | undefined;
+    readonly rPr: ParagraphRunProperties | undefined;
+    readonly pPrChange?: TrackChange & {
+        readonly pPr: Omit<ParagraphProperties, 'rPr' | 'sectPr' | 'pPrChange'>;
+    };
     /** 由本段结束的节的属性。 */
     readonly sectPr: SectionProperties | undefined;
 }
@@ -220,7 +224,7 @@ const ORDER = [
 export function readParagraphProperties(
     r: XmlReader,
     host: WordHost,
-    kind: 'CT_PPr' | 'CT_PPrGeneral' = 'CT_PPr',
+    kind: 'CT_PPr' | 'CT_PPrGeneral' | 'CT_PPrBase' = 'CT_PPr',
 ): ParagraphProperties {
     const props: Mutable<ParagraphProperties> = {
         pStyle: undefined,
@@ -242,8 +246,8 @@ export function readParagraphProperties(
     };
     readSequence(r, host, 'pPr', ORDER, (tag) => {
         const name = tag.name;
-        if (kind === 'CT_PPrGeneral' && (name === 'rPr' || name === 'sectPr'))
-            invalid(host, `Unexpected <w:${name}> in CT_PPrGeneral`);
+        if (kind !== 'CT_PPr' && (name === 'rPr' || name === 'sectPr'))
+            invalid(host, `Unexpected <w:${name}> in ${kind}`);
         switch (name) {
             case 'pStyle':
                 props.pStyle = required(host, tag, 'val', String);
@@ -290,7 +294,21 @@ export function readParagraphProperties(
                 props.sectPr = readSectionProperties(r, host);
                 break;
             case 'rPr':
-                props.rPr = readRunProperties(r, host);
+                props.rPr = readParagraphRunProperties(r, host);
+                break;
+            case 'pPrChange':
+                if (kind === 'CT_PPrBase') invalid(host, 'Nested <w:pPrChange>');
+                props.pPrChange = {
+                    ...readTrackChange(host, tag),
+                    pPr: readSnapshot(r, host, 'pPr', () => {
+                        const { rPr, sectPr, ...base } = readParagraphProperties(
+                            r,
+                            host,
+                            'CT_PPrBase',
+                        );
+                        return base;
+                    }),
+                };
                 break;
         }
     });

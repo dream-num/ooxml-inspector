@@ -21,6 +21,7 @@ import {
     readOnOff,
     required,
 } from './reader.js';
+import { type TrackChange, readSnapshot, readTrackChange } from './track-change.js';
 
 const ORDER = [
     'footnotePr',
@@ -60,6 +61,12 @@ interface SectionColumn {
  * @public
  */
 export interface SectionProperties {
+    /** 旧节属性可整体省略，不能包含页眉页脚引用。 */
+    readonly sectPrChange?: TrackChange & {
+        readonly sectPr:
+            | Omit<SectionProperties, 'headerReferences' | 'footerReferences' | 'sectPrChange'>
+            | undefined;
+    };
     readonly headerReferences: readonly HeaderFooterReference[];
     readonly footerReferences: readonly HeaderFooterReference[];
     readonly footnotePr?: FootnoteProperties;
@@ -146,6 +153,14 @@ function readColumns(r: XmlReader, host: WordHost, tag: XmlStartTag) {
 }
 
 export function readSectionProperties(r: XmlReader, host: WordHost): SectionProperties {
+    return readProperties(r, host, 'CT_SectPr');
+}
+
+function readProperties(
+    r: XmlReader,
+    host: WordHost,
+    kind: 'CT_SectPr' | 'CT_SectPrBase',
+): SectionProperties {
     const headerReferences: HeaderFooterReference[] = [];
     const footerReferences: HeaderFooterReference[] = [];
     const props: Mutable<SectionProperties> = {
@@ -164,7 +179,11 @@ export function readSectionProperties(r: XmlReader, host: WordHost): SectionProp
         if (tag.namespace !== host.ns) return;
         const name = tag.name;
         if (name === 'headerReference' || name === 'footerReference') {
-            if (last >= 0 || headerReferences.length + footerReferences.length >= 6)
+            if (
+                kind === 'CT_SectPrBase' ||
+                last >= 0 ||
+                headerReferences.length + footerReferences.length >= 6
+            )
                 invalid(host, `Unexpected <w:${name}> in <w:sectPr>`);
             const type = required(host, tag, 'type', oneOf(['default', 'first', 'even']));
             const rId = tag.attr('id', host.relNs);
@@ -180,6 +199,20 @@ export function readSectionProperties(r: XmlReader, host: WordHost): SectionProp
         if (index <= last) invalid(host, `Duplicate or out-of-order <w:${name}> in <w:sectPr>`);
         last = index;
         switch (name) {
+            case 'sectPrChange':
+                if (kind === 'CT_SectPrBase') invalid(host, 'Nested <w:sectPrChange>');
+                props.sectPrChange = {
+                    ...readTrackChange(host, tag),
+                    sectPr: readSnapshot(r, host, 'sectPr', () => {
+                        const { headerReferences, footerReferences, ...base } = readProperties(
+                            r,
+                            host,
+                            'CT_SectPrBase',
+                        );
+                        return base;
+                    }),
+                };
+                break;
             case 'footnotePr':
                 props.footnotePr = readFootnoteProperties(r, host, 'sectPr');
                 break;
