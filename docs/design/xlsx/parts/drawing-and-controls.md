@@ -1,6 +1,6 @@
 # 绘图与工作表控件 Part Model 专题设计
 
-本文档记录 `DrawingPart`、图表按需加载边界、`WorksheetPart.controls` 与 `FormControlPropertiesPart` 中**超出通用约定**的 MCE 保留规则、刻意偏离与加载隔离边界。绘图对象高层门面（`FDrawingObject` 与 MCE 自动折叠）见 [../facade/drawing.md](../facade/drawing.md)，内部 DrawingML 基元与图表解析见 [../../drawingml/README.md](../../drawingml/README.md)。
+本文档记录 `DrawingPart`、图表按需加载边界、`WorksheetPart.oleObjects`、`WorksheetPart.controls` 与 `FormControlPropertiesPart` 中**超出通用约定**的 MCE 保留规则、刻意偏离与加载隔离边界。绘图对象高层门面（`FDrawingObject` 与 MCE 自动折叠）见 [../facade/drawing.md](../facade/drawing.md)，内部 DrawingML 基元与图表解析见 [../../drawingml/README.md](../../drawingml/README.md)。
 
 ## 1. 绘图（`DrawingPart`）与图表按需加载
 
@@ -38,8 +38,16 @@
 - `VmlClientData.items` 保存批注框、表单控件等对象的直接声明，按原序保留重复项、开关空串和列表文本。按 XML 文本读取公式、锚点、宏和脚本，不解析位置，不执行内容。控件属性与 VML 独立加载，不按对象类型或另一份声明增删条目。
 - 行列、选择、滚动上限等整数按无界词法校验后保留文本。开关严格按 XSD 枚举。对正文窄于 XSD 的 `Checked`、`Max`、`DropStyle` 等按基础类型读取，重存样张中 `Max` 为 30001。已建模子元素嵌套内容或词法非法时，仅在读取对应 VML 时报告 `INVALID_VML_DRAWING`。
 
-## 3. 实测档案索引
+## 3. 工作表 OLE 对象
+
+`WorksheetPart.oleObjects` 按声明顺序保留对象和兼容性分支，省略列表时返回空数组。`oleObject.rId` 与 `objectPr.rId` 分开保留。规范将内层关系指向嵌入对象，公开样张中它指向图像，回退分支仅声明外层关系。工作表解析只读取这些 ID 与显示声明，不加载目标、不执行宏或链接。锚点与控件复用同一读取器。
+
+对象列表与表单控件可同处工作表根级的一个分支。一次流式遍历分别保存两类列表的分支结构，保留空回退和各自的顺序，共用 32 层上限。OLE 分支的 `scope` 取 `oleObjects` 或 `oleObject`，所有已识别分支均做结构校验。每个对象列表至少在一个分支或直接条目中含有对象。列表须排在控件之前，同一位置的互斥分支独立检查。
+
+按[规范与文件核对](../../../research/xlsx/worksheet/ole-objects.md)分别保留 `dvAspect` 和 Office 的 `DrawAspect`。Office 的 `Type` 存入 `objectType`，避免与条目判别字段 `type` 冲突。`DrawAspect` 与 `Type` 属非 XSD 的 MS-OI29500 补充属性且缺桌面实测，按第 2 级保留原文不收紧枚举；程序标识、链接、形状编号和对象数量沿用 XSD 的类型和范围，不按 Office 更窄的上限拒收。
+
+## 4. 实测档案索引
 
 - 绘图与图表：[drawing.md](../../../research/xlsx/drawing.md) · [drawing-alternatives.md](../../../research/xlsx/drawing-alternatives.md) · [slicer-references.md](../../../research/xlsx/slicer-references.md) · [chart.md](../../../research/drawingml/chart.md) · [chart-drawing.md](../../../research/drawingml/chart-drawing.md) · [chart-ex.md](../../../research/drawingml/chart-ex.md) · [chart-style.md](../../../research/drawingml/chart-style.md) · [chart-color-style.md](../../../research/drawingml/chart-color-style.md)
 - 页眉页脚：[header-footer-drawings.md](../../../research/xlsx/worksheet/header-footer-drawings.md)
-- 工作表控件：[vml-controls.md](../../../research/xlsx/worksheet/vml-controls.md) · [controls.md](../../../research/xlsx/worksheet/controls.md) · [form-control-properties.md](../../../research/xlsx/form-control-properties.md)
+- 工作表控件与 OLE 对象：[vml-controls.md](../../../research/xlsx/worksheet/vml-controls.md) · [controls.md](../../../research/xlsx/worksheet/controls.md) · [form-control-properties.md](../../../research/xlsx/form-control-properties.md) · [ole-objects.md](../../../research/xlsx/worksheet/ole-objects.md)
