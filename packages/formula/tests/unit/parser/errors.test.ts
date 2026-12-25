@@ -112,6 +112,20 @@ describe('parser/errors', () => {
         expectParseError('Sheet1![1]Table1[Amount]', 'INVALID_REFERENCE');
     });
 
+    it('路径前缀与索引前缀沿用相同的外部引用限制', () => {
+        for (const prefix of ['[1]!', String.raw`'C:\Sales.xlsx'!`]) {
+            for (const target of ['[Amount]', '[#Data]', '[1]Sales[Amount]', 'A1']) {
+                expect(expectParseError(prefix + target, 'INVALID_REFERENCE').range).toEqual({
+                    start: prefix.length,
+                    end: prefix.length + target.length,
+                });
+            }
+            expectParseError(prefix, 'UNEXPECTED_TOKEN');
+            expectParseError(`${prefix}Sales[Amount`, 'UNTERMINATED_STRUCTURED_REF');
+        }
+        expectParseError(String.raw`'C:\[Sales.xlsx]Q1:Q2'!Sales[Amount]`, 'INVALID_REFERENCE');
+    });
+
     it('rejects malformed, ragged, nested, or non-constant array literals', () => {
         expectParseError('{}', 'INVALID_ARRAY_LITERAL');
         expectParseError('{   }', 'INVALID_ARRAY_LITERAL');

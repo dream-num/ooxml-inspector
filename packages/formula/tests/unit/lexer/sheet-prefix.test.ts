@@ -107,6 +107,54 @@ describe('lexer/sheet-prefix', () => {
         });
     });
 
+    it('区分盘符与三维范围的冒号，解码路径和表名内的单引号', () => {
+        for (const extension of ['xls', 'xlsx', 'xlsm', 'xlsb']) {
+            const workbook = String.raw`C:\Sales.${extension}`;
+            expect(parseSheetPrefix(`'${workbook}'!`)).toEqual({
+                workbook,
+                sheet: undefined,
+                endSheet: undefined,
+                quoted: true,
+            });
+        }
+        expect(parseSheetPrefix(String.raw`'d:\Q1''s\[销售.XLSX]O''Brien:Q2'!`)).toEqual({
+            workbook: String.raw`d:\Q1's\销售.XLSX`,
+            sheet: "O'Brien",
+            endSheet: 'Q2',
+            quoted: true,
+        });
+        expect(parseSheetPrefix("'A:B'!")).toMatchObject({
+            workbook: undefined,
+            sheet: 'A',
+            endSheet: 'B',
+        });
+    });
+
+    it('拒绝缺少引号、非法路径及畸形的工作簿或工作表名', () => {
+        for (const raw of [
+            String.raw`C:\Sales.xlsx!`,
+            String.raw`'dir\Sales.xlsx'!`,
+            String.raw`'\\server\share\Sales.xlsx'!`,
+            "'https://example.com/Sales.xlsx'!",
+            String.raw`'1:\Sales.xlsx'!`,
+            String.raw`'C:\dir\'!`,
+            String.raw`'C:\dir\\Sales.xlsx'!`,
+            String.raw`'C:\dir\Sales.txt'!`,
+            String.raw`'C:\dir\.xlsx'!`,
+            "'C:\\dir\\Bad\tName.xlsx'!",
+            String.raw`'C:\dir:sub\Sales.xlsx'!`,
+            String.raw`'C:\dir\Bad?.xlsx'!`,
+            String.raw`'C:\dir\Sales.xlsx:Data'!`,
+            String.raw`'C:\dir\[]Data'!`,
+            String.raw`'C:\dir\[Sales.xlsx'!`,
+            String.raw`'C:\dir\[Sales.xlsx]'!`,
+            String.raw`'C:\dir\[Sales.xlsx]A/B'!`,
+            String.raw`'C:\dir\[Sales.xlsx]A:B:C'!`,
+        ]) {
+            expectSheetPrefixError(raw, 4);
+        }
+    });
+
     it('rejects malformed sheet prefixes with INVALID_SHEET_PREFIX and exact TextRange', () => {
         expectSheetPrefixError('');
         expectSheetPrefixError('!');

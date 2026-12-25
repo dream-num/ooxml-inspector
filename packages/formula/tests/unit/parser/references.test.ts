@@ -511,6 +511,35 @@ describe('parser/references', () => {
         });
     });
 
+    it('将带引号的 Windows 工作簿路径保留在结构化引用的外层前缀', () => {
+        const prefix = String.raw`'C:\InspectorFixture\Sales Q1.xlsm'!`;
+        const target = 'Sales[Net Amount]';
+        const source = prefix + target;
+        expect(parseFormula(source)).toStrictEqual({
+            type: 'ScopedRef',
+            prefix: {
+                workbook: String.raw`C:\InspectorFixture\Sales Q1.xlsm`,
+                sheet: undefined,
+                endSheet: undefined,
+                quoted: true,
+            },
+            prefixRange: { start: 0, end: prefix.length },
+            target: {
+                type: 'StructuredRef',
+                spec: {
+                    workbook: undefined,
+                    table: 'Sales',
+                    items: [],
+                    startColumn: 'Net Amount',
+                    endColumn: undefined,
+                },
+                raw: target,
+                range: { start: prefix.length, end: source.length },
+            },
+            range: { start: 0, end: source.length },
+        });
+    });
+
     it('parses workbook- and sheet-scoped structured references with "!" into ScopedRef', () => {
         expect(parseFormula('[1]!Table1[Beans Counted]')).toEqual({
             type: 'ScopedRef',

@@ -4,6 +4,42 @@ import { FormulaError, parseFormula, shiftFormula, tokenizeFormula } from '../..
 import type { ShiftFormulaOptions } from '../../src/index.js';
 
 describe('integration/public-api', () => {
+    it('保留路径前缀和结构化引用的原文，仅偏移相邻坐标', () => {
+        const prefix = String.raw`'d:\📊\O''Brien.xlsx'!`;
+        const table = 'Sales[[#Data],[Net Amount]]';
+        const source = `SUM(${prefix}${table},A1)`;
+        expect(tokenizeFormula(source).slice(2, 4)).toEqual([
+            { type: 'sheetPrefix', raw: prefix, range: { start: 4, end: 4 + prefix.length } },
+            {
+                type: 'structuredRef',
+                raw: table,
+                range: { start: 4 + prefix.length, end: 4 + prefix.length + table.length },
+            },
+        ]);
+        expect(parseFormula(source)).toMatchObject({
+            args: [
+                {
+                    prefix: { workbook: String.raw`d:\📊\O'Brien.xlsx` },
+                    target: {
+                        spec: { table: 'Sales', items: ['Data'], startColumn: 'Net Amount' },
+                    },
+                },
+                { type: 'CellRef' },
+            ],
+        });
+        expect(shiftFormula(source, 1, 1)).toBe(`SUM(${prefix}${table},B2)`);
+    });
+
+    it('保留路径中指定工作表的错误引用', () => {
+        const source = String.raw`'C:\Fixture\[Sales.xlsx]Data'!#REF!`;
+        expect(parseFormula(source)).toMatchObject({
+            type: 'ScopedRef',
+            prefix: { workbook: String.raw`C:\Fixture\Sales.xlsx`, sheet: 'Data', quoted: true },
+            target: { type: 'ErrorLiteral', value: '#REF!' },
+        });
+        expect(shiftFormula(source, 1, 1)).toBe(source);
+    });
+
     it('supports end-to-end tokenize, parse, and shift for shared-formula expansion', () => {
         const master =
             "IF(A2>0, SUM('Q1''s Data'!$A$1:B2, [1]!Sales[[#This Row],[Unit Price]]), TaxRate)";
