@@ -59,6 +59,8 @@ console.log(wb.tabs.map((t) => [t.tabIndex, t.kind, t.name]));
 console.log(ws.dimension()?.ref, ws.usedRange()?.ref);
 for (const cell of ws.iterCells()) {
     console.log(cell.ref, cell.value);
+    const rv = cell.richValue();
+    console.log(rv?.imagePart()?.path);
 }
 
 // Formulas: expands shared formulas, resolves array/dataTable masters, detects dynamic arrays
@@ -79,6 +81,8 @@ console.log(ws.row(2).height, ws.col('B').width);
 console.log(ws.cell('A1').mergedRange()?.ref);
 console.log(ws.cell('E2').hyperlink()?.target, ws.cell('E2').comment()?.text);
 ```
+
+For cells with in-cell images, `cell.value === '#VALUE!'` still holds, and `ws.pictures()` lists only floating pictures.
 
 ### 2. Coordinate Styles vs. Direct Style Declarations
 

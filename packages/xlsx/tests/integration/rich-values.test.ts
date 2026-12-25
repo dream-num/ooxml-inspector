@@ -49,6 +49,7 @@ it('Excel 重存的 A1、B2 共享红图，C3 独立引用蓝图，按关系 ID 
     const wb = openWorkbook(bytes);
     const ws = wb.worksheet('Sheet1');
     if (!ws) throw new Error('缺少 Sheet1');
+    expect(ws.pictures()).toHaveLength(0);
     for (const [ref, index, text] of [
         ['A1', 0, 'Red square'],
         ['B2', 0, 'Red square'],

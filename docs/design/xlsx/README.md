@@ -64,10 +64,10 @@ flowchart TB
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次线程批注查询；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/persons/person.xml` | `PersonsPart` | `wb.parts.persons()` | 首次人员或线程批注查询；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/metadata.xml` | `MetadataPart` | `wb.parts.metadata()` | 首次调用、`FCell.formula()` 查 `cm > 0` 或 `FCell.richValue()` 查 `vm > 0`；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
-| `xl/richData/rdrichvalue.xml` | `RichValueDataPart` | `wb.parts.richValueData()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
-| `xl/richData/rdrichvaluestructure.xml` | `RichValueStructurePart` | `wb.parts.richValueStructure()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/rdrichvalue.xml` | `RichValueDataPart` | `wb.parts.richValueData()` | 首次调用或 `FCell.richValue()` 命中 `XLRICHVALUE`；独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/rdrichvaluestructure.xml` | `RichValueStructurePart` | `wb.parts.richValueStructure()` | 首次调用或 `FCell.richValue()` 命中 `XLRICHVALUE`；独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
 | `xl/richData/rdRichValueTypes.xml` | `RichValueTypesPart` | `wb.parts.richValueTypes()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
-| `xl/richData/richValueRel.xml` | `RichValueRelsPart` | `wb.parts.richValueRels()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/richValueRel.xml` | `RichValueRelsPart` | `wb.parts.richValueRels()` | 首次调用或 `FRichValue.imagePart()`；独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
 | `xl/calcChain.xml` | `CalcChainPart` | `wb.parts.calcChain()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/volatileDependencies.xml` | `VolatileDependenciesPart` | `wb.parts.volatileDependencies()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md#易失依赖) |
 | `xl/externalLinks/externalLink*.xml` | `ExternalLinkPart` | `wb.parts.externalLinks()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
@@ -104,6 +104,7 @@ flowchart TB
   - `INVALID_CHART` 用于 `parts.charts()`、`parts.chartExs()`、`wb.parts.chartDrawing(chart)`、`wb.parts.chartStyle(chart)` 和 `wb.parts.chartColorStyle(chart)` 的图表错误。`wb.parts.chartThemeOverride(chart)` 收到非本工作簿加载的图表实例时也抛出此错误。
 - **包装绘图错误**：`ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到 `DrawingMlError` 时，统一包装为 `XlsxError('INVALID_DRAWING', ..., { path, cause })`。
 - **单 Part 领域错误**：各 OOXML Part 的关系异常（缺失目标、外部目标、重复单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `XlsxError('INVALID_<PART>')`（完整错误码定义见 [packages/xlsx/src/errors.ts](../../../packages/xlsx/src/errors.ts)，各域校验边界见对应专题文档）。
+- **富值门面**解引用富值数据、结构或图片关系表时，若目标缺失，或关系悬空、指向外部、重复或冲突，统一抛出 `INVALID_RICH_VALUE`。若底层已抛出 `INVALID_RICH_VALUE_*` 关系错误，门面将其保留在 `cause` 中。单个部件自身的声明或结构错误仍原样透出 `INVALID_RICH_VALUE_DATA`、`INVALID_RICH_VALUE_STRUCTURE` 或 `INVALID_RICH_VALUE_RELS`。
 - **非单 Part 1:1 的特例错误码**：
 
 | `XlsxError.code` | 触发条件 |

@@ -59,6 +59,8 @@ console.log(wb.tabs.map((t) => [t.tabIndex, t.kind, t.name]));
 console.log(ws.dimension()?.ref, ws.usedRange()?.ref);
 for (const cell of ws.iterCells()) {
     console.log(cell.ref, cell.value);
+    const rv = cell.richValue();
+    console.log(rv?.imagePart()?.path);
 }
 
 // 公式：自动展开共享公式，反查数组/模拟运算表主格，按需判定动态数组
@@ -79,6 +81,8 @@ console.log(ws.row(2).height, ws.col('B').width);
 console.log(ws.cell('A1').mergedRange()?.ref);
 console.log(ws.cell('E2').hyperlink()?.target, ws.cell('E2').comment()?.text);
 ```
+
+含内嵌图片的单元格仍保留 `cell.value === '#VALUE!'`，图片不会出现在 `ws.pictures()` 返回的浮动图片列表中。
 
 ### 2. 坐标样式与直接声明样式
 

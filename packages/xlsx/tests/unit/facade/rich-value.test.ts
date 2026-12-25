@@ -219,6 +219,30 @@ describe('单元格富值', () => {
 });
 
 describe('富值内嵌图片', () => {
+    it('大小写不同的双键优先精确匹配，图片索引与 imagePart() 一致', () => {
+        const lower = imageKey.toLowerCase();
+        const { wb } = book();
+        // Part Model 解析时会拒绝这组双键，直接构造门面验证查询优先级。
+        const rv = new FRichValue(
+            0,
+            { s: 0, fb: undefined, v: ['5', '0'] },
+            {
+                t: '_localImage',
+                k: [
+                    { n: lower, t: 'i' },
+                    { n: imageKey, t: 'i' },
+                ],
+            },
+            '/data.xml',
+            '/structure.xml',
+            wb.parts.richValueRels,
+        );
+        expect(rv.property(imageKey)?.rawValue).toBe('0');
+        expect(rv.property(lower)?.rawValue).toBe('5');
+        expect(rv.property(imageKey.toUpperCase())).toBe(rv.properties[0]);
+        expect(rv.imagePart()?.path).toBe('/test.png');
+    });
+
     it('按键位而非固定首项读取图片索引，支持 Strict 图片关系', () => {
         const { cell } = book({
             structures: `<s t="_localImage"><k n="Text" t="s"/><k n="${imageKey}" t="i"/></s>`,

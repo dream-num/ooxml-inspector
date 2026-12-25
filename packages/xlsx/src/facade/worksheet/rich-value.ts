@@ -2,7 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { isOfficeRelType } from '../../common/namespace.js';
 import { parseUnsignedInt, parseXmlToken } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
-import type { RichValue, RichValueStructure } from '../../parts/rich-values/model.js';
+import type { RichValue, RichValueKey, RichValueStructure } from '../../parts/rich-values/model.js';
 import type { WorkbookParts } from '../workbook/index.js';
 import { requireRichValuePart } from '../workbook/rich-values.js';
 import { futureMetadataBlocks } from './metadata.js';
@@ -13,7 +13,7 @@ const IMAGE_KEY = '_rvRel:LocalImageIdentifier';
  * 富值结构键的有效类型（[MS-XLSX] §2.7.35）。
  * @public
  */
-export type RichValueKeyType = 'd' | 'i' | 'b' | 'e' | 's' | 'r' | 'a' | 'spb';
+export type RichValueKeyType = NonNullable<RichValueKey['t']>;
 
 /**
  * 结构键与同位置的富值属性。
@@ -34,7 +34,7 @@ export interface FRichValueProperty {
  */
 export interface FRichValueFallback {
     /** 省略 fb.t 时补为 n。 */
-    readonly type: 'b' | 'n' | 'e' | 's';
+    readonly type: NonNullable<NonNullable<RichValue['fb']>['t']>;
     /** fb 的文本原文。 */
     readonly value: string;
 }
@@ -85,8 +85,10 @@ export class FRichValue {
         }));
     }
 
-    /** 按键名忽略大小写查找属性（[MS-XLSX] §2.6.163）。 */
+    /** 优先精确匹配键名，未命中时忽略大小写返回首个匹配项。 */
     property(name: string): FRichValueProperty | undefined {
+        const exact = this.properties.find((p) => p.name === name);
+        if (exact) return exact;
         const lower = name.toLowerCase();
         return this.properties.find((p) => p.name.toLowerCase() === lower);
     }
