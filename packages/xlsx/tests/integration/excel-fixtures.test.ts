@@ -412,6 +412,30 @@ describe('integration: XLSX fixtures', () => {
         expect(sales?.cell('J12').value).toBe(11);
     });
 
+    it('直接按透视缓存的绝对来源地址查询，保留来源声明', () => {
+        const files = unzipSync(loadFixture('excel-native/workbook/pivot-cache-references.xlsx'));
+        const key = 'xl/pivotCache/pivotCacheDefinition1.xml';
+        const xml = files[key];
+        assert.isDefined(xml);
+        files[key] = strToU8(strFromU8(xml).replace('ref="A1:C5"', 'ref="$A$1:$C$5"'));
+        const wb = openWorkbook(zipSync(files));
+        const cache = wb.parts.pivotCacheDefinition(0);
+        const source = cache?.cacheSource.worksheetSource;
+        assert.isDefined(source);
+        assert.isDefined(source.sheet);
+        assert.isDefined(source.ref);
+        const ws = wb.worksheet(source.sheet);
+        assert.isDefined(ws);
+
+        const range = ws.range(source.ref);
+        const refs = [...range.iterCells()].map((cell) => cell.ref);
+        expect(range.ref).toBe('A1:C5');
+        expect(refs).toHaveLength(15);
+        expect(refs).toEqual([...ws.range(1, 1, 5, 3).iterCells()].map((cell) => cell.ref));
+        expect(cache?.cacheSource.worksheetSource?.ref).toBe('$A$1:$C$5');
+        expect(cache?.diagnostics).toEqual([]);
+    });
+
     function withValidationTitle(title: string) {
         const files = unzipSync(loadFixture('excel-native/worksheet/cross-sheet-validation.xlsx'));
         const path = 'xl/worksheets/sheet2.xml';
@@ -1833,6 +1857,19 @@ describe('integration: XLSX fixtures', () => {
             localSheetId: undefined,
             hidden: undefined,
         });
+    });
+
+    it('从 Excel 原生定义名称中分离表名后，直接按绝对地址读取值', () => {
+        const wb = openWorkbook(loadFixture('excel-native/workbook/defined-names.xlsx'));
+        const text = wb.definedName('SalesTotal')?.text;
+        assert.isDefined(text);
+        const expr = parseFormula(text);
+        assert(expr.type === 'ScopedRef');
+        assert.isDefined(expr.prefix.sheet);
+        const { start, end } = expr.target.range;
+        const ref = text.slice(start, end);
+        expect(ref).toBe('$A$2:$A$3');
+        expect(wb.worksheet(expr.prefix.sheet)?.range(ref).values()).toEqual([[10], [20]]);
     });
 
     it('reads views-and-page-setup.xlsx (<sheetPr>, <sheetViews>, <pageMargins>, and <pageSetup>)', () => {
