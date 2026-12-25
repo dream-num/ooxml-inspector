@@ -32,6 +32,7 @@ import { openPackage } from '@ooxml-inspector/opc';
 import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 import {
+    type LegacyCommentAuthor,
     type LegacyCommentAuthorsPart,
     parseLegacyCommentAuthorsPart,
     parseLegacyCommentsPart,
@@ -40,7 +41,11 @@ import { type TagsPart, parseTagsPart } from '../../parts/tags/index.js';
 
 import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS, isOfficeRelType } from '../../common/namespace.js';
 import { PptxError } from '../../errors.js';
-import { type AuthorsPart, parseAuthorsPart } from '../../parts/authors/index.js';
+import {
+    type AuthorsPart,
+    type PresentationAuthor,
+    parseAuthorsPart,
+} from '../../parts/authors/index.js';
 import {
     type CustomPropertiesPart,
     type ExtendedPropertiesPart,
@@ -143,6 +148,15 @@ export interface PresentationParts {
     extendedProperties(): ExtendedPropertiesPart | undefined;
     /** 按包根关系读取自定义文档属性，缺少关系时返回 undefined。 */
     customProperties(): CustomPropertiesPart | undefined;
+}
+
+function indexAuthors<T, K>(authors: readonly T[], keyOf: (author: T) => K): ReadonlyMap<K, T> {
+    const index = new Map<K, T>();
+    for (const author of authors) {
+        const key = keyOf(author);
+        if (!index.has(key)) index.set(key, author);
+    }
+    return index;
 }
 
 function resolvePresentationPart(pkg: Package): Part {
@@ -442,6 +456,8 @@ export class FPresentation {
     private readonly slideCache: FSlide[] = [];
     private readonly store = new PartStore();
     private cachedSlides: readonly FSlide[] | undefined;
+    private authorsByUpperId: ReadonlyMap<string, PresentationAuthor> | undefined;
+    private legacyAuthorsById: ReadonlyMap<number, LegacyCommentAuthor> | undefined;
     private cachedSections: readonly FSection[] | undefined;
     private readonly _presentationPart: PresentationPart;
     private cachedMasters: readonly FSlideMaster[] | undefined;
@@ -704,6 +720,24 @@ export class FPresentation {
         return this.cachedSections;
     }
 
+    /** 按 GUID 查找首位匹配的现代批注作者，裁剪首尾空白并忽略大小写。无表或未命中返回 undefined。 */
+    author(id: string): PresentationAuthor | undefined {
+        this.authorsByUpperId ??= indexAuthors(this.parts.authors()?.authors ?? [], (a) =>
+            a.id.toUpperCase(),
+        );
+        return this.authorsByUpperId.get(id.trim().toUpperCase());
+    }
+
+    /** 按编号查找首位匹配的传统批注作者。非整数、无表或未命中返回 undefined。 */
+    legacyCommentAuthor(id: number): LegacyCommentAuthor | undefined {
+        if (!Number.isInteger(id)) return undefined;
+        this.legacyAuthorsById ??= indexAuthors(
+            this.parts.legacyCommentAuthors()?.authors ?? [],
+            (a) => a.id,
+        );
+        return this.legacyAuthorsById.get(id);
+    }
+
     /** 按 sldIdLst 文档顺序读取全部幻灯片。 */
     slides(): readonly FSlide[] {
         this.cachedSlides ??= this.slideEntries.map((entry) => this.loadSlide(entry));
@@ -784,6 +818,8 @@ export class FPresentation {
             objectContext(this.store, part, strict, 'INVALID_SLIDE'),
             lazySingleRel(() => part, 'slideLayout', this.loadLayout),
             lazySingleRel(() => part, 'notesSlide', this.loadNotes),
+            (id) => this.legacyCommentAuthor(id),
+            (id) => this.author(id),
             {
                 themeOverride: lazySingleRelPart(
                     () => part,

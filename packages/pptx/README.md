@@ -97,7 +97,23 @@ if (slide) {
 }
 ```
 
-### 3. Part Model, XML Tree, and OPC Escape Hatches
+### 3. Comments and Authors
+
+Use `pres.legacyCommentAuthor(id)` for numeric IDs and `pres.author(id)` for case-insensitive GUIDs. Both return `undefined` on a miss. If an author is missing, `slide.legacyComments()` throws `INVALID_COMMENTS`, while modern comments and replies retain their text with `author` set to `undefined`. Use `slide.parts.legacyComments()` to inspect unresolved references.
+
+```ts
+for (const slide of pres.slides()) {
+    for (const comment of slide.modernComments()) {
+        console.log(comment.author?.name, comment.status, comment.text);
+        for (const reply of comment.replies) console.log(reply.author?.name, reply.text);
+    }
+    for (const comment of slide.legacyComments()) {
+        console.log(comment.author.name, comment.text);
+    }
+}
+```
+
+### 4. Part Model, XML Tree, and OPC Escape Hatches
 
 ```ts
 import { drawingTextBodyToPlainText, openPresentation } from '@ooxml-inspector/pptx';
