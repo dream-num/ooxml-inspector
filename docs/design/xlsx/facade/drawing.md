@@ -36,6 +36,8 @@
     - `http://schemas.microsoft.com/office/drawing/2014/chartex`（`cx:chart` 载荷命名空间）
     - `http://schemas.microsoft.com/office/drawing/2015/9/8/chartex`（Excel 原生 `Requires="cx1"`，瀑布图/直方图/箱形图/树状图/旭日图/排列图）
     - `http://schemas.microsoft.com/office/drawing/2015/10/21/chartex`（Excel 原生 `Requires="cx2"`，漏斗图）
+    - `http://schemas.microsoft.com/office/drawing/2016/5/10/chartex`（`Choice` 的 `Requires`，载荷仍为 2014 年的 `cx:chart`）
+    - `http://schemas.microsoft.com/office/drawing/2016/5/13/chartex`（`Choice` 的 `Requires`，载荷仍为 2014 年的 `cx:chart`）
   - **切片器**：
     - `http://schemas.microsoft.com/office/drawing/2010/slicer`（`sle:slicer` 载荷命名空间）
     - `http://schemas.microsoft.com/office/drawingml/2010/slicer`（MS-XLSX §2.2.4.2 规范声明 URI）

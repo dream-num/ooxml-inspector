@@ -563,6 +563,34 @@ describe('facade/drawing (FDrawingObject, FDrawingAnchor, MCE 展开与关系解
         ]);
     });
 
+    it.each([
+        { variant: 'Transitional', strict: false, xdr: XDR_NS },
+        { variant: 'Strict', strict: true, xdr: XDR_STRICT_NS },
+    ])('$variant 绘图按顺序选择首个满足全部 ChartEx 2016 要求的分支', ({ strict, xdr }) => {
+        const drawingXml = `<xdr:wsDr xmlns:xdr="${xdr}" xmlns:mc="${MC_NS}"
+            xmlns:cxA="http://schemas.microsoft.com/office/drawing/2016/5/10/chartex"
+            xmlns:cxB="http://schemas.microsoft.com/office/drawing/2016/5/13/chartex"
+            xmlns:unknown="urn:unsupported:chart">
+            <xdr:absoluteAnchor>
+                <xdr:pos x="0" y="0"/><xdr:ext cx="10" cy="10"/>
+                <mc:AlternateContent>
+                    <mc:Choice Requires="cxA unknown">
+                        <xdr:sp><xdr:nvSpPr><xdr:cNvPr id="1" name="Partial"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/></xdr:sp>
+                    </mc:Choice>
+                    <mc:Choice Requires="cxA cxB">
+                        <xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="First"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/></xdr:sp>
+                    </mc:Choice>
+                    <mc:Choice Requires="xdr">
+                        <xdr:sp><xdr:nvSpPr><xdr:cNvPr id="3" name="Later"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/></xdr:sp>
+                    </mc:Choice>
+                </mc:AlternateContent>
+                <xdr:clientData/>
+            </xdr:absoluteAnchor>
+        </xdr:wsDr>`;
+        const ws = openWorkbook(buildDrawingWorkbook({ drawingXml, strict })).worksheet('Main');
+        expect(ws?.drawingObjects()).toMatchObject([{ kind: 'shape', id: 2 }]);
+    });
+
     it('Strict 绘图仅匹配 Strict 宿主核心命名空间，不匹配 Transitional 宿主命名空间', () => {
         const drawingXml = `<xdr:wsDr xmlns:xdr="${XDR_STRICT_NS}" xmlns:a="${DRAWINGML_MAIN_STRICT_NS}" xmlns:mc="${MC_NS}" xmlns:xdrT="${XDR_NS}" xmlns:cS="${DRAWINGML_CHART_STRICT_NS}">
             <xdr:absoluteAnchor>
