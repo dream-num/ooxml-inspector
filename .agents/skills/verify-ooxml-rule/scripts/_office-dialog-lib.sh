@@ -1,7 +1,8 @@
 #!/bin/bash
 # macOS Microsoft Office（Excel / PowerPoint / Word）重存脚本共用辅助库：
-# 1. System Events 模态弹窗检测、原文提取、分类与外层循环安全关闭（处理二段串联弹窗）。
-# 2. cmp 字节差异比对（区分相同、不同与比较出错）。
+# 1. 打开前预检无既有模态弹窗，避免误操作用户已有文档。
+# 2. System Events 模态弹窗检测、原文提取、分类与外层循环安全关闭（处理二段串联弹窗）。
+# 3. cmp 字节差异比对（区分相同、不同与比较出错）。
 
 office_classify_dialog_text() {
     local text="$1"
@@ -20,6 +21,51 @@ office_classify_dialog_text() {
     fi
 }
 
+# 预检目标进程当前是否存在既有模态弹窗/sheet；存在则拒绝自动操作，避免误点用户文档弹窗。
+office_require_no_dialogs() {
+    local proc_name="$1"
+    local check_out
+    if ! check_out=$(osascript - "$proc_name" <<'AS'
+on run argv
+    set procName to item 1 of argv
+    tell application "System Events"
+        if not (exists process procName) then return "CLEAN"
+        tell process procName
+            set winList to windows
+            repeat with w in winList
+                if (count of sheets of w) > 0 then return "EXISTING_DIALOG"
+                set wsub to ""
+                set wtitle to ""
+                try
+                    set wsub to value of attribute "AXSubrole" of w
+                end try
+                try
+                    set wtitle to name of w
+                end try
+                if wsub is not "AXStandardWindow" then
+                    if wsub is "AXDialog" or wsub is "AXSystemDialog" or wsub is "AXSheet" or wtitle is procName or wtitle contains "警告" or wtitle contains "Alert" or wtitle contains "密码" or wtitle contains "Password" then
+                        return "EXISTING_DIALOG"
+                    end if
+                end if
+            end repeat
+        end tell
+    end tell
+    return "CLEAN"
+end run
+AS
+); then
+        echo "dialog_status=system_events_error" >&2
+        echo "System Events pre-flight check failed for $proc_name; verify Accessibility permissions." >&2
+        return 2
+    fi
+    if [[ "$check_out" != "CLEAN" ]]; then
+        echo "dialog_status=preexisting_dialog" >&2
+        echo "$proc_name already has an open dialog or sheet; resolve it manually before running roundtrip." >&2
+        return 1
+    fi
+    return 0
+}
+
 office_dismiss_one_dialog() {
     local proc_name="$1"
     osascript - "$proc_name" <<'AS'
@@ -30,10 +76,7 @@ on run argv
         if not (exists process procName) then return "CLEAN"
         tell process procName
             set candidates to {}
-            set winList to {}
-            try
-                set winList to windows
-            end try
+            set winList to windows
             repeat with w in winList
                 set sheetList to {}
                 try
