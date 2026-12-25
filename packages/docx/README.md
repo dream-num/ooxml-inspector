@@ -19,6 +19,20 @@ import { readFileSync } from 'node:fs';
 import { openDocument } from '@ooxml-inspector/docx';
 
 const doc = openDocument(readFileSync('report.docx'));
+console.log(doc.text());
+for (const block of doc.blocks()) {
+    if (block.kind === 'paragraph') {
+        console.log(block.styleId, block.text());
+    } else {
+        for (const row of block.rows()) {
+            for (const cell of row.cells()) console.log(cell.gridSpan, cell.text());
+        }
+    }
+}
+for (const section of doc.sections()) {
+    console.log(section.header()?.blocks, section.footer('first')?.blocks);
+}
+
 const main = doc.parts.document;
 console.log(main.path, main.conformance, main.background, main.body?.blocks);
 console.log(doc.parts.coreProperties()?.title);
@@ -27,13 +41,6 @@ const numbering = doc.parts.numbering();
 console.log(numbering?.abstractNums, numbering?.instances);
 console.log(doc.parts.settings()?.evenAndOddHeaders);
 console.log(doc.parts.theme()?.themeElements.clrScheme.name);
-const section = main.body?.sectPr;
-for (const ref of section?.headerReferences ?? []) {
-    console.log(ref.type, doc.parts.header(ref.rId).blocks);
-}
-for (const ref of section?.footerReferences ?? []) {
-    console.log(ref.type, doc.parts.footer(ref.rId).blocks);
-}
 for (const image of doc.parts.embeddedPictures()) console.log(image.path);
 for (const chart of [...doc.parts.charts(), ...doc.parts.chartExs()]) {
     console.log(chart.path, doc.parts.chartStyle(chart)?.id, doc.parts.chartColorStyle(chart)?.meth);
@@ -47,6 +54,9 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 ## Inspection boundaries
 
 - `openDocument(bytes, options?)` and `FDocument.open(bytes, options?)` follow the package root `officeDocument` relationship. `maxUncompressedBytes` defaults to 200 MiB.
+- `doc.blocks()` returns direct body paragraphs and tables in order. `doc.paragraphs()` and `doc.tables()` reuse those objects. Follow `cell.blocks()` to inspect nested tables. `cell.gridSpan` defaults to `1` and preserves large integers as strings. Check `cell.partModel.tcPr?.gridSpan` for the original declaration.
+- `doc.text()` and `cell.text()` join direct paragraphs with `'\n'`, keeping empty paragraphs and skipping tables. `paragraph.text()` includes hyperlink text and stored field results, selects run compatibility branches by supported namespace, and skips drawings, symbols, and field instructions. `paragraph.styleId` reports only the declared style.
+- `doc.sections()` lists explicit section properties from top-level paragraphs followed by the final body declaration. `section.header(type?)` and `section.footer(type?)` read the first matching reference in that section. Choose `'default'` (the default), `'first'`, or `'even'`. Missing references return `undefined`. Page switches and section inheritance do not affect lookup. A broken matching relationship throws on access.
 - A missing body yields `undefined`. An empty body yields `{ blocks: [], sectPr: undefined }`. Both `body.blocks` and `cell.blocks` retain direct paragraphs and tables in document order. Check `block.type` before accessing `block.paragraph` or `block.table`.
 - Paragraphs retain runs, bookmarks, hyperlinks, and simple fields. Tables retain their declared grid, rows, cells, `gridSpan`, and `vMerge` properties (Transitional `hMerge` is skipped and remains available in the XML tree). A missing grid stays `undefined`. Nested tables and inline containers (hyperlinks and simple fields combined) have independent limits of 32 levels. Exceeding either throws the error for the containing Part.
 - Inspect `body.sectPr` for the final section and `paragraph.pPr?.sectPr` for earlier sections. Pass each reference’s `rId` to `doc.parts.header(rId)` or `doc.parts.footer(rId)` to read its direct paragraphs and tables. References to the same Part share one instance across sections. The reader does not select a header or footer for a page, apply section inheritance, evaluate fields, or compute layout.

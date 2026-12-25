@@ -19,6 +19,20 @@ import { readFileSync } from 'node:fs';
 import { openDocument } from '@ooxml-inspector/docx';
 
 const doc = openDocument(readFileSync('report.docx'));
+console.log(doc.text());
+for (const block of doc.blocks()) {
+    if (block.kind === 'paragraph') {
+        console.log(block.styleId, block.text());
+    } else {
+        for (const row of block.rows()) {
+            for (const cell of row.cells()) console.log(cell.gridSpan, cell.text());
+        }
+    }
+}
+for (const section of doc.sections()) {
+    console.log(section.header()?.blocks, section.footer('first')?.blocks);
+}
+
 const main = doc.parts.document;
 console.log(main.path, main.conformance, main.background, main.body?.blocks);
 console.log(doc.parts.coreProperties()?.title);
@@ -27,13 +41,6 @@ const numbering = doc.parts.numbering();
 console.log(numbering?.abstractNums, numbering?.instances);
 console.log(doc.parts.settings()?.evenAndOddHeaders);
 console.log(doc.parts.theme()?.themeElements.clrScheme.name);
-const section = main.body?.sectPr;
-for (const ref of section?.headerReferences ?? []) {
-    console.log(ref.type, doc.parts.header(ref.rId).blocks);
-}
-for (const ref of section?.footerReferences ?? []) {
-    console.log(ref.type, doc.parts.footer(ref.rId).blocks);
-}
 for (const image of doc.parts.embeddedPictures()) console.log(image.path);
 for (const chart of [...doc.parts.charts(), ...doc.parts.chartExs()]) {
     console.log(chart.path, doc.parts.chartStyle(chart)?.id, doc.parts.chartColorStyle(chart)?.meth);
@@ -47,6 +54,9 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 ## 检查边界
 
 - `openDocument(bytes, options?)` 与 `FDocument.open(bytes, options?)` 按包根 `officeDocument` 关系定位主文档。`maxUncompressedBytes` 默认值为 200 MiB。
+- `doc.blocks()` 按顺序返回正文直属段落和表格。`doc.paragraphs()` 与 `doc.tables()` 复用其中的对象。通过 `cell.blocks()` 逐层访问内表。`cell.gridSpan` 省略时为 `1`，超大整数保留为字符串，原始声明见 `cell.partModel.tcPr?.gridSpan`。
+- `doc.text()` 和 `cell.text()` 用 `'\n'` 连接各自直属段落，保留空段，跳过表格。`paragraph.text()` 读取链接与已有域结果，按支持的命名空间选择文本片段中的兼容分支，跳过绘图、符号和域指令。`paragraph.styleId` 只反映直接声明。
+- `doc.sections()` 依次返回顶层段落和正文末尾显式声明的节属性。`section.header(type?)` 与 `section.footer(type?)` 读取本节首条匹配引用。页别可选 `'default'`（默认）、`'first'` 或 `'even'`。无匹配返回 `undefined`，不按页别开关过滤，也不跨节继承。匹配的关系损坏时在访问时抛错。
 - 正文缺失时 `body` 为 `undefined`，空正文为 `{ blocks: [], sectPr: undefined }`。`body.blocks` 和 `cell.blocks` 均按文档顺序收录直属段落与表格。先判断 `block.type`，再访问 `block.paragraph` 或 `block.table`。
 - 段落保留文本片段、书签、超链接与简单域。表格保留显式网格、行、单元格以及 `gridSpan`、`vMerge` 合并声明（Transitional 的 `hMerge` 跳过，可通过 XML Tree 查看）。缺失网格时 `tblGrid` 为 `undefined`。表格嵌套与行内容器嵌套（超链接与简单域合计）分别限制为 32 层，超限时抛出所属 Part 的错误。
 - 通过 `body.sectPr` 查看末节，通过 `paragraph.pPr?.sectPr` 查看其他节。将引用的 `rId` 传给 `doc.parts.header(rId)` 或 `doc.parts.footer(rId)` 可读取直属段落与表格。跨节指向同一 Part 的引用复用同一实例。读取器不选择当前页的页眉页脚，不推导跨节继承、不求值或推算排版。

@@ -23,13 +23,17 @@ import {
     readNonVisualDrawingProps,
 } from '@ooxml-inspector/drawingml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
-import { OFFICE_REL_NS, WP_NS, WP_STRICT_NS } from '../../common/namespace.js';
+import {
+    OFFICE_REL_NS,
+    PIC_NS,
+    PIC_STRICT_NS,
+    WP_NS,
+    WP_STRICT_NS,
+} from '../../common/namespace.js';
 import { parseDecimalNumber, parseOnOff } from '../../common/xml-attr.js';
 import { DocxError } from '../../errors.js';
 import { type WordHost, invalid, isAlternateContent } from './reader.js';
 
-const PIC_NS = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
-const PIC_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/picture';
 const MAX_MCE_DEPTH = 32;
 
 export interface AlternateContent<T> {

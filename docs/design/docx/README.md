@@ -11,7 +11,7 @@
 ```mermaid
 flowchart TB
     entry["src/index.ts（最小公开导出面）"]
-    facade["src/facade/document（FDocument）"]
+    facade["src/facade/document（FDocument、正文块与分节）"]
     parts["src/parts/document、styles、numbering、settings、header-footer"]
     common["src/common 与 src/errors.ts（命名空间、词法、Part 基础字段与错误）"]
     entry --> facade
@@ -141,7 +141,7 @@ flowchart TB
 
 图片列表只取 `pic:pic` 的 `blipFill.blip.embed`，跳过仅有 `link` 的外链图片。`embeddedImage(source, rId)` 接受本包的 OPC Part 实例，包括页眉页脚的 `rawPart`，校验 Strict 或 Transitional 的内部 `image` 关系与目标。图表的[样式](../../research/drawingml/chart-style.md)和[配色](../../research/drawingml/chart-color-style.md)入口只接受本包已加载的普通或扩展图表实例。两类关系分别合计 2011、2012 两种 URI，各至多一条，缺失返回并缓存 `undefined`。
 
-不提供全文拼接、段落或表格遍历、样式继承、编号计算、页眉页脚选择、生效兼容分支选择或布局推断。
+`blocks()`、`paragraphs()`、`tables()` 与 `sections()` 按需缓存正文视图。`text()` 只连接正文直属段落，按主文档根命名空间选择片段内的兼容分支。`FSection.header()` 与 `footer()` 只解析本节指定页别的首条匹配引用。正文块、表格层级、文本映射、MCE 支持清单与分节错误边界见 [Facade 专项设计](./facade.md)。
 
 ## 5. 错误边界（`DocxError` 与下层错误透出）
 
