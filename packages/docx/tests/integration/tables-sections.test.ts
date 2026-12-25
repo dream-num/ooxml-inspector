@@ -78,7 +78,7 @@ describe('主文档表格与分节', () => {
     });
     it('单元格仅有兼容分支时保留 XML，跳过分支内的非法内容', () => {
         const doc = openBody(
-            '<w:tbl><w:tr><w:tc><mc:AlternateContent><mc:Fallback><w:tbl><w:tc/></w:tbl></mc:Fallback></mc:AlternateContent></w:tc></w:tr></w:tbl>',
+            '<w:tbl><w:tblPr/><w:tr><w:tc><mc:AlternateContent><mc:Fallback><w:tbl><w:tc/></w:tbl></mc:Fallback></mc:AlternateContent></w:tc></w:tr></w:tbl>',
         );
         expect(doc.parts.document.body?.blocks).toMatchObject([
             { type: 'table', table: { rows: [{ cells: [{ blocks: [] }] }] } },
@@ -95,7 +95,7 @@ describe('主文档表格与分节', () => {
     });
     it('从正文表格开始计数，表格深度与行内深度相互独立', () => {
         const nested = (depth: number) =>
-            `${'<w:tbl><w:tr><w:tc>'.repeat(depth)}<w:p>${'<w:hyperlink>'.repeat(32)}<w:r/>${'</w:hyperlink>'.repeat(32)}</w:p>${'</w:tc></w:tr></w:tbl>'.repeat(depth)}`;
+            `${'<w:tbl><w:tblPr/><w:tr><w:tc>'.repeat(depth)}<w:p>${'<w:hyperlink>'.repeat(32)}<w:r/>${'</w:hyperlink>'.repeat(32)}</w:p>${'</w:tc></w:tr></w:tbl>'.repeat(depth)}`;
         expect(openBody(nested(32)).parts.document.body?.blocks).toHaveLength(1);
         expect(() => openBody(nested(33))).toThrowError(
             expect.objectContaining({ code: 'INVALID_DOCUMENT', path: `/${path}` }),
@@ -106,7 +106,7 @@ describe('主文档表格与分节', () => {
         '<w:p><w:pPr><w:sectPr><w:headerReference w:type="first"/></w:sectPr></w:pPr></w:p>',
         '<w:sectPr><w:cols/><w:pgNumType/></w:sectPr>',
         '<w:tbl><w:tr/><w:tblPr/></w:tbl>',
-        '<w:tbl><w:tr><w:tc><w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="start"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl></w:tc></w:tr></w:tbl>',
+        '<w:tbl><w:tblPr/><w:tr><w:tc><w:tbl><w:tblPr/><w:tr><w:tc><w:tcPr><w:vMerge w:val="start"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl></w:tc></w:tr></w:tbl>',
     ])('打开时报告主文档实际路径 %s', (xml) =>
         expect(() => openBody(xml)).toThrowError(
             expect.objectContaining({

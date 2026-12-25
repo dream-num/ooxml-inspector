@@ -68,7 +68,7 @@ flowchart TB
 ### 3.5 表格与单元格
 
 - 按[表格结构与顺序](../../research/docx/table.md#结构顺序与基数)检查 `tblPr → tblGrid → tr*`、`tblPrEx → trPr → tc*` 和 `tcPr → 块级内容`。处理表前范围标记，跳过行、单元格包装和修订子树。行和单元格数组只含直属声明。表格沿单元格路径最多 32 层（外表为第 1 层），与行内嵌套分别计数，超限抛宿主错误。
-- `tblPr` 与 `tblGrid` 省略均保留 `undefined`。两套 XSD 都要求这两个容器。缺网格按[第 2 级](../architecture.md#part-model-校验宽严分级)放行，不记诊断，依据是[正文规定与 Word 重存](../../research/docx/table.md#网格与合并)。不构造网格，显式空网格为 `{ columns: [] }`。缺表属性按本包可选字段契约接受，Word 行为未实测，既有对照只删除了网格。
+- 两套 XSD 都要求 `tblPr` 与 `tblGrid` 各出现一次。`tblPr` 缺失按 XSD 拒绝（Word 行为`未实测`，尚无放行依据）。缺网格按[第 2 级](../architecture.md#part-model-校验宽严分级)放行并保留 `tblGrid: undefined`，不记诊断，依据是[正文规定与 Word 重存](../../research/docx/table.md#网格与合并)；不构造网格，显式空网格为 `{ columns: [] }`。
 - 按[表格属性词法](../../research/docx/table.md#表格属性与词法)读取样式、宽度、对齐、缩进、边框、底纹、布局、边距与条件格式开关。保留逻辑方向和 Transitional 物理方向，不换算百分比、长度或位掩码。表宽、单元格宽度、缩进和边距按 `ST_MeasurementOrPercent` 的联合类型校验，仅 Transitional 接受裸整数。Strict 的类型定义与 XSD 一致，正文中的 `dxa` 裸整数示例未纳入词法，Word 对该输入的行为未实测，现有 Strict 样本仅观察到带单位的单元格宽度与边距。网格列宽与行高使用非负 twip 词法。行高、表头与禁止跨页开关无固定顺序，重复已建模行属性会造成单值歧义，予以拒绝。重复行属性的 Word 行为未实测，已有实验聚焦网格和合并。
 - `gridSpan` 按整数保留，不按网格截断。`vMerge` 分别保留省略、`{ val: undefined }`、`{ val: 'restart' }` 和 `{ val: 'continue' }`，不推导合并区域。按 [§17.4.65 与 MS-OI29500 的差异](../../research/docx/table.md#嵌套表格与末尾段落)拒绝没有块级内容的单元格，允许仅有内表或末块为表格。已跳过的块和 `mc:AlternateContent` 也可使 `blocks` 为空，无需为此补段落。无尾段样本超时，不能据此判定 Word 拒收。
 

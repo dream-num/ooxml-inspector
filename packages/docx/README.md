@@ -32,7 +32,7 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 
 - `openDocument(bytes, options?)` and `FDocument.open(bytes, options?)` follow the package root `officeDocument` relationship. `maxUncompressedBytes` defaults to 200 MiB.
 - A missing body yields `undefined`. An empty body yields `{ blocks: [], sectPr: undefined }`. Both `body.blocks` and `cell.blocks` retain direct paragraphs and tables in document order. Check `block.type` before accessing `block.paragraph` or `block.table`.
-- Paragraphs retain runs, bookmarks, hyperlinks, and simple fields. Tables retain their declared grid, rows, cells, and merge properties. A missing grid stays `undefined`. Nested tables and inline containers (hyperlinks and simple fields combined) have independent limits of 32 levels. Exceeding either throws `INVALID_DOCUMENT`.
+- Paragraphs retain runs, bookmarks, hyperlinks, and simple fields. Tables retain their declared grid, rows, cells, `gridSpan`, and `vMerge` properties (Transitional `hMerge` is skipped and remains available in the XML tree). A missing grid stays `undefined`. Nested tables and inline containers (hyperlinks and simple fields combined) have independent limits of 32 levels. Exceeding either throws `INVALID_DOCUMENT`.
 - Inspect `body.sectPr` for the final section and `paragraph.pPr?.sectPr` for earlier sections. Header and footer references retain their relationship IDs. The reader does not resolve targets, evaluate fields, or compute layout. Use the XML tree for drawings and skipped wrappers.
 - `doc.xmlDocument()` and `main.xmlDocument()` build and share one tree on first use. `doc.rawPart` and `doc.rawPackage` expose the underlying OPC data. `diagnostics()` only covers loaded Parts.
 

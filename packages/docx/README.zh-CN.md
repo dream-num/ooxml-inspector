@@ -32,7 +32,7 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 
 - `openDocument(bytes, options?)` 与 `FDocument.open(bytes, options?)` 按包根 `officeDocument` 关系定位主文档。`maxUncompressedBytes` 默认值为 200 MiB。
 - 正文缺失时 `body` 为 `undefined`，空正文为 `{ blocks: [], sectPr: undefined }`。`body.blocks` 和 `cell.blocks` 均按文档顺序收录直属段落与表格。先判断 `block.type`，再访问 `block.paragraph` 或 `block.table`。
-- 段落保留文本片段、书签、超链接与简单域。表格保留显式网格、行、单元格与合并声明。缺失网格时 `tblGrid` 为 `undefined`。表格嵌套与行内容器嵌套（超链接与简单域合计）分别限制为 32 层，超限抛出 `INVALID_DOCUMENT`。
+- 段落保留文本片段、书签、超链接与简单域。表格保留显式网格、行、单元格以及 `gridSpan`、`vMerge` 合并声明（Transitional 的 `hMerge` 跳过，可通过 XML Tree 查看）。缺失网格时 `tblGrid` 为 `undefined`。表格嵌套与行内容器嵌套（超链接与简单域合计）分别限制为 32 层，超限抛出 `INVALID_DOCUMENT`。
 - 通过 `body.sectPr` 查看末节，通过 `paragraph.pPr?.sectPr` 查看其他节。页眉页脚引用保留关系标识。读取器不解析目标、不求值或推算排版。绘图和跳过的包装元素可通过 XML Tree 查看。
 - `doc.xmlDocument()` 与 `main.xmlDocument()` 首次调用时建树并共享缓存。`doc.rawPart` 与 `doc.rawPackage` 提供底层 OPC 数据。`diagnostics()` 仅汇总已加载 Part 的诊断。
 

@@ -13,7 +13,11 @@ function cell(props: string) {
 
 describe('共享表格', () => {
     it('区分省略和空属性、空网格、空行', () => {
-        expect(table('')).toStrictEqual({ tblPr: undefined, tblGrid: undefined, rows: [] });
+        expect(() => table('')).toThrowError(hostError);
+        expect(() => table('<w:tblGrid/>')).toThrowError(hostError);
+        const min = table('<w:tblPr/>');
+        expect(min.tblGrid).toBeUndefined();
+        expect(min.rows).toStrictEqual([]);
         const t = table('<w:tblPr/><w:tblGrid/><w:tr/><w:tr><w:trPr/><w:tc><w:p/></w:tc></w:tr>');
         expect(t.tblPr).toMatchObject({
             tblStyle: undefined,
@@ -122,7 +126,7 @@ describe('共享表格', () => {
     });
     it.each([word, strictWord])('不计算合并，保留 gridSpan 和 vMerge 四态 %s', (ns) => {
         const t = table(
-            `<w:tr>${cell('<w:gridSpan w:val="0"/>')}${cell('<w:gridSpan w:val="-1"/><w:vMerge/>')}${cell('<w:gridSpan w:val="9007199254740993"/><w:vMerge w:val="restart"/>')}${cell('<w:vMerge w:val="continue"/>')}</w:tr>`,
+            `<w:tblPr/><w:tr>${cell('<w:gridSpan w:val="0"/>')}${cell('<w:gridSpan w:val="-1"/><w:vMerge/>')}${cell('<w:gridSpan w:val="9007199254740993"/><w:vMerge w:val="restart"/>')}${cell('<w:vMerge w:val="continue"/>')}</w:tr>`,
             ns,
         );
         const cells = t.rows[0]?.cells;
@@ -140,10 +144,10 @@ describe('共享表格', () => {
         ]);
     });
     it('跳过包装与兼容分支，不提升后代，不误报空格', () => {
-        const t = table(`<w:sdt><w:tr/></w:sdt><w:tr><w:customXml><w:tc/></w:customXml>
+        const t = table(`<w:tblPr/><w:sdt><w:tr/></w:sdt><w:tr><w:customXml><w:tc/></w:customXml>
         <w:tc><w:sdt><w:p/></w:sdt></w:tc><w:tc><w:altChunk/></w:tc>
         <w:tc><mc:AlternateContent><mc:Fallback><w:p/></mc:Fallback></mc:AlternateContent></w:tc>
-        <w:tc><w:p/><w:tbl/></w:tc><w:tc><w:tbl/></w:tc></w:tr>`);
+        <w:tc><w:p/><w:tbl><w:tblPr/></w:tbl></w:tc><w:tc><w:tbl><w:tblPr/></w:tbl></w:tc></w:tr>`);
         expect(t.rows).toHaveLength(1);
         expect(t.rows[0]?.cells.map((c) => c.blocks.map((b) => b.type))).toEqual([
             [],
@@ -156,13 +160,24 @@ describe('共享表格', () => {
     it.each(['hdr', 'ftr'] as const)('共享块读取器在 %s 不接受正文末节', (parent) => {
         const parse = (xml: string) =>
             readShared(parent, xml, (r, h) => readBlockContainer(r, h, parent));
-        expect(parse('<w:tbl/><w:p/>').blocks.map((b) => b.type)).toEqual(['table', 'paragraph']);
+        expect(parse('<w:tbl><w:tblPr/></w:tbl><w:p/>').blocks.map((b) => b.type)).toEqual([
+            'table',
+            'paragraph',
+        ]);
         expect(() => parse('<w:sectPr/>')).toThrowError(hostError);
     });
     it('逐路径限制嵌套深度，超限使用当前宿主错误', () => {
         const nest = (n: number) =>
-            `${'<w:tr><w:tc><w:tbl>'.repeat(n)}${'</w:tbl></w:tc></w:tr>'.repeat(n)}`;
-        expect(table(nest(31).repeat(2)).rows).toHaveLength(2);
+            `<w:tblPr/>${'<w:tr><w:tc><w:tbl><w:tblPr/>'.repeat(n)}${'</w:tbl></w:tc></w:tr>'.repeat(n)}`;
+        expect(
+            table(
+                `<w:tblPr/>${'<w:tr><w:tc><w:tbl><w:tblPr/>'.repeat(31)}${'</w:tbl></w:tc></w:tr>'.repeat(31)}`.repeat(
+                    1,
+                ),
+            ).rows,
+        ).toHaveLength(1);
+        const branch = `${'<w:tr><w:tc><w:tbl><w:tblPr/>'.repeat(31)}${'</w:tbl></w:tc></w:tr>'.repeat(31)}`;
+        expect(table(`<w:tblPr/>${branch}${branch}`).rows).toHaveLength(2);
         expect(() => table(nest(32))).toThrowError(hostError);
     });
     it.each([
@@ -200,7 +215,7 @@ describe('共享表格', () => {
         '<w:tblBorders><w:start/></w:tblBorders>',
         '<w:tblCellMar><w:end/><w:top/></w:tblCellMar>',
         '<w:tblLook/><w:tblW/>',
-        '<w:shd/><w:shd/>',
+        '<w:shd w:val="clear"/><w:shd w:val="solid"/>',
     ])('拒绝非法表属性 %s', (xml) =>
         expect(() => table(`<w:tblPr>${xml}</w:tblPr>`)).toThrowError(hostError),
     );
@@ -211,7 +226,9 @@ describe('共享表格', () => {
         '<w:del/><w:ins/>',
         '<w:ins/><w:cantSplit/>',
     ])('拒绝非法行属性 %s', (xml) =>
-        expect(() => table(`<w:tr><w:trPr>${xml}</w:trPr></w:tr>`)).toThrowError(hostError),
+        expect(() => table(`<w:tblPr/><w:tr><w:trPr>${xml}</w:trPr></w:tr>`)).toThrowError(
+            hostError,
+        ),
     );
     it.each([
         '<w:gridSpan/>',

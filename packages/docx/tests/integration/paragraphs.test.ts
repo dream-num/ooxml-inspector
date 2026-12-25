@@ -15,7 +15,7 @@ describe('正文段落与行内内容', () => {
                     <w:t xml:space="preserve"> A </w:t><w:drawing><w:t>图</w:t></w:drawing><w:tab/><w:br/><w:cr/><w:sym w:char="F061"/>
                 </w:r>
             </w:p>
-            <w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>
+            <w:tbl><w:tblPr/><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>
             <w:sdt><w:sdtContent><w:p/></w:sdtContent></w:sdt>
             <w:p><w:bookmarkEnd w:id="7"/>
                 <w:hyperlink bad:id="other" rel:id="rId1" w:anchor="Here">

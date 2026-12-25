@@ -56,7 +56,7 @@ export interface TableRow {
  * @public
  */
 export interface Table {
-    readonly tblPr: TableProperties | undefined;
+    readonly tblPr: TableProperties;
     readonly tblGrid: TableGrid | undefined;
     readonly rows: readonly TableRow[];
 }
@@ -136,5 +136,6 @@ export function readTable(r: XmlReader, host: WordHost, depth = 1): Table {
             if (name === 'tr') rows.push(readRow(r, host, depth));
         } else invalid(host, `Unexpected <w:${name}> in <w:tbl>`);
     });
+    if (tblPr === undefined) invalid(host, 'Missing <w:tblPr> in <w:tbl>');
     return { tblPr, tblGrid, rows };
 }
