@@ -30,11 +30,13 @@ Excel for Mac 重存本地图片时，单元格保留 `t="e"` 和 `#VALUE!`，�
 
 **规范与 Excel 不一致。** [ECMA-376 第四版](https://ecma-international.org/wp-content/uploads/ECMA-376_4th_edition_december_2012.zip) Part 1 §18.3.1.4 将工作表 `c/@vm` 描述为零基值元数据索引，§18.9.17 将 `valueMetadata` 定义为单元格引用的值元数据块集合。Part 1 和 Part 4 的 `sml.xsd` 均将 `CT_Cell/@vm` 声明为可选的 `unsignedInt`，默认 0。[MS-OI29500 §2.1.590 b、e](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/2fd4e47f-0965-4c60-95bd-cff980b6c325) 指定 Office 使用一基索引且小于 2147483648，但原文将目标集合写为 `cellMetadata`。下述图片重存件没有 `cellMetadata`，`vm` 与 `valueMetadata/bk` 的一基位置相符。
 
-**规范明确。** ECMA-376 Part 1 §12.3.10、§18.9.1–4、§18.9.15、§18.9.17 及附录 A.2 定义了[元数据](metadata.md)的关系、块与记录。对图片样本，引用顺序如下。
+**规范明确。** ECMA-376 Part 1 §12.3.10、§18.9.1–4、§18.9.15、§18.9.17 及附录 A.2 定义了[元数据](metadata.md)的关系、块与记录。本地图片涉及的规范引用顺序如下。
 
 1. 工作簿的 `sheetMetadata` 关系指向元数据部件。`valueMetadata/bk/rc` 的 `t` 和 `v` 均为必填无符号整数。`t` 从 1 开始选取 `metadataTypes/metadataType`，类型名为 `XLRICHVALUE` 时，`v` 从 0 开始选取同名 `futureMetadata` 下的 `bk`。
-2. [MS-XLSX §2.2.4.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/3dd44d53-847b-402f-a8c7-41a85024caf7) 在 `futureMetadata/extLst` 下列出扩展 `{3E2802C4-A4D2-4D8B-9148-E3BE6C30E623}`。样本实际位置为 `futureMetadata/bk/extLst/ext`，URI 中字母小写。[§2.4.76](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/d54dccb6-2ecc-475d-97fe-4a9ae5d3f94e)、[§2.6.176](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/57149561-5faf-4660-95fb-140ba011990a) 与 §5.21 规定扩展子元素 `rvb` 的必填无符号整数 `i` 从 0 开始选取 `rvData/rv`。
+2. [MS-XLSX §2.2.4.4](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/3dd44d53-847b-402f-a8c7-41a85024caf7) 在 `futureMetadata/extLst` 下列出扩展 `{3E2802C4-A4D2-4D8B-9148-E3BE6C30E623}`。[§2.4.76](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/d54dccb6-2ecc-475d-97fe-4a9ae5d3f94e)、[§2.6.176](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/57149561-5faf-4660-95fb-140ba011990a) 与 §5.21 规定扩展子元素 `rvb` 的必填无符号整数 `i` 从 0 开始选取 `rvData/rv`。
 3. §2.6.175 规定 `rv/@s` 从 0 开始选取 `rvStructures/s`。第一个 `v` 对应第一个 `k`，依此类推。`fb` 不占键位。[§2.3.6.1](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/8c1f2a3e-2f7b-4eac-baf0-ef2173648b42) 允许额外键值对，部分功能可以用 `fb` 代替富值。
+
+**规范与 Excel 不一致。** MS-XLSX §2.2.4.4 将扩展列在 `futureMetadata/extLst` 下，Excel 双图重存件中的实际路径为 `futureMetadata/bk/extLst/ext`，且 `uri` 中的 GUID 字母均为小写。
 
 ### 本地图片
 
@@ -74,7 +76,9 @@ Excel for Mac 重存本地图片时，单元格保留 `t="e"` 和 `#VALUE!`，�
 | 重复图，A1、B2 为同一红图，无替代文本 | 两格同单图 | 两格均为 `vm="1"`，共用单图的记录和 PNG |
 | [双图重存件](../../../packages/xlsx/tests/fixtures/excel-resaved/worksheet/local-images.xlsx)，A1、B2 为同一红图，C3 为蓝图，分别设置 `description` 为 `Red square`、`Blue square` | 三格前两项同单图，`formula` 依次为 `Red square`、`Red square`、`Blue square` | 两个值元数据块、两条富值、一个三键结构、两条图片关系 |
 
-三组图片格在 `xl/worksheets/sheet1.xml` 均为 `t="e"`、`<v>#VALUE!</v>`，没有 `f` 或 `cm`。对象模型的 `formula` 读数与单元格中保存的错误文本不同。工作簿关系文件 `xl/_rels/workbook.xml.rels` 直接列出以下五个目标，均相对于 `xl/workbook.xml`。其中 `sheetMetadata` 的类型前缀为 `http://schemas.openxmlformats.org/officeDocument/2006/relationships/`，其余四种类型见[规范](#规范)。
+三组图片格在 `xl/worksheets/sheet1.xml` 均为 `t="e"`、`<v>#VALUE!</v>`，没有 `f` 或 `cm`。对象模型的 `formula` 读数与单元格中保存的错误文本不同。无替代文本时，AppleScript 的 `formula` 读数依赖界面语言，本次在简体中文界面读到 `图片`。
+
+**规范与 Excel 不一致。** [规范](#规范)定义了从元数据部件逐级指向各富值部件的关系，Excel 重存件则由工作簿直接指向元数据部件和全部四个富值部件。`xl/_rels/workbook.xml.rels` 中的五个目标均相对于 `xl/workbook.xml`。`sheetMetadata` 的类型前缀为 `http://schemas.openxmlformats.org/officeDocument/2006/relationships/`，其余四种类型见[规范](#规范)。
 
 | 关系类型末段 | 目标 | 双图重存件的内容 |
 | --- | --- | --- |
@@ -93,13 +97,14 @@ Excel for Mac 重存本地图片时，单元格保留 `t="e"` 和 `#VALUE!`，�
 
 `xl/richData/_rels/richValueRel.xml.rels` 中两条关系的类型都是 `http://schemas.openxmlformats.org/officeDocument/2006/relationships/image`，分别解析到 `xl/media/image1.png` 和 `xl/media/image2.png`。重存件中这份关系文件先列 `rId2` 再列 `rId1`，与 `rel` 元素的顺序相反。两张 PNG 的字节均与输入相同。
 
-只交换双图输入的两个 `rel` 元素，保留关系文件原样。Excel 无提示打开，三格读数不变。重存后 `rel` 顺序恢复为 `rId1`、`rId2`，富值和替代文本不变，`image1.png` 变为蓝图、`image2.png` 变为红图。图片跟随 `rel` 所指的关系交换。
-
-只将双图输入的 A1 改为 `vm="2"`，Excel 无提示打开，A1 的 `formula` 变为 `Blue square`，B2、C3 读数不变。重存时 A1、B2、C3 的 `vm` 依次为 1、2、1，富值和 PNG 均变为蓝图在前、红图在后。
-
 ### 边界输入读取与重存
 
-除特别说明外，每次取上述单图第三方生成件的独立副本，只作表中一项改动。表中“提示修复”均为“发现‘…’中的部分内容有问题。是否让我们尽量尝试恢复?”，选择“否(N)”并确认无残留弹窗或副本窗口。这些输入没有读取单元格或重存。无提示样本的 A1 `value` 均为 `missing value`，下表列出另两项读数。
+以下两组合成输入分别取自双图第三方生成件的独立副本。
+
+- 只交换两个 `rel` 元素，保留关系文件原样。Excel 无提示打开，三格读数不变。重存后 `rel` 顺序恢复为 `rId1`、`rId2`，富值和替代文本不变，`image1.png` 变为蓝图、`image2.png` 变为红图。图片跟随 `rel` 所指的关系交换。
+- 只将 A1 改为 `vm="2"`，Excel 无提示打开，A1 的 `formula` 变为 `Blue square`，B2、C3 读数不变。重存时 A1、B2、C3 的 `vm` 依次为 1、2、1，富值和 PNG 均变为蓝图在前、红图在后。
+
+下表中的合成输入分别取自上述单图第三方生成件的独立副本，每次只作一项改动。表中“提示修复”均为“发现‘…’中的部分内容有问题。是否让我们尽量尝试恢复?”，选择“否(N)”并确认无残留弹窗或副本窗口。这些输入没有读取单元格或重存。无提示样本的 A1 `value` 均为 `missing value`，下表列出另两项读数。
 
 | 合成输入 | 打开与对象模型 | 重存结果 |
 | --- | --- | --- |
@@ -146,4 +151,4 @@ Excel for Mac 重存本地图片时，单元格保留 `t="e"` 和 `#VALUE!`，�
 
 ## 未实测范围
 
-未实测 Excel 界面直接“置于单元格中”的原生写出、图片视觉呈现、接受修复后的结果、按规范逐级建立的部件关系、单类型标志的原生写出、空关系 ID、非 ASCII 键名的大小写比较、名称与计数上限、冲突目标、Strict 写出和其他平台。
+未实测其他界面语言下无替代文本图片的 `formula` 读数、Excel 界面直接“置于单元格中”的原生写出、图片视觉呈现、接受修复后的结果、按规范逐级建立的部件关系、单类型标志的原生写出、空关系 ID、非 ASCII 键名的大小写比较、名称与计数上限、冲突目标、Strict 写出和其他平台。
