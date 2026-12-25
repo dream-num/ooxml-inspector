@@ -34,14 +34,26 @@ import type {
     UnknownExtension,
 } from './model.js';
 
-/** w16cex:extLst 的子元素及其 uri 属性属于 w16 命名空间。 */
+/** xsd:token：裁剪首尾 XML 空白，并将内部连续空白折叠为单个空格。 */
+function parseXmlToken(raw: string): string {
+    return trimXmlWs(raw).replace(/[\t\n\r ]+/g, ' ');
+}
+
+/** w16cex:extLst 的子元素及其 uri 属性属于 w16 命名空间；宿主命名空间下的非法元素须拒绝。 */
 function readExtLst(r: XmlReader, host: WordHost): readonly UnknownExtension[] {
     const extensions: UnknownExtension[] = [];
     r.readChildren((tag) => {
+        if (tag.namespace === host.ns) {
+            invalid(host, `Unexpected <w16cex:${tag.name}> in <w16cex:extLst>`);
+        }
         if (tag.namespace !== W16_NS) return;
         if (tag.name !== 'ext') invalid(host, `Unexpected <w16:${tag.name}> in <w16cex:extLst>`);
-        const uri = optional(host, tag, 'uri', trimXmlWs, W16_NS);
-        extensions.push({ type: 'unknown', uri, node: r.readNode() });
+        const uri = optional(host, tag, 'uri', parseXmlToken, W16_NS);
+        const node = r.readNode();
+        if (node.children().length !== 1) {
+            invalid(host, '<w16:ext> must contain exactly one child element');
+        }
+        extensions.push({ type: 'unknown', uri, node });
     });
     return extensions;
 }

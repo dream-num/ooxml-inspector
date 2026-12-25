@@ -74,7 +74,7 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 
 主文档关系缺失、指向外部或目标不存在时抛出 `DocxError`，错误码为 `MISSING_DOCUMENT`。已检查的主文档结构或属性非法时错误码为 `INVALID_DOCUMENT`。按需访问时，关系或 Part 结构非法分别抛出 `INVALID_STYLES`、`INVALID_NUMBERING`、`INVALID_SETTINGS`、`INVALID_HEADER` 或 `INVALID_FOOTER`。页眉或页脚关系标识不存在时也抛出对应错误。
 
-批注相关的关系或声明非法时，按上述五个入口的顺序分别抛出 `INVALID_COMMENTS`、`INVALID_COMMENTS_EXTENDED`、`INVALID_COMMENTS_IDS`、`INVALID_COMMENTS_EXTENSIBLE` 或 `INVALID_PEOPLE`。锚点与段落标识错误使用所属 Part 的错误码。
+批注相关的关系或声明非法时，`comments()`、`commentsExtended()`、`commentsIds()`、`commentsExtensible()` 与 `people()` 分别抛出 `INVALID_COMMENTS`、`INVALID_COMMENTS_EXTENDED`、`INVALID_COMMENTS_IDS`、`INVALID_COMMENTS_EXTENSIBLE` 或 `INVALID_PEOPLE`。锚点与段落标识错误使用所属 Part 的错误码。
 
 主题关系或解析错误抛出 `DrawingMlError`，错误码为 `INVALID_THEME`。OPC 与 WordprocessingML 的 XML 错误原样透出。加载失败后可重试。
 

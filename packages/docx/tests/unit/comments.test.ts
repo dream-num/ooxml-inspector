@@ -132,7 +132,7 @@ describe('批注与现代线程批注的单 Part 声明', () => {
 
     it('两层未知扩展按序保留 w16:uri 与独立的完整节点', () => {
         const entry = '<e:ext e:uri="urn:entry"><x:commentExtensible/></e:ext>';
-        const first = '<e:ext e:uri="urn:first"><p:data>甲&amp;乙</p:data></e:ext>';
+        const first = '<e:ext e:uri="  urn:first \t\n id  "><p:data>甲&amp;乙</p:data></e:ext>';
         const second = '<e:ext uri="ignored" x:uri="ignored"><p:other/></e:ext>';
         const part = extensible(`<x:commentExtensible x:durableId="12345678">
             <x:extLst>${entry}</x:extLst>
@@ -142,7 +142,7 @@ describe('批注与现代线程批注的单 Part 声明', () => {
         expect(extensions?.[0]?.node.rawStr()).toBe(entry);
         expect(extensions?.[0]?.node.parent).toBeUndefined();
         expect(part.extLst).toMatchObject([
-            { type: 'unknown', uri: 'urn:first' },
+            { type: 'unknown', uri: 'urn:first id' },
             { type: 'unknown', uri: undefined },
         ]);
         expect(part.extLst?.map(({ node }) => node.rawStr())).toEqual([first, second]);
@@ -150,6 +150,20 @@ describe('批注与现代线程批注的单 Part 声明', () => {
         expect(node?.parent).toBeUndefined();
         expect(node?.child('data', W14_NS)?.text()).toBe('甲&乙');
         expect(part.xmlDocument().findFirst('ext', W16_NS)?.rawStr()).toBe(entry);
+    });
+
+    it('扩展项子元素数量不为 1 或扩展列表含宿主命名空间非法元素时报错', () => {
+        for (const xml of [
+            '<x:extLst><e:ext/></x:extLst>',
+            '<x:extLst><e:ext><p:a/><p:b/></e:ext></x:extLst>',
+            '<x:extLst><x:ext><p:a/></x:ext></x:extLst>',
+            '<x:commentExtensible x:durableId="12345678"><x:extLst><x:ext><p:a/></x:ext></x:extLst></x:commentExtensible>',
+            '<x:commentExtensible x:durableId="12345678"><x:extLst><e:ext/></x:extLst></x:commentExtensible>',
+        ]) {
+            expect(() => extensible(xml)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_COMMENTS_EXTENSIBLE' }),
+            );
+        }
     });
 
     it('人员可重名，允许空字符串和自定义提供方', () => {

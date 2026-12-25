@@ -74,7 +74,7 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 
 `DocxError` reports `MISSING_DOCUMENT` for a missing, external, or unresolved main relationship and `INVALID_DOCUMENT` for invalid main document structure or modeled attributes. Invalid relationships or Part structure raise `INVALID_STYLES`, `INVALID_NUMBERING`, `INVALID_SETTINGS`, `INVALID_HEADER`, or `INVALID_FOOTER` when the corresponding Part is requested. A missing header or footer ID also raises the corresponding error.
 
-Invalid comment relationships or declarations raise `INVALID_COMMENTS`, `INVALID_COMMENTS_EXTENDED`, `INVALID_COMMENTS_IDS`, `INVALID_COMMENTS_EXTENSIBLE`, or `INVALID_PEOPLE`, respectively. Invalid anchors and paragraph IDs use the containing Part’s error code.
+Invalid comment relationships or declarations raise `INVALID_COMMENTS` (`comments()`), `INVALID_COMMENTS_EXTENDED` (`commentsExtended()`), `INVALID_COMMENTS_IDS` (`commentsIds()`), `INVALID_COMMENTS_EXTENSIBLE` (`commentsExtensible()`), or `INVALID_PEOPLE` (`people()`). Invalid anchors and paragraph IDs use the containing Part’s error code.
 
 Theme relationship and parsing failures raise `DrawingMlError` with `INVALID_THEME`. OPC errors and WordprocessingML XML errors propagate unchanged. Failed loads can be retried.
 
