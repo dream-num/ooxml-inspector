@@ -264,6 +264,7 @@ export { PptxError } from './errors.js';
 export type { PptxErrorCode, PptxErrorOptions } from './errors.js';
 export type { PartDiagnostic, PartDiagnosticCode, XmlPartModel } from './common/part-base.js';
 export { FPresentation, openPresentation } from './facade/presentation/index.js';
+export { FSection } from './facade/presentation/section.js';
 export type {
     OpenPresentationOptions,
     PresentationParts,

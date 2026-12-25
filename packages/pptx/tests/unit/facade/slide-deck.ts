@@ -59,6 +59,7 @@ function chartExRel(id: string, target: string, external = false) {
 function deck(
     options: {
         firstSlideNum?: number;
+        presentationExtLst?: string;
         first?: Uint8Array;
         secondRel?: string;
         second?: Uint8Array;
@@ -77,7 +78,7 @@ function deck(
             ),
             '_rels/.rels': rels(rel('root', 'officeDocument', 'deck.xml')),
             'deck.xml': strToU8(
-                `<p:presentation ${options.firstSlideNum === undefined ? '' : `firstSlideNum="${options.firstSlideNum}"`} xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:sldIdLst><p:sldId id="500" r:id="first"/><p:sldId id="256" r:id="second"/></p:sldIdLst><p:notesSz cx="1" cy="1"/></p:presentation>`,
+                `<p:presentation ${options.firstSlideNum === undefined ? '' : `firstSlideNum="${options.firstSlideNum}"`} xmlns:p="${PRESENTATION_NS}" xmlns:r="${OFFICE_REL_NS}"><p:sldIdLst><p:sldId id="500" r:id="first"/><p:sldId id="256" r:id="second"/></p:sldIdLst><p:notesSz cx="1" cy="1"/>${options.presentationExtLst ?? ''}</p:presentation>`,
             ),
             '_rels/deck.xml.rels': rels(
                 (options.secondRel ?? rel('second', 'slide', 'second.xml')) +

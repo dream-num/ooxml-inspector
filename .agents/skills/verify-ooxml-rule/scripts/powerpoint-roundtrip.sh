@@ -199,6 +199,9 @@ AS
     echo "$as_err" >&2
     if [[ "$as_err" == *"OFFICE_DIALOG_DETECTED"* || "$as_err" == *"OFFICE_OPEN_TIMEOUT"* ]]; then
         office_sweep_dialogs "Microsoft PowerPoint" || true
+        if [[ "$as_err" == *"OFFICE_OPEN_TIMEOUT"* ]]; then
+            echo "Timeout alone does not establish repair. Check for an inline prompt in PowerPoint and verify the copy path before cancelling: $dir/$name" >&2
+        fi
     fi
     echo "PowerPoint automation failed; inspect $dir and check PowerPoint for open dialogs or leftover windows." >&2
     exit 1
