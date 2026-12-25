@@ -131,3 +131,11 @@ export function parseDateTime(raw: string): string | undefined {
     const day = Number(match[3]);
     return max !== undefined && day >= 1 && day <= max ? value : undefined;
 }
+
+/** s:ST_Guid 的字母限定为大写。 */
+export function parseGuid(raw: string): string | undefined {
+    const value = trimXmlWs(raw);
+    return /^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$/.test(value)
+        ? value
+        : undefined;
+}

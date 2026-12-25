@@ -149,14 +149,15 @@ describe('共享表格', () => {
             { val: 'continue' },
         ]);
     });
-    it('跳过包装与兼容分支，不提升后代，不误报空格', () => {
-        const t = table(`<w:tblPr/><w:sdt><w:tr/></w:sdt><w:tr><w:customXml><w:tc/></w:customXml>
-        <w:tc><w:sdt><w:p/></w:sdt></w:tc><w:tc><w:altChunk/></w:tc>
+    it('保留控件并跳过兼容分支，不提升后代，不误报空格', () => {
+        const t =
+            table(`<w:tblPr/><w:sdt><w:sdtContent><w:tr/></w:sdtContent></w:sdt><w:tr><w:customXml><w:tc/></w:customXml>
+        <w:tc><w:sdt><w:sdtContent><w:p/></w:sdtContent></w:sdt></w:tc><w:tc><w:altChunk/></w:tc>
         <w:tc><mc:AlternateContent><mc:Fallback><w:p/></mc:Fallback></mc:AlternateContent></w:tc>
         <w:tc><w:p/><w:tbl><w:tblPr/></w:tbl></w:tc><w:tc><w:tbl><w:tblPr/></w:tbl></w:tc></w:tr>`);
         expect(t.rows).toHaveLength(1);
         expect(t.rows[0]?.cells.map((c) => c.blocks.map((b) => b.type))).toEqual([
-            [],
+            ['sdt'],
             [],
             [],
             ['paragraph', 'table'],

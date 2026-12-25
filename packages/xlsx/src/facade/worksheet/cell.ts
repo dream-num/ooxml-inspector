@@ -1,5 +1,4 @@
 import type { RichText } from '../../parts/shared/rich-text.js';
-import type { TablePart } from '../../parts/table/index.js';
 import type { Cell } from '../../parts/worksheet/index.js';
 import type { FDeclaredStyle, FStyle } from '../style.js';
 import { selectCellStyleIndex } from './cell-style.js';
@@ -11,6 +10,7 @@ import type { FFormula } from './formula.js';
 import type { FWorksheet } from './index.js';
 import type { FRange } from './range.js';
 import type { FRichValue } from './rich-value.js';
+import type { FTable } from './table.js';
 
 const EMPTY_RESOLVED: ResolvedCellValue = { value: null, valueType: 'empty' };
 
@@ -137,8 +137,8 @@ export class FCell {
         return this.host.findThreadedComments(this.row, this.col);
     }
 
-    /** 查找范围覆盖当前单元格的表格（未命中时返回 `undefined`）。 */
-    table(): TablePart | undefined {
+    /** 查找范围覆盖当前单元格的首个表格门面（未命中时返回 `undefined`）。 */
+    table(): FTable | undefined {
         return this.host.findTable(this.row, this.col);
     }
 

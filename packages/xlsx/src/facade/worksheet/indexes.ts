@@ -23,6 +23,7 @@ import {
 import { type FDataValidation, buildDataValidations } from './data-validation.js';
 import type { FComment, FHyperlink, FThreadedComment, WorksheetFacadeHost } from './entities.js';
 import { FRange } from './range.js';
+import { type FTable, indexTableNames } from './table.js';
 
 interface IndexedRange<T> {
     readonly range: CellRange;
@@ -37,14 +38,13 @@ export class WorksheetEntityIndex {
     private readonly rawPart: Part;
     private readonly rawWorksheet: WorksheetPart;
     private readonly host: WorksheetFacadeHost;
-    private readonly resolveTableParts: () => readonly TablePart[];
+    private readonly createTable: (part: TablePart) => FTable;
     private readonly loadCommentsPart: () => CommentsPart | undefined;
     private readonly loadThreadedCommentsPart: () => ThreadedCommentsPart | undefined;
     private readonly getPerson: (id: string) => Person | undefined;
 
-    private cachedTableParts: readonly TablePart[] | undefined;
-    private cachedTableByLowerName: ReadonlyMap<string, TablePart> | undefined;
-    private cachedIndexedTables: readonly IndexedRange<TablePart>[] | undefined;
+    private cachedTables: readonly FTable[] | undefined;
+    private cachedTableByLowerName: ReadonlyMap<string, FTable> | undefined;
 
     private cachedHyperlinks: readonly FHyperlink[] | undefined;
     private cachedIndexedHyperlinks: readonly IndexedRange<FHyperlink>[] | undefined;
@@ -64,7 +64,7 @@ export class WorksheetEntityIndex {
         rawPart: Part,
         rawWorksheet: WorksheetPart,
         host: WorksheetFacadeHost,
-        resolveTableParts: () => readonly TablePart[],
+        createTable: (part: TablePart) => FTable,
         loadCommentsPart: () => CommentsPart | undefined,
         loadThreadedCommentsPart: () => ThreadedCommentsPart | undefined,
         getPerson: (id: string) => Person | undefined,
@@ -72,29 +72,33 @@ export class WorksheetEntityIndex {
         this.rawPart = rawPart;
         this.rawWorksheet = rawWorksheet;
         this.host = host;
-        this.resolveTableParts = resolveTableParts;
+        this.createTable = createTable;
         this.loadCommentsPart = loadCommentsPart;
         this.loadThreadedCommentsPart = loadThreadedCommentsPart;
         this.getPerson = getPerson;
     }
 
-    tables(): readonly TablePart[] {
-        return this.loadTables();
-    }
-
-    tableByName(name: string): TablePart | undefined {
-        this.loadTables();
-        return this.cachedTableByLowerName?.get(normalizeName(name));
-    }
-
-    findTableAt(row: number, col: number): TablePart | undefined {
-        this.loadTables();
-        for (const entry of this.cachedIndexedTables ?? []) {
-            if (rangeContains(entry.range, row, col)) {
-                return entry.item;
-            }
+    tables(): readonly FTable[] {
+        if (!this.cachedTables) {
+            const byPart = new Map<TablePart, FTable>();
+            this.cachedTables = this.host.worksheet.parts.tables().map((part) => {
+                const cached = byPart.get(part);
+                if (cached) return cached;
+                const table = this.createTable(part);
+                byPart.set(part, table);
+                return table;
+            });
         }
-        return undefined;
+        return this.cachedTables;
+    }
+
+    tableByName(name: string): FTable | undefined {
+        this.cachedTableByLowerName ??= indexTableNames(this.tables());
+        return this.cachedTableByLowerName.get(normalizeName(name));
+    }
+
+    findTableAt(row: number, col: number): FTable | undefined {
+        return this.tables().find((table) => rangeContains(table.range, row, col));
     }
 
     hyperlinks(): readonly FHyperlink[] {
@@ -177,35 +181,6 @@ export class WorksheetEntityIndex {
         return this.conditionalFormattings().filter((block) =>
             block.ranges.some((range) => rangeContains(range, row, col)),
         );
-    }
-
-    private loadTables(): readonly TablePart[] {
-        if (this.cachedTableParts !== undefined) {
-            return this.cachedTableParts;
-        }
-        const tables = this.resolveTableParts();
-        const byLowerName = new Map<string, TablePart>();
-        const indexed: IndexedRange<TablePart>[] = [];
-        for (const parsed of tables) {
-            const displayKey = normalizeName(parsed.displayName);
-            if (!byLowerName.has(displayKey)) {
-                byLowerName.set(displayKey, parsed);
-            }
-            if (parsed.name !== undefined) {
-                const nameKey = normalizeName(parsed.name);
-                if (!byLowerName.has(nameKey)) {
-                    byLowerName.set(nameKey, parsed);
-                }
-            }
-            const parsedRange = parseCellRange(parsed.ref);
-            if (parsedRange !== undefined) {
-                indexed.push({ range: parsedRange, item: parsed });
-            }
-        }
-        this.cachedTableParts = tables;
-        this.cachedTableByLowerName = byLowerName;
-        this.cachedIndexedTables = indexed;
-        return tables;
     }
 
     private ensureHyperlinksLoaded(): void {

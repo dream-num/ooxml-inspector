@@ -94,6 +94,7 @@ describe('DocumentPart', () => {
             'paragraph',
             'table',
             'paragraph',
+            'sdt',
             'ins',
             'del',
             'moveFrom',

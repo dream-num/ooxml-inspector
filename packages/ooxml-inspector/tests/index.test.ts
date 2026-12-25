@@ -75,6 +75,45 @@ describe('ooxml-inspector aggregate entry', () => {
         expectTypeOf<docx.PeoplePart>().toEqualTypeOf<docxSubpath.PeoplePart>();
     });
 
+    it('DOCX 内容控件与元数据类型在命名空间和子路径中一致', () => {
+        expectTypeOf<docx.SdtBlock>().toEqualTypeOf<docxSubpath.SdtBlock>();
+        expectTypeOf<docx.SdtRun>().toEqualTypeOf<docxSubpath.SdtRun>();
+        expectTypeOf<docx.SdtRow>().toEqualTypeOf<docxSubpath.SdtRow>();
+        expectTypeOf<docx.SdtCell>().toEqualTypeOf<docxSubpath.SdtCell>();
+        expectTypeOf<docx.SdtProperties>().toEqualTypeOf<docxSubpath.SdtProperties>();
+        expectTypeOf<docx.SdtEndProperties>().toEqualTypeOf<docxSubpath.SdtEndProperties>();
+        expectTypeOf<docx.SdtControl>().toEqualTypeOf<docxSubpath.SdtControl>();
+        expectTypeOf<docx.SdtDataBinding>().toEqualTypeOf<docxSubpath.SdtDataBinding>();
+        expectTypeOf<docx.SdtCheckbox>().toEqualTypeOf<docxSubpath.SdtCheckbox>();
+        expectTypeOf<docx.SdtCheckboxSymbol>().toEqualTypeOf<docxSubpath.SdtCheckboxSymbol>();
+        expectTypeOf<docx.SdtListItem>().toEqualTypeOf<docxSubpath.SdtListItem>();
+        expectTypeOf<docx.SdtDate>().toEqualTypeOf<docxSubpath.SdtDate>();
+        expectTypeOf<docx.SdtDocPart>().toEqualTypeOf<docxSubpath.SdtDocPart>();
+        expectTypeOf<docx.FontEntry>().toEqualTypeOf<docxSubpath.FontEntry>();
+        expectTypeOf<docx.FontSignature>().toEqualTypeOf<docxSubpath.FontSignature>();
+        expectTypeOf<docx.EmbeddedFont>().toEqualTypeOf<docxSubpath.EmbeddedFont>();
+        expectTypeOf<docx.CustomXmlPropertiesPart>().toEqualTypeOf<docxSubpath.CustomXmlPropertiesPart>();
+        expectTypeOf<docx.CustomProperty>().toEqualTypeOf<docxSubpath.CustomProperty>();
+        expectTypeOf<docx.DocPropVariant>().toEqualTypeOf<docxSubpath.DocPropVariant>();
+        expectTypeOf<docx.DocPropArray>().toEqualTypeOf<docxSubpath.DocPropArray>();
+        expectTypeOf<docx.DocPropVector>().toEqualTypeOf<docxSubpath.DocPropVector>();
+        expectTypeOf<docx.DocPropVstream>().toEqualTypeOf<docxSubpath.DocPropVstream>();
+        expectTypeOf<docx.DocPropArrayBaseType>().toEqualTypeOf<docxSubpath.DocPropArrayBaseType>();
+        expectTypeOf<docx.DocPropVectorBaseType>().toEqualTypeOf<docxSubpath.DocPropVectorBaseType>();
+        expectTypeOf<docx.DocumentParts['fontTable']>().returns.toEqualTypeOf<
+            docxSubpath.FontTablePart | undefined
+        >();
+        expectTypeOf<docx.DocumentParts['appProperties']>().returns.toEqualTypeOf<
+            docxSubpath.AppPropertiesPart | undefined
+        >();
+        expectTypeOf<docx.DocumentParts['customProperties']>().returns.toEqualTypeOf<
+            docxSubpath.CustomPropertiesPart | undefined
+        >();
+        expectTypeOf<docx.DocumentParts['customXml']>().returns.toEqualTypeOf<
+            readonly docxSubpath.CustomXmlItemPart[]
+        >();
+    });
+
     it('修订的 Part Model 类型可从 docx 命名空间和子路径访问', () => {
         expectTypeOf<docx.TrackChange>().toEqualTypeOf<docxSubpath.TrackChange>();
         expectTypeOf<docx.RunTrackChange>().toEqualTypeOf<docxSubpath.RunTrackChange>();
@@ -143,6 +182,18 @@ describe('ooxml-inspector aggregate entry', () => {
         expectTypeOf<PartDiagnosticCode>().toEqualTypeOf<xlsx.PartDiagnosticCode>();
         expectTypeOf<PartDiagnosticCode>().toEqualTypeOf<pptx.PartDiagnosticCode>();
         expectTypeOf(wb1.diagnostics()).toEqualTypeOf<readonly PartDiagnostic[]>();
+    });
+
+    it('通过聚合入口和 xlsx 子路径读取表格与表格列', () => {
+        const bytes = fs.readFileSync(
+            path.join(path.dirname(fixturePath), '../tables/comments-and-totals.xlsx'),
+        );
+        const table = openWorkbook(bytes).table('OrdersTable');
+        expectTypeOf(table).toEqualTypeOf<xlsx.FTable | undefined>();
+        expect(table).toBeInstanceOf(xlsxSubpath.FTable);
+        expect(table?.column('Price')).toBeInstanceOf(xlsxSubpath.FTableColumn);
+        expect(xlsx.FTable).toBe(xlsxSubpath.FTable);
+        expect(xlsx.FTableColumn).toBe(xlsxSubpath.FTableColumn);
     });
 
     it('通过聚合入口查询标准与跨表数据验证', () => {

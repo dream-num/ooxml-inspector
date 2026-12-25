@@ -249,3 +249,38 @@ export type {
     PeoplePart,
     Person,
 } from './parts/comments/model.js';
+export type {
+    SdtBlock,
+    SdtRun,
+    SdtRow,
+    SdtCell,
+    SdtProperties,
+    SdtEndProperties,
+    SdtControl,
+    SdtDataBinding,
+    SdtCheckbox,
+    SdtCheckboxSymbol,
+    SdtListItem,
+    SdtDate,
+    SdtDocPart,
+} from './parts/shared/sdt.js';
+export type { CustomXmlItemPart, CustomXmlPropertiesPart } from './parts/metadata/custom-xml.js';
+export type {
+    FontEntry,
+    FontTablePart,
+    FontSignature,
+    EmbeddedFont,
+} from './parts/metadata/font-table.js';
+export type {
+    AppPropertiesPart,
+    CustomPropertiesPart,
+    CustomProperty,
+} from './parts/metadata/properties.js';
+export type {
+    DocPropArray,
+    DocPropArrayBaseType,
+    DocPropVector,
+    DocPropVectorBaseType,
+    DocPropVariant,
+    DocPropVstream,
+} from './parts/metadata/variant.js';

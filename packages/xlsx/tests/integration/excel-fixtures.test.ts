@@ -917,11 +917,20 @@ describe('integration: XLSX fixtures', () => {
         files['xl/queryTables/queryTable2.xml'] = strToU8(
             strFromU8(query).replace('RegionSales', 'Other'),
         );
-        const ws = openWorkbook(zipSync(files)).worksheetAt(0);
+        const wb = openWorkbook(zipSync(files));
+        const ws = wb.worksheetAt(0);
         const items = ws?.parts.queryTables();
         expect(items?.map((item) => item.name)).toEqual(['Other', 'RegionSales', 'Other']);
         expect(items?.[0]).toBe(items?.[2]);
         expect(ws?.parts.tables().map((t) => t.name)).toEqual(['Table2', 'Table1', 'Table2']);
+        const tables = wb.tables();
+        expect(tables.map((t) => t.name)).toEqual(['Table2', 'Table1', 'Table2']);
+        expect(tables[0]).toBe(tables[2]);
+        expect(tables[0]?.queryTable()).toBe(items?.[0]);
+        expect(tables[1]?.queryTable()).toBe(items?.[1]);
+        expect(tables[1]?.tableType).toBe('queryTable');
+        expect(tables[1]?.connection()?.id).toBe(1);
+        expect(tables[1]?.connection()).toBe(wb.parts.connections()?.connections[0]);
     });
 
     it('工作表声明加载时重算，读取时仍保留原生样张的旧缓存', () => {
@@ -2251,15 +2260,33 @@ describe('integration: XLSX fixtures', () => {
         expect(sheet.parts.comments()).toBe(part);
     });
 
-    it('reads comments-and-totals.xlsx (TablePart & CommentsPart via ws.parts and FWorksheet facade)', () => {
+    it('从 comments-and-totals.xlsx 读取表格、汇总行、批注及原始声明', () => {
         const wb = openWorkbook(loadFixture('excel-native/tables/comments-and-totals.xlsx'));
         const sheet = wb.worksheetAt(0);
         const tables = sheet?.parts.tables() ?? [];
 
         expect(tables).toHaveLength(1);
         expect(sheet?.parts.tables()).toBe(tables);
-        expect(sheet?.table('orderstable')).toBe(tables[0]);
-        expect(sheet?.cell('B2').table()).toBe(tables[0]);
+        const table = wb.table('orderstable');
+        if (!sheet || !table) throw new Error('缺少 OrdersTable 或所属工作表');
+        expect(table.worksheet).toBe(sheet);
+        expect(table.partModel).toBe(tables[0]);
+        expect(wb.tables()[0]).toBe(table);
+        expect(sheet.tables()[0]).toBe(table);
+        expect(sheet.table('ORDERSTABLE')).toBe(table);
+        for (const ref of ['A1', 'B2', 'B4']) expect(sheet.cell(ref).table()).toBe(table);
+        expect(table.range.ref).toBe('A1:B4');
+        expect(table.headerRange?.ref).toBe('A1:B1');
+        expect(table.dataRange?.ref).toBe('A2:B3');
+        expect(table.totalsRange?.ref).toBe('A4:B4');
+        expect(table.column('Product')?.totalsRowLabel).toBe('Total');
+        expect(table.column('Product')?.totalsRowFunction).toBe('none');
+        const price = table.column('pRiCe');
+        expect(price?.range.ref).toBe('B1:B4');
+        expect(price?.headerRange?.ref).toBe('B1');
+        expect(price?.dataRange?.values()).toEqual([[15], [5]]);
+        expect(price?.totalsRange?.ref).toBe('B4');
+        expect(price?.totalsRowFunction).toBe('sum');
         expect(sheet?.cell('Z9').table()).toBeUndefined();
         expect(tables[0]).toMatchObject({
             path: '/xl/tables/table1.xml',
@@ -3207,7 +3234,7 @@ describe('integration: XLSX fixtures', () => {
         );
         const tblHit = tblExcelWb.table('orderstable');
         expect(tblHit?.worksheet).toBe(tblExcelWb.worksheetAt(0));
-        expect(tblHit?.table.displayName).toBe('OrdersTable');
+        expect(tblHit?.displayName).toBe('OrdersTable');
         expect(tblExcelWb.tables()).toHaveLength(1);
 
         const tcExcelWb = openWorkbook(

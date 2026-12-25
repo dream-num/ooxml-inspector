@@ -65,6 +65,11 @@ for (const cell of ws.iterCells()) {
 const f = ws.cell('D5').formula();
 console.log(f?.type, f?.text, f?.isMaster, f?.isDynamic, f?.range?.ref);
 
+// 表格区域使用规范化地址，原始引用保留在 partModel 上。
+const table = wb.table('OrdersTable');
+console.log(table?.worksheet.name, table?.range.ref, table?.partModel.ref);
+console.log(table?.column('Price')?.dataRange?.ref, table?.totalsRange?.ref);
+
 // 数据验证与条件格式（统一涵盖标准规则与 x14 扩展规则）
 console.log(ws.cell('B2').dataValidations().map((dv) => [dv.source, dv.type, dv.formula1]));
 console.log(ws.cell('B2').conditionalFormattings().map((cf) => [cf.source, cf.rules.length]));

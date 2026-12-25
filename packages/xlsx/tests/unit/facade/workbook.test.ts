@@ -323,7 +323,7 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         const byDisplay = wb.table('salestable');
         const byName = wb.table('t_sales');
         expect(byDisplay?.worksheet.name).toBe('Summary');
-        expect(byDisplay?.table.ref).toBe('A1:B3');
+        expect(byDisplay?.range.ref).toBe('A1:B3');
         expect(byName).toBe(byDisplay);
         expect(wb.table('missing')).toBeUndefined();
         expect(wb.tables()).toEqual([byDisplay]);
@@ -636,9 +636,9 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         ]);
         expect(wb.definedName('STRASSE')?.text).toBe('GlobalStrasse');
 
-        // Table lookup across Greek/German case folding
-        expect(wb.table('ΟΣ_TBL')?.table.name).toBe('οσ_Tbl');
-        expect(wb.table('STRASSE_TBL')?.table.displayName).toBe('Straße_Tbl');
+        // 表格查找复用希腊语和德语的大小写折叠规则。
+        expect(wb.table('ΟΣ_TBL')?.name).toBe('οσ_Tbl');
+        expect(wb.table('STRASSE_TBL')?.displayName).toBe('Straße_Tbl');
     });
 
     it('deduplicates parsed WorksheetPart and ChartsheetPart caches by resolved OPC path', () => {

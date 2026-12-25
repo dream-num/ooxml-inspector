@@ -295,7 +295,6 @@ export type {
     WorkbookParts,
     WorkbookTab,
     WorkbookTabKind,
-    WorkbookTableMatch,
 } from './facade/workbook/index.js';
 export { resolveCellValue } from './facade/worksheet/cell-value.js';
 export type {
@@ -343,6 +342,7 @@ export type {
     RichValueKeyType,
 } from './facade/worksheet/rich-value.js';
 export { FRow } from './facade/worksheet/row.js';
+export { FTable, FTableColumn } from './facade/worksheet/table.js';
 export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type {
     VolatileDependenciesPart,
