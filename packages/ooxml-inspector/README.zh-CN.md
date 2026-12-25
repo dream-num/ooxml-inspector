@@ -53,18 +53,28 @@ for (const slide of pres.slides()) {
 
 ### 配置选项与错误处理
 
-`openWorkbook(bytes, options?)` 与 `openPresentation(bytes, options?)` 均默认限制解压总字节数为 `200 MiB`（`maxUncompressedBytes`）。需要导入完整类型或捕获类型化错误时，使用对应格式子路径：
+`openWorkbook(bytes, options?)`、`openPresentation(bytes, options?)` 与 `openPackage(bytes, options?)` 均默认限制解压总字节数为 `200 MiB`（`maxUncompressedBytes`）。所有公开错误类均可直接从总入口导入：
 
 ```ts
-import { openWorkbook } from 'ooxml-inspector';
-import { DrawingMlError, XlsxError } from 'ooxml-inspector/xlsx';
+import {
+    DrawingMlError,
+    OpcError,
+    XlsxError,
+    XmlError,
+    openWorkbook,
+} from 'ooxml-inspector';
 
 try {
     const wb = openWorkbook(bytes, { maxUncompressedBytes: 50 * 1024 * 1024 });
     console.log(wb.worksheetAt(0)?.name);
 } catch (err) {
-    if (err instanceof XlsxError || err instanceof DrawingMlError) {
-        console.error(err.code, err.path, err.message);
+    if (
+        err instanceof XlsxError ||
+        err instanceof DrawingMlError ||
+        err instanceof OpcError ||
+        err instanceof XmlError
+    ) {
+        console.error(err.code, err.message);
     }
 }
 ```
@@ -73,11 +83,13 @@ try {
 
 | 入口 / 配套包 | 覆盖范围与用途 |
 | --- | --- |
-| `ooxml-inspector` | 导出 `openWorkbook`、`OpenWorkbookOptions`、`xlsx`、`openPresentation`、`OpenPresentationOptions`、`pptx`、`PartDiagnostic`、`PartDiagnosticCode` |
+| `ooxml-inspector` | 导出 `openWorkbook`、`OpenWorkbookOptions`、`xlsx`、`openPresentation`、`OpenPresentationOptions`、`pptx`、`openPackage`、`OpenPackageOptions`、`opc`、`xml`、`formula`、`XlsxError`、`PptxError`、`DrawingMlError`、`OpcError`、`XmlError`、`FormulaError`、`PartDiagnostic`、`PartDiagnosticCode` |
 | `ooxml-inspector/xlsx` | 完整重导出 `@ooxml-inspector/xlsx` 全部公开符号与类型（支持 `.xlsx` / `.xlsm` / `.xltx`） |
 | `ooxml-inspector/pptx` | 完整重导出 `@ooxml-inspector/pptx` 全部公开符号与类型（支持 `.pptx` / `.pptm` / `.potx`） |
-| `@ooxml-inspector/xlsx` / `@ooxml-inspector/pptx` | 仅检查单一格式时可单独安装；详细用法、Part 一览表与使用边界见各格式包文档 |
-| `@ooxml-inspector/formula` / `@ooxml-inspector/opc` / `@ooxml-inspector/xml` | 仅需公式词法/AST/引用偏移、纯 OPC 容器或纯 XML 流式读取时可单独安装 |
+| `ooxml-inspector/opc` | 完整重导出 `@ooxml-inspector/opc` 全部公开符号与类型（ECMA-376 Part 2 OPC 容器） |
+| `ooxml-inspector/xml` | 完整重导出 `@ooxml-inspector/xml` 全部公开符号与类型（流式 `XmlReader` 与按需 `XmlDocument`） |
+| `ooxml-inspector/formula` | 完整重导出 `@ooxml-inspector/formula` 全部公开符号与类型（公式词法、只读 AST 与引用偏移） |
+| `@ooxml-inspector/*` | 仅需单一格式或单个基础包时可独立安装 |
 
 `.docx` 格式尚未支持。
 
