@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     OFFICE_REL_NS,
+    OFFICE_REL_STRICT_NS,
     SPREADSHEET_NS,
     SPREADSHEET_STRICT_NS,
 } from '../../../src/common/namespace.js';
@@ -267,5 +268,166 @@ describe('工作簿计算特性扩展', () => {
         expect(() => parse(body)).toThrowError(
             expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/book.xml' }),
         );
+    });
+});
+
+describe('部件内各声明的扩展', () => {
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])('不混用其他变体的扩展，%s', (ns) => {
+        const other = ns === SPREADSHEET_NS ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+        const attrs = `xmlns="${ns}" xmlns:o="${other}"`;
+        const ext =
+            '<extLst><o:ext uri="wrong"/><ext uri="ok"><o:payload/></ext></extLst><o:extLst/>';
+        const sheet = parseWorksheetPart(
+            makePart(
+                'sheet.xml',
+                `<worksheet ${attrs}><sheetData><row><c>${ext}</c></row></sheetData></worksheet>`,
+            ),
+        );
+        const styles = parseStylesPart(
+            makePart(
+                'styles.xml',
+                `<styleSheet ${attrs}><dxfs><dxf>${ext}</dxf></dxfs></styleSheet>`,
+            ),
+        );
+        const table = parseTablePart(
+            makePart(
+                'table.xml',
+                `<table ${attrs} id="1" displayName="T1" ref="A1:A2"><tableColumns><tableColumn id="1" name="Col1">${ext}</tableColumn></tableColumns></table>`,
+            ),
+        );
+        for (const host of [
+            sheet.rows.get(1)?.cells.get(1),
+            styles.dxfs[0],
+            table.tableColumns[0],
+        ]) {
+            expect(host?.extLst.map((e) => e.uri)).toEqual(['ok']);
+            const entry = host?.extLst[0];
+            if (entry?.type !== 'unknown') throw new Error('缺少未知扩展');
+            expect(entry.node.child('payload', other)).toBeDefined();
+        }
+    });
+
+    it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+        '区分条目扩展和上层扩展，保留前缀、原序及缺失的 URI，%s',
+        (ns) => {
+            const attrs = `xmlns="${ns}" xmlns:ex="${EXT_NS}"`;
+            const ext = SAMPLE_EXT_LST;
+            const wb = parseWorkbookPart(
+                makePart(
+                    'book.xml',
+                    `<workbook ${attrs}><bookViews><workbookView>${ext}</workbookView></bookViews><sheets/></workbook>`,
+                ),
+            );
+            const ws = parseWorksheetPart(
+                makePart(
+                    'sheet.xml',
+                    `<worksheet ${attrs}>
+            <sheetViews><sheetView workbookViewId="0"><selection/>${ext}</sheetView></sheetViews>
+            <sheetData><row r="1"><c r="A1"><v>1</v>${ext}</c><c r="B1"><ex:extLst/></c>${ext}</row><row/></sheetData>
+            <conditionalFormatting sqref="A1"><cfRule type="iconSet" priority="1"><iconSet>
+                <cfvo type="num" val="1">${ext}</cfvo><cfvo type="max"/><cfvo type="max"/>
+            </iconSet></cfRule>${ext}</conditionalFormatting>
+        </worksheet>`,
+                ),
+            );
+            const cs = parseChartsheetPart(
+                makePart(
+                    'chart.xml',
+                    `<chartsheet ${attrs} xmlns:r="${ns === SPREADSHEET_NS ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS}"><sheetViews><sheetView workbookViewId="0">${ext}</sheetView></sheetViews><drawing r:id="drawing"/></chartsheet>`,
+                ),
+            );
+            const styles = parseStylesPart(
+                makePart(
+                    'styles.xml',
+                    `<styleSheet ${attrs}><cellStyleXfs><xf>${ext}</xf></cellStyleXfs><cellXfs><xf><alignment/>${ext}</xf></cellXfs><dxfs><dxf>${ext}</dxf></dxfs></styleSheet>`,
+                ),
+            );
+            const table = parseTablePart(
+                makePart(
+                    'table.xml',
+                    `<table ${attrs} id="1" displayName="T1" ref="A1:A2"><tableColumns><tableColumn id="1" name="Col1"><xmlColumnPr mapId="1" xpath="/item" xmlDataType="string">${ext}</xmlColumnPr>${ext}</tableColumn></tableColumns></table>`,
+                ),
+            );
+            const row = ws.rows.get(1);
+            const cf = ws.conditionalFormattings[0];
+            for (const host of [
+                wb.bookViews[0],
+                ws.sheetViews[0],
+                cs.sheetViews[0],
+                row,
+                row?.cells.get(1),
+                cf,
+                cf?.cfRules[0]?.iconSet?.cfvos[0],
+                styles.cellStyleXfs[0],
+                styles.cellXfs[0],
+                styles.dxfs[0],
+                table.tableColumns[0],
+                table.tableColumns[0]?.xmlColumnPr,
+            ]) {
+                expect(host?.extLst.map((e) => e.uri)).toEqual(['{AAAA-1111}', undefined]);
+                const entry = host?.extLst[0];
+                if (entry?.type !== 'unknown') throw new Error('缺少未知扩展');
+                expect(entry.node.child('item', EXT_NS)?.attr('k')).toBe('v');
+            }
+            expect(row?.cells.get(2)?.extLst).toEqual([]);
+            expect(ws.rows.get(2)?.extLst).toEqual([]);
+            expect(row?.cells.get(2)?.extLst).toBe(ws.rows.get(2)?.extLst);
+            expect(Object.isFrozen(ws.rows.get(2)?.extLst)).toBe(true);
+            expect(ws.extLst).toEqual([]);
+            expect(cf?.cfRules[0]?.extLst).toEqual([]);
+            expect(table.extLst).toEqual([]);
+        },
+    );
+
+    it.each([
+        '<sheetData><row><extLst/><c/></row></sheetData>',
+        '<sheetData><row><extLst/><unexpected/></row></sheetData>',
+        '<sheetData><row><c><extLst/><v>1</v></c></row></sheetData>',
+        '<sheetData><row><c><extLst/><extLst/></c></row></sheetData>',
+        '<sheetData><row><extLst><bad/></extLst></row></sheetData>',
+        '<sheetViews><sheetView workbookViewId="0"><extLst/><selection/></sheetView></sheetViews><sheetData/>',
+        '<sheetData/><conditionalFormatting><extLst/><cfRule type="expression" priority="1"/></conditionalFormatting>',
+        '<sheetData/><conditionalFormatting><cfRule type="iconSet" priority="1"><iconSet><cfvo type="num"><extLst/><extLst/></cfvo><cfvo type="max"/><cfvo type="max"/></iconSet></cfRule></conditionalFormatting>',
+    ])('拒绝重复、乱序或结构损坏的工作表扩展 %#', (body) => {
+        expect(() =>
+            parseWorksheetPart(
+                makePart('sheet.xml', `<worksheet xmlns="${SPREADSHEET_NS}">${body}</worksheet>`),
+            ),
+        ).toThrowError(expect.objectContaining({ code: 'INVALID_WORKSHEET', path: '/sheet.xml' }));
+    });
+
+    it('沿用各自部件的错误码', () => {
+        expect(() =>
+            parseWorkbookPart(
+                makePart(
+                    'book.xml',
+                    `<workbook xmlns="${SPREADSHEET_NS}"><bookViews><workbookView><extLst/><extLst/></workbookView></bookViews><sheets/></workbook>`,
+                ),
+            ),
+        ).toThrowError(expect.objectContaining({ code: 'INVALID_WORKBOOK' }));
+        expect(() =>
+            parseStylesPart(
+                makePart(
+                    'styles.xml',
+                    `<styleSheet xmlns="${SPREADSHEET_NS}"><cellXfs><xf><extLst/><alignment/></xf></cellXfs></styleSheet>`,
+                ),
+            ),
+        ).toThrowError(expect.objectContaining({ code: 'INVALID_STYLES' }));
+        expect(() =>
+            parseTablePart(
+                makePart(
+                    'table.xml',
+                    `<table xmlns="${SPREADSHEET_NS}" id="1" displayName="T1" ref="A1:A2"><tableColumns><tableColumn id="1" name="Col1"><extLst><bad/></extLst></tableColumn></tableColumns></table>`,
+                ),
+            ),
+        ).toThrowError(expect.objectContaining({ code: 'INVALID_TABLE' }));
+        expect(() =>
+            parseChartsheetPart(
+                makePart(
+                    'chart.xml',
+                    `<chartsheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}"><sheetViews><sheetView workbookViewId="0"><extLst/><extLst/></sheetView></sheetViews><drawing r:id="d"/></chartsheet>`,
+                ),
+            ),
+        ).toThrowError(expect.objectContaining({ code: 'INVALID_CHARTSHEET' }));
     });
 });

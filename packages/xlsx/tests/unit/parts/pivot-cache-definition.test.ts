@@ -12,7 +12,7 @@ const fields = '<cacheFields count="1"><cacheField name="Region"/></cacheFields>
 const target = '<pivotCache cacheId="42" rel:id="def"/>';
 const link = `<Relationship Id="def" Type="${rel}/pivotCacheDefinition" Target="../custom/cache.xml"/>`;
 
-function workbook(xml: string, refs = target, links = link) {
+function workbook(xml: string, refs = target, links = link, other = definition(fields)) {
     const relationships = (items: string) =>
         strToU8(
             `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items}</Relationships>`,
@@ -31,7 +31,7 @@ function workbook(xml: string, refs = target, links = link) {
             ),
             'xl/_rels/book.xml.rels': relationships(links),
             'custom/cache.xml': strToU8(xml),
-            'custom/other.xml': strToU8(definition(fields)),
+            'custom/other.xml': strToU8(other),
             'custom/records.xml': strToU8('<malformed'),
             'custom/_rels/cache.xml.rels': relationships(
                 `<Relationship Id="records" Type="${rel}/pivotCacheRecords" Target="records.xml"/>`,
@@ -109,7 +109,7 @@ describe('按工作簿引用读取透视缓存定义', () => {
         expect(parts.pivotCacheDefinitions()).toEqual([]);
         expect(parts.pivotCacheDefinitions()).toBe(parts.pivotCacheDefinitions());
     });
-    it('来源和定义各自保留未知扩展，未建模的区块可从 XML Tree 读取', () => {
+    it('来源和定义分别保留未知扩展，空容器与省略分开', () => {
         const xml =
             definition(`<cacheSource type="external"><extLst><ext uri="source"/></extLst></cacheSource>
             <cacheFields/><cacheHierarchies count="0"/><dimensions count="0"/>
@@ -118,6 +118,9 @@ describe('按工作簿引用读取透视缓存定义', () => {
         expect(def?.cacheSource.extLst).toMatchObject([{ type: 'unknown', uri: 'source' }]);
         expect(def?.cacheFields).toEqual({ count: undefined, fields: [] });
         expect(def?.extLst).toMatchObject([{ type: 'unknown', uri: 'root' }]);
+        expect(def?.cacheHierarchies).toEqual({ count: 0, items: [] });
+        expect(def?.dimensions).toEqual({ count: 0, items: [] });
+        expect(def?.measureGroups).toBeUndefined();
         expect(def?.xmlDocument().findFirst('dimensions')).toBeDefined();
     });
     it('tpls 内只解析 SpreadsheetML 的 tpl，忽略外部命名空间的同名项', () => {
@@ -707,6 +710,70 @@ describe('透视缓存计算项', () => {
     });
 });
 
+describe('透视缓存的刷新特性', () => {
+    const uri = '{9F748A41-CAEA-4470-BF7A-CE61E8FFA7F9}';
+    const versionNs = 'http://schemas.microsoft.com/office/spreadsheetml/2022/pivotVersionInfo';
+    const ext = (body: string, id = uri) => `<ext uri="${id}">${body}</ext>`;
+    const info = (body: string) => `<p:cacheVersionInfo>${body}</p:cacheVersionInfo>`;
+    const read = (body: string) =>
+        workbook(definition(`${source}${fields}<extLst xmlns:p="${versionNs}">${body}</extLst>`))
+            .parts;
+
+    it('保留不同用途的特性、顺序、重复、空文本及原始 URI 大小写', () => {
+        const payload = info(`<p:requiredFeature> _x0041_ </p:requiredFeature>
+            <p:requiredFeature/>
+            <p:lastRefreshFeature><![CDATA[A&B]]></p:lastRefreshFeature>
+            <p:lastRefreshFeature>A&amp;B</p:lastRefreshFeature>`);
+        const lower = uri.toLowerCase();
+        const parts = read(ext(payload, 'other') + ext(payload, lower) + ext(info('')));
+        const def = parts.pivotCacheDefinition(42);
+        expect(def?.extLst).toMatchObject([
+            { type: 'unknown', uri: 'other' },
+            {
+                type: 'cacheVersionInfo',
+                uri: lower,
+                requiredFeature: [' _x0041_ ', ''],
+                lastRefreshFeature: ['A&B', 'A&B'],
+            },
+            { type: 'cacheVersionInfo', uri, requiredFeature: [], lastRefreshFeature: [] },
+        ]);
+        const other = def?.extLst[0];
+        if (other?.type !== 'unknown') throw new Error('Missing extension');
+        expect(other.node.child('cacheVersionInfo', versionNs)).toBeDefined();
+        expect(parts.pivotCacheDefinitions()[0]).toBe(def);
+    });
+    it('外部元素和非常规位置的兼容分支保留在 XML 中，不混入特性列表', () => {
+        const payload = info(`<v:requiredFeature xmlns:v="urn:vendor">ignored</v:requiredFeature>
+        <mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+            <mc:Choice Requires="p"><p:lastRefreshFeature>B</p:lastRefreshFeature></mc:Choice>
+        </mc:AlternateContent><p:requiredFeature>A</p:requiredFeature>`);
+        const def = read(ext(payload)).pivotCacheDefinition(42);
+        expect(def?.extLst).toEqual([
+            { type: 'cacheVersionInfo', uri, requiredFeature: ['A'], lastRefreshFeature: [] },
+        ]);
+        expect(def?.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+    });
+    it.each([
+        '',
+        info('') + info(''),
+        '<p:pivotVersionInfo/>',
+        '<cacheVersionInfo/>',
+        info('<p:lastRefreshFeature/><p:requiredFeature/>'),
+        info('<p:lastUpdateFeature/>'),
+        info('<p:lastRefreshFeature><p:x/></p:lastRefreshFeature>'),
+        info('<p:requiredFeature><x/></p:requiredFeature>'),
+    ])('在单取、批取和读取记录时拒绝已知 URI 下的损坏声明 %#', (payload) => {
+        const parts = read(ext(payload));
+        const error = expect.objectContaining({
+            code: 'INVALID_PIVOT_CACHE_DEFINITION',
+            path: '/custom/cache.xml',
+        });
+        expect(() => parts.pivotCacheDefinition(42)).toThrowError(error);
+        expect(() => parts.pivotCacheDefinitions()).toThrowError(error);
+        expect(() => parts.pivotCacheRecords(42)).toThrowError(error);
+    });
+});
+
 describe('透视缓存的 dataSourceClean 扩展', () => {
     const uri = '{F4336242-56EE-4DD3-A5F7-E900642BF6E9}';
     const cleanNs = 'http://schemas.microsoft.com/office/spreadsheetml/2026/pivotDataSourceClean';
@@ -803,5 +870,715 @@ describe('时间线透视缓存扩展', () => {
         expect(() => load('timelineData="2"')).toThrowError(
             expect.objectContaining({ code: 'INVALID_PIVOT_CACHE_DEFINITION' }),
         );
+    });
+});
+
+describe('OLAP 透视缓存定义', () => {
+    const cache = (sections: string, field = fields) =>
+        definition(
+            `<cacheSource type="external" connectionId="2"/>${field}${sections}`,
+            'rel:id="records"',
+        );
+    const uri = '{b97f6d7d-b522-45f9-bda1-12c45d357490}';
+    const namesUri = '{4F2E5C28-24EA-4eb8-9CBF-B6C8F9C3D259}';
+    const ext = (id: string, body: string) =>
+        `<extLst xmlns:q="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main"><ext uri="unrecognized"><q:payload/></ext><ext uri="${id}">${body}</ext></extLst>`;
+    const fieldNames = (items: string) =>
+        `<cacheFields><cacheField name="Store">${ext(namesUri, `<q:cachedUniqueNames>${items}</q:cachedUniqueNames>`)}</cacheField></cacheFields>`;
+    const list = (items: string) => `<cacheHierarchies count="9">${items}</cacheHierarchies>`;
+    const hierarchy = (body = '', attrs = '') =>
+        `<cacheHierarchy uniqueName="A_x0020_B" count="2" ${attrs}>${body}</cacheHierarchy>`;
+    const usage = '<fieldsUsage count="1"><fieldUsage x="-1"/><fieldUsage x="2"/></fieldsUsage>';
+    const group = (body: string) =>
+        `<group name="n" uniqueName="g" caption="G" id="-1" uniqueParent="p">${body}</group>`;
+    const levels = (items: string) =>
+        `<groupLevels count="1"><groupLevel uniqueName="l" caption="" customRollUp="1"><groups>${items}</groups><extLst><ext uri="level"/></extLst></groupLevel></groupLevels>`;
+    const members =
+        '<groupMembers count="0"><groupMember uniqueName="x" group="false"/><groupMember uniqueName="x"/></groupMembers>';
+    const extra =
+        '<kpis count="1"><kpi uniqueName="Sales" caption="K" parent="" value="[Measures].[Sales]" trend="" status="ok" goal="g" weight="w" time="t" displayFolder="f" measureGroup="s"/></kpis><dimensions><dimension name="d" uniqueName="[d]" caption="D" measure="0"/></dimensions><measureGroups><measureGroup name="m" caption="M"/></measureGroups><maps><map measureGroup="0" dimension="8"/><map/></maps>';
+    it.each([ns, 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'])(
+        '保留层次、字段引用、分组和关联声明，不读取记录或解析引用 %s',
+        (main) => {
+            const hierarchyItems =
+                hierarchy(
+                    usage + levels(group(members)),
+                    'attribute="1" dimensionUniqueName="d" caption="C" memberValueDatatype="65535" iconSet="12" unbalanced="0"',
+                ) +
+                hierarchy(
+                    ext(uri, '<q:cacheHierarchy aggregatedColumn="12"/>'),
+                    'measure="1" hidden="0"',
+                );
+            const xml = cache(
+                list(hierarchyItems) + extra,
+                fieldNames(
+                    '<q:cachedUniqueName index="8" name="X_x0020_Y"/><q:cachedUniqueName index="0" name=""/>',
+                ),
+            ).replace(ns, main);
+            const parts = workbook(xml).parts;
+            const def = parts.pivotCacheDefinition(42);
+            expect(parts.pivotCacheDefinitions()[0]).toBe(def);
+            expect(def?.cacheFields.fields[0]?.extLst).toMatchObject([
+                { type: 'unknown' },
+                {
+                    type: 'cachedUniqueNames',
+                    uri: namesUri,
+                    cachedUniqueName: [
+                        { index: 8, name: 'X Y' },
+                        { index: 0, name: '' },
+                    ],
+                },
+            ]);
+            expect(def?.cacheHierarchies).toMatchObject({
+                count: 9,
+                items: [
+                    {
+                        uniqueName: 'A B',
+                        caption: 'C',
+                        attribute: true,
+                        measure: undefined,
+                        unbalanced: false,
+                        memberValueDatatype: 65535,
+                        iconSet: 12,
+                        count: 2,
+                        fieldsUsage: { count: 1, items: [{ x: -1 }, { x: 2 }] },
+                        groupLevels: {
+                            count: 1,
+                            items: [
+                                {
+                                    uniqueName: 'l',
+                                    caption: '',
+                                    user: undefined,
+                                    customRollUp: true,
+                                    extLst: [{ uri: 'level' }],
+                                    groups: {
+                                        count: undefined,
+                                        items: [
+                                            {
+                                                name: 'n',
+                                                uniqueName: 'g',
+                                                caption: 'G',
+                                                id: -1,
+                                                uniqueParent: 'p',
+                                                groupMembers: {
+                                                    count: 0,
+                                                    items: [
+                                                        { uniqueName: 'x', group: false },
+                                                        { uniqueName: 'x', group: undefined },
+                                                    ],
+                                                },
+                                            },
+                                        ],
+                                    },
+                                },
+                            ],
+                        },
+                    },
+                    {
+                        measure: true,
+                        hidden: false,
+                        extLst: [
+                            { type: 'unknown' },
+                            { type: 'x15CacheHierarchy', uri, aggregatedColumn: 12 },
+                        ],
+                    },
+                ],
+            });
+            expect(def?.kpis?.items[0]).toEqual({
+                uniqueName: 'Sales',
+                caption: 'K',
+                parent: '',
+                value: '[Measures].[Sales]',
+                trend: '',
+                status: 'ok',
+                goal: 'g',
+                weight: 'w',
+                time: 't',
+                displayFolder: 'f',
+                measureGroup: 's',
+            });
+            expect(def?.dimensions?.items).toEqual([
+                { name: 'd', uniqueName: '[d]', caption: 'D', measure: false },
+            ]);
+            expect(def?.measureGroups?.items).toEqual([{ name: 'm', caption: 'M' }]);
+            expect(def?.maps?.items).toEqual([
+                { measureGroup: 0, dimension: 8 },
+                { measureGroup: undefined, dimension: undefined },
+            ]);
+        },
+    );
+    it('保留空列表、层次扩展 XML、缺失标题和单个度量字段的声明', () => {
+        const h =
+            hierarchy(`<fieldsUsage/>${ext('other', '<q:cacheHierarchy/>')}`) +
+            hierarchy('<fieldsUsage><fieldUsage x="0"/></fieldsUsage>', 'measure="1" oneField="1"');
+        const d = workbook(
+            cache(`${list(h)}<kpis/><dimensions/><measureGroups/><maps/>`),
+        ).parts.pivotCacheDefinition(42);
+        expect(d?.cacheHierarchies?.items[0]).toMatchObject({
+            caption: undefined,
+            fieldsUsage: { count: undefined, items: [] },
+        });
+        const u = d?.cacheHierarchies?.items[0]?.extLst[1];
+        if (u?.type !== 'unknown') throw new Error('Missing XML');
+        expect(
+            u.node.child(
+                'cacheHierarchy',
+                'http://schemas.microsoft.com/office/spreadsheetml/2010/11/main',
+            ),
+        ).toBeDefined();
+        expect(d?.cacheHierarchies?.items[1]?.oneField).toBe(true);
+        for (const x of [d?.kpis, d?.dimensions, d?.measureGroups, d?.maps])
+            expect(x).toEqual({ count: undefined, items: [] });
+    });
+    const x14Uri = '{8cf416ad-ec4c-4aba-99f5-12a058ae0983}';
+    const namedSet = (children = '', attrs = '') =>
+        `<p:cacheHierarchy xmlns:p="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" ${attrs}>${children}</p:cacheHierarchy>`;
+    const levelList = (items: string, attrs = '') => `<p:setLevels ${attrs}>${items}</p:setLevels>`;
+    const level = (index: string) => `<p:setLevel hierarchy="${index}"/>`;
+    it.each(['set="1"', 'set="0"', ''])('独立保留命名集和宿主声明 %s', (host) => {
+        const levels = levelList(
+            level('-2') + level('-1') + level(' +04 ') + level('4'),
+            'count="9"',
+        );
+        const payload = namedSet(
+            levels,
+            'flattenHierarchies="0" measuresSet="true" hierarchizeDistinct="1" ignore="false"',
+        );
+        const xml = cache(
+            list(
+                hierarchy(ext(x14Uri, payload), host) +
+                    hierarchy(ext(x14Uri, namedSet('', 'ignore="1"')), host),
+            ),
+        );
+        const items = workbook(xml).parts.pivotCacheDefinition(42)?.cacheHierarchies?.items;
+        expect(items?.[0]?.set).toBe(host === '' ? undefined : host === 'set="1"');
+        expect(items?.[0]?.extLst[1]).toStrictEqual({
+            type: 'x14CacheHierarchy',
+            uri: x14Uri,
+            flattenHierarchies: false,
+            measuresSet: true,
+            hierarchizeDistinct: true,
+            ignore: false,
+            setLevels: {
+                count: 9,
+                items: [{ hierarchy: -2 }, { hierarchy: -1 }, { hierarchy: 4 }, { hierarchy: 4 }],
+            },
+        });
+        expect(items?.[1]?.extLst[1]).toStrictEqual({
+            type: 'x14CacheHierarchy',
+            uri: x14Uri,
+            flattenHierarchies: undefined,
+            measuresSet: undefined,
+            hierarchizeDistinct: undefined,
+            ignore: true,
+            setLevels: undefined,
+        });
+    });
+    it('命名集省略属性和计数，跳过外部层级与兼容分支', () => {
+        const alt =
+            '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="p"><p:setLevel hierarchy="3"/></mc:Choice></mc:AlternateContent>';
+        const levels = levelList(
+            `<v:setLevel xmlns:v="urn:vendor"/>${alt}<p:setLevel hierarchy="-3">${alt}</p:setLevel>`,
+        );
+        const payload = namedSet(alt + levels);
+        const def = workbook(
+            cache(list(hierarchy(ext(x14Uri, payload)))),
+        ).parts.pivotCacheDefinition(42);
+        expect(def?.cacheHierarchies?.items[0]?.extLst[1]).toStrictEqual({
+            type: 'x14CacheHierarchy',
+            uri: x14Uri,
+            flattenHierarchies: undefined,
+            measuresSet: undefined,
+            hierarchizeDistinct: undefined,
+            ignore: undefined,
+            setLevels: { count: undefined, items: [{ hierarchy: -3 }] },
+        });
+        expect(def?.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+    });
+    it.each([
+        '',
+        '<q:cacheHierarchy/>',
+        namedSet() + namedSet(),
+        namedSet('<p:bad/>'),
+        namedSet('<setLevels><setLevel hierarchy="1"/></setLevels>'),
+        namedSet(levelList(`${level('1')}<setLevel hierarchy="2"/>`)),
+        namedSet(levelList('')),
+        namedSet(levelList(level('0')) + levelList(level('1'))),
+        namedSet(levelList('<p:bad/>')),
+        namedSet(levelList('<p:setLevel/>')),
+        namedSet(levelList(level('0'), 'count="-1"')),
+        namedSet(levelList(level('2147483648'))),
+        namedSet(levelList(level('-2147483649'))),
+        namedSet(levelList(level('1&#xA0;'))),
+        namedSet(levelList('<p:setLevel hierarchy="1"><p:x/></p:setLevel>')),
+        namedSet('', 'ignore="yes"'),
+        namedSet('', 'measuresSet="&#xA0;0"'),
+        ...['flattenHierarchies', 'measuresSet', 'hierarchizeDistinct'].map((name) =>
+            namedSet('', `ignore="true" ${name}="1"`),
+        ),
+    ])('拒绝损坏的命名集负载 %#', (payload) => {
+        const xml = cache(list(hierarchy(ext(x14Uri, payload))));
+        expect(() => workbook(xml).parts.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PIVOT_CACHE_DEFINITION',
+                path: '/custom/cache.xml',
+            }),
+        );
+    });
+    it('保留未知 URI 下的 x14 原始 XML，不把非常规位置的 MCE 解释为字段', () => {
+        const id = 'unrecognized-x14';
+        const content =
+            '<x14:cacheHierarchy xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" ignore="1"/>';
+        const vendor =
+            'xmlns:v="urn:vendor" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="v"';
+        const ac =
+            '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:q="urn:q"><mc:Choice Requires="q"><dimension/></mc:Choice></mc:AlternateContent>';
+        const xml = cache(
+            `${list(hierarchy(ext(id, content)))}<maps><map dimension=" 1 " ${vendor}>${ac}<v:custom/></map></maps>`,
+            fieldNames(
+                `<q:cachedUniqueName index="0" name="A" ${vendor}><v:custom/></q:cachedUniqueName>`,
+            ),
+        );
+        const d = workbook(xml).parts.pivotCacheDefinition(42);
+        const u = d?.cacheHierarchies?.items[0]?.extLst[1];
+        if (u?.type !== 'unknown') throw new Error('Missing x14 extension');
+        expect(u.uri).toBe(id);
+        expect(
+            u.node
+                .child(
+                    'cacheHierarchy',
+                    'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main',
+                )
+                ?.attr('ignore'),
+        ).toBe('1');
+        expect(d?.maps?.items).toEqual([{ dimension: 1, measureGroup: undefined }]);
+        expect(d?.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+        expect(d?.xmlDocument().findFirst('custom')).toBeDefined();
+    });
+    it('批取和访问记录时传播定义错误，独立缓存仍可单取', () => {
+        const refs = `${target}<pivotCache cacheId="3" rel:id="good"/>`;
+        const links =
+            link + link.replace('Id="def"', 'Id="good"').replace('cache.xml', 'other.xml');
+        const { parts } = workbook(
+            cache('<maps><map><x/></map></maps>'),
+            refs,
+            links,
+            definition(),
+        );
+        const error = expect.objectContaining({
+            code: 'INVALID_PIVOT_CACHE_DEFINITION',
+            path: '/custom/cache.xml',
+        });
+        expect(() => parts.pivotCacheDefinitions()).toThrowError(error);
+        expect(() => parts.pivotCacheRecords(42)).toThrowError(error);
+        expect(parts.pivotCacheDefinition(3)?.path).toBe('/custom/other.xml');
+    });
+    const malformed = (payload: string) => [
+        '',
+        payload + payload,
+        payload.replace(/^(<q:\w+)/, '$1 xmlns:q="urn:wrong"'),
+    ];
+    it.each([
+        cache('<maps count="&#xA0;2"/>'),
+        ...malformed('<q:cacheHierarchy aggregatedColumn="0"/>').map((body) =>
+            cache(list(hierarchy(ext(uri, body), 'measure="1"'))),
+        ),
+        ...malformed(
+            '<q:cachedUniqueNames><q:cachedUniqueName index="0" name="a"/></q:cachedUniqueNames>',
+        ).map((body) =>
+            cache(
+                '',
+                `<cacheFields><cacheField name="Store">${ext(namesUri, body)}</cacheField></cacheFields>`,
+            ),
+        ),
+        cache(list(hierarchy('', 'measure="&#xA0;1"'))),
+        cache(list(hierarchy('', 'iconSet="1&#xA0;"'))),
+        cache('<maps><map dimension="1&#xA0;"/></maps>'),
+
+        ...[
+            '<cacheHierarchy uniqueName="x"/>',
+            '<cacheHierarchy count="0"/>',
+            hierarchy('', 'measure="1" set="1"'),
+            hierarchy('', 'memberValueDatatype="65536"'),
+            hierarchy('', 'attribute="no"'),
+            hierarchy(usage, 'measure="1"'),
+            hierarchy(usage + usage),
+            hierarchy('<fieldsUsage><fieldUsage/></fieldsUsage>'),
+            hierarchy('<groupLevels/>'),
+            hierarchy(levels(group(members)) + usage),
+            hierarchy(levels('')),
+            hierarchy(levels(group(''))),
+            hierarchy(levels(group('<groupMembers/>'))),
+            hierarchy(levels(group(members + members))),
+            hierarchy('<extLst/><extLst/>'),
+            hierarchy(ext(uri, '<q:cacheHierarchy aggregatedColumn="1"/>')),
+            hierarchy(ext(uri, '<q:cacheHierarchy/>'), 'measure="1"'),
+            hierarchy(
+                ext(uri, '<q:cacheHierarchy aggregatedColumn="0"><x/></q:cacheHierarchy>'),
+                'measure="1"',
+            ),
+        ].map((h) => cache(list(h))),
+        ...[
+            '<kpis><kpi uniqueName="x"/></kpis>',
+            '<dimensions><dimension uniqueName="x" name="d"/></dimensions>',
+            '<measureGroups><measureGroup caption="a"/></measureGroups>',
+            '<maps count="-1"/>',
+            '<maps><map dimension="-1"/></maps>',
+            '<maps><map><x/></map></maps>',
+        ].map((s) => cache(s)),
+        ...[
+            '',
+            '<q:cachedUniqueName index="0"/>',
+            '<q:cachedUniqueName name="x"/>',
+            '<q:cachedUniqueName index="1" name="a"/><q:cachedUniqueName index="01" name="b"/>',
+        ].map((x) => cache('', fieldNames(x))),
+    ])('在读取缓存定义时拒绝损坏的声明 %#', (xml) => {
+        const wb = workbook(xml);
+        expect(() => wb.parts.pivotCacheDefinition(42)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PIVOT_CACHE_DEFINITION',
+                path: '/custom/cache.xml',
+            }),
+        );
+    });
+});
+
+describe('OLAP 元组缓存与计算成员', () => {
+    const x14 = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main';
+    const x15 = 'http://schemas.microsoft.com/office/spreadsheetml/2010/11/main';
+    const id14 = '{0c70d0d5-359c-4a49-802d-23bbf952b5ce}';
+    const id15 = '{57DEB092-E4DC-418E-9C9A-C0C97F8552CB}';
+    const read = (body: string, attrs = '') =>
+        workbook(definition(source + fields + body, attrs)).parts.pivotCacheDefinition(42);
+    const cache = (body: string) => `<tupleCache>${body}</tupleCache>`;
+    const members = (body: string) => `<calculatedMembers count="9">${body}</calculatedMembers>`;
+    const member = (attrs: string, extra = '') =>
+        members(`<calculatedMember name="N" mdx="1" ${attrs}>${extra}</calculatedMember>`);
+    const ext = (body: string) => `<extLst>${body}</extLst>`;
+    const payload = (id: string, ns: string, attrs = '', body = '') =>
+        `<ext uri="${id}"><calculatedMember xmlns="${ns}" ${attrs}>${body}</calculatedMember></ext>`;
+    const standard = 'memberName="M" hierarchy="H"';
+    const tuple = '<tpls c="0"><tpl item="4294967295" hier="104"/></tpls>';
+    const entry = '<tpl item="12" fld="3"/>';
+    const error = expect.objectContaining({
+        code: 'INVALID_PIVOT_CACHE_DEFINITION',
+        path: '/custom/cache.xml',
+    });
+    const alt =
+        '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="urn:vendor"><mc:Choice Requires="v"><v:other/></mc:Choice></mc:AlternateContent>';
+    const other = '<ext uri="other"><other xmlns="urn:other"/></ext>';
+    it('开关、子元素、声明计数、排序和查询互不推断', () => {
+        expect(read('', 'tupleCache="1"')?.tupleCacheData).toBeUndefined();
+        const empty = read('<tupleCache><serverFormats/></tupleCache>');
+        expect(empty?.tupleCache).toBeUndefined();
+        expect(empty?.tupleCacheData).toStrictEqual({
+            entries: undefined,
+            sets: undefined,
+            queryCache: undefined,
+            serverFormats: { count: undefined, items: [] },
+            extLst: [],
+        });
+        const p = read(
+            cache(`
+          <entries count="1"><m/><n v="1.25" in="2" i="0">${tuple}${tuple}<x v="-2"/></n><e v="#N/A"/><s v="_x0041_"/></entries>
+          <sets count="2"><set setDefinition="_x0042_" maxRank=" -1 " count="4294967295" sortType="ascendingNatural" queryFailed="0">${tuple}<sortByTuple>${entry}</sortByTuple></set><set maxRank="0" setDefinition=""/></sets>
+          <queryCache><query mdx=" _x0043_ ">${tuple}</query><query mdx=""/></queryCache>
+          <serverFormats count="1"><serverFormat format="_x0044_"/><serverFormat culture="en-US"/><serverFormat/></serverFormats>${ext(other)}
+        `),
+            'tupleCache="0"',
+        );
+        expect(p?.tupleCache).toBe(false);
+        const t = p?.tupleCacheData;
+        expect(t?.entries).toMatchObject({
+            count: 1,
+            items: [
+                { type: 'm' },
+                { type: 'n', v: 1.25, in: 2, i: false, x: [{ v: -2 }] },
+                { type: 'e', v: '#N/A' },
+                { type: 's', v: 'A' },
+            ],
+        });
+        expect(t?.entries?.items[1]?.tpls).toHaveLength(2);
+        expect(t?.sets?.items[0]).toMatchObject({
+            count: 4294967295,
+            maxRank: -1,
+            setDefinition: 'B',
+            sortType: 'ascendingNatural',
+            queryFailed: false,
+            sortByTuple: { tpl: [{ item: 12, fld: 3 }] },
+        });
+        expect(t?.sets?.items[1]).toStrictEqual({
+            count: undefined,
+            setDefinition: '',
+            maxRank: 0,
+            sortType: undefined,
+            queryFailed: undefined,
+            tpls: [],
+            sortByTuple: undefined,
+        });
+        expect(t?.queryCache?.items).toMatchObject([
+            { mdx: ' C ', tpls: { c: 0, tpl: [{ item: 4294967295, hier: 104 }] } },
+            { mdx: '', tpls: undefined },
+        ]);
+        expect(t?.serverFormats?.items).toMatchObject([
+            { format: 'D' },
+            { culture: 'en-US' },
+            { format: undefined, culture: undefined },
+        ]);
+        expect(t?.extLst[0]?.node.rawStr()).toContain('urn:other');
+    });
+    it('保留计算成员、命名集及各自的扩展', () => {
+        const grid =
+            '<tupleSet columnCount="2"><headers><header uniqueName="_x0041_"/><header hierarchyName="B"/></headers><rows><row><rowItem d="_x0043_" u="D"/><rowItem/></row></rows></tupleSet>';
+        const first = payload(id15, x15, 'measure="1" measureGroup="M" numberFormat="percent"');
+        const second = payload(
+            id14,
+            x14,
+            'displayFolder="_x0041_" dynamicSet="0" mdxLong="_x0042_"',
+            grid,
+        );
+        const p = read(
+            members(
+                `<calculatedMember name="_x0041_" mdx="_x0042_" ${standard} parent="p" solveOrder="-2">${ext(first + other)}</calculatedMember><calculatedMember name="set" mdx="" set="1">${ext(second)}</calculatedMember>`,
+            ),
+        );
+        expect(p?.calculatedMembers).toMatchObject({
+            count: 9,
+            items: [
+                {
+                    name: 'A',
+                    mdx: 'B',
+                    memberName: 'M',
+                    hierarchy: 'H',
+                    parent: 'p',
+                    solveOrder: -2,
+                    set: undefined,
+                    extLst: [
+                        {
+                            type: 'x15CalculatedMember',
+                            measure: true,
+                            measureGroup: 'M',
+                            numberFormat: 'percent',
+                        },
+                        { type: 'unknown', uri: 'other' },
+                    ],
+                },
+                {
+                    name: 'set',
+                    mdx: '',
+                    set: true,
+                    extLst: [
+                        {
+                            type: 'x14CalculatedMember',
+                            uri: id14,
+                            displayFolder: 'A',
+                            dynamicSet: false,
+                            flattenHierarchies: undefined,
+                            hierarchizeDistinct: undefined,
+                            mdxLong: 'B',
+                            tupleSet: {
+                                rowCount: undefined,
+                                columnCount: 2,
+                                headers: [{ uniqueName: 'A' }, { hierarchyName: 'B' }],
+                                rows: [
+                                    {
+                                        rowItem: [
+                                            { d: 'C', u: 'D' },
+                                            { u: undefined, d: undefined },
+                                        ],
+                                    },
+                                ],
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+    it('非常规替代分支留在 XML Tree，不把分支内声明当成直接条目', () => {
+        const p = read(
+            cache(
+                `<entries>${alt}</entries><queryCache><query mdx="t"><tpls>${alt}</tpls></query></queryCache>`,
+            ) + members(alt),
+        );
+        expect(p?.tupleCacheData?.entries?.items).toEqual([]);
+        expect(p?.tupleCacheData?.queryCache?.items[0]?.tpls?.tpl).toEqual([]);
+        expect(p?.calculatedMembers?.items).toEqual([]);
+        expect(p?.xmlDocument().root.rawStr()).toContain(alt);
+    });
+    it('扩展和叶节点跳过替代分支，保留直接载荷和其他扩展的顺序', () => {
+        const leaf = cache(
+            `<entries><m><tpls><tpl item="1">${alt}</tpl></tpls><x>${alt}</x></m></entries><serverFormats><serverFormat>${alt}</serverFormat></serverFormats>`,
+        );
+        const grid = `<tupleSet><headers><header>${alt}</header></headers><rows><row><rowItem>${alt}</rowItem></row></rows></tupleSet>`;
+        const exts = ext(
+            `<ext uri="${id14}">${alt}</ext>${other}<ext uri="${id15}">${alt}</ext>${payload(id14, x14, '', grid)}<ext uri="${id15}">${alt}<calculatedMember xmlns="${x15}" measure="1">${alt}</calculatedMember></ext>`,
+        );
+        const p = read(leaf + member(standard, exts));
+        expect(p?.tupleCacheData?.serverFormats?.items).toHaveLength(1);
+        expect(p?.calculatedMembers?.items[0]?.extLst).toMatchObject([
+            { type: 'unknown', uri: 'other' },
+            { type: 'x14CalculatedMember', tupleSet: { headers: [{}], rows: [{ rowItem: [{}] }] } },
+            { type: 'x15CalculatedMember', measure: true },
+        ]);
+        expect(p?.xmlDocument().root.rawStr()).toContain(exts);
+    });
+    it('只有替代分支的已知扩展不产生直接载荷', () => {
+        for (const id of [id14, id15]) {
+            const raw = ext(`<ext uri="${id}">${alt}</ext>`);
+            const p = read(member(standard, raw));
+            expect(p?.calculatedMembers?.items[0]?.extLst).toEqual([]);
+            expect(p?.xmlDocument().root.rawStr()).toContain(raw);
+        }
+    });
+    it('元组值按 double 解析，颜色只折叠 XML 空白', () => {
+        const p = read(
+            cache(
+                '<entries><n v=" INF " bc=" ff114477 "/><n v="-INF"/><n v="NaN"/><n v="1e9999"/></entries>',
+            ),
+        );
+        expect(p?.tupleCacheData?.entries?.items).toMatchObject([
+            { v: Number.POSITIVE_INFINITY, bc: 'ff114477' },
+            { v: Number.NEGATIVE_INFINITY },
+            { v: Number.NaN },
+            { v: Number.POSITIVE_INFINITY },
+        ]);
+    });
+    it('元组颜色拒绝非 XML 空白', () => {
+        expect(() => read(cache('<entries><m bc="&#160;ff114477"/></entries>'))).toThrowError(
+            error,
+        );
+    });
+    it('元组和扩展叶节点跳过可忽略的外部子元素，原文留在 XML Tree', () => {
+        const vendor = '<v:metadata/>';
+        const attrs =
+            'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="urn:vendor" mc:Ignorable="v"';
+        const values = cache(
+            `<entries><m><tpls><tpl item="3">${vendor}</tpl></tpls><x>${vendor}</x></m></entries><serverFormats><serverFormat culture="en-US">${vendor}</serverFormat></serverFormats>`,
+        );
+        const grid = `<tupleSet><headers><header>${vendor}</header></headers><rows><row><rowItem>${vendor}</rowItem></row></rows></tupleSet>`;
+        const decl = member(
+            standard,
+            ext(payload(id14, x14, '', grid) + payload(id15, x15, '', vendor)),
+        );
+        const p = read(values + decl, attrs);
+        expect(p?.tupleCacheData?.serverFormats?.items[0]?.culture).toBe('en-US');
+        expect(p?.calculatedMembers?.items[0]?.extLst).toHaveLength(2);
+        expect(p?.xmlDocument().root.rawStr()).toContain(values + decl);
+    });
+    it('元组表中的替代分支可以补足直接项，不能抵消越界的直接项', () => {
+        const input = (extraHeader = '', extraRow = '', extraItem = '') =>
+            member(
+                'set="1"',
+                ext(
+                    payload(
+                        id14,
+                        x14,
+                        '',
+                        `<tupleSet rowCount="2" columnCount="2"><headers><header/>${alt}${extraHeader}</headers><rows><row><rowItem/>${alt}${extraItem}</row>${alt}${extraRow}</rows></tupleSet>`,
+                    ),
+                ),
+            );
+        expect(read(input())?.calculatedMembers?.items[0]?.extLst[0]).toMatchObject({
+            tupleSet: { headers: [{}], rows: [{ rowItem: [{}] }] },
+        });
+        for (const xml of [
+            input('<header/><header/>'),
+            input('', '<row><rowItem/><rowItem/></row>'.repeat(2)),
+            input('', '', '<rowItem/><rowItem/>'),
+        ])
+            expect(() => read(xml)).toThrowError(error);
+    });
+    it('共享项继续按原有的有限数、无符号索引和元组组合规则读取', () => {
+        const shared = (body: string) =>
+            workbook(
+                definition(
+                    `${source}<cacheFields><cacheField name="x"><sharedItems>${body}</sharedItems></cacheField></cacheFields>`,
+                ),
+            ).parts.pivotCacheDefinition(42);
+        for (const xml of ['<n v="INF"/>', '<m><tpls><tpl item="-0"/></tpls></m>'])
+            expect(() => shared(xml)).toThrowError(error);
+        const p = shared('<m><tpls><tpl item="0" fld="1" hier="2"/></tpls></m>');
+        expect(p?.cacheFields.fields[0]?.sharedItems?.items[0]).toMatchObject({
+            tpls: [{ tpl: [{ item: 0, fld: 1, hier: 2 }] }],
+        });
+    });
+    it('长 MDX 保留占位空格和扩展表达式，按字符检查临界值', () => {
+        const input = (text: string) =>
+            member(standard, ext(payload(id14, x14, `mdxLong="${text}"`)));
+        const boundary = `${'a'.repeat(32766)}😀`;
+        expect(read(input(boundary))?.calculatedMembers?.items[0]?.mdx).toBe('1');
+        const longer = input(`${boundary}b`);
+        expect(() => read(longer)).toThrowError(error);
+        const decl = read(longer.replace('mdx="1"', 'mdx=" "'))?.calculatedMembers?.items[0];
+        expect(decl?.mdx).toBe(' ');
+        expect(decl?.extLst[0]).toMatchObject({
+            type: 'x14CalculatedMember',
+            mdxLong: `${boundary}b`,
+        });
+    });
+    it('只在定义读取时拒绝局部结构和词法错误', () => {
+        for (const body of [
+            '<entries/>',
+            '<entries count="-1"><m/></entries>',
+            '<entries><b v="1"/></entries>',
+            '<entries><d v="2000-01-01T00:00:00"/></entries>',
+            '<entries><n v="&#160;1"/></entries>',
+            '<entries><n v="+INF"/></entries>',
+            '<entries><m><tpls><tpl fld="1" hier="2" item="0"/></tpls></m></entries>',
+            '<entries><m><tpls><tpl/></tpls></m></entries>',
+            '<entries><n v="1"><tpls><tpl item="3"><bad/></tpl></tpls></n></entries>',
+            '<entries><s v="x"><x><bad/></x></s></entries>',
+            '<entries><s v="x"><tpls/></s></entries>',
+            '<entries><m xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/></entries>',
+            '<sets/>',
+            '<sets><set maxRank="0"/></sets>',
+            '<sets><set setDefinition="a"/></sets>',
+            '<sets><set maxRank="0" setDefinition="x" sortType="other"/></sets>',
+            `<sets><set maxRank="0" setDefinition="t"><sortByTuple>${entry}</sortByTuple>${tuple}</set></sets>`,
+            '<queryCache/>',
+            '<queryCache><query/></queryCache>',
+            `<queryCache><query mdx="">${tuple}${tuple}</query></queryCache>`,
+            '<serverFormats><serverFormat culture="" format=""/></serverFormats>',
+            '<serverFormats><serverFormat><bad/></serverFormat></serverFormats>',
+            '<serverFormats/><serverFormats/>',
+            '<serverFormats/><entries><m/></entries>',
+            '<extLst/><sets/>',
+        ])
+            expect(() => read(cache(body)), body).toThrowError(error);
+    });
+    it('校验计算成员与命名集的属性组合、已知扩展载荷与元组矩阵', () => {
+        const headers = '<headers><header/></headers>';
+        const rows = '<rows><row><rowItem/></row></rows>';
+        const badGrid = [
+            rows,
+            headers,
+            headers + headers + rows,
+            rows + headers,
+            `${headers}<rows/>`,
+            `${headers}<rows><row/></rows>`,
+            `${headers}<rows><row><rowItem/><rowItem/></row></rows>`,
+        ];
+        for (const body of [
+            members(''),
+            members('<calculatedMember name="a" set="1"/>'),
+            members('<calculatedMember mdx="1" set="1"/>'),
+            member(''),
+            member('memberName="a"'),
+            member('set="1" parent="p"'),
+            member(`set="1" ${standard}`),
+            member(standard, ext(payload(id14, x14, 'dynamicSet="0"'))),
+            member(standard, ext(payload(id15, x14))),
+            member(standard, ext(payload(id15, x15, 'numberFormat="unknown"'))),
+            member(standard, ext(`<ext uri="${id14}"/>`)),
+            member(
+                'set="1"',
+                ext(payload(id14, x14, '', `<tupleSet rowCount="2">${headers}${rows}</tupleSet>`)),
+            ),
+            ...badGrid.map((g) =>
+                member('set="1"', ext(payload(id14, x14, '', `<tupleSet>${g}</tupleSet>`))),
+            ),
+        ])
+            expect(() => read(body), body).toThrowError(error);
     });
 });

@@ -1,8 +1,15 @@
+import {
+    DrawingMlError,
+    type DrawingTextFont,
+    readDrawingTextFontAttributes,
+} from '@ooxml-inspector/drawingml';
 import { DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS } from '@ooxml-inspector/drawingml';
 import type { DrawingTextListStyle } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import { SlideContext } from '../common-slide/context.js';
+import { type CustomerDataList, readCustomerDataList } from '../shared/customer-data.js';
 import type { GuideListExtension } from '../shared/guides.js';
 import { type SectionListExtension, readPresentationExtensions } from './extensions.js';
 import { parseSlideId } from './slide-id.js';
@@ -150,12 +157,52 @@ export interface CustomShowSlide {
     readonly rId: string;
 }
 
+const PHOTO_LAYOUTS = [
+    'fitToSlide',
+    '1pic',
+    '2pic',
+    '4pic',
+    '1picTitle',
+    '2picTitle',
+    '4picTitle',
+] as const;
+const PHOTO_FRAMES = [
+    'frameStyle1',
+    'frameStyle2',
+    'frameStyle3',
+    'frameStyle4',
+    'frameStyle5',
+    'frameStyle6',
+    'frameStyle7',
+] as const;
+
+/** 相册设置（ECMA-376 Part 1 §19.2.1.24），不补默认值或推断图片。 @public */
+export interface PhotoAlbum {
+    readonly bw: boolean | undefined;
+    readonly showCaptions: boolean | undefined;
+    readonly layout: (typeof PHOTO_LAYOUTS)[number] | undefined;
+    readonly frame: (typeof PHOTO_FRAMES)[number] | undefined;
+    readonly extLst: readonly UnknownExtension[] | undefined;
+}
+
 /** 自定义放映定义。幻灯片按放映顺序排列，可重复引用同一页。 @public */
 export interface CustomShow {
     readonly name: string;
     readonly id: number;
     readonly sldLst: readonly CustomShowSlide[];
     readonly extLst: readonly UnknownExtension[] | undefined;
+}
+
+/**
+ * 嵌入字体声明（ECMA-376 Part 1 §19.2.1.9）。各字形按原始 r:id 引用字体 Part。
+ * @public
+ */
+export interface EmbeddedFont {
+    readonly font: DrawingTextFont;
+    readonly regular: { readonly rId: string } | undefined;
+    readonly bold: { readonly rId: string } | undefined;
+    readonly italic: { readonly rId: string } | undefined;
+    readonly boldItalic: { readonly rId: string } | undefined;
 }
 
 /**
@@ -169,6 +216,9 @@ export interface PresentationPart extends XmlPartModel {
     readonly sldIds: readonly SlideIdEntry[];
     readonly sldSz: SlideSize | undefined;
     readonly notesSz: NotesSize;
+    readonly embeddedFontLst: readonly EmbeddedFont[] | undefined;
+    readonly photoAlbum: PhotoAlbum | undefined;
+    readonly custDataLst: CustomerDataList | undefined;
     readonly custShowLst: readonly CustomShow[] | undefined;
     readonly defaultTextStyle: DrawingTextListStyle | undefined;
     /** 折算为千分之一百分点（`100000 === 100%`）。 */
@@ -204,6 +254,24 @@ const CHILD_STAGE = new Map<string, number>([
     ['modifyVerifier', 14],
     ['extLst', 15],
 ]);
+
+function readPhotoAlbum(ctx: SlideContext, tag: XmlStartTag): PhotoAlbum {
+    const bw = ctx.bool(tag, 'bw');
+    const showCaptions = ctx.bool(tag, 'showCaptions');
+    const layout = ctx.enumAttr(tag, 'layout', PHOTO_LAYOUTS);
+    const frame = ctx.enumAttr(tag, 'frame', PHOTO_FRAMES);
+    let extLst: PhotoAlbum['extLst'];
+    ctx.sequence(
+        tag,
+        ['extLst'],
+        (child) => {
+            if (child.attr('mod') !== undefined) ctx.fail('Unexpected mod on photoAlbum/extLst');
+            extLst = ctx.extensions();
+        },
+        { pmlOnly: true },
+    );
+    return { bw, showCaptions, layout, frame, extLst };
+}
 
 function readOptionalBoolAttr(
     tag: XmlStartTag,
@@ -407,6 +475,53 @@ function readSlideIdLst(
     return entries;
 }
 
+function readEmbeddedFonts(r: XmlReader, ns: string, path: string): readonly EmbeddedFont[] {
+    const ctx = new SlideContext(r, ns, 'INVALID_PRESENTATION', path);
+    const entries: EmbeddedFont[] = [];
+    r.readChildren((tag) => {
+        if (tag.namespace !== ns) return;
+        if (tag.name !== 'embeddedFont') ctx.fail('Expected embeddedFont in embeddedFontLst');
+        let font: DrawingTextFont | undefined;
+        const faces: Partial<
+            Record<'regular' | 'bold' | 'italic' | 'boldItalic', { readonly rId: string }>
+        > = {};
+        ctx.sequence(
+            tag,
+            ['font', 'regular', 'bold', 'italic', 'boldItalic'],
+            (child) => {
+                if (child.name === 'font') {
+                    try {
+                        font = readDrawingTextFontAttributes(child, 'INVALID_DRAWING', path);
+                    } catch (error) {
+                        if (error instanceof DrawingMlError)
+                            throw new PptxError(ctx.code, error.message, { path, cause: error });
+                        throw error;
+                    }
+                } else if (
+                    child.name === 'regular' ||
+                    child.name === 'bold' ||
+                    child.name === 'italic' ||
+                    child.name === 'boldItalic'
+                ) {
+                    faces[child.name] = {
+                        rId: ctx.required(child.attr('id', ctx.relNs), `${child.name}/@r:id`),
+                    };
+                }
+                ctx.sequence(child, [], () => {});
+            },
+            { required: ['font'], pmlOnly: true },
+        );
+        entries.push({
+            font: ctx.required(font, 'embeddedFont/font'),
+            regular: faces.regular,
+            bold: faces.bold,
+            italic: faces.italic,
+            boldItalic: faces.boldItalic,
+        });
+    });
+    return entries;
+}
+
 function readCustomShows(r: XmlReader, ns: string, path: string): readonly CustomShow[] {
     const relNs = ns === PRESENTATION_STRICT_NS ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS;
     function fail(reason: string): never {
@@ -557,6 +672,9 @@ export function parsePresentationPart(part: Part): PresentationPart {
     let sldIds: readonly SlideIdEntry[] = [];
     let sldSz: SlideSize | undefined;
     let notesSz: NotesSize | undefined;
+    let embeddedFontLst: readonly EmbeddedFont[] | undefined;
+    let photoAlbum: PhotoAlbum | undefined;
+    let custDataLst: CustomerDataList | undefined;
     let custShowLst: readonly CustomShow[] | undefined;
     let defaultTextStyle: DrawingTextListStyle | undefined;
     let extLst: readonly PresentationExtension[] = [];
@@ -726,8 +844,22 @@ export function parsePresentationPart(part: Part): PresentationPart {
                 case 'notesSz':
                     notesSz = readNotesSize(r, child, expectedNs, partPath);
                     break;
+                case 'embeddedFontLst':
+                    embeddedFontLst = readEmbeddedFonts(r, expectedNs, partPath);
+                    break;
                 case 'custShowLst':
                     custShowLst = readCustomShows(r, expectedNs, partPath);
+                    break;
+                case 'photoAlbum':
+                    photoAlbum = readPhotoAlbum(
+                        new SlideContext(r, expectedNs, 'INVALID_PRESENTATION', partPath),
+                        child,
+                    );
+                    break;
+                case 'custDataLst':
+                    custDataLst = readCustomerDataList(
+                        new SlideContext(r, expectedNs, 'INVALID_PRESENTATION', partPath),
+                    );
                     break;
                 case 'defaultTextStyle':
                     defaultTextStyle = readTextListStyle(
@@ -765,7 +897,10 @@ export function parsePresentationPart(part: Part): PresentationPart {
         sldIds,
         sldSz,
         notesSz,
+        embeddedFontLst,
         custShowLst,
+        photoAlbum,
+        custDataLst,
         defaultTextStyle,
         serverZoom,
         firstSlideNum,

@@ -4,6 +4,16 @@ const MAX_UNSIGNED_INT = 0xffffffff;
 export function trimXmlWs(raw: string): string {
     return raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
 }
+
+/** 限定解析器只能移除 XML 空白，避免 String.trim() 一并剔除其他空白字符。 */
+export function parseXmlToken<T>(
+    raw: string,
+    parse: (token: string) => T | undefined,
+): T | undefined {
+    const token = trimXmlWs(raw);
+    return token.trim() === token ? parse(token) : undefined;
+}
+
 const MIN_SIGNED_INT = -2147483648;
 const MAX_SIGNED_INT = 2147483647;
 const XML_UNSIGNED_INT_PATTERN = /^\+?\d+$/;
@@ -49,6 +59,15 @@ export function parseUnsignedByte(raw: string): number | undefined {
 export function parseOutlineLevel(raw: string): number | undefined {
     const n = parseUnsignedByte(raw);
     return n !== undefined && n <= 7 ? n : undefined;
+}
+
+/** 未限制为有限数的 xsd:double，允许特殊字面量与浮点溢出。 */
+export function parseUnrestrictedXmlDouble(raw: string): number | undefined {
+    const value = trimXmlWs(raw);
+    if (value === 'INF') return Number.POSITIVE_INFINITY;
+    if (value === '-INF') return Number.NEGATIVE_INFINITY;
+    if (value === 'NaN') return Number.NaN;
+    return XML_DOUBLE_PATTERN.test(value) ? Number(value) : undefined;
 }
 
 /** 按 `xsd:double` 词法解析有限十进制/科学计数法实数（拒绝 `0x`/`0b`/`0o` 等非十进制字面量）。 */

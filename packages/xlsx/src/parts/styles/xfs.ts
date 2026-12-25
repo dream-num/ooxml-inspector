@@ -1,10 +1,12 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import { isSpreadsheetTag } from '../../common/namespace.js';
 import { parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { readWithExtLst } from '../shared/ext-lst.js';
 import { readCellAlignment } from './alignment.js';
 import type { CellAlignment } from './alignment.js';
+import { type XfExtension, complementReader } from './complements.js';
 import { readCellProtection } from './protection.js';
 import type { CellProtection } from './protection.js';
 
@@ -28,23 +30,35 @@ export interface Xf {
     readonly applyProtection: boolean | undefined;
     readonly alignment: CellAlignment | undefined;
     readonly protection: CellProtection | undefined;
+    readonly extLst: readonly XfExtension[];
 }
 
 /**
  * 流式读取 `<cellStyleXfs>` 或 `<cellXfs>` 容器节点下的全部 `<xf>` 子元素。
  */
-export function readXfs(r: XmlReader, partPath: string): readonly Xf[] {
+export function readXfs(
+    r: XmlReader,
+    partPath: string,
+    parent: 'cellXfs' | 'cellStyleXfs',
+): readonly Xf[] {
     const xfs: Xf[] = [];
+    const parseKnown =
+        parent === 'cellXfs' ? complementReader('xfComplement', partPath) : undefined;
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'xf')) {
             return;
         }
-        xfs.push(readXf(r, child, partPath));
+        xfs.push(readXf(r, child, partPath, parseKnown));
     });
     return xfs;
 }
 
-function readXf(r: XmlReader, tag: XmlStartTag, partPath: string): Xf {
+function readXf(
+    r: XmlReader,
+    tag: XmlStartTag,
+    partPath: string,
+    parseKnown: ReturnType<typeof complementReader<'xfComplement'>> | undefined,
+): Xf {
     const numFmtId = parseOptionalUint(tag.attr('numFmtId'), 'numFmtId', partPath);
     const fontId = parseOptionalUint(tag.attr('fontId'), 'fontId', partPath);
     const fillId = parseOptionalUint(tag.attr('fillId'), 'fillId', partPath);
@@ -75,40 +89,44 @@ function readXf(r: XmlReader, tag: XmlStartTag, partPath: string): Xf {
     let alignment: CellAlignment | undefined;
     let protection: CellProtection | undefined;
 
-    r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace)) {
-            return;
-        }
-        switch (child.name) {
-            case 'alignment':
-                if (alignment !== undefined) {
-                    throw new XlsxError(
-                        'INVALID_STYLES',
-                        `Duplicate <alignment> inside <xf> in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                if (protection !== undefined) {
-                    throw new XlsxError(
-                        'INVALID_STYLES',
-                        `Invalid element order: <alignment> must precede <protection> inside <xf> in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                alignment = readCellAlignment(child, partPath);
-                break;
-            case 'protection':
-                if (protection !== undefined) {
-                    throw new XlsxError(
-                        'INVALID_STYLES',
-                        `Duplicate <protection> inside <xf> in ${partPath}`,
-                        { path: partPath },
-                    );
-                }
-                protection = readCellProtection(child, partPath);
-                break;
-        }
-    });
+    const extLst = readWithExtLst(
+        r,
+        partPath,
+        'INVALID_STYLES',
+        tag,
+        (child) => {
+            switch (child.name) {
+                case 'alignment':
+                    if (alignment !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Duplicate <alignment> inside <xf> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    if (protection !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Invalid element order: <alignment> must precede <protection> inside <xf> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    alignment = readCellAlignment(child, partPath);
+                    break;
+                case 'protection':
+                    if (protection !== undefined) {
+                        throw new XlsxError(
+                            'INVALID_STYLES',
+                            `Duplicate <protection> inside <xf> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    }
+                    protection = readCellProtection(child, partPath);
+                    break;
+            }
+        },
+        parseKnown,
+    );
 
     return {
         numFmtId,
@@ -126,6 +144,7 @@ function readXf(r: XmlReader, tag: XmlStartTag, partPath: string): Xf {
         applyProtection,
         alignment,
         protection,
+        extLst,
     };
 }
 

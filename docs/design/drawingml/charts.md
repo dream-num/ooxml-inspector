@@ -1,4 +1,4 @@
-# DrawingML 图表族（`c:`、`cx:`、`cs:`）专题设计
+# DrawingML 图表族（`cdr:`、`c:`、`cx:`、`cs:`）专题设计
 
 本文档记录 `@ooxml-inspector/drawingml` 中标准图表（`src/chart/`）、扩展图表（`src/chart-ex/`）与图表样式/配色（`src/chart-style.ts`、`src/chart-color-style.ts`）的刻意偏离、局部硬不变量与研究依据。通用省略、百分比词法与错误通则见 [README.md](./README.md)，完整接口签名以 `dist/*.d.ts` 为准。
 
@@ -12,7 +12,11 @@
 - **刻意允许配对不一致**：尽管规范正文要求扩展编号比回退编号大 100，Excel 会补写或改写回退编号；读取器独立校验两分支编号范围，允许缺回退或差值非 100，不选择生效分支也不展开嵌套 MCE。
 
 ### 图表扩展（主体、标识与标签引导线）
+- **[透视图扩展来源](../../research/drawingml/chart-pivot-source.md)**：`ChartPart.extLst` 中的 `pivot` 分支按顺序保留 `pivotSource` 与其他子节点。来源的 `name`、`fmtId` 可以同用 `c` 或同用 `c15`，`childNamespace` 记录实际命名空间，`extensionLists` 按组保留嵌套扩展。全用 `c15` 的子元素仅按 #265 合成输入识别，Office 兼容性未实测。与直接的 `ChartPart.pivotSource` 独立，不从选项推断来源，不定位透视表。完整原文由 `xmlDocument()` 查看。
 - **主体扩展 `Chart.extLst`**（与根 `ChartPart.extLst` 分开）：按[实测 URI](../../research/drawingml/chart-data-display.md) 忽略大小写识别 `dataDisplayOptions16`。`dispNaAsBlank` 缺失为 `undefined`，元素存在但省略 `val` 按 `CT_BooleanFalse` 与 Excel 重存结果读为 `false`，与 `dispBlanksAs` 独立保留。因原生 Excel 16 写出含该扩展的图表时会将 `<c:extLst>` 置于 `<c:showDLblsOverMax>` 之前，`<c:chart>` 尾部允许两者互换顺序（仍拒绝重复与早于前置元素出现，零诊断）。
+- **[筛选系列](../../research/drawingml/chart-filtering.md#整条筛选系列的构造对照)**：`barChart`、`bar3DChart` 的 `extLst` 按顺序保留扩展，缺省为空数组。筛选 URI 下的 `filteredBarSeries.ser` 单独保留系列声明，不并入普通 `ser`。两类系列共用结构校验与诊断，筛选系列的标题、分类和数值还允许扩展引用。其他载荷保留为 XML 节点。
+- **[筛选标题](../../research/drawingml/chart-filtering.md)**：系列 `extLst` 中的 `filtering` 按子元素区分 `filteredSeriesTitle` 和 `filteredCategoryTitle`，保留扩展顺序、原 URI 和未知载荷。筛选引用独立保留 `f`、缓存和扩展中的 `formulaRef.sqref`，至少需要普通公式或一个扩展引用。仅当省略普通公式且有扩展引用时兼容缓存位于扩展之后的写法，不修复损坏引用，不改变普通系列的 `tx`、`cat` 或公式校验。
+- **[系列负值填充](../../research/drawingml/chart-inverted-fill.md)**：仅在 `barChart`、`bar3DChart` 和 `bubbleChart` 系列中按 URI 忽略大小写识别 `invertSolidFillFmt`，保留原 URI 和独立的 `spPr`。要求单个扩展载荷、单个 `c14:spPr` 及其 `a:solidFill`，不根据开关或常规填充拒绝、补全或覆盖声明。其他系列和数据点、单个标签上同一 URI 保留为未知扩展。
 - **对象唯一标识**：`ChartSeriesBase`、`ChartDataPoint` 与 `ChartDataLabel` 的 `extLst` 按[实测 URI](../../research/drawingml/chart-identifiers.md) 忽略大小写识别 `uniqueId`（恰一个 `c16:uniqueId` 且必填 `val`）。`val` 保留普通字符串，不附加 GUID 校验，不要求跨对象唯一。
 - **数据标签集合扩展（`ChartDataLabels.extLst`）**：与单标签扩展分开，按[标签引导线实测](../../research/drawingml/chart-label-leaders.md) 保留 `children` 全部子元素顺序（允许空数组），仅展开 `c15:showLeaderLines`（`val` 省略为 `undefined`）与 `c15:leaderLines`（复用 `ChartLines`），其余子元素保留为独立 `XmlNode`。原有标准字段 `showLeaderLines` 仍按 ChartML 布尔规则将空元素读为 `true`。
 
@@ -34,6 +38,7 @@
 - **3D 底面/墙面与图片选项**：
   - `floor`/`sideWall`/`backWall` 显式空元素保留 `ChartSurface`。因两种写法在[Mac Excel 打开实验](../../research/drawingml/chart-surfaces.md)中表现不同，`thickness` 刻意保留区分——裸整数读为 `number`，带 `%` 读为 `string`（Strict 仅接受后者），且不按 Office 100 上限拒收。
   - `ChartPictureOptions`（表面、柱/面积系列与数据点共用）的三个应用面开关遵循 ChartML 布尔空元素为 `true` 规则；堆叠单位须为有限正数，且按 MS-OI29500 §2.1.1517 要求同容器 `pictureFormat === 'stackScale'`（反之 `stackScale` 可省略单位）。
+- **系列线**：二维柱形图或条形图（`barChart`）和复合饼图（`ofPieChart`）用 `serLines` 数组按顺序保留[各条声明](../../research/drawingml/chart-series-lines.md)。省略对应空数组，空元素对应一个没有 `spPr` 的条目。
 - **辅助线与涨跌柱**：折线/面积（含 3D）/股价图支持 `dropLines`，二维折线与股价图支持 `hiLowLines` 与 `upDownBars`（空线条或空单侧柱保留对象）。`upDownBars.gapWidth` 范围 0–500，元素存在但省略 `val` 时按 `CT_GapAmount` 读为 `150`（[涨跌柱实测](../../research/drawingml/chart-up-down-bars.md)）。
 
 ## 2. 扩展图表 `ChartExPart`（`cx:chartSpace`）
@@ -60,3 +65,7 @@
 必填引用须按 `lnRef`、`fillRef`、`effectRef`、`fontRef` 的顺序出现，`lnRef` 与 `fillRef` 之间可插入 `lineWidthScale`。必填引用缺失或晚于规范中排在其后的字段、字段重复、未知的 `cs:` 子元素均抛出 `INVALID_CHART`。
 
 `cs:chartStyle` 直属子元素仍按第 4 级严格校验顺序。同级 `dataLabelCallout` 早于 `dataLabel` 时立即抛出 `INVALID_CHART`。
+
+## 图表绘图
+
+`ChartPart.userShapesRId` 保留关系 ID。`parseChartDrawingPart` 读取[目标部件](../../research/drawingml/chart-drawing.md)，`anchors` 按文档顺序区分相对终点和绝对尺寸。普通形状复用非视觉属性、样式、形状属性和文本模型，不执行宏或解析文字链接。图片、组合、连接符及图形框只保留对象种类，细节从 `xmlDocument()` 查看。锚点和对象位置均保留全部兼容分支、Requires 绑定和可选回退。最多嵌套 32 层，不选择生效内容或合并宿主对象。根元素错误、非法坐标、缺失必填字段或同一锚点含多个对象均报 `INVALID_CHART`。

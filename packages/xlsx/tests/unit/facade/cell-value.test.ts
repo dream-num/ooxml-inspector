@@ -6,6 +6,7 @@ import type { Cell } from '../../../src/parts/worksheet/index.js';
 
 function makeCell(overrides: Partial<Cell>): Cell {
     return {
+        extLst: [],
         ref: 'A1',
         row: 1,
         col: 1,

@@ -2,12 +2,14 @@ import {
     DrawingMlError,
     PartStore,
     parseChartColorStylePart,
+    parseChartDrawingPart,
     parseChartExPart,
     parseChartPart,
     parseChartStylePart,
 } from '@ooxml-inspector/drawingml';
 import type {
     ChartColorStylePart,
+    ChartDrawingPart,
     ChartExPart,
     ChartPart,
     ChartStylePart,
@@ -29,6 +31,7 @@ import {
     type FormControlPropertiesPart,
     parseFormControlPropertiesPart,
 } from '../../parts/form-control-properties/index.js';
+import { parseNamedSheetViewsPart } from '../../parts/named-sheet-views/index.js';
 import { parsePivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import type { PivotCacheDefinitionPart } from '../../parts/pivot-cache-definition/index.js';
 import type { PivotCacheRecordsPart } from '../../parts/pivot-cache-records/index.js';
@@ -46,6 +49,7 @@ import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.j
 import { type VmlDrawingPart, parseVmlDrawingPart } from '../../parts/vml-drawing/index.js';
 import type { ExternalReferenceRef, PivotCacheRef } from '../../parts/workbook/index.js';
 import type { WorksheetControlEntry, WorksheetPart } from '../../parts/worksheet/index.js';
+import { parseSingleXmlCellsPart } from '../../parts/xml-maps/index.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 
 const SLICER_REL = 'http://schemas.microsoft.com/office/2007/relationships/slicer';
@@ -63,11 +67,37 @@ function controlIds(entries: readonly WorksheetControlEntry[], ids: string[]): v
 
 /**
  * 封装工作簿级跨 Part 关系解析与按路径复用缓存
- *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表及其样式与配色、透视缓存定义/记录与外部链接）。
+ *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表及其绘图、样式与配色、透视缓存定义/记录与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
     constructor(private readonly store: PartStore = new PartStore()) {}
+
+    createNamedSheetViewsLoader(source: Part) {
+        return createLazySingleRelPart({
+            source,
+            ownerLabel: `Worksheet ${source.path}`,
+            relLabel: 'namedSheetView',
+            match: (rel) =>
+                rel.type ===
+                'http://schemas.microsoft.com/office/2019/04/relationships/namedSheetView',
+            store: this.store,
+            parse: parseNamedSheetViewsPart,
+            errorCode: 'INVALID_NAMED_SHEET_VIEWS',
+        });
+    }
+
+    createSingleXmlCellsLoader(source: Part) {
+        return createLazySingleRelPart({
+            source,
+            ownerLabel: `Worksheet ${source.path}`,
+            relLabel: 'tableSingleCells',
+            match: (rel) => isOfficeRelType(rel.type, 'tableSingleCells'),
+            store: this.store,
+            parse: parseSingleXmlCellsPart,
+            errorCode: 'INVALID_SINGLE_XML_CELLS',
+        });
+    }
 
     private cachedPivotDefinitions: readonly PivotCacheDefinitionPart[] | undefined;
     private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
@@ -181,10 +211,8 @@ export class WorkbookRelLoader {
         return read;
     }
 
-    resolveLegacyDrawingForWorksheet(sheet: WorksheetPart): VmlDrawingPart | undefined {
-        const rId = sheet.legacyDrawing?.rId;
+    resolveLegacyDrawingForPart(source: Part, rId: string | undefined): VmlDrawingPart | undefined {
         if (rId === undefined) return undefined;
-        const source = sheet.rawPart;
         const rel = source.relationship(rId);
         if (rel?.type !== `${OFFICE_REL_NS}/vmlDrawing` || rel.targetMode === 'External')
             throw new XlsxError(
@@ -317,6 +345,34 @@ export class WorkbookRelLoader {
 
     resolveSingleChartEx(drawing: DrawingPart, rId: string): ChartExPart {
         return this.resolveChartTarget(drawing, rId, 'chartExRId', parseChartExPart);
+    }
+
+    loadChartDrawing(chart: ChartPart): ChartDrawingPart | undefined {
+        if (!this.store.hasCached(parseChartPart, chart.path, chart))
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                'Expected an ordinary chart from this workbook',
+                { path: chart.path },
+            );
+        const rId = chart.userShapesRId;
+        if (rId === undefined) return undefined;
+        const rel = chart.rawPart.relationship(rId);
+        if (!rel || !isOfficeRelType(rel.type, 'chartUserShapes') || rel.targetMode === 'External')
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Expected internal chartUserShapes relationship ${JSON.stringify(rId)} in ${chart.path}`,
+                { path: chart.path },
+            );
+        const target = chart.rawPart.resolveRel(rId);
+        if (!target) {
+            const path = chart.rawPart.resolveRelTarget(rId) ?? chart.path;
+            throw new DrawingMlError(
+                'INVALID_CHART',
+                `Missing chart drawing ${path} for ${JSON.stringify(rId)} in ${chart.path}`,
+                { path },
+            );
+        }
+        return this.store.load(target, parseChartDrawingPart);
     }
 
     readonly loadChartStyle = this.createChartStyleLoader('chartStyle', parseChartStylePart);

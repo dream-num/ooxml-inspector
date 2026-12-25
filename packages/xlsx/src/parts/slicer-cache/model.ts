@@ -9,8 +9,7 @@ export interface SlicerCacheDefinitionPart extends XmlPartModel {
     readonly sourceName: string;
     readonly uid: string | undefined;
     readonly pivotTables: readonly SlicerCachePivotTable[];
-    // OLAP 仅标记来源，成员与层级可通过 xmlDocument() 查询。
-    readonly data: TabularSlicerCache | { readonly type: 'olap' } | undefined;
+    readonly data: TabularSlicerCache | OlapSlicerCache | undefined;
     readonly extLst: readonly SlicerCacheExtension[];
 }
 
@@ -68,7 +67,70 @@ export interface TableSlicerCacheExtension extends SlicerCacheSortOptions {
     readonly extLst: readonly UnknownExtension[];
 }
 
+/** OLAP 切片器的成员引用。p 从直接父成员开始，按原序列出祖先。 @public */
+export interface OlapSlicerCacheMember {
+    readonly n: string;
+    readonly p: readonly { readonly n: string }[];
+}
+
+/** 一个范围内的缓存成员。c 为标题，nd 为无数据标记。 @public */
+export interface OlapSlicerCacheItem extends OlapSlicerCacheMember {
+    readonly c: string | undefined;
+    readonly nd: boolean | undefined;
+}
+
+/** 缓存的 OLAP 层级。count 为层级成员总数，文件可以只缓存部分范围。 @public */
+export interface OlapSlicerCacheLevel {
+    readonly uniqueName: string;
+    readonly sourceCaption: string | undefined;
+    readonly count: number;
+    readonly sortOrder: 'natural' | 'ascending' | 'descending' | undefined;
+    readonly crossFilter: SlicerCacheCrossFilter | undefined;
+    readonly ranges:
+        | readonly {
+              readonly startItem: number;
+              readonly i: readonly OlapSlicerCacheItem[];
+          }[]
+        | undefined;
+}
+
+/**
+ * OLAP 切片器缓存（[MS-XLSX] §2.6.80）。层级与选中项单独保留。
+ * 若必需的容器只有替代分支而无直接声明，对应字段为 undefined，分支见部件 XML Tree。
+ * @public
+ */
+export interface OlapSlicerCache {
+    readonly type: 'olap';
+    readonly pivotCacheId: number;
+    readonly levels:
+        | { readonly count: number | undefined; readonly items: readonly OlapSlicerCacheLevel[] }
+        | undefined;
+    readonly selections:
+        | { readonly count: number | undefined; readonly items: readonly OlapSlicerCacheMember[] }
+        | undefined;
+    readonly extLst: readonly UnknownExtension[];
+}
+
+/** x15 附加透视表引用。独立于根下的 pivotTables，不查找关联目标。 @public */
+export interface SlicerCachePivotTablesExtension {
+    readonly type: 'slicerCachePivotTables';
+    readonly uri: string;
+    readonly pivotTables: readonly SlicerCachePivotTable[];
+}
+
+/** x15 隐藏无数据项的声明。根计数为层级数，层级的计数为隐藏项数。 @public */
+export interface SlicerCacheHideItemsWithNoDataExtension {
+    readonly type: 'slicerCacheHideItemsWithNoData';
+    readonly uri: string;
+    readonly count: number | undefined;
+    readonly items: readonly { readonly uniqueName: string; readonly count: number }[];
+}
+
 /** 缓存根节点扩展。
  * @public
  */
-export type SlicerCacheExtension = UnknownExtension | TableSlicerCacheExtension;
+export type SlicerCacheExtension =
+    | UnknownExtension
+    | TableSlicerCacheExtension
+    | SlicerCachePivotTablesExtension
+    | SlicerCacheHideItemsWithNoDataExtension;

@@ -174,13 +174,20 @@ export class FWorksheet {
 
         this.parts = {
             worksheet: part,
+            namedSheetViews: relLoader.createNamedSheetViewsLoader(part.rawPart),
             tables: () => this.entities.tables(),
+            singleXmlCells: relLoader.createSingleXmlCellsLoader(this.rawPart),
             pivotTables: () => this.loadPivotTables(),
             queryTables: () => this.loadQueryTables(),
             comments: () => this.loadComments(),
             threadedComments: () => this.loadThreadedComments(),
             drawing: () => this.loadDrawingPart(),
-            legacyDrawing: () => relLoader.resolveLegacyDrawingForWorksheet(part),
+            legacyDrawing: () =>
+                relLoader.resolveLegacyDrawingForPart(part.rawPart, part.legacyDrawing?.rId),
+            drawingHF: () =>
+                part.drawingHF && relLoader.resolveDrawingForPart(part.rawPart, part.drawingHF.rId),
+            legacyDrawingHF: () =>
+                relLoader.resolveLegacyDrawingForPart(part.rawPart, part.legacyDrawingHF?.rId),
             charts: () => this.loadChartParts(),
             slicers: () => this.loadSlicers(),
             timelines: relLoader.createTimelinesLoader(part),

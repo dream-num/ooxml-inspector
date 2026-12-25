@@ -40,12 +40,12 @@ export function readWorksheetExtensions(
         isSpreadsheetNs,
         'INVALID_WORKSHEET',
         path,
-        (reader, _tag, uri) => {
+        (reader, extTag, uri) => {
             if (!uri) return undefined;
             switch (uri.toUpperCase()) {
                 case CONDITIONAL_FORMATTINGS_URI:
                     return readSingleChild(reader, X14, 'conditionalFormattings', path, () =>
-                        readX14ConditionalFormattings(reader, uri, ctx),
+                        readX14ConditionalFormattings(reader, uri, ctx, extTag.namespace),
                     );
                 case DATA_VALIDATIONS_URI:
                     return readSingleChild(reader, X14, 'dataValidations', path, (tag) =>

@@ -305,8 +305,10 @@ describe('parseChartPart', () => {
         </c:chartSpace>`);
         expect(withExt.extLst).toHaveLength(2);
         expect(withExt.extLst[0]?.uri).toBe('{ABCD}');
+        if (withExt.extLst[0]?.type !== 'unknown') expect.fail('应保留未知扩展');
         expect(withExt.extLst[0]?.node.child('style', 'urn:example:c14')?.attr('val')).toBe('102');
         expect(withExt.extLst[1]?.uri).toBeUndefined();
+        if (withExt.extLst[1]?.type !== 'unknown') expect.fail('应保留未知扩展');
         expect(withExt.extLst[1]?.node.child('noUri', 'urn:example:c14')).toBeDefined();
     });
 
@@ -934,6 +936,7 @@ describe('系列、数据点与单个标签的标识扩展', () => {
         expect(result.chart.plotArea.charts[0]?.ser[0]?.extLst).toStrictEqual([
             { type: 'uniqueId', uri, val: 'custom' },
         ]);
+        if (result.extLst[0]?.type !== 'unknown') expect.fail('应保留未知扩展');
         expect(result.extLst[0]?.node.child('uniqueId', ns)?.attr('val')).toBe('custom');
     });
 
@@ -1395,4 +1398,428 @@ describe('第三方图表非标兼容与 PartDiagnostic（#178 / #177 #3）', ()
             `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}"><c:chart><c:plotArea><c:pieChart><c:dLbls><c:delete val="1"/><c:showDLblsOverMax val="1"/></c:dLbls></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
         );
     });
+});
+
+it('柱形系列保留内阴影声明，不补距离和方向', () => {
+    const part =
+        parseChartXml(`<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+ <c:chart><c:plotArea><c:barChart><c:barDir val="col"/><c:ser><c:idx val="0"/><c:order val="0"/>
+ <c:spPr><a:effectLst><a:innerShdw blurRad="114300"><a:schemeClr val="accent1"/></a:innerShdw></a:effectLst></c:spPr>
+ </c:ser><c:axId val="1"/><c:axId val="2"/></c:barChart></c:plotArea></c:chart></c:chartSpace>`);
+    expect(part.chart.plotArea.charts[0]?.ser[0]).toMatchObject({
+        spPr: {
+            effectLst: {
+                innerShdw: {
+                    blurRad: 114300,
+                    dist: undefined,
+                    dir: undefined,
+                    color: { type: 'schemeClr', val: 'accent1' },
+                },
+                outerShdw: undefined,
+            },
+        },
+    });
+});
+
+describe('图表组系列线', () => {
+    const line =
+        '<c:serLines><c:spPr><a:ln w="12700"><a:solidFill><a:srgbClr val="1255AA"/></a:solidFill></a:ln></c:spPr></c:serLines>';
+    function read(kind: 'barChart' | 'ofPieChart', lines: string, strict = false) {
+        const bar = kind === 'barChart';
+        const part =
+            parseChartXml(`<c:chartSpace xmlns:c="${strict ? DRAWINGML_CHART_STRICT_NS : DRAWINGML_CHART_NS}" xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}">
+ <c:chart><c:plotArea><c:${kind}>${bar ? '<c:barDir val="col"/>' : '<c:ofPieType val="pie"/>'}
+ <c:ser><c:idx val="0"/><c:order val="0"/></c:ser>
+ ${bar ? '' : '<c:splitType val="pos"/><c:splitPos val="1"/>'}${lines}
+ ${bar ? '<c:axId val="1"/><c:axId val="2"/>' : ''}</c:${kind}></c:plotArea></c:chart></c:chartSpace>`);
+        const plot = part.chart.plotArea.charts[0];
+        if (plot?.type !== kind) throw new Error('图表类型不符');
+        return plot;
+    }
+    it.each(['barChart', 'ofPieChart'] as const)('%s 区分省略、空声明和样式并保留顺序', (kind) => {
+        const control = read(kind, '');
+        expect(control.serLines).toStrictEqual([]);
+        const styled = read(kind, line);
+        expect(styled.serLines).toMatchObject([
+            {
+                spPr: {
+                    ln: {
+                        w: 12700,
+                        fill: { type: 'solidFill', color: { type: 'srgbClr', val: '1255AA' } },
+                    },
+                },
+            },
+        ]);
+        expect({ ...styled, serLines: [] }).toStrictEqual(control);
+        expect(read(kind, `<c:serLines/>${line}${line}`, true).serLines).toStrictEqual([
+            { spPr: undefined },
+            ...styled.serLines,
+            ...styled.serLines,
+        ]);
+    });
+    it.each(['<c:spPr/><c:spPr/>', '<c:ln/>', '<c:spPr><a:ln w="-1"/></c:spPr>'])(
+        '拒绝非法系列线子项 %s',
+        (content) => {
+            expect(() => read('barChart', `<c:serLines>${content}</c:serLines>`)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_CHART' }),
+            );
+        },
+    );
+});
+
+describe('系列负值填充', () => {
+    const uri = '{6F2FDCE9-48DA-4B69-8628-5D25D57E5C99}';
+    const ns = 'http://schemas.microsoft.com/office/drawing/2007/8/2/chart';
+    const fill = (rgb: string) => `<a:solidFill><a:srgbClr val="${rgb}"/></a:solidFill>`;
+    const payload = (body: string) =>
+        `<x:invertSolidFillFmt><x:spPr>${body}</x:spPr></x:invertSolidFillFmt>`;
+    const ext = (body: string, id = uri) =>
+        `<c:extLst><c:ext uri="other"/><c:ext uri="${id}">${body}</c:ext></c:extLst>`;
+    function wrap(body: string, plot = 'barChart') {
+        return `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:a="${DRAWINGML_MAIN_NS}" xmlns:x="${ns}"><c:chart><c:plotArea><c:${plot}>
+        ${plot.startsWith('bar') ? '<c:barDir val="col"/>' : ''}
+        <c:ser><c:idx val="0"/><c:order val="0"/>${body}</c:ser>
+        ${plot === 'pieChart' ? '' : '<c:axId val="1"/><c:axId val="2"/>'}
+        </c:${plot}></c:plotArea></c:chart></c:chartSpace>`;
+    }
+    it.each(['barChart', 'bar3DChart', 'bubbleChart'])(
+        '独立读取 %s 的反转开关、常规填充和负值填充',
+        (plot) => {
+            const body = `<c:spPr>${fill('336699')}</c:spPr><c:invertIfNegative val="1"/>`;
+            const ser = parseChartXml(
+                wrap(body + ext(payload(fill('CC2233')), uri.toLowerCase()), plot),
+            ).chart.plotArea.charts[0]?.ser[0];
+            expect(ser).toMatchObject({
+                invertIfNegative: true,
+                spPr: { fill: { color: { val: '336699' } } },
+                extLst: [
+                    { type: 'unknown', uri: 'other' },
+                    {
+                        type: 'invertSolidFillFmt',
+                        uri: uri.toLowerCase(),
+                        spPr: { fill: { type: 'solidFill', color: { val: 'CC2233' } } },
+                    },
+                ],
+            });
+            expect(
+                parseChartXml(wrap(body, plot)).chart.plotArea.charts[0]?.ser[0]?.extLst,
+            ).toEqual([]);
+        },
+    );
+    it('其他系列、数据点和未知 URI 仍保留原节点', () => {
+        const point = `<c:dPt><c:idx val="0"/>${ext('<x:other/>')}</c:dPt>`;
+        const ser = parseChartXml(wrap(point + ext('<x:other/>'), 'pieChart')).chart.plotArea
+            .charts[0]?.ser[0];
+        expect(ser).toMatchObject({
+            dPts: [{ extLst: [{ type: 'unknown' }, { type: 'unknown', uri }] }],
+            extLst: [{ type: 'unknown' }, { type: 'unknown', uri }],
+        });
+        expect(
+            parseChartXml(wrap(ext(payload(fill('FF9900')), 'other'))).chart.plotArea.charts[0]
+                ?.ser[0]?.extLst[1]?.type,
+        ).toBe('unknown');
+    });
+    it.each([
+        '',
+        '<x:other/>',
+        '<x:invertSolidFillFmt/>',
+        payload(''),
+        payload('<a:noFill/>'),
+        payload(fill('CC2233')) + payload(fill('FF9900')),
+        payload(fill('CC2233')).replaceAll('x:spPr', 'c:spPr'),
+    ])('拒绝非法负值填充 %s', (body) => expectChartError(wrap(ext(body))));
+});
+
+describe('系列的筛选标题', () => {
+    const uri = '{02D57815-91ED-43cb-92C2-25804820EDAC}';
+    const ns = 'http://schemas.microsoft.com/office/drawing/2012/chart';
+    const ext = (xml: string) => `<c:ext uri="${uri}">${xml}</c:ext>`;
+    const list = (body: string) => `<c:extLst>${body}</c:extLst>`;
+    const formula = (v: string) =>
+        list(ext(`<x:formulaRef><x:sqref>${v}</x:sqref></x:formulaRef>`));
+    function chart(body: string, plot = 'barChart') {
+        return `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:x="${ns}"><c:chart><c:plotArea><c:${plot}>${plot === 'barChart' ? '<c:barDir val="col"/>' : '<c:grouping val="standard"/>'}<c:ser><c:idx val="0"/><c:order val="0"/>${list(body)}</c:ser><c:axId val="1"/><c:axId val="2"/></c:${plot}></c:plotArea></c:chart></c:chartSpace>`;
+    }
+    const title = (body: string) =>
+        `<x:filteredSeriesTitle><x:tx>${body}</x:tx></x:filteredSeriesTitle>`;
+    const category = (body: string) =>
+        `<x:filteredCategoryTitle><x:cat>${body}</x:cat></x:filteredCategoryTitle>`;
+    const cache =
+        '<c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>#REF!</c:v></c:pt></c:strCache>';
+    it.each(['barChart', 'lineChart'])(
+        '按同一 URI 下的子元素区分 %s 标题并保留损坏的引用',
+        (plot) => {
+            const v = plot === 'barChart' ? '#REF!' : 'Data!#REF!';
+            const xml =
+                ext(title(`<c:strRef>${formula(v)}${cache}</c:strRef>`)) +
+                ext(category(`<c:strRef>${formula('#REF!')}</c:strRef>`));
+            const ser = parseChartXml(chart(xml, plot)).chart.plotArea.charts[0]?.ser[0];
+            expect(ser).toMatchObject({
+                tx: undefined,
+                cat: undefined,
+                extLst: [
+                    {
+                        type: 'filtering',
+                        uri,
+                        children: [
+                            {
+                                type: 'filteredSeriesTitle',
+                                tx: {
+                                    type: 'strRef',
+                                    strRef: {
+                                        f: undefined,
+                                        extLst: [{ children: [{ type: 'formulaRef', sqref: v }] }],
+                                        strCache: { pts: [{ idx: 0, v: '#REF!' }] },
+                                    },
+                                },
+                            },
+                        ],
+                    },
+                    {
+                        type: 'filtering',
+                        uri,
+                        children: [
+                            {
+                                type: 'filteredCategoryTitle',
+                                cat: {
+                                    type: 'strRef',
+                                    strRef: {
+                                        strCache: undefined,
+                                        extLst: [{ children: [{ sqref: '#REF!' }] }],
+                                    },
+                                },
+                            },
+                        ],
+                    },
+                ],
+            });
+        },
+    );
+    it('分类的字面量、普通与扩展引用并存，保留未知扩展子元素', () => {
+        const body = [
+            '<c:strLit/>',
+            '<c:numLit/>',
+            '<c:multiLvlStrRef><c:f>A</c:f><c:multiLvlStrCache/></c:multiLvlStrRef>',
+            `<c:strRef><c:f>B</c:f>${cache}${list(ext('<x:other/><x:formulaRef><x:sqref> C </x:sqref></x:formulaRef>'))}</c:strRef>`,
+        ]
+            .map((v) => category(v))
+            .join('');
+        const value = parseChartXml(chart(ext(body).replaceAll(uri, uri.toUpperCase()))).chart
+            .plotArea.charts[0]?.ser[0]?.extLst[0];
+        expect(value).toMatchObject({
+            uri: uri.toUpperCase(),
+            children: [
+                { cat: { type: 'strLit' } },
+                { cat: { type: 'numLit' } },
+                { cat: { multiLvlStrRef: { f: 'A', multiLvlStrCache: {} } } },
+                {
+                    cat: {
+                        strRef: {
+                            f: 'B',
+                            extLst: [
+                                {
+                                    children: [
+                                        { type: 'unknown' },
+                                        { type: 'formulaRef', sqref: ' C ' },
+                                    ],
+                                },
+                            ],
+                        },
+                    },
+                },
+            ],
+        });
+    });
+
+    it('保留同一扩展中的其他载荷、字面量和普通引用', () => {
+        const body = ext(
+            `<x:datalabelsRange/>${title('<c:v>name</c:v>')}${category('<c:numRef><c:f>Data!$A$1</c:f></c:numRef>')}`,
+        );
+        const value = parseChartXml(chart(body)).chart.plotArea.charts[0]?.ser[0]?.extLst[0];
+        expect(value).toMatchObject({
+            children: [
+                { type: 'unknown', node: { name: 'datalabelsRange' } },
+                { type: 'filteredSeriesTitle', tx: { type: 'v', v: 'name' } },
+                {
+                    type: 'filteredCategoryTitle',
+                    cat: { type: 'numRef', numRef: { f: 'Data!$A$1' } },
+                },
+            ],
+        });
+    });
+    it.each([
+        '<x:filteredSeriesTitle/>',
+        title(''),
+        title('<c:strRef/>'),
+        title('<c:strRef><c:f/><c:extLst/><c:strCache/></c:strRef>'),
+        category('<c:v/>'),
+        title('<c:v/><c:v/>'),
+        title(`<c:strRef>${list(ext('<x:formulaRef/>'))}</c:strRef>`),
+        category('<c:strRef><c:f/><c:f/></c:strRef>'),
+    ])('拒绝非法筛选标题 %s', (body) => expectChartError(chart(ext(body))));
+});
+
+describe('柱形图和条形图筛选系列', () => {
+    const uri = '{02D57815-91ED-43cb-92C2-25804820EDAC}';
+    const ext = (body: string) => `<c:extLst><c:ext uri="${uri}">${body}</c:ext></c:extLst>`;
+    const formula = (f: string) => ext(`<x:formulaRef><x:sqref>${f}</x:sqref></x:formulaRef>`);
+    const ids = '<c:idx val="2"/><c:order val="2"/>';
+    const wrap = (body: string) =>
+        `<x:filteredBarSeries><x:ser>${body}</x:ser></x:filteredBarSeries>`;
+    function xml(body: string, plot = 'barChart', strict = false) {
+        const p = strict ? 's' : 'c';
+        return `<${p}:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:s="${DRAWINGML_CHART_STRICT_NS}" xmlns:x="http://schemas.microsoft.com/office/drawing/2012/chart"><${p}:chart><${p}:plotArea><${p}:${plot}><${p}:barDir val="col"/><${p}:ser><${p}:idx val="0"/><${p}:order val="0"/></${p}:ser><${p}:ser><${p}:idx val="1"/><${p}:order val="1"/></${p}:ser><${p}:axId val="1"/><${p}:axId val="2"/><${p}:extLst><${p}:ext uri="unknown"/><${p}:ext uri="${uri}">${body}</${p}:ext></${p}:extLst></${p}:${plot}></${p}:plotArea></${p}:chart></${p}:chartSpace>`;
+    }
+    it.each(['barChart', 'bar3DChart'])('保留 %s 筛选系列及同 URI 的其他子元素', (plot) => {
+        const tx = `<c:tx><c:strRef>${formula('Report!$C$1')}<c:strCache><c:pt idx="0"><c:v>Forecast</c:v></c:pt></c:strCache></c:strRef></c:tx>`;
+        const val = `<c:val><c:numRef>${formula('Report!$C$2:$C$3')}<c:numCache><c:pt idx="0"><c:v>50</c:v></c:pt><c:pt idx="1"><c:v>60</c:v></c:pt></c:numCache></c:numRef></c:val>`;
+        const result = parseChartXml(xml(`<x:other/>${wrap(ids + tx + val)}`, plot)).chart.plotArea
+            .charts[0];
+        const control = parseChartXml(xml('', plot).replace(/<c:extLst>.*<\/c:extLst>/, '')).chart
+            .plotArea.charts[0];
+        expect(control).toMatchObject({ extLst: [] });
+        expect(result?.ser).toStrictEqual(control?.ser);
+        expect(result).toMatchObject({
+            ser: [{ idx: 0 }, { idx: 1 }],
+            extLst: [
+                { type: 'unknown' },
+                {
+                    type: 'filtering',
+                    uri,
+                    children: [
+                        { type: 'unknown', node: { name: 'other' } },
+                        {
+                            type: 'filteredBarSeries',
+                            ser: {
+                                idx: 2,
+                                order: 2,
+                                tx: {
+                                    strRef: {
+                                        extLst: [{ children: [{ sqref: 'Report!$C$1' }] }],
+                                        strCache: { pts: [{ v: 'Forecast' }] },
+                                    },
+                                },
+                                val: {
+                                    numRef: {
+                                        extLst: [{ children: [{ sqref: 'Report!$C$2:$C$3' }] }],
+                                        numCache: { pts: [{ v: '50' }, { v: '60' }] },
+                                    },
+                                },
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+    it.each([false, true])('保留筛选系列的乱序诊断，Strict=%s', (strict) => {
+        const part = parseChartXml(
+            xml(
+                wrap(`${ids}<c:val><c:numLit/></c:val><c:invertIfNegative val="0"/>`),
+                'barChart',
+                strict,
+            ),
+        );
+        expect(part.diagnostics).toMatchObject([
+            {
+                code: 'OUT_OF_ORDER_ELEMENT',
+                path: '/xl/charts/chart1.xml',
+                element: 'invertIfNegative',
+            },
+        ]);
+    });
+    it('Strict 宿主内的扩展使用 Transitional 图表词汇', () => {
+        const result = parseChartXml(
+            xml(
+                wrap(
+                    `${ids}<c:tx><c:strRef><c:f>A</c:f></c:strRef></c:tx><c:cat><c:strLit/></c:cat><c:val><c:numLit/></c:val>`,
+                ),
+                'barChart',
+                true,
+            ),
+        ).chart.plotArea.charts[0];
+        expect(result).toMatchObject({
+            extLst: [
+                { type: 'unknown' },
+                {
+                    children: [
+                        {
+                            ser: {
+                                tx: { strRef: { f: 'A' } },
+                                cat: { type: 'strLit' },
+                                val: { type: 'numLit' },
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+    it.each([
+        '<x:filteredBarSeries/>',
+        wrap(''),
+        wrap(`${ids}<c:val><c:numRef><c:extLst/><c:numCache/></c:numRef></c:val>`),
+        wrap(`${ids}<c:val><c:strLit/></c:val>`),
+        '<x:filteredBarSeries><c:ser/></x:filteredBarSeries>',
+        `<x:filteredBarSeries><x:ser>${ids}</x:ser><x:ser>${ids}</x:ser></x:filteredBarSeries>`,
+    ])('拒绝非法筛选系列 %s', (body) => expectChartError(xml(body)));
+});
+describe('图表根的透视源扩展', () => {
+    const uri = '{723bef56-08c2-4564-9609-f4cbc75e7e54}';
+    const ns = 'http://schemas.microsoft.com/office/drawing/2012/chart';
+    const options = '<x:pivotOptions><x:dropZoneFilter val="1"/></x:pivotOptions>';
+    const source = (children: string) => `<x:pivotSource>${children}</x:pivotSource>`;
+    const wrap = (children: string, direct = '', id = uri) =>
+        `<c:chartSpace xmlns:c="${DRAWINGML_CHART_NS}" xmlns:x="${ns}">${direct}<c:chart><c:plotArea><c:pieChart/></c:plotArea></c:chart><c:extLst><c:ext uri="${id}">${children}</c:ext></c:extLst></c:chartSpace>`;
+    it.each(['c', 'x'])('保留 %s 子项的透视源、选项和直接源', (prefix) => {
+        const child = source(
+            `<${prefix}:name>[Book.xlsx]表1</${prefix}:name><${prefix}:fmtId val="0"/><${prefix}:extLst/><${prefix}:extLst><${prefix}:ext uri="more"><x:more/></${prefix}:ext></${prefix}:extLst>`,
+        );
+        const part = parseChartXml(
+            wrap(
+                child + options,
+                '<c:pivotSource><c:name>Sheet!Other</c:name><c:fmtId val="1"/></c:pivotSource>',
+            ),
+        );
+        expect(part.pivotSource).toEqual({ name: 'Sheet!Other', fmtId: 1 });
+        expect(part.extLst).toMatchObject([
+            {
+                type: 'pivot',
+                uri,
+                children: [
+                    {
+                        type: 'pivotSource',
+                        name: '[Book.xlsx]表1',
+                        fmtId: 0,
+                        extensionLists: [
+                            [],
+                            [{ type: 'unknown', uri: 'more', node: { name: 'ext' } }],
+                        ],
+                        childNamespace: prefix === 'c' ? DRAWINGML_CHART_NS : ns,
+                    },
+                    { type: 'unknown', node: { name: 'pivotOptions' } },
+                ],
+            },
+        ]);
+        expect(part.xmlDocument().findFirst('pivotSource', ns)?.rawStr()).toContain(
+            '[Book.xlsx]表1',
+        );
+    });
+    it('只有选项时不推断源，其他 URI 保留原节点', () => {
+        const part = parseChartXml(wrap(options));
+        expect(part.pivotSource).toBeUndefined();
+        expect(part.extLst).toMatchObject([
+            { type: 'pivot', children: [{ type: 'unknown', node: { name: 'pivotOptions' } }] },
+        ]);
+        expect(parseChartXml(wrap(source(''), '', 'other')).extLst[0]?.type).toBe('unknown');
+    });
+    it.each([
+        '',
+        '<x:name/>',
+        '<x:fmtId val="0"/><x:name/>',
+        '<x:name/><c:fmtId val="0"/>',
+        '<x:name/><x:fmtId/>',
+        '<x:name/><x:fmtId val="-1"/>',
+        '<x:name/><x:name/><x:fmtId val="0"/>',
+    ])('拒绝非法扩展源 %s', (body) => expectChartError(wrap(source(body))));
 });

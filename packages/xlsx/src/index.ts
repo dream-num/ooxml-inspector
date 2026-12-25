@@ -8,6 +8,15 @@ export type {
     ChartAxisScaling,
     ChartBandFormat,
     ChartBarSeries,
+    ChartBarPlotExtension,
+    ChartFilteredBarSeries,
+    ChartInvertSolidFillExtension,
+    ChartPointExtension,
+    ChartFilteredReferenceExtension,
+    ChartFilteredCategory,
+    ChartFilteredValues,
+    ChartFilteredSerTx,
+    ChartSeriesFilterExtension,
     ChartBubbleSeries,
     ChartBuiltInUnit,
     ChartDataDisplayOptions16Extension,
@@ -74,11 +83,19 @@ export type {
     ChartNumVal,
     ChartPageMargins,
     ChartPageSetup,
+    ChartDrawingAlternatives,
+    ChartDrawingAnchor,
+    ChartDrawingAnchorEntry,
+    ChartDrawingMarker,
+    ChartDrawingObject,
+    ChartDrawingPart,
+    ChartDrawingShape,
     ChartPart,
     ChartPieSeries,
     ChartPictureOptions,
     ChartPivotFormat,
     ChartPivotSource,
+    ChartSpaceExtension,
     ChartPlot,
     ChartPlotArea,
     ChartPrintSettings,
@@ -129,7 +146,11 @@ export type {
     DrawingCreationIdExtension,
     DrawingCustomGeometry,
     DrawingDashStop,
+    DrawingBlur,
     DrawingEffectList,
+    DrawingEffectContainer,
+    DrawingEffectNode,
+    DrawingFillOverlay,
     DrawingEmbeddedWavAudioFile,
     DrawingExtension,
     DrawingFill,
@@ -160,7 +181,10 @@ export type {
     DrawingPictureLocks,
     DrawingShapeLocks,
     DrawingNonVisualProps,
+    DrawingInnerShadow,
+    DrawingReflection,
     DrawingOuterShadow,
+    DrawingPresetShadow,
     DrawingPath2D,
     DrawingPathCommand,
     DrawingPoint2D,
@@ -168,11 +192,13 @@ export type {
     DrawingRelativeRect,
     DrawingShape3D,
     DrawingShapeProperties,
+    DrawingShapePropertiesExtension,
     DrawingShapeStyle,
     DrawingSize2D,
     DrawingSoftEdge,
     DrawingStretchInfo,
     DrawingStyleMatrixReference,
+    DrawingPresetTextWarp,
     DrawingTextAutofit,
     DrawingTextBody,
     DrawingTextBodyPr,
@@ -194,6 +220,7 @@ export type {
     DrawingTileInfo,
     DrawingTransform2D,
     DrawingUseLocalDpiExtension,
+    DrawingSvgBlipExtension,
     ExtraColorScheme,
     FontCollection,
     SchemeColorVal,
@@ -280,10 +307,34 @@ export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type {
     Connection,
     ConnectionsPart,
+    ConnectionDbPr,
+    ConnectionOlapPr,
+    ConnectionWebPr,
+    ConnectionWebTables,
+    ConnectionWebTable,
+    ConnectionParameters,
+    ConnectionParameter,
     ConnectionTextPr,
     ConnectionTextFields,
     ConnectionTextField,
 } from './parts/connections/model.js';
+export type {
+    XmlMapsPart,
+    XmlMapSchema,
+    XmlMap,
+    XmlMapDataBinding,
+    SingleXmlCellsPart,
+    SingleXmlCell,
+    XmlCellPr,
+    XmlPr,
+} from './parts/xml-maps/model.js';
+export type {
+    FeaturePropertyBagsPart,
+    FeaturePropertyBag,
+    FeatureProperty,
+    FeaturePropertyValue,
+} from './parts/feature-property-bags/index.js';
+export type { XfExtension, DxfExtension } from './parts/styles/complements.js';
 export type {
     ChartsheetPageSetup,
     ChartsheetPart,
@@ -345,6 +396,7 @@ export type {
     OleLink,
 } from './parts/external-links/index.js';
 export type {
+    RichValueBlockExtension,
     DynamicArrayPropertiesExtension,
     FutureMetadata,
     FutureMetadataBlock,
@@ -354,8 +406,27 @@ export type {
     MetadataRecord,
     MetadataType,
 } from './parts/metadata/index.js';
+export type {
+    MetadataStringIndex,
+    MdxTuple,
+    MdxSet,
+    MdxMemberProperty,
+    MdxKpi,
+    MdxRecord,
+    MdxMetadata,
+} from './parts/metadata/mdx.js';
+export type {
+    NamedSheetViewsPart,
+    NamedSheetView,
+    NsvFilter,
+    NsvColumnFilter,
+    NsvSortRule,
+    NsvSortRules,
+    NsvSortCondition,
+} from './parts/named-sheet-views/model.js';
 export type { Person, PersonsPart } from './parts/persons/index.js';
 export type {
+    CacheVersionInfoExtension,
     DataSourceCleanExtension,
     PivotCacheDefinitionPart,
     X14PivotCacheDefinitionExtension,
@@ -372,6 +443,29 @@ export type {
     PivotSharedItems,
 } from './parts/pivot-cache-definition/index.js';
 export type {
+    PivotCacheHierarchy,
+    PivotCacheKpi,
+    PivotDimension,
+    PivotMeasureGroup,
+    PivotMeasureDimensionMap,
+    X15CachedUniqueNamesExtension,
+    PivotGroupLevel,
+    PivotLevelGroup,
+    X14CacheHierarchyExtension,
+    X15CacheHierarchyExtension,
+} from './parts/pivot-cache-definition/olap.js';
+export type {
+    PivotTupleCache,
+    PivotTupleSet,
+    PivotTupleEntry,
+} from './parts/pivot-cache-definition/tuple-cache.js';
+export type {
+    PivotCalculatedMember,
+    X14CalculatedMemberExtension,
+    X15CalculatedMemberExtension,
+    X14TupleSet,
+} from './parts/pivot-cache-definition/calculated-members.js';
+export type {
     PivotCacheRecord,
     PivotCacheRecordItem,
     PivotCacheRecordsPart,
@@ -387,6 +481,12 @@ export type {
     SlicerCacheCrossFilter,
     SlicerCacheSortOptions,
     TabularSlicerCache,
+    OlapSlicerCache,
+    OlapSlicerCacheLevel,
+    OlapSlicerCacheItem,
+    OlapSlicerCacheMember,
+    SlicerCachePivotTablesExtension,
+    SlicerCacheHideItemsWithNoDataExtension,
     TableSlicerCacheExtension,
     SlicerCacheExtension,
 } from './parts/slicer-cache/model.js';
@@ -405,6 +505,7 @@ export type {
     TimelinePivotCacheDefinitionExtension,
 } from './parts/timelines/references.js';
 export type { SlicersPart, Slicer } from './parts/slicers/index.js';
+export type { DrawingHF } from './parts/shared/drawing-hf.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export { richTextToPlainText } from './parts/shared/rich-text.js';
 export type {
@@ -476,10 +577,19 @@ export type {
     PivotConditionalFormat,
     PivotChartFormat,
 } from './parts/pivot-table/formats.js';
+export type {
+    PivotHierarchy,
+    PivotMembers,
+    PivotMemberProperty,
+    PivotHierarchiesUsage,
+    X14PivotHierarchyExtension,
+} from './parts/pivot-table/hierarchies.js';
 export type { PivotArea, PivotAreaReference } from './parts/shared/pivot-area.js';
 export type {
     PivotAllocationMethod,
     PivotTableDefinition16Extension,
+    PivotFieldListActiveTabTopLevelEntity,
+    X15PivotTableUISettingsExtension,
     PivotTableExtension,
     X14PivotTableDefinitionExtension,
     PivotLocation,
@@ -509,8 +619,9 @@ export type {
 } from './parts/threaded-comments/index.js';
 export type {
     VmlClientData,
+    VmlClientDataItem,
     VmlDrawingPart,
-    VmlNoteItem,
+    VmlImageData,
     VmlShape,
 } from './parts/vml-drawing/index.js';
 export type {
@@ -520,7 +631,9 @@ export type {
     CustomWorkbookView,
     DefinedName,
     ExternalReferenceRef,
+    FileRecoveryPr,
     FileSharing,
+    FunctionGroups,
     FileVersion,
     PivotCacheRef,
     RefMode,

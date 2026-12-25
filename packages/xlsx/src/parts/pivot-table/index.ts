@@ -39,9 +39,18 @@ import type { PivotFilters } from './filters.js';
 import { readChartFormats, readConditionalFormats, readFormats } from './formats.js';
 import type { PivotChartFormat, PivotConditionalFormat, PivotFormat } from './formats.js';
 
+import {
+    type PivotHierarchiesUsage,
+    type PivotHierarchy,
+    readHierarchiesUsage,
+    readPivotHierarchies,
+} from './hierarchies.js';
+
 export type {
     PivotAllocationMethod,
     PivotTableDefinition16Extension,
+    PivotFieldListActiveTabTopLevelEntity,
+    X15PivotTableUISettingsExtension,
     PivotTableExtension,
     X14PivotTableDefinitionExtension,
 } from './extensions.js';
@@ -154,6 +163,11 @@ export interface PivotTablePart extends XmlPartModel {
     readonly chartFormats:
         | { readonly count: number | undefined; readonly items: readonly PivotChartFormat[] }
         | undefined;
+    readonly pivotHierarchies:
+        | { readonly count: number | undefined; readonly items: readonly PivotHierarchy[] }
+        | undefined;
+    readonly rowHierarchiesUsage: PivotHierarchiesUsage | undefined;
+    readonly colHierarchiesUsage: PivotHierarchiesUsage | undefined;
     readonly extLst: readonly PivotTableExtension[];
 }
 
@@ -170,7 +184,7 @@ export interface PivotLocation {
     readonly colPageCount: number | undefined;
 }
 
-// 未建模的可选区块仍参与顺序和基数检查，原文可从 Part XML Tree 查询。
+// 透视表定义的各直接子元素至多出现一次。
 const ORDER = [
     'location',
     'pivotFields',
@@ -240,6 +254,9 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
         let chartFormats: PivotTablePart['chartFormats'];
         let extLst: readonly PivotTableExtension[] = [];
         let filters: PivotFilters | undefined;
+        let pivotHierarchies: PivotTablePart['pivotHierarchies'];
+        let rowHierarchiesUsage: PivotHierarchiesUsage | undefined;
+        let colHierarchiesUsage: PivotHierarchiesUsage | undefined;
         let last = -1;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) return;
@@ -284,6 +301,15 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
                         extLst: readFieldExtensions(r, field, path),
                     }));
                     break;
+                case 'pivotHierarchies':
+                    pivotHierarchies = readPivotHierarchies(r, child, path);
+                    break;
+                case 'rowHierarchiesUsage':
+                    rowHierarchiesUsage = readHierarchiesUsage(r, child, path);
+                    break;
+                case 'colHierarchiesUsage':
+                    colHierarchiesUsage = readHierarchiesUsage(r, child, path);
+                    break;
                 case 'pivotTableStyleInfo':
                     pivotTableStyleInfo = readStyle(child, path);
                     checkLeaf(r, child, path);
@@ -298,7 +324,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
                     chartFormats = readChartFormats(r, child, path);
                     break;
                 case 'extLst':
-                    extLst = readPivotTableExtensions(r, path);
+                    extLst = readPivotTableExtensions(r, path, root.namespace, child.namespace);
                     break;
                 case 'filters':
                     filters = readPivotFilters(r, child, path, ctx);
@@ -324,7 +350,10 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
             formats,
             conditionalFormats,
             chartFormats,
+            pivotHierarchies,
             filters,
+            rowHierarchiesUsage,
+            colHierarchiesUsage,
             extLst,
         };
     });

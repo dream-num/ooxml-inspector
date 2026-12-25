@@ -27,7 +27,7 @@ flowchart TB
 
 - **Part Model（`src/parts/*`）**：单遍流式读取单个 PresentationML Part，1:1 忠实保留声明与省略态（`undefined`）；常规子元素保持纯只读数据不持有 `XmlNode`，未建模 `<p:extLst>` 条目以独立 `XmlNode`（`UnknownExtension`）无损保留；每个 Part 级模型实现 `XmlPartModel`，提供非致命规范诊断 `diagnostics` 与懒解析缓存的 `xmlDocument()`。
 - **Facade（`src/facade/*`）**：由 `FPresentation` 经 `officeDocument` 定位主 Part，补全起始页码并提供条目元信息。访问具体幻灯片时才解析关系并创建 `FSlide`。画布对象门面按幻灯片根的 Strict / Transitional 变体展开兼容分支，保留组合层级，提供形状文本和按需关系解引用。通过 `.parts` 下钻所属 Part、备注页、版式、母版、主题与关联图表。
-- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如自定义数据列表 `custDataLst` 和非常规位置的 `<mc:AlternateContent>`）。
+- **XML Tree 与 OPC**：经 `xmlDocument()`、`rawPart`、`rawPackage` 无损下钻未建模区块（如非常规位置的 `<mc:AlternateContent>`）。
 
 ## 2. Part Model 按需加载与缓存
 
@@ -35,6 +35,9 @@ flowchart TB
 | --- | --- | --- | --- |
 | `ppt/presentation.xml` | `PresentationPart` | `pres.parts.presentation` | `openPresentation()` 时经根关系 `officeDocument` 流式解析 |
 | `ppt/presProps.xml` | `PresentationPropertiesPart` | `pres.parts.presentationProperties()` | 首次调用按主 Part 的 `presProps` 关系加载 |
+| `ppt/comments/comment*.xml` | `LegacyCommentsPart` | `slide.parts.legacyComments()` | 按需沿当前页的 comments 关系读取 |
+| `ppt/commentAuthors.xml` | `LegacyCommentAuthorsPart` | `pres.parts.legacyCommentAuthors()` | 按需沿主 Part 的 commentAuthors 关系读取 |
+| `ppt/tags/tag*.xml` | `TagsPart` | `pres.parts.tags(source, rId)` | 按声明所在部件和关系 ID 读取[用户定义标签](../../research/pptx/customer-data.md) |
 | `ppt/comments/modernComment*.xml` | `ModernCommentsPart` | `slide.parts.modernComments()` | 首次调用按幻灯片的显式引用加载，按路径复用 |
 | `ppt/authors.xml` | `AuthorsPart` | `pres.parts.authors()` | 首次调用按主 Part 的现代批注作者关系加载 |
 | `ppt/viewProps.xml` | `ViewPropertiesPart` | `pres.parts.viewProperties()` | 首次调用按主 Part 的 `viewProps` 关系加载 |
@@ -46,6 +49,7 @@ flowchart TB
 | `ppt/handoutMasters/handoutMaster*.xml` | `HandoutMasterPart` | `pres.parts.handoutMaster()` | 按需沿主 Part `handoutMasterId` 关系加载；按路径复用 |
 | `ppt/tableStyles.xml` | [`TableStylesPart`](../drawingml/main.md#7-表格样式-part) | `pres.parts.tableStyles()` | 按需沿主 Part 的单条内部 `tableStyles` 关系读取，不匹配或套用表格样式 |
 | `ppt/theme/theme*.xml` | `ThemePart` | `pres.parts.theme()` / `slide.parts.theme()` | 按需分别沿主 Part 或幻灯片母版 `theme` 关系加载（不回退、不合并 `themeOverride`）；按路径复用 |
+| `ppt/theme/themeOverride*.xml` | `ThemeOverridePart` | `slide.parts.themeOverride()` / `slide.parts.slideLayoutThemeOverride()` / `slide.parts.notesSlideThemeOverride()` / `pres.parts.chartThemeOverride(chart)` | 分别沿幻灯片、版式、备注页、普通或扩展图表的内部关系读取，不合并 |
 | `ppt/theme/theme*.xml` | `ThemePart` | `pres.parts.notesMasterTheme()` / `slide.parts.notesMasterTheme()` / `pres.parts.handoutMasterTheme()` | 按需沿对应备注或讲义母版的 `theme` 关系加载，不回退；按路径复用 |
 | `ppt/diagrams/layout*.xml` | [`DiagramLayoutPart`](../drawingml/diagrams.md) | `slide.parts.diagramLayouts()` | 按本页 `r:lo` 声明顺序按需读取 |
 | `ppt/diagrams/colors*.xml` | [`DiagramColorsPart`](../drawingml/diagrams.md) | `slide.parts.diagramColors()` | 按本页 `r:cs` 声明顺序按需读取 |
@@ -54,14 +58,19 @@ flowchart TB
 | `ppt/diagrams/data*.xml` | [`DiagramDataPart`](../drawingml/diagrams.md) | `slide.parts.diagramData()` | 按本页 `r:dm` 声明顺序按需读取，按路径复用 |
 | `ppt/charts/chart*.xml` | `ChartPart` | `slide.parts.charts()` / `frame.chart()` | 首次调用按需加载；跨页按路径复用 |
 | `ppt/charts/chartEx*.xml` | `ChartExPart` | `slide.parts.chartExs()` / `frame.chartEx()` | 首次调用按需加载；跨页按路径复用 |
+| `ppt/drawings/drawing*.xml` | `ChartDrawingPart` | `pres.parts.chartDrawing(chart)` | 仅沿普通图表的 userShapes 显式关系读取 |
+| `ppt/embeddings/*`（图表数据） | OPC `Part` | `pres.parts.chartExternalData(chart)` | 仅按普通或扩展图表的显式引用读取内部目标 |
 | `ppt/charts/style*.xml` | `ChartStylePart` | `pres.parts.chartStyle(chart)` | 普通图表或扩展图表的独立样式 |
 | `ppt/charts/colors*.xml` | `ChartColorStylePart` | `pres.parts.chartColorStyle(chart)` | 普通图表或扩展图表的独立配色 |
+| `ppt/media/*`（嵌入 SVG） | OPC `Part` | `slide.parts.embeddedSvgPictures()` | 按图片扩展声明定位，含 OLE 预览图，不读载荷 |
+| 嵌入图片（按单条关系） | OPC `Part` | `pres.parts.embeddedImage(source, rId)` | 按[图片关系的来源](../../research/pptx/embedded-images.md)定位，含母版和版式的背景与形状填充 |
 | `ppt/media/*`（嵌入图片） | OPC `Part` | `slide.parts.embeddedPictures()` | 按主图片嵌入声明定位，含 OLE 预览图，不读载荷 |
 | `ppt/media/*`（形状音视频） | OPC `Part` | `slide.parts.shapeMedia()` | 按非可视属性声明定位包内目标，不读载荷 |
+| `ppt/fonts/*` | OPC `Part` | `pres.parts.embeddedFonts()` | 按字体及字形顺序定位包内目标，不读载荷 |
 | `ppt/embeddings/*` | OPC `Part` | `slide.parts.embeddedObjects()` | 按嵌入声明定位包内目标，复用 OPC 实例，不读载荷 |
 | `docProps/core.xml` | `CoreProperties` | `pres.parts.coreProperties()` | 首次调用；`Package` 缓存 |
 
-- 演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例；列表入口（`slideMasters()`、`slideLayouts()`、`charts()`、`chartExs()`、`embeddedObjects()`、`embeddedPictures()`、`shapeMedia()`、`modernComments()`）仅在全部成功后缓存数组。
+- 演示文稿与所有单页入口按 Part 类型与 OPC 规范路径共享成功解析的实例；列表入口（`slideMasters()`、`slideLayouts()`、`embeddedFonts()`、`charts()`、`chartExs()`、`embeddedObjects()`、`embeddedPictures()`、`embeddedSvgPictures()`、`shapeMedia()`、`modernComments()`）仅在全部成功后缓存数组。
 - 单条关系按 Strict / Transitional 类型匹配（[图表样式与配色](../../research/pptx/chart-relationships.md)分别接受 2011 与 2012 两种关系地址，ChartEx 与现代批注作者分别固定匹配 `http://schemas.microsoft.com/office/2014/relationships/chartEx` 与 `http://schemas.microsoft.com/office/2018/10/relationships/authors`）；缺少匹配关系或前置 Part 时缓存并返回 `undefined`，前置加载、关系解析或目标解析失败均不缓存失败结果（可重试）。
 - Facade 层公开契约、页码/隐藏语义、MCE 展开清单与对象关系解引用见 [Facade 专项设计](./facade.md)。
 
@@ -80,8 +89,11 @@ flowchart TB
 - 扩展参考线：根级 `extLst` 按[宿主和 URI](../../research/pptx/guides.md)识别 `sldGuideLst` 与 `notesGuideLst`。GUID 忽略大小写匹配，返回原大小写。每项要求唯一对应的 p15 载荷，内部颜色和扩展子项按 MS-PPTX §5.2 使用 Transitional 命名空间。未知扩展和引用条目内扩展仍为 `UnknownExtension`；
 - `GuideListExtension.guide` 保留空列表与声明顺序，每条须有无符号整数标识和颜色。正文要求标识在列表内唯一，XSD 未约束，PowerPoint [可打开重复标识并在重存时重新编号](../../research/pptx/guides.md#边界输入读取与重存)。按第 2 级保留重复标识，不补默认值，不合并视图属性中的参考线；
 - [节列表](../../research/pptx/sections.md)：`PresentationExtension` 按根级 URI 识别 `sectionLst`，保留节顺序和节内页标识顺序。每节的 `sldIdLst` 可以为空，不检查数字标识是否指向现有页，不补齐或重新分配页面。节内扩展区分省略与空列表。根据[重存实测](../../research/pptx/sections.md#边界输入读取与重存)，保留空名称与同名节。按第 4 级拒绝缺名称、缺 GUID、重复 GUID 及同一节列表内重复的页标识。GUID 按 token 去除首尾空白，忽略大小写判重。含小写十六进制字母时按第 3 级保留原大小写，向演示文稿记录 `INVALID_VALUE` 及原始属性；
+- [嵌入字体](../../research/pptx/embedded-fonts.md)：`embeddedFontLst` 省略为 `undefined`，显式空列表为 `[]`。保留字体属性、字形关系 ID 和重复声明，不依据嵌入或子集开关增删条目。
+- [自定义数据列表](../../research/pptx/customer-data.md)：`PresentationPart`、`CommonSlideData` 和 `NonVisualAppProps` 分别保留自身的 `custDataLst`。省略时为 `undefined`，空列表保留对象。`custData` 按顺序保留重复引用，`tags` 单独保留。解析时不检查目标。
 - [自定义放映](../../research/pptx/custom-shows.md)：`custShowLst` 省略为 `undefined`，显式空列表为 `[]`。每项必须声明名称、编号和 `sldLst`，允许空名称和空页列表。放映定义中的 `extLst` 同样区分省略和空列表，不接受 `mod`。正文建议编号唯一，XSD 未约束编号和名称唯一性。因[重复编号或完全同名会提示修复](../../research/pptx/custom-shows.md#边界输入读取与重存)，按第 4 级拒绝这两种情况。名称按原文比较。幻灯片关系 ID 按宿主命名空间读取，拒绝空白值，保留声明顺序和重复引用。不检查目标页或 `showPr` 引用有效性；
-- 未建模可选区块（`smartTags`、`embeddedFontLst`、`photoAlbum`、`custDataLst`、`kinsoku`、`modifyVerifier`）：解析时校验顺序与单次出现约束后跳过，调用方可通过 `xmlDocument()` 无损读取；
+- [相册设置](../../research/pptx/presentation.md#相册设置)：`PresentationPart.photoAlbum` 分别保留黑白和题注开关、布局、边框与扩展列表。省略属性不补默认值，不由设置推断照片或幻灯片。
+- 未建模可选区块（`smartTags`、`kinsoku`、`modifyVerifier`）：解析时校验顺序与单次出现约束后跳过，调用方可通过 `xmlDocument()` 无损读取；
 - **第 3 级第三方兼容（[桌面 PowerPoint 16 实测](../../research/pptx/presentation.md#边界输入读取与重存)）**：
   - 放行 `<p:notesMasterIdLst>` 乱序出现在 `<p:sldIdLst>` 等后续兄弟之后、`<p:extLst>` 之前（保留 `notesMasterId` 并记录 `OUT_OF_ORDER_ELEMENT` 诊断（`element: 'notesMasterIdLst'`）；仍拒绝重复出现或位于 `<p:extLst>` 之后）；
   - 放行 `<p:sldSz>` 非空非标 `type` 值（如 `type="wide"`）：`sldSz.type` 置为 `undefined` 保持公开枚举纯净，原始值记录于 `INVALID_VALUE` 诊断（`element: 'sldSz'`、`attribute: 'type'`）的 `rawValue`（空白串仍抛错）。
@@ -92,7 +104,7 @@ flowchart TB
 
 - **模型结构与省略语义**：
   - `CommonSlideData` 区分省略的 `name`（`undefined`）与显式空串 `""`，保留可选背景 `bg`、必填形状树 `spTree` 和扩展列表 `extLst`。
-  - `SlideBackground` 以 `type` 区分直接背景 `bgPr`（必填 `fill`、可选 `shadeToTitle` 和 `extLst`）与主题引用 `bgRef`（必填 `idx` 与可选 `color`），保留 `bwMode` 省略态，不解析主题样式矩阵。直接背景的 `effectLst` 复用[绘图效果列表](../drawingml/main.md#4-填充线条图片效果与-3d)，保留发光、外阴影与柔化边缘。省略时为 `undefined`，[原生空列表](../../research/pptx/common-slide.md#原生写出)保留对象。
+  - `SlideBackground` 以 `type` 区分直接背景 `bgPr`（必填 `fill`、可选 `shadeToTitle` 和 `extLst`）与主题引用 `bgRef`（必填 `idx` 与可选 `color`），保留 `bwMode` 省略态，不解析主题样式矩阵。直接背景的 `effectLst` 复用[绘图效果列表](../drawingml/main.md#4-填充线条图片效果与-3d)，分别保留八种效果的声明。省略时为 `undefined`，[原生空列表](../../research/pptx/common-slide.md#原生写出)保留对象。
   - 根 `<p:spTree>` 与嵌套 `<p:grpSp>` 统一读为 `GroupShapeObject`，`children` 按文档顺序保留六类对象（`sp`、`pic`、`cxnSp`、`grpSp`、`graphicFrame`、`contentPart`）及对象位 `<mc:AlternateContent>`。`Placeholder` 保留 `type`、`orient`、`sz`、`idx` 与 `hasCustomPrompt` 省略态。`SlideGraphic` 保留 `graphicData/@uri` 及直接图表引用 `chartRId`、`chartExRId`，以及直接子元素 `a:tbl` 对应的 [表格声明](../drawingml/main.md#6-表格) `table`。按宿主命名空间和局部名识别，省略为 `undefined`，重复表格报错。
   - [SmartArt 关系](../../research/pptx/diagram.md)按顺序进入 `SlideGraphic.diagramRelIds`，仅收集 `a:graphicData` 的直接子元素 `dgm:relIds`。保留重复声明和显式空串，不查关系表。缺少 `dm` 时拒绝。对 `lo`、`qs`、`cs` 中每个缺失的属性，按第 3 级保留 `undefined` 并分别记录 `MISSING_REQUIRED_ATTRIBUTE`。
   - [OLE 声明](../../research/pptx/ole.md)按出现顺序进入 `SlideGraphic.oleObjects`，无声明时为空数组。保留直接对象和含对象的兼容包装，不选分支。图形数据内最多探查 32 层兼容包装。超限时，Strict 或 Transitional 的 OLE URI 报错，其他 URI 跳过更深的未识别包装，由 `xmlDocument()` 兜底。对象保留嵌入或链接声明、程序标识、关系、尺寸及预览图，解析声明时不解引用或激活载荷。Strict 要求预览图且不允许 `spid`。对 Transitional 中不在任何 Choice 内（包括形状树分支）且无有效 `spid` 的嵌入对象，按[第 4 级实测](../../research/pptx/ole.md#边界输入读取与重存)要求关系 ID 和预览图，关系 ID 沿用公共画布的非空白检查。
@@ -110,10 +122,9 @@ flowchart TB
   - 下层抛出的 `DrawingMlError` 统一包装为宿主传入错误码的 `PptxError`，原始错误保留在 `cause` 中。
 - **MCE 与递归深度保护**：
   - 对象位 `<mc:AlternateContent>` 遵循[MCE 建模约定](../architecture.md#mcemcalternatecontent建模约定)，保留每个 Choice 的原始 `requires`、按作用域解析的 `requiresNamespaces` 和对象列表，缺失 Fallback 与空 Fallback 分别为 `undefined` 和 `{ objects: [] }`；组合与兼容分支共用递归深度上限 32（对齐 XLSX 绘图）。
+- [画布控件](../../research/pptx/common-slide.md#画布控件声明)按顺序进入 `CommonSlideData.controls`，省略时为 `undefined`，空列表为 `[]`。只读取控件属性、扩展和预览图片，保留关系 ID，不加载控件或合并到形状树。非法声明沿用宿主错误码。
 - **已校验位置后跳过的未建模载荷**（均可通过所属 Part 的 `xmlDocument()` 无损查看）：
-  - `<p:cSld>` 内的 `custDataLst` 与 `controls`；
-  - `<p:bgPr>` 填充后的 `a:effectDag` 及 `a:effectLst` 中未建模的效果；
-  - `<p:nvPr>` 内的 `custDataLst`；
+  - `<p:bgPr>` 填充后的 `a:effectDag`；
   - `<p:graphicFrame>` 中除 `<c:chart>`、`<cx:chart>`、`<a:tbl>`、`<dgm:relIds>` 和上述 OLE 声明外的载荷。
 
 ### 3.3 `SlidePart`（`p:sld`）
@@ -188,10 +199,14 @@ flowchart TB
 
 `anchors` 依 XSD 选择组保留同类锚点及其顺序。定位列表按通配结构提取已建模的文档、页、母版、版式、绘图对象和文本范围条目，不推导目标有效性或校验整条 ABNF 路径。未识别的路径条目由 `xmlDocument()` 查看。
 
+### 3.11 `LegacyCommentAuthorsPart` 与 `LegacyCommentsPart`
+
+[传统批注](../../research/pptx/legacy-comments.md)按文件顺序保留作者和批注，允许空表。保留作者编号与批注索引，不据此去重、关联作者或合并现代批注。正文保留字符串，位置沿用 DrawingML 坐标，时间校验后保留时区与小数秒精度。作者与批注的扩展列表均区分省略和空列表，批注扩展的 `mod` 单独保留。
+
 ## 4. 错误边界（`PptxError` 与下层错误透出）
 
-- **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` / `diagramData()` / `diagramDrawings()` / `diagramLayouts()` / `diagramColors()` / `diagramQuickStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` / `notesMasterTheme()` / `handoutMasterTheme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `chartStyle()` / `chartColorStyle()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
-- **包装内部 DrawingML 错误**：现代批注的位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、扩展参考线的颜色与位置、视图属性中的几何值、演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
+- **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `tableStyles()` / `diagramData()` / `diagramDrawings()` / `diagramLayouts()` / `diagramColors()` / `diagramQuickStyles()` 关系/结构非法（`INVALID_DRAWING`）、`theme()` / `themeOverride()` / `slideLayoutThemeOverride()` / `notesSlideThemeOverride()` / `chartThemeOverride()` / `notesMasterTheme()` / `handoutMasterTheme()` 关系/结构非法（`INVALID_THEME`）与 `charts()` / `chartExs()` / `chartStyle()` / `chartColorStyle()` / `chartDrawing()` / `chartExternalData()` / `FGraphicFrame.chart()` / `chartEx()` 关系或结构非法（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
+- **包装内部 DrawingML 错误**：嵌入字体属性、传统批注的位置、现代批注的位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、扩展参考线的颜色与位置、视图属性中的几何值、演示文稿属性中的颜色、各 Part 画布（`p:cSld`）与文本样式（`defaultTextStyle` / `txStyles` / `notesStyle`）内部遇到 `DrawingMlError` 时，统一包装为宿主 Part 对应的 `PptxError` 并保留 `cause`。
 - **单 Part 领域错误**：各 PresentationML Part 的关系异常（缺失目标、外部目标、类型不符、多条单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `PptxError('INVALID_<PART>')`（完整错误码定义见 [packages/pptx/src/errors.ts](../../../packages/pptx/src/errors.ts)；画布对象关系解引用错误见 [facade.md](./facade.md#4-关系解引用与错误边界)）。
 - **非单 Part 1:1 的特例错误码**：
 
@@ -217,3 +232,6 @@ flowchart TB
 13. [sections.md](../../research/pptx/sections.md)：节名、节标识与页列表。
 14. [authors.md](../../research/pptx/authors.md)：现代批注作者与身份标识。
 15. [modern-comments.md](../../research/pptx/modern-comments.md)：现代批注关系、锚点和回复。
+16. [legacy-comments.md](../../research/pptx/legacy-comments.md)：传统批注、作者表与隐式关系。
+17. [embedded-fonts.md](../../research/pptx/embedded-fonts.md)：嵌入字体与各字形引用。
+18. [customer-data.md](../../research/pptx/customer-data.md)：自定义数据列表与标签引用。

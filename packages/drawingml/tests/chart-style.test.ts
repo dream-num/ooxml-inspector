@@ -222,3 +222,16 @@ describe('图表样式', () => {
     it('透传 XML 错误', () =>
         expect(() => parse(wrap().replace('</cs:chartStyle>', ''))).toThrow(XmlError));
 });
+
+it.each(['dataPoint', 'dataPoint3D'] as const)('保留 %s 内阴影的占位色', (name) => {
+    const tail =
+        '<cs:spPr><a:effectLst><a:innerShdw><a:schemeClr val="phClr"/></a:innerShdw></a:effectLst></cs:spPr>';
+    const end = `</cs:${name}>`;
+    const p = parse(wrap(body.replace(end, tail + end)));
+    expect(p[name].spPr?.effectLst?.innerShdw).toMatchObject({
+        blurRad: undefined,
+        dist: undefined,
+        dir: undefined,
+        color: { type: 'schemeClr', val: 'phClr' },
+    });
+});

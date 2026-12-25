@@ -32,13 +32,16 @@ packages/xlsx/src/parts/styles/
 ├── alignment.ts      # <alignment>（供 <xf> 与 <dxf> 复用）
 ├── protection.ts     # <protection>（供 <xf> 与 <dxf> 复用）
 ├── xfs.ts            # <cellStyleXfs> / <cellXfs> / <xf>
+├── complements.ts    # 单元格 XF 和样式表 DXF 上的功能属性映射索引
 ├── cell-styles.ts    # <cellStyles> / <cellStyle>
 ├── dxfs.ts           # 读取样式表 <dxf> 和工作表 <x14:dxf>，复用上述 6 个子读取器
 ├── extensions.ts     # <extLst> 中的切片器与时间线样式
 └── table-styles.ts   # <tableStyles> / <tableStyle> / <tableStyleElement>
 ```
 
-`parseStylesPart(part)` 校验根节点为 SpreadsheetML 命名空间的 `<styleSheet>`，跳过根节点下非 SpreadsheetML 命名空间元素，拒绝重复单例容器。`readDxf` 同时供样式表与[工作表 x14 条件格式](./workbook-and-worksheet.md#4-x14-工作表扩展迷你图数据验证与条件格式)复用：样式表 `<dxf>` 跳过未知子元素；工作表 `<x14:dxf>` 拒绝未知或非主命名空间直接子元素，嵌套 `extLst` 原文从工作表 `xmlDocument()` 读取。
+`parseStylesPart(part)` 校验根节点为 SpreadsheetML 命名空间的 `<styleSheet>`，跳过根节点下非 SpreadsheetML 命名空间元素，拒绝重复单例容器。`readDxf` 同时供样式表与[工作表 x14 条件格式](./workbook-and-worksheet.md#4-x14-工作表扩展迷你图数据验证与条件格式)复用。两处均通过 `Dxf.extLst` 读取差量格式自身的扩展。遇到未知或不属于当前 SpreadsheetML 主命名空间的直接子元素时，样式表 `<dxf>` 跳过该元素，工作表 `<x14:dxf>` 报错。
+
+`cellXfs/xf` 和 `dxfs/dxf` 的 `extLst` 分别识别 `xfComplement` 和 `DXFComplement`。读取索引时无需加载[功能属性包](./feature-property-bags.md)。`cellStyleXfs/xf`、工作表的 `x14:dxf` 与命名工作表视图的内联 `dxf` 上遇到相同 URI 仍保留为未知扩展。
 
 ## 3. 顶层契约与关键细节
 
@@ -50,9 +53,9 @@ packages/xlsx/src/parts/styles/
 | `<fonts>` | `Font[]`：覆盖 14 项属性；富文本 `<rPr>` 对应 `RunPr`（使用 `<rFont>`） |
 | `<fills>` | `Fill[]`：`<patternFill>` 与 `<gradientFill>` 按 XSD 互斥 |
 | `<borders>` | `Border[]`：同时保留 Transitional `left`/`right` 与 Strict `start`/`end`，加 `top`/`bottom`/`diagonal`/`vertical`/`horizontal` |
-| `<cellStyleXfs>` / `<cellXfs>` | `Xf[]`：原样保留 13 个属性与 `<alignment>`、`<protection>`，不做继承展开 |
+| `<cellStyleXfs>` / `<cellXfs>` | `Xf[]`：原样保留 13 个属性、`<alignment>`、`<protection>` 和条目级 `extLst`，不做继承展开 |
 | `<cellStyles>` | `CellStyle[]`：含 `xr:uid` 与条目级 `extLst`（[命名样式标识实测](../../../research/xlsx/styles/named-style-identifiers.md#原生写出)） |
-| `<dxfs>` | `Dxf[]`：复用 6 个组件子读取器 |
+| `<dxfs>` | `Dxf[]`：复用 6 个组件子读取器，保留[条目级扩展](../../../research/xlsx/element-extensions.md)。内联 `x14:dxf` 的扩展与条件格式规则的扩展分别存放 |
 | `<tableStyles>` | `TableStyles \| undefined`：保留 `count`、`TableStyle.count`（省略为 `undefined`）与 `xr9:uid`（[自定义表样式实测](../../../research/xlsx/styles/dxfs-table-styles.md#边界输入读取与重存)） |
 | `<colors>` | `StyleColors \| undefined`：自定义 `<indexedColors>` 与 `<mruColors>` |
 | `<extLst>` | `StylesExtension[]`：按序保存 `slicerStyles`、`timelineStyles` 与 `UnknownExtension` |

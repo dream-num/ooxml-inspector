@@ -67,3 +67,43 @@ describe('形状隐藏格式', () => {
         );
     });
 });
+
+describe('形状隐藏效果', () => {
+    const uri = '{AF507438-7753-43E0-B8FC-AC1667EBCBE1}';
+    const effects = (xml: string, id = uri) =>
+        `<a:ext uri="${id}"><x:hiddenEffects>${xml}</x:hiddenEffects></a:ext>`;
+    it.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])(
+        '按扩展命名空间区分空列表、效果图与未知 URI %s',
+        (ns) => {
+            const shape = parse(
+                effects('<d:effectLst/>', uri.toLowerCase()) +
+                    effects('<d:effectDag/>') +
+                    effects('<d:effectLst/>', 'other'),
+                ns,
+            );
+            expect(shape.effectLst).toBeUndefined();
+            expect(shape.extLst).toMatchObject([
+                {
+                    type: 'hiddenEffects',
+                    uri: uri.toLowerCase(),
+                    effectLst: { outerShdw: undefined },
+                },
+                { type: 'hiddenEffects', uri, effectLst: undefined },
+                { type: 'unknown', uri: 'other', node: { name: 'ext' } },
+            ]);
+        },
+    );
+    it.each([
+        '',
+        '<d:effectLst/><d:effectDag/>',
+        '<d:effectLst/><d:effectLst/>',
+        '<d:effectDag/><d:effectLst/>',
+        '<d:glow/>',
+        '<d:effectLst><d:outerShdw/></d:effectLst>',
+        '<a:effectLst/>',
+    ])('拒绝缺少有效分支或内容错误的隐藏效果 %s', (content) => {
+        expect(() => parse(effects(content), DRAWINGML_MAIN_STRICT_NS)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_DRAWING', path: '/drawing.xml' }),
+        );
+    });
+});
