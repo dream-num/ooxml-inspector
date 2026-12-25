@@ -53,10 +53,18 @@ vi.mock('../../../src/parts/worksheet/index.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../src/parts/worksheet/index.js')>();
     return {
         ...actual,
-        parseWorksheetPart: (part: Parameters<typeof actual.parseWorksheetPart>[0]) => ({
-            ...actual.parseWorksheetPart(part),
-            diagnostics: part.path === '/xl/worksheets/sheet1.xml' ? [SHEET1_DIAG] : [],
-        }),
+        parseWorksheetPartWithVariant: (
+            part: Parameters<typeof actual.parseWorksheetPartWithVariant>[0],
+        ) => {
+            const parsed = actual.parseWorksheetPartWithVariant(part);
+            return {
+                ...parsed,
+                worksheet: {
+                    ...parsed.worksheet,
+                    diagnostics: part.path === '/xl/worksheets/sheet1.xml' ? [SHEET1_DIAG] : [],
+                },
+            };
+        },
     };
 });
 

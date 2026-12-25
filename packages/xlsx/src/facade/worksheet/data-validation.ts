@@ -1,4 +1,5 @@
 import { parseWorksheetSqref, parseX14DataValidationSqref } from '../../common/cell-ref.js';
+import { X12AC_NS } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
 import type {
     DataValidation,
@@ -41,11 +42,11 @@ export interface FDataValidationBase {
     readonly error: string | undefined;
     readonly promptTitle: string | undefined;
     readonly prompt: string | undefined;
-    /** 标准 formula1 或 x14:formula1 内的 xm:f 文本。 */
+    /** 标准规则折叠兼容性分支后的 formula1 或 x14:formula1 内的 xm:f 文本。 */
     readonly formula1: string | undefined;
-    /** 标准 formula2 或 x14:formula2 内的 xm:f 文本。 */
+    /** 标准规则折叠兼容性分支后的 formula2 或 x14:formula2 内的 xm:f 文本。 */
     readonly formula2: string | undefined;
-    /** x14 规则的 x12ac:list 文本，标准规则恒为 undefined。 */
+    /** 标准规则折叠兼容性分支后或 x14 规则直接声明的 x12ac:list 文本，保留引号。 */
     readonly list: string | undefined;
 }
 
@@ -61,13 +62,20 @@ export function buildDataValidations(host: WorksheetFacadeHost): readonly FDataV
     const worksheet = host.rawWorksheet;
     const rules: FDataValidation[] = [];
     for (const dv of worksheet.dataValidations?.dataValidations ?? []) {
+        const alt = dv.alternateContent;
+        const effective =
+            alt?.choices.find((choice) =>
+                choice.requiresNamespaces.every(
+                    (ns) => ns === host.worksheetNamespace || ns === X12AC_NS,
+                ),
+            ) ?? alt?.fallback;
         rules.push({
             ...commonFields(host, dv),
             source: 'standard',
             partModel: dv,
-            formula1: dv.formula1,
-            formula2: dv.formula2,
-            list: undefined,
+            formula1: effective?.formula1 ?? dv.formula1,
+            formula2: effective?.formula2 ?? dv.formula2,
+            list: effective?.list ?? dv.list,
         });
     }
     for (const ext of worksheet.extLst) {

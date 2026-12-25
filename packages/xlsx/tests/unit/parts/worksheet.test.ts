@@ -40,6 +40,41 @@ it('工作表未知扩展的子元素保留文本和属性值开头的 U+FEFF', 
     expect(child?.attr('name')).toBe('\uFEFFWest');
 });
 
+describe('标准数据验证的子元素顺序与兼容性分支', () => {
+    const choice = '<mc:Choice Requires="x12ac"/>';
+    const alt = `<mc:AlternateContent>${choice}</mc:AlternateContent>`;
+    const list = '<x12ac:list/>';
+    const first = '<formula1/>';
+    const second = '<formula2/>';
+    it.each([
+        first + list,
+        second + list,
+        list + list,
+        first + first,
+        second + second,
+        alt + alt,
+        second + alt,
+        '<mc:AlternateContent/>',
+        '<mc:AlternateContent><mc:Choice Requires="unbound"/></mc:AlternateContent>',
+        '<mc:AlternateContent><mc:Choice Requires=" "/></mc:AlternateContent>',
+        `<mc:AlternateContent><mc:Fallback/>${choice}</mc:AlternateContent>`,
+        `<mc:AlternateContent><mc:Choice Requires="alt">${first}${list}</mc:Choice></mc:AlternateContent>`,
+        `<mc:AlternateContent>${choice}<mc:Fallback>${second}${first}</mc:Fallback></mc:AlternateContent>`,
+        `<mc:AlternateContent>${choice}<mc:Fallback>${list}${list}</mc:Fallback></mc:AlternateContent>`,
+        `<mc:AlternateContent>${choice}<mc:Fallback>${alt}</mc:Fallback></mc:AlternateContent>`,
+        `<mc:AlternateContent>${choice}<mc:Fallback><formula1 xmlns="${SPREADSHEET_STRICT_NS}"/></mc:Fallback></mc:AlternateContent>`,
+    ])('解析时拒绝非法声明，包括未选中的分支 %s', (content) => {
+        const part = makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_NS}"
+            xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+            xmlns:x12ac="http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac" xmlns:alt="urn:unsupported">
+            <sheetData/><dataValidations><dataValidation sqref="A2:A4">${content}</dataValidation></dataValidations>
+        </worksheet>`);
+        expect(() => parseWorksheetPart(part)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', path: part.path }),
+        );
+    });
+});
+
 describe('工作表和自动筛选的标识', () => {
     const xr = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
     const uid = '{ABCDEF01-2345-6789-ABCD-0123456789AB}';
