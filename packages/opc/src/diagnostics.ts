@@ -1,6 +1,7 @@
 /**
  * Part 级按 XSD 约束分类的跨格式非致命诊断码。
- * 用于桌面 Office 无修复弹窗打开的 XSD 违规写法及第 3 级明确登记的关系例外。
+ * 用于桌面 Office 无修复弹窗打开的 XSD 违规写法，也记录以下关系异常。
+ * 关系声明的 Id 或 Target 缺失或为空，以及 XLSX 页签的 r:id 显式为空字符串。
  * @public
  */
 export type PartDiagnosticCode =

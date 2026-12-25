@@ -361,13 +361,13 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
     });
 
     it('仅为空关系标识保留原位页签，后续页签和局部名称沿用原始索引', () => {
-        const open = (attribute: string, id = 2) =>
+        const open = (attribute: string, id = 2, activeTab = 2) =>
             openWorkbook(
                 zipFiles({
                     '[Content_Types].xml': `<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`,
                     '_rels/.rels': `<Relationships xmlns="${REL_NS}"><Relationship Id="r" Type="${OFFICE_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
                     'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
-                    <bookViews><workbookView activeTab="2"/></bookViews>
+                    <bookViews><workbookView activeTab="${activeTab}"/></bookViews>
                     <sheets>
                         <sheet name="First" sheetId="1" r:id="a"/>
                         <sheet name="Module" sheetId="${id}" ${attribute}/>
@@ -406,6 +406,7 @@ describe('facade/workbook, worksheet & chartsheet (synthetic unit tests)', () =>
         expect(wb.worksheetNames).toEqual(['First', 'Last']);
         expect(wb.sheets().map((sheet) => sheet.tabIndex)).toEqual([0, 2]);
         expect(wb.activeSheet()?.name).toBe('Last');
+        expect(open('r:id=""', 2, 1).activeSheet()).toBeUndefined();
         expect(wb.definedName('Local', { sheet: 'Last' })?.localSheetId).toBe(2);
 
         expectErrorCode(() => open(''), 'INVALID_WORKBOOK');
