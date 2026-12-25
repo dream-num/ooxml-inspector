@@ -41,6 +41,6 @@
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
 | 批注与作者（传统批注 / 现代批注） | ✅ | ⬜ | 仅 Part Model |
-| 文档属性与用户标签（`core` / `custData` / `tags`） | ✅ | — | `custData` 仅保留引用，不推断 `customXml` 目标 |
+| 文档属性与用户标签（`core` / `app` / `custom` / `custData` / `tags`） | ✅ | — | `custData` 仅保留引用，不推断 `customXml` 目标 |
 | 嵌入字体、OLE 与控件（`embeddedFonts` / `oleObj` / `controls`） | ✅ | ⬜ | 仅 Part Model，不加载或激活外部载荷 |
 | 其余可选区块（`smartTags` / `kinsoku` / `modifyVerifier`） | ⬜ | — | 解析时校验顺序与基数后跳过，可通过 `xmlDocument()` 访问 |

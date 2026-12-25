@@ -79,6 +79,8 @@ console.log(pres.parts.notesMaster()?.notesStyle, pres.parts.handoutMaster()?.cl
 console.log(pres.parts.presentationProperties()?.showPr?.slideList);
 console.log(pres.parts.tableStyles()?.tblStyle.length);
 console.log(pres.parts.theme()?.name, pres.parts.coreProperties()?.title);
+console.log(pres.parts.extendedProperties()?.Slides);
+console.log(pres.parts.customProperties()?.properties);
 
 // Per-slide lookups (follows slide -> layout -> master -> theme or slide -> notesSlide -> notesMaster -> theme)
 const slide = pres.slideAt(0);
@@ -177,6 +179,8 @@ All reads enter through `openPresentation(bytes, options?)` (`maxUncompressedByt
 | `ppt/media/*` (shape audio and video) | `slide.parts.shapeMedia()` | OPC `Part` |
 | `ppt/embeddings/*` | `slide.parts.embeddedObjects()` | OPC `Part` |
 | `docProps/core.xml` | `pres.parts.coreProperties()` | `CoreProperties` |
+| `docProps/app.xml` | `pres.parts.extendedProperties()` | `ExtendedPropertiesPart` |
+| `docProps/custom.xml` | `pres.parts.customProperties()` | `CustomPropertiesPart` |
 
 Also re-exports `drawingTextBodyToPlainText`.
 
@@ -197,12 +201,13 @@ Also re-exports `drawingTextBodyToPlainText`.
 - **Omitted vs. default values**: Omitted optional attributes remain `undefined` in Part Models (for example, check `shape.partModel.cNvSpPr.txBox` to distinguish omitted vs. explicit `false`). Placeholder inheritance and theme-color resolution are not computed.
 - **User-defined tags**: Pass the declaring part’s `rawPart` and `tags.rId` to `pres.parts.tags`. The list preserves order and duplicate names. For `custData`, only the relationship ID is modeled.
 - **Single embedded image**: Pass the declaring part’s `rawPart` and the blip’s `embed` ID to `pres.parts.embeddedImage`, including for master and layout fills. An invalid source or internal image reference raises `PptxError('INVALID_IMAGE')`. The returned OPC part is not decoded.
+- **Extended and custom document properties**: `pres.parts.extendedProperties()` and `pres.parts.customProperties()` load through package root relationships and return `undefined` when absent. Extended properties preserve stored counts and original element names (`''` for an explicit empty `<Company/>`, `undefined` when omitted). Unlike `docProps/core.xml` (`OpcError`), relationship and schema errors on `app.xml` and `custom.xml` throw `PptxError`.
 
 ## Error Handling
 
 Malformed structures, broken relationships, and missing targets fail fast with typed errors:
 
-- **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, presentation properties, view properties, slides, layouts, masters, notes slides, legacy and modern comments and their authors, and canvas object dereferencing). `DrawingMlError` raised while parsing embedded font attributes, legacy comment positions, modern comment positions and text, animation colors, timing percentages, graphical animation targets and builds, view geometry, presentation property colors, canvas objects, or text styles is wrapped into the host Part's `PptxError` with `cause`.
+- **`PptxError`** (`code: PptxErrorCode`, `path?`, `cause?`): PresentationML domain errors (presentation, presentation properties, view properties, slides, layouts, masters, notes slides, legacy and modern comments and their authors, extended and custom document properties, and canvas object dereferencing). `DrawingMlError` raised while parsing embedded font attributes, legacy comment positions, modern comment positions and text, animation colors, timing percentages, graphical animation targets and builds, view geometry, presentation property colors, canvas objects, or text styles is wrapped into the host Part's `PptxError` with `cause`.
 - **`DrawingMlError`** (re-exported here, `code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`, `path?`): Thrown directly by theme, table style, diagram, and chart entry points (`theme()`, `themeOverride()`, `slideLayoutThemeOverride()`, `notesSlideThemeOverride()`, `chartDrawing()`, `chartThemeOverride()`, `notesMasterTheme()`, `handoutMasterTheme()`, `tableStyles()`, `diagramData()`, `diagramDrawings()`, `diagramLayouts()`, `diagramColors()`, `diagramQuickStyles()`, `charts()`, `chartExs()`, `chartStyle()`, `chartColorStyle()`, `chartExternalData()`, `frame.chart()`, `frame.chartEx()`).
 - **`OpcError`** (from `@ooxml-inspector/opc`): Corrupt ZIP archives, `maxUncompressedBytes` exceeded, path traversal, or invalid `docProps/core.xml`.
 - **`XmlError`** (from `@ooxml-inspector/xml`): Malformed XML syntax or invalid UTF-8.

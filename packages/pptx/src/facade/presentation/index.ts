@@ -38,9 +38,15 @@ import {
 } from '../../parts/legacy-comments/index.js';
 import { type TagsPart, parseTagsPart } from '../../parts/tags/index.js';
 
-import { isOfficeRelType } from '../../common/namespace.js';
+import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS, isOfficeRelType } from '../../common/namespace.js';
 import { PptxError } from '../../errors.js';
 import { type AuthorsPart, parseAuthorsPart } from '../../parts/authors/index.js';
+import {
+    type CustomPropertiesPart,
+    type ExtendedPropertiesPart,
+    parseCustomPropertiesPart,
+    parseExtendedPropertiesPart,
+} from '../../parts/doc-props/index.js';
 import { parseHandoutMasterPart } from '../../parts/handout-master/index.js';
 import type { HandoutMasterPart } from '../../parts/handout-master/index.js';
 import { parseModernCommentsPart } from '../../parts/modern-comments/index.js';
@@ -130,6 +136,10 @@ export interface PresentationParts {
     /** 主部件通过 commentAuthors 关系关联的传统批注作者。 */
     legacyCommentAuthors(): LegacyCommentAuthorsPart | undefined;
     coreProperties(): CoreProperties | undefined;
+    /** 按包根关系读取扩展文档属性，缺少关系时返回 undefined。 */
+    extendedProperties(): ExtendedPropertiesPart | undefined;
+    /** 按包根关系读取自定义文档属性，缺少关系时返回 undefined。 */
+    customProperties(): CustomPropertiesPart | undefined;
 }
 
 function resolvePresentationPart(pkg: Package): Part {
@@ -161,6 +171,8 @@ function resolvePresentationPart(pkg: Package): Part {
 type ChartRelatedKind = 'chartStyle' | 'chartColorStyle' | 'themeOverride';
 type SingleRelKind =
     | ChartRelatedKind
+    | 'extendedProperties'
+    | 'customProperties'
     | 'authors'
     | 'commentAuthors'
     | 'comments'
@@ -192,6 +204,10 @@ type RelKind =
 
 function relationshipError(kind: RelKind, message: string, path: string) {
     switch (kind) {
+        case 'extendedProperties':
+            return new PptxError('INVALID_EXTENDED_PROPERTIES', message, { path });
+        case 'customProperties':
+            return new PptxError('INVALID_CUSTOM_PROPERTIES', message, { path });
         case 'modernComments':
             return new PptxError('INVALID_MODERN_COMMENTS', message, { path });
         case 'commentAuthors':
@@ -243,6 +259,16 @@ function relationshipError(kind: RelKind, message: string, path: string) {
 }
 
 function matchesRelationship(type: string, kind: RelKind) {
+    if (kind === 'extendedProperties')
+        return (
+            type === `${OFFICE_REL_NS}/extended-properties` ||
+            type === `${OFFICE_REL_STRICT_NS}/extendedProperties`
+        );
+    if (kind === 'customProperties')
+        return (
+            type === `${OFFICE_REL_NS}/custom-properties` ||
+            type === `${OFFICE_REL_STRICT_NS}/customProperties`
+        );
     if (kind === 'externalData')
         return isOfficeRelType(type, 'package') || isOfficeRelType(type, 'oleObject');
     if (kind === 'diagramDrawing')
@@ -261,14 +287,19 @@ function matchesRelationship(type: string, kind: RelKind) {
     return isOfficeRelType(type, kind);
 }
 
-function resolvePart(source: Part, rId: string, kind: RelKind): Part {
+function relationshipSourcePath(source: Part | Package): string {
+    return 'path' in source ? source.path : '/_rels/.rels';
+}
+
+function resolvePart(source: Part | Package, rId: string, kind: RelKind): Part {
     const rel = source.relationship(rId);
     const valid =
         rel !== undefined && rel.targetMode !== 'External' && matchesRelationship(rel.type, kind);
     const part = valid ? source.resolveRel(rId) : undefined;
     if (part !== undefined) return part;
-    const path = valid ? (source.resolveRelTarget(rId) ?? source.path) : source.path;
-    const message = `Cannot resolve internal ${kind} relationship ${JSON.stringify(rId)} from ${source.path}`;
+    const sourcePath = relationshipSourcePath(source);
+    const path = valid ? (source.resolveRelTarget(rId) ?? sourcePath) : sourcePath;
+    const message = `Cannot resolve internal ${kind} relationship ${JSON.stringify(rId)} from ${sourcePath}`;
     throw relationshipError(kind, message, path);
 }
 
@@ -327,7 +358,7 @@ function chartRelatedPartLoader<T extends DiagnosticPart>(
 
 /** 前置关系和目标解析都成功后才缓存，包含无对应关系的情况。 */
 function lazySingleRelPart<T extends DiagnosticPart>(
-    source: () => Part | undefined,
+    source: () => Part | Package | undefined,
     kind: SingleRelKind,
     store: PartStore,
     parse: (part: Part) => T,
@@ -339,12 +370,10 @@ function lazySingleRelPart<T extends DiagnosticPart>(
         const owner = source();
         if (owner) {
             const rels = owner.relationships().filter((rel) => matchesRelationship(rel.type, kind));
-            if (rels.length > 1)
-                throw relationshipError(
-                    kind,
-                    `Multiple ${kind} relationships in ${owner.path}`,
-                    owner.path,
-                );
+            if (rels.length > 1) {
+                const path = relationshipSourcePath(owner);
+                throw relationshipError(kind, `Multiple ${kind} relationships in ${path}`, path);
+            }
             const [rel] = rels;
             if (rel) {
                 cached = store.load(resolvePart(owner, rel.id, kind), parse);
@@ -517,6 +546,18 @@ export class FPresentation {
             theme: lazySingleRelPart(() => this.rawPart, 'theme', this.store, parseThemePart),
             presentation: presentationPart,
             coreProperties: () => pkg.coreProperties(),
+            extendedProperties: lazySingleRelPart(
+                () => pkg,
+                'extendedProperties',
+                this.store,
+                parseExtendedPropertiesPart,
+            ),
+            customProperties: lazySingleRelPart(
+                () => pkg,
+                'customProperties',
+                this.store,
+                parseCustomPropertiesPart,
+            ),
         };
     }
 

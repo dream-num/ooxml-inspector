@@ -79,6 +79,8 @@ console.log(pres.parts.notesMaster()?.notesStyle, pres.parts.handoutMaster()?.cl
 console.log(pres.parts.presentationProperties()?.showPr?.slideList);
 console.log(pres.parts.tableStyles()?.tblStyle.length);
 console.log(pres.parts.theme()?.name, pres.parts.coreProperties()?.title);
+console.log(pres.parts.extendedProperties()?.Slides);
+console.log(pres.parts.customProperties()?.properties);
 
 // 单页级关联（按需沿 slide -> layout -> master -> theme 或 slide -> notesSlide -> notesMaster -> theme 解析）
 const slide = pres.slideAt(0);
@@ -177,6 +179,8 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 | `ppt/media/*`（形状音视频） | `slide.parts.shapeMedia()` | OPC `Part` |
 | `ppt/embeddings/*` | `slide.parts.embeddedObjects()` | OPC `Part` |
 | `docProps/core.xml` | `pres.parts.coreProperties()` | `CoreProperties` |
+| `docProps/app.xml` | `pres.parts.extendedProperties()` | `ExtendedPropertiesPart` |
+| `docProps/custom.xml` | `pres.parts.customProperties()` | `CustomPropertiesPart` |
 
 另重导出纯文本辅助函数 `drawingTextBodyToPlainText`。
 
@@ -197,12 +201,13 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 - **区分省略与默认值**：Part Model 中未声明的属性保留 `undefined`（例如核对文本框是否显式声明 `txBox="0"` 请读 `shape.partModel.cNvSpPr.txBox`）；不计算占位符跨层继承或主题色推导。
 - **用户定义标签**：将声明所在部件的 `rawPart` 和 `tags.rId` 传给 `pres.parts.tags`。标签保留原顺序和同名项。`custData` 仍只保留关系 ID。
 - **单张嵌入图片**：将声明所在部件的 `rawPart` 和图片的 `embed` 传给 `pres.parts.embeddedImage`，可用于母版和版式填充。来源或内部图片引用无效时抛出 `PptxError('INVALID_IMAGE')`。返回原始 OPC 部件，不解码。
+- **扩展与自定义文档属性**：`pres.parts.extendedProperties()` 与 `pres.parts.customProperties()` 按包根关系读取，缺少关系时返回 `undefined`。扩展属性保留原始元素名和文件声明的统计值（显式空 `<Company/>` 返回 `''`，省略返回 `undefined`）。与 `docProps/core.xml`（`OpcError`）不同，`app.xml` 与 `custom.xml` 的关系和结构错误抛出 `PptxError`。
 
 ## 错误处理
 
 遇到结构非法、损坏关系或缺失目标时立即抛出类型化错误（不静默修复）：
 
-- **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、演示文稿属性、视图属性、幻灯片、版式、母版、备注页、传统和现代批注及其作者、画布对象关系解引用）；嵌入字体属性、传统批注位置、现代批注位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、视图几何值、演示文稿属性颜色、画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
+- **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、演示文稿属性、视图属性、幻灯片、版式、母版、备注页、传统和现代批注及其作者、扩展与自定义文档属性、画布对象关系解引用）；嵌入字体属性、传统批注位置、现代批注位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、视图几何值、演示文稿属性颜色、画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
 - **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题、表格样式、图示与图表入口（`theme()`、`themeOverride()`、`slideLayoutThemeOverride()`、`notesSlideThemeOverride()`、`chartDrawing()`、`chartThemeOverride()`、`notesMasterTheme()`、`handoutMasterTheme()`、`tableStyles()`、`diagramData()`、`diagramDrawings()`、`diagramLayouts()`、`diagramColors()`、`diagramQuickStyles()`、`charts()`、`chartExs()`、`chartStyle()`、`chartColorStyle()`、`chartExternalData()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
 - **`OpcError`**（来自 `@ooxml-inspector/opc`）：ZIP 损坏、超出 `maxUncompressedBytes`、路径穿越或 `docProps/core.xml` 非法。
 - **`XmlError`**（来自 `@ooxml-inspector/xml`）：XML 语法错误或非法 UTF-8。
