@@ -2,7 +2,12 @@ import type { ChartExPart, ChartPart } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
 import type { XmlDocument } from '@ooxml-inspector/xml';
 
-import { formatCellRef, parseCellRange, parseCellRef, parseColRef } from '../../common/cell-ref.js';
+import {
+    formatCellRef,
+    parseCellRef,
+    parseColRef,
+    parseLenientCellRange,
+} from '../../common/cell-ref.js';
 import { isOfficeRelType } from '../../common/namespace.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
@@ -42,6 +47,10 @@ import { WorksheetFormulaIndex } from './formula.js';
 import { WorksheetEntityIndex } from './indexes.js';
 import { FRange } from './range.js';
 import { FRow } from './row.js';
+
+function exceedsWorksheetGrid(endRow: number, endCol: number): boolean {
+    return endRow > 1_048_576 || endCol > 16_384;
+}
 
 /**
  * 电子表格中的单张普通工作表高层门面；通过 `ws.parts` 统一暴露 1:1 OOXML Part Model，
@@ -284,8 +293,9 @@ export class FWorksheet {
     }
 
     /**
-     * 按 `ST_Ref`（单格如 `'A1'` 或区域如 `'A1:C3'`，大小写不敏感）或 1-based 四角坐标获取 `FRange`。
-     * 非法格式、非正整数或倒置范围抛出 `XlsxError('INVALID_CELL_REF')`。
+     * 按 A1 引用（单格或矩形区域，大小写不敏感）或 1-based 起止坐标获取 `FRange`。
+     * 各端点的列名和行号前可分别带 `$`，如 `'$A1:C$3'`，返回的 `ref` 为 `'A1:C3'`。
+     * 非法格式、非正整数、超出 Excel 网格或起止倒置时抛出 `XlsxError('INVALID_CELL_REF')`。
      */
     range(ref: string): FRange;
     range(startRow: number, startCol: number, endRow: number, endCol: number): FRange;
@@ -296,8 +306,8 @@ export class FWorksheet {
         endCol?: number,
     ): FRange {
         if (typeof refOrStartRow === 'string') {
-            const parsed = parseCellRange(refOrStartRow);
-            if (parsed === undefined) {
+            const parsed = parseLenientCellRange(refOrStartRow)?.range;
+            if (parsed === undefined || exceedsWorksheetGrid(parsed.endRow, parsed.endCol)) {
                 throw new XlsxError(
                     'INVALID_CELL_REF',
                     `Invalid cell range ${JSON.stringify(refOrStartRow)} in ${this.path}`,
@@ -325,7 +335,8 @@ export class FWorksheet {
             !Number.isSafeInteger(endCol) ||
             endCol < 1 ||
             refOrStartRow > endRow ||
-            startCol > endCol
+            startCol > endCol ||
+            exceedsWorksheetGrid(endRow, endCol)
         ) {
             throw new XlsxError(
                 'INVALID_CELL_REF',

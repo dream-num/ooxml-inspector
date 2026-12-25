@@ -266,6 +266,10 @@ export class FCell {
 }
 ```
 
+`ws.range(ref)` 接受当前工作表内的单个 A1 地址或矩形区域。列字母不区分大小写，每个端点的列名和行号前都可各带一个 `$`。`$A$1` 返回的 `FRange.ref` 为 `A1`，`$A$1:$C$5`、`$A1:C$5` 和 `a$1:$c5` 均为 `A1:C5`。可直接传入[透视缓存来源](../../../research/xlsx/pivot-cache-definition.md#更改来源引用)的 `ref` 或[条件格式](../../../research/xlsx/worksheet/auto-filter-cf.md#条件格式区域的绝对标记)的单个区域，查询保留 Part Model 原文和诊断。
+
+两种 `ws.range()` 重载的起止坐标都须在 `A1:XFD1048576` 内且行列均不倒置。错位或重复的 `$`、工作表前缀、定义名称、整行整列简写和多区域列表均抛出 `INVALID_CELL_REF`。`ws.cell(ref)` 和 `range.contains(ref)` 仍只接受不带 `$` 的单格地址。
+
 表内跨 Part 语义实体接口（具体字段见 `dist/facade/worksheet/entities.d.ts`、[公式 Facade 专项设计](./formulas.md) 与 [绘图对象 Facade 专项设计](./drawing.md)）：
 - `FFormula`：经 `cell.formula()` 返回单元格公式语义视图，自动按 `si` 展开共享公式（越界对齐 Excel XML 回绕）、反查数组/模拟运算表范围归属，并按主格 `cm` 懒加载 `xl/metadata.xml` 判定动态数组，同时保留 `partModel` 与 `masterPartModel`。
 - `FDrawingObject`：经 `ws.drawingObjects()` / `cs.drawingObjects()`（及顶层子集投影 `shapes()` / `pictures()`）返回按 MCE 规则展开后的绘图对象门面（`FDrawingShape`、`FDrawingPicture`、`FDrawingConnector`、`FDrawingGroupShape`、`FDrawingGraphicFrame`、`FDrawingContentPart`），顶层对象携带 `anchor: FDrawingAnchor`，支持按需解引用图片、普通图表、ChartEx 与内容部件。

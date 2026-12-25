@@ -299,7 +299,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expect([...huge.iterCells()].map((c) => c.ref)).toEqual(['A1', 'B1', 'A2', 'B2']);
     });
 
-    it('fails fast with INVALID_CELL_REF on invalid coordinates, ranges, rows, cols, and broken hyperlink rels', () => {
+    function openWorksheet(content: string) {
         const bytes = zipFiles({
             '[Content_Types].xml': `<Types xmlns="${CT_NS}">
                 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -315,17 +315,101 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
                 <Relationship Id="rId1" Type="${OFFICE_REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>
             </Relationships>`,
             'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET_NS}" xmlns:r="${OFFICE_REL_NS}">
-                <sheetData><row r="1"><c r="A1" t="s"><v>99</v></c></row></sheetData>
-                <hyperlinks><hyperlink ref="A1" r:id="rIdMissing"/></hyperlinks>
+                ${content}
             </worksheet>`,
         });
+        const ws = openWorkbook(bytes).worksheet('S1');
+        if (!ws) throw new Error('缺少工作表');
+        return ws;
+    }
 
-        const wb = openWorkbook(bytes);
-        const ws = wb.worksheet('S1');
-        expect(ws).toBeDefined();
-        if (!ws) {
-            return;
+    it('区域查询允许各端点分别指定绝对行列，返回规范坐标并只遍历已有单元格', () => {
+        const ws = openWorksheet(`<sheetData>
+            <row r="1"><c r="A1"/><c r="D1"/></row>
+            <row r="5"><c r="C5"/></row>
+            <row r="6"><c r="A6"/></row>
+        </sheetData>`);
+        for (const ref of ['A1:C5', '$A$1:$C$5', '$A1:C$5', 'a$1:$c5']) {
+            const range = ws.range(ref);
+            expect(range).toMatchObject({
+                ref: 'A1:C5',
+                startRow: 1,
+                startCol: 1,
+                endRow: 5,
+                endCol: 3,
+            });
+            expect([...range.iterCells()].map((cell) => cell.ref)).toEqual(['A1', 'C5']);
         }
+        expect(ws.range('$A$1').ref).toBe('A1');
+        expect(ws.range('$aa2:AA$2').ref).toBe('AA2');
+        expect(ws.range('$xfd$1048576').ref).toBe('XFD1048576');
+        expect(ws.range(1, 1, 1_048_576, 16_384).ref).toBe('A1:XFD1048576');
+    });
+
+    it.each([
+        { sqref: 'A$1:A$1048576', count: 1 },
+        { sqref: 'A1:A1048576', count: 0 },
+    ])('按条件格式原文 $sqref 稀疏查询，保留声明与诊断', ({ sqref, count }) => {
+        const ws = openWorksheet(`
+            <sheetData>
+                <row r="3"><c r="A3"/><c r="B3"/></row>
+                <row r="4"><c r="A4"/></row>
+                <row r="5"><c r="A5"/></row>
+            </sheetData>
+            <conditionalFormatting sqref="${sqref}"><cfRule priority="1"/></conditionalFormatting>
+        `);
+        const part = ws.parts.worksheet;
+        const ref = part.conditionalFormattings[0]?.sqref;
+        if (!ref) throw new Error('缺少条件格式区域');
+        const diagnostics = structuredClone(part.diagnostics);
+        expect(diagnostics).toHaveLength(count);
+        const range = ws.range(ref);
+        expect(range.ref).toBe('A1:A1048576');
+        expect([...range.iterCells()].map((cell) => cell.ref)).toEqual(['A3', 'A4', 'A5']);
+        expect(part.conditionalFormattings[0]?.sqref).toBe(sqref);
+        expect(part.diagnostics).toEqual(diagnostics);
+    });
+
+    it('区域查询拒绝错位标记、非法端点、倒置、越界及非单一区域，并保留报错原文', () => {
+        const ws = openWorksheet('<sheetData/>');
+        for (const ref of [
+            '$$A1',
+            'A$$1',
+            'A1$',
+            'A$0',
+            'A$01',
+            'A1:$B$$2',
+            'A$1:B2$',
+            '$A$1:',
+            '$C1:B$2',
+            'A$3:$B2',
+            '$A1:B2:C3',
+            '$XFE$1',
+            'A1:A$1048577',
+            'XFE1',
+            'A1048577',
+            'S1!$A$1',
+            'SalesTotal',
+            '$A:$B',
+            '$1:$2',
+            '$A1 B2',
+            '$A1,B2',
+        ]) {
+            expect(() => ws.range(ref), ref).toThrowError(
+                expect.objectContaining({ code: 'INVALID_CELL_REF', path: ws.path, cellRef: ref }),
+            );
+        }
+        expectErrorCode(() => ws.range(1, 1, 1_048_577, 1), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.range(1, 1, 1, 16_385), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.cell('$A$1'), 'INVALID_CELL_REF');
+        expectErrorCode(() => ws.range('A1').contains('$A$1'), 'INVALID_CELL_REF');
+    });
+
+    it('fails fast with INVALID_CELL_REF on invalid coordinates, ranges, rows, cols, and broken hyperlink rels', () => {
+        const ws = openWorksheet(`
+            <sheetData><row r="1"><c r="A1" t="s"><v>99</v></c></row></sheetData>
+            <hyperlinks><hyperlink ref="A1" r:id="rIdMissing"/></hyperlinks>
+        `);
 
         expectErrorCode(() => ws.cell('bad'), 'INVALID_CELL_REF');
         expectErrorCode(() => ws.cell('A0'), 'INVALID_CELL_REF');
