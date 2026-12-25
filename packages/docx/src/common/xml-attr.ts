@@ -87,13 +87,21 @@ export function parseShortHex(raw: string): string | undefined {
     return /^[0-9a-fA-F]{4}$/.test(value) ? value : undefined;
 }
 
+/** ST_DecimalNumberOrPercent 仅在 Transitional 下接受无百分号的整数。 */
+export function parseDecimalNumberOrPercent(
+    raw: string,
+    isStrict: boolean,
+): number | string | undefined {
+    if (/^-?[0-9]+(?:\.[0-9]+)?%$/.test(raw)) return raw;
+    return isStrict ? undefined : parseDecimalNumber(raw);
+}
+
 /** CT_TblWidth 的百分比与带单位长度保留字面量，Transitional 另接受裸整数。 */
 export function parseMeasurementOrPercent(
     raw: string,
     isStrict: boolean,
 ): number | string | undefined {
-    if (MEASURE.test(raw) || /^-?[0-9]+(?:\.[0-9]+)?%$/.test(raw)) return raw;
-    return isStrict ? undefined : parseDecimalNumber(raw);
+    return MEASURE.test(raw) ? raw : parseDecimalNumberOrPercent(raw, isStrict);
 }
 
 /** ST_LongHexNumber 为四字节，保留前导零与大小写。 */

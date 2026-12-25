@@ -60,6 +60,11 @@ Part 1 §17.15.1.21、§17.15.1.25、§17.15.1.29、§17.15.1.78、§17.15.1.89�
 5. `w:evenAndOddHeaders` 见上文。
 6. `w:compat` 在一系列可选兼容开关后允许任意多个 `w:compatSetting`，各自的 `w:name`、`w:uri`、`w:val` 均为可选字符串，语义由应用定义。Transitional 还允许 `w:useFELayout` 等兼容开关。
 
+两套 XSD 的 `CT_DocProtect` 中，`AG_Password` 包含字符串 `algorithmName`、`xsd:base64Binary` 类型的 `hashValue`、`saltValue` 与整数 `spinCount`。Part 4 附录 A.1 的 `AG_TransitionalPassword` 还包含下列可选属性（枚举见 Part 4 §20.1.2.1、§20.1.2.2、§20.1.2.4）。
+
+- `cryptProviderType` 取 `rsaAES`、`rsaFull` 或 `custom`，`cryptAlgorithmClass` 取 `hash` 或 `custom`，`cryptAlgorithmType` 取 `typeAny` 或 `custom`。
+- `cryptAlgorithmSid`、`cryptSpinCount` 为整数，`algIdExt`、`cryptProviderTypeExt` 为四字节十六进制值，`hash`、`salt` 为 `xsd:base64Binary`，`cryptProvider`、`algIdExtSource`、`cryptProviderTypeExtSource` 为字符串。
+
 缩放比例的**正文与 XSD 不一致**。§17.15.1.94 讨论了省略 `w:percent` 时由应用选择百分比，并描述带百分号的整数。两套 `CT_Zoom` 却都要求该属性。Strict 接受带百分号的整数或小数，Transitional 另接受无百分号整数，单位为整个百分点。
 
 ## Word for Mac 16.118.1（16.118.26121929，系统语言 zh-Hans-CN）实测
@@ -97,4 +102,4 @@ Part 1 §17.15.1.21、§17.15.1.25、§17.15.1.29、§17.15.1.78、§17.15.1.89�
 
 ## 未实测范围
 
-既有重存实验未单独改变文档网格、页码格式或分栏上限，这些属性的边界值未实测。未实测实际分页与奇偶页显示、跨节继承的屏幕结果、显式关闭首页且偶数页起始的组合、重复同类引用、接受恢复后的内容、修订和保护的交互以及非阻塞提示。Strict 读写、其他模板与区域设置、Windows 版和网页版 Word 未实测。
+既有重存实验未单独改变文档网格、页码格式或分栏上限，这些属性的边界值未实测。未实测实际分页与奇偶页显示、跨节继承的屏幕结果、显式关闭首页且偶数页起始的组合、重复同类引用、接受恢复后的内容、保护属性组合与词法边界、修订和保护的交互以及非阻塞提示。Strict 读写、其他模板与区域设置、Windows 版和网页版 Word 未实测。

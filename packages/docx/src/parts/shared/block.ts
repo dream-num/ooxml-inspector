@@ -30,7 +30,7 @@ export interface TableBlock {
 }
 
 /**
- * 正文与单元格共享的块级内容，保留原始嵌套层级。
+ * 正文、单元格与页眉页脚共享的块级内容，保留原始嵌套层级。
  * @public
  */
 export type BodyBlock = ParagraphBlock | TableBlock;

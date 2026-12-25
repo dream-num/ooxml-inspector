@@ -1,6 +1,6 @@
 # `@ooxml-inspector/docx` 模块总体设计
 
-`@ooxml-inspector/docx` 是面向程序化读取、单元测试、评测与导出检查的 Word（`.docx`）只读检查入口。打开文档时按包根关系定位主文档，读取根声明、背景颜色、正文段落、表格与节属性。样式与编号按需加载。未建模内容可经各 Part 的 XML Tree 检查。
+`@ooxml-inspector/docx` 是面向程序化读取、单元测试、评测与导出检查的 Word（`.docx`）只读检查入口。打开文档时按包根关系定位主文档，读取根声明、背景颜色、正文段落、表格与节属性。样式、编号、设置、页眉页脚与主题按需加载。未建模内容可经各 Part 的 XML Tree 检查。
 
 - [整体架构](../architecture.md) · [规范术语](../../../CONTEXT.md) · [功能地图](../../status/docx.md)
 - [XML 底座](../xml.md) · [OPC 容器](../opc.md) · [DrawingML 共享层](../drawingml/README.md)
@@ -12,17 +12,18 @@
 flowchart TB
     entry["src/index.ts（最小公开导出面）"]
     facade["src/facade/document（FDocument）"]
-    parts["src/parts/document、styles、numbering"]
+    parts["src/parts/document、styles、numbering、settings、header-footer"]
     common["src/common 与 src/errors.ts（命名空间、词法、Part 基础字段与错误）"]
     entry --> facade
     entry --> parts
     facade --> parts
+    facade --> theme["DrawingML 主题解析器"]
     parts --> shared["src/parts/shared（块、段落、文本片段、表格与节属性读取器）"]
     shared --> common
     parts --> common
 ```
 
-- **Facade** 通过 `FDocument` 组织包级关系、主文档、样式、编号与核心属性。`PartStore` 按解析器与路径复用成功加载的 Part，按路径聚合诊断。
+- **Facade** 通过 `FDocument` 组织包级关系、主文档、样式、编号、设置、页眉页脚、主题与核心属性。`PartStore` 按解析器与路径复用成功加载的 Part，按路径聚合诊断。
 - **Part Model** 用 `readXmlBytes` 流式读取单个 Part，保留已建模声明与省略态。`PartParseContext` 收集该 Part 的诊断。常规子元素只含只读数据，不持有 `XmlNode`。
 - **XML Tree 与 OPC** 通过 `xmlDocument()` 查看未建模内容和源码切片，`rawPart` 与 `rawPackage` 提供底层字节与关系图。未建模位置的 `mc:AlternateContent` 整体跳过，不选择生效分支。
 
@@ -33,11 +34,15 @@ flowchart TB
 | `word/document.xml` | `DocumentPart` | `doc.parts.document` | 打开时沿 Transitional 或 Strict 的包根 `officeDocument` 内部关系定位并解析，交给 `PartStore` 登记 |
 | `word/styles.xml` | `StylesPart` | `doc.parts.styles()` | 首次调用沿主文档的 `styles` 内部关系加载，由 `PartStore` 缓存 |
 | `word/numbering.xml` | `NumberingPart` | `doc.parts.numbering()` | 首次调用沿主文档的 `numbering` 内部关系加载，由 `PartStore` 缓存 |
+| `word/settings.xml` | `SettingsPart` | `doc.parts.settings()` | 首次调用沿主文档的 `settings` 内部关系加载 |
+| `word/header1.xml` | `HeaderPart` | `doc.parts.header(rId)` | 按主文档的 `header` 内部关系标识加载，同路径跨节复用 |
+| `word/footer1.xml` | `FooterPart` | `doc.parts.footer(rId)` | 按主文档的 `footer` 内部关系标识加载，同路径跨节复用 |
+| `word/theme/theme1.xml` | `ThemePart` | `doc.parts.theme()` | 首次调用沿主文档的 `theme` 内部关系加载，直接复用 DrawingML 的 `parseThemePart` |
 | `docProps/core.xml` | `CoreProperties` | `doc.parts.coreProperties()` | 首次调用沿包根核心属性关系加载，由 OPC `Package` 缓存。缺少关系时返回 `undefined` |
 
-各路径均由关系目标决定，不猜测文件名。与 PPTX 入口一致，主文档使用首条匹配的包根关系。主文档解析器同时返回根命名空间对应的关系命名空间，供 `FDocument` 选择 [Strict 或 Transitional 的完整关系类型](../../research/docx/styles-and-numbering.md#part-与关系)，不受 `w:conformance` 影响。仅匹配主文档的出向关系，样式与编号各至多一条，缺失时返回 `undefined`。
+各路径均由关系目标决定，不猜测文件名。与 PPTX 入口一致，主文档使用首条匹配的包根关系。主文档解析器同时返回根命名空间对应的关系命名空间，供 `FDocument` 选择 [Strict 或 Transitional 的完整关系类型](../../research/docx/styles-and-numbering.md#part-与关系)，不受 `w:conformance` 影响。仅匹配主文档的出向关系，样式、编号、设置与主题各至多一条，缺失时返回 `undefined` 并缓存此结果。页眉页脚只检查传入的关系标识，不遍历节或校验其他目标。
 
-主文档、样式与编号各自按根命名空间选择词法。`PartStore` 按解析器和规范化路径缓存成功结果，解析失败时不登记模型或诊断，后续调用可重试。每个 Part 的 `xmlDocument()` 从解析时留存的私有字节快照建树，首次成功后复用。
+每个 Part 按自身根命名空间选择词法。`PartStore` 按解析器和规范化路径缓存成功结果，解析失败时不登记模型或诊断，后续调用可重试。每个 Part 的 `xmlDocument()` 从解析时留存的私有字节快照建树，首次成功后复用。
 
 ## 3. Part Model 关键规则
 
@@ -96,13 +101,24 @@ flowchart TB
 
 **Transitional 缺少实例标识按[第 3 级](../architecture.md#part-model-校验宽严分级)放行。** 两套 XSD 均要求 `w:num/@w:numId`。[Word for Mac 16.118.1 的 Transitional 合成输入实验](../../research/docx/styles-and-numbering.md#边界输入读取与重存)中，仅删除该属性时未捕获修复提示，重存后段落改为引用新增九级定义对应的实例。该结果不能推导原标识。Transitional 保留 `numId: undefined`，每次缺失在 `NumberingPart.diagnostics` 记录一条 `MISSING_REQUIRED_ATTRIBUTE`，含 Part 路径、`element: 'num'` 与 `attribute: 'numId'`，不写 `rawValue`。Strict 的 Word 行为`未实测`，按 XSD 仍拒绝缺失 `numId`。显式空串、非法整数、缺失其他必填标识或实例缺少抽象定义引用均抛出 `INVALID_NUMBERING`。
 
+### 3.9 文档设置
+
+- 按 [CT_Settings](../../research/docx/sections-headers-footers.md#文档设置) 的相对顺序读取 `zoom`、`trackRevisions`、`documentProtection`、`defaultTabStop`、`evenAndOddHeaders` 和 `compat`，各至多一次。未建模子树整体跳过。制表位沿用非负 twip 词法，两个开关沿用 §3.4 的省略规则。
+- `zoom.val` 与 `zoom.percent` 分别保留。百分比保留带百分号的字面量，Transitional 另接受裸整数，按整个百分点读取。两套 XSD 要求 `percent`，正文讨论了省略行为，按[第 2 级](../architecture.md#part-model-校验宽严分级)保留 `undefined`，不记诊断。[Word for Mac 重存](../../research/docx/sections-headers-footers.md#边界输入读取与重存)将缺失值与 `82.5%` 都改写成 `100`，不据此补值或舍入。既有实验仅覆盖 Transitional，Strict 重存未实测。
+- `documentProtection` 保留编辑限制、开关与两组独立的保护声明。Strict 拒绝 Transitional 专属属性。只检查词法，不计算散列、验证密码或推导保护状态。`compat.compatSettings` 只读取直属兼容项，保留重复、空串和可选属性的省略态，不解释应用语义。
+
+### 3.10 页眉、页脚与主题
+
+- [页眉与页脚](../../research/docx/sections-headers-footers.md#页眉页脚与页别)分别校验 `w:hdr` 和 `w:ftr`，复用 `readBlockContainer` 读取直属块。空根保留 `blocks: []`，拒绝直属 `w:sectPr` 和 `w:tcPr`。不按开关过滤引用，不选择当前页内容或推导跨节继承。
+- [主题](../../research/drawingml/theme.md)直接返回共享层的 `ThemePart`，不合并文档样式或换算主题色。所有入口均通过同一 `PartStore` 登记成功加载的模型与诊断。
+
 ## 4. 已确认的 Facade 契约
 
 `openDocument(bytes: Uint8Array, options?: OpenDocumentOptions): FDocument` 与 `FDocument.open` 等价，打开选项沿用 `OpenPackageOptions`。
 
 | 成员 | 契约 |
 | --- | --- |
-| `parts` | `DocumentParts`，提供上表的 `document`、`styles()`、`numbering()` 和 `coreProperties()` |
+| `parts` | `DocumentParts`，提供 §2 所列的主文档及各按需入口 |
 | `rawPackage` / `rawPart` | 当前 OPC 包与主文档 Part，后者与 `parts.document.rawPart` 相同 |
 | `diagnostics()` | 只读聚合已加载 Part 的诊断，不触发额外解析 |
 | `xmlDocument()` | 与 `parts.document.xmlDocument()` 共享缓存 |
@@ -117,10 +133,13 @@ flowchart TB
 | `INVALID_DOCUMENT` | 主文档根、已建模属性词法或已检查的子元素顺序、基数和位置非法，附 Part 路径 |
 | `INVALID_STYLES` | 样式关系重复、外部或悬空，或样式 Part 的根、已检查结构或属性非法 |
 | `INVALID_NUMBERING` | 编号关系重复、外部或悬空，或编号 Part 的根、已检查结构或属性非法，缺失实例标识的例外见 §3.8 |
+| `INVALID_SETTINGS` | 设置关系重复、外部或悬空，或设置 Part 的根、已检查结构或属性非法 |
+| `INVALID_HEADER` / `INVALID_FOOTER` | 指定关系缺失、类型不符、外部或悬空，或对应 Part 的根或块内容非法 |
+| `INVALID_THEME`（`DrawingMlError`） | 主题关系重复、外部或悬空，或 DrawingML 主题 XML、结构或属性非法 |
 
-样式与编号关系重复或指向外部时附主文档路径，悬空时附规范化目标路径，解析失败时附相应 Part 路径。
+主文档出向关系缺失、重复、类型不符或指向外部时，关系错误附主文档路径。悬空时附规范化目标路径，解析失败时附相应 Part 路径。
 
-[错误码定义](../../../packages/docx/src/errors.ts)中的设置、页眉、页脚和图片错误码已预留，当前入口不加载这些资源。容器、解压限制和核心属性错误沿用 `OpcError`，XML 语法和解码错误沿用 `XmlError`。格式包重导出 `DrawingMlError`，跳过的绘图载荷不触发 DrawingML 解析。
+容器、解压限制和核心属性错误沿用 `OpcError`。WordprocessingML 的 XML 语法和解码错误沿用 `XmlError`。主题解析错误由 DrawingML 直接透出，跳过的绘图载荷不触发 DrawingML 解析。
 
 ## 6. 解析规则实测依据索引
 
