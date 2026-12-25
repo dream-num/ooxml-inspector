@@ -2,6 +2,19 @@
 # 仅用于自己构造且已检查内容的无宏 .docx 样张。保留重存前后的文件供逐 Part 比较。
 set -euo pipefail
 
+_dialog_lib=""
+if [[ -n "${OFFICE_DIALOG_LIB:-}" && -f "${OFFICE_DIALOG_LIB}" ]]; then
+    _dialog_lib="${OFFICE_DIALOG_LIB}"
+elif [[ -n "${BASH_SOURCE[0]:-}" && -f "$(dirname -- "${BASH_SOURCE[0]}")/_office-dialog-lib.sh" ]]; then
+    _dialog_lib="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/_office-dialog-lib.sh"
+fi
+if [[ -z "$_dialog_lib" ]]; then
+    echo "missing _office-dialog-lib.sh; keep it alongside this script or set OFFICE_DIALOG_LIB" >&2
+    exit 2
+fi
+# shellcheck source=_office-dialog-lib.sh
+source "$_dialog_lib"
+
 usage() {
     echo "usage: bash $0 [--no-save] [--timeout <seconds>] <fixture.docx>" >&2
 }
@@ -86,23 +99,78 @@ cp "$dir/before.docx" "$dir/$name"
 chmod u+w "$dir/$name"
 unzip -tq "$dir/before.docx"
 
+# 打开前确认 Word 无既有弹窗，避免后续误操作用户已有文档。
+office_require_no_dialogs "Microsoft Word"
+
 # 由系统把副本交给 Word，避免脚本直接打开时卡在沙盒授权。
 open -g -a "Microsoft Word" "$dir/$name"
-if ! osascript - "$dir/$name" "$name" "$timeout_sec" "$no_save" <<'AS'
+if ! as_err=$(osascript - "$dir/$name" "$name" "$timeout_sec" "$no_save" 2>&1 <<'AS'
+on hasModalDialog(procName)
+    tell application "System Events"
+        if not (exists process procName) then return false
+        tell process procName
+            set winList to {}
+            try
+                set winList to windows
+            end try
+            repeat with w in winList
+                try
+                    if (count of sheets of w) > 0 then return true
+                end try
+                set wsub to ""
+                set wtitle to ""
+                try
+                    set wsub to value of attribute "AXSubrole" of w
+                end try
+                try
+                    set wtitle to name of w
+                end try
+                if wsub is not "AXStandardWindow" then
+                    if wsub is "AXDialog" or wsub is "AXSystemDialog" or wsub is "AXSheet" or wtitle is procName or wtitle contains "警告" or wtitle contains "Alert" or wtitle contains "密码" or wtitle contains "Password" then
+                        return true
+                    end if
+                end if
+            end repeat
+        end tell
+    end tell
+    return false
+end hasModalDialog
+
 on run argv
     set expectedPath to item 1 of argv
     set fileName to item 2 of argv
     set waitSeconds to (item 3 of argv) as integer
     set noSave to ((item 4 of argv) as integer) is 1
-    set maxPolls to waitSeconds * 5
+    set startTime to current date
+    set didActivate to false
+    set isOpen to false
     set scriptTimeout to waitSeconds + 15
     with timeout of scriptTimeout seconds
+        repeat
+            if my hasModalDialog("Microsoft Word") then error "OFFICE_DIALOG_DETECTED"
+            try
+                with timeout of 2 seconds
+                    tell application "Microsoft Word"
+                        if exists document fileName then set isOpen to true
+                    end tell
+                end timeout
+            on error errMsg number errNum
+                if errNum is not -1712 then error errMsg number errNum
+            end try
+            if isOpen then exit repeat
+            if my hasModalDialog("Microsoft Word") then error "OFFICE_DIALOG_DETECTED"
+            set elapsedSec to (current date) - startTime
+            if (not didActivate) and elapsedSec >= 3 then
+                set didActivate to true
+                try
+                    tell application "Microsoft Word" to activate
+                end try
+            end if
+            if elapsedSec >= waitSeconds then exit repeat
+            delay 0.2
+        end repeat
+        if not isOpen then error "OFFICE_OPEN_TIMEOUT: Document did not open within " & waitSeconds & "s."
         tell application "Microsoft Word"
-            repeat maxPolls times
-                if exists document fileName then exit repeat
-                delay 0.2
-            end repeat
-            if not (exists document fileName) then error "Document did not open within " & waitSeconds & "s. Check Word dialogs."
             set targetDoc to document fileName
             set actualHfs to get full name of targetDoc
             set actualPath to POSIX path of actualHfs
@@ -120,9 +188,16 @@ on run argv
     end timeout
 end run
 AS
-then
+); then
+    echo "$as_err" >&2
+    if [[ "$as_err" == *"OFFICE_DIALOG_DETECTED"* || "$as_err" == *"OFFICE_OPEN_TIMEOUT"* ]]; then
+        office_sweep_dialogs "Microsoft Word" || true
+    fi
     echo "Word automation failed; inspect $dir and check Word for open dialogs or leftover windows." >&2
     exit 1
+fi
+if [[ -n "$as_err" ]]; then
+    echo "$as_err" >&2
 fi
 
 if [[ "$no_save" -eq 1 ]]; then
@@ -133,13 +208,5 @@ fi
 
 unzip -tq "$dir/$name"
 mv "$dir/$name" "$dir/after.docx"
-cmp_rc=0
-cmp -s "$dir/before.docx" "$dir/after.docx" || cmp_rc=$?
-if [[ "$cmp_rc" -eq 0 ]]; then
-    echo 'Identical bytes. Verify that Word actually rewrote the copy.' >&2
-    exit 1
-elif [[ "$cmp_rc" -ne 1 ]]; then
-    echo "Failed to compare before.docx and after.docx (cmp exit $cmp_rc)." >&2
-    exit "$cmp_rc"
-fi
+office_compare_roundtrip "$dir/before.docx" "$dir/after.docx" "Word"
 echo "Compare $dir/before.docx and $dir/after.docx"

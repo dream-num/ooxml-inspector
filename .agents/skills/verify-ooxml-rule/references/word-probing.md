@@ -20,7 +20,7 @@ bash .agents/skills/verify-ooxml-rule/scripts/word-roundtrip.sh --timeout 60 <�
 - **脚本行为与输出约定**：
   - 标准输出首行固定为 `scratch=<dir>`；当默认路径 `/Applications/Microsoft Word.app/Contents/Info.plist` 可读时，随后打印本机 Word 版本号与构建号（如 `word_version=16.118.1 (16.118.26121929)`）；若输出缺失或仅有短版本号，归档调研档案前须另行核实完整版本号与构建号；
   - 通过 LaunchServices（`open -g -a "Microsoft Word"`）授权打开独立副本，将 Word 返回的 HFS 路径转为 POSIX 路径核对后执行标脏原位保存与关闭，不修改原件；
-  - 阻塞 AppleScript 的模态修复弹窗会导致打开超时失败，但脚本本身不扫描非阻塞界面提示；需要确认是否触发修复弹窗或界面表现时，须显式观察界面或用弹窗检测确认，未观察到的状态在档案中标为 `未实测`；
+  - 打开前须确保 Word 进程没有无关弹窗或未保存提示框（脚本会先做预检，发现既有弹窗即中止不自动点击）；等待打开期间对 Word 存在性查询施加单次 2 秒短超时，并交替通过 System Events 尽最大努力轮询模态弹窗与 sheet，捕获后尝试循环按安全按钮顺序关闭（含二段串联错误框）并向标准错误输出 `dialog_status` / `dialog_action` / `dialog_text`（遇到 `unhandled`、`system_events_error`、`loop_limit` 或未捕获到弹窗却打开超时时，须人工检查 Word 界面确认无残留弹窗）。实际观测到的弹窗或界面结果如实记录，未观察到的非阻塞提示或界面状态在档案中标为 `未实测`；
   - 目录内保留原件 `before.docx` 与重存件 `after.docx`（`--no-save` 模式下仅保留 `before.docx`）；
   - 拒绝含宏 `.docm` / `.dotm` 文件。
 - **单机独占与串行**：同一时间只允许一个任务操作本机 Word 实例，可能触发修复弹窗的异常样张单独运行。
