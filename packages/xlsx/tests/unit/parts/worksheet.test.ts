@@ -63,6 +63,11 @@ describe('标准数据验证的子元素顺序与兼容性分支', () => {
         `<mc:AlternateContent>${choice}<mc:Fallback>${list}${list}</mc:Fallback></mc:AlternateContent>`,
         `<mc:AlternateContent>${choice}<mc:Fallback>${alt}</mc:Fallback></mc:AlternateContent>`,
         `<mc:AlternateContent>${choice}<mc:Fallback><formula1 xmlns="${SPREADSHEET_STRICT_NS}"/></mc:Fallback></mc:AlternateContent>`,
+        `<mc:AlternateContent>${choice}<mc:Fallback><x12ac:other/></mc:Fallback></mc:AlternateContent>`,
+        `<mc:AlternateContent>${choice}<mc:Fallback><formula3/></mc:Fallback></mc:AlternateContent>`,
+        `<mc:AlternateContent>${choice}<mc:Fallback><mc:Fallback/></mc:Fallback></mc:AlternateContent>`,
+        `<mc:AlternateContent>${first}${choice}</mc:AlternateContent>`,
+        `<mc:AlternateContent>${list}${choice}</mc:AlternateContent>`,
     ])('解析时拒绝非法声明，包括未选中的分支 %s', (content) => {
         const part = makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_NS}"
             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -72,6 +77,32 @@ describe('标准数据验证的子元素顺序与兼容性分支', () => {
         expect(() => parseWorksheetPart(part)).toThrowError(
             expect.objectContaining({ code: 'INVALID_WORKSHEET', path: part.path }),
         );
+    });
+
+    it('分支内未知命名空间子元素会被静默跳过', () => {
+        const part = makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_NS}"
+            xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+            xmlns:x12ac="http://schemas.microsoft.com/office/spreadsheetml/2011/1/ac" xmlns:alt="urn:unsupported">
+            <sheetData/><dataValidations><dataValidation sqref="A2:A4">
+                <mc:AlternateContent>
+                    <mc:Choice Requires="alt"><alt:custom/><x12ac:list>"A"</x12ac:list></mc:Choice>
+                    <mc:Fallback><alt:custom/><formula1>"B"</formula1></mc:Fallback>
+                </mc:AlternateContent>
+            </dataValidation></dataValidations>
+        </worksheet>`);
+        const dv = parseWorksheetPart(part).dataValidations?.dataValidations[0];
+        expect(dv?.alternateContent).toEqual({
+            choices: [
+                {
+                    requires: 'alt',
+                    requiresNamespaces: ['urn:unsupported'],
+                    list: '"A"',
+                    formula1: undefined,
+                    formula2: undefined,
+                },
+            ],
+            fallback: { list: undefined, formula1: '"B"', formula2: undefined },
+        });
     });
 });
 

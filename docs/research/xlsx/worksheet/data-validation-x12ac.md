@@ -12,7 +12,7 @@ Excel for Mac 16.115.3 能读取标准 `dataValidation` 中直接声明或经 `m
 
 ### 边界输入读取与重存
 
-以[固定列表样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/validation-local-list.xlsx)为母本。每份副本只替换 `xl/worksheets/sheet2.xml` 中 A2:A4 的第一个 `<formula1>"Yes,No"</formula1>`。下列输入中 `x12ac` 绑定上述扩展命名空间，`alt` 绑定 Excel 不支持的命名空间。
+以[固定列表样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/validation-local-list.xlsx)为母本。每份副本只替换 `xl/worksheets/sheet2.xml` 中 A2:A4 这条 `dataValidation` 的 `<formula1>"Yes,No"</formula1>`。下列输入中 `x12ac` 绑定上述扩展命名空间，`alt` 绑定 Excel 不支持的命名空间。
 
 ```xml
 <mc:AlternateContent>
