@@ -53,6 +53,7 @@ import {
     type PresentationPropertiesPart,
     parsePresentationPropertiesPart,
 } from '../../parts/presentation-properties/index.js';
+import type { SectionListExtension } from '../../parts/presentation/extensions.js';
 import { parsePresentationPart } from '../../parts/presentation/index.js';
 import type { NotesSize, PresentationPart, SlideSize } from '../../parts/presentation/index.js';
 import { parseSlideLayoutPart } from '../../parts/slide-layout/index.js';
@@ -532,13 +533,28 @@ export class FPresentation {
         return new FPresentation(pkg, parsed);
     }
 
-    /** 按声明顺序汇总并缓存所有 sectionLst 扩展中的节，未声明时返回空数组，不读取幻灯片 Part。 */
+    /**
+     * 按声明顺序返回并缓存节，未声明时返回空数组，不读取幻灯片 Part。
+     * 根级存在多个 sectionLst 扩展时抛出 INVALID_PRESENTATION。
+     */
     sections(): readonly FSection[] {
-        this.cachedSections ??= this.parts.presentation.extLst
-            .filter((entry) => entry.type === 'sectionLst')
-            .flatMap((entry) =>
-                entry.section.map((section) => new FSection(section, (id) => this.slideById(id))),
-            );
+        if (this.cachedSections) return this.cachedSections;
+        let list: SectionListExtension | undefined;
+        for (const entry of this.parts.presentation.extLst) {
+            if (entry.type !== 'sectionLst') continue;
+            if (list) {
+                const { path } = this.rawPart;
+                throw new PptxError(
+                    'INVALID_PRESENTATION',
+                    `Multiple sectionLst extensions in ${path}`,
+                    { path },
+                );
+            }
+            list = entry;
+        }
+        this.cachedSections = (list?.section ?? []).map(
+            (section) => new FSection(section, (id) => this.slideById(id)),
+        );
         return this.cachedSections;
     }
 

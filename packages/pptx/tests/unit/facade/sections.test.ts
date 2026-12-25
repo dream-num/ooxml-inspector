@@ -26,13 +26,16 @@ describe('演示文稿节门面', () => {
         expect(pres.sections()).toBe(sections);
     });
 
-    it('按扩展和节的声明顺序保留空名称、同名节和空节', () => {
+    it('忽略其他扩展，按节的声明顺序保留空名称、同名节和空节', () => {
         const third = '{00000000-0000-0000-0000-000000000003}';
         const pres = deck({
             presentationExtLst: extLst(
-                list(section(first, '', []) + section(second, '同名', [500])),
                 '<p:ext uri="other"><s:sectionLst/></p:ext>',
-                list(section(third, '同名', [256])),
+                list(
+                    section(first, '', []) +
+                        section(second, '同名', [500]) +
+                        section(third, '同名', [256]),
+                ),
             ),
         });
         const sections = pres.sections();
@@ -45,6 +48,37 @@ describe('演示文稿节门面', () => {
         const empty = sections[0]?.slides();
         expect(empty).toEqual([]);
         expect(sections[0]?.slides()).toBe(empty);
+    });
+
+    it.each([
+        ['标识互不重叠', second, 256],
+        ['仅重复节 GUID', first, 256],
+        ['仅重复页标识', second, 500],
+        ['同时重复节 GUID 和页标识', first, 500],
+    ] as const)('多个节列表%s时保留原始扩展，枚举节时抛错', (_, id, slideId) => {
+        const pres = deck({
+            presentationExtLst: extLst(
+                list(section(first, '甲', [500])),
+                list(section(id, '乙', [slideId])),
+            ),
+        });
+        expect(pres.parts.presentation.extLst.map((entry) => entry.type)).toEqual([
+            'sectionLst',
+            'sectionLst',
+        ]);
+        expect(() => pres.sections()).toThrow(
+            expect.objectContaining({ code: 'INVALID_PRESENTATION', path: '/deck.xml' }),
+        );
+    });
+
+    it('跳过悬空标识，不将未归属的页面补入节中', () => {
+        const pres = deck({
+            presentationExtLst: extLst(list(section(first, '甲', [258, 256]))),
+        });
+        const [item] = pres.sections();
+        expect(item?.slideIds).toEqual([258, 256]);
+        expect(item?.slides().map((slide) => slide.slideId)).toEqual([256]);
+        expect(pres.slideCount).toBe(2);
     });
 
     it('保留悬空页标识，按节内顺序仅返回命中的幻灯片', () => {

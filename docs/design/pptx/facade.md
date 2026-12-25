@@ -111,9 +111,10 @@ export class FSection {
 ```
 
 - `FPresentation.firstSlideNum` 在 XML 省略 `firstSlideNum` 时补全规范默认值 `1`；原始声明可通过 `pres.parts.presentation.firstSlideNum` 检查（省略时为 `undefined`）。
+- `pres.sections()` 按唯一的 `type: 'sectionLst'` 扩展中的声明顺序返回节。未声明时返回 `[]`。首次成功枚举后缓存数组，不读取幻灯片 Part。`FSection.partModel` 指向原始节声明，`id`、`name` 和 `slideIds` 分别取自其 `id`、`name` 和 `sldIdLst`，保留空名称、同名节和空节。
+- [PowerPoint 实测](../../research/pptx/sections.md#多个根级节列表扩展)中，两个根级节列表扩展无论标识互不重叠还是完全重复，均提示修复。按[第 4 级](../architecture.md#part-model-校验宽严分级)处理，`pres.sections()` 遇到第二个节列表扩展时立即抛出 `PptxError('INVALID_PRESENTATION')`，错误路径指向演示文稿主 Part。`pres.parts.presentation.extLst` 仍逐项保留扩展，节 GUID 和页标识的唯一性校验仍限于各自的列表。
+- `section.slides()` 按 `slideIds` 顺序逐项调用 `pres.slideById(id)`，只加载命中的页并复用 `FSlide` 实例。[PowerPoint 实测](../../research/pptx/sections.md#边界输入读取与重存)中，引用不存在的页标识时打开无提示，重存会改写页列表。`slideIds` 保留全部声明。门面跳过悬空标识，不推断未归属页的归属，因此各节 `section.slides()` 的并集不保证覆盖全部幻灯片。要枚举全部幻灯片，请使用 `pres.slides()`。已命中的页若关系损坏则立即抛出 `PptxError('MISSING_SLIDE_PART')`，解析错误原样透出。仅在全部命中页加载成功后缓存列表，失败可重试。
 - `slideEntries` 按 `sldIdLst` 文档顺序暴露 0-based `index`、`id` 与 `rId`，不触发幻灯片 Part 读取。`slideAt(index)` 对非整数或越界位置返回 `undefined`，`slideById(id)` 未命中时同样返回 `undefined`。`slides()` 按文档顺序加载全部条目并缓存成功结果。
-- `pres.sections()` 首次调用时按文档顺序汇总 `pres.parts.presentation.extLst` 中所有 `type: 'sectionLst'` 扩展的节并缓存数组。没有节时返回 `[]`，枚举节不读取幻灯片 Part。`FSection.partModel` 指向原始节声明，`id`、`name` 和 `slideIds` 分别取自其 `id`、`name` 和 `sldIdLst`，保留空名称、同名节和空节。
-- `section.slides()` 按 `slideIds` 顺序逐项调用 `pres.slideById(id)`，只加载命中的页并复用 `FSlide` 实例。[PowerPoint 实测](../../research/pptx/sections.md#边界输入读取与重存)中，引用不存在的页标识时打开无提示，重存会改写页列表。门面保留 `slideIds` 中的悬空标识，返回幻灯片时跳过它，不推断归属。已命中的页若关系损坏则立即抛出 `PptxError('MISSING_SLIDE_PART')`，解析错误原样透出。仅在全部命中页加载成功后缓存列表，失败可重试。
 - `pres.parts.presentationProperties()` 按主 Part 的 `presProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或属性结构错误在访问时抛出 `PptxError('INVALID_PRESENTATION_PROPERTIES')`。
 - `pres.parts.embeddedFonts()` 按 `embeddedFontLst` 中各字体的常规、粗体、斜体、粗斜体声明顺序定位内部 `font` 关系目标，省略的字形跳过，保留重复引用。无声明返回空数组，成功后缓存。缺失关系、错误类型、外部目标或目标不存在时抛出 `INVALID_PRESENTATION`，失败可重试。不解析字体数据。
 - `pres.parts.authors()` 仅沿主 Part 的现代批注作者内部关系读取。无关系返回 `undefined`。多条关系、外部目标、缺失目标或作者结构错误在访问时抛出 `PptxError('INVALID_AUTHORS')`。
