@@ -48,7 +48,11 @@ import type { TablePart } from '../../parts/table/index.js';
 import { parseThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import type { ThreadedCommentsPart } from '../../parts/threaded-comments/index.js';
 import { type VmlDrawingPart, parseVmlDrawingPart } from '../../parts/vml-drawing/index.js';
-import type { ExternalReferenceRef, PivotCacheRef } from '../../parts/workbook/index.js';
+import type {
+    ExternalReferenceRef,
+    PivotCacheRef,
+    WorkbookPart,
+} from '../../parts/workbook/index.js';
 import type { WorksheetControlEntry, WorksheetPart } from '../../parts/worksheet/index.js';
 import { parseSingleXmlCellsPart } from '../../parts/xml-maps/index.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
@@ -111,6 +115,7 @@ export class WorkbookRelLoader {
         });
     }
 
+    private cachedWorkbookPivotTables: readonly PivotTablePart[] | undefined;
     private cachedPivotDefinitions: readonly PivotCacheDefinitionPart[] | undefined;
     private cachedExternalLinks: readonly ExternalLinkPart[] | undefined;
 
@@ -173,6 +178,33 @@ export class WorkbookRelLoader {
         for (const { rId } of worksheet.tableParts)
             collect(this.resolveTableTarget(worksheet, rId), true);
         return parts;
+    }
+
+    /** 工作簿仅沿扩展中的显式引用加载，不枚举隐式关系。 */
+    loadWorkbookPivotTables(workbook: WorkbookPart): readonly PivotTablePart[] {
+        if (this.cachedWorkbookPivotTables) return this.cachedWorkbookPivotTables;
+        const source = workbook.rawPart;
+        const refs = workbook.extLst.flatMap((ext) =>
+            ext.type === 'pivotTableReferences' ? ext.pivotTableReferences : [],
+        );
+        this.cachedWorkbookPivotTables = refs.map(({ rId }) => {
+            const rel = source.relationship(rId);
+            if (!rel || !isOfficeRelType(rel.type, 'pivotTable') || rel.targetMode === 'External')
+                throw new XlsxError(
+                    'INVALID_PIVOT_TABLE',
+                    `Expected internal pivotTable relationship ${JSON.stringify(rId)} in ${source.path}`,
+                    { path: source.path },
+                );
+            const target = source.resolveRel(rId);
+            if (!target)
+                throw new XlsxError(
+                    'INVALID_PIVOT_TABLE',
+                    `Missing pivotTable target for ${JSON.stringify(rId)} in ${source.path}`,
+                    { path: source.resolveRelTarget(rId) ?? source.path },
+                );
+            return this.store.load(target, parsePivotTablePart);
+        });
+        return this.cachedWorkbookPivotTables;
     }
 
     /** 按工作表关系顺序解析并按路径复用全部 `xl/pivotTables/pivotTable*.xml`，保留重复位置。 */

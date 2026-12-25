@@ -666,6 +666,7 @@ export type {
     X14PivotCachesExtension,
     X14WorkbookPrExtension,
     X15PivotCachesExtension,
+    X15PivotTableReferencesExtension,
     X15WorkbookPrExtension,
 } from './parts/workbook/index.js';
 export type {

@@ -151,7 +151,7 @@ All reads enter through `openWorkbook(bytes, options?)` (`maxUncompressedBytes` 
 | `xl/tables/table*.xml` | `ws.parts.tables()` | `TablePart` |
 | `xl/tables/tableSingleCells*.xml` | `ws.parts.singleXmlCells()` | `SingleXmlCellsPart` |
 | `xl/queryTables/queryTable*.xml` | `ws.parts.queryTables()` | `QueryTablePart` |
-| `xl/pivotTables/pivotTable*.xml` | `ws.parts.pivotTables()` | `PivotTablePart` |
+| `xl/pivotTables/pivotTable*.xml` | `wb.parts.pivotTables()` (explicit x15 references) / `ws.parts.pivotTables()` (worksheet relationships) | `PivotTablePart` |
 | `xl/pivotCache/pivotCacheDefinition*.xml` | `wb.parts.pivotCacheDefinition(cacheId)` / `pivotCacheDefinitions()` | `PivotCacheDefinitionPart` |
 | `xl/pivotCache/pivotCacheRecords*.xml` | `wb.parts.pivotCacheRecords(cacheId)` | `PivotCacheRecordsPart` |
 | `xl/slicers/slicer*.xml` | `ws.parts.slicers()` | `SlicersPart` |

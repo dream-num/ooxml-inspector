@@ -31,6 +31,8 @@
 
 ## 2. 透视表定义（`PivotTablePart`）
 
+- **[工作簿透视表引用](../../../research/xlsx/pivot-table.md#工作簿级透视表引用)**。`WorkbookPart.extLst` 按 URI 忽略大小写识别 `X15PivotTableReferencesExtension`（`type: 'pivotTableReferences'`），保留 URI 原文。每个扩展须恰含一个 `x15:pivotTableReferences`，其中至少一项 `x15:pivotTableReference`，每项须为空元素并带去除首尾 XML 空白后非空的 `r:id`。按序保留 `rId` 原文及重复项。结构错误报 `INVALID_WORKBOOK`，读取声明时不查关系。
+- **工作簿按需加载**。`wb.parts.pivotTables()` 按扩展及容器内的声明顺序解析工作簿自身的内部 `pivotTable` 关系。未声明时返回 `[]`，不枚举工作簿关系或工作表透视表。保留重复位置，按规范化路径复用实例，全部成功后缓存数组。关系缺失、类型错误或外部目标报 `INVALID_PIVOT_TABLE` 并指向工作簿，目标缺失或定义声明非法则指向目标路径，XML 语法错误沿用底层 `XmlError` 透出。该入口仅读取引用的定义，不检查非工作表透视表的跨部件约束，不要求同时声明 x15 缓存，也不改变缓存查询。
 - **按需加载与基础结构**：`ws.parts.pivotTables()` 按工作表关系顺序加载内部目标，保留重复引用、同路径复用、全部成功后缓存数组。`PivotLocation.ref` 保留原文不随报表筛选项扩大，并按第 3 级策略放行第三方写出的绝对引用 `$`（如 `"$A$3:$I$9"`，保留原文并记录 `INVALID_VALUE` 诊断（`element: 'location'`、`attribute: 'ref'`、`rawValue` 为原文），[透视表实测](../../../research/xlsx/pivot-table.md#边界输入读取与重存)）。字段与项目集合省略为 `undefined`、显式容器至少一项；轴项目 `x` 用数组区分无 `x`、空 `<x/>` 与显式 `<x v="0"/>`；允许多个值字段引用同一 `fld`。
 - **自动排序范围**。`PivotField.autoSortScope` 省略时为 `undefined`，出现时必须有且仅有一个 `pivotArea`。区域与格式区块共用 `PivotArea`，保留字段和项索引，不从 `sortType` 或 `rankBy` 补全[排序范围](../../../research/xlsx/pivot-table.md#自动排序范围)。
 - **[OLAP 层次与轴引用](../../../research/xlsx/pivot-hierarchies.md)**。层次、行轴和列轴分别保留计数与有序条目。三种容器省略时为 `undefined`，出现时至少一项。校验同轴引用唯一。按第 2 级分别保留成员属性名称与位置字段，允许 x14 层次扩展与宿主成员、成员属性、标题及显示属性并存，不记诊断，仍拒绝重复的同类扩展。缺少可脱离外部连接复现的 OLAP 母本，这些组合未实测。按规范原文匹配扩展 URI，不调整分隔符。按 XSD 读取标题、计数、有符号引用及布尔值，保留 `ignore` 省略和显式假值，未强制正文的标志取值组合。成员分组不合并，不据筛选标志判断可见性，不验证索引目标、创建版本与缓存字段的对应关系。

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
-import { openWorkbook } from '../../src/index.js';
+import { OFFICE_REL_NS, X15 } from '../../src/common/namespace.js';
+import { type X15PivotTableReferencesExtension, openWorkbook } from '../../src/index.js';
 
 function sales(name: string) {
     const path = new URL(`../fixtures/excel-native/${name}.xlsx`, import.meta.url);
@@ -10,6 +11,69 @@ function sales(name: string) {
     if (!ws) throw new Error(name);
     return ws;
 }
+
+it('仅在工作簿显式声明引用时加载迁移的透视表，工作表和标准缓存独立读取', () => {
+    const original = readFileSync(
+        new URL('../fixtures/excel-native/drawing/pivot-chart-formats.xlsx', import.meta.url),
+    );
+    const baseline = openWorkbook(original);
+    expect(baseline.worksheet('Sales')?.parts.pivotTables()).toHaveLength(3);
+    expect(baseline.parts.pivotTables()).toEqual([]);
+
+    const files = unzipSync(original);
+    function replace(path: string, from: string, to: string) {
+        const bytes = files[path];
+        if (!bytes) throw new Error(`样张缺少 ${path}`);
+        const xml = strFromU8(bytes);
+        expect(xml).toContain(from);
+        files[path] = strToU8(xml.replace(from, to));
+    }
+    const target = 'pivotTables/pivotTable2.xml';
+    replace(
+        'xl/worksheets/_rels/sheet1.xml.rels',
+        `<Relationship Id="rId2" Type="${OFFICE_REL_NS}/pivotTable" Target="../${target}"/>`,
+        '',
+    );
+    replace(
+        'xl/_rels/workbook.xml.rels',
+        '</Relationships>',
+        `<Relationship Id="rId99" Type="${OFFICE_REL_NS}/pivotTable" Target="${target}"/></Relationships>`,
+    );
+    const control = openWorkbook(zipSync(files));
+    expect(control.rawPart.resolveRel('rId99')?.path).toBe(`/xl/${target}`);
+    expect(control.parts.workbook.extLst.some((e) => e.type === 'pivotTableReferences')).toBe(
+        false,
+    );
+    expect(control.parts.pivotTables()).toEqual([]);
+
+    const uri = '{983426D0-5260-488c-9760-48F4B6AC55F4}';
+    replace(
+        'xl/workbook.xml',
+        '</extLst>',
+        `<ext uri="${uri}" xmlns:x15="${X15}"><x15:pivotTableReferences>
+            <x15:pivotTableReference r:id="rId99"/>
+        </x15:pivotTableReferences></ext></extLst>`,
+    );
+    const declared = openWorkbook(zipSync(files));
+    expect(declared.parts.workbook.extLst.at(-1)).toEqual({
+        type: 'pivotTableReferences',
+        uri,
+        pivotTableReferences: [{ rId: 'rId99' }],
+    } satisfies X15PivotTableReferencesExtension);
+    const tables = declared.parts.pivotTables();
+    expect(tables).toMatchObject([{ path: `/xl/${target}`, cacheId: 346 }]);
+    expect(declared.parts.pivotTables()).toBe(tables);
+    for (const wb of [control, declared]) {
+        expect(
+            wb
+                .worksheet('Sales')
+                ?.parts.pivotTables()
+                .map((t) => t.path),
+        ).toEqual(['/xl/pivotTables/pivotTable3.xml', '/xl/pivotTables/pivotTable1.xml']);
+        expect(wb.parts.workbook.pivotCaches.map((ref) => ref.cacheId)).toEqual([346, 347]);
+        expect(wb.parts.pivotCacheDefinitions()).toHaveLength(2);
+    }
+});
 
 describe('Excel 透视表定义', () => {
     it('按标签和按第二个值字段降序时，仅后者声明自动排序区域', () => {
