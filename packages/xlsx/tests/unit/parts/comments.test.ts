@@ -13,6 +13,7 @@ import { parseCommentsPart } from '../../../src/parts/comments/index.js';
 
 const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const XR_NS = 'http://schemas.microsoft.com/office/spreadsheetml/2014/revision';
 
 function makeCommentsPart(xml: string) {
     const archive = zipSync({
@@ -109,6 +110,39 @@ describe('parts/comments (parseCommentsPart & FWorksheet.commentsPart)', () => {
         expect(raw.root.name).toBe('comments');
         expect(parsed.xmlDocument()).toBe(raw);
     });
+
+    it('独立读取批注的 xr:uid、guid 和 shapeId，允许多条批注使用相同的修订标识', () => {
+        const uid = '{12345678-ABCD-1234-ABCD-1234567890AB}';
+        const guid = '{87654321-DCBA-4321-DCBA-0987654321BA}';
+        const part = makeCommentsPart(`<comments xmlns="${SPREADSHEET_NS}" xmlns:xr="${XR_NS}">
+            <authors><author>A</author></authors>
+            <commentList>
+                <comment ref="A1" authorId="0" xr:uid=" &#x9;${uid}&#xD;&#xA;" guid="${guid}" shapeId="7"><text/></comment>
+                <comment ref="B2" authorId="0" xr:uid="${uid}"><text/></comment>
+                <comment ref="C3" authorId="0" guid="${guid}" shapeId="0"><text/></comment>
+                <comment ref="D4" authorId="0" xmlns:xr="urn:other" xr:uid="ignored" uid="ignored"><text/></comment>
+            </commentList>
+        </comments>`);
+        expect(parseCommentsPart(part).commentList).toMatchObject([
+            { uid, guid, shapeId: 7 },
+            { uid, guid: undefined, shapeId: undefined },
+            { uid: undefined, guid, shapeId: 0 },
+            { uid: undefined },
+        ]);
+    });
+
+    it.each(['not-a-guid', '{12345678-abcd-1234-ABCD-1234567890AB}'])(
+        '拒绝不符合 ST_Guid 的批注修订标识 %s',
+        (uid) => {
+            expectCommentsError(
+                `<comments xmlns="${SPREADSHEET_NS}" xmlns:xr="${XR_NS}">
+                    <authors><author>A</author></authors>
+                    <commentList><comment ref="A1" authorId="0" xr:uid="${uid}"><text/></comment></commentList>
+                </comments>`,
+                'INVALID_COMMENTS',
+            );
+        },
+    );
 
     it('保留无法指向作者的合法无符号索引', () => {
         const part = parseCommentsPart(

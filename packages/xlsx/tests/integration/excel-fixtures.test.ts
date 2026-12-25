@@ -2263,12 +2263,16 @@ describe('integration: XLSX fixtures', () => {
         const comments = sheet?.parts.comments();
         expect(comments).toBeDefined();
         expect(sheet?.parts.comments()).toBe(comments);
+        const a1Uid = '{94EB0250-1D35-9349-811D-E0107E86A381}';
+        const b2Uid = '{ACFD5C56-5C85-5644-8926-E0E9142062C9}';
+        expect(sheet?.comments().map((c) => c.partModel.uid)).toEqual([a1Uid, b2Uid]);
         expect(sheet?.cell('A1').comment()).toMatchObject({
             ref: 'A1',
             author: 'fixture',
             text: 'Header note',
+            partModel: { uid: a1Uid },
         });
-        expect(sheet?.comments()).toHaveLength(2);
+        expect(sheet?.cell('B2').comment()?.partModel.uid).toBe(b2Uid);
         expect(comments?.path).toBe('/xl/comments1.xml');
         expect(comments?.authors).toEqual(['fixture']);
         expect(comments?.commentList).toMatchObject([
@@ -2277,6 +2281,7 @@ describe('integration: XLSX fixtures', () => {
                 authorId: 0,
                 guid: undefined,
                 shapeId: 0,
+                uid: a1Uid,
                 text: {
                     t: undefined,
                     r: [
@@ -2298,6 +2303,7 @@ describe('integration: XLSX fixtures', () => {
                 authorId: 0,
                 guid: undefined,
                 shapeId: 0,
+                uid: b2Uid,
                 text: {
                     t: undefined,
                     r: [
@@ -2863,6 +2869,18 @@ describe('integration: XLSX fixtures', () => {
         expect(persons?.xmlDocument().root.name).toBe('personList');
 
         const tcSheet = wb.worksheetAt(0);
+        expect(tcSheet?.comments()).toMatchObject([
+            {
+                ref: 'A1',
+                author: 'tc={AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA}',
+                partModel: { uid: '{00000000-0006-0000-0000-000001000000}' },
+            },
+            {
+                ref: 'B2',
+                author: 'tc={DDDDDDDD-DDDD-DDDD-DDDD-DDDDDDDDDDDD}',
+                partModel: { uid: '{00000000-0006-0000-0000-000002000000}' },
+            },
+        ]);
         const tc = tcSheet?.parts.threadedComments();
         expect(tcSheet?.threadedComments()).toHaveLength(3);
         expect(
