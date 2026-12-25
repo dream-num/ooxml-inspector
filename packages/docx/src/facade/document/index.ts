@@ -1,4 +1,10 @@
-import { type PartDiagnostic, PartStore } from '@ooxml-inspector/drawingml';
+import {
+    DrawingMlError,
+    type PartDiagnostic,
+    PartStore,
+    type ThemePart,
+    parseThemePart,
+} from '@ooxml-inspector/drawingml';
 import {
     type CoreProperties,
     type OpenPackageOptions,
@@ -15,8 +21,12 @@ import {
 import { DocxError } from '../../errors.js';
 import { parseDocumentPart } from '../../parts/document/index.js';
 import type { DocumentPart } from '../../parts/document/model.js';
+import { parseFooterPart, parseHeaderPart } from '../../parts/header-footer/index.js';
+import type { FooterPart, HeaderPart } from '../../parts/header-footer/model.js';
 import { parseNumberingPart } from '../../parts/numbering/index.js';
 import type { NumberingPart } from '../../parts/numbering/model.js';
+import { parseSettingsPart } from '../../parts/settings/index.js';
+import type { SettingsPart } from '../../parts/settings/model.js';
 import { parseStylesPart } from '../../parts/styles/index.js';
 import type { StylesPart } from '../../parts/styles/model.js';
 
@@ -36,6 +46,14 @@ export interface DocumentParts {
     styles(): StylesPart | undefined;
     /** 按主文档关系加载编号定义与实例，未声明时返回 undefined。 */
     numbering(): NumberingPart | undefined;
+    /** 按主文档关系加载文档设置，未声明时返回 undefined。 */
+    settings(): SettingsPart | undefined;
+    /** 按主文档关系标识加载页眉，不推导页别或节间继承。 */
+    header(rId: string): HeaderPart;
+    /** 按主文档关系标识加载页脚，不推导页别或节间继承。 */
+    footer(rId: string): FooterPart;
+    /** 按主文档关系加载主题，未声明时返回 undefined，关系或主题非法时抛出 DrawingMlError。 */
+    theme(): ThemePart | undefined;
     /** 按包根关系读取核心属性，未声明时返回 undefined。 */
     coreProperties(): CoreProperties | undefined;
 }
@@ -68,6 +86,15 @@ function resolveDocumentPart(pkg: Package): Part {
     return part;
 }
 
+type SingleRelError = 'INVALID_STYLES' | 'INVALID_NUMBERING' | 'INVALID_SETTINGS' | 'INVALID_THEME';
+type RelatedError = SingleRelError | 'INVALID_HEADER' | 'INVALID_FOOTER';
+
+function relationshipError(code: RelatedError, message: string, path: string) {
+    return code === 'INVALID_THEME'
+        ? new DrawingMlError(code, message, { path })
+        : new DocxError(code, message, { path });
+}
+
 /**
  * Word 文档只读门面。打开时定位并解析主文档。
  * @public
@@ -88,34 +115,65 @@ export class FDocument {
         );
         this.parts = {
             document,
-            styles: () => this.loadRelated(`${relNs}/styles`, 'INVALID_STYLES', parseStylesPart),
-            numbering: () =>
-                this.loadRelated(`${relNs}/numbering`, 'INVALID_NUMBERING', parseNumberingPart),
+            styles: this.singlePart(`${relNs}/styles`, 'INVALID_STYLES', parseStylesPart),
+            numbering: this.singlePart(
+                `${relNs}/numbering`,
+                'INVALID_NUMBERING',
+                parseNumberingPart,
+            ),
+            settings: this.singlePart(`${relNs}/settings`, 'INVALID_SETTINGS', parseSettingsPart),
+            header: (rId) =>
+                this.store.load(
+                    this.resolvePart(rId, `${relNs}/header`, 'INVALID_HEADER'),
+                    parseHeaderPart,
+                ),
+            footer: (rId) =>
+                this.store.load(
+                    this.resolvePart(rId, `${relNs}/footer`, 'INVALID_FOOTER'),
+                    parseFooterPart,
+                ),
+            theme: this.singlePart(`${relNs}/theme`, 'INVALID_THEME', parseThemePart),
             coreProperties: () => pkg.coreProperties(),
         };
     }
 
-    private loadRelated<T extends XmlPartModel>(
-        type: string,
-        code: 'INVALID_STYLES' | 'INVALID_NUMBERING',
-        parse: (part: Part) => T,
-    ): T | undefined {
-        const matches = this.rawPart.relationships().filter((rel) => rel.type === type);
-        const rel = matches[0];
-        if (rel === undefined) return undefined;
-        if (matches.length > 1)
-            throw new DocxError(code, `Duplicate relationships of type ${type}`, {
-                path: this.rawPart.path,
-            });
-        const path = this.rawPart.resolveRelTarget(rel.id);
+    private resolvePart(rId: string, type: string, code: RelatedError): Part {
+        const rel = this.rawPart.relationship(rId);
+        const path = rel?.type === type ? this.rawPart.resolveRelTarget(rId) : undefined;
         if (path === undefined)
-            throw new DocxError(code, `External relationship ${rel.id} of type ${type}`, {
-                path: this.rawPart.path,
-            });
+            throw relationshipError(
+                code,
+                `Expected internal relationship ${rId} of type ${type}`,
+                this.rawPart.path,
+            );
         const part = this.rawPackage.part(path);
         if (part === undefined)
-            throw new DocxError(code, `Missing part ${path} referenced by ${rel.id}`, { path });
-        return this.store.load(part, parse);
+            throw relationshipError(code, `Missing part ${path} referenced by ${rId}`, path);
+        return part;
+    }
+
+    /** 仅在关系检查和解析成功后缓存结果，包括没有该关系的情况。 */
+    private singlePart<T extends XmlPartModel>(
+        type: string,
+        code: SingleRelError,
+        parse: (part: Part) => T,
+    ): () => T | undefined {
+        let loaded = false;
+        let cached: T | undefined;
+        return () => {
+            if (loaded) return cached;
+            const matches = this.rawPart.relationships().filter((rel) => rel.type === type);
+            if (matches.length > 1)
+                throw relationshipError(
+                    code,
+                    `Duplicate relationships of type ${type}`,
+                    this.rawPart.path,
+                );
+            const [rel] = matches;
+            if (rel) cached = this.store.load(this.resolvePart(rel.id, type, code), parse);
+            loaded = true;
+            return cached;
+        };
     }
 
     static open(bytes: Uint8Array, options?: OpenDocumentOptions): FDocument {

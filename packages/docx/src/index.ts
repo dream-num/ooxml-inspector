@@ -1,5 +1,26 @@
 export { DrawingMlError } from '@ooxml-inspector/drawingml';
-export type { PartDiagnostic, PartDiagnosticCode } from '@ooxml-inspector/drawingml';
+export type {
+    ColorMapping,
+    ColorScheme,
+    ColorSchemeIndex,
+    CustomColor,
+    DrawingColor,
+    ExtraColorScheme,
+    FontCollection,
+    PartDiagnostic,
+    PartDiagnosticCode,
+    SupplementalFont,
+    ThemeDefaultShapeDefinition,
+    ThemeEffectStyle,
+    ThemeElements,
+    ThemeExtension,
+    ThemeFamilyExtension,
+    ThemeFont,
+    ThemeFontScheme,
+    ThemeFormatScheme,
+    ThemeObjectDefaults,
+    ThemePart,
+} from '@ooxml-inspector/drawingml';
 export { DocxError } from './errors.js';
 export type { DocxErrorCode, DocxErrorOptions } from './errors.js';
 export type { XmlPartModel } from './common/namespace.js';
@@ -44,3 +65,5 @@ export type {
     NumberingInstance,
     LevelOverride,
 } from './parts/numbering/model.js';
+export type { FooterPart, HeaderPart } from './parts/header-footer/model.js';
+export type { CompatSetting, DocumentProtection, SettingsPart } from './parts/settings/model.js';
