@@ -44,7 +44,7 @@ export function invalid(path: string, reason: string) {
 }
 
 /**
- * `xm:sqref`（[MS-XLSX] §2.6.147 CT_Sqref）。text 保留引用原文，省略的属性为 undefined。
+ * `xm:sqref`（[MS-XLSX] §2.6.147 CT_Sqref）。text 保留引用原文，四个布尔属性独立读取，省略时为 undefined。
  * @public
  */
 export interface XmSqref {
@@ -67,8 +67,6 @@ export function readXmSqref(r: XmlReader, tag: XmlStartTag, path: string): XmSqr
     const split = flag('split');
     const adjusted = flag('adjusted');
     const adjust = flag('adjust');
-    if (adjusted && !adjust) throw invalid(path, 'Adjusted xm:sqref requires adjust="true"');
-
     const text = r.readText();
     return { text, edited, split, adjusted, adjust };
 }

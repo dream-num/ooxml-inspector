@@ -47,6 +47,23 @@
 python3 docs/research/xlsx/worksheet/probe-sparklines.py
 ```
 
+## Excel for Mac 16.118.1（16.118.26121929，简体中文）实测
+
+### 目标区域与迷你图属性
+
+对下列原生工作表分别制作独立副本。先给目标 `xm:sqref` 添加 `adjusted="1"`，再以该副本为对照，另做一份增加 `adjust="0"`。六次打开均无修复提示，重存后均保留原区域文本、删除新增属性。§2.6.147 的 XSD 将两项分别定义为可选布尔属性，正文另有依赖条件。
+
+| 样张与修改位置 | 打开后的读数 |
+| --- | --- |
+| [折线迷你图](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/sparkline-lines.xlsx) 的 `sheet1.xml`，E1 | 源数据 A1 为 1 |
+| [跨表验证](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/cross-sheet-validation.xlsx) 的 `sheet2.xml`，B2:B4 | B2 仍为序列，来源为 `='Source Data'!$A$1:$A$3` |
+| [跨表色阶](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/x14-color-scales.xlsx) 的 `sheet1.xml`，D1:D5 | D1 的条件格式计数为 1 |
+
+§2.6.7 的 XSD 将手动界限和线宽分别定义为可选 `double`。在折线样张中每次仅修改 `x14:sparklineGroup` 的一个属性，打开成功时 A1 均为 1。AppleScript 未提供迷你图属性读数，以下取自重存 XML。
+
+- 分别添加 `manualMin="1"`、`manualMax="100"`，对应轴类型仍省略。再各制作一份副本，将对应的 `minAxisType` 或 `maxAxisType` 设为 `group`。四次均无提示，重存保留手动界限和轴类型的声明状态。未实测这些界限是否参与绘制。
+- `lineWeight="1584"` 无提示，重存仍为 1584。分别改为 −1、1584.1 或 1585 时均提示恢复，选择“否”，无读数和重存文件。
+
 ## 未实测范围
 
-以上结论限于原生创建和文件读写。Mac 版 AppleScript 字典中未找到对应的迷你图接口，未从对象模型读取属性。未逐次观察修复提示。未实测屏幕绘制、异常文件修复、Strict 原生写出、Windows 或 Web。
+以上结论限于原生创建和文件读写。Mac 版 AppleScript 字典中未找到对应的迷你图接口，未从对象模型读取属性。早期样张未逐次观察修复提示。未实测屏幕绘制、接受修复后的写出、Strict 原生写出、Windows 或 Web。
