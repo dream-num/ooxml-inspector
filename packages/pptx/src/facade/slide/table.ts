@@ -28,7 +28,10 @@ export class FTable {
         return this.cachedRows;
     }
 
-    /** 行列索引从 0 开始。非整数、越界或该行缺少对应单元格时返回 undefined。 */
+    /**
+     * 行列索引从 0 开始。colIndex 是该行 tc 数组中的位置，且须小于 colCount。
+     * 索引非整数、越界或该行缺少对应单元格时返回 undefined。
+     */
     cell(rowIndex: number, colIndex: number): FTableCell | undefined {
         if (!Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex >= this.rowCount)
             return undefined;
@@ -61,11 +64,11 @@ export class FTableRow {
     }
 }
 
-/** 表格单元格，行列索引均从 0 开始。 @public */
+/** 表格单元格，rowIndex 为从 0 开始的行索引，colIndex 为该行 tc 数组中从 0 开始的位置。 @public */
 export class FTableCell {
-    /** 跨列数，省略时为 1，显式零值保留。 */
+    /** 跨列数，仅在省略时补 1，显式 0 或负值原样保留。 */
     readonly gridSpan: number;
-    /** 跨行数，省略时为 1，显式零值保留。 */
+    /** 跨行数，仅在省略时补 1，显式 0 或负值原样保留。 */
     readonly rowSpan: number;
     /** 是否为水平合并的延续格。 */
     readonly hMerge: boolean;

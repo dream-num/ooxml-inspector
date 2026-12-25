@@ -87,6 +87,11 @@ describe('图形框表格门面', () => {
         expect(table.cell(1, 1)).toMatchObject({ hMerge: true, vMerge: true });
     });
 
+    it('原样保留显式负跨度', () => {
+        const table = readTable(`${grid}<a:tr h="1"><a:tc gridSpan="-2" rowSpan="-3"/></a:tr>`);
+        expect(table.cell(0, 0)).toMatchObject({ gridSpan: -2, rowSpan: -3 });
+    });
+
     it('保留零跨度，非整数、负数或越界索引返回 undefined', () => {
         const table = readTable(`${grid}<a:tr h="1"><a:tc gridSpan="0" rowSpan="0"/></a:tr>`);
         expect(table.cell(0, 0)).toMatchObject({ gridSpan: 0, rowSpan: 0 });

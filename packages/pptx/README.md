@@ -40,7 +40,7 @@ Drop down only as far as your check requires; unaccessed slides and related part
 
 | Level | When to Use | Entry Point |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Inspect presentation metadata, slide numbering and visibility, MCE-folded canvas objects, shape text, and image/chart dereferencing | `FPresentation`, `FSlide`, and `FSlideObject` from `openPresentation()` |
+| **Facade** (`F*` Semantics) | Inspect presentation metadata, slide numbering and visibility, MCE-folded canvas objects, shape text, tables and cell text, and image/chart dereferencing | `FPresentation`, `FSlide`, and `FSlideObject` from `openPresentation()` |
 | **Part Model** (1:1 OOXML) | Verify raw `presentation.xml`, shape trees, tables, locks, style references, notes slides, layouts, masters, themes, and charts | `pres.parts.*`, `slide.parts.*`, and element `.partModel` |
 | **XML Tree & OPC** | Inspect unmodeled sections, raw MCE branches, or arbitrary package parts | `xmlDocument()` (lazy cached per part), `pres.rawPackage` |
 
@@ -58,7 +58,7 @@ if (slide) {
         if (obj.kind === 'shape') console.log(obj.name, obj.text(), obj.placeholder?.type);
         if (obj.kind === 'picture') console.log(obj.name, obj.imagePart()?.path, obj.imageLink());
         if (obj.kind === 'graphicFrame') {
-            console.log(obj.partModel.graphic.table?.tr.length);
+            console.log(obj.table()?.cell(0, 0)?.text());
             console.log(obj.chart()?.path, obj.chartEx()?.path);
         }
         if (obj.kind === 'contentPart') console.log(obj.targetPart().path);
