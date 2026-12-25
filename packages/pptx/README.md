@@ -40,7 +40,7 @@ Drop down only as far as your check requires; unaccessed slides and related part
 
 | Level | When to Use | Entry Point |
 | --- | --- | --- |
-| **Facade** (`F*` Semantics) | Inspect presentation metadata, slide numbering and visibility, MCE-folded canvas objects, shape text, tables and cell text, and image/chart dereferencing | `FPresentation`, `FSlide`, and `FSlideObject` from `openPresentation()` |
+| **Facade** (`F*` Semantics) | Inspect presentation metadata, slide numbering and visibility, MCE-folded canvas objects, shape text, tables and cell text, and image/chart dereferencing | `FPresentation`, `FSlide`, `FSlideLayout`, `FSlideMaster`, `FNotesSlide`, and `FSlideObject` from `openPresentation()` |
 | **Part Model** (1:1 OOXML) | Verify raw `presentation.xml`, shape trees, tables, locks, style references, notes slides, layouts, masters, themes, and charts | `pres.parts.*`, `slide.parts.*`, and element `.partModel` |
 | **XML Tree & OPC** | Inspect unmodeled sections, raw MCE branches, or arbitrary package parts | `xmlDocument()` (lazy cached per part), `pres.rawPackage` |
 
@@ -73,8 +73,10 @@ if (slide) {
 
 ```ts
 // Presentation-level masters, layouts, and theme
-console.log(pres.parts.slideMasters().map((m) => m.clrMap));
-console.log(pres.parts.slideLayouts().map((l) => [l.type, l.cSld.name]));
+for (const master of pres.slideMasters()) {
+    console.log(master.name, master.layouts().length, master.parts.slideMaster.clrMap);
+}
+console.log(pres.slideLayouts().map((l) => [l.type, l.name]));
 console.log(pres.parts.notesMaster()?.notesStyle, pres.parts.handoutMaster()?.clrMap);
 console.log(pres.parts.presentationProperties()?.showPr?.slideList);
 console.log(pres.parts.tableStyles()?.tblStyle.length);
@@ -85,9 +87,12 @@ console.log(pres.parts.customProperties()?.properties);
 // Per-slide lookups (follows slide -> layout -> master -> theme or slide -> notesSlide -> notesMaster -> theme)
 const slide = pres.slideAt(0);
 if (slide) {
-    console.log(slide.parts.notesSlide()?.cSld.spTree.children);
+    const layout = slide.layout();
+    console.log(layout?.name, layout?.master()?.path, layout?.objects().length);
+    const notes = slide.notesSlide();
+    console.log(notes?.shapes().find((s) => s.placeholder?.type === 'body')?.text());
     console.log(slide.parts.notesMaster()?.cSld.bg, slide.parts.notesMasterTheme()?.name);
-    console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.theme()?.name);
+    console.log(layout?.parts.slideLayout.type, slide.parts.theme()?.name);
     console.log(slide.parts.themeOverride()?.clrScheme?.name);
 }
 ```
@@ -196,7 +201,8 @@ Also re-exports `drawingTextBodyToPlainText`.
 - **Chart data** follows the explicit `externalData` reference of a chart from this presentation. An absent declaration or an external link returns `undefined`. The returned OPC part is not opened as a workbook.
 - **SmartArt** data, layouts, colors, and quick styles load independently via `r:dm`, `r:lo`, `r:cs`, and `r:qs`. Missing `r:dm` fails slide parsing. Each missing layout, color, or style attribute produces a `MISSING_REQUIRED_ATTRIBUTE` diagnostic and leaves no placeholder in its list. Check `GraphicFrameObject.graphic.diagramRelIds` or `FGraphicFrame.partModel.graphic.diagramRelIds` before associating parts across lists.
 - **Cached SmartArt drawings** are available through `slide.parts.diagramDrawings()`. The data extension declares the ID and the slide owns the relationship. The saved layout may differ from the current data.
-- **MCE branch folding**: `slide.objects()` expands only the effective branch matched by supported namespaces (the slide's Transitional / Strict core namespaces plus ChartEx `cx` and `cx1`); `Choice` branches requiring other namespaces (such as `cx2`) are skipped and fall back to `Fallback`. Inspect `slide.parts.slide.cSld.spTree`, `slide.parts.charts()`, or `slide.parts.chartExs()` for all raw branches.
+- **Canvas navigation** returns `undefined` for absent relationships in `slide.layout()`, `layout.master()`, and `slide.notesSlide()`. Within a presentation, each path reuses the same facade of its kind. Each canvas lists its own objects. Select a notes placeholder explicitly to read its text.
+- **MCE branch folding** uses each canvas’s own Transitional or Strict root namespace plus ChartEx `cx` and `cx1`. `objects()` selects the effective branch. `shapes()` and `pictures()` filter top-level objects. On slides and layouts, `.parts.charts()` and `.parts.chartExs()` inspect all branches.
 - **No fallback or override merging for themes and masters**: `slide.parts.theme()` follows `slide → slideLayout → slideMaster → theme` without falling back to `pres.parts.theme()` or merging `themeOverride`. Likewise, `slide.parts.notesMaster()` follows only the slide's notes slide without falling back to the presentation's `notesMasterId`.
 - **Omitted vs. default values**: Omitted optional attributes remain `undefined` in Part Models (for example, check `shape.partModel.cNvSpPr.txBox` to distinguish omitted vs. explicit `false`). Placeholder inheritance and theme-color resolution are not computed.
 - **User-defined tags**: Pass the declaring part’s `rawPart` and `tags.rId` to `pres.parts.tags`. The list preserves order and duplicate names. For `custData`, only the relationship ID is modeled.

@@ -102,7 +102,7 @@ describe('版式、母版与主题关系', () => {
     it.each([true, false])(
         '按引用顺序保留重复项，跨入口按规范路径共享实例，Strict=%s',
         (strict) => {
-            const { pres, slide, second } = deck({}, strict);
+            const { pres, slide, second, presentation } = deck({}, strict);
             const themeA = slide.theme();
             const masters = pres.slideMasters();
             const layouts = pres.slideLayouts();
@@ -125,6 +125,28 @@ describe('版式、母版与主题关系', () => {
             expect(second.slideMaster()).toBe(masters[0]);
             expect(second.theme()?.path).toBe('/tb.xml');
             expect(second.theme()).not.toBe(themeA);
+
+            const handles = presentation.slideMasters();
+            const all = presentation.slideLayouts();
+            expect(presentation.slideMasters()).toBe(handles);
+            expect(presentation.slideLayouts()).toBe(all);
+            expect(handles.map((m) => m.path)).toEqual(['/mb.xml', '/ma.xml']);
+            expect(all.map((l) => l.path)).toEqual(['/lb.xml', '/lz.xml', '/lb.xml', '/la.xml']);
+            expect(all[0]).toBe(all[2]);
+            expect(all[3]).toBe(presentation.slideAt(0)?.layout());
+            expect(all[3]?.master()).toBe(handles[1]);
+            expect(all[3]?.parts.slideMaster()).toBe(masters[1]);
+            expect(all[1]?.master()).toBeUndefined();
+            const master = handles[0];
+            if (!master) expect.fail('缺少首个母版');
+            expect(master.layouts()).toBe(master.layouts());
+            expect(master.parts.slideLayouts()).toBe(master.parts.slideLayouts());
+            expect(master.layouts()).toHaveLength(3);
+            master.layouts().forEach((layout, index) => {
+                expect(layout).toBe(all[index]);
+                expect(master.parts.slideLayouts()[index]).toBe(layouts[index]);
+            });
+            expect(master.parts.theme()).toBe(second.theme());
         },
     );
     it.each(['slideLayout', 'slideMaster', 'masterTheme', 'presentationTheme'])(
@@ -178,9 +200,12 @@ describe('版式、母版与主题关系', () => {
             rel(id, kind, 'https://example.org', true),
             rel(id, 'image', 'la.xml'),
         ])(`${key} 引用缺失或无效时不缓存部分结果 #%#`, (body) => {
-            const { pres } = deck({
+            const { pres, presentation } = deck({
                 [key]: key === 'masterRefs' ? rel('b', kind, 'mb.xml') + body : body,
             });
+            retry(() => presentation.slideLayouts(), code);
+            if (key === 'masterRefs') retry(() => presentation.slideMasters(), code);
+            else retry(() => presentation.slideMasters()[1]?.layouts(), code);
             retry(pres.slideLayouts, code);
             if (key === 'masterRefs') retry(pres.slideMasters, code);
         });
@@ -363,7 +388,7 @@ describe('主题覆盖关系', () => {
     const target = rel('o', 'themeOverride', 'OV.XML');
     const notes = rel('n', 'notesSlide', 'notes.xml');
     it.each([false, true])('按声明来源读取并复用相同目标 strict=%s', (strict) => {
-        const { slide, second, pres } = deck(
+        const { slide, second, pres, presentation } = deck(
             { slideExtras: target + notes, layoutOverride: target, notesOverride: target },
             strict,
         );
@@ -373,6 +398,8 @@ describe('主题覆盖关系', () => {
         expect(slide.themeOverride()).toBe(override);
         expect(slide.slideLayoutThemeOverride()).toBe(override);
         expect(slide.notesSlideThemeOverride()).toBe(override);
+        expect(presentation.slideAt(0)?.layout()?.parts.themeOverride()).toBe(override);
+        expect(presentation.slideAt(0)?.notesSlide()?.parts.themeOverride()).toBe(override);
         expect(slide.theme()).toBe(base);
         expect(pres.theme()).toBe(base);
         expect(second.themeOverride()).toBeUndefined();

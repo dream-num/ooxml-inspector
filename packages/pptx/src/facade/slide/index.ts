@@ -10,7 +10,6 @@ import type {
     ThemePart,
 } from '@ooxml-inspector/drawingml';
 import type { Part } from '@ooxml-inspector/opc';
-import type { XmlDocument } from '@ooxml-inspector/xml';
 import type { LegacyCommentsPart } from '../../parts/legacy-comments/index.js';
 import type { ModernCommentsPart } from '../../parts/modern-comments/types.js';
 import type { NotesMasterPart } from '../../parts/notes-master/index.js';
@@ -18,15 +17,10 @@ import type { NotesSlidePart } from '../../parts/notes-slide/index.js';
 import type { SlideLayoutPart } from '../../parts/slide-layout/index.js';
 import type { SlideMasterPart } from '../../parts/slide-master/index.js';
 import type { SlidePart } from '../../parts/slide/index.js';
-import {
-    graphicIds,
-    readEmbeddedObjects,
-    readEmbeddedPictures,
-    readShapeMedia,
-} from './part-targets.js';
+import { readEmbeddedObjects, readEmbeddedPictures, readShapeMedia } from './part-targets.js';
 
-import { wrapObjects } from './objects.js';
-import type { FPicture, FShape, FSlideObject } from './objects.js';
+import { Canvas, type FNotesSlide, type FSlideLayout, chartParts } from './canvas.js';
+import type { ObjectContext } from './objects.js';
 
 /** 幻灯片及关联 Part 的模型入口。 @public */
 export interface SlideParts {
@@ -76,20 +70,14 @@ export interface SlideParts {
 }
 
 /** 演示文稿中单个幻灯片条目的只读门面。 @public */
-export class FSlide {
+export class FSlide extends Canvas {
     /** 在 sldIdLst 中从 0 开始的位置。 */
     readonly index: number;
     readonly slideId: number;
     /** 展示页码，隐藏页仍占号。 */
     readonly slideNumber: number;
     readonly hidden: boolean;
-    readonly path: string;
-    readonly rawPart: Part;
     readonly parts: SlideParts;
-
-    private cachedObjects: readonly FSlideObject[] | undefined;
-    private cachedShapes: readonly FShape[] | undefined;
-    private cachedPictures: readonly FPicture[] | undefined;
 
     /** @internal */
     constructor(
@@ -97,28 +85,26 @@ export class FSlide {
         slideId: number,
         slideNumber: number,
         slide: SlidePart,
-        private readonly strict: boolean,
-        private readonly loadChart: (rId: string) => ChartPart,
-        private readonly loadChartEx: (rId: string) => ChartExPart,
-        related: Omit<
+        context: ObjectContext,
+        private readonly loadLayout: () => FSlideLayout | undefined,
+        private readonly loadNotes: () => FNotesSlide | undefined,
+        related: Pick<
             SlideParts,
-            | 'slide'
-            | 'charts'
-            | 'chartExs'
-            | 'embeddedObjects'
-            | 'embeddedPictures'
-            | 'embeddedSvgPictures'
-            | 'shapeMedia'
+            | 'themeOverride'
+            | 'modernComments'
+            | 'legacyComments'
+            | 'diagramData'
+            | 'diagramDrawings'
+            | 'diagramLayouts'
+            | 'diagramColors'
+            | 'diagramQuickStyles'
         >,
     ) {
+        super(slide, context);
         this.index = index;
         this.slideId = slideId;
         this.slideNumber = slideNumber;
         this.hidden = slide.show === false;
-        this.path = slide.path;
-        this.rawPart = slide.rawPart;
-        let chartExs: readonly ChartExPart[] | undefined;
-        let charts: readonly ChartPart[] | undefined;
         let shapeMedia: readonly Part[] | undefined;
         let embeddedSvgPictures: readonly Part[] | undefined;
         let embeddedPictures: readonly Part[] | undefined;
@@ -126,6 +112,15 @@ export class FSlide {
         this.parts = {
             slide,
             ...related,
+            ...chartParts(slide.cSld, context),
+            slideLayout: () => loadLayout()?.parts.slideLayout,
+            slideMaster: () => loadLayout()?.parts.slideMaster(),
+            theme: () => loadLayout()?.master()?.parts.theme(),
+            slideLayoutThemeOverride: () => loadLayout()?.parts.themeOverride(),
+            notesSlide: () => loadNotes()?.parts.notesSlide,
+            notesMaster: () => loadNotes()?.parts.notesMaster(),
+            notesMasterTheme: () => loadNotes()?.parts.notesMasterTheme(),
+            notesSlideThemeOverride: () => loadNotes()?.parts.themeOverride(),
             shapeMedia: () => {
                 shapeMedia ??= readShapeMedia(slide);
                 return shapeMedia;
@@ -142,41 +137,16 @@ export class FSlide {
                 embeddedObjects ??= readEmbeddedObjects(slide);
                 return embeddedObjects;
             },
-            charts: () => {
-                charts ??= Array.from(graphicIds(slide, 'chartRId'), loadChart);
-                return charts;
-            },
-            chartExs: () => {
-                chartExs ??= Array.from(graphicIds(slide, 'chartExRId'), loadChartEx);
-                return chartExs;
-            },
         };
     }
 
-    /** 按声明顺序展开兼容分支，保留组合层级。 */
-    objects(): readonly FSlideObject[] {
-        this.cachedObjects ??= wrapObjects(this.parts.slide.cSld.spTree.children, {
-            strict: this.strict,
-            rawPart: this.rawPart,
-            loadChart: this.loadChart,
-            loadChartEx: this.loadChartEx,
-        });
-        return this.cachedObjects;
+    /** 仅沿本页的 slideLayout 关系读取，无关系时返回 undefined。 */
+    layout(): FSlideLayout | undefined {
+        return this.loadLayout();
     }
 
-    /** 仅返回顶层形状。 */
-    shapes(): readonly FShape[] {
-        this.cachedShapes ??= this.objects().filter((object) => object.kind === 'shape');
-        return this.cachedShapes;
-    }
-
-    /** 仅返回顶层图片。 */
-    pictures(): readonly FPicture[] {
-        this.cachedPictures ??= this.objects().filter((object) => object.kind === 'picture');
-        return this.cachedPictures;
-    }
-
-    xmlDocument(): XmlDocument {
-        return this.parts.slide.xmlDocument();
+    /** 仅沿本页的 notesSlide 关系读取，无关系时返回 undefined。 */
+    notesSlide(): FNotesSlide | undefined {
+        return this.loadNotes();
     }
 }

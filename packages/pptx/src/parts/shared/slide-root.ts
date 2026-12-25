@@ -1,7 +1,7 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlStartTag } from '@ooxml-inspector/xml';
-import { isPresentationNs } from '../../common/namespace.js';
+import { PRESENTATION_STRICT_NS, isPresentationNs } from '../../common/namespace.js';
 import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { PptxError } from '../../errors.js';
@@ -23,20 +23,28 @@ export function readSlideRoot<T>(
     name: keyof typeof errorCodes,
     read: (ctx: SlideContext, root: XmlStartTag) => T,
 ): XmlPartModel & T {
+    return readSlideRootWithVariant(part, name, read).model;
+}
+
+/** 流式解析时一并返回宿主变体，供画布门面选择兼容分支。 */
+export function readSlideRootWithVariant<T>(
+    part: Part,
+    name: keyof typeof errorCodes,
+    read: (ctx: SlideContext, root: XmlStartTag) => T,
+): { model: XmlPartModel & T; strict: boolean } {
     const path = part.path;
     const bytes = part.bytes();
     const code = errorCodes[name];
-    let ctx: SlideContext | undefined;
-    const data = readXmlBytes(bytes, (r) => {
+    return readXmlBytes(bytes, (r) => {
         const root = r.readRoot();
         if (root.name !== name || !isPresentationNs(root.namespace)) {
             throw new PptxError(code, `Expected PresentationML <${name}> in ${path}`, { path });
         }
-        ctx = new SlideContext(r, root.namespace, code, path);
-        return read(ctx, root);
+        const ctx = new SlideContext(r, root.namespace, code, path);
+        const data = read(ctx, root);
+        return {
+            model: { ...createXmlPartBase(part, bytes, ctx.diagnostics()), ...data },
+            strict: root.namespace === PRESENTATION_STRICT_NS,
+        };
     });
-    return {
-        ...createXmlPartBase(part, bytes, ctx?.diagnostics()),
-        ...data,
-    };
 }

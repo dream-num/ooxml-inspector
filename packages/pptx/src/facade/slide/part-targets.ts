@@ -2,6 +2,7 @@ import type { Part } from '@ooxml-inspector/opc';
 import { isOfficeRelType } from '../../common/namespace.js';
 import { PptxError } from '../../errors.js';
 import type {
+    CommonSlideData,
     DiagramRelIds,
     NonVisualAppProps,
     ShapeTreeObject,
@@ -45,10 +46,10 @@ export function* diagramIds(slide: SlidePart, key: keyof DiagramRelIds): Iterabl
 }
 
 export function* graphicIds(
-    slide: SlidePart,
+    canvas: CommonSlideData,
     key: 'chartRId' | 'chartExRId',
 ): IterableIterator<string> {
-    for (const object of shapes(slide.cSld.spTree.children)) {
+    for (const object of shapes(canvas.spTree.children)) {
         if (object.type === 'graphicFrame' && object.graphic[key] !== undefined)
             yield object.graphic[key];
     }

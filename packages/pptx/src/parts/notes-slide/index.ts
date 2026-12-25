@@ -5,7 +5,7 @@ import type { CommonSlideData } from '../common-slide/index.js';
 import { readColorMappingOverride } from '../shared/color-map.js';
 import type { ColorMappingOverride } from '../shared/color-map.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
-import { readSlideRoot } from '../shared/slide-root.js';
+import { readSlideRootWithVariant } from '../shared/slide-root.js';
 
 /** 备注页根级扩展条目。 @public */
 export type NotesSlideExtension = UnknownExtension;
@@ -21,7 +21,14 @@ export interface NotesSlidePart extends XmlPartModel {
 }
 
 export function parseNotesSlidePart(part: Part): NotesSlidePart {
-    return readSlideRoot(part, 'notes', (ctx, root) => {
+    return parseNotesSlidePartWithVariant(part).model;
+}
+
+export function parseNotesSlidePartWithVariant(part: Part): {
+    model: NotesSlidePart;
+    strict: boolean;
+} {
+    return readSlideRootWithVariant(part, 'notes', (ctx, root) => {
         const { r, pmlNs, code, path } = ctx;
         for (const attr of root.attrs()) {
             if (!attr.namespace && attr.name !== 'showMasterSp' && attr.name !== 'showMasterPhAnim')

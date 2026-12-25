@@ -84,7 +84,27 @@ describe('PowerPoint 原生画布门面', () => {
     });
 
     it('按备注正文占位符读取两段文本', () => {
-        const notes = openNative('notes-slide/speaker-notes').slideAt(0)?.parts.notesSlide();
+        const pres = openNative('notes-slide/speaker-notes');
+        const slide = pres.slideAt(0);
+        const page = slide?.notesSlide();
+        if (!page) expect.fail('缺少备注页');
+        expect(pres.slideAt(1)?.notesSlide()).toBeUndefined();
+        expect(page.showMasterSp).toBe(true);
+        expect(page.parts.notesMaster()).toBe(pres.parts.notesMaster());
+        expect(page.parts.notesMasterTheme()?.path).toBe('/ppt/theme/theme2.xml');
+        expect(page.parts.notesMasterTheme()).toBe(pres.parts.notesMasterTheme());
+        expect(page.parts.themeOverride()).toBeUndefined();
+        expect(page.objects().map((o) => o.kind)).toEqual(['shape', 'shape', 'shape']);
+        expect(page.pictures()).toEqual([]);
+        expect(page.shapes().map((s) => s.placeholder?.type)).toEqual(['sldImg', 'body', 'sldNum']);
+        expect(
+            page
+                .shapes()
+                .find((s) => s.placeholder?.type === 'body')
+                ?.text(),
+        ).toBe('Speaker note line 1\nSpeaker note line 2');
+        const notes = slide?.parts.notesSlide();
+        expect(page.parts.notesSlide).toBe(notes);
         const body = notes?.cSld.spTree.children.find(
             (o) => o.type === 'sp' && o.nvPr.ph?.type === 'body',
         );

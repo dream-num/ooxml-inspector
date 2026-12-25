@@ -8,7 +8,7 @@ import type { UnknownExtension } from '../shared/ext-lst.js';
 import { type GuideListExtension, readMasterExtensions } from '../shared/guides.js';
 import { readHeaderFooter } from '../shared/header-footer.js';
 import type { SlideHeaderFooter } from '../shared/header-footer.js';
-import { readSlideRoot } from '../shared/slide-root.js';
+import { readSlideRootWithVariant } from '../shared/slide-root.js';
 import type { SlideTiming } from '../shared/timing.js';
 import {
     type SlideTransition,
@@ -80,7 +80,14 @@ export interface SlideLayoutPart extends XmlPartModel {
 const order = ['cSld', 'clrMapOvr', 'transition', 'timing', 'hf', 'extLst'];
 
 export function parseSlideLayoutPart(part: Part): SlideLayoutPart {
-    return readSlideRoot(part, 'sldLayout', (ctx, root) => {
+    return parseSlideLayoutPartWithVariant(part).model;
+}
+
+export function parseSlideLayoutPartWithVariant(part: Part): {
+    model: SlideLayoutPart;
+    strict: boolean;
+} {
+    return readSlideRootWithVariant(part, 'sldLayout', (ctx, root) => {
         const { r, pmlNs, code, path } = ctx;
         const showMasterSp = ctx.bool(root, 'showMasterSp');
         const showMasterPhAnim = ctx.bool(root, 'showMasterPhAnim');

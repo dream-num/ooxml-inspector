@@ -53,24 +53,25 @@ import { parseModernCommentsPart } from '../../parts/modern-comments/index.js';
 import type { ModernCommentsPart } from '../../parts/modern-comments/types.js';
 import { parseNotesMasterPart } from '../../parts/notes-master/index.js';
 import type { NotesMasterPart } from '../../parts/notes-master/index.js';
-import { parseNotesSlidePart } from '../../parts/notes-slide/index.js';
-import type { NotesSlidePart } from '../../parts/notes-slide/index.js';
+import { parseNotesSlidePartWithVariant } from '../../parts/notes-slide/index.js';
 import {
     type PresentationPropertiesPart,
     parsePresentationPropertiesPart,
 } from '../../parts/presentation-properties/index.js';
 import { parsePresentationPart } from '../../parts/presentation/index.js';
 import type { NotesSize, PresentationPart, SlideSize } from '../../parts/presentation/index.js';
-import { parseSlideLayoutPart } from '../../parts/slide-layout/index.js';
+import { parseSlideLayoutPartWithVariant } from '../../parts/slide-layout/index.js';
 import type { SlideLayoutPart } from '../../parts/slide-layout/index.js';
-import { parseSlideMasterPart } from '../../parts/slide-master/index.js';
+import { parseSlideMasterPartWithVariant } from '../../parts/slide-master/index.js';
 import type { SlideMasterPart } from '../../parts/slide-master/index.js';
 import { parseSlidePartWithVariant } from '../../parts/slide/index.js';
 import {
     type ViewPropertiesPart,
     parseViewPropertiesPart,
 } from '../../parts/view-properties/index.js';
+import { FNotesSlide, FSlideLayout, FSlideMaster } from '../slide/canvas.js';
 import { FSlide } from '../slide/index.js';
+import type { ObjectContext } from '../slide/objects.js';
 import { diagramIds } from '../slide/part-targets.js';
 
 /**
@@ -363,6 +364,14 @@ function lazySingleRelPart<T extends DiagnosticPart>(
     store: PartStore,
     parse: (part: Part) => T,
 ): () => T | undefined {
+    return lazySingleRel(source, kind, (part) => store.load(part, parse));
+}
+
+function lazySingleRel<T>(
+    source: () => Part | Package | undefined,
+    kind: SingleRelKind,
+    load: (part: Part) => T,
+): () => T | undefined {
     let loaded = false;
     let cached: T | undefined;
     return () => {
@@ -376,11 +385,40 @@ function lazySingleRelPart<T extends DiagnosticPart>(
             }
             const [rel] = rels;
             if (rel) {
-                cached = store.load(resolvePart(owner, rel.id, kind), parse);
+                cached = load(resolvePart(owner, rel.id, kind));
             }
         }
         loaded = true;
         return cached;
+    };
+}
+
+/** 每类画布在同一演示文稿内按规范路径复用门面，并登记对应模型的诊断。 */
+function canvasLoader<T extends DiagnosticPart, F>(
+    store: PartStore,
+    parse: (part: Part) => { model: T; strict: boolean },
+    errorCode: ObjectContext['errorCode'],
+    wrap: (model: T, context: ObjectContext) => F,
+): (part: Part) => F {
+    const load = (part: Part) => {
+        const { model, strict } = parse(part);
+        return { model, facade: wrap(model, objectContext(store, part, strict, errorCode)) };
+    };
+    return (part) => store.loadWith(part, load, (value) => value.model).facade;
+}
+
+function objectContext(
+    store: PartStore,
+    rawPart: Part,
+    strict: boolean,
+    errorCode: ObjectContext['errorCode'],
+): ObjectContext {
+    return {
+        rawPart,
+        strict,
+        errorCode,
+        loadChart: (id) => store.load(resolvePart(rawPart, id, 'chart'), parseChartPart),
+        loadChartEx: (id) => store.load(resolvePart(rawPart, id, 'chartEx'), parseChartExPart),
     };
 }
 
@@ -403,6 +441,73 @@ export class FPresentation {
     private readonly store = new PartStore();
     private cachedSlides: readonly FSlide[] | undefined;
     private readonly _presentationPart: PresentationPart;
+    private cachedMasters: readonly FSlideMaster[] | undefined;
+    private cachedLayouts: readonly FSlideLayout[] | undefined;
+
+    // 版式与母版互相引用，构造时只绑定加载函数，不沿关系递归读取。
+    private readonly loadMaster = canvasLoader(
+        this.store,
+        parseSlideMasterPartWithVariant,
+        'INVALID_SLIDE_MASTER',
+        (model, context): FSlideMaster =>
+            new FSlideMaster(
+                model,
+                context,
+                (id) => this.loadLayout(resolvePart(model.rawPart, id, 'slideLayout')),
+                lazySingleRelPart(() => model.rawPart, 'theme', this.store, parseThemePart),
+            ),
+    );
+
+    private readonly loadLayout = canvasLoader(
+        this.store,
+        parseSlideLayoutPartWithVariant,
+        'INVALID_SLIDE_LAYOUT',
+        (model, context): FSlideLayout =>
+            new FSlideLayout(
+                model,
+                context,
+                lazySingleRel(() => model.rawPart, 'slideMaster', this.loadMaster),
+                lazySingleRelPart(
+                    () => model.rawPart,
+                    'themeOverride',
+                    this.store,
+                    parseThemeOverridePart,
+                ),
+            ),
+    );
+
+    private readonly loadNotes = canvasLoader(
+        this.store,
+        parseNotesSlidePartWithVariant,
+        'INVALID_NOTES_SLIDE',
+        (notesSlide, context) => {
+            const notesMaster = lazySingleRelPart(
+                () => notesSlide.rawPart,
+                'notesMaster',
+                this.store,
+                parseNotesMasterPart,
+            );
+            return new FNotesSlide(
+                {
+                    notesSlide,
+                    notesMaster,
+                    notesMasterTheme: lazySingleRelPart(
+                        () => notesMaster()?.rawPart,
+                        'theme',
+                        this.store,
+                        parseThemePart,
+                    ),
+                    themeOverride: lazySingleRelPart(
+                        () => notesSlide.rawPart,
+                        'themeOverride',
+                        this.store,
+                        parseThemeOverridePart,
+                    ),
+                },
+                context,
+            );
+        },
+    );
 
     private constructor(pkg: Package, presentationPart: PresentationPart) {
         this.rawPackage = pkg;
@@ -471,25 +576,11 @@ export class FPresentation {
                 parseChartColorStylePart,
             ),
             slideMasters: () => {
-                masters ??= presentationPart.sldMasterIds.map(({ rId }) =>
-                    this.store.load(
-                        resolvePart(this.rawPart, rId, 'slideMaster'),
-                        parseSlideMasterPart,
-                    ),
-                );
+                masters ??= this.slideMasters().map((master) => master.parts.slideMaster);
                 return masters;
             },
             slideLayouts: () => {
-                layouts ??= this.parts
-                    .slideMasters()
-                    .flatMap((master) =>
-                        master.sldLayoutIds.map(({ rId }) =>
-                            this.store.load(
-                                resolvePart(master.rawPart, rId, 'slideLayout'),
-                                parseSlideLayoutPart,
-                            ),
-                        ),
-                    );
+                layouts ??= this.slideLayouts().map((layout) => layout.parts.slideLayout);
                 return layouts;
             },
             handoutMaster: lazyMaster(
@@ -571,6 +662,20 @@ export class FPresentation {
         return new FPresentation(pkg, parsed);
     }
 
+    /** 按主 Part 的 sldMasterIds 顺序读取母版，保留重复引用。 */
+    slideMasters(): readonly FSlideMaster[] {
+        this.cachedMasters ??= this._presentationPart.sldMasterIds.map(({ rId }) =>
+            this.loadMaster(resolvePart(this.rawPart, rId, 'slideMaster')),
+        );
+        return this.cachedMasters;
+    }
+
+    /** 按母版及各自的版式声明顺序读取，保留重复引用。 */
+    slideLayouts(): readonly FSlideLayout[] {
+        this.cachedLayouts ??= this.slideMasters().flatMap((master) => master.layouts());
+        return this.cachedLayouts;
+    }
+
     /** 按 sldIdLst 文档顺序读取全部幻灯片。 */
     slides(): readonly FSlide[] {
         this.cachedSlides ??= this.slideEntries.map((entry) => this.loadSlide(entry));
@@ -598,42 +703,6 @@ export class FPresentation {
             part,
             parseSlidePartWithVariant,
             (loaded) => loaded.slide,
-        );
-        const notesSlide = lazySingleRelPart(
-            () => part,
-            'notesSlide',
-            this.store,
-            parseNotesSlidePart,
-        );
-        const notesMaster = lazySingleRelPart(
-            () => notesSlide()?.rawPart,
-            'notesMaster',
-            this.store,
-            parseNotesMasterPart,
-        );
-        const notesMasterTheme = lazySingleRelPart(
-            () => notesMaster()?.rawPart,
-            'theme',
-            this.store,
-            parseThemePart,
-        );
-        const slideLayout = lazySingleRelPart(
-            () => part,
-            'slideLayout',
-            this.store,
-            parseSlideLayoutPart,
-        );
-        const slideMaster = lazySingleRelPart(
-            () => slideLayout()?.rawPart,
-            'slideMaster',
-            this.store,
-            parseSlideMasterPart,
-        );
-        const theme = lazySingleRelPart(
-            () => slideMaster()?.rawPart,
-            'theme',
-            this.store,
-            parseThemePart,
         );
         const diagramParts = <T extends DiagnosticPart>(
             key: 'dm' | 'cs' | 'qs' | 'lo',
@@ -684,30 +753,12 @@ export class FPresentation {
             id,
             this.firstSlideNum + index,
             slide,
-            strict,
-            (chartId) => this.store.load(resolvePart(part, chartId, 'chart'), parseChartPart),
-            (chartId) => this.store.load(resolvePart(part, chartId, 'chartEx'), parseChartExPart),
+            objectContext(this.store, part, strict, 'INVALID_SLIDE'),
+            lazySingleRel(() => part, 'slideLayout', this.loadLayout),
+            lazySingleRel(() => part, 'notesSlide', this.loadNotes),
             {
-                notesSlide,
-                notesMaster,
-                notesMasterTheme,
-                slideLayout,
-                slideMaster,
-                theme,
                 themeOverride: lazySingleRelPart(
                     () => part,
-                    'themeOverride',
-                    this.store,
-                    parseThemeOverridePart,
-                ),
-                slideLayoutThemeOverride: lazySingleRelPart(
-                    () => slideLayout()?.rawPart,
-                    'themeOverride',
-                    this.store,
-                    parseThemeOverridePart,
-                ),
-                notesSlideThemeOverride: lazySingleRelPart(
-                    () => notesSlide()?.rawPart,
                     'themeOverride',
                     this.store,
                     parseThemeOverridePart,

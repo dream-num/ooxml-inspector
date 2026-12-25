@@ -45,12 +45,15 @@ describe('单页备注关系', () => {
         expect(notes).toMatchObject({ path: '/custom.xml', cSld: { spTree: { children: [] } } });
         expect(first.parts.notesSlide()).toBe(notes);
         expect(second.parts.notesSlide()).toBe(notes);
+        expect(first.notesSlide()?.parts.notesSlide).toBe(notes);
+        expect(second.notesSlide()).toBe(first.notesSlide());
     });
     it('无备注关系时缓存 undefined', () => {
         const { first } = deck(rel('m', 'notesMaster', 'custom.xml'));
         const spy = vi.spyOn(first.rawPart, 'relationships');
         expect(first.parts.notesSlide()).toBeUndefined();
         expect(first.parts.notesSlide()).toBeUndefined();
+        expect(first.notesSlide()).toBeUndefined();
         expect(spy).toHaveBeenCalledTimes(1);
     });
     it.each([
