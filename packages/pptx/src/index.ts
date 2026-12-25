@@ -7,6 +7,15 @@ export type {
     ChartAxisBase,
     ChartAxisScaling,
     ChartBarSeries,
+    ChartBarPlotExtension,
+    ChartFilteredBarSeries,
+    ChartInvertSolidFillExtension,
+    ChartPointExtension,
+    ChartFilteredReferenceExtension,
+    ChartFilteredCategory,
+    ChartFilteredValues,
+    ChartFilteredSerTx,
+    ChartSeriesFilterExtension,
     ChartBubbleSeries,
     ChartBuiltInUnit,
     ChartDataLabel,
@@ -35,6 +44,20 @@ export type {
     ChartExGridlines,
     ChartExLayoutProperties,
     ChartExLevel,
+    ChartColorStylePart,
+    ChartDrawingPart,
+    ChartDrawingAnchorEntry,
+    ChartDrawingAnchor,
+    ChartDrawingObject,
+    ChartDrawingAlternatives,
+    ChartDrawingMarker,
+    ChartDrawingShape,
+    ChartColorStyleVariation,
+    ChartStyleColor,
+    ChartStyleEntry,
+    ChartStyleMarkerLayout,
+    ChartStylePart,
+    ChartStyleReference,
     ChartExPart,
     ChartExPlotSurface,
     ChartExPosition,
@@ -97,6 +120,7 @@ export type {
     DiagramPointProperties,
     ChartPieSeries,
     ChartPivotSource,
+    ChartSpaceExtension,
     ChartPlot,
     ChartPlotArea,
     ChartPrintSettings,
@@ -121,6 +145,9 @@ export type {
     DrawingAdjPoint2D,
     DrawingAdjustHandle,
     DrawingBlip,
+    DrawingBlipExtension,
+    DrawingUseLocalDpiExtension,
+    DrawingSvgBlipExtension,
     DrawingAudioCdTime,
     DrawingBlipFill,
     DrawingColor,
@@ -130,9 +157,16 @@ export type {
     DrawingConnectorLocks,
     DrawingCoordinate,
     DrawingCustomGeometry,
+    DrawingBlur,
     DrawingEffectList,
+    DrawingEffectContainer,
+    DrawingEffectNode,
+    DrawingFillOverlay,
     DrawingGlow,
+    DrawingInnerShadow,
+    DrawingReflection,
     DrawingOuterShadow,
+    DrawingPresetShadow,
     DrawingSoftEdge,
     DrawingEmbeddedWavAudioFile,
     DrawingExtension,
@@ -144,6 +178,7 @@ export type {
     DrawingGroupShapeLocks,
     DrawingGroupShapeProperties,
     DrawingGroupTransform2D,
+    DrawingHyperlink,
     DrawingLineProperties,
     DrawingAnimationBuild,
     DrawingAnimationTarget,
@@ -173,6 +208,7 @@ export type {
     DrawingSize2D,
     DrawingStretchInfo,
     DrawingStyleMatrixReference,
+    DrawingPresetTextWarp,
     DrawingTextAutofit,
     DrawingTextAutonumberScheme,
     DrawingTable,
@@ -210,6 +246,8 @@ export type {
     ThemeFont,
     ThemeFontScheme,
     ThemeFormatScheme,
+    ThemeObjectDefaults,
+    ThemeDefaultShapeDefinition,
     TableStylesPart,
     DrawingTableStyle,
     DrawingTablePartStyle,
@@ -218,6 +256,7 @@ export type {
     DrawingTableStyleCellStyle,
     DrawingTableCellBorderStyle,
     DrawingTableLineStyle,
+    ThemeOverridePart,
     ThemePart,
     UnknownDrawingExtension,
 } from '@ooxml-inspector/drawingml';
@@ -268,10 +307,13 @@ export type {
     SlideBackground,
     DiagramRelIds,
     SlideGraphic,
+    SlideControl,
     SlideOleObject,
     SlideOleAlternateContent,
 } from './parts/common-slide/index.js';
 export type {
+    EmbeddedFont,
+    PhotoAlbum,
     CustomShow,
     CustomShowSlide,
     HandoutMasterIdEntry,
@@ -290,6 +332,7 @@ export type { HandoutMasterExtension, HandoutMasterPart } from './parts/handout-
 export type { NotesMasterExtension, NotesMasterPart } from './parts/notes-master/index.js';
 export type { NotesSlideExtension, NotesSlidePart } from './parts/notes-slide/index.js';
 export type { ExtendedGuide, GuideListExtension } from './parts/shared/guides.js';
+export type { CustomerDataList } from './parts/shared/customer-data.js';
 export type { UnknownExtension } from './parts/shared/ext-lst.js';
 export type { ColorMappingOverride } from './parts/shared/color-map.js';
 export type {
@@ -364,6 +407,13 @@ export type {
     NotesTextViewProperties,
     ViewGuide,
 } from './parts/view-properties/index.js';
+export type { TagsPart, UserDefinedTag } from './parts/tags/index.js';
+export type {
+    LegacyComment,
+    LegacyCommentAuthor,
+    LegacyCommentAuthorsPart,
+    LegacyCommentsPart,
+} from './parts/legacy-comments/index.js';
 export type { AuthorsPart, PresentationAuthor } from './parts/authors/index.js';
 export type {
     ModernCommentsPart,

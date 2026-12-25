@@ -216,6 +216,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
 
         expect(r1?.cells.get(1)).toEqual({
+            extLst: [],
             ref: 'A1',
             row: 1,
             col: 1,
@@ -230,6 +231,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
         expect(r1?.cells.get(2)).toMatchObject({ ref: 'B1', t: 's', v: '0' });
         expect(r1?.cells.get(3)).toEqual({
+            extLst: [],
             ref: 'C1',
             row: 1,
             col: 3,
@@ -347,6 +349,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         });
         expect(ws.sheetViews).toEqual([
             {
+                extLst: [],
                 workbookViewId: 0,
                 windowProtection: undefined,
                 showFormulas: undefined,
@@ -373,6 +376,7 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
                     activePane: 'bottomRight',
                     state: 'frozen',
                 },
+                pivotSelections: [],
                 selections: [
                     {
                         pane: 'bottomRight',
@@ -1451,9 +1455,9 @@ describe('工作表 x14 条件格式与数据条', () => {
         <dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar>
         <extLst><ext uri="other"><x:id>ignored</x:id></ext><ext uri="${idUri}"><x:id>${id}</x:id></ext></extLst>
         </cfRule></conditionalFormatting>`;
-    function parse(body: string, base = '') {
+    function parse(body: string, base = '', ns = SPREADSHEET_STRICT_NS) {
         return parseWorksheetPart(
-            makeWorksheetPart(`<worksheet xmlns="${SPREADSHEET_STRICT_NS}"
+            makeWorksheetPart(`<worksheet xmlns="${ns}"
            xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
            xmlns:m="http://schemas.microsoft.com/office/excel/2006/main">
            <sheetData/>${base}<extLst><ext uri="{78C0D931-6437-407D-A8EE-F0AAD7539E65}">
@@ -1596,6 +1600,7 @@ describe('工作表 x14 条件格式与数据条', () => {
             expect(rules).toHaveLength(3);
             expect(rules?.[0]?.dxf).toBeUndefined();
             expect(rules?.[1]?.dxf).toStrictEqual({
+                extLst: [],
                 font: undefined,
                 numFmt: undefined,
                 fill: undefined,
@@ -1611,6 +1616,7 @@ describe('工作表 x14 条件格式与数据条', () => {
                     numFmt: { numFmtId: 172, formatCode: '0.0' },
                 },
             });
+            expect(rules?.[2]?.dxf?.extLst).toMatchObject([{ type: 'unknown', uri: 'extra' }]);
             expect(rules?.[2]?.extLst).toMatchObject([{ type: 'unknown', uri: 'rule' }]);
             expect(sheet.xmlDocument().root.rawStr()).toContain('uri="extra"');
         });
@@ -1630,6 +1636,22 @@ describe('工作表 x14 条件格式与数据条', () => {
                 protection: { locked: true, hidden: false },
             });
         });
+        it.each([SPREADSHEET_NS, SPREADSHEET_STRICT_NS])(
+            '内联差量格式拒绝另一变体的直接子元素 %s',
+            (ns) => {
+                const other = ns === SPREADSHEET_NS ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS;
+                for (const name of ['notAStyle', 'font', 'extLst']) {
+                    const body = expression(`<x:dxf><${name} xmlns="${other}"/></x:dxf>`);
+                    expect(() => parse(body, '', ns)).toThrowError(
+                        expect.objectContaining({
+                            code: 'INVALID_WORKSHEET',
+                            path: '/xl/worksheets/sheet1.xml',
+                            cause: expect.objectContaining({ code: 'INVALID_STYLES' }),
+                        }),
+                    );
+                }
+            },
+        );
         it.each([
             '<font/><font/>',
             '<protection/><font/>',
@@ -1866,7 +1888,7 @@ describe('工作表 x14 条件格式与数据条', () => {
         const sheet = parse(
             `<x:cfRule type="colorScale" priority="1"><x:colorScale><x:cfvo type="min"/><x:cfvo type="max"/><x:color rgb="FFFF0000"/><x:color rgb="FF00FF00"/></x:colorScale></x:cfRule>
             <x:cfRule type="iconSet" priority="2"><x:iconSet iconSet="3Triangles"><x:cfvo type="percent"><m:f>0</m:f></x:cfvo><x:cfvo type="percent"><m:f>33</m:f></x:cfvo><x:cfvo type="percent"><m:f>67</m:f></x:cfvo></x:iconSet></x:cfRule>
-            <x:cfRule type="expression" priority="3"><m:f>A1&gt;0</m:f><x:dxf><fill><patternFill><bgColor rgb="FFFFFF00"/></patternFill></fill></x:dxf></x:cfRule>
+            <x:cfRule type="expression" priority="3"><m:f>A1&gt;0</m:f><x:dxf><fill><patternFill><bgColor rgb="FFFFFF00"/></patternFill></fill><extLst><ext uri="inner"><x:extra/></ext></extLst></x:dxf></x:cfRule>
             <m:sqref>A1:A5</m:sqref>`,
         );
         const ext = sheet.extLst[0];
@@ -1890,7 +1912,10 @@ describe('工作表 x14 条件格式与数据条', () => {
                 priority: 3,
                 f: ['A1>0'],
                 dataBar: undefined,
-                dxf: { fill: { patternFill: { bgColor: { rgb: 'FFFFFF00' } } } },
+                dxf: {
+                    fill: { patternFill: { bgColor: { rgb: 'FFFFFF00' } } },
+                    extLst: [{ uri: 'inner' }],
+                },
             },
         ]);
         const raw = sheet.xmlDocument().root.rawStr();
@@ -3308,8 +3333,6 @@ describe('工作表 OLE 对象', () => {
             'shapeId="1" dvAspect="Icon"',
             'shapeId="1" autoLoad="on"',
             'shapeId="1" oleUpdate="always"',
-            'shapeId="1" Type="bad"',
-            'shapeId="1" DrawAspect="bad"',
         ].map((a) => list(item('', a))),
         ...[
             '<other/>',
@@ -3328,5 +3351,180 @@ describe('工作表 OLE 对象', () => {
                 path: '/xl/worksheets/sheet1.xml',
             }),
         );
+    });
+
+    it('未实测前保留非 XSD 属性 DrawAspect 与 Type 的原文', () => {
+        const entry = read(list(item('', 'shapeId="1" Type="embed" DrawAspect="custom"')))
+            .oleObjects[0];
+        expect(entry).toMatchObject({
+            type: 'oleObject',
+            objectType: 'embed',
+            drawAspect: 'custom',
+        });
+    });
+});
+
+describe('工作表视图的透视选区', () => {
+    const area =
+        '<pivotArea dataOnly="0" labelOnly="1"><references count="1"><reference field="0" count="0"/></references></pivotArea>';
+    const pivot = (attrs = '', body = area) => `<pivotSelection ${attrs}>${body}</pivotSelection>`;
+    const view = (children: string, strict = false) =>
+        parseWorksheetPart(
+            makeWorksheetPart(
+                `<worksheet xmlns="${strict ? SPREADSHEET_STRICT_NS : SPREADSHEET_NS}" xmlns:q="${strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><sheetViews><sheetView workbookViewId="0">${children}</sheetView></sheetViews><sheetData/></worksheet>`,
+            ),
+        );
+
+    it.each([false, true])(
+        '普通选区与透视选区各可写四次，按各自声明顺序保留，Strict=%s',
+        (strict) => {
+            const attrs =
+                'pane="bottomRight" showHeader="true" label="1" data="false" extendable="0" count="2" axis="axisCol" dimension="0" start="2" min="0" max="2" activeRow="4" activeCol="1" previousRow="1048576" previousCol="16384" click=" +1 " q:id="rId1"';
+            const s = view(
+                `<pane/>${'<selection/>'.repeat(4)}${pivot(attrs)}${pivot('axis="axisPage"')}${pivot('axis="axisValues" count="-0"')}${pivot()}<extLst/>`,
+                strict,
+            ).sheetViews[0];
+            expect(s?.selections).toHaveLength(4);
+            expect(s?.pivotSelections.map((x) => x.axis)).toEqual([
+                'axisCol',
+                'axisPage',
+                'axisValues',
+                undefined,
+            ]);
+            expect(s?.pivotSelections[0]).toMatchObject({
+                pane: 'bottomRight',
+                showHeader: true,
+                label: true,
+                data: false,
+                extendable: false,
+                count: 2,
+                dimension: 0,
+                start: 2,
+                min: 0,
+                max: 2,
+                activeRow: 4,
+                activeCol: 1,
+                previousRow: 1048576,
+                previousCol: 16384,
+                click: 1,
+                rId: 'rId1',
+                pivotArea: {
+                    dataOnly: false,
+                    labelOnly: true,
+                    references: { count: 1, items: [{ field: 0, count: 0, x: [] }] },
+                },
+            });
+            expect(s?.pivotSelections[2]?.count).toBe(0);
+            expect(s?.pivotSelections[3]).toMatchObject({
+                rId: undefined,
+                pane: undefined,
+                count: undefined,
+                label: undefined,
+            });
+        },
+    );
+    it.each([false, true])('拒绝另一版的关系 ID，Strict=%s', (strict) => {
+        const foreign = `xmlns:t="${strict ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS}" t:id="wrong"`;
+        for (const attrs of [foreign, `${foreign} q:id="right"`]) {
+            expect(() => view(pivot(attrs), strict)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+            );
+        }
+    });
+    it.each([false, true])('区域、列表与引用使用和透视选区一致的整数词法，Strict=%s', (strict) => {
+        const ext = (uri: string) =>
+            `<extLst><ext uri="${uri}"><v xmlns="urn:test">${uri}</v></ext></extLst>`;
+        const nested = `<pivotArea fieldPosition="-0"><references count="-00"><reference field="-0" count="-0"><x v=" -0 "/>${ext('ref')}</reference></references>${ext('area')}</pivotArea>`;
+        const parsed = view(pivot('count="-0"', nested), strict).sheetViews[0]?.pivotSelections[0]
+            ?.pivotArea;
+        expect(parsed).toMatchObject({
+            fieldPosition: 0,
+            references: { count: 0, items: [{ field: 0, count: 0, x: [{ v: 0 }] }] },
+        });
+        expect(parsed?.extLst[0]?.uri).toBe('area');
+        expect(parsed?.extLst[0]?.node.child('v', 'urn:test')?.text()).toBe('area');
+        const ref = parsed?.references?.items[0]?.extLst[0];
+        expect(ref?.uri).toBe('ref');
+        expect(ref?.node.child('v', 'urn:test')?.text()).toBe('ref');
+    });
+    it.each([
+        'fieldPosition="-1"',
+        'fieldPosition="4294967296"',
+        'fieldPosition="&#160;1"',
+        'field="&#160;1"',
+        'dataOnly="true&#160;"',
+    ])('区域拒绝非法词法 %s', (attrs) => {
+        expect(() => view(pivot('', `<pivotArea ${attrs}/>`))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+    });
+    it('透视选区只在替代分支中声明字段引用时不展开', () => {
+        const alt =
+            '<mc:AlternateContent><mc:Choice Requires="q"><reference field="1"/></mc:Choice></mc:AlternateContent>';
+        const part = view(
+            pivot('', `<pivotArea><references count="1">${alt}</references></pivotArea>`),
+        );
+        expect(part.sheetViews[0]?.pivotSelections[0]?.pivotArea?.references).toEqual({
+            count: 1,
+            items: [],
+        });
+        expect(part.xmlDocument().root.rawStr()).toContain(alt);
+    });
+    it('替代分支不展开为直接选区或区域', () => {
+        const alt =
+            '<mc:AlternateContent><mc:Choice Requires="q"><pivotArea/></mc:Choice></mc:AlternateContent>';
+        const outer = alt.replace('<pivotArea/>', pivot('q:id="other"'));
+        const part = view(outer + pivot('id="unqualified"', alt));
+        expect(part.sheetViews[0]?.pivotSelections).toHaveLength(1);
+        expect(part.xmlDocument().root.rawStr()).toContain(outer);
+        expect(part.sheetViews[0]?.pivotSelections).toMatchObject([
+            { rId: undefined, pivotArea: undefined },
+        ]);
+        expect(part.xmlDocument().root.rawStr()).toContain(alt);
+    });
+    it.each([
+        pivot().repeat(5),
+        `${pivot()}<selection/>`,
+        `${pivot()}<pane/>`,
+        `<extLst/>${pivot()}`,
+        pivot('', ''),
+        pivot('', area + area),
+        pivot('', '<other/>'),
+        pivot('', '<pivotArea xmlns=""/>'),
+        pivot('', '<pivotArea><references/></pivotArea>'),
+        pivot('pane="left"'),
+        pivot('axis="axisValue"'),
+        pivot('showHeader="yes"'),
+        pivot('click="1.1"'),
+        pivot('min="-1"'),
+        pivot('dimension="4294967296"'),
+        pivot('activeRow="&#160;4"'),
+    ])('错误定位到工作表 %#', (body) => {
+        expect(() => view(body)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_WORKSHEET',
+                path: '/xl/worksheets/sheet1.xml',
+            }),
+        );
+    });
+
+    it('未实测前按 XSD 宽口径保留 MS-OI29500 较窄约束下的声明', () => {
+        const result = view(
+            pivot(
+                'label="1" data="true"',
+                '<pivotArea labelOnly="1" field="-3" cacheIndex="1" fieldPosition="256"/>',
+            ),
+        ).sheetViews[0];
+        expect(result?.pivotSelections[0]).toMatchObject({
+            label: true,
+            data: true,
+            pivotArea: {
+                dataOnly: undefined,
+                labelOnly: true,
+                field: -3,
+                cacheIndex: true,
+                fieldPosition: 256,
+            },
+        });
     });
 });

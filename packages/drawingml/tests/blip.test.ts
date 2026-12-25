@@ -90,3 +90,36 @@ describe('图片压缩扩展', () => {
         );
     });
 });
+
+describe('SVG 原图扩展', () => {
+    const uri = '{96DAC541-7B7A-43D3-8B79-37D633B846F1}';
+    const svg = (attrs: string) =>
+        `<s:svgBlip xmlns:s="http://schemas.microsoft.com/office/drawing/2016/SVG/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ${attrs}/>`;
+    it.each([main, strict])('在 %s 宿主保留 SVG 独立引用、重复扩展、未知项和 GUID 拼写', (ns) => {
+        const id = uri.toLowerCase();
+        const body = `<a:extLst><a:ext uri="${id}">${svg('r:embed="image"')}</a:ext><a:ext uri="other">${svg('')}</a:ext><a:ext uri="${uri}">${svg('r:link="link"')}</a:ext><a:ext uri="${uri}">${svg('r:embed="" r:link="file"')}</a:ext></a:extLst>`;
+        const blip = parse(body, ns).blip;
+        expect(blip?.embed).toBeUndefined();
+        expect(blip?.extLst).toMatchObject([
+            { type: 'svgBlip', uri: id, embed: 'image', link: undefined },
+            { type: 'unknown', uri: 'other', node: expect.anything() },
+            { type: 'svgBlip', uri, embed: undefined, link: 'link' },
+            { type: 'svgBlip', uri, embed: '', link: 'file' },
+        ]);
+    });
+    it.each([
+        '',
+        svg(''),
+        svg('r:embed=""'),
+        svg('r:link=""'),
+        svg('r:link="" r:embed=""'),
+        svg('embed="x"'),
+        svg('r:embed="x"') + svg('r:link="y"'),
+        '<x:svgBlip/>',
+        svg('r:embed="z"').replace('/>', '><s:child/></s:svgBlip>'),
+    ])('已知扩展载荷无效时保留宿主错误码和路径 %#', (body) => {
+        expect(() => parse(extension(body, uri))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
+        );
+    });
+});

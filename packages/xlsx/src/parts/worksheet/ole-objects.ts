@@ -46,10 +46,10 @@ export interface WorksheetOleObject {
     readonly rId: string | undefined;
     /** MS-OI29500 §2.1.635 的 ObjectID。 */
     readonly objectId: string | undefined;
-    /** Office 的 DrawAspect，与 dvAspect 分开保留。 */
-    readonly drawAspect: 'Content' | 'Icon' | undefined;
-    /** Office 的 Type，与条目判别字段 type 分开保留。 */
-    readonly objectType: 'Embed' | 'Link' | undefined;
+    /** Office 的 DrawAspect，与 dvAspect 分开保留原文。 */
+    readonly drawAspect: string | undefined;
+    /** Office 的 Type，与条目判别字段 type 分开保留原文。 */
+    readonly objectType: string | undefined;
     readonly objectPr: WorksheetObjectPr | undefined;
 }
 
@@ -158,8 +158,8 @@ export function readOleObject(r: XmlReader, tag: XmlStartTag, path: string): Wor
         autoLoad: readObjectAttr(tag, path, 'autoLoad', parseXmlBoolean),
         rId: relationship(tag, path),
         objectId: tag.attr('ObjectID'),
-        drawAspect: choice(tag, path, 'DrawAspect', ['Content', 'Icon']),
-        objectType: choice(tag, path, 'Type', ['Embed', 'Link']),
+        drawAspect: tag.attr('DrawAspect'),
+        objectType: tag.attr('Type'),
         objectPr,
     };
 }

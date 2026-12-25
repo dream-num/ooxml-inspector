@@ -100,7 +100,7 @@ describe('工作表透视表定义', () => {
         expect(pt?.xmlDocument().findFirst('pivotField')?.attr('axis')).toBe('axisRow');
         expect(pt?.xmlDocument()).toBe(pt?.xmlDocument());
     });
-    it('保留显式默认值、计数差异、字段扩展和未建模的 XML 区块', () => {
+    it('保留显式默认值、计数差异、字段扩展及层次声明的原始 XML', () => {
         const xml = definition(
             `${location}
          <pivotFields count="2"><pivotField axis="axisRow" sortType="ascending" showAll="1">
@@ -113,7 +113,7 @@ describe('工作表透视表定义', () => {
          <dataFields><dataField fld="0" subtotal="sum" showDataAs="normal" baseField="-1" baseItem="1048832">
            <extLst><ext uri="data"/></extLst>
          </dataField></dataFields>
-         <pivotHierarchies count="0"/><pivotTableStyleInfo showColStripes="0"/>
+         <pivotHierarchies count="0"><pivotHierarchy/></pivotHierarchies><pivotTableStyleInfo showColStripes="0"/>
          <extLst><ext uri="root"/></extLst>`,
             `${attrs} dataOnRows="0" rowGrandTotals="1" indent="1"`,
         );
@@ -166,11 +166,13 @@ describe('工作表透视表定义', () => {
         const [pt] = worksheet(
             definition(`${location}
           <pivotFields xmlns:f="urn:foreign"><f:pivotField/><pivotField>
-            <items><item x="4294967295"><f:extra/></item></items><autoSortScope/>
+            <items><item x="4294967295"><f:extra/></item></items><autoSortScope><f:pivotArea/><pivotArea field="-2"/></autoSortScope>
           </pivotField></pivotFields>
           <rowFields><field x="2147483647"/></rowFields>`),
         ).parts.pivotTables();
-        expect(pt?.pivotFields?.fields).toMatchObject([{ items: { items: [{ x: 4294967295 }] } }]);
+        expect(pt?.pivotFields?.fields).toMatchObject([
+            { items: { items: [{ x: 4294967295 }] }, autoSortScope: { pivotArea: { field: -2 } } },
+        ]);
         expect(pt?.rowFields?.fields).toEqual([{ x: 2147483647 }]);
     });
     it.each([
@@ -231,8 +233,14 @@ describe('工作表透视表定义', () => {
             '<rowFields><field x="0"><bad/></field></rowFields>',
             '<rowItems><i><x><bad/></x></i></rowItems>',
             '<pivotFields><pivotField><items><item><bad/></item></items></pivotField></pivotFields>',
-            '<pivotFields><pivotField><autoSortScope/><items><item/></items></pivotField></pivotFields>',
-            '<pivotFields><pivotField><extLst/><autoSortScope/></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope/></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope><pivotArea/><pivotArea/></autoSortScope></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope><pivotArea/><extLst/></autoSortScope></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope><pivotArea field="-3"/></autoSortScope></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope><pivotArea/></autoSortScope><autoSortScope><pivotArea/></autoSortScope></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope><pivotArea xmlns="urn:foreign"/></autoSortScope></pivotField></pivotFields>',
+            '<pivotFields><pivotField><autoSortScope><pivotArea/></autoSortScope><items><item/></items></pivotField></pivotFields>',
+            '<pivotFields><pivotField><extLst/><autoSortScope><pivotArea/></autoSortScope></pivotField></pivotFields>',
             '<pivotFields><pivotField><items><item x="-1"/></items></pivotField></pivotFields>',
             '<pivotTableStyleInfo><bad/></pivotTableStyleInfo>',
             '<pageFields><pageField fld="1"><bad/></pageField></pageFields>',
@@ -714,6 +722,289 @@ describe('透视表格式与作用区域', () => {
         chart('chart="0" format="1"', '<pivotArea/><extLst/>'),
     ])('按需拒绝非法格式声明 %#', (body) => {
         expect(() => parse(body)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE', path: '/custom/report.xml' }),
+        );
+    });
+});
+
+describe('透视表 OLAP 层次、成员和行列引用', () => {
+    const wrap = (body: string) =>
+        `<pivotHierarchies count="3"><pivotHierarchy caption="A_x0020_B" outline="1" includeNewItemsInFilter="0" dragOff="false">${body}</pivotHierarchy><pivotHierarchy/></pivotHierarchies>`;
+    const rows = (attrs: string) =>
+        `<rowHierarchiesUsage><rowHierarchyUsage ${attrs}/></rowHierarchiesUsage>`;
+    const uri = '{f1805f06-0cd304483-9156-8803c3d141df}';
+    const ext = (body: string) =>
+        `<extLst xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><ext uri="custom"><x14:flag/></ext><ext uri="${uri}">${body}</ext></extLst>`;
+    const members =
+        '<members level="0"><member name="A_x0020_B"/><member name="A_x0020_B"/></members>';
+    const mps =
+        '<mps count="0"><mp field="4294967295" level="32767" name="A_x0020_B" nameLen="3" pPos="1" pLen="0" showAsCaption="0" showCell="1" showTip="false"/><mp field="2"/></mps>';
+    it.each([ns, SPREADSHEET_NS])('层次只保留文件声明，缓存损坏不影响读取 %s', (main) => {
+        const xml =
+            definition(`${location}${wrap(`${mps + members}<members count="1"><member name=""/></members><extLst><ext uri="foreign"/></extLst>`)}
+            <pivotTableStyleInfo/><rowHierarchiesUsage count="9"><rowHierarchyUsage hierarchyUsage="-2"/><rowHierarchyUsage hierarchyUsage="17"/></rowHierarchiesUsage>
+            <colHierarchiesUsage><colHierarchyUsage hierarchyUsage="2147483647"/></colHierarchiesUsage>`).replace(
+                ns,
+                main,
+            );
+        const [table] = worksheet(xml).parts.pivotTables();
+        expect(table?.pivotHierarchies).toMatchObject({
+            count: 3,
+            items: [
+                {
+                    caption: 'A B',
+                    outline: true,
+                    dragOff: false,
+                    includeNewItemsInFilter: false,
+                    showInFieldList: undefined,
+                    mps: {
+                        count: 0,
+                        items: [
+                            {
+                                field: 4294967295,
+                                level: 32767,
+                                name: 'A B',
+                                nameLen: 3,
+                                pPos: 1,
+                                pLen: 0,
+                                showAsCaption: false,
+                                showCell: true,
+                                showTip: false,
+                            },
+                            { field: 2, name: undefined, showCell: undefined },
+                        ],
+                    },
+                    members: [
+                        { count: undefined, level: 0, items: [{ name: 'A B' }, { name: 'A B' }] },
+                        { count: 1, level: undefined, items: [{ name: '' }] },
+                    ],
+                    extLst: [{ type: 'unknown', uri: 'foreign' }],
+                },
+                { outline: undefined, mps: undefined, members: [], extLst: [] },
+            ],
+        });
+        expect(table?.rowHierarchiesUsage).toEqual({
+            count: 9,
+            items: [{ hierarchyUsage: -2 }, { hierarchyUsage: 17 }],
+        });
+        expect(table?.colHierarchiesUsage).toEqual({
+            count: undefined,
+            items: [{ hierarchyUsage: 2147483647 }],
+        });
+    });
+    it('保留 x14 层次声明与未知扩展的顺序，不据此隐藏层次', () => {
+        const xml = definition(
+            `${location}<pivotHierarchies><pivotHierarchy dragToRow="0" dragToCol="0" dragToPage="0" dragOff="0" dragToData="1" includeNewItemsInFilter="1">${ext('<x14:pivotHierarchy ignore="1"/>')}</pivotHierarchy></pivotHierarchies>`,
+        );
+        const h = worksheet(xml).parts.pivotTables()[0]?.pivotHierarchies?.items[0];
+        expect(h).toMatchObject({
+            dragToRow: false,
+            dragToCol: false,
+            dragToPage: false,
+            dragToData: true,
+            dragOff: false,
+            includeNewItemsInFilter: true,
+            extLst: [
+                { type: 'unknown', uri: 'custom' },
+                { type: 'pivotHierarchy', uri, ignore: true },
+            ],
+        });
+        const first = h?.extLst[0];
+        if (first?.type !== 'unknown') throw new Error('Missing extension');
+        expect(
+            first.node.child(
+                'flag',
+                'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main',
+            ),
+        ).toBeDefined();
+    });
+    const plainHierarchy = (body: string) =>
+        `<pivotHierarchies><pivotHierarchy>${body}</pivotHierarchy></pivotHierarchies>`;
+    const withExtension = (value: string, attrs = '', body = '') =>
+        `<pivotHierarchies><pivotHierarchy ${attrs}>${body}${ext(`<x14:pivotHierarchy ${value}/>`)}</pivotHierarchy></pivotHierarchies>`;
+    it.each([
+        ['', undefined],
+        ['ignore="0"', false],
+    ] as const)('保留 x14 标志的省略和显式假值 %s', (raw, value) => {
+        const table = worksheet(definition(location + withExtension(raw))).parts.pivotTables()[0];
+        expect(table?.pivotHierarchies?.items[0]?.extLst[1]).toEqual({
+            type: 'pivotHierarchy',
+            uri,
+            ignore: value,
+        });
+    });
+    it('轴间分别校验，保留有符号整数和未知 URI', () => {
+        const xml = definition(
+            `${location + wrap(ext('<x14:pivotHierarchy/>').replace(uri, 'unregistered')) + rows('hierarchyUsage="-2147483648"')}<colHierarchiesUsage><colHierarchyUsage hierarchyUsage="-2147483648"/></colHierarchiesUsage>`,
+        );
+        const [table] = worksheet(xml).parts.pivotTables();
+        expect(table?.rowHierarchiesUsage?.items[0]?.hierarchyUsage).toBe(-2147483648);
+        expect(table?.colHierarchiesUsage?.items[0]?.hierarchyUsage).toBe(-2147483648);
+        expect(table?.pivotHierarchies?.items[0]?.extLst[1]?.type).toBe('unknown');
+    });
+    it('非常规位置的兼容性分支保留在 XML 中，不展开为成员', () => {
+        const vendor =
+            'xmlns:v="urn:vendor" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="v"';
+        const alt =
+            '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:q="urn:q"><mc:Choice Requires="q"><member name="extra"/></mc:Choice></mc:AlternateContent>';
+        const xml = definition(
+            location +
+                plainHierarchy(
+                    `<members><member name="A" ${vendor}>${alt}<v:custom/></member></members>`,
+                ),
+        );
+        const t = worksheet(xml).parts.pivotTables()[0];
+        expect(t?.pivotHierarchies?.items[0]?.members[0]?.items).toEqual([{ name: 'A' }]);
+        expect(t?.xmlDocument().findFirst('AlternateContent')).toBeDefined();
+        expect(t?.xmlDocument().findFirst('custom')).toBeDefined();
+    });
+    it.each([
+        '<pivotHierarchies count="0"/>',
+        wrap('').replace('count="3"', 'count="&#xA0;3"'),
+        wrap('').replace('outline="1"', 'outline="1&#xA0;"'),
+        rows('hierarchyUsage="&#xA0;1"'),
+        wrap('<mps><mp field="1&#xA0;"/></mps>'),
+        '<pivotHierarchies><unexpected/></pivotHierarchies>',
+        wrap('').replace('outline="1"', 'outline="yes"'),
+        wrap('').replace('count="3"', 'count="-1"'),
+        ...[
+            '<mps/>',
+            '<mps><mp/></mps>',
+            '<mps><mp field="-1"/></mps>',
+            '<mps><mp field="1"><x/></mp></mps>',
+            mps + mps,
+            members + mps,
+            '<members/>',
+            '<members><member/></members>',
+            members.replace('level="0"', 'level="1.1"'),
+            `<extLst/>${members}`,
+            '<extLst/><extLst/>',
+            '<extra/>',
+        ].map(wrap),
+        ...[
+            ext(''),
+            ext('<pivotHierarchy/>'),
+            ext('<x14:pivotHierarchy ignore="yes"/>'),
+            ext('<x14:pivotHierarchy><x/></x14:pivotHierarchy>'),
+            ext('<x14:pivotHierarchy/><x14:pivotHierarchy/>'),
+        ].map(plainHierarchy),
+        wrap('<mps><mp field="1" name="abc"/></mps>'),
+        withExtension('ignore="1"', '', members),
+        withExtension('ignore="1"', '', mps),
+        ...[
+            'caption="a"',
+            'multipleItemSelectionAllowed="0"',
+            'outline="0"',
+            'showInFieldList="1"',
+            'subtotalTop="1"',
+        ].map((attr) => withExtension('', attr)),
+        plainHierarchy(
+            ext('<x14:pivotHierarchy/>').replace(
+                '</extLst>',
+                `<ext uri="${uri.toUpperCase()}"><x14:pivotHierarchy/></ext></extLst>`,
+            ),
+        ),
+        '<rowHierarchiesUsage><rowHierarchyUsage hierarchyUsage="0"/><rowHierarchyUsage hierarchyUsage="+0"/></rowHierarchiesUsage>',
+        '<rowHierarchiesUsage/>',
+        rows(''),
+        rows('hierarchyUsage="2147483648"'),
+        rows('hierarchyUsage="-2147483649"'),
+        rows('hierarchyUsage="2"') + wrap(''),
+        '<colHierarchiesUsage><rowHierarchyUsage hierarchyUsage="0"/></colHierarchiesUsage>',
+    ])('访问透视表时拒绝损坏的声明 %#', (body) => {
+        const ws = worksheet(definition(location + body));
+        expect(() => ws.parts.pivotTables()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE', path: '/custom/report.xml' }),
+        );
+    });
+});
+
+describe('透视表字段列表设置', () => {
+    const uri = '{e67621ce-5b39-4880-91fe-76760e9c1902}';
+    const x15 = 'http://schemas.microsoft.com/office/spreadsheetml/2010/11/main';
+    const settings = (body = '', attrs = '') =>
+        `<p:pivotTableUISettings ${attrs}>${body}</p:pivotTableUISettings>`;
+    const entity = '<p:activeTabTopLevelEntity name="[Time]"/>';
+    const ext = '<p:extLst><ext uri="inner"><v:data/></ext></p:extLst>';
+    function sheet(payload: string, uriValue = uri) {
+        return worksheet(
+            definition(
+                `${location}<extLst xmlns:p="${x15}" xmlns:v="urn:other" xmlns:m="http://schemas.openxmlformats.org/markup-compatibility/2006"><ext uri="before"/><ext uri="${uriValue}">${payload}</ext><ext uri="after"/></extLst>`,
+            ),
+        );
+    }
+    it('保留原始 URI、实体顺序、显式零、未知数字和内嵌扩展', () => {
+        const alt = '<m:AlternateContent><m:Fallback/></m:AlternateContent>';
+        const fields = `${entity}<p:activeTabTopLevelEntity name="_x0041_" type="0"/><p:activeTabTopLevelEntity name="A" type="1"><v:item/></p:activeTabTopLevelEntity><p:activeTabTopLevelEntity name="" type="4294967295"/>${alt}${ext}`;
+        const table = sheet(
+            settings(fields, 'sourceDataName="a_x0020_b" relNeededHidden="0"'),
+        ).parts.pivotTables()[0];
+        expect(table?.extLst.map((e) => e.uri)).toEqual(['before', uri, 'after']);
+        const item = table?.extLst[1];
+        expect(item).toMatchObject({
+            type: 'pivotTableUISettings',
+            sourceDataName: 'a b',
+            relNeededHidden: false,
+            activeTabTopLevelEntities: [
+                { name: '[Time]', type: undefined },
+                { name: '_x0041_', type: 0 },
+                { name: 'A', type: 1 },
+                { name: '', type: 4294967295 },
+            ],
+        });
+        if (item?.type !== 'pivotTableUISettings') throw new Error('缺少字段列表设置');
+        expect(item.extLst[0]?.node.rawStr()).toContain('<v:data/>');
+        expect(table?.xmlDocument().root.rawStr()).toContain(alt);
+    });
+    it('空声明与扩展缺失不同，未知 URI 仍保留为独立节点', () => {
+        expect(sheet(settings()).parts.pivotTables()[0]?.extLst[1]).toEqual({
+            type: 'pivotTableUISettings',
+            uri,
+            sourceDataName: undefined,
+            relNeededHidden: undefined,
+            activeTabTopLevelEntities: [],
+            extLst: [],
+        });
+        expect(sheet(settings(entity), 'other').parts.pivotTables()[0]?.extLst[1]?.type).toBe(
+            'unknown',
+        );
+    });
+    it('Strict 宿主的 x15 内层列表可独立使用扩展 XSD 引用的命名空间', () => {
+        const body = ext.replace('<ext ', `<ext xmlns="${SPREADSHEET_NS}" `);
+        const item = sheet(settings(body)).parts.pivotTables()[0]?.extLst[1];
+        if (item?.type !== 'pivotTableUISettings') throw new Error('缺少字段列表设置');
+        expect(item.extLst[0]?.node.rawStr()).toContain(SPREADSHEET_NS);
+    });
+    it.each(['extLst', 'ext'])('外层 %s 仍须使用宿主命名空间', (key) => {
+        const other = `xmlns="${SPREADSHEET_NS}"`;
+        const body = `<extLst ${key === 'extLst' ? other : ''}><ext ${key === 'ext' ? other : ''} uri="${uri}"><pivotTableUISettings xmlns="${x15}"/></ext></extLst>`;
+        expect(() => worksheet(definition(location + body)).parts.pivotTables()).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PIVOT_TABLE' }),
+        );
+    });
+    it.each([
+        '',
+        settings() + settings(),
+        '<pivotTableUISettings/>',
+        settings('<p:activeTabTopLevelEntity/>'),
+        settings('<activeTabTopLevelEntity name="T"/>'),
+        settings('<p:other/>'),
+        settings(ext + entity),
+        settings(ext + ext),
+        settings(
+            ext.replace('</p:extLst>', `<ext xmlns="${SPREADSHEET_NS}" uri="foreign"/></p:extLst>`),
+        ),
+        settings('<p:extLst><p:ext uri="other"/></p:extLst>'),
+        settings('<extLst/>'),
+        settings('<p:activeTabTopLevelEntity name="T"><p:other/></p:activeTabTopLevelEntity>'),
+        settings('', 'relNeededHidden="on"'),
+        settings('', 'relNeededHidden="&#160;true"'),
+        ...['-1', '4294967296', '0.5', '&#160;1'].map((t) =>
+            settings(`<p:activeTabTopLevelEntity name="T" type="${t}"/>`),
+        ),
+    ])('损坏的设置在下钻透视表时报告 %#', (payload) => {
+        const ws = sheet(payload);
+        expect(() => ws.parts.pivotTables()).toThrowError(
             expect.objectContaining({ code: 'INVALID_PIVOT_TABLE', path: '/custom/report.xml' }),
         );
     });

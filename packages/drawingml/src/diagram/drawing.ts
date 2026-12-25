@@ -1,8 +1,8 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { type XmlStartTag, readXmlBytes } from '@ooxml-inspector/xml';
+import { MC_NS, readDrawingAlternatives } from '../common/drawing-alternatives.js';
 import type { DrawingExtension } from '../common/ext-lst.js';
 import { type DrawingMlPartModel, createDrawingMlPartBase } from '../common/namespace.js';
-import { trimXmlWs } from '../common/values.js';
 import { type DrawingTransform2D, readDrawingTransform2D } from '../main/geometry.js';
 import {
     type DrawingNonVisualGroupShapeProps,
@@ -139,62 +139,20 @@ function readShape(ctx: DiagramContext, tag: XmlStartTag): DiagramDrawingShape {
     };
 }
 
-const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
 const MAX_DEPTH = 32;
-
-function checkMcAttributes(ctx: DiagramContext, tag: XmlStartTag) {
-    for (const attr of tag.attrs()) {
-        if (
-            (!attr.namespace && !(tag.name === 'Choice' && attr.name === 'Requires')) ||
-            (attr.namespace === MC_NS && attr.name === 'Requires') ||
-            (attr.namespace === 'http://www.w3.org/XML/1998/namespace' &&
-                (attr.name === 'lang' || attr.name === 'space'))
-        ) {
-            ctx.fail(`Invalid attribute ${attr.name} on <mc:${tag.name}>`);
-        }
-    }
-}
-
 function readAlternate(
     ctx: DiagramContext,
     tag: XmlStartTag,
     depth: number,
 ): DiagramDrawingAlternateContent {
-    checkMcAttributes(ctx, tag);
-    function objects() {
-        const result: DiagramDrawingObject[] = [];
+    return readDrawingAlternatives(ctx, tag, () => {
+        const objects: DiagramDrawingObject[] = [];
         ctx.r.readChildren((child) => {
             const object = readObject(ctx, child, depth);
-            if (object) result.push(object);
+            if (object) objects.push(object);
         });
-        return result;
-    }
-    const choices: DiagramDrawingAlternateContent['choices'][number][] = [];
-    let fallback: DiagramDrawingAlternateContent['fallback'];
-    ctx.r.readChildren((branch) => {
-        if (branch.namespace === ctx.ns || branch.namespace === ctx.main)
-            ctx.fail('Unexpected child in <mc:AlternateContent>');
-        if (branch.namespace !== MC_NS) return;
-        checkMcAttributes(ctx, branch);
-        if (branch.name === 'Choice' && !fallback) {
-            const requires = branch.attr('Requires') ?? '';
-            const prefixes = trimXmlWs(requires);
-            if (!prefixes) ctx.fail('Missing Requires on <mc:Choice>');
-            const requiresNamespaces = prefixes.split(/[ \t\r\n]+/).map((prefix) => {
-                if (prefix === 'xmlns' || prefix.includes(':'))
-                    ctx.fail(`Invalid prefix ${prefix} in Requires`);
-                return (
-                    branch.resolveNamespace(prefix) ??
-                    ctx.fail(`Unbound prefix ${prefix} in Requires`)
-                );
-            });
-            choices.push({ requires, requiresNamespaces, objects: objects() });
-        } else if (branch.name === 'Fallback' && choices.length && !fallback)
-            fallback = { objects: objects() };
-        else ctx.fail(`Unexpected <mc:${branch.name}> in <mc:AlternateContent>`);
+        return { objects };
     });
-    if (!choices.length) ctx.fail('Missing <mc:Choice>');
-    return { type: 'alternateContent', choices, fallback };
 }
 
 function readObject(

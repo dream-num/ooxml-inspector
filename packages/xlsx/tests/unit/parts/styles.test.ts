@@ -488,6 +488,7 @@ describe('parts/styles (parseStylesPart)', () => {
 
         expect(parsed.cellStyleXfs).toEqual([
             {
+                extLst: [],
                 numFmtId: 0,
                 fontId: 0,
                 fillId: 0,
@@ -518,6 +519,7 @@ describe('parts/styles (parseStylesPart)', () => {
 
         expect(parsed.cellXfs).toEqual([
             {
+                extLst: [],
                 numFmtId: undefined,
                 fontId: undefined,
                 fillId: undefined,
@@ -535,6 +537,7 @@ describe('parts/styles (parseStylesPart)', () => {
                 protection: undefined,
             },
             {
+                extLst: [expect.objectContaining({ type: 'unknown', uri: '{1234}' })],
                 numFmtId: 164,
                 fontId: 1,
                 fillId: 2,
@@ -618,6 +621,7 @@ describe('parts/styles (parseStylesPart)', () => {
 
         expect(parsed.dxfs).toHaveLength(2);
         expect(parsed.dxfs[0]).toEqual({
+            extLst: [],
             font: undefined,
             numFmt: undefined,
             fill: undefined,
@@ -626,6 +630,7 @@ describe('parts/styles (parseStylesPart)', () => {
             protection: undefined,
         });
         expect(parsed.dxfs[1]).toMatchObject({
+            extLst: [{ type: 'unknown', uri: '{9999}' }],
             font: { b: true, i: false, color: { rgb: 'FF9C0006' } },
             numFmt: { numFmtId: 164, formatCode: '0.00' },
             fill: {

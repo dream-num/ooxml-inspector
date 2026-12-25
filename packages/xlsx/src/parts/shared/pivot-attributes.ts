@@ -1,7 +1,15 @@
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 
 import { parseCellRange } from '../../common/cell-ref.js';
+import { trimXmlWs } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+
+export function xmlToken<T>(parse: (value: string) => T | undefined) {
+    return (raw: string) => {
+        const value = trimXmlWs(raw);
+        return value === value.trim() ? parse(value) : undefined;
+    };
+}
 
 export function oneOf<const T extends string>(...values: T[]) {
     return (raw: string) => values.find((value) => value === raw);
@@ -11,7 +19,10 @@ export function reference(raw: string) {
     return parseCellRange(raw) ? raw : undefined;
 }
 
-export type PivotErrorCode = 'INVALID_PIVOT_TABLE' | 'INVALID_PIVOT_CACHE_DEFINITION';
+export type PivotErrorCode =
+    | 'INVALID_WORKSHEET'
+    | 'INVALID_PIVOT_TABLE'
+    | 'INVALID_PIVOT_CACHE_DEFINITION';
 
 export function invalid(
     path: string,

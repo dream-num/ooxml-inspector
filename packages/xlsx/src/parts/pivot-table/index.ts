@@ -30,6 +30,7 @@ import { decodeXstring } from '../../common/text.js';
 import { parseUnsignedInt } from '../../common/xml-attr.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { type PivotArea, readPivotArea } from '../shared/pivot-area.js';
 import { invalid, optional, required } from '../shared/pivot-attributes.js';
 import { readPivotTableExtensions } from './extensions.js';
 import type { PivotTableExtension } from './extensions.js';
@@ -38,9 +39,18 @@ import type { PivotFilters } from './filters.js';
 import { readChartFormats, readConditionalFormats, readFormats } from './formats.js';
 import type { PivotChartFormat, PivotConditionalFormat, PivotFormat } from './formats.js';
 
+import {
+    type PivotHierarchiesUsage,
+    type PivotHierarchy,
+    readHierarchiesUsage,
+    readPivotHierarchies,
+} from './hierarchies.js';
+
 export type {
     PivotAllocationMethod,
     PivotTableDefinition16Extension,
+    PivotFieldListActiveTabTopLevelEntity,
+    X15PivotTableUISettingsExtension,
     PivotTableExtension,
     X14PivotTableDefinitionExtension,
 } from './extensions.js';
@@ -153,6 +163,11 @@ export interface PivotTablePart extends XmlPartModel {
     readonly chartFormats:
         | { readonly count: number | undefined; readonly items: readonly PivotChartFormat[] }
         | undefined;
+    readonly pivotHierarchies:
+        | { readonly count: number | undefined; readonly items: readonly PivotHierarchy[] }
+        | undefined;
+    readonly rowHierarchiesUsage: PivotHierarchiesUsage | undefined;
+    readonly colHierarchiesUsage: PivotHierarchiesUsage | undefined;
     readonly extLst: readonly PivotTableExtension[];
 }
 
@@ -169,7 +184,7 @@ export interface PivotLocation {
     readonly colPageCount: number | undefined;
 }
 
-// 未建模的可选区块仍参与顺序和基数检查，原文可从 Part XML Tree 查询。
+// 透视表定义的各直接子元素至多出现一次。
 const ORDER = [
     'location',
     'pivotFields',
@@ -239,6 +254,9 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
         let chartFormats: PivotTablePart['chartFormats'];
         let extLst: readonly PivotTableExtension[] = [];
         let filters: PivotFilters | undefined;
+        let pivotHierarchies: PivotTablePart['pivotHierarchies'];
+        let rowHierarchiesUsage: PivotHierarchiesUsage | undefined;
+        let colHierarchiesUsage: PivotHierarchiesUsage | undefined;
         let last = -1;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) return;
@@ -283,6 +301,15 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
                         extLst: readFieldExtensions(r, field, path),
                     }));
                     break;
+                case 'pivotHierarchies':
+                    pivotHierarchies = readPivotHierarchies(r, child, path);
+                    break;
+                case 'rowHierarchiesUsage':
+                    rowHierarchiesUsage = readHierarchiesUsage(r, child, path);
+                    break;
+                case 'colHierarchiesUsage':
+                    colHierarchiesUsage = readHierarchiesUsage(r, child, path);
+                    break;
                 case 'pivotTableStyleInfo':
                     pivotTableStyleInfo = readStyle(child, path);
                     checkLeaf(r, child, path);
@@ -297,7 +324,7 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
                     chartFormats = readChartFormats(r, child, path);
                     break;
                 case 'extLst':
-                    extLst = readPivotTableExtensions(r, path);
+                    extLst = readPivotTableExtensions(r, path, root.namespace, child.namespace);
                     break;
                 case 'filters':
                     filters = readPivotFilters(r, child, path, ctx);
@@ -323,7 +350,10 @@ export function parsePivotTablePart(part: Part): PivotTablePart {
             formats,
             conditionalFormats,
             chartFormats,
+            pivotHierarchies,
             filters,
+            rowHierarchiesUsage,
+            colHierarchiesUsage,
             extLst,
         };
     });
@@ -401,19 +431,31 @@ function readAxisItem(r: XmlReader, tag: XmlStartTag, path: string): PivotAxisIt
 function readField(r: XmlReader, tag: XmlStartTag, path: string): PivotField {
     const attrs = readFieldAttributes(tag, path);
     let items: PivotField['items'];
-    let autoSortScope = false;
+    let autoSortScope: PivotField['autoSortScope'];
     let extLst: readonly UnknownExtension[] | undefined;
     r.readChildren((child) => {
         if (!isSpreadsheetNs(child.namespace)) return;
         if (child.name === 'items' && !items && !autoSortScope && !extLst) {
             items = readItems(r, child, path, 'item', readLeaf(r, readFieldItem));
         } else if (child.name === 'autoSortScope' && !autoSortScope && !extLst) {
-            autoSortScope = true;
+            autoSortScope = readAutoSortScope(r, path);
         } else if (child.name === 'extLst' && !extLst) {
             extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_TABLE', path);
         } else throw invalid(path, `Unexpected <${child.name}> in <pivotField>`);
     });
-    return { ...attrs, items, extLst: extLst ?? [] };
+    return { ...attrs, items, autoSortScope, extLst: extLst ?? [] };
+}
+
+function readAutoSortScope(r: XmlReader, path: string) {
+    let pivotArea: PivotArea | undefined;
+    r.readChildren((child) => {
+        if (!isSpreadsheetNs(child.namespace)) return;
+        if (pivotArea || child.name !== 'pivotArea')
+            throw invalid(path, `Unexpected <${child.name}> in <autoSortScope>`);
+        pivotArea = readPivotArea(r, child, path);
+    });
+    if (!pivotArea) throw invalid(path, 'Missing <pivotArea> in <autoSortScope>');
+    return { pivotArea };
 }
 
 function readFieldExtensions(r: XmlReader, tag: XmlStartTag, path: string) {

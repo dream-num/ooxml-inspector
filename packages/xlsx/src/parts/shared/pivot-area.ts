@@ -4,6 +4,7 @@ import { SPREADSHEET_STRICT_NS, isSpreadsheetNs } from '../../common/namespace.j
 import { parseSignedInt, parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { readExtLst } from './ext-lst.js';
 import type { UnknownExtension } from './ext-lst.js';
+import { MC_NS } from './mce.js';
 import {
     type PivotErrorCode,
     invalid,
@@ -11,10 +12,11 @@ import {
     optional,
     reference,
     required,
+    xmlToken,
 } from './pivot-attributes.js';
 
 /**
- * 透视表格式或透视缓存计算项的作用区域（ECMA-376 Part 1 §18.3.1.68）。
+ * 透视表格式、字段自动排序、工作表透视选区或透视缓存计算项的作用区域（ECMA-376 Part 1 §18.3.1.68）。
  * @public
  */
 export interface PivotArea {
@@ -72,7 +74,23 @@ export interface PivotAreaReference {
 }
 
 const areaType = oneOf('none', 'normal', 'data', 'all', 'origin', 'button', 'topEnd', 'topRight');
-const axis = oneOf('axisRow', 'axisCol', 'axisPage', 'axisValues');
+export const pivotAxis = oneOf('axisRow', 'axisCol', 'axisPage', 'axisValues');
+
+// 工作表选区与其区域使用同一套 XML 词法，不改变报表和缓存的既有读取边界。
+export const selectionTokens = {
+    unsigned: xmlToken((v) => (/^-0+$/.test(v) ? 0 : parseUnsignedInt(v))),
+    signed: xmlToken(parseSignedInt),
+    boolean: xmlToken(parseXmlBoolean),
+};
+const pivotTokens = {
+    unsigned: parseUnsignedInt,
+    signed: parseSignedInt,
+    boolean: parseXmlBoolean,
+};
+
+function areaTokens(code: PivotErrorCode) {
+    return code === 'INVALID_WORKSHEET' ? selectionTokens : pivotTokens;
+}
 
 export function readList<T>(
     r: XmlReader,
@@ -84,15 +102,25 @@ export function readList<T>(
     code: PivotErrorCode = 'INVALID_PIVOT_TABLE',
 ) {
     const parent = tag.name;
-    const count = optional(tag, path, 'count', parseUnsignedInt, code);
+    const count = optional(tag, path, 'count', areaTokens(code).unsigned, code);
     const items: T[] = [];
+    let alternate = false;
     r.readChildren((child) => {
+        if (
+            code === 'INVALID_WORKSHEET' &&
+            child.namespace === MC_NS &&
+            child.name === 'AlternateContent'
+        ) {
+            alternate = true;
+            return;
+        }
         if (!isSpreadsheetNs(child.namespace)) return;
         if (child.name !== itemName)
             throw invalid(path, `Expected <${itemName}> in <${parent}>`, code);
         items.push(read(child));
     });
-    if (items.length < minOccurs) throw invalid(path, `Missing <${itemName}> in <${parent}>`, code);
+    if (!alternate && items.length < minOccurs)
+        throw invalid(path, `Missing <${itemName}> in <${parent}>`, code);
     return { count, items };
 }
 
@@ -102,10 +130,11 @@ function readReference(
     path: string,
     code: PivotErrorCode,
 ): PivotAreaReference {
-    const bool = (name: string) => optional(tag, path, name, parseXmlBoolean, code);
+    const tokens = areaTokens(code);
+    const bool = (name: string) => optional(tag, path, name, tokens.boolean, code);
     const attrs = {
-        field: optional(tag, path, 'field', parseUnsignedInt, code),
-        count: optional(tag, path, 'count', parseUnsignedInt, code),
+        field: optional(tag, path, 'field', tokens.unsigned, code),
+        count: optional(tag, path, 'count', tokens.unsigned, code),
         selected: bool('selected'),
         byPosition: bool('byPosition'),
         relative: bool('relative'),
@@ -127,7 +156,7 @@ function readReference(
     r.readChildren((child) => {
         if (!isSpreadsheetNs(child.namespace)) return;
         if (!extLst && child.name === 'x') {
-            x.push({ v: required(child, path, 'v', parseUnsignedInt, code) });
+            x.push({ v: required(child, path, 'v', tokens.unsigned, code) });
             r.readChildren((nested) => {
                 if (isSpreadsheetNs(nested.namespace))
                     throw invalid(path, `Unexpected <${nested.name}> in <x>`, code);
@@ -145,9 +174,10 @@ export function readPivotArea(
     path: string,
     code: PivotErrorCode = 'INVALID_PIVOT_TABLE',
 ): PivotArea {
-    const bool = (name: string) => optional(tag, path, name, parseXmlBoolean, code);
+    const tokens = areaTokens(code);
+    const bool = (name: string) => optional(tag, path, name, tokens.boolean, code);
     const attrs = {
-        field: optional(tag, path, 'field', parseSignedInt, code),
+        field: optional(tag, path, 'field', tokens.signed, code),
         type: optional(tag, path, 'type', areaType, code),
         dataOnly: bool('dataOnly'),
         labelOnly: bool('labelOnly'),
@@ -157,19 +187,21 @@ export function readPivotArea(
         outline: bool('outline'),
         offset: optional(tag, path, 'offset', reference, code),
         collapsedLevelsAreSubtotals: bool('collapsedLevelsAreSubtotals'),
-        axis: optional(tag, path, 'axis', axis, code),
-        fieldPosition: optional(tag, path, 'fieldPosition', parseUnsignedInt, code),
+        axis: optional(tag, path, 'axis', pivotAxis, code),
+        fieldPosition: optional(tag, path, 'fieldPosition', tokens.unsigned, code),
     };
     if (tag.namespace === SPREADSHEET_STRICT_NS && attrs.type === 'topRight') {
         throw invalid(path, 'Transitional type topRight on Strict <pivotArea>', code);
     }
-    // [MS-OI29500] §2.1.641。默认值仅用于判断局部互斥，不写回模型。
-    if ((attrs.dataOnly ?? true) && attrs.labelOnly)
-        throw invalid(path, 'Conflicting dataOnly and labelOnly on <pivotArea>', code);
-    if (attrs.field !== undefined && attrs.field < -2)
-        throw invalid(path, 'Invalid field on <pivotArea>', code);
-    if (attrs.cacheIndex && attrs.fieldPosition !== undefined && attrs.fieldPosition >= 256)
-        throw invalid(path, 'Invalid fieldPosition for cacheIndex on <pivotArea>', code);
+    // [MS-OI29500] §2.1.641。工作表透视选区缺真机实测，按第 2 级取 XSD 宽口径，不收紧为 fail-fast。
+    if (code !== 'INVALID_WORKSHEET') {
+        if ((attrs.dataOnly ?? true) && attrs.labelOnly)
+            throw invalid(path, 'Conflicting dataOnly and labelOnly on <pivotArea>', code);
+        if (attrs.field !== undefined && attrs.field < -2)
+            throw invalid(path, 'Invalid field on <pivotArea>', code);
+        if (attrs.cacheIndex && attrs.fieldPosition !== undefined && attrs.fieldPosition >= 256)
+            throw invalid(path, 'Invalid fieldPosition for cacheIndex on <pivotArea>', code);
+    }
     let references: PivotArea['references'];
     let extLst: readonly UnknownExtension[] | undefined;
     r.readChildren((child) => {

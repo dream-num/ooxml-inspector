@@ -5,6 +5,7 @@ import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readSlicerList } from '../shared/slicer-references.js';
 import type { X14SlicerListExtension } from '../shared/slicer-references.js';
+import { type TimelineRefsExtension, readTimelineRefs } from '../timelines/references.js';
 import { X14, readSingleChild } from './x14-common.js';
 import { readX14ConditionalFormattings } from './x14-conditional-formatting.js';
 import type { X14ConditionalFormattingsExtension } from './x14-conditional-formatting.js';
@@ -22,6 +23,7 @@ const SPARKLINE_GROUPS_URI = '{05C60535-1F16-4FD2-B633-F4F36F0B64E0}';
  * @public
  */
 export type WorksheetExtension =
+    | TimelineRefsExtension
     | X14SlicerListExtension
     | X14ConditionalFormattingsExtension
     | X14DataValidationsExtension
@@ -38,12 +40,12 @@ export function readWorksheetExtensions(
         isSpreadsheetNs,
         'INVALID_WORKSHEET',
         path,
-        (reader, _tag, uri) => {
+        (reader, extTag, uri) => {
             if (!uri) return undefined;
             switch (uri.toUpperCase()) {
                 case CONDITIONAL_FORMATTINGS_URI:
                     return readSingleChild(reader, X14, 'conditionalFormattings', path, () =>
-                        readX14ConditionalFormattings(reader, uri, ctx),
+                        readX14ConditionalFormattings(reader, uri, ctx, extTag.namespace),
                     );
                 case DATA_VALIDATIONS_URI:
                     return readSingleChild(reader, X14, 'dataValidations', path, (tag) =>
@@ -54,7 +56,7 @@ export function readWorksheetExtensions(
                         readX14SparklineGroups(reader, uri, ctx),
                     );
                 default:
-                    return readSlicerList(reader, path, uri);
+                    return readTimelineRefs(reader, path, uri) ?? readSlicerList(reader, path, uri);
             }
         },
     );

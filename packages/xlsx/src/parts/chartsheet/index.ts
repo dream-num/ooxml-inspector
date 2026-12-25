@@ -13,7 +13,8 @@ import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import { XlsxError } from '../../errors.js';
 import { readCustomViews, readViewChildren, viewAttributes } from '../shared/custom-views.js';
-import { readExtLst } from '../shared/ext-lst.js';
+import { type DrawingHF, readDrawingHF } from '../shared/drawing-hf.js';
+import { readExtLst, readWithExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readStyleColor } from '../styles/color.js';
 import type { StyleColor } from '../styles/color.js';
@@ -43,6 +44,7 @@ export interface ChartsheetView {
     readonly zoomScale: number | undefined;
     readonly workbookViewId: number;
     readonly zoomToFit: boolean | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
@@ -108,6 +110,7 @@ export interface ChartsheetPart extends XmlPartModel {
     readonly drawing: WorksheetRelRef;
     readonly legacyDrawing: WorksheetRelRef | undefined;
     readonly legacyDrawingHF: WorksheetRelRef | undefined;
+    readonly drawingHF: DrawingHF | undefined;
     readonly picture: WorksheetRelRef | undefined;
     readonly extLst: readonly UnknownExtension[];
 }
@@ -154,6 +157,7 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
     let drawing: WorksheetRelRef | undefined;
     let legacyDrawing: WorksheetRelRef | undefined;
     let legacyDrawingHF: WorksheetRelRef | undefined;
+    let drawingHF: DrawingHF | undefined;
     let picture: WorksheetRelRef | undefined;
     let extLst: readonly UnknownExtension[] = [];
 
@@ -178,6 +182,12 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
 
             r.readChildren((child) => {
                 if (child.namespace !== rootNs) {
+                    if (child.name === 'drawingHF' && isSpreadsheetNs(child.namespace))
+                        throw new XlsxError(
+                            'INVALID_CHARTSHEET',
+                            `Invalid <drawingHF> namespace in ${partPath}`,
+                            { path: partPath },
+                        );
                     return;
                 }
                 const order = CHARTSHEET_CHILD_ORDER.get(child.name);
@@ -259,6 +269,8 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
                         picture = readRelRef(child, relNs, '<picture>', partPath);
                         return;
                     case 'drawingHF':
+                        drawingHF = readDrawingHF(r, child, partPath, 'INVALID_CHARTSHEET');
+                        return;
                     case 'webPublishItems':
                         return;
                     case 'extLst':
@@ -315,6 +327,7 @@ export function parseChartsheetPart(part: Part): ChartsheetPart {
         drawing,
         legacyDrawing,
         legacyDrawingHF,
+        drawingHF,
         picture,
         extLst,
     };
@@ -395,7 +408,8 @@ function readChartsheetViews(
                 '<sheetView zoomToFit>',
                 partPath,
             );
-            out.push({ tabSelected, zoomScale, workbookViewId, zoomToFit });
+            const extLst = readWithExtLst(r, partPath, 'INVALID_CHARTSHEET', child);
+            out.push({ tabSelected, zoomScale, workbookViewId, zoomToFit, extLst });
             return;
         }
         if (child.name === 'extLst' && !sawExtLst) {

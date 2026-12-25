@@ -12,6 +12,7 @@ import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { XlsxError } from '../../errors.js';
 import { readCustomViews } from '../shared/custom-views.js';
+import { type DrawingHF, readDrawingHF } from '../shared/drawing-hf.js';
 import { readRevisionUid } from '../shared/revision-uid.js';
 import { readPhoneticPr } from '../shared/rich-text.js';
 import type { PhoneticPr } from '../shared/rich-text.js';
@@ -195,6 +196,7 @@ export type {
     Pane,
     PanePosition,
     PaneState,
+    PivotSelection,
     Selection,
     SheetView,
     SheetViewType,
@@ -247,6 +249,7 @@ export interface WorksheetPart extends XmlPartModel {
     readonly drawing: WorksheetRelRef | undefined;
     readonly legacyDrawing: WorksheetRelRef | undefined;
     readonly legacyDrawingHF: WorksheetRelRef | undefined;
+    readonly drawingHF: DrawingHF | undefined;
     readonly picture: WorksheetRelRef | undefined;
     /** 按文件顺序保留 OLE 对象和兼容性分支。省略列表时为空数组。 */
     readonly oleObjects: readonly WorksheetOleObjectEntry[];
@@ -254,6 +257,15 @@ export interface WorksheetPart extends XmlPartModel {
     readonly tableParts: readonly TablePartRef[];
     readonly extLst: readonly WorksheetExtension[];
 }
+
+const AFTER_DRAWING_HF = new Set([
+    'picture',
+    'oleObjects',
+    'controls',
+    'webPublishItems',
+    'tableParts',
+    'extLst',
+]);
 
 // CT_Worksheet 中可排在 cellWatches 之后的元素。只检查与该容器的相对顺序。
 const AFTER_CELL_WATCHES = new Set([
@@ -263,12 +275,7 @@ const AFTER_CELL_WATCHES = new Set([
     'legacyDrawing',
     'legacyDrawingHF',
     'drawingHF',
-    'picture',
-    'oleObjects',
-    'controls',
-    'webPublishItems',
-    'tableParts',
-    'extLst',
+    ...AFTER_DRAWING_HF,
 ]);
 
 // 仅在出现 customSheetViews 时约束它与其他区块的相对位置。
@@ -357,6 +364,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
     let drawing: WorksheetRelRef | undefined;
     let legacyDrawing: WorksheetRelRef | undefined;
     let legacyDrawingHF: WorksheetRelRef | undefined;
+    let drawingHF: DrawingHF | undefined;
     let picture: WorksheetRelRef | undefined;
     const oleObjects: WorksheetOleObjectEntry[] = [];
     const controls: WorksheetControlEntry[] = [];
@@ -377,6 +385,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
 
         uid = readRevisionUid(root, partPath, 'INVALID_WORKSHEET');
         let previousElement: string | undefined;
+        let pastDrawingHF = false;
         let pastConsolidation = false;
         let pastScenarios = false;
         let pastCustomViews = false;
@@ -389,6 +398,14 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                 return;
             }
             if (child.namespace === root.namespace) checkOleOrder(objects, child.name, partPath);
+            if (AFTER_DRAWING_HF.has(child.name)) pastDrawingHF = true;
+            else if (drawingHF !== undefined) {
+                throw new XlsxError(
+                    'INVALID_WORKSHEET',
+                    `Unexpected <${child.name}> after <drawingHF> in ${partPath}`,
+                    { path: partPath },
+                );
+            }
             if (AFTER_CELL_WATCHES.has(child.name)) {
                 pastCellWatches = true;
             } else if (cellWatches !== undefined) {
@@ -725,6 +742,15 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
                     }
                     legacyDrawingHF = readWorksheetRelRef(child, partPath, true);
                     break;
+                case 'drawingHF':
+                    if (pastDrawingHF || child.namespace !== root.namespace)
+                        throw new XlsxError(
+                            'INVALID_WORKSHEET',
+                            `Invalid <drawingHF> position or namespace in ${partPath}`,
+                            { path: partPath },
+                        );
+                    drawingHF = readDrawingHF(r, child, partPath, 'INVALID_WORKSHEET');
+                    break;
                 case 'picture':
                     if (picture !== undefined) {
                         throw new XlsxError(
@@ -815,6 +841,7 @@ export function parseWorksheetPart(part: Part): WorksheetPart {
         drawing,
         legacyDrawing,
         legacyDrawingHF,
+        drawingHF,
         picture,
         oleObjects,
         controls,

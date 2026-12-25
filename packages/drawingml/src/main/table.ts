@@ -10,11 +10,15 @@ import {
 } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
-import { readDrawingEffectList } from './effects.js';
 import type { DrawingEffectList } from './effects.js';
 import { UNIVERSAL_MEASURE_PATTERN, parseDrawingCoordinate } from './geometry.js';
 import type { DrawingCoordinate } from './geometry.js';
-import { isDrawingFillTag, readDrawingFill, readDrawingLineProperties } from './shape-props.js';
+import {
+    isDrawingFillTag,
+    readDrawingEffectList,
+    readDrawingFill,
+    readDrawingLineProperties,
+} from './shape-props.js';
 import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
 import type { DrawingTextBodyPr } from './text-body-properties.js';
 import { readDrawingTextBody } from './text-body.js';

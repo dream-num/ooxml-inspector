@@ -89,6 +89,16 @@ export type {
     DiagramModelId,
     DiagramPointProperties,
 } from './diagram/properties.js';
+export {
+    parseChartDrawingPart,
+    type ChartDrawingMarker,
+    type ChartDrawingShape,
+    type ChartDrawingObject,
+    type ChartDrawingAnchor,
+    type ChartDrawingAlternatives,
+    type ChartDrawingAnchorEntry,
+    type ChartDrawingPart,
+} from './chart/drawing.js';
 export { parseChartPart } from './chart/index.js';
 export type {
     Chart,
@@ -102,6 +112,7 @@ export type {
     ChartPart,
     ChartPivotFormat,
     ChartPivotSource,
+    ChartSpaceExtension,
     ChartPlotArea,
     ChartPrintSettings,
     ChartProtection,
@@ -111,6 +122,8 @@ export type {
     ChartAreaSeries,
     ChartBandFormat,
     ChartBarSeries,
+    ChartBarPlotExtension,
+    ChartFilteredBarSeries,
     ChartBubbleSeries,
     ChartLineSeries,
     ChartPieSeries,
@@ -122,7 +135,18 @@ export type {
     ChartUpDownBar,
     ChartUpDownBars,
 } from './chart/series.js';
-export type { ChartSeriesExtension, ChartUniqueIdExtension } from './chart/series-extensions.js';
+export type {
+    ChartFilteredReferenceExtension,
+    ChartFilteredCategory,
+    ChartFilteredValues,
+    ChartFilteredSerTx,
+    ChartSeriesFilterExtension,
+} from './chart/filtered-data.js';
+export type { ChartPointExtension, ChartUniqueIdExtension } from './chart/point-extensions.js';
+export type {
+    ChartInvertSolidFillExtension,
+    ChartSeriesExtension,
+} from './chart/series-extensions.js';
 export type {
     ChartStyleAlternativeChoice,
     ChartStyleAlternativeFallback,
@@ -161,19 +185,24 @@ export type {
     DrawingBlip,
     DrawingBlipExtension,
     DrawingUseLocalDpiExtension,
+    DrawingSvgBlipExtension,
 } from './main/blip.js';
-export type { DrawingBlipEffect } from './main/blip-effects.js';
+export type { DrawingBlipEffect, DrawingBlur, DrawingFillOverlay } from './main/blip-effects.js';
 export type {
     DrawingColor,
     DrawingColorTransform,
     SchemeColorVal,
     SystemColorVal,
 } from './main/color.js';
-export { readDrawingEffectList } from './main/effects.js';
 export type {
     DrawingEffectList,
+    DrawingEffectContainer,
+    DrawingEffectNode,
     DrawingGlow,
+    DrawingInnerShadow,
+    DrawingReflection,
     DrawingOuterShadow,
+    DrawingPresetShadow,
     DrawingSoftEdge,
 } from './main/effects.js';
 export {
@@ -258,6 +287,7 @@ export type {
 export {
     isDrawingFillTag,
     readDrawingBlipFill,
+    readDrawingEffectList,
     readDrawingFill,
     readDrawingGroupShapeProperties,
     readDrawingLineProperties,
@@ -285,7 +315,11 @@ export type {
     DrawingShapeStyle,
     DrawingStyleMatrixReference,
 } from './main/shape-style.js';
-export type { DrawingTextAutofit, DrawingTextBodyPr } from './main/text-body-properties.js';
+export type {
+    DrawingPresetTextWarp,
+    DrawingTextAutofit,
+    DrawingTextBodyPr,
+} from './main/text-body-properties.js';
 export {
     drawingTextBodyToPlainText,
     readDrawingTextBody,
@@ -310,8 +344,9 @@ export type {
     DrawingTextBulletFont,
     DrawingTextBulletSize,
 } from './main/text-bullet.js';
-export type { DrawingTextFont } from './main/text-font.js';
-export { parseThemePart } from './main/theme.js';
+export { readDrawingTextFontAttributes, type DrawingTextFont } from './main/text-font.js';
+export type { ThemeObjectDefaults, ThemeDefaultShapeDefinition } from './main/theme-defaults.js';
+export { parseThemeOverridePart, parseThemePart } from './main/theme.js';
 export type {
     ColorMapping,
     ColorScheme,
@@ -325,6 +360,7 @@ export type {
     ThemeFont,
     ThemeFontScheme,
     ThemeFormatScheme,
+    ThemeOverridePart,
     ThemePart,
 } from './main/theme.js';
 export type { ThemeExtension, ThemeFamilyExtension } from './main/theme-extensions.js';

@@ -1,10 +1,12 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import type { TimelinePivotCacheDefinitionExtension } from '../timelines/references.js';
 
 import {
     SPREADSHEET_STRICT_NS,
     X14,
+    X15,
     isSpreadsheetNs,
     isSpreadsheetTag,
 } from '../../common/namespace.js';
@@ -29,11 +31,27 @@ import {
     requiredText,
 } from '../shared/pivot-cache-attributes.js';
 import { type PivotCalculatedItem, readCalculatedItems } from './calculated-items.js';
+import { type PivotCalculatedMember, readCalculatedMembers } from './calculated-members.js';
 import { readFieldGroup } from './field-group.js';
 import type { PivotFieldGroup } from './field-group.js';
+import {
+    type PivotCacheHierarchy,
+    type PivotCacheKpi,
+    type PivotDimension,
+    type PivotMeasureDimensionMap,
+    type PivotMeasureGroup,
+    type X15CachedUniqueNamesExtension,
+    readCacheFieldExtensions,
+    readCacheHierarchies,
+    readDimensions,
+    readKpis,
+    readMaps,
+    readMeasureGroups,
+} from './olap.js';
 import { readSharedItems } from './shared-items.js';
 import type { PivotSharedItems } from './shared-items.js';
 import { type PivotCacheSource, readSource } from './source.js';
+import { type PivotTupleCache, readTupleCache } from './tuple-cache.js';
 
 export type { PivotSharedItem, PivotSharedItemFormatting } from '../shared/pivot-item.js';
 export type { PivotCalculatedItem } from './calculated-items.js';
@@ -68,6 +86,7 @@ export interface PivotCacheDefinitionPart extends XmlPartModel {
     readonly minRefreshableVersion: number | undefined;
     readonly recordCount: number | undefined;
     readonly upgradeOnRefresh: boolean | undefined;
+    /** 根元素的 tupleCache 属性，独立于同名子元素。 */
     readonly tupleCache: boolean | undefined;
     readonly supportSubquery: boolean | undefined;
     readonly supportAdvancedDrill: boolean | undefined;
@@ -76,14 +95,52 @@ export interface PivotCacheDefinitionPart extends XmlPartModel {
         readonly count: number | undefined;
         readonly fields: readonly PivotCacheField[];
     };
+    readonly cacheHierarchies:
+        | { readonly count: number | undefined; readonly items: readonly PivotCacheHierarchy[] }
+        | undefined;
+    readonly kpis:
+        | { readonly count: number | undefined; readonly items: readonly PivotCacheKpi[] }
+        | undefined;
+    /** tupleCache 子元素（§18.10.1.94）。不根据同名属性补全或过滤。 */
+    readonly tupleCacheData: PivotTupleCache | undefined;
+    readonly calculatedMembers:
+        | { readonly count: number | undefined; readonly items: readonly PivotCalculatedMember[] }
+        | undefined;
+    readonly dimensions:
+        | { readonly count: number | undefined; readonly items: readonly PivotDimension[] }
+        | undefined;
+    readonly measureGroups:
+        | { readonly count: number | undefined; readonly items: readonly PivotMeasureGroup[] }
+        | undefined;
+    readonly maps:
+        | {
+              readonly count: number | undefined;
+              readonly items: readonly PivotMeasureDimensionMap[];
+          }
+        | undefined;
     readonly calculatedItems:
         | { readonly count: number | undefined; readonly items: readonly PivotCalculatedItem[] }
         | undefined;
     readonly extLst: readonly (
         | UnknownExtension
+        | TimelinePivotCacheDefinitionExtension
         | X14PivotCacheDefinitionExtension
+        | CacheVersionInfoExtension
         | DataSourceCleanExtension
     )[];
+}
+
+/**
+ * 透视缓存刷新特性（[MS-XLSX] §2.6.225）。名称按原顺序保留，允许重复和空字符串。
+ * @public
+ */
+export interface CacheVersionInfoExtension {
+    readonly type: 'cacheVersionInfo';
+    readonly uri: string;
+    /** 刷新此缓存所需的特性。 */
+    readonly requiredFeature: readonly string[];
+    /** 上次刷新使用的特性，不代表当前刷新设置。 */
+    readonly lastRefreshFeature: readonly string[];
 }
 
 /**
@@ -131,7 +188,7 @@ export interface PivotCacheField {
     readonly sharedItems: PivotSharedItems | undefined;
     readonly fieldGroup: PivotFieldGroup | undefined;
     readonly mpMap: readonly { readonly v: number | undefined }[];
-    readonly extLst: readonly UnknownExtension[];
+    readonly extLst: readonly (UnknownExtension | X15CachedUniqueNamesExtension)[];
 }
 
 function readAttributes(tag: XmlStartTag, path: string) {
@@ -175,14 +232,71 @@ const optionalSections = [
     'extLst',
 ];
 
+const versionNs = 'http://schemas.microsoft.com/office/spreadsheetml/2022/pivotVersionInfo';
+
+function readCacheVersionInfo(r: XmlReader, path: string, uri: string): CacheVersionInfoExtension {
+    const requiredFeature: string[] = [];
+    const lastRefreshFeature: string[] = [];
+    r.readChildren((child) => {
+        if (child.namespace !== versionNs) return;
+        const text = r.readSimpleText();
+        if (text === undefined) throw invalid(path, `Expected text in <${child.name}>`);
+        if (child.name === 'requiredFeature' && !lastRefreshFeature.length)
+            requiredFeature.push(text);
+        else if (child.name === 'lastRefreshFeature') lastRefreshFeature.push(text);
+        else throw invalid(path, `Unexpected <${child.name}> in <cacheVersionInfo>`);
+    });
+    return { type: 'cacheVersionInfo', uri, requiredFeature, lastRefreshFeature };
+}
+
+type DefinitionExtension = Exclude<PivotCacheDefinitionPart['extLst'][number], UnknownExtension>;
+
 function readDefinitionExtensions(r: XmlReader, path: string): PivotCacheDefinitionPart['extLst'] {
     const code = 'INVALID_PIVOT_CACHE_DEFINITION';
-    return readExtLst<X14PivotCacheDefinitionExtension | DataSourceCleanExtension>(
+    return readExtLst<DefinitionExtension>(
         r,
         isSpreadsheetNs,
         code,
         path,
-        (reader, _tag, uri) => {
+        (reader, _tag, uri): DefinitionExtension | undefined => {
+            if (uri?.toUpperCase() === '{5DA0FC9A-693D-419C-AD59-312A39285967}') {
+                return readExtensionChild<TimelinePivotCacheDefinitionExtension>(
+                    reader,
+                    X15,
+                    'timelinePivotCacheDefinition',
+                    path,
+                    (tag) => {
+                        const timelineData = optionalAttr(tag, path)('timelineData', (raw) =>
+                            /^[ \t\r\n]*(?:1|true|0|false)[ \t\r\n]*$/.test(raw)
+                                ? parseXmlBoolean(raw)
+                                : undefined,
+                        );
+                        reader.readChildren((child) => {
+                            if (
+                                child.namespace === X15 ||
+                                child.namespace === X14 ||
+                                isSpreadsheetNs(child.namespace)
+                            )
+                                throw invalid(
+                                    path,
+                                    'Unexpected child of timelinePivotCacheDefinition',
+                                );
+                        });
+                        return { type: 'timelinePivotCacheDefinition', uri, timelineData };
+                    },
+                    code,
+                );
+            }
+            if (uri?.toUpperCase() === '{9F748A41-CAEA-4470-BF7A-CE61E8FFA7F9}') {
+                return readExtensionChild(
+                    reader,
+                    versionNs,
+                    'cacheVersionInfo',
+                    path,
+                    () => readCacheVersionInfo(reader, path, uri),
+                    code,
+                );
+            }
             if (uri?.toUpperCase() === '{F4336242-56EE-4DD3-A5F7-E900642BF6E9}') {
                 return readExtensionChild<DataSourceCleanExtension>(
                     reader,
@@ -244,6 +358,13 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
         const attrs = readAttributes(root, path);
         let cacheSource: PivotCacheSource | undefined;
         let cacheFields: PivotCacheDefinitionPart['cacheFields'] | undefined;
+        let cacheHierarchies: PivotCacheDefinitionPart['cacheHierarchies'];
+        let kpis: PivotCacheDefinitionPart['kpis'];
+        let tupleCacheData: PivotTupleCache | undefined;
+        let calculatedMembers: PivotCacheDefinitionPart['calculatedMembers'];
+        let dimensions: PivotCacheDefinitionPart['dimensions'];
+        let measureGroups: PivotCacheDefinitionPart['measureGroups'];
+        let maps: PivotCacheDefinitionPart['maps'];
         let calculatedItems: PivotCacheDefinitionPart['calculatedItems'];
         let extLst: PivotCacheDefinitionPart['extLst'] = [];
         let lastSection = -1;
@@ -258,6 +379,20 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
                 if (!cacheFields || section <= lastSection)
                     throw invalid(path, `Unexpected <${child.name}> in <pivotCacheDefinition>`);
                 lastSection = section;
+                if (child.name === 'tupleCache' || child.name === 'calculatedMembers') {
+                    if (child.namespace !== root.namespace)
+                        throw invalid(path, `Unexpected namespace on <${child.name}>`);
+                    if (child.name === 'tupleCache')
+                        tupleCacheData = readTupleCache(r, child, path);
+                    else calculatedMembers = readCalculatedMembers(r, child, path);
+                }
+                if (child.name === 'cacheHierarchies')
+                    cacheHierarchies = readCacheHierarchies(r, child, path);
+                if (child.name === 'kpis') kpis = readKpis(r, child, path);
+                if (child.name === 'dimensions') dimensions = readDimensions(r, child, path);
+                if (child.name === 'measureGroups')
+                    measureGroups = readMeasureGroups(r, child, path);
+                if (child.name === 'maps') maps = readMaps(r, child, path);
                 if (child.name === 'calculatedItems')
                     calculatedItems = readCalculatedItems(r, child, path);
                 if (child.name === 'extLst') extLst = readDefinitionExtensions(r, path);
@@ -270,7 +405,14 @@ export function parsePivotCacheDefinitionPart(part: Part): PivotCacheDefinitionP
             ...attrs,
             cacheSource,
             cacheFields,
+            cacheHierarchies,
+            kpis,
+            dimensions,
+            measureGroups,
+            maps,
             calculatedItems,
+            tupleCacheData,
+            calculatedMembers,
             extLst,
         };
     });
@@ -291,7 +433,7 @@ function readField(r: XmlReader, tag: XmlStartTag, path: string): PivotCacheFiel
     const attr = optionalAttr(tag, path);
     const name = requiredText(tag, 'name', path);
     let sharedItems: PivotSharedItems | undefined;
-    let extLst: readonly UnknownExtension[] | undefined;
+    let extLst: PivotCacheField['extLst'] | undefined;
     let fieldGroup: PivotFieldGroup | undefined;
     const mpMap: { v: number | undefined }[] = [];
     r.readChildren((child) => {
@@ -305,7 +447,7 @@ function readField(r: XmlReader, tag: XmlStartTag, path: string): PivotCacheFiel
             mpMap.push({ v: optionalAttr(child, path)('v', parseSignedInt) });
             readLeaf(r, child, path);
         } else if (child.name === 'extLst') {
-            extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_PIVOT_CACHE_DEFINITION', path);
+            extLst = readCacheFieldExtensions(r, path);
         } else throw invalid(path, `Unexpected <${child.name}> in <cacheField>`);
     });
     return {

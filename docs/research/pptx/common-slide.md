@@ -78,6 +78,12 @@ Part 1 §19.3.1.8–11、§19.3.1.13 与两版 XSD 明确规定，`p:cNvPr` 和 
 
 按 §19.3.1.46 和两版 XSD，形状、图片和连接线在 `p:spPr` 后可声明一个 `p:style`（`a:CT_ShapeStyle`）。声明时必须依次包含 `a:lnRef`、`a:fillRef`、`a:effectRef`、`a:fontRef` 各一次。各项必填 `idx`，前三项为无符号 32 位整数，字体为 `major`、`minor` 或 `none`。每项可带一个颜色子元素，颜色可带变换。引用类型与条款见[形状、图片与连接线的样式引用](../drawingml/main/shape-style.md#规范)。
 
+### 画布控件声明
+
+[ECMA-376 第四版](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §19.3.1.15、§19.3.2.1 及 Part 1、Part 4 的 `pml.xsd` 中，`controls` 包含零至多个 `control`。每项可依次包含 `extLst`（不带 `mod`）与预览图片 `pic`，均可省略。`AG_Ole` 的 `name`、`showAsIcon`、`r:id`、`imgW` 和 `imgH` 均可省略，名称默认空串，图标标志默认假，宽高为非负 32 位有符号整数。仅 Transitional 允许 `spid`。
+
+解包 [Apache POI 的 keyframes.pptx](https://github.com/apache/poi/blob/e34e5aa20f91862c692afa6f5da86c5f1f32083f/test-data/slideshow/keyframes.pptx)，检查 `ppt/slides/slide15.xml` 和 `slide26.xml` 的 `cSld/controls` 及各自的关系文件。前者声明 `ShockwaveFlash1`，`spid` 为 2053，宽高均为 1828571。后者声明 `WindowsMediaPlayer1`，`spid` 为 3074，宽高为 4315427 和 3820058。两页均省略预览图片，各自的 `rId2` 分别指向 `../activeX/activeX1.xml` 和 `../activeX/activeX2.xml`。两个幻灯片 XML 均通过 Part 4 的 `pml.xsd` 校验。
+
 ## PowerPoint for Mac 16.115.3（16.115.26112915，zh-CN）实测
 
 ### 原生写出
@@ -156,6 +162,8 @@ Part 1 §19.3.1.8–11、§19.3.1.13 与两版 XSD 明确规定，`p:cNvPr` 和 
 同页重复值满足基础类型但违反正文，桌面端仍能打开。未实测其他形状组合的保留顺序。
 
 ## 未实测范围
+
+控件样张仅检查 ZIP 和 XML，未在 Office 中打开，未实测控件加载、Strict 写出及重存。
 
 原生 PowerPoint 的 `a:picLocks`、`p:cNvPicPr/@preferRelativeResize`、`a:cxnSpLocks`、`a:stCxn`、`a:endCxn` 与 `a:grpSpLocks` 写出均未实测。
 

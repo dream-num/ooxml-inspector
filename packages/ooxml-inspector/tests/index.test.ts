@@ -3,8 +3,25 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { openPresentation, openWorkbook, pptx, xlsx } from '../src/index.js';
-import type { PartDiagnostic, PartDiagnosticCode } from '../src/index.js';
+import * as formulaSubpath from '../src/formula.js';
+import {
+    DrawingMlError,
+    FormulaError,
+    OpcError,
+    PptxError,
+    XlsxError,
+    XmlError,
+    formula,
+    opc,
+    openPackage,
+    openPresentation,
+    openWorkbook,
+    pptx,
+    xlsx,
+    xml,
+} from '../src/index.js';
+import type { OpenPackageOptions, PartDiagnostic, PartDiagnosticCode } from '../src/index.js';
+import * as opcSubpath from '../src/opc.js';
 import type { FSlideObject } from '../src/pptx.js';
 import * as pptxSubpath from '../src/pptx.js';
 import { FPresentation, FSlide, openPresentation as openPptxFromSubpath } from '../src/pptx.js';
@@ -30,6 +47,7 @@ import type {
 } from '../src/xlsx.js';
 import * as xlsxSubpath from '../src/xlsx.js';
 import { FCol, FWorkbook, openWorkbook as openFromSubpath } from '../src/xlsx.js';
+import * as xmlSubpath from '../src/xml.js';
 
 const fixturePath = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -245,4 +263,61 @@ it('公开入口重导出 XLSX 绘图对象门面并支持真机样张查询', (
     expect(shape).toBeInstanceOf(xlsxSubpath.FDrawingShape);
     expect(shape?.text()).toBe('Hello Drawing');
     expect(ws?.pictures()[0]).toBeInstanceOf(xlsxSubpath.FDrawingPicture);
+});
+
+describe('ooxml-inspector foundation subpaths and error classes', () => {
+    it('re-exports opc via root entry, opc namespace, and ./opc subpath', () => {
+        const bytes = fs.readFileSync(fixturePath);
+
+        const pkg1 = openPackage(bytes);
+        const pkg2 = opc.openPackage(bytes);
+        const pkg3 = opcSubpath.openPackage(bytes);
+
+        expect(pkg1).toBeInstanceOf(opc.Package);
+        expect(pkg2).toBeInstanceOf(opcSubpath.Package);
+        expect(pkg3.part('/xl/workbook.xml')).toBeInstanceOf(opc.Part);
+        expect(OpcError).toBe(opc.OpcError);
+        expect(OpcError).toBe(opcSubpath.OpcError);
+        expectTypeOf<OpenPackageOptions>().toEqualTypeOf<opc.OpenPackageOptions>();
+        expectTypeOf<OpenPackageOptions>().toEqualTypeOf<opcSubpath.OpenPackageOptions>();
+
+        expect(() => openPackage(new Uint8Array([0, 1, 2, 3]))).toThrow(OpcError);
+        expect(() => openWorkbook(new Uint8Array([0, 1, 2, 3]))).toThrow(OpcError);
+    });
+
+    it('re-exports xml via root entry, xml namespace, and ./xml subpath', () => {
+        const doc1 = xml.XmlDocument.parse('<root a="1">hi</root>');
+        const doc2 = xmlSubpath.XmlDocument.parse('<root a="1">hi</root>');
+
+        expect(doc1).toBeInstanceOf(xmlSubpath.XmlDocument);
+        expect(doc2.root.attr('a')).toBe('1');
+        expect(doc2.root.text()).toBe('hi');
+        expect(xml.readXml).toBe(xmlSubpath.readXml);
+        expect(xml.readXmlBytes).toBe(xmlSubpath.readXmlBytes);
+        expect(XmlError).toBe(xml.XmlError);
+        expect(XmlError).toBe(xmlSubpath.XmlError);
+
+        expect(() => xml.XmlDocument.parse('<root>')).toThrow(XmlError);
+    });
+
+    it('re-exports formula via root entry, formula namespace, and ./formula subpath', () => {
+        expect(formula.parseFormula('SUM(A1:A3)').type).toBe('CallExpr');
+        expect(formula.shiftFormula('SUM(A1:A3)', 1, 0)).toBe('SUM(A2:A4)');
+        expect(formula.tokenizeFormula).toBe(formulaSubpath.tokenizeFormula);
+        expect(formula.parseFormula).toBe(formulaSubpath.parseFormula);
+        expect(formula.shiftFormula).toBe(formulaSubpath.shiftFormula);
+        expect(FormulaError).toBe(formula.FormulaError);
+        expect(FormulaError).toBe(formulaSubpath.FormulaError);
+
+        expect(() => formula.parseFormula('=A1')).toThrow(FormulaError);
+    });
+
+    it('re-exports format and shared error classes from root entry with identical references', () => {
+        expect(XlsxError).toBe(xlsx.XlsxError);
+        expect(XlsxError).toBe(xlsxSubpath.XlsxError);
+        expect(PptxError).toBe(pptx.PptxError);
+        expect(PptxError).toBe(pptxSubpath.PptxError);
+        expect(DrawingMlError).toBe(xlsx.DrawingMlError);
+        expect(DrawingMlError).toBe(pptx.DrawingMlError);
+    });
 });

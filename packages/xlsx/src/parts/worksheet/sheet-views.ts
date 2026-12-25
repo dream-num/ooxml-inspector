@@ -1,8 +1,17 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
-import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
+import {
+    OFFICE_REL_NS,
+    OFFICE_REL_STRICT_NS,
+    SPREADSHEET_STRICT_NS,
+    isSpreadsheetTag,
+} from '../../common/namespace.js';
 import { parseUnsignedInt, parseXmlBoolean, parseXmlDouble } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { type UnknownExtension, readWithExtLst } from '../shared/ext-lst.js';
+import { MC_NS } from '../shared/mce.js';
+import { type PivotArea, pivotAxis, readPivotArea, selectionTokens } from '../shared/pivot-area.js';
+import { invalid, optional } from '../shared/pivot-attributes.js';
 
 /**
  * 工作表视图模式枚举（`ST_SheetViewType`，ECMA-376 Part 1 §18.18.69）。
@@ -46,6 +55,32 @@ export interface Selection {
 }
 
 /**
+ * 透视表结构选区（ECMA-376 Part 1 §18.3.1.69）。保留原始窗格和索引，不解析目标透视表。
+ * @public
+ */
+export interface PivotSelection {
+    readonly pane: PanePosition | undefined;
+    readonly showHeader: boolean | undefined;
+    readonly label: boolean | undefined;
+    readonly data: boolean | undefined;
+    readonly extendable: boolean | undefined;
+    readonly count: number | undefined;
+    readonly axis: PivotArea['axis'];
+    readonly dimension: number | undefined;
+    readonly start: number | undefined;
+    readonly min: number | undefined;
+    readonly max: number | undefined;
+    readonly activeRow: number | undefined;
+    readonly activeCol: number | undefined;
+    readonly previousRow: number | undefined;
+    readonly previousCol: number | undefined;
+    readonly click: number | undefined;
+    readonly rId: string | undefined;
+    /** 区域只有替代分支时为 undefined，分支见工作表 XML Tree。 */
+    readonly pivotArea: PivotArea | undefined;
+}
+
+/**
  * 工作表视图定义（对应 `<sheetView>`，ECMA-376 Part 1 §18.3.1.87）。
  * @public
  */
@@ -71,6 +106,8 @@ export interface SheetView {
     readonly zoomScalePageLayoutView: number | undefined;
     readonly pane: Pane | undefined;
     readonly selections: readonly Selection[];
+    readonly pivotSelections: readonly PivotSelection[];
+    readonly extLst: readonly UnknownExtension[];
 }
 
 const SHEET_VIEW_TYPES = new Set<string>(['normal', 'pageBreakPreview', 'pageLayout']);
@@ -124,11 +161,9 @@ function readSheetView(r: XmlReader, tag: XmlStartTag, partPath: string): SheetV
 
     let pane: Pane | undefined;
     const selections: Selection[] = [];
+    const pivotSelections: PivotSelection[] = [];
 
-    r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace)) {
-            return;
-        }
+    const extLst = readWithExtLst(r, partPath, 'INVALID_WORKSHEET', tag, (child) => {
         switch (child.name) {
             case 'pane':
                 if (pane !== undefined) {
@@ -138,16 +173,31 @@ function readSheetView(r: XmlReader, tag: XmlStartTag, partPath: string): SheetV
                         { path: partPath },
                     );
                 }
-                if (selections.length > 0) {
+                if (selections.length > 0 || pivotSelections.length > 0) {
                     throw new XlsxError(
                         'INVALID_WORKSHEET',
-                        `Invalid element order: <pane> must precede <selection> inside <sheetView> in ${partPath}`,
+                        `Invalid element order: <pane> must precede selections inside <sheetView> in ${partPath}`,
                         { path: partPath },
                     );
                 }
                 pane = readPane(child, partPath);
                 break;
+            case 'pivotSelection':
+                if (pivotSelections.length >= 4)
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Too many <pivotSelection> elements inside <sheetView> in ${partPath}`,
+                        { path: partPath },
+                    );
+                pivotSelections.push(readPivotSelection(r, child, partPath));
+                break;
             case 'selection':
+                if (pivotSelections.length)
+                    throw new XlsxError(
+                        'INVALID_WORKSHEET',
+                        `Unexpected <selection> after <pivotSelection> in ${partPath}`,
+                        { path: partPath },
+                    );
                 if (selections.length >= 4) {
                     throw new XlsxError(
                         'INVALID_WORKSHEET',
@@ -242,21 +292,20 @@ function readSheetView(r: XmlReader, tag: XmlStartTag, partPath: string): SheetV
         ),
         pane,
         selections,
+        pivotSelections,
+        extLst,
     };
 }
 
 export function readPane(tag: XmlStartTag, partPath: string): Pane {
     const rawActivePane = tag.attr('activePane');
-    let activePane: PanePosition | undefined;
-    if (rawActivePane !== undefined) {
-        if (!PANE_POSITIONS.has(rawActivePane)) {
-            throw new XlsxError(
-                'INVALID_WORKSHEET',
-                `Invalid activePane ${JSON.stringify(rawActivePane)} on <pane> in ${partPath}`,
-                { path: partPath },
-            );
-        }
-        activePane = rawActivePane as PanePosition;
+    const activePane = rawActivePane === undefined ? undefined : panePosition(rawActivePane);
+    if (rawActivePane !== undefined && activePane === undefined) {
+        throw new XlsxError(
+            'INVALID_WORKSHEET',
+            `Invalid activePane ${JSON.stringify(rawActivePane)} on <pane> in ${partPath}`,
+            { path: partPath },
+        );
     }
 
     const rawState = tag.attr('state');
@@ -283,16 +332,13 @@ export function readPane(tag: XmlStartTag, partPath: string): Pane {
 
 export function readSelection(tag: XmlStartTag, partPath: string): Selection {
     const rawPane = tag.attr('pane');
-    let pane: PanePosition | undefined;
-    if (rawPane !== undefined) {
-        if (!PANE_POSITIONS.has(rawPane)) {
-            throw new XlsxError(
-                'INVALID_WORKSHEET',
-                `Invalid pane ${JSON.stringify(rawPane)} on <selection> in ${partPath}`,
-                { path: partPath },
-            );
-        }
-        pane = rawPane as PanePosition;
+    const pane = rawPane === undefined ? undefined : panePosition(rawPane);
+    if (rawPane !== undefined && pane === undefined) {
+        throw new XlsxError(
+            'INVALID_WORKSHEET',
+            `Invalid pane ${JSON.stringify(rawPane)} on <selection> in ${partPath}`,
+            { path: partPath },
+        );
     }
 
     return {
@@ -306,6 +352,53 @@ export function readSelection(tag: XmlStartTag, partPath: string): Selection {
         ),
         sqref: tag.attr('sqref'),
     };
+}
+
+function panePosition(raw: string): PanePosition | undefined {
+    return PANE_POSITIONS.has(raw) ? (raw as PanePosition) : undefined;
+}
+
+function readPivotSelection(r: XmlReader, tag: XmlStartTag, path: string): PivotSelection {
+    const code = 'INVALID_WORKSHEET';
+    const uint = (name: string) => optional(tag, path, name, selectionTokens.unsigned, code);
+    const bool = (name: string) => optional(tag, path, name, selectionTokens.boolean, code);
+    const strict = tag.namespace === SPREADSHEET_STRICT_NS;
+    if (tag.attr('id', strict ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS) !== undefined)
+        throw invalid(path, 'Mismatched r:id namespace on <pivotSelection>', code);
+    const attrs = {
+        pane: optional(tag, path, 'pane', panePosition, code),
+        showHeader: bool('showHeader'),
+        label: bool('label'),
+        data: bool('data'),
+        extendable: bool('extendable'),
+        count: uint('count'),
+        axis: optional(tag, path, 'axis', pivotAxis, code),
+        dimension: uint('dimension'),
+        start: uint('start'),
+        min: uint('min'),
+        max: uint('max'),
+        activeRow: uint('activeRow'),
+        activeCol: uint('activeCol'),
+        previousRow: uint('previousRow'),
+        previousCol: uint('previousCol'),
+        click: uint('click'),
+        rId: tag.attr('id', strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS),
+    };
+    let pivotArea: PivotArea | undefined;
+    let alternate = false;
+    r.readChildren((child) => {
+        if (child.namespace === MC_NS && child.name === 'AlternateContent') {
+            alternate = true;
+            return;
+        }
+        if (child.namespace && child.namespace !== tag.namespace) return;
+        if (pivotArea || child.namespace !== tag.namespace || child.name !== 'pivotArea')
+            throw invalid(path, 'Expected one <pivotArea> in <pivotSelection>', code);
+        pivotArea = readPivotArea(r, child, path, code);
+    });
+    if (!pivotArea && !alternate)
+        throw invalid(path, 'Missing <pivotArea> in <pivotSelection>', code);
+    return { ...attrs, pivotArea };
 }
 
 function parseOptionalDouble(

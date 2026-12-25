@@ -17,6 +17,7 @@ import type {
     DrawingTextBody,
     DrawingTransform2D,
 } from '@ooxml-inspector/drawingml';
+import type { CustomerDataList } from '../shared/customer-data.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 
 /** @public */
@@ -32,6 +33,9 @@ export interface CommonSlideData {
     readonly name: string | undefined;
     readonly bg: SlideBackground | undefined;
     readonly spTree: GroupShapeObject;
+    /** 控件按文档顺序排列，区分缺失与显式空列表。 */
+    readonly controls: readonly SlideControl[] | undefined;
+    readonly custDataLst: CustomerDataList | undefined;
     readonly extLst: readonly CommonSlideDataExtension[];
 }
 
@@ -143,6 +147,7 @@ export interface NonVisualAppProps {
     readonly userDrawn: boolean | undefined;
     readonly ph: Placeholder | undefined;
     readonly media: DrawingMedia | undefined;
+    readonly custDataLst: CustomerDataList | undefined;
     readonly extLst: readonly NonVisualAppExtension[];
 }
 
@@ -184,6 +189,18 @@ export interface GroupShapeObject extends ShapeBase {
     readonly cNvGrpSpPr: DrawingNonVisualGroupShapeProps;
     readonly grpSpPr: DrawingGroupShapeProperties;
     readonly children: readonly ShapeTreeObject[];
+}
+
+/** 画布上的控件声明，仅记录引用与预览，不加载控件。 @public */
+export interface SlideControl {
+    readonly spid: string | undefined;
+    readonly name: string | undefined;
+    readonly showAsIcon: boolean | undefined;
+    readonly rId: string | undefined;
+    readonly imgW: number | undefined;
+    readonly imgH: number | undefined;
+    readonly extLst: readonly UnknownExtension[] | undefined;
+    readonly pic: PictureObject | undefined;
 }
 
 /** 嵌入或链接的 OLE 对象声明，不打开目标。 @public */

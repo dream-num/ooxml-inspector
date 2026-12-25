@@ -42,7 +42,7 @@ for (const slide of pres.slides()) {
 | --- | --- | --- |
 | **Facade**（`F*` 高层语义） | 查演示文稿元信息、幻灯片页码与隐藏态、展开 MCE 后的画布对象、形状文本与图片/图表解引用 | `openPresentation()` 返回的 `FPresentation`、`FSlide`、`FSlideObject` |
 | **Part Model**（1:1 OOXML） | 核对原始 `presentation.xml`、形状树、表格、锁定、样式引用、备注页、版式、母版、主题与图表声明 | `pres.parts.*`、`slide.parts.*` 与元素级 `.partModel` |
-| **XML Tree & OPC** | 检查未建模区块（如 `custDataLst`）、原始 MCE 分支或包内任意 Part | `xmlDocument()`（Part 级按需缓存）、`pres.rawPackage` |
+| **XML Tree & OPC** | 检查未建模区块、原始 MCE 分支或包内任意 Part | `xmlDocument()`（Part 级按需缓存）、`pres.rawPackage` |
 
 ## 常见检查任务
 
@@ -86,6 +86,7 @@ if (slide) {
     console.log(slide.parts.notesSlide()?.cSld.spTree.children);
     console.log(slide.parts.notesMaster()?.cSld.bg, slide.parts.notesMasterTheme()?.name);
     console.log(slide.parts.slideLayout()?.cSld.name, slide.parts.theme()?.name);
+    console.log(slide.parts.themeOverride()?.clrScheme?.name);
 }
 ```
 
@@ -114,6 +115,7 @@ if (slide) {
         if (obj.type === 'sp' && obj.txBody) console.log(drawingTextBodyToPlainText(obj.txBody));
     }
 
+    console.log(slide.parts.legacyComments()?.comments.length);
     for (const part of slide.parts.modernComments()) {
         for (const comment of part.comments) {
             console.log(comment.authorId, comment.replyLst?.length);
@@ -122,11 +124,14 @@ if (slide) {
     console.log(slide.parts.slide.transition);
     console.log(slide.parts.slide.timing?.bldLst);
     console.log(slide.parts.slide.timing?.tnLst);
-    // 按需读取自定义数据列表
-    console.log(slide.xmlDocument().findFirst('custDataLst')?.rawStr());
+    // 读取画布上的标签引用
+    const ref = slide.parts.slide.cSld.custDataLst?.tags;
+    if (ref) console.log(pres.parts.tags(slide.parts.slide.rawPart, ref.rId).tags);
 }
 // 仅读取现代批注作者。传统批注作者使用单独的 commentAuthors 关系。
 console.log(pres.parts.authors()?.authors.length);
+console.log(pres.parts.legacyCommentAuthors()?.authors.length);
+console.log(pres.parts.embeddedFonts().map((font) => font.path));
 console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 ```
 
@@ -137,6 +142,7 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 | OOXML Part | 访问入口 | 模型类型 |
 | --- | --- | --- |
 | `ppt/presentation.xml` | `pres.parts.presentation` | `PresentationPart` |
+| `ppt/fonts/*` | `pres.parts.embeddedFonts()` | OPC `Part` |
 | `ppt/slides/slide*.xml` | `slide.parts.slide` | `SlidePart` |
 | `ppt/notesSlides/notesSlide*.xml` | `slide.parts.notesSlide()` | `NotesSlidePart` |
 | `ppt/slideLayouts/slideLayout*.xml` | `pres.parts.slideLayouts()` / `slide.parts.slideLayout()` | `SlideLayoutPart` |
@@ -144,11 +150,15 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 | `ppt/notesMasters/notesMaster*.xml` | `pres.parts.notesMaster()` / `slide.parts.notesMaster()` | `NotesMasterPart` |
 | `ppt/handoutMasters/handoutMaster*.xml` | `pres.parts.handoutMaster()` | `HandoutMasterPart` |
 | `ppt/presProps.xml` | `pres.parts.presentationProperties()` | `PresentationPropertiesPart` |
+| `ppt/comments/comment*.xml` | `slide.parts.legacyComments()` | `LegacyCommentsPart` |
+| `ppt/commentAuthors.xml` | `pres.parts.legacyCommentAuthors()` | `LegacyCommentAuthorsPart` |
+| `ppt/tags/tag*.xml` | `pres.parts.tags(source, rId)` | `TagsPart` |
 | `ppt/comments/modernComment*.xml` | `slide.parts.modernComments()` | `ModernCommentsPart` |
 | `ppt/authors.xml` | `pres.parts.authors()` | `AuthorsPart` |
 | `ppt/viewProps.xml` | `pres.parts.viewProperties()` | `ViewPropertiesPart` |
 | `ppt/tableStyles.xml` | `pres.parts.tableStyles()` | `TableStylesPart` |
 | `ppt/theme/theme*.xml` | `pres.parts.theme()` / `slide.parts.theme()` | `ThemePart` |
+| `ppt/theme/themeOverride*.xml` | `slide.parts.themeOverride()` / `slide.parts.slideLayoutThemeOverride()` / `slide.parts.notesSlideThemeOverride()` / `pres.parts.chartThemeOverride(chart)` | `ThemeOverridePart` |
 | `ppt/theme/theme*.xml` | `pres.parts.notesMasterTheme()` / `slide.parts.notesMasterTheme()` / `pres.parts.handoutMasterTheme()` | `ThemePart` |
 | `ppt/diagrams/layout*.xml` | `slide.parts.diagramLayouts()` | `DiagramLayoutPart` |
 | `ppt/diagrams/colors*.xml` | `slide.parts.diagramColors()` | `DiagramColorsPart` |
@@ -157,7 +167,13 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 | `ppt/diagrams/data*.xml` | `slide.parts.diagramData()` | `DiagramDataPart` |
 | `ppt/charts/chart*.xml` | `slide.parts.charts()` | `ChartPart` |
 | `ppt/charts/chartEx*.xml` | `slide.parts.chartExs()` | `ChartExPart` |
+| `ppt/drawings/drawing*.xml` | `pres.parts.chartDrawing(chart)` | `ChartDrawingPart` |
+| `ppt/embeddings/*`（图表数据） | `pres.parts.chartExternalData(chart)` | OPC `Part` |
+| `ppt/charts/style*.xml` | `pres.parts.chartStyle(chart)` | `ChartStylePart` |
+| `ppt/charts/colors*.xml` | `pres.parts.chartColorStyle(chart)` | `ChartColorStylePart` |
+| 嵌入图片（按单条关系） | `pres.parts.embeddedImage(source, rId)` | OPC `Part` |
 | `ppt/media/*`（嵌入图片） | `slide.parts.embeddedPictures()` | OPC `Part` |
+| `ppt/media/*`（嵌入 SVG） | `slide.parts.embeddedSvgPictures()` | OPC `Part` |
 | `ppt/media/*`（形状音视频） | `slide.parts.shapeMedia()` | OPC `Part` |
 | `ppt/embeddings/*` | `slide.parts.embeddedObjects()` | OPC `Part` |
 | `docProps/core.xml` | `pres.parts.coreProperties()` | `CoreProperties` |
@@ -168,21 +184,26 @@ console.log(pres.parts.viewProperties()?.slideViewPr?.cSldViewPr.guideLst);
 
 - **页码与隐藏页**：`slide.slideNumber` 从 `pres.firstSlideNum`（XML 省略时默认 `1`）起连续编号，隐藏页仍占号；`pres.slideEntries` 仅读取条目元信息，不触发加载幻灯片 Part。
 - **嵌入图片**：`slide.parts.embeddedPictures()` 收集全部兼容分支、组合和 OLE 预览图中 `p:pic` 主图片的 `r:embed` 目标，保留重复引用。链接、仅在扩展中引用的 SVG、形状和背景填充不计入。引用必须是有效的内部图片关系，否则抛出 `PptxError('INVALID_SLIDE')`。
+- **SVG 原图** 通过 `slide.parts.embeddedSvgPictures()` 单独读取同一范围内 SVG 扩展的嵌入目标。仅含链接的扩展不计入。两份列表可能长度不同，请按原始关系核对。
 - **形状媒体**：`slide.parts.shapeMedia()` 返回所有分支中 `p:nvPr` 引用的包内音视频。同一文件可由标准声明和媒体扩展各引用一次。`r:link` 也可指向包内。列表跳过外部目标，不选择播放来源。关系缺失、类型错误或内部目标缺失会抛出 `PptxError('INVALID_SLIDE')`。
+- **嵌入字体**：`pres.parts.presentation.embeddedFontLst` 保留字体和各字形的关系 ID。`pres.parts.embeddedFonts()` 按声明顺序返回包内目标，保留重复引用，不读取字体数据。
 - **嵌入对象**：`slide.parts.embeddedObjects()` 按声明顺序返回所有分支中 `p:oleObj` 的包内嵌入目标（原始 OPC `Part`），保留重复引用。同一工作簿可能出现两次。跳过链接对象和外部目标，不读取或激活载荷。关系缺失、类型错误或内部目标缺失会抛出 `PptxError('INVALID_SLIDE')`。
+- **图表样式与配色** 接受同一演示文稿读取的普通或扩展图表实例。两种关系独立，缺少时分别返回 `undefined`，不会计算最终样式。
+- **图表数据** 只按本演示文稿图表的 `externalData` 声明定位内部目标。未声明或链接到外部时返回 `undefined`。返回的 OPC 部件不会自动打开为工作簿。
 - **SmartArt** 通过 `r:dm`、`r:lo`、`r:cs`、`r:qs` 分别读取数据、布局、配色和快速样式。缺少 `r:dm` 时幻灯片解析失败。每缺少一个布局、配色或样式属性，就记录一条 `MISSING_REQUIRED_ATTRIBUTE` 诊断，对应列表跳过该项。请通过 `GraphicFrameObject.graphic.diagramRelIds` 或 `FGraphicFrame.partModel.graphic.diagramRelIds` 核对关系，避免按下标配对。
 - **图示绘图缓存** 通过 `slide.parts.diagramDrawings()` 读取。关系 ID 来自图示数据的根扩展，目标由幻灯片关系表定位。缓存反映上次布局，可能与当前数据不同。
 - **MCE 分支展开**：`slide.objects()` 仅展开受支持命名空间（当前页 Transitional / Strict 核心命名空间与 ChartEx `cx`/`cx1`）命中的生效分支；要求其他扩展命名空间（如 `cx2`）的 `Choice` 会跳过并回落 `Fallback`。检查全部原始分支请访问 `slide.parts.slide.cSld.spTree`、`slide.parts.charts()` 或 `slide.parts.chartExs()`。
 - **主题不回退也不合并覆盖**：`slide.parts.theme()` 仅沿 `slide → slideLayout → slideMaster → theme` 读取，不回退到 `pres.parts.theme()`，也不合并 `themeOverride`；同理 `slide.parts.notesMaster()` 仅沿本页备注页查找，不回退到主 Part 的 `notesMasterId`。
 - **区分省略与默认值**：Part Model 中未声明的属性保留 `undefined`（例如核对文本框是否显式声明 `txBox="0"` 请读 `shape.partModel.cNvSpPr.txBox`）；不计算占位符跨层继承或主题色推导。
-- **未建模载荷**：自定义数据列表 `custDataLst` 与传统批注可通过 `xmlDocument()` 或 `pres.rawPackage` 读取。
+- **用户定义标签**：将声明所在部件的 `rawPart` 和 `tags.rId` 传给 `pres.parts.tags`。标签保留原顺序和同名项。`custData` 仍只保留关系 ID。
+- **单张嵌入图片**：将声明所在部件的 `rawPart` 和图片的 `embed` 传给 `pres.parts.embeddedImage`，可用于母版和版式填充。来源或内部图片引用无效时抛出 `PptxError('INVALID_IMAGE')`。返回原始 OPC 部件，不解码。
 
 ## 错误处理
 
 遇到结构非法、损坏关系或缺失目标时立即抛出类型化错误（不静默修复）：
 
-- **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、演示文稿属性、视图属性、幻灯片、版式、母版、备注页、现代批注及其作者、画布对象关系解引用）；现代批注位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、视图几何值、演示文稿属性颜色、画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
-- **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题、表格样式、图示与图表入口（`theme()`、`notesMasterTheme()`、`handoutMasterTheme()`、`tableStyles()`、`diagramData()`、`diagramDrawings()`、`diagramLayouts()`、`diagramColors()`、`diagramQuickStyles()`、`charts()`、`chartExs()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
+- **`PptxError`**（`code: PptxErrorCode`、`path?`、`cause?`）：PresentationML 领域错误（演示文稿、演示文稿属性、视图属性、幻灯片、版式、母版、备注页、传统和现代批注及其作者、画布对象关系解引用）；嵌入字体属性、传统批注位置、现代批注位置与正文、动画值中的颜色、时间节点百分比与图形目标、图形动画构建、视图几何值、演示文稿属性颜色、画布与文本样式内部触发的 `DrawingMlError` 会包装为宿主 Part 的 `PptxError` 并保留 `cause`。
+- **`DrawingMlError`**（从本包重导出，`code: 'INVALID_THEME' | 'INVALID_DRAWING' | 'INVALID_CHART'`、`path?`）：由主题、表格样式、图示与图表入口（`theme()`、`themeOverride()`、`slideLayoutThemeOverride()`、`notesSlideThemeOverride()`、`chartDrawing()`、`chartThemeOverride()`、`notesMasterTheme()`、`handoutMasterTheme()`、`tableStyles()`、`diagramData()`、`diagramDrawings()`、`diagramLayouts()`、`diagramColors()`、`diagramQuickStyles()`、`charts()`、`chartExs()`、`chartStyle()`、`chartColorStyle()`、`chartExternalData()`、`frame.chart()`、`frame.chartEx()`）直接抛出。
 - **`OpcError`**（来自 `@ooxml-inspector/opc`）：ZIP 损坏、超出 `maxUncompressedBytes`、路径穿越或 `docProps/core.xml` 非法。
 - **`XmlError`**（来自 `@ooxml-inspector/xml`）：XML 语法错误或非法 UTF-8。
 

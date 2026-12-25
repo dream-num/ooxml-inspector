@@ -36,6 +36,8 @@ function deck(changes: Record<string, string> = {}, strict = false) {
         lz: layout,
         other: doc('viewPr', ''),
         custom: doc('presentationPr', ''),
+        notes: doc('notes', canvas),
+        ov: `<a:themeOverride xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}"/>`,
         ta: theme(strict),
         tb: theme(strict),
     };
@@ -46,15 +48,21 @@ function deck(changes: Record<string, string> = {}, strict = false) {
             (changes.masterRefs ??
                 rel('a', 'slideMaster', 'ma.xml') + rel('b', 'slideMaster', 'mb.xml')) +
             (changes.presentationTheme ?? rel('p', 'theme', 'ta.xml')) +
+            (changes.tagsRel ?? '') +
             (changes.authorsRel ?? '') +
             (changes.viewRel ?? '') +
             (changes.propsRel ?? '') +
-            (changes.tableStylesRel ?? ''),
-        s: (changes.slideLayout ?? rel('l', 'slideLayout', 'LA.XML')) + (changes.commentRel ?? ''),
+            (changes.tableStylesRel ?? '') +
+            (changes.fontRels ?? ''),
+        notes: changes.notesOverride ?? '',
+        s:
+            (changes.slideExtras ?? '') +
+            (changes.slideLayout ?? rel('l', 'slideLayout', 'LA.XML')) +
+            (changes.commentRel ?? ''),
         t: rel('l', 'slideLayout', 'lb.xml') + (changes.commentRel ?? ''),
         la:
             (changes.slideMaster ?? rel('m', 'slideMaster', 'MA.XML')) +
-            rel('o', 'themeOverride', 'absent.xml'),
+            (changes.layoutOverride ?? rel('o', 'themeOverride', 'absent.xml')),
         lb: rel('m', 'slideMaster', 'mb.xml'),
         ma:
             (changes.layoutRefs ?? rel('l', 'slideLayout', 'la.xml')) +
@@ -347,6 +355,240 @@ describe('现代批注显式关系', () => {
     ])('解析幻灯片时校验扩展载荷 %#', (body) => {
         expect(() => deck({ s: source(ext(body)) })).toThrow(
             expect.objectContaining({ code: 'INVALID_SLIDE' }),
+        );
+    });
+});
+
+describe('主题覆盖关系', () => {
+    const target = rel('o', 'themeOverride', 'OV.XML');
+    const notes = rel('n', 'notesSlide', 'notes.xml');
+    it.each([false, true])('按声明来源读取并复用相同目标 strict=%s', (strict) => {
+        const { slide, second, pres } = deck(
+            { slideExtras: target + notes, layoutOverride: target, notesOverride: target },
+            strict,
+        );
+        const base = slide.theme();
+        const override = slide.themeOverride();
+        expect(override?.path).toBe('/ov.xml');
+        expect(slide.themeOverride()).toBe(override);
+        expect(slide.slideLayoutThemeOverride()).toBe(override);
+        expect(slide.notesSlideThemeOverride()).toBe(override);
+        expect(slide.theme()).toBe(base);
+        expect(pres.theme()).toBe(base);
+        expect(second.themeOverride()).toBeUndefined();
+        expect(second.slideLayoutThemeOverride()).toBeUndefined();
+        expect(second.notesSlideThemeOverride()).toBeUndefined();
+    });
+    it('三条路径不相互回退，也不需要存在母版', () => {
+        const { slide } = deck({ slideExtras: notes, layoutOverride: target, slideMaster: '' });
+        expect(slide.themeOverride()).toBeUndefined();
+        expect(slide.notesSlideThemeOverride()).toBeUndefined();
+        expect(slide.slideLayoutThemeOverride()?.path).toBe('/ov.xml');
+        expect(slide.theme()).toBeUndefined();
+        const standalone = deck({
+            slideExtras: notes,
+            notesOverride: target,
+            slideLayout: '',
+        }).slide;
+        expect(standalone.themeOverride()).toBeUndefined();
+        expect(standalone.slideLayoutThemeOverride()).toBeUndefined();
+        expect(standalone.notesSlideThemeOverride()?.path).toBe('/ov.xml');
+    });
+    it.each([
+        target + rel('other', 'themeOverride', 'ov.xml'),
+        rel('o', 'themeOverride', 'absent.xml'),
+        rel('o', 'themeOverride', 'https://example.org', true),
+        rel('o', 'themeOverride', 'ta.xml'),
+    ])('仅访问对应入口时拒绝非法关系或目标 %#', (slideExtras) => {
+        const { slide } = deck({ slideExtras });
+        expect(slide.theme()?.path).toBe('/ta.xml');
+        retry(slide.themeOverride, 'INVALID_THEME');
+        retry(slide.slideLayoutThemeOverride, 'INVALID_THEME');
+        expect(slide.notesSlideThemeOverride()).toBeUndefined();
+    });
+});
+
+describe('传统批注隐式关系', () => {
+    const authorsRel = rel('classicAuthors', 'commentAuthors', 'other.xml');
+    const commentRel = rel('classic', 'comments', 'custom.xml');
+    it.each([true, false])('传统作者和批注独立于现代入口并按路径缓存 strict=%s', (strict) => {
+        const { pres, slide, second } = deck(
+            {
+                authorsRel,
+                commentRel,
+                other: xml(
+                    'cmAuthorLst',
+                    '<p:cmAuthor id="1" name="A" initials="A" lastIdx="1" clrIdx="0"/>',
+                    '',
+                    strict,
+                ),
+                custom: xml(
+                    'cmLst',
+                    '<p:cm authorId="2" idx="0"><p:pos x="0" y="1"/><p:text>note</p:text></p:cm>',
+                    '',
+                    strict,
+                ),
+            },
+            strict,
+        );
+        expect(pres.authors()).toBeUndefined();
+        expect(slide.modernComments()).toEqual([]);
+        const authors = pres.legacyCommentAuthors();
+        expect(authors?.authors[0]?.name).toBe('A');
+        expect(pres.legacyCommentAuthors()).toBe(authors);
+        const comments = slide.legacyComments();
+        expect(comments?.comments[0]).toMatchObject({ authorId: 2, idx: 0, text: 'note' });
+        expect(slide.legacyComments()).toBe(comments);
+        expect(second.legacyComments()).toBe(comments);
+    });
+    it('缺少关系时不推断路径', () => {
+        const { pres, slide } = deck();
+        expect(pres.legacyCommentAuthors()).toBeUndefined();
+        expect(slide.legacyComments()).toBeUndefined();
+    });
+    it.each(['comments', 'commentAuthors'])(
+        '%s 拒绝重复、外部、缺失目标或错误根并允许重试',
+        (kind) => {
+            const ref = rel('a1', kind, 'other.xml');
+            for (const value of [
+                ref + rel('a2', kind, 'custom.xml'),
+                rel('a3', kind, 'https://example.org', true),
+                rel('a4', kind, 'missing.xml'),
+                ref,
+            ]) {
+                if (kind === 'comments')
+                    retry(deck({ commentRel: value }).slide.legacyComments, 'INVALID_COMMENTS');
+                else
+                    retry(
+                        deck({ authorsRel: value }).pres.legacyCommentAuthors,
+                        'INVALID_COMMENT_AUTHORS',
+                    );
+            }
+        },
+    );
+});
+
+describe('嵌入字体关系', () => {
+    function fonts(fontRels: string, strict = false) {
+        const presentation = xml(
+            'presentation',
+            '<p:sldIdLst><p:sldId id="256" r:id="s"/><p:sldId id="257" r:id="t"/></p:sldIdLst><p:notesSz cx="1" cy="1"/><p:embeddedFontLst><p:embeddedFont><p:font typeface="A"/><p:bold r:id="f"/></p:embeddedFont><p:embeddedFont><p:font typeface="B"/><p:regular r:id="g"/><p:bold r:id="f"/><p:italic r:id="g"/><p:boldItalic r:id="f"/></p:embeddedFont></p:embeddedFontLst>',
+            '',
+            strict,
+        );
+        return deck({ deck: presentation, fontRels }, strict).pres;
+    }
+    const first = rel('f', 'font', 'other.xml');
+    it.each([false, true])('按声明顺序保留重复目标，不解析字体内容 strict=%s', (strict) => {
+        const pres = fonts(rel('g', 'font', 'custom.xml') + first, strict);
+        const targets = pres.embeddedFonts();
+        expect(targets.map((t) => t.path)).toEqual([
+            '/other.xml',
+            '/custom.xml',
+            '/other.xml',
+            '/custom.xml',
+            '/other.xml',
+        ]);
+        expect(pres.embeddedFonts()).toBe(targets);
+        expect(deck({ fontRels: first }).pres.embeddedFonts()).toEqual([]);
+    });
+    it.each([
+        '',
+        rel('g', 'font', 'absent.xml'),
+        rel('g', 'image', 'other.xml'),
+        rel('g', 'font', 'https://example.org', true),
+    ])('仅在访问时校验目标，失败可重试 %#', (second) => {
+        const pres = fonts(first + second);
+        expect(pres.presentation.embeddedFontLst).toHaveLength(2);
+        retry(pres.embeddedFonts, 'INVALID_PRESENTATION');
+    });
+});
+
+describe('用户定义标签', () => {
+    it.each([true, false])('区分同名关系并按目标复用，Strict=%s', (strict) => {
+        const { pres, slide } = deck(
+            {
+                tagsRel: rel('u', 'tags', 'CUSTOM.XML'),
+                slideExtras: rel('u', 'tags', 'other.xml') + rel('v', 'tags', 'custom.xml'),
+                custom: xml(
+                    'tagLst',
+                    '<p:tag name=" x " val=""/><z:tag xmlns:z="urn:test"/><p:tag name=" x " val=" &amp; "/><p:tag name="" val="3"/>',
+                    '',
+                    strict,
+                ),
+                other: xml('tagLst', '', '', strict),
+            },
+            strict,
+        );
+        const tags = pres.tags(pres.presentation.rawPart, 'u');
+        expect(tags.tags).toEqual([
+            { name: ' x ', val: '' },
+            { name: ' x ', val: ' & ' },
+            { name: '', val: '3' },
+        ]);
+        expect(pres.tags(slide.slide.rawPart, 'u').tags).toEqual([]);
+        expect(pres.tags(slide.slide.rawPart, 'v')).toBe(tags);
+        retry(() => pres.tags(deck().pres.presentation.rawPart, 'u'), 'INVALID_TAGS');
+    });
+    it.each([
+        '',
+        rel('u', 'other', 'custom.xml'),
+        rel('u', 'tags', 'missing.xml'),
+        rel('u', 'tags', 'https://example.org/u', true),
+    ])('访问时拒绝错误关系 %s', (tagsRel) => {
+        const { pres } = deck({ tagsRel, custom: xml('tagLst', '') });
+        retry(() => pres.tags(pres.presentation.rawPart, 'u'), 'INVALID_TAGS');
+    });
+    it.each([
+        xml('tags', ''),
+        '<tagLst/>',
+        ...[
+            '<p:tag val="x"/>',
+            '<p:tag name="x"/>',
+            '<p:no/>',
+            '<a:no/>',
+            '<p:tag name="" val=""><p:no/></p:tag>',
+        ].map((body) => xml('tagLst', body)),
+    ])('访问时拒绝非法标签 %s', (custom) => {
+        const { pres } = deck({ tagsRel: rel('u', 'tags', 'custom.xml'), custom });
+        retry(() => pres.tags(pres.presentation.rawPart, 'u'), 'INVALID_TAGS');
+    });
+});
+
+describe('按声明来源定位嵌入图片', () => {
+    it.each([true, false])('母版与版式的相同 ID 互相独立，Strict=%s', (strict) => {
+        const { pres, slide, presentation } = deck(
+            {
+                masterTheme: rel('img', 'image', 'CUSTOM.XML'),
+                layoutOverride:
+                    rel('img', 'image', 'other.xml') + rel('also', 'image', 'custom.xml'),
+                custom: 'not xml',
+                other: 'not xml',
+            },
+            strict,
+        );
+        const master = slide.slideMaster();
+        const layout = slide.slideLayout();
+        if (!master || !layout) expect.fail('缺少母版或版式');
+        const image = pres.embeddedImage(master.rawPart, 'img');
+        expect(image.path).toBe('/custom.xml');
+        expect(pres.embeddedImage(layout.rawPart, 'img')).toBe(
+            presentation.rawPackage.part('/other.xml'),
+        );
+        expect(pres.embeddedImage(layout.rawPart, 'also')).toBe(image);
+        const foreign = deck({ slideExtras: rel('img', 'image', 'custom.xml') }).slide.slide
+            .rawPart;
+        retry(() => pres.embeddedImage(foreign, 'img'), 'INVALID_IMAGE');
+    });
+    it.each([
+        ['', '/s.xml'],
+        [rel('x', 'tags', 'custom.xml'), '/s.xml'],
+        [rel('x', 'image', 'https://example.org/test', true), '/s.xml'],
+        [rel('x', 'image', 'missing.png'), '/missing.png'],
+    ])('访问时拒绝无效目标 %#', (slideExtras, path) => {
+        const { pres, slide } = deck({ slideExtras });
+        expect(() => pres.embeddedImage(slide.slide.rawPart, 'x')).toThrowError(
+            expect.objectContaining({ code: 'INVALID_IMAGE', path }),
         );
     });
 });

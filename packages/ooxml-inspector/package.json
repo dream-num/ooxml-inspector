@@ -47,6 +47,18 @@
         "./pptx": {
             "types": "./dist/pptx.d.ts",
             "import": "./dist/pptx.js"
+        },
+        "./opc": {
+            "types": "./dist/opc.d.ts",
+            "import": "./dist/opc.js"
+        },
+        "./xml": {
+            "types": "./dist/xml.d.ts",
+            "import": "./dist/xml.js"
+        },
+        "./formula": {
+            "types": "./dist/formula.d.ts",
+            "import": "./dist/formula.js"
         }
     },
     "scripts": {
@@ -56,7 +68,10 @@
         "prepublishOnly": "pnpm build"
     },
     "dependencies": {
+        "@ooxml-inspector/formula": "workspace:*",
+        "@ooxml-inspector/opc": "workspace:*",
         "@ooxml-inspector/pptx": "workspace:*",
-        "@ooxml-inspector/xlsx": "workspace:*"
+        "@ooxml-inspector/xlsx": "workspace:*",
+        "@ooxml-inspector/xml": "workspace:*"
     }
 }

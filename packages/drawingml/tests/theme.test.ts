@@ -6,6 +6,7 @@ import {
     DRAWINGML_MAIN_NS,
     DRAWINGML_MAIN_STRICT_NS,
     DrawingMlError,
+    parseThemeOverridePart,
     parseThemePart,
 } from '../src/index.js';
 
@@ -385,7 +386,16 @@ describe('主题效果样式', () => {
             scene3d: undefined,
             sp3d: undefined,
             type: 'effectLst',
-            effectLst: { glow: undefined, outerShdw: undefined, softEdge: undefined },
+            effectLst: {
+                glow: undefined,
+                blur: undefined,
+                fillOverlay: undefined,
+                innerShdw: undefined,
+                prstShdw: undefined,
+                reflection: undefined,
+                outerShdw: undefined,
+                softEdge: undefined,
+            },
         });
         expect(values[3]).toEqual(values[0]);
     });
@@ -471,5 +481,122 @@ describe('主题根扩展 thm15:themeFamily', () => {
         ),
     ])('拒绝已识别扩展的非法结构与属性 %#', (xml) => {
         expectThemeError(theme(`<a:ext uri="${ns}">${xml}</a:ext>`));
+    });
+});
+
+describe('主题对象默认定义', () => {
+    function parse(content: string, strict = false) {
+        return parseThemePart(
+            makeThemePart(`<a:theme xmlns:a="${strict ? DRAWINGML_MAIN_STRICT_NS : DRAWINGML_MAIN_NS}" xmlns:x="urn:other">
+ <a:themeElements><a:clrScheme name="Office">${makeColorSlots(strict)}</a:clrScheme>${MINIMAL_FONT_SCHEME}${MINIMAL_FMT_SCHEME}</a:themeElements>
+ ${content}</a:theme>`),
+        ).objectDefaults;
+    }
+    const required =
+        '<a:spPr><a:noFill/></a:spPr><a:bodyPr rot="60000"/><a:lstStyle><a:lvl1pPr><a:defRPr b="1"/></a:lvl1pPr></a:lstStyle>';
+    const line = `<a:lnDef>${required}</a:lnDef>`;
+    it.each([false, true])(
+        '区分省略与空容器，保留三种定义、样式引用和两层扩展（Strict=%s）',
+        (strict) => {
+            expect(parse('', strict)).toBeUndefined();
+            expect(parse('<a:objectDefaults/>', strict)).toStrictEqual({
+                spDef: undefined,
+                lnDef: undefined,
+                txDef: undefined,
+                extLst: undefined,
+            });
+            const style =
+                '<a:style><a:lnRef idx="2"/><a:fillRef idx="0"/><a:effectRef idx="1"/><a:fontRef idx="minor"/></a:style>';
+            const ext = '<a:extLst><a:ext uri="urn:test"><x:item/></a:ext></a:extLst>';
+            const defs = parse(
+                `<a:objectDefaults><x:spDef/><a:spDef>${required + style + ext}</a:spDef>${line}<a:txDef>${required}<a:extLst/></a:txDef>${ext}</a:objectDefaults>`,
+                strict,
+            );
+            expect(defs?.spDef).toMatchObject({
+                spPr: { fill: { type: 'noFill' } },
+                style: { lnRef: { idx: 2 }, fillRef: { idx: 0 }, fontRef: { idx: 'minor' } },
+                extLst: [{ type: 'unknown', uri: 'urn:test', node: expect.anything() }],
+            });
+            expect(defs?.lnDef).toMatchObject({
+                bodyPr: { rot: 60000 },
+                style: undefined,
+                extLst: undefined,
+            });
+            expect(defs?.txDef).toMatchObject({
+                lstStyle: { lvl1pPr: { defRPr: { b: true } } },
+                extLst: [],
+            });
+            expect(defs?.extLst).toMatchObject([{ uri: 'urn:test', type: 'unknown' }]);
+        },
+    );
+    it.each([
+        line + line,
+        `${line}<a:spDef>${required}</a:spDef>`,
+        `<a:extLst/>${line}`,
+        '<a:other/>',
+        '<a:lnDef/>',
+        '<a:spDef><a:spPr/><a:lstStyle/></a:spDef>',
+        '<a:txDef><a:spPr/><a:bodyPr/></a:txDef>',
+        `<a:lnDef>${required}<a:bodyPr/></a:lnDef>`,
+        `<a:lnDef>${required}<a:style/></a:lnDef>`,
+        line.replace('60000', 'bad'),
+        '<a:extLst><a:ext/></a:extLst>',
+    ])('拒绝乱序、重复、缺项和非法嵌套值 %#', (content) => {
+        expect(() => parse(`<a:objectDefaults>${content}</a:objectDefaults>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_THEME', path: '/xl/theme/theme1.xml' }),
+        );
+    });
+});
+
+describe('主题覆盖部件', () => {
+    const wrap = (body: string, ns: string = DRAWINGML_MAIN_NS) =>
+        `<a:themeOverride xmlns:a="${ns}" xmlns:x="urn:test">${body}</a:themeOverride>`;
+    it.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])('空覆盖、单项和完整方案 %s', (ns) => {
+        const color = `<a:clrScheme name="Custom">${makeColorSlots(ns === DRAWINGML_MAIN_STRICT_NS)}</a:clrScheme>`;
+        const raw = makeThemePart(wrap('<x:clrScheme/>', ns));
+        const empty = parseThemeOverridePart(raw);
+        expect(empty.rawPart).toBe(raw);
+        expect(empty.path).toBe(raw.path);
+        expect(empty.xmlDocument()).toBe(empty.xmlDocument());
+        expect(empty).toMatchObject({
+            clrScheme: undefined,
+            fontScheme: undefined,
+            fmtScheme: undefined,
+            diagnostics: [],
+        });
+        for (const mask of [1, 2, 3, 4, 5, 6, 7]) {
+            const body = [color, MINIMAL_FONT_SCHEME, MINIMAL_FMT_SCHEME]
+                .filter((_, i) => mask & (1 << i))
+                .join('');
+            const part = parseThemeOverridePart(makeThemePart(wrap(body, ns)));
+            expect(part.clrScheme?.accent1.type).toBe(mask & 1 ? 'hslClr' : undefined);
+            expect(part.fontScheme?.majorFont.latin.typeface).toBe(
+                mask & 2 ? 'Aptos Display' : undefined,
+            );
+            expect(part.fmtScheme?.fillStyleLst.length).toBe(mask & 4 ? 3 : undefined);
+        }
+    });
+    it.each([
+        wrap('<a:extLst/>'),
+        wrap('<a:clrScheme name="bad"/>'),
+        wrap(MINIMAL_FONT_SCHEME.repeat(2)),
+        wrap(MINIMAL_FMT_SCHEME + MINIMAL_FONT_SCHEME),
+        wrap('', 'urn:wrong'),
+        `<a:theme xmlns:a="${DRAWINGML_MAIN_NS}"/>`,
+    ])('拒绝错误根、重复、乱序或不完整方案 %#', (xml) => {
+        const raw = makeThemePart(xml);
+        expect(() => parseThemeOverridePart(raw)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_THEME', path: raw.path }),
+        );
+    });
+    it('保留 XML 错误链', () => {
+        const raw = makeThemePart(wrap('').replace('</a:themeOverride>', ''));
+        expect(() => parseThemeOverridePart(raw)).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_THEME',
+                path: raw.path,
+                cause: expect.any(Error),
+            }),
+        );
     });
 });

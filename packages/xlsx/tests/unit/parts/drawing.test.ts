@@ -24,12 +24,13 @@ const REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const XDR_NS = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
 const XDR_STRICT_NS = 'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing';
 
-function makeDrawingPart(xml: string) {
+function makeDrawingPart(xml: string, relationships?: string) {
     const archive = zipSync({
         '[Content_Types].xml': strToU8(
             `<Types xmlns="${CT_NS}"><Default Extension="xml" ContentType="application/xml"/></Types>`,
         ),
         'xl/drawings/drawing1.xml': strToU8(xml),
+        ...(relationships ? { 'xl/drawings/_rels/drawing1.xml.rels': strToU8(relationships) } : {}),
     });
     const part = openPackage(archive).part('/xl/drawings/drawing1.xml');
     if (part === undefined) {
@@ -353,6 +354,23 @@ describe('绘图对象的兼容性分支', () => {
         expect(parseDrawingPart(makeDrawingPart(host(nest(group, 31)))).anchors).toHaveLength(1);
         expectDrawingError(host(nest(group)));
     });
+    it.each([true, false])('时间线扩展保留 DrawingML 子项且要求 URI，Strict=%s', (strict) => {
+        const time = 'http://schemas.microsoft.com/office/drawing/2012/timeslicer';
+        const xml = (attr: string) =>
+            wrap(
+                frame(
+                    `<t:timeslicer xmlns:t="${time}" name="D"><t:extLst><a:ext ${attr}><f:item/></a:ext></t:extLst></t:timeslicer>`,
+                    time,
+                ),
+                strict,
+            );
+        const obj = directAnchor(
+            parseDrawingPart(makeDrawingPart(xml('uri="e"'))).anchors[0],
+        ).object;
+        if (obj?.type !== 'graphicFrame') expect.fail('缺少图框');
+        expect(obj.graphic.timeSlicers[0]?.extLst[0]?.node.rawStr()).toContain('<f:item/>');
+        expectDrawingError(xml(''));
+    });
     function slicerFrame(body: string) {
         const xml = wrap(frame(body, slicerNs));
         const obj = directAnchor(parseDrawingPart(makeDrawingPart(xml)).anchors[0]).object;
@@ -614,4 +632,47 @@ describe('Strict 绘图的非视觉属性', () => {
             }),
         );
     });
+});
+
+it('分别从形状和各段文字定位同一绘图中的链接', () => {
+    function anchor(id: number, link: string, text: string) {
+        return `<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="10" cy="10"/>
+ <xdr:sp><xdr:nvSpPr><xdr:cNvPr id="${id}" name="box${id}">${link}</xdr:cNvPr><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/>
+ <xdr:txBody><a:bodyPr/><a:p>${text}</a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor>`;
+    }
+    const part = parseDrawingPart(
+        makeDrawingPart(
+            `<xdr:wsDr xmlns:xdr="${XDR_NS}" xmlns:a="${DRAWINGML_MAIN_NS}" xmlns:r="${OFFICE_REL_NS}">
+ ${anchor(1, '<a:hlinkClick r:id="rId1" tooltip="Detail 1"/>', '<a:r><a:t>Box</a:t></a:r>')}
+ ${anchor(
+     2,
+     '',
+     `<a:r><a:rPr><a:hlinkClick r:id="rId2" tooltip="Detail 2"/></a:rPr><a:t>North</a:t></a:r>
+ <a:r><a:rPr/><a:t> / </a:t></a:r>
+ <a:r><a:rPr><a:hlinkClick r:id="rId3" tooltip="Detail 3"/></a:rPr><a:t>South</a:t></a:r>`,
+ )}
+ </xdr:wsDr>`,
+            `<Relationships xmlns="${REL_NS}">${[1, 2, 3].map((i) => `<Relationship Id="rId${i}" Type="${OFFICE_REL_NS}/hyperlink" Target="#Detail!B${i + 1}"/>`).join('')}</Relationships>`,
+        ),
+    );
+    expect(directAnchor(part.anchors[0]).object).toMatchObject({
+        cNvPr: { hlinkClick: { rId: 'rId1', tooltip: 'Detail 1' } },
+    });
+    const shape = directAnchor(part.anchors[1]).object;
+    if (shape.type !== 'sp') throw new Error('expected shape');
+    expect(shape.cNvPr.hlinkClick).toBeUndefined();
+    expect(
+        shape.txBody?.paragraphs[0]?.runs.map((run) => {
+            const link = run.rPr?.hlinkClick;
+            return [
+                link?.rId,
+                link?.tooltip,
+                link?.rId && part.rawPart.relationship(link.rId)?.target,
+            ];
+        }),
+    ).toEqual([
+        ['rId2', 'Detail 2', '#Detail!B3'],
+        [undefined, undefined, undefined],
+        ['rId3', 'Detail 3', '#Detail!B4'],
+    ]);
 });

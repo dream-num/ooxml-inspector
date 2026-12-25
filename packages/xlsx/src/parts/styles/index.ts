@@ -167,7 +167,7 @@ export function parseStylesPart(part: Part): StylesPart {
                         );
                     }
                     readOptionalCount(child, partPath);
-                    cellStyleXfs = readXfs(r, partPath);
+                    cellStyleXfs = readXfs(r, partPath, 'cellStyleXfs');
                     break;
                 case 'cellXfs':
                     if (cellXfs !== undefined) {
@@ -178,7 +178,7 @@ export function parseStylesPart(part: Part): StylesPart {
                         );
                     }
                     readOptionalCount(child, partPath);
-                    cellXfs = readXfs(r, partPath);
+                    cellXfs = readXfs(r, partPath, 'cellXfs');
                     break;
                 case 'cellStyles':
                     if (cellStyles !== undefined) {

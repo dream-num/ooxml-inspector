@@ -1,6 +1,8 @@
 import type { Part } from '@ooxml-inspector/opc';
 import { XmlError, readXmlBytes } from '@ooxml-inspector/xml';
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import { PartParseContext } from '../common/diagnostics.js';
+import { type ThemeObjectDefaults, readThemeObjectDefaults } from './theme-defaults.js';
 
 import { createDrawingMlPartBase, isDrawingMlMainNs } from '../common/namespace.js';
 import type { DrawingMlPartModel } from '../common/namespace.js';
@@ -8,12 +10,16 @@ import { trimXmlWs } from '../common/values.js';
 import { DrawingMlError, type DrawingMlErrorCode } from '../errors.js';
 import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
-import { type DrawingEffectList, readDrawingEffectList } from './effects.js';
+import type { DrawingEffectList } from './effects.js';
 import { type DrawingScene3D, readDrawingScene3D } from './scene3d.js';
-import { readDrawingFill, readDrawingLineProperties } from './shape-props.js';
+import {
+    readDrawingEffectList,
+    readDrawingFill,
+    readDrawingLineProperties,
+} from './shape-props.js';
 import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
 import { type DrawingShape3D, readDrawingShape3D } from './shape3d.js';
-import { readTextFontAttributes } from './text-font.js';
+import { readDrawingTextFontAttributes } from './text-font.js';
 import type { DrawingTextFont } from './text-font.js';
 import { readThemeExtLst } from './theme-extensions.js';
 import type { ThemeExtension } from './theme-extensions.js';
@@ -169,9 +175,21 @@ export interface CustomColor {
 export interface ThemePart extends DrawingMlPartModel {
     readonly name: string | undefined;
     readonly themeElements: ThemeElements;
+    readonly objectDefaults: ThemeObjectDefaults | undefined;
     readonly extraClrSchemeLst: readonly ExtraColorScheme[];
     readonly custClrLst: readonly CustomColor[];
     readonly extLst: readonly ThemeExtension[];
+}
+
+/**
+ * 主题覆盖部件（`a:themeOverride`，ECMA-376 Part 1 §14.2.8、§20.1.6.12）。
+ * 仅保留当前部件声明的方案，不从基础主题补全。
+ * @public
+ */
+export interface ThemeOverridePart extends DrawingMlPartModel {
+    readonly clrScheme: ColorScheme | undefined;
+    readonly fontScheme: ThemeFontScheme | undefined;
+    readonly fmtScheme: ThemeFormatScheme | undefined;
 }
 
 const COLOR_SCHEME_SLOTS: readonly ColorSchemeIndex[] = [
@@ -210,6 +228,8 @@ export function parseThemePart(part: Part): ThemePart {
 
     let name: string | undefined;
     let themeElements: ThemeElements | undefined;
+    const ctx = new PartParseContext(partPath);
+    let objectDefaults: ThemeObjectDefaults | undefined;
     let extraClrSchemeLst: readonly ExtraColorScheme[] = [];
     let custClrLst: readonly CustomColor[] = [];
     let extLst: readonly ThemeExtension[] = [];
@@ -261,6 +281,7 @@ export function parseThemePart(part: Part): ThemePart {
                         themeElements = readThemeElements(r, dmlNs, partPath);
                         return;
                     case 'objectDefaults':
+                        objectDefaults = readThemeObjectDefaults(r, dmlNs, ctx);
                         return;
                     case 'extLst':
                         extLst = readThemeExtLst(r, dmlNs, partPath);
@@ -293,13 +314,72 @@ export function parseThemePart(part: Part): ThemePart {
     }
 
     return {
-        ...createDrawingMlPartBase(part, bytes),
+        ...createDrawingMlPartBase(part, bytes, ctx.diagnostics()),
         name,
         themeElements,
+        objectDefaults,
         extraClrSchemeLst,
         custClrLst,
         extLst,
     };
+}
+
+const OVERRIDE_SCHEMES = ['clrScheme', 'fontScheme', 'fmtScheme'];
+
+/** 读取 Strict 或 Transitional 主题覆盖部件。 @public */
+export function parseThemeOverridePart(part: Part): ThemeOverridePart {
+    const bytes = part.bytes();
+    const path = part.path;
+    let clrScheme: ColorScheme | undefined;
+    let fontScheme: ThemeFontScheme | undefined;
+    let fmtScheme: ThemeFormatScheme | undefined;
+    try {
+        readXmlBytes(bytes, (r) => {
+            const root = r.readRoot();
+            if (root.name !== 'themeOverride' || !isDrawingMlMainNs(root.namespace)) {
+                throw new DrawingMlError(
+                    'INVALID_THEME',
+                    `Expected root element <a:themeOverride> in DrawingML Main namespace in ${path}`,
+                    { path },
+                );
+            }
+            const ns = root.namespace;
+            let last = -1;
+            r.readChildren((child) => {
+                if (child.namespace !== ns) return;
+                const order = OVERRIDE_SCHEMES.indexOf(child.name);
+                if (order <= last) {
+                    throw new DrawingMlError(
+                        'INVALID_THEME',
+                        `Unexpected or out-of-order <a:${child.name}> in <a:themeOverride> in ${path}`,
+                        { path },
+                    );
+                }
+                last = order;
+                switch (child.name) {
+                    case 'clrScheme':
+                        clrScheme = readColorScheme(r, child, ns, path);
+                        return;
+                    case 'fontScheme':
+                        fontScheme = readFontScheme(r, child, ns, path);
+                        return;
+                    case 'fmtScheme':
+                        fmtScheme = readFmtScheme(r, child, ns, path);
+                        return;
+                }
+            });
+        });
+    } catch (err) {
+        if (err instanceof XmlError) {
+            throw new DrawingMlError(
+                'INVALID_THEME',
+                `Invalid theme override XML: ${err.message}`,
+                { path, cause: err },
+            );
+        }
+        throw err;
+    }
+    return { ...createDrawingMlPartBase(part, bytes), clrScheme, fontScheme, fmtScheme };
 }
 
 function readThemeElements(r: XmlReader, dmlNs: string, partPath: string): ThemeElements {
@@ -562,7 +642,7 @@ export function readFontCollection(
                     );
                 }
                 stage = 1;
-                latin = readTextFontAttributes(child, errorCode, partPath);
+                latin = readDrawingTextFontAttributes(child, errorCode, partPath);
                 return;
             case 'ea':
                 if (stage !== 1) {
@@ -573,7 +653,7 @@ export function readFontCollection(
                     );
                 }
                 stage = 2;
-                ea = readTextFontAttributes(child, errorCode, partPath);
+                ea = readDrawingTextFontAttributes(child, errorCode, partPath);
                 return;
             case 'cs':
                 if (stage !== 2) {
@@ -584,7 +664,7 @@ export function readFontCollection(
                     );
                 }
                 stage = 3;
-                cs = readTextFontAttributes(child, errorCode, partPath);
+                cs = readDrawingTextFontAttributes(child, errorCode, partPath);
                 return;
             case 'font':
                 if (stage !== 3) {

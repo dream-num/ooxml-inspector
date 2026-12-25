@@ -41,6 +41,16 @@ function workbook(xml: string, links = relationship, id = 'rel:id="rows"', extra
 }
 
 describe('透视缓存记录', () => {
+    it('缓存记录与元组缓存的数值、索引和字段组合规则互不影响', () => {
+        const read = (body: string) => workbook(records(`<r>${body}</r>`)).pivotCacheRecords(0);
+        for (const xml of ['<n v="INF"/>', '<m><tpls><tpl item="-0"/></tpls></m>'])
+            expect(() => read(xml)).toThrowError(
+                expect.objectContaining({ code: 'INVALID_PIVOT_CACHE_RECORDS' }),
+            );
+        expect(
+            read('<m><tpls><tpl item="0" fld="1" hier="2"/></tpls></m>')?.records[0],
+        ).toMatchObject({ items: [{ tpls: [{ tpl: [{ item: 0, fld: 1, hier: 2 }] }] }] });
+    });
     it('按声明的 cacheId 和定义关系取记录，保留顺序、显式计数和扩展', () => {
         const parts = workbook(
             records(

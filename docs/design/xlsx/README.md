@@ -43,27 +43,39 @@ flowchart TB
 | `xl/workbook.xml` | `WorkbookPart` | `wb.parts.workbook` | `openWorkbook()` 时流式解析 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/sharedStrings.xml` | `SharedStringsPart` | `wb.parts.sharedStrings()` | 首次调用或 `t="s"` 格读值；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/styles.xml` | `StylesPart` | `wb.parts.styles()` | 首次样式查询；`FWorkbook` 缓存 | [parts/styles.md](./parts/styles.md) |
+| `xl/featurePropertyBag/featurePropertyBag.xml` | `FeaturePropertyBagsPart` | `wb.parts.featurePropertyBags()` | 工作簿关系，独立于样式按需加载 | [parts/feature-property-bags.md](./parts/feature-property-bags.md) |
 | `xl/worksheets/sheet*.xml` | `WorksheetPart` | `ws.parts.worksheet` | 首次访问该表；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/chartsheets/sheet*.xml` | `ChartsheetPart` | `cs.parts.chartsheet` | 首次访问该表；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/tables/table*.xml` | `TablePart` | `ws.parts.tables()` | 首次表格查询；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
+| `xl/tables/tableSingleCells*.xml` | `SingleXmlCellsPart` | `ws.parts.singleXmlCells()` | 按隐式关系懒加载，按路径复用 | [parts/xml-maps.md](./parts/xml-maps.md) |
 | `xl/queryTables/queryTable*.xml` | `QueryTablePart` | `ws.parts.queryTables()` | 首次调用（工作表+表格两条路径）；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/connections.xml` | `ConnectionsPart` | `wb.parts.connections()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
+| `xl/xmlMaps.xml` | `XmlMapsPart` | `wb.parts.xmlMaps()` | 按隐式关系懒加载，按路径复用 | [parts/xml-maps.md](./parts/xml-maps.md) |
 | `xl/pivotTables/pivotTable*.xml` | `PivotTablePart` | `ws.parts.pivotTables()` | 首次调用按关系顺序解析；按路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
 | `xl/pivotCache/pivotCacheDefinition*.xml` | `PivotCacheDefinitionPart` | `wb.parts.pivotCacheDefinition(id)` / `pivotCacheDefinitions()` | 按需解析；同路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
 | `xl/pivotCache/pivotCacheRecords*.xml` | `PivotCacheRecordsPart` | `wb.parts.pivotCacheRecords(id)` | 沿定义 `.rels` 按需解析；同路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
 | `xl/slicers/slicer*.xml` | `SlicersPart` | `ws.parts.slicers()` | 沿 `slicerList` 按需解析；按路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
 | `xl/slicerCaches/slicerCache*.xml` | `SlicerCacheDefinitionPart` | `wb.parts.slicerCaches()` | 沿工作簿扩展按需解析；同路径复用 | [parts/pivot-and-slicers.md](./parts/pivot-and-slicers.md) |
+| `xl/timelines/timeline*.xml` | `TimelinesPart` | `ws.parts.timelines()` | 按工作表扩展引用顺序加载 | [parts/timelines.md](./parts/timelines.md) |
+| `xl/timelineCaches/timelineCache*.xml` | `TimelineCacheDefinitionPart` | `wb.parts.timelineCaches()` | 按工作簿扩展引用顺序加载 | [parts/timelines.md](./parts/timelines.md) |
 | `xl/comments*.xml` | `CommentsPart` | `ws.parts.comments()` | 首次批注查询；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
+| `xl/drawings/vmlDrawing*.vml` | `VmlDrawingPart` | `ws.parts.legacyDrawing()` / `ws.parts.legacyDrawingHF()` / `cs.parts.legacyDrawingHF()` | 按页签的显式引用加载，按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
+| `xl/namedSheetViews/namedSheetView*.xml` | `NamedSheetViewsPart` | `ws.parts.namedSheetViews()` | 按工作表隐式关系懒加载，按路径复用 | [parts/named-sheet-views.md](./parts/named-sheet-views.md) |
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次线程批注查询；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/persons/person.xml` | `PersonsPart` | `wb.parts.persons()` | 首次人员或线程批注查询；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/metadata.xml` | `MetadataPart` | `wb.parts.metadata()` | 首次调用或 `FCell.formula()` 查 `cm > 0`；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
+| `xl/richData/rdrichvalue.xml` | `RichValueDataPart` | `wb.parts.richValueData()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/rdrichvaluestructure.xml` | `RichValueStructurePart` | `wb.parts.richValueStructure()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/rdRichValueTypes.xml` | `RichValueTypesPart` | `wb.parts.richValueTypes()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/richValueRel.xml` | `RichValueRelsPart` | `wb.parts.richValueRels()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
 | `xl/calcChain.xml` | `CalcChainPart` | `wb.parts.calcChain()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/externalLinks/externalLink*.xml` | `ExternalLinkPart` | `wb.parts.externalLinks()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/ctrlProps/ctrlProp*.xml` | `FormControlPropertiesPart` | `ws.parts.formControlProperties(rId?)` | 按需沿控件关系加载；按路径复用 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md) |
-| `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` | 首次绘图查询；按路径缓存 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md) |
+| `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` / `ws.parts.drawingHF()` / `cs.parts.drawingHF()` | 首次绘图查询；按路径缓存 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md) |
 | `xl/theme/theme*.xml` | `ThemePart` | `wb.parts.theme()` | 首次主题或主题色查询；`FWorkbook` 缓存 | [../drawingml/main.md](../drawingml/main.md) |
 | `xl/charts/chart*.xml` | `ChartPart` | `ws.parts.charts()` / `cs.parts.charts()` | 首次调用；按路径缓存 | [../drawingml/charts.md](../drawingml/charts.md) |
 | `xl/charts/chartEx*.xml` | `ChartExPart` | `ws.parts.chartExs()` / `cs.parts.chartExs()` | 首次调用；按路径缓存 | [../drawingml/charts.md](../drawingml/charts.md) |
+| `xl/drawings/drawing*.xml` | `ChartDrawingPart` | `wb.parts.chartDrawing(chart)` | 沿普通图表的显式引用加载，按路径缓存 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md) |
 | `xl/charts/style*.xml` | `ChartStylePart` | `wb.parts.chartStyle(chart)` | 首次请求该图表样式；按路径缓存 | [../drawingml/charts.md](../drawingml/charts.md) |
 | `xl/charts/colors*.xml` | `ChartColorStylePart` | `wb.parts.chartColorStyle(chart)` | 首次请求该图表配色；按路径缓存 | [../drawingml/charts.md](../drawingml/charts.md) |
 | `docProps/core.xml` | `CoreProperties` | `wb.parts.coreProperties()` | 首次调用；`Package` 缓存 | [../opc.md](../opc.md) |
@@ -79,7 +91,7 @@ flowchart TB
 
 ## 4. 错误边界（`XlsxError` 与下层错误透出）
 
-- **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `wb.parts.theme()`（`INVALID_THEME`）与 `parts.charts()`、`parts.chartExs()`、`wb.parts.chartStyle(chart)`、`wb.parts.chartColorStyle(chart)`（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
+- **透出下层错误**：底层 ZIP/OPC 错误（`OpcError`）、XML 语法/UTF-8 错误（`XmlError`），以及 `wb.parts.theme()`（`INVALID_THEME`）与 `parts.charts()`、`parts.chartExs()`、`wb.parts.chartDrawing(chart)`、`wb.parts.chartStyle(chart)`、`wb.parts.chartColorStyle(chart)`（`INVALID_CHART`）触发的 `DrawingMlError` 均原样透出（`DrawingMlError` 由本包重导出）。
 - **包装绘图错误**：`ws.parts.drawing()` / `cs.parts.drawing()` 内部遇到 `DrawingMlError` 时，统一包装为 `XlsxError('INVALID_DRAWING', ..., { path, cause })`。
 - **单 Part 领域错误**：各 OOXML Part 的关系异常（缺失目标、外部目标、重复单值关系）及 Part 内部结构/词法错误，统一抛出与该 Part 1:1 对应的 `XlsxError('INVALID_<PART>')`（完整错误码定义见 [packages/xlsx/src/errors.ts](../../../packages/xlsx/src/errors.ts)，各域校验边界见对应专题文档）。
 - **非单 Part 1:1 的特例错误码**：

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import { openWorkbook } from '../../src/index.js';
@@ -11,6 +12,27 @@ function sales(name: string) {
 }
 
 describe('Excel 透视表定义', () => {
+    it('按标签和按第二个值字段降序时，仅后者声明自动排序区域', () => {
+        const firstField = (name: string) =>
+            sales(name).parts.pivotTables()[0]?.pivotFields?.fields[0];
+        const label = firstField('worksheet/pivot-sort-label');
+        expect(label?.sortType).toBe('descending');
+        expect(label?.autoSortScope).toBeUndefined();
+        expect(firstField('worksheet/pivot-sort-value')).toMatchObject({
+            sortType: 'descending',
+            autoSortScope: {
+                pivotArea: {
+                    dataOnly: false,
+                    outline: false,
+                    fieldPosition: 0,
+                    references: {
+                        count: 1,
+                        items: [{ field: 4294967294, count: 1, selected: false, x: [{ v: 1 }] }],
+                    },
+                },
+            },
+        });
+    });
     it('按工作表关系顺序列出三张透视表，保留共享缓存的两张定义', () => {
         const ws = sales('workbook/pivot-cache-references');
         const tables = ws.parts.pivotTables();
@@ -25,6 +47,11 @@ describe('Excel 透视表定义', () => {
             baseField: 0,
             baseItem: 0,
         });
+        for (const table of tables) {
+            expect(table.pivotHierarchies).toBeUndefined();
+            expect(table.rowHierarchiesUsage).toBeUndefined();
+            expect(table.colHierarchiesUsage).toBeUndefined();
+        }
         expect(tables[0]?.location.rowPageCount).toBeUndefined();
         expect(tables[0]?.location.colPageCount).toBeUndefined();
     });
@@ -196,4 +223,38 @@ it('分别读取值行、替代文字与布局默认值，保留原生文件的�
             InsertBlankRowDefault: true,
         },
     ]);
+});
+
+it('在原生透视表副本追加字段列表声明，原布局和未知扩展独立保留', () => {
+    const file = new URL(
+        '../fixtures/excel-native/worksheet/pivot-table-page.xlsx',
+        import.meta.url,
+    );
+    const files = unzipSync(readFileSync(file));
+    const key = 'xl/pivotTables/pivotTable1.xml';
+    const bytes = files[key];
+    if (!bytes) throw new Error('缺少透视表样张');
+    const payload =
+        '<ext uri="{E67621CE-5B39-4880-91FE-76760E9C1902}" xmlns:x15="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main"><x15:pivotTableUISettings><x15:activeTabTopLevelEntity name="[Store]"/><x15:activeTabTopLevelEntity name="[Time]"/><x15:extLst><ext uri="other"/></x15:extLst></x15:pivotTableUISettings></ext>';
+    files[key] = strToU8(
+        strFromU8(bytes).replace(
+            '</extLst></pivotTableDefinition>',
+            `${payload}</extLst></pivotTableDefinition>`,
+        ),
+    );
+    const table = openWorkbook(zipSync(files)).worksheet('Sales')?.parts.pivotTables()[0];
+    expect(table?.extLst.map((e) => e.type)).toEqual([
+        'pivotTableDefinition',
+        'pivotTableDefinition16',
+        'pivotTableUISettings',
+    ]);
+    expect(table?.extLst[2]).toMatchObject({
+        sourceDataName: undefined,
+        relNeededHidden: undefined,
+        activeTabTopLevelEntities: [
+            { name: '[Store]', type: undefined },
+            { name: '[Time]', type: undefined },
+        ],
+        extLst: [{ type: 'unknown', uri: 'other' }],
+    });
 });

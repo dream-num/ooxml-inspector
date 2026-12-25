@@ -10,7 +10,7 @@ Facade 运行在 Part Model 纯只读内存对象之上，不重新解析 XML，
 - **保留组合层级**：`FSlide.objects()` 与 `FGroupShape.children()` 按 `<p:spTree>` / `<p:grpSp>` 声明顺序返回树形结构，不隐式拍平嵌套组合（组合内部坐标位于组合自身的 `chOff` / `chExt` 坐标系下）。`FSlide.shapes()` 与 `FSlide.pictures()` 是直接顶层对象的显式子集投影。
 - **三层下钻入口**：Part 级下钻统一经 `.parts`，元素级下钻统一经 `.partModel`，XML Tree 与 OPC 容器经 `xmlDocument()`、`rawPart`、`rawPackage` 访问。
 
-图表查询分为两组。文件级入口 `SlideParts.charts(): readonly ChartPart[]` 和 `SlideParts.chartExs(): readonly ChartExPart[]` 收集所有分支，保留声明顺序和重复引用；对象级入口 `FGraphicFrame.chart(): ChartPart | undefined` 和 `FGraphicFrame.chartEx(): ChartExPart | undefined` 只读取当前框架中对应的引用。文件级入口统一采用复数命名（与 XLSX 的 `ws.parts.charts()` / `ws.parts.chartExs()` 对齐），以与对象级单值方法区分。
+图形框引用的图表有两组读取入口。文件级入口 `SlideParts.charts(): readonly ChartPart[]` 和 `SlideParts.chartExs(): readonly ChartExPart[]` 收集所有分支，保留声明顺序和重复引用；对象级入口 `FGraphicFrame.chart(): ChartPart | undefined` 和 `FGraphicFrame.chartEx(): ChartExPart | undefined` 只读取当前框架中对应的引用。收集图表的文件级入口统一采用复数命名（与 XLSX 的 `ws.parts.charts()` / `ws.parts.chartExs()` 对齐），以与对象级单值方法区分。
 
 ## 2. MCE（`mc:AlternateContent`）支持的 `Requires` 命名空间清单
 
@@ -57,6 +57,7 @@ export interface PresentationSlideEntry {
 
 export interface PresentationParts {
     readonly presentation: PresentationPart;
+    embeddedFonts(): readonly Part[];
     slideMasters(): readonly SlideMasterPart[];
     slideLayouts(): readonly SlideLayoutPart[];
     notesMaster(): NotesMasterPart | undefined;
@@ -66,8 +67,16 @@ export interface PresentationParts {
     theme(): ThemePart | undefined;
     presentationProperties(): PresentationPropertiesPart | undefined;
     authors(): AuthorsPart | undefined;
+    legacyCommentAuthors(): LegacyCommentAuthorsPart | undefined;
+    tags(source: Part, rId: string): TagsPart;
+    embeddedImage(source: Part, rId: string): Part;
     viewProperties(): ViewPropertiesPart | undefined;
     tableStyles(): TableStylesPart | undefined;
+    chartDrawing(chart: ChartPart): ChartDrawingPart | undefined;
+    chartExternalData(chart: ChartPart | ChartExPart): Part | undefined;
+    chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
+    chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
+    chartThemeOverride(chart: ChartPart | ChartExPart): ThemeOverridePart | undefined;
     coreProperties(): CoreProperties | undefined;
 }
 
@@ -93,8 +102,16 @@ export class FPresentation {
 - `FPresentation.firstSlideNum` 在 XML 省略 `firstSlideNum` 时补全规范默认值 `1`；原始声明可通过 `pres.parts.presentation.firstSlideNum` 检查（省略时为 `undefined`）。
 - `slideEntries` 按 `sldIdLst` 文档顺序暴露 0-based `index`、`id` 与 `rId`，不触发幻灯片 Part 读取。`slideAt(index)` 对非整数或越界位置返回 `undefined`，`slideById(id)` 未命中时同样返回 `undefined`。`slides()` 按文档顺序加载全部条目并缓存成功结果。
 - `pres.parts.presentationProperties()` 按主 Part 的 `presProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或属性结构错误在访问时抛出 `PptxError('INVALID_PRESENTATION_PROPERTIES')`。
+- `pres.parts.embeddedFonts()` 按 `embeddedFontLst` 中各字体的常规、粗体、斜体、粗斜体声明顺序定位内部 `font` 关系目标，省略的字形跳过，保留重复引用。无声明返回空数组，成功后缓存。缺失关系、错误类型、外部目标或目标不存在时抛出 `INVALID_PRESENTATION`，失败可重试。不解析字体数据。
 - `pres.parts.authors()` 仅沿主 Part 的现代批注作者内部关系读取。无关系返回 `undefined`。多条关系、外部目标、缺失目标或作者结构错误在访问时抛出 `PptxError('INVALID_AUTHORS')`。
+- `pres.parts.legacyCommentAuthors()` 仅读取主 Part 的传统 `commentAuthors` 内部关系。无关系返回 `undefined`，多条关系、外部目标、缺失目标或非法声明在访问时抛出 `PptxError('INVALID_COMMENT_AUTHORS')`。
+- `pres.parts.tags(source, rId)` 使用声明所在部件的 `rawPart` 和 `custDataLst.tags.rId`，沿包内 `tags` 关系按需读取，按目标复用。不同包的来源、关系错误、缺失目标或非法标签声明抛出 `PptxError('INVALID_TAGS')`。不按名称去重或跨部件合并。
+- `pres.parts.embeddedImage(source, rId)` 只检查来源属于本包、关系类型为 `image` 且目标为存在的内部部件，返回原始 OPC `Part`。由调用者提供声明所在部件的 `rawPart` 和嵌入关系 ID，不推断来源或验证图片内容。不同包、关系缺失、类型错误或外部目标以来源路径抛出 `PptxError('INVALID_IMAGE')`，缺失的包内目标报告目标路径。
 - `pres.parts.viewProperties()` 按主 Part 的 `viewProps` 关系读取。无关系返回 `undefined`。重复关系、外部目标、目标缺失或视图结构错误在访问时抛出 `PptxError('INVALID_VIEW_PROPERTIES')`。
+- `pres.parts.chartDrawing(chart)` 只接受本演示文稿已加载的普通图表实例。按 `userShapesRId` 解析图表自己的内部 `chartUserShapes` 关系，按目标路径缓存[图表绘图](../drawingml/charts.md#图表绘图)。没有声明时返回 `undefined`，不扫描其他关系，不并入幻灯片形状。实例不符、关系错误、外部或缺失目标、非法绘图结构均报 `INVALID_CHART`，XML 语法错误原样透出。
+- `pres.parts.chartExternalData(chart)` 只接受本演示文稿实际加载的普通或扩展图表。按 [`externalData` 的显式引用](../../research/pptx/chart-relationships.md#嵌入工作簿关系)查找图表自身的 `package` 或 `oleObject` 关系，返回原始 OPC `Part`，不解析载荷。两份规范正文列出 Transitional 地址，读取器沿用演示文稿的关系匹配规则，兼容 Strict 地址。省略声明或关系合法但指向外部时返回 `undefined`。外来图表、关系缺失或类型错误按图表路径抛出 `DrawingMlError('INVALID_CHART')`，内部目标缺失时报告目标路径。
+- `pres.parts.chartStyle(chart)` 和 `chartColorStyle(chart)` 只接受本演示文稿实际加载的普通或扩展图表实例。分别沿图表自身的[样式与配色关系](../../research/pptx/chart-relationships.md)查找目标。每类合计只允许一条内部关系，缺少时返回 `undefined`。外来图表、同类多条关系（含跨年份重复）、外部或缺失目标在访问时抛出 `DrawingMlError('INVALID_CHART')`。不同图表引用同一路径时共享同类实例，不应用样式。
+- `pres.parts.chartThemeOverride(chart)` 兼容读取[图表自己的主题覆盖](../../research/pptx/chart-relationships.md#图表的主题覆盖)。只接受本演示文稿实际加载的普通或扩展图表实例，否则抛出 `INVALID_CHART`。无关系返回 `undefined`。多条关系、外部或缺失目标、非法覆盖声明触发 `INVALID_THEME`。按目标路径复用，不回退或合并。
 - `pres.parts.tableStyles()` 仅读取主 Part 直接关联的表格样式。无关系返回 `undefined`，空列表保留默认 ID。重复、外部或目标缺失的关系在访问时抛出 `DrawingMlError('INVALID_DRAWING')`。
 - `pres.parts.slideMasters()` 与 `slideLayouts()` 分别按 `sldMasterIds` 和各母版 `sldLayoutIds` 文档顺序查找内部关系，保留重复引用，无声明返回 `[]`；`notesMaster()` / `handoutMaster()` 仅沿主 Part 对应 `rId` 查找，引用省略时缓存 `undefined`，不扫描未引用关系；`theme()` 仅读取主 Part 直接关联的 `theme`。
 - `pres.parts.notesMasterTheme()` 与 `handoutMasterTheme()` 分别沿主 Part 引用的[备注母版和讲义母版](../../research/pptx/notes-handout-master.md#跨部件关系)查找唯一的内部主题。缺少母版声明或主题关系返回 `undefined`，不回退到主 Part 主题。母版加载错误原样透出，主题关系重复、外部目标、缺失目标或主题结构错误按 `theme()` 的规则抛出 `DrawingMlError('INVALID_THEME')`。
@@ -113,14 +130,19 @@ export interface SlideParts {
     diagramQuickStyles(): readonly DiagramQuickStylePart[];
     embeddedObjects(): readonly Part[];
     embeddedPictures(): readonly Part[];
+    embeddedSvgPictures(): readonly Part[];
     shapeMedia(): readonly Part[];
     modernComments(): readonly ModernCommentsPart[];
+    legacyComments(): LegacyCommentsPart | undefined;
     notesSlide(): NotesSlidePart | undefined;
     notesMaster(): NotesMasterPart | undefined;
     notesMasterTheme(): ThemePart | undefined;
     slideLayout(): SlideLayoutPart | undefined;
     slideMaster(): SlideMasterPart | undefined;
     theme(): ThemePart | undefined;
+    themeOverride(): ThemeOverridePart | undefined;
+    slideLayoutThemeOverride(): ThemeOverridePart | undefined;
+    notesSlideThemeOverride(): ThemeOverridePart | undefined;
 }
 
 export class FSlide {
@@ -148,7 +170,10 @@ export class FSlide {
 - `slideNumber` 实测依据见 [slide.md](../../research/pptx/slide.md#隐藏幻灯片与页码编号)；`FShape`、`FPicture`、`FConnector`、`FGroupShape`、`FGraphicFrame` 上的 `placeholder` 原样透出 Part Model 的 `Placeholder` 声明（按 ECMA-376 Part 1 §19.3.1.36，省略 `type` 时规范默认语义为 `'obj'`）。
 - `slide.parts.notesSlide()` 仅沿当前页 `notesSlide` 关系加载（不依赖主 Part `notesMasterId`，不按页序推断路径）；`notesMaster()` 从 `notesSlide()` 查找唯一内部 `notesMaster` 关系，不回退到主 Part 的引用。`slide.parts.notesMasterTheme()` 仅经此备注母版查找主题，关系校验与 `pres.parts.notesMasterTheme()` 相同。两条路径独立查找，同一目标按规范路径共享实例。
 - `slide.parts.slideLayout()` → `slideMaster()` → `theme()` 沿“单页 → 版式 → 母版 → 主题”逐级关系查找，`theme()` 不回退到主 Part 的主题，也不合并 `themeOverride`。
+- `slide.parts.themeOverride()`、`slideLayoutThemeOverride()`、`notesSlideThemeOverride()` 分别沿幻灯片、版式、备注页的唯一内部关系读取[主题覆盖部件](../../research/drawingml/theme.md#主题覆盖部件)，不互相回退。缺少来源或关系时返回 `undefined`。版式、备注页沿用各自加载错误。重复、外部或目标缺失的覆盖关系以及非法覆盖声明触发 `INVALID_THEME`。按目标路径复用成功结果，失败可重试。
 - `slide.parts.modernComments()` 按根扩展中 `commentRel` 的声明顺序读取内部 `http://schemas.microsoft.com/office/2018/10/relationships/comments` 关系，保留重复引用，未声明时返回空数组。关系错误或批注结构非法在访问时抛出 `PptxError('INVALID_MODERN_COMMENTS')`，不加载作者列表。
+- `slide.parts.legacyComments()` 仅读取当前幻灯片的传统 `comments` 内部关系。无关系返回 `undefined`，多条关系、外部目标、缺失目标或非法声明在访问时抛出 `PptxError('INVALID_COMMENTS')`。
+- `slide.parts.embeddedSvgPictures()` 按与主图片相同的遍历范围收集 `p:pic` 下各 [SVG 扩展](../../research/drawingml/main/svg.md)的 `r:embed`，保留扩展顺序和重复引用。仅链接的条目跳过，不回退到主图片，不检查 MIME 或载荷。显式嵌入引用缺失关系、类型错误或目标为外部时，以幻灯片路径抛出 `PptxError('INVALID_SLIDE')`，包内目标缺失时报告目标路径。两个入口独立加载并缓存成功结果。
 - `slide.parts.embeddedPictures()` 按声明顺序遍历全部兼容分支、组合和 [OLE 预览图](../../research/pptx/ole.md)，保留重复引用。只读取 `p:pic/p:blipFill/a:blip` 自身的 `r:embed`，不收集 `r:link`、图片扩展、形状或背景填充。单条引用沿用 `FPicture.imagePart()` 的关系类型、内部目标与报错规则。返回原始 OPC `Part`，不读取图片字节，全部成功后缓存数组。
 - `slide.parts.shapeMedia()` 收集本页形状树中 `p:nvPr` 的包内音视频目标。按声明顺序遍历根组合、嵌套组合、全部兼容分支与 OLE 预览图，不包括超链接、切换和计时节点的声音。每个对象先取标准媒体，再按扩展顺序取 `p14:media`，同一扩展先取 `embed` 再取 `link`，保留重复引用，不按播放优先级筛选。
   - [标准关系与扩展关系](../../research/pptx/common-slide.md#媒体扩展)分别校验。WAV 和普通音频要求 `audio`，普通视频要求 `video`，QuickTime 接受两者，媒体扩展要求 Microsoft 2007 的 `media`。跳过 CD 音轨、同时省略两个关系属性的扩展和外部目标。显式空串仍按声明查找，找不到对应关系时报错。`link` 指向包内时仍收录。

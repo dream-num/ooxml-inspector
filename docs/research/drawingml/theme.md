@@ -1,6 +1,6 @@
-# DrawingML 主题（`xl/theme/theme*.xml`）
+# DrawingML 主题
 
-主题 Part 依次声明配色方案、字体方案和格式方案。格式方案中的线条样式按文件顺序排列，线宽不一定递增。Excel for Mac 写出的 Crop 主题中，第二条线比第三条更宽。
+主题 Part 依次声明配色方案、字体方案和格式方案。主题覆盖部件可只声明其中一部分，也可全部省略。格式方案中的线条样式按文件顺序排列，线宽不一定递增。Excel for Mac 写出的 Crop 主题中，第二条线比第三条更宽。
 
 ## 规范
 
@@ -20,6 +20,8 @@
 - **Strict 与 Transitional 百分比差异**：
   - Transitional 中 `ST_*Percentage` 为 `ST_*PercentageDecimal`（1/1000 百分点整数，如 `50000`）与 `s:ST_*Percentage`（带 `%` 字符串，如 `"50%"`）的联合；
   - Strict 中 `ST_*Percentage` 移除整数形式，仅允许带 `%` 字符串。
+
+按 Part 1 §20.1.6.7、附录 A.4.1 和 Part 4 的 `dml-main.xsd`，两种变体的 `objectDefaults` 都依次允许可选的 `spDef`、`lnDef`、`txDef` 与 `extLst`，各至多一次。三种定义均须依次包含 `spPr`、`bodyPr`、`lstStyle`，随后可各有一个 `style` 与 `extLst`。
 
 ## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
 
@@ -61,6 +63,30 @@ Crop 三条线均声明 `algn="in"`，填充颜色为 `phClr`。第二项背景�
 [四项效果样张](../../../packages/xlsx/tests/fixtures/excel-resaved/workbook/theme-effects.xlsx)合并了这些输入。移除默认主题版本后，首项设置发光和柔化边缘，第二项改为空效果图，第三项保留外阴影，第四项使用空列表。Excel 补写效果图的名称和引用。脱敏后再次重存，主题 XML 逐字节不变。
 
 [默认主题版本 124226 的重存件](../../../packages/xlsx/tests/fixtures/excel-resaved/styles/theme-version-124226.xlsx)三项都含外阴影，`dist` 依次为 20000、23000、23000。第三项还在效果列表后依次声明 `scene3d` 和 `sp3d`。再次重存，主题 XML 逐字节不变。
+
+## PowerPoint for Mac 16.115.3（16.115.26112915，简体中文）实测
+
+### 主题对象默认值
+
+[基本列表](../../../packages/pptx/tests/fixtures/powerpoint-native/common-slide/basic-list.pptx) 的 `ppt/theme/theme1.xml` 中，`objectDefaults` 只含 `lnDef`。前三个必填子元素均为空，`style` 下的线条、填充、效果和字体引用索引分别为 `2`、`0`、`1` 和 `minor`。
+
+分别复制这份 Transitional 文件，只替换该主题中的 `objectDefaults`。三份均无提示打开。重存后解包检查同一路径。
+
+| 输入 | 重存结果 |
+| --- | --- |
+| 删除整个容器 | 补出空容器 |
+| 空容器 | 仍为空容器 |
+| 仅写入 `spDef` 和 `txDef`，均含三个必填子元素。前者的 `spPr` 含 `noFill`，后者的 `bodyPr` 设 `rot="60000"`，其余子元素为空 | 保留两种定义、无填充声明和旋转值，未补写 `lnDef` 或 `style` |
+
+未实测 PowerPoint 对 Strict、缺少必填子元素或定义乱序的处理。
+
+## 主题覆盖部件
+
+ECMA-376 第四版 Part 1 §14.2.8、§20.1.6.12 与 Part 1、Part 4 的 `dml-main.xsd` 定义了 `a:themeOverride`。其类型 `CT_BaseStylesOverride` 依次允许 `a:clrScheme`、`a:fontScheme`、`a:fmtScheme` 各零到一次。根不含 `a:themeElements` 包装或 `a:extLst`。内容类型为 `application/vnd.openxmlformats-officedocument.themeOverride+xml`。§14.2.8 规定演示文稿的幻灯片、备注页和幻灯片版式可分别通过隐式关系指向至多一个包内主题覆盖部件。
+
+### 架构验证
+
+从[演示文稿样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx)的 `ppt/theme/theme1.xml` 复制 `a:clrScheme`，把 `a:accent1` 的 sRGB 值从 `156082` 改成 `1CADE4`。将配色方案直接放在 `a:themeOverride` 下，前缀 `a` 分别绑定到 Strict 和 Transitional 的主命名空间。用 lxml 6.1.1 和 libxml2 2.14.6 按对应版本的 `dml-main.xsd` 验证。两版均接受单个配色方案和空根，均拒绝连续两份配色方案。此次仅验证 XML 架构。仓库中的 18 份 PPTX 样张均未找到主题覆盖关系。PowerPoint 打开其他测试副本时超时，无法访问其窗口确认状态，未实测主题覆盖的原生写出或重存。
 
 ## 未实测范围
 
