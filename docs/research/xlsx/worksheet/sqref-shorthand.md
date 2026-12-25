@@ -1,10 +1,13 @@
 # 工作表区域引用的整行、整列和绝对标记
 
-Excel for Mac 读取保护区域、标准数据验证和忽略错误的 `sqref` 时接受整行与整列简写。重存时补齐网格边界，保护区域中的其他区域仍保留。
+Excel for Mac 无提示打开了下表中条件格式、方案、数据验证、保护区域、忽略错误、合并计算、超链接和合并区域的变体。重存时，整行和整列简写补齐网格边界，显式 A1 端点去掉绝对标记。条件格式混合列表中的整列被移至首项，含非法项的另一份副本则丢失整个条件格式元素。
 
 ## 规范
 
-[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §18.3.1.71、§18.3.1.51、§18.3.1.32 分别规定 [protectedRange、ignoredError](extra-blocks.md) 与 [dataValidation](hyperlinks-dv-tables.md) 的声明。三者均要求 `sqref`。Strict 与 Transitional 的 `sml.xsd` 均将 `ST_Sqref` 定义为 `ST_Ref` 列表。§18.18.62 的正文未明确端点写法，XSD 的字符串类型未限制此类简写。[MS-OI29500 §2.1.1090](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/fe7f7a7d-5ec7-41f8-8631-3ac7884f0883) 要求单格或由两个单元格端点构成的区域，Excel 实际读取范围更宽。
+[ECMA-376 第四版](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §18.18.62、§18.18.76 分别定义 `ST_Ref`、`ST_Sqref`。Strict 与 Transitional 的 `sml.xsd` 均以字符串承载单个引用，以其列表承载多个引用。XSD 没有用模式限制端点写法或 `$` 的位置。[MS-OI29500 §2.1.1090](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/fe7f7a7d-5ec7-41f8-8631-3ac7884f0883) 要求单格或由两个单元格端点构成的区域。
+
+- [保护区域、忽略错误](extra-blocks.md)及[数据验证](hyperlinks-dv-tables.md)的 `sqref` 必填，分别见 §18.3.1.71、§18.3.1.50、§18.3.1.32。条件格式和模拟分析方案的列表见 §18.3.1.18、§18.3.1.76。
+- 合并计算来源、超链接和合并区域的 `ref` 分别见 §18.3.1.30、§18.3.1.47、§18.3.1.54。[工作表使用范围](dimension.md)另有明确的正文限制。
 
 ## Excel for Mac 16.115.3（16.115.26112915）实测
 
@@ -21,8 +24,6 @@ Excel for Mac 读取保护区域、标准数据验证和忽略错误的 `sqref` 
 保存前通过 AppleScript 读取各单元格的 `validation.formula1`。整列规则在 B1、B2、B1048576 返回 0，在 A1、C2 返回 missing value。整行规则在 A3、XFD5 返回 0，在 B2、A6 返回 missing value。
 
 ## Excel for Mac 16.118.1（16.118.26121929）实测
-
-[ECMA-376 第四版](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §18.18.76 将 `ST_Sqref` 定义为 `ST_Ref` 列表。以下还涉及 §18.3.1.18、§18.3.1.76 的列表和 §18.3.1.30、§18.3.1.47、§18.3.1.54 的单个区域。XSD 没有用模式限制 `$` 的位置。[工作表使用范围](dimension.md)另有明确的正文限制。
 
 每个对照和变体均为独立的 Transitional 副本。除合并区域、数据验证用 `xl/worksheets/sheet2.xml` 外，均用 `xl/worksheets/sheet1.xml`。取第一个同名元素，先确认对照能保留，再只改目标属性。以下各例均无修复提示。打开后读取所在工作表的已用区域，重存、关闭并核对 XML。各变体与相应对照读数一致。
 

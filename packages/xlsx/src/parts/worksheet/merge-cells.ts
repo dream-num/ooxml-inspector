@@ -11,7 +11,7 @@ import { warnWorksheetRef } from './ref.js';
  * @public
  */
 export interface MergeCell {
-    /** 文件声明的区域引用原文。 */
+    /** 文件声明的区域引用原文。单行简写或绝对标记记录 INVALID_VALUE。 */
     readonly ref: string;
 }
 

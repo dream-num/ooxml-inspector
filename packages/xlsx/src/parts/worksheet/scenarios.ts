@@ -17,7 +17,7 @@ export interface Scenarios {
     readonly current: number | undefined;
     /** 上次显示的方案索引，从 0 开始。 */
     readonly show: number | undefined;
-    /** 方案摘要使用的结果区域引用原文。 */
+    /** 方案摘要使用的结果区域引用原文。含整行、整列简写或绝对标记时记录一次 INVALID_VALUE。 */
     readonly sqref: string | undefined;
     readonly items: readonly Scenario[];
 }

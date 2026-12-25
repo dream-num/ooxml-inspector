@@ -10,7 +10,7 @@ import { warnWorksheetRef } from './ref.js';
  * @public
  */
 export interface SheetDimension {
-    /** 文件声明的区域引用原文。 */
+    /** 文件声明的区域引用原文。整行或整列简写记录 INVALID_VALUE。 */
     readonly ref: string;
 }
 

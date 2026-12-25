@@ -13,7 +13,7 @@ import { warnWorksheetRef } from './ref.js';
  * @public
  */
 export interface Hyperlink {
-    /** 文件声明的区域引用原文（对应 `ST_Ref` 属性 `ref`）。 */
+    /** 文件声明的区域引用原文（对应 `ST_Ref` 属性 `ref`）。整行、整列简写或绝对标记记录 INVALID_VALUE。 */
     readonly ref: string;
     /** 超链接自身的修订标识（xr:uid），独立于关系编号。 */
     readonly uid: string | undefined;
