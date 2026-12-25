@@ -64,6 +64,10 @@ flowchart TB
 | `xl/threadedComments/threadedComment*.xml` | `ThreadedCommentsPart` | `ws.parts.threadedComments()` | 首次线程批注查询；按路径复用 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/persons/person.xml` | `PersonsPart` | `wb.parts.persons()` | 首次人员或线程批注查询；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/metadata.xml` | `MetadataPart` | `wb.parts.metadata()` | 首次调用或 `FCell.formula()` 查 `cm > 0`；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
+| `xl/richData/rdrichvalue.xml` | `RichValueDataPart` | `wb.parts.richValueData()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/rdrichvaluestructure.xml` | `RichValueStructurePart` | `wb.parts.richValueStructure()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/rdRichValueTypes.xml` | `RichValueTypesPart` | `wb.parts.richValueTypes()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
+| `xl/richData/richValueRel.xml` | `RichValueRelsPart` | `wb.parts.richValueRels()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
 | `xl/calcChain.xml` | `CalcChainPart` | `wb.parts.calcChain()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/externalLinks/externalLink*.xml` | `ExternalLinkPart` | `wb.parts.externalLinks()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/ctrlProps/ctrlProp*.xml` | `FormControlPropertiesPart` | `ws.parts.formControlProperties(rId?)` | 按需沿控件关系加载；按路径复用 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md) |

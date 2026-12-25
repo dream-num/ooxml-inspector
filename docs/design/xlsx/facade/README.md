@@ -70,6 +70,10 @@ export interface WorkbookParts {
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
     chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
     metadata(): MetadataPart | undefined;
+    richValueData(): RichValueDataPart | undefined;
+    richValueStructure(): RichValueStructurePart | undefined;
+    richValueTypes(): RichValueTypesPart | undefined;
+    richValueRels(): RichValueRelsPart | undefined;
     calcChain(): CalcChainPart | undefined;
     connections(): ConnectionsPart | undefined;
     xmlMaps(): XmlMapsPart | undefined;
