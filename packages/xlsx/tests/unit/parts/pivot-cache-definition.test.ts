@@ -1640,6 +1640,12 @@ describe('OLAP 元组缓存与计算成员', () => {
             member(standard, ext(payload(id15, x14))),
             member(standard, ext(payload(id15, x15, 'numberFormat="unknown"'))),
             member(standard, ext(`<ext uri="${id14}"/>`)),
+            ...['rowCount="-1"', 'columnCount="4294967296"'].map((attrs) =>
+                member(
+                    'set="1"',
+                    ext(payload(id14, x14, '', `<tupleSet ${attrs}>${headers}${rows}</tupleSet>`)),
+                ),
+            ),
             ...badGrid.map((g) =>
                 member('set="1"', ext(payload(id14, x14, '', `<tupleSet>${g}</tupleSet>`))),
             ),

@@ -4455,21 +4455,22 @@ describe('Excel 透视缓存定义', () => {
         const key = 'xl/pivotCache/pivotCacheDefinition1.xml';
         const xml = files[key];
         assert.isDefined(xml);
-        const read = (name: string) => {
+        const open = (name: string) => {
             files[key] = strToU8(
                 strFromU8(xml).replace(
                     '</cacheFields>',
                     `</cacheFields><tupleCache><serverFormats><serverFormat culture="zh-CN" ${name}="0"/></serverFormats></tupleCache>`,
                 ),
             );
-            return openWorkbook(zipSync(files)).parts.pivotCacheDefinition(0);
+            return openWorkbook(zipSync(files));
         };
-        const part = read('format');
+        const part = open('format').parts.pivotCacheDefinition(0);
         expect(part?.tupleCacheData?.serverFormats?.items).toEqual([
             { culture: 'zh-CN', format: '0' },
         ]);
         expect(part?.diagnostics).toEqual([]);
-        expect(() => read('unbound:format')).toThrowError(
+        const invalid = open('unbound:format');
+        expect(() => invalid.parts.pivotCacheDefinition(0)).toThrowError(
             expect.objectContaining({ code: 'MALFORMED_XML' }),
         );
     });
