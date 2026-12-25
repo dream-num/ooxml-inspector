@@ -136,12 +136,11 @@ on hasModalDialog(procName)
                 end try
                 if wsub is not "AXStandardWindow" then
                     set isMainChrome to false
-                    try
-                        if (count of toolbars of w) > 0 then set isMainChrome to true
-                    end try
-                    try
-                        if (count of splitter groups of w) > 0 then set isMainChrome to true
-                    end try
+                    if wsub is "AXDialog" and wtitle is "" then
+                        try
+                            if (count of toolbars of w) > 0 and (count of splitter groups of w) > 0 then set isMainChrome to true
+                        end try
+                    end if
                     if (not isMainChrome) and (wsub is "AXDialog" or wsub is "AXSystemDialog" or wsub is "AXSheet" or wtitle is procName or wtitle contains "警告" or wtitle contains "Alert" or wtitle contains "密码" or wtitle contains "Password") then
                         return true
                     end if
