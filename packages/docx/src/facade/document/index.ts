@@ -41,8 +41,10 @@ import type { BodyBlock } from '../../parts/shared/block.js';
 import type { WordDrawingItem, WordGraphic } from '../../parts/shared/drawing.js';
 import type { ParagraphContent } from '../../parts/shared/paragraph.js';
 import type { RunContent } from '../../parts/shared/run.js';
+import type { SectionProperties } from '../../parts/shared/section-props.js';
 import { parseStylesPart } from '../../parts/styles/index.js';
 import type { StylesPart } from '../../parts/styles/model.js';
+import { type FBodyBlock, type FParagraph, type FTable, wrapBlocks } from './blocks.js';
 
 /**
  * {@link openDocument} 与 {@link FDocument.open} 的 OPC 打开选项。
@@ -188,6 +190,29 @@ function graphicTargets<T>(
     };
 }
 
+type HeaderFooterType = SectionProperties['headerReferences'][number]['type'];
+
+/** 单节显式声明的属性和页眉页脚引用，不应用页别开关或跨节继承。 @public */
+export class FSection {
+    /** @internal */
+    constructor(
+        readonly partModel: SectionProperties,
+        private readonly parts: DocumentParts,
+    ) {}
+
+    /** 加载本节首条匹配的页眉，无对应声明时返回 undefined。 */
+    header(type: HeaderFooterType = 'default'): HeaderPart | undefined {
+        const ref = this.partModel.headerReferences.find((entry) => entry.type === type);
+        return ref && this.parts.header(ref.rId);
+    }
+
+    /** 加载本节首条匹配的页脚，无对应声明时返回 undefined。 */
+    footer(type: HeaderFooterType = 'default'): FooterPart | undefined {
+        const ref = this.partModel.footerReferences.find((entry) => entry.type === type);
+        return ref && this.parts.footer(ref.rId);
+    }
+}
+
 /**
  * Word 文档只读门面。打开时定位并解析主文档。
  * @public
@@ -197,6 +222,11 @@ export class FDocument {
     readonly rawPackage: Package;
     readonly rawPart: Part;
     private readonly store = new PartStore();
+    private readonly strict: boolean;
+    private cachedBlocks?: readonly FBodyBlock[];
+    private cachedParagraphs?: readonly FParagraph[];
+    private cachedTables?: readonly FTable[];
+    private cachedSections?: readonly FSection[];
 
     private constructor(pkg: Package) {
         this.rawPackage = pkg;
@@ -206,6 +236,7 @@ export class FDocument {
             parseDocumentPart,
             (result) => result.document,
         );
+        this.strict = relNs === OFFICE_REL_STRICT_NS;
         const embeddedImage = (source: Part, rId: string) => {
             if (pkg.part(source.path) !== source)
                 throw relationshipError(
@@ -348,6 +379,46 @@ export class FDocument {
 
     static open(bytes: Uint8Array, options?: OpenDocumentOptions): FDocument {
         return new FDocument(openPackage(bytes, options));
+    }
+
+    /** 按文档顺序返回正文直属段落与表格，无正文时返回空数组。 */
+    blocks(): readonly FBodyBlock[] {
+        this.cachedBlocks ??= wrapBlocks(this.parts.document.body?.blocks ?? [], this.strict);
+        return this.cachedBlocks;
+    }
+
+    /** 正文直属段落，与 blocks() 共享实例。 */
+    paragraphs(): readonly FParagraph[] {
+        this.cachedParagraphs ??= this.blocks().filter((block) => block.kind === 'paragraph');
+        return this.cachedParagraphs;
+    }
+
+    /** 正文直属表格，与 blocks() 共享实例。 */
+    tables(): readonly FTable[] {
+        this.cachedTables ??= this.blocks().filter((block) => block.kind === 'table');
+        return this.cachedTables;
+    }
+
+    /** 先收集正文直属段落内的节属性，再追加正文末节。只返回显式声明。 */
+    sections(): readonly FSection[] {
+        if (this.cachedSections) return this.cachedSections;
+        const body = this.parts.document.body;
+        const sections: FSection[] = [];
+        for (const block of body?.blocks ?? []) {
+            if (block.type !== 'paragraph') continue;
+            const section = block.paragraph.pPr?.sectPr;
+            if (section) sections.push(new FSection(section, this.parts));
+        }
+        if (body?.sectPr) sections.push(new FSection(body.sectPr, this.parts));
+        this.cachedSections = sections;
+        return sections;
+    }
+
+    /** 以换行符连接正文直属段落文本，跳过表格，不求值域或计算编号。 */
+    text(): string {
+        return this.paragraphs()
+            .map((p) => p.text())
+            .join('\n');
     }
 
     /** 只聚合已加载 Part 的诊断。 */

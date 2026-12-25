@@ -163,7 +163,9 @@ export type {
 export { DocxError } from './errors.js';
 export type { DocxErrorCode, DocxErrorOptions } from './errors.js';
 export type { XmlPartModel } from './common/namespace.js';
-export { FDocument, openDocument } from './facade/document/index.js';
+export { FParagraph, FTable, FTableCell, FTableRow } from './facade/document/blocks.js';
+export type { FBodyBlock } from './facade/document/blocks.js';
+export { FDocument, FSection, openDocument } from './facade/document/index.js';
 export type { DocumentParts, OpenDocumentOptions } from './facade/document/index.js';
 export type {
     DocumentBody,

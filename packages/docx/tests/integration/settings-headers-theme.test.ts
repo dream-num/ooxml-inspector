@@ -244,3 +244,93 @@ describe('从主文档按需读取设置、页眉页脚和主题', () => {
         });
     });
 });
+
+describe('分节门面', () => {
+    it.each([word, strictWord])('按页别读取本节显式引用，不检查开关或继承上一节 %s', (ns) => {
+        const types = ['default', 'first', 'even'] as const;
+        const files: Record<string, string> = {
+            [paths.settings]: `<w:settings xmlns:w="${ns}"><w:evenAndOddHeaders w:val="0"/></w:settings>`,
+        };
+        let rels = rel('settings', ns);
+        let refs = '';
+        for (const type of types) {
+            for (const kind of ['header', 'footer'] as const) {
+                const id = kind + type;
+                const tag = kind === 'header' ? 'hdr' : 'ftr';
+                refs += `<w:${kind}Reference w:type="${type}" r:id="${id}"/>`;
+                rels += rel(kind, ns, id, `../data/${id}.xml`);
+                files[`data/${id}.xml`] = `<w:${tag} xmlns:w="${ns}"/>`;
+            }
+        }
+        const doc = open(
+            rels,
+            files,
+            ns,
+            `<w:p><w:pPr><w:sectPr>${refs}<w:titlePg w:val="0"/></w:sectPr></w:pPr></w:p><w:sectPr/>`,
+        );
+        const settings = vi.spyOn(doc.parts, 'settings');
+        const [section, last] = doc.sections();
+        if (!section || !last) throw new Error('缺少分节');
+        expect(section.header()?.path).toBe('/data/headerdefault.xml');
+        expect(section.footer()?.path).toBe('/data/footerdefault.xml');
+        for (const type of types) {
+            expect(section.header(type)).toBe(doc.parts.header(`header${type}`));
+            expect(section.footer(type)).toBe(doc.parts.footer(`footer${type}`));
+            expect(last.header(type)).toBeUndefined();
+            expect(last.footer(type)).toBeUndefined();
+        }
+        expect(settings).not.toHaveBeenCalled();
+    });
+
+    it('只解引用首个匹配项，缺少默认页别时不改选其他页别', () => {
+        const doc = open(
+            rel('header') + rel('footer'),
+            targets(word),
+            word,
+            `<w:sectPr>
+            <w:headerReference w:type="even" r:id="header"/><w:headerReference w:type="even" r:id="bad"/>
+            <w:footerReference w:type="first" r:id="footer"/><w:footerReference w:type="first" r:id="bad"/>
+        </w:sectPr>`,
+        );
+        const section = doc.sections()[0];
+        if (!section) throw new Error('缺少末节');
+        expect(section.header()).toBeUndefined();
+        expect(section.footer()).toBeUndefined();
+        expect(section.header('even')).toBe(doc.parts.header('header'));
+        expect(section.footer('first')).toBe(doc.parts.footer('footer'));
+    });
+
+    it.each([word, strictWord])('访问时才检查关系，首条损坏时抛错且不改选后续引用 %s', (ns) => {
+        const doc = open(
+            rel('header', ns) + rel('footer', ns) + rel('footer', ns, 'dangling', 'missing.xml'),
+            targets(ns),
+            ns,
+            `<w:sectPr>
+                <w:headerReference w:type="default" r:id="missing"/>
+                <w:headerReference w:type="default" r:id="header"/>
+                <w:footerReference w:type="even" r:id="dangling"/>
+                <w:footerReference w:type="default" r:id="footer"/>
+            </w:sectPr>`,
+        );
+        const section = doc.sections()[0];
+        if (!section) throw new Error('缺少末节');
+        expect(section.header('first')).toBeUndefined();
+        expect(section.footer()).toBe(doc.parts.footer('footer'));
+        for (let i = 0; i < 2; i++) {
+            expect(() => section.header()).toThrowError(
+                expect.objectContaining({
+                    name: 'DocxError',
+                    code: 'INVALID_HEADER',
+                    path: `/${main}`,
+                }),
+            );
+            expect(() => section.footer('even')).toThrowError(
+                expect.objectContaining({
+                    name: 'DocxError',
+                    code: 'INVALID_FOOTER',
+                    path: '/custom/missing.xml',
+                }),
+            );
+        }
+    });
+});
