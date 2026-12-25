@@ -767,11 +767,13 @@ export class FWorkbook {
     }
 
     /**
-     * 聚合截至当前已加载并缓存的全部 XML Part 的非致命诊断（按首次加载顺序，按 `part.path` 去重）。
+     * 先按归档顺序汇总 OPC 关系诊断，再按首次加载顺序汇总已缓存的 XML Part 诊断（按 `part.path` 去重）。
      * 不触发未访问 Part 的按需解析。
      */
     diagnostics(): readonly PartDiagnostic[] {
-        return this.store.diagnostics();
+        const opc = this.rawPackage.diagnostics();
+        const parts = this.store.diagnostics();
+        return opc.length === 0 ? parts : opc.concat(parts);
     }
 
     /** 便捷返回纯文本共享字符串数组（排除 `<rPh>` 东亚注音；不含 `sharedStrings.xml` 时为空数组）。 */

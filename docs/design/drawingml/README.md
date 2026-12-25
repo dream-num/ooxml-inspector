@@ -13,7 +13,7 @@
 | 独立 DrawingML Part 解析：`parseThemePart()`（`a:theme`）、`parseThemeOverridePart()`（`a:themeOverride`）、`parseTableStylesPart()`（`a:tblStyleLst`）、`parseDiagramDataPart()`（`dgm:dataModel`）、`parseDiagramDrawingPart()`（`dsp:drawing`）、`parseDiagramLayoutPart()`（`dgm:layoutDef`）、`parseDiagramColorsPart()`（`dgm:colorsDef`）、`parseDiagramQuickStylePart()`（`dgm:styleDef`）、`parseChartDrawingPart()`（`c:userShapes`）、`parseChartPart()`（`c:chartSpace`）、`parseChartExPart()`（`cx:chartSpace`）、`parseChartStylePart()`（`cs:chartStyle`）、`parseChartColorStylePart()`（`cs:colorStyle`） | 各格式专属宿主与锚点：`xdr:wsDr`（Excel）、`wp:`（Word）、`p:`（PPT） |
 | 宿主无关的 `a:` 子树流式读取器：`readDrawingColor`、`xfrm`、`spPr`、`blipFill`、`txBody`、`lstStyle` 等 | 格式专属映射与 Facade：Excel `StyleColor.theme` 0–11 映射、主题色计算、画布对象门面 |
 | 错误类型 `DrawingMlError`（`INVALID_THEME` / `INVALID_DRAWING` / `INVALID_CHART`）与纯文本辅助 `drawingTextBodyToPlainText` | 格式包按需重导出返回值涉及的纯数据类型、`DrawingMlError` 与 `drawingTextBodyToPlainText` |
-| 跨格式共享 Part 诊断与缓存基础设施：`PartDiagnostic` / `PartDiagnosticCode`、`PartParseContext`、`PartStore`（保持 `@ooxml-inspector/opc` 格式无关） | 各格式包通过 `createXmlPartBase` 复用并对外重导出 `PartDiagnostic` / `PartDiagnosticCode` 与顶层只读 `diagnostics()` 聚合 |
+| 跨格式共享诊断上下文 `PartParseContext` 与缓存 `PartStore`，重导出 OPC 诊断类型 | 各格式包通过 `createXmlPartBase` 复用并对外重导出 `PartDiagnostic` / `PartDiagnosticCode` 与顶层只读 `diagnostics()` 聚合 |
 
 依赖方向严格单向：`@ooxml-inspector/drawingml` 仅依赖 `@ooxml-inspector/xml` 与 `@ooxml-inspector/opc`，不含任何 SpreadsheetML / WordprocessingML / PresentationML 业务概念。
 
@@ -40,7 +40,7 @@
 以下通则适用于本包全部 Part Model 与共享读取器，子专题文档不再逐条重复（完整公开类型与字段以 `dist/*.d.ts` 为单一事实源）：
 
 - **忠实声明与零跨 Part 推导**：可选属性与单个可选子元素省略时为 `undefined`；不查主题样式矩阵、不合并效果/颜色变体、不解析关系目标或推导渲染坐标。
-- **扩展、诊断与按需 XML Tree**：独立 Part 实现 `DrawingMlPartModel`（`path`、`rawPart`、`diagnostics: readonly PartDiagnostic[]` 与懒解析缓存的 `xmlDocument()`），共享 `PartDiagnostic` / `PartDiagnosticCode` 类型由本包定义并供格式包重导出。`PartParseContext.warn(code, message, detail?)` 绑定当前 Part 路径，按[统一诊断约定](../architecture.md#part-model-校验宽严分级)记录 `element`、`attribute` 与 `rawValue`。已建模 `<extLst>` 分支按 URI 匹配（GUID 类 URI 忽略大小写匹配并保留原文）；未建模扩展以 `UnknownDrawingExtension`（含独立 `XmlNode`）无损保留，允许真实 Excel 写出的零子元素自闭合 `<ext uri="..."/>`。
+- **扩展、诊断与按需 XML Tree**：独立 Part 实现 `DrawingMlPartModel`（`path`、`rawPart`、`diagnostics: readonly PartDiagnostic[]` 与懒解析缓存的 `xmlDocument()`），共享 `PartDiagnostic` / `PartDiagnosticCode` 类型由 `@ooxml-inspector/opc` 定义，本包和格式包均重导出。`PartParseContext.warn(code, message, detail?)` 绑定当前 Part 路径，按[统一诊断约定](../architecture.md#part-model-校验宽严分级)记录 `element`、`attribute` 与 `rawValue`。已建模 `<extLst>` 分支按 URI 匹配（GUID 类 URI 忽略大小写匹配并保留原文）；未建模扩展以 `UnknownDrawingExtension`（含独立 `XmlNode`）无损保留，允许真实 Excel 写出的零子元素自闭合 `<ext uri="..."/>`。
 - **错误边界**：
   - 结构、顺序、互斥、必填项或词法范围违规立即抛出 `DrawingMlError`（`INVALID_THEME` / `INVALID_DRAWING` / `INVALID_CHART`）。
   - `parseDiagramDataPart`、`parseDiagramDrawingPart`、`parseDiagramLayoutPart`、`parseDiagramColorsPart`、`parseDiagramQuickStylePart`、`parseTableStylesPart`、`parseChartDrawingPart`、`parseChartPart`、`parseChartExPart`、`parseChartStylePart`、`parseChartColorStylePart` 与共享 `a:` 读取器遇到畸形 XML 或非法 UTF-8 时原样透出 `XmlError`；`parseThemePart` 与 `parseThemeOverridePart` 会将 XML 语法错误包装为 `DrawingMlError('INVALID_THEME', ..., { cause })`。

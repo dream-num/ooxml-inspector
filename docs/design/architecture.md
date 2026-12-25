@@ -54,7 +54,7 @@ flowchart TB
 
 - **底层基础层**：
   - `@ooxml-inspector/xml`：全仓库唯一的 XML 读取底座，基于 `saxes` 提供**零树同步流式游标（`readXml` / `readXmlBytes`、`XmlReader`）**作为主路径，同时提供按需构建的只读树 `XmlDocument` / `XmlNode` 给 Part 级 `xmlDocument()` 与独立 XML 检查使用，详见 [xml.md](./xml.md)。
-  - `@ooxml-inspector/opc`：严格遵循 ECMA-376 Part 2 的纯 OPC 容器包，使用 `@ooxml-inspector/xml` 流式解析 `[Content_Types].xml` 与 `.rels`，格式中立，详见 [opc.md](./opc.md)。
+  - `@ooxml-inspector/opc`：基于 ECMA-376 Part 2 的纯 OPC 容器包，使用 `@ooxml-inspector/xml` 流式解析 `[Content_Types].xml` 与 `.rels`，格式中立，详见 [opc.md](./opc.md)。
   - `@ooxml-inspector/formula`：零运行时依赖的纯 TypeScript SpreadsheetML 公式基础包，提供无损 A1 词法扫描、只读 AST 解析与无损引用偏移，详见 [formula.md](./formula.md)。
 - **跨格式内部共享层**：
   - 跨文档共享的 Office 子规范（如 DrawingML 与 Part 3 MCE）按标准拆为内部共享包，避免混入基础层或单个格式包；终端用户只通过格式包或 `ooxml-inspector` 访问，不直接依赖共享层。
@@ -133,6 +133,10 @@ Part Model 默认保留原始声明。可选标量属性和单个可选子元素
 | **4. 底层畸形或 Office 弹窗修复** | 畸形 XML、损坏 ZIP、路径穿越、未绑定命名空间前缀等，或桌面 Office 实测拒收或弹出修复对话框 | 保持 fail-fast，不静默放宽 | 记录复现输入与 Office 拒收结果 |
 
 调研阶段优先以桌面 Office 实测定界，受限时在 `docs/research/` 显式标注 `未实测` 及原因；缺少桌面 Office 弹窗实测证据时，按第 2 级取相关规范中较宽松的合法口径，待补齐实测后再按第 3/4 级调整。
+
+`@ooxml-inspector/opc` 定义格式无关的 `PartDiagnostic` 与 `PartDiagnosticCode`，由 DrawingML 和各格式包重导出。解析上下文与业务 Part 缓存仍由 DrawingML 提供。
+
+第 3 级的[关系声明例外](./opc.md)适用于所有 OPC 包。缺失或空的 `Id` / `Target` 无法形成可导航的关系，按属性记录诊断并在关系图中跳过该声明，原始 XML 保留。`Package.diagnostics()` 按归档顺序汇总全部 `.rels` 诊断。`wb.diagnostics()` 与 `pres.diagnostics()` 先返回这组诊断，再按首次加载顺序汇总业务 Part 诊断。
 
 第 3 级的 `PartDiagnosticCode` 跨格式按 XSD 约束分为五类：`MISSING_REQUIRED_ATTRIBUTE`（缺少必填属性）、`OUT_OF_ORDER_ELEMENT`（元素乱序）、`UNEXPECTED_ELEMENT`（不允许出现的元素）、`CONFLICTING_ELEMENTS`（互斥元素并存）、`INVALID_VALUE`（属性值或元素文本违反词法、枚举等约束）。
 

@@ -109,6 +109,36 @@ describe('Package & Part', () => {
         expect(image1?.bytes()).toEqual(fakePng);
     });
 
+    it('按归档顺序聚合包根、业务 Part 与孤儿关系诊断，跳过的关系不参与导航', () => {
+        const pkg = openPackage(
+            zipSync({
+                '[Content_Types].xml': strToU8(`<Types xmlns="${CT_NS}"/>`),
+                '_rels/.rels': strToU8(`<Relationships xmlns="${REL_NS}">
+                <Relationship Type="${OFFICE_DOC_REL}" Target="xl/workbook.xml"/>
+                <Relationship Id="main" Type="${OFFICE_DOC_REL}" Target="xl/workbook.xml"/>
+            </Relationships>`),
+                'xl/workbook.xml': strToU8('<workbook/>'),
+                'xl/_rels/workbook.xml.rels': strToU8(`<Relationships xmlns="${REL_NS}">
+                <Relationship Id="sheet" Type="${WORKSHEET_REL}"/>
+            </Relationships>`),
+                'xl/_rels/orphan.xml.rels': strToU8(`<Relationships xmlns="${REL_NS}">
+                <Relationship Type="${IMAGE_REL}"/>
+            </Relationships>`),
+            }),
+        );
+        const book = pkg.resolveRel('main');
+        expect(pkg.relatedParts()).toEqual([book]);
+        expect(book?.relationships()).toEqual([]);
+        expect(book?.resolveRelTarget('sheet')).toBeUndefined();
+        expect(pkg.diagnostics().map((d) => [d.path, d.attribute])).toEqual([
+            ['/_rels/.rels', 'Id'],
+            ['/xl/_rels/workbook.xml.rels', 'Target'],
+            ['/xl/_rels/orphan.xml.rels', 'Id'],
+            ['/xl/_rels/orphan.xml.rels', 'Target'],
+        ]);
+        expect(pkg.diagnostics()).toEqual(pkg.relationshipsParts().flatMap((r) => r.diagnostics));
+    });
+
     it('exposes dangling internal relationships without failing openPackage', () => {
         const archive = zipSync({
             '[Content_Types].xml': strToU8(
@@ -186,6 +216,7 @@ describe('Package & Part', () => {
         });
 
         const pkg = openPackage(archive);
+        expect(pkg.diagnostics()).toEqual([]);
         expect(pkg.relationships()).toEqual([]);
         expect(pkg.part('/hello.txt')?.text()).toBe('hi');
         expect(pkg.part('/hello.txt')?.relationships()).toEqual([]);

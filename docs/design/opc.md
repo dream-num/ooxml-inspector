@@ -1,6 +1,6 @@
 # `@ooxml-inspector/opc` 模块设计
 
-`@ooxml-inspector/opc` 是严格遵循 **ECMA-376 Part 2（Open Packaging Conventions，OPC）** 的只读容器包，完全格式中立，可用于 `.xlsx`、`.docx`、`.pptx` 以及任意标准 OPC 包（如 `.3mf`、`.nupkg`）。
+`@ooxml-inspector/opc` 是基于 **ECMA-376 Part 2（Open Packaging Conventions，OPC）** 的只读容器包，完全格式中立，可用于 `.xlsx`、`.docx`、`.pptx` 以及任意标准 OPC 包（如 `.3mf`、`.nupkg`）。
 
 整体架构位置见 [architecture.md](./architecture.md)，规范术语见 [CONTEXT.md](../../CONTEXT.md)。
 
@@ -10,7 +10,7 @@
 - **ZIP 解包与安全检查**：打开时通过 `fflate.unzipSync` 同步解包入内存，在解压前拦截路径穿越、重复条目、不支持的压缩算法与体积超限。
 - **OPC Part 寻址与路径规范化**：统一前导 `/` 的 POSIX 路径、消解 `.` 与 `..`、按 ASCII 大小写不敏感匹配。
 - **`[Content_Types].xml` 忠实解析**：通过 `@ooxml-inspector/xml` 的 `readXmlBytes` 忠实保留全部 `<Default>` 与 `<Override>` 的原始属性值与文档顺序，提供按 Override 优先于 Default 的 `resolve(partPath)` 查询与按需懒解析的 `xmlDocument(): XmlDocument`。
-- **`.rels` 忠实解析**：通过 `readXmlBytes` 解析归档内的全部 `.rels` 文件（含包级根关系 `/_rels/.rels`、各业务 Part 关系与孤儿 `.rels`），每份 `.rels` 对应一个 `Relationships` 对象（提供按需 `xmlDocument(): XmlDocument`）；单条 `Relationship` 1:1 保留 XML 4 个原始属性（省略 `TargetMode` 时为 `undefined`），目标路径解析由 `Package` / `Part` 的寻址方法完成。
+- **`.rels` 忠实解析**：通过 `readXmlBytes` 解析归档内的全部 `.rels` 文件（含包级根关系 `/_rels/.rels`、各业务 Part 关系与孤儿 `.rels`），每份 `.rels` 对应一个 `Relationships` 对象（提供 `diagnostics` 与按需 `xmlDocument(): XmlDocument`）；单条 `Relationship` 1:1 保留 XML 4 个原始属性（省略 `TargetMode` 时为 `undefined`），目标路径解析由 `Package` / `Part` 的寻址方法完成。
 - **核心属性 Part（`docProps/core.xml`）忠实解析**：按 ECMA-376 Part 2 §11 通过 `Package.coreProperties()` 按需流式解析 15 个核心属性（`cp:*`、`dc:*`、`dcterms:*`）并提供按需 `xmlDocument(): XmlDocument`（`<cp:keywords>` 聚合文本提供便捷读取；如需检查罕见的多语种混合 `<cp:value xml:lang="...">` 边界，直接访问 `xmlDocument()`）。
 - **原始内容读取**：提供 `Part.bytes()` 与 `Part.text()`，以及面向底层 ZIP 条目的 `Package.entries()` / `Package.entry(path)`。
 
@@ -45,6 +45,7 @@ flowchart LR
 
 | 模块 | 职责 | 外部依赖 |
 | --- | --- | --- |
+| `src/diagnostics.ts` | 格式无关的 `PartDiagnostic` 与 `PartDiagnosticCode` 类型，供 OPC 和上层共用 | 无 |
 | `src/errors.ts` | `OpcError` 及错误码定义 | 无 |
 | `src/path.ts` | OPC Part 路径规范化、合法性检查、`.rels` 路径推导、相对/绝对 `Target` 解析 | 无 |
 | `src/zip.ts` | 通过 `fflate.unzipSync` 及其 `filter` 回调同步解包入内存，跳过目录占位项并拦截重复条目、路径穿越、非法压缩方式与体积超限 | `fflate` |
@@ -69,10 +70,14 @@ flowchart LR
 
 ### 4.3 `[Content_Types].xml` 与 `.rels`（`src/content-types.ts`、`src/relationships.ts`）
 - **`[Content_Types].xml`**：根元素必须为命名空间 `http://schemas.openxmlformats.org/package/2006/content-types` 的 `<Types>`，子元素仅允许无嵌套子元素的 `<Default>` 与 `<Override>`，遇到未知元素或非法嵌套抛出 `OpcError('INVALID_CONTENT_TYPES')`。`defaults` 与 `overrides` 按 XML 文档顺序原样保留原始 `Extension` 大小写与 `PartName` 文本；内部按 ASCII 小写去重校验并支持 `resolve(partPath)`（`<Override>` 优先于 `<Default>`）。
-- **`.rels`**：根元素必须为命名空间 `http://schemas.openxmlformats.org/package/2006/relationships` 的 `<Relationships>`，子元素仅允许无嵌套子元素的 `<Relationship>`，遇到未知元素或非法嵌套抛出 `OpcError('INVALID_RELS')`；同一 `.rels` 内出现重复 `Id` 抛出 `OpcError('DUPLICATE_RELATIONSHIP_ID')`。
+- **`.rels`**：根元素必须为命名空间 `http://schemas.openxmlformats.org/package/2006/relationships` 的 `<Relationships>`，子元素仅允许无嵌套子元素的 `<Relationship>`，遇到未知元素或非法嵌套抛出 `OpcError('INVALID_RELS')`；同一 `.rels` 内出现重复的非空 `Id` 抛出 `OpcError('DUPLICATE_RELATIONSHIP_ID')`。
+- **不完整的关系声明**：依据[规范与 Excel 打开记录](../research/opc/relationships.md)，按[第 3 级](./architecture.md#part-model-校验宽严分级)处理。对所有关系类型，若 `Id` 或 `Target` 缺失或为空串，跳过该条关系，不补造标识符或目标。`Relationships.relationships` 和按 ID 查找均只返回完整声明，原始声明仍可通过 `xmlDocument()` 核对。
+  - `Relationships.diagnostics` 按文档顺序为每个缺失或空属性记录一条 `MISSING_REQUIRED_ATTRIBUTE`，`path` 为该 `.rels` 的规范化路径，`element` 为 `Relationship`。两项同时缺失时先记 `Id` 再记 `Target`。缺失时省略 `rawValue`，显式空串保留 `rawValue: ''`。
+  - 跳过声明前仍检查 `Type` 非空、`TargetMode` 枚举、子元素和非空内部目标路径。非空 `Id` 即使缺少目标也参与重复检查。上层按需解引用时，引用被跳过的关系与引用不存在的关系遵循相同错误边界。
+  - `Package.diagnostics()` 按归档顺序汇总打开时已解析的所有 `.rels` 诊断（含孤儿），不加载业务 Part。
 - **忠实属性与目标解析分离**：
   - `Relationship` 仅保留 XML 中的 4 个规范属性：`id`、`type`、`target`、`targetMode`（省略 `TargetMode` 属性时为 `undefined`，不自动填充 `'Internal'`）。
-  - `Package.open` 打开归档时解析并校验全部 `.rels` 条目（含无对应业务 Part 的孤儿 `.rels`）；对每条非 `'External'` 关系按所属源端目录校验 `Target` 不会越过包根 `/`，非法路径立即抛出 `OpcError('INVALID_RELS')`。
+  - `Package.open` 打开归档时解析并校验全部 `.rels` 条目（含无对应业务 Part 的孤儿 `.rels`）；对每条非 `'External'` 关系按所属源端目录校验非空 `Target` 不会越过包根 `/`，非法路径立即抛出 `OpcError('INVALID_RELS')`。
   - 调用 `resolveRelTarget(id)` 返回内部关系的规范化 OPC 路径（外链返回 `undefined`）；调用 `resolveRel(id)` 进一步查找目标 `Part`。
 - **按需 `xmlDocument()` 的只读快照**：`ContentTypes.xmlDocument()` 与 `Relationships.xmlDocument()` 内部持有原始字节的私有快照，首次调用时解析并缓存 `XmlDocument`，不受外部修改缓冲区影响。
 
@@ -128,6 +133,7 @@ export interface Relationship {
 export interface Relationships {
     readonly path: string;
     readonly relationships: readonly Relationship[];
+    readonly diagnostics: readonly PartDiagnostic[];
     relationship(id: string): Relationship | undefined;
     /** 首次调用时按需解析并缓存该 `.rels` 文件的底层 `XmlDocument`。 */
     xmlDocument(): XmlDocument;
@@ -173,6 +179,8 @@ export class Package {
     contentTypes(): ContentTypes;
     /** 按需流式解析并缓存包级核心属性（`docProps/core.xml`；无 `core-properties` 关系时返回 `undefined`）。 */
     coreProperties(): CoreProperties | undefined;
+
+    diagnostics(): readonly PartDiagnostic[];
 
     /** 返回归档内全部 `.rels` 文件的忠实模型（按归档顺序，含孤儿 `.rels`）。 */
     relationshipsParts(): readonly Relationships[];
@@ -224,7 +232,7 @@ export interface ZipEntry {
 
 ## 6. 错误边界（fail-fast）
 
-遇到无效输入时不作容错恢复，统一抛出带错误码的 `OpcError`：
+除上述不完整关系声明外，以下错误均抛出带错误码的 `OpcError`：
 
 | `OpcError.code` | 触发条件 |
 | --- | --- |
@@ -236,8 +244,8 @@ export interface ZipEntry {
 | `DUPLICATE_ZIP_ENTRY` | 规范化后出现重复 ZIP 条目 |
 | `MISSING_CONTENT_TYPES` | 缺少 `/[Content_Types].xml` |
 | `INVALID_CONTENT_TYPES` | `[Content_Types].xml` 非法 UTF-8、XML 畸形或根节点/属性/嵌套不合法 |
-| `INVALID_RELS` | `.rels` 文件非法 UTF-8、XML 畸形、根节点/属性/嵌套不合法，或内部关系目标越过包根 `/` |
-| `DUPLICATE_RELATIONSHIP_ID` | 同一 `.rels` 内出现重复 `Id` |
+| `INVALID_RELS` | `.rels` 文件非法 UTF-8、XML 畸形、根节点或子元素非法、`Type` 缺失或为空、`TargetMode` 非法，或内部关系目标越过包根 `/` |
+| `DUPLICATE_RELATIONSHIP_ID` | 同一 `.rels` 内出现重复的非空 `Id` |
 | `INVALID_CORE_PROPERTIES` | `core-properties` 根关系多于一个、为 `External`、目标 Part 缺失，或 `core.xml` 畸形、出现重复/未知元素或非法日期 |
 | `INVALID_UTF8` | 调用 `part.text()` 时内容不是合法 UTF-8 |
 

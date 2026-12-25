@@ -47,6 +47,7 @@ if (mainDoc) {
   - `parts()` / `part(path)`：访问业务 `Part`，支持 ASCII 大小写不敏感查找（前导 `/` 可选）。
   - `contentTypes()`：忠实 `ContentTypes` 模型（`path`、原始 `defaults`、`overrides`、`resolve(partPath)` 与按需懒解析缓存的 `xmlDocument()`）。
   - `coreProperties()`：按需流式解析并缓存 ECMA-376 Part 2 §11 核心属性 `CoreProperties`（`docProps/core.xml`，含按需 `xmlDocument()`；无关系时为 `undefined`）。
+  - `diagnostics()`：按归档顺序汇总所有 `Relationships.diagnostics`，包含孤儿 `.rels`。
   - `relationshipsParts()` / `relationshipsPart(relsPath?)`：访问归档内全部 `.rels` 的忠实 `Relationships` 模型（含孤儿 `.rels`，各自提供按需 `xmlDocument()`）。
   - `relationships()` / `relationship(id)` / `resolveRelTarget(id)` / `resolveRel(id)` / `relatedParts(type?)`：访问 `/_rels/.rels` 包级根关系与目标解析。
 - `Part`：
@@ -55,6 +56,10 @@ if (mainDoc) {
   - `relationshipsPart()` / `relationships()` / `relationship(id)` / `resolveRelTarget(id)` / `resolveRel(id)` / `relatedParts(type?)`
 - `ContentTypeDefault`、`ContentTypeOverride`、`ContentTypes`、`Relationship`、`Relationships`、`RelationshipTargetMode`、`ZipEntry`、`OpenPackageOptions`：只读数据与选项类型。
 - `OpcError`、`OpcErrorCode`、`OpcErrorOptions`：面对非 ZIP、路径穿越、重复条目、缺失或非法 `[Content_Types].xml`、非法 `.rels`、重复关系 ID 或非法 UTF-8 时抛出的类型化错误。
+
+## 不完整的关系
+
+`Id` 或 `Target` 缺失或为空串时，关系图跳过该声明。`Relationships.diagnostics` 为每个受影响的属性记录一条 `MISSING_REQUIRED_ATTRIBUTE`，可通过 `xmlDocument()` 检查原始声明。诊断类型 `PartDiagnostic` 和 `PartDiagnosticCode` 由本包导出。缺失或为空的 `Type`、重复的非空 `Id`、非法 `TargetMode` 和越界内部路径仍会抛出 `OpcError`。
 
 ## 许可
 

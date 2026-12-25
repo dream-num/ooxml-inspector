@@ -12,11 +12,7 @@ export type { OpenWorkbookOptions } from '@ooxml-inspector/xlsx';
  */
 export * as pptx from '@ooxml-inspector/pptx';
 export { PptxError, openPresentation } from '@ooxml-inspector/pptx';
-export type {
-    OpenPresentationOptions,
-    PartDiagnostic,
-    PartDiagnosticCode,
-} from '@ooxml-inspector/pptx';
+export type { OpenPresentationOptions } from '@ooxml-inspector/pptx';
 
 /**
  * WordprocessingML（`.docx`）只读检查命名空间。
@@ -32,7 +28,7 @@ export type { OpenDocumentOptions } from '@ooxml-inspector/docx';
  */
 export * as opc from '@ooxml-inspector/opc';
 export { OpcError, openPackage } from '@ooxml-inspector/opc';
-export type { OpenPackageOptions } from '@ooxml-inspector/opc';
+export type { OpenPackageOptions, PartDiagnostic, PartDiagnosticCode } from '@ooxml-inspector/opc';
 
 /**
  * W3C XML 1.0 + Namespaces 流式游标与按需树只读检查命名空间。

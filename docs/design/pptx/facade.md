@@ -91,6 +91,7 @@ export class FPresentation {
     readonly rawPart: Part;
 
     static open(bytes: Uint8Array, options?: OpenPresentationOptions): FPresentation;
+    /** 先汇总 rawPackage.diagnostics()（全部 .rels，按归档顺序），再按首次加载顺序汇总已缓存业务 Part 的诊断，不触发额外解析。 */
     diagnostics(): readonly PartDiagnostic[];
     slides(): readonly FSlide[];
     slideAt(index: number): FSlide | undefined;

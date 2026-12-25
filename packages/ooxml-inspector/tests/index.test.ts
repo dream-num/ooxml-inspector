@@ -295,6 +295,10 @@ describe('ooxml-inspector foundation subpaths and error classes', () => {
         expect(OpcError).toBe(opcSubpath.OpcError);
         expectTypeOf<OpenPackageOptions>().toEqualTypeOf<opc.OpenPackageOptions>();
         expectTypeOf<OpenPackageOptions>().toEqualTypeOf<opcSubpath.OpenPackageOptions>();
+        expectTypeOf<PartDiagnostic>().toEqualTypeOf<opc.PartDiagnostic>();
+        expectTypeOf<PartDiagnosticCode>().toEqualTypeOf<opcSubpath.PartDiagnosticCode>();
+        expectTypeOf(pkg1.diagnostics()).toEqualTypeOf<readonly opcSubpath.PartDiagnostic[]>();
+        expectTypeOf<opc.Relationships['diagnostics']>().toEqualTypeOf<readonly PartDiagnostic[]>();
 
         expect(() => openPackage(new Uint8Array([0, 1, 2, 3]))).toThrow(OpcError);
         expect(() => openWorkbook(new Uint8Array([0, 1, 2, 3]))).toThrow(OpcError);

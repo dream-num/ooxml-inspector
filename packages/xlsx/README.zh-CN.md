@@ -202,7 +202,7 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 - **`OpcError`**（来自 `@ooxml-inspector/opc`）：ZIP 损坏、超出 `maxUncompressedBytes`、路径穿越或 `docProps/core.xml` 非法。
 - **`XmlError`**（来自 `@ooxml-inspector/xml`）：XML 语法错误或非法 UTF-8。
 
-已显式放行的第三方非标写法（经桌面 Excel 实测无修复弹窗打开）不会抛错，而是以 `PartDiagnostic` 记录于各 Part 的 `diagnostics` 数组，并经 `wb.diagnostics()` 只读聚合截至当前已加载的 Part 诊断（不触发未访问 Part 的解析）。
+每个 Part 的 `diagnostics` 数组以 `PartDiagnostic` 记录放行的非标准声明。`wb.diagnostics()` 先按归档顺序返回 `wb.rawPackage.diagnostics()` 中的全部 OPC 关系诊断（包括因 `Id` 或 `Target` 缺失或为空而跳过的声明），再按首次加载顺序汇总已缓存的业务 Part 诊断，不触发额外解析。
 
 ```ts
 import { DrawingMlError, openWorkbook, XlsxError } from '@ooxml-inspector/xlsx';

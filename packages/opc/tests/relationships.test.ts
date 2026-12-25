@@ -19,6 +19,7 @@ describe('parseRelationships', () => {
         bytes.fill(0);
 
         expect(part.path).toBe('/_rels/.rels');
+        expect(part.diagnostics).toEqual([]);
         expect(part.relationships).toEqual([
             {
                 id: 'rId1',
@@ -47,6 +48,48 @@ describe('parseRelationships', () => {
         expect(part.xmlDocument()).toBe(raw);
     });
 
+    it('逐项诊断缺失和空属性，仅将完整声明按原顺序加入关系图', () => {
+        const path = '/xl/_rels/workbook.xml.rels';
+        const xml = `<Relationships xmlns="${REL_NS}">
+            <Relationship Id="a" Type="urn:a" Target="a.xml"/>
+            <Relationship Type="urn:b" Target="b.xml"/>
+            <Relationship Id="c" Type="urn:c"/>
+            <Relationship Id="" Type="urn:d" Target="d.xml"/>
+            <Relationship Id="e" Type="urn:e" Target=""/>
+            <Relationship Id="f" Type="urn:f" Target="f.xml"/>
+        </Relationships>`;
+        const part = parseRelationships(strToU8(xml), path);
+        expect(part.relationships.map((rel) => rel.id)).toEqual(['a', 'f']);
+        expect(part.relationship('c')).toBeUndefined();
+        expect(part.relationship('e')).toBeUndefined();
+        expect(part.relationship('')).toBeUndefined();
+        expect(part.relationship('f')).toBe(part.relationships[1]);
+        const common = { code: 'MISSING_REQUIRED_ATTRIBUTE', path, element: 'Relationship' };
+        const id = { ...common, attribute: 'Id', message: expect.stringContaining('Id') };
+        const target = {
+            ...common,
+            attribute: 'Target',
+            message: expect.stringContaining('Target'),
+        };
+        expect(part.diagnostics).toStrictEqual([
+            id,
+            target,
+            { ...id, rawValue: '' },
+            { ...target, rawValue: '' },
+        ]);
+        expect(part.xmlDocument().root.children()).toHaveLength(6);
+    });
+
+    it.each(['', 'Target=""'])('缺少目标的声明仍须检查重复 Id（%s）', (attr) => {
+        const xml = `<Relationships xmlns="${REL_NS}">
+            <Relationship Id="rId1" Type="urn:a" ${attr}/>
+            <Relationship Id="rId1" Type="urn:b" Target="b.xml"/>
+        </Relationships>`;
+        expect(() => parseRelationships(strToU8(xml), '/_rels/.rels')).toThrowError(
+            expect.objectContaining({ code: 'DUPLICATE_RELATIONSHIP_ID', path: '/_rels/.rels' }),
+        );
+    });
+
     it('rejects duplicate Id with DUPLICATE_RELATIONSHIP_ID', () => {
         const xml = `<Relationships xmlns="${REL_NS}">
     <Relationship Id="rId1" Type="urn:a" Target="a.xml"/>
@@ -62,11 +105,17 @@ describe('parseRelationships', () => {
         }
     });
 
-    it('rejects invalid namespace, malformed XML, missing attrs, invalid TargetMode, and nested elements', () => {
+    it('拒绝根元素或命名空间错误、畸形 XML、缺少类型、非法模式、路径越界和非法嵌套', () => {
         const invalidCases = [
             '<Relationships xmlns="urn:wrong"/>',
             '<Relationships><broken>',
-            `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="urn:a"/></Relationships>`,
+            `<Wrong xmlns="${REL_NS}"/>`,
+            `<Relationships xmlns="${REL_NS}"><Relationship Type="urn:a"/></Wrong>`,
+            `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Target="a.xml"/></Relationships>`,
+            `<Relationships xmlns="${REL_NS}"><Relationship Type=""/></Relationships>`,
+            `<Relationships xmlns="${REL_NS}"><Relationship Type="urn:a" TargetMode="Other"/></Relationships>`,
+            `<Relationships xmlns="${REL_NS}"><Relationship Type="urn:a" Target="../../escape.xml"/></Relationships>`,
+            `<Relationships xmlns="${REL_NS}"><Relationship Type="urn:a"><Nested/></Relationship></Relationships>`,
             `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="urn:a" Target="a.xml" TargetMode="Other"/></Relationships>`,
             `<Relationships xmlns="${REL_NS}"><Other/></Relationships>`,
             `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="urn:a" Target="a.xml"><Nested/></Relationship></Relationships>`,
