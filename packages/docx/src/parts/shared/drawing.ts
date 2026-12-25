@@ -128,6 +128,7 @@ const V_ALIGN = ['top', 'bottom', 'center', 'inside', 'outside'] as const;
 type Position<F extends string, A extends string> = { readonly relativeFrom: F } & (
     | { readonly align: A; readonly posOffset: undefined }
     | { readonly align: undefined; readonly posOffset: number }
+    | { readonly align: undefined; readonly posOffset: undefined }
 );
 
 interface DrawingFrame extends Distances {
@@ -356,7 +357,12 @@ class DrawingReader {
             from,
         );
         let value: Position<F, A> | undefined;
-        this.children(this.wp, (child) => {
+        let hasAlternateContent = false;
+        this.r.readChildren((child) => {
+            if (child.namespace !== this.wp) {
+                if (isAlternateContent(child)) hasAlternateContent = true;
+                return;
+            }
             if (value || (child.name !== 'align' && child.name !== 'posOffset'))
                 invalid(this.host, `Unexpected <wp:${child.name}> in ${parent}`);
             const name = child.name;
@@ -375,6 +381,9 @@ class DrawingReader {
                           posOffset: integer(this.host, raw, 'posOffset', true),
                       };
         });
+        if (!value && hasAlternateContent) {
+            return { relativeFrom, align: undefined, posOffset: undefined };
+        }
         return this.required(value, 'wp:align or wp:posOffset');
     }
 

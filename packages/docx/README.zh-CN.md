@@ -64,4 +64,4 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 
 主题关系或解析错误抛出 `DrawingMlError`，错误码为 `INVALID_THEME`。OPC 与 WordprocessingML 的 XML 错误原样透出。加载失败后可重试。
 
-绘图中的 DrawingML 错误由所属 Part 的 `DocxError` 包装，原错误保留在 `cause`。图片来源或关系无效时抛出 `DocxError`（`INVALID_IMAGE`）。图表实例、关系或图表及样式、配色结构非法时抛出 `DrawingMlError`（`INVALID_CHART`）。图表 XML 语法错误原样透出为 `XmlError`。
+绘图中的 DrawingML 错误由所属 Part 的 `DocxError` 包装，原错误保留在 `cause`。图片来源或关系无效时抛出 `DocxError`（`INVALID_IMAGE`）。图表实例、关系或不可放行的图表及样式、配色结构错误抛出 `DrawingMlError`（`INVALID_CHART`），已放行的非致命偏差记录在 `doc.diagnostics()`。图表 XML 语法错误原样透出为 `XmlError`。

@@ -116,19 +116,32 @@ function readFieldChar(r: XmlReader, host: WordHost, tag: XmlStartTag): RunConte
 }
 
 export function readRun(r: XmlReader, host: WordHost): Run {
-    return readRunContainer(r, host, 0);
+    return readRunContainer(r, host, 0, true).run;
 }
 
-function readRunContainer(r: XmlReader, host: WordHost, depth: number): Run {
+function readRunContainer(
+    r: XmlReader,
+    host: WordHost,
+    depth: number,
+    allowRPr: boolean,
+): { readonly run: Run; readonly hasContent: boolean } {
     let rPr: RunProperties | undefined;
     const content: RunContent[] = [];
     let hasContent = false;
     r.readChildren((tag) => {
         if (isAlternateContent(tag)) {
-            hasContent = true;
-            const alternateContent = readAlternateContent(r, host, tag, depth, (next) => ({
-                content: readRunContainer(r, host, next).content,
-            }));
+            let branchHasContent = false;
+            const alternateContent = readAlternateContent(r, host, tag, depth, (next) => {
+                const sub = readRunContainer(
+                    r,
+                    host,
+                    next,
+                    allowRPr && !hasContent && rPr === undefined,
+                );
+                if (sub.hasContent) branchHasContent = true;
+                return { content: sub.run.content };
+            });
+            if (branchHasContent) hasContent = true;
             content.push({ type: 'alternateContent', alternateContent });
             return;
         }
@@ -136,9 +149,11 @@ function readRunContainer(r: XmlReader, host: WordHost, depth: number): Run {
             invalid(host, `Unexpected <wp:${tag.name}> outside <w:drawing>`);
         if (tag.namespace !== host.ns) return;
         if (tag.name === 'rPr') {
-            if (depth > 0 || hasContent || rPr !== undefined)
+            if (!allowRPr || hasContent || rPr !== undefined)
                 invalid(host, 'Duplicate or out-of-order <w:rPr> in <w:r>');
-            rPr = readRunProperties(r, host);
+            const parsed = readRunProperties(r, host);
+            if (depth === 0) rPr = parsed;
+            else rPr = parsed; // 标记本分支已出现 rPr，防止同分支重复；外层不提升，由 XML Tree 保留
             return;
         }
         hasContent = true;
@@ -185,5 +200,5 @@ function readRunContainer(r: XmlReader, host: WordHost, depth: number): Run {
                     invalid(host, `Unexpected <w:${tag.name}> in <w:r>`);
         }
     });
-    return { rPr, content };
+    return { run: { rPr, content }, hasContent };
 }

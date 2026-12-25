@@ -122,7 +122,7 @@ flowchart TB
 
 - `Run.content` 的 `drawing` 项通过 `.drawing.items` 保留 `wp:inline`、`wp:anchor` 和兼容分支的声明顺序。主文档、页眉和页脚复用同一读取器。背景与编号图片载荷仍由 XML Tree 提供。
 - 按[行内与浮动对象的顺序](../../research/docx/drawing-inline-anchor.md#行内与浮动对象的顺序)校验已建模子元素。间距、尺寸和偏移保留 EMU，效果范围和点坐标另可保留带单位的字符串。锚点 `simplePos` 表示可选布尔属性，`simplePosPoint` 表示必需的同名坐标子元素。水平和垂直定位各自保留 `relativeFrom` 和互斥的 `align` 或 `posOffset`。五种环绕以 `wrap.type` 区分，间距与效果范围独立于外框。紧密与穿越环绕保留多边形的起点、至少两个后续点及可选编辑标记。跳过 `wp14` 等扩展，不推导位置或环绕结果。
-- [Word for Mac 16.118.1 的合成输入实验](../../research/docx/drawing-inline-anchor.md#边界输入读取与重存)中，省略锚点的 `simplePos` 属性、空绘图和同一绘图含多个对象均出现打开错误。这里按[第 2 级](../architecture.md#part-model-校验宽严分级)保留两套 XSD 允许的声明，分别返回 `undefined`、空数组和有序多项，不补值、不记诊断。Strict 的 Word 重存行为未实测。
+- [Word for Mac 16.118.1 的合成输入实验](../../research/docx/drawing-inline-anchor.md#边界输入读取与重存)中，省略锚点的 `simplePos` 属性、空绘图和同一绘图含多个对象均触发了打开错误，而两套 XSD 允许这三种写法。当前实现暂按 XSD 放行并分别返回 `undefined`、空数组和有序多项（不补值、不记诊断），此项为待维护者后续裁决是否收紧至[第 4 级](../architecture.md#part-model-校验宽严分级)的已知宽松边界。Strict 的 Word 重存行为`未实测`。
 - `WordGraphic` 保留 `graphicData/@uri`，按直属载荷的命名空间读取 `picture`、`chartRId`、`chartExRId`，各至多一项。图片保留非视觉属性、图片填充与形状属性。标准元素和关系属性随宿主根变体切换，扩展图表的 `r:id` 固定使用 2006 关系命名空间。其他载荷经 `xmlDocument()` 查看。ChartEx 只依照[扩展声明](../../research/docx/drawing-inline-anchor.md#图形数据与关系)读取，现有合成输入的打开错误不能推断原生 Word 支持范围。
 - `w:r` 的 `alternateContent` 项通过 `.alternateContent` 访问分支，每个分支含 `content`。绘图内的同类项直接含 `choices` 和 `fallback`，每个分支含 `items`。按[对象位 MCE 约定](../architecture.md#mcemcalternatecontent建模约定)读取至少一个选择项和至多一个末尾回退，保存 `requires` 原文和按分支作用域解析的 `requiresNamespaces`。前缀必须已绑定。缺少回退为 `undefined`，显式空回退保留空列表。两处在同一路径上合计最多 32 层，独立于表格及超链接、简单域的深度限制。
 
@@ -154,7 +154,7 @@ flowchart TB
 | `INVALID_SETTINGS` | 设置关系重复、外部或悬空，或设置 Part 的根、已检查结构或属性非法 |
 | `INVALID_HEADER` / `INVALID_FOOTER` | 指定关系缺失、类型不符、外部或悬空，或对应 Part 的根或块内容非法 |
 | `INVALID_IMAGE` | 来源不属于本包，或图片关系缺失、类型错误、外部或悬空 |
-| `INVALID_CHART`（`DrawingMlError`） | 图表关系缺失、类型错误，图表实例不属于本包缓存，样式或配色关系重复，或上述关系指向外部、目标缺失或结构非法 |
+| `INVALID_CHART`（`DrawingMlError`） | 图表关系缺失、类型错误，图表实例不属于本包缓存，样式或配色关系重复，或上述关系指向外部、目标缺失或出现不可放行的图表/样式结构错误（DrawingML 第 3 级放行的非致命偏差记录在 `doc.diagnostics()`） |
 | `INVALID_THEME`（`DrawingMlError`） | 主题关系重复、外部或悬空，或 DrawingML 主题 XML、结构或属性非法 |
 
 出向关系缺失、重复、类型不符或指向外部时，关系错误附来源 Part 路径。悬空时附规范化目标路径，解析失败时附相应 Part 路径。

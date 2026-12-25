@@ -64,4 +64,4 @@ console.log(tree.root.child('body', tree.root.namespace)?.rawStr());
 
 Theme relationship and parsing failures raise `DrawingMlError` with `INVALID_THEME`. OPC errors and WordprocessingML XML errors propagate unchanged. Failed loads can be retried.
 
-DrawingML errors inside a drawing become a `DocxError` for the containing Part with the original `cause`. Invalid image sources or relationships raise `DocxError` with `INVALID_IMAGE`. Invalid chart instances, relationships, or chart, style, and color style structures raise `DrawingMlError` with `INVALID_CHART`. Malformed chart XML raises `XmlError`.
+DrawingML errors inside a drawing become a `DocxError` for the containing Part with the original `cause`. Invalid image sources or relationships raise `DocxError` with `INVALID_IMAGE`. Invalid chart instances, relationships, or fatal chart, style, and color style structure errors raise `DrawingMlError` with `INVALID_CHART` (non-fatal tolerated deviations are recorded in `doc.diagnostics()`). Malformed chart XML raises `XmlError`.

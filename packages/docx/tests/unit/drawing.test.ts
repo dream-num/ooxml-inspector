@@ -247,9 +247,24 @@ describe('对象位置的兼容分支', () => {
         expect(() => run(alternate(`<wp:inline ${namespaces()}/>`))).toThrowError(hostError);
     });
 
-    it('分支内和分支后的片段属性非法', () => {
-        expect(() => run(alternate('<w:rPr/>'))).toThrowError(hostError);
-        expect(() => run(`${alternate('')}<w:rPr/>`)).toThrowError(hostError);
+    it('允许内容前的属性兼容分支并拒绝内容后的属性分支', () => {
+        expect(
+            run(`${alternate('<w:rPr><w:b/></w:rPr>', '<w:rPr/>')}<w:t>Text</w:t>`),
+        ).toHaveLength(2);
+        expect(run(`${alternate('')}<w:rPr/>`)).toHaveLength(1);
+        expect(() => run(`<w:t>A</w:t>${alternate('<w:rPr/>')}`)).toThrowError(hostError);
+        expect(() => run(`${alternate('<w:rPr/><w:rPr/>')}`)).toThrowError(hostError);
+    });
+
+    it('允许 wp:positionH / wp:positionV 内通过 mc:AlternateContent 声明定位', () => {
+        const mcePos = `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing"><mc:Choice Requires="wp14"><wp:posOffset>127000</wp:posOffset></mc:Choice><mc:Fallback><wp:posOffset>0</wp:posOffset></mc:Fallback></mc:AlternateContent>`;
+        const xml = `<wp:anchor ${namespaces()} relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column">${mcePos}</wp:positionH><wp:positionV relativeFrom="paragraph">${mcePos}</wp:positionV><wp:extent cx="1" cy="2"/><wp:wrapNone/><wp:docPr id="1" name="D"/><a:graphic><a:graphicData uri="urn:other"/></a:graphic></wp:anchor>`;
+        const [item] = items(xml);
+        expect(item).toMatchObject({
+            type: 'anchor',
+            positionH: { relativeFrom: 'column', align: undefined, posOffset: undefined },
+            positionV: { relativeFrom: 'paragraph', align: undefined, posOffset: undefined },
+        });
     });
     it.each([0, 16, 32])('两处合计限制为 32 层，片段内 %i 层', (outer) => {
         function nest(xml: string, count: number) {
