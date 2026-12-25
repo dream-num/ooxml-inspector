@@ -23,6 +23,13 @@
 - `MetadataPart.mdxMetadata` 按记录顺序保留函数代码 `f` 和实际子元素 `value.type`，不从一方推导另一方。声明计数与数组长度独立。按 XSD 保留索引、格式号和区域标记，未按 Office 的数值上限、区域列表或 `ct` 与 `si`、`fi` 的组合限制拒收。
 - [扩展位置与样张](../../../research/xlsx/metadata.md#富值和动态数组扩展)显示，规范与原生样张使用不同层级。`FutureMetadata.extLst` 和 `FutureMetadataBlock.extLst` 两层均按 URI 识别动态数组和富值块，不合并或挪动条目。动态数组属性中的扩展也单独保留。按 XSD 读取 `fCollapsed`，不强制为假。未知扩展仍保留 XML。`rvb.i`、`rc.v` 和 MDX 字符串索引均不解引用。
 
+### 易失依赖
+
+`wb.parts.volatileDependencies()` 沿工作簿的单条内部关系按需读取 `VolatileDependenciesPart`。无关系时缓存 `undefined`。关系重复、指向外部、目标缺失或声明结构非法时抛出 `INVALID_VOLATILE_DEPENDENCIES`，失败可重试。
+
+- 依据[规范与 Excel 实测](../../../research/xlsx/volatile-dependencies.md)，按原序保留依赖类型、主参数、主题及引用。标准子元素须与根元素使用同一版 SpreadsheetML 命名空间。`first`、`v` 和每个 `stp` 按 `ST_Xstring` 解码，空 `<stp/>` 在 `subtopics` 中占一项。省略的 `t` 保留为 `undefined`，不按类型转换缓存文本。
+- `tr/@r` 缺失时按结构错误处理，显式声明的非法单格引用抛出 `INVALID_CELL_REF`，合法时保留原文。`s` 按无符号整数读取。不核对工作表或单元格是否存在，不访问 RTD 或 OLAP 服务。
+
 ### 外部工作簿的替代 URL
 
 `ExternalLinkPart` 按[扩展规范与原生样张](../../../research/xlsx/external-links.md)将主引用 `ExternalBook.rId` 与 `ExternalBook.alternateUrls` 分开保留。仅识别 `externalBook` 直属的 `xxl21:alternateUrls`，至多一次。原生样张将它写在 `sheetNames` 前，读取时独立校验三个标准子元素的顺序。其他未建模的命名空间扩展仍可通过 `xmlDocument()` 检查。
