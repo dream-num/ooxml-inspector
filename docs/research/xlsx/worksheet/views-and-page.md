@@ -63,8 +63,16 @@ ClosedXML 版本 `057f5976c788d97e8eac86d1a528bd5411d9386e` 的 `TwoPivotTablesW
 
 以 `CT_SheetView` 为校验根类型，用 lxml 核对两段 `sheetView`，原件通过 Transitional XSD。仅替换工作表和关系命名空间后，两段均通过 Strict XSD。在各自副本中删除透视选区的 `r:id`，同时写入 `axis="axisPage"` 和 `previousRow="1048576"`，两版 XSD 仍接受。
 
+## 负首页码
+
+[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §18.3.1.63 与两版 XSD 的 `CT_PageSetup` 将 `firstPageNumber` 定义为 `unsignedInt`。[MS-OI29500 §2.1.638(e)](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/7d79dcce-d8fb-43da-a189-f0e46658da62) 用无符号数表示负首页码，例如 `4294967295` 表示 −1，未列出带负号的 XML 写法。
+
+[Issue #355](https://github.com/dream-num/ooxml-inspector/issues/355) 的 ClosedXML 测试文件标记为 ONLYOFFICE/5.6.0.21，工作表直接子元素 `pageSetup` 同时声明 `firstPageNumber="-1"` 和 `useFirstPageNumber="0"`。附件只核对 XML，未在桌面打开。
+
+在 [Excel 原生页面设置样张](../../../../packages/xlsx/tests/fixtures/excel-native/worksheet/views-and-page-setup.xlsx) 的副本上，给首表的 `pageSetup` 添加 `firstPageNumber="-1"`，再由该副本分别构造 `useFirstPageNumber="0"` 和 `"1"` 两份对照。Excel for Mac 16.118.1（16.118.26121929）打开三份副本均无恢复提示。AppleScript 读取首页码均返回 `missing value`，重存后均省略 `firstPageNumber`。开关省略或为 0 时重存省略，为 1 时保留。没有自定义视图下的同类样本，该宿主未实测。
+
 ## 未实测范围
 
 这对文件的生成平台和版本未知。核对透视选区时桌面锁屏，未实测 Excel 原生写出、重存、缺失关系和上述边界输入的打开行为。
 
-Windows Excel、Excel for the Web、Strict 写出、边界输入读取与重存、`rightToLeft="1"`、`pageBreakPreview` / `pageLayout` 视图、`<outlinePr>` 显式覆写、`<pageSetup r:id>` 打印机二进制设置与 `paperHeight` / `paperWidth` 均未实测。
+Windows Excel、Excel for the Web、Strict 写出、除上述首页码外的边界输入读取与重存、`rightToLeft="1"`、`pageBreakPreview` / `pageLayout` 视图、`<outlinePr>` 显式覆写、`<pageSetup r:id>` 打印机二进制设置与 `paperHeight` / `paperWidth` 均未实测。

@@ -10,6 +10,7 @@
 - **文件声明（[规范分歧与样张](../../../research/xlsx/workbook-declarations.md)）**：`conformance` 不从命名空间推断。按第 2 级读取 `functionGroups`，保留内建组数与显式分组，允许名称省略，不按 Office 的 32 字符和 255 组限制拒收。`oleSize.ref` 按单格或矩形区域检查并保留原文。`fileRecoveryPr` 按顺序保留每条声明，正文和 XSD 默认值冲突的 `autoRecover`、`dataExtractLoad` 省略时均为 `undefined`。
 - **文件共享设置（`WorkbookPart.fileSharing`）**：空元素保留全字段 `undefined` 的对象；旧式 `reservationPassword` 仅限 Transitional 且保留十六进制大小写；`hashValue`/`saltValue` 去除 XML 空白后走 Base64 校验；不要求属性成组出现，不验证密码（[文件共享实测](../../../research/xlsx/file-sharing.md)）。
 - **工作簿窗口视图**：依据 [Excel 重存实测](../../../research/xlsx/workbook.md#工作簿视图-tabratio-边界输入读取与重存)，按第 3 级放行 `workbookView/@tabRatio` 的无符号小数写法（小数点两侧均为一位或多位数字）。`WorkbookView.tabRatio` 返回 `undefined`，不取整或补默认值，工作簿 Part 记录 `INVALID_VALUE`（`element: 'workbookView'`、`attribute: 'tabRatio'`、`rawValue` 为原文）。合法无符号整数无诊断。放宽仅限该小数写法，其他非法值及自定义视图的校验保持不变。
+- **页签索引与可见性**。按[第 3 级](../../architecture.md#part-model-校验宽严分级)放行 [Excel 无提示读取的两种写法](../../../research/xlsx/workbook.md#非标准活动页签与可见性) `workbookView/@activeTab="-1"` 和 `sheet/@state="show"`。对应字段为 `undefined`，每处原文记入 `WorkbookPart` 的 `INVALID_VALUE` 诊断。Facade 沿用省略时的索引 0 和可见状态。
 - **工作簿与页签自定义视图**：同一集合内 GUID 必须唯一，跨 Part 的 GUID 对应与 `activeSheetId` 留给 Facade。`WorkbookPart.customWorkbookViews`（保留窗口宽高省略态）与 `WorksheetPart.customSheetViews` 省略容器返回 `[]`，显式容器至少含一项；`ChartsheetPart.customSheetViews` 省略返回 `undefined`，允许显式空容器返回 `[]`。两类页签的 `customSheetView.scale` 按 XSD `unsignedInt` 读取（保留显式 `0`）——[Excel 重存结果](../../../research/xlsx/custom-views.md#边界输入读取与重存)包含 `9` 和 `401`，不按正文 10–400 范围拒收。
 - **工作表透视选区**。见[规范差异与公开文件](../../../research/xlsx/worksheet/views-and-page.md#透视选区)。`SheetView.pivotSelections` 和普通 `selections` 各保留最多四项。每个 `PivotSelection` 复用 `PivotArea`，仅有替代分支时区域为 `undefined`，可查工作表 XML。缺少区域且无替代分支等结构错误报 `INVALID_WORKSHEET`。
   - 按两版 XSD 保留可选 `rId`、窗格原值、轴和无符号索引，不套用 Office 的窗格解释与更窄数值范围。`min`、`start`、`max`、`label`/`data` 及 `<pivotArea>` 中窄于 XSD 的 MS-OI29500 约束在缺少桌面实测前按第 2 级取 XSD 宽口径读取。不查目标透视表，也不推算地址。
@@ -30,8 +31,7 @@
 
 - **工作表自定义属性**。按[声明与关系规则](../../../research/xlsx/worksheet/custom-properties.md)，`WorksheetPart.customProperties` 保留每项解码后的 `name` 和未经裁剪的 `rId`。ECMA-376 和两版 XSD 允许重名，Office 条注另要求名称忽略大小写后唯一。每项以自身的关系 ID 定位载荷，重名不会引起歧义，因此保留全部声明，不推断语言区域或折叠大小写。缺少必填属性、非空条目和容器结构错误在加载工作表时抛出 `INVALID_WORKSHEET`。非常规位置的替代分支留给工作表的 `xmlDocument()`，不选择分支或仅凭分支内的内容判定容器为空。
   - 目标载荷本身无固定格式，不另设 `.parts` 入口；读取原始载荷或未列出关系时，直接通过 `ws.rawPart.resolveRel(prop.rId)` 与 `ws.rawPart.relationships()` 检查。
-
-
+- **首页码**。依据[负首页码往返](../../../research/xlsx/worksheet/views-and-page.md#负首页码)，仅在工作表直接子元素 `pageSetup` 按第 3 级放行 `firstPageNumber="-1"`。字段为 `undefined`，原文记入 `WorksheetPart` 的 `INVALID_VALUE` 诊断，独立保留 `useFirstPageNumber`。自定义视图继续校验无符号整数。
 - **传统批注框**。`ws.parts.legacyDrawing()` 沿工作表 `legacyDrawing` 的显式关系读取 [VML 部件](../../../research/xlsx/comments.md#传统批注框)。无引用返回 `undefined`。不从 `legacyDrawingHF` 或其他关系猜测目标。引用的关系缺失、类型不符、指向外部、目标缺失或已建模声明损坏均在调用时抛 `INVALID_VML_DRAWING`，底层 XML 语法错误透出 `XmlError`。
   - `VmlDrawingPart.shapes` 按文档顺序保留顶层形状的元素名、ID、样式原文、各个 `ClientData` 和[图片来源与链接](./drawing-and-controls.md#页眉页脚绘图)。[表单控件与批注框](./drawing-and-controls.md#vml-工作表对象)共享同一套直接声明。批注正文由 `ws.parts.comments()` 独立加载，不在两份部件间推断配对。
 

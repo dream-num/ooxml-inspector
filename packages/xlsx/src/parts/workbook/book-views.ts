@@ -32,6 +32,7 @@ export interface WorkbookView {
     /** 无符号整数。非标准无符号小数返回 undefined，原文见工作簿 Part 的 INVALID_VALUE 诊断。 */
     readonly tabRatio: number | undefined;
     readonly firstSheet: number | undefined;
+    /** 非标准的 -1 返回 undefined，原文见工作簿 Part 的 INVALID_VALUE 诊断。 */
     readonly activeTab: number | undefined;
     readonly autoFilterDateGrouping: boolean | undefined;
     readonly extLst: readonly UnknownExtension[];
@@ -97,7 +98,7 @@ function readWorkbookView(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext)
         windowHeight: parseOptionalUint(tag.attr('windowHeight'), 'windowHeight', partPath),
         tabRatio: parseTabRatio(tag.attr('tabRatio'), ctx),
         firstSheet: parseOptionalUint(tag.attr('firstSheet'), 'firstSheet', partPath),
-        activeTab: parseOptionalUint(tag.attr('activeTab'), 'activeTab', partPath),
+        activeTab: parseActiveTab(tag.attr('activeTab'), ctx),
         autoFilterDateGrouping: parseOptionalBool(
             tag.attr('autoFilterDateGrouping'),
             'autoFilterDateGrouping',
@@ -105,6 +106,18 @@ function readWorkbookView(r: XmlReader, tag: XmlStartTag, ctx: PartParseContext)
         ),
         extLst: readWithExtLst(r, partPath, 'INVALID_WORKBOOK', tag),
     };
+}
+
+function parseActiveTab(rawValue: string | undefined, ctx: PartParseContext): number | undefined {
+    if (rawValue === '-1') {
+        ctx.warn('INVALID_VALUE', 'Expected unsignedInt for activeTab on <workbookView>', {
+            element: 'workbookView',
+            attribute: 'activeTab',
+            rawValue,
+        });
+        return undefined;
+    }
+    return parseOptionalUint(rawValue, 'activeTab', ctx.path);
 }
 
 function parseTabRatio(rawValue: string | undefined, ctx: PartParseContext): number | undefined {

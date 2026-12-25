@@ -298,6 +298,28 @@ describe('parts/worksheet (parseWorksheetPart)', () => {
         expect(ws.xmlDocument()).toBe(raw);
     });
 
+    it('工作表首页码 -1 记诊断，保留打印开关，其他负数仍拒绝', () => {
+        const xml = `<worksheet xmlns="${SPREADSHEET_NS}"><sheetData/><pageSetup firstPageNumber="-1" useFirstPageNumber="1"/></worksheet>`;
+        const parse = (raw: string) => parseWorksheetPart(makeWorksheetPart(raw));
+        const part = parse(xml);
+        expect(part.pageSetup).toMatchObject({
+            firstPageNumber: undefined,
+            useFirstPageNumber: true,
+        });
+        expect(part.diagnostics).toMatchObject([
+            {
+                code: 'INVALID_VALUE',
+                element: 'pageSetup',
+                attribute: 'firstPageNumber',
+                rawValue: '-1',
+            },
+        ]);
+        expect(() => parse(xml.replace('-1', '-2'))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET' }),
+        );
+        expect(parse(xml.replace('-1', '4294967295')).pageSetup?.firstPageNumber).toBe(4294967295);
+    });
+
     it('faithfully parses <sheetPr>, <sheetViews>, <pageMargins>, and <pageSetup>', () => {
         const ws = parseWorksheetPart(
             makeWorksheetPart(

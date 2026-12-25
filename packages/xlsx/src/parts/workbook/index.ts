@@ -108,6 +108,7 @@ export interface WorkbookPr {
 export interface WorkbookSheetRef {
     readonly name: string;
     readonly sheetId: number;
+    /** 非标准的 show 返回 undefined，原文见工作簿 Part 的 INVALID_VALUE 诊断。 */
     readonly state: SheetState | undefined;
     readonly rId: string;
 }
@@ -304,7 +305,7 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                             { path: partPath },
                         );
                     }
-                    sheets = readSheets(r, partPath);
+                    sheets = readSheets(r, ctx);
                     break;
                 case 'functionGroups':
                     if (functionGroups)
@@ -535,18 +536,19 @@ function parseWorkbookPrBool(
     return parsed;
 }
 
-function readSheets(r: XmlReader, partPath: string): readonly WorkbookSheetRef[] {
+function readSheets(r: XmlReader, ctx: PartParseContext): readonly WorkbookSheetRef[] {
     const out: WorkbookSheetRef[] = [];
     r.readChildren((child) => {
         if (!isSpreadsheetTag(child, 'sheet')) {
             return;
         }
-        out.push(readSheetRef(child, partPath));
+        out.push(readSheetRef(child, ctx));
     });
     return out;
 }
 
-function readSheetRef(tag: XmlStartTag, partPath: string): WorkbookSheetRef {
+function readSheetRef(tag: XmlStartTag, ctx: PartParseContext): WorkbookSheetRef {
+    const partPath = ctx.path;
     const rawName = tag.attr('name');
     const rawSheetId = tag.attr('sheetId');
     const rId = getRelTagAttr(tag, 'id');
@@ -576,6 +578,13 @@ function readSheetRef(tag: XmlStartTag, partPath: string): WorkbookSheetRef {
         state = undefined;
     } else if (rawState === 'visible' || rawState === 'hidden' || rawState === 'veryHidden') {
         state = rawState;
+    } else if (rawState === 'show') {
+        ctx.warn('INVALID_VALUE', 'Invalid state on <sheet>', {
+            element: 'sheet',
+            attribute: 'state',
+            rawValue: rawState,
+        });
+        state = undefined;
     } else {
         throw new XlsxError(
             'INVALID_WORKBOOK',

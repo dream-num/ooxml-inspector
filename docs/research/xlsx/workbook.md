@@ -122,6 +122,21 @@ macOS 27.2.1（26B131，arm64），系统区域 zh_CN，首选语言 zh-Hans-CN�
 | Straße | STRASSE、STRAẞE | 106 |
 | οσ | ΟΣ、ος | 107 |
 
+## 非标准活动页签与可见性
+
+[ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/) Part 1 §18.2.30 及两版 XSD 的 `CT_BookView` 将 `activeTab` 定义为 `unsignedInt`，[MS-OI29500 §2.1.587(c)](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/6cdbff1e-167a-4316-bdfe-387b87fc6e58) 将 Office 范围限制在 0–32766。§18.2.19 及 `ST_SheetState` 只列出 `visible`、`hidden`、`veryHidden`，未找到允许 `show` 的 Office 说明。
+
+[Issue #354](https://github.com/dream-num/ooxml-inspector/issues/354) 的 ClosedXML 和 LibreOffice 测试文件分别含有以下声明。两个附件的应用标记均为 Microsoft Excel，仅凭标记无法确认这些属性由桌面 Excel 写出。
+
+在 [Excel 原生行列样张](../../../packages/xlsx/tests/fixtures/excel-native/worksheet/rows-and-columns.xlsx) 的两份独立副本上，每份只在 `xl/workbook.xml` 增加一个属性。Excel for Mac 16.118.1（16.118.26121929）均无恢复提示，分别读取对象模型后保存、关闭并比较 XML。
+
+| 修改 | AppleScript 读数 | 重存结果 |
+| --- | --- | --- |
+| 首个 `workbookView` 增加 `activeTab="-1"` | 活动表为首表 `DefaultSheet` | 省略 `activeTab` |
+| 首个 `sheet` 增加 `state="show"` | 可见性为 `sheet visible` | 省略 `state` |
+
+上述往返限于 Transitional 副本。附件原件只核对 XML，未在桌面打开。其他负索引和非标准可见性拼写未实测，缺少对应样本。
+
 ## 未实测范围
 
 `tabRatio` 的 Strict 输入、其他词法及数值边界、对象模型读数和界面显示比例均未实测。

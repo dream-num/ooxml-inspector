@@ -85,6 +85,37 @@ describe('integration: XLSX fixtures', () => {
         expect(wb.diagnostics()).toEqual(wb.parts.workbook.diagnostics);
     });
 
+    it('工作簿使用默认页签，按读取顺序聚合非标准页签和工作表首页码诊断', () => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/rows-and-columns.xlsx'));
+        const book = 'xl/workbook.xml';
+        const sheet = 'xl/worksheets/sheet1.xml';
+        const bookXml = files[book];
+        const sheetXml = files[sheet];
+        assert.isDefined(bookXml);
+        assert.isDefined(sheetXml);
+        files[book] = strToU8(
+            strFromU8(bookXml)
+                .replace('<workbookView ', '<workbookView activeTab="-1" ')
+                .replace('name="DefaultSheet"', 'name="DefaultSheet" state="show"'),
+        );
+        files[sheet] = strToU8(
+            strFromU8(sheetXml).replace(
+                '</worksheet>',
+                '<pageSetup firstPageNumber="-1" useFirstPageNumber="0"/></worksheet>',
+            ),
+        );
+        const wb = openWorkbook(zipSync(files));
+        expect(wb.diagnostics()).toHaveLength(2);
+        expect(wb.tabs[0]?.state).toBe('visible');
+        expect(wb.activeSheet()?.name).toBe('DefaultSheet');
+        expect(wb.worksheetAt(0)?.parts.worksheet.pageSetup?.firstPageNumber).toBeUndefined();
+        expect(wb.diagnostics()).toMatchObject([
+            { path: '/xl/workbook.xml', attribute: 'activeTab', rawValue: '-1' },
+            { path: '/xl/workbook.xml', attribute: 'state', rawValue: 'show' },
+            { path: '/xl/worksheets/sheet1.xml', attribute: 'firstPageNumber', rawValue: '-1' },
+        ]);
+    });
+
     it('读取 Excel 重存的重连方式 4', () => {
         const wb = openWorkbook(loadFixture('excel-resaved/workbook/connection-reconnect.xlsx'));
         expect(wb.parts.connections()?.connections[0]?.reconnectionMethod).toBe(4);
