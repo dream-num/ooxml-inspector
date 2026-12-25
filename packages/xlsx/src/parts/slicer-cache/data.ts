@@ -1,9 +1,13 @@
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 import { X14 } from '../../common/namespace.js';
+import { parseXmlBoolean } from '../../common/xml-attr.js';
+import { xmlToken } from '../shared/pivot-attributes.js';
 import type { SlicerReader } from '../shared/slicer-reader.js';
 import type { SlicerCacheDefinitionPart, TabularSlicerCache } from './model.js';
 
 import { isAlternate, readCrossFilter, readOlap } from './olap.js';
+
+const boolean = xmlToken(parseXmlBoolean);
 
 export function readSortOptions(reader: SlicerReader, tag: XmlStartTag) {
     const sortOrder = reader.attr<'ascending' | 'descending'>(tag, 'sortOrder', (v) =>
@@ -48,9 +52,11 @@ function readTabular(
         if (child.name === 'items' && !items) {
             const count = reader.uint(child, 'count');
             const i = reader.leafList('i', (item) => {
-                const nd = reader.bool(item, 'nd');
-                if (nd !== undefined && sort.crossFilter === 'none')
-                    reader.invalid('Unexpected nd with crossFilter="none"');
+                // none 组合仅接受 XML 布尔词法，其他模式沿用普通缓存的空白处理。
+                const nd =
+                    sort.crossFilter === 'none'
+                        ? reader.attr(item, 'nd', boolean)
+                        : reader.bool(item, 'nd');
                 return { x: reader.requiredUint(item, 'x'), s: reader.bool(item, 's'), nd };
             });
             items = { count, i };
