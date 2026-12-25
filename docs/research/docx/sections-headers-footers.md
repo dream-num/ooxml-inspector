@@ -37,6 +37,8 @@ Part 1 §17.2.2、§17.6.17–§17.6.19 和两套 XSD（Part 1、Part 4 附录 A
 | `w:pgNumType` | 可选 `w:fmt`（`ST_NumberFormat`）、整数 `w:start`、`w:chapStyle` 和章节分隔符 `w:chapSep`（`hyphen`、`period`、`colon`、`emDash`、`enDash`）。省略起值时接续前节最高页码 |
 | `w:cols` | 可选开关 `w:equalWidth`、`w:sep`，整数 `w:num`、非负间距 `w:space`。等宽时由父元素指定栏数和间距，非等宽时按 `w:col`（`0..45`）逐栏给出可选非负宽度 `w:w` 和栏后间距 `w:space`。`w:sep` 控制栏间线 |
 
+Part 1 §17.6.5、§17.18.14、§17.18.59 与两套 XSD 还规定，`w:pgNumType/@w:fmt` 使用 `ST_NumberFormat` 的字符串枚举，包含 `decimal`、`upperRoman`、`chineseCounting` 和 `custom` 等。`CT_DocGrid` 的三个属性均可省略。`w:type` 取 `default`、`lines`、`linesAndChars`、`snapToChars`。`w:linePitch` 为以 1/20 磅计的行距，`w:charSpace` 为目标字距与 Normal 字号对应字距之差的 4096 倍，两者均为 `ST_DecimalNumber`，不带长度后缀。
+
 ### 页眉、页脚与页别
 
 Part 1 §17.10.1–§17.10.6、§17.18.36 和两套 XSD 的 `CT_HdrFtrRef` 要求 `w:type`（`default`、`first`、`even`）和 `r:id` 均存在。按声明引用的源 Part 查找对应类型的内部关系。正文规定同一节每种页别至多一个页眉和一个页脚，关系缺失、类型错误或指向外部均不合规。XSD 只限制引用总数及各项形态，不能保证页别唯一或目标存在。
@@ -95,4 +97,4 @@ Part 1 §17.15.1.21、§17.15.1.25、§17.15.1.29、§17.15.1.78、§17.15.1.89�
 
 ## 未实测范围
 
-未实测实际分页与奇偶页显示、跨节继承的屏幕结果、显式关闭首页且偶数页起始的组合、重复同类引用、接受恢复后的内容、修订和保护的交互以及非阻塞提示。Strict 读写、其他模板与区域设置、Windows 版和网页版 Word 未实测。
+既有重存实验未单独改变文档网格、页码格式或分栏上限，这些属性的边界值未实测。未实测实际分页与奇偶页显示、跨节继承的屏幕结果、显式关闭首页且偶数页起始的组合、重复同类引用、接受恢复后的内容、修订和保护的交互以及非阻塞提示。Strict 读写、其他模板与区域设置、Windows 版和网页版 Word 未实测。

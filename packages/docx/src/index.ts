@@ -6,7 +6,6 @@ export type { XmlPartModel } from './common/namespace.js';
 export { FDocument, openDocument } from './facade/document/index.js';
 export type { DocumentParts, OpenDocumentOptions } from './facade/document/index.js';
 export type {
-    BodyBlock,
     DocumentBody,
     DocumentBackground,
     DocumentConformance,
@@ -17,3 +16,17 @@ export type { Paragraph, ParagraphContent } from './parts/shared/paragraph.js';
 export type { ParagraphProperties } from './parts/shared/paragraph-props.js';
 export type { Run, RunContent } from './parts/shared/run.js';
 export type { RunProperties } from './parts/shared/run-props.js';
+export type { BodyBlock, ParagraphBlock, TableBlock } from './parts/shared/block.js';
+export type { SectionProperties } from './parts/shared/section-props.js';
+export type {
+    Table,
+    TableRow,
+    TableCell,
+    TableGrid,
+    TableGridColumn,
+} from './parts/shared/table.js';
+export type {
+    TableProperties,
+    TableRowProperties,
+    TableCellProperties,
+} from './parts/shared/table-props.js';

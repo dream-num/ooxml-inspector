@@ -26,6 +26,7 @@ describe('打开 DOCX', () => {
             expect(doc.parts.document.rawPart).toBe(doc.rawPart);
             expect(doc.parts.document.path).toBe(`/${path}`);
             expect(doc.parts.document.body).toStrictEqual({
+                sectPr: expect.objectContaining({ headerReferences: [], footerReferences: [] }),
                 blocks: [{ type: 'paragraph', paragraph: { pPr: undefined, content: [] } }],
             });
             expect(doc.parts.document.conformance).toBe(conformance);

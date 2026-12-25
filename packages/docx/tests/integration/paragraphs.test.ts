@@ -6,7 +6,7 @@ describe('正文段落与行内内容', () => {
     it.each([
         [word, office, strictOffice],
         [strictWord, strictOffice, office],
-    ] as const)('在 %s 主文档内读取直属段落，跳过表格、绘图和包装元素', (ns, type, other) => {
+    ] as const)('在 %s 主文档内读取直属段落，保留表格，跳过绘图和包装元素', (ns, type, other) => {
         const xml = documentXml(
             `<w:body>
             <w:p><w:pPr><w:keepNext/><w:ind w:start="-1cm"/><w:jc w:val="end"/><w:sectPr/></w:pPr>
@@ -59,6 +59,7 @@ describe('正文段落与行内内容', () => {
                     ],
                 },
             },
+            { type: 'table', table: { rows: [{ cells: [{ blocks: [{ type: 'paragraph' }] }] }] } },
             {
                 type: 'paragraph',
                 paragraph: {

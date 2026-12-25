@@ -1,0 +1,140 @@
+import type { XmlReader } from '@ooxml-inspector/xml';
+import { parseTwipsMeasure } from '../../common/xml-attr.js';
+import { type BodyBlock, readBlockContainer } from './block.js';
+import {
+    RANGE_MARKUP_ELEMENTS,
+    RUN_LEVEL_ELEMENTS,
+    type WordHost,
+    invalid,
+    isMath,
+    optional,
+} from './reader.js';
+import {
+    type TableCellProperties,
+    type TableProperties,
+    type TableRowProperties,
+    readTableProperties,
+    readTableRowProperties,
+} from './table-props.js';
+
+/**
+ * w:gridCol。无后缀列宽以 1/20 磅计。
+ * @public
+ */
+export interface TableGridColumn {
+    readonly w: number | string | undefined;
+}
+
+/**
+ * w:tblGrid 的显式列序列，不根据单元格推导缺失列。
+ * @public
+ */
+export interface TableGrid {
+    readonly columns: readonly TableGridColumn[];
+}
+
+/**
+ * w:tc 的属性与直属块，可能包含嵌套表格。
+ * @public
+ */
+export interface TableCell {
+    readonly tcPr: TableCellProperties | undefined;
+    readonly blocks: readonly BodyBlock[];
+}
+
+/**
+ * w:tr 的属性与直属单元格。
+ * @public
+ */
+export interface TableRow {
+    readonly trPr: TableRowProperties | undefined;
+    readonly cells: readonly TableCell[];
+}
+
+/**
+ * w:tbl 的属性、网格与直属行。省略的网格保留为 undefined。
+ * @public
+ */
+export interface Table {
+    readonly tblPr: TableProperties | undefined;
+    readonly tblGrid: TableGrid | undefined;
+    readonly rows: readonly TableRow[];
+}
+
+const MAX_TABLE_DEPTH = 32;
+
+function readGrid(r: XmlReader, host: WordHost): TableGrid {
+    const columns: TableGridColumn[] = [];
+    let hasChange = false;
+    r.readChildren((tag) => {
+        if (tag.namespace !== host.ns) return;
+        if (hasChange) invalid(host, `Unexpected <w:${tag.name}> after <w:tblGridChange>`);
+        if (tag.name === 'tblGridChange') hasChange = true;
+        else if (tag.name === 'gridCol')
+            columns.push({ w: optional(host, tag, 'w', parseTwipsMeasure) });
+        else invalid(host, `Unexpected <w:${tag.name}> in <w:tblGrid>`);
+    });
+    return { columns };
+}
+
+function isWrapperOrMarkup(name: string) {
+    return name === 'customXml' || name === 'sdt' || RUN_LEVEL_ELEMENTS.has(name);
+}
+
+function readRow(r: XmlReader, host: WordHost, depth: number): TableRow {
+    let hasExceptions = false;
+    let trPr: TableRowProperties | undefined;
+    let hasContent = false;
+    const cells: TableCell[] = [];
+    r.readChildren((tag) => {
+        if (isMath(host, tag)) {
+            hasContent = true;
+            return;
+        }
+        if (tag.namespace !== host.ns) return;
+        const name = tag.name;
+        if (name === 'tblPrEx' && !hasExceptions && trPr === undefined && !hasContent) {
+            hasExceptions = true;
+        } else if (name === 'trPr' && trPr === undefined && !hasContent) {
+            trPr = readTableRowProperties(r, host);
+        } else if (name === 'tc' || isWrapperOrMarkup(name)) {
+            hasContent = true;
+            if (name === 'tc') cells.push(readBlockContainer(r, host, 'tc', depth));
+        } else invalid(host, `Unexpected <w:${name}> in <w:tr>`);
+    });
+    return { trPr, cells };
+}
+
+/** 只计入沿当前单元格路径进入的表格层数。 */
+export function readTable(r: XmlReader, host: WordHost, depth = 1): Table {
+    if (depth > MAX_TABLE_DEPTH) invalid(host, `Table nesting exceeds ${MAX_TABLE_DEPTH} levels`);
+    let tblPr: TableProperties | undefined;
+    let tblGrid: TableGrid | undefined;
+    let hasContent = false;
+    const rows: TableRow[] = [];
+    r.readChildren((tag) => {
+        if (isMath(host, tag)) {
+            hasContent = true;
+            return;
+        }
+        if (tag.namespace !== host.ns) return;
+        const name = tag.name;
+        // CT_Tbl 在表属性前还允许独立的范围标记序列。
+        if (
+            !hasContent &&
+            tblPr === undefined &&
+            tblGrid === undefined &&
+            RANGE_MARKUP_ELEMENTS.has(name)
+        )
+            return;
+        if (name === 'tblPr' && tblPr === undefined && tblGrid === undefined && !hasContent) {
+            tblPr = readTableProperties(r, host);
+        } else if (name === 'tblGrid' && tblGrid === undefined && !hasContent) {
+            tblGrid = readGrid(r, host);
+        } else if (name === 'tr' || isWrapperOrMarkup(name)) {
+            hasContent = true;
+            if (name === 'tr') rows.push(readRow(r, host, depth));
+        } else invalid(host, `Unexpected <w:${name}> in <w:tbl>`);
+    });
+    return { tblPr, tblGrid, rows };
+}

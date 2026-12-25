@@ -26,7 +26,7 @@ describe('DocumentPart', () => {
         expect(model.background).toBeUndefined();
         expect(model.conformance).toBeUndefined();
         const empty = parse(documentXml('<w:background/><w:body/>', '', ns));
-        expect(empty.body).toStrictEqual({ blocks: [] });
+        expect(empty.body).toStrictEqual({ blocks: [], sectPr: undefined });
         expect(empty.background).toStrictEqual({
             color: undefined,
             themeColor: undefined,
@@ -81,7 +81,7 @@ describe('DocumentPart', () => {
         }
     });
 
-    it('允许交错块、范围标记、修订和末节，只收集直属段落', () => {
+    it('允许交错块、范围标记、修订和末节，收集直属段落与表格', () => {
         const model = parse(
             documentXml(`<w:body xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
             <w:bookmarkStart/><w:p><w:pPr><w:sectPr/></w:pPr></w:p><w:tbl/><w:p/>
@@ -90,7 +90,11 @@ describe('DocumentPart', () => {
             <w:commentRangeStart/><w:commentRangeEnd/><m:oMath/><m:oMathPara/><w:altChunk/>
             <w:sectPr><w:pgSz/></w:sectPr></w:body>`),
         );
-        expect(model.body?.blocks).toHaveLength(2);
+        expect(model.body?.blocks.map((block) => block.type)).toEqual([
+            'paragraph',
+            'table',
+            'paragraph',
+        ]);
         expect(model.xmlDocument().findFirst('pgSz', word)?.rawStr()).toBe('<w:pgSz/>');
     });
 

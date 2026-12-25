@@ -19,6 +19,12 @@
 - 表属性容器必需，内部属性元素可全部省略。`CT_TblPrBase` 按序列定义表格样式、宽度、边框、布局等，`CT_TblPr` 在末尾允许一个 `w:tblPrChange`。行属性的 `CT_TrPrBase` 采用可重复的选择组，随后依次允许各一个 `w:ins`、`w:del`、`w:trPrChange`。
 - `CT_TcPrBase` 依次为 `cnfStyle`、`tcW`、`gridSpan`、`vMerge`、`tcBorders`、`shd`、`noWrap`、`tcMar`、`textDirection`、`tcFitText`、`vAlign`、`hideMark`、`headers`，各 `0..1`。Transitional 在 `gridSpan` 和 `vMerge` 之间另允许一个 `hMerge`。基础序列后还有可选的单元格修订标记组和 `tcPrChange`。
 
+### 表格属性与词法
+
+- Part 1 §17.4.28、§17.4.38、§17.4.66、§17.4.68、§17.18.45，Part 4 §14.3.1–§14.3.8、§14.10.3 与两套 XSD 规定表格对齐为 `start`、`center`、`end`，Transitional 另有 `left`、`right`。表格和单元格的边距、边框均按 `top → start → bottom → end` 排列，Transitional 在 `start`、`end` 后分别另允许 `left`、`right`。边框随后可有 `insideH`、`insideV`，单元格另有 `tl2br`、`tr2bl`。各边均可省略。
+- Part 1 §17.4.50、§17.4.63、§17.4.71、§17.4.87、§17.18.11、§17.18.90、§17.18.107 与 Part 4 §14.10.1、§14.10.10 定义宽度、缩进和边距共用的 `CT_TblWidth`。`w:type` 可取 `nil`、`pct`、`dxa`、`auto`，省略默认 `dxa`。`w:w` 省略默认零。两套 XSD 均允许有符号的带单位长度及带百分号数值，Transitional 另允许裸整数（`pct` 下以 1/50 个百分点计）。**正文示例与 Strict 词法有差异**。§17.4.63、§17.4.87 示例中 `dxa` 配裸整数，以 1/20 磅计，Strict 的联合类型成员不含裸整数。§17.4.87 规定类型与度量值冲突时忽略类型。
+- Part 1 §17.4.52、§17.4.55、§17.4.72、§17.4.80、§17.4.83、§17.18.93、§17.18.101 与 Part 4 §14.3.11–§14.3.13、§14.10.7 规定，布局类型为 `fixed` 或 `autofit`。`tblLook` 有首末行、首末列和禁止横纵条带六个可选开关，Transitional 另允许两字节十六进制 `val`。行高可带非负 `ST_TwipsMeasure` 值和 `auto`、`exact` 或 `atLeast` 规则。单元格垂直对齐枚举为 `top`、`center`、`both`、`bottom`，文字方向为 `tb`、`rl`、`lr`、`tbV`、`rlV`、`lrV`，Transitional 另允许 `btLr`、`lrTb`、`lrTbV`、`tbLrV`、`tbRl`、`tbRlV`。
+
 ### 网格与合并
 
 - **网格**。每个 `w:gridCol` 定义一个逻辑列，可选的 `w:w` 为 [`ST_TwipsMeasure`](paragraph-and-run.md#数值单位与词法)，裸整数以 1/20 磅为单位。§17.4.16 规定省略宽度时上次保存的宽度视为零，最终宽度还受布局和单元格首选宽度影响。**正文与 XSD 不一致**。§17.4.48 明确要求缺少网格时按表格实际内容构造新网格，假定各列宽度为零，XSD 则只允许列数为零，不能省略网格容器。
@@ -84,4 +90,4 @@
 
 ## 未实测范围
 
-界面提示、手动修复、实际列宽及合并显示均未实测。空单元格、空行、缺失表属性、段落后紧跟嵌套表格（有段落但末块非段落）、零或负跨度、超出网格的跨度、孤立续合并、合并组跨列不齐、Strict 嵌套与合并、Windows 版及网页版 Word 未实测。
+既有重存实验未单独构造 Strict 裸整数表宽、重复行属性或边框方向组合，这些边界未实测。界面提示、手动修复、实际列宽及合并显示均未实测。空单元格、空行、缺失表属性、段落后紧跟嵌套表格（有段落但末块非段落）、零或负跨度、超出网格的跨度、孤立续合并、合并组跨列不齐、Strict 嵌套与合并、Windows 版及网页版 Word 未实测。
