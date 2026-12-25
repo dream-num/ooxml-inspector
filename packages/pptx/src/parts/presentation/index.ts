@@ -24,6 +24,7 @@ import {
 import { PartParseContext, createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import {
+    parseBase64Binary,
     parsePercentage,
     parsePositiveCoordinate,
     parseSignedInt,
@@ -152,6 +153,50 @@ export interface NotesSize {
     readonly cy: number;
 }
 
+/** 智能标记引用，仅保留关系 ID，不加载目标 Part。 @public */
+export interface PresentationSmartTags {
+    readonly rId: string;
+}
+
+/** 东亚文字行首、行尾禁则。保留显式空串和首尾空白。 @public */
+export interface PresentationKinsoku {
+    readonly lang: string | undefined;
+    readonly invalStChars: string;
+    readonly invalEndChars: string;
+}
+
+const CRYPT_PROVIDER_TYPES = ['rsaAES', 'rsaFull', 'custom'] as const;
+const CRYPT_ALGORITHM_CLASSES = ['hash', 'custom'] as const;
+const CRYPT_ALGORITHM_TYPES = ['typeAny', 'custom'] as const;
+
+/** Transitional 加密提供程序类型（s:ST_CryptProv）。 @public */
+export type PresentationCryptProviderType = (typeof CRYPT_PROVIDER_TYPES)[number];
+/** Transitional 算法类别（s:ST_AlgClass）。 @public */
+export type PresentationCryptAlgorithmClass = (typeof CRYPT_ALGORITHM_CLASSES)[number];
+/** Transitional 算法类型（s:ST_AlgType）。 @public */
+export type PresentationCryptAlgorithmType = (typeof CRYPT_ALGORITHM_TYPES)[number];
+
+/** 修改验证声明。哈希值和盐值保留去除 XML 空白后的 Base64 字符串，不验证密码。 @public */
+export interface PresentationModifyVerifier {
+    readonly algorithmName: string | undefined;
+    readonly hashValue: string | undefined;
+    readonly saltValue: string | undefined;
+    readonly spinValue: number | undefined;
+    /** 以下十二项仅用于 Transitional。 */
+    readonly cryptProviderType: PresentationCryptProviderType | undefined;
+    readonly cryptAlgorithmClass: PresentationCryptAlgorithmClass | undefined;
+    readonly cryptAlgorithmType: PresentationCryptAlgorithmType | undefined;
+    readonly cryptAlgorithmSid: number | undefined;
+    readonly spinCount: number | undefined;
+    readonly saltData: string | undefined;
+    readonly hashData: string | undefined;
+    readonly cryptProvider: string | undefined;
+    readonly algIdExt: number | undefined;
+    readonly algIdExtSource: string | undefined;
+    readonly cryptProviderTypeExt: number | undefined;
+    readonly cryptProviderTypeExtSource: string | undefined;
+}
+
 /** 自定义放映中的幻灯片引用，指向演示文稿 Part 的关系。 @public */
 export interface CustomShowSlide {
     readonly rId: string;
@@ -216,11 +261,14 @@ export interface PresentationPart extends XmlPartModel {
     readonly sldIds: readonly SlideIdEntry[];
     readonly sldSz: SlideSize | undefined;
     readonly notesSz: NotesSize;
+    readonly smartTags: PresentationSmartTags | undefined;
     readonly embeddedFontLst: readonly EmbeddedFont[] | undefined;
     readonly photoAlbum: PhotoAlbum | undefined;
     readonly custDataLst: CustomerDataList | undefined;
     readonly custShowLst: readonly CustomShow[] | undefined;
+    readonly kinsoku: PresentationKinsoku | undefined;
     readonly defaultTextStyle: DrawingTextListStyle | undefined;
+    readonly modifyVerifier: PresentationModifyVerifier | undefined;
     /** 折算为千分之一百分点（`100000 === 100%`）。 */
     readonly serverZoom: number | undefined;
     readonly firstSlideNum: number | undefined;
@@ -254,6 +302,41 @@ const CHILD_STAGE = new Map<string, number>([
     ['modifyVerifier', 14],
     ['extLst', 15],
 ]);
+
+function readModifyVerifier(ctx: SlideContext, tag: XmlStartTag): PresentationModifyVerifier {
+    function optional<T>(name: string, parse: (raw: string) => T | undefined): T | undefined {
+        const raw = tag.attr(name);
+        if (raw === undefined) return undefined;
+        return parse(raw) ?? ctx.fail(`Invalid modifyVerifier/@${name}`);
+    }
+
+    const legacy = {
+        cryptProviderType: ctx.enumAttr(tag, 'cryptProviderType', CRYPT_PROVIDER_TYPES),
+        cryptAlgorithmClass: ctx.enumAttr(tag, 'cryptAlgorithmClass', CRYPT_ALGORITHM_CLASSES),
+        cryptAlgorithmType: ctx.enumAttr(tag, 'cryptAlgorithmType', CRYPT_ALGORITHM_TYPES),
+        cryptAlgorithmSid: optional('cryptAlgorithmSid', parseUnsignedInt),
+        spinCount: optional('spinCount', parseUnsignedInt),
+        saltData: optional('saltData', parseBase64Binary),
+        hashData: optional('hashData', parseBase64Binary),
+        cryptProvider: tag.attr('cryptProvider'),
+        algIdExt: optional('algIdExt', parseUnsignedInt),
+        algIdExtSource: tag.attr('algIdExtSource'),
+        cryptProviderTypeExt: optional('cryptProviderTypeExt', parseUnsignedInt),
+        cryptProviderTypeExtSource: tag.attr('cryptProviderTypeExtSource'),
+    };
+    if (ctx.pmlNs === PRESENTATION_STRICT_NS) {
+        for (const [name, value] of Object.entries(legacy)) {
+            if (value !== undefined) ctx.fail(`Unexpected ${name} on Strict modifyVerifier`);
+        }
+    }
+    return {
+        algorithmName: tag.attr('algorithmName'),
+        hashValue: optional('hashValue', parseBase64Binary),
+        saltValue: optional('saltValue', parseBase64Binary),
+        spinValue: optional('spinValue', parseUnsignedInt),
+        ...legacy,
+    };
+}
 
 function readPhotoAlbum(ctx: SlideContext, tag: XmlStartTag): PhotoAlbum {
     const bw = ctx.bool(tag, 'bw');
@@ -672,11 +755,14 @@ export function parsePresentationPart(part: Part): PresentationPart {
     let sldIds: readonly SlideIdEntry[] = [];
     let sldSz: SlideSize | undefined;
     let notesSz: NotesSize | undefined;
+    let smartTags: PresentationSmartTags | undefined;
     let embeddedFontLst: readonly EmbeddedFont[] | undefined;
     let photoAlbum: PhotoAlbum | undefined;
     let custDataLst: CustomerDataList | undefined;
     let custShowLst: readonly CustomShow[] | undefined;
+    let kinsoku: PresentationKinsoku | undefined;
     let defaultTextStyle: DrawingTextListStyle | undefined;
+    let modifyVerifier: PresentationModifyVerifier | undefined;
     let extLst: readonly PresentationExtension[] = [];
 
     let serverZoom: number | undefined;
@@ -770,6 +856,7 @@ export function parsePresentationPart(part: Part): PresentationPart {
             conformance = rawConformance;
         }
 
+        const slideCtx = new SlideContext(r, expectedNs, 'INVALID_PRESENTATION', partPath);
         let lastStage = 0;
         let hasNotesMasterIdLst = false;
         r.readChildren((child) => {
@@ -844,6 +931,10 @@ export function parsePresentationPart(part: Part): PresentationPart {
                 case 'notesSz':
                     notesSz = readNotesSize(r, child, expectedNs, partPath);
                     break;
+                case 'smartTags':
+                    smartTags = { rId: trimXmlWs(slideCtx.relId(child)) };
+                    assertNoPmlChildren(r, expectedNs, child.name, partPath);
+                    break;
                 case 'embeddedFontLst':
                     embeddedFontLst = readEmbeddedFonts(r, expectedNs, partPath);
                     break;
@@ -851,15 +942,24 @@ export function parsePresentationPart(part: Part): PresentationPart {
                     custShowLst = readCustomShows(r, expectedNs, partPath);
                     break;
                 case 'photoAlbum':
-                    photoAlbum = readPhotoAlbum(
-                        new SlideContext(r, expectedNs, 'INVALID_PRESENTATION', partPath),
-                        child,
-                    );
+                    photoAlbum = readPhotoAlbum(slideCtx, child);
                     break;
                 case 'custDataLst':
-                    custDataLst = readCustomerDataList(
-                        new SlideContext(r, expectedNs, 'INVALID_PRESENTATION', partPath),
-                    );
+                    custDataLst = readCustomerDataList(slideCtx);
+                    break;
+                case 'kinsoku':
+                    kinsoku = {
+                        lang: child.attr('lang'),
+                        invalStChars: slideCtx.required(
+                            child.attr('invalStChars'),
+                            'kinsoku/@invalStChars',
+                        ),
+                        invalEndChars: slideCtx.required(
+                            child.attr('invalEndChars'),
+                            'kinsoku/@invalEndChars',
+                        ),
+                    };
+                    assertNoPmlChildren(r, expectedNs, child.name, partPath);
                     break;
                 case 'defaultTextStyle':
                     defaultTextStyle = readTextListStyle(
@@ -870,12 +970,12 @@ export function parsePresentationPart(part: Part): PresentationPart {
                         partPath,
                     );
                     break;
+                case 'modifyVerifier':
+                    modifyVerifier = readModifyVerifier(slideCtx, child);
+                    assertNoPmlChildren(r, expectedNs, child.name, partPath);
+                    break;
                 case 'extLst':
                     extLst = readPresentationExtensions(r, expectedNs, ctx);
-                    break;
-                default:
-                    // 未建模的可选 PresentationML 区块保留单次/顺序校验并跳过，可经 xmlDocument() 读取。
-                    r.skipElement();
                     break;
             }
         });
@@ -897,11 +997,14 @@ export function parsePresentationPart(part: Part): PresentationPart {
         sldIds,
         sldSz,
         notesSz,
+        smartTags,
         embeddedFontLst,
         custShowLst,
         photoAlbum,
         custDataLst,
+        kinsoku,
         defaultTextStyle,
+        modifyVerifier,
         serverZoom,
         firstSlideNum,
         showSpecialPlsOnTitleSld,

@@ -95,7 +95,8 @@ flowchart TB
 - [自定义数据列表](../../research/pptx/customer-data.md)：`PresentationPart`、`CommonSlideData` 和 `NonVisualAppProps` 分别保留自身的 `custDataLst`。省略时为 `undefined`，空列表保留对象。`custData` 按顺序保留重复引用，`tags` 单独保留。解析时不检查目标。
 - [自定义放映](../../research/pptx/custom-shows.md)：`custShowLst` 省略为 `undefined`，显式空列表为 `[]`。每项必须声明名称、编号和 `sldLst`，允许空名称和空页列表。放映定义中的 `extLst` 同样区分省略和空列表，不接受 `mod`。正文建议编号唯一，XSD 未约束编号和名称唯一性。因[重复编号或完全同名会提示修复](../../research/pptx/custom-shows.md#边界输入读取与重存)，按第 4 级拒绝这两种情况。名称按原文比较。幻灯片关系 ID 按宿主命名空间读取，拒绝空白值，保留声明顺序和重复引用。不检查目标页或 `showPr` 引用有效性；
 - [相册设置](../../research/pptx/presentation.md#相册设置)：`PresentationPart.photoAlbum` 分别保留黑白和题注开关、布局、边框与扩展列表。省略属性不补默认值，不由设置推断照片或幻灯片。
-- 未建模可选区块（`smartTags`、`kinsoku`、`modifyVerifier`）：解析时校验顺序与单次出现约束后跳过，调用方可通过 `xmlDocument()` 无损读取；
+- [智能标记、禁则与修改验证](../../research/pptx/presentation.md#智能标记禁则与修改验证)均不接受宿主 PresentationML 子元素。`smartTags` 仅按宿主关系命名空间读取 `r:id`，裁剪 XML 空白后不得为空，不加载目标。`kinsoku` 要求声明行首与行尾禁用字符，语言可省略，三个字符串均保留空串和首尾空白。
+- `modifyVerifier` 保留显式空元素。Strict 仅接受四项公共属性，拒绝十二项 Transitional 专有属性。分别校验枚举、无符号整数与 Base64 词法，Base64 字符串移除 XML 空白，不验证密码。
 - **第 3 级第三方兼容（[桌面 PowerPoint 16 实测](../../research/pptx/presentation.md#边界输入读取与重存)）**：
   - 放行 `<p:notesMasterIdLst>` 乱序出现在 `<p:sldIdLst>` 等后续兄弟之后、`<p:extLst>` 之前（保留 `notesMasterId` 并记录 `OUT_OF_ORDER_ELEMENT` 诊断（`element: 'notesMasterIdLst'`）；仍拒绝重复出现或位于 `<p:extLst>` 之后）；
   - 放行 `<p:sldSz>` 非空非标 `type` 值（如 `type="wide"`）：`sldSz.type` 置为 `undefined` 保持公开枚举纯净，原始值记录于 `INVALID_VALUE` 诊断（`element: 'sldSz'`、`attribute: 'type'`）的 `rawValue`（空白串仍抛错）。
