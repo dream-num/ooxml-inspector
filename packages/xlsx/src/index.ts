@@ -339,6 +339,15 @@ export { FRange } from './facade/worksheet/range.js';
 export { FRow } from './facade/worksheet/row.js';
 export type { CalcCell, CalcChainPart } from './parts/calc-chain/index.js';
 export type {
+    VolatileDependenciesPart,
+    VolatileDependencyType,
+    VolatileMain,
+    VolatileTopic,
+    VolatileTopicRef,
+    VolatileType,
+    VolatileValueType,
+} from './parts/volatile-dependencies/index.js';
+export type {
     Connection,
     ConnectionsPart,
     ConnectionDbPr,

@@ -69,6 +69,7 @@ flowchart TB
 | `xl/richData/rdRichValueTypes.xml` | `RichValueTypesPart` | `wb.parts.richValueTypes()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
 | `xl/richData/richValueRel.xml` | `RichValueRelsPart` | `wb.parts.richValueRels()` | 首次调用，独立缓存 | [parts/rich-values.md](./parts/rich-values.md) |
 | `xl/calcChain.xml` | `CalcChainPart` | `wb.parts.calcChain()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
+| `xl/volatileDependencies.xml` | `VolatileDependenciesPart` | `wb.parts.volatileDependencies()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md#易失依赖) |
 | `xl/externalLinks/externalLink*.xml` | `ExternalLinkPart` | `wb.parts.externalLinks()` | 首次调用；`FWorkbook` 缓存 | [parts/workbook-and-worksheet.md](./parts/workbook-and-worksheet.md) |
 | `xl/ctrlProps/ctrlProp*.xml` | `FormControlPropertiesPart` | `ws.parts.formControlProperties(rId?)` | 按需沿控件关系加载；按路径复用 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md) |
 | `xl/drawings/drawing*.xml` | `DrawingPart` | `ws.parts.drawing()` / `cs.parts.drawing()` / `ws.parts.drawingHF()` / `cs.parts.drawingHF()` | 首次绘图查询；按路径缓存 | [parts/drawing-and-controls.md](./parts/drawing-and-controls.md) |

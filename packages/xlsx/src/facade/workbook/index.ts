@@ -54,6 +54,10 @@ import type { SharedStringsPart } from '../../parts/shared-strings/index.js';
 import { parseStylesPart } from '../../parts/styles/index.js';
 import type { StylesPart } from '../../parts/styles/index.js';
 import type { TablePart } from '../../parts/table/index.js';
+import {
+    type VolatileDependenciesPart,
+    parseVolatileDependenciesPart,
+} from '../../parts/volatile-dependencies/index.js';
 import { parseWorkbookPart } from '../../parts/workbook/index.js';
 import type { DefinedName, SheetState, WorkbookPart } from '../../parts/workbook/index.js';
 import { parseWorksheetPart } from '../../parts/worksheet/index.js';
@@ -167,6 +171,8 @@ export interface WorkbookParts {
     richValueRels(): RichValueRelsPart | undefined;
     /** 按需流式解析并缓存 `xl/calcChain.xml`（不含 `calcChain` 关系时返回 `undefined`）。 */
     calcChain(): CalcChainPart | undefined;
+    /** 按需读取并缓存工作簿易失依赖。无关系时返回 `undefined`，不访问外部数据源。 */
+    volatileDependencies(): VolatileDependenciesPart | undefined;
     /** 按需读取并缓存工作簿连接。无关系时返回 `undefined`，不访问数据源。 */
     connections(): ConnectionsPart | undefined;
     /** 按 xmlMaps 隐式关系读取工作簿 XML 映射。无关系返回 undefined，关系或目标损坏时在访问处报错。 */
@@ -375,6 +381,15 @@ export class FWorkbook {
                 store: this.store,
                 parse: parseCalcChainPart,
                 errorCode: 'INVALID_CALC_CHAIN',
+            }),
+            volatileDependencies: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'volatileDependencies',
+                match: (rel) => isOfficeRelType(rel.type, 'volatileDependencies'),
+                store: this.store,
+                parse: parseVolatileDependenciesPart,
+                errorCode: 'INVALID_VOLATILE_DEPENDENCIES',
             }),
             xmlMaps: createLazySingleRelPart({
                 source: this.rawPart,

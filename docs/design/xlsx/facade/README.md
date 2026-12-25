@@ -76,6 +76,7 @@ export interface WorkbookParts {
     richValueTypes(): RichValueTypesPart | undefined;
     richValueRels(): RichValueRelsPart | undefined;
     calcChain(): CalcChainPart | undefined;
+    volatileDependencies(): VolatileDependenciesPart | undefined;
     connections(): ConnectionsPart | undefined;
     xmlMaps(): XmlMapsPart | undefined;
     coreProperties(): CoreProperties | undefined;

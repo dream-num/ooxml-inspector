@@ -169,6 +169,7 @@ console.log(wb.rawPackage.part('/customXml/item1.xml')?.text());
 | `xl/richData/rdRichValueTypes.xml` | `wb.parts.richValueTypes()` | `RichValueTypesPart` |
 | `xl/richData/richValueRel.xml` | `wb.parts.richValueRels()` | `RichValueRelsPart` |
 | `xl/calcChain.xml` | `wb.parts.calcChain()` | `CalcChainPart` |
+| `xl/volatileDependencies.xml` | `wb.parts.volatileDependencies()` | `VolatileDependenciesPart` |
 | `xl/connections.xml` | `wb.parts.connections()` | `ConnectionsPart` |
 | `xl/xmlMaps.xml` | `wb.parts.xmlMaps()` | `XmlMapsPart` |
 | `xl/externalLinks/externalLink*.xml` | `wb.parts.externalLinks()` | `ExternalLinkPart` |

@@ -5,7 +5,7 @@
 本表仅反映当前主干的实现现状，按独立规范模块拆行，同时对照 **Part Model** 与 **Facade** 两层。
 
 > 概览（共 27 个模块）：
-> - **Part Model**：`✅ 21` ｜ `🟡 4` ｜ `⬜ 2`
+> - **Part Model**：`✅ 22` ｜ `🟡 4` ｜ `⬜ 1`
 > - **Facade**：`✅ 11` ｜ `🟡 1` ｜ `⬜ 8` ｜ `— 7`
 
 - 总览：[./README.md](./README.md)
@@ -26,7 +26,7 @@
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
 | 公式与计算链（`formulas` / `definedNames` / `calcChain`） | ✅ | ✅ | — |
-| 易失依赖（`volatileDependencies`） | ⬜ | — | 未建模，可通过 `rawPackage` 检查 |
+| 易失依赖（`volatileDependencies`） | ✅ | — | — |
 
 ## 格式与视觉规则
 
