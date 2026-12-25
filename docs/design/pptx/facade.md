@@ -422,7 +422,7 @@ export interface FTextHyperlink {
 1. `r:id` 省略或为空串时不查关系表，`target` 与 `targetSlide()` 均为 `undefined`，`isExternal` 为 `false`。这也适用于下一页、`ppaction://noaction` 和指定页动作。实测指定页动作在仅有一条 `slide` 关系时会补出引用，没有候选时提示修复。多条候选时的选择规则未实测，门面不猜测或补写关系。
 2. 非空 ID 必须命中宿主关系。动作字符串在首个 `?` 之前的部分精确等于 `ppaction://hlinksldjump` 时，要求关系为 Strict 或 Transitional 的内部 `slide`，且目标 Part 存在。非空悬空 ID 和误用 `hyperlink` 类型均实测触发修复。外部关系和缺失 Part 的拒绝属于指定页动作的内部目标约束。
 3. 外部关系保留原始 `rel.target`，`isExternal` 为 `true`。内部关系取 `rawPart.resolveRelTarget(rId) ?? rel.target`，`isExternal` 为 `false`。普通内部链接不要求目标 Part 存在。
-4. 构造链接不解析目标页。仅在内部 `slide` 关系有规范路径且调用 `targetSlide()` 时，才通过主文稿 `sldIds` 对应的内部幻灯片关系定位页面。按 OPC Part 实例匹配路径，仅读取命中的页，与 `pres.slideAt(index)` 共用实例。未命中、外部或其他类型的关系返回 `undefined`。目标页解析错误原样透出。
+4. 构造链接不解析目标页。仅在内部 `slide` 关系有规范路径且调用 `targetSlide()` 时，才通过主文稿 `sldIds` 对应的内部幻灯片关系定位页面。按 OPC Part 实例匹配路径，仅读取命中的页，与 `pres.slideAt(index)` 共用实例。若 `sldIdLst` 中多个条目指向同一幻灯片 Part，`targetSlide()` 返回文档顺序中首个匹配条目的 `FSlide`，即使链接来自后续条目并指回该 Part。未命中、外部或其他类型的关系返回 `undefined`。目标页解析错误原样透出。
 
 ## 4. 关系解引用与错误边界
 

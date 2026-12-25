@@ -15,13 +15,16 @@ export class FTable {
     readonly colCount: number;
     /** 仅取 tblPr.tableStyleId，不解析表格样式。 */
     readonly tableStyleId: string | undefined;
+
+    readonly #context: ObjectContext;
     private cachedRows: readonly FTableRow[] | undefined;
 
     /** @internal */
     constructor(
         readonly partModel: DrawingTable,
-        private readonly context: ObjectContext,
+        context: ObjectContext,
     ) {
+        this.#context = context;
         this.rowCount = partModel.tr.length;
         this.colCount = partModel.tblGrid.length;
         this.tableStyleId = partModel.tblPr?.tableStyleId;
@@ -30,7 +33,7 @@ export class FTable {
     /** 按文档顺序返回直属行。 */
     rows(): readonly FTableRow[] {
         this.cachedRows ??= this.partModel.tr.map(
-            (row, index) => new FTableRow(row, index, this.context),
+            (row, index) => new FTableRow(row, index, this.#context),
         );
         return this.cachedRows;
     }
@@ -52,21 +55,24 @@ export class FTable {
 export class FTableRow {
     /** 保留行高的 EMU 数值或带单位的原始量值。 */
     readonly height: DrawingCoordinate;
+
+    readonly #context: ObjectContext;
     private cachedCells: readonly FTableCell[] | undefined;
 
     /** @internal */
     constructor(
         readonly partModel: DrawingTableRow,
         readonly index: number,
-        private readonly context: ObjectContext,
+        context: ObjectContext,
     ) {
+        this.#context = context;
         this.height = partModel.h;
     }
 
     /** 按文档顺序返回直属单元格，保留合并区域的延续格。 */
     cells(): readonly FTableCell[] {
         this.cachedCells ??= this.partModel.tc.map(
-            (cell, colIndex) => new FTableCell(cell, this.index, colIndex, this.context),
+            (cell, colIndex) => new FTableCell(cell, this.index, colIndex, this.#context),
         );
         return this.cachedCells;
     }
@@ -82,15 +88,18 @@ export class FTableCell {
     readonly hMerge: boolean;
     /** 是否为垂直合并的延续格。 */
     readonly vMerge: boolean;
-    private cachedTextHyperlinks: readonly FTextHyperlink[] | undefined;
+
+    readonly #context: ObjectContext;
+    #cachedTextHyperlinks: readonly FTextHyperlink[] | undefined;
 
     /** @internal */
     constructor(
         readonly partModel: DrawingTableCell,
         readonly rowIndex: number,
         readonly colIndex: number,
-        private readonly context: ObjectContext,
+        context: ObjectContext,
     ) {
+        this.#context = context;
         this.gridSpan = partModel.gridSpan ?? 1;
         this.rowSpan = partModel.rowSpan ?? 1;
         this.hMerge = partModel.hMerge === true;
@@ -105,7 +114,7 @@ export class FTableCell {
 
     /** 按片段顺序返回直接声明的文本链接，同一片段先点击后悬停。无链接时返回空数组。 */
     textHyperlinks(): readonly FTextHyperlink[] {
-        this.cachedTextHyperlinks ??= collectTextHyperlinks(this.partModel.txBody, this.context);
-        return this.cachedTextHyperlinks;
+        this.#cachedTextHyperlinks ??= collectTextHyperlinks(this.partModel.txBody, this.#context);
+        return this.#cachedTextHyperlinks;
     }
 }

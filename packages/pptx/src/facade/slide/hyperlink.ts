@@ -16,7 +16,7 @@ export interface FHyperlink {
     readonly tgtFrame: string | undefined;
     readonly partModel: DrawingHyperlink;
 
-    /** 仅当内部 slide 关系指向本演示文稿中的幻灯片时按需加载该页，否则返回 undefined。 */
+    /** 沿内部 slide 关系按需加载本演示文稿中的目标页。多个条目匹配时取文档顺序首项，未命中时返回 undefined。 */
     targetSlide(): FSlide | undefined;
 }
 

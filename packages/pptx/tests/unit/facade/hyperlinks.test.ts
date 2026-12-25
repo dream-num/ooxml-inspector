@@ -85,6 +85,26 @@ function canvases(broken: boolean) {
 }
 
 describe('画布对象与文本链接', () => {
+    it('无链接的形状、连接符、表格、行和单元格均可用 JSON.stringify 序列化', () => {
+        const objects = `${shape()}<p:cxnSp>${nv('CxnSp')}<p:spPr/></p:cxnSp>${table()}`;
+        const page = deck({ objects }).slideAt(0);
+        if (!page) expect.fail('缺少幻灯片');
+        const [, connector, frame] = page.objects();
+        if (connector?.kind !== 'connector' || frame?.kind !== 'graphicFrame')
+            expect.fail('缺少连接符或图形框');
+        const grid = frame.table();
+        const row = grid?.rows()[0];
+        const cell = grid?.cell(0, 0);
+        const shapes = page.shapes();
+        const first = shapes[0];
+        if (!first || !grid || !row || !cell) expect.fail('缺少形状或表格内容');
+        first.textHyperlinks();
+        cell.textHyperlinks();
+        for (const [name, value] of Object.entries({ shapes, first, connector, grid, row, cell })) {
+            expect.soft(() => JSON.stringify(value), name).not.toThrow();
+        }
+    });
+
     it.each([false, true])('四类画布分别解析同名关系，悬停关系缺失=%s', (broken) => {
         const { pres, hosts } = canvases(broken);
         for (const [host, name, code] of hosts) {
@@ -295,6 +315,21 @@ describe('指定页与相对跳页动作', () => {
         expect(link?.targetSlide()).toBe(second);
         expect(bytes).toHaveBeenCalledTimes(1);
         bytes.mockRestore();
+    });
+
+    it('多个页序条目指向同一 Part 时，第二个条目的自引用也跳到文档顺序首项', () => {
+        const pres = deck({
+            objects: shape(click),
+            secondRel: rel('second', 'slide', 'pages/one.xml'),
+            chartRel: rel('page', 'slide', 'one.xml'),
+        });
+        const second = pres.slideAt(1);
+        const target = second?.shapes()[0]?.hlinkClick()?.targetSlide();
+        const first = pres.slideAt(0);
+        if (!first || !second) expect.fail('缺少幻灯片');
+        expect(second).not.toBe(first);
+        expect(second.parts.slide).toBe(first.parts.slide);
+        expect(target).toBe(first);
     });
 
     it('目标页解析失败在跳转时透出，可通过同一链接重试', () => {

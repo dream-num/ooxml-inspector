@@ -89,33 +89,39 @@ abstract class VisualObject<
     readonly hidden: boolean;
     readonly placeholder: Placeholder | undefined;
 
-    private cachedClick: FHyperlink | undefined;
-    private cachedHover: FHyperlink | undefined;
+    readonly #context: ObjectContext;
+    #cachedClick: FHyperlink | undefined;
+    #cachedHover: FHyperlink | undefined;
 
     constructor(
         readonly partModel: T,
-        protected readonly context: ObjectContext,
+        context: ObjectContext,
     ) {
+        this.#context = context;
         this.id = partModel.cNvPr.id;
         this.name = partModel.cNvPr.name;
         this.hidden = partModel.cNvPr.hidden === true;
         this.placeholder = partModel.nvPr.ph;
     }
 
+    protected get context(): ObjectContext {
+        return this.#context;
+    }
+
     /** 按宿主画布的关系读取点击链接或动作，未声明时返回 undefined。 */
     hlinkClick(): FHyperlink | undefined {
         const { hlinkClick } = this.partModel.cNvPr;
         if (!hlinkClick) return undefined;
-        this.cachedClick ??= resolveHyperlink(hlinkClick, this.context);
-        return this.cachedClick;
+        this.#cachedClick ??= resolveHyperlink(hlinkClick, this.#context);
+        return this.#cachedClick;
     }
 
     /** 按宿主画布的关系读取悬停链接或动作，未声明时返回 undefined。 */
     hlinkHover(): FHyperlink | undefined {
         const { hlinkHover } = this.partModel.cNvPr;
         if (!hlinkHover) return undefined;
-        this.cachedHover ??= resolveHyperlink(hlinkHover, this.context);
-        return this.cachedHover;
+        this.#cachedHover ??= resolveHyperlink(hlinkHover, this.#context);
+        return this.#cachedHover;
     }
 }
 
@@ -124,7 +130,7 @@ export class FShape extends VisualObject<ShapeObject> {
     readonly kind = 'shape' as const;
     readonly isTextBox: boolean;
     readonly transform: DrawingTransform2D | undefined;
-    private cachedTextHyperlinks: readonly FTextHyperlink[] | undefined;
+    #cachedTextHyperlinks: readonly FTextHyperlink[] | undefined;
 
     /** @internal */
     constructor(partModel: ShapeObject, context: ObjectContext) {
@@ -141,8 +147,8 @@ export class FShape extends VisualObject<ShapeObject> {
 
     /** 按片段顺序返回直接声明的文本链接，同一片段先点击后悬停。无链接时返回空数组。 */
     textHyperlinks(): readonly FTextHyperlink[] {
-        this.cachedTextHyperlinks ??= collectTextHyperlinks(this.partModel.txBody, this.context);
-        return this.cachedTextHyperlinks;
+        this.#cachedTextHyperlinks ??= collectTextHyperlinks(this.partModel.txBody, this.context);
+        return this.#cachedTextHyperlinks;
     }
 }
 
