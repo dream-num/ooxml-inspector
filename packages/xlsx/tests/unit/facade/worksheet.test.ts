@@ -104,6 +104,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
                 <authors><author>Reviewer</author></authors>
                 <commentList>
                     <comment ref="c2" authorId="0"><text xml:space="preserve"><r><t>Check </t></r><r><t xml:space="default"> C2 </t></r></text></comment>
+                    <comment ref="C2" authorId="0"><text><t>Second</t></text></comment>
                 </commentList>
             </comments>`,
             'xl/threadedComments/threadedComment1.xml': `<ThreadedComments xmlns="${TC_NS}">
@@ -222,7 +223,8 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
             tooltip: 'Open Site',
         });
         expect(ws.hyperlinks()).toHaveLength(2);
-        expect(ws.comments()).toHaveLength(1);
+        expect(ws.comments().map((item) => item.partModel.ref)).toEqual(['c2', 'C2']);
+        expect(c2.comment()).toBe(ws.comments()[0]);
         expect(ws.threadedComments()).toHaveLength(2);
         expect(ws.tables()).toHaveLength(1);
         expect(ws.table('salestable')?.name).toBe('Sales');
@@ -329,6 +331,12 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         return ws;
     }
 
+    it('单格冒号声明保留两个端点，查询返回单格', () => {
+        const ws = openWorksheet('<dimension ref="c4:C4"/><sheetData/>');
+        expect(ws.parts.worksheet.dimension?.ref).toBe('c4:C4');
+        expect(ws.dimension()?.ref).toBe('C4');
+    });
+
     it('区域查询允许各端点分别指定绝对行列，返回规范坐标并只遍历已有单元格', () => {
         const ws = openWorksheet(`<sheetData>
             <row r="1"><c r="A1"/><c r="D1"/></row>
@@ -424,7 +432,7 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
     it('fails fast with INVALID_CELL_REF on invalid coordinates, ranges, rows, cols, and broken hyperlink rels', () => {
         const ws = openWorksheet(`
             <sheetData><row r="1"><c r="A1" t="s"><v>99</v></c></row></sheetData>
-            <hyperlinks><hyperlink ref="A1" r:id="rIdMissing"/></hyperlinks>
+            <hyperlinks><hyperlink ref="a1:b1" r:id="rIdMissing"/></hyperlinks>
         `);
 
         expectErrorCode(() => ws.cell('bad'), 'INVALID_CELL_REF');
@@ -457,7 +465,9 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         expectErrorCode(() => void ws.cell('A1').richText, 'INVALID_SHARED_STRING_INDEX');
 
         // Broken hyperlink r:id throws INVALID_WORKSHEET
-        expectErrorCode(() => ws.hyperlinks(), 'INVALID_WORKSHEET');
+        expect(() => ws.hyperlinks()).toThrow(
+            expect.objectContaining({ code: 'INVALID_WORKSHEET', cellRef: 'a1:b1' }),
+        );
     });
 
     it('按规范化 OPC 路径在工作簿内跨页签复用表格、透视表、切片器与批注 Part 实例', () => {
