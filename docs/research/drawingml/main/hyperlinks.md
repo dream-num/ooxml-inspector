@@ -1,6 +1,6 @@
 # 绘图对象与字符的超链接
 
-Excel for Mac 把形状的表内跳转和图片的外部网址都写在 `xdr:cNvPr/a:hlinkClick` 对应的绘图关系中。PowerPoint for Mac 对形状和文字的指定页跳转写出包内 `slide` 关系，对下一页动作写出 `r:id=""`。指定页动作引用不存在的非空关系 ID 时提示修复，省略或置空 ID 时的结果则取决于页内关系。
+Excel for Mac 把形状的表内跳转和图片的外部网址都写在 `xdr:cNvPr/a:hlinkClick` 对应的绘图关系中。字符点击未声明 `ppaction://hlinksldjump` 且省略或置空 `r:id` 时，PowerPoint for Mac 16.115.3 会在重存时将动作改写为 `ppaction://noaction`。PowerPoint for Mac 16.118.1 对形状和文字的下一页动作写出 `r:id=""`，对省略或置空 `r:id` 的指定页动作则在仅有一条 `slide` 关系时补出引用，没有该关系时提示修复。
 
 ## 规范
 
@@ -16,7 +16,7 @@ Part 1 §21.1.2.3.5、§21.1.2.3.6 和两版 XSD 的 `CT_TextCharacterProperties
 
 **PowerPoint 动作含义明确**，[MS-OI29500 §2.1.1395](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/a65b76db-6abc-4989-8cd1-baa9a3500f6f) 说明 `ppaction://hlinksldjump` 通过 `r:id` 指向含目标幻灯片引用的关系，`ppaction://hlinkshowjump?jump=nextslide` 表示当前演示文稿的下一页。该条未说明指定页动作缺少有效 ID 时如何选取目标或提示修复。
 
-**ECMA-376 第四版限定的出向关系与 PowerPoint 写出不一致**。Part 1 §13.3.8 要求幻灯片位于包内，其允许的显式出向关系列出了 §15.3 的 `hyperlink`，未列出另一张幻灯片，并禁止指向清单以外的标准部件。§15.3 允许 `hyperlink` 使用内部或外部目标。下述 PowerPoint 指定页动作实际从幻灯片向幻灯片写出 `slide` 关系。
+**ECMA-376 第四版禁止幻灯片之间的显式关系，MS-OI29500 明确记录了 Office 的例外**。Part 1 §13.3.8 要求幻灯片位于包内，其允许的显式出向关系列出了 §15.3 的 `hyperlink`，未列出另一张幻灯片，并禁止指向清单以外的标准部件。§15.3 允许 `hyperlink` 使用内部或外部目标。[MS-OI29500 §2.1.20 b 项（Part 1 §13.3.8，Slide Part）](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/709d622f-c25e-488c-820d-e04e3be537c6)明确说明 Office 允许 Slide Part 显式关联另一 Slide Part。下述 PowerPoint 指定页动作写出的 `slide` 关系与该说明一致。
 
 ## Excel for Mac 16.115.3（16.115.26112915，简体中文）实测
 
@@ -53,6 +53,8 @@ ActiveSheet.Hyperlinks.Add Anchor:=ActiveSheet.Shapes("Logo"), Address:="https:/
 ### 边界输入读取与重存
 
 另做两份副本，分别省略两个点击声明的 `r:id` 或将其置为空串，关系表不变。两份都能打开并重存。两处点击均写为 `r:id="" action="ppaction://noaction"`，不再带提示。悬停声明仍在。
+
+省略或置空 `r:id` 时，需按是否声明 `ppaction://hlinksldjump` 和实测版本区分结果。本组 16.115.3 的字符点击未声明该动作，下文 16.118.1 的指定页点击声明了该动作，结果还取决于源幻灯片的 `slide` 关系。
 
 ## PowerPoint for Mac 16.118.1（16.118.26121929，简体中文）实测
 
