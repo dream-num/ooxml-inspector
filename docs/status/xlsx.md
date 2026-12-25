@@ -5,7 +5,7 @@
 本表仅反映当前主干的实现现状，按独立规范模块拆行，同时对照 **Part Model** 与 **Facade** 两层。
 
 > 概览（共 27 个模块）：
-> - **Part Model**：`✅ 15` ｜ `🟡 9` ｜ `⬜ 3`
+> - **Part Model**：`✅ 19` ｜ `🟡 5` ｜ `⬜ 3`
 > - **Facade**：`✅ 11` ｜ `🟡 1` ｜ `⬜ 8` ｜ `— 7`
 
 - 总览：[./README.md](./README.md)
@@ -16,10 +16,10 @@
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
 | 工作簿与页签（`workbook` / `chartsheet`） | 🟡 | ✅ | 未支持 `x14`/`x15` 透视缓存与透视图引用 |
-| 文档与工作表属性（`docProps` / `customProperties`） | 🟡 | — | `core`/`app`/`custom` 已支持；未支持工作表 `customProperties` |
+| 文档与工作表属性（`docProps` / `customProperties`） | ✅ | — | — |
 | 工作表网格、行列与视图（`worksheet` / `sheetViews` / `namedSheetViews`） | ✅ | ✅ | — |
 | 单元格值与共享字符串（`sheetData` / `sharedStrings`） | ✅ | ✅ | — |
-| 富值与现代单元格类型（`metadata` / Rich Values / Feature Property Bags） | 🟡 | ⬜ | `metadata` 与 Feature Property Bags 已支持；未支持 Rich Value 部件族与单元格图片 |
+| 富值与现代单元格类型（`metadata` / Rich Values / Feature Property Bags） | 🟡 | ⬜ | `metadata`、Feature Property Bags 与 Rich Value 核心 4 部件已支持；未支持数组/辅助属性包/富样式/网络图片等辅助部件 |
 
 ## 公式与计算
 
@@ -43,8 +43,8 @@
 | 表格（`table`） | ✅ | ✅ | — |
 | 自动筛选与排序（`autoFilter` / `sortState`） | 🟡 | ⬜ | 标准筛选/排序与长文本 MCE 已支持；未支持图标等扩展筛选/排序替代分支 |
 | 数据验证（标准 + `x14`） | ✅ | ✅ | — |
-| 数据透视表与缓存（`pivotTable` / `pivotCache` / OLAP） | 🟡 | ⬜ | 主体与 OLAP 已支持；未支持工作表视图 `pivotSelection` |
-| 切片器与时间线（`slicers` / `timelines`） | 🟡 | ⬜ | 表格与 OLAP 切片器已支持；未支持时间线缓存与视图部件 |
+| 数据透视表与缓存（`pivotTable` / `pivotCache` / OLAP） | ✅ | ⬜ | 仅 Part Model |
+| 切片器与时间线（`slicers` / `timelines`） | ✅ | ⬜ | 仅 Part Model |
 | 模拟分析与合并计算（`scenarios` / `dataConsolidate` / `watchWindow`） | ✅ | ⬜ | 仅 Part Model |
 
 ## 图形、图表与嵌入对象
@@ -52,9 +52,9 @@
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
 | 绘图、形状与图片（`drawing` / `xdr:`） | ✅ | ✅ | — |
-| 图表与扩展图表（`chart` / `chartEx` / 样式配色） | 🟡 | ✅ | 未支持图表内绘图 `chartUserShapes`、图表主题覆盖与 2016 ChartEx 命名空间 |
+| 图表与扩展图表（`chart` / `chartEx` / 样式配色） | 🟡 | ✅ | 未支持图表主题覆盖与 2016 ChartEx 命名空间 |
 | SmartArt 图示（`diagram`） | ⬜ | ⬜ | 共享解析层已支持，XLSX 侧未接入 |
-| 表单控件、VML 与 OLE（`controls` / `ctrlProps` / `vmlDrawing` / `oleObjects`） | 🟡 | ⬜ | 控件声明、属性与批注 VML 已支持；未支持控件 VML `ClientData` 与 `oleObjects` |
+| 表单控件、VML 与 OLE（`controls` / `ctrlProps` / `vmlDrawing` / `oleObjects`） | ✅ | ⬜ | 仅 Part Model |
 
 ## 协作、保护与打印
 
