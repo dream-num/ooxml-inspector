@@ -14,9 +14,19 @@ import { DrawingMlError } from '../errors.js';
 import type { DrawingMlErrorCode } from '../errors.js';
 import { readDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
-import { type DrawingEffectList, readDrawingEffectList } from './effects.js';
+import {
+    type DrawingEffectContainer,
+    type DrawingEffectList,
+    readEffectContainer,
+} from './effects.js';
 import { UNIVERSAL_MEASURE_PATTERN } from './geometry.js';
-import { isDrawingFillTag, readDrawingFill, readDrawingLineProperties } from './shape-props.js';
+import { type DrawingHyperlink, readDrawingHyperlink } from './hyperlink.js';
+import {
+    isDrawingFillTag,
+    readDrawingEffectList,
+    readDrawingFill,
+    readDrawingLineProperties,
+} from './shape-props.js';
 import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
 import { readBodyPr } from './text-body-properties.js';
 import type { DrawingTextBodyPr } from './text-body-properties.js';
@@ -27,7 +37,7 @@ import type {
     DrawingTextBulletFont,
     DrawingTextBulletSize,
 } from './text-bullet.js';
-import { readTextFontAttributes } from './text-font.js';
+import { readDrawingTextFontAttributes } from './text-font.js';
 import type { DrawingTextFont } from './text-font.js';
 export { readBodyPr };
 export type { DrawingTextBodyPr };
@@ -95,8 +105,9 @@ export interface DrawingTextRunPr {
     readonly bmk: string | undefined;
     readonly ln: DrawingLineProperties | undefined;
     readonly fill: DrawingFill | undefined;
-    /** 文字的直接效果列表。空列表与省略不同，effectDag 由所属 Part 的 XML Tree 查看。 */
+    /** 文字的直接效果列表，与效果图互斥。 */
     readonly effectLst: DrawingEffectList | undefined;
+    readonly effectDag: DrawingEffectContainer | undefined;
     readonly highlight: DrawingColor | undefined;
     readonly underlineLine: DrawingTextUnderlineLine | undefined;
     readonly underlineFill: DrawingTextUnderlineFill | undefined;
@@ -104,6 +115,8 @@ export interface DrawingTextRunPr {
     readonly ea: DrawingTextFont | undefined;
     readonly cs: DrawingTextFont | undefined;
     readonly sym: DrawingTextFont | undefined;
+    readonly hlinkClick: DrawingHyperlink | undefined;
+    readonly hlinkMouseOver: DrawingHyperlink | undefined;
     /** 保留 <a:rtl/> 与省略整个元素的区别。 */
     readonly rtl: { readonly val: boolean | undefined } | undefined;
     readonly extLst: readonly DrawingExtension[];
@@ -725,7 +738,7 @@ function readParagraphPr(
             case 'buFont':
                 bulletFont = {
                     type: 'buFont',
-                    font: readTextFontAttributes(child, errorCode, partPath),
+                    font: readDrawingTextFontAttributes(child, errorCode, partPath),
                 };
                 break;
             case 'buNone':
@@ -1046,10 +1059,13 @@ export function readRunPr(
     const attrs = readRunAttributes(tag, isStrict, errorCode, partPath);
     let ln: DrawingLineProperties | undefined;
     let fill: DrawingFill | undefined;
+    let effectDag: DrawingEffectContainer | undefined;
     let effectLst: DrawingEffectList | undefined;
     let highlight: DrawingColor | undefined;
     let underlineLine: DrawingTextUnderlineLine | undefined;
     let underlineFill: DrawingTextUnderlineFill | undefined;
+    let hlinkClick: DrawingHyperlink | undefined;
+    let hlinkMouseOver: DrawingHyperlink | undefined;
     let rtl: DrawingTextRunPr['rtl'];
     const fonts: Partial<Record<'latin' | 'ea' | 'cs' | 'sym', DrawingTextFont>> = {};
     let extLst: readonly DrawingExtension[] = [];
@@ -1063,8 +1079,17 @@ export function readRunPr(
             case 'ln':
                 ln = readDrawingLineProperties(r, child, dmlNs, errorCode, partPath);
                 return;
+            case 'effectDag':
+                effectDag = readEffectContainer(r, child, dmlNs, errorCode, partPath);
+                return;
             case 'effectLst':
                 effectLst = readDrawingEffectList(r, dmlNs, errorCode, partPath);
+                return;
+            case 'hlinkClick':
+                hlinkClick = readDrawingHyperlink(r, child, dmlNs, errorCode, partPath);
+                return;
+            case 'hlinkMouseOver':
+                hlinkMouseOver = readDrawingHyperlink(r, child, dmlNs, errorCode, partPath);
                 return;
             case 'highlight':
                 highlight = readDrawingColor(r, dmlNs, 'a:highlight', errorCode, partPath);
@@ -1097,7 +1122,7 @@ export function readRunPr(
             case 'ea':
             case 'cs':
             case 'sym':
-                fonts[child.name] = readTextFontAttributes(child, errorCode, partPath);
+                fonts[child.name] = readDrawingTextFontAttributes(child, errorCode, partPath);
                 break;
             default:
                 return;
@@ -1119,6 +1144,7 @@ export function readRunPr(
         ln,
         fill,
         effectLst,
+        effectDag,
         highlight,
         underlineLine,
         underlineFill,
@@ -1126,6 +1152,8 @@ export function readRunPr(
         ea: fonts.ea,
         cs: fonts.cs,
         sym: fonts.sym,
+        hlinkClick,
+        hlinkMouseOver,
         rtl,
         extLst,
     };

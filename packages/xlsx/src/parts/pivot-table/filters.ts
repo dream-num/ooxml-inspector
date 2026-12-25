@@ -91,6 +91,10 @@ const FILTER_TYPES = [
  */
 export type PivotFilterType = (typeof FILTER_TYPES)[number];
 
+export function parsePivotFilterType(raw: string): PivotFilterType | undefined {
+    return FILTER_TYPES.find((type) => type === raw);
+}
+
 /** 透视表高级筛选的整日开关（x15:pivotFilter，[MS-XLSX] §2.6.95）。
  * @public
  */
@@ -161,7 +165,7 @@ function readFilter(
     const attrs = {
         fld: required(tag, path, 'fld', parseUnsignedInt),
         mpFld: optional(tag, path, 'mpFld', parseUnsignedInt),
-        type: required(tag, path, 'type', (raw) => FILTER_TYPES.find((type) => type === raw)),
+        type: required(tag, path, 'type', parsePivotFilterType),
         evalOrder: optional(tag, path, 'evalOrder', parseSignedInt),
         id: required(tag, path, 'id', parseUnsignedInt),
         iMeasureHier: optional(tag, path, 'iMeasureHier', parseUnsignedInt),

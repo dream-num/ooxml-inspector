@@ -1,15 +1,23 @@
 # 工作簿与工作表 Part Model 专题设计
 
-本文档记录 `WorkbookPart`、`WorksheetPart`、`ChartsheetPart`、`TablePart`、`ConnectionsPart`、`QueryTablePart` 及工作簿/工作表 `extLst` 扩展中**超出通用约定**的刻意偏离、局部硬不变量与研究依据。通用省略、容器与扩展通则见 [../README.md](../README.md#1-三层检查视图与统一通则)，逐字段定义见 `dist/*.d.ts`。
+本文档记录 `WorkbookPart`、`WorksheetPart`、`ChartsheetPart`、`TablePart`、`MetadataPart`、`ConnectionsPart`、`QueryTablePart` 及工作簿/工作表 `extLst` 扩展中**超出通用约定**的刻意偏离、局部硬不变量与研究依据。通用省略、容器与扩展通则见 [../README.md](../README.md#1-三层检查视图与统一通则)，逐字段定义见 `dist/*.d.ts`。
 
 ## 1. 工作簿扩展、文件共享与视图
 
 - **计算特性与工作簿属性扩展（`WorkbookPart.extLst`）**：
   - `calcFeatures` 忽略大小写匹配 URI 并保留拼写与 `feature.name` 原文（允许重复）；因规范正文与实测拼写有差异，不按枚举过滤，也不据此推断实际使用了哪些函数（[计算特性实测](../../../research/xlsx/calculation-features.md)）。
   - 同名 `workbookPr` 扩展拆为 `x14WorkbookPr` 与 `x15WorkbookPr`（与标准 `WorkbookPart.workbookPr` 分开），空元素保留对象。`x14WorkbookPr.defaultImageDpi` 按 XSD `unsignedInt` 读取——[Excel 重存样张](../../../research/xlsx/workbook-properties.md)出现过正文未列出的 `330` 和 `32767`，不可按正文枚举拒收；`accuracyVersion` 同理按无符号整数读取。`workbookCompatibilityVersion` 同时存在两版本号时，要求 `setVersion >= warnBelowVersion`。
+- **文件声明（[规范分歧与样张](../../../research/xlsx/workbook-declarations.md)）**：`conformance` 不从命名空间推断。按第 2 级读取 `functionGroups`，保留内建组数与显式分组，允许名称省略，不按 Office 的 32 字符和 255 组限制拒收。`oleSize.ref` 按单格或矩形区域检查并保留原文。`fileRecoveryPr` 按顺序保留每条声明，正文和 XSD 默认值冲突的 `autoRecover`、`dataExtractLoad` 省略时均为 `undefined`。
 - **文件共享设置（`WorkbookPart.fileSharing`）**：空元素保留全字段 `undefined` 的对象；旧式 `reservationPassword` 仅限 Transitional 且保留十六进制大小写；`hashValue`/`saltValue` 去除 XML 空白后走 Base64 校验；不要求属性成组出现，不验证密码（[文件共享实测](../../../research/xlsx/file-sharing.md)）。
 - **工作簿窗口视图**：依据 [Excel 重存实测](../../../research/xlsx/workbook.md#工作簿视图-tabratio-边界输入读取与重存)，按第 3 级放行 `workbookView/@tabRatio` 的无符号小数写法（小数点两侧均为一位或多位数字）。`WorkbookView.tabRatio` 返回 `undefined`，不取整或补默认值，工作簿 Part 记录 `INVALID_VALUE`（`element: 'workbookView'`、`attribute: 'tabRatio'`、`rawValue` 为原文）。合法无符号整数无诊断。放宽仅限该小数写法，其他非法值及自定义视图的校验保持不变。
 - **工作簿与页签自定义视图**：同一集合内 GUID 必须唯一，跨 Part 的 GUID 对应与 `activeSheetId` 留给 Facade。`WorkbookPart.customWorkbookViews`（保留窗口宽高省略态）与 `WorksheetPart.customSheetViews` 省略容器返回 `[]`，显式容器至少含一项；`ChartsheetPart.customSheetViews` 省略返回 `undefined`，允许显式空容器返回 `[]`。两类页签的 `customSheetView.scale` 按 XSD `unsignedInt` 读取（保留显式 `0`）——[Excel 重存结果](../../../research/xlsx/custom-views.md#边界输入读取与重存)包含 `9` 和 `401`，不按正文 10–400 范围拒收。
+
+### 单元格与值元数据
+
+`wb.parts.metadata()` 和查询带 `cm` 的数组公式共用一次元数据加载。已知扩展的负载错误、MDX 必填项缺失或子元素违反四选一约束，均在读取该 Part 时抛出 `INVALID_METADATA`。
+
+- `MetadataPart.mdxMetadata` 按记录顺序保留函数代码 `f` 和实际子元素 `value.type`，不从一方推导另一方。声明计数与数组长度独立。按 XSD 保留索引、格式号和区域标记，未按 Office 的数值上限、区域列表或 `ct` 与 `si`、`fi` 的组合限制拒收。
+- [扩展位置与样张](../../../research/xlsx/metadata.md#富值和动态数组扩展)显示，规范与原生样张使用不同层级。`FutureMetadata.extLst` 和 `FutureMetadataBlock.extLst` 两层均按 URI 识别动态数组和富值块，不合并或挪动条目。动态数组属性中的扩展也单独保留。按 XSD 读取 `fCollapsed`，不强制为假。未知扩展仍保留 XML。`rvb.i`、`rc.v` 和 MDX 字符串索引均不解引用。
 
 ## 2. 修订标识（`xr* : uid`）
 
@@ -19,8 +27,7 @@
 ## 3. 工作表数据与高级区块
 
 - **传统批注框**。`ws.parts.legacyDrawing()` 沿工作表 `legacyDrawing` 的显式关系读取 [VML 部件](../../../research/xlsx/comments.md#传统批注框)。无引用返回 `undefined`。不从 `legacyDrawingHF` 或其他关系猜测目标。引用的关系缺失、类型不符、指向外部、目标缺失或已建模声明损坏均在调用时抛 `INVALID_VML_DRAWING`，底层 XML 语法错误透出 `XmlError`。
-  - `VmlDrawingPart.shapes` 只列出根下的 `v:shape`，保留 ID、样式原文及各个 `ClientData`。对象类型为 `Note` 时，按原序保留位置、锚点和开关声明，包括重复项。行列按无界整数校验，保留文本以免丢失精度。锚点按字符串保留，不推算几何位置。
-  - 其他对象只记录类型，分组、控件细节和未建模的分支可经 `xmlDocument()` 检查。批注正文由 `ws.parts.comments()` 独立加载，不在两份部件间推断配对。
+  - `VmlDrawingPart.shapes` 按文档顺序保留顶层形状的元素名、ID、样式原文、各个 `ClientData` 和[图片来源与链接](./drawing-and-controls.md#页眉页脚绘图)。[表单控件与批注框](./drawing-and-controls.md#vml-工作表对象)共享同一套直接声明。批注正文由 `ws.parts.comments()` 独立加载，不在两份部件间推断配对。
 
 - **稀疏索引与省略坐标补算（`WorksheetPart.rows`）**：为建立稀疏索引，工作表解析器按顺序推算省略的 `row/@r` 和 `c/@r`（该输入在 Excel 中[未实测](../../../research/xlsx/worksheet/cells.md#未实测范围)，原始属性可经 `WorksheetPart.xmlDocument()` 核对）。
 - **条目扩展**按所属元素保存。工作簿视图、工作表和图表工作表的单个视图、行、单元格、标准条件格式及其阈值、表列和列的 XML 映射分别保留自己的 [`extLst`](../../../research/xlsx/element-extensions.md)。每处按文档顺序返回 `readonly UnknownExtension[]`，不并入上层的扩展列表。省略或空列表沿用 `[]`，原始写法可查 `xmlDocument()`。行和单元格省略扩展时复用冻结的空列表，避免逐格分配。
@@ -63,6 +70,6 @@
 
 ## 6. 关联实测档案
 
-- 工作簿与基础区块：[workbook.md](../../../research/xlsx/workbook.md) · [defined-names.md](../../../research/xlsx/defined-names.md) · [shared-strings.md](../../../research/xlsx/shared-strings.md) · [metadata.md](../../../research/xlsx/metadata.md) · [calc-chain.md](../../../research/xlsx/calc-chain.md) · [doc-props.md](../../../research/xlsx/doc-props.md) · [external-links.md](../../../research/xlsx/external-links.md) · [chartsheet.md](../../../research/xlsx/chartsheet.md) · [comments.md](../../../research/xlsx/comments.md) · [threaded-comments.md](../../../research/xlsx/threaded-comments.md) · [table.md](../../../research/xlsx/table.md)
+- 工作簿与基础区块：[workbook.md](../../../research/xlsx/workbook.md) · [workbook-declarations.md](../../../research/xlsx/workbook-declarations.md) · [defined-names.md](../../../research/xlsx/defined-names.md) · [shared-strings.md](../../../research/xlsx/shared-strings.md) · [metadata.md](../../../research/xlsx/metadata.md) · [calc-chain.md](../../../research/xlsx/calc-chain.md) · [doc-props.md](../../../research/xlsx/doc-props.md) · [external-links.md](../../../research/xlsx/external-links.md) · [chartsheet.md](../../../research/xlsx/chartsheet.md) · [comments.md](../../../research/xlsx/comments.md) · [threaded-comments.md](../../../research/xlsx/threaded-comments.md) · [table.md](../../../research/xlsx/table.md)
 - 工作表基础与高级区块：[cells.md](../../../research/xlsx/worksheet/cells.md) · [formulas.md](../../../research/xlsx/worksheet/formulas.md) · [dimension.md](../../../research/xlsx/worksheet/dimension.md) · [merge-cells.md](../../../research/xlsx/worksheet/merge-cells.md) · [sheet-format-pr.md](../../../research/xlsx/worksheet/sheet-format-pr.md) · [cols.md](../../../research/xlsx/worksheet/cols.md) · [rows.md](../../../research/xlsx/worksheet/rows.md) · [views-and-page.md](../../../research/xlsx/worksheet/views-and-page.md) · [protection-and-header-footer.md](../../../research/xlsx/worksheet/protection-and-header-footer.md) · [extra-blocks.md](../../../research/xlsx/worksheet/extra-blocks.md)
 - 筛选与排序：[auto-filter-cf.md](../../../research/xlsx/worksheet/auto-filter-cf.md) · [long-filters.md](../../../research/xlsx/worksheet/long-filters.md)

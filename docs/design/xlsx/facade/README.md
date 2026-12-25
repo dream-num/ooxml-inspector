@@ -61,9 +61,12 @@ export interface WorkbookTableMatch {
 export interface WorkbookParts {
     readonly workbook: WorkbookPart;
     slicerCaches(): readonly SlicerCacheDefinitionPart[];
+    timelineCaches(): readonly TimelineCacheDefinitionPart[];
     sharedStrings(): SharedStringsPart | undefined;
     styles(): StylesPart | undefined;
+    featurePropertyBags(): FeaturePropertyBagsPart | undefined;
     theme(): ThemePart | undefined;
+    chartDrawing(chart: ChartPart): ChartDrawingPart | undefined;
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
     chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
     metadata(): MetadataPart | undefined;
@@ -73,6 +76,7 @@ export interface WorkbookParts {
     richValueRels(): RichValueRelsPart | undefined;
     calcChain(): CalcChainPart | undefined;
     connections(): ConnectionsPart | undefined;
+    xmlMaps(): XmlMapsPart | undefined;
     coreProperties(): CoreProperties | undefined;
     extendedProperties(): ExtendedPropertiesPart | undefined;
     customProperties(): CustomPropertiesPart | undefined;
@@ -86,6 +90,8 @@ export interface WorkbookParts {
 export interface ChartsheetParts {
     readonly chartsheet: ChartsheetPart;
     drawing(): DrawingPart;
+    drawingHF(): DrawingPart | undefined;
+    legacyDrawingHF(): VmlDrawingPart | undefined;
     charts(): readonly ChartPart[];
     chartExs(): readonly ChartExPart[];
 }
@@ -166,16 +172,21 @@ export function resolveCellValue(
 export interface WorksheetParts {
     readonly worksheet: WorksheetPart;
     tables(): readonly TablePart[];
+    singleXmlCells(): SingleXmlCellsPart | undefined;
     pivotTables(): readonly PivotTablePart[];
     queryTables(): readonly QueryTablePart[];
     comments(): CommentsPart | undefined;
     threadedComments(): ThreadedCommentsPart | undefined;
     drawing(): DrawingPart | undefined;
     legacyDrawing(): VmlDrawingPart | undefined;
+    drawingHF(): DrawingPart | undefined;
+    legacyDrawingHF(): VmlDrawingPart | undefined;
+    namedSheetViews(): NamedSheetViewsPart | undefined;
     charts(): readonly ChartPart[];
     formControlProperties(): readonly FormControlPropertiesPart[];
     formControlProperties(rId: string): FormControlPropertiesPart | undefined;
     slicers(): readonly SlicersPart[];
+    timelines(): readonly TimelinesPart[];
     chartExs(): readonly ChartExPart[];
 }
 
@@ -288,8 +299,8 @@ export class FCell {
 4. **O(1) 单格批注反查索引**：`WorksheetEntityIndex` 为单格传统批注与单格线程批注建立坐标键 `Map`（首次命中优先），避免遍历 `ws.iterCells()` 时对每格线性扫描批注数组导致 O(N×M) 退化；遇到罕见多格范围线程批注时自动回退范围扫描以保持文档顺序。
 5. **线程批注无 `ref` 回复归属**：`[MS-XLSX]` 允许线程回复省略 `ref`、仅通过 `parentId` 挂在父批注下。索引构建时沿 `parentId` 链（带 `visited` 集合防环路）解析有效目标单元格，使其正确命中 `cell.threadedComments()`，同时不篡改 `reply.ref` 与 `partModel.ref`（保持 `undefined`）。
 6. **跨工作簿隔离校验**：向 `wb.definedName()` / `wb.definedNames()` 传入不属于当前 `FWorkbook` 的 `FSheet` 实例时抛出 `XlsxError('INVALID_WORKBOOK')`。
-7. **绘图 MCE 与图表按需加载**：`parts.drawing()` 的双层 `mc:AlternateContent` 保留规则，以及 `parts.charts()` / `parts.chartExs()` / `wb.parts.chartStyle()` / `wb.parts.chartColorStyle()` 的按需加载与错误边界见 [绘图与工作表控件 Part Model](../parts/drawing-and-controls.md#1-绘图drawingpart与图表按需加载)；高层绘图对象门面的 MCE 折叠规则见 [绘图对象 Facade](./drawing.md)。
-8. **关系目标复用缓存**：当同一工作簿内多条关系或多个页签共享同一底层工作表、图表工作表、表格、查询表、透视表、表单控件属性、切片器视图、切片器缓存、传统/线程批注、绘图、图表、图表样式、图表配色或透视缓存 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
+7. **绘图 MCE 与图表按需加载**：`parts.drawing()` 的双层 `mc:AlternateContent` 保留规则，以及 `parts.charts()` / `parts.chartExs()` / `wb.parts.chartDrawing()` / `wb.parts.chartStyle()` / `wb.parts.chartColorStyle()` 的按需加载与错误边界见 [绘图与工作表控件 Part Model](../parts/drawing-and-controls.md#1-绘图drawingpart与图表按需加载)；高层绘图对象门面的 MCE 折叠规则见 [绘图对象 Facade](./drawing.md)。
+8. **关系目标复用缓存**：当同一工作簿内多条关系或多个页签共享同一底层工作表、图表工作表、表格、查询表、透视表、表单控件属性、切片器视图、切片器缓存、传统/线程批注、绘图、图表、图表绘图、图表样式、图表配色或透视缓存 Part 时，`FWorkbook` 与 `WorkbookRelLoader` 按规范化 OPC 路径复用同一只读 Part Model 实例，解析失败不写入缓存。
 
 ## 4. 行列句柄与样式查询
 

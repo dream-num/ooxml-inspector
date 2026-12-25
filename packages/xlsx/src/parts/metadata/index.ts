@@ -12,9 +12,12 @@ import {
     parseXmlBoolean,
 } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
-import { readExtLst } from '../shared/ext-lst.js';
+import { readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
+import { type MdxMetadata, readLeaf, readMdxMetadata, requiredIndex } from './mdx.js';
 
+const RICH_VALUE_EXT_URI_UPPER = '{3E2802C4-A4D2-4D8B-9148-E3BE6C30E623}';
+const RICH_VALUE_NS = 'http://schemas.microsoft.com/office/spreadsheetml/2017/richdata';
 const DYNAMIC_ARRAY_EXT_URI_UPPER = '{BDBB8CDC-FA1E-496E-A857-3C3F30C029C3}';
 const DYNAMIC_ARRAY_NS = 'http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray';
 
@@ -54,13 +57,13 @@ export interface MetadataType {
 }
 
 /**
- * 单个元数据记录（对应 `<rc>` / `CT_MetadataRecord`，ECMA-376 Part 1 §18.9.14）。
+ * 单个元数据记录（对应 `<rc>` / `CT_MetadataRecord`，ECMA-376 Part 1 §18.9.15）。
  * @public
  */
 export interface MetadataRecord {
     /** 指向 `<metadataTypes>` 的 1-based 类型索引。 */
     readonly t: number;
-    /** 指向对应元数据存储区的 0-based 值索引。 */
+    /** 零基索引。XLMDX 指向 mdxMetadata 记录，其他类型指向同名 futureMetadata 的块。 */
     readonly v: number;
 }
 
@@ -81,13 +84,27 @@ export interface DynamicArrayPropertiesExtension {
     readonly uri: string;
     readonly fDynamic: boolean | undefined;
     readonly fCollapsed: boolean | undefined;
+    readonly extLst: readonly UnknownExtension[];
 }
 
 /**
- * `<futureMetadata>/<bk>/<extLst>` 扩展条目联合类型（已建模扩展返回强类型，未知扩展保留 `XmlNode`）。
+ * 富值块（[MS-XLSX] §2.6.176）。i 为富值部件中的零基索引，不解引用。
  * @public
  */
-export type FutureMetadataExtension = DynamicArrayPropertiesExtension | UnknownExtension;
+export interface RichValueBlockExtension {
+    readonly type: 'rvb';
+    readonly uri: string;
+    readonly i: number;
+}
+
+/**
+ * 未来元数据容器及其块上的扩展。未知扩展保留独立的 `XmlNode`。
+ * @public
+ */
+export type FutureMetadataExtension =
+    | DynamicArrayPropertiesExtension
+    | RichValueBlockExtension
+    | UnknownExtension;
 
 /**
  * 单个扩展未来元数据块（对应 `<futureMetadata>/<bk>`，ECMA-376 Part 1 §18.9.2）。
@@ -105,7 +122,7 @@ export interface FutureMetadata {
     readonly name: string;
     readonly count: number | undefined;
     readonly bk: readonly FutureMetadataBlock[];
-    readonly extLst: readonly UnknownExtension[];
+    readonly extLst: readonly FutureMetadataExtension[];
 }
 
 /**
@@ -115,6 +132,7 @@ export interface FutureMetadata {
 export interface MetadataPart extends XmlPartModel {
     readonly metadataTypes: readonly MetadataType[];
     readonly metadataStrings: readonly string[];
+    readonly mdxMetadata: MdxMetadata | undefined;
     readonly futureMetadata: readonly FutureMetadata[];
     readonly cellMetadata: readonly MetadataBlock[];
     readonly valueMetadata: readonly MetadataBlock[];
@@ -144,7 +162,7 @@ export function parseMetadataPart(part: Part): MetadataPart {
     let cellMetadata: readonly MetadataBlock[] | undefined;
     let valueMetadata: readonly MetadataBlock[] | undefined;
     let extLst: readonly UnknownExtension[] = [];
-    let sawMdxMetadata = false;
+    let mdxMetadata: MdxMetadata | undefined;
     let sawExtLst = false;
     let lastOrder = -1;
 
@@ -162,6 +180,11 @@ export function parseMetadataPart(part: Part): MetadataPart {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
             }
+            if (
+                (child.name === 'mdxMetadata' || child.name === 'futureMetadata') &&
+                child.namespace !== root.namespace
+            )
+                return;
             const order = METADATA_CHILD_ORDER.get(child.name);
             if (order !== undefined) {
                 if (order < lastOrder) {
@@ -196,15 +219,14 @@ export function parseMetadataPart(part: Part): MetadataPart {
                     metadataStrings = readMetadataStrings(r, child, partPath);
                     break;
                 case 'mdxMetadata':
-                    if (sawMdxMetadata) {
+                    if (mdxMetadata) {
                         throw new XlsxError(
                             'INVALID_METADATA',
                             `Duplicate <mdxMetadata> element in ${partPath}`,
                             { path: partPath },
                         );
                     }
-                    validateMdxMetadata(r, child, partPath);
-                    sawMdxMetadata = true;
+                    mdxMetadata = readMdxMetadata(r, child, partPath);
                     break;
                 case 'futureMetadata':
                     futureMetadata.push(readFutureMetadata(r, child, partPath));
@@ -248,6 +270,7 @@ export function parseMetadataPart(part: Part): MetadataPart {
         ...createXmlPartBase(part, bytes),
         metadataTypes: metadataTypes ?? [],
         metadataStrings: metadataStrings ?? [],
+        mdxMetadata,
         futureMetadata,
         cellMetadata: cellMetadata ?? [],
         valueMetadata: valueMetadata ?? [],
@@ -376,11 +399,11 @@ function readFutureMetadata(r: XmlReader, tag: XmlStartTag, partPath: string): F
     const count = validateOptionalCount(tag.attr('count'), 'futureMetadata', partPath);
 
     const bk: FutureMetadataBlock[] = [];
-    let extLst: readonly UnknownExtension[] = [];
+    let extLst: readonly FutureMetadataExtension[] = [];
     let sawExtLst = false;
 
     r.readChildren((child) => {
-        if (!isSpreadsheetNs(child.namespace)) {
+        if (child.namespace !== tag.namespace) {
             return;
         }
         if (child.name === 'bk') {
@@ -391,7 +414,7 @@ function readFutureMetadata(r: XmlReader, tag: XmlStartTag, partPath: string): F
                     { path: partPath },
                 );
             }
-            bk.push(readFutureMetadataBlock(r, partPath));
+            bk.push(readFutureMetadataBlock(r, child, partPath));
         } else if (child.name === 'extLst') {
             if (sawExtLst) {
                 throw new XlsxError(
@@ -401,7 +424,7 @@ function readFutureMetadata(r: XmlReader, tag: XmlStartTag, partPath: string): F
                 );
             }
             sawExtLst = true;
-            extLst = readExtLst(r, isSpreadsheetNs, 'INVALID_METADATA', partPath);
+            extLst = readFutureExtensions(r, partPath, tag.namespace);
         }
     });
 
@@ -413,12 +436,16 @@ function readFutureMetadata(r: XmlReader, tag: XmlStartTag, partPath: string): F
     };
 }
 
-function readFutureMetadataBlock(r: XmlReader, partPath: string): FutureMetadataBlock {
+function readFutureMetadataBlock(
+    r: XmlReader,
+    tag: XmlStartTag,
+    partPath: string,
+): FutureMetadataBlock {
     let extLst: readonly FutureMetadataExtension[] = [];
     let sawExtLst = false;
 
     r.readChildren((child) => {
-        if (!isSpreadsheetTag(child, 'extLst')) {
+        if (child.namespace !== tag.namespace || child.name !== 'extLst') {
             return;
         }
         if (sawExtLst) {
@@ -429,88 +456,92 @@ function readFutureMetadataBlock(r: XmlReader, partPath: string): FutureMetadata
             );
         }
         sawExtLst = true;
-        extLst = readExtLst<DynamicArrayPropertiesExtension>(
-            r,
-            isSpreadsheetNs,
-            'INVALID_METADATA',
-            partPath,
-            (extReader, _tag, uri) => {
-                if (uri === undefined || uri.toUpperCase() !== DYNAMIC_ARRAY_EXT_URI_UPPER) {
-                    return undefined;
-                }
-                return readDynamicArrayPropertiesExtension(extReader, uri, partPath);
-            },
-        );
+        extLst = readFutureExtensions(r, partPath, tag.namespace);
     });
-
     return { extLst };
+}
+
+function readFutureExtensions(r: XmlReader, partPath: string, ns: string | undefined) {
+    return readExtLst<DynamicArrayPropertiesExtension | RichValueBlockExtension>(
+        r,
+        (namespace) => namespace === ns,
+        'INVALID_METADATA',
+        partPath,
+        (extReader, _tag, uri) => {
+            if (uri === undefined) return undefined;
+            switch (uri.toUpperCase()) {
+                case DYNAMIC_ARRAY_EXT_URI_UPPER:
+                    return readDynamicArrayPropertiesExtension(extReader, uri, partPath, ns);
+                case RICH_VALUE_EXT_URI_UPPER:
+                    return readExtensionChild<RichValueBlockExtension>(
+                        extReader,
+                        RICH_VALUE_NS,
+                        'rvb',
+                        partPath,
+                        (child) => {
+                            const i = requiredIndex(child, partPath, 'i');
+                            readLeaf(extReader, child, partPath);
+                            return { type: 'rvb', uri, i };
+                        },
+                        'INVALID_METADATA',
+                    );
+                default:
+                    return undefined;
+            }
+        },
+    );
 }
 
 function readDynamicArrayPropertiesExtension(
     r: XmlReader,
     uri: string,
     partPath: string,
+    ns: string | undefined,
 ): DynamicArrayPropertiesExtension {
-    let seen = false;
-    let fDynamic: boolean | undefined;
-    let fCollapsed: boolean | undefined;
-
-    r.readChildren((child) => {
-        if (child.namespace !== DYNAMIC_ARRAY_NS || child.name !== 'dynamicArrayProperties') {
-            throw new XlsxError(
-                'INVALID_METADATA',
-                `Unexpected element <${child.name}> inside dynamic array <ext uri=${JSON.stringify(uri)}> in ${partPath}`,
-                { path: partPath },
+    return readExtensionChild<DynamicArrayPropertiesExtension>(
+        r,
+        DYNAMIC_ARRAY_NS,
+        'dynamicArrayProperties',
+        partPath,
+        (child) => {
+            const fDynamic = parseOptionalBool(
+                child.attr('fDynamic'),
+                'fDynamic',
+                partPath,
+                child.name,
             );
-        }
-        if (seen) {
-            throw new XlsxError(
-                'INVALID_METADATA',
-                `Duplicate <xda:dynamicArrayProperties> inside <ext> in ${partPath}`,
-                { path: partPath },
+            const fCollapsed = parseOptionalBool(
+                child.attr('fCollapsed'),
+                'fCollapsed',
+                partPath,
+                child.name,
             );
-        }
-        seen = true;
-        const rawDynamic = child.attr('fDynamic');
-        if (rawDynamic !== undefined) {
-            const parsed = parseXmlBoolean(rawDynamic);
-            if (parsed === undefined) {
-                throw new XlsxError(
+            let extLst: readonly UnknownExtension[] | undefined;
+            r.readChildren((nested) => {
+                if (nested.namespace !== DYNAMIC_ARRAY_NS) return;
+                if (nested.name !== 'extLst' || extLst !== undefined)
+                    throw new XlsxError(
+                        'INVALID_METADATA',
+                        `Unexpected <${nested.name}> in <dynamicArrayProperties> in ${partPath}`,
+                        { path: partPath },
+                    );
+                extLst = readExtLst(
+                    r,
+                    (namespace) => namespace === ns,
                     'INVALID_METADATA',
-                    `Invalid fDynamic ${JSON.stringify(rawDynamic)} on <xda:dynamicArrayProperties> in ${partPath}`,
-                    { path: partPath },
+                    partPath,
                 );
-            }
-            fDynamic = parsed;
-        }
-        const rawCollapsed = child.attr('fCollapsed');
-        if (rawCollapsed !== undefined) {
-            const parsed = parseXmlBoolean(rawCollapsed);
-            if (parsed === undefined) {
-                throw new XlsxError(
-                    'INVALID_METADATA',
-                    `Invalid fCollapsed ${JSON.stringify(rawCollapsed)} on <xda:dynamicArrayProperties> in ${partPath}`,
-                    { path: partPath },
-                );
-            }
-            fCollapsed = parsed;
-        }
-    });
-
-    if (!seen) {
-        throw new XlsxError(
-            'INVALID_METADATA',
-            `Missing <xda:dynamicArrayProperties> inside dynamic array <ext uri=${JSON.stringify(uri)}> in ${partPath}`,
-            { path: partPath },
-        );
-    }
-
-    return {
-        type: 'dynamicArrayProperties',
-        uri,
-        fDynamic,
-        fCollapsed,
-    };
+            });
+            return {
+                type: 'dynamicArrayProperties',
+                uri,
+                fDynamic,
+                fCollapsed,
+                extLst: extLst ?? [],
+            };
+        },
+        'INVALID_METADATA',
+    );
 }
 
 function readMetadataBlocks(
@@ -577,23 +608,6 @@ function readMetadataBlock(
     return { rc };
 }
 
-function validateMdxMetadata(r: XmlReader, tag: XmlStartTag, partPath: string): void {
-    validateOptionalCount(tag.attr('count'), 'mdxMetadata', partPath);
-    let hasMdx = false;
-    r.readChildren((child) => {
-        if (isSpreadsheetTag(child, 'mdx')) {
-            hasMdx = true;
-        }
-    });
-    if (!hasMdx) {
-        throw new XlsxError(
-            'INVALID_METADATA',
-            `<mdxMetadata> requires at least one <mdx> child in ${partPath}`,
-            { path: partPath },
-        );
-    }
-}
-
 function validateOptionalCount(
     raw: string | undefined,
     elemName: string,
@@ -617,6 +631,7 @@ function parseOptionalBool(
     raw: string | undefined,
     attrName: string,
     partPath: string,
+    element = 'metadataType',
 ): boolean | undefined {
     if (raw === undefined) {
         return undefined;
@@ -625,7 +640,7 @@ function parseOptionalBool(
     if (parsed === undefined) {
         throw new XlsxError(
             'INVALID_METADATA',
-            `Invalid ${attrName} ${JSON.stringify(raw)} on <metadataType> in ${partPath}`,
+            `Invalid ${attrName} ${JSON.stringify(raw)} on <${element}> in ${partPath}`,
             { path: partPath },
         );
     }

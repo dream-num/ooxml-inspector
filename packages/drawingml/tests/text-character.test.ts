@@ -182,6 +182,11 @@ describe('文字效果声明', () => {
             });
             expect(paragraph?.runs[0]?.rPr?.effectLst).toStrictEqual({
                 glow: undefined,
+                blur: undefined,
+                fillOverlay: undefined,
+                innerShdw: undefined,
+                prstShdw: undefined,
+                reflection: undefined,
                 outerShdw: undefined,
                 softEdge: undefined,
             });
@@ -202,6 +207,111 @@ describe('文字效果声明', () => {
         '<a:effectLst><a:softEdge rad="1"/><a:blur/></a:effectLst>',
     ])('按宿主路径拒绝效果声明错误 %s', (children) => {
         expect(() => props('', children)).toThrow(
+            expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
+        );
+    });
+});
+
+it.each([
+    [DRAWINGML_MAIN_NS, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'],
+    [DRAWINGML_MAIN_STRICT_NS, 'http://purl.oclc.org/ooxml/officeDocument/relationships'],
+] as const)('字符点击和悬停声明互相独立，不计算继承 %s', (ns, rel) => {
+    const body = text(
+        `<a:pPr><a:defRPr><a:hlinkClick action="go"/></a:defRPr></a:pPr>
+ <a:r><a:rPr xmlns:r="${rel}"><a:hlinkClick r:id=""/><a:hlinkMouseOver r:id="hover" tooltip="tip"><a:snd r:embed="audio"/><a:extLst><a:ext uri="extra"/></a:extLst></a:hlinkMouseOver></a:rPr><a:t>North</a:t></a:r>
+ <a:r><a:rPr/><a:t>South</a:t></a:r><a:endParaRPr><a:hlinkMouseOver action="end"/></a:endParaRPr>`,
+        ns,
+    );
+    expect(drawingTextBodyToPlainText(body)).toBe('NorthSouth');
+    expect(body.paragraphs[0]).toMatchObject({
+        pPr: { defRPr: { hlinkClick: { action: 'go', rId: undefined } } },
+        runs: [
+            {
+                rPr: {
+                    hlinkClick: { rId: '' },
+                    hlinkMouseOver: {
+                        rId: 'hover',
+                        tooltip: 'tip',
+                        snd: { embed: 'audio' },
+                        extLst: [{ uri: 'extra' }],
+                    },
+                },
+            },
+            { rPr: { hlinkClick: undefined, hlinkMouseOver: undefined } },
+        ],
+        endParaRPr: { hlinkMouseOver: { action: 'end' } },
+    });
+});
+it.each([
+    '<a:hlinkClick/><a:hlinkClick/>',
+    '<a:hlinkMouseOver/><a:hlinkClick/>',
+    '<a:hlinkMouseOver history="bad"/>',
+    '<a:hlinkClick><a:snd/></a:hlinkClick>',
+])('拒绝非法字符链接 %s', (children) => {
+    expect(() => props('', children)).toThrowError(
+        expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
+    );
+});
+
+describe('字符效果图', () => {
+    it.each([DRAWINGML_MAIN_NS, DRAWINGML_MAIN_STRICT_NS])(
+        '按序保留嵌套、引用与多个外阴影 %s',
+        (ns) => {
+            const shadow = (dir: number) =>
+                `<a:cont type="tree" name=""><a:effect ref="fillLine"/><a:outerShdw dist="38100" dir="${dir}"><a:srgbClr val="DDBBFF"/></a:outerShdw></a:cont>`;
+            const run = text(
+                `<a:r><a:rPr><a:effectDag name="">${shadow(13500000)}${shadow(2700000)}<a:effect ref="fillLine"/><a:grayscl/></a:effectDag></a:rPr><a:t>A</a:t></a:r>`,
+                ns,
+            ).paragraphs[0]?.runs[0]?.rPr;
+            expect(run?.effectLst).toBeUndefined();
+            expect(run?.effectDag).toMatchObject({
+                name: '',
+                type: undefined,
+                effects: [
+                    ...[13500000, 2700000].map((dir) => ({
+                        type: 'cont',
+                        container: {
+                            type: 'tree',
+                            name: '',
+                            effects: [
+                                { type: 'effect', ref: 'fillLine' },
+                                {
+                                    type: 'outerShdw',
+                                    shadow: { dist: 38100, dir, color: { val: 'DDBBFF' } },
+                                },
+                            ],
+                        },
+                    })),
+                    { type: 'effect', ref: 'fillLine' },
+                    { type: 'grayscl' },
+                ],
+            });
+        },
+    );
+    it('允许根下恰好 32 层容器', () => {
+        const nested = '<a:cont>'.repeat(32) + '</a:cont>'.repeat(32);
+        expect(props('', `<a:effectDag>${nested}</a:effectDag>`)?.effectDag?.effects).toHaveLength(
+            1,
+        );
+    });
+    it('区分缺失、空容器和显式默认值', () => {
+        expect(props()?.effectDag).toBeUndefined();
+        expect(props('', '<a:effectDag/>')?.effectDag).toStrictEqual({
+            type: undefined,
+            name: undefined,
+            effects: [],
+        });
+        expect(props('', '<a:effectDag type="sib"/>')?.effectDag?.type).toBe('sib');
+    });
+    it.each([
+        '<a:effect/>',
+        '<a:effect ref="x"><a:cont/></a:effect>',
+        '<a:cont type="bad"/>',
+        '<a:outerShdw/>',
+        '<a:bad/>',
+        '<a:cont>'.repeat(33) + '</a:cont>'.repeat(33),
+    ])('拒绝非法效果图 %#', (items) => {
+        expect(() => props('', `<a:effectDag>${items}</a:effectDag>`)).toThrow(
             expect.objectContaining({ code: 'INVALID_CHART', path: '/chart.xml' }),
         );
     });

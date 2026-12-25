@@ -803,3 +803,85 @@ it('文本框与外层形状的三维轮廓分别读取', () => {
         txBody: { bodyPr: { scene3d: { lightRig: { dir: 't' } }, sp3d: { contourW: 12700 } } },
     });
 });
+
+describe('画布与对象的自定义数据列表', () => {
+    it.each([false, true])('保留每个宿主的重复引用和省略态 strict=%s', (strict) => {
+        const app =
+            '<p:nvPr><p:custDataLst><p:custData r:id="x"/><p:custData r:id="x"/><p:tags r:id="t"/></p:custDataLst></p:nvPr>';
+        const slide = parse(
+            `${tree(shape(app))}<p:custDataLst><p:tags r:id=""/></p:custDataLst>`,
+            '',
+            strict,
+        );
+        expect(slide.custDataLst).toStrictEqual({ custData: [], tags: { rId: '' } });
+        expect(slide.spTree.nvPr.custDataLst).toBeUndefined();
+        expect(slide.spTree.children[0]).toMatchObject({
+            nvPr: { custDataLst: { custData: [{ rId: 'x' }, { rId: 'x' }], tags: { rId: 't' } } },
+        });
+        expect(parse(`${tree()}<p:custDataLst/>`, '', strict).custDataLst).toStrictEqual({
+            custData: [],
+            tags: undefined,
+        });
+    });
+    it.each([
+        '<a:tags r:id="x"/>',
+        '<a:custData r:id="x"/>',
+        '<p:tags/>',
+        '<p:custData/>',
+        '<p:tags r:id="t"/><p:custData r:id="x"/>',
+        '<p:tags r:id="t"/><p:tags r:id="t"/>',
+        '<p:custData r:id="x"><p:tags r:id="t"/></p:custData>',
+        '<p:tag/>',
+    ])('拒绝非法声明 %#', (body) => {
+        expect(() => parse(`${tree()}<p:custDataLst>${body}</p:custDataLst>`)).toThrowError(
+            expect.objectContaining({ code: 'INVALID_PRESENTATION', path }),
+        );
+    });
+});
+
+describe('画布控件声明', () => {
+    const preview = `<p:pic>${nv('Pic')}<p:blipFill><a:blip r:embed="preview"/></p:blipFill><p:spPr/></p:pic>`;
+    const controls = (items: string) => `${tree()}<p:controls>${items}</p:controls>`;
+    it('区分缺失和空列表', () => {
+        expect(parse(tree()).controls).toBeUndefined();
+        expect(parse(controls('')).controls).toEqual([]);
+    });
+    it.each([false, true])('保留属性、顺序、重复引用及预览，Strict=%s', (strict) => {
+        const data = parse(
+            controls(
+                `<p:control ${strict ? '' : 'spid="2053"'} name="" r:id="rId2" imgW="0" imgH="2147483647" showAsIcon="0"><p:extLst>${ext}</p:extLst>${preview}</p:control><p:control r:id="rId2"/><p:control/>`,
+            ),
+            '',
+            strict,
+        );
+        expect(data.controls).toMatchObject([
+            {
+                spid: strict ? undefined : '2053',
+                name: '',
+                rId: 'rId2',
+                imgW: 0,
+                imgH: 2147483647,
+                showAsIcon: false,
+                extLst: [{ uri: 'x' }],
+                pic: { type: 'pic' },
+            },
+            { rId: 'rId2', pic: undefined, showAsIcon: undefined, extLst: undefined },
+            { rId: undefined, name: undefined },
+        ]);
+        expect(data.spTree.children).toEqual([]);
+    });
+    it.each([
+        '<p:control imgW="-1"/>',
+        '<p:control imgH="2147483648"/>',
+        '<p:control showAsIcon="maybe"/>',
+        '<p:control spid="1"/>',
+        '<p:control><p:extLst mod="1"/></p:control>',
+        `<p:control>${preview}<p:extLst/></p:control>`,
+        '<p:control><p:pic/></p:control>',
+        '<p:pic/>',
+    ])('拒绝非法控件 %#', (item) => {
+        expect(() => parse(controls(item), '', true)).toThrow(
+            expect.objectContaining({ code: 'INVALID_PRESENTATION', path }),
+        );
+    });
+});

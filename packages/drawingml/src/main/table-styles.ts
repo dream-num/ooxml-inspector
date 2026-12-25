@@ -9,9 +9,13 @@ import { parseGuid, parseUnsignedInt, trimXmlWs } from '../common/values.js';
 import { DrawingMlError } from '../errors.js';
 import { isDrawingColorTag, readDrawingColorElement, readOptionalDrawingColor } from './color.js';
 import type { DrawingColor } from './color.js';
-import { readDrawingEffectList } from './effects.js';
 import type { DrawingEffectList } from './effects.js';
-import { isDrawingFillTag, readDrawingFill, readDrawingLineProperties } from './shape-props.js';
+import {
+    isDrawingFillTag,
+    readDrawingEffectList,
+    readDrawingFill,
+    readDrawingLineProperties,
+} from './shape-props.js';
 import type { DrawingFill, DrawingLineProperties } from './shape-props.js';
 import type { DrawingFontReference, DrawingStyleMatrixReference } from './shape-style.js';
 import { type FontCollection, readFontCollection } from './theme.js';

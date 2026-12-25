@@ -3,12 +3,13 @@ import { type XmlStartTag, readXmlBytes } from '@ooxml-inspector/xml';
 import type { DrawingExtension } from '../common/ext-lst.js';
 import { type DrawingMlPartModel, createDrawingMlPartBase } from '../common/namespace.js';
 import { trimXmlWs } from '../common/values.js';
-import { type DrawingEffectList, readDrawingEffectList } from '../main/effects.js';
+import type { DrawingEffectList } from '../main/effects.js';
 import {
     type DrawingFill,
     type DrawingLineProperties,
     type DrawingShapeProperties,
     isDrawingFillTag,
+    readDrawingEffectList,
     readDrawingFill,
     readDrawingLineProperties,
     readDrawingShapeProperties,

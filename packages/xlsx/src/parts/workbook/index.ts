@@ -18,6 +18,14 @@ import type { WorkbookView } from './book-views.js';
 import { readCalcPr } from './calc-pr.js';
 import type { CalcPr } from './calc-pr.js';
 import { type CustomWorkbookView, readCustomWorkbookView } from './custom-views.js';
+import {
+    type FileRecoveryPr,
+    type FunctionGroups,
+    readConformance,
+    readFileRecoveryPr,
+    readFunctionGroups,
+    readOleSize,
+} from './declarations.js';
 import { readDefinedNames } from './defined-names.js';
 import type { DefinedName } from './defined-names.js';
 import { readWorkbookExtensions } from './extensions.js';
@@ -36,6 +44,7 @@ import type { WorkbookProtection } from './workbook-protection.js';
 export type { WorkbookView, WorkbookVisibility } from './book-views.js';
 export type { CalcMode, CalcPr, RefMode } from './calc-pr.js';
 export type { CustomWorkbookView } from './custom-views.js';
+export type { FileRecoveryPr, FunctionGroups } from './declarations.js';
 export type { DefinedName } from './defined-names.js';
 export type { CalcFeaturesExtension, WorkbookExtension } from './extensions.js';
 export type { ExternalReferenceRef } from './external-references.js';
@@ -108,6 +117,8 @@ export interface WorkbookSheetRef {
  * @public
  */
 export interface WorkbookPart extends XmlPartModel {
+    /** 仅保留显式声明，不从 XML 命名空间推导。 */
+    readonly conformance: 'strict' | 'transitional' | undefined;
     readonly fileVersion: FileVersion | undefined;
     readonly fileSharing: FileSharing | undefined;
     readonly workbookPr: WorkbookPr | undefined;
@@ -115,20 +126,24 @@ export interface WorkbookPart extends XmlPartModel {
     readonly bookViews: readonly WorkbookView[];
     /** 忠实保留 `<sheets>` 中声明的全部 `<sheet>`（含 chartsheet / dialogsheet）。 */
     readonly sheets: readonly WorkbookSheetRef[];
+    readonly functionGroups: FunctionGroups | undefined;
     readonly externalReferences: readonly ExternalReferenceRef[];
     readonly definedNames: readonly DefinedName[];
     readonly calcPr: CalcPr | undefined;
+    /** 工作簿作为嵌入对象时的显示区域，保留引用原文。 */
+    readonly oleSize: { readonly ref: string } | undefined;
     readonly customWorkbookViews: readonly CustomWorkbookView[];
     /** 按 pivotCaches 中的声明顺序排列，未声明时为空数组。 */
     readonly pivotCaches: readonly PivotCacheRef[];
+    readonly fileRecoveryPr: readonly FileRecoveryPr[];
     readonly extLst: readonly WorkbookExtension[];
 }
 
 const WORKBOOK_OBJECTS = new Set<string>(['all', 'placeholders', 'none']);
 const UPDATE_LINKS_VALUES = new Set<string>(['userSet', 'never', 'always']);
 
-// 仅在出现 customWorkbookViews 时约束它与其他区块的相对位置。
-const beforeCustomViews = new Set([
+// CT_Workbook 子元素顺序。各区块仅检查与自身相关的位置，不全局收紧旧区块的校验。
+const sectionOrder = [
     'fileVersion',
     'fileSharing',
     'workbookPr',
@@ -140,7 +155,16 @@ const beforeCustomViews = new Set([
     'definedNames',
     'calcPr',
     'oleSize',
-]);
+    'customWorkbookViews',
+    'pivotCaches',
+    'smartTagPr',
+    'smartTagTypes',
+    'webPublishing',
+    'fileRecoveryPr',
+    'webPublishObjects',
+    'extLst',
+];
+const customViewsIndex = sectionOrder.indexOf('customWorkbookViews');
 
 /**
  * 通过 `XmlReader` 流式解析 `workbook.xml` Part 为忠实的 `WorkbookPart`。
@@ -149,6 +173,10 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
     const bytes = part.bytes();
     const partPath = part.path;
     const ctx = new PartParseContext(partPath);
+    let conformance: WorkbookPart['conformance'];
+    let functionGroups: FunctionGroups | undefined;
+    let oleSize: WorkbookPart['oleSize'];
+    const fileRecoveryPr: FileRecoveryPr[] = [];
     let fileVersion: FileVersion | undefined;
     let fileSharing: FileSharing | undefined;
     let workbookPr: WorkbookPr | undefined;
@@ -172,17 +200,37 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
             );
         }
 
+        conformance = readConformance(root, partPath);
+        let highestSection = -1;
+        let minimumSection = -1;
         let pastFileSharing = false;
         let pastCustomViews = false;
         r.readChildren((child) => {
             if (!isSpreadsheetNs(child.namespace)) {
                 return;
             }
+            const boundsOtherSections =
+                child.name === 'functionGroups' ||
+                child.name === 'oleSize' ||
+                child.name === 'fileRecoveryPr';
+            if (boundsOtherSections && child.namespace !== root.namespace) return;
+            const section = sectionOrder.indexOf(child.name);
+            if (section >= 0) {
+                if (section < minimumSection || (boundsOtherSections && section < highestSection)) {
+                    throw new XlsxError(
+                        'INVALID_WORKBOOK',
+                        `Out-of-order <${child.name}> in ${partPath}`,
+                        { path: partPath },
+                    );
+                }
+                if (boundsOtherSections) minimumSection = section;
+                highestSection = Math.max(section, highestSection);
+            }
             // CT_Workbook 中仅 fileVersion 可以排在 fileSharing 之前。
             if (child.name !== 'fileVersion' && child.name !== 'fileSharing') {
                 pastFileSharing = true;
             }
-            if (beforeCustomViews.has(child.name)) {
+            if (section >= 0 && section < customViewsIndex) {
                 if (customWorkbookViews !== undefined)
                     throw new XlsxError(
                         'INVALID_WORKBOOK',
@@ -258,6 +306,15 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                     }
                     sheets = readSheets(r, partPath);
                     break;
+                case 'functionGroups':
+                    if (functionGroups)
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate <functionGroups> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    functionGroups = readFunctionGroups(r, child, partPath);
+                    break;
                 case 'externalReferences':
                     if (externalReferences !== undefined) {
                         throw new XlsxError(
@@ -288,6 +345,15 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                     }
                     calcPr = readCalcPr(child, partPath);
                     break;
+                case 'oleSize':
+                    if (oleSize)
+                        throw new XlsxError(
+                            'INVALID_WORKBOOK',
+                            `Duplicate <oleSize> in ${partPath}`,
+                            { path: partPath },
+                        );
+                    oleSize = readOleSize(r, child, partPath);
+                    break;
                 case 'customWorkbookViews':
                     if (customWorkbookViews !== undefined || pastCustomViews) {
                         throw new XlsxError(
@@ -310,6 +376,9 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
                     }
                     pivotCaches = readPivotCaches(r, partPath);
                     break;
+                case 'fileRecoveryPr':
+                    fileRecoveryPr.push(readFileRecoveryPr(r, child, partPath));
+                    break;
                 case 'extLst':
                     if (extLst !== undefined) {
                         throw new XlsxError(
@@ -326,17 +395,21 @@ export function parseWorkbookPart(part: Part): WorkbookPart {
 
     return {
         ...createXmlPartBase(part, bytes, ctx.diagnostics()),
+        conformance,
         fileVersion,
         fileSharing,
         workbookPr,
         workbookProtection,
         bookViews: bookViews ?? [],
         sheets: sheets ?? [],
+        functionGroups,
         externalReferences: externalReferences ?? [],
         definedNames: definedNames ?? [],
         calcPr,
+        oleSize,
         customWorkbookViews: customWorkbookViews ?? [],
         pivotCaches: pivotCaches ?? [],
+        fileRecoveryPr,
         extLst: extLst ?? [],
     };
 }

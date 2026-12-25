@@ -1,6 +1,7 @@
 import { DrawingMlError, PartStore, parseThemePart } from '@ooxml-inspector/drawingml';
 import type {
     ChartColorStylePart,
+    ChartDrawingPart,
     ChartExPart,
     ChartPart,
     ChartStylePart,
@@ -12,7 +13,10 @@ import type { CoreProperties, OpenPackageOptions, Package, Part } from '@ooxml-i
 import type { XmlDocument } from '@ooxml-inspector/xml';
 import { parseSlicerCachePart } from '../../parts/slicer-cache/index.js';
 import type { SlicerCacheDefinitionPart } from '../../parts/slicer-cache/model.js';
+import { parseTimelineCachePart } from '../../parts/timelines/index.js';
+import type { TimelineCacheDefinitionPart } from '../../parts/timelines/model.js';
 import { lazySlicerCaches } from '../shared/slicer-parts.js';
+import { lazyTimelineParts } from '../shared/timeline-parts.js';
 
 import { OFFICE_REL_NS, OFFICE_REL_STRICT_NS, isOfficeRelType } from '../../common/namespace.js';
 import { XlsxError } from '../../errors.js';
@@ -28,6 +32,10 @@ import {
 } from '../../parts/doc-props/index.js';
 import type { CustomPropertiesPart, ExtendedPropertiesPart } from '../../parts/doc-props/index.js';
 import type { ExternalLinkPart } from '../../parts/external-links/index.js';
+import {
+    type FeaturePropertyBagsPart,
+    parseFeaturePropertyBagsPart,
+} from '../../parts/feature-property-bags/index.js';
 import type { MetadataPart } from '../../parts/metadata/index.js';
 import { PERSON_REL_TYPE, parsePersonsPart } from '../../parts/persons/index.js';
 import type { Person, PersonsPart } from '../../parts/persons/index.js';
@@ -49,6 +57,8 @@ import { parseWorkbookPart } from '../../parts/workbook/index.js';
 import type { DefinedName, SheetState, WorkbookPart } from '../../parts/workbook/index.js';
 import { parseWorksheetPart } from '../../parts/worksheet/index.js';
 import type { WorksheetPart } from '../../parts/worksheet/index.js';
+import { parseXmlMapsPart } from '../../parts/xml-maps/index.js';
+import type { XmlMapsPart } from '../../parts/xml-maps/model.js';
 import { FChartsheet } from '../chartsheet.js';
 import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 import { normalizeName } from '../shared/name-match.js';
@@ -127,12 +137,16 @@ export interface WorkbookParts {
     readonly workbook: WorkbookPart;
     /** 按工作簿中的引用顺序读取切片器缓存，保留重复引用。 */
     slicerCaches(): readonly SlicerCacheDefinitionPart[];
+    /** 按工作簿扩展中的引用顺序按需加载时间线缓存，保留重复位置。 */
+    timelineCaches(): readonly TimelineCacheDefinitionPart[];
     /** 按需流式解析并缓存 `xl/sharedStrings.xml`（不含 `sharedStrings` 关系时返回 `undefined`）。 */
     sharedStrings(): SharedStringsPart | undefined;
     /** 按需流式解析并缓存 `xl/styles.xml`（不含 `styles` 关系时返回 `undefined`）。 */
     styles(): StylesPart | undefined;
     /** 按需流式解析并缓存 `xl/theme/theme*.xml`（不含 `theme` 关系时返回 `undefined`）。 */
     theme(): ThemePart | undefined;
+    /** 沿本工作簿普通图表的 userShapes 显式引用读取绘图。没有引用时返回 undefined。 */
+    chartDrawing(chart: ChartPart): ChartDrawingPart | undefined;
     /** 按本工作簿中普通图表或 ChartEx 的关系读取样式。无样式关系时返回 undefined。 */
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
     /** 按本工作簿中普通图表或 ChartEx 的关系读取配色。无配色关系时返回 undefined。 */
@@ -151,6 +165,10 @@ export interface WorkbookParts {
     calcChain(): CalcChainPart | undefined;
     /** 按需读取并缓存工作簿连接。无关系时返回 `undefined`，不访问数据源。 */
     connections(): ConnectionsPart | undefined;
+    /** 按 xmlMaps 隐式关系读取工作簿 XML 映射。无关系返回 undefined，关系或目标损坏时在访问处报错。 */
+    xmlMaps(): XmlMapsPart | undefined;
+    /** 按工作簿关系独立读取功能属性包。无关系返回 undefined，关系或目标损坏在访问时报错。 */
+    featurePropertyBags(): FeaturePropertyBagsPart | undefined;
     /** 按需流式解析并缓存 `docProps/core.xml`（不含 `core-properties` 关系时返回 `undefined`）。 */
     coreProperties(): CoreProperties | undefined;
     /** 按需流式解析并缓存 `docProps/app.xml`（不含 `extended-properties` 关系时返回 `undefined`）。 */
@@ -280,6 +298,16 @@ export class FWorkbook {
 
         this.parts = {
             workbook: part,
+            timelineCaches: lazyTimelineParts(
+                this.rawPart,
+                'timelineCache',
+                () =>
+                    part.extLst.flatMap((ext) =>
+                        ext.type === 'timelineCacheRefs' ? ext.timelineCacheRefs : [],
+                    ),
+                this.store,
+                parseTimelineCachePart,
+            ),
             slicerCaches: lazySlicerCaches(
                 this.rawPart,
                 () =>
@@ -307,6 +335,7 @@ export class FWorkbook {
                 parse: parseStylesPart,
                 errorCode: 'INVALID_STYLES',
             }),
+            chartDrawing: (chart) => this.relLoader.loadChartDrawing(chart),
             chartStyle: (chart) => this.relLoader.loadChartStyle(chart),
             chartColorStyle: (chart) => this.relLoader.loadChartColorStyle(chart),
             theme: createLazySingleRelPart({
@@ -332,6 +361,26 @@ export class FWorkbook {
                 store: this.store,
                 parse: parseCalcChainPart,
                 errorCode: 'INVALID_CALC_CHAIN',
+            }),
+            xmlMaps: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'xmlMaps',
+                match: (rel) => isOfficeRelType(rel.type, 'xmlMaps'),
+                store: this.store,
+                parse: parseXmlMapsPart,
+                errorCode: 'INVALID_XML_MAPS',
+            }),
+            featurePropertyBags: createLazySingleRelPart({
+                source: this.rawPart,
+                ownerLabel: 'Workbook',
+                relLabel: 'FeaturePropertyBag',
+                match: (rel) =>
+                    rel.type ===
+                    'http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag',
+                store: this.store,
+                parse: parseFeaturePropertyBagsPart,
+                errorCode: 'INVALID_FEATURE_PROPERTY_BAGS',
             }),
             connections: createLazySingleRelPart({
                 source: this.rawPart,

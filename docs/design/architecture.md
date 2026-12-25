@@ -39,6 +39,7 @@ flowchart TB
     entryPkg --> xlsx
     entryPkg -.-> docx
     entryPkg --> pptx
+    entryPkg --> foundation
     pptx --> drawingml
     formats --> opc
     formats --> xml
@@ -56,11 +57,11 @@ flowchart TB
   - `@ooxml-inspector/formula`：零运行时依赖的纯 TypeScript SpreadsheetML 公式基础包，提供无损 A1 词法扫描、只读 AST 解析与无损引用偏移，详见 [formula.md](./formula.md)。
 - **跨格式内部共享层**：
   - 跨文档共享的 Office 子规范（如 DrawingML 与 Part 3 MCE）按标准拆为内部共享包，避免混入基础层或单个格式包；终端用户只通过格式包或 `ooxml-inspector` 访问，不直接依赖共享层。
-  - `@ooxml-inspector/drawingml` 按命名空间负责 ECMA-376 的 **DrawingML Main（`a:`，§20.1）**、**DrawingML Diagram（`dgm:`，§21.4）**、**DrawingML Chart（`c:`，§21.2）** 与 MS-ODRAWXML 的 **图示绘图（`dsp:`，§2.10）**、**图示布局扩展（§2.28、§2.32）**、**图表样式与配色（`cs:`，§5.15）** 和 **ChartEx（`cx:`，§5.22）**，向格式包提供两类流式 API：独立 Part 解析器（`parseThemePart`、`parseTableStylesPart`、`parseDiagramDataPart`、`parseDiagramDrawingPart`、`parseDiagramLayoutPart`、`parseDiagramColorsPart`、`parseDiagramQuickStylePart`、`parseChartPart`、`parseChartExPart`、`parseChartStylePart`、`parseChartColorStylePart`）与不限定外层宿主容器标签的子树流式读取器（`readDrawingColor`、`readDrawingShapeProperties`、`readDrawingBlipFill`、`readDrawingTextBody` 等），详见 [drawingml/README.md](./drawingml/README.md)。各格式专属锚点与外壳（Excel `xdr:` SpreadsheetML Drawing、Word `wp:`、PPT `p:`）及格式专属映射（如 Excel `StyleColor.theme` 0–11 索引映射）留在对应格式包内，格式包按需重导出返回值涉及的纯数据类型、`DrawingMlError` 与 `drawingTextBodyToPlainText`。
+  - `@ooxml-inspector/drawingml` 按命名空间负责 ECMA-376 的 **DrawingML Main（`a:`，§20.1）**、**DrawingML Diagram（`dgm:`，§21.4）**、**DrawingML Chart（`c:`，§21.2）** 与 MS-ODRAWXML 的 **图示绘图（`dsp:`，§2.10）**、**图示布局扩展（§2.28、§2.32）**、**图表样式与配色（`cs:`，§5.15）** 和 **ChartEx（`cx:`，§5.22）**，向格式包提供两类流式 API：独立 Part 解析器（`parseThemePart`、`parseThemeOverridePart`、`parseTableStylesPart`、`parseDiagramDataPart`、`parseDiagramDrawingPart`、`parseDiagramLayoutPart`、`parseDiagramColorsPart`、`parseDiagramQuickStylePart`、`parseChartPart`、`parseChartExPart`、`parseChartStylePart`、`parseChartColorStylePart`）与不限定外层宿主容器标签的子树流式读取器（`readDrawingColor`、`readDrawingShapeProperties`、`readDrawingBlipFill`、`readDrawingTextBody` 等），详见 [drawingml/README.md](./drawingml/README.md)。各格式专属锚点与外壳（Excel `xdr:` SpreadsheetML Drawing、Word `wp:`、PPT `p:`）及格式专属映射（如 Excel `StyleColor.theme` 0–11 索引映射）留在对应格式包内，格式包按需重导出返回值涉及的纯数据类型、`DrawingMlError` 与 `drawingTextBodyToPlainText`。
 - **格式领域层（`@ooxml-inspector/xlsx`、`@ooxml-inspector/pptx` 及后续 `docx`）**：
   - 面向用户的直接入口，内部组合基础包，按 **Facade（高层语义）→ Part Model（OOXML 忠实模型）→ XML Tree（Part 级按需 `XmlDocument`）** 组织检查视图，详见 [xlsx/README.md](./xlsx/README.md) 与 [pptx/README.md](./pptx/README.md)。
 - **总入口层（`ooxml-inspector`）**：
-  - 聚合各格式包（后续按需附带轻量 CLI），仅依赖格式领域层。
+  - 聚合全部公开子包（格式领域层 `xlsx` / `pptx` 与底层基础层 `opc` / `xml` / `formula`，不直接暴露内部共享层 `@ooxml-inspector/drawingml`），对外提供统一打开入口、对称子路径与全套公开错误类。
 
 ## 2. 职责与非目标
 
@@ -183,9 +184,9 @@ ooxml-inspector/
 1. **`@ooxml-inspector/xml`**：零树同步流式游标（`readXml` / `readXmlBytes`、`XmlReader`、`XmlStartTag`）与按需只读树（`XmlDocument` / `XmlNode`），详见 [xml.md](./xml.md)。
 2. **`@ooxml-inspector/opc`**：ZIP 安全解包、基于 `XmlReader` 的忠实 `ContentTypes`、`Relationships` 与 `CoreProperties`（`docProps/core.xml`）模型（含孤儿 `.rels` 校验与私有字节快照懒解析 `xmlDocument()`）以及关系图寻址，详见 [opc.md](./opc.md)。
 3. **`@ooxml-inspector/formula`**：零运行时依赖的 SpreadsheetML 公式基础包，提供无损 A1 词法扫描（`tokenizeFormula`）、只读 AST 解析（`parseFormula`）与基于 Span Patching 的无损引用偏移（`shiftFormula`），详见 [formula.md](./formula.md)。
-4. **`@ooxml-inspector/drawingml`**：内部共享 DrawingML 包，提供 `ThemePart`（`a:theme`）、`TableStylesPart`（`a:tblStyleLst`）、`ChartPart`（`c:chartSpace`，覆盖全部 16 种图表类型与 4 类坐标轴）、`ChartExPart`（`cx:chartSpace`）、`ChartStylePart`（`cs:chartStyle`）、`ChartColorStylePart`（`cs:colorStyle`）及 `a:` 颜色/几何/视觉属性/图片填充/文本框流式读取器与 `drawingTextBodyToPlainText`，详见 [drawingml/README.md](./drawingml/README.md)。
-5. **`@ooxml-inspector/xlsx`**：覆盖工作簿、工作表、图表表、样式、主题、表格、查询表、连接、透视表与缓存、切片器、表单控件、批注/线程批注、VML、富值、绘图与图表等 34 类 Part Model，配套工作簿/工作表/单元格/公式/样式/验证与条件格式/绘图对象 Facade 与 Part 级按需 `xmlDocument()`，详见 [xlsx/README.md](./xlsx/README.md)（Part Model 专题见 `xlsx/parts/`，Facade 专题见 [xlsx/facade/README.md](./xlsx/facade/README.md)）。
-6. **`@ooxml-inspector/pptx`**：`PresentationPart`（`ppt/presentation.xml`）忠实 Part Model、`SlidePart`（公共画布与颜色映射）、`openPresentation` 与 `FPresentation` / `FSlide` 门面（含页码、隐藏状态与按需展开的 `FSlideObject` 画布对象视图）、按需读取的 `PresentationPropertiesPart`、`ViewPropertiesPart`、`NotesSlidePart`、`NotesMasterPart`、`HandoutMasterPart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart`、`TableStylesPart`、`ChartPart` 和 `ChartExPart` 与 Part 级按需 XML Tree（`xmlDocument()`），详见 [pptx/README.md](./pptx/README.md) 与 [pptx/facade.md](./pptx/facade.md)。
+4. **`@ooxml-inspector/drawingml`**：内部共享 DrawingML 包，提供 `ThemePart`（`a:theme`）、`ThemeOverridePart`（`a:themeOverride`）、`TableStylesPart`（`a:tblStyleLst`）、`ChartPart`（`c:chartSpace`，覆盖全部 16 种图表类型与 4 类坐标轴）、`ChartExPart`（`cx:chartSpace`）、`ChartStylePart`（`cs:chartStyle`）、`ChartColorStylePart`（`cs:colorStyle`）及 `a:` 颜色/几何/视觉属性/图片填充/文本框流式读取器与 `drawingTextBodyToPlainText`，详见 [drawingml/README.md](./drawingml/README.md)。
+5. **`@ooxml-inspector/xlsx`**：覆盖工作簿、工作表、图表表、样式、功能属性包、主题、表格、查询表、连接、透视表与缓存、切片器、时间线、表单控件、批注/线程批注、VML、富值、命名工作表视图、XML 映射、单格 XML 表、绘图、图表与图表内绘图等 41 类 Part Model，配套工作簿/工作表/单元格/公式/样式/验证与条件格式/绘图对象 Facade 与 Part 级按需 `xmlDocument()`，详见 [xlsx/README.md](./xlsx/README.md)（Part Model 专题见 `xlsx/parts/`，Facade 专题见 [xlsx/facade/README.md](./xlsx/facade/README.md)）。
+6. **`@ooxml-inspector/pptx`**：`PresentationPart`（`ppt/presentation.xml`）忠实 Part Model、`SlidePart`（公共画布与颜色映射）、`openPresentation` 与 `FPresentation` / `FSlide` 门面（含页码、隐藏状态与按需展开的 `FSlideObject` 画布对象视图）、按需读取的 `PresentationPropertiesPart`、`ViewPropertiesPart`、`NotesSlidePart`、`NotesMasterPart`、`HandoutMasterPart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart`、`ThemeOverridePart`、`TableStylesPart`、`ChartPart` 和 `ChartExPart` 与 Part 级按需 XML Tree（`xmlDocument()`），详见 [pptx/README.md](./pptx/README.md) 与 [pptx/facade.md](./pptx/facade.md)。
 7. **`ooxml-inspector`**：顶层聚合入口与 `./xlsx`、`./pptx` 子路径重导出。
 
 后续按专题在既有分层上增量扩展：

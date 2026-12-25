@@ -25,6 +25,14 @@
 
 两份文件均无修复提示。前者重存后引用改为 `rId1`，工作簿改名，`autoUpdate` 仍为 `0`。后者重存后没有 `externalData`，图表关系表中的 `package` 和对应工作簿均消失。
 
+## 图表的主题覆盖
+
+ECMA-376 第四版 Part 1 §14.2.1 限定普通图表的出向关系为图表绘图和嵌入包，§14.2.8 的演示文稿来源清单也没有图表。Open XML SDK 则在[普通图表](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.packaging.chartpart.themeoverridepart?view=openxml-3.0.1)和[扩展图表](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.packaging.extendedchartpart.themeoverridepart?view=openxml-3.0.1)上都提供了单个可选的主题覆盖属性。
+
+检查 [Apache POI 演示文稿](https://github.com/apache/poi/blob/e34e5aa20f91862c692afa6f5da86c5f1f32083f/test-data/slideshow/aascu.org_workarea_downloadasset.aspx_id%3D5864.pptx) 的 ZIP 和 XML，第 8 页的普通图表 `ppt/charts/chart3.xml` 通过自身的 `rId1` 指向 `../theme/themeOverride1.xml`。关系类型为 `http://schemas.openxmlformats.org/officeDocument/2006/relationships/themeOverride`。目标的[主题覆盖](../drawingml/theme.md#主题覆盖部件)依次声明配色、字体和格式方案，三者名称均为 `Office`。目标 XML 通过第四版 Part 4 的 `dml-main.xsd` 校验，该校验不涉及来源关系是否合法。
+
 ## 未实测范围
 
 未实测 Strict、其他平台、外部链接、`oleObject` 数据源、扩展图表重存、两套地址同时出现或样式的显示效果。
+
+未确认上述主题覆盖样张的生成软件版本。未观察到扩展图表中的原生实例。PowerPoint 打开其他测试副本时超时，未实测主题覆盖的原生写出、重存和应用顺序。

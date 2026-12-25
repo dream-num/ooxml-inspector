@@ -1,10 +1,10 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
-import { X14, isSpreadsheetNs } from '../../common/namespace.js';
+import { SPREADSHEET_NS, X14, X15, isSpreadsheetNs } from '../../common/namespace.js';
 import { decodeXstring } from '../../common/text.js';
-import { parseXmlBoolean } from '../../common/xml-attr.js';
+import { parseUnsignedInt, parseXmlBoolean } from '../../common/xml-attr.js';
 import { readExtLst, readExtensionChild } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
-import { invalid, optional } from '../shared/pivot-attributes.js';
+import { invalid, optional, xmlToken } from '../shared/pivot-attributes.js';
 
 const LAYOUT_NS = 'http://schemas.microsoft.com/office/spreadsheetml/2016/pivotdefaultlayout';
 const METHODS = [
@@ -49,11 +49,29 @@ export interface PivotTableDefinition16Extension {
     readonly InsertBlankRowDefault: boolean | undefined;
 }
 
+/** 透视表字段列表活动选项卡中的顶层对象（[MS-XLSX] §2.6.94）。 @public */
+export interface PivotFieldListActiveTabTopLevelEntity {
+    readonly name: string;
+    /** 0 表示 OLAP 维度，1 表示工作簿表。省略不补零。 */
+    readonly type: number | undefined;
+}
+
+/** 透视表的字段列表设置（[MS-XLSX] §2.6.96）。 @public */
+export interface X15PivotTableUISettingsExtension {
+    readonly type: 'pivotTableUISettings';
+    readonly uri: string;
+    readonly sourceDataName: string | undefined;
+    readonly relNeededHidden: boolean | undefined;
+    readonly activeTabTopLevelEntities: readonly PivotFieldListActiveTabTopLevelEntity[];
+    readonly extLst: readonly UnknownExtension[];
+}
+
 /** 透视表定义的根级扩展。
  * @public
  */
 export type PivotTableExtension =
     | X14PivotTableDefinitionExtension
+    | X15PivotTableUISettingsExtension
     | PivotTableDefinition16Extension
     | UnknownExtension;
 
@@ -118,12 +136,73 @@ function readLayout(
     return { type: 'pivotTableDefinition16', uri, ...attrs };
 }
 
+function readUISettings(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    uri: string,
+    hostNs: string | undefined,
+): X15PivotTableUISettingsExtension {
+    const sourceDataName = optional(tag, path, 'sourceDataName', decodeXstring);
+    const relNeededHidden = optional(tag, path, 'relNeededHidden', xmlToken(parseXmlBoolean));
+    const activeTabTopLevelEntities: PivotFieldListActiveTabTopLevelEntity[] = [];
+    let extLst: readonly UnknownExtension[] | undefined;
+    r.readChildren((child) => {
+        if (isSpreadsheetNs(child.namespace))
+            throw invalid(path, `Unexpected <${child.name}> in pivotTableUISettings`);
+        if (child.namespace !== X15) return;
+        if (extLst) throw invalid(path, 'Unexpected child after extLst in pivotTableUISettings');
+        if (child.name === 'extLst') {
+            // §5.3 引入 Transitional 的 CT_ExtensionList，也支持宿主版本。单个列表只取一版。
+            let entryNs: string | undefined;
+            extLst = readExtLst(
+                r,
+                (ns) => {
+                    if (ns === X15)
+                        throw invalid(path, 'Unexpected x15 child in pivotTableUISettings extLst');
+                    if (!isSpreadsheetNs(ns)) return false;
+                    entryNs ??= ns;
+                    if (ns !== entryNs || (ns !== hostNs && ns !== SPREADSHEET_NS))
+                        throw invalid(
+                            path,
+                            'Mixed SpreadsheetML namespaces in pivotTableUISettings',
+                        );
+                    return true;
+                },
+                'INVALID_PIVOT_TABLE',
+                path,
+            );
+            return;
+        }
+        if (child.name !== 'activeTabTopLevelEntity')
+            throw invalid(path, `Unexpected <${child.name}> in pivotTableUISettings`);
+        const name = child.attr('name');
+        if (name === undefined) throw invalid(path, 'Missing name on activeTabTopLevelEntity');
+        const type = optional(child, path, 'type', xmlToken(parseUnsignedInt));
+        r.readChildren((nested) => {
+            if (nested.namespace === X15 || isSpreadsheetNs(nested.namespace))
+                throw invalid(path, `Unexpected <${nested.name}> in activeTabTopLevelEntity`);
+        });
+        activeTabTopLevelEntities.push({ name, type });
+    });
+    return {
+        type: 'pivotTableUISettings',
+        uri,
+        sourceDataName,
+        relNeededHidden,
+        activeTabTopLevelEntities,
+        extLst: extLst ?? [],
+    };
+}
+
 export function readPivotTableExtensions(
     r: XmlReader,
     path: string,
+    hostNs: string | undefined,
+    listNs: string | undefined,
 ): readonly PivotTableExtension[] {
     const code = 'INVALID_PIVOT_TABLE';
-    return readExtLst<PivotTableExtension>(r, isSpreadsheetNs, code, path, (reader, _tag, uri) => {
+    return readExtLst<PivotTableExtension>(r, isSpreadsheetNs, code, path, (reader, entry, uri) => {
         if (!uri) return;
         switch (uri.toUpperCase()) {
             case '{962EF5D1-5CA2-4C93-8EF4-DBF5C05439D2}':
@@ -133,6 +212,17 @@ export function readPivotTableExtensions(
                     'pivotTableDefinition',
                     path,
                     (tag) => readDefinition(reader, tag, path, uri),
+                    code,
+                );
+            case '{E67621CE-5B39-4880-91FE-76760E9C1902}':
+                if (listNs !== hostNs || entry.namespace !== hostNs)
+                    throw invalid(path, 'Mixed SpreadsheetML namespaces in pivotTableUISettings');
+                return readExtensionChild(
+                    reader,
+                    X15,
+                    'pivotTableUISettings',
+                    path,
+                    (tag) => readUISettings(reader, tag, path, uri, hostNs),
                     code,
                 );
             case '{747A6164-185A-40DC-8AA5-F01512510D54}':

@@ -4,6 +4,16 @@ const MAX_UNSIGNED_INT = 0xffffffff;
 export function trimXmlWs(raw: string): string {
     return raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
 }
+
+/** 限定解析器只能移除 XML 空白，避免 String.trim() 一并剔除其他空白字符。 */
+export function parseXmlToken<T>(
+    raw: string,
+    parse: (token: string) => T | undefined,
+): T | undefined {
+    const token = trimXmlWs(raw);
+    return token.trim() === token ? parse(token) : undefined;
+}
+
 const MIN_SIGNED_INT = -2147483648;
 const MAX_SIGNED_INT = 2147483647;
 const XML_UNSIGNED_INT_PATTERN = /^\+?\d+$/;

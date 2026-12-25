@@ -33,16 +33,45 @@ describe('integration: XLSX fixtures', () => {
         }
     });
 
-    it('打开带小数 tabRatio 的副本并聚合工作簿诊断', () => {
+    function workbookCopy() {
         const files = unzipSync(loadFixture('excel-native/worksheet/x14-data-bars.xlsx'));
         const key = 'xl/workbook.xml';
         const bytes = files[key];
         if (!bytes) throw new Error('缺少工作簿');
-        const rawValue = '937.1446608776012';
-        files[key] = strToU8(
-            strFromU8(bytes).replace('<workbookView ', `<workbookView tabRatio="${rawValue}" `),
+        const open = (raw: string) => openWorkbook(zipSync({ ...files, [key]: strToU8(raw) }));
+        return { original: strFromU8(bytes), open };
+    }
+
+    it('打开工作簿时读取分组、嵌入范围与恢复声明，损坏的声明在打开时报错', () => {
+        const { original, open } = workbookCopy();
+        const xml = original
+            .replace('<workbook ', '<workbook conformance="transitional" ')
+            .replace(
+                '</sheets>',
+                '</sheets><functionGroups><functionGroup name="Group"/></functionGroups>',
+            )
+            .replace('<extLst>', '<oleSize ref="A1:C3"/><fileRecoveryPr crashSave="1"/><extLst>');
+        const model = open(xml).parts.workbook;
+        expect(model).toMatchObject({
+            conformance: 'transitional',
+            functionGroups: { items: [{ name: 'Group' }] },
+            oleSize: { ref: 'A1:C3' },
+            fileRecoveryPr: [{ crashSave: true }],
+        });
+        expect(() => open(xml.replace('crashSave="1"', 'crashSave="bad"'))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_WORKBOOK', path: '/xl/workbook.xml' }),
         );
-        const wb = openWorkbook(zipSync(files));
+        expect(() => open(xml.replace('A1:C3', 'C3:A1'))).toThrowError(
+            expect.objectContaining({ code: 'INVALID_CELL_REF', path: '/xl/workbook.xml' }),
+        );
+    });
+
+    it('打开带小数 tabRatio 的副本并聚合工作簿诊断', () => {
+        const { original, open } = workbookCopy();
+        const rawValue = '937.1446608776012';
+        const wb = open(
+            original.replace('<workbookView ', `<workbookView tabRatio="${rawValue}" `),
+        );
         expect(wb.parts.workbook.bookViews[0]?.tabRatio).toBeUndefined();
         expect(wb.diagnostics()).toMatchObject([
             {
@@ -261,6 +290,15 @@ describe('integration: XLSX fixtures', () => {
             '/xl/pivotCache/pivotCacheDefinition1.xml',
             '/xl/pivotCache/pivotCacheDefinition2.xml',
         ]);
+        const caches = wb.parts.pivotCacheDefinitions();
+        expect(caches.map((cache) => cache.path)).toEqual(paths);
+        for (const cache of caches) {
+            expect(cache.cacheHierarchies).toBeUndefined();
+            expect(cache.kpis).toBeUndefined();
+            expect(cache.dimensions).toBeUndefined();
+            expect(cache.measureGroups).toBeUndefined();
+            expect(cache.maps).toBeUndefined();
+        }
         const sales = wb.worksheet('Sales');
         const tableTargets = ['rId1', 'rId2', 'rId3'].map(
             (id) => sales?.parts.worksheet.rawPart.resolveRel(id)?.resolveRel('rId1')?.path,
@@ -2233,6 +2271,7 @@ describe('integration: XLSX fixtures', () => {
                                 uri: '{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}',
                                 fDynamic: true,
                                 fCollapsed: false,
+                                extLst: [],
                             },
                         ],
                     },
@@ -3961,6 +4000,36 @@ it.each([
         });
     }
     expect(parts?.charts()).toEqual([]);
+});
+
+it('复选框的隐藏阴影与直接效果分开读取', () => {
+    const drawing = openWorkbook(loadFixture('excel-native/drawing/checkbox-anchors.xlsx'))
+        .worksheetAt(0)
+        ?.parts.drawing();
+    const shadow = {
+        dist: 35921,
+        dir: 2700000,
+        algn: 'ctr',
+        rotWithShape: false,
+        color: { type: 'srgbClr', val: '808080' },
+    };
+    const spPr = {
+        effectLst: { outerShdw: undefined },
+        extLst: [
+            { type: 'hiddenFill', fill: { color: { val: '000000' } } },
+            { type: 'hiddenLine', ln: { w: 1, fill: { color: { val: 'FFFFFF' } } } },
+            {
+                type: 'hiddenEffects',
+                uri: '{AF507438-7753-43E0-B8FC-AC1667EBCBE1}',
+                effectLst: { outerShdw: shadow },
+            },
+        ],
+    };
+    expect(drawing?.anchors).toMatchObject(
+        [1025, 1026, 1027].map((id) => ({
+            choices: [{ anchors: [{ object: { type: 'sp', cNvPr: { id }, spPr } }] }],
+        })),
+    );
 });
 
 it('Excel 的三个复选框各有一个包裹完整锚点的选择分支和一个空回退', () => {
@@ -6241,4 +6310,43 @@ describe('Excel 样张中的标准 sqref 简写', () => {
             ws?.dataValidations().some((rule) => rule.source === 'x14' && rule.sqref === 'B2:B4'),
         ).toBe(true);
     });
+});
+
+it('原生动态数组阻塞样张同时保留动态数组和富值索引', () => {
+    const wb = openWorkbook(loadFixture('excel-native/worksheet/arrays-and-data-tables.xlsx'));
+    const sheet = wb.worksheet('Empty');
+    const meta = wb.parts.metadata();
+    expect(sheet?.parts.worksheet.rows.get(1)?.cells.get(8)).toMatchObject({ cm: 1, vm: 1 });
+    expect(meta?.valueMetadata).toEqual([{ rc: [{ t: 2, v: 0 }] }]);
+    expect(meta?.futureMetadata).toMatchObject([
+        { name: 'XLDAPR', bk: [{ extLst: [{ type: 'dynamicArrayProperties', fDynamic: true }] }] },
+        {
+            name: 'XLRICHVALUE',
+            bk: [
+                { extLst: [{ type: 'rvb', uri: '{3e2802c4-a4d2-4d8b-9148-e3be6c30e623}', i: 0 }] },
+            ],
+        },
+    ]);
+    expect(sheet?.cell('H1').formula()?.isDynamic).toBe(true);
+});
+
+it('富值索引损坏只在显式读取元数据或公式需要元数据时抛错', () => {
+    const files = unzipSync(loadFixture('excel-native/worksheet/arrays-and-data-tables.xlsx'));
+    const metadata = files['xl/metadata.xml'];
+    const sheet = files['xl/worksheets/sheet1.xml'];
+    assert.isDefined(metadata);
+    assert.isDefined(sheet);
+    files['xl/metadata.xml'] = strToU8(
+        strFromU8(metadata).replace('<xlrd:rvb i="0"/>', '<xlrd:rvb i="-1"/>'),
+    );
+    files['xl/worksheets/sheet1.xml'] = strToU8(
+        strFromU8(sheet).replace('</row>', '<c r="J1"><f>1+2</f></c></row>'),
+    );
+    const wb = openWorkbook(zipSync(files));
+    const ws = wb.worksheet('Empty');
+    expect(ws?.cell('J1').formula()?.text).toBe('1+2');
+    expect(ws?.cell('D1').formula()?.isDynamic).toBe(false);
+    const error = expect.objectContaining({ code: 'INVALID_METADATA', path: '/xl/metadata.xml' });
+    expect(() => ws?.cell('H1').formula()).toThrowError(error);
+    expect(() => wb.parts.metadata()).toThrowError(error);
 });

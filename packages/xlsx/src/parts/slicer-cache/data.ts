@@ -1,19 +1,9 @@
 import type { XmlStartTag } from '@ooxml-inspector/xml';
 import { X14 } from '../../common/namespace.js';
 import type { SlicerReader } from '../shared/slicer-reader.js';
-import type {
-    SlicerCacheCrossFilter,
-    SlicerCacheDefinitionPart,
-    TabularSlicerCache,
-} from './model.js';
+import type { SlicerCacheDefinitionPart, TabularSlicerCache } from './model.js';
 
-function crossFilter(reader: SlicerReader, tag: XmlStartTag): SlicerCacheCrossFilter | undefined {
-    return reader.attr(tag, 'crossFilter', (v) =>
-        v === 'none' || v === 'showItemsWithDataAtTop' || v === 'showItemsWithNoData'
-            ? v
-            : undefined,
-    );
-}
+import { isAlternate, readCrossFilter, readOlap } from './olap.js';
 
 export function readSortOptions(reader: SlicerReader, tag: XmlStartTag) {
     const sortOrder = reader.attr<'ascending' | 'descending'>(tag, 'sortOrder', (v) =>
@@ -22,20 +12,26 @@ export function readSortOptions(reader: SlicerReader, tag: XmlStartTag) {
     return {
         sortOrder,
         customListSort: reader.bool(tag, 'customListSort'),
-        crossFilter: crossFilter(reader, tag),
+        crossFilter: readCrossFilter(reader, tag),
     };
 }
 
-export function readData(reader: SlicerReader): NonNullable<SlicerCacheDefinitionPart['data']> {
+export function readData(reader: SlicerReader): SlicerCacheDefinitionPart['data'] {
+    let alternate = false;
     let data: SlicerCacheDefinitionPart['data'];
     reader.r.readChildren((tag) => {
+        if (isAlternate(tag)) {
+            alternate = true;
+            return;
+        }
         if (data || tag.namespace !== X14) reader.invalid('Expected one slicer cache data source');
         if (tag.name === 'tabular')
             data = readTabular(reader, tag, reader.requiredUint(tag, 'pivotCacheId'));
-        else if (tag.name === 'olap') data = { type: 'olap' };
+        else if (tag.name === 'olap') data = readOlap(reader, tag);
         else reader.invalid('Expected tabular or olap');
     });
-    return data ?? reader.invalid('Missing slicer cache data source');
+    if (!data && !alternate) reader.invalid('Missing slicer cache data source');
+    return data;
 }
 
 function readTabular(

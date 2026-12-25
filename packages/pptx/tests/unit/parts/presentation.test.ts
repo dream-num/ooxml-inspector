@@ -341,3 +341,152 @@ describe('自定义放映', () => {
         );
     });
 });
+
+describe('嵌入字体声明', () => {
+    const parse = (body: string, strict = false) =>
+        parsePresentationPart(
+            makePresentationPart(
+                `<p:presentation xmlns:p="${strict ? PRESENTATION_STRICT_NS : PRESENTATION_NS}" xmlns:r="${strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS}" xmlns:wrong="${strict ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS}"><p:notesSz cx="1" cy="1"/>${body}</p:presentation>`,
+            ),
+        );
+    const font =
+        '<p:font typeface="A" panose="020B0604020202020204" pitchFamily="34" charset="-1"/>';
+    const entry = (content: string) => `<p:embeddedFont>${content}</p:embeddedFont>`;
+    const list = (content: string) => `<p:embeddedFontLst>${content}</p:embeddedFontLst>`;
+    it.each([false, true])('保留空列表、字体与可选字形 strict=%s', (strict) => {
+        expect(parse('', strict).embeddedFontLst).toBeUndefined();
+        expect(parse(list(''), strict).embeddedFontLst).toStrictEqual([]);
+        const model = parse(
+            list(entry(font) + entry(`${font}<p:bold r:id=""/><p:boldItalic r:id=" f "/>`)),
+            strict,
+        );
+        expect(model.embedTrueTypeFonts).toBeUndefined();
+        expect(model.embeddedFontLst).toMatchObject([
+            {
+                font: {
+                    typeface: 'A',
+                    panose: '020B0604020202020204',
+                    pitchFamily: 34,
+                    charset: -1,
+                },
+                regular: undefined,
+                bold: undefined,
+                italic: undefined,
+                boldItalic: undefined,
+            },
+            {
+                regular: undefined,
+                bold: { rId: '' },
+                italic: undefined,
+                boldItalic: { rId: ' f ' },
+            },
+        ]);
+    });
+    it.each([
+        '',
+        font + font,
+        `${font}<p:bold/>`,
+        `${font}<p:bold wrong:id="b"/>`,
+        `${font}<p:bold r:id="a"/><p:regular r:id="b"/>`,
+        `${font}<p:bold r:id="a"/><p:bold r:id="b"/>`,
+        `${font}<p:italic r:id="x"><p:font/></p:italic>`,
+    ])('拒绝缺失、重复、错序或嵌套声明 %#', (body) => {
+        expect(() => parse(list(entry(body)))).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PRESENTATION',
+                path: '/ppt/presentation.xml',
+            }),
+        );
+    });
+    it.each([
+        '<p:font/>',
+        '<p:font typeface="A" panose="bad"/>',
+        '<p:font typeface="A" charset="128"/>',
+    ])('保留字体属性错误来源 %#', (bad) => {
+        expect(() => parse(list(entry(bad)))).toThrowError(
+            expect.objectContaining({
+                code: 'INVALID_PRESENTATION',
+                cause: expect.any(DrawingMlError),
+            }),
+        );
+    });
+});
+
+it.each([false, true])('演示文稿自定义数据仅保留同版关系属性 strict=%s', (strict) => {
+    const parse = (body: string) =>
+        parsePresentationPart(
+            makePresentationPart(
+                `<p:presentation xmlns:p="${strict ? PRESENTATION_STRICT_NS : PRESENTATION_NS}" xmlns:r="${strict ? OFFICE_REL_STRICT_NS : OFFICE_REL_NS}" xmlns:x="${strict ? OFFICE_REL_NS : OFFICE_REL_STRICT_NS}"><p:notesSz cx="1" cy="1"/>${body}</p:presentation>`,
+            ),
+        );
+    expect(parse('').custDataLst).toBeUndefined();
+    expect(
+        parse('<p:custDataLst><p:custData r:id=" f "/><p:tags r:id="tags"/></p:custDataLst>')
+            .custDataLst,
+    ).toStrictEqual({ custData: [{ rId: ' f ' }], tags: { rId: 'tags' } });
+    expect(() => parse('<p:custDataLst><p:tags x:id="bad"/></p:custDataLst>')).toThrowError(
+        expect.objectContaining({ code: 'INVALID_PRESENTATION' }),
+    );
+});
+
+describe('相册设置', () => {
+    function read(content: string, ns = PRESENTATION_NS) {
+        return parsePresentationPart(
+            makePresentationPart(
+                `<p:presentation xmlns:p="${ns}"><p:notesSz cx="1" cy="1"/>${content}</p:presentation>`,
+            ),
+        ).photoAlbum;
+    }
+    it('省略、空声明与显式默认值各自保留', () => {
+        expect(read('')).toBeUndefined();
+        expect(read('<p:photoAlbum/>')).toStrictEqual({
+            layout: undefined,
+            frame: undefined,
+            bw: undefined,
+            showCaptions: undefined,
+            extLst: undefined,
+        });
+        expect(
+            read(
+                '<p:photoAlbum layout="fitToSlide" frame="frameStyle1" bw="0" showCaptions="false"><p:extLst/></p:photoAlbum>',
+            ),
+        ).toStrictEqual({
+            layout: 'fitToSlide',
+            frame: 'frameStyle1',
+            bw: false,
+            showCaptions: false,
+            extLst: [],
+        });
+    });
+    it.each([PRESENTATION_NS, PRESENTATION_STRICT_NS])('读取布局、边框和扩展 %s', (ns) => {
+        const album = read(
+            '<p:photoAlbum layout=" 4pic " frame="frameStyle3" bw="true" showCaptions="1"><p:extLst><p:ext uri="album"><x:extra xmlns:x="urn:x"/></p:ext></p:extLst></p:photoAlbum>',
+            ns,
+        );
+        expect(album).toMatchObject({
+            layout: '4pic',
+            frame: 'frameStyle3',
+            bw: true,
+            showCaptions: true,
+            extLst: [{ uri: 'album', node: { name: 'ext' } }],
+        });
+    });
+    it.each([
+        '<p:photoAlbum layout="3pic"/>',
+        '<p:photoAlbum frame="frameStyle8"/>',
+        '<p:photoAlbum bw="yes"/>',
+        '<p:photoAlbum showCaptions=""/>',
+        '<p:photoAlbum><p:extLst mod="0"/></p:photoAlbum>',
+        '<p:photoAlbum><p:extLst/><p:extLst/></p:photoAlbum>',
+        '<p:photoAlbum><p:pic/></p:photoAlbum>',
+        '<p:photoAlbum/><p:photoAlbum/>',
+        '<p:custDataLst/><p:photoAlbum/>',
+    ])('拒绝非法相册声明 %#', (xml) => {
+        expect(() => read(xml)).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_PRESENTATION',
+                path: '/ppt/presentation.xml',
+            }),
+        );
+    });
+});

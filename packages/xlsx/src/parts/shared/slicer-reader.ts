@@ -46,7 +46,7 @@ export class SlicerReader {
         if (value !== undefined && !GUID.test(value)) this.invalid('Invalid xr10:uid');
         return value;
     }
-    readExtensions<T = never>(known?: (uri: string | undefined) => T | undefined) {
+    readExtensions<T = never>(known?: (uri: string | undefined) => T | null | undefined) {
         return readExtLst<T>(
             this.r,
             isSpreadsheetNs,
