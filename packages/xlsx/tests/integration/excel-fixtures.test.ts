@@ -839,6 +839,29 @@ describe('integration: XLSX fixtures', () => {
         expect(sheet?.cell('H1')).toMatchObject({ exists: true, value: null, valueType: 'empty' });
     });
 
+    it.each([
+        { sheet: undefined, row: undefined },
+        { sheet: 0.25, row: undefined },
+        { sheet: 0.25, row: 0.3 },
+        { sheet: 0, row: -0.5 },
+    ])('读取工作表和第 1 行的 x14ac:dyDescent（$sheet，$row）', ({ sheet, row }) => {
+        const files = unzipSync(loadFixture('excel-native/worksheet/cell-values.xlsx'));
+        const key = 'xl/worksheets/sheet1.xml';
+        const bytes = files[key];
+        assert.isDefined(bytes);
+        let xml = strFromU8(bytes);
+        if (sheet !== undefined) {
+            xml = xml.replace('<sheetFormatPr ', `<sheetFormatPr x14ac:dyDescent="${sheet}" `);
+        }
+        if (row !== undefined) {
+            xml = xml.replace('<row r="1"', `<row r="1" x14ac:dyDescent="${row}"`);
+        }
+        files[key] = strToU8(xml);
+        const ws = openWorkbook(zipSync(files)).worksheetAt(0)?.parts.worksheet;
+        expect(ws?.sheetFormatPr).toMatchObject({ defaultRowHeight: 16, dyDescent: sheet });
+        expect(ws?.rows.get(1)).toMatchObject({ ht: undefined, dyDescent: row });
+    });
+
     it('读取 Excel 的本地文本查询表与已保存的单元格值', () => {
         const wb = openWorkbook(loadFixture('excel-native/worksheet/local-text-query.xlsx'));
         const ws = wb.worksheetAt(0);

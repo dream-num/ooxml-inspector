@@ -1,7 +1,7 @@
 import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
 import { formatCellRef, parseCellRange, parseCellRef } from '../../common/cell-ref.js';
-import { isSpreadsheetTag } from '../../common/namespace.js';
+import { X14AC, isSpreadsheetTag } from '../../common/namespace.js';
 import type { PartParseContext } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
 import {
@@ -87,6 +87,8 @@ export interface Row {
     readonly s: number | undefined;
     readonly customFormat: boolean | undefined;
     readonly ht: number | undefined;
+    /** 本行声明的 `x14ac:dyDescent`（像素），省略时不继承工作表的值。 */
+    readonly dyDescent: number | undefined;
     readonly customHeight: boolean | undefined;
     readonly hidden: boolean | undefined;
     readonly outlineLevel: number | undefined;
@@ -191,6 +193,19 @@ function readRow(
         ht = parsed;
     }
 
+    const rawDyDescent = tag.attr('dyDescent', X14AC);
+    let dyDescent: number | undefined;
+    if (rawDyDescent !== undefined) {
+        dyDescent = parseXmlDouble(rawDyDescent);
+        if (dyDescent === undefined) {
+            throw new XlsxError(
+                'INVALID_WORKSHEET',
+                `Invalid x14ac:dyDescent ${JSON.stringify(rawDyDescent)} on row ${rowIndex} in ${partPath}`,
+                { path: partPath },
+            );
+        }
+    }
+
     const rawOutline = tag.attr('outlineLevel');
     let outlineLevel: number | undefined;
     if (rawOutline !== undefined) {
@@ -215,6 +230,7 @@ function readRow(
             partPath,
         ),
         ht,
+        dyDescent,
         customHeight: parseOptionalRowBool(
             tag.attr('customHeight'),
             'customHeight',
