@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Pure TypeScript read-only OOXML inspection library for programmatic checks, unit tests, evaluations, and export verification, providing both high-level semantic queries and lossless low-level OOXML details across SpreadsheetML (Excel: `.xlsx` / `.xlsm` / `.xltx`) and PresentationML (PowerPoint: `.pptx` / `.pptm` / `.potx`). WordprocessingML (`.docx`) support covers the main document structure and background colors.
+Pure TypeScript read-only OOXML inspection library for programmatic checks, unit tests, evaluations, and export verification, providing both high-level semantic queries and lossless low-level OOXML details across SpreadsheetML (Excel: `.xlsx` / `.xlsm` / `.xltx`) and PresentationML (PowerPoint: `.pptx` / `.pptm` / `.potx`). WordprocessingML (`.docx`) support covers the main document structure, background colors, paragraphs, and runs.
 
 ## Key Characteristics
 
@@ -65,7 +65,7 @@ for (const slide of pres.slides()) {
 import { openDocument } from 'ooxml-inspector';
 
 const doc = openDocument(bytes);
-console.log(doc.parts.document.hasBody, doc.parts.document.background);
+console.log(doc.parts.document.body?.blocks, doc.parts.document.background);
 console.log(doc.parts.coreProperties()?.title);
 ```
 

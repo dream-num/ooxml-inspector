@@ -15,6 +15,19 @@
 
 `EG_ContentRunContent` 包含 `w:r`、`w:sdt`、`w:customXml`、`w:smartTag`、`w:dir`、`w:bdo` 和文本片段级标记等。空段落、空文本片段均满足 XSD。普通 `w:t` 位于文本片段内，书签边界可与文本片段同级。
 
+### 段落与文本片段属性
+
+依据 Part 1 §17.3.1.12–13、§17.3.1.19–20、§17.3.1.24、§17.3.1.26、§17.3.1.29、§17.3.1.31、§17.3.1.33、§17.3.1.37–38，Part 4 §14.2.1.2、§14.10.2、§14.10.6 与两套附录 A.1：
+
+- `CT_PPr` 在 `CT_PPrBase` 的可选单次元素序列之后依次允许一个 `rPr`、一个 `sectPr` 和一个 `pPrChange`，三者均可省略。基础序列中 `numPr` 先于 `pBdr`，再依次为 `shd`、`tabs`、`spacing`、`ind`、`jc` 和 `outlineLvl`，其间另有其他可选属性。`numPr` 内可选的 `ilvl` 在 `numId` 前。**正文与 XSD 的差异**：§17.3.1.20 给出大纲级别 0–9，XSD 使用未限范围的 `CT_DecimalNumber`。
+- `CT_PBdr` 依次允许 `top`、`left`、`bottom`、`right`、`between`、`bar` 各一次。`CT_Border` 必填 `val`（`ST_Border`），线型边框的 `sz` 以八分之一磅计，`space` 以磅计。`CT_Tabs` 至少含一个 `tab`，必填 `val` 和有符号 `pos`，`leader` 可选。
+- `spacing` 的 `before`、`after` 为无符号长度，`line` 为有符号类型，`lineRule` 允许 `auto`、`atLeast`、`exact`。缩进的 `start`、`end` 为有符号长度，`hanging`、`firstLine` 为无符号长度。正文规定两者并存时忽略 `firstLine`，XSD 将两者分别列为可选。`ind` 的 `left`、`right` 属性及 `ST_Jc`、`ST_TabJc` 的同名枚举仅限 Transitional。
+
+依据 Part 1 §17.3.1.29、§17.3.2.6、§17.3.2.15、§17.3.2.26、§17.3.2.28、§17.3.2.32、§17.3.2.35、§17.3.2.40、§17.3.2.42 与两套附录 A.1：
+
+- **正文与 XSD 的差异**：`CT_RPr` 和 `CT_ParaRPr` 均以可重复的 `EG_RPrBase` 选择组容纳基础属性，顺序不限，可选的 `rPrChange` 位于末尾。§17.3.1.29、§17.3.2.28 明确每个子元素不得重复，并注明 XSD 未体现此限制。
+- `rFonts` 的 `hint` 允许 `default`、`eastAsia`、`cs`。字符间距为有符号长度。`color` 必填 `val`（`ST_HexColor`），`u` 的 `val`（`ST_Underline`）可选。`shd` 必填 `val`（`ST_Shd`），图案颜色与填充各有独立的可选主题色、色调和明暗属性。`highlight` 与 `vertAlign` 必填对应枚举值。
+
 ### 开关与样式
 
 Part 1 §17.3.2.1、§17.7.3、§22.9.2.7，附录 A.1、A.6.9 及 Part 4 附录 A.1、A.7.9 将开关值和元素出现与否分开定义。`CT_OnOff` 的 `w:val` 可选，`ST_OnOff` 本身只有真、假两种值。以非复杂文字的直接加粗为例：
@@ -96,4 +109,4 @@ Strict 对照采用相应命名空间、关系及 `w:conformance="strict"`，无
 
 ## 未实测范围
 
-界面修复提示、实际字号、符号字形、断行排版、域更新和链接跳转未实测。外部关系、跨段书签、嵌套与未闭合域、复杂样式继承、其他非法值、整数极限、单位换算舍入和 Strict 的其余组合未实测。Windows 版及网页版 Word 未实测。
+段落属性顺序、重复片段属性、边框、制表位、缩进和大纲级别越界的 Word 行为未实测，这些规则仅核对规范，未运行桌面 Office。界面修复提示、实际字号、符号字形、断行排版、域更新和链接跳转未实测。外部关系、跨段书签、嵌套与未闭合域、复杂样式继承、其他非法值、整数极限、单位换算舍入和 Strict 的其余组合未实测。Windows 版及网页版 Word 未实测。

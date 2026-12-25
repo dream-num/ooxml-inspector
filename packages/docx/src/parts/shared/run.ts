@@ -1,0 +1,157 @@
+import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
+import { parseOnOff, parseShortHex } from '../../common/xml-attr.js';
+import { type WordHost, invalid, oneOf, optional, required } from './reader.js';
+import { type RunProperties, readRunProperties } from './run-props.js';
+
+/**
+ * 文本片段内按文档顺序出现的声明。域字符保留为独立边界。
+ * @public
+ */
+export type RunContent =
+    | { readonly type: 'text'; readonly text: string; readonly preserveSpace: boolean | undefined }
+    | {
+          readonly type: 'instrText';
+          readonly text: string;
+          readonly preserveSpace: boolean | undefined;
+      }
+    | { readonly type: 'tab' }
+    | {
+          readonly type: 'break';
+          readonly breakType: 'textWrapping' | 'page' | 'column' | undefined;
+          readonly clear: 'none' | 'left' | 'right' | 'all' | undefined;
+      }
+    | { readonly type: 'carriageReturn' }
+    | { readonly type: 'noBreakHyphen' }
+    | { readonly type: 'softHyphen' }
+    | {
+          readonly type: 'symbol';
+          readonly font: string | undefined;
+          readonly char: string | undefined;
+      }
+    | {
+          readonly type: 'fieldChar';
+          readonly fldCharType: 'begin' | 'separate' | 'end';
+          readonly fldLock: boolean | undefined;
+          readonly dirty: boolean | undefined;
+      };
+
+/**
+ * w:r 的直接属性和内容。文本保留空白，不合并相邻节点。
+ * @public
+ */
+export interface Run {
+    readonly rPr: RunProperties | undefined;
+    readonly content: readonly RunContent[];
+}
+
+// EG_RunInnerContent 中可由 XML Tree 检查的其他子树。
+const SKIPPED = new Set([
+    'contentPart',
+    'delText',
+    'delInstrText',
+    'dayShort',
+    'monthShort',
+    'yearShort',
+    'dayLong',
+    'monthLong',
+    'yearLong',
+    'annotationRef',
+    'footnoteRef',
+    'endnoteRef',
+    'separator',
+    'continuationSeparator',
+    'pgNum',
+    'object',
+    'ruby',
+    'footnoteReference',
+    'endnoteReference',
+    'commentReference',
+    'drawing',
+    'ptab',
+    'lastRenderedPageBreak',
+]);
+
+function readText(r: XmlReader, host: WordHost, tag: XmlStartTag): RunContent {
+    const space = tag.attr('space', 'http://www.w3.org/XML/1998/namespace');
+    if (space !== undefined && space !== 'preserve' && space !== 'default')
+        invalid(host, `Invalid xml:space on <w:${tag.name}>`);
+    const text = r.readSimpleText();
+    if (text === undefined) invalid(host, `Unexpected child in <w:${tag.name}>`);
+    return {
+        type: tag.name === 't' ? 'text' : 'instrText',
+        text,
+        preserveSpace: space === undefined ? undefined : space === 'preserve',
+    };
+}
+
+function readFieldChar(r: XmlReader, host: WordHost, tag: XmlStartTag): RunContent {
+    const fldCharType = required(host, tag, 'fldCharType', oneOf(['begin', 'separate', 'end']));
+    const fldLock = optional(host, tag, 'fldLock', parseOnOff);
+    const dirty = optional(host, tag, 'dirty', parseOnOff);
+    let hasData = false;
+    r.readChildren((child) => {
+        if (child.namespace !== host.ns) return;
+        const transitional =
+            !host.isStrict && (child.name === 'fldData' || child.name === 'numberingChange');
+        if (hasData || (child.name !== 'ffData' && !transitional))
+            invalid(host, `Unexpected <w:${child.name}> in <w:fldChar>`);
+        hasData = true;
+    });
+    return { type: 'fieldChar', fldCharType, fldLock, dirty };
+}
+
+export function readRun(r: XmlReader, host: WordHost): Run {
+    let rPr: RunProperties | undefined;
+    const content: RunContent[] = [];
+    let hasContent = false;
+    r.readChildren((tag) => {
+        if (tag.namespace !== host.ns) return;
+        if (tag.name === 'rPr') {
+            if (hasContent || rPr !== undefined)
+                invalid(host, 'Duplicate or out-of-order <w:rPr> in <w:r>');
+            rPr = readRunProperties(r, host);
+            return;
+        }
+        hasContent = true;
+        switch (tag.name) {
+            case 't':
+            case 'instrText':
+                content.push(readText(r, host, tag));
+                break;
+            case 'tab':
+            case 'noBreakHyphen':
+            case 'softHyphen':
+                content.push({ type: tag.name });
+                break;
+            case 'cr':
+                content.push({ type: 'carriageReturn' });
+                break;
+            case 'br':
+                content.push({
+                    type: 'break',
+                    breakType: optional(
+                        host,
+                        tag,
+                        'type',
+                        oneOf(['textWrapping', 'page', 'column']),
+                    ),
+                    clear: optional(host, tag, 'clear', oneOf(['none', 'left', 'right', 'all'])),
+                });
+                break;
+            case 'sym':
+                content.push({
+                    type: 'symbol',
+                    font: tag.attr('font', host.ns),
+                    char: optional(host, tag, 'char', parseShortHex),
+                });
+                break;
+            case 'fldChar':
+                content.push(readFieldChar(r, host, tag));
+                break;
+            default:
+                if (!SKIPPED.has(tag.name) && !(tag.name === 'pict' && !host.isStrict))
+                    invalid(host, `Unexpected <w:${tag.name}> in <w:r>`);
+        }
+    });
+    return { rPr, content };
+}

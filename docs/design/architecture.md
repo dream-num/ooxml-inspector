@@ -193,7 +193,7 @@ ooxml-inspector/
 4. **`@ooxml-inspector/drawingml`**：内部共享 DrawingML 包，提供 `ThemePart`（`a:theme`）、`ThemeOverridePart`（`a:themeOverride`）、`TableStylesPart`（`a:tblStyleLst`）、`ChartPart`（`c:chartSpace`，覆盖全部 16 种图表类型与 4 类坐标轴）、`ChartExPart`（`cx:chartSpace`）、`ChartStylePart`（`cs:chartStyle`）、`ChartColorStylePart`（`cs:colorStyle`）及 `a:` 颜色/几何/视觉属性/图片填充/文本框流式读取器与 `drawingTextBodyToPlainText`，详见 [drawingml/README.md](./drawingml/README.md)。
 5. **`@ooxml-inspector/xlsx`**：覆盖工作簿、工作表、图表表、样式、功能属性包、主题、表格、查询表、连接、透视表与缓存、切片器、时间线、表单控件、批注/线程批注、VML、富值、命名工作表视图、XML 映射、单格 XML 表、绘图、图表与图表内绘图等 41 类 Part Model，配套工作簿/工作表/单元格/公式/样式/验证与条件格式/绘图对象 Facade 与 Part 级按需 `xmlDocument()`，详见 [xlsx/README.md](./xlsx/README.md)（Part Model 专题见 `xlsx/parts/`，Facade 专题见 [xlsx/facade/README.md](./xlsx/facade/README.md)）。
 6. **`@ooxml-inspector/pptx`**：`PresentationPart`（`ppt/presentation.xml`）忠实 Part Model、`SlidePart`（公共画布与颜色映射）、`openPresentation` 与 `FPresentation` / `FSlide` 门面（含页码、隐藏状态与按需展开的 `FSlideObject` 画布对象视图）、按需读取的 `PresentationPropertiesPart`、`ViewPropertiesPart`、`NotesSlidePart`、`NotesMasterPart`、`HandoutMasterPart`、`SlideLayoutPart`、`SlideMasterPart`、`ThemePart`、`ThemeOverridePart`、`TableStylesPart`、`ChartPart` 和 `ChartExPart` 与 Part 级按需 XML Tree（`xmlDocument()`），详见 [pptx/README.md](./pptx/README.md) 与 [pptx/facade.md](./pptx/facade.md)。
-7. **`@ooxml-inspector/docx`**：`DocumentPart` 主文档声明、背景颜色、正文存在性与顺序校验，`openDocument` / `FDocument` 门面与按需核心属性、XML Tree，详见 [docx/README.md](./docx/README.md)。
+7. **`@ooxml-inspector/docx`**：`DocumentPart` 主文档声明、背景颜色、正文直属段落、文本片段及其属性，`openDocument` / `FDocument` 门面与按需核心属性、XML Tree，详见 [docx/README.md](./docx/README.md)。
 8. **`ooxml-inspector`**：顶层聚合入口与 `./xlsx`、`./pptx`、`./docx` 子路径重导出。
 
 后续按专题在既有分层上增量扩展：
