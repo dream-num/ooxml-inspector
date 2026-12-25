@@ -1,6 +1,11 @@
-import { type DrawingCoordinate, parseDrawingCoordinate } from '@ooxml-inspector/drawingml';
-import type { XmlReader } from '@ooxml-inspector/xml';
+import {
+    type DrawingCoordinate,
+    DrawingMlError,
+    parseDrawingCoordinate,
+} from '@ooxml-inspector/drawingml';
+import type { XmlReader, XmlStartTag } from '@ooxml-inspector/xml';
 
+import { SPREADSHEET_STRICT_NS, isSpreadsheetNs } from '../../common/namespace.js';
 import { trimXmlWs } from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
 
@@ -19,6 +24,46 @@ export interface DrawingMarker {
     readonly rowOff: DrawingCoordinate;
 }
 
+type AnchorErrorCode = 'INVALID_WORKSHEET' | 'INVALID_COMMENTS';
+type AnchorMarker = DrawingMarker & { readonly namespace: string };
+
+/** 工作表对象与传统批注的端点可用宿主或同版 xdr 命名空间，内部坐标始终使用 xdr。 */
+export function readAnchorMarkers(
+    r: XmlReader,
+    tag: XmlStartTag,
+    path: string,
+    code: AnchorErrorCode,
+) {
+    const invalid = (reason: string) => new XlsxError(code, `${reason} in ${path}`, { path });
+    const xdr = tag.namespace === SPREADSHEET_STRICT_NS ? XDR_STRICT_NS : XDR_NS;
+    let from: AnchorMarker | undefined;
+    let to: AnchorMarker | undefined;
+    r.readChildren((child) => {
+        const ns = child.namespace;
+        if (ns !== xdr && ns !== tag.namespace) {
+            if (isSpreadsheetNs(ns) || ns === XDR_NS || ns === XDR_STRICT_NS)
+                throw invalid('Inconsistent anchor namespace');
+            return;
+        }
+        if (!ns || to || child.name !== (from ? 'to' : 'from'))
+            throw invalid(`Unexpected <${child.name}> in <anchor>`);
+        try {
+            const point = {
+                namespace: ns,
+                ...readMarker(r, xdr, from ? 'to' : 'from', path, code),
+            };
+            if (!from) from = point;
+            else to = point;
+        } catch (e) {
+            if (e instanceof DrawingMlError)
+                throw new XlsxError(code, e.message, { path, cause: e });
+            throw e;
+        }
+    });
+    if (!from || !to) throw invalid('Missing <from> or <to> in <anchor>');
+    return { from, to };
+}
+
 const XML_INT_PATTERN = /^[+-]?\d+$/;
 const MAX_SIGNED_INT = 2147483647;
 export function readMarker(
@@ -26,7 +71,7 @@ export function readMarker(
     xdrNs: string,
     name: 'from' | 'to',
     partPath: string,
-    code: 'INVALID_DRAWING' | 'INVALID_WORKSHEET' = 'INVALID_DRAWING',
+    code: 'INVALID_DRAWING' | AnchorErrorCode = 'INVALID_DRAWING',
 ): DrawingMarker {
     let col: number | undefined;
     let colOff: DrawingCoordinate | undefined;
@@ -36,6 +81,18 @@ export function readMarker(
 
     r.readChildren((child) => {
         if (child.namespace !== xdrNs) {
+            if (
+                code === 'INVALID_COMMENTS' &&
+                (child.namespace === XDR_NS || child.namespace === XDR_STRICT_NS)
+            ) {
+                throw new XlsxError(
+                    code,
+                    `Inconsistent coordinate namespace in <${name}> in ${partPath}`,
+                    {
+                        path: partPath,
+                    },
+                );
+            }
             return;
         }
         if (child.name === 'col' && stage === 0) {
@@ -89,7 +146,7 @@ function parseNonNegInt(
     raw: string,
     context: string,
     partPath: string,
-    code: 'INVALID_DRAWING' | 'INVALID_WORKSHEET',
+    code: 'INVALID_DRAWING' | AnchorErrorCode,
 ): number {
     const trimmed = trimXmlWs(raw);
     if (!XML_INT_PATTERN.test(trimmed)) {
