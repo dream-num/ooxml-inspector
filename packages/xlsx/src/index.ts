@@ -235,6 +235,7 @@ export type {
     ThemeFormatScheme,
     ThemeObjectDefaults,
     ThemeDefaultShapeDefinition,
+    ThemeOverridePart,
     ThemePart,
     UnknownDrawingExtension,
 } from '@ooxml-inspector/drawingml';

@@ -1,6 +1,6 @@
 # DrawingML 主题
 
-主题 Part 依次声明配色方案、字体方案和格式方案。主题覆盖部件可只声明其中一部分，也可全部省略。格式方案中的线条样式按文件顺序排列，线宽不一定递增。Excel for Mac 写出的 Crop 主题中，第二条线比第三条更宽。
+主题 Part 依次声明配色方案、字体方案和格式方案，主题覆盖部件可只声明其中一部分，也可全部省略。Excel for Mac 重存时保留了普通图表单独关联的配色方案，工作簿主题未变。格式方案中的线宽不一定递增，例如 Crop 主题的第二条线比第三条更宽。
 
 ## 规范
 
@@ -84,11 +84,27 @@ Crop 三条线均声明 `algn="in"`，填充颜色为 `phClr`。第二项背景�
 
 ECMA-376 第四版 Part 1 §14.2.8、§20.1.6.12 与 Part 1、Part 4 的 `dml-main.xsd` 定义了 `a:themeOverride`。其类型 `CT_BaseStylesOverride` 依次允许 `a:clrScheme`、`a:fontScheme`、`a:fmtScheme` 各零到一次。根不含 `a:themeElements` 包装或 `a:extLst`。内容类型为 `application/vnd.openxmlformats-officedocument.themeOverride+xml`。§14.2.8 规定演示文稿的幻灯片、备注页和幻灯片版式可分别通过隐式关系指向至多一个包内主题覆盖部件。
 
+图表作为关系来源时，规范与 Excel 重存结果不一致。第四版 Part 1 §14.2.1 列出的普通图表出向关系不包括主题覆盖，`dml-main.xsd` 仅约束目标 XML 的结构。[图表关系对照](../pptx/chart-relationships.md#图表的主题覆盖)记录了普通图表和扩展图表的公开接口及演示文稿中的文件实例。主题覆盖关系类型在 Transitional 中为 `http://schemas.openxmlformats.org/officeDocument/2006/relationships/themeOverride`，在 Strict 中为 `http://purl.oclc.org/ooxml/officeDocument/relationships/themeOverride`。
+
 ### 架构验证
 
 从[演示文稿样张](../../../packages/pptx/tests/fixtures/powerpoint-native/presentation/slides-and-size.pptx)的 `ppt/theme/theme1.xml` 复制 `a:clrScheme`，把 `a:accent1` 的 sRGB 值从 `156082` 改成 `1CADE4`。将配色方案直接放在 `a:themeOverride` 下，前缀 `a` 分别绑定到 Strict 和 Transitional 的主命名空间。用 lxml 6.1.1 和 libxml2 2.14.6 按对应版本的 `dml-main.xsd` 验证。两版均接受单个配色方案和空根，均拒绝连续两份配色方案。此次仅验证 XML 架构。仓库中的 18 份 PPTX 样张均未找到主题覆盖关系。PowerPoint 打开其他测试副本时超时，无法访问其窗口确认状态，未实测主题覆盖的原生写出或重存。
 
+## Excel for Mac 16.118.1（16.118.26121929）实测
+
+### 普通图表主题覆盖的边界输入读取与重存
+
+以[四张普通图表的原生工作簿](../../../packages/xlsx/tests/fixtures/excel-native/drawing/charts.xlsx)为母本，构造以下合成输入。
+
+1. 从 `xl/theme/theme1.xml` 复制 `a:clrScheme`，将副本中的 `a:accent1/a:srgbClr/@val` 从 `156082` 改为 `1CADE4`。以该方案为 `a:themeOverride` 的唯一子元素，写入 `xl/theme/themeOverride1.xml`。
+2. 在 `[Content_Types].xml` 中为该部件添加 `Override`，内容类型为 `application/vnd.openxmlformats-officedocument.themeOverride+xml`。
+3. 在 `xl/charts/_rels/chart1.xml.rels` 添加上述 Transitional 主题覆盖关系，目标为 `../theme/themeOverride1.xml`。
+
+Excel 打开时未提示修复。重存后，第一张图表的关系及其目标部件均保留，覆盖方案中的 `accent1` 仍为 `1CADE4`，工作簿的 `xl/theme/theme1.xml` 未变。
+
 ## 未实测范围
+
+图表主题覆盖仅核对了上述合成输入的打开和重存。Windows Excel、Excel for the Web、Strict 关系 URI 重存、ChartEx 主题覆盖重存及颜色的实际渲染效果均未实测。
 
 未在 Windows Excel 或 Excel for the Web 实测，也未实测超过三项的填充/线条/背景填充样式列表重存。效果样式的重存仅覆盖上表所述变体、组合样张与列出的主题。以下分支仅核对 ECMA-376 Part 1 §20.1 XSD，未在 Excel for Mac 中独立触发保存验证。
 

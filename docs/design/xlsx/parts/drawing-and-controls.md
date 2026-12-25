@@ -7,10 +7,12 @@
 - **锚点与双层 MCE 保留**：`DrawingPart.anchors` 按文件顺序保留 `DrawingAnchorEntry`（直接三类锚点与顶层 `DrawingAnchorAlternateContent`）；锚点与组合图形内部对象位同样保留 `DrawingAlternateContentObject`。两处遵循[跨格式 MCE 约定](../../architecture.md#mcemcalternatecontent建模约定)：每个 `Choice` 保留 `requires` 原文与按作用域解析的 `requiresNamespaces`（拒绝未绑定前缀），区分缺失与空回退，校验全部已识别分支。
 - **结构与嵌套约束**：宿主 `xdr:*` 元素不可直接放在 `mc:AlternateContent` 下；组合图形内经分支包裹的 `contentPart` 仍非法；顶层分支、对象分支与组合图形共用 32 层嵌套上限。根元素 `CT_Drawing` 无 `<extLst>`。
 - **图表、切片器与时间线引用**：`<a:graphicData>` 中的 `c:chart` 与 `cx:chart` 分别记录在 `DrawingGraphic.chartRId` 与 `chartExRId` 上（均拒绝重复声明）。`DrawingGraphic.slicers` 和 [`DrawingGraphic.timeSlicers`](./timelines.md) 分别按声明顺序保留切片器和时间线的视图名称与未知扩展（缺名称、重复 `extLst` 或扩展缺 URI 抛 `INVALID_DRAWING`），跨 Part 名称匹配留给 Facade。
-- **按需加载图表及其绘图、样式与配色**：
+- **按需加载图表及其绘图、样式、配色与主题覆盖**：
   - `parts.charts()` 与 `parts.chartExs()` 按锚点及分支（先全部分支 `Choice`，再 `Fallback`）顺序收集目标并保留重复引用，任一分支关系无效即抛 `DrawingMlError('INVALID_CHART')`。
   - `wb.parts.chartDrawing(chart)` 接收本工作簿的普通图表，沿 `userShapesRId` 查该图表自己的 `chartUserShapes` 关系。无直接引用返回 `undefined`，不按路径或孤立关系推测。跨工作簿、关系缺失、类型不符、外部或悬空目标均在调用时抛 `INVALID_CHART`。[图表绘图](../../../research/drawingml/chart-drawing.md)沿用共享解析器，按目标路径复用，保留全部锚点和对象替代分支，不合并到页签顶层对象。
   - `wb.parts.chartStyle(chart)` 与 `wb.parts.chartColorStyle(chart)` 接收本工作簿图表实例，独立匹配规范 2012 与原生样张 2011 关系 URI（无匹配返回 `undefined`，多条/外部/目标缺失或跨工作簿图表抛 `INVALID_CHART`）。
+  - `wb.parts.chartThemeOverride(chart)` 只接受本工作簿已缓存的普通图表或 ChartEx 实例，否则抛 `INVALID_CHART`。沿图表自己的 `themeOverride` 关系读取独立的 `ThemeOverridePart`。匹配 Transitional 和 Strict 两种 URI，无匹配时缓存并返回 `undefined`。
+  - 多条主题覆盖关系、外部目标、目标缺失或覆盖声明非法时，调用处抛 `INVALID_THEME`，XML 语法错误保留为 `cause`。失败不缓存。成功后由 `PartStore` 按规范化目标路径复用实例并汇总诊断。读取覆盖不加载或合并工作簿主题、图表样式与配色，也不应用 `clrMapOvr`。Excel 重存证据仅覆盖[使用 Transitional 关系的普通图表](../../../research/drawingml/theme.md#普通图表主题覆盖的边界输入读取与重存)。
 
 ### 页眉页脚绘图
 

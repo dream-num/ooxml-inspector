@@ -6,6 +6,7 @@ import {
     parseChartExPart,
     parseChartPart,
     parseChartStylePart,
+    parseThemeOverridePart,
 } from '@ooxml-inspector/drawingml';
 import type {
     ChartColorStylePart,
@@ -54,6 +55,17 @@ import { createLazySingleRelPart } from '../shared/lazy-rel-part.js';
 
 const SLICER_REL = 'http://schemas.microsoft.com/office/2007/relationships/slicer';
 
+type ChartRelatedKind = 'chartStyle' | 'chartColorStyle' | 'themeOverride';
+
+function matchesChartRelationship(type: string, kind: ChartRelatedKind): boolean {
+    if (kind === 'themeOverride') return isOfficeRelType(type, 'themeOverride');
+    // MS-ODRAWXML §2.1.1、§2.1.2 列出 2012，Excel 原生样张使用 2011。
+    return (
+        type === `http://schemas.microsoft.com/office/2011/relationships/${kind}` ||
+        type === `http://schemas.microsoft.com/office/2012/relationships/${kind}`
+    );
+}
+
 function controlIds(entries: readonly WorksheetControlEntry[], ids: string[]): void {
     for (const entry of entries) {
         if (entry.type === 'control') {
@@ -67,7 +79,7 @@ function controlIds(entries: readonly WorksheetControlEntry[], ids: string[]): v
 
 /**
  * 封装工作簿级跨 Part 关系解析与按路径复用缓存
- *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表及其绘图、样式与配色、透视缓存定义/记录与外部链接）。
+ *（表格、查询表、透视表、表单控件属性、切片器视图、传统/线程批注、绘图、图表及其绘图、样式、配色与主题覆盖、透视缓存定义/记录与外部链接）。
  * @internal
  */
 export class WorkbookRelLoader {
@@ -375,26 +387,26 @@ export class WorkbookRelLoader {
         return this.store.load(target, parseChartDrawingPart);
     }
 
-    readonly loadChartStyle = this.createChartStyleLoader('chartStyle', parseChartStylePart);
-    readonly loadChartColorStyle = this.createChartStyleLoader(
+    readonly loadChartStyle = this.createChartRelatedPartLoader('chartStyle', parseChartStylePart);
+    readonly loadChartColorStyle = this.createChartRelatedPartLoader(
         'chartColorStyle',
         parseChartColorStylePart,
     );
+    readonly loadChartThemeOverride = this.createChartRelatedPartLoader(
+        'themeOverride',
+        parseThemeOverridePart,
+    );
 
-    private createChartStyleLoader<T extends DiagnosticPart>(
-        relLabel: 'chartStyle' | 'chartColorStyle',
+    private createChartRelatedPartLoader<T extends DiagnosticPart>(
+        relLabel: ChartRelatedKind,
         parse: (part: Part) => T,
     ) {
-        // MS-ODRAWXML §2.1.1、§2.1.2 列出 2012，Excel 原生样张使用 2011。
-        const types = new Set([
-            `http://schemas.microsoft.com/office/2011/relationships/${relLabel}`,
-            `http://schemas.microsoft.com/office/2012/relationships/${relLabel}`,
-        ]);
+        const errorCode = relLabel === 'themeOverride' ? 'INVALID_THEME' : 'INVALID_CHART';
         const loaders = new Map<ChartPart | ChartExPart, () => T | undefined>();
         return (chart: ChartPart | ChartExPart): T | undefined => {
             if (
-                !this.store.hasCached(parseChartPart, chart.path, chart as ChartPart) &&
-                !this.store.hasCached(parseChartExPart, chart.path, chart as ChartExPart)
+                !this.store.hasCached<ChartPart | ChartExPart>(parseChartPart, chart.path, chart) &&
+                !this.store.hasCached<ChartPart | ChartExPart>(parseChartExPart, chart.path, chart)
             ) {
                 throw new DrawingMlError('INVALID_CHART', 'Expected a chart from this workbook', {
                     path: chart.path,
@@ -406,9 +418,9 @@ export class WorkbookRelLoader {
                     source: chart.rawPart,
                     ownerLabel: `Chart ${chart.path}`,
                     relLabel,
-                    match: (rel) => types.has(rel.type),
+                    match: (rel) => matchesChartRelationship(rel.type, relLabel),
                     createError: (message, path) =>
-                        new DrawingMlError('INVALID_CHART', message, { path: path ?? chart.path }),
+                        new DrawingMlError(errorCode, message, { path: path ?? chart.path }),
                     store: this.store,
                     parse,
                 });

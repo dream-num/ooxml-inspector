@@ -6,6 +6,7 @@ import type {
     ChartPart,
     ChartStylePart,
     PartDiagnostic,
+    ThemeOverridePart,
     ThemePart,
 } from '@ooxml-inspector/drawingml';
 import { openPackage } from '@ooxml-inspector/opc';
@@ -151,6 +152,8 @@ export interface WorkbookParts {
     chartStyle(chart: ChartPart | ChartExPart): ChartStylePart | undefined;
     /** 按本工作簿中普通图表或 ChartEx 的关系读取配色。无配色关系时返回 undefined。 */
     chartColorStyle(chart: ChartPart | ChartExPart): ChartColorStylePart | undefined;
+    /** 按本工作簿中普通图表或 ChartEx 的关系读取主题覆盖，不合并工作簿主题。无关系时返回 undefined。 */
+    chartThemeOverride(chart: ChartPart | ChartExPart): ThemeOverridePart | undefined;
     /** 按需流式解析并缓存 `xl/metadata.xml`（不含 `sheetMetadata` 关系时返回 `undefined`）。 */
     metadata(): MetadataPart | undefined;
     /** 富值数据和回退值，按需加载，不解析结构索引。 */
@@ -338,6 +341,7 @@ export class FWorkbook {
             chartDrawing: (chart) => this.relLoader.loadChartDrawing(chart),
             chartStyle: (chart) => this.relLoader.loadChartStyle(chart),
             chartColorStyle: (chart) => this.relLoader.loadChartColorStyle(chart),
+            chartThemeOverride: (chart) => this.relLoader.loadChartThemeOverride(chart),
             theme: createLazySingleRelPart({
                 source: this.rawPart,
                 ownerLabel: 'Workbook',
