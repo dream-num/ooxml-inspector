@@ -392,7 +392,14 @@ export type {
     ChartsheetView,
     CustomChartsheetView,
 } from './parts/chartsheet/index.js';
-export type { CommentsPart, SheetComment } from './parts/comments/index.js';
+export type {
+    CommentAnchor,
+    CommentPr,
+    CommentsPart,
+    CommentTextHAlign,
+    CommentTextVAlign,
+    SheetComment,
+} from './parts/comments/index.js';
 export type {
     CustomPropertiesPart,
     CustomProperty,

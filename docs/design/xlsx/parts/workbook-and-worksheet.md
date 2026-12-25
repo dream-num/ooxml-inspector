@@ -53,6 +53,9 @@
 - **线程批注与人员目录的 GUID**。依据 [Excel Online 原生写出与 Mac 单变量重存](../../../research/xlsx/threaded-comments.md#guid-的声明与词法)，在这两个 Part 内沿用[第 1 级](../../architecture.md#part-model-校验宽严分级)策略。规范正文与 XSD 均要求大写，故无第 2 级的规范分歧。小写有 Excel 原生写出依据，按原始大小写保留，不记第 3 级诊断。Mac 重存转为大写，不能据此改写输入。
   - `threadedComment` 的 `id`、`personId`、`parentId` 和 `person` 的 `id` 接受大小写混排。同一扩展的 `mentionpersonId` 和 `mentionId` 依据 Mac 重存结果采用相同词法。仅去除首尾 XML 空白，仍要求花括号、8-4-4-4-12 分组与十六进制字符。
   - 各 Part 内的批注和人员分别按忽略大小写的 `id` 判重，与 Facade 的作者、提及和父批注查找一致。重复或格式错误仍按所属 Part 抛出 `INVALID_THREADED_COMMENTS` 或 `INVALID_PERSONS`。其他 Part 的 GUID 规则不变。
+- **传统批注属性**。`SheetComment.commentPr` 保留正文 `<text>` 后至多一次的 `<commentPr>`，省略时为 `undefined`。按[第 2 级](../../architecture.md#part-model-校验宽严分级)策略与[批注属性规范分歧](../../../research/xlsx/comments.md#批注属性与锚点)，`CommentPr` 同时读取 `sml.xsd` 声明的 12 个属性及 §18.7.5 正文额外列出的 `uiObject`、`rowHidden`、`colHidden`，其中 `altText` 按 `ST_Xstring` 解码并保留空串；`CommentAnchor` 同 `WorksheetObjectAnchor` 读取 `moveWithCells`、`sizeWithCells` 及 §18.3.1.1 正文的 `z-order`（`zOrder`）。所有可选属性均不补默认值。
+  - `<commentPr>` 与必填且唯一的 `<anchor>` 沿用批注的 SpreadsheetML 命名空间。`CommentAnchor` 按序读取 `from`、`to` 各一次。依据 [XSD 与 Excel 实测的差异](../../../research/xlsx/comments.md#批注属性的边界输入读取与重存)，与工作表控件共用端点读取规则。端点允许宿主或同版 `xdr` 命名空间，各自保留 `namespace`。内部坐标按同版 `xdr` 的 `DrawingMarker` 读取，不混用 Strict 与 Transitional。
+  - 结构、命名空间或属性词法错误抛出 `INVALID_COMMENTS`。偏移量解析产生的 `DrawingMlError` 保留在该错误的 `cause` 中，XML 语法错误原样透出 `XmlError`。
 - **传统批注框**。`ws.parts.legacyDrawing()` 沿工作表 `legacyDrawing` 的显式关系读取 [VML 部件](../../../research/xlsx/comments.md#传统批注框)。无引用返回 `undefined`。不从 `legacyDrawingHF` 或其他关系猜测目标。引用的关系缺失、类型不符、指向外部、目标缺失或已建模声明损坏均在调用时抛 `INVALID_VML_DRAWING`，底层 XML 语法错误透出 `XmlError`。
   - `VmlDrawingPart.shapes` 按文档顺序保留顶层形状的元素名、ID、样式原文、各个 `ClientData` 和[图片来源与链接](./drawing-and-controls.md#页眉页脚绘图)。[表单控件与批注框](./drawing-and-controls.md#vml-工作表对象)共享同一套直接声明。批注正文由 `ws.parts.comments()` 独立加载，不在两份部件间推断配对。
 

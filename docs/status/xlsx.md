@@ -60,7 +60,7 @@
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 批注（传统批注 + 批注框 VML / 线程批注 + 人员） | ✅ | ✅ | 传统批注 `commentPr` 仅校验位置与重复，未公开内容 |
+| 批注（传统批注 + 批注框 VML / 线程批注 + 人员） | ✅ | ✅ | — |
 | 超链接（`hyperlinks`） | ✅ | ✅ | — |
 | 保护与共享工作簿修订（`protection` / `ignoredErrors` / `revisions`） | 🟡 | — | 保护与忽略错误已支持；未支持共享修订头、日志与用户部件 |
 | 页面设置与打印（`pageSetup` / `headerFooter` / `drawingHF` / 分页符） | ✅ | — | — |

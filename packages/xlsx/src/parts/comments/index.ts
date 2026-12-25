@@ -7,13 +7,64 @@ import { isSpreadsheetNs, isSpreadsheetTag } from '../../common/namespace.js';
 import { createXmlPartBase } from '../../common/part-base.js';
 import type { XmlPartModel } from '../../common/part-base.js';
 import { decodeXstring } from '../../common/text.js';
-import { parseUnsignedInt, xmlSpace } from '../../common/xml-attr.js';
+import {
+    parseUnsignedInt,
+    parseXmlBoolean,
+    parseXmlToken,
+    xmlSpace,
+} from '../../common/xml-attr.js';
 import { XlsxError } from '../../errors.js';
+import { type DrawingMarker, readAnchorMarkers } from '../shared/drawing-marker.js';
 import { readExtLst } from '../shared/ext-lst.js';
 import type { UnknownExtension } from '../shared/ext-lst.js';
 import { readRevisionUid } from '../shared/revision-uid.js';
 import { readRichText } from '../shared/rich-text.js';
 import type { RichText } from '../shared/rich-text.js';
+
+const TEXT_H_ALIGN = ['left', 'center', 'right', 'justify', 'distributed'] as const;
+const TEXT_V_ALIGN = ['top', 'center', 'bottom', 'justify', 'distributed'] as const;
+
+/** 传统批注的水平文本对齐方式（`ST_TextHAlign`）。 @public */
+export type CommentTextHAlign = (typeof TEXT_H_ALIGN)[number];
+
+/** 传统批注的垂直文本对齐方式（`ST_TextVAlign`）。 @public */
+export type CommentTextVAlign = (typeof TEXT_V_ALIGN)[number];
+
+/**
+ * 传统批注的对象锚点（§18.3.1.1）。两个端点各自保留实际命名空间。
+ * @public
+ */
+export interface CommentAnchor {
+    readonly moveWithCells: boolean | undefined;
+    readonly sizeWithCells: boolean | undefined;
+    readonly zOrder: number | undefined;
+    readonly from: DrawingMarker & { readonly namespace: string };
+    readonly to: DrawingMarker & { readonly namespace: string };
+}
+
+/**
+ * 传统批注属性（§18.7.5 `CT_CommentPr`）。省略的属性不补默认值。
+ * @public
+ */
+export interface CommentPr {
+    readonly locked: boolean | undefined;
+    readonly defaultSize: boolean | undefined;
+    readonly print: boolean | undefined;
+    readonly disabled: boolean | undefined;
+    readonly uiObject: boolean | undefined;
+    readonly autoFill: boolean | undefined;
+    readonly autoLine: boolean | undefined;
+    /** 经 `ST_Xstring` 解码的替代文本，保留显式空串。 */
+    readonly altText: string | undefined;
+    readonly textHAlign: CommentTextHAlign | undefined;
+    readonly textVAlign: CommentTextVAlign | undefined;
+    readonly lockText: boolean | undefined;
+    readonly justLastX: boolean | undefined;
+    readonly autoScale: boolean | undefined;
+    readonly rowHidden: boolean | undefined;
+    readonly colHidden: boolean | undefined;
+    readonly anchor: CommentAnchor;
+}
 
 /**
  * 单条工作表单元格批注（对应 `<comment>`，ECMA-376 Part 1 §18.7.3）。
@@ -30,6 +81,8 @@ export interface SheetComment {
     readonly uid: string | undefined;
     /** `<text>`（`CT_Rst`）忠实富文本批注正文。 */
     readonly text: RichText;
+    /** 正文后的 `<commentPr>` 声明，独立于 VML 批注框。 */
+    readonly commentPr: CommentPr | undefined;
 }
 
 /**
@@ -220,7 +273,7 @@ function readComment(
 
     const uid = readRevisionUid(tag, partPath, 'INVALID_COMMENTS');
     let text: RichText | undefined;
-    let sawCommentPr = false;
+    let commentPr: CommentPr | undefined;
 
     r.readChildren((child) => {
         if (!isSpreadsheetNs(child.namespace)) {
@@ -234,13 +287,6 @@ function readComment(
                     { path: partPath },
                 );
             }
-            if (sawCommentPr) {
-                throw new XlsxError(
-                    'INVALID_COMMENTS',
-                    `Invalid element order: <text> must precede <commentPr> inside <comment> in ${partPath}`,
-                    { path: partPath },
-                );
-            }
             text = readRichText(
                 r,
                 partPath,
@@ -249,14 +295,11 @@ function readComment(
                 xmlSpace(child, commentSpace),
             );
         } else if (child.name === 'commentPr') {
-            if (sawCommentPr) {
-                throw new XlsxError(
-                    'INVALID_COMMENTS',
-                    `Duplicate <commentPr> inside <comment> in ${partPath}`,
-                    { path: partPath },
-                );
-            }
-            sawCommentPr = true;
+            if (child.namespace !== tag.namespace)
+                throw invalid(partPath, 'Inconsistent <commentPr> namespace');
+            if (!text) throw invalid(partPath, '<text> must precede <commentPr> inside <comment>');
+            if (commentPr) throw invalid(partPath, 'Duplicate <commentPr> inside <comment>');
+            commentPr = readCommentPr(r, child, partPath);
         }
     });
 
@@ -275,5 +318,71 @@ function readComment(
         shapeId,
         uid,
         text,
+        commentPr,
     };
+}
+
+function invalid(path: string, reason: string) {
+    return new XlsxError('INVALID_COMMENTS', `${reason} in ${path}`, { path });
+}
+
+function readBoolean(tag: XmlStartTag, path: string, name: string): boolean | undefined {
+    const raw = tag.attr(name);
+    if (raw === undefined) return undefined;
+    const value = parseXmlToken(raw, parseXmlBoolean);
+    if (value === undefined) throw invalid(path, `Invalid ${name} on <${tag.name}>`);
+    return value;
+}
+
+function readUnsignedIntAttr(tag: XmlStartTag, path: string, name: string): number | undefined {
+    const raw = tag.attr(name);
+    if (raw === undefined) return undefined;
+    const value = parseXmlToken(raw, parseUnsignedInt);
+    if (value === undefined) throw invalid(path, `Invalid ${name} on <${tag.name}>`);
+    return value;
+}
+
+function readCommentPr(r: XmlReader, tag: XmlStartTag, path: string): CommentPr {
+    const bool = (name: string) => readBoolean(tag, path, name);
+    const align = <T extends string>(name: string, values: readonly T[]) => {
+        const raw = tag.attr(name);
+        if (raw === undefined) return undefined;
+        const value = values.find((v) => v === raw);
+        if (value === undefined) throw invalid(path, `Invalid ${name} on <commentPr>`);
+        return value;
+    };
+    const altText = tag.attr('altText');
+    const attrs = {
+        locked: bool('locked'),
+        defaultSize: bool('defaultSize'),
+        print: bool('print'),
+        disabled: bool('disabled'),
+        uiObject: bool('uiObject'),
+        autoFill: bool('autoFill'),
+        autoLine: bool('autoLine'),
+        altText: altText === undefined ? undefined : decodeXstring(altText),
+        textHAlign: align('textHAlign', TEXT_H_ALIGN),
+        textVAlign: align('textVAlign', TEXT_V_ALIGN),
+        lockText: bool('lockText'),
+        justLastX: bool('justLastX'),
+        autoScale: bool('autoScale'),
+        rowHidden: bool('rowHidden'),
+        colHidden: bool('colHidden'),
+    };
+    let anchor: CommentAnchor | undefined;
+    r.readChildren((child) => {
+        if (!isSpreadsheetNs(child.namespace)) return;
+        if (child.namespace !== tag.namespace)
+            throw invalid(path, 'Inconsistent <anchor> namespace');
+        if (child.name !== 'anchor' || anchor)
+            throw invalid(path, `Unexpected <${child.name}> in <commentPr>`);
+        anchor = {
+            moveWithCells: readBoolean(child, path, 'moveWithCells'),
+            sizeWithCells: readBoolean(child, path, 'sizeWithCells'),
+            zOrder: readUnsignedIntAttr(child, path, 'z-order'),
+            ...readAnchorMarkers(r, child, path, 'INVALID_COMMENTS'),
+        };
+    });
+    if (!anchor) throw invalid(path, 'Missing <anchor> in <commentPr>');
+    return { ...attrs, anchor };
 }

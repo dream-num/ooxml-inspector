@@ -2320,6 +2320,26 @@ describe('integration: XLSX fixtures', () => {
         });
     });
 
+    it('通过单元格批注的 partModel 读取同一份传统批注属性', () => {
+        const files = unzipSync(loadFixture('excel-native/tables/comments-and-totals.xlsx'));
+        const path = 'xl/comments1.xml';
+        const bytes = files[path];
+        assert.isDefined(bytes);
+        const properties = `<commentPr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">
+            <anchor>
+                <from><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></from>
+                <to><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></to>
+            </anchor>
+        </commentPr>`;
+        files[path] = strToU8(strFromU8(bytes).replace('</text>', `</text>${properties}`));
+        const sheet = openWorkbook(zipSync(files)).worksheetAt(0);
+        assert.isDefined(sheet);
+        const pr = sheet.cell('A1').comment()?.partModel.commentPr;
+        expect(pr?.anchor).toMatchObject({ from: { col: 2 }, to: { col: 4 } });
+        expect(pr).toBe(sheet.parts.comments()?.commentList[0]?.commentPr);
+        expect(sheet.cell('B2').comment()?.partModel.commentPr).toBeUndefined();
+    });
+
     it('仅在查询涉及越界作者的批注时报告错误', () => {
         const files = unzipSync(loadFixture('excel-native/tables/comments-and-totals.xlsx'));
         const path = 'xl/comments1.xml';

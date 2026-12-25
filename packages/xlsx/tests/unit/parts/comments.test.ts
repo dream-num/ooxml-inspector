@@ -1,4 +1,5 @@
 import { openPackage } from '@ooxml-inspector/opc';
+import { XmlError } from '@ooxml-inspector/xml';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
@@ -8,8 +9,9 @@ import {
     SPREADSHEET_STRICT_NS,
 } from '../../../src/common/namespace.js';
 import { XlsxError } from '../../../src/errors.js';
-import { openWorkbook } from '../../../src/index.js';
+import { DrawingMlError, openWorkbook } from '../../../src/index.js';
 import { parseCommentsPart } from '../../../src/parts/comments/index.js';
+import { XDR_NS, XDR_STRICT_NS } from '../../../src/parts/shared/drawing-marker.js';
 
 const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -35,7 +37,7 @@ function expectCommentsError(xml: string, code: string): void {
         expect.unreachable(`expected ${code} for ${xml}`);
     } catch (err) {
         expect(err).toBeInstanceOf(XlsxError);
-        expect((err as XlsxError).code).toBe(code);
+        expect(err).toMatchObject({ code, path: '/xl/comments1.xml' });
     }
 }
 
@@ -62,6 +64,7 @@ describe('parts/comments (parseCommentsPart & FWorksheet.commentsPart)', () => {
         expect(parsed.path).toBe('/xl/comments1.xml');
         expect(parsed.rawPart).toBe(part);
         expect(parsed.authors).toEqual(['Alice B', 'Bob']);
+        expect(parsed.commentList[0]).toHaveProperty('commentPr', undefined);
         expect(parsed.commentList).toEqual([
             {
                 ref: 'a1',
@@ -250,4 +253,190 @@ it('传统批注从根元素继承 xml:space，覆盖范围限于当前子树', 
     const [first, second] = parseCommentsPart(part).commentList;
     expect(first?.text).toMatchObject({ t: ' A ', preserveSpace: false });
     expect(second?.text.r[0]).toMatchObject({ t: ' B ', preserveSpace: true });
+});
+
+describe('传统批注属性与锚点', () => {
+    function comments(body: string, ns = SPREADSHEET_NS, xdr = XDR_NS) {
+        return `<comments xmlns="${ns}" xmlns:xdr="${xdr}" xmlns:xr="${XR_NS}"
+            xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+            <authors><author>A</author></authors>
+            <commentList><comment ref="A1" authorId="0">${body}</comment></commentList>
+        </comments>`;
+    }
+
+    function marker(name: string, col: number) {
+        return `<${name}><xdr:col>${col}</xdr:col><xdr:colOff>12</xdr:colOff>
+            <xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></${name}>`;
+    }
+
+    const from = marker('from', 2);
+    const to = marker('to', 4);
+    const anchor = `<anchor>${from}${to}</anchor>`;
+    const minimal = `<commentPr>${anchor}</commentPr>`;
+
+    it.each([
+        ['Transitional SpreadsheetML', SPREADSHEET_NS, XDR_NS, ''],
+        ['Transitional xdr', SPREADSHEET_NS, XDR_NS, 'xdr:'],
+        ['Strict SpreadsheetML', SPREADSHEET_STRICT_NS, XDR_STRICT_NS, ''],
+        ['Strict xdr', SPREADSHEET_STRICT_NS, XDR_STRICT_NS, 'xdr:'],
+    ] as const)('读取 %s 端点和全部批注属性', (_, ns, xdr, prefix) => {
+        const xml = comments(
+            `<text/><commentPr mc:Ignorable="xr" locked=" &#x9;0 " defaultSize="true" print="1"
+                disabled="false" uiObject="1" autoFill="0" autoLine="1" altText="图_x000D_示"
+                textHAlign="distributed" textVAlign="bottom" lockText="false" justLastX="1"
+                autoScale="true" rowHidden="1" colHidden="0">
+                <anchor moveWithCells=" true&#xA;" sizeWithCells="0" z-order=" 2 " xr:uid="ignored">
+                    ${marker(`${prefix}from`, 2)}${marker(`${prefix}to`, 4)}
+                </anchor>
+            </commentPr>`,
+            ns,
+            xdr,
+        );
+        const namespace = prefix ? xdr : ns;
+        expect(parseCommentsPart(makeCommentsPart(xml)).commentList[0]?.commentPr).toStrictEqual({
+            locked: false,
+            defaultSize: true,
+            print: true,
+            disabled: false,
+            uiObject: true,
+            autoFill: false,
+            autoLine: true,
+            altText: '图\r示',
+            textHAlign: 'distributed',
+            textVAlign: 'bottom',
+            lockText: false,
+            justLastX: true,
+            autoScale: true,
+            rowHidden: true,
+            colHidden: false,
+            anchor: {
+                moveWithCells: true,
+                sizeWithCells: false,
+                zOrder: 2,
+                from: { namespace, col: 2, colOff: 12, row: 3, rowOff: 0 },
+                to: { namespace, col: 4, colOff: 12, row: 3, rowOff: 0 },
+            },
+        });
+    });
+
+    it('省略属性时不补默认值', () => {
+        const part = makeCommentsPart(comments(`<text/>${minimal}`));
+        expect(parseCommentsPart(part).commentList[0]?.commentPr).toStrictEqual({
+            locked: undefined,
+            defaultSize: undefined,
+            print: undefined,
+            disabled: undefined,
+            uiObject: undefined,
+            autoFill: undefined,
+            autoLine: undefined,
+            altText: undefined,
+            textHAlign: undefined,
+            textVAlign: undefined,
+            lockText: undefined,
+            justLastX: undefined,
+            autoScale: undefined,
+            rowHidden: undefined,
+            colHidden: undefined,
+            anchor: {
+                moveWithCells: undefined,
+                sizeWithCells: undefined,
+                zOrder: undefined,
+                from: { namespace: SPREADSHEET_NS, col: 2, colOff: 12, row: 3, rowOff: 0 },
+                to: { namespace: SPREADSHEET_NS, col: 4, colOff: 12, row: 3, rowOff: 0 },
+            },
+        });
+    });
+
+    it('保留显式空替代文本、度量串偏移和各端点自己的命名空间', () => {
+        const xml = comments(
+            `<text/><commentPr altText=""><anchor>
+                <from><xdr:col>2</xdr:col><xdr:colOff>-2pt</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>1.5cm</xdr:rowOff></from>
+                ${marker('xdr:to', 4)}
+            </anchor></commentPr>`,
+        );
+        expect(parseCommentsPart(makeCommentsPart(xml)).commentList[0]?.commentPr).toMatchObject({
+            altText: '',
+            anchor: {
+                from: {
+                    namespace: SPREADSHEET_NS,
+                    col: 2,
+                    colOff: '-2pt',
+                    row: 3,
+                    rowOff: '1.5cm',
+                },
+                to: { namespace: XDR_NS },
+            },
+        });
+    });
+
+    it.each([
+        ['缺少锚点', '<commentPr locked="0"/>'],
+        ['重复锚点', `<commentPr>${anchor}${anchor}</commentPr>`],
+        ['意外子元素', `<commentPr>${anchor}<other/></commentPr>`],
+        ['缺少起点', `<commentPr><anchor>${to}</anchor></commentPr>`],
+        ['缺少终点', `<commentPr><anchor>${from}</anchor></commentPr>`],
+        ['端点倒序', `<commentPr><anchor>${to}${from}</anchor></commentPr>`],
+        ['重复起点', `<commentPr><anchor>${from}${from}${to}</anchor></commentPr>`],
+        ['重复终点', `<commentPr><anchor>${from}${to}${to}</anchor></commentPr>`],
+        [
+            '混用 commentPr 命名空间',
+            `<commentPr xmlns="${SPREADSHEET_STRICT_NS}" xmlns:xdr="${XDR_STRICT_NS}">${anchor}</commentPr>`,
+        ],
+        [
+            '混用 anchor 命名空间',
+            minimal.replace(
+                '<anchor>',
+                `<anchor xmlns="${SPREADSHEET_STRICT_NS}" xmlns:xdr="${XDR_STRICT_NS}">`,
+            ),
+        ],
+        ['混用起点命名空间', minimal.replace('<from>', `<from xmlns="${SPREADSHEET_STRICT_NS}">`)],
+        ['混用终点命名空间', minimal.replace('<to>', `<to xmlns="${XDR_STRICT_NS}">`)],
+        ['混用坐标命名空间', minimal.replace('<from>', `<from xmlns:xdr="${XDR_STRICT_NS}">`)],
+        [
+            '合法坐标之外的异版坐标',
+            minimal.replace('</from>', `<row xmlns="${XDR_STRICT_NS}">7</row></from>`),
+        ],
+        ['负列索引', minimal.replace('>2<', '>-1<')],
+        ['布尔值非法', `<commentPr autoScale="yes">${anchor}</commentPr>`],
+        ['uiObject 非法', `<commentPr uiObject="2">${anchor}</commentPr>`],
+        ['rowHidden 非法', `<commentPr rowHidden="yes">${anchor}</commentPr>`],
+        ['colHidden 非法', `<commentPr colHidden="">${anchor}</commentPr>`],
+        ['非 XML 空白', `<commentPr locked="&#xA0;1">${anchor}</commentPr>`],
+        ['移动标志非法', minimal.replace('<anchor>', '<anchor moveWithCells="2">')],
+        ['缩放标志非法', minimal.replace('<anchor>', '<anchor sizeWithCells="">')],
+        ['z-order 为负数', minimal.replace('<anchor>', '<anchor z-order="-1">')],
+        ['z-order 越界', minimal.replace('<anchor>', '<anchor z-order="4294967296">')],
+        ['水平对齐非法', `<commentPr textHAlign="top">${anchor}</commentPr>`],
+        ['水平对齐含空白', `<commentPr textHAlign=" center ">${anchor}</commentPr>`],
+        ['垂直对齐非法', `<commentPr textVAlign="left">${anchor}</commentPr>`],
+        ['垂直对齐含空白', `<commentPr textVAlign=" top ">${anchor}</commentPr>`],
+        ['重复 commentPr', minimal + minimal],
+    ])('拒绝%s', (_, properties) => {
+        expectCommentsError(comments(`<text/>${properties}`), 'INVALID_COMMENTS');
+    });
+
+    it('拒绝在正文前声明 commentPr', () => {
+        expectCommentsError(comments(`${minimal}<text/>`), 'INVALID_COMMENTS');
+    });
+
+    it('拒绝在 Strict 批注中使用 Transitional 的绘图端点', () => {
+        const body = `<text/><commentPr><anchor>${marker('xdr:from', 2)}${marker('xdr:to', 4)}</anchor></commentPr>`;
+        expectCommentsError(comments(body, SPREADSHEET_STRICT_NS, XDR_NS), 'INVALID_COMMENTS');
+    });
+
+    it('坐标偏移非法时保留 DrawingMlError 原因', () => {
+        const xml = comments(`<text/>${minimal.replace('>12<', '>invalid<')}`);
+        expect(() => parseCommentsPart(makeCommentsPart(xml))).toThrow(
+            expect.objectContaining({
+                code: 'INVALID_COMMENTS',
+                path: '/xl/comments1.xml',
+                cause: expect.any(DrawingMlError),
+            }),
+        );
+    });
+
+    it('原样透出端点内的 XML 语法错误', () => {
+        const xml = comments(`<text/>${minimal.replace('</xdr:row>', '</xdr:col>')}`);
+        expect(() => parseCommentsPart(makeCommentsPart(xml))).toThrow(XmlError);
+    });
 });
