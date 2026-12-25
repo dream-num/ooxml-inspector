@@ -18,7 +18,7 @@ import { FRange } from './range.js';
 export interface FDataValidationBase {
     /** 标准规则的 sqref 属性或 x14 规则的 xm:sqref 文本。 */
     readonly sqref: string;
-    /** 按 sqref 声明顺序排列的作用区域。标准规则的整行、整列简写展开至网格边界，x14 的 #REF! 对应空数组。 */
+    /** 按 sqref 声明顺序排列的作用区域。标准规则的整行、整列简写展开至网格边界，坐标不含绝对标记，x14 的 #REF! 对应空数组。 */
     readonly ranges: readonly FRange[];
     readonly uid: string | undefined;
     /** 省略时为 'none'。 */

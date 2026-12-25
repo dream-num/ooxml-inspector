@@ -416,10 +416,9 @@ describe('facade/worksheet (FWorksheet, FRange, FCell, and cross-part entity loo
         '$B:$D',
         '$A$1:$B$2',
         'B2:A1',
-    ])('dimension 拒绝 %s', (ref) => {
-        expectErrorCode(
-            () => openWorksheet(`<dimension ref="${ref}"/><sheetData/>`).dimension(),
-            'INVALID_CELL_REF',
+    ])('加载工作表时拒绝 dimension 声明 %s', (ref) => {
+        expect(() => openWorksheet(`<dimension ref="${ref}"/><sheetData/>`)).toThrow(
+            expect.objectContaining({ code: 'INVALID_CELL_REF', cellRef: ref }),
         );
     });
 
