@@ -11,7 +11,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Exact candidate version already published on Insider NPM (e.g. 0.1.0 or 0.1.0-rc.1)"
+        # Exact candidate version already published on Insider NPM (e.g. 0.1.0 or 0.1.0-rc.1)
+        description: "Candidate SemVer on Insider NPM (e.g. 0.1.0)"
         required: true
         type: string
 
