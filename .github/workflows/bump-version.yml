@@ -9,7 +9,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Exact target SemVer for all public workspace packages (e.g. 0.1.0-rc.1, 0.1.1, 0.2.0)"
+        # Exact target SemVer for all public workspace packages (e.g. 0.1.0-rc.1, 0.1.1, 0.2.0)
+        description: "Target SemVer for workspace packages (e.g. 0.1.1)"
         required: true
         type: string
 
