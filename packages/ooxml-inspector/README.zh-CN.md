@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-面向测试、评测与导出检查的纯 TypeScript 只读 OOXML 检查总入口包，既提供高层语义查询，又无损保留底层 OOXML 细节。当前支持 SpreadsheetML（Excel，`.xlsx` / `.xlsm` / `.xltx`）与 PresentationML（PowerPoint，`.pptx` / `.pptm` / `.potx`）。另支持 WordprocessingML（Word，`.docx`）主文档结构、背景颜色、段落与文本片段检查。
+面向测试、评测与导出检查的纯 TypeScript 只读 OOXML 检查总入口包，既提供高层语义查询，又无损保留底层 OOXML 细节。当前支持 SpreadsheetML（Excel，`.xlsx` / `.xlsm` / `.xltx`）、PresentationML（PowerPoint，`.pptx` / `.pptm` / `.potx`）与 WordprocessingML（Word，`.docx`）。
 
 ## 运行环境与依赖
 
@@ -51,14 +51,19 @@ for (const slide of pres.slides()) {
 }
 ```
 
-### 检查 Word 主文档（`.docx`）
+### 检查 Word（`.docx`）
 
 ```ts
 import { readFileSync } from 'node:fs';
 import { openDocument } from 'ooxml-inspector';
 
 const doc = openDocument(readFileSync('report.docx'));
-console.log(doc.parts.document.body?.blocks, doc.parts.document.background);
+console.log(doc.text());
+
+for (const block of doc.blocks()) {
+    if (block.kind === 'paragraph') console.log(block.styleId, block.text());
+}
+console.log(doc.parts.styles()?.styles.length, doc.parts.comments()?.comments.length);
 console.log(doc.parts.coreProperties()?.title);
 ```
 
@@ -97,7 +102,7 @@ try {
 | `ooxml-inspector` | 导出 `openWorkbook`、`OpenWorkbookOptions`、`xlsx`、`openPresentation`、`OpenPresentationOptions`、`pptx`、`openDocument`、`OpenDocumentOptions`、`docx`、`openPackage`、`OpenPackageOptions`、`opc`、`xml`、`formula`、`XlsxError`、`PptxError`、`DocxError`、`DrawingMlError`、`OpcError`、`XmlError`、`FormulaError`、`PartDiagnostic`、`PartDiagnosticCode` |
 | `ooxml-inspector/xlsx` | 完整重导出 `@ooxml-inspector/xlsx` 全部公开符号与类型（支持 `.xlsx` / `.xlsm` / `.xltx`） |
 | `ooxml-inspector/pptx` | 完整重导出 `@ooxml-inspector/pptx` 全部公开符号与类型（支持 `.pptx` / `.pptm` / `.potx`） |
-| `ooxml-inspector/docx` | 完整重导出 `@ooxml-inspector/docx` 的公开符号与类型（`.docx`） |
+| `ooxml-inspector/docx` | 完整重导出 `@ooxml-inspector/docx` 全部公开符号与类型（支持 `.docx`） |
 | `ooxml-inspector/opc` | 完整重导出 `@ooxml-inspector/opc` 全部公开符号与类型（ECMA-376 Part 2 OPC 容器） |
 | `ooxml-inspector/xml` | 完整重导出 `@ooxml-inspector/xml` 全部公开符号与类型（流式 `XmlReader` 与按需 `XmlDocument`） |
 | `ooxml-inspector/formula` | 完整重导出 `@ooxml-inspector/formula` 全部公开符号与类型（公式词法、只读 AST 与引用偏移） |

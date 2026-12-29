@@ -15,7 +15,7 @@ Pure TypeScript read-only Excel (`.xlsx` / `.xlsm` / `.xltx`) inspection library
 pnpm add @ooxml-inspector/xlsx
 ```
 
-If you also inspect `.pptx` files, install the umbrella package `ooxml-inspector`.
+If you also inspect `.pptx` or `.docx` files, install the umbrella package `ooxml-inspector`.
 
 ## Quick Start
 
