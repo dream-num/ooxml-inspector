@@ -15,7 +15,7 @@
 pnpm add @ooxml-inspector/pptx
 ```
 
-若同时需要检查 `.xlsx`，可直接安装总入口包 `ooxml-inspector`。
+若同时需要检查 `.xlsx` 或 `.docx`，可直接安装总入口包 `ooxml-inspector`。
 
 ## 快速开始
 

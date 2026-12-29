@@ -15,7 +15,7 @@ Pure TypeScript read-only PowerPoint (`.pptx` / `.pptm` / `.potx`) inspection li
 pnpm add @ooxml-inspector/pptx
 ```
 
-If you also inspect `.xlsx` files, install the umbrella package `ooxml-inspector`.
+If you also inspect `.xlsx` or `.docx` files, install the umbrella package `ooxml-inspector`.
 
 ## Quick Start
 

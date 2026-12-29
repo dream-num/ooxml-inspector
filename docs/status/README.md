@@ -12,7 +12,7 @@
 | [`@ooxml-inspector/drawingml`](../../packages/drawingml/README.md) | 内部共享层 | DrawingML Main（`a:`）、Charts（`c:`/`cx:`/`cs:`/`cdr:`）、Diagrams（`dgm:`/`dsp:`）流式解析 | [drawingml.md](./drawingml.md) |
 | [`@ooxml-inspector/xlsx`](../../packages/xlsx/README.md) | 格式层 | Excel（`.xlsx` / `.xlsm` / `.xltx`）三层只读检查（Part Model + Facade + XML Tree） | [xlsx.md](./xlsx.md) |
 | [`@ooxml-inspector/pptx`](../../packages/pptx/README.md) | 格式层 | PowerPoint（`.pptx` / `.pptm` / `.potx`）三层只读检查（Part Model + Facade + XML Tree） | [pptx.md](./pptx.md) |
-| [`@ooxml-inspector/docx`](../../packages/docx/README.md) | 格式层 | Word（`.docx`）三层只读检查（主文档、段落/运行段、表格、样式/编号、页眉页脚、主题、绘图与 Facade） | [docx.md](./docx.md) |
+| [`@ooxml-inspector/docx`](../../packages/docx/README.md) | 格式层 | Word（`.docx`）三层只读检查（Part Model + Facade + XML Tree） | [docx.md](./docx.md) |
 | [`ooxml-inspector`](../../packages/ooxml-inspector/README.md) | 总入口 | 聚合导出全部公开格式包与基础包入口（对称子路径与全套公开错误类） | — |
 
 ## 状态图例

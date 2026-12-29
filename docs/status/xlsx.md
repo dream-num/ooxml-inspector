@@ -5,7 +5,7 @@
 本表仅反映当前主干的实现现状，按独立规范模块拆行，同时对照 **Part Model** 与 **Facade** 两层。
 
 > 概览（共 27 个模块）：
-> - **Part Model**：`✅ 22` ｜ `🟡 4` ｜ `⬜ 1`
+> - **Part Model**：`✅ 23` ｜ `🟡 3` ｜ `⬜ 1`
 > - **Facade**：`✅ 11` ｜ `🟡 2` ｜ `⬜ 7` ｜ `— 7`
 
 - 总览：[./README.md](./README.md)
@@ -32,7 +32,7 @@
 
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
-| 样式与主题（`styles` / `theme`） | ✅ | 🟡 | 未提供工作簿默认样式与完整 XF 继承 |
+| 样式与主题（`styles` / `theme`） | ✅ | 🟡 | 已支持坐标基础样式、工作簿默认样式与命名样式，未展开完整 XF 继承 |
 | 条件格式（标准 + `x14`） | ✅ | ✅ | — |
 | 迷你图（`x14:sparklineGroups`） | ✅ | ⬜ | 仅 Part Model |
 
@@ -52,7 +52,7 @@
 | 模块 | Part Model | Facade | 说明与边界 |
 | --- | :---: | :---: | --- |
 | 绘图、形状与图片（`drawing` / `xdr:`） | ✅ | ✅ | — |
-| 图表与扩展图表（`chart` / `chartEx` / 样式配色） | 🟡 | ✅ | `wb.parts.chartThemeOverride(chart)` 已支持读取普通图表与 ChartEx 的主题覆盖。未支持 2016 ChartEx 命名空间 |
+| 图表与扩展图表（`chart` / `chartEx` / 样式配色） | ✅ | ✅ | — |
 | SmartArt 图示（`diagram`） | ✅ | ⬜ | 仅 Part Model |
 | 表单控件、VML 与 OLE（`controls` / `ctrlProps` / `vmlDrawing` / `oleObjects`） | ✅ | ⬜ | 仅 Part Model |
 

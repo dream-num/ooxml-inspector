@@ -2,7 +2,7 @@
 
 [English](./README.md) | 中文
 
-面向程序化读取、单元测试、评测系统与导出检查的纯 TypeScript 只读 OOXML 检查库，既提供高层语义查询，又无损保留底层 OOXML 细节，支持 SpreadsheetML（Excel，`.xlsx` / `.xlsm` / `.xltx`）与 PresentationML（PowerPoint，`.pptx` / `.pptm` / `.potx`）。另支持 WordprocessingML（Word，`.docx`）主文档结构、背景颜色、段落与文本片段检查。
+面向程序化读取、单元测试、评测系统与导出检查的纯 TypeScript 只读 OOXML 检查库，既提供高层语义查询，又无损保留底层 OOXML 细节，支持 SpreadsheetML（Excel，`.xlsx` / `.xlsm` / `.xltx`）、PresentationML（PowerPoint，`.pptx` / `.pptm` / `.potx`）与 WordprocessingML（Word，`.docx`）。
 
 ## 核心特点
 
@@ -59,13 +59,18 @@ for (const slide of pres.slides()) {
 }
 ```
 
-### 检查 Word 主文档（`.docx`）
+### 检查 Word（`.docx`）
 
 ```ts
 import { openDocument } from 'ooxml-inspector';
 
 const doc = openDocument(bytes);
-console.log(doc.parts.document.body?.blocks, doc.parts.document.background);
+console.log(doc.text());
+
+for (const block of doc.blocks()) {
+    if (block.kind === 'paragraph') console.log(block.styleId, block.text());
+}
+console.log(doc.parts.styles()?.styles.length, doc.parts.comments()?.comments.length);
 console.log(doc.parts.coreProperties()?.title);
 ```
 
@@ -84,8 +89,8 @@ console.log(doc.parts.coreProperties()?.title);
 | 总入口 | [`ooxml-inspector`](./packages/ooxml-inspector/README.zh-CN.md) | 顶层聚合入口（支持 `.xlsx`、`.pptx` 与 `.docx`） |
 | 格式层 | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.zh-CN.md) | Excel（`.xlsx` / `.xlsm` / `.xltx`）只读检查单入口（`openWorkbook`） |
 | 格式层 | [`@ooxml-inspector/pptx`](./packages/pptx/README.zh-CN.md) | PowerPoint（`.pptx` / `.pptm` / `.potx`）只读检查单入口（`openPresentation`） |
-| 格式层 | [`@ooxml-inspector/docx`](./packages/docx/README.zh-CN.md) | Word（`.docx`）主文档只读检查入口（`openDocument`） |
-| 共享层（内部） | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.zh-CN.md) | 供格式包复用的 DrawingML（`a:` / `c:` / `cs:` / `cx:`）流式解析内部共享包 |
+| 格式层 | [`@ooxml-inspector/docx`](./packages/docx/README.zh-CN.md) | Word（`.docx`）只读检查单入口（`openDocument`） |
+| 共享层（内部） | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.zh-CN.md) | 供格式包复用的 DrawingML（`a:` / `c:` / `cs:` / `cx:` / `dgm:`）流式解析内部共享包 |
 | 基础层 | [`@ooxml-inspector/formula`](./packages/formula/README.zh-CN.md) | 零运行时依赖的 SpreadsheetML 公式包（词法扫描、只读 AST、无损引用偏移） |
 | 基础层 | [`@ooxml-inspector/opc`](./packages/opc/README.zh-CN.md) | 纯 ECMA-376 Part 2 OPC 容器（ZIP 解包、Part、`[Content_Types].xml`、`*.rels`、`core.xml`） |
 | 基础层 | [`@ooxml-inspector/xml`](./packages/xml/README.zh-CN.md) | 纯 W3C XML 1.0 + 命名空间流式游标（`XmlReader`）与按需文档树（`XmlDocument`） |

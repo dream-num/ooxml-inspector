@@ -2,7 +2,7 @@
 
 English | [中文](./README.zh-CN.md)
 
-Pure TypeScript read-only OOXML inspection library for programmatic checks, unit tests, evaluations, and export verification, providing both high-level semantic queries and lossless low-level OOXML details across SpreadsheetML (Excel: `.xlsx` / `.xlsm` / `.xltx`) and PresentationML (PowerPoint: `.pptx` / `.pptm` / `.potx`). WordprocessingML (`.docx`) support covers the main document structure, background colors, paragraphs, and runs.
+Pure TypeScript read-only OOXML inspection library for programmatic checks, unit tests, evaluations, and export verification, providing both high-level semantic queries and lossless low-level OOXML details across SpreadsheetML (Excel: `.xlsx` / `.xlsm` / `.xltx`), PresentationML (PowerPoint: `.pptx` / `.pptm` / `.potx`), and WordprocessingML (Word: `.docx`).
 
 ## Key Characteristics
 
@@ -59,13 +59,18 @@ for (const slide of pres.slides()) {
 }
 ```
 
-### Inspect a Word main document (`.docx`)
+### Inspect Word (`.docx`)
 
 ```ts
 import { openDocument } from 'ooxml-inspector';
 
 const doc = openDocument(bytes);
-console.log(doc.parts.document.body?.blocks, doc.parts.document.background);
+console.log(doc.text());
+
+for (const block of doc.blocks()) {
+    if (block.kind === 'paragraph') console.log(block.styleId, block.text());
+}
+console.log(doc.parts.styles()?.styles.length, doc.parts.comments()?.comments.length);
 console.log(doc.parts.coreProperties()?.title);
 ```
 
@@ -84,8 +89,8 @@ See [`ooxml-inspector`](./packages/ooxml-inspector/README.md), [`@ooxml-inspecto
 | Entry | [`ooxml-inspector`](./packages/ooxml-inspector/README.md) | Top-level umbrella entry (supports `.xlsx`, `.pptx`, and `.docx`) |
 | Format | [`@ooxml-inspector/xlsx`](./packages/xlsx/README.md) | Read-only Excel (`.xlsx` / `.xlsm` / `.xltx`) inspection entry (`openWorkbook`) |
 | Format | [`@ooxml-inspector/pptx`](./packages/pptx/README.md) | Read-only PowerPoint (`.pptx` / `.pptm` / `.potx`) inspection entry (`openPresentation`) |
-| Format | [`@ooxml-inspector/docx`](./packages/docx/README.md) | Read-only Word (`.docx`) main document inspection (`openDocument`) |
-| Shared (Internal) | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.md) | Internal shared streaming DrawingML (`a:` / `c:` / `cs:` / `cx:`) parser |
+| Format | [`@ooxml-inspector/docx`](./packages/docx/README.md) | Read-only Word (`.docx`) inspection entry (`openDocument`) |
+| Shared (Internal) | [`@ooxml-inspector/drawingml`](./packages/drawingml/README.md) | Internal shared streaming DrawingML (`a:` / `c:` / `cs:` / `cx:` / `dgm:`) parser |
 | Foundation | [`@ooxml-inspector/formula`](./packages/formula/README.md) | Zero-dependency SpreadsheetML formula package (lexer, read-only AST, lossless reference shifting) |
 | Foundation | [`@ooxml-inspector/opc`](./packages/opc/README.md) | Pure ECMA-376 Part 2 OPC container (ZIP, Parts, `[Content_Types].xml`, `*.rels`, `core.xml`) |
 | Foundation | [`@ooxml-inspector/xml`](./packages/xml/README.md) | Pure W3C XML 1.0 + Namespaces streaming pull cursor (`XmlReader`) and on-demand tree (`XmlDocument`) |
